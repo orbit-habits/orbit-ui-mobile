@@ -1,6 +1,6 @@
 import { personalText } from '@/__tests__/support/personal-text'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
 import React from 'react'
 import { createTranslator } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
@@ -386,21 +386,48 @@ describe('HabitChecklist', () => {
       ])
     })
 
-    it('shows clear all button when there are items', () => {
+    it('shows the count and the clear action in a header above the first item', () => {
       const items = [{ text: 'Something', isChecked: false }]
-      render(<HabitChecklist items={items} editable />)
-      expect(screen.getByRole('button', { name: 'habits.form.clearChecklist' })).toBeDefined()
+      const { container } = render(<HabitChecklist items={items} editable />)
+      const header = container.querySelector('[data-checklist-header]')!
+      expect(within(header as HTMLElement).getByRole('button', { name: 'habits.form.clearChecklist' })).toBeDefined()
+      expect(header).toHaveTextContent('habits.form.templateItemCount({"count":1})')
+      expect(container.querySelector('[data-checklist-add-row]')).not.toContainElement(screen.getByRole('button', { name: 'habits.form.clearChecklist' }))
     })
 
-    it('clears all items on clear click', () => {
+    it('shows no header and no clear action for an empty list', () => {
+      const { container } = render(<HabitChecklist items={[]} editable />)
+      expect(container.querySelector('[data-checklist-header]')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'habits.form.clearChecklist' })).toBeNull()
+    })
+
+    it('asks before it clears and keeps every item until the confirm', async () => {
+      locale.english = true
       const onItemsChange = vi.fn()
       const items = [
         { text: 'A', isChecked: false },
         { text: 'B', isChecked: true },
       ]
       render(<HabitChecklist items={items} editable onItemsChange={onItemsChange} />)
-      fireEvent.click(screen.getByRole('button', { name: 'habits.form.clearChecklist' }))
-      expect(onItemsChange).toHaveBeenCalledWith([])
+      fireEvent.click(screen.getByRole('button', { name: 'Clear checklist' }))
+      const dialog = screen.getByRole('dialog')
+      expect(dialog).toHaveTextContent('Clear checklist?')
+      expect(dialog).toHaveTextContent('This removes all 2 items.')
+      await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus())
+      expect(onItemsChange).not.toHaveBeenCalled()
+      await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Clear' })) })
+      await waitFor(() => expect(onItemsChange).toHaveBeenCalledWith([]))
+      expect(onItemsChange).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps every item when the confirmation is cancelled', async () => {
+      locale.english = true
+      const onItemsChange = vi.fn()
+      render(<HabitChecklist items={makeItems()} editable onItemsChange={onItemsChange} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Clear checklist' }))
+      await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' })) })
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(onItemsChange).not.toHaveBeenCalled()
     })
 
     it('does not show progress bar in editable mode', () => {
