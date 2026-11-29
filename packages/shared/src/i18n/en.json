@@ -1112,6 +1112,8 @@
       "deleteTemplateError": "Couldn't delete template. Please try again.",
       "resetChecklist": "Uncheck all",
       "clearChecklist": "Clear checklist",
+      "clearChecklistConfirmTitle": "Clear checklist?",
+      "clearChecklistConfirmMessage": "{count, plural, one {This removes the # item.} other {This removes all # items.}}",
       "duplicateChecklistItem": "Duplicate item",
       "removeChecklistItem": "Remove item",
       "moveChecklistItemUp": "Move up",
