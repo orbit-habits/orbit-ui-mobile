@@ -121,6 +121,12 @@ const ownerCases = async () => {
   const slug = slugsOf("acme")
   const command = `gh workflow run release.yml --repo acme/orbit-api --ref main -f environment=production -f branch='main' -f sha=${NEW.api}`
   same("release-train: the pinned command of the other owner gives its slug and the command of the first owner gives null", [dispatchArguments(command, "staging", NEW.api, slug)?.[4], dispatchArguments(command.replace("acme", OWNER), "staging", NEW.api, slug)], ["acme/orbit-api", null])
+  const unnamed = world()
+  const { slug: _slug, ...portsWithoutSlug } = unnamed.ports()
+  let refusal = null
+  try { await releaseTick(unnamed.context(portsWithoutSlug)) } catch (error) { refusal = error.message }
+  same("release-train: a port set with no slug port stops the tick before it plans, dispatches or writes the train",
+    [/slug/.test(refusal ?? ""), unnamed.events.length, existsSync(join(unnamed.stateDir, TRAIN_FILE))], [true, 0, false])
 }
 
 /** The ticket repository can move: a `Tracks` line under the former name still tracks, and the merge search reads both names. */

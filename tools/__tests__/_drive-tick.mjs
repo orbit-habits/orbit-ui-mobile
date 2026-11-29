@@ -3919,6 +3919,7 @@ const releaseCases = async () => {
   const SHA = (letter) => letter.repeat(40)
   const entry = (name, extra = {}) => ({ name, needsRelease: true, deployedSha: SHA("1"), plannedSha: SHA("a"), commits: [{ sha: SHA("a"), message: "change (#4)" }], ...(name === "android" ? { track: "open" } : { dispatchCommand: `gh workflow run release.yml --repo thomasluizon/orbit-${name === "web" ? "ui-mobile" : name === "api" ? "api" : "landing-page"} --ref main -f environment=production -f branch='main' -f sha=${SHA("a")}` }), ...extra })
   const fakePorts = (events, { migration = false } = {}) => ({
+    slug: (key) => `thomasluizon/${{ api: "orbit-api", ui: "orbit-ui-mobile", landing: "orbit-landing-page" }[key]}`,
     plan: async () => { events.push("plan"); return { services: [entry("api"), entry("web"), entry("landing"), entry("android")] } },
     wake: async () => { events.push("wake") },
     mainHead: async () => SHA("a"),

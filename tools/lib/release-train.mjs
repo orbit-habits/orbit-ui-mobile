@@ -437,6 +437,8 @@ const advanceTrain = async (ctx, state) => {
  * has a release to make. A dry run reads and prints, and writes and dispatches nothing.
  */
 export const releaseTick = async (ctx) => {
+  // Every dispatch and check names its repository through the slug port, so a port set without it stops before any read or write.
+  if (typeof ctx.ports?.slug !== "function") throw new Error("the release ports have no slug port: give slug(repoKey), which returns the owner/repository of ui, api or landing")
   const state = readTrainState(ctx.stateDir)
   if (state.train?.status === "running" || (state.train?.status === "stopped" && state.train.bug === null)) return advanceTrain(ctx, state)
   const forced = state.requested === true

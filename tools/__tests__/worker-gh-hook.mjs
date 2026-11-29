@@ -159,7 +159,9 @@ const stageWorker = () => {
   const gh = join(bin, "gh")
   writeFileSync(gh, `#!/bin/sh\n[ "$1 $2 $3" = "pr view ${OWN.branch}" ] || exit 1\necho '${JSON.stringify(PULL)}'\n`)
   chmodSync(gh, 0o755)
-  return { worktree, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } }
+  // A worker runs this harness with its own ORBIT_WORKER_* identity, so the hook under test must not inherit it.
+  const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("ORBIT_WORKER_")))
+  return { worktree, env: { ...inherited, PATH: `${bin}${delimiter}${process.env.PATH}` } }
 }
 
 /** Runs the hook command of the rendered settings as the CLI does: in a shell, with the recorded input shape on stdin. */
