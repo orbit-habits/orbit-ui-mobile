@@ -101,6 +101,19 @@ export const manualStepsOf = (body) => {
   return match ? match[1].trim() : ""
 }
 
+/** The paths that an API release carries: the image builds from `Dockerfile` and `src/`, and the release runs `release.yml` and its scripts. */
+const API_RELEASE_PATHS = [/^src\//, /^Dockerfile$/, /^\.github\/workflows\/release\.yml$/, /^\.github\/scripts\//]
+const PULL_FILE_LIMIT = 3000 // GitHub lists at most 3000 files of a pull request, so a list of this size is incomplete
+
+/** True when a line of the Manual steps names a Terraform step and does not deny one. */
+const namesTerraform = (text) => text.split("\n").some((line) => /terraform/i.test(line) && !/\b(no|none|not|without|n\/a)\b/i.test(line))
+
+/**
+ * True when the Terraform step of one pull request must run before the API release. The step guards only the code that the
+ * release carries, so a pull request that changes no such path holds nothing. Unknown files (null or absent) hold.
+ */
+export const needsTerraformFirst = (entry) => namesTerraform(entry.text) && (!Array.isArray(entry.files) || touches(entry.files, API_RELEASE_PATHS))
+
 /** The reason that the API step needs the owner, or null. The driver cannot take a Render export, so a migration always holds. */
 const apiHoldReason = async (plan, ports) => {
   if (plan.deployedSha === null) return null
@@ -110,8 +123,8 @@ const apiHoldReason = async (plan, ports) => {
     if (!(await ports.takeRenderExport?.())) return "the unreleased API commits change a migration and the driver cannot take the fresh Render export"
   }
   const steps = await ports.manualSteps("api", plan.commits ?? [])
-  const terraform = steps.find((entry) => entry.text.split("\n").some((line) => /terraform/i.test(line) && !/\b(no|none|not|without|n\/a)\b/i.test(line)))
-  if (terraform) return `the unreleased API pull request #${terraform.number} lists a Terraform step under Manual steps`
+  const terraform = steps.find(needsTerraformFirst)
+  if (terraform) return `the unreleased API pull request #${terraform.number} lists a Terraform step under Manual steps and changes a path that the API release carries`
   return null
 }
 
@@ -516,8 +529,11 @@ export const realPorts = ({ run, toolsDirectory, environment = process.env, appS
       const numbers = [...new Set(commits.flatMap((commit) => { const match = /\(#(\d+)\)\s*$/.exec(commit.message); return match ? [Number(match[1])] : [] }))]
       const found = []
       for (const number of numbers) {
-        const body = parseJson("gh api pull", await gh(["api", `repos/${repoOf(SERVICES[service].repoKey)}/pulls/${number}`, "--jq", "{body}"])).body
-        found.push({ number, text: manualStepsOf(body) })
+        const pull = `repos/${repoOf(SERVICES[service].repoKey)}/pulls/${number}`
+        const text = manualStepsOf(parseJson("gh api pull", await gh(["api", pull, "--jq", "{body}"])).body)
+        // Only a Terraform step needs the files. `--paginate` with `--jq` prints one name for each line over every page.
+        const names = namesTerraform(text) ? (await gh(["api", `${pull}/files?per_page=100`, "--paginate", "--jq", ".[].filename"])).split("\n").filter(Boolean) : null
+        found.push({ number, text, files: names === null || names.length >= PULL_FILE_LIMIT ? null : names })
       }
       return found
     },
