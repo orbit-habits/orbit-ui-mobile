@@ -74,5 +74,19 @@ export const cases = async () => {
 
   const printed = []
   same("drive: --budgets prints one line for each key and RESULT: FAIL for a slow key, and exits 0", [runBudgets(env, { out: (line) => printed.push(line) }), printed], [0, ["pr-open:ui: median 31 min, budget 30 min, 10 samples, SLOW", "RESULT: FAIL (pr-open:ui over budget)"]])
+  const runSwitchBudgets = (lengths) => {
+    const out = []
+    writeFileSync(join(stateDir, "stage-times.jsonl"), samplesOf("driver-switch", lengths).map((sample) => `${JSON.stringify(sample)}\n`).join(""))
+    return [runBudgets(env, { out: (line) => out.push(line) }), out]
+  }
+  same("drive: --budgets leaves fewer than 10 driver-switch samples unjudged and judges the median of 10 against the 5 minute budget", [
+    runSwitchBudgets([2, 2, 3, 4, 6]),
+    runSwitchBudgets([3, 3, 3, 3, 3, 3, 3, 3, 3, 9]),
+    runSwitchBudgets([3, 3, 3, 3, 5, 6, 6, 6, 6, 9]),
+  ], [
+    [0, ["driver-switch: not judged (5 of 10)", "RESULT: PASS"]],
+    [0, ["driver-switch: median 3 min, budget 5 min, 10 samples, ok", "RESULT: PASS"]],
+    [0, ["driver-switch: median 5.5 min, budget 5 min, 10 samples, SLOW", "RESULT: FAIL (driver-switch over budget)"]],
+  ])
   same("drive: --budgets is a mode and takes no other mode", [parseArguments(["--budgets"]).mode, parseArguments(["--budgets", "--once"]).error !== undefined], ["budgets", true])
 }
