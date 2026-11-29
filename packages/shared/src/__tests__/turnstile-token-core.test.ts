@@ -4,8 +4,10 @@ import {
   createTurnstileLoadFailureReporter,
   createTurnstileTokenState,
   receiveTurnstileToken,
+  startActiveDeadline,
   takeTurnstileToken,
   TURNSTILE_BRIDGE_RETRY_STATUSES,
+  TURNSTILE_LOAD_DEADLINE_MS,
   turnstileBridgeRetryDelayMs,
   TurnstileTokenController,
 } from '../hooks/turnstile-token-core'
@@ -115,4 +117,37 @@ it('waits 2, 4 and 8 s and then 8 s again before it loads a bridge that answered
 
 it('retries only 502, 503 and 504 of the bridge host', () => {
   expect([...TURNSTILE_BRIDGE_RETRY_STATUSES].sort((a, b) => a - b)).toEqual([502, 503, 504])
+})
+
+it('runs the active deadline after 60 s of ticks, and stops with the stop function', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  onTestFinished(() => { vi.useRealTimers() })
+  const onDeadline = vi.fn()
+  startActiveDeadline(TURNSTILE_LOAD_DEADLINE_MS, onDeadline)
+  vi.advanceTimersByTime(TURNSTILE_LOAD_DEADLINE_MS - 1)
+  expect(onDeadline).not.toHaveBeenCalled()
+  vi.advanceTimersByTime(1)
+  expect(onDeadline).toHaveBeenCalledOnce()
+  vi.advanceTimersByTime(TURNSTILE_LOAD_DEADLINE_MS)
+  expect(onDeadline).toHaveBeenCalledOnce()
+
+  const stopped = vi.fn()
+  startActiveDeadline(TURNSTILE_LOAD_DEADLINE_MS, stopped)()
+  vi.advanceTimersByTime(2 * TURNSTILE_LOAD_DEADLINE_MS)
+  expect(stopped).not.toHaveBeenCalled()
+})
+
+it('counts a freeze of the page as two ticks, not as the whole freeze, so a WebView behind another activity does not reach the deadline when it wakes', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  onTestFinished(() => { vi.useRealTimers() })
+  const onDeadline = vi.fn()
+  startActiveDeadline(TURNSTILE_LOAD_DEADLINE_MS, onDeadline)
+  vi.advanceTimersByTime(20_000)
+  vi.setSystemTime(Date.now() + 941_000)
+  vi.advanceTimersByTime(1000)
+  expect(onDeadline, 'the freeze of 941 s ends no deadline').not.toHaveBeenCalled()
+  vi.advanceTimersByTime(37_000)
+  expect(onDeadline, '20 s before, 2 s for the freeze and 37 s after make 59 s').not.toHaveBeenCalled()
+  vi.advanceTimersByTime(1000)
+  expect(onDeadline).toHaveBeenCalledOnce()
 })
