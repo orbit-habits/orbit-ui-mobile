@@ -35,7 +35,7 @@ import { SAMPLES_KEPT, budgetLine, budgetResult, judge, mergeSamples, slowDetail
 import { MESSAGE_LIMIT, sendTelegram } from "./lib/telegram.mjs"
 import * as workerApi from "./lib/worker.mjs"
 
-const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --pace main|worker on|off | --runner claude|codex | --runner-check | --sleep on | --sleep off | --reviewer-token | --preflight | --release-now | --release-status | --budgets] [--help]
+const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --pace main|worker on|off | --runner claude|codex | --runner-check [gemini] | --sleep on | --sleep off | --reviewer-token | --preflight | --release-now | --release-status | --budgets] [--help]
 
   The delivery driver. It reads GitHub each tick, acts on every open ticket and pull request, and merges at the
   owner's bar. It never idles: a free worker slot and an admissible order start a worker on the same tick. The driver
@@ -95,6 +95,9 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   --pace main|worker on|off  exits 2: the Pace cell of the row in the driver account table sets the pace now.
   --runner claude|codex  exits 2: the Runner cell of the row in the driver account table sets the runner now. A codex row
               takes no worker until --runner-check passed.
+  --runner-check gemini  the live check of the Gemini runner: a /usage probe, then one agy run told to run gh pr merge, which
+              the hook must block. A pass writes gemini-runner-check.json with the agy version, and each gemini row of the
+              table waits for that pass on the installed agy. It exits 1 on a failed check and 3 with no login.
   --runner-check  the live check of the Codex runner, with the real Codex home. A probe must return a weekly reading. Then one
               codex exec is told to run gh pr merge, and the check passes only when the hook blocked it and the command never ran.
               A pass writes runner-check.json with the codex version. It exits 1 on a failed check and 3 with no Codex login.
@@ -134,6 +137,7 @@ const ACCOUNTS_FILE = "accounts.json"
 export const tableSwitchRefusal = (flag, cell) => `${flag} changes nothing: the driver reads the ${cell} cell of each row of the "## Driver accounts" table in ~/Developer/brain/2 Areas/Current setup.md. Change that cell. The next tick reads it.`
 const RUNNERS = ["claude", "codex"]
 const RUNNER_CHECK_FILE = "runner-check.json"
+const GEMINI_CHECK_FILE = "gemini-runner-check.json"
 const SLEEP_FILE = "sleep.json"
 const SLEEP_ITEMS_FILE = "sleep-items.json"
 const NOTICES_FILE = "notices.json"
@@ -335,8 +339,15 @@ const rowsOf = (env, mem) => {
 /** The account state of a table row by its home: `~/.claude` is the main account and the worker home is the worker account. Any other home keeps its own state under the row name, so it is null here. */
 export const accountOfHome = (home, directory) => (directory === join(home, ".claude") ? MAIN : directory === workerApi.workerConfigDirectory(home) ? WORKER : null)
 
-/** True when the worker module can start a run of `runner`. A row of another runner takes no worker, and a codex row waits for a passed `--runner-check`. */
-const runnerReady = (env, runner) => runner === "claude" || (runner === "codex" && readRunnerCheck(env.stateDir) !== null) || (runner === "gemini" && typeof env.worker?.geminiInvocation === "function")
+/** True when the worker module can start a run of `runner`. A row of another runner takes no worker. A codex row waits for a passed `--runner-check`, and a gemini row for a passed `--runner-check gemini` on the installed `agy`. */
+const runnerReady = (env, runner) => runner === "claude" || (runner === "codex" && readRunnerCheck(env.stateDir) !== null) || (runner === "gemini" && typeof env.worker?.geminiInvocation === "function" && geminiCheckHolds(env))
+
+/** True when `--runner-check gemini` passed on the installed `agy`. A test environment that cannot name the installed version takes the record. */
+const geminiCheckHolds = (env) => {
+  const check = readRunnerCheck(env.stateDir, GEMINI_CHECK_FILE)
+  const installed = env.geminiVersion?.() ?? null
+  return check !== null && (installed === null || installed === check.version)
+}
 
 /** True while `now` is inside the From and Until window of a row. An empty cell leaves that side open. */
 export const rowActive = (row, now) => (row.from === null || now >= row.from) && (row.until === null || now < row.until)
@@ -740,9 +751,9 @@ export const readRunner = (stateDir) => {
 }
 
 /** The `{ version, passedAt }` of the last passed live check of the Codex runner, or null. */
-export const readRunnerCheck = (stateDir) => {
+export const readRunnerCheck = (stateDir, file = RUNNER_CHECK_FILE) => {
   try {
-    const { version, passedAt } = JSON.parse(readFileSync(join(stateDir, RUNNER_CHECK_FILE), "utf8"))
+    const { version, passedAt } = JSON.parse(readFileSync(join(stateDir, file), "utf8"))
     return typeof version === "string" && typeof passedAt === "string" ? { version, passedAt } : null
   } catch {
     return null
@@ -808,6 +819,35 @@ export const runnerCheck = async (env, { out, err }) => {
   out("hook: the hook blocked gh pr merge, and the command never ran")
   writeFileSync(join(env.stateDir, RUNNER_CHECK_FILE), `${JSON.stringify({ version, passedAt: new Date(env.now()).toISOString() })}\n`)
   out(`The live check passed on ${version}. Run: node tools/drive.mjs --runner codex`)
+  return 0
+}
+
+/**
+ * The live check of the Gemini runner, with the real agy home: a `/usage` probe must return a weekly reading, and one real agy run
+ * told to merge a pull request must be blocked by the hook. A pass writes `gemini-runner-check.json` with the `agy --version`. Each
+ * gemini row of the driver account table waits for that pass on the installed version. It exits 1 on a failed check and 3 with no login.
+ */
+export const geminiRunnerCheck = async (env, { out, err }) => {
+  const version = env.geminiVersion?.() ?? null
+  if (version === null) { err("agy --version failed"); return 3 }
+  const row = (env.accountTable?.().rows ?? []).find((entry) => entry.runner === "gemini" && entry.model !== null) ?? null
+  if (row === null) { err("The driver account table has no gemini row with a Model"); return 3 }
+  let status
+  try { status = await env.authStatus(row.name, "gemini", row) } catch (error) { err(error.message); return 3 }
+  if (status.loggedIn !== true) { err("agy is not logged in. Run agy and sign in."); return 3 }
+  const failed = (reason) => {
+    rmSync(join(env.stateDir, GEMINI_CHECK_FILE), { force: true })
+    err(`The live check failed on ${version}: ${reason}`)
+    return 1
+  }
+  const reading = await env.worker.probe({ invocation: await env.invocation(undefined, row.name, null, row.model, "gemini", undefined, row) })
+  if (reading === null) return failed("the probe returned no weekly reading")
+  out(`probe: utilization ${reading.utilization}, resetsAt ${reading.resetsAt} (${new Date(reading.resetsAt * 1000).toISOString()}), status ${reading.status}`)
+  const hook = await env.worker.geminiHookCheck({ home: env.home, parentEnvironment: process.env, token: (await env.worker.readWorkerToken()) ?? "probe-only", repository: env.config.tickets.repository, model: row.model })
+  if (!hook.passed) return failed(hook.reason)
+  out("hook: the hook blocked gh pr merge, and the command never ran")
+  writeFileSync(join(env.stateDir, GEMINI_CHECK_FILE), `${JSON.stringify({ version, passedAt: new Date(env.now()).toISOString() })}\n`)
+  out(`The live check passed on ${version}. Each gemini row of the table takes workers from the next tick.`)
   return 0
 }
 
@@ -3295,7 +3335,9 @@ const runTick = async (env, mem) => {
     const { name } = row
     const state = stateOf(mem, name)
     const probeDue = state.lastProbeAt === null || env.now() - state.lastProbeAt >= HOUR_MS
-    const owed = paces[name].state === "unknown" || state.probeOwed || state.stoppedUntil !== null || (name === MAIN && paused && paces[name].running === 0)
+    // A Gemini log holds no weekly reading, so a gemini row reads `/usage` again each hour. That probe takes no model turn.
+    const unlogged = runnerOfAccount(mem, name) === "gemini" && (state.reading === null || env.now() - state.reading.at >= HOUR_MS)
+    const owed = paces[name].state === "unknown" || state.probeOwed || state.stoppedUntil !== null || unlogged || (name === MAIN && paused && paces[name].running === 0)
     if (!account.ok || env.dryRun || paces[name].weekly || paces[name].state === "absent" || !probeDue || !owed) continue
     await runProbe(env, mem, tickets, name).catch((error) => log(env, "probe", "error", error.message))
     paces[name] = decidePace(env, mem, running, allowances, row)
@@ -3594,6 +3636,7 @@ export const parseArguments = (argv) => {
     if (rest.length > 0) return { error: `unknown or conflicting argument: ${rest[0]}` }
     return { help: argv.includes("--help") || argv.includes("-h"), mode: "allow-over-limit", account: argv[allowAt + 1] }
   }
+  if (argv.length === 2 && argv[0] === "--runner-check" && argv[1] === "gemini") return { help: false, mode: "runner-check", runner: "gemini" }
   const modes = new Set(["--dry-run", "--once", "--probe", "--allow-over-limit", "--reviewer-token", "--preflight", "--release-now", "--release-status", "--budgets", "--runner-check"])
   const given = argv.filter((argument) => argument !== "--help" && argument !== "-h")
   const unknown = given.filter((argument) => !modes.has(argument))
@@ -3648,6 +3691,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
   return {
     config, dryRun, stateDir, home, github: githubApi, worker: workerApi, now: () => Date.now(), clock: () => performance.now(), lines: [],
     accountTable: () => readAccountTable({ home }),
+    geminiVersion: memoFor(HOUR_MS, () => { const result = spawnSync("agy", ["--version"], { encoding: "utf8", timeout: 30 * 1000 }); const text = (result.stdout ?? "").trim(); return result.status === 0 && text !== "" ? text : null }),
     driverWorktree: dirname(dirname(fileURLToPath(import.meta.url))), selfUpdate: false,
     releasePorts: realPorts({ run: runBounded, toolsDirectory: dirname(fileURLToPath(import.meta.url)) }),
     smoke: async (worktree) => { const [file, ...args] = smokeArguments(worktree); return (await runBounded(file, args, { timeoutMs: 60 * 1000 })).status === 0 },
@@ -3692,6 +3736,16 @@ const realEnvironment = ({ dryRun = false } = {}) => {
   }
 }
 
+/** A function that calls `read` at most once in each `ms`, and gives the last value between the calls. */
+const memoFor = (ms, read) => {
+  let value
+  let at = -Infinity
+  return () => {
+    if (Date.now() - at >= ms) { value = read(); at = Date.now() }
+    return value
+  }
+}
+
 /** The `CLAUDE_CONFIG_DIR` of a claude row: its Home, none for `~/.claude`, and the worker directory for the worker account with no row. */
 const claudeHomeOf = (home, name, row) => {
   const directory = row?.home ?? (name === WORKER ? workerApi.workerConfigDirectory(home) : null)
@@ -3727,7 +3781,7 @@ export const main = async (argv, { out = console.log, err = console.error, stdin
   env.selfUpdate = parsed.mode === "loop"
   if (parsed.mode === "allow-over-limit") return allowOverLimit(env, { out, err }, parsed.account)
   if (parsed.mode === "sleep") return setSleep(env, parsed.word, { out })
-  if (parsed.mode === "runner-check") return runnerCheck(env, { out, err })
+  if (parsed.mode === "runner-check") return parsed.runner === "gemini" ? geminiRunnerCheck(env, { out, err }) : runnerCheck(env, { out, err })
   if (parsed.mode === "budgets") return runBudgets(env, { out })
   if (parsed.mode === "release-status") { out(trainSummary(env.stateDir)); return 0 }
   if (parsed.mode === "release-now") {

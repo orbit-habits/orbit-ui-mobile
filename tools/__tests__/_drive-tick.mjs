@@ -386,7 +386,10 @@ const slotCases = async () => {
   same("drive: a row is active inside From and Until, and an empty cell leaves that side open", [rowActive({ from: null, until: null }, NOW), rowActive({ from: NOW + 1, until: null }, NOW), rowActive({ from: null, until: NOW }, NOW), rowActive({ from: NOW - 1, until: NOW + 1 }, NOW)], [true, false, false, true])
   same("drive: the table gives each row its Workers, Pace and Reviewer, a row outside its window runs 0 workers, a row of another home keeps its name, and a runner that the worker module cannot start takes no row", tableRows(tableEnv(tableState), { status: "ok", rows: table, errors: [] }).map(({ name, workers, pace, reviewer }) => [name, workers, pace, reviewer]), [["main", 1, 0.9, true], ["worker", 0, "off", false], ["old-max", 3, 0.9, false]])
   same("drive: a table that cannot be read keeps the last good rows", tableRows(tableEnv(tableState), { status: "unreadable", rows: [], errors: [{ reason: "bad header" }] }).map(({ name, workers }) => [name, workers]), [["main", 1], ["worker", 0], ["old-max", 3]])
-  const geminiReady = { ...tableEnv(tableState, true), worker: { geminiInvocation: () => ({}) } }
+  const geminiReady = { ...tableEnv(tableState, true), worker: { geminiInvocation: () => ({}) }, geminiVersion: () => "agy 1" }
+  same("drive: a gemini row takes no row until the Gemini runner check passed", tableRows(geminiReady, { status: "ok", rows: table, errors: [] }).filter((row) => row.runner === "gemini").length, 0)
+  writeFileSync(join(tableState, "gemini-runner-check.json"), `${JSON.stringify({ version: "agy 1", passedAt: new Date(NOW).toISOString() })}\n`)
+  same("drive: a gemini row takes no row when the installed agy is not the version of the passed check", tableRows({ ...geminiReady, geminiVersion: () => "agy 2" }, { status: "ok", rows: table, errors: [] }).filter((row) => row.runner === "gemini").length, 0)
   same("drive: with a Gemini launch the gemini row takes a row with its Model and Home", tableRows(geminiReady, { status: "ok", rows: table, errors: [] }).filter((row) => row.runner === "gemini").map(({ name, workers, model, home }) => [name, workers, model, home]), [["agy-gemini", 5, "gemini-x", "/home/x/.gemini"]])
   same("drive: a row of another home named main or worker takes no row, because those names hold the state of their homes", tableRows(tableEnv(tableState, true), { status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1), record("worker", "/home/x/.claude-orbit-old", "claude", 2)], errors: [] }).map(({ name }) => name), ["main"])
   const codexTable = [record("main", "/home/x/.claude", "claude", 1, { reviewer: true }), record("codex", "/home/x/.codex-orbit-workers", "codex", 2)]
@@ -425,6 +428,26 @@ const slotCases = async () => {
   const before = extraRows.launched.length
   await tick(extraRows.env, extraRows.mem)
   same("drive: a row whose login is not its Account takes no worker, and the main row still takes its own", [extraRows.launched.slice(before).map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? "main"), extraRows.messages.some((line) => line.includes("extra-refused"))], [["main"], true])
+  const agyScene = scenario({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE } })
+  writeFileSync(join(agyScene.env.stateDir, "gemini-runner-check.json"), `${JSON.stringify({ version: "agy 1", passedAt: new Date(NOW).toISOString() })}\n`)
+  agyScene.env.worker.geminiInvocation = () => ({})
+  agyScene.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 0, { reviewer: true }), record("agy", "/home/x/.gemini", "gemini", 3, { pace: 0.5, model: "gemini-x", account: WORKER_AUTH.email })], errors: [] })
+  const agyMainAuth = agyScene.env.authStatus
+  agyScene.env.authStatus = async (name, runner, row) => (name === "agy" ? structuredClone(WORKER_AUTH) : agyMainAuth(name, runner, row))
+  const agyMainInvocation = agyScene.env.invocation
+  agyScene.env.invocation = async (token, name, own, model, runner, gate, row) => (runner === "gemini" ? { command: { executable: "agy", args: [] }, environment: { ...(token ? { GH_TOKEN: token } : {}) }, own, gate, model, gemini: { home: "/home/x/.gemini", model, group: "Gemini Models" } } : agyMainInvocation(token, name, own, model, runner, gate, row))
+  let agyUsage = 0.1
+  const agyProbes = []
+  const agyMainProbe = agyScene.env.worker.probe
+  agyScene.env.worker.probe = async (options) => (options?.invocation?.gemini ? (agyProbes.push(agyScene.env.now()), { utilization: agyUsage, resetsAt: RESETS_AT, status: "allowed" }) : agyMainProbe(options))
+  await agyScene.run()
+  const agyFirst = agyScene.launched.length
+  agyUsage = 0.6
+  agyScene.env.now = () => NOW + 2 * HOUR
+  agyScene.env.github.readTickets = async () => [ticket(9), ticket(10)]
+  await tick(agyScene.env, agyScene.mem)
+  const agyLine = agyScene.messages.filter((line) => line.includes(" pace ")).at(-1) ?? ""
+  same("drive: a gemini row reads /usage again after an hour, and it stops at its Pace", [agyFirst > 0, agyProbes.length, /agy gemini \S+: utilization 0\.600, .*stop yes/.test(agyLine), agyScene.launched.length - agyFirst], [true, 2, true, 0])
   const logged = await launches(0.35, 1)
   same("drive: a worker that exits during a tick makes the loop start the next tick at once", logged.mem.woken, true)
   same("drive: a tick logs one pace line with the utilization, the line, the slots, the running workers, the free slots and the stop state", logged.messages.filter((line) => line.includes(" pace ")), [`${iso(0)} pace below (main ${ACCOUNT.key}: utilization 0.350, line 0.450, slots 2, running 0, free 2, stop no; worker none; tick 12s)`])
