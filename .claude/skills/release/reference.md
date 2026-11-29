@@ -79,7 +79,7 @@ Facts for `/release`, `/android-release` and `/ios-release`. The skills own the 
 - Terraform for Render lives in `orbit-api` `infra/`. State lives in S3 bucket `orbit-terraform-state-713285551626` (us-east-2). Secrets live in SSM `/orbit/<environment>/<service>/<KEY>`.
 - Plan and apply from the `orbit-api` checkout with `RENDER_API_KEY=$RENDER_MCP_TOKEN`, `CLOUDFLARE_API_TOKEN` from the Keychain, the default AWS profile (`orbit-operator`) and an ignored `infra/local.tfvars` with the web image digests.
 - Apply only with `-target` lists. Never run an untargeted apply.
-- An `orbit-api` change whose Manual steps name staging Terraform gets that targeted apply from API `main` before the staging API release that carries it.
+- An `orbit-api` change whose Manual steps name staging Terraform gets that targeted apply from API `main` before the staging API release that carries it. A release carries no change to `infra/`, `tests/` or another path outside the image and the release workflow, so such a change needs no apply before the release.
 - Never update a web service through Terraform. Provider v1.9.1 turns a digest image path into a tag on any web service update. The release workflows own the digests.
 - Key project environments by their live names. Another key plans a destroy. An empty `custom_domains` must be null.
 - The imported production API ignores its own env vars.

@@ -4,8 +4,10 @@
  * Nothing here starts a process. `agy` has no variable that moves its home, so the home is always `~/.gemini`.
  */
 
-import { closeSync, openSync, readSync, statSync } from "node:fs"
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+
+import { GATE_TIMEOUT_SECONDS } from "./gate-commands.mjs"
 
 const NEEDS_DECISION_LINE = /^NEEDS_DECISION: (\S.*)$/
 const TAIL_BYTES = 2 * 1024 * 1024
@@ -137,3 +139,64 @@ export const geminiLogEvent = (logFile) => ({ sessionId: geminiSessionId(readTai
 
 /** The final result of a log file: the last 2 MiB of it hold its end. */
 export const geminiLogFinalResult = (logFile) => geminiFinalResult(readTail(logFile))
+
+/** The name of the one hook group of the driver in `~/.gemini/config/hooks.json`. Every other group belongs to another tool or to the owner. */
+export const GEMINI_HOOK_GROUP = "orbit-worker"
+/** The variable that marks a process as a driver run. The owner's own `agy` reads the same hooks file and has no such variable. */
+export const GEMINI_WORKER_MARK = "ORBIT_WORKER_AGY"
+/** The tools of `agy` that run a shell command or write a file. A matcher is a regular expression on the tool name. */
+export const GEMINI_GUARDED_TOOLS = "run_command|write_to_file|replace_file_content|multi_replace_file_content"
+/** The time that a size measure may take, in seconds. */
+const SIZE_HOOK_TIMEOUT_SECONDS = 120
+
+/** The hooks file of `agy`. `agy` has no variable that moves it. */
+export const geminiHooksFile = (geminiHome) => join(geminiHome, "config", "hooks.json")
+
+/** The file where the hook adapter notes each call that the `gh` hook blocks. */
+export const geminiBlockLogFile = (geminiHome) => join(geminiHome, "orbit-hook-blocks.log")
+
+const plainPath = (path) => {
+  if (/\s/.test(path)) throw new Error(`the path ${path} holds a space, and an agy hook command cannot quote it`)
+  return path
+}
+
+/**
+ * The hook group of the driver: one adapter command for each event. The adapter reads the environment of the `agy` process, so
+ * it does nothing in a run with no `ORBIT_WORKER_AGY`. `agy` runs the command as written, so the paths hold no space.
+ */
+export const geminiHooksGroup = ({ adapterPath, blockLogPath }) => {
+  const command = (event) => `node ${plainPath(adapterPath)} ${event} --block-log ${plainPath(blockLogPath)}`
+  return {
+    PreToolUse: [{ matcher: GEMINI_GUARDED_TOOLS, hooks: [{ type: "command", command: command("PreToolUse"), timeout: SIZE_HOOK_TIMEOUT_SECONDS }] }],
+    PostToolUse: [{ matcher: GEMINI_GUARDED_TOOLS, hooks: [{ type: "command", command: command("PostToolUse"), timeout: SIZE_HOOK_TIMEOUT_SECONDS }] }],
+    Stop: [{ type: "command", command: command("Stop"), timeout: GATE_TIMEOUT_SECONDS }],
+  }
+}
+
+/**
+ * The text of the hooks file with the driver group set and every other group kept in its place. A text that is no JSON object
+ * throws, so the driver never writes over a file of the owner that it cannot read. An empty or missing file gives the group alone.
+ */
+export const mergeGeminiHooks = (text, group) => {
+  let hooks = {}
+  if (text !== null && text.trim() !== "") {
+    hooks = JSON.parse(text)
+    if (hooks === null || typeof hooks !== "object" || Array.isArray(hooks)) throw new Error("the agy hooks file is no JSON object")
+  }
+  return `${JSON.stringify({ ...hooks, [GEMINI_HOOK_GROUP]: group }, null, 2)}\n`
+}
+
+/** Writes the driver group into the hooks file of `geminiHome` before a launch or a probe. A file that holds the group already is not written again. */
+export const writeGeminiHome = ({ geminiHome, adapterPath }) => {
+  const file = geminiHooksFile(geminiHome)
+  mkdirSync(join(geminiHome, "config"), { recursive: true })
+  const before = existsSync(file) ? readFileSync(file, "utf8") : null
+  const after = mergeGeminiHooks(before, geminiHooksGroup({ adapterPath, blockLogPath: geminiBlockLogFile(geminiHome) }))
+  if (after === before) return
+  const temporary = `${file}.${process.pid}.tmp`
+  writeFileSync(temporary, after)
+  renameSync(temporary, file)
+}
+
+/** The newest CLI log of `agy`: `cli.log` links to it. */
+export const geminiCliLog = (geminiHome) => join(geminiHome, "antigravity-cli", "cli.log")

@@ -28,10 +28,10 @@ export const codexHomeDirectory = (home) => join(home, ".codex-orbit-workers")
 export const blockLogFile = (codexHome) => join(codexHome, HOME_FILES.blocks)
 
 /** The command of a Codex worker. The order goes in on stdin (`-`), never in argv, and every flag comes before any `resume`. */
-export const codexCommand = ({ worktree, skipGitCheck = false }) => ({
+export const codexCommand = ({ worktree, skipGitCheck = false, model = CODEX_MODEL }) => ({
   executable: "codex",
   args: [
-    "exec", "--json", "-C", worktree, "-m", CODEX_MODEL, "-c", `model_reasoning_effort="${CODEX_EFFORT}"`,
+    "exec", "--json", "-C", worktree, "-m", model, "-c", `model_reasoning_effort="${CODEX_EFFORT}"`,
     ...(skipGitCheck ? ["--skip-git-repo-check"] : []),
     "--dangerously-bypass-approvals-and-sandbox", "--dangerously-bypass-hook-trust", "-",
   ],

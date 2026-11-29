@@ -1,3 +1,4 @@
+import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { IconButton } from '@/components/ui/icon-button'
 import { SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import { useHabitFormInteraction } from './habit-form-fields/habit-form-interaction'
@@ -14,7 +15,7 @@ import { useTranslation } from 'react-i18next'
 import type { ChecklistItem } from '@orbit/shared/types/habit'
 import { MAX_CHECKLIST_ITEMS } from '@orbit/shared/validation'
 import { useChecklistItemKeys } from '@/hooks/use-checklist-item-keys'
-import { createTokensV2, radius } from '@/lib/theme'
+import { createTokensV2 } from '@/lib/theme'
 import { BottomSheetAppTextInput } from '@/components/ui/bottom-sheet-app-text-input'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -190,7 +191,6 @@ interface ChecklistAddRowProps {
   tokens: AppTokens
   disabled: boolean
   flow: boolean
-  onClear?: () => void
 }
 
 function ChecklistAddRow({
@@ -201,12 +201,11 @@ function ChecklistAddRow({
   tokens,
   disabled,
   flow,
-  onClear,
 }: Readonly<ChecklistAddRowProps>) {
   const { t } = useTranslation()
-  if (flow) return <FlowAddRow value={value} onChangeText={onChangeText} onAdd={onAdd} styles={styles} tokens={tokens} disabled={disabled} onClear={onClear} />
+  if (flow) return <FlowAddRow value={value} onChangeText={onChangeText} onAdd={onAdd} styles={styles} tokens={tokens} disabled={disabled} />
   return (
-    <View style={styles.addItemRow}>
+    <View testID="checklist-add-row" style={styles.addItemRow}>
       <View style={styles.addItemField}>
         <Input
           label={t('habits.form.checklistPlaceholder')}
@@ -241,10 +240,9 @@ interface FlowAddRowProps {
   styles: ReturnType<typeof createStyles>
   tokens: AppTokens
   disabled: boolean
-  onClear?: () => void
 }
 
-function FlowAddRow({ value, onChangeText, onAdd, styles, tokens, disabled, onClear }: Readonly<FlowAddRowProps>) {
+function FlowAddRow({ value, onChangeText, onAdd, styles, tokens, disabled }: Readonly<FlowAddRowProps>) {
   const { t } = useTranslation()
   const addDisabled = disabled || !value.trim()
   return (
@@ -275,7 +273,23 @@ function FlowAddRow({ value, onChangeText, onAdd, styles, tokens, disabled, onCl
       >
         <Plus size={24} color={tokens.fg1} strokeWidth={2} accessible={false} />
       </MotionPressable>
-      {onClear ? <IconButton label={t('habits.form.clearChecklist')} onPress={onClear}><Trash2 size={20} strokeWidth={1.5} accessible={false} /></IconButton> : null}
+    </View>
+  )
+}
+
+interface ChecklistHeaderProps {
+  count: number
+  disabled: boolean
+  onClear: () => void
+  styles: ReturnType<typeof createStyles>
+}
+
+function ChecklistHeader({ count, disabled, onClear, styles }: Readonly<ChecklistHeaderProps>) {
+  const { t } = useTranslation()
+  return (
+    <View testID="checklist-header" style={styles.headerRow}>
+      <Text style={styles.headerCount}>{t('habits.form.templateItemCount', { count })}</Text>
+      <IconButton label={t('habits.form.clearChecklist')} disabled={disabled} onPress={onClear}><Trash2 size={20} strokeWidth={1.5} accessible={false} /></IconButton>
     </View>
   )
 }
@@ -300,6 +314,7 @@ export function HabitChecklist({
     [currentScheme, currentTheme],
   )
   const [itemDraft, setItemDraft] = useState('')
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false)
   const newItemText = pendingItemText ?? itemDraft
   const changeNewItemText = useCallback((value: string) => {
     setItemDraft(value)
@@ -362,6 +377,7 @@ export function HabitChecklist({
   )
 
   const clearAll = useCallback(() => {
+    setConfirmClearOpen(false)
     onItemsChange?.([])
   }, [onItemsChange])
 
@@ -403,6 +419,10 @@ export function HabitChecklist({
 
         </View>
       )}
+
+      {editable && items.length > 0 ? (
+        <ChecklistHeader count={items.length} disabled={disabled} onClear={guard(() => setConfirmClearOpen(true))} styles={styles} />
+      ) : null}
 
       {editable ? (
         <View style={styles.itemsList}>
@@ -450,12 +470,6 @@ export function HabitChecklist({
         )
       )}
 
-      {editable && !flow && items.length > 0 && (
-        <View style={styles.clearRow}>
-          <IconButton label={t('habits.form.clearChecklist')} disabled={disabled} onPress={guard(clearAll)}><Trash2 size={20} strokeWidth={1.5} accessible={false} /></IconButton>
-        </View>
-      )}
-
       {editable && (
         <ChecklistAddRow
           value={newItemText}
@@ -465,13 +479,24 @@ export function HabitChecklist({
           tokens={tokens}
           disabled={disabled || atItemLimit}
           flow={flow}
-          onClear={items.length > 0 ? guard(clearAll) : undefined}
         />
       )}
       {editable && atItemLimit ? (
         <Text accessibilityRole="text" style={styles.limitText}>
           {t('habits.form.checklistItemLimit')}
         </Text>
+      ) : null}
+      {editable ? (
+        <ConfirmSheet
+          open={confirmClearOpen}
+          title={t('habits.form.clearChecklistConfirmTitle')}
+          message={t('habits.form.clearChecklistConfirmMessage', { count: items.length })}
+          confirmLabel={t('common.clear')}
+          minimumActionHeight={TOUCH_TARGET_MIN}
+          destructive
+          onCancel={() => setConfirmClearOpen(false)}
+          onConfirm={guard(clearAll)}
+        />
       ) : null}
     </View>
   )
@@ -504,27 +529,24 @@ function createStyles(tokens: AppTokens) {
     alignItems: 'center',
     justifyContent: 'center',
   },
-  clearAction: {
-    minHeight: TOUCH_TARGET_MIN,
-    minWidth: TOUCH_TARGET_MIN,
-    borderRadius: radius.full,
-    overflow: 'hidden',
+  headerRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: SPACING.s8,
+    justifyContent: 'space-between',
+    gap: 8,
+    minHeight: TOUCH_TARGET_MIN,
   },
-  clearText: {
-    fontFamily: 'Geist_500Medium',
+  headerCount: {
+    flexShrink: 1,
+    fontFamily: 'GeistMono_400Regular',
     fontSize: 12,
-    color: tokens.statusBadText,
+    color: tokens.fg3,
+    fontVariant: ['tabular-nums'],
   },
   limitText: {
     fontFamily: 'Geist_400Regular',
     fontSize: 12,
     color: tokens.fg3,
-  },
-  clearRow: {
-    alignItems: 'flex-end',
   },
   itemsList: {
     gap: 4,

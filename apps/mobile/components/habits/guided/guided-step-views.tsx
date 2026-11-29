@@ -128,7 +128,7 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
   const repeatWords = preview?.kind === 'repeat' ? preview.text : undefined
   const summary = useSummaryValues(formHelpers)
   const proposed = flow.proposals.schedule
-  const guess = proposed ? proposedWhenChoice(form.watch()) : null
+  const guess = proposed ? proposedWhenChoice({ ...form.watch(), isGeneral: formHelpers.isGeneral }, flow.today) : null
   const keeping = proposed && text === null
   const shownText = text ?? (proposed && guess === null ? summary.when : '')
   const askOrbit = async (words: string) => {

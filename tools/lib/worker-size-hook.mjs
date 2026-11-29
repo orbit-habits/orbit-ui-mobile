@@ -181,6 +181,15 @@ export const recordCount = (counted, now = new Date()) => {
   return reason
 }
 
+/**
+ * The PreToolUse reason of a call in `worktree`, or null. The measure holds every path that the worktree held, so a path that a
+ * stash or a restore took out of the diff for now is not new scope. The Claude, Codex and `agy` hooks use this one rule.
+ */
+export const preReasonOf = (input, worktree) => {
+  const counted = measure(worktree)
+  return preDenial(input, { ...counted, paths: heldPaths(readRecord(counted), counted) })
+}
+
 /** The PreToolUse output that denies a call. Exit 0 with this JSON is the deny form of claude 2.1.332. */
 export const denyOutput = (reason) => ({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } })
 
@@ -201,9 +210,8 @@ const main = () => {
     const [event] = args
     if (event !== "pre" && event !== "post") throw new Error(`the first argument is pre or post, not ${event}`)
     const input = JSON.parse(readFileSync(0, "utf8"))
-    const counted = measure(argumentOf(args, "--worktree") ?? input.cwd)
-    // A path that this worktree held is not new scope, also when a stash or a restore took it out of the diff for now.
-    const reason = event === "pre" ? preDenial(input, { ...counted, paths: heldPaths(readRecord(counted), counted) }) : recordCount(counted)
+    const worktree = argumentOf(args, "--worktree") ?? input.cwd
+    const reason = event === "pre" ? preReasonOf(input, worktree) : recordCount(measure(worktree))
     if (reason !== null) process.stdout.write(`${JSON.stringify(event === "pre" ? denyOutput(reason) : blockOutput(reason))}\n`)
     return
   } catch (error) {

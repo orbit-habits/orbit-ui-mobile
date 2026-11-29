@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
-import { bestApproachOf, checkTicket, classOf, everyPlaceOf, measureOf, mergeBar, permanentFixOf, protectionForMerge, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, writeProtectionChecks } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, bestApproachOf, checkTicket, classOf, everyPlaceOf, measureOf, mergeBar, permanentFixOf, protectionForMerge, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -19,7 +19,7 @@ const green = (name, appId = ACTIONS, conclusion = "SUCCESS") => ({ __typename: 
 /** A pull request that holds the bar apart from its checks: protection requires `Checks`, and only `PR Tests` reports. */
 const pull = (extra = {}) => ({
   number: 30, state: "OPEN", draft: false, author: "thomasluizon", labels: [], headSha: HEAD, tracks: 7, body: "Tracks thomasluizon/orbit-tickets#7", ticketRepository: "thomasluizon/orbit-tickets", mergeState: "BLOCKED", changedFiles: 1, files: [REQUIRED_CHECKS_FILE], commitMessages: ["ci: rename a required check"], commits: [{ sha: HEAD, parents: 1 }],
-  checks: [green("PR Tests"), green("pullfrog-approval", PULLFROG)], checksComplete: true, requiredChecks: protectionOf("Checks"),
+  checks: [green("PR Tests")], checksComplete: true, requiredChecks: protectionOf("Checks"),
   reviews: [{ state: "APPROVED", commit: HEAD, submittedAt: "2026-11-20T10:00:00Z", body: "", author: "pullfrog", blocking: [] }], threads: [], threadsComplete: true,
   requiredChecksChange: { base: required("Checks"), head: required("PR Tests") }, ...extra,
 })
@@ -28,17 +28,16 @@ const barCases = () => {
   same("lib/github.mjs: a head file that drops Checks and adds PR Tests passes the bar with PR Tests green and no Checks run", mergeBar(pull()), [])
   same("lib/github.mjs: a head file that creates the list stands for the protection", mergeBar(pull({ requiredChecksChange: { base: null, head: required("PR Tests") } })), [])
   same("lib/github.mjs: a pull request with no change of the file keeps the protection", mergeBar(pull({ requiredChecksChange: null })), ["required-check-missing:Checks", "merge-state:BLOCKED"])
-  same("lib/github.mjs: a check that the head file adds must report", mergeBar(pull({ checks: [green("pullfrog-approval", PULLFROG)] })), ["required-check-missing:PR Tests"])
-  same("lib/github.mjs: a check that the head file adds must come from its app", mergeBar(pull({ checks: [green("PR Tests", 1), green("pullfrog-approval", PULLFROG)] })), ["required-check-missing:PR Tests"])
-  same("lib/github.mjs: an added check with a null app id accepts every app", mergeBar(pull({ checks: [green("PR Tests", 1), green("pullfrog-approval", PULLFROG)], requiredChecksChange: { base: required("Checks"), head: { strict: false, checks: [{ context: "PR Tests", app_id: null }] } } })), [])
+  same("lib/github.mjs: a check that the head file adds must report", mergeBar(pull({ checks: [] })), ["required-check-missing:PR Tests"])
+  same("lib/github.mjs: a check that the head file adds must come from its app", mergeBar(pull({ checks: [green("PR Tests", 1)] })), ["required-check-missing:PR Tests"])
+  same("lib/github.mjs: an added check with a null app id accepts every app", mergeBar(pull({ checks: [green("PR Tests", 1)], requiredChecksChange: { base: required("Checks"), head: { strict: false, checks: [{ context: "PR Tests", app_id: null }] } } })), [])
   same("lib/github.mjs: a branch behind its base keeps a check that the base gained", mergeBar(pull({ requiredChecks: protectionOf("Checks", "Gained") })), ["required-check-missing:Gained"])
   same("lib/github.mjs: a branch behind its base does not bring back a check that the base removed", mergeBar(pull({ requiredChecks: [], mergeState: "CLEAN", requiredChecksChange: { base: required("Old"), head: required("Old", "PR Tests") } })), [])
   same("lib/github.mjs: a head file of another shape fails the bar and keeps the protection", mergeBar(pull({ requiredChecksChange: { base: required("Checks"), head: null } })), ["required-checks-invalid", "required-check-missing:Checks", "merge-state:BLOCKED"])
-  same("lib/github.mjs: the Pullfrog check stays required when the head file removes it", mergeBar(pull({ checks: [green("PR Tests")], requiredChecks: [{ context: "pullfrog-approval", appId: PULLFROG }], requiredChecksChange: { base: { strict: false, checks: [{ context: "pullfrog-approval", app_id: PULLFROG }] }, head: required("PR Tests") } })).includes("required-check-missing:pullfrog-approval"), true)
-  same("lib/github.mjs: BLOCKED with no removed check still fails the bar", mergeBar(pull({ requiredChecksChange: { base: required("Checks"), head: required("Checks", "PR Tests") }, checks: [green("Checks"), green("PR Tests"), green("pullfrog-approval", PULLFROG)] })), ["merge-state:BLOCKED"])
-  same("lib/github.mjs: BLOCKED fails the bar when the removed check reports on the head", mergeBar(pull({ checks: [green("Checks"), green("PR Tests"), green("pullfrog-approval", PULLFROG)] })), ["merge-state:BLOCKED"])
+  same("lib/github.mjs: BLOCKED with no removed check still fails the bar", mergeBar(pull({ requiredChecksChange: { base: required("Checks"), head: required("Checks", "PR Tests") }, checks: [green("Checks"), green("PR Tests")] })), ["merge-state:BLOCKED"])
+  same("lib/github.mjs: BLOCKED fails the bar when the removed check reports on the head", mergeBar(pull({ checks: [green("Checks"), green("PR Tests")] })), ["merge-state:BLOCKED"])
   same("lib/github.mjs: another merge state fails the bar of a change that removes a check", mergeBar(pull({ mergeState: "DIRTY" })), ["merge-state:DIRTY"])
-  same("lib/github.mjs: a removed check that failed on the head still fails the bar", mergeBar(pull({ checks: [green("Checks", ACTIONS, "FAILURE"), green("PR Tests"), green("pullfrog-approval", PULLFROG)] })), ["check-not-green:Checks", "merge-state:BLOCKED"])
+  same("lib/github.mjs: a removed check that failed on the head still fails the bar", mergeBar(pull({ checks: [green("Checks", ACTIONS, "FAILURE"), green("PR Tests")] })), ["check-not-green:Checks", "merge-state:BLOCKED"])
 }
 
 const protectionCases = () => {
@@ -61,7 +60,7 @@ const shapeCases = () => {
   same("lib/github-read.mjs: another shape is refused", wrong.map(requiredChecksOf), wrong.map(() => null))
   const file = requiredChecksOf(JSON.parse(readFileSync(join(REPO_ROOT, REQUIRED_CHECKS_FILE), "utf8")))
   T(`${REQUIRED_CHECKS_FILE}: the committed file has the shape that the driver applies`, file !== null)
-  T(`${REQUIRED_CHECKS_FILE}: the committed file requires the Pullfrog approval`, file?.checks.some((check) => check.context === "pullfrog-approval" && check.app_id === PULLFROG))
+  T(`${REQUIRED_CHECKS_FILE}: the committed file requires no check of the Pullfrog app, whose review state owns its checks`, file?.checks.every((check) => check.app_id !== PULLFROG))
   T(`${REQUIRED_CHECKS_FILE}: the committed file names each check once`, new Set(file?.checks.map((check) => check.context)).size === file?.checks.length)
 }
 
@@ -117,7 +116,8 @@ const adapterCases = async () => {
 }
 
 const FIX = "## Permanent fix\n\n"
-const bug = (fix, name = "Clipped label") => `Problem\n\nClass: ${name}\n\n${fix}`
+const SECTIONS = "\n\n## Best approach\n\nPrecedent: Rust RFCs need prior art: https://example.test/rfc\nMeasure: none: no cost to measure\n\n## Every place\n\nSearch: `grep -rn x tools`\n"
+const bug = (fix, name = "Clipped label") => `Problem\n\nClass: ${name}\n\n${fix}${SECTIONS}`
 const part = (number, line = `## Part ${number} of 2: Build it`, extra = {}) => ({ number, url: `https://example.test/c/${number}`, body: `${line}\n\nWork`, createdAt: `2026-11-2${number}T00:00:00Z`, kind: null, ...extra })
 
 const BEST = "## Best approach\n\n"
@@ -158,9 +158,9 @@ const ticketCases = async () => {
   const bugTicket = (body, labels = ["Bug"]) => ({ body, labels })
   check("ignores a notice issue, which is no ticket", bugTicket("Restarted three times.", ["Bug", "notice"]), [], 0)
   check("accepts a sound Bug ticket", bugTicket(bug(`${FIX}Add \`eslint-rules/label-fit.cjs\`.`)), [], 0)
-  check("refuses a Bug ticket with no Class line", bugTicket(`${FIX}Add eslint-rules/x.cjs`), [], 1)
-  check("accepts a ticket of another type with no Class line", bugTicket("Problem", ["Improvement"]), [], 0)
-  check("refuses a Bug ticket with no Permanent fix section", bugTicket("Class: Clipped label"), [], 1)
+  check("refuses a Bug ticket with no Class line", bugTicket(`${FIX}Add eslint-rules/x.cjs${SECTIONS}`), [], 1)
+  check("accepts a ticket of another type with no Class line", bugTicket(`Problem${SECTIONS}`, ["Improvement"]), [], 0)
+  check("refuses a Bug ticket with no Permanent fix section", bugTicket(`Class: Clipped label${SECTIONS}`), [], 1)
   check("refuses a Permanent fix section that names no code", bugTicket(bug(`${FIX}Fix it in the code.`)), [], 1)
   check("accepts none with a reason", bugTicket(bug(`${FIX}none: the class has no code home`)), [], 0)
   check("refuses none with no reason", bugTicket(bug(`${FIX}none:`)), [], 1)
@@ -181,22 +181,42 @@ const ticketCases = async () => {
   check("ignores an earlier none section whose reason holds a slash word", bugTicket(bug(`${FIX}eslint-rules/new.cjs`)), [{ number: 3, body: bug(`${FIX}none: an iOS/Android store setting`) }], 0)
   check("refuses a repeat whose own none reason holds the earlier path", bugTicket(bug(`${FIX}none: see eslint-rules/label-fit.cjs`)), earlier, 1)
 
-  const driver = "Problem\n\nFiled by: driver"
+  const driver = `Problem\n\nFiled by: driver${SECTIONS}`
   for (const label of ["design-system", "gate", "flag:approved"]) check(`refuses a driver ticket with ${label}`, bugTicket(driver, ["Improvement", label]), [], 1)
   check("accepts a driver ticket with no lock label", bugTicket(driver, ["Improvement"]), [], 0)
-  check("accepts a lock label on an owner ticket", bugTicket("Problem", ["Improvement", "gate"]), [], 0)
+  check("accepts a lock label on an owner ticket", bugTicket(`Problem${SECTIONS}`, ["Improvement", "gate"]), [], 0)
 
-  check("accepts a strict part heading", { comments: [part(1)] }, [], 0)
-  check("refuses a part heading with a hash mark", { comments: [part(1, "# Part 1 of 2: Build it")] }, [], 1)
-  check("refuses a part heading with no title", { comments: [part(1, "## Part 1 of 2")] }, [], 1)
-  check("refuses a repeated part number", { comments: [part(1), { ...part(1), url: "https://example.test/c/9" }] }, [], 1)
-  check("ignores a comment of the driver", { comments: [part(1, "## Part 1 of 2", { kind: "launch" })] }, [], 0)
-  const edit = (after) => ({ comments: [], edits: [{ before: "## Part 2 of 3: Build", after }] })
+  const sound = { body: SECTIONS }
+  check("accepts a strict part heading", { ...sound, comments: [part(1)] }, [], 0)
+  check("refuses a part heading with a hash mark", { ...sound, comments: [part(1, "# Part 1 of 2: Build it")] }, [], 1)
+  check("refuses a part heading with no title", { ...sound, comments: [part(1, "## Part 1 of 2")] }, [], 1)
+  check("refuses a repeated part number", { ...sound, comments: [part(1), { ...part(1), url: "https://example.test/c/9" }] }, [], 1)
+  check("ignores a comment of the driver", { ...sound, comments: [part(1, "## Part 1 of 2", { kind: "launch" })] }, [], 0)
+  const edit = (after) => ({ ...sound, comments: [], edits: [{ before: "## Part 2 of 3: Build", after }] })
   check("accepts an edit that keeps the part number", edit("## Part 2 of 4: Build"), [], 0)
   check("refuses an edit that changes the part number", edit("## Part 3 of 3: Build"), [], 1)
   check("refuses an edit that removes the part heading", edit("Build"), [], 1)
 
   same(`${N}: classOf and permanentFixOf read the body`, [classOf("a\r\nClass:  Clipped label \nb"), classOf("none"), permanentFixOf("x"), permanentFixOf(`${FIX}none: web/mobile or tools/a.mjs`).paths, permanentFixOf(`${FIX}See \`tools/a.mjs:12\`, then eslint-rules/b.cjs.\n## Next\nc/d`)], ["Clipped label", null, null, [], { none: false, paths: ["tools/a.mjs", "eslint-rules/b.cjs"] }])
+
+  const noSections = (extra) => bugTicket(`Problem${extra}`, ["Improvement"])
+  const problemsOf = (body, labels = ["Improvement"]) => checkTicket({ body, labels }, [], { primitives: null })
+  same(`${N}: a Feature body with no Best approach section is refused once for it and once for Every place`, problemsOf("Problem"), ["A ticket needs a \`## Best approach\` section.", "A ticket needs a \`## Every place\` section."])
+  check("refuses a Bug ticket that is sound but for the Best approach section", bugTicket(`Class: Clipped label\n\n${FIX}eslint-rules/x.cjs\n\n## Every place\n\nSearch: x`), [], 1)
+  check("accepts a sound Feature body", noSections(SECTIONS), [], 0)
+  const BEST_LINES = (lines) => `Problem\n\n## Best approach\n\n${lines}\n\n## Every place\n\nSearch: x\n`
+  same(`${N}: a Precedent with no link is refused with a message that names the line`, problemsOf(BEST_LINES("Precedent: Duolingo uses Rive\nMeasure: none: no cost")).map((problem) => /\`Precedent:\`/.test(problem) && /https:\/\//.test(problem)), [true])
+  same(`${N}: a Precedent with an http link only is refused`, problemsOf(BEST_LINES("Precedent: Rive http://rive.app/blog\nMeasure: none: no cost")).length, 1)
+  same(`${N}: Precedent none with searches passes`, problemsOf(BEST_LINES("Precedent: none: searched rive.app and lottiefiles.com\nMeasure: none: no cost")), [])
+  same(`${N}: Precedent none with no searches is refused`, problemsOf(BEST_LINES("Precedent: none:\nMeasure: none: no cost")).length, 1)
+  same(`${N}: one bad Precedent line among good ones is refused`, problemsOf(BEST_LINES("Precedent: a https://example.test/a\nPrecedent: no link here\nMeasure: none: no cost")).length, 1)
+  same(`${N}: a Best approach section with no Precedent line is refused`, problemsOf(BEST_LINES("Measure: none: no cost")), ["The \`## Best approach\` section needs a \`Precedent:\` line."])
+  same(`${N}: a missing Measure line is refused with a message that names the line`, problemsOf(BEST_LINES("Precedent: a https://example.test/a")).map((problem) => problem.includes("\`Measure:\`")), [true])
+  same(`${N}: Measure none with no reason is refused`, problemsOf(BEST_LINES("Precedent: a https://example.test/a\nMeasure: none:")).length, 1)
+  same(`${N}: a real Measure line passes`, problemsOf(BEST_LINES("Precedent: a https://example.test/a\nMeasure: frame time under 8 ms on a Pixel 6")), [])
+  same(`${N}: an Every place section with no Search line is refused`, problemsOf("Problem\n\n## Best approach\n\nPrecedent: a https://example.test/a\nMeasure: none: no cost\n\n## Every place\n\n- tools/a.mjs\n"), ["The \`## Every place\` section needs a \`Search:\` line with the search command."])
+  same(`${N}: a notice issue needs neither section`, checkTicket({ body: "Restarted.", labels: ["notice"] }), [])
+  same(`${N}: every new refusal is a first step problem and each Bug refusal still is`, [problemsOf("Problem"), problemsOf(BEST_LINES("Precedent: x\nMeasure: y"))].flat().every((problem) => FIRST_STEP_PROBLEMS.includes(problem)), true)
 
   sectionCases()
 
