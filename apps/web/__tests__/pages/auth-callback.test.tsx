@@ -9,10 +9,10 @@ import { beforeSendEvent } from '@/lib/sentry-scrub'
 import { GuidedSignInContext } from '@/components/auth/guided-sign-in'
 
 const mocks = vi.hoisted(() => ({ setAuth: vi.fn(), push: vi.fn(), replace: vi.fn(), generation: 0,
-  hydrateProfilePresentation: vi.fn(), captureMessage: vi.fn(),
+  hydrateProfilePresentation: vi.fn(), captureMessage: vi.fn(), addBreadcrumb: vi.fn(),
   continueAccount: null as null | (() => void) }))
 vi.mock('next-intl', () => ({ useLocale: () => 'pt-BR', useTranslations: () => (key: string) => key }))
-vi.mock('@sentry/nextjs', async (original) => ({ ...await original<typeof import('@sentry/nextjs')>(), captureMessage: mocks.captureMessage }))
+vi.mock('@sentry/nextjs', async (original) => ({ ...await original<typeof import('@sentry/nextjs')>(), captureMessage: mocks.captureMessage, addBreadcrumb: mocks.addBreadcrumb }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
   usePathname: () => '/auth-callback',
@@ -47,6 +47,7 @@ describe('Google code callback', () => {
     mocks.replace.mockReset()
     mocks.hydrateProfilePresentation.mockReset().mockResolvedValue(undefined)
     mocks.captureMessage.mockReset()
+    mocks.addBreadcrumb.mockReset()
     fetchMock.mockReset()
     mocks.generation = 0
     mocks.continueAccount = null
@@ -358,12 +359,23 @@ describe('Google code callback', () => {
   ])('reports one fixed reason for invalid input %s under effect replay', async (query, reason) => {
     window.history.replaceState(null, '', `/auth-callback?${query}`)
     fetchMock.mockResolvedValue(new Response('{}'))
-    render(<StrictMode><AuthCallbackContent pendingWebStates={{ apple: null, google: null }} /></StrictMode>)
+    render(<StrictMode><AuthCallbackContent pendingWebStates={{ apple: 'started-state', google: 'started-state' }} /></StrictMode>)
     await waitFor(() => expect(screen.getByTestId('callback-state')).toHaveTextContent('failed'))
     expect(mocks.captureMessage).toHaveBeenCalledExactlyOnceWith('auth_callback_failed', {
       level: 'error', tags: { provider: 'google', reason }, fingerprint: ['auth_callback_failed', 'google', reason],
     })
     expect(JSON.stringify(mocks.captureMessage.mock.calls)).not.toContain('private-')
+  })
+
+  it.each([
+    ['google', ''], ['apple', '?provider=apple'],
+  ])('records a direct %s visit with no started sign-in as a breadcrumb and sends no event', async (provider, query) => {
+    window.history.replaceState(null, '', `/auth-callback${query}`)
+    render(<StrictMode><AuthCallbackContent pendingWebStates={{ apple: null, google: null }} /></StrictMode>)
+    await waitFor(() => expect(screen.getByTestId('callback-state')).toHaveTextContent('failed'))
+    expect(mocks.captureMessage).not.toHaveBeenCalled()
+    expect(mocks.addBreadcrumb).toHaveBeenCalledExactlyOnceWith({ category: 'auth', message: 'auth_callback_direct_visit', level: 'info', data: { provider } })
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it.each([false, true])('scrubs the completed cleanup breadcrumb before reporting, rejected=%s', async (rejected) => {
