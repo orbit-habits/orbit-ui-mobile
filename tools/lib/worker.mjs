@@ -268,11 +268,11 @@ export const codexLoginStatus = async ({ home, parentEnvironment, run = runBound
 export const prepareCodexHome = ({ codex }) =>
   writeCodexHome({ codexHome: codex.home, hookPath: GH_HOOK, sizeHookPath: SIZE_HOOK, gateHookPath: GATE_HOOK, skillFolders: agentSkillFolders(codex.skillsRoot), denyPrefixes: plainPrefixes(WORKER_DENY) })
 
-/** The skills that stay on in a questions run: the one that it runs and the one that writes its comments. */
-export const QUESTIONS_SKILLS = Object.freeze(["humanizer", "questions"])
+/** The skills that stay on in a questions run: the one that it runs, the one that decides how to build and the one that writes its comments. */
+export const QUESTIONS_SKILLS = Object.freeze(["g-best-implementation", "humanizer", "questions"])
 
-/** The skills that stay on in the harness review: the one that re-plans and the one that writes its comments. */
-export const HARNESS_REVIEW_SKILLS = Object.freeze(["humanizer", "ticket"])
+/** The skills that stay on in the harness review: the one that re-plans, the one that decides the best way and the one that writes its comments. */
+export const HARNESS_REVIEW_SKILLS = Object.freeze(["g-best-implementation", "humanizer", "ticket"])
 
 /**
  * The command and the environment of a run on the coordinator model: the worker's settings without the GitHub limits of a code
@@ -287,8 +287,8 @@ export const questionsInvocation = (options) => coordinatorInvocation(options, Q
 export const harnessReviewInvocation = (options) => coordinatorInvocation(options, HARNESS_REVIEW_SKILLS)
 
 /**
- * The `/ticket --auto` run of one driver finding: the worker model at effort high, the owner's gh login, the `ticket` skill on and the
- * `Task` tool allowed for its research subagents. It writes tickets and no code, so it has no GitHub limits of a code worker.
+ * The `/ticket --auto` run of one driver finding: the worker model at effort high, the owner's gh login, the `ticket` and `g-best-implementation` skills on and the
+ * `Task` tool allowed for its `researcher` agents. It writes tickets and no code, so it has no GitHub limits of a code worker.
  */
 export const findingInvocation = ({ home, parentEnvironment, token }) => workerInvocation({ home, parentEnvironment, token, keepSkills: HARNESS_REVIEW_SKILLS, codeWorker: false, allowTask: true })
 

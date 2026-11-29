@@ -68,6 +68,7 @@ import {
   resumeInvocation,
   sessionExists,
   sessionFile,
+  HARNESS_REVIEW_SKILLS,
   WORKER_SKILLS_OFF,
   workerCommand,
   workerAccountEnvironment,
@@ -927,6 +928,16 @@ const skillAndEnvironmentCases = async () => {
   const findingSettings = JSON.parse(findingArgs.at(-1))
   same("lib/worker.mjs: a finding run uses the worker model at effort high and allows Task, and no other denied tool changes", [findingArgs.slice(0, 5), findingArgs.slice(findingArgs.indexOf("--disallowed-tools") + 1, -2)], [["-p", "--model", "claude-sonnet-5-5", "--effort", "high"], WORKER_DENIED_TOOLS.filter((name) => name !== "Task")])
   same("lib/worker.mjs: a finding run keeps the ticket skill on, takes the owner token and gets no GitHub hook", [findingSettings.skillOverrides.ticket, finding.environment.GH_TOKEN, "hooks" in findingSettings], [undefined, "owner-login-token", false])
+  same("lib/worker.mjs: HARNESS_REVIEW_SKILLS holds g-best-implementation, humanizer and ticket", [...HARNESS_REVIEW_SKILLS], ["g-best-implementation", "humanizer", "ticket"])
+  const bestHome = join(root, "drive-worker", "best-home")
+  for (const name of ["pdf", "g-best-implementation", "humanizer", "ticket"]) {
+    mkdirSync(join(bestHome, ".claude", "skills", name), { recursive: true })
+    writeFileSync(join(bestHome, ".claude", "skills", name, "SKILL.md"), "x")
+  }
+  const bestSettings = (invocationOf) => JSON.parse(invocationOf({ home: bestHome, parentEnvironment: parent, token: "owner-login-token" }).command.args.at(-1))
+  same("lib/worker.mjs: a finding run and the harness review keep g-best-implementation on", [bestSettings(findingInvocation).skillOverrides["g-best-implementation"], bestSettings(harnessReviewInvocation).skillOverrides["g-best-implementation"]], [undefined, undefined])
+  same("lib/worker.mjs: workerSettings with keepSkills HARNESS_REVIEW_SKILLS turns off pdf and not g-best-implementation", workerSettings({ hotPath: "/hot.md", skillNames: ["pdf", "g-best-implementation", "humanizer", "ticket"], keepSkills: HARNESS_REVIEW_SKILLS, codeWorker: false }).skillOverrides, { pdf: "off", ...Object.fromEntries(WORKER_SKILLS_OFF.filter((name) => name !== "ticket").map((name) => [name, "off"])) })
+  same("lib/worker.mjs: the questions run keeps g-best-implementation on and a code worker turns it off", [bestSettings(questionsInvocation).skillOverrides["g-best-implementation"], workerSettings({ hotPath: "/hot.md", skillNames: ["g-best-implementation"], codeWorker: false }).skillOverrides["g-best-implementation"]], [undefined, "off"])
   const ownSettings = JSON.parse(workerInvocation({ home, parentEnvironment: parent, token: TOKEN, own: { worktree: "/work/tree", branch: "chore/ticket-9" } }).command.args.at(-1))
   T("lib/worker.mjs: the invocation of a launch names its working tree and branch to the hook", ownSettings.hooks.PreToolUse[0].hooks[0].command.endsWith("--worktree '/work/tree' --branch 'chore/ticket-9' || exit 2"), ownSettings.hooks.PreToolUse[0].hooks[0].command)
   same("lib/worker.mjs: the worker, questions and worker account environments all carry BRAIN_SESSION_CAPTURE=1", [invocation.environment.BRAIN_SESSION_CAPTURE, questions.environment.BRAIN_SESSION_CAPTURE, workerInvocation({ home, parentEnvironment: parent, token: TOKEN, configDirectory: workerConfigDirectory(home) }).environment.BRAIN_SESSION_CAPTURE], ["1", "1", "1"])
@@ -1328,6 +1339,12 @@ const skillMarkerCases = () => {
   const skillNames = readdirSync(join(REPO_ROOT, ".claude", "skills"), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
   const issueCommands = skillNames.flatMap((name) => [...skillText(name).matchAll(/`(gh issue [^`]*)`/g)].map((match) => [name, match[1]]))
   same("skills: every gh issue command names the ticket repository", issueCommands.filter(([, command]) => !command.includes(`--repo ${TICKET_REPOSITORY}`)), [])
+  const ticketSkill = skillText("ticket")
+  const autoRun = (ticketSkill.split("\n## --auto\n")[1] ?? "").split("\n## --auto --parked\n")[0]
+  T("skills/ticket: the best way comes from /g-best-implementation, with no copy of its method steps and no run of its section 10", ticketSkill.includes("Run `/g-best-implementation` in its default mode") && ticketSkill.includes("Never run its section 10") && !ticketSkill.includes("Write 3 to 5 candidates") && !ticketSkill.includes("Use web research subagents"))
+  T("skills/ticket: the --auto run uses only the researcher agent, at most 3 calls, and the parked run starts no agent", autoRun.includes("`researcher` agent only") && autoRun.includes("at most 3 calls") && (ticketSkill.split("\n## --auto --parked\n")[1] ?? "").includes("start no agent"))
+  T("skills/ticket: a missing g-best-implementation ends the run with one line and files nothing", ticketSkill.includes("If the skill `g-best-implementation` is not available, end with one line that names it, and file nothing."))
+  T("skills/questions: the decision of how to build runs /g-best-implementation", skillText("questions").includes("run `/g-best-implementation` in its default mode"))
   const parkedRun = skillText("ticket").split("\n## --auto --parked\n")[1] ?? ""
   T("skills/ticket: the --auto --parked section writes an owner step with the needs-owner marker that the driver reads, and names the owner list of /questions", parkedRun.includes("<!-- orbit-drive:needs-owner -->") && parkedRun.includes(".claude/skills/questions/SKILL.md"), "the section is missing or incomplete")
   T("skills/ticket: the --auto --parked section removes parked from pull requests and tickets as its last step", /8\. Remove `parked` last.*gh pr edit .*--remove-label parked.*gh issue edit .*--remove-label parked/.test(parkedRun), parkedRun)
