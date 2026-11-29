@@ -1,3 +1,6 @@
+import { createRequire } from 'node:module'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import { questionBlockSchema, questionSliderTick, questionSliderValue, questionSliderValueAtTick } from '../types/question-block'
 import { blockAnswerSchema, chatPartSchema } from '../types/chat'
@@ -5,6 +8,7 @@ import type { BlockAnswerInteraction } from '../chat/block-answer'
 import { closeBlock, isSameBlockAnswer } from '../chat/block-answer'
 import { QuestionBlockController, formatQuestionNumber, isQuestionAnswered, questionAnswerLabels, questionBlockStatus, type QuestionWords } from '../chat/question-block-core'
 import { questionBlockFixture as block, questionAnswersFixture as answers } from '../test-support/question-fixtures'
+import { repositoryRoot } from '../test-support/repository-root'
 
 const words: QuestionWords = { yes: 'Yes', no: 'No', answered: options => `You chose ${options}`, closed: 'Closed', alreadyAnswered: 'Answered', invalid: 'Invalid', error: 'Error', offline: 'Offline', limit: 'Limit', acting: 'Sending' }
 const interaction = () => ({ isOnline: true, isSending: false, atMessageLimit: false, allowance: 5, send: vi.fn<BlockAnswerInteraction['send']>(async () => ({ ok: true as const })) })
@@ -174,5 +178,20 @@ describe('closeBlock', () => {
     const store = chat()
     await closeBlock(store, block.blockId, async () => ({ ok: false, status: 500 }), 'Closed', 'Answered')
     expect(store.transitionMessage).not.toHaveBeenCalled()
+  })
+})
+
+describe('web composer focus after a close', () => {
+  type Field = { getAttribute(name: string): string | null }
+  type Page = { window: { document: { activeElement: Field | null } } }
+  const { JSDOM } = createRequire(import.meta.url)('jsdom') as { JSDOM: new (html: string) => Page }
+  it('focuses the conversation input, not the hidden shell composer that comes first in the document', async () => {
+    const { window } = new JSDOM(`<div data-shell-background inert><div data-shell-pinned-slot hidden><fieldset data-composer-root><textarea data-composer-input aria-label="Shell"></textarea></fieldset></div></div>
+      <div data-shell-conversation="overlay"><fieldset data-composer-root><textarea data-composer-input aria-label="Conversation"></textarea></fieldset></div>`)
+    vi.stubGlobal('document', window.document)
+    const helper = await import(pathToFileURL(join(repositoryRoot, 'apps/web/lib/focus-composer.ts')).href) as { focusComposerInput(): void }
+    helper.focusComposerInput()
+    vi.unstubAllGlobals()
+    expect(window.document.activeElement?.getAttribute('aria-label')).toBe('Conversation')
   })
 })
