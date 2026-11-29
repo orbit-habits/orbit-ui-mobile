@@ -23,7 +23,7 @@ import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUME
 import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
-import { APPROVAL_CHECK_MISSING, approvalTime, carriedApproval, classLines, classifyCheckFailure, failedChecks, holds, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, passedChecks, permanentFixOf, protectionForMerge, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, setReviewerToken, touchesPath, wholeDiffApproved } from "./lib/github.mjs"
+import { PULLFROG_APP_ID, approvalTime, carriedApproval, classLines, classifyCheckFailure, failedChecks, holds, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, passedChecks, permanentFixOf, protectionForMerge, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, setReviewerToken, touchesPath, wholeDiffApproved } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import { CODEX_MODEL, codexHomeDirectory, codexLogEvent, codexResultText } from "./lib/codex-runner.mjs"
 import { highestTotal, ownerParts, parseReplanAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
@@ -198,8 +198,9 @@ const OWNER = "needs:owner"
 const HARNESS_BUG_LABELS = ["repo:ui", "Bug", "harness"]
 const CHANGES_REQUESTED = "CHANGES_REQUESTED"
 const PLAIN_REQUEST = "@pullfrog review"
-const CHECK_REQUEST_RECORD = "driver check request"
 const WHOLE_DIFF_REQUEST = "@pullfrog review whole diff"
+/** The request text that makes Pullfrog select its `IncrementalReview` mode: a review of the commits pushed since its last review. */
+const INCREMENTAL_REQUEST = "@pullfrog review the new commits since your last review"
 const TAIL_BYTES = 256 * 1024
 const PULLFROG_LOG_END_LINES = 40
 
@@ -1132,7 +1133,7 @@ const sameDiffOf = async (env, repoPath, pull, base) => {
   return same
 }
 
-/** What the pull request waits on at its head, from the Pullfrog reviews and runs: a plain request, a whole-diff request, a fix, or nothing. */
+/** What the pull request waits on at its head, from the Pullfrog reviews and runs: a plain, incremental or whole-diff request, a fix, or nothing. */
 const reviewNeed = ({ pull, ticket, fixLaunches, now, runs }) => {
   const passes = passesOf(pull)
   const atHead = passes.filter((review) => review.commit === pull.headSha).sort((left, right) => left.submittedAt.localeCompare(right.submittedAt))
@@ -1145,10 +1146,12 @@ const reviewNeed = ({ pull, ticket, fixLaunches, now, runs }) => {
     if (lastRun && lastRun.status !== "completed") return { wait: "a Pullfrog run is in progress" }
     const missed = lastRun ? now - Date.parse(lastRun.updatedAt) >= MISSING_AFTER_RUN_MS : now - Date.parse(lastRequest.createdAt) >= MISSING_AFTER_REQUEST_MS
     if (!missed) return { wait: "waiting for the Pullfrog review" }
-    return sinceReview.length === 1 ? { request: lastRequest.whole ? WHOLE_DIFF_REQUEST : PLAIN_REQUEST, why: "no review after the first request", lastRun } : { park: "Pullfrog gave no review after two requests", lastRun }
+    const again = lastRequest.whole ? WHOLE_DIFF_REQUEST : bodyAfterMarker(lastRequest) === INCREMENTAL_REQUEST ? INCREMENTAL_REQUEST : PLAIN_REQUEST
+    return sinceReview.length === 1 ? { request: again, why: "no review after the first request", lastRun } : { park: "Pullfrog gave no review after two requests", lastRun }
   }
-  // The first pass of a head is one pass: a pull request that owes a whole-diff pass asks for it at once, and never for a plain pass first.
-  const first = needsWholeDiff(pull, { fixLaunches }) ? WHOLE_DIFF_REQUEST : PLAIN_REQUEST
+  // The first pass of a pull request reads the whole diff: a pull request that owes a whole-diff pass for its size or a manifest asks for it at once.
+  // Every later head gets the incremental pass. The whole-diff pass comes once, at an approved head, whatever the fix launches.
+  const first = passes.length > 0 ? INCREMENTAL_REQUEST : needsWholeDiff(pull) ? WHOLE_DIFF_REQUEST : PLAIN_REQUEST
   // Pullfrog edits the body of a review after it submits the review, so a review is final only when its run is complete and the settle time passed.
   const settling = (review) => {
     const run = review === null ? null : runOfReview(runs, review)
@@ -1180,28 +1183,6 @@ const reviewNeed = ({ pull, ticket, fixLaunches, now, runs }) => {
   const unusable = atHead.filter((review) => review.state === "COMMENTED" || (review.state === CHANGES_REQUESTED && review.blocking.length === 0))
   if (unusable.length >= 2) return { park: "Pullfrog gave a review with no BLOCKING comment twice at the same head" }
   return demand(PLAIN_REQUEST, "the last review at this head names no BLOCKING class")
-}
-
-/**
- * The plan for a head that has every other condition of the bar but the `pullfrog-approval` check run: one plain request, which
- * Pullfrog answers with the check-only pass. GitHub names the current head as the commit of an older review, so the review
- * state can look satisfied while the check is absent. A record comment names each request by head, so the bound is one
- * re-request, then the park.
- */
-const checkOnlyPlan = ({ pull, runs, now, request, park }) => {
-  const record = `${CHECK_REQUEST_RECORD} ${pull.headSha}`
-  const sent = pull.comments.filter((entry) => entry.kind === "record" && bodyAfterMarker(entry) === record).sort((left, right) => left.createdAt.localeCompare(right.createdAt))
-  const newestRun = [...runs].sort((left, right) => left.createdAt.localeCompare(right.createdAt)).at(-1)
-  if (sent.length === 0) {
-    if (newestRun && newestRun.status === "completed" && now - Date.parse(newestRun.updatedAt) < CHECK_SETTLE_MS) return { type: "none", reason: "the check of the last Pullfrog run is not yet on the head" }
-    return { ...request(PLAIN_REQUEST), record }
-  }
-  const lastRequest = sent.at(-1)
-  const lastRun = runs.filter((run) => Date.parse(run.createdAt) >= Date.parse(lastRequest.createdAt)).sort((left, right) => left.createdAt.localeCompare(right.createdAt)).at(-1)
-  if (lastRun && lastRun.status !== "completed") return { type: "none", reason: "a Pullfrog run is in progress" }
-  const missed = lastRun ? now - Date.parse(lastRun.updatedAt) >= MISSING_AFTER_RUN_MS : now - Date.parse(lastRequest.createdAt) >= MISSING_AFTER_REQUEST_MS
-  if (!missed) return { type: "none", reason: "waiting for the Pullfrog check-only pass" }
-  return sent.length === 1 ? { ...request(PLAIN_REQUEST), record } : park("Pullfrog gave no pullfrog-approval check after two requests at this head")
 }
 
 /** One read for each key in a tick: every caller of a key shares the first read. `env.reads` is new at the start of each tick. */
@@ -1432,7 +1413,6 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
   }
   // The bar text holds `behind:N`, which changes at each commit to main, and the `needs-owner` token: a stable reason keeps the log to one line.
   if (bar.includes("needs-owner")) return [...actions, { type: "none", reason: "carries needs:owner" }]
-  // Only a Pullfrog pass clears a missing approval check, and a blocked merge state follows from it, so neither is a reason to wait.
   // The lint workflow runs only for a pull request into the default branch, so a stacked one gets its check after the retarget.
   const fixFailures = bar.filter((failure) => OWNER_FIX_FAILURES.has(failure))
   // Another open pull request of the ticket can still change the named path, and a report would label the ticket and hold that pull request too. Only the unchanged-path failure waits for it.
@@ -1441,9 +1421,6 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
   if (fixFailures.length > 0) return [...actions, { type: "needs-owner", ticket, reason: fixReason(item, fixFailures, context.permanentFix) }]
   const ownerFailures = bar.filter((failure) => OWNER_BAR_FAILURES.has(failure) && !(failure === "lint-missing" && pull.baseRef !== state.defaultBranch))
   if (ownerFailures.length > 0) return park(`${item} cannot merge: the bar fails on ${ownerFailures.join(", ")}`)
-  const checkGap = bar.includes(APPROVAL_CHECK_MISSING)
-  const rest = bar.filter((failure) => failure !== APPROVAL_CHECK_MISSING && !(checkGap && failure === "merge-state:BLOCKED"))
-  if (checkGap && rest.length === 0) return [...actions, checkOnlyPlan({ pull, runs, now, request, park: parked })]
   return [...actions, { type: "none", reason: `the bar fails: ${bar.join(", ")}` }]
 }
 
@@ -1617,9 +1594,24 @@ const logRequiredChecks = (env, item, from, to, why = "") => log(env, item, "req
  * keeps its protection. `before` is the protection from before a merge that changed the file: the file then goes out even
  * when the protection already equals it.
  */
-const applyRequiredChecks = async (env, repoKey, { before = null } = {}) => {
+/**
+ * A repository with no required checks file keeps its protection, less each check of the Pullfrog app: the review state gives
+ * that verdict, and a head whose approval carries gets no Pullfrog run. The driver reads that protection once in each process.
+ */
+const dropPullfrogChecks = async (env, mem, repoKey) => {
+  if (mem === null || mem.pullfrogChecksRead?.has(repoKey)) return
+  const current = await env.github.readProtectionChecks(repoKey, PROTECTED_BRANCH)
+  const wanted = { ...current, checks: current.checks.filter((check) => check.app_id !== PULLFROG_APP_ID) }
+  if (wanted.checks.length < current.checks.length) {
+    if (!env.dryRun) await env.github.writeProtectionChecks(repoKey, PROTECTED_BRANCH, wanted)
+    logRequiredChecks(env, repoKey, current, wanted, env.dryRun ? ", dry run" : "")
+  }
+  if (!env.dryRun) (mem.pullfrogChecksRead ??= new Set()).add(repoKey)
+}
+
+const applyRequiredChecks = async (env, repoKey, { before = null, mem = null } = {}) => {
   const file = await env.github.readRequiredChecksFile(repoKey, PROTECTED_BRANCH)
-  if (file === null) return
+  if (file === null) return dropPullfrogChecks(env, mem, repoKey)
   if (file.required === null) throw new Error(`${REQUIRED_CHECKS_FILE} on ${PROTECTED_BRANCH} has a wrong shape`)
   const current = before ?? await env.github.readProtectionChecks(repoKey, PROTECTED_BRANCH)
   if (before === null && sameRequiredChecks(current, file.required)) return
@@ -1633,7 +1625,7 @@ const requiredChecksError = (env, mem, repoKey, error) => {
 }
 
 /** The drift check of each tick. A repository that fails is logged and the tick goes on. */
-const syncRequiredChecks = (env, mem) => Promise.all(REPOSITORY_KEYS.map((repoKey) => applyRequiredChecks(env, repoKey).catch((error) => requiredChecksError(env, mem, repoKey, error))))
+const syncRequiredChecks = (env, mem) => Promise.all(REPOSITORY_KEYS.map((repoKey) => applyRequiredChecks(env, repoKey, { mem }).catch((error) => requiredChecksError(env, mem, repoKey, error))))
 
 /**
  * The change that a pull request into the protected branch makes to the required checks file: `{ base, head }`, the file at
@@ -1751,7 +1743,6 @@ const executeAction = async (env, mem, ctx, pull, action) => {
     case "request":
       if (action.ticketComment) await env.github.comment(repoKey, pull.number, ticketComment({ repository: env.config.tickets.repository, ticket, part }))
       await env.github.comment(repoKey, pull.number, marked("request", action.text))
-      if (action.record) await env.github.comment(repoKey, pull.number, marked("record", action.record))
       return undefined
     case "rerun":
       await env.github.rerunFailed(repoKey, action.runId)
