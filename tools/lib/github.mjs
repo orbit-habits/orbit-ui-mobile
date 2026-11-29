@@ -243,6 +243,15 @@ const TEST_FILE = /(?:^|\/)__tests__\/.+\.[cm]?[jt]sx?$|\.(?:test|spec)\.[cm]?[j
 
 const NO_CLASS_LINE = "A Bug ticket needs a `Class: <name>` line."
 const NO_FIX_SECTION = "A Bug ticket needs a `## Permanent fix` section."
+const NO_BEST_APPROACH = "A ticket needs a `## Best approach` section."
+const NO_PRECEDENT = "The `## Best approach` section needs a `Precedent:` line."
+const NO_PRECEDENT_LINK = "Each `Precedent:` line needs an `https://` link to a primary source, or `none: <the searches that found no product>`."
+const NO_MEASURE = "The `## Best approach` section needs a `Measure:` line: what is measured, the target value and where, or `Measure: none: <reason>`."
+const NO_EVERY_PLACE = "A ticket needs a `## Every place` section."
+const NO_SEARCH = "The `## Every place` section needs a `Search:` line with the search command."
+/** The refusals of `checkTicket` that a build clears by itself: the driver starts it, and its order writes the missing lines first. */
+export const FIRST_STEP_PROBLEMS = Object.freeze([NO_CLASS_LINE, NO_FIX_SECTION, NO_BEST_APPROACH, NO_PRECEDENT, NO_PRECEDENT_LINK, NO_MEASURE, NO_EVERY_PLACE, NO_SEARCH])
+
 /**
  * An acceptance criterion that counts later events: no build can finish it, so each launch ends with no change.
  * It counts a noun that only time produces (merges, runs, ticks), or it watches a state over the next days or weeks.
@@ -254,8 +263,6 @@ const LATER_EVENTS = /\bthe next \d+ (?:\w+ )?(?:merges?|commits?|runs?|releases
 export const laterEventCriteria = (body) => (sectionOf(body, "## Acceptance criteria") ?? "").split("\n")
   .map((line) => /^[ \t]*(?:[-*]|\d+\.)[ \t]+(?:\[[ xX]\][ \t]+)?(\S.*?)[ \t]*$/.exec(line)?.[1])
   .filter((text) => text !== undefined && LATER_EVENTS.test(text))
-/** The two refusals of `checkTicket` that a build clears by itself: the driver starts it, and its order writes both first. */
-export const FIRST_STEP_PROBLEMS = Object.freeze([NO_CLASS_LINE, NO_FIX_SECTION])
 
 const lf = (text) => String(text ?? "").replace(/\r\n/g, "\n")
 /** The value of the `Class:` line of a ticket body, or null. */
@@ -359,6 +366,16 @@ export const checkTicket = (ticket, board = [], { primitives = primitiveList() }
     if (name === null) problems.push(NO_CLASS_LINE)
     if (fix === null) problems.push(NO_FIX_SECTION)
   }
+  const best = bestApproachOf(ticket.body)
+  if (best === null) problems.push(NO_BEST_APPROACH)
+  else {
+    if (best.precedents.length === 0) problems.push(NO_PRECEDENT)
+    else if (best.precedents.some((entry) => !entry.none && entry.link === null)) problems.push(NO_PRECEDENT_LINK)
+    if (best.measure === null) problems.push(NO_MEASURE)
+  }
+  const place = everyPlaceOf(ticket.body)
+  if (place === null) problems.push(NO_EVERY_PLACE)
+  else if (place.search === null) problems.push(NO_SEARCH)
   const holdsClass = (path) => path.startsWith("eslint-rules/") || TEST_FILE.test(path) || (primitives === null ? DEFAULT_PRIMITIVE.test(path) : primitives.some((entry) => samePath(entry, path)))
   if (fix !== null && !fix.none && !fix.paths.some(holdsClass)) {
     problems.push("The `## Permanent fix` section names no path under `eslint-rules/`, no primitive file and no test file. Name the code that holds the class, or write `none: <reason>`.")

@@ -10,7 +10,7 @@ Personal habit tracker. Turborepo monorepo: `apps/web`, `apps/mobile` (Android, 
 - Build every change the proven best way. Ask the question "which real product already solved this, and with what?" and write the links. The candidate set holds the precedent's approach and the ready tool. The number on the real target decides. "Defer until a profile shows a cost" is not allowed. An objection counts only with a precedent link or a measured number. Without one, it falls, and the loop ends. `.claude/skills/ticket/SKILL.md` holds the rule.
 - Fix the ticket and everything the change breaks. A blocking-class bug outside the change goes to a ticket.
 - Never remove features. A change never drops a production capability (a view, tab, action, setting or shortcut) unless the owner removed it explicitly. A missing feature is a defect to restore with production's behavior.
-- Models: the owner session and the Pullfrog reviewer run Opus 5.5. Every worker runs `claude-sonnet-5-5` at effort high. Only the owner's words in chat change a model or an effort. A usage limit never does.
+- Models: the driver account table and `/driver` set the worker models. Only the owner's words change a model or an effort. A usage limit never does.
 - The Pullfrog prompt lives in its console. It changes only by an owner decision.
 - Copy every identifier you pass to a tool (PR number, SHA, run id, node id) from this run's output, never from memory.
 - A URL slug, an anchor id, a primary nav label, or a form field's `name` or order changes only with the owner's approval.
