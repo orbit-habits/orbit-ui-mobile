@@ -467,6 +467,19 @@ describe.each([
     tree.unmount()
   })
 
+  it('scenario 14: proposes today, not every day, on the When of a task that held the daily repeat the free read proposed', async () => {
+    state.read.mockResolvedValue({ read: true, emoji: null, frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:00', subHabits: [], checklistItems: [] })
+    const tree = renderNavigation(<Harness />)
+    await phrase(tree, locale === 'en' ? 'water the plants' : 'regar as plantas')
+    expect(control(tree, flowCopy().when.everyDay)?.props.accessibilityState).toMatchObject({ selected: true })
+    await act(async () => { helpers().form.setValue('itemType', 'task'); helpers().form.setValue('dueDate', '2026-11-13'); await Promise.resolve() })
+    expect(helpers().form.getValues()).toMatchObject({ itemType: 'task', frequencyUnit: 'Day', dueDate: '2026-11-13' })
+    expect(heading(tree)).toBe(flowCopy().when.question)
+    expect(control(tree, flowCopy().when.today)?.props.accessibilityState).toMatchObject({ selected: true })
+    expect(control(tree, flowCopy().when.everyDay)?.props.accessibilityState).toMatchObject({ selected: false })
+    tree.unmount()
+  })
+
   it('scenario 14: keeps the time and the reminder when the type step on the summary changes a habit to a task', async () => {
     const tree = renderNavigation(<Harness />)
     await phrase(tree, locale === 'en' ? 'call John' : 'ligar para o João')

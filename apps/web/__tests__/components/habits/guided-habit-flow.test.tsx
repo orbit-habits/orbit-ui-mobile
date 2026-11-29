@@ -395,6 +395,18 @@ describe.each([
     expect(helpers().form.getValues('frequencyUnit') ?? null).toBeNull()
   })
 
+  it('scenario 14: proposes today, not every day, on the When of a task that held the daily repeat the free read proposed', async () => {
+    state.read.mockResolvedValue({ read: true, emoji: null, frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isFlexible: false, flexibleTarget: null, dueTime: '07:00', subHabits: [], checklistItems: [] })
+    render(<Harness />)
+    await phrase(locale === 'en' ? 'water the plants' : 'regar as plantas')
+    expect(screen.getByRole('button', { name: messages().when.everyDay })).toHaveAttribute('aria-pressed', 'true')
+    await act(async () => { helpers().form.setValue('itemType', 'task'); helpers().form.setValue('dueDate', '2026-11-13') })
+    expect(helpers().form.getValues()).toMatchObject({ itemType: 'task', frequencyUnit: 'Day', dueDate: '2026-11-13' })
+    expect(heading()).toHaveTextContent(messages().when.question)
+    expect(screen.getByRole('button', { name: messages().when.today })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: messages().when.everyDay })).toHaveAttribute('aria-pressed', 'false')
+  })
+
   it('scenario 14: keeps the time and the reminder when the type step on the summary changes a habit to a task', async () => {
     render(<Harness />)
     await phrase(locale === 'en' ? 'call John' : 'ligar para o João')
