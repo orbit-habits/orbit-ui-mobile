@@ -117,7 +117,8 @@ export const jsonLockChanged = (path, base, head) => JSON.stringify(lockedValueO
 export const lockSetsOf = async ({ read, grep }) => {
   const specs = (await grep(FIT_SPEC_PATTERN)).filter((path) => /\.(?:spec|test)\.[cm]?[jt]sx?$/.test(path))
   const design = [...await importGraph([LINT_ENTRY], read), ...await importGraph([ROW_GEOMETRY_TEST], read, { within: (path) => path.startsWith(ROW_GEOMETRY_FOLDER) }), ...specs]
-  const graph = await importGraph([DRIVER_ENTRY], read)
+  // The driver reads the lint entry as text and never runs it, so the lint entry and its imports stay in the design set only.
+  const graph = await importGraph([DRIVER_ENTRY], read, { within: (path) => path !== LINT_ENTRY })
   return { design: [...new Set(design)].sort(), gate: [...new Set([...graph, ...graph.flatMap(testsOf)])].sort() }
 }
 

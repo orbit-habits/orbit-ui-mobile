@@ -53,6 +53,11 @@ const graphCases = async () => {
     design: ["apps/web/e2e/layout/label.spec.ts", "tools/lib/lint-rules.mjs", "tools/lint-changed.mjs"],
     gate: ["tools/__tests__/a.mjs", "tools/__tests__/drive.mjs", "tools/drive.mjs", "tools/lib/a.mjs"],
   })
+  const textRead = await lockSetsOf({
+    read: filesOf({ "tools/drive.mjs": 'import "./lib/github.mjs"', "tools/lib/github.mjs": 'const list = new URL("../lint-changed.mjs", import.meta.url)', "tools/lint-changed.mjs": 'import "./lib/lint-rules.mjs"', "tools/lib/lint-rules.mjs": "" }),
+    grep: async () => [],
+  })
+  same(`${N}: the driver graph leaves out the lint entry that the driver only reads as text`, textRead.gate, ["tools/__tests__/drive.mjs", "tools/__tests__/github.mjs", "tools/drive.mjs", "tools/lib/github.mjs"])
 }
 
 export const cases = async () => {
