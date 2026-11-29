@@ -24,7 +24,7 @@ import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUME
 import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
-import { PULLFROG_APP_ID, approvalTime, carriedApproval, classLines, classifyCheckFailure, failedChecks, holds, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, passedChecks, permanentFixOf, protectionForMerge, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, setReviewerToken, touchesPath, wholeDiffApproved } from "./lib/github.mjs"
+import { PULLFROG_APP_ID, approvalTime, carriedApproval, classLines, classifyCheckFailure, failedChecks, holds, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, passedChecks, permanentFixOf, protectionForMerge, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, setReviewerToken, touchesPath, wholeDiffApproved } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import { CODEX_MODEL, codexHomeDirectory, codexLogEvent, codexResultText } from "./lib/codex-runner.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
@@ -191,6 +191,9 @@ const PLAN_PARALLEL = 4
 /** How long a tick waits for the pull request plan before a free slot takes an admitted build order. */
 const PLAN_WINDOW_MS = 15 * 1000
 const REMAINING_LINE = /^Remaining:.*$/m
+/** The line that the last pull request of a ticket with a real `Measure:` carries: `Measured: <value> on <where>`. */
+const MEASURED_LINE = /^Measured:[ \t]*\S.*\bon[ \t]+\S/m
+const MEASURED_REQUEST = "This pull request ends the ticket, and the `Measure:` line of the ticket names a real measure. Add a line `Measured: <value> on <where>` to the body. The driver does not merge it without that line."
 /** A Remaining item that only the owner, another ticket or a release can meet starts with `owner:` or `blocked by` and a ticket reference. */
 const OWNER_ITEM = /^(owner:|blocked by\s+(#\d+|ORB-\d+))/i
 const MISSING_AFTER_RUN_MS = 15 * 60 * 1000
@@ -1527,6 +1530,8 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
     // Being behind the base branch alone never updates a branch. A code path that the base gained after the CI started, and that this pull request also changes, does.
     // A re-run never helps: it runs on the old test merge commit, and only a push builds a new one.
     if (shared.length > 0) return [...actions, { type: "update", reason: staleReason(shared) }]
+    // The last pull request of a ticket with a real measure carries the measured number. The comment comes once.
+    if (missesMeasured(pull, ticket)) return [...actions, ...(pull.comments.some((entry) => entry.kind === "measured") ? [] : [{ type: "measured-missing" }]), { type: "none", reason: "the last pull request has no Measured line" }]
     return [...actions, { type: "merge" }]
   }
   // The bar text holds `behind:N`, which changes at each commit to main, and the `needs-owner` token: a stable reason keeps the log to one line.
@@ -1541,6 +1546,9 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
   if (ownerFailures.length > 0) return park(`${item} cannot merge: the bar fails on ${ownerFailures.join(", ")}`)
   return [...actions, { type: "none", reason: `the bar fails: ${bar.join(", ")}` }]
 }
+
+/** True when a pull request that says `Remaining: none` tracks a ticket with a real `Measure:` line and its body has no `Measured: <value> on <where>` line. */
+const missesMeasured = (pull, ticket) => ticket !== null && REMAINING_NONE.test(pull.body) && measureOf(ticket.body)?.real === true && !MEASURED_LINE.test(pull.body)
 
 /**
  * The permanent fix of the Bug ticket that a pull request ends, for the merge bar; undefined for every other pull request. A path that the section names counts
@@ -1868,6 +1876,7 @@ const executeAction = async (env, mem, ctx, pull, action) => {
       for (const suspect of action.suspects ?? []) await env.github.comment(repoKey, pull.number, marked("record", `driver flake-suspect ${flakeKey(action.runId, suspect.name)}\n${suspect.lines.join("\n")}`))
       return undefined
     case "file-flake": return fileFlake(env, ctx, pull, action)
+    case "measured-missing": return env.github.comment(repoKey, pull.number, marked("measured", MEASURED_REQUEST))
     case "needs-owner": return needsOwner(env, mem, { ticket: action.ticket, reason: action.reason })
     case "park": return action.ticket ? parkTicket(env, ctx.tickets, ctx.state.pulls.filter((entry) => entry.tracks === action.ticket.number), action) : parkPull(env, { repoKey, pull, reason: action.reason })
     case "close-stuck":

@@ -4651,6 +4651,35 @@ const permanentFixCases = async () => {
   same("drive: a read of main that fails gives no merge and no report", [only(broken.calls, "merge").length, reported(broken)], [0, 0])
 }
 
+/** The last pull request of a ticket with a real `Measure:` line merges only with a `Measured: <value> on <where>` line, and the driver says so once. */
+const measuredCases = async () => {
+  const best = (measure) => `Do the work.\n\n## Best approach\n\nPrecedent: none: searched rive.app\nMeasure: ${measure}\n\n## Every place\n\nSearch: \`grep -rn x tools\`\n`
+  const REAL = best("frame time, under 8 ms, on the owner phone")
+  const settled = async ({ body = REAL, pullBody = "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", comments = [] }) => {
+    const entry = scenario({ tickets: [ticket(7, { body })], pulls: { ui: [pull(30, { body: pullBody, comments: [comment("ticket", "Ticket"), comment("request", PLAIN, -20 * MINUTE), ...comments] })], api: [], landing: [] } })
+    await entry.run()
+    return entry
+  }
+  const notes = (entry) => commentsOf(entry.calls, 30).filter((text) => text.startsWith(marked("measured", "")))
+  const LINE = "Measured: 6.1 ms per frame on a Pixel 7"
+
+  const missing = await settled({})
+  same("drive: measured: a last pull request with no Measured line stays open", only(missing.calls, "merge").length, 0)
+  same("drive: measured: the one comment names the missing line", [notes(missing).length, /Measured: <value> on <where>/.test(notes(missing)[0] ?? "")], [1, true])
+  const again = await settled({ comments: [comment("measured", "A last pull request needs a line Measured: <value> on <where>.")] })
+  same("drive: measured: a second tick posts no second comment and still does not merge", [notes(again).length, only(again.calls, "merge").length], [0, 0])
+  const given = await settled({ pullBody: `Tracks thomasluizon/orbit-tickets#7\n\n${LINE}\n\nRemaining: none` })
+  same("drive: measured: a Measured line merges with no comment", [only(given.calls, "merge").length, notes(given).length], [1, 0])
+  const bare = await settled({ pullBody: "Tracks thomasluizon/orbit-tickets#7\n\nMeasured: 6.1 ms\n\nRemaining: none" })
+  same("drive: measured: a Measured line with no where does not merge", [only(bare.calls, "merge").length, notes(bare).length], [0, 1])
+  const none = await settled({ body: best("none: no cost to measure") })
+  same("drive: measured: Measure none merges with no comment", [only(none.calls, "merge").length, notes(none).length], [1, 0])
+  const unmeasured = await settled({ body: "Do the work." })
+  same("drive: measured: an older ticket with no section merges with no comment", [only(unmeasured.calls, "merge").length, notes(unmeasured).length], [1, 0])
+  const earlier = await settled({ pullBody: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: part 2" })
+  same("drive: measured: a pull request that is not the last one merges with no comment", [only(earlier.calls, "merge").length, notes(earlier).length], [1, 0])
+}
+
 const CHECKS_FILE = ".github/required-checks.json"
 const MERGE_BASE = "d".repeat(40)
 const requiredList = (...contexts) => ({ strict: false, checks: contexts.map((context) => ({ context, app_id: 15368 })) })
@@ -5003,6 +5032,7 @@ const runnerSwitchCases = async () => {
 export const driverUnit = async () => {
   await diffBarCases()
   await permanentFixCases()
+  await measuredCases()
   await requiredChecksDriftCases()
   await requiredChecksMergeCases()
   await noticeCases()
