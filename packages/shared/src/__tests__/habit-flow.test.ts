@@ -46,6 +46,41 @@ describe('proposedWhenChoice', () => {
   ])('matches no option for %s', (_name, values) => {
     expect(proposedWhenChoice(values)).toBeNull()
   })
+
+  it('keeps every day for a habit with a plain daily repeat', () => {
+    expect(proposedWhenChoice({ itemType: 'habit', frequencyUnit: 'Day', frequencyQuantity: 1 }, '2026-11-29')).toBe('everyDay')
+  })
+
+  describe('for a task', () => {
+    const TODAY = '2026-11-29'
+    const held = { itemType: 'task', frequencyUnit: 'Day', frequencyQuantity: 1 } as const
+
+    it('never matches every day, whatever repeat the draft holds', () => {
+      expect(proposedWhenChoice(held)).not.toBe('everyDay')
+      expect(proposedWhenChoice({ ...held, dueDate: TODAY }, TODAY)).not.toBe('everyDay')
+    })
+
+    it('matches today when the date is the account today', () => {
+      expect(proposedWhenChoice({ ...held, dueDate: TODAY }, TODAY)).toBe('today')
+    })
+
+    it('matches tomorrow when the date is the next day, across a month end', () => {
+      expect(proposedWhenChoice({ ...held, dueDate: '2026-11-30' }, TODAY)).toBe('tomorrow')
+      expect(proposedWhenChoice({ ...held, dueDate: '2027-01-01' }, '2026-12-31')).toBe('tomorrow')
+    })
+
+    it('matches no date for a general item', () => {
+      expect(proposedWhenChoice({ ...held, isGeneral: true, dueDate: null }, TODAY)).toBe('noDate')
+    })
+
+    it.each([
+      ['another date', { dueDate: '2026-12-05' }],
+      ['a past date', { dueDate: '2026-11-28' }],
+      ['no date', { dueDate: null }],
+    ])('matches no option for %s', (_name, values) => {
+      expect(proposedWhenChoice({ ...held, ...values }, TODAY)).toBeNull()
+    })
+  })
 })
 
 describe('remainingHabitFlowSteps', () => {

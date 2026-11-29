@@ -1,6 +1,6 @@
 import { buildHabitUnderstandingSentence } from './habit-form-helpers'
 import { habitPhraseRepeats, type HabitPhraseRead } from './habit-phrase-parser'
-import type { HabitWhenChoice } from './habit-flow-answers'
+import { shiftCalendarDate, type HabitWhenChoice } from './habit-flow-answers'
 import { formatLocaleDate } from './locale-format'
 
 /** The steps of the guided habit flow, in the order a person meets them. */
@@ -70,17 +70,27 @@ export function resetCoveredAnswers(answers: HabitFlowAnswers, coverage: PhraseC
 }
 
 /**
- * The quick option of the When step that matches the repeat the AI read proposed, or null when no option matches.
- * Only "every day" is a repeat option, so a plain daily repeat matches it and any other repeat goes to the free path.
+ * The quick option of the When step that matches what the AI read proposed, or null when no option matches.
+ * A task has no repeat, so its guess is a date option: today, tomorrow or no date. A held repeat never counts for a task.
+ * For a habit, only "every day" is a repeat option, so a plain daily repeat matches it and any other repeat goes to the free path.
  */
 export function proposedWhenChoice(values: {
+  itemType?: 'task' | 'habit' | null | undefined
+  dueDate?: string | null | undefined
+  isGeneral?: boolean | undefined
   frequencyUnit?: string | null | undefined
   frequencyQuantity?: number | null | undefined
   isFlexible?: boolean | undefined
   days?: readonly string[] | null | undefined
   monthDays?: readonly number[] | null | undefined
   intervalWeeks?: number | null | undefined
-}): HabitWhenChoice | null {
+}, today?: string): HabitWhenChoice | null {
+  if (values.itemType === 'task') {
+    if (values.isGeneral) return 'noDate'
+    if (!values.dueDate || !today) return null
+    if (values.dueDate === today) return 'today'
+    return values.dueDate === shiftCalendarDate(today, 1) ? 'tomorrow' : null
+  }
   const plainDaily = values.frequencyUnit === 'Day' && (values.frequencyQuantity ?? 1) === 1 && !values.isFlexible
     && (values.days ?? []).length === 0 && (values.monthDays ?? []).length === 0 && (values.intervalWeeks ?? 1) === 1
   return plainDaily ? 'everyDay' : null

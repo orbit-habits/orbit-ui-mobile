@@ -3370,8 +3370,21 @@ const newerDriverCommit = async (env, { fetch }) => {
   const pin = readPin(env.stateDir)
   if (head === main || rolledBackFrom(pin, main)) return { head, next: null }
   // After a rollback the head is the old commit, so the driver files of the failed commit would count as new: compare with the failed commit.
-  const files = (await gitText(env, env.driverWorktree, ["diff", "--name-only", pin?.rolledBack ? pin.from : head, main])).split("\n").filter(Boolean)
-  return { head, next: changesDriver(files) ? main : null }
+  const base = pin?.rolledBack ? pin.from : head
+  const files = (await gitText(env, env.driverWorktree, ["diff", "--name-only", base, main])).split("\n").filter(Boolean)
+  return { head, base, next: changesDriver(files) ? main : null }
+}
+
+/**
+ * The words that end the switch line: the seconds from the merge of the first driver commit of `base..next` to now, and that
+ * commit. A squash merge commits at its merge time, so the committer date is the merge time. An empty string when git cannot say.
+ */
+const switchLag = async (env, base, next) => {
+  const text = await gitText(env, env.driverWorktree, ["log", "--reverse", "--format=%x00%H %cI", "--name-only", `${base}..${next}`]).catch(() => "")
+  const first = text.split("\0").map((block) => block.trim().split("\n")).find(([, ...files]) => changesDriver(files.filter(Boolean)))
+  const [sha, committed] = first?.[0].split(" ") ?? []
+  const seconds = Math.round((env.now() - Date.parse(committed)) / 1000)
+  return Number.isFinite(seconds) ? `, ${seconds}s after the merge of ${shortSha(sha)}` : ""
 }
 
 /** The dry-run line: the pinned commit of the driver and whether main has a newer driver commit. */
@@ -3414,7 +3427,7 @@ const switchDriver = async (env, mem) => {
   if (mem.results.size > 0) return false
   const liveRuns = COORDINATOR_RUNS.filter(({ slot }) => mem[slot] !== null).map(({ stem }) => stem)
   if ([...mem.running.keys(), ...liveRuns].some((stem) => pidFileOf(env, stem) === null)) return false
-  const { head, next } = await newerDriverCommit(env, { fetch: true })
+  const { head, base, next } = await newerDriverCommit(env, { fetch: true })
   if (next === null) return false
   await checkoutPin(env, next)
   if (!(await env.smoke(env.driverWorktree))) {
@@ -3424,7 +3437,7 @@ const switchDriver = async (env, mem) => {
   }
   writePin(env.stateDir, { from: head, to: next, at: new Date(env.now()).toISOString(), rolledBack: false })
   markSwitch(env.stateDir)
-  log(env, "driver", "switch", `from ${shortSha(head)} to ${shortSha(next)}`)
+  log(env, "driver", "switch", `from ${shortSha(head)} to ${shortSha(next)}${await switchLag(env, base, next)}`)
   return true
 }
 
