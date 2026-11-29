@@ -195,6 +195,8 @@ const probeCases = async () => {
 const launchCases = async () => {
   const { home, codexHome, session } = stageHome("launch")
   session()
+  const rowInvocation = codexInvocation({ home, parentEnvironment: {}, token: "t", own: OWN, codexHome: "/row/codex-home", model: "gpt-row" })
+  same("lib/worker.mjs: a codex row runs on its own Home and Model", [rowInvocation.environment.CODEX_HOME, rowInvocation.codex.home, rowInvocation.command.args[rowInvocation.command.args.indexOf("-m") + 1]], ["/row/codex-home", "/row/codex-home", "gpt-row"])
   const invocation = codexInvocation({ home, parentEnvironment: {}, token: "t", own: OWN, gate: { run: "worker-run", head: "head-1" } })
   same("lib/worker.mjs: a Codex launch names its gate run and head in its environment, and a Codex launch with no gate names none", [invocation.environment.ORBIT_WORKER_RUN, invocation.environment.ORBIT_WORKER_HEAD, "ORBIT_WORKER_RUN" in codexInvocation({ home, parentEnvironment: {}, token: "t", own: OWN }).environment], ["worker-run", "head-1", false])
   same("lib/worker.mjs: a Codex launch runs in its worktree with the git check on, and names its branch", [invocation.command, invocation.environment.ORBIT_WORKER_WORKTREE, invocation.environment.ORBIT_WORKER_BRANCH], [codexCommand({ worktree: OWN.worktree }), OWN.worktree, OWN.branch])

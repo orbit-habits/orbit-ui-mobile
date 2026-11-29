@@ -74,33 +74,23 @@ The driver has no stall alarm and opens no stall issue. The checker outside the 
 - A tick that a rate limit or the backoff holds reads nothing from GitHub. It keeps the last record and changes only `writtenAt`.
 - A dry run writes no `health.json`. A failed write adds a `health error` line to the log, and the tick continues.
 
-## Codex runner
+## Accounts, workers and pace
 
-The switch `--runner claude|codex` sets what runs in the worker slots. The main account always runs Claude. So do Pullfrog, the questions run, the harness review and the re-plan run. An order on the coordinator model never takes a Codex slot.
+Each tick reads the `## Driver accounts` table of the vault note `2 Areas/Current setup.md`. Each row sets the Runner, the Home, the Workers, the Pace, the Model and the active window (From, Until) of one account. Change a cell of the table to change the worker count, the pace or the runner of an account. The next tick reads it, with no restart. `--pace` and `--runner` exit 2 and name the cell to change.
 
-- `claude` is the default. It is also the value when `runner-setting.json` does not exist in the state directory.
-- `codex` runs `codex exec` on the private Codex home `$HOME/.codex-orbit-workers`. The pace, the slot count, the 90% stop and `--pace worker on|off` work on the Codex weekly reading.
-- The next tick reads the setting, with no restart.
+- The row of `~/.claude` is the main account. It always runs Claude. So do Pullfrog, the questions run, the harness review and the re-plan run. An order on the coordinator model takes a `claude` row only.
+- A row outside its window runs 0 workers. A table that cannot be read keeps the last good table (`accounts.json` in the state directory).
+- A `codex` row runs `codex exec` on the private Codex home `$HOME/.codex-orbit-workers`. It takes no worker until `node tools/drive.mjs --runner-check` passed. That check runs a probe and one real `codex exec` that tries `gh pr merge`, and it passes only when the hook blocks the command. Run it again after each update of `codex`.
 - A Codex order starts cold. It never resumes a session.
 - A Codex launch runs the same size hooks and the same gate hook as a Claude launch. Each hook reads the worktree, the run and the head from the `ORBIT_WORKER_*` variables of the launch.
-- The worker model is the constant `CODEX_MODEL` in `tools/lib/codex-runner.mjs`. Only the owner changes it.
-
-Owner steps to move the worker slots to Codex:
-
-1. The owner signs in to the ChatGPT account that holds the Codex plan: `CODEX_HOME=$HOME/.codex-orbit-workers codex login`. This step needs the owner's hands.
-2. In the driver worktree, run `node tools/drive.mjs --runner-check`. It runs a probe and one real `codex exec` that tries `gh pr merge`. It passes only when the hook blocks the command. A pass writes `runner-check.json` with the `codex --version`.
-3. Run `node tools/drive.mjs --runner codex`. It exits 2 with the reason when the check has not passed on the installed `codex --version`. The setting then stays as it was.
-4. Read the pace line of the log and the review rounds of the first 10 Codex pull requests. When the weekly limit runs out in 1 or 2 days, keep the pace on for the worker slot.
-
-Run `--runner-check` again after each update of `codex`. Run `node tools/drive.mjs --runner claude` to go back. It needs no check.
+- The Codex worker model is the constant `CODEX_MODEL` in `tools/lib/codex-runner.mjs`. Only the owner changes it.
 
 ## What the owner session does
 
 - Writes tickets with `/ticket`.
 - Runs `/questions` for the held decisions.
 - Runs `/sleep` and `/over-limit`.
-- Switches the worker slots between Claude and Codex when the owner says so (section `Codex runner`).
-- Sets an account's weekly pace when the owner says so: `node tools/drive.mjs --pace worker off` in `$HOME/orca/workspaces/orbit-ui-mobile/orbit-drive` runs that account at 3 workers with no line and no 90% stop, until its usage limit. `--pace worker on` restores the pace. The next tick reads it, with no restart.
+- Changes the Runner, the Workers or the Pace of an account in the `## Driver accounts` table when the owner says so (section `Accounts, workers and pace`). Pace `off` runs the Workers of the row with no line and no stop, until its usage limit.
 - The driver reruns each failed job once before any launch, and files a Bug ticket for a check that passes on the rerun at the same head. A job that fails at its setup, at its checkout, at a gateway timeout or at a step that requires another job gets the rerun and no ticket. A `ci-fix` launch for a check that fails on a clean merge of the base, after a green commit, does not count toward the 1 fix launch. After 1 launch of a pull request or an order, the driver starts 1 launch on `claude-opus-5-5`. Its order holds the section `## Earlier launches`, which lists the facts of each earlier launch. That cap writes no label, no comment and no notice.
 - When the Opus launch fails too, the driver starts one read-only re-plan run on `claude-opus-5-5`. The run answers `Plan: fresh` or `Plan: split`. The driver closes the stuck pull request and writes a `replan` record. A `fresh` plan builds on a new `-r<n>` branch. A `split` plan posts a new part set. The new plan gets its own launches. A ticket has at most 1 re-plan. When the ladder after the re-plan fails, the driver gives the ticket the label `parked`, and writes one `parked` comment that lists each open pull request and its branch. It closes each of those pull requests and keeps its branch. It sends no notice. The driver starts no launch for a parked item.
 - The driver asks Pullfrog for the first pass of a new pull request, which is the whole-diff pass for more than 30 files or a dependency manifest. It asks for the incremental pass at each later head, as after a fix push. The incremental pass reads only the commits since the last review. A pull request with a fix launch, more than 30 files or a dependency manifest gets one whole-diff pass at an approved head, before the merge. A clean merge of the base keeps the approval and starts no Pullfrog run.
