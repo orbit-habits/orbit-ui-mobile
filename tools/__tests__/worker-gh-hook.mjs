@@ -150,7 +150,7 @@ const policyCases = () => {
 }
 
 /** A repository on the worker's branch, and a `gh` on PATH that answers `pr view` in the recorded shape. */
-const stageWorker = () => {
+const stageWorker = (parentEnv = process.env) => {
   const worktree = join(root, "gh-hook", "tree with ' quote")
   const bin = join(root, "gh-hook", "bin")
   mkdirSync(worktree, { recursive: true })
@@ -159,7 +159,8 @@ const stageWorker = () => {
   const gh = join(bin, "gh")
   writeFileSync(gh, `#!/bin/sh\n[ "$1 $2 $3" = "pr view ${OWN.branch}" ] || exit 1\necho '${JSON.stringify(PULL)}'\n`)
   chmodSync(gh, 0o755)
-  return { worktree, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } }
+  const stripped = Object.fromEntries(Object.entries(parentEnv).filter(([key]) => !key.startsWith("ORBIT_WORKER_")))
+  return { worktree, env: { ...stripped, PATH: `${bin}${delimiter}${parentEnv.PATH ?? ""}` } }
 }
 
 /** Runs the hook command of the rendered settings as the CLI does: in a shell, with the recorded input shape on stdin. */
@@ -201,8 +202,9 @@ const codexHookCases = () => {
   const merge = call("gh pr merge 50")
   const noted = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line))
   same("lib/worker-gh-hook.mjs: each block adds its time, directory and reason to the block log, with no command text", [merge.status, noted.map((entry) => Object.keys(entry)), noted.map((entry) => entry.cwd), noted.at(-1).reason], [2, [["at", "cwd", "reason"], ["at", "cwd", "reason"]], [other, worktree], "`gh pr merge` is not allowed for a worker"])
-  const probe = call("gh pr edit --add-label x", { worker: {} })
-  T("lib/worker-gh-hook.mjs: a Codex run with no worker identity edits no pull request", probe.status === 2 && /no branch of its own/.test(probe.stderr), `${probe.status} ${probe.stderr}`)
+  const inherited = stageWorker({ ...process.env, ORBIT_WORKER_WORKTREE: other, ORBIT_WORKER_BRANCH: "fix/ticket-8" }).env
+  const probe = call("gh pr edit --add-label x", { worker: inherited })
+  T("lib/worker-gh-hook.mjs: a Codex run with no worker identity edits no pull request, even inside a parent worker environment", probe.status === 2 && /no branch of its own/.test(probe.stderr), `${probe.status} ${probe.stderr}`)
   same("lib/worker-gh-hook.mjs: a block log that cannot be written still blocks", call("gh pr merge 50", { shell: hook.command.replace(log, codexHome) }).status, 2)
 }
 
