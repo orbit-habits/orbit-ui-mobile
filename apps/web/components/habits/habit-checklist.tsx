@@ -281,14 +281,12 @@ function ChecklistHeader({ count, onClear }: Readonly<{ count: number; onClear: 
   return (
     <div data-checklist-header="" className="flex items-center justify-between gap-2" style={{ minHeight: TOUCH_TARGET_MIN }}>
       <span
-        className="min-w-0 text-[var(--fg-3)]"
-        style={{ fontFamily: 'var(--font-mono)', fontSize: 12, fontVariantNumeric: 'tabular-nums' }}
+        className="min-w-0 break-words text-xs text-[var(--fg-3)]"
+        style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}
       >
         {t('habits.form.templateItemCount', { count })}
       </span>
-      <div className="shrink-0">
-        <IconButton label={t('habits.form.clearChecklist')} onClick={onClear}><Trash2 size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>
-      </div>
+      <IconButton label={t('habits.form.clearChecklist')} onClick={onClear}><Trash2 size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>
     </div>
   )
 }
