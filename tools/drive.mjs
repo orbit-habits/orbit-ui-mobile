@@ -27,6 +27,7 @@ import * as githubApi from "./lib/github.mjs"
 import { APPROVAL_CHECK_MISSING, approvalTime, carriedApproval, classLines, classifyCheckFailure, failedChecks, holds, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, passedChecks, permanentFixOf, protectionForMerge, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, setReviewerToken, touchesPath, wholeDiffApproved } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import { CODEX_MODEL, codexHomeDirectory, codexLogEvent, codexResultText } from "./lib/codex-runner.mjs"
+import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
 import { highestTotal, ownerParts, parseReplanAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
 import { worktreeStatus } from "./lib/worker-gate-hook.mjs"
@@ -330,20 +331,24 @@ const createWorkerAccount = () => ({ account: null, reading: null, lastProbeAt: 
 const rowsOf = (env, mem) => {
   if (env.accountTable) return tableRows(env, env.accountTable())
   const unpaced = readUnpaced(env.stateDir)
-  return [WORKER, MAIN].map((name) => ({ name, runner: runnerOfAccount(mem, name), workers: MAX_WORKERS, pace: unpaced.includes(name) ? "off" : WEEKLY_CAP, reviewer: name === MAIN }))
+  return [WORKER, MAIN].map((name) => ({ name, runner: name === WORKER ? mem.runner : "claude", workers: MAX_WORKERS, pace: unpaced.includes(name) ? "off" : WEEKLY_CAP, reviewer: name === MAIN }))
 }
 
-/** The account of a table row by its home: `~/.claude` is the main account and the worker home is the worker account. Any other home has no account state yet, so it is null. */
+/** The account state of a table row by its home: `~/.claude` is the main account and the worker home is the worker account. Any other home keeps its own state under the row name, so it is null here. */
 export const accountOfHome = (home, directory) => (directory === join(home, ".claude") ? MAIN : directory === workerApi.workerConfigDirectory(home) ? WORKER : null)
+
+/** True when the worker module can start a run of `runner`. A row of another runner takes no worker. */
+const runnerReady = (env, runner) => runner === "claude" || runner === "codex" || (runner === "gemini" && typeof env.worker?.geminiInvocation === "function")
 
 /** True while `now` is inside the From and Until window of a row. An empty cell leaves that side open. */
 export const rowActive = (row, now) => (row.from === null || now >= row.from) && (row.until === null || now < row.until)
 
 /**
- * The rows of the driver account table (`tools/lib/accounts.mjs`) for the two accounts that have state: the first row of each
- * home, with the Workers, Pace, Runner and Reviewer of the table. A row outside its window runs 0 workers. A row of another home,
- * or of the gemini runner, takes no worker until its runner has a launch. A table that is not `ok` keeps the last good rows of the
- * state directory. With no good rows, the main account runs 1 worker and the worker account none.
+ * The rows of the driver account table (`tools/lib/accounts.mjs`), in table order, with the Workers, Pace, Runner, Model, Home,
+ * Account and Reviewer of each. The first row of `~/.claude` is the main account and the first row of the worker home is the worker
+ * account. Each other row keeps its own state under its name. A row outside its window runs 0 workers, and a row of a runner that
+ * the worker module cannot start takes no row. A table that is not `ok` keeps the last good rows of the state directory. With no
+ * good rows, the main account runs 1 worker and no other row runs.
  */
 export const tableRows = (env, table) => {
   const file = join(env.stateDir, ACCOUNTS_FILE)
@@ -356,11 +361,14 @@ export const tableRows = (env, table) => {
   if (records === null) return [{ name: MAIN, runner: "claude", workers: 1, pace: WEEKLY_CAP, reviewer: true }, { name: WORKER, runner: "claude", workers: 0, pace: WEEKLY_CAP, reviewer: false }]
   const rows = []
   for (const record of records) {
-    const name = accountOfHome(env.home, record.home)
-    if (name === null || record.runner === "gemini" || rows.some((row) => row.name === name)) continue
-    rows.push({ name, table: record.name, runner: record.runner, workers: rowActive(record, env.now()) ? record.workers : 0, pace: record.pace, reviewer: record.reviewer })
+    if (!runnerReady(env, record.runner)) continue
+    const fixed = record.runner === "claude" ? accountOfHome(env.home, record.home) : null
+    const name = fixed !== null && !rows.some((row) => row.name === fixed) ? fixed : record.name
+    // The names main and worker hold the state of their homes, so a row of another home with one of them takes no row.
+    if ((name !== fixed && [MAIN, WORKER].includes(name)) || rows.some((row) => row.name === name)) continue
+    rows.push({ name, table: record.name, account: record.account, runner: record.runner, home: record.home, model: record.model, workers: rowActive(record, env.now()) ? record.workers : 0, pace: record.pace, reviewer: record.reviewer })
   }
-  for (const name of [MAIN, WORKER]) if (!rows.some((row) => row.name === name)) rows.push({ name, runner: "claude", workers: 0, pace: WEEKLY_CAP, reviewer: false })
+  if (!rows.some((row) => row.name === MAIN)) rows.push({ name: MAIN, runner: "claude", workers: 0, pace: WEEKLY_CAP, reviewer: false })
   return rows
 }
 
@@ -376,17 +384,26 @@ const withinClaudeRoom = (orders, claudeRoom) => {
 /** The Reviewer row, when its login is known: Pullfrog runs on it. */
 const reviewerOf = (mem) => mem.rows.find((row) => row.reviewer && stateOf(mem, row.name).account !== null)?.name ?? null
 
-/** The runner of an account: the main account always runs Claude, and the worker account runs the owner's setting. */
-const runnerOfAccount = (mem, name) => (name === WORKER ? mem.runner : "claude")
+/** The row of this tick with the name, or null. */
+const rowOf = (mem, name) => (mem.rows ?? []).find((row) => row.name === name) ?? null
 
-/** The state of one account: the main account is the memory, the worker account is `mem.worker`. */
-const stateOf = (mem, name) => (name === WORKER ? mem.worker : mem)
+/** The names of the rows of this tick, or the two fixed accounts before the first tick. */
+const rowNames = (mem) => (mem.rows?.length > 0 ? mem.rows.map((row) => row.name) : ACCOUNT_NAMES)
 
-/** The accounts that can take a worker now: the main account when its login is known, and the worker account when it is signed in as another login. */
-const knownAccounts = (mem) => ACCOUNT_NAMES.filter((name) => stateOf(mem, name).account !== null)
+/** The runner of an account: the runner of its row, else Claude for the main account and the owner's setting for the worker account. */
+const runnerOfAccount = (mem, name) => rowOf(mem, name)?.runner ?? (name === WORKER ? mem.runner : "claude")
 
-/** The name of the account that a launch record or a reading names by its key. No key means the main account. A key of a login that no account holds now gives null. */
-const nameOfKey = (mem, key) => (key === null ? MAIN : ACCOUNT_NAMES.find((name) => stateOf(mem, name).account?.key === key) ?? null)
+/** The state of one account: the main account is the memory, the worker account is `mem.worker`, and each other row has its own state in `mem.extra`. */
+const stateOf = (mem, name) => (name === MAIN ? mem : name === WORKER ? mem.worker : (mem.extra[name] ??= createWorkerAccount()))
+
+/** The accounts that can take a worker now: each row whose login is known. */
+const knownAccounts = (mem) => rowNames(mem).filter((name) => stateOf(mem, name).account !== null)
+
+/**
+ * The name of the account that a launch record or a reading names. The row name of the record comes first, because two rows can
+ * share one login (two quotas of one Antigravity login). No key means the main account. A key of a login that no row holds now gives null.
+ */
+const nameOfKey = (mem, key, row = null) => (row !== null && rowNames(mem).includes(row) ? row : key === null ? MAIN : rowNames(mem).find((name) => stateOf(mem, name).account?.key === key) ?? null)
 
 /** The account of the newest session of the branch of a fix order, or null for a build order, a launch at a cap, an unknown session or an account of no known login. */
 const sessionAccountOf = (mem, order) => {
@@ -399,8 +416,8 @@ const sessionAccountOf = (mem, order) => {
 const readingsOfAccount = (env, mem, name) => {
   const state = stateOf(mem, name)
   if (state.account === null) return []
-  // The snapshot is the status line of Claude Code, so it never speaks for a Codex login.
-  const snapshot = name === WORKER && mem.runner === "codex" ? null : env.snapshot()
+  // The snapshot is the status line of Claude Code, so it never speaks for a Codex or a Gemini login.
+  const snapshot = runnerOfAccount(mem, name) === "claude" ? env.snapshot() : null
   return [state.reading?.account === state.account.key ? state.reading : null, snapshot?.email === state.account.email ? snapshot : null]
 }
 
@@ -461,7 +478,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), health: newHealth(), rows: [], account: null, probeOwed: false, stoppedUntil: null, worker: createWorkerAccount(), runner: "claude", orphans: new Map(), paceLoaded: false, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), health: newHealth(), rows: [], account: null, probeOwed: false, stoppedUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -735,7 +752,7 @@ export const readRunnerCheck = (stateDir) => {
 }
 
 /** The runner of the launch that a record names. A record from before the Codex runner has none, and it ran on Claude. */
-const runnerOfRecord = (record) => (record.runner === "codex" ? "codex" : "claude")
+const runnerOfRecord = (record) => (record.runner === "codex" || record.runner === "gemini" ? record.runner : "claude")
 
 /** Writes the pace setting of one account and keeps the other account's. */
 export const setPace = (env, name, word, { out }) => {
@@ -848,12 +865,13 @@ const savedAccount = (state) => ({ account: state.account?.key ?? null, lastProb
 const savePace = (env, mem) => {
   if (env.dryRun || !mem.paceLoaded) return
   const worker = mem.worker.account === null ? mem.saved?.worker ?? null : savedAccount(mem.worker)
-  writeFileSync(join(env.stateDir, PACE_FILE), `${JSON.stringify({ ...savedAccount(mem), worker })}\n`)
+  const rows = { ...(mem.saved?.rows ?? {}), ...Object.fromEntries(Object.entries(mem.extra).filter(([, state]) => state.account !== null).map(([name, state]) => [name, savedAccount(state)])) }
+  writeFileSync(join(env.stateDir, PACE_FILE), `${JSON.stringify({ ...savedAccount(mem), worker, ...(Object.keys(rows).length > 0 ? { rows } : {}) })}\n`)
 }
 
-/** Makes a reading the newest of the logged-in account that took it and saves the pace. A reading of another account is dropped. */
-const setReading = (env, mem, reading) => {
-  const name = knownAccounts(mem).find((candidate) => stateOf(mem, candidate).account.key === reading.account)
+/** Makes a reading the newest of the logged-in account that took it, or of the row `row`, and saves the pace. A reading of another account is dropped. */
+const setReading = (env, mem, reading, row = null) => {
+  const name = row !== null && stateOf(mem, row).account?.key === reading.account ? row : knownAccounts(mem).find((candidate) => stateOf(mem, candidate).account.key === reading.account)
   if (name === undefined) return
   stateOf(mem, name).reading = reading
   savePace(env, mem)
@@ -925,32 +943,42 @@ const readAccount = async (env, mem) => {
 }
 
 /**
- * Reads the login of the worker account (`CLAUDE_CONFIG_DIR` of the worker directory) at the start of each tick. The account is
- * absent while it is signed out, unreadable, or the same login as the main account, so a single login never counts twice. A change
- * of login drops the readings of the old one and owes a probe.
+ * Reads the login of each row other than the main account at the start of each tick: the worker account (`CLAUDE_CONFIG_DIR` of the
+ * worker directory) and each other row of the table, with its runner and home. A row is absent while it is signed out, unreadable,
+ * the same login as the main account, or another login than its Account cell, so a single login never counts twice. A change of
+ * login drops the readings of the old one and owes a probe.
  */
 const readWorkerAccount = async (env, mem) => {
-  const state = mem.worker
+  for (const name of rowNames(mem).filter((entry) => entry !== MAIN)) await readRowAccount(env, mem, name)
+}
+
+const readRowAccount = async (env, mem, name) => {
+  const state = stateOf(mem, name)
+  const runner = runnerOfAccount(mem, name)
+  const row = rowOf(mem, name)
   // A switch of the runner changes the login of the slot, so the readings of the old login go.
-  if (state.runner !== null && state.runner !== mem.runner) {
-    log(env, "account", "worker-runner", `the worker slots run on ${mem.runner}`)
+  if (state.runner !== null && state.runner !== runner) {
+    log(env, "account", `${name}-runner`, `the ${name} slots run on ${runner}`)
     Object.assign(state, createWorkerAccount())
     state.probeOwed = true
   }
-  state.runner = mem.runner
+  state.runner = runner
   let status = null
   try {
-    status = await env.authStatus(WORKER, mem.runner)
+    status = await env.authStatus(name, runner, row)
   } catch (error) {
-    log(env, "account", "worker-unreadable", error.message)
+    log(env, "account", `${name}-unreadable`, error.message)
   }
   const account = status?.loggedIn === true ? accountFrom(status) : null
-  if (account === null || mem.account === null || account.key === mem.account.key) {
+  const wrongLogin = account !== null && typeof row?.account === "string" && row.account !== "" && account.email !== row.account
+  if (wrongLogin && !state.refused) log(env, "account", `${name}-refused`, `the login is not the Account of the row ${row.table ?? name}, so the row takes no worker`)
+  state.refused = wrongLogin
+  if (account === null || wrongLogin || mem.account === null || account.key === mem.account.key) {
     state.account = null
     return
   }
   if (state.account !== null && state.account.key !== account.key) {
-    log(env, "account", "worker-changed", `orgId ${account.orgId}, ${account.subscriptionType}`)
+    log(env, "account", `${name}-changed`, `orgId ${account.orgId}, ${account.subscriptionType}`)
     Object.assign(state, createWorkerAccount())
     state.probeOwed = true
   }
@@ -958,12 +986,14 @@ const readWorkerAccount = async (env, mem) => {
   state.account = account
   if (first) {
     state.adopted = true
-    adoptSaved(mem.saved?.worker, state)
+    adoptSaved(name === WORKER ? mem.saved?.worker : mem.saved?.rows?.[name], state)
   }
 }
 
 /** The end of a usage-limit stop: the `resetsAt` of the account when it lies ahead, else one hour from now. */
 const limitEnd = (env, mem, name) => {
+  // An Antigravity login also has a five hour window, which its weekly reading does not name, so its stop lasts one hour and the probe then reads it again.
+  if (runnerOfAccount(mem, name) === "gemini") return env.now() + HOUR_MS
   const resetsMs = (stateOf(mem, name).reading?.resetsAt ?? 0) * 1000
   return resetsMs > env.now() ? resetsMs : env.now() + HOUR_MS
 }
@@ -1011,13 +1041,14 @@ const runProbe = async (env, mem, tickets, name = MAIN) => {
   const takenAt = env.now()
   state.lastProbeAt = takenAt
   savePace(env, mem)
-  const reading = await env.worker.probe({ invocation: await env.invocation(undefined, name, null, undefined, runnerOfAccount(mem, name)) })
+  const row = rowOf(mem, name)
+  const reading = await env.worker.probe({ invocation: await env.invocation(undefined, name, null, row?.model ?? undefined, runnerOfAccount(mem, name), undefined, row) })
   if (reading === null) {
     log(env, "pace", "probe-failed", `${name} account: no rate limit event, so the account runs 1 worker and probes again after 1 hour`)
     if (!env.dryRun) await say(env, { key: `probe ${name}`, lines: [`Orbit cannot read the weekly usage of the ${name} account.`, "It runs 1 worker and checks again in 1 hour."] })
     return null
   }
-  setReading(env, mem, { utilization: reading.utilization, resetsAt: reading.resetsAt, at: takenAt, account: state.account?.key ?? null })
+  setReading(env, mem, { utilization: reading.utilization, resetsAt: reading.resetsAt, at: takenAt, account: state.account?.key ?? null }, name)
   state.probeOwed = false
   if ((reading.status === "allowed" || reading.status === "allowed_warning") && state.stoppedUntil !== null) {
     state.stoppedUntil = null
@@ -1394,7 +1425,7 @@ export const failureHistory = (env, launches) => [...launches].reverse().map((en
   const logFile = entry.log ? join(env.stateDir, "logs", `${entry.log}.log`) : null
   let facts = {}
   try { facts = JSON.parse(readFileSync(factsFileOf(logFile), "utf8")) } catch { /* a launch from before the facts files has none */ }
-  return { kind: entry.kind, model: entry.model ?? workerApi.WORKER_MODEL, at: entry.at ?? null, exitCode: facts.exitCode ?? null, killReason: facts.killReason ?? null, headBefore: facts.headBefore ?? null, headAfter: facts.headAfter ?? null, gate: facts.gate ?? null, blocking: facts.blocking ?? [], checks: facts.checks ?? [], result: logFile === null ? "" : (facts.runner === "codex" ? codexResultText : resultText)(tailOf(logFile)) }
+  return { kind: entry.kind, model: entry.model ?? workerApi.WORKER_MODEL, at: entry.at ?? null, exitCode: facts.exitCode ?? null, killReason: facts.killReason ?? null, headBefore: facts.headBefore ?? null, headAfter: facts.headAfter ?? null, gate: facts.gate ?? null, blocking: facts.blocking ?? [], checks: facts.checks ?? [], result: logFile === null ? "" : (facts.runner === "codex" ? codexResultText : facts.runner === "gemini" ? geminiResultText : resultText)(tailOf(logFile)) }
 })
 
 /** The ordered actions for one pull request. The plan writes nothing. */
@@ -2072,6 +2103,7 @@ const resumableSession = (env, ticket, { kind, branch, model, account, invocatio
   const item = `ticket#${ticket.number}`
   const cold = (reason) => { log(env, item, "fix cold start", `${kind}, ${reason}`); return null }
   if (runner === "codex") return cold("a Codex order starts cold")
+  if (runner === "gemini") return cold("a Gemini order starts cold")
   if (model !== workerApi.WORKER_MODEL) return cold(`the launch runs ${model}`)
   const saved = recordsOf(ticket, "launch-session").findLast((record) => record.branch === branch)
   if (saved === undefined) return cold("no session of the branch is recorded")
@@ -2137,9 +2169,11 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   }
   const replan = kind === "replan" ? await replanFacts(env, mem, ticket, stuck, order.openParts ?? [], order) : null
   const baseMergeMark = order.baseMergeHead ? { baseMerge: order.baseMergeHead } : {}
-  const model = order.model ?? workerApi.WORKER_MODEL
+  const row = rowOf(mem, accountName)
   const runner = runnerOfAccount(mem, accountName)
-  if (runner === "codex" && model !== workerApi.WORKER_MODEL) return `an order on ${model} never takes a Codex slot`
+  // A build order runs the Model of its row. A launch at a cap names its own model and runs on a claude row only.
+  const model = order.model ?? (runner === "gemini" ? row?.model : null) ?? workerApi.WORKER_MODEL
+  if (runner !== "claude" && order.model && order.model !== workerApi.WORKER_MODEL) return `an order on ${model} never takes a ${runner} slot`
   // The record names the model that really runs.
   const ranModel = runner === "codex" ? CODEX_MODEL : model
   const startedIso = new Date(env.now()).toISOString()
@@ -2161,9 +2195,11 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   // The GitHub hook of the worker lets it edit only the pull request of this branch, from this worktree.
   // A `find` or `replan` run writes no code, so it gets no gate hook. Every other run gates its stop on the head it started from.
   const gate = kind === "find" || kind === "replan" ? null : { run: logName, head: headBefore }
-  const baseInvocation = await env.invocation(token, accountName, { worktree, branch }, model, runner, gate)
+  const baseInvocation = await env.invocation(token, accountName, { worktree, branch }, model, runner, gate, row)
   const account = stateOf(mem, accountName).account?.key ?? null
-  const launchRecord = { kind, part: part?.number ?? null, branch, pr: pull?.number ?? null, ...baseMergeMark, model: ranModel, ...(runner === "codex" ? { runner } : {}), log: logName }
+  const runnerMark = runner === "claude" ? {} : { runner }
+  const rowMark = accountName === MAIN || accountName === WORKER ? {} : { row: accountName }
+  const launchRecord = { kind, part: part?.number ?? null, branch, pr: pull?.number ?? null, ...baseMergeMark, model: ranModel, ...runnerMark, ...rowMark, log: logName }
   await env.github.comment("tickets", ticket.number, marked("launch", JSON.stringify({ ...launchRecord, at: startedIso })))
   ticket.comments.push({ kind: "launch", body: marked("launch", JSON.stringify({ ...launchRecord, at: startedIso })), createdAt: startedIso })
   const refusal = blocked()
@@ -2179,8 +2215,8 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   // The worker writes its rate limit event right after its first message, so the reading belongs to the launch time.
   const startedAt = env.now()
   // What a reap needs lives on disk beside the pid file, so a worker that outlives a restart of the driver is still reaped.
-  writeFileSync(factsFileOf(logFile), `${JSON.stringify({ kind, model: ranModel, at: startedIso, headBefore, blocking: order.review?.blocking ?? [], checks: order.failure?.checks ?? [], ...(runner === "codex" ? { runner } : {}) })}\n`)
-  writeFileSync(launchRecordPath(env, stem), `${JSON.stringify({ kind, repoKey, ticketNumber: ticket.number, partNumber: part?.number ?? null, branch, prNumber: pull?.number ?? null, ...(stuck === null ? {} : { stuck }), worktree, headBefore, logFile, account, startedAt, ...(runner === "codex" ? { runner } : {}) })}\n`)
+  writeFileSync(factsFileOf(logFile), `${JSON.stringify({ kind, model: ranModel, at: startedIso, headBefore, blocking: order.review?.blocking ?? [], checks: order.failure?.checks ?? [], ...runnerMark, ...rowMark })}\n`)
+  writeFileSync(launchRecordPath(env, stem), `${JSON.stringify({ kind, repoKey, ticketNumber: ticket.number, partNumber: part?.number ?? null, branch, prNumber: pull?.number ?? null, ...(stuck === null ? {} : { stuck }), worktree, headBefore, logFile, account, startedAt, ...runnerMark, ...rowMark })}\n`)
   const running = env.worker.launch({ invocation, worktree, order: text, logFile, pidFile: join(env.stateDir, `${stem}.pid`) })
   log(env, `ticket#${ticket.number}`, `launch ${kind} model ${ranModel}`, `branch ${branch}, worktree ${worktree}`)
   mem.running.set(stem, running.then((result) => {
@@ -2305,7 +2341,7 @@ const enforceRunCeiling = (env, mem, { stem, slot }) => {
  */
 const stopAndRefund = async (env, mem, ticket, exit, result) => {
   const { kind, branch, partNumber, prNumber, account } = exit
-  const name = nameOfKey(mem, account)
+  const name = nameOfKey(mem, account, exit.row ?? null)
   // A worker of a login that no account holds now stops no account: the login is gone, so its limit binds no slot.
   if (name === null) log(env, `ticket#${ticket.number}`, "stop-skipped", "the login of the worker ended on a stop, and no account holds it now")
   else await stopAccount(env, mem, name, result.result.usageLimitReached ? limitEnd(env, mem, name) : env.now() + HOUR_MS, result.result.usageLimitReached ? "a worker hit a usage limit" : "a worker sign-in failed")
@@ -2500,14 +2536,15 @@ const parkPull = async (env, { repoKey, pull, reason }) => {
 /** What a worker's exit leaves to do: records, a pause, a question, or a findings comment. */
 const reapExit = async (env, mem, tickets, states, exit) => {
   const { kind, repoKey, branch, partNumber, prNumber, headBefore, worktree, logFile, account, startedAt, result } = exit
-  const codex = runnerOfRecord(exit) === "codex"
-  const textOf = codex ? codexResultText : resultText
+  const exitRunner = runnerOfRecord(exit)
+  const codex = exitRunner === "codex"
+  const textOf = codex ? codexResultText : exitRunner === "gemini" ? geminiResultText : resultText
   // The ticket as this read holds it, so a label that the owner wrote is seen. A ticket that is closed by now keeps a bare stand-in.
   const ticket = tickets.find((entry) => entry.number === exit.ticketNumber) ?? { number: exit.ticketNumber, title: "", body: "", labels: [], comments: [], blockedBy: [] }
   const item = `ticket#${ticket.number}`
-  const owner = nameOfKey(mem, account)
+  const owner = nameOfKey(mem, account, exit.row ?? null)
   const newerReading = owner !== null && stateOf(mem, owner).reading?.account === account && stateOf(mem, owner).reading.at > startedAt
-  if (result.utilization !== null && account !== null && owner !== null && !newerReading) setReading(env, mem, { utilization: result.utilization, resetsAt: result.resetsAt, at: startedAt, account })
+  if (result.utilization !== null && account !== null && owner !== null && !newerReading) setReading(env, mem, { utilization: result.utilization, resetsAt: result.resetsAt, at: startedAt, account }, owner)
   log(env, item, "worker-exit", `${kind}, exit ${result.exitCode}${result.killReason ? `, killed: ${result.killReason}` : ""}`)
   await recordExit(env, exit, result)
   const tail = tailOf(logFile)
@@ -2517,8 +2554,8 @@ const reapExit = async (env, mem, tickets, states, exit) => {
     if (account !== null && (knownAccounts(mem).length > 1 || owner === null)) return stopAndRefund(env, mem, ticket, exit, result)
     return pauseDriver(env, mem, tickets, { source: result.result.usageLimitReached ? "A worker" : "A worker sign-in", message, reset: workerApi.usageLimitIn(message)?.reset ?? null, account: account ?? undefined })
   }
-  // A Codex order starts cold, so its session is no resume point.
-  if (kind !== "find" && result.sessionId && !codex) await recordSession(env, ticket, exit, result.sessionId).catch((error) => log(env, item, "error", `the session is not recorded: ${error.message}`))
+  // A Codex or a Gemini order starts cold, so its session is no resume point.
+  if (kind !== "find" && result.sessionId && exitRunner === "claude") await recordSession(env, ticket, exit, result.sessionId).catch((error) => log(env, item, "error", `the session is not recorded: ${error.message}`))
   // The 403 message can sit in a file that the worker read, so a push counts only from git state: its own output and commits that the remote lacks.
   if (await pushForbidden(env, tail, worktree, branch, headBefore)) return needsOwner(env, mem, { ticket, reason: `The worker push failed with HTTP 403 on ${branch}` })
   if (result.result.needsDecision) return needsOwner(env, mem, { ticket, reason: `${branch}: NEEDS_DECISION: ${result.result.needsDecision}` })
@@ -2899,8 +2936,8 @@ const nextTicketLine = async (env, mem, tickets, states, running) => {
  */
 const decidePace = (env, mem, running, allowances, { name, pace: cap, workers, runner }) => {
   const state = stateOf(mem, name)
-  const busy = running.workers.filter(({ record }) => nameOfKey(mem, record.account) === name).length
-  if (name === WORKER && state.account === null) return { name, runner, key: null, state: "absent", utilization: null, resetsAt: null, line: null, slots: 0, weekly: false, limitedUntil: null, stopped: false, running: busy, free: 0 }
+  const busy = running.workers.filter(({ record }) => nameOfKey(mem, record.account, record.row ?? null) === name).length
+  if (name !== MAIN && state.account === null) return { name, runner, key: null, state: "absent", utilization: null, resetsAt: null, line: null, slots: 0, weekly: false, limitedUntil: null, stopped: false, running: busy, free: 0 }
   if (state.stoppedUntil !== null && state.stoppedUntil <= env.now()) state.stoppedUntil = null
   const [own, snapshot] = readingsOfAccount(env, mem, name)
   // While a probe is owed the status-line snapshot may belong to another organization of the same email, so only a reading of this account's key counts.
@@ -2917,8 +2954,9 @@ const logPace = (env, paces, startedAt) => {
   const figure = (value) => (value === null ? "unknown" : value.toFixed(3))
   const describeAccount = (pace) => (pace.state === "absent"
     ? `${pace.name} none`
-    : `${pace.name}${pace.runner === "codex" ? " codex" : ""} ${pace.key ?? "unknown"}: utilization ${figure(pace.utilization)}, line ${figure(pace.line)}, slots ${pace.slots}, running ${pace.running}, free ${pace.free}, stop ${pace.stopped ? "yes" : "no"}${pace.limitedUntil === null ? "" : ` (usage limit until ${new Date(pace.limitedUntil).toISOString()})`}`)
-  log(env, "pace", paces.main.state, `${ACCOUNT_NAMES.map((name) => describeAccount(paces[name])).join("; ")}; tick ${Math.round((env.clock() - startedAt) / 1000)}s`)
+    : `${pace.name}${pace.runner === "claude" || pace.runner === undefined ? "" : ` ${pace.runner}`} ${pace.key ?? "unknown"}: utilization ${figure(pace.utilization)}, line ${figure(pace.line)}, slots ${pace.slots}, running ${pace.running}, free ${pace.free}, stop ${pace.stopped ? "yes" : "no"}${pace.limitedUntil === null ? "" : ` (usage limit until ${new Date(pace.limitedUntil).toISOString()})`}`)
+  const names = Object.keys(paces).length > 0 ? [MAIN, ...Object.keys(paces).filter((name) => name !== MAIN)].filter((name) => paces[name]) : ACCOUNT_NAMES
+  log(env, "pace", paces.main.state, `${names.map((name) => describeAccount(paces[name] ?? { name, state: "absent" })).join("; ")}; tick ${Math.round((env.clock() - startedAt) / 1000)}s`)
 }
 
 /** The allow file of the owner session: for each account, the week (its `resetsAt`) in which the driver continues over 90%. The main account fills the top level, the worker account `worker`. */
@@ -2951,11 +2989,12 @@ const syncStop = async (env, tickets, pace) => {
 /** Each running worker's log holds its newest `rate_limit_event`, so a tick reads it and keeps the highest reading of the week of the account that the worker runs on. */
 const readRunningReadings = (env, mem, running) => {
   for (const { record } of running.workers) {
-    const event = runnerOfRecord(record) === "codex" ? codexLogEvent(record.logFile, codexHomeDirectory(env.home)) : workerApi.readEvent(tailOf(record.logFile))
-    const name = knownAccounts(mem).find((candidate) => stateOf(mem, candidate).account.key === record.account)
-    if (event.utilization === null || name === undefined) continue
+    const runner = runnerOfRecord(record)
+    const event = runner === "codex" ? codexLogEvent(record.logFile, codexHomeDirectory(env.home)) : runner === "gemini" ? geminiLogEvent(record.logFile) : workerApi.readEvent(tailOf(record.logFile))
+    const name = nameOfKey(mem, record.account, record.row ?? null)
+    if (event.utilization === null || name === null || stateOf(mem, name).account?.key !== record.account) continue
     const known = stateOf(mem, name).reading
-    if (known === null || Math.abs(event.resetsAt - known.resetsAt) >= RESET_TOLERANCE_SECONDS || event.utilization > known.utilization) setReading(env, mem, { utilization: event.utilization, resetsAt: event.resetsAt, at: env.now(), account: record.account })
+    if (known === null || Math.abs(event.resetsAt - known.resetsAt) >= RESET_TOLERANCE_SECONDS || event.utilization > known.utilization) setReading(env, mem, { utilization: event.utilization, resetsAt: event.resetsAt, at: env.now(), account: record.account }, name)
   }
 }
 
@@ -3625,12 +3664,14 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     keychain: async (service) => { const result = await runBounded("security", ["find-generic-password", "-s", service, "-w"], { timeoutMs: 15 * 1000 }); return result.status === 0 && result.stdout.trim() !== "" ? result.stdout.trim() : null },
     fetchJson: async (url, { headers }) => { const response = await fetch(url, { headers }); if (!response.ok) throw new Error(`${url} returned ${response.status}`); return { body: await response.json(), link: response.headers.get("link") } },
     snapshot: () => workerApi.readSnapshot(join(home, ".claude", "usage-snapshot.json")),
-    authStatus: async (name = MAIN, runner = "claude") => {
-      if (name === WORKER && runner === "codex") return workerApi.codexLoginStatus({ home, parentEnvironment: process.env })
-      const configDirectory = workerApi.workerConfigDirectory(home)
-      // The worker login is optional: a missing directory is a signed-out account, and the check must not create it.
-      if (name === WORKER && !existsSync(configDirectory)) return { loggedIn: false }
-      const result = await runBounded("claude", ["auth", "status", "--json"], { timeoutMs: 30 * 1000, ...(name === WORKER ? { env: workerApi.workerAccountEnvironment(process.env, configDirectory) } : {}) })
+    // A row of the table names its own home. Without a row, the worker account uses the worker directory.
+    authStatus: async (name = MAIN, runner = "claude", row = null) => {
+      if (runner === "gemini") return workerApi.geminiLoginStatus({ home })
+      if (runner === "codex") return workerApi.codexLoginStatus({ home, parentEnvironment: process.env })
+      const configDirectory = claudeHomeOf(home, name, row)
+      // A login other than the default one is optional: a missing directory is a signed-out account, and the check must not create it.
+      if (configDirectory !== null && !existsSync(configDirectory)) return { loggedIn: false }
+      const result = await runBounded("claude", ["auth", "status", "--json"], { timeoutMs: 30 * 1000, ...(configDirectory !== null ? { env: workerApi.workerAccountEnvironment(process.env, configDirectory) } : {}) })
       try { return JSON.parse(result.stdout) } catch { throw new Error(`claude auth status --json gave no JSON (exit ${result.status ?? "none"})`) }
     },
     codexVersion: async () => {
@@ -3643,13 +3684,20 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     // EPERM means a process of another user holds the pid, so the pid is held.
     pidHeld: (pid) => { try { process.kill(pid, 0); return true } catch (error) { return error.code === "EPERM" } },
     // A run with no `own` (a probe) writes no code, so it gets no gate hook. A Codex run reads its gate from its environment.
-    invocation: async (token, name = MAIN, own = null, model = undefined, runner = "claude", gate = own === null ? null : undefined) => {
+    invocation: async (token, name = MAIN, own = null, model = undefined, runner = "claude", gate = own === null ? null : undefined, row = null) => {
       const workerToken = token ?? (await workerApi.readWorkerToken()) ?? "probe-only"
-      if (name === WORKER && runner === "codex") return workerApi.codexInvocation({ home, parentEnvironment: process.env, token: workerToken, own, gate: gate ?? null })
-      return workerApi.workerInvocation({ home, parentEnvironment: process.env, token: workerToken, configDirectory: name === WORKER ? workerApi.workerConfigDirectory(home) : null, own, model, gate })
+      if (runner === "gemini") return workerApi.geminiInvocation({ home, parentEnvironment: process.env, token: workerToken, own, gate: gate ?? null, model: model ?? row?.model })
+      if (runner === "codex") return workerApi.codexInvocation({ home, parentEnvironment: process.env, token: workerToken, own, gate: gate ?? null })
+      return workerApi.workerInvocation({ home, parentEnvironment: process.env, token: workerToken, configDirectory: claudeHomeOf(home, name, row), own, model, gate })
     },
     sleep: (ms, mem) => new Promise((resolve) => { const timer = setTimeout(resolve, ms); mem.wake = () => { clearTimeout(timer); resolve() } }),
   }
+}
+
+/** The `CLAUDE_CONFIG_DIR` of a claude row: its Home, none for `~/.claude`, and the worker directory for the worker account with no row. */
+const claudeHomeOf = (home, name, row) => {
+  const directory = row?.home ?? (name === WORKER ? workerApi.workerConfigDirectory(home) : null)
+  return directory === null || directory === join(home, ".claude") ? null : directory
 }
 
 const commonDirOf = (repoPath) => {

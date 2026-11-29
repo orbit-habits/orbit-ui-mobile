@@ -384,8 +384,11 @@ const slotCases = async () => {
   mkdirSync(tableState, { recursive: true })
   same("drive: the home of a row names its account, and any other home names none", [accountOfHome("/home/x", "/home/x/.claude"), accountOfHome("/home/x", "/home/x/.claude-orbit-workers"), accountOfHome("/home/x", "/home/x/.gemini")], ["main", "worker", null])
   same("drive: a row is active inside From and Until, and an empty cell leaves that side open", [rowActive({ from: null, until: null }, NOW), rowActive({ from: NOW + 1, until: null }, NOW), rowActive({ from: null, until: NOW }, NOW), rowActive({ from: NOW - 1, until: NOW + 1 }, NOW)], [true, false, false, true])
-  same("drive: the table gives each account its Workers, Pace and Reviewer, a row outside its window runs 0 workers, and another home or the gemini runner takes no row", tableRows(tableEnv(tableState), { status: "ok", rows: table, errors: [] }).map(({ name, workers, pace, reviewer }) => [name, workers, pace, reviewer]), [["main", 1, 0.9, true], ["worker", 0, "off", false]])
-  same("drive: a table that cannot be read keeps the last good rows", tableRows(tableEnv(tableState), { status: "unreadable", rows: [], errors: [{ reason: "bad header" }] }).map(({ name, workers }) => [name, workers]), [["main", 1], ["worker", 0]])
+  same("drive: the table gives each row its Workers, Pace and Reviewer, a row outside its window runs 0 workers, a row of another home keeps its name, and a runner that the worker module cannot start takes no row", tableRows(tableEnv(tableState), { status: "ok", rows: table, errors: [] }).map(({ name, workers, pace, reviewer }) => [name, workers, pace, reviewer]), [["main", 1, 0.9, true], ["worker", 0, "off", false], ["old-max", 3, 0.9, false]])
+  same("drive: a table that cannot be read keeps the last good rows", tableRows(tableEnv(tableState), { status: "unreadable", rows: [], errors: [{ reason: "bad header" }] }).map(({ name, workers }) => [name, workers]), [["main", 1], ["worker", 0], ["old-max", 3]])
+  const geminiReady = { ...tableEnv(tableState, true), worker: { geminiInvocation: () => ({}) } }
+  same("drive: with a Gemini launch the gemini row takes a row with its Model and Home", tableRows(geminiReady, { status: "ok", rows: table, errors: [] }).filter((row) => row.runner === "gemini").map(({ name, workers, model, home }) => [name, workers, model, home]), [["agy-gemini", 5, "gemini-x", "/home/x/.gemini"]])
+  same("drive: a row of another home named main or worker takes no row, because those names hold the state of their homes", tableRows(tableEnv(tableState, true), { status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1), record("worker", "/home/x/.claude-orbit-old", "claude", 2)], errors: [] }).map(({ name }) => name), ["main"])
   same("drive: with no good table the main account runs 1 worker and the worker account none", tableRows(tableEnv(join(root, `drive-table-none-${++scenarios}`), true), { status: "missing", rows: [], errors: [{ reason: "no note" }] }).map(({ name, workers }) => [name, workers]), [["main", 1], ["worker", 0]])
   const allowed = (resetsAt) => paceState({ reading: { utilization: 0.93, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, now: NOW, allowance: { resetsAt } })
   same("drive: an allow file of the current week lifts the stop with 1 slot, and an allow file of an old week does not", [allowed(RESETS_AT).stopped, allowed(RESETS_AT).state, allowed(RESETS_AT).slots, allowed(RESETS_AT - 7 * 24 * 3600).stopped, allowed(RESETS_AT - 7 * 24 * 3600).state], [false, "allowed", 1, true, "stopped"])
@@ -401,6 +404,23 @@ const slotCases = async () => {
   capped.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1, { reviewer: true })], errors: [] })
   await capped.run()
   same("drive: a main row with Workers 1 starts 1 worker of 3 orders, at any headroom", capped.launched.length, 1)
+  const extraRows = scenario({ tickets: [ticket(7), ticket(8), ticket(9), ticket(10)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE } })
+  extraRows.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1, { reviewer: true }), record("extra", "/home/x/.claude-extra", "claude", 2, { pace: "off", account: WORKER_AUTH.email })], errors: [] })
+  const mainAuth = extraRows.env.authStatus
+  extraRows.env.authStatus = async (name, runner, row) => (name === "extra" ? structuredClone(WORKER_AUTH) : mainAuth(name, runner, row))
+  const mainInvocation = extraRows.env.invocation
+  extraRows.env.invocation = async (token, name, own, model, runner, gate, row) => {
+    const invocation = await mainInvocation(token, name, own, model, runner, gate, row)
+    return row?.home && row.home !== "/home/x/.claude" ? { ...invocation, environment: { ...invocation.environment, CLAUDE_CONFIG_DIR: row.home } } : invocation
+  }
+  await extraRows.run()
+  const extraLaunches = commentsOf(extraRows.calls, 8).concat(commentsOf(extraRows.calls, 9), commentsOf(extraRows.calls, 7)).filter((text) => text.startsWith("<!-- orbit-drive:launch -->")).map((text) => JSON.parse(text.split("\n")[1]).row ?? "main").sort()
+  same("drive: a third row of the table runs its own Workers on its own home, and its launch record names the row", [extraRows.launched.length, extraRows.launched.map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? "main").sort(), extraLaunches], [3, ["/home/x/.claude-extra", "/home/x/.claude-extra", "main"], ["extra", "extra", "main"]])
+  extraRows.env.authStatus = async (name, runner, row) => (name === "extra" ? structuredClone({ ...WORKER_AUTH, email: "someone.else@example.test" }) : mainAuth(name, runner, row))
+  extraRows.env.github.readTickets = async () => [ticket(11), ticket(12)]
+  const before = extraRows.launched.length
+  await tick(extraRows.env, extraRows.mem)
+  same("drive: a row whose login is not its Account takes no worker, and the main row still takes its own", [extraRows.launched.slice(before).map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? "main"), extraRows.messages.some((line) => line.includes("extra-refused"))], [["main"], true])
   const logged = await launches(0.35, 1)
   same("drive: a worker that exits during a tick makes the loop start the next tick at once", logged.mem.woken, true)
   same("drive: a tick logs one pace line with the utilization, the line, the slots, the running workers, the free slots and the stop state", logged.messages.filter((line) => line.includes(" pace ")), [`${iso(0)} pace below (main ${ACCOUNT.key}: utilization 0.350, line 0.450, slots 2, running 0, free 2, stop no; worker none; tick 12s)`])
