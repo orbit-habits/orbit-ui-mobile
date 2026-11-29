@@ -939,6 +939,13 @@ select[aria-hidden="true"] {
   box-shadow: inset 0 0 0 2px var(--fg-1);
 }
 
+/* A proposed card is Orbit's guess: the dashed outline sits inside its own edge, over the selection ring, and the label takes --fg-3. */
+.orbit-option-card[data-proposed] {
+  color: var(--fg-3);
+  outline: 1px dashed var(--hairline-strong);
+  outline-offset: -1px;
+}
+
 /* A selected card keeps its ring under focus, directly inside the focus ring, as every selection control does. */
 .orbit-option-card[data-selected]:focus-visible {
   box-shadow: inset 0 0 0 2px var(--fg-1), inset 0 0 0 4px var(--primary);

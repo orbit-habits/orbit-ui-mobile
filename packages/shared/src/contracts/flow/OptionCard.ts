@@ -9,6 +9,8 @@ export interface OptionCardProps {
   loading?: boolean
   /** Takes the whole row of the option grid: an answer that is one long token, such as a time zone name. */
   wide?: boolean
+  /** The option is Orbit's guess, not yet the person's answer: the card draws the dashed proposed outline inside its own edge, keeps its size, and announces the label. */
+  proposed?: { label: string }
   /** Answers and, on a single-choice step, advances in one press. */
   onSelect: () => void
   /** Reports pointer or keyboard focus on the option, so Orbit can look at it. */
