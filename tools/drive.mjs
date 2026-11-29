@@ -168,8 +168,8 @@ const PLAN_PARALLEL = 4
 /** How long a tick waits for the pull request plan before a free slot takes an admitted build order. */
 const PLAN_WINDOW_MS = 15 * 1000
 const REMAINING_LINE = /^Remaining:.*$/m
-/** The one comment on a pull request that says `Remaining: none` while a part of its ticket has no merged pull request. */
-const partsLeftRequest = (numbers) => `Change the Remaining line of this pull request. It says none, and ${numbers.map((number) => `Part ${number}`).join(", ")} of the ticket has no merged pull request. List each open part in the line, separated by semicolons. The driver merges this pull request after the line names them.`
+/** The one comment on a pull request that says `Remaining: none` while a part of its ticket has no pull request. */
+const partsLeftRequest = (numbers) => `Change the Remaining line of this pull request. It says none, and ${numbers.map((number) => `Part ${number}`).join(", ")} of the ticket has no pull request. List each of these parts in the line, separated by semicolons. The driver merges this pull request after the line names them.`
 /** The one comment on a last pull request whose ticket has a real `Measure:` and whose body has no `Measured:` line. */
 const MEASURED_REQUEST = "Add the line `Measured: <value> on <where>` to the body of this pull request. The ticket has a `Measure:` line with a number, and the last pull request of the ticket needs the measured value on the real target. The driver merges this pull request after the body has the line."
 /** A Remaining item that only the owner, another ticket or a release can meet starts with `owner:` or `blocked by` and a ticket reference. */
@@ -1427,8 +1427,13 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
   const ownerFailures = bar.filter((failure) => OWNER_BAR_FAILURES.has(failure) && !(failure === "lint-missing" && pull.baseRef !== state.defaultBranch))
   if (ownerFailures.length > 0) return park(`${item} cannot merge: the bar fails on ${ownerFailures.join(", ")}`)
   // `Remaining: none` closes the ticket, so it waits while a part has no merged pull request. The measured line comes after it, because the number needs every part.
+  // Only a part with no pull request gets the edit comment. A part in flight merges first, and a Remaining line that named it would leave the ticket open for good.
   const partsLeft = bar.find((failure) => failure.startsWith("parts-left:"))
-  if (partsLeft !== undefined) return [...actions, pull.comments.some((entry) => entry.kind === "parts-left") ? { type: "none", reason: "the Remaining line is none while a part is left" } : { type: "body-comment", kind: "parts-left", text: partsLeftRequest(partsLeft.slice("parts-left:".length).split(",")) }]
+  if (partsLeft !== undefined) {
+    const unbuilt = partsLeft.slice("parts-left:".length).split(",").filter((number) => !state.pulls.some((other) => other !== pull && other.tracks === pull.tracks && partBranch(ticket.number, number).test(other.headRef)))
+    if (unbuilt.length === 0) return [...actions, { type: "none", reason: "the Remaining line is none while a part with an open pull request is left" }]
+    return [...actions, pull.comments.some((entry) => entry.kind === "parts-left") ? { type: "none", reason: "the Remaining line is none while a part is left" } : { type: "body-comment", kind: "parts-left", text: partsLeftRequest(unbuilt) }]
+  }
   // A last pull request of a ticket with a real `Measure:` stays open until its body carries the `Measured:` line. One comment names the line.
   if (bar.includes(MEASURED_MISSING)) return [...actions, pull.comments.some((entry) => entry.kind === "measured") ? { type: "none", reason: "the body has no Measured line" } : { type: "body-comment", kind: "measured", text: MEASURED_REQUEST }]
   const checkGap = bar.includes(APPROVAL_CHECK_MISSING)
@@ -1437,7 +1442,7 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
   return [...actions, { type: "none", reason: `the bar fails: ${bar.join(", ")}` }]
 }
 
-/** The numbers of the parts of a ticket that have no merged pull request, other than the part of this pull request, for a pull request that says `Remaining: none`. Undefined for any other pull request and for a ticket with no parts. */
+/** The numbers of the parts of a ticket that have no merged pull request, other than the part of this pull request, for a pull request that says `Remaining: none`. A part with an open pull request counts too. Undefined for any other pull request and for a ticket with no parts. */
 const partsLeftOfTicket = async (env, mem, pull, ticket) => {
   if (ticket === null || !REMAINING_NONE.test(pull.body)) return undefined
   const parts = partsOf(ticket)

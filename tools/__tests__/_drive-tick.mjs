@@ -4451,9 +4451,9 @@ const measuredCases = async () => {
 /** A pull request says `Remaining: none` only when every part of its ticket has a merged pull request. */
 const partsLeftCases = async () => {
   const parts = [partComment(1, 3), partComment(2, 3), partComment(3, 3)]
-  const settled = async ({ merged = [1], body, comments } = {}) => {
+  const settled = async ({ merged = [1], body, comments, siblings = [] } = {}) => {
     const history = merged.map((number) => mergedPull(7, `chore/ticket-7-part-${number}`, "Remaining: more"))
-    const entry = scenario({ tickets: [ticket(7, { comments: parts })], routes: [mergedRoute(7, history)], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-part-3", ...(body ? { body } : {}), ...(comments ? { comments } : {}) })], api: [], landing: [] } })
+    const entry = scenario({ tickets: [ticket(7, { comments: parts })], routes: [mergedRoute(7, history)], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-part-3", ...(body ? { body } : {}), ...(comments ? { comments } : {}) }), ...siblings], api: [], landing: [] } })
     await entry.run()
     return entry
   }
@@ -4466,6 +4466,13 @@ const partsLeftCases = async () => {
   same("drive: parts left: a second tick adds no second comment", [only(again.calls, "merge").length, left(again).length], [0, 0])
   const done = await settled({ merged: [1, 2] })
   same("drive: parts left: every other part merged lets the last pull request merge", [only(done.calls, "merge").length, left(done).length], [1, 0])
+  // A part with an open pull request is in flight: the last pull request waits for its merge with no comment, because the edit would leave the ticket open for good.
+  const inFlight = await settled({ siblings: [pull(29, { headRef: "chore/ticket-7-part-2", body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: Part 3 of 3", reviews: [] })] })
+  same("drive: parts left: a part with an open pull request waits with no comment", [only(inFlight.calls, "merge").length, left(inFlight).length, needsOwnerComments(inFlight.calls, 7).length], [0, 0, 0])
+  const merging = await settled({ siblings: [pull(29, { headRef: "chore/ticket-7-part-2", body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: Part 3 of 3" })] })
+  same("drive: parts left: a part whose pull request merges in the same tick adds no comment", [only(merging.calls, "merge").map((entry) => entry[2]), left(merging).length], [[29], 0])
+  const mixed = await settled({ merged: [], siblings: [pull(29, { headRef: "chore/ticket-7-part-2", body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: Part 3 of 3", reviews: [] })] })
+  T("drive: parts left: the comment names only the part with no pull request", /Part 1\b/.test(left(mixed)[0] ?? "") && !/Part 2\b/.test(left(mixed)[0] ?? ""), left(mixed).join(" | "))
   const listed = await settled({ body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: Part 2 of 3, the second part" })
   same("drive: parts left: a Remaining line that lists the open part merges", [only(listed.calls, "merge").length, left(listed).length], [1, 0])
 }
