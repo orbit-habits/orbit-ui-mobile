@@ -47,8 +47,8 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   When git cannot prepare the worktree of an order, no launch counts toward a cap. The driver logs the error, tells the owner
   once and tries that branch again after 10 minutes. Other orders use the slot meanwhile.
   Before a build or a find launch the driver checks the ticket. A refused ticket gets needs:owner with each reason, after
-  its open pull request and its worker end. A Bug ticket with no Class line or no Permanent fix section still starts, and
-  its order writes both first. A ticket whose check cannot read the board waits for the next tick.
+  its open pull request and its worker end. A ticket with no Class line, no Permanent fix section (Bug), no Best approach
+  section or no Every place section still starts, and its order writes the missing lines first. A ticket whose check cannot read the board waits for the next tick.
   The driver also runs the release train: a train starts at most every 4 hours when a service has unreleased work, and it
   releases API, web, landing and mobile (Android, then iOS), staging first and then production. Each tick makes at most one
   dispatch or one check. --dry-run prints the steps. The train state is the file release-train.json in the state directory.
@@ -2639,14 +2639,14 @@ const rebuildStop = (history, { decidedAt = 0, replannedAt = 0, parkedAt = 0 } =
 
 /**
  * What `checkTicket` says before a build or a find launch. Null for a sound ticket. `classStep`: the only reasons are a missing
- * `Class:` line or `## Permanent fix` section, so the order writes both first. `wait`: the board could not be read. `owner`: every reason.
+ * `Class:` line, `## Permanent fix`, `## Best approach` or `## Every place` line or section, so the order writes the missing lines first. `wait`: the board could not be read. `owner`: every reason.
  */
 const ticketRefusal = async (env, ticket) => {
   let board
   try { board = await env.github.readBoardFor(ticket) } catch (error) { return { wait: `the ticket check could not read the board: ${oneLine(error.message)}` } }
   const problems = githubApi.checkTicket(ticket, board)
   if (problems.length === 0) return null
-  if (problems.every((problem) => githubApi.FIRST_STEP_PROBLEMS.includes(problem))) return { classStep: true }
+  if (problems.every((problem) => githubApi.FIRST_STEP_PROBLEMS.includes(problem))) return { classStep: problems }
   return { owner: `The ticket check refuses this ticket:\n${problems.map((problem) => `- ${problem}`).join("\n")}` }
 }
 
@@ -2681,7 +2681,7 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   const checked = async (order) => {
     const refusal = await ticketRefusal(env, ticket)
     if (refusal === null) return { order }
-    return refusal.classStep ? { order: { ...order, classStep: true } } : refusedVerdict(refusal, busy)
+    return refusal.classStep ? { order: { ...order, classStep: refusal.classStep } } : refusedVerdict(refusal, busy)
   }
   const parts = partsOf(ticket)
   if (parts.length === 0 && tracking.length > 0) return stop("an open pull request tracks it")

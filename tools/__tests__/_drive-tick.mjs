@@ -292,8 +292,9 @@ const admissionCases = async () => {
 /** The driver checks a ticket before a build, a part build and a find. */
 const ticketCheckCases = async () => {
   const bug = (extra = {}) => ticket(7, { labels: ["repo:ui", "Bug"], ...extra })
-  const fixed = (name, path) => `Class: ${name}\n\n## Permanent fix\n\n\`${path}\``
-  const FIRST_STEP = "This Bug ticket has no `Class:` line or no `## Permanent fix` section. Before any code,"
+  const PROVEN = "\n\n## Best approach\n\nPrecedent: none: searched rive.app\nMeasure: none: no cost to measure\n\n## Every place\n\nSearch: `grep -rn x tools`\n"
+  const fixed = (name, path) => `Class: ${name}\n\n## Permanent fix\n\n\`${path}\`${PROVEN}`
+  const FIRST_STEP = "The ticket check refuses this ticket for a missing line:"
   const checked = async (options) => {
     const scene = scenario(options)
     await scene.run()
@@ -306,9 +307,13 @@ const ticketCheckCases = async () => {
   const bare = await checked({ tickets: [bug()] })
   same("drive: ticket check: a Bug ticket with no Class line gets the first step in its order and no needs:owner", [outcome(bare), bare.reports.length], [[1, [], true], 0])
   T("drive: ticket check: the first step comes before the build instruction and names the ticket", bare.order.includes("--ticket 7 --body-file <file> --confirm-replace") && bare.order.indexOf(FIRST_STEP) < bare.order.indexOf("Build the ticket."))
-  same("drive: ticket check: a Bug ticket with no Permanent fix section gets the first step", outcome(await checked({ tickets: [bug({ body: "Class: a-class" })] })), [1, [], true])
-  same("drive: ticket check: a sound Bug ticket launches with no first step", outcome(await checked({ tickets: [bug({ body: "Class: a-class\n\n## Permanent fix\n\nnone: one screen only" })] })), [1, [], false])
-  same("drive: ticket check: a ticket that is no Bug launches with no first step", outcome(await checked({ tickets: [ticket(7)] })), [1, [], false])
+  same("drive: ticket check: a Bug ticket with no Permanent fix section gets the first step", outcome(await checked({ tickets: [bug({ body: `Class: a-class${PROVEN}` })] })), [1, [], true])
+  same("drive: ticket check: a sound Bug ticket launches with no first step", outcome(await checked({ tickets: [bug({ body: `Class: a-class\n\n## Permanent fix\n\nnone: one screen only${PROVEN}` })] })), [1, [], false])
+  same("drive: ticket check: a sound ticket that is no Bug launches with no first step", outcome(await checked({ tickets: [ticket(7, { body: `Do the work.${PROVEN}` })] })), [1, [], false])
+  const older = await checked({ tickets: [ticket(7)] })
+  same("drive: ticket check: an older ticket that is no Bug gets the Best approach and Every place first step and no needs:owner", [outcome(older), older.reports.length, older.order.includes("- A ticket needs a `## Best approach` section.\n- A ticket needs a `## Every place` section."), older.order.includes("Class:")], [[1, [], true], 0, true, false])
+  const noMeasure = await checked({ tickets: [ticket(7, { body: "Do the work.\n\n## Best approach\n\nPrecedent: a https://example.test/a\n\n## Every place\n\nSearch: x\n" })] })
+  same("drive: ticket check: a ticket with no Measure line gets the first step that names the line", [outcome(noMeasure), noMeasure.order.includes("needs a `Measure:` line")], [[1, [], true], true])
   for (const [label, extra] of [["build part", ""], ["find", "Kind: find"]]) {
     const part = await checked({ tickets: [bug({ comments: [partComment(1, 1, extra)] })], gitRoutes: [["ls-remote", ""]] })
     same(`drive: ticket check: a ${label} launch of a bare Bug ticket holds the first step`, [outcome(part), part.order.includes(`## This order (${label})`)], [[1, [], true], true])

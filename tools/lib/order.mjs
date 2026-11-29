@@ -235,9 +235,17 @@ const CLASS_STEP_WRITE = " The `update-ticket.mjs body` write of the first step 
 /** The ticket tool of this checkout. Only the `ui` repository holds `tools/update-ticket.mjs`, so a worker of another repository runs this file. */
 const TICKET_TOOL = fileURLToPath(new URL("../update-ticket.mjs", import.meta.url))
 
-/** The first step of an order for a Bug ticket that has no `Class:` line or no `## Permanent fix` section. */
-const classStepSection = (number, repoKey) =>
-  `This Bug ticket has no \`Class:\` line or no \`## Permanent fix\` section. Before any code, read the ticket and the code, then write both into the body with \`node ${repoKey === "ui" ? "tools/update-ticket.mjs" : TICKET_TOOL} body --ticket ${number} --body-file <file> --confirm-replace\`. Name the code that holds the class, or write \`none: <reason>\`.\n\n`
+const BUG_STEP_HINT = "Name the code that holds the class, or write `none: <reason>`."
+const BEST_STEP_HINT = "Write `## Best approach` with one or more `Precedent:` lines (a real product, what it uses for this exact problem, an `https://` link to a primary source, or `Precedent: none: <the searches>`), one `Measure:` line (what, the target value, where on the real target, or `Measure: none: <reason>`) and one `Rejected:` line for each losing candidate. Write `## Every place` with a `Search:` line and each hit with its path, in scope or with a reason."
+
+/** The first step of an order for a ticket that the check refuses for a missing line. `problems` are the refusals that the driver read. */
+const classStepSection = (number, repoKey, problems) => {
+  const bug = problems.some((problem) => problem.includes("`Class:") || problem.includes("`## Permanent fix`"))
+  const best = problems.some((problem) => /`## (?:Best approach|Every place)`|`Precedent:`/.test(problem))
+  const hints = [bug ? BUG_STEP_HINT : null, best ? BEST_STEP_HINT : null].filter((hint) => hint !== null).join(" ")
+  const missing = problems.map((problem) => `- ${problem}`).join("\n")
+  return `The ticket check refuses this ticket for a missing line:\n${missing}\n\nBefore any code, read the ticket and the code, then write every missing line into the body with \`node ${repoKey === "ui" ? "tools/update-ticket.mjs" : TICKET_TOOL} body --ticket ${number} --body-file <file> --confirm-replace\`. ${hints}\n\n`
+}
 
 /** The delivery rules. A find order has no delivery, so it does not get them. */
 const deliverySection = ({ ticket, kind, classStep }) => {
@@ -321,7 +329,7 @@ export const renderResumeOrder = ({ kind, pull, review = null, failure = null })
  * The order text for one worker. It holds the ticket body, the owner's part comments (the full comment of the
  * part it builds and the first line of each other part), the `findings` comments of an apply part, the work of its kind, and the brief.
  * Another comment of the driver never reaches the worker, so a later part does not read an earlier launch again.
- * `classStep` puts the class step of a Bug ticket first in the section "This order".
+ * `classStep` lists the problems that the ticket check refused and a build clears. A non-empty list puts the first step that writes the missing lines first in the section "This order".
  */
 export const renderOrder = ({ kind, ticket, partComments = [], findings = [], pull = null, review = null, failure = null, history = [], place, partNumber = null, replan = null, runner = "claude", classStep = false }) => {
   if (!ORDER_KINDS.includes(kind)) throw new Error(`unknown order kind: ${kind}`)
@@ -332,6 +340,7 @@ export const renderOrder = ({ kind, ticket, partComments = [], findings = [], pu
     throw new Error(`the ticket has no comment for part ${partNumber}`)
   }
   const parts = kind === "build" ? "" : kind === "replan" ? wholePartSection(partComments) : partSection(partComments, partNumber)
+  const steps = Array.isArray(classStep) ? classStep : []
   const partTotal = kind === "build part" ? partOf(ownerParts(partComments).findLast((comment) => partOf(comment).number === partNumber)).total : null
-  return `# ${ticket.title}\n\n${trimmed(ticket.body)}${parts}${findingsSection(findings)}\n\n---\n\n## This order (${kind})\n\n${classStep ? classStepSection(ticket.number, place.repoKey) : ""}${kindSection({ kind, pull, review, failure, partNumber, partTotal, replan })}${earlierLaunchesSection(history)}\n\n${renderBrief({ kind, place, ticket, runner, classStep })}`
+  return `# ${ticket.title}\n\n${trimmed(ticket.body)}${parts}${findingsSection(findings)}\n\n---\n\n## This order (${kind})\n\n${steps.length > 0 ? classStepSection(ticket.number, place.repoKey, steps) : ""}${kindSection({ kind, pull, review, failure, partNumber, partTotal, replan })}${earlierLaunchesSection(history)}\n\n${renderBrief({ kind, place, ticket, runner, classStep: steps.length > 0 })}`
 }
