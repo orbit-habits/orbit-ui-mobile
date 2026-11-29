@@ -3440,6 +3440,7 @@ const driverScene = ({ head = OLD_PIN, main = NEW_PIN, files = [DRIVER_FILE], dr
 
 const pinOf = (scene) => readPin(scene.env.stateDir)
 const driverLines = (scene) => scene.messages.filter((line) => / driver (switch|rollback) /.test(line))
+const switchSamples = (scene) => (existsSync(join(scene.env.stateDir, "stage-times.jsonl")) ? readFileSync(join(scene.env.stateDir, "stage-times.jsonl"), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)).filter((sample) => sample.key === "driver-switch") : [])
 
 const selfUpdateCases = async () => {
   same("drive: only a change under tools/drive.mjs, tools/lib or tools/__fixtures__/drive- is a driver change", [
@@ -3456,6 +3457,7 @@ const selfUpdateCases = async () => {
   const lagged = driverScene({ gitRoutes: [["log --reverse", lagLog]] })
   await lagged.run()
   same("drive: the switch line names the seconds from the merge of the first driver commit after the pin, and a git log that says nothing leaves the line as it was", [driverLines(lagged), driverLines(switching).map((line) => line.endsWith(`to ${NEW_PIN.slice(0, 9)})`)), lagged.calls.some((entry) => entry[0] === "git" && entry.includes(`${OLD_PIN}..${NEW_PIN}`))], [[`${iso(0)} driver switch (from ${OLD_PIN.slice(0, 9)} to ${NEW_PIN.slice(0, 9)}, 180s after the merge of ${LATER_PIN.slice(0, 9)})`], [true], true])
+  same("drive: a switch writes one driver-switch stage sample of the time from the merge, and a git log that says nothing writes none", [switchSamples(lagged), switchSamples(switching), switching.state.head], [[{ at: iso(0), key: "driver-switch", ms: 180 * 1000, item: LATER_PIN.slice(0, 9) }], [], NEW_PIN])
 
   const busy = driverScene()
   const stems =["chore-ticket-7", "chore-ticket-8", "chore-ticket-9"]

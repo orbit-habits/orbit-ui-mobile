@@ -3357,15 +3357,17 @@ const newerDriverCommit = async (env, { fetch }) => {
 }
 
 /**
- * The words that end the switch line: the seconds from the merge of the first driver commit of `base..next` to now, and that
- * commit. A squash merge commits at its merge time, so the committer date is the merge time. An empty string when git cannot say.
+ * The lag of a switch: the time from the merge of the first driver commit of `base..next` to now. `words` end the switch line and
+ * `sample` is its `driver-switch` stage sample. A squash merge commits at its merge time, so the committer date is the merge time.
+ * When git cannot say, `words` is an empty string and `sample` is null.
  */
 const switchLag = async (env, base, next) => {
   const text = await gitText(env, env.driverWorktree, ["log", "--reverse", "--format=%x00%H %cI", "--name-only", `${base}..${next}`]).catch(() => "")
   const first = text.split("\0").map((block) => block.trim().split("\n")).find(([, ...files]) => changesDriver(files.filter(Boolean)))
   const [sha, committed] = first?.[0].split(" ") ?? []
-  const seconds = Math.round((env.now() - Date.parse(committed)) / 1000)
-  return Number.isFinite(seconds) ? `, ${seconds}s after the merge of ${shortSha(sha)}` : ""
+  const ms = env.now() - Date.parse(committed)
+  if (!Number.isFinite(ms)) return { words: "", sample: null }
+  return { words: `, ${Math.round(ms / 1000)}s after the merge of ${shortSha(sha)}`, sample: { at: new Date(env.now()).toISOString(), key: "driver-switch", ms, item: shortSha(sha) } }
 }
 
 /** The dry-run line: the pinned commit of the driver and whether main has a newer driver commit. */
@@ -3418,7 +3420,9 @@ const switchDriver = async (env, mem) => {
   }
   writePin(env.stateDir, { from: head, to: next, at: new Date(env.now()).toISOString(), rolledBack: false })
   markSwitch(env.stateDir)
-  log(env, "driver", "switch", `from ${shortSha(head)} to ${shortSha(next)}${await switchLag(env, base, next)}`)
+  const lag = await switchLag(env, base, next)
+  log(env, "driver", "switch", `from ${shortSha(head)} to ${shortSha(next)}${lag.words}`)
+  appendStageTimes(env, mem, lag.sample === null ? [] : [lag.sample])
   return true
 }
 
