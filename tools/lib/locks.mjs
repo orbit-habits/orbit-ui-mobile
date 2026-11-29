@@ -29,7 +29,9 @@ const GATE_PATTERN = /^tools\/__tests__\/_[^/]+\.mjs$/
 
 const JSON_NAME = /(?:^|\/)(?:package\.json|tsconfig[^/]*\.json)$/
 const EXTENSIONS = ["", ".mjs", ".cjs", ".js", ".ts", ".tsx", ".jsx", "/index.ts", "/index.tsx", "/index.js", "/index.mjs"]
-const RELATIVE = /(?:\bfrom\s*|\bimport\s*\(?\s*|new URL\(\s*)["'](\.{1,2}\/[^"'\n]+)["']/g
+const RELATIVE = /(?:\bfrom\s*|\bimport\s*\(?\s*|new URL\(\s*)["']((?:\.{1,2}|@)\/[^"'\n]+)["']/g
+/** The root of an app, where its `@/` alias points (`apps/mobile/vitest.config.ts`, `apps/web/vitest.config.ts`). */
+const APP_ROOT = /^apps\/[^/]+\//
 const SCRIPT_NAME = /["'`]([\w.-]+\.(?:mjs|cjs|sh))["'`]/g
 
 /** The test cases of a file of the graph: the case module of a tools file, or the `.test.mjs` beside a workflow script. */
@@ -41,10 +43,12 @@ const testsOf = (path) => {
 /** The code of a file without its block comments and its line comments. A comment names a script that nothing starts. */
 const withoutComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1")
 
-/** The paths that a text refers to: its relative imports and `new URL` paths, and the bare names of scripts that exist beside tools. */
+/** The paths that a text refers to: its relative imports, its `@/` imports inside an app, its `new URL` paths, and the bare names of scripts that exist beside tools. */
 const referencesOf = (path, source) => {
   const text = withoutComments(source)
-  const found = [...text.matchAll(RELATIVE)].map((match) => ({ path: posix.normalize(posix.join(posix.dirname(path), match[1])), exact: false }))
+  const root = path.match(APP_ROOT)?.[0]
+  const found = [...text.matchAll(RELATIVE)].filter((match) => root || !match[1].startsWith("@/"))
+    .map((match) => ({ path: posix.normalize(match[1].startsWith("@/") ? posix.join(root, match[1].slice(2)) : posix.join(posix.dirname(path), match[1])), exact: false }))
   for (const match of text.matchAll(SCRIPT_NAME)) {
     for (const folder of ["tools", "tools/lib", posix.dirname(path)]) found.push({ path: posix.join(folder, match[1]), exact: true })
   }

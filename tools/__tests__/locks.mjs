@@ -45,6 +45,16 @@ const graphCases = async () => {
   same(`${N}: a missing entry gives an empty graph`, await importGraph(["tools/gone.mjs"], main), [])
   const tests = filesOf({ "apps/mobile/__tests__/ui/a.test.tsx": 'import { x } from "../support/geometry"\nimport { Row } from "../../components/ui/row"', "apps/mobile/__tests__/support/geometry.ts": "", "apps/mobile/components/ui/row.tsx": "" })
   same(`${N}: the graph of a test keeps only the files that the filter allows`, await importGraph(["apps/mobile/__tests__/ui/a.test.tsx"], tests, { within: (path) => path.startsWith("apps/mobile/__tests__/") }), ["apps/mobile/__tests__/support/geometry.ts", "apps/mobile/__tests__/ui/a.test.tsx"])
+  const aliased = await lockSetsOf({
+    read: filesOf({
+      "apps/mobile/__tests__/components/ui/row-geometry.test.tsx": "import { measure } from '../../support/geometry'\nvi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/x'))",
+      "apps/mobile/__tests__/support/geometry.ts": "import { applyBorderWidths } from '@/__tests__/support/borders'",
+      "apps/mobile/__tests__/support/x.tsx": "import { Row } from '@/components/ui/row'", "apps/mobile/__tests__/support/borders.ts": "", "apps/mobile/components/ui/row.tsx": "",
+      "tools/drive.mjs": 'const pattern = "@/x"\nimport "@/lib/a.mjs"', "lib/a.mjs": "",
+    }),
+    grep: async () => [],
+  })
+  same(`${N}: an import through the @/ alias of an app joins the row geometry set, and a tools file has no alias`, [aliased.design, aliased.gate], [["apps/mobile/__tests__/components/ui/row-geometry.test.tsx", "apps/mobile/__tests__/support/borders.ts", "apps/mobile/__tests__/support/geometry.ts", "apps/mobile/__tests__/support/x.tsx"], ["tools/__tests__/drive.mjs", "tools/drive.mjs"]])
   const sets = await lockSetsOf({
     read: filesOf({ "tools/drive.mjs": 'import "./lib/a.mjs"', "tools/lib/a.mjs": "", "tools/lint-changed.mjs": 'import "./lib/lint-rules.mjs"', "tools/lib/lint-rules.mjs": "", ".github/scripts/x.mjs": "" }),
     grep: async () => ["apps/web/e2e/layout/label.spec.ts", "apps/web/components/label.tsx"],
