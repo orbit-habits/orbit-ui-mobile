@@ -12,7 +12,7 @@ import { ownerParts, partOf, partProblem } from "./order.mjs"
 const COMMAND_TIMEOUT_MS = 30000
 const COMMAND_MAX_BUFFER = 32 * 1024 * 1024
 const PASSING_CONCLUSIONS = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"])
-/** The GitHub App of Pullfrog. The review state owns each check run that it posts, so a red one is no CI failure. */
+/** The GitHub App of Pullfrog. Its review state already gives the verdict of each check run that it posts, so a red one is not a CI failure. */
 const PULLFROG_APP_ID = 1768019
 /** A state query with every open pull request of a large repository ends in HTTP 502 or 504 at GitHub, so each query holds this many at most. */
 const PULLS_PER_STATE_QUERY = 8
