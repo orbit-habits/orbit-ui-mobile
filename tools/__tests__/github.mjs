@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
-import { checkTicket, classOf, mergeBar, permanentFixOf, protectionForMerge, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, writeProtectionChecks } from "../lib/github.mjs"
+import { bestApproachOf, checkTicket, classOf, everyPlaceOf, measureOf, mergeBar, permanentFixOf, protectionForMerge, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -120,6 +120,38 @@ const FIX = "## Permanent fix\n\n"
 const bug = (fix, name = "Clipped label") => `Problem\n\nClass: ${name}\n\n${fix}`
 const part = (number, line = `## Part ${number} of 2: Build it`, extra = {}) => ({ number, url: `https://example.test/c/${number}`, body: `${line}\n\nWork`, createdAt: `2026-11-2${number}T00:00:00Z`, kind: null, ...extra })
 
+const BEST = "## Best approach\n\n"
+const RFC = "https://github.com/rust-lang/rfcs/blob/master/0000-template.md"
+const best = (lines) => `Problem\n\n${BEST}${lines}\n\n## Every place\n\nSearch: \`grep -rn x tools\`\n- \`tools/a.mjs\`\n`
+
+/** The readers of the `## Best approach` and `## Every place` sections of a ticket body. */
+const sectionCases = () => {
+  const N = "lib/github.mjs: bestApproachOf, measureOf and everyPlaceOf"
+  same(`${N}: a body with no section reads null`, [bestApproachOf("Problem"), measureOf("Problem"), everyPlaceOf("Problem"), bestApproachOf(null)], [null, null, null, null])
+  const sound = best(`Precedent: Rust RFCs need prior art: ${RFC}.\n- Precedent: Lighthouse CI fails a build on a number (https://example.test/lhci).\nMeasure: open tickets without both sections, target 0, on the live board\nRejected: a rule in a skill only, because nothing enforced it.\nRejected: one CI job for each rule.`)
+  same(`${N}: a sound section reads every line`, bestApproachOf(sound), {
+    precedents: [{ none: false, link: RFC, text: `Rust RFCs need prior art: ${RFC}.` }, { none: false, link: "https://example.test/lhci", text: "Lighthouse CI fails a build on a number (https://example.test/lhci)." }],
+    measure: { real: true, text: "open tickets without both sections, target 0, on the live board" },
+    rejected: ["a rule in a skill only, because nothing enforced it.", "one CI job for each rule."],
+  })
+  same(`${N}: a precedent with no link has no link and is not none`, bestApproachOf(best("Precedent: Duolingo uses Rive for this")).precedents, [{ none: false, link: null, text: "Duolingo uses Rive for this" }])
+  same(`${N}: a link without https is no link`, bestApproachOf(best("Precedent: Rive at http://rive.app/blog")).precedents[0].link, null)
+  same(`${N}: none with searches is a valid precedent`, bestApproachOf(best("Precedent: none: searched rive.app and lottiefiles.com for a habit mascot")).precedents, [{ none: true, link: null, text: "none: searched rive.app and lottiefiles.com for a habit mascot" }])
+  same(`${N}: none with no searches is not valid`, bestApproachOf(best("Precedent: none:")).precedents, [{ none: false, link: null, text: "none:" }])
+  same(`${N}: a missing Measure line reads null`, [measureOf(best("Precedent: a https://example.test/a")), bestApproachOf(best("Precedent: a https://example.test/a")).measure], [null, null])
+  same(`${N}: a Measure line outside the section is ignored`, measureOf(`Measure: 3 ms\n\n${BEST}Precedent: a https://example.test/a`), null)
+  same(`${N}: a real Measure line`, measureOf(best("Measure: frame time under 8 ms on a Pixel 6")), { real: true, text: "frame time under 8 ms on a Pixel 6" })
+  same(`${N}: Measure none with a reason`, measureOf(best("Measure: none: the change has no cost to measure")), { real: false, reason: "the change has no cost to measure" })
+  same(`${N}: Measure none with no reason reads null`, [measureOf(best("Measure: none:")), measureOf(best("Measure: none"))], [null, null])
+  same(`${N}: the section ends at the next heading and a CRLF body reads`, bestApproachOf("## Best approach\r\nPrecedent: a https://example.test/a\r\n## Other\r\nRejected: later\r\n").rejected, [])
+  const place = everyPlaceOf(best("Precedent: a https://example.test/a"))
+  same(`${N}: an Every place section reads the search and the hits`, place, { search: "grep -rn x tools", hits: [{ path: "tools/a.mjs", text: "\`tools/a.mjs\`" }] })
+  same(`${N}: an Every place section with no Search line has a null search`, everyPlaceOf("## Every place\n\n- \`tools/lib/github.mjs\` (\`checkTicket\`, \`FIRST_STEP_PROBLEMS\`)\n- CLAUDE.md\n* a hit with no path, because it is out of scope\n1. packages/shared:12.\n"), {
+    search: null,
+    hits: [{ path: "tools/lib/github.mjs", text: "\`tools/lib/github.mjs\` (\`checkTicket\`, \`FIRST_STEP_PROBLEMS\`)" }, { path: "CLAUDE.md", text: "CLAUDE.md" }, { path: null, text: "a hit with no path, because it is out of scope" }, { path: "packages/shared", text: "packages/shared:12." }],
+  })
+}
+
 const ticketCases = async () => {
   const N = "lib/github.mjs: checkTicket"
   const check = (name, ticket, board, want, options = { primitives: null }) => same(`${N} ${name}`, checkTicket(ticket, board, options).length, want)
@@ -165,6 +197,8 @@ const ticketCases = async () => {
   check("refuses an edit that removes the part heading", edit("Build"), [], 1)
 
   same(`${N}: classOf and permanentFixOf read the body`, [classOf("a\r\nClass:  Clipped label \nb"), classOf("none"), permanentFixOf("x"), permanentFixOf(`${FIX}none: web/mobile or tools/a.mjs`).paths, permanentFixOf(`${FIX}See \`tools/a.mjs:12\`, then eslint-rules/b.cjs.\n## Next\nc/d`)], ["Clipped label", null, null, [], { none: false, paths: ["tools/a.mjs", "eslint-rules/b.cjs"] }])
+
+  sectionCases()
 
   const slug = "thomasluizon/orbit-tickets"
   const calls = []
