@@ -23,7 +23,7 @@ import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUME
 import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
-import { approvalTime, carriedApproval, classLines, classifyCheckFailure, failedChecks, holds, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, passedChecks, permanentFixOf, protectionForMerge, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, setReviewerToken, touchesPath, wholeDiffApproved } from "./lib/github.mjs"
+import { PULLFROG_APP_ID, approvalTime, carriedApproval, classLines, classifyCheckFailure, failedChecks, holds, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, passedChecks, permanentFixOf, protectionForMerge, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, setReviewerToken, touchesPath, wholeDiffApproved } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import { CODEX_MODEL, codexHomeDirectory, codexLogEvent, codexResultText } from "./lib/codex-runner.mjs"
 import { highestTotal, ownerParts, parseReplanAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
@@ -1594,9 +1594,24 @@ const logRequiredChecks = (env, item, from, to, why = "") => log(env, item, "req
  * keeps its protection. `before` is the protection from before a merge that changed the file: the file then goes out even
  * when the protection already equals it.
  */
-const applyRequiredChecks = async (env, repoKey, { before = null } = {}) => {
+/**
+ * A repository with no required checks file keeps its protection, less each check of the Pullfrog app: the review state gives
+ * that verdict, and a head whose approval carries gets no Pullfrog run. The driver reads that protection once in each process.
+ */
+const dropPullfrogChecks = async (env, mem, repoKey) => {
+  if (mem === null || mem.pullfrogChecksRead?.has(repoKey)) return
+  const current = await env.github.readProtectionChecks(repoKey, PROTECTED_BRANCH)
+  const wanted = { ...current, checks: current.checks.filter((check) => check.app_id !== PULLFROG_APP_ID) }
+  if (wanted.checks.length < current.checks.length) {
+    if (!env.dryRun) await env.github.writeProtectionChecks(repoKey, PROTECTED_BRANCH, wanted)
+    logRequiredChecks(env, repoKey, current, wanted, env.dryRun ? ", dry run" : "")
+  }
+  if (!env.dryRun) (mem.pullfrogChecksRead ??= new Set()).add(repoKey)
+}
+
+const applyRequiredChecks = async (env, repoKey, { before = null, mem = null } = {}) => {
   const file = await env.github.readRequiredChecksFile(repoKey, PROTECTED_BRANCH)
-  if (file === null) return
+  if (file === null) return dropPullfrogChecks(env, mem, repoKey)
   if (file.required === null) throw new Error(`${REQUIRED_CHECKS_FILE} on ${PROTECTED_BRANCH} has a wrong shape`)
   const current = before ?? await env.github.readProtectionChecks(repoKey, PROTECTED_BRANCH)
   if (before === null && sameRequiredChecks(current, file.required)) return
@@ -1610,7 +1625,7 @@ const requiredChecksError = (env, mem, repoKey, error) => {
 }
 
 /** The drift check of each tick. A repository that fails is logged and the tick goes on. */
-const syncRequiredChecks = (env, mem) => Promise.all(REPOSITORY_KEYS.map((repoKey) => applyRequiredChecks(env, repoKey).catch((error) => requiredChecksError(env, mem, repoKey, error))))
+const syncRequiredChecks = (env, mem) => Promise.all(REPOSITORY_KEYS.map((repoKey) => applyRequiredChecks(env, repoKey, { mem }).catch((error) => requiredChecksError(env, mem, repoKey, error))))
 
 /**
  * The change that a pull request into the protected branch makes to the required checks file: `{ base, head }`, the file at

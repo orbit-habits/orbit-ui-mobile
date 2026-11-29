@@ -4554,11 +4554,21 @@ const requiredChecksDriftCases = async () => {
   const reordered = protectedScene({ protection: { strict: false, checks: [...OLD_CHECKS.checks].reverse() } })
   await reordered.run()
   same("drive: the same checks in another order write nothing", protectionSteps(reordered), [])
-  const none = scenario({ tickets: [ticket(7)] })
-  let protectionReads = 0
-  none.env.github.readProtectionChecks = async () => { protectionReads += 1 }
-  await none.run()
-  same("drive: a repository with no required checks file keeps its protection and reads none", [protectionReads, only(none.calls, "writeProtectionChecks").length], [0, 0])
+  const noFile = (checks) => {
+    const scene = scenario({ tickets: [ticket(7)] })
+    const reads = []
+    scene.env.github.readProtectionChecks = async (key) => { reads.push(key); return { strict: false, checks: structuredClone(checks) } }
+    scene.env.github.writeProtectionChecks = async (key, branch, required) => { scene.calls.push(["protect", key, branch, structuredClone(required)]) }
+    return { scene, reads }
+  }
+  const none = noFile([{ context: "Build", app_id: 15368 }])
+  await none.scene.run()
+  await none.scene.run()
+  same("drive: a repository with no required checks file and no Pullfrog check keeps its protection and reads it once", [none.reads.length, only(none.scene.calls, "protect").length], [3, 0])
+  const pullfrogRequired = noFile([{ context: "Build", app_id: 15368 }, { context: "Pullfrog", app_id: 1768019 }])
+  await pullfrogRequired.scene.run()
+  await pullfrogRequired.scene.run()
+  same("drive: a repository with no required checks file drops the Pullfrog check from its protection once", only(pullfrogRequired.scene.calls, "protect").map((entry) => [entry[1], entry[3]]), ["ui", "api", "landing"].map((key) => [key, { strict: false, checks: [{ context: "Build", app_id: 15368 }] }]))
   const dry = protectedScene({ main: NEW_CHECKS, dryRun: true })
   await dry.run()
   same("drive: a dry run names the difference and writes nothing", [protectionSteps(dry), requiredLines(dry)], [[], [`ui required-checks (${OLD_LINE} -> ${NEW_LINE}, dry run)`]])
