@@ -185,9 +185,18 @@ interface RigProps {
   readonly eyeOffset: { readonly x: number; readonly y: number }
 }
 
-function eyesTransform(offset: { readonly x: number; readonly y: number }, widen: number) {
+type SvgMatrix = [number, number, number, number, number, number]
+
+const NO_BLINK: SvgMatrix = [1, 0, 0, 1, 0, 0]
+
+function eyesMatrix(offset: { readonly x: number; readonly y: number }, widen: number): SvgMatrix {
   'worklet'
-  return `translate(${offset.x} ${offset.y})${widen === 1 ? '' : ` scale(${widen} 1)`}`
+  return [widen, 0, 0, 1, offset.x, offset.y]
+}
+
+function blinkMatrix(scale: number, centreY: number): SvgMatrix {
+  'worklet'
+  return [1, 0, 0, Number(scale.toFixed(3)), 0, Number((centreY * (1 - scale)).toFixed(3))]
 }
 
 function Rig({ state, time, turn, running, palette, clipId, eyeOffset }: Readonly<RigProps>) {
@@ -199,8 +208,8 @@ function Rig({ state, time, turn, running, palette, clipId, eyeOffset }: Readonl
   const cutout = useAnimatedProps(() => ({ d: orbitOutlineCutout(ORBIT_MASCOT_VIEW_BOX, frame.value.ringOutline) }))
   const moonBehind = useAnimatedProps(() => ({ cx: frame.value.moon.x, cy: frame.value.moon.y, r: frame.value.moon.front ? 0 : frame.value.moon.radius }))
   const moonAhead = useAnimatedProps(() => ({ cx: frame.value.moon.x, cy: frame.value.moon.y, r: frame.value.moon.front ? frame.value.moon.radius : 0 }))
-  const eyes = useAnimatedProps(() => ({ transform: eyesTransform(eyeOffset, frame.value.eyeWiden) }))
-  const blink = useAnimatedProps(() => ({ transform: centreY === null ? undefined : orbitBlinkMatrix(frame.value.blinkScale, centreY) }))
+  const eyes: AnimatedPropsOf = useAnimatedProps(() => ({ matrix: eyesMatrix(eyeOffset, frame.value.eyeWiden) }))
+  const blink = useAnimatedProps(() => ({ matrix: centreY === null ? NO_BLINK : blinkMatrix(frame.value.blinkScale, centreY) }))
   const moon = { cx: REST.moon.x, cy: REST.moon.y, fill: palette.moon }
   return (
     <>
@@ -208,7 +217,7 @@ function Rig({ state, time, turn, running, palette, clipId, eyeOffset }: Readonl
       <AnimatedCircle {...moon} r={REST.moon.front ? 0 : REST.moon.radius} animatedProps={moonBehind} />
       <Planet viewBox={ORBIT_MASCOT_VIEW_BOX} outline={REST.ringOutline} outlineProps={cutout} clipId={clipId}>
         <Circle cx="0" cy="0" r={ORBIT_MASCOT_PLANET_RADIUS} fill="currentColor" />
-        <AnimatedG transform={eyesTransform(eyeOffset, 1)} animatedProps={eyes}>
+        <AnimatedG transform={eyesMatrix(eyeOffset, 1)} animatedProps={eyes}>
           {face.eyes.map((shape) => (
             <Eye key={shape.d} shape={shape} palette={palette} rest={centreY === null ? undefined : orbitBlinkMatrix(1, centreY)} blink={blink} />
           ))}

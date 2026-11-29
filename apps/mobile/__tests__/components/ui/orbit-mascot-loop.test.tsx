@@ -52,8 +52,12 @@ function drawn(node: TestNode): Readonly<Record<string, unknown>> {
 }
 
 function eyeScaleOf(tree: TestTree) {
-  const eye = tree.root.findAll((node) => typeof node.type === 'string' && String(drawn(node).transform).startsWith('matrix('))[0]
-  return Number(/^matrix\(1 0 0 ([\d.]+) /.exec(String(eye && drawn(eye).transform))?.[1])
+  const eye = tree.root.findAll((node) => typeof node.type === 'string' && node.props.d !== undefined && Array.isArray(drawn(node).matrix))[0]
+  return Number((eye && (drawn(eye).matrix as number[])[3]) ?? Number.NaN)
+}
+
+function animatedNodes(tree: TestTree) {
+  return tree.root.findAll((node) => typeof node.type === 'string' && node.props.animatedProps !== undefined)
 }
 
 const mounted: TestTree[] = []
@@ -140,6 +144,24 @@ afterEach(() => {
 })
 
 describe('Orbit idle loop on Android', () => {
+  it('animates the eyes through the native matrix, never an SVG transform string that Reanimated parses', () => {
+    const tree = render(<OrbitMascot size={96} />)
+    const matrices = new Set<string>()
+    for (let step = 0; step < 100; step += 1) {
+      advance(48)
+      for (const node of animatedNodes(tree)) {
+        const props = node.props.animatedProps as Readonly<Record<string, unknown>>
+        expect(props, 'an animated prop never carries a transform string').not.toHaveProperty('transform')
+        if (props.matrix === undefined) continue
+        expect(props.matrix).toHaveLength(6)
+        expect((props.matrix as number[]).every(Number.isFinite)).toBe(true)
+        matrices.add(JSON.stringify(props.matrix))
+      }
+    }
+    expect(matrices.size).toBeGreaterThan(1)
+    tree.unmount()
+  })
+
   it('draws at most one frame in 33ms and moves the moon', () => {
     const tree = render(<OrbitMascot size={96} />)
     expect(loops(tree)).toEqual(['running'])
