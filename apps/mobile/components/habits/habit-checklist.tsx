@@ -538,6 +538,7 @@ function createStyles(tokens: AppTokens) {
   },
   headerCount: {
     flexShrink: 1,
+    minWidth: 0,
     fontFamily: 'GeistMono_400Regular',
     fontSize: 12,
     color: tokens.fg3,
