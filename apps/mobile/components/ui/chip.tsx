@@ -12,6 +12,8 @@ interface ChipProps {
   leading?: ReactNode
   accessibilityLabel?: string
   variant?: 'default' | 'period'
+  disabled?: boolean
+  whole?: boolean
 }
 
 /** Kit pill chip: bg-elev well with a hairline ring; active fills selection-bg
@@ -23,6 +25,8 @@ export function Chip({
   leading,
   accessibilityLabel,
   variant = 'default',
+  disabled = false,
+  whole = false,
 }: Readonly<ChipProps>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
@@ -34,10 +38,12 @@ export function Chip({
       selectionRingWidth={isPeriod ? 1.5 : 1}
       selectionRingColor={isPeriod ? tokens.primary : tintFromPrimary(tokens, 0.45)}
       selectionRingRestColor={tokens.hairline}
+      static={!onPress}
+      disabled={disabled}
       onPress={onPress}
-      accessibilityRole="button"
+      accessibilityRole={onPress || disabled ? 'button' : 'text'}
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ selected: active }}
+      accessibilityState={{ selected: active, disabled }}
       style={({ pressed }) => {
         const restingBackground = isPeriod ? tokens.bgWell : tokens.bgElev
         const selectedBackground = isPeriod ? tokens.primaryDim : tokens.selectionBg
@@ -47,13 +53,14 @@ export function Chip({
           {
             backgroundColor: active ? pressed ? tokens.bgHover : selectedBackground : pressedBackground,
           },
+          disabled ? styles.disabled : null,
         ]
       }}
     >
       {leading ? <View style={styles.leading}>{leading}</View> : null}
       <Text
         style={[styles.label, isPeriod ? styles.periodLabel : null, { color: active ? tokens.fg1 : tokens.fg2 }]}
-        numberOfLines={1}
+        numberOfLines={whole ? undefined : 1}
       >
         {children}
       </Text>
@@ -72,6 +79,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  disabled: {
+    opacity: 0.5,
   },
   leading: {
     flexDirection: 'row',
