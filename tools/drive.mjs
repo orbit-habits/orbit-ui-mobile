@@ -3386,9 +3386,13 @@ const reportRollback = async (env, { failedSha, previousSha, error, reason }) =>
  * start (`--preflight` exits 0); when it does not, the driver goes back at once and stays up. Returns true when the driver must
  * exit with code 0, so launchd starts the new version. A coordinator run is detached like a worker, so the new driver adopts it from its
  * pid file. No switch happens in a dry run, while a launch of this tick has no live pid file to adopt, or while a result of this process waits for its reap.
+ * A result that lands after the reap at the start of the tick is reaped here first, so it holds the switch only when the reap cannot settle it
+ * (a repository that the reap read could not see, or a failed read): that result waits for the next tick.
  */
 const switchDriver = async (env, mem) => {
-  if (!env.selfUpdate || env.dryRun || mem.results.size > 0) return false
+  if (!env.selfUpdate || env.dryRun) return false
+  if (mem.results.size > 0) await reapExits(env, mem)
+  if (mem.results.size > 0) return false
   const liveRuns = COORDINATOR_RUNS.filter(({ slot }) => mem[slot] !== null).map(({ stem }) => stem)
   if ([...mem.running.keys(), ...liveRuns].some((stem) => pidFileOf(env, stem) === null)) return false
   const { head, next } = await newerDriverCommit(env, { fetch: true })

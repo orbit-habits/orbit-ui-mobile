@@ -3494,6 +3494,39 @@ const selfUpdateCases = async () => {
   unreaped.mem.results.set("chore-ticket-7", { exitCode: 0 })
   same("drive: no switch while a result of this process waits for its reap", [(await unreaped.run()).switched, unreaped.checkouts()], [false, []])
 
+  // A worker of this process runs when the tick starts, so the start reap leaves it. It exits right after the read of the tick: its result lands after the start reap.
+  const exitsInTick = (scene) => {
+    const stem = "chore-ticket-7"
+    const pidFile = join(scene.env.stateDir, `${stem}.pid`)
+    scene.mem.running.set(stem, Promise.resolve())
+    writeFileSync(pidFile, `${JSON.stringify({ pid: process.pid, worktree: "/w", startedAt: iso(0) })}\n`)
+    const recordPath = leftBehind(scene, {})
+    const read = scene.env.github.readTickets
+    let reads = 0
+    scene.env.github.readTickets = async () => {
+      const tickets = await read()
+      if ((reads += 1) === 1) {
+        scene.mem.running.delete(stem)
+        rmSync(pidFile, { force: true })
+        scene.mem.results.set(stem, { ...clean })
+      }
+      return tickets
+    }
+    return { recordPath, reads: () => reads }
+  }
+  const landed = driverScene({ tickets: [ticket(7)] })
+  const landedFacts = exitsInTick(landed)
+  const landedResult = await landed.run()
+  same("drive: a worker result that lands after the start reap is reaped at the switch point and the driver switches in that tick", [landedResult.switched, landed.checkouts(), pinOf(landed)?.to, landed.mem.results.size, existsSync(landedFacts.recordPath), landed.messages.filter((line) => line.includes("worker-exit")).length], [true, [`checkout --detach ${NEW_PIN}`], NEW_PIN, 0, false, 1])
+
+  const unsettled = driverScene({ tickets: [ticket(7)] })
+  const unsettledFacts = exitsInTick(unsettled)
+  const unsettledRead = unsettled.env.github.readRepositoryState
+  let unsettledReads = 0
+  unsettled.env.github.readRepositoryState = async (name, options) => { if (name === "ui" && (unsettledReads += 1) === 2) throw new Error("gh api graphql failed: HTTP 504"); return unsettledRead(name, options) }
+  const unsettledResult = await unsettled.run()
+  same("drive: a result that the reap at the switch point cannot settle keeps the switch for the next tick and keeps its record", [unsettledResult.switched, unsettled.checkouts(), pinOf(unsettled), unsettled.mem.results.size, existsSync(unsettledFacts.recordPath)], [false, [], null, 1, true])
+
   const unrelated = driverScene({ files: ["apps/web/page.tsx", "tools/__tests__/drive.mjs"] })
   same("drive: a main commit that changes no driver file is no switch", [(await unrelated.run()).switched, unrelated.checkouts(), pinOf(unrelated)], [false, [], null])
 
