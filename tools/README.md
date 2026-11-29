@@ -13,9 +13,9 @@ Run the tests with `node tools/test-tools.mjs [--only <module>]`. Read `tools/CO
 - `lib/release-train.mjs`: the release train of the driver. Every 4 hours, when a service has unreleased work, it releases API, web, landing and mobile, staging first and then production. It reuses `release-plan.mjs` and `wait-release.mjs`. `drive.mjs --release-now` starts a train at once and `--release-status` prints the newest one.
 - `lib/worker.mjs`: starts and watches one headless worker.
 - `lib/worker-gh-hook.mjs`: the hook of a code worker. It blocks each `gh` write except `gh pr create` and an edit or a comment on the pull request of the worker's branch.
-- `lib/order.mjs`: writes the order that a worker receives from a ticket.
+- `lib/order.mjs`: writes the order that a worker receives from a ticket. When the ticket check refuses a ticket only for a missing `Class:`, `## Permanent fix`, `## Best approach` or `## Every place` line, the order starts with a first step that lists each refusal and writes the missing lines with `update-ticket.mjs body`, then builds.
 - `lib/diff-size.mjs`: the one count of the changed lines and files of a change, and the cap of 400 lines and 30 files. `replay-scripts.json` lists the scripts that prove their own output, and a proved file counts 0.
-- `lib/github.mjs`: the one GitHub adapter of the driver: reads, the merge bar and every write. It also reads the sections of a ticket body: `classOf` and `permanentFixOf` for a Bug, `bestApproachOf` (`{ precedents, measure, rejected }`), `measureOf` (`{ real, text }`, `{ real: false, reason }` or null) and `everyPlaceOf` (`{ search, hits }`). Each reader returns null for a missing section, and `checkTicket` does not call the last three yet.
+- `lib/github.mjs`: the one GitHub adapter of the driver: reads, the merge bar and every write. It also reads the sections of a ticket body: `classOf` and `permanentFixOf` for a Bug, `bestApproachOf` (`{ precedents, measure, rejected }`), `measureOf` (`{ real, text }`, `{ real: false, reason }` or null) and `everyPlaceOf` (`{ search, hits }`). Each reader returns null for a missing section. `checkTicket` refuses a ticket of any type with no `## Best approach` section, a `Precedent:` line with no `https://` link and no `none:`, no `Measure:` line, or no `## Every place` section with a `Search:` line. `FIRST_STEP_PROBLEMS` lists these refusals and the two Bug refusals.
 - `lib/config.mjs`: reads `.claude/orchestrator.json` and builds the environment of a worker.
 - `lib/github-auth.mjs`, `lib/github-read.mjs`: GitHub accounts, bounded reads and the read of the required checks file.
 - `lib/bounded-process.mjs`: runs a child process with a time limit and an output limit.
@@ -23,7 +23,7 @@ Run the tests with `node tools/test-tools.mjs [--only <module>]`. Read `tools/CO
 - `lib/parity-scope.mjs`: the path rule that decides when a change needs web and mobile parity.
 - `lib/attribution-lines.mjs`: finds attribution lines in a message.
 - `lib/escape-regex.mjs`: escapes text for a regular expression.
-- `create-ticket.mjs`: creates one ticket, adds it to the board and sets its Status.
+- `create-ticket.mjs`: creates one ticket, adds it to the board and sets its Status. It refuses a body that `checkTicket` refuses, so a body with no `## Best approach` or no `## Every place` creates nothing.
 - `update-ticket.mjs`: writes an owner order or a decision comment on a ticket, with the marker that names the note. Its `body` and `part` modes replace a ticket body or one part comment after `checkTicket` accepts the write.
 - `mark-legacy-notes.mjs`: a one-time deploy step that marks the old review and run notes of the open tickets as legacy.
 
