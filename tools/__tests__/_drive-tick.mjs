@@ -554,6 +554,9 @@ const allowCommandCases = async () => {
 const usageText = async () => {
   const lines = []
   await main(["--help"], { out: (line) => lines.push(line) })
+  const refusals = []
+  const refusalCodes = [await main(["--pace", "worker", "off"], { err: (line) => refusals.push(line) }), await main(["--runner", "codex"], { err: (line) => refusals.push(line) })]
+  same("drive: --pace and --runner exit 2 and name the Pace and the Runner cell of the driver account table", [refusalCodes, refusals.map((line) => /the (Pace|Runner) cell/.exec(line)?.[1] ?? null)], [[2, 2], ["Pace", "Runner"]])
   return lines.join("\n")
 }
 
