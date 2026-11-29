@@ -466,9 +466,11 @@ const slotCases = async () => {
   const twoAgy = agyWired(scenario({ tickets: [ticket(7), ticket(8), ticket(9)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE } }), agyRows())
   const agyKey = accountFrom(WORKER_AUTH).key
   // The saved pace holds a weekly reading of agy2, so only the Gemini rule keeps its stop at 1 hour and not at the weekly reset.
-  writeFileSync(join(twoAgy.env.stateDir, "pace.json"), `${JSON.stringify({ account: ACCOUNT.key, lastProbeAt: null, reading: null, stoppedUntil: null, rows: { agy2: { account: agyKey, lastProbeAt: NOW, reading: { utilization: 0.1, resetsAt: RESETS_AT, at: NOW, account: agyKey }, stoppedUntil: null } } })}\n`)
+  // Its last probe is 2 hours old, so the tick probes it, the probe reads allowed, and only the Gemini rule keeps the stop.
+  writeFileSync(join(twoAgy.env.stateDir, "pace.json"), `${JSON.stringify({ account: ACCOUNT.key, lastProbeAt: null, reading: null, stoppedUntil: null, rows: { agy2: { account: agyKey, lastProbeAt: NOW - 2 * HOUR, reading: { utilization: 0.1, resetsAt: RESETS_AT, at: NOW, account: agyKey }, stoppedUntil: null } } })}\n`)
   leftBehind(twoAgy, { runner: "gemini", row: "agy2", account: agyKey }, limitLog)
   await twoAgy.run()
+  same("drive: the probe that reads allowed in the same tick does not end the Gemini stop", twoAgy.messages.some((line) => line.includes("agy2-resume")), false)
   same("drive: a Gemini usage limit reaped after a restart stops only its own row, for 1 hour, and the other row of the same login still launches on its own Model", [twoAgy.mem.extra.agy2?.stoppedUntil, twoAgy.mem.extra.agy1?.stoppedUntil ?? null, twoAgy.launched.map((options) => options.invocation.model)], [NOW + HOUR, null, ["gemini-x", "gemini-x"]])
   const modelRow = scenario({ tickets: [ticket(7)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   modelRow.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1, { reviewer: true, model: "claude-x" })], errors: [] })
@@ -479,6 +481,40 @@ const slotCases = async () => {
   idleAgy.env.now = () => NOW + 2 * HOUR
   await tick(idleAgy.env, idleAgy.mem)
   same("drive: a row with 0 workers takes no probe", idleAgy.geminiProbes.length, 0)
+  const pausedMain = scenario({ tickets: [ticket(50, { title: "Driver paused: a worker stopped at a usage limit or a sign-in failure", labels: [OWNER_LABEL], repoKey: null })] })
+  pausedMain.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 0, { reviewer: true })], errors: [] })
+  await pausedMain.run()
+  same("drive: a paused driver still probes a main row with 0 workers, because that probe ends the pause", only(pausedMain.calls, "probe").map((entry) => entry[1]), ["main"])
+
+  const codexHome = join(root, `drive-codex-row-${++scenarios}`)
+  mkdirSync(join(codexHome, "sessions", "2026", "11", "19"), { recursive: true })
+  writeFileSync(join(codexHome, "sessions", "2026", "11", "19", "rollout-2026-11-19T11-30-00-thread-cx.jsonl"), `${JSON.stringify({ timestamp: iso(0), type: "event_msg", payload: { type: "token_count", info: null, rate_limits: { primary: { used_percent: 41, window_minutes: 10080, resets_at: RESETS_AT }, secondary: null, plan_type: "pro" } } })}\n`)
+  const CX_AUTH = { ...WORKER_AUTH, email: "codex.row@example.test", orgId: "00000000-0000-4000-8000-0000000000c1" }
+  const codexRowScene = (options) => {
+    const scene = scenario({ reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE }, ...options })
+    writeFileSync(join(scene.env.stateDir, "runner-check.json"), `${JSON.stringify({ version: "codex 1", passedAt: iso(0) })}\n`)
+    scene.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 0, { reviewer: true }), record("cx", codexHome, "codex", 1, { pace: "off", model: "gpt-row", account: CX_AUTH.email })], errors: [] })
+    const auth = scene.env.authStatus
+    scene.env.authStatus = async (name, runner, row) => (runner === "codex" ? structuredClone(CX_AUTH) : auth(name, runner, row))
+    const invocation = scene.env.invocation
+    scene.env.invocation = async (token, name, own, model, runner, gate, row) => (runner === "codex" ? { command: { executable: "codex", args: [] }, environment: { CODEX_HOME: row?.home ?? null }, own, gate, model, codex: { home: row?.home ?? null } } : invocation(token, name, own, model, runner, gate, row))
+    return scene
+  }
+  const codexLaunch = codexRowScene({ tickets: [ticket(7)] })
+  await codexLaunch.run()
+  const codexRecord = JSON.parse(readFileSync(join(codexLaunch.env.stateDir, "chore-ticket-7.launch.json"), "utf8"))
+  same("drive: a codex row launches its Model on its Home and records both", [codexLaunch.launched.map((options) => [options.invocation.model, options.invocation.environment.CODEX_HOME]), commentsOf(codexLaunch.calls, 7).filter((text) => text.startsWith("<!-- orbit-drive:launch -->")).map((text) => JSON.parse(text.split("\n")[1]).model), codexRecord.home], [[["gpt-row", codexHome]], ["gpt-row"], codexHome])
+  const cxKey = accountFrom(CX_AUTH).key
+  const threadLog = `${JSON.stringify({ type: "thread.started", thread_id: "thread-cx" })}\n`
+  const codexReap = codexRowScene({})
+  leftBehind(codexReap, { runner: "codex", row: "cx", home: codexHome, account: cxKey }, threadLog)
+  await codexReap.run()
+  same("drive: a codex worker reaped after a restart reads the weekly reading from the session file under the Home of its row", codexReap.mem.extra.cx?.reading?.utilization ?? null, 0.41)
+  const codexLive = codexRowScene({})
+  leftBehind(codexLive, { runner: "codex", row: "cx", home: codexHome, account: cxKey }, threadLog)
+  writeFileSync(join(codexLive.env.stateDir, "chore-ticket-7.pid"), `${JSON.stringify({ pid: process.pid, worktree: "/r/orbit-worktrees/ui/chore-ticket-7", startedAt: iso(-MINUTE) })}\n`)
+  await codexLive.run()
+  same("drive: a running codex worker gives its row the weekly reading from the session file under the Home of its row", codexLive.mem.extra.cx?.reading?.utilization ?? null, 0.41)
   const logged = await launches(0.35, 1)
   same("drive: a worker that exits during a tick makes the loop start the next tick at once", logged.mem.woken, true)
   same("drive: a tick logs one pace line with the utilization, the line, the slots, the running workers, the free slots and the stop state", logged.messages.filter((line) => line.includes(" pace ")), [`${iso(0)} pace below (main ${ACCOUNT.key}: utilization 0.350, line 0.450, slots 2, running 0, free 2, stop no; worker none; tick 12s)`])
@@ -852,6 +888,18 @@ const resumeCases = async () => {
   T("drive: a resumed fix order holds the new findings and not the ticket or the brief", /## This order \(fix, resumed\)/.test(orderText(resumed)) && /tools\/a\.mjs:3/.test(orderText(resumed)) && !/## Brief/.test(orderText(resumed)) && !/Do the work\./.test(orderText(resumed)), orderText(resumed))
   T("drive: a resume logs fix resume with the session", said(resumed, "ticket#7 fix resume sess-1 (fix, 90000 tokens)"), resumed.messages.join("\n"))
   same("drive: the transcript check reads the config directory of the main account and the worktree of the launch", only(resumed.calls, "sessionExists")[0]?.[1], { configDirectory: "/home/x/.claude", worktree: "/r/orbit-worktrees/ui/chore-ticket-7-30", sessionId: "sess-1" })
+
+  const agyFix = fixScene([saved({ account: accountFrom(WORKER_AUTH).key })])
+  writeFileSync(join(agyFix.env.stateDir, "gemini-runner-check.json"), `${JSON.stringify({ version: "agy 1", passedAt: iso(0) })}\n`)
+  agyFix.env.worker.geminiInvocation = () => ({})
+  const tableRow = (name, home, runner, workers, extra = {}) => ({ name, account: `${name}@x`, runner, home, workers, pace: "off", model: null, from: null, until: null, reviewer: false, ...extra })
+  agyFix.env.accountTable = () => ({ status: "ok", rows: [tableRow("main", "/home/x/.claude", "claude", 0, { reviewer: true }), tableRow("agy", "/home/x/.gemini", "gemini", 1, { model: "claude-sonnet-5-5", account: WORKER_AUTH.email })], errors: [] })
+  const agyFixAuth = agyFix.env.authStatus
+  agyFix.env.authStatus = async (name, runner, row) => (runner === "gemini" ? structuredClone(WORKER_AUTH) : agyFixAuth(name, runner, row))
+  const agyFixInvocation = agyFix.env.invocation
+  agyFix.env.invocation = async (token, name, own, model, runner, gate, row) => (runner === "gemini" ? { command: { executable: "agy", args: [] }, environment: {}, own, gate, model, gemini: { home: "/home/x/.gemini", model, group: "Claude and GPT models" } } : agyFixInvocation(token, name, own, model, runner, gate, row))
+  await agyFix.run()
+  same("drive: a fix launch on a gemini row starts cold, also on the worker model, because no agy resume exists", [agyFix.launched.length, argsOf(agyFix), said(agyFix, "fix cold start (fix, a Gemini order starts cold")], [1, [], true])
 
   const cold = async (label, comments, options = {}, reason = "") => {
     const scene = fixScene(comments, options)
