@@ -14,6 +14,7 @@ import { homedir } from "node:os"
 import { basename, delimiter, dirname, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
+import { readAccountTable } from "./lib/accounts.mjs"
 import { readDriveConfig } from "./lib/config.mjs"
 import { detailOf, errorClassOf, healthRecord, rateLimitResetOf, readHealth, writeHealth } from "./lib/driver-health.mjs"
 import { changesDriver, collectCrash, crashesOfSwitch, endRun, endedWithSwitch, lastLine, markSwitch, readPin, rolledBackFrom, startedAfterSwitch, startRun, writePin } from "./lib/driver-pin.mjs"
@@ -38,8 +39,12 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   The delivery driver. It reads GitHub each tick, acts on every open ticket and pull request, and merges at the
   owner's bar. It never idles: a free worker slot and an admissible order start a worker on the same tick. The driver
   uses two Claude accounts: the main account (the default login) and the worker account (CLAUDE_CONFIG_DIR is
-  ~/.claude-orbit-workers). Each account has its own line, the share of its week gone times 0.90. An account runs 1
-  worker while its utilization is above its line, 2 while it is 0.10 under the line and 3 while it is 0.20 under it. The
+  ~/.claude-orbit-workers). Each tick reads the Workers, Pace, Runner, Reviewer, From and Until of each account from the
+  "## Driver accounts" table of the vault note 2 Areas/Current setup.md, by the Home of its row. A row outside its window
+  runs 0 workers, and a row of another home or of the gemini runner takes no worker yet. A table that cannot be read keeps
+  the last good table (accounts.json in the state directory). Each account has its own line, the share of its week gone
+  times its Pace. An account runs 1 worker while its utilization is above its line, and 1 more for each 0.10 under the
+  line, up to its Workers. The
   worker slots are the sum of both accounts, and a launch takes the account with the most free slots, the worker account on
   a tie. An account stops at 90% of its week: it starts no worker and runs no probe. The stop of the main account also
   holds the Pullfrog requests, because Pullfrog runs on it. A worker that ends on a usage limit stops its account until its
@@ -126,6 +131,8 @@ const RESET_TOLERANCE_SECONDS = 3600
 const ALLOW_FILE = "over-limit.json"
 const PACE_SETTING_FILE = "pace-setting.json"
 const RUNNER_SETTING_FILE = "runner-setting.json"
+/** The last good rows of the driver account table. */
+const ACCOUNTS_FILE = "accounts.json"
 const RUNNERS = ["claude", "codex"]
 const RUNNER_CHECK_FILE = "runner-check.json"
 const SLEEP_FILE = "sleep.json"
@@ -290,18 +297,18 @@ export const rankTickets = (tickets) => {
 /**
  * The weekly pace of the newest reading: `line` is the share of the week gone times `cap`, and the slots are 1 plus 1 for each 0.10
  * under it, up to `workers`. State is `unknown`, `reset`, `below`, `stopped` (`cap` or more) or `allowed` (the allow file names
- * the week). No reading, an ended week, or a stale reading with no worker running allows 1 slot.
+ * the week). No reading, an ended week, or a stale reading with no worker running allows 1 slot, and none when `workers` is 0.
  */
 export const paceState = ({ reading, now, allowance = null, workersRun = false, cap = WEEKLY_CAP, workers = MAX_WORKERS }) => {
   const end = reading === null ? null : reading.resetsAt * 1000
-  if (end === null || end <= now) return { state: end === null ? "unknown" : "reset", utilization: reading?.utilization ?? null, resetsAt: reading?.resetsAt ?? null, line: null, slots: 1, stopped: false }
+  if (end === null || end <= now) return { state: end === null ? "unknown" : "reset", utilization: reading?.utilization ?? null, resetsAt: reading?.resetsAt ?? null, line: null, slots: Math.min(1, workers), stopped: false }
   const line = ((now - (end - WEEK_MS)) / WEEK_MS) * cap
   const under = line - reading.utilization
   const headroom = Math.min(workers, Math.max(1, 1 + Math.floor((under + SLOT_EPSILON) / SLOT_STEP)))
   const stale = !workersRun && now - reading.at > HOUR_MS
   const over = reading.utilization >= cap - SLOT_EPSILON
   const allowed = allowance !== null && Math.abs(allowance.resetsAt - reading.resetsAt) < RESET_TOLERANCE_SECONDS
-  return { state: !over ? "below" : allowed ? "allowed" : "stopped", utilization: reading.utilization, resetsAt: reading.resetsAt, line, slots: stale ? 1 : headroom, stopped: over && !allowed }
+  return { state: !over ? "below" : allowed ? "allowed" : "stopped", utilization: reading.utilization, resetsAt: reading.resetsAt, line, slots: stale ? Math.min(1, workers) : headroom, stopped: over && !allowed }
 }
 
 const newestReading = (...readings) => readings.filter(Boolean).sort((left, right) => right.at - left.at)[0] ?? null
@@ -321,8 +328,40 @@ const createWorkerAccount = () => ({ account: null, reading: null, lastProbeAt: 
  * A row has its own runner, worker count and pace (a fraction, or `off`). The driver account table replaces this source.
  */
 const rowsOf = (env, mem) => {
+  if (env.accountTable) return tableRows(env, env.accountTable())
   const unpaced = readUnpaced(env.stateDir)
   return [WORKER, MAIN].map((name) => ({ name, runner: runnerOfAccount(mem, name), workers: MAX_WORKERS, pace: unpaced.includes(name) ? "off" : WEEKLY_CAP, reviewer: name === MAIN }))
+}
+
+/** The account of a table row by its home: `~/.claude` is the main account and the worker home is the worker account. Any other home has no account state yet, so it is null. */
+export const accountOfHome = (home, directory) => (directory === join(home, ".claude") ? MAIN : directory === workerApi.workerConfigDirectory(home) ? WORKER : null)
+
+/** True while `now` is inside the From and Until window of a row. An empty cell leaves that side open. */
+export const rowActive = (row, now) => (row.from === null || now >= row.from) && (row.until === null || now < row.until)
+
+/**
+ * The rows of the driver account table (`tools/lib/accounts.mjs`) for the two accounts that have state: the first row of each
+ * home, with the Workers, Pace, Runner and Reviewer of the table. A row outside its window runs 0 workers. A row of another home,
+ * or of the gemini runner, takes no worker until its runner has a launch. A table that is not `ok` keeps the last good rows of the
+ * state directory. With no good rows, the main account runs 1 worker and the worker account none.
+ */
+export const tableRows = (env, table) => {
+  const file = join(env.stateDir, ACCOUNTS_FILE)
+  let records = table.status === "ok" ? table.rows : null
+  if (records !== null && !env.dryRun) writeFileSync(file, `${JSON.stringify(records)}\n`)
+  if (records === null) {
+    try { records = JSON.parse(readFileSync(file, "utf8")) } catch { records = null }
+    log(env, "accounts", "unreadable", `${table.errors.map((error) => error.reason).join("; ")}; ${records === null ? "no last good table, so the main account runs 1 worker" : "the driver keeps the last good table"}`)
+  }
+  if (records === null) return [{ name: MAIN, runner: "claude", workers: 1, pace: WEEKLY_CAP, reviewer: true }, { name: WORKER, runner: "claude", workers: 0, pace: WEEKLY_CAP, reviewer: false }]
+  const rows = []
+  for (const record of records) {
+    const name = accountOfHome(env.home, record.home)
+    if (name === null || record.runner === "gemini" || rows.some((row) => row.name === name)) continue
+    rows.push({ name, table: record.name, runner: record.runner, workers: rowActive(record, env.now()) ? record.workers : 0, pace: record.pace, reviewer: record.reviewer })
+  }
+  for (const name of [MAIN, WORKER]) if (!rows.some((row) => row.name === name)) rows.push({ name, runner: "claude", workers: 0, pace: WEEKLY_CAP, reviewer: false })
+  return rows
 }
 
 /** True for an order that runs on a claude row only: an order on the coordinator model. */
@@ -3173,6 +3212,8 @@ const runTick = async (env, mem) => {
   // The owner's switch applies on the next tick, with no restart.
   mem.runner = readRunner(env.stateDir)
   mem.rows = rowsOf(env, mem)
+  // With the account table, the worker account runs the runner of its row.
+  if (env.accountTable) mem.runner = mem.rows.find((row) => row.name === WORKER)?.runner ?? "claude"
   await sendPending(env)
   await reportSleep(env)
   await enforceOrphanClocks(env, mem)
@@ -3564,6 +3605,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
   const home = homedir()
   return {
     config, dryRun, stateDir, home, github: githubApi, worker: workerApi, now: () => Date.now(), clock: () => performance.now(), lines: [],
+    accountTable: () => readAccountTable({ home }),
     driverWorktree: dirname(dirname(fileURLToPath(import.meta.url))), selfUpdate: false,
     releasePorts: realPorts({ run: runBounded, toolsDirectory: dirname(fileURLToPath(import.meta.url)) }),
     smoke: async (worktree) => { const [file, ...args] = smokeArguments(worktree); return (await runBounded(file, args, { timeoutMs: 60 * 1000 })).status === 0 },

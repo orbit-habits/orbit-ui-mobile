@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { accountFrom, allowOverLimit, readRunnerCheck, runnerCheck, setRunner, createMemory, guardStart, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, pushOutputs, rankTickets, readRunner, readSleep, readUnpaced, recordStart, resultText, setPace, setSleep, smokeArguments, tick, ticketComment } from "../drive.mjs"
+import { accountFrom, accountOfHome, allowOverLimit, rowActive, tableRows, readRunnerCheck, runnerCheck, setRunner, createMemory, guardStart, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, pushOutputs, rankTickets, readRunner, readSleep, readUnpaced, recordStart, resultText, setPace, setSleep, smokeArguments, tick, ticketComment } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { bodyFindings, runsNaming } from "../lib/github.mjs"
 import { directoryHolders, isUsageLimitMessage, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
@@ -376,6 +376,17 @@ const slotCases = async () => {
   const row = (utilization, cap, workers) => paceState({ reading: { utilization, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, now: NOW, cap, workers })
   same("drive: the pace of a row is its cap: the line is the share of the week gone times the cap, and the row stops at the cap", [row(0.2, 0.5, 3).line.toFixed(3), row(0.49, 0.5, 3).stopped, row(0.5, 0.5, 3).stopped], ["0.250", false, true])
   same("drive: a row runs 1 slot above its line and 1 more for each 0.10 under it, up to its Workers", [[0.3, 0.25, 0.15, 0.05].map((utilization) => row(utilization, 0.5, 2).slots), [0.9, 0.5, 0.45].map((utilization) => row(utilization, 1, 1).slots)], [[1, 1, 2, 2], [1, 1, 1]])
+  same("drive: a row with 0 workers takes no slot below its line, with no reading and with a stale reading", [row(0.05, 0.9, 0).slots, paceState({ reading: null, now: NOW, workers: 0 }).slots, paceState({ reading: { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 2 * 3600 * 1000 }, now: NOW, workers: 0 }).slots], [0, 0, 0])
+  const record = (name, home, runner, workers, extra = {}) => ({ name, account: `${name}@x`, runner, home, workers, pace: 0.9, model: null, from: null, until: null, reviewer: false, ...extra })
+  const table = [record("main", "/home/x/.claude", "claude", 1, { reviewer: true }), record("contact", "/home/x/.claude-orbit-workers", "claude", 3, { pace: "off", from: NOW + HOUR, until: NOW + 2 * 24 * HOUR }), record("old-max", "/home/x/.claude-orbit-old", "claude", 3), record("agy-gemini", "/home/x/.gemini", "gemini", 5, { model: "gemini-x" })]
+  const tableEnv = (stateDir, dryRun = false) => ({ home: "/home/x", stateDir, now: () => NOW, dryRun, log: () => {} })
+  const tableState = join(root, `drive-table-state-${++scenarios}`)
+  mkdirSync(tableState, { recursive: true })
+  same("drive: the home of a row names its account, and any other home names none", [accountOfHome("/home/x", "/home/x/.claude"), accountOfHome("/home/x", "/home/x/.claude-orbit-workers"), accountOfHome("/home/x", "/home/x/.gemini")], ["main", "worker", null])
+  same("drive: a row is active inside From and Until, and an empty cell leaves that side open", [rowActive({ from: null, until: null }, NOW), rowActive({ from: NOW + 1, until: null }, NOW), rowActive({ from: null, until: NOW }, NOW), rowActive({ from: NOW - 1, until: NOW + 1 }, NOW)], [true, false, false, true])
+  same("drive: the table gives each account its Workers, Pace and Reviewer, a row outside its window runs 0 workers, and another home or the gemini runner takes no row", tableRows(tableEnv(tableState), { status: "ok", rows: table, errors: [] }).map(({ name, workers, pace, reviewer }) => [name, workers, pace, reviewer]), [["main", 1, 0.9, true], ["worker", 0, "off", false]])
+  same("drive: a table that cannot be read keeps the last good rows", tableRows(tableEnv(tableState), { status: "unreadable", rows: [], errors: [{ reason: "bad header" }] }).map(({ name, workers }) => [name, workers]), [["main", 1], ["worker", 0]])
+  same("drive: with no good table the main account runs 1 worker and the worker account none", tableRows(tableEnv(join(root, `drive-table-none-${++scenarios}`), true), { status: "missing", rows: [], errors: [{ reason: "no note" }] }).map(({ name, workers }) => [name, workers]), [["main", 1], ["worker", 0]])
   const allowed = (resetsAt) => paceState({ reading: { utilization: 0.93, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, now: NOW, allowance: { resetsAt } })
   same("drive: an allow file of the current week lifts the stop with 1 slot, and an allow file of an old week does not", [allowed(RESETS_AT).stopped, allowed(RESETS_AT).state, allowed(RESETS_AT).slots, allowed(RESETS_AT - 7 * 24 * 3600).stopped, allowed(RESETS_AT - 7 * 24 * 3600).state], [false, "allowed", 1, true, "stopped"])
 
@@ -386,6 +397,10 @@ const slotCases = async () => {
   }
   same("drive: a free slot and an admissible order over the line start a worker on the same tick, and only 1 of 3 orders", (await launches(0.6, 3)).launched.length, 1)
   same("drive: 0.10 under the line gives 2 workers and 0.20 under it gives 3, never more", [(await launches(0.35, 4)).launched.length, (await launches(0.25, 4)).launched.length, (await launches(0, 5)).launched.length], [2, 3, 3])
+  const capped = scenario({ tickets: [ticket(7), ticket(8), ticket(9)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE } })
+  capped.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1, { reviewer: true })], errors: [] })
+  await capped.run()
+  same("drive: a main row with Workers 1 starts 1 worker of 3 orders, at any headroom", capped.launched.length, 1)
   const logged = await launches(0.35, 1)
   same("drive: a worker that exits during a tick makes the loop start the next tick at once", logged.mem.woken, true)
   same("drive: a tick logs one pace line with the utilization, the line, the slots, the running workers, the free slots and the stop state", logged.messages.filter((line) => line.includes(" pace ")), [`${iso(0)} pace below (main ${ACCOUNT.key}: utilization 0.350, line 0.450, slots 2, running 0, free 2, stop no; worker none; tick 12s)`])
