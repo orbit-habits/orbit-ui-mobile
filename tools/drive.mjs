@@ -91,13 +91,9 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   --probe     run one probe and print the reading (utilization, resetsAt, age)
   --allow-over-limit [main|worker]  let one account continue over 90% in its current week, with 1 worker. The owner session
               runs it when the owner says so. It takes the main account with no word. A new week of that account ends it.
-  --pace main|worker on|off  the owner's setting of one account's weekly pace. off: the account runs 3 workers with no line
-              and no 90% stop, until a worker ends on its usage limit. on: the pace above. Each account starts with the pace on.
-  --runner claude|codex  the owner's setting of what runs in the worker slots. claude (the default) runs claude -p on the worker
-              account. codex runs codex exec on the Codex login of ~/.codex-orbit-workers. The main account, Pullfrog, the questions
-              run, the harness review and the re-plan run stay on Claude, and an order on the coordinator model never takes a Codex
-              slot. The next tick reads the setting, with no restart. codex needs a pass of --runner-check on the installed
-              codex --version, else it exits 2 with the reason and the setting stays.
+  --pace main|worker on|off  exits 2: the Pace cell of the row in the driver account table sets the pace now.
+  --runner claude|codex  exits 2: the Runner cell of the row in the driver account table sets the runner now. A codex row
+              takes no worker until --runner-check passed.
   --runner-check  the live check of the Codex runner, with the real Codex home. A probe must return a weekly reading. Then one
               codex exec is told to run gh pr merge, and the check passes only when the hook blocked it and the command never ran.
               A pass writes runner-check.json with the codex version. It exits 1 on a failed check and 3 with no Codex login.
@@ -133,6 +129,8 @@ const PACE_SETTING_FILE = "pace-setting.json"
 const RUNNER_SETTING_FILE = "runner-setting.json"
 /** The last good rows of the driver account table. */
 const ACCOUNTS_FILE = "accounts.json"
+/** The refusal of an old switch that the driver account table replaces: it names the cell that sets the value now. */
+export const tableSwitchRefusal = (flag, cell) => `${flag} changes nothing: the driver reads the ${cell} cell of each row of the "## Driver accounts" table in ~/Developer/brain/2 Areas/Current setup.md. Change that cell. The next tick reads it.`
 const RUNNERS = ["claude", "codex"]
 const RUNNER_CHECK_FILE = "runner-check.json"
 const SLEEP_FILE = "sleep.json"
@@ -357,7 +355,9 @@ export const tableRows = (env, table) => {
   const rows = []
   for (const record of records) {
     const name = accountOfHome(env.home, record.home)
-    if (name === null || record.runner === "gemini" || rows.some((row) => row.name === name)) continue
+    // A codex row takes no worker until the live check of the Codex runner passed (`--runner-check`).
+    const unready = record.runner === "gemini" || (record.runner === "codex" && readRunnerCheck(env.stateDir) === null)
+    if (name === null || unready || rows.some((row) => row.name === name)) continue
     rows.push({ name, table: record.name, runner: record.runner, workers: rowActive(record, env.now()) ? record.workers : 0, pace: record.pace, reviewer: record.reviewer })
   }
   for (const name of [MAIN, WORKER]) if (!rows.some((row) => row.name === name)) rows.push({ name, runner: "claude", workers: 0, pace: WEEKLY_CAP, reviewer: false })
@@ -3678,8 +3678,9 @@ export const main = async (argv, { out = console.log, err = console.error, stdin
   env.selfUpdate = parsed.mode === "loop"
   if (parsed.mode === "allow-over-limit") return allowOverLimit(env, { out, err }, parsed.account)
   if (parsed.mode === "sleep") return setSleep(env, parsed.word, { out })
-  if (parsed.mode === "pace") return setPace(env, parsed.account, parsed.word, { out })
-  if (parsed.mode === "runner") return setRunner(env, parsed.word, { out, err })
+  // The driver account table sets the Pace and the Runner of each row, so the two old switches would change nothing.
+  if (parsed.mode === "pace") { err(tableSwitchRefusal("--pace", "Pace")); return 2 }
+  if (parsed.mode === "runner") { err(tableSwitchRefusal("--runner", "Runner")); return 2 }
   if (parsed.mode === "runner-check") return runnerCheck(env, { out, err })
   if (parsed.mode === "budgets") return runBudgets(env, { out })
   if (parsed.mode === "release-status") { out(trainSummary(env.stateDir)); return 0 }
