@@ -4899,7 +4899,7 @@ const codexRunnerCases = async () => {
   same("drive: a Codex fix order starts cold and never reads a transcript", [fix.launched.map(homeOf), fix.launched[0]?.invocation.command.args, only(fix.calls, "sessionExists").length, fix.messages.some((line) => line.includes("fix cold start (fix, a Codex order starts cold"))], [[CODEX_DIRECTORY], [], 0, true])
 }
 
-/** The switch `--runner claude|codex` and the live check `--runner-check`. */
+/** The live check `--runner-check` of the Codex runner. */
 const runnerSwitchCases = async () => {
   const VERSION = "codex-cli 0.172.0"
   const PASS = { passed: true, reason: null }
