@@ -12,6 +12,8 @@ import { ownerParts, partOf, partProblem } from "./order.mjs"
 const COMMAND_TIMEOUT_MS = 30000
 const COMMAND_MAX_BUFFER = 32 * 1024 * 1024
 const PASSING_CONCLUSIONS = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"])
+/** The GitHub App of Pullfrog. The review state owns each check run that it posts, so a red one is no CI failure. */
+const PULLFROG_APP_ID = 1768019
 /** A state query with every open pull request of a large repository ends in HTTP 502 or 504 at GitHub, so each query holds this many at most. */
 const PULLS_PER_STATE_QUERY = 8
 const WHOLE_DIFF_FILES = 30
@@ -608,7 +610,7 @@ const checkFailures = (pull) => {
   if (!pull.checksComplete) return ["checks-incomplete"]
   const newest = newestChecks(pull.checks)
   const missing = requiredOf(pull).filter((need) => !reportsCheck(newest, need))
-  return [...missing.map((need) => `required-check-missing:${need.context}`), ...newest.filter((check) => !check.passed).map((check) => `check-not-green:${check.name}`)]
+  return [...missing.map((need) => `required-check-missing:${need.context}`), ...newest.filter((check) => !check.passed && check.appId !== PULLFROG_APP_ID).map((check) => `check-not-green:${check.name}`)]
 }
 
 /** True when GitHub can block the merge for a check that this pull request removes: the protection requires it and the head never reports it. The driver removes it from the protection before the merge. */
@@ -778,6 +780,7 @@ export const mergeBar = (pull, context = {}) => {
  * GitHub Actions is one job, so its id names the job inside the run of its details URL.
  */
 export const failedChecks = (pull) => newestChecks(pull.checks)
+  .filter((check) => check.appId !== PULLFROG_APP_ID)
   .map((check) => check.node)
   .filter((node) => node.__typename === "CheckRun" && node.status === "COMPLETED" && !PASSING_CONCLUSIONS.has(node.conclusion))
   .map((node) => ({ name: node.name, conclusion: node.conclusion, jobId: node.databaseId, runId: /\/actions\/runs\/(\d+)/.exec(node.detailsUrl ?? "")?.[1] ?? null }))

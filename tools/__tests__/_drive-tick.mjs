@@ -1039,7 +1039,7 @@ const reviewOnceCases = async () => {
 
   const sameDiff = merged([diffOf("111", 10, "new"), diffOf("222", 42, "new")])
   await sameDiff.run()
-  same("drive: a clean merge of the base that keeps the diff of the approval asks for no review and merges", [commentsOf(sameDiff.calls, 30).length, only(sameDiff.calls, "merge").length, skipLines(sameDiff).map((line) => line.slice(line.indexOf("ui#30")))], [0, 1, ["ui#30 review skip (same diff)"]])
+  same("drive: a clean merge of the base that keeps the diff of the approval asks for no review, and for no check run, and merges", [commentsOf(sameDiff.calls, 30).length, only(sameDiff.calls, "merge").length, skipLines(sameDiff).map((line) => line.slice(line.indexOf("ui#30")))], [0, 1, ["ui#30 review skip (same diff)"]])
   const changed = merged([diffOf("111", 10, "new"), diffOf("222", 10, "other")])
   await changed.run()
   same("drive: a merge of the base that changes the diff of the approval asks for a new review", [commentsOf(changed.calls, 30).map((text) => text.split("\n")[1]), only(changed.calls, "merge").length, skipLines(changed).length], [[INCREMENTAL], 0, 0])
@@ -1109,14 +1109,14 @@ const reviewOnceCases = async () => {
 /** The recorded state of ui#2522: approved before a clean base merge made the head. */
 const RECORDED_APPROVED = "3".repeat(40)
 const RECORDED_HEAD = "9".repeat(40)
-const withoutApprovalCheck = (extra = {}) => pull(30, { headSha: RECORDED_HEAD, commits: [{ sha: RECORDED_APPROVED, parents: 2 }, { sha: RECORDED_HEAD, parents: 2 }], checks: [check("Unit Tests")], mergeState: "BLOCKED", reviews: [review("APPROVED", RECORDED_APPROVED, -40 * MINUTE)], comments: [comment("ticket", "T"), comment("request", PLAIN, -60 * MINUTE)], ...extra })
+const mergedBasePull = (extra = {}) => pull(30, { headSha: RECORDED_HEAD, commits: [{ sha: RECORDED_APPROVED, parents: 2 }, { sha: RECORDED_HEAD, parents: 2 }], checks: [check("Unit Tests")], mergeState: "BLOCKED", reviews: [review("APPROVED", RECORDED_APPROVED, -40 * MINUTE)], comments: [comment("ticket", "T"), comment("request", PLAIN, -60 * MINUTE)], ...extra })
 const runOf = (status, startedAgo, endedAgo = startedAgo) => ({ databaseId: 77, displayTitle: "Respond to mention on #7 [x]", status, conclusion: status === "completed" ? "success" : null, createdAt: iso(-startedAgo * MINUTE), updatedAt: iso(-endedAgo * MINUTE) })
 
 const heldPullCases = async () => {
   const held = async ({ extra = {}, runs = [runOf("in_progress", 1, 0)], tickets = [ticket(7)], sleeping = false } = {}) => {
     const stateDirectory = join(root, `drive-held-${++scenarios}`)
     mkdirSync(stateDirectory, { recursive: true })
-    const scene = scenario({ tickets, runs, stateDirectory, sleeping, pulls: { ui: [withoutApprovalCheck(extra)] } })
+    const scene = scenario({ tickets, runs, stateDirectory, sleeping, pulls: { ui: [mergedBasePull(extra)] } })
     await scene.run()
     return scene
   }
@@ -2102,9 +2102,10 @@ const blockingClassCases = async () => {
   await noOrder.run()
   same("drive: a Dependabot pull request with a BLOCKING review parks the pull request and gets no fix order", [noOrder.launched.length, parkWrites(noOrder, 30)], [0, PARKED_ONCE])
 
-  const commented = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [review("COMMENTED", HEAD, -5 * MINUTE, { body: "A verdict with no BLOCKING class." })], checks: [check("Unit Tests")], mergeState: "BLOCKED" })] } })
+  const redPullfrog = check("Pullfrog", "FAILURE", { databaseId: 12, checkSuite: { app: { databaseId: 1768019 } } })
+  const commented = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [review("COMMENTED", HEAD, -5 * MINUTE, { body: "A verdict with no BLOCKING class." })], checks: [check("Unit Tests"), redPullfrog], mergeState: "BLOCKED" })] } })
   await commented.run()
-  same("drive: a COMMENTED review with no BLOCKING class gets no request, parks the ticket and gets no ci-fix order", [requestsOf(commented.calls, 30).length, parkWrites(commented), commented.launched.length], [0, PARKED_ONCE, 0])
+  same("drive: a COMMENTED review beside a red check of the Pullfrog app gets no request, parks the ticket and gets no ci-fix order", [requestsOf(commented.calls, 30).length, parkWrites(commented), commented.launched.length], [0, PARKED_ONCE, 0])
 
   const merged = { number: 31, body: `Tracks ${REPOSITORY}#8\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: "chore/ticket-8" }
   const routes = [["--state merged", (args) => (args.join(" ").includes("#8\"") ? JSON.stringify([merged]) : "[]")]]
