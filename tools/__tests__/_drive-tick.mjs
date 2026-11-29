@@ -4682,6 +4682,10 @@ const codexRunnerCases = async () => {
     return scene
   }
   const lineOf = (scene) => scene.messages.filter((entry) => entry.includes(" pace ")).at(-1)
+  const spentBuild = (number) => [comment("launch", JSON.stringify({ kind: "build", part: null, branch: `chore/ticket-${number}` }))]
+  const reserve = codexScene({ tickets: [ticket(7), ticket(8, { comments: spentBuild(8) }), ticket(9, { comments: spentBuild(9) })], workerReading: { utilization: 0.4, resetsAt: RESETS_AT, at: NOW - MINUTE } })
+  await reserve.run()
+  same("drive: a plain order takes the Codex slot while coordinator orders after it need every main slot, so all three start", reserve.launched.map((options) => [homeOf(options), options.invocation.model ?? null]), [[CODEX_DIRECTORY, null], [null, "claude-opus-5-5"], [null, "claude-opus-5-5"]])
 
   const alone = scenario({})
   same("drive: with no setting file the runner is claude", readRunner(alone.env.stateDir), "claude")

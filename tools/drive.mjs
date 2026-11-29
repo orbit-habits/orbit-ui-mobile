@@ -3284,18 +3284,23 @@ const runTick = async (env, mem) => {
   const reached = new Set()
   const LIMIT_STOP = "a Pullfrog limit stops the main account"
   // A fix order goes to the row of its build session when it has a free slot, so it resumes. An order on the coordinator model needs a claude row.
-  const rowFor = (order) => {
-    const open = (name) => free[name] > 0 && (!takesClaudeOnly(order) || runnerOfAccount(mem, name) === "claude") && !(limitSeen.found && name === reviewer)
+  // An order that runs on any row leaves the claude rows to the `claudeAhead` coordinator orders after it, while another row is open.
+  const rowFor = (order, claudeAhead = 0) => {
+    const isClaude = (name) => runnerOfAccount(mem, name) === "claude"
+    const open = (name) => free[name] > 0 && (!takesClaudeOnly(order) || isClaude(name)) && !(limitSeen.found && name === reviewer)
+    const candidates = names.filter(open)
+    const reserved = !takesClaudeOnly(order) && claudeAhead > 0 && claudeRoom() <= claudeAhead && candidates.some((name) => !isClaude(name))
+    const allowed = reserved ? candidates.filter((name) => !isClaude(name)) : candidates
     const own = sessionAccountOf(mem, order)
-    return own !== null && open(own) ? own : names.filter(open).sort((left, right) => free[right] - free[left])[0] ?? null
+    return own !== null && allowed.includes(own) ? own : [...allowed].sort((left, right) => free[right] - free[left])[0] ?? null
   }
   // Returns the reason that an order did not launch (the list stopped, or an order waited), or null.
   const launchAll = async (launchable, { early = false } = {}) => {
     let waits = null
-    for (const order of launchable) {
+    for (const [index, order] of launchable.entries()) {
       if (held()) return "the driver is paused"
       if (early && limitSeen.found) return LIMIT_STOP
-      const name = rowFor(order)
+      const name = rowFor(order, launchable.slice(index + 1).filter(takesClaudeOnly).length)
       if (name === null) {
         if (limitSeen.found) return LIMIT_STOP
         if (takesClaudeOnly(order)) waits = CLAUDE_ONLY_WAIT
