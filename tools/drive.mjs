@@ -1088,7 +1088,8 @@ const runProbe = async (env, mem, tickets, name = MAIN) => {
   }
   setReading(env, mem, { utilization: reading.utilization, resetsAt: reading.resetsAt, at: takenAt, account: state.account?.key ?? null }, name)
   state.probeOwed = false
-  if ((reading.status === "allowed" || reading.status === "allowed_warning") && state.stoppedUntil !== null) {
+  // The weekly line of `agy /usage` reads allowed while its five hour window is empty, so a Gemini stop always runs its hour.
+  if ((reading.status === "allowed" || reading.status === "allowed_warning") && state.stoppedUntil !== null && runnerOfAccount(mem, name) !== "gemini") {
     state.stoppedUntil = null
     savePace(env, mem)
     log(env, "account", `${name}-resume`, "the probe reads status allowed")
@@ -2210,10 +2211,10 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const row = rowOf(mem, accountName)
   const runner = runnerOfAccount(mem, accountName)
   // A build order runs the Model of its row. A launch at a cap names its own model and runs on a claude row only.
-  const model = order.model ?? (runner === "gemini" ? row?.model : null) ?? workerApi.WORKER_MODEL
+  const model = order.model ?? row?.model ?? (runner === "codex" ? CODEX_MODEL : workerApi.WORKER_MODEL)
   if (runner !== "claude" && order.model && order.model !== workerApi.WORKER_MODEL) return `an order on ${model} never takes a ${runner} slot`
   // The record names the model that really runs.
-  const ranModel = runner === "codex" ? CODEX_MODEL : model
+  const ranModel = model
   const startedIso = new Date(env.now()).toISOString()
   const stem = branch.replaceAll("/", "-")
   // The log name goes into the launch record, so the next order at a cap finds the facts and the log of this launch.
@@ -2237,6 +2238,8 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const account = stateOf(mem, accountName).account?.key ?? null
   const runnerMark = runner === "claude" ? {} : { runner }
   const rowMark = accountName === MAIN || accountName === WORKER ? {} : { row: accountName }
+  // A codex row names its own Codex home, so a reap reads the session file of that home.
+  const homeMark = runner === "codex" && row?.home ? { home: row.home } : {}
   const launchRecord = { kind, part: part?.number ?? null, branch, pr: pull?.number ?? null, ...baseMergeMark, model: ranModel, ...runnerMark, ...rowMark, log: logName }
   await env.github.comment("tickets", ticket.number, marked("launch", JSON.stringify({ ...launchRecord, at: startedIso })))
   ticket.comments.push({ kind: "launch", body: marked("launch", JSON.stringify({ ...launchRecord, at: startedIso })), createdAt: startedIso })
@@ -2254,7 +2257,7 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const startedAt = env.now()
   // What a reap needs lives on disk beside the pid file, so a worker that outlives a restart of the driver is still reaped.
   writeFileSync(factsFileOf(logFile), `${JSON.stringify({ kind, model: ranModel, at: startedIso, headBefore, blocking: order.review?.blocking ?? [], checks: order.failure?.checks ?? [], ...runnerMark, ...rowMark })}\n`)
-  writeFileSync(launchRecordPath(env, stem), `${JSON.stringify({ kind, repoKey, ticketNumber: ticket.number, partNumber: part?.number ?? null, branch, prNumber: pull?.number ?? null, ...(stuck === null ? {} : { stuck }), worktree, headBefore, logFile, account, startedAt, ...runnerMark, ...rowMark })}\n`)
+  writeFileSync(launchRecordPath(env, stem), `${JSON.stringify({ kind, repoKey, ticketNumber: ticket.number, partNumber: part?.number ?? null, branch, prNumber: pull?.number ?? null, ...(stuck === null ? {} : { stuck }), worktree, headBefore, logFile, account, startedAt, ...runnerMark, ...rowMark, ...homeMark })}\n`)
   const running = env.worker.launch({ invocation, worktree, order: text, logFile, pidFile: join(env.stateDir, `${stem}.pid`) })
   log(env, `ticket#${ticket.number}`, `launch ${kind} model ${ranModel}`, `branch ${branch}, worktree ${worktree}`)
   mem.running.set(stem, running.then((result) => {
@@ -2396,7 +2399,7 @@ const recordSession = async (env, ticket, { kind, partNumber, branch, prNumber, 
 }
 
 /** The exit of a worker that this process did not wait for: the session, the reading and the verdict that its log holds. */
-const exitFromLog = (env, { logFile, runner }) => ({ spawnError: null, exitCode: null, killed: null, killReason: null, ...workerApi.logOutcome(logFile, runnerOfRecord({ runner }) === "codex" ? codexHomeDirectory(env.home) : null, { gemini: runnerOfRecord({ runner }) === "gemini" }) })
+const exitFromLog = (env, { logFile, runner, home = null }) => ({ spawnError: null, exitCode: null, killed: null, killReason: null, ...workerApi.logOutcome(logFile, runnerOfRecord({ runner }) === "codex" ? home ?? codexHomeDirectory(env.home) : null, { gemini: runnerOfRecord({ runner }) === "gemini" }) })
 
 /**
  * The gate result of a launch: `gate green` or `gate red`, from the record that the `Stop` hook wrote in the git directory of the worktree.
@@ -3028,7 +3031,7 @@ const syncStop = async (env, tickets, pace) => {
 const readRunningReadings = (env, mem, running) => {
   for (const { record } of running.workers) {
     const runner = runnerOfRecord(record)
-    const event = runner === "codex" ? codexLogEvent(record.logFile, codexHomeDirectory(env.home)) : runner === "gemini" ? geminiLogEvent(record.logFile) : workerApi.readEvent(tailOf(record.logFile))
+    const event = runner === "codex" ? codexLogEvent(record.logFile, record.home ?? codexHomeDirectory(env.home)) : runner === "gemini" ? geminiLogEvent(record.logFile) : workerApi.readEvent(tailOf(record.logFile))
     const name = nameOfKey(mem, record.account, record.row ?? null)
     if (event.utilization === null || name === null || stateOf(mem, name).account?.key !== record.account) continue
     const known = stateOf(mem, name).reading
@@ -3333,6 +3336,8 @@ const runTick = async (env, mem) => {
   // by a usage limit. The weekly stop runs none. The pause is the main account's: Pullfrog runs on it.
   for (const row of mem.rows) {
     const { name } = row
+    // A row with 0 workers takes no probe. The main row still probes while the driver is paused, because its probe ends the pause.
+    if (row.workers === 0 && !(name === MAIN && paused)) continue
     const state = stateOf(mem, name)
     const probeDue = state.lastProbeAt === null || env.now() - state.lastProbeAt >= HOUR_MS
     // A Gemini log holds no weekly reading, so a gemini row reads `/usage` again each hour. That probe takes no model turn.
@@ -3709,7 +3714,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     // A row of the table names its own home. Without a row, the worker account uses the worker directory.
     authStatus: async (name = MAIN, runner = "claude", row = null) => {
       if (runner === "gemini") return workerApi.geminiLoginStatus({ home })
-      if (runner === "codex") return workerApi.codexLoginStatus({ home, parentEnvironment: process.env })
+      if (runner === "codex") return workerApi.codexLoginStatus({ home, parentEnvironment: process.env, ...(row?.home ? { codexHome: row.home } : {}) })
       const configDirectory = claudeHomeOf(home, name, row)
       // A login other than the default one is optional: a missing directory is a signed-out account, and the check must not create it.
       if (configDirectory !== null && !existsSync(configDirectory)) return { loggedIn: false }
@@ -3729,7 +3734,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     invocation: async (token, name = MAIN, own = null, model = undefined, runner = "claude", gate = own === null ? null : undefined, row = null) => {
       const workerToken = token ?? (await workerApi.readWorkerToken()) ?? "probe-only"
       if (runner === "gemini") return workerApi.geminiInvocation({ home, parentEnvironment: process.env, token: workerToken, own, gate: gate ?? null, model: model ?? row?.model })
-      if (runner === "codex") return workerApi.codexInvocation({ home, parentEnvironment: process.env, token: workerToken, own, gate: gate ?? null })
+      if (runner === "codex") return workerApi.codexInvocation({ home, parentEnvironment: process.env, token: workerToken, own, gate: gate ?? null, ...(row?.home ? { codexHome: row.home } : {}), model: model ?? row?.model ?? undefined })
       return workerApi.workerInvocation({ home, parentEnvironment: process.env, token: workerToken, configDirectory: claudeHomeOf(home, name, row), own, model, gate })
     },
     sleep: (ms, mem) => new Promise((resolve) => { const timer = setTimeout(resolve, ms); mem.wake = () => { clearTimeout(timer); resolve() } }),

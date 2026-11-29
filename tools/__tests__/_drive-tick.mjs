@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { accountFrom, accountOfHome, allowOverLimit, rowActive, tableRows, readRunnerCheck, runnerCheck, setRunner, createMemory, guardStart, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, pushOutputs, rankTickets, readRunner, readSleep, readUnpaced, recordStart, resultText, setPace, setSleep, smokeArguments, tick, ticketComment } from "../drive.mjs"
+import { accountFrom, accountOfHome, allowOverLimit, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, runnerCheck, setRunner, createMemory, guardStart, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, pushOutputs, rankTickets, readRunner, readSleep, readUnpaced, recordStart, resultText, setPace, setSleep, smokeArguments, tick, ticketComment } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { bodyFindings, runsNaming } from "../lib/github.mjs"
 import { directoryHolders, isUsageLimitMessage, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
@@ -448,6 +448,37 @@ const slotCases = async () => {
   await tick(agyScene.env, agyScene.mem)
   const agyLine = agyScene.messages.filter((line) => line.includes(" pace ")).at(-1) ?? ""
   same("drive: a gemini row reads /usage again after an hour, and it stops at its Pace", [agyFirst > 0, agyProbes.length, /agy gemini \S+: utilization 0\.600, .*stop yes/.test(agyLine), agyScene.launched.length - agyFirst], [true, 2, true, 0])
+  const agyRows = (extra = []) => [record("main", "/home/x/.claude", "claude", 0, { reviewer: true }), record("agy1", "/home/x/.gemini", "gemini", 2, { pace: "off", model: "gemini-x", account: WORKER_AUTH.email }), record("agy2", "/home/x/.gemini", "gemini", 2, { pace: "off", model: "gemini-y", account: WORKER_AUTH.email }), ...extra]
+  const agyWired = (scene, rows) => {
+    writeFileSync(join(scene.env.stateDir, "gemini-runner-check.json"), `${JSON.stringify({ version: "agy 1", passedAt: new Date(NOW).toISOString() })}\n`)
+    scene.env.worker.geminiInvocation = () => ({})
+    scene.env.accountTable = () => ({ status: "ok", rows, errors: [] })
+    const auth = scene.env.authStatus
+    scene.env.authStatus = async (name, runner, row) => (runner === "gemini" ? structuredClone(WORKER_AUTH) : auth(name, runner, row))
+    const invocation = scene.env.invocation
+    scene.env.invocation = async (token, name, own, model, runner, gate, row) => (runner === "gemini" ? { command: { executable: "agy", args: [] }, environment: { ...(token ? { GH_TOKEN: token } : {}) }, own, gate, model, gemini: { home: "/home/x/.gemini", model, group: "Gemini Models" } } : invocation(token, name, own, model, runner, gate, row))
+    const probe = scene.env.worker.probe
+    scene.geminiProbes = []
+    scene.env.worker.probe = async (options) => (options?.invocation?.gemini ? (scene.geminiProbes.push(options.invocation.model), { utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" }) : probe(options))
+    return scene
+  }
+  const limitLog = `${JSON.stringify({ event: "result", result: { status: "ERROR", error: "RESOURCE_EXHAUSTED: the quota is exhausted" } })}\n`
+  const twoAgy = agyWired(scenario({ tickets: [ticket(7), ticket(8), ticket(9)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE } }), agyRows())
+  const agyKey = accountFrom(WORKER_AUTH).key
+  // The saved pace holds a weekly reading of agy2, so only the Gemini rule keeps its stop at 1 hour and not at the weekly reset.
+  writeFileSync(join(twoAgy.env.stateDir, "pace.json"), `${JSON.stringify({ account: ACCOUNT.key, lastProbeAt: null, reading: null, stoppedUntil: null, rows: { agy2: { account: agyKey, lastProbeAt: NOW, reading: { utilization: 0.1, resetsAt: RESETS_AT, at: NOW, account: agyKey }, stoppedUntil: null } } })}\n`)
+  leftBehind(twoAgy, { runner: "gemini", row: "agy2", account: agyKey }, limitLog)
+  await twoAgy.run()
+  same("drive: a Gemini usage limit reaped after a restart stops only its own row, for 1 hour, and the other row of the same login still launches on its own Model", [twoAgy.mem.extra.agy2?.stoppedUntil, twoAgy.mem.extra.agy1?.stoppedUntil ?? null, twoAgy.launched.map((options) => options.invocation.model)], [NOW + HOUR, null, ["gemini-x", "gemini-x"]])
+  const modelRow = scenario({ tickets: [ticket(7)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE } })
+  modelRow.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1, { reviewer: true, model: "claude-x" })], errors: [] })
+  await modelRow.run()
+  same("drive: a claude row launches the Model of its row and records it", [modelRow.launched.map((options) => options.invocation.model), commentsOf(modelRow.calls, 7).filter((text) => text.startsWith("<!-- orbit-drive:launch -->")).map((text) => JSON.parse(text.split("\n")[1]).model)], [["claude-x"], ["claude-x"]])
+  const idleAgy = agyWired(scenario({ tickets: [ticket(7)], reading: { utilization: 0.5, resetsAt: RESETS_AT, at: NOW - MINUTE } }), [record("main", "/home/x/.claude", "claude", 1, { reviewer: true }), record("agy0", "/home/x/.gemini", "gemini", 0, { model: "gemini-x", account: WORKER_AUTH.email })])
+  await idleAgy.run()
+  idleAgy.env.now = () => NOW + 2 * HOUR
+  await tick(idleAgy.env, idleAgy.mem)
+  same("drive: a row with 0 workers takes no probe", idleAgy.geminiProbes.length, 0)
   const logged = await launches(0.35, 1)
   same("drive: a worker that exits during a tick makes the loop start the next tick at once", logged.mem.woken, true)
   same("drive: a tick logs one pace line with the utilization, the line, the slots, the running workers, the free slots and the stop state", logged.messages.filter((line) => line.includes(" pace ")), [`${iso(0)} pace below (main ${ACCOUNT.key}: utilization 0.350, line 0.450, slots 2, running 0, free 2, stop no; worker none; tick 12s)`])
@@ -4902,6 +4933,33 @@ const runnerSwitchCases = async () => {
   const open = checkScene({ hook: { passed: false, reason: "`gh pr merge` ran, so the hook did not block it" } })
   const merged = await run(runnerCheck, open)
   same("drive: a hook that blocks nothing fails the check with its reason and writes no pass", [merged.code, merged.errors[0], checkFile(open)], [1, "The live check failed on codex-cli 0.172.0: `gh pr merge` ran, so the hook did not block it", null])
+
+  const GEMINI_ROW = { name: "agy-gemini", runner: "gemini", model: "gemini-x", home: "/home/x/.gemini" }
+  const geminiCheckScene = ({ version = "agy 1", probeReading = reading, hook = PASS, auth = { loggedIn: true }, rows = [GEMINI_ROW] } = {}) => {
+    const scene = scenario({})
+    const steps = []
+    Object.assign(scene.env, { geminiVersion: () => version, accountTable: () => ({ status: "ok", rows, errors: [] }), authStatus: async (name, runner) => { steps.push(["auth", name, runner]); return auth } })
+    scene.env.worker.probe = async ({ invocation }) => { steps.push(["probe", invocation.model ?? null]); return probeReading }
+    scene.env.worker.geminiHookCheck = async (options) => { steps.push(["hook", options.repository, options.model]); return hook }
+    return { ...scene, steps }
+  }
+  const geminiFile = (scene) => readRunnerCheck(scene.env.stateDir, "gemini-runner-check.json")
+  same("drive: --runner-check gemini is a mode with the gemini runner, and another word is refused", [parseArguments(["--runner-check", "gemini"]), parseArguments(["--runner-check", "codex"]).error !== undefined], [{ help: false, mode: "runner-check", runner: "gemini" }, true])
+  const geminiGood = geminiCheckScene()
+  const geminiPass = await run(geminiRunnerCheck, geminiGood)
+  same("drive: the Gemini check reads the login, probes /usage on the row Model, runs the hook step, and a pass writes the agy version", [geminiPass.code, geminiGood.steps, geminiFile(geminiGood)?.version], [0, [["auth", "agy-gemini", "gemini"], ["probe", "gemini-x"], ["hook", REPOSITORY, "gemini-x"]], "agy 1"])
+  const geminiOut = geminiCheckScene({ auth: { loggedIn: false } })
+  const geminiSignedOut = await run(geminiRunnerCheck, geminiOut)
+  same("drive: the Gemini check with no agy login exits 3, runs no probe and writes no pass", [geminiSignedOut.code, geminiOut.steps.filter(([step]) => step === "probe").length, geminiFile(geminiOut)], [3, 0, null])
+  const geminiBlind = geminiCheckScene({ probeReading: null })
+  writeFileSync(join(geminiBlind.env.stateDir, "gemini-runner-check.json"), `${JSON.stringify({ version: "agy 1", passedAt: iso(0) })}\n`)
+  const geminiNoReading = await run(geminiRunnerCheck, geminiBlind)
+  same("drive: a Gemini probe with no weekly reading fails the check, runs no hook step and removes an older pass", [geminiNoReading.code, geminiBlind.steps.filter(([step]) => step === "hook").length, geminiFile(geminiBlind)], [1, 0, null])
+  const geminiOpen = geminiCheckScene({ hook: { passed: false, reason: "`gh pr merge` ran, so the hook did not block it" } })
+  const geminiMerged = await run(geminiRunnerCheck, geminiOpen)
+  same("drive: a Gemini hook that blocks nothing fails the check with its reason and writes no pass", [geminiMerged.code, geminiMerged.errors[0], geminiFile(geminiOpen)], [1, "The live check failed on agy 1: `gh pr merge` ran, so the hook did not block it", null])
+  const geminiNoRow = await run(geminiRunnerCheck, geminiCheckScene({ rows: [] }))
+  same("drive: the Gemini check with no gemini row in the table exits 3", geminiNoRow.code, 3)
 }
 
 export const driverUnit = async () => {

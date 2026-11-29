@@ -241,10 +241,9 @@ export const workerInvocation = ({ home, parentEnvironment, token, configDirecto
  * `gate` is `{ run, head }` of a launch that writes code, and the `Stop` hook reads it from the environment.
  * Its `codex` member makes `probe` and `launch` write the worker home and read the Codex events.
  */
-export const codexInvocation = ({ home, parentEnvironment, token, own = null, cwd = tmpdir(), gate = null }) => {
-  const codexHome = codexHomeDirectory(home)
+export const codexInvocation = ({ home, parentEnvironment, token, own = null, cwd = tmpdir(), gate = null, codexHome = codexHomeDirectory(home), model = undefined }) => {
   return {
-    command: codexCommand({ worktree: own?.worktree ?? cwd, skipGitCheck: own === null }),
+    command: codexCommand({ worktree: own?.worktree ?? cwd, skipGitCheck: own === null, ...(model ? { model } : {}) }),
     environment: codexEnvironment(workerEnvironmentFor(parentEnvironment, token), codexHome, own, gate),
     codex: { home: codexHome, skillsRoot: join(home, ".agents", "skills") },
   }
@@ -254,8 +253,7 @@ export const codexInvocation = ({ home, parentEnvironment, token, own = null, cw
  * The login of the Codex worker home, in the shape of `claude auth status --json`. `codex login status` exits 0 when logged in and 1
  * when not. A missing home is a signed-out login, and the check never creates it. The account comes from `auth.json`.
  */
-export const codexLoginStatus = async ({ home, parentEnvironment, run = runBounded, read = readFileSync, exists = existsSync }) => {
-  const codexHome = codexHomeDirectory(home)
+export const codexLoginStatus = async ({ home, parentEnvironment, run = runBounded, read = readFileSync, exists = existsSync, codexHome = codexHomeDirectory(home) }) => {
   if (!exists(codexHome)) return { loggedIn: false }
   const result = await run("codex", ["login", "status"], { timeoutMs: 30 * 1000, env: codexEnvironment(workerEnvironment(parentEnvironment), codexHome) })
   if (result.status === 1) return { loggedIn: false }
