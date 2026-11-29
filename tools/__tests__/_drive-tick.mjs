@@ -25,7 +25,6 @@ const RESETS_AT = Math.floor((NOW + 3.5 * 24 * 3600 * 1000) / 1000)
 const REPOSITORY = "thomasluizon/orbit-tickets"
 const HEAD = "a".repeat(40)
 const NEXT_HEAD = "b".repeat(40)
-const APP = 1768019
 const SNAPSHOT = join(root, "drive-tick-snapshot.json")
 
 const iso = (offsetMs) => new Date(NOW + offsetMs).toISOString()
@@ -34,17 +33,17 @@ const MINUTE = 60 * 1000
 const comment = (kind, text, offset = -3600 * 1000, extra = {}) => ({ id: `C${Math.abs(offset)}${text.length}`, url: `https://example.test/C${Math.abs(offset)}${text.length}`, author: "thomasluizon", body: kind ? marked(kind, text) : text, createdAt: iso(offset), kind, ...extra })
 
 const check = (name, conclusion = "SUCCESS", extra = {}) => ({ __typename: "CheckRun", databaseId: 11, name, status: "COMPLETED", conclusion, startedAt: iso(-3600 * 1000), detailsUrl: "https://github.com/thomasluizon/orbit-ui-mobile/actions/runs/9001/job/11", checkSuite: { app: { databaseId: 15368 } }, ...extra })
-const approvalCheck = () => check("pullfrog-approval", "SUCCESS", { databaseId: 12, checkSuite: { app: { databaseId: APP } } })
 
 const review = (state, commit = HEAD, offset = -10 * MINUTE, extra = {}) => ({ state, commit, submittedAt: iso(offset), body: "", author: "pullfrog", blocking: [], ...extra })
 
 const pull = (number, extra = {}) => ({
   number, state: "OPEN", draft: false, author: "thomasluizon", labels: [], headRef: `chore/ticket-7-${number}`, headSha: HEAD, baseRef: "main", baseSha: "c".repeat(40), mergeState: "CLEAN", behindBy: 0,
   body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", tracks: 7, ticketRepository: REPOSITORY, changedFiles: 3, files: ["tools/README.md"], commitMessages: ["fix(tools): a change"], commits: [{ sha: HEAD, parents: 1 }], mergeCommit: null,
-  checks: [check("Unit Tests"), approvalCheck()], checksComplete: true, requiredChecks: [{ context: "Unit Tests", appId: 15368 }], reviews: [review("APPROVED")], threads: [], threadsComplete: true,
+  checks: [check("Unit Tests")], checksComplete: true, requiredChecks: [{ context: "Unit Tests", appId: 15368 }], reviews: [review("APPROVED")], threads: [], threadsComplete: true,
   comments: [comment("ticket", "Ticket"), comment("request", PLAIN, -20 * MINUTE)], ...extra,
 })
 const PLAIN = "@pullfrog review"
+const INCREMENTAL = "@pullfrog review the new commits since your last review"
 /** The record of the one rerun that comes before a launch. The run of `check` is 9001. */
 const RERAN = comment("record", "driver rerun 9001")
 
@@ -571,7 +570,7 @@ const usageLimitCases = async () => {
   mirrorStop.env.github.pullfrogRuns = async (key) => { if (key === "ui") { await new Promise((resolve) => setTimeout(resolve, 200)); return [] } return mirrorList(key) }
   await mirrorStop.run()
   same("drive: a limit that the second repository plan finds while the first plan runs starts no worker and adds no launch comment", [only(mirrorStop.calls, "createTicket").length, mirrorStop.launched.length, only(mirrorStop.calls, "comment").filter((entry) => entry[1] === "tickets").length], [1, 0, 0])
-  const sameRepository = scenario({ tickets: [ticket(7), ticket(8)], pulls: { ui: [pull(30, { reviews: [] }), pull(32, { reviews: [], checks: [check("Unit Tests", "FAILURE"), approvalCheck()], comments: [comment("ticket", "T"), RERAN], headRef: "chore/ticket-7-32" })] }, runs: [run], routes: [["--log-failed", logLine]] })
+  const sameRepository = scenario({ tickets: [ticket(7), ticket(8)], pulls: { ui: [pull(30, { reviews: [] }), pull(32, { reviews: [], checks: [check("Unit Tests", "FAILURE")], comments: [comment("ticket", "T"), RERAN], headRef: "chore/ticket-7-32" })] }, runs: [run], routes: [["--log-failed", logLine]] })
   sameRepository.env.planWindowMs = 20
   sameRepository.env.github.readFailedSteps = async () => { await new Promise((resolve) => setTimeout(resolve, 200)); return ["Unit tests"] }
   await sameRepository.run()
@@ -772,7 +771,7 @@ const resumeCases = async () => {
   await newest.run()
   same("drive: the newest session of the branch resumes", argsOf(newest), ["--resume", "sess-2"])
 
-  const ci = scenario({ tickets: [ticket(7, { comments: [saved()] })], pulls: { ui: [pull(30, { headRef: branch, checks: [check("Unit Tests", "FAILURE"), approvalCheck()], comments: [comment("ticket", "T"), RERAN] })] } })
+  const ci = scenario({ tickets: [ticket(7, { comments: [saved()] })], pulls: { ui: [pull(30, { headRef: branch, checks: [check("Unit Tests", "FAILURE")], comments: [comment("ticket", "T"), RERAN] })] } })
   await ci.run()
   same("drive: a ci-fix launch resumes the session too", [ci.launched.length, argsOf(ci), /## This order \(ci-fix, resumed\)/.test(orderText(ci))], [1, ["--resume", "sess-1"], true])
   const build = scenario({ tickets: [ticket(7, { comments: [saved({ branch: "chore/ticket-7" })] })] })
@@ -1004,7 +1003,7 @@ const reviewCases = async () => {
     await scene.run()
     return commentsOf(scene.calls, 30).map((text) => text.split("\n")[1])
   }
-  same("drive: a pull request with a fix launch gets the whole-diff request", await owed("fix", {}, true), [`${PLAIN} whole diff`])
+  same("drive: a pull request with a fix launch and an approval at the head gets one whole-diff request", await owed("fix", {}, true), [`${PLAIN} whole diff`])
   same("drive: a pull request with 31 changed files gets the whole-diff request", await owed("files", { changedFiles: 31 }), [`${PLAIN} whole diff`])
   same("drive: a pull request that changes package-lock.json gets the whole-diff request", await owed("lock", { files: ["package-lock.json"] }), [`${PLAIN} whole diff`])
   same("drive: a pull request that changes Cargo.lock gets the whole-diff request", await owed("cargo", { files: ["apps/desktop/src-tauri/Cargo.lock"] }), [`${PLAIN} whole diff`])
@@ -1043,15 +1042,15 @@ const reviewOnceCases = async () => {
   same("drive: a clean merge of the base that keeps the diff of the approval asks for no review and merges", [commentsOf(sameDiff.calls, 30).length, only(sameDiff.calls, "merge").length, skipLines(sameDiff).map((line) => line.slice(line.indexOf("ui#30")))], [0, 1, ["ui#30 review skip (same diff)"]])
   const changed = merged([diffOf("111", 10, "new"), diffOf("222", 10, "other")])
   await changed.run()
-  same("drive: a merge of the base that changes the diff of the approval asks for a new review", [commentsOf(changed.calls, 30).map((text) => text.split("\n")[1]), only(changed.calls, "merge").length, skipLines(changed).length], [[PLAIN], 0, 0])
+  same("drive: a merge of the base that changes the diff of the approval asks for a new review", [commentsOf(changed.calls, 30).map((text) => text.split("\n")[1]), only(changed.calls, "merge").length, skipLines(changed).length], [[INCREMENTAL], 0, 0])
   // A change that moves inside a file keeps its text and its context lines differ; a binary file that changes keeps its marker line and its payload differs.
   const placed = (context, blob, payload) => `diff --git a/x.txt b/x.txt\nindex ${blob}..${blob}1 100644\n--- a/x.txt\n+++ b/x.txt\n@@ -1,7 +1,8 @@\n ${context}\n+setup()\n ${context}\ndiff --git a/img.bin b/img.bin\nindex ${blob}..${blob}2 100644\nGIT binary patch\nliteral 4\n${payload}\n`
   const moved = merged([placed("line9", "111", "v1"), placed("line19", "222", "v1")])
   await moved.run()
-  same("drive: a change that moves inside a file does not carry the approval", [commentsOf(moved.calls, 30).map((text) => text.split("\n")[1]), only(moved.calls, "merge").length, skipLines(moved).length], [[PLAIN], 0, 0])
+  same("drive: a change that moves inside a file does not carry the approval", [commentsOf(moved.calls, 30).map((text) => text.split("\n")[1]), only(moved.calls, "merge").length, skipLines(moved).length], [[INCREMENTAL], 0, 0])
   const rebinary = merged([placed("line9", "111", "v1"), placed("line9", "222", "v2")])
   await rebinary.run()
-  same("drive: a binary file with other content does not carry the approval", [commentsOf(rebinary.calls, 30).map((text) => text.split("\n")[1]), only(rebinary.calls, "merge").length], [[PLAIN], 0])
+  same("drive: a binary file with other content does not carry the approval", [commentsOf(rebinary.calls, 30).map((text) => text.split("\n")[1]), only(rebinary.calls, "merge").length], [[INCREMENTAL], 0])
   const rebased = merged([placed("line9", "111", "v1"), placed("line9", "222", "v1")])
   await rebased.run()
   same("drive: the same change with other blob ids carries the approval", [commentsOf(rebased.calls, 30).length, only(rebased.calls, "merge").length], [0, 1])
@@ -1059,7 +1058,7 @@ const reviewOnceCases = async () => {
   same("drive: the own diff is read with the context lines and the binary content", [diffCalls.length > 0, diffCalls.every((call) => call.includes("--binary") && !call.includes("-U0"))], [true, true])
   const unknown = merged(["", ""])
   await unknown.run()
-  same("drive: a diff that git cannot show carries no approval", [commentsOf(unknown.calls, 30).map((text) => text.split("\n")[1]), only(unknown.calls, "merge").length], [[PLAIN], 0])
+  same("drive: a diff that git cannot show carries no approval", [commentsOf(unknown.calls, 30).map((text) => text.split("\n")[1]), only(unknown.calls, "merge").length], [[INCREMENTAL], 0])
   const wholeCarried = merged([diffOf("111", 10, "new"), diffOf("222", 42, "new")], { changedFiles: 40, reviews: [review("APPROVED", HEAD, -40 * MINUTE, { body: "Whole diff: clean" })], comments: [comment("ticket", "T"), comment("request", `${PLAIN} whole diff`, -50 * MINUTE)] })
   await wholeCarried.run()
   same("drive: a whole-diff approval carries to a head with the same diff", [commentsOf(wholeCarried.calls, 30).length, only(wholeCarried.calls, "merge").length], [0, 1])
@@ -1086,56 +1085,32 @@ const reviewOnceCases = async () => {
   const fixLaunch = comment("launch", JSON.stringify({ kind: "fix", part: null, branch: "chore/ticket-7-30" }))
   const fixRound = scenario({ tickets: [ticket(7, { comments: [fixLaunch] })], pulls: { ui: [pull(30, { reviews: [], comments: [comment("ticket", "T")] })] } })
   await fixRound.run()
-  same("drive: the first request at the head of a fix round is one whole-diff request", commentsOf(fixRound.calls, 30).map((text) => text.split("\n")[1]), [`${PLAIN} whole diff`])
+  same("drive: a fix launch with no Pullfrog review yet gets the plain request", commentsOf(fixRound.calls, 30).map((text) => text.split("\n")[1]), [PLAIN])
+  const OLD_HEAD = "e".repeat(40)
+  const blockingBefore = review(CHANGES_REQUESTED, OLD_HEAD, -60 * MINUTE, { blocking: [{ path: "a", line: 1, body: "BLOCKING: x" }] })
+  const fixPush = (extra = {}) => scenario({ tickets: [ticket(7, { comments: [fixLaunch] })], pulls: { ui: [pull(30, { commits: [{ sha: OLD_HEAD, parents: 1 }, { sha: HEAD, parents: 1 }], reviews: [blockingBefore], comments: [comment("ticket", "T")], ...extra })] } })
+  const afterFix = fixPush()
+  await afterFix.run()
+  same("drive: the first request at a new head after a fix launch is the incremental request, never the whole-diff request", commentsOf(afterFix.calls, 30).map((text) => text.split("\n")[1]), [INCREMENTAL])
+  const unanswered = fixPush({ comments: [comment("ticket", "T"), comment("request", INCREMENTAL, -31 * MINUTE)] })
+  await unanswered.run()
+  same("drive: an incremental request that no run answered gets one incremental re-request", commentsOf(unanswered.calls, 30).map((text) => text.split("\n")[1]), [INCREMENTAL])
+  const incrementalAnswered = fixPush({ comments: [comment("ticket", "T"), comment("request", INCREMENTAL, -10 * MINUTE)], reviews: [blockingBefore, review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "a", line: 2, body: "BLOCKING: y" }] })] })
+  await incrementalAnswered.run()
+  same("drive: an incremental pass that requests changes gets a fix order and no request", [commentsOf(incrementalAnswered.calls, 30).length, incrementalAnswered.launched.length], [0, 1])
+  const incrementalApproved = fixPush({ comments: [comment("ticket", "T"), comment("request", INCREMENTAL, -10 * MINUTE)], reviews: [blockingBefore, review("APPROVED", HEAD, -5 * MINUTE)] })
+  await incrementalApproved.run()
+  same("drive: an incremental pass that approves after a fix launch gets exactly one whole-diff request and no merge", [commentsOf(incrementalApproved.calls, 30).map((text) => text.split("\n")[1]), only(incrementalApproved.calls, "merge").length], [[`${PLAIN} whole diff`], 0])
   const fixAnswered = scenario({ tickets: [ticket(7, { comments: [fixLaunch] })], pulls: { ui: [pull(30, { reviews: [review("APPROVED", HEAD, -5 * MINUTE, { body: "> Whole diff: clean" })], comments: [comment("ticket", "T"), comment("request", `${PLAIN} whole diff`, -10 * MINUTE)] })] } })
   await fixAnswered.run()
   same("drive: the whole-diff review of a fix round answers it with no second request and merges", [commentsOf(fixAnswered.calls, 30).length, only(fixAnswered.calls, "merge").length], [0, 1])
 }
 
-/** The recorded state of ui#2522: approved before a clean base merge made the head, and the head has no pullfrog-approval check run. */
+/** The recorded state of ui#2522: approved before a clean base merge made the head. */
 const RECORDED_APPROVED = "3".repeat(40)
 const RECORDED_HEAD = "9".repeat(40)
 const withoutApprovalCheck = (extra = {}) => pull(30, { headSha: RECORDED_HEAD, commits: [{ sha: RECORDED_APPROVED, parents: 2 }, { sha: RECORDED_HEAD, parents: 2 }], checks: [check("Unit Tests")], mergeState: "BLOCKED", reviews: [review("APPROVED", RECORDED_APPROVED, -40 * MINUTE)], comments: [comment("ticket", "T"), comment("request", PLAIN, -60 * MINUTE)], ...extra })
 const runOf = (status, startedAgo, endedAgo = startedAgo) => ({ databaseId: 77, displayTitle: "Respond to mention on #7 [x]", status, conclusion: status === "completed" ? "success" : null, createdAt: iso(-startedAgo * MINUTE), updatedAt: iso(-endedAgo * MINUTE) })
-const checkRecord = (head, offset) => comment("record", `driver check request ${head}`, offset)
-
-const checkOnlyCases = async () => {
-  const run = async (extra, runs = []) => {
-    const scene = scenario({ tickets: [ticket(7)], runs, gitRoutes: [["--remerge-diff", ""]], pulls: { ui: [withoutApprovalCheck(extra)] } })
-    await scene.run()
-    return scene
-  }
-  const texts = (scene) => commentsOf(scene.calls, 30).map((text) => text.split("\n").slice(0, 2).join("|"))
-  const request = marked("request", PLAIN).split("\n").join("|")
-  const asked = [request, marked("record", `driver check request ${RECORDED_HEAD}`).split("\n").join("|")]
-  const first = await run({})
-  same("drive: an approval before a clean base merge and no approval check gets one plain request", [texts(first), only(first.calls, "merge").length], [[request], 0])
-  const flight = await run({}, [runOf("in_progress", 1, 0)])
-  same("drive: the same state with a Pullfrog run in flight gets no request", [commentsOf(flight.calls, 30).length, only(flight.calls, "merge").length], [0, 0])
-  // GitHub names the current head as the commit of an older review, so the review looks satisfied while the check is absent.
-  const sameCommit = await run({ reviews: [review("APPROVED", RECORDED_HEAD, -40 * MINUTE)] })
-  same("drive: an approval that GitHub reports at the head with no approval check gets one plain request and its record", [texts(sameCommit), only(sameCommit.calls, "merge").length], [asked, 0])
-  const settling = await run({ reviews: [review("APPROVED", RECORDED_HEAD, -40 * MINUTE)] }, [runOf("completed", 6, 3)])
-  same("drive: a run that ended 3 minutes ago gets no request yet", commentsOf(settling.calls, 30).length, 0)
-  const waiting = await run({ reviews: [review("APPROVED", RECORDED_HEAD, -40 * MINUTE)], comments: [comment("ticket", "T"), checkRecord(RECORDED_HEAD, -10 * MINUTE)] })
-  same("drive: a check request younger than 30 minutes with no run waits", commentsOf(waiting.calls, 30).length, 0)
-  const again = await run({ reviews: [review("APPROVED", RECORDED_HEAD, -40 * MINUTE)], comments: [comment("ticket", "T"), checkRecord(RECORDED_HEAD, -31 * MINUTE)] })
-  same("drive: 30 minutes after the first check request with no run gives one re-request", texts(again), asked)
-  const afterRun = await run({ reviews: [review("APPROVED", RECORDED_HEAD, -80 * MINUTE)], comments: [comment("ticket", "T"), checkRecord(RECORDED_HEAD, -50 * MINUTE)] }, [runOf("completed", 45, 20)])
-  same("drive: 15 minutes after the run of the first check request ended gives one re-request", texts(afterRun), asked)
-  const owner = await run({ reviews: [review("APPROVED", RECORDED_HEAD, -90 * MINUTE)], comments: [comment("ticket", "T"), checkRecord(RECORDED_HEAD, -80 * MINUTE), checkRecord(RECORDED_HEAD, -40 * MINUTE)] })
-  same("drive: a second miss at the same head parks the ticket and sends no request", [commentsOf(owner.calls, 30).filter((text) => text.includes("request")).length, parkWrites(owner)], [0, PARKED_ONCE])
-  const other = await run({ reviews: [review("APPROVED", RECORDED_HEAD, -40 * MINUTE)], comments: [comment("ticket", "T"), checkRecord("8".repeat(40), -80 * MINUTE), checkRecord("8".repeat(40), -40 * MINUTE)] })
-  same("drive: the check requests of an older head do not count against a new head", texts(other), asked)
-  const unchecked = pull(30, { headSha: RECORDED_HEAD, mergeState: "BLOCKED", checks: [check("Unit Tests")], reviews: [review("APPROVED", RECORDED_HEAD, -40 * MINUTE)], comments: [comment("ticket", "T")] })
-  const stale = scenario({ tickets: [ticket(7)], pulls: { ui: [unchecked] } })
-  await stale.run()
-  same("drive: a head with no approval check gets the check request and no branch update", [only(stale.calls, "updateBranch").length, texts(stale)], [0, asked])
-  const red = await run({ checks: [check("Unit Tests", "FAILURE")] })
-  same("drive: a red check gets no check-only request", commentsOf(red.calls, 30).filter((text) => text.includes("request")).length, 0)
-  const labelled = await run({ labels: [OWNER_LABEL], reviews: [review("APPROVED", RECORDED_HEAD, -40 * MINUTE)] })
-  same("drive: a needs:owner pull request gets no check-only request", commentsOf(labelled.calls, 30).length, 0)
-}
 
 const heldPullCases = async () => {
   const held = async ({ extra = {}, runs = [runOf("in_progress", 1, 0)], tickets = [ticket(7)], sleeping = false } = {}) => {
@@ -1154,7 +1129,7 @@ const heldPullCases = async () => {
   same("drive: while sleep is on, a pull request whose ladder ended holds no sleep item", replanAsleep.messages.filter((line) => line.includes("sleep held")).length, 0)
   const parked = await held({ runs: [], tickets: [ticket(7, { labels: ["repo:ui", "Improvement", "parked"], comments: opusSpent })], extra: blocking })
   same("drive: a parked pull request gets no launch and writes nothing", [parked.launched.length, only(parked.calls, "comment").length, only(parked.calls, "notify").length], [0, 0, 0])
-  const merging = await held({ runs: [], extra: { checks: [check("Unit Tests"), approvalCheck()], mergeState: "CLEAN", reviews: [review("APPROVED", RECORDED_HEAD, -40 * MINUTE)] } })
+  const merging = await held({ runs: [], extra: { checks: [check("Unit Tests")], mergeState: "CLEAN", reviews: [review("APPROVED", RECORDED_HEAD, -40 * MINUTE)] } })
   same("drive: a pull request that meets the bar merges once", only(merging.calls, "merge").length, 1)
 }
 
@@ -1196,7 +1171,7 @@ const mergeCases = async () => {
   await fails("an unresolved thread", { threads: [{ id: "t", resolved: false, author: "someone" }] })
   await fails("a merge state that is not CLEAN", { mergeState: "BLOCKED" })
   await fails("a missing required check", { requiredChecks: [{ context: "Unit Tests", appId: 15368 }, { context: "Lint", appId: 15368 }] })
-  await fails("a check of the wrong app", { checks: [check("Unit Tests"), check("pullfrog-approval", "SUCCESS", { checkSuite: { app: { databaseId: 1 } } })] })
+  await fails("a check of the wrong app", { checks: [check("Unit Tests", "SUCCESS", { checkSuite: { app: { databaseId: 1 } } })] })
   await fails("a needs:owner label on the pull request", { labels: [OWNER_LABEL] })
   await fails("a needs:owner label on the ticket", {}, { labels: ["repo:ui", OWNER_LABEL] })
   const stale = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [review("APPROVED", "e".repeat(40))] })] } })
@@ -1214,7 +1189,7 @@ const mergeCases = async () => {
   const majorDryTick = await majorDry.run()
   same("drive: a dry run names the park with its reason and writes nothing", [majorDryTick.lines.filter((line) => line.startsWith("pull ui#30:")), parkWrites(majorDry, 30)], [["pull ui#30: park: Dependabot pull request ui#30 is a major update"], [[], 0, 0, 0]])
 
-  const red = scenario({ tickets: [ticket(7, { labels: ["repo:ui", OWNER_LABEL] })], pulls: { ui: [pull(30, { labels: [OWNER_LABEL], checks: [check("Unit Tests", "FAILURE"), approvalCheck()], comments: [comment("ticket", "T"), RERAN] })] } })
+  const red = scenario({ tickets: [ticket(7, { labels: ["repo:ui", OWNER_LABEL] })], pulls: { ui: [pull(30, { labels: [OWNER_LABEL], checks: [check("Unit Tests", "FAILURE")], comments: [comment("ticket", "T"), RERAN] })] } })
   await red.run()
   same("drive: a needs:owner pull request with a red check gets a ci-fix order and no merge", [red.launched.length, only(red.calls, "merge").length, /ci-fix/.test(orderText(red))], [1, 0, true])
   const blocked = scenario({ tickets: [ticket(7, { labels: ["repo:ui", OWNER_LABEL] })], pulls: { ui: [pull(30, { labels: [OWNER_LABEL], reviews: [review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "a", line: 1, body: "BLOCKING: x" }] })] })] } })
@@ -1228,7 +1203,7 @@ const mergeCases = async () => {
   const doubledParts = [comment(null, "Part 1 of 2: first\n", -7200 * 1000), comment(null, "Part 2 of 2: second\nBODY-OF-SECOND\n", -7100 * 1000), comment(null, "Part 2 of 2: second again\nBODY-OF-AGAIN\n", -7000 * 1000)]
   const partPull = (extra) => pull(30, { headRef: "chore/ticket-7-part-2", ...extra })
   const orderKinds = {
-    "ci-fix": partPull({ checks: [check("Unit Tests", "FAILURE"), approvalCheck()], comments: [comment("ticket", "T"), RERAN] }),
+    "ci-fix": partPull({ checks: [check("Unit Tests", "FAILURE")], comments: [comment("ticket", "T"), RERAN] }),
     fix: partPull({ reviews: [review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "a", line: 1, body: "BLOCKING: x" }] })] }),
     "merge-forward": partPull({ mergeState: "DIRTY" }),
   }
@@ -1319,7 +1294,7 @@ const mainLog = (commits) => ["log --since=", (args) => {
 /** A merge candidate whose base moved after the CI of its head started. The CI of the fixture head started 60 minutes before NOW. */
 const staleBaseCases = async () => {
   const drive = "tools/drive.mjs"
-  const staleScene = (commits, files, extra = {}) => scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { files, checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 }), approvalCheck()], ...extra })] }, gitRoutes: [mainLog(commits)], routes: [["--json headRefOid", `${NEXT_HEAD}\n`]] })
+  const staleScene = (commits, files, extra = {}) => scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { files, checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })], ...extra })] }, gitRoutes: [mainLog(commits)], routes: [["--json headRefOid", `${NEXT_HEAD}\n`]] })
   const outcome = (scene) => [only(scene.calls, "updateBranch"), only(scene.calls, "merge").map((entry) => entry[2])]
   const shared = staleScene([{ at: -30 * MINUTE, files: [drive] }], [drive])
   await shared.run()
@@ -1345,7 +1320,7 @@ const staleBaseCases = async () => {
   // The fake git answers the file list by head, so the two heads differ.
   const SECOND_HEAD = "e".repeat(40)
   const pair = (second, extra = {}) => scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { files: [drive], checks: lintChecks }), pull(31, { files: second, checks: lintChecks, headSha: SECOND_HEAD, commits: [{ sha: SECOND_HEAD, parents: 1 }], reviews: [review("APPROVED", SECOND_HEAD)], ...extra })] }, routes: [["--json headRefOid", `${NEXT_HEAD}\n`]] })
-  const lintChecks = [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 }), approvalCheck()]
+  const lintChecks = [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })]
   const twice = pair([drive])
   await twice.run()
   same("drive: two pull requests of one tick that change one code path merge the first and update the second", [only(twice.calls, "merge").map((entry) => entry[2]), only(twice.calls, "updateBranch")], [[30], [["updateBranch", "ui", 31]]])
@@ -1360,9 +1335,9 @@ const staleBaseCases = async () => {
 }
 
 const ciCases = async () => {
-  const failing = (extra = {}) => pull(30, { checks: [check("Unit Tests", "FAILURE", extra), approvalCheck()] })
+  const failing = (extra = {}) => pull(30, { checks: [check("Unit Tests", "FAILURE", extra)] })
   const run = async (steps, routes = [], name = "Unit Tests", rerun = false) => {
-    const scene = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check(name, "FAILURE"), approvalCheck()], comments: [comment("ticket", "T"), ...(rerun ? [RERAN] : [])] })] }, failedSteps: steps, routes })
+    const scene = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check(name, "FAILURE")], comments: [comment("ticket", "T"), ...(rerun ? [RERAN] : [])] })] }, failedSteps: steps, routes })
     await scene.run()
     return scene
   }
@@ -1387,7 +1362,7 @@ const ciCases = async () => {
   T("drive: a checkout that fails after the rerun gets a ci-fix order whose lines end at the last error of the job", stuck.launched.length === 1 && /exit code 128/.test(orderText(stuck)) && !/Cleaning up orphan processes/.test(orderText(stuck)), orderText(stuck))
 
   const inJob = (name, jobId) => check(name, "FAILURE", { databaseId: jobId, detailsUrl: `https://github.com/thomasluizon/orbit-ui-mobile/actions/runs/9001/job/${jobId}` })
-  const two = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [inJob("Build", 21), inJob("Lint", 22), approvalCheck()], comments: [comment("ticket", "T")] })] }, failedSteps: ["Run tests"], routes: [["actions/jobs/21/logs", "the build broke\n##[error]build\npost step\n"], ["actions/jobs/22/logs", "the lint broke\n##[error]lint\npost step\n"]] })
+  const two = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [inJob("Build", 21), inJob("Lint", 22)], comments: [comment("ticket", "T")] })] }, failedSteps: ["Run tests"], routes: [["actions/jobs/21/logs", "the build broke\n##[error]build\npost step\n"], ["actions/jobs/22/logs", "the lint broke\n##[error]lint\npost step\n"]] })
   await two.run()
   same("drive: each flake record of one run holds the lines of its own job, up to its last error", suspects(two).map((text) => text.split("\n").slice(1)), [["driver flake-suspect 9001 Build", "the build broke", "##[error]build"], ["driver flake-suspect 9001 Lint", "the lint broke", "##[error]lint"]])
   const conflict = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { mergeState: "DIRTY" })] } })
@@ -1399,7 +1374,7 @@ const ciCases = async () => {
 const gateCheckCases = async () => {
   const failedRun = async (jobs, comments = []) => {
     const checks = jobs.map(([name], index) => check(name, "FAILURE", { databaseId: 21 + index }))
-    const scene = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [...checks, approvalCheck()], comments: [comment("ticket", "T"), ...comments] })] }, failedSteps: (jobId) => [jobs[jobId - 21][1]] })
+    const scene = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [...checks], comments: [comment("ticket", "T"), ...comments] })] }, failedSteps: (jobId) => [jobs[jobId - 21][1]] })
     await scene.run()
     return scene
   }
@@ -1767,7 +1742,7 @@ const healthBarCases = async () => {
     scene.env.github.merge = async () => { throw new Error(REFUSED_MERGE) }
     return scene
   }
-  const red = approved(32, -200 * MINUTE, { checks: [check("Unit Tests", "FAILURE"), approvalCheck()] })
+  const red = approved(32, -200 * MINUTE, { checks: [check("Unit Tests", "FAILURE")] })
   const unapproved = pull(33, { reviews: [] })
   const waiting = refusing([approved(31, -40 * MINUTE), approved(30, -90 * MINUTE), red, unapproved])
   await waiting.run()
@@ -2021,7 +1996,7 @@ const classCases = async () => {
   const fix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [finding] })] } })
   await fix.run()
   T("drive: the fix order for one finding tells the worker to fix the whole class, search the tree, list each path and add a failing test", fix.launched.length === 1 && CLASS_WORDS.every((words) => words.test(orderText(fix))))
-  const red = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Unit Tests", "FAILURE"), approvalCheck()], comments: [comment("ticket", "T"), RERAN] })] } })
+  const red = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Unit Tests", "FAILURE")], comments: [comment("ticket", "T"), RERAN] })] } })
   await red.run()
   T("drive: the ci-fix order for one failed check holds the same class rule", red.launched.length === 1 && CLASS_WORDS.every((words) => words.test(orderText(red))))
 }
@@ -2041,7 +2016,7 @@ const baseMergeCases = async () => {
     })
     return scene
   }
-  const build = [check("Build", "FAILURE"), approvalCheck()]
+  const build = [check("Build", "FAILURE")]
   const capped = (branch) => [launch("fix", branch), launch("ci-fix", branch)]
 
   // landing#150: Build is red after the merge of 8dbc88950, and the branch had used its two fix launches.
@@ -2061,7 +2036,7 @@ const baseMergeCases = async () => {
     await again.run()
     same(`drive: with the cap spent and ${label}, the base-merge ci-fix gives [launches, label writes]`, [again.launched.length, only(again.calls, "editLabels").length], expected)
   }
-  const own = scenario({ tickets: [ticket(7, { comments: capped("chore/ticket-7-30") })], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-30", headSha: UI_2528.merge, commits: [{ sha: UI_2528.green, parents: 1, checkState: "FAILURE" }, { sha: UI_2528.merge, parents: 2, checkState: "FAILURE" }], reviews: [], checks: [check("Unit Tests", "FAILURE"), approvalCheck()], comments: [comment("ticket", "T"), RERAN] })] }, gitRoutes: [["--remerge-diff", ""], ["log --no-merges", "3f4e5d6c7 a base commit\n"]] })
+  const own = scenario({ tickets: [ticket(7, { comments: capped("chore/ticket-7-30") })], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-30", headSha: UI_2528.merge, commits: [{ sha: UI_2528.green, parents: 1, checkState: "FAILURE" }, { sha: UI_2528.merge, parents: 2, checkState: "FAILURE" }], reviews: [], checks: [check("Unit Tests", "FAILURE")], comments: [comment("ticket", "T"), RERAN] })] }, gitRoutes: [["--remerge-diff", ""], ["log --no-merges", "3f4e5d6c7 a base commit\n"]] })
   await own.run()
   same("drive: a clean merge on top of a red commit is the fault of the change, so the cap holds and the Opus launch runs", [own.launched.length, own.launched[0]?.invocation.model, only(own.calls, "editLabels").length], [1, "claude-opus-5-5", 0])
   const fix = scenario({ tickets: [ticket(7, { comments: capped("chore/ticket-7-30") })], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-30", headSha: UI_2528.merge, commits: [{ sha: UI_2528.green, parents: 1, checkState: "SUCCESS" }, { sha: UI_2528.merge, parents: 2, checkState: "SUCCESS" }], reviews: [review(CHANGES_REQUESTED, UI_2528.merge, -5 * MINUTE, { blocking: [{ path: "a", line: 1, body: "BLOCKING: x" }] })] })] }, gitRoutes: [["--remerge-diff", ""]] })
@@ -2069,18 +2044,18 @@ const baseMergeCases = async () => {
   same("drive: a review finding on a clean merge head is still counted against the cap, so the Opus launch runs", [fix.launched.length, fix.launched[0]?.invocation.model, only(fix.calls, "editLabels").length], [1, "claude-opus-5-5", 0])
 
   // ui#2528: Tool Tests is red only on github-auth at the clean merge 11b42534c.
-  const toolTests = (extra) => merged(UI_2528, "ui", { checks: [check("Tool Tests", "FAILURE"), approvalCheck()], tickets: [ticket(7, { comments: capped("chore/ticket-7-30") })], routes: [["actions/jobs/11/logs", "not ok github-auth: the token cache expired before the read\n"]], steps: ["Run tool tests"], ...extra })
+  const toolTests = (extra) => merged(UI_2528, "ui", { checks: [check("Tool Tests", "FAILURE")], tickets: [ticket(7, { comments: capped("chore/ticket-7-30") })], routes: [["actions/jobs/11/logs", "not ok github-auth: the token cache expired before the read\n"]], steps: ["Run tool tests"], ...extra })
   const first = toolTests({ comments: [comment("ticket", "T")] })
   await first.run()
   same("drive: ui#2528, Tool Tests red at the clean merge, gets one rerun of the run before any launch, no needs:owner", [only(first.calls, "rerunFailed"), first.launched.length, only(first.calls, "editLabels").length], [[["rerunFailed", "ui", "9001"]], 0, 0])
   const suspect = commentsOf(first.calls, 30).find((text) => text.includes("driver flake-suspect")) ?? ""
   T("drive: the rerun records the suspect check with its failed lines", suspect.includes("driver flake-suspect 9001 Tool Tests") && suspect.includes("github-auth"))
   const record = comment("record", suspect.split("\n").slice(1).join("\n"))
-  const flaky = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Tool Tests", "SUCCESS"), approvalCheck()], comments: [comment("ticket", "T"), RERAN, record] })] } })
+  const flaky = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Tool Tests", "SUCCESS")], comments: [comment("ticket", "T"), RERAN, record] })] } })
   await flaky.run()
   const filed = queued(flaky)[0]
   same("drive: a suspect check that passes on the rerun at the same head files one Bug ticket and records it", [filed?.title, filed?.labels, filed?.body.includes("github-auth"), commentsOf(flaky.calls, 30).filter((text) => text.includes("driver flake-filed 9001 Tool Tests")).length, flaky.launched.length, only(flaky.calls, "editLabels").length], ["Flaky check: Tool Tests", ["repo:ui", "Bug"], true, 1, 0, 0])
-  const filedOnce = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Tool Tests", "SUCCESS"), approvalCheck()], comments: [comment("ticket", "T"), RERAN, record, comment("record", "driver flake-filed 9001 Tool Tests")] })] } })
+  const filedOnce = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Tool Tests", "SUCCESS")], comments: [comment("ticket", "T"), RERAN, record, comment("record", "driver flake-filed 9001 Tool Tests")] })] } })
   await filedOnce.run()
   await flaky.run()
   same("drive: the same flake finding twice queues one finding and calls no createTicket", [queued(flaky).length, only(flaky.calls, "createTicket").length], [1, 0])
@@ -2090,7 +2065,7 @@ const baseMergeCases = async () => {
     ["an open ticket of the same check in another repository", { ...ticket(8), body: "Finding: flake api Tool Tests", repoKey: "api", labels: ["repo:api", "Bug"] }, 1],
   ]
   for (const [label, other, created] of flakeTable) {
-    const held = scenario({ tickets: [ticket(7), other], pulls: { ui: [pull(30, { checks: [check("Tool Tests", "SUCCESS"), approvalCheck()], comments: [comment("ticket", "T"), RERAN, record] })] } })
+    const held = scenario({ tickets: [ticket(7), other], pulls: { ui: [pull(30, { checks: [check("Tool Tests", "SUCCESS")], comments: [comment("ticket", "T"), RERAN, record] })] } })
     await held.run()
     same(`drive: ${label} gives [tickets filed, filed records]`, [queued(held).length, commentsOf(held.calls, 30).filter((text) => text.includes("driver flake-filed")).length], [created, 1])
   }
@@ -2099,21 +2074,21 @@ const baseMergeCases = async () => {
   same("drive: Tool Tests still red after the rerun at the clean merge gets a ci-fix order that the cap does not count", [only(stillRed.calls, "rerunFailed").length, stillRed.launched.length, only(stillRed.calls, "editLabels").length], [0, 1, 0])
   T("drive: that ci-fix order names the base commit of the merge", orderText(stillRed).includes(UI_2528.base))
   // A cancelled job never failed: it gets one rerun, no flake record, and so no flaky-check ticket when the rerun passes.
-  const cancelled = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Unit Tests", "CANCELLED"), approvalCheck()], comments: [comment("ticket", "T")] })] }, failedSteps: ["Run tests"], routes: [["actions/jobs/11/logs", "The operation was canceled.\n##[error]The operation was canceled.\n"]] })
+  const cancelled = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Unit Tests", "CANCELLED")], comments: [comment("ticket", "T")] })] }, failedSteps: ["Run tests"], routes: [["actions/jobs/11/logs", "The operation was canceled.\n##[error]The operation was canceled.\n"]] })
   await cancelled.run()
   const suspects = (scene) => commentsOf(scene.calls, 30).filter((text) => text.includes("driver flake-suspect"))
   same("drive: a cancelled Unit Tests job gets one rerun and no flake record", [only(cancelled.calls, "rerunFailed"), cancelled.launched.length, suspects(cancelled).length], [[["rerunFailed", "ui", "9001"]], 0, 0])
   const cancelledRecords = commentsOf(cancelled.calls, 30).filter((text) => text.startsWith("<!-- orbit-drive:record -->")).map((text) => comment("record", text.split("\n").slice(1).join("\n")))
-  const passedAfter = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Unit Tests", "SUCCESS"), approvalCheck()], comments: [comment("ticket", "T"), ...cancelledRecords] })] } })
+  const passedAfter = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Unit Tests", "SUCCESS")], comments: [comment("ticket", "T"), ...cancelledRecords] })] } })
   await passedAfter.run()
   same("drive: a cancelled job that passes on the rerun at the same head files no flaky-check ticket", [queued(passedAfter).length, only(passedAfter.calls, "rerunFailed").length], [0, 0])
-  const infra = merged(UI_2528, "ui", { checks: [check("Unit Tests", "FAILURE"), approvalCheck()], comments: [comment("ticket", "T")], steps: ["Set up job"] })
+  const infra = merged(UI_2528, "ui", { checks: [check("Unit Tests", "FAILURE")], comments: [comment("ticket", "T")], steps: ["Set up job"] })
   await infra.run()
   T("drive: a setup failure gets a rerun and no flake record", only(infra.calls, "rerunFailed").length === 1 && !commentsOf(infra.calls, 30).some((text) => text.includes("flake-suspect")))
 }
 
 const blockingClassCases = async () => {
-  const redUnit = [check("Unit Tests", "FAILURE"), approvalCheck()]
+  const redUnit = [check("Unit Tests", "FAILURE")]
   const dependabot = scenario({ tickets: [ticket(8)], pulls: { ui: [pull(30, { author: "dependabot", tracks: null, body: "Bumps x", checks: redUnit, comments: [comment("ticket", "T"), RERAN] })] } })
   await dependabot.run()
   same("drive: a Dependabot pull request with a red check parks the pull request and does not wedge the lane", [dependabot.launched.map((entry) => entry.worktree), parkWrites(dependabot, 30)], [["/r/orbit-worktrees/ui/chore-ticket-8"], PARKED_ONCE])
@@ -2127,10 +2102,9 @@ const blockingClassCases = async () => {
   await noOrder.run()
   same("drive: a Dependabot pull request with a BLOCKING review parks the pull request and gets no fix order", [noOrder.launched.length, parkWrites(noOrder, 30)], [0, PARKED_ONCE])
 
-  const redApproval = check("pullfrog-approval", "FAILURE", { databaseId: 12, checkSuite: { app: { databaseId: APP } } })
-  const commented = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [review("COMMENTED", HEAD, -5 * MINUTE, { body: "A verdict with no BLOCKING class." })], checks: [check("Unit Tests"), redApproval], mergeState: "BLOCKED" })] } })
+  const commented = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [review("COMMENTED", HEAD, -5 * MINUTE, { body: "A verdict with no BLOCKING class." })], checks: [check("Unit Tests")], mergeState: "BLOCKED" })] } })
   await commented.run()
-  same("drive: a COMMENTED review beside a red pullfrog-approval check gets no request, parks the ticket and gets no ci-fix order", [requestsOf(commented.calls, 30).length, parkWrites(commented), commented.launched.length], [0, PARKED_ONCE, 0])
+  same("drive: a COMMENTED review with no BLOCKING class gets no request, parks the ticket and gets no ci-fix order", [requestsOf(commented.calls, 30).length, parkWrites(commented), commented.launched.length], [0, PARKED_ONCE, 0])
 
   const merged = { number: 31, body: `Tracks ${REPOSITORY}#8\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: "chore/ticket-8" }
   const routes = [["--state merged", (args) => (args.join(" ").includes("#8\"") ? JSON.stringify([merged]) : "[]")]]
@@ -2169,8 +2143,8 @@ const blockingClassCases = async () => {
 
 /** A pull request with no open ticket gets no label, so its `needs-owner` report is the hold that the bar and the questions run read. */
 const reportHoldCases = async () => {
-  const redUnit = [check("Unit Tests", "FAILURE"), approvalCheck()]
-  const green = [check("Unit Tests"), approvalCheck()]
+  const redUnit = [check("Unit Tests", "FAILURE")]
+  const green = [check("Unit Tests")]
   const report = comment("needs-owner", "The check failed.", -90 * MINUTE)
   const answer = (offset, extra = {}) => comment("owner-answer", "Merge it.", offset, extra)
   const bumps = (checks, comments) => pull(30, { author: "dependabot", tracks: null, body: "Bumps x", checks, comments: [comment("ticket", "T"), RERAN, ...comments] })
@@ -2372,7 +2346,7 @@ const until = async (done) => {
 }
 
 /** A pull request whose required check failed after its one rerun, so the plan gives a ci-fix order. */
-const failing = (number, extra = {}) => pull(number, { checks: [check("Unit Tests", "FAILURE"), approvalCheck()], comments: [comment("ticket", "T"), RERAN], ...extra })
+const failing = (number, extra = {}) => pull(number, { checks: [check("Unit Tests", "FAILURE")], comments: [comment("ticket", "T"), RERAN], ...extra })
 const FAILED_LOG = { failedSteps: ["Unit tests"], routes: [["--log-failed", "AssertionError: expected 1 to be 2\n"]] }
 
 /** The launches of a scene in their order, each as its ticket number and order kind. */
@@ -2408,7 +2382,7 @@ const planSpeedCases = async () => {
   const draft = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { draft: true })] } })
   await draft.run()
   same("drive: a repository with only draft pull requests reads no run list", only(draft.calls, "pullfrogRuns").length, 0)
-  const twoChecks = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Unit Tests", "FAILURE"), check("Lint", "FAILURE", { databaseId: 13 }), approvalCheck()], comments: [comment("ticket", "T"), RERAN] })] }, failedSteps: ["Unit tests"], routes: [["actions/jobs/11/logs", "AssertionError: expected 1 to be 2\n"], ["actions/jobs/13/logs", "lint failed\n"]] })
+  const twoChecks = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Unit Tests", "FAILURE"), check("Lint", "FAILURE", { databaseId: 13 })], comments: [comment("ticket", "T"), RERAN] })] }, failedSteps: ["Unit tests"], routes: [["actions/jobs/11/logs", "AssertionError: expected 1 to be 2\n"], ["actions/jobs/13/logs", "lint failed\n"]] })
   await twoChecks.run()
   const jobReads = (id) => twoChecks.calls.filter((entry) => entry[0] === "gh" && entry[1].includes(`actions/jobs/${id}/logs`)).length
   same("drive: each failed job of one workflow run reads its own log once, never the run log", [jobReads(11), jobReads(13), twoChecks.calls.filter((entry) => entry[0] === "gh" && entry[1].includes("--log-failed")).length, twoChecks.launched.length], [1, 1, 0, 1])
@@ -3980,7 +3954,7 @@ const quietLogCases = async () => {
   const waits = waiting.messages.filter((line) => line.includes(" ticket#7 wait ("))
   same("drive: a ticket wait reason is logged once outside --dry-run", waits.length, 1)
 
-  const running = (extra = {}) => pull(30, { checks: [check("Unit Tests", "FAILURE"), check("Lint", null, { status: "IN_PROGRESS", conclusion: null, databaseId: 13, ...extra }), approvalCheck()] })
+  const running = (extra = {}) => pull(30, { checks: [check("Unit Tests", "FAILURE"), check("Lint", null, { status: "IN_PROGRESS", conclusion: null, databaseId: 13, ...extra })] })
   const busy = scenario({ tickets: [ticket(7)], pulls: { ui: [running()] }, failedSteps: ["Set up job"] })
   await busy.run()
   await busy.run()
@@ -3990,7 +3964,7 @@ const quietLogCases = async () => {
   same("drive: the same failed job is rerun once the run has ended", only(done.calls, "rerunFailed"), [["rerunFailed", "ui", "9001"]])
 
   for (const [name, steps] of [["PR Metadata", ["Set up job"]], ["PR Metadata", ["Check the body"]], ["Guards", ["Set up job"]], ["Guards", ["Run guards"]]]) {
-    const deterministic = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check(name, "FAILURE"), approvalCheck()] })] }, failedSteps: steps })
+    const deterministic = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check(name, "FAILURE")] })] }, failedSteps: steps })
     await deterministic.run()
     same(`drive: ${name} that failed at ${steps[0]} is never rerun and gets one ci-fix order`, [only(deterministic.calls, "rerunFailed").length, deterministic.launched.length, commentsOf(deterministic.calls, 30).filter((text) => text.includes("driver rerun")).length], [0, 1, 0])
   }
@@ -4407,7 +4381,7 @@ const replanCases = async () => {
 /** The merge bar failures that the git diff settles: each reads the diff from git, and each that no worker order clears parks the ticket. */
 const diffBarCases = async () => {
   const LINT = (conclusion) => check("Checks", conclusion, { databaseId: 31 })
-  const scene = (extra, gitRoutes = [], repoKey = "ui") => scenario({ tickets: [ticket(7, { labels: [`repo:${repoKey}`, "Improvement"], repoKey })], gitRoutes, pulls: { ui: [], api: [], landing: [], [repoKey]: [pull(30, { checks: [check("Unit Tests"), approvalCheck(), ...(extra.lint ? [LINT(extra.lint)] : [])], ...extra.pull })] } })
+  const scene = (extra, gitRoutes = [], repoKey = "ui") => scenario({ tickets: [ticket(7, { labels: [`repo:${repoKey}`, "Improvement"], repoKey })], gitRoutes, pulls: { ui: [], api: [], landing: [], [repoKey]: [pull(30, { checks: [check("Unit Tests"), ...(extra.lint ? [LINT(extra.lint)] : [])], ...extra.pull })] } })
   const settled = async (extra, gitRoutes, repoKey) => {
     const entry = scene(extra, gitRoutes, repoKey)
     await entry.run()
@@ -4425,7 +4399,7 @@ const diffBarCases = async () => {
   T("drive: the parked comment names lint-missing", owned(skipped)[0]?.includes("lint-missing") === true, owned(skipped).join(" | "))
 
   // GitHub creates the `Checks` run only after `Plan` ends, so a head has no lint check for its first minutes.
-  const planning = await settled({ pull: { files: ["apps/web/a.ts"], checks: [check("Plan", null, { status: "IN_PROGRESS" }), approvalCheck()] } })
+  const planning = await settled({ pull: { files: ["apps/web/a.ts"], checks: [check("Plan", null, { status: "IN_PROGRESS" })] } })
   same("drive: a lintable path with no lint check yet while Plan runs waits with no needs:owner", [only(planning.calls, "merge").length, owned(planning).length, only(planning.calls, "editLabels").length], [0, 0, 0])
   const absent = await settled({ pull: { files: ["apps/web/a.ts"] } })
   same("drive: a lint check that is absent after every other check ended parks the ticket", [only(absent.calls, "merge").length, owned(absent).length], [0, 1])
@@ -4476,7 +4450,7 @@ const permanentFixCases = async () => {
   const settled = async ({ body = named, files = ["tools/README.md"], pullBody, gitRoutes = [], siblings = [] }) => {
     // A lintable path needs a green Lint, so the pull request of a rule file carries one.
     const lint = files.some((file) => file.startsWith("eslint-rules/")) ? [check("Checks", "SUCCESS", { databaseId: 31 })] : []
-    const entry = scenario({ tickets: [bugTicket(body)], gitRoutes, pulls: { ui: [...siblings, pull(30, { files, checks: [check("Unit Tests"), approvalCheck(), ...lint], ...(pullBody ? { body: pullBody } : {}) })], api: [], landing: [] } })
+    const entry = scenario({ tickets: [bugTicket(body)], gitRoutes, pulls: { ui: [...siblings, pull(30, { files, checks: [check("Unit Tests"), ...lint], ...(pullBody ? { body: pullBody } : {}) })], api: [], landing: [] } })
     await entry.run()
     return entry
   }
@@ -4520,12 +4494,12 @@ const permanentFixCases = async () => {
 
 const CHECKS_FILE = ".github/required-checks.json"
 const MERGE_BASE = "d".repeat(40)
-const requiredList = (...contexts) => ({ strict: false, checks: contexts.map((context) => ({ context, app_id: context === "pullfrog-approval" ? APP : 15368 })) })
-const OLD_CHECKS = requiredList("Checks", "pullfrog-approval")
-const NEW_CHECKS = requiredList("PR Tests", "pullfrog-approval")
+const requiredList = (...contexts) => ({ strict: false, checks: contexts.map((context) => ({ context, app_id: 15368 })) })
+const OLD_CHECKS = requiredList("Checks", "Guards")
+const NEW_CHECKS = requiredList("PR Tests", "Guards")
 
 /** A pull request that renames a required check: its head reports `PR Tests`, and GitHub blocks it while `Checks` is required. */
-const renamingPull = (extra = {}) => pull(30, { files: [CHECKS_FILE], changedFiles: 1, checks: [check("PR Tests"), approvalCheck()], requiredChecks: [{ context: "Checks", appId: 15368 }, { context: "pullfrog-approval", appId: APP }], mergeState: "BLOCKED", ...extra })
+const renamingPull = (extra = {}) => pull(30, { files: [CHECKS_FILE], changedFiles: 1, checks: [check("PR Tests"), check("Guards")], requiredChecks: [{ context: "Checks", appId: 15368 }, { context: "Guards", appId: 15368 }], mergeState: "BLOCKED", ...extra })
 
 /**
  * A scene with a stateful ui protection and required checks file. Like GitHub, its merge refuses a head that misses a
@@ -4556,11 +4530,11 @@ const protectedScene = ({ main = OLD_CHECKS, protection = OLD_CHECKS, base = mai
 
 const protectionSteps = (scene) => scene.calls.filter((entry) => entry[0] === "protect" || entry[0] === "merge").map((entry) => (entry[0] === "merge" ? "merge" : entry[3].checks.map((need) => need.context).join(",")))
 const requiredLines = (scene, kind = "required-checks") => scene.messages.filter((line) => line.split(" ")[2] === kind).map((line) => line.slice(line.indexOf(" ") + 1))
-const OLD_LINE = "strict false: Checks [15368], pullfrog-approval [1768019]"
-const NEW_LINE = "strict false: PR Tests [15368], pullfrog-approval [1768019]"
+const OLD_LINE = "strict false: Checks [15368], Guards [15368]"
+const NEW_LINE = "strict false: PR Tests [15368], Guards [15368]"
 /** The list that the driver writes just before a merge: the checks that stay, then the checks that the change adds. */
-const DURING_LINE = "strict false: pullfrog-approval [1768019], PR Tests [15368]"
-const DURING = "pullfrog-approval,PR Tests"
+const DURING_LINE = "strict false: Guards [15368], PR Tests [15368]"
+const DURING = "Guards,PR Tests"
 
 const requiredChecksDriftCases = async () => {
   const drifted = protectedScene({ main: NEW_CHECKS })
@@ -4596,21 +4570,21 @@ const requiredChecksDriftCases = async () => {
 const requiredChecksMergeCases = async () => {
   const renamed = protectedScene({ pulls: [renamingPull()] })
   await renamed.run()
-  same("drive: a rename of a required check moves the protection, merges at the head and applies the file of main", protectionSteps(renamed), [DURING, "merge", "PR Tests,pullfrog-approval"])
+  same("drive: a rename of a required check moves the protection, merges at the head and applies the file of main", protectionSteps(renamed), [DURING, "merge", "PR Tests,Guards"])
   same("drive: after the merge the protection of main equals the file", renamed.world.protection, renamed.world.main)
   same("drive: the merge logs the old and the new list before and after", requiredLines(renamed), [`ui#30 required-checks (${OLD_LINE} -> ${DURING_LINE}, before the merge)`, `ui required-checks (${OLD_LINE} -> ${NEW_LINE})`])
   const gits = renamed.calls.filter((entry) => entry[0] === "git").map((entry) => entry.slice(1).join(" "))
   same("drive: the merge base of the change comes from a fresh fetch of main and the head", [gits.includes("fetch origin main refs/pull/30/head"), gits.includes(`merge-base origin/main ${HEAD}`)], [true, true])
 
-  const added = requiredList("Checks", "PR Tests", "pullfrog-approval")
-  const adding = protectedScene({ head: added, pulls: [renamingPull({ checks: [check("Checks"), check("PR Tests"), approvalCheck()], mergeState: "CLEAN" })] })
+  const added = requiredList("Checks", "PR Tests", "Guards")
+  const adding = protectedScene({ head: added, pulls: [renamingPull({ checks: [check("Checks"), check("PR Tests"), check("Guards")], mergeState: "CLEAN" })] })
   await adding.run()
-  same("drive: a change that only adds a check writes the protection after the merge only", protectionSteps(adding), ["merge", "Checks,PR Tests,pullfrog-approval"])
+  same("drive: a change that only adds a check writes the protection after the merge only", protectionSteps(adding), ["merge", "Checks,PR Tests,Guards"])
 
   const refused = protectedScene({ pulls: [renamingPull()] })
   refused.env.github.merge = async () => { throw new Error("gh pr merge failed: the base branch policy prohibits the merge") }
   await refused.run()
-  same("drive: a failed merge puts the protection back", [protectionSteps(refused), refused.world.protection], [[DURING, "Checks,pullfrog-approval"], OLD_CHECKS])
+  same("drive: a failed merge puts the protection back", [protectionSteps(refused), refused.world.protection], [[DURING, "Checks,Guards"], OLD_CHECKS])
   same("drive: a failed merge logs the protection that comes back", requiredLines(refused).at(-1), `ui#30 required-checks (${DURING_LINE} -> ${OLD_LINE}, the merge failed)`)
   T("drive: a failed merge keeps its error line", refused.messages.some((line) => line.includes(" ui#30 error (gh pr merge failed")), refused.messages.join(" | "))
 
@@ -4621,16 +4595,16 @@ const requiredChecksMergeCases = async () => {
   await late.run()
   same("drive: a protection write that fails after the merge logs its own error and keeps the merge", [protectionSteps(late), requiredLines(late, "required-checks-error").length, late.messages.some((line) => line.includes(" ui#30 error "))], [[DURING, "merge"], 1, false])
 
-  const waiting = protectedScene({ pulls: [renamingPull({ checks: [approvalCheck()] })] })
+  const waiting = protectedScene({ pulls: [renamingPull({ checks: [check("Guards")] })] })
   await waiting.run()
   same("drive: a head that misses the added check gets no merge and no protection write", protectionSteps(waiting), [])
-  const unrelated = protectedScene({ pulls: [pull(31, { files: ["tools/a.mjs"], changedFiles: 1, checks: [check("Checks"), approvalCheck()], requiredChecks: [{ context: "Checks", appId: 15368 }] })] })
+  const unrelated = protectedScene({ pulls: [pull(31, { files: ["tools/a.mjs"], changedFiles: 1, checks: [check("Checks"), check("Guards")], requiredChecks: [{ context: "Checks", appId: 15368 }] })] })
   await unrelated.run()
   same("drive: a pull request that does not change the file merges with no protection write", protectionSteps(unrelated), ["merge"])
   const many = Array.from({ length: 120 }, (_, index) => (index === 109 ? CHECKS_FILE : `docs/page${index}.md`))
   const long = protectedScene({ pulls: [renamingPull({ files: many, changedFiles: 120, reviews: [review("APPROVED", HEAD, -5 * MINUTE, { body: "Whole diff: no finding" })], comments: [comment("ticket", "Ticket"), comment("request", `${PLAIN} whole diff`, -20 * MINUTE)] })] })
   await long.run()
-  same("drive: the required checks file at file 110 of 120 moves the protection", protectionSteps(long), [DURING, "merge", "PR Tests,pullfrog-approval"])
+  same("drive: the required checks file at file 110 of 120 moves the protection", protectionSteps(long), [DURING, "merge", "PR Tests,Guards"])
   const drafted = protectedScene({ pulls: [pull(31, { draft: true, files: null, commitMessages: null })] })
   await drafted.run()
   same("drive: a draft into main, whose diff the driver does not read, plans with no error", drafted.messages.filter((line) => line.includes(" ui#31 error ")), [])
@@ -4836,7 +4810,6 @@ export const driverUnit = async () => {
   await releaseCases()
   await admissionCases()
   await ticketCheckCases()
-  await checkOnlyCases()
   await heldPullCases()
   await paceCases()
   await sleepCases()
