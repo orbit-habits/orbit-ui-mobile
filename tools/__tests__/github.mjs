@@ -170,6 +170,10 @@ const ticketCases = async () => {
   check("refuses a file of an app that is no primitive", bugTicket(bug(`${FIX}apps/web/components/habits/card.tsx`)), [], 1)
   check("accepts a ui folder file when no list exists", bugTicket(bug(`${FIX}apps/web/components/ui/text.tsx`)), [], 0)
   check("accepts a primitive that the list names", bugTicket(bug(`${FIX}apps/mobile/components/text.tsx`)), [], 0, { primitives: ["apps/mobile/components/text.tsx"] })
+  const criteria = (items) => ({ body: `Problem\n\n## Acceptance criteria\n\n${items.map((item) => `- [ ] ${item}`).join("\n")}\n\n## Test scenarios\n\n1. Over the next 5 driver commits, a scenario may count events.`, labels: ["Improvement"] })
+  check("refuses an acceptance criterion that counts later merges", criteria(["A tick test passes.", "Over the next 5 driver commits, each shows in `pin.json` within 5 minutes of its merge."]), [], 1)
+  check("refuses a criterion over the next days", criteria(["The error rate stays under 1% for the next 7 days."]), [], 1)
+  check("accepts criteria that a build proves at merge time, and a count outside the criteria", criteria(["A tick test passes.", "Each driver switch writes a stage sample with a 5 minute budget."]), [], 0)
   check("refuses a ui folder file that the list leaves out", bugTicket(bug(`${FIX}apps/web/components/ui/text.tsx`)), [], 1, { primitives: ["apps/mobile/components/text.tsx"] })
 
   const earlier = [{ number: 7, state: "CLOSED", body: bug(`${FIX}eslint-rules/label-fit.cjs`) }]

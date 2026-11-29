@@ -243,6 +243,13 @@ const TEST_FILE = /(?:^|\/)__tests__\/.+\.[cm]?[jt]sx?$|\.(?:test|spec)\.[cm]?[j
 
 const NO_CLASS_LINE = "A Bug ticket needs a `Class: <name>` line."
 const NO_FIX_SECTION = "A Bug ticket needs a `## Permanent fix` section."
+/** An acceptance criterion that counts later events: no build can finish it, so each launch ends with no change. */
+const LATER_EVENTS = /\b(?:over|for|in|during|across) the next \d+\b|\bthe next \d+ (?:\w+ )?(?:merges?|commits?|days?|weeks?|runs?|releases?|deploys?|switches?|ticks?)\b/i
+
+/** The acceptance criteria of a ticket body that count later events. */
+export const laterEventCriteria = (body) => (sectionOf(body, "## Acceptance criteria") ?? "").split("\n")
+  .map((line) => /^[ \t]*(?:[-*]|\d+\.)[ \t]+(?:\[[ xX]\][ \t]+)?(\S.*?)[ \t]*$/.exec(line)?.[1])
+  .filter((text) => text !== undefined && LATER_EVENTS.test(text))
 /** The two refusals of `checkTicket` that a build clears by itself: the driver starts it, and its order writes both first. */
 export const FIRST_STEP_PROBLEMS = Object.freeze([NO_CLASS_LINE, NO_FIX_SECTION])
 
@@ -358,6 +365,9 @@ export const checkTicket = (ticket, board = [], { primitives = primitiveList() }
     if (earlier.length > 0 && !earlier.some((other) => other.paths.some((path) => fix.paths.some((own) => samePath(own, path))))) {
       problems.push(`The class "${name}" repeats ${earlier.map((other) => `#${other.number}`).join(", ")}. Name the code of that ticket in the \`## Permanent fix\` section: ${earlier.flatMap((other) => other.paths).slice(0, 6).join(", ")}.`)
     }
+  }
+  for (const text of laterEventCriteria(ticket.body ?? "")) {
+    problems.push(`The acceptance criterion "${text}" counts later events, so no build can finish it. Write a check that holds it at each event (a test, a stage budget or a CI gate) as the criterion, and keep the count in the \`Measure:\` line.`)
   }
   if (FILED_BY_DRIVER.test(lf(ticket.body))) {
     const locked = labels.filter((label) => LOCK_LABELS.includes(label))
