@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { accountFrom, accountOfHome, allowOverLimit, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, runnerCheck, setRunner, createMemory, guardStart, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, pushOutputs, rankTickets, readRunner, readSleep, readUnpaced, recordStart, resultText, setPace, setSleep, smokeArguments, tick, ticketComment } from "../drive.mjs"
+import { accountFrom, accountOfHome, allowOverLimit, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, runnerCheck, createMemory, guardStart, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, pushOutputs, rankTickets, readSleep, recordStart, resultText, setSleep, smokeArguments, tick, ticketComment } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { bodyFindings, runsNaming } from "../lib/github.mjs"
 import { directoryHolders, isUsageLimitMessage, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
@@ -26,6 +26,8 @@ const REPOSITORY = "thomasluizon/orbit-tickets"
 const HEAD = "a".repeat(40)
 const NEXT_HEAD = "b".repeat(40)
 const SNAPSHOT = join(root, "drive-tick-snapshot.json")
+/** The rows of a scene with no driver account table: the worker home first, then the main home, the Reviewer row. */
+const twoRows = ({ runner = "claude", unpaced = [] } = {}) => ["worker", "main"].map((name) => ({ name, runner: name === "worker" ? runner : "claude", workers: 3, pace: unpaced.includes(name) ? "off" : 0.9, reviewer: name === "main" }))
 
 const iso = (offsetMs) => new Date(NOW + offsetMs).toISOString()
 const MINUTE = 60 * 1000
@@ -69,7 +71,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
   mkdirSync(join(stateDir, "logs"), { recursive: true })
   const config = { tickets: { repository: REPOSITORY }, repos: { ui: "/r/ui", api: "/r/api", landing: "/r/landing" } }
   const env = {
-    config, dryRun, now: () => NOW, stateDir, lines: [], home: "/home/x",
+    config, dryRun, now: () => NOW, stateDir, lines: [], home: "/home/x", rows: twoRows(),
     // Each read of the clock moves it by 12.3 seconds, so a tick that reads it twice took 12 seconds.
     clock: () => (elapsed += 12300),
     log: (line) => messages.push(line), slugOf: (key) => (key === "tickets" ? REPOSITORY : `thomasluizon/${key}`),
@@ -420,13 +422,20 @@ const slotCases = async () => {
     return row?.home && row.home !== "/home/x/.claude" ? { ...invocation, environment: { ...invocation.environment, CLAUDE_CONFIG_DIR: row.home } } : invocation
   }
   await extraRows.run()
-  const extraLaunches = commentsOf(extraRows.calls, 8).concat(commentsOf(extraRows.calls, 9), commentsOf(extraRows.calls, 7)).filter((text) => text.startsWith("<!-- orbit-drive:launch -->")).map((text) => JSON.parse(text.split("\n")[1]).row ?? "main").sort()
+  const extraLaunches = commentsOf(extraRows.calls, 8).concat(commentsOf(extraRows.calls, 9), commentsOf(extraRows.calls, 7)).filter((text) => text.startsWith("<!-- orbit-drive:launch -->")).map((text) => JSON.parse(text.split("\n")[1]).row).sort()
   same("drive: a third row of the table runs its own Workers on its own home, and its launch record names the row", [extraRows.launched.length, extraRows.launched.map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? "main").sort(), extraLaunches], [3, ["/home/x/.claude-extra", "/home/x/.claude-extra", "main"], ["extra", "extra", "main"]])
   extraRows.env.authStatus = async (name, runner, row) => (name === "extra" ? structuredClone({ ...WORKER_AUTH, email: "someone.else@example.test" }) : mainAuth(name, runner, row))
   extraRows.env.github.readTickets = async () => [ticket(11), ticket(12)]
   const before = extraRows.launched.length
   await tick(extraRows.env, extraRows.mem)
   same("drive: a row whose login is not its Account takes no worker, and the main row still takes its own", [extraRows.launched.slice(before).map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? "main"), extraRows.messages.some((line) => line.includes("extra-refused"))], [["main"], true])
+  const fresh = { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE }
+  const named = scenario({ tickets: [ticket(7), ticket(8)], reading: fresh, workerAuth: WORKER_AUTH, workerReading: fresh })
+  named.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1, { reviewer: true }), record("contact", WORKER_DIRECTORY, "claude", 1, { pace: "off", account: WORKER_AUTH.email })], errors: [] })
+  await named.run()
+  const namedRecords = [7, 8].flatMap((number) => commentsOf(named.calls, number)).filter((text) => text.startsWith("<!-- orbit-drive:launch -->")).map((text) => JSON.parse(text.split("\n")[1]).row).sort()
+  const namedLines = named.messages.filter((line) => line.includes(" launch build model ")).map((line) => /\(row (\S+),/.exec(line)?.[1] ?? null).sort()
+  same("drive: each launch record and launch log line names the Name cell of its row, and the pace line names each row by it", [namedRecords, namedLines, /; contact \S+: utilization/.test(named.messages.find((line) => line.includes(" pace ")) ?? "")], [["contact", "main"], ["contact", "main"], true])
   const agyScene = scenario({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   writeFileSync(join(agyScene.env.stateDir, "gemini-runner-check.json"), `${JSON.stringify({ version: "agy 1", passedAt: new Date(NOW).toISOString() })}\n`)
   agyScene.env.worker.geminiInvocation = () => ({})
@@ -575,7 +584,7 @@ const stopCases = async () => {
   await allowed.run()
   same("drive: an allow file of the current week resumes with 1 worker and closes the stop issue with a comment", [allowed.launched.length, only(allowed.calls, "closeTicket"), commentsOf(allowed.calls, 60).map((text) => /allowed use over 90%/.test(text))], [1, [["closeTicket", 60]], [true]])
   const offScene = scenario({ tickets: [ticket(7), ticket(8), issue], reading: { utilization: 0.93, resetsAt: RESETS_AT, at: NOW - MINUTE } })
-  writeFileSync(join(offScene.env.stateDir, "pace-setting.json"), `${JSON.stringify({ main: { paced: false }, worker: { paced: true } })}\n`)
+  offScene.env.rows = twoRows({ unpaced: ["main"] })
   await offScene.run()
   same("drive: the main account pace turned off closes the stop issue with the owner's reason, never a week reset", [offScene.launched.length, only(offScene.calls, "closeTicket"), commentsOf(offScene.calls, 60).map((text) => [/turned the weekly pace of the main account off/.test(text), /week reset/.test(text)])], [2, [["closeTicket", 60]], [[true, false]]])
   const oldWeek = scenario({ tickets: [ticket(7)], reading: { utilization: 0.93, resetsAt: RESETS_AT, at: NOW - MINUTE }, allowance: { resetsAt: RESETS_AT - 7 * 24 * 3600, account: ACCOUNT.key } })
@@ -645,7 +654,7 @@ const usageText = async () => {
   await main(["--help"], { out: (line) => lines.push(line) })
   const refusals = []
   const refusalCodes = [await main(["--pace", "worker", "off"], { err: (line) => refusals.push(line) }), await main(["--runner", "codex"], { err: (line) => refusals.push(line) })]
-  same("drive: --pace and --runner exit 2 and name the Pace and the Runner cell of the driver account table", [refusalCodes, refusals.map((line) => /the (Pace|Runner) cell/.exec(line)?.[1] ?? null)], [[2, 2], ["Pace", "Runner"]])
+  same("drive: --pace and --runner are no flags of the driver: the driver account table sets the Pace and the Runner of each row", [refusalCodes, refusals.map((line) => line.startsWith("unknown or conflicting argument: --"))], [[2, 2], [true, true]])
   return lines.join("\n")
 }
 
@@ -2996,7 +3005,7 @@ const restartCases = async () => {
   const started = scenario({ tickets: [ticket(7)] })
   await started.run()
   const records = readdirSync(started.env.stateDir).filter((name) => name.endsWith(".launch.json"))
-  same("drive: a launch writes its record beside the pid file, with what a reap needs", records.length === 1 ? Object.keys(JSON.parse(readFileSync(join(started.env.stateDir, records[0]), "utf8"))).sort() : records, ["account", "branch", "headBefore", "kind", "logFile", "partNumber", "prNumber", "repoKey", "startedAt", "ticketNumber", "worktree"])
+  same("drive: a launch writes its record beside the pid file, with what a reap needs", records.length === 1 ? Object.keys(JSON.parse(readFileSync(join(started.env.stateDir, records[0]), "utf8"))).sort() : records, ["account", "branch", "headBefore", "kind", "logFile", "partNumber", "prNumber", "repoKey", "row", "startedAt", "ticketNumber", "worktree"])
 
   const failedRun = (offset) => ({ databaseId: 81, displayTitle: "Respond to mention on #7 [abc]", status: "completed", conclusion: "failure", createdAt: iso(offset), updatedAt: iso(offset + 3 * MINUTE) })
   const oldRun = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [], comments: [comment("ticket", "T"), comment("request", PLAIN, -20 * MINUTE)] })] }, runs: [failedRun(-40 * MINUTE)], routes: [["--log-failed", "You've hit your limit. Resets 4am (America/Sao_Paulo)"]] })
@@ -3261,12 +3270,6 @@ const sleepCases = async () => {
   same("drive: --sleep on writes sleep.json, prints the state, and a second on keeps the first start", [on, readSleep(cli.env.stateDir), since, outputs.length, /^Sleep is on since /.test(outputs[0])], [0, { on: true, since }, iso(0), 2, true])
   same("drive: --sleep takes on or off and nothing else", [parseArguments(["--sleep", "on"]), parseArguments(["--sleep", "off"]).word, parseArguments(["--sleep"]).error !== undefined, parseArguments(["--sleep", "maybe"]).error !== undefined, parseArguments(["--sleep", "on", "--once"]).error !== undefined], [{ help: false, mode: "sleep", word: "on" }, "off", true, true, true])
   same("drive: the usage states the sleep flag", /--sleep on\|off/.test(await usageText()), true)
-  const paceOutputs = []
-  const paceOff = setPace(cli.env, "worker", "off", { out: (line) => paceOutputs.push(line) })
-  const afterOff = readUnpaced(cli.env.stateDir)
-  const paceOn = setPace(cli.env, "worker", "on", { out: (line) => paceOutputs.push(line) })
-  same("drive: --pace worker off turns off only the worker account's pace, and on turns it back on", [paceOff, afterOff, paceOn, readUnpaced(cli.env.stateDir), paceOutputs], [0, ["worker"], 0, [], ["The worker account runs 3 workers with no weekly pace until a worker ends on its usage limit.", "The worker account follows the weekly pace."]])
-  same("drive: --pace takes an account and on or off, and nothing else", [parseArguments(["--pace", "worker", "off"]), parseArguments(["--pace", "main", "on"]).account, parseArguments(["--pace", "worker"]).error !== undefined, parseArguments(["--pace", "other", "off"]).error !== undefined, parseArguments(["--pace", "worker", "off", "--once"]).error !== undefined], [{ help: false, mode: "pace", account: "worker", word: "off" }, "main", true, true, true])
 }
 
 const QUESTIONS_ORDER = "/questions --auto"
@@ -3787,7 +3790,7 @@ const twoAccountCases = async () => {
   same("drive: no log line, issue or notification holds an email of either account", JSON.stringify([both.messages, both.calls]).match(/@example/g), null)
 
   const unpaced = scenario({ tickets: [ticket(7), ticket(8), ticket(9), ticket(10)], reading: stoppedReading, workerAuth: WORKER_AUTH, workerReading: stoppedReading })
-  writeFileSync(join(unpaced.env.stateDir, "pace-setting.json"), `${JSON.stringify({ main: { paced: true }, worker: { paced: false } })}\n`)
+  unpaced.env.rows = twoRows({ unpaced: ["worker"] })
   await unpaced.run()
   const unpacedLine = unpaced.messages.find((entry) => entry.includes(" pace "))
   same("drive: the worker account with its pace off runs 3 workers over 90%, and the main account keeps its 90% stop", [unpaced.launched.map(accountOfLaunch), unpacedLine.includes(`worker ${WORKER_ACCOUNT.key}: utilization 0.920, line unknown, slots 3, running 0, free 3, stop no`), unpacedLine.includes(`main ${ACCOUNT.key}: utilization 0.920`) && unpacedLine.includes("stop yes")], [[WORKER_DIRECTORY, WORKER_DIRECTORY, WORKER_DIRECTORY], true, true])
@@ -3830,7 +3833,7 @@ const twoAccountCases = async () => {
     same(`drive: ${label} opens no pause issue and keeps the launch off the cap`, [only(scene.calls, "createTicket").length, launchesOf(tickets[0]).length], [0, 2])
   }
   const switched = await staleWorker((scene) => {
-    writeFileSync(join(scene.env.stateDir, "runner-setting.json"), `${JSON.stringify({ runner: "codex" })}\n`)
+    scene.env.rows = twoRows({ runner: "codex" })
     const claude = scene.env.authStatus
     scene.env.authStatus = (name, runner) => (name === "worker" && runner === "codex" ? Promise.resolve(structuredClone(otherLogin)) : claude(name, runner))
   })
@@ -4789,7 +4792,7 @@ const codexRunnerCases = async () => {
   const below = { utilization: 0.35, resetsAt: RESETS_AT, at: NOW - MINUTE }
   const stopped = { utilization: 0.95, resetsAt: RESETS_AT, at: NOW - MINUTE }
   const homeOf = (options) => options.invocation.environment.CODEX_HOME ?? null
-  const setRunner = (scene, runner = "codex") => writeFileSync(join(scene.env.stateDir, "runner-setting.json"), `${JSON.stringify({ runner })}\n`)
+  const setRunner = (scene, runner = "codex") => { scene.env.rows = twoRows({ runner }) }
   const codexScene = (options = {}) => {
     const scene = scenario({ reading: below, workerAuth: WORKER_AUTH, workerReading: below, ...options })
     setRunner(scene)
@@ -4801,18 +4804,10 @@ const codexRunnerCases = async () => {
   await reserve.run()
   same("drive: a plain order takes the Codex slot while coordinator orders after it need every main slot, so all three start", reserve.launched.map((options) => [homeOf(options), options.invocation.model ?? null]), [[CODEX_DIRECTORY, null], [null, "claude-opus-5-5"], [null, "claude-opus-5-5"]])
 
-  const alone = scenario({})
-  same("drive: with no setting file the runner is claude", readRunner(alone.env.stateDir), "claude")
-  setRunner(alone)
-  same("drive: the setting file gives codex", readRunner(alone.env.stateDir), "codex")
-  setRunner(alone, "gpt")
-  same("drive: an unknown word in the setting file gives claude", readRunner(alone.env.stateDir), "claude")
-  writeFileSync(join(alone.env.stateDir, "runner-setting.json"), "{not json")
-  same("drive: an unreadable setting file gives claude", readRunner(alone.env.stateDir), "claude")
 
   const none = scenario({ tickets: [ticket(7), ticket(8)], workerAuth: WORKER_AUTH, workerReading: below })
   await none.run()
-  same("drive: with no setting file the worker slot runs claude on its own config directory", [none.launched.map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? null), none.launched.map(homeOf), none.authRunners.filter(([name]) => name === "worker").map(([, runner]) => runner)], [[null, WORKER_DIRECTORY], [null, null], ["claude"]])
+  same("drive: a claude worker row runs claude on its own config directory", [none.launched.map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? null), none.launched.map(homeOf), none.authRunners.filter(([name]) => name === "worker").map(([, runner]) => runner)], [[null, WORKER_DIRECTORY], [null, null], ["claude"]])
 
   const scene = codexScene({ tickets: [ticket(7), ticket(8), ticket(9)] })
   await scene.run()
@@ -4928,27 +4923,9 @@ const runnerSwitchCases = async () => {
   }
   const checkFile = (scene) => readRunnerCheck(scene.env.stateDir)
 
-  same("drive: --runner takes claude or codex and nothing else", [parseArguments(["--runner", "codex"]), parseArguments(["--runner", "claude"]).word, parseArguments(["--runner"]).error !== undefined, parseArguments(["--runner", "gpt"]).error !== undefined, parseArguments(["--runner", "codex", "--once"]).error !== undefined], [{ help: false, mode: "runner", word: "codex" }, "claude", true, true, true])
   same("drive: --runner-check is a mode of its own", [parseArguments(["--runner-check"]), parseArguments(["--runner-check", "--once"]).error !== undefined], [{ help: false, mode: "runner-check" }, true])
   const usage = await usageText()
-  same("drive: the usage states the runner switch and the live check", [/--runner claude\|codex/.test(usage), /--runner-check/.test(usage), /exit codes: 0 done, 1 failed runner check, 2 /.test(usage)], [true, true, true])
-
-  const refused = checkScene()
-  const noCheck = await run(setRunner, refused, "codex")
-  same("drive: --runner codex with no passed check exits 2, names the reason and keeps the setting", [noCheck.code, noCheck.errors[0].includes("the live check has not passed on codex-cli 0.172.0"), noCheck.errors[0].includes("--runner-check"), readRunner(refused.env.stateDir), existsSync(join(refused.env.stateDir, "runner-setting.json"))], [2, true, true, "claude", false])
-  writeFileSync(join(refused.env.stateDir, "runner-check.json"), `${JSON.stringify({ version: "codex-cli 0.171.0", passedAt: iso(0) })}\n`)
-  const older = await run(setRunner, refused, "codex")
-  same("drive: a pass on another codex version is no pass", [older.code, older.errors[0].includes("it passed on codex-cli 0.171.0"), readRunner(refused.env.stateDir)], [2, true, "claude"])
-  const noBinary = checkScene({ version: new Error("spawn codex ENOENT") })
-  const missing = await run(setRunner, noBinary, "codex")
-  same("drive: --runner codex with no readable codex version exits 2 and keeps the setting", [missing.code, missing.errors[0].includes("codex --version failed"), readRunner(noBinary.env.stateDir)], [2, true, "claude"])
-
-  const passed = checkScene()
-  writeFileSync(join(passed.env.stateDir, "runner-check.json"), `${JSON.stringify({ version: VERSION, passedAt: iso(0) })}\n`)
-  const toCodex = await run(setRunner, passed, "codex")
-  const toClaude = await run(setRunner, passed, "claude")
-  const bare = await run(setRunner, noBinary, "claude")
-  same("drive: --runner codex with a pass on the same version writes the setting, and claude needs no check", [toCodex.code, toCodex.lines, toClaude.code, readRunner(passed.env.stateDir), bare.code], [0, ["The worker slots run on codex from the next tick."], 0, "claude", 0])
+  same("drive: the usage states the live check and no runner or pace switch", [/--runner claude|--pace main/.test(usage), /--runner-check/.test(usage), /exit codes: 0 done, 1 failed runner check, 2 /.test(usage)], [false, true, true])
 
   const good = checkScene()
   const pass = await run(runnerCheck, good)
