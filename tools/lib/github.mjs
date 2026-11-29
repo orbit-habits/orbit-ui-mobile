@@ -243,8 +243,12 @@ const TEST_FILE = /(?:^|\/)__tests__\/.+\.[cm]?[jt]sx?$|\.(?:test|spec)\.[cm]?[j
 
 const NO_CLASS_LINE = "A Bug ticket needs a `Class: <name>` line."
 const NO_FIX_SECTION = "A Bug ticket needs a `## Permanent fix` section."
-/** An acceptance criterion that counts later events: no build can finish it, so each launch ends with no change. */
-const LATER_EVENTS = /\b(?:over|for|in|during|across) the next \d+\b|\bthe next \d+ (?:\w+ )?(?:merges?|commits?|days?|weeks?|runs?|releases?|deploys?|switches?|ticks?)\b/i
+/**
+ * An acceptance criterion that counts later events: no build can finish it, so each launch ends with no change.
+ * It counts a noun that only time produces (merges, runs, ticks), or it watches a state over the next days or weeks.
+ * A time window of product behavior ("due in the next 7 days") has no watch verb, so a test proves it at merge time.
+ */
+const LATER_EVENTS = /\bthe next \d+ (?:\w+ )?(?:merges?|commits?|runs?|releases?|deploys?|switches?|ticks?)\b|\b(?:stays?|remains?|holds?)\b.*\b(?:for|over|during) the next \d+ (?:days?|weeks?)\b/i
 
 /** The acceptance criteria of a ticket body that count later events. */
 export const laterEventCriteria = (body) => (sectionOf(body, "## Acceptance criteria") ?? "").split("\n")

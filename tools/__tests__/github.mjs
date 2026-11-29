@@ -174,6 +174,7 @@ const ticketCases = async () => {
   check("refuses an acceptance criterion that counts later merges", criteria(["A tick test passes.", "Over the next 5 driver commits, each shows in `pin.json` within 5 minutes of its merge."]), [], 1)
   check("refuses a criterion over the next days", criteria(["The error rate stays under 1% for the next 7 days."]), [], 1)
   check("accepts criteria that a build proves at merge time, and a count outside the criteria", criteria(["A tick test passes.", "Each driver switch writes a stage sample with a 5 minute budget."]), [], 0)
+  check("accepts a time window that is product behavior", criteria(["The code screen shows \"You have 4 attempts remaining in the next 15 minutes.\" after one wrong code.", "The Upcoming list shows every habit due in the next 7 days.", "A weekly habit shows its due dates for the next 4 weeks."]), [], 0)
   check("refuses a ui folder file that the list leaves out", bugTicket(bug(`${FIX}apps/web/components/ui/text.tsx`)), [], 1, { primitives: ["apps/mobile/components/text.tsx"] })
 
   const earlier = [{ number: 7, state: "CLOSED", body: bug(`${FIX}eslint-rules/label-fit.cjs`) }]
