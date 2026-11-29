@@ -256,15 +256,62 @@ const pathsIn = (text) => [...new Set(text.split(/[\s`,;"'<>]+/)
   .map((word) => word.replace(/^[([]+/, "").replace(/(?::\d+)*[).:]*$/, "").replace(/^\.\//, ""))
   .filter((word) => word.includes("/") && !/^[a-z]+:\/\//.test(word) && !word.startsWith("/")))]
 
-/** The `## Permanent fix` section of a ticket body as `{ none, paths }`, or null when the body has none. `none` is true for `none: <reason>`, and then `paths` is empty, because the reason is prose and names no code. */
-export const permanentFixOf = (body) => {
+/** The text of the section that starts at the line `heading` (for example `## Permanent fix`) and ends at the next `## ` line, trimmed, or null when the body has no such line. */
+const sectionOf = (body, heading) => {
   const lines = lf(body).split("\n")
-  const start = lines.findIndex((line) => line.trimEnd() === "## Permanent fix")
+  const start = lines.findIndex((line) => line.trimEnd() === heading)
   if (start < 0) return null
   const end = lines.findIndex((line, index) => index > start && line.startsWith("## "))
-  const text = lines.slice(start + 1, end < 0 ? undefined : end).join("\n").trim()
+  return lines.slice(start + 1, end < 0 ? undefined : end).join("\n").trim()
+}
+
+/** The `## Permanent fix` section of a ticket body as `{ none, paths }`, or null when the body has none. `none` is true for `none: <reason>`, and then `paths` is empty, because the reason is prose and names no code. */
+export const permanentFixOf = (body) => {
+  const text = sectionOf(body, "## Permanent fix")
+  if (text === null) return null
   const none = /^none:[ \t]*\S/.test(text)
   return { none, paths: none ? [] : pathsIn(text) }
+}
+
+/** The value of each line of a section text that starts with `label:`, with an optional list mark before it. */
+const labelled = (text, label) => text.split("\n").map((line) => new RegExp(`^(?:[-*][ \\t]+)?${label}:[ \\t]*(\\S.*?)[ \\t]*$`).exec(line.trim())?.[1]).filter((value) => value !== undefined)
+const NONE_WITH_REASON = /^none:[ \t]*\S/i
+const HTTPS_LINK = /https:\/\/[^\s)>\]`"']+/
+
+/** One `Precedent:` value as `{ none, link, text }`. `none` is true for `none: <searches>`. `link` is the first `https://` link without its end mark, or null. A precedent is valid with a link or with `none`. */
+const precedentOf = (text) => ({ none: NONE_WITH_REASON.test(text), link: HTTPS_LINK.exec(text)?.[0].replace(/[.,;:]+$/, "") ?? null, text })
+
+/**
+ * The `Measure:` line inside the `## Best approach` section of a ticket body: `{ real: true, text }` for a measure,
+ * `{ real: false, reason }` for `none: <reason>`, or null when the section or the line is missing, or when the value is `none` with no reason.
+ */
+export const measureOf = (body) => {
+  const section = sectionOf(body, "## Best approach")
+  const text = section === null ? undefined : labelled(section, "Measure")[0]
+  if (text === undefined || /^none:?$/i.test(text)) return null
+  return NONE_WITH_REASON.test(text) ? { real: false, reason: text.replace(/^none:[ \t]*/i, "") } : { real: true, text }
+}
+
+/** The `## Best approach` section of a ticket body as `{ precedents, measure, rejected }`, or null when the body has none. `measure` is what `measureOf` returns. `rejected` lists the text of each `Rejected:` line. */
+export const bestApproachOf = (body) => {
+  const section = sectionOf(body, "## Best approach")
+  if (section === null) return null
+  return { precedents: labelled(section, "Precedent").map(precedentOf), measure: measureOf(body), rejected: labelled(section, "Rejected") }
+}
+
+/** The path in the text of one hit: the first word that has a slash or a file extension, without its backticks, its line number and its end mark, or null. */
+const hitPath = (text) => text.split(/[\s`,;()]+/)
+  .map((word) => word.replace(/(?::\d+)*[.:]*$/, ""))
+  .find((word) => word !== "" && !/^[a-z]+:\/\//.test(word) && (word.includes("/") || /^[\w-]+(?:\.[\w-]+)*\.[A-Za-z][A-Za-z0-9]{1,5}$/.test(word))) ?? null
+
+/** The `## Every place` section of a ticket body as `{ search, hits }`, or null when the body has none. `search` is the value of the `Search:` line without its backticks, or null. Each hit is `{ path, text }` for one list item, and `path` is null when the item names no path. */
+export const everyPlaceOf = (body) => {
+  const section = sectionOf(body, "## Every place")
+  if (section === null) return null
+  const search = labelled(section, "Search")[0]?.replace(/^`([^`]+)`$/, "$1") ?? null
+  const hits = section.split("\n").map((line) => /^[ \t]*(?:[-*]|\d+\.)[ \t]+(\S.*?)[ \t]*$/.exec(line)?.[1])
+    .filter((text) => text !== undefined && !/^Search:/.test(text)).map((text) => ({ path: hitPath(text), text }))
+  return { search, hits }
 }
 
 /** The files that `lint-changed.mjs` lists as primitives, or null while the file is absent or lists none. */
