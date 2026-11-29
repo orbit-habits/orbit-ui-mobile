@@ -373,6 +373,9 @@ const slotCases = async () => {
   const ended = paceState({ reading: { utilization: 0.97, resetsAt: Math.floor(NOW / 1000) - 10, at: NOW - 5 * MINUTE }, now: NOW })
   same("drive: a reading of a week that has ended never stops", [ended.stopped, ended.state, ended.slots], [false, "reset", 1])
   same("drive: 0.89 runs and 0.90 stops, at any age of the reading", [at(0.89).stopped, at(0.9).stopped, at(0.97).stopped, at(0.9, { at: NOW - 5 * 3600 * 1000 }).stopped], [false, true, true, true])
+  const row = (utilization, cap, workers) => paceState({ reading: { utilization, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, now: NOW, cap, workers })
+  same("drive: the pace of a row is its cap: the line is the share of the week gone times the cap, and the row stops at the cap", [row(0.2, 0.5, 3).line.toFixed(3), row(0.49, 0.5, 3).stopped, row(0.5, 0.5, 3).stopped], ["0.250", false, true])
+  same("drive: a row runs 1 slot above its line and 1 more for each 0.10 under it, up to its Workers", [[0.3, 0.25, 0.15, 0.05].map((utilization) => row(utilization, 0.5, 2).slots), [0.9, 0.5, 0.45].map((utilization) => row(utilization, 1, 1).slots)], [[1, 1, 2, 2], [1, 1, 1]])
   const allowed = (resetsAt) => paceState({ reading: { utilization: 0.93, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, now: NOW, allowance: { resetsAt } })
   same("drive: an allow file of the current week lifts the stop with 1 slot, and an allow file of an old week does not", [allowed(RESETS_AT).stopped, allowed(RESETS_AT).state, allowed(RESETS_AT).slots, allowed(RESETS_AT - 7 * 24 * 3600).stopped, allowed(RESETS_AT - 7 * 24 * 3600).state], [false, "allowed", 1, true, "stopped"])
 
@@ -3653,7 +3656,7 @@ const twoAccountCases = async () => {
 
   const both = scenario({ tickets: [ticket(7), ticket(8), ticket(9), ticket(10), ticket(11)], reading: below, workerAuth: WORKER_AUTH, workerReading: below })
   await both.run()
-  same("drive: both accounts below their lines give the sum of their slots, and the worker account fills first", both.launched.map(accountOfLaunch), [WORKER_DIRECTORY, WORKER_DIRECTORY, null, null])
+  same("drive: both accounts below their lines give the sum of their slots, and each launch takes the account with the most free slots, the worker account on a tie", both.launched.map(accountOfLaunch), [WORKER_DIRECTORY, null, WORKER_DIRECTORY, null])
   const line = both.messages.find((entry) => entry.includes(" pace "))
   same("drive: the pace line names both accounts by key with their slots and stop state", [line.includes(`main ${ACCOUNT.key}: utilization 0.350, line 0.450, slots 2, running 0, free 2, stop no`), line.includes(`worker ${WORKER_ACCOUNT.key}: utilization 0.350, line 0.450, slots 2, running 0, free 2, stop no`)], [true, true])
   same("drive: no log line, issue or notification holds an email of either account", JSON.stringify([both.messages, both.calls]).match(/@example/g), null)
@@ -3797,9 +3800,9 @@ const twoAccountCases = async () => {
     const midTicket = tickets.find((entry) => entry.number === midNumber)
     return { scene, midTicket, midLine: lines.find((line) => line.startsWith(`ticket ${REPOSITORY}#${midNumber}:`)) }
   }
-  const midStop = await limitMidStart([7, 8, 9, 10], 10)
-  same("drive: a Pullfrog limit that arrives while a start on the main account prepares its worktree launches no worker on that account", [midStop.scene.launched.map(accountOfLaunch), midStop.midLine], [[WORKER_DIRECTORY, WORKER_DIRECTORY], `ticket ${REPOSITORY}#${midStop.midTicket.number}: wait: a Pullfrog limit stops the main account`])
-  same("drive: the start that a limit stops is refunded, so it counts toward no cap and leaves no launch record", [midStop.midTicket.comments.map((entry) => entry.kind), launchesOf(midStop.midTicket).length, existsSync(join(midStop.scene.env.stateDir, "chore-ticket-10.launch.json"))], [["launch", "launch-refund"], 0, false])
+  const midStop = await limitMidStart([7, 8, 9, 10, 11], 11)
+  same("drive: a Pullfrog limit that arrives while a start on the main account prepares its worktree launches no worker on that account", [midStop.scene.launched.map(accountOfLaunch), midStop.midLine], [[WORKER_DIRECTORY, null, WORKER_DIRECTORY], `ticket ${REPOSITORY}#${midStop.midTicket.number}: wait: a Pullfrog limit stops the main account`])
+  same("drive: the start that a limit stops is refunded, so it counts toward no cap and leaves no launch record", [midStop.midTicket.comments.map((entry) => entry.kind), launchesOf(midStop.midTicket).length, existsSync(join(midStop.scene.env.stateDir, "chore-ticket-11.launch.json"))], [["launch", "launch-refund"], 0, false])
   const midWorker = await limitMidStart([7, 8], 8)
   same("drive: a limit that arrives while a start on the worker account prepares its worktree leaves that worker to start", [midWorker.scene.launched.map(accountOfLaunch), launchesOf(midWorker.midTicket).length], [[WORKER_DIRECTORY], 1])
 
@@ -4670,23 +4673,23 @@ const codexRunnerCases = async () => {
 
   const none = scenario({ tickets: [ticket(7), ticket(8)], workerAuth: WORKER_AUTH, workerReading: below })
   await none.run()
-  same("drive: with no setting file the worker slot runs claude on its own config directory", [none.launched.map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? null), none.launched.map(homeOf), none.authRunners.filter(([name]) => name === "worker").map(([, runner]) => runner)], [[WORKER_DIRECTORY, WORKER_DIRECTORY], [null, null], ["claude"]])
+  same("drive: with no setting file the worker slot runs claude on its own config directory", [none.launched.map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? null), none.launched.map(homeOf), none.authRunners.filter(([name]) => name === "worker").map(([, runner]) => runner)], [[null, WORKER_DIRECTORY], [null, null], ["claude"]])
 
   const scene = codexScene({ tickets: [ticket(7), ticket(8), ticket(9)] })
   await scene.run()
-  same("drive: with runner codex the worker slots run on the Codex home and the main account takes the rest", scene.launched.map(homeOf), [CODEX_DIRECTORY, CODEX_DIRECTORY, null])
+  same("drive: with runner codex the worker slots run on the Codex home and the main account takes the rest", scene.launched.map(homeOf), [CODEX_DIRECTORY, null, CODEX_DIRECTORY])
   same("drive: a Codex launch gets the gate of its own run and head, as a Claude launch does", scene.launched.slice(0, 2).map((options) => [options.invocation.gate?.run.startsWith("chore-ticket-"), options.invocation.gate?.head]), [[true, HEAD], [true, HEAD]])
   same("drive: the login of the worker slot is read from the chosen runner", scene.authRunners.filter(([name]) => name === "worker").map(([, runner]) => runner), ["codex"])
   const record = JSON.parse(readFileSync(join(scene.env.stateDir, "chore-ticket-7.launch.json"), "utf8"))
   same("drive: the launch record of a Codex worker names the Codex account key and the runner", [record.account, record.runner], [WORKER_ACCOUNT.key, "codex"])
-  const mainRecord = JSON.parse(readFileSync(join(scene.env.stateDir, "chore-ticket-9.launch.json"), "utf8"))
+  const mainRecord = JSON.parse(readFileSync(join(scene.env.stateDir, "chore-ticket-8.launch.json"), "utf8"))
   same("drive: the launch record of a worker on the main account names no runner", [mainRecord.account, mainRecord.runner ?? null], [ACCOUNT.key, null])
   const launchOf = (number) => JSON.parse(commentsOf(scene.calls, number).find((text) => text.startsWith(marked("launch", ""))).split("\n")[1])
-  same("drive: the launch comment of a Codex worker names the Codex model and the runner", [launchOf(7).model, launchOf(7).runner, launchOf(9).model, launchOf(9).runner ?? null], ["gpt-6.2-sol", "codex", "claude-sonnet-5-5", null])
+  same("drive: the launch comment of a Codex worker names the Codex model and the runner", [launchOf(7).model, launchOf(7).runner, launchOf(8).model, launchOf(8).runner ?? null], ["gpt-6.2-sol", "codex", "claude-sonnet-5-5", null])
   T("drive: the log line of a Codex launch names the Codex model", scene.messages.some((line) => line.includes("launch build model gpt-6.2-sol")))
   const brief = scene.launched[0].order
   same("drive: the order of a Codex worker holds the Codex brief", [brief.includes("/second-opinion"), brief.includes("Grep tool"), brief.includes("Claude Code"), brief.includes("~/.claude/skills/humanizer/SKILL.md")], [false, false, false, true])
-  T("drive: the order of a worker on the main account holds the Claude brief", scene.launched[2].order.includes("/second-opinion"))
+  T("drive: the order of a worker on the main account holds the Claude brief", scene.launched[1].order.includes("/second-opinion"))
   T("drive: the pace line shows the Codex weekly reading of the worker account", lineOf(scene).includes(`worker codex ${WORKER_ACCOUNT.key}: utilization 0.350, line 0.450, slots 2, running 0, free 2`), lineOf(scene))
 
   const third = [ticket(7, { comments: [launchComment("build", "chore/ticket-7"), launchComment("build", "chore/ticket-7")] })]
@@ -4705,7 +4708,7 @@ const codexRunnerCases = async () => {
   const crowded = codexScene({ tickets: [buildCapped(7), buildCapped(8), ticket(9)], reading: stopped })
   await crowded.run()
   same("drive: with the main account stopped two coordinator orders leave the Codex slots to the fresh ticket", [crowded.launched.map(homeOf), existsSync(join(crowded.env.stateDir, "chore-ticket-9.launch.json")), crowded.launched.map((options) => options.invocation.model)], [[CODEX_DIRECTORY], true, [undefined]])
-  same("drive: a coordinator order with no main slot waits for the main account", [7, 8].map((number) => crowded.messages.some((line) => line.includes(`ticket#${number} wait (an order on the coordinator model waits for the main account)`))), [true, true])
+  same("drive: a coordinator order with no main slot waits for the main account", [7, 8].map((number) => crowded.messages.some((line) => line.includes(`ticket#${number} wait (an order on the coordinator model waits for a claude row)`))), [true, true])
   const cappedFix = (number, pullNumber) => ticket(number, { comments: [launchComment("fix", `chore/ticket-${number}-${pullNumber}`), launchComment("ci-fix", `chore/ticket-${number}-${pullNumber}`)] })
   const fixReview = review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: one" }] })
   const fixPull = (number, tracks) => pull(number, { tracks, headRef: `chore/ticket-${tracks}-${number}`, reviews: [fixReview] })

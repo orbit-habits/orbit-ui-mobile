@@ -40,8 +40,8 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   uses two Claude accounts: the main account (the default login) and the worker account (CLAUDE_CONFIG_DIR is
   ~/.claude-orbit-workers). Each account has its own line, the share of its week gone times 0.90. An account runs 1
   worker while its utilization is above its line, 2 while it is 0.10 under the line and 3 while it is 0.20 under it. The
-  worker slots are the sum of both accounts, and a launch uses the worker account when it has a free slot, else the main
-  account. An account stops at 90% of its week: it starts no worker and runs no probe. The stop of the main account also
+  worker slots are the sum of both accounts, and a launch takes the account with the most free slots, the worker account on
+  a tie. An account stops at 90% of its week: it starts no worker and runs no probe. The stop of the main account also
   holds the Pullfrog requests, because Pullfrog runs on it. A worker that ends on a usage limit stops its account until its
   reset, and the order starts again on the other account. The driver still merges a pull request that meets the bar.
   When git cannot prepare the worktree of an order, no launch counts toward a cap. The driver logs the error, tells the owner
@@ -164,7 +164,7 @@ const MAX_FIX_LAUNCHES = 1
 /** The wait before a branch whose worktree was not prepared is tried again. Its slot is free for another order meanwhile. */
 const PREPARE_RETRY_MS = 10 * 60 * 1000
 const WAITS_FOR_REPLAN = "waits for the re-plan"
-const MAIN_ONLY_WAIT = "an order on the coordinator model waits for the main account"
+const CLAUDE_ONLY_WAIT = "an order on the coordinator model waits for a claude row"
 /** Re-plans of one ticket before it parks. A re-plan is one Opus run, so this bounds the tokens that one ticket can spend. */
 const MAX_REPLANS = 1
 /** The merge-forward rounds of one branch before its re-plan. A conflict with the base branch is no fault of the change, so a round is no fix launch. */
@@ -288,18 +288,18 @@ export const rankTickets = (tickets) => {
 }
 
 /**
- * The weekly pace of the newest reading: `line` is the share of the week gone times 0.90, and the slots are 1, 2 or 3 by
- * the headroom under it. State is `unknown`, `reset`, `below`, `stopped` (0.90 or more) or `allowed` (the allow file names
+ * The weekly pace of the newest reading: `line` is the share of the week gone times `cap`, and the slots are 1 plus 1 for each 0.10
+ * under it, up to `workers`. State is `unknown`, `reset`, `below`, `stopped` (`cap` or more) or `allowed` (the allow file names
  * the week). No reading, an ended week, or a stale reading with no worker running allows 1 slot.
  */
-export const paceState = ({ reading, now, allowance = null, workersRun = false }) => {
+export const paceState = ({ reading, now, allowance = null, workersRun = false, cap = WEEKLY_CAP, workers = MAX_WORKERS }) => {
   const end = reading === null ? null : reading.resetsAt * 1000
   if (end === null || end <= now) return { state: end === null ? "unknown" : "reset", utilization: reading?.utilization ?? null, resetsAt: reading?.resetsAt ?? null, line: null, slots: 1, stopped: false }
-  const line = ((now - (end - WEEK_MS)) / WEEK_MS) * WEEKLY_CAP
+  const line = ((now - (end - WEEK_MS)) / WEEK_MS) * cap
   const under = line - reading.utilization
-  const headroom = Math.min(MAX_WORKERS, Math.max(1, 1 + Math.floor((under + SLOT_EPSILON) / SLOT_STEP)))
+  const headroom = Math.min(workers, Math.max(1, 1 + Math.floor((under + SLOT_EPSILON) / SLOT_STEP)))
   const stale = !workersRun && now - reading.at > HOUR_MS
-  const over = reading.utilization >= WEEKLY_CAP - SLOT_EPSILON
+  const over = reading.utilization >= cap - SLOT_EPSILON
   const allowed = allowance !== null && Math.abs(allowance.resetsAt - reading.resetsAt) < RESET_TOLERANCE_SECONDS
   return { state: !over ? "below" : allowed ? "allowed" : "stopped", utilization: reading.utilization, resetsAt: reading.resetsAt, line, slots: stale ? 1 : headroom, stopped: over && !allowed }
 }
@@ -316,17 +316,26 @@ const ACCOUNT_NAMES = [MAIN, WORKER]
 /** The state of the worker account. The main account keeps the same members on the memory itself. */
 const createWorkerAccount = () => ({ account: null, reading: null, lastProbeAt: null, probeOwed: false, stoppedUntil: null, adopted: false, runner: null })
 
-/** True for an order that takes the main account only: with runner `codex`, an order on the coordinator model never takes a Codex slot. */
-const takesMainOnly = (mem, order) => mem.runner === "codex" && order.model === workerApi.COORDINATOR_MODEL
-
-/** The orders with at most `mainRoom` of those that take the main account only. Each of them needs a free main slot, and the room of the Codex slots is no room for it. */
-const withinMainRoom = (mem, orders, mainRoom) => {
-  let mains = 0
-  return orders.filter((order) => !takesMainOnly(mem, order) || mains++ < mainRoom)
+/**
+ * The rows of this tick, in table order: the worker account (it runs the owner's runner setting) and the main account (the Reviewer, it runs Claude).
+ * A row has its own runner, worker count and pace (a fraction, or `off`). The driver account table replaces this source.
+ */
+const rowsOf = (env, mem) => {
+  const unpaced = readUnpaced(env.stateDir)
+  return [WORKER, MAIN].map((name) => ({ name, runner: runnerOfAccount(mem, name), workers: MAX_WORKERS, pace: unpaced.includes(name) ? "off" : WEEKLY_CAP, reviewer: name === MAIN }))
 }
 
-/** The room of the main account for the orders that take it only, or Infinity when no order takes it only. */
-const mainRoomOf = (mem, free) => (mem.runner === "codex" ? Math.max(0, free.main) : Infinity)
+/** True for an order that runs on a claude row only: an order on the coordinator model. */
+const takesClaudeOnly = (order) => order.model === workerApi.COORDINATOR_MODEL
+
+/** The orders with at most `claudeRoom` of those that take a claude row only. Each of them needs a free slot of a claude row. */
+const withinClaudeRoom = (orders, claudeRoom) => {
+  let claudes = 0
+  return orders.filter((order) => !takesClaudeOnly(order) || claudes++ < claudeRoom)
+}
+
+/** The Reviewer row, when its login is known: Pullfrog runs on it. */
+const reviewerOf = (mem) => mem.rows.find((row) => row.reviewer && stateOf(mem, row.name).account !== null)?.name ?? null
 
 /** The runner of an account: the main account always runs Claude, and the worker account runs the owner's setting. */
 const runnerOfAccount = (mem, name) => (name === WORKER ? mem.runner : "claude")
@@ -413,7 +422,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), health: newHealth(), account: null, probeOwed: false, stoppedUntil: null, worker: createWorkerAccount(), runner: "claude", orphans: new Map(), paceLoaded: false, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), health: newHealth(), rows: [], account: null, probeOwed: false, stoppedUntil: null, worker: createWorkerAccount(), runner: "claude", orphans: new Map(), paceLoaded: false, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -1534,13 +1543,13 @@ const endFinding = async (env, finding, result) => {
  * Starts the `/ticket --auto` run of the first queued finding when no finding run is live, a main slot is free and nothing blocks the
  * main account. The run is a detached child with a timeout and holds the slot until it ends. An open ticket with the key ends the finding first.
  */
-const startFinding = async (env, mem, { blocked, free }) => {
-  if (!env.driverWorktree || blocked !== null || free.main <= 0 || runLive(env, mem, FINDING_RUN)) return
+const startFinding = async (env, mem, { blocked, free, row }) => {
+  if (!env.driverWorktree || blocked !== null || (free[row] ?? 0) <= 0 || runLive(env, mem, FINDING_RUN)) return
   const [next] = readFindings(env.stateDir)
   if (next === undefined) return
   if (await filedFinding(env, next.key) !== null) return dropFinding(env, next.key)
   writeFindings(env.stateDir, readFindings(env.stateDir).map((entry) => (entry.key === next.key ? { ...entry, tries: entry.tries + 1 } : entry)))
-  free.main -= 1
+  free[row] -= 1
   await startRunOf(env, mem, { ...FINDING_RUN, order: findingOrder(next) }, env.worker.findingInvocation, { limits: { ...env.worker.WORKER_LIMITS, hardCeilingMs: FINDING_TIMEOUT_MS }, onExit: (result) => endFinding(env, next, result) })
 }
 
@@ -1935,10 +1944,11 @@ const readPullfrogLimit = async (env, mem, repoKey, runs) => {
 
 /** A usage limit in a Pullfrog log stops the account that Pullfrog runs on, or pauses the driver. */
 const applyPullfrogLimit = async (env, mem, tickets, repoKey, found) => {
-  // Pullfrog runs on the main account. With a second account only the main account stops, and the worker account keeps its slots.
-  if (knownAccounts(mem).length > 1) {
+  // Pullfrog runs on the Reviewer row. With a second account only that row stops, and the other rows keep their slots.
+  const reviewer = reviewerOf(mem)
+  if (reviewer !== null && knownAccounts(mem).length > 1) {
     log(env, repoKey, "pullfrog-limit", found.message)
-    if (!env.dryRun) await stopAccount(env, mem, MAIN, limitEnd(env, mem, MAIN), "Pullfrog hit a usage limit")
+    if (!env.dryRun) await stopAccount(env, mem, reviewer, limitEnd(env, mem, reviewer), "Pullfrog hit a usage limit")
   } else await pauseDriver(env, mem, tickets, { source: "Pullfrog", ...found })
 }
 
@@ -2775,10 +2785,10 @@ const ownerWorkNotices = async (env, mem, tickets) => {
  * Walks the open tickets in rank order and returns the build and find orders that fit `room`, the free worker slots, with
  * the decision for each ticket. `full` is the reason that a ticket waits once the room is used. A ticket whose worker runs
  * on its branch, or whose launches are spent, never gets a second order. A ticket in `skip` gets no order and no decision,
- * and it stays in `tickets`, so a `runs-last` ticket still waits for it. With runner `codex`, an order that takes the main account only
- * (`takesMainOnly`) also needs a place in `mainRoom`, the free slots of the main account, and it waits when none is left.
+ * and it stays in `tickets`, so a `runs-last` ticket still waits for it. An order that takes a claude row only (`takesClaudeOnly`)
+ * also needs a place in `claudeRoom`, the free slots of the claude rows, and it waits when none is left.
  */
-const admit = async (env, mem, tickets, states, { running, room, full, skip = new Set(), mainRoom = Infinity }) => {
+const admit = async (env, mem, tickets, states, { running, room, full, skip = new Set(), claudeRoom = Infinity }) => {
   const decisions = new Map()
   const chosen = []
   for (const ticket of rankTickets(tickets)) {
@@ -2821,9 +2831,9 @@ const admit = async (env, mem, tickets, states, { running, room, full, skip = ne
         order = { ...order, model: workerApi.COORDINATOR_MODEL, history: failureHistory(env, launches) }
       }
     }
-    // An order that takes the main account only counts against the room of the main account, so it never holds a Codex slot.
-    if (takesMainOnly(mem, order) && chosen.filter((entry) => takesMainOnly(mem, entry)).length >= mainRoom) {
-      decisions.set(ticket.number, `wait: ${MAIN_ONLY_WAIT}`)
+    // An order that takes a claude row only counts against the room of the claude rows, so it never holds a Codex slot.
+    if (takesClaudeOnly(order) && chosen.filter(takesClaudeOnly).length >= claudeRoom) {
+      decisions.set(ticket.number, `wait: ${CLAUDE_ONLY_WAIT}`)
       continue
     }
     chosen.push(order)
@@ -2848,28 +2858,27 @@ const nextTicketLine = async (env, mem, tickets, states, running) => {
  * of the week and `limitedUntil` is the stop after a worker hit a usage limit; `stopped` is either. The worker account is
  * `absent` (0 slots) while no second login exists. The slots that the account's own running workers hold come off its free slots.
  */
-const decidePace = (env, mem, running, allowances, name, unpaced = []) => {
+const decidePace = (env, mem, running, allowances, { name, pace: cap, workers, runner }) => {
   const state = stateOf(mem, name)
   const busy = running.workers.filter(({ record }) => nameOfKey(mem, record.account) === name).length
-  if (name === WORKER && state.account === null) return { name, key: null, state: "absent", utilization: null, resetsAt: null, line: null, slots: 0, weekly: false, limitedUntil: null, stopped: false, running: busy, free: 0 }
+  if (name === WORKER && state.account === null) return { name, runner, key: null, state: "absent", utilization: null, resetsAt: null, line: null, slots: 0, weekly: false, limitedUntil: null, stopped: false, running: busy, free: 0 }
   if (state.stoppedUntil !== null && state.stoppedUntil <= env.now()) state.stoppedUntil = null
   const [own, snapshot] = readingsOfAccount(env, mem, name)
   // While a probe is owed the status-line snapshot may belong to another organization of the same email, so only a reading of this account's key counts.
   const reading = newestReading(own, state.probeOwed ? null : snapshot)
-  const allowance = allowances[name]
-  const pace = unpaced.includes(name)
-    ? { state: "unpaced", utilization: reading?.utilization ?? null, resetsAt: reading?.resetsAt ?? null, line: null, slots: MAX_WORKERS, stopped: false }
-    : paceState({ reading, now: env.now(), allowance, workersRun: busy > 0 })
+  const pace = cap === "off"
+    ? { state: "unpaced", utilization: reading?.utilization ?? null, resetsAt: reading?.resetsAt ?? null, line: null, slots: workers, stopped: false }
+    : paceState({ reading, now: env.now(), allowance: allowances[name], workersRun: busy > 0, cap, workers })
   const stopped = pace.stopped || state.stoppedUntil !== null
-  return { ...pace, name, key: state.account?.key ?? null, weekly: pace.stopped, limitedUntil: state.stoppedUntil, stopped, running: busy, free: stopped ? 0 : Math.max(0, pace.slots - busy) }
+  return { ...pace, name, runner, key: state.account?.key ?? null, weekly: pace.stopped, limitedUntil: state.stoppedUntil, stopped, running: busy, free: stopped ? 0 : Math.max(0, pace.slots - busy) }
 }
 
 /** One log line with both accounts: each by its key, with its utilization, line, slots, running and free workers and stop state, and the seconds that the tick took. */
-const logPace = (env, paces, startedAt, runner = "claude") => {
+const logPace = (env, paces, startedAt) => {
   const figure = (value) => (value === null ? "unknown" : value.toFixed(3))
   const describeAccount = (pace) => (pace.state === "absent"
     ? `${pace.name} none`
-    : `${pace.name}${pace.name === WORKER && runner === "codex" ? " codex" : ""} ${pace.key ?? "unknown"}: utilization ${figure(pace.utilization)}, line ${figure(pace.line)}, slots ${pace.slots}, running ${pace.running}, free ${pace.free}, stop ${pace.stopped ? "yes" : "no"}${pace.limitedUntil === null ? "" : ` (usage limit until ${new Date(pace.limitedUntil).toISOString()})`}`)
+    : `${pace.name}${pace.runner === "codex" ? " codex" : ""} ${pace.key ?? "unknown"}: utilization ${figure(pace.utilization)}, line ${figure(pace.line)}, slots ${pace.slots}, running ${pace.running}, free ${pace.free}, stop ${pace.stopped ? "yes" : "no"}${pace.limitedUntil === null ? "" : ` (usage limit until ${new Date(pace.limitedUntil).toISOString()})`}`)
   log(env, "pace", paces.main.state, `${ACCOUNT_NAMES.map((name) => describeAccount(paces[name])).join("; ")}; tick ${Math.round((env.clock() - startedAt) / 1000)}s`)
 }
 
@@ -3163,6 +3172,7 @@ const runTick = async (env, mem) => {
   env.reads = new Map()
   // The owner's switch applies on the next tick, with no restart.
   mem.runner = readRunner(env.stateDir)
+  mem.rows = rowsOf(env, mem)
   await sendPending(env)
   await reportSleep(env)
   await enforceOrphanClocks(env, mem)
@@ -3199,69 +3209,78 @@ const runTick = async (env, mem) => {
   const paused = pauseIssue(tickets)
   if (account.ok) readRunningReadings(env, mem, running)
   const allowances = readAllowances(env)
-  const unpaced = readUnpaced(env.stateDir)
   const paces = {}
-  for (const name of ACCOUNT_NAMES) paces[name] = decidePace(env, mem, running, allowances, name, unpaced)
+  for (const row of mem.rows) paces[row.name] = decidePace(env, mem, running, allowances, row)
   // One probe for each account, only at a start with no reading, or each hour while the driver is paused or the account is stopped
   // by a usage limit. The weekly stop runs none. The pause is the main account's: Pullfrog runs on it.
-  for (const name of ACCOUNT_NAMES) {
+  for (const row of mem.rows) {
+    const { name } = row
     const state = stateOf(mem, name)
     const probeDue = state.lastProbeAt === null || env.now() - state.lastProbeAt >= HOUR_MS
     const owed = paces[name].state === "unknown" || state.probeOwed || state.stoppedUntil !== null || (name === MAIN && paused && paces[name].running === 0)
     if (!account.ok || env.dryRun || paces[name].weekly || paces[name].state === "absent" || !probeDue || !owed) continue
     await runProbe(env, mem, tickets, name).catch((error) => log(env, "probe", "error", error.message))
-    paces[name] = decidePace(env, mem, running, allowances, name, unpaced)
+    paces[name] = decidePace(env, mem, running, allowances, row)
   }
-  // The weekly stop of the main account holds Pullfrog requests, and its issue is the owner's to lift.
-  if (account.ok) await syncStop(env, tickets, paces.main)
-  const stoppedAll = ACCOUNT_NAMES.every((name) => paces[name].state === "absent" || paces[name].stopped)
-  const free = { main: paces.main.free, worker: paces.worker.free }
-  // A live finding run holds one slot of the main account.
-  if (runLive(env, mem, FINDING_RUN)) free.main = Math.max(0, free.main - 1)
+  // The weekly stop of the Reviewer row holds Pullfrog requests, and its issue is the owner's to lift.
+  const reviewer = reviewerOf(mem)
+  if (account.ok && reviewer !== null) await syncStop(env, tickets, paces[reviewer])
+  const reviewerStopped = reviewer !== null && paces[reviewer].stopped
+  const names = mem.rows.map((row) => row.name)
+  const stoppedAll = names.every((name) => paces[name].state === "absent" || paces[name].stopped)
+  const free = Object.fromEntries(names.map((name) => [name, paces[name].free]))
+  // A live finding run holds one slot of the Reviewer row.
+  if (reviewer !== null && runLive(env, mem, FINDING_RUN)) free[reviewer] = Math.max(0, free[reviewer] - 1)
+  const sumFree = (rowNames) => rowNames.reduce((total, name) => total + free[name], 0)
+  const claudeRoom = () => sumFree(mem.rows.filter((row) => row.runner === "claude").map((row) => row.name))
   const full = stoppedAll ? "the weekly usage stop holds every worker" : "every free worker slot is taken"
   // The plan of this tick can open the pause issue, so each launch reads the hold again.
   const held = () => paused || pauseIssue(tickets) || !account.ok
-  // The worker account takes a launch when it has a free slot, else the main account.
-  // A plan that found a Pullfrog limit sets `limitSeen` before the pause applies: no early launch runs, and no launch uses the main account.
+  // A launch takes the row with the most free slots, the first one in table order on a tie.
+  // A plan that found a Pullfrog limit sets `limitSeen` before the pause applies: no early launch runs, and no launch uses the Reviewer row.
   const limitSeen = { found: false }
   // The tickets whose order reached `startWorker` and kept its launch. Each other early order goes back to the late admission.
   const reached = new Set()
   const LIMIT_STOP = "a Pullfrog limit stops the main account"
+  // A fix order goes to the row of its build session when it has a free slot, so it resumes. An order on the coordinator model needs a claude row.
+  const rowFor = (order) => {
+    const open = (name) => free[name] > 0 && (!takesClaudeOnly(order) || runnerOfAccount(mem, name) === "claude") && !(limitSeen.found && name === reviewer)
+    const own = sessionAccountOf(mem, order)
+    return own !== null && open(own) ? own : names.filter(open).sort((left, right) => free[right] - free[left])[0] ?? null
+  }
   // Returns the reason that an order did not launch (the list stopped, or an order waited), or null.
   const launchAll = async (launchable, { early = false } = {}) => {
     let waits = null
     for (const order of launchable) {
       if (held()) return "the driver is paused"
       if (early && limitSeen.found) return LIMIT_STOP
-      // A fix order goes to the account of its build session when that account has a free slot, so it resumes. Else the worker account takes a launch when it has a free slot, else the main account.
-      const own = sessionAccountOf(mem, order)
-      // A session on the main account is unusable after a Pullfrog limit, so the order starts cold on the worker account.
-      // An order on the coordinator model never takes a Codex slot, so it waits for a free slot of the main account.
-      const coordinator = takesMainOnly(mem, order)
-      if (coordinator && free.main <= 0) { waits = MAIN_ONLY_WAIT; continue }
-      const name = coordinator ? MAIN : own !== null && free[own] > 0 && !(limitSeen.found && own === MAIN) ? own : free.worker > 0 ? WORKER : MAIN
-      if (limitSeen.found && name === MAIN) return LIMIT_STOP
+      const name = rowFor(order)
+      if (name === null) {
+        if (limitSeen.found) return LIMIT_STOP
+        if (takesClaudeOnly(order)) waits = CLAUDE_ONLY_WAIT
+        continue
+      }
       // A park in this tick (the act step or admission) comes after the plan of a sibling pull request, so its order stops here.
       if (order.ticket.labels.includes(PARKED)) { log(env, `ticket#${order.ticket.number}`, "skip", `${order.kind} on ${order.pull?.headRef ?? order.branch}: the ticket is parked`); continue }
       reached.add(order.ticket.number)
       // A plan can find a limit while a start runs. With a second account, a start on the main account then launches no worker.
       let refused = null
-      const refusal = () => (refused = limitSeen.found && name === MAIN && knownAccounts(mem).length > 1 ? LIMIT_STOP : null)
+      const refusal = () => (refused = limitSeen.found && name === reviewer && knownAccounts(mem).length > 1 ? LIMIT_STOP : null)
       const reason = await startWorker(env, mem, order, name, refusal).catch((error) => (log(env, `ticket#${order.ticket.number}`, "error", error.message), error.message))
       if (refused !== null) { reached.delete(order.ticket.number); return refused }
       if (reason === null) free[name] -= 1
     }
     return waits
   }
-  const planning = pullActions(env, mem, states, tickets, { running, stopped: paces.main.stopped, limitSeen })
+  const planning = pullActions(env, mem, states, tickets, { running, stopped: reviewerStopped, limitSeen })
   planning.catch(() => {})
   // A fix order of an open pull request goes first. While the plan is slow, a free slot takes an admitted build order, so no slot waits for the plan.
   const admitted = { chosen: [], decisions: new Map() }
-  const slotsAtStart = free.main + free.worker
+  const slotsAtStart = sumFree(names)
   if (!env.dryRun && !held() && slotsAtStart > 0 && !await settledWithin(planning, env.planWindowMs ?? PLAN_WINDOW_MS) && !held() && !limitSeen.found) {
     log(env, "tick", "early-launch", `the pull request plan runs, ${slotsAtStart} free slot(s) take build orders first`)
     // A tick that ends before its plan lets the next tick act on the same pull requests again, so this failure never ends the tick.
-    Object.assign(admitted, await admit(env, mem, tickets, states, { running, room: slotsAtStart, full, mainRoom: mainRoomOf(mem, free) }).catch((error) => (log(env, "tick", "early-launch-error", error.message), {})))
+    Object.assign(admitted, await admit(env, mem, tickets, states, { running, room: slotsAtStart, full, claudeRoom: claudeRoom() }).catch((error) => (log(env, "tick", "early-launch-error", error.message), {})))
     await launchAll(admitted.chosen, { early: true })
   }
   const orders = await planning
@@ -3273,15 +3292,15 @@ const runTick = async (env, mem) => {
   mem.mergedReadThisTick.clear()
   const closed = await closeFinishedTickets(env, mem, tickets, states)
   const holdReason = paused || pauseIssue(tickets) ? "the driver is paused" : account.ok ? null : account.reason
-  const room = holdReason ? 0 : free.main + free.worker
+  const room = holdReason ? 0 : sumFree(names)
   // Two pull requests of one ticket can end their ladders in one tick, and one re-plan run serves the ticket.
   const replanTickets = new Set()
   const oneReplan = (order) => order.kind !== "replan" || (!replanTickets.has(order.ticket.number) && replanTickets.add(order.ticket.number))
   const fixCandidates = room === 0 ? [] : orders.filter((order) => !running.branches.has(order.pull.headRef) && !preparationHeld(env, mem, order.repoKey, order.pull.headRef) && oneReplan(order)).sort((left, right) => left.pull.number - right.pull.number)
-  // A fix order on the coordinator model needs a main slot with runner `codex`, so it never crowds a Codex slot out of the room.
-  const fixOrders = withinMainRoom(mem, fixCandidates, free.main).slice(0, room)
+  // A fix order on the coordinator model needs a claude slot, so it never crowds a Codex slot out of the room.
+  const fixOrders = withinClaudeRoom(fixCandidates, claudeRoom()).slice(0, room)
   const stillOpen = tickets.filter((ticket) => !closed.has(ticket.number))
-  const { chosen, decisions: later } = holdReason ? { chosen: [], decisions: new Map() } : await admit(env, mem, stillOpen, states, { running, room: room - fixOrders.length, full, skip: reached, mainRoom: mainRoomOf(mem, free) - fixOrders.filter((order) => takesMainOnly(mem, order)).length })
+  const { chosen, decisions: later } = holdReason ? { chosen: [], decisions: new Map() } : await admit(env, mem, stillOpen, states, { running, room: room - fixOrders.length, full, skip: reached, claudeRoom: claudeRoom() - fixOrders.filter(takesClaudeOnly).length })
   const decisions = new Map([...admitted.decisions, ...later])
   for (const ticket of tickets) {
     const decision = closed.has(ticket.number) ? "close" : holdReason ? `wait: ${holdReason}` : decisions.get(ticket.number) ?? "wait"
@@ -3298,10 +3317,10 @@ const runTick = async (env, mem) => {
       env.lines[env.lines.findIndex((line) => line.startsWith(prefix))] = `${prefix}wait: ${stoppedBy}`
     }
     await sweepWorktrees(env, mem).catch((error) => log(env, "worktrees", "error", error.message))
-    const runBlock = holdReason ?? (paces.main.stopped ? "the main account is stopped" : limitSeen.found ? LIMIT_STOP : null)
+    const runBlock = holdReason ?? (reviewerStopped ? "the main account is stopped" : limitSeen.found ? LIMIT_STOP : null)
     await startQuestions(env, mem, { tickets, states, blocked: runBlock }).catch((error) => log(env, QUESTIONS_RUN.stem, "error", error.message))
     await startHarnessReview(env, mem, { tickets, states, blocked: runBlock }).catch((error) => log(env, HARNESS_REVIEW_RUN.stem, "error", error.message))
-    await startFinding(env, mem, { blocked: runBlock, free }).catch((error) => log(env, FINDING_RUN.stem, "error", error.message))
+    await startFinding(env, mem, { blocked: runBlock, free, row: reviewer }).catch((error) => log(env, FINDING_RUN.stem, "error", error.message))
   }
   if (!env.dryRun && env.now() - mem.lastIntakeAt >= HOUR_MS) {
     mem.lastIntakeAt = env.now()
@@ -3309,7 +3328,7 @@ const runTick = async (env, mem) => {
   }
   if (!env.dryRun && env.now() - mem.lastJudgeAt >= HOUR_MS) judgeStages(env, mem)
   if (env.releasePorts) await runReleaseTrain(env).catch((error) => log(env, "release", "error", error.message))
-  logPace(env, paces, startedAt, mem.runner)
+  logPace(env, paces, startedAt)
   appendStageTimes(env, mem, [{ at: new Date(env.now()).toISOString(), key: "tick", ms: env.clock() - startedAt, item: "tick" }])
   if (env.dryRun && env.driverWorktree) env.lines.push(await pinLine(env).catch((error) => `driver pin unreadable (${error.message})`))
   if (env.dryRun) for (const line of env.lines) env.log(line)
