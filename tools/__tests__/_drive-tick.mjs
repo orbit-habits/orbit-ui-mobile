@@ -3432,9 +3432,9 @@ const LATER_PIN = "3".repeat(40)
 const DRIVER_FILE = "tools/lib/worker.mjs"
 
 /** A scene whose driver worktree holds `head` and whose origin/main is `main`; `files` is what `git diff --name-only` lists. A checkout moves the head. */
-const driverScene = ({ head = OLD_PIN, main = NEW_PIN, files = [DRIVER_FILE], driver = { update: true }, ...extra } = {}) => {
+const driverScene = ({ head = OLD_PIN, main = NEW_PIN, files = [DRIVER_FILE], driver = { update: true }, gitRoutes = [], ...extra } = {}) => {
   const state = { head }
-  const scene = scenario({ ...extra, driver, gitRoutes: [["rev-parse HEAD", () => `${state.head}\n`], ["rev-parse origin/main", `${main}\n`], ["diff --name-only", (args) => (typeof files === "function" ? files(args) : files).join("\n")], ["checkout --detach", (args) => { state.head = args[2]; return "" }]] })
+  const scene = scenario({ ...extra, driver, gitRoutes: [...gitRoutes, ["rev-parse HEAD", () => `${state.head}\n`], ["rev-parse origin/main", `${main}\n`], ["diff --name-only", (args) => (typeof files === "function" ? files(args) : files).join("\n")], ["checkout --detach", (args) => { state.head = args[2]; return "" }]] })
   return Object.assign(scene, { state, checkouts: () => scene.calls.filter((entry) => entry[0] === "git" && entry[1] === "checkout").map((entry) => entry.slice(1).join(" ")) })
 }
 
@@ -3451,8 +3451,14 @@ const selfUpdateCases = async () => {
   const result = await switching.run()
   same("drive: a main commit that changes the driver is checked out detached at the end of a tick with no worker, and the tick says to exit", [result.switched, switching.checkouts(), pinOf(switching).from, pinOf(switching).to, pinOf(switching).rolledBack, driverLines(switching).length, switching.calls.some((entry) => entry[0] === "git" && entry[1] === "fetch" && entry.includes("main"))], [true, [`checkout --detach ${NEW_PIN}`], OLD_PIN, NEW_PIN, false, 1, true])
 
+  const appCommit = "4".repeat(40)
+  const lagLog = [`\0${appCommit} 2026-11-19T08:55:00-03:00\n\napps/web/a.ts`, `\0${LATER_PIN} 2026-11-19T08:57:00-03:00\n\ntools/drive.mjs\napps/web/b.ts`, `\0${NEW_PIN} 2026-11-19T11:59:00Z\n\n${DRIVER_FILE}`].join("\n")
+  const lagged = driverScene({ gitRoutes: [["log --reverse", lagLog]] })
+  await lagged.run()
+  same("drive: the switch line names the seconds from the merge of the first driver commit after the pin, and a git log that says nothing leaves the line as it was", [driverLines(lagged), driverLines(switching).map((line) => line.endsWith(`to ${NEW_PIN.slice(0, 9)})`)), lagged.calls.some((entry) => entry[0] === "git" && entry.includes(`${OLD_PIN}..${NEW_PIN}`))], [[`${iso(0)} driver switch (from ${OLD_PIN.slice(0, 9)} to ${NEW_PIN.slice(0, 9)}, 180s after the merge of ${LATER_PIN.slice(0, 9)})`], [true], true])
+
   const busy = driverScene()
-  const stems = ["chore-ticket-7", "chore-ticket-8", "chore-ticket-9"]
+  const stems =["chore-ticket-7", "chore-ticket-8", "chore-ticket-9"]
   const recordPaths = stems.map((stem, index) => {
     const path = leftBehind(busy, { ticketNumber: 7 + index, branch: stem.replace("chore-", "chore/") }, "", stem)
     writeFileSync(join(busy.env.stateDir, `${stem}.pid`), `${JSON.stringify({ pid: process.pid, worktree: "/w", startedAt: iso(0) })}\n`)
