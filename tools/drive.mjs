@@ -3662,6 +3662,9 @@ export const main = async (argv, { out = console.log, err = console.error, stdin
   const parsed = parseArguments(argv)
   if (parsed.error) { err(`${parsed.error}\n${USAGE}`); return 2 }
   if (parsed.help) { out(USAGE); return 0 }
+  // The driver account table sets the Pace and the Runner of each row, so the two old switches would change nothing.
+  if (parsed.mode === "pace") { err(tableSwitchRefusal("--pace", "Pace")); return 2 }
+  if (parsed.mode === "runner") { err(tableSwitchRefusal("--runner", "Runner")); return 2 }
   if (parsed.mode === "reviewer-token") {
     const token = (await stdin()).trim()
     if (token === "") { err(`The token is empty. Pipe it on stdin: pbpaste | node tools/drive.mjs --reviewer-token`); return 2 }
@@ -3678,9 +3681,6 @@ export const main = async (argv, { out = console.log, err = console.error, stdin
   env.selfUpdate = parsed.mode === "loop"
   if (parsed.mode === "allow-over-limit") return allowOverLimit(env, { out, err }, parsed.account)
   if (parsed.mode === "sleep") return setSleep(env, parsed.word, { out })
-  // The driver account table sets the Pace and the Runner of each row, so the two old switches would change nothing.
-  if (parsed.mode === "pace") { err(tableSwitchRefusal("--pace", "Pace")); return 2 }
-  if (parsed.mode === "runner") { err(tableSwitchRefusal("--runner", "Runner")); return 2 }
   if (parsed.mode === "runner-check") return runnerCheck(env, { out, err })
   if (parsed.mode === "budgets") return runBudgets(env, { out })
   if (parsed.mode === "release-status") { out(trainSummary(env.stateDir)); return 0 }
