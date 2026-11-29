@@ -12,9 +12,8 @@ import { ownerParts, partOf, partProblem } from "./order.mjs"
 const COMMAND_TIMEOUT_MS = 30000
 const COMMAND_MAX_BUFFER = 32 * 1024 * 1024
 const PASSING_CONCLUSIONS = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"])
-const PULLFROG_APPROVAL = { context: "pullfrog-approval", appId: 1768019 }
-/** The merge bar failure that only a Pullfrog pass at the head clears: the required check exists only on a commit that Pullfrog reviewed. */
-export const APPROVAL_CHECK_MISSING = `required-check-missing:${PULLFROG_APPROVAL.context}`
+/** The GitHub App of Pullfrog. Its review state already gives the verdict of each check run that it posts, so a red one is not a CI failure. */
+export const PULLFROG_APP_ID = 1768019
 /** A state query with every open pull request of a large repository ends in HTTP 502 or 504 at GitHub, so each query holds this many at most. */
 const PULLS_PER_STATE_QUERY = 8
 const WHOLE_DIFF_FILES = 30
@@ -626,10 +625,8 @@ const reportsCheck = (newest, need) => newest.some((check) => check.name === nee
 const checkFailures = (pull) => {
   if (!pull.checksComplete) return ["checks-incomplete"]
   const newest = newestChecks(pull.checks)
-  const needed = requiredOf(pull)
-  const required = [...needed, ...(needed.some((check) => check.context === PULLFROG_APPROVAL.context && check.appId === PULLFROG_APPROVAL.appId) ? [] : [PULLFROG_APPROVAL])]
-  const missing = required.filter((need) => !reportsCheck(newest, need))
-  return [...missing.map((need) => `required-check-missing:${need.context}`), ...newest.filter((check) => !check.passed).map((check) => `check-not-green:${check.name}`)]
+  const missing = requiredOf(pull).filter((need) => !reportsCheck(newest, need))
+  return [...missing.map((need) => `required-check-missing:${need.context}`), ...newest.filter((check) => !check.passed && check.appId !== PULLFROG_APP_ID).map((check) => `check-not-green:${check.name}`)]
 }
 
 /** True when GitHub can block the merge for a check that this pull request removes: the protection requires it and the head never reports it. The driver removes it from the protection before the merge. */
@@ -721,13 +718,12 @@ const isUnfinished = (node) => (node.__typename === "CheckRun" ? node.status !==
 
 /**
  * True while the head can still get its lint check: a check has no result, or a required check other than the lint check did
- * not report. GitHub creates the check run of a job only after the jobs that it needs end. The Pullfrog check reports only on
- * request, so its absence is no sign of a check to come.
+ * not report. GitHub creates the check run of a job only after the jobs that it needs end.
  */
 const awaitsChecks = (pull, lintCheck) => {
   const newest = newestChecks(pull.checks)
   return newest.some((check) => isUnfinished(check.node)) ||
-    requiredOf(pull).some((need) => need.context !== lintCheck && need.context !== PULLFROG_APPROVAL.context && !reportsCheck(newest, need))
+    requiredOf(pull).some((need) => need.context !== lintCheck && !reportsCheck(newest, need))
 }
 
 /**
@@ -797,11 +793,10 @@ export const mergeBar = (pull, context = {}) => {
 
 /**
  * The failing checks of a pull request, from the same newest run of each check that the merge bar reads. A check run of
- * GitHub Actions is one job, so its id names the job inside the run of its details URL. The Pullfrog approval check is
- * never one: it fails when a review withholds the approval, so the review state owns it.
+ * GitHub Actions is one job, so its id names the job inside the run of its details URL.
  */
 export const failedChecks = (pull) => newestChecks(pull.checks)
-  .filter((check) => !(check.name === PULLFROG_APPROVAL.context && check.appId === PULLFROG_APPROVAL.appId))
+  .filter((check) => check.appId !== PULLFROG_APP_ID)
   .map((check) => check.node)
   .filter((node) => node.__typename === "CheckRun" && node.status === "COMPLETED" && !PASSING_CONCLUSIONS.has(node.conclusion))
   .map((node) => ({ name: node.name, conclusion: node.conclusion, jobId: node.databaseId, runId: /\/actions\/runs\/(\d+)/.exec(node.detailsUrl ?? "")?.[1] ?? null }))

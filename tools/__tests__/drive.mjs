@@ -229,11 +229,11 @@ const githubUnit = async () => {
   same("lib/github.mjs: a pull request keeps the names of its labels", [open.labels, (await readPulls([2509], [2509, 2510], labelled)).state.pulls[0].labels], [[], ["parity:exempt"]])
   same("lib/github.mjs: the short form of a Tracks line names no ticket", open.tracks, null)
   same("lib/github.mjs: the full Tracks line names its ticket", approved.tracks, NEWEST_TICKET)
-  same("lib/github.mjs: the required checks of branch protection carry their app ids", [open.requiredChecks.length, open.requiredChecks.find((check) => check.context === "pullfrog-approval")], [13, { context: "pullfrog-approval", appId: 1768019 }])
+  same("lib/github.mjs: the required checks of branch protection carry their app ids", [open.requiredChecks.length, open.requiredChecks.find((check) => check.context === "SonarCloud Code Analysis")], [12, { context: "SonarCloud Code Analysis", appId: 12526 }])
   same("lib/github.mjs: Pullfrog reviews keep state, commit, time and author", open.reviews.map((review) => [review.state, review.commit, review.author, review.blocking.length]), [["COMMENTED", open.headSha, "pullfrog", 0]])
   same("lib/github.mjs: threads keep their ids, state and first author", open.threads.map((thread) => [thread.id, thread.resolved, thread.author]), [["PRRT_kwDOR5Siws650OlW", false, "pullfrog"], ["PRRT_kwDOR5Siws650Olc", false, "pullfrog"], ["PRRT_kwDOR5Siws650Oll", false, "pullfrog"]])
   same("lib/github.mjs: only a request for a Pullfrog review stays of the issue comments", open.comments.map((entry) => [entry.author, entry.kind, entry.body]), [["thomasluizon", null, "@pullfrog review"]])
-  T("lib/github.mjs: a rollup that holds every check reads as complete", open.checksComplete && open.threadsComplete && open.checks.length === 27)
+  T("lib/github.mjs: a rollup that holds every check reads as complete", open.checksComplete && open.threadsComplete && open.checks.length === 26)
 
 
   const synthetic = stateResponse([2509])
@@ -372,9 +372,10 @@ const mergeBarCases = (approved) => {
   const pending = ready.checks.map((check) => (check.name === "Lint" ? { ...check, status: "IN_PROGRESS", conclusion: null } : check))
   same("lib/github.mjs: a pending check fails the bar", barOf({ checks: pending }), ["check-not-green:Lint"])
   same("lib/github.mjs: a required check that never ran fails the bar", barOf({ checks: ready.checks.filter((check) => check.name !== "Guards") }), ["required-check-missing:Guards"])
-  const wrongApp = ready.checks.map((check) => (check.name === "pullfrog-approval" ? { ...check, checkSuite: { app: { databaseId: 15368 } } } : check))
-  same("lib/github.mjs: a check from the wrong app id does not satisfy the required check", barOf({ checks: wrongApp }), ["required-check-missing:pullfrog-approval"])
-  same("lib/github.mjs: the Pullfrog check is required even when branch protection omits it", barOf({ requiredChecks: ready.requiredChecks.filter((check) => check.context !== "pullfrog-approval"), checks: ready.checks.filter((check) => check.name !== "pullfrog-approval") }), ["required-check-missing:pullfrog-approval"])
+  const wrongApp = ready.checks.map((check) => (check.name === "Guards" ? { ...check, checkSuite: { app: { databaseId: 12526 } } } : check))
+  same("lib/github.mjs: a check from the wrong app id does not satisfy the required check", barOf({ checks: wrongApp }), ["required-check-missing:Guards"])
+  const pullfrogRed = { ...ready.checks[0], name: "Pullfrog", status: "COMPLETED", conclusion: "FAILURE", checkSuite: { app: { databaseId: 1768019 } } }
+  same("lib/github.mjs: a red check of the Pullfrog app fails no bar, its review owns it", barOf({ checks: [...ready.checks, pullfrogRed] }), [])
   const rerun = ready.checks.filter((check) => check.name === "PR Metadata")
   const older = rerun.reduce((first, second) => (first.startedAt < second.startedAt ? first : second))
   const markedOlder = ready.checks.map((check) => (check === older ? { ...check, conclusion: "FAILURE" } : check))
@@ -427,7 +428,7 @@ const mergeBarCases = (approved) => {
   same("lib/github.mjs: a failed lint status fails the bar for a lintable path", lintBar({ ...lintable(["apps/web/a.ts"]), checks: [...without(lintCheck), status("FAILURE")] }), [`check-not-green:${lintCheck}`, "lint-missing"])
   same("lib/github.mjs: an absent lint check is not final while another check runs", lintBar({ ...lintable(["apps/web/a.ts"]), checks: [...without(lintCheck), { ...green("Plan"), status: "IN_PROGRESS", conclusion: null }] }), ["check-not-green:Plan"])
   same("lib/github.mjs: an absent lint check is not final while a required check did not report", lintBar({ ...lintable(["apps/web/a.ts"]), checks: without(lintCheck), requiredChecks: [...ready.requiredChecks, { context: "Gained", appId: 15368 }] }), ["required-check-missing:Gained"])
-  same("lib/github.mjs: an absent Pullfrog check, which reports only on request, leaves an absent lint check final", lintBar({ ...lintable(["apps/web/a.ts"]), checks: without(lintCheck).filter((check) => check.name !== "pullfrog-approval"), requiredChecks: [...ready.requiredChecks, { context: lintCheck, appId: 15368 }] }), ["required-check-missing:pullfrog-approval", `required-check-missing:${lintCheck}`, "lint-missing"])
+  same("lib/github.mjs: an absent required lint check is final when every other required check reported", lintBar({ ...lintable(["apps/web/a.ts"]), checks: without(lintCheck), requiredChecks: [...ready.requiredChecks, { context: lintCheck, appId: 15368 }] }), [`required-check-missing:${lintCheck}`, "lint-missing"])
   same("lib/github.mjs: a check list that ends early settles no lint-missing", lintBar({ ...lintable(["apps/web/a.ts"]), checks: without(lintCheck), checksComplete: false }), ["checks-incomplete"])
   same("lib/github.mjs: a repository with no lint check asks for none, whatever its paths", [barOf({ ...lintable(["apps/web/a.ts"]), checks: without(lintCheck) }, { lintCheck: null }), barOf({ ...lintable(["tools/a.mjs"]), checks: without(lintCheck) }, {}), barOf({ ...lintable(["tools/a.mjs"]), checks: without(lintCheck) }, { lintCheck: lintCheckOf("api") })], [[], [], []])
   same("lib/github.mjs: the lint check of each repository", ["ui", "api", "landing", "other"].map(lintCheckOf), ["Checks", null, null, null])
@@ -690,11 +691,10 @@ const dependabotCases = async (seams) => {
 }
 
 const ciCases = (open, approved) => {
-  const failed = failedChecks(open)
-  same("lib/github.mjs: the failed Pullfrog approval check is no failed check, its review owns it", failed, [])
-  const approval = open.checks.find((check) => check.name === "pullfrog-approval")
-  const unitTests = { ...approval, name: "Unit Tests", databaseId: 5, checkSuite: { app: { databaseId: 15368 } } }
-  same("lib/github.mjs: a failed check names its run and its job beside the failed approval check", failedChecks({ ...open, checks: [...open.checks, unitTests] }).map((check) => [check.name, check.conclusion, check.runId, check.jobId]), [["Unit Tests", "FAILURE", "44663065457", 5]])
+  const pullfrogRed = { ...open.checks[0], name: "Pullfrog", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-11-20T02:53:21Z", detailsUrl: "https://github.com/thomasluizon/orbit-ui-mobile/actions/runs/44663065457", checkSuite: { app: { databaseId: 1768019 } } }
+  same("lib/github.mjs: a failed check of the Pullfrog app is no failed check, its review owns it", failedChecks({ ...open, checks: [...open.checks, pullfrogRed] }), [])
+  const unitTests = { ...pullfrogRed, name: "Unit Tests", databaseId: 5, checkSuite: { app: { databaseId: 15368 } } }
+  same("lib/github.mjs: a failed check names its run and its job beside a failed Pullfrog check", failedChecks({ ...open, checks: [...open.checks, pullfrogRed, unitTests] }).map((check) => [check.name, check.conclusion, check.runId, check.jobId]), [["Unit Tests", "FAILURE", "44663065457", 5]])
   same("lib/github.mjs: a pull request with green checks has no failed check", failedChecks(approved), [])
   const stepsOf = (jobName, change = (steps) => steps) => FIXTURE.failedJobs.response.jobs.find((job) => job.name === jobName).steps.map((step) => ({ ...step })).map((step, position, steps) => change(steps)[position])
   const barrierSteps = stepsOf("Guard Migrations").filter((step) => step.conclusion === "failure").map((step) => step.name)

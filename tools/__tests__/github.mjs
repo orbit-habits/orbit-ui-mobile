@@ -19,7 +19,7 @@ const green = (name, appId = ACTIONS, conclusion = "SUCCESS") => ({ __typename: 
 /** A pull request that holds the bar apart from its checks: protection requires `Checks`, and only `PR Tests` reports. */
 const pull = (extra = {}) => ({
   number: 30, state: "OPEN", draft: false, author: "thomasluizon", labels: [], headSha: HEAD, tracks: 7, body: "Tracks thomasluizon/orbit-tickets#7", ticketRepository: "thomasluizon/orbit-tickets", mergeState: "BLOCKED", changedFiles: 1, files: [REQUIRED_CHECKS_FILE], commitMessages: ["ci: rename a required check"], commits: [{ sha: HEAD, parents: 1 }],
-  checks: [green("PR Tests"), green("pullfrog-approval", PULLFROG)], checksComplete: true, requiredChecks: protectionOf("Checks"),
+  checks: [green("PR Tests")], checksComplete: true, requiredChecks: protectionOf("Checks"),
   reviews: [{ state: "APPROVED", commit: HEAD, submittedAt: "2026-11-20T10:00:00Z", body: "", author: "pullfrog", blocking: [] }], threads: [], threadsComplete: true,
   requiredChecksChange: { base: required("Checks"), head: required("PR Tests") }, ...extra,
 })
@@ -28,17 +28,16 @@ const barCases = () => {
   same("lib/github.mjs: a head file that drops Checks and adds PR Tests passes the bar with PR Tests green and no Checks run", mergeBar(pull()), [])
   same("lib/github.mjs: a head file that creates the list stands for the protection", mergeBar(pull({ requiredChecksChange: { base: null, head: required("PR Tests") } })), [])
   same("lib/github.mjs: a pull request with no change of the file keeps the protection", mergeBar(pull({ requiredChecksChange: null })), ["required-check-missing:Checks", "merge-state:BLOCKED"])
-  same("lib/github.mjs: a check that the head file adds must report", mergeBar(pull({ checks: [green("pullfrog-approval", PULLFROG)] })), ["required-check-missing:PR Tests"])
-  same("lib/github.mjs: a check that the head file adds must come from its app", mergeBar(pull({ checks: [green("PR Tests", 1), green("pullfrog-approval", PULLFROG)] })), ["required-check-missing:PR Tests"])
-  same("lib/github.mjs: an added check with a null app id accepts every app", mergeBar(pull({ checks: [green("PR Tests", 1), green("pullfrog-approval", PULLFROG)], requiredChecksChange: { base: required("Checks"), head: { strict: false, checks: [{ context: "PR Tests", app_id: null }] } } })), [])
+  same("lib/github.mjs: a check that the head file adds must report", mergeBar(pull({ checks: [] })), ["required-check-missing:PR Tests"])
+  same("lib/github.mjs: a check that the head file adds must come from its app", mergeBar(pull({ checks: [green("PR Tests", 1)] })), ["required-check-missing:PR Tests"])
+  same("lib/github.mjs: an added check with a null app id accepts every app", mergeBar(pull({ checks: [green("PR Tests", 1)], requiredChecksChange: { base: required("Checks"), head: { strict: false, checks: [{ context: "PR Tests", app_id: null }] } } })), [])
   same("lib/github.mjs: a branch behind its base keeps a check that the base gained", mergeBar(pull({ requiredChecks: protectionOf("Checks", "Gained") })), ["required-check-missing:Gained"])
   same("lib/github.mjs: a branch behind its base does not bring back a check that the base removed", mergeBar(pull({ requiredChecks: [], mergeState: "CLEAN", requiredChecksChange: { base: required("Old"), head: required("Old", "PR Tests") } })), [])
   same("lib/github.mjs: a head file of another shape fails the bar and keeps the protection", mergeBar(pull({ requiredChecksChange: { base: required("Checks"), head: null } })), ["required-checks-invalid", "required-check-missing:Checks", "merge-state:BLOCKED"])
-  same("lib/github.mjs: the Pullfrog check stays required when the head file removes it", mergeBar(pull({ checks: [green("PR Tests")], requiredChecks: [{ context: "pullfrog-approval", appId: PULLFROG }], requiredChecksChange: { base: { strict: false, checks: [{ context: "pullfrog-approval", app_id: PULLFROG }] }, head: required("PR Tests") } })).includes("required-check-missing:pullfrog-approval"), true)
-  same("lib/github.mjs: BLOCKED with no removed check still fails the bar", mergeBar(pull({ requiredChecksChange: { base: required("Checks"), head: required("Checks", "PR Tests") }, checks: [green("Checks"), green("PR Tests"), green("pullfrog-approval", PULLFROG)] })), ["merge-state:BLOCKED"])
-  same("lib/github.mjs: BLOCKED fails the bar when the removed check reports on the head", mergeBar(pull({ checks: [green("Checks"), green("PR Tests"), green("pullfrog-approval", PULLFROG)] })), ["merge-state:BLOCKED"])
+  same("lib/github.mjs: BLOCKED with no removed check still fails the bar", mergeBar(pull({ requiredChecksChange: { base: required("Checks"), head: required("Checks", "PR Tests") }, checks: [green("Checks"), green("PR Tests")] })), ["merge-state:BLOCKED"])
+  same("lib/github.mjs: BLOCKED fails the bar when the removed check reports on the head", mergeBar(pull({ checks: [green("Checks"), green("PR Tests")] })), ["merge-state:BLOCKED"])
   same("lib/github.mjs: another merge state fails the bar of a change that removes a check", mergeBar(pull({ mergeState: "DIRTY" })), ["merge-state:DIRTY"])
-  same("lib/github.mjs: a removed check that failed on the head still fails the bar", mergeBar(pull({ checks: [green("Checks", ACTIONS, "FAILURE"), green("PR Tests"), green("pullfrog-approval", PULLFROG)] })), ["check-not-green:Checks", "merge-state:BLOCKED"])
+  same("lib/github.mjs: a removed check that failed on the head still fails the bar", mergeBar(pull({ checks: [green("Checks", ACTIONS, "FAILURE"), green("PR Tests")] })), ["check-not-green:Checks", "merge-state:BLOCKED"])
 }
 
 const protectionCases = () => {
@@ -61,7 +60,7 @@ const shapeCases = () => {
   same("lib/github-read.mjs: another shape is refused", wrong.map(requiredChecksOf), wrong.map(() => null))
   const file = requiredChecksOf(JSON.parse(readFileSync(join(REPO_ROOT, REQUIRED_CHECKS_FILE), "utf8")))
   T(`${REQUIRED_CHECKS_FILE}: the committed file has the shape that the driver applies`, file !== null)
-  T(`${REQUIRED_CHECKS_FILE}: the committed file requires the Pullfrog approval`, file?.checks.some((check) => check.context === "pullfrog-approval" && check.app_id === PULLFROG))
+  T(`${REQUIRED_CHECKS_FILE}: the committed file requires no check of the Pullfrog app, whose review state owns its checks`, file?.checks.every((check) => check.app_id !== PULLFROG))
   T(`${REQUIRED_CHECKS_FILE}: the committed file names each check once`, new Set(file?.checks.map((check) => check.context)).size === file?.checks.length)
 }
 
