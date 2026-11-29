@@ -10,6 +10,7 @@ import { readRequiredChecksAt } from "./github-read.mjs"
 import { ownerParts, partOf, partProblem } from "./order.mjs"
 
 const COMMAND_TIMEOUT_MS = 30000
+const PULLFROG_WEEK_TIMEOUT_MS = 120000
 const COMMAND_MAX_BUFFER = 32 * 1024 * 1024
 const PASSING_CONCLUSIONS = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"])
 /** The GitHub App of Pullfrog. Its review state already gives the verdict of each check run that it posts, so a red one is not a CI failure. */
@@ -124,10 +125,10 @@ const ADD_ITEM_MUTATION = `mutation DriveAddItem($project: ID!, $content: ID!) {
   addProjectV2ItemById(input: { projectId: $project, contentId: $content }) { item { id } }
 }`
 
-const defaultRun = async (args, { input } = {}) => {
-  const result = await runBounded(process.env.GH_BIN || "gh", args, { env: process.env, timeoutMs: COMMAND_TIMEOUT_MS, maxBuffer: COMMAND_MAX_BUFFER, input })
+const defaultRun = async (args, { input, timeoutMs = COMMAND_TIMEOUT_MS } = {}) => {
+  const result = await runBounded(process.env.GH_BIN || "gh", args, { env: process.env, timeoutMs, maxBuffer: COMMAND_MAX_BUFFER, input })
   const command = `gh ${args.join(" ")}`
-  if (result.timedOut) throw new Error(`${command} timed out after ${COMMAND_TIMEOUT_MS}ms`)
+  if (result.timedOut) throw new Error(`${command} timed out after ${timeoutMs}ms`)
   if (result.overflowed) throw new Error(`${command} exceeded ${COMMAND_MAX_BUFFER} bytes of output`)
   if (result.error || result.status !== 0) throw new Error(`${command} failed: ${(result.stderr || result.stdout || result.error?.message || `exit ${result.status}`).trim()}`)
   return result.stdout
@@ -823,6 +824,32 @@ export const pullfrogRuns = async (repositoryKey, seams = {}) => {
 export const runsNaming = (runs, prNumber) => {
   const mention = new RegExp(`#${prNumber}(?!\\d)`)
   return runs.filter((run) => mention.test(run.displayTitle))
+}
+
+/**
+ * The Pullfrog cost of the pull requests of a repository that merged since `sinceIso`: their count and the runner minutes of the
+ * `pullfrog.yml` runs that name them. A run's minutes are `updatedAt` minus `startedAt`.
+ */
+export const pullfrogWeek = async (repositoryKey, sinceIso, seams = {}) => {
+  const api = bind(seams)
+  const slug = api.slugOf(repositoryKey)
+  const sinceMs = Date.parse(sinceIso)
+  const sinceDate = new Date(sinceMs).toISOString().slice(0, 10)
+  const merged = parseJson("gh pr list", await api.run(["pr", "list", "--repo", slug, "--state", "merged", "--search", `merged:>=${sinceDate}`, "--json", "number,createdAt,mergedAt", "--limit", "1000"], { timeoutMs: PULLFROG_WEEK_TIMEOUT_MS }))
+  const pulls = merged.filter((pull) => Date.parse(pull.mergedAt) >= sinceMs)
+  if (pulls.length === 0) return { pulls: 0, minutes: 0 }
+  const created = pulls.map((pull) => Date.parse(pull.createdAt))
+  const fromDate = new Date(created.every(Number.isFinite) ? Math.min(...created, sinceMs) : sinceMs).toISOString().slice(0, 10)
+  const runs = parseJson("gh run list", await api.run(["run", "list", "--repo", slug, "--workflow", "pullfrog.yml", "--created", `>=${fromDate}`, "--json", "databaseId,createdAt,startedAt,updatedAt,displayTitle", "--limit", "2000"], { timeoutMs: PULLFROG_WEEK_TIMEOUT_MS }))
+  let minutes = 0
+  for (const pull of pulls) {
+    for (const run of runsNaming(runs, pull.number)) {
+      const started = Date.parse(run.startedAt)
+      const span = Date.parse(run.updatedAt) - started
+      if (Number.isFinite(started) && started > 0 && Number.isFinite(span) && span >= 0) minutes += span / 60000
+    }
+  }
+  return { pulls: pulls.length, minutes }
 }
 
 /** The newest deployment of an environment and task whose latest status is `success`, or null. */

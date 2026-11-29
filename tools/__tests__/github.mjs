@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
-import { bestApproachOf, checkTicket, classOf, everyPlaceOf, measureOf, mergeBar, permanentFixOf, protectionForMerge, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, writeProtectionChecks } from "../lib/github.mjs"
+import { bestApproachOf, checkTicket, classOf, everyPlaceOf, measureOf, mergeBar, permanentFixOf, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -113,6 +113,31 @@ const adapterCases = async () => {
   same("lib/github.mjs: updateBody sends the body on stdin to gh issue edit", [edited.calls.map((call) => [call.text, call.input])], [[[`issue edit 7 --repo thomasluizon/orbit-tickets --body-file -`, "New body"]]])
   const blank = await updateBody(7, " ", edited).catch((error) => error.message)
   T("lib/github.mjs: updateBody refuses an empty body", /non-empty/.test(String(blank)) && edited.calls.length === 1, String(blank))
+
+  const sinceIso = "2026-11-22T12:00:00Z"
+  const emptyWeek = seams(() => JSON.stringify([{ number: 2700, createdAt: "2026-11-21T08:00:00Z", mergedAt: "2026-11-22T09:00:00Z" }]))
+  same("lib/github.mjs: pullfrogWeek skips runs when no pull request merged at or after sinceIso", [await pullfrogWeek("ui", sinceIso, emptyWeek), emptyWeek.calls.map((call) => call.text)], [{ pulls: 0, minutes: 0 }, [`pr list --repo ${slug} --state merged --search merged:>=2026-11-22 --json number,createdAt,mergedAt --limit 1000`]])
+  const weekSeam = seams((args) => JSON.stringify(args[0] === "pr"
+    ? [
+      { number: 2729, createdAt: "2026-11-21T23:30:00Z", mergedAt: "2026-11-29T20:13:37Z" },
+      { number: 2732, createdAt: "2026-11-29T18:50:00Z", mergedAt: "2026-11-29T19:26:15Z" },
+      { number: 2700, createdAt: "2026-11-20T10:00:00Z", mergedAt: "2026-11-22T11:59:59Z" },
+    ]
+    : [
+      { databaseId: 1, createdAt: "2026-11-29T19:58:16Z", startedAt: "2026-11-29T19:58:16Z", updatedAt: "2026-11-29T20:04:46Z", displayTitle: "Respond to mention on #2729 [od0ry]" },
+      { databaseId: 2, createdAt: "2026-11-29T20:08:32Z", startedAt: "2026-11-29T20:08:32Z", updatedAt: "2026-11-29T20:12:02Z", displayTitle: "Respond to mention on #2729 [puqaj]" },
+      { databaseId: 3, createdAt: "2026-11-29T19:10:00Z", startedAt: "2026-11-29T19:10:00Z", updatedAt: "2026-11-29T19:15:00Z", displayTitle: "Respond to mention on #2732 [ab12c]" },
+      { databaseId: 4, createdAt: "2026-11-29T19:00:00Z", startedAt: "2026-11-29T19:00:00Z", updatedAt: "2026-11-29T19:20:00Z", displayTitle: "Respond to mention on #27290 [other]" },
+      { databaseId: 5, createdAt: "2026-11-22T10:00:00Z", startedAt: "2026-11-22T10:00:00Z", updatedAt: "2026-11-22T10:30:00Z", displayTitle: "Respond to mention on #2700 [oldpr]" },
+      { databaseId: 6, createdAt: "2026-11-29T19:11:00Z", startedAt: "0001-01-01T00:00:00Z", updatedAt: "2026-11-29T19:12:00Z", displayTitle: "Respond to mention on #2732 [queue]" },
+    ]))
+  same("lib/github.mjs: pullfrogWeek sums runner minutes of runs naming pull requests merged since sinceIso", [await pullfrogWeek("ui", sinceIso, weekSeam), weekSeam.calls.map((call) => call.text)], [
+    { pulls: 2, minutes: 15 },
+    [
+      `pr list --repo ${slug} --state merged --search merged:>=2026-11-22 --json number,createdAt,mergedAt --limit 1000`,
+      `run list --repo ${slug} --workflow pullfrog.yml --created >=2026-11-21 --json databaseId,createdAt,startedAt,updatedAt,displayTitle --limit 2000`,
+    ],
+  ])
 }
 
 const FIX = "## Permanent fix\n\n"

@@ -31,7 +31,7 @@ import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
 import { highestTotal, ownerParts, parseReplanAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
 import { worktreeStatus } from "./lib/worker-gate-hook.mjs"
-import { SAMPLES_KEPT, budgetLine, budgetResult, judge, mergeSamples, slowDetail } from "./lib/stage-budgets.mjs"
+import { PULLFROG_DAYS, SAMPLES_KEPT, budgetLine, budgetResult, judge, mergeSamples, pullfrogLine, pullfrogVerdict, slowDetail } from "./lib/stage-budgets.mjs"
 import { MESSAGE_LIMIT, sendTelegram } from "./lib/telegram.mjs"
 import * as workerApi from "./lib/worker.mjs"
 
@@ -107,7 +107,7 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   --release-now  ask the driver to start a release train on its next tick, at once, whatever the 4 hour cadence and the last stop.
               It starts only when a service has unreleased work. The owner session runs it for /release.
   --release-status  print the newest release train: what it released and where it stopped
-  --budgets         print the median of each stage time against its budget, then RESULT: PASS or RESULT: FAIL. It exits 0.
+  --budgets         print the median of each stage time and the 7-day Pullfrog runner minutes for each merged pull request against their budgets, then RESULT: PASS or RESULT: FAIL. It exits 0.
   --reviewer-token  read a Claude OAuth token on stdin and set CLAUDE_CODE_OAUTH_TOKEN in the three repositories;
               print each repository's result and never the token
   --preflight  run the checks that a loop start runs before the first tick (the tools on PATH and the configuration), then exit 0.
@@ -1843,11 +1843,15 @@ export const judgeStages = (env, mem) => {
   mem.slow = slow
 }
 
-/** `--budgets`: one line for each key, then the result. It always exits 0. */
-export const runBudgets = (env, { out }) => {
+/** `--budgets`: one line for each key, the 7-day Pullfrog runner minutes line, then the result. It always exits 0. */
+export const runBudgets = async (env, { out }) => {
   const verdicts = judge(readStageTimes(env)).sort((left, right) => left.key.localeCompare(right.key))
+  const sinceIso = new Date(env.now() - PULLFROG_DAYS * 24 * HOUR_MS).toISOString()
+  const weeks = await Promise.all(REPOSITORY_KEYS.map((key) => env.github.pullfrogWeek(key, sinceIso)))
+  const pullfrog = pullfrogVerdict(weeks.reduce((sum, week) => ({ pulls: sum.pulls + week.pulls, minutes: sum.minutes + week.minutes }), { pulls: 0, minutes: 0 }))
   for (const verdict of verdicts) out(budgetLine(verdict))
-  out(budgetResult(verdicts))
+  out(pullfrogLine(pullfrog))
+  out(budgetResult([...verdicts, pullfrog]))
   return 0
 }
 

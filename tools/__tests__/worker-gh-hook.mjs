@@ -159,7 +159,8 @@ const stageWorker = () => {
   const gh = join(bin, "gh")
   writeFileSync(gh, `#!/bin/sh\n[ "$1 $2 $3" = "pr view ${OWN.branch}" ] || exit 1\necho '${JSON.stringify(PULL)}'\n`)
   chmodSync(gh, 0o755)
-  return { worktree, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } }
+  const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("ORBIT_WORKER_")))
+  return { worktree, env: { ...cleanEnv, PATH: `${bin}${delimiter}${process.env.PATH}` } }
 }
 
 /** Runs the hook command of the rendered settings as the CLI does: in a shell, with the recorded input shape on stdin. */
