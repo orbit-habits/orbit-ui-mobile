@@ -80,11 +80,11 @@ const checkRow = (cells, home) => {
   return { record: { name, account, runner, home: directory, workers, pace, model: model === "" ? null : model, from, until, reviewer: reviewerCell === "yes" } }
 }
 
-/** Good rows that share a key all break the rule, because no row can be told to be the intended one. A null key shares with nobody. */
-const refuseShared = (checked, key, reason) => {
+/** How many rows with all ten cells hold each key. A null key counts for nobody. Every row counts, whether or not it breaks another rule. */
+const countKeys = (checked, key) => {
   const count = new Map()
-  for (const entry of checked) if (entry.record && key(entry.record) !== null) count.set(key(entry.record), (count.get(key(entry.record)) ?? 0) + 1)
-  return checked.map((entry) => (entry.record && key(entry.record) !== null && count.get(key(entry.record)) > 1 ? { line: entry.line, name: entry.record.name, reason: reason(entry.record) } : entry))
+  for (const { cells } of checked) if (cells !== null && key(cells) !== null) count.set(key(cells), (count.get(key(cells)) ?? 0) + 1)
+  return count
 }
 
 /**
@@ -103,18 +103,26 @@ export const parseAccountTable = (text, { home = homedir() } = {}) => {
   if (header.length !== ACCOUNT_COLUMNS.length || header.some((cell, index) => cell.toLowerCase() !== ACCOUNT_COLUMNS[index].toLowerCase())) {
     return { status: "unreadable", rows: [], errors: [{ line: head.line, name: null, reason: `The header is not ${ACCOUNT_COLUMNS.join(" | ")}` }] }
   }
-  let checked = body.map(({ line, text: value }) => {
+  const checked = body.map(({ line, text: value }) => {
     const cells = cellsOf(value)
-    if (cells.length !== ACCOUNT_COLUMNS.length) return { line, name: cells[0] || null, reason: `The row has ${cells.length} cells, not ${ACCOUNT_COLUMNS.length}` }
+    if (cells.length !== ACCOUNT_COLUMNS.length) return { line, cells: null, name: cells[0] || null, reason: `The row has ${cells.length} cells, not ${ACCOUNT_COLUMNS.length}` }
     const result = checkRow(cells, home)
-    return result.record ? { line, record: result.record } : { line, name: cells[0] || null, reason: result.reason }
+    return result.record ? { line, cells, record: result.record } : { line, cells, name: cells[0] || null, reason: result.reason }
   })
-  checked = refuseShared(checked, (record) => record.name, (record) => `Name ${record.name} is used by more than one row`)
-  checked = refuseShared(checked, (record) => (record.reviewer ? "yes" : null), (record) => `Reviewer is yes on more than one row (${record.name})`)
+  const names = countKeys(checked, (cells) => cells[0])
+  const reviewers = countKeys(checked, (cells) => (cells[9] === "yes" ? "yes" : null))
+  const refuse = (entry) => {
+    if (!entry.record) return entry
+    const { name } = entry.record
+    if (names.get(entry.cells[0]) > 1) return { line: entry.line, name, reason: `Name ${name} is used by more than one row` }
+    if (reviewers.get(entry.cells[9]) > 1) return { line: entry.line, name, reason: `Reviewer is yes on more than one row (${name})` }
+    return entry
+  }
+  const result = checked.map(refuse)
   return {
     status: "ok",
-    rows: checked.filter((entry) => entry.record).map((entry) => entry.record),
-    errors: checked.filter((entry) => !entry.record).map(({ line, name, reason }) => ({ line, name, reason })),
+    rows: result.filter((entry) => entry.record).map((entry) => entry.record),
+    errors: result.filter((entry) => !entry.record).map(({ line, name, reason }) => ({ line, name, reason })),
   }
 }
 

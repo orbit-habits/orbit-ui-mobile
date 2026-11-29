@@ -70,6 +70,13 @@ const refusedCases = () => {
   refused("a row with a missing cell", good, "| bad | a@example.test | claude |")
   const two = parse(row({ Name: "a", Reviewer: "yes" }), row({ Name: "b", Reviewer: "yes" }), good)
   same("lib/accounts.mjs: two Reviewer yes rows refuse both and keep the row that is no reviewer", [two.rows.map((r) => r.name), two.errors.map((e) => e.name)], [["good"], ["a", "b"]])
+  const badReviewer = parse(row({ Name: "main", Reviewer: "yes", Pace: "1.5" }), row({ Name: "extra", Reviewer: "yes" }))
+  same("lib/accounts.mjs: a reviewer row that breaks another rule still counts, so the second reviewer row is refused too", [badReviewer.rows.map((r) => r.reviewer), badReviewer.errors.map((e) => e.name)], [[], ["main", "extra"]])
+  const nameThenReviewer = parse(row({ Name: "same", Reviewer: "yes" }), row({ Name: "same", Home: "~/.claude-two" }), row({ Name: "other", Reviewer: "yes" }))
+  same("lib/accounts.mjs: rows that the name rule refuses still count as reviewers, so no other row becomes the reviewer", [nameThenReviewer.rows.map((r) => r.name), nameThenReviewer.errors.map((e) => e.name)], [[], ["same", "same", "other"]])
+  const badThenGood = parse(row({ Name: "same", Pace: "1.5" }), row({ Name: "same", Home: "~/.claude-two" }))
+  same("lib/accounts.mjs: a name that a refused row shares refuses the good row too", [badThenGood.rows.map((r) => r.name), badThenGood.errors.map((e) => e.name), /more than one row/.test(badThenGood.errors[1].reason)], [[], ["same", "same"], true])
+  same("lib/accounts.mjs: a row with a missing cell claims no name, so a good row of that name stays", parse("| same | a@example.test | claude |", row({ Name: "same" })).rows.map((r) => r.name), ["same"])
   same("lib/accounts.mjs: a gemini row with Workers 0 and no model is fine, and ~/.gemini may be written in full", parse(row({ Name: "agy", Runner: "gemini", Home: "/Users/owner/.gemini", Workers: "0" })).rows.map((r) => r.home), ["/Users/owner/.gemini"])
   same("lib/accounts.mjs: every refusal carries a reason", reasonOf(parse(bad({ Pace: "0" }))).every((text) => text.length > "bad: ".length), true)
 }
