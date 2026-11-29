@@ -73,11 +73,15 @@ export const readDriveConfig = ({ directory = dirname(fileURLToPath(import.meta.
   if (!/^[^/\s]+\/[^/\s]+$/.test(requireText(tickets.repository, "tickets.repository"))) {
     throw new Error(".claude/orchestrator.json tickets.repository must be an owner/repository slug")
   }
+  const former = tickets.formerRepositories ?? []
+  if (!Array.isArray(former) || former.some((name) => typeof name !== "string" || !/^[^/\s]+\/[^/\s]+$/.test(name))) {
+    throw new Error(".claude/orchestrator.json tickets.formerRepositories must be a list of owner/repository slugs")
+  }
   for (const name of ["projectOwner", "projectId", "statusFieldId"]) requireText(tickets[name], `tickets.${name}`)
   if (!Number.isInteger(tickets.projectNumber) || tickets.projectNumber <= 0) throw new Error(".claude/orchestrator.json tickets.projectNumber must be a positive integer")
   if (!isRecord(tickets.statusOptions)) throw new Error(".claude/orchestrator.json tickets.statusOptions must be an object")
   for (const status of REQUIRED_STATUSES) requireText(tickets.statusOptions[status], `tickets.statusOptions.${status}`)
   if (!isRecord(repos)) throw new Error(".claude/orchestrator.json must declare a repos object")
   const resolved = Object.fromEntries(REPOSITORY_KEYS.map((key) => [key, resolve(root, requireText(repos[key], `repos.${key}`))]))
-  return { tickets, repos: resolved }
+  return { tickets: { ...tickets, formerRepositories: former }, repos: resolved }
 }

@@ -206,7 +206,7 @@ const GH_TOKEN_VARIABLES = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "
 
 /**
  * The owner's own `gh` login from its keyring, or null when there is none. The worker token sees only the code repositories,
- * so the questions run needs this one to read `thomasluizon/orbit-tickets`. The token variables leave the environment of the read,
+ * so the questions run needs this one to read the ticket repository. The token variables leave the environment of the read,
  * because `gh auth token` prints one of them first when it is set. The token is never logged.
  */
 export const readOwnerToken = async ({ run = runBounded, parentEnvironment = process.env } = {}) => {
