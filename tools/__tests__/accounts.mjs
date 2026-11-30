@@ -20,8 +20,8 @@ const TEN = [
   row({ Name: "extra", Account: "extra@example.test", Home: "~/.claude-extra", Workers: "3", Pace: "off", Until: "2026-12-04 00:00" }),
   row({ Name: "third", Account: "third@example.test", Home: "~/.claude-third", Workers: "2", Pace: "0.50", From: "2026-12-03 09:30" }),
   row({ Name: "agy", Account: "owner@example.test", Runner: "gemini", Home: "~/.gemini", Workers: "4", Pace: "0.85", Model: "gemini-3-pro" }),
-  row({ Name: "codex-a", Account: "a@example.test", Runner: "codex", Home: "~/.codex-a", Workers: "1", Pace: "0.01", Model: "gpt-5" }),
-  row({ Name: "codex-b", Account: "b@example.test", Runner: "codex", Home: "~/.codex-b", Workers: "0", Pace: "1.00" }),
+  row({ Name: "c2", Account: "a@example.test", Home: "~/.claude-c2", Workers: "1", Pace: "0.01", Model: "claude-sonnet-5-5" }),
+  row({ Name: "c3", Account: "b@example.test", Home: "~/.claude-c3", Workers: "0", Pace: "1.00" }),
   row({ Name: "c4", Account: "c4@example.test", Home: "~/.claude-c4", Workers: "5", Pace: "0.7" }),
   row({ Name: "c5", Account: "c5@example.test", Home: "~/.claude-c5", Workers: "1", Pace: "off", From: "2026-11-29 00:00", Until: "2026-11-30 23:59" }),
   row({ Name: "c6", Account: "c6@example.test", Home: "/opt/claude-c6", Workers: "10", Pace: "0.95", Model: "claude-opus-5-5" }),
@@ -32,7 +32,7 @@ const goodCases = () => {
   const good = parse(...TEN)
   same("lib/accounts.mjs: a 10-row table of mixed runners, caps, paces and windows gives 10 records and no error", [good.status, good.rows.length, good.errors], ["ok", 10, []])
   same("lib/accounts.mjs: a record holds the ten fields, with the home expanded, the pace a number or off and the model null when empty", good.rows[3], { name: "agy", account: "owner@example.test", runner: "gemini", home: "/Users/owner/.gemini", workers: 4, pace: 0.85, model: "gemini-3-pro", from: null, until: null, reviewer: false })
-  same("lib/accounts.mjs: the rows keep the table order, off stays off, the reviewer is the one yes and Workers 0 stays a record", [good.rows.map((r) => r.name).join(","), good.rows[1].pace, good.rows.filter((r) => r.reviewer).map((r) => r.name), good.rows[5].workers, good.rows[0].model], ["main,extra,third,agy,codex-a,codex-b,c4,c5,c6,c7", "off", ["main"], 0, null])
+  same("lib/accounts.mjs: the rows keep the table order, off stays off, the reviewer is the one yes and Workers 0 stays a record", [good.rows.map((r) => r.name).join(","), good.rows[1].pace, good.rows.filter((r) => r.reviewer).map((r) => r.name), good.rows[5].workers, good.rows[0].model], ["main,extra,third,agy,c2,c3,c4,c5,c6,c7", "off", ["main"], 0, null])
   same("lib/accounts.mjs: From and Until are epoch milliseconds read as BRT (UTC-03:00)", [good.rows[2].from, good.rows[1].until, good.rows[0].from], [Date.UTC(2026, 11, 3, 12, 30), Date.UTC(2026, 11, 4, 3, 0), null])
   same("lib/accounts.mjs: the table ends at the next heading, so a later table adds no row", parse(row()).rows.map((r) => r.name), ["main"])
   same("lib/accounts.mjs: the header may be written in any case, and Reviewer no is no reviewer", parseAccountTable(note(row({ Reviewer: "no" })).replace("| Name |", "| name |"), { home: HOME }).rows.map((r) => r.reviewer), [false])

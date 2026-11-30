@@ -261,8 +261,8 @@ const deliverySection = ({ ticket, kind, classStep }) => {
   return `**Delivery.** Commit after each coherent piece.${pushRule} ${pullRequest} ${parity} The title and body pass the dash ban: write no em dash and no en dash. Add no attribution line (\`Co-Authored-By\`, \`Generated with\`) to a commit or a pull request body. Delete tracked files with \`git rm\` and other files with Node \`rmSync\`, never \`rm\`. Stage named paths only. Never merge and never force-push. ${writes}\n\n**Size.** ${SIZE_LINE}\n\n**PR Metadata.** ${metadata}`
 }
 
-/** The words of the brief that name a tool of one runner. Codex and Antigravity load no `.claude` skill and have no Grep tool. */
-const OTHER_RUNNER_WORDS = Object.freeze({
+/** The words of the brief that name a tool of one runner. Antigravity loads no `.claude` skill and have no Grep tool. */
+const GEMINI_WORDS = Object.freeze({
   copy: "Write copy with the rules in `~/.claude/skills/humanizer/SKILL.md`. Read that file first.",
   search: "Search with `rg`.",
   approval: "",
@@ -273,8 +273,7 @@ const RUNNER_WORDS = Object.freeze({
     search: "Search with the Grep tool.",
     approval: " Run no command that Claude Code holds for an approval.",
   }),
-  codex: OTHER_RUNNER_WORDS,
-  gemini: OTHER_RUNNER_WORDS,
+  gemini: GEMINI_WORDS,
 })
 
 /** The generic brief. It names no ticket, feature or screen: the ticket is the order, in the owner's words. */

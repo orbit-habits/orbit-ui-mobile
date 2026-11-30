@@ -119,7 +119,7 @@ const workerCases = async () => {
   same("lib/worker.mjs: the Gemini login is the newest log that names one, and no such log is a signed-out login", [geminiLoginStatus({ home: "/h", read, list: () => ["a.log", "b.log", "note.txt"], stat: (file) => ({ mtimeMs: times[file] }) }), geminiLoginStatus({ home: "/h", read: () => "nothing\n", list: () => [], stat: () => ({ mtimeMs: 0 }) })], [{ loggedIn: true, orgId: "consumer", email: "new@example.test", subscriptionType: null }, { loggedIn: false }])
   const log = join(root, "gemini-outcome.log")
   writeFileSync(log, RUN)
-  same("lib/worker.mjs: the outcome of a Gemini log is its conversation id and its final result, with no reading", logOutcome(log, null, { gemini: true }), { sessionId: CONVERSATION, utilization: null, resetsAt: null, status: null, result: geminiFinalResult(RUN) })
+  same("lib/worker.mjs: the outcome of a Gemini log is its conversation id and its final result, with no reading", logOutcome(log, { gemini: true }), { sessionId: CONVERSATION, utilization: null, resetsAt: null, status: null, result: geminiFinalResult(RUN) })
   // The command line of a live Gemini worker in `ps -o command=`, read on 2026-11-29 from agy 1.5.20 on the owner's Mac (pid 20122).
   const geminiWorker = "/opt/homebrew/Caskroom/antigravity-cli/1.5.20,6722198040346624/antigravity --input-format stream-json --output-format stream-json --model gemini-4-carbon-high --dangerously-skip-permissions --print-timeout 45m --settings {\"useG1Credits\":false}\n"
   const listed = (stdout) => isWorkerProcess(process.pid, { run: () => ({ status: 0, stdout }) })

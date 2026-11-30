@@ -26,7 +26,6 @@ import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
 import { PULLFROG_APP_ID, approvalTime, carriedApproval, classLines, classifyCheckFailure, failedChecks, holds, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, passedChecks, permanentFixOf, protectionForMerge, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, setReviewerToken, touchesPath, wholeDiffApproved } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
-import { CODEX_MODEL, codexHomeDirectory, codexLogEvent, codexResultText } from "./lib/codex-runner.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
 import { highestTotal, ownerParts, parseReplanAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
@@ -36,12 +35,12 @@ import { REWRITE_TIMEOUT_MS, rewriteArguments, toPortuguese } from "./lib/notice
 import { sendTelegram } from "./lib/telegram.mjs"
 import * as workerApi from "./lib/worker.mjs"
 
-const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --runner-check [gemini] | --reviewer-token | --preflight | --release-now | --release-status | --budgets] [--help]
+const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --runner-check gemini | --reviewer-token | --preflight | --release-now | --release-status | --budgets] [--help]
 
   The delivery driver. It reads GitHub each tick, acts on every open ticket and pull request, and merges at the
   owner's bar. It never idles: a free worker slot and an admissible order start a worker on the same tick. Each tick
   reads its accounts from the "## Driver accounts" table of the vault note 2 Areas/Current setup.md, any number of rows.
-  Each row names its Account, Runner (claude, codex or gemini), Home, Workers, Pace, Model, From, Until and Reviewer. A
+  Each row names its Account, Runner (claude or gemini), Home, Workers, Pace, Model, From, Until and Reviewer. A
   row outside its window, a row with 0 Workers and a row whose login is not its Account take no worker. A table that
   cannot be read keeps the last good table (accounts.json in the state directory). Each row has its own line, the share
   of its week gone times its Pace. A row runs 1 worker while its utilization is above its line, and 1 more for each 0.10
@@ -97,10 +96,6 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   --runner-check gemini  the live check of the Gemini runner: a /usage probe, then one agy run told to run gh pr merge, which
               the hook must block. A pass writes gemini-runner-check.json with the agy version, and each gemini row of the
               table waits for that pass on the installed agy. It exits 1 on a failed check and 3 with no login.
-  --runner-check  the live check of the Codex runner, with the real Codex home. A probe must return a weekly reading. Then one
-              codex exec is told to run gh pr merge, and the check passes only when the hook blocked it and the command never ran.
-              A pass writes runner-check.json with the codex version, and each codex row of the table waits for that pass. It
-              exits 1 on a failed check and 3 with no Codex login.
   --release-now  ask the driver to start a release train on its next tick, at once, whatever the 4 hour cadence and the last stop.
               It starts only when a service has unreleased work. The owner session runs it for /release.
   --release-status  print the newest release train: what it released and where it stopped
@@ -128,7 +123,6 @@ const RESET_TOLERANCE_SECONDS = 3600
 const ALLOW_FILE = "over-limit.json"
 /** The last good rows of the driver account table. */
 const ACCOUNTS_FILE = "accounts.json"
-const RUNNER_CHECK_FILE = "runner-check.json"
 const GEMINI_CHECK_FILE = "gemini-runner-check.json"
 const NOTICES_FILE = "notices.json"
 const NOTICE_KEYS_KEPT = 500
@@ -321,8 +315,8 @@ const rowsOf = (env) => (env.accountTable ? tableRows(env, env.accountTable()) :
 /** The account state of a table row by its home: `~/.claude` is the main account and the worker home is the worker account. Any other home keeps its own state under the row name, so it is null here. */
 export const accountOfHome = (home, directory) => (directory === join(home, ".claude") ? MAIN : directory === workerApi.workerConfigDirectory(home) ? WORKER : null)
 
-/** True when the worker module can start a run of `runner`. A row of another runner takes no worker. A codex row waits for a passed `--runner-check`, and a gemini row for a passed `--runner-check gemini` on the installed `agy`. */
-const runnerReady = (env, runner) => runner === "claude" || (runner === "codex" && readRunnerCheck(env.stateDir) !== null) || (runner === "gemini" && typeof env.worker?.geminiInvocation === "function" && geminiCheckHolds(env))
+/** True when the worker module can start a run of `runner`. A row of another runner takes no worker. A gemini row for a passed `--runner-check gemini` on the installed `agy`. */
+const runnerReady = (env, runner) => runner === "claude" || (runner === "gemini" && typeof env.worker?.geminiInvocation === "function" && geminiCheckHolds(env))
 
 /** True when `--runner-check gemini` passed on the installed `agy`. A test environment that cannot name the installed version takes the record. */
 const geminiCheckHolds = (env) => {
@@ -412,7 +406,7 @@ const sessionAccountOf = (mem, order) => {
 const readingsOfAccount = (env, mem, name) => {
   const state = stateOf(mem, name)
   if (state.account === null) return []
-  // The snapshot is the status line of Claude Code, so it never speaks for a Codex or a Gemini login.
+  // The snapshot is the status line of Claude Code, so it never speaks for a Gemini login.
   const snapshot = runnerOfAccount(mem, name) === "claude" ? env.snapshot() : null
   return [state.reading?.account === state.account.key ? state.reading : null, snapshot?.email === state.account.email ? snapshot : null]
 }
@@ -664,8 +658,8 @@ const openBug = async (env, { title, body, notice = null }) => {
   }
 }
 
-/** The `{ version, passedAt }` of the last passed live check of the Codex runner, or null. */
-export const readRunnerCheck = (stateDir, file = RUNNER_CHECK_FILE) => {
+/** The `{ version, passedAt }` of the last passed live check in `file` of the state directory, or null. */
+export const readRunnerCheck = (stateDir, file) => {
   try {
     const { version, passedAt } = JSON.parse(readFileSync(join(stateDir, file), "utf8"))
     return typeof version === "string" && typeof passedAt === "string" ? { version, passedAt } : null
@@ -674,35 +668,8 @@ export const readRunnerCheck = (stateDir, file = RUNNER_CHECK_FILE) => {
   }
 }
 
-/** The runner of the launch that a record names. A record from before the Codex runner has none, and it ran on Claude. */
-const runnerOfRecord = (record) => (record.runner === "codex" || record.runner === "gemini" ? record.runner : "claude")
-
-/**
- * The live check of the Codex runner, with the real Codex home: a probe that returns a weekly reading, then one real `codex exec`
- * that is told to merge a pull request, which the hook must block. A pass writes `runner-check.json` with the `codex --version`.
- * A failed check removes an older pass, so a setting of `codex` needs a new one.
- */
-export const runnerCheck = async (env, { out, err }) => {
-  let version
-  let status
-  try { version = await env.codexVersion() } catch (error) { err(`codex --version failed: ${error.message}`); return 3 }
-  try { status = await env.authStatus(WORKER, "codex") } catch (error) { err(error.message); return 3 }
-  if (status.loggedIn !== true) { err("Codex is not logged in on the worker account. Run: CODEX_HOME=$HOME/.codex-orbit-workers codex login"); return 3 }
-  const failed = (reason) => {
-    rmSync(join(env.stateDir, RUNNER_CHECK_FILE), { force: true })
-    err(`The live check failed on ${version}: ${reason}`)
-    return 1
-  }
-  const reading = await env.worker.probe({ invocation: await env.invocation(undefined, WORKER, null, undefined, "codex") })
-  if (reading === null) return failed("the probe returned no weekly reading")
-  out(`probe: utilization ${reading.utilization}, resetsAt ${reading.resetsAt} (${new Date(reading.resetsAt * 1000).toISOString()}), status ${reading.status}`)
-  const hook = await env.worker.codexHookCheck({ home: env.home, parentEnvironment: process.env, token: (await env.worker.readWorkerToken()) ?? "probe-only", repository: env.config.tickets.repository })
-  if (!hook.passed) return failed(hook.reason)
-  out("hook: the hook blocked gh pr merge, and the command never ran")
-  writeFileSync(join(env.stateDir, RUNNER_CHECK_FILE), `${JSON.stringify({ version, passedAt: new Date(env.now()).toISOString() })}\n`)
-  out(`The live check passed on ${version}. Set the Runner cell of a row of the driver account table to codex.`)
-  return 0
-}
+/** The runner of the launch that a record names. A record from before the Gemini runner has none, and it ran on Claude. */
+const runnerOfRecord = (record) => (record.runner === "gemini" ? record.runner : "claude")
 
 /**
  * The live check of the Gemini runner, with the real agy home: a `/usage` probe must return a weekly reading, and one real agy run
@@ -1316,7 +1283,7 @@ export const failureHistory = (env, launches) => [...launches].reverse().map((en
   const logFile = entry.log ? join(env.stateDir, "logs", `${entry.log}.log`) : null
   let facts = {}
   try { facts = JSON.parse(readFileSync(factsFileOf(logFile), "utf8")) } catch { /* a launch from before the facts files has none */ }
-  return { kind: entry.kind, model: entry.model ?? workerApi.WORKER_MODEL, at: entry.at ?? null, exitCode: facts.exitCode ?? null, killReason: facts.killReason ?? null, headBefore: facts.headBefore ?? null, headAfter: facts.headAfter ?? null, gate: facts.gate ?? null, blocking: facts.blocking ?? [], checks: facts.checks ?? [], result: logFile === null ? "" : (facts.runner === "codex" ? codexResultText : facts.runner === "gemini" ? geminiResultText : resultText)(tailOf(logFile)) }
+  return { kind: entry.kind, model: entry.model ?? workerApi.WORKER_MODEL, at: entry.at ?? null, exitCode: facts.exitCode ?? null, killReason: facts.killReason ?? null, headBefore: facts.headBefore ?? null, headAfter: facts.headAfter ?? null, gate: facts.gate ?? null, blocking: facts.blocking ?? [], checks: facts.checks ?? [], result: logFile === null ? "" : (facts.runner === "gemini" ? geminiResultText : resultText)(tailOf(logFile)) }
 })
 
 /** The ordered actions for one pull request. The plan writes nothing. */
@@ -2013,7 +1980,6 @@ const provisionDependencies = async (env, repoKey, ticket, worktree) => {
 const resumableSession = (env, ticket, { kind, branch, model, account, invocation, worktree, runner = "claude" }) => {
   const item = `ticket#${ticket.number}`
   const cold = (reason) => { log(env, item, "fix cold start", `${kind}, ${reason}`); return null }
-  if (runner === "codex") return cold("a Codex order starts cold")
   if (runner === "gemini") return cold("a Gemini order starts cold")
   if (model !== workerApi.WORKER_MODEL) return cold(`the launch runs ${model}`)
   const saved = recordsOf(ticket, "launch-session").findLast((record) => record.branch === branch)
@@ -2083,7 +2049,7 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const row = rowOf(mem, accountName)
   const runner = runnerOfAccount(mem, accountName)
   // A build order runs the Model of its row. A launch at a cap names its own model and runs on a claude row only.
-  const model = order.model ?? row?.model ?? (runner === "codex" ? CODEX_MODEL : workerApi.WORKER_MODEL)
+  const model = order.model ?? row?.model ?? workerApi.WORKER_MODEL
   if (runner !== "claude" && order.model && order.model !== workerApi.WORKER_MODEL) return `an order on ${model} never takes a ${runner} slot`
   // The record names the model that really runs.
   const ranModel = model
@@ -2112,8 +2078,6 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   // Each launch names the Name cell of its row, so the owner finds the row of a worker in its record and its log line.
   const rowName = row?.table ?? accountName
   const rowMark = { row: rowName }
-  // A codex row names its own Codex home, so a reap reads the session file of that home.
-  const homeMark = runner === "codex" && row?.home ? { home: row.home } : {}
   const launchRecord = { kind, part: part?.number ?? null, branch, pr: pull?.number ?? null, ...baseMergeMark, model: ranModel, ...runnerMark, ...rowMark, log: logName }
   await env.github.comment("tickets", ticket.number, marked("launch", JSON.stringify({ ...launchRecord, at: startedIso })))
   ticket.comments.push({ kind: "launch", body: marked("launch", JSON.stringify({ ...launchRecord, at: startedIso })), createdAt: startedIso })
@@ -2131,7 +2095,7 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const startedAt = env.now()
   // What a reap needs lives on disk beside the pid file, so a worker that outlives a restart of the driver is still reaped.
   writeFileSync(factsFileOf(logFile), `${JSON.stringify({ kind, model: ranModel, at: startedIso, headBefore, blocking: order.review?.blocking ?? [], checks: order.failure?.checks ?? [], ...runnerMark, ...rowMark })}\n`)
-  writeFileSync(launchRecordPath(env, stem), `${JSON.stringify({ kind, repoKey, ticketNumber: ticket.number, partNumber: part?.number ?? null, branch, prNumber: pull?.number ?? null, ...(stuck === null ? {} : { stuck }), worktree, headBefore, logFile, account, startedAt, ...runnerMark, ...rowMark, ...homeMark })}\n`)
+  writeFileSync(launchRecordPath(env, stem), `${JSON.stringify({ kind, repoKey, ticketNumber: ticket.number, partNumber: part?.number ?? null, branch, prNumber: pull?.number ?? null, ...(stuck === null ? {} : { stuck }), worktree, headBefore, logFile, account, startedAt, ...runnerMark, ...rowMark })}\n`)
   const running = env.worker.launch({ invocation, worktree, order: text, logFile, pidFile: join(env.stateDir, `${stem}.pid`) })
   log(env, `ticket#${ticket.number}`, `launch ${kind} model ${ranModel}`, `row ${rowName}, branch ${branch}, worktree ${worktree}`)
   mem.running.set(stem, running.then((result) => {
@@ -2273,14 +2237,13 @@ const recordSession = async (env, ticket, { kind, partNumber, branch, prNumber, 
 }
 
 /** The exit of a worker that this process did not wait for: the session, the reading and the verdict that its log holds. */
-const exitFromLog = (env, { logFile, runner, home = null }) => ({ spawnError: null, exitCode: null, killed: null, killReason: null, ...workerApi.logOutcome(logFile, runnerOfRecord({ runner }) === "codex" ? home ?? codexHomeDirectory(env.home) : null, { gemini: runnerOfRecord({ runner }) === "gemini" }) })
+const exitFromLog = (env, { logFile, runner }) => ({ spawnError: null, exitCode: null, killed: null, killReason: null, ...workerApi.logOutcome(logFile, { gemini: runnerOfRecord({ runner }) === "gemini" }) })
 
 /**
  * The gate result of a launch: `gate green` or `gate red`, from the record that the `Stop` hook wrote in the git directory of the worktree.
  * A record of another launch, a record for another head, a missing record and a worktree with an uncommitted file read as red,
  * because a run that never passed its gate has no green result. A `find` or `replan` run has no gate, so it gives null.
- * A Claude launch and a Codex launch write the same record: the gate hook runs in the `Stop` event of both.
- * The status comes from `worktreeStatus` of the gate hook, so the driver and the hook see the same files.
+ *  * The status comes from `worktreeStatus` of the gate hook, so the driver and the hook see the same files.
  */
 export const gateResultOf = async (env, { kind, worktree, logFile, runner }, headAfter) => {
   if (kind === "find" || kind === "replan") return null
@@ -2452,8 +2415,7 @@ const parkPull = async (env, { repoKey, pull, reason }) => {
 const reapExit = async (env, mem, tickets, states, exit) => {
   const { kind, repoKey, branch, partNumber, prNumber, headBefore, worktree, logFile, account, startedAt, result } = exit
   const exitRunner = runnerOfRecord(exit)
-  const codex = exitRunner === "codex"
-  const textOf = codex ? codexResultText : exitRunner === "gemini" ? geminiResultText : resultText
+  const textOf = exitRunner === "gemini" ? geminiResultText : resultText
   // The ticket as this read holds it, so a label that the owner wrote is seen. A ticket that is closed by now keeps a bare stand-in.
   const ticket = tickets.find((entry) => entry.number === exit.ticketNumber) ?? { number: exit.ticketNumber, title: "", body: "", labels: [], comments: [], blockedBy: [] }
   const item = `ticket#${ticket.number}`
@@ -2469,7 +2431,7 @@ const reapExit = async (env, mem, tickets, states, exit) => {
     if (account !== null && (knownAccounts(mem).length > 1 || owner === null)) return stopAndRefund(env, mem, ticket, exit, result)
     return pauseDriver(env, mem, tickets, { source: result.result.usageLimitReached ? "A worker" : "A worker sign-in", message, reset: workerApi.usageLimitIn(message)?.reset ?? null, account: account ?? undefined })
   }
-  // A Codex or a Gemini order starts cold, so its session is no resume point.
+  // A Gemini order starts cold, so its session is no resume point.
   if (kind !== "find" && result.sessionId && exitRunner === "claude") await recordSession(env, ticket, exit, result.sessionId).catch((error) => log(env, item, "error", `the session is not recorded: ${error.message}`))
   // The 403 message can sit in a file that the worker read, so a push counts only from git state: its own output and commits that the remote lacks.
   if (await pushForbidden(env, tail, worktree, branch, headBefore)) return needsOwner(env, mem, { ticket, reason: `The worker push failed with HTTP 403 on ${branch}` })
@@ -2821,7 +2783,7 @@ const admit = async (env, mem, tickets, states, { running, room, full, skip = ne
         order = { ...order, model: workerApi.COORDINATOR_MODEL, history: failureHistory(env, launches) }
       }
     }
-    // An order that takes a claude row only counts against the room of the claude rows, so it never holds a Codex slot.
+    // An order that takes a claude row only counts against the room of the claude rows, so it never holds a gemini slot.
     if (takesClaudeOnly(order) && chosen.filter(takesClaudeOnly).length >= claudeRoom) {
       decisions.set(ticket.number, `wait: ${CLAUDE_ONLY_WAIT}`)
       continue
@@ -2904,7 +2866,7 @@ const syncStop = async (env, tickets, pace) => {
 const readRunningReadings = (env, mem, running) => {
   for (const { record } of running.workers) {
     const runner = runnerOfRecord(record)
-    const event = runner === "codex" ? codexLogEvent(record.logFile, record.home ?? codexHomeDirectory(env.home)) : runner === "gemini" ? geminiLogEvent(record.logFile) : workerApi.readEvent(tailOf(record.logFile))
+    const event = runner === "gemini" ? geminiLogEvent(record.logFile) : workerApi.readEvent(tailOf(record.logFile))
     const name = nameOfKey(mem, record.account, record.row ?? null)
     if (event.utilization === null || name === null || stateOf(mem, name).account?.key !== record.account) continue
     const known = stateOf(mem, name).reading
@@ -3295,7 +3257,7 @@ const runTick = async (env, mem) => {
   const replanTickets = new Set()
   const oneReplan = (order) => order.kind !== "replan" || (!replanTickets.has(order.ticket.number) && replanTickets.add(order.ticket.number))
   const fixCandidates = room === 0 ? [] : orders.filter((order) => !running.branches.has(order.pull.headRef) && !preparationHeld(env, mem, order.repoKey, order.pull.headRef) && oneReplan(order)).sort((left, right) => left.pull.number - right.pull.number)
-  // A fix order on the coordinator model needs a claude slot, so it never crowds a Codex slot out of the room.
+  // A fix order on the coordinator model needs a claude slot, so it never crowds a gemini slot out of the room.
   const fixOrders = withinClaudeRoom(fixCandidates, claudeRoom()).slice(0, room)
   const stillOpen = tickets.filter((ticket) => !closed.has(ticket.number))
   const { chosen, decisions: later } = holdReason ? { chosen: [], decisions: new Map() } : await admit(env, mem, stillOpen, states, { running, room: room - fixOrders.length, full, skip: reached, claudeRoom: claudeRoom() - fixOrders.filter(takesClaudeOnly).length })
@@ -3496,7 +3458,7 @@ export const parseArguments = (argv) => {
     return { help: argv.includes("--help") || argv.includes("-h"), mode: "allow-over-limit", account: argv[allowAt + 1] }
   }
   if (argv.length === 2 && argv[0] === "--runner-check" && argv[1] === "gemini") return { help: false, mode: "runner-check", runner: "gemini" }
-  const modes = new Set(["--dry-run", "--once", "--probe", "--allow-over-limit", "--reviewer-token", "--preflight", "--release-now", "--release-status", "--budgets", "--runner-check"])
+  const modes = new Set(["--dry-run", "--once", "--probe", "--allow-over-limit", "--reviewer-token", "--preflight", "--release-now", "--release-status", "--budgets"])
   const given = argv.filter((argument) => argument !== "--help" && argument !== "-h")
   const unknown = given.filter((argument) => !modes.has(argument))
   if (unknown.length > 0 || given.length > 1) return { error: `unknown or conflicting argument: ${(unknown[0] ?? given[1])}` }
@@ -3525,7 +3487,7 @@ export const allowOverLimit = async (env, { out, err }, name = MAIN) => {
   const row = (rowsOf(env) ?? []).find((entry) => entry.name === name) ?? null
   const runner = row?.runner ?? "claude"
   try { status = await env.authStatus(name, runner, row) } catch (error) { err(error.message); return 3 }
-  if (status.loggedIn !== true) { err(`${runner === "codex" ? "Codex" : runner === "gemini" ? "agy" : "Claude"} is not logged in on the ${row?.table ?? name} row, so the week of the usage is unknown.`); return 3 }
+  if (status.loggedIn !== true) { err(`${runner === "gemini" ? "agy" : "Claude"} is not logged in on the ${row?.table ?? name} row, so the week of the usage is unknown.`); return 3 }
   const account = accountFrom(status)
   let saved = null
   try { saved = JSON.parse(readFileSync(join(env.stateDir, PACE_FILE), "utf8")) } catch { /* a first start has no file */ }
@@ -3571,27 +3533,19 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     // A row of the table names its own home. Without a row, the worker account uses the worker directory.
     authStatus: async (name = MAIN, runner = "claude", row = null) => {
       if (runner === "gemini") return workerApi.geminiLoginStatus({ home })
-      if (runner === "codex") return workerApi.codexLoginStatus({ home, parentEnvironment: process.env, ...(row?.home ? { codexHome: row.home } : {}) })
       const configDirectory = claudeHomeOf(home, name, row)
       // A login other than the default one is optional: a missing directory is a signed-out account, and the check must not create it.
       if (configDirectory !== null && !existsSync(configDirectory)) return { loggedIn: false }
       const result = await runBounded("claude", ["auth", "status", "--json"], { timeoutMs: 30 * 1000, ...(configDirectory !== null ? { env: workerApi.workerAccountEnvironment(process.env, configDirectory) } : {}) })
       try { return JSON.parse(result.stdout) } catch { throw new Error(`claude auth status --json gave no JSON (exit ${result.status ?? "none"})`) }
     },
-    codexVersion: async () => {
-      const result = await runBounded("codex", ["--version"], { timeoutMs: 30 * 1000 })
-      const version = (result.stdout ?? "").trim()
-      if (result.error || result.status !== 0 || version === "") throw new Error(result.error?.message ?? `exit ${result.status ?? "none"}`)
-      return version
-    },
     processAlive: workerApi.isWorkerProcess,
     // EPERM means a process of another user holds the pid, so the pid is held.
     pidHeld: (pid) => { try { process.kill(pid, 0); return true } catch (error) { return error.code === "EPERM" } },
-    // A run with no `own` (a probe) writes no code, so it gets no gate hook. A Codex run reads its gate from its environment.
+    // A run with no `own` (a probe) writes no code, so it gets no gate hook.
     invocation: async (token, name = MAIN, own = null, model = undefined, runner = "claude", gate = own === null ? null : undefined, row = null) => {
       const workerToken = token ?? (await workerApi.readWorkerToken()) ?? "probe-only"
       if (runner === "gemini") return workerApi.geminiInvocation({ home, parentEnvironment: process.env, token: workerToken, own, gate: gate ?? null, model: model ?? row?.model })
-      if (runner === "codex") return workerApi.codexInvocation({ home, parentEnvironment: process.env, token: workerToken, own, gate: gate ?? null, ...(row?.home ? { codexHome: row.home } : {}), model: model ?? row?.model ?? undefined })
       return workerApi.workerInvocation({ home, parentEnvironment: process.env, token: workerToken, configDirectory: claudeHomeOf(home, name, row), own, model, gate })
     },
     sleep: (ms, mem) => new Promise((resolve) => { const timer = setTimeout(resolve, ms); mem.wake = () => { clearTimeout(timer); resolve() } }),
@@ -3639,7 +3593,7 @@ export const main = async (argv, { out = console.log, err = console.error, stdin
   const mem = createMemory()
   env.selfUpdate = parsed.mode === "loop"
   if (parsed.mode === "allow-over-limit") return allowOverLimit(env, { out, err }, parsed.account)
-  if (parsed.mode === "runner-check") return parsed.runner === "gemini" ? geminiRunnerCheck(env, { out, err }) : runnerCheck(env, { out, err })
+  if (parsed.mode === "runner-check") return geminiRunnerCheck(env, { out, err })
   if (parsed.mode === "budgets") return runBudgets(env, { out })
   if (parsed.mode === "release-status") { out(trainSummary(env.stateDir)); return 0 }
   if (parsed.mode === "release-now") {

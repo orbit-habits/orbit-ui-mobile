@@ -80,11 +80,9 @@ Each tick reads the `## Driver accounts` table of the vault note `2 Areas/Curren
 
 - The row of `~/.claude` is the main account. It always runs Claude. So do Pullfrog, the questions run, the harness review and the re-plan run. An order on the coordinator model takes a `claude` row only.
 - A row outside its window, a row with 0 Workers and a row whose login is not its Account take no worker. A table that cannot be read keeps the last good table (`accounts.json` in the state directory).
-- A `codex` row runs `codex exec` with the Home of its row as `CODEX_HOME`. It takes no worker until `node tools/drive.mjs --runner-check` passed. That check runs a probe and one real `codex exec` that tries `gh pr merge`, and it passes only when the hook blocks the command. Run it again after each update of `codex`.
 - A `gemini` row runs `agy -p` on the login of `~/.gemini`. It takes no worker until `node tools/drive.mjs --runner-check gemini` passed on the installed `agy`. Run it again after each update of `agy`.
-- A Codex order starts cold. It never resumes a session.
-- A Codex launch runs the same size hooks and the same gate hook as a Claude launch. Each hook reads the worktree, the run and the head from the `ORBIT_WORKER_*` variables of the launch.
-- The Codex worker model is the constant `CODEX_MODEL` in `tools/lib/codex-runner.mjs`. Only the owner changes it.
+- A Gemini order starts cold. It never resumes a session.
+- A Gemini launch runs the same size hooks and the same gate hook as a Claude launch. Each hook reads the worktree, the run and the head from the `ORBIT_WORKER_*` variables of the launch.
 
 ## What the owner session does
 
