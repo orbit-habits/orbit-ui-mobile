@@ -4644,6 +4644,23 @@ const lockCases = async () => {
   const landingPull = scenario({ tickets: [ticket(7, { labels: ["repo:landing", "Improvement"], repoKey: "landing" })], gitRoutes: [[`show ${BASE}:tsconfig.json`, config(["src"])], [`show ${HEAD}:tsconfig.json`, config(["src", "e2e"])]], pulls: { ui: [], api: [], landing: [pull(30, { files: ["tsconfig.json", "eslint.config.mjs"] })] } })
   await landingPull.run()
   same("drive: a landing pull request that changes tsconfig.json and eslint.config.mjs merges with no lock git read", [only(landingPull.calls, "merge").map((call) => [call[1], call[2]]), reports(landingPull).length, landingPull.calls.some((call) => call[0] === "git" && call[1] === "show")], [[["landing", 30]], 0, false])
+  const mainGraph = scenario({
+    tickets: [ticket(7), ticket(8)],
+    gitRoutes: [["show origin/main:tools/drive.mjs", 'import "./lib/extra.mjs"\n'], ["show origin/main:tools/lib/extra.mjs", "export const x = 1\n"], ["grep -l -E", "origin/main:apps/web/e2e/layout/fit.spec.ts\n"]],
+    pulls: { ui: [pull(30, { files: ["tools/lib/extra.mjs"], checks: [check("Unit Tests"), ...lint] }), pull(31, { tracks: 8, body: `Tracks ${REPOSITORY}#8\n\nRemaining: none`, headRef: "chore/ticket-8", headSha: NEXT_HEAD, commits: [{ sha: NEXT_HEAD, parents: 1 }], reviews: [review("APPROVED", NEXT_HEAD)], files: ["apps/web/e2e/layout/fit.spec.ts"], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] },
+  })
+  await mainGraph.run()
+  const mainShows = mainGraph.calls.filter((call) => call[0] === "git" && call[1] === "show" && call[2] === "origin/main:tools/drive.mjs").length
+  const mainGreps = mainGraph.calls.filter((call) => call[0] === "git" && call[1] === "grep").length
+  same("drive: readLock reads the sets of origin/main once per repository in a tick and locks both graph and spec paths", [only(mainGraph.calls, "merge").length, needsOwnerComments(mainGraph.calls, 7).length, needsOwnerComments(mainGraph.calls, 8).length, mainShows, mainGreps], [0, 1, 1, 1, 1])
+  const unreadMain = scenario({
+    tickets: [ticket(7), ticket(8)],
+    pulls: { ui: [pull(30, { files: ["eslint-rules/x.cjs"], checks: [check("Unit Tests"), ...lint] }), pull(31, { tracks: 8, body: `Tracks ${REPOSITORY}#8\n\nRemaining: none`, headRef: "chore/ticket-8", headSha: NEXT_HEAD, commits: [{ sha: NEXT_HEAD, parents: 1 }], reviews: [review("APPROVED", NEXT_HEAD)], files: ["apps/web/ok.ts"], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] },
+  })
+  const baseGit = unreadMain.env.git
+  unreadMain.env.git = async (cwd, args) => ((args[0] === "show" || args[0] === "grep") && args.some((word) => String(word).startsWith("origin/main")) ? { status: 128, stderr: "missing main", stdout: "" } : baseGit(cwd, args))
+  await unreadMain.run()
+  same("drive: a failed read of origin/main keeps the fixed lock lists and lets an ordinary path merge", [only(unreadMain.calls, "merge").map((call) => call[2]), needsOwnerComments(unreadMain.calls, 7).length, needsOwnerComments(unreadMain.calls, 8).length], [[31], 1, 0])
 }
 
 const CHECKS_FILE = ".github/required-checks.json"

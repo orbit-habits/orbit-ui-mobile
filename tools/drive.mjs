@@ -27,7 +27,7 @@ import * as githubApi from "./lib/github.mjs"
 import { PULLFROG_APP_ID, approvalTime, carriedApproval, classLines, classifyCheckFailure, failedChecks, holds, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, passedChecks, pathLockOf, permanentFixOf, protectionForMerge, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, setReviewerToken, touchesPath, wholeDiffApproved } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
-import { isLockedJsonName, jsonLockChanged } from "./lib/locks.mjs"
+import { isLockedJsonName, jsonLockChanged, lockSetsOf } from "./lib/locks.mjs"
 import { highestTotal, ownerParts, parseReplanAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
 import { worktreeStatus } from "./lib/worker-gate-hook.mjs"
@@ -1034,14 +1034,28 @@ const readPullDiff = async (env, repoKey, repoPath, pull) => {
 /** The text of a file at a git revision, or null when the revision holds no such file. */
 const showAt = async (env, repoPath, revision, path) => {
   const shown = await env.git(repoPath, ["show", `${revision}:${path}`])
-  return shown.status === 0 ? shown.stdout : null
+  return shown.status === 0 && !shown.stdout.startsWith(`tree ${revision}:`) ? shown.stdout : null
 }
 
 /**
- * The changed JSON files whose locked value differs between the merge base and the head: the `scripts.lint` of a `package.json`, and the `include` and `exclude` of a `tsconfig*.json`.
- * The read is `git show` at the merge base and at the head, so the comparison holds against any file that the pull request contains.
+ * The locked paths that depend on the files of main, and the changed JSON files whose locked value differs between the merge base and the head.
+ * The sets come from `origin/main` and are read once for each repository in a tick, so a change of the pull request never edits its own lock.
+ * A read that git cannot answer gives empty sets, and the fixed lists of `locks.mjs` still apply.
  */
 const readLock = async (env, repoPath, pull) => {
+  const sets = await readOnce(env, `lock-sets ${repoPath}`, async () => {
+    try {
+      const main = `origin/${PROTECTED_BRANCH}`
+      if (!env.dryRun) await env.git(repoPath, ["fetch", "origin", PROTECTED_BRANCH])
+      const grep = async (pattern) => {
+        const found = await env.git(repoPath, ["grep", "-l", "-E", pattern, main, "--", "apps/web"])
+        return found.status === 0 ? found.stdout.split("\n").filter(Boolean).map((line) => line.slice(main.length + 1)) : []
+      }
+      return await lockSetsOf({ read: (path) => showAt(env, repoPath, main, path), grep })
+    } catch {
+      return { design: [], gate: [] }
+    }
+  })
   const jsonFiles = pull.files.filter(isLockedJsonName)
   const changedJson = []
   if (jsonFiles.length > 0) {
@@ -1050,7 +1064,7 @@ const readLock = async (env, repoPath, pull) => {
       if (jsonLockChanged(path, await showAt(env, repoPath, base, path), await showAt(env, repoPath, pull.headSha, path))) changedJson.push(path)
     }
   }
-  return { changedJson }
+  return { ...sets, changedJson }
 }
 
 /** The report text of a locked path that the ticket does not open. The same paths give the same text, so the report comes once. */
