@@ -24,7 +24,7 @@ describe.each(['apple', 'google'] as const)('%s callback failure reporting', (pr
   it.each<AuthCallbackFailureReason>(['missing_code', 'missing_state', 'provider_error', 'state_mismatch',
     'exchange_failed', 'session_changed', 'profile_hydration_failed'])('reports %s once per callback attempt', (reason) => {
     const capture = vi.fn()
-    const report = createAuthCallbackFailureReporter(provider, capture)
+    const report = createAuthCallbackFailureReporter(provider, capture, vi.fn())
     const error = new AuthCallbackError(reason)
     expect(error).toBeInstanceOf(Error)
     expect(error.message).toBe(reason)
@@ -33,8 +33,26 @@ describe.each(['apple', 'google'] as const)('%s callback failure reporting', (pr
     expect(capture).toHaveBeenCalledExactlyOnceWith('auth_callback_failed', {
       level: 'error', tags: { provider, reason }, fingerprint: ['auth_callback_failed', provider, reason],
     })
-    createAuthCallbackFailureReporter(provider, capture)(reason)
+    createAuthCallbackFailureReporter(provider, capture, vi.fn())(reason)
     expect(capture).toHaveBeenCalledTimes(2)
+  })
+
+  it('records a callback with no code as a breadcrumb when this device started no sign-in', () => {
+    const capture = vi.fn()
+    const addBreadcrumb = vi.fn()
+    const report = createAuthCallbackFailureReporter(provider, capture, addBreadcrumb)
+    report('missing_code', false)
+    report('missing_code', true)
+    expect(capture).not.toHaveBeenCalled()
+    expect(addBreadcrumb).toHaveBeenCalledExactlyOnceWith({ category: 'auth', message: 'auth_callback_direct_visit', level: 'info', data: { provider } })
+  })
+
+  it.each<AuthCallbackFailureReason>(['missing_state', 'provider_error', 'state_mismatch'])('reports %s even when this device started no sign-in', (reason) => {
+    const capture = vi.fn()
+    const addBreadcrumb = vi.fn()
+    createAuthCallbackFailureReporter(provider, capture, addBreadcrumb)(reason, false)
+    expect(capture).toHaveBeenCalledOnce()
+    expect(addBreadcrumb).not.toHaveBeenCalled()
   })
 })
 

@@ -1,11 +1,12 @@
 'use client'
 
+import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { IconButton } from '@/components/ui/icon-button'
 import { ListMotionItem, ListPresence } from '@/components/motion/list-motion'
 import { TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 
 import { PersonalTextAction } from '@/components/ui/personal-text-action'
-import { useCallback, useId } from 'react'
+import { useCallback, useId, useState } from 'react'
 import { GripHorizontal, X, Copy, Plus, RotateCcw, Trash2 } from '@/components/ui/icons'
 import { useDragAccessibility } from '@/components/ui/drag-accessibility'
 import { useTranslations } from 'next-intl'
@@ -70,6 +71,7 @@ export function HabitChecklist({
     setItemDraft(value)
     onPendingItemChange?.(value)
   }, [onPendingItemChange, setItemDraft])
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false)
   const sortableIds = useChecklistItemKeys(items)
 
   const dragAccessibility = useDragAccessibility(t, (id) => items[sortableIds.indexOf(String(id))]?.text)
@@ -132,6 +134,7 @@ export function HabitChecklist({
   )
 
   const clearAll = useCallback(() => {
+    setConfirmClearOpen(false)
     onItemsChange?.([])
   }, [onItemsChange])
 
@@ -178,6 +181,10 @@ export function HabitChecklist({
 
         </div>
       )}
+
+      {editable && items.length > 0 ? (
+        <ChecklistHeader count={items.length} onClear={() => setConfirmClearOpen(true)} />
+      ) : null}
 
       {editable ? (
         <DndContext
@@ -236,12 +243,6 @@ export function HabitChecklist({
         )
       )}
 
-      {editable && !flow && items.length > 0 && (
-        <div className="flex justify-end">
-          <IconButton label={t('habits.form.clearChecklist')} onClick={clearAll}><Trash2 size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>
-        </div>
-      )}
-
       {editable && (
         <div className="flex flex-col gap-2">
           <ChecklistAddRow
@@ -250,7 +251,6 @@ export function HabitChecklist({
             onAdd={addItem}
             disabled={atItemLimit}
             flow={flow}
-            onClear={items.length > 0 ? clearAll : undefined}
           />
           {atItemLimit ? (
             <output className="text-xs text-[var(--fg-3)]">
@@ -259,6 +259,34 @@ export function HabitChecklist({
           ) : null}
         </div>
       )}
+
+      {editable ? (
+        <ConfirmSheet
+          open={confirmClearOpen}
+          title={t('habits.form.clearChecklistConfirmTitle')}
+          message={t('habits.form.clearChecklistConfirmMessage', { count: items.length })}
+          confirmLabel={t('common.clear')}
+          minimumActionHeight={TOUCH_TARGET_MIN}
+          destructive
+          onCancel={() => setConfirmClearOpen(false)}
+          onConfirm={clearAll}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function ChecklistHeader({ count, onClear }: Readonly<{ count: number; onClear: () => void }>) {
+  const t = useTranslations()
+  return (
+    <div data-checklist-header="" className="flex items-center justify-between gap-2" style={{ minHeight: TOUCH_TARGET_MIN }}>
+      <span
+        className="min-w-0 break-words text-xs text-[var(--fg-3)]"
+        style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}
+      >
+        {t('habits.form.templateItemCount', { count })}
+      </span>
+      <IconButton label={t('habits.form.clearChecklist')} onClick={onClear}><Trash2 size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>
     </div>
   )
 }
@@ -397,19 +425,17 @@ function ChecklistAddRow({
   onAdd,
   disabled,
   flow,
-  onClear,
 }: Readonly<{
   value: string
   onChangeText: (text: string) => void
   onAdd: () => void
   disabled: boolean
   flow: boolean
-  onClear?: () => void
 }>) {
   const t = useTranslations()
-  if (flow) return <FlowAddRow value={value} onChangeText={onChangeText} onAdd={onAdd} disabled={disabled} onClear={onClear} />
+  if (flow) return <FlowAddRow value={value} onChangeText={onChangeText} onAdd={onAdd} disabled={disabled} />
   return (
-    <div className="flex items-center gap-2" style={{ minHeight: TOUCH_TARGET_MIN }}>
+    <div data-checklist-add-row="" className="flex items-center gap-2" style={{ minHeight: TOUCH_TARGET_MIN }}>
       <div className="min-w-0 flex-1">
         <Input
           label={t('habits.form.checklistPlaceholder')}
@@ -439,7 +465,7 @@ function ChecklistAddRow({
 
 const SQUARE_BUTTON = 'press-hit-layer flex size-14 shrink-0 items-center justify-center rounded-[16px] text-[var(--fg-1)] outline-0 shadow-[inset_0_0_0_1px_var(--border-control)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96] focus-visible:shadow-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--fg-1)] focus-visible:-outline-offset-2 disabled:opacity-40 transition-[background-color,scale] [transition-duration:var(--dur-hover-control),var(--dur-press)] [transition-timing-function:var(--ease-standard),var(--ease-out)]'
 
-function FlowAddRow({ value, onChangeText, onAdd, disabled, onClear }: Readonly<{ value: string; onChangeText: (text: string) => void; onAdd: () => void; disabled: boolean; onClear?: () => void }>) {
+function FlowAddRow({ value, onChangeText, onAdd, disabled }: Readonly<{ value: string; onChangeText: (text: string) => void; onAdd: () => void; disabled: boolean }>) {
   const t = useTranslations()
   return (
     <div data-checklist-add-row="" className="flex items-center gap-3">
@@ -460,7 +486,6 @@ function FlowAddRow({ value, onChangeText, onAdd, disabled, onClear }: Readonly<
       <button type="button" data-checklist-add-button="" aria-label={t('common.add')} className={SQUARE_BUTTON} disabled={disabled || !value.trim()} onClick={onAdd}>
         <Plus size={24} strokeWidth={2} aria-hidden="true" focusable="false" />
       </button>
-      {onClear ? <IconButton label={t('habits.form.clearChecklist')} onClick={onClear}><Trash2 size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton> : null}
     </div>
   )
 }

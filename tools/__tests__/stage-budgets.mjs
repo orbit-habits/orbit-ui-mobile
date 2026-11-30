@@ -28,6 +28,7 @@ export const cases = async () => {
   same(`${UNIT}: the 10 newest samples count, so old slow samples do not keep a key slow`, verdictOf([...old, ...samplesOf("pr-open:ui", Array(10).fill(1))]).slow, false)
   same(`${UNIT}: the newest samples win whatever their order in the file`, verdictOf([...samplesOf("pr-open:ui", Array(10).fill(1)), ...old]).slow, false)
   same(`${UNIT}: the budget of ci-run:<repo>:<job> is the budget of its stage`, verdictOf(samplesOf("ci-run:ui:Web unit (chromium 3/16)", Array(10).fill(16))).budget, 15)
+  same(`${UNIT}: 10 driver-switch samples with a median of 6 minutes are slow against a budget of 5 minutes`, [verdictOf(samplesOf("driver-switch", Array(10).fill(6))).slow, verdictOf(samplesOf("driver-switch", Array(10).fill(5))).slow, verdictOf(samplesOf("driver-switch", Array(10).fill(6))).budget], [true, false, 5])
   same(`${UNIT}: a key of an unknown stage is not judged and not listed`, judge(samplesOf("mystery:ui", Array(10).fill(99))), [])
   same(`${UNIT}: each key gets its own verdict`, judge([...samplesOf("tick", Array(10).fill(4)), ...samplesOf("pr-open:ui", [5])]).map(({ key, judged }) => [key, judged]), [["tick", true], ["pr-open:ui", false]])
   same(`${UNIT}: the result lists each key over budget`, budgetResult(judge(samplesOf("pr-open:ui", Array(10).fill(31)))), "RESULT: FAIL (pr-open:ui over budget)")
@@ -73,5 +74,19 @@ export const cases = async () => {
 
   const printed = []
   same("drive: --budgets prints one line for each key and RESULT: FAIL for a slow key, and exits 0", [runBudgets(env, { out: (line) => printed.push(line) }), printed], [0, ["pr-open:ui: median 31 min, budget 30 min, 10 samples, SLOW", "RESULT: FAIL (pr-open:ui over budget)"]])
+  const runSwitchBudgets = (lengths) => {
+    const out = []
+    writeFileSync(join(stateDir, "stage-times.jsonl"), samplesOf("driver-switch", lengths).map((sample) => `${JSON.stringify(sample)}\n`).join(""))
+    return [runBudgets(env, { out: (line) => out.push(line) }), out]
+  }
+  same("drive: --budgets leaves fewer than 10 driver-switch samples unjudged and judges the median of 10 against the 5 minute budget", [
+    runSwitchBudgets([2, 2, 3, 4, 6]),
+    runSwitchBudgets([3, 3, 3, 3, 3, 3, 3, 3, 3, 9]),
+    runSwitchBudgets([3, 3, 3, 3, 5, 6, 6, 6, 6, 9]),
+  ], [
+    [0, ["driver-switch: not judged (5 of 10)", "RESULT: PASS"]],
+    [0, ["driver-switch: median 3 min, budget 5 min, 10 samples, ok", "RESULT: PASS"]],
+    [0, ["driver-switch: median 5.5 min, budget 5 min, 10 samples, SLOW", "RESULT: FAIL (driver-switch over budget)"]],
+  ])
   same("drive: --budgets is a mode and takes no other mode", [parseArguments(["--budgets"]).mode, parseArguments(["--budgets", "--once"]).error !== undefined], ["budgets", true])
 }

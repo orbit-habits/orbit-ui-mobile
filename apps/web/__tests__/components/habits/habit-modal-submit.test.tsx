@@ -537,6 +537,8 @@ describe('controlled full editor checklist', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'habits.form.duplicateChecklistItem' })[0]!)
     fireEvent.click(screen.getAllByRole('button', { name: 'habits.form.removeChecklistItem' })[1]!)
     fireEvent.click(screen.getByRole('button', { name: 'habits.form.clearChecklist' }))
+    await act(async () => fireEvent.click(within(screen.getByRole('dialog', { name: 'habits.form.clearChecklistConfirmTitle' })).getByRole('button', { name: 'common.clear' })))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'habits.form.clearChecklist' })).toBeNull())
     expect(mutation).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
     expect(screen.getByText('common.discardChangesDescription')).toBeInTheDocument()
@@ -544,6 +546,18 @@ describe('controlled full editor checklist', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledWith(false))
     expect(mutation).not.toHaveBeenCalled()
     expect(editedHabit.checklistItems).toEqual([{ text: 'Pack a bag', isChecked: true }, { text: 'Read a chapter', isChecked: false }])
+  })
+
+  it('sends an empty checklist after a confirmed clear and one Save', async () => {
+    mutation.mockResolvedValue(undefined)
+    const { submit } = await renderSheet('edit', editedHabit)
+    fireEvent.click(screen.getByRole('button', { name: 'habits.form.clearChecklist' }))
+    expect(mutation).not.toHaveBeenCalled()
+    await act(async () => fireEvent.click(within(screen.getByRole('dialog', { name: 'habits.form.clearChecklistConfirmTitle' })).getByRole('button', { name: 'common.clear' })))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'habits.form.clearChecklist' })).toBeNull())
+    await act(async () => fireEvent.click(submit))
+    await waitFor(() => expect(mutation).toHaveBeenCalledOnce())
+    expect(mutation.mock.calls[0]![0].data).toMatchObject({ checklistItems: [] })
   })
 
   it('sends the ordered mixed checked states, explicit clears and tags through one Save', async () => {

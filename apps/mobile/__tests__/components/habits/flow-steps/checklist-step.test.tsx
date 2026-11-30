@@ -116,6 +116,7 @@ describe('the checklist step on Android', () => {
     expect(isDisabled(control(tree, 'Não'))).toBe(true)
     expect(textOf(tree)).toContain('Limpe a lista para seguir sem passos.')
     await tap(tree, i18n.t('habits.form.clearChecklist'))
+    await tap(tree, i18n.t('common.clear'))
     expect(state.items).toEqual([])
     await tap(tree, 'Não')
     expect(onContinue).toHaveBeenCalledTimes(1)
@@ -289,17 +290,37 @@ describe('the action row and the add row of the checklist step on Android', () =
     tree.unmount()
   })
 
-  it('puts the clear action in the add row after the add button, never in a row of its own', async () => {
+  it('puts the clear action in the list header, never in the add row', async () => {
     const tree = renderNavigation(<Harness initial={items('Separar a roupa', 'Lavar a louça')} />)
-    const row = tree.hosts().find((node) => node.props.testID === 'checklist-add-row')!
-    const inRow = (label: string) => (row as unknown as { findAll: (match: (child: { props: { accessibilityLabel?: string; onPress?: unknown } }) => boolean) => unknown[] }).findAll((child) => child.props.accessibilityLabel === label && child.props.onPress !== undefined).length > 0
+    const within = (testID: string) => {
+      const host = tree.hosts().find((node) => node.props.testID === testID)!
+      return (label: string) => (host as unknown as { findAll: (match: (child: { props: { accessibilityLabel?: string; onPress?: unknown } }) => boolean) => unknown[] }).findAll((child) => child.props.accessibilityLabel === label && child.props.onPress !== undefined).length > 0
+    }
+    const inRow = within('checklist-add-row')
+    const inHeader = within('checklist-header')
     expect(inRow(i18n.t('common.add'))).toBe(true)
-    expect(inRow(i18n.t('habits.form.clearChecklist'))).toBe(true)
-    const labels = (row as unknown as { findAll: (match: (child: { props: { accessibilityLabel?: string; onPress?: unknown } }) => boolean) => { props: { accessibilityLabel?: string } }[] }).findAll((child) => child.props.onPress !== undefined && child.props.accessibilityLabel !== undefined).map((child) => child.props.accessibilityLabel)
-    expect(labels.indexOf(i18n.t('common.add'))).toBeLessThan(labels.indexOf(i18n.t('habits.form.clearChecklist')))
+    expect(inRow(i18n.t('habits.form.clearChecklist'))).toBe(false)
+    expect(inHeader(i18n.t('habits.form.clearChecklist'))).toBe(true)
+    const header = tree.hosts().find((node) => node.props.testID === 'checklist-header')!
+    expect(StyleSheet.flatten(header.props.style)).toMatchObject({ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' })
+    expect(spoken(header)).toBe(i18n.t('habits.form.templateItemCount', { count: 2 }))
     await tap(tree, i18n.t('habits.form.clearChecklist'))
+    expect(state.items).toEqual(items('Separar a roupa', 'Lavar a louça'))
+    const sheet = tree.hosts().find((node) => node.type === 'Sheet')!
+    expect(spoken(sheet)).toContain(i18n.t('habits.form.clearChecklistConfirmMessage', { count: 2 }))
+    await tap(tree, i18n.t('common.cancel'))
+    expect(state.items).toEqual(items('Separar a roupa', 'Lavar a louça'))
+    await tap(tree, i18n.t('habits.form.clearChecklist'))
+    await tap(tree, i18n.t('common.clear'))
     expect(state.items).toEqual([])
+    expect(tree.hosts().some((node) => node.props.testID === 'checklist-header')).toBe(false)
     expect(named(tree, i18n.t('habits.form.clearChecklist'))).toHaveLength(0)
+    tree.unmount()
+  })
+
+  it('shows no list header while the list is empty', () => {
+    const tree = renderNavigation(<Harness />)
+    expect(tree.hosts().some((node) => node.props.testID === 'checklist-header')).toBe(false)
     tree.unmount()
   })
 

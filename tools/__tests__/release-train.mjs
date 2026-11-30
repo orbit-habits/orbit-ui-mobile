@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
 
-import { appStoreBuildNumber, CADENCE_MS, dispatchArguments, healthUrl, manualStepsOf, nextAction, readTrainState, realPorts, releaseTick, requestTrain, trainSummary, TRAIN_FILE } from "../lib/release-train.mjs"
+import { appStoreBuildNumber, CADENCE_MS, dispatchArguments, healthUrl, manualStepsOf, nextAction, readTrainState, realPorts, releaseTick, requestTrain, needsTerraformFirst, trainSummary, TRAIN_FILE } from "../lib/release-train.mjs"
 import { T, root, same } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("./release-train-fixture.json", import.meta.url), "utf8"))
@@ -274,6 +274,20 @@ const holdCases = async () => {
   const terraform = world({ manual: { api: [{ number: 11, text: "- Run terraform apply for the Render service" }] } })
   await terraform.drain()
   same("release-train: a Terraform step under Manual steps holds only the API step", [terraform.tickets.holds.length, releaseDispatches(terraform.events).some((entry) => entry.startsWith("orbit-api")), terraform.tickets.holds[0].reason.includes("#11")], [1, false, true])
+
+  // orbit-api#1165: a Terraform step for infra only. The image builds from Dockerfile and src/, so the release carries none of it.
+  const infraText = "2. Apply the new read permission: `terraform plan` then `apply` with `-target=aws_iam_role_policy.production_plan`."
+  const infraOnly = world({ manual: { api: [{ number: 1165, text: infraText, files: ["infra/github_oidc.tf", "tests/Orbit.Infrastructure.Tests/Fixtures/x.json", ".github/workflows/production-plan.yml"] }] } })
+  await infraOnly.drain()
+  same("release-train: a Terraform step of a pull request that changes no path of the API release holds nothing", [infraOnly.tickets.holds.length, releaseDispatches(infraOnly.events).filter((entry) => entry.startsWith("orbit-api")).length], [0, 2])
+  const carried = ["src/Orbit.Api/Program.cs", "Dockerfile", ".github/workflows/release.yml", ".github/scripts/render-release.sh"]
+  const holds = await Promise.all(carried.map(async (file) => {
+    const one = world({ manual: { api: [{ number: 12, text: infraText, files: ["infra/main.tf", file] }] } })
+    await one.drain()
+    return one.tickets.holds.length
+  }))
+  same("release-train: a Terraform step holds when its pull request changes src/, the Dockerfile, release.yml or a release script", holds, [1, 1, 1, 1])
+  same("release-train: needsTerraformFirst holds for unknown files and never for a step that denies Terraform", [needsTerraformFirst({ text: infraText, files: null }), needsTerraformFirst({ text: infraText }), needsTerraformFirst({ text: "None. No Terraform step.", files: ["src/a.cs"] })], [true, true, false])
 
   const none = world({ manual: { api: [{ number: 11, text: "None. No Terraform step." }] } })
   await none.drain()
@@ -597,9 +611,18 @@ const portCases = async () => {
       const dispatchedRuns = [{ databaseId: 7001, event: "workflow_dispatch", displayTitle: "Android Release 1.4.0 (812) to open on main" }, { databaseId: 7002, event: "workflow_dispatch", displayTitle: "Android Release 1.4.1 (815) to internal on main" }]
       return { status: 0, stdout: JSON.stringify(dispatched ? dispatchedRuns : pulls), stderr: "" }
     }
+    if (text.includes("/files?per_page=100")) {
+      if (!args.includes("--paginate")) return { status: 1, stdout: "", stderr: "page 1 only" }
+      const names = text.includes("pulls/22/") ? Array.from({ length: 3000 }, (_, index) => `src/f${index}.cs`) : ["infra/a.tf", "src/Orbit.Api/b.cs"]
+      return { status: 0, stdout: `${names.join("\n")}\n`, stderr: "" }
+    }
+    if (text.includes("/pulls/")) return { status: 0, stdout: JSON.stringify({ body: text.includes("pulls/20 ") ? "## Manual steps\nNone" : "## Manual steps\n- Run terraform apply" }), stderr: "" }
     return { status: 1, stdout: "", stderr: "unexpected" }
   }
   const ports = realPorts({ run, toolsDirectory: "/r/tools", environment: {}, fetchText: async () => "" })
+  const manual = await ports.manualSteps("api", [{ message: "a (#20)" }, { message: "b (#21)" }, { message: "c (#22)" }])
+  same("release-train: the real port reads the files of each Terraform pull request over every page, and null for 3000 files", manual.map((entry) => entry.files), [null, ["infra/a.tf", "src/Orbit.Api/b.cs"], null])
+  same("release-train: the real port reads no files for a pull request with no Terraform step", calls.filter((entry) => entry.some((part) => part.includes?.("pulls/20/files"))).length, 0)
   same("release-train: the real port reads the main head", await ports.mainHead("ui"), NEW.web)
   const files = await ports.changedFiles("web", OLD.web, NEW.web)
   same("release-train: the real port reads the compare files with one request on the first page", [files.length, calls.filter((entry) => entry.some((part) => part.includes?.("compare/"))).length], [120, 1])
