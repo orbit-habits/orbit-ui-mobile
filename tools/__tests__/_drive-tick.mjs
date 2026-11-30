@@ -4676,6 +4676,15 @@ const lockCases = async () => {
   same("drive: a tsconfig whose include and exclude are the same merges", [only(kept.calls, "merge").length, reports(kept).length], [1, 0])
   const unnamed = await settled(["design-system", "Bug"], ["eslint-rules/x.cjs"], { body: "Broken.\n\nClass: clipped\n\n## Permanent fix\n\nLint rule `eslint-rules/y.cjs` holds the class.\n" })
   same("drive: a Bug ticket with the label does not open a locked path that its permanent fix leaves out", [only(unnamed.calls, "merge").length, reports(unnamed).length], [0, 1])
+  const apiPull = scenario({ tickets: [ticket(7, { labels: ["repo:api", "Improvement"], repoKey: "api" })], pulls: { ui: [], api: [pull(30, { files: [".github/workflows/test.yml"] })], landing: [] } })
+  await apiPull.run()
+  same("drive: an api pull request that changes .github/workflows/test.yml merges with no owner label", [only(apiPull.calls, "merge").map((call) => [call[1], call[2]]), reports(apiPull).length, labelled(apiPull)], [[["api", 30]], 0, []])
+  const apiDependabot = scenario({ tickets: [], pulls: { ui: [], api: [pull(30, { author: "dependabot", tracks: null, body: "Bumps github-actions", files: [".github/workflows/test.yml"] })], landing: [] } })
+  await apiDependabot.run()
+  same("drive: an api Dependabot pull request that changes .github/workflows/test.yml merges and does not park", [only(apiDependabot.calls, "merge").map((call) => [call[1], call[2]]), parkWrites(apiDependabot, 30)], [[["api", 30]], [[], 0, 0, 0]])
+  const landingPull = scenario({ tickets: [ticket(7, { labels: ["repo:landing", "Improvement"], repoKey: "landing" })], gitRoutes: [[`show ${BASE}:tsconfig.json`, config(["src"])], [`show ${HEAD}:tsconfig.json`, config(["src", "e2e"])]], pulls: { ui: [], api: [], landing: [pull(30, { files: ["tsconfig.json", "eslint.config.mjs"] })] } })
+  await landingPull.run()
+  same("drive: a landing pull request that changes tsconfig.json and eslint.config.mjs merges with no lock git read", [only(landingPull.calls, "merge").map((call) => [call[1], call[2]]), reports(landingPull).length, landingPull.calls.some((call) => call[0] === "git" && call[1] === "show")], [[["landing", 30]], 0, false])
 }
 
 const CHECKS_FILE = ".github/required-checks.json"

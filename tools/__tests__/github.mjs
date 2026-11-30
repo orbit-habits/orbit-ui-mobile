@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
-import { FIRST_STEP_PROBLEMS, bestApproachOf, checkTicket, classOf, everyPlaceOf, lockReport, measureOf, mergeBar, permanentFixOf, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, writeProtectionChecks } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, bestApproachOf, checkTicket, classOf, everyPlaceOf, lockReport, measureOf, mergeBar, pathLockOf, permanentFixOf, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -311,6 +311,8 @@ const lockCases = () => {
   same(`${N}: a Bug ticket whose fix names only a test leaves the lint of the changed files locked`, bug(["tools/lint-changed.mjs"], ["apps/web/__tests__/a.test.ts"]), [["lock-unnamed:design-system", ["tools/lint-changed.mjs"]]])
   same(`${N}: the gate label opens its paths on a Bug ticket`, report(["tools/drive.mjs"], { ticketLabels: ["Bug", "gate"], fixPaths: [] }), [])
   same(`${N}: a ticket that is no Bug opens every design-system path`, report(["eslint-rules/x.cjs", "eslint-rules/y.cjs"], { ticketLabels: ["design-system"] }), [])
+  same(`${N}: the path lock applies to ui only`, ["ui", "api", "landing", "other"].map(pathLockOf), [true, false, false, false])
+  same(`${N}: a repository with pathLock false reports no locked path, and no flag defaults to locked`, [report([".github/workflows/test.yml", "eslint-rules/x.cjs", "tools/drive.mjs"], { pathLock: pathLockOf("api") }), report([".github/workflows/test.yml"])], [[], [["lock:design-system", [".github/workflows/test.yml"]]]])
 }
 
 /** The merge bar of a pull request that changes a locked path: the ticket must carry the owner label, and the changed JSON files of `pull.lock` lock the design-system. */
@@ -322,6 +324,7 @@ const lockBarCases = () => {
   same(`${N}: the label on the pull request opens nothing`, at(["eslint-rules/x.cjs"], {}, { labels: ["design-system"] }), ["lock:design-system"])
   same(`${N}: a driver file fails the bar without the gate label and passes with it`, [at(["tools/lib/worker.mjs"]), at(["tools/drive.mjs"], { ticketLabels: ["gate"] })], [["lock:gate"], []])
   same(`${N}: a changed JSON file of the lock fails the bar and passes with the label`, [at(["apps/web/tsconfig.json"], { lock: { changedJson: ["apps/web/tsconfig.json"] } }), at(["apps/web/tsconfig.json"], { lock: { changedJson: ["apps/web/tsconfig.json"] }, ticketLabels: ["design-system"] }), at(["apps/web/tsconfig.json"], { lock: { changedJson: [] } })], [["lock:design-system"], [], []])
+  same(`${N}: a repository with pathLock false passes the bar when test.yml changes`, at([".github/workflows/test.yml"], { pathLock: false }), [])
 }
 
 export const cases = async () => {
