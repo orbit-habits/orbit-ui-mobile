@@ -41,6 +41,10 @@ const LINTABLE_PATH = /\.(?:ts|tsx|js|jsx|mjs|cjs)$/
 const LINT_CHECK_BY_REPOSITORY = { ui: "Checks" }
 /** The name of the lint check of a repository, or null when the repository has none. */
 export const lintCheckOf = (repositoryKey) => LINT_CHECK_BY_REPOSITORY[repositoryKey] ?? null
+/** Only the `ui` repository holds the design-system and gate paths of `locks.mjs`. */
+const PATH_LOCK_BY_REPOSITORY = { ui: true }
+/** True when the path lock applies to the pull requests of a repository. */
+export const pathLockOf = (repositoryKey) => PATH_LOCK_BY_REPOSITORY[repositoryKey] ?? false
 /** The merge bar failures that no worker order clears, so the driver hands them to the owner. */
 export const OWNER_BAR_FAILURES = new Set(["diff-unknown", "lint-missing", "closing-keyword"])
 /** The merge bar failures of the permanent fix of a Bug ticket. No worker order clears them, so the driver hands them to the owner with the paths. */
@@ -769,10 +773,10 @@ const CLASS_LINT_PATHS = ["tools/lint-changed.mjs", "tools/__tests__/lint-change
  * The locked paths of a pull request that its ticket does not open, as `[{ failure, label, paths }]`. `pull.files` is the list of `git diff --name-only --no-renames`.
  * A label that the ticket lacks gives `lock:<label>`. On a Bug ticket the `design-system` label opens only the locked paths that `fixPaths` (the paths of its
  * `## Permanent fix`) names, plus the lint of the changed files and its test when `fixPaths` names a rule or a primitive. Any other locked path gives `lock-unnamed:design-system`.
- * The lock reads `ticketLabels`, never the labels of the pull request. `lock` holds the extra sets of `lockedPathsOf`.
+ * The lock reads `ticketLabels`, never the labels of the pull request. `pathLock` comes from `pathLockOf` and defaults to true so a call with no repository fails closed. `lock` holds the extra sets of `lockedPathsOf`.
  */
-export const lockReport = (pull, { ticketLabels = [], lock = {}, fixPaths = [], primitives = primitiveList() } = {}) => {
-  if (!Array.isArray(pull.files)) return []
+export const lockReport = (pull, { pathLock = true, ticketLabels = [], lock = {}, fixPaths = [], primitives = primitiveList() } = {}) => {
+  if (!pathLock || !Array.isArray(pull.files)) return []
   const bug = ticketLabels.includes(BUG_LABEL)
   const names = (path) => fixPaths.some((own) => samePath(own, path))
   const opensLint = fixPaths.some((path) => path.startsWith("eslint-rules/") || isPrimitive(path, primitives))
@@ -803,6 +807,7 @@ export const mergeBar = (pull, context = {}) => {
   failed.push(...checkFailures(pull))
   failed.push(...diffFailures(pull, context))
   failed.push(...fixFailures(pull, context.permanentFix))
+  failed.push(...lockReport(pull, context).map((entry) => entry.failure))
   const review = newestReview(pull)
   if (review === null || (review.commit !== pull.headSha && carriedApproval(pull) === null) || review.state !== "APPROVED") failed.push("review-not-approved-at-head")
   if (needsWholeDiff(pull, context) && !wholeDiffApproved(pull, context)) failed.push("whole-diff-review-missing")

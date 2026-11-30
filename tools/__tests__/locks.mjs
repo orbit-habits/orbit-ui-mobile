@@ -1,4 +1,4 @@
-import { jsonLockChanged, lockedPathsOf, parseJsonc } from "../lib/locks.mjs"
+import { isLockedJsonName, jsonLockChanged, lockedPathsOf, parseJsonc } from "../lib/locks.mjs"
 import { same } from "./_harness.mjs"
 
 const N = "lib/locks.mjs"
@@ -30,6 +30,7 @@ const jsonCases = () => {
 }
 
 export const cases = () => {
+  same(`${N}: the lock reads a package.json and a tsconfig*.json of any directory and no other JSON file`, ["package.json", "apps/web/tsconfig.json", "apps/mobile/tsconfig.base.json", "apps/web/tsconfig.json.bak", "apps/web/package-lock.json", "apps/web/my-package.json"].map(isLockedJsonName), [true, true, true, false, false, false])
   pathCases()
   jsonCases()
 }
