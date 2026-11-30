@@ -1299,6 +1299,8 @@ const skillMarkerCases = () => {
   const retiredSleep = [`${retired}.json`, `${retired}-items`, `/${retired}`, `${retired} held`]
   const skillFiles = readdirSync(join(REPO_ROOT, ".claude", "skills"), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name))
   same("skills: no skill file names the retired sleep mode", skillFiles.filter((file) => retiredSleep.some((word) => readFileSync(file, "utf8").includes(word))), [])
+  const sleepFreeSkills = skillFiles.filter((file) => ["driver", "morning", "questions"].some((name) => file.startsWith(`${join(REPO_ROOT, ".claude", "skills", name)}/`)) || file === join(REPO_ROOT, ".claude", "skills", "release", "SKILL.md"))
+  same("skills: driver, morning, questions and release/SKILL.md hold no sleep word", sleepFreeSkills.filter((file) => new RegExp(retired, "i").test(readFileSync(file, "utf8"))), [])
   same("lib/worker.mjs: each skill name in WORKER_SKILLS_OFF is a skill directory", WORKER_SKILLS_OFF.filter((name) => !skillNames.includes(name)), [])
   const ticketSkill = skillText("ticket")
   const autoRun = (ticketSkill.split("\n## --auto\n")[1] ?? "").split("\n## --auto --parked\n")[0]
