@@ -257,7 +257,7 @@ describe('interaction fill parity in Chromium', () => {
         onToggleSelect={noop} onToggleCollapse={noop} onRefresh={noop} onToggleCompleted={noop}
         onGoToPreviousDay={noop} onGoToToday={noop} onGoToNextDay={noop} searchLabel="Search" onSearch={noop} />
       <HabitDrill drill={drill} t={(key) => key} renderHabitCard={() => null} onAddSubHabit={noop} />
-      <Chip ariaLabel="Idle chip">Idle</Chip><Chip active ariaLabel="Selected chip">Selected</Chip>
+      <Chip ariaLabel="Idle chip" onClick={noop}>Idle</Chip><Chip active ariaLabel="Selected chip" onClick={noop}>Selected</Chip>
       <SegmentedControl label="Views" options={[{ value: 'all', label: 'All' }, { value: 'active', label: 'Active' }]} value="all" onChange={noop} />
       <Select value="before" options={[{ value: 'before', label: 'Before' }, { value: 'after', label: 'After' }]} label="Direction" onChange={noop} />
       <TagEditorRow value="Health" inputAriaLabel="Tag" actionLabel="Save" cancelAriaLabel="Cancel" onChange={noop} onCommit={noop} onCancel={noop} />

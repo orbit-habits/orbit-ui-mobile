@@ -43,7 +43,7 @@ export function Chip({
       onPress={onPress}
       accessibilityRole={onPress || disabled ? 'button' : 'text'}
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ selected: active, disabled }}
+      accessibilityState={disabled ? { selected: active, disabled } : { selected: active }}
       style={({ pressed }) => {
         const restingBackground = isPeriod ? tokens.bgWell : tokens.bgElev
         const selectedBackground = isPeriod ? tokens.primaryDim : tokens.selectionBg

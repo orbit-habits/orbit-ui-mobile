@@ -13,12 +13,14 @@ import { useTimeFormat } from '@/hooks/use-time-format'
 import { DateField } from '@/components/ui/date-field'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { Input } from '@/components/ui/input'
+import { ListRow } from '@/components/ui/list-row'
 import { OptionCard } from '@/components/ui/option-card'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { PillButton } from '@/components/ui/pill-button'
 import { PrimaryActionSlot } from '@/components/ui/primary-action-slot'
 import { Proposed } from '@/components/ui/proposed'
-import { SummaryCard, SummaryCardSkeleton, SummaryLink, type SummaryChipValue } from '@/components/ui/summary-card'
+import { QuestionRow } from '@/components/ui/question-row'
+import { Skeleton } from '@/components/ui/skeleton'
 import { TimeField } from '@/components/ui/time-field'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -223,40 +225,57 @@ export function useTypeView({ flow, formHelpers, lockedGeneral }: Readonly<ViewI
   }
 }
 
+function SummaryTitle({ flow, formHelpers }: Readonly<ViewInput>) {
+  const { t } = useTranslation()
+  const tokens = useTokens()
+  const formStyles = useMemo(() => createFormStyles(tokens), [tokens])
+  const { form } = formHelpers
+  const title = form.watch('title')
+  return (
+    <View style={styles.titleRow}>
+      <HabitEmojiSelector tokens={tokens} styles={formStyles} selectedEmoji={form.watch('emoji') ?? ''} onSelect={flow.chooseEmoji} proposed={flow.proposals.emoji}
+        onSuggest={() => void flow.suggestEmoji()} canSuggest={title.trim().length > 0 && !flow.offline} isSuggesting={flow.reading} />
+      <View style={styles.titleValue}><QuestionRow question={t('habits.flow.summary.title')} value={title} onPress={() => flow.open('what')} /></View>
+    </View>
+  )
+}
+
 function useSummaryValues(formHelpers: HabitFormHelpers) {
   const { t, i18n } = useTranslation()
   const { displayTime } = useTimeFormat()
   return describeHabitFlowSummary({ ...formHelpers.form.watch(), isGeneral: formHelpers.isGeneral }, { translate: (key, values) => t(key, values), locale: i18n.language, displayTime })
 }
 
+const SUMMARY_SKELETON_ROWS = ['title', 'type', 'when', 'time', 'reminder', 'more'] as const
+
 function SummarySkeleton() {
   const { t } = useTranslation()
   return (
     <View accessible accessibilityRole="progressbar" accessibilityState={{ busy: true }} accessibilityLabel={t('common.loading')} testID="summary-skeleton" style={styles.group}>
-      <SummaryCardSkeleton />
+      {SUMMARY_SKELETON_ROWS.map((row) => <View key={row} style={styles.skeletonRow}><Skeleton variant="fill" grouped /></View>)}
     </View>
   )
 }
 
 function SummaryRows({ flow, formHelpers, props }: Readonly<ViewInput & { props: GuidedHabitFlowProps }>) {
   const { t } = useTranslation()
-  const tokens = useTokens()
-  const formStyles = useMemo(() => createFormStyles(tokens), [tokens])
   const { form } = formHelpers
-  const title = form.watch('title')
   const values = useSummaryValues(formHelpers)
   const item = { itemType: form.watch('itemType'), isGeneral: formHelpers.isGeneral }
-  const timed = !formHelpers.isGeneral
-  const chips: SummaryChipValue[] = [
-    { key: 'type', label: t('habits.flow.summary.type'), value: values.type, onPress: () => flow.open('type') },
-    { key: 'when', label: t('habits.flow.summary.when'), value: values.when, proposed: flow.proposals.schedule, locked: props.lockedGeneral === true, onPress: () => flow.open(summaryValueStep('when', item)) },
-    ...(timed ? [{ key: 'time', label: t('habits.flow.summary.time'), value: values.time, proposed: flow.proposals.time, onPress: () => flow.open('time') }] : []),
-    ...(timed && values.timed ? [{ key: 'duration', label: t('habits.flow.summary.duration'), value: values.duration, onPress: () => flow.open('duration') }] : []),
-    { key: 'reminder', label: t('habits.flow.summary.reminder'), value: values.reminder, onPress: () => flow.open(summaryValueStep('reminder', item)) },
-  ]
-  return <SummaryCard title={title} titleLabel={t('habits.flow.summary.title')} onTitlePress={() => flow.open('what')} chips={chips} proposedLabel={t('habits.detail.proposed')} lockedLabel={t('common.locked')}
-    lead={<HabitEmojiSelector tokens={tokens} styles={formStyles} selectedEmoji={form.watch('emoji') ?? ''} onSelect={flow.chooseEmoji} proposed={flow.proposals.emoji}
-      onSuggest={() => void flow.suggestEmoji()} canSuggest={title.trim().length > 0 && !flow.offline} isSuggesting={flow.reading} />} />
+  const proposedLabel = t('habits.detail.proposed')
+  const whenLocked = props.lockedGeneral === true
+  const row = (key: string, label: string, value: string, onClick?: () => void) =>
+    <ListRow key={key} placement="field" title={label} value={value} accessibilityLabel={`${label}, ${value}`} disabled={!onClick} description={!onClick ? t('common.locked') : undefined} onClick={onClick} />
+  return <>
+    <SummaryTitle flow={flow} formHelpers={formHelpers} />
+    <QuestionRow question={t('habits.flow.summary.type')} value={values.type} onPress={() => flow.open('type')} />
+    <Proposed proposed={flow.proposals.schedule} scope="row" label={proposedLabel}>{row('when', t('habits.flow.summary.when'), values.when, whenLocked ? undefined : () => flow.open(summaryValueStep('when', item)))}</Proposed>
+    {formHelpers.isGeneral ? null : <>
+      <Proposed proposed={flow.proposals.time} scope="row" label={proposedLabel}>{row('time', t('habits.flow.summary.time'), values.time, () => flow.open('time'))}</Proposed>
+      {values.timed ? row('duration', t('habits.flow.summary.duration'), values.duration, () => flow.open('duration')) : null}
+    </>}
+    {row('reminder', t('habits.flow.summary.reminder'), values.reminder, () => flow.open(summaryValueStep('reminder', item)))}
+  </>
 }
 
 export function useSummaryView({ flow, formHelpers, props }: Readonly<ViewInput & { props: GuidedHabitFlowProps }>): FlowStepView {
@@ -272,7 +291,7 @@ export function useSummaryView({ flow, formHelpers, props }: Readonly<ViewInput 
       {waiting ?? <SummaryRows flow={flow} formHelpers={formHelpers} props={props} />}
       {props.notice}
       {props.saveError ? <Text accessibilityRole="alert" style={[styles.error, { color: tokens.statusBadText }]}>{props.saveError}</Text> : null}
-      {detailsReady ? <SummaryLink label={t('habits.flow.more')} onPress={() => flow.open('more')} /> : null}
+      {detailsReady ? <QuestionRow question={t('habits.flow.more')} onPress={() => flow.open('more')} /> : null}
     </View>,
     primary: { label: props.createLabel, onPress: () => props.onSubmit({ stepCount: flow.steps.length, usedAiRead: flow.usedAiRead }), loading: props.pending || Boolean(props.detailsLoading), disabled: !props.detailsLoading && Boolean(props.detailsError) },
   }
@@ -280,5 +299,8 @@ export function useSummaryView({ flow, formHelpers, props }: Readonly<ViewInput 
 
 const styles = StyleSheet.create({
   group: { gap: 12 },
+  skeletonRow: { height: 48, borderRadius: 12, overflow: 'hidden' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  titleValue: { flex: 1, minWidth: 0 },
   error: { fontFamily: 'Geist_400Regular', fontSize: 14 },
 })
