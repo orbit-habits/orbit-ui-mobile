@@ -9,6 +9,7 @@ import { repositorySlug } from "./github-auth.mjs"
 import { readRequiredChecksAt } from "./github-read.mjs"
 import { DESIGN_LABEL, lockedPathsOf } from "./locks.mjs"
 import { ownerParts, partOf, partProblem } from "./order.mjs"
+import { RED_BAR_FAILURE, redApplies } from "./red-check.mjs"
 
 const COMMAND_TIMEOUT_MS = 30000
 const PULLFROG_WEEK_TIMEOUT_MS = 120000
@@ -637,6 +638,9 @@ const checkFailures = (pull) => {
   return [...missing.map((need) => `required-check-missing:${need.context}`), ...newest.filter((check) => !check.passed && check.appId !== PULLFROG_APP_ID).map((check) => `check-not-green:${check.name}`)]
 }
 
+/** True when every required check reports and passes at the head. */
+export const checksGreen = (pull) => checkFailures(pull).length === 0
+
 /** True when GitHub can block the merge for a check that this pull request removes: the protection requires it and the head never reports it. The driver removes it from the protection before the merge. */
 const blockedByRemovedCheck = (pull) => {
   if (pull.mergeState !== "BLOCKED") return false
@@ -793,7 +797,7 @@ export const lockReport = (pull, { pathLock = true, ticketLabels = [], lock = {}
  * remerge diffs), `blockers` (open blockedBy numbers), `ticketLabels` (label names of the tracked ticket), `reportHeld`
  * (true while a `needs-owner` report holds a pull request with no open ticket), `lintCheck` (the name of the lint check of the repository,
  * which `lintCheckOf` gives; none means the repository has no lint check and the bar asks for none), `permanentFix` (for the pull request
- * of a Bug ticket: `{ section: "paths" | "none" | "missing", paths, changedOnMain }`) and, for a Dependabot pull request, `updateTypes`. `pull.files` is the list of `git diff --name-only --no-renames` and `pull.commitMessages` the messages of the commits
+ * of a Bug ticket: `{ section: "paths" | "none" | "missing", paths, changedOnMain }`), `red` (the verdict of the red-test check at the head: `"red"` or anything else; the check applies to a Bug ticket that changes app source, see `redApplies`) and, for a Dependabot pull request, `updateTypes`. `pull.files` is the list of `git diff --name-only --no-renames` and `pull.commitMessages` the messages of the commits
  * between base and head, both read by the driver.
  */
 export const mergeBar = (pull, context = {}) => {
@@ -808,6 +812,7 @@ export const mergeBar = (pull, context = {}) => {
   failed.push(...diffFailures(pull, context))
   failed.push(...fixFailures(pull, context.permanentFix))
   failed.push(...lockReport(pull, context).map((entry) => entry.failure))
+  if (redApplies({ labels: context.ticketLabels, files: pull.files }) && context.red !== "red") failed.push(RED_BAR_FAILURE)
   const review = newestReview(pull)
   if (review === null || (review.commit !== pull.headSha && carriedApproval(pull) === null) || review.state !== "APPROVED") failed.push("review-not-approved-at-head")
   if (needsWholeDiff(pull, context) && !wholeDiffApproved(pull, context)) failed.push("whole-diff-review-missing")

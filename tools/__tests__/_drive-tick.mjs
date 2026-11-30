@@ -56,7 +56,7 @@ const partComment = (number, total, extra = "") => comment(null, `## Part ${numb
 let scenarios = 0
 
 /** A driver environment whose every seam is a recorder. `routes` answer `gh` calls by text; `git` answers by its first words. */
-const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [] } = {}) => {
+const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], red = null } = {}) => {
   const calls = []
   const messages = []
   let elapsed = 0
@@ -136,6 +136,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
     fetch: async (url, init) => { calls.push(["fetch", url, init]); return { status: 200, json: async () => ({ ok: true, result: {} }) } },
     findRepositories: (path) => [path],
     dependencies: async (source, target) => { calls.push(["dependencies", source, target]); return dependencies },
+    redCheck: async (...args) => { calls.push(["redCheck", ...args]); return red ?? { status: 2, stdout: "", stderr: "boom" } },
     keychain: async () => null,
     fetchJson: async () => ({ body: [], link: null }),
     snapshot: () => null,
@@ -4611,6 +4612,35 @@ const permanentFixCases = async () => {
   same("drive: a read of main that fails gives no merge and no report", [only(broken.calls, "merge").length, reported(broken)], [0, 0])
 }
 
+/** A pull request of a Bug ticket that changes app source merges only with a test that fails by assertion on the old source (the child result is cached by head sha). */
+const redCases = async () => {
+  const body = "Broken label.\n\nClass: clipped label\n\n## Permanent fix\n\nnone: no code can hold the class\n"
+  const settle = async ({ red, labels = ["repo:ui", "Bug"], files = ["apps/web/lib/a.ts", "apps/web/__tests__/a.test.ts"], ticks = 2 }) => {
+    const entry = scenario({ red, tickets: [ticket(7, { labels, body })], pulls: { ui: [pull(30, { files, checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })], api: [], landing: [] } })
+    for (let count = 0; count < ticks; count += 1) { await entry.run(); await Promise.all(entry.mem.red.values()) }
+    return entry
+  }
+  const line = (value) => ({ status: 0, stdout: `noise\n${JSON.stringify(value)}\n`, stderr: "" })
+  const merged = (entry) => only(entry.calls, "merge").length
+  const reds = (entry) => only(entry.calls, "redCheck")
+  const redOne = await settle({ red: line({ verdict: "red", tests: ["a"] }), ticks: 3 })
+  same("drive: red check: the child gets the repository and the base and head shas, and the first tick does not merge (3 ticks, 2 merges)", [reds(redOne).slice(0, 1), merged(redOne)], [[["redCheck", "/r/ui", "c".repeat(40), HEAD]], 2])
+  same("drive: red check: a red result is cached by head sha, so the child runs once and the pull request merges at the second and third tick", [reds(redOne).length, merged(redOne)], [1, 2])
+  const first = await settle({ red: line({ verdict: "red", tests: ["a"] }), ticks: 1 })
+  same("drive: red check: the bar fails g3-red-missing until the result is red", [reds(first).length, merged(first)], [1, 0])
+  const plain = await settle({ red: line({ verdict: "red" }), labels: ["repo:ui", "Improvement"] })
+  same("drive: red check: a ticket that is not a Bug starts no child", [reds(plain).length, merged(plain)], [0, 2])
+  const docs = await settle({ red: line({ verdict: "red" }), files: ["apps/web/__tests__/a.test.ts", "tools/README.md"] })
+  same("drive: red check: a pull request that changes no app source starts no child", [reds(docs).length, merged(docs)], [0, 2])
+  const fact = "1 test ran on the old source and none failed by an `expect` assertion."
+  const notred = await settle({ red: line({ verdict: "notred", fact }) })
+  same("drive: red check: tests that ran with no assertion failure give one fix order with the fact and no merge", [notred.launched.length, notred.launched[0]?.order.includes(fact), merged(notred)], [1, true, 0])
+  const once = await settle({ red: { status: 2, stdout: "", stderr: "git failed" }, ticks: 2 })
+  same("drive: red check: a crash starts one more attempt", [reds(once).length, merged(once), needsOwnerComments(once.calls, 7).length], [2, 0, 0])
+  const twice = await settle({ red: { status: 2, stdout: "", stderr: "git failed" }, ticks: 3 })
+  same("drive: red check: a second crash goes to needs:owner with the log and no fix order", [reds(twice).length, needsOwnerComments(twice.calls, 7).map((text) => text.includes("git failed")), twice.launched.length], [2, [true], 0])
+}
+
 /** The last pull request of a ticket with a real `Measure:` line merges only with a `Measured: <value> on <where>` line, and the driver says so once. */
 const measuredCases = async () => {
   const best = (measure) => `Do the work.\n\n## Best approach\n\nPrecedent: none: searched rive.app\nMeasure: ${measure}\n\n## Every place\n\nSearch: \`grep -rn x tools\`\n`
@@ -4994,6 +5024,7 @@ const runnerSwitchCases = async () => {
 export const driverUnit = async () => {
   await diffBarCases()
   await permanentFixCases()
+  await redCases()
   await lockCases()
   await measuredCases()
   await requiredChecksDriftCases()

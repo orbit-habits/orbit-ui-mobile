@@ -24,12 +24,13 @@ import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUME
 import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
-import { PULLFROG_APP_ID, approvalTime, carriedApproval, classLines, classifyCheckFailure, failedChecks, holds, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, passedChecks, pathLockOf, permanentFixOf, protectionForMerge, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, setReviewerToken, touchesPath, wholeDiffApproved } from "./lib/github.mjs"
+import { PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, classLines, classifyCheckFailure, failedChecks, holds, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, passedChecks, pathLockOf, permanentFixOf, protectionForMerge, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, setReviewerToken, touchesPath, wholeDiffApproved } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import { CODEX_MODEL, codexHomeDirectory, codexLogEvent, codexResultText } from "./lib/codex-runner.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
 import { isLockedJsonName, jsonLockChanged, lockSetsOf } from "./lib/locks.mjs"
 import { highestTotal, ownerParts, parseReplanAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
+import { redApplies } from "./lib/red-check.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
 import { worktreeStatus } from "./lib/worker-gate-hook.mjs"
 import { PULLFROG_DAYS, SAMPLES_KEPT, budgetLine, budgetResult, judge, mergeSamples, pullfrogLine, pullfrogVerdict, slowDetail } from "./lib/stage-budgets.mjs"
@@ -475,7 +476,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), health: newHealth(), rows: [], account: null, probeOwed: false, stoppedUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), health: newHealth(), rows: [], account: null, probeOwed: false, stoppedUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -1431,10 +1432,14 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
     return orderOrWait({ type: "order", kind: "ci-fix", repoKey, pull, ticket, failure: { checks: checks.checks, ...(baseMerge === null ? {} : { baseMerge }) } })
   }
   if (pull.mergeState === "DIRTY") return orderOrWait({ type: "order", kind: "merge-forward", repoKey, pull, ticket, failure: {} })
+  const red = redStep(env, mem, pull, ticket)
+  if (red.start) actions.push({ type: "red-start", attempt: red.start })
+  if (red.owner) return ticket === null ? park(red.owner) : [...actions, { type: "needs-owner", ticket, reason: red.owner }]
+  if (red.fact) return orderOrWait({ type: "order", kind: "ci-fix", repoKey, pull, ticket, failure: { checks: [{ name: RED_CHECK_NAME, failedSteps: [], logLines: red.fact.split("\n") }] } })
   if (need.park) return park(need.park)
   if (need.request) return [...actions, request(need.request)]
   if (need.wait) return [...actions, { type: "none", reason: need.wait }]
-  const context = { fixLaunches: launches.length, wholeDiffRequests: wholeDiffRequestTimes(pull, runs), cleanMerges: pull.cleanMerges ?? [], blockers: [], lintCheck: lintCheckOf(repoKey), ...lockContext, reportHeld: heldByReport(env, pull, ticket), permanentFix: await permanentFixOfTicket(env, repoKey, pull, ticket), updateTypes: dependabot ? await dependabotTypes(env, mem, repoKey, pull) : undefined }
+  const context = { red: red.verdict, fixLaunches: launches.length, wholeDiffRequests: wholeDiffRequestTimes(pull, runs), cleanMerges: pull.cleanMerges ?? [], blockers: [], lintCheck: lintCheckOf(repoKey), ...lockContext, reportHeld: heldByReport(env, pull, ticket), permanentFix: await permanentFixOfTicket(env, repoKey, pull, ticket), updateTypes: dependabot ? await dependabotTypes(env, mem, repoKey, pull) : undefined }
   const bar = mergeBar(pull, context)
   if (dependabot && bar.includes("dependabot-major")) return park(`Dependabot pull request ${item} is a major update`)
   if (bar.length === 0) {
@@ -1458,6 +1463,44 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
   const ownerFailures = bar.filter((failure) => OWNER_BAR_FAILURES.has(failure) && !(failure === "lint-missing" && pull.baseRef !== state.defaultBranch))
   if (ownerFailures.length > 0) return park(`${item} cannot merge: the bar fails on ${ownerFailures.join(", ")}`)
   return [...actions, { type: "none", reason: `the bar fails: ${bar.join(", ")}` }]
+}
+
+const RED_CHECK_NAME = "Red test check"
+const RED_ATTEMPTS = 2
+const RED_PARALLEL = 2
+const RED_TIMEOUT_MS = 10 * 60 * 1000
+const redFileOf = (env, sha) => join(env.stateDir, "red", `${sha}.json`)
+const readRed = (env, sha) => { try { return JSON.parse(readFileSync(redFileOf(env, sha), "utf8")) } catch { return null } }
+
+/**
+ * The red-test check of a Bug fix, once CI is green: `{ verdict }` (`red` passes the bar), `{ fact }` (tests ran and none failed by assertion: one fix order),
+ * `{ start }` (the attempt to start), `{ owner }` (a second crash or timeout) or `{}` (waits, or does not apply). The result is cached by head sha in `red/<sha>.json`.
+ * A `running` file that this process does not hold ended with the driver, so it counts as a crash.
+ */
+const redStep = (env, mem, pull, ticket) => {
+  if (!redApplies({ labels: ticket?.labels ?? [], files: pull.files }) || !checksGreen(pull)) return {}
+  const saved = readRed(env, pull.headSha)
+  if (saved?.status === "running" && mem.red.has(pull.headSha)) return {}
+  if (saved?.status === "done" && saved.verdict === "red") return { verdict: "red" }
+  if (saved?.status === "done" && saved.verdict === "notred") return { fact: saved.fact }
+  const attempts = saved?.attempts ?? 0
+  if (attempts >= RED_ATTEMPTS) return { owner: `The red-test check of ${pull.number} at ${pull.headSha} crashed or timed out ${attempts} times. Log: ${saved.log ?? "the driver stopped during the run"}` }
+  return mem.red.size >= RED_PARALLEL ? {} : { start: attempts + 1 }
+}
+
+/** Starts the red-test child for the head. The slot of `mem.red` holds it until its result file is written. */
+const startRed = (env, mem, repoKey, pull, attempt) => {
+  if (env.dryRun) return
+  const file = redFileOf(env, pull.headSha)
+  mkdirSync(dirname(file), { recursive: true })
+  const write = (value) => writeFileSync(file, `${JSON.stringify({ attempts: attempt, ...value })}\n`)
+  write({ status: "running" })
+  log(env, `${repoKey}#${pull.number}`, "red-check", `attempt ${attempt}`)
+  mem.red.set(pull.headSha, env.redCheck(env.config.repos[repoKey], pull.baseSha, pull.headSha).then((run) => {
+    let outcome = null
+    try { outcome = run.status === 0 ? JSON.parse(run.stdout.trim().split("\n").at(-1)) : null } catch { /* a line that is no JSON is a crash */ }
+    write(outcome === null ? { status: "done", verdict: "crash", log: cut(run.timedOut ? "timeout" : (run.stderr || run.error?.message || `exit ${run.status}`).trim(), 400) } : { status: "done", ...outcome })
+  }).catch((error) => log(env, `${repoKey}#${pull.number}`, "red-check-error", error.message)).finally(() => { mem.red.delete(pull.headSha); mem.woken = true; mem.wake() }))
 }
 
 /** True when a pull request that says `Remaining: none` tracks a ticket with a real `Measure:` line and its body has no `Measured: <value> on <where>` line. */
@@ -1793,6 +1836,7 @@ const executeAction = async (env, mem, ctx, pull, action) => {
       for (const suspect of action.suspects ?? []) await env.github.comment(repoKey, pull.number, marked("record", `driver flake-suspect ${flakeKey(action.runId, suspect.name)}\n${suspect.lines.join("\n")}`))
       return undefined
     case "file-flake": return fileFlake(env, ctx, pull, action)
+    case "red-start": return startRed(env, mem, repoKey, pull, action.attempt)
     case "measured-missing": return env.github.comment(repoKey, pull.number, marked("measured", MEASURED_REQUEST))
     case "needs-owner": return needsOwner(env, mem, { ticket: action.ticket, reason: action.reason })
     case "park": return action.ticket ? parkTicket(env, ctx.tickets, ctx.state.pulls.filter((entry) => entry.tracks === action.ticket.number), action) : parkPull(env, { repoKey, pull, reason: action.reason })
@@ -3604,6 +3648,8 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     slugOf: (key) => (key === "tickets" ? config.tickets.repository : repositorySlug(config.repos[key])),
     git: (cwd, args) => runBounded("git", ["-C", cwd, ...args], { timeoutMs: 300 * 1000 }),
     findRepositories,
+    // The red-test check runs in a detached child (a process group with a hard timeout). Its stdout is one JSON line.
+    redCheck: (repoPath, base, head) => runBounded(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "red-check.mjs"), repoPath, base, head], { timeoutMs: RED_TIMEOUT_MS }),
     dependencies: installDependencies,
     gh: (args) => runText("gh", args, { maxBuffer: 64 * 1024 * 1024 }),
     fetch: globalThis.fetch,
