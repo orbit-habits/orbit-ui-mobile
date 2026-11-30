@@ -73,7 +73,7 @@ export const WORKER_DENIED_TOOLS = Object.freeze([
 
 /** The skills of the repository that a worker never uses, by name: the owner skills and the release, ticket and audit skills. */
 export const WORKER_SKILLS_OFF = Object.freeze([
-  "android-release", "audit-security", "dev-server", "driver", "flag", "investigate", "ios-release", "morning", "over-limit", "progress", "questions", "release", "sleep", "ticket",
+  "android-release", "audit-security", "dev-server", "driver", "flag", "investigate", "ios-release", "morning", "over-limit", "progress", "questions", "release", "ticket",
 ])
 
 /** The GitHub writes that a code worker may never run, and the questions run and the harness review may. The `gh` hook blocks every other write of a code worker. */

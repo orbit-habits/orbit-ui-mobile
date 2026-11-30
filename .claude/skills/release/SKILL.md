@@ -23,7 +23,6 @@ The code of the train is `tools/lib/release-train.mjs`. It uses the tools and th
 - When no commit qualifies for web or mobile, the train skips that service and releases the others. Any other unreadable baseline starts no train.
 - An API release with a migration holds only the API step. The driver cannot take a Render export. A Terraform step under `## Manual steps` also holds the API step, but only when its pull request changes `src/`, `Dockerfile`, `.github/workflows/release.yml` or `.github/scripts/`. The release carries no other path. The driver files one harness Bug ticket that names the step, and the train goes on with the other services.
 - Mobile skips when no file under `apps/mobile` or `packages/shared` changed since the newest mobile production record. Web skips when no `apps/web` or `packages/shared` file changed since the served commit.
-- Sleep mode changes nothing for the train.
 
 Run the steps below by hand only for a branch-selected staging release, or when the owner asks for one service.
 

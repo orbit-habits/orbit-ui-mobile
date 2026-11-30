@@ -1281,23 +1281,25 @@ const skillMarkerCases = () => {
   // An order carries the ticket body, the part comments and the findings. A plain answer comment reaches no worker, so the body holds every answer.
   T("skills/questions: section 4 writes each answer into the ticket body with gh issue edit --body-file under ## Owner decisions", questions.includes(`gh issue edit <number> --repo ${TICKET_REPOSITORY} --body-file <file>`) && questions.includes("`## Owner decisions`"), "section 4 has no body write")
   T("skills/questions: section 4 also records each answer with update-ticket.mjs note --decision", questions.includes("node tools/update-ticket.mjs note --decision --ticket <number> --body-file <file>"), "section 4 has no note call")
-  // A sleep decision is an answer too, so the sleep skill writes the body and the note, as section 4 says.
-  const sleep = skillText("sleep")
-  T("skills/sleep: each sleep decision goes into the ticket body and into a note --decision comment", sleep.includes("ticket body") && sleep.includes("node tools/update-ticket.mjs note --decision"), "the sleep skill misses the body write or the note call")
   same("skills/questions: no step records an answer by a reference to the old comment-only step", questions.match(/as in step 4|comment of step 4/g) ?? [], [])
-  same("skills/questions: the manual answer, the owner change and the sleep-on decision all record through section 4", questions.split("as in section 4").length - 1, 3)
+  same("skills/questions: the manual answer and the owner change both record through section 4", questions.split("as in section 4").length - 1, 2)
   // A pull request with no open ticket gets no label, so a skill finds it by its report, and only the owner-answer comment ends its hold.
   const listing = questions.split("\n").find((line) => line.startsWith("2. ") && line.includes("pull request")) ?? ""
   T("skills/questions: step 1 lists a pull request with no open ticket by its needs-owner report", listing.includes("no open ticket") && listing.includes("<!-- orbit-drive:needs-owner -->"), listing)
   T("skills/questions: section 4 ends the hold of such a pull request with the orbit-drive:owner-answer marker", questions.includes("<!-- orbit-drive:owner-answer -->"), "no step writes the answer marker")
   const drivers = skillText("driver")
-  T("skills/driver: a held report with no label is handled only when its pull request is closed or answered", drivers.includes("orbit-drive:owner-answer"), "the sleep report reads only the label")
   const unlink = drivers.split("\n").find((line) => line.includes("fs.unlinkSync")) ?? ""
   T("skills/driver: a worktree skill link is deleted only when the pull request of its branch is merged", unlink.includes("--state merged") && unlink.includes("--head"), unlink)
   // Run from a code checkout, gh reads the issues of that repository, so each issue command of a skill names the ticket repository.
   const skillNames = readdirSync(join(REPO_ROOT, ".claude", "skills"), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
   const issueCommands = skillNames.flatMap((name) => [...skillText(name).matchAll(/`(gh issue [^`]*)`/g)].map((match) => [name, match[1]]))
   same("skills: every gh issue command names the ticket repository", issueCommands.filter(([, command]) => !command.includes(`--repo ${TICKET_REPOSITORY}`)), [])
+  // Sleep mode is gone: no skill names it, and the worker settings name no dead skill.
+  const retired = "sleep"
+  const retiredSleep = [`${retired}.json`, `${retired}-items`, `/${retired}`, `${retired} held`]
+  const skillFiles = readdirSync(join(REPO_ROOT, ".claude", "skills"), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name))
+  same("skills: no skill file names the retired sleep mode", skillFiles.filter((file) => retiredSleep.some((word) => readFileSync(file, "utf8").includes(word))), [])
+  same("lib/worker.mjs: each skill name in WORKER_SKILLS_OFF is a skill directory", WORKER_SKILLS_OFF.filter((name) => !skillNames.includes(name)), [])
   const ticketSkill = skillText("ticket")
   const autoRun = (ticketSkill.split("\n## --auto\n")[1] ?? "").split("\n## --auto --parked\n")[0]
   T("skills/ticket: the best way comes from /g-best-implementation, with no copy of its method steps and no run of its section 10", ticketSkill.includes("Run `/g-best-implementation` in its default mode") && ticketSkill.includes("Never run its section 10") && !ticketSkill.includes("Write 3 to 5 candidates") && !ticketSkill.includes("Use web research subagents"))

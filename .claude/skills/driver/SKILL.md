@@ -1,6 +1,6 @@
 ---
 name: driver
-description: The Orbit delivery driver in one command. /driver starts it, or, when it already runs, reports every notification that sleep held, the week used and the held decisions. Product progress is /progress. /driver stop stops it. Use on /driver, start the driver, is the driver running, why is nothing happening, or stop the driver.
+description: The Orbit delivery driver in one command. /driver starts it, or, when it already runs, reports the week used and the held decisions. Product progress is /progress. /driver stop stops it. Use on /driver, start the driver, is the driver running, why is nothing happening, or stop the driver.
 argument-hint: "[stop | update <full sha>]"
 effort: low
 ---
@@ -23,12 +23,7 @@ The driver `tools/drive.mjs` works every open ticket of the board and merges at 
    1. When the worktree is missing, run `git -C $HOME/Developer/orbit-ui-mobile fetch origin main`, then `git -C $HOME/Developer/orbit-ui-mobile worktree add --detach $HOME/orca/workspaces/orbit-ui-mobile/orbit-drive origin/main`.
    2. Run `launchctl bootstrap gui/$(id -u) $HOME/Library/LaunchAgents/com.thomas.orbit-drive.plist`.
    3. Say "The driver started." Then report as below.
-4. Report every notification that sleep held since the last `/driver`. The owner keeps sleep on, so this is the only place he sees them.
-   1. State dir: `S="$(git -C $HOME/Developer/orbit-ui-mobile rev-parse --path-format=absolute --git-common-dir)/orbit-drive"`. The last report time is in `$S/last-driver-report` (no file: the last 24 hours).
-   2. Read every log line after that time that contains ` sleep held `. Each one is a notification the driver did not send.
-   3. List all of them, first. Group repeats of the same item and say how many times. For a `needs:owner` item, check the label: when it is gone, say "already handled". A pull request with no open ticket has no label. Say "already handled" when it is closed, or when an `orbit-drive:owner-answer` comment follows its report. Write each in product terms, with its link when it is still open.
-   4. Write the current time to `$S/last-driver-report`, and write `[]` to `$S/sleep-items.json`.
-5. Report the driver's own state. Product progress is `/progress`, so repeat none of it here.
+4. Report the driver's own state. Product progress is `/progress`, so repeat none of it here.
    1. Read the newest `pace` line of the log.
    2. Run `node tools/drive.mjs --release-status` and report the newest release train: what it released and where it stopped.
    3. Report: the week used on each account, and whether one stopped at 90% (`/over-limit` lets it go on) or runs with its pace off. Then the count of held decisions, as `/questions` step 1 lists the held tickets and pull requests. `/questions` answers them.
@@ -48,7 +43,9 @@ The driver moves to a newer driver commit of `main` by itself, at a tick with no
 
 ## health.json
 
-Every tick, good or failed, writes `health.json` in the state directory (`$S` of step 4 of `/driver`). A check outside the driver reads this file to find a blind or stuck driver.
+State dir: `S="$(git -C $HOME/Developer/orbit-ui-mobile rev-parse --path-format=absolute --git-common-dir)/orbit-drive"`.
+
+Every tick, good or failed, writes `health.json` in the state directory (`$S`). A check outside the driver reads this file to find a blind or stuck driver.
 
 The driver has no stall alarm and opens no stall issue. The checker outside the driver reads `health.json`. That checker is `tools/drive-heartbeat.mjs` of `#2339` Part 8, and the driver installs it.
 
@@ -89,7 +86,7 @@ Each tick reads the `## Driver accounts` table of the vault note `2 Areas/Curren
 
 - Writes tickets with `/ticket`.
 - Runs `/questions` for the held decisions.
-- Runs `/sleep` and `/over-limit`.
+- Runs `/over-limit`.
 - Changes the Runner, the Workers or the Pace of an account in the `## Driver accounts` table when the owner says so (section `Accounts, workers and pace`). Pace `off` runs the Workers of the row with no line and no stop, until its usage limit.
 - The driver reruns each failed job once before any launch, and files a Bug ticket for a check that passes on the rerun at the same head. A job that fails at its setup, at its checkout, at a gateway timeout or at a step that requires another job gets the rerun and no ticket. A `ci-fix` launch for a check that fails on a clean merge of the base, after a green commit, does not count toward the 1 fix launch. After 1 launch of a pull request or an order, the driver starts 1 launch on `claude-opus-5-5`. Its order holds the section `## Earlier launches`, which lists the facts of each earlier launch. That cap writes no label, no comment and no notice.
 - When the Opus launch fails too, the driver starts one read-only re-plan run on `claude-opus-5-5`. The run answers `Plan: fresh` or `Plan: split`. The driver closes the stuck pull request and writes a `replan` record. A `fresh` plan builds on a new `-r<n>` branch. A `split` plan posts a new part set. The new plan gets its own launches. A ticket has at most 1 re-plan. When the ladder after the re-plan fails, the driver gives the ticket the label `parked`, and writes one `parked` comment that lists each open pull request and its branch. It closes each of those pull requests and keeps its branch. It sends no notice. The driver starts no launch for a parked item.
