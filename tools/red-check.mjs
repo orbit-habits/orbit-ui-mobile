@@ -7,16 +7,19 @@
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 
 import { runBounded } from "./lib/bounded-process.mjs"
 import { workspaceDirectories } from "./lib/git-worktrees.mjs"
-import { isTestPath, redOutcome } from "./lib/red-check.mjs"
+import { RED_CLEANUP_MS, RED_DEADLINE_MS, isTestPath, redOutcome } from "./lib/red-check.mjs"
 
-const VITEST_MS = 8 * 60 * 1000
 const WORKSPACE = /^(apps\/[^/]+|packages\/[^/]+)\//
+const REPORTER = fileURLToPath(new URL("./lib/red-check.mjs", import.meta.url))
+/** One deadline for every git and Vitest call, so the runner's own kill reaches each child group and the cleanup runs before the driver's kill. */
+const deadline = Date.now() + (Number(process.env.RED_CHECK_DEADLINE_MS) || RED_DEADLINE_MS)
 
-const git = async (cwd, args) => {
-  const run = await runBounded("git", args, { cwd, timeoutMs: 60 * 1000 })
+const git = async (cwd, args, timeoutMs = deadline - Date.now()) => {
+  const run = await runBounded("git", args, { cwd, timeoutMs })
   if (run.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${run.stderr.trim() || run.error?.message}`)
   return run.stdout
 }
@@ -59,7 +62,7 @@ const check = async (repository, base, head, worktree, temporary) => {
   for (const workspace of new Set(tests.map((path) => WORKSPACE.exec(path)[1]))) {
     const output = join(temporary, `${results.length}.json`)
     const files = tests.filter((path) => path.startsWith(`${workspace}/`)).map((path) => path.slice(workspace.length + 1))
-    const run = await runBounded(join(tree, "node_modules", ".bin", "vitest"), ["run", "--reporter=json", `--outputFile=${output}`, ...files], { cwd: join(tree, workspace), env: { ...process.env, CI: "1" }, timeoutMs: VITEST_MS })
+    const run = await runBounded(join(tree, "node_modules", ".bin", "vitest"), ["run", "--reporter=json", `--reporter=${REPORTER}`, `--outputFile=${output}`, ...files], { cwd: join(tree, workspace), env: { ...process.env, CI: "1" }, timeoutMs: deadline - Date.now() })
     if (run.timedOut || run.error || !existsSync(output)) throw new Error(`vitest in ${workspace} ${run.timedOut ? "timed out" : `gave no report: ${run.stderr.slice(-400)}`}`)
     results.push(...JSON.parse(readFileSync(output, "utf8")).testResults)
   }
@@ -74,7 +77,7 @@ try {
   console.error(error.message)
   process.exitCode = 2
 } finally {
-  await git(repository, ["worktree", "remove", "--force", join(temporary, "tree")]).catch(() => {})
+  await git(repository, ["worktree", "remove", "--force", join(temporary, "tree")], RED_CLEANUP_MS).catch(() => {})
   rmSync(temporary, { recursive: true, force: true })
-  await git(repository, ["worktree", "prune"]).catch(() => {})
+  await git(repository, ["worktree", "prune"], RED_CLEANUP_MS).catch(() => {})
 }

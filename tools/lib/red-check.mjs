@@ -5,6 +5,10 @@
 
 export const BUG_LABEL = "Bug"
 export const RED_BAR_FAILURE = "g3-red-missing"
+/** The runner ends its git and Vitest calls by its deadline, and each cleanup call by its own limit, so the driver's kill never cuts the cleanup. */
+export const RED_DEADLINE_MS = 8 * 60 * 1000
+export const RED_CLEANUP_MS = 30 * 1000
+export const RED_TIMEOUT_MS = RED_DEADLINE_MS + 2 * RED_CLEANUP_MS + 60 * 1000
 
 const APP_PATH = /^(?:apps\/|packages\/shared\/src\/)/
 const PLAYWRIGHT_PATH = /(?:^|\/)e2e\/|\.spec\.[cm]?[jt]sx?$/
@@ -21,8 +25,20 @@ export const redApplies = ({ labels = [], files }) => labels.includes(BUG_LABEL)
   files.some((file) => APP_PATH.test(file) && /\.tsx?$/.test(file) && !isTestPath(file)) &&
   !files.some((file) => PLAYWRIGHT_PATH.test(file) && APP_PATH.test(file)) && !files.includes("package-lock.json")
 
-/** The failure messages of Vitest for an `expect` assertion: `AssertionError`, or a frame of the `expect` internals (a matcher added with `expect.extend`, `rejects`, `resolves`). */
-const byAssertion = (messages) => messages.some((text) => /^AssertionError\b/.test(text) || text.includes("__VITEST_"))
+/**
+ * The Vitest reporter of tools/red-check.mjs: it writes the kind of each error of a test into the test's `meta`, which the JSON report keeps.
+ * `expect.poll` and `resolves` copy their stack onto any error, so only the error object tells an assertion from a thrown error.
+ * An `expect.extend` matcher throws an `Error` with `__vitest_error_context__`, written as `JestExtendError`.
+ */
+export default class RedReporter {
+  onTestCaseResult(testCase) {
+    testCase.meta().errorNames = (testCase.result().errors ?? []).map((error) => (error.__vitest_error_context__ ? "JestExtendError" : error.name))
+  }
+}
+
+/** The error kinds of a failed `expect` assertion, as `RedReporter` writes them. The failure message is never read. */
+const ASSERTION_KINDS = new Set(["AssertionError", "JestExtendError"])
+const byAssertion = (test) => (test.meta?.errorNames ?? []).some((name) => ASSERTION_KINDS.has(name))
 
 /**
  * The outcome of one Vitest JSON report: `red` when an `expect` assertion failed inside a test that loaded, otherwise `notred` with the fact
@@ -31,7 +47,7 @@ const byAssertion = (messages) => messages.some((text) => /^AssertionError\b/.te
 export const redOutcome = (report) => {
   const files = Array.isArray(report?.testResults) ? report.testResults : []
   const tests = files.flatMap((file) => file.assertionResults ?? [])
-  const red = tests.filter((test) => test.status === "failed" && byAssertion(test.failureMessages ?? []))
+  const red = tests.filter((test) => test.status === "failed" && byAssertion(test))
   if (red.length > 0) return { verdict: "red", tests: red.map((test) => test.fullName) }
   const unloaded = files.filter((file) => (file.assertionResults ?? []).length === 0 && file.status === "failed").length
   const fact = tests.length === 0

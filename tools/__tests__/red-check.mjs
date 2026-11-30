@@ -1,19 +1,20 @@
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
 import { mergeBar } from "../lib/github.mjs"
-import { isTestPath, redApplies, redOutcome } from "../lib/red-check.mjs"
+import { RED_CLEANUP_MS, RED_DEADLINE_MS, RED_TIMEOUT_MS, isTestPath, redApplies, redOutcome } from "../lib/red-check.mjs"
 import { REPO_ROOT, T, root, same, toolPath } from "./_harness.mjs"
 
 const N = "lib/red-check.mjs"
 const APP = "apps/web/lib/a.ts"
 const TEST = "apps/web/__tests__/a.test.ts"
 
-// The failure messages are the strings that Vitest 4 writes in its JSON report (measured on the real target).
-const assertion = { status: "failed", fullName: "a asserts", failureMessages: ["AssertionError: expected 1 to be 2 // Object.is equality\n    at file.test.ts:3:5"] }
-const matcher = { status: "failed", fullName: "a matcher", failureMessages: ["Error: expect(1).toBeNice()\n    at Proxy.__VITEST_EXTEND_ASSERTION__ (file:///x.js:1:1)"] }
-const thrown = { status: "failed", fullName: "a throws", failureMessages: ["TypeError: Cannot read properties of null (reading 'foo')\n    at file.test.ts:4:9"] }
+// The failure messages are the strings that Vitest 4 writes in its JSON report, and `meta` is what its `RedReporter` adds (measured on the real target).
+const assertion = { status: "failed", fullName: "a asserts", failureMessages: ["AssertionError: expected 1 to be 2 // Object.is equality\n    at file.test.ts:3:5"], meta: { errorNames: ["AssertionError"] } }
+const matcher = { status: "failed", fullName: "a matcher", failureMessages: ["Error: expect(1).toBeNice()\n    at Proxy.__VITEST_EXTEND_ASSERTION__ (file:///x.js:1:1)"], meta: { errorNames: ["JestExtendError"] } }
+const thrown = { status: "failed", fullName: "a throws", failureMessages: ["TypeError: Cannot read properties of null (reading 'foo')\n    at file.test.ts:4:9"], meta: { errorNames: ["TypeError"] } }
+const polled = { status: "failed", fullName: "a polls", failureMessages: ["Error: Cannot read properties of null (reading 'width')\n    at Proxy.__VITEST_POLL_CHAIN__ (file:///x.js:1:1)"], meta: { errorNames: ["TypeError"] } }
 const passed = { status: "passed", fullName: "a passes", failureMessages: [] }
 const file = (...assertionResults) => ({ status: assertionResults.some((test) => test.status === "failed") ? "failed" : "passed", message: "", assertionResults })
 const unloaded = { status: "failed", message: "Cannot find module '../x' imported from file.test.ts", assertionResults: [] }
@@ -27,6 +28,7 @@ const pureCases = () => {
   same(`${N}: a matcher of expect.extend is red`, redOutcome({ testResults: [file(matcher)] }).verdict, "red")
   same(`${N}: red with a file that failed to load beside it`, redOutcome({ testResults: [unloaded, file(assertion)] }), { verdict: "red", tests: ["a asserts"] })
   same(`${N}: an import error is not red and the fact says no test ran`, [redOutcome({ testResults: [unloaded] }).verdict, redOutcome({ testResults: [unloaded] }).fact.startsWith("No test ran on the old source: 1 test file failed to load")], ["notred", true])
+  same(`${N}: a thrown error in a poll callback or a resolves callback is not red, though its stack holds an expect frame`, redOutcome({ testResults: [file(polled)] }).verdict, "notred")
   same(`${N}: a thrown error is not red`, [redOutcome({ testResults: [file(thrown)] }).verdict, redOutcome({ testResults: [file(thrown)] }).fact.includes("thrown errors, not assertions")], ["notred", true])
   same(`${N}: tests that all pass are not red`, redOutcome({ testResults: [file(passed)] }).fact.startsWith("1 test ran on the old source and none failed"), true)
   same(`${N}: an empty or missing report is not red`, [redOutcome({ testResults: [] }).verdict, redOutcome(null).verdict], ["notred", "notred"])
@@ -85,6 +87,16 @@ const runnerCases = () => {
   const imports = branch("imports", { "packages/shared/src/subtract.ts": "export const subtract = (a: number, b: number) => a - b\n", [TEST_FILE]: SPEC(`import { subtract } from "../subtract"`, "expect(subtract(3, 1)).toBe(2)") })
   const [importStatus, imported] = check(imports)
   same(`${N}: runner: a new test that only imports a new module is not red`, [importStatus, imported?.verdict, imported?.fact?.startsWith("No test ran on the old source: 1 test file failed to load")], [0, "notred", true])
+  const polls = branch("polls", { [TEST_FILE]: SPEC(`import { add } from "../math"`, `return expect.poll(() => (add(1, 2) < 0 ? null : {} as any).width, { timeout: 50 }).toBe(3)`) })
+  same(`${N}: runner: a new test whose poll callback throws on the old source is not red`, check(polls)[1].verdict, "notred")
+  const pidFile = join(root, "red-hang.pid")
+  const hangs = branch("hangs", { [TEST_FILE]: `import { it } from "vitest"\nimport { writeFileSync } from "node:fs"\nit("hangs", () => { writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); return new Promise(() => {}) }, 600000)\n` })
+  const hung = spawnSync(process.execPath, [toolPath("red-check.mjs"), repo, base, hangs, prWorktree], { encoding: "utf8", env: { ...process.env, RED_CHECK_DEADLINE_MS: "8000" }, timeout: 60 * 1000 })
+  const alive = (pid) => { try { process.kill(pid, 0); return true } catch { return false } }
+  const vitestPid = Number(readFileSync(pidFile, "utf8"))
+  for (let wait = 0; wait < 20 && alive(vitestPid); wait += 1) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+  same(`${N}: runner: at its deadline it kills Vitest, exits 2 and leaves no temporary worktree`, [hung.status, /vitest in packages\/shared timed out/.test(hung.stderr), alive(vitestPid), git(repo, "worktree", "list").split("\n").length], [2, true, false, 1])
+  same(`${N}: runner: its deadline and cleanup end before the driver kills it`, RED_DEADLINE_MS + 2 * RED_CLEANUP_MS < RED_TIMEOUT_MS, true)
   const passes = branch("passes", { [TEST_FILE]: SPEC(`import { add } from "../math"`, `expect(typeof add(1, 2)).toBe("number")`) })
   same(`${N}: runner: a new test that passes on the old source is not red`, [check(passes)[1].verdict, check(passes)[1].fact.startsWith("1 test ran on the old source and none failed")], ["notred", true])
   const none = branch("none", { "packages/shared/src/math.ts": MATH("+") })

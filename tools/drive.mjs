@@ -30,7 +30,7 @@ import { CODEX_MODEL, codexHomeDirectory, codexLogEvent, codexResultText } from 
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
 import { isLockedJsonName, jsonLockChanged, lockSetsOf } from "./lib/locks.mjs"
 import { highestTotal, ownerParts, parseReplanAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
-import { redApplies } from "./lib/red-check.mjs"
+import { RED_TIMEOUT_MS, redApplies } from "./lib/red-check.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
 import { worktreeStatus } from "./lib/worker-gate-hook.mjs"
 import { PULLFROG_DAYS, SAMPLES_KEPT, budgetLine, budgetResult, judge, mergeSamples, pullfrogLine, pullfrogVerdict, slowDetail } from "./lib/stage-budgets.mjs"
@@ -1468,7 +1468,6 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
 const RED_CHECK_NAME = "Red test check"
 const RED_ATTEMPTS = 2
 const RED_PARALLEL = 2
-const RED_TIMEOUT_MS = 10 * 60 * 1000
 const redFileOf = (env, sha) => join(env.stateDir, "red", `${sha}.json`)
 const readRed = (env, sha) => { try { return JSON.parse(readFileSync(redFileOf(env, sha), "utf8")) } catch { return null } }
 
