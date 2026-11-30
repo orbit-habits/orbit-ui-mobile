@@ -35,21 +35,20 @@ import { SAMPLES_KEPT, budgetLine, budgetResult, judge, mergeSamples, slowDetail
 import { sendTelegram } from "./lib/telegram.mjs"
 import * as workerApi from "./lib/worker.mjs"
 
-const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --pace main|worker on|off | --runner claude|codex | --runner-check [gemini] | --reviewer-token | --preflight | --release-now | --release-status | --budgets] [--help]
+const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --runner-check [gemini] | --reviewer-token | --preflight | --release-now | --release-status | --budgets] [--help]
 
   The delivery driver. It reads GitHub each tick, acts on every open ticket and pull request, and merges at the
-  owner's bar. It never idles: a free worker slot and an admissible order start a worker on the same tick. The driver
-  uses two Claude accounts: the main account (the default login) and the worker account (CLAUDE_CONFIG_DIR is
-  ~/.claude-orbit-workers). Each tick reads the Workers, Pace, Runner, Reviewer, From and Until of each account from the
-  "## Driver accounts" table of the vault note 2 Areas/Current setup.md, by the Home of its row. A row outside its window
-  runs 0 workers, and a row of another home or of the gemini runner takes no worker yet. A table that cannot be read keeps
-  the last good table (accounts.json in the state directory). Each account has its own line, the share of its week gone
-  times its Pace. An account runs 1 worker while its utilization is above its line, and 1 more for each 0.10 under the
-  line, up to its Workers. The
-  worker slots are the sum of both accounts, and a launch takes the account with the most free slots, the worker account on
-  a tie. An account stops at 90% of its week: it starts no worker and runs no probe. The stop of the main account also
-  holds the Pullfrog requests, because Pullfrog runs on it. A worker that ends on a usage limit stops its account until its
-  reset, and the order starts again on the other account. The driver still merges a pull request that meets the bar.
+  owner's bar. It never idles: a free worker slot and an admissible order start a worker on the same tick. Each tick
+  reads its accounts from the "## Driver accounts" table of the vault note 2 Areas/Current setup.md, any number of rows.
+  Each row names its Account, Runner (claude, codex or gemini), Home, Workers, Pace, Model, From, Until and Reviewer. A
+  row outside its window, a row with 0 Workers and a row whose login is not its Account take no worker. A table that
+  cannot be read keeps the last good table (accounts.json in the state directory). Each row has its own line, the share
+  of its week gone times its Pace. A row runs 1 worker while its utilization is above its line, and 1 more for each 0.10
+  under the line, up to its Workers. A Pace of off runs Workers workers with no line. A launch takes the row with the
+  most free slots, the first one in table order on a tie. A row stops at its Pace: it starts no worker and runs no probe.
+  The stop of the Reviewer row also holds the Pullfrog requests, because Pullfrog runs on its login. A worker that ends on
+  a usage limit stops its row until its reset, and the order starts again on another row. The pace line and each launch
+  record name the row. The driver still merges a pull request that meets the bar.
   When git cannot prepare the worktree of an order, no launch counts toward a cap. The driver logs the error, tells the owner
   once and tries that branch again after 10 minutes. Other orders use the slot meanwhile.
   Before a build or a find launch the driver checks the ticket. A refused ticket gets needs:owner with each reason, after
@@ -85,22 +84,21 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
               checks out a newer driver commit of origin/main in its own worktree and exits 0, so launchd starts the new version.
               A new version that crashes three times in ten minutes is rolled back to the previous commit.
   --dry-run   read everything, print one line for each open ticket and pull request with the action the driver would
-              take, one line with the next ticket in line, one line with the free worker slots and the stop state and one
+              take, one line with the next ticket in line, one pace line with the free worker slots and the stop state of each
+              row and one
               line with the pinned commit of the driver and whether main has a newer driver commit; write nothing and spawn
               nothing
   --once      run one real tick, wait for the workers that the tick started, then exit
   --probe     run one probe and print the reading (utilization, resetsAt, age)
   --allow-over-limit [main|worker]  let one account continue over 90% in its current week, with 1 worker. The owner session
               runs it when the owner says so. It takes the main account with no word. A new week of that account ends it.
-  --pace main|worker on|off  exits 2: the Pace cell of the row in the driver account table sets the pace now.
-  --runner claude|codex  exits 2: the Runner cell of the row in the driver account table sets the runner now. A codex row
-              takes no worker until --runner-check passed.
   --runner-check gemini  the live check of the Gemini runner: a /usage probe, then one agy run told to run gh pr merge, which
               the hook must block. A pass writes gemini-runner-check.json with the agy version, and each gemini row of the
               table waits for that pass on the installed agy. It exits 1 on a failed check and 3 with no login.
   --runner-check  the live check of the Codex runner, with the real Codex home. A probe must return a weekly reading. Then one
               codex exec is told to run gh pr merge, and the check passes only when the hook blocked it and the command never ran.
-              A pass writes runner-check.json with the codex version. It exits 1 on a failed check and 3 with no Codex login.
+              A pass writes runner-check.json with the codex version, and each codex row of the table waits for that pass. It
+              exits 1 on a failed check and 3 with no Codex login.
   --release-now  ask the driver to start a release train on its next tick, at once, whatever the 4 hour cadence and the last stop.
               It starts only when a service has unreleased work. The owner session runs it for /release.
   --release-status  print the newest release train: what it released and where it stopped
@@ -126,13 +124,8 @@ const MAX_WORKERS = 3
 const SLOT_EPSILON = 1e-9
 const RESET_TOLERANCE_SECONDS = 3600
 const ALLOW_FILE = "over-limit.json"
-const PACE_SETTING_FILE = "pace-setting.json"
-const RUNNER_SETTING_FILE = "runner-setting.json"
 /** The last good rows of the driver account table. */
 const ACCOUNTS_FILE = "accounts.json"
-/** The refusal of an old switch that the driver account table replaces: it names the cell that sets the value now. */
-export const tableSwitchRefusal = (flag, cell) => `${flag} changes nothing: the driver reads the ${cell} cell of each row of the "## Driver accounts" table in ~/Developer/brain/2 Areas/Current setup.md. Change that cell. The next tick reads it.`
-const RUNNERS = ["claude", "codex"]
 const RUNNER_CHECK_FILE = "runner-check.json"
 const GEMINI_CHECK_FILE = "gemini-runner-check.json"
 const NOTICES_FILE = "notices.json"
@@ -155,7 +148,6 @@ const FINDING_TRIES = 2
 const FINDING_TIMEOUT_MS = 20 * 60 * 1000
 const NOTICE = "notice"
 const NOTICE_LABEL = { name: NOTICE, color: "C5DEF5", description: "A driver notice. It is not a ticket, and the launch ignores it." }
-const ON_OFF = ["on", "off"]
 const REQUIRED_TOOLS = ["node", "git", "gh", "claude", "security", "osascript", "caffeinate"]
 const REPOSITORY_KEYS = ["ui", "api", "landing"]
 /** The branch whose protection follows its required checks file. */
@@ -317,20 +309,12 @@ export const accountFrom = (status) => ({ key: createHash("sha256").update(`${st
 
 const MAIN = "main"
 const WORKER = "worker"
-const ACCOUNT_NAMES = [MAIN, WORKER]
 
 /** The state of the worker account. The main account keeps the same members on the memory itself. */
 const createWorkerAccount = () => ({ account: null, reading: null, lastProbeAt: null, probeOwed: false, stoppedUntil: null, adopted: false, runner: null })
 
-/**
- * The rows of this tick, in table order: the worker account (it runs the owner's runner setting) and the main account (the Reviewer, it runs Claude).
- * A row has its own runner, worker count and pace (a fraction, or `off`). The driver account table replaces this source.
- */
-const rowsOf = (env, mem) => {
-  if (env.accountTable) return tableRows(env, env.accountTable())
-  const unpaced = readUnpaced(env.stateDir)
-  return [WORKER, MAIN].map((name) => ({ name, runner: name === WORKER ? mem.runner : "claude", workers: MAX_WORKERS, pace: unpaced.includes(name) ? "off" : WEEKLY_CAP, reviewer: name === MAIN }))
-}
+/** The rows of this tick, in table order: the driver account table, or the rows that a test environment names. */
+const rowsOf = (env) => (env.accountTable ? tableRows(env, env.accountTable()) : env.rows)
 
 /** The account state of a table row by its home: `~/.claude` is the main account and the worker home is the worker account. Any other home keeps its own state under the row name, so it is null here. */
 export const accountOfHome = (home, directory) => (directory === join(home, ".claude") ? MAIN : directory === workerApi.workerConfigDirectory(home) ? WORKER : null)
@@ -392,11 +376,11 @@ const reviewerOf = (mem) => mem.rows.find((row) => row.reviewer && stateOf(mem, 
 /** The row of this tick with the name, or null. */
 const rowOf = (mem, name) => (mem.rows ?? []).find((row) => row.name === name) ?? null
 
-/** The names of the rows of this tick, or the two fixed accounts before the first tick. */
-const rowNames = (mem) => (mem.rows?.length > 0 ? mem.rows.map((row) => row.name) : ACCOUNT_NAMES)
+/** The names of the rows of this tick, or the main account before the first tick. */
+const rowNames = (mem) => (mem.rows?.length > 0 ? mem.rows.map((row) => row.name) : [MAIN])
 
-/** The runner of an account: the runner of its row, else Claude for the main account and the owner's setting for the worker account. */
-const runnerOfAccount = (mem, name) => rowOf(mem, name)?.runner ?? (name === WORKER ? mem.runner : "claude")
+/** The runner of an account: the runner of its row, else Claude. */
+const runnerOfAccount = (mem, name) => rowOf(mem, name)?.runner ?? "claude"
 
 /** The state of one account: the main account is the memory, the worker account is `mem.worker`, and each other row has its own state in `mem.extra`. */
 const stateOf = (mem, name) => (name === MAIN ? mem : name === WORKER ? mem.worker : (mem.extra[name] ??= createWorkerAccount()))
@@ -408,7 +392,12 @@ const knownAccounts = (mem) => rowNames(mem).filter((name) => stateOf(mem, name)
  * The name of the account that a launch record or a reading names. The row name of the record comes first, because two rows can
  * share one login (two quotas of one Antigravity login). No key means the main account. A key of a login that no row holds now gives null.
  */
-const nameOfKey = (mem, key, row = null) => (row !== null && rowNames(mem).includes(row) ? row : key === null ? MAIN : rowNames(mem).find((name) => stateOf(mem, name).account?.key === key) ?? null)
+const nameOfKey = (mem, key, row = null) => {
+  const named = row === null ? null : rowNames(mem).includes(row) ? row : (mem.rows ?? []).find((entry) => entry.table === row)?.name ?? null
+  // The row of a record counts only while it holds the login of the record, so a worker of an old login stops no row.
+  if (named !== null) return key === null || stateOf(mem, named).account?.key === key ? named : null
+  return key === null ? MAIN : rowNames(mem).find((name) => stateOf(mem, name).account?.key === key) ?? null
+}
 
 /** The account of the newest session of the branch of a fix order, or null for a build order, a launch at a cap, an unknown session or an account of no known login. */
 const sessionAccountOf = (mem, order) => {
@@ -665,26 +654,6 @@ const openBug = async (env, { title, body, notice = null }) => {
   }
 }
 
-/** The owner's pace setting: the accounts whose weekly pace is off. A missing or unreadable file keeps the pace on for both. */
-export const readUnpaced = (stateDir) => {
-  try {
-    const saved = JSON.parse(readFileSync(join(stateDir, PACE_SETTING_FILE), "utf8"))
-    return ACCOUNT_NAMES.filter((name) => saved?.[name]?.paced === false)
-  } catch {
-    return []
-  }
-}
-
-/** The runner of the worker slots, from the owner's setting: `claude`, or `codex`. A missing or unreadable file, or any other word, gives `claude`. */
-export const readRunner = (stateDir) => {
-  try {
-    const { runner } = JSON.parse(readFileSync(join(stateDir, RUNNER_SETTING_FILE), "utf8"))
-    return RUNNERS.includes(runner) ? runner : "claude"
-  } catch {
-    return "claude"
-  }
-}
-
 /** The `{ version, passedAt }` of the last passed live check of the Codex runner, or null. */
 export const readRunnerCheck = (stateDir, file = RUNNER_CHECK_FILE) => {
   try {
@@ -697,38 +666,6 @@ export const readRunnerCheck = (stateDir, file = RUNNER_CHECK_FILE) => {
 
 /** The runner of the launch that a record names. A record from before the Codex runner has none, and it ran on Claude. */
 const runnerOfRecord = (record) => (record.runner === "codex" || record.runner === "gemini" ? record.runner : "claude")
-
-/** Writes the pace setting of one account and keeps the other account's. */
-export const setPace = (env, name, word, { out }) => {
-  const unpaced = new Set(readUnpaced(env.stateDir))
-  if (word === "off") unpaced.add(name)
-  else unpaced.delete(name)
-  writeFileSync(join(env.stateDir, PACE_SETTING_FILE), `${JSON.stringify(Object.fromEntries(ACCOUNT_NAMES.map((account) => [account, { paced: !unpaced.has(account) }])))}\n`)
-  const off = readUnpaced(env.stateDir).includes(name)
-  out(off ? `The ${name} account runs ${MAX_WORKERS} workers with no weekly pace until a worker ends on its usage limit.` : `The ${name} account follows the weekly pace.`)
-  return off === (word === "off") ? 0 : 3
-}
-
-/**
- * Writes `runner-setting.json` for `--runner claude|codex`. `codex` needs a passed live check on the installed `codex --version`.
- * Without it the command exits 2 with the reason and the setting stays as it was.
- */
-export const setRunner = async (env, word, { out, err }) => {
-  if (word === "codex") {
-    const kept = readRunner(env.stateDir)
-    let version
-    try { version = await env.codexVersion() } catch (error) { err(`The runner stays ${kept}: codex --version failed: ${error.message}`); return 2 }
-    const passed = readRunnerCheck(env.stateDir)
-    if (passed?.version !== version) {
-      err(`The runner stays ${kept}: the live check has not passed on ${version}${passed === null ? "" : ` (it passed on ${passed.version})`}. Run: node tools/drive.mjs --runner-check`)
-      return 2
-    }
-  }
-  writeFileSync(join(env.stateDir, RUNNER_SETTING_FILE), `${JSON.stringify({ runner: word })}\n`)
-  const runner = readRunner(env.stateDir)
-  out(`The worker slots run on ${runner} from the next tick.`)
-  return runner === word ? 0 : 3
-}
 
 /**
  * The live check of the Codex runner, with the real Codex home: a probe that returns a weekly reading, then one real `codex exec`
@@ -753,7 +690,7 @@ export const runnerCheck = async (env, { out, err }) => {
   if (!hook.passed) return failed(hook.reason)
   out("hook: the hook blocked gh pr merge, and the command never ran")
   writeFileSync(join(env.stateDir, RUNNER_CHECK_FILE), `${JSON.stringify({ version, passedAt: new Date(env.now()).toISOString() })}\n`)
-  out(`The live check passed on ${version}. Run: node tools/drive.mjs --runner codex`)
+  out(`The live check passed on ${version}. Set the Runner cell of a row of the driver account table to codex.`)
   return 0
 }
 
@@ -2158,7 +2095,9 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const baseInvocation = await env.invocation(token, accountName, { worktree, branch }, model, runner, gate, row)
   const account = stateOf(mem, accountName).account?.key ?? null
   const runnerMark = runner === "claude" ? {} : { runner }
-  const rowMark = accountName === MAIN || accountName === WORKER ? {} : { row: accountName }
+  // Each launch names the Name cell of its row, so the owner finds the row of a worker in its record and its log line.
+  const rowName = row?.table ?? accountName
+  const rowMark = { row: rowName }
   // A codex row names its own Codex home, so a reap reads the session file of that home.
   const homeMark = runner === "codex" && row?.home ? { home: row.home } : {}
   const launchRecord = { kind, part: part?.number ?? null, branch, pr: pull?.number ?? null, ...baseMergeMark, model: ranModel, ...runnerMark, ...rowMark, log: logName }
@@ -2180,7 +2119,7 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   writeFileSync(factsFileOf(logFile), `${JSON.stringify({ kind, model: ranModel, at: startedIso, headBefore, blocking: order.review?.blocking ?? [], checks: order.failure?.checks ?? [], ...runnerMark, ...rowMark })}\n`)
   writeFileSync(launchRecordPath(env, stem), `${JSON.stringify({ kind, repoKey, ticketNumber: ticket.number, partNumber: part?.number ?? null, branch, prNumber: pull?.number ?? null, ...(stuck === null ? {} : { stuck }), worktree, headBefore, logFile, account, startedAt, ...runnerMark, ...rowMark, ...homeMark })}\n`)
   const running = env.worker.launch({ invocation, worktree, order: text, logFile, pidFile: join(env.stateDir, `${stem}.pid`) })
-  log(env, `ticket#${ticket.number}`, `launch ${kind} model ${ranModel}`, `branch ${branch}, worktree ${worktree}`)
+  log(env, `ticket#${ticket.number}`, `launch ${kind} model ${ranModel}`, `row ${rowName}, branch ${branch}, worktree ${worktree}`)
   mem.running.set(stem, running.then((result) => {
     mem.running.delete(stem)
     mem.results.set(stem, result)
@@ -2895,10 +2834,10 @@ const nextTicketLine = async (env, mem, tickets, states, running) => {
  * of the week and `limitedUntil` is the stop after a worker hit a usage limit; `stopped` is either. The worker account is
  * `absent` (0 slots) while no second login exists. The slots that the account's own running workers hold come off its free slots.
  */
-const decidePace = (env, mem, running, allowances, { name, pace: cap, workers, runner }) => {
+const decidePace = (env, mem, running, allowances, { name, table = name, pace: cap, workers, runner }) => {
   const state = stateOf(mem, name)
   const busy = running.workers.filter(({ record }) => nameOfKey(mem, record.account, record.row ?? null) === name).length
-  if (name !== MAIN && state.account === null) return { name, runner, key: null, state: "absent", utilization: null, resetsAt: null, line: null, slots: 0, weekly: false, limitedUntil: null, stopped: false, running: busy, free: 0 }
+  if (name !== MAIN && state.account === null) return { name, table, runner, key: null, state: "absent", utilization: null, resetsAt: null, line: null, slots: 0, weekly: false, limitedUntil: null, stopped: false, running: busy, free: 0 }
   if (state.stoppedUntil !== null && state.stoppedUntil <= env.now()) state.stoppedUntil = null
   const [own, snapshot] = readingsOfAccount(env, mem, name)
   // While a probe is owed the status-line snapshot may belong to another organization of the same email, so only a reading of this account's key counts.
@@ -2907,16 +2846,16 @@ const decidePace = (env, mem, running, allowances, { name, pace: cap, workers, r
     ? { state: "unpaced", utilization: reading?.utilization ?? null, resetsAt: reading?.resetsAt ?? null, line: null, slots: workers, stopped: false }
     : paceState({ reading, now: env.now(), allowance: allowances[name], workersRun: busy > 0, cap, workers })
   const stopped = pace.stopped || state.stoppedUntil !== null
-  return { ...pace, name, runner, key: state.account?.key ?? null, weekly: pace.stopped, limitedUntil: state.stoppedUntil, stopped, running: busy, free: stopped ? 0 : Math.max(0, pace.slots - busy) }
+  return { ...pace, name, table, runner, key: state.account?.key ?? null, weekly: pace.stopped, limitedUntil: state.stoppedUntil, stopped, running: busy, free: stopped ? 0 : Math.max(0, pace.slots - busy) }
 }
 
-/** One log line with both accounts: each by its key, with its utilization, line, slots, running and free workers and stop state, and the seconds that the tick took. */
+/** One log line with every row, by the Name cell of the row and its key: utilization, line, slots, running and free workers, stop state, and the seconds of the tick. */
 const logPace = (env, paces, startedAt) => {
   const figure = (value) => (value === null ? "unknown" : value.toFixed(3))
   const describeAccount = (pace) => (pace.state === "absent"
-    ? `${pace.name} none`
-    : `${pace.name}${pace.runner === "claude" || pace.runner === undefined ? "" : ` ${pace.runner}`} ${pace.key ?? "unknown"}: utilization ${figure(pace.utilization)}, line ${figure(pace.line)}, slots ${pace.slots}, running ${pace.running}, free ${pace.free}, stop ${pace.stopped ? "yes" : "no"}${pace.limitedUntil === null ? "" : ` (usage limit until ${new Date(pace.limitedUntil).toISOString()})`}`)
-  const names = Object.keys(paces).length > 0 ? [MAIN, ...Object.keys(paces).filter((name) => name !== MAIN)].filter((name) => paces[name]) : ACCOUNT_NAMES
+    ? `${pace.table ?? pace.name} none`
+    : `${pace.table ?? pace.name}${pace.runner === "claude" || pace.runner === undefined ? "" : ` ${pace.runner}`} ${pace.key ?? "unknown"}: utilization ${figure(pace.utilization)}, line ${figure(pace.line)}, slots ${pace.slots}, running ${pace.running}, free ${pace.free}, stop ${pace.stopped ? "yes" : "no"}${pace.limitedUntil === null ? "" : ` (usage limit until ${new Date(pace.limitedUntil).toISOString()})`}`)
+  const names = [MAIN, ...Object.keys(paces).filter((name) => name !== MAIN)].filter((name) => paces[name])
   log(env, "pace", paces.main.state, `${names.map((name) => describeAccount(paces[name] ?? { name, state: "absent" })).join("; ")}; tick ${Math.round((env.clock() - startedAt) / 1000)}s`)
 }
 
@@ -3208,11 +3147,8 @@ const runTick = async (env, mem) => {
   const startedAt = env.clock()
   env.lines = []
   env.reads = new Map()
-  // The owner's switch applies on the next tick, with no restart.
-  mem.runner = readRunner(env.stateDir)
-  mem.rows = rowsOf(env, mem)
-  // With the account table, the worker account runs the runner of its row.
-  if (env.accountTable) mem.runner = mem.rows.find((row) => row.name === WORKER)?.runner ?? "claude"
+  // A change of the table applies on the next tick, with no restart.
+  mem.rows = rowsOf(env)
   await sendPending(env)
   await enforceOrphanClocks(env, mem)
   for (const run of COORDINATOR_RUNS) enforceRunCeiling(env, mem, run)
@@ -3539,20 +3475,8 @@ const toolOnPath = (name, pathText = process.env.PATH ?? "") => pathText.split(d
 export const missingTools = (pathText) => REQUIRED_TOOLS.filter((name) => !toolOnPath(name, pathText))
 
 export const parseArguments = (argv) => {
-  const paceAt = argv.indexOf("--pace")
-  if (paceAt >= 0) {
-    const rest = argv.filter((argument, index) => index < paceAt || index > paceAt + 2).filter((argument) => argument !== "--help" && argument !== "-h")
-    if (!ACCOUNT_NAMES.includes(argv[paceAt + 1]) || !ON_OFF.includes(argv[paceAt + 2]) || rest.length > 0) return { error: `--pace takes an account, main or worker, then on or off, and no other argument` }
-    return { help: argv.includes("--help") || argv.includes("-h"), mode: "pace", account: argv[paceAt + 1], word: argv[paceAt + 2] }
-  }
-  const runnerAt = argv.indexOf("--runner")
-  if (runnerAt >= 0) {
-    const rest = argv.filter((argument, index) => index !== runnerAt && index !== runnerAt + 1 && argument !== "--help" && argument !== "-h")
-    if (!RUNNERS.includes(argv[runnerAt + 1]) || rest.length > 0) return { error: `--runner takes one word, claude or codex, and no other argument` }
-    return { help: argv.includes("--help") || argv.includes("-h"), mode: "runner", word: argv[runnerAt + 1] }
-  }
   const allowAt = argv.indexOf("--allow-over-limit")
-  if (allowAt >= 0 && ACCOUNT_NAMES.includes(argv[allowAt + 1])) {
+  if (allowAt >= 0 && [MAIN, WORKER].includes(argv[allowAt + 1])) {
     const rest = argv.filter((argument, index) => index !== allowAt && index !== allowAt + 1 && argument !== "--help" && argument !== "-h")
     if (rest.length > 0) return { error: `unknown or conflicting argument: ${rest[0]}` }
     return { help: argv.includes("--help") || argv.includes("-h"), mode: "allow-over-limit", account: argv[allowAt + 1] }
@@ -3584,16 +3508,17 @@ const readStdin = async () => {
  */
 export const allowOverLimit = async (env, { out, err }, name = MAIN) => {
   let status
-  const runner = readRunner(env.stateDir)
-  try { status = await env.authStatus(name, runner) } catch (error) { err(error.message); return 3 }
-  if (status.loggedIn !== true) { err(`${name === WORKER && runner === "codex" ? "Codex" : "Claude"} is not logged in on the ${name} account, so the week of the usage is unknown.`); return 3 }
+  const row = (rowsOf(env) ?? []).find((entry) => entry.name === name) ?? null
+  const runner = row?.runner ?? "claude"
+  try { status = await env.authStatus(name, runner, row) } catch (error) { err(error.message); return 3 }
+  if (status.loggedIn !== true) { err(`${runner === "codex" ? "Codex" : runner === "gemini" ? "agy" : "Claude"} is not logged in on the ${row?.table ?? name} row, so the week of the usage is unknown.`); return 3 }
   const account = accountFrom(status)
   let saved = null
   try { saved = JSON.parse(readFileSync(join(env.stateDir, PACE_FILE), "utf8")) } catch { /* a first start has no file */ }
   const savedOfAccount = name === WORKER ? saved?.worker : saved
   const snapshot = env.snapshot()
-  let reading = newestReading(savedOfAccount?.account === account.key ? savedOfAccount.reading : null, snapshot?.email === status.email && runnerOfAccount({ runner }, name) === "claude" ? snapshot : null)
-  if (reading === null || reading.resetsAt * 1000 <= env.now()) reading = await env.worker.probe({ invocation: await env.invocation(undefined, name, null, undefined, runnerOfAccount({ runner }, name)) })
+  let reading = newestReading(savedOfAccount?.account === account.key ? savedOfAccount.reading : null, snapshot?.email === status.email && runner === "claude" ? snapshot : null)
+  if (reading === null || reading.resetsAt * 1000 <= env.now()) reading = await env.worker.probe({ invocation: await env.invocation(undefined, name, null, row?.model ?? undefined, runner, undefined, row) })
   if (reading === null || reading.resetsAt * 1000 <= env.now()) { err("No reading names the current week. Run: node tools/drive.mjs --probe"); return 3 }
   let allowed = {}
   try { allowed = JSON.parse(readFileSync(join(env.stateDir, ALLOW_FILE), "utf8")) } catch { /* no file means no other allowance */ }
@@ -3683,9 +3608,6 @@ export const main = async (argv, { out = console.log, err = console.error, stdin
   const parsed = parseArguments(argv)
   if (parsed.error) { err(`${parsed.error}\n${USAGE}`); return 2 }
   if (parsed.help) { out(USAGE); return 0 }
-  // The driver account table sets the Pace and the Runner of each row, so the two old switches would change nothing.
-  if (parsed.mode === "pace") { err(tableSwitchRefusal("--pace", "Pace")); return 2 }
-  if (parsed.mode === "runner") { err(tableSwitchRefusal("--runner", "Runner")); return 2 }
   if (parsed.mode === "reviewer-token") {
     const token = (await stdin()).trim()
     if (token === "") { err(`The token is empty. Pipe it on stdin: pbpaste | node tools/drive.mjs --reviewer-token`); return 2 }
