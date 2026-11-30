@@ -46,6 +46,7 @@ import {
 } from "../lib/github.mjs"
 import { ORDER_KINDS, partOf, renderBrief, renderOrder, renderResumeOrder } from "../lib/order.mjs"
 import { parityExemptTerms } from "../lib/parity-scope.mjs"
+import { NOTICE_MODEL, REWRITE_PROMPT, rewriteArguments, toPortuguese } from "../lib/notice-text.mjs"
 import { sendTelegram } from "../lib/telegram.mjs"
 import {
   finalResult,
@@ -1262,7 +1263,7 @@ const orderCases = async () => {
 }
 
 const selfSufficiencyCases = () => {
-  const files = ["drive.mjs", "__tests__/_drive-tick.mjs", "lib/driver-pin.mjs", "lib/driver-health.mjs", "lib/telegram.mjs", "lib/worker.mjs", "lib/worker-gh-hook.mjs", "lib/codex-runner.mjs", "__tests__/codex-runner.mjs", "lib/order.mjs", "lib/github.mjs", "lib/config.mjs", "__tests__/drive.mjs", "__fixtures__/drive-github.json", "__fixtures__/drive-worker.json"]
+  const files = ["drive.mjs", "__tests__/_drive-tick.mjs", "lib/driver-pin.mjs", "lib/driver-health.mjs", "lib/telegram.mjs", "lib/notice-text.mjs", "lib/worker.mjs", "lib/worker-gh-hook.mjs", "lib/codex-runner.mjs", "__tests__/codex-runner.mjs", "lib/order.mjs", "lib/github.mjs", "lib/config.mjs", "__tests__/drive.mjs", "__fixtures__/drive-github.json", "__fixtures__/drive-worker.json"]
   for (const file of files) {
     const path = toolPath(file)
     const found = readFileSync(path, "utf8").split("\n").map((line, index) => [index + 1, line]).filter(([, line]) => BANNED_TEXT.test(line))
@@ -1326,13 +1327,24 @@ const telegramUnit = async () => {
   same("lib/telegram.mjs: a missing Keychain item makes no request and names the item", [await sendTelegram("text", { keychain: async () => null, fetch: answering(200, { ok: true }) }), requests.length], [{ status: "unset", missing: "telegram-bot-token" }, 2])
 }
 
+const noticeTextUnit = async () => {
+  const SOURCE = "⚠️ O Orbit precisa de você: Fix the widget\nchore/ticket-8: NEEDS_DECISION: Raise the price?\nhttps://github.com/o/r/issues/8"
+  same("lib/notice-text.mjs: a missing rewrite gives null", await toPortuguese(SOURCE), null)
+  same("lib/notice-text.mjs: an answer keeps its text, trimmed, when it holds every link", await toPortuguese(SOURCE, { rewrite: async () => "  ⚠️ Decida o preço.\nhttps://github.com/o/r/issues/8\n" }), "⚠️ Decida o preço.\nhttps://github.com/o/r/issues/8")
+  same("lib/notice-text.mjs: a link that the answer drops goes back on its own line, once", await toPortuguese(`${SOURCE}\nhttps://github.com/o/r/issues/8`, { rewrite: async () => "⚠️ Decida o preço." }), "⚠️ Decida o preço.\nhttps://github.com/o/r/issues/8")
+  same("lib/notice-text.mjs: a throw, null, a blank answer and a non-text answer give null", [await toPortuguese(SOURCE, { rewrite: async () => { throw new Error("exit 1") } }), await toPortuguese(SOURCE, { rewrite: async () => null }), await toPortuguese(SOURCE, { rewrite: async () => " \n" }), await toPortuguese(SOURCE, { rewrite: async () => 42 })], [null, null, null, null])
+  const args = rewriteArguments()
+  same("lib/notice-text.mjs: the call is print mode on the notice model with no tool, no MCP server, no setting file and no saved session", [args[0], args[args.indexOf("--model") + 1], args[args.indexOf("--tools") + 1], args.includes("--strict-mcp-config"), args[args.indexOf("--setting-sources") + 1], args.includes("--no-session-persistence"), args[args.indexOf("--output-format") + 1], args[args.indexOf("--system-prompt") + 1]], ["-p", NOTICE_MODEL, "", true, "", true, "text", REWRITE_PROMPT])
+  T("lib/notice-text.mjs: the prompt asks for Brazilian Portuguese, plain text, BRT first and each link kept", ["português do Brasil", "Texto puro", "BRT primeiro", "Copie cada link exatamente"].every((part) => REWRITE_PROMPT.includes(part)), REWRITE_PROMPT)
+}
+
 const orderUnit = async () => {
   await orderCases()
   selfSufficiencyCases()
   skillMarkerCases()
 }
 
-const UNITS = { "drive.mjs": driverUnit, "lib/driver-pin.mjs": pinUnit, "lib/telegram.mjs": telegramUnit, "lib/config.mjs": configUnit, "lib/github.mjs": githubUnit, "lib/worker.mjs": workerUnit, "lib/order.mjs": orderUnit }
+const UNITS = { "drive.mjs": driverUnit, "lib/driver-pin.mjs": pinUnit, "lib/telegram.mjs": telegramUnit, "lib/notice-text.mjs": noticeTextUnit, "lib/config.mjs": configUnit, "lib/github.mjs": githubUnit, "lib/worker.mjs": workerUnit, "lib/order.mjs": orderUnit }
 
 export const cases = async () => {
   for (const unit of Object.values(UNITS)) await unit()

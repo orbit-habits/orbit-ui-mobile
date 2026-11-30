@@ -574,7 +574,8 @@ const stopCases = async () => {
   const message = `Weekly usage of the main account reached 90% (0.900, resets ${new Date(RESETS_AT * 1000).toISOString()}). The main account starts no worker and Pullfrog posts no request. Tell the owner session to continue over 90%.`
   same("drive: at 0.90 no worker of any kind starts, no Pullfrog request is posted and no probe runs", [stopped.launched.length, commentsOf(stopped.calls, 30).length, only(stopped.calls, "probe").length], [0, 0, 0])
   same("drive: at 0.90 a pull request that meets the bar still merges", only(stopped.calls, "merge").map((entry) => entry.slice(1, 3)), [["ui", 40]])
-  const notice = `Orbit starts no new work on the main account: it used 90% of its week.\nReviews wait until ${new Date(RESETS_AT * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC. Run /over-limit to continue now.\nhttps://github.com/${REPOSITORY}/issues/99`
+  const brt = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(RESETS_AT * 1000))
+  const notice = `⏸️ O Orbit não começa trabalho novo na conta principal: ela usou 90% da semana.\nAs revisões esperam até ${brt} BRT (${new Date(RESETS_AT * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC). Para seguir agora, rode /over-limit.\nhttps://github.com/${REPOSITORY}/issues/99`
   same("drive: at 0.90 the driver sends one notification with the issue link and opens one needs:owner issue with the stop text", [only(stopped.calls, "notify").map((entry) => entry[1]), stopIssue?.title, stopIssue?.labels, stopIssue?.body], [[notice], STOP_ISSUE_TITLE, NOTICE_OWNER, message])
   same("drive: at 0.90 the ticket lines and the pull request lines say the stop holds", [stopped.env.lines.filter((line) => line.startsWith(`ticket ${REPOSITORY}#9:`)), stopped.env.lines.find((line) => line.startsWith("pull ui#30"))], [[`ticket ${REPOSITORY}#9: wait: the weekly usage stop holds every worker`], "pull ui#30: wait: the weekly usage stop holds Pullfrog requests"])
 
@@ -4125,8 +4126,8 @@ const noticeCases = async () => {
   const [message] = sent(owed)
   same("drive: a new needs:owner item sends one Telegram message and no macOS notification, also after a second tick", [sent(owed).length, only(owed.calls, "notify").length], [1, 0])
   same("drive: the message goes to sendMessage with the chat id and no link preview", [message?.url, message?.method, message?.chat_id, message?.link_preview_options], [`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, "POST", CHAT_ID, { is_disabled: true }])
-  same("drive: the message names the ticket, the cause and the link", message?.text.split("\n"), ["Orbit needs you: Show the streak on the widget", "chore/ticket-8: NEEDS_DECISION: Raise the price?", ISSUE_URL(8)])
-  same("drive: the log keeps one line for the sent notice and no line holds the bot token", [noticeLines(owed).map((line) => line.includes(" notice sent (telegram: Orbit needs you: ")), owed.messages.join("\n").includes(BOT_TOKEN)], [[true], false])
+  same("drive: the message names the ticket, the cause and the link", message?.text.split("\n"), ["⚠️ O Orbit precisa de você: Show the streak on the widget", "chore/ticket-8: NEEDS_DECISION: Raise the price?", ISSUE_URL(8)])
+  same("drive: the log keeps one line for the sent notice and no line holds the bot token", [noticeLines(owed).map((line) => line.includes(" notice sent (telegram: ⚠️ O Orbit precisa de você: ")), owed.messages.join("\n").includes(BOT_TOKEN)], [[true], false])
 
   for (const missing of ["telegram-bot-token", "telegram-chat-id"]) {
     const without = phone({ tickets: capped() }, { ...ITEMS, [missing]: null })
@@ -4158,7 +4159,7 @@ const noticeCases = async () => {
   const finished = phone({ tickets: [ticket(7, { title: "Fix the widget count" })], routes: [["--state merged", JSON.stringify([{ number: 29, body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", mergedAt: iso(-60 * MINUTE), headRefName: "chore/ticket-7" }])]] })
   await finished.run()
   await finished.run()
-  same("drive: a finished ticket sends one notice with its title and link, also while GitHub still lists it", sent(finished).map((entry) => entry.text), [`Orbit finished: Fix the widget count\nIts last pull request is merged.\n${ISSUE_URL(7)}`])
+  same("drive: a finished ticket sends one notice with its title and link, also while GitHub still lists it", sent(finished).map((entry) => entry.text), [`✅ O Orbit terminou: Fix the widget count\nO último pull request foi mergeado.\n${ISSUE_URL(7)}`])
 
   const noToken = phone({ tickets: [ticket(7)], token: null })
   await noToken.run()
@@ -4175,17 +4176,43 @@ const noticeCases = async () => {
   blind.env.now = () => NOW + 61 * MINUTE
   blind.mem.lastIntakeAt = NOW + 61 * MINUTE
   await blind.run()
-  same("drive: a probe that fails again an hour later sends no second notice", [only(blind.calls, "probe").length, sent(blind).filter((entry) => entry.text.includes("cannot read the weekly usage")).length], [2, 1])
+  same("drive: a probe that fails again an hour later sends no second notice", [only(blind.calls, "probe").length, sent(blind).filter((entry) => entry.text.includes("não consegue ler o uso semanal")).length], [2, 1])
 
   const unopened = phone({ tickets: [ticket(7)], auth: { ...AUTH, loggedIn: false } })
   unopened.env.github.createTicket = async () => { throw new Error("HTTP 502") }
   for (let round = 0; round < 2; round++) await unopened.run().catch(() => {})
-  same("drive: a problem whose issue cannot be opened is still told once, with no link", sent(unopened).map((entry) => entry.text), ["Orbit starts no new work: Claude is signed out on the Mac.\nRun claude auth login to start work again."])
+  same("drive: a problem whose issue cannot be opened is still told once, with no link", sent(unopened).map((entry) => entry.text), ["⚠️ O Orbit parou: o Claude está deslogado no Mac.\nPara voltar, rode claude auth login no Mac."])
 
   const dry = phone({ tickets: capped(), dryRun: true })
   writeFileSync(join(dry.env.stateDir, "notices.json"), JSON.stringify({ sent: [], pending: ["Waiting notice"] }))
   await dry.run()
   same("drive: a dry run sends nothing, not even a notice that waits", [sent(dry).length, only(dry.calls, "notify").length, stored(dry, "notices.json").pending], [0, 0, ["Waiting notice"]])
+
+  const rewrites = []
+  const rewritten = phone({ tickets: capped() })
+  rewritten.env.rewriteNotice = async (text) => { rewrites.push(text); return "⚠️ O Orbit precisa de uma decisão sua sobre o preço.\n" }
+  await rewritten.run()
+  await rewritten.run()
+  same("drive: the rewrite gets the frame once, and its Portuguese text goes out with the dropped link on its own line", [rewrites, sent(rewritten).map((entry) => entry.text)], [[`⚠️ O Orbit precisa de você: Show the streak on the widget\nchore/ticket-8: NEEDS_DECISION: Raise the price?\n${ISSUE_URL(8)}`], [`⚠️ O Orbit precisa de uma decisão sua sobre o preço.\n${ISSUE_URL(8)}`]])
+
+  for (const [label, rewrite] of [["throws", async () => { throw new Error("claude exited 1") }], ["answers null", async () => null], ["answers blank", async () => "  \n"]]) {
+    const failing = phone({ tickets: capped() })
+    failing.env.rewriteNotice = rewrite
+    await failing.run()
+    await failing.run()
+    same(`drive: a rewrite that ${label} sends the Portuguese frame of the driver`, sent(failing).map((entry) => entry.text), [`⚠️ O Orbit precisa de você: Show the streak on the widget\nchore/ticket-8: NEEDS_DECISION: Raise the price?\n${ISSUE_URL(8)}`])
+  }
+
+  const refusedRewrites = []
+  const refusedRewrite = phone({ tickets: capped() })
+  refusedRewrite.env.rewriteNotice = async (text) => { refusedRewrites.push(text); return `Aviso reescrito\n${ISSUE_URL(8)}` }
+  const acceptRewrite = refusedRewrite.env.fetch
+  refusedRewrite.env.fetch = async (...args) => { await acceptRewrite(...args); return { status: 502, json: async () => ({ ok: false, description: "Bad Gateway" }) } }
+  await refusedRewrite.run()
+  await refusedRewrite.run()
+  refusedRewrite.env.fetch = acceptRewrite
+  await refusedRewrite.run()
+  same("drive: a notice that waits keeps its rewritten text, and the retry calls no second rewrite", [refusedRewrites.length, sent(refusedRewrite).map((entry) => entry.text)], [1, [`Aviso reescrito\n${ISSUE_URL(8)}`, `Aviso reescrito\n${ISSUE_URL(8)}`]])
 }
 
 /** The dry-run line that names the next ticket in line, whatever holds the launches now. */
