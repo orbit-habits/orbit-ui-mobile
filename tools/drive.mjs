@@ -35,7 +35,7 @@ import { SAMPLES_KEPT, budgetLine, budgetResult, judge, mergeSamples, slowDetail
 import { sendTelegram } from "./lib/telegram.mjs"
 import * as workerApi from "./lib/worker.mjs"
 
-const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --pace main|worker on|off | --runner claude|codex | --runner-check [gemini] | --reviewer-token | --preflight | --release-now | --release-status | --budgets] [--help]
+const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --pace main|worker on|off | --runner claude|gemini | --runner-check [gemini] | --reviewer-token | --preflight | --release-now | --release-status | --budgets] [--help]
 
   The delivery driver. It reads GitHub each tick, acts on every open ticket and pull request, and merges at the
   owner's bar. It never idles: a free worker slot and an admissible order start a worker on the same tick. The driver
@@ -93,8 +93,7 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   --allow-over-limit [main|worker]  let one account continue over 90% in its current week, with 1 worker. The owner session
               runs it when the owner says so. It takes the main account with no word. A new week of that account ends it.
   --pace main|worker on|off  exits 2: the Pace cell of the row in the driver account table sets the pace now.
-  --runner claude|codex  exits 2: the Runner cell of the row in the driver account table sets the runner now. A codex row
-              takes no worker until --runner-check passed.
+  --runner claude|gemini  exits 2: the Runner cell of the row in the driver account table sets the runner now.
   --runner-check gemini  the live check of the Gemini runner: a /usage probe, then one agy run told to run gh pr merge, which
               the hook must block. A pass writes gemini-runner-check.json with the agy version, and each gemini row of the
               table waits for that pass on the installed agy. It exits 1 on a failed check and 3 with no login.
@@ -127,12 +126,11 @@ const SLOT_EPSILON = 1e-9
 const RESET_TOLERANCE_SECONDS = 3600
 const ALLOW_FILE = "over-limit.json"
 const PACE_SETTING_FILE = "pace-setting.json"
-const RUNNER_SETTING_FILE = "runner-setting.json"
 /** The last good rows of the driver account table. */
 const ACCOUNTS_FILE = "accounts.json"
 /** The refusal of an old switch that the driver account table replaces: it names the cell that sets the value now. */
 export const tableSwitchRefusal = (flag, cell) => `${flag} changes nothing: the driver reads the ${cell} cell of each row of the "## Driver accounts" table in ~/Developer/brain/2 Areas/Current setup.md. Change that cell. The next tick reads it.`
-const RUNNERS = ["claude", "codex"]
+const RUNNERS = ["claude", "gemini"]
 const RUNNER_CHECK_FILE = "runner-check.json"
 const GEMINI_CHECK_FILE = "gemini-runner-check.json"
 const NOTICES_FILE = "notices.json"
@@ -675,16 +673,6 @@ export const readUnpaced = (stateDir) => {
   }
 }
 
-/** The runner of the worker slots, from the owner's setting: `claude`, or `codex`. A missing or unreadable file, or any other word, gives `claude`. */
-export const readRunner = (stateDir) => {
-  try {
-    const { runner } = JSON.parse(readFileSync(join(stateDir, RUNNER_SETTING_FILE), "utf8"))
-    return RUNNERS.includes(runner) ? runner : "claude"
-  } catch {
-    return "claude"
-  }
-}
-
 /** The `{ version, passedAt }` of the last passed live check of the Codex runner, or null. */
 export const readRunnerCheck = (stateDir, file = RUNNER_CHECK_FILE) => {
   try {
@@ -707,27 +695,6 @@ export const setPace = (env, name, word, { out }) => {
   const off = readUnpaced(env.stateDir).includes(name)
   out(off ? `The ${name} account runs ${MAX_WORKERS} workers with no weekly pace until a worker ends on its usage limit.` : `The ${name} account follows the weekly pace.`)
   return off === (word === "off") ? 0 : 3
-}
-
-/**
- * Writes `runner-setting.json` for `--runner claude|codex`. `codex` needs a passed live check on the installed `codex --version`.
- * Without it the command exits 2 with the reason and the setting stays as it was.
- */
-export const setRunner = async (env, word, { out, err }) => {
-  if (word === "codex") {
-    const kept = readRunner(env.stateDir)
-    let version
-    try { version = await env.codexVersion() } catch (error) { err(`The runner stays ${kept}: codex --version failed: ${error.message}`); return 2 }
-    const passed = readRunnerCheck(env.stateDir)
-    if (passed?.version !== version) {
-      err(`The runner stays ${kept}: the live check has not passed on ${version}${passed === null ? "" : ` (it passed on ${passed.version})`}. Run: node tools/drive.mjs --runner-check`)
-      return 2
-    }
-  }
-  writeFileSync(join(env.stateDir, RUNNER_SETTING_FILE), `${JSON.stringify({ runner: word })}\n`)
-  const runner = readRunner(env.stateDir)
-  out(`The worker slots run on ${runner} from the next tick.`)
-  return runner === word ? 0 : 3
 }
 
 /**
@@ -3208,11 +3175,8 @@ const runTick = async (env, mem) => {
   const startedAt = env.clock()
   env.lines = []
   env.reads = new Map()
-  // The owner's switch applies on the next tick, with no restart.
-  mem.runner = readRunner(env.stateDir)
   mem.rows = rowsOf(env, mem)
-  // With the account table, the worker account runs the runner of its row.
-  if (env.accountTable) mem.runner = mem.rows.find((row) => row.name === WORKER)?.runner ?? "claude"
+  mem.runner = mem.rows.find((row) => row.name === WORKER)?.runner ?? "claude"
   await sendPending(env)
   await enforceOrphanClocks(env, mem)
   for (const run of COORDINATOR_RUNS) enforceRunCeiling(env, mem, run)
@@ -3548,7 +3512,7 @@ export const parseArguments = (argv) => {
   const runnerAt = argv.indexOf("--runner")
   if (runnerAt >= 0) {
     const rest = argv.filter((argument, index) => index !== runnerAt && index !== runnerAt + 1 && argument !== "--help" && argument !== "-h")
-    if (!RUNNERS.includes(argv[runnerAt + 1]) || rest.length > 0) return { error: `--runner takes one word, claude or codex, and no other argument` }
+    if (!RUNNERS.includes(argv[runnerAt + 1]) || rest.length > 0) return { error: `--runner takes one word, claude or gemini, and no other argument` }
     return { help: argv.includes("--help") || argv.includes("-h"), mode: "runner", word: argv[runnerAt + 1] }
   }
   const allowAt = argv.indexOf("--allow-over-limit")
@@ -3584,16 +3548,15 @@ const readStdin = async () => {
  */
 export const allowOverLimit = async (env, { out, err }, name = MAIN) => {
   let status
-  const runner = readRunner(env.stateDir)
-  try { status = await env.authStatus(name, runner) } catch (error) { err(error.message); return 3 }
-  if (status.loggedIn !== true) { err(`${name === WORKER && runner === "codex" ? "Codex" : "Claude"} is not logged in on the ${name} account, so the week of the usage is unknown.`); return 3 }
+  try { status = await env.authStatus(name) } catch (error) { err(error.message); return 3 }
+  if (status.loggedIn !== true) { err(`Claude is not logged in on the ${name} account, so the week of the usage is unknown.`); return 3 }
   const account = accountFrom(status)
   let saved = null
   try { saved = JSON.parse(readFileSync(join(env.stateDir, PACE_FILE), "utf8")) } catch { /* a first start has no file */ }
   const savedOfAccount = name === WORKER ? saved?.worker : saved
   const snapshot = env.snapshot()
-  let reading = newestReading(savedOfAccount?.account === account.key ? savedOfAccount.reading : null, snapshot?.email === status.email && runnerOfAccount({ runner }, name) === "claude" ? snapshot : null)
-  if (reading === null || reading.resetsAt * 1000 <= env.now()) reading = await env.worker.probe({ invocation: await env.invocation(undefined, name, null, undefined, runnerOfAccount({ runner }, name)) })
+  let reading = newestReading(savedOfAccount?.account === account.key ? savedOfAccount.reading : null, snapshot?.email === status.email ? snapshot : null)
+  if (reading === null || reading.resetsAt * 1000 <= env.now()) reading = await env.worker.probe({ invocation: await env.invocation(undefined, name) })
   if (reading === null || reading.resetsAt * 1000 <= env.now()) { err("No reading names the current week. Run: node tools/drive.mjs --probe"); return 3 }
   let allowed = {}
   try { allowed = JSON.parse(readFileSync(join(env.stateDir, ALLOW_FILE), "utf8")) } catch { /* no file means no other allowance */ }
