@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { captureMessage } from '@sentry/react-native'
+import { addBreadcrumb, captureMessage } from '@sentry/react-native'
 import { AuthCallbackError, createAuthCallbackFailureReporter, readAuthCallbackInput, type AuthCallbackFailureReason } from '@orbit/shared/utils/auth-callback-failure'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import type { BackendLoginResponse } from '@orbit/shared/types/auth'
-import { completeAppleHandoff } from '@/lib/apple-auth'
+import { completeAppleHandoff, hasAppleAuthAttempt } from '@/lib/apple-auth'
 import { clearStoredAuthReturnUrl, clearStoredReferralCode, getSafeReturnUrl, getStoredAuthReturnUrl, isAuthReturnUrlAttemptCurrent } from '@/lib/auth-flow'
 import { getSessionGeneration, useAuthStore } from '@/stores/auth-store'
 import { LoginContent } from './login-content'
@@ -19,10 +19,10 @@ export function AppleAuthCallback() {
   const callbackIdentity = JSON.stringify([params.state, params.handoff, params.error])
   const processed = useRef<string | null>(null)
   const [outcome, setOutcome] = useState(() => ({ identity: callbackIdentity,
-    reportFailure: createAuthCallbackFailureReporter('apple', captureMessage) }))
+    reportFailure: createAuthCallbackFailureReporter('apple', captureMessage, addBreadcrumb) }))
   const { reportFailure } = outcome
   if (outcome.identity !== callbackIdentity) {
-    setOutcome({ identity: callbackIdentity, reportFailure: createAuthCallbackFailureReporter('apple', captureMessage) })
+    setOutcome({ identity: callbackIdentity, reportFailure: createAuthCallbackFailureReporter('apple', captureMessage, addBreadcrumb) })
     setState('pending')
     setAccount(null)
     setLoading(false)
@@ -54,8 +54,10 @@ export function AppleAuthCallback() {
     const isCurrentCallback = () => processed.current === callbackIdentity
     const isCurrentExchange = () => isCurrentCallback() && epoch === getSessionGeneration().epoch
     let failureReason: AuthCallbackFailureReason = 'exchange_failed'
+    let started = true
     async function complete() {
       const input = readAuthCallbackInput(Boolean(params.error), params.handoff, params.state)
+      if (input.reason === 'missing_code') started = await hasAppleAuthAttempt()
       if (input.reason) throw new AuthCallbackError(input.reason)
       const owner = await completeAppleHandoff(input.code, input.state)
       if (!isCurrentExchange()) { reportFailure('session_changed'); return }
@@ -65,7 +67,7 @@ export function AppleAuthCallback() {
     }
     void complete().catch((error: unknown) => {
       if (!isCurrentCallback()) return
-      reportFailure(error instanceof AuthCallbackError ? error.reason : failureReason)
+      reportFailure(error instanceof AuthCallbackError ? error.reason : failureReason, started)
       if (isCurrentExchange()) setState('failed')
     })
   })
