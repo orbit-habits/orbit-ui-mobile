@@ -274,7 +274,7 @@ const ticketCases = async () => {
 /** The merge bar of the last pull request of a Bug ticket: the code of its class must change. */
 const fixCases = async () => {
   const last = (extra = {}) => pull({ body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", mergeState: "CLEAN", requiredChecksChange: null, requiredChecks: [], ...extra })
-  const fix = (section, paths = [], changedOnMain = false) => ({ permanentFix: { section, paths, changedOnMain } })
+  const fix = (section, paths = [], changedOnMain = false) => ({ permanentFix: { section, paths, changedOnMain }, ticketLabels: ["Bug", "design-system"], fixPaths: paths })
   const N = "lib/github.mjs"
   same(`${N}: a last pull request whose ticket has no section fails the bar`, mergeBar(last(), fix("missing")), ["permanent-fix-missing"])
   same(`${N}: a last pull request whose section names no path fails the bar`, mergeBar(last(), fix("paths", [])), ["permanent-fix-missing"])
@@ -313,10 +313,22 @@ const lockCases = () => {
   same(`${N}: a ticket that is no Bug opens every design-system path`, report(["eslint-rules/x.cjs", "eslint-rules/y.cjs"], { ticketLabels: ["design-system"] }), [])
 }
 
+/** The merge bar of a pull request that changes a locked path: the ticket must carry the owner label, and the changed JSON files of `pull.lock` lock the design-system. */
+const lockBarCases = () => {
+  const N = "lib/github.mjs"
+  const at = (files, context = {}, extra = {}) => mergeBar(pull({ files, ...extra }), { lintCheck: null, ...context })
+  same(`${N}: a rule file with no label on the ticket fails the bar`, at(["eslint-rules/x.cjs"]), ["lock:design-system"])
+  same(`${N}: a rule file passes the bar with the design-system label on the ticket`, at(["eslint-rules/x.cjs"], { ticketLabels: ["design-system"] }), [])
+  same(`${N}: the label on the pull request opens nothing`, at(["eslint-rules/x.cjs"], {}, { labels: ["design-system"] }), ["lock:design-system"])
+  same(`${N}: a driver file fails the bar without the gate label and passes with it`, [at(["tools/lib/worker.mjs"]), at(["tools/drive.mjs"], { ticketLabels: ["gate"] })], [["lock:gate"], []])
+  same(`${N}: a changed JSON file of the lock fails the bar and passes with the label`, [at(["apps/web/tsconfig.json"], { lock: { changedJson: ["apps/web/tsconfig.json"] } }), at(["apps/web/tsconfig.json"], { lock: { changedJson: ["apps/web/tsconfig.json"] }, ticketLabels: ["design-system"] }), at(["apps/web/tsconfig.json"], { lock: { changedJson: [] } })], [["lock:design-system"], [], []])
+}
+
 export const cases = async () => {
   await ticketCases()
   barCases()
   lockCases()
+  lockBarCases()
   await fixCases()
   protectionCases()
   shapeCases()

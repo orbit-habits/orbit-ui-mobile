@@ -803,6 +803,7 @@ export const mergeBar = (pull, context = {}) => {
   failed.push(...checkFailures(pull))
   failed.push(...diffFailures(pull, context))
   failed.push(...fixFailures(pull, context.permanentFix))
+  failed.push(...lockReport(pull, context).map((entry) => entry.failure))
   const review = newestReview(pull)
   if (review === null || (review.commit !== pull.headSha && carriedApproval(pull) === null) || review.state !== "APPROVED") failed.push("review-not-approved-at-head")
   if (needsWholeDiff(pull, context) && !wholeDiffApproved(pull, context)) failed.push("whole-diff-review-missing")

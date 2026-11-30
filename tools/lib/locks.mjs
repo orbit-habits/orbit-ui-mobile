@@ -33,6 +33,9 @@ export const lockedPathsOf = (files, sets = {}) => {
   return Object.fromEntries(Object.entries(covered).filter(([, paths]) => paths.length > 0))
 }
 
+/** True for the JSON files that the lock reads: a `package.json` and a `tsconfig*.json` of any directory. */
+export const isLockedJsonName = (path) => /(?:^|\/)(?:package|tsconfig[^/]*)\.json$/.test(path)
+
 /** The text of a JSON file with comments and trailing commas, as a value, or `undefined` when it does not parse. */
 export const parseJsonc = (text) => {
   let clean = ""
