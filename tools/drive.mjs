@@ -1101,7 +1101,7 @@ const readLock = async (env, repoPath, pull) => {
 }
 
 /** The report text of a locked path that the ticket does not open. The same paths give the same text, so the report comes once. */
-const lockReason = (item, locked) => `${item} cannot merge: it changes ${locked.map(({ label, paths }) => `${paths.slice(0, 5).join(", ")}${paths.length > 5 ? ` and ${paths.length - 5} more` : ""} (needs the \`${label}\` label${label === "design-system" ? ", and on a Bug ticket the \`## Permanent fix\` section must name each path" : ""})`).join("; ")}. Only the owner adds the label to the ticket.`
+const lockReason = (item, locked) => `${item} cannot merge: it changes ${locked.map(({ label, paths }) => `${paths.slice(0, 5).join(", ")}${paths.length > 5 ? ` and ${paths.length - 5} more` : ""} (needs the \`${label}\` label${label === "design-system" ? ", and on a Bug ticket the \`## Permanent fix\` section must name each path" : ""})`).join("; ")}.`
 
 const GITHUB_ACTIONS_APP = 15368
 /** GitHub builds the test merge commit at the push, before the first job starts, so the CI sees main from a little before its first start. */
