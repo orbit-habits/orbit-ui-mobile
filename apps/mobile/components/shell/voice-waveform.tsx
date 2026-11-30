@@ -5,7 +5,6 @@ import { nextVoiceBars, subscribeComposerVoiceLevel, voiceBarCount, voiceBarScal
 import { mobileMotion, usePrefersReducedMotion } from '@/lib/motion'
 
 const BAR_TWEEN_MS = 150
-const BAR_EASING = Easing.bezier(...mobileMotion.easings.standard)
 
 type BarScales = Record<number, SharedValue<number>>
 
@@ -32,6 +31,7 @@ export const VoiceWaveform = memo(function VoiceWaveform({ color }: Readonly<{ c
 
   useEffect(() => {
     if (count === 0) return
+    const easing = Easing.bezier(...mobileMotion.easings.standard)
     let bars = Array<number>(count).fill(0)
     return subscribeComposerVoiceLevel((level) => {
       bars = nextVoiceBars(bars, level, count, reducedMotion)
@@ -39,7 +39,7 @@ export const VoiceWaveform = memo(function VoiceWaveform({ color }: Readonly<{ c
         const scale = scales.current[index]
         if (!scale) return
         const target = voiceBarScale(value)
-        scale.value = reducedMotion ? target : withTiming(target, { duration: BAR_TWEEN_MS, easing: BAR_EASING })
+        scale.value = reducedMotion ? target : withTiming(target, { duration: BAR_TWEEN_MS, easing })
       })
     })
   }, [count, reducedMotion])
