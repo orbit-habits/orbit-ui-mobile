@@ -13,5 +13,5 @@ export function registerComposerInput(input: RefObject<TextInput | null>): () =>
 /** Moves focus to the most recently mounted composer input. */
 export function focusComposerInput(): void {
   const inputs = [...composerInputs]
-  inputs[inputs.length - 1]?.current?.focus()
+  inputs.at(-1)?.current?.focus()
 }
