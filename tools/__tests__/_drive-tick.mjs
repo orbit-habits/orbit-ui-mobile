@@ -658,7 +658,7 @@ const usageText = async () => {
   const lines = []
   await main(["--help"], { out: (line) => lines.push(line) })
   const refusals = []
-  const refusalCodes = [await main(["--pace", "worker", "off"], { err: (line) => refusals.push(line) }), await main(["--runner", "codex"], { err: (line) => refusals.push(line) })]
+  const refusalCodes = [await main(["--pace", "worker", "off"], { err: (line) => refusals.push(line) }), await main(["--runner", "gemini"], { err: (line) => refusals.push(line) })]
   same("drive: --pace and --runner are no flags of the driver: the driver account table sets the Pace and the Runner of each row", [refusalCodes, refusals.map((line) => line.startsWith("unknown or conflicting argument: --"))], [[2, 2], [true, true]])
   return lines.join("\n")
 }
@@ -3798,11 +3798,11 @@ const twoAccountCases = async () => {
     same(`drive: ${label} opens no pause issue and keeps the launch off the cap`, [only(scene.calls, "createTicket").length, launchesOf(tickets[0]).length], [0, 2])
   }
   const switched = await staleWorker((scene) => {
-    scene.env.rows = twoRows({ runner: "codex" })
+    scene.env.rows = twoRows({ runner: "gemini" })
     const claude = scene.env.authStatus
-    scene.env.authStatus = (name, runner) => (name === "worker" && runner === "codex" ? Promise.resolve(structuredClone(otherLogin)) : claude(name, runner))
+    scene.env.authStatus = (name, runner) => (name === "worker" && runner === "gemini" ? Promise.resolve(structuredClone(otherLogin)) : claude(name, runner))
   })
-  staleChecks("a Claude worker that ends on a usage limit after the runner switched to Codex", switched)
+  staleChecks("a Claude worker that ends on a usage limit after the runner switched to Gemini", switched)
   const changed = await staleWorker((scene) => { scene.env.authStatus = (name) => Promise.resolve(structuredClone(name === "worker" ? otherLogin : AUTH)) })
   staleChecks("a worker that ends on a usage limit after the worker login changed", changed)
   const signedOut = await staleWorker((scene) => { scene.env.authStatus = (name) => Promise.resolve(structuredClone(name === "worker" ? { ...WORKER_AUTH, loggedIn: false } : AUTH)) })
@@ -4774,120 +4774,84 @@ const requiredChecksMergeCases = async () => {
   same("drive: a pull request into another branch never moves the protection of main", [headReads, protectionSteps(stacked).filter((step) => step !== "merge")], [0, []])
 }
 
-/** The Codex runner on the worker slots: the setting, the slot choice, the launch record, the reap of a Codex log and the pace line. */
-const codexRunnerCases = async () => {
-  const THREAD = "01a21e2d-cd1e-7340-91e8-220da2e54801"
-  const jsonl = (...records) => `${records.map((record) => JSON.stringify(record)).join("\n")}\n`
-  const started = { type: "thread.started", thread_id: THREAD }
-  const LIMIT = "You've hit your usage limit. Upgrade to Pro or try again at 3:14 PM."
+/** The Gemini runner on a table row: the launch record and brief, coordinator slot reservation, log reap and a switch of the row runner. */
+const geminiSlotCases = async () => {
   const below = { utilization: 0.35, resetsAt: RESETS_AT, at: NOW - MINUTE }
   const stopped = { utilization: 0.95, resetsAt: RESETS_AT, at: NOW - MINUTE }
-  const homeOf = (options) => options.invocation.environment.CODEX_HOME ?? null
-  const setRunner = (scene, runner = "codex") => { scene.env.rows = twoRows({ runner }) }
-  const codexScene = (options = {}) => {
-    const scene = scenario({ reading: below, workerAuth: WORKER_AUTH, workerReading: below, ...options })
-    setRunner(scene)
+  const row = (name, home, runner, workers, extra = {}) => ({ name, account: `${name}@x`, runner, home, workers, pace: 0.9, model: null, from: null, until: null, reviewer: false, ...extra })
+  const geminiScene = (options = {}) => {
+    const scene = scenario({ reading: below, ...options })
+    writeFileSync(join(scene.env.stateDir, "gemini-runner-check.json"), `${JSON.stringify({ version: "agy 1", passedAt: iso(0) })}\n`)
+    scene.env.worker.geminiInvocation = () => ({})
+    scene.env.accountTable = () => ({ status: "ok", rows: [row("main", "/home/x/.claude", "claude", 2, { reviewer: true, account: AUTH.email }), row("agy", "/home/x/.gemini", "gemini", 1, { pace: "off", model: "gemini-x", account: WORKER_AUTH.email })], errors: [] })
+    const auth = scene.env.authStatus
+    scene.env.authStatus = async (name, runner, entry) => (runner === "gemini" ? (scene.authRunners.push([name, runner]), structuredClone(WORKER_AUTH)) : auth(name, runner, entry))
+    const invocation = scene.env.invocation
+    scene.env.invocation = async (token, name, own, model, runner, gate, entry) => (runner === "gemini" ? { command: { executable: "agy", args: [] }, environment: { ...(token ? { GH_TOKEN: token } : {}) }, own, gate, model, gemini: { home: "/home/x/.gemini", model, group: "Gemini Models" } } : invocation(token, name, own, model, runner, gate, entry))
+    const probe = scene.env.worker.probe
+    scene.env.worker.probe = async (input) => (input?.invocation?.gemini ? (scene.probed.push(input.invocation), { utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" }) : probe(input))
     return scene
   }
-  const lineOf = (scene) => scene.messages.filter((entry) => entry.includes(" pace ")).at(-1)
   const spentBuild = (number) => [comment("launch", JSON.stringify({ kind: "build", part: null, branch: `chore/ticket-${number}` }))]
-  const reserve = codexScene({ tickets: [ticket(7), ticket(8, { comments: spentBuild(8) }), ticket(9, { comments: spentBuild(9) })], workerReading: { utilization: 0.4, resetsAt: RESETS_AT, at: NOW - MINUTE } })
+  const reserve = geminiScene({ tickets: [ticket(7), ticket(8, { comments: spentBuild(8) }), ticket(9, { comments: spentBuild(9) })] })
   await reserve.run()
-  same("drive: a plain order takes the Codex slot while coordinator orders after it need every main slot, so all three start", reserve.launched.map((options) => [homeOf(options), options.invocation.model ?? null]), [[CODEX_DIRECTORY, null], [null, "claude-opus-5-5"], [null, "claude-opus-5-5"]])
-
+  same("drive: a plain order takes the Gemini slot while coordinator orders after it need every main slot, so all three start", reserve.launched.map((options) => options.invocation.model ?? null), ["gemini-x", "claude-opus-5-5", "claude-opus-5-5"])
+  same("drive: a Gemini launch gets the gate of its own run and head, as a Claude launch does", reserve.launched.slice(0, 2).map((options) => [options.invocation.gate?.run.startsWith("chore-ticket-"), options.invocation.gate?.head]), [[true, HEAD], [true, HEAD]])
+  const record = JSON.parse(readFileSync(join(reserve.env.stateDir, "chore-ticket-7.launch.json"), "utf8"))
+  const facts = JSON.parse(readFileSync(record.logFile.replace(/\.log$/, ".facts.json"), "utf8"))
+  const mainRecord = JSON.parse(readFileSync(join(reserve.env.stateDir, "chore-ticket-8.launch.json"), "utf8"))
+  const launchOf = (number) => JSON.parse(commentsOf(reserve.calls, number).find((text) => text.startsWith(marked("launch", ""))).split("\n")[1])
+  same("drive: a Gemini launch records the account, the row, the model and the gemini runner, and a main Claude launch records no runner", [[record.account, record.runner, record.row, facts.runner], [mainRecord.account, mainRecord.runner ?? null, mainRecord.row], [launchOf(7).model, launchOf(7).runner, launchOf(8).model, launchOf(8).runner ?? null]], [[WORKER_ACCOUNT.key, "gemini", "agy", "gemini"], [ACCOUNT.key, null, "main"], ["gemini-x", "gemini", "claude-opus-5-5", null]])
+  T("drive: the log line of a Gemini launch names the model and the row", reserve.messages.some((line) => line.includes("launch build model gemini-x") && line.includes("row agy")))
+  const brief = reserve.launched[0].order
+  same("drive: a Gemini launch holds the Gemini brief and a Claude launch holds the Claude brief", [brief.includes("/second-opinion"), brief.includes("Grep tool"), brief.includes("Claude Code"), brief.includes("~/.claude/skills/humanizer/SKILL.md"), reserve.launched[1].order.includes("/second-opinion")], [false, false, false, true, true])
 
   const none = scenario({ tickets: [ticket(7), ticket(8)], workerAuth: WORKER_AUTH, workerReading: below })
   await none.run()
-  same("drive: a claude worker row runs claude on its own config directory", [none.launched.map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? null), none.launched.map(homeOf), none.authRunners.filter(([name]) => name === "worker").map(([, runner]) => runner)], [[null, WORKER_DIRECTORY], [null, null], ["claude"]])
+  same("drive: a claude worker row runs claude on its own config directory", [none.launched.map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? null), none.authRunners.filter(([name]) => name === "worker").map(([, runner]) => runner)], [[null, WORKER_DIRECTORY], ["claude"]])
 
-  const scene = codexScene({ tickets: [ticket(7), ticket(8), ticket(9)] })
-  await scene.run()
-  same("drive: with runner codex the worker slots run on the Codex home and the main account takes the rest", scene.launched.map(homeOf), [CODEX_DIRECTORY, null, CODEX_DIRECTORY])
-  same("drive: a Codex launch gets the gate of its own run and head, as a Claude launch does", scene.launched.slice(0, 2).map((options) => [options.invocation.gate?.run.startsWith("chore-ticket-"), options.invocation.gate?.head]), [[true, HEAD], [true, HEAD]])
-  same("drive: the login of the worker slot is read from the chosen runner", scene.authRunners.filter(([name]) => name === "worker").map(([, runner]) => runner), ["codex"])
-  const record = JSON.parse(readFileSync(join(scene.env.stateDir, "chore-ticket-7.launch.json"), "utf8"))
-  same("drive: the launch record of a Codex worker names the Codex account key and the runner", [record.account, record.runner], [WORKER_ACCOUNT.key, "codex"])
-  const mainRecord = JSON.parse(readFileSync(join(scene.env.stateDir, "chore-ticket-8.launch.json"), "utf8"))
-  same("drive: the launch record of a worker on the main account names no runner", [mainRecord.account, mainRecord.runner ?? null], [ACCOUNT.key, null])
-  const launchOf = (number) => JSON.parse(commentsOf(scene.calls, number).find((text) => text.startsWith(marked("launch", ""))).split("\n")[1])
-  same("drive: the launch comment of a Codex worker names the Codex model and the runner", [launchOf(7).model, launchOf(7).runner, launchOf(8).model, launchOf(8).runner ?? null], ["gpt-6.2-sol", "codex", "claude-sonnet-5-5", null])
-  T("drive: the log line of a Codex launch names the Codex model", scene.messages.some((line) => line.includes("launch build model gpt-6.2-sol")))
-  const brief = scene.launched[0].order
-  same("drive: the order of a Codex worker holds the Codex brief", [brief.includes("/second-opinion"), brief.includes("Grep tool"), brief.includes("Claude Code"), brief.includes("~/.claude/skills/humanizer/SKILL.md")], [false, false, false, true])
-  T("drive: the order of a worker on the main account holds the Claude brief", scene.launched[1].order.includes("/second-opinion"))
-  T("drive: the pace line shows the Codex weekly reading of the worker account", lineOf(scene).includes(`worker codex ${WORKER_ACCOUNT.key}: utilization 0.350, line 0.450, slots 2, running 0, free 2`), lineOf(scene))
-
-  const third = [ticket(7, { comments: [launchComment("build", "chore/ticket-7"), launchComment("build", "chore/ticket-7")] })]
-  const control = scenario({ tickets: third, reading: below, workerAuth: WORKER_AUTH, workerReading: below })
+  const buildCapped = (number) => ticket(number, { comments: [launchComment("build", `chore/ticket-${number}`)] })
+  const control = scenario({ tickets: [buildCapped(7)], reading: below, workerAuth: WORKER_AUTH, workerReading: below })
   await control.run()
   same("drive: with runner claude an order on the coordinator model takes the worker account", [control.launched[0]?.invocation.model, accountOfLaunch(control.launched[0])], ["claude-opus-5-5", WORKER_DIRECTORY])
-  const coordinator = codexScene({ tickets: third })
+  const coordinator = geminiScene({ tickets: [buildCapped(7)] })
   await coordinator.run()
-  same("drive: with runner codex an order on the coordinator model takes the main account", [coordinator.launched[0]?.invocation.model, homeOf(coordinator.launched[0]), accountOfLaunch(coordinator.launched[0])], ["claude-opus-5-5", null, null])
-  const waiting = codexScene({ tickets: third, reading: stopped })
+  same("drive: with a Gemini row an order on the coordinator model takes the main account", [coordinator.launched[0]?.invocation.model, accountOfLaunch(coordinator.launched[0])], ["claude-opus-5-5", null])
+  const waiting = geminiScene({ tickets: [buildCapped(7)], reading: stopped })
   await waiting.run()
-  same("drive: with runner codex and the main account stopped an order on the coordinator model starts nothing", [waiting.launched.length, waiting.messages.filter((line) => line.includes(" error ")).length], [0, 0])
-
-  // A coordinator order has no Codex slot, so it holds no room of the Codex slots: the capped tickets wait and the fresh ticket launches.
-  const buildCapped = (number) => ticket(number, { comments: [launchComment("build", `chore/ticket-${number}`), launchComment("build", `chore/ticket-${number}`)] })
-  const crowded = codexScene({ tickets: [buildCapped(7), buildCapped(8), ticket(9)], reading: stopped })
+  same("drive: with a Gemini row and the main account stopped an order on the coordinator model starts nothing", [waiting.launched.length, waiting.messages.filter((line) => line.includes(" error ")).length], [0, 0])
+  const crowded = geminiScene({ tickets: [buildCapped(7), buildCapped(8), ticket(9)], reading: stopped })
   await crowded.run()
-  same("drive: with the main account stopped two coordinator orders leave the Codex slots to the fresh ticket", [crowded.launched.map(homeOf), existsSync(join(crowded.env.stateDir, "chore-ticket-9.launch.json")), crowded.launched.map((options) => options.invocation.model)], [[CODEX_DIRECTORY], true, [undefined]])
-  same("drive: a coordinator order with no main slot waits for the main account", [7, 8].map((number) => crowded.messages.some((line) => line.includes(`ticket#${number} wait (an order on the coordinator model waits for a claude row)`))), [true, true])
-  const cappedFix = (number, pullNumber) => ticket(number, { comments: [launchComment("fix", `chore/ticket-${number}-${pullNumber}`), launchComment("ci-fix", `chore/ticket-${number}-${pullNumber}`)] })
+  same("drive: with the main account stopped two coordinator orders leave the Gemini slot to the fresh ticket", [crowded.launched.map((options) => options.invocation.model), [7, 8].map((number) => crowded.messages.some((line) => line.includes(`ticket#${number} wait (an order on the coordinator model waits for a claude row)`)))], [["gemini-x"], [true, true]])
+  const cappedFix = (number, pullNumber) => ticket(number, { comments: [launchComment("fix", `chore/ticket-${number}-${pullNumber}`)] })
   const fixReview = review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: one" }] })
   const fixPull = (number, tracks) => pull(number, { tracks, headRef: `chore/ticket-${tracks}-${number}`, reviews: [fixReview] })
-  const crowdedFix = codexScene({ tickets: [cappedFix(7, 30), cappedFix(8, 31), ticket(9)], pulls: { ui: [fixPull(30, 7), fixPull(31, 8), fixPull(32, 9)] }, reading: stopped })
+  const crowdedFix = geminiScene({ tickets: [cappedFix(7, 30), cappedFix(8, 31), ticket(9)], pulls: { ui: [fixPull(30, 7), fixPull(31, 8), fixPull(32, 9)] }, reading: stopped })
   await crowdedFix.run()
-  same("drive: capped fix orders with low pull numbers do not crowd a fix order of the Codex slots out of the room", [crowdedFix.launched.map(homeOf), existsSync(join(crowdedFix.env.stateDir, "chore-ticket-9-32.launch.json"))], [[CODEX_DIRECTORY], true])
-  const mixed = codexScene({ tickets: [buildCapped(7), ticket(8)], reading: { ...below, at: NOW - MINUTE } })
-  await mixed.run()
-  same("drive: with a free main slot a coordinator order takes it and the next ticket takes a Codex slot", [mixed.launched.map(homeOf), mixed.launched.map((options) => options.invocation.model)], [[null, CODEX_DIRECTORY], ["claude-opus-5-5", undefined]])
+  same("drive: capped fix orders with low pull numbers do not crowd a fix order of the Gemini slot out of the room", [crowdedFix.launched.map((options) => options.invocation.model), existsSync(join(crowdedFix.env.stateDir, "chore-ticket-9-32.launch.json"))], [["gemini-x"], true])
 
-  const restart = (ticketNumber = 7) => [ticket(ticketNumber)]
-  const ended = codexScene({ tickets: restart(), workerProbeReading: { utilization: 0.35, resetsAt: RESETS_AT, status: "rejected" } })
-  keepWrites(ended, restart())
-  leftBehind(ended, { account: WORKER_ACCOUNT.key, runner: "codex" }, jsonl(started, { type: "error", message: LIMIT }, { type: "turn.failed", error: { message: LIMIT } }))
-  await ended.run()
-  same("drive: a Codex worker that ended on a usage limit while the driver was away stops the worker slot until its reset", [ended.mem.worker.stoppedUntil, ended.mem.stoppedUntil], [RESETS_AT * 1000, null])
-  same("drive: its order starts again on the main account with a refund and no pause issue", [only(ended.calls, "createTicket").length, commentsOf(ended.calls, 7).filter((text) => text.startsWith(marked("launch-refund", ""))).length, ended.launched.map(homeOf), ended.launched.map(accountOfLaunch)], [0, 1, [null], [null]])
-  T("drive: the pace line names the usage-limit stop of the Codex worker slot", lineOf(ended).includes(`worker codex ${WORKER_ACCOUNT.key}:`) && lineOf(ended).includes("stop yes (usage limit until"))
-
-  const asked = codexScene({ tickets: restart() })
-  keepWrites(asked, restart())
-  leftBehind(asked, { account: WORKER_ACCOUNT.key, runner: "codex" }, jsonl(started, { type: "item.completed", item: { id: "i0", type: "agent_message", text: "Stuck.\nNEEDS_DECISION: Pay for a second seat?" } }, { type: "turn.completed", usage: {} }))
+  const asked = geminiScene({ tickets: [ticket(7)] })
+  keepWrites(asked, [ticket(7)])
+  leftBehind(asked, { account: WORKER_ACCOUNT.key, runner: "gemini", row: "agy" }, `${JSON.stringify({ event: "result", result: { status: "SUCCESS", response: "Stuck.\nNEEDS_DECISION: Pay for a second seat?" } })}\n`)
   await asked.run()
-  T("drive: the NEEDS_DECISION line of a Codex log reaches the ticket as a needs-owner report", commentsOf(asked.calls, 7).some((text) => text.startsWith(marked("needs-owner", "")) && text.includes("NEEDS_DECISION: Pay for a second seat?")))
+  T("drive: the NEEDS_DECISION line of a Gemini log reaches the ticket as a needs-owner report", commentsOf(asked.calls, 7).some((text) => text.startsWith(marked("needs-owner", "")) && text.includes("NEEDS_DECISION: Pay for a second seat?")))
 
-  const claudeLog = codexScene({ tickets: restart() })
-  keepWrites(claudeLog, restart())
-  leftBehind(claudeLog, { account: WORKER_ACCOUNT.key }, jsonl({ type: "result", result: "done" }))
+  const claudeLog = geminiScene({ tickets: [ticket(7)] })
+  keepWrites(claudeLog, [ticket(7)])
+  leftBehind(claudeLog, { account: WORKER_ACCOUNT.key, row: "agy" }, `${JSON.stringify({ type: "result", result: "done" })}\n`)
   await claudeLog.run()
-  same("drive: a record with no runner is read as a Claude log", [claudeLog.mem.worker.stoppedUntil, commentsOf(claudeLog.calls, 7).filter((text) => text.startsWith(marked("launch-refund", ""))).length], [null, 0])
+  same("drive: a record with no runner is read as a Claude log", [claudeLog.mem.extra.agy?.stoppedUntil ?? null, commentsOf(claudeLog.calls, 7).filter((text) => text.startsWith(marked("launch-refund", ""))).length], [null, 0])
 
-  const live = codexScene({ tickets: [] })
-  live.env.home = join(root, `codex-home-${scenarios}`)
-  const day = join(live.env.home, ".codex-orbit-workers", "sessions", "2026", "11", "19")
-  mkdirSync(day, { recursive: true })
-  writeFileSync(join(day, `rollout-2026-11-19T11-00-00-${THREAD}.jsonl`), jsonl({ type: "event_msg", payload: { type: "token_count", rate_limits: { primary: { used_percent: 60, window_minutes: 10080, resets_at: RESETS_AT }, secondary: null, rate_limit_reached_type: null } } }))
-  leftBehind(live, { account: WORKER_ACCOUNT.key, runner: "codex" }, jsonl(started))
-  live.env.processAlive = () => true
-  writeFileSync(join(live.env.stateDir, "chore-ticket-7.pid"), `${JSON.stringify({ pid: process.pid, worktree: "/r/orbit-worktrees/ui/chore-ticket-7", startedAt: iso(-MINUTE) })}\n`)
-  await live.run()
-  T("drive: a running Codex worker gives the weekly reading of its session file to the worker account", lineOf(live).includes(`worker codex ${WORKER_ACCOUNT.key}: utilization 0.600`), lineOf(live))
-
-  const switching = scenario({ tickets: [], reading: below, workerAuth: WORKER_AUTH, workerReading: below })
+  let slotRow = row("agy", "/home/x/.claude-agy", "claude", 1, { account: WORKER_AUTH.email })
+  const switching = geminiScene({ tickets: [], probeReading: { utilization: 0.35, resetsAt: RESETS_AT, status: "allowed" } })
+  switching.env.accountTable = () => ({ status: "ok", rows: [row("main", "/home/x/.claude", "claude", 2, { reviewer: true, account: AUTH.email }), slotRow], errors: [] })
+  const switchingAuth = switching.env.authStatus
+  switching.env.authStatus = async (name, runner, entry) => (name === "agy" && runner === "claude" ? (switching.authRunners.push([name, runner]), structuredClone(WORKER_AUTH)) : switchingAuth(name, runner, entry))
   await switching.run()
-  setRunner(switching)
+  switching.mem.extra.agy.stoppedUntil = RESETS_AT * 1000
+  slotRow = row("agy", "/home/x/.gemini", "gemini", 1, { pace: "off", model: "gemini-x", account: WORKER_AUTH.email })
   await switching.run()
-  same("drive: a switch of the runner drops the worker readings and probes the Codex login", [switching.messages.some((line) => line.includes("worker-runner")), switching.probed.at(-1)?.environment.CODEX_HOME ?? null, switching.mem.worker.runner], [true, CODEX_DIRECTORY, "codex"])
-
-  const branch = "chore/ticket-7-30"
-  const blocking = review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: one" }] })
-  const session = comment("launch-session", JSON.stringify({ kind: "build", part: null, branch, pr: 30, session: "sess-1", account: WORKER_ACCOUNT.key, tokens: 90000 }))
-  const fix = codexScene({ tickets: [ticket(7, { comments: [session] })], pulls: { ui: [pull(30, { headRef: branch, reviews: [blocking] })] } })
-  await fix.run()
-  same("drive: a Codex fix order starts cold and never reads a transcript", [fix.launched.map(homeOf), fix.launched[0]?.invocation.command.args, only(fix.calls, "sessionExists").length, fix.messages.some((line) => line.includes("fix cold start (fix, a Codex order starts cold"))], [[CODEX_DIRECTORY], [], 0, true])
+  same("drive: a switch of the runner on a row drops its readings and probes the Gemini login", [switching.messages.some((line) => line.includes("agy-runner")), switching.mem.extra.agy.runner, switching.authRunners.filter(([name]) => name === "agy").map(([, runner]) => runner), switching.probed.at(-1)?.gemini?.home ?? null, switching.mem.extra.agy.reading?.utilization, switching.mem.extra.agy.stoppedUntil], [true, "gemini", ["claude", "gemini"], "/home/x/.gemini", 0.1, null])
 }
 
 /** The live check `--runner-check` of the Codex runner. */
@@ -5029,6 +4993,6 @@ export const driverUnit = async () => {
   await orphanClockCases()
   await paceRestartCases()
   await twoAccountCases()
-  await codexRunnerCases()
+  await geminiSlotCases()
   await runnerSwitchCases()
 }

@@ -55,7 +55,7 @@ export const geminiQuotaGroup = (model) => (model.startsWith("gemini-") ? "Gemin
 
 /**
  * The weekly reading of `agy -p /usage`: tab-separated `<group> <window> <remaining>% <reset>` lines. Utilization is 1 minus the
- * remaining share. `resetsAt` is epoch seconds, as in a Codex reading. Null when the group has no weekly line.
+ * remaining share. `resetsAt` is epoch seconds, as in a Claude reading. Null when the group has no weekly line.
  */
 export const geminiUsageReading = (text, group) => {
   for (const line of text.split("\n")) {
