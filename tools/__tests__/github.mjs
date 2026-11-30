@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
-import { FIRST_STEP_PROBLEMS, bestApproachOf, checkTicket, classOf, everyPlaceOf, measureOf, mergeBar, permanentFixOf, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, writeProtectionChecks } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, bestApproachOf, checkTicket, classOf, everyPlaceOf, lockReport, measureOf, mergeBar, permanentFixOf, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -291,9 +291,32 @@ const fixCases = async () => {
   same(`${N}: readTickets returns createdAt for each ticket`, (await readTickets(seams)).map((entry) => entry.createdAt), [at])
 }
 
+/** The lock report of a pull request: the ticket must carry the owner's label for each locked path. */
+const lockCases = () => {
+  const N = "lib/github.mjs"
+  const report = (files, context = {}) => lockReport({ files, labels: [] }, { primitives: ["apps/web/components/ui/label.tsx"], ...context }).map((entry) => [entry.failure, entry.paths])
+  same(`${N}: a rule file with no label on the ticket fails`, report(["eslint-rules/x.cjs"]), [["lock:design-system", ["eslint-rules/x.cjs"]]])
+  same(`${N}: a rule file passes with the design-system label on the ticket`, report(["eslint-rules/x.cjs"], { ticketLabels: ["design-system"] }), [])
+  same(`${N}: the label on the pull request opens nothing`, lockReport({ files: ["eslint-rules/x.cjs"], labels: ["design-system"] }, {}).map((entry) => entry.failure), ["lock:design-system"])
+  same(`${N}: a rename of test.yml to tests.yml lists both paths and fails on the old one`, report([".github/workflows/test.yml", ".github/workflows/tests.yml"]), [["lock:design-system", [".github/workflows/test.yml"]]])
+  same(`${N}: a driver file needs the gate label and the design-system label does not open it`, [report(["tools/lib/worker.mjs"]), report(["tools/lib/worker.mjs"], { ticketLabels: ["design-system"] }), report(["tools/drive.mjs"], { ticketLabels: ["gate"] })], [[["lock:gate", ["tools/lib/worker.mjs"]]], [["lock:gate", ["tools/lib/worker.mjs"]]], []])
+  same(`${N}: a pull request on both locks fails on each label`, report(["eslint-rules/x.cjs", "tools/drive.mjs"]).map(([failure]) => failure), ["lock:design-system", "lock:gate"])
+  same(`${N}: a pull request with no file list reports nothing`, lockReport({}, {}), [])
+  const bug = (files, fixPaths) => report(files, { ticketLabels: ["Bug", "design-system"], fixPaths })
+  same(`${N}: a Bug ticket opens the locked rule file that its permanent fix names`, bug(["eslint-rules/x.cjs"], ["eslint-rules/x.cjs"]), [])
+  same(`${N}: a Bug ticket does not open a locked path that its permanent fix leaves out`, bug(["eslint-rules/x.cjs", "eslint-rules/y.cjs"], ["eslint-rules/x.cjs"]), [["lock-unnamed:design-system", ["eslint-rules/y.cjs"]]])
+  same(`${N}: a Bug ticket with no named path opens no locked path`, bug(["eslint-rules/x.cjs"], []), [["lock-unnamed:design-system", ["eslint-rules/x.cjs"]]])
+  same(`${N}: a Bug ticket whose fix names a rule also opens the lint of the changed files`, bug(["eslint-rules/x.cjs", "tools/lint-changed.mjs"], ["eslint-rules/x.cjs"]), [])
+  same(`${N}: a Bug ticket whose fix names a primitive also opens the lint of the changed files`, bug(["tools/lint-changed.mjs"], ["apps/web/components/ui/label.tsx"]), [])
+  same(`${N}: a Bug ticket whose fix names only a test leaves the lint of the changed files locked`, bug(["tools/lint-changed.mjs"], ["apps/web/__tests__/a.test.ts"]), [["lock-unnamed:design-system", ["tools/lint-changed.mjs"]]])
+  same(`${N}: the gate label opens its paths on a Bug ticket`, report(["tools/drive.mjs"], { ticketLabels: ["Bug", "gate"], fixPaths: [] }), [])
+  same(`${N}: a ticket that is no Bug opens every design-system path`, report(["eslint-rules/x.cjs", "eslint-rules/y.cjs"], { ticketLabels: ["design-system"] }), [])
+}
+
 export const cases = async () => {
   await ticketCases()
   barCases()
+  lockCases()
   await fixCases()
   protectionCases()
   shapeCases()

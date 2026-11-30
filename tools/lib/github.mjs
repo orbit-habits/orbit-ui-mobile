@@ -7,6 +7,7 @@ import { readDriveConfig } from "./config.mjs"
 import { escapeRegex } from "./escape-regex.mjs"
 import { repositorySlug } from "./github-auth.mjs"
 import { readRequiredChecksAt } from "./github-read.mjs"
+import { DESIGN_LABEL, lockedPathsOf } from "./locks.mjs"
 import { ownerParts, partOf, partProblem } from "./order.mjs"
 
 const COMMAND_TIMEOUT_MS = 30000
@@ -329,6 +330,8 @@ const primitiveList = () => {
 
 const samePath = (first, second) => first === second || (first.endsWith("/") && second.startsWith(first)) || (second.endsWith("/") && first.startsWith(second))
 
+const isPrimitive = (path, primitives) => (primitives === null ? DEFAULT_PRIMITIVE.test(path) : primitives.some((entry) => samePath(entry, path)))
+
 /**
  * The only ticket check. It returns the reasons that the ticket is refused, and an empty list when the ticket is sound.
  * `ticket`: `{ number, body, labels, comments, edits }`. `edits` lists `{ before, after }` texts of the part comments that a write changes.
@@ -365,7 +368,7 @@ export const checkTicket = (ticket, board = [], { primitives = primitiveList() }
   const place = everyPlaceOf(ticket.body)
   if (place === null) problems.push(NO_EVERY_PLACE)
   else if (place.search === null) problems.push(NO_SEARCH)
-  const holdsClass = (path) => path.startsWith("eslint-rules/") || TEST_FILE.test(path) || (primitives === null ? DEFAULT_PRIMITIVE.test(path) : primitives.some((entry) => samePath(entry, path)))
+  const holdsClass = (path) => path.startsWith("eslint-rules/") || TEST_FILE.test(path) || isPrimitive(path, primitives)
   if (fix !== null && !fix.none && !fix.paths.some(holdsClass)) {
     problems.push("The `## Permanent fix` section names no path under `eslint-rules/`, no primitive file and no test file. Name the code that holds the class, or write `none: <reason>`.")
   }
@@ -757,6 +760,27 @@ const fixFailures = (pull, fix) => {
   if (!fix || !REMAINING_NONE.test(pull.body ?? "") || fix.section === "none") return []
   if (fix.section === "missing" || fix.paths.length === 0) return ["permanent-fix-missing"]
   return fix.changedOnMain || (Array.isArray(pull.files) && touchesPath(pull.files, fix.paths)) ? [] : ["permanent-fix-unchanged"]
+}
+
+/** The locked paths that a Bug ticket with the `design-system` label may change besides the paths of its permanent fix: the lint of the changed files and its test, for a fix that names a rule or a primitive. */
+const CLASS_LINT_PATHS = ["tools/lint-changed.mjs", "tools/__tests__/lint-changed.mjs", "tools/__tests__/lint-changed.test.mjs"]
+
+/**
+ * The locked paths of a pull request that its ticket does not open, as `[{ failure, label, paths }]`. `pull.files` is the list of `git diff --name-only --no-renames`.
+ * A label that the ticket lacks gives `lock:<label>`. On a Bug ticket the `design-system` label opens only the locked paths that `fixPaths` (the paths of its
+ * `## Permanent fix`) names, plus the lint of the changed files and its test when `fixPaths` names a rule or a primitive. Any other locked path gives `lock-unnamed:design-system`.
+ * The lock reads `ticketLabels`, never the labels of the pull request. `lock` holds the extra sets of `lockedPathsOf`.
+ */
+export const lockReport = (pull, { ticketLabels = [], lock = {}, fixPaths = [], primitives = primitiveList() } = {}) => {
+  if (!Array.isArray(pull.files)) return []
+  const bug = ticketLabels.includes(BUG_LABEL)
+  const names = (path) => fixPaths.some((own) => samePath(own, path))
+  const opensLint = fixPaths.some((path) => path.startsWith("eslint-rules/") || isPrimitive(path, primitives))
+  return Object.entries(lockedPathsOf(pull.files, lock)).flatMap(([label, paths]) => {
+    if (!ticketLabels.includes(label)) return [{ failure: `lock:${label}`, label, paths }]
+    const unnamed = label === DESIGN_LABEL && bug ? paths.filter((path) => !names(path) && !(opensLint && CLASS_LINT_PATHS.includes(path))) : []
+    return unnamed.length === 0 ? [] : [{ failure: `lock-unnamed:${label}`, label, paths: unnamed }]
+  })
 }
 
 /**
