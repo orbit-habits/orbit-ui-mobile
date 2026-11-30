@@ -28,6 +28,7 @@ Run the tests with `node tools/test-tools.mjs [--only <module>]`. Read `tools/CO
 - `lib/escape-regex.mjs`: escapes text for a regular expression.
 - `create-ticket.mjs`: creates one ticket, adds it to the board and sets its Status. It refuses a body that `checkTicket` refuses, so a body with no `## Best approach` or no `## Every place` creates nothing.
 - `update-ticket.mjs`: writes an owner order or a decision comment on a ticket, with the marker that names the note. Its `body` and `part` modes replace a ticket body or one part comment after `checkTicket` accepts the write.
+- `work-queue.mjs`, `lib/work-queue.mjs`: reads and writes `queue.json` in the driver state directory so the owner can prioritize (`now`, only at or above `#2220`), move back (`later`), reorder (`move`), pause or resume tickets in the admission loop.
 - `mark-legacy-notes.mjs`: a one-time deploy step that marks the old review and run notes of the open tickets as legacy.
 
 ## Product gates

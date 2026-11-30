@@ -35,6 +35,7 @@ import { worktreeStatus } from "./lib/worker-gate-hook.mjs"
 import { PULLFROG_DAYS, SAMPLES_KEPT, budgetLine, budgetResult, judge, mergeSamples, pullfrogLine, pullfrogVerdict, slowDetail } from "./lib/stage-budgets.mjs"
 import { REWRITE_TIMEOUT_MS, rewriteArguments, toPortuguese } from "./lib/notice-text.mjs"
 import { sendTelegram } from "./lib/telegram.mjs"
+import { isQueuePaused, rankWithQueue, readWorkQueue } from "./lib/work-queue.mjs"
 import * as workerApi from "./lib/worker.mjs"
 
 const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --runner-check [gemini] | --reviewer-token | --preflight | --release-now | --release-status | --budgets] [--help]
@@ -2706,6 +2707,7 @@ const refusedVerdict = (refusal, busy) => {
 const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null, running }) => {
   const labels = ticket.labels
   const stop = (reason) => ({ reason })
+  if (env.stateDir && isQueuePaused(readWorkQueue(env.stateDir), ticket.number)) return stop("paused in the work queue")
   const repoLabels = labels.filter((label) => label.startsWith("repo:"))
   if (repoLabels.length !== 1) return stop("needs exactly one repo label")
   for (const label of [OWNER, PARKED, NOTICE, "needs:conversation", "owner-work"]) if (labels.includes(label)) return stop(`carries ${label}`)
@@ -2826,7 +2828,8 @@ const ownerWorkNotices = async (env, mem, tickets) => {
 const admit = async (env, mem, tickets, states, { running, room, full, skip = new Set(), claudeRoom = Infinity }) => {
   const decisions = new Map()
   const chosen = []
-  for (const ticket of rankTickets(tickets)) {
+  const workQueue = env.stateDir ? readWorkQueue(env.stateDir) : null
+  for (const ticket of rankWithQueue(tickets, workQueue, rankTickets)) {
     if (skip.has(ticket.number)) continue
     const verdict = await ticketVerdict(env, mem, states, tickets, ticket, { settled: chosen.length >= room ? full : null, running })
     if (verdict.reason) {
