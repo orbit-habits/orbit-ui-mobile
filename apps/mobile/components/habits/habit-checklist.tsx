@@ -44,8 +44,8 @@ interface HabitChecklistProps {
 
 type AppTokens = ReturnType<typeof createTokensV2>
 
-/** The narrowest row that keeps 110 dp for the name next to the move column, the check, two actions and four gaps. */
-const INLINE_ROW_MIN = TOUCH_TARGET_MIN * 3 + 26 + SPACING.s8 * 4 + 110
+const ITEM_NAME_MIN_WIDTH = 110
+const INLINE_ROW_MIN = TOUCH_TARGET_MIN * 3 + 26 + SPACING.s8 * 4 + ITEM_NAME_MIN_WIDTH
 
 interface EditableChecklistItemProps {
   text: string
