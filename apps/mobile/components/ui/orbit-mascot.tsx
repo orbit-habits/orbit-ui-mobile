@@ -12,13 +12,12 @@ import {
   orbitMascotSizeFor,
   orbitOutlineCutout,
   orbitRingTurnProgress,
-  orbitSmallFaceFrame,
+  orbitSmallFaceMatrices,
   resolveOrbitShownState,
   type OrbitEyeShape,
   type OrbitLiveRole,
   type OrbitMascotProps,
   type OrbitMascotSmallSize,
-  type OrbitSmallFaceFrame,
 } from '@orbit/shared/contracts/brand'
 import { mascotMotion } from '@orbit/shared/theme'
 import {
@@ -136,16 +135,24 @@ function useRingTurn(turnKey: string | number | undefined, enabled: boolean): nu
 function useOrbitReadClock(reading: boolean) {
   const motionAllowed = useOrbitReadMotionAllowed()
   const running = reading && motionAllowed
-  const [clock, setClock] = useState(0)
-  const [wasRunning, setWasRunning] = useState(running)
-  if (wasRunning !== running) {
-    setWasRunning(running)
-    setClock(0)
-  }
+  const clock = useSharedValue(0)
 
-  useEffect(() => (running ? runOrbitReadClock(globalThis, setClock) : undefined), [running])
+  useEffect(() => {
+    if (!running) return undefined
+    let drawn = 0
+    clock.value = 0
+    const stop = runOrbitReadClock(globalThis, (time) => {
+      if (time === drawn) return
+      drawn = time
+      clock.value = time
+    })
+    return () => {
+      stop()
+      clock.value = 0
+    }
+  }, [running, clock])
 
-  return { clock: running ? clock : 0, running }
+  return { clock, running }
 }
 
 interface Palette {
@@ -160,12 +167,12 @@ function Eye({ shape, palette, rest, blink }: Readonly<{ shape: OrbitEyeShape; p
   return <Path d={shape.d} fill="none" stroke={palette.eye} strokeWidth={shape.width} strokeLinecap="round" />
 }
 
-function Planet({ viewBox, outline, outlineTransform, outlineProps, clipId, children }: Readonly<{ viewBox: string; outline: string; outlineTransform?: string; outlineProps?: AnimatedPropsOf; clipId: string; children: ReactNode }>) {
+function Planet({ viewBox, outline, outlineProps, clipId, children }: Readonly<{ viewBox: string; outline: string; outlineProps?: AnimatedPropsOf; clipId: string; children: ReactNode }>) {
   return (
     <>
       <Defs>
         <ClipPath id={clipId}>
-          <AnimatedPath d={orbitOutlineCutout(viewBox, outline)} transform={outlineTransform} clipRule="evenodd" animatedProps={outlineProps} />
+          <AnimatedPath d={orbitOutlineCutout(viewBox, outline)} clipRule="evenodd" animatedProps={outlineProps} />
         </ClipPath>
       </Defs>
       <G clipPath={`url(#${clipId})`} clipRule="evenodd">
@@ -229,22 +236,34 @@ function Rig({ state, time, turn, running, palette, clipId, eyeOffset }: Readonl
   )
 }
 
-function SmallFace({ size, palette, clipId, motion }: Readonly<{ size: OrbitMascotSmallSize; palette: Palette; clipId: string; motion?: OrbitSmallFaceFrame }>) {
+interface SmallFaceProps {
+  readonly size: OrbitMascotSmallSize
+  readonly palette: Palette
+  readonly clipId: string
+  readonly time: SharedValue<number>
+  readonly reading: boolean
+}
+
+function SmallFace({ size, palette, clipId, time, reading }: Readonly<SmallFaceProps>) {
   const face = ORBIT_SMALL_FACES[size]
-  const moon = <Path d={face.moon} transform={motion?.moon} fill={palette.moon} data-part="moon" />
-  const moonFront = motion?.moonFront ?? true
+  const motion = useDerivedValue(() => orbitSmallFaceMatrices(time.value, size, mascotMotion))
+  const ring = useAnimatedProps(() => ({ matrix: [...motion.value.ring] }))
+  const moonBehind = useAnimatedProps(() => ({ matrix: [...motion.value.moon], opacity: motion.value.moonFront ? 0 : 1 }))
+  const moonAhead = useAnimatedProps(() => ({ matrix: [...motion.value.moon], opacity: motion.value.moonFront ? 1 : 0 }))
+  const eyes = useAnimatedProps(() => ({ matrix: [...motion.value.eyes] }))
+  const live = (props: AnimatedPropsOf) => (reading ? props : undefined)
   return (
     <>
-      <Path d={face.ringBack} transform={motion?.ring} fill="currentColor" />
-      {moonFront ? null : moon}
-      <Planet viewBox={face.viewBox} outline={face.ringOutline} outlineTransform={motion?.ring} clipId={clipId}>
+      <AnimatedPath d={face.ringBack} fill="currentColor" animatedProps={live(ring)} />
+      {reading ? <AnimatedPath d={face.moon} fill={palette.moon} opacity={0} data-part="moon" animatedProps={moonBehind} /> : null}
+      <Planet viewBox={face.viewBox} outline={face.ringOutline} outlineProps={live(ring)} clipId={clipId}>
         <Path d={face.planet} fill="currentColor" />
         {face.eyes.map((eye) => (
-          <Path key={eye} d={eye} transform={motion?.eyes} fill={palette.eye} data-part="eye" />
+          <AnimatedPath key={eye} d={eye} fill={palette.eye} data-part="eye" animatedProps={live(eyes)} />
         ))}
       </Planet>
-      <Path d={face.ringFront} transform={motion?.ring} fill="currentColor" />
-      {moonFront ? moon : null}
+      <AnimatedPath d={face.ringFront} fill="currentColor" animatedProps={live(ring)} />
+      <AnimatedPath d={face.moon} fill={palette.moon} data-part="moon" animatedProps={live(moonAhead)} />
     </>
   )
 }
@@ -275,7 +294,6 @@ function OrbitMascotDrawing({ size, state = 'parado', still = false, reading = f
   const reducedMotion = usePrefersReducedMotion()
   const turn = useRingTurn(turnKey, !small && !still && !reducedMotion)
   const read = useOrbitReadClock(small && reading)
-  const smallMotion = small && read.running ? orbitSmallFaceFrame(read.clock, size, mascotMotion) : undefined
   const running = looping || read.running
   const palette = paletteFrom(tokens)
   const eyeOffset = orbitEyeOffset(lookAt, reducedMotion || still)
@@ -297,7 +315,7 @@ function OrbitMascotDrawing({ size, state = 'parado', still = false, reading = f
       data-orbit-turn={turn > 0 ? 'turning' : 'rest'}
     >
       {small ? (
-        <SmallFace size={size} palette={palette} clipId={clipId} motion={smallMotion} />
+        <SmallFace size={size} palette={palette} clipId={clipId} time={read.clock} reading={read.running} />
       ) : (
         <Rig state={state} time={clock} turn={turn} running={looping} palette={palette} clipId={clipId} eyeOffset={eyeOffset} />
       )}

@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import { Profiler, type ReactElement } from 'react'
 import React from 'react'
 import { AccessibilityInfo, StyleSheet } from 'react-native'
 import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query'
@@ -84,10 +84,16 @@ function press(tree: TestTree) {
   return settled(() => { (action(tree).props.onPress as () => void)() })
 }
 
+function drawn(node: TestNode): Readonly<Record<string, unknown>> {
+  return { ...node.props, ...(node.props.animatedProps as object | undefined) }
+}
+
 function faceOf(tree: TestTree) {
   const svg = action(tree).findAll((node) => typeof node.type === 'string' && node.props.testID === 'orbit-mascot')[0]!
-  const part = (name: string) => svg.findAll((node) => typeof node.type === 'string' && node.props['data-part'] === name)[0]!.props.transform ?? null
-  return { loop: svg.props['data-orbit-loop'], moon: part('moon'), eyes: part('eye') }
+  const moons = svg.findAll((node) => typeof node.type === 'string' && node.props['data-part'] === 'moon')
+  const visibleMoon = moons.find((node) => drawn(node).opacity !== 0) ?? moons[0]!
+  const eye = svg.findAll((node) => typeof node.type === 'string' && node.props['data-part'] === 'eye')[0]!
+  return { loop: svg.props['data-orbit-loop'], moon: drawn(visibleMoon).matrix ?? drawn(visibleMoon).transform ?? null, eyes: drawn(eye).matrix ?? drawn(eye).transform ?? null }
 }
 
 function skeletonIn(tree: TestTree) {
@@ -137,10 +143,10 @@ describe('the Orbit of the fill icon button on Android', () => {
     expect(faceOf(tree).loop).toBe('running')
     TestRenderer.act(() => { vi.advanceTimersByTime(200) })
     const moving = faceOf(tree)
-    expect(moving.moon).toMatch(/^matrix\(1 0 0 1 /)
-    expect(moving.moon).not.toBe('matrix(1 0 0 1 0 0)')
+    expect(moving.moon).toEqual([1, 0, 0, 1, expect.any(Number), expect.any(Number)])
+    expect(moving.moon).not.toEqual([1, 0, 0, 1, 0, 0])
     TestRenderer.act(() => { vi.advanceTimersByTime(200) })
-    expect(faceOf(tree).moon).not.toBe(moving.moon)
+    expect(faceOf(tree).moon).not.toEqual(moving.moon)
     await settled(finish)
     expect(action(tree).props.accessibilityState).toMatchObject({ busy: false })
     expect(faceOf(tree)).toEqual({ loop: 'still', moon: null, eyes: null })
@@ -167,7 +173,36 @@ describe('the Orbit of the fill icon button on Android', () => {
     TestRenderer.act(() => { vi.advanceTimersByTime(400) })
     await settled(() => settle.resolve('🏃'))
     await press(tree)
-    expect(faceOf(tree)).toEqual({ loop: 'running', moon: 'matrix(1 0 0 1 0 0)', eyes: 'matrix(1 0 0 1 0 0)' })
+    expect(faceOf(tree)).toEqual({ loop: 'running', moon: [1, 0, 0, 1, 0, 0], eyes: [1, 0, 0, 1, 0, 0] })
+  })
+
+  it('renders a reading small Orbit 0 times in a second of animation frames at 120 Hz, and animates only native matrices', () => {
+    vi.stubGlobal('requestAnimationFrame', (callback: (timestamp: number) => void) => setTimeout(() => callback(performance.now()), 8))
+    vi.stubGlobal('cancelAnimationFrame', (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle))
+    const renders = vi.fn()
+    const tree = render(<Profiler id="read" onRender={renders}><OrbitMascot size={16} reading /></Profiler>)
+    const moons = () => tree.root.findAll((node) => typeof node.type === 'string' && node.props['data-part'] === 'moon')
+    const moonMatrix = () => JSON.stringify(drawn(moons().find((node) => drawn(node).opacity !== 0) ?? moons()[0]!).matrix)
+    const rest = moonMatrix()
+    renders.mockClear()
+    const layers = new Set<number>()
+    for (let frame = 0; frame < 125; frame += 1) {
+      TestRenderer.act(() => { vi.advanceTimersByTime(8) })
+      const visible = moons().map((node, index) => (drawn(node).opacity === 0 ? -1 : index)).filter((index) => index >= 0)
+      expect(visible).toHaveLength(1)
+      layers.add(visible[0]!)
+      for (const node of tree.root.findAll((entry) => typeof entry.type === 'string' && entry.props.animatedProps !== undefined)) {
+        const props = node.props.animatedProps as Readonly<Record<string, unknown>>
+        expect(props).not.toHaveProperty('transform')
+        expect(props.matrix).toHaveLength(6)
+        expect((props.matrix as number[]).every(Number.isFinite)).toBe(true)
+      }
+    }
+    expect(renders).not.toHaveBeenCalled()
+    expect(moonMatrix()).not.toBe(rest)
+    expect(layers.size).toBe(2)
+    TestRenderer.act(() => { for (const entry of mounted.splice(0)) entry.unmount() })
+    vi.unstubAllGlobals()
   })
 })
 
