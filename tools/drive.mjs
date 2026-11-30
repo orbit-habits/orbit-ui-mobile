@@ -32,6 +32,7 @@ import { highestTotal, ownerParts, parseReplanAnswer, partOf, partProblem, rende
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
 import { worktreeStatus } from "./lib/worker-gate-hook.mjs"
 import { SAMPLES_KEPT, budgetLine, budgetResult, judge, mergeSamples, slowDetail } from "./lib/stage-budgets.mjs"
+import { REWRITE_TIMEOUT_MS, rewriteArguments, toPortuguese } from "./lib/notice-text.mjs"
 import { sendTelegram } from "./lib/telegram.mjs"
 import * as workerApi from "./lib/worker.mjs"
 
@@ -78,7 +79,8 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
 
   A notification goes to the owner's phone through the Telegram Bot API, with the Keychain items telegram-bot-token and
   telegram-chat-id. With one of them missing it is a macOS notification. When Telegram refuses one, it shows on the Mac
-  and each later tick sends it to the phone again. The same item, head and cause is told once.
+  and each later tick sends it to the phone again. The same item, head and cause is told once. Each notice is in Brazilian
+  Portuguese: one claude -p call on claude-sonnet-5-5 rewrites it, and a failed call sends the Portuguese frame of the driver.
 
   (no flag)   run the loop: one tick each 120 seconds until stopped. At the end of a tick with no worker running, the driver
               checks out a newer driver commit of origin/main in its own worktree and exits 0, so launchd starts the new version.
@@ -553,7 +555,12 @@ const cut = (text, limit) => {
   return line.length <= limit ? line : `${line.slice(0, limit - 3).toWellFormed()}...`
 }
 
-const clock = (ms) => `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`
+/** A time for the owner: BRT first, then UTC in parentheses. */
+const clock = (ms) => {
+  const utc = new Date(ms).toISOString().slice(0, 16).replace("T", " ")
+  const brt = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms))
+  return `${brt} BRT (${utc} UTC)`
+}
 
 /** The keys of the notices that went out (`sent`), and the texts that Telegram did not take yet (`pending`). */
 const readNotices = (stateDir) => {
@@ -591,14 +598,17 @@ const deliver = async (env, text) => {
 
 /**
  * Sends one notice at once. `key` names the item, the head and
- * the cause, and one key goes out once. A notice that Telegram does not take shows on the Mac and waits for a later tick.
+ * the cause, and one key goes out once. The text goes out in Portuguese: the rewrite of `env.rewriteNotice`, or the driver frame
+ * when the rewrite fails. A notice that Telegram does not take shows on the Mac and waits for a later tick.
  */
 const say = async (env, { key = null, lines, link = null }) => {
-  const text = [...lines, link].filter(Boolean).join("\n")
-  const known = readNotices(env.stateDir)
-  if (key !== null && known.sent.includes(key)) return
+  if (key !== null && readNotices(env.stateDir).sent.includes(key)) return
+  const frame = [...lines, link].filter(Boolean).join("\n")
+  const text = (await toPortuguese(frame, { rewrite: env.rewriteNotice })) ?? frame
   const taken = await deliver(env, text)
   if (!taken) await env.osascript(text)
+  // The rewrite takes seconds, so the file is read again before the write.
+  const known = readNotices(env.stateDir)
   writeNotices(env.stateDir, { ...known, sent: key === null ? known.sent : withKey(known.sent, key), pending: taken ? known.pending : [...known.pending, text].slice(-NOTICE_PENDING_KEPT) })
 }
 
@@ -750,7 +760,7 @@ const needsOwner = async (env, mem, { ticket, reason }) => {
   await env.github.comment("tickets", ticket.number, body)
   ticket.comments.push({ kind: "needs-owner", body, createdAt: new Date(env.now()).toISOString() })
   const link = issueLink(env, ticket.number)
-  await say(env, { key: `needs-owner ${item} ${reason}`, lines: [`Orbit needs you: ${cut(ticket.title || item, TITLE_LIMIT)}`, cut(reason, DETAIL_LIMIT)], link })
+  await say(env, { key: `needs-owner ${item} ${reason}`, lines: [`⚠️ O Orbit precisa de você: ${cut(ticket.title || item, TITLE_LIMIT)}`, cut(reason, DETAIL_LIMIT)], link })
 }
 
 const PACE_FILE = "pace.json"
@@ -802,7 +812,7 @@ const pauseIssue = (tickets) => tickets.find((ticket) => ticket.title === PAUSE_
 const pauseDriver = async (env, mem, tickets, { source, message, reset, account = mem.account?.key ?? null }) => {
   log(env, "driver", "pause", `${source}: ${message}`)
   if (env.dryRun || pauseIssue(tickets)) return
-  const created = await openProblem(env, { title: PAUSE_TITLE, body: `${source} stopped.\n\nMessage: ${message}\n\nReset time named by the message: ${reset ?? "none named"}${account === null ? "" : `\n\nAccount: ${account}`}`, notice: { lines: ["Orbit starts no new work after a usage limit or a sign-in failure.", cut(message, DETAIL_LIMIT)] } })
+  const created = await openProblem(env, { title: PAUSE_TITLE, body: `${source} stopped.\n\nMessage: ${message}\n\nReset time named by the message: ${reset ?? "none named"}${account === null ? "" : `\n\nAccount: ${account}`}`, notice: { lines: ["⏸️ O Orbit parou de começar trabalho novo: bateu um limite de uso ou o login falhou.", cut(message, DETAIL_LIMIT)] } })
   tickets.push({ number: created.number, title: PAUSE_TITLE, labels: [OWNER], comments: [], blockedBy: [], body: account === null ? "" : `Account: ${account}` })
 }
 
@@ -906,7 +916,7 @@ const stopAccount = async (env, mem, name, until, source) => {
   state.stoppedUntil = until
   savePace(env, mem)
   log(env, "account", `${name}-stopped`, `${source}, no worker starts on account ${state.account.key} until ${new Date(until).toISOString()}`)
-  if (!told) await say(env, { lines: [`Orbit starts no new work on the ${name} account until ${clock(until)}.`, `Cause: ${source}.`] })
+  if (!told) await say(env, { lines: [`⏸️ O Orbit não começa trabalho novo na conta ${name} até ${clock(until)}.`, `Motivo: ${source}.`] })
 }
 
 /**
@@ -919,7 +929,7 @@ const trackAccount = async (env, mem, tickets, status) => {
   if (status.loggedIn !== true) {
     log(env, "account", "logged-out", "no worker starts")
     if (!env.dryRun && loginIssue === null) {
-      const created = await openProblem(env, { title: LOGIN_TITLE, body: "The default Claude login is signed out. Run claude auth login, then the driver starts workers again.", notice: { key: "login", lines: ["Orbit starts no new work: Claude is signed out on the Mac.", "Run claude auth login to start work again."] } })
+      const created = await openProblem(env, { title: LOGIN_TITLE, body: "The default Claude login is signed out. Run claude auth login, then the driver starts workers again.", notice: { key: "login", lines: ["⚠️ O Orbit parou: o Claude está deslogado no Mac.", "Para voltar, rode claude auth login no Mac."] } })
       tickets.push({ number: created.number, title: LOGIN_TITLE, labels: [OWNER], comments: [], blockedBy: [], body: "" })
     }
     return { ok: false, reason: "Claude is not logged in" }
@@ -945,7 +955,7 @@ const runProbe = async (env, mem, tickets, name = MAIN) => {
   const reading = await env.worker.probe({ invocation: await env.invocation(undefined, name, null, row?.model ?? undefined, runnerOfAccount(mem, name), undefined, row) })
   if (reading === null) {
     log(env, "pace", "probe-failed", `${name} account: no rate limit event, so the account runs 1 worker and probes again after 1 hour`)
-    if (!env.dryRun) await say(env, { key: `probe ${name}`, lines: [`Orbit cannot read the weekly usage of the ${name} account.`, "It runs 1 worker and checks again in 1 hour."] })
+    if (!env.dryRun) await say(env, { key: `probe ${name}`, lines: [`⚠️ O Orbit não consegue ler o uso semanal da conta ${name}.`, "Enquanto isso, ele roda 1 worker e confere de novo em 1 hora."] })
     return null
   }
   setReading(env, mem, { utilization: reading.utilization, resetsAt: reading.resetsAt, at: takenAt, account: state.account?.key ?? null }, name)
@@ -1488,7 +1498,7 @@ const endFinding = async (env, finding, result) => {
   const cause = result.killReason ?? (result.exitCode === 0 ? "the run filed no ticket" : `exit ${result.exitCode ?? result.spawnError ?? "none"}`)
   if (tries < FINDING_TRIES) return log(env, "finding", "retry", `${finding.key}: ${cause}`)
   dropFinding(env, finding.key)
-  await openProblem(env, { title: `The driver could not file a finding: ${cut(finding.key, 80)}`, body: `Two \`/ticket --auto\` runs filed no ticket for ${findingLine(finding.key)}. Last cause: ${cause}.\n\nTitle: ${finding.title}\n\n${finding.body}`, notice: { key: `finding ${finding.key}`, lines: ["The Orbit driver could not file a finding.", cut(finding.key, DETAIL_LIMIT)] } })
+  await openProblem(env, { title: `The driver could not file a finding: ${cut(finding.key, 80)}`, body: `Two \`/ticket --auto\` runs filed no ticket for ${findingLine(finding.key)}. Last cause: ${cause}.\n\nTitle: ${finding.title}\n\n${finding.body}`, notice: { key: `finding ${finding.key}`, lines: ["⚠️ O driver do Orbit não conseguiu abrir o ticket de um achado.", cut(finding.key, DETAIL_LIMIT)] } })
 }
 
 /**
@@ -2032,7 +2042,7 @@ const holdUnprepared = async (env, mem, { repoKey, ticket, branch }, error) => {
   const reason = `the worktree of ${branch} was not prepared: ${oneLine(error.message)}`
   mem.unprepared.set(key, { until: env.now() + PREPARE_RETRY_MS })
   log(env, `ticket#${ticket.number}`, "worktree-failed", reason)
-  await say(env, { key, lines: [`Orbit cannot start work: ${cut(ticket.title, TITLE_LIMIT)}`, `Git could not prepare the worktree for ${branch}. The driver tries again after ${PREPARE_RETRY_MS / 60000} minutes.`, cut(error.message, DETAIL_LIMIT)], link: issueLink(env, ticket.number) })
+  await say(env, { key, lines: [`⚠️ O Orbit não consegue começar: ${cut(ticket.title, TITLE_LIMIT)}`, `O Git não preparou a worktree de ${branch}. O driver tenta de novo em ${PREPARE_RETRY_MS / 60000} minutos.`, cut(error.message, DETAIL_LIMIT)], link: issueLink(env, ticket.number) })
   return reason
 }
 
@@ -2051,7 +2061,7 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const extra = kind === "build" || kind === "build part" ? withReplanNotes(ticket, order.extra ?? "") : order.extra ?? ""
   const token = await env.worker.readWorkerToken()
   if (token === null) {
-    await say(env, { key: "worker-token", lines: ["Orbit cannot start work.", "The Keychain item orbit-worker-github-token is missing on the Mac."] })
+    await say(env, { key: "worker-token", lines: ["⚠️ O Orbit não consegue começar trabalho.", "Falta o item orbit-worker-github-token no Keychain do Mac."] })
     log(env, `ticket#${ticket.number}`, "refused", "no worker token in the Keychain")
     return "no worker token in the Keychain"
   }
@@ -2720,7 +2730,7 @@ const closeFinished = async (env, mem, ticket, merged) => {
   if (env.dryRun) return
   await env.github.comment("tickets", ticket.number, marked("close", `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} merged with Remaining: none.`))
   await env.github.closeTicket(ticket.number)
-  await say(env, { key: `ticket#${ticket.number} finished`, lines: [`Orbit finished: ${cut(ticket.title, TITLE_LIMIT)}`, "Its last pull request is merged."], link: issueLink(env, ticket.number) })
+  await say(env, { key: `ticket#${ticket.number} finished`, lines: [`✅ O Orbit terminou: ${cut(ticket.title, TITLE_LIMIT)}`, "O último pull request foi mergeado."], link: issueLink(env, ticket.number) })
   mem.merged.delete(ticket.number)
   await removeWorktrees(env, ticket.repoKey, merged.map((pull) => pull.headRefName))
 }
@@ -2753,7 +2763,7 @@ const ownerWorkNotices = async (env, mem, tickets) => {
     log(env, `ticket#${ticket.number}`, "notice", "owner-work with every blocker closed")
     if (env.dryRun) continue
     await env.github.comment("tickets", ticket.number, marked("notice", "Every blocker of this owner-work ticket is closed. It is ready for your session."))
-    await say(env, { key: `ticket#${ticket.number} ready`, lines: [`Orbit has work ready for your session: ${cut(ticket.title, TITLE_LIMIT)}`], link: issueLink(env, ticket.number) })
+    await say(env, { key: `ticket#${ticket.number} ready`, lines: [`⚠️ Tem trabalho pronto para uma sessão sua: ${cut(ticket.title, TITLE_LIMIT)}`], link: issueLink(env, ticket.number) })
   }
 }
 
@@ -2877,7 +2887,7 @@ const syncStop = async (env, tickets, pace) => {
     log(env, "driver", "stop", `weekly usage ${pace.utilization.toFixed(3)} of the main account is at 90%`)
     if (env.dryRun || issue !== null) return
     const message = `Weekly usage of the main account reached 90% (${pace.utilization.toFixed(3)}, resets ${new Date(pace.resetsAt * 1000).toISOString()}). The main account starts no worker and Pullfrog posts no request. Tell the owner session to continue over 90%.`
-    const created = await openProblem(env, { title: STOP_TITLE, body: message, notice: { key: "weekly-stop", lines: ["Orbit starts no new work on the main account: it used 90% of its week.", `Reviews wait until ${clock(pace.resetsAt * 1000)}. Run /over-limit to continue now.`] } })
+    const created = await openProblem(env, { title: STOP_TITLE, body: message, notice: { key: "weekly-stop", lines: ["⏸️ O Orbit não começa trabalho novo na conta principal: ela usou 90% da semana.", `As revisões esperam até ${clock(pace.resetsAt * 1000)}. Para seguir agora, rode /over-limit.`] } })
     tickets.push({ number: created.number, title: STOP_TITLE, labels: [OWNER], comments: [], blockedBy: [], body: message })
     return
   }
@@ -3327,7 +3337,7 @@ const shortSha = (sha) => sha.slice(0, 9)
 const releaseTickets = (env) => ({
   bug: async ({ title, body, repoKey }) => {
     const created = await env.github.createTicket({ title, body, labels: [`repo:${repoKey}`, "Bug"] })
-    await say(env, { key: `issue ${created.number}`, lines: ["An Orbit release stopped.", cut(title, DETAIL_LIMIT)], link: issueLink(env, created.number) })
+    await say(env, { key: `issue ${created.number}`, lines: ["⚠️ Uma release do Orbit parou.", cut(title, DETAIL_LIMIT)], link: issueLink(env, created.number) })
     return created.number
   },
   hold: async ({ title, reason }) => {
@@ -3335,7 +3345,7 @@ const releaseTickets = (env) => ({
     const known = open.find((ticket) => ticket.title === title)
     if (known) return known.number
     const created = await openBug(env, { title, body: reason })
-    await say(env, { key: `issue ${created.number}`, lines: ["An Orbit release step is on hold.", cut(reason, DETAIL_LIMIT)], link: issueLink(env, created.number) })
+    await say(env, { key: `issue ${created.number}`, lines: ["⚠️ Um passo de release do Orbit está esperando.", cut(reason, DETAIL_LIMIT)], link: issueLink(env, created.number) })
     return created.number
   },
 })
@@ -3392,7 +3402,7 @@ const reportRollback = async (env, { failedSha, previousSha, error, reason }) =>
   log(env, "driver", "rollback", `from ${shortSha(failedSha)} to ${shortSha(previousSha)}: ${error}`)
   const title = `Driver rolled back to ${shortSha(previousSha)}`
   try {
-    await openBug(env, { title, body: `The driver went back from ${failedSha} to ${previousSha}. ${reason}\n\nLast error: ${error}\n\nThe driver does not switch to ${failedSha} again. A later commit of main that changes the driver is tried.`, notice: { key: `rollback ${failedSha}`, lines: ["The Orbit driver went back to its previous version because the new one failed.", cut(error, DETAIL_LIMIT)] } })
+    await openBug(env, { title, body: `The driver went back from ${failedSha} to ${previousSha}. ${reason}\n\nLast error: ${error}\n\nThe driver does not switch to ${failedSha} again. A later commit of main that changes the driver is tried.`, notice: { key: `rollback ${failedSha}`, lines: ["⚠️ O driver do Orbit voltou para a versão anterior, porque a nova falhou.", cut(error, DETAIL_LIMIT)] } })
   } catch (reportError) {
     log(env, "driver", "rollback-report-failed", reportError.message)
   }
@@ -3464,7 +3474,7 @@ export const recordStart = async (env, tickets = []) => {
     forget(env, "restart")
     return false
   }
-  if (!tickets.some((ticket) => ticket.title === RESTART_TITLE)) await openBug(env, { title: RESTART_TITLE, body: "The driver started three times in ten minutes. Read ~/Library/Logs/brain-automations/orbit-drive.log.", notice: { key: "restart", lines: ["The Orbit driver restarted three times in ten minutes."] } })
+  if (!tickets.some((ticket) => ticket.title === RESTART_TITLE)) await openBug(env, { title: RESTART_TITLE, body: "The driver started three times in ten minutes. Read ~/Library/Logs/brain-automations/orbit-drive.log.", notice: { key: "restart", lines: ["⚠️ O driver do Orbit reiniciou três vezes em dez minutos."] } })
   return true
 }
 
@@ -3549,6 +3559,8 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     gh: (args) => runText("gh", args, { maxBuffer: 64 * 1024 * 1024 }),
     fetch: globalThis.fetch,
     osascript: async (message) => { await runBounded("osascript", ["-e", `display notification ${JSON.stringify(message)} with title "Orbit driver"`], { timeoutMs: 15 * 1000 }) },
+    // The notice rewrite runs in the state directory, so no project file of a repository reaches it.
+    rewriteNotice: async (text) => { const result = await runBounded("claude", rewriteArguments(), { cwd: stateDir, input: text, timeoutMs: REWRITE_TIMEOUT_MS }); return result.status === 0 ? result.stdout : null },
     keychain: async (service) => { const result = await runBounded("security", ["find-generic-password", "-s", service, "-w"], { timeoutMs: 15 * 1000 }); return result.status === 0 && result.stdout.trim() !== "" ? result.stdout.trim() : null },
     fetchJson: async (url, { headers }) => { const response = await fetch(url, { headers }); if (!response.ok) throw new Error(`${url} returned ${response.status}`); return { body: await response.json(), link: response.headers.get("link") } },
     snapshot: () => workerApi.readSnapshot(join(home, ".claude", "usage-snapshot.json")),
