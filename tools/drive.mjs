@@ -34,7 +34,7 @@ import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/releas
 import { worktreeStatus } from "./lib/worker-gate-hook.mjs"
 import { PULLFROG_DAYS, SAMPLES_KEPT, budgetLine, budgetResult, judge, mergeSamples, pullfrogLine, pullfrogVerdict, slowDetail } from "./lib/stage-budgets.mjs"
 import { REWRITE_TIMEOUT_MS, questionArguments, rewriteArguments, toPortuguese } from "./lib/notice-text.mjs"
-import { QUESTION_OPTIONS, STEP_OPTIONS, answerOf, closeEntry, firstWords, noticeEntry, questionEntry, questionId, recordSeams, reportOf, toQuestion, withOwnerDecision } from "./lib/hq-record.mjs"
+import { QUESTION_OPTIONS, STEP_OPTIONS, answerOf, closeEntry, firstWords, noticeEntry, questionEntry, questionId, questionsRunSummary, recordSeams, reportOf, toQuestion, withOwnerDecision } from "./lib/hq-record.mjs"
 import * as workerApi from "./lib/worker.mjs"
 
 const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --runner-check [gemini] | --reviewer-token | --preflight | --release-now | --release-status | --budgets] [--help]
@@ -123,6 +123,7 @@ const TICK_MS = 120 * 1000
 const FAILED_TICKS_BEFORE_BACKOFF = 3
 const BACKOFF_MS = 10 * 60 * 1000
 const HOUR_MS = 60 * 60 * 1000
+const QUESTIONS_EVERY_MS = 2 * HOUR_MS
 const WEEK_MS = 7 * 24 * HOUR_MS
 const HARNESS_REVIEW_EVERY_MS = 24 * HOUR_MS
 const WEEKLY_CAP = 0.9
@@ -642,11 +643,13 @@ const ask = async (env, { ticket, report, link }) => {
   writeNotices(env.stateDir, { ...after, asked: [...after.asked.filter((entry) => entry.id !== id), waiting], pending: taken ? after.pending : [...after.pending, entry].slice(-NOTICE_PENDING_KEPT) })
 }
 
-/** The newest `needs-owner` report of a held ticket that the owner has not answered, or null. */
+/** The newest `owner-question` or `needs-owner` report of a held ticket that the owner has not answered, or null. */
 const heldReportOf = (env, ticket) => {
   if (!ticket.labels.includes(OWNER)) return null
-  const newest = ticket.comments.filter((entry) => entry.kind === "needs-owner").reduce((best, entry) => (best === null || Date.parse(entry.createdAt) > Date.parse(best.createdAt) ? entry : best), null)
-  return newest === null || Date.parse(newest.createdAt) <= ownerDecisionAt(env, ticket) ? null : reportOf(bodyAfterMarker(newest), newest.createdAt)
+  const newest = ticket.comments
+    .filter((entry) => entry.kind === "needs-owner" || entry.kind === "owner-question")
+    .reduce((best, entry) => (best === null || Date.parse(entry.createdAt) >= Date.parse(best.createdAt) ? entry : best), null)
+  return newest === null || Date.parse(newest.createdAt) <= ownerDecisionAt(env, ticket) ? null : reportOf(bodyAfterMarker(newest), newest.createdAt, newest.kind)
 }
 
 /** Writes again, oldest first, each line that the record did not take. The first refusal ends the pass and moves that line to the back. */
@@ -708,10 +711,12 @@ const settleQuestions = async (env, tickets) => {
   const settled = new Set()
   for (const waiting of asked) {
     const ticket = tickets.find((entry) => entry.number === waiting.ticket)
+    const current = ticket === undefined ? null : heldReportOf(env, ticket)
     const answer = answerOf(entries, waiting.id)
     try {
       if (answer === null) {
-        const held = ticket !== undefined && ticket.labels.includes(OWNER) && ownerDecisionAt(env, ticket) <= Date.parse(waiting.at)
+        const superseded = current !== null && current.hash !== waiting.hash && Date.parse(current.at) > Date.parse(waiting.at)
+        const held = !superseded && ticket !== undefined && ticket.labels.includes(OWNER) && ownerDecisionAt(env, ticket) <= Date.parse(waiting.at)
         if (held) continue
         await env.record(closeEntry({ id: waiting.id, decision: "done", note: "Resolvido fora do Ecliptic." }))
       } else if (ticket !== undefined) {
@@ -1618,7 +1623,7 @@ const findingHeld = (env, tickets, key) => readFindings(env.stateDir).some((entr
  */
 const fileFinding = (env, tickets, { key, title, labels, body }) => {
   if (env.dryRun || findingHeld(env, tickets, key)) return false
-  writeFindings(env.stateDir, [...readFindings(env.stateDir), { key, title, labels, body, tries: 0 }])
+  writeFindings(env.stateDir, [...readFindings(env.stateDir), { key, title, labels, body, tries: 0, queuedAt: new Date(env.now()).toISOString() }])
   log(env, "finding", "queued", key)
   return true
 }
@@ -1626,10 +1631,25 @@ const fileFinding = (env, tickets, { key, title, labels, body }) => {
 /** The order of a finding run: the finding is the input of `/ticket --auto`. The order states the run rules, so no copy of the skill has to hold them. */
 const findingOrder = ({ key, title, labels, body }) => `${FINDING_RUN.order}\n\nThis run has no owner and no approval gate. Ask nothing and decide each choice with your recommendation. Write the lines \`Filed by: driver\` and \`${findingLine(key)}\` in each ticket body.\n\n${findingLine(key)}\nTitle: ${title}\nLabels: ${labels.join(", ")}\n\n${body}`
 
-/** The open ticket that holds the finding, or null. A closed ticket of an earlier finding holds the same key and never counts. A list read has no search lag. */
-const filedFinding = async (env, key) => {
-  const issues = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "open", "--limit", "1000", "--json", "number,body"]))
-  return issues.find((issue) => holdsFinding(issue.body, key)) ?? null
+const FINDING_TARGET = /^(?:sentry|alert) (\S+)$/
+
+/**
+ * A ticket that satisfies `finding`, or null. Any open ticket with `Finding: <key>` (or naming a Sentry short id or alert URL) counts.
+ * A closed ticket counts when it was created at or after `finding.queuedAt` (a run that finished across a driver switch), or when a
+ * non-regressed Sentry or alert finding was already fixed on another closed ticket while queued.
+ */
+const filedFinding = async (env, finding) => {
+  const { key, body = "", queuedAt } = typeof finding === "string" ? { key: finding } : finding
+  const target = FINDING_TARGET.exec(key)?.[1] ?? null
+  const regressed = /^The issue regressed after the fix of /m.test(body)
+  const matchesTarget = (issue) => target !== null && holds(`${issue.title ?? ""}\n${issue.body ?? ""}`, target)
+  const open = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "open", "--limit", "1000", "--json", "number,title,body"]))
+  const openHit = open.find((issue) => holdsFinding(issue.body, key) || matchesTarget(issue)) ?? null
+  if (openHit !== null) return openHit
+  const queuedMs = typeof queuedAt === "string" ? Date.parse(queuedAt) : Number.NaN
+  if (!Number.isFinite(queuedMs) && (target === null || regressed)) return null
+  const closed = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "closed", "--limit", "500", "--json", "number,title,body,createdAt"]))
+  return closed.find((issue) => (holdsFinding(issue.body, key) && Number.isFinite(queuedMs) && Date.parse(issue.createdAt) >= queuedMs) || (!regressed && matchesTarget(issue))) ?? null
 }
 
 const dropFinding = (env, key) => writeFindings(env.stateDir, readFindings(env.stateDir).filter((entry) => entry.key !== key))
@@ -1637,7 +1657,7 @@ const dropFinding = (env, key) => writeFindings(env.stateDir, readFindings(env.s
 /** After a finding run: a ticket with the key ends the finding. No ticket keeps it for the retry, and the second miss opens a `needs:owner` notice. */
 const endFinding = async (env, finding, result) => {
   let filed
-  try { filed = await filedFinding(env, finding.key) } catch (error) { return log(env, "finding", "unread", `${finding.key}: ${error.message}`) }
+  try { filed = await filedFinding(env, finding) } catch (error) { return log(env, "finding", "unread", `${finding.key}: ${error.message}`) }
   if (filed !== null) return dropFinding(env, finding.key)
   const tries = readFindings(env.stateDir).find((entry) => entry.key === finding.key)?.tries ?? FINDING_TRIES
   const cause = result.killReason ?? (result.exitCode === 0 ? "the run filed no ticket" : `exit ${result.exitCode ?? result.spawnError ?? "none"}`)
@@ -1654,7 +1674,7 @@ const startFinding = async (env, mem, { blocked, free, row }) => {
   if (!env.driverWorktree || blocked !== null || (free[row] ?? 0) <= 0 || runLive(env, mem, FINDING_RUN)) return
   const [next] = readFindings(env.stateDir)
   if (next === undefined) return
-  if (await filedFinding(env, next.key) !== null) return dropFinding(env, next.key)
+  if (await filedFinding(env, next) !== null) return dropFinding(env, next.key)
   writeFindings(env.stateDir, readFindings(env.stateDir).map((entry) => (entry.key === next.key ? { ...entry, tries: entry.tries + 1 } : entry)))
   free[row] -= 1
   await startRunOf(env, mem, { ...FINDING_RUN, order: findingOrder(next) }, env.worker.findingInvocation, { limits: { ...env.worker.WORKER_LIMITS, hardCeilingMs: FINDING_TIMEOUT_MS }, onExit: (result) => endFinding(env, next, result) })
@@ -3209,39 +3229,77 @@ const runLive = (env, mem, { stem, slot }) => mem[slot] !== null || pidFileOf(en
  * worktree, so a driver switch does not wait for it. It runs on the main account with the coordinator model and the owner's gh login.
  * The start goes to `<stem>.json` before the launch.
  */
-const startRunOf = async (env, mem, run, invocationOf, { limits = null, onExit = null } = {}) => {
+const startRunOf = async (env, mem, run, invocationOf, { limits = null, state = null, onExit = null } = {}) => {
   const { stem, slot, order } = run
   // The worker token cannot read the ticket repository, so the run uses the owner's gh login and never falls back to the worker token.
   const token = await env.worker.readOwnerToken({ parentEnvironment: process.env })
   if (token === null) return log(env, stem, "refused", "no owner gh login: run gh auth login")
   const invocation = invocationOf({ home: env.home, parentEnvironment: process.env, token })
   const worktree = await runWorktree(env, run)
-  const startedAt = env.now()
-  writeFileSync(join(env.stateDir, `${stem}.json`), `${JSON.stringify({ startedAt: new Date(startedAt).toISOString() })}\n`)
-  const logFile = join(env.stateDir, "logs", `${stem}-${new Date(startedAt).toISOString().replace(/[:.]/g, "-")}.log`)
+  const startedAt = new Date(env.now()).toISOString()
+  const logFile = join(env.stateDir, "logs", `${stem}-${startedAt.replace(/[:.]/g, "-")}.log`)
+  writeFileSync(join(env.stateDir, `${stem}.json`), `${JSON.stringify({ startedAt, ...(state === null ? {} : state({ startedAt, logFile })) })}\n`)
   const running = env.worker.launch({ invocation, worktree, order, logFile, pidFile: join(env.stateDir, `${stem}.pid`), ...(limits === null ? {} : { limits }) })
   log(env, stem, "launch")
   mem[slot] = running.then(async (result) => {
     log(env, stem, "exit", String(result.exitCode ?? result.spawnError ?? result.killReason ?? "none"))
     // The slot stays held until `onExit` settles the run, so no second run starts on the same finding.
-    if (onExit !== null) await onExit(result).catch((error) => log(env, stem, "error", error.message))
+    if (onExit !== null) await onExit(result, { startedAt, logFile }).catch((error) => log(env, stem, "error", error.message))
     mem[slot] = null
     mem.woken = true
     mem.wake()
   })
 }
 
+const readQuestionsState = (stateDir) => {
+  try { return JSON.parse(readFileSync(join(stateDir, `${QUESTIONS_RUN.stem}.json`), "utf8")) } catch { return null }
+}
+
+const questionsLogOf = (stateDir, startedAt) => join(stateDir, "logs", `${QUESTIONS_RUN.stem}-${String(startedAt ?? "").replace(/[:.]/g, "-")}.log`)
+
+const questionsBefore = (env, tickets) => tickets.filter((ticket) => ticket.labels.includes(OWNER)).map((ticket) => ({
+  number: ticket.number, title: ticket.title, answerAt: ownerDecisionAt(env, ticket), questionAt: newestOf(ticket.comments, "owner-question"),
+}))
+
+/** Writes the end of a `/questions --auto` run to `questions.json` and writes its Rotinas result file. */
+const endQuestionsRun = async (env, saved, exit, afterTickets = null) => {
+  const { startedAt } = saved
+  const logFile = saved.logFile ?? questionsLogOf(env.stateDir, startedAt)
+  let logText = ""
+  try { logText = readFileSync(logFile, "utf8") } catch { /* a mock run writes no log */ }
+  const after = afterTickets ?? await env.github.readTickets().catch(() => null)
+  const endedAt = new Date(env.now()).toISOString()
+  const owner = env.config.tickets.repository.split("/")[0]
+  const { state, runResult } = questionsRunSummary({ startedAt, endedAt, exit, logText, before: saved.before ?? [], after, owner, linkOf: (number) => issueLink(env, number) })
+  writeFileSync(join(env.stateDir, `${QUESTIONS_RUN.stem}.json`), `${JSON.stringify(state)}\n`)
+  await Promise.resolve(env.writeQuestionsResult?.(runResult)).catch((error) => log(env, QUESTIONS_RUN.stem, "result-error", error.message))
+  log(env, QUESTIONS_RUN.stem, "result", `${state.outcome}: ${state.answered.length} answered, ${state.sentToOwner.length} sent to owner, ${state.failed.length} failed`)
+  return state
+}
+
 /**
- * Starts one `/questions --auto` run when a held item (`heldWithNewReport`) has a `needs-owner` report newer than the start of the
- * last run, and no run is live. It stops with the main account at 90% like a worker.
- * A live pid file means a run that an earlier driver process started: the new process adopts it and starts no second one.
+ * Starts one `/questions --auto` run when a held item has a `needs-owner` report newer than the last good run, after a failed run
+ * passes its retry wait, or on its 2-hour schedule while held items remain, and no run is live. Reaps an unended run first.
  */
 const startQuestions = async (env, mem, { tickets, states, blocked }) => {
   if (!env.driverWorktree || runLive(env, mem, QUESTIONS_RUN)) return
-  const held = heldWithNewReport(env, tickets, states, readRunStart(env.stateDir, QUESTIONS_RUN))
+  let saved = readQuestionsState(env.stateDir)
+  if (saved !== null && (saved.endedAt === null || (!("endedAt" in saved) && existsSync(questionsLogOf(env.stateDir, saved.startedAt))))) {
+    saved = await endQuestionsRun(env, saved, null, tickets)
+  }
+  const startedAt = Number.isFinite(Date.parse(saved?.startedAt)) ? Date.parse(saved.startedAt) : 0
+  const failed = saved?.outcome === "error"
+  if (failed && env.now() - startedAt < PREPARE_RETRY_MS) return
+  const allHeld = heldWithNewReport(env, tickets, states, 0)
+  const scheduled = allHeld.length > 0 && startedAt > 0 && env.now() - startedAt > QUESTIONS_EVERY_MS
+  const held = scheduled ? allHeld : heldWithNewReport(env, tickets, states, failed ? 0 : startedAt)
   if (held.length === 0) return
   if (blocked !== null) return log(env, QUESTIONS_RUN.stem, "wait", `${blocked}: ${held.join(", ")}`)
-  await startRunOf(env, mem, QUESTIONS_RUN, env.worker.questionsInvocation)
+  const before = questionsBefore(env, tickets)
+  await startRunOf(env, mem, QUESTIONS_RUN, env.worker.questionsInvocation, {
+    state: ({ logFile }) => ({ logFile, before, endedAt: null }),
+    onExit: (result, meta) => endQuestionsRun(env, { ...meta, before }, result),
+  })
 }
 
 /** The open tickets and pull requests that carry `parked`. */
@@ -3708,7 +3766,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     dependencies: installDependencies,
     gh: (args) => runText("gh", args, { maxBuffer: 64 * 1024 * 1024 }),
     fetch: globalThis.fetch,
-    ...(({ write, read }) => ({ record: write, readRecord: read }))(recordSeams({ home })),
+    ...(({ write, read, writeRunResult }) => ({ record: write, readRecord: read, writeQuestionsResult: writeRunResult }))(recordSeams({ home })),
     // The notice rewrite runs in the state directory, so no project file of a repository reaches it.
     rewriteNotice: async (text) => { const result = await runBounded("claude", rewriteArguments(), { cwd: stateDir, input: text, timeoutMs: REWRITE_TIMEOUT_MS }); return result.status === 0 ? result.stdout : null },
     rewriteQuestion: async (text) => { const result = await runBounded("claude", questionArguments(), { cwd: stateDir, input: text, timeoutMs: REWRITE_TIMEOUT_MS }); return result.status === 0 ? result.stdout : null },
