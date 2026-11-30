@@ -111,16 +111,13 @@ function useOrbitLoopClock(wantsLoop: boolean, role: OrbitLiveRole, target: RefO
   return { clock, running }
 }
 
-function useRingTurn(turnKey: string | number | undefined, enabled: boolean) {
+function useRingTurn(turnKey: string | number | undefined, enabled: boolean): SharedValue<number> {
   const turn = useSharedValue(0)
-  const [seen, setSeen] = useState(turnKey)
-  const [turning, setTurning] = useState(false)
-  if (seen !== turnKey) {
-    setSeen(turnKey)
-    setTurning(enabled)
-  } else if (turning && !enabled) setTurning(false)
+  const seen = useRef(turnKey)
   useEffect(() => {
-    if (!turning) return undefined
+    if (seen.current === turnKey) return undefined
+    seen.current = turnKey
+    if (!enabled) return undefined
     let frame = 0
     let start: number | null = null
     const step = (now: number) => {
@@ -130,14 +127,12 @@ function useRingTurn(turnKey: string | number | undefined, enabled: boolean) {
       if (now - start < mascotMotion.ringTurn) frame = requestAnimationFrame(step)
     }
     frame = requestAnimationFrame(step)
-    const end = setTimeout(() => setTurning(false), mascotMotion.ringTurn)
     return () => {
       cancelAnimationFrame(frame)
-      clearTimeout(end)
       turn.value = 0
     }
-  }, [turning, seen, turn])
-  return { turn, turning }
+  }, [turnKey, enabled, turn])
+  return turn
 }
 
 function useOrbitReadClock(reading: boolean) {
@@ -302,7 +297,7 @@ function OrbitMascotDrawing({ size, state = 'parado', still = false, reading = f
   const small = isOrbitMascotSmallSize(size)
   const { clock, running: looping } = useOrbitLoopClock(!small && !still, live, svgRef)
   const reducedMotion = usePrefersReducedMotion()
-  const { turn, turning } = useRingTurn(turnKey, !small && !still && !reducedMotion)
+  const turn = useRingTurn(turnKey, !small && !still && !reducedMotion)
   const read = useOrbitReadClock(small && reading)
   const running = looping || read.running
   const palette = paletteFrom(tokens)
@@ -322,7 +317,6 @@ function OrbitMascotDrawing({ size, state = 'parado', still = false, reading = f
       data-orbit-state={small ? state : resolveOrbitShownState(state, lookAt)}
       data-orbit-face={small ? 'small' : 'rig'}
       data-orbit-loop={running ? 'running' : 'still'}
-      data-orbit-turn={turning ? 'turning' : 'rest'}
     >
       {small ? (
         <SmallFace size={size} palette={palette} clipId={clipId} time={read.clock} reading={read.running} />

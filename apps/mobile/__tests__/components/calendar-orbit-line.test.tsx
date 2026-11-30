@@ -3,6 +3,7 @@ import { AccessibilityInfo, StyleSheet, View, type StyleProp, type TextStyle } f
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
+import { mascotMotion } from '@orbit/shared/theme'
 import type { CalendarDayEntry } from '@orbit/shared/types/calendar'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { createTokensV2 } from '@/lib/theme'
@@ -145,21 +146,38 @@ describe('the Calendário Orbit line on Android', () => {
   })
 
   it('gives the mascot a new turn key on a page turn, and none under reduced motion', () => {
-    const tree = render(<CalendarOrbitLine {...props()} />)
-    TestRenderer.act(() => tree.update(<CalendarOrbitLine {...props({ currentMonth: new Date(2026, 11, 1), selectedDay: '2026-12-01', displayMonthDayMap: new Map() })} />))
-    const mascot = tree.root.findAll((node) => typeof node.type === 'function' && (node.type as { name?: string }).name === 'OrbitMascot')[0]!
-    expect(mascot.props.turnKey).toBe(1)
-    reanimatedTestState.reducedMotion = true
+    const frames: ((timestamp: number) => void)[] = []
+    vi.stubGlobal('requestAnimationFrame', (callback: (timestamp: number) => void) => frames.push(callback))
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    const step = (now: number) => { for (const callback of frames.splice(0)) callback(now) }
     const reduce = new Set<(enabled: boolean) => void>()
     const listen = (event: string, listener: (enabled: boolean) => void) => {
       if (event === 'reduceMotionChanged') reduce.add(listener)
       return { remove: () => { reduce.delete(listener) } }
     }
     const spy = vi.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation(listen as unknown as typeof AccessibilityInfo.addEventListener)
-    const still = render(<CalendarOrbitLine {...props()} />)
-    TestRenderer.act(() => { for (const listener of [...reduce]) listener(true) })
-    TestRenderer.act(() => still.update(<CalendarOrbitLine {...props({ currentMonth: new Date(2026, 11, 1), selectedDay: '2026-12-01', displayMonthDayMap: new Map() })} />))
-    expect(host(still.root, 'orbit-mascot')!.props['data-orbit-turn']).toBe('rest')
-    spy.mockRestore()
+    const eyeWiden = (root: TestNode) => ((host(root, 'orbit-mascot')!.findAll((node) => node.type === 'G' && node.props.animatedProps !== undefined)[0]!.props.animatedProps as { matrix: number[] }).matrix)[0]
+    try {
+      const tree = render(<CalendarOrbitLine {...props()} />)
+      TestRenderer.act(() => { for (const listener of [...reduce]) listener(false) })
+      frames.length = 0
+      TestRenderer.act(() => tree.update(<CalendarOrbitLine {...props({ currentMonth: new Date(2026, 11, 1), selectedDay: '2026-12-01', displayMonthDayMap: new Map() })} />))
+      const mascot = tree.root.findAll((node) => typeof node.type === 'function' && (node.type as { name?: string }).name === 'OrbitMascot')[0]!
+      expect(mascot.props.turnKey).toBe(1)
+      step(0)
+      step(mascotMotion.ringTurn / 2)
+      expect(eyeWiden(tree.root)).toBeGreaterThan(1.1)
+      reanimatedTestState.reducedMotion = true
+      const still = render(<CalendarOrbitLine {...props()} />)
+      TestRenderer.act(() => { for (const listener of [...reduce]) listener(true) })
+      frames.length = 0
+      TestRenderer.act(() => still.update(<CalendarOrbitLine {...props({ currentMonth: new Date(2026, 11, 1), selectedDay: '2026-12-01', displayMonthDayMap: new Map() })} />))
+      step(0)
+      step(mascotMotion.ringTurn / 2)
+      expect(eyeWiden(still.root)).toBe(1)
+    } finally {
+      TestRenderer.act(() => { for (const listener of [...reduce]) listener(false) })
+      spy.mockRestore()
+    }
   })
 })
