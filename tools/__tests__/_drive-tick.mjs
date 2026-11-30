@@ -64,7 +64,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
   const record = (name) => async (...args) => { calls.push([name, ...args]); return undefined }
   const states = Object.fromEntries(["ui", "api", "landing"].map((key) => [key, { repositoryKey: key, slug: `thomasluizon/${key}`, defaultBranch: "main", numbers: (pulls[key] ?? []).map((entry) => entry.number), pulls: pulls[key] ?? [] }]))
   const launched = []
-  const hq = { lines: [] }
+  const hq = { lines: [], runs: [] }
   const probed = []
   const authRunners = []
   const fetched = new Set()
@@ -141,6 +141,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
       else calls.push(["notify", entry.kind === "notice" && entry.title.endsWith("…") ? entry.text : [entry.title, entry.context, entry.text].filter(Boolean).join("\n"), entry])
     },
     readRecord: async () => structuredClone(hq.lines),
+    writeQuestionsResult: async (entry) => { hq.runs.push(structuredClone(entry)) },
     findRepositories: (path) => [path],
     dependencies: async (source, target) => { calls.push(["dependencies", source, target]); return dependencies },
     keychain: async () => null,
@@ -3369,6 +3370,28 @@ const questionsCases = async () => {
   writeFileSync(join(young.env.stateDir, "questions.pid"), `${JSON.stringify({ pid: process.pid, worktree: QUESTIONS_WORKTREE, startedAt: iso(-MINUTE) })}\n`)
   await young.run()
   same("drive: questions: an adopted run inside its ceiling is left alone", only(young.calls, "kill"), [])
+
+  // End recording, 5-hour limit retry, 2-hour schedule while held items stay open, and reaping an unended run.
+  const questionsState = (scene) => JSON.parse(readFileSync(join(scene.env.stateDir, "questions.json"), "utf8"))
+  same("drive: questions: exit writes endedAt to questions.json and one Rotinas run result", [questionsState(first).endedAt, first.hq.runs.length, first.hq.runs[0]?.routine], [iso(0), 1, "com.thomas.orbit-questions"])
+  const scheduled = scenario({ driver: {}, tickets: [heldTicket(8, -3 * 60 * MINUTE)] })
+  writeFileSync(join(scheduled.env.stateDir, "questions.json"), `${JSON.stringify({ startedAt: iso(-2 * 60 * MINUTE - MINUTE), endedAt: iso(-2 * 60 * MINUTE), outcome: "nothing" })}\n`)
+  await scheduled.run()
+  await scheduled.mem.questions
+  same("drive: questions: an open held item runs again on the 2-hour schedule even with no newer report", questionRuns(scheduled).length, 1)
+  const unended = scenario({ driver: {}, tickets: [heldTicket(8, -30 * MINUTE)] })
+  const unendedStart = iso(-20 * MINUTE)
+  const unendedLog = join(unended.env.stateDir, "logs", `questions-${unendedStart.replace(/[:.]/g, "-")}.log`)
+  writeFileSync(join(unended.env.stateDir, "questions.json"), `${JSON.stringify({ startedAt: unendedStart })}\n`)
+  writeFileSync(unendedLog, `${JSON.stringify({ type: "result", session_id: "s-5h", total_cost_usd: 0.07, is_error: true, api_error: "usage_limit_reached", result: "You've hit your 5-hour limit" })}\n`)
+  unended.env.worker.launch = (options) => {
+    unended.launched.push(options)
+    writeFileSync(options.logFile, `${JSON.stringify({ type: "result", session_id: "s-retry", total_cost_usd: 0.3, is_error: false, result: "**Queued for the owner**\n- #8: approve widget design" })}\n`)
+    return Promise.resolve({ exitCode: 0, sessionId: "s-retry" })
+  }
+  await unended.run()
+  await unended.mem.questions
+  same("drive: questions: an unended 5-hour-limit run is reaped as error and retried once the cooldown has passed", [unended.hq.runs.map((r) => r.outcome), questionRuns(unended).length, questionsState(unended).sentToOwner], [["error", "sent"], 1, ["#8"]])
 }
 
 const FINDING = { key: "flake ui Tool Tests", title: "Flaky check: Tool Tests", labels: ["repo:ui", "Bug"], body: "The check failed.", tries: 0 }
@@ -3425,6 +3448,14 @@ const findingCases = async () => {
   const noticeOnly = scenario({ tickets: [ticket(7, { labels: ["repo:ui", "Improvement", "notice"] })] })
   await noticeOnly.run()
   same("drive: finding: the launch ignores a notice issue", noticeOnly.launched.length, 0)
+  const closedAfterQueue = scenario({ driver: {}, routes: [["--state open", "[]"], ["--state closed", JSON.stringify([{ number: 71, body: "Finding: sentry ORBIT-MOBILE-V", createdAt: iso(-MINUTE) }])]] })
+  writeQueue(closedAfterQueue, [{ key: "sentry ORBIT-MOBILE-V", title: "Sentry ORBIT-MOBILE-V", labels: ["repo:ui", "Bug"], body: "Crash.", tries: 1, queuedAt: iso(-5 * MINUTE) }])
+  await closedAfterQueue.run()
+  same("drive: finding: a ticket created after queuedAt and already closed across a driver switch ends the finding", [findingRuns(closedAfterQueue).length, queued(closedAfterQueue).length, only(closedAfterQueue.calls, "createTicket").length], [0, 0, 0])
+  const sentryClosed = scenario({ driver: {}, routes: [["--state open", "[]"], ["--state closed", JSON.stringify([{ number: 72, title: "Fix ORBIT-WEB-1N", body: "Fixed.", createdAt: iso(-60 * MINUTE) }])]] })
+  writeQueue(sentryClosed, [{ key: "sentry ORBIT-WEB-1N", title: "Sentry ORBIT-WEB-1N", labels: ["repo:ui", "Bug"], body: "Trace.", tries: 1 }])
+  await sentryClosed.run()
+  same("drive: finding: a non-regressed Sentry finding already named on a closed ticket is dropped without a notice", [findingRuns(sentryClosed).length, queued(sentryClosed).length, only(sentryClosed.calls, "createTicket").length], [0, 0, 0])
 }
 
 const REVIEW_ORDER = "/ticket --auto --parked"
@@ -4265,6 +4296,10 @@ const noticeCases = async () => {
   recovered.calls.length = 0
   await recovered.run()
   same("drive: the owner's answer to a recovered question reaches the ticket body and ends the hold", [only(recovered.calls, "updateBody").map((entry) => entry[2].includes("## Owner decisions\n- 2026-11-19: Decided in Ecliptic: no. Question: Posso deixar essas duas coisas para uma segunda entrega?")), only(recovered.calls, "editLabels").map((entry) => entry[3].remove)], [[true], [[OWNER_LABEL]]])
+  const survivor = scenario({ tickets: [heldTicket([needsOwnerAt("Remaining: owner: check widget", -40 * MINUTE), comment("owner-answer", "Code merged.", -20 * MINUTE), comment("owner-question", "Approve the iPhone widget design?\nRecommended: Sim", -5 * MINUTE)])] })
+  await survivor.run()
+  const [survivorReq] = lines(survivor, "request")
+  same("drive: an owner-question comment after an earlier owner-answer becomes an Ecliptic question with Sim, Muda and Não", [lines(survivor, "request").length, survivorReq?.options.map((o) => o.label), survivorReq?.text.startsWith("Approve the iPhone widget design?")], [1, ["Sim", "Muda", "Não"], true])
 
   const keychainReads = []
   const quiet = phone({ tickets: capped() })
