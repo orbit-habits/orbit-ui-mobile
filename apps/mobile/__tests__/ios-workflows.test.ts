@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parse } from 'yaml'
@@ -57,7 +57,7 @@ describe('iOS build and release boundaries', () => {
   it('compiles native mobile pull requests on macOS without signing, bundling or launching a simulator', () => {
     const workflow = readWorkflow<'compile'>('ios-build')
     const paths = workflow.on.pull_request?.paths ?? []
-    for (const input of ['package-lock.json', 'apps/mobile/app.config.js', 'apps/mobile/plugins/**', 'apps/mobile/modules/**', 'apps/mobile/__tests__/lib/ios-widget-native.test.ts']) {
+    for (const input of ['package-lock.json', 'apps/mobile/app.config.js', 'apps/mobile/plugins/**', 'apps/mobile/modules/**', 'apps/mobile/__tests__/lib/ios-widget-native.test.ts', 'apps/mobile/__tests__/lib/ios-widget-render.test.ts']) {
       expect(paths).toContain(input)
     }
     expect(paths).not.toContain('apps/mobile/**')
@@ -73,6 +73,24 @@ describe('iOS build and release boundaries', () => {
     expect(commands).toContain('-configuration Release -sdk iphonesimulator')
     expect(workflow.jobs.compile.steps.find((step) => step.id === 'compile')?.env?.SKIP_BUNDLING).toBe('1')
     expect(workflow.jobs.compile['timeout-minutes']).toBe(40)
+  })
+
+  it('runs, triggers on and hashes every darwin-gated mobile test in the macOS compile workflow', () => {
+    const workflow = readWorkflow<'plan' | 'compile'>('ios-build')
+    const darwinTests = readdirSync(resolve('__tests__'), { encoding: 'utf8', recursive: true })
+      .map((entry) => entry.replaceAll('\\', '/'))
+      .filter((entry) => /\.test\.tsx?$/.test(entry) && /process\.platform\s*[!=]==\s*['"]darwin['"]/.test(readFileSync(resolve('__tests__', entry), 'utf8')))
+      .map((entry) => `__tests__/${entry}`)
+      .sort((left, right) => left.localeCompare(right))
+    expect(darwinTests).toEqual(['__tests__/lib/ios-widget-native.test.ts', '__tests__/lib/ios-widget-render.test.ts'])
+    const key = workflow.jobs.plan.steps.find((step) => step.id === 'key')?.run ?? ''
+    const vitestRun = workflow.jobs.compile.steps.find((step) => step.run?.includes('vitest run'))?.run ?? ''
+    for (const file of darwinTests) {
+      expect(workflow.on.pull_request?.paths).toContain(`apps/mobile/${file}`)
+      expect(workflow.on.push?.paths).toContain(`apps/mobile/${file}`)
+      expect(key).toContain(`'apps/mobile/${file}'`)
+      expect(vitestRun).toContain(file)
+    }
   })
 
   it('skips the macOS compile when a pass exists for the same native inputs', () => {
