@@ -9,6 +9,8 @@ interface ChipProps {
   leading?: ReactNode
   ariaLabel?: string
   variant?: 'default' | 'period'
+  disabled?: boolean
+  whole?: boolean
 }
 
 /** Kit pill chip: bg-elev well with a hairline ring; active fills selection-bg
@@ -20,14 +22,33 @@ export function Chip({
   leading,
   ariaLabel,
   variant = 'default',
+  disabled = false,
+  whole = false,
 }: Readonly<ChipProps>) {
+  const className = `chip${active ? ' chip-active' : ''}${variant === 'period' ? ' chip-period' : ''}${whole ? ' whitespace-normal text-center' : ''}`
+  if (!onClick && !disabled) {
+    return (
+      <span className={`${className} cursor-default`}>
+        {leading}
+        {ariaLabel ? (
+          <>
+            <span className="sr-only">{ariaLabel}</span>
+            <span aria-hidden="true">{children}</span>
+          </>
+        ) : (
+          children
+        )}
+      </span>
+    )
+  }
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       aria-label={ariaLabel}
       aria-pressed={active}
-      className={`chip${active ? ' chip-active' : ''}${variant === 'period' ? ' chip-period' : ''}`}
+      className={className}
     >
       {leading}
       {children}
