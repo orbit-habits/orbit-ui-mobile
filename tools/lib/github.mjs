@@ -10,6 +10,7 @@ import { readRequiredChecksAt } from "./github-read.mjs"
 import { ownerParts, partOf, partProblem } from "./order.mjs"
 
 const COMMAND_TIMEOUT_MS = 30000
+const PULLFROG_WEEK_TIMEOUT_MS = 120000
 const COMMAND_MAX_BUFFER = 32 * 1024 * 1024
 const PASSING_CONCLUSIONS = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"])
 /** The GitHub App of Pullfrog. Its review state already gives the verdict of each check run that it posts, so a red one is not a CI failure. */
@@ -124,10 +125,10 @@ const ADD_ITEM_MUTATION = `mutation DriveAddItem($project: ID!, $content: ID!) {
   addProjectV2ItemById(input: { projectId: $project, contentId: $content }) { item { id } }
 }`
 
-const defaultRun = async (args, { input } = {}) => {
-  const result = await runBounded(process.env.GH_BIN || "gh", args, { env: process.env, timeoutMs: COMMAND_TIMEOUT_MS, maxBuffer: COMMAND_MAX_BUFFER, input })
+const defaultRun = async (args, { input, timeoutMs = COMMAND_TIMEOUT_MS } = {}) => {
+  const result = await runBounded(process.env.GH_BIN || "gh", args, { env: process.env, timeoutMs, maxBuffer: COMMAND_MAX_BUFFER, input })
   const command = `gh ${args.join(" ")}`
-  if (result.timedOut) throw new Error(`${command} timed out after ${COMMAND_TIMEOUT_MS}ms`)
+  if (result.timedOut) throw new Error(`${command} timed out after ${timeoutMs}ms`)
   if (result.overflowed) throw new Error(`${command} exceeded ${COMMAND_MAX_BUFFER} bytes of output`)
   if (result.error || result.status !== 0) throw new Error(`${command} failed: ${(result.stderr || result.stdout || result.error?.message || `exit ${result.status}`).trim()}`)
   return result.stdout
@@ -839,6 +840,50 @@ export const pullfrogRuns = async (repositoryKey, seams = {}) => {
 export const runsNaming = (runs, prNumber) => {
   const mention = new RegExp(`#${prNumber}(?!\\d)`)
   return runs.filter((run) => mention.test(run.displayTitle))
+}
+
+const DAY_MS = 86400000
+/** GitHub returns at most 1,000 items for a search-backed list (`gh pr list --search` and `gh run list --created`). */
+const GITHUB_SEARCH_LIMIT = 1000
+/** Inclusive UTC days in one `gh run list --created` window, sized so peak daily run volume stays well below 1,000. */
+const PULLFROG_RUN_WINDOW_DAYS = 3
+
+const isoDate = (ms) => new Date(ms).toISOString().slice(0, 10)
+const utcDayStart = (ms) => Date.parse(`${isoDate(ms)}T00:00:00Z`)
+
+/**
+ * The Pullfrog cost of the pull requests of a repository that merged since `sinceIso`: their count and the runner minutes of the
+ * `pullfrog.yml` runs that name them. A run's minutes are `updatedAt` minus `startedAt`.
+ */
+export const pullfrogWeek = async (repositoryKey, sinceIso, seams = {}) => {
+  const api = bind(seams)
+  const slug = api.slugOf(repositoryKey)
+  const sinceMs = Date.parse(sinceIso)
+  const sinceDate = isoDate(sinceMs)
+  const merged = parseJson("gh pr list", await api.run(["pr", "list", "--repo", slug, "--state", "merged", "--search", `merged:>=${sinceDate}`, "--json", "number,createdAt,mergedAt", "--limit", String(GITHUB_SEARCH_LIMIT)], { timeoutMs: PULLFROG_WEEK_TIMEOUT_MS }))
+  if (merged.length >= GITHUB_SEARCH_LIMIT) throw new Error(`gh pr list for ${slug} (merged:>=${sinceDate}) reached GitHub's 1,000-result search cap`)
+  const pulls = merged.filter((pull) => Date.parse(pull.mergedAt) >= sinceMs)
+  if (pulls.length === 0) return { pulls: 0, minutes: 0 }
+  const created = pulls.map((pull) => Date.parse(pull.createdAt))
+  const toDayMs = utcDayStart(Math.max(...pulls.map((pull) => Date.parse(pull.mergedAt)), sinceMs))
+  const fromDayMs = utcDayStart(created.every(Number.isFinite) ? Math.min(...created, toDayMs) : Math.min(...created.filter(Number.isFinite), sinceMs, toDayMs))
+  const runsById = new Map()
+  for (let startMs = fromDayMs; startMs <= toDayMs; startMs += PULLFROG_RUN_WINDOW_DAYS * DAY_MS) {
+    const range = `${isoDate(startMs)}..${isoDate(Math.min(startMs + (PULLFROG_RUN_WINDOW_DAYS - 1) * DAY_MS, toDayMs))}`
+    const batch = parseJson("gh run list", await api.run(["run", "list", "--repo", slug, "--workflow", "pullfrog.yml", "--created", range, "--json", "databaseId,createdAt,startedAt,updatedAt,displayTitle", "--limit", String(GITHUB_SEARCH_LIMIT)], { timeoutMs: PULLFROG_WEEK_TIMEOUT_MS }))
+    if (batch.length >= GITHUB_SEARCH_LIMIT) throw new Error(`gh run list for ${slug} (${range}) reached GitHub's 1,000-run search cap`)
+    for (const run of batch) runsById.set(run.databaseId, run)
+  }
+  const runs = [...runsById.values()]
+  let minutes = 0
+  for (const pull of pulls) {
+    for (const run of runsNaming(runs, pull.number)) {
+      const started = Date.parse(run.startedAt)
+      const span = Date.parse(run.updatedAt) - started
+      if (Number.isFinite(started) && started > 0 && Number.isFinite(span) && span >= 0) minutes += span / 60000
+    }
+  }
+  return { pulls: pulls.length, minutes }
 }
 
 /** The newest deployment of an environment and task whose latest status is `success`, or null. */

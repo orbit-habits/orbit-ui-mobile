@@ -12,6 +12,7 @@ Run the tests with `node tools/test-tools.mjs [--only <module>]`. Read `tools/CO
 - `lib/telegram.mjs`: sends each driver notice to the owner's phone with the Telegram Bot API, with the Keychain items `telegram-bot-token` and `telegram-chat-id`. With one of them missing, the driver shows a macOS notification.
 - `lib/notice-text.mjs`: rewrites each driver notice in Brazilian Portuguese with one `claude -p` call on `claude-sonnet-5-5`, with no tool and no setting file. When the call fails, the notice goes out with the Portuguese frame of the driver.
 - `lib/driver-pin.mjs`: the commit that the driver worktree holds, and the crash count of a new version.
+- `lib/stage-budgets.mjs`: the time budgets of the delivery stages and the 30-minute Pullfrog runner budget of each merged pull request over 7 days (`drive.mjs --budgets`).
 - `lib/release-train.mjs`: the release train of the driver. Every 4 hours, when a service has unreleased work, it releases API, web, landing and mobile, staging first and then production. It reuses `release-plan.mjs` and `wait-release.mjs`. `drive.mjs --release-now` starts a train at once and `--release-status` prints the newest one.
 - `lib/worker.mjs`: starts and watches one headless worker.
 - `lib/worker-gh-hook.mjs`: the hook of a code worker. It blocks each `gh` write except `gh pr create` and an edit or a comment on the pull request of the worker's branch.
