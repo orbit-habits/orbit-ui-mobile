@@ -46,8 +46,8 @@ import {
 } from "../lib/github.mjs"
 import { ORDER_KINDS, partOf, renderBrief, renderOrder, renderResumeOrder } from "../lib/order.mjs"
 import { parityExemptTerms } from "../lib/parity-scope.mjs"
-import { NOTICE_MODEL, REWRITE_PROMPT, rewriteArguments, toPortuguese } from "../lib/notice-text.mjs"
-import { sendTelegram } from "../lib/telegram.mjs"
+import { NOTICE_MODEL, QUESTION_PROMPT, REWRITE_PROMPT, questionArguments, rewriteArguments, toPortuguese } from "../lib/notice-text.mjs"
+import { answerOf, closeEntry, firstWords, noticeEntry, parseQuestion, questionEntry, questionId, recordSeams, toQuestion, withOwnerDecision } from "../lib/hq-record.mjs"
 import {
   finalResult,
   isUsageLimitMessage,
@@ -1263,7 +1263,7 @@ const orderCases = async () => {
 }
 
 const selfSufficiencyCases = () => {
-  const files = ["drive.mjs", "__tests__/_drive-tick.mjs", "lib/driver-pin.mjs", "lib/driver-health.mjs", "lib/telegram.mjs", "lib/notice-text.mjs", "lib/worker.mjs", "lib/worker-gh-hook.mjs", "lib/codex-runner.mjs", "__tests__/codex-runner.mjs", "lib/order.mjs", "lib/github.mjs", "lib/config.mjs", "__tests__/drive.mjs", "__fixtures__/drive-github.json", "__fixtures__/drive-worker.json"]
+  const files = ["drive.mjs", "__tests__/_drive-tick.mjs", "lib/driver-pin.mjs", "lib/driver-health.mjs", "lib/hq-record.mjs", "lib/notice-text.mjs", "lib/worker.mjs", "lib/worker-gh-hook.mjs", "lib/codex-runner.mjs", "__tests__/codex-runner.mjs", "lib/order.mjs", "lib/github.mjs", "lib/config.mjs", "__tests__/drive.mjs", "__fixtures__/drive-github.json", "__fixtures__/drive-worker.json"]
   for (const file of files) {
     const path = toolPath(file)
     const found = readFileSync(path, "utf8").split("\n").map((line, index) => [index + 1, line]).filter(([, line]) => BANNED_TEXT.test(line))
@@ -1320,15 +1320,34 @@ const skillMarkerCases = () => {
   T("skills/progress: the next ticket in line comes from the next ticket line of the dry run", progress.includes("`next ticket `") && progress.includes("`next ticket none`") && !progress.includes("action is `admit`"), "the skill reads another line")
 }
 
-const telegramUnit = async () => {
-  const requests = []
-  const keychain = async (item) => ({ "telegram-bot-token": "123456:bot-secret", "telegram-chat-id": "4242" })[item] ?? null
-  const answering = (status, body) => async (url, init) => { requests.push({ url, init }); return { status, json: async () => body } }
-  same("lib/telegram.mjs: an ok answer is a sent message", await sendTelegram("a".repeat(5000), { keychain, fetch: answering(200, { ok: true, result: {} }) }), { status: "sent" })
-  same("lib/telegram.mjs: one JSON POST holds the chat id and a text cut to the limit", [requests.length, requests[0].init.method, requests[0].init.headers["content-type"], JSON.parse(requests[0].init.body).chat_id, JSON.parse(requests[0].init.body).text.length], [1, "POST", "application/json", "4242", 4096])
-  same("lib/telegram.mjs: a refusal gives the status and the description", await sendTelegram("text", { keychain, fetch: answering(400, { ok: false, description: "Bad Request: chat not found" }) }), { status: "failed", reason: "HTTP 400: Bad Request: chat not found" })
-  same("lib/telegram.mjs: an answer that is no JSON is a failure", await sendTelegram("text", { keychain, fetch: async () => ({ status: 502, json: async () => { throw new SyntaxError("no JSON") } }) }), { status: "failed", reason: "HTTP 502: no description" })
-  same("lib/telegram.mjs: a missing Keychain item makes no request and names the item", [await sendTelegram("text", { keychain: async () => null, fetch: answering(200, { ok: true }) }), requests.length], [{ status: "unset", missing: "telegram-bot-token" }, 2])
+const hqRecordUnit = async () => {
+  const GOOD = "Preço do plano\n🎯 Decidir se o preço sobe.\n💡 Manter o preço atual.\n⚠️ Sim: o preço sobe no próximo ciclo."
+  same("lib/hq-record.mjs: a good answer gives the title and the 3 emoji lines", parseQuestion(GOOD), { title: "Preço do plano", lines: ["🎯 Decidir se o preço sobe.", "💡 Manter o preço atual.", "⚠️ Sim: o preço sobe no próximo ciclo."] })
+  same("lib/hq-record.mjs: a title with the label Título: reads the same", parseQuestion(`Título: ${GOOD}`)?.title, "Preço do plano")
+  same("lib/hq-record.mjs: a warning mark without its variation selector still reads", parseQuestion(GOOD.replace("⚠️", "⚠"))?.lines[2], "⚠️ Sim: o preço sobe no próximo ciclo.")
+  const bad = { "a missing title": GOOD.replace("Preço do plano\n", ""), "a 9 word title": GOOD.replace("Preço do plano", "um dois três quatro cinco seis sete oito nove"), "a 13 word line": GOOD.replace("Manter o preço atual.", "um dois três quatro cinco seis sete oito nove dez onze doze treze"), "an extra line": `${GOOD}\n🎯 outra`, "a missing line": GOOD.split("\n").slice(0, 3).join("\n"), "an empty line": GOOD.replace("Manter o preço atual.", ""), "lines in another order": "Preço\n💡 a\n🎯 b\n⚠️ c", "no text": null }
+  for (const [label, answer] of Object.entries(bad)) same(`lib/hq-record.mjs: ${label} gives null`, parseQuestion(answer), null)
+  const frame = { title: "Frame", lines: ["🎯 a", "📌 b", "⚠️ c"] }
+  same("lib/hq-record.mjs: the frame goes out for a missing rewrite, a throw and a bad answer", [await toQuestion("x", { frame }), await toQuestion("x", { rewrite: async () => { throw new Error("exit 1") }, frame }), await toQuestion("x", { rewrite: async () => "no", frame })], [frame, frame, frame])
+  same("lib/hq-record.mjs: a good answer replaces the frame", (await toQuestion("x", { rewrite: async () => GOOD, frame })).title, "Preço do plano")
+  same("lib/hq-record.mjs: firstWords keeps the first words on one line", [firstWords("a  b\nc d", 3), firstWords(null, 3)], ["a b c", ""])
+  same("lib/hq-record.mjs: the id of a question holds the ticket and a hash of the key and the time, and a later report of the same key is a new id", [/^t8-[0-9a-f]{10}$/.test(questionId(8, "k", "t1")), questionId(8, "k", "t1") === questionId(8, "k", "t1"), questionId(8, "k", "t1") === questionId(8, "j", "t1"), questionId(8, "k", "t1") === questionId(8, "k", "t2")], [true, true, false, false])
+  T("lib/hq-record.mjs: the id fits the id rule of decide.mjs and of Ecliptic", /^[A-Za-z0-9_-]{1,64}$/.test(questionId(12345, "needs-owner ticket#8 a long reason", "2026-11-30T20:00:00.000Z")))
+  same("lib/hq-record.mjs: a short notice is a notice line of the thread orbit, with its first line as the title", noticeEntry("⏸️ O Orbit pausou.\nMotivo: limite.\nhttps://x.test/1"), { kind: "notice", who: "machine", via: "machine", thread: "orbit", profile: "orbit", title: "⏸️ O Orbit pausou.", text: "Motivo: limite.\nhttps://x.test/1" })
+  same("lib/hq-record.mjs: a first line of more than 8 words is cut with an ellipsis in the title and whole in the text", [noticeEntry("um dois três quatro cinco seis sete oito nove\ndez").title, noticeEntry("um dois três quatro cinco seis sete oito nove\ndez").text], ["um dois três quatro cinco seis sete oito…", "um dois três quatro cinco seis sete oito nove\ndez"])
+  same("lib/hq-record.mjs: a one line notice has no text", "text" in noticeEntry("✅ Feito."), false)
+  same("lib/hq-record.mjs: a request line holds the id, the 3 lines in the context and the buttons", questionEntry({ id: "t8-a", title: "T", lines: ["🎯 a", "💡 b", "⚠️ c"], text: "full", options: [{ label: "Feito", decision: "done" }] }), { kind: "request", who: "machine", via: "machine", thread: "orbit", profile: "orbit", id: "t8-a", title: "T", context: "🎯 a\n💡 b\n⚠️ c", text: "full", options: [{ label: "Feito", decision: "done" }] })
+  same("lib/hq-record.mjs: the closing line is a decision of the same profile and id", closeEntry({ id: "t8-a", decision: "done", note: "n" }), { kind: "decision", thread: "orbit", profile: "orbit", id: "t8-a", decision: "done", note: "n", via: "ecliptic" })
+  const entries = [{ kind: "request", profile: "orbit", id: "a" }, { kind: "decision", profile: "iqpay", id: "a", decision: "no" }, { kind: "decision", profile: "orbit", id: "b", decision: "no" }]
+  same("lib/hq-record.mjs: the answer is the decision of the profile orbit with the id, and null while open", [answerOf(entries, "a"), answerOf(entries, "b")], [null, { decision: "no", note: null }])
+  same("lib/hq-record.mjs: the newest decision wins and a note is trimmed", answerOf([...entries, { kind: "decision", profile: "orbit", id: "b", decision: "change", note: "  web only " }], "b"), { decision: "change", note: "web only" })
+  const loads = []
+  const seams = recordSeams({ home: "/h", load: async (file) => { loads.push(file); if (loads.length === 1) throw new Error("no module"); return { record: (entry) => entry.kind, readRecord: () => ["line"] } } })
+  const first = await seams.write({ kind: "notice" }).catch((error) => error.message)
+  same("lib/hq-record.mjs: the record module is the writer of the brain repository, and a failed load is tried again", [first, await seams.write({ kind: "notice" }), await seams.read(), loads], ["no module", "notice", ["line"], ["/h/Developer/brain/scripts/automations/record.mjs", "/h/Developer/brain/scripts/automations/record.mjs"]])
+  same("lib/hq-record.mjs: a body with no section gets the section at the end", withOwnerDecision("Do it.\n", "- a"), "Do it.\n\n## Owner decisions\n- a\n")
+  same("lib/hq-record.mjs: a line goes to the end of an existing section, before the next one", withOwnerDecision("Do it.\n\n## Owner decisions\n- a\n\n## Next\nz\n", "- b"), "Do it.\n\n## Owner decisions\n- a\n- b\n\n## Next\nz\n")
+  same("lib/hq-record.mjs: a section that ends the body takes the line at its end", withOwnerDecision("Do it.\n\n## Owner decisions\n- a", "- b"), "Do it.\n\n## Owner decisions\n- a\n- b\n")
 }
 
 const noticeTextUnit = async () => {
@@ -1339,6 +1358,9 @@ const noticeTextUnit = async () => {
   same("lib/notice-text.mjs: a throw, null, a blank answer and a non-text answer give null", [await toPortuguese(SOURCE, { rewrite: async () => { throw new Error("exit 1") } }), await toPortuguese(SOURCE, { rewrite: async () => null }), await toPortuguese(SOURCE, { rewrite: async () => " \n" }), await toPortuguese(SOURCE, { rewrite: async () => 42 })], [null, null, null, null])
   const args = rewriteArguments()
   same("lib/notice-text.mjs: the call is print mode on the notice model with no tool, no MCP server, no setting file and no saved session", [args[0], args[args.indexOf("--model") + 1], args[args.indexOf("--tools") + 1], args.includes("--strict-mcp-config"), args[args.indexOf("--setting-sources") + 1], args.includes("--no-session-persistence"), args[args.indexOf("--output-format") + 1], args[args.indexOf("--system-prompt") + 1]], ["-p", NOTICE_MODEL, "", true, "", true, "text", REWRITE_PROMPT])
+  const questionArgs = questionArguments()
+  same("lib/notice-text.mjs: the question call is the same call with the prompt of a question", [questionArgs.filter((_, index) => index !== questionArgs.indexOf("--system-prompt") + 1), questionArgs[questionArgs.indexOf("--system-prompt") + 1]], [args.filter((_, index) => index !== args.indexOf("--system-prompt") + 1), QUESTION_PROMPT])
+  T("lib/notice-text.mjs: the question prompt asks for a title of 8 words, 3 emoji lines of 12 words and no ticket number", ["o título, só o título, sem rótulo, no máximo 8 palavras", "🎯", "💡", "⚠️", "no máximo 12 palavras", "Nunca cite número de pull request, ticket"].every((part) => QUESTION_PROMPT.includes(part)), QUESTION_PROMPT)
   T("lib/notice-text.mjs: the prompt asks for Brazilian Portuguese, plain text, BRT first and each link kept", ["português do Brasil", "Texto puro", "BRT primeiro", "Copie cada link exatamente"].every((part) => REWRITE_PROMPT.includes(part)), REWRITE_PROMPT)
 }
 
@@ -1348,7 +1370,7 @@ const orderUnit = async () => {
   skillMarkerCases()
 }
 
-const UNITS = { "drive.mjs": driverUnit, "lib/driver-pin.mjs": pinUnit, "lib/telegram.mjs": telegramUnit, "lib/notice-text.mjs": noticeTextUnit, "lib/config.mjs": configUnit, "lib/github.mjs": githubUnit, "lib/worker.mjs": workerUnit, "lib/order.mjs": orderUnit }
+const UNITS = { "drive.mjs": driverUnit, "lib/driver-pin.mjs": pinUnit, "lib/hq-record.mjs": hqRecordUnit, "lib/notice-text.mjs": noticeTextUnit, "lib/config.mjs": configUnit, "lib/github.mjs": githubUnit, "lib/worker.mjs": workerUnit, "lib/order.mjs": orderUnit }
 
 export const cases = async () => {
   for (const unit of Object.values(UNITS)) await unit()
