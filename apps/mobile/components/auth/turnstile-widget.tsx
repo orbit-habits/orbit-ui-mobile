@@ -6,7 +6,7 @@ import { AppState, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { addBreadcrumb, captureMessage } from '@sentry/react-native'
 import {
-  createTurnstileLoadFailureReporter, TURNSTILE_BRIDGE_RETRY_STATUSES, TURNSTILE_CHALLENGE_HEIGHT, TURNSTILE_CHALLENGE_HOST,
+  createTurnstileLoadFailureReporter, startActiveDeadline, TURNSTILE_BRIDGE_RETRY_STATUSES, TURNSTILE_CHALLENGE_HEIGHT, TURNSTILE_CHALLENGE_HOST,
   TURNSTILE_LOAD_DEADLINE_MS, TURNSTILE_RETRY_INTERVAL_MS, turnstileBridgeRetryDelayMs, type TurnstileBridgeStage, type TurnstileLoadFailure,
 } from '@orbit/shared/hooks/turnstile-token-core'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
@@ -118,7 +118,7 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
   useEffect(() => {
     // WHY: Android pauses a WebView whose activity is not in front (the Google sign-in browser), so a deadline that runs there reports a failure the person never saw https://developer.android.com/reference/android/webkit/WebView#onPause()
     if (!appActive || !deadlineLive.current) return
-    const deadline = setTimeout(() => {
+    const stop = startActiveDeadline(TURNSTILE_LOAD_DEADLINE_MS, () => {
       deadlineLive.current = false
       clearTimeout(reloadTimer.current)
       if (heldFailure.current) reportFailure(heldFailure.current)
@@ -126,9 +126,9 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
       recordFailure(bridgeStage.current ? STAGE_DEADLINES[bridgeStage.current] : { kind: 'bridge_deadline', host: bridgeHost })
       onTokenRef.current(null)
       setState('failed')
-    }, TURNSTILE_LOAD_DEADLINE_MS)
-    stopDeadline.current = () => clearTimeout(deadline)
-    return () => clearTimeout(deadline)
+    })
+    stopDeadline.current = stop
+    return stop
   }, [resetKey, load, appActive, bridgeHost, recordFailure, reportFailure, reportBridgeFailures])
 
   useEffect(() => () => clearTimeout(reloadTimer.current), [])

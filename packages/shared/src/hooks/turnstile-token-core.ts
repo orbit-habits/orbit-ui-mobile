@@ -3,6 +3,30 @@ export const TURNSTILE_RETRY_INTERVAL_MS = 2000
 /** A load of the human check that fails or answers a temporary status loads again every retry interval. The person sees the failure only when the check gives no sign for this long: each sign that the check runs again starts the time again. */
 // WHY: a sleeping Render web service answers 503 with its own loading page while it wakes, and Render puts the wake at about one minute https://render.com/docs/free
 export const TURNSTILE_LOAD_DEADLINE_MS = 60_000
+const TURNSTILE_DEADLINE_TICK_MS = 1000
+
+/**
+ * Runs `onDeadline` after `ms` of time that the page ran in front. A tick every second adds the time since the last tick, at most two ticks.
+ * A page that a host froze (an Android WebView behind another activity) wakes with one long gap, and the gap counts as two ticks, not as the whole freeze.
+ * Returns the stop function.
+ */
+// WHY: Android pauses a WebView whose activity is not in front, and the page gets no visibilitychange event for it https://groups.google.com/a/chromium.org/d/msg/android-webview-dev/LpBaOxxcAhY/XaOL6o3wBAAJ
+// WHY: the Page Lifecycle API freezes timers of a hidden page, so a wall-clock timeout counts the frozen time https://developer.chrome.com/docs/web-platform/page-lifecycle-api
+export function startActiveDeadline(ms: number, onDeadline: () => void): () => void {
+  let active = 0
+  let last = Date.now()
+  let timer: ReturnType<typeof setTimeout>
+  const tick = () => {
+    const now = Date.now()
+    active += Math.min(Math.max(now - last, 0), 2 * TURNSTILE_DEADLINE_TICK_MS)
+    last = now
+    if (active >= ms) onDeadline()
+    else timer = setTimeout(tick, TURNSTILE_DEADLINE_TICK_MS)
+  }
+  timer = setTimeout(tick, TURNSTILE_DEADLINE_TICK_MS)
+  return () => clearTimeout(timer)
+}
+
 /** The statuses a waking or overloaded bridge host answers. The app loads the bridge again after a backoff and reports the status only when the load deadline ends first. */
 // WHY: Render answers 502, 503 or 504 while a service wakes or restarts https://render.com/docs/free
 export const TURNSTILE_BRIDGE_RETRY_STATUSES: ReadonlySet<number> = new Set([502, 503, 504])

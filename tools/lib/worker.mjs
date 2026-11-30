@@ -629,8 +629,8 @@ export const isWorkerProcess = (pid, { run = spawnSync } = {}) => {
     return false
   }
   const listed = run("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" })
-  // `agy` runs the binary `antigravity` of its cask, so the live command line of an agy worker names `antigravity`.
-  return listed.status === 0 && /\b(?:claude|codex|agy|antigravity)\b/.test(listed.stdout ?? "")
+  // The agy command is a wrapper that execs the antigravity binary, so a Gemini worker shows as antigravity.
+  return listed.status === 0 && /\b(?:claude|codex|agy)\b|(?:^|\/)antigravity(?:\s|$)/.test(listed.stdout ?? "")
 }
 
 /** The process ids that hold a worktree: a live driver pid file, or a process whose command line names the path. */

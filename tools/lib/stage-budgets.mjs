@@ -56,6 +56,23 @@ export const budgetLine = (verdict) => (verdict.judged
   ? `${verdict.key}: median ${minutes(verdict.median)} min, budget ${verdict.budget} min, ${verdict.samples.length} samples, ${verdict.slow ? "SLOW" : "ok"}`
   : `${verdict.key}: not judged (${verdict.count} of ${SAMPLES_JUDGED})`)
 
+/** The budget of the Pullfrog runner minutes of one merged pull request, and the days that `--budgets` counts. Change a budget here. */
+export const PULLFROG_BUDGET = 30
+export const PULLFROG_DAYS = 7
+const PULLFROG_KEY = "pullfrog"
+
+/** The verdict of the Pullfrog minutes. `week` is the sum of `pullfrogWeek` over the repositories: `{ pulls, minutes }`. No merged pull request is not judged. */
+export const pullfrogVerdict = (week) => {
+  if (week.pulls === 0) return { key: PULLFROG_KEY, judged: false, count: 0 }
+  const perPull = week.minutes / week.pulls
+  return { key: PULLFROG_KEY, judged: true, minutes: perPull, budget: PULLFROG_BUDGET, slow: perPull > PULLFROG_BUDGET, pulls: week.pulls }
+}
+
+/** The one line of the Pullfrog minutes for `--budgets`. */
+export const pullfrogLine = (verdict) => (verdict.judged
+  ? `${PULLFROG_KEY}: ${minutes(verdict.minutes)} runner min for each merged pull request in ${PULLFROG_DAYS} days, budget ${verdict.budget} min, ${verdict.pulls} ${verdict.pulls === 1 ? "pull request" : "pull requests"}, ${verdict.slow ? "SLOW" : "ok"}`
+  : `${PULLFROG_KEY}: not judged (no pull request merged in ${PULLFROG_DAYS} days)`)
+
 /** The last line of `--budgets`. */
 export const budgetResult = (verdicts) => {
   const slow = verdicts.filter((verdict) => verdict.judged && verdict.slow).map((verdict) => `${verdict.key} over budget`)

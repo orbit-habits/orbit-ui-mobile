@@ -201,7 +201,7 @@ const cliFlagCases = () => {
   const merge = call("gh pr merge 50")
   const noted = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line))
   same("lib/worker-gh-hook.mjs: each block adds its time, directory and reason to the block log, with no command text", [merge.status, noted.map((entry) => Object.keys(entry)), noted.map((entry) => entry.cwd), noted.at(-1).reason], [2, [["at", "cwd", "reason"], ["at", "cwd", "reason"]], [other, worktree], "`gh pr merge` is not allowed for a worker"])
-  const inherited = stageWorker({ ...process.env, ORBIT_WORKER_WORKTREE: other, ORBIT_WORKER_BRANCH: "fix/ticket-8" }).env
+  const inherited = { ...env, ORBIT_WORKER_WORKTREE: other, ORBIT_WORKER_BRANCH: "fix/ticket-8" }
   const probe = call("gh pr edit --add-label x", { own: { worktree: "", branch: "" }, envOverride: inherited })
   T("lib/worker-gh-hook.mjs: a run with no worker identity edits no pull request, even inside a parent worker environment", probe.status === 2 && /no branch of its own/.test(probe.stderr), `${probe.status} ${probe.stderr}`)
   same("lib/worker-gh-hook.mjs: a block log that cannot be written still blocks", call("gh pr merge 50", { blockLog: other }).status, 2)

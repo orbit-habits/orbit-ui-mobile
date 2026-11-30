@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
-import { FIRST_STEP_PROBLEMS, bestApproachOf, checkTicket, classOf, everyPlaceOf, measureOf, mergeBar, permanentFixOf, protectionForMerge, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, writeProtectionChecks } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, bestApproachOf, checkTicket, classOf, everyPlaceOf, lockReport, measureOf, mergeBar, permanentFixOf, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -113,6 +113,50 @@ const adapterCases = async () => {
   same("lib/github.mjs: updateBody sends the body on stdin to gh issue edit", [edited.calls.map((call) => [call.text, call.input])], [[[`issue edit 7 --repo thomasluizon/orbit-tickets --body-file -`, "New body"]]])
   const blank = await updateBody(7, " ", edited).catch((error) => error.message)
   T("lib/github.mjs: updateBody refuses an empty body", /non-empty/.test(String(blank)) && edited.calls.length === 1, String(blank))
+
+  const sinceIso = "2026-11-22T12:00:00Z"
+  const emptyWeek = seams(() => JSON.stringify([{ number: 2700, createdAt: "2026-11-21T08:00:00Z", mergedAt: "2026-11-22T09:00:00Z" }]))
+  same("lib/github.mjs: pullfrogWeek skips runs when no pull request merged at or after sinceIso", [await pullfrogWeek("ui", sinceIso, emptyWeek), emptyWeek.calls.map((call) => call.text)], [{ pulls: 0, minutes: 0 }, [`pr list --repo ${slug} --state merged --search merged:>=2026-11-22 --json number,createdAt,mergedAt --limit 1000`]])
+  const noiseRuns = (count, day, baseId) => Array.from({ length: count }, (_, index) => ({
+    databaseId: baseId + index, createdAt: `${day}T12:00:00Z`, startedAt: `${day}T12:00:00Z`, updatedAt: `${day}T12:01:00Z`, displayTitle: "Respond to mention on #9999 [other]",
+  }))
+  const allWeekRuns = [
+    { databaseId: 1, createdAt: "2026-11-18T19:00:00Z", startedAt: "2026-11-18T19:00:00Z", updatedAt: "2026-11-18T19:10:00Z", displayTitle: "Respond to mention on #2491 [early]" },
+    { databaseId: 2, createdAt: "2026-11-22T10:00:00Z", startedAt: "2026-11-22T10:00:00Z", updatedAt: "2026-11-22T10:30:00Z", displayTitle: "Respond to mention on #2700 [oldpr]" },
+    ...noiseRuns(600, "2026-11-25", 100),
+    ...noiseRuns(600, "2026-11-28", 1000),
+    { databaseId: 3, createdAt: "2026-11-29T19:00:00Z", startedAt: "2026-11-29T19:00:00Z", updatedAt: "2026-11-29T19:20:00Z", displayTitle: "Respond to mention on #24910 [prefix]" },
+    { databaseId: 4, createdAt: "2026-11-29T19:10:00Z", startedAt: "2026-11-29T19:10:00Z", updatedAt: "2026-11-29T19:15:00Z", displayTitle: "Respond to mention on #2732 [ab12c]" },
+    { databaseId: 5, createdAt: "2026-11-29T19:11:00Z", startedAt: "0001-01-01T00:00:00Z", updatedAt: "2026-11-29T19:12:00Z", displayTitle: "Respond to mention on #2732 [queue]" },
+    { databaseId: 6, createdAt: "2026-11-29T19:58:16Z", startedAt: "2026-11-29T19:58:16Z", updatedAt: "2026-11-29T20:04:46Z", displayTitle: "Respond to mention on #2491 [od0ry]" },
+    { databaseId: 7, createdAt: "2026-11-29T20:08:32Z", startedAt: "2026-11-29T20:08:32Z", updatedAt: "2026-11-29T20:12:02Z", displayTitle: "Respond to mention on #2491 [puqaj]" },
+  ]
+  const inCreatedSpec = (createdAt, spec) => {
+    const day = createdAt.slice(0, 10)
+    if (spec.startsWith(">=")) return day >= spec.slice(2)
+    const [from, to] = spec.split("..")
+    return day >= from && day <= to
+  }
+  const weekSeam = seams((args) => {
+    if (args[0] === "pr") {
+      return JSON.stringify([
+        { number: 2491, createdAt: "2026-11-18T10:00:00Z", mergedAt: "2026-11-29T20:13:37Z" },
+        { number: 2732, createdAt: "2026-11-29T18:50:00Z", mergedAt: "2026-11-29T19:26:15Z" },
+        { number: 2700, createdAt: "2026-11-20T10:00:00Z", mergedAt: "2026-11-22T11:59:59Z" },
+      ])
+    }
+    const spec = args[args.indexOf("--created") + 1]
+    return JSON.stringify([...allWeekRuns].filter((run) => inCreatedSpec(run.createdAt, spec)).sort((left, right) => right.createdAt.localeCompare(left.createdAt)).slice(0, 1000))
+  })
+  same("lib/github.mjs: pullfrogWeek reads consecutive windows past 1,000 total runs and sums every run naming a merged pull request", await pullfrogWeek("ui", sinceIso, weekSeam), { pulls: 2, minutes: 25 })
+  const cappedRunsSeam = seams((args) => JSON.stringify(args[0] === "pr"
+    ? [{ number: 2732, createdAt: "2026-11-29T18:50:00Z", mergedAt: "2026-11-29T19:26:15Z" }]
+    : noiseRuns(1000, "2026-11-29", 1)))
+  const cappedRunsError = await pullfrogWeek("ui", sinceIso, cappedRunsSeam).then(() => "resolved", (error) => error.message)
+  T("lib/github.mjs: pullfrogWeek throws when one run window hits GitHub's 1,000-run search cap", /1,?000/.test(cappedRunsError), cappedRunsError)
+  const cappedPullsSeam = seams(() => JSON.stringify(Array.from({ length: 1000 }, (_, index) => ({ number: index + 1, createdAt: "2026-11-29T18:00:00Z", mergedAt: "2026-11-29T19:00:00Z" }))))
+  const cappedPullsError = await pullfrogWeek("ui", sinceIso, cappedPullsSeam).then(() => "resolved", (error) => error.message)
+  T("lib/github.mjs: pullfrogWeek throws when the merged pull request search hits GitHub's 1,000-result cap", /1,?000/.test(cappedPullsError), cappedPullsError)
 }
 
 const FIX = "## Permanent fix\n\n"
@@ -247,9 +291,32 @@ const fixCases = async () => {
   same(`${N}: readTickets returns createdAt for each ticket`, (await readTickets(seams)).map((entry) => entry.createdAt), [at])
 }
 
+/** The lock report of a pull request: the ticket must carry the owner's label for each locked path. */
+const lockCases = () => {
+  const N = "lib/github.mjs"
+  const report = (files, context = {}) => lockReport({ files, labels: [] }, { primitives: ["apps/web/components/ui/label.tsx"], ...context }).map((entry) => [entry.failure, entry.paths])
+  same(`${N}: a rule file with no label on the ticket fails`, report(["eslint-rules/x.cjs"]), [["lock:design-system", ["eslint-rules/x.cjs"]]])
+  same(`${N}: a rule file passes with the design-system label on the ticket`, report(["eslint-rules/x.cjs"], { ticketLabels: ["design-system"] }), [])
+  same(`${N}: the label on the pull request opens nothing`, lockReport({ files: ["eslint-rules/x.cjs"], labels: ["design-system"] }, {}).map((entry) => entry.failure), ["lock:design-system"])
+  same(`${N}: a rename of test.yml to tests.yml lists both paths and fails on the old one`, report([".github/workflows/test.yml", ".github/workflows/tests.yml"]), [["lock:design-system", [".github/workflows/test.yml"]]])
+  same(`${N}: a driver file needs the gate label and the design-system label does not open it`, [report(["tools/lib/worker.mjs"]), report(["tools/lib/worker.mjs"], { ticketLabels: ["design-system"] }), report(["tools/drive.mjs"], { ticketLabels: ["gate"] })], [[["lock:gate", ["tools/lib/worker.mjs"]]], [["lock:gate", ["tools/lib/worker.mjs"]]], []])
+  same(`${N}: a pull request on both locks fails on each label`, report(["eslint-rules/x.cjs", "tools/drive.mjs"]).map(([failure]) => failure), ["lock:design-system", "lock:gate"])
+  same(`${N}: a pull request with no file list reports nothing`, lockReport({}, {}), [])
+  const bug = (files, fixPaths) => report(files, { ticketLabels: ["Bug", "design-system"], fixPaths })
+  same(`${N}: a Bug ticket opens the locked rule file that its permanent fix names`, bug(["eslint-rules/x.cjs"], ["eslint-rules/x.cjs"]), [])
+  same(`${N}: a Bug ticket does not open a locked path that its permanent fix leaves out`, bug(["eslint-rules/x.cjs", "eslint-rules/y.cjs"], ["eslint-rules/x.cjs"]), [["lock-unnamed:design-system", ["eslint-rules/y.cjs"]]])
+  same(`${N}: a Bug ticket with no named path opens no locked path`, bug(["eslint-rules/x.cjs"], []), [["lock-unnamed:design-system", ["eslint-rules/x.cjs"]]])
+  same(`${N}: a Bug ticket whose fix names a rule also opens the lint of the changed files`, bug(["eslint-rules/x.cjs", "tools/lint-changed.mjs"], ["eslint-rules/x.cjs"]), [])
+  same(`${N}: a Bug ticket whose fix names a primitive also opens the lint of the changed files`, bug(["tools/lint-changed.mjs"], ["apps/web/components/ui/label.tsx"]), [])
+  same(`${N}: a Bug ticket whose fix names only a test leaves the lint of the changed files locked`, bug(["tools/lint-changed.mjs"], ["apps/web/__tests__/a.test.ts"]), [["lock-unnamed:design-system", ["tools/lint-changed.mjs"]]])
+  same(`${N}: the gate label opens its paths on a Bug ticket`, report(["tools/drive.mjs"], { ticketLabels: ["Bug", "gate"], fixPaths: [] }), [])
+  same(`${N}: a ticket that is no Bug opens every design-system path`, report(["eslint-rules/x.cjs", "eslint-rules/y.cjs"], { ticketLabels: ["design-system"] }), [])
+}
+
 export const cases = async () => {
   await ticketCases()
   barCases()
+  lockCases()
   await fixCases()
   protectionCases()
   shapeCases()

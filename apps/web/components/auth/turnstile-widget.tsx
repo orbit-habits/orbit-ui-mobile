@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { captureMessage } from '@sentry/nextjs'
 import {
-  createTurnstileLoadFailureReporter, TURNSTILE_CHALLENGE_HEIGHT, TURNSTILE_CHALLENGE_HOST, TURNSTILE_LOAD_DEADLINE_MS, TURNSTILE_RETRY_INTERVAL_MS,
+  createTurnstileLoadFailureReporter, startActiveDeadline, TURNSTILE_CHALLENGE_HEIGHT, TURNSTILE_CHALLENGE_HOST, TURNSTILE_LOAD_DEADLINE_MS, TURNSTILE_RETRY_INTERVAL_MS,
   type TurnstileBridgeStage,
 } from '@orbit/shared/hooks/turnstile-token-core'
 import { useCurrentTheme } from '@/stores/theme-store'
@@ -120,17 +120,17 @@ function useTurnstileScript({ onLoadState, onScriptStage }: Readonly<{
   useEffect(() => {
     let active = true
     let reloadTimer: number | undefined
-    const deadline = window.setTimeout(() => {
+    const stopDeadline = startActiveDeadline(TURNSTILE_LOAD_DEADLINE_MS, () => {
       active = false
       window.clearTimeout(reloadTimer)
       if (turnstileLoad) forgetTurnstileLoad(turnstileLoad.script)
       onLoadStateRef.current('failed')
-    }, TURNSTILE_LOAD_DEADLINE_MS)
+    })
 
     function request() {
       void loadTurnstile().then((turnstile) => {
         if (!active) return
-        window.clearTimeout(deadline)
+        stopDeadline()
         onScriptStageRef.current?.('script_loaded')
         setLoaded({ turnstile })
       }, () => {
@@ -144,7 +144,7 @@ function useTurnstileScript({ onLoadState, onScriptStage }: Readonly<{
     request()
     return () => {
       active = false
-      window.clearTimeout(deadline)
+      stopDeadline()
       window.clearTimeout(reloadTimer)
     }
   }, [load])
@@ -196,8 +196,7 @@ function useChallengeDeadline({ running, resetKey, runSigns, onDeadline }: Reado
   useEffect(() => { onDeadlineRef.current = onDeadline }, [onDeadline])
   useEffect(() => {
     if (!running) return
-    const deadline = window.setTimeout(() => onDeadlineRef.current(), TURNSTILE_LOAD_DEADLINE_MS)
-    return () => window.clearTimeout(deadline)
+    return startActiveDeadline(TURNSTILE_LOAD_DEADLINE_MS, () => onDeadlineRef.current())
   }, [running, resetKey, runSigns])
 }
 
