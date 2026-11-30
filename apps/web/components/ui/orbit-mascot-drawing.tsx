@@ -98,12 +98,11 @@ interface OrbitMascotDrawingProps extends Pick<OrbitMascotProps, 'size' | 'color
   readonly frame?: OrbitMascotFrame
   readonly running?: boolean
   readonly shownState?: OrbitShownState
-  readonly turning?: boolean
   readonly eyeOffset?: { readonly x: number; readonly y: number }
   readonly ref?: React.Ref<SVGSVGElement>
 }
 
-export function OrbitMascotDrawing({ size, state = 'parado', shownState = state, color, clipId, frame = ORBIT_REST_FRAME, running = false, turning = false, eyeOffset = ORBIT_EYES_AT_REST, ref }: Readonly<OrbitMascotDrawingProps>) {
+export function OrbitMascotDrawing({ size, state = 'parado', shownState = state, color, clipId, frame = ORBIT_REST_FRAME, running = false, eyeOffset = ORBIT_EYES_AT_REST, ref }: Readonly<OrbitMascotDrawingProps>) {
   const small = isOrbitMascotSmallSize(size)
   return (
     <svg
@@ -118,7 +117,7 @@ export function OrbitMascotDrawing({ size, state = 'parado', shownState = state,
       data-orbit-state={shownState}
       data-orbit-face={small ? 'small' : 'rig'}
       data-orbit-loop={running ? 'running' : 'still'}
-      data-orbit-turn={turning ? 'turning' : 'rest'}
+      data-orbit-turn="rest"
     >
       {small ? <SmallFace size={size} clipId={clipId} /> : <Rig state={state} frame={frame} clipId={clipId} eyeOffset={eyeOffset} />}
     </svg>
