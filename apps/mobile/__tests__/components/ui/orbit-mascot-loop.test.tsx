@@ -599,3 +599,59 @@ describe('Orbit ring outline on Android', () => {
     tree.unmount()
   })
 })
+
+describe('Orbit ring turn on Android', () => {
+  function turnOf(tree: TestTree) {
+    return mascots(tree)[0]?.props['data-orbit-turn']
+  }
+
+  function eyeWidenOf(tree: TestTree) {
+    const group = tree.root.findAll((node) => node.type === 'G' && node.props.animatedProps !== undefined)[0]
+    return Number((group && (drawn(group).matrix as number[])[0]) ?? Number.NaN)
+  }
+
+  it('turns the ring from the frame clock, so a frame stamp behind performance.now still shows the turn', () => {
+    const frameClockOffset = 5000
+    vi.stubGlobal('requestAnimationFrame', (callback: (timestamp: number) => void) => setTimeout(() => callback(performance.now() - frameClockOffset), 16))
+    vi.stubGlobal('cancelAnimationFrame', (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle))
+    const tree = render(<OrbitMascot size={96} turnKey={0} />)
+    expect(turnOf(tree)).toBe('rest')
+    TestRenderer.act(() => tree.update(<OrbitMascot size={96} turnKey={1} />))
+    advance(mascotMotion.ringTurn / 2)
+    expect(turnOf(tree)).toBe('turning')
+    expect(eyeWidenOf(tree)).toBeGreaterThan(1.1)
+    advance(mascotMotion.ringTurn)
+    expect(turnOf(tree)).toBe('rest')
+    expect(eyeWidenOf(tree)).toBe(1)
+    TestRenderer.act(() => { tree.unmount() })
+    vi.unstubAllGlobals()
+  })
+
+  it('renders a turning Orbit 0 times per frame at 120 Hz, retargets mid-turn and settles under reduced motion', () => {
+    vi.stubGlobal('requestAnimationFrame', (callback: (timestamp: number) => void) => setTimeout(() => callback(performance.now()), 8))
+    vi.stubGlobal('cancelAnimationFrame', (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle))
+    const renders = vi.fn()
+    const tree = render(<Profiler id="turn" onRender={renders}><OrbitMascot size={96} turnKey={0} /></Profiler>)
+    TestRenderer.act(() => tree.update(<Profiler id="turn" onRender={renders}><OrbitMascot size={96} turnKey={1} /></Profiler>))
+    renders.mockClear()
+    for (let frame = 0; frame < 56; frame += 1) advance(8)
+    expect(renders).not.toHaveBeenCalled()
+    expect(turnOf(tree)).toBe('turning')
+    expect(eyeWidenOf(tree)).toBeGreaterThan(1.1)
+    TestRenderer.act(() => tree.update(<Profiler id="turn" onRender={renders}><OrbitMascot size={96} turnKey={2} /></Profiler>))
+    renders.mockClear()
+    for (let frame = 0; frame < 80; frame += 1) advance(8)
+    expect(renders).not.toHaveBeenCalled()
+    expect(turnOf(tree)).toBe('turning')
+    for (let frame = 0; frame < 45; frame += 1) advance(8)
+    expect(turnOf(tree)).toBe('rest')
+    expect(eyeWidenOf(tree)).toBe(1)
+    setReducedMotion(true)
+    TestRenderer.act(() => tree.update(<Profiler id="turn" onRender={renders}><OrbitMascot size={96} turnKey={3} /></Profiler>))
+    advance(mascotMotion.ringTurn / 2)
+    expect(turnOf(tree)).toBe('rest')
+    expect(eyeWidenOf(tree)).toBe(1)
+    TestRenderer.act(() => { tree.unmount() })
+    vi.unstubAllGlobals()
+  })
+})

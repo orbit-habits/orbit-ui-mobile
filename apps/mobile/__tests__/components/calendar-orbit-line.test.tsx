@@ -1,5 +1,5 @@
 import { createRef, type ReactElement } from 'react'
-import { StyleSheet, View, type StyleProp, type TextStyle } from 'react-native'
+import { AccessibilityInfo, StyleSheet, View, type StyleProp, type TextStyle } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
@@ -150,8 +150,16 @@ describe('the Calendário Orbit line on Android', () => {
     const mascot = tree.root.findAll((node) => typeof node.type === 'function' && (node.type as { name?: string }).name === 'OrbitMascot')[0]!
     expect(mascot.props.turnKey).toBe(1)
     reanimatedTestState.reducedMotion = true
+    const reduce = new Set<(enabled: boolean) => void>()
+    const listen = (event: string, listener: (enabled: boolean) => void) => {
+      if (event === 'reduceMotionChanged') reduce.add(listener)
+      return { remove: () => { reduce.delete(listener) } }
+    }
+    const spy = vi.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation(listen as unknown as typeof AccessibilityInfo.addEventListener)
     const still = render(<CalendarOrbitLine {...props()} />)
+    TestRenderer.act(() => { for (const listener of [...reduce]) listener(true) })
     TestRenderer.act(() => still.update(<CalendarOrbitLine {...props({ currentMonth: new Date(2026, 11, 1), selectedDay: '2026-12-01', displayMonthDayMap: new Map() })} />))
     expect(host(still.root, 'orbit-mascot')!.props['data-orbit-turn']).toBe('rest')
+    spy.mockRestore()
   })
 })

@@ -111,25 +111,33 @@ function useOrbitLoopClock(wantsLoop: boolean, role: OrbitLiveRole, target: RefO
   return { clock, running }
 }
 
-function useRingTurn(turnKey: string | number | undefined, enabled: boolean): number {
-  const [progress, setProgress] = useState(0)
-  const seen = useRef(turnKey)
+function useRingTurn(turnKey: string | number | undefined, enabled: boolean) {
+  const turn = useSharedValue(0)
+  const [seen, setSeen] = useState(turnKey)
+  const [turning, setTurning] = useState(false)
+  if (seen !== turnKey) {
+    setSeen(turnKey)
+    setTurning(enabled)
+  } else if (turning && !enabled) setTurning(false)
   useEffect(() => {
-    if (seen.current === turnKey) return undefined
-    seen.current = turnKey
-    if (!enabled) return undefined
+    if (!turning) return undefined
     let frame = 0
     let start: number | null = null
     const step = (now: number) => {
       start ??= now
       const next = orbitRingTurnProgress(now - start, mascotMotion.ringTurn)
-      setProgress(next >= 1 ? 0 : next)
+      turn.value = next >= 1 ? 0 : next
       if (now - start < mascotMotion.ringTurn) frame = requestAnimationFrame(step)
     }
     frame = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(frame)
-  }, [turnKey, enabled])
-  return progress
+    const end = setTimeout(() => setTurning(false), mascotMotion.ringTurn)
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(end)
+      turn.value = 0
+    }
+  }, [turning, seen, turn])
+  return { turn, turning }
 }
 
 function useOrbitReadClock(reading: boolean) {
@@ -185,7 +193,7 @@ function Planet({ viewBox, outline, outlineProps, clipId, children }: Readonly<{
 interface RigProps {
   readonly state: NonNullable<OrbitMascotProps['state']>
   readonly time: SharedValue<number>
-  readonly turn: number
+  readonly turn: SharedValue<number>
   readonly running: boolean
   readonly palette: Palette
   readonly clipId: string
@@ -209,7 +217,7 @@ function blinkMatrix(scale: number, centreY: number): SvgMatrix {
 function Rig({ state, time, turn, running, palette, clipId, eyeOffset }: Readonly<RigProps>) {
   const face = ORBIT_MASCOT_FACES[state]
   const centreY = face.blinkCentreY
-  const frame = useDerivedValue(() => orbitMascotDrawnFrame(time.value, mascotMotion, running, turn))
+  const frame = useDerivedValue(() => orbitMascotDrawnFrame(time.value, mascotMotion, running, turn.value))
   const ringBack = useAnimatedProps(() => ({ d: frame.value.ringBack }))
   const ringFront = useAnimatedProps(() => ({ d: frame.value.ringFront }))
   const cutout = useAnimatedProps(() => ({ d: orbitOutlineCutout(ORBIT_MASCOT_VIEW_BOX, frame.value.ringOutline) }))
@@ -294,7 +302,7 @@ function OrbitMascotDrawing({ size, state = 'parado', still = false, reading = f
   const small = isOrbitMascotSmallSize(size)
   const { clock, running: looping } = useOrbitLoopClock(!small && !still, live, svgRef)
   const reducedMotion = usePrefersReducedMotion()
-  const turn = useRingTurn(turnKey, !small && !still && !reducedMotion)
+  const { turn, turning } = useRingTurn(turnKey, !small && !still && !reducedMotion)
   const read = useOrbitReadClock(small && reading)
   const running = looping || read.running
   const palette = paletteFrom(tokens)
@@ -314,7 +322,7 @@ function OrbitMascotDrawing({ size, state = 'parado', still = false, reading = f
       data-orbit-state={small ? state : resolveOrbitShownState(state, lookAt)}
       data-orbit-face={small ? 'small' : 'rig'}
       data-orbit-loop={running ? 'running' : 'still'}
-      data-orbit-turn={turn > 0 ? 'turning' : 'rest'}
+      data-orbit-turn={turning ? 'turning' : 'rest'}
     >
       {small ? (
         <SmallFace size={size} palette={palette} clipId={clipId} time={read.clock} reading={read.running} />
