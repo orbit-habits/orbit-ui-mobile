@@ -30,7 +30,7 @@ function parentPromptHarness() {
     getChildren: id => habits.filter(habit => habit.parentId === id), view: 'today', updatedAt: 1,
     visibility: { isRelevantToday: () => true, isDueOnSelectedDate: () => true }, logHabit, skipHabit,
     bulkLog, bulkSkip: bulkLog, markRecentlyCompleted: vi.fn(), clearRecentlyCompleted: vi.fn(),
-    showError: vi.fn(), t: key => key, refetch: vi.fn(async () => {}), canRefreshSettlement: () => true, toggleKey: (id, date) => `${id}:${date}` }
+    showError: vi.fn(), t: key => key, refetch: vi.fn(async () => {}), toggleKey: (id, date) => `${id}:${date}` }
   const render = () => {
     const queue = state.render(() => useQueue(inputs))
     for (const effect of effects.splice(0)) effect()
@@ -123,6 +123,18 @@ describe('confirmed parent resolutions', () => {
 })
 
 describe('parent prompt controller', () => {
+  it.each([false, true])('opens the parent prompt before the server answers, bad=%s', async isBadHabit => {
+    const queue = parentPromptHarness()
+    const parent = { ...queue.parent, isBadHabit }
+    const child = { ...queue.child, isBadHabit }
+    queue.inputs.habitsById = new Map([[parent.id, parent], [child.id, child]])
+    queue.inputs.getChildren = id => id === parent.id ? [child] : []
+    queue.logHabit.mockReturnValueOnce(new Promise(() => {}))
+    void queue.render().handleDirectToggle(child, 'log')
+    await Promise.resolve()
+    expect(queue.render().parentPrompt?.habit.id).toBe(parent.id)
+  })
+
   it('offers and confirms the parent after its child is logged', async () => {
     const queue = parentPromptHarness()
     await queue.render().handleDirectToggle(queue.child, 'log')

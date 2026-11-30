@@ -34,11 +34,6 @@ async function mountQueue(isBadHabit: boolean, view: 'today' | 'all' | 'general'
   const bulkSkip = { mutateAsync: vi.fn(() => Promise.resolve({ results: [{ habitId: 'parent', status: 'Success' }] })) }
   const log = vi.fn(({ habitId }: { habitId: string }) => {
     items = optimisticSetDatedCompletion(items, habitId, date, true, 'child-log')
-    const serverSnapshot = normalizeHabitQueryData(items)
-    const badChildren = (serverSnapshot.childrenByParent.get('parent') ?? []).filter(id => serverSnapshot.habitsById.get(id)?.isBadHabit)
-    if (isBadHabit && badChildren.length > 0 && badChildren.every(id => serverSnapshot.habitsById.get(id)?.isLoggedInRange)) {
-      items = optimisticSetDatedCompletion(items, 'parent', date, true, 'derived-parent-slip')
-    }
     return Promise.resolve()
   })
   const skip = vi.fn(({ habitId }: { habitId: string }) => {
@@ -67,7 +62,7 @@ async function mountQueue(isBadHabit: boolean, view: 'today' | 'all' | 'general'
   }
   await act(() => { tree = create(<QueryClientProvider client={client}><Probe /></QueryClientProvider>) })
   return {
-    current: () => queue, bulkLog, bulkSkip, log,
+    current: () => queue, habit: (id: string) => snapshot.habitsById.get(id)!, bulkLog, bulkSkip, log,
     callbackLog: async (id: string) => {
       await act(async () => { await log({ habitId: id }); await refetch() })
       await act(() => { queue.checkAndPromptParentLog(id) })
@@ -96,11 +91,6 @@ describe.each([false, true])('parent resolution through list state, bad=%s', isB
       expect(queue.current().parentPrompt).toBeNull()
       if (refetchBetween) await queue.refetch()
       await queue.resolve('second', second)
-      if (isBadHabit && first === 'log' && second === 'log') {
-        expect(queue.current().parentPrompt).toBeNull()
-        expect(queue.bulkLog.mutateAsync).not.toHaveBeenCalled()
-        return
-      }
       const mode = first === 'skip' && second === 'skip' ? 'skip' : 'log'
       expect(queue.current().parentPrompt).toMatchObject({ habit: { id: 'parent' }, mode, date })
       await queue.refetch()
@@ -124,15 +114,26 @@ describe.each(['today', 'all', 'general'] as const)('mixed parent rules in %s', 
   })
 })
 
-it('offers only the actionable root and confirms it after the API derives the bad parent slip', async () => {
+it.each([false, true])('opens the parent prompt before logHabit resolves, bad=%s', async isBadHabit => {
+  const queue = await mountQueue(isBadHabit, 'today')
+  await queue.resolve('first', 'log')
+  let finish!: () => void
+  queue.log.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+  let pending!: Promise<void>
+  await act(() => { pending = queue.current().handleDirectToggle(queue.habit('second'), 'log') })
+  expect(queue.current().parentPrompt).toMatchObject({ habit: { id: 'parent', isBadHabit }, mode: 'log', date })
+  await act(async () => { finish(); await pending })
+})
+
+it('offers the bad parent and actionable root at once and confirms the selected ancestor', async () => {
   const queue = await mountQueue(true, 'today', { root: true })
   await queue.resolve('first', 'log')
   await queue.refetch()
   await queue.resolve('second', 'log')
-  expect(queue.current().parentPrompt?.ancestors.map(({ habit }) => habit.id)).toEqual(['root'])
+  expect(queue.current().parentPrompt?.ancestors.map(({ habit }) => habit.id)).toEqual(['parent', 'root'])
   await queue.refetch()
   await act(() => queue.current().confirmParentSettlement())
-  expect(queue.bulkLog.mutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: 'root', date }])
+  expect(queue.bulkLog.mutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: 'parent', date }])
   expect(queue.bulkSkip.mutateAsync).not.toHaveBeenCalled()
 })
 
@@ -150,7 +151,7 @@ it('keeps a selected higher ancestor when the nearer parent settles during refet
 })
 
 
-it('prompts after refetch when an unscheduled bad sibling prevents API slip derivation', async () => {
+it('prompts at once when an unscheduled bad sibling is absent from the schedule', async () => {
   const queue = await mountQueue(true, 'today', { hiddenBadSibling: true })
   await queue.resolve('first', 'log')
   await queue.resolve('second', 'log')
@@ -160,18 +161,18 @@ it('prompts after refetch when an unscheduled bad sibling prevents API slip deri
 })
 
 
-it('rechecks callback logs after the API derives the parent slip', async () => {
+it('offers the bad parent and root at once after callback logs', async () => {
   const queue = await mountQueue(true, 'today', { root: true })
   await queue.callbackLog('first')
   await queue.callbackLog('second')
-  expect(queue.current().parentPrompt?.ancestors.map(({ habit }) => habit.id)).toEqual(['root'])
+  expect(queue.current().parentPrompt?.ancestors.map(({ habit }) => habit.id)).toEqual(['parent', 'root'])
   await act(() => queue.current().confirmParentSettlement())
-  expect(queue.bulkLog.mutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: 'root', date }])
+  expect(queue.bulkLog.mutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: 'parent', date }])
 })
 
-it('settles only the actionable root after bulk child slips refetch their derived parent', async () => {
+it('offers the bad parent and root at once after bulk child slips', async () => {
   const queue = await mountQueue(true, 'today', { root: true })
   await queue.bulkLogChildren()
-  expect(queue.log.mock.calls.map(([input]) => input.habitId)).toEqual(['first', 'second', 'root'])
-  expect(queue.current().parentPrompt).toBeNull()
+  expect(queue.log.mock.calls.map(([input]) => input.habitId)).toEqual(['first', 'second'])
+  expect(queue.current().parentPrompt?.ancestors.map(({ habit }) => habit.id)).toEqual(['parent', 'root'])
 })
