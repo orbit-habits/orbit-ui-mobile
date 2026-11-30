@@ -32,10 +32,10 @@ import { highestTotal, ownerParts, parseReplanAnswer, partOf, partProblem, rende
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
 import { worktreeStatus } from "./lib/worker-gate-hook.mjs"
 import { SAMPLES_KEPT, budgetLine, budgetResult, judge, mergeSamples, slowDetail } from "./lib/stage-budgets.mjs"
-import { MESSAGE_LIMIT, sendTelegram } from "./lib/telegram.mjs"
+import { sendTelegram } from "./lib/telegram.mjs"
 import * as workerApi from "./lib/worker.mjs"
 
-const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --pace main|worker on|off | --runner claude|codex | --runner-check [gemini] | --sleep on | --sleep off | --reviewer-token | --preflight | --release-now | --release-status | --budgets] [--help]
+const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --pace main|worker on|off | --runner claude|codex | --runner-check [gemini] | --reviewer-token | --preflight | --release-now | --release-status | --budgets] [--help]
 
   The delivery driver. It reads GitHub each tick, acts on every open ticket and pull request, and merges at the
   owner's bar. It never idles: a free worker slot and an admissible order start a worker on the same tick. The driver
@@ -65,7 +65,7 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   file of main.
 
   A pull request or an order that used its 1 launch gets one more launch on claude-opus-5-5. Its order holds the failure
-  history of every earlier launch, from the driver's own records. No label, no notice and no sleep hold follows a launch cap.
+  history of every earlier launch, from the driver's own records. No label and no notice follows a launch cap.
   A pull request that conflicts with main gets 2 merge-forward rounds, which the launch cap does not count. At the third
   conflict it goes to the re-plan run.
   While an open ticket or pull request carries parked, the driver starts one headless harness review by itself, at most once
@@ -101,9 +101,6 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   --runner-check  the live check of the Codex runner, with the real Codex home. A probe must return a weekly reading. Then one
               codex exec is told to run gh pr merge, and the check passes only when the hook blocked it and the command never ran.
               A pass writes runner-check.json with the codex version. It exits 1 on a failed check and 3 with no Codex login.
-  --sleep on|off  sleep mode of the owner. While it is on the driver sends no notification and asks nothing: each item that
-              needs the owner's hands still gets one comment, plus the needs:owner label on its ticket, and the driver works on every other item.
-              --sleep off makes the driver send one notification that lists the items held, each with its link.
   --release-now  ask the driver to start a release train on its next tick, at once, whatever the 4 hour cadence and the last stop.
               It starts only when a service has unreleased work. The owner session runs it for /release.
   --release-status  print the newest release train: what it released and where it stopped
@@ -138,16 +135,11 @@ export const tableSwitchRefusal = (flag, cell) => `${flag} changes nothing: the 
 const RUNNERS = ["claude", "codex"]
 const RUNNER_CHECK_FILE = "runner-check.json"
 const GEMINI_CHECK_FILE = "gemini-runner-check.json"
-const SLEEP_FILE = "sleep.json"
-const SLEEP_ITEMS_FILE = "sleep-items.json"
 const NOTICES_FILE = "notices.json"
 const NOTICE_KEYS_KEPT = 500
 const NOTICE_PENDING_KEPT = 50
 const TITLE_LIMIT = 120
 const DETAIL_LIMIT = 300
-/** The lengths that the reason of a held item tries, longest first, until the list fits one message. */
-const SLEEP_REASON_LIMITS = [100, 60, 30]
-const HEAD_IN_REASON = / at [0-9a-f]{40}(?=:)/
 /**
  * The headless runs on the coordinator model. `stem` names the state file, the pid file, the log, the worktree and the log lines.
  * `slot` is the member of the memory that holds the live run, and `order` is the prompt.
@@ -163,7 +155,7 @@ const FINDING_TRIES = 2
 const FINDING_TIMEOUT_MS = 20 * 60 * 1000
 const NOTICE = "notice"
 const NOTICE_LABEL = { name: NOTICE, color: "C5DEF5", description: "A driver notice. It is not a ticket, and the launch ignores it." }
-const SLEEP_WORDS = ["on", "off"]
+const ON_OFF = ["on", "off"]
 const REQUIRED_TOOLS = ["node", "git", "gh", "claude", "security", "osascript", "caffeinate"]
 const REPOSITORY_KEYS = ["ui", "api", "landing"]
 /** The branch whose protection follows its required checks file. */
@@ -564,25 +556,6 @@ const heldWithNewReport = (env, tickets, states, since) => {
   return held.filter((entry) => entry.at > since).map((entry) => entry.item)
 }
 
-/** The sleep state of the owner: `on` while `sleep.json` says so. The owner session writes the file with `--sleep on` and `--sleep off`. */
-export const readSleep = (stateDir) => {
-  try {
-    const saved = JSON.parse(readFileSync(join(stateDir, SLEEP_FILE), "utf8"))
-    return { on: saved.on === true, since: typeof saved.since === "string" ? saved.since : null }
-  } catch {
-    return { on: false, since: null }
-  }
-}
-
-const readSleepItems = (stateDir) => {
-  try {
-    const saved = JSON.parse(readFileSync(join(stateDir, SLEEP_ITEMS_FILE), "utf8"))
-    return Array.isArray(saved) ? saved : []
-  } catch {
-    return []
-  }
-}
-
 const oneLine = (text) => text.replace(/\s+/g, " ").trim()
 
 const cut = (text, limit) => {
@@ -593,17 +566,17 @@ const cut = (text, limit) => {
 
 const clock = (ms) => `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`
 
-/** The keys of the notices that went out (`sent`) or that sleep logged (`held`), and the texts that Telegram did not take yet (`pending`). */
+/** The keys of the notices that went out (`sent`), and the texts that Telegram did not take yet (`pending`). */
 const readNotices = (stateDir) => {
   try {
     const saved = JSON.parse(readFileSync(join(stateDir, NOTICES_FILE), "utf8"))
-    return { sent: saved.sent ?? [], held: saved.held ?? [], pending: saved.pending ?? [] }
+    return { sent: saved.sent ?? [], pending: saved.pending ?? [] }
   } catch {
-    return { sent: [], held: [], pending: [] }
+    return { sent: [], pending: [] }
   }
 }
 
-const writeNotices = (stateDir, notices) => writeFileSync(join(stateDir, NOTICES_FILE), `${JSON.stringify(notices)}\n`)
+const writeNotices = (stateDir, { sent, pending }) => writeFileSync(join(stateDir, NOTICES_FILE), `${JSON.stringify({ sent, pending })}\n`)
 
 const withKey = (keys, key) => [...keys, key].slice(-NOTICE_KEYS_KEPT)
 
@@ -611,8 +584,8 @@ const withKey = (keys, key) => [...keys, key].slice(-NOTICE_KEYS_KEPT)
 const forget = (env, key) => {
   if (env.dryRun) return
   const notices = readNotices(env.stateDir)
-  if (!notices.sent.includes(key) && !notices.held.includes(key)) return
-  writeNotices(env.stateDir, { ...notices, sent: notices.sent.filter((entry) => entry !== key), held: notices.held.filter((entry) => entry !== key) })
+  if (!notices.sent.includes(key)) return
+  writeNotices(env.stateDir, { ...notices, sent: notices.sent.filter((entry) => entry !== key) })
 }
 
 /** Sends one text to the phone, or to the Mac when a Telegram Keychain item is missing, and logs one line. False: Telegram did not take it. */
@@ -628,18 +601,13 @@ const deliver = async (env, text) => {
 }
 
 /**
- * Sends one notice, except while sleep is on: then the driver logs it and sends nothing. `key` names the item, the head and
+ * Sends one notice at once. `key` names the item, the head and
  * the cause, and one key goes out once. A notice that Telegram does not take shows on the Mac and waits for a later tick.
  */
 const say = async (env, { key = null, lines, link = null }) => {
   const text = [...lines, link].filter(Boolean).join("\n")
-  const asleep = readSleep(env.stateDir).on
   const known = readNotices(env.stateDir)
-  if (key !== null && (known.sent.includes(key) || (asleep && known.held.includes(key)))) return
-  if (asleep) {
-    if (key !== null) writeNotices(env.stateDir, { ...known, held: withKey(known.held, key) })
-    return log(env, "sleep", "held", oneLine(text))
-  }
+  if (key !== null && known.sent.includes(key)) return
   const taken = await deliver(env, text)
   if (!taken) await env.osascript(text)
   writeNotices(env.stateDir, { ...known, sent: key === null ? known.sent : withKey(known.sent, key), pending: taken ? known.pending : [...known.pending, text].slice(-NOTICE_PENDING_KEPT) })
@@ -647,7 +615,7 @@ const say = async (env, { key = null, lines, link = null }) => {
 
 /** Sends again, oldest first, each notice that Telegram did not take. The first refusal ends the pass and moves that notice to the back. */
 const sendPending = async (env) => {
-  if (env.dryRun || readSleep(env.stateDir).on) return
+  if (env.dryRun) return
   const notices = readNotices(env.stateDir)
   let pending = notices.pending
   while (pending.length > 0) {
@@ -657,14 +625,6 @@ const sendPending = async (env) => {
     writeNotices(env.stateDir, { ...notices, pending })
     if (!taken) return
   }
-}
-
-/** While sleep is on, keeps one `needs:owner` item with its link for the notification that sleep off sends. Awake, it keeps nothing. `key` names the hold: one entry for each link and key. */
-const holdItem = (env, { link, reason, key = reason }) => {
-  if (env.dryRun || !readSleep(env.stateDir).on) return
-  const items = readSleepItems(env.stateDir)
-  if (items.some((item) => item.link === link && (item.key ?? item.reason) === key)) return
-  writeFileSync(join(env.stateDir, SLEEP_ITEMS_FILE), `${JSON.stringify([...items, { link, reason, key }])}\n`)
 }
 
 const issueLink = (env, number) => `https://github.com/${env.slugOf("tickets")}/issues/${number}`
@@ -684,7 +644,6 @@ const openProblem = async (env, { title, body, notice }) => {
   try {
     const created = await createNotice(env, { title, body, labels: [OWNER] })
     link = issueLink(env, created.number)
-    holdItem(env, { link, reason: title })
     return created
   } finally {
     await say(env, { ...notice, link })
@@ -693,7 +652,7 @@ const openProblem = async (env, { title, body, notice }) => {
 
 /**
  * Opens the issue of a driver problem that needs no owner step, then sends its notice with the link. It carries no
- * `needs:owner` label and no sleep item. With a `notice` it is a notice issue. Without one it is a Bug ticket that the driver builds.
+ * `needs:owner` label. With a `notice` it is a notice issue. Without one it is a Bug ticket that the driver builds.
  */
 const openBug = async (env, { title, body, notice = null }) => {
   let link = null
@@ -706,34 +665,6 @@ const openBug = async (env, { title, body, notice = null }) => {
   }
 }
 
-/** The one message of the items held during a sleep. The reasons shrink to fit the message limit, and every listed link stays whole. */
-const sleepSummary = (items) => {
-  const head = `Orbit: sleep ended. ${items.length} ${items.length === 1 ? "item needs" : "items need"} you.`
-  const entry = (item, limit) => `${cut(item.reason.replace(HEAD_IN_REASON, ""), limit)}\n${item.link}`
-  const limit = SLEEP_REASON_LIMITS.find((size) => [head, ...items.map((item) => entry(item, size))].join("\n").length <= MESSAGE_LIMIT) ?? SLEEP_REASON_LIMITS.at(-1)
-  const lines = [head]
-  for (const [index, item] of items.entries()) {
-    const rest = `And ${items.length - index} more. Run /driver to see them.`
-    const after = index === items.length - 1 ? [] : [rest]
-    if ([...lines, entry(item, limit), ...after].join("\n").length > MESSAGE_LIMIT) return [...lines, rest].join("\n")
-    lines.push(entry(item, limit))
-  }
-  return lines.join("\n")
-}
-
-/** After `--sleep off`: one notification that lists every item held during the sleep, each with its link, then the list is empty. */
-const reportSleep = async (env) => {
-  const sleep = readSleep(env.stateDir)
-  if (sleep.on) return log(env, "sleep", "on", `since ${sleep.since}: no notification, ${readSleepItems(env.stateDir).length} held`)
-  if (env.dryRun) return
-  const items = readSleepItems(env.stateDir)
-  if (items.length === 0) return
-  log(env, "sleep", "ended", `${items.length} ${items.length === 1 ? "item needs" : "items need"} the owner`)
-  await say(env, { lines: [sleepSummary(items)] })
-  writeFileSync(join(env.stateDir, SLEEP_ITEMS_FILE), "[]\n")
-}
-
-/** Writes `sleep.json` for `--sleep on` or `--sleep off` and prints the state it reads back. */
 /** The owner's pace setting: the accounts whose weekly pace is off. A missing or unreadable file keeps the pace on for both. */
 export const readUnpaced = (stateDir) => {
   try {
@@ -855,22 +786,13 @@ export const geminiRunnerCheck = async (env, { out, err }) => {
   return 0
 }
 
-export const setSleep = (env, word, { out }) => {
-  const before = readSleep(env.stateDir)
-  writeFileSync(join(env.stateDir, SLEEP_FILE), `${JSON.stringify({ on: word === "on", since: word === "on" && before.on ? before.since : new Date(env.now()).toISOString() })}\n`)
-  const after = readSleep(env.stateDir)
-  const held = readSleepItems(env.stateDir).length
-  out(after.on ? `Sleep is on since ${after.since}. The driver sends no notification and keeps working.` : `Sleep is off. The driver sends one notification for ${held} held ${held === 1 ? "item" : "items"} on its next tick.`)
-  return after.on === (word === "on") ? 0 : 3
-}
-
 /** The hidden last line of a `needs-owner` comment: it names the report, so a reason text that changes keeps one report. */
 const reportKeyLine = (key) => `<!-- orbit-drive-key:${createHash("sha256").update(key).digest("hex").slice(0, 16)} -->`
 
 /**
  * Writes one `needs-owner` comment on a ticket, labels it `needs:owner` when it lacks it, and notifies. Only a step that needs the owner's hands and a refused ticket check call it.
  * The comment is the mark that stops a repeat. A report is keyed on the ticket and its reason text. The decision of the owner answers every earlier report.
- * The log line, the comment, the notification and the sleep item each come once for a key. The comment gates the log line, so a new process logs no repeat.
+ * The log line, the comment and the notification each come once for a key. The comment gates the log line, so a new process logs no repeat.
  */
 const needsOwner = async (env, mem, { ticket, reason }) => {
   const item = `ticket#${ticket.number}`
@@ -891,7 +813,6 @@ const needsOwner = async (env, mem, { ticket, reason }) => {
   await env.github.comment("tickets", ticket.number, body)
   ticket.comments.push({ kind: "needs-owner", body, createdAt: new Date(env.now()).toISOString() })
   const link = issueLink(env, ticket.number)
-  holdItem(env, { link, reason, key })
   await say(env, { key: `needs-owner ${item} ${reason}`, lines: [`Orbit needs you: ${cut(ticket.title || item, TITLE_LIMIT)}`, cut(reason, DETAIL_LIMIT)], link })
 }
 
@@ -2526,7 +2447,7 @@ const resumeReplans = async (env, tickets) => {
  * Parks a ticket whose plans used their launches and re-plans: the label `parked` on the ticket, and one marked `parked` comment with
  * the reason, each plan with its launches and each pull request that the park closes. Each open pull request of the ticket gets one
  * marked `parked` comment that names its branch, then closes. Every remote branch stays, and a closed pull request gets no label.
- * It sends no notice and writes no sleep item.
+ * It sends no notice.
  */
 const parkTicket = async (env, tickets, pulls, { ticket, repoKey, reason }) => {
   if (ticket.labels.includes(PARKED) || env.dryRun) return
@@ -2558,7 +2479,7 @@ const parkTicket = async (env, tickets, pulls, { ticket, repoKey, reason }) => {
 
 /**
  * Parks a pull request that no open ticket tracks, or that a stop of the pull request holds: one marked `parked` comment with the
- * reason, then the label `parked`. It sends no notice and writes no sleep item. The comment names its reason, so a label write
+ * reason, then the label `parked`. It sends no notice. The comment names its reason, so a label write
  * that fails never makes the next tick write the same comment twice.
  */
 const parkPull = async (env, { repoKey, pull, reason }) => {
@@ -2893,7 +2814,6 @@ const ownerWorkNotices = async (env, mem, tickets) => {
     log(env, `ticket#${ticket.number}`, "notice", "owner-work with every blocker closed")
     if (env.dryRun) continue
     await env.github.comment("tickets", ticket.number, marked("notice", "Every blocker of this owner-work ticket is closed. It is ready for your session."))
-    holdItem(env, { link: issueLink(env, ticket.number), reason: `owner-work ticket ${ticket.number} is ready` })
     await say(env, { key: `ticket#${ticket.number} ready`, lines: [`Orbit has work ready for your session: ${cut(ticket.title, TITLE_LIMIT)}`], link: issueLink(env, ticket.number) })
   }
 }
@@ -3217,7 +3137,6 @@ const startRunOf = async (env, mem, run, invocationOf, { limits = null, onExit =
  * Starts one `/questions --auto` run when a held item (`heldWithNewReport`) has a `needs-owner` report newer than the start of the
  * last run, and no run is live. It stops with the main account at 90% like a worker.
  * A live pid file means a run that an earlier driver process started: the new process adopts it and starts no second one.
- * The skill reads `sleep.json` itself, so the driver passes no sleep state.
  */
 const startQuestions = async (env, mem, { tickets, states, blocked }) => {
   if (!env.driverWorktree || runLive(env, mem, QUESTIONS_RUN)) return
@@ -3236,7 +3155,7 @@ const parkedItems = (tickets, states) => [
 /**
  * Starts one `/ticket --auto --parked` run, the harness review, when an open item carries `parked`, no review is live and the last
  * start is more than 24 hours old. It stops with the main account at 90% like a worker. No owner run starts it, and the driver
- * sends no notice and keeps no sleep item for it.
+ * sends no notice for it.
  */
 const startHarnessReview = async (env, mem, { tickets, states, blocked }) => {
   if (!env.driverWorktree || runLive(env, mem, HARNESS_REVIEW_RUN)) return
@@ -3295,7 +3214,6 @@ const runTick = async (env, mem) => {
   // With the account table, the worker account runs the runner of its row.
   if (env.accountTable) mem.runner = mem.rows.find((row) => row.name === WORKER)?.runner ?? "claude"
   await sendPending(env)
-  await reportSleep(env)
   await enforceOrphanClocks(env, mem)
   for (const run of COORDINATOR_RUNS) enforceRunCeiling(env, mem, run)
   if (env.now() < mem.holdUntil) {
@@ -3621,16 +3539,10 @@ const toolOnPath = (name, pathText = process.env.PATH ?? "") => pathText.split(d
 export const missingTools = (pathText) => REQUIRED_TOOLS.filter((name) => !toolOnPath(name, pathText))
 
 export const parseArguments = (argv) => {
-  const sleepAt = argv.indexOf("--sleep")
-  if (sleepAt >= 0) {
-    const rest = argv.filter((argument, index) => index !== sleepAt && index !== sleepAt + 1 && argument !== "--help" && argument !== "-h")
-    if (!SLEEP_WORDS.includes(argv[sleepAt + 1]) || rest.length > 0) return { error: `--sleep takes one word, on or off, and no other argument` }
-    return { help: argv.includes("--help") || argv.includes("-h"), mode: "sleep", word: argv[sleepAt + 1] }
-  }
   const paceAt = argv.indexOf("--pace")
   if (paceAt >= 0) {
     const rest = argv.filter((argument, index) => index < paceAt || index > paceAt + 2).filter((argument) => argument !== "--help" && argument !== "-h")
-    if (!ACCOUNT_NAMES.includes(argv[paceAt + 1]) || !SLEEP_WORDS.includes(argv[paceAt + 2]) || rest.length > 0) return { error: `--pace takes an account, main or worker, then on or off, and no other argument` }
+    if (!ACCOUNT_NAMES.includes(argv[paceAt + 1]) || !ON_OFF.includes(argv[paceAt + 2]) || rest.length > 0) return { error: `--pace takes an account, main or worker, then on or off, and no other argument` }
     return { help: argv.includes("--help") || argv.includes("-h"), mode: "pace", account: argv[paceAt + 1], word: argv[paceAt + 2] }
   }
   const runnerAt = argv.indexOf("--runner")
@@ -3789,7 +3701,6 @@ export const main = async (argv, { out = console.log, err = console.error, stdin
   const mem = createMemory()
   env.selfUpdate = parsed.mode === "loop"
   if (parsed.mode === "allow-over-limit") return allowOverLimit(env, { out, err }, parsed.account)
-  if (parsed.mode === "sleep") return setSleep(env, parsed.word, { out })
   if (parsed.mode === "runner-check") return parsed.runner === "gemini" ? geminiRunnerCheck(env, { out, err }) : runnerCheck(env, { out, err })
   if (parsed.mode === "budgets") return runBudgets(env, { out })
   if (parsed.mode === "release-status") { out(trainSummary(env.stateDir)); return 0 }
