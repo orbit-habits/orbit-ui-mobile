@@ -24,8 +24,11 @@ const Reanimated = {
 export const sharedValues: { value: unknown }[] = []
 
 export function useSharedValue<Value>(value: Value) {
-  const created = { value }
-  sharedValues.push(created)
+  const [created] = React.useState(() => {
+    const box = { value }
+    sharedValues.push(box)
+    return box
+  })
   return created
 }
 
