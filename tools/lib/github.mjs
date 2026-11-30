@@ -184,6 +184,16 @@ export const tracksOf = (body, ticketRepository, former = []) => {
 }
 
 /**
+ * The merged-pull-request search for one ticket under the ticket repository and each former name: one quoted
+ * `Tracks <name>#<N>` phrase for each name, joined with OR, and the body test that keeps only a real match.
+ */
+export const trackedSearch = ({ repository, formerRepositories = [] }, ticketNumber) => {
+  const phrases = ticketNames(repository, formerRepositories).map((name) => `"Tracks ${name}#${ticketNumber}"`)
+  const search = phrases.length === 1 ? `${phrases[0]} in:body` : `(${phrases.join(" OR ")}) in:body`
+  return { search, tracks: (body) => tracksOf(body, repository, formerRepositories) === ticketNumber }
+}
+
+/**
  * The BLOCKING findings in the body of a review. A finding runs from a line that starts with `BLOCKING:` to the next such line,
  * a `## ` heading or the Pullfrog divider. Pullfrog writes a finding in the body when its file has no diff line, as a binary file
  * has none. A body finding has no path and no line.
@@ -873,12 +883,9 @@ export const isAncestor = async (repositoryKey, sha, ofSha, seams = {}) => {
 /** The merge commit of the newest merged pull request whose body holds `Tracks <ticket repository>#<N>`, or null. */
 export const trackedMergeSha = async (repositoryKey, ticketNumber, seams = {}) => {
   const api = bind(seams)
-  const ticketRepository = api.config.tickets.repository
-  const former = api.config.tickets.formerRepositories ?? []
-  const phrases = ticketNames(ticketRepository, former).map((name) => `"Tracks ${name}#${ticketNumber}"`)
-  const search = phrases.length === 1 ? `${phrases[0]} in:body` : `(${phrases.join(" OR ")}) in:body`
+  const { search, tracks } = trackedSearch(api.config.tickets, ticketNumber)
   const args = ["pr", "list", "--repo", api.slugOf(repositoryKey), "--state", "merged", "--search", search, "--json", "number,body,mergedAt,mergeCommit", "--limit", "50"]
-  const merged = parseJson("gh pr list", await api.run(args)).filter((pull) => tracksOf(pull.body, ticketRepository, former) === ticketNumber)
+  const merged = parseJson("gh pr list", await api.run(args)).filter((pull) => tracks(pull.body))
   return merged.sort((first, second) => second.mergedAt.localeCompare(first.mergedAt))[0]?.mergeCommit?.oid ?? null
 }
 
