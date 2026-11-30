@@ -83,10 +83,14 @@ function payload(block: QuestionBlock, answers: QuestionBlockState['answers']): 
   }) }
 }
 
+function closedByProps(props: QuestionBlockProps): boolean {
+  return Boolean(props.expired || props.block.closedAtUtc !== undefined || Date.parse(props.block.expiresAtUtc) <= Date.now())
+}
+
 export function questionBlockStatus(props: QuestionBlockProps, state: QuestionBlockState, words: QuestionWords): { closed: string | null; answered: boolean; status: string; statusError: boolean; disabled: boolean; submitDisabled: boolean; closeDisabled: boolean; completed: number } {
   const { interaction } = props
   const settled = props.savedAnswer ?? state.settled
-  const closed = settled?.text ?? ((props.expired || props.block.closedAtUtc !== undefined || Date.parse(props.block.expiresAtUtc) <= Date.now()) && !state.acting ? words.closed : null)
+  const closed = settled?.text ?? (closedByProps(props) && !state.acting ? words.closed : null)
   const recovery = isSameBlockAnswer(payload(props.block, state.answers), state.uncertainAnswer)
   const status = state.acting ? words.acting : interaction && !interaction.isOnline ? words.offline
     : interaction?.atMessageLimit && !recovery ? words.limit : state.error ?? ''
@@ -100,6 +104,10 @@ export function questionBlockStatus(props: QuestionBlockProps, state: QuestionBl
 export class QuestionBlockController {
   private state: QuestionBlockState = { answers: {}, invalidIds: [], validationAttempt: 0, acting: false, settled: null, error: null, uncertainAnswer: null }
   private readonly listeners = new Set<() => void>()
+  focusWhenClosed: boolean
+  constructor(props?: QuestionBlockProps) {
+    this.focusWhenClosed = props ? !props.savedAnswer && !closedByProps(props) : true
+  }
   getSnapshot = (): QuestionBlockState => this.state
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -127,12 +135,15 @@ export class QuestionBlockController {
   /** Closes the card at once and asks the API to keep it closed. A failure reopens the card with its answers kept. */
   async close(props: QuestionBlockProps, words: QuestionWords): Promise<void> {
     if (questionBlockStatus(props, this.state, words).closeDisabled) return
+    const focusWhenClosed = this.focusWhenClosed
+    this.focusWhenClosed = false
     this.update({ settled: { text: words.closed, answered: false }, error: null })
+    const reopen = () => { this.focusWhenClosed = focusWhenClosed; this.update({ settled: null, error: words.error }) }
     try {
       const outcome = blockCloseOutcome(await props.interaction!.close!(props.block.blockId))
       if (outcome === 'alreadyAnswered') this.update({ settled: { text: words.alreadyAnswered, answered: false } })
-      else if (outcome === 'error') this.update({ settled: null, error: words.error })
-    } catch { this.update({ settled: null, error: words.error }) }
+      else if (outcome === 'error') reopen()
+    } catch { reopen() }
   }
   async submit(props: QuestionBlockProps, words: QuestionWords, locale: string): Promise<void> {
     if (questionBlockStatus(props, this.state, words).submitDisabled) return

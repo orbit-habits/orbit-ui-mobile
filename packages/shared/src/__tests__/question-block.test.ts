@@ -118,9 +118,10 @@ describe('question block close', () => {
   it('settles the block closed at once and calls the request once with the block id', async () => {
     const close = vi.fn<NonNullable<BlockAnswerInteraction['close']>>(async () => ({ ok: true as const }))
     const props = closing(close)
-    const controller = new QuestionBlockController()
+    const controller = new QuestionBlockController(props)
     const pending = controller.close(props, words)
     expect(questionBlockStatus(props, controller.getSnapshot(), words).closed).toBe('Closed')
+    expect(controller.focusWhenClosed).toBe(false)
     await pending
     await controller.close(props, words)
     expect(close).toHaveBeenCalledTimes(1)
@@ -131,22 +132,28 @@ describe('question block close', () => {
   it.each([{ status: 500 }, { status: null }, { throws: true }])('reopens with the answers kept and the error after %o', async failure => {
     const close = vi.fn(async () => { if ('throws' in failure) throw new Error('offline'); return { ok: false as const, status: failure.status ?? null } })
     const props = closing(close)
-    const controller = new QuestionBlockController()
+    const controller = new QuestionBlockController(props)
     complete(controller)
     await controller.close(props, words)
     const view = questionBlockStatus(props, controller.getSnapshot(), words)
     expect(view).toMatchObject({ closed: null, status: 'Error', statusError: true, completed: 5 })
     expect(Object.keys(controller.getSnapshot().answers)).toHaveLength(5)
+    expect(controller.focusWhenClosed).toBe(true)
   })
   it('settles an already answered block with its own line', async () => {
     const props = closing(async () => ({ ok: false as const, status: 409 }))
-    const controller = new QuestionBlockController()
+    const controller = new QuestionBlockController(props)
     await controller.close(props, words)
     expect(questionBlockStatus(props, controller.getSnapshot(), words).closed).toBe('Answered')
   })
-  it('renders a block that carries closedAtUtc closed', () => {
-    const props = { block: { ...block, closedAtUtc: '2026-11-27T10:00:00Z' }, interaction: interaction() }
-    expect(questionBlockStatus(props, new QuestionBlockController().getSnapshot(), words)).toMatchObject({ closed: 'Closed', closeDisabled: true })
+  it('renders a block closed on mount without terminal focus', () => {
+    const closed = { block: { ...block, closedAtUtc: '2026-11-27T10:00:00Z' }, interaction: interaction() }
+    expect(questionBlockStatus(closed, new QuestionBlockController(closed).getSnapshot(), words)).toMatchObject({ closed: 'Closed', closeDisabled: true })
+    expect(new QuestionBlockController(closed).focusWhenClosed).toBe(false)
+    expect(new QuestionBlockController({ block: { ...block, expiresAtUtc: '2020-01-01T00:00:00Z' }, interaction: interaction() }).focusWhenClosed).toBe(false)
+    expect(new QuestionBlockController({ block, expired: true, interaction: interaction() }).focusWhenClosed).toBe(false)
+    expect(new QuestionBlockController({ block, savedAnswer: { text: 'Saved', answered: true }, interaction: interaction() }).focusWhenClosed).toBe(false)
+    expect(new QuestionBlockController({ block, interaction: interaction() }).focusWhenClosed).toBe(true)
   })
   it('disables the close offline, while acting, and without a close request', () => {
     const state = new QuestionBlockController().getSnapshot()
