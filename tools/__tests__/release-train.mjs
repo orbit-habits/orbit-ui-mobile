@@ -191,7 +191,7 @@ const failureCases = async () => {
 
   const bigApi = world({ files: { api: null } })
   await bigApi.drain()
-  same("release-train: an API compare with an incomplete file list holds only the API step, and the other services release", [bigApi.state().train.steps.filter((step) => step.state === "held").map((step) => step.id), bigApi.state().train.status, releaseDispatches(bigApi.events).filter((entry) => entry.startsWith("orbit-api")), releaseDispatches(bigApi.events).length], [["api-staging", "api-production"], "complete", [], 4])
+  same("release-train: an API compare with an incomplete file list still releases the API, because release.yml checks migrations from git", [bigApi.state().train.steps.filter((step) => step.state === "held").map((step) => step.id), bigApi.state().train.status, releaseDispatches(bigApi.events).filter((entry) => entry.startsWith("orbit-api")), releaseDispatches(bigApi.events).length], [[], "complete", ["orbit-api staging", "orbit-api production"], 6])
   const bigUi = world({ files: { ui: null } })
   await bigUi.drain()
   same("release-train: a UI compare with an incomplete file list releases web and mobile", [bigUi.state().train.status, releaseDispatches(bigUi.events).length, bigUi.events.some((event) => event.startsWith("dispatch android-release.yml"))], ["complete", 6, true])
@@ -268,12 +268,11 @@ const holdCases = async () => {
   const migration = world({ files: { api: ["src/Orbit.Infrastructure/Migrations/20261120_Add.cs"] } })
   await migration.drain()
   const { train } = migration.state()
-  same("release-train: an API migration holds only the API step, and the other services release", [train.steps.filter((step) => step.state === "held").map((step) => step.id), train.status, releaseDispatches(migration.events).filter((entry) => entry.startsWith("orbit-api")), releaseDispatches(migration.events).length], [["api-staging", "api-production"], "complete", [], 4])
-  same("release-train: the API hold files one needs:owner ticket that names the step", [migration.tickets.holds.length, migration.tickets.holds[0].reason.includes("api-staging"), migration.tickets.holds[0].reason.includes("migration"), migration.tickets.holds[0].repoKey], [1, true, true, "api"])
+  same("release-train: an API migration dispatches staging and production without a hold, because orbit-api release.yml takes the Render export", [train.steps.filter((step) => step.state === "held").map((step) => step.id), train.status, releaseDispatches(migration.events).filter((entry) => entry.startsWith("orbit-api")), migration.tickets.holds.length], [[], "complete", ["orbit-api staging", "orbit-api production"], 0])
 
   const terraform = world({ manual: { api: [{ number: 11, text: "- Run terraform apply for the Render service" }] } })
   await terraform.drain()
-  same("release-train: a Terraform step under Manual steps holds only the API step", [terraform.tickets.holds.length, releaseDispatches(terraform.events).some((entry) => entry.startsWith("orbit-api")), terraform.tickets.holds[0].reason.includes("#11")], [1, false, true])
+  same("release-train: a Terraform step under Manual steps holds only the API step and files one hold ticket that names the step", [terraform.state().train.steps.filter((step) => step.state === "held").map((step) => step.id), terraform.tickets.holds.length, releaseDispatches(terraform.events).some((entry) => entry.startsWith("orbit-api")), terraform.tickets.holds[0].reason.includes("api-staging"), terraform.tickets.holds[0].reason.includes("#11"), terraform.tickets.holds[0].repoKey], [["api-staging", "api-production"], 1, false, true, true, "api"])
 
   // orbit-api#1165: a Terraform step for infra only. The image builds from Dockerfile and src/, so the release carries none of it.
   const infraText = "2. Apply the new read permission: `terraform plan` then `apply` with `-target=aws_iam_role_policy.production_plan`."
@@ -297,7 +296,7 @@ const holdCases = async () => {
   await credentials.drain()
   same("release-train: with no App Store Connect credentials only the iOS steps hold and Android ships", [credentials.state().train.steps.filter((step) => step.state === "held").map((step) => step.id), dispatchesOf(credentials.events).filter((event) => event.includes("android-release")).length, credentials.tickets.holds.length, credentials.state().train.status], [["ios-staging", "ios-production"], 2, 1, "complete"])
 
-  const waits = world({ plan: planOf({ web: { needs: false }, landing: { needs: false }, android: { needs: false } }), files: { api: ["src/Orbit.Infrastructure/Migrations/x.cs"] } })
+  const waits = world({ plan: planOf({ web: { needs: false }, landing: { needs: false }, android: { needs: false } }), manual: { api: [{ number: 11, text: "- Run terraform apply for the Render service" }] } })
   await waits.drain()
   await waits.tick()
   same("release-train: a train of held steps ends at once and a later tick files no second ticket", [waits.state().train.status, waits.tickets.holds.length], ["complete", 1])
@@ -660,6 +659,7 @@ const skillCases = () => {
     T(`release-train: ${file} names the driver release train`, /release train|driver releases/i.test(text), "no train rule")
   }
   T("release-train: the release skill says /release starts the same train at once", /\/release.*(starts|runs).*same train|same train.*\/release/i.test(read("release/SKILL.md")))
+  T("release-train: the release skill and reference state that orbit-api release.yml takes the Render export and never say the driver cannot take one", !/cannot take a Render export/i.test(read("release/SKILL.md")) && /release\.yml.*Render export/i.test(read("release/SKILL.md")) && /release\.yml.*Render export/i.test(read("release/reference.md")))
 }
 
 /** CodeQL js/incomplete-url-substring-sanitization: a substring check that holds a full URL accepts a URL with any host around it. */
