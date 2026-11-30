@@ -1112,6 +1112,8 @@
       "deleteTemplateError": "Não foi possível apagar o modelo. Tente de novo.",
       "resetChecklist": "Desmarcar tudo",
       "clearChecklist": "Limpar checklist",
+      "clearChecklistConfirmTitle": "Limpar o checklist?",
+      "clearChecklistConfirmMessage": "{count, plural, =0 {Isso apaga todos os # itens.} one {Isso apaga o único item.} other {Isso apaga todos os # itens.}}",
       "duplicateChecklistItem": "Duplicar item",
       "removeChecklistItem": "Remover item",
       "moveChecklistItemUp": "Subir item",

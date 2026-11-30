@@ -119,7 +119,10 @@ const workerCases = async () => {
   const log = join(root, "gemini-outcome.log")
   writeFileSync(log, RUN)
   same("lib/worker.mjs: the outcome of a Gemini log is its conversation id and its final result, with no reading", logOutcome(log, null, { gemini: true }), { sessionId: CONVERSATION, utilization: null, resetsAt: null, status: null, result: geminiFinalResult(RUN) })
-  same("lib/worker.mjs: an agy process is a worker process", isWorkerProcess(process.pid, { run: () => ({ status: 0, stdout: "/opt/homebrew/bin/agy --input-format stream-json\n" }) }), true)
+  // The command line of a live Gemini worker in `ps -o command=`, read on 2026-11-29 from agy 1.5.20 on the owner's Mac (pid 20122).
+  const geminiWorker = "/opt/homebrew/Caskroom/antigravity-cli/1.5.20,6722198040346624/antigravity --input-format stream-json --output-format stream-json --model gemini-4-carbon-high --dangerously-skip-permissions --print-timeout 45m --settings {\"useG1Credits\":false}\n"
+  const listed = (stdout) => isWorkerProcess(process.pid, { run: () => ({ status: 0, stdout }) })
+  same("lib/worker.mjs: an agy process and the antigravity binary that agy execs are worker processes, and a path that only holds antigravity is not", [listed("/opt/homebrew/bin/agy --input-format stream-json\n"), listed(geminiWorker), listed("/usr/bin/vim /Users/x/.gemini/antigravity-cli/cli.log\n"), listed("/usr/bin/vim myantigravitynotes\n")], [true, true, false, false])
   const child = fakeChild()
   const directory = join(root, "gemini-launch")
   mkdirSync(directory, { recursive: true })

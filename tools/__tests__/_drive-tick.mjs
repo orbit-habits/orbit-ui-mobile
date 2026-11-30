@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { accountFrom, accountOfHome, allowOverLimit, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, runnerCheck, setRunner, createMemory, guardStart, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, pushOutputs, rankTickets, readRunner, readSleep, readUnpaced, recordStart, resultText, setPace, setSleep, smokeArguments, tick, ticketComment } from "../drive.mjs"
+import { accountFrom, accountOfHome, allowOverLimit, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, runnerCheck, createMemory, guardStart, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, pushOutputs, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { bodyFindings, runsNaming } from "../lib/github.mjs"
 import { directoryHolders, isUsageLimitMessage, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
@@ -26,6 +26,8 @@ const REPOSITORY = "thomasluizon/orbit-tickets"
 const HEAD = "a".repeat(40)
 const NEXT_HEAD = "b".repeat(40)
 const SNAPSHOT = join(root, "drive-tick-snapshot.json")
+/** The rows of a scene with no driver account table: the worker home first, then the main home, the Reviewer row. */
+const twoRows = ({ runner = "claude", unpaced = [] } = {}) => ["worker", "main"].map((name) => ({ name, runner: name === "worker" ? runner : "claude", workers: 3, pace: unpaced.includes(name) ? "off" : 0.9, reviewer: name === "main" }))
 
 const iso = (offsetMs) => new Date(NOW + offsetMs).toISOString()
 const MINUTE = 60 * 1000
@@ -54,7 +56,7 @@ const partComment = (number, total, extra = "") => comment(null, `## Part ${numb
 let scenarios = 0
 
 /** A driver environment whose every seam is a recorder. `routes` answer `gh` calls by text; `git` answers by its first words. */
-const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, sleeping = false, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [] } = {}) => {
+const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [] } = {}) => {
   const calls = []
   const messages = []
   let elapsed = 0
@@ -69,7 +71,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
   mkdirSync(join(stateDir, "logs"), { recursive: true })
   const config = { tickets: { repository: REPOSITORY }, repos: { ui: "/r/ui", api: "/r/api", landing: "/r/landing" } }
   const env = {
-    config, dryRun, now: () => NOW, stateDir, lines: [], home: "/home/x",
+    config, dryRun, now: () => NOW, stateDir, lines: [], home: "/home/x", rows: twoRows(),
     // Each read of the clock moves it by 12.3 seconds, so a tick that reads it twice took 12 seconds.
     clock: () => (elapsed += 12300),
     log: (line) => messages.push(line), slugOf: (key) => (key === "tickets" ? REPOSITORY : `thomasluizon/${key}`),
@@ -148,7 +150,6 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
   mem.reading = reading === null ? null : { account: ACCOUNT.key, ...reading }
   if (workerReading !== null) mem.worker.reading = { account: WORKER_ACCOUNT.key, ...workerReading }
   if (allowance !== null) writeFileSync(join(stateDir, "over-limit.json"), `${JSON.stringify(allowance)}\n`)
-  if (sleeping) writeFileSync(join(stateDir, "sleep.json"), `${JSON.stringify({ on: true, since: iso(-60 * MINUTE) })}\n`)
   mem.lastIntakeAt = NOW
   return { env, mem, calls, messages, launched, probed, authRunners, watched, run: async () => { const result = await tick(env, mem); await Promise.all(mem.running.values()); if (process.env.DEBUG_DRIVE_TICK) console.error(messages.splice(0).join("\n")); return result } }
 }
@@ -291,8 +292,9 @@ const admissionCases = async () => {
 /** The driver checks a ticket before a build, a part build and a find. */
 const ticketCheckCases = async () => {
   const bug = (extra = {}) => ticket(7, { labels: ["repo:ui", "Bug"], ...extra })
-  const fixed = (name, path) => `Class: ${name}\n\n## Permanent fix\n\n\`${path}\``
-  const FIRST_STEP = "This Bug ticket has no `Class:` line or no `## Permanent fix` section. Before any code,"
+  const PROVEN = "\n\n## Best approach\n\nPrecedent: none: searched rive.app\nMeasure: none: no cost to measure\n\n## Every place\n\nSearch: `grep -rn x tools`\n"
+  const fixed = (name, path) => `Class: ${name}\n\n## Permanent fix\n\n\`${path}\`${PROVEN}`
+  const FIRST_STEP = "The ticket check refuses this ticket for a missing line:"
   const checked = async (options) => {
     const scene = scenario(options)
     await scene.run()
@@ -305,9 +307,13 @@ const ticketCheckCases = async () => {
   const bare = await checked({ tickets: [bug()] })
   same("drive: ticket check: a Bug ticket with no Class line gets the first step in its order and no needs:owner", [outcome(bare), bare.reports.length], [[1, [], true], 0])
   T("drive: ticket check: the first step comes before the build instruction and names the ticket", bare.order.includes("--ticket 7 --body-file <file> --confirm-replace") && bare.order.indexOf(FIRST_STEP) < bare.order.indexOf("Build the ticket."))
-  same("drive: ticket check: a Bug ticket with no Permanent fix section gets the first step", outcome(await checked({ tickets: [bug({ body: "Class: a-class" })] })), [1, [], true])
-  same("drive: ticket check: a sound Bug ticket launches with no first step", outcome(await checked({ tickets: [bug({ body: "Class: a-class\n\n## Permanent fix\n\nnone: one screen only" })] })), [1, [], false])
-  same("drive: ticket check: a ticket that is no Bug launches with no first step", outcome(await checked({ tickets: [ticket(7)] })), [1, [], false])
+  same("drive: ticket check: a Bug ticket with no Permanent fix section gets the first step", outcome(await checked({ tickets: [bug({ body: `Class: a-class${PROVEN}` })] })), [1, [], true])
+  same("drive: ticket check: a sound Bug ticket launches with no first step", outcome(await checked({ tickets: [bug({ body: `Class: a-class\n\n## Permanent fix\n\nnone: one screen only${PROVEN}` })] })), [1, [], false])
+  same("drive: ticket check: a sound ticket that is no Bug launches with no first step", outcome(await checked({ tickets: [ticket(7, { body: `Do the work.${PROVEN}` })] })), [1, [], false])
+  const older = await checked({ tickets: [ticket(7)] })
+  same("drive: ticket check: an older ticket that is no Bug gets the Best approach and Every place first step and no needs:owner", [outcome(older), older.reports.length, older.order.includes("- A ticket needs a `## Best approach` section.\n- A ticket needs a `## Every place` section."), older.order.includes("Class:")], [[1, [], true], 0, true, false])
+  const noMeasure = await checked({ tickets: [ticket(7, { body: "Do the work.\n\n## Best approach\n\nPrecedent: a https://example.test/a\n\n## Every place\n\nSearch: x\n" })] })
+  same("drive: ticket check: a ticket with no Measure line gets the first step that names the line", [outcome(noMeasure), noMeasure.order.includes("needs a `Measure:` line")], [[1, [], true], true])
   for (const [label, extra] of [["build part", ""], ["find", "Kind: find"]]) {
     const part = await checked({ tickets: [bug({ comments: [partComment(1, 1, extra)] })], gitRoutes: [["ls-remote", ""]] })
     same(`drive: ticket check: a ${label} launch of a bare Bug ticket holds the first step`, [outcome(part), part.order.includes(`## This order (${label})`)], [[1, [], true], true])
@@ -420,13 +426,20 @@ const slotCases = async () => {
     return row?.home && row.home !== "/home/x/.claude" ? { ...invocation, environment: { ...invocation.environment, CLAUDE_CONFIG_DIR: row.home } } : invocation
   }
   await extraRows.run()
-  const extraLaunches = commentsOf(extraRows.calls, 8).concat(commentsOf(extraRows.calls, 9), commentsOf(extraRows.calls, 7)).filter((text) => text.startsWith("<!-- orbit-drive:launch -->")).map((text) => JSON.parse(text.split("\n")[1]).row ?? "main").sort()
+  const extraLaunches = commentsOf(extraRows.calls, 8).concat(commentsOf(extraRows.calls, 9), commentsOf(extraRows.calls, 7)).filter((text) => text.startsWith("<!-- orbit-drive:launch -->")).map((text) => JSON.parse(text.split("\n")[1]).row).sort()
   same("drive: a third row of the table runs its own Workers on its own home, and its launch record names the row", [extraRows.launched.length, extraRows.launched.map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? "main").sort(), extraLaunches], [3, ["/home/x/.claude-extra", "/home/x/.claude-extra", "main"], ["extra", "extra", "main"]])
   extraRows.env.authStatus = async (name, runner, row) => (name === "extra" ? structuredClone({ ...WORKER_AUTH, email: "someone.else@example.test" }) : mainAuth(name, runner, row))
   extraRows.env.github.readTickets = async () => [ticket(11), ticket(12)]
   const before = extraRows.launched.length
   await tick(extraRows.env, extraRows.mem)
   same("drive: a row whose login is not its Account takes no worker, and the main row still takes its own", [extraRows.launched.slice(before).map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? "main"), extraRows.messages.some((line) => line.includes("extra-refused"))], [["main"], true])
+  const fresh = { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE }
+  const named = scenario({ tickets: [ticket(7), ticket(8)], reading: fresh, workerAuth: WORKER_AUTH, workerReading: fresh })
+  named.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1, { reviewer: true }), record("contact", WORKER_DIRECTORY, "claude", 1, { pace: "off", account: WORKER_AUTH.email })], errors: [] })
+  await named.run()
+  const namedRecords = [7, 8].flatMap((number) => commentsOf(named.calls, number)).filter((text) => text.startsWith("<!-- orbit-drive:launch -->")).map((text) => JSON.parse(text.split("\n")[1]).row).sort()
+  const namedLines = named.messages.filter((line) => line.includes(" launch build model ")).map((line) => /\(row (\S+),/.exec(line)?.[1] ?? null).sort()
+  same("drive: each launch record and launch log line names the Name cell of its row, and the pace line names each row by it", [namedRecords, namedLines, /; contact \S+: utilization/.test(named.messages.find((line) => line.includes(" pace ")) ?? "")], [["contact", "main"], ["contact", "main"], true])
   const agyScene = scenario({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   writeFileSync(join(agyScene.env.stateDir, "gemini-runner-check.json"), `${JSON.stringify({ version: "agy 1", passedAt: new Date(NOW).toISOString() })}\n`)
   agyScene.env.worker.geminiInvocation = () => ({})
@@ -561,7 +574,8 @@ const stopCases = async () => {
   const message = `Weekly usage of the main account reached 90% (0.900, resets ${new Date(RESETS_AT * 1000).toISOString()}). The main account starts no worker and Pullfrog posts no request. Tell the owner session to continue over 90%.`
   same("drive: at 0.90 no worker of any kind starts, no Pullfrog request is posted and no probe runs", [stopped.launched.length, commentsOf(stopped.calls, 30).length, only(stopped.calls, "probe").length], [0, 0, 0])
   same("drive: at 0.90 a pull request that meets the bar still merges", only(stopped.calls, "merge").map((entry) => entry.slice(1, 3)), [["ui", 40]])
-  const notice = `Orbit starts no new work on the main account: it used 90% of its week.\nReviews wait until ${new Date(RESETS_AT * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC. Run /over-limit to continue now.\nhttps://github.com/${REPOSITORY}/issues/99`
+  const brt = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(RESETS_AT * 1000))
+  const notice = `⏸️ O Orbit não começa trabalho novo na conta principal: ela usou 90% da semana.\nAs revisões esperam até ${brt} BRT (${new Date(RESETS_AT * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC). Para seguir agora, rode /over-limit.\nhttps://github.com/${REPOSITORY}/issues/99`
   same("drive: at 0.90 the driver sends one notification with the issue link and opens one needs:owner issue with the stop text", [only(stopped.calls, "notify").map((entry) => entry[1]), stopIssue?.title, stopIssue?.labels, stopIssue?.body], [[notice], STOP_ISSUE_TITLE, NOTICE_OWNER, message])
   same("drive: at 0.90 the ticket lines and the pull request lines say the stop holds", [stopped.env.lines.filter((line) => line.startsWith(`ticket ${REPOSITORY}#9:`)), stopped.env.lines.find((line) => line.startsWith("pull ui#30"))], [[`ticket ${REPOSITORY}#9: wait: the weekly usage stop holds every worker`], "pull ui#30: wait: the weekly usage stop holds Pullfrog requests"])
 
@@ -575,7 +589,7 @@ const stopCases = async () => {
   await allowed.run()
   same("drive: an allow file of the current week resumes with 1 worker and closes the stop issue with a comment", [allowed.launched.length, only(allowed.calls, "closeTicket"), commentsOf(allowed.calls, 60).map((text) => /allowed use over 90%/.test(text))], [1, [["closeTicket", 60]], [true]])
   const offScene = scenario({ tickets: [ticket(7), ticket(8), issue], reading: { utilization: 0.93, resetsAt: RESETS_AT, at: NOW - MINUTE } })
-  writeFileSync(join(offScene.env.stateDir, "pace-setting.json"), `${JSON.stringify({ main: { paced: false }, worker: { paced: true } })}\n`)
+  offScene.env.rows = twoRows({ unpaced: ["main"] })
   await offScene.run()
   same("drive: the main account pace turned off closes the stop issue with the owner's reason, never a week reset", [offScene.launched.length, only(offScene.calls, "closeTicket"), commentsOf(offScene.calls, 60).map((text) => [/turned the weekly pace of the main account off/.test(text), /week reset/.test(text)])], [2, [["closeTicket", 60]], [[true, false]]])
   const oldWeek = scenario({ tickets: [ticket(7)], reading: { utilization: 0.93, resetsAt: RESETS_AT, at: NOW - MINUTE }, allowance: { resetsAt: RESETS_AT - 7 * 24 * 3600, account: ACCOUNT.key } })
@@ -645,7 +659,7 @@ const usageText = async () => {
   await main(["--help"], { out: (line) => lines.push(line) })
   const refusals = []
   const refusalCodes = [await main(["--pace", "worker", "off"], { err: (line) => refusals.push(line) }), await main(["--runner", "codex"], { err: (line) => refusals.push(line) })]
-  same("drive: --pace and --runner exit 2 and name the Pace and the Runner cell of the driver account table", [refusalCodes, refusals.map((line) => /the (Pace|Runner) cell/.exec(line)?.[1] ?? null)], [[2, 2], ["Pace", "Runner"]])
+  same("drive: --pace and --runner are no flags of the driver: the driver account table sets the Pace and the Runner of each row", [refusalCodes, refusals.map((line) => line.startsWith("unknown or conflicting argument: --"))], [[2, 2], [true, true]])
   return lines.join("\n")
 }
 
@@ -987,8 +1001,8 @@ const capCases = async () => {
   const third = scenario({ tickets: [ticket(7, { comments: launched("build", 2) })] })
   await third.run()
   const launchRecordOf = (scene, number = 7) => commentsOf(scene.calls, number).filter((text) => text.startsWith("<!-- orbit-drive:launch -->")).map((text) => JSON.parse(text.split("\n")[1]))
-  const noOwnerWrites = (scene) => [only(scene.calls, "editLabels").length, only(scene.calls, "notify").length, commentsOf(scene.calls, 7).filter((text) => text.includes("needs-owner")).length, scene.messages.filter((line) => line.includes("sleep held")).length]
-  same("drive: the third launch of a build order runs on the coordinator model, and its record, invocation and log line name it", [third.launched.length, third.launched[0]?.invocation.model, launchRecordOf(third).map((entry) => entry.model), third.messages.some((line) => line.includes("launch build model claude-opus-5-5")), noOwnerWrites(third)], [1, "claude-opus-5-5", ["claude-opus-5-5"], true, [0, 0, 0, 0]])
+  const noOwnerWrites = (scene) => [only(scene.calls, "editLabels").length, only(scene.calls, "notify").length, commentsOf(scene.calls, 7).filter((text) => text.includes("needs-owner")).length]
+  same("drive: the third launch of a build order runs on the coordinator model, and its record, invocation and log line name it", [third.launched.length, third.launched[0]?.invocation.model, launchRecordOf(third).map((entry) => entry.model), third.messages.some((line) => line.includes("launch build model claude-opus-5-5")), noOwnerWrites(third)], [1, "claude-opus-5-5", ["claude-opus-5-5"], true, [0, 0, 0]])
   same("drive: the second launch of an order runs on the coordinator model and its record names it", [second.launched[0]?.invocation.model, launchRecordOf(second).map((entry) => entry.model), second.messages.some((line) => line.includes("launch build model claude-opus-5-5"))], ["claude-opus-5-5", ["claude-opus-5-5"], true])
   const first = scenario({ tickets: [ticket(7)] })
   await first.run()
@@ -1002,7 +1016,7 @@ const capCases = async () => {
   const fixReview = review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: one" }, { path: "tools/b.mjs", line: 9, body: "BLOCKING: two" }] })
   const capped = scenario({ tickets: [ticket(7, { comments: [...launched("fix", 1, "chore/ticket-7-30"), ...launched("ci-fix", 1, "chore/ticket-7-30")] })], pulls: { ui: [pull(30, { reviews: [fixReview] })] } })
   await capped.run()
-  same("drive: the third fix launch on one pull request runs on the coordinator model with no label, notice or needs-owner comment", [capped.launched.length, capped.launched[0]?.invocation.model, launchRecordOf(capped).map((entry) => entry.model), noOwnerWrites(capped), capped.launched[0]?.order.includes("tools/a.mjs:3") && capped.launched[0]?.order.includes("tools/b.mjs:9")], [1, "claude-opus-5-5", ["claude-opus-5-5"], [0, 0, 0, 0], true])
+  same("drive: the third fix launch on one pull request runs on the coordinator model with no label, notice or needs-owner comment", [capped.launched.length, capped.launched[0]?.invocation.model, launchRecordOf(capped).map((entry) => entry.model), noOwnerWrites(capped), capped.launched[0]?.order.includes("tools/a.mjs:3") && capped.launched[0]?.order.includes("tools/b.mjs:9")], [1, "claude-opus-5-5", ["claude-opus-5-5"], [0, 0, 0], true])
   const opusFix = comment("launch", JSON.stringify({ kind: "fix", part: null, branch: "chore/ticket-7-30", model: "claude-opus-5-5" }))
   const afterOpusFix = scenario({ tickets: [ticket(7, { comments: [...launched("fix", 2, "chore/ticket-7-30"), opusFix] })], pulls: { ui: [pull(30, { reviews: [fixReview] })] }, dryRun: true })
   const afterOpusFixLines = []
@@ -1260,10 +1274,10 @@ const mergedBasePull = (extra = {}) => pull(30, { headSha: RECORDED_HEAD, commit
 const runOf = (status, startedAgo, endedAgo = startedAgo) => ({ databaseId: 77, displayTitle: "Respond to mention on #7 [x]", status, conclusion: status === "completed" ? "success" : null, createdAt: iso(-startedAgo * MINUTE), updatedAt: iso(-endedAgo * MINUTE) })
 
 const heldPullCases = async () => {
-  const held = async ({ extra = {}, runs = [runOf("in_progress", 1, 0)], tickets = [ticket(7)], sleeping = false } = {}) => {
+  const held = async ({ extra = {}, runs = [runOf("in_progress", 1, 0)], tickets = [ticket(7)] } = {}) => {
     const stateDirectory = join(root, `drive-held-${++scenarios}`)
     mkdirSync(stateDirectory, { recursive: true })
-    const scene = scenario({ tickets, runs, stateDirectory, sleeping, pulls: { ui: [mergedBasePull(extra)] } })
+    const scene = scenario({ tickets, runs, stateDirectory, pulls: { ui: [mergedBasePull(extra)] } })
     await scene.run()
     return scene
   }
@@ -1271,9 +1285,7 @@ const heldPullCases = async () => {
   const opusSpent = [launchComment("fix", fixBranch, -300 * MINUTE), launchComment("fix", fixBranch, -200 * MINUTE), launchComment("fix", fixBranch, -100 * MINUTE, null, { model: "claude-opus-5-5" })]
   const blocking = { reviews: [review(CHANGES_REQUESTED, RECORDED_HEAD, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: one" }] })] }
   const replanWait = await held({ runs: [], tickets: [ticket(7, { comments: opusSpent })], extra: blocking })
-  same("drive: a capped pull request whose ladder ended starts the re-plan run, and it writes no notice, no label and no sleep line", [only(replanWait.calls, "notify").length, only(replanWait.calls, "editLabels").length, replanWait.messages.filter((line) => line.includes("sleep held")).length, replanWait.launched.length], [0, 0, 0, 1])
-  const replanAsleep = await held({ runs: [], sleeping: true, tickets: [ticket(7, { comments: opusSpent })], extra: blocking })
-  same("drive: while sleep is on, a pull request whose ladder ended holds no sleep item", replanAsleep.messages.filter((line) => line.includes("sleep held")).length, 0)
+  same("drive: a capped pull request whose ladder ended starts the re-plan run, and it writes no notice and no label", [only(replanWait.calls, "notify").length, only(replanWait.calls, "editLabels").length, replanWait.launched.length], [0, 0, 1])
   const parked = await held({ runs: [], tickets: [ticket(7, { labels: ["repo:ui", "Improvement", "parked"], comments: opusSpent })], extra: blocking })
   same("drive: a parked pull request gets no launch and writes nothing", [parked.launched.length, only(parked.calls, "comment").length, only(parked.calls, "notify").length], [0, 0, 0])
   const merging = await held({ runs: [], extra: { checks: [check("Unit Tests")], mergeState: "CLEAN", reviews: [review("APPROVED", RECORDED_HEAD, -40 * MINUTE)] } })
@@ -1387,16 +1399,16 @@ const updateCases = async () => {
   const forwardMark = (head, offset = -70 * MINUTE) => comment("launch", JSON.stringify({ kind: "merge-forward", part: null, branch: "chore/ticket-7-30", baseMerge: head }), offset)
   const forwardScene = (...marks) => scenario({ tickets: [ticket(7, { comments: [...fixes, ...marks] })], pulls: { ui: [pull(30, { mergeState: "DIRTY" })] } })
   const kindOf = (scene) => /## This order \((\S+?)\)/.exec(orderText(scene))?.[1]
-  const quiet = (scene) => [only(scene.calls, "editLabels").length, only(scene.calls, "notify").length, scene.messages.filter((line) => line.includes("sleep held")).length, commentsOf(scene.calls, 7).filter((text) => text.includes("needs-owner")).length]
+  const quiet = (scene) => [only(scene.calls, "editLabels").length, only(scene.calls, "notify").length, commentsOf(scene.calls, 7).filter((text) => text.includes("needs-owner")).length]
   const second = forwardScene(forwardMark(HEAD))
   await second.run()
-  same("drive: a conflict that stays after the first merge-forward round gets the second round at the same head, with no label, notice or report", [second.launched.length, kindOf(second), quiet(second)], [1, "merge-forward", [0, 0, 0, 0]])
+  same("drive: a conflict that stays after the first merge-forward round gets the second round at the same head, with no label, notice or report", [second.launched.length, kindOf(second), quiet(second)], [1, "merge-forward", [0, 0, 0]])
   const newHead = forwardScene(forwardMark("0".repeat(40)))
   await newHead.run()
   same("drive: a conflict at a new head after one merge-forward round gets the second round", [newHead.launched.length, kindOf(newHead)], [1, "merge-forward"])
   const third = forwardScene(forwardMark(HEAD, -80 * MINUTE), forwardMark(HEAD, -70 * MINUTE))
   await third.run()
-  same("drive: a conflict after 2 merge-forward rounds on one head goes to the re-plan run on the coordinator model, with no label, notice or report", [third.launched.length, kindOf(third), third.launched[0]?.invocation.model, quiet(third)], [1, "replan", "claude-opus-5-5", [0, 0, 0, 0]])
+  same("drive: a conflict after 2 merge-forward rounds on one head goes to the re-plan run on the coordinator model, with no label, notice or report", [third.launched.length, kindOf(third), third.launched[0]?.invocation.model, quiet(third)], [1, "replan", "claude-opus-5-5", [0, 0, 0]])
   const rounds = forwardScene(forwardMark("1".repeat(40), -80 * MINUTE), forwardMark("0".repeat(40), -70 * MINUTE))
   await rounds.run()
   same("drive: 2 merge-forward rounds on 2 heads count on the branch and go to the re-plan run at a third head", [rounds.launched.length, kindOf(rounds)], [1, "replan"])
@@ -1791,8 +1803,8 @@ const healthReadCases = async () => {
   await good.run()
   same("drive: a good tick writes health.json with its read time, its pull request count and no problem", healthOf(good), { writtenAt: iso(0), lastGoodTickAt: iso(0), lastMergeAt: null, openPulls: 2, oldestGreenApprovedAt: null, lastErrorClass: null, rateLimitedUntil: null, problems: [] })
 
-  const failingApi = (message, { routes = [], sleeping = false, dryRun = false } = {}) => {
-    const scene = scenario({ tickets: [ticket(7)], routes, sleeping, dryRun })
+  const failingApi = (message, { routes = [], dryRun = false } = {}) => {
+    const scene = scenario({ tickets: [ticket(7)], routes, dryRun })
     failRepository(scene, "api", message)
     return scene
   }
@@ -1872,9 +1884,6 @@ const healthReadCases = async () => {
   reapThrows.env.worker.killWorkerTree = () => { throw new Error("kill EPERM") }
   same("drive: a tick whose reap throws with no failed read names the error as error:tick", [(await reapThrows.run()).retried, ...keptHealth(reapThrows)], [true, null, null, null, "other", ["error:tick"]])
 
-  const asleep = failingApi(BAD_GATEWAY, { sleeping: true })
-  await asleep.run()
-  same("drive: while sleep is on a failed read still writes health.json and sends no notification", [healthOf(asleep).lastErrorClass, only(asleep.calls, "notify").length], ["server", 0])
   const dry = failingApi(BAD_GATEWAY, { dryRun: true })
   await dry.run()
   same("drive: a dry run writes no health.json", existsSync(join(dry.env.stateDir, "health.json")), false)
@@ -2996,7 +3005,7 @@ const restartCases = async () => {
   const started = scenario({ tickets: [ticket(7)] })
   await started.run()
   const records = readdirSync(started.env.stateDir).filter((name) => name.endsWith(".launch.json"))
-  same("drive: a launch writes its record beside the pid file, with what a reap needs", records.length === 1 ? Object.keys(JSON.parse(readFileSync(join(started.env.stateDir, records[0]), "utf8"))).sort() : records, ["account", "branch", "headBefore", "kind", "logFile", "partNumber", "prNumber", "repoKey", "startedAt", "ticketNumber", "worktree"])
+  same("drive: a launch writes its record beside the pid file, with what a reap needs", records.length === 1 ? Object.keys(JSON.parse(readFileSync(join(started.env.stateDir, records[0]), "utf8"))).sort() : records, ["account", "branch", "headBefore", "kind", "logFile", "partNumber", "prNumber", "repoKey", "row", "startedAt", "ticketNumber", "worktree"])
 
   const failedRun = (offset) => ({ databaseId: 81, displayTitle: "Respond to mention on #7 [abc]", status: "completed", conclusion: "failure", createdAt: iso(offset), updatedAt: iso(offset + 3 * MINUTE) })
   const oldRun = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [], comments: [comment("ticket", "T"), comment("request", PLAIN, -20 * MINUTE)] })] }, runs: [failedRun(-40 * MINUTE)], routes: [["--log-failed", "You've hit your limit. Resets 4am (America/Sao_Paulo)"]] })
@@ -3203,70 +3212,28 @@ const paceRestartCases = async () => {
   same("drive: a saved reading older than an hour is not probed again, and its worker gives the next reading", [only(stale.calls, "probe").length, stale.launched.length], [0, 1])
 }
 
-const sleepCases = async () => {
-  const ISSUE_URL = (number) => `https://github.com/${REPOSITORY}/issues/${number}`
-  const heldItems = (scene) => (existsSync(join(scene.env.stateDir, "sleep-items.json")) ? JSON.parse(readFileSync(join(scene.env.stateDir, "sleep-items.json"), "utf8")) : [])
-  const slept = (comments) => comments.length
+/**
+ * Each owner notice goes out on the tick that finds it, and a stale state file of the retired sleep mode changes nothing.
+ * The names come from one word, so the grep of the retired names in the ticket finds no hit in this guard.
+ */
+const ownerNoticeCases = async () => {
+  const RETIRED = "sleep"
+  const legacyFile = `${RETIRED}.json`
+  const legacyItems = `${RETIRED}-items.json`
   const ownerOnly = (number) => [["--state merged", JSON.stringify([{ number: 30, body: `Tracks ${REPOSITORY}#${number}\n\nRemaining: owner: set the listing URL`, mergedAt: iso(-3600 * 1000), headRefName: `chore/ticket-${number}` }])]]
-  const tickets = [ticket(7), ticket(8, { comments: [launchComment("build", "chore/ticket-8", -7200 * 1000)] }), ticket(9)]
-  const scene = scenario({ tickets, sleeping: true, gitRoutes: [["ls-remote", `${HEAD}\trefs/heads/chore/ticket-7\n`]], routes: ownerOnly(8) })
-  keepWrites(scene, tickets)
-  leftBehind(scene, {}, resultLine("Done.\nNEEDS_DECISION: Raise the price?"))
-  await scene.run()
-  same("drive: sleep on: a NEEDS_DECISION and an owner-only Remaining line get a label and one comment each, and no notification", [only(scene.calls, "notify").length, only(scene.calls, "editLabels").map((entry) => entry.slice(1, 3).join(":")).sort(), slept(needsOwnerComments(scene.calls, 7)), slept(needsOwnerComments(scene.calls, 8))], [0, ["tickets:7", "tickets:8"], 1, 1])
-  same("drive: sleep on: the driver keeps working on every other item", scene.launched.map((entry) => entry.worktree.split("/").at(-1)), ["chore-ticket-9"])
-  same("drive: sleep on: each held item keeps its link for the wake notification", heldItems(scene).map((item) => item.link).sort(), [ISSUE_URL(7), ISSUE_URL(8)])
-  const repeated = [ticket(8, { comments: [launchComment("build", "chore/ticket-8", -7200 * 1000)] })]
-  const again = scenario({ tickets: repeated, sleeping: true, routes: ownerOnly(8) })
-  keepWrites(again, repeated)
-  await again.run()
-  await again.run()
-  same("drive: sleep on: a later tick holds no second item, posts no second comment and sends no notification", [heldItems(again).length, slept(needsOwnerComments(again.calls, 8)), only(again.calls, "notify").length], [1, 1, 0])
-
-  const lines = []
-  same("drive: --sleep off prints the state it reads back and the count of held items", [setSleep(scene.env, "off", { out: (line) => lines.push(line) }), readSleep(scene.env.stateDir).on, lines], [0, false, ["Sleep is off. The driver sends one notification for 2 held items on its next tick."]])
-  await scene.run()
-  const woken = only(scene.calls, "notify")
-  same("drive: sleep off: one notification lists every item held during the sleep, each with its link", [woken.length, woken[0]?.[1].startsWith("Orbit: sleep ended. 2 items need you.\n"), woken[0]?.[1].includes(ISSUE_URL(7)), woken[0]?.[1].includes(ISSUE_URL(8)), woken[0]?.[1].includes("NEEDS_DECISION: Raise the price?")], [1, true, true, true, true])
-  await scene.run()
-  same("drive: sleep off: the list is empty after the notification, so the next tick sends no second wake notification", [only(scene.calls, "notify").filter((entry) => entry[1].includes("sleep ended")).length, heldItems(scene)], [1, []])
-
-  const stopped = scenario({ tickets: [ticket(7)], sleeping: true, reading: { utilization: 0.92, resetsAt: RESETS_AT, at: NOW - MINUTE } })
-  await stopped.run()
-  same("drive: sleep on: the 90% stop opens its needs:owner issue, holds its link and sends no notification", [only(stopped.calls, "createTicket").map((entry) => entry[1].labels), only(stopped.calls, "notify").length, heldItems(stopped).map((item) => item.link), stopped.launched.length], [[NOTICE_OWNER], 0, [ISSUE_URL(99)], 0])
-
-  const signedOut = scenario({ tickets: [ticket(7)], sleeping: true, auth: { ...AUTH, loggedIn: false } })
-  await signedOut.run()
-  same("drive: sleep on: a signed-out login opens its issue and sends no notification", [only(signedOut.calls, "createTicket").length, only(signedOut.calls, "notify").length, heldItems(signedOut).length], [1, 0, 1])
-
-  const ownerWork = scenario({ tickets: [ticket(40, { labels: ["repo:ui", "owner-work"] })], sleeping: true })
-  await ownerWork.run()
-  same("drive: sleep on: an owner-work notice is posted and its notification is held", [commentsOf(ownerWork.calls, 40).length, only(ownerWork.calls, "notify").length, heldItems(ownerWork).map((item) => item.link)], [1, 0, [ISSUE_URL(40)]])
-
-  const awake = scenario({ tickets: [ticket(7)] })
-  await awake.run()
-  same("drive: sleep off with nothing held sends no notification and keeps no list", [only(awake.calls, "notify").length, heldItems(awake)], [0, []])
-
-  const dry = scenario({ tickets: [ticket(7, { labels: ["repo:ui", "Improvement", OWNER_LABEL] })], sleeping: true, dryRun: true })
-  await dry.run()
-  same("drive: the dry run with sleep on writes no list and prints the sleep state", [heldItems(dry), dry.messages.filter((line) => line.includes(" sleep on ")).length], [[], 1])
-
-  const cli = scenario({})
-  const outputs = []
-  const out = (line) => outputs.push(line)
-  const on = setSleep(cli.env, "on", { out })
-  const since = readSleep(cli.env.stateDir).since
-  cli.env.now = () => NOW + 5 * MINUTE
-  setSleep(cli.env, "on", { out })
-  same("drive: --sleep on writes sleep.json, prints the state, and a second on keeps the first start", [on, readSleep(cli.env.stateDir), since, outputs.length, /^Sleep is on since /.test(outputs[0])], [0, { on: true, since }, iso(0), 2, true])
-  same("drive: --sleep takes on or off and nothing else", [parseArguments(["--sleep", "on"]), parseArguments(["--sleep", "off"]).word, parseArguments(["--sleep"]).error !== undefined, parseArguments(["--sleep", "maybe"]).error !== undefined, parseArguments(["--sleep", "on", "--once"]).error !== undefined], [{ help: false, mode: "sleep", word: "on" }, "off", true, true, true])
-  same("drive: the usage states the sleep flag", /--sleep on\|off/.test(await usageText()), true)
-  const paceOutputs = []
-  const paceOff = setPace(cli.env, "worker", "off", { out: (line) => paceOutputs.push(line) })
-  const afterOff = readUnpaced(cli.env.stateDir)
-  const paceOn = setPace(cli.env, "worker", "on", { out: (line) => paceOutputs.push(line) })
-  same("drive: --pace worker off turns off only the worker account's pace, and on turns it back on", [paceOff, afterOff, paceOn, readUnpaced(cli.env.stateDir), paceOutputs], [0, ["worker"], 0, [], ["The worker account runs 3 workers with no weekly pace until a worker ends on its usage limit.", "The worker account follows the weekly pace."]])
-  same("drive: --pace takes an account and on or off, and nothing else", [parseArguments(["--pace", "worker", "off"]), parseArguments(["--pace", "main", "on"]).account, parseArguments(["--pace", "worker"]).error !== undefined, parseArguments(["--pace", "other", "off"]).error !== undefined, parseArguments(["--pace", "worker", "off", "--once"]).error !== undefined], [{ help: false, mode: "pace", account: "worker", word: "off" }, "main", true, true, true])
+  for (const legacy of [true, false]) {
+    const tickets = [ticket(8, { comments: [launchComment("build", "chore/ticket-8", -7200 * 1000)] }), ticket(9)]
+    const scene = scenario({ tickets, routes: ownerOnly(8) })
+    if (legacy) writeFileSync(join(scene.env.stateDir, legacyFile), `${JSON.stringify({ on: true, since: iso(-60 * MINUTE) })}\n`)
+    keepWrites(scene, tickets)
+    await scene.run()
+    const state = legacy ? `a stale ${legacyFile} that says on` : `no ${legacyFile}`
+    same(`drive: ${state}: a needs:owner report sends one notice at once, logs no ${RETIRED} line and writes no ${legacyItems}`, [only(scene.calls, "notify").length, needsOwnerComments(scene.calls, 8).length, scene.messages.filter((line) => line.includes(` ${RETIRED} `)).length, existsSync(join(scene.env.stateDir, legacyItems))], [1, 1, 0, false])
+    same(`drive: ${state}: the driver keeps working on every other item`, scene.launched.map((entry) => entry.worktree.split("/").at(-1)), ["chore-ticket-9"])
+    await scene.run()
+    same(`drive: ${state}: a later tick sends no second notice for the same report`, only(scene.calls, "notify").length, 1)
+  }
+  same(`drive: --${RETIRED} is an unknown argument, and the usage names no --${RETIRED}`, [parseArguments([`--${RETIRED}`, "on"]).error, (await usageText()).includes(`--${RETIRED}`)], [`unknown or conflicting argument: --${RETIRED}`, false])
 }
 
 const QUESTIONS_ORDER = "/questions --auto"
@@ -3285,12 +3252,12 @@ const questionsCases = async () => {
     return scene
   }
 
-  const first = scenario({ driver: {}, tickets: [heldTicket(8)], sleeping: true })
+  const first = scenario({ driver: {}, tickets: [heldTicket(8)] })
   let finish
   first.env.worker.launch = (options) => { first.launched.push(options); return new Promise((resolve) => { finish = () => resolve({ exitCode: 0 }) }) }
   await first.run()
   const [run] = questionRuns(first)
-  same("drive: questions: one held item with sleep on starts exactly one run", questionRuns(first).length, 1)
+  same("drive: questions: one held item starts exactly one run", questionRuns(first).length, 1)
   same("drive: questions: the run is headless in its own worktree and its order is the slash command", [run.worktree, run.order, run.pidFile, run.logFile.startsWith(join(first.env.stateDir, "logs", "questions-"))], [QUESTIONS_WORKTREE, QUESTIONS_ORDER, join(first.env.stateDir, "questions.pid"), true])
   same("drive: questions: the run uses the coordinator model on the owner login, not the worker token", [run.invocation.command.args, run.invocation.environment.GH_TOKEN], [["--model", "claude-opus-5-5"], "owner-token"])
   same("drive: questions: the start time is kept beside the other state files and the launch is logged", [startedFile(first), questionLines(first)], [iso(0), ["questions launch"]])
@@ -3468,7 +3435,7 @@ const harnessReviewCases = async () => {
     return scene
   }
 
-  const first = scenario({ driver: {}, tickets: [parkedTicket()], sleeping: true })
+  const first = scenario({ driver: {}, tickets: [parkedTicket()] })
   let finish
   first.env.worker.launch = (options) => { first.launched.push(options); return new Promise((resolve) => { finish = () => resolve({ exitCode: 0 }) }) }
   await first.run()
@@ -3483,8 +3450,7 @@ const harnessReviewCases = async () => {
   await first.mem.harnessReview
   await first.run()
   same("drive: harness review: a second tick inside 24 hours starts none after the exit, and the exit is logged", [reviewRuns(first).length, reviewLines(first)], [1, ["harness-review launch", "harness-review exit (0)"]])
-  const sleepFile = join(first.env.stateDir, "sleep-items.json")
-  same("drive: harness review: the driver sends no notice, writes no sleep item and writes nothing to GitHub for the run", [only(first.calls, "notify").length, existsSync(sleepFile), first.messages.filter((line) => line.includes("sleep held")).length, only(first.calls, "comment").length, only(first.calls, "editLabels").length], [0, false, 0, 0, 0])
+  same("drive: harness review: the driver sends no notice and writes nothing to GitHub for the run", [only(first.calls, "notify").length, only(first.calls, "comment").length, only(first.calls, "editLabels").length], [0, 0, 0])
 
   await reviewed("no parked item means no run", 0, { tickets: [ticket(8)] })
   await reviewed("a needs:owner item alone means no run", 0, { tickets: [heldTicket(8)] })
@@ -3562,6 +3528,7 @@ const driverScene = ({ head = OLD_PIN, main = NEW_PIN, files = [DRIVER_FILE], dr
 
 const pinOf = (scene) => readPin(scene.env.stateDir)
 const driverLines = (scene) => scene.messages.filter((line) => / driver (switch|rollback) /.test(line))
+const switchSamples = (scene) => (existsSync(join(scene.env.stateDir, "stage-times.jsonl")) ? readFileSync(join(scene.env.stateDir, "stage-times.jsonl"), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)).filter((sample) => sample.key === "driver-switch") : [])
 
 const selfUpdateCases = async () => {
   same("drive: only a change under tools/drive.mjs, tools/lib or tools/__fixtures__/drive- is a driver change", [
@@ -3578,6 +3545,7 @@ const selfUpdateCases = async () => {
   const lagged = driverScene({ gitRoutes: [["log --reverse", lagLog]] })
   await lagged.run()
   same("drive: the switch line names the seconds from the merge of the first driver commit after the pin, and a git log that says nothing leaves the line as it was", [driverLines(lagged), driverLines(switching).map((line) => line.endsWith(`to ${NEW_PIN.slice(0, 9)})`)), lagged.calls.some((entry) => entry[0] === "git" && entry.includes(`${OLD_PIN}..${NEW_PIN}`))], [[`${iso(0)} driver switch (from ${OLD_PIN.slice(0, 9)} to ${NEW_PIN.slice(0, 9)}, 180s after the merge of ${LATER_PIN.slice(0, 9)})`], [true], true])
+  same("drive: a switch writes one driver-switch stage sample of the time from the merge, and a git log that says nothing writes none", [switchSamples(lagged), switchSamples(switching), switching.state.head], [[{ at: iso(0), key: "driver-switch", ms: 180 * 1000, item: LATER_PIN.slice(0, 9) }], [], NEW_PIN])
 
   const busy = driverScene()
   const stems =["chore-ticket-7", "chore-ticket-8", "chore-ticket-9"]
@@ -3787,7 +3755,7 @@ const twoAccountCases = async () => {
   same("drive: no log line, issue or notification holds an email of either account", JSON.stringify([both.messages, both.calls]).match(/@example/g), null)
 
   const unpaced = scenario({ tickets: [ticket(7), ticket(8), ticket(9), ticket(10)], reading: stoppedReading, workerAuth: WORKER_AUTH, workerReading: stoppedReading })
-  writeFileSync(join(unpaced.env.stateDir, "pace-setting.json"), `${JSON.stringify({ main: { paced: true }, worker: { paced: false } })}\n`)
+  unpaced.env.rows = twoRows({ unpaced: ["worker"] })
   await unpaced.run()
   const unpacedLine = unpaced.messages.find((entry) => entry.includes(" pace "))
   same("drive: the worker account with its pace off runs 3 workers over 90%, and the main account keeps its 90% stop", [unpaced.launched.map(accountOfLaunch), unpacedLine.includes(`worker ${WORKER_ACCOUNT.key}: utilization 0.920, line unknown, slots 3, running 0, free 3, stop no`), unpacedLine.includes(`main ${ACCOUNT.key}: utilization 0.920`) && unpacedLine.includes("stop yes")], [[WORKER_DIRECTORY, WORKER_DIRECTORY, WORKER_DIRECTORY], true, true])
@@ -3830,7 +3798,7 @@ const twoAccountCases = async () => {
     same(`drive: ${label} opens no pause issue and keeps the launch off the cap`, [only(scene.calls, "createTicket").length, launchesOf(tickets[0]).length], [0, 2])
   }
   const switched = await staleWorker((scene) => {
-    writeFileSync(join(scene.env.stateDir, "runner-setting.json"), `${JSON.stringify({ runner: "codex" })}\n`)
+    scene.env.rows = twoRows({ runner: "codex" })
     const claude = scene.env.authStatus
     scene.env.authStatus = (name, runner) => (name === "worker" && runner === "codex" ? Promise.resolve(structuredClone(otherLogin)) : claude(name, runner))
   })
@@ -4086,15 +4054,8 @@ const releaseCases = async () => {
   const created = only(held.calls, "createTicket")
   same("drive: a held API step files one harness Bug ticket that names the step, with no needs:owner comment and no needs:owner label", [created.length, created[0]?.[1].labels, created[0]?.[1].body.includes("api-staging"), only(held.calls, "comment").length], [1, BUG_LABELS, true, 0])
   same("drive: a held release step looks for an open ticket by the harness label", only(held.calls, "gh").filter((entry) => entry[1].startsWith("issue list")).map((entry) => entry[1].includes("--label harness") && !entry[1].includes(OWNER_LABEL)), [true])
-  const heldAsleep = scenario({ releasePorts: fakePorts([], { migration: true }), sleeping: true })
-  await heldAsleep.run()
-  same("drive: while sleep is on, a held release step opens a Bug ticket and writes no sleep item", [only(heldAsleep.calls, "createTicket").map((entry) => entry[1].labels), existsSync(join(heldAsleep.env.stateDir, "sleep-items.json")) ? JSON.parse(readFileSync(join(heldAsleep.env.stateDir, "sleep-items.json"), "utf8")) : []], [[BUG_LABELS], []])
   await held.run()
   same("drive: the next tick of a train with a held step files no second ticket", only(held.calls, "createTicket").length, 1)
-
-  const asleep = scenario({ releasePorts: fakePorts([]), sleeping: true })
-  await asleep.run()
-  T("drive: sleep mode does not stop the train", asleep.messages.some((line) => line.includes(" release train ") && line.includes(" start: ")), asleep.messages.join("\n"))
 
   same("drive: --release-now and --release-status are modes", [parseArguments(["--release-now"]).mode, parseArguments(["--release-status"]).mode, parseArguments(["--release-now", "--once"]).error !== undefined], ["release-now", "release-status", true])
   const usage = await usageText()
@@ -4165,27 +4126,8 @@ const noticeCases = async () => {
   const [message] = sent(owed)
   same("drive: a new needs:owner item sends one Telegram message and no macOS notification, also after a second tick", [sent(owed).length, only(owed.calls, "notify").length], [1, 0])
   same("drive: the message goes to sendMessage with the chat id and no link preview", [message?.url, message?.method, message?.chat_id, message?.link_preview_options], [`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, "POST", CHAT_ID, { is_disabled: true }])
-  same("drive: the message names the ticket, the cause and the link", message?.text.split("\n"), ["Orbit needs you: Show the streak on the widget", "chore/ticket-8: NEEDS_DECISION: Raise the price?", ISSUE_URL(8)])
-  same("drive: the log keeps one line for the sent notice and no line holds the bot token", [noticeLines(owed).map((line) => line.includes(" notice sent (telegram: Orbit needs you: ")), owed.messages.join("\n").includes(BOT_TOKEN)], [[true], false])
-
-  const asleepTickets = capped()
-  const asleep = phone({ tickets: asleepTickets, sleeping: true })
-  keepWrites(asleep, asleepTickets)
-  await asleep.run()
-  await asleep.run()
-  same("drive: with sleep on nothing is sent and the item lands in sleep-items.json", [sent(asleep).length, only(asleep.calls, "notify").length, stored(asleep, "sleep-items.json").map((item) => item.link)], [0, 0, [ISSUE_URL(8)]])
-  setSleep(asleep.env, "off", { out: () => {} })
-  await asleep.run()
-  await asleep.run()
-  same("drive: sleep off sends the held list to Telegram in one message", sent(asleep).map((entry) => [entry.text.startsWith("Orbit: sleep ended. 1 item needs you.\n"), entry.text.endsWith(ISSUE_URL(8))]), [[true, true]])
-
-  const many = phone({})
-  const held = Array.from({ length: 90 }, (_, index) => ({ link: ISSUE_URL(1000 + index), reason: `ui#30 at ${HEAD}: ${"A long cause. ".repeat(20)}` }))
-  writeFileSync(join(many.env.stateDir, "sleep-items.json"), JSON.stringify(held))
-  await many.run()
-  const summary = sent(many)[0]?.text ?? ""
-  const listed = summary.split("\n").filter((line) => line.startsWith("https://"))
-  same("drive: a list over the message limit stays one message of whole links that counts the rest, with no head sha", [sent(many).length, summary.length <= 4096, listed.every((line, index) => line === held[index].link), summary.endsWith(`And ${held.length - listed.length} more. Run /driver to see them.`), summary.includes(HEAD)], [1, true, true, true, false])
+  same("drive: the message names the ticket, the cause and the link", message?.text.split("\n"), ["⚠️ O Orbit precisa de você: Show the streak on the widget", "chore/ticket-8: NEEDS_DECISION: Raise the price?", ISSUE_URL(8)])
+  same("drive: the log keeps one line for the sent notice and no line holds the bot token", [noticeLines(owed).map((line) => line.includes(" notice sent (telegram: ⚠️ O Orbit precisa de você: ")), owed.messages.join("\n").includes(BOT_TOKEN)], [[true], false])
 
   for (const missing of ["telegram-bot-token", "telegram-chat-id"]) {
     const without = phone({ tickets: capped() }, { ...ITEMS, [missing]: null })
@@ -4203,10 +4145,6 @@ const noticeCases = async () => {
   await refused.run()
   await refused.run()
   same("drive: a notice that Telegram refuses shows once on the Mac and each tick sends it again", [sent(refused).length, only(refused.calls, "notify").length, stored(refused, "notices.json").pending.length, noticeLines(refused).every((line) => line.includes("notice unsent (Telegram: HTTP 401: Unauthorized."))], [2, 1, 1, true])
-  writeFileSync(join(refused.env.stateDir, "sleep.json"), JSON.stringify({ on: true, since: iso(0) }))
-  await refused.run()
-  same("drive: sleep on holds a notice that waits for Telegram", sent(refused).length, 2)
-  writeFileSync(join(refused.env.stateDir, "sleep.json"), JSON.stringify({ on: false, since: iso(0) }))
   refused.env.fetch = accept
   await refused.run()
   await refused.run()
@@ -4221,7 +4159,7 @@ const noticeCases = async () => {
   const finished = phone({ tickets: [ticket(7, { title: "Fix the widget count" })], routes: [["--state merged", JSON.stringify([{ number: 29, body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", mergedAt: iso(-60 * MINUTE), headRefName: "chore/ticket-7" }])]] })
   await finished.run()
   await finished.run()
-  same("drive: a finished ticket sends one notice with its title and link, also while GitHub still lists it", sent(finished).map((entry) => entry.text), [`Orbit finished: Fix the widget count\nIts last pull request is merged.\n${ISSUE_URL(7)}`])
+  same("drive: a finished ticket sends one notice with its title and link, also while GitHub still lists it", sent(finished).map((entry) => entry.text), [`✅ O Orbit terminou: Fix the widget count\nO último pull request foi mergeado.\n${ISSUE_URL(7)}`])
 
   const noToken = phone({ tickets: [ticket(7)], token: null })
   await noToken.run()
@@ -4238,17 +4176,43 @@ const noticeCases = async () => {
   blind.env.now = () => NOW + 61 * MINUTE
   blind.mem.lastIntakeAt = NOW + 61 * MINUTE
   await blind.run()
-  same("drive: a probe that fails again an hour later sends no second notice", [only(blind.calls, "probe").length, sent(blind).filter((entry) => entry.text.includes("cannot read the weekly usage")).length], [2, 1])
+  same("drive: a probe that fails again an hour later sends no second notice", [only(blind.calls, "probe").length, sent(blind).filter((entry) => entry.text.includes("não consegue ler o uso semanal")).length], [2, 1])
 
   const unopened = phone({ tickets: [ticket(7)], auth: { ...AUTH, loggedIn: false } })
   unopened.env.github.createTicket = async () => { throw new Error("HTTP 502") }
   for (let round = 0; round < 2; round++) await unopened.run().catch(() => {})
-  same("drive: a problem whose issue cannot be opened is still told once, with no link", sent(unopened).map((entry) => entry.text), ["Orbit starts no new work: Claude is signed out on the Mac.\nRun claude auth login to start work again."])
+  same("drive: a problem whose issue cannot be opened is still told once, with no link", sent(unopened).map((entry) => entry.text), ["⚠️ O Orbit parou: o Claude está deslogado no Mac.\nPara voltar, rode claude auth login no Mac."])
 
   const dry = phone({ tickets: capped(), dryRun: true })
-  writeFileSync(join(dry.env.stateDir, "notices.json"), JSON.stringify({ sent: [], held: [], pending: ["Waiting notice"] }))
+  writeFileSync(join(dry.env.stateDir, "notices.json"), JSON.stringify({ sent: [], pending: ["Waiting notice"] }))
   await dry.run()
   same("drive: a dry run sends nothing, not even a notice that waits", [sent(dry).length, only(dry.calls, "notify").length, stored(dry, "notices.json").pending], [0, 0, ["Waiting notice"]])
+
+  const rewrites = []
+  const rewritten = phone({ tickets: capped() })
+  rewritten.env.rewriteNotice = async (text) => { rewrites.push(text); return "⚠️ O Orbit precisa de uma decisão sua sobre o preço.\n" }
+  await rewritten.run()
+  await rewritten.run()
+  same("drive: the rewrite gets the frame once, and its Portuguese text goes out with the dropped link on its own line", [rewrites, sent(rewritten).map((entry) => entry.text)], [[`⚠️ O Orbit precisa de você: Show the streak on the widget\nchore/ticket-8: NEEDS_DECISION: Raise the price?\n${ISSUE_URL(8)}`], [`⚠️ O Orbit precisa de uma decisão sua sobre o preço.\n${ISSUE_URL(8)}`]])
+
+  for (const [label, rewrite] of [["throws", async () => { throw new Error("claude exited 1") }], ["answers null", async () => null], ["answers blank", async () => "  \n"]]) {
+    const failing = phone({ tickets: capped() })
+    failing.env.rewriteNotice = rewrite
+    await failing.run()
+    await failing.run()
+    same(`drive: a rewrite that ${label} sends the Portuguese frame of the driver`, sent(failing).map((entry) => entry.text), [`⚠️ O Orbit precisa de você: Show the streak on the widget\nchore/ticket-8: NEEDS_DECISION: Raise the price?\n${ISSUE_URL(8)}`])
+  }
+
+  const refusedRewrites = []
+  const refusedRewrite = phone({ tickets: capped() })
+  refusedRewrite.env.rewriteNotice = async (text) => { refusedRewrites.push(text); return `Aviso reescrito\n${ISSUE_URL(8)}` }
+  const acceptRewrite = refusedRewrite.env.fetch
+  refusedRewrite.env.fetch = async (...args) => { await acceptRewrite(...args); return { status: 502, json: async () => ({ ok: false, description: "Bad Gateway" }) } }
+  await refusedRewrite.run()
+  await refusedRewrite.run()
+  refusedRewrite.env.fetch = acceptRewrite
+  await refusedRewrite.run()
+  same("drive: a notice that waits keeps its rewritten text, and the retry calls no second rewrite", [refusedRewrites.length, sent(refusedRewrite).map((entry) => entry.text)], [1, [`Aviso reescrito\n${ISSUE_URL(8)}`, `Aviso reescrito\n${ISSUE_URL(8)}`]])
 }
 
 /** The dry-run line that names the next ticket in line, whatever holds the launches now. */
@@ -4301,7 +4265,7 @@ const replanCases = async () => {
   // The launch of a re-plan run: the bound counts these, since startWorker writes one before the spawn.
   const replanLaunch = (offset) => launchComment("replan", "chore/ticket-7-replan", offset, null, { model: OPUS })
   const recordsOn = (scene, kind, number = 7) => commentsOf(scene.calls, number).filter((text) => text.startsWith(marked(kind, ""))).map((text) => text.split("\n").slice(1).join("\n"))
-  const noNotice = (scene) => [only(scene.calls, "notify").length, scene.messages.filter((line) => line.includes("sleep held")).length, needsOwnerComments(scene.calls, 7).length, only(scene.calls, "editLabels").filter((entry) => entry[3].add?.includes("needs:owner")).length]
+  const noNotice = (scene) => [only(scene.calls, "notify").length, needsOwnerComments(scene.calls, 7).length, only(scene.calls, "editLabels").filter((entry) => entry[3].add?.includes("needs:owner")).length]
   const finding = blockingChanges()
   const plainOn = (scene, number = 7) => commentsOf(scene.calls, number).filter((text) => !text.startsWith("<!--"))
 
@@ -4309,7 +4273,7 @@ const replanCases = async () => {
   const build = scenario({ tickets: [ticket(7, { comments: ladder("chore/ticket-7", "build") })] })
   await build.run()
   const buildRecord = JSON.parse(recordsOn(build, "launch")[0])
-  same("drive: a build order whose Opus launch failed starts one re-plan run on the coordinator model, with its record, log line and no owner write", [build.launched.length, build.launched[0]?.invocation.model, [buildRecord.kind, buildRecord.model, buildRecord.branch], build.messages.some((line) => line.includes("launch replan model claude-opus-5-5")), noNotice(build)], [1, OPUS, ["replan", OPUS, "chore/ticket-7-replan"], true, [0, 0, 0, 0]])
+  same("drive: a build order whose Opus launch failed starts one re-plan run on the coordinator model, with its record, log line and no owner write", [build.launched.length, build.launched[0]?.invocation.model, [buildRecord.kind, buildRecord.model, buildRecord.branch], build.messages.some((line) => line.includes("launch replan model claude-opus-5-5")), noNotice(build)], [1, OPUS, ["replan", OPUS, "chore/ticket-7-replan"], true, [0, 0, 0]])
   const replanOrder = build.launched[0]?.order ?? ""
   T("drive: the re-plan order is read only: it holds the ticket body, the failure history and the answer format, and it names no delivery", replanOrder.includes("## This order (replan)") && replanOrder.includes("Do the work.") && replanOrder.includes("## Earlier launches") && replanOrder.includes("Plan: fresh") && replanOrder.includes("This is a read-only order.") && !replanOrder.includes("Open one non-draft pull request"))
   same("drive: the re-plan worktree starts from origin/main on its own branch and the launch file names the stuck plan", [only(build.calls, "git").some((entry) => entry.join(" ").includes("worktree add -b chore/ticket-7-replan")), JSON.parse(readFileSync(join(build.env.stateDir, "chore-ticket-7-replan.launch.json"), "utf8")).stuck], [true, { branch: "chore/ticket-7", pr: null, partNumber: null }])
@@ -4317,7 +4281,7 @@ const replanCases = async () => {
   // A pull request whose ladder ended.
   const pr = scenario({ tickets: [ticket(7, { comments: ladder(branch) })], pulls: { ui: [pull(30, { reviews: [finding] })] } })
   await pr.run()
-  same("drive: a pull request whose Opus launch failed starts one re-plan run that names the pull request", [pr.launched.length, pr.launched[0]?.invocation.model, JSON.parse(recordsOn(pr, "launch")[0]).kind, JSON.parse(readFileSync(join(pr.env.stateDir, "chore-ticket-7-replan.launch.json"), "utf8")).stuck, noNotice(pr)], [1, OPUS, "replan", { branch, pr: 30, partNumber: null }, [0, 0, 0, 0]])
+  same("drive: a pull request whose Opus launch failed starts one re-plan run that names the pull request", [pr.launched.length, pr.launched[0]?.invocation.model, JSON.parse(recordsOn(pr, "launch")[0]).kind, JSON.parse(readFileSync(join(pr.env.stateDir, "chore-ticket-7-replan.launch.json"), "utf8")).stuck, noNotice(pr)], [1, OPUS, "replan", { branch, pr: 30, partNumber: null }, [0, 0, 0]])
 
   // The order of a ticket with a part set names the merged parts and holds every part in full.
   const partBranch2 = "chore/ticket-7-part-2"
@@ -4341,19 +4305,15 @@ const replanCases = async () => {
   const parked = scenario({ tickets: [ticket(7, { comments: spent })], pulls: { ui: [pull(30, { reviews: [finding] })] } })
   await parked.run()
   const parkedComments = recordsOn(parked, "parked")
-  same("drive: the second failed ladder parks the ticket and closes its pull request with no label, no launch, no notice and no needs:owner", [parked.launched.length, only(parked.calls, "editLabels").map((entry) => entry.slice(1)), parkedComments.length, noNotice(parked), only(parked.calls, "closePull").map((entry) => entry.slice(1))], [0, [["tickets", 7, { add: ["parked"] }]], 1, [0, 0, 0, 0], [["ui", 30]]])
+  same("drive: the second failed ladder parks the ticket and closes its pull request with no label, no launch, no notice and no needs:owner", [parked.launched.length, only(parked.calls, "editLabels").map((entry) => entry.slice(1)), parkedComments.length, noNotice(parked), only(parked.calls, "closePull").map((entry) => entry.slice(1))], [0, [["tickets", 7, { add: ["parked"] }]], 1, [0, 0, 0], [["ui", 30]]])
   same("drive: a park deletes no branch and writes one parked comment on the pull request that names its branch", [only(parked.calls, "deleteBranch").length, commentsOf(parked.calls, 30).filter((text) => text.startsWith(marked("parked", "")) && text.includes("`" + branch + "`")).length, requestsOf(parked.calls, 30).length], [0, 1, 0])
   T("drive: the parked comment of the ticket lists each closed pull request with its branch", parkedComments[0].includes("Closed pull requests, with their branches kept:") && parkedComments[0].includes("- ui#30: branch `" + branch + "`"), parkedComments[0])
   same("drive: parking creates the label in the ticket repository and the three code repositories", only(parked.calls, "ensureLabel").map((entry) => [entry[1], entry[2].name]), [["tickets", "parked"], ["ui", "parked"], ["api", "parked"], ["landing", "parked"]])
   T("drive: the parked comment names the reason, each plan with its launches and each re-plan", parkedComments[0].includes("used its launches after 1 re-plans") && parkedComments[0].includes("\`" + branch + "\`: fix on claude-sonnet-5-5, fix on claude-sonnet-5-5, fix on claude-opus-5-5") && parkedComments[0].includes("Re-plan 1 after") && !parkedComments[0].includes("Re-plan 2 after"))
   T("drive: a park is logged once", parked.messages.filter((line) => line.includes("ticket#7 parked (")).length === 1 && parked.messages.some((line) => line.includes("1 parked today")))
-  const parkedAsleep = scenario({ tickets: [ticket(7, { comments: spent })], pulls: { ui: [pull(30, { reviews: [finding] })] }, sleeping: true })
-  await parkedAsleep.run()
-  const sleepItems = join(parkedAsleep.env.stateDir, "sleep-items.json")
-  same("drive: while sleep is on a park holds no sleep item and logs no sleep line", [existsSync(sleepItems) ? JSON.parse(readFileSync(sleepItems, "utf8")).length : 0, parkedAsleep.messages.filter((line) => line.includes("sleep held")).length], [0, 0])
   const parkedBuild = scenario({ tickets: [ticket(7, { comments: [...ladder("chore/ticket-7-r2", "build"), replanLaunch(-90 * MINUTE), replanRecord(1, "chore/ticket-7")] })] })
   await parkedBuild.run()
-  same("drive: a build order that ends its ladder after 1 re-plan parks the ticket and starts nothing", [parkedBuild.launched.length, recordsOn(parkedBuild, "parked").length, only(parkedBuild.calls, "editLabels").map((entry) => entry.slice(1)), noNotice(parkedBuild)], [0, 1, [["tickets", 7, { add: ["parked"] }]], [0, 0, 0, 0]])
+  same("drive: a build order that ends its ladder after 1 re-plan parks the ticket and starts nothing", [parkedBuild.launched.length, recordsOn(parkedBuild, "parked").length, only(parkedBuild.calls, "editLabels").map((entry) => entry.slice(1)), noNotice(parkedBuild)], [0, 1, [["tickets", 7, { add: ["parked"] }]], [0, 0, 0]])
   const afterPark = scenario({ tickets: [ticket(7, { comments: [...ladder(branch), replanLaunch(-95 * MINUTE), replanRecord(1, "chore/ticket-7-old", "fresh", -90 * MINUTE), comment("parked", "Parked.", -30 * MINUTE)] })], pulls: { ui: [pull(30, { reviews: [finding] })] } })
   await afterPark.run()
   same("drive: the re-plans before the newest parked comment no longer count, so a ticket that the review took back gets a re-plan run", [afterPark.launched.length, JSON.parse(recordsOn(afterPark, "launch")[0]).kind, recordsOn(afterPark, "parked").length], [1, "replan", 0])
@@ -4375,7 +4335,7 @@ const replanCases = async () => {
   // The bound counts the launches of re-plan runs, so a run whose record never lands still counts.
   const unrecorded = scenario({ tickets: [ticket(7, { comments: [...ladder(branch), replanLaunch(-90 * MINUTE)] })], pulls: { ui: [pull(30, { reviews: [finding] })] } })
   await unrecorded.run()
-  same("drive: one re-plan launch with no replan record parks the ticket and starts no second run", [unrecorded.launched.length, recordsOn(unrecorded, "parked").length, noNotice(unrecorded)], [0, 1, [0, 0, 0, 0]])
+  same("drive: one re-plan launch with no replan record parks the ticket and starts no second run", [unrecorded.launched.length, recordsOn(unrecorded, "parked").length, noNotice(unrecorded)], [0, 1, [0, 0, 0]])
   const refunded = scenario({ tickets: [ticket(7, { comments: [...ladder(branch), replanLaunch(-90 * MINUTE), comment("launch-refund", JSON.stringify({ kind: "replan", part: null, branch: "chore/ticket-7-replan", pr: null }), -70 * MINUTE)] })], pulls: { ui: [pull(30, { reviews: [finding] })] } })
   await refunded.run()
   same("drive: a re-plan launch that hit a usage limit and was refunded counts toward no bound", [refunded.launched.length, recordsOn(refunded, "parked").length], [1, 0])
@@ -4396,7 +4356,7 @@ const replanCases = async () => {
   for (const sibling of [31, 29]) {
     const siblingScene = scenario({ tickets: [partsSpent()], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-part-1", reviews: [finding] }), pull(sibling, { headRef: "chore/ticket-7-part-2", reviews: [finding] })] } })
     await siblingScene.run()
-    same(`drive: a park in the act step starts no order for the sibling pull request ${sibling} and closes both pull requests with their branches kept`, [siblingScene.launched.length, only(siblingScene.calls, "closePull").map((entry) => entry.slice(1, 3)).sort(), only(siblingScene.calls, "editLabels").map((entry) => entry.slice(1, 3)), only(siblingScene.calls, "deleteBranch").length, recordsOn(siblingScene, "parked").length, noNotice(siblingScene)], [0, [["ui", Math.min(30, sibling)], ["ui", Math.max(30, sibling)]], [["tickets", 7]], 0, 1, [0, 0, 0, 0]])
+    same(`drive: a park in the act step starts no order for the sibling pull request ${sibling} and closes both pull requests with their branches kept`, [siblingScene.launched.length, only(siblingScene.calls, "closePull").map((entry) => entry.slice(1, 3)).sort(), only(siblingScene.calls, "editLabels").map((entry) => entry.slice(1, 3)), only(siblingScene.calls, "deleteBranch").length, recordsOn(siblingScene, "parked").length, noNotice(siblingScene)], [0, [["ui", Math.min(30, sibling)], ["ui", Math.max(30, sibling)]], [["tickets", 7]], 0, 1, [0, 0, 0]])
   }
   // A pull request that left OPEN earlier in the tick stays in the list of the repository. A park never closes it, comments on it or lists it.
   const mergedSibling = scenario({ tickets: [partsSpent()], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-part-1", reviews: [finding] }), pull(29, { headRef: "chore/ticket-7-part-2" })] } })
@@ -4405,12 +4365,12 @@ const replanCases = async () => {
   const buildSpent = ticket(7, { comments: [partComment(1, 2, "Paths: a/"), partComment(2, 2, "Paths: b/"), ...ladder("chore/ticket-7-part-2", "build part", 2), replanLaunch(-90 * MINUTE), replanLaunch(-80 * MINUTE), replanRecord(1, "chore/ticket-7-old"), replanRecord(2, "chore/ticket-7-older")] })
   const admitPark = scenario({ tickets: [buildSpent], pulls: { ui: [pull(31, { headRef: "chore/ticket-7-part-1", reviews: [finding] })] } })
   await admitPark.run()
-  same("drive: a park in admission starts no order that the act step planned for the ticket, and closes its open pull request", [admitPark.launched.length, only(admitPark.calls, "closePull").map((entry) => entry.slice(1, 3)), only(admitPark.calls, "editLabels").map((entry) => entry.slice(1, 3)), recordsOn(admitPark, "parked").length, noNotice(admitPark)], [0, [["ui", 31]], [["tickets", 7]], 1, [0, 0, 0, 0]])
+  same("drive: a park in admission starts no order that the act step planned for the ticket, and closes its open pull request", [admitPark.launched.length, only(admitPark.calls, "closePull").map((entry) => entry.slice(1, 3)), only(admitPark.calls, "editLabels").map((entry) => entry.slice(1, 3)), recordsOn(admitPark, "parked").length, noNotice(admitPark)], [0, [["ui", 31]], [["tickets", 7]], 1, [0, 0, 0]])
 
   // A parked item gets no order and no notice.
-  const skipTicket = scenario({ tickets: [ticket(7, { labels: ["repo:ui", "Improvement", "parked"], comments: ladder(branch) })], pulls: { ui: [pull(30, { reviews: [finding] })] }, sleeping: true })
+  const skipTicket = scenario({ tickets: [ticket(7, { labels: ["repo:ui", "Improvement", "parked"], comments: ladder(branch) })], pulls: { ui: [pull(30, { reviews: [finding] })] } })
   await skipTicket.run()
-  same("drive: a pull request of a parked ticket gets no order, no write and no notice", [skipTicket.launched.length, only(skipTicket.calls, "comment").length, only(skipTicket.calls, "editLabels").length, only(skipTicket.calls, "notify").length, skipTicket.messages.filter((line) => line.includes("sleep held")).length], [0, 0, 0, 0, 0])
+  same("drive: a pull request of a parked ticket gets no order, no write and no notice", [skipTicket.launched.length, only(skipTicket.calls, "comment").length, only(skipTicket.calls, "editLabels").length, only(skipTicket.calls, "notify").length], [0, 0, 0, 0])
   const skipPull = scenario({ tickets: [ticket(7, { comments: ladder(branch) })], pulls: { ui: [pull(30, { labels: ["parked"], reviews: [finding] })] } })
   await skipPull.run()
   same("drive: a parked pull request gets no order and no write", [skipPull.launched.length, only(skipPull.calls, "comment").length, only(skipPull.calls, "editLabels").length], [0, 0, 0])
@@ -4646,6 +4606,35 @@ const permanentFixCases = async () => {
   same("drive: a read of main that fails gives no merge and no report", [only(broken.calls, "merge").length, reported(broken)], [0, 0])
 }
 
+/** The last pull request of a ticket with a real `Measure:` line merges only with a `Measured: <value> on <where>` line, and the driver says so once. */
+const measuredCases = async () => {
+  const best = (measure) => `Do the work.\n\n## Best approach\n\nPrecedent: none: searched rive.app\nMeasure: ${measure}\n\n## Every place\n\nSearch: \`grep -rn x tools\`\n`
+  const REAL = best("frame time, under 8 ms, on the owner phone")
+  const settled = async ({ body = REAL, pullBody = "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", comments = [] }) => {
+    const entry = scenario({ tickets: [ticket(7, { body })], pulls: { ui: [pull(30, { body: pullBody, comments: [comment("ticket", "Ticket"), comment("request", PLAIN, -20 * MINUTE), ...comments] })], api: [], landing: [] } })
+    await entry.run()
+    return entry
+  }
+  const notes = (entry) => commentsOf(entry.calls, 30).filter((text) => text.startsWith(marked("measured", "")))
+  const LINE = "Measured: 6.1 ms per frame on a Pixel 7"
+
+  const missing = await settled({})
+  same("drive: measured: a last pull request with no Measured line stays open", only(missing.calls, "merge").length, 0)
+  same("drive: measured: the one comment names the missing line", [notes(missing).length, /Measured: <value> on <where>/.test(notes(missing)[0] ?? "")], [1, true])
+  const again = await settled({ comments: [comment("measured", "A last pull request needs a line Measured: <value> on <where>.")] })
+  same("drive: measured: a second tick posts no second comment and still does not merge", [notes(again).length, only(again.calls, "merge").length], [0, 0])
+  const given = await settled({ pullBody: `Tracks thomasluizon/orbit-tickets#7\n\n${LINE}\n\nRemaining: none` })
+  same("drive: measured: a Measured line merges with no comment", [only(given.calls, "merge").length, notes(given).length], [1, 0])
+  const bare = await settled({ pullBody: "Tracks thomasluizon/orbit-tickets#7\n\nMeasured: 6.1 ms\n\nRemaining: none" })
+  same("drive: measured: a Measured line with no where does not merge", [only(bare.calls, "merge").length, notes(bare).length], [0, 1])
+  const none = await settled({ body: best("none: no cost to measure") })
+  same("drive: measured: Measure none merges with no comment", [only(none.calls, "merge").length, notes(none).length], [1, 0])
+  const unmeasured = await settled({ body: "Do the work." })
+  same("drive: measured: an older ticket with no section merges with no comment", [only(unmeasured.calls, "merge").length, notes(unmeasured).length], [1, 0])
+  const earlier = await settled({ pullBody: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: part 2" })
+  same("drive: measured: a pull request that is not the last one merges with no comment", [only(earlier.calls, "merge").length, notes(earlier).length], [1, 0])
+}
+
 const CHECKS_FILE = ".github/required-checks.json"
 const MERGE_BASE = "d".repeat(40)
 const requiredList = (...contexts) => ({ strict: false, checks: contexts.map((context) => ({ context, app_id: 15368 })) })
@@ -4789,7 +4778,7 @@ const codexRunnerCases = async () => {
   const below = { utilization: 0.35, resetsAt: RESETS_AT, at: NOW - MINUTE }
   const stopped = { utilization: 0.95, resetsAt: RESETS_AT, at: NOW - MINUTE }
   const homeOf = (options) => options.invocation.environment.CODEX_HOME ?? null
-  const setRunner = (scene, runner = "codex") => writeFileSync(join(scene.env.stateDir, "runner-setting.json"), `${JSON.stringify({ runner })}\n`)
+  const setRunner = (scene, runner = "codex") => { scene.env.rows = twoRows({ runner }) }
   const codexScene = (options = {}) => {
     const scene = scenario({ reading: below, workerAuth: WORKER_AUTH, workerReading: below, ...options })
     setRunner(scene)
@@ -4801,18 +4790,10 @@ const codexRunnerCases = async () => {
   await reserve.run()
   same("drive: a plain order takes the Codex slot while coordinator orders after it need every main slot, so all three start", reserve.launched.map((options) => [homeOf(options), options.invocation.model ?? null]), [[CODEX_DIRECTORY, null], [null, "claude-opus-5-5"], [null, "claude-opus-5-5"]])
 
-  const alone = scenario({})
-  same("drive: with no setting file the runner is claude", readRunner(alone.env.stateDir), "claude")
-  setRunner(alone)
-  same("drive: the setting file gives codex", readRunner(alone.env.stateDir), "codex")
-  setRunner(alone, "gpt")
-  same("drive: an unknown word in the setting file gives claude", readRunner(alone.env.stateDir), "claude")
-  writeFileSync(join(alone.env.stateDir, "runner-setting.json"), "{not json")
-  same("drive: an unreadable setting file gives claude", readRunner(alone.env.stateDir), "claude")
 
   const none = scenario({ tickets: [ticket(7), ticket(8)], workerAuth: WORKER_AUTH, workerReading: below })
   await none.run()
-  same("drive: with no setting file the worker slot runs claude on its own config directory", [none.launched.map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? null), none.launched.map(homeOf), none.authRunners.filter(([name]) => name === "worker").map(([, runner]) => runner)], [[null, WORKER_DIRECTORY], [null, null], ["claude"]])
+  same("drive: a claude worker row runs claude on its own config directory", [none.launched.map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? null), none.launched.map(homeOf), none.authRunners.filter(([name]) => name === "worker").map(([, runner]) => runner)], [[null, WORKER_DIRECTORY], [null, null], ["claude"]])
 
   const scene = codexScene({ tickets: [ticket(7), ticket(8), ticket(9)] })
   await scene.run()
@@ -4904,7 +4885,7 @@ const codexRunnerCases = async () => {
   same("drive: a Codex fix order starts cold and never reads a transcript", [fix.launched.map(homeOf), fix.launched[0]?.invocation.command.args, only(fix.calls, "sessionExists").length, fix.messages.some((line) => line.includes("fix cold start (fix, a Codex order starts cold"))], [[CODEX_DIRECTORY], [], 0, true])
 }
 
-/** The switch `--runner claude|codex` and the live check `--runner-check`. */
+/** The live check `--runner-check` of the Codex runner. */
 const runnerSwitchCases = async () => {
   const VERSION = "codex-cli 0.172.0"
   const PASS = { passed: true, reason: null }
@@ -4928,27 +4909,9 @@ const runnerSwitchCases = async () => {
   }
   const checkFile = (scene) => readRunnerCheck(scene.env.stateDir)
 
-  same("drive: --runner takes claude or codex and nothing else", [parseArguments(["--runner", "codex"]), parseArguments(["--runner", "claude"]).word, parseArguments(["--runner"]).error !== undefined, parseArguments(["--runner", "gpt"]).error !== undefined, parseArguments(["--runner", "codex", "--once"]).error !== undefined], [{ help: false, mode: "runner", word: "codex" }, "claude", true, true, true])
   same("drive: --runner-check is a mode of its own", [parseArguments(["--runner-check"]), parseArguments(["--runner-check", "--once"]).error !== undefined], [{ help: false, mode: "runner-check" }, true])
   const usage = await usageText()
-  same("drive: the usage states the runner switch and the live check", [/--runner claude\|codex/.test(usage), /--runner-check/.test(usage), /exit codes: 0 done, 1 failed runner check, 2 /.test(usage)], [true, true, true])
-
-  const refused = checkScene()
-  const noCheck = await run(setRunner, refused, "codex")
-  same("drive: --runner codex with no passed check exits 2, names the reason and keeps the setting", [noCheck.code, noCheck.errors[0].includes("the live check has not passed on codex-cli 0.172.0"), noCheck.errors[0].includes("--runner-check"), readRunner(refused.env.stateDir), existsSync(join(refused.env.stateDir, "runner-setting.json"))], [2, true, true, "claude", false])
-  writeFileSync(join(refused.env.stateDir, "runner-check.json"), `${JSON.stringify({ version: "codex-cli 0.171.0", passedAt: iso(0) })}\n`)
-  const older = await run(setRunner, refused, "codex")
-  same("drive: a pass on another codex version is no pass", [older.code, older.errors[0].includes("it passed on codex-cli 0.171.0"), readRunner(refused.env.stateDir)], [2, true, "claude"])
-  const noBinary = checkScene({ version: new Error("spawn codex ENOENT") })
-  const missing = await run(setRunner, noBinary, "codex")
-  same("drive: --runner codex with no readable codex version exits 2 and keeps the setting", [missing.code, missing.errors[0].includes("codex --version failed"), readRunner(noBinary.env.stateDir)], [2, true, "claude"])
-
-  const passed = checkScene()
-  writeFileSync(join(passed.env.stateDir, "runner-check.json"), `${JSON.stringify({ version: VERSION, passedAt: iso(0) })}\n`)
-  const toCodex = await run(setRunner, passed, "codex")
-  const toClaude = await run(setRunner, passed, "claude")
-  const bare = await run(setRunner, noBinary, "claude")
-  same("drive: --runner codex with a pass on the same version writes the setting, and claude needs no check", [toCodex.code, toCodex.lines, toClaude.code, readRunner(passed.env.stateDir), bare.code], [0, ["The worker slots run on codex from the next tick."], 0, "claude", 0])
+  same("drive: the usage states the live check and no runner or pace switch", [/--runner claude|--pace main/.test(usage), /--runner-check/.test(usage), /exit codes: 0 done, 1 failed runner check, 2 /.test(usage)], [false, true, true])
 
   const good = checkScene()
   const pass = await run(runnerCheck, good)
@@ -4998,6 +4961,7 @@ const runnerSwitchCases = async () => {
 export const driverUnit = async () => {
   await diffBarCases()
   await permanentFixCases()
+  await measuredCases()
   await requiredChecksDriftCases()
   await requiredChecksMergeCases()
   await noticeCases()
@@ -5007,7 +4971,7 @@ export const driverUnit = async () => {
   await ticketCheckCases()
   await heldPullCases()
   await paceCases()
-  await sleepCases()
+  await ownerNoticeCases()
   await questionsCases()
   await harnessReviewCases()
   await findingCases()

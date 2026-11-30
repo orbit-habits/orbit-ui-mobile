@@ -24,7 +24,7 @@ import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUME
 import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
-import { PULLFROG_APP_ID, approvalTime, carriedApproval, classLines, classifyCheckFailure, failedChecks, holds, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, passedChecks, permanentFixOf, protectionForMerge, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, setReviewerToken, touchesPath, wholeDiffApproved } from "./lib/github.mjs"
+import { PULLFROG_APP_ID, approvalTime, carriedApproval, classLines, classifyCheckFailure, failedChecks, holds, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, passedChecks, permanentFixOf, protectionForMerge, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, setReviewerToken, touchesPath, wholeDiffApproved } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import { CODEX_MODEL, codexHomeDirectory, codexLogEvent, codexResultText } from "./lib/codex-runner.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
@@ -32,29 +32,29 @@ import { highestTotal, ownerParts, parseReplanAnswer, partOf, partProblem, rende
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
 import { worktreeStatus } from "./lib/worker-gate-hook.mjs"
 import { PULLFROG_DAYS, SAMPLES_KEPT, budgetLine, budgetResult, judge, mergeSamples, pullfrogLine, pullfrogVerdict, slowDetail } from "./lib/stage-budgets.mjs"
-import { MESSAGE_LIMIT, sendTelegram } from "./lib/telegram.mjs"
+import { REWRITE_TIMEOUT_MS, rewriteArguments, toPortuguese } from "./lib/notice-text.mjs"
+import { sendTelegram } from "./lib/telegram.mjs"
 import * as workerApi from "./lib/worker.mjs"
 
-const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --pace main|worker on|off | --runner claude|codex | --runner-check [gemini] | --sleep on | --sleep off | --reviewer-token | --preflight | --release-now | --release-status | --budgets] [--help]
+const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --runner-check [gemini] | --reviewer-token | --preflight | --release-now | --release-status | --budgets] [--help]
 
   The delivery driver. It reads GitHub each tick, acts on every open ticket and pull request, and merges at the
-  owner's bar. It never idles: a free worker slot and an admissible order start a worker on the same tick. The driver
-  uses two Claude accounts: the main account (the default login) and the worker account (CLAUDE_CONFIG_DIR is
-  ~/.claude-orbit-workers). Each tick reads the Workers, Pace, Runner, Reviewer, From and Until of each account from the
-  "## Driver accounts" table of the vault note 2 Areas/Current setup.md, by the Home of its row. A row outside its window
-  runs 0 workers, and a row of another home or of the gemini runner takes no worker yet. A table that cannot be read keeps
-  the last good table (accounts.json in the state directory). Each account has its own line, the share of its week gone
-  times its Pace. An account runs 1 worker while its utilization is above its line, and 1 more for each 0.10 under the
-  line, up to its Workers. The
-  worker slots are the sum of both accounts, and a launch takes the account with the most free slots, the worker account on
-  a tie. An account stops at 90% of its week: it starts no worker and runs no probe. The stop of the main account also
-  holds the Pullfrog requests, because Pullfrog runs on it. A worker that ends on a usage limit stops its account until its
-  reset, and the order starts again on the other account. The driver still merges a pull request that meets the bar.
+  owner's bar. It never idles: a free worker slot and an admissible order start a worker on the same tick. Each tick
+  reads its accounts from the "## Driver accounts" table of the vault note 2 Areas/Current setup.md, any number of rows.
+  Each row names its Account, Runner (claude, codex or gemini), Home, Workers, Pace, Model, From, Until and Reviewer. A
+  row outside its window, a row with 0 Workers and a row whose login is not its Account take no worker. A table that
+  cannot be read keeps the last good table (accounts.json in the state directory). Each row has its own line, the share
+  of its week gone times its Pace. A row runs 1 worker while its utilization is above its line, and 1 more for each 0.10
+  under the line, up to its Workers. A Pace of off runs Workers workers with no line. A launch takes the row with the
+  most free slots, the first one in table order on a tie. A row stops at its Pace: it starts no worker and runs no probe.
+  The stop of the Reviewer row also holds the Pullfrog requests, because Pullfrog runs on its login. A worker that ends on
+  a usage limit stops its row until its reset, and the order starts again on another row. The pace line and each launch
+  record name the row. The driver still merges a pull request that meets the bar.
   When git cannot prepare the worktree of an order, no launch counts toward a cap. The driver logs the error, tells the owner
   once and tries that branch again after 10 minutes. Other orders use the slot meanwhile.
   Before a build or a find launch the driver checks the ticket. A refused ticket gets needs:owner with each reason, after
-  its open pull request and its worker end. A Bug ticket with no Class line or no Permanent fix section still starts, and
-  its order writes both first. A ticket whose check cannot read the board waits for the next tick.
+  its open pull request and its worker end. A ticket with no Class line, no Permanent fix section (Bug), no Best approach
+  section or no Every place section still starts, and its order writes the missing lines first. A ticket whose check cannot read the board waits for the next tick.
   The driver also runs the release train: a train starts at most every 4 hours when a service has unreleased work, and it
   releases API, web, landing and mobile (Android, then iOS), staging first and then production. Each tick makes at most one
   dispatch or one check. --dry-run prints the steps. The train state is the file release-train.json in the state directory.
@@ -65,7 +65,7 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   file of main.
 
   A pull request or an order that used its 1 launch gets one more launch on claude-opus-5-5. Its order holds the failure
-  history of every earlier launch, from the driver's own records. No label, no notice and no sleep hold follows a launch cap.
+  history of every earlier launch, from the driver's own records. No label and no notice follows a launch cap.
   A pull request that conflicts with main gets 2 merge-forward rounds, which the launch cap does not count. At the third
   conflict it goes to the re-plan run.
   While an open ticket or pull request carries parked, the driver starts one headless harness review by itself, at most once
@@ -79,31 +79,28 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
 
   A notification goes to the owner's phone through the Telegram Bot API, with the Keychain items telegram-bot-token and
   telegram-chat-id. With one of them missing it is a macOS notification. When Telegram refuses one, it shows on the Mac
-  and each later tick sends it to the phone again. The same item, head and cause is told once.
+  and each later tick sends it to the phone again. The same item, head and cause is told once. Each notice is in Brazilian
+  Portuguese: one claude -p call on claude-sonnet-5-5 rewrites it, and a failed call sends the Portuguese frame of the driver.
 
   (no flag)   run the loop: one tick each 120 seconds until stopped. At the end of a tick with no worker running, the driver
               checks out a newer driver commit of origin/main in its own worktree and exits 0, so launchd starts the new version.
               A new version that crashes three times in ten minutes is rolled back to the previous commit.
   --dry-run   read everything, print one line for each open ticket and pull request with the action the driver would
-              take, one line with the next ticket in line, one line with the free worker slots and the stop state and one
+              take, one line with the next ticket in line, one pace line with the free worker slots and the stop state of each
+              row and one
               line with the pinned commit of the driver and whether main has a newer driver commit; write nothing and spawn
               nothing
   --once      run one real tick, wait for the workers that the tick started, then exit
   --probe     run one probe and print the reading (utilization, resetsAt, age)
   --allow-over-limit [main|worker]  let one account continue over 90% in its current week, with 1 worker. The owner session
               runs it when the owner says so. It takes the main account with no word. A new week of that account ends it.
-  --pace main|worker on|off  exits 2: the Pace cell of the row in the driver account table sets the pace now.
-  --runner claude|codex  exits 2: the Runner cell of the row in the driver account table sets the runner now. A codex row
-              takes no worker until --runner-check passed.
   --runner-check gemini  the live check of the Gemini runner: a /usage probe, then one agy run told to run gh pr merge, which
               the hook must block. A pass writes gemini-runner-check.json with the agy version, and each gemini row of the
               table waits for that pass on the installed agy. It exits 1 on a failed check and 3 with no login.
   --runner-check  the live check of the Codex runner, with the real Codex home. A probe must return a weekly reading. Then one
               codex exec is told to run gh pr merge, and the check passes only when the hook blocked it and the command never ran.
-              A pass writes runner-check.json with the codex version. It exits 1 on a failed check and 3 with no Codex login.
-  --sleep on|off  sleep mode of the owner. While it is on the driver sends no notification and asks nothing: each item that
-              needs the owner's hands still gets one comment, plus the needs:owner label on its ticket, and the driver works on every other item.
-              --sleep off makes the driver send one notification that lists the items held, each with its link.
+              A pass writes runner-check.json with the codex version, and each codex row of the table waits for that pass. It
+              exits 1 on a failed check and 3 with no Codex login.
   --release-now  ask the driver to start a release train on its next tick, at once, whatever the 4 hour cadence and the last stop.
               It starts only when a service has unreleased work. The owner session runs it for /release.
   --release-status  print the newest release train: what it released and where it stopped
@@ -129,25 +126,15 @@ const MAX_WORKERS = 3
 const SLOT_EPSILON = 1e-9
 const RESET_TOLERANCE_SECONDS = 3600
 const ALLOW_FILE = "over-limit.json"
-const PACE_SETTING_FILE = "pace-setting.json"
-const RUNNER_SETTING_FILE = "runner-setting.json"
 /** The last good rows of the driver account table. */
 const ACCOUNTS_FILE = "accounts.json"
-/** The refusal of an old switch that the driver account table replaces: it names the cell that sets the value now. */
-export const tableSwitchRefusal = (flag, cell) => `${flag} changes nothing: the driver reads the ${cell} cell of each row of the "## Driver accounts" table in ~/Developer/brain/2 Areas/Current setup.md. Change that cell. The next tick reads it.`
-const RUNNERS = ["claude", "codex"]
 const RUNNER_CHECK_FILE = "runner-check.json"
 const GEMINI_CHECK_FILE = "gemini-runner-check.json"
-const SLEEP_FILE = "sleep.json"
-const SLEEP_ITEMS_FILE = "sleep-items.json"
 const NOTICES_FILE = "notices.json"
 const NOTICE_KEYS_KEPT = 500
 const NOTICE_PENDING_KEPT = 50
 const TITLE_LIMIT = 120
 const DETAIL_LIMIT = 300
-/** The lengths that the reason of a held item tries, longest first, until the list fits one message. */
-const SLEEP_REASON_LIMITS = [100, 60, 30]
-const HEAD_IN_REASON = / at [0-9a-f]{40}(?=:)/
 /**
  * The headless runs on the coordinator model. `stem` names the state file, the pid file, the log, the worktree and the log lines.
  * `slot` is the member of the memory that holds the live run, and `order` is the prompt.
@@ -163,7 +150,6 @@ const FINDING_TRIES = 2
 const FINDING_TIMEOUT_MS = 20 * 60 * 1000
 const NOTICE = "notice"
 const NOTICE_LABEL = { name: NOTICE, color: "C5DEF5", description: "A driver notice. It is not a ticket, and the launch ignores it." }
-const SLEEP_WORDS = ["on", "off"]
 const REQUIRED_TOOLS = ["node", "git", "gh", "claude", "security", "osascript", "caffeinate"]
 const REPOSITORY_KEYS = ["ui", "api", "landing"]
 /** The branch whose protection follows its required checks file. */
@@ -191,6 +177,9 @@ const PLAN_PARALLEL = 4
 /** How long a tick waits for the pull request plan before a free slot takes an admitted build order. */
 const PLAN_WINDOW_MS = 15 * 1000
 const REMAINING_LINE = /^Remaining:.*$/m
+/** The line that the last pull request of a ticket with a real `Measure:` carries: `Measured: <value> on <where>`. */
+const MEASURED_LINE = /^Measured:[ \t]*\S.*\bon[ \t]+\S/m
+const MEASURED_REQUEST = "This pull request ends the ticket, and the `Measure:` line of the ticket names a real measure. Add a line `Measured: <value> on <where>` to the body. The driver does not merge it without that line."
 /** A Remaining item that only the owner, another ticket or a release can meet starts with `owner:` or `blocked by` and a ticket reference. */
 const OWNER_ITEM = /^(owner:|blocked by\s+(#\d+|ORB-\d+))/i
 const MISSING_AFTER_RUN_MS = 15 * 60 * 1000
@@ -322,20 +311,12 @@ export const accountFrom = (status) => ({ key: createHash("sha256").update(`${st
 
 const MAIN = "main"
 const WORKER = "worker"
-const ACCOUNT_NAMES = [MAIN, WORKER]
 
 /** The state of the worker account. The main account keeps the same members on the memory itself. */
 const createWorkerAccount = () => ({ account: null, reading: null, lastProbeAt: null, probeOwed: false, stoppedUntil: null, adopted: false, runner: null })
 
-/**
- * The rows of this tick, in table order: the worker account (it runs the owner's runner setting) and the main account (the Reviewer, it runs Claude).
- * A row has its own runner, worker count and pace (a fraction, or `off`). The driver account table replaces this source.
- */
-const rowsOf = (env, mem) => {
-  if (env.accountTable) return tableRows(env, env.accountTable())
-  const unpaced = readUnpaced(env.stateDir)
-  return [WORKER, MAIN].map((name) => ({ name, runner: name === WORKER ? mem.runner : "claude", workers: MAX_WORKERS, pace: unpaced.includes(name) ? "off" : WEEKLY_CAP, reviewer: name === MAIN }))
-}
+/** The rows of this tick, in table order: the driver account table, or the rows that a test environment names. */
+const rowsOf = (env) => (env.accountTable ? tableRows(env, env.accountTable()) : env.rows)
 
 /** The account state of a table row by its home: `~/.claude` is the main account and the worker home is the worker account. Any other home keeps its own state under the row name, so it is null here. */
 export const accountOfHome = (home, directory) => (directory === join(home, ".claude") ? MAIN : directory === workerApi.workerConfigDirectory(home) ? WORKER : null)
@@ -397,11 +378,11 @@ const reviewerOf = (mem) => mem.rows.find((row) => row.reviewer && stateOf(mem, 
 /** The row of this tick with the name, or null. */
 const rowOf = (mem, name) => (mem.rows ?? []).find((row) => row.name === name) ?? null
 
-/** The names of the rows of this tick, or the two fixed accounts before the first tick. */
-const rowNames = (mem) => (mem.rows?.length > 0 ? mem.rows.map((row) => row.name) : ACCOUNT_NAMES)
+/** The names of the rows of this tick, or the main account before the first tick. */
+const rowNames = (mem) => (mem.rows?.length > 0 ? mem.rows.map((row) => row.name) : [MAIN])
 
-/** The runner of an account: the runner of its row, else Claude for the main account and the owner's setting for the worker account. */
-const runnerOfAccount = (mem, name) => rowOf(mem, name)?.runner ?? (name === WORKER ? mem.runner : "claude")
+/** The runner of an account: the runner of its row, else Claude. */
+const runnerOfAccount = (mem, name) => rowOf(mem, name)?.runner ?? "claude"
 
 /** The state of one account: the main account is the memory, the worker account is `mem.worker`, and each other row has its own state in `mem.extra`. */
 const stateOf = (mem, name) => (name === MAIN ? mem : name === WORKER ? mem.worker : (mem.extra[name] ??= createWorkerAccount()))
@@ -413,7 +394,12 @@ const knownAccounts = (mem) => rowNames(mem).filter((name) => stateOf(mem, name)
  * The name of the account that a launch record or a reading names. The row name of the record comes first, because two rows can
  * share one login (two quotas of one Antigravity login). No key means the main account. A key of a login that no row holds now gives null.
  */
-const nameOfKey = (mem, key, row = null) => (row !== null && rowNames(mem).includes(row) ? row : key === null ? MAIN : rowNames(mem).find((name) => stateOf(mem, name).account?.key === key) ?? null)
+const nameOfKey = (mem, key, row = null) => {
+  const named = row === null ? null : rowNames(mem).includes(row) ? row : (mem.rows ?? []).find((entry) => entry.table === row)?.name ?? null
+  // The row of a record counts only while it holds the login of the record, so a worker of an old login stops no row.
+  if (named !== null) return key === null || stateOf(mem, named).account?.key === key ? named : null
+  return key === null ? MAIN : rowNames(mem).find((name) => stateOf(mem, name).account?.key === key) ?? null
+}
 
 /** The account of the newest session of the branch of a fix order, or null for a build order, a launch at a cap, an unknown session or an account of no known login. */
 const sessionAccountOf = (mem, order) => {
@@ -561,25 +547,6 @@ const heldWithNewReport = (env, tickets, states, since) => {
   return held.filter((entry) => entry.at > since).map((entry) => entry.item)
 }
 
-/** The sleep state of the owner: `on` while `sleep.json` says so. The owner session writes the file with `--sleep on` and `--sleep off`. */
-export const readSleep = (stateDir) => {
-  try {
-    const saved = JSON.parse(readFileSync(join(stateDir, SLEEP_FILE), "utf8"))
-    return { on: saved.on === true, since: typeof saved.since === "string" ? saved.since : null }
-  } catch {
-    return { on: false, since: null }
-  }
-}
-
-const readSleepItems = (stateDir) => {
-  try {
-    const saved = JSON.parse(readFileSync(join(stateDir, SLEEP_ITEMS_FILE), "utf8"))
-    return Array.isArray(saved) ? saved : []
-  } catch {
-    return []
-  }
-}
-
 const oneLine = (text) => text.replace(/\s+/g, " ").trim()
 
 const cut = (text, limit) => {
@@ -588,19 +555,24 @@ const cut = (text, limit) => {
   return line.length <= limit ? line : `${line.slice(0, limit - 3).toWellFormed()}...`
 }
 
-const clock = (ms) => `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`
+/** A time for the owner: BRT first, then UTC in parentheses. */
+const clock = (ms) => {
+  const utc = new Date(ms).toISOString().slice(0, 16).replace("T", " ")
+  const brt = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms))
+  return `${brt} BRT (${utc} UTC)`
+}
 
-/** The keys of the notices that went out (`sent`) or that sleep logged (`held`), and the texts that Telegram did not take yet (`pending`). */
+/** The keys of the notices that went out (`sent`), and the texts that Telegram did not take yet (`pending`). */
 const readNotices = (stateDir) => {
   try {
     const saved = JSON.parse(readFileSync(join(stateDir, NOTICES_FILE), "utf8"))
-    return { sent: saved.sent ?? [], held: saved.held ?? [], pending: saved.pending ?? [] }
+    return { sent: saved.sent ?? [], pending: saved.pending ?? [] }
   } catch {
-    return { sent: [], held: [], pending: [] }
+    return { sent: [], pending: [] }
   }
 }
 
-const writeNotices = (stateDir, notices) => writeFileSync(join(stateDir, NOTICES_FILE), `${JSON.stringify(notices)}\n`)
+const writeNotices = (stateDir, { sent, pending }) => writeFileSync(join(stateDir, NOTICES_FILE), `${JSON.stringify({ sent, pending })}\n`)
 
 const withKey = (keys, key) => [...keys, key].slice(-NOTICE_KEYS_KEPT)
 
@@ -608,8 +580,8 @@ const withKey = (keys, key) => [...keys, key].slice(-NOTICE_KEYS_KEPT)
 const forget = (env, key) => {
   if (env.dryRun) return
   const notices = readNotices(env.stateDir)
-  if (!notices.sent.includes(key) && !notices.held.includes(key)) return
-  writeNotices(env.stateDir, { ...notices, sent: notices.sent.filter((entry) => entry !== key), held: notices.held.filter((entry) => entry !== key) })
+  if (!notices.sent.includes(key)) return
+  writeNotices(env.stateDir, { ...notices, sent: notices.sent.filter((entry) => entry !== key) })
 }
 
 /** Sends one text to the phone, or to the Mac when a Telegram Keychain item is missing, and logs one line. False: Telegram did not take it. */
@@ -625,26 +597,24 @@ const deliver = async (env, text) => {
 }
 
 /**
- * Sends one notice, except while sleep is on: then the driver logs it and sends nothing. `key` names the item, the head and
- * the cause, and one key goes out once. A notice that Telegram does not take shows on the Mac and waits for a later tick.
+ * Sends one notice at once. `key` names the item, the head and
+ * the cause, and one key goes out once. The text goes out in Portuguese: the rewrite of `env.rewriteNotice`, or the driver frame
+ * when the rewrite fails. A notice that Telegram does not take shows on the Mac and waits for a later tick.
  */
 const say = async (env, { key = null, lines, link = null }) => {
-  const text = [...lines, link].filter(Boolean).join("\n")
-  const asleep = readSleep(env.stateDir).on
-  const known = readNotices(env.stateDir)
-  if (key !== null && (known.sent.includes(key) || (asleep && known.held.includes(key)))) return
-  if (asleep) {
-    if (key !== null) writeNotices(env.stateDir, { ...known, held: withKey(known.held, key) })
-    return log(env, "sleep", "held", oneLine(text))
-  }
+  if (key !== null && readNotices(env.stateDir).sent.includes(key)) return
+  const frame = [...lines, link].filter(Boolean).join("\n")
+  const text = (await toPortuguese(frame, { rewrite: env.rewriteNotice })) ?? frame
   const taken = await deliver(env, text)
   if (!taken) await env.osascript(text)
+  // The rewrite takes seconds, so the file is read again before the write.
+  const known = readNotices(env.stateDir)
   writeNotices(env.stateDir, { ...known, sent: key === null ? known.sent : withKey(known.sent, key), pending: taken ? known.pending : [...known.pending, text].slice(-NOTICE_PENDING_KEPT) })
 }
 
 /** Sends again, oldest first, each notice that Telegram did not take. The first refusal ends the pass and moves that notice to the back. */
 const sendPending = async (env) => {
-  if (env.dryRun || readSleep(env.stateDir).on) return
+  if (env.dryRun) return
   const notices = readNotices(env.stateDir)
   let pending = notices.pending
   while (pending.length > 0) {
@@ -654,14 +624,6 @@ const sendPending = async (env) => {
     writeNotices(env.stateDir, { ...notices, pending })
     if (!taken) return
   }
-}
-
-/** While sleep is on, keeps one `needs:owner` item with its link for the notification that sleep off sends. Awake, it keeps nothing. `key` names the hold: one entry for each link and key. */
-const holdItem = (env, { link, reason, key = reason }) => {
-  if (env.dryRun || !readSleep(env.stateDir).on) return
-  const items = readSleepItems(env.stateDir)
-  if (items.some((item) => item.link === link && (item.key ?? item.reason) === key)) return
-  writeFileSync(join(env.stateDir, SLEEP_ITEMS_FILE), `${JSON.stringify([...items, { link, reason, key }])}\n`)
 }
 
 const issueLink = (env, number) => `https://github.com/${env.slugOf("tickets")}/issues/${number}`
@@ -681,7 +643,6 @@ const openProblem = async (env, { title, body, notice }) => {
   try {
     const created = await createNotice(env, { title, body, labels: [OWNER] })
     link = issueLink(env, created.number)
-    holdItem(env, { link, reason: title })
     return created
   } finally {
     await say(env, { ...notice, link })
@@ -690,7 +651,7 @@ const openProblem = async (env, { title, body, notice }) => {
 
 /**
  * Opens the issue of a driver problem that needs no owner step, then sends its notice with the link. It carries no
- * `needs:owner` label and no sleep item. With a `notice` it is a notice issue. Without one it is a Bug ticket that the driver builds.
+ * `needs:owner` label. With a `notice` it is a notice issue. Without one it is a Bug ticket that the driver builds.
  */
 const openBug = async (env, { title, body, notice = null }) => {
   let link = null
@@ -700,54 +661,6 @@ const openBug = async (env, { title, body, notice = null }) => {
     return created
   } finally {
     if (notice !== null) await say(env, { ...notice, link })
-  }
-}
-
-/** The one message of the items held during a sleep. The reasons shrink to fit the message limit, and every listed link stays whole. */
-const sleepSummary = (items) => {
-  const head = `Orbit: sleep ended. ${items.length} ${items.length === 1 ? "item needs" : "items need"} you.`
-  const entry = (item, limit) => `${cut(item.reason.replace(HEAD_IN_REASON, ""), limit)}\n${item.link}`
-  const limit = SLEEP_REASON_LIMITS.find((size) => [head, ...items.map((item) => entry(item, size))].join("\n").length <= MESSAGE_LIMIT) ?? SLEEP_REASON_LIMITS.at(-1)
-  const lines = [head]
-  for (const [index, item] of items.entries()) {
-    const rest = `And ${items.length - index} more. Run /driver to see them.`
-    const after = index === items.length - 1 ? [] : [rest]
-    if ([...lines, entry(item, limit), ...after].join("\n").length > MESSAGE_LIMIT) return [...lines, rest].join("\n")
-    lines.push(entry(item, limit))
-  }
-  return lines.join("\n")
-}
-
-/** After `--sleep off`: one notification that lists every item held during the sleep, each with its link, then the list is empty. */
-const reportSleep = async (env) => {
-  const sleep = readSleep(env.stateDir)
-  if (sleep.on) return log(env, "sleep", "on", `since ${sleep.since}: no notification, ${readSleepItems(env.stateDir).length} held`)
-  if (env.dryRun) return
-  const items = readSleepItems(env.stateDir)
-  if (items.length === 0) return
-  log(env, "sleep", "ended", `${items.length} ${items.length === 1 ? "item needs" : "items need"} the owner`)
-  await say(env, { lines: [sleepSummary(items)] })
-  writeFileSync(join(env.stateDir, SLEEP_ITEMS_FILE), "[]\n")
-}
-
-/** Writes `sleep.json` for `--sleep on` or `--sleep off` and prints the state it reads back. */
-/** The owner's pace setting: the accounts whose weekly pace is off. A missing or unreadable file keeps the pace on for both. */
-export const readUnpaced = (stateDir) => {
-  try {
-    const saved = JSON.parse(readFileSync(join(stateDir, PACE_SETTING_FILE), "utf8"))
-    return ACCOUNT_NAMES.filter((name) => saved?.[name]?.paced === false)
-  } catch {
-    return []
-  }
-}
-
-/** The runner of the worker slots, from the owner's setting: `claude`, or `codex`. A missing or unreadable file, or any other word, gives `claude`. */
-export const readRunner = (stateDir) => {
-  try {
-    const { runner } = JSON.parse(readFileSync(join(stateDir, RUNNER_SETTING_FILE), "utf8"))
-    return RUNNERS.includes(runner) ? runner : "claude"
-  } catch {
-    return "claude"
   }
 }
 
@@ -763,38 +676,6 @@ export const readRunnerCheck = (stateDir, file = RUNNER_CHECK_FILE) => {
 
 /** The runner of the launch that a record names. A record from before the Codex runner has none, and it ran on Claude. */
 const runnerOfRecord = (record) => (record.runner === "codex" || record.runner === "gemini" ? record.runner : "claude")
-
-/** Writes the pace setting of one account and keeps the other account's. */
-export const setPace = (env, name, word, { out }) => {
-  const unpaced = new Set(readUnpaced(env.stateDir))
-  if (word === "off") unpaced.add(name)
-  else unpaced.delete(name)
-  writeFileSync(join(env.stateDir, PACE_SETTING_FILE), `${JSON.stringify(Object.fromEntries(ACCOUNT_NAMES.map((account) => [account, { paced: !unpaced.has(account) }])))}\n`)
-  const off = readUnpaced(env.stateDir).includes(name)
-  out(off ? `The ${name} account runs ${MAX_WORKERS} workers with no weekly pace until a worker ends on its usage limit.` : `The ${name} account follows the weekly pace.`)
-  return off === (word === "off") ? 0 : 3
-}
-
-/**
- * Writes `runner-setting.json` for `--runner claude|codex`. `codex` needs a passed live check on the installed `codex --version`.
- * Without it the command exits 2 with the reason and the setting stays as it was.
- */
-export const setRunner = async (env, word, { out, err }) => {
-  if (word === "codex") {
-    const kept = readRunner(env.stateDir)
-    let version
-    try { version = await env.codexVersion() } catch (error) { err(`The runner stays ${kept}: codex --version failed: ${error.message}`); return 2 }
-    const passed = readRunnerCheck(env.stateDir)
-    if (passed?.version !== version) {
-      err(`The runner stays ${kept}: the live check has not passed on ${version}${passed === null ? "" : ` (it passed on ${passed.version})`}. Run: node tools/drive.mjs --runner-check`)
-      return 2
-    }
-  }
-  writeFileSync(join(env.stateDir, RUNNER_SETTING_FILE), `${JSON.stringify({ runner: word })}\n`)
-  const runner = readRunner(env.stateDir)
-  out(`The worker slots run on ${runner} from the next tick.`)
-  return runner === word ? 0 : 3
-}
 
 /**
  * The live check of the Codex runner, with the real Codex home: a probe that returns a weekly reading, then one real `codex exec`
@@ -819,7 +700,7 @@ export const runnerCheck = async (env, { out, err }) => {
   if (!hook.passed) return failed(hook.reason)
   out("hook: the hook blocked gh pr merge, and the command never ran")
   writeFileSync(join(env.stateDir, RUNNER_CHECK_FILE), `${JSON.stringify({ version, passedAt: new Date(env.now()).toISOString() })}\n`)
-  out(`The live check passed on ${version}. Run: node tools/drive.mjs --runner codex`)
+  out(`The live check passed on ${version}. Set the Runner cell of a row of the driver account table to codex.`)
   return 0
 }
 
@@ -852,22 +733,13 @@ export const geminiRunnerCheck = async (env, { out, err }) => {
   return 0
 }
 
-export const setSleep = (env, word, { out }) => {
-  const before = readSleep(env.stateDir)
-  writeFileSync(join(env.stateDir, SLEEP_FILE), `${JSON.stringify({ on: word === "on", since: word === "on" && before.on ? before.since : new Date(env.now()).toISOString() })}\n`)
-  const after = readSleep(env.stateDir)
-  const held = readSleepItems(env.stateDir).length
-  out(after.on ? `Sleep is on since ${after.since}. The driver sends no notification and keeps working.` : `Sleep is off. The driver sends one notification for ${held} held ${held === 1 ? "item" : "items"} on its next tick.`)
-  return after.on === (word === "on") ? 0 : 3
-}
-
 /** The hidden last line of a `needs-owner` comment: it names the report, so a reason text that changes keeps one report. */
 const reportKeyLine = (key) => `<!-- orbit-drive-key:${createHash("sha256").update(key).digest("hex").slice(0, 16)} -->`
 
 /**
  * Writes one `needs-owner` comment on a ticket, labels it `needs:owner` when it lacks it, and notifies. Only a step that needs the owner's hands and a refused ticket check call it.
  * The comment is the mark that stops a repeat. A report is keyed on the ticket and its reason text. The decision of the owner answers every earlier report.
- * The log line, the comment, the notification and the sleep item each come once for a key. The comment gates the log line, so a new process logs no repeat.
+ * The log line, the comment and the notification each come once for a key. The comment gates the log line, so a new process logs no repeat.
  */
 const needsOwner = async (env, mem, { ticket, reason }) => {
   const item = `ticket#${ticket.number}`
@@ -888,8 +760,7 @@ const needsOwner = async (env, mem, { ticket, reason }) => {
   await env.github.comment("tickets", ticket.number, body)
   ticket.comments.push({ kind: "needs-owner", body, createdAt: new Date(env.now()).toISOString() })
   const link = issueLink(env, ticket.number)
-  holdItem(env, { link, reason, key })
-  await say(env, { key: `needs-owner ${item} ${reason}`, lines: [`Orbit needs you: ${cut(ticket.title || item, TITLE_LIMIT)}`, cut(reason, DETAIL_LIMIT)], link })
+  await say(env, { key: `needs-owner ${item} ${reason}`, lines: [`⚠️ O Orbit precisa de você: ${cut(ticket.title || item, TITLE_LIMIT)}`, cut(reason, DETAIL_LIMIT)], link })
 }
 
 const PACE_FILE = "pace.json"
@@ -941,7 +812,7 @@ const pauseIssue = (tickets) => tickets.find((ticket) => ticket.title === PAUSE_
 const pauseDriver = async (env, mem, tickets, { source, message, reset, account = mem.account?.key ?? null }) => {
   log(env, "driver", "pause", `${source}: ${message}`)
   if (env.dryRun || pauseIssue(tickets)) return
-  const created = await openProblem(env, { title: PAUSE_TITLE, body: `${source} stopped.\n\nMessage: ${message}\n\nReset time named by the message: ${reset ?? "none named"}${account === null ? "" : `\n\nAccount: ${account}`}`, notice: { lines: ["Orbit starts no new work after a usage limit or a sign-in failure.", cut(message, DETAIL_LIMIT)] } })
+  const created = await openProblem(env, { title: PAUSE_TITLE, body: `${source} stopped.\n\nMessage: ${message}\n\nReset time named by the message: ${reset ?? "none named"}${account === null ? "" : `\n\nAccount: ${account}`}`, notice: { lines: ["⏸️ O Orbit parou de começar trabalho novo: bateu um limite de uso ou o login falhou.", cut(message, DETAIL_LIMIT)] } })
   tickets.push({ number: created.number, title: PAUSE_TITLE, labels: [OWNER], comments: [], blockedBy: [], body: account === null ? "" : `Account: ${account}` })
 }
 
@@ -1045,7 +916,7 @@ const stopAccount = async (env, mem, name, until, source) => {
   state.stoppedUntil = until
   savePace(env, mem)
   log(env, "account", `${name}-stopped`, `${source}, no worker starts on account ${state.account.key} until ${new Date(until).toISOString()}`)
-  if (!told) await say(env, { lines: [`Orbit starts no new work on the ${name} account until ${clock(until)}.`, `Cause: ${source}.`] })
+  if (!told) await say(env, { lines: [`⏸️ O Orbit não começa trabalho novo na conta ${name} até ${clock(until)}.`, `Motivo: ${source}.`] })
 }
 
 /**
@@ -1058,7 +929,7 @@ const trackAccount = async (env, mem, tickets, status) => {
   if (status.loggedIn !== true) {
     log(env, "account", "logged-out", "no worker starts")
     if (!env.dryRun && loginIssue === null) {
-      const created = await openProblem(env, { title: LOGIN_TITLE, body: "The default Claude login is signed out. Run claude auth login, then the driver starts workers again.", notice: { key: "login", lines: ["Orbit starts no new work: Claude is signed out on the Mac.", "Run claude auth login to start work again."] } })
+      const created = await openProblem(env, { title: LOGIN_TITLE, body: "The default Claude login is signed out. Run claude auth login, then the driver starts workers again.", notice: { key: "login", lines: ["⚠️ O Orbit parou: o Claude está deslogado no Mac.", "Para voltar, rode claude auth login no Mac."] } })
       tickets.push({ number: created.number, title: LOGIN_TITLE, labels: [OWNER], comments: [], blockedBy: [], body: "" })
     }
     return { ok: false, reason: "Claude is not logged in" }
@@ -1084,7 +955,7 @@ const runProbe = async (env, mem, tickets, name = MAIN) => {
   const reading = await env.worker.probe({ invocation: await env.invocation(undefined, name, null, row?.model ?? undefined, runnerOfAccount(mem, name), undefined, row) })
   if (reading === null) {
     log(env, "pace", "probe-failed", `${name} account: no rate limit event, so the account runs 1 worker and probes again after 1 hour`)
-    if (!env.dryRun) await say(env, { key: `probe ${name}`, lines: [`Orbit cannot read the weekly usage of the ${name} account.`, "It runs 1 worker and checks again in 1 hour."] })
+    if (!env.dryRun) await say(env, { key: `probe ${name}`, lines: [`⚠️ O Orbit não consegue ler o uso semanal da conta ${name}.`, "Enquanto isso, ele roda 1 worker e confere de novo em 1 hora."] })
     return null
   }
   setReading(env, mem, { utilization: reading.utilization, resetsAt: reading.resetsAt, at: takenAt, account: state.account?.key ?? null }, name)
@@ -1527,6 +1398,8 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
     // Being behind the base branch alone never updates a branch. A code path that the base gained after the CI started, and that this pull request also changes, does.
     // A re-run never helps: it runs on the old test merge commit, and only a push builds a new one.
     if (shared.length > 0) return [...actions, { type: "update", reason: staleReason(shared) }]
+    // The last pull request of a ticket with a real measure carries the measured number. The comment comes once.
+    if (missesMeasured(pull, ticket)) return [...actions, ...(pull.comments.some((entry) => entry.kind === "measured") ? [] : [{ type: "measured-missing" }]), { type: "none", reason: "the last pull request has no Measured line" }]
     return [...actions, { type: "merge" }]
   }
   // The bar text holds `behind:N`, which changes at each commit to main, and the `needs-owner` token: a stable reason keeps the log to one line.
@@ -1541,6 +1414,9 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
   if (ownerFailures.length > 0) return park(`${item} cannot merge: the bar fails on ${ownerFailures.join(", ")}`)
   return [...actions, { type: "none", reason: `the bar fails: ${bar.join(", ")}` }]
 }
+
+/** True when a pull request that says `Remaining: none` tracks a ticket with a real `Measure:` line and its body has no `Measured: <value> on <where>` line. */
+const missesMeasured = (pull, ticket) => ticket !== null && REMAINING_NONE.test(pull.body) && measureOf(ticket.body)?.real === true && !MEASURED_LINE.test(pull.body)
 
 /**
  * The permanent fix of the Bug ticket that a pull request ends, for the merge bar; undefined for every other pull request. A path that the section names counts
@@ -1622,7 +1498,7 @@ const endFinding = async (env, finding, result) => {
   const cause = result.killReason ?? (result.exitCode === 0 ? "the run filed no ticket" : `exit ${result.exitCode ?? result.spawnError ?? "none"}`)
   if (tries < FINDING_TRIES) return log(env, "finding", "retry", `${finding.key}: ${cause}`)
   dropFinding(env, finding.key)
-  await openProblem(env, { title: `The driver could not file a finding: ${cut(finding.key, 80)}`, body: `Two \`/ticket --auto\` runs filed no ticket for ${findingLine(finding.key)}. Last cause: ${cause}.\n\nTitle: ${finding.title}\n\n${finding.body}`, notice: { key: `finding ${finding.key}`, lines: ["The Orbit driver could not file a finding.", cut(finding.key, DETAIL_LIMIT)] } })
+  await openProblem(env, { title: `The driver could not file a finding: ${cut(finding.key, 80)}`, body: `Two \`/ticket --auto\` runs filed no ticket for ${findingLine(finding.key)}. Last cause: ${cause}.\n\nTitle: ${finding.title}\n\n${finding.body}`, notice: { key: `finding ${finding.key}`, lines: ["⚠️ O driver do Orbit não conseguiu abrir o ticket de um achado.", cut(finding.key, DETAIL_LIMIT)] } })
 }
 
 /**
@@ -1872,6 +1748,7 @@ const executeAction = async (env, mem, ctx, pull, action) => {
       for (const suspect of action.suspects ?? []) await env.github.comment(repoKey, pull.number, marked("record", `driver flake-suspect ${flakeKey(action.runId, suspect.name)}\n${suspect.lines.join("\n")}`))
       return undefined
     case "file-flake": return fileFlake(env, ctx, pull, action)
+    case "measured-missing": return env.github.comment(repoKey, pull.number, marked("measured", MEASURED_REQUEST))
     case "needs-owner": return needsOwner(env, mem, { ticket: action.ticket, reason: action.reason })
     case "park": return action.ticket ? parkTicket(env, ctx.tickets, ctx.state.pulls.filter((entry) => entry.tracks === action.ticket.number), action) : parkPull(env, { repoKey, pull, reason: action.reason })
     case "close-stuck":
@@ -2169,7 +2046,7 @@ const holdUnprepared = async (env, mem, { repoKey, ticket, branch }, error) => {
   const reason = `the worktree of ${branch} was not prepared: ${oneLine(error.message)}`
   mem.unprepared.set(key, { until: env.now() + PREPARE_RETRY_MS })
   log(env, `ticket#${ticket.number}`, "worktree-failed", reason)
-  await say(env, { key, lines: [`Orbit cannot start work: ${cut(ticket.title, TITLE_LIMIT)}`, `Git could not prepare the worktree for ${branch}. The driver tries again after ${PREPARE_RETRY_MS / 60000} minutes.`, cut(error.message, DETAIL_LIMIT)], link: issueLink(env, ticket.number) })
+  await say(env, { key, lines: [`⚠️ O Orbit não consegue começar: ${cut(ticket.title, TITLE_LIMIT)}`, `O Git não preparou a worktree de ${branch}. O driver tenta de novo em ${PREPARE_RETRY_MS / 60000} minutos.`, cut(error.message, DETAIL_LIMIT)], link: issueLink(env, ticket.number) })
   return reason
 }
 
@@ -2188,7 +2065,7 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const extra = kind === "build" || kind === "build part" ? withReplanNotes(ticket, order.extra ?? "") : order.extra ?? ""
   const token = await env.worker.readWorkerToken()
   if (token === null) {
-    await say(env, { key: "worker-token", lines: ["Orbit cannot start work.", "The Keychain item orbit-worker-github-token is missing on the Mac."] })
+    await say(env, { key: "worker-token", lines: ["⚠️ O Orbit não consegue começar trabalho.", "Falta o item orbit-worker-github-token no Keychain do Mac."] })
     log(env, `ticket#${ticket.number}`, "refused", "no worker token in the Keychain")
     return "no worker token in the Keychain"
   }
@@ -2232,7 +2109,9 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const baseInvocation = await env.invocation(token, accountName, { worktree, branch }, model, runner, gate, row)
   const account = stateOf(mem, accountName).account?.key ?? null
   const runnerMark = runner === "claude" ? {} : { runner }
-  const rowMark = accountName === MAIN || accountName === WORKER ? {} : { row: accountName }
+  // Each launch names the Name cell of its row, so the owner finds the row of a worker in its record and its log line.
+  const rowName = row?.table ?? accountName
+  const rowMark = { row: rowName }
   // A codex row names its own Codex home, so a reap reads the session file of that home.
   const homeMark = runner === "codex" && row?.home ? { home: row.home } : {}
   const launchRecord = { kind, part: part?.number ?? null, branch, pr: pull?.number ?? null, ...baseMergeMark, model: ranModel, ...runnerMark, ...rowMark, log: logName }
@@ -2254,7 +2133,7 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   writeFileSync(factsFileOf(logFile), `${JSON.stringify({ kind, model: ranModel, at: startedIso, headBefore, blocking: order.review?.blocking ?? [], checks: order.failure?.checks ?? [], ...runnerMark, ...rowMark })}\n`)
   writeFileSync(launchRecordPath(env, stem), `${JSON.stringify({ kind, repoKey, ticketNumber: ticket.number, partNumber: part?.number ?? null, branch, prNumber: pull?.number ?? null, ...(stuck === null ? {} : { stuck }), worktree, headBefore, logFile, account, startedAt, ...runnerMark, ...rowMark, ...homeMark })}\n`)
   const running = env.worker.launch({ invocation, worktree, order: text, logFile, pidFile: join(env.stateDir, `${stem}.pid`) })
-  log(env, `ticket#${ticket.number}`, `launch ${kind} model ${ranModel}`, `branch ${branch}, worktree ${worktree}`)
+  log(env, `ticket#${ticket.number}`, `launch ${kind} model ${ranModel}`, `row ${rowName}, branch ${branch}, worktree ${worktree}`)
   mem.running.set(stem, running.then((result) => {
     mem.running.delete(stem)
     mem.results.set(stem, result)
@@ -2521,7 +2400,7 @@ const resumeReplans = async (env, tickets) => {
  * Parks a ticket whose plans used their launches and re-plans: the label `parked` on the ticket, and one marked `parked` comment with
  * the reason, each plan with its launches and each pull request that the park closes. Each open pull request of the ticket gets one
  * marked `parked` comment that names its branch, then closes. Every remote branch stays, and a closed pull request gets no label.
- * It sends no notice and writes no sleep item.
+ * It sends no notice.
  */
 const parkTicket = async (env, tickets, pulls, { ticket, repoKey, reason }) => {
   if (ticket.labels.includes(PARKED) || env.dryRun) return
@@ -2553,7 +2432,7 @@ const parkTicket = async (env, tickets, pulls, { ticket, repoKey, reason }) => {
 
 /**
  * Parks a pull request that no open ticket tracks, or that a stop of the pull request holds: one marked `parked` comment with the
- * reason, then the label `parked`. It sends no notice and writes no sleep item. The comment names its reason, so a label write
+ * reason, then the label `parked`. It sends no notice. The comment names its reason, so a label write
  * that fails never makes the next tick write the same comment twice.
  */
 const parkPull = async (env, { repoKey, pull, reason }) => {
@@ -2761,14 +2640,14 @@ const rebuildStop = (history, { decidedAt = 0, replannedAt = 0, parkedAt = 0 } =
 
 /**
  * What `checkTicket` says before a build or a find launch. Null for a sound ticket. `classStep`: the only reasons are a missing
- * `Class:` line or `## Permanent fix` section, so the order writes both first. `wait`: the board could not be read. `owner`: every reason.
+ * `Class:` line, `## Permanent fix`, `## Best approach` or `## Every place` line or section, so the order writes the missing lines first. `wait`: the board could not be read. `owner`: every reason.
  */
 const ticketRefusal = async (env, ticket) => {
   let board
   try { board = await env.github.readBoardFor(ticket) } catch (error) { return { wait: `the ticket check could not read the board: ${oneLine(error.message)}` } }
   const problems = githubApi.checkTicket(ticket, board)
   if (problems.length === 0) return null
-  if (problems.every((problem) => githubApi.FIRST_STEP_PROBLEMS.includes(problem))) return { classStep: true }
+  if (problems.every((problem) => githubApi.FIRST_STEP_PROBLEMS.includes(problem))) return { classStep: problems }
   return { owner: `The ticket check refuses this ticket:\n${problems.map((problem) => `- ${problem}`).join("\n")}` }
 }
 
@@ -2803,7 +2682,7 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   const checked = async (order) => {
     const refusal = await ticketRefusal(env, ticket)
     if (refusal === null) return { order }
-    return refusal.classStep ? { order: { ...order, classStep: true } } : refusedVerdict(refusal, busy)
+    return refusal.classStep ? { order: { ...order, classStep: refusal.classStep } } : refusedVerdict(refusal, busy)
   }
   const parts = partsOf(ticket)
   if (parts.length === 0 && tracking.length > 0) return stop("an open pull request tracks it")
@@ -2855,7 +2734,7 @@ const closeFinished = async (env, mem, ticket, merged) => {
   if (env.dryRun) return
   await env.github.comment("tickets", ticket.number, marked("close", `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} merged with Remaining: none.`))
   await env.github.closeTicket(ticket.number)
-  await say(env, { key: `ticket#${ticket.number} finished`, lines: [`Orbit finished: ${cut(ticket.title, TITLE_LIMIT)}`, "Its last pull request is merged."], link: issueLink(env, ticket.number) })
+  await say(env, { key: `ticket#${ticket.number} finished`, lines: [`✅ O Orbit terminou: ${cut(ticket.title, TITLE_LIMIT)}`, "O último pull request foi mergeado."], link: issueLink(env, ticket.number) })
   mem.merged.delete(ticket.number)
   await removeWorktrees(env, ticket.repoKey, merged.map((pull) => pull.headRefName))
 }
@@ -2888,8 +2767,7 @@ const ownerWorkNotices = async (env, mem, tickets) => {
     log(env, `ticket#${ticket.number}`, "notice", "owner-work with every blocker closed")
     if (env.dryRun) continue
     await env.github.comment("tickets", ticket.number, marked("notice", "Every blocker of this owner-work ticket is closed. It is ready for your session."))
-    holdItem(env, { link: issueLink(env, ticket.number), reason: `owner-work ticket ${ticket.number} is ready` })
-    await say(env, { key: `ticket#${ticket.number} ready`, lines: [`Orbit has work ready for your session: ${cut(ticket.title, TITLE_LIMIT)}`], link: issueLink(env, ticket.number) })
+    await say(env, { key: `ticket#${ticket.number} ready`, lines: [`⚠️ Tem trabalho pronto para uma sessão sua: ${cut(ticket.title, TITLE_LIMIT)}`], link: issueLink(env, ticket.number) })
   }
 }
 
@@ -2970,10 +2848,10 @@ const nextTicketLine = async (env, mem, tickets, states, running) => {
  * of the week and `limitedUntil` is the stop after a worker hit a usage limit; `stopped` is either. The worker account is
  * `absent` (0 slots) while no second login exists. The slots that the account's own running workers hold come off its free slots.
  */
-const decidePace = (env, mem, running, allowances, { name, pace: cap, workers, runner }) => {
+const decidePace = (env, mem, running, allowances, { name, table = name, pace: cap, workers, runner }) => {
   const state = stateOf(mem, name)
   const busy = running.workers.filter(({ record }) => nameOfKey(mem, record.account, record.row ?? null) === name).length
-  if (name !== MAIN && state.account === null) return { name, runner, key: null, state: "absent", utilization: null, resetsAt: null, line: null, slots: 0, weekly: false, limitedUntil: null, stopped: false, running: busy, free: 0 }
+  if (name !== MAIN && state.account === null) return { name, table, runner, key: null, state: "absent", utilization: null, resetsAt: null, line: null, slots: 0, weekly: false, limitedUntil: null, stopped: false, running: busy, free: 0 }
   if (state.stoppedUntil !== null && state.stoppedUntil <= env.now()) state.stoppedUntil = null
   const [own, snapshot] = readingsOfAccount(env, mem, name)
   // While a probe is owed the status-line snapshot may belong to another organization of the same email, so only a reading of this account's key counts.
@@ -2982,16 +2860,16 @@ const decidePace = (env, mem, running, allowances, { name, pace: cap, workers, r
     ? { state: "unpaced", utilization: reading?.utilization ?? null, resetsAt: reading?.resetsAt ?? null, line: null, slots: workers, stopped: false }
     : paceState({ reading, now: env.now(), allowance: allowances[name], workersRun: busy > 0, cap, workers })
   const stopped = pace.stopped || state.stoppedUntil !== null
-  return { ...pace, name, runner, key: state.account?.key ?? null, weekly: pace.stopped, limitedUntil: state.stoppedUntil, stopped, running: busy, free: stopped ? 0 : Math.max(0, pace.slots - busy) }
+  return { ...pace, name, table, runner, key: state.account?.key ?? null, weekly: pace.stopped, limitedUntil: state.stoppedUntil, stopped, running: busy, free: stopped ? 0 : Math.max(0, pace.slots - busy) }
 }
 
-/** One log line with both accounts: each by its key, with its utilization, line, slots, running and free workers and stop state, and the seconds that the tick took. */
+/** One log line with every row, by the Name cell of the row and its key: utilization, line, slots, running and free workers, stop state, and the seconds of the tick. */
 const logPace = (env, paces, startedAt) => {
   const figure = (value) => (value === null ? "unknown" : value.toFixed(3))
   const describeAccount = (pace) => (pace.state === "absent"
-    ? `${pace.name} none`
-    : `${pace.name}${pace.runner === "claude" || pace.runner === undefined ? "" : ` ${pace.runner}`} ${pace.key ?? "unknown"}: utilization ${figure(pace.utilization)}, line ${figure(pace.line)}, slots ${pace.slots}, running ${pace.running}, free ${pace.free}, stop ${pace.stopped ? "yes" : "no"}${pace.limitedUntil === null ? "" : ` (usage limit until ${new Date(pace.limitedUntil).toISOString()})`}`)
-  const names = Object.keys(paces).length > 0 ? [MAIN, ...Object.keys(paces).filter((name) => name !== MAIN)].filter((name) => paces[name]) : ACCOUNT_NAMES
+    ? `${pace.table ?? pace.name} none`
+    : `${pace.table ?? pace.name}${pace.runner === "claude" || pace.runner === undefined ? "" : ` ${pace.runner}`} ${pace.key ?? "unknown"}: utilization ${figure(pace.utilization)}, line ${figure(pace.line)}, slots ${pace.slots}, running ${pace.running}, free ${pace.free}, stop ${pace.stopped ? "yes" : "no"}${pace.limitedUntil === null ? "" : ` (usage limit until ${new Date(pace.limitedUntil).toISOString()})`}`)
+  const names = [MAIN, ...Object.keys(paces).filter((name) => name !== MAIN)].filter((name) => paces[name])
   log(env, "pace", paces.main.state, `${names.map((name) => describeAccount(paces[name] ?? { name, state: "absent" })).join("; ")}; tick ${Math.round((env.clock() - startedAt) / 1000)}s`)
 }
 
@@ -3013,7 +2891,7 @@ const syncStop = async (env, tickets, pace) => {
     log(env, "driver", "stop", `weekly usage ${pace.utilization.toFixed(3)} of the main account is at 90%`)
     if (env.dryRun || issue !== null) return
     const message = `Weekly usage of the main account reached 90% (${pace.utilization.toFixed(3)}, resets ${new Date(pace.resetsAt * 1000).toISOString()}). The main account starts no worker and Pullfrog posts no request. Tell the owner session to continue over 90%.`
-    const created = await openProblem(env, { title: STOP_TITLE, body: message, notice: { key: "weekly-stop", lines: ["Orbit starts no new work on the main account: it used 90% of its week.", `Reviews wait until ${clock(pace.resetsAt * 1000)}. Run /over-limit to continue now.`] } })
+    const created = await openProblem(env, { title: STOP_TITLE, body: message, notice: { key: "weekly-stop", lines: ["⏸️ O Orbit não começa trabalho novo na conta principal: ela usou 90% da semana.", `As revisões esperam até ${clock(pace.resetsAt * 1000)}. Para seguir agora, rode /over-limit.`] } })
     tickets.push({ number: created.number, title: STOP_TITLE, labels: [OWNER], comments: [], blockedBy: [], body: message })
     return
   }
@@ -3212,7 +3090,6 @@ const startRunOf = async (env, mem, run, invocationOf, { limits = null, onExit =
  * Starts one `/questions --auto` run when a held item (`heldWithNewReport`) has a `needs-owner` report newer than the start of the
  * last run, and no run is live. It stops with the main account at 90% like a worker.
  * A live pid file means a run that an earlier driver process started: the new process adopts it and starts no second one.
- * The skill reads `sleep.json` itself, so the driver passes no sleep state.
  */
 const startQuestions = async (env, mem, { tickets, states, blocked }) => {
   if (!env.driverWorktree || runLive(env, mem, QUESTIONS_RUN)) return
@@ -3231,7 +3108,7 @@ const parkedItems = (tickets, states) => [
 /**
  * Starts one `/ticket --auto --parked` run, the harness review, when an open item carries `parked`, no review is live and the last
  * start is more than 24 hours old. It stops with the main account at 90% like a worker. No owner run starts it, and the driver
- * sends no notice and keeps no sleep item for it.
+ * sends no notice for it.
  */
 const startHarnessReview = async (env, mem, { tickets, states, blocked }) => {
   if (!env.driverWorktree || runLive(env, mem, HARNESS_REVIEW_RUN)) return
@@ -3284,13 +3161,9 @@ const runTick = async (env, mem) => {
   const startedAt = env.clock()
   env.lines = []
   env.reads = new Map()
-  // The owner's switch applies on the next tick, with no restart.
-  mem.runner = readRunner(env.stateDir)
-  mem.rows = rowsOf(env, mem)
-  // With the account table, the worker account runs the runner of its row.
-  if (env.accountTable) mem.runner = mem.rows.find((row) => row.name === WORKER)?.runner ?? "claude"
+  // A change of the table applies on the next tick, with no restart.
+  mem.rows = rowsOf(env)
   await sendPending(env)
-  await reportSleep(env)
   await enforceOrphanClocks(env, mem)
   for (const run of COORDINATOR_RUNS) enforceRunCeiling(env, mem, run)
   if (env.now() < mem.holdUntil) {
@@ -3468,7 +3341,7 @@ const shortSha = (sha) => sha.slice(0, 9)
 const releaseTickets = (env) => ({
   bug: async ({ title, body, repoKey }) => {
     const created = await env.github.createTicket({ title, body, labels: [`repo:${repoKey}`, "Bug"] })
-    await say(env, { key: `issue ${created.number}`, lines: ["An Orbit release stopped.", cut(title, DETAIL_LIMIT)], link: issueLink(env, created.number) })
+    await say(env, { key: `issue ${created.number}`, lines: ["⚠️ Uma release do Orbit parou.", cut(title, DETAIL_LIMIT)], link: issueLink(env, created.number) })
     return created.number
   },
   hold: async ({ title, reason }) => {
@@ -3476,7 +3349,7 @@ const releaseTickets = (env) => ({
     const known = open.find((ticket) => ticket.title === title)
     if (known) return known.number
     const created = await openBug(env, { title, body: reason })
-    await say(env, { key: `issue ${created.number}`, lines: ["An Orbit release step is on hold.", cut(reason, DETAIL_LIMIT)], link: issueLink(env, created.number) })
+    await say(env, { key: `issue ${created.number}`, lines: ["⚠️ Um passo de release do Orbit está esperando.", cut(reason, DETAIL_LIMIT)], link: issueLink(env, created.number) })
     return created.number
   },
 })
@@ -3501,15 +3374,17 @@ const newerDriverCommit = async (env, { fetch }) => {
 }
 
 /**
- * The words that end the switch line: the seconds from the merge of the first driver commit of `base..next` to now, and that
- * commit. A squash merge commits at its merge time, so the committer date is the merge time. An empty string when git cannot say.
+ * The lag of a switch: the time from the merge of the first driver commit of `base..next` to now. `words` end the switch line and
+ * `sample` is its `driver-switch` stage sample. A squash merge commits at its merge time, so the committer date is the merge time.
+ * When git cannot say, `words` is an empty string and `sample` is null.
  */
 const switchLag = async (env, base, next) => {
   const text = await gitText(env, env.driverWorktree, ["log", "--reverse", "--format=%x00%H %cI", "--name-only", `${base}..${next}`]).catch(() => "")
   const first = text.split("\0").map((block) => block.trim().split("\n")).find(([, ...files]) => changesDriver(files.filter(Boolean)))
   const [sha, committed] = first?.[0].split(" ") ?? []
-  const seconds = Math.round((env.now() - Date.parse(committed)) / 1000)
-  return Number.isFinite(seconds) ? `, ${seconds}s after the merge of ${shortSha(sha)}` : ""
+  const ms = env.now() - Date.parse(committed)
+  if (!Number.isFinite(ms)) return { words: "", sample: null }
+  return { words: `, ${Math.round(ms / 1000)}s after the merge of ${shortSha(sha)}`, sample: { at: new Date(env.now()).toISOString(), key: "driver-switch", ms, item: shortSha(sha) } }
 }
 
 /** The dry-run line: the pinned commit of the driver and whether main has a newer driver commit. */
@@ -3531,7 +3406,7 @@ const reportRollback = async (env, { failedSha, previousSha, error, reason }) =>
   log(env, "driver", "rollback", `from ${shortSha(failedSha)} to ${shortSha(previousSha)}: ${error}`)
   const title = `Driver rolled back to ${shortSha(previousSha)}`
   try {
-    await openBug(env, { title, body: `The driver went back from ${failedSha} to ${previousSha}. ${reason}\n\nLast error: ${error}\n\nThe driver does not switch to ${failedSha} again. A later commit of main that changes the driver is tried.`, notice: { key: `rollback ${failedSha}`, lines: ["The Orbit driver went back to its previous version because the new one failed.", cut(error, DETAIL_LIMIT)] } })
+    await openBug(env, { title, body: `The driver went back from ${failedSha} to ${previousSha}. ${reason}\n\nLast error: ${error}\n\nThe driver does not switch to ${failedSha} again. A later commit of main that changes the driver is tried.`, notice: { key: `rollback ${failedSha}`, lines: ["⚠️ O driver do Orbit voltou para a versão anterior, porque a nova falhou.", cut(error, DETAIL_LIMIT)] } })
   } catch (reportError) {
     log(env, "driver", "rollback-report-failed", reportError.message)
   }
@@ -3562,7 +3437,9 @@ const switchDriver = async (env, mem) => {
   }
   writePin(env.stateDir, { from: head, to: next, at: new Date(env.now()).toISOString(), rolledBack: false })
   markSwitch(env.stateDir)
-  log(env, "driver", "switch", `from ${shortSha(head)} to ${shortSha(next)}${await switchLag(env, base, next)}`)
+  const lag = await switchLag(env, base, next)
+  log(env, "driver", "switch", `from ${shortSha(head)} to ${shortSha(next)}${lag.words}`)
+  appendStageTimes(env, mem, lag.sample === null ? [] : [lag.sample])
   return true
 }
 
@@ -3601,7 +3478,7 @@ export const recordStart = async (env, tickets = []) => {
     forget(env, "restart")
     return false
   }
-  if (!tickets.some((ticket) => ticket.title === RESTART_TITLE)) await openBug(env, { title: RESTART_TITLE, body: "The driver started three times in ten minutes. Read ~/Library/Logs/brain-automations/orbit-drive.log.", notice: { key: "restart", lines: ["The Orbit driver restarted three times in ten minutes."] } })
+  if (!tickets.some((ticket) => ticket.title === RESTART_TITLE)) await openBug(env, { title: RESTART_TITLE, body: "The driver started three times in ten minutes. Read ~/Library/Logs/brain-automations/orbit-drive.log.", notice: { key: "restart", lines: ["⚠️ O driver do Orbit reiniciou três vezes em dez minutos."] } })
   return true
 }
 
@@ -3612,26 +3489,8 @@ const toolOnPath = (name, pathText = process.env.PATH ?? "") => pathText.split(d
 export const missingTools = (pathText) => REQUIRED_TOOLS.filter((name) => !toolOnPath(name, pathText))
 
 export const parseArguments = (argv) => {
-  const sleepAt = argv.indexOf("--sleep")
-  if (sleepAt >= 0) {
-    const rest = argv.filter((argument, index) => index !== sleepAt && index !== sleepAt + 1 && argument !== "--help" && argument !== "-h")
-    if (!SLEEP_WORDS.includes(argv[sleepAt + 1]) || rest.length > 0) return { error: `--sleep takes one word, on or off, and no other argument` }
-    return { help: argv.includes("--help") || argv.includes("-h"), mode: "sleep", word: argv[sleepAt + 1] }
-  }
-  const paceAt = argv.indexOf("--pace")
-  if (paceAt >= 0) {
-    const rest = argv.filter((argument, index) => index < paceAt || index > paceAt + 2).filter((argument) => argument !== "--help" && argument !== "-h")
-    if (!ACCOUNT_NAMES.includes(argv[paceAt + 1]) || !SLEEP_WORDS.includes(argv[paceAt + 2]) || rest.length > 0) return { error: `--pace takes an account, main or worker, then on or off, and no other argument` }
-    return { help: argv.includes("--help") || argv.includes("-h"), mode: "pace", account: argv[paceAt + 1], word: argv[paceAt + 2] }
-  }
-  const runnerAt = argv.indexOf("--runner")
-  if (runnerAt >= 0) {
-    const rest = argv.filter((argument, index) => index !== runnerAt && index !== runnerAt + 1 && argument !== "--help" && argument !== "-h")
-    if (!RUNNERS.includes(argv[runnerAt + 1]) || rest.length > 0) return { error: `--runner takes one word, claude or codex, and no other argument` }
-    return { help: argv.includes("--help") || argv.includes("-h"), mode: "runner", word: argv[runnerAt + 1] }
-  }
   const allowAt = argv.indexOf("--allow-over-limit")
-  if (allowAt >= 0 && ACCOUNT_NAMES.includes(argv[allowAt + 1])) {
+  if (allowAt >= 0 && [MAIN, WORKER].includes(argv[allowAt + 1])) {
     const rest = argv.filter((argument, index) => index !== allowAt && index !== allowAt + 1 && argument !== "--help" && argument !== "-h")
     if (rest.length > 0) return { error: `unknown or conflicting argument: ${rest[0]}` }
     return { help: argv.includes("--help") || argv.includes("-h"), mode: "allow-over-limit", account: argv[allowAt + 1] }
@@ -3663,16 +3522,17 @@ const readStdin = async () => {
  */
 export const allowOverLimit = async (env, { out, err }, name = MAIN) => {
   let status
-  const runner = readRunner(env.stateDir)
-  try { status = await env.authStatus(name, runner) } catch (error) { err(error.message); return 3 }
-  if (status.loggedIn !== true) { err(`${name === WORKER && runner === "codex" ? "Codex" : "Claude"} is not logged in on the ${name} account, so the week of the usage is unknown.`); return 3 }
+  const row = (rowsOf(env) ?? []).find((entry) => entry.name === name) ?? null
+  const runner = row?.runner ?? "claude"
+  try { status = await env.authStatus(name, runner, row) } catch (error) { err(error.message); return 3 }
+  if (status.loggedIn !== true) { err(`${runner === "codex" ? "Codex" : runner === "gemini" ? "agy" : "Claude"} is not logged in on the ${row?.table ?? name} row, so the week of the usage is unknown.`); return 3 }
   const account = accountFrom(status)
   let saved = null
   try { saved = JSON.parse(readFileSync(join(env.stateDir, PACE_FILE), "utf8")) } catch { /* a first start has no file */ }
   const savedOfAccount = name === WORKER ? saved?.worker : saved
   const snapshot = env.snapshot()
-  let reading = newestReading(savedOfAccount?.account === account.key ? savedOfAccount.reading : null, snapshot?.email === status.email && runnerOfAccount({ runner }, name) === "claude" ? snapshot : null)
-  if (reading === null || reading.resetsAt * 1000 <= env.now()) reading = await env.worker.probe({ invocation: await env.invocation(undefined, name, null, undefined, runnerOfAccount({ runner }, name)) })
+  let reading = newestReading(savedOfAccount?.account === account.key ? savedOfAccount.reading : null, snapshot?.email === status.email && runner === "claude" ? snapshot : null)
+  if (reading === null || reading.resetsAt * 1000 <= env.now()) reading = await env.worker.probe({ invocation: await env.invocation(undefined, name, null, row?.model ?? undefined, runner, undefined, row) })
   if (reading === null || reading.resetsAt * 1000 <= env.now()) { err("No reading names the current week. Run: node tools/drive.mjs --probe"); return 3 }
   let allowed = {}
   try { allowed = JSON.parse(readFileSync(join(env.stateDir, ALLOW_FILE), "utf8")) } catch { /* no file means no other allowance */ }
@@ -3703,6 +3563,8 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     gh: (args) => runText("gh", args, { maxBuffer: 64 * 1024 * 1024 }),
     fetch: globalThis.fetch,
     osascript: async (message) => { await runBounded("osascript", ["-e", `display notification ${JSON.stringify(message)} with title "Orbit driver"`], { timeoutMs: 15 * 1000 }) },
+    // The notice rewrite runs in the state directory, so no project file of a repository reaches it.
+    rewriteNotice: async (text) => { const result = await runBounded("claude", rewriteArguments(), { cwd: stateDir, input: text, timeoutMs: REWRITE_TIMEOUT_MS }); return result.status === 0 ? result.stdout : null },
     keychain: async (service) => { const result = await runBounded("security", ["find-generic-password", "-s", service, "-w"], { timeoutMs: 15 * 1000 }); return result.status === 0 && result.stdout.trim() !== "" ? result.stdout.trim() : null },
     fetchJson: async (url, { headers }) => { const response = await fetch(url, { headers }); if (!response.ok) throw new Error(`${url} returned ${response.status}`); return { body: await response.json(), link: response.headers.get("link") } },
     snapshot: () => workerApi.readSnapshot(join(home, ".claude", "usage-snapshot.json")),
@@ -3762,9 +3624,6 @@ export const main = async (argv, { out = console.log, err = console.error, stdin
   const parsed = parseArguments(argv)
   if (parsed.error) { err(`${parsed.error}\n${USAGE}`); return 2 }
   if (parsed.help) { out(USAGE); return 0 }
-  // The driver account table sets the Pace and the Runner of each row, so the two old switches would change nothing.
-  if (parsed.mode === "pace") { err(tableSwitchRefusal("--pace", "Pace")); return 2 }
-  if (parsed.mode === "runner") { err(tableSwitchRefusal("--runner", "Runner")); return 2 }
   if (parsed.mode === "reviewer-token") {
     const token = (await stdin()).trim()
     if (token === "") { err(`The token is empty. Pipe it on stdin: pbpaste | node tools/drive.mjs --reviewer-token`); return 2 }
@@ -3780,7 +3639,6 @@ export const main = async (argv, { out = console.log, err = console.error, stdin
   const mem = createMemory()
   env.selfUpdate = parsed.mode === "loop"
   if (parsed.mode === "allow-over-limit") return allowOverLimit(env, { out, err }, parsed.account)
-  if (parsed.mode === "sleep") return setSleep(env, parsed.word, { out })
   if (parsed.mode === "runner-check") return parsed.runner === "gemini" ? geminiRunnerCheck(env, { out, err }) : runnerCheck(env, { out, err })
   if (parsed.mode === "budgets") return runBudgets(env, { out })
   if (parsed.mode === "release-status") { out(trainSummary(env.stateDir)); return 0 }

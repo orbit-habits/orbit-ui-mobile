@@ -1,7 +1,7 @@
 /**
  * The time budgets of the delivery stages. A budget warns and never blocks: an over-budget stage is a problem in `health.json`, and
  * it holds, fails or reorders nothing. Each stage is judged on the median of its newest 10 samples. A stage with fewer samples is not judged.
- * A sample is `{ at, key, ms, item }`: `at` is the ISO time that the stage ended, `key` is `<stage>:<repo key>`, `ci-run:<repo key>:<job name>` or `tick`.
+ * A sample is `{ at, key, ms, item }`: `at` is the ISO time that the stage ended, `key` is `<stage>:<repo key>`, `ci-run:<repo key>:<job name>`, `tick` or `driver-switch`.
  */
 
 /** The budget of each stage, in minutes. Change a budget here. */
@@ -14,6 +14,7 @@ export const STAGE_BUDGETS = {
   "ci-run": 15,
   "pr-open": 30,
   tick: 3,
+  "driver-switch": 5,
 }
 
 export const SAMPLES_JUDGED = 10

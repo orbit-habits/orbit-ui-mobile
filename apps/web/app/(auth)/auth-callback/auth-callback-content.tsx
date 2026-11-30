@@ -2,7 +2,7 @@
 
 import { API } from '@orbit/shared/api'
 import { AuthCallbackError, createAuthCallbackFailureReporter, isAuthCallbackCancel, readAuthCallbackInput, type AuthCallbackFailureReason, type AuthCallbackState } from '@orbit/shared/utils/auth-callback-failure'
-import { captureMessage } from '@sentry/nextjs'
+import { addBreadcrumb, captureMessage } from '@sentry/nextjs'
 
 import { useEffect, useState, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -48,7 +48,7 @@ export function AuthCallbackContent({ pendingWebStates }: Readonly<{
   const searchParams = useSearchParams()
   const [params] = useState(() => resolveAuthCallbackParams({ search: searchParams.toString(), hash: typeof location === 'undefined' ? '' : location.hash }))
   const pendingWebState = pendingWebStates[params.get('provider') === 'apple' ? 'apple' : 'google']
-  const [reportFailure] = useState(() => createAuthCallbackFailureReporter(params.get('provider') === 'apple' ? 'apple' : 'google', captureMessage))
+  const [reportFailure] = useState(() => createAuthCallbackFailureReporter(params.get('provider') === 'apple' ? 'apple' : 'google', captureMessage, addBreadcrumb))
   const { setAuth } = useAuthStore()
   const [state, setState] = useState<AuthCallbackState>('pending')
   const [accountBack, setAccountBack] = useState<LoginResponse | null>(null)
@@ -87,7 +87,7 @@ export function AuthCallbackContent({ pendingWebStates }: Readonly<{
       const cancelled = isAuthCallbackCancel(params.get('error'))
       const finish = () => {
         if (storedReturn && calendarReturn && cancelled) router.replace(storedReturn)
-        else { reportFailure(inputFailure); setState(cancelled ? 'cancelled' : 'failed') }
+        else { reportFailure(inputFailure, pendingWebState !== null); setState(cancelled ? 'cancelled' : 'failed') }
       }
       if (oauthState && !apple) {
         void fetchWithUpgradeGuidance(`/api/auth/google/code?state=${encodeURIComponent(oauthState)}`, { method: 'DELETE' })

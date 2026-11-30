@@ -67,6 +67,11 @@ export async function startAppleAuthentication(options: {
   return {}
 }
 
+/** Whether this device holds the record that an Apple sign-in start leaves. */
+export async function hasAppleAuthAttempt(): Promise<boolean> {
+  return Boolean(await SecureStore.getItemAsync(APPLE_ATTEMPT_KEY))
+}
+
 async function exchangeHandoff(handoff: string, state: string) {
   const stored = await SecureStore.getItemAsync(APPLE_ATTEMPT_KEY)
   let attempt: z.infer<typeof attemptSchema>

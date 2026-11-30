@@ -2,7 +2,7 @@ import React from 'react'
 import * as SecureStore from 'expo-secure-store'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
-import { captureMessage } from '@sentry/react-native'
+import { addBreadcrumb, captureMessage } from '@sentry/react-native'
 import AuthCallbackScreen from '@/app/auth-callback'
 import { createAuthReturnUrlAttempt, getAuthReturnUrlAttempt, getStoredAuthReturnUrl, storeAuthReturnUrl } from '@/lib/auth-flow'
 
@@ -47,6 +47,7 @@ beforeEach(async () => {
   mocks.login.mockReset()
   mocks.state = 'pending'
   mocks.continueAccount = null
+  mocks.params.handoff = 'handoff'
   mocks.params.state = `callback-state-${++sequence}`
   mocks.epoch += 1
   mocks.apiClient.mockResolvedValue(login)
@@ -79,6 +80,18 @@ describe('Apple callback route', () => {
     expect(mocks.apiClient).not.toHaveBeenCalled()
     act(() => tree.unmount())
     mocks.params[field] = original
+  })
+
+  it('records a direct visit with no started sign-in as a breadcrumb and sends no event', async () => {
+    mocks.params.handoff = ''
+    mocks.params.state = ''
+    await SecureStore.deleteItemAsync('apple_auth_attempt')
+    const tree = await mount()
+    expect(mocks.state).toBe('failed')
+    expect(captureMessage).not.toHaveBeenCalled()
+    expect(addBreadcrumb).toHaveBeenCalledExactlyOnceWith({ category: 'auth', message: 'auth_callback_direct_visit', level: 'info', data: { provider: 'apple' } })
+    expect(mocks.apiClient).not.toHaveBeenCalled()
+    act(() => tree.unmount())
   })
 
   it('reports session hydration failure without sending the rejected error content', async () => {
