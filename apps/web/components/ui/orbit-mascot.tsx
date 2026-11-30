@@ -14,6 +14,7 @@ import {
   resolveOrbitShownState,
   type OrbitLiveRole,
   type OrbitMascotProps,
+  type OrbitMascotSmallSize,
 } from '@orbit/shared/contracts/brand'
 import { mascotMotion } from '@orbit/shared/theme'
 import {
@@ -82,17 +83,31 @@ interface PoseInputs {
   readonly candidate: boolean
   readonly running: boolean
   readonly turn: number
+  readonly reading: boolean
+}
+
+function paintSmallFace(svg: SVGSVGElement, size: OrbitMascotSmallSize, time: number | null) {
+  const motion = time === null ? undefined : orbitSmallFaceFrame(time, size, mascotMotion)
+  for (const part of ['ring-back', 'ring-front', 'outline-cutout']) setParts(svg, part, { transform: motion?.ring })
+  setParts(svg, 'moon', { transform: motion?.moon })
+  setParts(svg, 'eye', { transform: motion?.eyes })
+  placeMoon(svg, motion?.moonFront ?? true)
 }
 
 function useOrbitPose(svgRef: React.RefObject<SVGSVGElement | null>, inputs: PoseInputs) {
-  const { size, state, eyeOffset, candidate, running, turn } = inputs
+  const { size, state, eyeOffset, candidate, running, turn, reading } = inputs
   const time = useRef(0)
+  const readTime = useRef(0)
   const paint = useRef(() => {})
 
   useLayoutEffect(() => {
     paint.current = () => {
       const svg = svgRef.current
-      if (!svg || isOrbitMascotSmallSize(size)) return
+      if (!svg) return
+      if (isOrbitMascotSmallSize(size)) {
+        paintSmallFace(svg, size, reading ? readTime.current : null)
+        return
+      }
       const frame = orbitMascotDrawnFrame(candidate ? time.current : 0, mascotMotion, running, turn)
       const centreY = ORBIT_MASCOT_FACES[state].blinkCentreY
       setParts(svg, 'ring-back', { d: frame.ringBack })
@@ -114,6 +129,19 @@ function useOrbitPose(svgRef: React.RefObject<SVGSVGElement | null>, inputs: Pos
       paint.current()
     })
   }, [running])
+
+  useEffect(() => {
+    if (!reading) return undefined
+    const stop = runOrbitReadClock(globalThis, (next) => {
+      if (next === readTime.current) return
+      readTime.current = next
+      paint.current()
+    })
+    return () => {
+      stop()
+      readTime.current = 0
+    }
+  }, [reading])
 }
 
 function useRingTurn(turnKey: string | number | undefined, enabled: boolean): number {
@@ -137,21 +165,6 @@ function useRingTurn(turnKey: string | number | undefined, enabled: boolean): nu
   return progress
 }
 
-function useOrbitReadClock(reading: boolean) {
-  const motionAllowed = useOrbitReadMotionAllowed()
-  const running = reading && motionAllowed
-  const [clock, setClock] = useState(0)
-  const [wasRunning, setWasRunning] = useState(running)
-  if (wasRunning !== running) {
-    setWasRunning(running)
-    setClock(0)
-  }
-
-  useEffect(() => (running ? runOrbitReadClock(globalThis, setClock) : undefined), [running])
-
-  return { clock: running ? clock : 0, running }
-}
-
 export function OrbitMascot({ size, state = 'parado', still = false, reading = false, color, live = 'single', lookAt = null, turnKey }: Readonly<OrbitMascotProps>) {
   const clipId = `orbit-planet-${useId().replaceAll(':', '')}`
   const svgRef = useRef<SVGSVGElement | null>(null)
@@ -160,9 +173,9 @@ export function OrbitMascot({ size, state = 'parado', still = false, reading = f
   const reducedMotion = useViewportMatch('(prefers-reduced-motion: reduce)')
   const turn = useRingTurn(turnKey, !small && !still && !reducedMotion)
   const eyeOffset = orbitEyeOffset(lookAt, reducedMotion || still)
-  useOrbitPose(svgRef, { size, state, eyeOffset, candidate, running, turn })
-  const read = useOrbitReadClock(small && reading)
-  const smallMotion = small && read.running ? orbitSmallFaceFrame(read.clock, size, mascotMotion) : undefined
+  const readMotionAllowed = useOrbitReadMotionAllowed()
+  const read = small && reading && readMotionAllowed
+  useOrbitPose(svgRef, { size, state, eyeOffset, candidate, running, turn, reading: read })
 
   return (
     <OrbitMascotDrawing
@@ -172,8 +185,7 @@ export function OrbitMascot({ size, state = 'parado', still = false, reading = f
       shownState={small ? state : resolveOrbitShownState(state, lookAt)}
       color={color}
       clipId={clipId}
-      smallMotion={smallMotion}
-      running={running || read.running}
+      running={running || read}
       turning={turn > 0}
       eyeOffset={eyeOffset}
     />

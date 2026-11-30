@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { Profiler } from 'react'
 import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query'
 import { setOrbitMotionEnabled } from '@orbit/shared/utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -119,6 +120,21 @@ describe('the Orbit of the fill icon button on web', () => {
     await settled(() => settle.resolve('🏃'))
     await press(button)
     expect(faceOf(button)).toEqual({ loop: 'running', moon: 'matrix(1 0 0 1 0 0)', eyes: 'matrix(1 0 0 1 0 0)' })
+  })
+
+  it('renders a reading small Orbit 0 times in a second of animation frames at 120 Hz, and still moves the moon', () => {
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => window.setTimeout(() => callback(performance.now()), 8))
+    vi.stubGlobal('cancelAnimationFrame', (handle: number) => window.clearTimeout(handle))
+    const renders = vi.fn()
+    const { container, unmount } = render(<Profiler id="read" onRender={renders}><OrbitMascot size={16} reading /></Profiler>)
+    const moon = () => container.querySelector('[data-part="moon"]')?.getAttribute('transform')
+    expect(container.querySelector('svg')).toHaveAttribute('data-orbit-loop', 'running')
+    const rest = moon()
+    renders.mockClear()
+    for (let frame = 0; frame < 125; frame += 1) act(() => { vi.advanceTimersByTime(8) })
+    expect(renders).not.toHaveBeenCalled()
+    expect(moon()).not.toBe(rest)
+    unmount()
   })
 })
 
