@@ -1,8 +1,8 @@
-import { __setWindowDimensions } from '@/test-mocks/react-native'
+import { __getFocusedNativeTag, __setWindowDimensions } from '@/test-mocks/react-native'
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
 import { measureInteractionFills } from '@/__tests__/support/interaction-fill-geometry'
 import { afterEach, expect, it, vi } from 'vitest'
-import { AccessibilityInfo, StyleSheet, Text, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import { AccessibilityInfo, StyleSheet, Text, TextInput, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import type { ComponentProps } from 'react'
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
 import { questionBlockFixture as block, questionAnswersFixture } from '@orbit/shared/test-support/chat-fixtures'
@@ -201,6 +201,26 @@ it.each(['offline', 'limit', 'expired', 'saved'] as const)('keeps the Android %s
   if (mode === 'expired' || mode === 'saved') expect(tree.root.findAll(node => node.type === IconButton)).toHaveLength(0)
   else expect(button().props.disabled).toBe(true)
   expect(context.send).not.toHaveBeenCalled()
+})
+it.each([
+  { label: 'closedAtUtc', supplied: { ...block, closedAtUtc: '2026-11-27T10:00:00Z' } },
+  { label: 'past expiresAtUtc', supplied: { ...block, expiresAtUtc: '2020-01-01T00:00:00Z' } },
+])('mounts an Android block with $label closed without moving focus', async ({ supplied }) => {
+  const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus')
+  let composer: { focus: () => void } | null = null
+  await renderer.act(() => {
+    tree = renderer.create(<><TextInput ref={node => { composer = node }} accessibilityLabel="Composer" />{null}</>) as typeof tree
+  })
+  await renderer.act(() => { composer!.focus() })
+  const composerTag = __getFocusedNativeTag()
+  expect(composerTag).not.toBeNull()
+  await renderer.act(() => {
+    tree.update(<><TextInput ref={node => { composer = node }} accessibilityLabel="Composer" /><QuestionBlock block={supplied} interaction={interaction()} /></>)
+  })
+  expect(text()).toContain(en.chat.choice.closed)
+  expect(tree.root.findAll(node => node.type === IconButton)).toHaveLength(0)
+  expect(focus).not.toHaveBeenCalled()
+  expect(__getFocusedNativeTag()).toBe(composerTag)
 })
 it('leaves supplied question text unclamped for large Android text', async () => {
   await mount()
