@@ -4734,7 +4734,7 @@ const requiredChecksMergeCases = async () => {
   same("drive: a pull request into another branch never moves the protection of main", [headReads, protectionSteps(stacked).filter((step) => step !== "merge")], [0, []])
 }
 
-/** Coordinator orders take claude rows only, and leave a gemini row open for plain orders. */
+/** The Gemini runner on a table row: the launch record and brief, coordinator slot reservation, log reap and a switch of the row runner. */
 const geminiSlotCases = async () => {
   const below = { utilization: 0.35, resetsAt: RESETS_AT, at: NOW - MINUTE }
   const stopped = { utilization: 0.95, resetsAt: RESETS_AT, at: NOW - MINUTE }
@@ -4745,17 +4745,25 @@ const geminiSlotCases = async () => {
     scene.env.worker.geminiInvocation = () => ({})
     scene.env.accountTable = () => ({ status: "ok", rows: [row("main", "/home/x/.claude", "claude", 2, { reviewer: true, account: AUTH.email }), row("agy", "/home/x/.gemini", "gemini", 1, { pace: "off", model: "gemini-x", account: WORKER_AUTH.email })], errors: [] })
     const auth = scene.env.authStatus
-    scene.env.authStatus = async (name, runner, entry) => (runner === "gemini" ? structuredClone(WORKER_AUTH) : auth(name, runner, entry))
+    scene.env.authStatus = async (name, runner, entry) => (runner === "gemini" ? (scene.authRunners.push([name, runner]), structuredClone(WORKER_AUTH)) : auth(name, runner, entry))
     const invocation = scene.env.invocation
     scene.env.invocation = async (token, name, own, model, runner, gate, entry) => (runner === "gemini" ? { command: { executable: "agy", args: [] }, environment: { ...(token ? { GH_TOKEN: token } : {}) }, own, gate, model, gemini: { home: "/home/x/.gemini", model, group: "Gemini Models" } } : invocation(token, name, own, model, runner, gate, entry))
     const probe = scene.env.worker.probe
-    scene.env.worker.probe = async (input) => (input?.invocation?.gemini ? { utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" } : probe(input))
+    scene.env.worker.probe = async (input) => (input?.invocation?.gemini ? (scene.probed.push(input.invocation), { utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" }) : probe(input))
     return scene
   }
   const spentBuild = (number) => [comment("launch", JSON.stringify({ kind: "build", part: null, branch: `chore/ticket-${number}` }))]
   const reserve = geminiScene({ tickets: [ticket(7), ticket(8, { comments: spentBuild(8) }), ticket(9, { comments: spentBuild(9) })] })
   await reserve.run()
   same("drive: a plain order takes the Gemini slot while coordinator orders after it need every main slot, so all three start", reserve.launched.map((options) => options.invocation.model ?? null), ["gemini-x", "claude-opus-5-5", "claude-opus-5-5"])
+  same("drive: a Gemini launch gets the gate of its own run and head, as a Claude launch does", reserve.launched.slice(0, 2).map((options) => [options.invocation.gate?.run.startsWith("chore-ticket-"), options.invocation.gate?.head]), [[true, HEAD], [true, HEAD]])
+  const record = JSON.parse(readFileSync(join(reserve.env.stateDir, "chore-ticket-7.launch.json"), "utf8"))
+  const facts = JSON.parse(readFileSync(record.logFile.replace(/\.log$/, ".facts.json"), "utf8"))
+  const mainRecord = JSON.parse(readFileSync(join(reserve.env.stateDir, "chore-ticket-8.launch.json"), "utf8"))
+  const launchOf = (number) => JSON.parse(commentsOf(reserve.calls, number).find((text) => text.startsWith(marked("launch", ""))).split("\n")[1])
+  same("drive: a Gemini launch records the account, the row, the model and the gemini runner, and a main Claude launch records no runner", [[record.account, record.runner, record.row, facts.runner], [mainRecord.account, mainRecord.runner ?? null], [launchOf(7).model, launchOf(7).runner, launchOf(8).model, launchOf(8).runner ?? null]], [[WORKER_ACCOUNT.key, "gemini", "agy", "gemini"], [ACCOUNT.key, null], ["gemini-x", "gemini", "claude-opus-5-5", null]])
+  const brief = reserve.launched[0].order
+  same("drive: a Gemini launch holds the Gemini brief and a Claude launch holds the Claude brief", [brief.includes("/second-opinion"), brief.includes("Grep tool"), brief.includes("Claude Code"), brief.includes("~/.claude/skills/humanizer/SKILL.md"), reserve.launched[1].order.includes("/second-opinion")], [false, false, false, true, true])
 
   const buildCapped = (number) => ticket(number, { comments: [launchComment("build", `chore/ticket-${number}`)] })
   const crowded = geminiScene({ tickets: [buildCapped(7), buildCapped(8), ticket(9)], reading: stopped })
@@ -4773,6 +4781,17 @@ const geminiSlotCases = async () => {
   leftBehind(asked, { account: WORKER_ACCOUNT.key, runner: "gemini", row: "agy" }, `${JSON.stringify({ event: "result", result: { status: "SUCCESS", response: "Stuck.\nNEEDS_DECISION: Pay for a second seat?" } })}\n`)
   await asked.run()
   T("drive: the NEEDS_DECISION line of a Gemini log reaches the ticket as a needs-owner report", commentsOf(asked.calls, 7).some((text) => text.startsWith(marked("needs-owner", "")) && text.includes("NEEDS_DECISION: Pay for a second seat?")))
+
+  let slotRow = row("agy", "/home/x/.claude-agy", "claude", 1, { account: WORKER_AUTH.email })
+  const switching = geminiScene({ tickets: [], probeReading: { utilization: 0.35, resetsAt: RESETS_AT, status: "allowed" } })
+  switching.env.accountTable = () => ({ status: "ok", rows: [row("main", "/home/x/.claude", "claude", 2, { reviewer: true, account: AUTH.email }), slotRow], errors: [] })
+  const switchingAuth = switching.env.authStatus
+  switching.env.authStatus = async (name, runner, entry) => (name === "agy" && runner === "claude" ? (switching.authRunners.push([name, runner]), structuredClone(WORKER_AUTH)) : switchingAuth(name, runner, entry))
+  await switching.run()
+  switching.mem.extra.agy.stoppedUntil = RESETS_AT * 1000
+  slotRow = row("agy", "/home/x/.gemini", "gemini", 1, { pace: "off", model: "gemini-x", account: WORKER_AUTH.email })
+  await switching.run()
+  same("drive: a switch of the runner on a row drops its readings and probes the Gemini login", [switching.messages.some((line) => line.includes("agy-runner")), switching.mem.extra.agy.runner, switching.authRunners.filter(([name]) => name === "agy").map(([, runner]) => runner), switching.probed.at(-1)?.gemini?.home ?? null, switching.mem.extra.agy.reading?.utilization, switching.mem.extra.agy.stoppedUntil], [true, "gemini", ["claude", "gemini"], "/home/x/.gemini", 0.1, null])
 }
 
 /** The switch `--runner claude|gemini` and the live check `--runner-check`. */
