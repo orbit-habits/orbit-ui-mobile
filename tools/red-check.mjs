@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Runs the Vitest files that a pull request adds or changes against the source of its merge base, in a temporary worktree.
- * usage: red-check.mjs <repository> <base sha> <head sha>
+ * usage: red-check.mjs <repository> <base sha> <head sha> [<worktree>]
  * Prints one JSON line (`redOutcome`) and exits 0. Exits 2 with the reason on stderr when git or Vitest gave no answer.
  */
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync } from "node:fs"
@@ -32,7 +32,17 @@ const linkModules = (from, to) => {
   }
 }
 
-const check = async (repository, base, head, temporary) => {
+const sameLock = (source, target) => {
+  try { return readFileSync(join(source, "package-lock.json")).equals(readFileSync(join(target, "package-lock.json"))) } catch { return false }
+}
+
+const pickModulesSource = (repository, worktree, tree) => {
+  if (worktree && (!existsSync(join(tree, "package-lock.json")) || sameLock(worktree, tree))) return worktree
+  if (sameLock(repository, tree)) return repository
+  throw new Error(`package-lock.json of ${worktree ? "the branch worktree and " : ""}the main checkout differs from the merge base`)
+}
+
+const check = async (repository, base, head, worktree, temporary) => {
   const mergeBase = (await git(repository, ["merge-base", base, head])).trim()
   const added = (await git(repository, ["diff", "--name-only", "--no-renames", "--diff-filter=AM", "-z", mergeBase, head])).split("\0").filter(isTestPath)
   const tests = added.filter((path) => /\.test\.[cm]?[jt]sx?$/.test(path))
@@ -40,8 +50,10 @@ const check = async (repository, base, head, temporary) => {
   const tree = join(temporary, "tree")
   await git(repository, ["worktree", "add", "--detach", tree, mergeBase])
   await git(tree, ["checkout", head, "--", ...added])
+  const source = pickModulesSource(repository, worktree, tree)
+  if (!existsSync(join(source, "node_modules"))) throw new Error(`${source} has no node_modules`)
   for (const directory of workspaceDirectories(tree)) {
-    if (existsSync(join(repository, directory, "node_modules"))) linkModules(join(repository, directory, "node_modules"), join(tree, directory, "node_modules"))
+    if (existsSync(join(source, directory, "node_modules"))) linkModules(join(source, directory, "node_modules"), join(tree, directory, "node_modules"))
   }
   const results = []
   for (const workspace of new Set(tests.map((path) => WORKSPACE.exec(path)[1]))) {
@@ -54,10 +66,10 @@ const check = async (repository, base, head, temporary) => {
   return redOutcome({ testResults: results })
 }
 
-const [repository, base, head] = process.argv.slice(2)
+const [repository, base, head, worktree] = process.argv.slice(2)
 const temporary = mkdtempSync(join(tmpdir(), "red-check-"))
 try {
-  console.log(JSON.stringify(await check(repository, base, head, temporary)))
+  console.log(JSON.stringify(await check(repository, base, head, worktree, temporary)))
 } catch (error) {
   console.error(error.message)
   process.exitCode = 2

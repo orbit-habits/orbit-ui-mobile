@@ -53,14 +53,19 @@ const SPEC = (imports, body) => `import { describe, it, expect } from "vitest"\n
 
 const runnerCases = () => {
   const repo = join(root, "red-fixture")
+  const prWorktree = join(root, "red-pr-worktree")
+  const lock = `${JSON.stringify({ lockfileVersion: 3, name: "fixture" })}\n`
   mkdirSync(repo, { recursive: true })
+  mkdirSync(prWorktree, { recursive: true })
   git(repo, "init", "-q", "-b", "main")
-  symlinkSync(join(REPO_ROOT, "node_modules"), join(repo, "node_modules"))
+  symlinkSync(join(REPO_ROOT, "node_modules"), join(prWorktree, "node_modules"))
+  write(prWorktree, "package-lock.json", lock)
   write(repo, "package.json", JSON.stringify({ name: "fixture", private: true, workspaces: ["packages/*"] }))
+  write(repo, "package-lock.json", lock)
   write(repo, "packages/shared/package.json", JSON.stringify({ name: "@fx/shared", private: true }))
   write(repo, "packages/shared/vitest.config.mjs", `export default { test: { include: ["src/__tests__/**/*.test.ts"] } }\n`)
   write(repo, "packages/shared/src/math.ts", MATH("-"))
-  git(repo, "add", "package.json", "packages")
+  git(repo, "add", "package.json", "package-lock.json", "packages")
   git(repo, "commit", "-q", "-m", "base")
   const base = git(repo, "rev-parse", "HEAD")
   const branch = (name, files) => {
@@ -70,20 +75,26 @@ const runnerCases = () => {
     git(repo, "commit", "-q", "-m", name)
     return git(repo, "rev-parse", "HEAD")
   }
-  const check = (head) => {
-    const run = spawnSync(process.execPath, [toolPath("red-check.mjs"), repo, base, head], { encoding: "utf8" })
+  const check = (head, worktree = prWorktree) => {
+    const run = spawnSync(process.execPath, [toolPath("red-check.mjs"), repo, base, head, ...(worktree ? [worktree] : [])], { encoding: "utf8" })
     return [run.status, run.status === 0 ? JSON.parse(run.stdout.trim().split("\n").at(-1)) : run.stderr]
   }
   const fixed = branch("red", { "packages/shared/src/math.ts": MATH("+"), [TEST_FILE]: SPEC(`import { add } from "../math"`, "expect(add(1, 2)).toBe(3)") })
   const [redStatus, red] = check(fixed)
-  same(`${N}: runner: a new test that asserts the fixed behavior fails by assertion on the old source`, [redStatus, red.verdict, red.tests], [0, "red", ["add works"]])
+  same(`${N}: runner: links node_modules from the PR worktree when the main checkout has none, and fails by assertion on the old source`, [redStatus, red?.verdict, red?.tests], [0, "red", ["add works"]])
   const imports = branch("imports", { "packages/shared/src/subtract.ts": "export const subtract = (a: number, b: number) => a - b\n", [TEST_FILE]: SPEC(`import { subtract } from "../subtract"`, "expect(subtract(3, 1)).toBe(2)") })
   const [importStatus, imported] = check(imports)
-  same(`${N}: runner: a new test that only imports a new module is not red`, [importStatus, imported.verdict, imported.fact.startsWith("No test ran on the old source: 1 test file failed to load")], [0, "notred", true])
+  same(`${N}: runner: a new test that only imports a new module is not red`, [importStatus, imported?.verdict, imported?.fact?.startsWith("No test ran on the old source: 1 test file failed to load")], [0, "notred", true])
   const passes = branch("passes", { [TEST_FILE]: SPEC(`import { add } from "../math"`, `expect(typeof add(1, 2)).toBe("number")`) })
   same(`${N}: runner: a new test that passes on the old source is not red`, [check(passes)[1].verdict, check(passes)[1].fact.startsWith("1 test ran on the old source and none failed")], ["notred", true])
   const none = branch("none", { "packages/shared/src/math.ts": MATH("+") })
   same(`${N}: runner: a pull request with no added or changed test is not red`, check(none)[1].fact.startsWith("No test ran on the old source."), true)
+  symlinkSync(join(REPO_ROOT, "node_modules"), join(repo, "node_modules"))
+  write(repo, "package-lock.json", `${JSON.stringify({ lockfileVersion: 3, name: "stale" })}\n`)
+  const [staleStatus, staleError] = check(fixed, null)
+  same(`${N}: runner: with no PR worktree and a differing main checkout lock, exits 2 with the reason`, [staleStatus, /package-lock\.json.*main checkout differs from the merge base/.test(staleError)], [2, true])
+  write(repo, "package-lock.json", lock)
+  same(`${N}: runner: with no PR worktree and a matching main checkout lock, links from the main checkout`, [check(fixed, null)[0], check(fixed, null)[1].verdict], [0, "red"])
   same(`${N}: runner: an unknown head is a crash with the reason, and no temporary worktree stays`, [check("f".repeat(40))[0], git(repo, "worktree", "list").split("\n").length, existsSync(join(root, "red-fixture", "tree"))], [2, 1, false])
 }
 

@@ -1489,14 +1489,16 @@ const redStep = (env, mem, pull, ticket) => {
 }
 
 /** Starts the red-test child for the head. The slot of `mem.red` holds it until its result file is written. */
-const startRed = (env, mem, repoKey, pull, attempt) => {
-  if (env.dryRun) return
+const startRed = async (env, mem, repoKey, pull, attempt) => {
+  if (env.dryRun || mem.red.size >= RED_PARALLEL || mem.red.has(pull.headSha)) return
+  const { listed, path } = await worktreePathOf(env, repoKey, pull.headRef)
+  if (mem.red.size >= RED_PARALLEL || mem.red.has(pull.headSha)) return
   const file = redFileOf(env, pull.headSha)
   mkdirSync(dirname(file), { recursive: true })
   const write = (value) => writeFileSync(file, `${JSON.stringify({ attempts: attempt, ...value })}\n`)
   write({ status: "running" })
   log(env, `${repoKey}#${pull.number}`, "red-check", `attempt ${attempt}`)
-  mem.red.set(pull.headSha, env.redCheck(env.config.repos[repoKey], pull.baseSha, pull.headSha).then((run) => {
+  mem.red.set(pull.headSha, env.redCheck(env.config.repos[repoKey], pull.baseSha, pull.headSha, listed ? path : null).then((run) => {
     let outcome = null
     try { outcome = run.status === 0 ? JSON.parse(run.stdout.trim().split("\n").at(-1)) : null } catch { /* a line that is no JSON is a crash */ }
     write(outcome === null ? { status: "done", verdict: "crash", log: cut(run.timedOut ? "timeout" : (run.stderr || run.error?.message || `exit ${run.status}`).trim(), 400) } : { status: "done", ...outcome })
@@ -3649,7 +3651,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     git: (cwd, args) => runBounded("git", ["-C", cwd, ...args], { timeoutMs: 300 * 1000 }),
     findRepositories,
     // The red-test check runs in a detached child (a process group with a hard timeout). Its stdout is one JSON line.
-    redCheck: (repoPath, base, head) => runBounded(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "red-check.mjs"), repoPath, base, head], { timeoutMs: RED_TIMEOUT_MS }),
+    redCheck: (repoPath, base, head, worktree = null) => runBounded(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "red-check.mjs"), repoPath, base, head, ...(worktree === null ? [] : [worktree])], { timeoutMs: RED_TIMEOUT_MS }),
     dependencies: installDependencies,
     gh: (args) => runText("gh", args, { maxBuffer: 64 * 1024 * 1024 }),
     fetch: globalThis.fetch,

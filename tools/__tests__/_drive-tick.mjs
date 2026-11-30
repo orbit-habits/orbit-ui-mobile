@@ -4615,8 +4615,8 @@ const permanentFixCases = async () => {
 /** A pull request of a Bug ticket that changes app source merges only with a test that fails by assertion on the old source (the child result is cached by head sha). */
 const redCases = async () => {
   const body = "Broken label.\n\nClass: clipped label\n\n## Permanent fix\n\nnone: no code can hold the class\n"
-  const settle = async ({ red, labels = ["repo:ui", "Bug"], files = ["apps/web/lib/a.ts", "apps/web/__tests__/a.test.ts"], ticks = 2 }) => {
-    const entry = scenario({ red, tickets: [ticket(7, { labels, body })], pulls: { ui: [pull(30, { files, checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })], api: [], landing: [] } })
+  const settle = async ({ red, labels = ["repo:ui", "Bug"], files = ["apps/web/lib/a.ts", "apps/web/__tests__/a.test.ts"], ticks = 2, gitRoutes = [] }) => {
+    const entry = scenario({ red, gitRoutes, tickets: [ticket(7, { labels, body })], pulls: { ui: [pull(30, { files, checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })], api: [], landing: [] } })
     for (let count = 0; count < ticks; count += 1) { await entry.run(); await Promise.all(entry.mem.red.values()) }
     return entry
   }
@@ -4624,8 +4624,10 @@ const redCases = async () => {
   const merged = (entry) => only(entry.calls, "merge").length
   const reds = (entry) => only(entry.calls, "redCheck")
   const redOne = await settle({ red: line({ verdict: "red", tests: ["a"] }), ticks: 3 })
-  same("drive: red check: the child gets the repository and the base and head shas, and the first tick does not merge (3 ticks, 2 merges)", [reds(redOne).slice(0, 1), merged(redOne)], [[["redCheck", "/r/ui", "c".repeat(40), HEAD]], 2])
+  same("drive: red check: the child gets the repository, the base and head shas and null with no listed worktree, and the first tick does not merge (3 ticks, 2 merges)", [reds(redOne).slice(0, 1), merged(redOne)], [[["redCheck", "/r/ui", "c".repeat(40), HEAD, null]], 2])
   same("drive: red check: a red result is cached by head sha, so the child runs once and the pull request merges at the second and third tick", [reds(redOne).length, merged(redOne)], [1, 2])
+  const listed = await settle({ red: line({ verdict: "red", tests: ["a"] }), ticks: 1, gitRoutes: [["worktree list --porcelain", "worktree /r/ui\nbranch refs/heads/main\n\nworktree /w/pr-30\nbranch refs/heads/chore/ticket-7-30\n"]] })
+  same("drive: red check: a listed branch worktree is passed as the fourth argument", reds(listed), [["redCheck", "/r/ui", "c".repeat(40), HEAD, "/w/pr-30"]])
   const first = await settle({ red: line({ verdict: "red", tests: ["a"] }), ticks: 1 })
   same("drive: red check: the bar fails g3-red-missing until the result is red", [reds(first).length, merged(first)], [1, 0])
   const plain = await settle({ red: line({ verdict: "red" }), labels: ["repo:ui", "Improvement"] })
@@ -4639,6 +4641,19 @@ const redCases = async () => {
   same("drive: red check: a crash starts one more attempt", [reds(once).length, merged(once), needsOwnerComments(once.calls, 7).length], [2, 0, 0])
   const twice = await settle({ red: { status: 2, stdout: "", stderr: "git failed" }, ticks: 3 })
   same("drive: red check: a second crash goes to needs:owner with the log and no fix order", [reds(twice).length, needsOwnerComments(twice.calls, 7).map((text) => text.includes("git failed")), twice.launched.length], [2, [true], 0])
+  const burstHeads = ["1", "2", "3"].map((digit) => digit.repeat(40))
+  const burstPulls = burstHeads.map((sha, index) => pull(30 + index, { headSha: sha, body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: more", files: [`apps/web/lib/a${index}.ts`, `apps/web/__tests__/a${index}.test.ts`], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })], commits: [{ sha, parents: 1 }], reviews: [review("APPROVED", sha)] }))
+  let release
+  const hold = new Promise((resolve) => { release = resolve })
+  const burst = scenario({ tickets: [ticket(7, { labels: ["repo:ui", "Bug"], body })], pulls: { ui: burstPulls, api: [], landing: [] } })
+  burst.env.redCheck = async (...args) => { burst.calls.push(["redCheck", ...args]); await hold; return line({ verdict: "red", tests: ["a"] }) }
+  await burst.run()
+  same("drive: red check: 3 green Bug pull requests in one tick start at most 2 children and write no running file for the third", [reds(burst).length, burst.mem.red.size, existsSync(join(burst.env.stateDir, "red", `${burstHeads[2]}.json`))], [2, 2, false])
+  release()
+  await Promise.all(burst.mem.red.values())
+  await burst.run()
+  await Promise.all(burst.mem.red.values())
+  same("drive: red check: the third pull request starts on the next tick once a slot frees", [reds(burst).length, merged(burst)], [3, 2])
 }
 
 /** The last pull request of a ticket with a real `Measure:` line merges only with a `Measured: <value> on <where>` line, and the driver says so once. */
