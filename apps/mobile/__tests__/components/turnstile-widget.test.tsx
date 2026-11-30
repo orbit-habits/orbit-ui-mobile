@@ -945,3 +945,17 @@ it('stops listening to the app state when the widget unmounts', async () => {
   TestRenderer.act(() => renderer.unmount())
   expect(app.listeners.size).toBe(0)
 })
+
+it('counts a freeze of the JS thread as two seconds of the load deadline, so a device that sleeps with the app in front shows no failure when it wakes', async () => {
+  vi.mocked(captureMessage).mockClear()
+  watchAppState()
+  const renderer = await renderWithFakeClock()
+  TestRenderer.act(() => { vi.advanceTimersByTime(20_000) })
+  vi.setSystemTime(Date.now() + 941_000)
+  TestRenderer.act(() => { vi.advanceTimersByTime(1000) })
+  TestRenderer.act(() => { vi.advanceTimersByTime(37_000) })
+  expect(shownSentences(renderer)).toEqual(['auth.turnstileLoading'])
+  expect(vi.mocked(captureMessage)).not.toHaveBeenCalled()
+  TestRenderer.act(() => { vi.advanceTimersByTime(1000) })
+  expect(shownSentences(renderer)).toEqual(['auth.turnstileFailed'])
+})
