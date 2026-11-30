@@ -4199,12 +4199,25 @@ const noticeCases = async () => {
   await longTitle.run()
   same("drive: the frame cuts the title to 8 words and each line to 12", lines(longTitle, "request").map((line) => [line.title, line.context.split("\n").map((entry) => entry.split(" ").length - 1)]), [["one two three four five six seven eight", [3, 12, 11]]])
 
+  const stepRoute = [["--state merged", JSON.stringify([{ number: 29, body: `Tracks ${REPOSITORY}#7\n\nRemaining: owner: pay the Apple Developer fee`, mergedAt: iso(-60 * MINUTE), headRefName: "chore/ticket-7" }])]]
+  const stepTickets = [ticket(7)]
+  const handsStep = scenario({ tickets: stepTickets, routes: stepRoute })
+  keepWrites(handsStep, stepTickets)
+  await handsStep.run()
+  const [step] = lines(handsStep, "request")
+  same("drive: a report of a step that needs his hands is a request with the one button Feito", [lines(handsStep, "request").length, step?.options, step?.context.split("\n").length], [1, [{ label: "Feito", decision: "done" }], 3])
+
   const lockedTickets = [ticket(7)]
-  const locked = scenario({ tickets: lockedTickets, pulls: { ui: [pull(30, { files: ["eslint-rules/x.cjs"], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })] } })
+  const locked = scenario({ driver: {}, tickets: lockedTickets, pulls: { ui: [pull(30, { files: ["eslint-rules/x.cjs"], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })] } })
   keepWrites(locked, lockedTickets)
   await locked.run()
-  const [step] = lines(locked, "request")
-  same("drive: a report of a step that needs his hands is a request with the one button Feito", [lines(locked, "request").length, step?.options, step?.context.split("\n").length], [1, [{ label: "Feito", decision: "done" }], 3])
+  const [lockReq] = lines(locked, "request")
+  same("drive: a lock report goes to Ecliptic as a question with Sim and Não, names the label, pull request and paths, and starts no /questions run", [
+    lines(locked, "request").length,
+    lockReq?.options,
+    ["`design-system`", "ui#30", "eslint-rules/x.cjs"].every((part) => lockReq?.text.includes(part)),
+    questionRuns(locked).length,
+  ], [1, [{ label: "Sim", decision: "yes" }, { label: "Não", decision: "no" }], true, 0])
 
   const answer = async (line, { labels } = {}) => {
     const { scene, tickets: board } = await asked({ tickets: [ticket(8, { title: "Show the streak on the widget", body: "Do the work.", ...(labels ? { labels } : {}) })] })
@@ -4232,7 +4245,7 @@ const noticeCases = async () => {
   same("drive: a no is written as no", only(declined.scene.calls, "updateBody")[0]?.[2].includes("Decided in Ecliptic: no. Question: Raise the price?"), true)
 
   const settledTickets = [ticket(7)]
-  const settled = scenario({ tickets: settledTickets, pulls: { ui: [pull(30, { files: ["eslint-rules/x.cjs"], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })] } })
+  const settled = scenario({ tickets: settledTickets, routes: stepRoute })
   keepWrites(settled, settledTickets)
   await settled.run()
   const stepId = lines(settled, "request")[0].id
@@ -4240,6 +4253,63 @@ const noticeCases = async () => {
   settled.calls.length = 0
   await settled.run()
   same("drive: a done on a step is written into the ticket body with the word Step", only(settled.calls, "updateBody")[0]?.[2].includes("Decided in Ecliptic: done. Step: "), true)
+
+  const lockTicket = 2416
+  const lockAt = "2026-11-30T22:25:16Z"
+  const lockHash = "94a9539649966538"
+  const lockFiles = ["tools/__tests__/_drive-tick.mjs", "tools/__tests__/order.mjs", "tools/drive.mjs", "tools/lib/order.mjs"]
+  const lockText = `ui#2770 cannot merge: it changes ${lockFiles.join(", ")} (needs the \`gate\` label).\n<!-- orbit-drive-key:${lockHash} -->`
+  const lockScene = (decision, extraComments = []) => {
+    const board = [ticket(lockTicket, {
+      title: "Start no build for a ticket that only waits on a release or a scheduled run",
+      body: "Class: remaining-wait-on-run-is-buildable\n\n## Permanent fix\n\n`tools/__tests__/_drive-tick.mjs`\n",
+      labels: ["Bug", "repo:ui", "parity:no", "harness", OWNER_LABEL],
+      comments: [{ id: "IC_lock", url: "https://example.test/IC_lock", author: "thomasluizon", body: marked("needs-owner", lockText), createdAt: lockAt, kind: "needs-owner" }, ...extraComments],
+    })]
+    const scene = scenario({
+      tickets: board,
+      gitRoutes: [["show origin/main:tools/drive.mjs", 'import "./lib/order.mjs"\n'], ["show origin/main:tools/lib/order.mjs", "export const x = 1\n"]],
+      pulls: { ui: [pull(2770, { tracks: lockTicket, headRef: `fix/ticket-${lockTicket}`, body: `Tracks ${REPOSITORY}#${lockTicket}\n\nRemaining: none`, files: lockFiles, checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })] },
+    })
+    scene.env.now = () => Date.parse("2026-11-30T22:37:21Z")
+    keepWrites(scene, board)
+    const id = extraComments.length === 0
+      ? questionId(2416, lockHash, lockAt)
+      : questionId(2416, reportOf(extraComments.at(-1).body.split("\n").slice(1).join("\n"), extraComments.at(-1).createdAt, "owner-question").hash, extraComments.at(-1).createdAt)
+    scene.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id, decision, note: null, via: "ecliptic" })
+    return { scene, board }
+  }
+  const simLock = lockScene("yes")
+  await simLock.scene.run()
+  same("drive: a Sim decision on the recorded gate lock state adds gate, removes needs:owner, merges at the bar and posts 0 new needs-owner comments", [
+    simLock.board[0].labels.includes("gate"),
+    simLock.board[0].labels.includes(OWNER_LABEL),
+    simLock.board[0].body.includes("Decided in Ecliptic: yes. Question: Add the `gate` label to open ui#2770"),
+    commentsOf(simLock.scene.calls, 2416).filter((text) => text.startsWith(marked("needs-owner", ""))).length,
+    only(simLock.scene.calls, "merge").map((entry) => [entry[1], entry[2]]),
+  ], [true, false, true, 0, [["ui", 2770]]])
+
+  const queuedLock = lockScene("yes", [{ id: "IC_q", url: "https://example.test/IC_q", author: "thomasluizon", body: marked("owner-question", "May the driver change its own code for ui#2770?"), createdAt: "2026-11-30T22:31:40Z", kind: "owner-question" }])
+  await queuedLock.scene.run()
+  same("drive: a Sim decision after an owner-question on an unanswered lock report still adds gate and posts 0 new needs-owner comments", [
+    queuedLock.board[0].labels.includes("gate"),
+    commentsOf(queuedLock.scene.calls, 2416).filter((text) => text.startsWith(marked("needs-owner", ""))).length,
+  ], [true, 0])
+
+  const naoLock = lockScene("no")
+  await naoLock.scene.run()
+  const requestsAfterFirst = lines(naoLock.scene, "request").length
+  naoLock.scene.env.now = () => Date.parse("2026-11-30T22:39:21Z")
+  await naoLock.scene.run()
+  same("drive: a Não decision on a lock report writes the decision, parks the pull request and sends 0 new questions for the key", [
+    naoLock.board[0].labels.includes("gate"),
+    naoLock.board[0].labels.includes(OWNER_LABEL),
+    naoLock.board[0].body.includes("Decided in Ecliptic: no. Question: Add the `gate` label to open ui#2770"),
+    only(naoLock.scene.calls, "editLabels").some((entry) => entry[1] === "ui" && entry[2] === 2770 && entry[3].add?.includes("parked")),
+    commentsOf(naoLock.scene.calls, 2770).some((text) => text.startsWith(marked("parked", ""))),
+    commentsOf(naoLock.scene.calls, 2416).filter((text) => text.startsWith(marked("needs-owner", ""))).length,
+    lines(naoLock.scene, "request").length - requestsAfterFirst,
+  ], [false, false, true, true, true, 0, 0])
 
   const outside = await asked()
   const outsideId = lines(outside.scene, "request")[0].id
@@ -4284,7 +4354,7 @@ const noticeCases = async () => {
   const legacy = scenario({ tickets: [heldTicket([needsOwnerAt(`chore/ticket-2402: NEEDS_DECISION: ${QUESTION}`)])] })
   await legacy.run()
   same("drive: a report from before the key line is recovered too", lines(legacy, "request").map((line) => line.text.split("\n")[0]), [QUESTION])
-  const stepReport = scenario({ tickets: [heldTicket([needsOwnerAt("ui#30 cannot merge: it changes DESIGN.md (needs the `design-system` label).")])] })
+  const stepReport = scenario({ tickets: [heldTicket([needsOwnerAt("Remaining: owner: sign in on the iPhone")])] })
   await stepReport.run()
   same("drive: a recovered report with no question is a step with the button Feito", lines(stepReport, "request").map((line) => line.options), [[{ label: "Feito", decision: "done" }]])
   const answeredBefore = scenario({ tickets: [heldTicket([needsOwnerAt(KEYED, -30 * MINUTE), comment("owner-answer", "Decided.", -10 * MINUTE)])] })
