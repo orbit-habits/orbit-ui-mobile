@@ -1355,6 +1355,27 @@ describe('Composer (mobile)', () => {
     expect(onVoice).toHaveBeenCalledOnce()
   })
 
+  it.each([320, 412].flatMap(width => [1, 2].flatMap(fontScale => [false, true].flatMap(withOpener =>
+    (['recording', 'transcribing'] as const).map(state => ({ width, fontScale, withOpener, state }))))))(
+    'keeps the $state field in one row on the device layout at $width with text $fontScale and opener $withOpener', async ({ width, fontScale, withOpener, state }) => {
+      __setWindowDimensions({ width, height: 915, scale: 1, fontScale })
+      const tree = await renderComposer(props({ state, onAttachFile: vi.fn(), attachWords, onVoice: vi.fn(), voiceWords,
+        ...(withOpener ? { onOpenConversation: vi.fn(), conversationLabel: 'Open conversation' } : {}) }))
+      try {
+        const { boxes } = measureProfileRow(tree.toJSON(), width, fontScale, undefined, Yoga.ERRATA_ALL)
+        const box = (testID: string) => boxes.find(part => part.testID === testID)!
+        const field = box('composer-field')
+        const leading = box('composer-leading-controls')
+        const trailing = box('composer-trailing-controls')
+        const evidence = JSON.stringify({ field, leading, trailing })
+        expect(trailing.top, evidence).toBe(leading.top)
+        expect(leading.right, evidence).toBeLessThanOrEqual(trailing.left)
+        expect(trailing.right, evidence).toBeLessThanOrEqual(field.right - INTERACTION_FILL_CLEARANCE)
+        expect(field.height, evidence).toBe(Math.max(56, Math.max(leading.height, trailing.height) + 2 * INTERACTION_FILL_CLEARANCE))
+      } finally { TestRenderer.act(() => tree.unmount()); __setWindowDimensions({ width: 412, height: 892, scale: 1, fontScale: 1 }) }
+    },
+  )
+
   it('clips every composer icon hit area to a circle', async () => {
     const tree = await renderComposer(props({ onAttachFile: vi.fn(), onAttachImage: vi.fn(), onVoice: vi.fn(), attachWords, voiceWords }))
     for (const label of [words.actions]) {

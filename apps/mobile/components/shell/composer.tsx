@@ -517,7 +517,7 @@ function ComposerInputRow({ props, tokens, inputRef }: Readonly<{ props: MobileC
   return (
     <ConversationComposerMotion source={!!props.onOpenConversation} destination={!!props.autoFocus} testID="composer-field" onLayout={event => measureWidth('field', event)} style={[styles.field, { backgroundColor: tokens.bgField }]}>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fieldOutline, composerFieldStyle(tokens, focused, inputDisabled)]} />
-      <View testID="composer-leading-controls" style={styles.leadingControls}>
+      <View testID="composer-leading-controls" style={[styles.leadingControls, (isRecording || isTranscribing) && styles.voiceLeadingControls]}>
       {props.onOpenConversation && props.conversationLabel ? (
           <OpenConversationControl props={props} tokens={tokens} onLayout={event => measureWidth('entry', event)} />
       ) : null}
@@ -817,6 +817,9 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'flex-end',
+  },
+  voiceLeadingControls: {
+    flexBasis: 0,
   },
   textSlot: {
     flexGrow: 1,
