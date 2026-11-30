@@ -152,6 +152,7 @@ describe('Orbit idle loop on Android', () => {
       for (const node of animatedNodes(tree)) {
         const props = node.props.animatedProps as Readonly<Record<string, unknown>>
         expect(props, 'an animated prop never carries a transform string').not.toHaveProperty('transform')
+        expect(node.props.transform ?? '', 'the rest transform keeps the SVG syntax of main, which react-native-svg parses').toBeTypeOf('string')
         if (props.matrix === undefined) continue
         expect(props.matrix).toHaveLength(6)
         expect((props.matrix as number[]).every(Number.isFinite)).toBe(true)

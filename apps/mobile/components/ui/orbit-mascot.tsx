@@ -217,7 +217,7 @@ function Rig({ state, time, turn, running, palette, clipId, eyeOffset }: Readonl
       <AnimatedCircle {...moon} r={REST.moon.front ? 0 : REST.moon.radius} animatedProps={moonBehind} />
       <Planet viewBox={ORBIT_MASCOT_VIEW_BOX} outline={REST.ringOutline} outlineProps={cutout} clipId={clipId}>
         <Circle cx="0" cy="0" r={ORBIT_MASCOT_PLANET_RADIUS} fill="currentColor" />
-        <AnimatedG transform={eyesMatrix(eyeOffset, 1)} animatedProps={eyes}>
+        <AnimatedG transform={`translate(${eyeOffset.x} ${eyeOffset.y})`} animatedProps={eyes}>
           {face.eyes.map((shape) => (
             <Eye key={shape.d} shape={shape} palette={palette} rest={centreY === null ? undefined : orbitBlinkMatrix(1, centreY)} blink={blink} />
           ))}
