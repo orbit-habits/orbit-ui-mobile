@@ -7,6 +7,7 @@ import { join } from "node:path"
 import { accountFrom, accountOfHome, allowOverLimit, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, runnerCheck, createMemory, guardStart, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, pushOutputs, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { bodyFindings, runsNaming } from "../lib/github.mjs"
+import { questionId, reportOf } from "../lib/hq-record.mjs"
 import { directoryHolders, isUsageLimitMessage, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
 import { T, root, same, stageRepo } from "./_harness.mjs"
 
@@ -63,6 +64,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
   const record = (name) => async (...args) => { calls.push([name, ...args]); return undefined }
   const states = Object.fromEntries(["ui", "api", "landing"].map((key) => [key, { repositoryKey: key, slug: `thomasluizon/${key}`, defaultBranch: "main", numbers: (pulls[key] ?? []).map((entry) => entry.number), pulls: pulls[key] ?? [] }]))
   const launched = []
+  const hq = { lines: [] }
   const probed = []
   const authRunners = []
   const fetched = new Set()
@@ -89,7 +91,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
       unmetDeployFirst: async () => unmet,
       createTicket: async (input) => { calls.push(["createTicket", input]); return { number: 99 } },
       readBoardFor: async (input) => { calls.push(["readBoardFor", input.number]); return board },
-      comment: record("comment"), editLabels: record("editLabels"), merge: record("merge"), resolveThreads: record("resolveThreads"), updateBranch: record("updateBranch"), retarget: record("retarget"), rerunFailed: record("rerunFailed"), closeTicket: record("closeTicket"), closePull: record("closePull"), deleteBranch: record("deleteBranch"), ensureLabel: record("ensureLabel"),
+      comment: record("comment"), updateBody: record("updateBody"), editLabels: record("editLabels"), merge: record("merge"), resolveThreads: record("resolveThreads"), updateBranch: record("updateBranch"), retarget: record("retarget"), rerunFailed: record("rerunFailed"), closeTicket: record("closeTicket"), closePull: record("closePull"), deleteBranch: record("deleteBranch"), ensureLabel: record("ensureLabel"),
     },
     worker: {
       readWorkerToken: async () => token,
@@ -132,8 +134,13 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
       const hit = gitRoutes.find(([text]) => args.join(" ").includes(text)); return hit ? { status: 0, stderr: "", stdout: typeof hit[1] === "function" ? hit[1](args) : hit[1] } : { status: args[0] === "rev-parse" && args.includes("--quiet") ? 1 : 0, stderr: "", stdout: args[0] === "rev-parse" ? HEAD : "" }
     },
     gh: async (args) => { calls.push(["gh", args.join(" ")]); const hit = routes.find(([text]) => args.join(" ").includes(text)); if (hit) return typeof hit[1] === "function" ? hit[1](args) : hit[1]; if (args[0] === "pr" && args[1] === "list") return "[]"; if (args[0] === "issue") return "[]"; if (args[0] === "api") return "[]"; return "" },
-    osascript: async (message) => { calls.push(["notify", message]) },
-    fetch: async (url, init) => { calls.push(["fetch", url, init]); return { status: 200, json: async () => ({ ok: true, result: {} }) } },
+    // A notice or a question is one "notify" call whose text is the whole message. A decision line that closes a question is a "close" call.
+    record: async (entry) => {
+      hq.lines.push(structuredClone(entry))
+      if (entry.kind === "decision") calls.push(["close", entry])
+      else calls.push(["notify", entry.kind === "notice" && entry.title.endsWith("…") ? entry.text : [entry.title, entry.context, entry.text].filter(Boolean).join("\n"), entry])
+    },
+    readRecord: async () => structuredClone(hq.lines),
     findRepositories: (path) => [path],
     dependencies: async (source, target) => { calls.push(["dependencies", source, target]); return dependencies },
     keychain: async () => null,
@@ -151,7 +158,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
   if (workerReading !== null) mem.worker.reading = { account: WORKER_ACCOUNT.key, ...workerReading }
   if (allowance !== null) writeFileSync(join(stateDir, "over-limit.json"), `${JSON.stringify(allowance)}\n`)
   mem.lastIntakeAt = NOW
-  return { env, mem, calls, messages, launched, probed, authRunners, watched, run: async () => { const result = await tick(env, mem); await Promise.all(mem.running.values()); if (process.env.DEBUG_DRIVE_TICK) console.error(messages.splice(0).join("\n")); return result } }
+  return { env, mem, calls, messages, launched, hq, probed, authRunners, watched, run: async () => { const result = await tick(env, mem); await Promise.all(mem.running.values()); if (process.env.DEBUG_DRIVE_TICK) console.error(messages.splice(0).join("\n")); return result } }
 }
 
 const BASH = JSON.parse(readFileSync(new URL("../__fixtures__/drive-worker.json", import.meta.url), "utf8")).bashToolRecords
@@ -168,7 +175,7 @@ const heads = (before, after) => { const queue = [before, after]; return ["rev-p
 
 /** Makes the fake GitHub keep the driver's writes to the tickets, so the next tick reads them the way GitHub returns them. */
 const keepWrites = (scene, tickets) => {
-  const { comment: write, editLabels: relabel, createTicket: create } = scene.env.github
+  const { comment: write, editLabels: relabel, createTicket: create, updateBody } = scene.env.github
   const find = (key, number) => (key === "tickets" ? tickets.find((entry) => entry.number === number) : undefined)
   scene.env.github.comment = async (key, number, body) => {
     await write(key, number, body)
@@ -177,7 +184,13 @@ const keepWrites = (scene, tickets) => {
   }
   scene.env.github.editLabels = async (key, number, change) => {
     await relabel(key, number, change)
-    find(key, number)?.labels.push(...(change.add ?? []))
+    const found = find(key, number)
+    if (found) found.labels = [...found.labels.filter((label) => !(change.remove ?? []).includes(label)), ...(change.add ?? [])]
+  }
+  scene.env.github.updateBody = async (number, body) => {
+    await updateBody(number, body)
+    const found = find("tickets", number)
+    if (found) found.body = body
   }
   scene.env.github.createTicket = async (input) => {
     const created = await create(input)
@@ -4108,63 +4121,163 @@ const quietLogCases = async () => {
 }
 
 const noticeCases = async () => {
-  const BOT_TOKEN = "123456:bot-secret"
-  const CHAT_ID = "4242"
-  const ITEMS = { "telegram-bot-token": BOT_TOKEN, "telegram-chat-id": CHAT_ID }
   const ISSUE_URL = (number) => `https://github.com/${REPOSITORY}/issues/${number}`
   const asking = { limit: { exitCode: 0, result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: "Raise the price?" } } }
   const capped = () => [ticket(8, { title: "Show the streak on the widget" })]
-  const phone = (options = {}, items = ITEMS) => {
-    const scene = scenario({ ...asking, ...options })
-    scene.env.keychain = async (item) => items[item] ?? null
-    return scene
-  }
-  const sent = (scene) => only(scene.calls, "fetch").map((entry) => ({ url: entry[1], method: entry[2].method, ...JSON.parse(entry[2].body) }))
-  const noticeLines = (scene) => scene.messages.filter((line) => line.includes(" notice "))
   const stored = (scene, file) => JSON.parse(readFileSync(join(scene.env.stateDir, file), "utf8"))
-
-  const tickets = capped()
-  const owed = phone({ tickets })
-  keepWrites(owed, tickets)
-  await owed.run()
-  await owed.run()
-  const [message] = sent(owed)
-  same("drive: a new needs:owner item sends one Telegram message and no macOS notification, also after a second tick", [sent(owed).length, only(owed.calls, "notify").length], [1, 0])
-  same("drive: the message goes to sendMessage with the chat id and no link preview", [message?.url, message?.method, message?.chat_id, message?.link_preview_options], [`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, "POST", CHAT_ID, { is_disabled: true }])
-  same("drive: the message names the ticket, the cause and the link", message?.text.split("\n"), ["⚠️ O Orbit precisa de você: Show the streak on the widget", "chore/ticket-8: NEEDS_DECISION: Raise the price?", ISSUE_URL(8)])
-  same("drive: the log keeps one line for the sent notice and no line holds the bot token", [noticeLines(owed).map((line) => line.includes(" notice sent (telegram: ⚠️ O Orbit precisa de você: ")), owed.messages.join("\n").includes(BOT_TOKEN)], [[true], false])
-
-  for (const missing of ["telegram-bot-token", "telegram-chat-id"]) {
-    const without = phone({ tickets: capped() }, { ...ITEMS, [missing]: null })
-    await without.run()
-    await without.run()
-    same(`drive: with no ${missing} item the notice is a macOS notification and one log line names the item`, [sent(without).length, only(without.calls, "notify").length, noticeLines(without).map((line) => line.includes(`notice sent (osascript, the Keychain item ${missing} is missing: `))], [0, 1, [true]])
+  const lines = (scene, kind) => scene.hq.lines.filter((line) => line.kind === kind)
+  const phone = (options = {}) => scenario({ ...asking, ...options })
+  const asked = async ({ prepare = () => {}, ...options } = {}) => {
+    const tickets = options.tickets ?? capped()
+    const scene = phone({ ...options, tickets })
+    prepare(scene)
+    keepWrites(scene, tickets)
+    // The first tick launches the worker and the second reaps its question.
+    await scene.run()
+    await scene.run()
+    return { scene, tickets }
   }
 
-  const refusedTickets = capped()
-  const refused = phone({ tickets: refusedTickets })
-  keepWrites(refused, refusedTickets)
-  const accept = refused.env.fetch
-  refused.env.fetch = async (...args) => { await accept(...args); return { status: 401, json: async () => ({ ok: false, error_code: 401, description: "Unauthorized" }) } }
-  await refused.run()
-  await refused.run()
-  await refused.run()
-  same("drive: a notice that Telegram refuses shows once on the Mac and each tick sends it again", [sent(refused).length, only(refused.calls, "notify").length, stored(refused, "notices.json").pending.length, noticeLines(refused).every((line) => line.includes("notice unsent (Telegram: HTTP 401: Unauthorized."))], [2, 1, 1, true])
-  refused.env.fetch = accept
-  await refused.run()
-  await refused.run()
-  same("drive: the notice goes out once when Telegram takes it", [sent(refused).length, only(refused.calls, "notify").length, stored(refused, "notices.json").pending], [3, 1, []])
+  const { scene: owed, tickets } = await asked()
+  await owed.run()
+  const [request] = lines(owed, "request")
+  same("drive: a new needs:owner question writes one request line of the thread orbit and never calls Telegram, also after a second tick", [lines(owed, "request").length, lines(owed, "notice").length, only(owed.calls, "fetch").length], [1, 0, 0])
+  same("drive: the request line has the id of the report, the profile and the thread orbit", [request.profile, request.thread, request.who, request.via, /^t8-[0-9a-f]{10}$/.test(request.id)], ["orbit", "orbit", "machine", "machine", true])
+  same("drive: the question shows a title of up to 8 words, 3 emoji lines and the buttons Sim, Muda and Não", [request.title, request.context.split("\n").map((line) => line.split(" ")[0]), request.options], ["Show the streak on the widget", ["🎯", "📌", "⚠️"], [{ label: "Sim", decision: "yes" }, { label: "Muda", decision: "change" }, { label: "Não", decision: "no" }]])
+  same("drive: the original question and the link of the ticket are behind the fold, in the text", request.text.split("\n"), ["Raise the price?", ISSUE_URL(8)])
+  same("drive: the log keeps one line for the written question", owed.messages.filter((line) => line.includes(" notice sent (record: ")).length, 1)
+  same("drive: the question waits in notices.json with its ticket", stored(owed, "notices.json").asked.map((entry) => [entry.id, entry.ticket, entry.question]), [[request.id, 8, "Raise the price?"]])
+  const { hash, at } = stored(owed, "notices.json").asked[0]
+  same("drive: the question is known by the hash of its report, and its id holds the hash and the time", [/^[0-9a-f]{16}$/.test(hash), request.id === questionId(8, hash, at)], [true, true])
 
-  const unreachable = phone({ tickets: capped() })
-  unreachable.env.fetch = async (url) => { throw new TypeError("fetch failed", { cause: new Error(`connect to ${url} timed out`) }) }
-  await unreachable.run()
-  await unreachable.run()
-  same("drive: a network error that quotes the address logs no bot token and keeps the notice", [unreachable.messages.join("\n").includes(BOT_TOKEN), stored(unreachable, "notices.json").pending.length, noticeLines(unreachable)[0]?.includes("bot<token>/sendMessage")], [false, 1, true])
+  const rewrites = []
+  const { scene: written } = await asked({ prepare: (scene) => { scene.env.rewriteQuestion = async (text) => { rewrites.push(text); return "Título: Preço do plano\n🎯 Decidir se o preço do plano sobe.\n💡 Recomendo manter o preço atual.\n⚠️ Sim: o preço sobe no próximo ciclo." } } })
+  await written.run()
+  same("drive: the model writes the title and the 3 lines, and the source names the kind, the ticket and the text", [lines(written, "request").map((line) => [line.title, line.context]), rewrites], [[["Preço do plano", "🎯 Decidir se o preço do plano sobe.\n💡 Recomendo manter o preço atual.\n⚠️ Sim: o preço sobe no próximo ciclo."]], ["Tipo: pergunta\nTicket: Show the streak on the widget\nTexto: Raise the price?"]])
+
+  for (const [label, rewrite] of [["throws", async () => { throw new Error("claude exited 1") }], ["answers null", async () => null], ["answers 5 lines", async () => "Título: Preço\n🎯 a\n💡 b\n⚠️ c\n🎯 d"], ["answers a 9 word title", async () => "Título: um dois três quatro cinco seis sete oito nove\n🎯 a\n💡 b\n⚠️ c"], ["answers a 13 word line", async () => "Título: Preço\n🎯 um dois três quatro cinco seis sete oito nove dez onze doze treze\n💡 b\n⚠️ c"], ["answers lines in another order", async () => "Título: Preço\n💡 b\n🎯 a\n⚠️ c"]]) {
+    const failing = phone({ tickets: capped() })
+    failing.env.rewriteQuestion = rewrite
+    await failing.run()
+    await failing.run()
+    same(`drive: a rewrite that ${label} writes the frame of the driver`, lines(failing, "request").map((line) => [line.title, line.context]), [["Show the streak on the widget", "🎯 Raise the price?\n📌 Show the streak on the widget\n⚠️ A sua resposta vai para o ticket e o Orbit continua."]])
+  }
+
+  const longTitle = phone({ tickets: [ticket(8, { title: "one two three four five six seven eight nine ten eleven twelve thirteen" })] })
+  await longTitle.run()
+  await longTitle.run()
+  same("drive: the frame cuts the title to 8 words and each line to 12", lines(longTitle, "request").map((line) => [line.title, line.context.split("\n").map((entry) => entry.split(" ").length - 1)]), [["one two three four five six seven eight", [3, 12, 11]]])
+
+  const lockedTickets = [ticket(7)]
+  const locked = scenario({ tickets: lockedTickets, pulls: { ui: [pull(30, { files: ["eslint-rules/x.cjs"], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })] } })
+  keepWrites(locked, lockedTickets)
+  await locked.run()
+  const [step] = lines(locked, "request")
+  same("drive: a report of a step that needs his hands is a request with the one button Feito", [lines(locked, "request").length, step?.options, step?.context.split("\n").length], [1, [{ label: "Feito", decision: "done" }], 3])
+
+  const answer = async (line, { labels } = {}) => {
+    const { scene, tickets: board } = await asked({ tickets: [ticket(8, { title: "Show the streak on the widget", body: "Do the work.", ...(labels ? { labels } : {}) })] })
+    scene.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id: lines(scene, "request")[0].id, via: "ecliptic", ...line })
+    scene.calls.length = 0
+    const before = scene.launched.length
+    await scene.run()
+    return { scene, board, labels: [...board[0].labels], launches: scene.launched.length - before }
+  }
+  const yes = await answer({ decision: "yes", note: null })
+  const bodyWrites = only(yes.scene.calls, "updateBody")
+  same("drive: a yes in Ecliptic writes one line under ## Owner decisions in the ticket body", [bodyWrites.length, bodyWrites[0]?.[1], bodyWrites[0]?.[2]], [1, 8, "Do the work.\n\n## Owner decisions\n- 2026-11-19: Decided in Ecliptic: yes. Question: Raise the price?\n"])
+  same("drive: the answer comments the owner-answer marker and removes needs:owner", [commentsOf(yes.scene.calls, 8).filter((text) => text.startsWith(marked("owner-answer", ""))).length, only(yes.scene.calls, "editLabels").map((entry) => entry[3].remove)], [1, [[OWNER_LABEL]]])
+  same("drive: the answered question leaves notices.json", stored(yes.scene, "notices.json").asked, [])
+  same("drive: the driver continues by itself: the ticket has no needs:owner and a worker starts in the same tick", [yes.labels.includes(OWNER_LABEL), yes.launches], [false, 1])
+  const ownerAnswers = yes.board[0].comments.filter((entry) => entry.kind === "owner-answer")
+  same("drive: the owner-answer is a comment of the owner, so the driver reads it as his decision", [ownerAnswers.length, ownerAnswers[0]?.author], [1, "thomasluizon"])
+  yes.scene.env.now = () => NOW + MINUTE
+  await yes.scene.run()
+  same("drive: a later tick writes no second answer, and a question that the worker asks again is a new decision with a new id", [only(yes.scene.calls, "updateBody").length, new Set(lines(yes.scene, "request").map((line) => line.id)).size, stored(yes.scene, "notices.json").asked.length], [1, 2, 1])
+
+  const changed = await answer({ decision: "change", note: "Only the web part" })
+  same("drive: a change keeps the note of the owner in the ticket line", only(changed.scene.calls, "updateBody")[0]?.[2].includes("Decided in Ecliptic: change (Only the web part). Question: Raise the price?"), true)
+  const declined = await answer({ decision: "no", note: null })
+  same("drive: a no is written as no", only(declined.scene.calls, "updateBody")[0]?.[2].includes("Decided in Ecliptic: no. Question: Raise the price?"), true)
+
+  const settledTickets = [ticket(7)]
+  const settled = scenario({ tickets: settledTickets, pulls: { ui: [pull(30, { files: ["eslint-rules/x.cjs"], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })] } })
+  keepWrites(settled, settledTickets)
+  await settled.run()
+  const stepId = lines(settled, "request")[0].id
+  settled.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id: stepId, decision: "done", via: "ecliptic" })
+  settled.calls.length = 0
+  await settled.run()
+  same("drive: a done on a step is written into the ticket body with the word Step", only(settled.calls, "updateBody")[0]?.[2].includes("Decided in Ecliptic: done. Step: "), true)
+
+  const outside = await asked()
+  const outsideId = lines(outside.scene, "request")[0].id
+  outside.tickets[0].labels = outside.tickets[0].labels.filter((label) => label !== OWNER_LABEL)
+  outside.scene.calls.length = 0
+  await outside.scene.run()
+  same("drive: a question whose ticket lost needs:owner is closed in Ecliptic once, and nothing is written to the ticket", [only(outside.scene.calls, "close").map((entry) => [entry[1].id === outsideId, entry[1].profile, entry[1].decision, entry[1].via]), stored(outside.scene, "notices.json").asked.some((entry) => entry.id === outsideId), only(outside.scene.calls, "updateBody").length], [[[true, "orbit", "done", "ecliptic"]], false, 0])
+
+  const gone = await asked()
+  gone.tickets.length = 0
+  gone.scene.calls.length = 0
+  await gone.scene.run()
+  same("drive: a question whose ticket is no longer open is closed in Ecliptic", [only(gone.scene.calls, "close").length, stored(gone.scene, "notices.json").asked], [1, []])
+
+  const waiting = await asked()
+  waiting.scene.calls.length = 0
+  await waiting.scene.run()
+  same("drive: an open question with needs:owner on its ticket writes nothing and stays asked", [only(waiting.scene.calls, "close").length, only(waiting.scene.calls, "updateBody").length, stored(waiting.scene, "notices.json").asked.length], [0, 0, 1])
+
+  const retry = await asked()
+  retry.scene.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id: lines(retry.scene, "request")[0].id, decision: "yes", via: "ecliptic" })
+  retry.scene.env.github.updateBody = async () => { throw new Error("HTTP 502") }
+  await retry.scene.run()
+  same("drive: a write that fails keeps the question asked and logs it", [stored(retry.scene, "notices.json").asked.length, retry.scene.messages.some((line) => line.includes("ticket#8 owner-answer-error (HTTP 502)"))], [1, true])
+
+  const dryAsked = phone({ tickets: capped(), dryRun: true })
+  writeFileSync(join(dryAsked.env.stateDir, "notices.json"), JSON.stringify({ sent: [], pending: [], asked: [{ id: "t8-aaaaaaaaaa", ticket: 8, at: iso(-MINUTE), question: "Raise the price?", step: null }] }))
+  dryAsked.hq.lines.push({ kind: "decision", profile: "orbit", id: "t8-aaaaaaaaaa", decision: "yes" })
+  await dryAsked.run()
+  same("drive: a dry run settles no question", [only(dryAsked.calls, "updateBody").length, only(dryAsked.calls, "close").length], [0, 0])
+
+  const QUESTION = "Posso deixar essas duas coisas para uma segunda entrega?"
+  const heldTicket = (comments, labels = ["repo:ui", "Improvement", OWNER_LABEL]) => ticket(2402, { title: "Make the sync faster", labels, comments })
+  const needsOwnerAt = (text, offset = -30 * MINUTE) => comment("needs-owner", text, offset)
+  const KEYED = `chore/ticket-2402: NEEDS_DECISION: ${QUESTION}\n<!-- orbit-drive-key:0123456789abcdef -->`
+  const recovered = scenario({ tickets: [heldTicket([needsOwnerAt(KEYED)])] })
+  await recovered.run()
+  await recovered.run()
+  const [backfilled] = lines(recovered, "request")
+  same("drive: a held ticket whose report has no question yet gets one request, once, also after a second tick", [lines(recovered, "request").length, backfilled?.profile, backfilled?.thread, backfilled?.text.split("\n")[0], backfilled?.options.map((option) => option.decision)], [1, "orbit", "orbit", QUESTION, ["yes", "change", "no"]])
+  same("drive: the recovered question has the id of its report and the time of the comment", [backfilled?.id, stored(recovered, "notices.json").asked.map((entry) => entry.at)], [questionId(2402, "0123456789abcdef", iso(-30 * MINUTE)), [iso(-30 * MINUTE)]])
+  const legacy = scenario({ tickets: [heldTicket([needsOwnerAt(`chore/ticket-2402: NEEDS_DECISION: ${QUESTION}`)])] })
+  await legacy.run()
+  same("drive: a report from before the key line is recovered too", lines(legacy, "request").map((line) => line.text.split("\n")[0]), [QUESTION])
+  const stepReport = scenario({ tickets: [heldTicket([needsOwnerAt("ui#30 cannot merge: it changes DESIGN.md (needs the `design-system` label).")])] })
+  await stepReport.run()
+  same("drive: a recovered report with no question is a step with the button Feito", lines(stepReport, "request").map((line) => line.options), [[{ label: "Feito", decision: "done" }]])
+  const answeredBefore = scenario({ tickets: [heldTicket([needsOwnerAt(KEYED, -30 * MINUTE), comment("owner-answer", "Decided.", -10 * MINUTE)])] })
+  const unlabelled = scenario({ tickets: [heldTicket([needsOwnerAt(KEYED)], ["repo:ui", "Improvement"])] })
+  const recoveredDry = scenario({ tickets: [heldTicket([needsOwnerAt(KEYED)])], dryRun: true })
+  for (const scene of [answeredBefore, unlabelled, recoveredDry]) await scene.run()
+  same("drive: a report that the owner answered, a ticket with no needs:owner and a dry run get no question", [answeredBefore, unlabelled, recoveredDry].map((scene) => lines(scene, "request").length), [0, 0, 0])
+  recovered.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id: backfilled.id, decision: "no", via: "ecliptic" })
+  recovered.calls.length = 0
+  await recovered.run()
+  same("drive: the owner's answer to a recovered question reaches the ticket body and ends the hold", [only(recovered.calls, "updateBody").map((entry) => entry[2].includes("## Owner decisions\n- 2026-11-19: Decided in Ecliptic: no. Question: Posso deixar essas duas coisas para uma segunda entrega?")), only(recovered.calls, "editLabels").map((entry) => entry[3].remove)], [[true], [[OWNER_LABEL]]])
+
+  const keychainReads = []
+  const quiet = phone({ tickets: capped() })
+  quiet.env.keychain = async (item) => { keychainReads.push(item); return "secret" }
+  await quiet.run()
+  const sources = ["drive.mjs", ...readdirSync(new URL("../lib/", import.meta.url)).map((name) => `lib/${name}`)].map((name) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8")).join("\n")
+  same("drive: no Keychain item of Telegram is read, and no file of the driver names the Telegram API", [keychainReads.some((item) => item.includes("telegram")), /api\.telegram\.org|telegram-bot-token|telegram-chat-id|sendMessage/.test(sources)], [false, false])
 
   const finished = phone({ tickets: [ticket(7, { title: "Fix the widget count" })], routes: [["--state merged", JSON.stringify([{ number: 29, body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", mergedAt: iso(-60 * MINUTE), headRefName: "chore/ticket-7" }])]] })
   await finished.run()
   await finished.run()
-  same("drive: a finished ticket sends one notice with its title and link, also while GitHub still lists it", sent(finished).map((entry) => entry.text), [`✅ O Orbit terminou: Fix the widget count\nO último pull request foi mergeado.\n${ISSUE_URL(7)}`])
+  same("drive: a finished ticket writes one notice line of the thread orbit with its title and link, also while GitHub still lists it", lines(finished, "notice").map((line) => [line.thread, line.profile, line.who, line.title, line.text]), [["orbit", "orbit", "machine", "✅ O Orbit terminou: Fix the widget count", `O último pull request foi mergeado.\n${ISSUE_URL(7)}`]])
+  same("drive: a notice sends nothing to Telegram", only(finished.calls, "fetch").length, 0)
 
   const noToken = phone({ tickets: [ticket(7)], token: null })
   await noToken.run()
@@ -4174,50 +4287,44 @@ const noticeCases = async () => {
   await returned.run()
   const lost = phone({ tickets: [ticket(9)], token: null, stateDirectory: noToken.env.stateDir })
   await lost.run()
-  same("drive: a restart repeats no notice of the same cause, and the cause that comes back is told again", [sent(noToken).length, sent(restarted).length, sent(returned).length, sent(lost).length], [1, 0, 0, 1])
+  same("drive: a restart repeats no notice of the same cause, and the cause that comes back is told again", [lines(noToken, "notice").length, lines(restarted, "notice").length, lines(returned, "notice").length, lines(lost, "notice").length], [1, 0, 0, 1])
 
   const blind = phone({ reading: null, probeReading: null })
   await blind.run()
   blind.env.now = () => NOW + 61 * MINUTE
   blind.mem.lastIntakeAt = NOW + 61 * MINUTE
   await blind.run()
-  same("drive: a probe that fails again an hour later sends no second notice", [only(blind.calls, "probe").length, sent(blind).filter((entry) => entry.text.includes("não consegue ler o uso semanal")).length], [2, 1])
+  same("drive: a probe that fails again an hour later writes no second notice", [only(blind.calls, "probe").length, lines(blind, "notice").filter((line) => line.title.includes("não consegue ler o uso semanal") || line.text?.includes("não consegue ler o uso semanal")).length], [2, 1])
 
   const unopened = phone({ tickets: [ticket(7)], auth: { ...AUTH, loggedIn: false } })
   unopened.env.github.createTicket = async () => { throw new Error("HTTP 502") }
   for (let round = 0; round < 2; round++) await unopened.run().catch(() => {})
-  same("drive: a problem whose issue cannot be opened is still told once, with no link", sent(unopened).map((entry) => entry.text), ["⚠️ O Orbit parou: o Claude está deslogado no Mac.\nPara voltar, rode claude auth login no Mac."])
+  same("drive: a problem whose issue cannot be opened is still told once, with no link", lines(unopened, "notice").map((line) => [line.title, line.text]), [["⚠️ O Orbit parou: o Claude está deslogado…", "⚠️ O Orbit parou: o Claude está deslogado no Mac.\nPara voltar, rode claude auth login no Mac."]])
 
   const dry = phone({ tickets: capped(), dryRun: true })
-  writeFileSync(join(dry.env.stateDir, "notices.json"), JSON.stringify({ sent: [], pending: ["Waiting notice"] }))
+  writeFileSync(join(dry.env.stateDir, "notices.json"), JSON.stringify({ sent: [], pending: [{ kind: "notice", title: "Waiting notice" }], asked: [] }))
   await dry.run()
-  same("drive: a dry run sends nothing, not even a notice that waits", [sent(dry).length, only(dry.calls, "notify").length, stored(dry, "notices.json").pending], [0, 0, ["Waiting notice"]])
+  same("drive: a dry run writes nothing, not even a notice that waits", [dry.hq.lines.length, stored(dry, "notices.json").pending], [0, [{ kind: "notice", title: "Waiting notice" }]])
 
-  const rewrites = []
-  const rewritten = phone({ tickets: capped() })
-  rewritten.env.rewriteNotice = async (text) => { rewrites.push(text); return "⚠️ O Orbit precisa de uma decisão sua sobre o preço.\n" }
+  const rewriting = []
+  const rewritten = phone({ tickets: [ticket(7, { title: "Fix the widget count" })], routes: [["--state merged", JSON.stringify([{ number: 29, body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", mergedAt: iso(-60 * MINUTE), headRefName: "chore/ticket-7" }])]] })
+  rewritten.env.rewriteNotice = async (text) => { rewriting.push(text); return "✅ O Orbit terminou o contador do widget.\n" }
   await rewritten.run()
   await rewritten.run()
-  same("drive: the rewrite gets the frame once, and its Portuguese text goes out with the dropped link on its own line", [rewrites, sent(rewritten).map((entry) => entry.text)], [[`⚠️ O Orbit precisa de você: Show the streak on the widget\nchore/ticket-8: NEEDS_DECISION: Raise the price?\n${ISSUE_URL(8)}`], [`⚠️ O Orbit precisa de uma decisão sua sobre o preço.\n${ISSUE_URL(8)}`]])
+  same("drive: the rewrite gets the frame once, and its Portuguese text is written with the dropped link on its own line", [rewriting, lines(rewritten, "notice").map((line) => [line.title, line.text])], [[`✅ O Orbit terminou: Fix the widget count\nO último pull request foi mergeado.\n${ISSUE_URL(7)}`], [["✅ O Orbit terminou o contador do widget.", ISSUE_URL(7)]]])
 
-  for (const [label, rewrite] of [["throws", async () => { throw new Error("claude exited 1") }], ["answers null", async () => null], ["answers blank", async () => "  \n"]]) {
-    const failing = phone({ tickets: capped() })
-    failing.env.rewriteNotice = rewrite
-    await failing.run()
-    await failing.run()
-    same(`drive: a rewrite that ${label} sends the Portuguese frame of the driver`, sent(failing).map((entry) => entry.text), [`⚠️ O Orbit precisa de você: Show the streak on the widget\nchore/ticket-8: NEEDS_DECISION: Raise the price?\n${ISSUE_URL(8)}`])
-  }
-
-  const refusedRewrites = []
-  const refusedRewrite = phone({ tickets: capped() })
-  refusedRewrite.env.rewriteNotice = async (text) => { refusedRewrites.push(text); return `Aviso reescrito\n${ISSUE_URL(8)}` }
-  const acceptRewrite = refusedRewrite.env.fetch
-  refusedRewrite.env.fetch = async (...args) => { await acceptRewrite(...args); return { status: 502, json: async () => ({ ok: false, description: "Bad Gateway" }) } }
-  await refusedRewrite.run()
-  await refusedRewrite.run()
-  refusedRewrite.env.fetch = acceptRewrite
-  await refusedRewrite.run()
-  same("drive: a notice that waits keeps its rewritten text, and the retry calls no second rewrite", [refusedRewrites.length, sent(refusedRewrite).map((entry) => entry.text)], [1, [`Aviso reescrito\n${ISSUE_URL(8)}`, `Aviso reescrito\n${ISSUE_URL(8)}`]])
+  const refusedTickets = [ticket(7, { title: "Fix the widget count" })]
+  const refused = phone({ tickets: refusedTickets, routes: [["--state merged", JSON.stringify([{ number: 29, body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", mergedAt: iso(-60 * MINUTE), headRefName: "chore/ticket-7" }])]] })
+  const take = refused.env.record
+  let open = false
+  refused.env.record = async (entry) => { if (!open) throw new Error("the record module is missing"); return take(entry) }
+  await refused.run()
+  await refused.run()
+  same("drive: a line that the record does not take waits in notices.json and logs one unsent line for each try", [refused.hq.lines.length, stored(refused, "notices.json").pending.length, refused.messages.filter((line) => line.includes("notice unsent (the record: the record module is missing.")).length], [0, 1, 2])
+  open = true
+  await refused.run()
+  await refused.run()
+  same("drive: the waiting line is written once when the record takes it", [lines(refused, "notice").length, stored(refused, "notices.json").pending], [1, []])
 }
 
 /** The dry-run line that names the next ticket in line, whatever holds the launches now. */
