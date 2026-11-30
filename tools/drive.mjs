@@ -566,6 +566,20 @@ const cut = (text, limit) => {
 
 const clock = (ms) => `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`
 
+/** A time for the owner: the day and the hour in Brasília first, with UTC in parentheses, for example "29/11 23:32 BRT (02:32 UTC)". */
+export const ownerClock = (ms) => {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(ms)).map((part) => [part.type, part.value]))
+  return `${parts.day}/${parts.month} ${parts.hour}:${parts.minute} BRT (${new Date(ms).toISOString().slice(11, 16)} UTC)`
+}
+
+const STOP_CAUSES = { "a worker hit a usage limit": "uma IA bateu o limite de uso", "a worker sign-in failed": "o login de uma IA falhou", "Pullfrog hit a usage limit": "a revisão do Pullfrog bateu o limite de uso" }
+
+/** The Telegram lines of an account stop, in Portuguese: which account stops, until when, why, and which accounts still work. */
+export const stopNoticeLines = ({ name, until, source, others }) => [
+  `⏸️ A conta ${name} para até ${ownerClock(until)}: ${STOP_CAUSES[source] ?? source}.`,
+  others.length > 0 ? `✅ Seguem trabalhando: ${others.join(", ")}.` : "⚠️ Nenhuma outra conta está livre agora.",
+]
+
 /** The keys of the notices that went out (`sent`), and the texts that Telegram did not take yet (`pending`). */
 const readNotices = (stateDir) => {
   try {
@@ -969,7 +983,8 @@ const stopAccount = async (env, mem, name, until, source) => {
   state.stoppedUntil = until
   savePace(env, mem)
   log(env, "account", `${name}-stopped`, `${source}, no worker starts on account ${state.account.key} until ${new Date(until).toISOString()}`)
-  if (!told) await say(env, { lines: [`Orbit starts no new work on the ${name} account until ${clock(until)}.`, `Cause: ${source}.`] })
+  const others = knownAccounts(mem).filter((other) => other !== name && !((stateOf(mem, other).stoppedUntil ?? 0) > env.now()) && !stateOf(mem, other).refused)
+  if (!told) await say(env, { lines: stopNoticeLines({ name, until, source, others }) })
 }
 
 /**
