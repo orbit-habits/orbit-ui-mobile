@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
-import { OptionCard } from '@/components/ui/option-card'
+import { OptionCard, OptionGroup } from '@/components/ui/option-card'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 import { compileAppStylesheet } from '@/__tests__/support/flow-layout'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
@@ -47,6 +47,36 @@ describe('option card rings under keyboard focus in Chromium', () => {
       expect(onPlain.cards[1]!.focused).toBe(true)
       expect(onPlain.cards[1]!.shadow).toBe(`${onPlain.focus} 0px 0px 0px 2px inset`)
       expect(onPlain.cards[0]!.shadow).toBe(`${onPlain.selected} 0px 0px 0px 2px inset`)
+    } finally { await page.close(); view.unmount() }
+  }, 30_000)
+
+  it.each(['dark', 'light'] as const)('draws both the dashed proposed outline and the selection ring at full card width in %s', async (mode) => {
+    const view = render(<OptionGroup label="Quando?">
+      <OptionCard label="Hoje" onSelect={vi.fn()} />
+      <OptionCard label="Todo dia" selected proposed={{ label: 'Sugestão' }} onSelect={vi.fn()} />
+      <span data-probe="selected" style={{ color: 'var(--primary)' }} />
+      <span data-probe="hairline" style={{ color: 'var(--hairline-strong)' }} />
+      <span data-probe="fg3" style={{ color: 'var(--fg-3)' }} />
+    </OptionGroup>)
+    const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 320, height: 640 } })
+    try {
+      const theme = Object.entries(resolveWebThemeVariables('orange', mode)).map(([key, value]) => `${key}:${value}`).join(';')
+      await page.setContent(`<!DOCTYPE html><html class="${mode}" style="${theme}"><style>${stylesheet}</style><body>${document.body.innerHTML}</body></html>`)
+      const state = await page.evaluate(() => {
+        const colour = (probe: string) => getComputedStyle(document.querySelector(`[data-probe="${probe}"]`)!).color
+        const [plain, proposed] = [...document.querySelectorAll<HTMLElement>('[data-option-card]')]
+        const style = getComputedStyle(proposed!)
+        return {
+          selected: colour('selected'), hairline: colour('hairline'), fg3: colour('fg3'),
+          plainWidth: plain!.getBoundingClientRect().width, proposedWidth: proposed!.getBoundingClientRect().width,
+          shadow: style.boxShadow, color: style.color, outlineStyle: style.outlineStyle, outlineWidth: style.outlineWidth, outlineOffset: style.outlineOffset, outlineColor: style.outlineColor,
+        }
+      })
+      expect(state.proposedWidth).toBeCloseTo(state.plainWidth, 2)
+      expect(state).toMatchObject({
+        shadow: `${state.selected} 0px 0px 0px 2px inset`, color: state.fg3,
+        outlineStyle: 'dashed', outlineWidth: '1px', outlineOffset: '-1px', outlineColor: state.hairline,
+      })
     } finally { await page.close(); view.unmount() }
   }, 30_000)
 })

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
+import { PROPOSED_RADIUS } from '@orbit/shared/contracts/blocks'
 import type { OptionCardProps } from '@orbit/shared/contracts/flow'
 import { createOptionReasons, type ReportOptionReason } from '@orbit/shared/hooks'
 import { SMALL_PILL_VISIBLE_MIN } from '@orbit/shared/theme'
@@ -27,8 +28,8 @@ export function OptionGroup({ children }: Readonly<{ children: ReactNode }>) {
   )
 }
 
-/** A quick option. A press answers. Selection takes the `--primary` ring and focus takes the `--fg-1` ring. A wide option holds one line and ends a long label with an ellipsis; its accessible name keeps the full label. An option that waits for its own request keeps its label over the skeleton face. */
-export function OptionCard({ label, selected = false, disabled = false, disabledReason, loading = false, wide = false, onSelect, onHighlight }: Readonly<OptionCardProps>) {
+/** A quick option. A press answers. Selection takes the `--primary` ring and focus takes the `--fg-1` ring. A proposed option is Orbit's guess: it keeps its size and draws the dashed outline inside its own card, with the label in `--fg-3`. A wide option holds one line and ends a long label with an ellipsis; its accessible name keeps the full label. An option that waits for its own request keeps its label over the skeleton face. */
+export function OptionCard({ label, selected = false, disabled = false, disabledReason, loading = false, wide = false, proposed, onSelect, onHighlight }: Readonly<OptionCardProps>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const control = useRef<View>(null)
@@ -37,6 +38,7 @@ export function OptionCard({ label, selected = false, disabled = false, disabled
   const inGroup = useReportedReason(useContext(OptionReasonContext), reason)
   return (
     <View style={[styles.wrapper, wide ? styles.wide : null]}>
+      {proposed ? <Text accessible accessibilityLabel={proposed.label} style={styles.proposedLabel} testID="option-card-proposed-label">{proposed.label}</Text> : null}
       <MotionPressable
         ref={control}
         focusInset
@@ -52,7 +54,14 @@ export function OptionCard({ label, selected = false, disabled = false, disabled
         style={({ pressed }) => [styles.card, flowWide ? styles.cardCompact : null, { backgroundColor: pressed ? tokens.bgHover : tokens.bgCard }, disabled && !loading ? styles.disabled : null]}
       >
         {loading ? <SkeletonFace tokens={tokens} /> : null}
-        <Text style={[styles.label, { color: tokens.fg1 }]} numberOfLines={wide ? 1 : 2} ellipsizeMode="tail">{label}</Text>
+        {proposed ? <View
+          pointerEvents="none"
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          testID="option-card-proposed-outline"
+          style={[styles.proposedOutline, { borderColor: tokens.hairlineStrong }]}
+        /> : null}
+        <Text style={[styles.label, { color: proposed ? tokens.fg3 : tokens.fg1 }]} numberOfLines={wide ? 1 : 2} ellipsizeMode="tail">{label}</Text>
       </MotionPressable>
       {reason && !inGroup ? <Text style={[styles.reason, { color: tokens.fg3 }]}>{reason}</Text> : null}
     </View>
@@ -70,5 +79,7 @@ const styles = StyleSheet.create({
   cardCompact: { minHeight: SMALL_PILL_VISIBLE_MIN, paddingVertical: 8 },
   disabled: { opacity: 0.5 },
   label: { fontFamily: 'Geist_400Regular', fontSize: 17, lineHeight: 24, textAlign: 'center' },
+  proposedLabel: { position: 'absolute', width: 1, height: 1, overflow: 'hidden' },
+  proposedOutline: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: PROPOSED_RADIUS.block, borderStyle: 'dashed', borderWidth: 1 },
   reason: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16, textAlign: 'center' },
 })
