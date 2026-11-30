@@ -15,9 +15,9 @@ import { i18n } from '@/lib/i18n'
 vi.unmock('react-i18next')
 const renderer = require('react-test-renderer') as typeof import('react-test-renderer')
 const block = questionBlockSchema.parse({ ...questionBlockFixture, questions: questionBlockFixture.questions.filter(question => question.type === 'yesNo') })
-let tree: ReactTestRenderer
+let tree: ReactTestRenderer & { toJSON: () => unknown; unmount: () => void }
 const interaction = (overrides: Partial<BlockAnswerInteraction> = {}): BlockAnswerInteraction => ({ isOnline: true, isSending: false, atMessageLimit: false, allowance: 5, send: vi.fn(() => Promise.resolve({ ok: true as const })), close: vi.fn(() => Promise.resolve({ ok: true as const })), ...overrides })
-async function mount(props: Partial<QuestionBlockProps> = {}) { await renderer.act(() => { tree = renderer.create(<QuestionBlock block={block} interaction={interaction()} {...props} />) }) }
+async function mount(props: Partial<QuestionBlockProps> = {}) { await renderer.act(() => { tree = renderer.create(<QuestionBlock block={block} interaction={interaction()} {...props} />) as typeof tree }) }
 const iconButtons = () => tree.root.findAll(node => node.type === IconButton) as (ReactTestInstance & { props: ComponentProps<typeof IconButton> })[]
 const closeButton = (label = en.chat.question.close) => iconButtons().find(node => node.props.label === label)
 const text = () => JSON.stringify(tree.toJSON())
