@@ -16,7 +16,7 @@ Read the sources, never your memory of them:
 1. Every open `needs:owner` ticket: `gh issue list --repo thomasluizon/orbit-tickets --label needs:owner --state open --json number,title`.
 2. Every held pull request in `thomasluizon/orbit-ui-mobile`, `thomasluizon/orbit-api` and `thomasluizon/orbit-landing-page`. Read them with `gh pr list --repo <repository> --state open --limit 100 --json number,title,body,labels,comments`. A pull request is held when it has the `needs:owner` label. A pull request with no open ticket gets no label: it is held when its newest `<!-- orbit-drive:needs-owner -->` comment has no later `<!-- orbit-drive:owner-answer -->` comment from the repository owner.
 3. For each item, the newest `orbit-drive:needs-owner` comment (the question), the ticket body and every comment after it. With no open ticket, read the pull request body and its comments.
-4. Each comment marked `<!-- orbit-drive:owner-question -->` or `<!-- owner-review -->` that has no owner answer after it. An `owner-review` item asks him to confirm or change a decision taken while he slept; when he changes it, write the new decision into the ticket body as in section 4.
+4. Each comment marked `<!-- orbit-drive:owner-question -->` or `<!-- owner-review -->` that has no owner answer after it. An `owner-review` item asks him to confirm or change a decision that a run took for him; when he changes it, write the new decision into the ticket body as in section 4.
 5. Each open question of this session.
 
 A question you never wrote down cannot be answered. It blocks the driver and nobody knows.
@@ -25,7 +25,7 @@ A question you never wrote down cannot be answered. It blocks the driver and nob
 
 - **answered**: the answer, plus where it came from (a file and line, a ticket comment, a decision note, a primary source).
 - **decided**: the decision you made, plus the reason.
-- **asked**: it went to the owner (manual mode), or it was queued for him (`--auto` with sleep off).
+- **asked**: it went to the owner (manual mode), or it was queued for him (`--auto`).
 
 "I could probably work this out" is not a disposition. Produce the answer now, or ask.
 
@@ -65,10 +65,9 @@ What is left is really his: product, copy, pricing, positioning, brand, design d
 - Each question states the decision in product terms, what goes wrong if nobody decides, a recommendation first marked `(Recommended)`, and 2 to 4 real options.
 - Record each answer as in section 4.
 
-**`--auto` mode** (the driver, or `/sleep`) never calls `AskUserQuestion`. Read the sleep state: `cat "$(git rev-parse --git-common-dir)/orbit-drive/sleep.json"`. For a pull request with no open ticket, post each comment below on the pull request.
+**`--auto` mode** (the driver) never calls `AskUserQuestion` and reads no state file. For a pull request with no open ticket, post each comment below on the pull request.
 
-- Sleep on: decide each survivor with your recommendation and write it into the ticket body as in section 4, so the work goes on. Then comment it on the ticket, after the `<!-- orbit-drive:owner-answer -->` comment. Start that comment with `<!-- owner-review -->` and "Decided while the owner slept:". His next `/questions` asks him each one, so he confirms or changes it.
-- Sleep off: comment the question, its options and your recommendation on the ticket, starting with `<!-- orbit-drive:owner-question -->`. The driver reads only this marker form as a kind. Keep `needs:owner`. His next `/questions` asks it.
+Each survivor that is really the owner's gets a comment on the ticket with the question, its options and your recommendation. Start it with `<!-- orbit-drive:owner-question -->`. The driver reads only this marker form as a kind. Keep `needs:owner`. His next `/questions` asks it.
 
 ## 6. Then the manual steps only he can do
 
