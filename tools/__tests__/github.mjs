@@ -117,27 +117,46 @@ const adapterCases = async () => {
   const sinceIso = "2026-11-22T12:00:00Z"
   const emptyWeek = seams(() => JSON.stringify([{ number: 2700, createdAt: "2026-11-21T08:00:00Z", mergedAt: "2026-11-22T09:00:00Z" }]))
   same("lib/github.mjs: pullfrogWeek skips runs when no pull request merged at or after sinceIso", [await pullfrogWeek("ui", sinceIso, emptyWeek), emptyWeek.calls.map((call) => call.text)], [{ pulls: 0, minutes: 0 }, [`pr list --repo ${slug} --state merged --search merged:>=2026-11-22 --json number,createdAt,mergedAt --limit 1000`]])
-  const weekSeam = seams((args) => JSON.stringify(args[0] === "pr"
-    ? [
-      { number: 2729, createdAt: "2026-11-21T23:30:00Z", mergedAt: "2026-11-29T20:13:37Z" },
-      { number: 2732, createdAt: "2026-11-29T18:50:00Z", mergedAt: "2026-11-29T19:26:15Z" },
-      { number: 2700, createdAt: "2026-11-20T10:00:00Z", mergedAt: "2026-11-22T11:59:59Z" },
-    ]
-    : [
-      { databaseId: 1, createdAt: "2026-11-29T19:58:16Z", startedAt: "2026-11-29T19:58:16Z", updatedAt: "2026-11-29T20:04:46Z", displayTitle: "Respond to mention on #2729 [od0ry]" },
-      { databaseId: 2, createdAt: "2026-11-29T20:08:32Z", startedAt: "2026-11-29T20:08:32Z", updatedAt: "2026-11-29T20:12:02Z", displayTitle: "Respond to mention on #2729 [puqaj]" },
-      { databaseId: 3, createdAt: "2026-11-29T19:10:00Z", startedAt: "2026-11-29T19:10:00Z", updatedAt: "2026-11-29T19:15:00Z", displayTitle: "Respond to mention on #2732 [ab12c]" },
-      { databaseId: 4, createdAt: "2026-11-29T19:00:00Z", startedAt: "2026-11-29T19:00:00Z", updatedAt: "2026-11-29T19:20:00Z", displayTitle: "Respond to mention on #27290 [other]" },
-      { databaseId: 5, createdAt: "2026-11-22T10:00:00Z", startedAt: "2026-11-22T10:00:00Z", updatedAt: "2026-11-22T10:30:00Z", displayTitle: "Respond to mention on #2700 [oldpr]" },
-      { databaseId: 6, createdAt: "2026-11-29T19:11:00Z", startedAt: "0001-01-01T00:00:00Z", updatedAt: "2026-11-29T19:12:00Z", displayTitle: "Respond to mention on #2732 [queue]" },
-    ]))
-  same("lib/github.mjs: pullfrogWeek sums runner minutes of runs naming pull requests merged since sinceIso", [await pullfrogWeek("ui", sinceIso, weekSeam), weekSeam.calls.map((call) => call.text)], [
-    { pulls: 2, minutes: 15 },
-    [
-      `pr list --repo ${slug} --state merged --search merged:>=2026-11-22 --json number,createdAt,mergedAt --limit 1000`,
-      `run list --repo ${slug} --workflow pullfrog.yml --created >=2026-11-21 --json databaseId,createdAt,startedAt,updatedAt,displayTitle --limit 2000`,
-    ],
-  ])
+  const noiseRuns = (count, day, baseId) => Array.from({ length: count }, (_, index) => ({
+    databaseId: baseId + index, createdAt: `${day}T12:00:00Z`, startedAt: `${day}T12:00:00Z`, updatedAt: `${day}T12:01:00Z`, displayTitle: "Respond to mention on #9999 [other]",
+  }))
+  const allWeekRuns = [
+    { databaseId: 1, createdAt: "2026-11-18T19:00:00Z", startedAt: "2026-11-18T19:00:00Z", updatedAt: "2026-11-18T19:10:00Z", displayTitle: "Respond to mention on #2491 [early]" },
+    { databaseId: 2, createdAt: "2026-11-22T10:00:00Z", startedAt: "2026-11-22T10:00:00Z", updatedAt: "2026-11-22T10:30:00Z", displayTitle: "Respond to mention on #2700 [oldpr]" },
+    ...noiseRuns(600, "2026-11-25", 100),
+    ...noiseRuns(600, "2026-11-28", 1000),
+    { databaseId: 3, createdAt: "2026-11-29T19:00:00Z", startedAt: "2026-11-29T19:00:00Z", updatedAt: "2026-11-29T19:20:00Z", displayTitle: "Respond to mention on #24910 [prefix]" },
+    { databaseId: 4, createdAt: "2026-11-29T19:10:00Z", startedAt: "2026-11-29T19:10:00Z", updatedAt: "2026-11-29T19:15:00Z", displayTitle: "Respond to mention on #2732 [ab12c]" },
+    { databaseId: 5, createdAt: "2026-11-29T19:11:00Z", startedAt: "0001-01-01T00:00:00Z", updatedAt: "2026-11-29T19:12:00Z", displayTitle: "Respond to mention on #2732 [queue]" },
+    { databaseId: 6, createdAt: "2026-11-29T19:58:16Z", startedAt: "2026-11-29T19:58:16Z", updatedAt: "2026-11-29T20:04:46Z", displayTitle: "Respond to mention on #2491 [od0ry]" },
+    { databaseId: 7, createdAt: "2026-11-29T20:08:32Z", startedAt: "2026-11-29T20:08:32Z", updatedAt: "2026-11-29T20:12:02Z", displayTitle: "Respond to mention on #2491 [puqaj]" },
+  ]
+  const inCreatedSpec = (createdAt, spec) => {
+    const day = createdAt.slice(0, 10)
+    if (spec.startsWith(">=")) return day >= spec.slice(2)
+    const [from, to] = spec.split("..")
+    return day >= from && day <= to
+  }
+  const weekSeam = seams((args) => {
+    if (args[0] === "pr") {
+      return JSON.stringify([
+        { number: 2491, createdAt: "2026-11-18T10:00:00Z", mergedAt: "2026-11-29T20:13:37Z" },
+        { number: 2732, createdAt: "2026-11-29T18:50:00Z", mergedAt: "2026-11-29T19:26:15Z" },
+        { number: 2700, createdAt: "2026-11-20T10:00:00Z", mergedAt: "2026-11-22T11:59:59Z" },
+      ])
+    }
+    const spec = args[args.indexOf("--created") + 1]
+    return JSON.stringify([...allWeekRuns].filter((run) => inCreatedSpec(run.createdAt, spec)).sort((left, right) => right.createdAt.localeCompare(left.createdAt)).slice(0, 1000))
+  })
+  same("lib/github.mjs: pullfrogWeek reads consecutive windows past 1,000 total runs and sums every run naming a merged pull request", await pullfrogWeek("ui", sinceIso, weekSeam), { pulls: 2, minutes: 25 })
+  const cappedRunsSeam = seams((args) => JSON.stringify(args[0] === "pr"
+    ? [{ number: 2732, createdAt: "2026-11-29T18:50:00Z", mergedAt: "2026-11-29T19:26:15Z" }]
+    : noiseRuns(1000, "2026-11-29", 1)))
+  const cappedRunsError = await pullfrogWeek("ui", sinceIso, cappedRunsSeam).then(() => "resolved", (error) => error.message)
+  T("lib/github.mjs: pullfrogWeek throws when one run window hits GitHub's 1,000-run search cap", /1,?000/.test(cappedRunsError), cappedRunsError)
+  const cappedPullsSeam = seams(() => JSON.stringify(Array.from({ length: 1000 }, (_, index) => ({ number: index + 1, createdAt: "2026-11-29T18:00:00Z", mergedAt: "2026-11-29T19:00:00Z" }))))
+  const cappedPullsError = await pullfrogWeek("ui", sinceIso, cappedPullsSeam).then(() => "resolved", (error) => error.message)
+  T("lib/github.mjs: pullfrogWeek throws when the merged pull request search hits GitHub's 1,000-result cap", /1,?000/.test(cappedPullsError), cappedPullsError)
 }
 
 const FIX = "## Permanent fix\n\n"
