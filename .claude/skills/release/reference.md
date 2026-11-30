@@ -25,7 +25,7 @@ Facts for `/release`, `/android-release` and `/ios-release`. The skills own the 
 - A release of one platform alone needs a defect that only that platform has, and a `platform_only_reason`.
 - Production web and production API releases never run at the same time. Some codes live in a per-instance memory cache until a shared store replaces it.
 - A staging web release never runs while a production web release runs.
-- An API release with a migration takes a fresh Render export first. Each destructive operation gets its own current backup and drain proof.
+- The production job of `orbit-api` `release.yml` takes a fresh Render export before it deploys a migration. Each destructive operation gets its own current backup and drain proof in `.github/migration-contracts.json`.
 - Skip a web release when `git diff --name-only` since the served commit shows no `apps/web` or `packages/shared` file.
 - Staging off stops the train at that service. The owner fixes staging, or asks for `force_unstaged` on one hand dispatch.
 - A new value in a response enum breaks a client with a strict schema enum. Ship the accepting client first, or send the value only to clients that declare support.

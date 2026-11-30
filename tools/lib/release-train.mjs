@@ -26,7 +26,6 @@ const VERIFY_ATTEMPTS = 3
 const SHA = /^[a-f0-9]{40}$/
 const OWNER = "thomasluizon"
 const COMPARE_FILE_LIMIT = 300 // GitHub lists at most 300 files of a compare, so a list of this size is incomplete
-const MIGRATIONS_PATH = "src/Orbit.Infrastructure/Migrations/"
 const WEB_PATHS = [/^apps\/web\//, /^packages\/shared\//]
 const MOBILE_PATHS = [/^apps\/mobile\//, /^packages\/shared\//]
 /** The text of a release refusal for a missing green Tests or Guards run: `release.yml` and `android-release.yml` of the UI, and `release-admission.mjs` of orbit-api. */
@@ -114,14 +113,9 @@ const namesTerraform = (text) => text.split("\n").some((line) => /terraform/i.te
  */
 export const needsTerraformFirst = (entry) => namesTerraform(entry.text) && (!Array.isArray(entry.files) || touches(entry.files, API_RELEASE_PATHS))
 
-/** The reason that the API step needs the owner, or null. The driver cannot take a Render export, so a migration always holds. */
+/** The reason that the API step holds, or null: an unreleased API pull request with a Terraform step for a path that the release carries. */
 const apiHoldReason = async (plan, ports) => {
   if (plan.deployedSha === null) return null
-  const files = await ports.changedFiles("api", plan.deployedSha, plan.plannedSha)
-  if (files === null) return `the compare of the unreleased API commits lists ${COMPARE_FILE_LIMIT} files or more, so the driver cannot see a migration change`
-  if (files.some((file) => file.startsWith(MIGRATIONS_PATH))) {
-    if (!(await ports.takeRenderExport?.())) return "the unreleased API commits change a migration and the driver cannot take the fresh Render export"
-  }
   const steps = await ports.manualSteps("api", plan.commits ?? [])
   const terraform = steps.find(needsTerraformFirst)
   if (terraform) return `the unreleased API pull request #${terraform.number} lists a Terraform step under Manual steps and changes a path that the API release carries`

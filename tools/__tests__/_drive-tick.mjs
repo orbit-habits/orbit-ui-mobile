@@ -4014,12 +4014,12 @@ const sweepCases = async () => {
 const releaseCases = async () => {
   const SHA = (letter) => letter.repeat(40)
   const entry = (name, extra = {}) => ({ name, needsRelease: true, deployedSha: SHA("1"), plannedSha: SHA("a"), commits: [{ sha: SHA("a"), message: "change (#4)" }], ...(name === "android" ? { track: "open" } : { dispatchCommand: `gh workflow run release.yml --repo thomasluizon/orbit-${name === "web" ? "ui-mobile" : name === "api" ? "api" : "landing-page"} --ref main -f environment=production -f branch='main' -f sha=${SHA("a")}` }), ...extra })
-  const fakePorts = (events, { migration = false } = {}) => ({
+  const fakePorts = (events, { migration = false, terraform = false } = {}) => ({
     plan: async () => { events.push("plan"); return { services: [entry("api"), entry("web"), entry("landing"), entry("android")] } },
     wake: async () => { events.push("wake") },
     mainHead: async () => SHA("a"),
     changedFiles: async (service) => (service === "api" && migration ? ["src/Orbit.Infrastructure/Migrations/x.cs"] : ["apps/web/a.ts", "apps/mobile/b.ts"]),
-    manualSteps: async () => [],
+    manualSteps: async (service) => (service === "api" && terraform ? [{ number: 4, text: "- Run terraform apply", files: ["src/Orbit.Api/Program.cs"] }] : []),
     dispatch: async (args) => { events.push(`dispatch ${args.slice(2).join(" ")}`) },
     listRuns: async () => [],
   })
@@ -4049,7 +4049,12 @@ const releaseCases = async () => {
   await broken.run()
   T("drive: a release error is one log line and does not end the tick", broken.messages.some((line) => line.includes(" release error (plan failed)")), broken.messages.join("\n"))
 
-  const held = scenario({ releasePorts: fakePorts([], { migration: true }) })
+  const migratedEvents = []
+  const migrated = scenario({ releasePorts: fakePorts(migratedEvents, { migration: true }) })
+  await migrated.run()
+  same("drive: an API migration dispatches API staging and files no hold ticket", [migratedEvents.some((event) => event.startsWith("dispatch") && event.includes("orbit-api") && event.includes("environment=staging")), only(migrated.calls, "createTicket").length], [true, 0])
+
+  const held = scenario({ releasePorts: fakePorts([], { terraform: true }) })
   await held.run()
   const created = only(held.calls, "createTicket")
   same("drive: a held API step files one harness Bug ticket that names the step, with no needs:owner comment and no needs:owner label", [created.length, created[0]?.[1].labels, created[0]?.[1].body.includes("api-staging"), only(held.calls, "comment").length], [1, BUG_LABELS, true, 0])
