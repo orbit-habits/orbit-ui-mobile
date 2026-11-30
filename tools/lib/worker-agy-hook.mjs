@@ -3,15 +3,14 @@
  * (`toolCall.name`, `toolCall.args`, `cwd`, `conversationId`) and reads its decision as JSON on stdout. The adapter turns the input
  * into the shape that the `gh`, size and gate hooks read, runs their checks, and prints the `agy` decision.
  * The owner's own `agy` reads the same hooks file, so a process with no `ORBIT_WORKER_AGY` gets an allow at once.
- * The checks are the ones of a Codex worker (`codexHooksJson`): the `gh` hook on each shell command of a driver run, the size
- * hooks while `ORBIT_WORKER_WORKTREE` names a worktree, and the gate hook at the stop while `ORBIT_WORKER_RUN` names a launch.
- * The plain prefixes and the file rules of `WORKER_DENY` stand in for the rules file of a Codex home.
+ * It runs the `gh` hook on each shell command of a driver run. It runs the size hooks while `ORBIT_WORKER_WORKTREE` names a
+ * worktree, and the gate hook at the stop while `ORBIT_WORKER_RUN` names a launch. The plain prefixes and the file rules of
+ * `WORKER_DENY` refuse the denied commands and file writes.
  */
 
 import { appendFileSync, readFileSync, realpathSync } from "node:fs"
 import { pathToFileURL } from "node:url"
 
-import { plainPrefixes } from "./codex-runner.mjs"
 import { GEMINI_WORKER_MARK } from "./gemini-runner.mjs"
 import { WORKER_DENY } from "./worker.mjs"
 import { gate } from "./worker-gate-hook.mjs"
@@ -24,6 +23,12 @@ const FILE_TOOLS = Object.freeze({ write_to_file: "Write", replace_file_content:
 const ALLOW = Object.freeze({ decision: "allow" })
 const EVENTS = new Set(["PreToolUse", "PostToolUse", "Stop"])
 const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/
+
+/** The plain command prefixes of a deny list of `Bash(<words> *)` patterns: lower-case words only, so a flag, a variable or a wildcard inside the prefix drops the rule. */
+export const plainPrefixes = (denyPatterns) => denyPatterns.flatMap((pattern) => {
+  const prefix = /^Bash\((.*?)[ ]?\*?\)$/.exec(pattern)?.[1]
+  return prefix !== undefined && /^[a-z]+( [a-z]+)*$/.test(prefix) ? [prefix.split(" ")] : []
+})
 
 /** The file suffixes that `WORKER_DENY` keeps out of reach of an edit: `Edit(**\/<suffix>)` and `Write(**\/<suffix>)`. */
 const DENIED_FILES = [...new Set(WORKER_DENY.flatMap((pattern) => /^(?:Edit|Write)\(\*\*\/(.+)\)$/.exec(pattern)?.[1] ?? []))]
