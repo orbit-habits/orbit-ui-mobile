@@ -244,26 +244,28 @@ interface SmallFaceProps {
   readonly reading: boolean
 }
 
+// WHY: Reanimated keeps the last native props of a detached animatedProps bag, so every moving path keeps its bag and the clock at 0 draws the rest face: https://github.com/software-mansion/react-native-reanimated/blob/4.7.1/packages/react-native-reanimated/src/createAnimatedComponent/AnimatedComponent.native.tsx
 function SmallFace({ size, palette, clipId, time, reading }: Readonly<SmallFaceProps>) {
   const face = ORBIT_SMALL_FACES[size]
+  const [hasRead, setHasRead] = useState(reading)
+  if (reading && !hasRead) setHasRead(true)
   const motion = useDerivedValue(() => orbitSmallFaceMatrices(time.value, size, mascotMotion))
-  const ring = useAnimatedProps(() => ({ matrix: [...motion.value.ring] }))
+  const ring: AnimatedPropsOf = useAnimatedProps(() => ({ matrix: [...motion.value.ring] }))
   const moonBehind = useAnimatedProps(() => ({ matrix: [...motion.value.moon], opacity: motion.value.moonFront ? 0 : 1 }))
   const moonAhead = useAnimatedProps(() => ({ matrix: [...motion.value.moon], opacity: motion.value.moonFront ? 1 : 0 }))
-  const eyes = useAnimatedProps(() => ({ matrix: [...motion.value.eyes] }))
-  const live = (props: AnimatedPropsOf) => (reading ? props : undefined)
+  const eyes: AnimatedPropsOf = useAnimatedProps(() => ({ matrix: [...motion.value.eyes] }))
   return (
     <>
-      <AnimatedPath d={face.ringBack} fill="currentColor" animatedProps={live(ring)} />
-      {reading ? <AnimatedPath d={face.moon} fill={palette.moon} opacity={0} data-part="moon" animatedProps={moonBehind} /> : null}
-      <Planet viewBox={face.viewBox} outline={face.ringOutline} outlineProps={live(ring)} clipId={clipId}>
+      <AnimatedPath d={face.ringBack} fill="currentColor" animatedProps={ring} />
+      {hasRead ? <AnimatedPath d={face.moon} fill={palette.moon} opacity={0} data-part="moon" animatedProps={moonBehind} /> : null}
+      <Planet viewBox={face.viewBox} outline={face.ringOutline} outlineProps={ring} clipId={clipId}>
         <Path d={face.planet} fill="currentColor" />
         {face.eyes.map((eye) => (
-          <AnimatedPath key={eye} d={eye} fill={palette.eye} data-part="eye" animatedProps={live(eyes)} />
+          <AnimatedPath key={eye} d={eye} fill={palette.eye} data-part="eye" animatedProps={eyes} />
         ))}
       </Planet>
-      <AnimatedPath d={face.ringFront} fill="currentColor" animatedProps={live(ring)} />
-      <AnimatedPath d={face.moon} fill={palette.moon} data-part="moon" animatedProps={live(moonAhead)} />
+      <AnimatedPath d={face.ringFront} fill="currentColor" animatedProps={ring} />
+      <AnimatedPath d={face.moon} fill={palette.moon} data-part="moon" animatedProps={moonAhead} />
     </>
   )
 }
