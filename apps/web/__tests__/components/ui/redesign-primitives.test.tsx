@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { Columns } from '@/components/ui/columns'
@@ -48,7 +48,11 @@ describe('redesign primitives on web', () => {
     expect(container.querySelector('circle:first-child')).toHaveAttribute('stroke', 'var(--track-empty)')
     expect(progressCircle()).toHaveAttribute('visibility', 'hidden')
     expect(Number(progressCircle()?.getAttribute('stroke-dashoffset'))).toBeCloseTo(circumference)
-    await waitFor(() => expect(progressCircle()).toHaveClass('transition-[stroke-dashoffset]'))
+    expect(progressCircle()).not.toHaveClass('transition-[stroke-dashoffset]')
+    await act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)) })
+    expect(progressCircle()).not.toHaveClass('transition-[stroke-dashoffset]')
+    await act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)) })
+    expect(progressCircle()).toHaveClass('transition-[stroke-dashoffset]')
 
     rerender(<ProgressRing value={40} label="Progress" />)
     expect(progressCircle()).not.toHaveAttribute('visibility', 'hidden')

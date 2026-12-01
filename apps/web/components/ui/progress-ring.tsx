@@ -22,7 +22,9 @@ export function ProgressRing({ value = 0, size = 64, label, sweepDuration = 'bas
   useEffect(() => {
     const circle = sweep.current
     if (circumference === 0 || !circle) return
-    const frame = requestAnimationFrame(() => circle.setAttribute('class', sweepClass))
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => circle.setAttribute('class', sweepClass))
+    })
     return () => cancelAnimationFrame(frame)
   }, [circumference, sweepClass])
 
