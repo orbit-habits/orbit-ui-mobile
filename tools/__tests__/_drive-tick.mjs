@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { accountFrom, accountOfHome, allowOverLimit, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, runnerCheck, createMemory, guardStart, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, pushOutputs, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
+import { accountFrom, accountOfHome, allowOverLimit, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, runnerCheck, createMemory, guardStart, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, pushOutputs, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { bodyFindings, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
@@ -255,6 +255,25 @@ const admissionCases = async () => {
   same("drive: rank puts the head of the longest chain before the lowest number", rankTickets([ticket(5), ticket(9), ticket(10, { blockedBy: [blocker(9)] }), ticket(11, { blockedBy: [blocker(10)] })]).map((entry) => entry.number), [9, 10, 5, 11])
   same("drive: rank breaks a tie on the lowest number", rankTickets([ticket(9), ticket(4), ticket(6)]).map((entry) => entry.number), [4, 6, 9])
   same("drive: rank puts a launch ticket before a Bug ticket, a longer chain and a lower number", rankTickets([ticket(1, { labels: ["repo:ui", "Bug"] }), ticket(2), ticket(3, { blockedBy: [blocker(2)] }), ticket(40, { labels: ["repo:ui", "Improvement", "launch"] }), ticket(41, { labels: ["repo:ui", "Bug", "launch"] })]).map((entry) => entry.number), [41, 40, 1, 2, 3])
+
+  const LAUNCH = ["repo:ui", "Improvement", "launch"]
+  const chainText = (...numbers) => numbers.map((number) => `#${number}`).join(" -> ")
+  same("drive: rank puts the open blockers of a launch ticket, through other tickets, before a Bug ticket and a longer chain", rankTickets([ticket(1, { labels: ["repo:ui", "Bug"] }), ticket(2), ticket(3, { blockedBy: [blocker(2)] }), ticket(40, { labels: LAUNCH, blockedBy: [blocker(50)] }), ticket(50, { blockedBy: [blocker(51)] }), ticket(51)]).map((entry) => entry.number), [40, 51, 50, 1, 2, 3])
+  same("drive: rank leaves a parked blocker of a launch ticket and a closed blocker in the normal order", rankTickets([ticket(1, { labels: ["repo:ui", "Bug"] }), ticket(60, { labels: ["repo:ui", "parked"] }), ticket(61), ticket(40, { labels: LAUNCH, blockedBy: [blocker(60), blocker(61, false)] })]).map((entry) => entry.number), [40, 1, 60, 61])
+  same("drive: launchBlocked names the chain to a parked ticket", launchBlocked([ticket(40, { labels: LAUNCH, blockedBy: [blocker(50)] }), ticket(50, { blockedBy: [blocker(60)] }), ticket(60, { labels: ["repo:ui", "parked"] })]), [{ ticket: 40, reason: "waits on a parked ticket", chain: [40, 50, 60] }])
+  same("drive: launchBlocked reads a parked label that only the blocker carries", launchBlocked([ticket(40, { labels: LAUNCH, blockedBy: [blocker(60, true, ["parked"])] })]), [{ ticket: 40, reason: "waits on a parked ticket", chain: [40, 60] }])
+  same("drive: launchBlocked names the chain to the launch ticket", launchBlocked([ticket(40, { labels: LAUNCH, blockedBy: [blocker(50)] }), ticket(50, { blockedBy: [blocker(70)] }), ticket(70, { labels: [...LAUNCH, "owner-work"] })], 70), [{ ticket: 40, reason: "waits on the launch ticket", chain: [40, 50, 70] }])
+  same("drive: launchBlocked names the cycle of a launch ticket", launchBlocked([ticket(70, { labels: LAUNCH, blockedBy: [blocker(71)] }), ticket(71, { blockedBy: [blocker(70)] })], 70), [{ ticket: 70, reason: "is in a cycle", chain: [70, 71, 70] }])
+  same("drive: launchBlocked names a parked launch ticket", launchBlocked([ticket(40, { labels: [...LAUNCH, "parked"] })]), [{ ticket: 40, reason: "is parked", chain: [40] }])
+  same("drive: launchBlocked names no ticket of a clean chain, a closed blocker or a ticket with no launch label", launchBlocked([ticket(40, { labels: LAUNCH, blockedBy: [blocker(50), blocker(60, false)] }), ticket(50), ticket(80, { blockedBy: [blocker(90)] }), ticket(90, { labels: ["repo:ui", "parked"] })], 70), [])
+  const faulty = scenario({ tickets: [ticket(40, { labels: LAUNCH, blockedBy: [blocker(60, true, ["parked"])] }), ticket(60, { labels: ["repo:ui", "parked"] })] })
+  await faulty.run()
+  await faulty.run()
+  same("drive: a launch ticket that waits on a parked ticket is logged once as launch-blocked with its chain", faulty.messages.filter((line) => line.includes("launch-blocked")).map((line) => line.slice(line.indexOf("ticket#"))), [`ticket#40 launch-blocked (waits on a parked ticket: ${chainText(40, 60)})`])
+  const onLaunch = scenario({ tickets: [ticket(40, { labels: LAUNCH, blockedBy: [blocker(70)] }), ticket(70, { labels: [...LAUNCH, "owner-work"] })] })
+  onLaunch.env.config.launchTicket = 70
+  await onLaunch.run()
+  same("drive: the store-launch ticket of the config makes a launch ticket that waits on it a launch-blocked fault", onLaunch.messages.filter((line) => line.includes("launch-blocked")).map((line) => line.slice(line.indexOf("ticket#"))), [`ticket#40 launch-blocked (waits on the launch ticket: ${chainText(40, 70)})`])
 
   const notice = scenario({ tickets: [ticket(40, { labels: ["repo:ui", "owner-work"], blockedBy: [blocker(5, false)] })] })
   await notice.run()
