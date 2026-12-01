@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
-import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, bestApproachOf, checkTicket, classOf, createTicket, editLabels, everyPlaceOf, gateSealHolds, launchLabelProblem, lockReport, measureOf, mergeBar, pathLockOf, permanentFixOf, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, writeProtectionChecks } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, createTicket, editLabels, everyPlaceOf, gateSealHolds, launchLabelProblem, lockReport, measureOf, mergeBar, pathLockOf, permanentFixOf, priorityLabelProblem, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -226,7 +226,7 @@ const ticketCases = async () => {
   check("refuses a repeat whose own none reason holds the earlier path", bugTicket(bug(`${FIX}none: see eslint-rules/label-fit.cjs`)), earlier, 1)
 
   const driver = `Problem\n\nFiled by: driver${SECTIONS}`
-  for (const label of ["design-system", "gate", "flag:approved"]) check(`refuses a driver ticket with ${label}`, bugTicket(driver, ["Improvement", label]), [], 1)
+  for (const label of ["design-system", "gate", "flag:approved", "priority:first"]) check(`refuses a driver ticket with ${label}`, bugTicket(driver, ["Improvement", label]), [], 1)
   check("accepts a driver ticket with no lock label", bugTicket(driver, ["Improvement"]), [], 0)
   check("accepts a lock label on an owner ticket", bugTicket(`Problem${SECTIONS}`, ["Improvement", "gate"]), [], 0)
 
@@ -357,6 +357,15 @@ const launchCases = async () => {
   same("lib/github.mjs: createTicket and editLabels refuse the launch label without stopsUse before any GitHub call", [refusals, calls.length], [[true, true, true], 0])
   const pullLabel = await editLabels("ui", 5, { add: ["launch"] }, { ...seams, config: { ...seams.config, repos: { ui: "/repo/orbit-ui-mobile" } } }).then(() => "edited", (error) => /needs stopsUse/.test(error.message))
   same("lib/github.mjs: the launch guard covers the tickets repository and not the label of a pull request", pullLabel, false)
+  same("lib/github.mjs: the priority label name is priority:first", PRIORITY_LABEL, "priority:first")
+  same("lib/github.mjs: priorityLabelProblem refuses priority:first and allows other labels", [priorityLabelProblem(["repo:ui", "priority:first"]) !== null, priorityLabelProblem(["repo:ui", "launch"])], [true, null])
+  const priorityRefusals = []
+  for (const attempt of [
+    () => createTicket({ title: "Urgent", body: "Body", labels: ["repo:ui", "priority:first"] }, seams),
+    () => createTicket({ title: "Urgent", body: "Body", labels: ["repo:ui", "launch", "priority:first"], stopsUse: true }, seams),
+    () => editLabels("tickets", 5, { add: ["priority:first"] }, seams),
+  ]) priorityRefusals.push(await attempt().then(() => "created", (error) => /owner label/.test(error.message)))
+  same("lib/github.mjs: createTicket and editLabels refuse priority:first before any GitHub call", priorityRefusals, [true, true, true])
 }
 
 export const cases = async () => {

@@ -54,10 +54,16 @@ export const OWNER_FIX_FAILURES = new Set(["permanent-fix-missing", "permanent-f
 export const REMAINING_NONE = /^Remaining: none\s*$/m
 
 const BUG_LABEL = "Bug"
-/** The labels of the owner that unlock a locked path or a feature flag. A ticket that the driver filed never carries one. */
-const LOCK_LABELS = ["design-system", "gate", "flag:approved"]
+/** The labels of the owner that unlock a locked path, a feature flag or first priority. A ticket that the driver filed never carries one. */
+const LOCK_LABELS = ["design-system", "gate", "flag:approved", "priority:first"]
+/** The owner label that puts a ticket ahead of every other ticket, including other launch tickets. */
+export const PRIORITY_LABEL = "priority:first"
 /** The label that puts a ticket in the launch pack. The launch waits on every open ticket that holds it. */
 export const LAUNCH_LABEL = "launch"
+
+/** Why `labels` may not hold `priority:first`, or null. Only the owner sets first priority. */
+export const priorityLabelProblem = (labels) =>
+  labels.includes(PRIORITY_LABEL) ? `The \`${PRIORITY_LABEL}\` label is an owner label: only the owner sets first priority` : null
 
 /**
  * Why `labels` may not hold the `launch` label, or null. The driver and the ticket tools add it only for a ticket that stops a
@@ -1078,8 +1084,8 @@ const listLabels = async (api, repositoryKey) => {
 /** Adds and removes labels on a pull request or a ticket; an unknown label is refused before any change. */
 export const editLabels = async (repositoryKey, number, { add = [], remove = [], stopsUse = false } = {}, seams = {}) => {
   const api = bind(seams)
-  const launchProblem = repositoryKey === "tickets" ? launchLabelProblem(add, stopsUse) : null
-  if (launchProblem !== null) throw new Error(launchProblem)
+  const labelProblem = repositoryKey === "tickets" ? priorityLabelProblem(add) ?? launchLabelProblem(add, stopsUse) : null
+  if (labelProblem !== null) throw new Error(labelProblem)
   const wanted = [...new Set([...add, ...remove])]
   if (wanted.length === 0) throw new Error("editLabels needs at least one label to add or remove")
   const available = await listLabels(api, repositoryKey)
@@ -1144,8 +1150,8 @@ export const createTicket = async ({ title, body, labels, milestone = null, stat
   nonEmpty(title, "Ticket title")
   nonEmpty(body, "Ticket body")
   if (!Array.isArray(labels) || labels.length === 0) throw new Error("Ticket labels must be a non-empty array")
-  const launchProblem = launchLabelProblem(labels, stopsUse)
-  if (launchProblem !== null) throw new Error(launchProblem)
+  const labelProblem = priorityLabelProblem(labels) ?? launchLabelProblem(labels, stopsUse)
+  if (labelProblem !== null) throw new Error(labelProblem)
   if (status === "Done" || tickets.statusOptions[status] === undefined) throw new Error(`A new ticket cannot start at ${JSON.stringify(status)}`)
   const available = await listLabels(api, "tickets")
   const missing = [...new Set(labels)].filter((label) => !available.includes(label))
