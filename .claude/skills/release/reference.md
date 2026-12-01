@@ -70,6 +70,7 @@ Facts for `/release`, `/android-release` and `/ios-release`. The skills own the 
 - The refusal "GitHub comparison ... diverged or omitted commits" can be transient. Rerun the plan once.
 - Staging stays on the Render free plan. Free web services sleep after 15 minutes. A waking staging API answers 429. A pinger keeps it awake from 08:00 to 24:00 Sao Paulo time.
 - Free Postgres expires 30 days after creation, has no backups and allows one per workspace. At expiry, create a free one and reseed it.
+- The production entry of `apps/web/public/.well-known/assetlinks.json` holds the SHA-256 of the Play app signing key (Play Console, App signing), never the upload key. Compare the two after a key change and fix a mismatch in the same pull request.
 - Configure an external service from its current documentation, never from memory. Pick the current option over a legacy one.
 - Keep the repositories public. Hosted CI is free only for public repositories, and CodeQL covers only open source code. Never commit Terraform state or a secret.
 
