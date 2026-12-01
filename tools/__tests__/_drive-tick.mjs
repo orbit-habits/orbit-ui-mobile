@@ -4296,6 +4296,62 @@ const noticeCases = async () => {
     commentsOf(queuedLock.scene.calls, 2416).filter((text) => text.startsWith(marked("needs-owner", ""))).length,
   ], [true, 0])
 
+  const olderWorkerScene = (workerDecision, lockDecision = null) => {
+    const workerAt = "2026-11-30T22:20:00Z"
+    const workerText = "fix/ticket-2416: NEEDS_DECISION: Raise the price?"
+    const workerReport = reportOf(workerText, workerAt)
+    const workerId = questionId(2416, workerReport.hash, workerAt)
+    const lockId = questionId(2416, lockHash, lockAt)
+    const board = [ticket(lockTicket, {
+      title: "Start no build for a ticket that only waits on a release or a scheduled run",
+      body: "Class: remaining-wait-on-run-is-buildable\n\n## Permanent fix\n\n`tools/__tests__/_drive-tick.mjs`\n",
+      labels: ["Bug", "repo:ui", "parity:no", "harness", OWNER_LABEL],
+      comments: [
+        { id: "IC_w", url: "https://example.test/IC_w", author: "thomasluizon", body: marked("needs-owner", workerText), createdAt: workerAt, kind: "needs-owner" },
+        { id: "IC_lock", url: "https://example.test/IC_lock", author: "thomasluizon", body: marked("needs-owner", lockText), createdAt: lockAt, kind: "needs-owner" },
+      ],
+    })]
+    const scene = scenario({
+      tickets: board,
+      gitRoutes: [["show origin/main:tools/drive.mjs", 'import "./lib/order.mjs"\n'], ["show origin/main:tools/lib/order.mjs", "export const x = 1\n"]],
+      pulls: { ui: [pull(2770, { tracks: lockTicket, headRef: `fix/ticket-${lockTicket}`, body: `Tracks ${REPOSITORY}#${lockTicket}\n\nRemaining: none`, files: lockFiles, checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })] },
+    })
+    scene.env.now = () => Date.parse("2026-11-30T22:37:21Z")
+    keepWrites(scene, board)
+    writeFileSync(join(scene.env.stateDir, "notices.json"), `${JSON.stringify({
+      sent: [],
+      pending: [],
+      asked: [
+        { id: workerId, hash: workerReport.hash, ticket: 2416, at: workerAt, question: workerReport.question, step: null },
+        { id: lockId, hash: lockHash, ticket: 2416, at: lockAt, question: reportOf(lockText, lockAt).question, step: null, lock: reportOf(lockText, lockAt).lock },
+      ],
+    })}\n`)
+    scene.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id: workerId, decision: workerDecision, note: null, via: "ecliptic" })
+    if (lockDecision !== null) scene.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id: lockId, decision: lockDecision, note: null, via: "ecliptic" })
+    return { scene, board }
+  }
+  const olderSim = olderWorkerScene("yes")
+  await olderSim.scene.run()
+  same("drive: a Sim decision on an older worker question adds no gate label and merges nothing", [
+    olderSim.board[0].labels.includes("gate"),
+    only(olderSim.scene.calls, "merge").length,
+  ], [false, 0])
+
+  const olderNao = olderWorkerScene("no")
+  await olderNao.scene.run()
+  same("drive: a Não decision on an older worker question adds no gate label and parks nothing", [
+    olderNao.board[0].labels.includes("gate"),
+    only(olderNao.scene.calls, "editLabels").some((entry) => entry[1] === "ui" && entry[2] === 2770 && entry[3].add?.includes("parked")),
+  ], [false, false])
+
+  const olderNaoLockSim = olderWorkerScene("no", "yes")
+  await olderNaoLockSim.scene.run()
+  same("drive: a Não on an older worker question and a Sim on the newer lock question adds gate, parks nothing and merges", [
+    olderNaoLockSim.board[0].labels.includes("gate"),
+    only(olderNaoLockSim.scene.calls, "editLabels").some((entry) => entry[1] === "ui" && entry[2] === 2770 && entry[3].add?.includes("parked")),
+    only(olderNaoLockSim.scene.calls, "merge").map((entry) => [entry[1], entry[2]]),
+  ], [true, false, [["ui", 2770]]])
+
   const naoLock = lockScene("no")
   await naoLock.scene.run()
   const requestsAfterFirst = lines(naoLock.scene, "request").length

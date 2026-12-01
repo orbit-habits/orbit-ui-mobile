@@ -681,12 +681,14 @@ const decisionLine = (asked, { decision, note }, day) => {
   return `- ${day}: Decided in Ecliptic: ${word}${note === null ? "" : ` (${note})`}. ${asked.question === null ? "Step" : "Question"}: ${oneLine(subject)}`
 }
 
-const unansweredLock = (env, ticket) => {
+const unansweredLock = (env, ticket, answeredAt) => {
+  const at = Date.parse(answeredAt)
+  if (!Number.isFinite(at)) return null
   const decidedAt = ownerDecisionAt(env, ticket)
   const newest = ticket.comments
     .filter((entry) => entry.kind === "needs-owner" && Date.parse(entry.createdAt) > decidedAt)
     .reduce((best, entry) => (best === null || Date.parse(entry.createdAt) >= Date.parse(best.createdAt) ? entry : best), null)
-  return newest === null ? null : lockOf(bodyAfterMarker(newest))
+  return newest !== null && Date.parse(newest.createdAt) < at ? lockOf(bodyAfterMarker(newest)) : null
 }
 
 const declinedLockReason = (lock) => `the owner declined the ${lock.labels.map((label) => `\`${label}\``).join(" and ")} ${lock.labels.length === 1 ? "label" : "labels"} for ${lock.item}`
@@ -704,7 +706,7 @@ const lockDeclined = (env, ticket, reason) => {
 
 /** Writes the owner's decision the way `/questions` writes an answer, and keeps this tick's copy of the ticket in step with it. */
 const applyAnswer = async (env, ticket, waiting, answer, states = []) => {
-  const lock = waiting.lock ?? lockOf(waiting.step ?? waiting.question ?? "") ?? unansweredLock(env, ticket)
+  const lock = waiting.lock ?? lockOf(waiting.step ?? waiting.question ?? "") ?? unansweredLock(env, ticket, waiting.at)
   const state = lock !== null && answer.decision === "no" ? states.find((entry) => entry.repositoryKey === lock.repoKey) : null
   if (lock !== null && answer.decision === "no" && state === undefined) throw new Error(`the ${lock.repoKey} repository could not be read`)
   if (lock !== null && answer.decision === "yes") {
