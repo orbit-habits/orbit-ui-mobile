@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ProgressRingProps } from '@orbit/shared/contracts/display'
 
 /** A circular progress sweep over a neutral track. */
@@ -10,18 +10,23 @@ export function ProgressRing({ value = 0, size = 64, label, sweepDuration = 'bas
   const strokeWidth = Math.max(2, size / 16)
   const radius = (size - strokeWidth) / 2
   const [circumference, setCircumference] = useState(0)
-  const [canAnimate, setCanAnimate] = useState(false)
+  const sweep = useRef<SVGCircleElement | null>(null)
+  const sweepClass = `transition-[stroke-dashoffset] ${sweepDuration === 'slow' ? 'duration-[var(--dur-slow)]' : 'duration-[var(--dur-base)]'} ease-[var(--ease-standard)] motion-reduce:transition-none`
   const measure = useCallback((circle: SVGCircleElement | null) => {
+    sweep.current = circle
     if (!circle) return
-    setCanAnimate(false)
+    circle.removeAttribute('class')
     setCircumference(circle.getTotalLength())
   }, [])
 
   useEffect(() => {
-    if (circumference === 0) return
-    const frame = requestAnimationFrame(() => setCanAnimate(true))
+    const circle = sweep.current
+    if (circumference === 0 || !circle) return
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => circle.setAttribute('class', sweepClass))
+    })
     return () => cancelAnimationFrame(frame)
-  }, [circumference])
+  }, [circumference, sweepClass])
 
   return (
     <svg
@@ -40,9 +45,6 @@ export function ProgressRing({ value = 0, size = 64, label, sweepDuration = 'bas
         ref={measure}
         key={size}
         data-sweep-duration={sweepDuration}
-        className={canAnimate
-          ? `transition-[stroke-dashoffset] ${sweepDuration === 'slow' ? 'duration-[var(--dur-slow)]' : 'duration-[var(--dur-base)]'} ease-[var(--ease-standard)] motion-reduce:transition-none`
-          : undefined}
         visibility={circumference > 0 && clamped > 0 ? undefined : 'hidden'}
         cx={size / 2}
         cy={size / 2}

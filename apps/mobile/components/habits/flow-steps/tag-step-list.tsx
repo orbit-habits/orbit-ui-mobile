@@ -29,6 +29,7 @@ function useAppliedQuery(query: string) {
   const [applied, setApplied] = useState(query)
   useEffect(() => {
     if (applied === query) return
+    // eslint-disable-next-line local/no-state-in-animation-frame -- One render per query change, not per frame: the frame drops row exits before the filter.
     const frame = requestAnimationFrame(() => setApplied(query))
     return () => cancelAnimationFrame(frame)
   }, [applied, query])

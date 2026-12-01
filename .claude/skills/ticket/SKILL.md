@@ -108,6 +108,7 @@ Each part names its files, its cascade edits and its checks. Add a `Paths:` line
 ## Commands
 
 - Create: `node tools/create-ticket.mjs --title "<t>" --body-file <file> --label "<label>" [--label ...] [--blocked-by "#<N>"]`
+- The `launch` label puts a ticket in the launch pack. Add `--label launch --stops-use` only when the ticket stops a person from using the app. For any other ticket, add no `launch` label.
 - Add a part: `gh issue comment <N> --repo thomasluizon/orbit-tickets --body-file <file>`
 - Fix a body: `gh issue edit <N> --repo thomasluizon/orbit-tickets --body-file <file>`
 
