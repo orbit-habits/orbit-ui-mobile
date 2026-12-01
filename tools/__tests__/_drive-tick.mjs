@@ -4317,6 +4317,7 @@ const noticeCases = async () => {
       tickets: board,
       gitRoutes: [["show origin/main:tools/drive.mjs", 'import "./lib/order.mjs"\n'], ["show origin/main:tools/lib/order.mjs", "export const x = 1\n"]],
       pulls: { ui: [pull(2770, { tracks: lockTicket, headRef: `fix/ticket-${lockTicket}`, body: `Tracks ${REPOSITORY}#${lockTicket}\n\nRemaining: none`, files: lockFiles, checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })] },
+      gateReview: null,
     })
     scene.env.now = () => Date.parse("2026-11-30T22:37:21Z")
     keepWrites(scene, board)
