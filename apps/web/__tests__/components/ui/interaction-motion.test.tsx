@@ -56,7 +56,7 @@ describe('interaction motion', () => {
     const css = postcss.parse(readFileSync('app/globals.css', 'utf8'))
     const pressDeclarations: [string, string, string[]][] = []
     css.walkRules((rule) => {
-      if (!rule.selectors.includes('.icon-btn:active')) return
+      if (!rule.selectors.some((selector) => ['.icon-btn:active', '.icon-btn:not(:disabled, [aria-disabled="true"]):active'].includes(selector))) return
       rule.walkDecls((declaration) => { pressDeclarations.push([declaration.prop, declaration.value, mediaConditions(declaration)]) })
     })
     expect(pressDeclarations).toEqual([

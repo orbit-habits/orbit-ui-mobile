@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { SPACING, TOUCH_TARGET_MIN, typeRoles } from '@orbit/shared/theme'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
 import { MotionPressable as Pressable } from '@/components/ui/motion-pressable'
 import { createTokensV2, radius, tintFromPrimary } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -16,8 +16,22 @@ interface ChipProps {
   whole?: boolean
 }
 
+const CHIP_GAP = 8
+
+function useWholeLayout(whole: boolean, hasLeading: boolean) {
+  const [labelWidth, setLabelWidth] = useState<number>()
+  const [leadingWidth, setLeadingWidth] = useState(0)
+  const minWidth = labelWidth === undefined ? undefined : Math.max(TOUCH_TARGET_MIN, SPACING.s16 * 2 + Math.ceil(labelWidth) + (hasLeading ? leadingWidth + CHIP_GAP : 0))
+  return {
+    style: whole ? [styles.whole, minWidth === undefined ? null : { minWidth }] : null,
+    onLabelLayout: (event: LayoutChangeEvent) => setLabelWidth(event.nativeEvent.layout.width),
+    onLeadingLayout: whole ? (event: LayoutChangeEvent) => setLeadingWidth(event.nativeEvent.layout.width) : undefined,
+  }
+}
+
 /** Kit pill chip: bg-elev well with a hairline ring; active fills selection-bg
- *  with a primary ring and primary text. */
+ *  with a primary ring and primary text. A whole chip measures its label on one line in a hidden absolute copy,
+ *  because Yoga limits an in-flow label to the container width. Its minimum width then holds that label, as web `w-max` does. */
 export function Chip({
   children,
   active = false,
@@ -31,6 +45,8 @@ export function Chip({
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const isPeriod = variant === 'period'
+  const labelStyle = [styles.label, isPeriod ? styles.periodLabel : null, { color: active ? tokens.fg1 : tokens.fg2 }]
+  const wholeLayout = useWholeLayout(whole, Boolean(leading))
 
   return (
     <Pressable
@@ -50,7 +66,7 @@ export function Chip({
         const pressedBackground = showPressed ? tokens.bgHover : restingBackground
         return [
           styles.chip,
-          whole ? styles.whole : null,
+          wholeLayout.style,
           {
             backgroundColor: active ? showPressed ? tokens.bgHover : selectedBackground : pressedBackground,
           },
@@ -58,13 +74,21 @@ export function Chip({
         ]
       }}
     >
-      {leading ? <View style={styles.leading}>{leading}</View> : null}
-      <Text
-        style={[styles.label, isPeriod ? styles.periodLabel : null, { color: active ? tokens.fg1 : tokens.fg2 }]}
-        numberOfLines={whole ? undefined : 1}
-      >
+      {leading ? <View style={styles.leading} onLayout={wholeLayout.onLeadingLayout}>{leading}</View> : null}
+      <Text style={labelStyle} numberOfLines={whole ? undefined : 1}>
         {children}
       </Text>
+      {whole ? (
+        <Text
+          style={[labelStyle, styles.wholeSizer]}
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          onLayout={wholeLayout.onLabelLayout}
+        >
+          {children}
+        </Text>
+      ) : null}
     </Pressable>
   )
 }
@@ -79,13 +103,17 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: CHIP_GAP,
   },
   whole: {
     flexShrink: 0,
   },
   disabled: {
     opacity: 0.5,
+  },
+  wholeSizer: {
+    position: 'absolute',
+    opacity: 0,
   },
   leading: {
     flexDirection: 'row',

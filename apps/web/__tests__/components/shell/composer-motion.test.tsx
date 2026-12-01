@@ -42,7 +42,7 @@ describe('web suggestion chip press motion', () => {
       expect(scaleTransition(chip)).toBe('var(--dur-press) var(--ease-out)')
       expect(chip, 'the hit layer keeps the press target whole while the chip scales').toHaveClass('press-hit-layer')
     }
-    expect(scales('.press-hit-layer:active::before')).toEqual([{ value: `calc(1 / ${orbitalMotion.press.scale})`, conditions: ['media (prefers-reduced-motion: no-preference)', 'layer components'] }])
+    expect(scales('.press-hit-layer:not(:disabled, [aria-disabled="true"]):active::before')).toEqual([{ value: `calc(1 / ${orbitalMotion.press.scale})`, conditions: ['media (prefers-reduced-motion: no-preference)', 'layer components'] }])
   })
 
   it('keeps the press fill and the select, and drops the scale under reduced motion', () => {

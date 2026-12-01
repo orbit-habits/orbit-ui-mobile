@@ -5,8 +5,11 @@ import tailwind from '@tailwindcss/postcss'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Chip } from '@/components/ui/chip'
+import { Calendar } from '@/components/ui/icons'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
+
+const weekdayCadence = 'every Monday, Tuesday, Wednesday, Thursday and Friday'
 
 describe('Chip (web)', () => {
   let browserLaunch: BrowserLaunch | undefined
@@ -41,13 +44,22 @@ describe('Chip (web)', () => {
     fireEvent.click(disabledChip)
     expect(onClick).not.toHaveBeenCalled()
 
-    const page = await browser.newPage({ viewport: { width: 320, height: 200 } })
+    const page = await browser.newPage({ viewport: { width: 320, height: 200 }, reducedMotion: 'no-preference' })
     try {
       await page.setContent(`<!DOCTYPE html><html class="dark"><style>${stylesheet}</style><body>${view.container.innerHTML}</body></html>`)
       const enabledOpacity = await page.getByRole('button', { name: 'When, Tomorrow' }).evaluate((element) => getComputedStyle(element).opacity)
-      const disabledOpacity = await page.getByRole('button', { name: 'When, Today, Locked' }).evaluate((element) => getComputedStyle(element).opacity)
+      const disabledButton = page.getByRole('button', { name: 'When, Today, Locked' })
+      const disabledOpacity = await disabledButton.evaluate((element) => getComputedStyle(element).opacity)
       expect(enabledOpacity).toBe('1')
       expect(disabledOpacity).toBe('0.5')
+
+      const box = (await disabledButton.boundingBox())!
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      await page.mouse.down()
+      await page.waitForTimeout(200)
+      const pressedScale = await disabledButton.evaluate((element) => [getComputedStyle(element).scale, getComputedStyle(element, '::before').scale])
+      await page.mouse.up()
+      expect(pressedScale).toEqual(['none', 'none'])
     } finally {
       await page.close()
     }
@@ -55,36 +67,48 @@ describe('Chip (web)', () => {
 
   it('keeps a whole chip label on one line with no ellipsis and grows the chip to hold its label', async () => {
     const view = render(
-      <div style={{ display: 'flex', flexDirection: 'column', width: 80 }}>
-        <Chip onClick={vi.fn()} ariaLabel="Default chip">One-time task</Chip>
-        <Chip whole onClick={vi.fn()} ariaLabel="Whole chip">One-time task</Chip>
-      </div>,
+      <>
+        <div style={{ display: 'flex', flexDirection: 'column', width: 80 }}>
+          <Chip onClick={vi.fn()} ariaLabel="Default chip">One-time task</Chip>
+          <Chip whole onClick={vi.fn()} ariaLabel="Whole chip">One-time task</Chip>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, width: 256 }}>
+          <Chip whole leading={<Calendar size={16} aria-hidden="true" />} onClick={vi.fn()} ariaLabel={`When, ${weekdayCadence}`}>{weekdayCadence}</Chip>
+        </div>
+      </>,
     )
-    const page = await browser.newPage({ viewport: { width: 320, height: 200 } })
+    const page = await browser.newPage({ viewport: { width: 320, height: 300 } })
     try {
       await page.setContent(`<!DOCTYPE html><html class="dark"><style>${stylesheet}</style><body>${view.container.innerHTML}</body></html>`)
-      const measured = await page.evaluate(() => {
+      const measured = await page.evaluate((weekdayName) => {
         function read(name: string) {
           const button = document.querySelector<HTMLElement>(`button[aria-label="${name}"]`)!
+          const textNode = [...button.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!
           const range = document.createRange()
-          range.selectNodeContents(button)
+          range.selectNodeContents(textNode)
+          const textRects = [...range.getClientRects()].filter((rect) => rect.width > 0)
           const computed = getComputedStyle(button)
           return {
             clientWidth: button.clientWidth,
             scrollWidth: button.scrollWidth,
-            lines: new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top))).size,
+            labelWidth: Math.ceil(textRects.reduce((sum, rect) => sum + rect.width, 0)),
+            lines: new Set(textRects.map((rect) => Math.round(rect.top))).size,
             textOverflow: computed.textOverflow,
             whiteSpace: computed.whiteSpace,
           }
         }
-        return { base: read('Default chip'), whole: read('Whole chip') }
-      })
+        return { base: read('Default chip'), whole: read('Whole chip'), wrapped: read(weekdayName) }
+      }, `When, ${weekdayCadence}`)
       expect(measured.base.clientWidth).toBe(80)
       expect(measured.whole.clientWidth).toBeGreaterThan(80)
       expect(measured.whole.scrollWidth).toBeLessThanOrEqual(measured.whole.clientWidth)
       expect(measured.whole.lines).toBe(1)
       expect(measured.whole.textOverflow).toBe('clip')
       expect(measured.whole.whiteSpace).toBe('nowrap')
+      expect(measured.wrapped.labelWidth).toBeGreaterThan(256)
+      expect(measured.wrapped.lines).toBe(1)
+      expect(measured.wrapped.clientWidth).toBeGreaterThanOrEqual(measured.wrapped.labelWidth)
+      expect(measured.wrapped.scrollWidth).toBeLessThanOrEqual(measured.wrapped.clientWidth)
     } finally {
       await page.close()
     }

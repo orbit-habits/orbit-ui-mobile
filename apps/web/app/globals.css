@@ -956,7 +956,7 @@ select[aria-hidden="true"] {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .orbit-option-card.press-hit-layer:active {
+  .orbit-option-card.press-hit-layer:not(:disabled, [aria-disabled="true"]):active {
     transform: scale(0.96);
   }
 
@@ -1095,9 +1095,9 @@ select[aria-hidden="true"] {
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .press-hit-layer:active::before,
-    .chip:active::before,
-    .icon-btn:active::before {
+    .press-hit-layer:not(:disabled, [aria-disabled="true"]):active::before,
+    .chip:not(:disabled, [aria-disabled="true"]):active::before,
+    .icon-btn:not(:disabled, [aria-disabled="true"]):active::before {
       scale: calc(1 / 0.96);
     }
   }
@@ -1720,7 +1720,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 }
 .icon-btn:active { background: var(--bg-hover); }
 @media (prefers-reduced-motion: no-preference) {
-  .icon-btn:active { transform: scale(0.96); }
+  .icon-btn:not(:disabled, [aria-disabled="true"]):active { transform: scale(0.96); }
 }
 .icon-btn-ring { box-shadow: inset 0 0 0 1.5px var(--hairline-strong); }
 .icon-btn-well { background: var(--bg-elev); }
@@ -2039,7 +2039,7 @@ button[data-variant="primary"]:enabled:not([data-loading]):active,
     box-shadow var(--motion-selection-exit) var(--motion-ease-exit);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .chip:active { scale: 0.96; }
+  .chip:not(:disabled, [aria-disabled="true"]):active { scale: 0.96; }
 }
 .chip:focus-visible { outline-offset: -2px; }
 .chip-period:focus-visible { outline-color: var(--fg-1); }

@@ -136,7 +136,7 @@ function hitLayerHosts(): string[] {
     for (const selector of rule.selectors) {
       const covered = /^\.([\w-]+)::before$/.exec(selector)?.[1]
       if (covered && declarations(rule, 'inset').includes('0') && declarations(rule, 'position').includes('absolute')) covers.add(covered)
-      const counterScaled = /^\.([\w-]+):active::before$/.exec(selector)?.[1]
+      const counterScaled = /^\.([\w-]+)(?::not\(:disabled, \[aria-disabled="true"\]\))?:active::before$/.exec(selector)?.[1]
       if (counterScaled && reducedMotionGated(rule) && declarations(rule, 'scale').includes('calc(1 / 0.96)')) counterScales.add(counterScaled)
     }
   })

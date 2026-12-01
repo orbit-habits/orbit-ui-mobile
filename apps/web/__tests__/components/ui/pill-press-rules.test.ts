@@ -59,7 +59,7 @@ describe('web pill press feedback', () => {
   })
 
   it('scales a pressed chip only when the person allows motion', () => {
-    const pressed = ruleWith('.chip:active')
+    const pressed = ruleWith('.chip:not(:disabled, [aria-disabled="true"]):active')
     expect(value(pressed, 'scale')).toEqual(['0.96'])
     expect(value(pressed, 'transform')).toEqual([])
     expect(pressed.parent?.type).toBe('atrule')

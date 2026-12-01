@@ -2,6 +2,7 @@ import React from 'react'
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Chip } from '@/components/ui/chip'
+import { Calendar } from '@/components/ui/icons'
 import { createTokensV2 } from '@/lib/theme'
 import { __resetTestHostConfig } from '@/test-mocks/react-native'
 import { controlStyle } from '@/__tests__/support/press-feedback'
@@ -9,6 +10,9 @@ import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
 
 const TestRenderer = require('react-test-renderer')
 const tokens = createTokensV2('orange', 'dark')
+
+const weekdayCadence = 'every Monday, Tuesday, Wednesday, Thursday and Friday'
+const flexibleCadence = '3 vezes por semana, qualquer dia'
 
 type TestNode = {
   type: unknown
@@ -25,6 +29,16 @@ function renderChip(element: React.ReactElement) {
   const control = tree.root.findAll((node) => node.type === 'Pressable')[0]!
   const label = tree.root.findAll((node) => node.type === 'Text')[0]!
   return { tree, control, label }
+}
+
+function measureWholeChipAfterDeviceLayout(container: ViewStyle, label: string) {
+  const { tree } = renderChip(<View style={container}><Chip whole leading={<View style={{ width: 16, height: 16 }}><Calendar size={16} /></View>} onPress={vi.fn()}>{label}</Chip></View>)
+  const naturalWidth = measureProfileRow(tree.toJSON(), 4000, 1).texts[0]!.width
+  for (const node of tree.root.findAll((item) => typeof item.type === 'string' && typeof item.props.onLayout === 'function')) {
+    const width = node.type === 'Text' ? naturalWidth : 16
+    TestRenderer.act(() => { (node.props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { x: 0, y: 0, width, height: 20 } } }) })
+  }
+  return { naturalWidth, ...measureProfileRow(tree.toJSON(), 256, 1) }
 }
 
 describe('Chip (mobile)', () => {
@@ -63,5 +77,13 @@ describe('Chip (mobile)', () => {
     for (const text of measured.texts) {
       expect(text).toMatchObject({ lines: 1, clipped: false })
     }
+
+    const row = measureWholeChipAfterDeviceLayout({ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }, weekdayCadence)
+    expect(row.naturalWidth).toBeGreaterThan(256)
+    expect(row.texts[0]).toMatchObject({ lines: 1, clipped: false })
+    expect(row.controls[0]!.width).toBeGreaterThanOrEqual(row.naturalWidth)
+    const column = measureWholeChipAfterDeviceLayout({}, flexibleCadence)
+    expect(column.texts[0]).toMatchObject({ lines: 1, clipped: false })
+    expect(column.controls[0]!.right - column.texts[0]!.right).toBeGreaterThanOrEqual(16)
   })
 })
