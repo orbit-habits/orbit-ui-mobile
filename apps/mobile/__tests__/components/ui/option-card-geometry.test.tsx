@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react'
 import { StyleSheet } from 'react-native'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OptionCard, OptionGroup } from '@/components/ui/option-card'
 import { Proposed } from '@/components/ui/proposed'
 import { measureDaySurface, type GeometryHost } from '@/__tests__/support/calendar-grid-geometry'
 import { createTokensV2 } from '@/lib/theme'
 
 vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentScheme: 'orange', currentTheme: 'dark' }) }))
-vi.mock('@/components/ui/flow-look', () => ({ useFlowLook: () => ({ lookAtControl: vi.fn(), lookAway: vi.fn(), wide: false }) }))
+const flowLook = vi.hoisted(() => ({ wide: false }))
+vi.mock('@/components/ui/flow-look', () => ({ useFlowLook: () => ({ lookAtControl: vi.fn(), lookAway: vi.fn(), wide: flowLook.wide }) }))
 vi.mock('@/lib/motion', async (importOriginal) => ({ ...await importOriginal<typeof import('@/lib/motion')>(), usePrefersReducedMotion: () => false }))
 const TestRenderer = require('react-test-renderer')
 
@@ -21,7 +22,7 @@ function widths(element: ReactNode, width: number) {
   const cards = measureDaySurface(host, width).filter((record) => record.testID === 'option-card')
   const outlines = tree!.root.findAll((node: { type: unknown; props: { testID?: string } }) => typeof node.type === 'string' && node.props.testID === 'option-card-proposed-outline')
   TestRenderer.act(() => tree!.unmount())
-  return { widths: cards.map((card) => card.width), heights: cards.map((card) => card.height), outlines }
+  return { widths: cards.map((card) => card.width), heights: cards.map((card) => card.height), tops: cards.map((card) => card.top), outlines }
 }
 
 const whenOptions = (proposedIndex: number) => (
@@ -32,6 +33,31 @@ const whenOptions = (proposedIndex: number) => (
   </OptionGroup>
 )
 
+afterEach(() => { flowLook.wide = false })
+
+describe('the quick options below 1024 dp', () => {
+  it.each([320, 343, 360, 375, 412])('stack in one full-width column at %i dp (card to group ratio 1.00)', (width) => {
+    const group = width - 32
+    const grid = widths(whenOptions(-1), group)
+    expect(grid.widths).toHaveLength(4)
+    for (const card of grid.widths) expect(card / group).toBeCloseTo(1, 5)
+    for (let index = 1; index < grid.tops.length; index += 1) expect(grid.tops[index]! - grid.tops[index - 1]!).toBeCloseTo(grid.heights[index - 1]! + 12, 5)
+  })
+})
+
+describe('the quick options at 1024 dp and above', () => {
+  it('sit in a 2 column grid with 2 cards per row', () => {
+    flowLook.wide = true
+    const group = 592
+    const grid = widths(whenOptions(-1), group)
+    expect(grid.widths).toHaveLength(4)
+    for (const card of grid.widths) expect(card / group).toBeCloseTo(0.48, 5)
+    expect(grid.tops[0]).toBe(grid.tops[1])
+    expect(grid.tops[2]).toBe(grid.tops[3])
+    expect(grid.tops[2]!).toBeGreaterThan(grid.tops[0]!)
+  })
+})
+
 describe('a proposed quick option in the option grid', () => {
   it.each([320, 343, 412])('has the width and height of a plain option at %i dp (ratio 1.00)', (width) => {
     const grid = widths(whenOptions(2), width - 32)
@@ -40,10 +66,17 @@ describe('a proposed quick option in the option grid', () => {
     expect(grid.widths[2]! / grid.widths[0]!).toBeCloseTo(1, 5)
     expect(new Set(grid.widths).size).toBe(1)
     expect(new Set(grid.heights).size).toBe(1)
-    expect(grid.widths[0]).toBeCloseTo((width - 32) * 0.48, 1)
+    expect(grid.widths[0]).toBeCloseTo(width - 32, 1)
+  })
+
+  it('has the width of a plain option at 1024 dp (ratio 1.00)', () => {
+    flowLook.wide = true
+    const grid = widths(whenOptions(2), 592)
+    expect(grid.widths[2]! / grid.widths[0]!).toBeCloseTo(1, 5)
   })
 
   it('squeezes a card that sits inside a Proposed wrapper, which is why OptionCard owns the proposed state', () => {
+    flowLook.wide = true
     const wrapped = widths(
       <OptionGroup>
         <OptionCard label="Hoje" onSelect={choose} />

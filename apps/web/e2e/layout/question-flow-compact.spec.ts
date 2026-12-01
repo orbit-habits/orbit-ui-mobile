@@ -41,6 +41,16 @@ async function openReminderKindStep(page: Page, messages: typeof en) {
   return kind
 }
 
+async function expectOptionColumns(group: Locator, wide: boolean) {
+  const layout = await group.evaluate((element) => {
+    const options = [...element.querySelectorAll('[data-option-card]')].map((card) => card.getBoundingClientRect())
+    return { tracks: getComputedStyle(element).gridTemplateColumns.split(' ').length, groupWidth: element.getBoundingClientRect().width, widths: options.map((box) => box.width), lefts: options.map((box) => box.left) }
+  })
+  expect(layout.tracks).toBe(wide ? 2 : 1)
+  if (wide) expect(new Set(layout.lefts).size).toBe(2)
+  else for (const width of layout.widths) expect(width).toBeCloseTo(layout.groupWidth, 0)
+}
+
 async function boxesOf(locator: Locator): Promise<Array<{ width: number; height: number }>> {
   return locator.evaluateAll((elements) => elements.map((element) => {
     const { width, height } = element.getBoundingClientRect()
@@ -78,6 +88,8 @@ for (const locale of ['en', 'pt-BR'] as const) {
           const cards = await boxesOf(kind.locator('[data-option-card]'))
           expect(cards.length).toBeGreaterThanOrEqual(2)
           for (const card of cards) expect(card.height).toBeCloseTo(wide ? WIDE.control : PHONE.optionCard, 0)
+
+          await expectOptionColumns(kind, wide)
 
           if (wide) {
             const primary = await boxesOf(flow.locator('[data-flow-primary] button'))

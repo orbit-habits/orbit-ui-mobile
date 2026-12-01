@@ -13,6 +13,14 @@ describe('the option group', () => {
     expect(group).toHaveAttribute('data-option-group')
   })
 
+  it('stacks the options in one column below 1024 and in 2 columns from the lg breakpoint', () => {
+    render(<OptionGroup label="Pick one"><OptionCard label="A" onSelect={vi.fn()} /><OptionCard label="B" onSelect={vi.fn()} /></OptionGroup>)
+    const classes = screen.getByRole('group', { name: 'Pick one' }).className.split(' ')
+    expect(classes).toContain('grid-cols-1')
+    expect(classes).toContain('lg:grid-cols-2')
+    expect(classes).not.toContain('grid-cols-2')
+  })
+
   it('shows one shared reason once, under the whole group', () => {
     const { container } = render(
       <OptionGroup label="Pick one">

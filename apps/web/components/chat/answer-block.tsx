@@ -37,7 +37,7 @@ function AnswerOptions({ view, controller }: Pick<AnswerContentProps, 'view' | '
 }
 
 function AnswerQuickOptions({ view, controller }: Pick<AnswerContentProps, 'view' | 'controller'>) {
-  return <fieldset aria-label={view.title} data-option-group="" className="grid min-w-0 grid-cols-2 gap-3">
+  return <fieldset aria-label={view.title} data-option-group="" className="grid min-w-0 grid-cols-1 lg:grid-cols-2 gap-3">
     {view.options.map(option => <OptionCard key={option.id} label={option.label} selected={option.selected} disabled={view.disabled}
       onSelect={() => view.single ? controller.select(option.id) : controller.check(option.id, !option.selected)} />)}
   </fieldset>

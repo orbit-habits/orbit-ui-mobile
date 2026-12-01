@@ -13,15 +13,16 @@ import { useAppTheme } from '@/lib/use-app-theme'
 const OptionReasonContext = createContext<ReportOptionReason | null>(null)
 const { useReportedReason, useOptionReasons } = createOptionReasons({ useCallback, useEffect, useId, useState })
 
-/** The grid of the quick options of one question. A disabled option reports its reason here, and the group shows each different reason once, centred, 8 under the grid. */
+/** The quick options of one question: one full-width column below 1024, and a 2 column grid at 1024 and above. A disabled option reports its reason here, and the group shows each different reason once, centred, 8 under the grid. */
 export function OptionGroup({ children }: Readonly<{ children: ReactNode }>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const { report, shown } = useOptionReasons()
+  const { wide } = useFlowLook()
   return (
     <View testID="option-group" style={styles.group}>
       <OptionReasonContext value={report}>
-        <View style={optionGridStyle}>{children}</View>
+        <View style={wide ? styles.gridWide : optionGridStyle}>{children}</View>
       </OptionReasonContext>
       {shown.map((reason) => <Text key={reason} testID="option-group-reason" style={[styles.reason, { color: tokens.fg3 }]}>{reason}</Text>)}
     </View>
@@ -37,7 +38,7 @@ export function OptionCard({ label, selected = false, disabled = false, disabled
   const reason = disabled && disabledReason ? disabledReason : null
   const inGroup = useReportedReason(useContext(OptionReasonContext), reason)
   return (
-    <View style={[styles.wrapper, wide ? styles.wide : null]}>
+    <View style={[styles.wrapper, flowWide && !wide ? styles.wrapperWide : null]}>
       {proposed ? <Text accessible accessibilityLabel={proposed.label} style={styles.proposedLabel} testID="option-card-proposed-label">{proposed.label}</Text> : null}
       <MotionPressable
         ref={control}
@@ -68,13 +69,14 @@ export function OptionCard({ label, selected = false, disabled = false, disabled
   )
 }
 
-/** The two-column grid that holds the quick options of one question. */
-export const optionGridStyle = StyleSheet.create({ grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 } }).grid
+/** The single column that holds the quick options of one question: one card per row, 12 apart. */
+export const optionGridStyle = StyleSheet.create({ grid: { flexDirection: 'column', gap: 12 } }).grid
 
 const styles = StyleSheet.create({
   group: { width: '100%', gap: 8 },
-  wrapper: { width: '48%', gap: 4, minWidth: 0 },
-  wide: { width: '100%' },
+  gridWide: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
+  wrapper: { width: '100%', gap: 4, minWidth: 0 },
+  wrapperWide: { width: '48%' },
   card: { minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 20, overflow: 'hidden', paddingHorizontal: 16, paddingVertical: 12 },
   cardCompact: { minHeight: SMALL_PILL_VISIBLE_MIN, paddingVertical: 8 },
   disabled: { opacity: 0.5 },
