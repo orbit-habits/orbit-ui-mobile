@@ -6,6 +6,7 @@
 
 import { spawnSync } from "node:child_process"
 import { appendFileSync, readFileSync, realpathSync } from "node:fs"
+import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { parseArgs } from "node:util"
 
@@ -33,6 +34,11 @@ const OWN_PULL_FLAGS = Object.freeze({
   edit: ["--add-label", "--body-file", "--remove-label", "-F"],
   comment: ["--body", "--body-file", "-F", "-b"],
 })
+
+/** Labels that only the driver or the owner may set or remove. */
+export const PROTECTED_PULL_LABELS = Object.freeze(["design-system", "flag:approved", "gate", "needs:owner", "parked"])
+const PROTECTED_LABEL_SET = new Set(PROTECTED_PULL_LABELS)
+const DRIVER_MARKER = "<!-- orbit-drive:"
 
 const API_VALUE_FLAGS = new Set(["--cache", "--field", "--header", "--hostname", "--input", "--jq", "--method", "--preview", "--raw-field", "--template"])
 const API_SHORT_FLAGS = Object.freeze({ F: "--field", H: "--header", X: "--method", f: "--raw-field", p: "--preview", q: "--jq", t: "--template" })
@@ -186,14 +192,44 @@ const apiDenial = (args) => {
   return reads ? null : "a `gh api` call with a field is a write. Only a GraphQL query that starts with `query` or `{` may have fields"
 }
 
+const protectedLabelIn = (value) => String(value ?? "")
+  .split(",")
+  .map((item) => item.trim().toLowerCase())
+  .find((item) => PROTECTED_LABEL_SET.has(item)) ?? null
+
+const prCreateDenial = (args) => {
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]
+    let value = null
+    if (arg === "--label" || arg === "-l") value = args[++index] ?? ""
+    else if (arg.startsWith("--label=")) value = arg.slice("--label=".length)
+    else if (arg.startsWith("-l") && arg.length > 2) value = arg.slice(2).replace(/^=/, "")
+    const locked = value === null ? null : protectedLabelIn(value)
+    if (locked !== null) return `a worker may not create a pull request with the protected label \`${locked}\``
+  }
+  return null
+}
+
 /** Why the worker may not edit or comment here, or null when the target is the pull request of its own branch. */
 const ownPullDenial = ({ verb, args, cwd, own, read }) => {
   const flags = OWN_PULL_FLAGS[verb]
   const selectors = []
   for (let index = 0; index < args.length; index++) {
-    if (!args[index].startsWith("-")) selectors.push(args[index])
-    else if (!flags.includes(args[index].split("=")[0])) return `\`gh pr ${verb}\` takes only ${flags.join(", ")} here, not ${args[index]}`
-    else if (!args[index].includes("=")) index++
+    if (!args[index].startsWith("-")) { selectors.push(args[index]); continue }
+    const [flag, ...inline] = args[index].split("=")
+    if (!flags.includes(flag)) return `\`gh pr ${verb}\` takes only ${flags.join(", ")} here, not ${args[index]}`
+    const value = inline.length > 0 ? inline.join("=") : args[++index] ?? ""
+    if (verb === "edit" && (flag === "--add-label" || flag === "--remove-label")) {
+      const locked = protectedLabelIn(value)
+      if (locked !== null) return `a worker may not add or remove the protected label \`${locked}\``
+    }
+    if (verb === "comment" && (flag === "--body" || flag === "-b") && value.includes(DRIVER_MARKER)) {
+      return "a worker comment may not carry an `orbit-drive` marker"
+    }
+    if (verb === "comment" && (flag === "--body-file" || flag === "-F")) {
+      if (value === "-") return "a worker comment with `--body-file` must name a file, not `-`"
+      if (read.file?.(cwd, value)?.includes(DRIVER_MARKER)) return "a worker comment may not carry an `orbit-drive` marker"
+    }
   }
   if (own === null) return "this run has no branch of its own, so it may edit no pull request"
   const here = read.checkout(cwd)
@@ -215,6 +251,7 @@ const run = (executable, args, cwd) => {
 const SYSTEM_READ = Object.freeze({
   checkout: (directory) => ({ root: realpathSync(run("git", ["rev-parse", "--show-toplevel"], directory)), branch: run("git", ["branch", "--show-current"], directory) }),
   ownPull: ({ worktree, branch }) => JSON.parse(run("gh", ["pr", "view", branch, "--json", "number,url"], worktree)),
+  file: (directory, file) => { try { return readFileSync(resolve(directory, file), "utf8") } catch { return null } },
 })
 
 /**
@@ -239,6 +276,9 @@ export const ghDenial = ({ command, cwd, own, read = SYSTEM_READ }) => {
       if (reason !== null) return reason
     } else if (verb !== undefined && !(Object.hasOwn(GH_ALLOWED, group) && GH_ALLOWED[group].includes(verb))) {
       return `\`gh ${group} ${verb}\` is not allowed for a worker`
+    } else if (group === "pr" && (verb === "create" || verb === "new")) {
+      const reason = prCreateDenial(call.args)
+      if (reason !== null) return reason
     }
   }
   return null

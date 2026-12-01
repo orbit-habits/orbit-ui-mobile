@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
-import { FIRST_STEP_PROBLEMS, bestApproachOf, checkTicket, classOf, everyPlaceOf, lockReport, measureOf, mergeBar, pathLockOf, permanentFixOf, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, writeProtectionChecks } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, bestApproachOf, checkTicket, classOf, everyPlaceOf, gateSealHolds, lockReport, measureOf, mergeBar, pathLockOf, permanentFixOf, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -313,6 +313,20 @@ const lockCases = () => {
   same(`${N}: a ticket that is no Bug opens every design-system path`, report(["eslint-rules/x.cjs", "eslint-rules/y.cjs"], { ticketLabels: ["design-system"] }), [])
   same(`${N}: the path lock applies to ui only`, ["ui", "api", "landing", "other"].map(pathLockOf), [true, false, false, false])
   same(`${N}: a repository with pathLock false reports no locked path, and no flag defaults to locked`, [report([".github/workflows/test.yml", "eslint-rules/x.cjs", "tools/drive.mjs"], { pathLock: pathLockOf("api") }), report([".github/workflows/test.yml"])], [[], [["lock:design-system", [".github/workflows/test.yml"]]]])
+  const ticketRepository = "thomasluizon/orbit-tickets"
+  const gateComment = (head, verdict, author = "thomasluizon") => ({ kind: "gate-review", author, body: `<!-- orbit-drive:gate-review -->\n${JSON.stringify({ head, verdict, summary: "s" })}\n\ndetail` })
+  same(`${N}: gate on the pull request opens gate paths only with an owner-authored passing gate-review at head or sameDiffAs`, [
+    gateSealHolds({ ticketRepository, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
+    gateSealHolds({ ticketRepository, headSha: "b".repeat(40), sameDiffAs: [HEAD], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
+    gateSealHolds({ ticketRepository, headSha: "b".repeat(40), sameDiffAs: [], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
+    gateSealHolds({ ticketRepository, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "rework")] }),
+    gateSealHolds({ ticketRepository, headSha: HEAD, labels: [], comments: [gateComment(HEAD, "rework")] }, ["gate"]),
+    gateSealHolds({ ticketRepository, headSha: HEAD, labels: ["gate"], comments: [] }),
+    gateSealHolds({ ticketRepository, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "pass", "stranger")] }),
+    gateSealHolds({ headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
+    lockReport({ ticketRepository, headSha: HEAD, files: ["tools/drive.mjs"], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }, {}),
+    lockReport({ ticketRepository, headSha: "b".repeat(40), files: ["tools/drive.mjs"], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }, {}).map((entry) => entry.failure),
+  ], [true, true, false, false, false, false, false, false, [], ["lock:gate"]])
 }
 
 /** The merge bar of a pull request that changes a locked path: the ticket must carry the owner label, and the changed JSON files of `pull.lock` lock the design-system. */

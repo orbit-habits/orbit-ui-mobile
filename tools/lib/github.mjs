@@ -4,10 +4,11 @@ import { existsSync, readFileSync } from "node:fs"
 
 import { runBounded } from "./bounded-process.mjs"
 import { readDriveConfig } from "./config.mjs"
+import { parseGateReviewComment } from "./driver-review.mjs"
 import { escapeRegex } from "./escape-regex.mjs"
 import { repositorySlug } from "./github-auth.mjs"
 import { readRequiredChecksAt } from "./github-read.mjs"
-import { DESIGN_LABEL, lockedPathsOf } from "./locks.mjs"
+import { DESIGN_LABEL, GATE_LABEL, lockedPathsOf } from "./locks.mjs"
 import { ownerParts, partOf, partProblem } from "./order.mjs"
 
 const COMMAND_TIMEOUT_MS = 30000
@@ -58,7 +59,7 @@ const LOCK_LABELS = ["design-system", "gate", "flag:approved"]
 /** A driver notice is an issue and not a ticket: no check applies to it. */
 const NOTICE_LABEL = "notice"
 
-const PULL_FIELDS = `number state isDraft createdAt headRefName headRefOid baseRefName baseRefOid mergeStateStatus body changedFiles
+const PULL_FIELDS = `number state isDraft isCrossRepository createdAt headRefName headRefOid baseRefName baseRefOid mergeStateStatus body changedFiles
   author { login }
   labels(first: 50) { nodes { name } }
   mergeCommit { oid }
@@ -405,6 +406,7 @@ const normalizePull = (raw, ticketRepository) => {
     number: raw.number,
     state: raw.state,
     draft: raw.isDraft,
+    crossRepository: Boolean(raw.isCrossRepository),
     createdAt: raw.createdAt ?? null,
     author: botLogin(raw.author),
     labels: labelNames(raw.labels),
@@ -769,11 +771,35 @@ const fixFailures = (pull, fix) => {
 /** The locked paths that a Bug ticket with the `design-system` label may change besides the paths of its permanent fix: the lint of the changed files and its test, for a fix that names a rule or a primitive. */
 const CLASS_LINT_PATHS = ["tools/lint-changed.mjs", "tools/__tests__/lint-changed.mjs", "tools/__tests__/lint-changed.test.mjs"]
 
+/** The `gate-review` records posted on `pull` by the owner of `pull.ticketRepository`, oldest first. */
+export const ownerGateReviewsOf = (pull) => {
+  const owner = typeof pull.ticketRepository === "string" && pull.ticketRepository.includes("/") ? pull.ticketRepository.split("/")[0] : null
+  if (!owner) return []
+  return (pull.comments ?? [])
+    .filter((entry) => entry.kind === "gate-review" && entry.author === owner)
+    .map((entry) => parseGateReviewComment(MARKER.test(entry.body ?? "") ? entry.body.split("\n").slice(1).join("\n") : entry.body))
+    .filter((entry) => entry !== null)
+}
+
 /**
- * The locked paths of a pull request that its ticket does not open, as `[{ failure, label, paths }]`. `pull.files` is the list of `git diff --name-only --no-renames`.
- * A label that the ticket lacks gives `lock:<label>`. On a Bug ticket the `design-system` label opens only the locked paths that `fixPaths` (the paths of its
- * `## Permanent fix`) names, plus the lint of the changed files and its test when `fixPaths` names a rule or a primitive. Any other locked path gives `lock-unnamed:design-system`.
- * The lock reads `ticketLabels`, never the labels of the pull request. `pathLock` comes from `pathLockOf` and defaults to true so a call with no repository fails closed. `lock` holds the extra sets of `lockedPathsOf`.
+ * True when a pull request carries a valid `gate` seal at its head: `ticketLabels` holds `gate`, or `pull.labels` holds `gate` and
+ * the newest owner-authored `gate-review` comment passed at `pull.headSha` (or an earlier commit in `pull.sameDiffAs`). Pushing a
+ * new diff after a passing review invalidates the seal until a fresh review passes.
+ */
+export const gateSealHolds = (pull, ticketLabels = []) => {
+  const records = ownerGateReviewsOf(pull)
+  const latest = records.at(-1) ?? null
+  if (latest !== null && latest.verdict !== "pass" && (latest.head === pull.headSha || (pull.sameDiffAs ?? []).includes(latest.head))) return false
+  if (ticketLabels.includes(GATE_LABEL)) return true
+  if (!(pull.labels ?? []).includes(GATE_LABEL)) return false
+  return latest !== null && latest.verdict === "pass" && (latest.head === pull.headSha || (pull.sameDiffAs ?? []).includes(latest.head))
+}
+
+/**
+ * The locked paths of a pull request that its ticket or seal does not open, as `[{ failure, label, paths }]`. `pull.files` is the list of `git diff --name-only --no-renames`.
+ * A label that lacks its seal gives `lock:<label>`: `design-system` reads `ticketLabels` only, while `gate` reads `gateSealHolds`. On a Bug ticket the `design-system` label
+ * opens only the locked paths that `fixPaths` (the paths of its `## Permanent fix`) names, plus the lint of the changed files and its test when `fixPaths` names a rule or a
+ * primitive. Any other locked path gives `lock-unnamed:design-system`. `pathLock` comes from `pathLockOf` and defaults to true so a call with no repository fails closed.
  */
 export const lockReport = (pull, { pathLock = true, ticketLabels = [], lock = {}, fixPaths = [], primitives = primitiveList() } = {}) => {
   if (!pathLock || !Array.isArray(pull.files)) return []
@@ -781,7 +807,8 @@ export const lockReport = (pull, { pathLock = true, ticketLabels = [], lock = {}
   const names = (path) => fixPaths.some((own) => samePath(own, path))
   const opensLint = fixPaths.some((path) => path.startsWith("eslint-rules/") || isPrimitive(path, primitives))
   return Object.entries(lockedPathsOf(pull.files, lock)).flatMap(([label, paths]) => {
-    if (!ticketLabels.includes(label)) return [{ failure: `lock:${label}`, label, paths }]
+    const sealed = label === GATE_LABEL ? gateSealHolds(pull, ticketLabels) : ticketLabels.includes(label)
+    if (!sealed) return [{ failure: `lock:${label}`, label, paths }]
     const unnamed = label === DESIGN_LABEL && bug ? paths.filter((path) => !names(path) && !(opensLint && CLASS_LINT_PATHS.includes(path))) : []
     return unnamed.length === 0 ? [] : [{ failure: `lock-unnamed:${label}`, label, paths: unnamed }]
   })
