@@ -1,10 +1,13 @@
 import React from 'react'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { __setWindowDimensions } from '../../../test-mocks/react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMockHabit, createMockProfile } from '@orbit/shared/__tests__/factories'
+import { buildClockFormatOptions, buildWeekStartOptions } from '@orbit/shared/utils'
 import { ListRow } from '@/components/ui/list-row'
 import { Badge } from '@/components/ui/badge'
 import { CheckRow } from '@/components/ui/check-row'
@@ -291,7 +294,7 @@ const OPTION_KEYS = [
     'goals.form.typeStandard', 'goals.form.typeStreak', 'habits.useReminderTime', 'habits.form.createGoal', 'orbitMcp.permReadOnly', 'orbitMcp.permReadWrite', 'common.never',
     'onboarding.flow.guided.days.everyDay', 'onboarding.flow.guided.days.weekdays', 'onboarding.flow.guided.time.none', 'onboarding.flow.remind.continue', 'onboarding.flow.guided.remind.allow',
     'onboarding.flow.remind.deny', 'onboarding.flow.retry', 'onboarding.flow.remind.setTime', 'onboarding.flow.remind.setDays', 'habits.flow.tags.none', 'habits.flow.checklist.useTemplate',
-    'settings.weekStartDay.monday', 'settings.weekStartDay.sunday'],
+    'settings.weekStartDay.monday', 'settings.weekStartDay.sunday', 'settings.clock.hour24', 'settings.clock.hour12', 'common.yes', 'common.no'],
   ...['habits.flow.when.today', 'habits.flow.when.tomorrow', 'habits.flow.when.everyDay', 'habits.flow.when.noDate', 'goals.flow.deadline.none', 'goals.flow.deadline.monthEnd', 'goals.flow.deadline.yearEnd'],
   ...['habits.flow.repeat.everyN', 'habits.flow.repeat.timesIn', 'habits.flow.duration.none', 'habits.flow.optional.yes', 'habits.flow.optional.no', 'habits.flow.optional.none', 'habits.flow.reminderKind.scheduled', 'habits.flow.reminderKind.repeat', 'habits.flow.reminder.yes', 'habits.flow.reminder.no', 'habits.flow.time.none'],
   ...['habits.clarification.quickAction', 'wrapped.periods', 'shareCard.periods', 'onboarding.flow.what.starterLabels', 'onboarding.flow.guided.mode', 'onboarding.flow.when.units']
@@ -307,6 +310,15 @@ describe('OptionCard labels at 320 in Yoga with the real fonts', () => {
   it('covers every key the call sites pass to a card without personal', () => {
     expect(OPTION_KEYS.length).toBeGreaterThan(60)
     for (const key of OPTION_KEYS) for (const locale of Object.keys(LOCALES)) expect(typeof message(locale, key), `${locale} ${key}`).toBe('string')
+  })
+
+  it('lists every key that a shared option builder or a words object gives a card without personal', () => {
+    const asKey = (key: string) => key
+    const builderKeys = [...buildWeekStartOptions(asKey), ...buildClockFormatOptions(asKey)].map((option) => option.label)
+    const yesNoKeys = ['apps/mobile/components/chat/question-block.tsx', 'apps/web/components/chat/question-block.tsx']
+      .map((path) => readFileSync(resolve(__dirname, '../../../../..', path), 'utf8'))
+      .flatMap((source) => ['yes', 'no'].map((word) => new RegExp(String.raw`const words: QuestionWords = \{[^\n]*\b${word}: t\('([^']+)'\)`).exec(source)?.[1] ?? `missing ${word}`))
+    for (const key of [...builderKeys, ...yesNoKeys]) expect(OPTION_KEYS, key).toContain(key)
   })
 
   it.each(Object.keys(LOCALES))('holds every app label whole on one line, with no line limit, at each call-site column in %s', async (locale) => {
