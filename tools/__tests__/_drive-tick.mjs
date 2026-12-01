@@ -57,7 +57,7 @@ const partComment = (number, total, extra = "") => comment(null, `## Part ${numb
 let scenarios = 0
 
 /** A driver environment whose every seam is a recorder. `routes` answer `gh` calls by text; `git` answers by its first words. */
-const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], judgeReport = null, judgeLock = null, ownerStepProblems = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." } } = {}) => {
+const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], judgeReport = null, judgeLock = null, ownerStepProblems = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." }, ticketRepository = REPOSITORY, formerRepositories = [], projectOwner = "thomasluizon" } = {}) => {
   const calls = []
   const messages = []
   let elapsed = 0
@@ -71,12 +71,12 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
   const stateDir = stateDirectory ?? join(root, `drive-tick-state-${++scenarios}`)
   const watched = { fingerprint: "a", logBytes: 0 }
   mkdirSync(join(stateDir, "logs"), { recursive: true })
-  const config = { tickets: { repository: REPOSITORY }, repos: { ui: "/r/ui", api: "/r/api", landing: "/r/landing" } }
+  const config = { tickets: { repository: ticketRepository, formerRepositories, projectOwner }, repos: { ui: "/r/ui", api: "/r/api", landing: "/r/landing" } }
   const env = {
     config, dryRun, now: () => NOW, stateDir, lines: [], home: "/home/x", rows: twoRows(),
     // Each read of the clock moves it by 12.3 seconds, so a tick that reads it twice took 12 seconds.
     clock: () => (elapsed += 12300),
-    log: (line) => messages.push(line), slugOf: (key) => (key === "tickets" ? REPOSITORY : `thomasluizon/${key}`),
+    log: (line) => messages.push(line), slugOf: (key) => (key === "tickets" ? ticketRepository : `thomasluizon/${key}`),
     github: {
       readTickets: async () => structuredClone(tickets),
       readRepositoryState: async (key) => structuredClone(states[key]),
@@ -3107,6 +3107,33 @@ const reasonKeyCases = async () => {
   same("drive: the same question from the same branch after a restart is not reported twice", needsOwnerComments(sameBranch.calls, 7).length, 0)
 }
 
+/** The ticket repository moved to another owner: a pull request that merged under the former name still counts, and the owner login comes from `projectOwner`. */
+const formerNameCases = async () => {
+  const MOVED = { ticketRepository: "acme/orbit-tickets", formerRepositories: [REPOSITORY] }
+  const merged = (number, remaining, branch) => ({ number: 30, body: `Tracks ${REPOSITORY}#${number}\n\n${remaining}`, mergedAt: iso(-3600 * 1000), headRefName: branch })
+  const parts = [partComment(1, 2, "Paths: apps/web/a.ts"), partComment(2, 2, "Paths: apps/mobile/b.ts")]
+  const builds = (extra) => scenario({ tickets: [ticket(7, { comments: parts })], routes: [mergedRoute(7, [merged(7, "Remaining: Part 2 of 2", "chore/ticket-7-part-1")])], ...extra })
+  const former = builds(MOVED)
+  await former.run()
+  same("drive: a part that merged under the former ticket repository name is done, so the next tick builds the next part", former.launched.map((entry) => entry.worktree), ["/r/orbit-worktrees/ui/chore-ticket-7-part-2"])
+  const searched = only(former.calls, "gh").map((entry) => entry[1]).find((text) => text.includes("--state merged"))
+  T("drive: the merged search holds one quoted phrase for each ticket repository name", searched?.includes('("Tracks acme/orbit-tickets#7" OR "Tracks thomasluizon/orbit-tickets#7") in:body') === true, searched)
+  const forgotten = builds({ ticketRepository: "acme/orbit-tickets" })
+  await forgotten.run()
+  same("drive: with no former name listed, a part that merged under the old name is not done", forgotten.launched.map((entry) => entry.worktree), ["/r/orbit-worktrees/ui/chore-ticket-7-part-1"])
+  const launchRecord = comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }))
+  const done = scenario({ tickets: [ticket(7, { comments: [launchRecord] })], routes: [["--state merged", JSON.stringify([merged(7, "Remaining: none", "chore/ticket-7")])]], gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n\n"]], ...MOVED })
+  await done.run()
+  same("drive: a Remaining: none pull request that merged under the former name closes the ticket", [only(done.calls, "closeTicket"), done.launched.length], [[["closeTicket", 7]], 0])
+  const spent = [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }), -5 * 60 * MINUTE), comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }), -4 * 60 * MINUTE), comment("needs-owner", "The build order of chore/ticket-7 launched 2 times without a result", -3 * 60 * MINUTE)]
+  const answered = scenario({ tickets: [ticket(7, { comments: [...spent, comment("owner-answer", "Decided: fix the driver.", -2 * 60 * MINUTE)] })], ...MOVED })
+  await answered.run()
+  same("drive: an owner-answer from projectOwner counts when the ticket repository has another owner", [answered.launched.length, needsOwnerComments(answered.calls, 7).length], [1, 0])
+  const stranger = scenario({ tickets: [ticket(7, { comments: [...spent, comment("owner-answer", "Decided: fix the driver.", -2 * 60 * MINUTE, { author: "acme" })] })], ...MOVED })
+  await stranger.run()
+  same("drive: an owner-answer from the owner of the ticket repository is no owner decision when projectOwner is another login", stranger.launched[0]?.invocation.model, "claude-opus-5-5")
+}
+
 const orderOfApiCases = async () => {
   const merged = (number, remaining, ago, branch) => ({ number, body: `Tracks ${REPOSITORY}#7\n\n${remaining}`, mergedAt: iso(-ago * 24 * 3600 * 1000), headRefName: branch })
   const newer = merged(45, "Remaining: the export", 1, "chore/ticket-7-r2")
@@ -5453,6 +5480,7 @@ export const driverUnit = async () => {
   await reasonKeyCases()
   await quietLogCases()
   await orderOfApiCases()
+  await formerNameCases()
   await orphanClockCases()
   await paceRestartCases()
   await twoAccountCases()

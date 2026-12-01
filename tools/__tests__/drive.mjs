@@ -184,6 +184,8 @@ const configCases = () => {
   same("lib/config.mjs: each repository resolves from the primary root", read.repos, { ui: join(primary, base.repos.ui), api: join(primary, base.repos.api), landing: join(primary, base.repos.landing) })
   T("lib/config.mjs: every other key of the file is ignored", !("relay" in read) && !("anythingElse" in read))
   same("lib/config.mjs: a file with no launchTicket reads null", read.launchTicket, null)
+  same("lib/config.mjs: a file with no formerRepositories reads an empty list", readDriveConfig({ directory: stageConfig("no-former", { ...minimal, tickets: { ...base.tickets, formerRepositories: undefined } }) }).tickets.formerRepositories, [])
+  same("lib/config.mjs: the former ticket repository names of the file are read", read.tickets.formerRepositories, base.tickets.formerRepositories ?? [])
   same("lib/config.mjs: the launchTicket of the file is read as a number", readDriveConfig({ directory: stageConfig("launch", { ...minimal, launchTicket: 2220 }) }).launchTicket, 2220)
   same("lib/config.mjs: the shipped file names the store-launch ticket", Number.isInteger(base.launchTicket) && base.launchTicket > 0, true)
   const worktree = join(root, "drive-config", "linked")
@@ -205,6 +207,8 @@ const configRefusals = async () => {
     return await thrown(() => readDriveConfig({ directory: path }))
   }
   T("lib/config.mjs: a ticket repository that is not owner/name is refused", /owner\/repository slug/.test(await refuse("slug", (config) => { config.tickets.repository = "orbit-tickets" })))
+  T("lib/config.mjs: a former repository name that is not owner/name is refused", /formerRepositories/.test(await refuse("former", (config) => { config.tickets.formerRepositories = ["orbit-tickets"] })))
+  T("lib/config.mjs: a formerRepositories value that is not a list is refused", /formerRepositories/.test(await refuse("former-text", (config) => { config.tickets.formerRepositories = "thomasluizon/orbit-tickets" })))
   T("lib/config.mjs: a missing Done option is refused", /statusOptions\.Done/.test(await refuse("done", (config) => { delete config.tickets.statusOptions.Done })))
   T("lib/config.mjs: a project number that is not an integer is refused", /projectNumber/.test(await refuse("number", (config) => { config.tickets.projectNumber = "2" })))
   T("lib/config.mjs: a missing repository path is refused", /repos\.landing/.test(await refuse("repo", (config) => { delete config.repos.landing })))

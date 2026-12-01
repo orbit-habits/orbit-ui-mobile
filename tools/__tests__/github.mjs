@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
-import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, createTicket, editLabels, everyPlaceOf, gateSealHolds, launchLabelProblem, lockReport, measureOf, mergeBar, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, closesTicket, closingLines, createTicket, editLabels, everyPlaceOf, gateSealHolds, launchLabelProblem, lockReport, measureOf, mergeBar, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, trackedSearch, tracksOf, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -385,8 +385,29 @@ const lockNameCases = () => {
   ], [["name"], ["drop"], []])
 }
 
+/** A pull request body that names the ticket repository by its old or its new name tracks and closes by either name. */
+const formerNameCases = async () => {
+  const N = "lib/github.mjs: former ticket repository names"
+  const OLD = "thomasluizon/orbit-tickets"
+  const NEW = "acme/orbit-tickets"
+  same(`${N}: a body with the old name and a body with the new name both track 7 when the old name is former`, [tracksOf(`Tracks ${OLD}#7`, NEW, [OLD]), tracksOf(`Tracks ${NEW}#7`, NEW, [OLD])], [7, 7])
+  same(`${N}: with no former name the old name tracks nothing, and a longer number is no match`, [tracksOf(`Tracks ${OLD}#7`, NEW), tracksOf(`Tracks ${NEW}#7`, NEW), tracksOf(`Tracks ${OLD}#71`, NEW, [OLD])], [null, 7, 71])
+  same(`${N}: a name that only ends like the ticket repository tracks nothing`, tracksOf("Tracks other-acme/orbit-tickets#7", NEW, [OLD]), null)
+  same(`${N}: a closing word before either name closes, and Tracks closes nothing`, [closesTicket(`Closes ${OLD}#7`, NEW, [OLD]), closesTicket(`fixes https://github.com/${NEW}/issues/7`, NEW, [OLD]), closesTicket(`Tracks ${OLD}#7`, NEW, [OLD]), closesTicket(`Closes ${OLD}#7`, NEW)], [true, true, false, false])
+  same(`${N}: closingLines returns the closing line under the former name`, closingLines(`Resolves ${OLD}#9`, NEW, [OLD]), [`Resolves ${OLD}#9`])
+  const both = trackedSearch({ repository: NEW, formerRepositories: [OLD] }, 7)
+  same(`${N}: trackedSearch quotes one phrase for each name and keeps a body that names either`, [both.search, both.tracks(`Tracks ${OLD}#7`), both.tracks(`Tracks ${NEW}#7`), both.tracks(`Tracks ${NEW}#8`)], [`("Tracks ${NEW}#7" OR "Tracks ${OLD}#7") in:body`, true, true, false])
+  same(`${N}: trackedSearch with one name keeps the plain phrase`, trackedSearch({ repository: OLD }, 7).search, `"Tracks ${OLD}#7" in:body`)
+  same(`${N}: trackedSearch lists the ticket repository once when a former name repeats it`, trackedSearch({ repository: OLD, formerRepositories: [OLD] }, 7).search, `"Tracks ${OLD}#7" in:body`)
+  const calls = []
+  const merged = [{ number: 5, body: `Tracks ${OLD}#7`, mergedAt: "2026-11-01T00:00:00Z", mergeCommit: { oid: "a".repeat(40) } }, { number: 6, body: `Tracks ${NEW}#7`, mergedAt: "2026-11-02T00:00:00Z", mergeCommit: { oid: "b".repeat(40) } }, { number: 7, body: `Tracks ${NEW}#70`, mergedAt: "2026-11-03T00:00:00Z", mergeCommit: { oid: "c".repeat(40) } }]
+  const seams = { config: { tickets: { repository: NEW, formerRepositories: [OLD] } }, run: async (args) => { calls.push(args); return JSON.stringify(merged) } }
+  same(`${N}: trackedMergeSha searches both names and takes the newest merge that tracks the ticket`, [await trackedMergeSha("tickets", 7, seams), calls[0].includes(`("Tracks ${NEW}#7" OR "Tracks ${OLD}#7") in:body`)], ["b".repeat(40), true])
+}
+
 export const cases = async () => {
   await launchCases()
+  await formerNameCases()
   await ticketCases()
   barCases()
   lockCases()
