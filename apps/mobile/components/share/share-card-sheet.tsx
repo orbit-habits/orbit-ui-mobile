@@ -15,7 +15,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Download, Share2, RefreshCw } from '@/components/ui/icons'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
-import { OptionCard } from '@/components/ui/option-card'
+import { OptionCard, useOptionGridStyle } from '@/components/ui/option-card'
 import { OrbitMascot, useStateMascotSize } from '@/components/ui/orbit-mascot'
 import { Skeleton } from '@/components/ui/skeleton'
 import { createTokensV2 } from '@/lib/theme'
@@ -55,11 +55,12 @@ interface SharePeriodControlProps {
 function SharePeriodControl({ guided, period, disabled, tokens, onSelect }: Readonly<SharePeriodControlProps>) {
   const { t } = useTranslation()
   const question = t('shareCard.periodQuestion')
+  const optionGrid = useOptionGridStyle()
   if (!guided) {
     return <View testID="share-period-question" style={styles.question}><Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.questionLabel, { color: tokens.fg2 }]}>{question}</Text><SegmentedControl label={question} value={period} options={[{ value: 'week', label: t('shareCard.periods.week') }, { value: 'month', label: t('shareCard.periods.month') }, { value: 'year', label: t('shareCard.periods.year') }]} disabled={disabled} onChange={onSelect} fullWidth /></View>
   }
   return (
-    <View role="group" accessibilityLabel={question} testID="share-period-options" style={styles.options}>
+    <View role="group" accessibilityLabel={question} testID="share-period-options" style={optionGrid}>
       {RECAP_SHARE_PERIODS.map((value) => (
         <OptionCard key={value} label={t(`shareCard.periods.${value}`)} selected={period === value} disabled={disabled} onSelect={() => onSelect(value)} />
       ))}
@@ -145,7 +146,6 @@ const styles = StyleSheet.create({
   content: { gap: PADDING.sectionGap, minWidth: 0 },
   question: { gap: 8 },
   questionLabel: { fontFamily: 'Geist_500Medium', fontSize: 14 },
-  options: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: SPACING.s12 },
   error: { alignItems: 'center', gap: SPACING.s24, paddingVertical: SPACING.s48, paddingHorizontal: SPACING.s24 },
   errorMessage: { fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 24, textAlign: 'center' },
   loading: { minHeight: 640, gap: PADDING.sectionGap, justifyContent: 'center' },

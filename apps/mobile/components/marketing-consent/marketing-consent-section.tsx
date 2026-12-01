@@ -10,7 +10,7 @@ import { API } from '@orbit/shared/api'
 import { SectionLabel } from '@/components/ui/section-label'
 import { ListRow } from '@/components/ui/list-row'
 import { PillButton } from '@/components/ui/pill-button'
-import { OptionCard } from '@/components/ui/option-card'
+import { OptionCard, useOptionGridStyle } from '@/components/ui/option-card'
 import { RowList } from '@/components/ui/row-list'
 import { useProfile } from '@/hooks/use-profile'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
@@ -41,6 +41,7 @@ function MarketingConsentContent({
   styles,
   t,
 }: Readonly<MarketingConsentContentProps>) {
+  const optionGrid = useOptionGridStyle()
   if (consent == null) {
     return (
       <View style={styles.question}>
@@ -51,7 +52,7 @@ function MarketingConsentContent({
           {t('profile.marketingEmails.questionDescription')}
         </Text>
         {guided ? (
-          <View accessibilityRole="radiogroup" accessibilityLabel={t('profile.marketingEmails.question')} style={styles.options}>
+          <View accessibilityRole="radiogroup" accessibilityLabel={t('profile.marketingEmails.question')} style={optionGrid}>
             <OptionCard label={t('profile.marketingEmails.decline')} disabled={isPending} onSelect={() => onChange(false)} />
             <OptionCard label={t('profile.marketingEmails.accept')} disabled={isPending} onSelect={() => onChange(true)} />
           </View>
@@ -167,7 +168,6 @@ function createStyles(tokens: ReturnType<typeof createTokensV2>) {
       fontSize: 14,
       lineHeight: 21.7,
     },
-    options: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
     answers: {
       alignItems: 'center',
       flexDirection: 'row',

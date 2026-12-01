@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react'
 import { StyleSheet } from 'react-native'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OptionCard, OptionGroup } from '@/components/ui/option-card'
 import { Proposed } from '@/components/ui/proposed'
 import { measureDaySurface, type GeometryHost } from '@/__tests__/support/calendar-grid-geometry'
 import { createTokensV2 } from '@/lib/theme'
+import { __setWindowDimensions } from '@/test-mocks/react-native'
 
 vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentScheme: 'orange', currentTheme: 'dark' }) }))
-const flowLook = vi.hoisted(() => ({ wide: false }))
-vi.mock('@/components/ui/flow-look', () => ({ useFlowLook: () => ({ lookAtControl: vi.fn(), lookAway: vi.fn(), wide: flowLook.wide }) }))
+vi.mock('@/components/ui/flow-look', () => ({ useFlowLook: () => ({ lookAtControl: vi.fn(), lookAway: vi.fn() }) }))
 vi.mock('@/lib/motion', async (importOriginal) => ({ ...await importOriginal<typeof import('@/lib/motion')>(), usePrefersReducedMotion: () => false }))
 const TestRenderer = require('react-test-renderer')
 
@@ -33,7 +33,9 @@ const whenOptions = (proposedIndex: number) => (
   </OptionGroup>
 )
 
-afterEach(() => { flowLook.wide = false })
+const setWindow = (width: number) => __setWindowDimensions({ width, height: 900, scale: 1, fontScale: 1 })
+beforeEach(() => setWindow(412))
+afterEach(() => setWindow(412))
 
 describe('the quick options below 1024 dp', () => {
   it.each([320, 343, 360, 375, 412])('stack in one full-width column at %i dp (card to group ratio 1.00)', (width) => {
@@ -47,7 +49,7 @@ describe('the quick options below 1024 dp', () => {
 
 describe('the quick options at 1024 dp and above', () => {
   it('sit in a 2 column grid with 2 cards per row', () => {
-    flowLook.wide = true
+    setWindow(1024)
     const group = 592
     const grid = widths(whenOptions(-1), group)
     expect(grid.widths).toHaveLength(4)
@@ -70,13 +72,13 @@ describe('a proposed quick option in the option grid', () => {
   })
 
   it('has the width of a plain option at 1024 dp (ratio 1.00)', () => {
-    flowLook.wide = true
+    setWindow(1024)
     const grid = widths(whenOptions(2), 592)
     expect(grid.widths[2]! / grid.widths[0]!).toBeCloseTo(1, 5)
   })
 
   it('squeezes a card that sits inside a Proposed wrapper, which is why OptionCard owns the proposed state', () => {
-    flowLook.wide = true
+    setWindow(1024)
     const wrapped = widths(
       <OptionGroup>
         <OptionCard label="Hoje" onSelect={choose} />

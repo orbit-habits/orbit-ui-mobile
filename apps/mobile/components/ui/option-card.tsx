@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { PROPOSED_RADIUS } from '@orbit/shared/contracts/blocks'
 import type { OptionCardProps } from '@orbit/shared/contracts/flow'
 import { createOptionReasons, type ReportOptionReason } from '@orbit/shared/hooks'
-import { SMALL_PILL_VISIBLE_MIN } from '@orbit/shared/theme'
+import { SMALL_PILL_VISIBLE_MIN, WIDE_DESKTOP_BREAKPOINT } from '@orbit/shared/theme'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { SkeletonFace } from '@/components/ui/skeleton'
 import { useFlowLook } from '@/components/ui/flow-look'
@@ -13,16 +13,25 @@ import { useAppTheme } from '@/lib/use-app-theme'
 const OptionReasonContext = createContext<ReportOptionReason | null>(null)
 const { useReportedReason, useOptionReasons } = createOptionReasons({ useCallback, useEffect, useId, useState })
 
+function useWideOptionGrid() {
+  return useWindowDimensions().width >= WIDE_DESKTOP_BREAKPOINT
+}
+
+/** The style of every grid that holds quick options: one full-width column below 1024, and a 2 column grid at 1024 and above. */
+export function useOptionGridStyle() {
+  return useWideOptionGrid() ? styles.gridWide : styles.gridColumn
+}
+
 /** The quick options of one question: one full-width column below 1024, and a 2 column grid at 1024 and above. A disabled option reports its reason here, and the group shows each different reason once, centred, 8 under the grid. */
 export function OptionGroup({ children }: Readonly<{ children: ReactNode }>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const { report, shown } = useOptionReasons()
-  const { wide } = useFlowLook()
+  const gridStyle = useOptionGridStyle()
   return (
     <View testID="option-group" style={styles.group}>
       <OptionReasonContext value={report}>
-        <View style={wide ? styles.gridWide : optionGridStyle}>{children}</View>
+        <View style={gridStyle}>{children}</View>
       </OptionReasonContext>
       {shown.map((reason) => <Text key={reason} testID="option-group-reason" style={[styles.reason, { color: tokens.fg3 }]}>{reason}</Text>)}
     </View>
@@ -35,10 +44,11 @@ export function OptionCard({ label, selected = false, disabled = false, disabled
   const tokens = createTokensV2(currentScheme, currentTheme)
   const control = useRef<View>(null)
   const { lookAtControl, lookAway, wide: flowWide } = useFlowLook()
+  const wideGrid = useWideOptionGrid()
   const reason = disabled && disabledReason ? disabledReason : null
   const inGroup = useReportedReason(useContext(OptionReasonContext), reason)
   return (
-    <View style={[styles.wrapper, flowWide && !wide ? styles.wrapperWide : null]}>
+    <View style={[styles.wrapper, wideGrid && !wide ? styles.wrapperWide : null]}>
       {proposed ? <Text accessible accessibilityLabel={proposed.label} style={styles.proposedLabel} testID="option-card-proposed-label">{proposed.label}</Text> : null}
       <MotionPressable
         ref={control}
@@ -69,12 +79,10 @@ export function OptionCard({ label, selected = false, disabled = false, disabled
   )
 }
 
-/** The single column that holds the quick options of one question: one card per row, 12 apart. */
-export const optionGridStyle = StyleSheet.create({ grid: { flexDirection: 'column', gap: 12 } }).grid
-
 const styles = StyleSheet.create({
   group: { width: '100%', gap: 8 },
-  gridWide: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
+  gridColumn: { width: '100%', flexDirection: 'column', gap: 12 },
+  gridWide: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
   wrapper: { width: '100%', gap: 4, minWidth: 0 },
   wrapperWide: { width: '48%' },
   card: { minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 20, overflow: 'hidden', paddingHorizontal: 16, paddingVertical: 12 },

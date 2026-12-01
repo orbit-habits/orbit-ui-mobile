@@ -8,7 +8,7 @@ import { RadioRow } from '@/components/ui/select-check'
 import { InsetFocusPressable, SelectionRing, focusRingInnerEdge } from '@/components/ui/inset-focus-pressable'
 import { CheckRow } from '@/components/ui/check-row'
 import { Input } from '@/components/ui/input'
-import { OptionCard, optionGridStyle } from '@/components/ui/option-card'
+import { OptionCard, useOptionGridStyle } from '@/components/ui/option-card'
 import { useFlag } from '@/hooks/use-flag'
 import { Slider } from '@/components/ui/slider'
 import { createTokensV2 } from '@/lib/theme'
@@ -49,6 +49,7 @@ export function QuestionControls(props: QuestionControlProps) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const quickOptions = useFlag('orbit_guided_flows')
+  const optionGrid = useOptionGridStyle()
   if (question.type === 'scale') return <QuestionScale {...props} />
   if (question.type === 'slider') return <View style={{ minWidth: 0, gap: 8 }}>
     <Text style={{ fontSize: 14, lineHeight: 20, color: tokens.fg2 }}>{answer?.number === undefined ? `${numberLabel(question.min)} ${question.unit} / ${numberLabel(question.max)} ${question.unit}` : `${numberLabel(answer.number)} ${question.unit}`}</Text>
@@ -56,7 +57,7 @@ export function QuestionControls(props: QuestionControlProps) {
   </View>
   const choices = question.type === 'yesNo' ? [true, false].map(boolean => ({ id: String(boolean), label: boolean ? words.yes : words.no, recommended: false })) : question.options
   if (quickOptions && usesQuickOptions(question)) return <View style={{ minWidth: 0, gap: 16 }}>
-    <View role="group" accessibilityLabel={question.prompt} accessibilityHint={words.required} style={optionGridStyle}>
+    <View role="group" accessibilityLabel={question.prompt} accessibilityHint={words.required} style={optionGrid}>
       {choices.map(option => {
         const selected = question.type === 'yesNo' ? answer?.boolean === (option.id === 'true') : answer?.selectedIds?.includes(option.id) === true
         const press = () => question.type === 'yesNo' ? controller.setAnswer(question, { boolean: option.id === 'true' }) : controller.select(question, option.id)

@@ -17,7 +17,7 @@ import { Sheet, type SheetHandle } from '@/components/ui/sheet'
 import { RadioRow } from '@/components/ui/select-check'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { Input } from '@/components/ui/input'
-import { OptionCard } from '@/components/ui/option-card'
+import { OptionCard, useOptionGridStyle } from '@/components/ui/option-card'
 import { useFlag } from '@/hooks/use-flag'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { BottomSheetAppTextInput } from '@/components/ui/bottom-sheet-app-text-input'
@@ -72,16 +72,15 @@ function QuickOptions<Value extends string | number>({ label, options, selected,
   onCommit: (value: Value) => void
 }>) {
   const [answer, setAnswer] = useState<Value | null>(null)
+  const optionGrid = useOptionGridStyle()
   return (
-    <View testID="preference-quick-options" accessibilityLabel={label} style={quickOptions.grid}>
+    <View testID="preference-quick-options" accessibilityLabel={label} style={optionGrid}>
       {options.map((option) => (
         <OptionCard key={String(option.value)} label={option.label} selected={(answer ?? selected) === option.value} onSelect={() => { setAnswer(option.value); onCommit(option.value) }} />
       ))}
     </View>
   )
 }
-
-const quickOptions = StyleSheet.create({ grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 } })
 
 interface TimeZoneOptionsProps {
   tokens: Tokens
