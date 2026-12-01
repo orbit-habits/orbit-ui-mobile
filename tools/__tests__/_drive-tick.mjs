@@ -255,6 +255,14 @@ const admissionCases = async () => {
   same("drive: rank puts the head of the longest chain before the lowest number", rankTickets([ticket(5), ticket(9), ticket(10, { blockedBy: [blocker(9)] }), ticket(11, { blockedBy: [blocker(10)] })]).map((entry) => entry.number), [9, 10, 5, 11])
   same("drive: rank breaks a tie on the lowest number", rankTickets([ticket(9), ticket(4), ticket(6)]).map((entry) => entry.number), [4, 6, 9])
   same("drive: rank puts a launch ticket before a Bug ticket, a longer chain and a lower number", rankTickets([ticket(1, { labels: ["repo:ui", "Bug"] }), ticket(2), ticket(3, { blockedBy: [blocker(2)] }), ticket(40, { labels: ["repo:ui", "Improvement", "launch"] }), ticket(41, { labels: ["repo:ui", "Bug", "launch"] })]).map((entry) => entry.number), [41, 40, 1, 2, 3])
+  same("drive: rank puts a priority:first ticket before every other launch ticket, then orders priority:first by Bug, chain and number", rankTickets([
+    ticket(10, { labels: ["repo:ui", "Bug", "launch"] }),
+    ticket(11, { labels: ["repo:ui", "Bug", "launch"] }),
+    ticket(12, { labels: ["repo:ui", "Improvement", "launch"], blockedBy: [blocker(11)] }),
+    ticket(2267, { labels: ["repo:ui", "Improvement", "launch", "priority:first"] }),
+    ticket(2392, { labels: ["repo:ui", "Bug", "launch", "priority:first"] }),
+    ticket(2242, { labels: ["repo:ui", "Improvement", "launch", "priority:first"] }),
+  ]).map((entry) => entry.number), [2392, 2242, 2267, 11, 10, 12])
 
   const LAUNCH = ["repo:ui", "Improvement", "launch"]
   const chainText = (...numbers) => numbers.map((number) => `#${number}`).join(" -> ")
