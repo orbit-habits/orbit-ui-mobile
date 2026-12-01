@@ -464,7 +464,7 @@ it('localizes Android key details and dates in Brazilian Portuguese', async () =
   mocks.apiKeys = [detailKey]
   const tree = renderKeyDetails()
   const text = keyText(tree)
-  expect(text).toContain('Somente leitura')
+  expect(text).toContain('Só leitura')
   expect(text).toContain('2 de jan. de 2026')
   expect(text).toContain('Expira em 5 de abr. de 2027')
   TestRenderer.act(() => tree.unmount())

@@ -11,16 +11,16 @@ interface HostRow {
 }
 
 const widths = new Map<string, number>()
+const FONT_FACES = { Geist: { family: 'Geist', pkg: 'geist' }, GeistMono: { family: 'Geist Mono', pkg: 'geist-mono' }, SpaceGrotesk: { family: 'Space Grotesk', pkg: 'space-grotesk' } } as const
 
 function textWidth(label: string, style: TextStyle, scale: number): number {
   const size = Number(style.fontSize ?? 17) * scale
   const cacheKey = `${style.fontFamily}:${size}:${label}`
   const cached = widths.get(cacheKey)
   if (cached !== undefined) return cached
-  const mono = style.fontFamily?.startsWith('GeistMono_')
-  const family = mono ? 'Geist Mono' : 'Geist'
-  const file = mono ? require.resolve('@expo-google-fonts/geist-mono/400Regular/GeistMono_400Regular.ttf')
-    : style.fontFamily === 'Geist_500Medium' ? require.resolve('@expo-google-fonts/geist/500Medium/Geist_500Medium.ttf') : require.resolve('@expo-google-fonts/geist/400Regular/Geist_400Regular.ttf')
+  const [face, weight] = (style.fontFamily ?? 'Geist_400Regular').split('_') as [keyof typeof FONT_FACES, string]
+  const { family, pkg } = FONT_FACES[face]
+  const file = require.resolve(`@expo-google-fonts/${pkg}/${weight}/${face}_${weight}.ttf`)
   const escaped = label.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="4000" height="100"><text y="60" font-family="${family}" font-size="${size}" letter-spacing="${Number(style.letterSpacing ?? 0) * scale}">${escaped}</text></svg>`
   const bounds = new Resvg(svg, { font: { fontFiles: [file], loadSystemFonts: false } }).getBBox()
@@ -74,6 +74,7 @@ function applyAlignment(node: YogaNode, style: ViewStyle) {
   if (style.alignItems === 'flex-start') node.setAlignItems(Yoga.ALIGN_FLEX_START)
   if (style.justifyContent === 'center') node.setJustifyContent(Yoga.JUSTIFY_CENTER)
   if (typeof style.gap === 'number') node.setGap(Yoga.GUTTER_ALL, style.gap)
+  if (typeof style.columnGap === 'number') node.setGap(Yoga.GUTTER_COLUMN, style.columnGap)
 }
 
 function applyStyle(node: YogaNode, style: ViewStyle) {

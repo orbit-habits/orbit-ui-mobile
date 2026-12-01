@@ -16,6 +16,10 @@ import type { TagSelectionState } from '@/hooks/use-tag-selection'
 import { HabitDetailFields } from '@/components/habits/habit-detail-fields'
 import { ProfileAstraContent } from '@/app/(tabs)/profile/_components/profile-astra-content'
 import { PushDevicesRow } from '@/components/profile/push-devices-row'
+import { QuestionRow } from '@/components/ui/question-row'
+import { OptionCard, OptionGroup } from '@/components/ui/option-card'
+import en from '@orbit/shared/i18n/en.json'
+import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createTokensV2 } from '@/lib/theme'
 import { measureProfileRow } from '../../support/profile-row-geometry'
 import { measureInteractionFills } from '../../support/interaction-fill-geometry'
@@ -255,5 +259,58 @@ describe('canonical row geometry in Yoga', () => {
       expect(rows).toHaveLength(3)
       assertComposition(profile.toJSON(), width, scale, 16)
     } finally { await act(() => profile.update(<></>)); queryClient.clear() }
+  })
+})
+
+const LOCALES = { en, 'pt-BR': ptBR } as Record<string, unknown>
+const message = (locale: string, key: string) => key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], LOCALES[locale]) as string
+const QUESTION_KEYS = ['summary.title', 'summary.type', 'more', 'tags.manage', ...['description', 'checklist', 'subHabits', 'avoid', 'slipAlert', 'tags', 'goals', 'endDate', 'parent'].map((id) => `optional.${id}`)].map((key) => `habits.flow.${key}`)
+const OPTION_KEYS = [
+  'progressScreen.streak.repairFlow.repair', 'progressScreen.streak.repairFlow.notNow', 'goals.form.typeStandard', 'goals.form.typeStreak', 'goals.flow.deadline.none', 'goals.flow.deadline.monthEnd', 'goals.flow.deadline.yearEnd',
+  ...['reminderKind.scheduled', 'reminderKind.repeat', 'reminder.no', 'reminder.yes', 'when.today', 'when.tomorrow', 'when.everyDay', 'when.noDate', 'time.none', 'repeat.everyN', 'repeat.timesIn', 'duration.none', 'optional.yes', 'optional.no', 'optional.none', 'checklist.useTemplate', 'tags.none'].map((key) => `habits.flow.${key}`),
+  'habits.form.createGoal', 'profile.marketingEmails.decline', 'profile.marketingEmails.accept', 'orbitMcp.permReadOnly', 'orbitMcp.permReadWrite', 'common.never', 'dates.today', 'calendar.monthPickerLastMonth',
+  ...['day', 'week', 'month', 'year'].map((key) => `onboarding.flow.when.units.${key}`),
+  ...['guided.days.everyDay', 'guided.days.weekdays', 'guided.time.none', 'remind.continue', 'guided.remind.allow', 'remind.deny', 'remind.turnOn', 'remind.setTime', 'remind.setDays'].map((key) => `onboarding.flow.${key}`),
+  ...['problem', 'billing', 'account', 'other'].map((key) => `profile.support.subjects.${key}.option`),
+]
+
+describe('app labels at 320 in Yoga with the real fonts', () => {
+  it.each(Object.keys(LOCALES))('keeps every QuestionRow question whole on one line, with or without an answer, in %s', async (locale) => {
+    for (const key of QUESTION_KEYS) {
+      for (const value of [undefined, 'Water', 'Saúde, Trabalho, Casa, Estudos e Família']) {
+        const question = message(locale, key)
+        const tree = await mount(<QuestionRow question={question} value={value} onPress={vi.fn()} />)
+        try {
+          const geometry = measureProfileRow(tree.toJSON(), 288, 1)
+          const row = geometry.controls[0]!
+          const label = geometry.texts.find((text) => text.label === question)!
+          expect(label.lines, `${key}: ${question}`).toBe(1)
+          expect(label.right, `${key}: ${question}`).toBeLessThanOrEqual(row.right - 16 - 20 - 12)
+          if (value) expect(geometry.texts.find((text) => text.label === value)!.lines).toBe(1)
+        } finally { await act(() => tree.update(<></>)) }
+      }
+    }
+  })
+
+  it('lets a personal OptionCard name end in an ellipsis after two lines', async () => {
+    const tree = await mount(<OptionGroup><OptionCard personal label="Caminhada longa no parque com o cachorro e a família depois do jantar de domingo" onSelect={vi.fn()} /></OptionGroup>)
+    try { expect(measureProfileRow(tree.toJSON(), 288, 1).texts[0]).toMatchObject({ lines: 2, clipped: true }) }
+    finally { await act(() => tree.update(<></>)) }
+  })
+
+  it.each(Object.keys(LOCALES))('keeps every app OptionCard label whole on one line in a two-column grid in %s', async (locale) => {
+    for (const key of OPTION_KEYS) {
+      const label = message(locale, key)
+      const tree = await mount(<OptionGroup><OptionCard label={label} onSelect={vi.fn()} /><OptionCard label="Ok" onSelect={vi.fn()} /></OptionGroup>)
+      try {
+        const geometry = measureProfileRow(tree.toJSON(), 288, 1)
+        const card = geometry.controls[0]!
+        const text = geometry.texts.find((item) => item.label === label)!
+        expect({ key, label, lines: text.lines, clipped: text.clipped }).toEqual({ key, label, lines: 1, clipped: false })
+        expect(tree.root.findAll((node) => node.props['data-fit'] === 'label' && node.props.children === label).length, `${key}: ${label}`).toBeGreaterThan(0)
+        expect(text.left - card.left, `${key}: ${label}`).toBeGreaterThanOrEqual(16)
+        expect(card.right - text.right, `${key}: ${label}`).toBeGreaterThanOrEqual(16)
+      } finally { await act(() => tree.update(<></>)) }
+    }
   })
 })
