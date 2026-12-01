@@ -590,9 +590,9 @@
         "when": "When",
         "time": "Time",
         "reminder": "Reminder",
-        "type": "Task or habit",
+        "type": "Type",
         "emoji": "Emoji",
-        "title": "What you want to do",
+        "title": "Name",
         "duration": "Length",
         "until": "until {time}",
         "noDuration": "no end time"
@@ -618,7 +618,7 @@
         "scheduled": "At set times",
         "repeat": "Several times"
       },
-      "more": "Want to adjust anything else?",
+      "more": "More options",
       "progress": "Step {position} of {total}",
       "back": "Back",
       "close": "Close",
