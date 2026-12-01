@@ -60,7 +60,7 @@ function applyDimensions(node: YogaNode, style: ViewStyle) {
   if (style.maxWidth === '100%') node.setMaxWidthPercent(100)
   if (style.maxWidth === '50%') node.setMaxWidthPercent(50)
   if (typeof style.width === 'number') node.setWidth(style.width)
-  if (style.width === '100%') node.setWidthPercent(100)
+  if (typeof style.width === 'string' && /^\d+(\.\d+)?%$/.test(style.width)) node.setWidthPercent(Number(style.width.slice(0, -1)))
   if (typeof style.height === 'number') node.setHeight(style.height)
   if (typeof style.minHeight === 'number') node.setMinHeight(style.minHeight)
 }
@@ -73,6 +73,7 @@ function applyAlignment(node: YogaNode, style: ViewStyle) {
   if (style.alignItems === 'center') node.setAlignItems(Yoga.ALIGN_CENTER)
   if (style.alignItems === 'flex-start') node.setAlignItems(Yoga.ALIGN_FLEX_START)
   if (style.justifyContent === 'center') node.setJustifyContent(Yoga.JUSTIFY_CENTER)
+  if (style.justifyContent === 'space-between') node.setJustifyContent(Yoga.JUSTIFY_SPACE_BETWEEN)
   if (typeof style.gap === 'number') node.setGap(Yoga.GUTTER_ALL, style.gap)
   if (typeof style.columnGap === 'number') node.setGap(Yoga.GUTTER_COLUMN, style.columnGap)
 }

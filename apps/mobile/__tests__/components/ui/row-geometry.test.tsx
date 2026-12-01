@@ -265,6 +265,7 @@ describe('canonical row geometry in Yoga', () => {
 const LOCALES = { en, 'pt-BR': ptBR } as Record<string, unknown>
 const message = (locale: string, key: string) => key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], LOCALES[locale]) as string
 const QUESTION_KEYS = ['summary.title', 'summary.type', 'more', 'tags.manage', ...['description', 'checklist', 'subHabits', 'avoid', 'slipAlert', 'tags', 'goals', 'endDate', 'parent'].map((id) => `optional.${id}`)].map((key) => `habits.flow.${key}`)
+const SHEET_OPTION_KEYS = ['monday', 'sunday'].map((key) => `settings.weekStartDay.${key}`)
 const OPTION_KEYS = [
   'progressScreen.streak.repairFlow.repair', 'progressScreen.streak.repairFlow.notNow', 'goals.form.typeStandard', 'goals.form.typeStreak', 'goals.flow.deadline.none', 'goals.flow.deadline.monthEnd', 'goals.flow.deadline.yearEnd',
   ...['reminderKind.scheduled', 'reminderKind.repeat', 'reminder.no', 'reminder.yes', 'when.today', 'when.tomorrow', 'when.everyDay', 'when.noDate', 'time.none', 'repeat.everyN', 'repeat.timesIn', 'duration.none', 'optional.yes', 'optional.no', 'optional.none', 'checklist.useTemplate', 'tags.none'].map((key) => `habits.flow.${key}`),
@@ -272,6 +273,7 @@ const OPTION_KEYS = [
   ...['day', 'week', 'month', 'year'].map((key) => `onboarding.flow.when.units.${key}`),
   ...['guided.days.everyDay', 'guided.days.weekdays', 'guided.time.none', 'remind.continue', 'guided.remind.allow', 'remind.deny', 'remind.turnOn', 'remind.setTime', 'remind.setDays'].map((key) => `onboarding.flow.${key}`),
   ...['problem', 'billing', 'account', 'other'].map((key) => `profile.support.subjects.${key}.option`),
+  ...SHEET_OPTION_KEYS,
 ]
 
 describe('app labels at 320 in Yoga with the real fonts', () => {
@@ -281,7 +283,7 @@ describe('app labels at 320 in Yoga with the real fonts', () => {
         const question = message(locale, key)
         const tree = await mount(<QuestionRow question={question} value={value} onPress={vi.fn()} />)
         try {
-          const geometry = measureProfileRow(tree.toJSON(), 288, 1)
+          const geometry = measureProfileRow(tree.toJSON(), key === 'habits.flow.summary.title' ? 288 - 108 - 12 : 288, 1)
           const row = geometry.controls[0]!
           const label = geometry.texts.find((text) => text.label === question)!
           expect(label.lines, `${key}: ${question}`).toBe(1)
@@ -303,7 +305,7 @@ describe('app labels at 320 in Yoga with the real fonts', () => {
       const label = message(locale, key)
       const tree = await mount(<OptionGroup><OptionCard label={label} onSelect={vi.fn()} /><OptionCard label="Ok" onSelect={vi.fn()} /></OptionGroup>)
       try {
-        const geometry = measureProfileRow(tree.toJSON(), 288, 1)
+        const geometry = measureProfileRow(tree.toJSON(), SHEET_OPTION_KEYS.includes(key) ? 320 - 2 * 24 : 288, 1)
         const card = geometry.controls[0]!
         const text = geometry.texts.find((item) => item.label === label)!
         expect({ key, label, lines: text.lines, clipped: text.clipped }).toEqual({ key, label, lines: 1, clipped: false })

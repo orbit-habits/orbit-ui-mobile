@@ -6,7 +6,7 @@ import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { OptionCard } from '@/components/ui/option-card'
+import { OptionCard, OptionGroup } from '@/components/ui/option-card'
 import { QuestionFlow } from '@/components/ui/question-flow'
 import { QuestionRow } from '@/components/ui/question-row'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
@@ -100,7 +100,9 @@ describe('the guided habit flow block in Chromium', () => {
     'keeps each question whole and a long list of chosen names on one line of its optional row at $width px in $locale', async ({ width, messages }) => {
       const flow = messages.habits.flow
       const questions = [flow.summary.title, flow.summary.type, flow.more, flow.tags.manage, ...(['description', 'checklist', 'subHabits', 'avoid', 'slipAlert', 'tags', 'goals', 'endDate', 'parent'] as const).map((id) => flow.optional[id])]
-      const view = render(<div style={{ padding: 16 }}>{questions.map((question) => <QuestionRow key={question} question={question} value="Saúde, Trabalho, Casa, Estudos e Família" onPress={() => {}} />)}</div>)
+      const row = (question: string) => <QuestionRow key={question} question={question} value="Saúde, Trabalho, Casa, Estudos e Família" onPress={() => {}} />
+      const view = render(<><div style={{ padding: 16 }}>{questions.map((question) => question === flow.summary.title ? <div key={question} className="flex min-w-0 items-center gap-3"><div style={{ width: 108, flexShrink: 0 }} /><div className="min-w-0 flex-1">{row(question)}</div></div> : row(question))}</div>
+        <div style={{ padding: '0 24px' }}><OptionGroup label="week">{(['monday', 'sunday'] as const).map((key) => <OptionCard key={key} label={messages.settings.weekStartDay[key]} onSelect={() => {}} />)}</OptionGroup></div></>)
       const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width, height: HEIGHT } })
       try {
         await page.setContent(`<!DOCTYPE html><html class="dark"><style>${stylesheet}</style><body style="margin:0">${view.container.innerHTML}</body></html>`)
@@ -110,6 +112,7 @@ describe('the guided habit flow block in Chromium', () => {
           const value = row.querySelector<HTMLElement>('[data-question-value] [data-fit=user]')!
           return { question: label.textContent, lines: lines(label), fits: label.scrollWidth <= label.clientWidth, value: { lines: lines(value), overflow: getComputedStyle(value).textOverflow, text: value.textContent } }
         }))
+        expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-fit=label]')].filter((node) => node.scrollWidth > node.clientWidth).map((node) => node.textContent))).toEqual([])
         expect(rows).toHaveLength(questions.length)
         for (const row of rows) expect(row, JSON.stringify(row)).toMatchObject({ lines: 1, fits: true, value: { lines: 1, overflow: 'ellipsis', text: 'Saúde, Trabalho, Casa, Estudos e Família' } })
       } finally { await page.close(); view.unmount() }

@@ -59,7 +59,7 @@
     },
     "weekStartDay": {
       "description": "Vale para todos os calendários e seletores de data.",
-      "monday": "Segunda-feira",
+      "monday": "Segunda",
       "sunday": "Domingo",
       "question": "Em que dia começa a sua semana?"
     },
@@ -592,7 +592,7 @@
         "reminder": "Lembrete",
         "type": "Tarefa ou hábito",
         "emoji": "Emoji",
-        "title": "O que você quer fazer",
+        "title": "O que fazer",
         "duration": "Duração",
         "until": "até {time}",
         "noDuration": "sem duração"

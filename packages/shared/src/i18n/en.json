@@ -592,7 +592,7 @@
         "reminder": "Reminder",
         "type": "Task or habit",
         "emoji": "Emoji",
-        "title": "What you want to do",
+        "title": "What to do",
         "duration": "Length",
         "until": "until {time}",
         "noDuration": "no end time"
