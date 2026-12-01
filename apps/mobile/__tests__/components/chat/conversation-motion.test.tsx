@@ -66,6 +66,7 @@ it('makes an outgoing refresh inaccessible and removes it immediately for reduce
 
 it.each([412, 1352].flatMap(width => [false, true].map(growing => ({ width, growing }))))('keeps outgoing Android paint before the next item at $width, growing $growing', ({ width, growing }) => {
   vi.useFakeTimers()
+  const heldFade = vi.spyOn(Reanimated, 'withTiming').mockImplementation(() => 0.5)
   let tree!: ReturnType<typeof create> & { toJSON: () => Parameters<typeof measureInteractionFills>[0]; unmount(): void }
   const content = (revision: string, height: number) => <View style={{ gap: 16 }}>
     <ConversationCrossfade changeKey={revision}><View testID={revision} style={{ height }}><Text>{revision}</Text></View></ConversationCrossfade>
@@ -87,5 +88,5 @@ it.each([412, 1352].flatMap(width => [false, true].map(growing => ({ width, grow
     expect(outgoing.bottom).toBe(current.bottom)
     void act(() => { vi.advanceTimersByTime(motionDurations.micro / 2) })
     expect(tree.root.findAll(node => node.props.testID === 'previous')).toHaveLength(0)
-  } finally { void act(() => tree.unmount()); vi.useRealTimers() }
+  } finally { void act(() => tree.unmount()); heldFade.mockRestore(); vi.useRealTimers() }
 })

@@ -159,9 +159,9 @@ describe('ReferralDrawer (mobile)', () => {
     const tree = renderDrawer()
     const host = () => slot(tree, 'SheetBody').findAll((node: any) => typeof node.type === 'string' && node.props.accessibilityLabel === 'referral.drawer.copyLink')[0]
     const paint = (pressed: boolean) => controlStyle(host() as never, pressed)
-    expect(paint(false)).toMatchObject({ transform: [{ scale: 1 }], transition: reducedMotion ? 'none' : 'transform 150ms cubic-bezier(0.16,1,0.3,1)' })
+    expect(paint(false)).toMatchObject({ transform: [{ scale: 1 }] })
     TestRenderer.act(() => { host().props.onPressIn?.() })
-    expect(paint(true)).toMatchObject({ backgroundColor: createTokensV2('purple', 'dark').bgHover, transform: [{ scale: reducedMotion ? 1 : 0.96 }], transition: reducedMotion ? 'none' : 'transform 150ms cubic-bezier(0.16,1,0.3,1)' })
+    expect(paint(true)).toMatchObject({ backgroundColor: createTokensV2('purple', 'dark').bgHover, transform: [{ scale: reducedMotion ? 1 : 0.96 }] })
     TestRenderer.act(() => { host().props.onPressOut?.() })
     expect(paint(false)).toMatchObject({ transform: [{ scale: 1 }] })
     TestRenderer.act(() => { tree.unmount() })

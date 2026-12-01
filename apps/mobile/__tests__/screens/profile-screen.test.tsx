@@ -274,6 +274,7 @@ vi.mock('@/lib/use-app-theme', () => ({
 
 vi.mock('@/lib/theme', () => ({
   createColors: () => new Proxy({}, { get: () => '#111111' }),
+  mixHex: () => '#111111',
   createTokensV2: () => new Proxy({}, { get: () => '#111111' }),
   spacing: {
     pageX: 20,
