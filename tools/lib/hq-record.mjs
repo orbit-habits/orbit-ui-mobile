@@ -9,6 +9,7 @@ import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 
 export const HQ_THREAD = "orbit"
+export const QUESTIONS_ROUTINE = "com.thomas.orbit-questions"
 const TITLE_WORDS = 8
 const LINE_WORDS = 12
 const EMOJI_LINES = ["🎯", "💡", "⚠️"]
@@ -17,6 +18,7 @@ const BARE = (mark) => mark.replace("️", "")
 
 /** The decisions that a question offers. The ids are the ones that `decide.mjs` accepts: 2 to 12 lowercase letters. */
 export const QUESTION_OPTIONS = Object.freeze([{ label: "Sim", decision: "yes" }, { label: "Muda", decision: "change" }, { label: "Não", decision: "no" }])
+export const LOCK_OPTIONS = Object.freeze([{ label: "Sim", decision: "yes" }, { label: "Não", decision: "no" }])
 export const STEP_OPTIONS = Object.freeze([{ label: "Feito", decision: "done" }])
 
 /** The first `count` words of a text, on one line. */
@@ -31,14 +33,43 @@ export const questionId = (ticketNumber, hash, at) => `t${ticketNumber}-${hashOf
 
 const KEY_LINE = /\n?<!-- orbit-drive-key:([0-9a-f]{16}) -->\s*$/
 const NEEDS_DECISION = /NEEDS_DECISION:\s*([\s\S]+)$/
+const LOCK_HEAD = /^([a-z]+)#(\d+) cannot merge: it changes (.+)\.$/s
+const LOCK_CLAUSE = /^(.+?)\s*\(needs the `([a-z-]+)` label[^)]*\)$/s
 
 /**
- * The report that a `needs-owner` comment holds. `body` is the text after the marker line and `at` the time of the comment.
- * `question` is the free-text question of a worker, or null for a step that needs the owner's hands. `hash` names the report.
+ * The pull request, labels and locked paths that a lock `needs-owner` reason names, or null for any other report.
+ * Only a missing-label clause (`needs the \`<label>\` label`) is a lock question; an unnamed-path clause stays a step.
  */
-export const reportOf = (body, at) => {
+export const lockOf = (reason) => {
+  const head = LOCK_HEAD.exec(String(reason ?? "").replace(KEY_LINE, "").trim())
+  if (head === null) return null
+  const [, repoKey, number, detail] = head
+  const clauses = detail.split("; ").map((part) => LOCK_CLAUSE.exec(part)).filter(Boolean)
+  if (clauses.length === 0) return null
+  const labels = [...new Set(clauses.map((match) => match[2]))]
+  const paths = clauses.map((match) => match[1].trim())
+  return { repoKey, pull: Number(number), item: `${repoKey}#${number}`, labels, paths }
+}
+
+const lockQuestion = ({ item, labels, paths }) => {
+  const names = labels.map((label) => `\`${label}\``).join(" and ")
+  return `Add the ${names} ${labels.length === 1 ? "label" : "labels"} to open ${item} (${paths.join(", ")})?`
+}
+
+/** The Ecliptic buttons of a report: `Sim` and `Não` for a lock report, `Feito` for a hands-on step, else `Sim`, `Muda` and `Não`. */
+export const optionsOf = (report) => (report.lock ? LOCK_OPTIONS : report.question === null ? STEP_OPTIONS : QUESTION_OPTIONS)
+
+/**
+ * The report that a `needs-owner` or `owner-question` comment holds. `body` is the text after the marker line and `at` the time of
+ * the comment. `question` is the free-text question of a worker, `/questions` or a lock report, or null for a step that needs the owner's hands.
+ */
+export const reportOf = (body, at, kind = "needs-owner") => {
   const reason = body.replace(KEY_LINE, "").trim()
-  return { reason, question: NEEDS_DECISION.exec(reason)?.[1].trim() ?? null, hash: KEY_LINE.exec(body)?.[1] ?? hashOf(body, 16), at }
+  const lock = kind === "needs-owner" && !NEEDS_DECISION.test(reason) ? lockOf(reason) : null
+  const question = kind === "owner-question"
+    ? (reason || null)
+    : (NEEDS_DECISION.exec(reason)?.[1].trim() ?? (lock === null ? null : lockQuestion(lock)))
+  return { reason, question, lock, hash: KEY_LINE.exec(body)?.[1] ?? hashOf(body, 16), at }
 }
 
 /**
@@ -114,10 +145,151 @@ export const withOwnerDecision = (body, line) => {
   return `${body.slice(0, end).trimEnd()}\n${line}\n${end < body.length ? `\n${body.slice(end)}` : ""}`
 }
 
-/** The record module of the brain repository, loaded on first use. A failed load is tried again on the next call. */
+const cleanLine = (text) => String(text ?? "").replace(/^<!--[\s\S]*?-->\s*/, "").replace(/\s+/g, " ").trim()
+
+/** Reads the session, cost, final text and API error state from the stream-json log of a `/questions` run. */
+export const parseQuestionsLog = (logText) => {
+  let session = null
+  let costUsd = null
+  let text = ""
+  let isError = false
+  let apiError = null
+  let hasResult = false
+  for (const raw of String(logText ?? "").split("\n")) {
+    const line = raw.trim()
+    if (!line.startsWith("{")) continue
+    let event
+    try { event = JSON.parse(line) } catch { continue }
+    if (typeof event.session_id === "string" && event.session_id !== "") session = event.session_id
+    if (event.is_api_error_message === true && typeof event.api_error === "string") apiError = event.api_error
+    if (event.type !== "result") continue
+    hasResult = true
+    isError = event.is_error === true
+    if (typeof event.api_error === "string" && event.api_error !== "") apiError = event.api_error
+    if (typeof event.total_cost_usd === "number" && Number.isFinite(event.total_cost_usd)) costUsd = event.total_cost_usd
+    if (typeof event.result === "string") text = event.result.trim()
+  }
+  return { session, costUsd, text, isError, apiError, hasResult }
+}
+
+const REPORT_SECTION = /^(?:#+\s*|\*\*)(Answered\s*\/\s*decided|Queued for the owner|Asked[^*\n]*|Changes in this run)/i
+const TAGGED_BULLET = /^[-*]\s+\*\*([^*]+?),\s*(answered|decided|queued for (?:the owner|you)|asked)\.?[*]*\s*(.*)$/i
+const PLAIN_BULLET = /^[-*]\s+(.+)$/
+const ITEM_NUMBER = /(?:ticket\x23|\x23)(\d+)\b/i
+
+const reportBulletsOf = (text) => {
+  const items = []
+  let section = null
+  for (const raw of String(text ?? "").split("\n")) {
+    const line = raw.trim()
+    const heading = REPORT_SECTION.exec(line)
+    if (heading !== null) {
+      section = /queued|asked/i.test(heading[1]) ? "waiting" : /answered/i.test(heading[1]) ? "answered" : "tagged"
+      continue
+    }
+    if (/^(?:#+\s+|\*\*[A-Z])/.test(line)) { section = null; continue }
+    const tagged = TAGGED_BULLET.exec(line)
+    if (tagged !== null) {
+      const bucket = /queued|asked/i.test(tagged[2]) ? "waiting" : "answered"
+      const number = Number(ITEM_NUMBER.exec(tagged[1])?.[1] ?? 0) || null
+      items.push({ bucket, number, title: cleanLine(tagged[1]), detail: cleanLine(tagged[3]) })
+      continue
+    }
+    if (section === "answered" || section === "waiting") {
+      const bullet = PLAIN_BULLET.exec(line)
+      if (bullet === null) continue
+      const body = cleanLine(bullet[1].replace(/\*\*/g, ""))
+      const number = Number(ITEM_NUMBER.exec(body)?.[1] ?? 0) || null
+      const [head, ...rest] = body.split(/:\s+/)
+      items.push({ bucket: section, number, title: head, detail: rest.join(": ") })
+    }
+  }
+  return items
+}
+
+/**
+ * Builds the `questions.json` end record and the Rotinas `runResult` payload from the log, exit state and ticket diff of a
+ * `/questions` run: what it answered, what it sent to the owner, and what failed.
+ */
+export const questionsRunSummary = ({ startedAt, endedAt, exit = null, logText = "", before = [], after = null, owner = null, linkOf = () => null }) => {
+  const log = parseQuestionsLog(logText)
+  const session = exit?.sessionId ?? log.session ?? null
+  const costUsd = log.costUsd
+  const error = exit?.killReason
+    ? String(exit.killReason)
+    : exit?.spawnError
+      ? String(exit.spawnError)
+      : log.isError
+        ? (log.text || log.apiError || "API error")
+        : exit?.result?.usageLimitReached
+          ? (exit.result.error || log.text || "usage limit reached")
+          : exit?.result?.authenticationFailed
+            ? (exit.result.error || log.text || "authentication failed")
+            : exit?.result?.error
+              ? String(exit.result.error)
+              : exit !== null && exit.exitCode !== 0 && exit.exitCode !== null
+                ? `exit ${exit.exitCode}`
+                : exit === null && !log.hasResult
+                  ? "ended without a result record"
+                  : null
+  const answered = []
+  const sentToOwner = []
+  const did = []
+  const seen = new Set()
+  const addDid = (bucket, number, title, detail) => {
+    const label = title.slice(0, 140)
+    if (bucket === "answered") answered.push(label)
+    else sentToOwner.push(label)
+    const link = number === null ? null : linkOf(number)
+    did.push({ kind: bucket, title: label, ...(detail ? { detail: detail.slice(0, 300) } : {}), status: bucket === "answered" ? "ok" : "wait", ...(link ? { link } : {}) })
+  }
+  if (error === null && Array.isArray(after)) {
+    for (const item of before) {
+      const current = after.find((entry) => entry.number === item.number)
+      const comments = current?.comments ?? []
+      const answers = comments.filter((entry) => entry.kind === "owner-answer" && (owner === null || entry.author === owner))
+      const answerAt = Math.max(0, ...answers.map((entry) => Date.parse(entry.createdAt)).filter(Number.isFinite))
+      const questions = comments.filter((entry) => entry.kind === "owner-question")
+      const questionAt = Math.max(0, ...questions.map((entry) => Date.parse(entry.createdAt)).filter(Number.isFinite))
+      const label = `ticket#${item.number}: ${item.title}`
+      if (!current || !current.labels?.includes("needs:owner") || answerAt > (item.answerAt ?? 0)) {
+        seen.add(item.number)
+        addDid("answered", item.number, label, cleanLine(answers.at(-1)?.body ?? ""))
+      } else if (questionAt > (item.questionAt ?? 0)) {
+        seen.add(item.number)
+        addDid("waiting", item.number, label, cleanLine(questions.at(-1)?.body ?? ""))
+      }
+    }
+  }
+  if (error === null && log.text !== "") {
+    for (const entry of reportBulletsOf(log.text)) {
+      if (entry.number !== null && seen.has(entry.number)) continue
+      if (entry.number !== null) seen.add(entry.number)
+      addDid(entry.bucket, entry.number, entry.title, entry.detail)
+    }
+  }
+  const failed = error === null ? [] : [error]
+  if (error !== null) did.push({ kind: "other", title: firstWords(error, 16) || "Questions run failed", detail: error.slice(0, 300), status: "problem" })
+  const outcome = error !== null ? "error" : did.length > 0 || log.text !== "" ? "sent" : "nothing"
+  const fallback = [answered.length > 0 ? `Answered: ${answered.join("; ")}` : "", sentToOwner.length > 0 ? `Sent to owner: ${sentToOwner.join("; ")}` : "", error !== null ? `Failed: ${error}` : ""].filter(Boolean).join("\n")
+  const text = log.text || fallback
+  return {
+    state: { startedAt, endedAt, exitCode: exit?.exitCode ?? (log.hasResult ? 0 : null), outcome, error, session, costUsd, answered, sentToOwner, failed },
+    runResult: { routine: QUESTIONS_ROUTINE, startedAt, at: endedAt, session, costUsd, outcome, text, did },
+  }
+}
+
+/** The record and run-result modules of the brain repository, loaded on first use. A failed load is tried again on the next call. */
 export const recordSeams = ({ home, load = (file) => import(pathToFileURL(file).href) }) => {
   const file = join(home, "Developer", "brain", "scripts", "automations", "record.mjs")
+  const resultFile = join(home, "Developer", "brain", "scripts", "automations", "run-result.mjs")
   let loaded = null
+  let loadedResult = null
   const module = () => (loaded ??= load(file).catch((error) => { loaded = null; throw error }))
-  return { write: async (entry) => (await module()).record(entry), read: async () => (await module()).readRecord() }
+  const resultModule = () => (loadedResult ??= load(resultFile).catch((error) => { loadedResult = null; throw error }))
+  return {
+    write: async (entry) => (await module()).record(entry),
+    read: async () => (await module()).readRecord(),
+    writeRunResult: async (entry) => (await resultModule()).writeResult({ routine: QUESTIONS_ROUTINE, ...entry }),
+  }
 }

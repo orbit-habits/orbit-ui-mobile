@@ -57,14 +57,14 @@ const partComment = (number, total, extra = "") => comment(null, `## Part ${numb
 let scenarios = 0
 
 /** A driver environment whose every seam is a recorder. `routes` answer `gh` calls by text; `git` answers by its first words. */
-const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [] } = {}) => {
+const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], judgeReport = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." } } = {}) => {
   const calls = []
   const messages = []
   let elapsed = 0
   const record = (name) => async (...args) => { calls.push([name, ...args]); return undefined }
   const states = Object.fromEntries(["ui", "api", "landing"].map((key) => [key, { repositoryKey: key, slug: `thomasluizon/${key}`, defaultBranch: "main", numbers: (pulls[key] ?? []).map((entry) => entry.number), pulls: pulls[key] ?? [] }]))
   const launched = []
-  const hq = { lines: [] }
+  const hq = { lines: [], runs: [] }
   const probed = []
   const authRunners = []
   const fetched = new Set()
@@ -141,6 +141,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
       else calls.push(["notify", entry.kind === "notice" && entry.title.endsWith("…") ? entry.text : [entry.title, entry.context, entry.text].filter(Boolean).join("\n"), entry])
     },
     readRecord: async () => structuredClone(hq.lines),
+    writeQuestionsResult: async (entry) => { hq.runs.push(structuredClone(entry)) },
     findRepositories: (path) => [path],
     dependencies: async (source, target) => { calls.push(["dependencies", source, target]); return dependencies },
     keychain: async () => null,
@@ -151,6 +152,8 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
     processAlive: (pid) => { try { process.kill(pid, 0); return true } catch { return false } },
     pidHeld: (pid) => { try { process.kill(pid, 0); return true } catch { return false } },
   }
+  if (judgeReport !== null) env.judgeReport = async (input) => { calls.push(["judgeReport", input.ticket.number, input.report.question ?? input.report.reason]); return typeof judgeReport === "function" ? judgeReport(input) : judgeReport }
+  if (gateReview !== null) env.reviewGatePull = async (input) => { calls.push(["reviewGatePull", input.item, input.lockedPaths]); return typeof gateReview === "function" ? gateReview(input) : gateReview }
   if (releasePorts !== null) env.releasePorts = releasePorts
   if (driver !== null) Object.assign(env, { driverWorktree: "/r/driver", selfUpdate: driver.update ?? false, smoke: async () => driver.smoke ?? true })
   const mem = createMemory()
@@ -173,10 +176,10 @@ const resultLine = (text) => `${JSON.stringify({ type: "result", result: text })
 const clean = { exitCode: 0, killed: null, sessionId: "s1", utilization: null, resetsAt: null, result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null } }
 const heads = (before, after) => { const queue = [before, after]; return ["rev-parse", () => `${queue.length > 1 ? queue.shift() : queue[0]}\n`] }
 
-/** Makes the fake GitHub keep the driver's writes to the tickets, so the next tick reads them the way GitHub returns them. */
-const keepWrites = (scene, tickets) => {
+/** Makes the fake GitHub keep the driver's writes to the tickets and pull requests, so the next tick reads them the way GitHub returns them. */
+const keepWrites = (scene, tickets, pulls = null) => {
   const { comment: write, editLabels: relabel, createTicket: create, updateBody } = scene.env.github
-  const find = (key, number) => (key === "tickets" ? tickets.find((entry) => entry.number === number) : undefined)
+  const find = (key, number) => (key === "tickets" ? tickets.find((entry) => entry.number === number) : (pulls?.[key] ?? []).find((entry) => entry.number === number))
   scene.env.github.comment = async (key, number, body) => {
     await write(key, number, body)
     const kind = /^<!-- orbit-drive:([a-z-]+) -->/.exec(body)?.[1] ?? null
@@ -250,6 +253,7 @@ const admissionCases = async () => {
   await runsLast("does not hold a runs-last:repo ticket for another runs-last:repo ticket", [sweep(), sweep({ number: 8, labels: ["repo:ui", "runs-last:repo"] })], "admit build on fix/ticket-9")
   same("drive: rank puts the head of the longest chain before the lowest number", rankTickets([ticket(5), ticket(9), ticket(10, { blockedBy: [blocker(9)] }), ticket(11, { blockedBy: [blocker(10)] })]).map((entry) => entry.number), [9, 10, 5, 11])
   same("drive: rank breaks a tie on the lowest number", rankTickets([ticket(9), ticket(4), ticket(6)]).map((entry) => entry.number), [4, 6, 9])
+  same("drive: rank puts a launch ticket before a Bug ticket, a longer chain and a lower number", rankTickets([ticket(1, { labels: ["repo:ui", "Bug"] }), ticket(2), ticket(3, { blockedBy: [blocker(2)] }), ticket(40, { labels: ["repo:ui", "Improvement", "launch"] }), ticket(41, { labels: ["repo:ui", "Bug", "launch"] })]).map((entry) => entry.number), [41, 40, 1, 2, 3])
 
   const notice = scenario({ tickets: [ticket(40, { labels: ["repo:ui", "owner-work"], blockedBy: [blocker(5, false)] })] })
   await notice.run()
@@ -362,6 +366,7 @@ const ticketCheckCases = async () => {
   const filed = only(alarm.calls, "createTicket")[0]?.[1]
   const own = await checked({ tickets: [ticket(7, { title: filed.title, body: filed.body, labels: filed.labels })] })
   same("drive: ticket check: a restart notice carries the notice label and launches no build", [filed.labels, outcome(own)], [NOTICE_BUG, [0, [], false]])
+  same("drive: the driver files its restart notice with no launch label and no stopsUse", [filed.labels.includes("launch"), filed.stopsUse], [false, undefined])
 }
 
 const OWNER_LABEL = "needs:owner"
@@ -3454,6 +3459,28 @@ const questionsCases = async () => {
   writeFileSync(join(young.env.stateDir, "questions.pid"), `${JSON.stringify({ pid: process.pid, worktree: QUESTIONS_WORKTREE, startedAt: iso(-MINUTE) })}\n`)
   await young.run()
   same("drive: questions: an adopted run inside its ceiling is left alone", only(young.calls, "kill"), [])
+
+  // End recording, 5-hour limit retry, 2-hour schedule while held items stay open, and reaping an unended run.
+  const questionsState = (scene) => JSON.parse(readFileSync(join(scene.env.stateDir, "questions.json"), "utf8"))
+  same("drive: questions: exit writes endedAt to questions.json and one Rotinas run result", [questionsState(first).endedAt, first.hq.runs.length, first.hq.runs[0]?.routine], [iso(0), 1, "com.thomas.orbit-questions"])
+  const scheduled = scenario({ driver: {}, tickets: [heldTicket(8, -3 * 60 * MINUTE)] })
+  writeFileSync(join(scheduled.env.stateDir, "questions.json"), `${JSON.stringify({ startedAt: iso(-2 * 60 * MINUTE - MINUTE), endedAt: iso(-2 * 60 * MINUTE), outcome: "nothing" })}\n`)
+  await scheduled.run()
+  await scheduled.mem.questions
+  same("drive: questions: an open held item runs again on the 2-hour schedule even with no newer report", questionRuns(scheduled).length, 1)
+  const unended = scenario({ driver: {}, tickets: [heldTicket(8, -30 * MINUTE)] })
+  const unendedStart = iso(-20 * MINUTE)
+  const unendedLog = join(unended.env.stateDir, "logs", `questions-${unendedStart.replace(/[:.]/g, "-")}.log`)
+  writeFileSync(join(unended.env.stateDir, "questions.json"), `${JSON.stringify({ startedAt: unendedStart })}\n`)
+  writeFileSync(unendedLog, `${JSON.stringify({ type: "result", session_id: "s-5h", total_cost_usd: 0.07, is_error: true, api_error: "usage_limit_reached", result: "You've hit your 5-hour limit" })}\n`)
+  unended.env.worker.launch = (options) => {
+    unended.launched.push(options)
+    writeFileSync(options.logFile, `${JSON.stringify({ type: "result", session_id: "s-retry", total_cost_usd: 0.3, is_error: false, result: "**Queued for the owner**\n- #8: approve widget design" })}\n`)
+    return Promise.resolve({ exitCode: 0, sessionId: "s-retry" })
+  }
+  await unended.run()
+  await unended.mem.questions
+  same("drive: questions: an unended 5-hour-limit run is reaped as error and retried once the cooldown has passed", [unended.hq.runs.map((r) => r.outcome), questionRuns(unended).length, questionsState(unended).sentToOwner], [["error", "sent"], 1, ["#8"]])
 }
 
 const FINDING = { key: "flake ui Tool Tests", title: "Flaky check: Tool Tests", labels: ["repo:ui", "Bug"], body: "The check failed.", tries: 0 }
@@ -3510,6 +3537,14 @@ const findingCases = async () => {
   const noticeOnly = scenario({ tickets: [ticket(7, { labels: ["repo:ui", "Improvement", "notice"] })] })
   await noticeOnly.run()
   same("drive: finding: the launch ignores a notice issue", noticeOnly.launched.length, 0)
+  const closedAfterQueue = scenario({ driver: {}, routes: [["--state open", "[]"], ["--state closed", JSON.stringify([{ number: 71, body: "Finding: sentry ORBIT-MOBILE-V", createdAt: iso(-MINUTE) }])]] })
+  writeQueue(closedAfterQueue, [{ key: "sentry ORBIT-MOBILE-V", title: "Sentry ORBIT-MOBILE-V", labels: ["repo:ui", "Bug"], body: "Crash.", tries: 1, queuedAt: iso(-5 * MINUTE) }])
+  await closedAfterQueue.run()
+  same("drive: finding: a ticket created after queuedAt and already closed across a driver switch ends the finding", [findingRuns(closedAfterQueue).length, queued(closedAfterQueue).length, only(closedAfterQueue.calls, "createTicket").length], [0, 0, 0])
+  const sentryClosed = scenario({ driver: {}, routes: [["--state open", "[]"], ["--state closed", JSON.stringify([{ number: 72, title: "Fix ORBIT-WEB-1N", body: "Fixed.", createdAt: iso(-60 * MINUTE) }])]] })
+  writeQueue(sentryClosed, [{ key: "sentry ORBIT-WEB-1N", title: "Sentry ORBIT-WEB-1N", labels: ["repo:ui", "Bug"], body: "Trace.", tries: 1 }])
+  await sentryClosed.run()
+  same("drive: finding: a non-regressed Sentry finding already named on a closed ticket is dropped without a notice", [findingRuns(sentryClosed).length, queued(sentryClosed).length, only(sentryClosed.calls, "createTicket").length], [0, 0, 0])
 }
 
 const REVIEW_ORDER = "/ticket --auto --parked"
@@ -4253,12 +4288,25 @@ const noticeCases = async () => {
   await longTitle.run()
   same("drive: the frame cuts the title to 8 words and each line to 12", lines(longTitle, "request").map((line) => [line.title, line.context.split("\n").map((entry) => entry.split(" ").length - 1)]), [["one two three four five six seven eight", [3, 12, 11]]])
 
+  const stepRoute = [["--state merged", JSON.stringify([{ number: 29, body: `Tracks ${REPOSITORY}#7\n\nRemaining: owner: pay the Apple Developer fee`, mergedAt: iso(-60 * MINUTE), headRefName: "chore/ticket-7" }])]]
+  const stepTickets = [ticket(7)]
+  const handsStep = scenario({ tickets: stepTickets, routes: stepRoute })
+  keepWrites(handsStep, stepTickets)
+  await handsStep.run()
+  const [step] = lines(handsStep, "request")
+  same("drive: a report of a step that needs his hands is a request with the one button Feito", [lines(handsStep, "request").length, step?.options, step?.context.split("\n").length], [1, [{ label: "Feito", decision: "done" }], 3])
+
   const lockedTickets = [ticket(7)]
-  const locked = scenario({ tickets: lockedTickets, pulls: { ui: [pull(30, { files: ["eslint-rules/x.cjs"], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })] } })
+  const locked = scenario({ driver: {}, tickets: lockedTickets, pulls: { ui: [pull(30, { files: ["eslint-rules/x.cjs"], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })] } })
   keepWrites(locked, lockedTickets)
   await locked.run()
-  const [step] = lines(locked, "request")
-  same("drive: a report of a step that needs his hands is a request with the one button Feito", [lines(locked, "request").length, step?.options, step?.context.split("\n").length], [1, [{ label: "Feito", decision: "done" }], 3])
+  const [lockReq] = lines(locked, "request")
+  same("drive: a lock report goes to Ecliptic as a question with Sim and Não, names the label, pull request and paths, and starts no /questions run", [
+    lines(locked, "request").length,
+    lockReq?.options,
+    ["`design-system`", "ui#30", "eslint-rules/x.cjs"].every((part) => lockReq?.text.includes(part)),
+    questionRuns(locked).length,
+  ], [1, [{ label: "Sim", decision: "yes" }, { label: "Não", decision: "no" }], true, 0])
 
   const answer = async (line, { labels } = {}) => {
     const { scene, tickets: board } = await asked({ tickets: [ticket(8, { title: "Show the streak on the widget", body: "Do the work.", ...(labels ? { labels } : {}) })] })
@@ -4286,7 +4334,7 @@ const noticeCases = async () => {
   same("drive: a no is written as no", only(declined.scene.calls, "updateBody")[0]?.[2].includes("Decided in Ecliptic: no. Question: Raise the price?"), true)
 
   const settledTickets = [ticket(7)]
-  const settled = scenario({ tickets: settledTickets, pulls: { ui: [pull(30, { files: ["eslint-rules/x.cjs"], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })] } })
+  const settled = scenario({ tickets: settledTickets, routes: stepRoute })
   keepWrites(settled, settledTickets)
   await settled.run()
   const stepId = lines(settled, "request")[0].id
@@ -4294,6 +4342,120 @@ const noticeCases = async () => {
   settled.calls.length = 0
   await settled.run()
   same("drive: a done on a step is written into the ticket body with the word Step", only(settled.calls, "updateBody")[0]?.[2].includes("Decided in Ecliptic: done. Step: "), true)
+
+  const lockTicket = 2416
+  const lockAt = "2026-11-30T22:25:16Z"
+  const lockHash = "94a9539649966538"
+  const lockFiles = ["tools/__tests__/_drive-tick.mjs", "tools/__tests__/order.mjs", "tools/drive.mjs", "tools/lib/order.mjs"]
+  const lockText = `ui#2770 cannot merge: it changes ${lockFiles.join(", ")} (needs the \`gate\` label).\n<!-- orbit-drive-key:${lockHash} -->`
+  const lockScene = (decision, extraComments = []) => {
+    const board = [ticket(lockTicket, {
+      title: "Start no build for a ticket that only waits on a release or a scheduled run",
+      body: "Class: remaining-wait-on-run-is-buildable\n\n## Permanent fix\n\n`tools/__tests__/_drive-tick.mjs`\n",
+      labels: ["Bug", "repo:ui", "parity:no", "harness", OWNER_LABEL],
+      comments: [{ id: "IC_lock", url: "https://example.test/IC_lock", author: "thomasluizon", body: marked("needs-owner", lockText), createdAt: lockAt, kind: "needs-owner" }, ...extraComments],
+    })]
+    const scene = scenario({
+      tickets: board,
+      gitRoutes: [["show origin/main:tools/drive.mjs", 'import "./lib/order.mjs"\n'], ["show origin/main:tools/lib/order.mjs", "export const x = 1\n"]],
+      pulls: { ui: [pull(2770, { tracks: lockTicket, headRef: `fix/ticket-${lockTicket}`, body: `Tracks ${REPOSITORY}#${lockTicket}\n\nRemaining: none`, files: lockFiles, checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })] },
+    })
+    scene.env.now = () => Date.parse("2026-11-30T22:37:21Z")
+    keepWrites(scene, board)
+    const id = extraComments.length === 0
+      ? questionId(2416, lockHash, lockAt)
+      : questionId(2416, reportOf(extraComments.at(-1).body.split("\n").slice(1).join("\n"), extraComments.at(-1).createdAt, "owner-question").hash, extraComments.at(-1).createdAt)
+    scene.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id, decision, note: null, via: "ecliptic" })
+    return { scene, board }
+  }
+  const simLock = lockScene("yes")
+  await simLock.scene.run()
+  same("drive: a Sim decision on the recorded gate lock state adds gate, removes needs:owner, merges at the bar and posts 0 new needs-owner comments", [
+    simLock.board[0].labels.includes("gate"),
+    simLock.board[0].labels.includes(OWNER_LABEL),
+    simLock.board[0].body.includes("Decided in Ecliptic: yes. Question: Add the `gate` label to open ui#2770"),
+    commentsOf(simLock.scene.calls, 2416).filter((text) => text.startsWith(marked("needs-owner", ""))).length,
+    only(simLock.scene.calls, "merge").map((entry) => [entry[1], entry[2]]),
+  ], [true, false, true, 0, [["ui", 2770]]])
+
+  const queuedLock = lockScene("yes", [{ id: "IC_q", url: "https://example.test/IC_q", author: "thomasluizon", body: marked("owner-question", "May the driver change its own code for ui#2770?"), createdAt: "2026-11-30T22:31:40Z", kind: "owner-question" }])
+  await queuedLock.scene.run()
+  same("drive: a Sim decision after an owner-question on an unanswered lock report still adds gate and posts 0 new needs-owner comments", [
+    queuedLock.board[0].labels.includes("gate"),
+    commentsOf(queuedLock.scene.calls, 2416).filter((text) => text.startsWith(marked("needs-owner", ""))).length,
+  ], [true, 0])
+
+  const olderWorkerScene = (workerDecision, lockDecision = null) => {
+    const workerAt = "2026-11-30T22:20:00Z"
+    const workerText = "fix/ticket-2416: NEEDS_DECISION: Raise the price?"
+    const workerReport = reportOf(workerText, workerAt)
+    const workerId = questionId(2416, workerReport.hash, workerAt)
+    const lockId = questionId(2416, lockHash, lockAt)
+    const board = [ticket(lockTicket, {
+      title: "Start no build for a ticket that only waits on a release or a scheduled run",
+      body: "Class: remaining-wait-on-run-is-buildable\n\n## Permanent fix\n\n`tools/__tests__/_drive-tick.mjs`\n",
+      labels: ["Bug", "repo:ui", "parity:no", "harness", OWNER_LABEL],
+      comments: [
+        { id: "IC_w", url: "https://example.test/IC_w", author: "thomasluizon", body: marked("needs-owner", workerText), createdAt: workerAt, kind: "needs-owner" },
+        { id: "IC_lock", url: "https://example.test/IC_lock", author: "thomasluizon", body: marked("needs-owner", lockText), createdAt: lockAt, kind: "needs-owner" },
+      ],
+    })]
+    const scene = scenario({
+      tickets: board,
+      gitRoutes: [["show origin/main:tools/drive.mjs", 'import "./lib/order.mjs"\n'], ["show origin/main:tools/lib/order.mjs", "export const x = 1\n"]],
+      pulls: { ui: [pull(2770, { tracks: lockTicket, headRef: `fix/ticket-${lockTicket}`, body: `Tracks ${REPOSITORY}#${lockTicket}\n\nRemaining: none`, files: lockFiles, checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })] },
+      gateReview: null,
+    })
+    scene.env.now = () => Date.parse("2026-11-30T22:37:21Z")
+    keepWrites(scene, board)
+    writeFileSync(join(scene.env.stateDir, "notices.json"), `${JSON.stringify({
+      sent: [],
+      pending: [],
+      asked: [
+        { id: workerId, hash: workerReport.hash, ticket: 2416, at: workerAt, question: workerReport.question, step: null },
+        { id: lockId, hash: lockHash, ticket: 2416, at: lockAt, question: reportOf(lockText, lockAt).question, step: null, lock: reportOf(lockText, lockAt).lock },
+      ],
+    })}\n`)
+    scene.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id: workerId, decision: workerDecision, note: null, via: "ecliptic" })
+    if (lockDecision !== null) scene.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id: lockId, decision: lockDecision, note: null, via: "ecliptic" })
+    return { scene, board }
+  }
+  const olderSim = olderWorkerScene("yes")
+  await olderSim.scene.run()
+  same("drive: a Sim decision on an older worker question adds no gate label and merges nothing", [
+    olderSim.board[0].labels.includes("gate"),
+    only(olderSim.scene.calls, "merge").length,
+  ], [false, 0])
+
+  const olderNao = olderWorkerScene("no")
+  await olderNao.scene.run()
+  same("drive: a Não decision on an older worker question adds no gate label and parks nothing", [
+    olderNao.board[0].labels.includes("gate"),
+    only(olderNao.scene.calls, "editLabels").some((entry) => entry[1] === "ui" && entry[2] === 2770 && entry[3].add?.includes("parked")),
+  ], [false, false])
+
+  const olderNaoLockSim = olderWorkerScene("no", "yes")
+  await olderNaoLockSim.scene.run()
+  same("drive: a Não on an older worker question and a Sim on the newer lock question adds gate, parks nothing and merges", [
+    olderNaoLockSim.board[0].labels.includes("gate"),
+    only(olderNaoLockSim.scene.calls, "editLabels").some((entry) => entry[1] === "ui" && entry[2] === 2770 && entry[3].add?.includes("parked")),
+    only(olderNaoLockSim.scene.calls, "merge").map((entry) => [entry[1], entry[2]]),
+  ], [true, false, [["ui", 2770]]])
+
+  const naoLock = lockScene("no")
+  await naoLock.scene.run()
+  const requestsAfterFirst = lines(naoLock.scene, "request").length
+  naoLock.scene.env.now = () => Date.parse("2026-11-30T22:39:21Z")
+  await naoLock.scene.run()
+  same("drive: a Não decision on a lock report writes the decision, parks the pull request and sends 0 new questions for the key", [
+    naoLock.board[0].labels.includes("gate"),
+    naoLock.board[0].labels.includes(OWNER_LABEL),
+    naoLock.board[0].body.includes("Decided in Ecliptic: no. Question: Add the `gate` label to open ui#2770"),
+    only(naoLock.scene.calls, "editLabels").some((entry) => entry[1] === "ui" && entry[2] === 2770 && entry[3].add?.includes("parked")),
+    commentsOf(naoLock.scene.calls, 2770).some((text) => text.startsWith(marked("parked", ""))),
+    commentsOf(naoLock.scene.calls, 2416).filter((text) => text.startsWith(marked("needs-owner", ""))).length,
+    lines(naoLock.scene, "request").length - requestsAfterFirst,
+  ], [false, false, true, true, true, 0, 0])
 
   const outside = await asked()
   const outsideId = lines(outside.scene, "request")[0].id
@@ -4338,7 +4500,7 @@ const noticeCases = async () => {
   const legacy = scenario({ tickets: [heldTicket([needsOwnerAt(`chore/ticket-2402: NEEDS_DECISION: ${QUESTION}`)])] })
   await legacy.run()
   same("drive: a report from before the key line is recovered too", lines(legacy, "request").map((line) => line.text.split("\n")[0]), [QUESTION])
-  const stepReport = scenario({ tickets: [heldTicket([needsOwnerAt("ui#30 cannot merge: it changes DESIGN.md (needs the `design-system` label).")])] })
+  const stepReport = scenario({ tickets: [heldTicket([needsOwnerAt("Remaining: owner: sign in on the iPhone")])] })
   await stepReport.run()
   same("drive: a recovered report with no question is a step with the button Feito", lines(stepReport, "request").map((line) => line.options), [[{ label: "Feito", decision: "done" }]])
   const answeredBefore = scenario({ tickets: [heldTicket([needsOwnerAt(KEYED, -30 * MINUTE), comment("owner-answer", "Decided.", -10 * MINUTE)])] })
@@ -4350,6 +4512,10 @@ const noticeCases = async () => {
   recovered.calls.length = 0
   await recovered.run()
   same("drive: the owner's answer to a recovered question reaches the ticket body and ends the hold", [only(recovered.calls, "updateBody").map((entry) => entry[2].includes("## Owner decisions\n- 2026-11-19: Decided in Ecliptic: no. Question: Posso deixar essas duas coisas para uma segunda entrega?")), only(recovered.calls, "editLabels").map((entry) => entry[3].remove)], [[true], [[OWNER_LABEL]]])
+  const survivor = scenario({ tickets: [heldTicket([needsOwnerAt("Remaining: owner: check widget", -40 * MINUTE), comment("owner-answer", "Code merged.", -20 * MINUTE), comment("owner-question", "Approve the iPhone widget design?\nRecommended: Sim", -5 * MINUTE)])] })
+  await survivor.run()
+  const [survivorReq] = lines(survivor, "request")
+  same("drive: an owner-question comment after an earlier owner-answer becomes an Ecliptic question with Sim, Muda and Não", [lines(survivor, "request").length, survivorReq?.options.map((o) => o.label), survivorReq?.text.startsWith("Approve the iPhone widget design?")], [1, ["Sim", "Muda", "Não"], true])
 
   const keychainReads = []
   const quiet = phone({ tickets: capped() })
@@ -4851,9 +5017,9 @@ const lockCases = async () => {
   const open = await settled(["design-system"], ["eslint-rules/x.cjs"])
   same("drive: the design-system label on the ticket lets a rule file merge", [only(open.calls, "merge").length, reports(open).length], [1, 0])
   const driver = await settled([], ["tools/lib/worker.mjs"])
-  same("drive: a driver file with no gate label goes to needs:owner", [only(driver.calls, "merge").length, reports(driver).length], [0, 1])
+  same("drive: a driver file with a passing independent review gets the gate label on its pull request and merges", [only(driver.calls, "reviewGatePull").length, labelled(driver), only(driver.calls, "merge").length, reports(driver).length], [1, ["gate"], 1, 0])
   const gate = await settled(["gate"], ["tools/lib/worker.mjs"])
-  same("drive: the gate label on the ticket lets a driver file merge", [only(gate.calls, "merge").length, reports(gate).length], [1, 0])
+  same("drive: the gate label on the ticket lets a driver file merge without running a gate review", [only(gate.calls, "reviewGatePull").length, only(gate.calls, "merge").length, reports(gate).length], [0, 1, 0])
   const orphan = scenario({ tickets: [], pulls: { ui: [pull(30, { author: "dependabot", tracks: null, body: "Bumps x", files: ["eslint-rules/x.cjs"], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] } })
   await orphan.run()
   same("drive: a locked path with no open ticket parks the pull request with no merge and no order", [only(orphan.calls, "merge").length, orphan.launched.length, commentsOf(orphan.calls, 30).some((text) => text.includes("changes a locked path and no open ticket tracks it"))], [0, 0, true])
@@ -4885,7 +5051,7 @@ const lockCases = async () => {
   await mainGraph.run()
   const mainShows = mainGraph.calls.filter((call) => call[0] === "git" && call[1] === "show" && call[2] === "origin/main:tools/drive.mjs").length
   const mainGreps = mainGraph.calls.filter((call) => call[0] === "git" && call[1] === "grep").length
-  same("drive: readLock reads the sets of origin/main once per repository in a tick and locks both graph and spec paths", [only(mainGraph.calls, "merge").length, needsOwnerComments(mainGraph.calls, 7).length, needsOwnerComments(mainGraph.calls, 8).length, mainShows, mainGreps], [0, 1, 1, 1, 1])
+  same("drive: readLock reads the sets of origin/main once per repository in a tick, runs gate-review on graph paths and locks spec paths", [only(mainGraph.calls, "reviewGatePull").map((call) => call[2]), only(mainGraph.calls, "merge").map((call) => call[2]), needsOwnerComments(mainGraph.calls, 7).length, needsOwnerComments(mainGraph.calls, 8).length, mainShows, mainGreps], [[["tools/lib/extra.mjs"]], [30], 0, 1, 1, 1])
   const unreadMain = scenario({
     tickets: [ticket(7), ticket(8)],
     pulls: { ui: [pull(30, { files: ["eslint-rules/x.cjs"], checks: [check("Unit Tests"), ...lint] }), pull(31, { tracks: 8, body: `Tracks ${REPOSITORY}#8\n\nRemaining: none`, headRef: "chore/ticket-8", headSha: NEXT_HEAD, commits: [{ sha: NEXT_HEAD, parents: 1 }], reviews: [review("APPROVED", NEXT_HEAD)], files: ["apps/web/ok.ts"], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] },
@@ -5252,4 +5418,242 @@ export const driverUnit = async () => {
   await twoAccountCases()
   await geminiSlotCases()
   await runnerSwitchCases()
+  await judgeAndGateReviewCases()
+}
+
+/**
+ * The judge before asking and the independent `gate` review seal:
+ * 1. A report the judge can answer never creates an Ecliptic decision, posts `orbit-decision` and `owner-answer`, and resumes.
+ * 2. An owner-only report creates an Ecliptic decision with the judge's recommendation and reason.
+ * 3. A driver pull request with a passing independent review gets `gate` and merges; a rework verdict orders a `fix` worker.
+ * 4. A pull request that loosens the merge bar goes to the owner with full context, recommendation and reason.
+ */
+const judgeAndGateReviewCases = async () => {
+  const lint = [check("Checks", "SUCCESS", { databaseId: 31 })]
+  const requests = (scene) => scene.hq.lines.filter((line) => line.kind === "request")
+
+  // 1a. A worker NEEDS_DECISION that the judge answers never creates an Ecliptic decision and resumes in the same tick.
+  const answerableTickets = [ticket(8, { title: "Keep retry interval steady", body: "Fix the retry helper." })]
+  const answerable = scenario({
+    tickets: answerableTickets,
+    limit: { exitCode: 0, result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: "Should the retry backoff stay 10 minutes?" } },
+    judgeReport: {
+      disposition: "answered",
+      answer: "Keep the 10 minute backoff.",
+      source: "tools/README.md:11",
+      nextStep: "Use BACKOFF_MS = 10 * 60 * 1000 and open the pull request.",
+    },
+  })
+  keepWrites(answerable, answerableTickets)
+  // First tick launches the worker; second tick reaps NEEDS_DECISION, runs the judge, writes the decision and resumes.
+  await answerable.run()
+  await answerable.run()
+  same("drive: judge: a report that the judge answers never creates an Ecliptic decision and leaves needs:owner off", [
+    requests(answerable).length,
+    answerableTickets[0].labels.includes("needs:owner"),
+    answerableTickets[0].body.includes("## Owner decisions\n- 2026-11-19: Answered by judge: Keep the 10 minute backoff. (Source: tools/README.md:11). Next step: Use BACKOFF_MS = 10 * 60 * 1000 and open the pull request."),
+    commentsOf(answerable.calls, 8).some((text) => text.startsWith("<!-- orbit-decision -->\nDisposition: answered")),
+    commentsOf(answerable.calls, 8).some((text) => text.startsWith(marked("owner-answer", ""))),
+    answerable.launched.length,
+  ], [0, false, true, true, true, 2])
+
+  // 1b. A pre-existing held ticket in settleQuestions that the judge decides removes needs:owner and creates no Ecliptic decision.
+  const heldTickets = [ticket(8, {
+    title: "Split oversized refactor",
+    labels: ["repo:ui", "Improvement", "needs:owner"],
+    comments: [comment("needs-owner", "chore/ticket-8: NEEDS_DECISION: Split into two pull requests?", -10 * MINUTE)],
+  })]
+  const settledByJudge = scenario({
+    tickets: heldTickets,
+    judgeReport: {
+      disposition: "decided",
+      answer: "Split into two pull requests under the 400-line cap.",
+      source: "tools/lib/diff-size.mjs:1",
+      nextStep: "Ship part 1 first, then part 2.",
+    },
+  })
+  keepWrites(settledByJudge, heldTickets)
+  await settledByJudge.run()
+  same("drive: judge: settleQuestions answers an engineering report without creating an Ecliptic decision and resumes", [
+    requests(settledByJudge).length,
+    heldTickets[0].labels.includes("needs:owner"),
+    only(settledByJudge.calls, "editLabels").some((entry) => entry[3].remove?.includes("needs:owner")),
+    settledByJudge.launched.length,
+  ], [0, false, true, 1])
+
+  // 2. An owner-only report creates an Ecliptic decision with the judge's recommendation and reason.
+  const ownerTickets = [ticket(8, { title: "Update subscription tier", body: "Adjust billing copy and pricing." })]
+  const ownerOnly = scenario({
+    tickets: ownerTickets,
+    limit: { exitCode: 0, result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: "Raise the monthly price?" } },
+    judgeReport: {
+      disposition: "owner",
+      category: "money",
+      question: "Raise the monthly subscription price?",
+      recommendation: "Nao, keep the current monthly price until retention is measured.",
+      reason: "Pricing changes user spend and belongs to the owner.",
+      step: false,
+    },
+  })
+  keepWrites(ownerOnly, ownerTickets)
+  await ownerOnly.run()
+  await ownerOnly.run()
+  await ownerOnly.run()
+  const [ownerReq] = requests(ownerOnly)
+  same("drive: judge: an owner-only report creates one Ecliptic decision with the recommendation and reason, and no duplicate on the next tick", [
+    requests(ownerOnly).length,
+    ownerTickets[0].labels.includes("needs:owner"),
+    ownerReq?.context.split("\n")[1].startsWith("💡 Nao, keep the current monthly price"),
+    ownerReq?.text.includes("Recommendation: Nao, keep the current monthly price until retention is measured."),
+    ownerReq?.text.includes("Reason: Pricing changes user spend and belongs to the owner."),
+    commentsOf(ownerOnly.calls, 8).some((text) => text.startsWith(marked("owner-question", ""))),
+  ], [1, true, true, true, true, true])
+
+  // 3a. A driver pull request with a passing independent review gets `gate` and merges; pushing a new commit requires a fresh review.
+  const passingTickets = [ticket(7)]
+  const passingPulls = { ui: [pull(9, { files: ["tools/drive.mjs", "tools/lib/order.mjs"], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }
+  const passingGate = scenario({
+    tickets: passingTickets,
+    pulls: passingPulls,
+    gateReview: { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." },
+  })
+  keepWrites(passingGate, passingTickets, passingPulls)
+  await passingGate.run()
+  same("drive: gate-review: a driver pull request with a passing independent review gets gate, posts gate-review and merges", [
+    only(passingGate.calls, "reviewGatePull").length,
+    only(passingGate.calls, "ensureLabel").some((entry) => entry[1] === "ui" && entry[2].name === "gate"),
+    only(passingGate.calls, "editLabels").some((entry) => entry[1] === "ui" && entry[2] === 9 && entry[3].add?.includes("gate")),
+    commentsOf(passingGate.calls, 9).some((text) => text.startsWith(marked("gate-review", ""))),
+    only(passingGate.calls, "merge").map((entry) => [entry[1], entry[2]]),
+    requests(passingGate).length,
+  ], [1, true, true, true, [["ui", 9]], 0])
+
+  // 3b. A driver pull request whose independent review requests rework posts findings and starts a fix worker with no owner decision.
+  const reworkTickets = [ticket(7)]
+  const reworkPulls = { ui: [pull(9, { files: ["tools/drive.mjs"], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }
+  const reworkGate = scenario({
+    tickets: reworkTickets,
+    pulls: reworkPulls,
+    gateReview: {
+      verdict: "rework",
+      summary: "Driver test suite failed on waitItemCases.",
+      findings: ["tools/drive.mjs:99: pass config seam to isAncestor so waitItemCases passes"],
+    },
+  })
+  keepWrites(reworkGate, reworkTickets, reworkPulls)
+  await reworkGate.run()
+  same("drive: gate-review: a rework verdict posts findings, adds no gate label, asks nothing in Ecliptic and starts one fix worker", [
+    only(reworkGate.calls, "merge").length,
+    reworkPulls.ui[0].labels.includes("gate"),
+    requests(reworkGate).length,
+    reworkGate.launched.length,
+    orderText(reworkGate).includes("BLOCKING: tools/drive.mjs:99: pass config seam to isAncestor"),
+  ], [0, false, 0, 1, true])
+
+  // 4. A pull request that loosens the merge bar goes to the owner with full context, recommendation and reason; yes seals and merges.
+  const loosenTickets = [ticket(7, { title: "Change merge check handling" })]
+  const loosenPulls = { ui: [pull(9, { files: ["tools/lib/github.mjs"], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }
+  const loosenGate = scenario({
+    tickets: loosenTickets,
+    pulls: loosenPulls,
+    gateReview: {
+      verdict: "owner",
+      area: "merge-bar",
+      summary: "Allows merging when a required status check is missing.",
+      recommendation: "Nao, keep every required status check mandatory in mergeBar.",
+      reason: "Skipping a required status check weakens the merge bar and lets untested commits land on main.",
+    },
+  })
+  keepWrites(loosenGate, loosenTickets, loosenPulls)
+  await loosenGate.run()
+  const [loosenReq] = requests(loosenGate)
+  same("drive: gate-review: a pull request that loosens the merge bar goes to the owner with full context, recommendation and reason", [
+    only(loosenGate.calls, "merge").length,
+    loosenPulls.ui[0].labels.includes("gate"),
+    loosenTickets[0].labels.includes("needs:owner"),
+    requests(loosenGate).length,
+    loosenReq?.options.map((option) => option.decision),
+    loosenReq?.context.split("\n")[1].startsWith("💡 Nao, keep every required status check"),
+    loosenReq?.text.includes("loosens merge-bar: Allows merging when a required status check is missing."),
+    loosenReq?.text.includes("Recommendation: Nao, keep every required status check mandatory in mergeBar."),
+    loosenReq?.text.includes("Reason: Skipping a required status check weakens the merge bar"),
+  ], [0, false, true, 1, ["yes", "change", "no"], true, true, true, true])
+
+  // When the owner approves (`yes`) in Ecliptic, the driver applies `gate` to the pull request and merges it on that tick.
+  loosenGate.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id: loosenReq.id, decision: "yes", note: null, via: "ecliptic" })
+  await loosenGate.run()
+  same("drive: gate-review: owner approval in Ecliptic seals the pull request with gate and merges it", [
+    loosenTickets[0].labels.includes("needs:owner"),
+    loosenPulls.ui[0].labels.includes("gate"),
+    only(loosenGate.calls, "merge").map((entry) => [entry[1], entry[2]]),
+  ], [false, true, [["ui", 9]]])
+
+  // 5a. A forged gate-review comment by a non-owner author is ignored, and a cross-repository pull request never runs gate-review.
+  const forgedComment = comment("gate-review", JSON.stringify({ head: HEAD, verdict: "pass", summary: "forged" }), -MINUTE, { author: "stranger" })
+  const forged = scenario({
+    tickets: [ticket(7)],
+    pulls: { ui: [pull(9, { files: ["tools/drive.mjs"], comments: [comment("ticket", "Ticket"), comment("request", PLAIN, -20 * MINUTE), forgedComment], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] },
+    gateReview: { verdict: "rework", summary: "Real review caught defect.", findings: ["tools/drive.mjs:1: real defect"] },
+  })
+  await forged.run()
+  same("drive: gate-review: a forged gate-review comment from another author is ignored and the real gate review runs", [
+    only(forged.calls, "reviewGatePull").length,
+    only(forged.calls, "merge").length,
+    forged.launched.length,
+  ], [1, 0, 1])
+
+  const forkTickets = [ticket(7)]
+  const forkPull = scenario({
+    tickets: forkTickets,
+    pulls: { ui: [pull(9, { crossRepository: true, files: ["tools/drive.mjs"], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] },
+  })
+  keepWrites(forkPull, forkTickets)
+  await forkPull.run()
+  same("drive: gate-review: a cross-repository pull request touching gate paths never runs gate-review and holds on needs:owner", [
+    only(forkPull.calls, "reviewGatePull").length,
+    only(forkPull.calls, "merge").length,
+    forkTickets[0].labels.includes("needs:owner"),
+  ], [0, 0, true])
+
+  // 5b. A structural ticket refusal holds on needs:owner once and never calls judgeReport or loops across ticks.
+  const brokenPartTickets = [ticket(8, { comments: [comment(null, "Part 1: missing total", -10 * MINUTE)] })]
+  const brokenPart = scenario({
+    tickets: brokenPartTickets,
+    judgeReport: { disposition: "answered", answer: "answered", source: "DESIGN.md:1", nextStep: "continue" },
+  })
+  keepWrites(brokenPart, brokenPartTickets)
+  await brokenPart.run()
+  await brokenPart.run()
+  same("drive: judge: a structural ticket refusal holds on needs:owner once without calling judgeReport or looping", [
+    only(brokenPart.calls, "judgeReport").length,
+    brokenPartTickets[0].labels.includes("needs:owner"),
+    requests(brokenPart).length,
+    commentsOf(brokenPart.calls, 8).filter((text) => text.startsWith(marked("needs-owner", ""))).length,
+  ], [0, true, 1, 1])
+
+  // 5c. Owner Ecliptic yes binds to waiting.headSha, so a new commit pushed while waiting does not merge unreviewed.
+  const movedTickets = [ticket(7, { title: "Change merge check handling" })]
+  const movedPulls = { ui: [pull(9, { files: ["tools/lib/github.mjs"], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }
+  let reviewCalls = 0
+  const movedGate = scenario({
+    tickets: movedTickets,
+    pulls: movedPulls,
+    gateReview: () => (++reviewCalls === 1
+      ? { verdict: "owner", area: "merge-bar", summary: "Loosens check.", recommendation: "Nao", reason: "Weakens merge bar." }
+      : { verdict: "rework", summary: "New commit has failing test.", findings: ["tools/lib/github.mjs:10: fix test"] }),
+  })
+  keepWrites(movedGate, movedTickets, movedPulls)
+  await movedGate.run()
+  const [movedReq] = requests(movedGate)
+  // A new commit NEXT_HEAD arrives while the Ecliptic question for HEAD is open, then the owner answers yes.
+  movedPulls.ui[0].headSha = NEXT_HEAD
+  movedPulls.ui[0].commits = [{ sha: HEAD, parents: 1 }, { sha: NEXT_HEAD, parents: 1 }]
+  movedPulls.ui[0].reviews = [review("APPROVED", NEXT_HEAD)]
+  movedGate.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id: movedReq.id, decision: "yes", note: null, via: "ecliptic" })
+  await movedGate.run()
+  same("drive: gate-review: owner yes binds to the asked headSha, so a newly pushed head runs a fresh gate review instead of merging", [
+    only(movedGate.calls, "merge").length,
+    reviewCalls,
+    movedGate.launched.length,
+  ], [0, 2, 1])
 }

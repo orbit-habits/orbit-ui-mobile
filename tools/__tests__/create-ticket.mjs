@@ -60,6 +60,15 @@ export const cases = () => {
   check(TOOL, "creates a sound Bug ticket after it reads the class board", bugArgv(stage("create-ticket/bug-sound.md", `Class: Clipped label\n\n## Permanent fix\n\neslint-rules/label-fit.cjs\n${SECTIONS}`)), { status: 0, stdout: /"number": 900/ }, { env: orcaEnv(sound.plan), cwd: REPO_ROOT })
   T(`${TOOL}: a sound Bug ticket ran every creation write`, Object.values(sound.markers).every((marker) => !existsSync(marker)))
 
+  const launchLabels = [...RECORDED.ticketOperations.labels, { name: "launch" }]
+  const launchArgv = (file, ...extra) => [...argv(file), "--label", "launch", ...extra]
+  const unmarked = createPlan("launch-unmarked", { labels: launchLabels })
+  check(TOOL, "refuses the launch label with no --stops-use", launchArgv(bodyFile), { status: 1, stderr: /launch\` label needs stopsUse/ }, { env: orcaEnv(unmarked.plan) })
+  T(`${TOOL}: the refusal of the launch label made no GitHub write`, Object.values(unmarked.markers).every((marker) => existsSync(marker)))
+  const marked = createPlan("launch-marked", { labels: launchLabels })
+  check(TOOL, "creates a ticket with the launch label after --stops-use", launchArgv(bodyFile, "--stops-use"), { status: 0, stdout: /"number": 900/ }, { env: orcaEnv(marked.plan) })
+  T(`${TOOL}: a ticket with the launch label and --stops-use ran every creation write`, Object.values(marked.markers).every((marker) => !existsSync(marker)))
+
   const noBest = createPlan("no-best")
   check(TOOL, "refuses a ticket with no Best approach section and no Every place section", argv(stage("create-ticket/no-best.md", "Full ticket body\n")), { status: 1, stderr: /ticket check refuses[\s\S]*## Best approach[\s\S]*## Every place/ }, { env: orcaEnv(noBest.plan) })
   T(`${TOOL}: the refusal of a ticket with no Best approach section made no GitHub write`, Object.values(noBest.markers).every((marker) => existsSync(marker)))

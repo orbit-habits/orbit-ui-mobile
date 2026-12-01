@@ -25,6 +25,7 @@ import noPlaceholderAlt from "../../eslint-rules/no-placeholder-alt.cjs"
 import noRawFontFeatureTag from "../../eslint-rules/no-raw-font-feature-tag.cjs"
 import noRawGradient from "../../eslint-rules/no-raw-gradient.cjs"
 import noScrollListenerMotion from "../../eslint-rules/no-scroll-listener-motion.cjs"
+import noStateInAnimationFrame from "../../eslint-rules/no-state-in-animation-frame.cjs"
 import noSideStripeBorder from "../../eslint-rules/no-side-stripe-border.cjs"
 import noSpaceXY from "../../eslint-rules/no-space-x-y.cjs"
 import noUnjustifiedDisable from "../../eslint-rules/no-unjustified-disable.cjs"
@@ -167,6 +168,7 @@ export default [
           "no-raw-font-feature-tag": noRawFontFeatureTag,
           "no-raw-gradient": noRawGradient,
           "no-scroll-listener-motion": noScrollListenerMotion,
+          "no-state-in-animation-frame": noStateInAnimationFrame,
           "no-side-stripe-border": noSideStripeBorder,
           "no-space-x-y": noSpaceXY,
           "no-unjustified-disable": noUnjustifiedDisable,
@@ -241,6 +243,7 @@ export default [
       "local/animate-presence-exit": "error",
       "local/no-dynamic-tailwind-class": "error",
       "local/no-scroll-listener-motion": "error",
+      "local/no-state-in-animation-frame": "error",
       "local/no-space-x-y": "error",
       "local/react19-api": "error",
       "local/require-focus-replacement": "error",

@@ -47,7 +47,7 @@ import {
 import { ORDER_KINDS, partOf, renderBrief, renderOrder, renderResumeOrder } from "../lib/order.mjs"
 import { parityExemptTerms } from "../lib/parity-scope.mjs"
 import { NOTICE_MODEL, QUESTION_PROMPT, REWRITE_PROMPT, questionArguments, rewriteArguments, toPortuguese } from "../lib/notice-text.mjs"
-import { answerOf, closeEntry, firstWords, noticeEntry, parseQuestion, questionEntry, questionId, recordSeams, toQuestion, withOwnerDecision } from "../lib/hq-record.mjs"
+import { QUESTIONS_ROUTINE, answerOf, closeEntry, firstWords, noticeEntry, parseQuestion, parseQuestionsLog, questionEntry, questionId, questionsRunSummary, recordSeams, reportOf, toQuestion, withOwnerDecision } from "../lib/hq-record.mjs"
 import {
   finalResult,
   isUsageLimitMessage,
@@ -1265,7 +1265,7 @@ const orderCases = async () => {
 }
 
 const selfSufficiencyCases = () => {
-  const files = ["drive.mjs", "__tests__/_drive-tick.mjs", "lib/driver-pin.mjs", "lib/driver-health.mjs", "lib/hq-record.mjs", "lib/notice-text.mjs", "lib/worker.mjs", "lib/worker-gh-hook.mjs", "lib/codex-runner.mjs", "__tests__/codex-runner.mjs", "lib/order.mjs", "lib/github.mjs", "lib/config.mjs", "__tests__/drive.mjs", "__fixtures__/drive-github.json", "__fixtures__/drive-worker.json"]
+  const files = ["drive.mjs", "__tests__/_drive-tick.mjs", "lib/driver-pin.mjs", "lib/driver-health.mjs", "lib/driver-review.mjs", "__tests__/driver-review.mjs", "lib/hq-record.mjs", "lib/notice-text.mjs", "lib/worker.mjs", "lib/worker-gh-hook.mjs", "lib/codex-runner.mjs", "__tests__/codex-runner.mjs", "lib/order.mjs", "lib/github.mjs", "lib/config.mjs", "__tests__/drive.mjs", "__fixtures__/drive-github.json", "__fixtures__/drive-worker.json"]
   for (const file of files) {
     const path = toolPath(file)
     const found = readFileSync(path, "utf8").split("\n").map((line, index) => [index + 1, line]).filter(([, line]) => BANNED_TEXT.test(line))
@@ -1309,6 +1309,7 @@ const skillMarkerCases = () => {
   const autoRun = (ticketSkill.split("\n## --auto\n")[1] ?? "").split("\n## --auto --parked\n")[0]
   T("skills/ticket: the best way comes from /g-best-implementation, with no copy of its method steps and no run of its section 10", ticketSkill.includes("Run `/g-best-implementation` in its default mode") && ticketSkill.includes("Never run its section 10") && !ticketSkill.includes("Write 3 to 5 candidates") && !ticketSkill.includes("Use web research subagents"))
   T("skills/ticket: the --auto run uses only the researcher agent, at most 3 calls, and the parked run starts no agent", autoRun.includes("`researcher` agent only") && autoRun.includes("at most 3 calls") && (ticketSkill.split("\n## --auto --parked\n")[1] ?? "").includes("start no agent"))
+  T("skills/ticket: the launch label goes only with --stops-use, for a ticket that stops a person from using the app", ticketSkill.includes("`--label launch --stops-use` only when the ticket stops a person from using the app"))
   T("skills/ticket: a missing g-best-implementation ends the run with one line and files nothing", ticketSkill.includes("If the skill `g-best-implementation` is not available, end with one line that names it, and file nothing."))
   T("skills/questions: the decision of how to build runs /g-best-implementation", skillText("questions").includes("run `/g-best-implementation` in its default mode"))
   const questionsStep = skillText("questions").split("\n").find((line) => line.startsWith("1. **Is it already answered?**")) ?? ""
@@ -1344,9 +1345,23 @@ const hqRecordUnit = async () => {
   same("lib/hq-record.mjs: the answer is the decision of the profile orbit with the id, and null while open", [answerOf(entries, "a"), answerOf(entries, "b")], [null, { decision: "no", note: null }])
   same("lib/hq-record.mjs: the newest decision wins and a note is trimmed", answerOf([...entries, { kind: "decision", profile: "orbit", id: "b", decision: "change", note: "  web only " }], "b"), { decision: "change", note: "web only" })
   const loads = []
-  const seams = recordSeams({ home: "/h", load: async (file) => { loads.push(file); if (loads.length === 1) throw new Error("no module"); return { record: (entry) => entry.kind, readRecord: () => ["line"] } } })
+  const seams = recordSeams({ home: "/h", load: async (file) => { loads.push(file); if (loads.length === 1) throw new Error("no module"); return { record: (entry) => entry.kind, readRecord: () => ["line"], writeResult: (entry) => `${entry.routine}:${entry.outcome}` } } })
   const first = await seams.write({ kind: "notice" }).catch((error) => error.message)
   same("lib/hq-record.mjs: the record module is the writer of the brain repository, and a failed load is tried again", [first, await seams.write({ kind: "notice" }), await seams.read(), loads], ["no module", "notice", ["line"], ["/h/Developer/brain/scripts/automations/record.mjs", "/h/Developer/brain/scripts/automations/record.mjs"]])
+  same("lib/hq-record.mjs: writeRunResult loads run-result.mjs and stamps the questions routine", [await seams.writeRunResult({ outcome: "sent" }), loads.at(-1)], [`${QUESTIONS_ROUTINE}:sent`, "/h/Developer/brain/scripts/automations/run-result.mjs"])
+  same("lib/hq-record.mjs: an owner-question report keeps its whole body as the question", reportOf("Approve the widget?\n\nRecommended: Sim", "t1", "owner-question").question, "Approve the widget?\n\nRecommended: Sim")
+  const limitLog = `${JSON.stringify({ type: "result", session_id: "s-limit", total_cost_usd: 0.07, is_error: true, api_error: "usage_limit_reached", result: "You've hit your 5-hour limit" })}\n`
+  same("lib/hq-record.mjs: parseQuestionsLog reads session, cost, error state and text", parseQuestionsLog(limitLog), { session: "s-limit", costUsd: 0.07, text: "You've hit your 5-hour limit", isError: true, apiError: "usage_limit_reached", hasResult: true })
+  const failedSummary = questionsRunSummary({ startedAt: "2026-11-30T19:48:45.067Z", endedAt: "2026-11-30T19:48:52.000Z", exit: { exitCode: 0 }, logText: limitLog })
+  same("lib/hq-record.mjs: a usage-limit result line marks the run failed in both questions.json and Rotinas", [failedSummary.state.outcome, failedSummary.state.failed, failedSummary.runResult.outcome, failedSummary.runResult.did[0]?.status], ["error", ["You've hit your 5-hour limit"], "error", "problem"])
+  const okSummary = questionsRunSummary({
+    startedAt: "2026-11-30T20:00:00.000Z", endedAt: "2026-11-30T20:02:00.000Z", exit: { exitCode: 0, sessionId: "s-ok" },
+    logText: `${JSON.stringify({ type: "result", session_id: "s-ok", total_cost_usd: 0.42, is_error: false, result: "**Answered / decided**\n- #7: confirmed in DESIGN.md\n\n**Queued for the owner**\n- #8: approve widget visual design" })}\n`,
+    before: [{ number: 7, title: "Fix copy", answerAt: 0, questionAt: 0 }, { number: 8, title: "Widget design", answerAt: 0, questionAt: 0 }],
+    after: [{ number: 7, title: "Fix copy", labels: ["repo:ui"], comments: [{ kind: "owner-answer", author: "o", body: "Confirmed in DESIGN.md", createdAt: "2026-11-30T20:01:00.000Z" }] }, { number: 8, title: "Widget design", labels: ["repo:ui", "needs:owner"], comments: [{ kind: "owner-question", author: "o", body: "Approve widget design?", createdAt: "2026-11-30T20:01:30.000Z" }] }],
+    owner: "o", linkOf: (n) => `https://x.test/${n}`,
+  })
+  same("lib/hq-record.mjs: questionsRunSummary records answered and owner-queued items for Rotinas", [okSummary.state.outcome, okSummary.state.answered, okSummary.state.sentToOwner, okSummary.runResult.did.map((d) => [d.kind, d.status, d.link])], ["sent", ["ticket#7: Fix copy"], ["ticket#8: Widget design"], [["answered", "ok", "https://x.test/7"], ["waiting", "wait", "https://x.test/8"]]])
   same("lib/hq-record.mjs: a body with no section gets the section at the end", withOwnerDecision("Do it.\n", "- a"), "Do it.\n\n## Owner decisions\n- a\n")
   same("lib/hq-record.mjs: a line goes to the end of an existing section, before the next one", withOwnerDecision("Do it.\n\n## Owner decisions\n- a\n\n## Next\nz\n", "- b"), "Do it.\n\n## Owner decisions\n- a\n- b\n\n## Next\nz\n")
   same("lib/hq-record.mjs: a section that ends the body takes the line at its end", withOwnerDecision("Do it.\n\n## Owner decisions\n- a", "- b"), "Do it.\n\n## Owner decisions\n- a\n- b\n")
