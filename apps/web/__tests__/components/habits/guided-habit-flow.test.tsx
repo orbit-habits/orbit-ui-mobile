@@ -249,8 +249,37 @@ describe.each([
     render(<Harness lockedGeneral initial={{ isGeneral: true, itemType: 'task' }} />)
     await phrase(locale === 'en' ? 'pack the bag' : 'arrumar a mala')
     expect(heading()).toHaveTextContent(messages().confirm.question)
-    expect(screen.queryByRole('button', { name: new RegExp(`^${messages().summary.when}`) })).not.toBeInTheDocument()
-    expect(screen.getByText(locale === 'en' ? en.common.locked : ptBR.common.locked)).toBeInTheDocument()
+    const whenChip = screen.getByRole('button', { name: `${messages().summary.when}, ${messages().summary.noDate}, ${locale === 'en' ? en.common.locked : ptBR.common.locked}` })
+    expect(whenChip).toHaveClass('chip')
+    expect(whenChip).toBeDisabled()
+  })
+
+  it.each([['t', 'task'], ['Beber dois litros de água antes do almoço', 'habit']] as const)('renders the summary %s as one card with a full-width title, icon chips, short labels and no mono values', (title, itemType) => {
+    const copy = locale === 'en' ? en : ptBR
+    const words = locale === 'en' ? { name: 'Name', type: 'Type', when: 'When', time: 'Time', length: 'Length', reminder: 'Reminder', more: 'More options', date: '11/14/2026' } : { name: 'Nome', type: 'Tipo', when: 'Quando', time: 'Hora', length: 'Duração', reminder: 'Lembrete', more: 'Mais opções', date: '14/11/2026' }
+    const task = itemType === 'task'
+    render(<Harness mode="edit" subHabits={false} initial={{ title, itemType, frequencyUnit: task ? null : 'Day', frequencyQuantity: task ? null : 1, dueDate: '2026-11-14', dueTime: '08:00', reminderEnabled: true }} />)
+    const summary = screen.getByRole('group', { name: messages().confirm.question })
+    expect([summary.querySelector('[data-summary-card]') !== null, summary.querySelector('[data-question-row], [data-slot="list-row-shell"]')]).toEqual([true, null])
+    expect(screen.queryByText(/^(O que você quer fazer|What you want to do|Nome|Name|Tipo|Type)$/)).toBeNull()
+    const titleButton = screen.getByRole('button', { name: `${words.name}, ${title}` })
+    expect(titleButton).toHaveTextContent(title)
+    expect(titleButton.className).toMatch(/^(?!.*\btruncate\b).*\bw-full\b/)
+    const expectedChips = [
+      [words.type, task ? copy.habits.form.typeTask : copy.habits.form.typeHabit],
+      [words.when, task ? words.date : copy.result.cadence.day],
+      [words.time, '08:00'],
+      [words.length, messages().summary.noDuration],
+      [words.reminder, messages().summary.withReminder],
+    ] as const
+    for (const [label, value] of expectedChips) {
+      const chip = screen.getByRole('button', { name: `${label}, ${value}` })
+      expect(chip).toHaveClass('chip')
+      expect(chip.querySelector('svg[width="16"][aria-hidden="true"]')).not.toBeNull()
+    }
+    expect(screen.getByRole('button', { name: words.more })).toBeInTheDocument()
+    expect(summary.querySelector('.t-meta, .t-num, .t-eyebrow, .font-mono')).toBeNull()
+    for (const node of summary.querySelectorAll<HTMLElement>('*')) expect(node.style.fontFamily).not.toMatch(/mono/i)
   })
 
   it('scenario 8: opens a stored undated habit with its values and never converts it', () => {

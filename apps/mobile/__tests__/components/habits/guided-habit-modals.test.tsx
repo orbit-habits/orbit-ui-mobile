@@ -57,7 +57,7 @@ type Tree = ReturnType<typeof renderNavigation>
 const control = (tree: Tree, name: string | RegExp) => tree.hosts().find((node) => (typeof name === 'string' ? node.props.accessibilityLabel === name : name.test(node.props.accessibilityLabel ?? '')) && typeof node.props.onPress === 'function')
 const heading = (tree: Tree) => tree.hosts().filter((node) => node.props.accessibilityRole === 'header').map((node) => (typeof node.props.children === 'string' ? node.props.children : ''))[0] ?? ''
 const hasTestId = (tree: Tree, testID: string) => tree.hosts().some((node) => node.props.testID === testID)
-const rowMarked = (tree: Tree, name: RegExp) => tree.hosts().some((node) => node.props.testID === 'proposed-row'
+const rowMarked = (tree: Tree, name: RegExp) => tree.hosts().some((node) => node.props.testID === 'proposed-chip'
   && (node as unknown as ReactTestInstance).findAll((child) => typeof child.type === 'string' && name.test((child.props as { accessibilityLabel?: string }).accessibilityLabel ?? '') && typeof child.props.onPress === 'function').length > 0)
 async function settle() { await act(async () => { await Promise.resolve(); await Promise.resolve() }) }
 async function tap(tree: Tree, name: string | RegExp) {
@@ -369,11 +369,10 @@ describe('a guided create on Android from a phrase with a repeat', () => {
     if (control(tree, ptBR.habits.flow.time.none)) await tap(tree, ptBR.habits.flow.time.none)
     if (control(tree, ptBR.habits.flow.reminder.no)) await tap(tree, ptBR.habits.flow.reminder.no)
     expect(heading(tree)).toBe(ptBR.habits.flow.confirm.question)
-    const rowTitles = [ptBR.habits.flow.summary.when, ptBR.habits.flow.summary.time]
-    const titlesIn = (nodes: ReactTestInstance[]) => nodes.map((node) => (node.props as { children?: unknown }).children).filter((text): text is string => typeof text === 'string' && rowTitles.includes(text))
-    expect(titlesIn(tree.hosts() as unknown as ReactTestInstance[])).toEqual([ptBR.habits.flow.summary.when])
-    const markedRows = tree.hosts().filter((node) => node.props.testID === 'proposed-row') as unknown as ReactTestInstance[]
-    expect(markedRows.flatMap((node) => titlesIn(node.findAll((child) => typeof child.type === 'string')))).toEqual([])
+    const whenChip = tree.hosts().find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === `${ptBR.habits.flow.summary.when}, ${ptBR.habits.flow.summary.noDate}, ${ptBR.common.locked}`)
+    expect(whenChip?.props).toMatchObject({ disabled: true, accessibilityState: { selected: false, disabled: true } })
+    expect(tree.hosts().some((node) => (node.props.accessibilityLabel ?? '').startsWith(`${ptBR.habits.flow.summary.time},`))).toBe(false)
+    expect(hasTestId(tree, 'proposed-chip')).toBe(false)
     await primary(tree)
     expect(state.subCreate).toHaveBeenCalledTimes(1)
     const sent = (state.subCreate.mock.calls[0]![0] as { data: Record<string, unknown> }).data
@@ -567,7 +566,7 @@ describe('a guided create on Android from a phrase with a repeat', () => {
     await act(async () => { (submit.props as unknown as { onSubmitEditing: () => void }).onSubmitEditing(); await Promise.resolve() })
     await tap(tree, ptBR.habits.flow.reminder.no)
     expect(control(tree, `${ptBR.habits.flow.summary.time}, 09:00`)).toBeDefined()
-    expect(hasTestId(tree, 'proposed-row-label')).toBe(false)
+    expect(hasTestId(tree, 'proposed-chip-label')).toBe(false)
     tree.unmount()
   })
 
