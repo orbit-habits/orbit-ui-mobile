@@ -127,6 +127,61 @@ const hardCapCases = () => {
   same("worker-size-hook: at 400 lines a Monitor call follows the Bash rule", [denied(pre("Monitor", { command: "git status" })), denied(pre("Monitor", { command: "echo x > a" }))], [null, capText(400, 1)])
 }
 
+/**
+ * A merge-forward: a branch with `big` lines of its own and a conflict with `origin/main` in `conflict.ts`. The merge stops with
+ * one unmerged path, as the merge of api#1121 did.
+ */
+const mergingWorktree = (name, big) => {
+  const fixture = worktree(name)
+  const { git, write } = fixture
+  write("conflict.ts", "one\n")
+  git("add", "-A")
+  git("commit", "-q", "-m", "shared")
+  git("switch", "-q", "-c", "side")
+  write("conflict.ts", "main\n")
+  git("commit", "-q", "-am", "main side")
+  git("update-ref", "refs/remotes/origin/main", "HEAD")
+  git("switch", "-q", "work")
+  write("conflict.ts", "work\n")
+  write("big.ts", lines(big))
+  git("add", "-A")
+  git("commit", "-q", "-m", "work side")
+  try {
+    git("merge", "--no-commit", "origin/main")
+  } catch {
+    // The merge stops on the conflict. That is the state under test.
+  }
+  return { ...fixture, unmerged: git("diff", "--name-only", "--diff-filter=U").trim() }
+}
+
+const mergeCases = () => {
+  const { directory, git, pre, unmerged } = mergingWorktree("merge-hard", 450)
+  const edit = (name) => denied(pre("Edit", { file_path: join(directory, name), old_string: "a", new_string: "b" }))
+  same("worker-size-hook: the fixture merge holds one unmerged path", unmerged, "conflict.ts")
+  T("worker-size-hook: over the hard cap, during a merge, an Edit of an unmerged path is allowed", edit("conflict.ts") === null, String(edit("conflict.ts")))
+  T("worker-size-hook: over the hard cap, during a merge, a Write of an unmerged path is allowed", denied(pre("Write", { file_path: join(directory, "conflict.ts"), content: "x" })) === null)
+  T("worker-size-hook: over the hard cap, during a merge, an Edit with a relative unmerged path is allowed", denied(pre("Edit", { file_path: "conflict.ts", old_string: "a", new_string: "b" })) === null)
+  const reason = edit("big.ts")
+  T("worker-size-hook: over the hard cap, during a merge, an Edit of a path of the diff that is not unmerged is denied", reason !== null && reason.startsWith("The diff is at "), String(reason))
+  T("worker-size-hook: the cap text of a denied call during a merge names the unmerged paths", String(reason).endsWith(" The merge in progress still lets you edit these unmerged paths: conflict.ts."), String(reason))
+  T("worker-size-hook: over the hard cap, during a merge, a Write of a new path is denied", denied(pre("Write", { file_path: join(directory, "new.ts"), content: "x" })) !== null)
+  T("worker-size-hook: over the hard cap, during a merge, an Edit of a committed path that the diff does not hold is denied", edit("kept.ts") !== null)
+  const apply = (...hunks) => denied(pre("apply_patch", { command: patch(...hunks) }))
+  T("worker-size-hook: during a merge an apply_patch of an unmerged path is allowed", apply(updateFile("conflict.ts")) === null)
+  T("worker-size-hook: during a merge an apply_patch of an unmerged path and of another path is denied", apply(updateFile("conflict.ts"), updateFile("big.ts")) !== null)
+  T("worker-size-hook: during a merge a Bash call that writes a file is still denied", denied(pre("Bash", { command: "echo x > conflict.ts" })) !== null)
+  git("add", "conflict.ts")
+  T("worker-size-hook: after the worker stages the resolved path the Edit of it is denied again", edit("conflict.ts") !== null)
+  git("merge", "--abort")
+  const other = git("diff", "--name-only", "--diff-filter=U").trim()
+  T("worker-size-hook: over the hard cap, with no merge in progress, an Edit of the former unmerged path is denied", other === "" && edit("conflict.ts") !== null)
+
+  const soft = mergingWorktree("merge-soft", 320)
+  T("worker-size-hook: over the soft cap, during a merge, a Write of a new path is denied", denied(soft.pre("Write", { file_path: join(soft.directory, "new.ts"), content: "x" })) !== null)
+  T("worker-size-hook: over the soft cap, during a merge, an Edit of a path of the diff is allowed", denied(soft.pre("Edit", { file_path: join(soft.directory, "big.ts"), old_string: "a", new_string: "b" })) === null)
+  T("worker-size-hook: over the soft cap, during a merge, an Edit of an unmerged path is allowed", denied(soft.pre("Edit", { file_path: join(soft.directory, "conflict.ts"), old_string: "a", new_string: "b" })) === null)
+}
+
 const postCases = () => {
   const { directory, write, git, post } = worktree("post")
   const record = () => JSON.parse(readFileSync(join(directory, git("rev-parse", "--git-dir").trim(), "orbit-size.json"), "utf8"))
@@ -284,6 +339,7 @@ export const cases = async () => {
   softCases()
   fileCapCases()
   hardCapCases()
+  mergeCases()
   postCases()
   returnCases()
   generatedCases()

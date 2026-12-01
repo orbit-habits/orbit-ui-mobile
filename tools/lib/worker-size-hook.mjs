@@ -42,19 +42,25 @@ const git = (cwd, args) => {
   return result.stdout.trim()
 }
 
-/** The count of the worktree that holds `cwd`: its lines, its counted files, every path of the diff, the top directory and the git directory. */
+/** The unmerged paths of a merge in progress, relative to the top directory. The list is empty when no merge runs or each conflict is resolved. */
+const unmergedPaths = (top, gitDir) =>
+  existsSync(join(gitDir, "MERGE_HEAD")) ? git(top, ["diff", "--name-only", "-z", "--diff-filter=U"]).split("\0").filter(Boolean) : []
+
+/** The count of the worktree that holds `cwd`: its lines, its counted files, every path of the diff, the unmerged paths, the top directory and the git directory. */
 export const measure = (cwd) => {
   const top = realpathSync(git(cwd, ["rev-parse", "--show-toplevel"]))
+  const gitDir = git(top, ["rev-parse", "--absolute-git-dir"])
   const files = gitFiles({ cwd: top, base: BASE })
   const generated = files.map(({ path }) => path).filter((path) => GENERATED_IN_API.some((pattern) => pattern.test(path)))
   const options = { proved: new Set([...provedPaths({ cwd: top, base: BASE }), ...generated]) }
   const counted = changedFiles(files, options)
   return {
     top,
-    gitDir: git(top, ["rev-parse", "--absolute-git-dir"]),
+    gitDir,
     lines: changedLines(files, options),
     files: counted.length,
     paths: [...new Set(files.map(({ path }) => path))],
+    unmerged: unmergedPaths(top, gitDir),
   }
 }
 
@@ -73,8 +79,10 @@ const worktreePath = (top, cwd, filePath) => {
 /** The paths that a Codex patch names, in the order of the patch. */
 export const patchPaths = (patch) => patch.split("\n").flatMap((line) => PATCH_FILE_LINE.exec(line.trimEnd())?.[1].trim() ?? [])
 
-const capText = ({ lines, files }) =>
-  `The diff is at ${lines} lines and ${files} files. The cap is ${MAX_CHANGED_LINES} lines and ${MAX_CHANGED_FILES} files. Commit the finished work and end the run. Name the rest in the pull request text with the line "Part remaining: <what is left>" for a part, or in the Remaining line for a ticket with no parts.`
+const capText = ({ lines, files, unmerged = [] }) =>
+  `The diff is at ${lines} lines and ${files} files. The cap is ${MAX_CHANGED_LINES} lines and ${MAX_CHANGED_FILES} files. Commit the finished work and end the run. Name the rest in the pull request text with the line "Part remaining: <what is left>" for a part, or in the Remaining line for a ticket with no parts.${
+    unmerged.length === 0 ? "" : ` The merge in progress still lets you edit these unmerged paths: ${unmerged.join(", ")}.`
+  }`
 
 /** The words of a command with its leading variable assignments removed. */
 const programWords = (words) => {
@@ -125,6 +133,8 @@ const shellAllowedAtCap = (command) => {
  * every path that it held. A new path is a path that the worktree never held. At the soft cap or at the file cap no new path
  * is allowed. At the hard cap no file in the worktree changes, and only `git`, a gate command and a `gh pr` delivery call run.
  * A file outside the worktree adds nothing to the diff, so a worker can still write the text of its pull request there.
+ * A merge resolution only chooses lines that one side already holds, so a call whose every path is an unmerged path of the merge in
+ * progress is allowed at each cap. Git lists a path as unmerged until the worker stages it.
  */
 export const preDenial = (input, counted) => {
   const tool = input.tool_name
@@ -134,6 +144,8 @@ export const preDenial = (input, counted) => {
     if (!atSoftCap) return null
     const named = tool === PATCH_TOOL ? patchPaths(String(input.tool_input.command)) : [String(input.tool_input.file_path)]
     const inside = named.map((name) => worktreePath(counted.top, input.cwd, name)).filter((path) => path !== null)
+    const unmerged = counted.unmerged ?? []
+    if (inside.length > 0 && inside.every((path) => unmerged.includes(path))) return null
     return inside.some((path) => atHardCap || !counted.paths.includes(path)) ? capText(counted) : null
   }
   if (SHELL_TOOLS.has(tool) && atHardCap && !shellAllowedAtCap(String(input.tool_input.command))) return capText(counted)
