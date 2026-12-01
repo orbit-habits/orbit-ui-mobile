@@ -16,6 +16,9 @@ import type { TagSelectionState } from '@/hooks/use-tag-selection'
 import { HabitDetailFields } from '@/components/habits/habit-detail-fields'
 import { ProfileAstraContent } from '@/app/(tabs)/profile/_components/profile-astra-content'
 import { PushDevicesRow } from '@/components/profile/push-devices-row'
+import { QuestionRow } from '@/components/ui/question-row'
+import en from '@orbit/shared/i18n/en.json'
+import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createTokensV2 } from '@/lib/theme'
 import { measureProfileRow } from '../../support/profile-row-geometry'
 import { measureInteractionFills } from '../../support/interaction-fill-geometry'
@@ -255,5 +258,28 @@ describe('canonical row geometry in Yoga', () => {
       expect(rows).toHaveLength(3)
       assertComposition(profile.toJSON(), width, scale, 16)
     } finally { await act(() => profile.update(<></>)); queryClient.clear() }
+  })
+})
+
+const LOCALES = { en, 'pt-BR': ptBR } as Record<string, unknown>
+const message = (locale: string, key: string) => key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], LOCALES[locale]) as string
+const QUESTION_KEYS = ['summary.title', 'summary.type', 'more', 'tags.manage', ...['description', 'checklist', 'subHabits', 'avoid', 'slipAlert', 'tags', 'goals', 'endDate', 'parent'].map((id) => `optional.${id}`)].map((key) => `habits.flow.${key}`)
+
+describe('QuestionRow labels at 320 in Yoga with the real fonts', () => {
+  it.each(Object.keys(LOCALES))('keeps every QuestionRow question whole on one line, with or without an answer, in %s', async (locale) => {
+    for (const key of QUESTION_KEYS) {
+      for (const value of [undefined, 'Water', 'Saúde, Trabalho, Casa, Estudos e Família']) {
+        const question = message(locale, key)
+        const tree = await mount(<QuestionRow question={question} value={value} onPress={vi.fn()} />)
+        try {
+          const geometry = measureProfileRow(tree.toJSON(), key === 'habits.flow.summary.title' ? 288 - 108 - 12 : 288, 1)
+          const row = geometry.controls[0]!
+          const label = geometry.texts.find((text) => text.label === question)!
+          expect(label.lines, `${key}: ${question}`).toBe(1)
+          expect(label.right, `${key}: ${question}`).toBeLessThanOrEqual(row.right - 16 - 20 - 12)
+          if (value) expect(geometry.texts.find((text) => text.label === value)!.lines).toBe(1)
+        } finally { await act(() => tree.update(<></>)) }
+      }
+    }
   })
 })

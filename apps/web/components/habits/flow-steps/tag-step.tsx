@@ -81,7 +81,7 @@ function useTagEditorGuard(tags: TagSelectionState, actions: TagStepActions) {
   }
 }
 
-/** The tag step: "Quer juntar com coisas parecidas?". A press on a tag toggles it and shows what is already in it. The step continues on its own action. */
+/** The tag step: "Juntar com itens parecidos?". A press on a tag toggles it and shows what is already in it. The step continues on its own action. */
 export function useTagStepView({ tags, title, description, onContinue }: Readonly<TagStepProps>): FlowStepView {
   const t = useTranslations()
   const actions = useTagStepActions(tags, { title, description })

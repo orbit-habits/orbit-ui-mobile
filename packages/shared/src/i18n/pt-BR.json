@@ -592,7 +592,7 @@
         "reminder": "Lembrete",
         "type": "Tarefa ou hábito",
         "emoji": "Emoji",
-        "title": "O que você quer fazer",
+        "title": "O que fazer",
         "duration": "Duração",
         "until": "até {time}",
         "noDuration": "sem duração"
@@ -618,7 +618,7 @@
         "scheduled": "Horário fixo",
         "repeat": "Várias vezes"
       },
-      "more": "Quer ajustar mais alguma coisa?",
+      "more": "Mais algum ajuste?",
       "progress": "Passo {position} de {total}",
       "back": "Voltar",
       "close": "Fechar",
@@ -627,10 +627,10 @@
       "optional": {
         "description": "Quer anotar algo?",
         "checklist": "Tem passos dentro disso?",
-        "subHabits": "Quer dividir em partes menores?",
+        "subHabits": "Dividir em partes menores?",
         "avoid": "É algo que você quer largar?",
-        "slipAlert": "Quer um aviso antes de um deslize?",
-        "tags": "Quer juntar com coisas parecidas?",
+        "slipAlert": "Aviso antes de um deslize?",
+        "tags": "Juntar com itens parecidos?",
         "goals": "Isso ajuda em alguma meta?",
         "endDate": "Tem data para acabar?",
         "parent": "Isso faz parte de outro item?",
@@ -648,7 +648,7 @@
         "more": "{count, plural, =0 {mais # itens} one {mais # item} other {mais # itens}}",
         "none": "Sem tag",
         "searchMiss": "Nenhuma tag com esse nome.",
-        "manage": "Quer mudar o nome ou apagar uma tag?"
+        "manage": "Renomear ou apagar tags?"
       },
       "checklist": {
         "line": "Eu transformo os passos numa lista para você marcar enquanto faz.",
