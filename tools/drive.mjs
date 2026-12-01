@@ -31,7 +31,7 @@ import { runBounded } from "./lib/bounded-process.mjs"
 import { CODEX_MODEL, codexHomeDirectory, codexLogEvent, codexResultText } from "./lib/codex-runner.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
 import { DESIGN_LABEL, GATE_LABEL, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
-import { highestTotal, ownerParts, parseReplanAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
+import { SIZE_CAP_DECISION, highestTotal, isSizeCapQuestion, ownerParts, parseReplanAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
 import { gateCommands, worktreeStatus } from "./lib/worker-gate-hook.mjs"
 import { PULLFROG_DAYS, SAMPLES_KEPT, budgetLine, budgetResult, judge, mergeSamples, pullfrogLine, pullfrogVerdict, slowDetail } from "./lib/stage-budgets.mjs"
@@ -941,29 +941,10 @@ const judgeAndSettleReport = async (env, mem, { ticket, pull = null, repoKey = t
     }
   }
   const stamp = new Date(Math.max(env.now(), (Date.parse(report.at) || 0) + 1)).toISOString()
-  const day = stamp.slice(0, 10)
   if (verdict.disposition === "answered" || verdict.disposition === "decided") {
     mem.judgeFeedback.delete(retryKey)
     mem.judgeRefusals.delete(retryKey)
-    const line = judgeDecisionLine(verdict, day)
-    const updated = withOwnerDecision(ticket.body ?? "", line)
-    await env.github.updateBody(ticket.number, updated)
-    ticket.body = updated
-    const decisionNote = `${DECISION_NOTE_MARKER}\n${judgeDecisionNote(verdict)}`
-    await env.github.comment("tickets", ticket.number, decisionNote)
-    ticket.comments.push({ kind: null, author: owner, body: decisionNote, createdAt: stamp })
-    const answerComment = marked("owner-answer", line.replace(/^- /, ""))
-    await env.github.comment("tickets", ticket.number, answerComment)
-    ticket.comments.push({ kind: "owner-answer", author: owner, body: answerComment, createdAt: stamp })
-    if (ticket.labels.includes(OWNER)) {
-      await env.github.editLabels("tickets", ticket.number, { remove: [OWNER] })
-      ticket.labels = ticket.labels.filter((label) => label !== OWNER)
-    }
-    if (pull?.labels.includes(OWNER)) {
-      await env.github.editLabels(repoKey, pull.number, { remove: [OWNER] })
-      pull.labels = pull.labels.filter((label) => label !== OWNER)
-    }
-    log(env, `ticket#${ticket.number}`, `judge-${verdict.disposition}`, `${oneLine(verdict.answer)} (${oneLine(verdict.source)})`)
+    await recordJudgeDecision(env, { ticket, pull, repoKey, verdict, stamp })
     return
   }
   if (!ticket.labels.includes(OWNER)) {
@@ -3142,6 +3123,47 @@ const parkPull = async (env, { repoKey, pull, reason }) => {
   log(env, `${repoKey}#${pull.number}`, "parked", reason)
 }
 
+/**
+ * Writes a judge decision the way an owner answer is written: a line under `## Owner decisions`, the `orbit-decision` note and the
+ * `owner-answer` comment. It removes `needs:owner` from the ticket and the pull request, so the ticket goes on.
+ */
+const recordJudgeDecision = async (env, { ticket, pull = null, repoKey = ticket.repoKey, verdict, stamp }) => {
+  const owner = env.config.tickets.repository.split("/")[0]
+  const line = judgeDecisionLine(verdict, stamp.slice(0, 10))
+  const updated = withOwnerDecision(ticket.body ?? "", line)
+  await env.github.updateBody(ticket.number, updated)
+  ticket.body = updated
+  const decisionNote = `${DECISION_NOTE_MARKER}\n${judgeDecisionNote(verdict)}`
+  await env.github.comment("tickets", ticket.number, decisionNote)
+  ticket.comments.push({ kind: null, author: owner, body: decisionNote, createdAt: stamp })
+  const answerComment = marked("owner-answer", line.replace(/^- /, ""))
+  await env.github.comment("tickets", ticket.number, answerComment)
+  ticket.comments.push({ kind: "owner-answer", author: owner, body: answerComment, createdAt: stamp })
+  if (ticket.labels.includes(OWNER)) {
+    await env.github.editLabels("tickets", ticket.number, { remove: [OWNER] })
+    ticket.labels = ticket.labels.filter((label) => label !== OWNER)
+  }
+  if (pull?.labels.includes(OWNER)) {
+    await env.github.editLabels(repoKey, pull.number, { remove: [OWNER] })
+    pull.labels = pull.labels.filter((label) => label !== OWNER)
+  }
+  log(env, `ticket#${ticket.number}`, `judge-${verdict.disposition}`, `${oneLine(verdict.answer)} (${oneLine(verdict.source)})`)
+}
+
+/**
+ * Settles a `NEEDS_DECISION` question about the size cap without the owner and without a judge run: the answer is always the split of
+ * `SIZE_LINE`. The question is kept as a `needs-owner` comment that the decision answers at once, so the ticket never waits.
+ */
+const settleSizeCapQuestion = async (env, { ticket, branch, question }) => {
+  if (env.dryRun) return
+  const reason = `${branch}: NEEDS_DECISION: ${question}`
+  const asked = new Date(env.now()).toISOString()
+  const body = marked("needs-owner", `${reason}\n${reportKeyLine(`ticket#${ticket.number} ${reason}`)}`)
+  await env.github.comment("tickets", ticket.number, body)
+  ticket.comments.push({ kind: "needs-owner", body, createdAt: asked })
+  await recordJudgeDecision(env, { ticket, verdict: SIZE_CAP_DECISION, stamp: new Date(Date.parse(asked) + 1).toISOString() })
+}
+
 /** What a worker's exit leaves to do: records, a pause, a question, or a findings comment. */
 const reapExit = async (env, mem, tickets, states, exit) => {
   const { kind, repoKey, branch, partNumber, prNumber, headBefore, worktree, logFile, account, startedAt, result } = exit
@@ -3167,6 +3189,7 @@ const reapExit = async (env, mem, tickets, states, exit) => {
   if (kind !== "find" && result.sessionId && exitRunner === "claude") await recordSession(env, ticket, exit, result.sessionId).catch((error) => log(env, item, "error", `the session is not recorded: ${error.message}`))
   // The 403 message can sit in a file that the worker read, so a push counts only from git state: its own output and commits that the remote lacks.
   if (await pushForbidden(env, tail, worktree, branch, headBefore)) return needsOwner(env, mem, { ticket, reason: `The worker push failed with HTTP 403 on ${branch}` })
+  if (result.result.needsDecision && isSizeCapQuestion(result.result.needsDecision)) return settleSizeCapQuestion(env, { ticket, branch, question: result.result.needsDecision })
   if (result.result.needsDecision) return needsOwner(env, mem, { ticket, reason: `${branch}: NEEDS_DECISION: ${result.result.needsDecision}` })
   if (kind === "replan") {
     await applyReplan(env, mem, states, exit, ticket, textOf(tail))
