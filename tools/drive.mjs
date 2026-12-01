@@ -848,7 +848,8 @@ const judgeAndSettleReport = async (env, mem, { ticket, pull = null, repoKey = t
       step: false,
     }
   }
-  if (verdict.disposition === "owner") {
+  // Only an `account` item is a step for the owner. A product, money, brand, legal or safety item is a choice that is his, and it always reaches him.
+  if (verdict.disposition === "owner" && verdict.category === "account") {
     const outside = typeof env.ownerStepProblems === "function" ? await env.ownerStepProblems(`${verdict.question}\n${verdict.recommendation}`) : []
     if (outside.length > 0) {
       const refusals = (mem.judgeRefusals.get(retryKey) ?? 0) + 1

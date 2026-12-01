@@ -5472,6 +5472,24 @@ const judgeAndGateReviewCases = async () => {
     stubbornTickets[0].body.includes("The owner session does this step with its own tools"),
   ], [3, 0, true, false, true])
 
+  // 2d. A product, money, brand, legal or safety question is a choice that is his: the owner-step check never holds it back.
+  const choiceTickets = [ticket(8, { title: "Reject the build", body: "Reject the old build." })]
+  const choice = scenario({
+    tickets: choiceTickets,
+    limit: { exitCode: 0, result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: "Loosen the merge bar?" } },
+    ownerStepProblems: () => [robotStep],
+    judgeReport: { disposition: "owner", category: "safety", question: robotStep, recommendation: "Nao, keep the merge bar.", reason: "A safety rule gets weaker.", step: false },
+  })
+  keepWrites(choice, choiceTickets)
+  await choice.run()
+  await choice.run()
+  same("drive: judge: a safety question reaches Ecliptic even when its text holds a step outside the list, and the check never runs", [
+    requests(choice).length,
+    choiceTickets[0].labels.includes("needs:owner"),
+    choiceTickets[0].labels.includes("owner-work"),
+    only(choice.calls, "ownerStepProblems").length,
+  ], [1, true, false, 0])
+
   // 3a. A driver pull request with a passing independent review gets `gate` and merges; pushing a new commit requires a fresh review.
   const passingTickets = [ticket(7)]
   const passingPulls = { ui: [pull(9, { files: ["tools/drive.mjs", "tools/lib/order.mjs"], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }
