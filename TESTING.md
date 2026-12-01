@@ -387,6 +387,7 @@ With the flag `orbit_guided_flows` on, sign-in asks one question at a time on th
 - `apps/web/__tests__/components/habits/editor-parent-picker-title.test.tsx` and `apps/mobile/__tests__/components/habits/editor-parent-picker-title.test.tsx` mount the real parent picker from the parent field: the guided flow titles it with a question, and the full form keeps its field noun, in `en` and `pt-BR`.
 - `apps/web/__tests__/app/auth-error-orbit.test.tsx` covers the auth error surface: Orbit in Parado at 96 and at 128, the message and the retry action.
 - `apps/web/__tests__/components/auth/turnstile-widget.test.tsx` and `apps/mobile/__tests__/components/turnstile-widget.test.tsx` fail when the wait of the human check draws text with no skeleton: the wait holds the 65 px box of the check with the skeleton face and its sentence.
+- The same two files hold each challenge failure until the check ends. A pass sends no Sentry event. A check that ends failed, a new challenge or an unmount sends one event for each held failure. The mobile file also covers the Android return from the Google browser: 48 s in the background, then a `600010` challenge failure 0.8 s later. A pass after that miss sends no event, and a failed check sends one `600010` event.
 
 ### Guided flow layout specs
 
