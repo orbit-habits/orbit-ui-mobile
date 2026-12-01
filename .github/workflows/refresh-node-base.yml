@@ -19,9 +19,11 @@ jobs:
     timeout-minutes: 5
     env:
       SOURCE: docker.io/library/node
-      DESTINATION: ghcr.io/thomasluizon/orbit-node-base
       TAG: 22-bookworm-slim
     steps:
+      # WHY: A GHCR image name is lowercase and the owner login can hold capitals. The owner follows a repository transfer with no code change.
+      - name: Resolve image owner
+        run: echo "DESTINATION=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/orbit-node-base" >> "$GITHUB_ENV"
       - uses: docker/setup-buildx-action@v4
         with:
           driver: docker
