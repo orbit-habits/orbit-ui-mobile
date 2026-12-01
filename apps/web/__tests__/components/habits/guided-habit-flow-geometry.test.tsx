@@ -94,19 +94,51 @@ describe('the guided habit flow block in Chromium', () => {
     expect(Math.round(geometry.primary.width)).toBe(width - 32)
   })
 
-  it.each([320, 412].flatMap((width) => [{ width, locale: 'pt-BR', messages: ptBR }, { width, locale: 'en', messages: en as typeof ptBR }]))(
-    'keeps a long list of chosen names on one line of its optional row at $width px in $locale', async ({ width, messages }) => {
-      const view = render(<div style={{ padding: 16 }}><QuestionRow question={messages.habits.flow.optional.tags} value="Saúde, Trabalho, Casa, Estudos e Família" onPress={() => {}} /></div>)
+  it.each([320, 360, 384, 412].flatMap((width) => [{ width, locale: 'pt-BR', messages: ptBR }, { width, locale: 'en', messages: en as typeof ptBR }]))(
+    'keeps each question whole and a long list of chosen names on one line of its optional row at $width px in $locale', async ({ width, messages }) => {
+      const flow = messages.habits.flow
+      const questions = [flow.summary.title, flow.summary.type, flow.more, flow.tags.manage, ...(['description', 'checklist', 'subHabits', 'avoid', 'slipAlert', 'tags', 'goals', 'endDate', 'parent'] as const).map((id) => flow.optional[id])]
+      const row = (question: string) => <QuestionRow key={question} question={question} value="Saúde, Trabalho, Casa, Estudos e Família" onPress={() => {}} />
+      const view = render(<div style={{ padding: 16 }}>{questions.map((question) => question === flow.summary.title ? <div key={question} className="flex min-w-0 items-center gap-3"><div style={{ width: 108, flexShrink: 0 }} /><div className="min-w-0 flex-1">{row(question)}</div></div> : row(question))}</div>)
       const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width, height: HEIGHT } })
       try {
         await page.setContent(`<!DOCTYPE html><html class="dark"><style>${stylesheet}</style><body style="margin:0">${view.container.innerHTML}</body></html>`)
-        const value = await page.evaluate(() => {
-          const node = document.querySelector<HTMLElement>('[data-question-value]')!
-          const range = document.createRange()
-          range.selectNodeContents(node)
-          return { lines: new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size, clipped: node.scrollWidth > node.clientWidth, overflow: getComputedStyle(node).textOverflow, text: node.textContent }
-        })
-        expect(value, JSON.stringify(value)).toMatchObject({ lines: 1, clipped: true, overflow: 'ellipsis', text: 'Saúde, Trabalho, Casa, Estudos e Família' })
+        const rows = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-question-row]')].map((row) => {
+          const lines = (node: HTMLElement) => { const range = document.createRange(); range.selectNodeContents(node); return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size }
+          const label = row.querySelector<HTMLElement>('[data-fit=label]')!
+          const value = row.querySelector<HTMLElement>('[data-question-value] [data-fit=user]')!
+          return { question: label.textContent, lines: lines(label), fits: label.scrollWidth <= label.clientWidth, value: { lines: lines(value), overflow: getComputedStyle(value).textOverflow, text: value.textContent } }
+        }))
+        expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-fit=label]')].filter((node) => node.scrollWidth > node.clientWidth).map((node) => node.textContent))).toEqual([])
+        expect(rows).toHaveLength(questions.length)
+        for (const row of rows) expect(row, JSON.stringify(row)).toMatchObject({ lines: 1, fits: true, value: { lines: 1, overflow: 'ellipsis', text: 'Saúde, Trabalho, Casa, Estudos e Família' } })
+      } finally { await page.close(); view.unmount() }
+    })
+
+  it.each([{ locale: 'pt-BR', messages: ptBR }, { locale: 'en', messages: en as typeof ptBR }])(
+    'scales QuestionRow text with the root font size and wraps long questions without running over the chevron at 200% text in $locale', async ({ messages }) => {
+      const flow = messages.habits.flow
+      const questions = [flow.summary.title, flow.summary.type, flow.more, flow.tags.manage, ...(['description', 'checklist', 'subHabits', 'avoid', 'slipAlert', 'tags', 'goals', 'endDate', 'parent'] as const).map((id) => flow.optional[id])]
+      const row = (question: string) => <QuestionRow key={question} question={question} value="Saúde, Trabalho, Casa, Estudos e Família" onPress={() => {}} />
+      const view = render(<div style={{ padding: 16 }}>{questions.map((question) => question === flow.summary.title ? <div key={question} className="flex min-w-0 items-center gap-3"><div style={{ width: 108, flexShrink: 0 }} /><div className="min-w-0 flex-1">{row(question)}</div></div> : row(question))}</div>)
+      const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 320, height: HEIGHT } })
+      try {
+        await page.setContent(`<!DOCTYPE html><html class="dark" style="font-size:32px"><style>${stylesheet}</style><body style="margin:0">${view.container.innerHTML}</body></html>`)
+        const rows = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-question-row]')].map((row) => {
+          const lines = (node: HTMLElement) => { const range = document.createRange(); range.selectNodeContents(node); return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size }
+          const label = row.querySelector<HTMLElement>('[data-fit=label]')!
+          const value = row.querySelector<HTMLElement>('[data-question-value] [data-fit=user]')!
+          const chevron = row.querySelector<SVGElement>('svg')!
+          return {
+            question: label.textContent, lines: lines(label), fontSize: parseFloat(getComputedStyle(label).fontSize),
+            fits: label.scrollWidth <= label.clientWidth && label.scrollHeight <= label.clientHeight,
+            clearsChevron: Math.round(label.getBoundingClientRect().right) <= Math.round(chevron.getBoundingClientRect().left - 12),
+            value: { lines: lines(value), fontSize: parseFloat(getComputedStyle(value).fontSize), overflow: getComputedStyle(value).textOverflow },
+          }
+        }))
+        expect(rows).toHaveLength(questions.length)
+        expect(rows.some((item) => item.lines > 1)).toBe(true)
+        for (const item of rows) expect(item, JSON.stringify(item)).toMatchObject({ fontSize: 32, fits: true, clearsChevron: true, value: { lines: 1, fontSize: 28, overflow: 'ellipsis' } })
       } finally { await page.close(); view.unmount() }
     })
 })
