@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import * as ReactNative from 'react-native'
 import { AccessibilityInfo, StyleSheet, Text } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act } from 'react-test-renderer'
+import { act, type ReactTestInstance } from 'react-test-renderer'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { GuidedHabitFlow, type GuidedHabitFields } from '@/components/habits/guided/guided-habit-flow'
@@ -280,7 +280,37 @@ describe.each([
     const tree = renderNavigation(<Harness lockedGeneral initial={{ isGeneral: true, itemType: 'task' }} />)
     await phrase(tree, locale === 'en' ? 'pack the bag' : 'arrumar a mala')
     expect(heading(tree)).toBe(flowCopy().confirm.question)
-    expect(control(tree, new RegExp(`^${flowCopy().summary.when},`))?.props.disabled ?? true).toBe(true)
+    const whenChip = tree.hosts().find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === `${flowCopy().summary.when}, ${flowCopy().summary.noDate}, ${copy().common.locked}`)
+    expect(whenChip?.props).toMatchObject({ disabled: true, accessibilityState: { selected: false, disabled: true } })
+    tree.unmount()
+  })
+
+  it.each([['t', 'task'], ['Beber dois litros de água antes do almoço', 'habit']] as const)('renders the summary %s as one card with a full-width title, icon chips, short labels and no mono values', (title, itemType) => {
+    const words = locale === 'en' ? { name: 'Name', type: 'Type', when: 'When', time: 'Time', length: 'Length', reminder: 'Reminder', more: 'More options', date: '11/14/2026', daily: 'every day' } : { name: 'Nome', type: 'Tipo', when: 'Quando', time: 'Hora', length: 'Duração', reminder: 'Lembrete', more: 'Mais opções', date: '14/11/2026', daily: 'todo dia' }
+    const task = itemType === 'task'
+    const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={{ title, itemType, frequencyUnit: task ? null : 'Day', frequencyQuantity: task ? null : 1, dueDate: '2026-11-14', dueTime: '08:00', reminderEnabled: true }} />)
+    expect(['summary-card', 'question-row'].map((id) => tree.hosts().some((node) => node.props.testID === id))).toEqual([true, false])
+    expect(tree.hosts().some((node) => typeof node.props.children === 'string' && /^(O que você quer fazer|What you want to do|Nome|Name|Tipo|Type)$/.test(node.props.children))).toBe(false)
+    const titleButton = control(tree, `${words.name}, ${title}`)
+    expect(StyleSheet.flatten(titleButton?.props.style)).toMatchObject({ width: '100%' })
+    const titleText = (titleButton as unknown as ReactTestInstance).findAll((child) => (child.type as unknown) === 'Text')[0]
+    expect([titleText?.props.children, titleText?.props.numberOfLines]).toEqual([title, undefined])
+    const expectedChips = [
+      [words.type, task ? copy().habits.form.typeTask : copy().habits.form.typeHabit],
+      [words.when, task ? words.date : words.daily],
+      [words.time, '08:00'],
+      [words.length, flowCopy().summary.noDuration],
+      [words.reminder, flowCopy().summary.withReminder],
+    ] as const
+    for (const [label, value] of expectedChips) {
+      const chip = control(tree, `${label}, ${value}`)
+      expect(chip?.props.accessibilityRole).toBe('button')
+      const icons = (chip as unknown as ReactTestInstance).findAll((child) => child.props.accessible === false && child.props.importantForAccessibility === 'no-hide-descendants' && !child.props.accessibilityElementsHidden && !child.props.testID)[0]?.findAll((icon) => icon.props.size === 16) ?? []
+      expect(icons.length).toBeGreaterThan(0)
+    }
+    expect(control(tree, words.more)).toBeDefined()
+    const fonts = tree.hosts().filter((node) => node.type === 'Text').map((node) => String((StyleSheet.flatten(node.props.style) as { fontFamily?: string } | undefined)?.fontFamily ?? ''))
+    expect(fonts.filter((font) => /mono/i.test(font))).toEqual([])
     tree.unmount()
   })
 
