@@ -13,6 +13,9 @@ import { accountEventApiBase } from '@/lib/account-event-api-base'
 import { isPublicPath, SENTRY_TUNNEL_ROUTE } from '@/lib/public-paths'
 import { z } from 'zod'
 import { GOOGLE_OAUTH_COOKIE } from '@/lib/google-oauth-cookie'
+import { APPLE_OAUTH_COOKIE } from '@/lib/apple-oauth-cookie'
+import { readPendingState } from '@/lib/pending-oauth-state'
+import { getGoogleAuthAppIntent } from '@/lib/google-auth-app-intent'
 import { desktopAttemptSchema } from '@/lib/desktop-auth'
 import { mightBeServerReferenceId } from 'next/dist/shared/lib/server-reference-info'
 
@@ -43,6 +46,25 @@ function redirectDesktopCallback(request: NextRequest): NextResponse | null {
   return NextResponse.redirect(new URL(`/api/auth/desktop/callback?${query}`, request.url), {
     status: 307,
     headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' },
+  })
+}
+
+// WHY: Chrome on Android opens an intent:// URL with no prompt only when a redirect carries the tap, and blocks a launch from page script: https://developer.chrome.com/docs/android/intents
+function redirectAndroidAppCallback(request: NextRequest): NextResponse | null {
+  if (request.nextUrl.pathname !== '/auth-callback') return null
+  const params = request.nextUrl.searchParams
+  const provider = params.get('provider') === 'apple' ? APPLE_OAUTH_COOKIE : GOOGLE_OAUTH_COOKIE
+  const site = process.env.NEXT_PUBLIC_SITE_URL ? new URL(process.env.NEXT_PUBLIC_SITE_URL) : request.nextUrl
+  const intent = getGoogleAuthAppIntent({
+    callback: { protocol: site.protocol, host: site.host, search: request.nextUrl.search },
+    userAgent: request.headers.get('user-agent') ?? '',
+    pendingWebState: readPendingState(request.cookies.get(provider)?.value),
+    packageName: process.env.NEXT_PUBLIC_PLAY_PACKAGE_NAME,
+  })
+  if (!intent) return null
+  return new NextResponse(null, {
+    status: 302,
+    headers: { Location: intent, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' },
   })
 }
 
@@ -236,7 +258,7 @@ export async function proxy(request: NextRequest) {
   }
 
   return secureResponse(
-    redirectDesktopCallback(request) ?? await applyRefreshedSession(
+    redirectDesktopCallback(request) ?? redirectAndroidAppCallback(request) ?? await applyRefreshedSession(
       NextResponse.next({ request: { headers: requestHeaders } }),
       session.refreshedTokens,
     ),
