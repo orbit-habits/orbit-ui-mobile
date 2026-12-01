@@ -173,7 +173,7 @@ const MAX_ORDER_LAUNCHES = 1
 const MAX_FIX_LAUNCHES = 1
 /** The wait before a branch whose worktree was not prepared is tried again. Its slot is free for another order meanwhile. */
 const PREPARE_RETRY_MS = 10 * 60 * 1000
-/** The times that the judge answers again after it gave the owner a step outside the allowed list, before the step goes to the owner session. */
+/** The times that the judge answers again after it gave the owner a step outside the allowed list, before the owner gets a Sim or Não question for the owner session. */
 const OWNER_STEP_RETRIES = 2
 const WAITS_FOR_REPLAN = "waits for the re-plan"
 const CLAUDE_ONLY_WAIT = "an order on the coordinator model waits for a claude row"
@@ -211,7 +211,6 @@ const RESTART_TITLE = "Driver restarted three times in ten minutes"
 const CHECK_SETTLE_MS = 5 * 60 * 1000
 const LOGIN_TITLE = "Driver stopped: Claude is not logged in"
 const OWNER = "needs:owner"
-const OWNER_WORK = "owner-work"
 /** The labels of a driver problem that needs no owner step. The harness works the ticket like any other Bug. */
 const HARNESS_BUG_LABELS = ["repo:ui", "Bug", "harness"]
 const CHANGES_REQUESTED = "CHANGES_REQUESTED"
@@ -798,15 +797,15 @@ const canJudgeReport = (report) =>
   report.question !== null || /^No build can meet the Remaining line\b/.test(report.reason)
 
 /**
- * The verdict for an owner question whose step the owner-step check refused after the judge answered again: the step belongs to
- * the owner session (label `owner-work`: Chrome, the Keychain and the release tools), never to his hands.
+ * The verdict for an owner question whose step the owner-step check refused after the judge answered again: a Sim or Não question
+ * to the owner. Sim means that the owner session does the step with its own tools. The owner does nothing, and he keeps the last word.
  */
-const ownerWorkVerdict = (verdict) => ({
-  disposition: "decided",
-  answer: `The owner session does this step with its own tools, and the owner does nothing: ${verdict.question}`,
-  source: "factory/owner-steps.json",
-  nextStep: `Label owner-work. The owner session does: ${verdict.question}`,
-  ownerWork: true,
+const ownerWorkQuestion = (verdict) => ({
+  ...verdict,
+  step: false,
+  question: `Sim: the owner session does this step with its own tools (Chrome, the Keychain, the release tools), and the owner does nothing. The step: ${verdict.question}`,
+  recommendation: "Sim, the owner session does this step.",
+  reason: "The step is not in the allowed list of factory/owner-steps.json, so a robot can do it.",
 })
 
 /**
@@ -863,7 +862,7 @@ const judgeAndSettleReport = async (env, mem, { ticket, pull = null, repoKey = t
         }
         return
       }
-      verdict = ownerWorkVerdict(verdict)
+      verdict = ownerWorkQuestion(verdict)
     }
   }
   const stamp = new Date(Math.max(env.now(), (Date.parse(report.at) || 0) + 1)).toISOString()
@@ -881,10 +880,6 @@ const judgeAndSettleReport = async (env, mem, { ticket, pull = null, repoKey = t
     const answerComment = marked("owner-answer", line.replace(/^- /, ""))
     await env.github.comment("tickets", ticket.number, answerComment)
     ticket.comments.push({ kind: "owner-answer", author: owner, body: answerComment, createdAt: stamp })
-    if (verdict.ownerWork && !ticket.labels.includes(OWNER_WORK)) {
-      await env.github.editLabels("tickets", ticket.number, { add: [OWNER_WORK] })
-      ticket.labels.push(OWNER_WORK)
-    }
     if (ticket.labels.includes(OWNER)) {
       await env.github.editLabels("tickets", ticket.number, { remove: [OWNER] })
       ticket.labels = ticket.labels.filter((label) => label !== OWNER)

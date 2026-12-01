@@ -5453,8 +5453,8 @@ const judgeAndGateReviewCases = async () => {
     stepTickets[0].body.includes("Answered by judge") || stepTickets[0].body.includes("Decided by judge: The robot rejects the build."),
   ], [[], [robotStep], 0, false, false, true])
 
-  // 2c. A judge that keeps giving the owner a robot step gets two more tries. Then the step goes to the owner session with the
-  // owner-work label, and the owner sees no Ecliptic decision.
+  // 2c. A judge that keeps giving the owner a robot step gets two more tries. Then the owner gets one Sim or Não question, and the
+  // step never reaches him as a task.
   const stubbornTickets = [ticket(8, { title: "Reject the build", body: "Reject the old build." })]
   const stubborn = scenario({
     tickets: stubbornTickets,
@@ -5464,13 +5464,15 @@ const judgeAndGateReviewCases = async () => {
   })
   keepWrites(stubborn, stubbornTickets)
   for (let tick = 0; tick < 5; tick++) await stubborn.run()
-  same("drive: judge: a judge that keeps giving the owner a robot step ends with the owner-work label and no Ecliptic decision", [
+  const [stubbornRequest] = requests(stubborn)
+  same("drive: judge: a judge that keeps giving the owner a robot step ends with one Sim or Não question for the owner session", [
     only(stubborn.calls, "judgeReport").length,
     requests(stubborn).length,
-    stubbornTickets[0].labels.includes("owner-work"),
+    stubbornRequest?.text.includes("Sim: the owner session does this step with its own tools"),
+    stubbornRequest?.text.includes("Recommendation: Sim, the owner session does this step."),
     stubbornTickets[0].labels.includes("needs:owner"),
-    stubbornTickets[0].body.includes("The owner session does this step with its own tools"),
-  ], [3, 0, true, false, true])
+    stubbornTickets[0].labels.includes("owner-work"),
+  ], [3, 1, true, true, true, false])
 
   // 2d. A product, money, brand, legal or safety question is a choice that is his: the owner-step check never holds it back.
   const choiceTickets = [ticket(8, { title: "Reject the build", body: "Reject the old build." })]
