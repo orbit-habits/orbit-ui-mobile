@@ -4841,7 +4841,10 @@ const diffBarCases = async () => {
   same("drive: a commit message that closes a ticket parks the ticket and does not merge", [only(closing.calls, "merge").length, owned(closing).length], [0, 1])
   T("drive: the parked comment names closing-keyword", owned(closing)[0]?.includes("closing-keyword") === true, owned(closing).join(" | "))
   const bodied = await settled({ pull: { body: "Closes thomasluizon/orbit-tickets#7\n\nRemaining: none", files: ["tools/README.md"] } })
-  same("drive: a body that closes a ticket parks the ticket and does not merge", [only(bodied.calls, "merge").length, owned(bodied).length], [0, 1])
+  same("drive: a body that closes a ticket gets a body-fix order, no park and no merge", [only(bodied.calls, "merge").length, owned(bodied).length, bodied.launched.length, /## This order \(body-fix\)/.test(orderText(bodied))], [0, 0, 1, true])
+  T("drive: the body-fix order quotes the closing line and the brief limits the worker to the body", orderText(bodied).includes("- `Closes thomasluizon/orbit-tickets#7`") && orderText(bodied).includes("Change only the body of the open pull request. Push no commit"), orderText(bodied))
+  const both = await settled({ pull: { body: "Closes thomasluizon/orbit-tickets#7\n\nRemaining: none", commitMessages: ["Closes thomasluizon/orbit-tickets#7"], files: ["tools/README.md"] } })
+  same("drive: a closing line in a body and a commit message parks the ticket and gives no body-fix order", [only(both.calls, "merge").length, owned(both).length, both.launched.length], [0, 1, 0])
   const tracking = await settled({ pull: { commitMessages: ["cut fixed context. Tracks thomasluizon/orbit-tickets#7"], files: ["tools/README.md"] } })
   same("drive: fixed context and a Tracks line merges", only(tracking.calls, "merge").length, 1)
 

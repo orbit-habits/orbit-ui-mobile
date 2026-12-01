@@ -46,8 +46,13 @@ export const lintCheckOf = (repositoryKey) => LINT_CHECK_BY_REPOSITORY[repositor
 const PATH_LOCK_BY_REPOSITORY = { ui: true }
 /** True when the path lock applies to the pull requests of a repository. */
 export const pathLockOf = (repositoryKey) => PATH_LOCK_BY_REPOSITORY[repositoryKey] ?? false
-/** The merge bar failures that no worker order clears, so the driver hands them to the owner. */
+/**
+ * The merge bar failures that no worker order clears, so the driver hands them to the owner. `closing-keyword` is a closing line in a commit
+ * message: only a rewrite of the branch history removes it, and a worker never force-pushes.
+ */
 export const OWNER_BAR_FAILURES = new Set(["diff-unknown", "lint-missing", "closing-keyword"])
+/** The merge bar failure that a worker order clears: a closing line in the pull request body, which `gh pr edit --body-file` rewrites. */
+export const BODY_KEYWORD_FAILURE = "closing-keyword-body"
 /** The merge bar failures of the permanent fix of a Bug ticket. No worker order clears them, so the driver hands them to the owner with the paths. */
 export const OWNER_FIX_FAILURES = new Set(["permanent-fix-missing", "permanent-fix-unchanged"])
 /** The line of a pull request body when no part of the ticket stays open. */
@@ -218,13 +223,16 @@ export const bodyFindings = (body) => {
 }
 
 /**
- * True when the text holds GitHub's closing grammar for a ticket of the ticket repository: a close, fix or resolve word in any
- * case, an optional colon, white space, then `<repository>#N` or the issue URL, with nothing between. `Tracks <repository>#N` is no match.
+ * The closing lines of a text for a ticket of the ticket repository: a close, fix or resolve word in any case, an optional colon,
+ * white space, then `<repository>#N` or the issue URL, with nothing between. `Tracks <repository>#N` is no match.
  */
-export const closesTicket = (text, ticketRepository) => {
+export const closingLines = (text, ticketRepository) => {
   const repository = escapeRegex(ticketRepository)
-  return new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+(?:${repository}#\\d+|https://github\\.com/${repository}/issues/\\d+)`, "i").test(text)
+  return [...String(text ?? "").matchAll(new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+(?:${repository}#\\d+|https://github\\.com/${repository}/issues/\\d+)`, "gi"))].map((match) => match[0])
 }
+
+/** True when the text holds GitHub's closing grammar for a ticket of the ticket repository. */
+export const closesTicket = (text, ticketRepository) => closingLines(text, ticketRepository).length > 0
 
 /** The trimmed text under the exact line `## <heading>` of each review, up to the next `## ` line. A review with no such section or an empty one adds nothing. */
 export const reviewSection = (reviews, heading) => reviews.flatMap((review) => {
@@ -754,7 +762,7 @@ const awaitsChecks = (pull, lintCheck) => {
 
 /**
  * The failures that the git diff of the pull request settles: a diff the driver did not read, a lintable path with no green Lint,
- * and a closing line for a ticket in the body or a commit message. Only the driver closes a ticket. `lint-missing` is a final
+ * and a closing line for a ticket in a commit message (`closing-keyword`) or in the body (`closing-keyword-body`). Only the driver closes a ticket. `lint-missing` is a final
  * result: a Lint that runs or can still come, and a check list that ends early, already fail the bar, so they add none.
  */
 const diffFailures = (pull, context) => {
@@ -766,7 +774,8 @@ const diffFailures = (pull, context) => {
     const green = lint !== null && (lint.node.__typename === "CheckRun" ? lint.node.status === "COMPLETED" && lint.node.conclusion === "SUCCESS" : lint.node.state === "SUCCESS")
     if (!green && !running) failed.push("lint-missing")
   }
-  if ([pull.body, ...pull.commitMessages].some((text) => closesTicket(text, pull.ticketRepository))) failed.push("closing-keyword")
+  if (pull.commitMessages.some((text) => closesTicket(text, pull.ticketRepository))) failed.push("closing-keyword")
+  if (closesTicket(pull.body, pull.ticketRepository)) failed.push(BODY_KEYWORD_FAILURE)
   return failed
 }
 

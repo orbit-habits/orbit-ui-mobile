@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url"
 
 import { parityExemptTerms } from "./parity-scope.mjs"
 
-export const ORDER_KINDS = Object.freeze(["build", "build part", "fix", "ci-fix", "merge-forward", "find", "replan"])
+export const ORDER_KINDS = Object.freeze(["build", "build part", "fix", "ci-fix", "body-fix", "merge-forward", "find", "replan"])
 
 /** The first line of an owner's part comment: heading marks, an optional ticket reference such as `#7`, then `Part n of m`. The rest of the line is the title. */
 const PART_HEADING = /^#{0,6}\s*(?:#\d+\s+)?\**\s*Part\s+(\d+)\s+of\s+(\d+)/i
@@ -171,6 +171,8 @@ const kindSection = ({ kind, pull, review, failure, partNumber, partTotal, repla
       return `The pull request ${pull.number} has the head \`${pull.headSha}\`. Its latest review blocks the merge with the classes below. Each finding names one instance of a class. The class can have more instances.\n\n${instanceList(review)}\n\n${CLASS_RULE} Fix every class in one commit. Change no line that the classes do not need. Run the focused tests, the type check and the lint. Do not merge \`origin/main\`. Push once.`
     case "ci-fix":
       return `The pull request ${pull.number} has the head \`${pull.headSha}\`. These checks failed.\n\n${failure.baseMerge ? baseMergeSection(failure.baseMerge) : ""}${failure.checks.map((check) => checkSection(check)).join("\n\n")}\n\n${CLASS_RULE} Do not merge \`origin/main\`. Push once.`
+    case "body-fix":
+      return `The pull request ${pull.number} has the head \`${pull.headSha}\`. Its body holds a closing line for the ticket, so the merge bar refuses it. Only the driver closes a ticket.\n\n${failure.lines.map((line) => `- \`${line}\``).join("\n")}\n\nRead the body with \`gh pr view ${pull.number} --json body\`. Write the body again with \`gh pr edit --body-file\`. Keep every other line and the \`Tracks\` line. Change each line above so that no close, fix or resolve word stands before the ticket reference: write the reference after a word such as \`for\` or in the \`Tracks\` line. Read the body again and check that no closing line is left. This order needs no commit and no push.`
     case "merge-forward":
       return `The pull request ${pull.number} has the head \`${pull.headSha}\`. It conflicts with \`origin/main\`${failure?.conflicts?.length > 0 ? ` in: ${failure.conflicts.join(", ")}` : ""}. Merge \`origin/main\` into the branch and resolve the conflicts. Run the focused checks. Push once.`
     case "find":
@@ -226,8 +228,8 @@ const earlierLaunchesSection = (history) => {
   return `\n\n## Earlier launches\n\n${sections.join("\n\n")}\n\nThe launches above failed. Find why before you change code.`
 }
 
-/** A fix, ci-fix or merge-forward order pushes to the branch of an open pull request and opens none. */
-const pushesToOpenPull = (kind) => kind === "fix" || kind === "ci-fix" || kind === "merge-forward"
+/** A fix, ci-fix, body-fix or merge-forward order works on the open pull request and opens none. */
+const pushesToOpenPull = (kind) => kind === "fix" || kind === "ci-fix" || kind === "body-fix" || kind === "merge-forward"
 
 /** The one GitHub write that a class step adds to the writes of the brief. */
 const CLASS_STEP_WRITE = " The `update-ticket.mjs body` write of the first step is also allowed."
@@ -251,7 +253,9 @@ const classStepSection = (number, repoKey, problems) => {
 const deliverySection = ({ ticket, kind, classStep }) => {
   const repository = ticket.repository
   const pushes = pushesToOpenPull(kind)
-  const pullRequest = pushes
+  const pullRequest = kind === "body-fix"
+    ? "Change only the body of the open pull request. Push no commit and open no other pull request."
+    : pushes
     ? "Push to the branch of the open pull request. Open no other pull request."
     : `Open one non-draft pull request with \`gh pr create\`. The body holds \`Tracks ${repository}#${ticket.number}\` \`## Assumptions\`, \`## Manual steps\`, \`## Test evidence\` and a \`Remaining:\` line. The line says \`Remaining: none\`, or lists the parts that stay open, separated by semicolons. Start an item with \`owner:\` only for a step that needs the owner's hands, as section 6 of \`.claude/skills/questions/SKILL.md\` lists them. Start an item that waits on another ticket or on a release with \`blocked by #<ticket>\`. Write a technical step that stays open as a plain item.`
   const parity = `The \`## Parity\` line of a \`parity:exempt\` pull request names one of these terms: ${parityExemptTerms.join(", ")}.`
@@ -296,7 +300,7 @@ export const renderBrief = ({ kind, place, ticket, runner = "claude", classStep 
 ${reads ? "" : "- Spend at most 25 minutes on verification. Report each command with its exit code.\n"}- Open no browser. Start no dev server. Run no production CLI.
 - Never write a deployment barrier: \`.github/migration-contracts.json\` and \`.github/migration-locks.json\`.
 
-**Decisions.** Nobody answers a question. Decide every choice with the recommended option. ${reads ? "Never wait on a prompt." : `Write the choice and its evidence in the ${pushes ? "commit message" : "pull request body"}. Never wait on a prompt. End with the line \`NEEDS_DECISION: <question>\` only for money, a change of model or effort, a change to a standing owner order, or an irreversible act in production.`}
+**Decisions.** Nobody answers a question. Decide every choice with the recommended option. ${reads ? "Never wait on a prompt." : `Write the choice and its evidence in the ${kind === "body-fix" ? "final message" : pushes ? "commit message" : "pull request body"}. Never wait on a prompt. End with the line \`NEEDS_DECISION: <question>\` only for money, a change of model or effort, a change to a standing owner order, or an irreversible act in production.`}
 
 **Copy.** ${words.copy}
 
@@ -311,7 +315,7 @@ ${reads ? `**Delivery.** This is a read-only order. Change no file, make no comm
 }
 
 const assertFixInputs = ({ kind, pull, review, failure }) => {
-  if ((kind === "fix" && (pull === null || !(review?.blocking?.length > 0))) || (kind === "ci-fix" && (pull === null || !(failure?.checks?.length > 0))) || (kind === "merge-forward" && pull === null)) {
+  if ((kind === "fix" && (pull === null || !(review?.blocking?.length > 0))) || (kind === "ci-fix" && (pull === null || !(failure?.checks?.length > 0))) || (kind === "body-fix" && (pull === null || !(failure?.lines?.length > 0))) || (kind === "merge-forward" && pull === null)) {
     throw new Error(`a ${kind} order needs its pull request and what it fixes`)
   }
 }
@@ -322,9 +326,10 @@ const assertFixInputs = ({ kind, pull, review, failure }) => {
  * to the branch of the open pull request and opens no other pull request. Every other rule of the brief holds.
  */
 export const renderResumeOrder = ({ kind, pull, review = null, failure = null }) => {
-  if (kind !== "fix" && kind !== "ci-fix" && kind !== "merge-forward") throw new Error(`a ${kind} order does not resume a session`)
+  if (kind !== "fix" && kind !== "ci-fix" && kind !== "body-fix" && kind !== "merge-forward") throw new Error(`a ${kind} order does not resume a session`)
   assertFixInputs({ kind, pull, review, failure })
-  return `## This order (${kind}, resumed)\n\n${kindSection({ kind, pull, review, failure })}\n\nYour first order and its brief still hold. One delivery rule changes: push to the branch of the open pull request and open no other pull request. Write the choice and its evidence in the commit message.\n`
+  const delivery = kind === "body-fix" ? "One delivery rule changes: change only the body of the open pull request, push no commit and open no other pull request. Write the choice and its evidence in the final message." : "One delivery rule changes: push to the branch of the open pull request and open no other pull request. Write the choice and its evidence in the commit message."
+  return `## This order (${kind}, resumed)\n\n${kindSection({ kind, pull, review, failure })}\n\nYour first order and its brief still hold. ${delivery}\n`
 }
 
 /**
