@@ -4,11 +4,11 @@ import { existsSync, readFileSync } from "node:fs"
 
 import { runBounded } from "./bounded-process.mjs"
 import { readDriveConfig } from "./config.mjs"
-import { parseGateReviewComment } from "./driver-review.mjs"
+import { LOCK_REVIEW_KIND, parseGateReviewComment, parseLockReviewComment } from "./driver-review.mjs"
 import { escapeRegex } from "./escape-regex.mjs"
 import { repositorySlug } from "./github-auth.mjs"
 import { readRequiredChecksAt } from "./github-read.mjs"
-import { DESIGN_LABEL, GATE_LABEL, lockedPathsOf } from "./locks.mjs"
+import { DESIGN_LABEL, GATE_LABEL, lockKindOf, lockedPathsOf } from "./locks.mjs"
 import { ownerParts, partOf, partProblem } from "./order.mjs"
 
 const COMMAND_TIMEOUT_MS = 30000
@@ -293,7 +293,7 @@ const pathsIn = (text) => [...new Set(text.split(/[\s`,;"'<>]+/)
   .filter((word) => word.includes("/") && !/^[a-z]+:\/\//.test(word) && !word.startsWith("/")))]
 
 /** The text of the section that starts at the line `heading` (for example `## Permanent fix`) and ends at the next `## ` line, trimmed, or null when the body has no such line. */
-const sectionOf = (body, heading) => {
+export const sectionOf = (body, heading) => {
   const lines = lf(body).split("\n")
   const start = lines.findIndex((line) => line.trimEnd() === heading)
   if (start < 0) return null
@@ -308,6 +308,28 @@ export const permanentFixOf = (body) => {
   const none = /^none:[ \t]*\S/.test(text)
   return { none, paths: none ? [] : pathsIn(text) }
 }
+
+/**
+ * The ticket body with `paths` added as list items at the end of its `## Permanent fix` section, each with `note`. A path that the section names stays as it is.
+ * Returns null when the body has no such section, or when the section reads `none: <reason>`, because a reason names no code to extend.
+ */
+export const withPermanentFixPaths = (body, paths, note) => {
+  const fix = permanentFixOf(body)
+  if (fix === null || fix.none) return null
+  const fresh = paths.filter((path) => !fix.paths.some((own) => samePath(own, path)))
+  if (fresh.length === 0) return lf(body)
+  const lines = lf(body).split("\n")
+  const start = lines.findIndex((line) => line.trimEnd() === "## Permanent fix")
+  const next = lines.findIndex((line, index) => index > start && line.startsWith("## "))
+  const end = next < 0 ? lines.length : next
+  let last = end - 1
+  while (last > start && lines[last].trim() === "") last -= 1
+  lines.splice(last + 1, 0, ...fresh.map((path) => `- \`${path}\` (${note})`))
+  return lines.join("\n")
+}
+
+/** The kinds of locked path that a `## Permanent fix` names (`lockKindOf` of each named path). */
+export const permanentFixKinds = (body) => [...new Set((permanentFixOf(body)?.paths ?? []).map(lockKindOf))].sort()
 
 /** The value of each line of a section text that starts with `label:`, with an optional list mark before it. */
 const labelled = (text, label) => text.split("\n").map((line) => new RegExp(`^(?:[-*][ \\t]+)?${label}:[ \\t]*(\\S.*?)[ \\t]*$`).exec(line.trim())?.[1]).filter((value) => value !== undefined)
@@ -804,6 +826,16 @@ export const ownerGateReviewsOf = (pull) => {
     .filter((entry) => entry.kind === "gate-review" && entry.author === owner)
     .map((entry) => parseGateReviewComment(MARKER.test(entry.body ?? "") ? entry.body.split("\n").slice(1).join("\n") : entry.body))
     .filter((entry) => entry !== null)
+}
+
+/** The `lock-review` records posted on `pull` by the owner of `pull.ticketRepository` that cover `pull.headSha` (or an earlier commit with the same own diff), oldest first. */
+export const ownerLockReviewsOf = (pull) => {
+  const owner = typeof pull.ticketRepository === "string" && pull.ticketRepository.includes("/") ? pull.ticketRepository.split("/")[0] : null
+  if (!owner) return []
+  return (pull.comments ?? [])
+    .filter((entry) => entry.kind === LOCK_REVIEW_KIND && entry.author === owner)
+    .map((entry) => parseLockReviewComment(MARKER.test(entry.body ?? "") ? entry.body.split("\n").slice(1).join("\n") : entry.body))
+    .filter((entry) => entry !== null && (entry.head === pull.headSha || (pull.sameDiffAs ?? []).includes(entry.head)))
 }
 
 /**

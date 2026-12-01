@@ -151,6 +151,19 @@ export const lockedPathsOf = (files, sets = {}) => {
   return Object.fromEntries(Object.entries(covered).filter(([, paths]) => paths.length > 0))
 }
 
+/**
+ * The kind of a locked path: `rule` (a lint rule), `lint` (the lint of the changed files and the tools that it imports), `ci` (a workflow or a CI script),
+ * `config` (an ESLint config, a `package.json` or a `tsconfig*.json`), else `check` (a geometry test, a layout spec or the support code of one).
+ * The owner's label opens the kinds that a `## Permanent fix` names. A path of a kind that the section does not name widens that label.
+ */
+export const lockKindOf = (path) => {
+  if (path.startsWith("eslint-rules/")) return "rule"
+  if (path.startsWith(".github/")) return "ci"
+  if (/(?:^|\/)(?:eslint\.config\.[^/]+|package\.json|tsconfig[^/]*\.json)$/.test(path)) return "config"
+  if (path.startsWith("tools/")) return "lint"
+  return "check"
+}
+
 /** True for the JSON files that the lock reads: a `package.json` and a `tsconfig*.json` of any directory. */
 export const isLockedJsonName = (path) => /(?:^|\/)(?:package|tsconfig[^/]*)\.json$/.test(path)
 

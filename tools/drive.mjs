@@ -19,18 +19,18 @@ import { readDriveConfig, workerEnvironment } from "./lib/config.mjs"
 import { ownerStepProblems, readOwnerSteps } from "./lib/owner-steps.mjs"
 import { detailOf, errorClassOf, healthRecord, rateLimitResetOf, readHealth, writeHealth } from "./lib/driver-health.mjs"
 import { changesDriver, collectCrash, crashesOfSwitch, endRun, endedWithSwitch, lastLine, markSwitch, readPin, rolledBackFrom, startedAfterSwitch, startRun, writePin } from "./lib/driver-pin.mjs"
-import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, evaluateGateVerdict, formatOwnerQuestion, gateBlockingFindings, gateReviewArguments, gateReviewComment, gateReviewInput, judgeArguments, judgeDecisionLine, judgeDecisionNote, judgeInput, parseGateReview, parseJudgeVerdict, parseOwnerQuestion } from "./lib/driver-review.mjs"
+import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, LOCK_JUDGE_ATTEMPTS, LOCK_JUDGE_TIMEOUT_MS, LOCK_REVIEW_KIND, evaluateGateVerdict, formatOwnerQuestion, gateBlockingFindings, gateReviewArguments, gateReviewComment, gateReviewInput, judgeArguments, judgeDecisionLine, judgeDecisionNote, judgeInput, lockBlockingFindings, lockJudgeArguments, lockJudgeInput, lockOwnerVerdict, lockReviewComment, parseGateReview, parseJudgeVerdict, parseLockVerdict, parseOwnerQuestion } from "./lib/driver-review.mjs"
 import { escapeRegex } from "./lib/escape-regex.mjs"
 import { readGate } from "./lib/gate-commands.mjs"
 import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUMENTS, findRepositories, hiddenChangesOf, installDependencies, parseWorktreeList } from "./lib/git-worktrees.mjs"
 import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
-import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, classLines, classifyCheckFailure, closingLines, failedChecks, holds, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, ownerGateReviewsOf, passedChecks, pathLockOf, permanentFixOf, protectionForMerge, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, setReviewerToken, touchesPath, wholeDiffApproved } from "./lib/github.mjs"
+import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, classLines, classifyCheckFailure, closingLines, failedChecks, holds, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sectionOf, setReviewerToken, touchesPath, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import { CODEX_MODEL, codexHomeDirectory, codexLogEvent, codexResultText } from "./lib/codex-runner.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
-import { GATE_LABEL, isLockedJsonName, jsonLockChanged, lockSetsOf } from "./lib/locks.mjs"
+import { DESIGN_LABEL, GATE_LABEL, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
 import { highestTotal, ownerParts, parseReplanAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
 import { gateCommands, worktreeStatus } from "./lib/worker-gate-hook.mjs"
@@ -545,7 +545,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), health: newHealth(), rows: [], account: null, probeOwed: false, stoppedUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], account: null, probeOwed: false, stoppedUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -693,7 +693,7 @@ const say = async (env, { key = null, lines, link = null }) => {
  * question gets Sim, Muda and Não; a step that needs his hands gets Feito.
  * The title, the 3 emoji lines and the buttons are on top, and the original text, recommendation, reason and link are behind the fold.
  */
-const ask = async (env, { ticket, report, link, recommendation = null, reason = null, lockLabel = null, repoKey = null, prNumber = null, headSha = null }) => {
+const ask = async (env, { ticket, report, link, recommendation = null, reason = null, lockLabel = null, repoKey = null, prNumber = null, headSha = null, namePaths = null }) => {
   // The time of a comment on GitHub is not the time of this clock, so a question is known by its ticket and the hash of its report.
   if (readNotices(env.stateDir).asked.some((entry) => entry.ticket === ticket.number && entry.hash === report.hash)) return
   const id = questionId(ticket.number, report.hash, report.at)
@@ -727,7 +727,7 @@ const ask = async (env, { ticket, report, link, recommendation = null, reason = 
   const entry = questionEntry({ id, ...written, text: foldLines.join("\n"), options: optionsOf(report) })
   const taken = await deliver(env, entry)
   const after = readNotices(env.stateDir)
-  const waiting = { id, hash: report.hash, ticket: ticket.number, at: report.at, question, step: step ? reportReason : null, ...(lock === null ? {} : { lock }), ...(lockLabel ? { lockLabel, repoKey, prNumber, headSha } : {}) }
+  const waiting = { id, hash: report.hash, ticket: ticket.number, at: report.at, question, step: step ? reportReason : null, ...(lock === null ? {} : { lock }), ...(lockLabel ? { lockLabel, repoKey, prNumber, headSha } : {}), ...(namePaths === null ? {} : { namePaths, repoKey, prNumber }) }
   writeNotices(env.stateDir, { ...after, asked: [...after.asked.filter((entry) => entry.id !== id), waiting], pending: taken ? after.pending : [...after.pending, entry].slice(-NOTICE_PENDING_KEPT) })
 }
 
@@ -806,7 +806,8 @@ const applyAnswer = async (env, ticket, waiting, answer, states = []) => {
   }
   const answerAt = new Date(Math.max(env.now(), (Date.parse(waiting.at) || 0) + 1)).toISOString()
   const line = decisionLine(waiting, answer, answerAt.slice(0, 10))
-  const body = withOwnerDecision(ticket.body ?? "", line)
+  const named = answer.decision === "yes" && waiting.namePaths?.length > 0 ? withPermanentFixPaths(ticket.body ?? "", waiting.namePaths, `named by the owner ${answerAt.slice(0, 10)}`) : null
+  const body = withOwnerDecision(named ?? ticket.body ?? "", line)
   await env.github.updateBody(ticket.number, body)
   ticket.body = body
   const owner = env.config.tickets.repository.split("/")[0]
@@ -820,6 +821,10 @@ const applyAnswer = async (env, ticket, waiting, answer, states = []) => {
   if (lock !== null && answer.decision === "no") {
     const pull = state.pulls.find((entry) => entry.number === lock.pull) ?? null
     if (pull !== null) await parkPull(env, { repoKey: lock.repoKey, pull, reason: declinedLockReason(lock) })
+  }
+  if (waiting.namePaths?.length > 0 && answer.decision === "no") {
+    const pull = states.find((entry) => entry.repositoryKey === waiting.repoKey)?.pulls.find((entry) => entry.number === waiting.prNumber) ?? null
+    if (pull !== null) await parkPull(env, { repoKey: waiting.repoKey, pull, reason: `the owner declined to name ${waiting.namePaths.join(", ")} in the Permanent fix` })
   }
   if (waiting.lockLabel === GATE_LABEL && waiting.repoKey && waiting.prNumber) {
     const pull = states.find((entry) => entry.repositoryKey === waiting.repoKey)?.pulls.find((entry) => entry.number === waiting.prNumber) ?? null
@@ -1500,7 +1505,8 @@ const readLock = async (env, repoPath, pull) => {
 }
 
 /** The report text of a locked path that the ticket does not open. The same paths give the same text, so the report comes once. */
-const lockReason = (item, locked) => `${item} cannot merge: it changes ${locked.map(({ failure, label, paths }) => `${paths.slice(0, 5).join(", ")}${paths.length > 5 ? ` and ${paths.length - 5} more` : ""} (${failure === `lock-unnamed:${label}` ? `on a Bug ticket with \`${label}\`, the \`## Permanent fix\` section must name each path` : `needs the \`${label}\` label${label === "design-system" ? ", and on a Bug ticket the `## Permanent fix` section must name each path" : ""}`})`).join("; ")}.`
+const UNNAMED_CLAUSE = "the `## Permanent fix` section must name each path"
+const lockReason = (item, locked) => `${item} cannot merge: it changes ${locked.map(({ failure, label, paths }) => `${paths.slice(0, 5).join(", ")}${paths.length > 5 ? ` and ${paths.length - 5} more` : ""} (${failure === `lock-unnamed:${label}` ? `on a Bug ticket with \`${label}\`, ${UNNAMED_CLAUSE}` : `needs the \`${label}\` label${label === "design-system" ? ", and on a Bug ticket the `## Permanent fix` section must name each path" : ""}`})`).join("; ")}.`
 
 const GITHUB_ACTIONS_APP = 15368
 /** GitHub builds the test merge commit at the push, before the first job starts, so the CI sees main from a little before its first start. */
@@ -1805,7 +1811,9 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
   const locked = lockReport(pull, lockContext)
   if (locked.length > 0 && ticket === null) return park(`${item} changes a locked path and no open ticket tracks it`)
   const nonGateLocked = locked.filter((entry) => entry.label !== GATE_LABEL || pull.crossRepository === true)
-  if (nonGateLocked.length > 0) {
+  // A Bug ticket with the label whose `## Permanent fix` leaves a path out is a technical question. The lock judge settles it before the owner sees it. A missing label stays the owner's.
+  const unnamedOnly = nonGateLocked.length > 0 && typeof env.judgeLock === "function" && nonGateLocked.every((entry) => entry.failure === `lock-unnamed:${DESIGN_LABEL}`)
+  if (nonGateLocked.length > 0 && !unnamedOnly) {
     const reason = lockReason(item, nonGateLocked)
     const lock = lockOf(reason)
     if (lock !== null && lockDeclined(env, ticket, reason)) return [...actions, { type: "park", reason: declinedLockReason(lock) }]
@@ -1830,6 +1838,21 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
     if (!counted.some(ranOpus)) return [...actions, { ...order, model: workerApi.COORDINATOR_MODEL, history: failureHistory(env, launches) }]
     const part = partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
     return [...actions, ladderEnd(env, { ticket, repoKey, pull, part, branch: pull.headRef, running, launches, pulls: state.pulls })]
+  }
+  if (unnamedOnly) {
+    const unnamed = nonGateLocked.flatMap((entry) => entry.paths)
+    const key = `${item}@${pull.headSha}`
+    const review = ownerLockReviewsOf(pull).at(-1) ?? null
+    if (review === null) {
+      if ((mem.lockFailures.get(key) ?? 0) >= LOCK_JUDGE_ATTEMPTS) return park(`${item} changes ${unnamed.slice(0, 5).join(", ")} and the lock judge gave no valid verdict ${LOCK_JUDGE_ATTEMPTS} times`)
+      if ((mem.lockRetryUntil.get(key) ?? 0) > now) return [...actions, { type: "none", reason: "waiting to retry the lock judge" }]
+      return [...actions, { type: "lock-review", unnamed }]
+    }
+    if (review.verdict === "owner" && (pull.labels.includes(OWNER) || ticket.labels.includes(OWNER))) return [...actions, { type: "none", reason: "carries needs:owner" }]
+    // A `name` verdict that meets the lock again means that the body write did not name the paths: the owner sees it.
+    if (review.verdict === "name") return [...actions, { type: "needs-owner", ticket, pull, reason: `${lockReason(item, nonGateLocked)} The lock judge named them, and the \`## Permanent fix\` section still leaves them out.`, allowJudge: false }]
+    const dropped = review.verdict === "drop" ? review : { paths: unnamed, instruction: "Apply the owner decision in `## Owner decisions` of the ticket." }
+    return orderOrWait({ type: "order", kind: "fix", repoKey, pull, ticket, review: { state: CHANGES_REQUESTED, commit: pull.headSha, blocking: lockBlockingFindings(dropped) } })
   }
   if (gateLocked !== null) {
     if (pull.labels.includes(OWNER) || ticket.labels.includes(OWNER)) return [...actions, { type: "none", reason: "carries needs:owner" }]
@@ -2287,6 +2310,75 @@ const runGateReview = async (env, mem, ctx, pull, { lockedPaths }) => {
   await ask(env, { ticket, report: ownerReport, link: `${prLink}\n${issueLink(env, ticket.number)}`, recommendation: review.recommendation, reason: review.reason, lockLabel: GATE_LABEL, repoKey, prNumber: pull.number, headSha: pull.headSha })
 }
 
+/**
+ * Runs the lock judge for a pull request whose Bug ticket carries `design-system` and whose `## Permanent fix` leaves locked paths out.
+ * `name`: the judge adds the paths to the section with a decision note, and the next plan finds the lock open. `drop`: the verdict
+ * orders the worker to remove the change. `owner`: only a path of a kind that the section does not name goes to the owner, and his yes names the paths.
+ * The lock itself never changes: the code that decides the kinds is `lockKindOf`, and it overrules the judge.
+ */
+const runLockReview = async (env, mem, ctx, pull, { unnamed }) => {
+  const { repoKey, ticketMap } = ctx
+  const item = `${repoKey}#${pull.number}`
+  const ticket = pull.tracks === null ? null : ticketMap.get(pull.tracks) ?? null
+  if (ticket === null) return
+  const key = `${item}@${pull.headSha}`
+  const kinds = permanentFixKinds(ticket.body)
+  const widening = unnamed.filter((path) => !kinds.includes(lockKindOf(path)))
+  let verdict = null
+  try {
+    verdict = parseLockVerdict(await env.judgeLock({ item, repoKey, pull, ticket, unnamed, kinds }), { unnamed, widening })
+  } catch (error) {
+    log(env, item, "lock-review-error", error.message)
+  }
+  if (verdict === null) {
+    mem.lockFailures.set(key, (mem.lockFailures.get(key) ?? 0) + 1)
+    mem.lockRetryUntil.set(key, env.now() + PREPARE_RETRY_MS)
+    log(env, item, "lock-review-hold", `the lock judge returned no valid verdict (attempt ${mem.lockFailures.get(key)} of ${LOCK_JUDGE_ATTEMPTS})`)
+    return
+  }
+  mem.lockFailures.delete(key)
+  mem.lockRetryUntil.delete(key)
+  const stamp = new Date(env.now()).toISOString()
+  const day = stamp.slice(0, 10)
+  const owner = env.config.tickets.repository.split("/")[0]
+  if (verdict.verdict === "name") {
+    const decision = { disposition: "decided", answer: `Name ${verdict.paths.join(", ")} in the \`## Permanent fix\` section: ${verdict.reason}`, source: verdict.source, nextStep: `Merge ${item} through the bar.` }
+    const named = withPermanentFixPaths(ticket.body ?? "", verdict.paths, `named by the lock judge ${day}`)
+    if (named === null) throw new Error(`the ticket of ${item} has no Permanent fix section to name ${verdict.paths.join(", ")} in`)
+    const held = heldReportOf(env, ticket)
+    const updated = withOwnerDecision(named, judgeDecisionLine(decision, day))
+    await env.github.updateBody(ticket.number, updated)
+    ticket.body = updated
+    const note = `${DECISION_NOTE_MARKER}\n${judgeDecisionNote(decision)}`
+    await env.github.comment("tickets", ticket.number, note)
+    ticket.comments.push({ kind: null, author: owner, body: note, createdAt: stamp })
+    if (held !== null && held.reason.includes(UNNAMED_CLAUSE)) {
+      await env.github.editLabels("tickets", ticket.number, { remove: [OWNER] })
+      ticket.labels = ticket.labels.filter((label) => label !== OWNER)
+    }
+    if (pull.labels.includes(OWNER)) {
+      await env.github.editLabels(repoKey, pull.number, { remove: [OWNER] })
+      pull.labels = pull.labels.filter((label) => label !== OWNER)
+    }
+  }
+  const reviewBody = marked(LOCK_REVIEW_KIND, lockReviewComment({ head: pull.headSha, review: verdict }))
+  await env.github.comment(repoKey, pull.number, reviewBody)
+  pull.comments.push({ kind: LOCK_REVIEW_KIND, author: owner, body: reviewBody, createdAt: stamp })
+  log(env, item, `lock-review ${verdict.verdict}`, oneLine(verdict.reason))
+  if (verdict.verdict !== "owner") return
+  if (!ticket.labels.includes(OWNER)) {
+    await env.github.editLabels("tickets", ticket.number, { add: [OWNER] })
+    ticket.labels.push(OWNER)
+  }
+  const ownerBody = `${formatOwnerQuestion({ category: "safety", question: verdict.question, recommendation: verdict.recommendation, reason: verdict.reason })}\n<!-- orbit-drive-key:${createHash("sha256").update(`${key} ${unnamed.join(",")}`).digest("hex").slice(0, 16)} -->`
+  const ownerMarked = marked("owner-question", ownerBody)
+  await env.github.comment("tickets", ticket.number, ownerMarked)
+  ticket.comments.push({ kind: "owner-question", author: owner, body: ownerMarked, createdAt: stamp })
+  const ownerReport = { ...reportOf(ownerBody, stamp, "owner-question"), question: verdict.question, reason: verdict.question }
+  const prLink = `https://github.com/${env.slugOf(repoKey)}/pull/${pull.number}`
+  await ask(env, { ticket, report: ownerReport, link: `${prLink}\n${issueLink(env, ticket.number)}`, recommendation: verdict.recommendation, reason: verdict.reason, repoKey, prNumber: pull.number, namePaths: unnamed })
+}
+
 const executeAction = async (env, mem, ctx, pull, action) => {
   const { repoKey, ticketMap } = ctx
   const ticket = pull.tracks === null ? null : ticketMap.get(pull.tracks) ?? null
@@ -2306,6 +2398,7 @@ const executeAction = async (env, mem, ctx, pull, action) => {
     case "file-flake": return fileFlake(env, ctx, pull, action)
     case "measured-missing": return env.github.comment(repoKey, pull.number, marked("measured", MEASURED_REQUEST))
     case "gate-review": return runGateReview(env, mem, ctx, pull, action)
+    case "lock-review": return runLockReview(env, mem, ctx, pull, action)
     case "gate-seal":
       await env.github.ensureLabel(repoKey, GATE_LABEL_SPEC)
       if (!pull.labels.includes(GATE_LABEL)) {
@@ -2339,7 +2432,7 @@ const executeAction = async (env, mem, ctx, pull, action) => {
   }
 }
 
-const describe = (action) => (action.type === "none" ? `wait: ${action.reason}` : action.type === "order" ? `order ${action.kind}${action.model ? ` on ${action.model}` : ""}` : action.type === "park" ? `park: ${action.reason}` : action.type === "needs-owner" ? `needs-owner: ${action.reason}` : action.type === "gate-review" ? `gate-review (${action.lockedPaths.slice(0, 3).join(", ")})` : action.type === "gate-seal" ? "gate-seal" : action.type === "close-stuck" ? `close the pull request of a re-plan (${action.plan})` : action.type === "request" ? `request ${action.text}${action.ticketComment ? " after the ticket comment" : ""}` : action.type === "update" ? (action.reason ? `wait: ${action.reason}` : "update branch (retargeted child)") : action.type)
+const describe = (action) => (action.type === "none" ? `wait: ${action.reason}` : action.type === "order" ? `order ${action.kind}${action.model ? ` on ${action.model}` : ""}` : action.type === "park" ? `park: ${action.reason}` : action.type === "needs-owner" ? `needs-owner: ${action.reason}` : action.type === "gate-review" ? `gate-review (${action.lockedPaths.slice(0, 3).join(", ")})` : action.type === "gate-seal" ? "gate-seal" : action.type === "lock-review" ? `lock-review (${action.unnamed.slice(0, 3).join(", ")})` : action.type === "close-stuck" ? `close the pull request of a re-plan (${action.plan})` : action.type === "request" ? `request ${action.text}${action.ticketComment ? " after the ticket comment" : ""}` : action.type === "update" ? (action.reason ? `wait: ${action.reason}` : "update branch (retargeted child)") : action.type)
 
 /** True when the ticket carries a label that the act step can write and that stops its pull requests: `needs:owner` or `parked`. */
 const holdsTicket = (ticket) => ticket !== undefined && (ticket.labels.includes(OWNER) || ticket.labels.includes(PARKED))
@@ -2419,7 +2512,8 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
             if (!env.dryRun) await executeAction(env, mem, ctx, pull, action)
           }
         }
-        if (!env.dryRun && plan.some((action) => action.type === "gate-review" || action.type === "gate-seal") && (pull.labels.includes(GATE_LABEL) || gateReviewOf(pull)?.verdict === "rework")) {
+        const gateRan = plan.some((action) => action.type === "gate-review" || action.type === "gate-seal") && (pull.labels.includes(GATE_LABEL) || gateReviewOf(pull)?.verdict === "rework")
+        if (!env.dryRun && (gateRan || plan.some((action) => action.type === "lock-review"))) {
           finalPlan = (await planAgain()).map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action) : action))
           const nextWaits = finalPlan.filter((action) => action.type === "none").map((action) => action.reason)
           if (nextWaits.length > 0) logChange(env, mem, { scope: `wait ${item}`, signature: nextWaits.join("; "), item, action: "wait", reason: nextWaits.join("; ") })
@@ -4208,6 +4302,22 @@ const realEnvironment = ({ dryRun = false } = {}) => {
         maxBuffer: 16 * 1024 * 1024,
       })
       if (result.error || result.status !== 0) throw new Error(`judge claude exited ${result.status ?? result.error?.message ?? "none"}: ${(result.stderr || result.stdout || "").trim().slice(0, 400)}`)
+      return result.stdout
+    },
+    judgeLock: async ({ item, repoKey, pull, ticket, unnamed, kinds }) => {
+      if (pull.crossRepository) throw new Error(`Refusing to run the lock judge on cross-repository pull request ${item}`)
+      const repoPath = config.repos[repoKey]
+      await runText("git", ["-C", repoPath, "fetch", "origin", pull.baseRef, `refs/pull/${pull.number}/head`])
+      const diffResult = await runBounded("git", ["-C", repoPath, "diff", "--no-color", "--no-ext-diff", `${pull.baseSha}...${pull.headSha}`, "--", ...unnamed], { timeoutMs: 120 * 1000, maxBuffer: 32 * 1024 * 1024 })
+      if (diffResult.error || diffResult.status !== 0) throw new Error(`git diff of the unnamed paths of ${item} failed: ${(diffResult.stderr || "").trim()}`)
+      const result = await runBounded("claude", lockJudgeArguments({ directories: [repoPath] }), {
+        cwd: stateDir,
+        env: workerEnvironment(process.env),
+        input: lockJudgeInput({ ticket, pull, unnamed, fixSection: sectionOf(ticket.body, "## Permanent fix"), namedKinds: kinds, diff: diffResult.stdout, otherFiles: (pull.files ?? []).filter((path) => !unnamed.includes(path)) }),
+        timeoutMs: LOCK_JUDGE_TIMEOUT_MS,
+        maxBuffer: 16 * 1024 * 1024,
+      })
+      if (result.error || result.status !== 0) throw new Error(`lock-judge claude exited ${result.status ?? result.error?.message ?? "none"}: ${(result.stderr || result.stdout || "").trim().slice(0, 400)}`)
       return result.stdout
     },
     reviewGatePull: async ({ item, repoKey, pull, ticket, lockedPaths }) => {
