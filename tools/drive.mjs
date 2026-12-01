@@ -25,7 +25,7 @@ import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUME
 import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
-import { PULLFROG_APP_ID, approvalTime, carriedApproval, classLines, classifyCheckFailure, failedChecks, holds, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, ownerGateReviewsOf, passedChecks, pathLockOf, permanentFixOf, protectionForMerge, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, setReviewerToken, touchesPath, wholeDiffApproved } from "./lib/github.mjs"
+import { LAUNCH_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, classLines, classifyCheckFailure, failedChecks, holds, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, ownerGateReviewsOf, passedChecks, pathLockOf, permanentFixOf, protectionForMerge, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, setReviewerToken, touchesPath, wholeDiffApproved } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import { CODEX_MODEL, codexHomeDirectory, codexLogEvent, codexResultText } from "./lib/codex-runner.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
@@ -73,6 +73,10 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   While an open ticket or pull request carries parked, the driver starts one headless harness review by itself, at most once
   in 24 hours: /ticket --auto --parked on claude-opus-5-5, on the main account, with no worker slot. The review re-plans each
   parked item and removes parked. A park closes the open pull requests of the ticket and keeps their branches. A branch that launched before a park counts as used, so the new plan takes a new branch.
+
+  The launch pack is each open ticket with the launch label. The driver takes a launch ticket before any other ticket, then
+  Bug, then the longest open chain, then the lowest number. The driver and the ticket tools add the launch label only for a
+  ticket that stops a person from using the app (stopsUse), and a call without it throws. The owner sets the label of any other ticket.
 
   The driver files its findings (an Outside this change section, a flaky check, a class line, a Sentry issue, an alert) by running
   /ticket --auto on claude-sonnet-5-5, one run at a time, with a 20 minute timeout, on one main slot. A run that files no ticket
@@ -292,10 +296,10 @@ const chainLengths = (tickets) => {
   return lengths
 }
 
-/** `Bug` first, then the longest open chain, then the lowest number. */
+/** A `launch` ticket first, then `Bug`, then the longest open chain, then the lowest number. */
 export const rankTickets = (tickets) => {
   const lengths = chainLengths(tickets)
-  return [...tickets].sort((left, right) => Number(right.labels.includes("Bug")) - Number(left.labels.includes("Bug")) || lengths.get(right.number) - lengths.get(left.number) || left.number - right.number)
+  return [...tickets].sort((left, right) => Number(right.labels.includes(LAUNCH_LABEL)) - Number(left.labels.includes(LAUNCH_LABEL)) || Number(right.labels.includes("Bug")) - Number(left.labels.includes("Bug")) || lengths.get(right.number) - lengths.get(left.number) || left.number - right.number)
 }
 
 /**

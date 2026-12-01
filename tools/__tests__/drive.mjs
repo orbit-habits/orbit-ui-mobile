@@ -1307,6 +1307,7 @@ const skillMarkerCases = () => {
   const autoRun = (ticketSkill.split("\n## --auto\n")[1] ?? "").split("\n## --auto --parked\n")[0]
   T("skills/ticket: the best way comes from /g-best-implementation, with no copy of its method steps and no run of its section 10", ticketSkill.includes("Run `/g-best-implementation` in its default mode") && ticketSkill.includes("Never run its section 10") && !ticketSkill.includes("Write 3 to 5 candidates") && !ticketSkill.includes("Use web research subagents"))
   T("skills/ticket: the --auto run uses only the researcher agent, at most 3 calls, and the parked run starts no agent", autoRun.includes("`researcher` agent only") && autoRun.includes("at most 3 calls") && (ticketSkill.split("\n## --auto --parked\n")[1] ?? "").includes("start no agent"))
+  T("skills/ticket: the launch label goes only with --stops-use, for a ticket that stops a person from using the app", ticketSkill.includes("`--label launch --stops-use` only when the ticket stops a person from using the app"))
   T("skills/ticket: a missing g-best-implementation ends the run with one line and files nothing", ticketSkill.includes("If the skill `g-best-implementation` is not available, end with one line that names it, and file nothing."))
   T("skills/questions: the decision of how to build runs /g-best-implementation", skillText("questions").includes("run `/g-best-implementation` in its default mode"))
   const questionsStep = skillText("questions").split("\n").find((line) => line.startsWith("1. **Is it already answered?**")) ?? ""

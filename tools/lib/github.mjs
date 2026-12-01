@@ -56,6 +56,16 @@ export const REMAINING_NONE = /^Remaining: none\s*$/m
 const BUG_LABEL = "Bug"
 /** The labels of the owner that unlock a locked path or a feature flag. A ticket that the driver filed never carries one. */
 const LOCK_LABELS = ["design-system", "gate", "flag:approved"]
+/** The label that puts a ticket in the launch pack. The launch waits on every open ticket that holds it. */
+export const LAUNCH_LABEL = "launch"
+
+/**
+ * Why `labels` may not hold the `launch` label, or null. The driver and the ticket tools add it only for a ticket that stops a
+ * person from using the app, and the caller says so with `stopsUse: true`. The owner sets the label of the other tickets by hand.
+ */
+export const launchLabelProblem = (labels, stopsUse) =>
+  labels.includes(LAUNCH_LABEL) && stopsUse !== true ? `The \`${LAUNCH_LABEL}\` label needs stopsUse: only a ticket that stops a person from using the app joins the launch pack` : null
+
 /** A driver notice is an issue and not a ticket: no check applies to it. */
 const NOTICE_LABEL = "notice"
 
@@ -1066,8 +1076,10 @@ const listLabels = async (api, repositoryKey) => {
 }
 
 /** Adds and removes labels on a pull request or a ticket; an unknown label is refused before any change. */
-export const editLabels = async (repositoryKey, number, { add = [], remove = [] } = {}, seams = {}) => {
+export const editLabels = async (repositoryKey, number, { add = [], remove = [], stopsUse = false } = {}, seams = {}) => {
   const api = bind(seams)
+  const launchProblem = repositoryKey === "tickets" ? launchLabelProblem(add, stopsUse) : null
+  if (launchProblem !== null) throw new Error(launchProblem)
   const wanted = [...new Set([...add, ...remove])]
   if (wanted.length === 0) throw new Error("editLabels needs at least one label to add or remove")
   const available = await listLabels(api, repositoryKey)
@@ -1125,13 +1137,15 @@ export const closeTicket = async (number, seams = {}) => {
  * Creates a ticket, adds its Projects card, sets its Status and writes its blockedBy links. GitHub CLI prints exactly
  * the created issue URL on stdout after a successful create (pkg/cmd/issue/create/create.go, `fmt.Fprintln(opts.IO.Out, newIssue.URL)`).
  */
-export const createTicket = async ({ title, body, labels, milestone = null, status = "Todo", blockedBy = [] }, seams = {}) => {
+export const createTicket = async ({ title, body, labels, milestone = null, status = "Todo", blockedBy = [], stopsUse = false }, seams = {}) => {
   const api = bind(seams)
   const { tickets } = api.config
   if (milestone !== null) throw new Error("The driver adapter does not set milestones")
   nonEmpty(title, "Ticket title")
   nonEmpty(body, "Ticket body")
   if (!Array.isArray(labels) || labels.length === 0) throw new Error("Ticket labels must be a non-empty array")
+  const launchProblem = launchLabelProblem(labels, stopsUse)
+  if (launchProblem !== null) throw new Error(launchProblem)
   if (status === "Done" || tickets.statusOptions[status] === undefined) throw new Error(`A new ticket cannot start at ${JSON.stringify(status)}`)
   const available = await listLabels(api, "tickets")
   const missing = [...new Set(labels)].filter((label) => !available.includes(label))
