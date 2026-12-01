@@ -20,10 +20,11 @@ import { HabitRow } from '@/components/habits/habit-row'
 import { CheckCircle } from '@/components/habits/habit-row-check-circle'
 import { HabitRowTrailing } from '@/components/habits/habit-row-trailing'
 import { SelectionTray } from '@/components/habits/selection-tray'
-import { OnboardingCreateHabit } from '@/components/onboarding/onboarding-create-habit'
+import { OnboardingCreateHabit, Stepper } from '@/components/onboarding/onboarding-create-habit'
 import { AstraButton } from '@/components/shell/astra-button'
 import { AppBar } from '@/components/ui/app-bar'
 import { Chip } from '@/components/ui/chip'
+import { ListRow } from '@/components/ui/list-row'
 import { PillAnchor } from '@/components/ui/pill-anchor'
 import { PillButton } from '@/components/ui/pill-button'
 import { QuietLink } from '@/components/ui/quiet-link'
@@ -184,6 +185,83 @@ describe('press hit target in Chromium', () => {
       expect(pressed.outline, 'the scaled control draws no ring of its own').toBe('none')
       expect({ ring: pressed.ring, width: pressed.ringWidth }, 'the hit layer draws the focus ring').toEqual({ ring: 'solid', width: '2px' })
       expect(pressed.scale * pressed.layerScale, 'the hit layer and its ring keep the whole box').toBeCloseTo(1, 5)
+    } finally { await page.close() }
+  })
+
+  it.each([
+    ['.orbit-list-row', '0.38s', false, () => <button type="button" className="orbit-list-row min-h-[48px] w-[200px] border-0 bg-transparent">Morning run</button>, '.orbit-list-row'],
+    ['.orbit-list-row-body', '0.38s', true, () => <ListRow title="Morning run" onClick={vi.fn()} />, '.orbit-list-row-body'],
+    ['.orbit-list-row-action', '0.24s', false, () => <ListRow title="Morning run" onClick={vi.fn()} action={{ icon: 'trash', label: 'Remove row', onPress: vi.fn() }} />, '.orbit-list-row-action'],
+    ['.habit-control-motion', '0.24s', false, () => <Stepper value={2} minimum={1} lessLabel="Less" moreLabel="More" description="times" onChange={vi.fn()} />, 'button[aria-label="More"]'],
+    ['[data-habit-row-control="disclosure"]', '0.24s', false, () => <HabitRow habit={createMockHabit({ title: 'Read' })} structuralColumn hasChildren actions={{ onDetail: vi.fn(), onToggleExpand: vi.fn() }} />, '[data-habit-row-control="disclosure"]'],
+    ['[data-habit-row-control="selection"]', '0.24s', false, () => <HabitRow habit={createMockHabit({ title: 'Read' })} structuralColumn selectMode actions={{ onDetail: vi.fn(), onToggleSelection: vi.fn() }} />, '[data-habit-row-control="selection"]'],
+    ['[data-habit-row-control="menu"]', '0.24s', false, () => <HabitRowTrailing habit={createMockHabit({ title: 'Parent' })} menuItems={[{ id: 'edit', label: 'Edit' }]} {...parentRing} />, '[data-habit-row-control="menu"]'],
+  ] as const)('paints the pressed fill of %s at 0s while keeping its %s resting fade and reduced-motion stillness', async (_label, restingDuration, pseudoFill, control, selector) => {
+    const theme = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
+    for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+      const page = await browser.newPage({ viewport: { width: 412, height: 915 }, reducedMotion })
+      try {
+        await page.setContent(`<style>${stylesheet} :root{${theme}} body{padding:16px}</style><div id="hover-swatch" style="background:var(--bg-hover)"></div><main>${markupOf(control())}</main>`)
+        const target = page.locator(selector)
+        const readFill = (element: Element, pseudo: boolean) => {
+          const durationOf = (style: CSSStyleDeclaration, property: string) => {
+            const properties = style.transitionProperty.split(',').map((item) => item.trim())
+            const durations = style.transitionDuration.split(',').map((item) => item.trim())
+            let index = -1
+            for (let i = 0; i < properties.length; i += 1) {
+              if (properties[i] === property || properties[i] === 'all') index = i
+            }
+            return index < 0 ? '0s' : durations[index % durations.length]!
+          }
+          const own = getComputedStyle(element)
+          const paint = pseudo ? getComputedStyle(element, '::before') : own
+          return {
+            ownDuration: durationOf(own, 'background-color'),
+            paintDuration: durationOf(paint, 'background-color'),
+            pressDuration: durationOf(own, 'scale'),
+            fill: paint.backgroundColor,
+            expectedFill: getComputedStyle(document.getElementById('hover-swatch')!).backgroundColor,
+            scale: own.scale,
+            transform: own.transform,
+          }
+        }
+        const resting = await target.evaluate(readFill, pseudoFill)
+        if (reducedMotion === 'no-preference') {
+          expect(resting.ownDuration).toBe(restingDuration)
+          expect(resting.paintDuration).toBe(restingDuration)
+        }
+        const box = (await target.boundingBox())!
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await page.mouse.down()
+        const active = await target.evaluate(readFill, pseudoFill)
+        await page.mouse.up()
+        expect(active.ownDuration).toBe('0s')
+        expect(active.paintDuration).toBe('0s')
+        expect(active.fill).toBe(active.expectedFill)
+        if (reducedMotion === 'no-preference') expect(active.pressDuration).toBe('0.15s')
+        else expect({ scale: active.scale, transform: active.transform }).toEqual({ scale: 'none', transform: 'none' })
+      } finally { await page.close() }
+    }
+  })
+
+  it('paints no press fill or scale on a disabled .orbit-list-row or .habit-control-motion', async () => {
+    const theme = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
+    const page = await browser.newPage({ viewport: { width: 412, height: 915 }, reducedMotion: 'no-preference' })
+    try {
+      await page.setContent(`<style>${stylesheet} :root{${theme}} body{padding:16px}</style><main><button id="disabled-row" type="button" disabled class="orbit-list-row min-h-[48px] w-[200px] border-0 bg-transparent">Row</button>${markupOf(<Stepper value={1} minimum={1} lessLabel="Less" moreLabel="More" description="times" onChange={vi.fn()} />)}</main>`)
+      for (const selector of ['#disabled-row', 'button[aria-label="Less"]']) {
+        const target = page.locator(selector)
+        const before = await target.evaluate((element) => getComputedStyle(element).backgroundColor)
+        const box = (await target.boundingBox())!
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await page.mouse.down()
+        const during = await target.evaluate((element) => {
+          const style = getComputedStyle(element)
+          return { fill: style.backgroundColor, scale: style.scale, transform: style.transform }
+        })
+        await page.mouse.up()
+        expect(during).toEqual({ fill: before, scale: 'none', transform: 'none' })
+      }
     } finally { await page.close() }
   })
 })

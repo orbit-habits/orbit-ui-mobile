@@ -267,6 +267,25 @@ select[aria-hidden="true"] {
 }
 }
 
+/* Press feedback paints fill, ring and text colour on the first frame while keeping the press scale transition. */
+:is(
+  .orbit-list-row,
+  .orbit-list-row-body,
+  .orbit-list-row-action,
+  .habit-control-motion,
+  [data-habit-row-control]:not([data-habit-row-control="check"])
+):active,
+.habit-control-motion:active > .habit-control-motion {
+  transition: scale var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+
+.orbit-list-row-shell .orbit-list-row-body:active::before,
+.orbit-list-row-column .orbit-list-row-body:active::before,
+.orbit-list-row-body:active > .orbit-list-row-outset,
+.orbit-list-action-surface:has(.orbit-list-row-body:active:not(:disabled))::before {
+  transition: none;
+}
+
 .orbit-list-row-action:focus-visible,
 .orbit-list-row-body:not(:where(.orbit-list-action-surface *)):not(.orbit-list-row-shell *, .orbit-list-row-column *):focus-visible {
   outline: 2px solid var(--fg-1);
@@ -480,7 +499,7 @@ select[aria-hidden="true"] {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .orbit-list-row:hover {
+  .orbit-list-row:hover:not(:disabled) {
     background: var(--bg-hover);
     box-shadow: inset 0 0 0 1px var(--hairline-strong);
   }
@@ -501,6 +520,11 @@ select[aria-hidden="true"] {
     background: var(--bg-hover);
   }
 
+}
+
+.orbit-list-row:active:not(:disabled) {
+  background: var(--bg-hover);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
 }
 
 .orbit-tab::after {
