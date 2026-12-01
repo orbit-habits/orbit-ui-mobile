@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
-import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, createTicket, editLabels, everyPlaceOf, gateSealHolds, launchLabelProblem, lockReport, measureOf, mergeBar, pathLockOf, permanentFixOf, priorityLabelProblem, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, writeProtectionChecks } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, createTicket, editLabels, everyPlaceOf, gateSealHolds, launchLabelProblem, lockReport, measureOf, mergeBar, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -368,12 +368,30 @@ const launchCases = async () => {
   same("lib/github.mjs: createTicket and editLabels refuse priority:first before any GitHub call", priorityRefusals, [true, true, true])
 }
 
+const lockNameCases = () => {
+  const N = "lib/github.mjs"
+  const body = "Broken.\n\n## Permanent fix\n\n- `a/rule.cjs`\n- `b/geometry.test.tsx`\n\n## Technical details\n\nText.\n"
+  same(`${N}: withPermanentFixPaths adds a list item with its note at the end of the section and keeps the other sections`, withPermanentFixPaths(body, ["b/support.ts"], "named by the lock judge 2026-12-01"), "Broken.\n\n## Permanent fix\n\n- `a/rule.cjs`\n- `b/geometry.test.tsx`\n- `b/support.ts` (named by the lock judge 2026-12-01)\n\n## Technical details\n\nText.\n")
+  same(`${N}: withPermanentFixPaths leaves a path that the section names, and a section at the end of the body works`, [withPermanentFixPaths(body, ["a/rule.cjs"], "x"), withPermanentFixPaths("## Permanent fix\n\n- `a.ts`\n", ["b.ts"], "n")], [body, "## Permanent fix\n\n- `a.ts`\n- `b.ts` (n)\n"])
+  same(`${N}: withPermanentFixPaths names nothing in a none section or a body with no section`, [withPermanentFixPaths("## Permanent fix\n\nnone: no code holds it\n", ["a.ts"], "n"), withPermanentFixPaths("Text", ["a.ts"], "n")], [null, null])
+  same(`${N}: a path that withPermanentFixPaths adds counts as named by permanentFixOf`, permanentFixOf(withPermanentFixPaths(body, ["b/support.ts"], "n")).paths, ["a/rule.cjs", "b/geometry.test.tsx", "b/support.ts"])
+  same(`${N}: permanentFixKinds lists the kinds of the named paths`, [permanentFixKinds(body), permanentFixKinds("## Permanent fix\n\nnone: x\n"), permanentFixKinds("Text")], [["check"], [], []])
+  const record = (head, verdict, author = "thomasluizon", extra = {}) => ({ kind: "lock-review", author, body: `<!-- orbit-drive:lock-review -->\n${JSON.stringify({ head, verdict, paths: ["a.ts"] })}\n\ntext`, ...extra })
+  const pull = (comments, extra = {}) => ({ ticketRepository: "thomasluizon/orbit-tickets", headSha: HEAD, comments, ...extra })
+  same(`${N}: ownerLockReviewsOf keeps the owner records at the head or at a commit with the same diff, and drops a forged record`, [
+    ownerLockReviewsOf(pull([record(HEAD, "name"), record("b".repeat(40), "drop"), record(HEAD, "drop", "stranger")])).map((entry) => entry.verdict),
+    ownerLockReviewsOf(pull([record("b".repeat(40), "drop")], { sameDiffAs: ["b".repeat(40)] })).map((entry) => entry.verdict),
+    ownerLockReviewsOf({ headSha: HEAD, comments: [record(HEAD, "name")] }),
+  ], [["name"], ["drop"], []])
+}
+
 export const cases = async () => {
   await launchCases()
   await ticketCases()
   barCases()
   lockCases()
   lockBarCases()
+  lockNameCases()
   await fixCases()
   protectionCases()
   shapeCases()

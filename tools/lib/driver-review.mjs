@@ -6,6 +6,8 @@
  * 2. The independent review pass for a pull request that changes the driver's own code (`gate` paths): a fresh model context
  *    reads the whole diff and the driver test results, checks that no safety rule gets weaker, and returns `pass` (applies `gate`),
  *    `rework` (posts findings for a fix worker) or `owner` (asks the owner with full context when a safety rule gets weaker).
+ * 3. The lock judge for a pull request whose Bug ticket carries `design-system` and whose `## Permanent fix` leaves a locked path
+ *    unnamed: it names the path in the section, orders the worker to drop the change, or sends the owner the change that widens the label.
  */
 
 import { allowedLine } from "./owner-steps.mjs"
@@ -30,6 +32,25 @@ export const JUDGE_PROMPT = [
   "- When you answer or decide it: {\"disposition\":\"answered\"|\"decided\",\"answer\":\"<clear decision>\",\"source\":\"<exact path:line, note or https:// link>\",\"nextStep\":\"<exact instruction for the worker>\"}",
   "- When it is really the owner's: {\"disposition\":\"owner\",\"category\":\"product\"|\"money\"|\"brand\"|\"legal\"|\"account\"|\"safety\",\"question\":\"<clear question or step for the owner>\",\"recommendation\":\"<your recommended choice>\",\"reason\":\"<why this belongs to the owner and why you recommend this choice>\",\"step\":false}",
   "Set `step` to true only when `category` is `account` and the owner must perform a manual action with no yes/no choice.",
+].join("\n")
+
+export const LOCK_JUDGE_MODEL = "claude-opus-5-5"
+export const LOCK_JUDGE_TIMEOUT_MS = 5 * 60 * 1000
+export const LOCK_JUDGE_ATTEMPTS = 3
+export const LOCK_REVIEW_KIND = "lock-review"
+
+export const LOCK_JUDGE_PROMPT = [
+  "You are the Orbit lock judge. A pull request changes a locked path. Its ticket is a Bug with the `design-system` label, and the `## Permanent fix` section of the ticket does not name that path, so the merge bar refuses it.",
+  "The lock rule: the label opens only the locked paths that the `## Permanent fix` section names. It never opens another locked path. You never loosen this rule.",
+  "Read the ticket, its parts and comments, the pull request text and the diff of the unnamed paths. Then decide with these steps, in order:",
+  "1. The path tests or implements what the section already names (a support file of a named test, the measurer or the fixture that a named test imports, the test of a named rule or primitive): answer `name`. Give the reason and the exact line of the ticket (a part, a step or a technical detail) that already asks for this change.",
+  "2. The change is not asked by the ticket, or it does not belong to the behaviour of the ticket: answer `drop`. Name each unnamed path to remove from the pull request and the exact instruction for the worker. Dropping is always safe.",
+  "3. Answer `owner` only when the path is a new kind of locked path that the section does not name at all and that the ticket does not ask for. The kinds are: `rule` (eslint-rules/), `lint` (tools/), `ci` (.github/), `config` (an ESLint config, package.json, tsconfig) and `check` (a geometry test, a layout spec or its support code). The code decides which paths are a new kind, and it sends those to the owner whatever you answer. Never answer `owner` for a path of a kind that the section names.",
+  "Reply with one JSON object only and no prose outside JSON:",
+  "- {\"verdict\":\"name\",\"paths\":[\"<each unnamed path>\"],\"reason\":\"<why the path serves what the section names>\",\"source\":\"<ticket part, step or line>\"}",
+  "- {\"verdict\":\"drop\",\"paths\":[\"<each unnamed path>\"],\"instruction\":\"<exact instruction for the worker>\",\"reason\":\"<why the change is out of scope>\"}",
+  "- {\"verdict\":\"owner\",\"question\":\"<clear question>\",\"recommendation\":\"<your recommended choice>\",\"reason\":\"<why the label would widen to a new kind of path>\"}",
+  "`paths` holds every unnamed path of the pull request, each one exactly as listed.",
 ].join("\n")
 
 export const GATE_REVIEW_PROMPT = [
@@ -70,6 +91,14 @@ export const gateReviewArguments = ({ directories = [] } = {}) => [
   "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--output-format", "json",
   ...directories.flatMap((directory) => ["--add-dir", directory]),
   "--system-prompt", GATE_REVIEW_PROMPT,
+]
+
+/** Arguments for the read-only lock judge call on a fresh context. */
+export const lockJudgeArguments = ({ directories = [] } = {}) => [
+  "-p", "--model", LOCK_JUDGE_MODEL, "--effort", "high", "--tools", "Read,Grep,Glob",
+  "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--output-format", "json",
+  ...directories.flatMap((directory) => ["--add-dir", directory]),
+  "--system-prompt", LOCK_JUDGE_PROMPT,
 ]
 
 /** Extracts a parsed JSON object from either a `claude --output-format json` envelope, a JSON code fence or plain JSON text. */
@@ -177,6 +206,94 @@ export const parseOwnerQuestion = (body) => {
   const head = text.split(/\n\s*(?:Category|Recommended|Options):/i)[0]?.trim() || text
   return { question: head, category, recommendation, reason }
 }
+
+const LOCK_DIFF_CHARS = 60000
+
+/** Builds the stdin payload for the lock judge: the ticket, the Permanent fix, the unnamed paths, the pull request and the diff of the unnamed paths. */
+export const lockJudgeInput = ({ ticket, pull, unnamed, fixSection, namedKinds, diff, otherFiles }) => [
+  `Ticket #${ticket.number}: ${trimText(ticket.title)}`,
+  `Labels: ${(ticket.labels ?? []).join(", ")}`,
+  `Ticket body:\n${trimText(ticket.body).slice(0, 8000)}`,
+  ...((ticket.comments ?? []).length > 0 ? [`Parts and comments:\n${ticket.comments.slice(-12).map((entry) => `[${entry.createdAt ?? ""}] (${entry.kind ?? "plain"}) ${trimText(entry.body).slice(0, 1500)}`).join("\n---\n")}`] : []),
+  `Permanent fix section:\n${fixSection === null ? "none" : trimText(fixSection)}`,
+  `Kinds of locked path that the section names: ${namedKinds.join(", ") || "none"}`,
+  `Unnamed locked paths: ${unnamed.join(", ")}`,
+  `Pull request: #${pull.number} (${pull.headRef ?? ""} @ ${pull.headSha ?? ""})`,
+  `Pull request body:\n${trimText(pull.body).slice(0, 4000)}`,
+  `Other changed files (${otherFiles.length}): ${otherFiles.join(", ")}`,
+  `Diff of the unnamed paths:\n${diff.slice(0, LOCK_DIFF_CHARS)}`,
+].join("\n\n")
+
+const samePaths = (left, right) => left.length === right.length && left.every((path) => right.includes(path))
+const cleanPaths = (value) => (Array.isArray(value) ? [...new Set(value.map((path) => trimText(path).replace(/^\.\//, "")).filter(Boolean))] : [])
+
+/**
+ * Validates the verdict of the lock judge, or returns null when invalid. `unnamed` holds the locked paths that the section leaves out,
+ * and `widening` holds those among them of a kind that the section does not name. A path in `widening` goes to the owner whatever the
+ * judge answered, except that a `drop` stays a drop. A `name` or `drop` must list every unnamed path and no other. An `owner` answer
+ * with no widening path is invalid: the owner gets only a change that widens his label.
+ */
+export const parseLockVerdict = (raw, { unnamed, widening }) => {
+  const parsed = extractModelJson(raw)
+  if (parsed === null) return null
+  const verdict = trimText(parsed.verdict).toLowerCase()
+  const paths = cleanPaths(parsed.paths)
+  if (verdict === "name") {
+    if (!nonEmpty(parsed.reason) || !nonEmpty(parsed.source) || !samePaths(paths, unnamed)) return null
+    if (widening.length > 0) return widenedToOwner(widening, `The judge would name them: ${singleLine(parsed.reason)}`)
+    return { verdict: "name", paths, reason: trimText(parsed.reason), source: trimText(parsed.source) }
+  }
+  if (verdict === "drop") {
+    if (!nonEmpty(parsed.instruction) || !nonEmpty(parsed.reason) || !samePaths(paths, unnamed)) return null
+    return { verdict: "drop", paths, instruction: trimText(parsed.instruction), reason: trimText(parsed.reason) }
+  }
+  if (verdict === "owner") {
+    if (widening.length === 0 || !nonEmpty(parsed.question) || !nonEmpty(parsed.recommendation) || !nonEmpty(parsed.reason)) return null
+    return { verdict: "owner", paths: widening, question: trimText(parsed.question), recommendation: trimText(parsed.recommendation), reason: trimText(parsed.reason) }
+  }
+  return null
+}
+
+const widenedToOwner = (widening, detail) => ({
+  verdict: "owner",
+  paths: widening,
+  question: `Name ${widening.join(", ")} in the Permanent fix? ${widening.length === 1 ? "It is a locked path of a kind" : "They are locked paths of a kind"} that the section does not name yet.`,
+  recommendation: "Nao, the label stays on the kinds of path that the Permanent fix names. The worker drops the change.",
+  reason: `The owner's label opens only the kinds of locked path that the Permanent fix names. ${detail}`,
+})
+
+/** The owner verdict for a change that widens the label, with no judge answer: the judge failed too often or answered no valid verdict. */
+export const lockOwnerVerdict = (paths, detail) => widenedToOwner(paths, detail)
+
+/** Formats the body of an `<!-- orbit-drive:lock-review -->` comment (without the marker line). */
+export const lockReviewComment = ({ head, review }) => {
+  const payload = { head, ...review }
+  const detail = review.verdict === "name"
+    ? `The lock judge named ${review.paths.join(", ")} in the Permanent fix at \`${head}\`: ${singleLine(review.reason)} (Source: ${singleLine(review.source)})`
+    : review.verdict === "drop"
+      ? `The lock judge ordered the change to ${review.paths.join(", ")} dropped at \`${head}\`: ${singleLine(review.reason)}\n\n${review.instruction}`
+      : `The lock judge sent ${review.paths.join(", ")} to the owner at \`${head}\`: ${singleLine(review.reason)}`
+  return `${JSON.stringify(payload)}\n\n${detail}`
+}
+
+/** Parses the metadata line of an `<!-- orbit-drive:lock-review -->` comment body (after the marker line), or null. */
+export const parseLockReviewComment = (body) => {
+  const first = String(body ?? "").trim().split("\n", 1)[0] ?? ""
+  if (!first.startsWith("{")) return null
+  try {
+    const parsed = JSON.parse(first)
+    return typeof parsed?.head === "string" && ["name", "drop", "owner"].includes(parsed.verdict) && Array.isArray(parsed.paths) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+/** Converts a `drop` verdict into the `blocking` list shape that a `fix` order reads. */
+export const lockBlockingFindings = (review) => [{
+  path: null,
+  line: null,
+  body: `BLOCKING: Remove the change to ${review.paths.join(", ")} from this pull request. ${review.instruction} The ticket's Permanent fix does not name ${review.paths.length === 1 ? "this locked path" : "these locked paths"}, and the merge bar refuses it.`,
+}]
 
 /** Builds the stdin payload for `reviewGatePull`, with the whole diff and the driver test output. */
 export const gateReviewInput = ({ item, pull, ticket = null, lockedPaths = [], diff, testResult }) => [

@@ -57,7 +57,7 @@ const partComment = (number, total, extra = "") => comment(null, `## Part ${numb
 let scenarios = 0
 
 /** A driver environment whose every seam is a recorder. `routes` answer `gh` calls by text; `git` answers by its first words. */
-const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], judgeReport = null, ownerStepProblems = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." } } = {}) => {
+const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], judgeReport = null, judgeLock = null, ownerStepProblems = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." } } = {}) => {
   const calls = []
   const messages = []
   let elapsed = 0
@@ -153,6 +153,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
     pidHeld: (pid) => { try { process.kill(pid, 0); return true } catch { return false } },
   }
   if (judgeReport !== null) env.judgeReport = async (input) => { calls.push(["judgeReport", input.ticket.number, input.report.question ?? input.report.reason]); return typeof judgeReport === "function" ? judgeReport(input) : judgeReport }
+  if (judgeLock !== null) env.judgeLock = async (input) => { calls.push(["judgeLock", input.item, input.unnamed, input.kinds]); return typeof judgeLock === "function" ? judgeLock(input) : judgeLock }
   if (ownerStepProblems !== null) env.ownerStepProblems = async (text) => { calls.push(["ownerStepProblems", text]); return ownerStepProblems(text) }
   if (gateReview !== null) env.reviewGatePull = async (input) => { calls.push(["reviewGatePull", input.item, input.lockedPaths]); return typeof gateReview === "function" ? gateReview(input) : gateReview }
   if (releasePorts !== null) env.releasePorts = releasePorts
@@ -4980,6 +4981,75 @@ const lockCases = async () => {
   same("drive: a tsconfig whose include and exclude are the same merges", [only(kept.calls, "merge").length, reports(kept).length], [1, 0])
   const unnamed = await settled(["design-system", "Bug"], ["eslint-rules/x.cjs"], { body: "Broken.\n\nClass: clipped\n\n## Permanent fix\n\nLint rule `eslint-rules/y.cjs` holds the class.\n" })
   same("drive: a Bug ticket with the label does not open a locked path that its permanent fix leaves out", [only(unnamed.calls, "merge").length, reports(unnamed).length], [0, 1])
+  // The lock judge settles a Bug ticket whose Permanent fix leaves a locked path out. A missing label never reaches it.
+  const NAMED_TEST = "apps/mobile/__tests__/components/ui/row-geometry.test.tsx"
+  const SUPPORT = "apps/web/e2e/layout/text-overflow-geometry.ts"
+  const fixBody = `Broken label.\n\nClass: clipped label\n\n## Permanent fix\n\n- \`${NAMED_TEST}\`\n\n## Technical details\n\nThe support file measures the labels.\n`
+  const judged = async (judgeLock, files, { labels = ["design-system", "Bug"], body = fixBody, runs = 1 } = {}) => {
+    const tickets = [ticket(7, { labels: ["repo:ui", ...labels], body, createdAt: "2026-11-01T00:00:00.000Z" })]
+    const pulls = { ui: [pull(30, { files, checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }
+    const entry = scenario({ tickets, pulls, judgeLock })
+    keepWrites(entry, tickets, pulls)
+    for (let count = 0; count < runs; count += 1) await entry.run()
+    return { entry, tickets, pulls }
+  }
+  const askedOf = (entry) => entry.hq.lines.filter((line) => line.kind === "request")
+  const given = await judged({ verdict: "name", paths: [SUPPORT], reason: "The support file measures the labels of the named test.", source: "Technical details" }, [NAMED_TEST, SUPPORT])
+  same("drive: lock judge: a path that serves the named test is named in the Permanent fix, with a decision note, and the pull request merges with no owner", [
+    only(given.entry.calls, "judgeLock").length,
+    given.tickets[0].body.includes(`- \`${SUPPORT}\` (named by the lock judge`),
+    /Decided by judge: Name apps\/web\/e2e\/layout\/text-overflow-geometry\.ts in the/.test(given.tickets[0].body),
+    commentsOf(given.entry.calls, 7).some((text) => text.startsWith("<!-- orbit-decision -->")),
+    commentsOf(given.entry.calls, 30).some((text) => text.startsWith(marked("lock-review", ""))),
+    given.tickets[0].labels.includes("needs:owner"),
+    askedOf(given.entry).length,
+    only(given.entry.calls, "merge").map((call) => [call[1], call[2]]),
+    given.entry.launched.length,
+  ], [1, true, true, true, true, false, 0, [["ui", 30]], 0])
+  const dropped = await judged({ verdict: "drop", paths: [SUPPORT], instruction: "Restore the support file from origin/main.", reason: "No part of the ticket asks for it." }, [NAMED_TEST, SUPPORT])
+  same("drive: lock judge: a change that the ticket does not ask for is dropped by a fix order, with no owner and no merge", [
+    only(dropped.entry.calls, "judgeLock").length,
+    dropped.entry.launched.length,
+    orderText(dropped.entry).includes(`BLOCKING: Remove the change to ${SUPPORT} from this pull request. Restore the support file from origin/main.`),
+    dropped.tickets[0].body === fixBody,
+    dropped.tickets[0].labels.includes("needs:owner"),
+    askedOf(dropped.entry).length,
+    only(dropped.entry.calls, "merge").length,
+  ], [1, 1, true, true, false, 0, 0])
+  const RULE = "eslint-rules/x.cjs"
+  const wider = await judged({ verdict: "name", paths: [RULE], reason: "The rule belongs to the class.", source: "Technical details" }, [NAMED_TEST, RULE])
+  const [widerRequest] = askedOf(wider.entry)
+  same("drive: lock judge: a path of a kind that the Permanent fix does not name goes to the owner even when the judge would name it", [
+    only(wider.entry.calls, "judgeLock").length,
+    wider.tickets[0].body === fixBody,
+    wider.tickets[0].labels.includes("needs:owner"),
+    askedOf(wider.entry).length,
+    widerRequest?.text.includes(`Name ${RULE} in the Permanent fix?`),
+    widerRequest?.options.map((option) => option.decision),
+    only(wider.entry.calls, "merge").length,
+    wider.entry.launched.length,
+  ], [1, true, true, 1, true, ["yes", "change", "no"], 0, 0])
+  wider.entry.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id: widerRequest.id, decision: "yes", note: null, via: "ecliptic" })
+  await wider.entry.run()
+  same("drive: lock judge: the owner's yes names the widening path in the Permanent fix and the pull request merges", [
+    wider.tickets[0].body.includes(`- \`${RULE}\` (named by the owner`),
+    wider.tickets[0].labels.includes("needs:owner"),
+    only(wider.entry.calls, "judgeLock").length,
+    only(wider.entry.calls, "merge").map((call) => [call[1], call[2]]),
+  ], [true, false, 1, [["ui", 30]]])
+  const noFix = await judged({ verdict: "name", paths: [NAMED_TEST, SUPPORT], reason: "It serves the class.", source: "Technical details" }, [NAMED_TEST, SUPPORT], { body: "Broken label.\n\nClass: clipped label\n\n## Permanent fix\n\nnone: no code can hold the class\n" })
+  same("drive: lock judge: a Permanent fix with no named kind sends every unnamed path to the owner", [askedOf(noFix.entry).length, only(noFix.entry.calls, "merge").length], [1, 0])
+  const useless = await judged({ verdict: "owner", question: "Name it?", recommendation: "Sim", reason: "Unsure." }, [NAMED_TEST, SUPPORT])
+  same("drive: lock judge: an owner answer for a path of a named kind is no verdict, so the owner is not asked and the pull request waits", [
+    only(useless.entry.calls, "judgeLock").length,
+    askedOf(useless.entry).length,
+    useless.tickets[0].labels.includes("needs:owner"),
+    only(useless.entry.calls, "merge").length,
+    useless.entry.launched.length,
+  ], [1, 0, false, 0, 0])
+  const unlabelled = await judged({ verdict: "name", paths: [SUPPORT], reason: "x", source: "y" }, [NAMED_TEST, SUPPORT], { labels: ["Bug"] })
+  same("drive: lock judge: a missing design-system label goes to the owner and never reaches the judge", [only(unlabelled.entry.calls, "judgeLock").length, unlabelled.tickets[0].labels.includes("needs:owner"), only(unlabelled.entry.calls, "merge").length], [0, true, 0])
+
   const apiPull = scenario({ tickets: [ticket(7, { labels: ["repo:api", "Improvement"], repoKey: "api" })], pulls: { ui: [], api: [pull(30, { files: [".github/workflows/test.yml"] })], landing: [] } })
   await apiPull.run()
   same("drive: an api pull request that changes .github/workflows/test.yml merges with no owner label", [only(apiPull.calls, "merge").map((call) => [call[1], call[2]]), reports(apiPull).length, labelled(apiPull)], [[["api", 30]], 0, []])
