@@ -1125,6 +1125,12 @@ select[aria-hidden="true"] {
   [data-habit-row-control="check"].press-hit-layer:focus-visible:active::before {
     outline: none;
   }
+
+  /* A proposed card's own outline is the dashed guess, so its hit layer takes the --fg-1 focus ring at -2px. */
+  .orbit-option-card[data-proposed].press-hit-layer:focus-visible:active::before {
+    outline-color: var(--fg-1);
+    outline-offset: -2px;
+  }
 }
 
 :root {
