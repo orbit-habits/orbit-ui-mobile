@@ -32,8 +32,8 @@ import { highestTotal, ownerParts, parseReplanAnswer, partOf, partProblem, rende
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
 import { worktreeStatus } from "./lib/worker-gate-hook.mjs"
 import { PULLFROG_DAYS, SAMPLES_KEPT, budgetLine, budgetResult, judge, mergeSamples, pullfrogLine, pullfrogVerdict, slowDetail } from "./lib/stage-budgets.mjs"
-import { REWRITE_TIMEOUT_MS, rewriteArguments, toPortuguese } from "./lib/notice-text.mjs"
-import { sendTelegram } from "./lib/telegram.mjs"
+import { REWRITE_TIMEOUT_MS, questionArguments, rewriteArguments, toPortuguese } from "./lib/notice-text.mjs"
+import { QUESTION_OPTIONS, STEP_OPTIONS, answerOf, closeEntry, firstWords, noticeEntry, questionEntry, questionId, questionsRunSummary, recordSeams, reportOf, toQuestion, withOwnerDecision } from "./lib/hq-record.mjs"
 import * as workerApi from "./lib/worker.mjs"
 
 const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --runner-check gemini | --reviewer-token | --preflight | --release-now | --release-status | --budgets] [--help]
@@ -77,10 +77,14 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   runs once more, then opens a needs:owner notice. The driver files no ticket by itself. Its notices (pause, login, stop, rollback,
   restart) carry the notice label, and the check and the launch ignore them.
 
-  A notification goes to the owner's phone through the Telegram Bot API, with the Keychain items telegram-bot-token and
-  telegram-chat-id. With one of them missing it is a macOS notification. When Telegram refuses one, it shows on the Mac
-  and each later tick sends it to the phone again. The same item, head and cause is told once. Each notice is in Brazilian
-  Portuguese: one claude -p call on claude-sonnet-5-5 rewrites it, and a failed call sends the Portuguese frame of the driver.
+  A notice goes to the HQ record (the thread orbit), which Ecliptic shows. The driver never sends to Telegram. A record
+  write that fails waits and each later tick writes it again. The same item, head and cause is told once. Each notice is in
+  Brazilian Portuguese: one claude -p call on claude-sonnet-5-5 rewrites it, and a failed call writes the Portuguese frame of the driver.
+
+  A question to the owner (a needs-owner report) is a request line of the record, which Ecliptic shows as a decision: a title of
+  up to 8 words, 3 emoji lines and buttons. The owner's decision comes back as a decision line of the record. The driver then
+  writes it into the ticket body under ## Owner decisions, comments an owner-answer, removes needs:owner and continues by itself.
+  A question that the owner settled outside Ecliptic is closed in Ecliptic on the next tick.
 
   (no flag)   run the loop: one tick each 120 seconds until stopped. At the end of a tick with no worker running, the driver
               checks out a newer driver commit of origin/main in its own worktree and exits 0, so launchd starts the new version.
@@ -114,6 +118,7 @@ const TICK_MS = 120 * 1000
 const FAILED_TICKS_BEFORE_BACKOFF = 3
 const BACKOFF_MS = 10 * 60 * 1000
 const HOUR_MS = 60 * 60 * 1000
+const QUESTIONS_EVERY_MS = 2 * HOUR_MS
 const WEEK_MS = 7 * 24 * HOUR_MS
 const HARNESS_REVIEW_EVERY_MS = 24 * HOUR_MS
 const WEEKLY_CAP = 0.9
@@ -145,7 +150,7 @@ const FINDING_TRIES = 2
 const FINDING_TIMEOUT_MS = 20 * 60 * 1000
 const NOTICE = "notice"
 const NOTICE_LABEL = { name: NOTICE, color: "C5DEF5", description: "A driver notice. It is not a ticket, and the launch ignores it." }
-const REQUIRED_TOOLS = ["node", "git", "gh", "claude", "security", "osascript", "caffeinate"]
+const REQUIRED_TOOLS = ["node", "git", "gh", "claude", "security", "caffeinate"]
 const REPOSITORY_KEYS = ["ui", "api", "landing"]
 /** The branch whose protection follows its required checks file. */
 const PROTECTED_BRANCH = "main"
@@ -546,7 +551,7 @@ const oneLine = (text) => text.replace(/\s+/g, " ").trim()
 
 const cut = (text, limit) => {
   const line = oneLine(text)
-  // A cut can split an emoji, and `osascript` refuses the half that is left.
+  // A cut can split an emoji, and a half emoji is no valid UTF-8.
   return line.length <= limit ? line : `${line.slice(0, limit - 3).toWellFormed()}...`
 }
 
@@ -557,17 +562,17 @@ const clock = (ms) => {
   return `${brt} BRT (${utc} UTC)`
 }
 
-/** The keys of the notices that went out (`sent`), and the texts that Telegram did not take yet (`pending`). */
+/** The keys of the notices that went out (`sent`), the record lines that the record did not take yet (`pending`), and the questions that wait on the owner (`asked`). */
 const readNotices = (stateDir) => {
   try {
     const saved = JSON.parse(readFileSync(join(stateDir, NOTICES_FILE), "utf8"))
-    return { sent: saved.sent ?? [], pending: saved.pending ?? [] }
+    return { sent: saved.sent ?? [], pending: (saved.pending ?? []).filter((entry) => typeof entry === "object"), asked: saved.asked ?? [] }
   } catch {
-    return { sent: [], pending: [] }
+    return { sent: [], pending: [], asked: [] }
   }
 }
 
-const writeNotices = (stateDir, { sent, pending }) => writeFileSync(join(stateDir, NOTICES_FILE), `${JSON.stringify({ sent, pending })}\n`)
+const writeNotices = (stateDir, { sent, pending, asked }) => writeFileSync(join(stateDir, NOTICES_FILE), `${JSON.stringify({ sent, pending, asked })}\n`)
 
 const withKey = (keys, key) => [...keys, key].slice(-NOTICE_KEYS_KEPT)
 
@@ -579,46 +584,146 @@ const forget = (env, key) => {
   writeNotices(env.stateDir, { ...notices, sent: notices.sent.filter((entry) => entry !== key) })
 }
 
-/** Sends one text to the phone, or to the Mac when a Telegram Keychain item is missing, and logs one line. False: Telegram did not take it. */
-const deliver = async (env, text) => {
-  const result = await sendTelegram(text, { keychain: env.keychain, fetch: env.fetch })
-  if (result.status === "failed") {
-    log(env, "notice", "unsent", `Telegram: ${result.reason}. A later tick sends it again: ${oneLine(text)}`)
+/** Writes one line to the HQ record, and logs one line. False: the record did not take it. */
+const deliver = async (env, entry) => {
+  try {
+    await env.record(entry)
+  } catch (error) {
+    log(env, "notice", "unsent", `the record: ${error.message}. A later tick writes it again: ${oneLine(entry.text ?? entry.title)}`)
     return false
   }
-  if (result.status === "unset") await env.osascript(text)
-  log(env, "notice", "sent", `${result.status === "unset" ? `osascript, the Keychain item ${result.missing} is missing` : "telegram"}: ${oneLine(text)}`)
+  log(env, "notice", "sent", `record: ${oneLine(entry.text ?? entry.title)}`)
   return true
 }
 
 /**
- * Sends one notice at once. `key` names the item, the head and
+ * Writes one notice at once. `key` names the item, the head and
  * the cause, and one key goes out once. The text goes out in Portuguese: the rewrite of `env.rewriteNotice`, or the driver frame
- * when the rewrite fails. A notice that Telegram does not take shows on the Mac and waits for a later tick.
+ * when the rewrite fails. A line that the record does not take waits for a later tick.
  */
 const say = async (env, { key = null, lines, link = null }) => {
   if (key !== null && readNotices(env.stateDir).sent.includes(key)) return
   const frame = [...lines, link].filter(Boolean).join("\n")
   const text = (await toPortuguese(frame, { rewrite: env.rewriteNotice })) ?? frame
-  const taken = await deliver(env, text)
-  if (!taken) await env.osascript(text)
+  const entry = noticeEntry(text)
+  const taken = await deliver(env, entry)
   // The rewrite takes seconds, so the file is read again before the write.
   const known = readNotices(env.stateDir)
-  writeNotices(env.stateDir, { ...known, sent: key === null ? known.sent : withKey(known.sent, key), pending: taken ? known.pending : [...known.pending, text].slice(-NOTICE_PENDING_KEPT) })
+  writeNotices(env.stateDir, { ...known, sent: key === null ? known.sent : withKey(known.sent, key), pending: taken ? known.pending : [...known.pending, entry].slice(-NOTICE_PENDING_KEPT) })
 }
 
-/** Sends again, oldest first, each notice that Telegram did not take. The first refusal ends the pass and moves that notice to the back. */
+/**
+ * Asks the owner one question as an Ecliptic decision, once for each report. A `report` (`reportOf`) with a free-text question gets
+ * the buttons Sim, Muda and Não. Without one it is a step that needs his hands, and it gets the button Feito.
+ * The title, the 3 emoji lines and the buttons are on top, and the original text and the link are behind the fold.
+ */
+const ask = async (env, { ticket, report, link }) => {
+  // The time of a comment on GitHub is not the time of this clock, so a question is known by its ticket and the hash of its report.
+  if (readNotices(env.stateDir).asked.some((entry) => entry.ticket === ticket.number && entry.hash === report.hash)) return
+  const id = questionId(ticket.number, report.hash, report.at)
+  const { reason, question } = report
+  const step = question === null
+  const subject = ticket.title || `ticket#${ticket.number}`
+  const frame = {
+    title: firstWords(subject, 8),
+    lines: [`🎯 ${firstWords(step ? reason : question, 12)}`, `📌 ${firstWords(subject, 12)}`, step ? "⚠️ Ao tocar em Feito, o Orbit volta ao ticket." : "⚠️ A sua resposta vai para o ticket e o Orbit continua."],
+  }
+  const source = `Tipo: ${step ? "passo" : "pergunta"}\nTicket: ${subject}\nTexto: ${step ? reason : question}`
+  const written = await toQuestion(source, { rewrite: env.rewriteQuestion, frame })
+  const entry = questionEntry({ id, ...written, text: [step ? reason : question, link].filter(Boolean).join("\n"), options: step ? STEP_OPTIONS : QUESTION_OPTIONS })
+  const taken = await deliver(env, entry)
+  const after = readNotices(env.stateDir)
+  const waiting = { id, hash: report.hash, ticket: ticket.number, at: report.at, question, step: step ? reason : null }
+  writeNotices(env.stateDir, { ...after, asked: [...after.asked.filter((entry) => entry.id !== id), waiting], pending: taken ? after.pending : [...after.pending, entry].slice(-NOTICE_PENDING_KEPT) })
+}
+
+/** The newest `owner-question` or `needs-owner` report of a held ticket that the owner has not answered, or null. */
+const heldReportOf = (env, ticket) => {
+  if (!ticket.labels.includes(OWNER)) return null
+  const newest = ticket.comments
+    .filter((entry) => entry.kind === "needs-owner" || entry.kind === "owner-question")
+    .reduce((best, entry) => (best === null || Date.parse(entry.createdAt) >= Date.parse(best.createdAt) ? entry : best), null)
+  return newest === null || Date.parse(newest.createdAt) <= ownerDecisionAt(env, ticket) ? null : reportOf(bodyAfterMarker(newest), newest.createdAt, newest.kind)
+}
+
+/** Writes again, oldest first, each line that the record did not take. The first refusal ends the pass and moves that line to the back. */
 const sendPending = async (env) => {
   if (env.dryRun) return
   const notices = readNotices(env.stateDir)
   let pending = notices.pending
   while (pending.length > 0) {
-    const [text, ...rest] = pending
-    const taken = await deliver(env, text)
-    pending = taken ? rest : [...rest, text]
+    const [entry, ...rest] = pending
+    const taken = await deliver(env, entry)
+    pending = taken ? rest : [...rest, entry]
     writeNotices(env.stateDir, { ...notices, pending })
     if (!taken) return
   }
+}
+
+const DECISION_WORDS = { yes: "yes", no: "no", change: "change", done: "done" }
+
+/** The one line that the owner's decision adds to the ticket body, for the worker that reads it. */
+const decisionLine = (asked, { decision, note }, day) => {
+  const subject = asked.question ?? asked.step
+  const word = DECISION_WORDS[decision] ?? decision
+  return `- ${day}: Decided in Ecliptic: ${word}${note === null ? "" : ` (${note})`}. ${asked.question === null ? "Step" : "Question"}: ${oneLine(subject)}`
+}
+
+/** Writes the owner's decision the way `/questions` writes an answer, and keeps this tick's copy of the ticket in step with it. */
+const applyAnswer = async (env, ticket, waiting, answer) => {
+  const line = decisionLine(waiting, answer, new Date(env.now()).toISOString().slice(0, 10))
+  const body = withOwnerDecision(ticket.body ?? "", line)
+  await env.github.updateBody(ticket.number, body)
+  ticket.body = body
+  const text = marked("owner-answer", line.replace(/^- /, ""))
+  await env.github.comment("tickets", ticket.number, text)
+  ticket.comments.push({ kind: "owner-answer", author: env.config.tickets.repository.split("/")[0], body: text, createdAt: new Date(env.now()).toISOString() })
+  if (ticket.labels.includes(OWNER)) {
+    await env.github.editLabels("tickets", ticket.number, { remove: [OWNER] })
+    ticket.labels = ticket.labels.filter((label) => label !== OWNER)
+  }
+  log(env, `ticket#${ticket.number}`, "owner-answer", `Ecliptic: ${answer.decision}${answer.note === null ? "" : `, ${oneLine(answer.note)}`}`)
+}
+
+/**
+ * Settles each question that waits on the owner, with the open tickets of this tick. A decision of the owner in the record is
+ * written the way `/questions` writes an answer: a line under `## Owner decisions`, a marked `owner-answer` comment, and
+ * `needs:owner` removed. A question whose ticket the owner settled in another way, or whose ticket is closed, is closed in Ecliptic.
+ * A step that fails stays asked and runs again on the next tick.
+ */
+const settleQuestions = async (env, tickets) => {
+  if (env.dryRun) return
+  // A report that has no question yet (it came before this driver, or the driver stopped after its comment) gets one now.
+  for (const ticket of tickets) {
+    const report = heldReportOf(env, ticket)
+    if (report !== null) await ask(env, { ticket, report, link: issueLink(env, ticket.number) }).catch((error) => log(env, `ticket#${ticket.number}`, "ask-error", error.message))
+  }
+  const { asked } = readNotices(env.stateDir)
+  if (asked.length === 0) return
+  const entries = await env.readRecord().catch((error) => (log(env, "notice", "record-unread", error.message), null))
+  if (entries === null) return
+  const settled = new Set()
+  for (const waiting of asked) {
+    const ticket = tickets.find((entry) => entry.number === waiting.ticket)
+    const current = ticket === undefined ? null : heldReportOf(env, ticket)
+    const answer = answerOf(entries, waiting.id)
+    try {
+      if (answer === null) {
+        const superseded = current !== null && current.hash !== waiting.hash && Date.parse(current.at) > Date.parse(waiting.at)
+        const held = !superseded && ticket !== undefined && ticket.labels.includes(OWNER) && ownerDecisionAt(env, ticket) <= Date.parse(waiting.at)
+        if (held) continue
+        await env.record(closeEntry({ id: waiting.id, decision: "done", note: "Resolvido fora do Ecliptic." }))
+      } else if (ticket !== undefined) {
+        await applyAnswer(env, ticket, waiting, answer)
+      }
+      settled.add(waiting.id)
+    } catch (error) {
+      log(env, `ticket#${waiting.ticket}`, "owner-answer-error", error.message)
+    }
+  }
+  if (settled.size === 0) return
+  const known = readNotices(env.stateDir)
+  writeNotices(env.stateDir, { ...known, asked: known.asked.filter((entry) => !settled.has(entry.id)) })
 }
 
 const issueLink = (env, number) => `https://github.com/${env.slugOf("tickets")}/issues/${number}`
@@ -705,7 +810,7 @@ export const geminiRunnerCheck = async (env, { out, err }) => {
 const reportKeyLine = (key) => `<!-- orbit-drive-key:${createHash("sha256").update(key).digest("hex").slice(0, 16)} -->`
 
 /**
- * Writes one `needs-owner` comment on a ticket, labels it `needs:owner` when it lacks it, and notifies. Only a step that needs the owner's hands and a refused ticket check call it.
+ * Writes one `needs-owner` comment on a ticket, labels it `needs:owner` when it lacks it, and asks the owner in Ecliptic. Only a step that needs the owner's hands and a refused ticket check call it.
  * The comment is the mark that stops a repeat. A report is keyed on the ticket and its reason text. The decision of the owner answers every earlier report.
  * The log line, the comment and the notification each come once for a key. The comment gates the log line, so a new process logs no repeat.
  */
@@ -728,7 +833,7 @@ const needsOwner = async (env, mem, { ticket, reason }) => {
   await env.github.comment("tickets", ticket.number, body)
   ticket.comments.push({ kind: "needs-owner", body, createdAt: new Date(env.now()).toISOString() })
   const link = issueLink(env, ticket.number)
-  await say(env, { key: `needs-owner ${item} ${reason}`, lines: [`⚠️ O Orbit precisa de você: ${cut(ticket.title || item, TITLE_LIMIT)}`, cut(reason, DETAIL_LIMIT)], link })
+  await ask(env, { ticket, report: reportOf(`${reason}\n${keyLine}`, ticket.comments.at(-1).createdAt), link })
 }
 
 const PACE_FILE = "pace.json"
@@ -1485,7 +1590,7 @@ const findingHeld = (env, tickets, key) => readFindings(env.stateDir).some((entr
  */
 const fileFinding = (env, tickets, { key, title, labels, body }) => {
   if (env.dryRun || findingHeld(env, tickets, key)) return false
-  writeFindings(env.stateDir, [...readFindings(env.stateDir), { key, title, labels, body, tries: 0 }])
+  writeFindings(env.stateDir, [...readFindings(env.stateDir), { key, title, labels, body, tries: 0, queuedAt: new Date(env.now()).toISOString() }])
   log(env, "finding", "queued", key)
   return true
 }
@@ -1493,10 +1598,25 @@ const fileFinding = (env, tickets, { key, title, labels, body }) => {
 /** The order of a finding run: the finding is the input of `/ticket --auto`. The order states the run rules, so no copy of the skill has to hold them. */
 const findingOrder = ({ key, title, labels, body }) => `${FINDING_RUN.order}\n\nThis run has no owner and no approval gate. Ask nothing and decide each choice with your recommendation. Write the lines \`Filed by: driver\` and \`${findingLine(key)}\` in each ticket body.\n\n${findingLine(key)}\nTitle: ${title}\nLabels: ${labels.join(", ")}\n\n${body}`
 
-/** The open ticket that holds the finding, or null. A closed ticket of an earlier finding holds the same key and never counts. A list read has no search lag. */
-const filedFinding = async (env, key) => {
-  const issues = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "open", "--limit", "1000", "--json", "number,body"]))
-  return issues.find((issue) => holdsFinding(issue.body, key)) ?? null
+const FINDING_TARGET = /^(?:sentry|alert) (\S+)$/
+
+/**
+ * A ticket that satisfies `finding`, or null. Any open ticket with `Finding: <key>` (or naming a Sentry short id or alert URL) counts.
+ * A closed ticket counts when it was created at or after `finding.queuedAt` (a run that finished across a driver switch), or when a
+ * non-regressed Sentry or alert finding was already fixed on another closed ticket while queued.
+ */
+const filedFinding = async (env, finding) => {
+  const { key, body = "", queuedAt } = typeof finding === "string" ? { key: finding } : finding
+  const target = FINDING_TARGET.exec(key)?.[1] ?? null
+  const regressed = /^The issue regressed after the fix of /m.test(body)
+  const matchesTarget = (issue) => target !== null && holds(`${issue.title ?? ""}\n${issue.body ?? ""}`, target)
+  const open = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "open", "--limit", "1000", "--json", "number,title,body"]))
+  const openHit = open.find((issue) => holdsFinding(issue.body, key) || matchesTarget(issue)) ?? null
+  if (openHit !== null) return openHit
+  const queuedMs = typeof queuedAt === "string" ? Date.parse(queuedAt) : Number.NaN
+  if (!Number.isFinite(queuedMs) && (target === null || regressed)) return null
+  const closed = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "closed", "--limit", "500", "--json", "number,title,body,createdAt"]))
+  return closed.find((issue) => (holdsFinding(issue.body, key) && Number.isFinite(queuedMs) && Date.parse(issue.createdAt) >= queuedMs) || (!regressed && matchesTarget(issue))) ?? null
 }
 
 const dropFinding = (env, key) => writeFindings(env.stateDir, readFindings(env.stateDir).filter((entry) => entry.key !== key))
@@ -1504,7 +1624,7 @@ const dropFinding = (env, key) => writeFindings(env.stateDir, readFindings(env.s
 /** After a finding run: a ticket with the key ends the finding. No ticket keeps it for the retry, and the second miss opens a `needs:owner` notice. */
 const endFinding = async (env, finding, result) => {
   let filed
-  try { filed = await filedFinding(env, finding.key) } catch (error) { return log(env, "finding", "unread", `${finding.key}: ${error.message}`) }
+  try { filed = await filedFinding(env, finding) } catch (error) { return log(env, "finding", "unread", `${finding.key}: ${error.message}`) }
   if (filed !== null) return dropFinding(env, finding.key)
   const tries = readFindings(env.stateDir).find((entry) => entry.key === finding.key)?.tries ?? FINDING_TRIES
   const cause = result.killReason ?? (result.exitCode === 0 ? "the run filed no ticket" : `exit ${result.exitCode ?? result.spawnError ?? "none"}`)
@@ -1521,7 +1641,7 @@ const startFinding = async (env, mem, { blocked, free, row }) => {
   if (!env.driverWorktree || blocked !== null || (free[row] ?? 0) <= 0 || runLive(env, mem, FINDING_RUN)) return
   const [next] = readFindings(env.stateDir)
   if (next === undefined) return
-  if (await filedFinding(env, next.key) !== null) return dropFinding(env, next.key)
+  if (await filedFinding(env, next) !== null) return dropFinding(env, next.key)
   writeFindings(env.stateDir, readFindings(env.stateDir).map((entry) => (entry.key === next.key ? { ...entry, tries: entry.tries + 1 } : entry)))
   free[row] -= 1
   await startRunOf(env, mem, { ...FINDING_RUN, order: findingOrder(next) }, env.worker.findingInvocation, { limits: { ...env.worker.WORKER_LIMITS, hardCeilingMs: FINDING_TIMEOUT_MS }, onExit: (result) => endFinding(env, next, result) })
@@ -3071,39 +3191,77 @@ const runLive = (env, mem, { stem, slot }) => mem[slot] !== null || pidFileOf(en
  * worktree, so a driver switch does not wait for it. It runs on the main account with the coordinator model and the owner's gh login.
  * The start goes to `<stem>.json` before the launch.
  */
-const startRunOf = async (env, mem, run, invocationOf, { limits = null, onExit = null } = {}) => {
+const startRunOf = async (env, mem, run, invocationOf, { limits = null, state = null, onExit = null } = {}) => {
   const { stem, slot, order } = run
   // The worker token cannot read the ticket repository, so the run uses the owner's gh login and never falls back to the worker token.
   const token = await env.worker.readOwnerToken({ parentEnvironment: process.env })
   if (token === null) return log(env, stem, "refused", "no owner gh login: run gh auth login")
   const invocation = invocationOf({ home: env.home, parentEnvironment: process.env, token })
   const worktree = await runWorktree(env, run)
-  const startedAt = env.now()
-  writeFileSync(join(env.stateDir, `${stem}.json`), `${JSON.stringify({ startedAt: new Date(startedAt).toISOString() })}\n`)
-  const logFile = join(env.stateDir, "logs", `${stem}-${new Date(startedAt).toISOString().replace(/[:.]/g, "-")}.log`)
+  const startedAt = new Date(env.now()).toISOString()
+  const logFile = join(env.stateDir, "logs", `${stem}-${startedAt.replace(/[:.]/g, "-")}.log`)
+  writeFileSync(join(env.stateDir, `${stem}.json`), `${JSON.stringify({ startedAt, ...(state === null ? {} : state({ startedAt, logFile })) })}\n`)
   const running = env.worker.launch({ invocation, worktree, order, logFile, pidFile: join(env.stateDir, `${stem}.pid`), ...(limits === null ? {} : { limits }) })
   log(env, stem, "launch")
   mem[slot] = running.then(async (result) => {
     log(env, stem, "exit", String(result.exitCode ?? result.spawnError ?? result.killReason ?? "none"))
     // The slot stays held until `onExit` settles the run, so no second run starts on the same finding.
-    if (onExit !== null) await onExit(result).catch((error) => log(env, stem, "error", error.message))
+    if (onExit !== null) await onExit(result, { startedAt, logFile }).catch((error) => log(env, stem, "error", error.message))
     mem[slot] = null
     mem.woken = true
     mem.wake()
   })
 }
 
+const readQuestionsState = (stateDir) => {
+  try { return JSON.parse(readFileSync(join(stateDir, `${QUESTIONS_RUN.stem}.json`), "utf8")) } catch { return null }
+}
+
+const questionsLogOf = (stateDir, startedAt) => join(stateDir, "logs", `${QUESTIONS_RUN.stem}-${String(startedAt ?? "").replace(/[:.]/g, "-")}.log`)
+
+const questionsBefore = (env, tickets) => tickets.filter((ticket) => ticket.labels.includes(OWNER)).map((ticket) => ({
+  number: ticket.number, title: ticket.title, answerAt: ownerDecisionAt(env, ticket), questionAt: newestOf(ticket.comments, "owner-question"),
+}))
+
+/** Writes the end of a `/questions --auto` run to `questions.json` and writes its Rotinas result file. */
+const endQuestionsRun = async (env, saved, exit, afterTickets = null) => {
+  const { startedAt } = saved
+  const logFile = saved.logFile ?? questionsLogOf(env.stateDir, startedAt)
+  let logText = ""
+  try { logText = readFileSync(logFile, "utf8") } catch { /* a mock run writes no log */ }
+  const after = afterTickets ?? await env.github.readTickets().catch(() => null)
+  const endedAt = new Date(env.now()).toISOString()
+  const owner = env.config.tickets.repository.split("/")[0]
+  const { state, runResult } = questionsRunSummary({ startedAt, endedAt, exit, logText, before: saved.before ?? [], after, owner, linkOf: (number) => issueLink(env, number) })
+  writeFileSync(join(env.stateDir, `${QUESTIONS_RUN.stem}.json`), `${JSON.stringify(state)}\n`)
+  await Promise.resolve(env.writeQuestionsResult?.(runResult)).catch((error) => log(env, QUESTIONS_RUN.stem, "result-error", error.message))
+  log(env, QUESTIONS_RUN.stem, "result", `${state.outcome}: ${state.answered.length} answered, ${state.sentToOwner.length} sent to owner, ${state.failed.length} failed`)
+  return state
+}
+
 /**
- * Starts one `/questions --auto` run when a held item (`heldWithNewReport`) has a `needs-owner` report newer than the start of the
- * last run, and no run is live. It stops with the main account at 90% like a worker.
- * A live pid file means a run that an earlier driver process started: the new process adopts it and starts no second one.
+ * Starts one `/questions --auto` run when a held item has a `needs-owner` report newer than the last good run, after a failed run
+ * passes its retry wait, or on its 2-hour schedule while held items remain, and no run is live. Reaps an unended run first.
  */
 const startQuestions = async (env, mem, { tickets, states, blocked }) => {
   if (!env.driverWorktree || runLive(env, mem, QUESTIONS_RUN)) return
-  const held = heldWithNewReport(env, tickets, states, readRunStart(env.stateDir, QUESTIONS_RUN))
+  let saved = readQuestionsState(env.stateDir)
+  if (saved !== null && (saved.endedAt === null || (!("endedAt" in saved) && existsSync(questionsLogOf(env.stateDir, saved.startedAt))))) {
+    saved = await endQuestionsRun(env, saved, null, tickets)
+  }
+  const startedAt = Number.isFinite(Date.parse(saved?.startedAt)) ? Date.parse(saved.startedAt) : 0
+  const failed = saved?.outcome === "error"
+  if (failed && env.now() - startedAt < PREPARE_RETRY_MS) return
+  const allHeld = heldWithNewReport(env, tickets, states, 0)
+  const scheduled = allHeld.length > 0 && startedAt > 0 && env.now() - startedAt > QUESTIONS_EVERY_MS
+  const held = scheduled ? allHeld : heldWithNewReport(env, tickets, states, failed ? 0 : startedAt)
   if (held.length === 0) return
   if (blocked !== null) return log(env, QUESTIONS_RUN.stem, "wait", `${blocked}: ${held.join(", ")}`)
-  await startRunOf(env, mem, QUESTIONS_RUN, env.worker.questionsInvocation)
+  const before = questionsBefore(env, tickets)
+  await startRunOf(env, mem, QUESTIONS_RUN, env.worker.questionsInvocation, {
+    state: ({ logFile }) => ({ logFile, before, endedAt: null }),
+    onExit: (result, meta) => endQuestionsRun(env, { ...meta, before }, result),
+  })
 }
 
 /** The open tickets and pull requests that carry `parked`. */
@@ -3201,6 +3359,7 @@ const runTick = async (env, mem) => {
   const { tickets, states } = world
   // Before any plan reads the ticket: a re-plan that a failed post left short gets its missing note or parts.
   if (!env.dryRun) await resumeReplans(env, tickets).catch((error) => log(env, "replan", "resume-error", error.message))
+  await settleQuestions(env, tickets)
   const account = await trackAccount(env, mem, tickets, status)
   const paused = pauseIssue(tickets)
   if (account.ok) readRunningReadings(env, mem, running)
@@ -3569,9 +3728,10 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     dependencies: installDependencies,
     gh: (args) => runText("gh", args, { maxBuffer: 64 * 1024 * 1024 }),
     fetch: globalThis.fetch,
-    osascript: async (message) => { await runBounded("osascript", ["-e", `display notification ${JSON.stringify(message)} with title "Orbit driver"`], { timeoutMs: 15 * 1000 }) },
+    ...(({ write, read, writeRunResult }) => ({ record: write, readRecord: read, writeQuestionsResult: writeRunResult }))(recordSeams({ home })),
     // The notice rewrite runs in the state directory, so no project file of a repository reaches it.
     rewriteNotice: async (text) => { const result = await runBounded("claude", rewriteArguments(), { cwd: stateDir, input: text, timeoutMs: REWRITE_TIMEOUT_MS }); return result.status === 0 ? result.stdout : null },
+    rewriteQuestion: async (text) => { const result = await runBounded("claude", questionArguments(), { cwd: stateDir, input: text, timeoutMs: REWRITE_TIMEOUT_MS }); return result.status === 0 ? result.stdout : null },
     keychain: async (service) => { const result = await runBounded("security", ["find-generic-password", "-s", service, "-w"], { timeoutMs: 15 * 1000 }); return result.status === 0 && result.stdout.trim() !== "" ? result.stdout.trim() : null },
     fetchJson: async (url, { headers }) => { const response = await fetch(url, { headers }); if (!response.ok) throw new Error(`${url} returned ${response.status}`); return { body: await response.json(), link: response.headers.get("link") } },
     snapshot: () => workerApi.readSnapshot(join(home, ".claude", "usage-snapshot.json")),

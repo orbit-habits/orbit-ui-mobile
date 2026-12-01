@@ -14,6 +14,7 @@ import {
   resolveOrbitShownState,
   type OrbitLiveRole,
   type OrbitMascotProps,
+  type OrbitMascotSmallSize,
 } from '@orbit/shared/contracts/brand'
 import { mascotMotion } from '@orbit/shared/theme'
 import {
@@ -81,20 +82,38 @@ interface PoseInputs {
   readonly eyeOffset: { readonly x: number; readonly y: number }
   readonly candidate: boolean
   readonly running: boolean
-  readonly turn: number
+  readonly turnKey: OrbitMascotProps['turnKey']
+  readonly turnEnabled: boolean
+  readonly reading: boolean
+}
+
+function paintSmallFace(svg: SVGSVGElement, size: OrbitMascotSmallSize, time: number | null) {
+  const motion = time === null ? undefined : orbitSmallFaceFrame(time, size, mascotMotion)
+  for (const part of ['ring-back', 'ring-front', 'outline-cutout']) setParts(svg, part, { transform: motion?.ring })
+  setParts(svg, 'moon', { transform: motion?.moon })
+  setParts(svg, 'eye', { transform: motion?.eyes })
+  placeMoon(svg, motion?.moonFront ?? true)
 }
 
 function useOrbitPose(svgRef: React.RefObject<SVGSVGElement | null>, inputs: PoseInputs) {
-  const { size, state, eyeOffset, candidate, running, turn } = inputs
+  const { size, state, eyeOffset, candidate, running, turnKey, turnEnabled, reading } = inputs
   const time = useRef(0)
+  const readTime = useRef(0)
+  const turn = useRef(0)
+  const seenTurn = useRef(turnKey)
   const paint = useRef(() => {})
 
   useLayoutEffect(() => {
     paint.current = () => {
       const svg = svgRef.current
-      if (!svg || isOrbitMascotSmallSize(size)) return
-      const frame = orbitMascotDrawnFrame(candidate ? time.current : 0, mascotMotion, running, turn)
+      if (!svg) return
+      if (isOrbitMascotSmallSize(size)) {
+        paintSmallFace(svg, size, reading ? readTime.current : null)
+        return
+      }
+      const frame = orbitMascotDrawnFrame(candidate ? time.current : 0, mascotMotion, running, turn.current)
       const centreY = ORBIT_MASCOT_FACES[state].blinkCentreY
+      svg.setAttribute('data-orbit-turn', turn.current > 0 ? 'turning' : 'rest')
       setParts(svg, 'ring-back', { d: frame.ringBack })
       setParts(svg, 'ring-front', { d: frame.ringFront })
       setParts(svg, 'outline-cutout', { d: orbitOutlineCutout(ORBIT_MASCOT_VIEW_BOX, frame.ringOutline) })
@@ -114,42 +133,40 @@ function useOrbitPose(svgRef: React.RefObject<SVGSVGElement | null>, inputs: Pos
       paint.current()
     })
   }, [running])
-}
 
-function useRingTurn(turnKey: string | number | undefined, enabled: boolean): number {
-  const [progress, setProgress] = useState(0)
-  const seen = useRef(turnKey)
   useEffect(() => {
-    if (seen.current === turnKey) return undefined
-    seen.current = turnKey
-    if (!enabled) return undefined
+    if (!reading) return undefined
+    const stop = runOrbitReadClock(globalThis, (next) => {
+      if (next === readTime.current) return
+      readTime.current = next
+      paint.current()
+    })
+    return () => {
+      stop()
+      readTime.current = 0
+    }
+  }, [reading])
+
+  useEffect(() => {
+    if (seenTurn.current === turnKey) return undefined
+    seenTurn.current = turnKey
+    if (!turnEnabled) return undefined
     let frame = 0
     let start: number | null = null
     const step = (now: number) => {
       start ??= now
       const next = orbitRingTurnProgress(now - start, mascotMotion.ringTurn)
-      setProgress(next >= 1 ? 0 : next)
+      turn.current = next >= 1 ? 0 : next
+      paint.current()
       if (now - start < mascotMotion.ringTurn) frame = requestAnimationFrame(step)
     }
     frame = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(frame)
-  }, [turnKey, enabled])
-  return progress
-}
-
-function useOrbitReadClock(reading: boolean) {
-  const motionAllowed = useOrbitReadMotionAllowed()
-  const running = reading && motionAllowed
-  const [clock, setClock] = useState(0)
-  const [wasRunning, setWasRunning] = useState(running)
-  if (wasRunning !== running) {
-    setWasRunning(running)
-    setClock(0)
-  }
-
-  useEffect(() => (running ? runOrbitReadClock(globalThis, setClock) : undefined), [running])
-
-  return { clock: running ? clock : 0, running }
+    return () => {
+      cancelAnimationFrame(frame)
+      turn.current = 0
+      paint.current()
+    }
+  }, [turnKey, turnEnabled])
 }
 
 export function OrbitMascot({ size, state = 'parado', still = false, reading = false, color, live = 'single', lookAt = null, turnKey }: Readonly<OrbitMascotProps>) {
@@ -158,11 +175,10 @@ export function OrbitMascot({ size, state = 'parado', still = false, reading = f
   const small = isOrbitMascotSmallSize(size)
   const { candidate, running } = useOrbitLoopState(!small && !still, live, svgRef)
   const reducedMotion = useViewportMatch('(prefers-reduced-motion: reduce)')
-  const turn = useRingTurn(turnKey, !small && !still && !reducedMotion)
   const eyeOffset = orbitEyeOffset(lookAt, reducedMotion || still)
-  useOrbitPose(svgRef, { size, state, eyeOffset, candidate, running, turn })
-  const read = useOrbitReadClock(small && reading)
-  const smallMotion = small && read.running ? orbitSmallFaceFrame(read.clock, size, mascotMotion) : undefined
+  const readMotionAllowed = useOrbitReadMotionAllowed()
+  const read = small && reading && readMotionAllowed
+  useOrbitPose(svgRef, { size, state, eyeOffset, candidate, running, turnKey, turnEnabled: !small && !still && !reducedMotion, reading: read })
 
   return (
     <OrbitMascotDrawing
@@ -172,9 +188,7 @@ export function OrbitMascot({ size, state = 'parado', still = false, reading = f
       shownState={small ? state : resolveOrbitShownState(state, lookAt)}
       color={color}
       clipId={clipId}
-      smallMotion={smallMotion}
-      running={running || read.running}
-      turning={turn > 0}
+      running={running || read}
       eyeOffset={eyeOffset}
     />
   )

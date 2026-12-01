@@ -18,7 +18,7 @@ const DESIGN_EXACT = new Set(["tools/lint-changed.mjs", "apps/mobile/__tests__/c
 const DESIGN_PATTERN = /^eslint-rules\/|(?:^|\/)eslint\.config\.[^/]+$/
 
 /** The `tools/lib` files that `tools/drive.mjs` imports on main, and the lock file itself. */
-const DRIVER_LIBRARIES = ["accounts", "bounded-process", "config", "driver-health", "driver-pin", "escape-regex", "gate-commands", "gemini-runner", "git-worktrees", "github-auth", "github-read", "github", "locks", "notice-text", "order", "release-train", "stage-budgets", "telegram", "worker-gate-hook", "worker"]
+const DRIVER_LIBRARIES = ["accounts", "bounded-process", "config", "driver-health", "driver-pin", "escape-regex", "gate-commands", "gemini-runner", "git-worktrees", "github-auth", "github-read", "github", "hq-record", "locks", "notice-text", "order", "release-train", "stage-budgets", "worker-gate-hook", "worker"]
 const GATE_EXACT = new Set(["tools/drive.mjs", ...DRIVER_LIBRARIES.map((name) => `tools/lib/${name}.mjs`), ".claude/orchestrator.json", ".github/scripts/check-pr-metadata.mjs", ".github/scripts/check-pr-metadata.test.mjs", ".github/workflows/pr-metadata.yml"])
 /** The support helpers of the tools cases start with an underscore. */
 const GATE_PATTERN = /^tools\/__tests__\/_[^/]+\.mjs$/

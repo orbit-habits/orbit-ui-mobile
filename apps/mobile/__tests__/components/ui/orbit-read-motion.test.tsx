@@ -1,7 +1,12 @@
-import type { ReactElement } from 'react'
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { Profiler, type ReactElement } from 'react'
 import React from 'react'
 import { AccessibilityInfo, StyleSheet } from 'react-native'
 import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query'
+import { ORBIT_SMALL_FACES, orbitSmallFaceFrame } from '@orbit/shared/contracts/brand'
+import { mascotMotion } from '@orbit/shared/theme'
 import { setOrbitMotionEnabled } from '@orbit/shared/utils'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HabitEmojiSelector } from '@/components/habits/habit-form-fields/habit-emoji-selector'
@@ -84,10 +89,22 @@ function press(tree: TestTree) {
   return settled(() => { (action(tree).props.onPress as () => void)() })
 }
 
+function drawn(node: TestNode): Readonly<Record<string, unknown>> {
+  return { ...node.props, ...(node.props.animatedProps as object | undefined) }
+}
+
+const REST_MATRIX = [1, 0, 0, 1, 0, 0]
+const REST_FACE = { loop: 'still', ring: [REST_MATRIX, REST_MATRIX, REST_MATRIX], moon: REST_MATRIX, moonBehind: false, eyes: REST_MATRIX }
+
 function faceOf(tree: TestTree) {
   const svg = action(tree).findAll((node) => typeof node.type === 'string' && node.props.testID === 'orbit-mascot')[0]!
-  const part = (name: string) => svg.findAll((node) => typeof node.type === 'string' && node.props['data-part'] === name)[0]!.props.transform ?? null
-  return { loop: svg.props['data-orbit-loop'], moon: part('moon'), eyes: part('eye') }
+  const drawnFace = ORBIT_SMALL_FACES[svg.props.width as keyof typeof ORBIT_SMALL_FACES]
+  const ring = [drawnFace.ringBack, drawnFace.ringFront].map((d) => drawn(svg.findAll((node) => typeof node.type === 'string' && node.props.d === d)[0]!).matrix ?? null)
+  ring.push(drawn(svg.findAll((node) => node.type === 'ClipPath')[0]!.findAll((node) => node.type === 'Path')[0]!).matrix ?? null)
+  const moons = svg.findAll((node) => typeof node.type === 'string' && node.props['data-part'] === 'moon')
+  const shown = moons.filter((node) => drawn(node).opacity !== 0)
+  const eye = svg.findAll((node) => typeof node.type === 'string' && node.props['data-part'] === 'eye')[0]!
+  return { loop: svg.props['data-orbit-loop'], ring, moon: shown.length === 1 ? (drawn(shown[0]!).matrix ?? null) : null, moonBehind: moons.length === 2 && shown[0] === moons[0], eyes: drawn(eye).matrix ?? null }
 }
 
 function skeletonIn(tree: TestTree) {
@@ -121,7 +138,7 @@ afterEach(() => {
 describe('the Orbit of the fill icon button on Android', () => {
   it('rests as the drawn small face before the press', () => {
     const tree = mountEmojiRead()
-    expect(faceOf(tree)).toEqual({ loop: 'still', moon: null, eyes: null })
+    expect(faceOf(tree)).toEqual(REST_FACE)
     expect(action(tree).props.accessibilityState).toMatchObject({ busy: false })
   })
 
@@ -137,13 +154,26 @@ describe('the Orbit of the fill icon button on Android', () => {
     expect(faceOf(tree).loop).toBe('running')
     TestRenderer.act(() => { vi.advanceTimersByTime(200) })
     const moving = faceOf(tree)
-    expect(moving.moon).toMatch(/^matrix\(1 0 0 1 /)
-    expect(moving.moon).not.toBe('matrix(1 0 0 1 0 0)')
+    expect(moving.moon).toEqual([1, 0, 0, 1, expect.any(Number), expect.any(Number)])
+    expect(moving.moon).not.toEqual(REST_MATRIX)
+    expect(moving.eyes).not.toEqual(REST_MATRIX)
     TestRenderer.act(() => { vi.advanceTimersByTime(200) })
-    expect(faceOf(tree).moon).not.toBe(moving.moon)
+    expect(faceOf(tree).moon).not.toEqual(moving.moon)
     await settled(finish)
     expect(action(tree).props.accessibilityState).toMatchObject({ busy: false })
-    expect(faceOf(tree)).toEqual({ loop: 'still', moon: null, eyes: null })
+    expect(faceOf(tree)).toEqual(REST_FACE)
+  })
+
+  it('returns the ring, the moon and a blinking eye to rest when a read ends behind the planet', async () => {
+    const tree = mountEmojiRead()
+    await press(tree)
+    TestRenderer.act(() => { vi.advanceTimersByTime(200) })
+    const reading = faceOf(tree)
+    expect(reading.moonBehind).toBe(true)
+    expect(reading.ring[0]).not.toEqual(REST_MATRIX)
+    expect(reading.eyes).not.toEqual(REST_MATRIX)
+    await settled(() => settle.resolve('🏃'))
+    expect(faceOf(tree)).toEqual(REST_FACE)
   })
 
   it.each([
@@ -156,7 +186,7 @@ describe('the Orbit of the fill icon button on Android', () => {
     TestRenderer.act(() => { vi.advanceTimersByTime(400) })
     expect(action(tree).props.accessibilityState).toMatchObject({ busy: true })
     expect(skeletonIn(tree).length).toBeGreaterThan(0)
-    expect(faceOf(tree)).toEqual({ loop: 'still', moon: null, eyes: null })
+    expect(faceOf(tree)).toEqual(REST_FACE)
     await settled(() => settle.resolve('🏃'))
     expect(skeletonIn(tree)).toHaveLength(0)
   })
@@ -167,7 +197,36 @@ describe('the Orbit of the fill icon button on Android', () => {
     TestRenderer.act(() => { vi.advanceTimersByTime(400) })
     await settled(() => settle.resolve('🏃'))
     await press(tree)
-    expect(faceOf(tree)).toEqual({ loop: 'running', moon: 'matrix(1 0 0 1 0 0)', eyes: 'matrix(1 0 0 1 0 0)' })
+    expect(faceOf(tree)).toEqual({ ...REST_FACE, loop: 'running' })
+  })
+
+  it('renders a reading small Orbit 0 times in a second of animation frames at 120 Hz, and animates only native matrices', () => {
+    vi.stubGlobal('requestAnimationFrame', (callback: (timestamp: number) => void) => setTimeout(() => callback(performance.now()), 8))
+    vi.stubGlobal('cancelAnimationFrame', (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle))
+    const renders = vi.fn()
+    const tree = render(<Profiler id="read" onRender={renders}><OrbitMascot size={16} reading /></Profiler>)
+    const moons = () => tree.root.findAll((node) => typeof node.type === 'string' && node.props['data-part'] === 'moon')
+    const moonMatrix = () => JSON.stringify(drawn(moons().find((node) => drawn(node).opacity !== 0) ?? moons()[0]!).matrix)
+    const rest = moonMatrix()
+    renders.mockClear()
+    const layers = new Set<number>()
+    for (let frame = 0; frame < 125; frame += 1) {
+      TestRenderer.act(() => { vi.advanceTimersByTime(8) })
+      const visible = moons().map((node, index) => (drawn(node).opacity === 0 ? -1 : index)).filter((index) => index >= 0)
+      expect(visible).toHaveLength(1)
+      layers.add(visible[0]!)
+      for (const node of tree.root.findAll((entry) => typeof entry.type === 'string' && entry.props.animatedProps !== undefined)) {
+        const props = node.props.animatedProps as Readonly<Record<string, unknown>>
+        expect(props).not.toHaveProperty('transform')
+        expect(props.matrix).toHaveLength(6)
+        expect((props.matrix as number[]).every(Number.isFinite)).toBe(true)
+      }
+    }
+    expect(renders).not.toHaveBeenCalled()
+    expect(moonMatrix()).not.toBe(rest)
+    expect(layers.size).toBe(2)
+    TestRenderer.act(() => { for (const entry of mounted.splice(0)) entry.unmount() })
+    vi.unstubAllGlobals()
   })
 })
 
@@ -222,5 +281,37 @@ describe('the waiting proactive action on Android', () => {
     expect(skeletons.length).toBeGreaterThan(0)
     expect(style.backgroundColor).toBe('transparent')
     expect(loop).toBe('still')
+  })
+})
+
+describe('OrbitMascotGeometry compiled with the mobile worklet plugin', () => {
+  it('captures every worklet closure binding, nested ones included, and returns the small face frame', () => {
+    const babel = require('@babel/core') as { transformFileSync(path: string, options: Record<string, unknown>): { code?: string | null } | null }
+    const compiled = babel.transformFileSync(resolve(process.cwd(), '../../packages/shared/src/contracts/brand/OrbitMascotGeometry.ts'), {
+      configFile: resolve(process.cwd(), 'babel.config.js'),
+      envName: 'production',
+      caller: { name: 'metro', bundler: 'metro', platform: 'android' },
+    })
+    const root = mkdtempSync(join(tmpdir(), 'orbit-worklets-'))
+    try {
+      symlinkSync(resolve(process.cwd(), '../../node_modules'), join(root, 'node_modules'), 'junction')
+      const file = join(root, 'geometry.cjs')
+      writeFileSync(file, compiled!.code!)
+      const loaded = require(file) as Record<string, unknown>
+      const seen = new Set<unknown>()
+      const visit = (name: string, value: unknown) => {
+        if (typeof value !== 'function' || seen.has(value)) return
+        seen.add(value)
+        const closure = (value as { __closure?: unknown }).__closure
+        if (!Array.isArray(closure)) return
+        expect(closure, name).not.toContain(undefined)
+        closure.forEach((captured, index) => visit(`${name}[${index}]`, captured))
+      }
+      for (const [name, value] of Object.entries(loaded)) visit(name, value)
+      expect(seen.size).toBeGreaterThan(5)
+      expect((loaded.orbitSmallFaceFrame as typeof orbitSmallFaceFrame)(500, 16, mascotMotion)).toEqual(orbitSmallFaceFrame(500, 16, mascotMotion))
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })

@@ -938,6 +938,30 @@ it('starts no deadline on return when the load already ended, so a challenge tha
   expect(vi.mocked(captureMessage)).not.toHaveBeenCalled()
 })
 
+it.each([
+  ['solved', []],
+  ['failed', ['600010']],
+])('holds a 600010 challenge failure that comes after the return from the Google browser, and the check that then ends %s sends %j', async (end, codes) => {
+  vi.mocked(captureMessage).mockClear()
+  const app = watchAppState()
+  const onToken = vi.fn()
+  const renderer = await renderWithFakeClock(onToken)
+  const [bridge] = bridges(renderer)
+  post(bridge!, { state: 'loading' })
+  app.move('background')
+  TestRenderer.act(() => { vi.advanceTimersByTime(48_000) })
+  app.move('active')
+  TestRenderer.act(() => { vi.advanceTimersByTime(800) })
+  post(bridge!, { failure: { kind: 'challenge', code: '600010' } })
+  post(bridge!, { state: 'loading' })
+  expect(vi.mocked(captureMessage).mock.calls, 'the bridge runs the check again, so the first miss waits for the result').toEqual([])
+  post(bridge!, end === 'solved' ? { state: 'solved', token: 'passed-token' } : { state: 'failed' })
+  TestRenderer.act(() => { vi.advanceTimersByTime(3 * TURNSTILE_LOAD_DEADLINE_MS) })
+  expect(vi.mocked(captureMessage).mock.calls.map(([, context]) => (context as { tags: { code: string } }).tags.code)).toEqual(codes)
+  expect(shownSentences(renderer)).toEqual(end === 'solved' ? [] : ['auth.turnstileFailed'])
+  if (end === 'solved') expect(onToken).toHaveBeenLastCalledWith('passed-token')
+})
+
 it('stops listening to the app state when the widget unmounts', async () => {
   const app = watchAppState()
   const renderer = await renderWithFakeClock()

@@ -283,9 +283,26 @@ export interface OrbitSmallFaceFrame {
   readonly eyes: string
 }
 
-function matrix(a: number, b: number, c: number, d: number, e: number, f: number): string {
+/** An SVG matrix as its six numbers `a b c d e f`, each to 3 decimals. */
+export type OrbitSvgMatrix = readonly [number, number, number, number, number, number]
+
+/** One moment of the small face read motion as numbers: the native `matrix` prop of an animated mobile path. */
+export interface OrbitSmallFaceMatrices {
+  readonly ring: OrbitSvgMatrix
+  readonly moon: OrbitSvgMatrix
+  readonly moonFront: boolean
+  readonly eyes: OrbitSvgMatrix
+}
+
+function matrix(a: number, b: number, c: number, d: number, e: number, f: number): OrbitSvgMatrix {
   'worklet'
-  return `matrix(${[a, b, c, d, e, f].map((value) => Number(value.toFixed(3))).join(' ')})`
+  const round = (value: number) => Number(value.toFixed(3)) + 0
+  return [round(a), round(b), round(c), round(d), round(e), round(f)]
+}
+
+function matrixText(values: OrbitSvgMatrix): string {
+  'worklet'
+  return `matrix(${values.join(' ')})`
 }
 
 function smallFaceTurnShare(size: OrbitMascotSmallSize): number {
@@ -309,13 +326,8 @@ function smallFaceTurnShare(size: OrbitMascotSmallSize): number {
 
 const SMALL_FACE_TURN_SHARES = { 16: smallFaceTurnShare(16), 20: smallFaceTurnShare(20), 24: smallFaceTurnShare(24) } as const satisfies Record<OrbitMascotSmallSize, number>
 
-/** The small face read motion `milliseconds` after the read starts. The live rig needs 40 px or more, so the 16 to
- *  24 px face moves its drawn paths instead: the moon orbits the ring once per ring turn and passes behind the planet,
- *  the ring tilts as it does in the idle loop but never past the box, and the eyes blink at once and then at the blink interval. The planet
- *  does not move. Zero is the drawn face.
- *  The drawn ring reaches the edges of the box and the moon is wider than the ring, so at the two ends of the ring the
- *  moon moves in toward the planet until its whole disc is inside the box. It stays on the ring band there. */
-export function orbitSmallFaceFrame(milliseconds: number, size: OrbitMascotSmallSize, timings: OrbitSmallFaceTimings): OrbitSmallFaceFrame {
+/** `orbitSmallFaceFrame` as the numbers of each matrix. */
+export function orbitSmallFaceMatrices(milliseconds: number, size: OrbitMascotSmallSize, timings: OrbitSmallFaceTimings): OrbitSmallFaceMatrices {
   'worklet'
   const width = size
   const height = size * ORBIT_SMALL_FACE_BOX_RATIO
@@ -346,6 +358,18 @@ export function orbitSmallFaceFrame(milliseconds: number, size: OrbitMascotSmall
     moonFront: moon.depth >= 0,
     eyes: matrix(1, 0, 0, blink, 0, ORBIT_SMALL_FACE_EYE_CENTRE_Y[size] * (1 - blink)),
   }
+}
+
+/** The small face read motion `milliseconds` after the read starts. The live rig needs 40 px or more, so the 16 to
+ *  24 px face moves its drawn paths instead: the moon orbits the ring once per ring turn and passes behind the planet,
+ *  the ring tilts as it does in the idle loop but never past the box, and the eyes blink at once and then at the blink interval. The planet
+ *  does not move. Zero is the drawn face.
+ *  The drawn ring reaches the edges of the box and the moon is wider than the ring, so at the two ends of the ring the
+ *  moon moves in toward the planet until its whole disc is inside the box. It stays on the ring band there. */
+export function orbitSmallFaceFrame(milliseconds: number, size: OrbitMascotSmallSize, timings: OrbitSmallFaceTimings): OrbitSmallFaceFrame {
+  'worklet'
+  const frame = orbitSmallFaceMatrices(milliseconds, size, timings)
+  return { ring: matrixText(frame.ring), moon: matrixText(frame.moon), moonFront: frame.moonFront, eyes: matrixText(frame.eyes) }
 }
 
 /** The most the eyes travel toward a control, in rig units. The planet radius is 100, so the pills stay inside it. */
