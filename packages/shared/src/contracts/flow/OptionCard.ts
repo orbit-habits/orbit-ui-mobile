@@ -13,4 +13,6 @@ export interface OptionCardProps {
   onSelect: () => void
   /** Reports pointer or keyboard focus on the option, so Orbit can look at it. */
   onHighlight?: (highlighted: boolean) => void
+  /** The option is Orbit's guess, not yet the person's answer: the card draws the dashed proposed outline inside its own edge, keeps its size, and announces the label. */
+  proposed?: { label: string }
 }

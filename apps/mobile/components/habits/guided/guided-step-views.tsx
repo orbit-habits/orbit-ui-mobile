@@ -152,9 +152,7 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
   }
   const proposedLabel = t('habits.detail.proposed')
   const quick = (choice: HabitWhenChoice, label: string) => (
-    <Proposed key={choice} proposed={guess === choice} scope="row" label={proposedLabel}>
-      <OptionCard label={label} selected={guess === choice} onSelect={() => { setPreview(null); flow.answerWhen(choice) }} />
-    </Proposed>
+    <OptionCard key={choice} label={label} selected={guess === choice} proposed={guess === choice ? { label: proposedLabel } : undefined} onSelect={() => { setPreview(null); flow.answerWhen(choice) }} />
   )
   return {
     question: t('habits.flow.when.question'),
@@ -188,9 +186,7 @@ export function useTimeView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
     line: t('habits.flow.time.line'),
     options: <>
       {HABIT_TIME_OPTIONS.map((time) => (
-        <Proposed key={time} proposed={proposed && dueTime === time} scope="row" label={proposedLabel}>
-          <OptionCard label={displayTime(time)} selected={dueTime === time} onSelect={() => flow.answerTime(time)} />
-        </Proposed>
+        <OptionCard key={time} label={displayTime(time)} selected={dueTime === time} proposed={proposed && dueTime === time ? { label: proposedLabel } : undefined} onSelect={() => flow.answerTime(time)} />
       ))}
       <OptionCard label={t('habits.flow.time.none')} onSelect={() => flow.answerTime(null)} />
     </>,

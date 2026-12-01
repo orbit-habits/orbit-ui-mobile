@@ -35,16 +35,17 @@ export function moveFocusBetweenOptions(event: React.KeyboardEvent<HTMLButtonEle
   options[(current + step + options.length) % options.length]?.focus()
 }
 
-/** A quick option. A press answers. Selection takes the `--primary` ring and focus takes the `--fg-1` ring. A wide option holds one line and ends a long label with an ellipsis; its accessible name keeps the full label. An option that waits for its own request keeps its label over the skeleton face. */
-export function OptionCard({ label, selected = false, disabled = false, disabledReason, loading = false, wide = false, onSelect, onHighlight }: Readonly<OptionCardProps>) {
+/** A quick option. A press answers. Selection takes the `--primary` ring and focus takes the `--fg-1` ring. A proposed option is Orbit's guess: it keeps its size and draws the dashed outline inside its own card, with the label in `--fg-3`. A wide option holds one line and ends a long label with an ellipsis; its accessible name keeps the full label. An option that waits for its own request keeps its label over the skeleton face. */
+export function OptionCard({ label, selected = false, disabled = false, disabledReason, loading = false, wide = false, proposed, onSelect, onHighlight }: Readonly<OptionCardProps>) {
   const reason = disabled && disabledReason ? disabledReason : null
   const inGroup = useReportedReason(useContext(OptionReasonContext), reason)
-  return (
-    <div data-option-wide={wide || undefined} className={`flex min-w-0 flex-col gap-1${wide ? ' col-span-full' : ''}`}>
+  const content = (
+    <>
       <button
         type="button"
         data-option-card=""
         data-selected={selected || undefined}
+        data-proposed={proposed ? '' : undefined}
         aria-pressed={selected}
         aria-busy={loading || undefined}
         disabled={disabled || loading}
@@ -60,6 +61,18 @@ export function OptionCard({ label, selected = false, disabled = false, disabled
         {wide ? <span className="min-w-0 truncate">{label}</span> : label}
       </button>
       {reason && !inGroup ? <span className="text-center text-xs text-[var(--fg-3)]">{reason}</span> : null}
+    </>
+  )
+  if (proposed) {
+    return (
+      <fieldset aria-label={proposed.label} data-option-wide={wide || undefined} className={`m-0 flex min-w-0 flex-col gap-1 border-0 p-0${wide ? ' col-span-full' : ''}`}>
+        {content}
+      </fieldset>
+    )
+  }
+  return (
+    <div data-option-wide={wide || undefined} className={`flex min-w-0 flex-col gap-1${wide ? ' col-span-full' : ''}`}>
+      {content}
     </div>
   )
 }
