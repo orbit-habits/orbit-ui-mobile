@@ -487,7 +487,7 @@ it('sends one Sentry event for each different challenge failure of a load on web
   expect(reportedFailures()).toEqual([challenge('600010'), challenge('110200'), challenge('110200')])
 })
 
-it('sends no Sentry event for a challenge failure that the next run passes, and one event for a failure that every run repeats', async () => {
+it.each(['300010', '600010'])('sends no Sentry event for a %s challenge failure that the next run passes, and one event for a failure that every run repeats', async (code) => {
   vi.mocked(captureMessage).mockClear()
   const renderWidget = vi.fn((..._args: unknown[]) => 'passed-widget')
   ;(window as Window & { turnstile?: unknown }).turnstile = { render: renderWidget, reset: vi.fn(), remove: vi.fn() }
@@ -495,13 +495,13 @@ it('sends no Sentry event for a challenge failure that the next run passes, and 
   await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce())
   const callbacks = renderWidget.mock.calls[0]![1] as ChallengeCallbacks
 
-  act(() => { callbacks['error-callback']('300010') })
+  act(() => { callbacks['error-callback'](code) })
   act(() => callbacks.callback('passed-token'))
   expect(reportedFailures()).toEqual([])
 
-  for (let run = 0; run < 3; run += 1) act(() => { callbacks['error-callback']('300010') })
+  for (let run = 0; run < 3; run += 1) act(() => { callbacks['error-callback'](code) })
   expect(reportedFailures()).toEqual([{ message: 'turnstile_load_failed', operation: 'turnstile_load', kind: 'challenge', host: 'challenges.cloudflare.com',
-    status_code: null, code: '300010', fingerprint: ['turnstile_load_failed', 'challenge', '300010'] }])
+    status_code: null, code, fingerprint: ['turnstile_load_failed', 'challenge', code] }])
 })
 
 it('sends the held challenge failures when the widget unmounts or the form asks for a new challenge before the check ends', async () => {

@@ -940,8 +940,14 @@ it('starts no deadline on return when the load already ended, so a challenge tha
 
 it.each([
   ['solved', []],
-  ['failed', ['600010']],
-])('holds a 600010 challenge failure that comes after the return from the Google browser, and the check that then ends %s sends %j', async (end, codes) => {
+  ['failed', [['turnstile_load_failed', {
+    level: 'warning',
+    tags: { operation: 'turnstile_load', kind: 'challenge', host: 'challenges.cloudflare.com', status_code: null, code: '600010' },
+    extra: { description: null, elapsed_ms: 48_800 },
+    fingerprint: ['turnstile_load_failed', 'challenge', '600010'],
+  }]]],
+] as const)('holds a 600010 challenge failure that comes after the return from the Google browser, and the check that then ends %s sends %j', async (end, events) => {
+  vi.mocked(addBreadcrumb).mockClear()
   vi.mocked(captureMessage).mockClear()
   const app = watchAppState()
   const onToken = vi.fn()
@@ -954,10 +960,14 @@ it.each([
   TestRenderer.act(() => { vi.advanceTimersByTime(800) })
   post(bridge!, { failure: { kind: 'challenge', code: '600010' } })
   post(bridge!, { state: 'loading' })
+  expect(vi.mocked(addBreadcrumb).mock.calls.map(([breadcrumb]) => breadcrumb)).toEqual([{
+    category: 'auth.turnstile', level: 'warning', message: 'Human check challenge error',
+    data: { statusCode: undefined, code: '600010', description: undefined, host: 'challenges.cloudflare.com' },
+  }])
   expect(vi.mocked(captureMessage).mock.calls, 'the bridge runs the check again, so the first miss waits for the result').toEqual([])
   post(bridge!, end === 'solved' ? { state: 'solved', token: 'passed-token' } : { state: 'failed' })
   TestRenderer.act(() => { vi.advanceTimersByTime(3 * TURNSTILE_LOAD_DEADLINE_MS) })
-  expect(vi.mocked(captureMessage).mock.calls.map(([, context]) => (context as { tags: { code: string } }).tags.code)).toEqual(codes)
+  expect(vi.mocked(captureMessage).mock.calls).toEqual(events)
   expect(shownSentences(renderer)).toEqual(end === 'solved' ? [] : ['auth.turnstileFailed'])
   if (end === 'solved') expect(onToken).toHaveBeenLastCalledWith('passed-token')
 })
