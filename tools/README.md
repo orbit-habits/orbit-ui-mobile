@@ -43,6 +43,7 @@ Run the tests with `node tools/test-tools.mjs [--only <module>]`. Read `tools/CO
 
 - `release-plan.mjs`: plans a production or staging release.
 - `wait-release.mjs`: waits for one release run and checks the deployed commit.
+- `check-owner-names.mjs`: after a repository transfer, runs `git grep` for the old owner name in each repository path and fails for each hit that `owner-names-kept.json` does not keep. Each entry has `repo`, `path` (a glob), an optional `pattern` and a `reason`.
 - `testflight-access.mjs`, `lib/app-store-connect.mjs`: App Store Connect access for TestFlight.
 - `android-boot.mjs`, `android-emulator.mjs`, `ios-simulator.mjs`: start and drive the local devices.
 - `generate-brand-assets.mjs`: builds the brand images.
