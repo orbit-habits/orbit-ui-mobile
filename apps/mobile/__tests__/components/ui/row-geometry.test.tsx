@@ -263,7 +263,7 @@ describe('canonical row geometry in Yoga', () => {
 
 const LOCALES = { en, 'pt-BR': ptBR } as Record<string, unknown>
 const message = (locale: string, key: string) => key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], LOCALES[locale]) as string
-const QUESTION_KEYS = ['tags.manage', ...['description', 'checklist', 'subHabits', 'avoid', 'slipAlert', 'tags', 'goals', 'endDate', 'parent'].map((id) => `optional.${id}`)].map((key) => `habits.flow.${key}`)
+const QUESTION_KEYS = ['summary.title', 'summary.type', 'more', 'tags.manage', ...['description', 'checklist', 'subHabits', 'avoid', 'slipAlert', 'tags', 'goals', 'endDate', 'parent'].map((id) => `optional.${id}`)].map((key) => `habits.flow.${key}`)
 
 describe('QuestionRow labels at 320 in Yoga with the real fonts', () => {
   it.each(Object.keys(LOCALES))('keeps every QuestionRow question whole on one line, with or without an answer, in %s', async (locale) => {
@@ -272,7 +272,7 @@ describe('QuestionRow labels at 320 in Yoga with the real fonts', () => {
         const question = message(locale, key)
         const tree = await mount(<QuestionRow question={question} value={value} onPress={vi.fn()} />)
         try {
-          const geometry = measureProfileRow(tree.toJSON(), 288, 1)
+          const geometry = measureProfileRow(tree.toJSON(), key === 'habits.flow.summary.title' ? 288 - 108 - 12 : 288, 1)
           const row = geometry.controls[0]!
           const label = geometry.texts.find((text) => text.label === question)!
           expect(label.lines, `${key}: ${question}`).toBe(1)
