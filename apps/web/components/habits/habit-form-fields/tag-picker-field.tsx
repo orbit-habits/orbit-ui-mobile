@@ -1,5 +1,6 @@
 'use client'
 
+import { Chip } from '@/components/ui/chip'
 import { IconButton } from '@/components/ui/icon-button'
 
 import { PersonalTextDetails } from '@/components/ui/personal-text-details'
@@ -34,7 +35,7 @@ interface TagPickerFieldProps {
 
 function TagPreview({ tags, moreLabel }: Readonly<{ tags: HabitTag[]; moreLabel: string }>) {
   if (tags.length === 0) return null
-  return <div className="flex flex-wrap gap-2 pt-2">{tags.slice(0, 3).map((tag) => <div key={tag.id} className="min-w-0 max-w-full rounded-[8px] bg-[var(--bg-well)] text-sm font-medium text-[var(--fg-2)]"><PersonalTextDetails lines={1}>{tag.name}</PersonalTextDetails></div>)}{tags.length > 3 ? <span className="chip">{moreLabel}</span> : null}</div>
+  return <div className="flex flex-wrap gap-2 pt-2">{tags.slice(0, 3).map((tag) => <div key={tag.id} className="min-w-0 max-w-full rounded-[8px] bg-[var(--bg-well)] text-sm font-medium text-[var(--fg-2)]"><PersonalTextDetails lines={1}>{tag.name}</PersonalTextDetails></div>)}{tags.length > 3 ? <Chip>{moreLabel}</Chip> : null}</div>
 }
 
 interface TagPickerListProps extends Omit<TagPickerFieldProps, 'selectedIds'> {

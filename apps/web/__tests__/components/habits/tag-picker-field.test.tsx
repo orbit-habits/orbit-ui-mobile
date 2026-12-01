@@ -64,7 +64,9 @@ describe('TagPickerField', () => {
     expect(screen.getByText(personalText('Tag 0'))).toBeInTheDocument()
     expect(screen.getByText(personalText('Tag 1'))).toBeInTheDocument()
     expect(screen.getByText(personalText('Tag 2'))).toBeInTheDocument()
-    expect(screen.getByText('habits.form.moreSelected')).toBeInTheDocument()
+    const more = screen.getByText('habits.form.moreSelected')
+    expect(more).toBeInTheDocument()
+    expect(more).toHaveClass('cursor-default', 'scale-none')
     expect(screen.queryByText(personalText('Tag 3'))).not.toBeInTheDocument()
   })
 

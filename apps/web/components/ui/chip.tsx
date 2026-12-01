@@ -28,7 +28,7 @@ export function Chip({
   const className = `chip${active ? ' chip-active' : ''}${variant === 'period' ? ' chip-period' : ''}${whole ? ' whitespace-normal text-center' : ''}`
   if (!onClick && !disabled) {
     return (
-      <span className={`${className} cursor-default`}>
+      <span className={`${className} cursor-default scale-none before:hidden`}>
         {leading}
         {ariaLabel ? (
           <>

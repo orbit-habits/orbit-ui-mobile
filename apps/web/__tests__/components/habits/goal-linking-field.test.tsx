@@ -223,4 +223,12 @@ describe('GoalLinkingField', () => {
     expect(onToggle).toHaveBeenCalledWith('long-goal')
   })
 
+  it('renders the fourth selected goal count as a read-only chip with no press scale', async () => {
+    mockFetchJson.mockResolvedValue([0, 1, 2, 3].map((index) => createMockGoal({ id: `g-${index}`, title: `Goal ${index}`, status: 'Active' })))
+    render(<GoalLinkingField selectedGoalIds={['g-0', 'g-1', 'g-2', 'g-3']} atGoalLimit={false} onToggleGoal={vi.fn()} />, { wrapper: Wrapper })
+    const more = await screen.findByText('habits.form.moreSelected')
+    expect(more.tagName).toBe('SPAN')
+    expect(more).toHaveClass('cursor-default', 'scale-none')
+  })
+
 })

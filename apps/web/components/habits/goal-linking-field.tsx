@@ -1,5 +1,6 @@
 'use client'
 
+import { Chip } from '@/components/ui/chip'
 import { IconButton } from '@/components/ui/icon-button'
 import { Plus } from '@/components/ui/icons'
 import { PersonalTextDetails } from '@/components/ui/personal-text-details'
@@ -86,7 +87,7 @@ export function GoalLinkingField(props: Readonly<GoalLinkingFieldProps>) {
       {selectedGoals.length > 0 ? (
         <div className="flex flex-wrap gap-2 pt-2">
           {selectedGoals.slice(0, 3).map((goal) => <div key={goal.id} className="min-w-0 max-w-full rounded-[8px] bg-[var(--bg-well)] text-sm font-medium text-[var(--fg-2)]"><PersonalTextDetails lines={1}>{goal.title}</PersonalTextDetails></div>)}
-          {selectedGoals.length > 3 ? <span className="chip">{t('habits.form.moreSelected', { count: selectedGoals.length - 3 })}</span> : null}
+          {selectedGoals.length > 3 ? <Chip>{t('habits.form.moreSelected', { count: selectedGoals.length - 3 })}</Chip> : null}
         </div>
       ) : null}
       {open ? (

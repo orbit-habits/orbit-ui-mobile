@@ -48,7 +48,7 @@ describe('a focused selected control keeps its selection ring inside the focus r
   for (const selected of [false, true]) {
     for (const variant of ['default', 'period'] as const) {
       it(`Chip ${variant}, selected ${selected}`, () => {
-        verify(<Chip active={selected} variant={variant}>Chip</Chip>, selected)
+        verify(<Chip active={selected} variant={variant} onPress={vi.fn()}>Chip</Chip>, selected)
       })
     }
     for (const fullWidth of [false, true]) {
