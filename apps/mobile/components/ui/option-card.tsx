@@ -7,6 +7,7 @@ import { SMALL_PILL_VISIBLE_MIN } from '@orbit/shared/theme'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { SkeletonFace } from '@/components/ui/skeleton'
 import { useFlowLook } from '@/components/ui/flow-look'
+import { Text as FitText } from '@/components/ui/text'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 
@@ -28,8 +29,8 @@ export function OptionGroup({ children }: Readonly<{ children: ReactNode }>) {
   )
 }
 
-/** A quick option. A press answers. Selection takes the `--primary` ring and focus takes the `--fg-1` ring. A proposed option is Orbit's guess: it keeps its size and draws the dashed outline inside its own card, with the label in `--fg-3`. A wide option holds one line and ends a long label with an ellipsis; its accessible name keeps the full label. An option that waits for its own request keeps its label over the skeleton face. */
-export function OptionCard({ label, selected = false, disabled = false, disabledReason, loading = false, wide = false, proposed, onSelect, onHighlight }: Readonly<OptionCardProps>) {
+/** A quick option. A press answers. Selection takes the `--primary` ring and focus takes the `--fg-1` ring. A proposed option is Orbit's guess: it keeps its size and draws the dashed outline inside its own card, with the label in `--fg-3`. An app label holds one whole line. A personal label ends in an ellipsis after two lines, or after one line in a wide option; the accessible name keeps the full label. An option that waits for its own request keeps its label over the skeleton face. */
+export function OptionCard({ label, selected = false, disabled = false, disabledReason, loading = false, wide = false, personal = false, proposed, onSelect, onHighlight }: Readonly<OptionCardProps>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const control = useRef<View>(null)
@@ -61,7 +62,7 @@ export function OptionCard({ label, selected = false, disabled = false, disabled
           testID="option-card-proposed-outline"
           style={[styles.proposedOutline, { borderColor: tokens.hairlineStrong }]}
         /> : null}
-        <Text style={[styles.label, { color: proposed ? tokens.fg3 : tokens.fg1 }]} numberOfLines={wide ? 1 : 2} ellipsizeMode="tail">{label}</Text>
+        <FitText role="row" fit={personal ? 'user' : 'label'} lines={wide ? 1 : 2} align="center" tone={proposed ? 'fg3' : 'fg1'}>{label}</FitText>
       </MotionPressable>
       {reason && !inGroup ? <Text style={[styles.reason, { color: tokens.fg3 }]}>{reason}</Text> : null}
     </View>
@@ -78,7 +79,6 @@ const styles = StyleSheet.create({
   card: { minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 20, overflow: 'hidden', paddingHorizontal: 16, paddingVertical: 12 },
   cardCompact: { minHeight: SMALL_PILL_VISIBLE_MIN, paddingVertical: 8 },
   disabled: { opacity: 0.5 },
-  label: { fontFamily: 'Geist_400Regular', fontSize: 17, lineHeight: 24, textAlign: 'center' },
   proposedLabel: { position: 'absolute', width: 1, height: 1, overflow: 'hidden' },
   proposedOutline: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: PROPOSED_RADIUS.block, borderStyle: 'dashed', borderWidth: 1 },
   reason: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16, textAlign: 'center' },

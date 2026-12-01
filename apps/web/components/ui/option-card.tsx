@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useState } fr
 import type { OptionCardProps } from '@orbit/shared/contracts/flow'
 import { createOptionReasons, type ReportOptionReason } from '@orbit/shared/hooks'
 import { SkeletonFace } from '@/components/ui/skeleton'
+import { Text } from '@/components/ui/text'
 
 const ARROW_KEYS = ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp']
 
@@ -35,8 +36,8 @@ export function moveFocusBetweenOptions(event: React.KeyboardEvent<HTMLButtonEle
   options[(current + step + options.length) % options.length]?.focus()
 }
 
-/** A quick option. A press answers. Selection takes the `--primary` ring and focus takes the `--fg-1` ring. A proposed option is Orbit's guess: it keeps its size and draws the dashed outline inside its own card, with the label in `--fg-3`. A wide option holds one line and ends a long label with an ellipsis; its accessible name keeps the full label. An option that waits for its own request keeps its label over the skeleton face. */
-export function OptionCard({ label, selected = false, disabled = false, disabledReason, loading = false, wide = false, proposed, onSelect, onHighlight }: Readonly<OptionCardProps>) {
+/** A quick option. A press answers. Selection takes the `--primary` ring and focus takes the `--fg-1` ring. A proposed option is Orbit's guess: it keeps its size and draws the dashed outline inside its own card, with the label in `--fg-3`. An app label holds one whole line. A personal label ends in an ellipsis after two lines, or after one line in a wide option; the accessible name keeps the full label. An option that waits for its own request keeps its label over the skeleton face. */
+export function OptionCard({ label, selected = false, disabled = false, disabledReason, loading = false, wide = false, personal = false, proposed, onSelect, onHighlight }: Readonly<OptionCardProps>) {
   const reason = disabled && disabledReason ? disabledReason : null
   const inGroup = useReportedReason(useContext(OptionReasonContext), reason)
   const content = (
@@ -58,7 +59,7 @@ export function OptionCard({ label, selected = false, disabled = false, disabled
         className="orbit-option-card press-hit-layer isolate"
       >
         {loading ? <SkeletonFace /> : null}
-        {wide ? <span className="min-w-0 truncate">{label}</span> : label}
+        <Text role="row" fit={personal ? 'user' : 'label'} lines={wide ? 1 : 2} align="center" tone={proposed ? 'fg3' : 'fg1'}>{label}</Text>
       </button>
       {reason && !inGroup ? <span className="text-center text-xs text-[var(--fg-3)]">{reason}</span> : null}
     </>

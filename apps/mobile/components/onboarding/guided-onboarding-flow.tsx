@@ -302,7 +302,7 @@ function useRemindView(props: GuidedOnboardingProps, onEdit: (step: OnboardingQu
     }
   }
   const base = { question: t(`onboarding.flow.remind.${titleKey}`), line: null, free: <IntroSentence>{t(`onboarding.flow.remind.${bodyKey}`)}</IntroSentence> }
-  if (props.reminderState === 'failed') return { ...base, options: <><OptionCard label={t('onboarding.flow.retry')} onSelect={props.onAllow} />{continueOption}</> }
+  if (props.reminderState === 'failed') return { ...base, options: <><OptionCard label={t('onboarding.flow.remind.turnOn')} onSelect={props.onAllow} />{continueOption}</> }
   if (props.reminderState === 'no-time') return { ...base, options: <><OptionCard label={t('onboarding.flow.remind.setTime')} onSelect={() => onEdit('time')} />{continueOption}</> }
   if (props.reminderState === 'no-day') return { ...base, options: <><OptionCard label={t('onboarding.flow.remind.setDays')} onSelect={() => onEdit('days')} />{continueOption}</> }
   return { ...base, primary: { label: t('onboarding.flow.remind.continue'), onPress: props.onContinueWithout, loading: props.reminderDecision === 'declining' } }

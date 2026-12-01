@@ -82,7 +82,7 @@ export function useTemplateQuestionView({ showing, onLoad, onWrite }: Readonly<{
     question: t('habits.flow.templates.question'),
     line: empty ? t('habits.flow.templates.lineEmpty') : t('habits.flow.templates.line'),
     options: templates.length > 0
-      ? <>{templates.slice(0, QUICK_TEMPLATES).map((template) => <OptionCard key={template.id} label={label(template)} onSelect={() => load(template)} />)}</>
+      ? <>{templates.slice(0, QUICK_TEMPLATES).map((template) => <OptionCard key={template.id} personal label={label(template)} onSelect={() => load(template)} />)}</>
       : undefined,
     free,
   }

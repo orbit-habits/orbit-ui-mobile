@@ -9,6 +9,8 @@ export interface OptionCardProps {
   loading?: boolean
   /** Takes the whole row of the option grid: an answer that is one long token, such as a time zone name. */
   wide?: boolean
+  /** The label is not app copy: a name that a person typed, such as a tag, or a system name, such as a time zone. It ends in an ellipsis after two lines, or after one line in a wide option. Every other label is app copy and holds one whole line. */
+  personal?: boolean
   /** Answers and, on a single-choice step, advances in one press. */
   onSelect: () => void
   /** Reports pointer or keyboard focus on the option, so Orbit can look at it. */

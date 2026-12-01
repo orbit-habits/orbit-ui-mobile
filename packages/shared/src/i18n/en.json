@@ -618,7 +618,7 @@
         "scheduled": "At set times",
         "repeat": "Several times"
       },
-      "more": "Want to adjust anything else?",
+      "more": "Anything else to adjust?",
       "progress": "Step {position} of {total}",
       "back": "Back",
       "close": "Close",
@@ -627,10 +627,10 @@
       "optional": {
         "description": "Want to note something?",
         "checklist": "Are there steps inside this?",
-        "subHabits": "Want to split it into smaller parts?",
-        "avoid": "Is this something you want to quit?",
-        "slipAlert": "Want a heads-up before a slip?",
-        "tags": "Want to group it with similar things?",
+        "subHabits": "Split it into smaller parts?",
+        "avoid": "Something you want to quit?",
+        "slipAlert": "A heads-up before a slip?",
+        "tags": "Group it with similar things?",
         "goals": "Does this help a goal?",
         "endDate": "Does it have an end date?",
         "parent": "Is this part of another item?",
@@ -648,7 +648,7 @@
         "more": "{count, plural, one {# more item} other {# more items}}",
         "none": "No tag",
         "searchMiss": "No tag with that name.",
-        "manage": "Want to rename or delete a tag?"
+        "manage": "Rename or delete a tag?"
       },
       "checklist": {
         "line": "I turn the steps into a list you check off as you go.",
@@ -3394,6 +3394,7 @@
         "noDayTitle": "Reminders need a day",
         "noDayBody": "The habit has no set day, so there is no reminder to send. You can go back and pick the days, or continue without reminders.",
         "setDays": "Pick the days",
+        "turnOn": "Turn on",
         "deniedTitle": "Reminders stay off",
         "deniedBody": "Orbit did not get notification permission. The habit is already saved.",
         "deniedSignedOutBody": "Orbit did not get notification permission. The habit stays on this device until you sign in.",
