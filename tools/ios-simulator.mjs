@@ -6,6 +6,8 @@ import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { setTimeout } from "node:timers/promises"
 
+import { repositorySlug } from "./lib/github-auth.mjs"
+
 const USAGE = `usage: node tools/ios-simulator.mjs [--device <udid>] [--app-version <x.y.z>]
 
   Prebuild, compile, install and open Orbit Staging on an installed iPhone simulator.
@@ -84,7 +86,7 @@ const environment = {
   CI: "1",
 }
 
-const githubRepository = "thomasluizon/orbit-ui-mobile"
+const githubRepository = repositorySlug(repository)
 const githubEnvironment = "ios-staging"
 const requiredBuildVariable = "EXPO_PUBLIC_TURNSTILE_SITE_KEY"
 const publicBuildVariables = [
@@ -121,7 +123,7 @@ function run(command, argumentsList, timeout = 60000) {
 function resolveAppVersion() {
   if (requestedAppVersion !== undefined) return requestedAppVersion
   try {
-    const path = "repos/thomasluizon/orbit-ui-mobile/deployments?task=android-release&environment=staging&per_page=1"
+    const path = `repos/${githubRepository}/deployments?task=android-release&environment=staging&per_page=1`
     const deployments = JSON.parse(run("gh", ["api", path]))
     if (!Array.isArray(deployments) || deployments.length === 0) fail("No staging Android deployment record")
     const payload = deployments[0]?.payload

@@ -2,6 +2,8 @@
 import { execFileSync } from "node:child_process"
 import { pathToFileURL } from "node:url"
 
+import { repositorySlugOf } from "./lib/github.mjs"
+
 const USAGE = `usage: release-plan.mjs [--environment production|staging] [--branch <name>] [--track internal|open|production]
 
 List commits not yet released to production or staging, with planned SHAs and pinned dispatch commands.
@@ -16,18 +18,19 @@ Set RENDER_MCP_TOKEN for Render reads.
 --help, -h  print this usage and exit 0
 exit codes: 0 plan produced; 1 remote read or response error; 2 invalid arguments`
 
-const OWNER = "thomasluizon"
 const SERVICES = [
-  { name: "api", repo: "orbit-api", workflow: "release.yml" },
-  { name: "web", repo: "orbit-ui-mobile", workflow: "release.yml" },
-  { name: "landing", repo: "orbit-landing-page", workflow: "release.yml" },
-  { name: "android", repo: "orbit-ui-mobile", workflow: "android-release.yml" },
+  { name: "api", key: "api", repo: "orbit-api", workflow: "release.yml" },
+  { name: "web", key: "ui", repo: "orbit-ui-mobile", workflow: "release.yml" },
+  { name: "landing", key: "landing", repo: "orbit-landing-page", workflow: "release.yml" },
+  { name: "android", key: "ui", repo: "orbit-ui-mobile", workflow: "android-release.yml" },
 ]
 const SHA = /^[a-f0-9]{40}$/
 export const GATE_WORKFLOWS = ["test.yml", "guards.yml"]
 export const NO_GREEN_COMMIT = "no main commit with green test.yml and guards.yml push runs"
 
+/** The client reads each owner from the git remote of the checkout of a repository: `slug("ui")` is `owner/orbit-ui-mobile`. */
 export const githubClient = {
+  slug: (key) => repositorySlugOf(key),
   read(path) {
     const projection = path.includes("/actions/variables?")
           ? "{total_count,variables:[.variables[] | {name,value}]}"
@@ -59,8 +62,8 @@ export const githubClient = {
   },
 }
 
-const serviceVariable = (client, repo, name) => {
-  const path = `repos/${OWNER}/${repo}/actions/variables?per_page=100`
+const serviceVariable = (client, key, name) => {
+  const path = `repos/${client.slug(key)}/actions/variables?per_page=100`
   const variables = client.read(path)
   if (!Number.isInteger(variables?.total_count) || !Array.isArray(variables.variables) ||
       variables.total_count !== variables.variables.length ||
@@ -71,13 +74,13 @@ const serviceVariable = (client, repo, name) => {
 }
 
 export const stagingServiceIds = (client = githubClient) => ({
-  api: serviceVariable(client, "orbit-ui-mobile", "RENDER_API_STAGING_SERVICE_ID"),
-  web: serviceVariable(client, "orbit-ui-mobile", "RENDER_WEB_STAGING_SERVICE_ID"),
+  api: serviceVariable(client, "ui", "RENDER_API_STAGING_SERVICE_ID"),
+  web: serviceVariable(client, "ui", "RENDER_WEB_STAGING_SERVICE_ID"),
 })
 
 export const productionServiceIds = (client = githubClient) => ({
-  api: serviceVariable(client, "orbit-api", "RENDER_PRODUCTION_SERVICE_ID"),
-  web: serviceVariable(client, "orbit-ui-mobile", "RENDER_WEB_SERVICE_ID"),
+  api: serviceVariable(client, "api", "RENDER_PRODUCTION_SERVICE_ID"),
+  web: serviceVariable(client, "ui", "RENDER_WEB_SERVICE_ID"),
 })
 
 const expectArray = (value, path) => {
@@ -87,7 +90,7 @@ const expectArray = (value, path) => {
 
 /** The commits whose newest push run of one workflow on `main` passed. */
 const passedPushShas = (client, workflow) => {
-  const path = `repos/${OWNER}/orbit-ui-mobile/actions/workflows/${workflow}/runs?branch=main&event=push&per_page=100`
+  const path = `repos/${client.slug("ui")}/actions/workflows/${workflow}/runs?branch=main&event=push&per_page=100`
   const runs = client.read(path)?.workflow_runs
   if (!Array.isArray(runs) || runs.some((run) => !SHA.test(run?.head_sha) || typeof run.status !== "string")) {
     throw new Error(`GitHub workflow runs at ${path} have an unexpected shape`)
@@ -100,7 +103,7 @@ const passedPushShas = (client, workflow) => {
 
 /** The newest of the last 100 `main` commits that passed every gate workflow, with the SHAs of the commits after it. Null when none passed. */
 const newestGreenCommit = (client) => {
-  const path = `repos/${OWNER}/orbit-ui-mobile/commits?sha=main&per_page=100`
+  const path = `repos/${client.slug("ui")}/commits?sha=main&per_page=100`
   const commits = expectArray(client.read(path), path)
   if (commits.some((commit) => !SHA.test(commit?.sha) || typeof commit.commit?.message !== "string")) {
     throw new Error(`GitHub commits at ${path} have an unexpected shape`)
@@ -128,7 +131,7 @@ async function landingServiceId(client, environment) {
 async function androidBaseline(client, track) {
   const environment = track === "internal" ? "staging" : "production"
   for (let page = 1; ; page++) {
-    const path = `repos/${OWNER}/orbit-ui-mobile/deployments?task=android-release&environment=${environment}&per_page=100&page=${page}`
+    const path = `repos/${client.slug("ui")}/deployments?task=android-release&environment=${environment}&per_page=100&page=${page}`
     const deployments = expectArray(await client.read(path), path)
     for (const deployment of deployments) {
       if (deployment.payload?.track !== track) continue
@@ -179,7 +182,7 @@ async function renderBaseline(client, service, serviceIds, environment) {
 }
 
 async function planService(client, service, environment, branch, serviceIds, track, greenCommit) {
-  const repo = `${OWNER}/${service.repo}`
+  const repo = client.slug(service.key)
   const headPath = `repos/${repo}/commits/${encodeURIComponent(branch)}`
   const head = await client.read(headPath)
   if (!SHA.test(head?.sha) || typeof head.commit?.message !== "string") {
@@ -195,7 +198,7 @@ async function planService(client, service, environment, branch, serviceIds, tra
     return { ...plannedService, branch, headSha: head.sha, baselineError: error.message }
   }
   // The head of main can have no Tests or Guards run of its own, and a UI release refuses such a commit.
-  const gated = service.repo === "orbit-ui-mobile" && branch === "main"
+  const gated = service.key === "ui" && branch === "main"
   const green = gated ? greenCommit() : null
   if (gated && green === null) return { ...plannedService, branch, headSha: head.sha, baselineError: NO_GREEN_COMMIT }
   const target = green?.commit ?? head
@@ -248,7 +251,7 @@ export async function planRelease(client = githubClient, environment = "producti
     if (service.baselineError || service.name === "android") return service
     return {
       ...service,
-      dispatchCommand: `gh workflow run release.yml --repo ${OWNER}/${service.repo} --ref main -f environment=${environment} -f branch='${branch}' -f sha=${service.plannedSha}`,
+      dispatchCommand: `gh workflow run release.yml --repo ${client.slug(service.key)} --ref main -f environment=${environment} -f branch='${branch}' -f sha=${service.plannedSha}`,
     }
   }) }
 }
