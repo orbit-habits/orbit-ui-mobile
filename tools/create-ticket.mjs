@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs"
 
 import { checkTicket, createTicket, readBoardFor } from "./lib/github.mjs"
+import { ownerStepProblems, ownerStepRefusal } from "./lib/owner-steps.mjs"
 
 const USAGE = `usage: create-ticket.mjs --title <text> --body-file <path|-> --label <name> [options]
 
@@ -16,7 +17,8 @@ const USAGE = `usage: create-ticket.mjs --title <text> --body-file <path|-> --la
   --stops-use                    the ticket stops a person from using the app; the only case that may take --label launch
   --help, -h                     print this usage and exit 0
 
-Runs checkTicket first and refuses a ticket that it refuses, before any write. Validates every label,
+Runs checkTicket and the owner-step check first and refuses a ticket that either one refuses, before any write.
+The owner-step check refuses a ticket that gives the owner a step outside the allowed list of the vault file; write it as a robot step. Validates every label,
 milestone, and blocker before creating the issue. Then adds it to the configured project, sets Status, and writes all blockedBy relations. Prints one JSON object with
 number, url, title, milestone, and status.
 
@@ -68,6 +70,8 @@ try {
   const candidate = { title, body, labels, comments: [] }
   const problems = checkTicket(candidate, await readBoardFor(candidate))
   if (problems.length > 0) fail(1, `create-ticket: the ticket check refuses the ticket:\n- ${problems.join("\n- ")}`)
+  const outside = await ownerStepProblems(`${title}\n${body}`)
+  if (outside.length > 0) fail(1, `create-ticket: ${ownerStepRefusal(outside)}`)
   const created = await createTicket({ title, body, labels, milestone, status, blockedBy, stopsUse })
   console.log(JSON.stringify(created, null, 2))
 } catch (error) {

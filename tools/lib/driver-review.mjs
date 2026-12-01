@@ -8,6 +8,8 @@
  *    `rework` (posts findings for a fix worker) or `owner` (asks the owner with full context when a safety rule gets weaker).
  */
 
+import { allowedLine } from "./owner-steps.mjs"
+
 export const JUDGE_MODEL = "claude-opus-5-5"
 export const GATE_REVIEW_MODEL = "claude-opus-5-5"
 export const JUDGE_TIMEOUT_MS = 5 * 60 * 1000
@@ -19,11 +21,11 @@ export const SAFETY_AREAS = Object.freeze(["merge-bar", "gate", "money", "publis
 export const JUDGE_PROMPT = [
   "You are the Orbit `/questions` judge. Most held reports are not the owner's. Answer or decide them yourself from primary sources, and send to the owner only what is really his.",
   "Apply this filter in order and stop at the first step that settles the report:",
-  "0. Does the open step need the owner's hands (a password, a 2FA code, a payment, a legal identity choice, a physical device in his hands, or a permission only his account can grant)? An item whose step needs none of these is not his.",
+  "0. Does the open step need the owner's hands? His hands are only these steps: {{OWNER_STEPS}}. An item whose step is none of these is not his: a robot does it, or his own Claude session does it (Chrome, the Keychain, the release tools). Never give him a step that a tool can do.",
   "1. Is it already answered in the repository code, contract types, sibling repository, ticket body or comments, DESIGN.md, BRAND.md, FEATURES.md, or vault notes? Read the files and cite the exact file and line or primary https:// link.",
   "2. Is it 'simpler or more correct'? Choose the correct option, always, whatever it costs, and state the cost in one line.",
   "3. Is it an engineering call (naming, module structure, layer ownership, test strategy, allowed parity adapter, splitting work across pull requests under the size cap, or a plain driver `gate` lock that weakens no safety rule)? Decide it now.",
-  "What survives is really the owner's: `product` (product scope or user-visible behavior where two choices are defensible), `money` (pricing, billing or spend), `brand` (copy direction, positioning, design-system rules or visual direction), `legal` (terms, privacy or legal identity), `account` (password, 2FA, device in his hands or account-only permission), or `safety` (loosening a safety rule).",
+  "What survives is really the owner's: `product` (product scope or user-visible behavior where two choices are defensible), `money` (pricing, billing or spend), `brand` (copy direction, positioning, design-system rules or visual direction), `legal` (terms, privacy or legal identity), `account` (one of the steps in the list of step 0), or `safety` (loosening a safety rule).",
   "Reply with one JSON object only and no prose outside JSON:",
   "- When you answer or decide it: {\"disposition\":\"answered\"|\"decided\",\"answer\":\"<clear decision>\",\"source\":\"<exact path:line, note or https:// link>\",\"nextStep\":\"<exact instruction for the worker>\"}",
   "- When it is really the owner's: {\"disposition\":\"owner\",\"category\":\"product\"|\"money\"|\"brand\"|\"legal\"|\"account\"|\"safety\",\"question\":\"<clear question or step for the owner>\",\"recommendation\":\"<your recommended choice>\",\"reason\":\"<why this belongs to the owner and why you recommend this choice>\",\"step\":false}",
@@ -51,12 +53,15 @@ const nonEmpty = (value) => typeof value === "string" && value.trim() !== ""
 const trimText = (value) => String(value ?? "").trim()
 const singleLine = (value) => trimText(value).replace(/\s+/g, " ")
 
+/** The judge prompt with the allowed steps of the vault file (`rules`, from `readOwnerSteps`) in step 0. */
+export const judgePrompt = (rules = null) => JUDGE_PROMPT.replace("{{OWNER_STEPS}}", rules === null ? "the `allowed` list of factory/owner-steps.json in the vault (read it first)" : allowedLine(rules))
+
 /** Arguments for the read-only `/questions` judge call on a fresh context. */
-export const judgeArguments = ({ directories = [] } = {}) => [
+export const judgeArguments = ({ directories = [], rules = null } = {}) => [
   "-p", "--model", JUDGE_MODEL, "--effort", "high", "--tools", "Read,Grep,Glob,WebSearch,WebFetch",
   "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--output-format", "json",
   ...directories.flatMap((directory) => ["--add-dir", directory]),
-  "--system-prompt", JUDGE_PROMPT,
+  "--system-prompt", judgePrompt(rules),
 ]
 
 /** Arguments for the fresh independent `gate` review call. */
@@ -103,7 +108,7 @@ export const extractModelJson = (raw) => {
 }
 
 /** Builds the stdin payload for `judgeReport`. */
-export const judgeInput = ({ ticket, pull = null, report }) => {
+export const judgeInput = ({ ticket, pull = null, report, feedback = [] }) => {
   const comments = (ticket.comments ?? []).slice(-12).map((entry) => `[${entry.createdAt ?? ""}] (${entry.kind ?? "plain"}) ${trimText(entry.body).slice(0, 1200)}`)
   const pullLines = pull === null ? ["Pull request: none"] : [
     `Pull request: #${pull.number} (${pull.headRef ?? ""} @ ${pull.headSha ?? ""})`,
@@ -117,6 +122,7 @@ export const judgeInput = ({ ticket, pull = null, report }) => {
     ...(comments.length > 0 ? [`Recent comments:\n${comments.join("\n---\n")}`] : []),
     ...pullLines,
     `Held report (${report.at ?? ""}):\n${trimText(report.question ?? report.reason)}`,
+    ...(feedback.length > 0 ? [`Your last answer gave the owner these steps, and a robot or his own Claude session can do each one. Answer again: decide the item, or give the exact next step to the worker.\n- ${feedback.join("\n- ")}`] : []),
   ].join("\n\n")
 }
 
