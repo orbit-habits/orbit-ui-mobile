@@ -684,7 +684,7 @@ describe('the Android edit surface behind orbit_guided_flows', () => {
   const saveAction = (tree: Tree) => tree.hosts().find((node) => node.props.testID === 'button-primary-sm' && node.props.accessibilityState !== undefined)
   const alerts = (tree: Tree) => tree.hosts().filter((node) => node.props.accessibilityRole === 'alert')
 
-  it('shows a skeleton for each summary row while the stored details load, with no spinner and the save waiting on its label', async () => {
+  it('shows one card skeleton and one link skeleton while the stored details load, with no spinner and the save waiting on its label', async () => {
     state.detailPending = true
     state.detailFetching = true
     const tree = mountEdit()
@@ -693,7 +693,9 @@ describe('the Android edit surface behind orbit_guided_flows', () => {
     const skeleton = summarySkeleton(tree)
     expect(skeleton?.props.accessibilityState).toMatchObject({ busy: true })
     expect(skeleton?.props.accessibilityLabel).toBe(ptBR.common.loading)
-    expect(tree.hosts().filter((node) => node.props.testID === 'skeleton-unit-fill').length).toBeGreaterThan(1)
+    expect(tree.hosts().filter((node) => node.props.testID === 'summary-skeleton-card')).toHaveLength(1)
+    expect(tree.hosts().filter((node) => node.props.testID === 'summary-skeleton-link')).toHaveLength(1)
+    expect(tree.hosts().filter((node) => node.props.testID === 'skeleton-unit-fill')).toHaveLength(2)
     expect(control(tree, /^Hora,/)).toBeUndefined()
     expect(control(tree, ptBR.habits.flow.more)).toBeUndefined()
     expect(tree.hosts().some((node) => node.type === 'ActivityIndicator')).toBe(false)

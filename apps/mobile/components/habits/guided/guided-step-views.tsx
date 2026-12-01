@@ -227,13 +227,12 @@ function useSummaryValues(formHelpers: HabitFormHelpers) {
   return describeHabitFlowSummary({ ...formHelpers.form.watch(), isGeneral: formHelpers.isGeneral }, { translate: (key, values) => t(key, values), locale: i18n.language, displayTime })
 }
 
-const SUMMARY_SKELETON_ROWS = ['title', 'type', 'when', 'time', 'reminder', 'more'] as const
-
-function SummarySkeleton() {
+function SummaryCardSkeleton() {
   const { t } = useTranslation()
   return (
     <View accessible accessibilityRole="progressbar" accessibilityState={{ busy: true }} accessibilityLabel={t('common.loading')} testID="summary-skeleton" style={styles.group}>
-      {SUMMARY_SKELETON_ROWS.map((row) => <View key={row} style={styles.skeletonRow}><Skeleton variant="fill" grouped /></View>)}
+      <View testID="summary-skeleton-card" style={styles.skeletonCard}><Skeleton variant="fill" grouped /></View>
+      <View testID="summary-skeleton-link" style={styles.skeletonLink}><Skeleton variant="fill" grouped /></View>
     </View>
   )
 }
@@ -263,7 +262,7 @@ export function useSummaryView({ flow, formHelpers, props }: Readonly<ViewInput 
   const tokens = useTokens()
   const fromConversation = props.fromConversation ? t('habits.form.fromConversation') : t('habits.flow.confirm.line')
   const detailsReady = !props.detailsLoading && !props.detailsError
-  const waiting = props.detailsLoading ? <SummarySkeleton /> : props.detailsError ? <InlineLoadError message={props.detailsError.message} onRetry={props.detailsError.onRetry} /> : null
+  const waiting = props.detailsLoading ? <SummaryCardSkeleton /> : props.detailsError ? <InlineLoadError message={props.detailsError.message} onRetry={props.detailsError.onRetry} /> : null
   return {
     question: t('habits.flow.confirm.question'),
     line: flow.offline ? t('habits.flow.orbit.offline') : fromConversation,
@@ -279,6 +278,7 @@ export function useSummaryView({ flow, formHelpers, props }: Readonly<ViewInput 
 
 const styles = StyleSheet.create({
   group: { gap: 12 },
-  skeletonRow: { height: 48, borderRadius: 12, overflow: 'hidden' },
+  skeletonCard: { height: 224, width: '100%', borderRadius: 20, overflow: 'hidden' },
+  skeletonLink: { height: 48, width: 160, alignSelf: 'center', borderRadius: 12, overflow: 'hidden' },
   error: { fontFamily: 'Geist_400Regular', fontSize: 14 },
 })

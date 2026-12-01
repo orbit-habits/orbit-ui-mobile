@@ -219,13 +219,12 @@ function useSummaryValues(formHelpers: HabitFormHelpers) {
   return describeHabitFlowSummary({ ...formHelpers.form.watch(), isGeneral: formHelpers.isGeneral }, { translate: (key, values) => t(key, values), locale, displayTime })
 }
 
-const SUMMARY_SKELETON_ROWS = ['title', 'type', 'when', 'time', 'reminder', 'more'] as const
-
-function SummarySkeleton() {
+function SummaryCardSkeleton() {
   const t = useTranslations()
   return (
     <div role="progressbar" aria-busy="true" aria-label={t('common.loading')} data-summary-skeleton="" className="flex flex-col gap-3">
-      {SUMMARY_SKELETON_ROWS.map((row) => <div key={row} className="h-12 overflow-hidden rounded-[12px]"><Skeleton variant="fill" grouped /></div>)}
+      <div data-summary-skeleton-card="" className="h-[224px] w-full overflow-hidden rounded-[20px]"><Skeleton variant="fill" grouped /></div>
+      <div data-summary-skeleton-link="" className="h-12 w-40 self-center overflow-hidden rounded-[12px]"><Skeleton variant="fill" grouped /></div>
     </div>
   )
 }
@@ -252,7 +251,7 @@ export function useSummaryView({ flow, formHelpers, props }: Readonly<ViewInput 
   const t = useTranslations()
   const fromConversation = props.fromConversation ? t('habits.form.fromConversation') : t('habits.flow.confirm.line')
   const detailsReady = !props.detailsLoading && !props.detailsError
-  const waiting = props.detailsLoading ? <SummarySkeleton /> : props.detailsError ? <InlineLoadError message={props.detailsError.message} onRetry={props.detailsError.onRetry} /> : null
+  const waiting = props.detailsLoading ? <SummaryCardSkeleton /> : props.detailsError ? <InlineLoadError message={props.detailsError.message} onRetry={props.detailsError.onRetry} /> : null
   return {
     question: t('habits.flow.confirm.question'),
     line: flow.offline ? t('habits.flow.orbit.offline') : fromConversation,
