@@ -84,6 +84,14 @@ function CreateBoundaryNotice({ boundary, onUpgrade }: Readonly<{ boundary: 'hab
   )
 }
 
+function RecoveryNotice({ message }: Readonly<{ message?: string }>) {
+  const { t } = useTranslation()
+  const { currentScheme, currentTheme } = useAppTheme()
+  const tokens = createTokensV2(currentScheme, currentTheme)
+  if (!message) return null
+  return <Text style={{ color: tokens.fg2 }}>{message} {t('common.syncOrphanedDetail')}</Text>
+}
+
 function createSubHabitEntry(value = ''): SubHabitEntry {
   subHabitCounter += 1
   return { id: `sub-${subHabitCounter}-${Date.now()}`, value }
@@ -715,7 +723,7 @@ export function CreateHabitModal({
         fromConversation={fromConversation}
         pending={isPending}
         saveError={saveError}
-        notice={<CreateBoundaryNotice boundary={createBoundary} onUpgrade={navigateToUpgrade} />}
+        notice={<><RecoveryNotice message={recoveryMessage} /><CreateBoundaryNotice boundary={createBoundary} onUpgrade={navigateToUpgrade} /></>}
         createLabel={createLabel}
         onSubmit={(completion) => void runSubmission((startRequest) => submitCreate(startRequest, completion))}
         onClose={dismissGuard.requestDismiss}

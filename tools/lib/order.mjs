@@ -14,7 +14,19 @@ const PART_LIKE = /^#{0,6}\s*(?:#\d+\s+)?\**\s*Parte?\s+\d+\s*(?:$|[/:.,;\u2013\
 
 const BRIEF_LIMIT_BYTES = 6000
 /** The size rule of every order that changes code. `worker-size-hook.mjs` enforces it. */
-export const SIZE_LINE = "Keep the pull request at or under 400 changed lines and 30 files (aim for 200), counted by tools/lib/diff-size.mjs. A hook stops new files at 300 lines and every change at 400."
+export const SIZE_LINE = "Keep the pull request at or under 400 changed lines and 30 files (aim for 200), counted by tools/lib/diff-size.mjs. A hook stops new files at 300 lines and every change at 400. When the work does not fit, ship what fits under the cap in this pull request and name the rest in the `Remaining:` line for a follow-up pull request that tracks the same ticket. Never ask about the cap."
+
+/** A question of a worker that asks about the size cap: the line cap, the file cap or a split into more pull requests. */
+const SIZE_CAP_QUESTION = /\b(?:\d+[- ])?(?:size|line|file|diff)s?[- ](?:cap|limit)\b|\bsplit(?:ting)?\b[^.?!]*\b(?:PRs?|pull requests?|follow-ups?)\b|\b(?:PRs?|pull requests?|follow-ups?)\b[^.?!]*\bsplit(?:ting)?\b/i
+export const isSizeCapQuestion = (question) => SIZE_CAP_QUESTION.test(String(question ?? ""))
+
+/** The decision that the driver records for a size cap question. It matches the answer of the owner and the rule of `SIZE_LINE`. */
+export const SIZE_CAP_DECISION = Object.freeze({
+  disposition: "decided",
+  answer: "Split. Ship what fits under the size cap in this pull request and leave the rest for a follow-up pull request that tracks the same ticket. Name that rest in the `Remaining:` line. Never ask about the cap.",
+  source: "SIZE_LINE of tools/lib/order.mjs",
+  nextStep: "Continue the ticket: ship the part that fits and name the rest in `Remaining:`.",
+})
 const LOG_LINES_PER_CHECK = 60
 /** The section of earlier launches stays under this size. The oldest launch goes first. */
 export const EARLIER_LAUNCHES_LIMIT_BYTES = 16000

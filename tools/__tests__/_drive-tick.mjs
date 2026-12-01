@@ -5529,6 +5529,30 @@ const judgeAndGateReviewCases = async () => {
     answerable.launched.length,
   ], [0, false, true, true, true, 2])
 
+  // 1a2. A worker NEEDS_DECISION about the size cap never reaches the judge or the owner: the driver records the split answer and the ticket goes on.
+  const capQuestion = "The remaining review class needs 34 files, over the 30-file cap. Do you allow 34 files in PR 2788, or ship the 6 files as a follow-up PR after it merges?"
+  const cappedTickets = [ticket(8, { title: "Finish the review class", body: "Fix the review class." })]
+  const capScene = scenario({
+    tickets: cappedTickets,
+    limit: { exitCode: 0, result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: capQuestion } },
+    judgeReport: { disposition: "owner", category: "product", question: "Never asked.", recommendation: "None.", reason: "None.", step: false },
+  })
+  keepWrites(capScene, cappedTickets)
+  await capScene.run()
+  await capScene.run()
+  const capComments = commentsOf(capScene.calls, 8)
+  same("drive: a size cap NEEDS_DECISION is answered with the split, never reaches the judge or Ecliptic and leaves needs:owner off", [
+    only(capScene.calls, "judgeReport").length,
+    requests(capScene).length,
+    only(capScene.calls, "notify").length,
+    cappedTickets[0].labels.includes("needs:owner"),
+    cappedTickets[0].body.includes("## Owner decisions\n- 2026-11-19: Decided by judge: Split. Ship what fits under the size cap in this pull request and leave the rest for a follow-up pull request that tracks the same ticket."),
+    capComments.some((text) => text.startsWith(marked("needs-owner", "")) && text.includes(`NEEDS_DECISION: ${capQuestion}`)),
+    capComments.some((text) => text.startsWith("<!-- orbit-decision -->\nDisposition: decided")),
+    capComments.some((text) => text.startsWith(marked("owner-answer", "")) && text.includes("Decided by judge: Split.")),
+    capScene.launched.length,
+  ], [0, 0, 0, false, true, true, true, true, 2])
+
   // 1b. A pre-existing held ticket in settleQuestions that the judge decides removes needs:owner and creates no Ecliptic decision.
   const heldTickets = [ticket(8, {
     title: "Split oversized refactor",

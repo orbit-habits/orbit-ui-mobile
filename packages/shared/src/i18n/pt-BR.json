@@ -590,9 +590,9 @@
         "when": "Quando",
         "time": "Hora",
         "reminder": "Lembrete",
-        "type": "Tarefa ou hábito",
+        "type": "Tipo",
         "emoji": "Emoji",
-        "title": "O que fazer",
+        "title": "Nome",
         "duration": "Duração",
         "until": "até {time}",
         "noDuration": "sem duração"
@@ -618,7 +618,7 @@
         "scheduled": "Horário fixo",
         "repeat": "Várias vezes"
       },
-      "more": "Mais algum ajuste?",
+      "more": "Mais opções",
       "progress": "Passo {position} de {total}",
       "back": "Voltar",
       "close": "Fechar",
