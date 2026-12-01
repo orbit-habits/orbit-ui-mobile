@@ -21,7 +21,7 @@ let client: QueryClient | undefined
 beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); vi.useFakeTimers(); vi.setSystemTime(new Date(`${date}T12:00:00Z`)) })
 afterEach(async () => { await act(() => tree?.unmount()); tree = undefined; client?.clear(); onlineManager.setOnline(true); vi.useRealTimers(); vi.unstubAllGlobals() })
 
-async function mountDrillQueue(partialList = false) {
+async function mountDrillQueue(partialList = false, stale = true) {
   const initial: HabitDetail = {
     ...makeEnrichedHabitDetail(), id: 'parent', frequencyUnit: null, isGeneral: true, isBadHabit: true,
     children: ['first', 'second'].map(id => ({
@@ -64,6 +64,7 @@ async function mountDrillQueue(partialList = false) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   await act(() => { tree = create(<QueryClientProvider client={client!}><Probe /></QueryClientProvider>) })
   await act(() => drill.drillInto('parent'))
+  if (stale) await act(refetch)
   return {
     current: () => queue, drill: () => drill, log, refetch,
     failDetail: async () => {
@@ -96,7 +97,7 @@ async function mountDrillQueue(partialList = false) {
 it.each(['direct', 'callback', 'bulk'] as const)('waits for drill-only settlement inventory after a %s slip', async path => {
   const queue = await mountDrillQueue()
   await queue.resolve(path)
-  expect(vi.mocked(fetchJson)).toHaveBeenCalledTimes(2)
+  expect(vi.mocked(fetchJson)).toHaveBeenCalledTimes(path === 'direct' ? 3 : 2)
   expect(queue.drill().settlementHabitsById.get('parent')?.isCompleted).toBe(false)
   expect(queue.current().parentPrompt).toBeNull()
   expect(queue.log.mock.calls.map(([input]) => input.habitId)).toEqual(path === 'direct' ? ['second'] : [])
@@ -113,22 +114,16 @@ it.each(([false, true] as const).flatMap(offline => (['direct', 'callback', 'bul
   expect(queue.log.mock.calls.map(([input]) => input.habitId)).toEqual(path === 'direct' ? ['second'] : [])
   if (offline) onlineManager.setOnline(false)
   await queue.failDetail()
-  if (path === 'bulk') {
-    expect(queue.current().parentPrompt).toBeNull()
-    expect(queue.log).toHaveBeenCalledWith({ habitId: 'parent', date, intent: 'log' })
-  } else expect(queue.current().parentPrompt).toMatchObject({ habit: { id: 'parent' }, mode: 'log' })
+  expect(queue.current().parentPrompt).toMatchObject({ habit: { id: 'parent' }, mode: 'log' })
 })
 
 it.each(['direct', 'callback', 'bulk'] as const)('continues %s settlement offline without waiting for drill details', async path => {
-  const queue = await mountDrillQueue(true)
+  const queue = await mountDrillQueue(true, false)
   onlineManager.setOnline(false)
   await queue.resolve(path)
-  expect(queue.refetch).not.toHaveBeenCalled()
+  expect(queue.refetch).toHaveBeenCalledTimes(path === 'direct' ? 1 : 0)
   expect(fetchJson).toHaveBeenCalledOnce()
-  if (path === 'bulk') {
-    expect(queue.current().parentPrompt).toBeNull()
-    expect(queue.log).toHaveBeenCalledWith({ habitId: 'parent', date, intent: 'log' })
-  } else expect(queue.current().parentPrompt).toMatchObject({ habit: { id: 'parent' }, mode: 'log' })
+  expect(queue.current().parentPrompt).toMatchObject({ habit: { id: 'parent' }, mode: 'log' })
 })
 
 it.each(['direct', 'callback', 'bulk'] as const)('continues %s settlement when fresh drill details leave the parent open', async path => {
@@ -137,10 +132,7 @@ it.each(['direct', 'callback', 'bulk'] as const)('continues %s settlement when f
   expect(queue.current().parentPrompt).toBeNull()
   expect(queue.log.mock.calls.map(([input]) => input.habitId)).toEqual(path === 'direct' ? ['second'] : [])
   await queue.finishDetail(false)
-  if (path === 'bulk') {
-    expect(queue.current().parentPrompt).toBeNull()
-    expect(queue.log).toHaveBeenCalledWith({ habitId: 'parent', date, intent: 'log' })
-  } else expect(queue.current().parentPrompt).toMatchObject({ habit: { id: 'parent' }, mode: 'log' })
+  expect(queue.current().parentPrompt).toMatchObject({ habit: { id: 'parent' }, mode: 'log' })
 })
 
 it.each(([false, true] as const).flatMap(parentCompleted =>
@@ -158,9 +150,9 @@ it.each(([false, true] as const).flatMap(parentCompleted =>
   if (reentry === 'finished') await act(() => queue.drill().drillInto('parent'))
   expect(queue.drill().currentParentId).toBe('parent')
   expect(queue.drill().settlementHabitsById.get('parent')?.isCompleted).toBe(parentCompleted)
-  if (path === 'bulk' || parentCompleted) expect(queue.current().parentPrompt).toBeNull()
+  if (parentCompleted) expect(queue.current().parentPrompt).toBeNull()
   else expect(queue.current().parentPrompt).toMatchObject({ habit: { id: 'parent' }, mode: 'log' })
-  expect(queue.log.mock.calls.filter(([input]) => input.habitId === 'parent')).toHaveLength(path === 'bulk' && !parentCompleted ? 1 : 0)
+  expect(queue.log.mock.calls.filter(([input]) => input.habitId === 'parent')).toHaveLength(0)
 })
 
 it.each(([false, true] as const).flatMap(offline =>
@@ -173,10 +165,7 @@ it.each(([false, true] as const).flatMap(offline =>
   expect(queue.current().parentPrompt).toBeNull()
   if (offline) onlineManager.setOnline(false)
   await queue.failDetail()
-  if (path === 'bulk') {
-    expect(queue.current().parentPrompt).toBeNull()
-    expect(queue.log).toHaveBeenCalledWith({ habitId: 'parent', date, intent: 'log' })
-  } else expect(queue.current().parentPrompt).toMatchObject({ habit: { id: 'parent' }, mode: 'log' })
+  expect(queue.current().parentPrompt).toMatchObject({ habit: { id: 'parent' }, mode: 'log' })
 })
 
 it.each(['direct', 'callback', 'bulk'] as const)('keeps newer settlement after Back when an older %s refresh finishes', async path => {
@@ -203,8 +192,7 @@ it.each(['direct', 'callback', 'bulk'] as const)('refreshes retained %s settleme
   expect(queue.drill().currentParent?.id).toBe('other')
   expect(queue.drill().drillError).toBe('')
   expect(queue.drill().drillLoading).toBe(false)
-  if (path === 'bulk') expect(queue.log).toHaveBeenCalledWith({ habitId: 'parent', date, intent: 'log' })
-  else expect(queue.current().parentPrompt).toMatchObject({ habit: { id: 'parent' }, mode: 'log' })
+  expect(queue.current().parentPrompt).toMatchObject({ habit: { id: 'parent' }, mode: 'log' })
 })
 
 it('discards a pending settlement refresh when the drill inventory is reset', async () => {
