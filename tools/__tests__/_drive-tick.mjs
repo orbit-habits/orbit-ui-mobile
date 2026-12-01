@@ -847,6 +847,12 @@ const worktreeOccupantCases = async () => {
   await occupied.run()
   same("drive: a process in the worktree of an order starts no worker and writes no launch comment", [occupied.launched.length, only(occupied.calls, "comment").length, only(occupied.calls, "git").some((entry) => entry.join(" ").includes("worktree add"))], [0, 0, false])
   T("drive: the wait names the worktree and the pid", occupied.messages.some((line) => line.includes("another process holds the worktree") && line.includes("4242")))
+  const occupiedLines = (await scenario({ tickets: [ticket(7)], occupants: [4242] }).run()).lines
+  T("drive: the ticket line of an order that its start refused names the reason, never admit", occupiedLines.some((line) => line.startsWith(`ticket ${REPOSITORY}#7: wait: another process holds the worktree`) && line.includes("4242")))
+  // A ticket with parts that its own open pull request holds says so, and a full set of slots never takes the blame for it.
+  const holding = scenario({ tickets: [ticket(6), ticket(7, { comments: [partComment(1, 2), partComment(2, 2)] })], reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [pull(30, { draft: true, headRef: "chore/ticket-7-part-1" })] } })
+  const holdingLines = (await holding.run()).lines
+  same("drive: a ticket that its own open pull request holds waits on that pull request while the slots are full", [6, 7].map((number) => holdingLines.find((line) => line.startsWith(`ticket ${REPOSITORY}#${number}:`))), [`ticket ${REPOSITORY}#6: admit build on chore/ticket-6`, `ticket ${REPOSITORY}#7: wait: an open pull request tracks it`])
   const free = scenario({ tickets: [ticket(7)] })
   await free.run()
   same("drive: a worktree with no other process gets the worker", [free.launched.length, only(free.calls, "occupants").length], [1, 1])
@@ -2594,39 +2600,65 @@ const planSpeedCases = async () => {
   // The pace line names the seconds that the tick took.
   same("drive: the pace line ends with the seconds of the tick", many.messages.filter((line) => line.includes(" pace ")).map((line) => /; tick (\d+)s\)$/.exec(line)?.[1]), ["12"])
 
-  // The plan is slow: the free slot takes an admitted build order before the plan ends, and a fix order takes the next free slot after it.
+  // The plan is slow and the first ticket in rank order has an open pull request: the driver cannot tell yet whether that pull request needs a worker, so no ticket below it takes a slot before the plan ends.
   const slow = scenario({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0.35, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
   slow.env.planWindowMs = 20
   const release = holdPlan(slow)
   const running = slow.run()
-  const early = await until(() => slow.launched.length === 1)
+  const early = await until(() => slow.messages.some((line) => line.includes("early-launch")))
+  await new Promise((resolve) => setTimeout(resolve, 100))
   const launchedBeforePlan = launchesIn(slow)
   release()
   const result = await running
-  same("drive: a free slot starts an admitted build order while the pull request plan still runs", [early, launchedBeforePlan], [true, ["8 build"]])
-  same("drive: the fix order of the pull request takes the next free slot when the plan ends", [launchesIn(slow), slow.messages.some((line) => line.includes("early-launch"))], [["8 build", "7 ci-fix"], true])
-  T("drive: the tick lines keep the decision of the early admission", result.lines.some((line) => line.startsWith(`ticket ${REPOSITORY}#8: admit build`)))
+  same("drive: a free slot starts no build order of a ticket below an open pull request while the plan still runs", [early, launchedBeforePlan], [true, []])
+  same("drive: the fix order of the higher ticket takes the first free slot when the plan ends, and the build order of the ticket below it the next one", launchesIn(slow), ["7 ci-fix", "8 build"])
+  T("drive: the tick lines keep the decision of the build order of the ticket below the open pull request", result.lines.some((line) => line.startsWith(`ticket ${REPOSITORY}#8: admit build`)))
 
-  // Every free slot takes a build order early, not only the first one.
-  const wideSlots = scenario({ tickets: [ticket(7), ticket(8), ticket(9)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
+  // A ticket above every open pull request still takes a free slot early, and each ticket below it waits for the plan.
+  const wideSlots = scenario({ tickets: [ticket(6), ticket(7), ticket(8), ticket(9)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
   wideSlots.env.planWindowMs = 20
   const releaseWide = holdPlan(wideSlots)
   const wideRunning = wideSlots.run()
-  await until(() => wideSlots.launched.length === 2)
+  await until(() => wideSlots.launched.length === 1)
+  await new Promise((resolve) => setTimeout(resolve, 100))
   const wideBeforePlan = launchesIn(wideSlots)
   releaseWide()
   await wideRunning
-  same("drive: every free slot takes an admitted build order while the plan still runs", [wideBeforePlan, launchesIn(wideSlots)], [["8 build", "9 build"], ["8 build", "9 build", "7 ci-fix"]])
+  same("drive: a free slot takes the build order of a ticket above every open pull request while the plan still runs, and no other", [wideBeforePlan, launchesIn(wideSlots)], [["6 build"], ["6 build", "7 ci-fix", "8 build"]])
 
   // A slot that stays free after the plan never takes the ticket of an early launch again.
-  const spare = scenario({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
+  const spare = scenario({ tickets: [ticket(6), ticket(7)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
   spare.env.planWindowMs = 20
   const releaseSpare = holdPlan(spare)
   const spareRunning = spare.run()
   await until(() => spare.launched.length === 1)
   releaseSpare()
   await spareRunning
-  same("drive: the admission after the plan starts no second worker for the ticket of an early launch", launchesIn(spare), ["8 build", "7 ci-fix"])
+  same("drive: the admission after the plan starts no second worker for the ticket of an early launch", launchesIn(spare), ["6 build", "7 ci-fix"])
+
+  // A pull request that never gets a fix order (draft, no Tracks line, parked or blocked ticket) holds no early launch back.
+  const quiet = scenario({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0.35, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, pulls: { ui: [pull(30, { draft: true })] } })
+  quiet.env.planWindowMs = 20
+  const releaseQuiet = holdPlan(quiet)
+  const quietRunning = quiet.run()
+  await until(() => quiet.launched.length === 1)
+  const quietBeforePlan = launchesIn(quiet)
+  releaseQuiet()
+  await quietRunning
+  same("drive: the draft pull request of a higher ticket holds no early launch back", quietBeforePlan, ["8 build"])
+
+  // The ticket of a priority:first label ranks above a lower ticket whose pull request needs a fix: the one free slot is the build order of the first, the fix order waits.
+  const priorityOne = { labels: ["repo:ui", "Improvement", "launch", "priority:first"] }
+  const rankedSlot = scenario({ tickets: [ticket(7), ticket(8, priorityOne)], reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
+  await rankedSlot.run()
+  same("drive: with one free slot a build order of a priority:first ticket goes before the fix order of a lower ticket", launchesIn(rankedSlot), ["8 build"])
+  const lowerFirst = scenario({ tickets: [ticket(7), ticket(8, priorityOne)], reading: { utilization: 0.35, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
+  await lowerFirst.run()
+  same("drive: with two free slots the build order of the higher ticket goes before the fix order of the lower ticket", launchesIn(lowerFirst), ["8 build", "7 ci-fix"])
+  // Two fix orders start in the rank order of their tickets, not in the order of their pull request numbers.
+  const fixRanked = scenario({ tickets: [ticket(7), ticket(8, priorityOne)], reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30), failing(31, { tracks: 8, headRef: "chore/ticket-8-31" })] }, ...FAILED_LOG })
+  await fixRanked.run()
+  same("drive: with one free slot the fix order of the higher ticket goes before the fix order of a lower pull request number", launchesIn(fixRanked), ["8 ci-fix"])
 
   // The ticket of an early launch stays open, so the admission after the plan still holds a runs-last ticket for it.
   const lastOne = scenario({ tickets: [ticket(7), ticket(9, { labels: ["repo:ui", "Bug", "runs-last:board"] })], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, pulls: { ui: [pull(30, { tracks: null })] } })
@@ -2655,22 +2687,22 @@ const planSpeedCases = async () => {
   same("drive: the default wait for a slow plan is one timer of at most 2 minutes, then the free slot starts a worker", [waits.length, waits.every((ms) => ms <= 2 * MINUTE), beforeDefaultPlan], [1, true, ["8 build"]])
 
   // The hold is read again before each early launch: a limit that the plan finds between two launches stops the second one.
-  const between = scenario({ tickets: [ticket(7), ticket(8), ticket(9)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun(77, 30)], routes: [["--log-failed", LIMIT_LOG]] })
+  const between = scenario({ tickets: [ticket(7), ticket(8), ticket(9)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, pulls: { ui: [pull(30, { reviews: [], tracks: 9, headRef: "chore/ticket-9-30" })] }, runs: [failedRun(77, 30)], routes: [["--log-failed", LIMIT_LOG]] })
   between.env.planWindowMs = 20
   const releaseBetween = holdPlan(between)
   const write = between.env.github.comment
   between.env.github.comment = async (key, number, body) => {
     await write(key, number, body)
-    if (key !== "tickets" || number !== 8) return
+    if (key !== "tickets" || number !== 7) return
     releaseBetween()
     await until(() => only(between.calls, "createTicket").length === 1)
   }
   await between.run()
-  same("drive: a limit that the plan finds during an early launch stops the next early launch", [only(between.calls, "createTicket").length, launchesIn(between)], [1, ["8 build"]])
+  same("drive: a limit that the plan finds during an early launch stops the next early launch", [only(between.calls, "createTicket").length, launchesIn(between)], [1, ["7 build"]])
 
   // An early admission that fails never ends the tick before its plan, so the next tick cannot act on the same pull request again.
   let failedReads = 0
-  const unrequested = pull(30, { reviews: [], comments: [comment("ticket", "T")] })
+  const unrequested = pull(30, { reviews: [], comments: [comment("ticket", "T")], tracks: 8, headRef: "chore/ticket-8-30" })
   const failedEarly = scenario({ tickets: [ticket(7), ticket(8)], pulls: { ui: [unrequested] }, routes: [["--state merged", () => { if (++failedReads === 1) throw new Error("gh failed"); return "[]" }]] })
   failedEarly.env.planWindowMs = 20
   const releaseFailed = holdPlan(failedEarly)
@@ -3969,18 +4001,18 @@ const twoAccountCases = async () => {
   await pullfrogLimitedQuestions.run()
   await pullfrogLimitedQuestions.mem.questions
   same("drive: with two accounts a Pullfrog usage limit that a plan found starts no questions run on the main account", [questionRuns(pullfrogLimitedQuestions).length, questionLines(pullfrogLimitedQuestions), startedFile(pullfrogLimitedQuestions)], [0, ["questions wait (a Pullfrog limit stops the main account: ticket#8)"], null])
-  // The early admission chooses 8 to 11, and the limit that the plan finds stops the early launch before it starts one. Those tickets go back to the late admission.
-  const unreached = scenario({ tickets: [7, 8, 9, 10, 11, 12, 13, 14].map((number) => ticket(number)), pulls: { ui: [pull(30, { reviews: [], tracks: 7, headRef: "chore/ticket-7-30" })] }, runs: [{ ...failedRun, displayTitle: `Respond to mention on #${30} [abc]` }], routes: [["--log-failed", limitLine], ["--state merged", async () => { releaseUnreached(); await until(() => logReads(unreached).length > 0); await new Promise((resolve) => setTimeout(resolve, 20)); return "[]" }]], reading: below, workerAuth: WORKER_AUTH, workerReading: below })
+  // The early admission chooses 7 to 10, and the limit that the plan finds stops the early launch before it starts one. Those tickets go back to the late admission.
+  const unreached = scenario({ tickets: [7, 8, 9, 10, 11, 12, 13, 14].map((number) => ticket(number)), pulls: { ui: [pull(30, { reviews: [], tracks: 14, headRef: "chore/ticket-14-30" })] }, runs: [{ ...failedRun, displayTitle: `Respond to mention on #${30} [abc]` }], routes: [["--log-failed", limitLine], ["--state merged", async () => { releaseUnreached(); await until(() => logReads(unreached).length > 0); await new Promise((resolve) => setTimeout(resolve, 20)); return "[]" }]], reading: below, workerAuth: WORKER_AUTH, workerReading: below })
   unreached.env.planWindowMs = 20
   const releaseUnreached = holdPlan(unreached)
   const unreachedResult = await unreached.run()
-  same("drive: an early order that never starts goes back to the late admission, so the ticket below it takes no free slot", [launchesIn(unreached), unreached.messages.some((line) => line.includes("early-launch"))], [["8 build", "9 build"], true])
+  same("drive: an early order that never starts goes back to the late admission, so the ticket below it takes no free slot", [launchesIn(unreached), unreached.messages.some((line) => line.includes("early-launch"))], [["7 build", "8 build"], true])
   const lineOf = (number) => unreachedResult.lines.find((line) => line.startsWith(`ticket ${REPOSITORY}#${number}:`))
-  same("drive: the tick lines name no admit for a ticket whose early order never started", [10, 11].map(lineOf), [10, 11].map((number) => `ticket ${REPOSITORY}#${number}: wait: a Pullfrog limit stops the main account`))
+  same("drive: the tick lines name no admit for a ticket whose early order never started", [9, 10].map(lineOf), [9, 10].map((number) => `ticket ${REPOSITORY}#${number}: wait: a Pullfrog limit stops the main account`))
   // The plan finds the limit while an early start prepares its worktree. A start on the main account launches no worker and takes its launch back.
   const limitMidStart = async (numbers, midNumber) => {
-    const tickets = numbers.map((number) => ticket(number))
-    const scene = scenario({ tickets, pulls: { ui: [pull(30, { reviews: [], tracks: 7, headRef: "chore/ticket-7-30" })] }, runs: [failedRun], routes: [["--log-failed", limitLine]], reading: below, workerAuth: WORKER_AUTH, workerReading: below })
+    const tickets = [...numbers, 99].map((number) => ticket(number))
+    const scene = scenario({ tickets, pulls: { ui: [pull(30, { reviews: [], tracks: 99, headRef: "chore/ticket-99-30" })] }, runs: [failedRun], routes: [["--log-failed", limitLine]], reading: below, workerAuth: WORKER_AUTH, workerReading: below })
     keepWrites(scene, tickets)
     scene.env.planWindowMs = 20
     const release = holdPlan(scene)
@@ -3993,10 +4025,10 @@ const twoAccountCases = async () => {
     const midTicket = tickets.find((entry) => entry.number === midNumber)
     return { scene, midTicket, midLine: lines.find((line) => line.startsWith(`ticket ${REPOSITORY}#${midNumber}:`)) }
   }
-  const midStop = await limitMidStart([7, 8, 9, 10, 11], 11)
+  const midStop = await limitMidStart([7, 8, 9, 10], 10)
   same("drive: a Pullfrog limit that arrives while a start on the main account prepares its worktree launches no worker on that account", [midStop.scene.launched.map(accountOfLaunch), midStop.midLine], [[WORKER_DIRECTORY, null, WORKER_DIRECTORY], `ticket ${REPOSITORY}#${midStop.midTicket.number}: wait: a Pullfrog limit stops the main account`])
-  same("drive: the start that a limit stops is refunded, so it counts toward no cap and leaves no launch record", [midStop.midTicket.comments.map((entry) => entry.kind), launchesOf(midStop.midTicket).length, existsSync(join(midStop.scene.env.stateDir, "chore-ticket-11.launch.json"))], [["launch", "launch-refund"], 0, false])
-  const midWorker = await limitMidStart([7, 8], 8)
+  same("drive: the start that a limit stops is refunded, so it counts toward no cap and leaves no launch record", [midStop.midTicket.comments.map((entry) => entry.kind), launchesOf(midStop.midTicket).length, existsSync(join(midStop.scene.env.stateDir, "chore-ticket-10.launch.json"))], [["launch", "launch-refund"], 0, false])
+  const midWorker = await limitMidStart([7], 7)
   same("drive: a limit that arrives while a start on the worker account prepares its worktree leaves that worker to start", [midWorker.scene.launched.map(accountOfLaunch), launchesOf(midWorker.midTicket).length], [[WORKER_DIRECTORY], 1])
 
   const oldPause = ticket(50, { title: "Driver paused: a worker stopped at a usage limit or a sign-in failure", labels: [OWNER_LABEL], repoKey: null, body: `A worker stopped.\n\nAccount: ${ACCOUNT.key}` })
