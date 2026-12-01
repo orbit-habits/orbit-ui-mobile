@@ -16,7 +16,7 @@ export function OptionGroup({ label, children }: Readonly<{ label: string; child
   return (
     <div data-option-block="" className="flex w-full flex-col gap-2">
       <OptionReasonContext value={report}>
-        <fieldset aria-label={label} data-option-group="" className="m-0 grid w-full min-w-0 grid-cols-2 gap-3 border-0 p-0">{children}</fieldset>
+        <fieldset aria-label={label} data-option-group="" className="m-0 grid w-full min-w-0 grid-cols-1 lg:grid-cols-2 gap-3 border-0 p-0">{children}</fieldset>
       </OptionReasonContext>
       {shown.map((reason) => <p key={reason} data-option-reason="" className="text-center text-xs text-[var(--fg-3)]">{reason}</p>)}
     </div>

@@ -14,7 +14,7 @@ import { HabitBlockRow } from './habit-block-row'
 import { IconButton } from '@/components/ui/icon-button'
 import { Proposed } from '@/components/ui/proposed'
 import { Input } from '@/components/ui/input'
-import { OptionCard, optionGridStyle } from '@/components/ui/option-card'
+import { OptionCard, useOptionGridStyle } from '@/components/ui/option-card'
 import { useFlag } from '@/hooks/use-flag'
 import { Check, Lock, ArrowUp } from '@/components/ui/icons'
 
@@ -38,7 +38,8 @@ function AnswerOptions({ view, controller }: Pick<AnswerContentProps, 'view' | '
 }
 
 function AnswerQuickOptions({ view, controller }: Pick<AnswerContentProps, 'view' | 'controller'>) {
-  return <View role="group" accessibilityLabel={view.title} style={optionGridStyle}>
+  const optionGrid = useOptionGridStyle()
+  return <View role="group" accessibilityLabel={view.title} style={optionGrid}>
     {view.options.map(option => <OptionCard key={option.id} label={option.label} selected={option.selected} disabled={view.disabled}
       onSelect={() => view.single ? controller.select(option.id) : controller.check(option.id, !option.selected)} />)}
   </View>

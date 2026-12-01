@@ -11,6 +11,7 @@ import { renderedText } from '@/__tests__/support/react-test-renderer'
 import { WrappedCover } from '@/components/wrapped/wrapped-cover'
 import { createTokensV2 } from '@/lib/theme'
 import { __setWindowDimensions } from '@/test-mocks/react-native'
+import { expectOptionColumn, expectOptionTwoColumns } from '@/__tests__/support/option-grid'
 import { reanimatedTestState } from '@/test-mocks/react-native-reanimated'
 
 const renderer = require('react-test-renderer') as typeof import('react-test-renderer')
@@ -134,6 +135,12 @@ describe('the guided Wrapped cover on Android', () => {
     expect(block.findAll((node) => typeof node.type === 'string' && node.props.accessibilityRole === 'progressbar' && node.props.accessibilityLabel === ptBR.wrapped.loading)).toHaveLength(1)
     expect(byTestId(root, 'wrapped-orbit-line')).toHaveLength(0)
     expect(hosts(root).find((node) => node.props.accessibilityLiveRegion === 'polite')?.props.children).toBe(ptBR.wrapped.loading)
+  })
+
+  it.each([[412, expectOptionColumn], [1024, expectOptionTwoColumns]] as const)('lays the periods out for a %i dp window', async (width, expectGrid) => {
+    enableTestFlags('orbit_guided_flows')
+    __setWindowDimensions({ width: width, height: 900, scale: 1, fontScale: 1 })
+    expectGrid((await renderCover('en')).root.root)
   })
 
   it('draws Orbit at 128 and hangs the start action 24 under the block, hugging its label, at 1024 and above', async () => {

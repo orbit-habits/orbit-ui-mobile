@@ -40,7 +40,7 @@ export function QuestionControls(props: QuestionControlProps) {
   </div>
   const choices = question.type === 'yesNo' ? [true, false].map(boolean => ({ id: String(boolean), label: boolean ? words.yes : words.no, recommended: false })) : question.options
   if (quickOptions && usesQuickOptions(question)) return <div className="flex min-w-0 flex-col gap-4">
-    <fieldset aria-label={question.prompt} data-option-group="" className="grid min-w-0 grid-cols-2 gap-3">
+    <fieldset aria-label={question.prompt} data-option-group="" className="grid min-w-0 grid-cols-1 lg:grid-cols-2 gap-3">
       {choices.map(option => {
         const selected = question.type === 'yesNo' ? answer?.boolean === (option.id === 'true') : answer?.selectedIds?.includes(option.id) === true
         const press = () => question.type === 'yesNo' ? controller.setAnswer(question, { boolean: option.id === 'true' }) : controller.select(question, option.id)
