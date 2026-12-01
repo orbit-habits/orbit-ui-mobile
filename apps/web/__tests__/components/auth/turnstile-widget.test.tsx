@@ -147,86 +147,63 @@ it('removes the invisible quiet widget from the form gap flow', async () => {
 })
 
 type SlotCallbacks = {
-  callback: (token: string) => void
-  'error-callback': (code: string) => boolean
-  'expired-callback': () => void
-  'before-interactive-callback': () => void
-  'after-interactive-callback': () => void
+  callback: (token: string) => void; 'error-callback': (code: string) => boolean; 'expired-callback': () => void
+  'before-interactive-callback': () => void; 'after-interactive-callback': () => void
 }
 
 function readSlot() {
   const slot = getComputedStyle(screen.getByTestId('turnstile-slot'))
-  return { height: slot.height, challenge: getComputedStyle(screen.getByTestId('turnstile-challenge')).height }
+  return { height: slot.height, margin: slot.marginBlockStart, challenge: getComputedStyle(screen.getByTestId('turnstile-challenge')).height }
 }
 
-it('gives the slot no height when nothing shows, and the challenge height only while something shows', async () => {
+async function mountSlot(stackGap = 0, before?: React.ReactNode) {
   const renderWidget = vi.fn((..._args: unknown[]) => 'slot-widget')
   ;(window as Window & { turnstile?: unknown }).turnstile = { render: renderWidget, reset: vi.fn(), remove: vi.fn() }
-  render(<TurnstileWidget siteKey="site-key" resetKey={0} onToken={vi.fn()} />)
-  const closed = { height: '0px', challenge: '0px' }
-  const open = { height: `${TURNSTILE_CHALLENGE_HEIGHT}px`, challenge: '0px' }
-  expect(readSlot(), 'idle, before the script loads').toEqual(closed)
+  render(<>{before}<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={stackGap} onToken={vi.fn()} /></>)
+  const idle = readSlot()
   await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce())
+  return { idle, renderWidget, callbacks: renderWidget.mock.calls[0]![1] as SlotCallbacks }
+}
+
+it('gives the slot no height or parent gap when nothing shows, and restores both only while something shows', async () => {
+  const { idle, renderWidget, callbacks } = await mountSlot(24)
+  const closed = { height: '0px', margin: '-24px', challenge: '0px' }
+  const open = { height: `${TURNSTILE_CHALLENGE_HEIGHT}px`, margin: '0px', challenge: '0px' }
+  expect(idle, 'idle').toEqual(closed)
   expect(screen.getByTestId('turnstile-challenge')).toContainElement(renderWidget.mock.calls[0]![0] as HTMLElement)
-  const callbacks = renderWidget.mock.calls[0]![1] as SlotCallbacks
-  expect(readSlot(), 'the wait shows while the check runs').toEqual(open)
+  expect(readSlot(), 'loading').toEqual(open)
   act(() => callbacks['before-interactive-callback']())
-  expect(readSlot(), 'interactive').toEqual({ height: open.height, challenge: `${TURNSTILE_CHALLENGE_HEIGHT}px` })
+  expect(readSlot(), 'interactive').toEqual({ ...open, challenge: `${TURNSTILE_CHALLENGE_HEIGHT}px` })
   act(() => callbacks['after-interactive-callback']())
   expect(readSlot(), 'loading after the tap').toEqual(open)
   act(() => callbacks.callback('fresh-token'))
   expect(readSlot(), 'passed').toEqual(closed)
   act(() => callbacks['expired-callback']())
-  expect(readSlot(), 'expired shows the message and Retry').toEqual(open)
+  expect(readSlot(), 'expired').toEqual(open)
   act(() => { callbacks['error-callback']('110200') })
-  expect(readSlot(), 'failed shows the message and Retry').toEqual(open)
+  expect(readSlot(), 'failed').toEqual(open)
   expect(TURNSTILE_CHALLENGE_HEIGHT).toBe(65)
 })
 
-it('takes back the gap of the parent column while the slot is closed, and gives it back while something shows', async () => {
-  const renderWidget = vi.fn((..._args: unknown[]) => 'gap-widget')
-  ;(window as Window & { turnstile?: unknown }).turnstile = { render: renderWidget, reset: vi.fn(), remove: vi.fn() }
-  render(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />)
-  const margin = () => getComputedStyle(screen.getByTestId('turnstile-slot')).marginBlockStart
-  expect(margin(), 'idle').toBe('-24px')
-  await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce())
-  expect(margin(), 'the wait shows while the check runs').toBe('0px')
-  act(() => (renderWidget.mock.calls[0]![1] as SlotCallbacks).callback('fresh-token'))
-  expect(margin(), 'passed').toBe('-24px')
-})
-
-it('closes the slot when the check passes with no interaction', async () => {
-  const renderWidget = vi.fn((..._args: unknown[]) => 'silent-widget')
-  ;(window as Window & { turnstile?: unknown }).turnstile = { render: renderWidget, reset: vi.fn(), remove: vi.fn() }
-  render(<TurnstileWidget siteKey="site-key" resetKey={0} onToken={vi.fn()} />)
-  await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce())
-  act(() => (renderWidget.mock.calls[0]![1] as SlotCallbacks).callback('silent-token'))
-  expect(readSlot()).toEqual({ height: '0px', challenge: '0px' })
+it('closes the slot with no interaction, animates with the motion tokens, and keeps focus on the field', async () => {
+  const { callbacks } = await mountSlot(0, <input aria-label="e-mail" />)
+  const field = screen.getByLabelText('e-mail')
+  field.focus()
+  expect(screen.getByTestId('turnstile-slot').style.transition).toBe('none')
+  act(() => callbacks['before-interactive-callback']())
+  expect(document.activeElement, 'the slot opens').toBe(field)
+  act(() => callbacks.callback('silent-token'))
+  expect(document.activeElement, 'the slot closes').toBe(field)
+  expect(readSlot().height).toBe('0px')
   expect(screen.getByTestId('turnstile-slot').getAttribute('data-open')).toBeNull()
 })
 
-it.each([[false, `height ${motionDurations.base}ms cubic-bezier(0.2, 0, 0, 1), margin-block-start ${motionDurations.base}ms cubic-bezier(0.2, 0, 0, 1)`], [true, 'none']])('animates the slot height over the shared base duration, reduced motion %s', async (reduced, transition) => {
-  motionPreference.reduced = reduced
-  const renderWidget = vi.fn((..._args: unknown[]) => 'motion-widget')
-  ;(window as Window & { turnstile?: unknown }).turnstile = { render: renderWidget, reset: vi.fn(), remove: vi.fn() }
-  render(<TurnstileWidget siteKey="site-key" resetKey={0} onToken={vi.fn()} />)
-  await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce())
-  expect(screen.getByTestId('turnstile-slot').style.transition).toBe(transition)
+it('uses the shared base duration when motion is enabled', async () => {
+  motionPreference.reduced = false
+  await mountSlot()
+  expect(screen.getByTestId('turnstile-slot').style.transition)
+    .toBe(`height ${motionDurations.base}ms cubic-bezier(0.2, 0, 0, 1), margin-block-start ${motionDurations.base}ms cubic-bezier(0.2, 0, 0, 1)`)
   expect(motionDurations.base).toBe(220)
-})
-
-it('keeps the focus on the field when the slot opens and closes', async () => {
-  const renderWidget = vi.fn((..._args: unknown[]) => 'focus-widget')
-  ;(window as Window & { turnstile?: unknown }).turnstile = { render: renderWidget, reset: vi.fn(), remove: vi.fn() }
-  render(<><input aria-label="e-mail" /><TurnstileWidget siteKey="site-key" resetKey={0} onToken={vi.fn()} /></>)
-  const field = screen.getByLabelText('e-mail')
-  field.focus()
-  await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce())
-  const callbacks = renderWidget.mock.calls[0]![1] as SlotCallbacks
-  act(() => callbacks['before-interactive-callback']())
-  expect(document.activeElement, 'the slot opens').toBe(field)
-  act(() => callbacks.callback('fresh-token'))
-  expect(document.activeElement, 'the slot closes').toBe(field)
 })
 
 it('restores visible challenge space and collapses it again', async () => {

@@ -37,7 +37,7 @@ async function measureChallenge(challenge: Locator) {
   })
 }
 
-// WHY: Cloudflare sizes the flexible widget at 65px height, and the visible form keeps a slot of that height in every state https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/
+// WHY: Cloudflare sizes the flexible widget at 65px height, and the slot takes that height only while it shows a wait, a challenge or an error https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/
 const CHALLENGE_HEIGHT = 65
 const GAP = 24
 
@@ -86,9 +86,9 @@ for (const width of [320, 1440]) {
           await expect.poll(() => measureGap(form)).toEqual(withSlot)
           await expect.poll(() => measureChallenge(challenge)).toEqual({ before: GAP, after: GAP, widthShortfall: 0 })
           await challenge.evaluate(frame => (frame.parentElement as HTMLElement & { solveChallenge: () => void }).solveChallenge())
-          await expect.poll(() => measureGap(form)).toEqual(resting)
+          await expect.poll(() => measureGap(form)).toEqual({ distance: GAP, gap: GAP })
           await challenge.evaluate(frame => { frame.style.height = '65px'; frame.style.width = '100%' })
-          await expect.poll(() => measureGap(form)).toEqual(resting)
+          await expect.poll(() => measureGap(form)).toEqual({ distance: GAP, gap: GAP })
         }
       })
     })
