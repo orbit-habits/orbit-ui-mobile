@@ -2,7 +2,9 @@ import { Profiler } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { StyleSheet } from 'react-native'
+import { PressScale } from '@/components/motion/press-scale'
 import { MotionPressable } from '@/components/ui/motion-pressable'
+import { PillButton } from '@/components/ui/pill-button'
 import { withTimingCalls } from '@/test-mocks/react-native-reanimated'
 
 const motionOverride = vi.hoisted(() => ({ pressDuration: 151, enter: [0.11, 0.22, 0.33, 0.44] as const }))
@@ -73,6 +75,23 @@ describe('motion pressable press timing', () => {
     await act(() => { (disabled!.props.onPressIn as () => void)(); (held!.props.onPressIn as () => void)() })
     expect(StyleSheet.flatten(disabledFace!.props.style)).toMatchObject({ backgroundColor: 'red', transform: [{ scale: 1 }] })
     expect(StyleSheet.flatten(heldFace!.props.style)).toMatchObject({ backgroundColor: 'blue', transform: [{ scale: 1 }] })
+    await act(() => tree.update(<></>))
+  })
+
+  it('keeps sending a face key after hover or loading makes rest and pressed equal', async () => {
+    let tree!: ReactTestRenderer
+    const hoverable = (hovered: boolean) => (
+      <MotionPressable onPress={vi.fn()} style={({ pressed }) => ({ backgroundColor: pressed || hovered ? 'blue' : 'red' })} />
+    )
+    await act(() => { tree = create(hoverable(false)) })
+    await act(() => { tree.update(hoverable(true)) })
+    expect(tree.root.findAllByType(PressScale)[0]!.props.restStyle).toMatchObject({ backgroundColor: 'blue' })
+    expect(StyleSheet.flatten(faceOf(tree).props.style)).toMatchObject({ backgroundColor: 'blue' })
+
+    await act(() => { tree.update(<PillButton onClick={vi.fn()}>Save</PillButton>) })
+    await act(() => { tree.update(<PillButton loading onClick={vi.fn()}>Save</PillButton>) })
+    expect(tree.root.findAllByType(PressScale)[0]!.props.restStyle).toMatchObject({ backgroundColor: 'transparent' })
+    expect(StyleSheet.flatten(faceOf(tree).props.style)).toMatchObject({ backgroundColor: 'transparent' })
     await act(() => tree.update(<></>))
   })
 })

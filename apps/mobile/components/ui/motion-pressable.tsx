@@ -41,17 +41,22 @@ function sameValue(a: unknown, b: unknown): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b)
 }
 
-function pressPatches(rest: ViewStyle, pressed: ViewStyle): Readonly<{ rest?: ViewStyle; pressed?: ViewStyle }> {
-  const restPatch: Record<string, unknown> = {}
-  const pressedPatch: Record<string, unknown> = {}
+function usePressPatches(rest: ViewStyle, pressed: ViewStyle): Readonly<{ rest?: ViewStyle; pressed?: ViewStyle }> {
   const restValues: Record<string, unknown> = { ...rest }
   const pressedValues: Record<string, unknown> = { ...pressed }
-  for (const key of new Set([...Object.keys(restValues), ...Object.keys(pressedValues)])) {
-    if (PRESS_OWNED_KEYS.has(key) || sameValue(restValues[key], pressedValues[key])) continue
+  const changed = [...new Set([...Object.keys(restValues), ...Object.keys(pressedValues)])]
+    .filter((key) => !PRESS_OWNED_KEYS.has(key) && !sameValue(restValues[key], pressedValues[key]))
+  const [patchKeys, setPatchKeys] = useState<ReadonlySet<string>>(() => new Set(changed))
+  const activeKeys = changed.some((key) => !patchKeys.has(key)) ? new Set([...patchKeys, ...changed]) : patchKeys
+  if (activeKeys !== patchKeys) setPatchKeys(activeKeys)
+  if (activeKeys.size === 0) return {}
+  const restPatch: Record<string, unknown> = {}
+  const pressedPatch: Record<string, unknown> = {}
+  for (const key of activeKeys) {
     restPatch[key] = restValues[key] ?? REST_DEFAULTS[key]
     pressedPatch[key] = pressedValues[key] ?? REST_DEFAULTS[key]
   }
-  return Object.keys(restPatch).length === 0 ? {} : { rest: restPatch, pressed: pressedPatch }
+  return { rest: restPatch, pressed: pressedPatch }
 }
 
 interface MotionPressableProps extends Omit<PressableProps, 'children' | 'style'> {
@@ -81,7 +86,7 @@ function useMotionPressableElement(
   const resting = splitPressStyle(typeof style === 'function' ? style({ pressed: false, focused }) : style)
   const held = typeof style === 'function' ? splitPressStyle(style({ pressed: true, focused })) : resting
   const { target, face } = resting
-  const patches = pressPatches(face, held.face)
+  const patches = usePressPatches(face, held.face)
   const focusStyle = focusShown ? { outlineWidth: 2, outlineOffset: focusOffset, outlineStyle: 'solid', outlineColor: focusColor ?? tokens.fg1 } as const : null
   const targetStyle = sameValue(target, held.target)
     ? [target, focusStyle]
