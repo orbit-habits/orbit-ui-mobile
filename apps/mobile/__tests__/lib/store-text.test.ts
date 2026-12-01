@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { getStoreName } from '@orbit/shared/utils'
+import { getStoreName } from '@orbit/shared/utils/store-name'
 import { i18n } from '@/lib/i18n'
 
 const STORES = { ios: 'appStore', android: 'googlePlay', web: 'web' } as const

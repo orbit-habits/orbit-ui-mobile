@@ -1,6 +1,6 @@
 import { Platform } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { getStoreName } from '@orbit/shared/utils'
+import { getStoreName } from '@orbit/shared/utils/store-name'
 import { LegalDocumentLayout, type LegalDocumentSection } from '@/components/legal-document-layout'
 import { useGoBackOrFallback } from '@/hooks/use-go-back-or-fallback'
 import { useAuthStore } from '@/stores/auth-store'

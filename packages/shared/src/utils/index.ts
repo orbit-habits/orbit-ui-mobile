@@ -767,8 +767,6 @@ export type {
   LabeledOption,
   PreferencesTranslationAdapter,
 } from './preferences-options'
-export { getStoreName } from './store-name'
-export type { StoreName } from './store-name'
 export {
   buildAgentScopeOptions,
   buildMcpConfigJson,

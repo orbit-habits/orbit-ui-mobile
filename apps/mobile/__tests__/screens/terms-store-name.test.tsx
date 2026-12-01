@@ -15,9 +15,9 @@ vi.mock('@/stores/auth-store', () => ({ useAuthStore: () => false }))
 
 const TestRenderer = require('react-test-renderer')
 
-const subscriptionIntro = async (platform: 'ios' | 'android') => {
+const subscriptionIntro = (platform: 'ios' | 'android') => {
   Object.defineProperty(Platform, 'OS', { configurable: true, value: platform })
-  await TestRenderer.act(async () => {
+  TestRenderer.act(() => {
     TestRenderer.create(<TermsScreen />)
   })
   return layout.sections.find((section) => section.id === 'subscription')?.paragraphs[0] ?? ''
@@ -29,13 +29,13 @@ describe('the in-app terms pass the store of the platform to the subscription te
     Object.defineProperty(Platform, 'OS', { configurable: true, value: original })
   })
 
-  it('passes the App Store on iPhone', async () => {
-    const intro = await subscriptionIntro('ios')
+  it('passes the App Store on iPhone', () => {
+    const intro = subscriptionIntro('ios')
     expect(intro).toBe('terms.subscription.intro:{"store":"appStore"}')
   })
 
-  it('passes Google Play on Android', async () => {
-    const intro = await subscriptionIntro('android')
+  it('passes Google Play on Android', () => {
+    const intro = subscriptionIntro('android')
     expect(intro).toBe('terms.subscription.intro:{"store":"googlePlay"}')
   })
 })

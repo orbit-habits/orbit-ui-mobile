@@ -18,7 +18,8 @@ import { useAppTheme } from '@/lib/use-app-theme'
 import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import { useUIStore } from '@/stores/ui-store'
 
-import { SETTLE_DELAY_MS, getStoreName } from '@orbit/shared/utils'
+import { SETTLE_DELAY_MS } from '@orbit/shared/utils'
+import { getStoreName } from '@orbit/shared/utils/store-name'
 
 /**
  * The review moment: presents once the armed review prompt's celebration has fully settled, with copy
