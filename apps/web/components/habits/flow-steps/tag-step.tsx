@@ -100,7 +100,7 @@ export function useTagStepView({ tags, title, description, onContinue }: Readonl
     statusText: thinking ? t('habits.form.suggestingTags') : undefined,
     options: <>
       {leadingQuickOptions(actions.availableTags, leading, QUICK_TAGS).map((tag) => (
-        <OptionCard key={tag.id} label={tag.name} selected={selected.has(tag.id)} disabled={!selected.has(tag.id) && tags.atTagLimit} disabledReason={t('habits.form.tagLimit')} onSelect={() => pressTag(tag.id)} />
+        <OptionCard key={tag.id} personal label={tag.name} selected={selected.has(tag.id)} disabled={!selected.has(tag.id) && tags.atTagLimit} disabledReason={t('habits.form.tagLimit')} onSelect={() => pressTag(tag.id)} />
       ))}
       <OptionCard label={t('habits.flow.tags.none')} onSelect={() => editor.leave(() => { tags.resetTags([]); onContinue() })} />
     </>,

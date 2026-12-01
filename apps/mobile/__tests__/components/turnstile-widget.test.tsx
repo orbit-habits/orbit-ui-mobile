@@ -274,24 +274,40 @@ it('shows the loading sentence only while no challenge waits for the person, and
   expect(challengeHostHeight()).toBe(0)
 })
 
-it('keeps a slot of the challenge height in the layout in every state, so the sign-in column does not move when the check passes', async () => {
+it('closes the slot and takes away the column gap when nothing shows, and opens it while something shows', async () => {
   let renderer!: ReturnType<typeof TestRenderer.create>
-  const slot = () => StyleSheet.flatten(renderer.toJSON().props.style)
+  const slot = () => {
+    const { marginTop, minHeight, height, maxHeight, overflow } = StyleSheet.flatten(renderer.toJSON().props.style)
+    return { marginTop, minHeight, height, maxHeight, overflow }
+  }
   TestRenderer.act(() => {
-    renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} onToken={vi.fn()} />)
+    renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />)
   })
   onTestFinished(() => TestRenderer.act(() => renderer.unmount()))
-  const slots = [slot()]
+  const open = { marginTop: 0, minHeight: undefined, height: undefined, maxHeight: undefined, overflow: undefined }
+  const closed = { ...open, marginTop: -24 }
+  expect(slot(), 'idle').toEqual(closed)
   await TestRenderer.act(() => Promise.resolve())
-  slots.push(slot())
-  for (const state of ['interactive', 'loading', 'solved', 'expired', 'failed']) {
+  expect(slot(), 'loading shows the wait skeleton').toEqual(open)
+  const sendState = async (state: string) => {
     await TestRenderer.act(async () => {
       renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state }) } })
       await Promise.resolve()
     })
-    slots.push(slot())
   }
-  expect(slots.map(({ minHeight, position }) => ({ minHeight, position }))).toEqual(Array(7).fill({ minHeight: TURNSTILE_CHALLENGE_HEIGHT, position: undefined }))
+  const challengeHeight = () => StyleSheet.flatten(renderer.root.findByProps({ testID: 'turnstile-challenge' }).props.style).height
+  await sendState('interactive')
+  expect({ slot: slot(), challenge: challengeHeight() }, 'interactive').toEqual({ slot: open, challenge: TURNSTILE_CHALLENGE_HEIGHT })
+  await sendState('loading')
+  expect(slot(), 'loading after the tap').toEqual(open)
+  await sendState('solved')
+  expect({ slot: slot(), challenge: challengeHeight() }, 'solved with no space and no gap').toEqual({ slot: closed, challenge: 0 })
+  expect(renderer.root.findAllByProps({ testID: 'turnstile-wait' })).toHaveLength(0)
+  await sendState('expired')
+  expect(slot(), 'expired shows the message with Retry').toEqual(open)
+  await sendState('failed')
+  expect(slot(), 'failed shows the message with Retry').toEqual(open)
+  expect(renderer.root.findAllByProps({ label: 'auth.turnstileRetry' }).length).toBeGreaterThan(0)
   expect(TURNSTILE_CHALLENGE_HEIGHT).toBe(65)
 })
 

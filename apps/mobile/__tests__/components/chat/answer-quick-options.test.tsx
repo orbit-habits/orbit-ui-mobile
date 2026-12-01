@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
-import { choiceBlockFixture, pickListBlockFixture } from '@orbit/shared/test-support/chat-fixtures'
+import { choiceBlockFixture, pickListBlockFixture, questionBlockFixture } from '@orbit/shared/test-support/chat-fixtures'
 import { enableTestFlags, resetTestFlags } from '@orbit/shared/test-support/flag-state'
 import type { BlockAnswerInteraction } from '@orbit/shared/chat'
 import { ChoiceBlock } from '@/components/chat/choice-block'
 import { PickListBlock } from '@/components/chat/pick-list-block'
+import { QuestionBlock } from '@/components/chat/question-block'
 import { IconButton } from '@/components/ui/icon-button'
 
 vi.unmock('react-i18next')
@@ -86,6 +87,23 @@ describe('the quick options of the Android conversation blocks', () => {
     await pressNode(cards()[0]!)
     await pressNode(cards()[1]!)
     expect(cards().map(card => card.props.accessibilityState.selected)).toEqual([true, true, false])
+  })
+
+  it('renders pick-list and single-choice quick options with user fit, and keeps app labels on choice and yes-or-no options', async () => {
+    enableTestFlags('orbit_guided_flows')
+    const parkPickList = { ...plainPickList, items: [{ id: '1', label: 'Caminhada no parque', detail: null }, { id: '2', label: 'Beber água', detail: null }] }
+    await renderer.act(() => { tree = renderer.create(<PickListBlock block={parkPickList} interaction={interaction()} />) })
+    const cardText = (label: string) => cards().find(card => card.props.accessibilityLabel === label)!.findAll(node => String(node.type) === 'Text' && node.props.children === label)[0]!
+    expect(cardText('Caminhada no parque').props).toMatchObject({ 'data-fit': 'user', numberOfLines: 2, ellipsizeMode: 'tail' })
+    await renderer.act(() => tree!.unmount())
+    await mount('choice')
+    expect(cardText(plainChoice.options[0]!.label).props['data-fit']).toBeUndefined()
+    await renderer.act(() => tree!.unmount())
+    const singleAndYesNo = { ...questionBlockFixture, questions: [questionBlockFixture.questions[0]!, questionBlockFixture.questions[4]!] }
+    await renderer.act(() => { tree = renderer.create(<QuestionBlock block={singleAndYesNo} interaction={interaction()} />) })
+    expect(cardText('Morning').props['data-fit']).toBe('user')
+    await pressNode(cards().find(card => card.props.accessibilityLabel === 'Morning')!)
+    expect(cards()[0]!.findAll(node => String(node.type) === 'Text')[0]!.props['data-fit']).toBeUndefined()
   })
 })
 
