@@ -97,7 +97,7 @@ const homeCases = () => {
   writeCodexHome({ codexHome, hookPath: "/tools/worker-gh-hook.mjs", sizeHookPath: "/tools/worker-size-hook.mjs", gateHookPath: "/tools/worker-gate-hook.mjs", skillFolders: ["orca-cli"], denyPrefixes: [["render"]] })
   same("lib/codex-runner.mjs: the home writer leaves auth.json as it was", [readFileSync(join(codexHome, "auth.json"), "utf8"), statSync(join(codexHome, "auth.json")).mtimeMs], [AUTH_FILE, before])
   const worktree = '--worktree "${ORBIT_WORKER_WORKTREE-}"'
-  const command = `node '/tools/worker-gh-hook.mjs' ${worktree} --branch "\${ORBIT_WORKER_BRANCH-}" --block-log '${join(codexHome, "hook-blocks.log")}' || exit 2`
+  const command = `node '/tools/worker-gh-hook.mjs' ${worktree} --branch "\${ORBIT_WORKER_BRANCH-}" --run "\${ORBIT_WORKER_RUN-}" --state-dir "\${ORBIT_WORKER_STATE-}" --block-log '${join(codexHome, "hook-blocks.log")}' || exit 2`
   const size = (event) => `test -z "\${ORBIT_WORKER_WORKTREE-}" || node '/tools/worker-size-hook.mjs' ${event} ${worktree} || exit 2`
   const stop = `test -z "\${ORBIT_WORKER_RUN-}" || node '/tools/worker-gate-hook.mjs' ${worktree} --run "\${ORBIT_WORKER_RUN-}" --head "\${ORBIT_WORKER_HEAD-}"`
   const expected = { hooks: {

@@ -2902,7 +2902,7 @@ const reapOutcomeCases = async () => {
   factsClock += MINUTE
   const [, secondLog] = logNames()
   const { exitCode, killReason, headAfter } = factsOf(firstLog)
-  same("drive: a launch gets the gate hook for its own run and head", factsScene.launched[0].invocation.gate, { run: firstLog, head: HEAD })
+  same("drive: a launch gets the gate hook for its own run and head, and names the state folder of the driver for the after-push rule", factsScene.launched[0].invocation.gate, { run: firstLog, head: HEAD, state: factsScene.env.stateDir })
   same("drive: a launch writes its facts file with the order's findings, and the reap adds its exit code, kill reason and head", [atLaunch.kind, atLaunch.model, atLaunch.headBefore, atLaunch.blocking.map((entry) => entry.body), atLaunch.exitCode, exitCode, killReason, headAfter], ["fix", "claude-sonnet-5-5", HEAD, ["BLOCKING: REAL-FINDING"], undefined, 1, "passed its hard ceiling", NEXT_HEAD])
   await factsScene.run()
   const opusOrder = factsScene.launched[2]?.order ?? ""
