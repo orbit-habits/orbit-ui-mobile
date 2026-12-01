@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Platform, StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import {
   canPromptEngagement,
@@ -18,7 +18,7 @@ import { useAppTheme } from '@/lib/use-app-theme'
 import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import { useUIStore } from '@/stores/ui-store'
 
-import { SETTLE_DELAY_MS } from '@orbit/shared/utils'
+import { SETTLE_DELAY_MS, getStoreName } from '@orbit/shared/utils'
 
 /**
  * The review moment: presents once the armed review prompt's celebration has fully settled, with copy
@@ -104,6 +104,7 @@ export function ReviewMomentSheet({ suppressed }: Readonly<{ suppressed: boolean
     closeSheet(hide, hide)
   }, [suppressed, visibleKey, closeSheet])
 
+  const store = getStoreName(Platform.OS)
   const variant: ReviewMomentKey | null = visibleKey
     ? parseReviewMomentKey(visibleKey)
     : null
@@ -160,8 +161,8 @@ export function ReviewMomentSheet({ suppressed }: Readonly<{ suppressed: boolean
       <View style={styles.content}>
           <Text style={styles.body}>
             {variant.kind === 'streak'
-              ? t('reviewMoment.streakBody', { count: variant.value })
-              : t('reviewMoment.levelBody', { level: variant.value })}
+              ? t('reviewMoment.streakBody', { count: variant.value, store })
+              : t('reviewMoment.levelBody', { level: variant.value, store })}
           </Text>
       </View>
     </Sheet>) : null
