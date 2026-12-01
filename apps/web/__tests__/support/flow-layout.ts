@@ -20,6 +20,8 @@ export interface FlowLayout {
   orbitLineLines: number
   /** Each button that shows words, with the lines its words take. */
   labels: { label: string; lines: number }[]
+  /** Each text with `data-fit="label"`, and whether its words run past its own box (`scrollWidth > clientWidth`). */
+  fitLabels: { label: string; clipped: boolean }[]
   /** True when content is wider than the scroll area of the flow, so a word runs past the edge. */
   overflowX: boolean
 }
@@ -77,6 +79,7 @@ export async function measureFlowMarkup(browser: Browser, stylesheet: string, wi
         orbitLineLines: lineCount(describedBy ? document.getElementById(describedBy) : null),
         labels: [...document.querySelectorAll('button')].filter((button) => button.textContent.trim())
           .map((button) => ({ label: button.textContent.trim(), lines: lineCount(button) })),
+        fitLabels: [...document.querySelectorAll('[data-fit="label"]')].map((text) => ({ label: text.textContent.trim(), clipped: text.scrollWidth > text.clientWidth })),
         overflowX: [...document.querySelectorAll('[data-question-flow] [data-flow-scroll]')].some((area) => area.scrollWidth > area.clientWidth),
       }
     })
