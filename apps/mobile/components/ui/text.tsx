@@ -7,15 +7,6 @@ import { useAppTheme } from '@/lib/use-app-theme'
 /** How a text holds its line. `label` is app copy: one line at its natural width, never shrunk and never cut. `prose` wraps. `user` is text that a person typed: it ends in an ellipsis after `lines` lines. */
 export type TextFit = 'label' | 'prose' | 'user'
 
-interface TextProps {
-  role: TypeRoleName
-  fit: TextFit
-  tone?: TypeRoleColor
-  align?: 'start' | 'center' | 'end'
-  lines?: 1 | 2
-  children: ReactNode
-}
-
 const FACES: Record<TypeRole['family'], Record<TypeRole['weight'], string>> = {
   sans: { 400: 'Geist_400Regular', 500: 'Geist_500Medium', 600: 'Geist_600SemiBold', 700: 'Geist_600SemiBold' },
   display: { 400: 'SpaceGrotesk_500Medium', 500: 'SpaceGrotesk_500Medium', 600: 'SpaceGrotesk_600SemiBold', 700: 'SpaceGrotesk_600SemiBold' },
@@ -24,26 +15,21 @@ const FACES: Record<TypeRole['family'], Record<TypeRole['weight'], string>> = {
 const ALIGN = { start: 'left', center: 'center', end: 'right' } as const
 const FIT_STYLE: Record<TextFit, TextStyle> = { label: { flexShrink: 0 }, prose: { flexShrink: 1 }, user: { flexShrink: 1, minWidth: 0 } }
 
-function roleStyle(role: TypeRole): TextStyle {
-  const size = role.size
+function roleStyle({ family, weight, size, lineHeight, letterSpacingEm, uppercase, tabularNums }: TypeRole): TextStyle {
   return {
-    fontFamily: FACES[role.family][role.weight],
-    ...(size ? { fontSize: size, ...(role.lineHeight ? { lineHeight: size * role.lineHeight } : {}), ...(role.letterSpacingEm ? { letterSpacing: size * role.letterSpacingEm } : {}) } : {}),
-    ...(role.uppercase ? { textTransform: 'uppercase' as const } : {}),
-    ...(role.tabularNums ? { fontVariant: ['tabular-nums'] as TextStyle['fontVariant'] } : {}),
+    fontFamily: FACES[family][weight], fontSize: size, lineHeight: size && lineHeight ? size * lineHeight : undefined, letterSpacing: size && letterSpacingEm ? size * letterSpacingEm : undefined,
+    textTransform: uppercase ? 'uppercase' : undefined, fontVariant: tabularNums ? ['tabular-nums'] : undefined,
   }
 }
 
 /** The one text element for app text. It takes a type role, a colour token and a line fit, and no style, so no caller can break the line rules. */
-export function Text({ role, fit, tone, align = 'start', lines = 1, children }: Readonly<TextProps>) {
+export function Text({ role, fit, tone, align = 'start', lines = 1, children }: Readonly<{ role: TypeRoleName; fit: TextFit; tone?: TypeRoleColor; align?: keyof typeof ALIGN; lines?: 1 | 2; children: ReactNode }>) {
   const { currentScheme, currentTheme } = useAppTheme()
-  const tokens = createTokensV2(currentScheme, currentTheme)
   const declared: TypeRole = typeRoles[role]
-  const color = tokens[tone ?? declared.colorToken]
   const user = fit === 'user'
   return (
     <NativeText data-fit={fit} numberOfLines={user ? lines : undefined} ellipsizeMode={user ? 'tail' : undefined}
-      style={[roleStyle(declared), FIT_STYLE[fit], { color, textAlign: ALIGN[align] }]}>
+      style={[roleStyle(declared), FIT_STYLE[fit], { color: createTokensV2(currentScheme, currentTheme)[tone ?? declared.colorToken], textAlign: ALIGN[align] }]}>
       {children}
     </NativeText>
   )
