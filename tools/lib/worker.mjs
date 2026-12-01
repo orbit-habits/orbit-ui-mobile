@@ -634,7 +634,7 @@ export const isWorkerProcess = (pid, { run = spawnSync } = {}) => {
 }
 
 /** The process ids that hold a worktree: a live driver pid file, or a process whose command line names the path. */
-export const worktreeOccupants = (worktree, { stateDirectory, run = spawnSync, alive = isWorkerProcess, ownPid = process.pid }) => {
+export const worktreeOccupants = (worktree, { stateDirectory, run = spawnSync, alive = (pid) => isWorkerProcess(pid, { run }), ownPid = process.pid }) => {
   const path = resolve(worktree)
   const pids = new Set()
   for (const name of readdirSync(stateDirectory).filter((entry) => entry.endsWith(".pid"))) {

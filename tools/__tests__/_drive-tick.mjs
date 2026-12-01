@@ -1675,7 +1675,7 @@ const waitItemCases = async () => {
   same("drive: recorded daily-plan wait state starts 0 builds, no needs:owner and no parked", quietHold(heldPlan, 8), [0, 0, 0, 0, 0])
 
   const divergedRun = [{ databaseId: 46393300835, status: "completed", conclusion: "success", headSha: "5d784e7b8c1d109daa608e14951b67155c3a6d16", createdAt: "2026-11-30T09:43:53Z" }]
-  const diverged = scenario({ tickets: [releaseTicket()], routes: [["--state merged", JSON.stringify([releaseMerge])], ["actions/workflows", apiWorkflows], ["--workflow release.yml", JSON.stringify(divergedRun)], ["compare/", "diverged\n"]] })
+  const diverged = scenario({ tickets: [releaseTicket()], routes: [["--state merged", JSON.stringify([releaseMerge])], ["actions/workflows", apiWorkflows], ["--workflow release.yml", JSON.stringify(divergedRun)], ["repos/thomasluizon/api/compare/", "diverged\n"]] })
   await diverged.run()
   same("drive: a completed run whose headSha does not contain the merge starts no order", quietHold(diverged, 7), [0, 0, 0, 0, 0])
 
@@ -1684,7 +1684,7 @@ const waitItemCases = async () => {
     { databaseId: 46393300835, status: "completed", conclusion: "success", headSha: "5d784e7b8c1d109daa608e14951b67155c3a6d16", createdAt: "2026-11-30T09:43:53Z" },
   ]
   const liveRelease = [releaseTicket()]
-  const met = scenario({ tickets: liveRelease, routes: [["--state merged", JSON.stringify([releaseMerge])], ["actions/workflows", apiWorkflows], ["--workflow release.yml", JSON.stringify(releaseRuns)], ["compare/", FIXTURE.compare.ahead]] })
+  const met = scenario({ tickets: liveRelease, routes: [["--state merged", JSON.stringify([releaseMerge])], ["actions/workflows", apiWorkflows], ["--workflow release.yml", JSON.stringify(releaseRuns)], ["repos/thomasluizon/api/compare/", FIXTURE.compare.ahead]] })
   keepWrites(met, liveRelease)
   const measuredLine = 'Measured: Smoke features.orbit_guided_flows={"enabled":true,"planRequirement":null} on Release API run 46393300835'
   met.env.worker.launch = (options) => { met.launched.push(options); writeFileSync(options.logFile, resultLine(measuredLine)); return Promise.resolve(clean) }
@@ -1717,7 +1717,7 @@ const waitItemCases = async () => {
   await waitAndOwnerMet.run()
   same("drive: after a wait item passes alongside an owner: item, the ticket keeps open and sets needs:owner", [waitAndOwnerMet.launched.length, only(waitAndOwnerMet.calls, "closeTicket").length, only(waitAndOwnerMet.calls, "editLabels").map((entry) => entry[3])], [1, 0, [{ add: [OWNER_LABEL] }]])
 
-  const partWait = scenario({ tickets: [ticket(7, { labels: ["repo:api", "Improvement"], repoKey: "api", comments: [partComment(1, 1)] })], routes: [["--state merged", JSON.stringify([{ ...releaseMerge, headRefName: "chore/ticket-7-part-1" }])], ["actions/workflows", apiWorkflows], ["--workflow release.yml", JSON.stringify(releaseRuns)], ["compare/", FIXTURE.compare.ahead]] })
+  const partWait = scenario({ tickets: [ticket(7, { labels: ["repo:api", "Improvement"], repoKey: "api", comments: [partComment(1, 1)] })], routes: [["--state merged", JSON.stringify([{ ...releaseMerge, headRefName: "chore/ticket-7-part-1" }])], ["actions/workflows", apiWorkflows], ["--workflow release.yml", JSON.stringify(releaseRuns)], ["repos/thomasluizon/api/compare/", FIXTURE.compare.ahead]] })
   await partWait.run()
   same("drive: a finished part set whose last merge leaves wait: starts 1 read-only find order", [partWait.launched.length, orderText(partWait).includes("## This order (find)")], [1, true])
 
