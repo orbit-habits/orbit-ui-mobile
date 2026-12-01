@@ -109,7 +109,7 @@ export type BlockContractWidthAssertions = [
   Assert<IsExactWidth<BlockFrameProps['editLabel'], string | undefined>>,
   Assert<IsExactWidth<ProposedProps['proposed'], boolean>>,
   Assert<IsExactWidth<ProposedProps['keepMounted'], boolean | undefined>>,
-  Assert<IsExactWidth<ProposedProps['scope'], 'field' | 'row' | 'block'>>,
+  Assert<IsExactWidth<ProposedProps['scope'], 'field' | 'row' | 'block' | 'chip'>>,
   Assert<IsExactWidth<ProposedProps['label'], string>>,
   Assert<IsExactWidth<ProposedProps['children'], React.ReactNode>>,
 ]
