@@ -3662,6 +3662,7 @@ describe('HabitList', () => {
     const parent = { ...originalParent, isBadHabit }
     const child = { ...originalChild, isBadHabit }
     const second = createMockHabit({ id: 'second', title: 'Second', parentId: parent.id, isBadHabit, scheduledDates: [TODAY], dueDate: TODAY })
+    const titleKey = isBadHabit ? 'habits.autoSlipParentTitle' : 'habits.autoLogParentTitle'
     seedHabits([root, parent, child, second])
     Object.assign(mockDrillState, { currentParentId: parent.id, currentParent: parent, drillStack: [root.id, parent.id], drillChildren: [child, second] })
     const tree = mountPromptChain()
@@ -3676,11 +3677,11 @@ describe('HabitList', () => {
       })
     }
     await pressDrillChild(child.id, first)
-    expect(confirmationSheets(tree, 'habits.autoLogParentTitle')).toHaveLength(0)
+    expect(confirmationSheets(tree, titleKey)).toHaveLength(0)
     TestRenderer.act(() => { mockHabitsDataUpdatedAt += 1; tree.update(<HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />) })
     await pressDrillChild(second.id, first === 'log' ? 'skip' : 'log')
-    expect(confirmationSheets(tree, 'habits.autoLogParentTitle')).toHaveLength(1)
-    await TestRenderer.act(async () => { pressConfirm(tree, isBadHabit ? 'habits.autoLogParentConfirm' : 'chat.pendingOp.action.applyChanges'); await Promise.resolve() })
+    expect(confirmationSheets(tree, titleKey)).toHaveLength(1)
+    await TestRenderer.act(async () => { pressConfirm(tree, isBadHabit ? 'habits.autoSlipParentConfirm' : 'chat.pendingOp.action.applyChanges'); await Promise.resolve() })
     expect(bulkLogMutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: parent.id, date: TODAY }])
   })
 
@@ -3689,6 +3690,7 @@ describe('HabitList', () => {
     const parent = { ...originalParent, isBadHabit }
     const child = { ...originalChild, isBadHabit }
     const second = createMockHabit({ id: 'second', title: 'Second', parentId: parent.id, isBadHabit, scheduledDates: [TODAY], dueDate: TODAY })
+    const titleKey = isBadHabit ? 'habits.autoSlipParentTitle' : 'habits.autoLogParentTitle'
     seedHabits([root, parent])
     Object.assign(mockDrillState, { currentParentId: parent.id, currentParent: parent, drillStack: [root.id, parent.id], drillChildren: [child, second], settlementHabitsById: new Map([[child.id, child], [second.id, second]]) })
     const tree = mountPromptChain()
@@ -3703,11 +3705,11 @@ describe('HabitList', () => {
       })
     }
     await pressDrillChild(child.id, first)
-    expect(confirmationSheets(tree, 'habits.autoLogParentTitle')).toHaveLength(0)
+    expect(confirmationSheets(tree, titleKey)).toHaveLength(0)
     TestRenderer.act(() => { mockHabitsDataUpdatedAt += 1; tree.update(<HabitList view="today" filters={{}} showCompleted onCreatePress={vi.fn()} />) })
     await pressDrillChild(second.id, first === 'log' ? 'skip' : 'log')
-    expect(confirmationSheets(tree, 'habits.autoLogParentTitle')).toHaveLength(1)
-    await TestRenderer.act(async () => { pressConfirm(tree, isBadHabit ? 'habits.autoLogParentConfirm' : 'chat.pendingOp.action.applyChanges'); await Promise.resolve() })
+    expect(confirmationSheets(tree, titleKey)).toHaveLength(1)
+    await TestRenderer.act(async () => { pressConfirm(tree, isBadHabit ? 'habits.autoSlipParentConfirm' : 'chat.pendingOp.action.applyChanges'); await Promise.resolve() })
     expect(bulkLogMutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: parent.id, date: TODAY }])
   })
 
@@ -3718,7 +3720,7 @@ describe('HabitList', () => {
     seedHabits([parent, child, bad])
     const tree = mountPromptChain()
     await TestRenderer.act(async () => { promptChildAction(tree, 'log'); await Promise.resolve() })
-    expect(confirmationSheets(tree, 'habits.autoLogParentTitle')).toHaveLength(badParent ? 0 : 1)
+    expect(confirmationSheets(tree, badParent ? 'habits.autoSlipParentTitle' : 'habits.autoLogParentTitle')).toHaveLength(badParent ? 0 : 1)
   })
 
   it.each(['log', 'skip'] as const)('keeps higher ancestors unselected when a queued %s confirmation replays', async (mode) => {

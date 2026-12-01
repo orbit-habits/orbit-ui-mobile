@@ -2768,15 +2768,16 @@ describe('HabitList', () => {
     const parent = { ...originalParent, isBadHabit }
     const child = { ...originalChild, isBadHabit }
     const second = createMockHabit({ id: 'second', title: 'Second', parentId: parent.id, isBadHabit, scheduledDates: [TODAY], dueDate: TODAY })
+    const titleKey = isBadHabit ? 'habits.autoSlipParentTitle' : 'habits.autoLogParentTitle'
     for (const habit of [parent, child, second]) mockHabitsData.habitsById.set(habit.id, habit)
     mockHabitsData.childrenByParent.set(parent.id, [child.id, second.id])
     Object.assign(mockDrillState, { currentParentId: parent.id, currentParent: parent, drillStack: [root.id, parent.id], drillChildren: [child, second] })
     const rendered = renderWithProviders(<HabitList filters={defaultFilters} />)
     await act(async () => { fireEvent.click(screen.getByTestId(`${first}-child`)) })
-    expect(screen.queryByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: titleKey })).toBeNull()
     act(() => { mockHabitsDataUpdatedAt += 1; rendered.rerenderWithProviders(<HabitList filters={defaultFilters} />) })
     await act(async () => { fireEvent.click(screen.getByTestId(`${first === 'log' ? 'skip' : 'log'}-second`)) })
-    await confirmVisibleSheet('habits.autoLogParentTitle', isBadHabit ? 'habits.autoLogParentConfirm' : 'chat.pendingOp.action.applyChanges')
+    await confirmVisibleSheet(titleKey, isBadHabit ? 'habits.autoSlipParentConfirm' : 'chat.pendingOp.action.applyChanges')
     expect(bulkLogMutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: parent.id, date: TODAY }])
   })
 
@@ -2785,6 +2786,7 @@ describe('HabitList', () => {
     const parent = { ...originalParent, isBadHabit }
     const child = { ...originalChild, isBadHabit }
     const second = createMockHabit({ id: 'second', title: 'Second', parentId: parent.id, isBadHabit, scheduledDates: [TODAY], dueDate: TODAY })
+    const titleKey = isBadHabit ? 'habits.autoSlipParentTitle' : 'habits.autoLogParentTitle'
     for (const habit of [parent, child, second]) mockHabitsData.habitsById.set(habit.id, habit)
     mockHabitsData.habitsById.delete(child.id)
     mockHabitsData.habitsById.delete(second.id)
@@ -2792,10 +2794,10 @@ describe('HabitList', () => {
     Object.assign(mockDrillState, { currentParentId: parent.id, currentParent: parent, drillStack: [root.id, parent.id], drillChildren: [child, second], settlementHabitsById: new Map([[child.id, child], [second.id, second]]) })
     const rendered = renderWithProviders(<HabitList filters={defaultFilters} />)
     await act(async () => { fireEvent.click(screen.getByTestId(`${first}-child`)) })
-    expect(screen.queryByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: titleKey })).toBeNull()
     act(() => { mockHabitsDataUpdatedAt += 1; rendered.rerenderWithProviders(<HabitList filters={defaultFilters} />) })
     await act(async () => { fireEvent.click(screen.getByTestId(`${first === 'log' ? 'skip' : 'log'}-second`)) })
-    await confirmVisibleSheet('habits.autoLogParentTitle', isBadHabit ? 'habits.autoLogParentConfirm' : 'chat.pendingOp.action.applyChanges')
+    await confirmVisibleSheet(titleKey, isBadHabit ? 'habits.autoSlipParentConfirm' : 'chat.pendingOp.action.applyChanges')
     expect(bulkLogMutateAsync).toHaveBeenCalledExactlyOnceWith([{ habitId: parent.id, date: TODAY }])
   })
 
@@ -2812,8 +2814,10 @@ describe('HabitList', () => {
     mockDrillState.drillChildren = [child, bad]
     renderWithProviders(<HabitList filters={defaultFilters} />)
     await act(async () => { fireEvent.click(screen.getByTestId('log-child')) })
-    if (badParent) expect(screen.queryByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeNull()
-    else expect(await screen.findByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeTruthy()
+    if (badParent) {
+      expect(screen.queryByRole('dialog', { name: 'habits.autoSlipParentTitle' })).toBeNull()
+      expect(screen.queryByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeNull()
+    } else expect(await screen.findByRole('dialog', { name: 'habits.autoLogParentTitle' })).toBeTruthy()
   })
 
   it('settles a skip chain after the refreshed list omits the skipped child', async () => {
