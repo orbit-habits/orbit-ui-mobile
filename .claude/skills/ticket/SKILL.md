@@ -111,6 +111,8 @@ Write the work of a large ticket as numbered comments. The first line of each is
 
 Each part names its files, its cascade edits and its checks. Add a `Paths:` line when the part can run beside other parts. Add `Kind: find` for a read-only find part.
 
+Each build part ships one pull request. Never write a part for a step of the owner or of his own Claude session. The last part puts that step on its Remaining line as an `owner:` or `owner-work:` item.
+
 ## Commands
 
 - Create: `node tools/create-ticket.mjs --title "<t>" --body-file <file> --label "<label>" [--label ...] [--blocked-by "#<N>"]`
