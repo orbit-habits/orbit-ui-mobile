@@ -3,7 +3,7 @@
 import { IconButton } from '@/components/ui/icon-button'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { ChevronLeft, ChevronRight } from '@/components/ui/icons'
-import { useEffect, useRef, useState, type FocusEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react'
 import { ActionRow } from '@/components/ui/action-row'
 
 import { useRouter } from 'next/navigation'
@@ -56,16 +56,22 @@ function HabitSearch({ search, guided, onCreateHabit }: Readonly<{ search: Retur
   const t = useTranslations()
   const router = useRouter()
   const { isOnline } = useOffline()
-  const [inputModality, setInputModality] = useState('keyboard')
   const [selectedValue, setSelectedValue] = useState('')
-  useEffect(() => {
-    if (inputModality !== 'keyboard') return
-    const restorePointerHover = () => setInputModality('pointer')
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(restorePointerHover)
+  const root = useRef<HTMLDivElement>(null)
+  const hoverFrame = useRef(0)
+  const suppressPointerHover = useCallback(() => {
+    const node = root.current
+    if (!node) return
+    node.dataset.inputModality = 'keyboard'
+    cancelAnimationFrame(hoverFrame.current)
+    hoverFrame.current = requestAnimationFrame(() => {
+      hoverFrame.current = requestAnimationFrame(() => { node.dataset.inputModality = 'pointer' })
     })
-    return () => cancelAnimationFrame(frame)
-  }, [inputModality, selectedValue])
+  }, [])
+  useEffect(() => {
+    suppressPointerHover()
+    return () => cancelAnimationFrame(hoverFrame.current)
+  }, [suppressPointerHover])
   const [createRefusal, setCreateRefusal] = useAccountScopedState(false)
   const entries = buildSearchEntries(search.data, search.query, null, search.today)
   const hasQuery = search.text.trim().length > 0
@@ -75,11 +81,11 @@ function HabitSearch({ search, guided, onCreateHabit }: Readonly<{ search: Retur
     onCreateHabit(search.query)
   }
   function changeSelection(value: string) {
-    setInputModality('keyboard')
+    suppressPointerHover()
     setSelectedValue(value)
   }
   const openHabit = (id: string) => router.push(`/habits/${id}`)
-  return <Command shouldFilter={false} disablePointerSelection value={selectedValue} onValueChange={changeSelection} label={t('habits.search.question')} data-input-modality={inputModality} className={guided ? 'group/search flex flex-1 flex-col gap-4' : 'group/search flex flex-col gap-4'}>
+  return <Command shouldFilter={false} disablePointerSelection value={selectedValue} onValueChange={changeSelection} label={t('habits.search.question')} ref={root} className={guided ? 'group/search flex flex-1 flex-col gap-4' : 'group/search flex flex-col gap-4'}>
     {guided
       ? <SearchQuestionBlock resting={!hasQuery} mascotRef={look.mascotRef} lookAt={look.lookAt}>
         <CommandSearchField search={search.text} setSearch={search.changeText} activePageLabel={null} onBack={() => {}} searchMode plain onFieldFocus={look.onFieldFocus} onFieldBlur={look.onFieldBlur} />
