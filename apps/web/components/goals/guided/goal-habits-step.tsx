@@ -59,7 +59,7 @@ export function useGoalHabitsView({ selectedIds, goalType, onChange, onContinue 
     options: loaded && items.length > 0 ? <>
       {leadingQuickOptions(items, leading, QUICK_OPTIONS).map((habit) => {
         const selected = selectedIds.includes(habit.id)
-        return <OptionCard key={habit.id} label={habit.title} selected={selected} disabled={!selected && atLimit} disabledReason={t('goals.form.habitLimit')} onSelect={() => toggle(habit.id)} />
+        return <OptionCard key={habit.id} personal label={habit.title} selected={selected} disabled={!selected && atLimit} disabledReason={t('goals.form.habitLimit')} onSelect={() => toggle(habit.id)} />
       })}
     </> : undefined,
     free: <>

@@ -44,7 +44,7 @@ export function QuestionControls(props: QuestionControlProps) {
       {choices.map(option => {
         const selected = question.type === 'yesNo' ? answer?.boolean === (option.id === 'true') : answer?.selectedIds?.includes(option.id) === true
         const press = () => question.type === 'yesNo' ? controller.setAnswer(question, { boolean: option.id === 'true' }) : controller.select(question, option.id)
-        return <OptionCard key={option.id} label={option.label} selected={selected} disabled={disabled} onSelect={press} />
+        return <OptionCard key={option.id} personal={question.type !== 'yesNo'} label={option.label} selected={selected} disabled={disabled} onSelect={press} />
       })}
     </fieldset>
     {choices.filter(option => option.recommended).map(option => <p key={option.id} className="m-0 text-center text-[var(--fg-3)]" style={{ fontSize: 14, lineHeight: 1.4 }}>{`${option.label}: ${words.recommended}`}</p>)}
