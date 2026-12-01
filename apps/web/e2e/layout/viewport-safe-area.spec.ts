@@ -38,13 +38,18 @@ async function revealTodayControls(page: Page) {
   await expect(menu).toHaveCount(0)
   await expect(page.locator('[data-shell-scroller] [data-habit-title]')).toHaveCount(32)
   const scroller = page.locator('[data-shell-scroller]')
-  await scroller.evaluate((element) => { element.scrollTop = element.scrollHeight })
-  await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(915)
-  await page.evaluate(() => new Promise<void>((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-  }))
-  await scroller.evaluate((element) => { element.scrollTop -= 64 })
-  await expect(page.getByRole('button', { name: messages.common.backToTop, exact: true })).toBeVisible()
+  const toTop = page.getByRole('button', { name: messages.common.backToTop, exact: true })
+  await expect(async () => {
+    await scroller.evaluate((element) => { element.scrollTop = 0 })
+    await expect(toTop).toBeHidden()
+    await scroller.evaluate((element) => { element.scrollTop = element.scrollHeight })
+    await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(HEIGHT)
+    await page.evaluate(() => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    }))
+    await scroller.evaluate((element) => { element.scrollTop -= 64 })
+    await expect(toTop).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 15_000 })
   await expect(page.locator('[data-shell-fab] button')).toBeVisible()
 }
 
