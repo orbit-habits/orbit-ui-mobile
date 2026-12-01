@@ -336,7 +336,8 @@ export function TurnstileWidget({
   theme,
   language,
   quiet = false,
-}: ChallengeProps & Readonly<{ theme?: 'light' | 'dark'; language?: string; quiet?: boolean }>) {
+  stackGap = 0,
+}: ChallengeProps & Readonly<{ theme?: 'light' | 'dark'; language?: string; quiet?: boolean; stackGap?: number }>) {
   const t = useTranslations()
   const appLocale = useLocale()
   const currentTheme = useCurrentTheme()
@@ -353,13 +354,15 @@ export function TurnstileWidget({
   const stopped = state === 'failed' || state === 'expired'
   const waiting = state === 'loading'
   const challengeHidden = state !== 'interactive'
+  // WHY: a closed slot has height 0, and the margin of minus the gap of the parent column takes away the gap that the column adds for it https://developer.mozilla.org/en-US/docs/Web/CSS/gap
+  const closed = state === 'idle' || state === 'solved'
   return (
-    <div data-testid="turnstile-slot" className="flex flex-col justify-center text-sm text-[var(--fg-2)]" style={{ minHeight: TURNSTILE_CHALLENGE_HEIGHT }}>
+    <div data-testid="turnstile-slot" className="flex flex-col text-sm text-[var(--fg-2)]" style={{ marginTop: closed ? -stackGap : 0 }}>
       <div data-testid="turnstile-challenge" inert={challengeHidden || undefined} aria-hidden={challengeHidden || undefined}
         style={{ height: challengeHidden ? 0 : TURNSTILE_CHALLENGE_HEIGHT, overflowY: 'clip' }}>
         <div ref={containerRef} className="w-full" style={passedStyle} />
       </div>
-      <div className="flex items-center justify-center gap-2 text-center">
+      <div data-testid="turnstile-message" className="flex items-center justify-center gap-2 text-center">
         <div data-turnstile-wait={waiting ? '' : undefined} className={waiting ? 'relative isolate grid w-full place-items-center overflow-hidden rounded-[var(--r-well)] px-4' : 'sr-only'}
           style={waiting ? { height: TURNSTILE_CHALLENGE_HEIGHT } : undefined}>
           {waiting ? <SkeletonFace /> : null}

@@ -246,10 +246,12 @@ export function TurnstileWidget({
   siteKey,
   resetKey,
   onToken,
+  stackGap = 0,
 }: Readonly<{
   siteKey: string
   resetKey: number
   onToken: (token: string | null) => void
+  stackGap?: number
 }>) {
   const { t, i18n } = useTranslation()
   const { currentScheme, currentTheme } = useAppTheme()
@@ -258,10 +260,12 @@ export function TurnstileWidget({
   const { state, attempt, onError, onHttpError, onMessage, retry } = useBridgeLoad(resetKey, urlHost(APP_LINK_ORIGIN), onToken)
   const challengeHidden = state !== 'interactive'
   const stopped = state === 'failed' || state === 'expired'
+  // WHY: a closed slot has height 0, and the margin of minus the gap of the parent column takes away the gap that the column adds for it https://reactnative.dev/docs/layout-props
+  const closed = state === 'idle' || state === 'solved'
 
   return (
     // WHY: the root is one native view in every state: when Fabric created it only at the pass, Android lost the moved check (Unable to find viewState). https://github.com/facebook/react-native/blob/v0.88.1/packages/react-native/ReactCommon/react/renderer/components/view/ViewShadowNode.cpp#L44-L52
-    <View collapsable={false} style={{ alignSelf: 'stretch', minHeight: TURNSTILE_CHALLENGE_HEIGHT, justifyContent: 'center' }}>
+    <View collapsable={false} style={{ alignSelf: 'stretch', marginTop: closed ? -stackGap : 0 }}>
       <View testID="turnstile-challenge" importantForAccessibility={challengeHidden ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={challengeHidden}
         style={{ alignSelf: 'stretch', height: challengeHidden ? 0 : TURNSTILE_CHALLENGE_HEIGHT, overflow: 'hidden' }}>
         {state === 'failed' ? null :
@@ -284,7 +288,7 @@ export function TurnstileWidget({
             onHttpError={onHttpError}
           />}
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+      <View testID="turnstile-message" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
         <View accessibilityLiveRegion="polite" style={{ flexShrink: 1, flexGrow: state === 'loading' ? 1 : 0 }}>
           {state === 'loading' && <View testID="turnstile-wait" style={{ height: TURNSTILE_CHALLENGE_HEIGHT, alignItems: 'center', justifyContent: 'center',
             paddingHorizontal: SPACING.s16, borderRadius: radius.md, overflow: 'hidden' }}>
