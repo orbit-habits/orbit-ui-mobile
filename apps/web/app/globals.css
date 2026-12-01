@@ -267,16 +267,27 @@ select[aria-hidden="true"] {
 }
 }
 
-/* Press feedback paints fill, ring and text colour on the first frame while keeping the press scale transition. */
+/* Press feedback paints fill, row hairline and text colour on the first frame while keeping the press scale and selection-ring settle transitions. */
 :is(
   .orbit-list-row,
   .orbit-list-row-body,
   .orbit-list-row-action,
-  .habit-control-motion,
+  .habit-control-motion:not(.orbit-selection-ring),
   [data-habit-row-control]:not([data-habit-row-control="check"])
 ):active,
-.habit-control-motion:active > .habit-control-motion {
+.habit-control-motion:active > .habit-control-motion:not(.orbit-selection-ring) {
   transition: scale var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+
+.orbit-selection-ring.habit-control-motion:active {
+  transition-property: box-shadow, scale;
+  transition-duration: var(--motion-selection-exit), var(--dur-press);
+  transition-timing-function: var(--motion-ease-exit), var(--ease-out);
+}
+
+:is(.orbit-selection-ring[data-selected], .orbit-selection-ring[aria-checked="true"], .orbit-selection-ring[aria-pressed="true"], .orbit-selection-ring[aria-selected="true"]).habit-control-motion:active {
+  transition-duration: var(--motion-selection-enter), var(--dur-press);
+  transition-timing-function: var(--motion-ease-standard), var(--ease-out);
 }
 
 .orbit-list-row-shell .orbit-list-row-body:active::before,

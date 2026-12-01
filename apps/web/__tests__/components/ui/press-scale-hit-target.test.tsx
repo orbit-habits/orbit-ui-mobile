@@ -29,6 +29,7 @@ import { PillAnchor } from '@/components/ui/pill-anchor'
 import { PillButton } from '@/components/ui/pill-button'
 import { QuietLink } from '@/components/ui/quiet-link'
 import { RadioGroup } from '@/components/ui/radio-group'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { RadioRow } from '@/components/ui/select-check'
 import { PricingSection } from '@/components/upgrade/pricing-section'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
@@ -193,6 +194,7 @@ describe('press hit target in Chromium', () => {
     ['.orbit-list-row-body', '0.38s', true, () => <ListRow title="Morning run" onClick={vi.fn()} />, '.orbit-list-row-body'],
     ['.orbit-list-row-action', '0.24s', false, () => <ListRow title="Morning run" onClick={vi.fn()} action={{ icon: 'trash', label: 'Remove row', onPress: vi.fn() }} />, '.orbit-list-row-action'],
     ['.habit-control-motion', '0.24s', false, () => <Stepper value={2} minimum={1} lessLabel="Less" moreLabel="More" description="times" onChange={vi.fn()} />, 'button[aria-label="More"]'],
+    ['.orbit-selection-ring.habit-control-motion', '0.24s', false, () => <SegmentedControl label="Views" value="day" onChange={vi.fn()} options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }]} />, 'button[role="radio"]:not([data-selected])'],
     ['[data-habit-row-control="disclosure"]', '0.24s', false, () => <HabitRow habit={createMockHabit({ title: 'Read' })} structuralColumn hasChildren actions={{ onDetail: vi.fn(), onToggleExpand: vi.fn() }} />, '[data-habit-row-control="disclosure"]'],
     ['[data-habit-row-control="selection"]', '0.24s', false, () => <HabitRow habit={createMockHabit({ title: 'Read' })} structuralColumn selectMode actions={{ onDetail: vi.fn(), onToggleSelection: vi.fn() }} />, '[data-habit-row-control="selection"]'],
     ['[data-habit-row-control="menu"]', '0.24s', false, () => <HabitRowTrailing habit={createMockHabit({ title: 'Parent' })} menuItems={[{ id: 'edit', label: 'Edit' }]} {...parentRing} />, '[data-habit-row-control="menu"]'],
@@ -261,6 +263,37 @@ describe('press hit target in Chromium', () => {
         })
         await page.mouse.up()
         expect(during).toEqual({ fill: before, scale: 'none', transform: 'none' })
+      }
+    } finally { await page.close() }
+  })
+
+  it('eases the selection ring of .orbit-selection-ring.habit-control-motion in and out on a touch tap while :active lingers', async () => {
+    const theme = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
+    const page = await browser.newPage({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true, reducedMotion: 'no-preference' })
+    try {
+      await page.setContent(`<style>${stylesheet} :root{${theme}} body{padding:16px}</style><main>${markupOf(<SegmentedControl label="Views" value="day" onChange={vi.fn()} options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }]} />)}</main>`)
+      const segment = page.getByRole('radio', { name: 'Week', exact: true })
+      const box = (await segment.boundingBox())!
+      for (const select of [true, false]) {
+        await segment.evaluate((element, nextSelected) => {
+          element.addEventListener('click', () => {
+            if (nextSelected) { element.setAttribute('data-selected', ''); element.setAttribute('aria-checked', 'true') }
+            else { element.removeAttribute('data-selected'); element.setAttribute('aria-checked', 'false') }
+            const seen = new Set<string>()
+            const deadline = performance.now() + 200
+            ;(window as unknown as { __ringFrames: Promise<string[]> }).__ringFrames = new Promise((resolveFrames) => {
+              const sample = () => {
+                seen.add(getComputedStyle(element).boxShadow)
+                if (performance.now() < deadline) requestAnimationFrame(sample)
+                else resolveFrames([...seen])
+              }
+              requestAnimationFrame(sample)
+            })
+          }, { once: true })
+        }, select)
+        await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+        const frames = await page.evaluate(() => (window as unknown as { __ringFrames: Promise<string[]> }).__ringFrames)
+        expect(frames.length, select ? 'selection ring eases in across frames' : 'selection ring eases out across frames').toBeGreaterThan(1)
       }
     } finally { await page.close() }
   })
