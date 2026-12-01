@@ -199,8 +199,9 @@ const REMAINING_LINE = /^Remaining:.*$/m
 /** The line that the last pull request of a ticket with a real `Measure:` carries: `Measured: <value> on <where>`. */
 const MEASURED_LINE = /^Measured:[ \t]*\S.*\bon[ \t]+\S/m
 const MEASURED_REQUEST = "This pull request ends the ticket, and the `Measure:` line of the ticket names a real measure. Add a line `Measured: <value> on <where>` to the body. The driver does not merge it without that line."
-/** A Remaining item that only the owner, another ticket or a release can meet starts with `owner:` or `blocked by` and a ticket reference. */
-const OWNER_ITEM = /^(owner:|blocked by\s+(#\d+|ORB-\d+))/i
+/** A Remaining item that only the owner, his own Claude session, another ticket or a release can meet starts with `owner:`, `owner-work:` or `blocked by` and a ticket reference. */
+const OWNER_ITEM = /^(owner:|owner-work:|blocked by\s+(#\d+|ORB-\d+))/i
+const OWNER_WORK = "owner-work"
 const MISSING_AFTER_RUN_MS = 15 * 60 * 1000
 const MISSING_AFTER_REQUEST_MS = 30 * 60 * 1000
 const TICKET_COMMENT_LIMIT = 65000
@@ -3294,7 +3295,8 @@ const remainingItems = (line) => line.replace(/^Remaining:/, "").split(";").map(
 
 /**
  * What stops a build after the last merge, or `null`. The kind routes the stop:
- * - `owner`: every item is `owner:` or `blocked by`, and one item is `owner:`. The ticket gets `needs:owner`.
+ * - `owner`: every item is `owner:`, `owner-work:` or `blocked by`, and one item is `owner:`. The ticket gets `needs:owner`.
+ * - `owner-work`: every item is `owner-work:` or `blocked by`, and one item is `owner-work:`. The ticket gets `owner-work`.
  * - `blocked`: every item is `blocked by`. The ticket parks. A `parked` comment after the last merge lifts the stop.
  * - `repeat`: two merges in a row left the same line. The ticket goes to the re-plan. A `replan` record after the last merge lifts the stop.
  * An owner decision after the last merge lifts every stop: the owner decided what the next build does.
@@ -3308,11 +3310,20 @@ const rebuildStop = (history, { decidedAt = 0, replannedAt = 0, parkedAt = 0 } =
   const items = remainingItems(line)
   if (items.length > 0 && items.every((item) => OWNER_ITEM.test(item))) {
     if (items.some((item) => /^owner:/i.test(item))) return { kind: "owner", reason: `${line} (only owner items are left)` }
+    if (items.some((item) => /^owner-work:/i.test(item))) return { kind: OWNER_WORK, reason: `${line} (only owner session items are left)` }
     return parkedAt > mergedAt ? null : { kind: "blocked", reason: `${line} (every item waits on another ticket)` }
   }
   const before = history.length > 1 ? remainingLineOf(history.at(-2)) : null
   if (before !== line || replannedAt > mergedAt) return null
   return { kind: "repeat", reason: `${line} (two merged pull requests in a row left the same line)` }
+}
+
+/** The verdict of a Remaining stop that no build can meet: `owner` asks the owner, `owner-work` gives the ticket to his own session, `blocked` parks it. */
+const remainingVerdict = (stop) => {
+  const why = `No build can meet the Remaining line of the last merged pull request: ${stop.reason}`
+  if (stop.kind === "owner") return { reason: "a rebuild cannot meet the Remaining line", owner: why }
+  if (stop.kind === OWNER_WORK) return { reason: "the owner session runs the rest of the Remaining line", ownerWork: why }
+  return { reason: "the Remaining line waits on another ticket", park: why }
 }
 
 /**
@@ -3340,7 +3351,7 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   const stop = (reason) => ({ reason })
   const repoLabels = labels.filter((label) => label.startsWith("repo:"))
   if (repoLabels.length !== 1) return stop("needs exactly one repo label")
-  for (const label of [OWNER, PARKED, NOTICE, "needs:conversation", "owner-work"]) if (labels.includes(label)) return stop(`carries ${label}`)
+  for (const label of [OWNER, PARKED, NOTICE, "needs:conversation", OWNER_WORK]) if (labels.includes(label)) return stop(`carries ${label}`)
   const open = ticket.blockedBy.filter((blocker) => blocker.open)
   if (open.length > 0) return stop(`blocked by ${open.map((blocker) => blocker.number).join(", ")}`)
   const waiting = runsLastOpen(tickets, ticket)
@@ -3377,8 +3388,7 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
     const branch = ownBranch(null)
     if (held(branch)) return held(branch)
     const stop = rebuildStop(history, { decidedAt: ownerDecisionAt(env, ticket), replannedAt: newestOf(ticket.comments, "replan"), parkedAt: newestOf(ticket.comments, PARKED) })
-    if (stop?.kind === "owner") return { reason: "a rebuild cannot meet the Remaining line", owner: `No build can meet the Remaining line of the last merged pull request: ${stop.reason}` }
-    if (stop?.kind === "blocked") return { reason: "the Remaining line waits on another ticket", park: `No build can meet the Remaining line of the last merged pull request: ${stop.reason}` }
+    if (stop !== null && stop.kind !== "repeat") return remainingVerdict(stop)
     if (stop?.kind === "repeat") {
       const cause = `The branch \`${history.at(-1).headRefName}\` merged. It and the merge before it left the same Remaining line, so a build cannot finish the ticket: ${remainingLineOf(history.at(-1))}`
       const end = ladderEnd(env, { ticket, repoKey: ticket.repoKey, cause, branch: history.at(-1).headRefName, running, launches: launchesOf(ticket).filter((entry) => entry.branch === history.at(-1).headRefName), pulls: state.pulls })
@@ -3393,6 +3403,11 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   const pending = parts.filter((entry) => !partDone(entry) && !inFlight(entry))
   const openParts = parts.filter(inFlight)
   const foreign = tracking.some((pull) => !parts.some((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)))
+  // Every part merged: the Remaining line of the last merge says who does the rest.
+  if (pending.length === 0 && openParts.length === 0 && tracking.length === 0) {
+    const stop = rebuildStop(history, { decidedAt: ownerDecisionAt(env, ticket), parkedAt: newestOf(ticket.comments, PARKED) })
+    if (stop !== null && stop.kind !== "repeat") return remainingVerdict(stop)
+  }
   for (const entry of pending) {
     const earlierDone = parts.filter((other) => other.number < entry.number).every(partDone)
     let free = earlierDone && openParts.length === 0 && !foreign
@@ -3421,7 +3436,7 @@ const closeFinishedTickets = async (env, mem, tickets, states) => {
   const closed = new Set()
   const closable = tickets.filter((ticket) => {
     const state = states.find((entry) => entry.repositoryKey === ticket.repoKey)
-    return state !== undefined && ![OWNER, PARKED, "needs:conversation", "owner-work"].some((label) => ticket.labels.includes(label)) && !state.pulls.some((pull) => pull.tracks === ticket.number)
+    return state !== undefined && ![OWNER, PARKED, "needs:conversation", OWNER_WORK].some((label) => ticket.labels.includes(label)) && !state.pulls.some((pull) => pull.tracks === ticket.number)
   }).sort((left, right) => (mem.merged.get(left.number)?.at ?? 0) - (mem.merged.get(right.number)?.at ?? 0) || left.number - right.number)
   for (const ticket of closable) {
     try {
@@ -3447,7 +3462,7 @@ const reportLaunchBlocked = (env, mem, tickets) => {
 
 /** Notices for `owner-work` tickets whose blockers are all closed, once for each ticket. */
 const ownerWorkNotices = async (env, mem, tickets) => {
-  for (const ticket of tickets.filter((entry) => entry.labels.includes("owner-work") && entry.blockedBy.every((blocker) => !blocker.open) && !entry.comments.some((comment) => comment.kind === "notice"))) {
+  for (const ticket of tickets.filter((entry) => entry.labels.includes(OWNER_WORK) && entry.blockedBy.every((blocker) => !blocker.open) && !entry.comments.some((comment) => comment.kind === "notice"))) {
     log(env, `ticket#${ticket.number}`, "notice", "owner-work with every blocker closed")
     if (env.dryRun) continue
     await env.github.comment("tickets", ticket.number, marked("notice", "Every blocker of this owner-work ticket is closed. It is ready for your session."))
@@ -3477,7 +3492,12 @@ const admit = async (env, mem, tickets, states, { running, room, full, skip = ne
       }
     }
     if (verdict.reason) {
-      decisions.set(ticket.number, verdict.owner ? `needs:owner: ${verdict.reason}` : verdict.park ? `parked: ${verdict.reason}` : `wait: ${verdict.reason}`)
+      decisions.set(ticket.number, verdict.owner ? `needs:owner: ${verdict.reason}` : verdict.park ? `parked: ${verdict.reason}` : verdict.ownerWork ? `${OWNER_WORK}: ${verdict.reason}` : `wait: ${verdict.reason}`)
+      if (verdict.ownerWork && !env.dryRun) {
+        log(env, `ticket#${ticket.number}`, OWNER_WORK, verdict.ownerWork)
+        await env.github.editLabels("tickets", ticket.number, { add: [OWNER_WORK] })
+        ticket.labels.push(OWNER_WORK)
+      }
       if (verdict.park) await parkTicket(env, tickets, (states.find((entry) => entry.repositoryKey === ticket.repoKey)?.pulls ?? []).filter((entry) => entry.tracks === ticket.number), { ticket, repoKey: ticket.repoKey, reason: verdict.park })
       continue
     }
