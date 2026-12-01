@@ -1,0 +1,178 @@
+import {
+  GATE_REVIEW_MODEL,
+  GATE_REVIEW_PROMPT,
+  JUDGE_MODEL,
+  JUDGE_PROMPT,
+  evaluateGateVerdict,
+  extractModelJson,
+  formatOwnerQuestion,
+  gateBlockingFindings,
+  gateReviewArguments,
+  gateReviewComment,
+  gateReviewInput,
+  judgeArguments,
+  judgeDecisionLine,
+  judgeDecisionNote,
+  judgeInput,
+  parseGateReview,
+  parseGateReviewComment,
+  parseJudgeVerdict,
+  parseOwnerQuestion,
+} from "../lib/driver-review.mjs"
+import { T, same } from "./_harness.mjs"
+
+const N = "lib/driver-review.mjs"
+const HEAD = "a".repeat(40)
+
+const judgeCases = () => {
+  const args = judgeArguments({ directories: ["/r/ui", "/r/brain"] })
+  same(`${N}: judgeArguments runs print mode on Opus with read-only tools, no MCP server and no saved session`, [
+    args[0],
+    args[args.indexOf("--model") + 1],
+    args[args.indexOf("--tools") + 1],
+    args.includes("--strict-mcp-config"),
+    args[args.indexOf("--setting-sources") + 1],
+    args.includes("--no-session-persistence"),
+    args[args.indexOf("--output-format") + 1],
+    args[args.indexOf("--system-prompt") + 1],
+  ], ["-p", JUDGE_MODEL, "Read,Grep,Glob,WebSearch,WebFetch", true, "", true, "json", JUDGE_PROMPT])
+  same(`${N}: judgeArguments passes each directory with --add-dir`, args.filter((item, index) => args[index - 1] === "--add-dir"), ["/r/ui", "/r/brain"])
+
+  const envelope = JSON.stringify({
+    type: "result",
+    is_error: false,
+    result: "```json\n{\"disposition\":\"answered\",\"answer\":\"Use 8px spacing\",\"source\":\"DESIGN.md:42\",\"nextStep\":\"Update row padding\"}\n```",
+  })
+  const answered = parseJudgeVerdict(envelope)
+  same(`${N}: parseJudgeVerdict unwraps a claude json envelope and a fenced json block`, answered, {
+    disposition: "answered",
+    answer: "Use 8px spacing",
+    source: "DESIGN.md:42",
+    nextStep: "Update row padding",
+  })
+  same(`${N}: judgeDecisionNote writes disposition, decision, source and next step`, judgeDecisionNote(answered), [
+    "Disposition: answered",
+    "Decision: Use 8px spacing",
+    "Source: DESIGN.md:42",
+    "Next step: Update row padding",
+  ].join("\n"))
+  same(`${N}: judgeDecisionLine writes a single-line Owner decisions entry`, judgeDecisionLine(answered, "2026-11-30"), "- 2026-11-30: Answered by judge: Use 8px spacing (Source: DESIGN.md:42). Next step: Update row padding")
+
+  const decided = parseJudgeVerdict({ disposition: "decided", answer: "Split into two pull requests", source: "tools/lib/diff-size.mjs:1" })
+  same(`${N}: parseJudgeVerdict supplies a default nextStep for decided items`, decided?.nextStep, "Apply this decision and continue the ticket.")
+
+  const owner = parseJudgeVerdict(JSON.stringify({
+    disposition: "owner",
+    category: "money",
+    question: "Raise the monthly plan price?",
+    recommendation: "Nao, keep the current monthly price.",
+    reason: "Pricing changes user spend and conversion.",
+    step: true,
+  }))
+  same(`${N}: parseJudgeVerdict keeps recommendation and reason and restricts step=true to account items`, owner, {
+    disposition: "owner",
+    category: "money",
+    question: "Raise the monthly plan price?",
+    recommendation: "Nao, keep the current monthly price.",
+    reason: "Pricing changes user spend and conversion.",
+    step: false,
+  })
+  const accountStep = parseJudgeVerdict({
+    disposition: "owner",
+    category: "account",
+    question: "Sign in to Apple Developer and accept the updated agreement.",
+    recommendation: "Accept the agreement in App Store Connect.",
+    reason: "Only the account holder can accept legal agreements.",
+    step: true,
+  })
+  same(`${N}: an account item with step=true keeps step=true`, accountStep?.step, true)
+
+  const formatted = formatOwnerQuestion(owner)
+  same(`${N}: parseOwnerQuestion round-trips question, category, recommendation and reason`, parseOwnerQuestion(formatted), {
+    question: "Raise the monthly plan price?",
+    category: "money",
+    recommendation: "Nao, keep the current monthly price.",
+    reason: "Pricing changes user spend and conversion.",
+  })
+  same(`${N}: parseOwnerQuestion also reads (Recommended) from numbered options`, parseOwnerQuestion("Approve widget layout?\n\nOptions:\n1. (Recommended) Compact card\n2. Tall card"), {
+    question: "Approve widget layout?",
+    category: null,
+    recommendation: "Compact card",
+    reason: null,
+  })
+
+  for (const invalid of [
+    null,
+    "",
+    "not json",
+    JSON.stringify({ is_error: true, result: "{\"disposition\":\"answered\",\"answer\":\"a\",\"source\":\"b\"}" }),
+    { disposition: "answered", answer: "Use x", source: "" },
+    { disposition: "owner", category: "engineering", question: "q", recommendation: "r", reason: "w" },
+    { disposition: "owner", category: "product", question: "q", recommendation: "", reason: "w" },
+  ]) same(`${N}: invalid judge output ${JSON.stringify(invalid)} returns null`, parseJudgeVerdict(invalid), null)
+
+  const input = judgeInput({
+    ticket: { number: 7, title: "Title", labels: ["repo:ui"], body: "Body text", comments: [{ createdAt: "2026-11-30T00:00:00Z", kind: "needs-owner", body: "Need answer" }] },
+    pull: { number: 8, headRef: "fix/ticket-7", headSha: HEAD, files: ["tools/drive.mjs"], body: "Tracks ticket" },
+    report: { at: "2026-11-30T00:00:00Z", question: "Which retry window?", reason: "raw" },
+  })
+  T(`${N}: judgeInput includes ticket, pull request files and held report`, input.includes("Ticket #7: Title") && input.includes("Pull request files: tools/drive.mjs") && input.includes("Which retry window?"))
+  same(`${N}: extractModelJson extracts a brace block from surrounding text`, extractModelJson("Note:\n{\"a\":1}\nDone."), { a: 1 })
+}
+
+const gateReviewCases = () => {
+  const args = gateReviewArguments({ directories: ["/r/wt"] })
+  same(`${N}: gateReviewArguments runs print mode on Opus with Read,Grep,Glob only and no session persistence`, [
+    args[0],
+    args[args.indexOf("--model") + 1],
+    args[args.indexOf("--tools") + 1],
+    args.includes("--no-session-persistence"),
+    args[args.indexOf("--system-prompt") + 1],
+  ], ["-p", GATE_REVIEW_MODEL, "Read,Grep,Glob", true, GATE_REVIEW_PROMPT])
+
+  const pass = parseGateReview(JSON.stringify({ verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." }))
+  same(`${N}: parseGateReview parses pass`, pass, { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." })
+  const forcedRework = evaluateGateVerdict(pass, { ok: false, summary: "node tools/test-tools.mjs failed (exit 1)", output: "TypeError at line 9" })
+  same(`${N}: evaluateGateVerdict overrides pass to rework when driver tests fail`, [forcedRework?.verdict, forcedRework?.findings.length], ["rework", 1])
+
+  const owner = parseGateReview({
+    verdict: "owner",
+    area: "merge-bar",
+    summary: "Skips required status checks when a label is set.",
+    recommendation: "Nao, keep every required check mandatory.",
+    reason: "Weakening required status checks lets broken code land on main.",
+  })
+  same(`${N}: evaluateGateVerdict preserves owner even when tests also failed`, evaluateGateVerdict(owner, { ok: false, summary: "failed", output: "err" }), owner)
+
+  const rework = parseGateReview({ verdict: "rework", summary: "Mock missing in tick test.", findings: ["tools/drive.mjs:42: handle undefined status"] })
+  same(`${N}: gateBlockingFindings prefixes BLOCKING: for fix orders`, gateBlockingFindings(rework), [{ path: null, line: null, body: "BLOCKING: tools/drive.mjs:42: handle undefined status" }])
+
+  for (const sample of [pass, rework, owner]) {
+    const body = gateReviewComment({ head: HEAD, review: sample })
+    const parsed = parseGateReviewComment(body)
+    same(`${N}: gateReviewComment round-trips ${sample.verdict}`, [parsed?.head, parsed?.verdict, parsed?.summary], [HEAD, sample.verdict, sample.summary])
+  }
+  for (const bad of [null, "", "plain text", "{\"head\":123,\"verdict\":\"pass\"}", "{\"head\":\"abc\",\"verdict\":\"unknown\"}"]) {
+    same(`${N}: parseGateReviewComment rejects ${JSON.stringify(bad)}`, parseGateReviewComment(bad), null)
+  }
+  for (const bad of [
+    { verdict: "pass", summary: "" },
+    { verdict: "rework", summary: "x", findings: [] },
+    { verdict: "owner", area: "unknown", summary: "s", recommendation: "r", reason: "w" },
+  ]) same(`${N}: parseGateReview rejects ${JSON.stringify(bad)}`, parseGateReview(bad), null)
+
+  const input = gateReviewInput({
+    item: "ui#8",
+    pull: { headRef: "fix/ticket-7", headSha: HEAD, baseSha: "b".repeat(40), title: "Fix driver", files: ["tools/drive.mjs"], body: "Body" },
+    ticket: { number: 7, title: "Driver bug", body: "Details" },
+    lockedPaths: ["tools/drive.mjs"],
+    diff: "+const ok = true",
+    testResult: { ok: true, output: "ORBIT TOOLS GATE OK" },
+  })
+  T(`${N}: gateReviewInput carries locked paths, test output and whole diff`, input.includes("Locked gate paths: tools/drive.mjs") && input.includes("ORBIT TOOLS GATE OK") && input.includes("+const ok = true"))
+}
+
+export const cases = async () => {
+  judgeCases()
+  gateReviewCases()
+}

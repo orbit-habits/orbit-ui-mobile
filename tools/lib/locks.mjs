@@ -1,5 +1,7 @@
 /**
- * The locked paths of the merge bar. A pull request that changes a locked path merges only when its ticket carries the owner's label.
+ * The locked paths of the merge bar. A pull request that changes a `design-system` path merges only when its ticket carries the
+ * owner's label. A pull request that changes a `gate` path merges only with the `gate` seal from the independent driver review
+ * pass (or the owner when a safety rule gets weaker).
  * Pure: the caller passes the changed files, and the text of a JSON file at base and at head.
  *
  * `design-system`: the design rules and the checks that enforce them. `gate`: the code of the driver and its checks.
@@ -18,7 +20,7 @@ const DESIGN_EXACT = new Set(["tools/lint-changed.mjs", "apps/mobile/__tests__/c
 const DESIGN_PATTERN = /^eslint-rules\/|(?:^|\/)eslint\.config\.[^/]+$/
 
 /** The `tools/lib` files that `tools/drive.mjs` imports on main, and the lock file itself. */
-const DRIVER_LIBRARIES = ["accounts", "bounded-process", "codex-runner", "config", "driver-health", "driver-pin", "escape-regex", "gate-commands", "gemini-runner", "git-worktrees", "github-auth", "github-read", "github", "hq-record", "locks", "notice-text", "order", "release-train", "stage-budgets", "worker-gate-hook", "worker"]
+const DRIVER_LIBRARIES = ["accounts", "bounded-process", "codex-runner", "config", "driver-health", "driver-pin", "driver-review", "escape-regex", "gate-commands", "gemini-runner", "git-worktrees", "github-auth", "github-read", "github", "hq-record", "locks", "notice-text", "order", "release-train", "stage-budgets", "worker-gate-hook", "worker"]
 const GATE_EXACT = new Set(["tools/drive.mjs", ...DRIVER_LIBRARIES.map((name) => `tools/lib/${name}.mjs`), ".claude/orchestrator.json", ".github/scripts/check-pr-metadata.mjs", ".github/scripts/check-pr-metadata.test.mjs", ".github/workflows/pr-metadata.yml"])
 /** The support helpers of the tools cases start with an underscore. */
 const GATE_PATTERN = /^tools\/__tests__\/_[^/]+\.mjs$/
