@@ -3,6 +3,7 @@
 import { ConversationComposerMotionProvider } from './conversation-composer-motion'
 import { TabViewTransition } from '@/components/motion/tab-view-transition'
 import { motion } from 'motion/react'
+import Link from 'next/link'
 import { useKeyboardViewport } from '@/hooks/use-keyboard-viewport'
 import { useConversationMotion } from '@/hooks/use-conversation-motion'
 
@@ -91,8 +92,9 @@ function SidebarItem({
   )
 
   return (
-    <a
+    <Link
       href={item.href}
+      prefetch
       data-habit-create-navigation={onSelect ? '' : undefined}
       className={[
         'flex min-h-[var(--touch-min)] w-full items-center gap-3 rounded-[12px] px-3 text-left text-[14px] font-medium',
@@ -112,7 +114,7 @@ function SidebarItem({
       }}
     >
       {content}
-    </a>
+    </Link>
   )
 }
 
