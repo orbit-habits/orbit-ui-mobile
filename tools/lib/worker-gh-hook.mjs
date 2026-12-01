@@ -1,6 +1,8 @@
 /**
  * The PreToolUse hook of a code worker. It reads one Bash call and blocks each `gh` write, except `gh pr create` and an edit
  * or a comment on the pull request of the worker's own branch. A permission pattern cannot say "my own pull request".
+ * It also refuses each blocking wait on CI: `gh pr checks --watch`, `gh run watch` and a loop of `sleep` with `gh pr checks`
+ * or `gh run view`. The driver watches CI, so a worker ends its run after its last push.
  * It reads the command text, so it does not see a `gh` call that a script or a `bash -c` string makes.
  */
 
@@ -23,10 +25,12 @@ const GH_ALLOWED = Object.freeze({
   release: ["download", "list", "ls", "verify", "verify-asset", "view"],
   repo: ["clone", "list", "ls", "read-dir", "read-file", "view"],
   ruleset: ["check", "list", "ls", "view"],
-  run: ["download", "list", "ls", "view", "watch"],
+  run: ["download", "list", "ls", "view"],
   variable: ["get", "list", "ls"],
   workflow: ["list", "ls", "view"],
 })
+const LOOP_WORDS = new Set(["for", "until", "while"])
+const WAIT_REASON = "the driver watches CI and sends an order for a red check, so end your run now and never wait for a check"
 const GH_READ_GROUPS = new Set(["help", "search", "status", "version"])
 
 /** The only flags of the two writes on the worker's own pull request. Each one takes a value. */
@@ -142,14 +146,20 @@ export const shellCommands = (text) => {
   return commands
 }
 
-/** The arguments of the `gh` call of one command and the place of `gh` in it, or null when the command runs another program. */
-const ghCallOf = (words) => {
+/** The place of the program in the words of one command, after the prefix words, the assignments and the flags of a prefix. */
+const programAt = (words) => {
   let prefixed = false
   let index = 0
   for (; index < words.length; index++) {
     if (PREFIX_WORDS.has(words[index])) prefixed = true
     else if (!ASSIGNMENT.test(words[index]) && !(prefixed && /^(?:-.*|\d+[smhd]?)$/.test(words[index]))) break
   }
+  return index
+}
+
+/** The arguments of the `gh` call of one command and the place of `gh` in it, or null when the command runs another program. */
+const ghCallOf = (words) => {
+  const index = programAt(words)
   return /(?:^|\/)gh$/.test(words[index] ?? "") ? { at: index, args: words.slice(index + 1) } : null
 }
 
@@ -210,6 +220,23 @@ const prCreateDenial = (args) => {
   return null
 }
 
+/** True for the program `name` in the words of one command. */
+const runs = (words, name) => new RegExp(`(?:^|/)${name}$`).test(words[programAt(words)] ?? "")
+
+/** Why the call waits on CI, or null: `gh pr checks --watch`, `gh run watch`, `watch` over `gh`, or a loop of `sleep` with `gh pr checks` or `gh run view`. */
+const waitDenial = (commands) => {
+  const calls = commands.map((words) => ({ words, call: ghCallOf(words) }))
+  const reads = calls.filter(({ call }) => call !== null).map(({ call }) => commandWords(call.args))
+  const watching = calls.some(({ call }) => {
+    if (call === null) return false
+    const [group, verb] = commandWords(call.args)
+    return (group === "run" && verb === "watch") || (group === "pr" && verb === "checks" && call.args.some((argument) => argument === "--watch" || argument.startsWith("--watch=")))
+  })
+  const polling = commands.some((words) => LOOP_WORDS.has(words[0])) && commands.some((words) => runs(words, "sleep")) && reads.some(([group, verb]) => (group === "pr" && verb === "checks") || (group === "run" && verb === "view"))
+  const wrapped = commands.some((words) => runs(words, "watch") && words.includes("gh"))
+  return watching || polling || wrapped ? WAIT_REASON : null
+}
+
 /** Why the worker may not edit or comment here, or null when the target is the pull request of its own branch. */
 const ownPullDenial = ({ verb, args, cwd, own, read }) => {
   const flags = OWN_PULL_FLAGS[verb]
@@ -260,7 +287,10 @@ const SYSTEM_READ = Object.freeze({
  */
 export const ghDenial = ({ command, cwd, own, read = SYSTEM_READ }) => {
   let onlyOwnWrites = true
-  for (const words of shellCommands(command)) {
+  const commands = shellCommands(command)
+  const waiting = waitDenial(commands)
+  if (waiting !== null) return waiting
+  for (const words of commands) {
     const call = ghCallOf(words)
     const [group, verb] = call === null ? [] : commandWords(call.args)
     if (call !== null && group === "pr" && Object.hasOwn(OWN_PULL_FLAGS, verb ?? "") && !isHelp(call.args)) {
