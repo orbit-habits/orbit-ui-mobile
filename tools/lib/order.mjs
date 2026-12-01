@@ -249,6 +249,12 @@ const classStepSection = (number, repoKey, problems) => {
   return `The ticket check refuses this ticket for a missing line:\n${missing}\n\nBefore any code, read the ticket and the code, then write every missing line into the body with \`node ${repoKey === "ui" ? "tools/update-ticket.mjs" : TICKET_TOOL} body --ticket ${number} --body-file <file> --confirm-replace\`. ${hints}\n\n`
 }
 
+/**
+ * The end rule of every order that pushes, a first order and a resumed one. A session that resumes may hold a first order from before
+ * a change of this rule, so a resumed order repeats it. `worker-gh-hook.mjs` enforces the last sentence.
+ */
+export const END_RULE = "After your last push, read the `PR Metadata` check once with `gh pr checks`, when it has a result. When it fails on the body or a label, fix it yourself in this run. A label change starts no `PR Metadata` run. Change the label first. Then change the body text with `gh pr edit --body-file` (an `edited` event) or push, and read the check again. Never end with `NEEDS_DECISION` for a pull request body or label. Then end your run. Never wait for, poll or watch any other check, and never run a local test suite again after your last push: the driver watches CI and sends a `ci-fix` order on a red check. After your first push, a hook refuses a local test, a build and a wait loop."
+
 /** The delivery rules. A find order has no delivery, so it does not get them. */
 const deliverySection = ({ ticket, kind, classStep }) => {
   const repository = ticket.repository
@@ -261,8 +267,7 @@ const deliverySection = ({ ticket, kind, classStep }) => {
   const parity = `The \`## Parity\` line of a \`parity:exempt\` pull request names one of these terms: ${parityExemptTerms.join(", ")}.`
   const pushRule = pushes ? "" : " Commit and push after each finished step, and open the pull request after the first push."
   const writes = `Write to GitHub only with ${pushes ? "`git push`" : "`git push`, `gh pr create`"} and, on the pull request of your own branch, \`gh pr edit\` (only \`--body-file\`, \`--add-label\`, \`--remove-label\`) and \`gh pr comment\` (only \`--body\`, \`--body-file\`). Start the Bash call with that command, from your working tree, with no \`-R\`.${classStep ? CLASS_STEP_WRITE : ""}`
-  const metadata = "After your last push, read the `PR Metadata` check once with `gh pr checks`, when it has a result. When it fails on the body or a label, fix it yourself in this run. A label change starts no `PR Metadata` run. Change the label first. Then change the body text with `gh pr edit --body-file` (an `edited` event) or push, and read the check again. Never end with `NEEDS_DECISION` for a pull request body or label. Then end your run. Never wait for, poll or watch any other check, and never run a local test suite again after your last push: the driver watches CI and sends a `ci-fix` order on a red check."
-  return `**Delivery.** Commit after each coherent piece.${pushRule} ${pullRequest} ${parity} The title and body pass the dash ban: write no em dash and no en dash. Add no attribution line (\`Co-Authored-By\`, \`Generated with\`) to a commit or a pull request body. Delete tracked files with \`git rm\` and other files with Node \`rmSync\`, never \`rm\`. Stage named paths only. Never merge and never force-push. ${writes}\n\n**Size.** ${SIZE_LINE}\n\n**PR Metadata.** ${metadata}`
+  return `**Delivery.** Commit after each coherent piece.${pushRule} ${pullRequest} ${parity} The title and body pass the dash ban: write no em dash and no en dash. Add no attribution line (\`Co-Authored-By\`, \`Generated with\`) to a commit or a pull request body. Delete tracked files with \`git rm\` and other files with Node \`rmSync\`, never \`rm\`. Stage named paths only. Never merge and never force-push. ${writes}\n\n**Size.** ${SIZE_LINE}\n\n**PR Metadata.** ${END_RULE}`
 }
 
 /** The words of the brief that name a tool of one runner. Codex and Antigravity load no `.claude` skill and have no Grep tool. */
@@ -329,7 +334,7 @@ export const renderResumeOrder = ({ kind, pull, review = null, failure = null })
   if (kind !== "fix" && kind !== "ci-fix" && kind !== "body-fix" && kind !== "merge-forward") throw new Error(`a ${kind} order does not resume a session`)
   assertFixInputs({ kind, pull, review, failure })
   const delivery = kind === "body-fix" ? "One delivery rule changes: change only the body of the open pull request, push no commit and open no other pull request. Write the choice and its evidence in the final message." : "One delivery rule changes: push to the branch of the open pull request and open no other pull request. Write the choice and its evidence in the commit message."
-  return `## This order (${kind}, resumed)\n\n${kindSection({ kind, pull, review, failure })}\n\nYour first order and its brief still hold. ${delivery}\n`
+  return `## This order (${kind}, resumed)\n\n${kindSection({ kind, pull, review, failure })}\n\nYour first order and its brief still hold. ${delivery}\n\n**PR Metadata.** ${END_RULE}\n`
 }
 
 /**

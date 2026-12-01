@@ -2799,7 +2799,7 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const logFile = join(env.stateDir, "logs", `${logName}.log`)
   // The GitHub hook of the worker lets it edit only the pull request of this branch, from this worktree.
   // A `find` or `replan` run writes no code, so it gets no gate hook. Every other run gates its stop on the head it started from.
-  const gate = kind === "find" || kind === "replan" ? null : { run: logName, head: headBefore }
+  const gate = kind === "find" || kind === "replan" ? null : { run: logName, head: headBefore, state: env.stateDir }
   const baseInvocation = await env.invocation(token, accountName, { worktree, branch }, model, runner, gate, row)
   const account = stateOf(mem, accountName).account?.key ?? null
   const runnerMark = runner === "claude" ? {} : { runner }

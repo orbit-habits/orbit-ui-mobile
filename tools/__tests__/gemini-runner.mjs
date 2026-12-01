@@ -70,8 +70,8 @@ const hookFileCases = () => {
 const MARKED = { ORBIT_WORKER_AGY: "1" }
 const WORKER = { ...MARKED, ORBIT_WORKER_WORKTREE: "/w", ORBIT_WORKER_BRANCH: "chore/ticket-7" }
 const tool = (name, args, extra = {}) => ({ hookEventName: "PreToolUse", cwd: "/w", conversationId: "c1", toolCall: { name, args }, ...extra })
-const noChecks = { gh: () => { throw new Error("gh ran") }, size: () => { throw new Error("size ran") }, record: () => { throw new Error("record ran") }, gate: () => { throw new Error("gate ran") } }
-const quietChecks = { gh: () => null, size: () => null, record: () => null, gate: () => null }
+const noChecks = { gh: () => { throw new Error("gh ran") }, push: () => { throw new Error("push ran") }, size: () => { throw new Error("size ran") }, record: () => { throw new Error("record ran") }, gate: () => { throw new Error("gate ran") } }
+const quietChecks = { gh: () => null, push: () => null, size: () => null, record: () => null, gate: () => null }
 
 const adapterCases = () => {
   const [pre, post, stop] = HOOK_INPUTS
