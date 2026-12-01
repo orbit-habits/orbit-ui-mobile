@@ -2,11 +2,18 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
+const SHARED_UPLOAD_KEY_SHA256 =
+  '51:C9:EC:F1:F7:35:51:E1:1A:EF:83:9B:9B:E5:C7:76:53:5B:2E:6D:99:A9:9B:A4:59:18:03:FA:CD:4A:D8:3F'
+
 describe('Android App Link associations', () => {
-  it('publishes the production and staging packages with their app signing certificates', () => {
-    const statements: unknown = JSON.parse(
+  it('publishes the production and staging packages with their app signing certificates and never the upload key', () => {
+    const statements = JSON.parse(
       readFileSync(resolve(__dirname, '../public/.well-known/assetlinks.json'), 'utf8'),
-    )
+    ) as Array<{ relation: string[]; target: { namespace: string; package_name: string; sha256_cert_fingerprints: string[] } }>
+
+    for (const statement of statements) {
+      expect(statement.target.sha256_cert_fingerprints).not.toContain(SHARED_UPLOAD_KEY_SHA256)
+    }
 
     expect(statements).toEqual([
       {

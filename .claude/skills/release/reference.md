@@ -70,7 +70,7 @@ Facts for `/release`, `/android-release` and `/ios-release`. The skills own the 
 - The refusal "GitHub comparison ... diverged or omitted commits" can be transient. Rerun the plan once.
 - Staging stays on the Render free plan. Free web services sleep after 15 minutes. A waking staging API answers 429. A pinger keeps it awake from 08:00 to 24:00 Sao Paulo time.
 - Free Postgres expires 30 days after creation, has no backups and allows one per workspace. At expiry, create a free one and reseed it.
-- The production entry of `apps/web/public/.well-known/assetlinks.json` holds the SHA-256 of the Play app signing key (Play Console, App signing), never the upload key. Compare the two after a key change and fix a mismatch in the same pull request.
+- `apps/web/public/.well-known/assetlinks.json` lists SHA-256 `4C:00:41:28:FC:34:AE:9A:5F:4E:F0:A5:AE:6F:25:E0:D7:F7:75:BB:B5:78:3C:62:13:44:7F:8F:42:70:F2:BB` for `org.useorbit.app` and `62:AC:19:77:F5:55:4E:89:4B:09:C3:21:F6:E4:0B:C8:27:77:37:3F:0A:F8:FE:A1:F1:23:CE:67:D2:FD:59:AA` for `org.useorbit.app.staging`. Each entry must hold the Play app signing key from Play Console (App signing), never the shared upload keystore (`51:C9:EC:F1:F7:35:51:E1:1A:EF:83:9B:9B:E5:C7:76:53:5B:2E:6D:99:A9:9B:A4:59:18:03:FA:CD:4A:D8:3F`).
 - Configure an external service from its current documentation, never from memory. Pick the current option over a legacy one.
 - Keep the repositories public. Hosted CI is free only for public repositories, and CodeQL covers only open source code. Never commit Terraform state or a secret.
 
