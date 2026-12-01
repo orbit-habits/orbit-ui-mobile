@@ -68,9 +68,10 @@ function titlesOf(habitsById: Map<string, { title: string }>): string[] {
   return [...habitsById.values()].map((habit) => habit.title)
 }
 
-function expectNeighbourReadsOnly() {
+function expectNeighbourAndSeedReads() {
   expect(new Set(mocks.fetchJson.mock.calls.map(([url]) => url))).toEqual(new Set([
     '/api/habits?dateFrom=2024-12-31&dateTo=2024-12-31',
+    '/api/habits?dateFrom=2025-01-01&dateTo=2025-01-01&includeOverdue=true',
     '/api/habits?dateFrom=2025-01-02&dateTo=2025-01-02',
   ]))
 }
@@ -93,7 +94,7 @@ afterEach(() => {
 it('never shows the next account the habits the server rendered for the previous one', async () => {
   const rendered = renderToday()
   expect(titlesOf(rendered.result.current.habitsById)).toEqual(['Take lithium at 9pm'])
-  expectNeighbourReadsOnly()
+  expectNeighbourAndSeedReads()
 
   mocks.fetchJson.mockResolvedValue({
     items: [scheduleItem('habit-b', 'Walk the dog')],
@@ -135,7 +136,7 @@ it('keeps preloaded Today data through the first check for the rendered account'
   await act(async () => { await useAuthStore.getState().checkSession() })
 
   expect(titlesOf(rendered.result.current.habitsById)).toEqual(['Take lithium at 9pm'])
-  expectNeighbourReadsOnly()
+  expectNeighbourAndSeedReads()
 })
 
 it('keeps the rendered habits when the same account recovers from a rejected refresh', async () => {
@@ -145,5 +146,5 @@ it('keeps the rendered habits when the same account recovers from a rejected ref
   await recoverSameAccount('user-1')
 
   expect(titlesOf(rendered.result.current.habitsById)).toEqual(['Take lithium at 9pm'])
-  expectNeighbourReadsOnly()
+  expectNeighbourAndSeedReads()
 })

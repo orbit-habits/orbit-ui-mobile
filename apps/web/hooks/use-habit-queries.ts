@@ -28,6 +28,7 @@ import {
 } from '@orbit/shared/types/habit'
 import { habitLogSchema } from '@orbit/shared/types/calendar'
 import { fetchJson } from '@/lib/api-fetch'
+import { useRevalidateRouterSeed } from './use-router-seed'
 
 export interface NormalizedHabitsData {
   habitsById: Map<string, NormalizedHabit>
@@ -57,8 +58,10 @@ export function useHabits(filters: HabitsFilter, initialItems?: HabitScheduleIte
   const queryClient = useQueryClient()
   const scheduleDate = filters.dateFrom || filters.isGeneral ? undefined : options.scheduleDate
   const queryOptions = { ...options, scheduleDate }
+  const listOptions = habitListQueryOptions(filters, queryOptions, queryClient, habitListAdapters)
+  useRevalidateRouterSeed(listOptions.queryKey, initialItems !== undefined)
   const query = useQuery({
-    ...habitListQueryOptions(filters, queryOptions, queryClient, habitListAdapters),
+    ...listOptions,
     enabled: options.enabled,
     select: selectNormalizedHabits,
     initialData: initialItems,

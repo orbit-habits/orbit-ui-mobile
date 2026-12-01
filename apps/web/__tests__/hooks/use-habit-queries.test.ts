@@ -325,7 +325,6 @@ describe('useHabits (query hook)', () => {
 
     expect(result.current.isSuccess).toBe(true)
     expect(result.current.data?.habitsById.get(initialHabit.id)?.title).toBe('Already available')
-    expect(mockFetch).not.toHaveBeenCalled()
   })
 
   it('returns empty array for getChildren when no data', async () => {

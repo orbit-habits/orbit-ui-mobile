@@ -15,6 +15,7 @@ import { fetchJson } from '@/lib/api-fetch'
 import { getQueryGcTime } from '@/lib/query-gc-time'
 import { useColorScheme } from '@/hooks/use-color-scheme'
 import { useIsClient } from '@/hooks/use-is-client'
+import { useRevalidateRouterSeed } from '@/hooks/use-router-seed'
 import { useAccountGeneration } from '@/hooks/use-session-reset'
 import { useAuthStore, useHeldAccountId } from '@/stores/auth-store'
 
@@ -44,6 +45,7 @@ export function useProfile(options?: { enabled?: boolean; initialData?: Profile 
     detectAndSaveThemeIfNeeded,
   } = useColorScheme()
 
+  useRevalidateRouterSeed(profileKeys.detail(), initialData !== undefined)
   const query = useQuery({
     queryKey: profileKeys.detail(),
     queryFn: () => fetchJson<Profile>(API.profile.get),
