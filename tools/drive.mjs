@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { readAccountTable } from "./lib/accounts.mjs"
 import { readDriveConfig } from "./lib/config.mjs"
+import { ownerStepProblems, readOwnerSteps } from "./lib/owner-steps.mjs"
 import { detailOf, errorClassOf, healthRecord, rateLimitResetOf, readHealth, writeHealth } from "./lib/driver-health.mjs"
 import { changesDriver, collectCrash, crashesOfSwitch, endRun, endedWithSwitch, lastLine, markSwitch, readPin, rolledBackFrom, startedAfterSwitch, startRun, writePin } from "./lib/driver-pin.mjs"
 import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, evaluateGateVerdict, formatOwnerQuestion, gateBlockingFindings, gateReviewArguments, gateReviewComment, gateReviewInput, judgeArguments, judgeDecisionLine, judgeDecisionNote, judgeInput, parseGateReview, parseJudgeVerdict, parseOwnerQuestion } from "./lib/driver-review.mjs"
@@ -172,6 +173,8 @@ const MAX_ORDER_LAUNCHES = 1
 const MAX_FIX_LAUNCHES = 1
 /** The wait before a branch whose worktree was not prepared is tried again. Its slot is free for another order meanwhile. */
 const PREPARE_RETRY_MS = 10 * 60 * 1000
+/** The times that the judge answers again after it gave the owner a step outside the allowed list, before the owner gets a Sim or Não question for the owner session. */
+const OWNER_STEP_RETRIES = 2
 const WAITS_FOR_REPLAN = "waits for the re-plan"
 const CLAUDE_ONLY_WAIT = "an order on the coordinator model waits for a claude row"
 /** Re-plans of one ticket before it parks. A re-plan is one Opus run, so this bounds the tokens that one ticket can spend. */
@@ -489,7 +492,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), gateRetryUntil: new Map(), health: newHealth(), rows: [], account: null, probeOwed: false, stoppedUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), health: newHealth(), rows: [], account: null, probeOwed: false, stoppedUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -794,6 +797,18 @@ const canJudgeReport = (report) =>
   report.question !== null || /^No build can meet the Remaining line\b/.test(report.reason)
 
 /**
+ * The verdict for an owner question whose step the owner-step check refused after the judge answered again: a Sim or Não question
+ * to the owner. Sim means that the owner session does the step with its own tools. The owner does nothing, and he keeps the last word.
+ */
+const ownerWorkQuestion = (verdict) => ({
+  ...verdict,
+  step: false,
+  question: `Sim: the owner session does this step with its own tools (Chrome, the Keychain, the release tools), and the owner does nothing. The step: ${verdict.question}`,
+  recommendation: "Sim, the owner session does this step.",
+  reason: "The step is not in the allowed list of factory/owner-steps.json, so a robot can do it.",
+})
+
+/**
  * Runs the `/questions` judge before any `needs-owner` report becomes an Ecliptic decision. When the item is not the owner's, it
  * writes the decision under `## Owner decisions`, posts the `orbit-decision` and `owner-answer` markers, removes `needs:owner` and
  * creates no Ecliptic decision. Only an owner-only item goes to Ecliptic, with the judge's recommendation and reason.
@@ -803,7 +818,7 @@ const judgeAndSettleReport = async (env, mem, { ticket, pull = null, repoKey = t
   if ((mem.judgeRetryUntil.get(retryKey) ?? 0) > env.now()) return
   let verdict = null
   try {
-    verdict = parseJudgeVerdict(await env.judgeReport({ ticket, pull, repoKey, report }))
+    verdict = parseJudgeVerdict(await env.judgeReport({ ticket, pull, repoKey, report, feedback: mem.judgeFeedback.get(retryKey) ?? [] }))
   } catch (error) {
     log(env, `ticket#${ticket.number}`, "judge-error", error.message)
   }
@@ -832,9 +847,29 @@ const judgeAndSettleReport = async (env, mem, { ticket, pull = null, repoKey = t
       step: false,
     }
   }
+  // Only an `account` item is a step for the owner. A product, money, brand, legal or safety item is a choice that is his, and it always reaches him.
+  if (verdict.disposition === "owner" && verdict.category === "account") {
+    const outside = typeof env.ownerStepProblems === "function" ? await env.ownerStepProblems(`${verdict.question}\n${verdict.recommendation}`) : []
+    if (outside.length > 0) {
+      const refusals = (mem.judgeRefusals.get(retryKey) ?? 0) + 1
+      mem.judgeRefusals.set(retryKey, refusals)
+      mem.judgeFeedback.set(retryKey, outside)
+      log(env, `ticket#${ticket.number}`, "judge-owner-step", `attempt ${refusals}: ${outside.map(oneLine).join(" | ")}`)
+      if (refusals <= OWNER_STEP_RETRIES) {
+        if (!ticket.labels.includes(OWNER)) {
+          await env.github.editLabels("tickets", ticket.number, { add: [OWNER] })
+          ticket.labels.push(OWNER)
+        }
+        return
+      }
+      verdict = ownerWorkQuestion(verdict)
+    }
+  }
   const stamp = new Date(Math.max(env.now(), (Date.parse(report.at) || 0) + 1)).toISOString()
   const day = stamp.slice(0, 10)
   if (verdict.disposition === "answered" || verdict.disposition === "decided") {
+    mem.judgeFeedback.delete(retryKey)
+    mem.judgeRefusals.delete(retryKey)
     const line = judgeDecisionLine(verdict, day)
     const updated = withOwnerDecision(ticket.body ?? "", line)
     await env.github.updateBody(ticket.number, updated)
@@ -4099,12 +4134,13 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     // The notice rewrite runs in the state directory, so no project file of a repository reaches it.
     rewriteNotice: async (text) => { const result = await runBounded("claude", rewriteArguments(), { cwd: stateDir, input: text, timeoutMs: REWRITE_TIMEOUT_MS }); return result.status === 0 ? result.stdout : null },
     rewriteQuestion: async (text) => { const result = await runBounded("claude", questionArguments(), { cwd: stateDir, input: text, timeoutMs: REWRITE_TIMEOUT_MS }); return result.status === 0 ? result.stdout : null },
-    judgeReport: async ({ ticket, pull = null, report }) => {
+    ownerStepProblems: (text) => ownerStepProblems(text, { cwd: stateDir }),
+    judgeReport: async ({ ticket, pull = null, report, feedback = [] }) => {
       const directories = [...Object.values(config.repos), join(home, "Developer", "brain")].filter((dir) => existsSync(dir))
-      const result = await runBounded("claude", judgeArguments({ directories }), {
+      const result = await runBounded("claude", judgeArguments({ directories, rules: readOwnerSteps() }), {
         cwd: stateDir,
         env: workerApi.workerEnvironment(process.env),
-        input: judgeInput({ ticket, pull, report }),
+        input: judgeInput({ ticket, pull, report, feedback }),
         timeoutMs: JUDGE_TIMEOUT_MS,
         maxBuffer: 16 * 1024 * 1024,
       })
