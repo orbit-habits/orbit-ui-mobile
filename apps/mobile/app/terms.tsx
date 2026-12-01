@@ -1,4 +1,6 @@
+import { Platform } from 'react-native'
 import { useTranslation } from 'react-i18next'
+import { getStoreName } from '@orbit/shared/utils/store-name'
 import { LegalDocumentLayout, type LegalDocumentSection } from '@/components/legal-document-layout'
 import { useGoBackOrFallback } from '@/hooks/use-go-back-or-fallback'
 import { useAuthStore } from '@/stores/auth-store'
@@ -11,7 +13,7 @@ function useTermsSections(): LegalDocumentSection[] {
     { id: 'eligibility', title: t('terms.eligibility.title'), paragraphs: [t('terms.eligibility.body')] },
     { id: 'license', title: t('terms.license.title'), paragraphs: [t('terms.license.body')] },
     { id: 'subscription', title: t('terms.subscription.title'), paragraphs: [
-      t('terms.subscription.intro'), t('terms.subscription.autoRenew'),
+      t('terms.subscription.intro', { store: getStoreName(Platform.OS) }), t('terms.subscription.autoRenew'),
       t('terms.subscription.cancel'), t('terms.subscription.refunds'),
     ] },
     { id: 'ai', title: t('terms.ai.title'), paragraphs: [t('terms.ai.body')] },

@@ -391,8 +391,8 @@
   "reviewMoment": {
     "streakTitle": "{count, plural, one {# day straight} other {# days straight}}",
     "levelTitle": "Level {level}",
-    "streakBody": "{count, plural, one {You showed up # day in a row. That's real momentum. Mind rating Orbit on Google Play? It helps more people find their orbit.} other {You showed up # days in a row. That's real momentum. Mind rating Orbit on Google Play? It helps more people find their orbit.}}",
-    "levelBody": "You just reached level {level}. That took consistency. Mind rating Orbit on Google Play? It helps more people find their orbit.",
+    "streakBody": "{count, plural, one {You showed up # day in a row. That's real momentum. Mind rating Orbit {store, select, appStore {on the App Store} other {on Google Play}}? It helps more people find their orbit.} other {You showed up # days in a row. That's real momentum. Mind rating Orbit {store, select, appStore {on the App Store} other {on Google Play}}? It helps more people find their orbit.}}",
+    "levelBody": "You just reached level {level}. That took consistency. Mind rating Orbit {store, select, appStore {on the App Store} other {on Google Play}}? It helps more people find their orbit.",
     "cta": "Rate Orbit",
     "notNow": "Not now"
   },
@@ -4572,7 +4572,7 @@
     },
     "subscription": {
       "title": "Subscriptions & Billing",
-      "intro": "Orbit offers a free tier and a paid Pro subscription billed monthly or yearly through Stripe.",
+      "intro": "Orbit offers a free tier and a paid Pro subscription billed monthly or yearly {store, select, appStore {through the App Store} googlePlay {through Google Play} other {through Stripe}}.",
       "autoRenew": "Paid subscriptions renew automatically at the end of each billing period at the then-current price, unless you cancel before the renewal date.",
       "cancel": "You can cancel at any time from your subscription settings; cancellation is as easy as signing up and takes effect at the end of the current paid period.",
       "refunds": "Except where required by applicable consumer-protection law, payments are non-refundable for partial periods. We will honor refund rights granted by Brazilian consumer law (CDC)."

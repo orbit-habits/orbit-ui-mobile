@@ -391,8 +391,8 @@
   "reviewMoment": {
     "streakTitle": "{count, plural, =0 {# dias seguidos} one {# dia seguido} other {# dias seguidos}}",
     "levelTitle": "Nível {level}",
-    "streakBody": "{count, plural, =0 {Você marcou presença # dias seguidos. Isso é ritmo de verdade. Que tal avaliar o Orbit no Google Play? Ajuda mais pessoas a encontrarem sua órbita.} one {Você marcou presença # dia seguido. Isso é ritmo de verdade. Que tal avaliar o Orbit no Google Play? Ajuda mais pessoas a encontrarem sua órbita.} other {Você marcou presença # dias seguidos. Isso é ritmo de verdade. Que tal avaliar o Orbit no Google Play? Ajuda mais pessoas a encontrarem sua órbita.}}",
-    "levelBody": "Você acabou de alcançar o nível {level}. Isso é fruto da sua constância. Que tal avaliar o Orbit no Google Play? Ajuda mais pessoas a encontrarem sua órbita.",
+    "streakBody": "{count, plural, =0 {Você marcou presença # dias seguidos. Isso é ritmo de verdade. Que tal avaliar o Orbit {store, select, appStore {na App Store} other {no Google Play}}? Ajuda mais pessoas a encontrarem sua órbita.} one {Você marcou presença # dia seguido. Isso é ritmo de verdade. Que tal avaliar o Orbit {store, select, appStore {na App Store} other {no Google Play}}? Ajuda mais pessoas a encontrarem sua órbita.} other {Você marcou presença # dias seguidos. Isso é ritmo de verdade. Que tal avaliar o Orbit {store, select, appStore {na App Store} other {no Google Play}}? Ajuda mais pessoas a encontrarem sua órbita.}}",
+    "levelBody": "Você acabou de alcançar o nível {level}. Isso é fruto da sua constância. Que tal avaliar o Orbit {store, select, appStore {na App Store} other {no Google Play}}? Ajuda mais pessoas a encontrarem sua órbita.",
     "cta": "Avaliar Orbit",
     "notNow": "Agora não"
   },
@@ -4572,7 +4572,7 @@
     },
     "subscription": {
       "title": "Assinaturas e cobrança",
-      "intro": "O Orbit oferece um plano gratuito e uma assinatura Pro paga, cobrada por mês ou por ano pela Stripe.",
+      "intro": "O Orbit oferece um plano gratuito e uma assinatura Pro paga, cobrada por mês ou por ano {store, select, appStore {pela App Store} googlePlay {pelo Google Play} other {pela Stripe}}.",
       "autoRenew": "As assinaturas pagas renovam automaticamente ao fim de cada período de cobrança, pelo preço em vigor, a menos que você cancele antes da data de renovação.",
       "cancel": "Você pode cancelar quando quiser, nas configurações de assinatura; cancelar é tão simples quanto assinar e passa a valer ao fim do período pago atual.",
       "refunds": "Exceto quando a legislação de defesa do consumidor exigir, os pagamentos não são reembolsáveis por períodos parciais. Vamos respeitar os direitos de reembolso garantidos pelo Código de Defesa do Consumidor (CDC)."
