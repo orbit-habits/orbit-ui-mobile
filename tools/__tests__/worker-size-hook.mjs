@@ -154,21 +154,27 @@ const mergingWorktree = (name, big) => {
   return { ...fixture, unmerged: git("diff", "--name-only", "--diff-filter=U").trim() }
 }
 
+const growthText = (count, files) =>
+  `The diff is at ${count} lines and ${files} files. During a merge, a write may not add changed lines. Resolve each conflict with the lines of its two sides and remove its markers in one edit.`
+
 const mergeCases = () => {
   const { directory, git, pre, unmerged } = mergingWorktree("merge-hard", 450)
-  const edit = (name) => denied(pre("Edit", { file_path: join(directory, name), old_string: "a", new_string: "b" }))
+  const edit = (name, old_string = "a", new_string = "b") => denied(pre("Edit", { file_path: join(directory, name), old_string, new_string }))
+  const conflicted = readFileSync(join(directory, "conflict.ts"), "utf8")
   same("worker-size-hook: the fixture merge holds one unmerged path", unmerged, "conflict.ts")
-  T("worker-size-hook: over the hard cap, during a merge, an Edit of an unmerged path is allowed", edit("conflict.ts") === null, String(edit("conflict.ts")))
-  T("worker-size-hook: over the hard cap, during a merge, a Write of an unmerged path is allowed", denied(pre("Write", { file_path: join(directory, "conflict.ts"), content: "x" })) === null)
-  T("worker-size-hook: over the hard cap, during a merge, an Edit with a relative unmerged path is allowed", denied(pre("Edit", { file_path: "conflict.ts", old_string: "a", new_string: "b" })) === null)
+  T("worker-size-hook: over the hard cap, during a merge, an Edit that resolves an unmerged path with the lines of both sides is allowed", edit("conflict.ts", conflicted, "work\nmain\n") === null, String(edit("conflict.ts", conflicted, "work\nmain\n")))
+  T("worker-size-hook: over the hard cap, during a merge, an Edit with a relative unmerged path is allowed", denied(pre("Edit", { file_path: "conflict.ts", old_string: conflicted, new_string: "main\n" })) === null)
+  T("worker-size-hook: over the hard cap, during a merge, a Write that resolves an unmerged path is allowed", denied(pre("Write", { file_path: join(directory, "conflict.ts"), content: "work\nmain\n" })) === null)
+  same("worker-size-hook: over the hard cap, during a merge, an Edit of an unmerged path that adds changed lines is denied", edit("conflict.ts", conflicted, `work\nmain\n${lines(4)}`), growthText(450 + 4, 2))
+  same("worker-size-hook: over the hard cap, during a merge, a Write of an unmerged path that adds changed lines is denied", denied(pre("Write", { file_path: join(directory, "conflict.ts"), content: lines(9) })), growthText(454, 2))
+  T("worker-size-hook: over the hard cap, during a merge, an Edit of an unmerged path with no text to measure is denied", String(denied(pre("Edit", { file_path: join(directory, "conflict.ts") }))).startsWith("The diff is at 454 lines and 2 files. The cap is"))
   const reason = edit("big.ts")
   T("worker-size-hook: over the hard cap, during a merge, an Edit of a path of the diff that is not unmerged is denied", reason !== null && reason.startsWith("The diff is at "), String(reason))
-  T("worker-size-hook: the cap text of a denied call during a merge names the unmerged paths", String(reason).endsWith(" The merge in progress still lets you edit these unmerged paths: conflict.ts."), String(reason))
+  T("worker-size-hook: the cap text of a denied call during a merge names the unmerged paths", String(reason).endsWith(" During the merge, an Edit or a Write that adds no changed lines can still resolve these unmerged paths: conflict.ts."), String(reason))
   T("worker-size-hook: over the hard cap, during a merge, a Write of a new path is denied", denied(pre("Write", { file_path: join(directory, "new.ts"), content: "x" })) !== null)
   T("worker-size-hook: over the hard cap, during a merge, an Edit of a committed path that the diff does not hold is denied", edit("kept.ts") !== null)
   const apply = (...hunks) => denied(pre("apply_patch", { command: patch(...hunks) }))
-  T("worker-size-hook: during a merge an apply_patch of an unmerged path is allowed", apply(updateFile("conflict.ts")) === null)
-  T("worker-size-hook: during a merge an apply_patch of an unmerged path and of another path is denied", apply(updateFile("conflict.ts"), updateFile("big.ts")) !== null)
+  T("worker-size-hook: over the hard cap, during a merge, an apply_patch of an unmerged path is denied, because the hook cannot measure its result", apply(updateFile("conflict.ts")) !== null)
   T("worker-size-hook: during a merge a Bash call that writes a file is still denied", denied(pre("Bash", { command: "echo x > conflict.ts" })) !== null)
   git("add", "conflict.ts")
   T("worker-size-hook: after the worker stages the resolved path the Edit of it is denied again", edit("conflict.ts") !== null)
@@ -177,9 +183,33 @@ const mergeCases = () => {
   T("worker-size-hook: over the hard cap, with no merge in progress, an Edit of the former unmerged path is denied", other === "" && edit("conflict.ts") !== null)
 
   const soft = mergingWorktree("merge-soft", 320)
+  const softEdit = (name, old_string, new_string) => denied(soft.pre("Edit", { file_path: join(soft.directory, name), old_string, new_string }))
   T("worker-size-hook: over the soft cap, during a merge, a Write of a new path is denied", denied(soft.pre("Write", { file_path: join(soft.directory, "new.ts"), content: "x" })) !== null)
-  T("worker-size-hook: over the soft cap, during a merge, an Edit of a path of the diff is allowed", denied(soft.pre("Edit", { file_path: join(soft.directory, "big.ts"), old_string: "a", new_string: "b" })) === null)
-  T("worker-size-hook: over the soft cap, during a merge, an Edit of an unmerged path is allowed", denied(soft.pre("Edit", { file_path: join(soft.directory, "conflict.ts"), old_string: "a", new_string: "b" })) === null)
+  T("worker-size-hook: over the soft cap, during a merge, an Edit of a path of the diff that adds no changed lines is allowed", softEdit("big.ts", "line 0\n", "") === null)
+  same("worker-size-hook: over the soft cap, during a merge, an Edit of a path of the diff that adds changed lines is denied", softEdit("big.ts", "line 0\n", "line 0\nmore\n"), growthText(324, 2))
+  T("worker-size-hook: over the soft cap, during a merge, an Edit that resolves an unmerged path is allowed", softEdit("conflict.ts", readFileSync(join(soft.directory, "conflict.ts"), "utf8"), "work\nmain\n") === null)
+
+  const small = mergingWorktree("merge-small", 10)
+  const smallEdit = denied(small.pre("Edit", { file_path: join(small.directory, "big.ts"), old_string: "line 0\n", new_string: "line 0\nmore\n" }))
+  same("worker-size-hook: under the soft cap, during a merge, an Edit that adds changed lines is denied", smallEdit, growthText(14, 2))
+  T("worker-size-hook: under the soft cap, during a merge, an apply_patch runs and the post hook measures it", denied(small.pre("apply_patch", { command: patch(updateFile("big.ts")) })) === null)
+  T("worker-size-hook: under the soft cap, during a merge, an Edit with no text to measure runs and the post hook measures it", denied(small.pre("Edit", { file_path: join(small.directory, "big.ts") })) === null)
+  T("worker-size-hook: the first post call of a merge blocks nothing", small.post("Read").stdout === "")
+  small.write("big.ts", lines(12))
+  same("worker-size-hook: a call that adds changed lines during a merge gets a block", JSON.parse(small.post("Bash", { command: "node make.mjs" }).stdout || "{}").reason, "The diff grew from 14 to 16 lines during the merge. Undo the lines that the call added. During a merge, a write may not add changed lines.")
+  T("worker-size-hook: the next call during the merge blocks again until the worker undoes the lines", String(JSON.parse(small.post("Read").stdout || "{}").reason).startsWith("The diff grew from 14 to 16 lines"))
+  small.write("big.ts", lines(10))
+  T("worker-size-hook: after the worker undoes the lines the call is not blocked", small.post("Bash", { command: "node undo.mjs" }).stdout === "")
+  small.write("conflict.ts", "work\nmain\n")
+  T("worker-size-hook: a resolution that removes changed lines blocks nothing", small.post("Edit").stdout === "")
+  small.git("merge", "--abort")
+  small.post("Bash", { command: "git merge --abort" })
+  try {
+    small.git("merge", "--no-commit", "origin/main")
+  } catch {
+    // The merge stops on the conflict again.
+  }
+  T("worker-size-hook: the merge command that brings the conflict markers blocks nothing", small.post("Bash", { command: "git merge origin/main" }).stdout === "")
 }
 
 const postCases = () => {
