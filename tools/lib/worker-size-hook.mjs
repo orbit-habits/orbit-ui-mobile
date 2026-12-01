@@ -7,7 +7,8 @@
  */
 
 import { spawnSync } from "node:child_process"
-import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { dirname, isAbsolute, join, relative, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
@@ -42,14 +43,14 @@ const git = (cwd, args) => {
   return result.stdout.trim()
 }
 
-/** The unmerged paths of a merge in progress, relative to the top directory. The list is empty when no merge runs or each conflict is resolved. */
-const unmergedPaths = (top, gitDir) =>
-  existsSync(join(gitDir, "MERGE_HEAD")) ? git(top, ["diff", "--name-only", "-z", "--diff-filter=U"]).split("\0").filter(Boolean) : []
-
-/** The count of the worktree that holds `cwd`: its lines, its counted files, every path of the diff, the unmerged paths, the top directory and the git directory. */
+/**
+ * The count of the worktree that holds `cwd`: its lines, its counted files, every path of the diff, the top directory, the git
+ * directory, the commit of a merge in progress (`merge`, else null) and its unmerged paths. Git lists a path as unmerged until the worker stages it.
+ */
 export const measure = (cwd) => {
   const top = realpathSync(git(cwd, ["rev-parse", "--show-toplevel"]))
   const gitDir = git(top, ["rev-parse", "--absolute-git-dir"])
+  const merge = existsSync(join(gitDir, "MERGE_HEAD")) ? readFileSync(join(gitDir, "MERGE_HEAD"), "utf8").trim() : null
   const files = gitFiles({ cwd: top, base: BASE })
   const generated = files.map(({ path }) => path).filter((path) => GENERATED_IN_API.some((pattern) => pattern.test(path)))
   const options = { proved: new Set([...provedPaths({ cwd: top, base: BASE }), ...generated]) }
@@ -60,7 +61,8 @@ export const measure = (cwd) => {
     lines: changedLines(files, options),
     files: counted.length,
     paths: [...new Set(files.map(({ path }) => path))],
-    unmerged: unmergedPaths(top, gitDir),
+    merge,
+    unmerged: merge === null ? [] : git(top, ["diff", "--name-only", "-z", "--diff-filter=U"]).split("\0").filter(Boolean),
   }
 }
 
@@ -81,8 +83,43 @@ export const patchPaths = (patch) => patch.split("\n").flatMap((line) => PATCH_F
 
 const capText = ({ lines, files, unmerged = [] }) =>
   `The diff is at ${lines} lines and ${files} files. The cap is ${MAX_CHANGED_LINES} lines and ${MAX_CHANGED_FILES} files. Commit the finished work and end the run. Name the rest in the pull request text with the line "Part remaining: <what is left>" for a part, or in the Remaining line for a ticket with no parts.${
-    unmerged.length === 0 ? "" : ` The merge in progress still lets you edit these unmerged paths: ${unmerged.join(", ")}.`
+    unmerged.length === 0 ? "" : ` During the merge, an Edit or a Write that adds no changed lines can still resolve these unmerged paths: ${unmerged.join(", ")}.`
   }`
+
+const MERGE_RULE = "During a merge, a write may not add changed lines."
+
+const growthText = ({ lines, files }) =>
+  `The diff is at ${lines} lines and ${files} files. ${MERGE_RULE} Resolve each conflict with the lines of its two sides and remove its markers in one edit.`
+
+/** The changed lines of one file text against the base of the merge in progress: the additions plus the deletions, as `diff-size.mjs` counts them. */
+const fileCount = (top, path, text) => {
+  const base = git(top, ["merge-base", BASE, "HEAD", "MERGE_HEAD"])
+  const shown = spawnSync("git", ["show", `${base}:${path}`], { cwd: top, encoding: "utf8", windowsHide: true })
+  const scratch = mkdtempSync(join(tmpdir(), "orbit-size-"))
+  try {
+    writeFileSync(join(scratch, "base"), shown.status === 0 ? shown.stdout : "")
+    writeFileSync(join(scratch, "file"), text)
+    const result = spawnSync("git", ["diff", "--no-index", "--numstat", "base", "file"], { cwd: scratch, encoding: "utf8", windowsHide: true })
+    if (result.status !== 0 && result.status !== 1) throw new Error(`git diff --no-index failed: ${String(result.stderr || result.error?.message || "").trim()}`)
+    const [additions = "0", deletions = "0"] = result.stdout.split("\t")
+    return additions === "-" ? 0 : Number(additions) + Number(deletions)
+  } finally {
+    rmSync(scratch, { recursive: true, force: true })
+  }
+}
+
+/**
+ * True when an Edit or a Write of `path` adds changed lines, and null when the call names no text to measure (an `agy` call
+ * names only the path). An Edit whose `old_string` is not in the file changes nothing, because the tool fails.
+ */
+const addsLines = (input, top, path) => {
+  const full = join(top, path)
+  const before = existsSync(full) ? readFileSync(full, "utf8") : ""
+  const { content, old_string: from, new_string: to, replace_all: all } = input.tool_input
+  if (input.tool_name === "Write" ? typeof content !== "string" : typeof from !== "string" || typeof to !== "string" || from === "") return null
+  const after = input.tool_name === "Write" ? content : all === true ? before.split(from).join(to) : before.replace(from, () => to)
+  return fileCount(top, path, after) > fileCount(top, path, before)
+}
 
 /** The words of a command with its leading variable assignments removed. */
 const programWords = (words) => {
@@ -133,19 +170,22 @@ const shellAllowedAtCap = (command) => {
  * every path that it held. A new path is a path that the worktree never held. At the soft cap or at the file cap no new path
  * is allowed. At the hard cap no file in the worktree changes, and only `git`, a gate command and a `gh pr` delivery call run.
  * A file outside the worktree adds nothing to the diff, so a worker can still write the text of its pull request there.
- * A merge resolution only chooses lines that one side already holds, so a call whose every path is an unmerged path of the merge in
- * progress is allowed at each cap. Git lists a path as unmerged until the worker stages it.
+ * During a merge, an Edit or a Write that adds changed lines is denied at every size. At each cap, an Edit or a Write whose every
+ * path is an unmerged path is allowed when the hook measures that it adds no changed lines. The post hook measures every other call of a merge.
  */
 export const preDenial = (input, counted) => {
   const tool = input.tool_name
   const atHardCap = counted.lines >= MAX_CHANGED_LINES
   const atSoftCap = counted.lines >= SOFT_CHANGED_LINES || counted.files >= MAX_CHANGED_FILES
   if (FILE_TOOLS.has(tool) || tool === PATCH_TOOL) {
-    if (!atSoftCap) return null
+    const merging = (counted.merge ?? null) !== null
+    if (!atSoftCap && !merging) return null
     const named = tool === PATCH_TOOL ? patchPaths(String(input.tool_input.command)) : [String(input.tool_input.file_path)]
     const inside = named.map((name) => worktreePath(counted.top, input.cwd, name)).filter((path) => path !== null)
-    const unmerged = counted.unmerged ?? []
-    if (inside.length > 0 && inside.every((path) => unmerged.includes(path))) return null
+    const growth = merging && tool !== PATCH_TOOL ? inside.map((path) => addsLines(input, counted.top, path)) : []
+    if (growth.includes(true)) return growthText(counted)
+    if (!atSoftCap) return null
+    if (growth.length > 0 && growth.every((adds) => adds === false) && inside.every((path) => counted.unmerged.includes(path))) return null
     return inside.some((path) => atHardCap || !counted.paths.includes(path)) ? capText(counted) : null
   }
   if (SHELL_TOOLS.has(tool) && atHardCap && !shellAllowedAtCap(String(input.tool_input.command))) return capText(counted)
@@ -167,17 +207,21 @@ const heldPaths = (previous, counted) => [...new Set([...(previous?.paths ?? [])
 
 /**
  * The block reason of a PostToolUse call, or null. `before` is every path that this worktree held in the diff before the call.
- * A call that added a path at the soft cap or at the file cap gets the reason that names each added path.
+ * A call that added a path at the soft cap or at the file cap gets the reason that names each added path. `previous` is the
+ * record before the call: during the same merge, a call that added changed lines gets the reason that names the growth.
  */
-export const postReason = (counted, before) => {
+export const postReason = (counted, before, previous = null) => {
   if (before === null) return null
   const added = counted.paths.filter((path) => !before.includes(path))
   const atCap = counted.lines >= SOFT_CHANGED_LINES || counted.files >= MAX_CHANGED_FILES
-  return added.length > 0 && atCap ? `The diff is at ${counted.lines} lines and ${counted.files} files. Undo the change to ${added.join(", ")}. Change only files that are already in the diff.` : null
+  if (added.length > 0 && atCap) return `The diff is at ${counted.lines} lines and ${counted.files} files. Undo the change to ${added.join(", ")}. Change only files that are already in the diff.`
+  const grew = (counted.merge ?? null) !== null && previous?.merge === counted.merge && counted.lines > previous.mergeLines
+  return grew ? `The diff grew from ${previous.mergeLines} to ${counted.lines} lines during the merge. Undo the lines that the call added. ${MERGE_RULE}` : null
 }
 
 /**
- * Writes the count to `<git dir>/orbit-size.json` (`{ lines, files, head, at, paths }`) and returns the block reason, or null.
+ * Writes the count to `<git dir>/orbit-size.json` (`{ lines, files, head, at, paths }`, and `merge` and `mergeLines` during a merge)
+ * and returns the block reason, or null. After a block during a merge, `mergeLines` keeps the earlier count.
  * The record keeps every path that the diff held, so a path that leaves the diff for a call (a stash, a checkout of another
  * commit) and comes back is not new scope. After a block the record keeps the earlier paths, so each later call blocks until
  * the worker undoes the new path.
@@ -185,9 +229,10 @@ export const postReason = (counted, before) => {
  */
 export const recordCount = (counted, now = new Date()) => {
   const previous = readRecord(counted)
-  const reason = postReason(counted, previous?.paths ?? null)
+  const reason = postReason(counted, previous?.paths ?? null, previous)
   const head = git(counted.top, ["rev-parse", "HEAD"])
   const record = { lines: counted.lines, files: counted.files, head, at: now.toISOString(), paths: reason === null ? heldPaths(previous, counted) : previous.paths }
+  if (counted.merge !== null) Object.assign(record, { merge: counted.merge, mergeLines: reason !== null && previous?.merge === counted.merge ? previous.mergeLines : counted.lines })
   writeFileSync(`${recordFile(counted)}.${process.pid}`, JSON.stringify(record))
   renameSync(`${recordFile(counted)}.${process.pid}`, recordFile(counted))
   return reason
