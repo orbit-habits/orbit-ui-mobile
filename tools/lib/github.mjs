@@ -169,6 +169,9 @@ const bind = ({ run = defaultRun, config = (loadedConfig ??= readDriveConfig()) 
   slugOf: (key) => (key === "tickets" ? config.tickets.repository : repositorySlug(config.repos[key])),
 })
 
+/** The `owner/repository` slug of the code repository `key` (`ui`, `api` or `landing`), read from the git remote of its checkout. */
+export const repositorySlugOf = (key, seams = {}) => bind(seams).slugOf(key)
+
 const parseJson = (command, text) => {
   try {
     return JSON.parse(text)

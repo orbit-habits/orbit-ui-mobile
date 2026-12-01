@@ -57,6 +57,7 @@ Facts for `/release`, `/android-release` and `/ios-release`. The skills own the 
 - The driver reads `RENDER_MCP_TOKEN` and the three `APP_STORE_CONNECT_API_*` variables of `tools/testflight-access.mjs` from its own environment. With no `RENDER_MCP_TOKEN` the plan fails and no train starts. With no App Store Connect variable the train holds only the iOS steps.
 - Each release job reads `RENDER_API_KEY` from its own GitHub environment: `production`, `staging`, and `render-operations` for the API scheduled Render jobs. Each environment deploys only from `main`.
 - The Render web services have auto-deploy off.
+- `<owner>/<repo>` is the slug that `git remote get-url origin` gives in the checkout of the repository. `tools/wait-release.mjs` takes it in `--repo`.
 - `tools/wait-release.mjs` needs full 40-character SHAs for `--sha` and `--workflow-sha`, and the origin in `--service-url`. Use `--workflow android` for an Android run.
 - Service origins:
   - production web: `https://orbit-web-3qmv.onrender.com`
