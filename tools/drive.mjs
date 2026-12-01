@@ -296,10 +296,62 @@ const chainLengths = (tickets) => {
   return lengths
 }
 
-/** A `launch` ticket first, then `Bug`, then the longest open chain, then the lowest number. */
+/** The numbers of every open ticket that blocks a launch ticket, directly or through other open tickets. A launch ticket is not in the set unless a launch ticket blocks it. */
+const launchChain = (tickets) => {
+  const byNumber = new Map(tickets.map((ticket) => [ticket.number, ticket]))
+  const chain = new Set()
+  const walk = (ticket) => {
+    for (const blocker of ticket.blockedBy) {
+      if (!blocker.open || chain.has(blocker.number)) continue
+      chain.add(blocker.number)
+      const next = byNumber.get(blocker.number)
+      if (next !== undefined) walk(next)
+    }
+  }
+  for (const ticket of tickets) if (ticket.labels.includes(LAUNCH_LABEL)) walk(ticket)
+  return chain
+}
+
+/** A `launch` ticket first, then an unparked ticket in the chain of a launch ticket, then `Bug`, then the longest open chain, then the lowest number. */
 export const rankTickets = (tickets) => {
   const lengths = chainLengths(tickets)
-  return [...tickets].sort((left, right) => Number(right.labels.includes(LAUNCH_LABEL)) - Number(left.labels.includes(LAUNCH_LABEL)) || Number(right.labels.includes("Bug")) - Number(left.labels.includes("Bug")) || lengths.get(right.number) - lengths.get(left.number) || left.number - right.number)
+  const chain = launchChain(tickets)
+  const tier = (ticket) => (ticket.labels.includes(LAUNCH_LABEL) ? 0 : chain.has(ticket.number) && !ticket.labels.includes(PARKED) ? 1 : 2)
+  return [...tickets].sort((left, right) => tier(left) - tier(right) || Number(right.labels.includes("Bug")) - Number(left.labels.includes("Bug")) || lengths.get(right.number) - lengths.get(left.number) || left.number - right.number)
+}
+
+/**
+ * Each open launch ticket whose chain of open blockers reaches a parked ticket, the store-launch ticket (`launchNumber`) or itself, with the
+ * first such chain as ticket numbers. A parked launch ticket is its own chain. Such a ticket can never start, so the driver reports it as its own fault.
+ */
+export const launchBlocked = (tickets, launchNumber = null) => {
+  const byNumber = new Map(tickets.map((ticket) => [ticket.number, ticket]))
+  const parked = (number, labels) => (byNumber.get(number)?.labels ?? labels ?? []).includes(PARKED)
+  const faults = []
+  for (const start of tickets.filter((ticket) => ticket.labels.includes(LAUNCH_LABEL))) {
+    if (start.labels.includes(PARKED)) {
+      faults.push({ ticket: start.number, reason: "is parked", chain: [start.number] })
+      continue
+    }
+    const visited = new Set()
+    const search = (ticket, path) => {
+      for (const blocker of ticket.blockedBy.filter((entry) => entry.open)) {
+        const chain = [...path, blocker.number]
+        if (blocker.number === start.number) return { reason: "is in a cycle", chain }
+        if (parked(blocker.number, blocker.labels)) return { reason: "waits on a parked ticket", chain }
+        if (blocker.number === launchNumber) return { reason: "waits on the launch ticket", chain }
+        if (visited.has(blocker.number)) continue
+        visited.add(blocker.number)
+        const next = byNumber.get(blocker.number)
+        const found = next === undefined ? null : search(next, chain)
+        if (found !== null) return found
+      }
+      return null
+    }
+    const found = search(start, [start.number])
+    if (found !== null) faults.push({ ticket: start.number, ...found })
+  }
+  return faults
 }
 
 /**
@@ -3248,6 +3300,13 @@ const closeFinishedTickets = async (env, mem, tickets, states) => {
   return closed
 }
 
+/** Writes each launch ticket that can never start as `launch-blocked` with its chain, once, and again when its chain changes. */
+const reportLaunchBlocked = (env, mem, tickets) => {
+  for (const fault of launchBlocked(tickets, env.config.launchTicket ?? null)) {
+    logChange(env, mem, { scope: `launch-blocked ${fault.ticket}`, signature: fault.chain.join(">"), item: `ticket#${fault.ticket}`, action: "launch-blocked", reason: `${fault.reason}: ${fault.chain.map((number) => `#${number}`).join(" -> ")}` })
+  }
+}
+
 /** Notices for `owner-work` tickets whose blockers are all closed, once for each ticket. */
 const ownerWorkNotices = async (env, mem, tickets) => {
   for (const ticket of tickets.filter((entry) => entry.labels.includes("owner-work") && entry.blockedBy.every((blocker) => !blocker.open) && !entry.comments.some((comment) => comment.kind === "notice"))) {
@@ -3819,6 +3878,7 @@ const runTick = async (env, mem) => {
   if (mem.health.failure === null) mem.health.read = { openPulls: states.reduce((total, state) => total + state.pulls.length, 0) }
   await settleReads(env, mem, { failed: false })
   await ownerWorkNotices(env, mem, tickets)
+  reportLaunchBlocked(env, mem, tickets)
   mem.mergedReadsLeft = MERGED_READS_PER_TICK
   mem.mergedReadThisTick.clear()
   const closed = await closeFinishedTickets(env, mem, tickets, states)
