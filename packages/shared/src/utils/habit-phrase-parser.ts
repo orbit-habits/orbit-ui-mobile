@@ -73,7 +73,8 @@ const PT_MINUTE_UNIT = '(?:minutos?|mins?)'
 const PT_OTHER_MEASURE_UNIT = '(?:segundos|kms?|quilometros?|metros?|kgs?|quilos?|gramas?|litros?|ml|paginas?|pags?|reais|copos?|calorias?|kcal|passos|series|repeticoes)'
 const PT_MEASURE_UNIT = `(?:${PT_MINUTE_UNIT}|${PT_OTHER_MEASURE_UNIT})`
 const PT_COUNT_UNIT_AHEAD = String.raw`(?!\s*(?:vez|vezes|x)\b)`
-const PT_NOON_OFFSET_TAIL = String.raw`\s+(?:e|menos)\s+(?:\d{1,2}(?![\w:])|um\s+quarto\b|meia\s+hora\b|(?:${[...PT_OFFSET_WORDS].join('|')})\b)${PT_COUNT_UNIT_AHEAD}(?!\s+${PT_OTHER_MEASURE_UNIT}\b)`
+const PT_SPOKEN_MINUTE_NUMBER = String.raw`(?:\d{1,2}(?=\s+${PT_MINUTE_UNIT}\b)|(?:0[1-9]|[1-5]\d|5)(?![\w:]))`
+const PT_NOON_OFFSET_TAIL = String.raw`\s+(?:e|menos)\s+(?:${PT_SPOKEN_MINUTE_NUMBER}|um\s+quarto\b|meia\s+hora\b|(?:${[...PT_OFFSET_WORDS].join('|')})\b)${PT_COUNT_UNIT_AHEAD}(?!\s+${PT_OTHER_MEASURE_UNIT}\b)`
 const PT_MINUTE_TAIL_START = new RegExp(`^${PT_NOON_OFFSET_TAIL}`, 'u')
 const PT_RANGE_HOUR = String.raw`(?:[01]?\d|2[0-3])`
 const PT_RANGE_END_WITHOUT_OWN_UNIT = String.raw`\b(?![:\dh]|[.,]\d)(?!\s+(?:${PT_HOUR_UNIT}\b|${PT_DAY_PART_CONNECTOR}\s+(?:${PT_PERIOD_WORD})\b|e\s+mei[ao]\b|(?:(?:ao|as|a)\s+)?meio-dia\b|${PT_MEASURE_UNIT}\b))`
@@ -81,8 +82,9 @@ const PT_RANGE_UNIT_END = String.raw`${PT_RANGE_HOUR}(?::[0-5]\d|h(?:[0-5]\d)?)$
 const PT_RANGE_DAY_NAME = '(?:segundas?|segs?|tercas?|ter|quartas?|quas?|quintas?|quis?|sextas?|sexs?|sabados?|sabs?|domingos?|doms?)'
 const PT_RANGE_CADENCE_WORD = String.raw`(?:toda|todo|todas|todos|diariamente|(?:a\s+)?cada|dias?\s+\d{1,2}|${PT_NUMBER}\s*(?:vez|vezes|x)|${PT_RANGE_DAY_NAME})`
 const PT_RANGE_PLACE_LEAD = String.raw`(?:no|na|nos|nas|em|com|para|pra|pro|perto|antes|depois|sem)\s+[a-z]`
-const PT_RANGE_BARE_END_BEFORE_CADENCE = String.raw`${PT_RANGE_HOUR}${PT_RANGE_END_WITHOUT_OWN_UNIT}(?=\s*(?:[,.;!?…]|$)|\s+(?:e\s+)?(?:(?:as|aos|no|nos|na|nas|em)\s+)?${PT_RANGE_CADENCE_WORD}\b|\s+(?:de|nas|nos|aos)\b|\s+${PT_RANGE_PLACE_LEAD})`
-const PT_RANGE_MINUTE_TAIL = String.raw`${PT_NOON_OFFSET_TAIL}(?:\s+minutos?\b)?(?=\s*(?:[,.;!?…]|$)|\s+(?:${PT_DAY_PART_CONNECTOR}\s+(?:${PT_PERIOD_WORD})|(?:(?:as|aos|de|no|nos|na|nas|em)\s+)?${PT_RANGE_CADENCE_WORD})\b)`
+const PT_RANGE_FOLLOWER = String.raw`(?=\s*(?:[,.;!?…]|$)|\s+${PT_DAY_PART_CONNECTOR}\s+(?:${PT_PERIOD_WORD})\b|\s+(?:e\s+)?(?:(?:as|aos|de|no|nos|na|nas|em)\s+)?${PT_RANGE_CADENCE_WORD}\b|\s+${PT_RANGE_PLACE_LEAD}|\s+(?:de|nas|nos|aos|por|pela|pelo|hoje|amanha|aqui|la)\b)`
+const PT_RANGE_BARE_END_BEFORE_CADENCE = String.raw`${PT_RANGE_HOUR}${PT_RANGE_END_WITHOUT_OWN_UNIT}${PT_RANGE_FOLLOWER}`
+const PT_RANGE_MINUTE_TAIL = String.raw`${PT_NOON_OFFSET_TAIL}(?:\s+${PT_MINUTE_UNIT}\b)?${PT_RANGE_FOLLOWER}`
 const PT_RANGE_START_MARKS = String.raw`(?:\s+${PT_HOUR_UNIT}\b)?(?:\s+e\s+(?<startHalf>meia)\b(?!-))?(?:\s+${PT_DAY_PART_CONNECTOR}\s+(?<startPeriod>${PT_PERIOD_WORD})\b)?`
 const PT_RANGE_END_MARKS = String.raw`(?:\s+${PT_HOUR_UNIT}\b)?(?:\s+e\s+meia\b(?!-))?(?:${PT_RANGE_MINUTE_TAIL})?(?:\s+${PT_DAY_PART_CONNECTOR}\s+(?<endPeriod>${PT_PERIOD_WORD})\b)?`
 const PT_RANGE_END = String.raw`(?<endHour>${PT_RANGE_HOUR})(?::[0-5]\d|h(?:[0-5]\d)?)?${PT_RANGE_END_MARKS}${PT_RANGE_END_WITHOUT_OWN_UNIT}`

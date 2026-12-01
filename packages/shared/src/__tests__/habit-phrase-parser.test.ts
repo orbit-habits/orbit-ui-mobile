@@ -1702,3 +1702,58 @@ describe('a range with the a joiner before an ordinary word', () => {
     expect(readHabitPhrase(input, 'pt-BR').dueTime).toBe(time)
   })
 })
+
+describe('a range with or without a minute tail before an ordinary follower', () => {
+  it.each([
+    ['Estudar das 9 a 11 e 30 na biblioteca', '09:00', 'Estudar na biblioteca'],
+    ['Estudar de 9 a 11 e 30 na biblioteca', '09:00', 'Estudar na biblioteca'],
+    ['Estudar das 9 às 11 e 30 na biblioteca', '09:00', 'Estudar na biblioteca'],
+    ['Estudar das 9 a 11 e 30 com Ana', '09:00', 'Estudar com Ana'],
+    ['Estudar das 9 às 11 e 30 hoje', '09:00', 'Estudar hoje'],
+    ['Estudar das 9 a 11 hoje', '09:00', 'Estudar hoje'],
+    ['Estudar das 9 às 11 e trinta na biblioteca', '09:00', 'Estudar na biblioteca'],
+    ['Estudar das 9 às 11 menos quinze na biblioteca', '09:00', 'Estudar na biblioteca'],
+  ] as const)('reads the start hour and removes the range and tail in %s', (input, time, title) => {
+    expect(readHabitPhrase(input, 'pt-BR').dueTime).toBe(time)
+    expect(getHabitPhraseTitle(input, 'pt-BR')).toBe(title)
+  })
+
+  const endShapes = ['11 e 30', '11 e trinta', '11 e quinze', '11 e um quarto', '11 menos quinze', '11 e 30 minutos', '11'] as const
+  const followers = [
+    ['', 'Estudar', 'Estudar'],
+    [' na biblioteca', 'Estudar na biblioteca', 'Estudar na biblioteca'],
+    [' com Ana', 'Estudar com Ana', 'Estudar com Ana'],
+    [' de matemática', 'Estudar de matemática', 'Estudar de matemática'],
+    [' por semana', 'Estudar por semana', 'Estudar por semana'],
+    [' hoje', 'Estudar hoje', 'Estudar hoje'],
+    [' amanhã', 'Estudar amanhã', 'Estudar amanhã'],
+    [' aqui', 'Estudar aqui', 'Estudar aqui'],
+    [' lá', 'Estudar lá', 'Estudar lá'],
+    [' pelo centro', 'Estudar pelo centro', 'Estudar pelo centro'],
+    [' pela internet', 'Estudar pela internet', 'Estudar pela internet'],
+    [' antes do almoço', 'Estudar antes do almoço', 'Estudar antes do almoço'],
+    [' toda segunda', 'Estudar', 'Estudar toda segunda'],
+  ] as const
+
+  it.each(['das 9 a', 'das 9 às', 'de 9 a', 'de 9 às'] as const)('reads every end shape and follower after %s', (joiner) => {
+    for (const endShape of endShapes) {
+      for (const [follower, savedTitle, timeOnlyTitle] of followers) {
+        const phrase = `Estudar ${joiner} ${endShape}${follower}`
+        expect(readHabitPhrase(phrase, 'pt-BR').dueTime, phrase).toBe('09:00')
+        expect(getHabitPhraseTitle(phrase, 'pt-BR'), phrase).toBe(savedTitle)
+        expect(getHabitPhraseTitle(phrase, 'pt-BR', { cadence: false, dueTime: true }), phrase).toBe(timeOnlyTitle)
+      }
+    }
+  })
+
+  it.each([
+    ['Estudar das 9 às 11 e 2 comprimidos', '09:00', 'Estudar e 2 comprimidos'],
+    ['Fazer das 6 às 7 e dez flexões', '06:00', 'Fazer e dez flexões'],
+    ['Ler das 9 às 11 e 20 páginas', '09:00', 'Ler e 20 páginas'],
+    ['Correr das 6 às 7 e 5 km', '06:00', 'Correr e 5 km'],
+    ['Estudar das 9 às 11 e 2 vezes por semana', '09:00', 'Estudar'],
+  ] as const)('keeps a quantity after the range in %s', (input, time, title) => {
+    expect(readHabitPhrase(input, 'pt-BR').dueTime).toBe(time)
+    expect(getHabitPhraseTitle(input, 'pt-BR')).toBe(title)
+  })
+})
