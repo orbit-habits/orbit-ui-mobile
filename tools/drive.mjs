@@ -15,7 +15,7 @@ import { basename, delimiter, dirname, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { readAccountTable } from "./lib/accounts.mjs"
-import { readDriveConfig } from "./lib/config.mjs"
+import { readDriveConfig, workerEnvironment } from "./lib/config.mjs"
 import { detailOf, errorClassOf, healthRecord, rateLimitResetOf, readHealth, writeHealth } from "./lib/driver-health.mjs"
 import { changesDriver, collectCrash, crashesOfSwitch, endRun, endedWithSwitch, lastLine, markSwitch, readPin, rolledBackFrom, startedAfterSwitch, startRun, writePin } from "./lib/driver-pin.mjs"
 import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, evaluateGateVerdict, formatOwnerQuestion, gateBlockingFindings, gateReviewArguments, gateReviewComment, gateReviewInput, judgeArguments, judgeDecisionLine, judgeDecisionNote, judgeInput, parseGateReview, parseJudgeVerdict, parseOwnerQuestion } from "./lib/driver-review.mjs"
@@ -4103,7 +4103,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
       const directories = [...Object.values(config.repos), join(home, "Developer", "brain")].filter((dir) => existsSync(dir))
       const result = await runBounded("claude", judgeArguments({ directories }), {
         cwd: stateDir,
-        env: workerApi.workerEnvironment(process.env),
+        env: workerEnvironment(process.env),
         input: judgeInput({ ticket, pull, report }),
         timeoutMs: JUDGE_TIMEOUT_MS,
         maxBuffer: 16 * 1024 * 1024,
@@ -4144,7 +4144,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
       const testResult = { ok: testsOk, summary: failedSummary, output: outputs.join("\n\n") }
       const reviewRun = await runBounded("claude", gateReviewArguments({ directories: [worktree] }), {
         cwd: stateDir,
-        env: workerApi.workerEnvironment(process.env),
+        env: workerEnvironment(process.env),
         input: gateReviewInput({ item, pull, ticket, lockedPaths, diff: diffResult.stdout, testResult }),
         timeoutMs: GATE_REVIEW_TIMEOUT_MS,
         maxBuffer: 16 * 1024 * 1024,
