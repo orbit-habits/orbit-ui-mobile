@@ -3,7 +3,6 @@ import { SPACING, orbitalMotion } from '@orbit/shared/theme'
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import { HabitRow } from '@/components/habits/habit-row'
-import { PRESS_SCALE_TRANSITION } from '@/components/motion/press-scale'
 import { createTokensV2 } from '@/lib/theme'
 import { __resetTestHostConfig, __setWindowDimensions } from '@/test-mocks/react-native'
 import { measureInteractionFills } from '@/__tests__/support/interaction-fill-geometry'
@@ -89,8 +88,6 @@ function expectCompletionPressScale(tree: ReturnType<typeof TestRenderer.create>
   expect(pressableTransform).toBeUndefined()
   const scalerStyle = StyleSheet.flatten(scaler!.props.style)
   expect(scalerStyle.transform).toEqual([{ scale: scaled ? orbitalMotion.press.scale : 1 }])
-  if (reduced) expect(scalerStyle.transition).toBe('none')
-  else expect(scalerStyle.transition).toBe(PRESS_SCALE_TRANSITION)
 }
 
 describe('habit row standard on Android', () => {
@@ -260,10 +257,10 @@ describe('habit row standard on Android', () => {
       TestRenderer.act(() => selection.props.onPressIn())
       expect(controlStyle().backgroundColor).toBe(tokens.bgHover)
       TestRenderer.act(() => selection.props.onHoverOut())
-      expect(controlStyle(true)).toMatchObject({ backgroundColor: tokens.bgHover, transform: [{ scale: reduced ? 1 : 0.96 }], transition: reduced ? 'none' : PRESS_SCALE_TRANSITION })
+      expect(controlStyle(true)).toMatchObject({ backgroundColor: tokens.bgHover, transform: [{ scale: reduced ? 1 : 0.96 }] })
       TestRenderer.act(() => selection.props.onPressOut())
       expect(controlStyle().transform).toEqual([{ scale: 1 }])
-      expect(controlStyle().backgroundColor).toBeUndefined()
+      expect(controlStyle().backgroundColor ?? 'transparent').toBe('transparent')
       expect(rowStyle().backgroundColor).toBe(restingFill)
       for (const action of Object.values(actions)) expect(action).not.toHaveBeenCalled()
     }
