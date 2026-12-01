@@ -18,7 +18,7 @@ vi.mock('@/app/(app)/today-page-client', () => ({
   ),
 }))
 
-const { default: TodayPage } = await import('@/app/(app)/page')
+const { default: TodayPage } = await import('@/app/(app)/(today)/page')
 
 describe('Today server page', () => {
   beforeEach(() => {

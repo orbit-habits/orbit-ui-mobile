@@ -82,6 +82,15 @@ function TodayDayTransition({
   )
 }
 
+export function TodayLoading() {
+  const t = useTranslations()
+  return <div role="status" aria-busy="true" aria-label={t('profile.loading')} className="mx-auto flex w-full max-w-[740px] flex-col gap-6 py-4">
+    <h1 className="sr-only" tabIndex={-1}>{t('nav.today')}</h1>
+    <div className="px-4"><Skeleton variant="settings" grouped /></div>
+    <HabitListSkeleton grouped />
+  </div>
+}
+
 export function TodayPageClient({
   initialToday,
   initialHabits,
@@ -104,11 +113,7 @@ export function TodayPageClient({
   if (!profile) {
     return isError
       ? <><h1 className="sr-only" tabIndex={-1}>{t('nav.today')}</h1><ErrorState fullSurface message={t('common.error')} action={<IconButton label={t('common.retry')} onClick={() => void refetch()}><RefreshCw size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>} /></>
-      : <div role="status" aria-busy="true" aria-label={t('profile.loading')} className="mx-auto flex w-full max-w-[740px] flex-col gap-6 py-4">
-          <h1 className="sr-only" tabIndex={-1}>{t('nav.today')}</h1>
-          <div className="px-4"><Skeleton variant="settings" grouped /></div>
-          <HabitListSkeleton grouped />
-        </div>
+      : <TodayLoading />
   }
   return <TodayPageContent key={todayResetVersion} initialToday={initialToday} initialHabits={accountHeldInitialHabits} preloadedProfile={preloadedProfile} />
 }
