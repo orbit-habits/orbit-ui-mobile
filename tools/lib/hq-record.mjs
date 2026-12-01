@@ -18,6 +18,7 @@ const BARE = (mark) => mark.replace("️", "")
 
 /** The decisions that a question offers. The ids are the ones that `decide.mjs` accepts: 2 to 12 lowercase letters. */
 export const QUESTION_OPTIONS = Object.freeze([{ label: "Sim", decision: "yes" }, { label: "Muda", decision: "change" }, { label: "Não", decision: "no" }])
+export const LOCK_OPTIONS = Object.freeze([{ label: "Sim", decision: "yes" }, { label: "Não", decision: "no" }])
 export const STEP_OPTIONS = Object.freeze([{ label: "Feito", decision: "done" }])
 
 /** The first `count` words of a text, on one line. */
@@ -32,15 +33,43 @@ export const questionId = (ticketNumber, hash, at) => `t${ticketNumber}-${hashOf
 
 const KEY_LINE = /\n?<!-- orbit-drive-key:([0-9a-f]{16}) -->\s*$/
 const NEEDS_DECISION = /NEEDS_DECISION:\s*([\s\S]+)$/
+const LOCK_HEAD = /^([a-z]+)#(\d+) cannot merge: it changes (.+)\.$/s
+const LOCK_CLAUSE = /^(.+?)\s*\(needs the `([a-z-]+)` label[^)]*\)$/s
+
+/**
+ * The pull request, labels and locked paths that a lock `needs-owner` reason names, or null for any other report.
+ * Only a missing-label clause (`needs the \`<label>\` label`) is a lock question; an unnamed-path clause stays a step.
+ */
+export const lockOf = (reason) => {
+  const head = LOCK_HEAD.exec(String(reason ?? "").replace(KEY_LINE, "").trim())
+  if (head === null) return null
+  const [, repoKey, number, detail] = head
+  const clauses = detail.split("; ").map((part) => LOCK_CLAUSE.exec(part)).filter(Boolean)
+  if (clauses.length === 0) return null
+  const labels = [...new Set(clauses.map((match) => match[2]))]
+  const paths = clauses.map((match) => match[1].trim())
+  return { repoKey, pull: Number(number), item: `${repoKey}#${number}`, labels, paths }
+}
+
+const lockQuestion = ({ item, labels, paths }) => {
+  const names = labels.map((label) => `\`${label}\``).join(" and ")
+  return `Add the ${names} ${labels.length === 1 ? "label" : "labels"} to open ${item} (${paths.join(", ")})?`
+}
+
+/** The Ecliptic buttons of a report: `Sim` and `Não` for a lock report, `Feito` for a hands-on step, else `Sim`, `Muda` and `Não`. */
+export const optionsOf = (report) => (report.lock ? LOCK_OPTIONS : report.question === null ? STEP_OPTIONS : QUESTION_OPTIONS)
 
 /**
  * The report that a `needs-owner` or `owner-question` comment holds. `body` is the text after the marker line and `at` the time of
- * the comment. `question` is the free-text question of a worker or `/questions`, or null for a step that needs the owner's hands.
+ * the comment. `question` is the free-text question of a worker, `/questions` or a lock report, or null for a step that needs the owner's hands.
  */
 export const reportOf = (body, at, kind = "needs-owner") => {
   const reason = body.replace(KEY_LINE, "").trim()
-  const question = kind === "owner-question" ? (reason || null) : (NEEDS_DECISION.exec(reason)?.[1].trim() ?? null)
-  return { reason, question, hash: KEY_LINE.exec(body)?.[1] ?? hashOf(body, 16), at }
+  const lock = kind === "needs-owner" && !NEEDS_DECISION.test(reason) ? lockOf(reason) : null
+  const question = kind === "owner-question"
+    ? (reason || null)
+    : (NEEDS_DECISION.exec(reason)?.[1].trim() ?? (lock === null ? null : lockQuestion(lock)))
+  return { reason, question, lock, hash: KEY_LINE.exec(body)?.[1] ?? hashOf(body, 16), at }
 }
 
 /**

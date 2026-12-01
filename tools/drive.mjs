@@ -34,7 +34,7 @@ import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/releas
 import { worktreeStatus } from "./lib/worker-gate-hook.mjs"
 import { PULLFROG_DAYS, SAMPLES_KEPT, budgetLine, budgetResult, judge, mergeSamples, pullfrogLine, pullfrogVerdict, slowDetail } from "./lib/stage-budgets.mjs"
 import { REWRITE_TIMEOUT_MS, questionArguments, rewriteArguments, toPortuguese } from "./lib/notice-text.mjs"
-import { QUESTION_OPTIONS, STEP_OPTIONS, answerOf, closeEntry, firstWords, noticeEntry, questionEntry, questionId, questionsRunSummary, recordSeams, reportOf, toQuestion, withOwnerDecision } from "./lib/hq-record.mjs"
+import { answerOf, closeEntry, firstWords, lockOf, noticeEntry, optionsOf, questionEntry, questionId, questionsRunSummary, recordSeams, reportOf, toQuestion, withOwnerDecision } from "./lib/hq-record.mjs"
 import * as workerApi from "./lib/worker.mjs"
 
 const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --runner-check [gemini] | --reviewer-token | --preflight | --release-now | --release-status | --budgets] [--help]
@@ -540,14 +540,15 @@ const heldByReport = (env, pull, ticket) => {
   return newestOf(pull.comments, "needs-owner") > newestOf(pull.comments.filter((entry) => entry.author === owner), "owner-answer")
 }
 
-/** The held items with a `needs-owner` report newer than `since`: each one with `needs:owner`, and each pull request that its report holds. A pull request counts the reports on the ticket that it tracks. */
+/** The held items with a non-lock `needs-owner` report newer than `since`: each one with `needs:owner`, and each pull request that its report holds. A lock report already asks the owner in Ecliptic. */
 const heldWithNewReport = (env, tickets, states, since) => {
-  const held = tickets.filter((ticket) => ticket.labels.includes(OWNER)).map((ticket) => ({ item: `ticket#${ticket.number}`, at: newestOf(ticket.comments, "needs-owner") }))
+  const nonLock = (comments) => comments.filter((entry) => entry.kind === "needs-owner" && lockOf(bodyAfterMarker(entry)) === null)
+  const held = tickets.filter((ticket) => ticket.labels.includes(OWNER)).map((ticket) => ({ item: `ticket#${ticket.number}`, at: newestOf(nonLock(ticket.comments), "needs-owner") }))
   for (const state of states) {
     for (const pull of state.pulls) {
       const tracked = tickets.find((ticket) => ticket.number === pull.tracks)
       if (!pull.labels.includes(OWNER) && !heldByReport(env, pull, tracked)) continue
-      held.push({ item: `${state.repositoryKey}#${pull.number}`, at: newestOf([...pull.comments, ...(tracked?.comments ?? [])], "needs-owner") })
+      held.push({ item: `${state.repositoryKey}#${pull.number}`, at: newestOf(nonLock([...pull.comments, ...(tracked?.comments ?? [])]), "needs-owner") })
     }
   }
   return held.filter((entry) => entry.at > since).map((entry) => entry.item)
@@ -619,27 +620,32 @@ const say = async (env, { key = null, lines, link = null }) => {
 }
 
 /**
- * Asks the owner one question as an Ecliptic decision, once for each report. A `report` (`reportOf`) with a free-text question gets
- * the buttons Sim, Muda and Não. Without one it is a step that needs his hands, and it gets the button Feito.
+ * Asks the owner one question as an Ecliptic decision, once for each report. A lock report gets Sim and Não; another free-text
+ * question gets Sim, Muda and Não; a step that needs his hands gets Feito.
  * The title, the 3 emoji lines and the buttons are on top, and the original text and the link are behind the fold.
  */
 const ask = async (env, { ticket, report, link }) => {
   // The time of a comment on GitHub is not the time of this clock, so a question is known by its ticket and the hash of its report.
   if (readNotices(env.stateDir).asked.some((entry) => entry.ticket === ticket.number && entry.hash === report.hash)) return
   const id = questionId(ticket.number, report.hash, report.at)
-  const { reason, question } = report
+  const { reason, question, lock } = report
   const step = question === null
   const subject = ticket.title || `ticket#${ticket.number}`
+  const warning = lock !== null
+    ? "⚠️ Sim adiciona o label ao ticket; Não estaciona o pull request."
+    : step
+      ? "⚠️ Ao tocar em Feito, o Orbit volta ao ticket."
+      : "⚠️ A sua resposta vai para o ticket e o Orbit continua."
   const frame = {
     title: firstWords(subject, 8),
-    lines: [`🎯 ${firstWords(step ? reason : question, 12)}`, `📌 ${firstWords(subject, 12)}`, step ? "⚠️ Ao tocar em Feito, o Orbit volta ao ticket." : "⚠️ A sua resposta vai para o ticket e o Orbit continua."],
+    lines: [`🎯 ${firstWords(step ? reason : question, 12)}`, `📌 ${firstWords(subject, 12)}`, warning],
   }
   const source = `Tipo: ${step ? "passo" : "pergunta"}\nTicket: ${subject}\nTexto: ${step ? reason : question}`
   const written = await toQuestion(source, { rewrite: env.rewriteQuestion, frame })
-  const entry = questionEntry({ id, ...written, text: [step ? reason : question, link].filter(Boolean).join("\n"), options: step ? STEP_OPTIONS : QUESTION_OPTIONS })
+  const entry = questionEntry({ id, ...written, text: [step ? reason : question, link].filter(Boolean).join("\n"), options: optionsOf(report) })
   const taken = await deliver(env, entry)
   const after = readNotices(env.stateDir)
-  const waiting = { id, hash: report.hash, ticket: ticket.number, at: report.at, question, step: step ? reason : null }
+  const waiting = { id, hash: report.hash, ticket: ticket.number, at: report.at, question, step: step ? reason : null, ...(lock === null ? {} : { lock }) }
   writeNotices(env.stateDir, { ...after, asked: [...after.asked.filter((entry) => entry.id !== id), waiting], pending: taken ? after.pending : [...after.pending, entry].slice(-NOTICE_PENDING_KEPT) })
 }
 
@@ -675,8 +681,41 @@ const decisionLine = (asked, { decision, note }, day) => {
   return `- ${day}: Decided in Ecliptic: ${word}${note === null ? "" : ` (${note})`}. ${asked.question === null ? "Step" : "Question"}: ${oneLine(subject)}`
 }
 
+const unansweredLock = (env, ticket, answeredAt) => {
+  const at = Date.parse(answeredAt)
+  if (!Number.isFinite(at)) return null
+  const decidedAt = ownerDecisionAt(env, ticket)
+  const newest = ticket.comments
+    .filter((entry) => entry.kind === "needs-owner" && Date.parse(entry.createdAt) > decidedAt)
+    .reduce((best, entry) => (best === null || Date.parse(entry.createdAt) >= Date.parse(best.createdAt) ? entry : best), null)
+  return newest !== null && Date.parse(newest.createdAt) < at ? lockOf(bodyAfterMarker(newest)) : null
+}
+
+const declinedLockReason = (lock) => `the owner declined the ${lock.labels.map((label) => `\`${label}\``).join(" and ")} ${lock.labels.length === 1 ? "label" : "labels"} for ${lock.item}`
+
+const lockDeclined = (env, ticket, reason) => {
+  const { question, lock } = reportOf(reason, "")
+  if (lock === null || question === null) return false
+  const owner = env.config.tickets.repository.split("/")[0]
+  const matches = (body) => body.includes(oneLine(question)) || body.includes(oneLine(reason))
+  const newest = ticket.comments
+    .filter((entry) => entry.kind === "owner-answer" && entry.author === owner && (!entry.body.includes("Decided in Ecliptic:") || matches(entry.body)))
+    .reduce((best, entry) => (best === null || Date.parse(entry.createdAt) >= Date.parse(best.createdAt) ? entry : best), null)
+  return newest !== null && /\bDecided in Ecliptic: no\b/.test(newest.body)
+}
+
 /** Writes the owner's decision the way `/questions` writes an answer, and keeps this tick's copy of the ticket in step with it. */
-const applyAnswer = async (env, ticket, waiting, answer) => {
+const applyAnswer = async (env, ticket, waiting, answer, states = []) => {
+  const lock = waiting.lock ?? lockOf(waiting.step ?? waiting.question ?? "") ?? unansweredLock(env, ticket, waiting.at)
+  const state = lock !== null && answer.decision === "no" ? states.find((entry) => entry.repositoryKey === lock.repoKey) : null
+  if (lock !== null && answer.decision === "no" && state === undefined) throw new Error(`the ${lock.repoKey} repository could not be read`)
+  if (lock !== null && answer.decision === "yes") {
+    const add = lock.labels.filter((label) => !ticket.labels.includes(label))
+    if (add.length > 0) {
+      await env.github.editLabels("tickets", ticket.number, { add })
+      ticket.labels.push(...add)
+    }
+  }
   const line = decisionLine(waiting, answer, new Date(env.now()).toISOString().slice(0, 10))
   const body = withOwnerDecision(ticket.body ?? "", line)
   await env.github.updateBody(ticket.number, body)
@@ -688,6 +727,10 @@ const applyAnswer = async (env, ticket, waiting, answer) => {
     await env.github.editLabels("tickets", ticket.number, { remove: [OWNER] })
     ticket.labels = ticket.labels.filter((label) => label !== OWNER)
   }
+  if (lock !== null && answer.decision === "no") {
+    const pull = state.pulls.find((entry) => entry.number === lock.pull) ?? null
+    if (pull !== null) await parkPull(env, { repoKey: lock.repoKey, pull, reason: declinedLockReason(lock) })
+  }
   log(env, `ticket#${ticket.number}`, "owner-answer", `Ecliptic: ${answer.decision}${answer.note === null ? "" : `, ${oneLine(answer.note)}`}`)
 }
 
@@ -697,7 +740,7 @@ const applyAnswer = async (env, ticket, waiting, answer) => {
  * `needs:owner` removed. A question whose ticket the owner settled in another way, or whose ticket is closed, is closed in Ecliptic.
  * A step that fails stays asked and runs again on the next tick.
  */
-const settleQuestions = async (env, tickets) => {
+const settleQuestions = async (env, tickets, states = []) => {
   if (env.dryRun) return
   // A report that has no question yet (it came before this driver, or the driver stopped after its comment) gets one now.
   for (const ticket of tickets) {
@@ -720,7 +763,7 @@ const settleQuestions = async (env, tickets) => {
         if (held) continue
         await env.record(closeEntry({ id: waiting.id, decision: "done", note: "Resolvido fora do Ecliptic." }))
       } else if (ticket !== undefined) {
-        await applyAnswer(env, ticket, waiting, answer)
+        await applyAnswer(env, ticket, waiting, answer, states)
       }
       settled.add(waiting.id)
     } catch (error) {
@@ -1206,7 +1249,7 @@ const readLock = async (env, repoPath, pull) => {
 }
 
 /** The report text of a locked path that the ticket does not open. The same paths give the same text, so the report comes once. */
-const lockReason = (item, locked) => `${item} cannot merge: it changes ${locked.map(({ label, paths }) => `${paths.slice(0, 5).join(", ")}${paths.length > 5 ? ` and ${paths.length - 5} more` : ""} (needs the \`${label}\` label${label === "design-system" ? ", and on a Bug ticket the \`## Permanent fix\` section must name each path" : ""})`).join("; ")}.`
+const lockReason = (item, locked) => `${item} cannot merge: it changes ${locked.map(({ failure, label, paths }) => `${paths.slice(0, 5).join(", ")}${paths.length > 5 ? ` and ${paths.length - 5} more` : ""} (${failure === `lock-unnamed:${label}` ? `on a Bug ticket with \`${label}\`, the \`## Permanent fix\` section must name each path` : `needs the \`${label}\` label${label === "design-system" ? ", and on a Bug ticket the `## Permanent fix` section must name each path" : ""}`})`).join("; ")}.`
 
 const GITHUB_ACTIONS_APP = 15368
 /** GitHub builds the test merge commit at the push, before the first job starts, so the CI sees main from a little before its first start. */
@@ -1497,7 +1540,13 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
   // A locked path that the ticket does not open goes to the owner before any order, so a worker never gets a fix order for it.
   const lockContext = { pathLock: pathLockOf(repoKey), ticketLabels: ticket?.labels ?? [], lock: pull.lock, fixPaths: permanentFixOf(ticket?.body)?.paths ?? [] }
   const locked = lockReport(pull, lockContext)
-  if (locked.length > 0) return ticket === null ? park(`${item} changes a locked path and no open ticket tracks it`) : [...actions, { type: "needs-owner", ticket, reason: lockReason(item, locked) }]
+  if (locked.length > 0) {
+    if (ticket === null) return park(`${item} changes a locked path and no open ticket tracks it`)
+    const reason = lockReason(item, locked)
+    const lock = lockOf(reason)
+    if (lock !== null && lockDeclined(env, ticket, reason)) return [...actions, { type: "park", reason: declinedLockReason(lock) }]
+    return [...actions, { type: "needs-owner", ticket, reason }]
+  }
   const orderOrWait = (order) => {
     // A worker order is recorded on a ticket, so a pull request with no open ticket parks.
     if (ticket === null) return park(`${item} needs a ${order.kind} order and no open ticket tracks it`)
@@ -3397,7 +3446,7 @@ const runTick = async (env, mem) => {
   const { tickets, states } = world
   // Before any plan reads the ticket: a re-plan that a failed post left short gets its missing note or parts.
   if (!env.dryRun) await resumeReplans(env, tickets).catch((error) => log(env, "replan", "resume-error", error.message))
-  await settleQuestions(env, tickets)
+  await settleQuestions(env, tickets, states)
   const account = await trackAccount(env, mem, tickets, status)
   const paused = pauseIssue(tickets)
   if (account.ok) readRunningReadings(env, mem, running)
