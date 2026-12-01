@@ -412,6 +412,13 @@ const releaseOptimisticResolution = releaseParentResolution.bind(null, context)
   }
 }
 
+function afterChainSettled(context: ParentPromptContext, prompt: ParentSettlementPrompt, record: ConfirmedResolutionRecord, highestId: string | undefined, failedIds: string[], isCurrent: () => boolean) {
+  if (!isCurrent()) return
+  for (const { habit } of prompt.ancestors) context.promptedParentIdsRef.current.add(habit.id)
+  if (highestId) checkAndSettleParent(context, highestId, record)
+  if (failedIds.length > 0) context.showError(context.t('habits.bulkBar.partialFailure', { count: failedIds.length }))
+}
+
 async function confirmParentSettlement(context: ParentPromptContext) {
   const { promptDataRef, confirmedResolutionsRef, parentPrompt, selectedDateStr, setParentPromptQueue, bulkLog, bulkSkip, markRecentlyCompleted, showError, t, promptedParentIdsRef } = context
 
@@ -444,7 +451,7 @@ async function confirmParentSettlement(context: ParentPromptContext) {
         if (mode === 'log') markRecentlyCompleted(habitId, prompt.date)
       },
     })
-    if (failedIds.length > 0 && isCurrent()) showError(t('habits.bulkBar.partialFailure', { count: failedIds.length }))
+    afterChainSettled(context, prompt, record, [...settledIds].at(-1), failedIds, isCurrent)
   } catch (error) {
     if (isCurrent()) showError(getFriendlyErrorMessage(error, t, 'common.error'))
   } finally {

@@ -161,6 +161,25 @@ describe('parent prompt controller', () => {
     expect(queue.render().parentPrompt).toBeNull()
   })
 
+  it.each((['log', 'skip'] as const).flatMap(b1Mode => ([false, true] as const).map(dismiss => ({ b1Mode, dismiss }))))(
+    'writes a bad parent slip only on confirm across two-branch bulk b1=$b1Mode, dismiss=$dismiss', async ({ b1Mode, dismiss }) => {
+      const queue = parentPromptHarness()
+      const date = queue.inputs.selectedDateStr
+      const root = createMockHabit({ id: 'root', isBadHabit: true, scheduledDates: [date] })
+      const habits = [root, ...['a', 'b'].flatMap(id => [createMockHabit({ id, parentId: root.id, isBadHabit: true, scheduledDates: [date] }), createMockHabit({ id: `${id}1`, parentId: id, isBadHabit: true, scheduledDates: [date] })])]
+      queue.inputs.habitsById = new Map(habits.map(habit => [habit.id, habit]))
+      queue.inputs.getChildren = id => habits.filter(habit => habit.parentId === id)
+      queue.render().settleBulkHabitResolutions([{ habitId: 'a1', mode: 'log' }, { habitId: 'b1', mode: b1Mode }], date)
+      await Promise.resolve(); await Promise.resolve()
+      expect(queue.render().parentPrompt?.ancestors.map(({ habit }) => habit.id)).toEqual(['a'])
+      await queue.render().confirmParentSettlement()
+      if (b1Mode === 'log') { expect(queue.render().parentPrompt?.ancestors.map(({ habit }) => habit.id)).toEqual(['b']); await queue.render().confirmParentSettlement() }
+      expect(queue.render().parentPrompt).toMatchObject({ habit: { id: root.id, isBadHabit: true }, mode: 'log' })
+      if (dismiss) queue.render().cancelParentPrompt(); else await queue.render().confirmParentSettlement()
+      expect(queue.bulkLog.mock.calls.map(([items]) => items[0]?.habitId)).toEqual([...(b1Mode === 'log' ? ['a', 'b'] : ['a']), ...(dismiss ? [] : ['root'])])
+      expect(queue.render().parentPrompt).toBeNull()
+    })
+
   it('offers and confirms the parent after its child is logged', async () => {
     const queue = parentPromptHarness()
     await queue.render().handleDirectToggle(queue.child, 'log')
