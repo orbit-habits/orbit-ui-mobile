@@ -1,0 +1,40 @@
+name: Store Listing
+run-name: Store Listing (${{ inputs.dry_run && 'dry-run' || 'push' }}) on ${{ github.ref_name }}
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Validate listing source and images without calling Google Play
+        required: false
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: google-play-store-listing
+  cancel-in-progress: false
+jobs:
+  store-listing:
+    name: Push Google Play store listing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: production
+      deployment: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Push Google Play listing and images
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+        run: |
+          set -euo pipefail
+          if [[ "$DRY_RUN" == "1" ]]; then
+            node tools/google-play-listing.mjs --dry-run
+          else
+            node tools/google-play-listing.mjs
+          fi
