@@ -2,7 +2,7 @@ import { IconButton } from '@/components/ui/icon-button'
 import { RefreshCw } from '@/components/ui/icons'
 import { SkeletonFace } from '@/components/ui/skeleton'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AppState, Text, View } from 'react-native'
+import { Animated, AppState, Text, View, type LayoutChangeEvent } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { addBreadcrumb, captureMessage } from '@sentry/react-native'
 import {
@@ -11,7 +11,8 @@ import {
 } from '@orbit/shared/hooks/turnstile-token-core'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 import type { WebViewErrorEvent, WebViewHttpErrorEvent } from 'react-native-webview/lib/WebViewTypes'
-import { SPACING } from '@orbit/shared/theme'
+import { motionDurations, motionEasings, SPACING } from '@orbit/shared/theme'
+import { toAnimatedEasing, usePrefersReducedMotion } from '@/lib/motion'
 import { createTokensV2, radius } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { APP_LINK_ORIGIN } from '@/lib/app-link-origin'
@@ -242,6 +243,47 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
   return { state, attempt, onError, onHttpError, onMessage, retry }
 }
 
+function useSlotMotion(closed: boolean, stackGap: number) {
+  const reducedMotion = usePrefersReducedMotion()
+  const [contentHeight, setContentHeight] = useState(0)
+  const targetHeight = closed ? 0 : Math.max(TURNSTILE_CHALLENGE_HEIGHT, contentHeight)
+  const targetMargin = closed ? -stackGap : 0
+  const [heightAnim] = useState(() => new Animated.Value(targetHeight))
+  const [marginAnim] = useState(() => new Animated.Value(targetMargin))
+  const [activeTarget, setActiveTarget] = useState({ height: targetHeight, margin: targetMargin })
+  const [animating, setAnimating] = useState(false)
+  if (activeTarget.height !== targetHeight || activeTarget.margin !== targetMargin) {
+    setActiveTarget({ height: targetHeight, margin: targetMargin })
+    setAnimating(!reducedMotion)
+  } else if (reducedMotion && animating) setAnimating(false)
+
+  useEffect(() => {
+    if (reducedMotion || !animating) {
+      heightAnim.stopAnimation(); marginAnim.stopAnimation()
+      heightAnim.setValue(targetHeight); marginAnim.setValue(targetMargin)
+      return
+    }
+    const easing = toAnimatedEasing(motionEasings.standard)
+    const heightRun = Animated.timing(heightAnim, { toValue: targetHeight, duration: motionDurations.base, easing, useNativeDriver: false })
+    const marginRun = Animated.timing(marginAnim, { toValue: targetMargin, duration: motionDurations.base, easing, useNativeDriver: false })
+    marginRun.start()
+    heightRun.start(({ finished }) => {
+      if (finished) { heightAnim.setValue(targetHeight); marginAnim.setValue(targetMargin); setAnimating(false) }
+    })
+    return () => { heightRun.stop(); marginRun.stop() }
+  }, [animating, heightAnim, marginAnim, reducedMotion, targetHeight, targetMargin])
+
+  const onContentLayout = useCallback((event: LayoutChangeEvent) => {
+    const next = event.nativeEvent.layout.height
+    setContentHeight((current) => (current === next ? current : next))
+  }, [])
+  if (animating) return { slotStyle: { alignSelf: 'stretch' as const, height: heightAnim, marginTop: marginAnim, overflow: 'hidden' as const }, onContentLayout }
+  const slotStyle = closed
+    ? { alignSelf: 'stretch' as const, height: 0, marginTop: -stackGap, overflow: 'hidden' as const }
+    : { alignSelf: 'stretch' as const, minHeight: TURNSTILE_CHALLENGE_HEIGHT, marginTop: 0 }
+  return { slotStyle, onContentLayout }
+}
+
 export function TurnstileWidget({
   siteKey,
   resetKey,
@@ -262,10 +304,11 @@ export function TurnstileWidget({
   const stopped = state === 'failed' || state === 'expired'
   // WHY: a closed slot has height 0, and the margin of minus the gap of the parent column takes away the gap that the column adds for it https://reactnative.dev/docs/layout-props
   const closed = state === 'idle' || state === 'solved'
+  const { slotStyle, onContentLayout } = useSlotMotion(closed, stackGap)
 
   return (
     // WHY: the root is one native view in every state: when Fabric created it only at the pass, Android lost the moved check (Unable to find viewState). https://github.com/facebook/react-native/blob/v0.88.1/packages/react-native/ReactCommon/react/renderer/components/view/ViewShadowNode.cpp#L44-L52
-    <View collapsable={false} style={{ alignSelf: 'stretch', marginTop: closed ? -stackGap : 0 }}>
+    <Animated.View collapsable={false} style={slotStyle}><View testID="turnstile-content" onLayout={onContentLayout}>
       <View testID="turnstile-challenge" importantForAccessibility={challengeHidden ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={challengeHidden}
         style={{ alignSelf: 'stretch', height: challengeHidden ? 0 : TURNSTILE_CHALLENGE_HEIGHT, overflow: 'hidden' }}>
         {state === 'failed' ? null :
@@ -303,6 +346,6 @@ export function TurnstileWidget({
         {stopped &&
           <IconButton label={t('auth.turnstileRetry')} onClick={retry}><RefreshCw size={20} strokeWidth={1.5} accessible={false} /></IconButton>}
       </View>
-    </View>
+    </View></Animated.View>
   )
 }
