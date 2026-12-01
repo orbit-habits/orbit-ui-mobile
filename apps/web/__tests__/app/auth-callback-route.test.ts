@@ -32,6 +32,8 @@ describe('Android auth callback hand-off', () => {
     expect(response.headers.get('location')).toBe(
       `intent://app.useorbit.org/auth-callback${QUERY}#Intent;scheme=https;package=org.useorbit.app;end`)
     expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(response.headers.get('referrer-policy')).toBe('no-referrer')
+    expect(response.headers.get('x-middleware-next')).toBeNull()
   })
 
   it('uses the staging package on the staging host', async () => {
@@ -45,6 +47,19 @@ describe('Android auth callback hand-off', () => {
   it('answers an Android callback that carries a different pending web attempt', async () => {
     const response = await proxy(request(QUERY, { cookies: { [GOOGLE_OAUTH_COOKIE]: JSON.stringify({ state: 'older-web-state' }) } }))
     expect(response.status).toBe(302)
+  })
+
+  it('keeps the desktop callback redirect ahead of the Android hand-off only when the desktop state matches', async () => {
+    const desktop = { state: 'd'.repeat(64), codeChallenge: 'c'.repeat(43), redirectUri: 'http://127.0.0.1:43123/auth/callback' }
+    const matching = await proxy(request(QUERY, { cookies: { [GOOGLE_OAUTH_COOKIE]: JSON.stringify({ state: 'mobile-state', desktop }) } }))
+    expect(matching.status).toBe(307)
+    expect(matching.headers.get('location')).toBe(
+      'https://app.useorbit.org/api/auth/desktop/callback?code=mobile%2Bcode&state=mobile-state')
+
+    const nonMatching = await proxy(request(QUERY, { cookies: { [GOOGLE_OAUTH_COOKIE]: JSON.stringify({ state: 'desktop-state', desktop }) } }))
+    expect(nonMatching.status).toBe(302)
+    expect(nonMatching.headers.get('location')).toBe(
+      `intent://app.useorbit.org/auth-callback${QUERY}#Intent;scheme=https;package=org.useorbit.app;end`)
   })
 
   it.each([
