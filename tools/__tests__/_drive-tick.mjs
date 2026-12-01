@@ -57,7 +57,7 @@ const partComment = (number, total, extra = "") => comment(null, `## Part ${numb
 let scenarios = 0
 
 /** A driver environment whose every seam is a recorder. `routes` answer `gh` calls by text; `git` answers by its first words. */
-const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], judgeReport = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." } } = {}) => {
+const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], judgeReport = null, ownerStepProblems = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." } } = {}) => {
   const calls = []
   const messages = []
   let elapsed = 0
@@ -153,6 +153,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
     pidHeld: (pid) => { try { process.kill(pid, 0); return true } catch { return false } },
   }
   if (judgeReport !== null) env.judgeReport = async (input) => { calls.push(["judgeReport", input.ticket.number, input.report.question ?? input.report.reason]); return typeof judgeReport === "function" ? judgeReport(input) : judgeReport }
+  if (ownerStepProblems !== null) env.ownerStepProblems = async (text) => { calls.push(["ownerStepProblems", text]); return ownerStepProblems(text) }
   if (gateReview !== null) env.reviewGatePull = async (input) => { calls.push(["reviewGatePull", input.item, input.lockedPaths]); return typeof gateReview === "function" ? gateReview(input) : gateReview }
   if (releasePorts !== null) env.releasePorts = releasePorts
   if (driver !== null) Object.assign(env, { driverWorktree: "/r/driver", selfUpdate: driver.update ?? false, smoke: async () => driver.smoke ?? true })
@@ -5423,6 +5424,73 @@ const judgeAndGateReviewCases = async () => {
     ownerReq?.text.includes("Reason: Pricing changes user spend and belongs to the owner."),
     commentsOf(ownerOnly.calls, 8).some((text) => text.startsWith(marked("owner-question", ""))),
   ], [1, true, true, true, true, true])
+
+  // 2b. An owner question that gives the owner a step outside the allowed list goes back to the judge with the step named, and the
+  // judge then decides it. The owner sees no Ecliptic decision.
+  const robotStep = "The owner rejects the build in the store console."
+  const stepTickets = [ticket(8, { title: "Reject the build", body: "Reject the old build." })]
+  const feedbackSeen = []
+  const stepScene = scenario({
+    tickets: stepTickets,
+    limit: { exitCode: 0, result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: "Who rejects the build?" } },
+    ownerStepProblems: (text) => (text.includes("rejects") ? ["The owner rejects the build in the store console."] : []),
+    judgeReport: (input) => {
+      feedbackSeen.push(input.feedback ?? [])
+      return (input.feedback ?? []).length === 0
+        ? { disposition: "owner", category: "account", question: robotStep, recommendation: "Do it today.", reason: "Only his account can do it.", step: true }
+        : { disposition: "decided", answer: "The robot rejects the build.", source: "factory/owner-steps.json", nextStep: "Reject the build with the store tool." }
+    },
+  })
+  keepWrites(stepScene, stepTickets)
+  await stepScene.run()
+  await stepScene.run()
+  same("drive: judge: an owner question with a robot step goes back to the judge with the step named, and the judge decides it", [
+    feedbackSeen[0],
+    feedbackSeen[1],
+    requests(stepScene).length,
+    stepTickets[0].labels.includes("needs:owner"),
+    stepTickets[0].labels.includes("owner-work"),
+    stepTickets[0].body.includes("Answered by judge") || stepTickets[0].body.includes("Decided by judge: The robot rejects the build."),
+  ], [[], [robotStep], 0, false, false, true])
+
+  // 2c. A judge that keeps giving the owner a robot step gets two more tries. Then the owner gets one Sim or Não question, and the
+  // step never reaches him as a task.
+  const stubbornTickets = [ticket(8, { title: "Reject the build", body: "Reject the old build." })]
+  const stubborn = scenario({
+    tickets: stubbornTickets,
+    limit: { exitCode: 0, result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: "Who rejects the build?" } },
+    ownerStepProblems: () => [robotStep],
+    judgeReport: { disposition: "owner", category: "account", question: robotStep, recommendation: "Do it today.", reason: "Only his account can do it.", step: true },
+  })
+  keepWrites(stubborn, stubbornTickets)
+  for (let tick = 0; tick < 5; tick++) await stubborn.run()
+  const [stubbornRequest] = requests(stubborn)
+  same("drive: judge: a judge that keeps giving the owner a robot step ends with one Sim or Não question for the owner session", [
+    only(stubborn.calls, "judgeReport").length,
+    requests(stubborn).length,
+    stubbornRequest?.text.includes("Sim: the owner session does this step with its own tools"),
+    stubbornRequest?.text.includes("Recommendation: Sim, the owner session does this step."),
+    stubbornTickets[0].labels.includes("needs:owner"),
+    stubbornTickets[0].labels.includes("owner-work"),
+  ], [3, 1, true, true, true, false])
+
+  // 2d. A product, money, brand, legal or safety question is a choice that is his: the owner-step check never holds it back.
+  const choiceTickets = [ticket(8, { title: "Reject the build", body: "Reject the old build." })]
+  const choice = scenario({
+    tickets: choiceTickets,
+    limit: { exitCode: 0, result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: "Loosen the merge bar?" } },
+    ownerStepProblems: () => [robotStep],
+    judgeReport: { disposition: "owner", category: "safety", question: robotStep, recommendation: "Nao, keep the merge bar.", reason: "A safety rule gets weaker.", step: false },
+  })
+  keepWrites(choice, choiceTickets)
+  await choice.run()
+  await choice.run()
+  same("drive: judge: a safety question reaches Ecliptic even when its text holds a step outside the list, and the check never runs", [
+    requests(choice).length,
+    choiceTickets[0].labels.includes("needs:owner"),
+    choiceTickets[0].labels.includes("owner-work"),
+    only(choice.calls, "ownerStepProblems").length,
+  ], [1, true, false, 0])
 
   // 3a. A driver pull request with a passing independent review gets `gate` and merges; pushing a new commit requires a fresh review.
   const passingTickets = [ticket(7)]

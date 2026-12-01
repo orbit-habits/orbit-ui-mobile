@@ -3,6 +3,7 @@ import {
   GATE_REVIEW_PROMPT,
   JUDGE_MODEL,
   JUDGE_PROMPT,
+  judgePrompt,
   evaluateGateVerdict,
   extractModelJson,
   formatOwnerQuestion,
@@ -35,7 +36,11 @@ const judgeCases = () => {
     args.includes("--no-session-persistence"),
     args[args.indexOf("--output-format") + 1],
     args[args.indexOf("--system-prompt") + 1],
-  ], ["-p", JUDGE_MODEL, "Read,Grep,Glob,WebSearch,WebFetch", true, "", true, "json", JUDGE_PROMPT])
+  ], ["-p", JUDGE_MODEL, "Read,Grep,Glob,WebSearch,WebFetch", true, "", true, "json", judgePrompt()])
+  const rules = { allowed: [{ id: "sign-in", step: "Sign in to an account." }, { id: "payment", step: "Make a payment." }] }
+  const prompt = judgeArguments({ rules })[judgeArguments({ rules }).indexOf("--system-prompt") + 1]
+  T(`${N}: the judge prompt lists the allowed steps of the vault file in step 0 and keeps no hand-written list`, prompt.includes("Sign in to an account; Make a payment") && !prompt.includes("{{OWNER_STEPS}}") && !JUDGE_PROMPT.includes("2FA"))
+  T(`${N}: with no vault file the judge prompt names the file to read`, judgePrompt().includes("factory/owner-steps.json"))
   same(`${N}: judgeArguments passes each directory with --add-dir`, args.filter((item, index) => args[index - 1] === "--add-dir"), ["/r/ui", "/r/brain"])
 
   const envelope = JSON.stringify({

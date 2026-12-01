@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs"
 
-import { T, REPO_ROOT, check, orcaEnv, stage } from "./_harness.mjs"
+import { T, REPO_ROOT, check, orcaEnv, ownerStepsEnv, stage } from "./_harness.mjs"
 
 const TOOL = "create-ticket.mjs"
 const RECORDED = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
@@ -85,6 +85,14 @@ export const cases = () => {
   T(`${TOOL}: the refusal of a missing Search line made no GitHub write`, Object.values(noSearch.markers).every((marker) => existsSync(marker)))
   const none = createPlan("none")
   check(TOOL, "creates a ticket whose Precedent and Measure are none with a reason", argv(withBest("Precedent: none: searched rive.app and lottiefiles.com\nMeasure: none: no cost to measure")), { status: 0, stdout: /"number": 900/ }, { env: orcaEnv(none.plan), cwd: REPO_ROOT })
+
+  const ownerEnv = (plan) => ({ ...orcaEnv(plan), ...ownerStepsEnv("create-ticket/owner-steps") })
+  const robotStep = createPlan("robot-step")
+  check(TOOL, "refuses a ticket that gives the owner a step outside the allowed list and names the step", argv(stage("create-ticket/robot-step.md", `Full ticket body\nThe owner rejects the build in the store console.\n${SECTIONS}`)), { status: 1, stderr: /gives the owner only[\s\S]*- The owner rejects the build in the store console\./ }, { env: ownerEnv(robotStep.plan) })
+  T(`${TOOL}: the refusal of a robot step made no GitHub write`, Object.values(robotStep.markers).every((marker) => existsSync(marker)))
+  const allowedStep = createPlan("allowed-step")
+  check(TOOL, "creates a ticket whose only owner step is in the allowed list", argv(stage("create-ticket/allowed-step.md", `Full ticket body\nType the SMS code when the robot asks.\n${SECTIONS}`)), { status: 0, stdout: /"number": 900/ }, { env: ownerEnv(allowedStep.plan), cwd: REPO_ROOT })
+  T(`${TOOL}: a ticket with an allowed owner step ran every creation write`, Object.values(allowedStep.markers).every((marker) => !existsSync(marker)))
 
   const boardFailure = createPlan("board-failure", { boardExit: 1 })
   check(TOOL, "a failed board add stops the creation sequence", argv(bodyFile), { status: 1, stderr: /DriveAddItem[\s\S]* failed/ }, { env: orcaEnv(boardFailure.plan) })

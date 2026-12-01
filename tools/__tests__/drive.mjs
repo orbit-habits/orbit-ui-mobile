@@ -1313,7 +1313,7 @@ const skillMarkerCases = () => {
   const questionsStep = skillText("questions").split("\n").find((line) => line.startsWith("1. **Is it already answered?**")) ?? ""
   T("skills/questions: the own-searches-only limit names the driver --auto run, and the manual run keeps the subagent tool", questionsStep.includes("In the driver's `--auto` run, which has no subagent tool, use its own searches only.") && !questionsStep.includes("This run has no subagent tool"), questionsStep)
   const parkedRun = skillText("ticket").split("\n## --auto --parked\n")[1] ?? ""
-  T("skills/ticket: the --auto --parked section writes an owner step with the needs-owner marker that the driver reads, and names the owner list of /questions", parkedRun.includes("<!-- orbit-drive:needs-owner -->") && parkedRun.includes(".claude/skills/questions/SKILL.md"), "the section is missing or incomplete")
+  T("skills/ticket: the --auto --parked section writes an owner step with the needs-owner marker that the driver reads, and names the owner list of the vault file", parkedRun.includes("<!-- orbit-drive:needs-owner -->") && parkedRun.includes("factory/owner-steps.json"), "the section is missing or incomplete")
   T("skills/ticket: the --auto --parked section removes parked from pull requests and tickets as its last step", /8\. Remove `parked` last.*gh pr edit .*--remove-label parked.*gh issue edit .*--remove-label parked/.test(parkedRun), parkedRun)
   const progress = skillText("progress")
   // A part is a comment of its ticket, and `partNumber` is the number in its first line, never an issue number.
