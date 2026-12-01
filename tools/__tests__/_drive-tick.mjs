@@ -2984,6 +2984,14 @@ const branchKeyCases = async () => {
   await rotated.run()
   same("drive: a part that merged on a rotated branch is done, so the next tick builds the next part", rotated.launched.map((entry) => entry.worktree), ["/r/orbit-worktrees/ui/chore-ticket-7-part-2"])
 
+  const splitAfter = [partComment(1, 2, `Merged in #${mergedPull(7, "", "").number} (abc1234).`), partComment(2, 2)]
+  const mergedBefore = scenario({ tickets: [ticket(7, { comments: splitAfter })], routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7", "Remaining: an emulator check")])] })
+  await mergedBefore.run()
+  same("drive: a part whose comment names a merged pull request on a Merged in line is done, so the next tick builds the next part", mergedBefore.launched.map((entry) => entry.worktree), ["/r/orbit-worktrees/ui/chore-ticket-7-part-2"])
+  const otherPull = scenario({ tickets: [ticket(7, { comments: [partComment(1, 2, `Merged in #${mergedPull(7, "", "").number + 1}.`), partComment(2, 2)] })], routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7", "Remaining: an emulator check")])] })
+  await otherPull.run()
+  same("drive: a Merged in line that names no merged pull request of the ticket leaves the part to build", otherPull.launched.map((entry) => entry.worktree), ["/r/orbit-worktrees/ui/chore-ticket-7-part-1"])
+
   const headed = (number, total, offset) => comment(null, `## Part ${number} of ${total}: part ${number}\nPaths: apps/web/p${number}.ts`, offset)
   const twoSets = scenario({ tickets: [ticket(7, { comments: [partComment(1, 2, "Paths: apps/web/old.ts"), headed(1, 13, -3600 * 1000), headed(2, 13, -3500 * 1000)] })] })
   await twoSets.run()
