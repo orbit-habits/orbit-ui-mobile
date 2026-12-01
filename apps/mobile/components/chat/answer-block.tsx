@@ -40,7 +40,7 @@ function AnswerOptions({ view, controller }: Pick<AnswerContentProps, 'view' | '
 function AnswerQuickOptions({ view, controller }: Pick<AnswerContentProps, 'view' | 'controller'>) {
   const optionGrid = useOptionGridStyle()
   return <View role="group" accessibilityLabel={view.title} style={optionGrid}>
-    {view.options.map(option => <OptionCard key={option.id} label={option.label} selected={option.selected} disabled={view.disabled}
+    {view.options.map(option => <OptionCard key={option.id} personal={option.personal} label={option.label} selected={option.selected} disabled={view.disabled}
       onSelect={() => view.single ? controller.select(option.id) : controller.check(option.id, !option.selected)} />)}
   </View>
 }

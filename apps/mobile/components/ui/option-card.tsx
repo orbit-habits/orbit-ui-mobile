@@ -7,6 +7,7 @@ import { SMALL_PILL_VISIBLE_MIN, WIDE_DESKTOP_BREAKPOINT } from '@orbit/shared/t
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { SkeletonFace } from '@/components/ui/skeleton'
 import { useFlowLook } from '@/components/ui/flow-look'
+import { Text as FitText } from '@/components/ui/text'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 
@@ -38,8 +39,14 @@ export function OptionGroup({ children }: Readonly<{ children: ReactNode }>) {
   )
 }
 
-/** A quick option. A press answers. Selection takes the `--primary` ring and focus takes the `--fg-1` ring. A proposed option is Orbit's guess: it keeps its size and draws the dashed outline inside its own card, with the label in `--fg-3`. A wide option holds one line and ends a long label with an ellipsis; its accessible name keeps the full label. An option that waits for its own request keeps its label over the skeleton face. */
-export function OptionCard({ label, selected = false, disabled = false, disabledReason, loading = false, wide = false, proposed, onSelect, onHighlight }: Readonly<OptionCardProps>) {
+function OptionCardLabel({ label, wide, personal, proposed, fg1, fg3 }: Readonly<{ label: string; wide: boolean; personal: boolean; proposed: boolean; fg1: string; fg3: string }>) {
+  const lines = wide ? 1 : 2
+  if (personal) return <FitText role="row" fit="user" lines={lines} align="center" tone={proposed ? 'fg3' : 'fg1'}>{label}</FitText>
+  return <Text style={[styles.label, { color: proposed ? fg3 : fg1 }]} numberOfLines={lines} ellipsizeMode="tail">{label}</Text>
+}
+
+/** A quick option. A press answers. Selection takes the `--primary` ring and focus takes the `--fg-1` ring. A proposed option is Orbit's guess: it keeps its size and draws the dashed outline inside its own card, with the label in `--fg-3`. A personal option renders its label through `Text fit="user"` and ends in a tail ellipsis after two lines, or after one line when `wide` is set; its accessible name keeps the full label. An option that waits for its own request keeps its label over the skeleton face. */
+export function OptionCard({ label, selected = false, disabled = false, disabledReason, loading = false, wide = false, personal = false, proposed, onSelect, onHighlight }: Readonly<OptionCardProps>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const control = useRef<View>(null)
@@ -72,7 +79,7 @@ export function OptionCard({ label, selected = false, disabled = false, disabled
           testID="option-card-proposed-outline"
           style={[styles.proposedOutline, { borderColor: tokens.hairlineStrong }]}
         /> : null}
-        <Text style={[styles.label, { color: proposed ? tokens.fg3 : tokens.fg1 }]} numberOfLines={wide ? 1 : 2} ellipsizeMode="tail">{label}</Text>
+        <OptionCardLabel label={label} wide={wide} personal={personal} proposed={Boolean(proposed)} fg1={tokens.fg1} fg3={tokens.fg3} />
       </MotionPressable>
       {reason && !inGroup ? <Text style={[styles.reason, { color: tokens.fg3 }]}>{reason}</Text> : null}
     </View>

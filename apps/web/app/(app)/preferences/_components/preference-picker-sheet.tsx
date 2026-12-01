@@ -137,7 +137,7 @@ function GuidedTimeZoneOptions({ selected, questionLabel, searchLabel, noResults
   const [deviceTimeZone] = useState(getClientTimeZone)
   const [answer, setAnswer] = useState<string | null>(null)
   const { quick, searched, visible, hasMore } = buildGuidedTimeZoneOptions({ zones: TIME_ZONE_OPTIONS, selected, deviceTimeZone, query, visibleCount })
-  const option = (zone: string) => <OptionCard key={zone} wide label={zone} selected={zone === (answer ?? selected)} onSelect={() => { setAnswer(zone); onCommit(zone) }} />
+  const option = (zone: string) => <OptionCard key={zone} wide personal label={zone} selected={zone === (answer ?? selected)} onSelect={() => { setAnswer(zone); onCommit(zone) }} />
   return (
     <div data-time-zone-question="" className="flex flex-col gap-3">
       <fieldset aria-label={questionLabel} data-option-group="" className="grid grid-cols-1 lg:grid-cols-2 gap-3 min-w-0">{quick.map(option)}</fieldset>
