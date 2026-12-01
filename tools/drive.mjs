@@ -193,7 +193,7 @@ const MERGED_TTL_MS = 10 * 60 * 1000
 const MERGED_READS_PER_TICK = 10
 /** The pull requests of one tick that the plan reads at the same time. */
 const PLAN_PARALLEL = 4
-/** How long a tick waits for the pull request plan before a free slot takes an admitted build order. */
+/** How long a tick waits for the pull request plan before a free slot takes an admitted build order that ranks above every open pull request. */
 const PLAN_WINDOW_MS = 15 * 1000
 const REMAINING_LINE = /^Remaining:.*$/m
 /** The line that the last pull request of a ticket with a real `Measure:` carries: `Measured: <value> on <where>`. */
@@ -442,6 +442,22 @@ const takesClaudeOnly = (order) => order.model === workerApi.COORDINATOR_MODEL
 const withinClaudeRoom = (orders, claudeRoom) => {
   let claudes = 0
   return orders.filter((order) => !takesClaudeOnly(order) || claudes++ < claudeRoom)
+}
+
+/** The place of each ticket number in `rankTickets` order. An order of a ticket that is not in the list takes the place after the last one. */
+const rankPlaces = (tickets) => {
+  const places = new Map(rankTickets(tickets).map((ticket, index) => [ticket.number, index]))
+  return (order) => places.get(order.ticket.number) ?? places.size
+}
+
+/**
+ * The number of the first ticket in rank order that an open pull request can still give a fix order, or null. Until the plan ends
+ * the driver cannot tell which pull request needs a worker, so no build order of this ticket or below it takes a slot before then.
+ * A draft, a parked or blocked ticket, a pull request with a worker on its branch and a pull request with no `Tracks` line never get a fix order.
+ */
+const planCeiling = (tickets, states, running) => {
+  const fixable = (ticket) => !ticket.labels.includes(PARKED) && ticket.blockedBy.every((blocker) => !blocker.open) && states.some((state) => state.pulls.some((pull) => pull.tracks === ticket.number && !pull.draft && !pull.labels.includes(PARKED) && !running.branches.has(pull.headRef)))
+  return rankTickets(tickets).find(fixable)?.number ?? null
 }
 
 /** The Reviewer row, when its login is known: Pullfrog runs on it. */
@@ -3374,7 +3390,8 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   }
   const parts = partsOf(ticket)
   if (parts.length === 0 && tracking.length > 0) return stop("an open pull request tracks it")
-  if (settled !== null) return stop(settled)
+  // A ticket that its own open pull request or worker holds says so, so the log never blames a full set of slots for a ticket that waits on its own work.
+  if (settled !== null) return stop(tracking.length > 0 ? "an open pull request tracks it" : working.length > 0 ? "a worker runs on its branch" : settled)
   if (parts.length === 0 && working.length > 0) return stop("a worker runs on its branch")
   const history = await mergedHistory(env, mem, ticket, { fresh: true })
   if (tracking.length === 0 && history.some((pull) => REMAINING_NONE.test(pull.body))) return stop("a merged pull request says Remaining: none")
@@ -3475,19 +3492,28 @@ const ownerWorkNotices = async (env, mem, tickets) => {
  * the decision for each ticket. `full` is the reason that a ticket waits once the room is used. A ticket whose worker runs
  * on its branch, or whose launches are spent, never gets a second order. A ticket in `skip` gets no order and no decision,
  * and it stays in `tickets`, so a `runs-last` ticket still waits for it. An order that takes a claude row only (`takesClaudeOnly`)
- * also needs a place in `claudeRoom`, the free slots of the claude rows, and it waits when none is left.
+ * also needs a place in `claudeRoom`, the free slots of the claude rows, and it waits when none is left. `fixes` are the fix orders of
+ * this tick: each takes a slot of `room` (and of `claudeRoom` when it needs a claude row) when the walk reaches its ticket, so a ticket
+ * below it never takes that slot. `before` is a ticket number: the walk ends there, and that ticket and every ticket below it get no order.
  */
-const admit = async (env, mem, tickets, states, { running, room, full, skip = new Set(), claudeRoom = Infinity }) => {
+const admit = async (env, mem, tickets, states, { running, room, full, skip = new Set(), claudeRoom = Infinity, fixes = [], before = null }) => {
   const decisions = new Map()
   const chosen = []
+  let fixing = 0
+  let fixingClaude = 0
   for (const ticket of rankTickets(tickets)) {
+    if (ticket.number === before) break
+    const own = fixes.filter((order) => order.ticket.number === ticket.number)
+    fixing += own.length
+    fixingClaude += own.filter(takesClaudeOnly).length
     if (skip.has(ticket.number)) continue
-    let verdict = await ticketVerdict(env, mem, states, tickets, ticket, { settled: chosen.length >= room ? full : null, running })
+    const settled = () => (chosen.length + fixing >= room ? full : null)
+    let verdict = await ticketVerdict(env, mem, states, tickets, ticket, { settled: settled(), running })
     if (verdict.owner) {
       const beforeDecision = ownerDecisionAt(env, ticket)
       await needsOwner(env, mem, { ticket, reason: verdict.owner })
       if (!env.dryRun && !ticket.labels.includes(OWNER) && ownerDecisionAt(env, ticket) > beforeDecision) {
-        verdict = await ticketVerdict(env, mem, states, tickets, ticket, { settled: chosen.length >= room ? full : null, running })
+        verdict = await ticketVerdict(env, mem, states, tickets, ticket, { settled: settled(), running })
         if (verdict.owner) await needsOwner(env, mem, { ticket, reason: verdict.owner, allowJudge: false })
       }
     }
@@ -3533,7 +3559,7 @@ const admit = async (env, mem, tickets, states, { running, room, full, skip = ne
       }
     }
     // An order that takes a claude row only counts against the room of the claude rows, so it never holds a Codex slot.
-    if (takesClaudeOnly(order) && chosen.filter(takesClaudeOnly).length >= claudeRoom) {
+    if (takesClaudeOnly(order) && chosen.filter(takesClaudeOnly).length + fixingClaude >= claudeRoom) {
       decisions.set(ticket.number, `wait: ${CLAUDE_ONLY_WAIT}`)
       continue
     }
@@ -3996,6 +4022,8 @@ const runTick = async (env, mem) => {
     const own = sessionAccountOf(mem, order)
     return own !== null && allowed.includes(own) ? own : [...allowed].sort((left, right) => free[right] - free[left])[0] ?? null
   }
+  // The reason that each order of a ticket did not launch, by ticket number, when no row took it or its start refused it.
+  const unlaunched = new Map()
   // Returns the reason that an order did not launch (the list stopped, or an order waited), or null.
   const launchAll = async (launchable, { early = false } = {}) => {
     let waits = null
@@ -4005,30 +4033,31 @@ const runTick = async (env, mem) => {
       const name = rowFor(order, launchable.slice(index + 1).filter(takesClaudeOnly).length)
       if (name === null) {
         if (limitSeen.found) return LIMIT_STOP
-        if (takesClaudeOnly(order)) waits = CLAUDE_ONLY_WAIT
+        if (takesClaudeOnly(order)) { waits = CLAUDE_ONLY_WAIT; unlaunched.set(order.ticket.number, CLAUDE_ONLY_WAIT) }
         continue
       }
       // A park in this tick (the act step or admission) comes after the plan of a sibling pull request, so its order stops here.
-      if (order.ticket.labels.includes(PARKED)) { log(env, `ticket#${order.ticket.number}`, "skip", `${order.kind} on ${order.pull?.headRef ?? order.branch}: the ticket is parked`); continue }
+      if (order.ticket.labels.includes(PARKED)) { log(env, `ticket#${order.ticket.number}`, "skip", `${order.kind} on ${order.pull?.headRef ?? order.branch}: the ticket is parked`); unlaunched.set(order.ticket.number, "the ticket is parked"); continue }
       reached.add(order.ticket.number)
       // A plan can find a limit while a start runs. With a second account, a start on the main account then launches no worker.
       let refused = null
       const refusal = () => (refused = limitSeen.found && name === reviewer && knownAccounts(mem).length > 1 ? LIMIT_STOP : null)
       const reason = await startWorker(env, mem, order, name, refusal).catch((error) => (log(env, `ticket#${order.ticket.number}`, "error", error.message), error.message))
       if (refused !== null) { reached.delete(order.ticket.number); return refused }
-      if (reason === null) free[name] -= 1
+      if (reason === null) { free[name] -= 1; unlaunched.delete(order.ticket.number) } else unlaunched.set(order.ticket.number, reason)
     }
     return waits
   }
   const planning = pullActions(env, mem, states, tickets, { running, stopped: reviewerStopped, limitSeen })
   planning.catch(() => {})
-  // A fix order of an open pull request goes first. While the plan is slow, a free slot takes an admitted build order, so no slot waits for the plan.
+  // No ticket below another one in rank order takes a slot while the higher one can start. While the plan is slow, the driver cannot tell which
+  // open pull request needs a fix order, so a free slot takes an admitted build order only for a ticket that ranks above every such pull request.
   const admitted = { chosen: [], decisions: new Map() }
   const slotsAtStart = sumFree(names)
   if (!env.dryRun && !held() && slotsAtStart > 0 && !await settledWithin(planning, env.planWindowMs ?? PLAN_WINDOW_MS) && !held() && !limitSeen.found) {
-    log(env, "tick", "early-launch", `the pull request plan runs, ${slotsAtStart} free slot(s) take build orders first`)
+    log(env, "tick", "early-launch", `the pull request plan runs, ${slotsAtStart} free slot(s) take build orders of the tickets above every open pull request`)
     // A tick that ends before its plan lets the next tick act on the same pull requests again, so this failure never ends the tick.
-    Object.assign(admitted, await admit(env, mem, tickets, states, { running, room: slotsAtStart, full, claudeRoom: claudeRoom() }).catch((error) => (log(env, "tick", "early-launch-error", error.message), {})))
+    Object.assign(admitted, await admit(env, mem, tickets, states, { running, room: slotsAtStart, full, claudeRoom: claudeRoom(), before: planCeiling(tickets, states, running) }).catch((error) => (log(env, "tick", "early-launch-error", error.message), {})))
     await launchAll(admitted.chosen, { early: true })
   }
   const orders = await planning
@@ -4045,11 +4074,13 @@ const runTick = async (env, mem) => {
   // Two pull requests of one ticket can end their ladders in one tick, and one re-plan run serves the ticket.
   const replanTickets = new Set()
   const oneReplan = (order) => order.kind !== "replan" || (!replanTickets.has(order.ticket.number) && replanTickets.add(order.ticket.number))
-  const fixCandidates = room === 0 ? [] : orders.filter((order) => !running.branches.has(order.pull.headRef) && !preparationHeld(env, mem, order.repoKey, order.pull.headRef) && oneReplan(order)).sort((left, right) => left.pull.number - right.pull.number)
+  const stillOpen = tickets.filter((ticket) => !closed.has(ticket.number))
+  const placeOf = rankPlaces(stillOpen)
+  // A fix order and a build order share one rank order, the one of their tickets. A fix order goes before a build order of the same ticket.
+  const fixCandidates = room === 0 ? [] : orders.filter((order) => !running.branches.has(order.pull.headRef) && !preparationHeld(env, mem, order.repoKey, order.pull.headRef) && oneReplan(order)).sort((left, right) => placeOf(left) - placeOf(right) || left.pull.number - right.pull.number)
   // A fix order on the coordinator model needs a claude slot, so it never crowds a Codex slot out of the room.
   const fixOrders = withinClaudeRoom(fixCandidates, claudeRoom()).slice(0, room)
-  const stillOpen = tickets.filter((ticket) => !closed.has(ticket.number))
-  const { chosen, decisions: later } = holdReason ? { chosen: [], decisions: new Map() } : await admit(env, mem, stillOpen, states, { running, room: room - fixOrders.length, full, skip: reached, claudeRoom: claudeRoom() - fixOrders.filter(takesClaudeOnly).length })
+  const { chosen, decisions: later } = holdReason ? { chosen: [], decisions: new Map() } : await admit(env, mem, stillOpen, states, { running, room, full, skip: reached, claudeRoom: claudeRoom(), fixes: fixOrders })
   const decisions = new Map([...admitted.decisions, ...later])
   for (const ticket of tickets) {
     const decision = closed.has(ticket.number) ? "close" : holdReason ? `wait: ${holdReason}` : decisions.get(ticket.number) ?? "wait"
@@ -4059,11 +4090,13 @@ const runTick = async (env, mem) => {
   }
   if (env.dryRun) env.lines.push(await nextTicketLine(env, mem, stillOpen, states, running))
   if (!env.dryRun) {
-    const stoppedBy = await launchAll([...fixOrders, ...chosen])
-    // A ticket line never says admit for an order that no launch reached.
-    for (const { ticket } of chosen.filter((order) => !reached.has(order.ticket.number))) {
+    const stoppedBy = await launchAll([...fixOrders, ...chosen].sort((left, right) => placeOf(left) - placeOf(right)).slice(0, room))
+    // A ticket line never says admit for an order that no launch reached, and it names the reason that a row did not take the order.
+    for (const { ticket } of chosen.filter((order) => !reached.has(order.ticket.number) || unlaunched.has(order.ticket.number))) {
       const prefix = `ticket ${env.config.tickets.repository}#${ticket.number}: `
-      env.lines[env.lines.findIndex((line) => line.startsWith(prefix))] = `${prefix}wait: ${stoppedBy}`
+      const decision = `wait: ${unlaunched.get(ticket.number) ?? stoppedBy}`
+      env.lines[env.lines.findIndex((line) => line.startsWith(prefix))] = `${prefix}${decision}`
+      logChange(env, mem, { scope: `wait ticket#${ticket.number}`, signature: decision, item: `ticket#${ticket.number}`, action: "wait", reason: decision.replace(/^wait: /, "") })
     }
     await sweepWorktrees(env, mem).catch((error) => log(env, "worktrees", "error", error.message))
     const runBlock = holdReason ?? (reviewerStopped ? "the main account is stopped" : limitSeen.found ? LIMIT_STOP : null)
