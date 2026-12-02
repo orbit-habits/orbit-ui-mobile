@@ -217,7 +217,7 @@ vi.mock('@/components/referral/referral-drawer', () => ({
     open ? <div data-testid="profile-referral-drawer" /> : null,
 }))
 
-import ProfilePage from '@/app/(app)/profile/page'
+import ProfilePage from '@/app/(app)/profile/(overview)/page'
 
 import ProfileAccountRoute from '@/app/(app)/profile/account/page'
 import ProfilePreferencesRoute from '@/app/(app)/profile/preferences/page'
@@ -263,7 +263,7 @@ describe('ProfilePage', () => {
     for (const [index, row] of rows.entries()) {
       const glyphs = row.querySelectorAll('svg')
       expect(glyphs, row.textContent!).toHaveLength(surface === 'account' ? 2 : 1)
-      const chevron = glyphs[glyphs.length - 1]!
+      const chevron = [...glyphs].at(-1)!
       expect(chevron.innerHTML).toBe(reference[2]!.innerHTML)
       expect(chevron).toHaveAttribute('width', '24')
       expect(chevron).toHaveAttribute('height', '24')

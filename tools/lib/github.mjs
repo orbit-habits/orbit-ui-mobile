@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs"
 
 import { runBounded } from "./bounded-process.mjs"
 import { readDriveConfig } from "./config.mjs"
+import { overCap } from "./diff-size.mjs"
 import { LOCK_REVIEW_KIND, parseGateReviewComment, parseLockReviewComment } from "./driver-review.mjs"
 import { escapeRegex } from "./escape-regex.mjs"
 import { repositorySlug } from "./github-auth.mjs"
@@ -19,6 +20,7 @@ const PASSING_CONCLUSIONS = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"])
 export const PULLFROG_APP_ID = 1768019
 /** A state query with every open pull request of a large repository ends in HTTP 502 or 504 at GitHub, so each query holds this many at most. */
 const PULLS_PER_STATE_QUERY = 8
+const PULL_FILES_LIMIT = 100
 const WHOLE_DIFF_FILES = 30
 const WHOLE_DIFF_WINDOW_BYTES = 200
 const MANIFEST_FILE = /(?:^|\/)(?:package\.json|package-lock\.json|Cargo\.toml|Cargo\.lock|Directory\.Packages\.props|packages\.lock\.json|[^/]+\.csproj)$/
@@ -84,6 +86,7 @@ const PULL_FIELDS = `number state isDraft isCrossRepository createdAt headRefNam
   author { login }
   labels(first: 50) { nodes { name } }
   mergeCommit { oid }
+  files(first: 100) { nodes { path additions deletions changeType } }
   commits(last: 100) { nodes { commit { oid parents(first: 3) { totalCount } statusCheckRollup { state } } } }
   baseRef { name
     branchProtectionRule { requiredStatusChecks { context app { databaseId } } } }
@@ -286,6 +289,18 @@ const NO_SEARCH = "The `## Every place` section needs a `Search:` line with the 
 /** The refusals of `checkTicket` that a build clears by itself: the driver starts it, and its order writes the missing lines first. */
 export const FIRST_STEP_PROBLEMS = Object.freeze([NO_CLASS_LINE, NO_FIX_SECTION, NO_BEST_APPROACH, NO_PRECEDENT, NO_PRECEDENT_LINK, NO_MEASURE, NO_EVERY_PLACE, NO_SEARCH])
 
+/**
+ * An acceptance criterion that counts later events: no build can finish it, so each launch ends with no change.
+ * It counts a noun that only time produces (merges, runs, ticks), or it watches a state over the next days or weeks.
+ * A time window of product behavior ("due in the next 7 days") has no watch verb, so a test proves it at merge time.
+ */
+const LATER_EVENTS = /\bthe next \d+ (?:\w+ )?(?:merges?|commits?|runs?|releases?|deploys?|switches?|ticks?)\b|\b(?:stays?|remains?|holds?)\b.*\b(?:for|over|during) the next \d+ (?:days?|weeks?)\b/i
+
+/** The acceptance criteria of a ticket body that count later events. */
+export const laterEventCriteria = (body) => (sectionOf(body, "## Acceptance criteria") ?? "").split("\n")
+  .map((line) => /^[ \t]*(?:[-*]|\d+\.)[ \t]+(?:\[[ xX]\][ \t]+)?(\S.*?)[ \t]*$/.exec(line)?.[1])
+  .filter((text) => text !== undefined && LATER_EVENTS.test(text))
+
 const lf = (text) => String(text ?? "").replace(/\r\n/g, "\n")
 /** The value of the `Class:` line of a ticket body, or null. */
 export const classOf = (body) => CLASS_NAME_LINE.exec(lf(body))?.[1] ?? null
@@ -433,6 +448,9 @@ export const checkTicket = (ticket, board = [], { primitives = primitiveList() }
       problems.push(`The class "${name}" repeats ${earlier.map((other) => `#${other.number}`).join(", ")}. Name the code of that ticket in the \`## Permanent fix\` section: ${earlier.flatMap((other) => other.paths).slice(0, 6).join(", ")}.`)
     }
   }
+  for (const text of laterEventCriteria(ticket.body ?? "")) {
+    problems.push(`The acceptance criterion "${text}" counts later events, so no build can finish it. Write a check that holds it at each event (a test, a stage budget or a CI gate) as the criterion, and keep the count in the \`Measure:\` line.`)
+  }
   if (FILED_BY_DRIVER.test(lf(ticket.body))) {
     const locked = labels.filter((label) => LOCK_LABELS.includes(label))
     if (locked.length > 0) problems.push(`A ticket that the driver filed never carries ${locked.map((label) => `\`${label}\``).join(" or ")}. Only the owner adds that label.`)
@@ -467,7 +485,10 @@ const normalizePull = (raw, ticketRepository) => {
     body: raw.body ?? "",
     tracks: tracksOf(raw.body ?? "", ticketRepository),
     changedFiles: raw.changedFiles,
-    // The driver sets `files` and `commitMessages` from git before it plans: the query reads no file list, which GitHub cuts at 100.
+    diffFiles: Array.isArray(raw.files?.nodes)
+      ? raw.files.nodes.map((file) => ({ path: file.path, status: file.changeType ?? null, additions: file.additions ?? 0, deletions: file.deletions ?? 0 }))
+      : null,
+    // The driver sets `files` and `commitMessages` from git before it plans: `files` holds every path past 100 and both sides of a rename.
     files: null,
     commitMessages: null,
     ticketRepository,
@@ -791,7 +812,7 @@ const awaitsChecks = (pull, lintCheck) => {
  * result: a Lint that runs or can still come, and a check list that ends early, already fail the bar, so they add none.
  */
 const diffFailures = (pull, context) => {
-  if (!Array.isArray(pull.files) || !Array.isArray(pull.commitMessages)) return ["diff-unknown"]
+  if (!Array.isArray(pull.files) || !Array.isArray(pull.commitMessages) || pull.diffFiles === null) return ["diff-unknown"]
   const failed = []
   if (context.lintCheck && pull.checksComplete && pull.files.some((file) => LINTABLE_PATH.test(file))) {
     const lint = newestCheckNamed(pull, context.lintCheck)
@@ -802,6 +823,20 @@ const diffFailures = (pull, context) => {
   if (pull.commitMessages.some((text) => closesTicket(text, pull.ticketRepository))) failed.push("closing-keyword")
   if (closesTicket(pull.body, pull.ticketRepository)) failed.push(BODY_KEYWORD_FAILURE)
   return failed
+}
+
+/**
+ * The `overCap` reasons of a pull request (`size-over-cap:<n>`, `files-over-cap:<n>`, `chromium-deletions-over-cap:<n>`), or an
+ * empty list. GitHub cuts `files(first: 100)` at 100, so a pull request with more than 100 files is over the cap.
+ */
+export const pullOverCap = (pull, { proved, cwd, base = pull.baseSha, head = pull.headSha } = {}) => {
+  const files = Array.isArray(pull.diffFiles) ? pull.diffFiles : []
+  const reasons = overCap(files, { ...(proved ? { proved } : {}), ...(cwd ? { cwd, base, head } : {}) })
+  const totalFiles = Math.max(pull.changedFiles ?? 0, files.length)
+  if (totalFiles > PULL_FILES_LIMIT && !reasons.some((reason) => reason.startsWith("files-over-cap:"))) {
+    reasons.push(`files-over-cap:${totalFiles}`)
+  }
+  return reasons
 }
 
 /** True when a changed file is one of the paths, or sits under one that ends in a slash. */
@@ -893,6 +928,7 @@ export const mergeBar = (pull, context = {}) => {
   if (pull.requiredChecksChange?.head === null) failed.push("required-checks-invalid")
   failed.push(...checkFailures(pull))
   failed.push(...diffFailures(pull, context))
+  failed.push(...pullOverCap(pull, context))
   failed.push(...fixFailures(pull, context.permanentFix))
   failed.push(...lockReport(pull, context).map((entry) => entry.failure))
   const review = newestReview(pull)
@@ -1023,12 +1059,21 @@ export const isAncestor = async (repositoryKey, sha, ofSha, seams = {}) => {
   return status === "ahead" || status === "identical"
 }
 
-/** The merge commit of the newest merged pull request whose body holds `Tracks <ticket repository>#<N>`, or null. */
+/**
+ * The merge commit of the newest merged pull request whose body holds `Tracks <ticket repository>#<N>`, or null.
+ * GitHub search does not index every pull request, so the 100 recent merged pull requests of a plain list join the search result.
+ */
 export const trackedMergeSha = async (repositoryKey, ticketNumber, seams = {}) => {
   const api = bind(seams)
   const ticketRepository = api.config.tickets.repository
-  const args = ["pr", "list", "--repo", api.slugOf(repositoryKey), "--state", "merged", "--search", `"Tracks ${ticketRepository}#${ticketNumber}" in:body`, "--json", "number,body,mergedAt,mergeCommit", "--limit", "50"]
-  const merged = parseJson("gh pr list", await api.run(args)).filter((pull) => tracksOf(pull.body, ticketRepository) === ticketNumber)
+  const base = ["pr", "list", "--repo", api.slugOf(repositoryKey), "--state", "merged"]
+  const fields = ["--json", "number,body,mergedAt,mergeCommit"]
+  const [found, recent] = await Promise.all([
+    api.run([...base, "--search", `"Tracks ${ticketRepository}#${ticketNumber}" in:body`, ...fields, "--limit", "50"]),
+    api.run([...base, ...fields, "--limit", "100"]),
+  ])
+  const pulls = new Map([...parseJson("gh pr list", recent), ...parseJson("gh pr list", found)].map((pull) => [pull.number, pull]))
+  const merged = [...pulls.values()].filter((pull) => tracksOf(pull.body, ticketRepository) === ticketNumber)
   return merged.sort((first, second) => second.mergedAt.localeCompare(first.mergedAt))[0]?.mergeCommit?.oid ?? null
 }
 

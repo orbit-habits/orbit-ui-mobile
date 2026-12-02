@@ -1,10 +1,13 @@
 import React from 'react'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { __setWindowDimensions } from '../../../test-mocks/react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMockHabit, createMockProfile } from '@orbit/shared/__tests__/factories'
+import { buildClockFormatOptions, buildWeekStartOptions } from '@orbit/shared/utils'
 import { ListRow } from '@/components/ui/list-row'
 import { Badge } from '@/components/ui/badge'
 import { CheckRow } from '@/components/ui/check-row'
@@ -17,6 +20,7 @@ import { HabitDetailFields } from '@/components/habits/habit-detail-fields'
 import { ProfileAstraContent } from '@/app/(tabs)/profile/_components/profile-astra-content'
 import { PushDevicesRow } from '@/components/profile/push-devices-row'
 import { QuestionRow } from '@/components/ui/question-row'
+import { OptionCard } from '@/components/ui/option-card'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createTokensV2 } from '@/lib/theme'
@@ -278,6 +282,59 @@ describe('QuestionRow labels at 320 in Yoga with the real fonts', () => {
           expect(label.lines, `${key}: ${question}`).toBe(1)
           expect(label.right, `${key}: ${question}`).toBeLessThanOrEqual(row.right - 16 - 20 - 12)
           if (value) expect(geometry.texts.find((text) => text.label === value)!.lines).toBe(1)
+        } finally { await act(() => tree.update(<></>)) }
+      }
+    }
+  })
+})
+
+const leaves = (prefix: string) => Object.keys(message('en', prefix) as unknown as Record<string, unknown>).map((leaf) => `${prefix}.${leaf}`)
+const OPTION_KEYS = [
+  ...['profile.marketingEmails.decline', 'profile.marketingEmails.accept', 'dates.today', 'calendar.monthPickerLastMonth', 'progressScreen.streak.repairFlow.repair', 'progressScreen.streak.repairFlow.notNow',
+    'goals.form.typeStandard', 'goals.form.typeStreak', 'habits.useReminderTime', 'habits.form.createGoal', 'orbitMcp.permReadOnly', 'orbitMcp.permReadWrite', 'common.never',
+    'onboarding.flow.guided.days.everyDay', 'onboarding.flow.guided.days.weekdays', 'onboarding.flow.guided.time.none', 'onboarding.flow.remind.continue', 'onboarding.flow.guided.remind.allow',
+    'onboarding.flow.remind.deny', 'onboarding.flow.retry', 'onboarding.flow.remind.setTime', 'onboarding.flow.remind.setDays', 'habits.flow.tags.none', 'habits.flow.checklist.useTemplate',
+    'settings.weekStartDay.monday', 'settings.weekStartDay.sunday', 'settings.clock.hour24', 'settings.clock.hour12', 'common.yes', 'common.no'],
+  ...['habits.flow.when.today', 'habits.flow.when.tomorrow', 'habits.flow.when.everyDay', 'habits.flow.when.noDate', 'goals.flow.deadline.none', 'goals.flow.deadline.monthEnd', 'goals.flow.deadline.yearEnd'],
+  ...['habits.flow.repeat.everyN', 'habits.flow.repeat.timesIn', 'habits.flow.duration.none', 'habits.flow.optional.yes', 'habits.flow.optional.no', 'habits.flow.optional.none', 'habits.flow.reminderKind.scheduled', 'habits.flow.reminderKind.repeat', 'habits.flow.reminder.yes', 'habits.flow.reminder.no', 'habits.flow.time.none'],
+  ...['habits.clarification.quickAction', 'wrapped.periods', 'shareCard.periods', 'onboarding.flow.what.starterLabels', 'onboarding.flow.guided.mode', 'onboarding.flow.when.units']
+    .flatMap(leaves).filter((key) => typeof message('en', key) === 'string'),
+  ...['problem', 'billing', 'account', 'other'].map((id) => `profile.support.subjects.${id}.option`),
+]
+const CHAT_BLOCK_COLUMN = 320 - 2 * 16 - 2 * 16
+const SHEET_COLUMN = 320 - 2 * 24
+const FLOW_COLUMN = 320 - 2 * 16
+const OPTION_COLUMNS = [CHAT_BLOCK_COLUMN, SHEET_COLUMN, FLOW_COLUMN]
+
+describe('OptionCard labels at 320 in Yoga with the real fonts', () => {
+  it('covers every key the call sites pass to a card without personal', () => {
+    expect(OPTION_KEYS.length).toBeGreaterThan(60)
+    for (const key of OPTION_KEYS) for (const locale of Object.keys(LOCALES)) expect(typeof message(locale, key), `${locale} ${key}`).toBe('string')
+  })
+
+  it('lists every key that a shared option builder or a words object gives a card without personal', () => {
+    const asKey = (key: string) => key
+    const builderKeys = [...buildWeekStartOptions(asKey), ...buildClockFormatOptions(asKey)].map((option) => option.label)
+    const yesNoKeys = ['apps/mobile/components/chat/question-block.tsx', 'apps/web/components/chat/question-block.tsx']
+      .map((path) => readFileSync(resolve(__dirname, '../../../../..', path), 'utf8'))
+      .flatMap((source) => ['yes', 'no'].map((word) => new RegExp(String.raw`const words: QuestionWords = \{[^\n]*\b${word}: t\('([^']+)'\)`).exec(source)?.[1] ?? `missing ${word}`))
+    for (const key of [...builderKeys, ...yesNoKeys]) expect(OPTION_KEYS, key).toContain(key)
+  })
+
+  it.each(Object.keys(LOCALES))('holds every app label whole on one line, with no line limit, at each call-site column in %s', async (locale) => {
+    for (const width of OPTION_COLUMNS) {
+      for (const key of OPTION_KEYS) {
+        const label = message(locale, key)
+        const tree = await mount(<View style={{ width }}><OptionCard label={label} onSelect={vi.fn()} /></View>)
+        try {
+          const text = tree.root.findAll((node) => String(node.type) === 'Text' && node.props.children === label)[0]!
+          expect(text.props.numberOfLines, `${locale} ${key}`).toBeUndefined()
+          expect(text.props.ellipsizeMode, `${locale} ${key}`).toBeUndefined()
+          const geometry = measureProfileRow(tree.toJSON(), width, 1)
+          const card = geometry.controls[0]!
+          const shown = geometry.texts.find((item) => item.label === label)!
+          expect(shown.lines, `${locale} ${key} at ${width}`).toBe(1)
+          expect(shown.right, `${locale} ${key} at ${width}`).toBeLessThanOrEqual(card.right - 16)
         } finally { await act(() => tree.update(<></>)) }
       }
     }

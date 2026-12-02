@@ -137,6 +137,19 @@ describe('client navigation focus', () => {
     expect(screen.getByRole('heading', { name: 'Terms' })).toHaveFocus()
   })
 
+  it('leaves a loading boundary heading alone and focuses the page heading that replaces it', async () => {
+    const rendered = render(view(<main><h1>Today</h1></main>))
+    navigation.pathname = '/progress'
+    rendered.rerender(view(<main><div data-route-loading=""><h1>Progress loading</h1></div></main>))
+    finishNavigation()
+    expect(screen.getByRole('heading')).not.toHaveFocus()
+    expect(screen.getByRole('main')).not.toHaveFocus()
+    rendered.rerender(view(<main><h1>Progress</h1></main>))
+    await act(async () => {})
+    finishNavigation()
+    expect(screen.getByRole('heading', { name: 'Progress' })).toHaveFocus()
+  })
+
   it('preserves focus already placed by the owning shell or form', () => {
     const rendered = render(view(<main><h1>Today</h1></main>))
     navigation.pathname = '/habits/new'
