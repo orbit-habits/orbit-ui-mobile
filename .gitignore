@@ -45,6 +45,8 @@ coverage-*/
 .stryker-tmp/
 packages/shared/.stryker-tmp/
 packages/shared/reports/
+# The Vitest config that tools/deleted-test-guard.mjs generates for one run
+.stryker-guard.vitest.config.ts
 
 # Playwright smoke (apps/web/e2e)
 apps/web/e2e/.auth/

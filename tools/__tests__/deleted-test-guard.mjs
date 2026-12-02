@@ -1,9 +1,12 @@
 import { execFileSync, spawnSync } from "node:child_process"
-import { mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { createVitest } from "vitest/node"
 import { mapLine, mapLines, parseDiff, toRanges } from "../lib/deleted-test-guard/diff.mjs"
+import { coveredLines, parseLcov } from "../lib/deleted-test-guard/lcov.mjs"
 import { findLostTests, isTestFile, workspaceOf } from "../lib/deleted-test-guard/lost-tests.mjs"
-import { T, root, same, toolPath } from "./_harness.mjs"
+import { GENERATED_CONFIG, generatedConfigText, projectOf, relatedTests, runCoverage } from "../lib/deleted-test-guard/vitest.mjs"
+import { REPO_ROOT, T, root, same, toolPath } from "./_harness.mjs"
 
 const git = (cwd, ...args) =>
   execFileSync("git", ["-c", "user.email=gate@orbit.test", "-c", "user.name=Orbit Gate", "-c", "core.quotepath=false", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
@@ -20,9 +23,9 @@ const BASE_FILES = {
   "apps/web/public/old.png": Buffer.from([0, 9, 8, 7]),
 }
 
-const stageRepository = () => {
-  const repository = join(root, "deleted-test-guard-repo")
-  for (const [path, body] of Object.entries(BASE_FILES)) { mkdirSync(dirname(join(repository, path)), { recursive: true }); writeFileSync(join(repository, path), body) }
+const stageRepository = (name = "deleted-test-guard-repo", files = BASE_FILES) => {
+  const repository = join(root, name)
+  for (const [path, body] of Object.entries(files)) { mkdirSync(dirname(join(repository, path)), { recursive: true }); writeFileSync(join(repository, path), body) }
   git(repository, "init", "-q", "--initial-branch=main")
   git(repository, "add", "-A")
   git(repository, "commit", "-q", "-m", "base")
@@ -97,4 +100,67 @@ const repoCases = (repository) => {
   same("findLostTests returns nothing on an empty diff", findLostTests(""), [])
 }
 
-export const cases = () => { pureCases(); repoCases(stageRepository()) }
+const source = (name) => `export function ${name}(value: number): number {\n  return value\n}\n`
+const unit = (name, from) => `import { ${name} } from '${from}'\nit('${name}', () => {\n  expect(${name}(1)).toBe(1)\n})\n`
+
+/** A web workspace with a Vitest config of two projects, and a shared folder. */
+const VITEST_FILES = {
+  "package.json": '{ "name": "fixture", "private": true, "type": "module" }\n',
+  "apps/web/vitest.config.ts": `export default {
+  test: {
+    globals: true,
+    setupFiles: ['./setup.ts'],
+    projects: [
+      { extends: true, test: { name: 'jsdom', include: ['__tests__/**/*.test.ts'], exclude: ['__tests__/layout.test.ts'] } },
+      { extends: true, test: { name: 'chromium', include: ['__tests__/layout.test.ts'], setupFiles: ['./motion.ts'], globalSetup: ['./global.ts'] } },
+    ],
+    coverage: { provider: 'v8', include: ['lib/**/*.ts'], exclude: ['lib/hidden.ts'], thresholds: { lines: 100 } },
+  },
+}
+`,
+  "apps/web/setup.ts": "export {}\n",
+  "apps/web/motion.ts": "export {}\n",
+  "apps/web/global.ts": "export default () => {}\n",
+  "apps/web/lib/hidden.ts": source("hidden"),
+  "apps/web/lib/clamp.ts": "export { clamp } from '../../../packages/shared/src/clamp'\n",
+  "packages/shared/src/clamp.ts": source("clamp"),
+  "apps/web/__tests__/hidden.test.ts": unit("hidden", "../lib/hidden"),
+  "apps/web/__tests__/clamp.test.ts": unit("clamp", "../lib/clamp"),
+  "apps/web/__tests__/layout.test.ts": "it('layout', () => {})\n",
+}
+
+const resolvedProjects = async (workspace, config) => {
+  const context = await createVitest("test", { root: workspace, config: join(workspace, config), watch: false, reporters: [] }, {}, {})
+  const projects = context.projects.map(({ name, config: own }) => ({ name, setupFiles: own.setupFiles, globalSetup: own.globalSetup }))
+  await context.close()
+  return projects
+}
+
+const vitestCases = async () => {
+  same("parseLcov reads relative and absolute paths, and counts the line of a function that ran",
+    [...parseLcov("SF:lib/m.ts\nFN:3,add\nFNDA:1,add\nDA:4,2\nDA:8,0\nend_of_record\nSF:/abs/x.ts\nDA:1,1\nend_of_record\n", "/ws")].map(([path, lines]) => [path, coveredLines(lines)]),
+    [["/ws/lib/m.ts", [3, 4]], ["/abs/x.ts", [1]]])
+
+  const repository = stageRepository("deleted-test-guard-vitest", VITEST_FILES)
+  symlinkSync(join(REPO_ROOT, "node_modules"), join(repository, "node_modules"))
+  const workspace = join(repository, "apps/web")
+  writeFileSync(join(workspace, GENERATED_CONFIG), generatedConfigText({ project: "chromium", include: ["__tests__/layout.test.ts"], root: workspace, coverageDirectory: join(root, "unused-coverage") }))
+  same("the generated config holds one project with the original setupFiles and globalSetup, and no doubled root setupFiles",
+    await resolvedProjects(workspace, GENERATED_CONFIG), (await resolvedProjects(workspace, "vitest.config.ts")).filter((project) => project.name === "chromium"))
+  rmSync(join(workspace, GENERATED_CONFIG))
+
+  same("projectOf names the project of a test file, and null for a file that no project runs",
+    await Promise.all(["__tests__/clamp.test.ts", "__tests__/layout.test.ts", "lib/hidden.ts"].map((file) => projectOf(repository, "apps/web", `apps/web/${file}`))), ["jsdom", "chromium", null])
+  same("relatedTests finds the test that imports a shared source", await relatedTests(repository, "apps/web", "jsdom", ["packages/shared/src/clamp.ts"]), ["apps/web/__tests__/clamp.test.ts"])
+
+  const messages = []
+  const run = (tests, name) => runCoverage({ checkout: repository, workspace: "apps/web", project: "jsdom", tests, coverageDirectory: join(root, name), log: (line) => messages.push(line) })
+  const covered = await run(["apps/web/__tests__/clamp.test.ts", "apps/web/__tests__/hidden.test.ts"], "coverage-pass")
+  same("runCoverage reports the covered lines of a shared file and of a file in the workspace coverage.exclude",
+    ["packages/shared/src/clamp.ts", "apps/web/lib/hidden.ts"].map((file) => covered?.get(file)?.has(2)), [true, true])
+  writeFileSync(join(workspace, "__tests__/hidden.test.ts"), "it('fails', () => { expect(1).toBe(2) })\n")
+  T("runCoverage returns null and logs the output when the run fails", await run(["apps/web/__tests__/hidden.test.ts"], "coverage-fail") === null && messages.some((line) => line.startsWith("vitest failed (exit 1)")), messages.join("\n"))
+  T("a run leaves no generated config", !existsSync(join(workspace, GENERATED_CONFIG)))
+}
+
+export const cases = async () => { pureCases(); repoCases(stageRepository()); await vitestCases() }
