@@ -32,6 +32,8 @@ vi.mock('motion/react', async () => {
 // WHY: Cloudflare sizes the flexible widget at 65px height https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/
 const FLEXIBLE_CHALLENGE_HEIGHT = 65
 const DRAWN_SPACE = 16
+// WHY: the sign-in form puts a gap of 24 between the fields, and the closed slot takes it away https://developer.mozilla.org/en-US/docs/Web/CSS/gap
+const COLUMN_GAP = 24
 type CheckState = 'none' | 'loading' | 'challenge' | 'expired' | 'failed'
 interface TurnstileOptions { callback: (token: string) => void; 'before-interactive-callback': () => void; 'expired-callback': () => void; 'error-callback': (code: string) => boolean }
 const smallScreens = [{ width: 320, height: 640 }, { width: 375, height: 667 }].flatMap(screen =>
@@ -138,20 +140,39 @@ describe('Login provider geometry in Chromium', () => {
     if (step === 'email') expect(geometry.providerHeights).toEqual([SIGN_IN_BUTTON_HEIGHT, SIGN_IN_BUTTON_HEIGHT])
   })
 
-  const steadyScreens = [{ width: 320, height: 640 }, { width: 375, height: 667 }, { width: 1280, height: 915 }]
+  const steadyScreens = [{ width: 320, height: 640 }, { width: 375, height: 667 }, { width: 412, height: 915 }, { width: 1280, height: 915 }]
     .flatMap(screen => (['email', 'code'] as const).map(step => ({ ...screen, step })))
-  it.each(steadyScreens)('keeps the $step content at one place and one height in every state of the check at $width x $height', async ({ width, height, step }) => {
+  it.each(steadyScreens)('closes the check slot and its column gap once the check passes in the $step content at $width x $height, and keeps one height while the check shows', async ({ width, height, step }) => {
     vi.stubEnv('NEXT_PUBLIC_APPLE_CLIENT_ID', 'test-client')
-    const seen: { check: CheckState; contentTop: number; contentBottom: number }[] = []
+    const heights = {} as Record<CheckState, number>
     for (const check of ['loading', 'challenge', 'none', 'expired', 'failed'] as const) {
       const { contentTop, contentBottom } = await readSignIn({ browser, stylesheet }, await renderSignIn(step, check), { width, height })
-      seen.push({ check, contentTop, contentBottom })
+      heights[check] = contentBottom - contentTop
       cleanup()
     }
-    for (const { check, contentTop, contentBottom } of seen) {
-      expect({ contentTop, contentBottom }, `${check}: the content moved or changed its height: ${JSON.stringify(seen)}`)
-        .toEqual({ contentTop: seen[0]!.contentTop, contentBottom: seen[0]!.contentBottom })
-    }
+    expect(heights.challenge, `the challenge fills the slot of the wait skeleton: ${JSON.stringify(heights)}`).toBeCloseTo(heights.loading, 1)
+    expect(heights.none, `the passed check takes no height and no column gap: ${JSON.stringify(heights)}`).toBeCloseTo(heights.loading - FLEXIBLE_CHALLENGE_HEIGHT - COLUMN_GAP, 1)
+    expect(heights.expired, `the expired message takes height: ${JSON.stringify(heights)}`).toBeGreaterThan(heights.none)
+    expect(heights.failed, `the failed message takes height: ${JSON.stringify(heights)}`).toBeGreaterThan(heights.none)
+  })
+
+  it.each(['expired', 'failed'] as const)('keeps the %s message row inside the slot at 200% text in pt-BR', async (check) => {
+    vi.stubEnv('NEXT_PUBLIC_APPLE_CLIENT_ID', 'test-client')
+    const markup = await renderSignIn('email', check)
+    const page = await browser.newPage({ viewport: { width: 320, height: 640 } })
+    try {
+      await page.setContent(`<style>${stylesheet}html{font-size:200%}</style>${markup}`)
+      await loadAppFonts(page)
+      const { slot, message, clipped } = await page.evaluate(() => {
+        const slotBox = document.querySelector('[data-testid="turnstile-slot"]')!
+        const messageBox = document.querySelector('[data-testid="turnstile-message"]')!
+        const style = getComputedStyle(slotBox)
+        return { slot: slotBox.getBoundingClientRect().height, message: messageBox.getBoundingClientRect().height, clipped: style.overflow !== 'visible' || style.maxHeight !== 'none' }
+      })
+      expect(message, 'the message row takes height').toBeGreaterThan(0)
+      expect(slot, 'the slot is at least as tall as its message row').toBeGreaterThanOrEqual(message - 0.5)
+      expect(clipped, 'the slot clips nothing').toBe(false)
+    } finally { await page.close() }
   })
 
   it.each(['email', 'code'] as const)('keeps the drawn space above the Orbit mark and below the last line of the %s step when the content cannot fit', async (step) => {

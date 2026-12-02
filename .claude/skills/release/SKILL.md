@@ -21,9 +21,8 @@ The code of the train is `tools/lib/release-train.mjs`. It uses the tools and th
 - A failed dispatch, a failed run, a failed verification or a `wait-release.mjs` ceiling stops the train at that service. Later services do not start. The driver files one Bug ticket with the run link, the step and the error.
 - A refusal for a missing green Tests or Guards run gets one more release dispatch. If the planned commit has green runs on `main`, the train dispatches no tests. If it has no green runs and `main` is at that commit, the train dispatches `test.yml` and `guards.yml` and waits for both. If `main` moved, the train waits for the runs at that commit.
 - When no commit qualifies for web or mobile, the train skips that service and releases the others. Any other unreadable baseline starts no train.
-- An API release with a migration holds only the API step. The driver cannot take a Render export. A Terraform step under `## Manual steps` also holds the API step, but only when its pull request changes `src/`, `Dockerfile`, `.github/workflows/release.yml` or `.github/scripts/`. The release carries no other path. The driver files one harness Bug ticket that names the step, and the train goes on with the other services.
+- An API release with a migration runs without a hold: the production job of `orbit-api` `release.yml` takes a fresh Render export before it deploys. A Terraform step under `## Manual steps` holds only the API step when its pull request changes `src/`, `Dockerfile`, `.github/workflows/release.yml` or `.github/scripts/`. The release carries no other path. The driver files one harness Bug ticket that names the step, and the train goes on with the other services.
 - Mobile skips when no file under `apps/mobile` or `packages/shared` changed since the newest mobile production record. Web skips when no `apps/web` or `packages/shared` file changed since the served commit.
-- Sleep mode changes nothing for the train.
 
 Run the steps below by hand only for a branch-selected staging release, or when the owner asks for one service.
 
@@ -47,7 +46,7 @@ Keep the reviewed plan and its full planned SHA for each repository until verifi
 For API, web and landing, run the manual `release.yml` of each repository from `main`. Use the exact `dispatchCommand` of the plan. Staging needs a full 40-character SHA. Always pass the planned SHA.
 
 ```text
-gh workflow run release.yml --repo thomasluizon/<repo> --ref main -f environment=<production|staging> -f branch=<selected branch> -f sha=<planned SHA>
+gh workflow run release.yml --repo <owner>/<repo> --ref main -f environment=<production|staging> -f branch=<selected branch> -f sha=<planned SHA>
 ```
 
 Production needs staging to serve the same commit with healthy status. Web and Android also need green PR Tests and Guards at the selected SHA. The train never bypasses staging admission. Add `-f force_unstaged=true -f override_reason="<reason>"` to a hand dispatch only when the owner asks for it.
@@ -55,8 +54,8 @@ Production needs staging to serve the same commit with healthy status. Web and A
 `gh workflow run` returns no run id. Record the dispatch time and the `main` SHA. List the recent runs and select the unique new run with that `main` SHA. If no unique run matches, stop.
 
 ```text
-gh run list --repo thomasluizon/<repo> --workflow release.yml --branch main --limit 10 --json databaseId,headSha,createdAt,event,status,conclusion,url,displayTitle,headBranch
-node tools/wait-release.mjs --repo <api|ui|landing> --run <databaseId> --sha <planned SHA> --workflow-sha <main workflow SHA> --service-url <selected service origin>
+gh run list --repo <owner>/<repo> --workflow release.yml --branch main --limit 10 --json databaseId,headSha,createdAt,event,status,conclusion,url,displayTitle,headBranch
+node tools/wait-release.mjs --repo <owner>/<repo> --run <databaseId> --sha <planned SHA> --workflow-sha <main workflow SHA> --service-url <selected service origin>
 ```
 
 The waiter checks the live commit against the planned SHA after the run succeeds. A missing, unhealthy or different commit fails the check. A ceiling result leaves the release unresolved, so do not dispatch the next service.
@@ -91,7 +90,7 @@ The workflow accepts only a commit of `main` as `source_sha`. For another branch
 Record the dispatch time and the workflow SHA. Select the unique new run with that workflow SHA. If no unique run matches, stop. Then run the waiter:
 
 ```text
-node tools/wait-release.mjs --repo ui --workflow android --run <databaseId> --sha <planned Android SHA> --workflow-sha <workflow SHA>
+node tools/wait-release.mjs --repo <owner>/orbit-ui-mobile --workflow android --run <databaseId> --sha <planned Android SHA> --workflow-sha <workflow SHA>
 ```
 
 A successful upload does not say when Play makes the build available to testers.

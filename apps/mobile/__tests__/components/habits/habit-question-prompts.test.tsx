@@ -4,6 +4,8 @@ import type { ReactTestInstance } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
+import en from '@orbit/shared/i18n/en.json'
+import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { HabitListConfirmDialogs } from '@/components/habit-list/confirm-dialogs'
 import { ChecklistCompletePrompt, LogDatePrompt } from '@/components/habits/habit-detail-prompts'
 
@@ -16,9 +18,26 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 const date = '2026-09-12'
 const root = createMockHabit({ id: 'root', title: 'Morning', scheduledDates: [date] })
 const parent = createMockHabit({ id: 'parent', title: 'Stretch', parentId: root.id, scheduledDates: [date] })
+const badRoot = createMockHabit({ id: 'bad-root', title: 'Sugar', isBadHabit: true, scheduledDates: [date] })
+const badParent = createMockHabit({ id: 'bad-parent', title: 'Late snack', isBadHabit: true, parentId: root.id, scheduledDates: [date] })
 const promptOf = (ancestorHabits: typeof root[], mode: 'log' | 'skip' = 'log', selectedCount = 1) => {
   const ancestors = ancestorHabits.map((habit) => ({ habit, mode }))
   return { ...ancestors[0]!, mode, childId: 'child', ancestors, selectedCount, date }
+}
+function catalogTranslator(messages: typeof en) {
+  return (key: string, params?: Record<string, unknown>) => {
+    const raw = key.split('.').reduce<unknown>((current, part) => (current && typeof current === 'object' ? (current as Record<string, unknown>)[part] : undefined), messages)
+    if (typeof raw !== 'string') return key
+    return raw.replace(/\{(\w+)\}/g, (_, token: string) => {
+      const value = params?.[token]
+      return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
+    })
+  }
+}
+function treeCopySnapshot(tree: ReturnType<typeof TestRenderer.create>) {
+  const texts = tree.root.findAll((node: ReactTestInstance) => typeof node.type === 'string' && String(node.type) === 'Text' && typeof node.props.children === 'string').map((node: ReactTestInstance) => String(node.props.children))
+  const a11y = tree.root.findAll((node: ReactTestInstance) => typeof node.type === 'string' && typeof node.props.accessibilityLabel === 'string').map((node: ReactTestInstance) => String(node.props.accessibilityLabel))
+  return [...sheetTitle(tree), ...labels(tree), ...texts, ...a11y].join(' | ')
 }
 const handlers = () => ({
   onSelectParentAncestor: vi.fn(), onConfirmDelete: vi.fn(), onCancelDelete: vi.fn(), onDeleteClosed: vi.fn(),
@@ -159,5 +178,60 @@ describe('Android habit prompts as one question', () => {
     const tree = mount(<LogDatePrompt pending={{ habitId: 'h', intent: 'unlog', date, name: 'Read', permanent: true }} fallbackName="Read" fallbackDate={date} language="en" onCancel={vi.fn()} onConfirm={vi.fn()} />)
     expect(sheetTitle(tree)).toEqual(['habits.detail.logDateConfirmTitle'])
     expect(options(tree)).toHaveLength(0)
+  })
+
+  it.each([
+    ['en', en, 'All sub-habits slipped', 'Log a slip on "Late snack" too?', 'Log slip'],
+    ['pt-BR', ptBR, 'Todos os sub-hábitos tiveram deslize', 'Registrar um deslize em "Late snack" também?', 'Registrar deslize'],
+  ] as const)('renders neutral slip copy across single, guided and bad-chain prompts in %s without completion wording', (_locale, messages, slipTitle, slipAsk, slipConfirm) => {
+    const t = catalogTranslator(messages)
+    const single = dialogs(handlers(), { t, parentPrompt: promptOf([badParent]) })
+    expect(sheetTitle(single)).toEqual([slipTitle])
+    expect(labels(single)).toEqual([messages.common.notNow, slipConfirm])
+    expect(hosts(single, 'button-destructive-sm')).toHaveLength(0)
+    expect(hosts(single, 'button-primary-sm')).toHaveLength(1)
+    expect(mascots(single)).toHaveLength(0)
+    expect(treeCopySnapshot(single)).toContain(slipAsk)
+    expect(treeCopySnapshot(single)).not.toMatch(/\bcomplete\b|concluíd/i)
+    expect(treeCopySnapshot(single)).not.toContain(messages.habits.autoLogParentConfirm)
+
+    enableTestFlags('orbit_guided_flows')
+    const guided = dialogs(handlers(), { t, parentPrompt: promptOf([badParent]) })
+    expect(sheetTitle(guided)).toEqual([slipAsk])
+    expect(labels(guided)).toEqual([messages.common.notNow, slipConfirm])
+    expect(treeCopySnapshot(guided)).not.toMatch(/\bcomplete\b|concluíd/i)
+    expect(treeCopySnapshot(guided)).not.toContain(messages.habits.autoLogParentConfirm)
+
+    const chain = dialogs(handlers(), { t, parentPrompt: promptOf([badParent, badRoot]) })
+    expect(sheetTitle(chain)).toEqual([slipTitle])
+    expect(labels(chain)).toEqual([messages.common.notNow, messages.chat.pendingOp.action.applyChanges])
+    const rowCaptions = chain.root.findAll((node: ReactTestInstance) => typeof node.type === 'string' && String(node.type) === 'Text' && node.props.children === slipConfirm)
+    expect(rowCaptions).toHaveLength(2)
+    expect(treeCopySnapshot(chain)).not.toMatch(/\bcomplete\b|concluíd/i)
+    expect(treeCopySnapshot(chain)).not.toContain(messages.habits.autoLogParentConfirm)
+  })
+
+  it.each([
+    ['en', en, 'All sub-habits slipped', 'Log a slip on "Late snack" too?', 'Would you like to log "Morning" as complete?', ['Log slip', 'Log']],
+    ['pt-BR', ptBR, 'Todos os sub-hábitos tiveram deslize', 'Registrar um deslize em "Late snack" também?', 'Quer registrar "Morning" como concluído?', ['Registrar deslize', 'Registrar']],
+  ] as const)('gives each ancestor row its own copy in a mixed bad-and-good chain in %s', (_locale, messages, slipTitle, badAsk, goodAsk, rowLabels) => {
+    const t = catalogTranslator(messages)
+    const tree = dialogs(handlers(), { t, parentPrompt: promptOf([badParent, root]) })
+    expect(sheetTitle(tree)).toEqual([slipTitle])
+    const boxes = tree.root.findAll((node: ReactTestInstance) => typeof node.type === 'string' && node.props.accessibilityRole === 'checkbox')
+    expect(boxes.map((box: ReactTestInstance) => box.props.accessibilityLabel)).toEqual([badAsk, goodAsk])
+    const actions = tree.root.findAll((node: ReactTestInstance) => typeof node.type === 'string' && String(node.type) === 'Text' && rowLabels.includes(node.props.children as never)).map((node: ReactTestInstance) => node.props.children)
+    expect(actions).toEqual([...rowLabels])
+  })
+
+  it('keeps the skip copy when all children of a bad parent were skipped', () => {
+    const off = dialogs(handlers(), { parentPrompt: promptOf([badParent], 'skip') })
+    expect(sheetTitle(off)).toEqual(['habits.autoSkipParentTitle'])
+    expect(labels(off)).toEqual(['common.notNow', 'habits.autoSkipParentConfirm'])
+
+    enableTestFlags('orbit_guided_flows')
+    const on = dialogs(handlers(), { parentPrompt: promptOf([badParent], 'skip') })
+    expect(sheetTitle(on)).toEqual(['habits.autoSkipParentMessage'])
+    expect(labels(on)).toEqual(['common.notNow', 'habits.autoSkipParentConfirm'])
   })
 })

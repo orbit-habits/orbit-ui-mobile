@@ -36,11 +36,18 @@ describe('parent prompt chains', () => {
     expect(selectParentPromptAncestor({ ...prompt, selectedCount: 2 }, 1, false).selectedCount).toBe(1)
   })
 
-  it('stops at a bad parent', () => {
+  it('stops at a bad parent when only a good child completes, and offers a bad parent under a good root after a slip', () => {
     const { child, habitsById, options } = chainFixture()
-    const parent = habitsById.get('parent')!
-    habitsById.set(parent.id, { ...parent, isBadHabit: true })
+    const parent = { ...habitsById.get('parent')!, isBadHabit: true }
+    habitsById.set(parent.id, parent)
     expect(computeParentPromptChain(child.id, habitsById, date, options)).toEqual([])
+    const badChild = { ...child, isBadHabit: true }
+    const goodSibling = createMockHabit({ id: 'good-sibling', parentId: 'root', isCompleted: true, scheduledDates: [date] })
+    habitsById.set(badChild.id, badChild)
+    habitsById.set(goodSibling.id, goodSibling)
+    expect(computeParentPromptChain(badChild.id, habitsById, date, {
+      ...options, getChildren: (id) => [...habitsById.values()].filter((habit) => habit.parentId === id),
+    }).map(({ habit, mode }) => [habit.id, mode])).toEqual([['parent', 'log'], ['root', 'log']])
   })
 
   it('does not start a chain from a bad child when its good siblings are already complete', () => {

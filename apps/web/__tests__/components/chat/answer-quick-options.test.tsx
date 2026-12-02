@@ -3,11 +3,12 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import pt from '@orbit/shared/i18n/pt-BR.json'
-import { choiceBlockFixture, pickListBlockFixture } from '@orbit/shared/test-support/chat-fixtures'
+import { choiceBlockFixture, pickListBlockFixture, questionBlockFixture } from '@orbit/shared/test-support/chat-fixtures'
 import { enableTestFlags, resetTestFlags } from '@orbit/shared/test-support/flag-state'
 import type { BlockAnswerInteraction } from '@orbit/shared/chat'
 import { ChoiceBlock } from '@/components/chat/choice-block'
 import { PickListBlock } from '@/components/chat/pick-list-block'
+import { QuestionBlock } from '@/components/chat/question-block'
 
 afterEach(() => { cleanup(); resetTestFlags() })
 
@@ -87,5 +88,24 @@ describe('the list presentation the conversation blocks keep', () => {
     fireEvent.click(cards()[0]!)
     fireEvent.click(cards()[1]!)
     expect(cards().map(card => card.getAttribute('aria-pressed'))).toEqual(['true', 'true', 'false'])
+  })
+
+  it('renders pick-list and single-choice quick options with user fit, and keeps app labels on choice and yes-or-no options', () => {
+    enableTestFlags('orbit_guided_flows')
+    const parkPickList = { ...plainPickList, items: [{ id: '1', label: 'Caminhada no parque', detail: null }, { id: '2', label: 'Beber água', detail: null }] }
+    render(<NextIntlClientProvider locale="pt-BR" messages={pt}><PickListBlock block={parkPickList} interaction={interaction()} /></NextIntlClientProvider>)
+    const parkLabel = cards().find(card => card.textContent === 'Caminhada no parque')!.querySelector('[data-fit="user"]')
+    expect(parkLabel).not.toBeNull()
+    expect(parkLabel).toHaveTextContent('Caminhada no parque')
+    expect(parkLabel).toHaveClass('line-clamp-2')
+    cleanup()
+    mount('choice', 'pt-BR')
+    expect(cards()[0]!.querySelector('[data-fit]')).toBeNull()
+    cleanup()
+    const singleAndYesNo = { ...questionBlockFixture, questions: [questionBlockFixture.questions[0]!, questionBlockFixture.questions[4]!] }
+    render(<NextIntlClientProvider locale="pt-BR" messages={pt}><QuestionBlock block={singleAndYesNo} interaction={interaction()} /></NextIntlClientProvider>)
+    expect(cards().find(card => card.textContent === 'Morning')!.querySelector('[data-fit="user"]')).not.toBeNull()
+    fireEvent.click(cards().find(card => card.textContent === 'Morning')!)
+    expect(cards().find(card => card.textContent === pt.common.yes)!.querySelector('[data-fit]')).toBeNull()
   })
 })

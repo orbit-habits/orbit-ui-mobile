@@ -8,7 +8,7 @@ export interface GeometryHost {
 }
 
 function applyGridDimensions(node: YogaNode, style: ViewStyle) {
-  if (typeof style.width === 'number' || style.width === '100%') node.setWidth(style.width)
+  if (typeof style.width === 'number' || (typeof style.width === 'string' && /^\d+(\.\d+)?%$/.test(style.width))) node.setWidth(style.width)
   if (typeof style.maxWidth === 'number' || style.maxWidth === '100%') node.setMaxWidth(style.maxWidth)
   if (typeof style.minWidth === 'number') node.setMinWidth(style.minWidth)
   if (typeof style.height === 'number') node.setHeight(style.height)

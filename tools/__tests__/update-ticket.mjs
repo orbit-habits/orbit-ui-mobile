@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs"
 
-import { T, check, orcaEnv, same, stage } from "./_harness.mjs"
+import { T, check, orcaEnv, ownerStepsEnv, same, stage } from "./_harness.mjs"
 
 const TOOL = "update-ticket.mjs"
 const COMMENTS = "api repos/thomasluizon/orbit-tickets/issues/7/comments --method POST --input -"
@@ -25,6 +25,13 @@ export const cases = () => {
   const stdin = writePlan("stdin")
   check(TOOL, "reads the note from stdin", args("--decision", "-"), { status: 0 }, { env: stdin.env, input: "From stdin." })
   same(`${TOOL}: the stdin note keeps its text`, existsSync(stdin.marker) ? null : JSON.parse(readFileSync(stdin.capture, "utf8")).body, "<!-- orbit-decision -->\nFrom stdin.\n")
+
+  const robot = writePlan("robot-step")
+  check(TOOL, "refuses a decision note that gives the owner a step outside the allowed list", args("--decision", stage("update-ticket/robot-step.md", "The owner rejects the build in the store console.")), { status: 1, stderr: /gives the owner only[\s\S]*- The owner rejects the build/ }, { env: { ...robot.env, ...ownerStepsEnv("update-ticket/owner-steps") } })
+  T(`${TOOL}: the refused decision note made no write`, existsSync(robot.marker))
+  const orderNote = writePlan("owner-order")
+  check(TOOL, "writes an owner order as it is, because the owner wrote it", args("--owner", stage("update-ticket/owner-order.md", "The owner rejects the build in the store console.")), { status: 0 }, { env: { ...orderNote.env, ...ownerStepsEnv("update-ticket/owner-steps") } })
+  T(`${TOOL}: the owner order ran its write`, !existsSync(orderNote.marker))
 
   const refused = writePlan("refused")
   const refusals = [

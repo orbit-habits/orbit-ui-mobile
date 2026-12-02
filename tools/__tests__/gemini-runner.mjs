@@ -3,8 +3,8 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { GEMINI_HOOK_GROUP, GEMINI_GUARDED_TOOLS, geminiAccountOf, geminiBlockLogFile, geminiCommand, geminiEnvironment, geminiFinalResult, geminiHomeDirectory, geminiHooksFile, geminiHooksGroup, geminiLogEvent, geminiLogFinalResult, geminiOrder, geminiQuotaGroup, geminiResultText, geminiSessionId, geminiUsageReading, isGeminiUsageLimit, mergeGeminiHooks, writeGeminiHome } from "../lib/gemini-runner.mjs"
-import { geminiInvocation, geminiLoginStatus, isWorkerProcess, launch, logOutcome, probe } from "../lib/worker.mjs"
-import { agyDecision, denyListReason, hookInputOf } from "../lib/worker-agy-hook.mjs"
+import { WORKER_DENY, geminiInvocation, geminiLoginStatus, isWorkerProcess, launch, logOutcome, probe } from "../lib/worker.mjs"
+import { agyDecision, denyListReason, hookInputOf, plainPrefixes } from "../lib/worker-agy-hook.mjs"
 import { root, same, toolPath } from "./_harness.mjs"
 
 const fixture = (name) => readFileSync(toolPath(`__tests__/fixtures/${name}`), "utf8")
@@ -70,8 +70,8 @@ const hookFileCases = () => {
 const MARKED = { ORBIT_WORKER_AGY: "1" }
 const WORKER = { ...MARKED, ORBIT_WORKER_WORKTREE: "/w", ORBIT_WORKER_BRANCH: "chore/ticket-7" }
 const tool = (name, args, extra = {}) => ({ hookEventName: "PreToolUse", cwd: "/w", conversationId: "c1", toolCall: { name, args }, ...extra })
-const noChecks = { gh: () => { throw new Error("gh ran") }, size: () => { throw new Error("size ran") }, record: () => { throw new Error("record ran") }, gate: () => { throw new Error("gate ran") } }
-const quietChecks = { gh: () => null, size: () => null, record: () => null, gate: () => null }
+const noChecks = { gh: () => { throw new Error("gh ran") }, push: () => { throw new Error("push ran") }, size: () => { throw new Error("size ran") }, record: () => { throw new Error("record ran") }, gate: () => { throw new Error("gate ran") } }
+const quietChecks = { gh: () => null, push: () => null, size: () => null, record: () => null, gate: () => null }
 
 const adapterCases = () => {
   const [pre, post, stop] = HOOK_INPUTS
@@ -82,6 +82,10 @@ const adapterCases = () => {
   const merge = agyDecision({ event: "PreToolUse", input: tool("run_command", { CommandLine: "gh pr merge 1 --repo o/r" }), environment: MARKED, blockLog: "/blocks.log", note: (file, line) => notes.push([file, JSON.parse(line).reason]) })
   same("lib/worker-agy-hook.mjs: a driver run that runs gh pr merge gets the deny of the gh hook, and the block log notes it", [merge, notes], [{ decision: "deny", reason: "Blocked: `gh pr merge` is not allowed for a worker." }, [["/blocks.log", "`gh pr merge` is not allowed for a worker"]]])
   same("lib/worker-agy-hook.mjs: the real deny step of agy names the reason of the adapter", DENY_STEP.step_update.tool_info.error.message, `tool call denied by pre-tool hook: ${merge.reason}`)
+  const wait = agyDecision({ event: "PreToolUse", input: tool("run_command", { CommandLine: "gh pr checks --watch" }), environment: MARKED, note: () => {} })
+  same("lib/worker-agy-hook.mjs: a driver run that watches CI gets the deny of the gh hook", wait, { decision: "deny", reason: "Blocked: the driver watches CI and sends an order for a red check, so end your run now and never wait for a check." })
+
+  same("lib/worker-agy-hook.mjs: the plain prefixes of the deny list are the nine plain commands", plainPrefixes(WORKER_DENY).map((words) => words.join(" ")), ["render", "terraform", "aws", "stripe", "gh workflow", "gh secret", "gh pr merge", "gh auth", "security"])
   same("lib/worker-agy-hook.mjs: the plain prefixes and the file rules of WORKER_DENY deny a call, also after a variable assignment", [denyListReason(hookInputOf(tool("run_command", { CommandLine: "cd x && TF_LOG=1 terraform apply" }))), denyListReason(hookInputOf(tool("write_to_file", { TargetFile: "/w/.github/migration-locks.json" }))), denyListReason(hookInputOf(tool("run_command", { CommandLine: "git status" })))], ["`terraform apply` is not allowed for a worker", "a worker never writes /w/.github/migration-locks.json", null])
   same("lib/worker-agy-hook.mjs: a call in the worktree gets the size reason as a deny, and a call under the caps is allowed", [agyDecision({ event: "PreToolUse", input: tool("write_to_file", { TargetFile: "/w/new.mjs" }), environment: WORKER, checks: { ...quietChecks, size: (input, worktree) => `cap ${input.tool_name} ${worktree}` } }), agyDecision({ event: "PreToolUse", input: tool("run_command", { CommandLine: "ls" }), environment: WORKER, checks: quietChecks })], [{ decision: "deny", reason: "cap Write /w" }, { decision: "allow" }])
   same("lib/worker-agy-hook.mjs: a run with no worktree gets no size check, and a check that throws denies the call", [agyDecision({ event: "PreToolUse", input: tool("run_command", { CommandLine: "ls" }), environment: MARKED, checks: { ...quietChecks, size: () => { throw new Error("size ran") } } }), agyDecision({ event: "PreToolUse", input: tool("run_command", { CommandLine: "ls" }), environment: WORKER, checks: { ...quietChecks, size: () => { throw new Error("no git") } } })], [{ decision: "allow" }, { decision: "deny", reason: "Blocked: the worker hook could not check this call. no git." }])
@@ -119,9 +123,10 @@ const workerCases = async () => {
   const log = join(root, "gemini-outcome.log")
   writeFileSync(log, RUN)
   same("lib/worker.mjs: the outcome of a Gemini log is its conversation id and its final result, with no reading", logOutcome(log, null, { gemini: true }), { sessionId: CONVERSATION, utilization: null, resetsAt: null, status: null, result: geminiFinalResult(RUN) })
-  same("lib/worker.mjs: an agy process is a worker process", isWorkerProcess(process.pid, { run: () => ({ status: 0, stdout: "/opt/homebrew/bin/agy --input-format stream-json\n" }) }), true)
-  // The command line of a live agy worker on the owner's Mac (agy 1.5.20): agy runs the antigravity binary of its cask.
-  same("lib/worker.mjs: the antigravity binary that agy runs is a worker process, and a word that only holds it is not", ["/opt/homebrew/Caskroom/antigravity-cli/1.5.20,6722198040346624/antigravity --input-format stream-json --output-format stream-json\n", "/usr/bin/vim myantigravitynotes\n"].map((stdout) => isWorkerProcess(process.pid, { run: () => ({ status: 0, stdout }) })), [true, false])
+  // The command line of a live Gemini worker in `ps -o command=`, read on 2026-11-29 from agy 1.5.20 on the owner's Mac (pid 20122).
+  const geminiWorker = "/opt/homebrew/Caskroom/antigravity-cli/1.5.20,6722198040346624/antigravity --input-format stream-json --output-format stream-json --model gemini-4-carbon-high --dangerously-skip-permissions --print-timeout 45m --settings {\"useG1Credits\":false}\n"
+  const listed = (stdout) => isWorkerProcess(process.pid, { run: () => ({ status: 0, stdout }) })
+  same("lib/worker.mjs: an agy process and the antigravity binary that agy execs are worker processes, and a path that only holds antigravity is not", [listed("/opt/homebrew/bin/agy --input-format stream-json\n"), listed(geminiWorker), listed("/usr/bin/vim /Users/x/.gemini/antigravity-cli/cli.log\n"), listed("/usr/bin/vim myantigravitynotes\n")], [true, true, false, false])
   const child = fakeChild()
   const directory = join(root, "gemini-launch")
   mkdirSync(directory, { recursive: true })

@@ -58,7 +58,7 @@ function CalendarJumpQuestion({ currentMonth, todayKey, onToday, onMonth, onDate
     else setUnresolved(true)
   }
   return <div data-testid="calendar-jump-question" className="flex flex-col gap-6">
-    <div data-option-group="" className="grid grid-cols-2 gap-3">
+    <div data-option-group="" className="grid grid-cols-1 lg:grid-cols-2 gap-3">
       <OptionCard label={t('dates.today')} onSelect={onToday} />
       <OptionCard label={t('calendar.monthPickerLastMonth')} onSelect={() => onMonth(lastMonth.getMonth(), lastMonth.getFullYear())} />
     </div>

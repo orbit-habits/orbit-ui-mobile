@@ -14,7 +14,7 @@ export const cases = () => {
   same("lib/worker.mjs: auto memory is off and the output style is the default", [settings.autoMemoryEnabled, settings.outputStyle], [false, "default"])
   const ownerSkillsOff = Object.fromEntries(WORKER_SKILLS_OFF.map((name) => [name, "off"]))
   same("lib/worker.mjs: every skill is off except humanizer, and the skills a worker never uses are off by name", settings.skillOverrides, { brain: "off", pdf: "off", ...ownerSkillsOff })
-  T("lib/worker.mjs: no owner skill loads in a worker", ["driver", "questions", "sleep", "morning", "over-limit"].every((name) => settings.skillOverrides[name] === "off"))
+  T("lib/worker.mjs: no owner skill loads in a worker", ["driver", "questions", "morning", "over-limit"].every((name) => settings.skillOverrides[name] === "off"))
   T("lib/worker.mjs: a skill that a worker uses is not turned off by name", !WORKER_SKILLS_OFF.some((name) => ["humanizer", "second-opinion"].includes(name)))
   same("lib/worker.mjs: the deny list is the one the order names", settings.permissions.deny, [
     "Edit(**/.github/migration-contracts.json)", "Write(**/.github/migration-contracts.json)", "Edit(**/.github/migration-locks.json)", "Write(**/.github/migration-locks.json)",

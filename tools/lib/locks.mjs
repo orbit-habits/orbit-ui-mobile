@@ -1,0 +1,200 @@
+/**
+ * The locked paths of the merge bar. A pull request that changes a `design-system` path merges only when its ticket carries the
+ * owner's label. A pull request that changes a `gate` path merges only with the `gate` seal from the independent driver review
+ * pass (or the owner when a safety rule gets weaker).
+ * Pure: the caller passes the changed files, and the text of a JSON file at base and at head.
+ *
+ * `design-system`: the design rules and the checks that enforce them. `gate`: the code of the driver and its checks.
+ */
+import { posix } from "node:path"
+
+export const DESIGN_LABEL = "design-system"
+export const GATE_LABEL = "gate"
+
+const LINT_ENTRY = "tools/lint-changed.mjs"
+const ROW_GEOMETRY_TEST = "apps/mobile/__tests__/components/ui/row-geometry.test.tsx"
+const DRIVER_ENTRY = "tools/drive.mjs"
+const FIT_SPEC_PATTERN = "data-fit=[\"']?label"
+
+const DESIGN_EXACT = new Set(["tools/lint-changed.mjs", "apps/mobile/__tests__/components/ui/row-geometry.test.tsx", "apps/web/e2e/layout/text-overflow-geometry.ts", ".github/workflows/test.yml", ".github/scripts/plan-test-jobs.mjs", ".github/scripts/changed-paths.sh"])
+const DESIGN_PATTERN = /^eslint-rules\/|(?:^|\/)eslint\.config\.[^/]+$/
+
+/** The `tools/lib` files that `tools/drive.mjs` imports on main, and the lock file itself. */
+const DRIVER_LIBRARIES = ["accounts", "bounded-process", "codex-runner", "config", "driver-health", "driver-pin", "driver-review", "escape-regex", "gate-commands", "gemini-runner", "git-worktrees", "github-auth", "github-read", "github", "hq-record", "locks", "notice-text", "order", "owner-steps", "release-train", "stage-budgets", "worker-gate-hook", "worker"]
+const GATE_EXACT = new Set(["tools/drive.mjs", ...DRIVER_LIBRARIES.map((name) => `tools/lib/${name}.mjs`), ".claude/orchestrator.json", ".github/scripts/check-pr-metadata.mjs", ".github/scripts/check-pr-metadata.test.mjs", ".github/workflows/pr-metadata.yml"])
+/** The support helpers of the tools cases start with an underscore. */
+const GATE_PATTERN = /^tools\/__tests__\/_[^/]+\.mjs$/
+
+const EXTENSIONS = [".mjs", ".cjs", ".js", ".ts", ".tsx", ".jsx", "/index.ts", "/index.tsx", "/index.js", "/index.mjs"]
+const HAS_EXTENSION = /\.(?:[cm]?[jt]sx?|sh)$/
+const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(?\s*)["']((?:\.{1,2}|@)\/[^"'\n]+)["']|new URL\(\s*["'](\.{1,2}\/[^"'\n]+)["']\s*,\s*import\.meta\.url\b/g
+const APP_ROOT = /^apps\/[^/]+\//
+const SCRIPT_NAME = /["'`](?:tools\/)?([\w.-]+\.(?:mjs|cjs|js|sh))["'`]/g
+
+/** The test cases of a file of the graph: a tools case module, a `.github/scripts` test, or the Vitest file of an app script. */
+const testsOf = (path) => {
+  const toolsFile = /^tools\/(?:lib\/)?([^/]+)\.[cm]?[jt]s$/.exec(path)
+  if (toolsFile) return [`tools/__tests__/${toolsFile[1]}.mjs`]
+  if (/^\.github\/scripts\/[^/]+\.[cm]?js$/.test(path) && !/\.test\.[cm]?js$/.test(path)) return [path.replace(/\.[cm]?js$/, ".test.mjs")]
+  const appScript = /^apps\/([^/]+)\/scripts\/([^/]+)\.[cm]?[jt]sx?$/.exec(path)
+  return appScript ? [`apps/${appScript[1]}/__tests__/scripts/${appScript[2]}.test.ts`] : []
+}
+
+export const withoutComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:\\"'`])\/\/.*$/gm, "$1")
+
+export const balancedSlice = (text, start, stopAtComma = false) => {
+  let at = start, depth = 1, quote = null
+  for (; at < text.length; at += 1) {
+    const char = text[at]
+    if (quote !== null) { if (char === "\\") at += 1; else if (char === quote) quote = null }
+    else if (char === "\"" || char === "'" || char === "`") quote = char
+    else if (char === "(" || char === "[" || char === "{") depth += 1
+    else if (char === ")" || char === "]" || char === "}") { if (--depth === 0) break }
+    else if (char === "," && depth === 1 && stopAtComma) break
+  }
+  return text.slice(start, at).trim()
+}
+
+const topQuotedSegments = (inner) => {
+  const segments = []
+  for (let at = 0, depth = 1; at < inner.length; at += 1) {
+    const char = inner[at]
+    if (char === "\"" || char === "'") {
+      let end = at + 1
+      while (end < inner.length && inner[end] !== char) end += inner[end] === "\\" ? 2 : 1
+      if (depth === 1) segments.push(inner.slice(at + 1, end))
+      at = end
+    } else if (char === "(" || char === "[" || char === "{") depth += 1
+    else if (char === ")" || char === "]" || char === "}") depth -= 1
+  }
+  return segments
+}
+
+const referencesOf = (path, source) => {
+  const text = withoutComments(source)
+  const root = path.match(APP_ROOT)?.[0]
+  const found = []
+  for (const match of text.matchAll(SPECIFIER)) {
+    const specifier = match[1] ?? match[2]
+    if (!specifier.startsWith("@/") || root) {
+      found.push({ path: posix.normalize(specifier.startsWith("@/") ? posix.join(root, specifier.slice(2)) : posix.join(posix.dirname(path), specifier)), exact: false })
+    }
+  }
+  for (const match of text.matchAll(SCRIPT_NAME)) {
+    for (const folder of ["tools", "tools/lib", posix.dirname(path)]) found.push({ path: posix.join(folder, match[1]), exact: true })
+  }
+  for (const match of text.matchAll(/([([,])\s*process\.execPath\s*,/g)) {
+    const argSlice = balancedSlice(text, match.index + match[0].length, match[1] === "(")
+    for (const joinMatch of argSlice.matchAll(/\bjoin\s*\(/g)) {
+      const segments = topQuotedSegments(balancedSlice(argSlice, joinMatch.index + joinMatch[0].length))
+      if (segments.length === 0) continue
+      const joined = posix.join(...segments)
+      for (const folder of ["", "tools", "tools/lib", posix.dirname(path)]) {
+        const candidate = posix.normalize(folder ? posix.join(folder, joined) : joined)
+        if (!candidate.startsWith("..") && HAS_EXTENSION.test(candidate)) found.push({ path: candidate, exact: true })
+      }
+    }
+  }
+  return found
+}
+
+const memoRead = (read) => {
+  const cache = new Map()
+  return (path) => (cache.has(path) || cache.set(path, Promise.resolve().then(() => read(path)).catch(() => null)), cache.get(path))
+}
+
+/** The files that `entries` import or start by path, limited to paths where `within` is true. */
+export const importGraph = async (entries, read, { within = () => true } = {}) => {
+  const get = memoRead(read)
+  const seen = new Set()
+  const queue = [...entries]
+  while (queue.length > 0) {
+    const path = queue.shift()
+    if (!within(path) || seen.has(path)) continue
+    const text = await get(path)
+    if (text === null) continue
+    seen.add(path)
+    for (const reference of referencesOf(path, text)) {
+      for (const extension of reference.exact || HAS_EXTENSION.test(reference.path) ? [""] : EXTENSIONS) {
+        const candidate = `${reference.path}${extension}`
+        if (!within(candidate)) continue
+        if (seen.has(candidate)) break
+        if ((await get(candidate)) !== null) { queue.push(candidate); break }
+      }
+    }
+  }
+  return [...seen].sort()
+}
+
+/** The `design` and `gate` path sets read from the files of `origin/main`. A failed read gives empty sets. */
+export const lockSetsOf = async ({ read, grep }) => {
+  const get = memoRead(read)
+  const matched = await Promise.resolve().then(() => grep(FIT_SPEC_PATTERN)).catch(() => [])
+  const specs = matched.filter((path) => path.startsWith("apps/web/") && /\.(?:spec|test)\.[cm]?[jt]sx?$/.test(path))
+  const design = [...await importGraph([LINT_ENTRY], get), ...await importGraph([ROW_GEOMETRY_TEST], get, { within: (path) => path.startsWith("apps/mobile/__tests__/") }), ...specs]
+  const graph = await importGraph([DRIVER_ENTRY], get, { within: (path) => path !== LINT_ENTRY })
+  return { design: [...new Set(design)].sort(), gate: [...new Set([...graph, ...graph.flatMap(testsOf)])].sort() }
+}
+
+/**
+ * The changed files that each owner label covers, as `{ "design-system": [...], gate: [...] }`. A label with no file is absent.
+ * `files`: the paths of `git diff --name-only --no-renames`. `sets`: `{ design, gate, changedJson }`, paths that add to the fixed lists.
+ * `changedJson` lists the changed JSON files whose locked value differs (`jsonLockChanged`).
+ */
+export const lockedPathsOf = (files, sets = {}) => {
+  const design = new Set([...DESIGN_EXACT, ...(sets.design ?? []), ...(sets.changedJson ?? [])])
+  const gate = new Set([...GATE_EXACT, ...(sets.gate ?? [])])
+  const covered = {
+    [DESIGN_LABEL]: files.filter((file) => design.has(file) || DESIGN_PATTERN.test(file)),
+    [GATE_LABEL]: files.filter((file) => gate.has(file) || GATE_PATTERN.test(file)),
+  }
+  return Object.fromEntries(Object.entries(covered).filter(([, paths]) => paths.length > 0))
+}
+
+/**
+ * The kind of a locked path: `rule` (a lint rule), `lint` (the lint of the changed files and the tools that it imports), `ci` (a workflow or a CI script),
+ * `config` (an ESLint config, a `package.json` or a `tsconfig*.json`), else `check` (a geometry test, a layout spec or the support code of one).
+ * The owner's label opens the kinds that a `## Permanent fix` names. A path of a kind that the section does not name widens that label.
+ */
+export const lockKindOf = (path) => {
+  if (path.startsWith("eslint-rules/")) return "rule"
+  if (path.startsWith(".github/")) return "ci"
+  if (/(?:^|\/)(?:eslint\.config\.[^/]+|package\.json|tsconfig[^/]*\.json)$/.test(path)) return "config"
+  if (path.startsWith("tools/")) return "lint"
+  return "check"
+}
+
+/** True for the JSON files that the lock reads: a `package.json` and a `tsconfig*.json` of any directory. */
+export const isLockedJsonName = (path) => /(?:^|\/)(?:package|tsconfig[^/]*)\.json$/.test(path)
+
+/** The text of a JSON file with comments and trailing commas, as a value, or `undefined` when it does not parse. */
+export const parseJsonc = (text) => {
+  let clean = ""
+  for (let at = 0; at < text.length; at += 1) {
+    const char = text[at]
+    if (char === "\"") {
+      let end = at + 1
+      while (end < text.length && text[end] !== "\"") end += text[end] === "\\" ? 2 : 1
+      clean += text.slice(at, end + 1)
+      at = end
+    } else if (char === "/" && text[at + 1] === "/") {
+      while (at < text.length && text[at] !== "\n") at += 1
+      clean += "\n"
+    } else if (char === "/" && text[at + 1] === "*") {
+      at = text.indexOf("*/", at + 2)
+      if (at < 0) return undefined
+      at += 1
+    } else clean += char
+  }
+  try { return JSON.parse(clean.replace(/,(\s*[}\]])/g, "$1")) } catch { return undefined }
+}
+
+/** The value that the lock reads from a JSON file: the `scripts.lint` of a package, or the `include` and `exclude` of a tsconfig. */
+const lockedValueOf = (path, text) => {
+  const value = text === null ? {} : parseJsonc(text)
+  if (value === undefined) return { unreadable: text }
+  return posix.basename(path) === "package.json" ? { lint: value?.scripts?.lint } : { include: value?.include, exclude: value?.exclude }
+}
+
+/** True when the `scripts.lint` of a `package.json` or the `include` or `exclude` of a `tsconfig*.json` differs between base and head. A text of `null` is a missing file. A file that does not parse counts as a change when its text differs. */
+export const jsonLockChanged = (path, base, head) => JSON.stringify(lockedValueOf(path, base)) !== JSON.stringify(lockedValueOf(path, head))

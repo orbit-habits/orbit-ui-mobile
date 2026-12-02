@@ -186,11 +186,11 @@ private struct OrbitWidgetCard: View {
       ForEach(0..<rowCount, id: \.self) { index in
         HStack(spacing: 10) {
           Circle().fill(color("surface")).frame(width: 20, height: 20)
-          RoundedRectangle(cornerRadius: 6).fill(color("surface")).frame(width: widths[index], height: 12)
-          Spacer(minLength: 0)
+          // A bar takes its own width or the room left in the row, so the small family keeps the 12 point insets.
+          RoundedRectangle(cornerRadius: 6).fill(color("surface")).frame(maxWidth: widths[index], minHeight: 12, maxHeight: 12)
         }
         .padding(.horizontal, 12)
-        .frame(height: 48)
+        .frame(maxWidth: .infinity, minHeight: 48, maxHeight: 48, alignment: .leading)
       }
     }
     .accessibilityElement(children: .ignore)

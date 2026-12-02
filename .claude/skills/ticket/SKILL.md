@@ -80,9 +80,15 @@ For a defect, run a red-capable command at least once before the ticket exists, 
 - Exactly one of `repo:ui`, `repo:api` or `repo:landing`.
 - Exactly one type: `Bug`, `Feature` or `Improvement`.
 - A ui ticket carries `parity:yes` or `parity:no`, with its reason in the body.
-- `owner-work` when the owner's own session must run the ticket: Chrome, the Keychain, the release tools or the owner's hands.
+- `owner-work` when the owner's own Claude session must run the ticket: Chrome, the Keychain or the release tools. It never means his hands.
 - `deploy-first:<environment>/<task>` on a blocker whose deployment a later ticket needs.
 - `needs:owner` when a store or production check must pass first.
+
+## Owner steps
+
+A ticket gives the owner only the steps in the `allowed` list of `~/Developer/brain/factory/owner-steps.json`. Write every other step as the step of a robot: the worker of the driver, or the owner session through the `owner-work` label. Name who does it and what it does.
+
+Before you write a body, a part or a comment, run `node tools/check-owner-steps.mjs --file <file>`. It exits 1 and names each step outside the list. `create-ticket.mjs` and `update-ticket.mjs` run the same check and refuse the write.
 
 ## Split, name and link
 
@@ -105,9 +111,12 @@ Write the work of a large ticket as numbered comments. The first line of each is
 
 Each part names its files, its cascade edits and its checks. Add a `Paths:` line when the part can run beside other parts. Add `Kind: find` for a read-only find part.
 
+Each build part ships one pull request. Never write a part for a step of the owner or of his own Claude session. The last part puts that step on its Remaining line as an `owner:` or `owner-work:` item.
+
 ## Commands
 
 - Create: `node tools/create-ticket.mjs --title "<t>" --body-file <file> --label "<label>" [--label ...] [--blocked-by "#<N>"]`
+- The `launch` label puts a ticket in the launch pack. Add `--label launch --stops-use` only when the ticket stops a person from using the app. For any other ticket, add no `launch` label.
 - Add a part: `gh issue comment <N> --repo thomasluizon/orbit-tickets --body-file <file>`
 - Fix a body: `gh issue edit <N> --repo thomasluizon/orbit-tickets --body-file <file>`
 
@@ -145,7 +154,7 @@ Do these steps for each item. A pull request belongs to the ticket that its `Tra
    - Create new tickets with `node tools/create-ticket.mjs` and `--blocked-by`. Then close the old ticket: `gh issue close <number> --repo thomasluizon/orbit-tickets --comment "<the numbers of the new tickets>"`.
 5. Close each open pull request of a plan that you replace. The park already closed the pull requests that its `parked` comment lists: `gh pr close <number> --repo <repository> --comment "<reason>"`. The driver builds the new plan on a new branch from `main`.
 6. For a parked pull request with no open ticket, close it, add its `Tracks` line, or create the ticket that it needs.
-7. Add `needs:owner` only for a step that needs the owner's hands, as section 6 of `.claude/skills/questions/SKILL.md` lists them. Write one comment that starts with `<!-- orbit-drive:needs-owner -->`. Name that step, where the owner does it, and what it unblocks. A pull request with no open ticket gets the comment and no label.
+7. Add `needs:owner` only for a step in the `allowed` list of `~/Developer/brain/factory/owner-steps.json`. Write one comment that starts with `<!-- orbit-drive:needs-owner -->`. Name that step, where the owner does it, and what it unblocks. A pull request with no open ticket gets the comment and no label.
 8. Remove `parked` last, because the driver can start the new plan at once. First run `gh pr edit <number> --repo <repository> --remove-label parked` for each pull request. Then run `gh issue edit <number> --repo thomasluizon/orbit-tickets --remove-label parked`.
 
 End with one line for each item: what changed.

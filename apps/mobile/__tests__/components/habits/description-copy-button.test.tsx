@@ -52,10 +52,9 @@ describe('description copy action', () => {
   it.each([false, true])('presses through MotionPressable on the shared press timing (reduced motion %s)', async (reducedMotion) => {
     motionState.reduced = reducedMotion
     await mount()
-    const transition = reducedMotion ? 'none' : 'transform 150ms cubic-bezier(0.16,1,0.3,1)'
-    expect(paint(false)).toMatchObject({ transform: [{ scale: 1 }], transition })
+    expect(paint(false)).toMatchObject({ transform: [{ scale: 1 }] })
     await act(() => { (button().props.onPressIn as (() => void) | undefined)?.() })
-    expect(paint(true)).toMatchObject({ backgroundColor: createTokensV2('purple', 'dark').bgElevHover, transform: [{ scale: reducedMotion ? 1 : 0.96 }], transition })
+    expect(paint(true)).toMatchObject({ backgroundColor: createTokensV2('purple', 'dark').bgElevHover, transform: [{ scale: reducedMotion ? 1 : 0.96 }] })
     await act(() => { (button().props.onPressOut as (() => void) | undefined)?.() })
     expect(paint(false)).toMatchObject({ backgroundColor: createTokensV2('purple', 'dark').bgElev, transform: [{ scale: 1 }] })
   })

@@ -22,6 +22,7 @@ on:
       - '!apps/mobile/modules/**/*.md'
       - 'apps/mobile/scripts/fix-hoisting.js'
       - 'apps/mobile/__tests__/lib/ios-widget-native.test.ts'
+      - 'apps/mobile/__tests__/lib/ios-widget-render.test.ts'
       - 'apps/mobile/__tests__/support/ios-widget-*.swift'
       - '.github/workflows/ios-build.yml'
   pull_request:
@@ -41,6 +42,7 @@ on:
       - '!apps/mobile/modules/**/*.md'
       - 'apps/mobile/scripts/fix-hoisting.js'
       - 'apps/mobile/__tests__/lib/ios-widget-native.test.ts'
+      - 'apps/mobile/__tests__/lib/ios-widget-render.test.ts'
       - 'apps/mobile/__tests__/support/ios-widget-*.swift'
       - '.github/workflows/ios-build.yml'
   workflow_dispatch:
@@ -68,7 +70,7 @@ jobs:
       # workflow. A pass recorded for the same native inputs skips the macOS compile.
       - name: Hash the native inputs
         id: key
-        run: echo "value=ios-compile-pass-v1-${{ hashFiles('package.json', 'package-lock.json', 'apps/mobile/package.json', 'apps/mobile/app.json', 'apps/mobile/app.config.js', 'apps/mobile/babel.config.js', 'apps/mobile/metro.config.js', 'apps/mobile/assets/**', 'apps/mobile/locales/**', 'apps/mobile/plugins/**', 'apps/mobile/modules/**', 'apps/mobile/scripts/fix-hoisting.js', 'apps/mobile/__tests__/lib/ios-widget-native.test.ts', 'apps/mobile/__tests__/support/ios-widget-*.swift', '.github/workflows/ios-build.yml') }}" >> "$GITHUB_OUTPUT"
+        run: echo "value=ios-compile-pass-v1-${{ hashFiles('package.json', 'package-lock.json', 'apps/mobile/package.json', 'apps/mobile/app.json', 'apps/mobile/app.config.js', 'apps/mobile/babel.config.js', 'apps/mobile/metro.config.js', 'apps/mobile/assets/**', 'apps/mobile/locales/**', 'apps/mobile/plugins/**', 'apps/mobile/modules/**', 'apps/mobile/scripts/fix-hoisting.js', 'apps/mobile/__tests__/lib/ios-widget-native.test.ts', 'apps/mobile/__tests__/lib/ios-widget-render.test.ts', 'apps/mobile/__tests__/support/ios-widget-*.swift', '.github/workflows/ios-build.yml') }}" >> "$GITHUB_OUTPUT"
       - name: Look up a pass for these native inputs
         id: pass
         uses: actions/cache/restore@v6
@@ -131,7 +133,7 @@ jobs:
         run: echo "COMPILER_CACHE_USED_SINCE=$(date +%s)" >> "$GITHUB_ENV"
       - name: Test the compiled widget state and session adapter
         working-directory: apps/mobile
-        run: ../../node_modules/.bin/vitest run __tests__/lib/ios-widget-native.test.ts
+        run: ../../node_modules/.bin/vitest run __tests__/lib/ios-widget-native.test.ts __tests__/lib/ios-widget-render.test.ts
       - name: Generate the iOS project and install pods
         working-directory: apps/mobile
         run: ../../node_modules/.bin/expo prebuild --platform ios

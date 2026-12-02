@@ -1,4 +1,4 @@
-import type { Context, ReactElement } from 'react'
+import { Profiler, type Context, type ReactElement } from 'react'
 import { AccessibilityInfo, AppState, View } from 'react-native'
 import { ORBIT_MASCOT_FACES, ORBIT_MASCOT_VIEW_BOX, ORBIT_SMALL_FACES, orbitMascotFrame, orbitOutlineCutout } from '@orbit/shared/contracts/brand'
 import { mascotMotion } from '@orbit/shared/theme'
@@ -47,9 +47,17 @@ function setReducedMotion(enabled: boolean) {
   TestRenderer.act(() => { for (const listener of [...reduceMotionListeners]) listener(enabled) })
 }
 
+function drawn(node: TestNode): Readonly<Record<string, unknown>> {
+  return { ...node.props, ...(node.props.animatedProps as object | undefined) }
+}
+
 function eyeScaleOf(tree: TestTree) {
-  const eye = tree.root.findAll((node) => typeof node.type === 'string' && typeof node.props.transform === 'string' && String(node.props.transform).startsWith('matrix('))[0]
-  return Number(/^matrix\(1 0 0 ([\d.]+) /.exec(String(eye?.props.transform))?.[1])
+  const eye = tree.root.findAll((node) => typeof node.type === 'string' && node.props.d !== undefined && Array.isArray(drawn(node).matrix))[0]
+  return Number((eye && (drawn(eye).matrix as number[])[3]) ?? Number.NaN)
+}
+
+function animatedNodes(tree: TestTree) {
+  return tree.root.findAll((node) => typeof node.type === 'string' && node.props.animatedProps !== undefined)
 }
 
 const mounted: TestTree[] = []
@@ -73,9 +81,18 @@ function loopsByState(tree: TestTree) {
   return Object.fromEntries(mascots(tree).map((node) => [node.props['data-orbit-state'], node.props['data-orbit-loop']]))
 }
 
+function moonIn(root: TestNode) {
+  const moon = root.findAll((node) => typeof node.type === 'string' && node.props.fill === moonFill && node.props.cx !== undefined)[0]
+  const props = moon ? drawn(moon) : {}
+  return `${String(props.cx)},${String(props.cy)}`
+}
+
 function moonOf(tree: TestTree) {
-  const moon = tree.root.findAll((node) => typeof node.type === 'string' && node.props.fill === moonFill && node.props.cx !== undefined)[0]
-  return `${String(moon?.props.cx)},${String(moon?.props.cy)}`
+  return moonIn(tree.root)
+}
+
+function moonsOf(tree: TestTree) {
+  return mascots(tree).map(moonIn)
 }
 
 function moonJump(from: string, to: string) {
@@ -127,6 +144,25 @@ afterEach(() => {
 })
 
 describe('Orbit idle loop on Android', () => {
+  it('animates the eyes through the native matrix, never an SVG transform string that Reanimated parses', () => {
+    const tree = render(<OrbitMascot size={96} />)
+    const matrices = new Set<string>()
+    for (let step = 0; step < 100; step += 1) {
+      advance(48)
+      for (const node of animatedNodes(tree)) {
+        const props = node.props.animatedProps as Readonly<Record<string, unknown>>
+        expect(props, 'an animated prop never carries a transform string').not.toHaveProperty('transform')
+        expect(node.props.transform ?? '', 'the rest transform keeps the SVG syntax of main, which react-native-svg parses').toBeTypeOf('string')
+        if (props.matrix === undefined) continue
+        expect(props.matrix).toHaveLength(6)
+        expect((props.matrix as number[]).every(Number.isFinite)).toBe(true)
+        matrices.add(JSON.stringify(props.matrix))
+      }
+    }
+    expect(matrices.size).toBeGreaterThan(1)
+    tree.unmount()
+  })
+
   it('draws at most one frame in 33ms and moves the moon', () => {
     const tree = render(<OrbitMascot size={96} />)
     expect(loops(tree)).toEqual(['running'])
@@ -352,6 +388,21 @@ describe('Orbit idle loop on Android', () => {
     tree.unmount()
   })
 
+  it('renders a running Orbit 0 times in a second of animation frames at 120 Hz, and still moves the pose', () => {
+    vi.stubGlobal('requestAnimationFrame', (callback: (timestamp: number) => void) => setTimeout(() => callback(performance.now()), 8))
+    vi.stubGlobal('cancelAnimationFrame', (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle))
+    const renders = vi.fn()
+    const tree = render(<Profiler id="orbit" onRender={renders}><OrbitMascot size={96} /></Profiler>)
+    expect(loops(tree)).toEqual(['running'])
+    const rest = moonOf(tree)
+    renders.mockClear()
+    for (let frame = 0; frame < 125; frame += 1) advance(8)
+    expect(renders).not.toHaveBeenCalled()
+    expect(moonOf(tree)).not.toBe(rest)
+    TestRenderer.act(() => { tree.unmount() })
+    vi.unstubAllGlobals()
+  })
+
   it('cancels its frame when it unmounts', () => {
     const tree = render(<OrbitMascot size={96} />)
     advance(100)
@@ -469,9 +520,20 @@ describe('Hoje Orbit line with the conversation entry on Android', () => {
     const tree = render(hoje())
     expect([...pair(tree), loopsByState(tree).feliz]).toEqual(['running', 'running', 'still'])
     advance(480)
-    const moons = tree.root.findAll((node) => typeof node.type === 'string' && node.props.fill === moonFill && node.props.cx !== undefined)
-      .map((moon) => `${String(moon.props.cx)},${String(moon.props.cy)}`)
+    const moons = moonsOf(tree)
     expect(moons[0]).toBe(moons[2])
+    expect(moons[0]).not.toBe(moonOf(render(<OrbitMascot size={48} still />)))
+  })
+
+  it('renders neither the summary Orbit nor the entry while both run, and keeps one pose', () => {
+    const renders = vi.fn()
+    const tree = render(<Profiler id="hoje" onRender={renders}><View><TodayAstraLine text="Two habits left today." destination="Opens the conversation" onPress={() => {}} /><AstraButton /></View></Profiler>)
+    expect(pair(tree)).toEqual(['running', 'running'])
+    renders.mockClear()
+    for (let frame = 0; frame < 62; frame += 1) advance(16)
+    expect(renders).not.toHaveBeenCalled()
+    const moons = moonsOf(tree)
+    expect(moons[0]).toBe(moons[1])
     expect(moons[0]).not.toBe(moonOf(render(<OrbitMascot size={48} still />)))
   })
 
@@ -506,8 +568,7 @@ describe('Hoje Orbit line with the conversation entry on Android', () => {
     advance(250)
     expect(pair(tree)).toEqual(['running', 'running'])
     advance(96)
-    const moons = tree.root.findAll((node) => typeof node.type === 'string' && node.props.fill === moonFill && node.props.cx !== undefined)
-      .map((moon) => `${String(moon.props.cx)},${String(moon.props.cy)}`)
+    const moons = moonsOf(tree)
     expect(moons[0]).toBe(moons[1])
   })
 
@@ -536,5 +597,82 @@ describe('Orbit ring outline on Android', () => {
     expect(canvasPaints).toHaveLength(4)
     expect(canvasPaints.every((node) => eyes.has(String(node.props.d)))).toBe(true)
     tree.unmount()
+  })
+})
+
+describe('Orbit ring turn on Android', () => {
+  function ringFrontOf(tree: TestTree) {
+    const paths = tree.root.findAll((node) => node.type === 'Path' && node.props.fill === 'currentColor' && node.props.animatedProps !== undefined)
+    return String(drawn(paths[1]!).d)
+  }
+
+  function eyeWidenOf(tree: TestTree) {
+    const group = tree.root.findAll((node) => node.type === 'G' && node.props.animatedProps !== undefined)[0]
+    return Number((group && (drawn(group).matrix as number[])[0]) ?? Number.NaN)
+  }
+
+  it('turns the ring from the frame clock, so a frame stamp behind performance.now still shows the turn', () => {
+    const frameClockOffset = 5000
+    vi.stubGlobal('requestAnimationFrame', (callback: (timestamp: number) => void) => setTimeout(() => callback(performance.now() - frameClockOffset), 16))
+    vi.stubGlobal('cancelAnimationFrame', (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle))
+    const tree = render(<OrbitMascot size={96} turnKey={0} />)
+    expect(eyeWidenOf(tree)).toBe(1)
+    TestRenderer.act(() => tree.update(<OrbitMascot size={96} turnKey={1} />))
+    advance(mascotMotion.ringTurn / 2)
+    expect(eyeWidenOf(tree)).toBeGreaterThan(1.1)
+    advance(mascotMotion.ringTurn)
+    expect(eyeWidenOf(tree)).toBe(1)
+    TestRenderer.act(() => { tree.unmount() })
+    vi.unstubAllGlobals()
+  })
+
+  it('finishes the full turn on the frame clock when a busy thread delays the first frame', () => {
+    let stall = 0
+    vi.stubGlobal('requestAnimationFrame', (callback: (timestamp: number) => void) => {
+      const delay = stall || 16
+      stall = 0
+      return setTimeout(() => callback(performance.now()), delay)
+    })
+    vi.stubGlobal('cancelAnimationFrame', (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle))
+    const tree = render(<OrbitMascot size={96} turnKey={0} />)
+    stall = 300
+    TestRenderer.act(() => tree.update(<OrbitMascot size={96} turnKey={1} />))
+    advance(880)
+    expect(eyeWidenOf(tree)).toBeGreaterThan(1.1)
+    advance(40)
+    expect(eyeWidenOf(tree)).toBeGreaterThan(1.1)
+    advance(300)
+    expect(eyeWidenOf(tree)).toBe(1)
+    TestRenderer.act(() => { tree.unmount() })
+    vi.unstubAllGlobals()
+  })
+
+  it('renders a turning Orbit 0 times per frame at 120 Hz, retargets mid-turn and settles under reduced motion', () => {
+    vi.stubGlobal('requestAnimationFrame', (callback: (timestamp: number) => void) => setTimeout(() => callback(performance.now()), 8))
+    vi.stubGlobal('cancelAnimationFrame', (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle))
+    const renders = vi.fn()
+    const tree = render(<Profiler id="turn" onRender={renders}><OrbitMascot size={96} turnKey={0} /></Profiler>)
+    const restRing = ringFrontOf(tree)
+    TestRenderer.act(() => tree.update(<Profiler id="turn" onRender={renders}><OrbitMascot size={96} turnKey={1} /></Profiler>))
+    renders.mockClear()
+    for (let frame = 0; frame < 56; frame += 1) advance(8)
+    expect(renders).not.toHaveBeenCalled()
+    expect(ringFrontOf(tree)).not.toBe(restRing)
+    expect(eyeWidenOf(tree)).toBeGreaterThan(1.1)
+    TestRenderer.act(() => tree.update(<Profiler id="turn" onRender={renders}><OrbitMascot size={96} turnKey={2} /></Profiler>))
+    renders.mockClear()
+    for (let frame = 0; frame < 80; frame += 1) advance(8)
+    expect(renders).not.toHaveBeenCalled()
+    expect(eyeWidenOf(tree)).toBeGreaterThan(1.05)
+    for (let frame = 0; frame < 45; frame += 1) advance(8)
+    expect(renders).not.toHaveBeenCalled()
+    expect(eyeWidenOf(tree)).toBe(1)
+    setReducedMotion(true)
+    TestRenderer.act(() => tree.update(<Profiler id="turn" onRender={renders}><OrbitMascot size={96} turnKey={3} /></Profiler>))
+    advance(mascotMotion.ringTurn / 2)
+    expect(ringFrontOf(tree)).toBe(restRing)
+    expect(eyeWidenOf(tree)).toBe(1)
+    TestRenderer.act(() => { tree.unmount() })
+    vi.unstubAllGlobals()
   })
 })

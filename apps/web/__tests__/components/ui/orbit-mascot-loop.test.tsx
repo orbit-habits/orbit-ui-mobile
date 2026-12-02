@@ -1,4 +1,5 @@
 import { act, render } from '@testing-library/react'
+import { Profiler } from 'react'
 import { ORBIT_MASCOT_VIEW_BOX, ORBIT_SMALL_FACES, orbitMascotFrame, orbitOutlineCutout } from '@orbit/shared/contracts/brand'
 import { mascotMotion } from '@orbit/shared/theme'
 import { setOrbitMotionEnabled } from '@orbit/shared/utils'
@@ -245,6 +246,20 @@ describe('Orbit idle loop on web', () => {
     expect(loopOf(container)).toBe('still')
   })
 
+  it('renders a running Orbit 0 times in a second of animation frames at 120 Hz, and still moves the pose', () => {
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => window.setTimeout(() => callback(performance.now()), 8))
+    vi.stubGlobal('cancelAnimationFrame', (handle: number) => window.clearTimeout(handle))
+    const renders = vi.fn()
+    const { container, unmount } = render(<Profiler id="orbit" onRender={renders}><OrbitMascot size={96} /></Profiler>)
+    expect(loopOf(container)).toBe('running')
+    const rest = moonOf(container)
+    renders.mockClear()
+    for (let frame = 0; frame < 125; frame += 1) act(() => { vi.advanceTimersByTime(8) })
+    expect(renders).not.toHaveBeenCalled()
+    expect(moonOf(container)).not.toBe(rest)
+    unmount()
+  })
+
   it('cancels its frame when it unmounts', () => {
     const cancel = vi.spyOn(globalThis, 'cancelAnimationFrame')
     const { unmount } = render(<OrbitMascot size={96} />)
@@ -309,6 +324,17 @@ describe('Hoje Orbit line with the conversation entry on web', () => {
     expect(summaryMoon).toBe(entryMoon)
   })
 
+  it('renders neither the summary Orbit nor the entry while both run, and keeps one pose', () => {
+    const renders = vi.fn()
+    const { container } = render(<Profiler id="hoje" onRender={renders}>{hoje()}</Profiler>)
+    expect([summaryLoop(container), entryLoop(container)]).toEqual(['running', 'running'])
+    renders.mockClear()
+    for (let frame = 0; frame < 62; frame += 1) act(() => { vi.advanceTimersByTime(16) })
+    expect(renders).not.toHaveBeenCalled()
+    const [summaryMoon, , entryMoon] = moonsOf(container)
+    expect(summaryMoon).toBe(entryMoon)
+  })
+
   it('stops the summary Orbit and the entry behind an overlay and in a background tab', () => {
     const { container, rerender } = render(hoje())
     rerender(hoje(true))
@@ -336,6 +362,14 @@ describe('Orbit ring outline on web', () => {
 })
 
 describe('Orbit ring turn on web', () => {
+  function ringFrontOf(container: HTMLElement) {
+    return container.querySelector('[data-part="ring-front"]')?.getAttribute('d')
+  }
+
+  function eyesTransformOf(container: HTMLElement) {
+    return container.querySelector('[data-part="eyes"]')?.getAttribute('transform')
+  }
+
   it('turns the ring from the frame clock, so a frame stamp behind performance.now still shows the turn', () => {
     const frameClockOffset = 5000
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => window.setTimeout(() => callback(performance.now() - frameClockOffset), 16))
@@ -347,5 +381,33 @@ describe('Orbit ring turn on web', () => {
     expect(container.querySelector('svg')?.getAttribute('data-orbit-turn')).toBe('turning')
     act(() => { vi.advanceTimersByTime(mascotMotion.ringTurn) })
     expect(container.querySelector('svg')?.getAttribute('data-orbit-turn')).toBe('rest')
+  })
+
+  it('renders a turning Orbit 0 times across 120 Hz frames, widens the eyes, retargets mid-turn and settles under reduced motion', () => {
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => window.setTimeout(() => callback(performance.now()), 8))
+    vi.stubGlobal('cancelAnimationFrame', (handle: number) => window.clearTimeout(handle))
+    const renders = vi.fn()
+    const { container, rerender, unmount } = render(<Profiler id="turn" onRender={renders}><OrbitMascot size={96} turnKey={0} /></Profiler>)
+    const restRing = ringFrontOf(container)
+    rerender(<Profiler id="turn" onRender={renders}><OrbitMascot size={96} turnKey={1} /></Profiler>)
+    renders.mockClear()
+    for (let frame = 0; frame < 56; frame += 1) act(() => { vi.advanceTimersByTime(8) })
+    expect(renders).not.toHaveBeenCalled()
+    expect(container.querySelector('svg')).toHaveAttribute('data-orbit-turn', 'turning')
+    expect(ringFrontOf(container)).not.toBe(restRing)
+    expect(eyesTransformOf(container)).toContain('scale(')
+    rerender(<Profiler id="turn" onRender={renders}><OrbitMascot size={96} turnKey={2} /></Profiler>)
+    renders.mockClear()
+    for (let frame = 0; frame < 80; frame += 1) act(() => { vi.advanceTimersByTime(8) })
+    expect(container.querySelector('svg')).toHaveAttribute('data-orbit-turn', 'turning')
+    for (let frame = 0; frame < 45; frame += 1) act(() => { vi.advanceTimersByTime(8) })
+    expect(renders).not.toHaveBeenCalled()
+    expect(container.querySelector('svg')).toHaveAttribute('data-orbit-turn', 'rest')
+    expect(eyesTransformOf(container)).toBe('translate(0 0)')
+    setReducedMotion(true)
+    rerender(<Profiler id="turn" onRender={renders}><OrbitMascot size={96} turnKey={3} /></Profiler>)
+    act(() => { vi.advanceTimersByTime(mascotMotion.ringTurn / 2) })
+    expect(container.querySelector('svg')).toHaveAttribute('data-orbit-turn', 'rest')
+    unmount()
   })
 })

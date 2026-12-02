@@ -46,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          api_commit=$(git ls-remote https://github.com/thomasluizon/orbit-api.git refs/heads/main | cut -f1)
+          api_commit=$(git ls-remote https://github.com/${{ github.repository_owner }}/orbit-api.git refs/heads/main | cut -f1)
           node packages/shared/scripts/generate-contract.mjs --candidate "$api_commit"
           branch=chore/contract-snapshot
           comparison=HEAD

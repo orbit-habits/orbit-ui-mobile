@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { load } from "js-yaml"
-import { BASH, T, check, configure, failureCount, stage, toolPath } from "./_harness.mjs"
+import { BASH, T, check, configure, failureCount, same, stage, toolPath } from "./_harness.mjs"
 import { planRelease, stagingServiceIds, productionServiceIds } from "../release-plan.mjs"
 
 const isDirect = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href
@@ -26,7 +26,12 @@ const STAGING_LANDING = "srv-dddddddddddddddddddd"
 const clone = (value) => structuredClone(value)
 
 /** `mainCommits` lists the UI `main` newest first. `pushRuns` gives the push runs of one workflow, newest first; by default each commit passed. */
-function clientFor({ ahead = [], diverged = [], imageApi = false, androidUploads = null, mainCommits = null, pushRuns = null } = {}) {
+const OWNER = "thomasluizon"
+const REPO_NAMES = { api: "orbit-api", ui: "orbit-ui-mobile", landing: "orbit-landing-page" }
+/** The slug port of a client: the owner that a checkout reads from its git remote. */
+const slugsOf = (owner) => (key) => `${owner}/${REPO_NAMES[key]}`
+
+function clientFor({ owner = OWNER, ahead = [], diverged = [], imageApi = false, androidUploads = null, mainCommits = null, pushRuns = null } = {}) {
   const calls = []
   const uiHead = mainCommits?.[0] ?? (ahead.includes("web") || ahead.includes("android") ? SECOND : FIRST)
   const commitOf = (sha) => ({ ...clone(fixture.commit), sha, commit: { ...clone(fixture.commit.commit), message: "Latest change\nBody" } })
@@ -88,7 +93,7 @@ function clientFor({ ahead = [], diverged = [], imageApi = false, androidUploads
     calls.push(url)
     return clone(url.endsWith("/health") && !url.endsWith("/api/health") ? renderFixture.apiHealth : renderFixture.health)
   }
-  return { read, readRender, readHealth, calls }
+  return { slug: slugsOf(owner), read, readRender, readHealth, calls }
 }
 
 export async function cases() {
@@ -125,6 +130,16 @@ export async function cases() {
       service.dispatchCommand === `gh workflow run release.yml --repo thomasluizon/${service.repo} --ref main -f environment=production -f branch='main' -f sha=${SECOND}`)
   }
 
+  const moved = clientFor({ owner: "acme", ahead: ["api", "web", "landing", "android"] })
+  const movedPlan = await planRelease(moved, "production", IDS)
+  T("release plan reads every GitHub path and pins every dispatch under the owner that the client slug gives",
+    moved.calls.filter((call) => call.startsWith("repos/")).every((call) => call.startsWith("repos/acme/")) &&
+    movedPlan.services.filter((service) => service.name !== "android").every((service) => service.dispatchCommand.includes(` --repo acme/${service.repo} `)),
+    JSON.stringify(moved.calls.filter((call) => call.startsWith("repos/") && !call.startsWith("repos/acme/"))))
+  const movedVariables = clientFor({ owner: "acme" })
+  productionServiceIds(movedVariables)
+  same("release plan reads the service variables from the repositories of the client owner", movedVariables.calls, ["repos/acme/orbit-api/actions/variables?per_page=100", "repos/acme/orbit-ui-mobile/actions/variables?per_page=100"])
+
   const first = await planRelease(clientFor({ ahead: ["api"] }), "production", { ...IDS, api: null })
   T("first production deployment has no baseline", first.services[0].needsRelease && first.services[0].noBaseline && first.services[0].deployedSha === null)
 
@@ -158,7 +173,7 @@ export async function cases() {
   const productionIds = productionServiceIds(clientFor())
   T("production service IDs use documented GitHub variables", productionIds.api === IDS.api && productionIds.web === IDS.web)
   let invalidVariable = ""
-  try { stagingServiceIds({ read: () => ({ total_count: 1, variables: [{ name: "RENDER_WEB_STAGING_SERVICE_ID", value: null }] }) }) }
+  try { stagingServiceIds({ slug: slugsOf(OWNER), read: () => ({ total_count: 1, variables: [{ name: "RENDER_WEB_STAGING_SERVICE_ID", value: null }] }) }) }
   catch (error) { invalidVariable = error.message }
   T("malformed repository variable does not masquerade as a first deploy", invalidVariable.includes("unexpected shape"))
 }

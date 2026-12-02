@@ -1,6 +1,5 @@
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
 import { expect } from 'vitest'
-import { motionDurations, motionEasings } from '@orbit/shared/theme'
 import { PressScale } from '@/components/motion/press-scale'
 
 const renderer = require('react-test-renderer') as typeof import('react-test-renderer')
@@ -49,18 +48,17 @@ export function pressableStyle(host: StyledHost, pressed: boolean): Record<strin
 
 /**
  * Asserts the `MotionPressable` press of `DESIGN.md` Press feedback: unit scale at rest, 0.96 while pressed,
- * eased over the shared press duration on the enter curve, and unit scale with no transition under reduced motion.
+ * and unit scale under reduced motion. The easing is asserted in `press-scale-timing.test.tsx`.
  */
 export function expectMotionPress(host: StyledHost, reducedMotion: boolean) {
-  const transition = reducedMotion ? 'none' : `transform ${motionDurations.press}ms cubic-bezier(${motionEasings.enter.join(',')})`
-  expect(pressableStyle(host, false)).toMatchObject({ transform: [{ scale: 1 }], transition })
-  expect(pressableStyle(host, true)).toMatchObject({ transform: [{ scale: reducedMotion ? 1 : 0.96 }], transition })
-  expect(pressableStyle(host, false)).toMatchObject({ transform: [{ scale: 1 }], transition })
+  expect(pressableStyle(host, false)).toMatchObject({ transform: [{ scale: 1 }] })
+  expect(pressableStyle(host, true)).toMatchObject({ transform: [{ scale: reducedMotion ? 1 : 0.96 }] })
+  expect(pressableStyle(host, false)).toMatchObject({ transform: [{ scale: 1 }] })
 }
 
 /**
  * Asserts the press scale of a control that eases through a `PressScale` layer: unit scale at rest, the press scale while
- * pressed (unit under reduced motion), eased over the shared press duration, or no transition under reduced motion.
+ * pressed (unit under reduced motion).
  */
 export function expectPressScaleLayer(host: StyledHost & { parent: unknown }, reducedMotion: boolean) {
   const layer = () => {
@@ -69,12 +67,11 @@ export function expectPressScaleLayer(host: StyledHost & { parent: unknown }, re
     expect(node, 'a press scale layer scales the press target or its face').toBeTruthy()
     return StyleSheet.flatten(node!.props.style as StyleProp<ViewStyle>)
   }
-  const transition = reducedMotion ? 'none' : `transform ${motionDurations.press}ms cubic-bezier(${motionEasings.enter.join(',')})`
-  expect(layer()).toMatchObject({ transform: [{ scale: 1 }], transition })
+  expect(layer()).toMatchObject({ transform: [{ scale: 1 }] })
   void renderer.act(() => { (host.props.onPressIn as (() => void) | undefined)?.() })
-  expect(layer()).toMatchObject({ transform: [{ scale: reducedMotion ? 1 : 0.96 }], transition })
+  expect(layer()).toMatchObject({ transform: [{ scale: reducedMotion ? 1 : 0.96 }] })
   void renderer.act(() => { (host.props.onPressOut as (() => void) | undefined)?.() })
-  expect(layer()).toMatchObject({ transform: [{ scale: 1 }], transition })
+  expect(layer()).toMatchObject({ transform: [{ scale: 1 }] })
 }
 
 export function expectPressPaint(control: PressControl, expected: {

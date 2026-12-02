@@ -150,7 +150,7 @@ export const gate = ({ cwd, run: runName = null, baseline = null, now = new Date
 
 /**
  * Reads the hook input on stdin. A run key comes from `--run`, or from the session of the input. `--worktree` names the worktree
- * of a Codex worker, whose call `cwd` names no worker. The hook exits 1 when it cannot run the gate, which lets the worker end:
+ * when the call `cwd` names no worker. The hook exits 1 when it cannot run the gate, which lets the worker end:
  * the driver reads a missing record as a red gate.
  */
 const main = () => {

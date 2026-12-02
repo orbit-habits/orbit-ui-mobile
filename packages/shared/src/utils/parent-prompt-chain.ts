@@ -51,22 +51,12 @@ export function computeParentResolutionProgress(
   return computeParentPromptProgress({ ...progress, parentId, parentIsBadHabit: habitsById.get(parentId)?.isBadHabit })
 }
 
-function parentSlipNeedsRefetch(parent: NormalizedHabit, options: Omit<ParentPromptProgressOptions, 'parentId'>): boolean {
-  if (!parent.isBadHabit) return false
-  const badChildren = options.getChildren(parent.id).filter(child => child.isBadHabit)
-  return badChildren.length > 0 && badChildren.every(child => {
-    const mode = options.resolvedModes?.get(child.id)
-    return mode === 'log' || (mode !== 'skip' && !options.skippedIds.has(child.id) && getPersistedHabitResolution(child) === 'log')
-  })
-}
-
 export function computeParentPromptChain(
   childId: string,
   habitsById: ReadonlyMap<string, NormalizedHabit>,
   date: string,
   options: Omit<ParentPromptProgressOptions, 'parentId'>,
   resolutionSources: ReadonlyMap<string, ParentPromptAncestor> = new Map(),
-  deferBadParentSlips = false,
 ): ParentPromptAncestor[] {
   const { knownHabits, progress } = parentPromptResolutionContext(habitsById, options, resolutionSources)
   const ancestors: ParentPromptAncestor[] = []
@@ -79,7 +69,6 @@ export function computeParentPromptChain(
     const persisted = getPersistedHabitResolution(parent)
     const mode = persisted ?? computeParentSettlementDecision(parent, computeParentPromptProgress({ ...progress, parentId, parentIsBadHabit: parent.isBadHabit }), date)
     if (!mode) break
-    if (!persisted && deferBadParentSlips && mode === 'log' && parentSlipNeedsRefetch(parent, progress)) break
     if (!persisted) ancestors.push({ habit: parent, mode })
     progress.resolvedModes.set(parent.id, mode)
     parentId = parent.parentId

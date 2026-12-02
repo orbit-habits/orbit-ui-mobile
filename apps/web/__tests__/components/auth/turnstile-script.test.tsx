@@ -193,3 +193,17 @@ it('sends the held script failure when a quiet widget with no caller report unmo
   view.unmount()
   expect(sentry.captureMessage.mock.calls.map(([, context]) => (context as { tags: { kind: string } }).tags.kind)).toEqual(['script'])
 })
+
+it('counts a freeze of the page as two seconds of the script load deadline, so a bridge WebView that Android paused behind the Google sign-in browser shows no failure when it wakes', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  onTestFinished(() => { vi.useRealTimers() })
+  const onStateChange = vi.fn()
+  render(<TurnstileWidget siteKey="site-key" resetKey={0} onToken={vi.fn()} onStateChange={onStateChange} />)
+  act(() => { vi.advanceTimersByTime(20_000) })
+  vi.setSystemTime(Date.now() + 941_000)
+  act(() => { vi.advanceTimersByTime(1000) })
+  act(() => { vi.advanceTimersByTime(37_000) })
+  expect(onStateChange, 'the freeze is not time in front').not.toHaveBeenCalledWith('failed')
+  act(() => { vi.advanceTimersByTime(1000) })
+  expect(onStateChange).toHaveBeenLastCalledWith('failed')
+})

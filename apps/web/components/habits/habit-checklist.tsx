@@ -7,7 +7,8 @@ import { TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 
 import { PersonalTextAction } from '@/components/ui/personal-text-action'
 import { useCallback, useId, useState } from 'react'
-import { GripHorizontal, X, Copy, Plus, RotateCcw, Trash2 } from '@/components/ui/icons'
+import { GripHorizontal, X, Copy, MoreVertical, Plus, RotateCcw, Trash2 } from '@/components/ui/icons'
+import * as Menu from '@/components/ui/dropdown-menu'
 import { useDragAccessibility } from '@/components/ui/drag-accessibility'
 import { useTranslations } from 'next-intl'
 import {
@@ -195,7 +196,7 @@ export function HabitChecklist({
           onDragEnd={handleDragEnd}
         >
           <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
-            <div className="flex flex-col gap-1"><ListPresence>
+            <div className="@container flex flex-col gap-1"><ListPresence>
               {items.map((item, index) => (<ListMotionItem key={sortableIds[index]} layoutMotion={false}>
                 <Proposed
                   proposed={index >= items.length - proposedItemCount}
@@ -206,6 +207,8 @@ export function HabitChecklist({
                     id={sortableIds[index]!}
                     item={item}
                     index={index}
+                    isLast={index === items.length - 1}
+                    onMove={(to) => { if (to >= 0 && to < items.length) onItemsChange?.(arrayMove(items, index, to)) }}
                     onUpdateText={updateItemText}
                     onDuplicate={duplicateItem}
                     onRemove={removeItem}
@@ -295,6 +298,8 @@ function SortableChecklistItem({
   id,
   item,
   index,
+  isLast,
+  onMove,
   onUpdateText,
   onDuplicate,
   onRemove,
@@ -304,6 +309,8 @@ function SortableChecklistItem({
   id: string
   item: ChecklistItem
   index: number
+  isLast: boolean
+  onMove: (to: number) => void
   onUpdateText: (index: number, text: string) => void
   onDuplicate: (index: number) => void
   onRemove: (index: number) => void
@@ -311,6 +318,9 @@ function SortableChecklistItem({
   flow: boolean
 }>) {
   const t = useTranslations()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuId = useId()
+  const name = item.text.trim()
   const {
     attributes,
     listeners,
@@ -339,7 +349,7 @@ function SortableChecklistItem({
         {...attributes}
         {...listeners}
         aria-label={t('dragAndDrop.handle', { name: item.text })}
-        className="orbit-focus-inset checklist-drag-handle touch-target shrink-0 inline-flex items-center justify-center rounded-full cursor-grab active:cursor-grabbing text-[var(--fg-3)] enabled:hover:text-[var(--fg-2)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] transition-[color,background-color] duration-[var(--dur-hover-control)] ease-[var(--ease-standard)] touch-none"
+        className="orbit-focus-inset checklist-drag-handle touch-target shrink-0 hidden @[296px]:inline-flex items-center justify-center rounded-full cursor-grab active:cursor-grabbing text-[var(--fg-3)] enabled:hover:text-[var(--fg-2)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] transition-[color,background-color] duration-[var(--dur-hover-control)] ease-[var(--ease-standard)] touch-none"
         style={{ minWidth: TOUCH_TARGET_MIN, minHeight: TOUCH_TARGET_MIN }}
       >
         <GripHorizontal size={16} strokeWidth={2} aria-hidden="true" />
@@ -367,7 +377,7 @@ function SortableChecklistItem({
       <button
         type="button"
         aria-label={t('habits.form.duplicateChecklistItem')}
-        className="press-hit-layer touch-target shrink-0 inline-flex items-center justify-center rounded-full text-[var(--fg-3)] enabled:hover:text-[var(--fg-1)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96] sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 focus-visible:transition-none transition-[color,background-color,opacity,scale] [transition-duration:var(--dur-hover-control),var(--dur-hover-control),var(--dur-hover-control),var(--dur-press)] [transition-timing-function:var(--ease-standard),var(--ease-standard),var(--ease-standard),var(--ease-out)]"
+        className="press-hit-layer touch-target shrink-0 hidden @[296px]:inline-flex items-center justify-center rounded-full text-[var(--fg-3)] enabled:hover:text-[var(--fg-1)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96] sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 focus-visible:transition-none transition-[color,background-color,opacity,scale] [transition-duration:var(--dur-hover-control),var(--dur-hover-control),var(--dur-hover-control),var(--dur-press)] [transition-timing-function:var(--ease-standard),var(--ease-standard),var(--ease-standard),var(--ease-out)]"
         style={{ minWidth: TOUCH_TARGET_MIN, minHeight: TOUCH_TARGET_MIN }}
         disabled={duplicateDisabled}
         onClick={() => onDuplicate(index)}
@@ -378,12 +388,30 @@ function SortableChecklistItem({
       <button
         type="button"
         aria-label={t('habits.form.removeChecklistItem')}
-        className="press-hit-layer touch-target group/remove shrink-0 inline-flex items-center justify-center rounded-full text-[var(--fg-3)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96] sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 focus-visible:transition-none transition-[color,background-color,opacity,scale] [transition-duration:var(--dur-hover-control),var(--dur-hover-control),var(--dur-hover-control),var(--dur-press)] [transition-timing-function:var(--ease-standard),var(--ease-standard),var(--ease-standard),var(--ease-out)]"
+        className="press-hit-layer touch-target group/remove shrink-0 hidden @[296px]:inline-flex items-center justify-center rounded-full text-[var(--fg-3)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96] sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 focus-visible:transition-none transition-[color,background-color,opacity,scale] [transition-duration:var(--dur-hover-control),var(--dur-hover-control),var(--dur-hover-control),var(--dur-press)] [transition-timing-function:var(--ease-standard),var(--ease-standard),var(--ease-standard),var(--ease-out)]"
         style={{ minWidth: TOUCH_TARGET_MIN, minHeight: TOUCH_TARGET_MIN }}
         onClick={() => onRemove(index)}
       >
         <X size={16} strokeWidth={2} aria-hidden="true" className="transition-colors duration-[var(--dur-hover-control)] ease-[var(--ease-standard)] group-enabled/remove:group-hover/remove:text-[var(--status-bad)]" />
       </button>
+
+      <Menu.Root open={menuOpen} onOpenChange={setMenuOpen}>
+        <span className="contents @[296px]:hidden">
+          <Menu.Trigger asChild>
+            <IconButton label={t('habits.actions.more')} hasPopup="menu" expanded={menuOpen} controlsId={menuId}>
+              <MoreVertical size={20} strokeWidth={2} aria-hidden="true" />
+            </IconButton>
+          </Menu.Trigger>
+        </span>
+        <Menu.Content id={menuId} title={name || t('habits.form.checklistItemLabel', { n: index + 1 })} titleMode={name ? 'typed' : 'label'}
+          items={[
+            { id: 'up', label: t('habits.form.moveChecklistItemUp'), disabled: index === 0 },
+            { id: 'down', label: t('habits.form.moveChecklistItemDown'), disabled: isLast },
+            { id: 'duplicate', label: t('habits.form.duplicateChecklistItem'), disabled: duplicateDisabled },
+            { id: 'remove', label: t('habits.form.removeChecklistItem'), destructive: true },
+          ]}
+          onSelect={(action) => { if (action === 'up') onMove(index - 1); else if (action === 'down') onMove(index + 1); else if (action === 'duplicate') onDuplicate(index); else onRemove(index) }} />
+      </Menu.Root>
     </div>
   )
 }

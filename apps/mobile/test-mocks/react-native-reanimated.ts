@@ -24,30 +24,38 @@ const Reanimated = {
 export const sharedValues: { value: unknown }[] = []
 
 export function useSharedValue<Value>(value: Value) {
-  const created = { value }
-  sharedValues.push(created)
+  const [created] = React.useState(() => {
+    const box = { value }
+    sharedValues.push(box)
+    return box
+  })
   return created
 }
 
-export function useAnimatedStyle<T>(updater: () => T): T {
-  try {
-    return updater()
-  } catch {
-    return {} as T
+function useFollowedValues<T extends object>(updater: () => T): T {
+  const [retained] = React.useState<Record<string, unknown>>(() => ({}))
+  const read = () => {
+    try {
+      return Object.assign(retained, updater())
+    } catch {
+      return retained
+    }
   }
+  return Object.defineProperties({}, Object.fromEntries(Object.keys(read()).map((key) => [key, { enumerable: true, get: () => read()[key] }]))) as T
 }
 
-export function useAnimatedProps<T>(updater: () => T): T {
-  try {
-    return updater()
-  } catch {
-    return {} as T
-  }
+/** The real style follows its shared values on the UI thread with no React render, and keeps any key that entered the updater on an earlier render. */
+export function useAnimatedStyle<T extends object>(updater: () => T): T {
+  return useFollowedValues(updater)
+}
+
+/** Follows its shared values the same way as `useAnimatedStyle`. */
+export function useAnimatedProps<T extends object>(updater: () => T): T {
+  return useFollowedValues(updater)
 }
 
 export function useDerivedValue<Value>(updater: () => Value) {
-  const value = updater()
-  return { value }
+  return { get value() { return updater() } }
 }
 
 export function useAnimatedScrollHandler() {
@@ -101,7 +109,7 @@ export function interpolate(
 export function cancelAnimation(_sharedValue: unknown) {}
 
 export const Easing = {
-  bezier: (_a: number, _b: number, _c: number, _d: number) => (t: number) => t,
+  bezier: (a: number, b: number, c: number, d: number) => Object.assign((t: number) => t, { bezier: [a, b, c, d] as const }),
   linear: (t: number) => t,
   ease: (t: number) => t,
   in: (easing: (t: number) => number) => easing,

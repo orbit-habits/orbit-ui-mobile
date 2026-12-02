@@ -3,9 +3,9 @@ import { setTimeout as wait } from "node:timers/promises"
 import { readGithub } from "./lib/github-read.mjs"
 import { redactSecrets } from "./lib/github-auth.mjs"
 
-const USAGE = `usage: wait-release.mjs --repo api|ui|landing --run <id> --sha <planned-commit> [--workflow-sha <dispatch-commit>] [--service-url <origin>] [--workflow release|android] [--ceiling-minutes <n>] [--poll-seconds <n>]
+const USAGE = `usage: wait-release.mjs --repo <owner>/orbit-api|<owner>/orbit-ui-mobile|<owner>/orbit-landing-page --run <id> --sha <planned-commit> [--workflow-sha <dispatch-commit>] [--service-url <origin>] [--workflow release|android] [--ceiling-minutes <n>] [--poll-seconds <n>]
 
-Watch one dispatched GitHub Actions release run through completion. --sha is the planned deployed commit. --workflow-sha identifies the workflow dispatch ref (defaults to --sha).
+Watch one dispatched GitHub Actions release run through completion. --repo is the full slug of the repository. --sha is the planned deployed commit. --workflow-sha identifies the workflow dispatch ref (defaults to --sha).
 Releases require --service-url, the selected service origin: verifies web/API health or landing orbit-build.
 --workflow android is UI-only and checks the workflow commit without a web service check.
 The run link is included in every result.
@@ -13,7 +13,8 @@ Transient GitHub errors retry until the ceiling; JSON includes their count and l
 --help, -h  print this usage and exit 0
 exit codes: 0 successful run and deployed commit; 1 wrong workflow, failed run, remote read, or deployed commit mismatch; 2 invalid arguments;
             3 ceiling reached; 130 SIGINT; 143 SIGTERM`
-const REPOS = { api: "orbit-api", ui: "orbit-ui-mobile", landing: "orbit-landing-page" }
+const KEYS = { "orbit-api": "api", "orbit-ui-mobile": "ui", "orbit-landing-page": "landing" }
+const SLUG = /^([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)\/(orbit-api|orbit-ui-mobile|orbit-landing-page)$/
 const SHA = /^[a-f0-9]{40}$/
 
 if (process.argv.includes("--help") || process.argv.includes("-h")) {
@@ -32,7 +33,8 @@ for (let index = 0; index < args.length; index += 2) {
   }
   values[flag] = value
 }
-const repo = REPOS[values["--repo"]]
+const slug = SLUG.test(values["--repo"] ?? "") ? values["--repo"] : null
+const key = slug === null ? null : KEYS[slug.split("/")[1]]
 const runId = Number(values["--run"])
 const sha = values["--sha"]
 const workflowSha = values["--workflow-sha"] ?? sha
@@ -43,8 +45,8 @@ const validOrigin = (value) => {
 }
 const ceilingMinutes = Number(values["--ceiling-minutes"] ?? 360)
 const pollSeconds = Number(values["--poll-seconds"] ?? 30)
-if (!repo || !["release", "android"].includes(workflow) ||
-    (workflow === "release" ? !validOrigin(serviceUrl) : values["--repo"] !== "ui" || serviceUrl !== undefined) ||
+if (slug === null || !["release", "android"].includes(workflow) ||
+    (workflow === "release" ? !validOrigin(serviceUrl) : key !== "ui" || serviceUrl !== undefined) ||
     !SHA.test(workflowSha ?? "") || !Number.isSafeInteger(runId) || runId <= 0 || !SHA.test(sha ?? "") ||
     !Number.isFinite(ceilingMinutes) || ceilingMinutes <= 0 ||
     !Number.isFinite(pollSeconds) || pollSeconds <= 0) {
@@ -53,7 +55,7 @@ if (!repo || !["release", "android"].includes(workflow) ||
 }
 
 let finished = false
-const result = { repo: values["--repo"], runId, sha, workflowSha, deployedSha: null, url: `https://github.com/thomasluizon/${repo}/actions/runs/${runId}`, status: null, conclusion: null, reason: null, transientErrors: { count: 0, last: null } }
+const result = { repo: slug, runId, sha, workflowSha, deployedSha: null, url: `https://github.com/${slug}/actions/runs/${runId}`, status: null, conclusion: null, reason: null, transientErrors: { count: 0, last: null } }
 const finish = (reason, code, error) => {
   if (finished) return
   finished = true
@@ -67,16 +69,16 @@ process.once("SIGTERM", () => finish("SIGTERM", 143))
 
 const verifyDeployedCommit = async () => {
   if (workflow === "android") return
-  const endpoint = values["--repo"] === "ui" ? "/api/health" : values["--repo"] === "api" ? "/health" : "/"
+  const endpoint = key === "ui" ? "/api/health" : key === "api" ? "/health" : "/"
   const response = await fetch(new URL(endpoint, serviceUrl), { signal: AbortSignal.timeout(30_000) })
   if (!response.ok) throw new Error(`Service verification returned HTTP ${response.status}`)
   let commit
-  if (values["--repo"] === "landing") {
+  if (key === "landing") {
     const html = await response.text()
     commit = html.match(/<meta name="orbit-build" content="([0-9a-f]{40})"/)?.[1]
   } else {
     const health = await response.json()
-    const expectedStatus = values["--repo"] === "ui" ? "ok" : "Healthy"
+    const expectedStatus = key === "ui" ? "ok" : "Healthy"
     if (health.status !== expectedStatus) throw new Error(`Service health did not report ${expectedStatus}`)
     commit = health.commit
   }
@@ -87,7 +89,7 @@ const verifyDeployedCommit = async () => {
 const deadline = Date.now() + ceilingMinutes * 60_000
 try {
   while (!finished) {
-    const path = `repos/thomasluizon/${repo}/actions/runs/${runId}`
+    const path = `repos/${slug}/actions/runs/${runId}`
     const run = await readGithub(path, process.env, { deadline, pollMs: pollSeconds * 1000, onTransientError: (text) => {
       result.transientErrors.count++
       result.transientErrors.last = redactSecrets(text, [process.env.GH_TOKEN, process.env.GITHUB_TOKEN])

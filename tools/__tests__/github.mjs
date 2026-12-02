@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
-import { FIRST_STEP_PROBLEMS, bestApproachOf, checkTicket, classOf, everyPlaceOf, measureOf, mergeBar, permanentFixOf, protectionForMerge, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, writeProtectionChecks } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, createTicket, editLabels, everyPlaceOf, gateSealHolds, launchLabelProblem, lockReport, measureOf, mergeBar, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -113,6 +113,50 @@ const adapterCases = async () => {
   same("lib/github.mjs: updateBody sends the body on stdin to gh issue edit", [edited.calls.map((call) => [call.text, call.input])], [[[`issue edit 7 --repo thomasluizon/orbit-tickets --body-file -`, "New body"]]])
   const blank = await updateBody(7, " ", edited).catch((error) => error.message)
   T("lib/github.mjs: updateBody refuses an empty body", /non-empty/.test(String(blank)) && edited.calls.length === 1, String(blank))
+
+  const sinceIso = "2026-11-22T12:00:00Z"
+  const emptyWeek = seams(() => JSON.stringify([{ number: 2700, createdAt: "2026-11-21T08:00:00Z", mergedAt: "2026-11-22T09:00:00Z" }]))
+  same("lib/github.mjs: pullfrogWeek skips runs when no pull request merged at or after sinceIso", [await pullfrogWeek("ui", sinceIso, emptyWeek), emptyWeek.calls.map((call) => call.text)], [{ pulls: 0, minutes: 0 }, [`pr list --repo ${slug} --state merged --search merged:>=2026-11-22 --json number,createdAt,mergedAt --limit 1000`]])
+  const noiseRuns = (count, day, baseId) => Array.from({ length: count }, (_, index) => ({
+    databaseId: baseId + index, createdAt: `${day}T12:00:00Z`, startedAt: `${day}T12:00:00Z`, updatedAt: `${day}T12:01:00Z`, displayTitle: "Respond to mention on #9999 [other]",
+  }))
+  const allWeekRuns = [
+    { databaseId: 1, createdAt: "2026-11-18T19:00:00Z", startedAt: "2026-11-18T19:00:00Z", updatedAt: "2026-11-18T19:10:00Z", displayTitle: "Respond to mention on #2491 [early]" },
+    { databaseId: 2, createdAt: "2026-11-22T10:00:00Z", startedAt: "2026-11-22T10:00:00Z", updatedAt: "2026-11-22T10:30:00Z", displayTitle: "Respond to mention on #2700 [oldpr]" },
+    ...noiseRuns(600, "2026-11-25", 100),
+    ...noiseRuns(600, "2026-11-28", 1000),
+    { databaseId: 3, createdAt: "2026-11-29T19:00:00Z", startedAt: "2026-11-29T19:00:00Z", updatedAt: "2026-11-29T19:20:00Z", displayTitle: "Respond to mention on #24910 [prefix]" },
+    { databaseId: 4, createdAt: "2026-11-29T19:10:00Z", startedAt: "2026-11-29T19:10:00Z", updatedAt: "2026-11-29T19:15:00Z", displayTitle: "Respond to mention on #2732 [ab12c]" },
+    { databaseId: 5, createdAt: "2026-11-29T19:11:00Z", startedAt: "0001-01-01T00:00:00Z", updatedAt: "2026-11-29T19:12:00Z", displayTitle: "Respond to mention on #2732 [queue]" },
+    { databaseId: 6, createdAt: "2026-11-29T19:58:16Z", startedAt: "2026-11-29T19:58:16Z", updatedAt: "2026-11-29T20:04:46Z", displayTitle: "Respond to mention on #2491 [od0ry]" },
+    { databaseId: 7, createdAt: "2026-11-29T20:08:32Z", startedAt: "2026-11-29T20:08:32Z", updatedAt: "2026-11-29T20:12:02Z", displayTitle: "Respond to mention on #2491 [puqaj]" },
+  ]
+  const inCreatedSpec = (createdAt, spec) => {
+    const day = createdAt.slice(0, 10)
+    if (spec.startsWith(">=")) return day >= spec.slice(2)
+    const [from, to] = spec.split("..")
+    return day >= from && day <= to
+  }
+  const weekSeam = seams((args) => {
+    if (args[0] === "pr") {
+      return JSON.stringify([
+        { number: 2491, createdAt: "2026-11-18T10:00:00Z", mergedAt: "2026-11-29T20:13:37Z" },
+        { number: 2732, createdAt: "2026-11-29T18:50:00Z", mergedAt: "2026-11-29T19:26:15Z" },
+        { number: 2700, createdAt: "2026-11-20T10:00:00Z", mergedAt: "2026-11-22T11:59:59Z" },
+      ])
+    }
+    const spec = args[args.indexOf("--created") + 1]
+    return JSON.stringify([...allWeekRuns].filter((run) => inCreatedSpec(run.createdAt, spec)).sort((left, right) => right.createdAt.localeCompare(left.createdAt)).slice(0, 1000))
+  })
+  same("lib/github.mjs: pullfrogWeek reads consecutive windows past 1,000 total runs and sums every run naming a merged pull request", await pullfrogWeek("ui", sinceIso, weekSeam), { pulls: 2, minutes: 25 })
+  const cappedRunsSeam = seams((args) => JSON.stringify(args[0] === "pr"
+    ? [{ number: 2732, createdAt: "2026-11-29T18:50:00Z", mergedAt: "2026-11-29T19:26:15Z" }]
+    : noiseRuns(1000, "2026-11-29", 1)))
+  const cappedRunsError = await pullfrogWeek("ui", sinceIso, cappedRunsSeam).then(() => "resolved", (error) => error.message)
+  T("lib/github.mjs: pullfrogWeek throws when one run window hits GitHub's 1,000-run search cap", /1,?000/.test(cappedRunsError), cappedRunsError)
+  const cappedPullsSeam = seams(() => JSON.stringify(Array.from({ length: 1000 }, (_, index) => ({ number: index + 1, createdAt: "2026-11-29T18:00:00Z", mergedAt: "2026-11-29T19:00:00Z" }))))
+  const cappedPullsError = await pullfrogWeek("ui", sinceIso, cappedPullsSeam).then(() => "resolved", (error) => error.message)
+  T("lib/github.mjs: pullfrogWeek throws when the merged pull request search hits GitHub's 1,000-result cap", /1,?000/.test(cappedPullsError), cappedPullsError)
 }
 
 const FIX = "## Permanent fix\n\n"
@@ -182,7 +226,7 @@ const ticketCases = async () => {
   check("refuses a repeat whose own none reason holds the earlier path", bugTicket(bug(`${FIX}none: see eslint-rules/label-fit.cjs`)), earlier, 1)
 
   const driver = `Problem\n\nFiled by: driver${SECTIONS}`
-  for (const label of ["design-system", "gate", "flag:approved"]) check(`refuses a driver ticket with ${label}`, bugTicket(driver, ["Improvement", label]), [], 1)
+  for (const label of ["design-system", "gate", "flag:approved", "priority:first"]) check(`refuses a driver ticket with ${label}`, bugTicket(driver, ["Improvement", label]), [], 1)
   check("accepts a driver ticket with no lock label", bugTicket(driver, ["Improvement"]), [], 0)
   check("accepts a lock label on an owner ticket", bugTicket(`Problem${SECTIONS}`, ["Improvement", "gate"]), [], 0)
 
@@ -230,7 +274,7 @@ const ticketCases = async () => {
 /** The merge bar of the last pull request of a Bug ticket: the code of its class must change. */
 const fixCases = async () => {
   const last = (extra = {}) => pull({ body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", mergeState: "CLEAN", requiredChecksChange: null, requiredChecks: [], ...extra })
-  const fix = (section, paths = [], changedOnMain = false) => ({ permanentFix: { section, paths, changedOnMain } })
+  const fix = (section, paths = [], changedOnMain = false) => ({ permanentFix: { section, paths, changedOnMain }, ticketLabels: ["Bug", "design-system"], fixPaths: paths })
   const N = "lib/github.mjs"
   same(`${N}: a last pull request whose ticket has no section fails the bar`, mergeBar(last(), fix("missing")), ["permanent-fix-missing"])
   same(`${N}: a last pull request whose section names no path fails the bar`, mergeBar(last(), fix("paths", [])), ["permanent-fix-missing"])
@@ -247,9 +291,107 @@ const fixCases = async () => {
   same(`${N}: readTickets returns createdAt for each ticket`, (await readTickets(seams)).map((entry) => entry.createdAt), [at])
 }
 
+/** The lock report of a pull request: the ticket must carry the owner's label for each locked path. */
+const lockCases = () => {
+  const N = "lib/github.mjs"
+  const report = (files, context = {}) => lockReport({ files, labels: [] }, { primitives: ["apps/web/components/ui/label.tsx"], ...context }).map((entry) => [entry.failure, entry.paths])
+  same(`${N}: a rule file with no label on the ticket fails`, report(["eslint-rules/x.cjs"]), [["lock:design-system", ["eslint-rules/x.cjs"]]])
+  same(`${N}: a rule file passes with the design-system label on the ticket`, report(["eslint-rules/x.cjs"], { ticketLabels: ["design-system"] }), [])
+  same(`${N}: the label on the pull request opens nothing`, lockReport({ files: ["eslint-rules/x.cjs"], labels: ["design-system"] }, {}).map((entry) => entry.failure), ["lock:design-system"])
+  same(`${N}: a rename of test.yml to tests.yml lists both paths and fails on the old one`, report([".github/workflows/test.yml", ".github/workflows/tests.yml"]), [["lock:design-system", [".github/workflows/test.yml"]]])
+  same(`${N}: a driver file needs the gate label and the design-system label does not open it`, [report(["tools/lib/worker.mjs"]), report(["tools/lib/worker.mjs"], { ticketLabels: ["design-system"] }), report(["tools/drive.mjs"], { ticketLabels: ["gate"] })], [[["lock:gate", ["tools/lib/worker.mjs"]]], [["lock:gate", ["tools/lib/worker.mjs"]]], []])
+  same(`${N}: a pull request on both locks fails on each label`, report(["eslint-rules/x.cjs", "tools/drive.mjs"]).map(([failure]) => failure), ["lock:design-system", "lock:gate"])
+  same(`${N}: a pull request with no file list reports nothing`, lockReport({}, {}), [])
+  const bug = (files, fixPaths) => report(files, { ticketLabels: ["Bug", "design-system"], fixPaths })
+  same(`${N}: a Bug ticket opens the locked rule file that its permanent fix names`, bug(["eslint-rules/x.cjs"], ["eslint-rules/x.cjs"]), [])
+  same(`${N}: a Bug ticket does not open a locked path that its permanent fix leaves out`, bug(["eslint-rules/x.cjs", "eslint-rules/y.cjs"], ["eslint-rules/x.cjs"]), [["lock-unnamed:design-system", ["eslint-rules/y.cjs"]]])
+  same(`${N}: a Bug ticket with no named path opens no locked path`, bug(["eslint-rules/x.cjs"], []), [["lock-unnamed:design-system", ["eslint-rules/x.cjs"]]])
+  same(`${N}: a Bug ticket whose fix names a rule also opens the lint of the changed files`, bug(["eslint-rules/x.cjs", "tools/lint-changed.mjs"], ["eslint-rules/x.cjs"]), [])
+  same(`${N}: a Bug ticket whose fix names a primitive also opens the lint of the changed files`, bug(["tools/lint-changed.mjs"], ["apps/web/components/ui/label.tsx"]), [])
+  same(`${N}: a Bug ticket whose fix names only a test leaves the lint of the changed files locked`, bug(["tools/lint-changed.mjs"], ["apps/web/__tests__/a.test.ts"]), [["lock-unnamed:design-system", ["tools/lint-changed.mjs"]]])
+  same(`${N}: the gate label opens its paths on a Bug ticket`, report(["tools/drive.mjs"], { ticketLabels: ["Bug", "gate"], fixPaths: [] }), [])
+  same(`${N}: a ticket that is no Bug opens every design-system path`, report(["eslint-rules/x.cjs", "eslint-rules/y.cjs"], { ticketLabels: ["design-system"] }), [])
+  same(`${N}: the path lock applies to ui only`, ["ui", "api", "landing", "other"].map(pathLockOf), [true, false, false, false])
+  same(`${N}: a repository with pathLock false reports no locked path, and no flag defaults to locked`, [report([".github/workflows/test.yml", "eslint-rules/x.cjs", "tools/drive.mjs"], { pathLock: pathLockOf("api") }), report([".github/workflows/test.yml"])], [[], [["lock:design-system", [".github/workflows/test.yml"]]]])
+  const ticketRepository = "thomasluizon/orbit-tickets"
+  const gateComment = (head, verdict, author = "thomasluizon") => ({ kind: "gate-review", author, body: `<!-- orbit-drive:gate-review -->\n${JSON.stringify({ head, verdict, summary: "s" })}\n\ndetail` })
+  same(`${N}: gate on the pull request opens gate paths only with an owner-authored passing gate-review at head or sameDiffAs`, [
+    gateSealHolds({ ticketRepository, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
+    gateSealHolds({ ticketRepository, headSha: "b".repeat(40), sameDiffAs: [HEAD], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
+    gateSealHolds({ ticketRepository, headSha: "b".repeat(40), sameDiffAs: [], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
+    gateSealHolds({ ticketRepository, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "rework")] }),
+    gateSealHolds({ ticketRepository, headSha: HEAD, labels: [], comments: [gateComment(HEAD, "rework")] }, ["gate"]),
+    gateSealHolds({ ticketRepository, headSha: HEAD, labels: ["gate"], comments: [] }),
+    gateSealHolds({ ticketRepository, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "pass", "stranger")] }),
+    gateSealHolds({ headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
+    lockReport({ ticketRepository, headSha: HEAD, files: ["tools/drive.mjs"], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }, {}),
+    lockReport({ ticketRepository, headSha: "b".repeat(40), files: ["tools/drive.mjs"], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }, {}).map((entry) => entry.failure),
+  ], [true, true, false, false, false, false, false, false, [], ["lock:gate"]])
+}
+
+/** The merge bar of a pull request that changes a locked path: the ticket must carry the owner label, and the changed JSON files of `pull.lock` lock the design-system. */
+const lockBarCases = () => {
+  const N = "lib/github.mjs"
+  const at = (files, context = {}, extra = {}) => mergeBar(pull({ files, ...extra }), { lintCheck: null, ...context })
+  same(`${N}: a rule file with no label on the ticket fails the bar`, at(["eslint-rules/x.cjs"]), ["lock:design-system"])
+  same(`${N}: a rule file passes the bar with the design-system label on the ticket`, at(["eslint-rules/x.cjs"], { ticketLabels: ["design-system"] }), [])
+  same(`${N}: the label on the pull request opens nothing`, at(["eslint-rules/x.cjs"], {}, { labels: ["design-system"] }), ["lock:design-system"])
+  same(`${N}: a driver file fails the bar without the gate label and passes with it`, [at(["tools/lib/worker.mjs"]), at(["tools/drive.mjs"], { ticketLabels: ["gate"] })], [["lock:gate"], []])
+  same(`${N}: a changed JSON file of the lock fails the bar and passes with the label`, [at(["apps/web/tsconfig.json"], { lock: { changedJson: ["apps/web/tsconfig.json"] } }), at(["apps/web/tsconfig.json"], { lock: { changedJson: ["apps/web/tsconfig.json"] }, ticketLabels: ["design-system"] }), at(["apps/web/tsconfig.json"], { lock: { changedJson: [] } })], [["lock:design-system"], [], []])
+  same(`${N}: a repository with pathLock false passes the bar when test.yml changes`, at([".github/workflows/test.yml"], { pathLock: false }), [])
+}
+
+/** The `launch` label joins a ticket only with `stopsUse`: the guard refuses before any GitHub call. */
+const launchCases = async () => {
+  const calls = []
+  const seams = { config: { tickets: { repository: "thomasluizon/orbit-tickets", projectId: "P", statusOptions: { Todo: "todo" } } }, run: async (args) => { calls.push(args); return "" } }
+  same("lib/github.mjs: the launch label name is launch", LAUNCH_LABEL, "launch")
+  same("lib/github.mjs: launchLabelProblem refuses the launch label with no stopsUse and with a false stopsUse", [launchLabelProblem(["repo:ui", "launch"], undefined) !== null, launchLabelProblem(["launch"], false) !== null], [true, true])
+  same("lib/github.mjs: launchLabelProblem allows the launch label with stopsUse and any other label with none", [launchLabelProblem(["launch"], true), launchLabelProblem(["repo:ui", "Bug"], false)], [null, null])
+  const refusals = []
+  for (const attempt of [
+    () => createTicket({ title: "Crash on start", body: "Body", labels: ["repo:ui", "launch"] }, seams),
+    () => createTicket({ title: "Crash on start", body: "Body", labels: ["repo:ui", "launch"], stopsUse: false }, seams),
+    () => editLabels("tickets", 5, { add: ["launch"] }, seams),
+  ]) refusals.push(await attempt().then(() => "created", (error) => /needs stopsUse/.test(error.message)))
+  same("lib/github.mjs: createTicket and editLabels refuse the launch label without stopsUse before any GitHub call", [refusals, calls.length], [[true, true, true], 0])
+  const pullLabel = await editLabels("ui", 5, { add: ["launch"] }, { ...seams, config: { ...seams.config, repos: { ui: "/repo/orbit-ui-mobile" } } }).then(() => "edited", (error) => /needs stopsUse/.test(error.message))
+  same("lib/github.mjs: the launch guard covers the tickets repository and not the label of a pull request", pullLabel, false)
+  same("lib/github.mjs: the priority label name is priority:first", PRIORITY_LABEL, "priority:first")
+  same("lib/github.mjs: priorityLabelProblem refuses priority:first and allows other labels", [priorityLabelProblem(["repo:ui", "priority:first"]) !== null, priorityLabelProblem(["repo:ui", "launch"])], [true, null])
+  const priorityRefusals = []
+  for (const attempt of [
+    () => createTicket({ title: "Urgent", body: "Body", labels: ["repo:ui", "priority:first"] }, seams),
+    () => createTicket({ title: "Urgent", body: "Body", labels: ["repo:ui", "launch", "priority:first"], stopsUse: true }, seams),
+    () => editLabels("tickets", 5, { add: ["priority:first"] }, seams),
+  ]) priorityRefusals.push(await attempt().then(() => "created", (error) => /owner label/.test(error.message)))
+  same("lib/github.mjs: createTicket and editLabels refuse priority:first before any GitHub call", priorityRefusals, [true, true, true])
+}
+
+const lockNameCases = () => {
+  const N = "lib/github.mjs"
+  const body = "Broken.\n\n## Permanent fix\n\n- `a/rule.cjs`\n- `b/geometry.test.tsx`\n\n## Technical details\n\nText.\n"
+  same(`${N}: withPermanentFixPaths adds a list item with its note at the end of the section and keeps the other sections`, withPermanentFixPaths(body, ["b/support.ts"], "named by the lock judge 2026-12-01"), "Broken.\n\n## Permanent fix\n\n- `a/rule.cjs`\n- `b/geometry.test.tsx`\n- `b/support.ts` (named by the lock judge 2026-12-01)\n\n## Technical details\n\nText.\n")
+  same(`${N}: withPermanentFixPaths leaves a path that the section names, and a section at the end of the body works`, [withPermanentFixPaths(body, ["a/rule.cjs"], "x"), withPermanentFixPaths("## Permanent fix\n\n- `a.ts`\n", ["b.ts"], "n")], [body, "## Permanent fix\n\n- `a.ts`\n- `b.ts` (n)\n"])
+  same(`${N}: withPermanentFixPaths names nothing in a none section or a body with no section`, [withPermanentFixPaths("## Permanent fix\n\nnone: no code holds it\n", ["a.ts"], "n"), withPermanentFixPaths("Text", ["a.ts"], "n")], [null, null])
+  same(`${N}: a path that withPermanentFixPaths adds counts as named by permanentFixOf`, permanentFixOf(withPermanentFixPaths(body, ["b/support.ts"], "n")).paths, ["a/rule.cjs", "b/geometry.test.tsx", "b/support.ts"])
+  same(`${N}: permanentFixKinds lists the kinds of the named paths`, [permanentFixKinds(body), permanentFixKinds("## Permanent fix\n\nnone: x\n"), permanentFixKinds("Text")], [["check"], [], []])
+  const record = (head, verdict, author = "thomasluizon", extra = {}) => ({ kind: "lock-review", author, body: `<!-- orbit-drive:lock-review -->\n${JSON.stringify({ head, verdict, paths: ["a.ts"] })}\n\ntext`, ...extra })
+  const pull = (comments, extra = {}) => ({ ticketRepository: "thomasluizon/orbit-tickets", headSha: HEAD, comments, ...extra })
+  same(`${N}: ownerLockReviewsOf keeps the owner records at the head or at a commit with the same diff, and drops a forged record`, [
+    ownerLockReviewsOf(pull([record(HEAD, "name"), record("b".repeat(40), "drop"), record(HEAD, "drop", "stranger")])).map((entry) => entry.verdict),
+    ownerLockReviewsOf(pull([record("b".repeat(40), "drop")], { sameDiffAs: ["b".repeat(40)] })).map((entry) => entry.verdict),
+    ownerLockReviewsOf({ headSha: HEAD, comments: [record(HEAD, "name")] }),
+  ], [["name"], ["drop"], []])
+}
+
 export const cases = async () => {
+  await launchCases()
   await ticketCases()
   barCases()
+  lockCases()
+  lockBarCases()
+  lockNameCases()
   await fixCases()
   protectionCases()
   shapeCases()

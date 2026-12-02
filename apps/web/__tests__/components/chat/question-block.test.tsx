@@ -142,3 +142,16 @@ it.each(['offline', 'limit', 'expired', 'saved'] as const)('retains the %s guard
   else expect(screen.getByRole('button', { name: en.chat.choice.submit })).toBeDisabled()
   expect(context.send).not.toHaveBeenCalled()
 })
+it.each([
+  { label: 'closedAtUtc', supplied: { ...block, closedAtUtc: '2026-11-27T10:00:00Z' } },
+  { label: 'past expiresAtUtc', supplied: { ...block, expiresAtUtc: '2020-01-01T00:00:00Z' } },
+])('mounts a block with $label closed without taking focus from the composer', ({ supplied }) => {
+  const { rerender } = render(<NextIntlClientProvider locale="en" messages={en}><textarea aria-label="Composer" />{null}</NextIntlClientProvider>)
+  const composer = screen.getByLabelText('Composer')
+  composer.focus()
+  expect(composer).toHaveFocus()
+  rerender(<NextIntlClientProvider locale="en" messages={en}><textarea aria-label="Composer" /><QuestionBlock block={supplied} interaction={interaction()} /></NextIntlClientProvider>)
+  expect(screen.getByText(en.chat.choice.closed)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: en.chat.choice.submit })).not.toBeInTheDocument()
+  expect(composer).toHaveFocus()
+})
