@@ -2151,6 +2151,16 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
     transition-duration: 0s !important;
   }
 
+  /* A pressed row recolours its text on the frame its fill paints. */
+  :is(.orbit-list-row, .orbit-list-row-body, .orbit-list-row-action, .habit-control-motion, [data-habit-row-control]):active *,
+  :is(.orbit-list-row, .orbit-list-row-body, .orbit-list-row-action, .habit-control-motion, [data-habit-row-control]):active *::before,
+  :is(.orbit-list-row, .orbit-list-row-body, .orbit-list-row-action, .habit-control-motion, [data-habit-row-control]):active *::after,
+  :is(.orbit-list-action-surface:has(.orbit-list-row-body:active:not(:disabled))) *,
+  :is(.orbit-list-action-surface:has(.orbit-list-row-body:active:not(:disabled))) *::before,
+  :is(.orbit-list-action-surface:has(.orbit-list-row-body:active:not(:disabled))) *::after {
+    transition-duration: 0s !important;
+  }
+
   .collapsible {
     transition: none !important;
   }
