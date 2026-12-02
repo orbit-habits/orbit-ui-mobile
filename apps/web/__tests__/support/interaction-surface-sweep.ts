@@ -23,8 +23,8 @@ function bundleDestinations() {
     import en from '@orbit/shared/i18n/en.json'; import ptBR from '@orbit/shared/i18n/pt-BR.json';
     import { TodayPageClient } from './app/(app)/today-page-client';
     import CalendarPage from './app/(app)/calendar/page';
-    import ProgressPage from './app/(app)/progress/page';
-    import ProfilePage from './app/(app)/profile/page';
+    import ProgressPage from './app/(app)/progress/(overview)/page';
+    import ProfilePage from './app/(app)/profile/(overview)/page';
     import { TodayProvider } from './app/(app)/today-provider';
     import { DestinationShell } from './components/shell/destination-shell';
     import { CreateHabitModal } from './components/habits/create-habit-modal';
