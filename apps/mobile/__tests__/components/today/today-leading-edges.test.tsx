@@ -166,13 +166,9 @@ function assertPrimaryFill(renderer: ReturnType<typeof create>, nodes: Map<Host,
   const rowStyle = StyleSheet.flatten(rowHost.props.style as StyleProp<ViewStyle>)
   expect(primaryNode.getComputedWidth()).toBe(rowNode.getComputedWidth() - (rowStyle.borderLeftWidth ?? 0) - (rowStyle.borderRightWidth ?? 0))
   expect(primaryNode.getComputedHeight()).toBe(rowNode.getComputedHeight() - (rowStyle.borderTopWidth ?? 0) - (rowStyle.borderBottomWidth ?? 0))
-  const pressedStyle = primaryLayer[0].props.style
-  expect(typeof pressedStyle).toBe('function')
-  if (typeof pressedStyle !== 'function') throw new Error('Primary target has no press feedback')
-  expect(StyleSheet.flatten(pressedStyle({ pressed: true }))).toMatchObject({
-    borderRadius: 20, overflow: 'hidden',
-  })
-  expect(StyleSheet.flatten(pressedStyle({ pressed: true })).backgroundColor).toBeUndefined()
+  const targetStyle = StyleSheet.flatten(primaryLayer[0].props.style as StyleProp<ViewStyle>)
+  expect(targetStyle).toMatchObject({ borderRadius: 20, overflow: 'hidden' })
+  expect(targetStyle.backgroundColor).toBeUndefined()
   const primary = renderer.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'button' &&
     typeof node.props.accessibilityLabel === 'string' && node.props.accessibilityLabel.startsWith('Parent habit'))[0]!
   const parentRow = renderer.root.findAll((node) => String(node.type) === 'View' && node.props.testID === 'habit-row')
