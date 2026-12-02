@@ -3346,9 +3346,14 @@ const sweepWorktrees = async (env, mem, states = []) => {
   const timed = async (phase, task) => { const at = env.clock(); try { return await task() } finally { phases[phase] += env.clock() - at } }
   const timedSync = (phase, task) => { const at = env.clock(); try { return task() } finally { phases[phase] += env.clock() - at } }
   let directories = null
-  let psListing = null
+  // One process listing serves every worktree of the sweep. A `ps -p <pid>` read keeps its own entry.
+  const psReads = new Map()
   const readDirectories = () => (directories ??= env.worker.processDirectories())
-  const runPs = (file, args, options) => (psListing ??= spawnSync(file, args, options))
+  const runPs = (file, args, options) => {
+    const key = [file, ...args].join(" ")
+    if (!psReads.has(key)) psReads.set(key, spawnSync(file, args, options))
+    return psReads.get(key)
+  }
   const candidates = []
   const listedPaths = new Set()
   let failedLists = 0
