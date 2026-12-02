@@ -828,9 +828,10 @@ const queuedPushes = (scene) => JSON.parse(readFileSync(join(scene.env.stateDir,
 const pushCases = async () => {
   const gitDir = join(root, "drive-push-git-dir")
   mkdirSync(gitDir, { recursive: true })
-  writeFileSync(join(gitDir, "orbit-pull.md"), "Build the thing\n\nLabels: bug, no-such-label\n\nTracks thomasluizon/orbit-tickets#7\n\nRemaining: none\n")
+  writeFileSync(join(gitDir, "orbit-pull.md"), "Build the thing\n\nLabels: bug, no-such-label, GATE, parked, flag:approved, needs:owner, design-system\n\nTracks thomasluizon/orbit-tickets#7\n\nRemaining: none\n")
   const pullText = ["--absolute-git-dir", gitDir]
-  const labels = ["label list", JSON.stringify([{ name: "Bug" }])]
+  // The repository holds each protected label, so only the lock can drop it.
+  const labels = ["label list", JSON.stringify(["Bug", "gate", "parked", "flag:approved", "needs:owner", "design-system"].map((name) => ({ name })))]
   const pushesOf = (scene) => only(scene.calls, "workerRun").filter((entry) => entry[1] === "git").map((entry) => entry.slice(2).join(" "))
   const createsOf = (scene) => only(scene.calls, "workerRun").filter((entry) => entry[1] === "gh").map((entry) => entry.slice(2))
 
@@ -843,6 +844,7 @@ const pushCases = async () => {
   same("drive: the body of the new pull request is the text after the title, less the Labels line", bodies, ["Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none\n"])
   same("drive: the push of the driver writes the record comments on the new pull request and empties the queue", [commentsOf(build.calls, 40).map((body) => body.split("\n")[1]), queuedPushes(build)], [[`worker s1 -> ${NEXT_HEAD}`], []])
   same("drive: an unknown label is logged once", build.messages.filter((line) => line.includes("label-unknown")).length, 1)
+  same("drive: each protected label of orbit-pull.md is dropped and logged once", build.messages.filter((line) => line.includes("label-protected")).map((line) => line.split("\"")[1]), ["GATE", "parked", "flag:approved", "needs:owner", "design-system"])
 
   const limit = { exitCode: 1, result: { usageLimitReached: true, authenticationFailed: false, error: "You've hit your limit. Resets 4am (America/Sao_Paulo)", needsDecision: null } }
   const limited = scenario({ tickets: [ticket(7)], limit, gitRoutes: unpushed(), workerRuns: () => ({ status: 1, stdout: "", stderr: "fatal: unable to reach the remote" }) })

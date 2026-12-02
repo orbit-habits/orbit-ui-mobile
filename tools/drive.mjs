@@ -40,6 +40,7 @@ import { REWRITE_TIMEOUT_MS, questionArguments, rewriteArguments, toPortuguese }
 import { answerOf, closeEntry, firstWords, lockOf, noticeEntry, optionsOf, questionEntry, questionId, questionsRunSummary, recordSeams, reportOf, toQuestion, withOwnerDecision } from "./lib/hq-record.mjs"
 import { isQueuePaused, rankWithQueue, readWorkQueue } from "./lib/work-queue.mjs"
 import * as workerApi from "./lib/worker.mjs"
+import { PROTECTED_PULL_LABELS } from "./lib/worker-gh-hook.mjs"
 
 const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --runner-check gemini | --reviewer-token | --preflight | --release-now | --release-status | --budgets] [--help]
 
@@ -3032,16 +3033,21 @@ const openPullNumber = async (env, repoKey, branch) => {
   return Number.isInteger(number) && number > 0 ? number : null
 }
 
-/** The labels of the repository among `wanted`. `gh pr create` fails on an unknown label, so each one is dropped and logged once. */
+/**
+ * The labels among `wanted` that the new pull request gets. The driver runs `gh pr create` outside the worker hook, so it
+ * keeps the lock of `PROTECTED_PULL_LABELS` itself. `gh pr create` fails on an unknown label. Each dropped label is logged once.
+ */
 const knownLabels = async (env, mem, repoKey, branch, wanted) => {
   if (wanted.length === 0) return []
   // The default limit of `gh label list` is 30, and a repository holds more labels than that.
   const listed = JSON.parse(await env.gh(["label", "list", "--repo", env.slugOf(repoKey), "--limit", "1000", "--json", "name"]))
   const names = new Map(listed.map(({ name }) => [name.toLowerCase(), name]))
-  for (const label of wanted.filter((entry) => !names.has(entry.toLowerCase()))) {
-    logChange(env, mem, { scope: `label ${repoKey} ${branch} ${label}`, signature: label, item: `${repoKey} ${branch}`, action: "label-unknown", reason: `the pull request opens without the label "${label}"` })
+  const locked = (label) => PROTECTED_PULL_LABELS.includes(label.toLowerCase())
+  const opens = (label) => !locked(label) && names.has(label.toLowerCase())
+  for (const label of wanted.filter((entry) => !opens(entry))) {
+    logChange(env, mem, { scope: `label ${repoKey} ${branch} ${label}`, signature: label, item: `${repoKey} ${branch}`, action: locked(label) ? "label-protected" : "label-unknown", reason: `the pull request opens without the ${locked(label) ? "protected " : ""}label "${label}"` })
   }
-  return wanted.flatMap((label) => names.get(label.toLowerCase()) ?? [])
+  return wanted.filter(opens).map((label) => names.get(label.toLowerCase()))
 }
 
 /**
