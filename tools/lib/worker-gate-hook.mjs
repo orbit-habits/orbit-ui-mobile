@@ -149,15 +149,14 @@ export const gate = ({ cwd, run: runName = null, baseline = null, now = new Date
 }
 
 /**
- * Reads the hook input on stdin. A run key comes from `--run`, or from the session of the input. `--worktree` names the worktree
- * when the call `cwd` names no worker. The hook exits 1 when it cannot run the gate, which lets the worker end:
- * the driver reads a missing record as a red gate.
+ * Reads the hook input on stdin. A run key comes from `--run`, or from the session of the input. The hook exits 1 when it
+ * cannot run the gate, which lets the worker end: the driver reads a missing record as a red gate.
  */
 const main = () => {
   try {
     const args = process.argv.slice(2)
     const input = JSON.parse(readFileSync(0, "utf8"))
-    const output = gate({ cwd: argumentOf(args, "--worktree") ?? input.cwd, run: argumentOf(args, "--run") ?? input.session_id ?? null, baseline: argumentOf(args, "--head") })
+    const output = gate({ cwd: input.cwd, run: argumentOf(args, "--run") ?? input.session_id ?? null, baseline: argumentOf(args, "--head") })
     if (output !== null) process.stdout.write(`${JSON.stringify(output)}\n`)
     return
   } catch (error) {

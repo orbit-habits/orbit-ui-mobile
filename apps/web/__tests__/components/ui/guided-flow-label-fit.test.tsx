@@ -1,8 +1,11 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
+import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { OptionCard } from '@/components/ui/option-card'
+import { PickerRow } from '@/components/ui/picker-row'
+import { SettingsGroup } from '@/components/ui/settings-group'
 import { QuestionFlow } from '@/components/ui/question-flow'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 import { FLOW_LOCALES, FLOW_WIDTHS, centreOffset, compileAppStylesheet, measureFlowMarkup, stubViewportMedia } from '@/__tests__/support/flow-layout'
@@ -93,5 +96,17 @@ describe('guided flow label fit in Chromium', () => {
     for (const option of step.options ?? []) expect(layout.fitLabels.find((fit) => fit.label === option), option).toBeDefined()
     for (const fit of layout.fitLabels) expect(fit.clipped, `${fit.label} at ${width}`).toBe(false)
     expect(centreOffset(layout), JSON.stringify(layout)).toBeLessThanOrEqual(1)
+  }, 60_000)
+
+  it.each(FLOW_WIDTHS)('draws each picker row value of a settings group as one whole app label under a long typed name, at %s px', async (width) => {
+    stubViewportMedia(width)
+    const values = ['✓', '100%']
+    const view = render(
+      <NextIntlClientProvider locale="pt-BR" messages={ptBR}><div className="px-4"><SettingsGroup>{values.map((value) => <PickerRow key={value} name="Beber água antes do café da manhã e depois do treino" selected={false} disabled={false} onToggle={() => {}} value={value} />)}</SettingsGroup></div></NextIntlClientProvider>,
+    )
+    const markup = view.container.innerHTML
+    view.unmount()
+    const layout = await measureFlowMarkup(browser, stylesheet, width, markup)
+    expect(layout.fitLabels).toEqual(values.map((label) => ({ label, clipped: false })))
   }, 60_000)
 })

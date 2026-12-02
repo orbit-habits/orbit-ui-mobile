@@ -136,7 +136,7 @@ const slotSurfaces = [
     title: 'Morning',
     fillTestID: 'picker-row-feedback',
     slotTestID: 'picker-row-controls',
-    render: () => mount(<PickerRow proposed name="Morning" selected={false} disabled={false} onToggle={vi.fn()} value="" valueHidden valueStyle={{ color: tokens.fg2 }}>
+    render: () => mount(<PickerRow proposed name="Morning" selected={false} disabled={false} onToggle={vi.fn()} value="" valueHidden>
       <Pressable accessibilityRole="button" accessibilityLabel="Edit tag: Morning" onPress={vi.fn()} /></PickerRow>),
   },
 ]
