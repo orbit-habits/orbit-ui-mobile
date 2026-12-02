@@ -74,11 +74,11 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
   const config = { tickets: { repository: REPOSITORY }, repos: { ui: "/r/ui", api: "/r/api", landing: "/r/landing" } }
   const env = {
     config, dryRun, now: () => NOW, stateDir, lines: [], home: "/home/x", rows: twoRows(),
-    // Each read of the clock moves it by 12.3 seconds, so a tick that reads it twice took 12 seconds.
-    clock: () => (elapsed += 12300),
+    // One read of the tickets moves the clock by 12.3 seconds, so a plain tick took 12 seconds.
+    clock: () => elapsed,
     log: (line) => messages.push(line), slugOf: (key) => (key === "tickets" ? REPOSITORY : `thomasluizon/${key}`),
     github: {
-      readTickets: async () => structuredClone(tickets),
+      readTickets: async () => { elapsed += 12300; return structuredClone(tickets) },
       readRepositoryState: async (key) => structuredClone(states[key]),
       readFailedSteps: async (key, runId, jobId) => (typeof failedSteps === "function" ? failedSteps(jobId) : failedSteps),
       pullfrogRuns: async (key) => { calls.push(["pullfrogRuns", key]); return runs },
@@ -598,7 +598,7 @@ const slotCases = async () => {
 
   const logged = await launches(0.35, 1)
   same("drive: a worker that exits during a tick makes the loop start the next tick at once", logged.mem.woken, true)
-  same("drive: a tick logs one pace line with the utilization, the line, the slots, the running workers, the free slots and the stop state", logged.messages.filter((line) => line.includes(" pace ")), [`${iso(0)} pace below (main ${ACCOUNT.key}: utilization 0.350, line 0.450, slots 2, running 0, free 2, stop no; worker none; tick 12s)`])
+  same("drive: a tick logs one pace line with the utilization, the line, the slots, the running workers, the free slots and the stop state", logged.messages.filter((line) => line.includes(" pace ")), [`${iso(0)} pace below (main ${ACCOUNT.key}: utilization 0.350, line 0.450, slots 2, running 0, free 2, stop no; worker none; sweep 0s; tick 12s)`])
 
   const fills = runningScene({ tickets: [ticket(7), ticket(8), ticket(9)], reading: { utilization: 0.25, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   await tick(fills.env, fills.mem)
@@ -670,7 +670,7 @@ const stopCases = async () => {
 
   const dry = stopScene({ dryRun: true })
   await dry.run()
-  same("drive: the dry run prints the free slots and the stop state and writes nothing", [dry.messages.filter((line) => line.includes(" pace ")).map((line) => line.slice(line.indexOf("(") + 1)), dry.calls.filter((entry) => ["createTicket", "notify", "comment", "merge"].includes(entry[0])).length], [[`main ${ACCOUNT.key}: utilization 0.900, line 0.450, slots 1, running 0, free 0, stop yes; worker none; tick 12s)`], 0])
+  same("drive: the dry run prints the free slots and the stop state and writes nothing", [dry.messages.filter((line) => line.includes(" pace ")).map((line) => line.slice(line.indexOf("(") + 1)), dry.calls.filter((entry) => ["createTicket", "notify", "comment", "merge"].includes(entry[0])).length], [[`main ${ACCOUNT.key}: utilization 0.900, line 0.450, slots 1, running 0, free 0, stop yes; worker none; sweep 0s; tick 12s)`], 0])
 
   const midRun = runningScene({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0.5, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   midRun.logText = () => eventLine(0.5)
@@ -2992,6 +2992,7 @@ const planShapeCases = async () => {
   timed.mem.lastIntakeAt = NOW - 2 * 60 * MINUTE
   await timed.run()
   same("drive: the tick seconds count from the start of the tick to its last step", timed.messages.filter((line) => line.includes(" pace ")).map((line) => /; tick (\d+)s\)$/.exec(line)?.[1]), ["147"])
+  same("drive: a tick above 120 seconds names its slowest phase in the pace line", timed.messages.filter((line) => line.includes(" pace ")).map((line) => /; slowest (\S+ \d+s); tick/.exec(line)?.[1]), ["plan 100s"])
 }
 
 const paceStampCases = async () => {
@@ -4233,6 +4234,13 @@ const twoAccountCases = async () => {
   same("drive: --allow-over-limit takes an optional account word", [parseArguments(["--allow-over-limit", "worker"]), parseArguments(["--allow-over-limit"]), parseArguments(["--allow-over-limit", "other"]).error !== undefined], [{ help: false, mode: "allow-over-limit", account: "worker" }, { help: false, mode: "allow-over-limit" }, true])
 }
 
+const graphqlPullsRoute = (pullsOf) => ["headRefName:", (args) => {
+  const query = args.find((arg) => arg.startsWith("query=")) ?? ""
+  const name = args.find((arg) => arg.startsWith("name="))?.slice(5) ?? "ui"
+  const repository = Object.fromEntries([...query.matchAll(/(b\d+):\s*pullRequests\(headRefName:\s*"([^"]+)"/g)].map(([, alias, branch]) => [alias, { nodes: pullsOf(name, branch) ?? [] }]))
+  return JSON.stringify({ data: { repository } })
+}]
+
 /** A worktree sweep scene: each worktree is a row of the table, and its git and GitHub answers come from the row. */
 const sweepCases = async () => {
   const MERGED_HEAD = "m".repeat(40)
@@ -4256,9 +4264,9 @@ const sweepCases = async () => {
   ]
   const pathOf = (row) => `/r/orbit-worktrees/ui/${row.branch.replace("/", "-")}`
   const byPath = new Map(rows.map((row) => [pathOf(row), row]))
+  const byBranch = new Map(rows.map((row) => [row.branch, row.pulls]))
   const listing = ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...rows.map((row) => `worktree ${pathOf(row)}\nHEAD abc\nbranch refs/heads/${row.branch}`)].join("\n\n") + "\n"
-  const answers = rows.map((row) => [row.branch, JSON.stringify(row.pulls)])
-  const scene = scenario({ driver: {}, occupants: [], routes: [["pr list --repo thomasluizon/ui --head", (args) => answers.find(([branch]) => args.includes(branch))[1]]] })
+  const scene = scenario({ driver: {}, occupants: [], routes: [graphqlPullsRoute((_repo, branch) => byBranch.get(branch))] })
   scene.env.driverWorktree = pathOf(rows.find((row) => row.driver))
   scene.env.worker.worktreeOccupants = (worktree) => (byPath.get(worktree)?.occupied ? [4242] : [])
   scene.env.worker.processDirectories = () => (scene.calls.push(["directories"]), [...rows.filter((row) => row.cwdHolder).map((row) => row.cwdHolder), { pid: 6000, path: "/r/orbit-worktrees/ui/chore-done-2" }])
@@ -4303,9 +4311,129 @@ const sweepCases = async () => {
   await unreadable.run()
   same("drive: closing a ticket keeps a worktree when the cwd of the processes is unreadable", [unreadable.calls.some((entry) => entry[0] === "git" && entry.includes("remove")), unreadable.messages.some((line) => line.includes("worktree-kept") && line.includes("lsof failed: denied"))], [false, true])
   same("drive: one sweep reads the process directories once", reads, 1)
+  T("drive: the sweep logs total and per-phase seconds", scene.messages.some((line) => /worktrees sweep \(total \d+s, lsof \d+s, git \d+s, gh \d+s, find \d+s, removal \d+s\)/.test(line)))
   const dry = scenario({ dryRun: true })
   await dry.run()
   same("drive: a dry run sweeps no worktree", dry.calls.filter((entry) => entry[0] === "git" && entry.includes("worktree")).length, 0)
+
+  // Call budget and fake clock replay across 60 worktrees in ui (38), api (18) and landing (4).
+  const sixty = [
+    ...Array.from({ length: 38 }, (_, i) => ({ repo: "ui", branch: `chore/wt-ui-${i}`, kind: i < 6 ? "open" : i < 10 ? "unpushed" : i < 14 ? "nested" : "none", number: 200 + i })),
+    ...Array.from({ length: 18 }, (_, i) => ({ repo: "api", branch: `chore/wt-api-${i}`, kind: i < 4 ? "nested" : "none", number: 300 + i })),
+    ...Array.from({ length: 4 }, (_, i) => ({ repo: "landing", branch: `chore/wt-landing-${i}`, kind: "none", number: 400 + i })),
+  ]
+  const sixtyPath = (item) => `/r/orbit-worktrees/${item.repo}/${item.branch.replace("/", "-")}`
+  const sixtyByPath = new Map(sixty.map((item) => [sixtyPath(item), item]))
+  const sixtyOpenPulls = sixty.filter((item) => item.kind === "open").map((item) => pull(item.number, { draft: true, headRef: item.branch }))
+  const sixtyScene = scenario({
+    driver: {}, occupants: [], pulls: { ui: sixtyOpenPulls, api: [], landing: [] },
+    routes: [graphqlPullsRoute((repo, branch) => {
+      const item = sixty.find((entry) => entry.repo === repo && entry.branch === branch)
+      if (!item || item.kind === "none") return []
+      return [{ number: item.number, state: item.kind === "open" ? "OPEN" : "MERGED", headRefOid: MERGED_HEAD }]
+    })],
+  })
+  let fakeClock = 0
+  let ghCount = 0
+  let findCount = 0
+  sixtyScene.env.clock = () => fakeClock
+  const baseGh = sixtyScene.env.gh
+  sixtyScene.env.gh = async (args) => { ghCount += 1; fakeClock += 2000; return baseGh(args) }
+  sixtyScene.env.findRepositories = (path) => {
+    findCount += 1
+    fakeClock += 300
+    return sixtyByPath.get(path)?.kind === "nested" ? [path, `${path}/.claude/worktrees/agent-1`] : [path]
+  }
+  sixtyScene.env.git = async (cwd, args) => {
+    fakeClock += 100
+    const ok = (stdout = "") => ({ status: 0, stderr: "", stdout })
+    const repo = ["ui", "api", "landing"].find((key) => cwd === `/r/${key}`)
+    if (repo && args[0] === "worktree" && args[1] === "list") {
+      const items = sixty.filter((entry) => entry.repo === repo)
+      return ok([`worktree /r/${repo}\nHEAD abc\nbranch refs/heads/main`, ...items.map((entry) => `worktree ${sixtyPath(entry)}\nHEAD abc\nbranch refs/heads/${entry.branch}`)].join("\n\n") + "\n")
+    }
+    const item = sixtyByPath.get(cwd)
+    if (args.join(" ") === "rev-parse HEAD") return ok(item?.kind === "unpushed" ? "u".repeat(40) : MERGED_HEAD)
+    return ok()
+  }
+  await sixtyScene.run()
+  const firstPace = sixtyScene.messages.filter((line) => line.includes(" pace ")).at(-1) ?? ""
+  const firstTickSeconds = Number(/; tick (\d+)s\)$/.exec(firstPace)?.[1])
+  const firstSweepSeconds = Number(/; sweep (\d+)s;/.exec(firstPace)?.[1])
+  same("drive: 60 worktrees across 3 repositories make at most 3 gh calls and finish under 120 seconds", [ghCount <= 3, ghCount, findCount, firstSweepSeconds <= 30, firstTickSeconds <= 120], [true, 3, 8, true, true])
+  ghCount = 0
+  findCount = 0
+  const secondStart = fakeClock
+  await sixtyScene.run()
+  same("drive: a second tick over 60 unchanged worktrees makes 0 gh calls and 0 find walks", [ghCount, findCount, fakeClock - secondStart <= 30000], [0, 0, true])
+
+  // Sweep budget: stops past 30 s, resumes at the next worktree on the next tick, and holds no worker launch.
+  const ten = Array.from({ length: 10 }, (_, i) => `chore/slow-${i}`)
+  const tenPaths = ten.map((branch) => `/r/orbit-worktrees/ui/${branch.replace("/", "-")}`)
+  const tenListing = ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...ten.map((branch, i) => `worktree ${tenPaths[i]}\nHEAD abc\nbranch refs/heads/${branch}`)].join("\n\n") + "\n"
+  let budgetClock = 0
+  const visited = []
+  const launchStamps = []
+  let activeTickets = [ticket(7)]
+  const budgeted = scenario({ driver: {}, occupants: [], routes: [graphqlPullsRoute(() => [])] })
+  budgeted.env.clock = () => budgetClock
+  budgeted.env.github.readTickets = async () => structuredClone(activeTickets)
+  const baseLaunch = budgeted.env.worker.launch
+  budgeted.env.worker.launch = (options) => { launchStamps.push(budgetClock); return baseLaunch(options) }
+  budgeted.env.git = async (cwd, args) => {
+    const ok = (stdout = "") => ({ status: 0, stderr: "", stdout })
+    if (cwd === "/r/ui" && args[0] === "worktree" && args[1] === "list") return ok(tenListing)
+    if (tenPaths.includes(cwd) && args.includes("status")) { visited.push(cwd); budgetClock += 8000 }
+    if (args.join(" ") === "rev-parse HEAD") return ok(MERGED_HEAD)
+    return ok()
+  }
+  await budgeted.run()
+  const firstBatch = [...visited]
+  visited.length = 0
+  const sweepEnd1 = budgetClock
+  activeTickets = [ticket(8)]
+  await budgeted.run()
+  const secondBatch = [...visited]
+  same("drive: a sweep past 30 seconds stops, resumes at the next worktree, and launches workers before the sweep", [launchStamps[0], firstBatch, launchStamps[1], secondBatch[0], secondBatch.length], [0, tenPaths.slice(0, 4), sweepEnd1, tenPaths[4], 4])
+
+  // Changed worktrees: a new commit and a merged pull request re-read and remove only when every check passes.
+  const LOCAL_HEAD = "c".repeat(40)
+  const stateByBranch = {
+    "chore/new-commit": { head: LOCAL_HEAD, status: "", remotes: "", pulls: [{ number: 51, state: "MERGED", headRefOid: MERGED_HEAD }] },
+    "chore/merged-pr": { head: LOCAL_HEAD, status: "", remotes: "", pulls: [{ number: 52, state: "OPEN", headRefOid: LOCAL_HEAD }] },
+  }
+  let openList = [pull(52, { draft: true, headRef: "chore/merged-pr" })]
+  const removedPaths = []
+  const changing = scenario({ driver: {}, occupants: [], routes: [graphqlPullsRoute((_repo, branch) => stateByBranch[branch]?.pulls ?? [])] })
+  changing.env.github.readRepositoryState = async (key) => ({ repositoryKey: key, slug: `thomasluizon/${key}`, defaultBranch: "main", numbers: key === "ui" ? openList.map((entry) => entry.number) : [], pulls: key === "ui" ? structuredClone(openList) : [] })
+  const changePaths = Object.keys(stateByBranch).map((branch) => `/r/orbit-worktrees/ui/${branch.replace("/", "-")}`)
+  const byChangePath = new Map(Object.keys(stateByBranch).map((branch, i) => [changePaths[i], branch]))
+  changing.env.git = async (cwd, args) => {
+    const ok = (stdout = "") => ({ status: 0, stderr: "", stdout })
+    if (cwd === "/r/ui" && args[0] === "worktree" && args[1] === "list") {
+      const alive = Object.keys(stateByBranch).filter((branch) => !removedPaths.includes(`/r/orbit-worktrees/ui/${branch.replace("/", "-")}`))
+      return ok(["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...alive.map((branch) => `worktree /r/orbit-worktrees/ui/${branch.replace("/", "-")}\nHEAD abc\nbranch refs/heads/${branch}`)].join("\n\n") + "\n")
+    }
+    if (args.includes("worktree") && args.includes("remove")) { removedPaths.push(args.at(-1)); return ok() }
+    const branch = byChangePath.get(cwd)
+    if (!branch) return ok()
+    if (args.includes("status")) return ok(stateByBranch[branch].status)
+    if (args.join(" ") === "rev-parse HEAD") return ok(stateByBranch[branch].head)
+    if (args[0] === "branch" && args.includes("--remotes")) return ok(stateByBranch[branch].remotes)
+    return ok()
+  }
+  await changing.run()
+  same("drive: unchanged stay reasons remove neither worktree on tick 1", removedPaths, [])
+  stateByBranch["chore/new-commit"].head = MERGED_HEAD
+  stateByBranch["chore/new-commit"].status = " M tools/a.mjs"
+  openList = []
+  stateByBranch["chore/merged-pr"].pulls = [{ number: 52, state: "MERGED", headRefOid: MERGED_HEAD }]
+  await changing.run()
+  same("drive: changed worktrees are re-read and still kept while a dirty tree or unpushed commit remains", removedPaths, [])
+  stateByBranch["chore/new-commit"].status = ""
+  stateByBranch["chore/merged-pr"].remotes = "  origin/chore/merged-pr"
+  await changing.run()
+  same("drive: changed worktrees are removed once every check passes", [...removedPaths].sort(), [...changePaths].sort())
 }
 
 /** The release train inside the tick: its ports, its dry-run lines and its ticket writes. */

@@ -124,6 +124,8 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
 exit codes: 0 done, 1 failed runner check, 2 usage error or refused runner, 3 missing tool, configuration or credential`
 
 const TICK_MS = 120 * 1000
+const SLOW_TICK_SECONDS = 120
+const SWEEP_BUDGET_MS = 30 * 1000
 /** After this many failed ticks in a row, the driver waits `BACKOFF_MS` between ticks until one passes. */
 const FAILED_TICKS_BEFORE_BACKOFF = 3
 const BACKOFF_MS = 10 * 60 * 1000
@@ -567,7 +569,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], account: null, probeOwed: false, stoppedUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], account: null, probeOwed: false, stoppedUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), sweepCache: new Map(), sweepCursor: [], readErrors: [], failedTicks: 0, holdUntil: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -3306,58 +3308,133 @@ const removeWorktrees = async (env, repoKey, branches) => {
   }
 }
 
-/**
- * The reason a worktree stays, or null when it is finished: its branch has a merged pull request and no open one, the tree has no
- * change (an untracked file counts), no commit is unpushed, no process holds it (by its command line, a pid file or its cwd), and it holds no other repository or worktree. The cheap local reads come before the one GitHub read. The walk of the tree comes last.
- */
-const worktreeStayReason = async (env, repoKey, entry, directories) => {
-  const occupants = [...new Set([...env.worker.worktreeOccupants(entry.path, { stateDirectory: env.stateDir }), ...env.worker.directoryHolders(directories(), entry.path)])].sort((left, right) => left - right)
-  if (occupants.length > 0) return `a process holds it: pid ${occupants.join(", ")}`
-  if ((await gitText(env, entry.path, CLEAN_STATUS_ARGUMENTS)) !== "") return "the tree has a change"
-  if (hiddenChangesOf(await gitText(env, entry.path, HIDDEN_CHANGE_ARGUMENTS)).length > 0) return "the tree has a change that git status hides"
-  const head = await gitText(env, entry.path, ["rev-parse", "HEAD"])
-  const pulls = JSON.parse(await env.gh(["pr", "list", "--repo", env.slugOf(repoKey), "--head", entry.branch, "--state", "all", "--json", "number,state,headRefOid", "--limit", "20"]))
-  if (pulls.some((candidate) => candidate.state === "OPEN")) return "a pull request is open on the branch"
-  const merged = pulls.filter((candidate) => candidate.state === "MERGED")
-  if (merged.length === 0) return "no pull request of the branch is merged"
-  // The merged head is on GitHub. Any other head needs a remote branch that holds it.
-  if (!merged.some((candidate) => candidate.headRefOid === head) && (await gitText(env, entry.path, ["branch", "--remotes", "--contains", head])) === "") return "a commit is unpushed"
-  return nestedRepositoryReason(env, entry.path)
+const CACHEABLE_SWEEP_REASONS = new Set(["a pull request is open on the branch", "no pull request of the branch is merged", "a commit is unpushed"])
+
+const cacheableSweepReason = (reason, state, branch) => (
+  reason === "a pull request is open on the branch"
+    ? state.pulls.some((pull) => !pull.crossRepository && pull.headRef === branch)
+    : CACHEABLE_SWEEP_REASONS.has(reason) || (typeof reason === "string" && reason.startsWith("it holds a repository or worktree:"))
+)
+
+/** Reads the pull requests of every branch in `branches` of `repoKey` in one GraphQL call. */
+const sweepPullsOf = async (env, repoKey, branches) => {
+  const unique = [...new Set(branches)]
+  if (unique.length === 0) return new Map()
+  const [owner, name] = env.slugOf(repoKey).split("/")
+  const fields = unique.map((branch, index) => `b${index}: pullRequests(headRefName: ${JSON.stringify(branch)}, first: 20) { nodes { number state headRefOid } }`).join(" ")
+  const parsed = JSON.parse(await env.gh(["api", "graphql", "-f", `query=query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields} } }`, "-f", `owner=${owner}`, "-f", `name=${name}`]))
+  const repository = parsed?.data?.repository ?? {}
+  return new Map(unique.map((branch, index) => [branch, repository[`b${index}`]?.nodes ?? []]))
+}
+
+/** What this tick read on GitHub for `branch` in `repoKey`, or null when `repoKey` was not read. */
+const sweepSignalOf = (mem, state, branch) => {
+  if (state === undefined) return null
+  const open = state.pulls.filter((pull) => !pull.crossRepository && pull.headRef === branch).map((pull) => `${pull.number}:${pull.state}:${pull.headSha ?? ""}`).join(",")
+  const merged = [...mem.merged.values()].flatMap((entry) => entry.history).filter((pull) => pull.headRefName === branch).map((pull) => pull.number).sort((left, right) => left - right).join(",")
+  return `${open}|${merged}`
 }
 
 /**
  * Removes each finished worktree of the ui, api and landing repositories, except the primary checkout and the driver's own worktree.
- * A removal never forces: git refuses a changed tree. A worktree that stays is logged once for each reason.
+ * Each tick spends at most `SWEEP_BUDGET_MS` in the sweep, resumes at the next worktree on the next tick, reads at most one `gh`
+ * GraphQL query per repository, skips `gh` and `find` for unchanged worktrees, and logs the seconds of each phase.
  */
-const sweepWorktrees = async (env, mem) => {
-  const seen = new Set()
-  // One lsof read serves every worktree of the sweep, and a sweep with no candidate reads none.
+const sweepWorktrees = async (env, mem, states = []) => {
+  const startedAt = env.clock()
+  const phases = { lsof: 0, git: 0, gh: 0, find: 0, removal: 0 }
+  const timed = async (phase, task) => { const at = env.clock(); try { return await task() } finally { phases[phase] += env.clock() - at } }
+  const timedSync = (phase, task) => { const at = env.clock(); try { return task() } finally { phases[phase] += env.clock() - at } }
   let directories = null
+  let psListing = null
   const readDirectories = () => (directories ??= env.worker.processDirectories())
+  const runPs = (file, args, options) => (psListing ??= spawnSync(file, args, options))
+  const candidates = []
+  const listedPaths = new Set()
+  let failedLists = 0
   for (const repoKey of REPOSITORY_KEYS) {
     const repoPath = env.config.repos[repoKey]
     let listed
-    try { listed = parseWorktreeList(await gitText(env, repoPath, ["worktree", "list", "--porcelain"])) } catch (error) { log(env, repoKey, "worktree-sweep-error", error.message); continue }
+    try { listed = parseWorktreeList(await timed("git", () => gitText(env, repoPath, ["worktree", "list", "--porcelain"]))) } catch (error) { failedLists += 1; log(env, repoKey, "worktree-sweep-error", error.message); continue }
     for (const entry of listed.slice(1)) {
       if (entry.branch === null || entry.locked || entry.prunable || resolve(entry.path) === resolve(env.driverWorktree ?? "")) continue
-      seen.add(entry.path)
-      const reason = await worktreeStayReason(env, repoKey, entry, readDirectories).catch((error) => `unreadable: ${error.message}`)
-      if (reason !== null) {
-        if (mem.keptWorktrees.get(entry.path) !== reason) { mem.keptWorktrees.set(entry.path, reason); log(env, repoKey, "worktree-stays", `${entry.path}: ${reason}`) }
-        continue
-      }
-      const removed = await env.git(repoPath, [...WORKTREE_REMOVE_ARGUMENTS, entry.path])
-      if (removed.status !== 0) {
-        const failure = `removal refused: ${removed.stderr.trim()}`
-        if (mem.keptWorktrees.get(entry.path) !== failure) { mem.keptWorktrees.set(entry.path, failure); log(env, repoKey, "worktree-stays", `${entry.path}: ${failure}`) }
-        continue
-      }
-      mem.keptWorktrees.delete(entry.path)
-      await env.git(repoPath, ["branch", "-D", entry.branch])
-      log(env, repoKey, "worktree-removed", `${entry.path}, branch ${entry.branch}`)
+      listedPaths.add(entry.path)
+      candidates.push({ repoKey, repoPath, entry })
     }
   }
-  for (const path of mem.keptWorktrees.keys()) if (!seen.has(path)) mem.keptWorktrees.delete(path)
+  const resumePath = mem.sweepCursor.find((path) => listedPaths.has(path)) ?? null
+  const startIndex = resumePath === null ? 0 : candidates.findIndex(({ entry }) => entry.path === resumePath)
+  const ordered = startIndex > 0 ? [...candidates.slice(startIndex), ...candidates.slice(0, startIndex)] : candidates
+  const pullsByRepo = new Map()
+  const readBranchPulls = async (repoKey, fromIndex, branch) => {
+    if (!pullsByRepo.has(repoKey)) {
+      const branches = ordered.slice(fromIndex).filter((item) => item.repoKey === repoKey).map((item) => item.entry.branch)
+      pullsByRepo.set(repoKey, await timed("gh", () => sweepPullsOf(env, repoKey, branches)))
+    }
+    return pullsByRepo.get(repoKey).get(branch) ?? []
+  }
+  let stoppedAt = null
+  for (const [index, { repoKey, repoPath, entry }] of ordered.entries()) {
+    if (index > 0 && env.clock() - startedAt >= SWEEP_BUDGET_MS) { stoppedAt = index; break }
+    let reason
+    try {
+      const occupants = timedSync("lsof", () => [...new Set([...env.worker.worktreeOccupants(entry.path, { stateDirectory: env.stateDir, run: runPs }), ...env.worker.directoryHolders(readDirectories(), entry.path)])].sort((left, right) => left - right))
+      if (occupants.length > 0) {
+        mem.sweepCache.delete(entry.path)
+        reason = `a process holds it: pid ${occupants.join(", ")}`
+      } else if ((await timed("git", () => gitText(env, entry.path, CLEAN_STATUS_ARGUMENTS))) !== "") {
+        mem.sweepCache.delete(entry.path)
+        reason = "the tree has a change"
+      } else if (hiddenChangesOf(await timed("git", () => gitText(env, entry.path, HIDDEN_CHANGE_ARGUMENTS))).length > 0) {
+        mem.sweepCache.delete(entry.path)
+        reason = "the tree has a change that git status hides"
+      } else {
+        const head = await timed("git", () => gitText(env, entry.path, ["rev-parse", "HEAD"]))
+        const state = states.find((item) => item.repositoryKey === repoKey)
+        const signal = sweepSignalOf(mem, state, entry.branch)
+        const cached = mem.sweepCache.get(entry.path)
+        const hit = cached !== undefined && signal !== null && cached.branch === entry.branch && cached.head === head && cached.signal === signal
+          && (!cached.unpushed || (await timed("git", () => gitText(env, entry.path, ["branch", "--remotes", "--contains", head]))) === "")
+        if (hit) reason = cached.reason
+        else {
+          const pulls = await readBranchPulls(repoKey, index, entry.branch)
+          const merged = pulls.filter((candidate) => candidate.state === "MERGED")
+          if (pulls.some((candidate) => candidate.state === "OPEN")) reason = "a pull request is open on the branch"
+          else if (merged.length === 0) reason = "no pull request of the branch is merged"
+          else if (!merged.some((candidate) => candidate.headRefOid === head) && (await timed("git", () => gitText(env, entry.path, ["branch", "--remotes", "--contains", head]))) === "") reason = "a commit is unpushed"
+          else reason = timedSync("find", () => nestedRepositoryReason(env, entry.path))
+          if (signal !== null && cacheableSweepReason(reason, state, entry.branch)) mem.sweepCache.set(entry.path, { branch: entry.branch, head, signal, reason, unpushed: reason === "a commit is unpushed" })
+          else mem.sweepCache.delete(entry.path)
+        }
+      }
+    } catch (error) {
+      mem.sweepCache.delete(entry.path)
+      reason = `unreadable: ${error.message}`
+    }
+    if (reason !== null) {
+      if (mem.keptWorktrees.get(entry.path) !== reason) { mem.keptWorktrees.set(entry.path, reason); log(env, repoKey, "worktree-stays", `${entry.path}: ${reason}`) }
+      continue
+    }
+    const removed = await timed("removal", () => env.git(repoPath, [...WORKTREE_REMOVE_ARGUMENTS, entry.path]))
+    if (removed.status !== 0) {
+      const failure = `removal refused: ${removed.stderr.trim()}`
+      if (mem.keptWorktrees.get(entry.path) !== failure) { mem.keptWorktrees.set(entry.path, failure); log(env, repoKey, "worktree-stays", `${entry.path}: ${failure}`) }
+      continue
+    }
+    mem.keptWorktrees.delete(entry.path)
+    mem.sweepCache.delete(entry.path)
+    await timed("removal", () => env.git(repoPath, ["branch", "-D", entry.branch]))
+    log(env, repoKey, "worktree-removed", `${entry.path}, branch ${entry.branch}`)
+  }
+  mem.sweepCursor = stoppedAt === null ? [] : ordered.slice(stoppedAt).map(({ entry }) => entry.path)
+  if (failedLists === 0) {
+    for (const path of mem.keptWorktrees.keys()) if (!listedPaths.has(path)) mem.keptWorktrees.delete(path)
+    for (const path of mem.sweepCache.keys()) if (!listedPaths.has(path)) mem.sweepCache.delete(path)
+  }
+  const totalMs = env.clock() - startedAt
+  const sec = (ms) => Math.round(ms / 1000)
+  log(env, "worktrees", "sweep", `total ${sec(totalMs)}s, lsof ${sec(phases.lsof)}s, git ${sec(phases.git)}s, gh ${sec(phases.gh)}s, find ${sec(phases.find)}s, removal ${sec(phases.removal)}s${stoppedAt === null ? "" : `, stopped at ${stoppedAt}/${ordered.length}`}`)
+  return totalMs
 }
 
 const MERGED_FIELDS = "number,body,mergedAt,headRefName,mergeCommit"
@@ -3823,14 +3900,17 @@ const decidePace = (env, mem, running, allowances, { name, table = name, pace: c
   return { ...pace, name, table, runner, key: state.account?.key ?? null, weekly: pace.stopped, limitedUntil: state.stoppedUntil, stopped, running: busy, free: stopped ? 0 : Math.max(0, pace.slots - busy) }
 }
 
-/** One log line with every row, by the Name cell of the row and its key: utilization, line, slots, running and free workers, stop state, and the seconds of the tick. */
-const logPace = (env, paces, startedAt) => {
+/** One log line with every row, by the Name cell of the row and its key: utilization, line, slots, running and free workers, stop state, sweep seconds, and tick seconds. */
+const logPace = (env, paces, startedAt, { sweepMs = 0, phases = [] } = {}) => {
   const figure = (value) => (value === null ? "unknown" : value.toFixed(3))
   const describeAccount = (pace) => (pace.state === "absent"
     ? `${pace.table ?? pace.name} none`
     : `${pace.table ?? pace.name}${pace.runner === "claude" || pace.runner === undefined ? "" : ` ${pace.runner}`} ${pace.key ?? "unknown"}: utilization ${figure(pace.utilization)}, line ${pace.state === "unpaced" ? "off" : figure(pace.line)}, slots ${pace.slots}, running ${pace.running}, free ${pace.free}, stop ${pace.stopped ? "yes" : "no"}${pace.limitedUntil === null ? "" : ` (usage limit until ${new Date(pace.limitedUntil).toISOString()})`}`)
   const names = [MAIN, ...Object.keys(paces).filter((name) => name !== MAIN)].filter((name) => paces[name])
-  log(env, "pace", paces.main.state, `${names.map((name) => describeAccount(paces[name] ?? { name, state: "absent" })).join("; ")}; tick ${Math.round((env.clock() - startedAt) / 1000)}s`)
+  const tickSeconds = Math.round((env.clock() - startedAt) / 1000)
+  const slowest = phases.reduce((best, entry) => (best === null || entry.ms > best.ms ? entry : best), null)
+  const slowNote = tickSeconds > SLOW_TICK_SECONDS && slowest !== null ? `; slowest ${slowest.name} ${Math.round(slowest.ms / 1000)}s` : ""
+  log(env, "pace", paces.main.state, `${names.map((name) => describeAccount(paces[name] ?? { name, state: "absent" })).join("; ")}; sweep ${Math.round(sweepMs / 1000)}s${slowNote}; tick ${tickSeconds}s`)
 }
 
 /** The allow file of the owner session: for each account, the week (its `resetsAt`) in which the driver continues over 90%. The main account fills the top level, the worker account `worker`. */
@@ -4157,6 +4237,9 @@ export const tick = async (env, mem) => {
 /** One tick: rebuild the state, reap exits, act on pull requests, run the owner-work notices, admit, and take the hourly intake. */
 const runTick = async (env, mem) => {
   const startedAt = env.clock()
+  const tickPhases = []
+  let phaseAt = startedAt
+  const markPhase = (name) => { const now = env.clock(); tickPhases.push({ name, ms: now - phaseAt }); phaseAt = now }
   env.lines = []
   env.reads = new Map()
   await ensureGeminiCheck(env, mem)
@@ -4176,11 +4259,14 @@ const runTick = async (env, mem) => {
   await readWorkerAccount(env, mem)
   // Before the state read, so each pull request reads the protection that the file asks for.
   await syncRequiredChecks(env, mem)
+  markPhase("setup")
   let world
   try {
     const unseen = await reapExits(env, mem)
+    markPhase("reap")
     world = await readWorld(env, mem)
     world.states = world.states.filter((state) => !unseen.includes(state.repositoryKey))
+    markPhase("read")
   } catch (error) {
     log(env, "tick", "retry", error.message)
     // A read that failed already holds the failure. Its gh error names the cause, and the wrapped error of `readWorld` does not replace it.
@@ -4218,6 +4304,7 @@ const runTick = async (env, mem) => {
   // The weekly stop of the Reviewer row holds Pullfrog requests, and its issue is the owner's to lift.
   const reviewer = reviewerOf(mem)
   if (account.ok && reviewer !== null) await syncStop(env, tickets, paces[reviewer])
+  markPhase("settle")
   const reviewerStopped = reviewer !== null && paces[reviewer].stopped
   const names = mem.rows.map((row) => row.name)
   const stoppedAll = names.every((name) => paces[name].state === "absent" || paces[name].stopped)
@@ -4290,9 +4377,11 @@ const runTick = async (env, mem) => {
   await settleReads(env, mem, { failed: false })
   await ownerWorkNotices(env, mem, tickets)
   reportLaunchBlocked(env, mem, tickets)
+  markPhase("plan")
   mem.mergedReadsLeft = MERGED_READS_PER_TICK
   mem.mergedReadThisTick.clear()
   const closed = await closeFinishedTickets(env, mem, tickets, states)
+  markPhase("close")
   const holdReason = paused || pauseIssue(tickets) ? "the driver is paused" : account.ok ? null : account.reason
   const room = holdReason ? 0 : sumFree(names)
   // Two pull requests of one ticket can end their ladders in one tick, and one re-plan run serves the ticket.
@@ -4313,6 +4402,8 @@ const runTick = async (env, mem) => {
     if (!env.dryRun && decision.startsWith("wait")) logChange(env, mem, { scope: `wait ticket#${ticket.number}`, signature: decision, item: `ticket#${ticket.number}`, action: "wait", reason: decision.replace(/^wait:? ?/, "") })
   }
   if (env.dryRun) env.lines.push(await nextTicketLine(env, mem, stillOpen, states, running))
+  markPhase("admit")
+  let sweepMs = 0
   if (!env.dryRun) {
     const stoppedBy = await launchAll([...fixOrders, ...chosen].sort((left, right) => placeOf(left) - placeOf(right)).slice(0, room))
     // A ticket line never says admit for an order that no launch reached, and it names the reason that a row did not take the order.
@@ -4322,19 +4413,23 @@ const runTick = async (env, mem) => {
       env.lines[env.lines.findIndex((line) => line.startsWith(prefix))] = `${prefix}${decision}`
       logChange(env, mem, { scope: `wait ticket#${ticket.number}`, signature: decision, item: `ticket#${ticket.number}`, action: "wait", reason: decision.replace(/^wait: /, "") })
     }
-    await sweepWorktrees(env, mem).catch((error) => log(env, "worktrees", "error", error.message))
     const runBlock = holdReason ?? (reviewerStopped ? "the main account is stopped" : limitSeen.found ? LIMIT_STOP : null)
     await startQuestions(env, mem, { tickets, states, blocked: runBlock }).catch((error) => log(env, QUESTIONS_RUN.stem, "error", error.message))
     await startHarnessReview(env, mem, { tickets, states, blocked: runBlock }).catch((error) => log(env, HARNESS_REVIEW_RUN.stem, "error", error.message))
     await startFinding(env, mem, { blocked: runBlock, free, row: reviewer }).catch((error) => log(env, FINDING_RUN.stem, "error", error.message))
+    markPhase("launch")
+    sweepMs = await sweepWorktrees(env, mem, states).catch((error) => (log(env, "worktrees", "error", error.message), 0))
+    markPhase("sweep")
   }
   if (!env.dryRun && env.now() - mem.lastIntakeAt >= HOUR_MS) {
     mem.lastIntakeAt = env.now()
     await intake(env, mem).catch((error) => log(env, "intake", "error", error.message))
   }
   if (!env.dryRun && env.now() - mem.lastJudgeAt >= HOUR_MS) judgeStages(env, mem)
+  markPhase("intake")
   if (env.releasePorts) await runReleaseTrain(env).catch((error) => log(env, "release", "error", error.message))
-  logPace(env, paces, startedAt)
+  markPhase("release")
+  logPace(env, paces, startedAt, { sweepMs, phases: tickPhases })
   appendStageTimes(env, mem, [{ at: new Date(env.now()).toISOString(), key: "tick", ms: env.clock() - startedAt, item: "tick" }])
   if (env.dryRun && env.driverWorktree) env.lines.push(await pinLine(env).catch((error) => `driver pin unreadable (${error.message})`))
   if (env.dryRun) for (const line of env.lines) env.log(line)
