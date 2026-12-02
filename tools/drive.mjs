@@ -655,6 +655,14 @@ const clock = (ms) => {
   return `${brt} BRT (${utc} UTC)`
 }
 
+const STOP_CAUSES = { "a worker hit a usage limit": "uma IA bateu o limite de uso", "a worker sign-in failed": "o login de uma IA falhou", "Pullfrog hit a usage limit": "a revisão do Pullfrog bateu o limite de uso" }
+
+/** The notice lines of an account stop, in Portuguese: which account stops, until when, why, and which accounts still work. */
+export const stopNoticeLines = ({ name, until, source, others }) => [
+  `⏸️ A conta ${name} para até ${clock(until)}: ${STOP_CAUSES[source] ?? source}.`,
+  others.length > 0 ? `✅ Seguem trabalhando: ${others.join(", ")}.` : "⚠️ Nenhuma outra conta está livre agora.",
+]
+
 /** The keys of the notices that went out (`sent`), the record lines that the record did not take yet (`pending`), and the questions that wait on the owner (`asked`). */
 const readNotices = (stateDir) => {
   try {
@@ -1319,7 +1327,8 @@ const stopAccount = async (env, mem, name, until, source) => {
   state.stoppedUntil = until
   savePace(env, mem)
   log(env, "account", `${name}-stopped`, `${source}, no worker starts on account ${state.account.key} until ${new Date(until).toISOString()}`)
-  if (!told) await say(env, { lines: [`⏸️ O Orbit não começa trabalho novo na conta ${name} até ${clock(until)}.`, `Motivo: ${source}.`] })
+  const others = knownAccounts(mem).filter((other) => other !== name && !((stateOf(mem, other).stoppedUntil ?? 0) > env.now()) && !stateOf(mem, other).refused)
+  if (!told) await say(env, { lines: stopNoticeLines({ name, until, source, others }) })
 }
 
 /**
