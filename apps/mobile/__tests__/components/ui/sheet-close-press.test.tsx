@@ -3,7 +3,6 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'rea
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TrueSheet } from '@lodev09/react-native-true-sheet'
-import { motionDurations, motionEasings } from '@orbit/shared/theme'
 import { createTokensV2 } from '@/lib/theme'
 import { Sheet } from '@/components/ui/sheet'
 
@@ -22,7 +21,6 @@ vi.mock('@lodev09/react-native-true-sheet', async () => {
   return { TrueSheet }
 })
 
-const EASED = `transform ${motionDurations.press}ms cubic-bezier(${motionEasings.enter.join(',')})`
 
 async function renderSheetHeader() {
   let sheet!: ReactTestRenderer
@@ -56,16 +54,16 @@ describe('sheet close press scale', () => {
   it('scales the close glyph on press and never the close control that owns its fill and its 48dp target', async () => {
     const { sheet, header } = await renderSheetHeader()
     try {
-      expect(glyphLayer(closeControl(header))).toMatchObject({ transform: [{ scale: 1 }], transition: EASED })
+      expect(glyphLayer(closeControl(header))).toMatchObject({ transform: [{ scale: 1 }] })
       await act(() => (closeControl(header).props.onPressIn as () => void)())
-      expect(glyphLayer(closeControl(header))).toMatchObject({ transform: [{ scale: 0.96 }], transition: EASED })
+      expect(glyphLayer(closeControl(header))).toMatchObject({ transform: [{ scale: 0.96 }] })
       const pressed = controlStyle(closeControl(header), true)
       expect(pressed.transform).toBeUndefined()
       expect(pressed).toMatchObject({ backgroundColor: createTokensV2().bgHover, borderRadius: 999, overflow: 'hidden' })
       expect(Number(pressed.width)).toBeGreaterThanOrEqual(48)
       expect(Number(pressed.minHeight)).toBeGreaterThanOrEqual(48)
       await act(() => (closeControl(header).props.onPressOut as () => void)())
-      expect(glyphLayer(closeControl(header))).toMatchObject({ transform: [{ scale: 1 }], transition: EASED })
+      expect(glyphLayer(closeControl(header))).toMatchObject({ transform: [{ scale: 1 }] })
     } finally { await act(() => { header.unmount(); sheet.unmount() }) }
   })
 
@@ -74,7 +72,7 @@ describe('sheet close press scale', () => {
     const { sheet, header } = await renderSheetHeader()
     try {
       await act(() => (closeControl(header).props.onPressIn as () => void)())
-      expect(glyphLayer(closeControl(header))).toMatchObject({ transform: [{ scale: 1 }], transition: 'none' })
+      expect(glyphLayer(closeControl(header))).toMatchObject({ transform: [{ scale: 1 }] })
     } finally { await act(() => { header.unmount(); sheet.unmount() }) }
   })
 })

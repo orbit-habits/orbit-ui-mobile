@@ -551,6 +551,9 @@ const pullfrogAndDeploymentCases = async (seams) => {
   same("lib/github.mjs: the search names the ticket and the body", newestRun.calls[0].args.slice(0, 8), ["pr", "list", "--repo", UI, "--state", "merged", "--search", `"Tracks ${TICKET_REPOSITORY}#${NEWEST_TICKET}" in:body`])
   same("lib/github.mjs: a ticket that no merged body names gives null", await trackedMergeSha("ui", 3, seams(newestRun.run)), null)
   same("lib/github.mjs: a ticket number that only starts like another does not match", await trackedMergeSha("ui", 207, seams(newestRun.run)), null)
+  const unindexed = scripted([["--search", () => "[]"], ["pr list", () => json(FIXTURE.trackedMerges.newest)]])
+  same("lib/github.mjs: a merged pull request that only the plain list shows still gives its merge commit", await trackedMergeSha("ui", NEWEST_TICKET, seams(unindexed.run)), "7947f08946e43df08d7182a337a882f9cef61e07")
+  same("lib/github.mjs: the plain list reads the 100 recent merged pull requests with no search", unindexed.calls[1].args, ["pr", "list", "--repo", UI, "--state", "merged", "--json", "number,body,mergedAt,mergeCommit", "--limit", "100"])
 
   const holdRoutes = (tracked, compareByDeployment) => [
     ["pr list", () => json(tracked)],
@@ -1275,7 +1278,7 @@ const orderCases = async () => {
 }
 
 const selfSufficiencyCases = () => {
-  const files = ["drive.mjs", "__tests__/_drive-tick.mjs", "lib/driver-pin.mjs", "lib/driver-health.mjs", "lib/driver-review.mjs", "__tests__/driver-review.mjs", "lib/hq-record.mjs", "lib/notice-text.mjs", "lib/worker.mjs", "lib/worker-gh-hook.mjs", "lib/codex-runner.mjs", "__tests__/codex-runner.mjs", "lib/order.mjs", "lib/github.mjs", "lib/config.mjs", "__tests__/drive.mjs", "__fixtures__/drive-github.json", "__fixtures__/drive-worker.json"]
+  const files = ["drive.mjs", "__tests__/_drive-tick.mjs", "lib/driver-pin.mjs", "lib/driver-health.mjs", "lib/driver-review.mjs", "__tests__/driver-review.mjs", "lib/hq-record.mjs", "lib/notice-text.mjs", "lib/worker.mjs", "lib/worker-gh-hook.mjs", "lib/order.mjs", "lib/github.mjs", "lib/config.mjs", "__tests__/drive.mjs", "__fixtures__/drive-github.json", "__fixtures__/drive-worker.json"]
   for (const file of files) {
     const path = toolPath(file)
     const found = readFileSync(path, "utf8").split("\n").map((line, index) => [index + 1, line]).filter(([, line]) => BANNED_TEXT.test(line))

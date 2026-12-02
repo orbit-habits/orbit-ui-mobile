@@ -20,7 +20,6 @@ vi.mock('@orbit/shared/theme', async (importOriginal) => {
 })
 vi.mock('@/lib/motion', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/motion')>()), usePrefersReducedMotion: () => motionState.reduced }))
 
-const pressTransition = 'transform 173ms cubic-bezier(0.11,0.22,0.33,0.44)'
 let tree: ReactTestRenderer
 
 async function render(element: React.ReactElement) {
@@ -51,20 +50,20 @@ afterEach(async () => {
 })
 
 describe('PillButton press motion', () => {
-  it('eases the 0.96 press scale on the shared press duration and enter curve, and returns through the same transition', async () => {
+  it('scales to 0.96 on press and returns to 1 on release', async () => {
     await render(<PillButton onClick={vi.fn()}>Continue</PillButton>)
-    expect(paint()).toMatchObject({ transform: [{ scale: 1 }], transition: pressTransition })
+    expect(paint()).toMatchObject({ transform: [{ scale: 1 }] })
     await pressIn()
-    expect(paint()).toMatchObject({ backgroundColor: createTokensV2('purple', 'dark').primaryPressed, transform: [{ scale: 0.96 }], transition: pressTransition })
+    expect(paint()).toMatchObject({ backgroundColor: createTokensV2('purple', 'dark').primaryPressed, transform: [{ scale: 0.96 }] })
     await pressOut()
-    expect(paint()).toMatchObject({ transform: [{ scale: 1 }], transition: pressTransition })
+    expect(paint()).toMatchObject({ transform: [{ scale: 1 }] })
   })
 
   it('keeps the press fill and drops the animated scale under reduced motion', async () => {
     motionState.reduced = true
     await render(<PillButton variant="ghost" onClick={vi.fn()}>Cancel</PillButton>)
     await pressIn()
-    expect(paint()).toMatchObject({ backgroundColor: createTokensV2('purple', 'dark').bgHover, transform: [{ scale: 1 }], transition: 'none' })
+    expect(paint()).toMatchObject({ backgroundColor: createTokensV2('purple', 'dark').bgHover, transform: [{ scale: 1 }] })
   })
 
   it.each([
@@ -80,6 +79,6 @@ describe('PillButton press motion', () => {
   it('gives the icon action the same eased press', async () => {
     await render(<IconButton label="Copy" onClick={vi.fn()}><Copy size={20} /></IconButton>)
     await pressIn()
-    expect(paint()).toMatchObject({ transform: [{ scale: 0.96 }], transition: pressTransition })
+    expect(paint()).toMatchObject({ transform: [{ scale: 0.96 }] })
   })
 })

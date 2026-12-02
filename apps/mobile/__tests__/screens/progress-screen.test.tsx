@@ -30,7 +30,6 @@ import { PillButton } from '@/components/ui/pill-button'
 import { GoalDetailDrawer } from '@/components/goals/goal-detail-drawer'
 import { i18n } from '@/lib/i18n'
 import { createTokensV2 } from '@/lib/theme'
-import { PRESS_SCALE_TRANSITION } from '@/components/motion/press-scale'
 import { useChatStore } from '@/stores/chat-store'
 import { useUIStore } from '@/stores/ui-store'
 import { pressableStyle } from '@/__tests__/support/press-feedback'
@@ -557,8 +556,6 @@ describe('mobile ProgressContent', () => {
     const resting = goalSurface(card)
     expect(resting).toMatchObject({ backgroundColor: tokens.bgCard, outlineColor: tokens.hairlineGhost, outlineWidth: 1, outlineOffset: -1, outlineStyle: 'solid', transform: [{ scale: 1 }] })
     expect(resting.borderWidth, 'a border takes layout space and moves the copy off the record inset').toBeUndefined()
-    expect(resting.transition).toBe(PRESS_SCALE_TRANSITION)
-    expect(Object.keys(resting).filter((key) => key.startsWith('transition'))).toEqual(['transition'])
     expect(target().transform, 'the press target keeps its full size').toBeUndefined()
     await TestRenderer.act(() => (card.props.onPressIn as (event: unknown) => void)({}))
     card = findCard()

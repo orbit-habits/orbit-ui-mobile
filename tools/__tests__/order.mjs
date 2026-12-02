@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { ORDER_KINDS, PROOF_RULE, SIZE_LINE, brokenPartHeadings, duplicateParts, highestTotal, ownerParts, parseReplanAnswer, partOf, partProblem, renderBrief, renderOrder, splitProblem, withTotal } from "../lib/order.mjs"
+import { END_RULE, ORDER_KINDS, PROOF_RULE, SIZE_LINE, SIZE_CAP_DECISION, isSizeCapQuestion, brokenPartHeadings, duplicateParts, highestTotal, ownerParts, parseReplanAnswer, partOf, partProblem, renderBrief, renderOrder, renderResumeOrder, splitProblem, withTotal } from "../lib/order.mjs"
 import { REPO_ROOT, T, same } from "./_harness.mjs"
 
 const PLACE = { repoKey: "ui", repoPath: "/work/repo", worktree: "/work/tree", branch: "chore/ticket-9-part-2", base: "main" }
@@ -79,8 +79,24 @@ export const cases = async () => {
     const brief = renderBrief({ kind, place: PLACE, ticket: TICKET })
     T(`lib/order.mjs: the ${kind} brief fits the byte limit`, Buffer.byteLength(brief) <= 6000)
   }
-  const SIZE = "Keep the pull request at or under 400 changed lines and 30 files (aim for 200), counted by tools/lib/diff-size.mjs. A hook stops new files at 300 lines and every change at 400."
+  const SIZE = "Keep the pull request at or under 400 changed lines and 30 files (aim for 200), counted by tools/lib/diff-size.mjs. A hook stops new files at 300 lines and every change at 400. When the work does not fit, ship what fits under the cap in this pull request and name the rest in the `Remaining:` line for a follow-up pull request that tracks the same ticket. Never ask about the cap."
   same("lib/order.mjs: the size line is the one line of the ticket", SIZE_LINE, SIZE)
+  const CAP_QUESTION = "The remaining review class needs 34 files, over the 30-file cap. Do you allow 34 files in PR 2788, or ship the 6 files as a follow-up PR after it merges?"
+  T("lib/order.mjs: the ticket 2239 question is a size cap question", isSizeCapQuestion(CAP_QUESTION))
+  same("lib/order.mjs: the size cap questions of other shapes are size cap questions", [
+    "The ticket orders `Remaining: none` for this PR, but the tap handler test cannot fit under the size cap and the production measure needs a deploy. Do you accept carrying both in a follow-up PR?",
+    "The change is 520 changed lines. Do you allow it over the 400-line limit?",
+    "Should I split this into two pull requests?",
+  ].map(isSizeCapQuestion), [true, true, true])
+  same("lib/order.mjs: a question about money, a model, a standing order or a production act is no size cap question", [
+    "Raise the price?",
+    "Do you approve the spend of 40 dollars for the Apple fee?",
+    "Do you want the worker to switch to Opus for this ticket?",
+    "Do you allow the production database to drop the old column?",
+    "The API branch of #7 needs the name of its kind. Which name do you want?",
+    null,
+  ].map(isSizeCapQuestion), [false, false, false, false, false, false])
+  T("lib/order.mjs: the size cap decision is a decided judge verdict that names the split and the Remaining line", SIZE_CAP_DECISION.disposition === "decided" && /^Split\./.test(SIZE_CAP_DECISION.answer) && SIZE_CAP_DECISION.answer.includes("`Remaining:`"))
   for (const kind of ORDER_KINDS) {
     const holds = renderBrief({ kind, place: PLACE, ticket: TICKET }).includes(SIZE)
     T(`lib/order.mjs: the ${kind} brief ${kind === "find" || kind === "replan" ? "holds no size line" : "holds the size line once"}`, holds === (kind !== "find" && kind !== "replan"))
@@ -104,6 +120,24 @@ export const cases = async () => {
     T(`lib/order.mjs: the ${kind} brief tells the worker to fix a PR Metadata failure and never to ask the owner for it`, brief.includes("read the `PR Metadata` check once with `gh pr checks`, when it has a result. When it fails on the body or a label, fix it yourself in this run. A label change starts no `PR Metadata` run. Change the label first. Then change the body text with `gh pr edit --body-file` (an `edited` event) or push, and read the check again. Never end with `NEEDS_DECISION` for a pull request body or label."))
     T(`lib/order.mjs: the ${kind} brief ends the run after the PR Metadata read and bans a wait on any other check and a local suite after the last push`, brief.includes("Then end your run. Never wait for, poll or watch any other check, and never run a local test suite again after your last push: the driver watches CI and sends a `ci-fix` order on a red check."))
   }
+  const PULL = { number: 50, headSha: "abc123" }
+  const FIX_INPUTS = {
+    fix: { pull: PULL, review: { blocking: [{ path: "a.mjs", line: 4, body: "BLOCKING: x" }] } },
+    "ci-fix": { pull: PULL, failure: { checks: [{ name: "Unit Tests", logLines: ["boom"] }] } },
+    "body-fix": { pull: PULL, failure: { lines: ["Closes owner/tickets#9"] } },
+    "merge-forward": { pull: PULL },
+  }
+  const pushingKinds = ORDER_KINDS.filter((name) => name !== "find" && name !== "replan")
+  for (const kind of pushingKinds) {
+    const first = renderOrder({ kind, ticket: TICKET, partComments: fiveParts, partNumber: 2, place: PLACE, ...FIX_INPUTS[kind] })
+    T(`lib/order.mjs: the first ${kind} order holds the end rule once, with the hook sentence`, first.split(END_RULE).length === 2 && END_RULE.endsWith("After your first push, a hook refuses a local test, a build and a wait loop."))
+  }
+  for (const kind of Object.keys(FIX_INPUTS)) {
+    const resumed = renderResumeOrder({ kind, ...FIX_INPUTS[kind] })
+    T(`lib/order.mjs: the resumed ${kind} order holds the end rule once, so a session with an older first order ends after its push`, resumed.split(END_RULE).length === 2 && resumed.indexOf(END_RULE) > resumed.indexOf("Your first order and its brief still hold."))
+  }
+  T("lib/order.mjs: every order kind that pushes either resumes with the end rule or starts a new session with it", pushingKinds.every((kind) => kind === "build" || kind === "build part" || Object.hasOwn(FIX_INPUTS, kind)))
+  for (const kind of ["find", "replan"]) T(`lib/order.mjs: the ${kind} order pushes nothing, so it holds no end rule`, !renderBrief({ kind, place: PLACE, ticket: TICKET }).includes(END_RULE))
   T("lib/order.mjs: a find brief names no pull request write", !renderBrief({ kind: "find", place: PLACE, ticket: TICKET }).includes("gh pr "))
 
   for (const kind of ORDER_KINDS) {

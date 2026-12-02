@@ -41,6 +41,15 @@ async function openReminderKindStep(page: Page, messages: typeof en) {
   return kind
 }
 
+async function expectOptionColumnsFromCardBoxes(group: Locator, wide: boolean) {
+  const layout = await group.evaluate((element) => {
+    const options = [...element.querySelectorAll('[data-option-card]')].map((card) => card.getBoundingClientRect())
+    return { groupWidth: element.getBoundingClientRect().width, widths: options.map((box) => box.width), lefts: options.map((box) => Math.round(box.left)) }
+  })
+  expect(new Set(layout.lefts).size).toBe(wide ? 2 : 1)
+  if (!wide) for (const width of layout.widths) expect(width).toBeCloseTo(layout.groupWidth, 0)
+}
+
 async function boxesOf(locator: Locator): Promise<Array<{ width: number; height: number }>> {
   return locator.evaluateAll((elements) => elements.map((element) => {
     const { width, height } = element.getBoundingClientRect()
@@ -78,6 +87,8 @@ for (const locale of ['en', 'pt-BR'] as const) {
           const cards = await boxesOf(kind.locator('[data-option-card]'))
           expect(cards.length).toBeGreaterThanOrEqual(2)
           for (const card of cards) expect(card.height).toBeCloseTo(wide ? WIDE.control : PHONE.optionCard, 0)
+
+          await expectOptionColumnsFromCardBoxes(kind, wide)
 
           if (wide) {
             const primary = await boxesOf(flow.locator('[data-flow-primary] button'))

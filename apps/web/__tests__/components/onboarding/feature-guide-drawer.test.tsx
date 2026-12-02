@@ -129,6 +129,13 @@ describe('FeatureGuideDrawer', () => {
     )
   })
 
+  it('uses count-free tool titles and single-sentence outcome descriptions in both locales', () => {
+    expect(en.onboarding.featureGuide.astraSection.toolsBreadthTitle).toBe('Built-in tools')
+    expect(ptBR.onboarding.featureGuide.astraSection.toolsBreadthTitle).toBe('Ferramentas integradas')
+    expect(en.onboarding.featureGuide.connectSection.assistantCanDoTitle).toBe('Tools')
+    expect(ptBR.onboarding.featureGuide.connectSection.assistantCanDoTitle).toBe('Ferramentas')
+  })
+
   it('omits entries for retired surfaces', () => {
     render(<FeatureGuideDrawer open={true} onOpenChange={vi.fn()} />)
 

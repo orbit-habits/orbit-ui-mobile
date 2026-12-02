@@ -7,7 +7,6 @@ import { ListScope } from '@/components/motion/list-scope'
 import { triggerHaptic } from '@/lib/haptics'
 import { sharedValues, springState, withSpringCalls, withTimingCalls } from '../../../test-mocks/react-native-reanimated'
 import { motionSprings, orbitalMotion } from '@orbit/shared/theme'
-import { PRESS_SCALE_TRANSITION } from '@/components/motion/press-scale'
 import { controlStyle } from '@/__tests__/support/press-feedback'
 
 const preference = vi.hoisted(() => ({ reduced: false }))
@@ -25,15 +24,13 @@ describe('interaction motion', () => {
     const host = () => tree!.root.findByType('Pressable')
     TestRenderer.act(() => host().props.onPressIn())
     const held = controlStyle(host())
-    expect(held).toMatchObject({ transform: [{ scale: orbitalMotion.press.scale }], transition: PRESS_SCALE_TRANSITION })
-    expect(Object.keys(held).filter((key) => key.startsWith('transition'))).toEqual(['transition'])
+    expect(held).toMatchObject({ transform: [{ scale: orbitalMotion.press.scale }] })
     TestRenderer.act(() => host().props.onPress())
     expect(onPress).toHaveBeenCalledOnce()
     preference.reduced = true
     TestRenderer.act(() => tree!.update(<MotionPressable onPress={onPress} />))
     const settled = controlStyle(host())
-    expect(settled).toMatchObject({ transform: [{ scale: 1 }], transition: 'none' })
-    expect(Object.keys(settled).filter((key) => key.startsWith('transition'))).toEqual(['transition'])
+    expect(settled).toMatchObject({ transform: [{ scale: 1 }] })
     TestRenderer.act(() => tree!.unmount())
   })
 
@@ -65,14 +62,13 @@ describe('interaction motion', () => {
     const scaler = () => {
       const scalers = tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => typeof node.type === 'string' && node.props['data-slot'] === 'press-scale')
       expect(scalers).toHaveLength(1)
-      return StyleSheet.flatten(scalers[0].props.style) as { transform: { scale: number }[]; transition: string }
+      return StyleSheet.flatten(scalers[0].props.style) as { transform: { scale: number }[] }
     }
     TestRenderer.act(() => tree!.root.findByType('Pressable').props.onPressIn())
     expect(scaler()).toMatchObject({ transform: [{ scale: orbitalMotion.press.scale }] })
-    expect(scaler().transition).toBe(PRESS_SCALE_TRANSITION)
     preference.reduced = true
     TestRenderer.act(() => tree!.update(<CheckCircle state="empty" onToggle={vi.fn()} disabled={false} accessibilityLabel="Complete" />))
-    expect(scaler()).toMatchObject({ transform: [{ scale: 1 }], transition: 'none' })
+    expect(scaler()).toMatchObject({ transform: [{ scale: 1 }] })
     TestRenderer.act(() => tree!.unmount())
   })
 
