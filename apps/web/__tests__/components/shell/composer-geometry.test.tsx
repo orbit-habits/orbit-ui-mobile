@@ -25,17 +25,26 @@ interface PillGeometry {
   controls: { name: string; left: number; right: number; top: number; bottom: number; width: number; height: number }[]
   menuItems: { id: string; label: string }[]
   clipboardAvailable: boolean
-  voice: { row: Box; word: (Box & { label: string | null; lines: number }) | null; waveform: boolean; above: string } | null
+  voice: { row: Box; word: (Box & { label: string | null; lines: number }) | null; waveform: boolean; above: string; paint: Record<string, unknown> } | null
 }
 
 type Box = { left: number; right: number; top: number; bottom: number; height: number }
 
-function assertVoiceRow(measured: PillGeometry, scenario: GeometryScenario, messages: typeof en, evidence: string) {
+function assertVoiceRow(measured: PillGeometry, { fontScale, scenario, messages }: { fontScale: number; scenario: GeometryScenario; messages: typeof en }, evidence: string) {
   const voice = measured.voice
-  if (scenario !== 'recording' && scenario !== 'transcribing') return expect(voice, evidence).toBeNull()
+  const recording = scenario === 'recording'
+  expect(measured.input === null, evidence).toBe(recording || scenario === 'transcribing')
+  if (!recording && scenario !== 'transcribing') return expect(voice, evidence).toBeNull()
   expect(voice, evidence).not.toBeNull()
+  expect(voice!.paint, evidence).toEqual({
+    announcementHidden: true,
+    word: recording ? null : { fontSize: `${14 * fontScale}px`, colour: 'fg-2' },
+    timerNumerals: recording ? 'tabular-nums' : null,
+    bar: recording ? { width: 3, height: 24, radius: '2px', fill: 'fg-2', tween: '0.15s' } : null,
+    stopFill: recording ? expect.any(String) : 'rgba(0, 0, 0, 0)',
+  })
   expect(voice!.above, evidence).toBe('')
-  expect(voice!.waveform, evidence).toBe(scenario === 'recording')
+  expect(voice!.waveform, evidence).toBe(recording)
   expect(voice!.word?.label ?? null, evidence).toBe(scenario === 'transcribing' ? messages.shell.composer.voice.transcribing : null)
   for (const part of [voice!.row, ...voice!.word ? [voice!.word] : []]) {
     expect(part.left, evidence).toBeGreaterThanOrEqual(measured.pill.left + INTERACTION_FILL_CLEARANCE)
@@ -43,8 +52,11 @@ function assertVoiceRow(measured: PillGeometry, scenario: GeometryScenario, mess
     expect(part.top, evidence).toBeGreaterThanOrEqual(measured.pill.top + INTERACTION_FILL_CLEARANCE)
   }
   if (voice!.word) expect(voice!.word.lines, evidence).toBe(1)
-  const oneRow = measured.controls.every(control => control.top < voice!.row.bottom && control.bottom > voice!.row.top)
-  if (oneRow) expect(measured.pill.height, evidence).toBe(Math.max(56, Math.max(voice!.row.height, ...measured.controls.map(control => control.height)) + 2 * INTERACTION_FILL_CLEARANCE))
+  const wrapped = measured.controls.filter(control => control.top >= voice!.row.bottom || control.bottom <= voice!.row.top)
+  if (fontScale === 1 || wrapped.length === 0) {
+    expect(wrapped, evidence).toEqual([])
+    expect(measured.pill.height, evidence).toBe(Math.max(56, Math.max(voice!.row.height, ...measured.controls.map(control => control.height)) + 2 * INTERACTION_FILL_CLEARANCE))
+  } else for (const control of wrapped) expect(control.top, evidence).toBeGreaterThanOrEqual(voice!.row.bottom)
 }
 
 function assertPillActions(measured: PillGeometry, { withOpener, scenario, messages }: { withOpener: boolean; scenario: GeometryScenario; messages: typeof en }, evidence: string) {
@@ -77,7 +89,7 @@ function assertPillGeometry(measured: PillGeometry, context: { width: number; fo
   const evidence = JSON.stringify({ width, fontScale, withOpener, scenario, measured })
   expect(measured.documentWidth, evidence).toBe(width)
   assertPillActions(measured, context, evidence)
-  assertVoiceRow(measured, scenario, context.messages, evidence)
+  assertVoiceRow(measured, context, evidence)
   for (const [index, control] of measured.controls.entries()) {
     expect(control.width, evidence).toBeGreaterThanOrEqual(48)
     expect(control.height, evidence).toBeGreaterThanOrEqual(48)
@@ -341,12 +353,31 @@ describe('Composer compact geometry in Chromium', () => {
           const voiceRow = pill.querySelector('[data-composer-voice-row]')
           const voiceWord = voiceRow?.querySelector<HTMLElement>('[data-composer-voice-word]')
           const content = [...pill.closest('[data-composer-content]')!.children]
+          const probe = pill.appendChild(document.createElement('span'))
+          probe.style.color = 'var(--fg-2)'
+          const secondary = getComputedStyle(probe).color
+          probe.remove()
+          const token = (colour: string) => colour === secondary ? 'fg-2' : colour
+          const paintVoice = () => {
+            const announcement = document.querySelector('[data-composer-voice-announcement]')!.getBoundingClientRect()
+            const timer = voiceRow!.querySelector('[role="timer"]')
+            const bar = voiceRow!.querySelector<HTMLElement>('[data-voice-bar]')
+            const barStyle = bar ? getComputedStyle(bar) : null
+            return {
+              announcementHidden: announcement.width <= 1 && announcement.height <= 1,
+              word: voiceWord ? { fontSize: getComputedStyle(voiceWord).fontSize, colour: token(getComputedStyle(voiceWord).color) } : null,
+              timerNumerals: timer ? getComputedStyle(timer).fontVariantNumeric : null,
+              bar: bar && barStyle ? { width: bar.offsetWidth, height: bar.offsetHeight, radius: barStyle.borderRadius, fill: token(barStyle.backgroundColor),
+                tween: barStyle.transitionProperty.includes('transform') ? barStyle.transitionDuration : 'none' } : null,
+              stopFill: getComputedStyle(pill.querySelector('[data-composer-trailing-controls] > button')!).backgroundColor,
+            }
+          }
           if (input) { canvas.font = getComputedStyle(input).font; canvas.letterSpacing = getComputedStyle(input).letterSpacing }
           return {
             pill: { left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom, height: bounds.height },
             documentWidth: document.documentElement.scrollWidth,
             voice: voiceRow ? {
-              row: box(voiceRow), waveform: voiceRow.querySelector('[data-composer-waveform]') !== null,
+              row: box(voiceRow), paint: paintVoice(), waveform: voiceRow.querySelector('[data-composer-waveform]') !== null,
               word: voiceWord ? { ...box(voiceWord), label: voiceWord.textContent, lines: Math.round(voiceWord.getBoundingClientRect().height / parseFloat(getComputedStyle(voiceWord).lineHeight)) } : null,
               above: content.slice(0, content.findIndex(child => child.contains(pill))).map(child => child.textContent).join(''),
             } : null,
