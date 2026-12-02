@@ -4,12 +4,12 @@
  * It also refuses each blocking wait on CI: `gh pr checks --watch`, `gh run watch` and a loop of `sleep` with `gh pr checks`
  * or `gh run view`. The driver watches CI, so a worker ends its run after its last push.
  * After the first `git push` of a run that moved `origin/<branch>`, it also refuses a local test or build run and a wait loop
- * (`afterPushDenial`). Claude, Codex and `agy` workers all run this hook, so the one rule holds for each of them.
+ * (`afterPushDenial`). Claude and `agy` workers both run this hook, so the one rule holds for each of them.
  * It reads the command text, so it does not see a `gh` call that a script or a `bash -c` string makes.
  */
 
 import { spawnSync } from "node:child_process"
-import { appendFileSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { parseArgs } from "node:util"
@@ -420,18 +420,16 @@ export const ghDenial = ({ command, cwd, own, read = SYSTEM_READ }) => {
 
 /**
  * Reads the hook input on stdin. Exit 0 lets the call run. Exit 2 blocks it and gives stderr to the model.
- * With `--block-log`, each denial adds its time, directory and reason to that file, and never the command text.
  */
 const main = () => {
   try {
-    const { values } = parseArgs({ options: { worktree: { type: "string" }, branch: { type: "string" }, "block-log": { type: "string" }, run: { type: "string" }, "state-dir": { type: "string" } } })
+    const { values } = parseArgs({ options: { worktree: { type: "string" }, branch: { type: "string" }, run: { type: "string" }, "state-dir": { type: "string" } } })
     const input = JSON.parse(readFileSync(0, "utf8"))
     const own = values.worktree && values.branch ? { worktree: values.worktree, branch: values.branch } : null
     const command = String(input.tool_input.command)
     const reason = ghDenial({ command, cwd: input.cwd, own }) ?? afterPushDenial({ command, own, run: values.run, stateDir: values["state-dir"] })
     if (reason === null) return
     console.error(`Blocked: ${reason}.`)
-    if (values["block-log"]) appendFileSync(values["block-log"], `${JSON.stringify({ at: new Date().toISOString(), cwd: input.cwd, reason })}\n`)
   } catch (error) {
     console.error(`Blocked: the GitHub hook could not check this call. ${error.message}`)
   }

@@ -138,7 +138,9 @@ describe('other clipped control containers in Chromium', () => {
       expect(await background('')).toBe(restingRow)
       expect(await background('button[aria-pressed]')).toBe(restingToggle)
       expect(await background('button[aria-expanded]')).not.toBe('rgba(0, 0, 0, 0)')
-      await row.locator('span.font-mono').hover()
+      const value = row.locator('[data-fit="label"]')
+      expect(await value.count()).toBe(1)
+      await value.hover()
       expect(await background('')).toBe(restingRow)
       expect(await background('button[aria-pressed]')).toBe(restingToggle)
     } finally { unmount(); restoreMeasurement(); await page.close() }
