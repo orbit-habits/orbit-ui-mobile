@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import React from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { renderToString } from 'react-dom/server'
@@ -9,15 +9,11 @@ import { createMockHabitScheduleItem, createMockProfile } from '@orbit/shared/__
 import { useHabits } from '@/hooks/use-habit-queries'
 import { useProfile } from '@/hooks/use-profile'
 import { useRevalidateRouterSeed } from '@/hooks/use-router-seed'
+import { holdAccount, resetAuthStore } from '@/__tests__/support/account-change'
 import nextConfig from '../../next.config'
 const fetchMock = vi.fn()
 vi.stubGlobal('fetch', fetchMock)
-vi.mock('next-intl', () => ({ useLocale: () => 'en' }))
-vi.mock('@/hooks/use-color-scheme', () => ({ useColorScheme: () => ({ syncThemeFromProfile: vi.fn(), detectAndSaveThemeIfNeeded: vi.fn() }) }))
-vi.mock('@/stores/auth-store', () => ({
-  useHeldAccountId: () => 'account-a',
-  useAuthStore: Object.assign((select: (state: { isAuthenticated: boolean }) => unknown) => select({ isAuthenticated: true }), { getState: () => ({ recoverSessionRefreshFailure: vi.fn(), confirmSessionRefreshFailure: vi.fn() }) }),
-}))
+vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }))
 const filters = { dateFrom: '2026-09-12', dateTo: '2026-09-12' }
 const stale = createMockHabitScheduleItem({ id: 'h-1', isCompleted: false })
 const respond = (body: unknown) => fetchMock.mockImplementation(async () => Response.json(body))
@@ -32,7 +28,11 @@ function mount<P, T>(hook: (props: P) => T, initialProps: P) {
   const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
   return renderHook(hook, { wrapper, initialProps })
 }
-afterEach(() => fetchMock.mockReset())
+beforeEach(() => holdAccount('account-a'))
+afterEach(async () => {
+  await resetAuthStore()
+  fetchMock.mockReset()
+})
 describe('the client router cache', () => {
   it('keeps a visited dynamic destination for 5 minutes', () => {
     expect(nextConfig.experimental?.staleTimes).toEqual({ dynamic: 300 })

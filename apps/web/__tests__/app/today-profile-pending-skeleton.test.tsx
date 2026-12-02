@@ -1,16 +1,18 @@
-import { render, screen } from '@testing-library/react'
+import { render as renderWithoutClient, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { TodayPageClient } from '@/app/(app)/today-page-client'
 
 const state = vi.hoisted(() => ({ isError: false }))
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
-vi.mock('@/hooks/use-router-seed', () => ({ useIsSeedOfHeldAccount: () => true, useRevalidateRouterSeed: () => {} }))
 vi.mock('@/hooks/use-profile', () => ({
   PreloadedProfileContext: { Provider: ({ children }: { children: React.ReactNode }) => <>{children}</> },
   useProfile: () => ({ profile: undefined, isError: state.isError, refetch: vi.fn() }),
 }))
 vi.mock('@/app/(app)/use-today-page', () => ({ useTodayPage: () => { throw new Error('Today content must not mount before the profile arrives') } }))
+
+const render = (ui: React.ReactElement) => renderWithoutClient(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>)
 
 beforeEach(() => { state.isError = false })
 
