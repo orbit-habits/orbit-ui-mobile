@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { accountFrom, accountOfHome, allowOverLimit, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, runnerCheck, createMemory, guardStart, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, pushOutputs, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
+import { accountFrom, accountOfHome, allowOverLimit, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, runnerCheck, createMemory, guardStart, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, pushOutputs, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { bodyFindings, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
@@ -2521,10 +2521,10 @@ const runningWorkCases = async () => {
   await strangerAnswer.run()
   same("drive: an owner-answer comment of another account does not start a spent order again, so the order gets its Opus launch only", [strangerAnswer.launched.length, strangerAnswer.launched[0]?.invocation.model, only(strangerAnswer.calls, "editLabels").length], [1, "claude-opus-5-5", 0])
 
-  // A build worker opens its pull request after the first push and keeps working, so no action of the driver may touch a pull request while a worker runs on its branch.
+  // While a worker runs on the branch, only the first Pullfrog review request goes out. Every other action waits for the worker to exit.
   const BRANCH = "chore/ticket-7-30"
-  const acting = (extra, withWorker) => {
-    const scene = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { headRef: BRANCH, ...extra })] } })
+  const acting = (extra, withWorker, sceneExtra = {}) => {
+    const scene = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { headRef: BRANCH, ...extra })] }, ...sceneExtra })
     if (withWorker) {
       scene.env.processAlive = () => true
       leftBehind(scene, { branch: BRANCH, prNumber: 30 }, "", "chore-ticket-7-30")
@@ -2532,21 +2532,68 @@ const runningWorkCases = async () => {
     }
     return scene
   }
-  const touched = (scene) => ["merge", "updateBranch", "retarget", "comment", "resolveThreads", "editLabels", "rerunFailed"].flatMap((name) => only(scene.calls, name).map(() => name))
+  const touched = (scene) => ["merge", "updateBranch", "retarget", "comment", "resolveThreads", "editLabels", "rerunFailed", "closePull"].flatMap((name) => only(scene.calls, name).map(() => name))
+  const sharedPath = "packages/shared/src/shared.ts"
   const cases = {
-    merge: {},
-    request: { reviews: [], comments: [comment("ticket", "T")] },
-    conflict: { mergeState: "DIRTY" },
-    retarget: { baseRef: "chore/ticket-7" },
-    "fix order": { reviews: [blockingReview] },
+    merge: [{}, {}],
+    rerequest: [{ reviews: [], comments: [comment("ticket", "T"), comment("request", PLAIN, -31 * MINUTE)] }, {}],
+    conflict: [{ mergeState: "DIRTY" }, {}],
+    retarget: [{ baseRef: "chore/ticket-7", reviews: [], comments: [] }, { routes: [["--json headRefOid", `${NEXT_HEAD}\n`]] }],
+    update: [{ files: [sharedPath], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] }, { gitRoutes: [mainLog([{ at: -30 * MINUTE, files: [sharedPath] }])], routes: [["--json headRefOid", `${NEXT_HEAD}\n`]] }],
+    rerun: [{ checks: [check("Unit Tests", "FAILURE")] }, {}],
+    "ci-fix order": [{ checks: [check("Unit Tests", "FAILURE")], comments: [comment("ticket", "T"), RERAN] }, FAILED_LOG],
+    "fix order": [{ reviews: [blockingReview] }, {}],
+    "resolve-threads": [{ threads: [{ id: "PRRT_1", resolved: false, author: "pullfrog" }] }, {}],
+    park: [{ reviews: [review("COMMENTED", HEAD, -5 * MINUTE, { body: "No blocking class." })], comments: [comment("ticket", "T")] }, {}],
   }
-  for (const [name, extra] of Object.entries(cases)) {
-    const free = acting(extra, false)
+  for (const [name, [extra, sceneExtra]] of Object.entries(cases)) {
+    const free = acting(extra, false, sceneExtra)
     await free.run()
-    const busy = acting(extra, true)
+    const busy = acting(extra, true, sceneExtra)
     await busy.run()
     same(`drive: a ${name} action of a pull request happens with no worker on its branch and none while a worker runs on it`, [touched(free).length > 0 || free.launched.length > 0, touched(busy), busy.launched.length], [true, [], 0])
   }
+  const planWith = async (extra, { withWorker = true, runs = [] } = {}) => {
+    const scene = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { headRef: BRANCH, ...extra })] } })
+    scene.env.reads = new Map()
+    const item = pull(30, { headRef: BRANCH, ...extra })
+    const state = { repositoryKey: "ui", defaultBranch: "main", pulls: [item] }
+    const running = { workers: [], branches: new Set(withWorker ? [BRANCH] : []) }
+    return planPull(scene.env, scene.mem, { repoKey: "ui", state, ticketMap: new Map([[7, ticket(7)]]), now: NOW, runs, running, mergedPulls: new Set() }, item)
+  }
+  same("drive: planPull with a worker on the branch returns one request action for a head with no review, no request and no run", [
+    await planWith({ reviews: [], comments: [] }),
+    await planWith({ reviews: [], comments: [comment("ticket", "T")], changedFiles: 31 }),
+  ], [
+    [{ type: "request", text: PLAIN, ticketComment: true }],
+    [{ type: "request", text: `${PLAIN} whole diff`, ticketComment: false }],
+  ])
+  same("drive: planPull with a worker on the branch returns none when a request or a run or a review exists", [
+    await planWith({ reviews: [], comments: [comment("ticket", "T"), comment("request", PLAIN, -2 * MINUTE)] }, { runs: [runOf("in_progress", 1, 0)] }),
+    await planWith({ reviews: [], comments: [comment("ticket", "T")] }, { runs: [runOf("in_progress", 1, 0)] }),
+    await planWith({}),
+    await planWith({ reviews: [blockingReview] }),
+  ], Array(4).fill([{ type: "none", reason: "a worker runs on the branch" }]))
+  same("drive: planPull with no worker on the branch keeps the normal plan", [
+    await planWith({}, { withWorker: false }),
+    (await planWith({ reviews: [blockingReview] }, { withWorker: false })).map((action) => [action.type, action.kind]),
+  ], [[{ type: "merge" }], [["order", "fix"]]])
+
+  const livePull = pull(30, { headRef: BRANCH, reviews: [], comments: [] })
+  const live = scenario({ tickets: [ticket(7)], pulls: { ui: [livePull] } })
+  keepWrites(live, [], { ui: [livePull] })
+  live.env.processAlive = () => true
+  leftBehind(live, { branch: BRANCH, prNumber: 30 }, "", "chore-ticket-7-30")
+  writeFileSync(join(live.env.stateDir, "chore-ticket-7-30.pid"), `${JSON.stringify({ pid: process.pid, worktree: "/r/orbit-worktrees/ui/chore-ticket-7-30", startedAt: iso(-MINUTE) })}\n`)
+  await live.run()
+  same("drive: the first request of a pull request with a worker on its branch goes out on the next tick after the open", [commentsOf(live.calls, 30).map((text) => text.split("\n")[0]), commentsOf(live.calls, 30).at(-1), live.launched.length], [["<!-- orbit-drive:ticket -->", "<!-- orbit-drive:request -->"], marked("request", PLAIN), 0])
+  live.calls.length = 0
+  Object.assign(livePull, { headSha: NEXT_HEAD, commits: [{ sha: HEAD, parents: 1 }, { sha: NEXT_HEAD, parents: 1 }], reviews: [review("APPROVED", HEAD, -5 * MINUTE)] })
+  await live.run()
+  same("drive: a new head pushed after the first review waits while the worker still runs", [touched(live), live.launched.length], [[], 0])
+  live.env.processAlive = () => false
+  await live.run()
+  same("drive: once the worker exits after pushing a new head, the next tick asks for the incremental pass", [commentsOf(live.calls, 30), only(live.calls, "merge").length], [[marked("request", INCREMENTAL)], 0])
 }
 
 /** Waits until `done()` is true, for at most 2 seconds. */
