@@ -10,7 +10,7 @@ import { findLostTests, gitDiff, isTestFile } from "./lost-tests.mjs"
 import { projectOf, relatedTests, runCoverage } from "./vitest.mjs"
 
 export const CHANGED = "changed by the pull request"
-const isSource = (path) => !path.startsWith("..") && !isTestFile(path) && !path.includes("node_modules/") && !path.endsWith(".d.ts") && !path.includes("/__tests__/")
+const isSource = (path) => !path.startsWith("..") && !isTestFile(path) && !path.includes("node_modules/") && !path.endsWith(".d.ts") && !path.includes("/__tests__/") && !path.includes("/test-support/")
 const git = (cwd, ...args) => execFileSync("git", ["-c", "core.quotepath=false", ...args], { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 })
 const add = (map, key, line) => map.set(key, (map.get(key) ?? new Set()).add(line))
 /** `{ test, file, start, end }` runs from `Map<"test|file", Set<line>>`. */

@@ -32,6 +32,10 @@ const GUARD_FILES = {
   "apps/web/__tests__/sub.test.ts": "import { sub } from '../lib/sub'\n\nit('subtracts', () => {\n  expect(sub(5, 2)).toBe(3)\n})\n",
   "apps/web/__tests__/limit.test.ts": "import { limit } from '../lib/limit'\nimport { four } from '../../../packages/shared/src/__tests__/four'\n\nit('limits', () => {\n  expect(limit(20)).toBe(10)\n  expect(limit(four)).toBe(4)\n})\n",
   "packages/shared/src/__tests__/four.ts": "export const four = 4\n",
+  "packages/shared/src/test-support/make.ts": "export function makeFive() {\n  return 5\n}\n\nexport function makeSix() {\n  return 6\n}\n",
+  "apps/web/lib/half.ts": "export function half(value: number) {\n  return value / 2\n}\n",
+  "apps/web/__tests__/half.test.ts": "import { half } from '../lib/half'\nimport { makeFive } from '../../../packages/shared/src/test-support/make'\n\nit('halves', () => {\n  expect(half(makeFive())).toBe(2.5)\n})\n",
+  "apps/web/__tests__/keep.test.ts": "import { makeSix } from '../../../packages/shared/src/test-support/make'\n\nit('keeps', () => {\n  expect(makeSix()).toBe(6)\n})\n",
   "packages/shared/src/__tests__/solo.test.ts": "it('solo', () => { expect(1).toBe(1) })\n",
   "apps/web/scripts/stray.test.ts": "it('stray', () => { expect(1).toBe(1) })\n",
   "apps/web/__tests__/broken.test.ts": "it('fails', () => { expect(1).toBe(2) })\n",
@@ -164,6 +168,10 @@ const coverageCases = async (repository) => {
 
   branch(repository, "guard-deleted-source", { "apps/web/__tests__/sub.test.ts": null, "apps/web/lib/sub.ts": null })
   same("a source file that the pull request deletes is skipped", await check(), { lost: [], review: [] })
+
+  branch(repository, "guard-test-support", { "apps/web/__tests__/half.test.ts": null, "apps/web/lib/half.ts": null })
+  const support = spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), "--repo", repository, "--base", "main"], { encoding: "utf8" })
+  same("a shared test-support builder never counts as a lost source line", [support.status, JSON.parse(support.stdout || "null")], [0, { lost: [], review: [] }])
 
   git(repository, "config", "diff.renameLimit", "1")
   branch(repository, "guard-renamed", { "apps/web/__tests__/sub.test.ts": null, "apps/web/lib/sub.ts": null, "apps/web/lib/subtract.ts": `${GUARD_FILES["apps/web/lib/sub.ts"]}export const one = 1\n` })
