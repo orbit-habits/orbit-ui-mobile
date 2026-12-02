@@ -26,11 +26,11 @@ import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUME
 import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
-import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, classLines, classifyCheckFailure, closingLines, failedChecks, holds, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sectionOf, setReviewerToken, touchesPath, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
+import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sectionOf, setReviewerToken, touchesPath, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
 import { DESIGN_LABEL, GATE_LABEL, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
-import { SIZE_CAP_DECISION, highestTotal, isSizeCapQuestion, ownerParts, parseReplanAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
+import { SIZE_CAP_DECISION, highestTotal, isSizeCapQuestion, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { RED_TIMEOUT_MS, redApplies } from "./lib/red-check.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
 import { gateCommands, worktreeStatus } from "./lib/worker-gate-hook.mjs"
@@ -195,9 +195,13 @@ const REMAINING_LINE = /^Remaining:.*$/m
 /** The line that the last pull request of a ticket with a real `Measure:` carries: `Measured: <value> on <where>`. */
 const MEASURED_LINE = /^Measured:[ \t]*\S.*\bon[ \t]+\S/m
 const MEASURED_REQUEST = "This pull request ends the ticket, and the `Measure:` line of the ticket names a real measure. Add a line `Measured: <value> on <where>` to the body. The driver does not merge it without that line."
-/** A Remaining item that only the owner, his own Claude session, another ticket or a release can meet starts with `owner:`, `owner-work:` or `blocked by` and a ticket reference. */
-const OWNER_ITEM = /^(owner:|owner-work:|blocked by\s+(#\d+|ORB-\d+))/i
+/** A Remaining item that only the owner, the owner's own Claude session, another ticket or an external workflow run can meet starts with `owner:`, `owner-work:`, `blocked by #<n>` or `wait:`. */
+export const OWNER_ITEM = /^(owner:|owner-work:|blocked by\s+(#\d+|ORB-\d+)|wait:\s*\S)/i
 const OWNER_WORK = "owner-work"
+const WAIT_ITEM = /^wait:\s*(\S+)\s+([^:]+?):\s*(\S[\s\S]*)$/i
+const REPOSITORY_NAMES = { "orbit-ui-mobile": "ui", "orbit-api": "api", "orbit-landing-page": "landing" }
+const WORKFLOW_FILE = /^(?:\.github\/workflows\/)?([\w.-]+\.ya?ml)(?:\s|$)/i
+const MISSING_WORKFLOW = /\bHTTP 404\b|could not find any workflows named/i
 const MISSING_AFTER_RUN_MS = 15 * 60 * 1000
 const MISSING_AFTER_REQUEST_MS = 30 * 60 * 1000
 const TICKET_COMMENT_LIMIT = 65000
@@ -2054,7 +2058,7 @@ const permanentFixOfTicket = async (env, repoKey, pull, ticket) => {
 }
 
 /** The text of the `needs-owner` report of a permanent fix failure. The same paths give the same text, so the report comes once. */
-const fixReason = (item, failures, fix) => `${item} cannot merge: the bar fails on ${failures.join(", ")}. ${fix.paths.length > 0 ? `The \`## Permanent fix\` section names ${fix.paths.join(", ")}, and none of them changed in this pull request or on main after the ticket was created.` : "The ticket needs a \`## Permanent fix\` section that names the code that holds the class, or \`none: <reason>\`."}`
+const fixReason = (item, failures, fix, verb = "merge") => `${item} cannot ${verb}: the bar fails on ${failures.join(", ")}. ${fix.paths.length > 0 ? `The \`## Permanent fix\` section names ${fix.paths.join(", ")}, and none of them changed in this pull request or on main after the ticket was created.` : "The ticket needs a \`## Permanent fix\` section that names the code that holds the class, or \`none: <reason>\`."}`
 
 const dependabotTypes = async (env, mem, repoKey, pull) => {
   const key = `${repoKey}#${pull.number}@${pull.headSha}`
@@ -2919,13 +2923,13 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const session = FIX_KINDS.includes(kind) ? resumableSession(env, ticket, { kind, branch, model, account, invocation: baseInvocation, worktree, runner }) : null
   const invocation = session === null ? baseInvocation : workerApi.resumeInvocation(baseInvocation, session)
   const text = session === null
-    ? renderOrder({ kind, ticket: ticketForOrder(env, ticket, extra), partComments: ticket.comments.filter((entry) => entry.kind === null), findings: kind === "build part" ? ticket.comments.filter((entry) => entry.kind === "findings") : [], pull, review: order.review, failure: order.failure, history: order.history ?? [], place, partNumber: kind === "replan" ? null : part?.number ?? null, replan, runner, classStep })
+    ? renderOrder({ kind, ticket: ticketForOrder(env, ticket, extra), partComments: ticket.comments.filter((entry) => entry.kind === null), findings: kind === "build part" ? ticket.comments.filter((entry) => entry.kind === "findings") : [], pull, review: order.review, failure: order.failure, history: order.history ?? [], place, partNumber: kind === "replan" ? null : part?.number ?? null, replan, wait: order.wait ?? null, runner, classStep })
     : renderResumeOrder({ kind, pull, review: order.review, failure: order.failure })
   // The worker writes its rate limit event right after its first message, so the reading belongs to the launch time.
   const startedAt = env.now()
   // What a reap needs lives on disk beside the pid file, so a worker that outlives a restart of the driver is still reaped.
   writeFileSync(factsFileOf(logFile), `${JSON.stringify({ kind, model: ranModel, at: startedIso, headBefore, blocking: order.review?.blocking ?? [], checks: order.failure?.checks ?? [], ...runnerMark, ...rowMark })}\n`)
-  writeFileSync(launchRecordPath(env, stem), `${JSON.stringify({ kind, repoKey, ticketNumber: ticket.number, partNumber: part?.number ?? null, branch, prNumber: pull?.number ?? null, ...(stuck === null ? {} : { stuck }), worktree, headBefore, logFile, account, startedAt, ...runnerMark, ...rowMark })}\n`)
+  writeFileSync(launchRecordPath(env, stem), `${JSON.stringify({ kind, repoKey, ticketNumber: ticket.number, partNumber: part?.number ?? null, branch, prNumber: pull?.number ?? null, ...(stuck === null ? {} : { stuck }), ...(order.wait ? { wait: order.wait } : {}), worktree, headBefore, logFile, account, startedAt, ...runnerMark, ...rowMark })}\n`)
   const running = env.worker.launch({ invocation, worktree, order: text, logFile, pidFile: join(env.stateDir, `${stem}.pid`) })
   log(env, `ticket#${ticket.number}`, `launch ${kind} model ${ranModel}`, `row ${rowName}, branch ${branch}, worktree ${worktree}`)
   mem.running.set(stem, running.then((result) => {
@@ -3317,6 +3321,10 @@ const reapExit = async (env, mem, tickets, states, exit) => {
   }
   if (kind === "find") {
     const text = textOf(tail)
+    if (exit.wait) {
+      if (text !== "" && result.result.error === null) await applyWaitFind(env, mem, tickets, states, exit, ticket, text)
+      return removeWorktrees(env, repoKey, [branch])
+    }
     // A result that failed (an API error) is not a findings report: the part stays pending for its next launch.
     if (text !== "" && result.result.error === null) await env.github.comment("tickets", ticket.number, marked("findings", `Findings, part ${partNumber}\n\n${text}`))
     return removeWorktrees(env, repoKey, [branch])
@@ -3411,7 +3419,7 @@ const sweepWorktrees = async (env, mem) => {
   for (const path of mem.keptWorktrees.keys()) if (!seen.has(path)) mem.keptWorktrees.delete(path)
 }
 
-const MERGED_FIELDS = "number,body,mergedAt,headRefName"
+const MERGED_FIELDS = "number,body,mergedAt,headRefName,mergeCommit"
 
 /** The recent merged pull requests of a repository from a plain list, read once for each repository in a tick. */
 const recentMerged = (env, repoKey) => readOnce(env, `merged ${repoKey}`, async () => JSON.parse(await env.gh(["pr", "list", "--repo", env.slugOf(repoKey), "--state", "merged", "--json", MERGED_FIELDS, "--limit", "100"])))
@@ -3462,22 +3470,129 @@ const remainingLineOf = (pull) => REMAINING_LINE.exec(pull.body)?.[0].trim() ?? 
 /** The items of a Remaining line, trimmed. */
 const remainingItems = (line) => line.replace(/^Remaining:/, "").split(";").map((item) => item.trim()).filter(Boolean)
 
+const waitBranch = (ticket, pullNumber) => `chore/ticket-${ticket.number}-wait-${pullNumber}`
+const waitCloseLine = (pullNumber) => `Closed by the driver: #${pullNumber} wait met.`
+const waitClosed = (ticket, last) => last !== undefined && ticket.comments.some((entry) => entry.kind === "close" && firstLine(bodyAfterMarker(entry)) === waitCloseLine(last.number))
+
+const waitRepoKey = (env, token) => {
+  const lower = token.replace(/^[`"']+|[`"']+$/g, "").toLowerCase()
+  if (REPOSITORY_KEYS.includes(lower)) return lower
+  const name = lower.split("/").at(-1)
+  if (Object.hasOwn(REPOSITORY_NAMES, name)) return REPOSITORY_NAMES[name]
+  return REPOSITORY_KEYS.find((key) => {
+    const slug = env.slugOf(key).toLowerCase()
+    return lower === slug || name === slug.split("/").at(-1)
+  }) ?? null
+}
+
+const parseWaitItem = (env, item) => {
+  const match = WAIT_ITEM.exec(item.trim())
+  const repoKey = match ? waitRepoKey(env, match[1]) : null
+  return repoKey === null ? null : { repoKey, workflow: match[2].trim(), read: match[3].trim() }
+}
+
+const workflowFileOf = async (env, repoKey, rawSpec) => {
+  const spec = rawSpec.replaceAll("`", "").replace(/^["']+|["']+$/g, "").trim()
+  const file = WORKFLOW_FILE.exec(spec)?.[1]
+  if (file) return file
+  const raw = await readOnce(env, `workflows ${repoKey}`, () => env.gh(["api", `repos/${env.slugOf(repoKey)}/actions/workflows`]))
+  const workflows = JSON.parse(raw).workflows.filter((entry) => entry.path.startsWith(".github/workflows/")).sort((left, right) => right.name.length - left.name.length)
+  const lower = spec.toLowerCase()
+  const hit = workflows.find((entry) => { const name = entry.name.toLowerCase(); return lower === name || lower.startsWith(`${name} `) })
+  return hit ? basename(hit.path) : spec
+}
+
+const runContainsMerge = async (env, ticket, last, repoKey, run) => {
+  const mergeSha = last.mergeCommit.oid
+  if (repoKey !== ticket.repoKey || run.headSha === mergeSha) return true
+  try {
+    return await readOnce(env, `compare ${repoKey} ${mergeSha} ${run.headSha}`, () => isAncestor(repoKey, mergeSha, run.headSha, { run: env.gh, slugOf: env.slugOf }))
+  } catch (error) {
+    // Without this branch, a 404 for the commit of one run reaches the missing workflow test of the caller and parks the ticket.
+    if (/\bHTTP 404\b/.test(error.message)) return false
+    throw error
+  }
+}
+
+const waitVerdict = async (env, mem, ticket, { waits, hasOtherItems, last }) => {
+  const parsed = waits.map((item) => parseWaitItem(env, item))
+  if (parsed.some((entry) => entry === null)) {
+    return { reason: "the wait item names no repository, workflow and check", park: `No workflow run can meet the Remaining line of the last merged pull request: ${remainingLineOf(last)}` }
+  }
+  const mergedAt = Date.parse(last.mergedAt)
+  const matched = []
+  try {
+    for (const entry of parsed) {
+      const workflowFile = await workflowFileOf(env, entry.repoKey, entry.workflow)
+      const raw = await readOnce(env, `wait-runs ${entry.repoKey} ${workflowFile}`, () => env.gh(["run", "list", "--repo", env.slugOf(entry.repoKey), "--workflow", workflowFile, "--json", "databaseId,status,conclusion,headSha,createdAt"]))
+      const candidates = JSON.parse(raw)
+        .filter((run) => run.status === "completed" && !(Date.parse(run.createdAt) < mergedAt))
+        .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt) || left.databaseId - right.databaseId)
+      let found = null
+      for (const run of candidates) {
+        if (await runContainsMerge(env, ticket, last, entry.repoKey, run)) { found = run; break }
+      }
+      if (found === null) return { reason: `waiting for ${env.slugOf(entry.repoKey)} ${workflowFile} after #${last.number}` }
+      matched.push({ repoSlug: env.slugOf(entry.repoKey), workflow: workflowFile, runId: found.databaseId, conclusion: found.conclusion, headSha: found.headSha, read: entry.read })
+    }
+  } catch (error) {
+    if (MISSING_WORKFLOW.test(error.message)) {
+      return { reason: "the workflow named by the wait item was not found", park: `No workflow run can meet the Remaining line of the last merged pull request (${oneLine(error.message)}): ${remainingLineOf(last)}` }
+    }
+    if (isRateLimited(error)) noteReadError(mem, error)
+    return { reason: `the workflow runs could not be read: ${oneLine(error.message)}` }
+  }
+  return { order: { kind: "find", repoKey: ticket.repoKey, ticket, branch: waitBranch(ticket, last.number), extra: `Remaining after the merged pull requests: ${remainingLineOf(last)}`, wait: { pullNumber: last.number, hasOtherItems, runs: matched } } }
+}
+
+const applyWaitFind = async (env, mem, tickets, states, exit, ticket, text) => {
+  const item = `ticket#${ticket.number}`
+  if (ticket.repoKey === undefined) return log(env, item, "wait-skipped", "the ticket is closed")
+  const answer = parseWaitAnswer(text)
+  if (answer.outcome === "failed") {
+    const pulls = (states.find((entry) => entry.repositoryKey === exit.repoKey)?.pulls ?? []).filter((entry) => entry.tracks === ticket.number)
+    return parkTicket(env, tickets, pulls, { ticket, repoKey: exit.repoKey, reason: `the wait run failed: ${answer.reason}` })
+  }
+  if (exit.wait.hasOtherItems) {
+    const body = marked("wait-done", `Wait met for #${exit.wait.pullNumber}\n\n${answer.line}`)
+    await env.github.comment("tickets", ticket.number, body)
+    ticket.comments.push({ kind: "wait-done", body, createdAt: new Date(env.now()).toISOString() })
+    return log(env, item, "wait-met", oneLine(answer.line))
+  }
+  // The wait close ends the ticket as a `Remaining: none` merge would, so the permanent fix rule of the merge bar holds here too.
+  const ending = { number: exit.wait.pullNumber, body: "Remaining: none" }
+  const fix = await permanentFixOfTicket(env, ticket.repoKey, ending, ticket)
+  const failures = fixFailures(ending, fix)
+  if (failures.length > 0) return needsOwner(env, mem, { ticket, reason: fixReason(`${ticket.repoKey}#${exit.wait.pullNumber}`, failures, fix, "close its ticket") })
+  log(env, item, "close", `wait met: ${oneLine(answer.line)}`)
+  const body = marked("close", `${waitCloseLine(exit.wait.pullNumber)}\n\n${answer.line}`)
+  await env.github.comment("tickets", ticket.number, body)
+  ticket.comments.push({ kind: "close", body, createdAt: new Date(env.now()).toISOString() })
+  await env.github.closeTicket(ticket.number)
+  await say(env, { key: `ticket#${ticket.number} finished`, lines: [`✅ O Orbit terminou: ${cut(ticket.title, TITLE_LIMIT)}`, "O último pull request foi mergeado."], link: issueLink(env, ticket.number) })
+  mem.merged.delete(ticket.number)
+}
+
 /**
  * What stops a build after the last merge, or `null`. The kind routes the stop:
+ * - `wait`: every item is `wait:`, `owner:`, `owner-work:` or `blocked by`, and one item is `wait:`. The ticket waits for the workflow run, then runs one read-only `find` order.
  * - `owner`: every item is `owner:`, `owner-work:` or `blocked by`, and one item is `owner:`. The ticket gets `needs:owner`.
  * - `owner-work`: every item is `owner-work:` or `blocked by`, and one item is `owner-work:`. The ticket gets `owner-work`.
  * - `blocked`: every item is `blocked by`. The ticket parks. A `parked` comment after the last merge lifts the stop.
  * - `repeat`: two merges in a row left the same line. The ticket goes to the re-plan. A `replan` record after the last merge lifts the stop.
  * An owner decision after the last merge lifts every stop: the owner decided what the next build does.
  */
-const rebuildStop = (history, { decidedAt = 0, replannedAt = 0, parkedAt = 0 } = {}) => {
+const rebuildStop = (history, { decidedAt = 0, replannedAt = 0, parkedAt = 0, waitDone = false, waitParked = false } = {}) => {
   const last = history.at(-1)
   const line = last === undefined ? null : remainingLineOf(last)
   if (line === null) return null
   const mergedAt = Date.parse(last.mergedAt)
   if (decidedAt > mergedAt) return null
-  const items = remainingItems(line)
+  const allItems = remainingItems(line)
+  const items = waitDone ? allItems.filter((item) => !/^wait:/i.test(item)) : allItems
   if (items.length > 0 && items.every((item) => OWNER_ITEM.test(item))) {
+    const waits = items.filter((item) => /^wait:/i.test(item))
+    if (waits.length > 0) return parkedAt > mergedAt || waitParked ? null : { kind: "wait", waits, hasOtherItems: waits.length < items.length, last }
     if (items.some((item) => /^owner:/i.test(item))) return { kind: "owner", reason: `${line} (only owner items are left)` }
     if (items.some((item) => /^owner-work:/i.test(item))) return { kind: OWNER_WORK, reason: `${line} (only owner session items are left)` }
     return parkedAt > mergedAt ? null : { kind: "blocked", reason: `${line} (every item waits on another ticket)` }
@@ -3549,16 +3664,25 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   if (parts.length === 0 && working.length > 0) return stop("a worker runs on its branch")
   const history = await mergedHistory(env, mem, ticket, { fresh: true })
   if (tracking.length === 0 && history.some((pull) => REMAINING_NONE.test(pull.body))) return stop("a merged pull request says Remaining: none")
+  const lastMerge = history.at(-1)
+  if (tracking.length === 0 && waitClosed(ticket, lastMerge)) return stop("closed after the wait run")
   const doneBranches = new Set(history.map((pull) => pull.headRefName))
   // An open pull request keeps the order on its branch, so the cap counts every launch of one piece of work. One with no `Tracks` line parks the ticket.
   const usedBranches = new Set([...doneBranches, ...leftBranches(ticket)])
   const ownBranch = (part) => branchName(ticket, part, usedBranches)
   const untracked = (branch) => state.pulls.find((pull) => !pull.crossRepository && pull.headRef === branch && pull.tracks !== ticket.number)
   const held = (branch) => { const pull = untracked(branch); return pull === undefined ? null : { reason: `${ticket.repoKey}#${pull.number} is open on ${branch} with no Tracks line for this ticket`, park: `Pull request ${ticket.repoKey}#${pull.number} is open on ${branch} with no \`Tracks ${env.config.tickets.repository}#${ticket.number}\` line. Add the line or close it.` } }
+  const stopOfHistory = () => {
+    const parkedAt = newestOf(ticket.comments, PARKED)
+    const waitDone = lastMerge !== undefined && ticket.comments.some((entry) => entry.kind === "wait-done" && firstLine(bodyAfterMarker(entry)) === `Wait met for #${lastMerge.number}`)
+    const waitParked = lastMerge !== undefined && ticket.comments.some((entry) => entry.kind === PARKED && entry.body.includes(`\`${waitBranch(ticket, lastMerge.number)}\``))
+    return rebuildStop(history, { decidedAt: ownerDecisionAt(env, ticket), replannedAt: newestOf(ticket.comments, "replan"), parkedAt, waitDone, waitParked })
+  }
   if (parts.length === 0) {
     const branch = ownBranch(null)
     if (held(branch)) return held(branch)
-    const stop = rebuildStop(history, { decidedAt: ownerDecisionAt(env, ticket), replannedAt: newestOf(ticket.comments, "replan"), parkedAt: newestOf(ticket.comments, PARKED) })
+    const stop = stopOfHistory()
+    if (stop?.kind === "wait") return waitVerdict(env, mem, ticket, stop)
     if (stop !== null && stop.kind !== "repeat") return remainingVerdict(stop)
     if (stop?.kind === "repeat") {
       const cause = `The branch \`${history.at(-1).headRefName}\` merged. It and the merge before it left the same Remaining line, so a build cannot finish the ticket: ${remainingLineOf(history.at(-1))}`
@@ -3574,11 +3698,6 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   const pending = parts.filter((entry) => !partDone(entry) && !inFlight(entry))
   const openParts = parts.filter(inFlight)
   const foreign = tracking.some((pull) => !parts.some((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)))
-  // Every part merged: the Remaining line of the last merge says who does the rest.
-  if (pending.length === 0 && openParts.length === 0 && tracking.length === 0) {
-    const stop = rebuildStop(history, { decidedAt: ownerDecisionAt(env, ticket), parkedAt: newestOf(ticket.comments, PARKED) })
-    if (stop !== null && stop.kind !== "repeat") return remainingVerdict(stop)
-  }
   for (const entry of pending) {
     const earlierDone = parts.filter((other) => other.number < entry.number).every(partDone)
     let free = earlierDone && openParts.length === 0 && !foreign
@@ -3588,14 +3707,22 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
     }
     if (free) return held(ownBranch(entry.number)) ?? checked({ kind: entry.find ? "find" : "build part", repoKey: ticket.repoKey, ticket, part: entry, branch: ownBranch(entry.number), extra: "" })
   }
-  return stop(pending.length > 0 ? "the next part waits for an open part" : tracking.length > 0 ? "an open pull request tracks it" : "no part is left to run")
+  if (pending.length > 0) return stop("the next part waits for an open part")
+  if (tracking.length > 0) return stop("an open pull request tracks it")
+  if (working.length > 0) return stop("a worker runs on its branch")
+  // Every part merged: the Remaining line of the last merge says who does the rest.
+  const afterParts = stopOfHistory()
+  if (afterParts?.kind === "wait") return waitVerdict(env, mem, ticket, afterParts)
+  if (afterParts !== null && afterParts.kind !== "repeat") return remainingVerdict(afterParts)
+  return stop("no part is left to run")
 }
 
-/** Closes a ticket after its last merge: the comment, the close, the board Status and the worktrees. */
+/** Closes a ticket after its last merge: the comment, the close, the board Status and the worktrees. A ticket that holds its wait close comment gets no second comment. */
 const closeFinished = async (env, mem, ticket, merged) => {
-  log(env, `ticket#${ticket.number}`, "close", "a merged pull request says Remaining: none")
+  const recorded = waitClosed(ticket, merged.at(-1))
+  log(env, `ticket#${ticket.number}`, "close", recorded ? "the wait close comment is on the ticket" : "a merged pull request says Remaining: none")
   if (env.dryRun) return
-  await env.github.comment("tickets", ticket.number, marked("close", `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} merged with Remaining: none.`))
+  if (!recorded) await env.github.comment("tickets", ticket.number, marked("close", `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} merged with Remaining: none.`))
   await env.github.closeTicket(ticket.number)
   await say(env, { key: `ticket#${ticket.number} finished`, lines: [`✅ O Orbit terminou: ${cut(ticket.title, TITLE_LIMIT)}`, "O último pull request foi mergeado."], link: issueLink(env, ticket.number) })
   mem.merged.delete(ticket.number)
@@ -3611,7 +3738,7 @@ const closeFinishedTickets = async (env, mem, tickets, states) => {
   }).sort((left, right) => (mem.merged.get(left.number)?.at ?? 0) - (mem.merged.get(right.number)?.at ?? 0) || left.number - right.number)
   for (const ticket of closable) {
     try {
-      const finishedIn = (history) => history.some((pull) => REMAINING_NONE.test(pull.body))
+      const finishedIn = (history) => waitClosed(ticket, history.at(-1)) || history.some((pull) => REMAINING_NONE.test(pull.body))
       if (!finishedIn(await mergedHistory(env, mem, ticket))) continue
       const merged = mem.mergedReadThisTick.has(ticket.number) ? mem.merged.get(ticket.number).history : await mergedHistory(env, mem, ticket, { fresh: true })
       if (!finishedIn(merged)) continue

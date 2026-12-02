@@ -11,11 +11,11 @@
 {"action":"docker/build-push-action","cache":"cache step","why":"action.yml at v7 has cache-to, which can export to the Actions cache with type=gha"}
 {"action":"docker/login-action","cache":"no cache","why":"action.yml at v4 has no cache input"}
 {"action":"docker/setup-buildx-action","cache":"cache step","why":"action.yml at v4 has cache-binary, true by default, for a buildx download"}
-{"action":"github/codeql-action/analyze","cache":"cache step","why":"package.json at 1bd86f2fdb4b86187fa4059f16f31a3202acc9ea depends on @actions/cache; analyze saves the TRAP and overlay base entries"}
-{"action":"github/codeql-action/init","cache":"cache step","why":"action.yml at 1bd86f2fdb4b86187fa4059f16f31a3202acc9ea has the trap-caching and dependency-caching inputs"}
+{"action":"github/codeql-action/analyze","cache":"cache step","why":"package.json at 915412ff23e8b7659517e607487dbeae018f2934 depends on @actions/cache ^5.3.0; src/analyze-action.ts saves the overlay base database, the TRAP caches and, when dependency caching is on, the dependency caches"}
+{"action":"github/codeql-action/init","cache":"cache step","why":"init/action.yml at 915412ff23e8b7659517e607487dbeae018f2934 has the trap-caching and dependency-caching inputs"}
 {"action":"gradle/actions/setup-gradle","cache":"cache step","why":"setup-gradle/action.yml at 8da46b539cd8fe6ab27ca75128919a18d757604c restores and saves the Gradle User Home"}
 {"action":"jlumbroso/free-disk-space","cache":"no cache","why":"a composite action of run steps only at ceedf095f4ec1a097402bc6bd80831f2e1a6fde6"}
-{"action":"pullfrog/pullfrog","cache":"no cache","why":"action.yml and package.json at ef3a939a663d6eb5701ecbcbb824621076cf10e5 have no cache input and no cache client"}
+{"action":"pullfrog/pullfrog","cache":"no cache","why":"action.yml at 888a9a712fbc430efbd551817e9fd59c8ef6df9f has no cache input; package.json and pnpm-lock.yaml have no @actions/cache, and the source calls no cache service"}
 {"action":"r0adkll/upload-google-play","cache":"no cache","why":"package.json at e738b9dd8f2476ea806d921b64aacd24f34515a5 has no cache client"}
 {"action":"reactivecircus/android-emulator-runner","cache":"no cache","why":"package.json at 1dcd0090116d15e7c562f8db72807de5e036a4ed depends on @actions/tool-cache only"}
 {"action":"sonarsource/sonarqube-scan-action","cache":"no cache","why":"package.json at 59202af334b4ba7b5db01b701b8e79f8b3bef0f4 depends on @actions/tool-cache only"}
