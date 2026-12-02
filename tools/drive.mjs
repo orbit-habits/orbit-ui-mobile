@@ -25,7 +25,7 @@ import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUME
 import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
-import { LAUNCH_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, classLines, classifyCheckFailure, failedChecks, holds, isAncestor, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, ownerGateReviewsOf, passedChecks, pathLockOf, permanentFixOf, protectionForMerge, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, setReviewerToken, touchesPath, wholeDiffApproved } from "./lib/github.mjs"
+import { LAUNCH_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, classLines, classifyCheckFailure, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, ownerGateReviewsOf, passedChecks, pathLockOf, permanentFixOf, protectionForMerge, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, setReviewerToken, touchesPath, wholeDiffApproved } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import { CODEX_MODEL, codexHomeDirectory, codexLogEvent, codexResultText } from "./lib/codex-runner.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
@@ -1827,7 +1827,7 @@ const permanentFixOfTicket = async (env, repoKey, pull, ticket) => {
 }
 
 /** The text of the `needs-owner` report of a permanent fix failure. The same paths give the same text, so the report comes once. */
-const fixReason = (item, failures, fix) => `${item} cannot merge: the bar fails on ${failures.join(", ")}. ${fix.paths.length > 0 ? `The \`## Permanent fix\` section names ${fix.paths.join(", ")}, and none of them changed in this pull request or on main after the ticket was created.` : "The ticket needs a \`## Permanent fix\` section that names the code that holds the class, or \`none: <reason>\`."}`
+const fixReason = (item, failures, fix, verb = "merge") => `${item} cannot ${verb}: the bar fails on ${failures.join(", ")}. ${fix.paths.length > 0 ? `The \`## Permanent fix\` section names ${fix.paths.join(", ")}, and none of them changed in this pull request or on main after the ticket was created.` : "The ticket needs a \`## Permanent fix\` section that names the code that holds the class, or \`none: <reason>\`."}`
 
 const dependabotTypes = async (env, mem, repoKey, pull) => {
   const key = `${repoKey}#${pull.number}@${pull.headSha}`
@@ -3198,6 +3198,11 @@ const applyWaitFind = async (env, mem, tickets, states, exit, ticket, text) => {
     ticket.comments.push({ kind: "wait-done", body, createdAt: new Date(env.now()).toISOString() })
     return log(env, item, "wait-met", oneLine(answer.line))
   }
+  // The wait close ends the ticket as a `Remaining: none` merge would, so the permanent fix rule of the merge bar holds here too.
+  const ending = { number: exit.wait.pullNumber, body: "Remaining: none" }
+  const fix = await permanentFixOfTicket(env, ticket.repoKey, ending, ticket)
+  const failures = fixFailures(ending, fix)
+  if (failures.length > 0) return needsOwner(env, mem, { ticket, reason: fixReason(`${ticket.repoKey}#${exit.wait.pullNumber}`, failures, fix, "close its ticket") })
   log(env, item, "close", `wait met: ${oneLine(answer.line)}`)
   const body = marked("close", `Closed by the driver: #${exit.wait.pullNumber} wait met.\n\n${answer.line}`)
   await env.github.comment("tickets", ticket.number, body)

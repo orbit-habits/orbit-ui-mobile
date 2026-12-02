@@ -71,11 +71,11 @@ export const highestTotal = (comments) => Math.max(0, ...comments.map((comment) 
 const PLAN_LINE = /^Plan:\s*(fresh|split)\s*$/i
 const WAIT_ANSWER_LINE = /^(Measured|Failed):[ \t]*(\S.*)$/i
 
-/** The answer of a wait `find` run: `Measured: ...` when the run meets the item, else `failed` with its reason. */
+/** The answer of a wait `find` run: `Measured: <value> on <where>` when the run meets the item, else `failed` with its reason. A `Measured:` line with no `on <where>` fails, as the merge bar refuses it. */
 export const parseWaitAnswer = (text) => {
   const lines = String(text ?? "").split("\n").map((line) => line.trim())
   const at = lines.findLastIndex((line) => WAIT_ANSWER_LINE.test(line))
-  if (at >= 0 && /^Measured:/i.test(lines[at])) return { outcome: "measured", line: lines[at] }
+  if (at >= 0 && /^Measured:/i.test(lines[at])) return /\bon[ \t]+\S/.test(lines[at]) ? { outcome: "measured", line: lines[at] } : { outcome: "failed", reason: `the Measured line names no on <where>: ${lines[at]}` }
   const reason = at >= 0 ? lines[at].replace(/^Failed:[ \t]*/i, "") : lines.filter(Boolean).join(" ")
   return { outcome: "failed", reason }
 }

@@ -775,7 +775,7 @@ export const touchesPath = (files, paths) => paths.some((path) => files.some((fi
  * `permanentFix`: `{ section, paths, changedOnMain }`. A `none` section skips the check. A path that the section names must change in
  * this pull request or on main after the ticket was created.
  */
-const fixFailures = (pull, fix) => {
+export const fixFailures = (pull, fix) => {
   if (!fix || !REMAINING_NONE.test(pull.body ?? "") || fix.section === "none") return []
   if (fix.section === "missing" || fix.paths.length === 0) return ["permanent-fix-missing"]
   return fix.changedOnMain || (Array.isArray(pull.files) && touchesPath(pull.files, fix.paths)) ? [] : ["permanent-fix-unchanged"]
