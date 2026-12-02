@@ -3291,12 +3291,22 @@ const sweepWorktrees = async (env, mem) => {
   for (const path of mem.keptWorktrees.keys()) if (!seen.has(path)) mem.keptWorktrees.delete(path)
 }
 
-/** The merged pull requests that track a ticket, oldest merge first: the search lists them by relevance, so the order is sorted here. */
+const MERGED_FIELDS = "number,body,mergedAt,headRefName"
+
+/** The recent merged pull requests of a repository from a plain list, read once for each repository in a tick. */
+const recentMerged = (env, repoKey) => readOnce(env, `merged ${repoKey}`, async () => JSON.parse(await env.gh(["pr", "list", "--repo", env.slugOf(repoKey), "--state", "merged", "--json", MERGED_FIELDS, "--limit", "100"])))
+
+/**
+ * The merged pull requests that track a ticket, oldest merge first. GitHub search does not index every pull request, so the
+ * recent plain list joins the search result. The search lists by relevance, so the order is sorted here.
+ */
 const mergedFor = async (env, ticket) => {
   const repository = env.config.tickets.repository
-  const out = await env.gh(["pr", "list", "--repo", env.slugOf(ticket.repoKey), "--state", "merged", "--search", `"Tracks ${repository}#${ticket.number}" in:body`, "--json", "number,body,mergedAt,headRefName", "--limit", "50"])
+  const search = env.gh(["pr", "list", "--repo", env.slugOf(ticket.repoKey), "--state", "merged", "--search", `"Tracks ${repository}#${ticket.number}" in:body`, "--json", MERGED_FIELDS, "--limit", "50"])
+  const [found, recent] = await Promise.all([search.then(JSON.parse), recentMerged(env, ticket.repoKey)])
   const pattern = new RegExp(`Tracks ${escapeRegex(repository)}#${ticket.number}(?!\\d)`)
-  return JSON.parse(out).filter((pull) => pattern.test(pull.body)).sort((left, right) => Date.parse(left.mergedAt) - Date.parse(right.mergedAt) || left.number - right.number)
+  const pulls = new Map([...recent, ...found].map((pull) => [pull.number, pull]))
+  return [...pulls.values()].filter((pull) => pattern.test(pull.body)).sort((left, right) => Date.parse(left.mergedAt) - Date.parse(right.mergedAt) || left.number - right.number)
 }
 
 /**
