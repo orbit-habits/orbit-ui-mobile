@@ -286,6 +286,18 @@ const NO_SEARCH = "The `## Every place` section needs a `Search:` line with the 
 /** The refusals of `checkTicket` that a build clears by itself: the driver starts it, and its order writes the missing lines first. */
 export const FIRST_STEP_PROBLEMS = Object.freeze([NO_CLASS_LINE, NO_FIX_SECTION, NO_BEST_APPROACH, NO_PRECEDENT, NO_PRECEDENT_LINK, NO_MEASURE, NO_EVERY_PLACE, NO_SEARCH])
 
+/**
+ * An acceptance criterion that counts later events: no build can finish it, so each launch ends with no change.
+ * It counts a noun that only time produces (merges, runs, ticks), or it watches a state over the next days or weeks.
+ * A time window of product behavior ("due in the next 7 days") has no watch verb, so a test proves it at merge time.
+ */
+const LATER_EVENTS = /\bthe next \d+ (?:\w+ )?(?:merges?|commits?|runs?|releases?|deploys?|switches?|ticks?)\b|\b(?:stays?|remains?|holds?)\b.*\b(?:for|over|during) the next \d+ (?:days?|weeks?)\b/i
+
+/** The acceptance criteria of a ticket body that count later events. */
+export const laterEventCriteria = (body) => (sectionOf(body, "## Acceptance criteria") ?? "").split("\n")
+  .map((line) => /^[ \t]*(?:[-*]|\d+\.)[ \t]+(?:\[[ xX]\][ \t]+)?(\S.*?)[ \t]*$/.exec(line)?.[1])
+  .filter((text) => text !== undefined && LATER_EVENTS.test(text))
+
 const lf = (text) => String(text ?? "").replace(/\r\n/g, "\n")
 /** The value of the `Class:` line of a ticket body, or null. */
 export const classOf = (body) => CLASS_NAME_LINE.exec(lf(body))?.[1] ?? null
@@ -432,6 +444,9 @@ export const checkTicket = (ticket, board = [], { primitives = primitiveList() }
     if (earlier.length > 0 && !earlier.some((other) => other.paths.some((path) => fix.paths.some((own) => samePath(own, path))))) {
       problems.push(`The class "${name}" repeats ${earlier.map((other) => `#${other.number}`).join(", ")}. Name the code of that ticket in the \`## Permanent fix\` section: ${earlier.flatMap((other) => other.paths).slice(0, 6).join(", ")}.`)
     }
+  }
+  for (const text of laterEventCriteria(ticket.body ?? "")) {
+    problems.push(`The acceptance criterion "${text}" counts later events, so no build can finish it. Write a check that holds it at each event (a test, a stage budget or a CI gate) as the criterion, and keep the count in the \`Measure:\` line.`)
   }
   if (FILED_BY_DRIVER.test(lf(ticket.body))) {
     const locked = labels.filter((label) => LOCK_LABELS.includes(label))

@@ -90,6 +90,8 @@ describe('guided flow label fit in Chromium', () => {
     if (step.line) expect(layout.orbitLineLines, step.line).toBeLessThanOrEqual(2)
     expect(layout.labels.map((label) => label.label)).toEqual([...(step.options ?? []), copy.habits.flow.continue])
     for (const label of layout.labels) expect(label.lines, label.label).toBe(1)
+    for (const option of step.options ?? []) expect(layout.fitLabels.find((fit) => fit.label === option), option).toBeDefined()
+    for (const fit of layout.fitLabels) expect(fit.clipped, `${fit.label} at ${width}`).toBe(false)
     expect(centreOffset(layout), JSON.stringify(layout)).toBeLessThanOrEqual(1)
   }, 60_000)
 })
