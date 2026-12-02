@@ -1,11 +1,11 @@
 /** Table tests of the required checks file: its shape, its reads, the protection write and the merge bar that follows it. */
 
 import { spawnSync } from "node:child_process"
-import { mkdirSync, readFileSync } from "node:fs"
-import { join } from "node:path"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
-import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, createTicket, editLabels, everyPlaceOf, gateSealHolds, launchLabelProblem, lockReport, measureOf, mergeBar, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, createTicket, editLabels, everyPlaceOf, gateSealHolds, launchLabelProblem, lockReport, measureOf, mergeBar, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -18,7 +18,7 @@ const green = (name, appId = ACTIONS, conclusion = "SUCCESS") => ({ __typename: 
 
 /** A pull request that holds the bar apart from its checks: protection requires `Checks`, and only `PR Tests` reports. */
 const pull = (extra = {}) => ({
-  number: 30, state: "OPEN", draft: false, author: "thomasluizon", labels: [], headSha: HEAD, tracks: 7, body: "Tracks thomasluizon/orbit-tickets#7", ticketRepository: "thomasluizon/orbit-tickets", mergeState: "BLOCKED", changedFiles: 1, files: [REQUIRED_CHECKS_FILE], commitMessages: ["ci: rename a required check"], commits: [{ sha: HEAD, parents: 1 }],
+  number: 30, state: "OPEN", draft: false, author: "thomasluizon", labels: [], headSha: HEAD, tracks: 7, body: "Tracks thomasluizon/orbit-tickets#7", ticketRepository: "thomasluizon/orbit-tickets", mergeState: "BLOCKED", changedFiles: 1, diffFiles: [], files: [REQUIRED_CHECKS_FILE], commitMessages: ["ci: rename a required check"], commits: [{ sha: HEAD, parents: 1 }],
   checks: [green("PR Tests")], checksComplete: true, requiredChecks: protectionOf("Checks"),
   reviews: [{ state: "APPROVED", commit: HEAD, submittedAt: "2026-11-20T10:00:00Z", body: "", author: "pullfrog", blocking: [] }], threads: [], threadsComplete: true,
   requiredChecksChange: { base: required("Checks"), head: required("PR Tests") }, ...extra,
@@ -391,10 +391,58 @@ const lockNameCases = () => {
   ], [["name"], ["drop"], []])
 }
 
+const capBarCases = () => {
+  const N = "lib/github.mjs"
+  const file = (path, additions, deletions = 0, status = "MODIFIED") => ({ path, status, additions, deletions })
+  const clean = (extra = {}) => pull({ mergeState: "CLEAN", requiredChecksChange: null, requiredChecks: [], files: ["apps/web/a.ts"], ...extra })
+  same(`${N}: 400 changed lines and 30 files pass the bar`, mergeBar(clean({ changedFiles: 30, diffFiles: Array.from({ length: 30 }, (_, index) => file(`apps/web/f${index}.ts`, index === 0 ? 371 : 1)) })), [])
+  same(`${N}: 401 changed lines fail the bar with size-over-cap:401`, mergeBar(clean({ diffFiles: [file("apps/web/a.ts", 250, 151)] })), ["size-over-cap:401"])
+  same(`${N}: 31 changed files fail the bar with files-over-cap:31`, mergeBar(clean({ changedFiles: 31, diffFiles: Array.from({ length: 31 }, (_, index) => file(`apps/web/f${index}.ts`, 1)) })), ["files-over-cap:31", "whole-diff-review-missing"])
+  same(`${N}: 101 files are over the cap even when the first 100 count 0`, [
+    mergeBar(clean({ changedFiles: 101, diffFiles: Array.from({ length: 100 }, (_, index) => file(`docs/old-${index}.md`, 0, 10, "DELETED")) })),
+    pullOverCap({ changedFiles: 101, diffFiles: [] }),
+  ], [["files-over-cap:101", "whole-diff-review-missing"], ["files-over-cap:101"]])
+  same(`${N}: deleted, pure-renamed, binary, generated and proved files count 0 in mergeBar`, mergeBar(clean({
+    changedFiles: 5,
+    diffFiles: [
+      file("apps/web/gone.ts", 0, 500, "DELETED"),
+      file("apps/web/moved.ts", 0, 0, "RENAMED"),
+      file("apps/web/icon.png", 0, 0, "ADDED"),
+      file("package-lock.json", 900, 900, "MODIFIED"),
+      file("apps/web/proved.ts", 600, 0, "ADDED"),
+    ],
+  }), { proved: new Set(["apps/web/proved.ts"]) }), [])
+  same(`${N}: a null diffFiles fails closed as diff-unknown`, mergeBar(clean({ diffFiles: null })), ["diff-unknown"])
+
+  const repo = join(root, "github-chromium-cap")
+  mkdirSync(repo, { recursive: true })
+  const runGit = (...args) => {
+    const res = spawnSync("git", ["-C", repo, "-c", "user.name=Gate", "-c", "user.email=gate@orbit.test", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" })
+    if (res.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${res.stderr}`)
+    return res.stdout.trim()
+  }
+  runGit("init", "-q", "--initial-branch=main")
+  const chromiumFiles = [1, 2, 3, 4].map((index) => `apps/web/__tests__/visual/c${index}.test.tsx`)
+  for (const path of chromiumFiles) {
+    mkdirSync(dirname(join(repo, path)), { recursive: true })
+    writeFileSync(join(repo, path), "import { launch } from '../support/chromium'\n")
+  }
+  runGit("add", "-A")
+  runGit("commit", "-q", "-m", "base")
+  const baseSha = runGit("rev-parse", "HEAD")
+  runGit("switch", "-q", "-c", "work")
+  runGit("rm", "-q", ...chromiumFiles)
+  runGit("commit", "-q", "-m", "drop")
+  const headSha = runGit("rev-parse", "HEAD")
+  const deletedNodes = chromiumFiles.map((path) => file(path, 0, 1, "DELETED"))
+  same(`${N}: 4 deleted chromium tests fail mergeBar with chromium-deletions-over-cap:4`, mergeBar(clean({ baseSha, headSha, reviews: [{ state: "APPROVED", commit: headSha, submittedAt: "2026-11-20T10:00:00Z", body: "", author: "pullfrog", blocking: [] }], commits: [{ sha: headSha, parents: 1 }], diffFiles: deletedNodes }), { cwd: repo }), ["chromium-deletions-over-cap:4"])
+}
+
 export const cases = async () => {
   await launchCases()
   await ticketCases()
   barCases()
+  capBarCases()
   lockCases()
   lockBarCases()
   lockNameCases()
