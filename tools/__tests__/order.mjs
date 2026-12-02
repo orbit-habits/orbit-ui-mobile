@@ -228,7 +228,11 @@ export const cases = async () => {
     T(`lib/order.mjs: the ${label} order says to fix every hit of ## Every place`, text.includes("Fix every hit of `## Every place`, or write the reason for a hit that stays."))
     T(`lib/order.mjs: the ${label} order says to write Measured in the last pull request body`, text.includes("Write `Measured: <value> on <where>` in the body of the last pull request when the `Measure:` line of the ticket is not `none`."))
   }
-  T("lib/order.mjs: a fix order holds no proven-best step", !renderOrder({ kind: "fix", ticket: TICKET, pull: { number: 5, headSha: "a".repeat(40) }, review: { blocking: [{ path: "a.mjs", line: 1, body: "B" }] }, place: PLACE }).includes("Never defer a measurement."))
+  const REST = 'If you stop at the size cap, end the pull request text with the line "Part remaining: <what is left of this part>". Write that line only when work of this part is left.'
+  same("lib/order.mjs: only a part order names the Part remaining line", [proven[1].includes(REST), proven[0].includes("Part remaining:")], [true, false])
+  const partBrief = Buffer.byteLength(renderBrief({ kind: "build part", place: PLACE, ticket: TICKET, classStep: true }))
+  T(`lib/order.mjs: the part brief with the Part remaining line fits the byte limit (${partBrief})`, partBrief <= 6000)
+  T("lib/order.mjs: a fix order holds no proven-best step",!renderOrder({ kind: "fix", ticket: TICKET, pull: { number: 5, headSha: "a".repeat(40) }, review: { blocking: [{ path: "a.mjs", line: 1, body: "B" }] }, place: PLACE }).includes("Never defer a measurement."))
   for (const file of [".claude/skills/ticket/SKILL.md", ".claude/skills/questions/SKILL.md", "CLAUDE.md"]) {
     const text = readFileSync(join(REPO_ROOT, file), "utf8")
     T(`lib/order.mjs: ${file} holds the four sentences of the proven-best rule`, RULE.every((sentence) => text.includes(sentence)))
