@@ -113,11 +113,14 @@ describe('choice and pick list answers', () => {
       expect(screen.getByRole('button', { name: words.submit })).toBeEnabled()
     } else expect(screen.getByText(status === 409 ? words.alreadyAnswered : words.closed)).toBeInTheDocument()
   })
-  it('closes when a later message appears and announces the terminal line', () => {
+  it('closes when a later message appears and leaves focus in the composer', () => {
     const context = interaction()
-    const { container, rerender } = render(choice(context))
-    rerender(choice(context, false, true))
-    expect(screen.getByText(words.closed).parentElement).toHaveFocus()
+    const view = (expired: boolean) => <><textarea aria-label="Composer" />{choice(context, false, expired)}</>
+    const { container, rerender } = render(view(false))
+    screen.getByLabelText('Composer').focus()
+    rerender(view(true))
+    expect(screen.getByText(words.closed)).toBeInTheDocument()
+    expect(screen.getByLabelText('Composer')).toHaveFocus()
     expect(container.querySelector('[aria-live="polite"]')).toBeNull()
   })
   it('keeps offline selection and gates choice at the message limit', () => {

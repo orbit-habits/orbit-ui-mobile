@@ -155,6 +155,24 @@ it.each([
   expect(screen.queryByRole('button', { name: en.chat.choice.submit })).not.toBeInTheDocument()
   expect(composer).toHaveFocus()
 })
+it('leaves focus in the composer when a typed reply expires an open block', () => {
+  const view = (expired: boolean) => <><textarea aria-label="Composer" />{element({ expired })}</>
+  const { rerender } = render(view(false))
+  screen.getByLabelText('Composer').focus()
+  rerender(view(true))
+  expect(screen.getByText(en.chat.choice.closed)).toBeInTheDocument()
+  expect(screen.getByLabelText('Composer')).toHaveFocus()
+})
+it('focuses the closed line when the saved answer arrives before the submit resolves', async () => {
+  let finish!: (value: { ok: true }) => void
+  const context = interaction({ send: vi.fn<BlockAnswerInteraction['send']>(() => new Promise(resolve => { finish = resolve })) })
+  const { rerender } = render(element({ interaction: context }))
+  complete()
+  await submit()
+  rerender(element({ interaction: context, savedAnswer: { text: 'Saved answers', answered: true } }))
+  await act(async () => { finish({ ok: true }) })
+  expect(screen.getByText('Saved answers').parentElement).toHaveFocus()
+})
 it.each(['en', 'pt-BR'])('closes the card with the X in %s, shows the closed line and focuses the conversation composer', async locale => {
   const words = locale === 'en' ? en : pt
   const close = vi.fn(async () => ({ ok: true as const }))
