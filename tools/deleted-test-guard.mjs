@@ -13,7 +13,7 @@ const USAGE = `usage: deleted-test-guard.mjs --base <commit> [--head <commit>] [
   it prints { lost, review } as JSON: the covered base lines of the lost tests that no head test covers, and the lines to review.
 
   --base <commit>  the base commit (for a pull request run: HEAD^1)
-  --head <commit>  the head commit, default HEAD
+  --head <commit>  the head commit, default HEAD. Without --plan it must be the checked out commit, with no local change.
   --repo <dir>     the checkout to check, default the repository of this tool
   --plan           print "deleted-test-guard=true|false" for GITHUB_OUTPUT and stop. It reads git only.
   --help, -h       print this usage and exit 0

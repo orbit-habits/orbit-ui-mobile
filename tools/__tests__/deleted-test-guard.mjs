@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { mapLine, mapLines, parseDiff, toRanges } from "../lib/deleted-test-guard/diff.mjs"
 import { CHANGED, checkCoverage } from "../lib/deleted-test-guard/coverage.mjs"
+import { coveredLines, parseLcov } from "../lib/deleted-test-guard/lcov.mjs"
 import { findLostTests, isTestFile, planLostTests, workspaceOf } from "../lib/deleted-test-guard/lost-tests.mjs"
 import { projectsOf, writeGeneratedConfig } from "../lib/deleted-test-guard/vitest.mjs"
 import { REPO_ROOT, T, root, same, toolPath } from "./_harness.mjs"
@@ -29,9 +30,14 @@ const GUARD_FILES = {
   "apps/web/lib/sub.ts": "export function sub(a: number, b: number) {\n  return a - b\n}\n",
   "apps/web/lib/limit.ts": "import { clamp } from '../../../packages/shared/src/clamp'\n\nexport function limit(value: number) {\n  return clamp(value, 10)\n}\n",
   "apps/web/__tests__/sub.test.ts": "import { sub } from '../lib/sub'\n\nit('subtracts', () => {\n  expect(sub(5, 2)).toBe(3)\n})\n",
-  "apps/web/__tests__/limit.test.ts": "import { limit } from '../lib/limit'\n\nit('limits', () => {\n  expect(limit(20)).toBe(10)\n  expect(limit(4)).toBe(4)\n})\n",
+  "apps/web/__tests__/limit.test.ts": "import { limit } from '../lib/limit'\nimport { four } from '../../../packages/shared/src/__tests__/four'\n\nit('limits', () => {\n  expect(limit(20)).toBe(10)\n  expect(limit(four)).toBe(4)\n})\n",
+  "packages/shared/src/__tests__/four.ts": "export const four = 4\n",
+  "packages/shared/src/__tests__/solo.test.ts": "it('solo', () => { expect(1).toBe(1) })\n",
+  "apps/web/scripts/stray.test.ts": "it('stray', () => { expect(1).toBe(1) })\n",
+  "apps/web/__tests__/broken.test.ts": "it('fails', () => { expect(1).toBe(2) })\n",
+  "apps/web/lib/boot.ts": "Object.assign(globalThis, { booted: true })\n",
   "apps/web/__tests__/other.test.ts": "it('runs', () => {\n  expect(1).toBe(1)\n})\n",
-  "apps/web/__tests__/setup.ts": "Object.assign(globalThis, { ready: true })\n",
+  "apps/web/__tests__/setup.ts": "import '../lib/boot'\n",
   "apps/web/__tests__/support/extra-setup.ts": "Object.assign(globalThis, { extra: true })\n",
   "apps/web/__tests__/support/global-setup.ts": "export default () => {}\n",
   "apps/web/vitest.config.ts": `import { defineConfig } from 'vitest/config'
@@ -139,6 +145,9 @@ const coverageCases = async (repository) => {
   const layout = originals.find((project) => project.name === "layout")
   same("the generated config holds one project with its own setupFiles and globalSetup and only a new include", generated.map((project) => [project.name, project.setupFiles, project.globalSetup, project.include]), [["layout", layout.setupFiles, layout.globalSetup, ["__tests__/other.test.ts"]]])
   T("the generated config loads no setup file twice", new Set(generated[0].setupFiles).size === generated[0].setupFiles.length, JSON.stringify(generated[0].setupFiles))
+  writeGeneratedConfig({ checkout: repository, workspace: "apps/web", project: "nope", include: [], coverageDirectory: join(root, "guard-coverage") })
+  T("the generated config refuses a project that the workspace lacks", await projectsOf({ checkout: repository, workspace: "apps/web", config: "apps/web/.stryker-guard.vitest.config.ts", timeoutMs: 60_000 }).then(() => false, (error) => error.message.includes("has no project named nope")))
+  same("a function that ran covers its signature line", coveredLines(parseLcov("SF:a.ts\nFN:1,f\nFNDA:2,f\nDA:2,1\nDA:3,0\nend_of_record\n", "/r").get("/r/a.ts")), [1, 2])
 
   branch(repository, "guard-moved", { "apps/web/__tests__/sub.test.ts": null, "apps/web/__tests__/other.test.ts": `import { sub } from '../lib/sub'\n\n${GUARD_FILES["apps/web/__tests__/other.test.ts"]}${subTest}` })
   same("a test case moved to another file keeps its lines covered", await check(), { lost: [], review: [] })
@@ -155,6 +164,26 @@ const coverageCases = async (repository) => {
 
   branch(repository, "guard-deleted-source", { "apps/web/__tests__/sub.test.ts": null, "apps/web/lib/sub.ts": null })
   same("a source file that the pull request deletes is skipped", await check(), { lost: [], review: [] })
+
+  git(repository, "config", "diff.renameLimit", "1")
+  branch(repository, "guard-renamed", { "apps/web/__tests__/sub.test.ts": null, "apps/web/lib/sub.ts": null, "apps/web/lib/subtract.ts": `${GUARD_FILES["apps/web/lib/sub.ts"]}export const one = 1\n` })
+  const renamed = await check()
+  same("a renamed source stays in the check under its new name, past the rename limit", [[...new Set(renamed.lost.map((entry) => entry.file))], renamed.review], [["apps/web/lib/subtract.ts"], []])
+
+  branch(repository, "guard-skipped", { "apps/web/__tests__/broken.test.ts": null, "apps/web/scripts/stray.test.ts": null, "packages/shared/src/__tests__/solo.test.ts": null })
+  same("a lost test that the check cannot run goes to review", (await check()).review.map((entry) => [entry.test, entry.reason.split(":")[0]]), [
+    ["apps/web/__tests__/broken.test.ts", "the base coverage run failed"], ["apps/web/scripts/stray.test.ts", "no Vitest project runs the test file at the base commit"], ["packages/shared/src/__tests__/solo.test.ts", "no workspace runs the test file"],
+  ])
+
+  branch(repository, "guard-head-failed", { "apps/web/__tests__/sub.test.ts": null, "apps/web/__tests__/bad.test.ts": "import { sub } from '../lib/sub'\nit('fails', () => { expect(sub(1, 1)).toBe(9) })\n" })
+  same("a failed head run sends the lost test to review", (await check()).review.map((entry) => [entry.test, entry.reason.split(":")[0]]), [["apps/web/__tests__/sub.test.ts", "the head coverage run failed"]])
+  writeFileSync(join(repository, "apps/web/lib/local.ts"), "export {}\n")
+  T("a head checkout with a local change is refused", await check().then(() => false, (error) => error.message.includes("no local change")))
+  git(repository, "checkout", "-q", "-f", "main")
+  git(repository, "clean", "-fdq", "-e", "node_modules")
+  const other = spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), "--repo", repository, "--base", "main", "--head", "guard-lost"], { encoding: "utf8" })
+  T("a --head that is not the checked out commit exits 2", other.status === 2 && other.stderr.includes("checked out commit"), `${other.status} ${other.stderr}`)
+  same("the check leaves no worktree", git(repository, "worktree", "list").trim().split("\n").length, 1)
 }
 
 export const cases = async () => { pureCases(); repoCases(stageRepository()); await coverageCases(stageRepository("deleted-test-guard-fixture", GUARD_FILES)) }

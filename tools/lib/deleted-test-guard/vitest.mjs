@@ -52,7 +52,7 @@ const helper = async ({ checkout, workspace, args, timeoutMs }) => {
   // An argument with a slash is a path from the repository root. The helper reads it from the workspace folder.
   const result = await runBounded(process.execPath, [HELPER, ...args.map((arg) => arg.includes("/") ? relative(workspace, arg) : arg)], { cwd: join(checkout, workspace), env: process.env, timeoutMs })
   const match = RESULT.exec(result.stdout)
-  if (result.status !== 0 || match === null) throw new Error(`vitest helper ${args[0]} failed: ${(result.timedOut ? "timed out" : result.stderr || result.stdout).trim().slice(-600)}`)
+  if (result.status !== 0 || match === null) throw new Error(`vitest helper ${args[0]} failed: ${(result.timedOut ? "timed out" : result.stderr || result.stdout).trim().slice(-4000)}`)
   return JSON.parse(match[1])
 }
 

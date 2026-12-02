@@ -11,6 +11,7 @@ import { projectOf, relatedTests, runCoverage } from "./vitest.mjs"
 
 export const CHANGED = "changed by the pull request"
 const isSource = (path) => !path.startsWith("..") && !isTestFile(path) && !path.includes("node_modules/") && !path.endsWith(".d.ts") && !path.includes("/__tests__/")
+const git = (cwd, ...args) => execFileSync("git", ["-c", "core.quotepath=false", ...args], { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 })
 const add = (map, key, line) => map.set(key, (map.get(key) ?? new Set()).add(line))
 /** `{ test, file, start, end }` runs from `Map<"test|file", Set<line>>`. */
 const entries = (map, extra = {}) => [...map].flatMap(([key, lines]) => {
@@ -35,7 +36,10 @@ export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = ()
   const result = { lost: [], review: [] }
   const lostTests = findLostTests(diffText)
   if (lostTests.length === 0) return result
-  const changed = new Map(parseDiff(diffText).filter((file) => file.oldPath !== null).map((file) => [file.oldPath, file]))
+  // The head side runs on the checkout, so the checkout must hold the head commit and nothing else.
+  if (git(repo, "rev-parse", `${head}^{commit}`) !== git(repo, "rev-parse", "HEAD") || git(repo, "status", "--porcelain") !== "") throw new Error("--head must be the checked out commit with no local change")
+  // This diff detects renames, with no limit (`-l0`): a moved source stays in the check under its new name.
+  const changed = new Map(parseDiff(git(repo, "diff", "-U0", "--no-color", "--no-ext-diff", "-M", "-l0", base, head)).filter((file) => file.oldPath !== null).map((file) => [file.oldPath, file]))
   const work = mkdtempSync(join(realpathSync(tmpdir()), "orbit-deleted-test-guard-"))
   const baseCheckout = join(work, "base")
   let runs = 0
@@ -77,9 +81,10 @@ export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = ()
       const mapped = new Map()
       const changedLines = new Map()
       for (const [name, lines] of group) for (const line of lines) {
-        const headLine = mapLine(changed.get(name.split("|")[1])?.hunks ?? [], line)
+        const [test, file] = name.split("|")
+        const headLine = mapLine(changed.get(file)?.hunks ?? [], line)
         if (headLine === null) add(changedLines, name, line)
-        else add(mapped, name, headLine)
+        else add(mapped, `${test}|${changed.get(file)?.newPath ?? file}`, headLine)
       }
       result.review.push(...entries(changedLines, { reason: CHANGED }))
       const sources = [...new Set([...mapped.keys()].map((name) => name.split("|")[1]))]
