@@ -53,6 +53,11 @@ function Harness({ initial = [], proposedItemCount, onContinue = noop }: Readonl
 
 const heading = () => screen.getByRole('heading', { level: 1 })
 const press = async (name: string | RegExp) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })) }) }
+const confirmClear = async () => {
+  await press('Limpar checklist')
+  await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Limpar' })) })
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)) })
+}
 const items = (...texts: string[]): ChecklistItem[] => texts.map((text) => ({ text, isChecked: false }))
 const template = (id: string, name: string, ...entries: string[]): ChecklistTemplate => ({ id, name, items: entries })
 
@@ -96,7 +101,7 @@ describe('the checklist step', () => {
     render(<Harness initial={items('Separar a roupa')} onContinue={onContinue} />)
     expect(screen.getByRole('button', { name: 'Não' })).toBeDisabled()
     expect(screen.getByText('Limpe a lista para seguir sem passos.')).toBeInTheDocument()
-    await press('Limpar checklist')
+    await confirmClear()
     expect(state.items).toEqual([])
     await press('Não')
     expect(onContinue).toHaveBeenCalledTimes(1)
@@ -148,21 +153,33 @@ describe('the action row and the add row of the checklist step', () => {
     expect(state.view?.secondary).toBeUndefined()
   })
 
-  it('puts the clear action in the add row after the add button, never in a row of its own', async () => {
-    render(<Harness initial={items('Separar a roupa', 'Lavar a louça')} />)
+  it('puts the clear action in the list header, never in the add row', async () => {
+    const { container } = render(<Harness initial={items('Separar a roupa', 'Lavar a louça')} />)
     const add = screen.getByRole('button', { name: 'Adicionar' })
     const clear = screen.getByRole('button', { name: 'Limpar checklist' })
-    const row = add.closest('[data-checklist-add-row]')!
-    expect(row).toContainElement(clear)
+    const row = container.querySelector('[data-checklist-add-row]')!
+    const header = container.querySelector('[data-checklist-header]')!
+    expect(row).toContainElement(add)
     expect(row).toContainElement(screen.getByRole('textbox', { name: 'Adicionar item' }))
-    expect(add.compareDocumentPosition(clear) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(row).not.toContainElement(clear)
+    expect(header).toContainElement(clear)
+    expect(header).toHaveTextContent('2 itens')
+    expect(header.compareDocumentPosition(screen.getByRole('textbox', { name: 'Item 1' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     await press('Limpar checklist')
+    expect(state.items).toEqual(items('Separar a roupa', 'Lavar a louça'))
+    expect(screen.getByRole('dialog')).toHaveTextContent('Isso apaga todos os 2 itens.')
+    await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar' })) })
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)) })
+    expect(state.items).toEqual(items('Separar a roupa', 'Lavar a louça'))
+    await confirmClear()
     expect(state.items).toEqual([])
+    expect(container.querySelector('[data-checklist-header]')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Limpar checklist' })).not.toBeInTheDocument()
   })
 
   it('keeps the clear action out of a list with no steps', () => {
-    render(<Harness />)
+    const { container } = render(<Harness />)
+    expect(container.querySelector('[data-checklist-header]')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Limpar checklist' })).not.toBeInTheDocument()
   })
 })

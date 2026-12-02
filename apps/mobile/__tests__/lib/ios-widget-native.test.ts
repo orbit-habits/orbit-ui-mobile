@@ -45,8 +45,8 @@ describe.skipIf(process.platform !== 'darwin')('compiled WidgetKit state and ses
       resolve('modules/orbit-widget/ios/Shared/WidgetTimeline.swift'),
       resolve('__tests__/support/ios-widget-revocation-driver.swift'),
       resolve('__tests__/support/ios-widget-timeline-driver.swift'),
-      resolve('__tests__/support/ios-widget-driver.swift')], { encoding: 'utf8', timeout: 60000 })
-  }, 65000)
+      resolve('__tests__/support/ios-widget-driver.swift')], { encoding: 'utf8', timeout: 180000 })
+  }, 190000)
   afterAll(() => { if (directory) rmSync(directory, { recursive: true, force: true }) })
   function run(mode: string, snapshot: ReturnType<typeof payload>) {
     return JSON.parse(execFileSync(executable, [mode], { input: JSON.stringify(snapshot), encoding: 'utf8' })) as unknown

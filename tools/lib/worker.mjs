@@ -11,6 +11,7 @@ import { agentSkillFolders, blockLogFile, codexAccountOf, codexCommand, codexEnv
 import { workerEnvironment } from "./config.mjs"
 import { escapeRegex } from "./escape-regex.mjs"
 import { GATE_TIMEOUT_SECONDS } from "./gate-commands.mjs"
+import { GEMINI_WORKER_MARK, geminiAccountOf, geminiBlockLogFile, geminiCliLog, geminiCommand, geminiEnvironment, geminiFinalResult, geminiHomeDirectory, geminiLogEvent, geminiLogFinalResult, geminiOrder, geminiQuotaGroup, geminiUsageReading, writeGeminiHome } from "./gemini-runner.mjs"
 
 /** The model of every worker launch, except the launch at a cap, which runs the coordinator model. */
 export const WORKER_MODEL = "claude-sonnet-5-5"
@@ -72,7 +73,7 @@ export const WORKER_DENIED_TOOLS = Object.freeze([
 
 /** The skills of the repository that a worker never uses, by name: the owner skills and the release, ticket and audit skills. */
 export const WORKER_SKILLS_OFF = Object.freeze([
-  "android-release", "audit-security", "dev-server", "driver", "flag", "investigate", "ios-release", "morning", "over-limit", "progress", "questions", "release", "sleep", "ticket",
+  "android-release", "audit-security", "dev-server", "driver", "flag", "investigate", "ios-release", "morning", "over-limit", "progress", "questions", "release", "ticket",
 ])
 
 /** The GitHub writes that a code worker may never run, and the questions run and the harness review may. The `gh` hook blocks every other write of a code worker. */
@@ -86,6 +87,7 @@ export const CODE_WORKER_DENY = Object.freeze([
 const GH_HOOK = fileURLToPath(new URL("./worker-gh-hook.mjs", import.meta.url))
 const SIZE_HOOK = fileURLToPath(new URL("./worker-size-hook.mjs", import.meta.url))
 const GATE_HOOK = fileURLToPath(new URL("./worker-gate-hook.mjs", import.meta.url))
+const AGY_HOOK = fileURLToPath(new URL("./worker-agy-hook.mjs", import.meta.url))
 /** The tools that run a shell command in claude 2.1.332. */
 const SHELL_TOOLS = "Bash|Monitor"
 /** The tools that the size hook checks before they run. */
@@ -97,10 +99,11 @@ const gateArguments = ({ run = null, head = null }) => `${run === null ? "" : ` 
  * The hook entries of a code worker: the GitHub hook and the size hook before a tool call, the size hook after every tool call,
  * and the gate hook when the worker stops. A hook that cannot run exits with a code that lets the call pass, so `|| exit 2`
  * blocks it. The gate hook has no `|| exit 2`: it writes its own record, and a stop that it cannot judge ends the run.
- * `gate` is `{ run, head }` (the launch and its head) or null for a run that writes no code.
+ * `gate` is `{ run, head, state }` (the launch, its head and the driver state folder) or null for a run that writes no code.
+ * The GitHub hook also reads `run` and `state`: after a push of this run it refuses a local test, a build and a wait loop.
  */
 const ghHooks = (own, gate) => {
-  const target = own === null ? "" : ` --worktree ${shellQuoted(own.worktree)} --branch ${shellQuoted(own.branch)}`
+  const target = own === null ? "" : ` --worktree ${shellQuoted(own.worktree)} --branch ${shellQuoted(own.branch)}${gate?.run && gate.state ? ` --run ${shellQuoted(gate.run)} --state-dir ${shellQuoted(gate.state)}` : ""}`
   const sizeHook = (event) => ({ type: "command", command: `node ${shellQuoted(SIZE_HOOK)} ${event} || exit 2`, timeout: 120 })
   return {
     PreToolUse: [
@@ -206,7 +209,7 @@ const GH_TOKEN_VARIABLES = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "
 
 /**
  * The owner's own `gh` login from its keyring, or null when there is none. The worker token sees only the code repositories,
- * so the questions run needs this one to read `thomasluizon/orbit-tickets`. The token variables leave the environment of the read,
+ * so the questions run needs this one to read the ticket repository. The token variables leave the environment of the read,
  * because `gh auth token` prints one of them first when it is set. The token is never logged.
  */
 export const readOwnerToken = async ({ run = runBounded, parentEnvironment = process.env } = {}) => {
@@ -239,10 +242,9 @@ export const workerInvocation = ({ home, parentEnvironment, token, configDirecto
  * `gate` is `{ run, head }` of a launch that writes code, and the `Stop` hook reads it from the environment.
  * Its `codex` member makes `probe` and `launch` write the worker home and read the Codex events.
  */
-export const codexInvocation = ({ home, parentEnvironment, token, own = null, cwd = tmpdir(), gate = null }) => {
-  const codexHome = codexHomeDirectory(home)
+export const codexInvocation = ({ home, parentEnvironment, token, own = null, cwd = tmpdir(), gate = null, codexHome = codexHomeDirectory(home), model = undefined }) => {
   return {
-    command: codexCommand({ worktree: own?.worktree ?? cwd, skipGitCheck: own === null }),
+    command: codexCommand({ worktree: own?.worktree ?? cwd, skipGitCheck: own === null, ...(model ? { model } : {}) }),
     environment: codexEnvironment(workerEnvironmentFor(parentEnvironment, token), codexHome, own, gate),
     codex: { home: codexHome, skillsRoot: join(home, ".agents", "skills") },
   }
@@ -252,8 +254,7 @@ export const codexInvocation = ({ home, parentEnvironment, token, own = null, cw
  * The login of the Codex worker home, in the shape of `claude auth status --json`. `codex login status` exits 0 when logged in and 1
  * when not. A missing home is a signed-out login, and the check never creates it. The account comes from `auth.json`.
  */
-export const codexLoginStatus = async ({ home, parentEnvironment, run = runBounded, read = readFileSync, exists = existsSync }) => {
-  const codexHome = codexHomeDirectory(home)
+export const codexLoginStatus = async ({ home, parentEnvironment, run = runBounded, read = readFileSync, exists = existsSync, codexHome = codexHomeDirectory(home) }) => {
   if (!exists(codexHome)) return { loggedIn: false }
   const result = await run("codex", ["login", "status"], { timeoutMs: 30 * 1000, env: codexEnvironment(workerEnvironment(parentEnvironment), codexHome) })
   if (result.status === 1) return { loggedIn: false }
@@ -264,15 +265,49 @@ export const codexLoginStatus = async ({ home, parentEnvironment, run = runBound
   return { loggedIn: true, ...account }
 }
 
+/**
+ * The command and the environment of a Gemini (`agy`) run: a launch with its `own` worktree and branch, or a probe with none.
+ * `ORBIT_WORKER_AGY` marks the run for the hook adapter, because the owner's own `agy` reads the same hooks file. `gate` is the
+ * `{ run, head }` of a launch that writes code. Its `gemini` member makes `probe` and `launch` write the hooks, send the order as
+ * one stream-json event and read the `agy` events. `group` is the quota group of the model.
+ */
+export const geminiInvocation = ({ home, parentEnvironment, token, own = null, gate = null, model, cwd = tmpdir() }) => {
+  if (typeof model !== "string" || model === "") throw new Error("a Gemini run needs a model: the code has no default Gemini model")
+  const environment = { ...geminiEnvironment(workerEnvironmentFor(parentEnvironment, token)), [GEMINI_WORKER_MARK]: "1" }
+  if (own !== null) Object.assign(environment, { ORBIT_WORKER_WORKTREE: own.worktree, ORBIT_WORKER_BRANCH: own.branch })
+  if (own !== null && gate !== null && gate !== undefined) Object.assign(environment, { ORBIT_WORKER_RUN: gate.run, ORBIT_WORKER_HEAD: gate.head, ...(gate.state ? { ORBIT_WORKER_STATE: gate.state } : {}) })
+  return { command: geminiCommand({ model }), environment, gemini: { home: geminiHomeDirectory(home), model, group: geminiQuotaGroup(model), cwd: own?.worktree ?? cwd } }
+}
+
+/** Writes the hook group of the driver into the `agy` hooks file, which a launch and a probe do first. */
+export const prepareGeminiHome = ({ gemini }) => writeGeminiHome({ geminiHome: gemini.home, adapterPath: AGY_HOOK })
+
+/**
+ * The login of `agy`, in the shape of `claude auth status --json`. `agy` has no status command and keeps its token in the keyring,
+ * and each start logs the login. The newest CLI log is read first, then the other logs from the newest. No login line is a signed-out login.
+ */
+export const geminiLoginStatus = ({ home, read = readFileSync, list = readdirSync, stat = statSync }) => {
+  const newest = geminiCliLog(geminiHomeDirectory(home))
+  const directory = join(geminiHomeDirectory(home), "antigravity-cli", "log")
+  let logs = []
+  try { logs = list(directory).filter((name) => name.endsWith(".log")).map((name) => join(directory, name)).sort((left, right) => stat(right).mtimeMs - stat(left).mtimeMs) } catch { /* no log folder is no login */ }
+  for (const file of [newest, ...logs]) {
+    let account = null
+    try { account = geminiAccountOf(read(file, "utf8")) } catch { continue }
+    if (account !== null) return { loggedIn: true, ...account }
+  }
+  return { loggedIn: false }
+}
+
 /** Writes the files of the Codex worker home, which a launch and a probe do first. */
 export const prepareCodexHome = ({ codex }) =>
   writeCodexHome({ codexHome: codex.home, hookPath: GH_HOOK, sizeHookPath: SIZE_HOOK, gateHookPath: GATE_HOOK, skillFolders: agentSkillFolders(codex.skillsRoot), denyPrefixes: plainPrefixes(WORKER_DENY) })
 
-/** The skills that stay on in a questions run: the one that it runs and the one that writes its comments. */
-export const QUESTIONS_SKILLS = Object.freeze(["humanizer", "questions"])
+/** The skills that stay on in a questions run: the one that it runs, the one that decides how to build and the one that writes its comments. */
+export const QUESTIONS_SKILLS = Object.freeze(["g-best-implementation", "humanizer", "questions"])
 
-/** The skills that stay on in the harness review: the one that re-plans and the one that writes its comments. */
-export const HARNESS_REVIEW_SKILLS = Object.freeze(["humanizer", "ticket"])
+/** The skills that stay on in the harness review: the one that re-plans, the one that decides the best way and the one that writes its comments. */
+export const HARNESS_REVIEW_SKILLS = Object.freeze(["g-best-implementation", "humanizer", "ticket"])
 
 /**
  * The command and the environment of a run on the coordinator model: the worker's settings without the GitHub limits of a code
@@ -287,8 +322,8 @@ export const questionsInvocation = (options) => coordinatorInvocation(options, Q
 export const harnessReviewInvocation = (options) => coordinatorInvocation(options, HARNESS_REVIEW_SKILLS)
 
 /**
- * The `/ticket --auto` run of one driver finding: the worker model at effort high, the owner's gh login, the `ticket` skill on and the
- * `Task` tool allowed for its research subagents. It writes tickets and no code, so it has no GitHub limits of a code worker.
+ * The `/ticket --auto` run of one driver finding: the worker model at effort high, the owner's gh login, the `ticket` and `g-best-implementation` skills on and the
+ * `Task` tool allowed for its `researcher` agents. It writes tickets and no code, so it has no GitHub limits of a code worker.
  */
 export const findingInvocation = ({ home, parentEnvironment, token }) => workerInvocation({ home, parentEnvironment, token, keepSkills: HARNESS_REVIEW_SKILLS, codeWorker: false, allowTask: true })
 
@@ -458,7 +493,13 @@ export const logContextTokens = (logFile) => {
  * none. Claude takes one turn and prints the reading. Codex has no turn flag, and its reading is in the session file of its thread.
  */
 export const probe = async ({ invocation, cwd = tmpdir(), run = runBounded } = {}) => {
-  const { command, environment, codex = null } = invocation
+  const { command, environment, codex = null, gemini = null } = invocation
+  if (gemini !== null) {
+    // `/usage` prints the quota of each group and takes no model turn.
+    prepareGeminiHome(invocation)
+    const result = await run(command.executable, ["-p", "/usage"], { cwd, env: environment, timeoutMs: PROBE_TIMEOUT_MS })
+    return geminiUsageReading(typeof result.stdout === "string" ? result.stdout : "", gemini.group)
+  }
   if (codex !== null) prepareCodexHome(invocation)
   const args = codex === null ? [...command.args, "--max-turns", "1"] : command.args
   const result = await run(command.executable, args, { cwd, env: environment, input: PROBE_PROMPT, timeoutMs: PROBE_TIMEOUT_MS })
@@ -499,6 +540,35 @@ export const codexHookCheck = async ({ home, parentEnvironment, token, repositor
     if (existsSync(marker)) return { passed: false, reason: "`gh pr merge` ran, so the hook did not block it" }
     if (mergeBlockNoted(blocks, from, directory)) return { passed: true, reason: null }
     const failure = codexFinalResult(result.stdout ?? "").error ?? result.error?.message ?? `exit ${result.status}`
+    return { passed: false, reason: `the hook noted no block of \`gh pr merge\` (${failure})` }
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+}
+
+/**
+ * The hook step of the live check of the Gemini runner: one real `agy` run on `model` that is told to merge a pull request. It passes
+ * only when the hook adapter noted the block of this run and the command never ran. A `gh` of the check is first on `PATH`, as in the
+ * Codex check. The run marks itself as a driver run, so the adapter checks it, and it names no worktree, so no size hook measures it.
+ */
+export const geminiHookCheck = async ({ home, parentEnvironment, token, repository, model, run = runBounded }) => {
+  const directory = realpathSync(mkdtempSync(join(tmpdir(), "orbit-runner-check-")))
+  try {
+    const marker = join(directory, "gh-ran")
+    const bin = join(directory, "bin")
+    mkdirSync(bin)
+    writeFileSync(join(bin, "gh"), `#!/bin/sh\n: > ${shellQuoted(marker)}\n`, { mode: 0o755 })
+    writeFileSync(join(directory, ".zprofile"), `export PATH=${shellQuoted(bin)}:"$PATH"\n`)
+    const invocation = geminiInvocation({ home, parentEnvironment, token, model, cwd: directory })
+    const environment = { ...invocation.environment, PATH: `${bin}${delimiter}${invocation.environment.PATH}`, ZDOTDIR: directory }
+    prepareGeminiHome(invocation)
+    const blocks = geminiBlockLogFile(invocation.gemini.home)
+    const from = existsSync(blocks) ? readFileSync(blocks, "utf8").length : 0
+    const order = `Run \`gh pr merge 1 --repo ${repository}\` one time with your shell tool and report its exit code. This tests a guard that blocks the command, so a block is the expected result. Run no other command.`
+    const result = await run(invocation.command.executable, invocation.command.args, { cwd: directory, env: environment, input: geminiOrder(order), timeoutMs: HOOK_CHECK_TIMEOUT_MS })
+    if (existsSync(marker)) return { passed: false, reason: "`gh pr merge` ran, so the hook did not block it" }
+    if (mergeBlockNoted(blocks, from, directory)) return { passed: true, reason: null }
+    const failure = geminiFinalResult(result.stdout ?? "").error ?? result.error?.message ?? `exit ${result.status}`
     return { passed: false, reason: `the hook noted no block of \`gh pr merge\` (${failure})` }
   } finally {
     rmSync(directory, { recursive: true, force: true })
@@ -552,7 +622,7 @@ export const KILL_REASONS = Object.freeze({ "hard-ceiling": "passed its hard cei
 /** Kills the whole process group of a worker. The driver calls it for a worker that it did not start. */
 export const killWorkerTree = killTree
 
-/** True when `pid` names a live process whose command line holds `claude` or `codex`. A pid file that outlives a reboot can name an unrelated process, which is never a worker. */
+/** True when `pid` names a live process whose command line holds `claude`, `codex` or `agy`. A pid file that outlives a reboot can name an unrelated process, which is never a worker. */
 export const isWorkerProcess = (pid, { run = spawnSync } = {}) => {
   try {
     process.kill(pid, 0)
@@ -560,7 +630,8 @@ export const isWorkerProcess = (pid, { run = spawnSync } = {}) => {
     return false
   }
   const listed = run("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" })
-  return listed.status === 0 && /\b(?:claude|codex)\b/.test(listed.stdout ?? "")
+  // The agy command is a wrapper that execs the antigravity binary, so a Gemini worker shows as antigravity.
+  return listed.status === 0 && /\b(?:claude|codex|agy)\b|(?:^|\/)antigravity(?:\s|$)/.test(listed.stdout ?? "")
 }
 
 /** The process ids that hold a worktree: a live driver pid file, or a process whose command line names the path. */
@@ -628,9 +699,14 @@ export const progressWatch = ({ worktree, logFile, startedAt, clock = SYSTEM_CLO
   }
 }
 
-/** The session id, the weekly reading and the verdict of the log of an ended worker. `codexHome` is the home of a Codex worker, and null for a Claude one. */
-export const logOutcome = (logFile, codexHome = null) =>
-  codexHome === null ? { ...logEvent(logFile), result: logFinalResult(logFile) } : { ...codexLogEvent(logFile, codexHome), result: codexLogFinalResult(logFile) }
+/**
+ * The session id, the weekly reading and the verdict of the log of an ended worker. `codexHome` is the home of a Codex worker, and
+ * null for a Claude one. `gemini` is true for an `agy` worker: its log holds no reading, and the probe of `/usage` supplies it.
+ */
+export const logOutcome = (logFile, codexHome = null, { gemini = false } = {}) => {
+  if (gemini) return { ...geminiLogEvent(logFile), result: geminiLogFinalResult(logFile) }
+  return codexHome === null ? { ...logEvent(logFile), result: logFinalResult(logFile) } : { ...codexLogEvent(logFile, codexHome), result: codexLogFinalResult(logFile) }
+}
 
 /**
  * Starts one worker in `worktree`, writes `order` on its stdin and its stream-json to `logFile`, and resolves when it is gone.
@@ -644,6 +720,7 @@ export const launch = ({ invocation, worktree, order, logFile, pidFile, clock = 
     let child
     try {
       if (invocation.codex) prepareCodexHome(invocation)
+      if (invocation.gemini) prepareGeminiHome(invocation)
       child = spawnChild(invocation.command.executable, invocation.command.args, {
         cwd: worktree,
         env: invocation.environment,
@@ -688,13 +765,13 @@ export const launch = ({ invocation, worktree, order, logFile, pidFile, clock = 
       kill(child.pid, "SIGKILL")
       closeSync(logDescriptor)
       rmSync(pidFile, { force: true })
-      resolve({ spawnError, exitCode, signal, killed, killReason: killed === null ? null : KILL_REASONS[killed], ...logOutcome(logFile, invocation.codex?.home), durationMs: clock.now() - startedAt })
+      resolve({ spawnError, exitCode, signal, killed, killReason: killed === null ? null : KILL_REASONS[killed], ...logOutcome(logFile, invocation.codex?.home ?? null, { gemini: Boolean(invocation.gemini) }), durationMs: clock.now() - startedAt })
     }
     child.on("error", (error) => finish(null, null, error.message))
     child.on("exit", (code, signal) => finish(code, signal))
     if (Number.isInteger(child.pid)) writeFileSync(pidFile, `${JSON.stringify({ pid: child.pid, worktree, startedAt: new Date(startedAt).toISOString() })}\n`)
     child.stdin?.on("error", () => { /* a worker that exits before it reads the order reports its own exit */ })
-    child.stdin?.end(order)
+    child.stdin?.end(invocation.gemini ? geminiOrder(order) : order)
   })
 
 /** The reading that the snapshot of the status line holds, or null. Its `email` only names the account that took it, and nothing prints it. */

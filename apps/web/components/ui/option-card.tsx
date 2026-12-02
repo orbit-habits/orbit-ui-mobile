@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useState } fr
 import type { OptionCardProps } from '@orbit/shared/contracts/flow'
 import { createOptionReasons, type ReportOptionReason } from '@orbit/shared/hooks'
 import { SkeletonFace } from '@/components/ui/skeleton'
+import { Text } from '@/components/ui/text'
 
 const ARROW_KEYS = ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp']
 
@@ -16,7 +17,7 @@ export function OptionGroup({ label, children }: Readonly<{ label: string; child
   return (
     <div data-option-block="" className="flex w-full flex-col gap-2">
       <OptionReasonContext value={report}>
-        <fieldset aria-label={label} data-option-group="" className="m-0 grid w-full min-w-0 grid-cols-2 gap-3 border-0 p-0">{children}</fieldset>
+        <fieldset aria-label={label} data-option-group="" className="m-0 grid w-full min-w-0 grid-cols-1 lg:grid-cols-2 gap-3 border-0 p-0">{children}</fieldset>
       </OptionReasonContext>
       {shown.map((reason) => <p key={reason} data-option-reason="" className="text-center text-xs text-[var(--fg-3)]">{reason}</p>)}
     </div>
@@ -35,16 +36,22 @@ export function moveFocusBetweenOptions(event: React.KeyboardEvent<HTMLButtonEle
   options[(current + step + options.length) % options.length]?.focus()
 }
 
-/** A quick option. A press answers. Selection takes the `--primary` ring and focus takes the `--fg-1` ring. A wide option holds one line and ends a long label with an ellipsis; its accessible name keeps the full label. An option that waits for its own request keeps its label over the skeleton face. */
-export function OptionCard({ label, selected = false, disabled = false, disabledReason, loading = false, wide = false, onSelect, onHighlight }: Readonly<OptionCardProps>) {
+function optionCardLabel(label: string, wide: boolean, personal: boolean, proposed: boolean): React.ReactNode {
+  if (personal) return <Text role="row" fit="user" lines={wide ? 1 : 2} align="center" tone={proposed ? 'fg3' : 'fg1'}>{label}</Text>
+  return wide ? <span className="min-w-0 truncate">{label}</span> : label
+}
+
+/** A quick option. A press answers. Selection takes the `--primary` ring and focus takes the `--fg-1` ring. A proposed option is Orbit's guess: it keeps its size and draws the dashed outline inside its own card, with the label in `--fg-3`. A personal option renders its label through `Text fit="user"` and ends in a tail ellipsis after two lines, or after one line when `wide` is set; its accessible name keeps the full label. An option that waits for its own request keeps its label over the skeleton face. */
+export function OptionCard({ label, selected = false, disabled = false, disabledReason, loading = false, wide = false, personal = false, proposed, onSelect, onHighlight }: Readonly<OptionCardProps>) {
   const reason = disabled && disabledReason ? disabledReason : null
   const inGroup = useReportedReason(useContext(OptionReasonContext), reason)
-  return (
-    <div data-option-wide={wide || undefined} className={`flex min-w-0 flex-col gap-1${wide ? ' col-span-full' : ''}`}>
+  const content = (
+    <>
       <button
         type="button"
         data-option-card=""
         data-selected={selected || undefined}
+        data-proposed={proposed ? '' : undefined}
         aria-pressed={selected}
         aria-busy={loading || undefined}
         disabled={disabled || loading}
@@ -57,9 +64,21 @@ export function OptionCard({ label, selected = false, disabled = false, disabled
         className="orbit-option-card press-hit-layer isolate"
       >
         {loading ? <SkeletonFace /> : null}
-        {wide ? <span className="min-w-0 truncate">{label}</span> : label}
+        {optionCardLabel(label, wide, personal, Boolean(proposed))}
       </button>
       {reason && !inGroup ? <span className="text-center text-xs text-[var(--fg-3)]">{reason}</span> : null}
+    </>
+  )
+  if (proposed) {
+    return (
+      <fieldset aria-label={proposed.label} data-option-wide={wide || undefined} className={`m-0 flex min-w-0 flex-col gap-1 border-0 p-0${wide ? ' col-span-full' : ''}`}>
+        {content}
+      </fieldset>
+    )
+  }
+  return (
+    <div data-option-wide={wide || undefined} className={`flex min-w-0 flex-col gap-1${wide ? ' col-span-full' : ''}`}>
+      {content}
     </div>
   )
 }

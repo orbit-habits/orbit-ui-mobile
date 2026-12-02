@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process"
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 
@@ -208,6 +208,24 @@ export const orcaEnv = (plan) => {
   }
 }
 
+/**
+ * The environment of a case that tests the owner-step check: a vault file with two allowed steps, and a stand-in for the claude CLI
+ * that answers from the text. A text with "rejects the build" holds a step outside the list. A text with "Type the SMS code" holds an allowed step.
+ */
+export const ownerStepsEnv = (label) => {
+  const file = stage(`${label}/owner-steps.json`, JSON.stringify({ allowed: [{ id: "password-or-code", step: "Type a password or a code." }, { id: "payment", step: "Make a payment." }], judge: { model: "stand-in", timeoutSeconds: 20, prompt: ["Judge the TEXT.", "{{ALLOWED}}"] } }))
+  const bin = stage(`${label}/claude`, `#!/usr/bin/env node
+const prompt = process.argv[process.argv.length - 1]
+const text = prompt.slice(prompt.indexOf("TEXT:"))
+const steps = []
+if (text.includes("rejects the build")) steps.push({ quote: "The owner rejects the build in the store console.", category: "other" })
+if (text.includes("Type the SMS code")) steps.push({ quote: "Type the SMS code.", category: "password-or-code" })
+process.stdout.write(JSON.stringify({ structured_output: { steps } }))
+`)
+  chmodSync(bin, 0o755)
+  return { OWNER_STEPS_FILE: file, OWNER_STEPS_CLAUDE_BIN: bin }
+}
+
 export const run = (file, argv, options = {}) => {
   const target = options.path ?? join(TOOLS_DIR, file)
   const invocation = file.endsWith(".mjs")
@@ -219,7 +237,8 @@ export const run = (file, argv, options = {}) => {
     encoding: "utf8",
     cwd: options.cwd ?? REPO_ROOT,
     input: options.input ?? "",
-    env: { ...process.env, ...(options.env ?? {}) },
+    // The owner-step check reads a vault file that a test machine may have, so a case that does not test it gets a missing file and the check cannot run.
+    env: { ...process.env, OWNER_STEPS_FILE: join(root, "no-owner-steps.json"), ...(options.env ?? {}) },
     timeout: 180000,
   })
   return {

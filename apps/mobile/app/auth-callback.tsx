@@ -1,5 +1,5 @@
 import { AppleAuthCallback } from '@/components/auth/apple-auth-callback'
-import { captureMessage } from '@sentry/react-native'
+import { addBreadcrumb, captureMessage } from '@sentry/react-native'
 import { AuthCallbackError, createAuthCallbackFailureReporter, isAuthCallbackCancel, readAuthCallbackInput, type AuthCallbackFailureReason } from '@orbit/shared/utils/auth-callback-failure'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLinkingURL } from 'expo-linking'
@@ -56,9 +56,9 @@ function GoogleAuthCallbackScreen() {
   }), [params, rawUrl, sessionCallbackUrl])
   const failureIdentity = JSON.stringify([candidateUrl, sessionReturnUrlAttemptId])
   const [failureReport, setFailureReport] = useState(() => ({ identity: failureIdentity,
-    report: createAuthCallbackFailureReporter('google', captureMessage) }))
+    report: createAuthCallbackFailureReporter('google', captureMessage, addBreadcrumb) }))
   if (failureReport.identity !== failureIdentity) {
-    setFailureReport({ identity: failureIdentity, report: createAuthCallbackFailureReporter('google', captureMessage) })
+    setFailureReport({ identity: failureIdentity, report: createAuthCallbackFailureReporter('google', captureMessage, addBreadcrumb) })
   }
   const reportFailure = failureReport.report
 

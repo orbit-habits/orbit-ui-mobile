@@ -170,8 +170,8 @@ describe('HabitChecklist press paint', () => {
       )
       expect(controls).toHaveLength(2)
       for (const control of controls) {
-        expect(pressPaint(control, false).backgroundColor).toBeUndefined()
-        expect(pressPaint(control, true).backgroundColor).toBe(control.props.disabled ? undefined : tokens.bgHover)
+        expect(pressPaint(control, false).backgroundColor ?? 'transparent').toBe('transparent')
+        expect(pressPaint(control, true).backgroundColor ?? 'transparent').toBe(control.props.disabled ? 'transparent' : tokens.bgHover)
         expect(pressPaint(control, true).overflow).toBe('hidden')
       }
     }
@@ -196,7 +196,7 @@ describe('HabitChecklist press paint', () => {
       )
       expect(controls).toHaveLength(1)
       const control = controls[0]!
-      expect(pressPaint(control, false).backgroundColor).toBeUndefined()
+      expect(pressPaint(control, false).backgroundColor ?? 'transparent').toBe('transparent')
       expect(pressPaint(control, true)).toMatchObject({ backgroundColor: tokens.bgHover, overflow: 'hidden' })
       if (key === 'resetChecklist') {
         const children = control.parent?.parent?.props.children as (state: { pressed: boolean }) => ReactElement<{ color: string }>
@@ -392,6 +392,48 @@ describe('HabitChecklist editable rows', () => {
     const style = firstInput.props.style
 
     expect(StyleSheet.flatten(style)).toMatchObject({ paddingHorizontal: 8 })
+  })
+
+  it('shows the count and clear action in a header above the first item, confirms before clearing, keeps items on cancel, and omits the header when empty', () => {
+    const tree = renderChecklist()
+    type SubtreeNode = RenderedNode & { findAll: (predicate: (node: RenderedNode) => boolean) => RenderedNode[] }
+    const header = tree.root.findAll((node) => node.type === 'View' && node.props.testID === 'checklist-header')[0] as SubtreeNode | undefined
+    const addRow = tree.root.findAll((node) => node.type === 'View' && node.props.testID === 'checklist-add-row')[0] as SubtreeNode | undefined
+    expect(header).toBeDefined()
+    expect(addRow).toBeDefined()
+    expect(StyleSheet.flatten(header!.props.style as ViewStyle)).toMatchObject({ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 })
+    expect(header!.findAll((node) => node.type === 'Text' && node.props.children === i18n.t('habits.form.templateItemCount', { count: 2 }))).toHaveLength(1)
+    expect(header!.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === i18n.t('habits.form.clearChecklist'))).toHaveLength(1)
+    expect(addRow!.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === i18n.t('habits.form.clearChecklist'))).toHaveLength(0)
+
+    const pressLabel = (label: string) => {
+      const button = tree.root.findAll((node) => node.type === 'Pressable' && (
+        node.props.accessibilityLabel === label ||
+        (node as SubtreeNode).findAll((child) => child.type === 'Text' && child.props.children === label).length > 0
+      ))[0]!
+      TestRenderer.act(() => { (button.props.onPress as () => void)() })
+    }
+
+    pressLabel(i18n.t('habits.form.clearChecklist'))
+    expect(itemInputs(tree)).toHaveLength(2)
+    const sheet = tree.root.findAll((node) => node.type === 'Sheet')[0] as SubtreeNode | undefined
+    expect(sheet?.props.title).toBe(i18n.t('habits.form.clearChecklistConfirmTitle'))
+    expect(sheet!.findAll((node) => node.type === 'Text' && node.props.children === i18n.t('habits.form.clearChecklistConfirmMessage', { count: 2 }))).toHaveLength(1)
+
+    pressLabel(i18n.t('common.cancel'))
+    expect(tree.root.findAll((node) => node.type === 'Sheet')).toHaveLength(0)
+    expect(itemInputs(tree)).toHaveLength(2)
+
+    pressLabel(i18n.t('habits.form.clearChecklist'))
+    pressLabel(i18n.t('common.clear'))
+    expect(itemInputs(tree)).toHaveLength(0)
+    expect(tree.root.findAll((node) => node.type === 'View' && node.props.testID === 'checklist-header')).toHaveLength(0)
+    expect(tree.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === i18n.t('habits.form.clearChecklist'))).toHaveLength(0)
+
+    let empty!: RenderedTree
+    TestRenderer.act(() => { empty = TestRenderer.create(<HabitChecklist items={[]} editable onItemsChange={vi.fn()} />) })
+    expect(empty.root.findAll((node) => node.type === 'View' && node.props.testID === 'checklist-header')).toHaveLength(0)
+    expect(empty.root.findAll((node) => node.type === 'Pressable' && node.props.accessibilityLabel === i18n.t('habits.form.clearChecklist'))).toHaveLength(0)
   })
 })
 

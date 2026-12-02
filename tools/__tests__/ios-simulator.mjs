@@ -33,7 +33,9 @@ const phone = (udid, state) => ({
   state, name: "iPhone Duo",
 })
 
-function exercise(label, scenario = {}, argumentsList = [], callerEnvironment = {}) {
+const OWNER = "thomasluizon"
+
+function exercise(label, scenario = {}, argumentsList = [], callerEnvironment = {}, owner = OWNER) {
   const checkout = join(root, "ios-simulator", label)
   mkdirSync(join(checkout, "tools"), { recursive: true })
   mkdirSync(join(checkout, "apps", "mobile"), { recursive: true })
@@ -46,6 +48,11 @@ function exercise(label, scenario = {}, argumentsList = [], callerEnvironment = 
   writeFileSync(join(checkout, "node_modules", "expo", "bin", "cli"), "")
   writeFileSync(join(checkout, "Xcode", "Developer", "usr", "bin", "xcodebuild"), "")
   cpSync(toolPath("ios-simulator.mjs"), join(checkout, "tools", "ios-simulator.mjs"))
+  cpSync(toolPath("lib"), join(checkout, "tools", "lib"), { recursive: true })
+  // The tool reads the owner from the origin remote of its checkout.
+  for (const gitArguments of [["init", "-q"], ["remote", "add", "origin", `https://github.com/${owner}/orbit-ui-mobile.git`]]) {
+    spawnSync("git", ["-C", checkout, ...gitArguments], { encoding: "utf8" })
+  }
   const callsPath = join(checkout, "calls.jsonl")
   const preload = join(checkout, "preload.cjs")
   writeFileSync(preload, `
@@ -124,9 +131,12 @@ export function cases() {
     report.udid === secondIdentifier && report.bundleIdentifier === "org.useorbit.app.staging" && report.version === releaseVersion && report.buildNumber === "1" && report.alive === true && report.pid === 81018)
   T("ios-simulator: resolves the newest staging Android deployment",
     successful.calls.some((call) => call.command === "gh" && call.args.join(" ") ===
-      "api repos/thomasluizon/orbit-ui-mobile/deployments?task=android-release&environment=staging&per_page=1"))
+      `api repos/${OWNER}/orbit-ui-mobile/deployments?task=android-release&environment=staging&per_page=1`))
   T("ios-simulator: stamps the release version through the real Expo config for prebuild and bundling",
     successful.phases.length === 2 && successful.phases.every((phase) => phase.version === releaseVersion))
+  const moved = exercise("other-owner", {}, [], {}, "acme")
+  T("ios-simulator: reads the owner of the checkout remote for the deployment and variable reads",
+    moved.status === 0 && moved.calls.filter((call) => call.command === "gh").every((call) => call.args.join(" ").includes("acme/orbit-ui-mobile") && !call.args.join(" ").includes(OWNER)), moved.stderr)
   const originalConfig = readFileSync(toolPath("../apps/mobile/app.json"), "utf8")
   const restored = (result) => readFileSync(join(result.checkout, "apps", "mobile", "app.json"), "utf8") === originalConfig
   T("ios-simulator: preserves the checkout app config after a successful build", restored(successful))
@@ -217,8 +227,8 @@ function buildVariableCases(successful, overridden, callerSupplied) {
   const variableCalls = successful.calls.filter((call) => call.command === "gh" && call.args[0] === "variable")
   T("ios-simulator: reads the ios-staging environment and repository variables by name and value only",
     variableCalls.map((call) => call.args.join(" ")).join("\n") === [
-      "variable list --repo thomasluizon/orbit-ui-mobile --env ios-staging --json name,value",
-      "variable list --repo thomasluizon/orbit-ui-mobile --json name,value",
+      `variable list --repo ${OWNER}/orbit-ui-mobile --env ios-staging --json name,value`,
+      `variable list --repo ${OWNER}/orbit-ui-mobile --json name,value`,
     ].join("\n"), JSON.stringify(variableCalls.map((call) => call.args)))
   const built = (result) => result.calls.find((call) => call.args.includes("-workspace"))?.environment ?? {}
   const prebuilt = (result) => result.calls.find((call) => call.args.includes("prebuild"))?.environment ?? {}

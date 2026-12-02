@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from "node:util"
 import { createMemory, judgeStages, parseArguments, recordMergeSamples, runBudgets } from "../drive.mjs"
 import { healthRecord } from "../lib/driver-health.mjs"
 
-import { budgetLine, budgetResult, judge, mergeSamples } from "../lib/stage-budgets.mjs"
+import { budgetLine, budgetResult, judge, mergeSamples, pullfrogLine, pullfrogVerdict } from "../lib/stage-budgets.mjs"
 
 import { root, same } from "./_harness.mjs"
 
@@ -28,10 +28,14 @@ export const cases = async () => {
   same(`${UNIT}: the 10 newest samples count, so old slow samples do not keep a key slow`, verdictOf([...old, ...samplesOf("pr-open:ui", Array(10).fill(1))]).slow, false)
   same(`${UNIT}: the newest samples win whatever their order in the file`, verdictOf([...samplesOf("pr-open:ui", Array(10).fill(1)), ...old]).slow, false)
   same(`${UNIT}: the budget of ci-run:<repo>:<job> is the budget of its stage`, verdictOf(samplesOf("ci-run:ui:Web unit (chromium 3/16)", Array(10).fill(16))).budget, 15)
+  same(`${UNIT}: 10 driver-switch samples with a median of 6 minutes are slow against a budget of 5 minutes`, [verdictOf(samplesOf("driver-switch", Array(10).fill(6))).slow, verdictOf(samplesOf("driver-switch", Array(10).fill(5))).slow, verdictOf(samplesOf("driver-switch", Array(10).fill(6))).budget], [true, false, 5])
   same(`${UNIT}: a key of an unknown stage is not judged and not listed`, judge(samplesOf("mystery:ui", Array(10).fill(99))), [])
   same(`${UNIT}: each key gets its own verdict`, judge([...samplesOf("tick", Array(10).fill(4)), ...samplesOf("pr-open:ui", [5])]).map(({ key, judged }) => [key, judged]), [["tick", true], ["pr-open:ui", false]])
   same(`${UNIT}: the result lists each key over budget`, budgetResult(judge(samplesOf("pr-open:ui", Array(10).fill(31)))), "RESULT: FAIL (pr-open:ui over budget)")
   same(`${UNIT}: the result passes when no key is over budget`, budgetResult(judge(samplesOf("tick", Array(10).fill(1)))), "RESULT: PASS")
+  same(`${UNIT}: no merged pull request in 7 days is not judged and passes`, [pullfrogLine(pullfrogVerdict({ pulls: 0, minutes: 0 })), budgetResult([pullfrogVerdict({ pulls: 0, minutes: 0 })])], ["pullfrog: not judged (no pull request merged in 7 days)", "RESULT: PASS"])
+  same(`${UNIT}: 30 Pullfrog runner minutes for 1 merged pull request is at budget and passes`, [pullfrogLine(pullfrogVerdict({ pulls: 1, minutes: 30 })), budgetResult([pullfrogVerdict({ pulls: 1, minutes: 30 })])], ["pullfrog: 30 runner min for each merged pull request in 7 days, budget 30 min, 1 pull request, ok", "RESULT: PASS"])
+  same(`${UNIT}: Pullfrog runner minutes above 30 are slow and fail the result`, [pullfrogLine(pullfrogVerdict({ pulls: 2, minutes: 61 })), budgetResult([pullfrogVerdict({ pulls: 2, minutes: 61 })])], ["pullfrog: 30.5 runner min for each merged pull request in 7 days, budget 30 min, 2 pull requests, SLOW", "RESULT: FAIL (pullfrog over budget)"])
 
   const pull = { createdAt: iso(10), headRef: "chore/ticket-7", comments: [{ kind: "request", createdAt: iso(12) }, { kind: "request", createdAt: iso(40) }, { kind: "record", createdAt: iso(13) }], reviews: [{ submittedAt: iso(30) }, { submittedAt: iso(55) }] }
   const launches = [{ branch: "chore/ticket-7", kind: "build", at: iso(-20) }, { branch: "chore/ticket-7", kind: "fix", at: iso(60) }, { branch: "other", kind: "build", at: iso(-90) }]
@@ -72,6 +76,43 @@ export const cases = async () => {
   same("drive: a later record keeps the first judge time, keeps the problem before the next judge and drops it when the key is no longer slow", [problems(healthRecord({ previous: first, now: START + 5 * MINUTE, read: null, merged: false, blind: [], failure: null, slow: [...judged.slow.values()] }))[0][1], problems(healthRecord({ previous: first, now: START, read: null, merged: false, blind: [], failure: null })).length, problems(healthRecord({ previous: first, now: START, read: null, merged: false, blind: [], failure: null, slow: [] })).length], [iso(0), 1, 0])
 
   const printed = []
-  same("drive: --budgets prints one line for each key and RESULT: FAIL for a slow key, and exits 0", [runBudgets(env, { out: (line) => printed.push(line) }), printed], [0, ["pr-open:ui: median 31 min, budget 30 min, 10 samples, SLOW", "RESULT: FAIL (pr-open:ui over budget)"]])
+  const weekCalls = []
+  const weekByRepo = { ui: { pulls: 3, minutes: 60 }, api: { pulls: 1, minutes: 20 }, landing: { pulls: 0, minutes: 0 } }
+  const budgetEnv = (byRepo) => ({ ...env, github: { pullfrogWeek: async (key, sinceIso) => { weekCalls.push([key, sinceIso]); return byRepo[key] } } })
+  same("drive: --budgets prints stage lines, the 7-day Pullfrog line across the repositories and RESULT: FAIL for a slow key, and exits 0", [await runBudgets(budgetEnv(weekByRepo), { out: (line) => printed.push(line) }), printed, weekCalls], [
+    0,
+    [
+      "pr-open:ui: median 31 min, budget 30 min, 10 samples, SLOW",
+      "pullfrog: 20 runner min for each merged pull request in 7 days, budget 30 min, 4 pull requests, ok",
+      "RESULT: FAIL (pr-open:ui over budget)",
+    ],
+    [["ui", iso(-7 * 24 * 60)], ["api", iso(-7 * 24 * 60)], ["landing", iso(-7 * 24 * 60)]],
+  ])
+  writeFileSync(join(stateDir, "stage-times.jsonl"), samplesOf("pr-open:ui", Array(10).fill(20)).map((sample) => `${JSON.stringify(sample)}\n`).join(""))
+  const slowPullfrog = []
+  same("drive: --budgets prints RESULT: FAIL when Pullfrog runner minutes exceed 30 even with every stage within budget", [await runBudgets(budgetEnv({ ui: { pulls: 2, minutes: 79.8 }, api: { pulls: 0, minutes: 0 }, landing: { pulls: 0, minutes: 0 } }), { out: (line) => slowPullfrog.push(line) }), slowPullfrog], [
+    0,
+    [
+      "pr-open:ui: median 20 min, budget 30 min, 10 samples, ok",
+      "pullfrog: 39.9 runner min for each merged pull request in 7 days, budget 30 min, 2 pull requests, SLOW",
+      "RESULT: FAIL (pullfrog over budget)",
+    ],
+  ])
+  const emptyPullfrog = budgetEnv({ ui: { pulls: 0, minutes: 0 }, api: { pulls: 0, minutes: 0 }, landing: { pulls: 0, minutes: 0 } })
+  const runSwitchBudgets = async (lengths) => {
+    const out = []
+    writeFileSync(join(stateDir, "stage-times.jsonl"), samplesOf("driver-switch", lengths).map((sample) => `${JSON.stringify(sample)}\n`).join(""))
+    return [await runBudgets(emptyPullfrog, { out: (line) => out.push(line) }), out]
+  }
+  const unjudgedPullfrog = "pullfrog: not judged (no pull request merged in 7 days)"
+  same("drive: --budgets leaves fewer than 10 driver-switch samples unjudged and judges the median of 10 against the 5 minute budget", [
+    await runSwitchBudgets([2, 2, 3, 4, 6]),
+    await runSwitchBudgets([3, 3, 3, 3, 3, 3, 3, 3, 3, 9]),
+    await runSwitchBudgets([3, 3, 3, 3, 5, 6, 6, 6, 6, 9]),
+  ], [
+    [0, ["driver-switch: not judged (5 of 10)", unjudgedPullfrog, "RESULT: PASS"]],
+    [0, ["driver-switch: median 3 min, budget 5 min, 10 samples, ok", unjudgedPullfrog, "RESULT: PASS"]],
+    [0, ["driver-switch: median 5.5 min, budget 5 min, 10 samples, SLOW", unjudgedPullfrog, "RESULT: FAIL (driver-switch over budget)"]],
+  ])
   same("drive: --budgets is a mode and takes no other mode", [parseArguments(["--budgets"]).mode, parseArguments(["--budgets", "--once"]).error !== undefined], ["budgets", true])
 }

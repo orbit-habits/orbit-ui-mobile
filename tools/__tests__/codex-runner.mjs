@@ -97,7 +97,7 @@ const homeCases = () => {
   writeCodexHome({ codexHome, hookPath: "/tools/worker-gh-hook.mjs", sizeHookPath: "/tools/worker-size-hook.mjs", gateHookPath: "/tools/worker-gate-hook.mjs", skillFolders: ["orca-cli"], denyPrefixes: [["render"]] })
   same("lib/codex-runner.mjs: the home writer leaves auth.json as it was", [readFileSync(join(codexHome, "auth.json"), "utf8"), statSync(join(codexHome, "auth.json")).mtimeMs], [AUTH_FILE, before])
   const worktree = '--worktree "${ORBIT_WORKER_WORKTREE-}"'
-  const command = `node '/tools/worker-gh-hook.mjs' ${worktree} --branch "\${ORBIT_WORKER_BRANCH-}" --block-log '${join(codexHome, "hook-blocks.log")}' || exit 2`
+  const command = `node '/tools/worker-gh-hook.mjs' ${worktree} --branch "\${ORBIT_WORKER_BRANCH-}" --run "\${ORBIT_WORKER_RUN-}" --state-dir "\${ORBIT_WORKER_STATE-}" --block-log '${join(codexHome, "hook-blocks.log")}' || exit 2`
   const size = (event) => `test -z "\${ORBIT_WORKER_WORKTREE-}" || node '/tools/worker-size-hook.mjs' ${event} ${worktree} || exit 2`
   const stop = `test -z "\${ORBIT_WORKER_RUN-}" || node '/tools/worker-gate-hook.mjs' ${worktree} --run "\${ORBIT_WORKER_RUN-}" --head "\${ORBIT_WORKER_HEAD-}"`
   const expected = { hooks: {
@@ -195,6 +195,8 @@ const probeCases = async () => {
 const launchCases = async () => {
   const { home, codexHome, session } = stageHome("launch")
   session()
+  const rowInvocation = codexInvocation({ home, parentEnvironment: {}, token: "t", own: OWN, codexHome: "/row/codex-home", model: "gpt-row" })
+  same("lib/worker.mjs: a codex row runs on its own Home and Model", [rowInvocation.environment.CODEX_HOME, rowInvocation.codex.home, rowInvocation.command.args[rowInvocation.command.args.indexOf("-m") + 1]], ["/row/codex-home", "/row/codex-home", "gpt-row"])
   const invocation = codexInvocation({ home, parentEnvironment: {}, token: "t", own: OWN, gate: { run: "worker-run", head: "head-1" } })
   same("lib/worker.mjs: a Codex launch names its gate run and head in its environment, and a Codex launch with no gate names none", [invocation.environment.ORBIT_WORKER_RUN, invocation.environment.ORBIT_WORKER_HEAD, "ORBIT_WORKER_RUN" in codexInvocation({ home, parentEnvironment: {}, token: "t", own: OWN }).environment], ["worker-run", "head-1", false])
   same("lib/worker.mjs: a Codex launch runs in its worktree with the git check on, and names its branch", [invocation.command, invocation.environment.ORBIT_WORKER_WORKTREE, invocation.environment.ORBIT_WORKER_BRANCH], [codexCommand({ worktree: OWN.worktree }), OWN.worktree, OWN.branch])

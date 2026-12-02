@@ -12,7 +12,7 @@ const FONTS = {
   question: { family: 'Space Grotesk', size: 28, file: '@expo-google-fonts/space-grotesk/500Medium/SpaceGrotesk_500Medium.ttf' },
   option: { family: 'Geist', size: 17, file: '@expo-google-fonts/geist/400Regular/Geist_400Regular.ttf' },
 } as const
-const OPTION_SHARE = 0.48
+const OPTION_SHARE = 1
 const OPTION_INSET = 16
 const QUESTION_MAX = 592
 

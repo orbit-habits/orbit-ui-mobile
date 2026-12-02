@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs"
 
-import { T, REPO_ROOT, check, orcaEnv, stage } from "./_harness.mjs"
+import { T, REPO_ROOT, check, orcaEnv, ownerStepsEnv, stage } from "./_harness.mjs"
 
 const TOOL = "create-ticket.mjs"
 const RECORDED = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
@@ -23,18 +23,20 @@ const createPlan = (label, { labels = RECORDED.ticketOperations.labels, boardExi
   }
 }
 
+const SECTIONS = "\n## Best approach\n\nPrecedent: Rust RFCs need prior art: https://github.com/rust-lang/rfcs/blob/master/0000-template.md\nMeasure: none: no cost to measure\n\n## Every place\n\nSearch: `grep -rn x tools`\n"
+
 const argv = (bodyFile) => ["--title", "Repair the harness", "--body-file", bodyFile, "--label", "repo:ui", "--label", "Improvement"]
 
 export const cases = () => {
   check(TOOL, "refuses a missing label argument", ["--title", "x", "--body-file", "-"], { status: 2, stderr: /usage: create-ticket\.mjs/ })
   check(TOOL, "refuses a missing body file", ["--title", "x", "--body-file", "missing.md", "--label", "repo:ui"], { status: 2, stderr: /body could not be read/ })
 
-  const bodyFile = stage("create-ticket/ticket.md", "Full ticket body\n")
+  const bodyFile = stage("create-ticket/ticket.md", `Full ticket body\n${SECTIONS}`)
   const success = createPlan("success")
   const result = check(TOOL, "creates one issue and sets its board state", argv(bodyFile), { status: 0, stdout: /"number": 900[\s\S]*"status": "Todo"/ }, { env: orcaEnv(success.plan), cwd: REPO_ROOT })
   T(
     `${TOOL}: every creation write ran and the body travelled through stdin`,
-    Object.values(success.markers).every((marker) => !existsSync(marker)) && readFileSync(success.bodyCapture, "utf8") === "Full ticket body\n",
+    Object.values(success.markers).every((marker) => !existsSync(marker)) && readFileSync(success.bodyCapture, "utf8") === `Full ticket body\n${SECTIONS}`,
     result.stderr,
   )
 
@@ -55,8 +57,42 @@ export const cases = () => {
 
   const sound = createPlan("bug-sound", { labels: bugLabels })
   sound.plan.unshift({ match: "issue list --repo thomasluizon/orbit-tickets", stdout: "[]" })
-  check(TOOL, "creates a sound Bug ticket after it reads the class board", bugArgv(stage("create-ticket/bug-sound.md", "Class: Clipped label\n\n## Permanent fix\n\neslint-rules/label-fit.cjs\n")), { status: 0, stdout: /"number": 900/ }, { env: orcaEnv(sound.plan), cwd: REPO_ROOT })
+  check(TOOL, "creates a sound Bug ticket after it reads the class board", bugArgv(stage("create-ticket/bug-sound.md", `Class: Clipped label\n\n## Permanent fix\n\neslint-rules/label-fit.cjs\n${SECTIONS}`)), { status: 0, stdout: /"number": 900/ }, { env: orcaEnv(sound.plan), cwd: REPO_ROOT })
   T(`${TOOL}: a sound Bug ticket ran every creation write`, Object.values(sound.markers).every((marker) => !existsSync(marker)))
+
+  const launchLabels = [...RECORDED.ticketOperations.labels, { name: "launch" }]
+  const launchArgv = (file, ...extra) => [...argv(file), "--label", "launch", ...extra]
+  const unmarked = createPlan("launch-unmarked", { labels: launchLabels })
+  check(TOOL, "refuses the launch label with no --stops-use", launchArgv(bodyFile), { status: 1, stderr: /launch\` label needs stopsUse/ }, { env: orcaEnv(unmarked.plan) })
+  T(`${TOOL}: the refusal of the launch label made no GitHub write`, Object.values(unmarked.markers).every((marker) => existsSync(marker)))
+  const marked = createPlan("launch-marked", { labels: launchLabels })
+  check(TOOL, "creates a ticket with the launch label after --stops-use", launchArgv(bodyFile, "--stops-use"), { status: 0, stdout: /"number": 900/ }, { env: orcaEnv(marked.plan) })
+  T(`${TOOL}: a ticket with the launch label and --stops-use ran every creation write`, Object.values(marked.markers).every((marker) => !existsSync(marker)))
+
+  const noBest = createPlan("no-best")
+  check(TOOL, "refuses a ticket with no Best approach section and no Every place section", argv(stage("create-ticket/no-best.md", "Full ticket body\n")), { status: 1, stderr: /ticket check refuses[\s\S]*## Best approach[\s\S]*## Every place/ }, { env: orcaEnv(noBest.plan) })
+  T(`${TOOL}: the refusal of a ticket with no Best approach section made no GitHub write`, Object.values(noBest.markers).every((marker) => existsSync(marker)))
+
+  const withBest = (lines, place = "Search: x") => stage(`create-ticket/best-${lines.length}.md`, `Body\n\n## Best approach\n\n${lines}\n\n## Every place\n\n${place}\n`)
+  const noLink = createPlan("no-link")
+  check(TOOL, "refuses a Precedent line with no https link and names the line", argv(withBest("Precedent: Duolingo uses Rive\nMeasure: none: no cost")), { status: 1, stderr: /Precedent:[\s\S]*https:\/\// }, { env: orcaEnv(noLink.plan) })
+  T(`${TOOL}: the refusal of a Precedent with no link made no GitHub write`, Object.values(noLink.markers).every((marker) => existsSync(marker)))
+  const noMeasure = createPlan("no-measure")
+  check(TOOL, "refuses a Best approach section with no Measure line and names the line", argv(withBest("Precedent: Rive https://rive.app/blog")), { status: 1, stderr: /needs a `Measure:` line/ }, { env: orcaEnv(noMeasure.plan) })
+  T(`${TOOL}: the refusal of a missing Measure line made no GitHub write`, Object.values(noMeasure.markers).every((marker) => existsSync(marker)))
+  const noSearch = createPlan("no-search")
+  check(TOOL, "refuses an Every place section with no Search line", argv(withBest("Precedent: none: searched rive.app\nMeasure: none: no cost", "- tools/a.mjs")), { status: 1, stderr: /needs a `Search:` line/ }, { env: orcaEnv(noSearch.plan) })
+  T(`${TOOL}: the refusal of a missing Search line made no GitHub write`, Object.values(noSearch.markers).every((marker) => existsSync(marker)))
+  const none = createPlan("none")
+  check(TOOL, "creates a ticket whose Precedent and Measure are none with a reason", argv(withBest("Precedent: none: searched rive.app and lottiefiles.com\nMeasure: none: no cost to measure")), { status: 0, stdout: /"number": 900/ }, { env: orcaEnv(none.plan), cwd: REPO_ROOT })
+
+  const ownerEnv = (plan) => ({ ...orcaEnv(plan), ...ownerStepsEnv("create-ticket/owner-steps") })
+  const robotStep = createPlan("robot-step")
+  check(TOOL, "refuses a ticket that gives the owner a step outside the allowed list and names the step", argv(stage("create-ticket/robot-step.md", `Full ticket body\nThe owner rejects the build in the store console.\n${SECTIONS}`)), { status: 1, stderr: /gives the owner only[\s\S]*- The owner rejects the build in the store console\./ }, { env: ownerEnv(robotStep.plan) })
+  T(`${TOOL}: the refusal of a robot step made no GitHub write`, Object.values(robotStep.markers).every((marker) => existsSync(marker)))
+  const allowedStep = createPlan("allowed-step")
+  check(TOOL, "creates a ticket whose only owner step is in the allowed list", argv(stage("create-ticket/allowed-step.md", `Full ticket body\nType the SMS code when the robot asks.\n${SECTIONS}`)), { status: 0, stdout: /"number": 900/ }, { env: ownerEnv(allowedStep.plan), cwd: REPO_ROOT })
+  T(`${TOOL}: a ticket with an allowed owner step ran every creation write`, Object.values(allowedStep.markers).every((marker) => !existsSync(marker)))
 
   const boardFailure = createPlan("board-failure", { boardExit: 1 })
   check(TOOL, "a failed board add stops the creation sequence", argv(bodyFile), { status: 1, stderr: /DriveAddItem[\s\S]* failed/ }, { env: orcaEnv(boardFailure.plan) })

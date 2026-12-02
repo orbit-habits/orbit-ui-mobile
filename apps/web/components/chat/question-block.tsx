@@ -13,8 +13,7 @@ import { QuestionCounters, QuestionInViewNav, useFocusQuestionInView, useQuestio
 export function QuestionBlock(props: QuestionBlockProps) {
   const t = useTranslations()
   const locale = useLocale()
-  const [focusWhenClosed] = useState(() => !props.expired && !props.savedAnswer)
-  const [controller] = useState(() => new QuestionBlockController())
+  const [controller] = useState(() => new QuestionBlockController(props))
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const root = useRef<HTMLDivElement>(null)
   const questions = props.block.questions
@@ -30,6 +29,7 @@ export function QuestionBlock(props: QuestionBlockProps) {
     const first = root.current?.querySelector<HTMLElement>('[data-question-invalid="true"]')
     first?.querySelector<HTMLElement>('button, input, [role="slider"]')?.focus()
   }, [state.validationAttempt])
+  const { focusWhenClosed } = controller
   const focusClosed = useCallback((element: HTMLParagraphElement | null) => {
     if (element && focusWhenClosed) element.focus({ preventScroll: true })
   }, [focusWhenClosed])

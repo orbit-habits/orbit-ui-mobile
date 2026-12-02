@@ -28,6 +28,7 @@ export {
   orbitRingTurnProgress,
   type OrbitShownState,
   orbitSmallFaceFrame,
+  orbitSmallFaceMatrices,
   type OrbitEyeShape,
   type OrbitFace,
   type OrbitMascotFrame,
@@ -35,6 +36,8 @@ export {
   type OrbitMascotTimings,
   type OrbitSmallFace,
   type OrbitSmallFaceFrame,
+  type OrbitSmallFaceMatrices,
+  type OrbitSvgMatrix,
   type OrbitSmallFaceTimings,
 } from './OrbitMascotGeometry'
 export {

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { captureMessage } from '@sentry/nextjs'
 import {
-  createTurnstileLoadFailureReporter, TURNSTILE_CHALLENGE_HEIGHT, TURNSTILE_CHALLENGE_HOST, TURNSTILE_LOAD_DEADLINE_MS, TURNSTILE_RETRY_INTERVAL_MS,
+  createTurnstileLoadFailureReporter, startActiveDeadline, TURNSTILE_CHALLENGE_HEIGHT, TURNSTILE_CHALLENGE_HOST, TURNSTILE_LOAD_DEADLINE_MS, TURNSTILE_RETRY_INTERVAL_MS,
   type TurnstileBridgeStage,
 } from '@orbit/shared/hooks/turnstile-token-core'
 import { useCurrentTheme } from '@/stores/theme-store'
@@ -120,17 +120,17 @@ function useTurnstileScript({ onLoadState, onScriptStage }: Readonly<{
   useEffect(() => {
     let active = true
     let reloadTimer: number | undefined
-    const deadline = window.setTimeout(() => {
+    const stopDeadline = startActiveDeadline(TURNSTILE_LOAD_DEADLINE_MS, () => {
       active = false
       window.clearTimeout(reloadTimer)
       if (turnstileLoad) forgetTurnstileLoad(turnstileLoad.script)
       onLoadStateRef.current('failed')
-    }, TURNSTILE_LOAD_DEADLINE_MS)
+    })
 
     function request() {
       void loadTurnstile().then((turnstile) => {
         if (!active) return
-        window.clearTimeout(deadline)
+        stopDeadline()
         onScriptStageRef.current?.('script_loaded')
         setLoaded({ turnstile })
       }, () => {
@@ -144,7 +144,7 @@ function useTurnstileScript({ onLoadState, onScriptStage }: Readonly<{
     request()
     return () => {
       active = false
-      window.clearTimeout(deadline)
+      stopDeadline()
       window.clearTimeout(reloadTimer)
     }
   }, [load])
@@ -196,8 +196,7 @@ function useChallengeDeadline({ running, resetKey, runSigns, onDeadline }: Reado
   useEffect(() => { onDeadlineRef.current = onDeadline }, [onDeadline])
   useEffect(() => {
     if (!running) return
-    const deadline = window.setTimeout(() => onDeadlineRef.current(), TURNSTILE_LOAD_DEADLINE_MS)
-    return () => window.clearTimeout(deadline)
+    return startActiveDeadline(TURNSTILE_LOAD_DEADLINE_MS, () => onDeadlineRef.current())
   }, [running, resetKey, runSigns])
 }
 
@@ -337,7 +336,8 @@ export function TurnstileWidget({
   theme,
   language,
   quiet = false,
-}: ChallengeProps & Readonly<{ theme?: 'light' | 'dark'; language?: string; quiet?: boolean }>) {
+  stackGap = 0,
+}: ChallengeProps & Readonly<{ theme?: 'light' | 'dark'; language?: string; quiet?: boolean; stackGap?: number }>) {
   const t = useTranslations()
   const appLocale = useLocale()
   const currentTheme = useCurrentTheme()
@@ -354,13 +354,15 @@ export function TurnstileWidget({
   const stopped = state === 'failed' || state === 'expired'
   const waiting = state === 'loading'
   const challengeHidden = state !== 'interactive'
+  // WHY: a closed slot has height 0, and the margin of minus the gap of the parent column takes away the gap that the column adds for it https://developer.mozilla.org/en-US/docs/Web/CSS/gap
+  const closed = state === 'idle' || state === 'solved'
   return (
-    <div data-testid="turnstile-slot" className="flex flex-col justify-center text-sm text-[var(--fg-2)]" style={{ minHeight: TURNSTILE_CHALLENGE_HEIGHT }}>
+    <div data-testid="turnstile-slot" className="flex flex-col text-sm text-[var(--fg-2)]" style={{ marginTop: closed ? -stackGap : 0 }}>
       <div data-testid="turnstile-challenge" inert={challengeHidden || undefined} aria-hidden={challengeHidden || undefined}
         style={{ height: challengeHidden ? 0 : TURNSTILE_CHALLENGE_HEIGHT, overflowY: 'clip' }}>
         <div ref={containerRef} className="w-full" style={passedStyle} />
       </div>
-      <div className="flex items-center justify-center gap-2 text-center">
+      <div data-testid="turnstile-message" className="flex items-center justify-center gap-2 text-center">
         <div data-turnstile-wait={waiting ? '' : undefined} className={waiting ? 'relative isolate grid w-full place-items-center overflow-hidden rounded-[var(--r-well)] px-4' : 'sr-only'}
           style={waiting ? { height: TURNSTILE_CHALLENGE_HEIGHT } : undefined}>
           {waiting ? <SkeletonFace /> : null}

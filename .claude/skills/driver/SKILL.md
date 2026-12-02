@@ -1,6 +1,6 @@
 ---
 name: driver
-description: The Orbit delivery driver in one command. /driver starts it, or, when it already runs, reports every notification that sleep held, the week used and the held decisions. Product progress is /progress. /driver stop stops it. Use on /driver, start the driver, is the driver running, why is nothing happening, or stop the driver.
+description: The Orbit delivery driver in one command. /driver starts it, or, when it already runs, reports the week used and the held decisions. Product progress is /progress. /driver stop stops it. Use on /driver, start the driver, is the driver running, why is nothing happening, or stop the driver.
 argument-hint: "[stop | update <full sha>]"
 effort: low
 ---
@@ -23,15 +23,10 @@ The driver `tools/drive.mjs` works every open ticket of the board and merges at 
    1. When the worktree is missing, run `git -C $HOME/Developer/orbit-ui-mobile fetch origin main`, then `git -C $HOME/Developer/orbit-ui-mobile worktree add --detach $HOME/orca/workspaces/orbit-ui-mobile/orbit-drive origin/main`.
    2. Run `launchctl bootstrap gui/$(id -u) $HOME/Library/LaunchAgents/com.thomas.orbit-drive.plist`.
    3. Say "The driver started." Then report as below.
-4. Report every notification that sleep held since the last `/driver`. The owner keeps sleep on, so this is the only place he sees them.
-   1. State dir: `S="$(git -C $HOME/Developer/orbit-ui-mobile rev-parse --path-format=absolute --git-common-dir)/orbit-drive"`. The last report time is in `$S/last-driver-report` (no file: the last 24 hours).
-   2. Read every log line after that time that contains ` sleep held `. Each one is a notification the driver did not send.
-   3. List all of them, first. Group repeats of the same item and say how many times. For a `needs:owner` item, check the label: when it is gone, say "already handled". A pull request with no open ticket has no label. Say "already handled" when it is closed, or when an `orbit-drive:owner-answer` comment follows its report. Write each in product terms, with its link when it is still open.
-   4. Write the current time to `$S/last-driver-report`, and write `[]` to `$S/sleep-items.json`.
-5. Report the driver's own state. Product progress is `/progress`, so repeat none of it here.
+4. Report the driver's own state. Product progress is `/progress`, so repeat none of it here.
    1. Read the newest `pace` line of the log.
    2. Run `node tools/drive.mjs --release-status` and report the newest release train: what it released and where it stopped.
-   3. Report: the week used on each account, and whether one stopped at 90% (`/over-limit` lets it go on) or runs with its pace off. Then the count of held decisions, as `/questions` step 1 lists the held tickets and pull requests. `/questions` answers them.
+   3. Report: the week used on each row of the pace line, and whether a row stopped at its Pace (`/over-limit` lets it go on) or runs with its pace off. Then the count of held decisions, as `/questions` step 1 lists the held tickets and pull requests. `/questions` answers them.
 
 ## /driver stop
 
@@ -48,7 +43,9 @@ The driver moves to a newer driver commit of `main` by itself, at a tick with no
 
 ## health.json
 
-Every tick, good or failed, writes `health.json` in the state directory (`$S` of step 4 of `/driver`). A check outside the driver reads this file to find a blind or stuck driver.
+State dir: `S="$(git -C $HOME/Developer/orbit-ui-mobile rev-parse --path-format=absolute --git-common-dir)/orbit-drive"`.
+
+Every tick, good or failed, writes `health.json` in the state directory (`$S`). A check outside the driver reads this file to find a blind or stuck driver.
 
 The driver has no stall alarm and opens no stall issue. The checker outside the driver reads `health.json`. That checker is `tools/drive-heartbeat.mjs` of `#2339` Part 8, and the driver installs it.
 
@@ -74,35 +71,27 @@ The driver has no stall alarm and opens no stall issue. The checker outside the 
 - A tick that a rate limit or the backoff holds reads nothing from GitHub. It keeps the last record and changes only `writtenAt`.
 - A dry run writes no `health.json`. A failed write adds a `health error` line to the log, and the tick continues.
 
-## Codex runner
+## Accounts, workers and pace
 
-The switch `--runner claude|codex` sets what runs in the worker slots. The main account always runs Claude. So do Pullfrog, the questions run, the harness review and the re-plan run. An order on the coordinator model never takes a Codex slot.
+Each tick reads the `## Driver accounts` table of the vault note `2 Areas/Current setup.md`, any number of rows. Each row sets the Account, the Runner, the Home, the Workers, the Pace, the Model and the active window (From, Until) of one account. Change a cell of the table to change the worker count, the pace or the runner of an account. The next tick reads it, with no restart. The pace line and each launch record name the row by its Name cell.
 
-- `claude` is the default. It is also the value when `runner-setting.json` does not exist in the state directory.
-- `codex` runs `codex exec` on the private Codex home `$HOME/.codex-orbit-workers`. The pace, the slot count, the 90% stop and `--pace worker on|off` work on the Codex weekly reading.
-- The next tick reads the setting, with no restart.
+- The row of `~/.claude` is the main account. It always runs Claude. So do Pullfrog, the questions run, the harness review and the re-plan run. An order on the coordinator model takes a `claude` row only.
+- A row outside its window, a row with 0 Workers and a row whose login is not its Account take no worker. A table that cannot be read keeps the last good table (`accounts.json` in the state directory).
+- A `codex` row runs `codex exec` with the Home of its row as `CODEX_HOME`. It takes no worker until `node tools/drive.mjs --runner-check` passed. That check runs a probe and one real `codex exec` that tries `gh pr merge`, and it passes only when the hook blocks the command. Run it again after each update of `codex`.
+- A `gemini` row runs `agy -p` on the login of `~/.gemini`. It takes no worker until `node tools/drive.mjs --runner-check gemini` passed on the installed `agy`. Run it again after each update of `agy`.
 - A Codex order starts cold. It never resumes a session.
 - A Codex launch runs the same size hooks and the same gate hook as a Claude launch. Each hook reads the worktree, the run and the head from the `ORBIT_WORKER_*` variables of the launch.
-- The worker model is the constant `CODEX_MODEL` in `tools/lib/codex-runner.mjs`. Only the owner changes it.
-
-Owner steps to move the worker slots to Codex:
-
-1. The owner signs in to the ChatGPT account that holds the Codex plan: `CODEX_HOME=$HOME/.codex-orbit-workers codex login`. This step needs the owner's hands.
-2. In the driver worktree, run `node tools/drive.mjs --runner-check`. It runs a probe and one real `codex exec` that tries `gh pr merge`. It passes only when the hook blocks the command. A pass writes `runner-check.json` with the `codex --version`.
-3. Run `node tools/drive.mjs --runner codex`. It exits 2 with the reason when the check has not passed on the installed `codex --version`. The setting then stays as it was.
-4. Read the pace line of the log and the review rounds of the first 10 Codex pull requests. When the weekly limit runs out in 1 or 2 days, keep the pace on for the worker slot.
-
-Run `--runner-check` again after each update of `codex`. Run `node tools/drive.mjs --runner claude` to go back. It needs no check.
+- The Codex worker model is the constant `CODEX_MODEL` in `tools/lib/codex-runner.mjs`. Only the owner changes it.
 
 ## What the owner session does
 
 - Writes tickets with `/ticket`.
 - Runs `/questions` for the held decisions.
-- Runs `/sleep` and `/over-limit`.
-- Switches the worker slots between Claude and Codex when the owner says so (section `Codex runner`).
-- Sets an account's weekly pace when the owner says so: `node tools/drive.mjs --pace worker off` in `$HOME/orca/workspaces/orbit-ui-mobile/orbit-drive` runs that account at 3 workers with no line and no 90% stop, until its usage limit. `--pace worker on` restores the pace. The next tick reads it, with no restart.
+- Runs `/over-limit`.
+- Changes the Runner, the Workers or the Pace of an account in the `## Driver accounts` table when the owner says so (section `Accounts, workers and pace`). Pace `off` runs the Workers of the row with no line and no stop, until its usage limit.
 - The driver reruns each failed job once before any launch, and files a Bug ticket for a check that passes on the rerun at the same head. A job that fails at its setup, at its checkout, at a gateway timeout or at a step that requires another job gets the rerun and no ticket. A `ci-fix` launch for a check that fails on a clean merge of the base, after a green commit, does not count toward the 1 fix launch. After 1 launch of a pull request or an order, the driver starts 1 launch on `claude-opus-5-5`. Its order holds the section `## Earlier launches`, which lists the facts of each earlier launch. That cap writes no label, no comment and no notice.
 - When the Opus launch fails too, the driver starts one read-only re-plan run on `claude-opus-5-5`. The run answers `Plan: fresh` or `Plan: split`. The driver closes the stuck pull request and writes a `replan` record. A `fresh` plan builds on a new `-r<n>` branch. A `split` plan posts a new part set. The new plan gets its own launches. A ticket has at most 1 re-plan. When the ladder after the re-plan fails, the driver gives the ticket the label `parked`, and writes one `parked` comment that lists each open pull request and its branch. It closes each of those pull requests and keeps its branch. It sends no notice. The driver starts no launch for a parked item.
+- The driver asks Pullfrog for the first pass of a new pull request, which is the whole-diff pass for more than 30 files or a dependency manifest. It asks for the incremental pass at each later head, as after a fix push. The incremental pass reads only the commits since the last review. A pull request with a fix launch, more than 30 files or a dependency manifest gets one whole-diff pass at an approved head, before the merge. A clean merge of the base keeps the approval and starts no Pullfrog run.
 - While an open item carries `parked`, the driver runs the harness review (`/ticket --auto --parked`) by itself, at most once a day. No owner run starts it.
 - Starts a release at once with `/release`. The driver itself runs the release train every 4 hours.
 - Runs each `owner-work` ticket.

@@ -32,6 +32,7 @@ const noOvershootEasing = require("../../eslint-rules/no-overshoot-easing.cjs")
 const noRawFontFeatureTag = require("../../eslint-rules/no-raw-font-feature-tag.cjs")
 const noRawGradient = require("../../eslint-rules/no-raw-gradient.cjs")
 const noScrollListenerMotion = require("../../eslint-rules/no-scroll-listener-motion.cjs")
+const noStateInAnimationFrame = require("../../eslint-rules/no-state-in-animation-frame.cjs")
 const noSideStripeBorder = require("../../eslint-rules/no-side-stripe-border.cjs")
 const spacingScale = require("../../eslint-rules/spacing-scale.cjs")
 const noUnjustifiedDisable = require("../../eslint-rules/no-unjustified-disable.cjs")
@@ -148,6 +149,7 @@ module.exports = defineConfig([
           "no-raw-font-feature-tag": noRawFontFeatureTag,
           "no-raw-gradient": noRawGradient,
           "no-scroll-listener-motion": noScrollListenerMotion,
+          "no-state-in-animation-frame": noStateInAnimationFrame,
           "no-side-stripe-border": noSideStripeBorder,
           "spacing-scale": spacingScale,
           "no-unjustified-disable": noUnjustifiedDisable,
@@ -222,6 +224,7 @@ module.exports = defineConfig([
       "local/no-overshoot-easing": "error",
       "local/no-raw-font-feature-tag": "error",
       "local/no-scroll-listener-motion": "error",
+      "local/no-state-in-animation-frame": "error",
       "local/no-side-stripe-border": "error",
       "local/no-unjustified-disable": "error",
 

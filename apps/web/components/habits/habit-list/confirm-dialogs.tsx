@@ -26,13 +26,27 @@ interface HabitListConfirmDialogsProps {
   onCancelParent: () => void
 }
 
+function parentPromptMessage(t: HabitListConfirmDialogsProps['t'], mode: ParentPromptChain['mode'], isBadHabit: boolean, name: string) {
+  if (mode === 'skip') return t('habits.autoSkipParentMessage', { name })
+  if (isBadHabit) return t('habits.autoSlipParentMessage', { name })
+  return t('habits.autoLogParentMessage', { name })
+}
+
+function parentPromptRowLabel(t: HabitListConfirmDialogsProps['t'], mode: ParentPromptChain['mode'], isBadHabit: boolean) {
+  if (mode === 'skip') return t('habits.bulkSkipConfirm')
+  if (isBadHabit) return t('habits.autoSlipParentRow')
+  return t('habits.bulkLogConfirm')
+}
+
 function parentPromptCopy(t: HabitListConfirmDialogsProps['t'], prompt: ParentPromptChain | null, question: boolean) {
-  const skip = prompt?.mode === 'skip'
+  const mode = prompt?.mode ?? 'log'
+  const skip = mode === 'skip'
+  const slip = !skip && prompt?.habit.isBadHabit === true
   const severalAncestors = prompt !== null && prompt.ancestors.length > 1
-  const ask = t(skip ? 'habits.autoSkipParentMessage' : 'habits.autoLogParentMessage', { name: prompt?.habit.title ?? '' })
-  const answer = t(skip ? 'habits.autoSkipParentConfirm' : 'habits.autoLogParentConfirm')
+  const ask = parentPromptMessage(t, mode, prompt?.habit.isBadHabit === true, prompt?.habit.title ?? '')
+  const answer = skip ? t('habits.autoSkipParentConfirm') : slip ? t('habits.autoSlipParentConfirm') : t('habits.autoLogParentConfirm')
   const applyChanges = t('chat.pendingOp.action.applyChanges')
-  const title = t(skip ? 'habits.autoSkipParentTitle' : 'habits.autoLogParentTitle')
+  const title = skip ? t('habits.autoSkipParentTitle') : slip ? t('habits.autoSlipParentTitle') : t('habits.autoLogParentTitle')
   if (severalAncestors) return { question, severalAncestors, title, message: '', confirmLabel: applyChanges }
   if (question) return { question, severalAncestors, title: ask, message: '', confirmLabel: answer }
   return { question, severalAncestors, title, message: ask, confirmLabel: answer }
@@ -65,10 +79,10 @@ function ParentPromptConfirmation({ t, parentPrompt, onSelectParentAncestor, onC
         <div className="flex flex-col gap-2">
           {sheetPrompt.ancestors.map(({ habit, mode }, index) => (
             <div key={habit.id} className="flex min-w-0 items-start gap-2">
-              <Checkbox disabled={!open} checked={index < sheetPrompt.selectedCount} onChange={(checked) => onSelectParentAncestor(index, checked)} label={t(mode === 'skip' ? 'habits.autoSkipParentMessage' : 'habits.autoLogParentMessage', { name: habit.title })} />
+              <Checkbox disabled={!open} checked={index < sheetPrompt.selectedCount} onChange={(checked) => onSelectParentAncestor(index, checked)} label={parentPromptMessage(t, mode, habit.isBadHabit, habit.title)} />
               <div className="flex min-w-0 flex-1 flex-col gap-1 py-2">
                 <PersonalText unclamped className="text-sm text-[var(--fg-1)]">{habit.title}</PersonalText>
-                <span className="text-sm text-[var(--fg-2)]">{t(mode === 'skip' ? 'habits.bulkSkipConfirm' : 'habits.bulkLogConfirm')}</span>
+                <span className="text-sm text-[var(--fg-2)]">{parentPromptRowLabel(t, mode, habit.isBadHabit)}</span>
               </div>
             </div>
           ))}

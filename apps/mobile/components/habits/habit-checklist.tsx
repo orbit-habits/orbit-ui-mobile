@@ -1,3 +1,4 @@
+import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { IconButton } from '@/components/ui/icon-button'
 import { SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import { useHabitFormInteraction } from './habit-form-fields/habit-form-interaction'
@@ -8,13 +9,15 @@ import {
   View,
   Text,
   StyleSheet,
+  useWindowDimensions,
 } from 'react-native'
-import { ChevronUp, ChevronDown, X, Copy, Plus, RotateCcw, Trash2 } from '@/components/ui/icons'
+import * as Menu from '@/components/ui/dropdown-menu'
+import { ChevronUp, ChevronDown, X, Copy, MoreVertical, Plus, RotateCcw, Trash2 } from '@/components/ui/icons'
 import { useTranslation } from 'react-i18next'
 import type { ChecklistItem } from '@orbit/shared/types/habit'
 import { MAX_CHECKLIST_ITEMS } from '@orbit/shared/validation'
 import { useChecklistItemKeys } from '@/hooks/use-checklist-item-keys'
-import { createTokensV2, radius } from '@/lib/theme'
+import { createTokensV2 } from '@/lib/theme'
 import { BottomSheetAppTextInput } from '@/components/ui/bottom-sheet-app-text-input'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -41,6 +44,9 @@ interface HabitChecklistProps {
 
 type AppTokens = ReturnType<typeof createTokensV2>
 
+const ITEM_NAME_MIN_WIDTH = 110
+const INLINE_ROW_MIN = TOUCH_TARGET_MIN * 3 + 26 + SPACING.s8 * 4 + ITEM_NAME_MIN_WIDTH
+
 interface EditableChecklistItemProps {
   text: string
   index: number
@@ -53,6 +59,7 @@ interface EditableChecklistItemProps {
   isLast: boolean
   duplicateDisabled: boolean
   flow: boolean
+  compact: boolean
   styles: ReturnType<typeof createStyles>
   tokens: AppTokens
 }
@@ -69,6 +76,7 @@ function EditableChecklistItem({
   isLast,
   duplicateDisabled,
   flow,
+  compact,
   styles,
   tokens,
 }: Readonly<EditableChecklistItemProps>) {
@@ -76,15 +84,16 @@ function EditableChecklistItem({
   const { t } = useTranslation()
   const [localText, setLocalText] = useState(text)
   const [focused, setFocused] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   const [previousText, setPreviousText] = useState(text)
   if (text !== previousText) {
     setPreviousText(text)
     if (!focused) setLocalText(text)
   }
 
-  return (
+  const row = (
     <View style={[styles.editableItem, flow ? styles.editableItemFlow : null]}>
-      <View style={styles.moveButtons}>
+      {compact ? null : <View style={styles.moveButtons}>
         <MotionPressable
           focusInset
           accessibilityRole="button"
@@ -111,7 +120,7 @@ function EditableChecklistItem({
         >
           <ChevronDown size={16} color={tokens.fg3} style={{ opacity: isLast ? 0.3 : 1 }} />
         </MotionPressable>
-      </View>
+      </View>}
       <View style={styles.uncheckedBox} />
       <BottomSheetAppTextInput isChangeDisabled={isDisabled}
         editable={!disabled}
@@ -124,6 +133,13 @@ function EditableChecklistItem({
         onBlur={guard(() => { setFocused(false); if (localText !== text) onUpdateText(index, localText) })}
         onChangeText={guard((value) => { setLocalText(value); onUpdateText(index, value) })}
       />
+      {compact ? (
+        <Menu.Trigger asChild>
+          <IconButton label={t('habits.actions.more')} expanded={menuOpen && !disabled} disabled={disabled}>
+            <MoreVertical size={20} color={tokens.fg3} strokeWidth={2} accessible={false} />
+          </IconButton>
+        </Menu.Trigger>
+      ) : <>
       <MotionPressable
         focusInset
         accessibilityRole="button"
@@ -150,8 +166,23 @@ function EditableChecklistItem({
         onPress={() => onRemove(index)}
       >
         <X size={16} color={tokens.fg3} strokeWidth={2} />
-      </MotionPressable>
+      </MotionPressable></>}
     </View>
+  )
+  if (!compact) return row
+  const name = localText.trim()
+  return (
+    <Menu.Root open={menuOpen && !disabled} onOpenChange={setMenuOpen}>
+      {row}
+      <Menu.Content title={name || t('habits.form.checklistItemLabel', { n: index + 1 })} titleMode={name ? 'typed' : 'label'}
+        items={[
+          { id: 'up', label: t('habits.form.moveChecklistItemUp'), disabled: isFirst },
+          { id: 'down', label: t('habits.form.moveChecklistItemDown'), disabled: isLast },
+          { id: 'duplicate', label: t('habits.form.duplicateChecklistItem'), disabled: duplicateDisabled },
+          { id: 'remove', label: t('habits.form.removeChecklistItem'), destructive: true },
+        ]}
+        onSelect={(id) => { if (id === 'up') onMoveUp(); else if (id === 'down') onMoveDown(); else if (id === 'duplicate') onDuplicate(index); else onRemove(index) }} />
+    </Menu.Root>
   )
 }
 
@@ -190,7 +221,6 @@ interface ChecklistAddRowProps {
   tokens: AppTokens
   disabled: boolean
   flow: boolean
-  onClear?: () => void
 }
 
 function ChecklistAddRow({
@@ -201,12 +231,11 @@ function ChecklistAddRow({
   tokens,
   disabled,
   flow,
-  onClear,
 }: Readonly<ChecklistAddRowProps>) {
   const { t } = useTranslation()
-  if (flow) return <FlowAddRow value={value} onChangeText={onChangeText} onAdd={onAdd} styles={styles} tokens={tokens} disabled={disabled} onClear={onClear} />
+  if (flow) return <FlowAddRow value={value} onChangeText={onChangeText} onAdd={onAdd} styles={styles} tokens={tokens} disabled={disabled} />
   return (
-    <View style={styles.addItemRow}>
+    <View testID="checklist-add-row" style={styles.addItemRow}>
       <View style={styles.addItemField}>
         <Input
           label={t('habits.form.checklistPlaceholder')}
@@ -241,10 +270,9 @@ interface FlowAddRowProps {
   styles: ReturnType<typeof createStyles>
   tokens: AppTokens
   disabled: boolean
-  onClear?: () => void
 }
 
-function FlowAddRow({ value, onChangeText, onAdd, styles, tokens, disabled, onClear }: Readonly<FlowAddRowProps>) {
+function FlowAddRow({ value, onChangeText, onAdd, styles, tokens, disabled }: Readonly<FlowAddRowProps>) {
   const { t } = useTranslation()
   const addDisabled = disabled || !value.trim()
   return (
@@ -275,7 +303,23 @@ function FlowAddRow({ value, onChangeText, onAdd, styles, tokens, disabled, onCl
       >
         <Plus size={24} color={tokens.fg1} strokeWidth={2} accessible={false} />
       </MotionPressable>
-      {onClear ? <IconButton label={t('habits.form.clearChecklist')} onPress={onClear}><Trash2 size={20} strokeWidth={1.5} accessible={false} /></IconButton> : null}
+    </View>
+  )
+}
+
+interface ChecklistHeaderProps {
+  count: number
+  disabled: boolean
+  onClear: () => void
+  styles: ReturnType<typeof createStyles>
+}
+
+function ChecklistHeader({ count, disabled, onClear, styles }: Readonly<ChecklistHeaderProps>) {
+  const { t } = useTranslation()
+  return (
+    <View testID="checklist-header" style={styles.headerRow}>
+      <Text style={styles.headerCount}>{t('habits.form.templateItemCount', { count })}</Text>
+      <IconButton label={t('habits.form.clearChecklist')} disabled={disabled} onPress={onClear}><Trash2 size={20} strokeWidth={1.5} accessible={false} /></IconButton>
     </View>
   )
 }
@@ -299,7 +343,10 @@ export function HabitChecklist({
     () => createTokensV2(currentScheme, currentTheme),
     [currentScheme, currentTheme],
   )
+  const { width: windowWidth } = useWindowDimensions()
+  const compactRows = windowWidth - (flow ? SPACING.s16 * 2 : (SPACING.s24 + SPACING.s16) * 2) < INLINE_ROW_MIN
   const [itemDraft, setItemDraft] = useState('')
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false)
   const newItemText = pendingItemText ?? itemDraft
   const changeNewItemText = useCallback((value: string) => {
     setItemDraft(value)
@@ -362,6 +409,7 @@ export function HabitChecklist({
   )
 
   const clearAll = useCallback(() => {
+    setConfirmClearOpen(false)
     onItemsChange?.([])
   }, [onItemsChange])
 
@@ -404,6 +452,10 @@ export function HabitChecklist({
         </View>
       )}
 
+      {editable && items.length > 0 ? (
+        <ChecklistHeader count={items.length} disabled={disabled} onClear={guard(() => setConfirmClearOpen(true))} styles={styles} />
+      ) : null}
+
       {editable ? (
         <View style={styles.itemsList}>
           {items.map((item, index) => (<Animated.View key={editableItemKeys[index]} entering={rowMotion.enteringFor(editableItemKeys[index] ?? '')} exiting={rowMotion.exiting} layout={rowMotion.layout}>
@@ -424,6 +476,7 @@ export function HabitChecklist({
                 isLast={index === items.length - 1}
                 duplicateDisabled={atItemLimit}
                 flow={flow}
+                compact={compactRows}
                 styles={styles}
                 tokens={tokens}
               />
@@ -450,12 +503,6 @@ export function HabitChecklist({
         )
       )}
 
-      {editable && !flow && items.length > 0 && (
-        <View style={styles.clearRow}>
-          <IconButton label={t('habits.form.clearChecklist')} disabled={disabled} onPress={guard(clearAll)}><Trash2 size={20} strokeWidth={1.5} accessible={false} /></IconButton>
-        </View>
-      )}
-
       {editable && (
         <ChecklistAddRow
           value={newItemText}
@@ -465,13 +512,24 @@ export function HabitChecklist({
           tokens={tokens}
           disabled={disabled || atItemLimit}
           flow={flow}
-          onClear={items.length > 0 ? guard(clearAll) : undefined}
         />
       )}
       {editable && atItemLimit ? (
         <Text accessibilityRole="text" style={styles.limitText}>
           {t('habits.form.checklistItemLimit')}
         </Text>
+      ) : null}
+      {editable ? (
+        <ConfirmSheet
+          open={confirmClearOpen}
+          title={t('habits.form.clearChecklistConfirmTitle')}
+          message={t('habits.form.clearChecklistConfirmMessage', { count: items.length })}
+          confirmLabel={t('common.clear')}
+          minimumActionHeight={TOUCH_TARGET_MIN}
+          destructive
+          onCancel={() => setConfirmClearOpen(false)}
+          onConfirm={guard(clearAll)}
+        />
       ) : null}
     </View>
   )
@@ -504,27 +562,25 @@ function createStyles(tokens: AppTokens) {
     alignItems: 'center',
     justifyContent: 'center',
   },
-  clearAction: {
-    minHeight: TOUCH_TARGET_MIN,
-    minWidth: TOUCH_TARGET_MIN,
-    borderRadius: radius.full,
-    overflow: 'hidden',
+  headerRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: SPACING.s8,
+    justifyContent: 'space-between',
+    gap: 8,
+    minHeight: TOUCH_TARGET_MIN,
   },
-  clearText: {
-    fontFamily: 'Geist_500Medium',
+  headerCount: {
+    flexShrink: 1,
+    minWidth: 0,
+    fontFamily: 'GeistMono_400Regular',
     fontSize: 12,
-    color: tokens.statusBadText,
+    color: tokens.fg3,
+    fontVariant: ['tabular-nums'],
   },
   limitText: {
     fontFamily: 'Geist_400Regular',
     fontSize: 12,
     color: tokens.fg3,
-  },
-  clearRow: {
-    alignItems: 'flex-end',
   },
   itemsList: {
     gap: 4,

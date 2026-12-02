@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs"
 
-import { T, check, orcaEnv, same, stage } from "./_harness.mjs"
+import { T, check, orcaEnv, ownerStepsEnv, same, stage } from "./_harness.mjs"
 
 const TOOL = "update-ticket.mjs"
 const COMMENTS = "api repos/thomasluizon/orbit-tickets/issues/7/comments --method POST --input -"
@@ -26,6 +26,13 @@ export const cases = () => {
   check(TOOL, "reads the note from stdin", args("--decision", "-"), { status: 0 }, { env: stdin.env, input: "From stdin." })
   same(`${TOOL}: the stdin note keeps its text`, existsSync(stdin.marker) ? null : JSON.parse(readFileSync(stdin.capture, "utf8")).body, "<!-- orbit-decision -->\nFrom stdin.\n")
 
+  const robot = writePlan("robot-step")
+  check(TOOL, "refuses a decision note that gives the owner a step outside the allowed list", args("--decision", stage("update-ticket/robot-step.md", "The owner rejects the build in the store console.")), { status: 1, stderr: /gives the owner only[\s\S]*- The owner rejects the build/ }, { env: { ...robot.env, ...ownerStepsEnv("update-ticket/owner-steps") } })
+  T(`${TOOL}: the refused decision note made no write`, existsSync(robot.marker))
+  const orderNote = writePlan("owner-order")
+  check(TOOL, "writes an owner order as it is, because the owner wrote it", args("--owner", stage("update-ticket/owner-order.md", "The owner rejects the build in the store console.")), { status: 0 }, { env: { ...orderNote.env, ...ownerStepsEnv("update-ticket/owner-steps") } })
+  T(`${TOOL}: the owner order ran its write`, !existsSync(orderNote.marker))
+
   const refused = writePlan("refused")
   const refusals = [
     ["refuses a note with no mode", ["note", "--ticket", "7", "--body-file", note], /exactly one of --owner and --decision/],
@@ -48,7 +55,8 @@ export const cases = () => {
 }
 
 const BUG = ["Bug"]
-const SOUND = "Class: Clipped label\n\n## Permanent fix\n\neslint-rules/label-fit.cjs\n"
+const PROVEN = "\n## Best approach\n\nPrecedent: Rust RFCs need prior art: https://github.com/rust-lang/rfcs/blob/master/0000-template.md\nMeasure: none: no cost to measure\n\n## Every place\n\nSearch: `grep -rn x tools`\n"
+const SOUND = `Class: Clipped label\n\n## Permanent fix\n\neslint-rules/label-fit.cjs\n${PROVEN}`
 const comment = (id, body, createdAt = "2026-11-20T00:00:00Z") => ({ id, url: `https://example.test/c/${id}`, body, createdAt, author: { login: "thomasluizon" } })
 const ticketOf = ({ body = "Problem", labels = [], comments = [] }) => JSON.stringify({ data: { repository: { issue: { number: 7, title: "T", body, state: "OPEN", createdAt: "2026-11-01T00:00:00Z", labels: { nodes: labels.map((name) => ({ name })) }, comments: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: comments } } } } })
 
@@ -79,7 +87,7 @@ const writeCases = () => {
   const partArgs = (part, file) => ["part", "--ticket", "7", "--part", String(part), "--body-file", file]
 
   const added = ticketPlan("body-added", { body: SOUND, labels: BUG }, { write: BODY_WRITE })
-  check(TOOL, "a body write that adds a problem is refused", bodyArgs(body("no-class", "Problem\n\n## Permanent fix\n\neslint-rules/x.cjs\n"), "--confirm-replace"), { status: 1, stderr: /ticket check refuses the write[\s\S]*Class: <name>/ }, { env: added.env })
+  check(TOOL, "a body write that adds a problem is refused", bodyArgs(body("no-class", `Problem\n\n## Permanent fix\n\neslint-rules/x.cjs\n${PROVEN}`), "--confirm-replace"), { status: 1, stderr: /ticket check refuses the write[\s\S]*Class: <name>/ }, { env: added.env })
   T(`${TOOL}: the refused body write made no GitHub write`, !added.wrote())
 
   const older = ticketPlan("body-older", { body: "Problem", labels: BUG }, { write: BODY_WRITE })
@@ -89,6 +97,14 @@ const writeCases = () => {
   const repair = ticketPlan("body-repair", { body: "Problem", labels: BUG }, { write: BODY_WRITE })
   check(TOOL, "a body write can repair an older problem", bodyArgs(body("repair", SOUND), "--confirm-replace"), { status: 0 }, { env: repair.env })
   T(`${TOOL}: the repairing body write ran`, repair.wrote())
+
+  const dropped = ticketPlan("body-dropped", { body: SOUND, labels: BUG }, { write: BODY_WRITE })
+  check(TOOL, "a body write that drops the Best approach section is refused and names it", bodyArgs(body("dropped", "Class: Clipped label\n\n## Permanent fix\n\neslint-rules/label-fit.cjs\n\n## Every place\n\nSearch: x\n"), "--confirm-replace"), { status: 1, stderr: /ticket check refuses the write[\s\S]*## Best approach/ }, { env: dropped.env })
+  T(`${TOOL}: the refused write that drops the Best approach section made no GitHub write`, !dropped.wrote())
+
+  const older2 = ticketPlan("body-older-proven", { body: "Problem" }, { write: BODY_WRITE })
+  check(TOOL, "a body write can add Best approach and Every place to an older ticket", bodyArgs(body("older-proven", `Problem\n${PROVEN}`), "--confirm-replace"), { status: 0, stdout: /"mode": "body"/ }, { env: older2.env })
+  T(`${TOOL}: the write that added both sections ran`, older2.wrote())
 
   const unconfirmed = ticketPlan("body-unconfirmed", { body: SOUND, labels: BUG }, { write: BODY_WRITE })
   check(TOOL, "a body write with no --confirm-replace exits 2", bodyArgs(body("unconfirmed", SOUND)), { status: 2, stderr: /--confirm-replace is required/ }, { env: unconfirmed.env })

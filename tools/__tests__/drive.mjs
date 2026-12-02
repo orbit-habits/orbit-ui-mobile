@@ -26,6 +26,8 @@ import {
   lintCheckOf,
   closesTicket,
   OWNER_BAR_FAILURES,
+  BODY_KEYWORD_FAILURE,
+  closingLines,
   needsWholeDiff,
   pullfrogRuns,
   runsNaming,
@@ -46,7 +48,8 @@ import {
 } from "../lib/github.mjs"
 import { ORDER_KINDS, partOf, renderBrief, renderOrder, renderResumeOrder } from "../lib/order.mjs"
 import { parityExemptTerms } from "../lib/parity-scope.mjs"
-import { sendTelegram } from "../lib/telegram.mjs"
+import { NOTICE_MODEL, QUESTION_PROMPT, REWRITE_PROMPT, questionArguments, rewriteArguments, toPortuguese } from "../lib/notice-text.mjs"
+import { QUESTIONS_ROUTINE, answerOf, closeEntry, firstWords, noticeEntry, parseQuestion, parseQuestionsLog, questionEntry, questionId, questionsRunSummary, recordSeams, reportOf, toQuestion, withOwnerDecision } from "../lib/hq-record.mjs"
 import {
   finalResult,
   isUsageLimitMessage,
@@ -59,7 +62,6 @@ import {
   readEvent,
   readWorkerToken,
   readOwnerToken,
-  CODE_WORKER_DENY,
   WORKER_DENIED_TOOLS,
   WORKER_DENY,
   WORKER_LIMITS,
@@ -69,7 +71,6 @@ import {
   sessionExists,
   sessionFile,
   WORKER_SKILLS_OFF,
-  workerCommand,
   workerAccountEnvironment,
   workerConfigDirectory,
   workerEnvironmentFor,
@@ -182,6 +183,9 @@ const configCases = () => {
   same("lib/config.mjs: the ticket keys come from the file", read.tickets.repository, TICKET_REPOSITORY)
   same("lib/config.mjs: each repository resolves from the primary root", read.repos, { ui: join(primary, base.repos.ui), api: join(primary, base.repos.api), landing: join(primary, base.repos.landing) })
   T("lib/config.mjs: every other key of the file is ignored", !("relay" in read) && !("anythingElse" in read))
+  same("lib/config.mjs: a file with no launchTicket reads null", read.launchTicket, null)
+  same("lib/config.mjs: the launchTicket of the file is read as a number", readDriveConfig({ directory: stageConfig("launch", { ...minimal, launchTicket: 2220 }) }).launchTicket, 2220)
+  same("lib/config.mjs: the shipped file names the store-launch ticket", Number.isInteger(base.launchTicket) && base.launchTicket > 0, true)
   const worktree = join(root, "drive-config", "linked")
   git(primary, ["-c", "user.name=Gate", "-c", "user.email=gate@orbit.test", "commit", "-q", "--allow-empty", "-m", "base"])
   git(primary, ["worktree", "add", "-q", "--detach", worktree])
@@ -204,6 +208,7 @@ const configRefusals = async () => {
   T("lib/config.mjs: a missing Done option is refused", /statusOptions\.Done/.test(await refuse("done", (config) => { delete config.tickets.statusOptions.Done })))
   T("lib/config.mjs: a project number that is not an integer is refused", /projectNumber/.test(await refuse("number", (config) => { config.tickets.projectNumber = "2" })))
   T("lib/config.mjs: a missing repository path is refused", /repos\.landing/.test(await refuse("repo", (config) => { delete config.repos.landing })))
+  T("lib/config.mjs: a launchTicket that is not a positive integer is refused", /launchTicket/.test(await refuse("launch-ticket", (config) => { config.launchTicket = "2220" })))
 }
 
 const githubUnit = async () => {
@@ -231,11 +236,11 @@ const githubUnit = async () => {
   same("lib/github.mjs: a pull request keeps the names of its labels", [open.labels, (await readPulls([2509], [2509, 2510], labelled)).state.pulls[0].labels], [[], ["parity:exempt"]])
   same("lib/github.mjs: the short form of a Tracks line names no ticket", open.tracks, null)
   same("lib/github.mjs: the full Tracks line names its ticket", approved.tracks, NEWEST_TICKET)
-  same("lib/github.mjs: the required checks of branch protection carry their app ids", [open.requiredChecks.length, open.requiredChecks.find((check) => check.context === "pullfrog-approval")], [13, { context: "pullfrog-approval", appId: 1768019 }])
+  same("lib/github.mjs: the required checks of branch protection carry their app ids", [open.requiredChecks.length, open.requiredChecks.find((check) => check.context === "SonarCloud Code Analysis")], [12, { context: "SonarCloud Code Analysis", appId: 12526 }])
   same("lib/github.mjs: Pullfrog reviews keep state, commit, time and author", open.reviews.map((review) => [review.state, review.commit, review.author, review.blocking.length]), [["COMMENTED", open.headSha, "pullfrog", 0]])
   same("lib/github.mjs: threads keep their ids, state and first author", open.threads.map((thread) => [thread.id, thread.resolved, thread.author]), [["PRRT_kwDOR5Siws650OlW", false, "pullfrog"], ["PRRT_kwDOR5Siws650Olc", false, "pullfrog"], ["PRRT_kwDOR5Siws650Oll", false, "pullfrog"]])
   same("lib/github.mjs: only a request for a Pullfrog review stays of the issue comments", open.comments.map((entry) => [entry.author, entry.kind, entry.body]), [["thomasluizon", null, "@pullfrog review"]])
-  T("lib/github.mjs: a rollup that holds every check reads as complete", open.checksComplete && open.threadsComplete && open.checks.length === 27)
+  T("lib/github.mjs: a rollup that holds every check reads as complete", open.checksComplete && open.threadsComplete && open.checks.length === 26)
 
 
   const synthetic = stateResponse([2509])
@@ -374,9 +379,10 @@ const mergeBarCases = (approved) => {
   const pending = ready.checks.map((check) => (check.name === "Lint" ? { ...check, status: "IN_PROGRESS", conclusion: null } : check))
   same("lib/github.mjs: a pending check fails the bar", barOf({ checks: pending }), ["check-not-green:Lint"])
   same("lib/github.mjs: a required check that never ran fails the bar", barOf({ checks: ready.checks.filter((check) => check.name !== "Guards") }), ["required-check-missing:Guards"])
-  const wrongApp = ready.checks.map((check) => (check.name === "pullfrog-approval" ? { ...check, checkSuite: { app: { databaseId: 15368 } } } : check))
-  same("lib/github.mjs: a check from the wrong app id does not satisfy the required check", barOf({ checks: wrongApp }), ["required-check-missing:pullfrog-approval"])
-  same("lib/github.mjs: the Pullfrog check is required even when branch protection omits it", barOf({ requiredChecks: ready.requiredChecks.filter((check) => check.context !== "pullfrog-approval"), checks: ready.checks.filter((check) => check.name !== "pullfrog-approval") }), ["required-check-missing:pullfrog-approval"])
+  const wrongApp = ready.checks.map((check) => (check.name === "Guards" ? { ...check, checkSuite: { app: { databaseId: 12526 } } } : check))
+  same("lib/github.mjs: a check from the wrong app id does not satisfy the required check", barOf({ checks: wrongApp }), ["required-check-missing:Guards"])
+  const pullfrogRed = { ...ready.checks[0], name: "Pullfrog", status: "COMPLETED", conclusion: "FAILURE", checkSuite: { app: { databaseId: 1768019 } } }
+  same("lib/github.mjs: a red check of the Pullfrog app fails no bar, its review owns it", barOf({ checks: [...ready.checks, pullfrogRed] }), [])
   const rerun = ready.checks.filter((check) => check.name === "PR Metadata")
   const older = rerun.reduce((first, second) => (first.startedAt < second.startedAt ? first : second))
   const markedOlder = ready.checks.map((check) => (check === older ? { ...check, conclusion: "FAILURE" } : check))
@@ -413,7 +419,7 @@ const mergeBarCases = (approved) => {
   const lintBar = (changes) => barOf(changes, { lintCheck })
   const lintOf = (conclusion, status = "COMPLETED") => [...without(lintCheck), { ...green(lintCheck), conclusion, status }]
   const lintable = (list) => ({ files: ["tools/README.md", ...list] })
-  const manyFiles = Array.from({ length: 120 }, (_, index) => (index === 109 ? "tools/lib/github.mjs" : `docs/page${index}.md`))
+  const manyFiles = Array.from({ length: 120 }, (_, index) => (index === 109 ? "apps/web/late.tsx" : `docs/page${index}.md`))
   same("lib/github.mjs: a lintable path at file 110 of 120 fails the bar when the lint check was skipped", lintBar({ ...lintable(manyFiles), changedFiles: 120, checks: lintOf("SKIPPED") }), ["lint-missing", "whole-diff-review-missing"])
   same("lib/github.mjs: a SKIPPED lint check fails the bar for a lintable path", lintBar({ ...lintable(["apps/web/a.ts"]), checks: lintOf("SKIPPED") }), ["lint-missing"])
   for (const extension of ["ts", "tsx", "js", "jsx", "mjs", "cjs"]) {
@@ -429,7 +435,7 @@ const mergeBarCases = (approved) => {
   same("lib/github.mjs: a failed lint status fails the bar for a lintable path", lintBar({ ...lintable(["apps/web/a.ts"]), checks: [...without(lintCheck), status("FAILURE")] }), [`check-not-green:${lintCheck}`, "lint-missing"])
   same("lib/github.mjs: an absent lint check is not final while another check runs", lintBar({ ...lintable(["apps/web/a.ts"]), checks: [...without(lintCheck), { ...green("Plan"), status: "IN_PROGRESS", conclusion: null }] }), ["check-not-green:Plan"])
   same("lib/github.mjs: an absent lint check is not final while a required check did not report", lintBar({ ...lintable(["apps/web/a.ts"]), checks: without(lintCheck), requiredChecks: [...ready.requiredChecks, { context: "Gained", appId: 15368 }] }), ["required-check-missing:Gained"])
-  same("lib/github.mjs: an absent Pullfrog check, which reports only on request, leaves an absent lint check final", lintBar({ ...lintable(["apps/web/a.ts"]), checks: without(lintCheck).filter((check) => check.name !== "pullfrog-approval"), requiredChecks: [...ready.requiredChecks, { context: lintCheck, appId: 15368 }] }), ["required-check-missing:pullfrog-approval", `required-check-missing:${lintCheck}`, "lint-missing"])
+  same("lib/github.mjs: an absent required lint check is final when every other required check reported", lintBar({ ...lintable(["apps/web/a.ts"]), checks: without(lintCheck), requiredChecks: [...ready.requiredChecks, { context: lintCheck, appId: 15368 }] }), [`required-check-missing:${lintCheck}`, "lint-missing"])
   same("lib/github.mjs: a check list that ends early settles no lint-missing", lintBar({ ...lintable(["apps/web/a.ts"]), checks: without(lintCheck), checksComplete: false }), ["checks-incomplete"])
   same("lib/github.mjs: a repository with no lint check asks for none, whatever its paths", [barOf({ ...lintable(["apps/web/a.ts"]), checks: without(lintCheck) }, { lintCheck: null }), barOf({ ...lintable(["tools/a.mjs"]), checks: without(lintCheck) }, {}), barOf({ ...lintable(["tools/a.mjs"]), checks: without(lintCheck) }, { lintCheck: lintCheckOf("api") })], [[], [], []])
   same("lib/github.mjs: the lint check of each repository", ["ui", "api", "landing", "other"].map(lintCheckOf), ["Checks", null, null, null])
@@ -443,11 +449,13 @@ const mergeBarCases = (approved) => {
   }
   const tracks = "Tracks thomasluizon/orbit-tickets#2066"
   same("lib/github.mjs: a commit message with Closes: thomasluizon/orbit-tickets#1 fails the bar", barOf({ commitMessages: ["feat: a change", "Closes: thomasluizon/orbit-tickets#1"] }), ["closing-keyword"])
-  same("lib/github.mjs: a body with a closing line fails the bar", barOf({ body: `${tracks}\n\nFixes thomasluizon/orbit-tickets#2066` }), ["closing-keyword"])
+  same("lib/github.mjs: a body with a closing line fails the bar on the body failure only", barOf({ body: `${tracks}\n\nFixes thomasluizon/orbit-tickets#2066` }), ["closing-keyword-body"])
+  same("lib/github.mjs: a body and a commit message with a closing line fail the bar on both", barOf({ body: `${tracks}\n\nFixes thomasluizon/orbit-tickets#2066`, commitMessages: ["Fixes thomasluizon/orbit-tickets#2066"] }), ["closing-keyword", "closing-keyword-body"])
+  same("lib/github.mjs: closingLines returns each closing match and none for a Tracks line", [closingLines("Closes thomasluizon/orbit-tickets#1 and fixed: https://github.com/thomasluizon/orbit-tickets/issues/2", "thomasluizon/orbit-tickets"), closingLines(tracks, "thomasluizon/orbit-tickets"), closingLines(null, "thomasluizon/orbit-tickets")], [["Closes thomasluizon/orbit-tickets#1", "fixed: https://github.com/thomasluizon/orbit-tickets/issues/2"], [], []])
   same("lib/github.mjs: a commit message with fixed context and a Tracks line passes the bar", barOf({ commitMessages: [`cut fixed context. ${tracks}`], body: tracks }), [])
   same("lib/github.mjs: a closing line of the 101st commit message fails the bar", barOf({ commitMessages: [...Array.from({ length: 100 }, () => "chore: step"), "Resolves thomasluizon/orbit-tickets#5"] }), ["closing-keyword"])
   same("lib/github.mjs: a lint failure and a closing line are both listed", lintBar({ ...lintable(["apps/web/a.ts"]), checks: lintOf("SKIPPED"), commitMessages: ["Closes thomasluizon/orbit-tickets#1"] }), ["lint-missing", "closing-keyword"])
-  same("lib/github.mjs: the failures that no worker order clears are the three that the diff settles", [...OWNER_BAR_FAILURES].sort(), ["closing-keyword", "diff-unknown", "lint-missing"])
+  same("lib/github.mjs: the failures that no worker order clears are the three that the diff settles, and the body keyword is outside them", [[...OWNER_BAR_FAILURES].sort(), OWNER_BAR_FAILURES.has(BODY_KEYWORD_FAILURE)], [["closing-keyword", "diff-unknown", "lint-missing"], false])
   same("lib/github.mjs: every failed condition is listed, not only the first", barOf({ draft: true, mergeState: "DIRTY" }), ["draft", "merge-state:DIRTY"])
 
   const dependabot = { author: "dependabot", tracks: null }
@@ -692,11 +700,10 @@ const dependabotCases = async (seams) => {
 }
 
 const ciCases = (open, approved) => {
-  const failed = failedChecks(open)
-  same("lib/github.mjs: the failed Pullfrog approval check is no failed check, its review owns it", failed, [])
-  const approval = open.checks.find((check) => check.name === "pullfrog-approval")
-  const unitTests = { ...approval, name: "Unit Tests", databaseId: 5, checkSuite: { app: { databaseId: 15368 } } }
-  same("lib/github.mjs: a failed check names its run and its job beside the failed approval check", failedChecks({ ...open, checks: [...open.checks, unitTests] }).map((check) => [check.name, check.conclusion, check.runId, check.jobId]), [["Unit Tests", "FAILURE", "44663065457", 5]])
+  const pullfrogRed = { ...open.checks[0], name: "Pullfrog", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-11-20T02:53:21Z", detailsUrl: "https://github.com/thomasluizon/orbit-ui-mobile/actions/runs/44663065457", checkSuite: { app: { databaseId: 1768019 } } }
+  same("lib/github.mjs: a failed check of the Pullfrog app is no failed check, its review owns it", failedChecks({ ...open, checks: [...open.checks, pullfrogRed] }), [])
+  const unitTests = { ...pullfrogRed, name: "Unit Tests", databaseId: 5, checkSuite: { app: { databaseId: 15368 } } }
+  same("lib/github.mjs: a failed check names its run and its job beside a failed Pullfrog check", failedChecks({ ...open, checks: [...open.checks, pullfrogRed, unitTests] }).map((check) => [check.name, check.conclusion, check.runId, check.jobId]), [["Unit Tests", "FAILURE", "44663065457", 5]])
   same("lib/github.mjs: a pull request with green checks has no failed check", failedChecks(approved), [])
   const stepsOf = (jobName, change = (steps) => steps) => FIXTURE.failedJobs.response.jobs.find((job) => job.name === jobName).steps.map((step) => ({ ...step })).map((step, position, steps) => change(steps)[position])
   const barrierSteps = stepsOf("Guard Migrations").filter((step) => step.conclusion === "failure").map((step) => step.name)
@@ -808,41 +815,6 @@ const workerLaunchHarness = (name, { logText = "", fingerprint = () => "same", l
   return { run, child, clock, spawned, signals, logFile, pidFile, invocation, directory, ends: (code = 0, signal = null) => child.emit("exit", code, signal) }
 }
 
-const settingsCases = () => {
-  const settings = workerSettings({ hotPath: `${HOME}/Developer/brain/hot.md`, skillNames: ["brain", "humanizer", "pdf"] })
-  same("lib/worker.mjs: the settings JSON holds exactly the keys the order names", Object.keys(settings), ["claudeMdExcludes", "autoMemoryEnabled", "outputStyle", "skillOverrides", "permissions", "hooks"])
-  same("lib/worker.mjs: the hot file is excluded from loading", settings.claudeMdExcludes, [`${HOME}/Developer/brain/hot.md`])
-  same("lib/worker.mjs: auto memory is off and the output style is the default", [settings.autoMemoryEnabled, settings.outputStyle], [false, "default"])
-  const ownerSkillsOff = Object.fromEntries(WORKER_SKILLS_OFF.map((name) => [name, "off"]))
-  same("lib/worker.mjs: every skill is off except humanizer, and the skills a worker never uses are off by name", settings.skillOverrides, { brain: "off", pdf: "off", ...ownerSkillsOff })
-  T("lib/worker.mjs: no owner skill loads in a worker", ["driver", "questions", "sleep", "morning", "over-limit"].every((name) => settings.skillOverrides[name] === "off"))
-  T("lib/worker.mjs: a skill that a worker uses is not turned off by name", !WORKER_SKILLS_OFF.some((name) => ["humanizer", "second-opinion"].includes(name)))
-  same("lib/worker.mjs: the deny list is the one the order names", settings.permissions.deny, [
-    "Edit(**/.github/migration-contracts.json)", "Write(**/.github/migration-contracts.json)", "Edit(**/.github/migration-locks.json)", "Write(**/.github/migration-locks.json)",
-    "Bash(render *)", "Bash(terraform *)", "Bash(aws *)", "Bash(stripe *)", "Bash(gh workflow *)", "Bash(gh secret *)", "Bash(gh pr merge*)", "Bash(gh api *merge*)",
-    "Bash(gh api * -X *)", "Bash(gh api -X *)", "Bash(gh api * --method *)", "Bash(gh api --method *)", "Bash(gh auth *)", "Bash(env -u GH_TOKEN *)", "Bash(unset GH_TOKEN*)", "Bash(*GH_TOKEN=*)", "Bash(security *)",
-    "Bash(gh pr close*)", "Bash(gh issue close*)", "Bash(gh issue comment*)", "Bash(gh issue edit*)",
-  ])
-  T("lib/worker.mjs: no deny rule refuses the edit or the comment of a pull request", !settings.permissions.deny.some((rule) => /gh pr (edit|comment)/.test(rule)))
-  T("lib/worker.mjs: the deny list of the settings is a copy, so a caller cannot change the constant", settings.permissions.deny !== WORKER_DENY && Object.isFrozen(WORKER_DENY) && Object.isFrozen(CODE_WORKER_DENY))
-  T("lib/worker.mjs: a code worker with no branch gets the hook with no target", !settings.hooks.PreToolUse[0].hooks[0].command.includes("--branch"))
-  const schema = WORKER_FIXTURE.skillOverridesSchema
-  const allowedValues = JSON.parse(/U\((\[[^\]]*\])\)/.exec(schema.schema)[1])
-  T("lib/worker.mjs: every skillOverrides value that the worker writes is one the installed CLI accepts", Object.values(settings.skillOverrides).every((value) => allowedValues.includes(value)))
-  T("lib/worker.mjs: the installed CLI reads claudeMdExcludes as a list of paths and autoMemoryEnabled as a boolean", /C\(n\(\)\)/.test(schema.claudeMdExcludes) && /absolute paths/.test(schema.claudeMdExcludes) && /O\(\)/.test(schema.autoMemoryEnabled))
-  const json = JSON.stringify(settings)
-  const command = workerCommand(json)
-  same("lib/worker.mjs: the command is the one the order names, with the settings last", [command.executable, command.args], ["claude", [
-    "-p", "--model", "claude-sonnet-5-5", "--effort", "high", "--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--permission-mode", "bypassPermissions",
-    "--disallowed-tools", ...WORKER_DENIED_TOOLS, "--settings", json,
-  ]])
-  T("lib/worker.mjs: the denied tools keep Task and AskUserQuestion and add the tools a worker never calls", ["Task", "AskUserQuestion", "CronCreate", "DesignSync", "PushNotification", "RemoteTrigger", "ScheduleWakeup", "Workflow"].every((name) => command.args.includes(name)) && Object.isFrozen(WORKER_DENIED_TOOLS))
-  T("lib/worker.mjs: no tool of the denied list is a tool that a worker needs", !["Bash", "Read", "Edit", "Write", "Skill", "ToolSearch"].some((name) => WORKER_DENIED_TOOLS.includes(name)))
-  const run = WORKER_FIXTURE.workerCommandRun
-  same("lib/worker.mjs: the real run of this command started with the permission mode and output style the command names", [run.init.permissionMode, run.init.output_style], [command.args[command.args.indexOf("--permission-mode") + 1], settings.outputStyle])
-  T("lib/worker.mjs: the command names no prompt, so the order goes in on stdin", !command.args.some((argument) => argument.includes("the order")) && command.args.at(-2) === "--settings")
-}
-
 const skillAndEnvironmentCases = async () => {
   const skills = join(root, "drive-worker", "skills")
   const make = (path, withSkill = true) => {
@@ -927,6 +899,14 @@ const skillAndEnvironmentCases = async () => {
   const findingSettings = JSON.parse(findingArgs.at(-1))
   same("lib/worker.mjs: a finding run uses the worker model at effort high and allows Task, and no other denied tool changes", [findingArgs.slice(0, 5), findingArgs.slice(findingArgs.indexOf("--disallowed-tools") + 1, -2)], [["-p", "--model", "claude-sonnet-5-5", "--effort", "high"], WORKER_DENIED_TOOLS.filter((name) => name !== "Task")])
   same("lib/worker.mjs: a finding run keeps the ticket skill on, takes the owner token and gets no GitHub hook", [findingSettings.skillOverrides.ticket, finding.environment.GH_TOKEN, "hooks" in findingSettings], [undefined, "owner-login-token", false])
+  const bestHome = join(root, "drive-worker", "best-home")
+  for (const name of ["pdf", "g-best-implementation", "humanizer", "ticket"]) {
+    mkdirSync(join(bestHome, ".claude", "skills", name), { recursive: true })
+    writeFileSync(join(bestHome, ".claude", "skills", name, "SKILL.md"), "x")
+  }
+  const bestSettings = (invocationOf) => JSON.parse(invocationOf({ home: bestHome, parentEnvironment: parent, token: "owner-login-token" }).command.args.at(-1))
+  same("lib/worker.mjs: a finding run and the harness review keep g-best-implementation on", [bestSettings(findingInvocation).skillOverrides["g-best-implementation"], bestSettings(harnessReviewInvocation).skillOverrides["g-best-implementation"]], [undefined, undefined])
+  same("lib/worker.mjs: the questions run keeps g-best-implementation on and a code worker turns it off", [bestSettings(questionsInvocation).skillOverrides["g-best-implementation"], workerSettings({ hotPath: "/hot.md", skillNames: ["g-best-implementation"], codeWorker: false }).skillOverrides["g-best-implementation"]], [undefined, "off"])
   const ownSettings = JSON.parse(workerInvocation({ home, parentEnvironment: parent, token: TOKEN, own: { worktree: "/work/tree", branch: "chore/ticket-9" } }).command.args.at(-1))
   T("lib/worker.mjs: the invocation of a launch names its working tree and branch to the hook", ownSettings.hooks.PreToolUse[0].hooks[0].command.endsWith("--worktree '/work/tree' --branch 'chore/ticket-9' || exit 2"), ownSettings.hooks.PreToolUse[0].hooks[0].command)
   same("lib/worker.mjs: the worker, questions and worker account environments all carry BRAIN_SESSION_CAPTURE=1", [invocation.environment.BRAIN_SESSION_CAPTURE, questions.environment.BRAIN_SESSION_CAPTURE, workerInvocation({ home, parentEnvironment: parent, token: TOKEN, configDirectory: workerConfigDirectory(home) }).environment.BRAIN_SESSION_CAPTURE], ["1", "1", "1"])
@@ -1146,7 +1126,6 @@ const workerUnit = async () => {
   resumeCases()
   occupantCases()
   directoryCases()
-  settingsCases()
   await skillAndEnvironmentCases()
   eventCases()
   resultCases()
@@ -1180,7 +1159,7 @@ const FAILURE = { checks: [{ name: "Unit Tests", failedSteps: ["Run Domain Tests
 const order = (kind, extra = {}) => renderOrder({ kind, ticket: TICKET, partComments: PART_COMMENTS, place: PLACE, ...extra })
 
 const orderCases = async () => {
-  same("lib/order.mjs: the order kinds are the seven of the spec", ORDER_KINDS, ["build", "build part", "fix", "ci-fix", "merge-forward", "find", "replan"])
+  same("lib/order.mjs: the order kinds are the eight of the spec", ORDER_KINDS, ["build", "build part", "fix", "ci-fix", "body-fix", "merge-forward", "find", "replan"])
   same("lib/order.mjs: a part comment is read with or without its heading marks", [PART_COMMENTS[0], PART_COMMENTS[1], PART_COMMENTS[3]].map(partOf), [{ number: 1, total: 3 }, { number: 2, total: 3 }, null])
   same("lib/order.mjs: a line that only starts like a part is no part", ["Parts of speech", "Part 1 of", "Part 5 is complete", "See Part 1 of 3"].map((body) => partOf({ body })), [null, null, null, null])
   same("lib/order.mjs: two digits and a colon after the total still read as a part", partOf({ body: "Part 12 of 14: a" }), { number: 12, total: 14 })
@@ -1250,6 +1229,9 @@ const orderCases = async () => {
   const ciFix = order("ci-fix", { pull: PULL, failure: FAILURE })
   T("lib/order.mjs: a ci-fix order names each failed check, its failed steps and the last 60 log lines", ciFix.includes("### Unit Tests (failed steps: Run Domain Tests)") && ciFix.includes("### Lint\n") && ciFix.includes("log line 79") && ciFix.includes("log line 20") && !ciFix.includes("log line 19\n"))
   T("lib/order.mjs: a fix order and a ci-fix order never tell the worker to merge origin/main", [fix, ciFix].every((text) => /Do not merge `origin\/main`\. Push once/.test(text) && !/(^|[.] )Merge `origin\/main`/.test(text)))
+  const bodyFix = order("body-fix", { pull: PULL, failure: { lines: ["Closes owner/tickets#9"] } })
+  T("lib/order.mjs: a body-fix order quotes each closing line, edits the body and asks for no commit and no push", bodyFix.includes("- `Closes owner/tickets#9`") && /gh pr edit --body-file/.test(bodyFix) && /needs no commit and no push/.test(bodyFix) && /Change only the body of the open pull request\. Push no commit/.test(bodyFix) && !/Push once/.test(bodyFix) && !bodyFix.includes("Add a test that fails without the fix"))
+  T("lib/order.mjs: a resumed body-fix order holds its own work and its own delivery rule", /Change each line above/.test(renderResumeOrder({ kind: "body-fix", pull: PULL, failure: { lines: ["Closes owner/tickets#9"] } })) && renderResumeOrder({ kind: "body-fix", pull: PULL, failure: { lines: ["Closes owner/tickets#9"] } }).includes("push no commit"))
   const forward = order("merge-forward", { pull: PULL, failure: FAILURE })
   T("lib/order.mjs: a merge-forward order names the conflicts and asks for one push", forward.includes("in: a.ts, b.ts") && /Merge `origin\/main` into the branch/.test(forward) && /Push once/.test(forward))
   T("lib/order.mjs: a merge-forward order without a conflict list still reads", /conflicts with `origin\/main`\. Merge/.test(order("merge-forward", { pull: PULL, failure: null })))
@@ -1286,13 +1268,14 @@ const orderCases = async () => {
     ["a part order whose part has no comment", () => order("build part", { partNumber: 7 }), /no comment for part 7/],
     ["a fix order with no blocking class", () => order("fix", { pull: PULL, review: { blocking: [] } }), /needs its pull request/],
     ["a ci-fix order with no failed check", () => order("ci-fix", { pull: PULL, failure: { checks: [] } }), /needs its pull request/],
+    ["a body-fix order with no closing line", () => order("body-fix", { pull: PULL, failure: { lines: [] } }), /needs its pull request/],
     ["a merge-forward order with no pull request", () => order("merge-forward"), /needs its pull request/],
   ]) T(`lib/order.mjs: ${label} is refused`, message.test(await thrown(call)))
   T("lib/order.mjs: a brief over the limit is refused", /over the 6000 byte limit/.test(await thrown(() => renderBrief({ kind: "build", place: { ...PLACE, repoPath: "x".repeat(7000) }, ticket: TICKET }))))
 }
 
 const selfSufficiencyCases = () => {
-  const files = ["drive.mjs", "__tests__/_drive-tick.mjs", "lib/driver-pin.mjs", "lib/driver-health.mjs", "lib/telegram.mjs", "lib/worker.mjs", "lib/worker-gh-hook.mjs", "lib/codex-runner.mjs", "__tests__/codex-runner.mjs", "lib/order.mjs", "lib/github.mjs", "lib/config.mjs", "__tests__/drive.mjs", "__fixtures__/drive-github.json", "__fixtures__/drive-worker.json"]
+  const files = ["drive.mjs", "__tests__/_drive-tick.mjs", "lib/driver-pin.mjs", "lib/driver-health.mjs", "lib/driver-review.mjs", "__tests__/driver-review.mjs", "lib/hq-record.mjs", "lib/notice-text.mjs", "lib/worker.mjs", "lib/worker-gh-hook.mjs", "lib/codex-runner.mjs", "__tests__/codex-runner.mjs", "lib/order.mjs", "lib/github.mjs", "lib/config.mjs", "__tests__/drive.mjs", "__fixtures__/drive-github.json", "__fixtures__/drive-worker.json"]
   for (const file of files) {
     const path = toolPath(file)
     const found = readFileSync(path, "utf8").split("\n").map((line, index) => [index + 1, line]).filter(([, line]) => BANNED_TEXT.test(line))
@@ -1311,25 +1294,38 @@ const skillMarkerCases = () => {
   // An order carries the ticket body, the part comments and the findings. A plain answer comment reaches no worker, so the body holds every answer.
   T("skills/questions: section 4 writes each answer into the ticket body with gh issue edit --body-file under ## Owner decisions", questions.includes(`gh issue edit <number> --repo ${TICKET_REPOSITORY} --body-file <file>`) && questions.includes("`## Owner decisions`"), "section 4 has no body write")
   T("skills/questions: section 4 also records each answer with update-ticket.mjs note --decision", questions.includes("node tools/update-ticket.mjs note --decision --ticket <number> --body-file <file>"), "section 4 has no note call")
-  // A sleep decision is an answer too, so the sleep skill writes the body and the note, as section 4 says.
-  const sleep = skillText("sleep")
-  T("skills/sleep: each sleep decision goes into the ticket body and into a note --decision comment", sleep.includes("ticket body") && sleep.includes("node tools/update-ticket.mjs note --decision"), "the sleep skill misses the body write or the note call")
   same("skills/questions: no step records an answer by a reference to the old comment-only step", questions.match(/as in step 4|comment of step 4/g) ?? [], [])
-  same("skills/questions: the manual answer, the owner change and the sleep-on decision all record through section 4", questions.split("as in section 4").length - 1, 3)
+  same("skills/questions: the manual answer and the owner change both record through section 4", questions.split("as in section 4").length - 1, 2)
   // A pull request with no open ticket gets no label, so a skill finds it by its report, and only the owner-answer comment ends its hold.
   const listing = questions.split("\n").find((line) => line.startsWith("2. ") && line.includes("pull request")) ?? ""
   T("skills/questions: step 1 lists a pull request with no open ticket by its needs-owner report", listing.includes("no open ticket") && listing.includes("<!-- orbit-drive:needs-owner -->"), listing)
   T("skills/questions: section 4 ends the hold of such a pull request with the orbit-drive:owner-answer marker", questions.includes("<!-- orbit-drive:owner-answer -->"), "no step writes the answer marker")
   const drivers = skillText("driver")
-  T("skills/driver: a held report with no label is handled only when its pull request is closed or answered", drivers.includes("orbit-drive:owner-answer"), "the sleep report reads only the label")
   const unlink = drivers.split("\n").find((line) => line.includes("fs.unlinkSync")) ?? ""
   T("skills/driver: a worktree skill link is deleted only when the pull request of its branch is merged", unlink.includes("--state merged") && unlink.includes("--head"), unlink)
   // Run from a code checkout, gh reads the issues of that repository, so each issue command of a skill names the ticket repository.
   const skillNames = readdirSync(join(REPO_ROOT, ".claude", "skills"), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
   const issueCommands = skillNames.flatMap((name) => [...skillText(name).matchAll(/`(gh issue [^`]*)`/g)].map((match) => [name, match[1]]))
   same("skills: every gh issue command names the ticket repository", issueCommands.filter(([, command]) => !command.includes(`--repo ${TICKET_REPOSITORY}`)), [])
+  // Sleep mode is gone: no skill names it, and the worker settings name no dead skill.
+  const retired = "sleep"
+  const retiredSleep = [`${retired}.json`, `${retired}-items`, `/${retired}`, `${retired} held`]
+  const skillFiles = readdirSync(join(REPO_ROOT, ".claude", "skills"), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name))
+  same("skills: no skill file names the retired sleep mode", skillFiles.filter((file) => retiredSleep.some((word) => readFileSync(file, "utf8").includes(word))), [])
+  const sleepFreeSkills = skillFiles.filter((file) => ["driver", "morning", "questions"].some((name) => file.startsWith(`${join(REPO_ROOT, ".claude", "skills", name)}/`)) || file === join(REPO_ROOT, ".claude", "skills", "release", "SKILL.md"))
+  same("skills: driver, morning, questions and release/SKILL.md hold no sleep word", sleepFreeSkills.filter((file) => new RegExp(retired, "i").test(readFileSync(file, "utf8"))), [])
+  same("lib/worker.mjs: each skill name in WORKER_SKILLS_OFF is a skill directory", WORKER_SKILLS_OFF.filter((name) => !skillNames.includes(name)), [])
+  const ticketSkill = skillText("ticket")
+  const autoRun = (ticketSkill.split("\n## --auto\n")[1] ?? "").split("\n## --auto --parked\n")[0]
+  T("skills/ticket: the best way comes from /g-best-implementation, with no copy of its method steps and no run of its section 10", ticketSkill.includes("Run `/g-best-implementation` in its default mode") && ticketSkill.includes("Never run its section 10") && !ticketSkill.includes("Write 3 to 5 candidates") && !ticketSkill.includes("Use web research subagents"))
+  T("skills/ticket: the --auto run uses only the researcher agent, at most 3 calls, and the parked run starts no agent", autoRun.includes("`researcher` agent only") && autoRun.includes("at most 3 calls") && (ticketSkill.split("\n## --auto --parked\n")[1] ?? "").includes("start no agent"))
+  T("skills/ticket: the launch label goes only with --stops-use, for a ticket that stops a person from using the app", ticketSkill.includes("`--label launch --stops-use` only when the ticket stops a person from using the app"))
+  T("skills/ticket: a missing g-best-implementation ends the run with one line and files nothing", ticketSkill.includes("If the skill `g-best-implementation` is not available, end with one line that names it, and file nothing."))
+  T("skills/questions: the decision of how to build runs /g-best-implementation", skillText("questions").includes("run `/g-best-implementation` in its default mode"))
+  const questionsStep = skillText("questions").split("\n").find((line) => line.startsWith("1. **Is it already answered?**")) ?? ""
+  T("skills/questions: the own-searches-only limit names the driver --auto run, and the manual run keeps the subagent tool", questionsStep.includes("In the driver's `--auto` run, which has no subagent tool, use its own searches only.") && !questionsStep.includes("This run has no subagent tool"), questionsStep)
   const parkedRun = skillText("ticket").split("\n## --auto --parked\n")[1] ?? ""
-  T("skills/ticket: the --auto --parked section writes an owner step with the needs-owner marker that the driver reads, and names the owner list of /questions", parkedRun.includes("<!-- orbit-drive:needs-owner -->") && parkedRun.includes(".claude/skills/questions/SKILL.md"), "the section is missing or incomplete")
+  T("skills/ticket: the --auto --parked section writes an owner step with the needs-owner marker that the driver reads, and names the owner list of the vault file", parkedRun.includes("<!-- orbit-drive:needs-owner -->") && parkedRun.includes("factory/owner-steps.json"), "the section is missing or incomplete")
   T("skills/ticket: the --auto --parked section removes parked from pull requests and tickets as its last step", /8\. Remove `parked` last.*gh pr edit .*--remove-label parked.*gh issue edit .*--remove-label parked/.test(parkedRun), parkedRun)
   const progress = skillText("progress")
   // A part is a comment of its ticket, and `partNumber` is the number in its first line, never an issue number.
@@ -1337,15 +1333,62 @@ const skillMarkerCases = () => {
   T("skills/progress: the next ticket in line comes from the next ticket line of the dry run", progress.includes("`next ticket `") && progress.includes("`next ticket none`") && !progress.includes("action is `admit`"), "the skill reads another line")
 }
 
-const telegramUnit = async () => {
-  const requests = []
-  const keychain = async (item) => ({ "telegram-bot-token": "123456:bot-secret", "telegram-chat-id": "4242" })[item] ?? null
-  const answering = (status, body) => async (url, init) => { requests.push({ url, init }); return { status, json: async () => body } }
-  same("lib/telegram.mjs: an ok answer is a sent message", await sendTelegram("a".repeat(5000), { keychain, fetch: answering(200, { ok: true, result: {} }) }), { status: "sent" })
-  same("lib/telegram.mjs: one JSON POST holds the chat id and a text cut to the limit", [requests.length, requests[0].init.method, requests[0].init.headers["content-type"], JSON.parse(requests[0].init.body).chat_id, JSON.parse(requests[0].init.body).text.length], [1, "POST", "application/json", "4242", 4096])
-  same("lib/telegram.mjs: a refusal gives the status and the description", await sendTelegram("text", { keychain, fetch: answering(400, { ok: false, description: "Bad Request: chat not found" }) }), { status: "failed", reason: "HTTP 400: Bad Request: chat not found" })
-  same("lib/telegram.mjs: an answer that is no JSON is a failure", await sendTelegram("text", { keychain, fetch: async () => ({ status: 502, json: async () => { throw new SyntaxError("no JSON") } }) }), { status: "failed", reason: "HTTP 502: no description" })
-  same("lib/telegram.mjs: a missing Keychain item makes no request and names the item", [await sendTelegram("text", { keychain: async () => null, fetch: answering(200, { ok: true }) }), requests.length], [{ status: "unset", missing: "telegram-bot-token" }, 2])
+const hqRecordUnit = async () => {
+  const GOOD = "Preço do plano\n🎯 Decidir se o preço sobe.\n💡 Manter o preço atual.\n⚠️ Sim: o preço sobe no próximo ciclo."
+  same("lib/hq-record.mjs: a good answer gives the title and the 3 emoji lines", parseQuestion(GOOD), { title: "Preço do plano", lines: ["🎯 Decidir se o preço sobe.", "💡 Manter o preço atual.", "⚠️ Sim: o preço sobe no próximo ciclo."] })
+  same("lib/hq-record.mjs: a title with the label Título: reads the same", parseQuestion(`Título: ${GOOD}`)?.title, "Preço do plano")
+  same("lib/hq-record.mjs: a warning mark without its variation selector still reads", parseQuestion(GOOD.replace("⚠️", "⚠"))?.lines[2], "⚠️ Sim: o preço sobe no próximo ciclo.")
+  const bad = { "a missing title": GOOD.replace("Preço do plano\n", ""), "a 9 word title": GOOD.replace("Preço do plano", "um dois três quatro cinco seis sete oito nove"), "a 13 word line": GOOD.replace("Manter o preço atual.", "um dois três quatro cinco seis sete oito nove dez onze doze treze"), "an extra line": `${GOOD}\n🎯 outra`, "a missing line": GOOD.split("\n").slice(0, 3).join("\n"), "an empty line": GOOD.replace("Manter o preço atual.", ""), "lines in another order": "Preço\n💡 a\n🎯 b\n⚠️ c", "no text": null }
+  for (const [label, answer] of Object.entries(bad)) same(`lib/hq-record.mjs: ${label} gives null`, parseQuestion(answer), null)
+  const frame = { title: "Frame", lines: ["🎯 a", "📌 b", "⚠️ c"] }
+  same("lib/hq-record.mjs: the frame goes out for a missing rewrite, a throw and a bad answer", [await toQuestion("x", { frame }), await toQuestion("x", { rewrite: async () => { throw new Error("exit 1") }, frame }), await toQuestion("x", { rewrite: async () => "no", frame })], [frame, frame, frame])
+  same("lib/hq-record.mjs: a good answer replaces the frame", (await toQuestion("x", { rewrite: async () => GOOD, frame })).title, "Preço do plano")
+  same("lib/hq-record.mjs: firstWords keeps the first words on one line", [firstWords("a  b\nc d", 3), firstWords(null, 3)], ["a b c", ""])
+  same("lib/hq-record.mjs: the id of a question holds the ticket and a hash of the key and the time, and a later report of the same key is a new id", [/^t8-[0-9a-f]{10}$/.test(questionId(8, "k", "t1")), questionId(8, "k", "t1") === questionId(8, "k", "t1"), questionId(8, "k", "t1") === questionId(8, "j", "t1"), questionId(8, "k", "t1") === questionId(8, "k", "t2")], [true, true, false, false])
+  T("lib/hq-record.mjs: the id fits the id rule of decide.mjs and of Ecliptic", /^[A-Za-z0-9_-]{1,64}$/.test(questionId(12345, "needs-owner ticket#8 a long reason", "2026-11-30T20:00:00.000Z")))
+  same("lib/hq-record.mjs: a short notice is a notice line of the thread orbit, with its first line as the title", noticeEntry("⏸️ O Orbit pausou.\nMotivo: limite.\nhttps://x.test/1"), { kind: "notice", who: "machine", via: "machine", thread: "orbit", profile: "orbit", title: "⏸️ O Orbit pausou.", text: "Motivo: limite.\nhttps://x.test/1" })
+  same("lib/hq-record.mjs: a first line of more than 8 words is cut with an ellipsis in the title and whole in the text", [noticeEntry("um dois três quatro cinco seis sete oito nove\ndez").title, noticeEntry("um dois três quatro cinco seis sete oito nove\ndez").text], ["um dois três quatro cinco seis sete oito…", "um dois três quatro cinco seis sete oito nove\ndez"])
+  same("lib/hq-record.mjs: a one line notice has no text", "text" in noticeEntry("✅ Feito."), false)
+  same("lib/hq-record.mjs: a request line holds the id, the 3 lines in the context and the buttons", questionEntry({ id: "t8-a", title: "T", lines: ["🎯 a", "💡 b", "⚠️ c"], text: "full", options: [{ label: "Feito", decision: "done" }] }), { kind: "request", who: "machine", via: "machine", thread: "orbit", profile: "orbit", id: "t8-a", title: "T", context: "🎯 a\n💡 b\n⚠️ c", text: "full", options: [{ label: "Feito", decision: "done" }] })
+  same("lib/hq-record.mjs: the closing line is a decision of the same profile and id", closeEntry({ id: "t8-a", decision: "done", note: "n" }), { kind: "decision", thread: "orbit", profile: "orbit", id: "t8-a", decision: "done", note: "n", via: "ecliptic" })
+  const entries = [{ kind: "request", profile: "orbit", id: "a" }, { kind: "decision", profile: "iqpay", id: "a", decision: "no" }, { kind: "decision", profile: "orbit", id: "b", decision: "no" }]
+  same("lib/hq-record.mjs: the answer is the decision of the profile orbit with the id, and null while open", [answerOf(entries, "a"), answerOf(entries, "b")], [null, { decision: "no", note: null }])
+  same("lib/hq-record.mjs: the newest decision wins and a note is trimmed", answerOf([...entries, { kind: "decision", profile: "orbit", id: "b", decision: "change", note: "  web only " }], "b"), { decision: "change", note: "web only" })
+  const loads = []
+  const seams = recordSeams({ home: "/h", load: async (file) => { loads.push(file); if (loads.length === 1) throw new Error("no module"); return { record: (entry) => entry.kind, readRecord: () => ["line"], writeResult: (entry) => `${entry.routine}:${entry.outcome}` } } })
+  const first = await seams.write({ kind: "notice" }).catch((error) => error.message)
+  same("lib/hq-record.mjs: the record module is the writer of the brain repository, and a failed load is tried again", [first, await seams.write({ kind: "notice" }), await seams.read(), loads], ["no module", "notice", ["line"], ["/h/Developer/brain/scripts/automations/record.mjs", "/h/Developer/brain/scripts/automations/record.mjs"]])
+  same("lib/hq-record.mjs: writeRunResult loads run-result.mjs and stamps the questions routine", [await seams.writeRunResult({ outcome: "sent" }), loads.at(-1)], [`${QUESTIONS_ROUTINE}:sent`, "/h/Developer/brain/scripts/automations/run-result.mjs"])
+  same("lib/hq-record.mjs: an owner-question report keeps its whole body as the question", reportOf("Approve the widget?\n\nRecommended: Sim", "t1", "owner-question").question, "Approve the widget?\n\nRecommended: Sim")
+  const limitLog = `${JSON.stringify({ type: "result", session_id: "s-limit", total_cost_usd: 0.07, is_error: true, api_error: "usage_limit_reached", result: "You've hit your 5-hour limit" })}\n`
+  same("lib/hq-record.mjs: parseQuestionsLog reads session, cost, error state and text", parseQuestionsLog(limitLog), { session: "s-limit", costUsd: 0.07, text: "You've hit your 5-hour limit", isError: true, apiError: "usage_limit_reached", hasResult: true })
+  const failedSummary = questionsRunSummary({ startedAt: "2026-11-30T19:48:45.067Z", endedAt: "2026-11-30T19:48:52.000Z", exit: { exitCode: 0 }, logText: limitLog })
+  same("lib/hq-record.mjs: a usage-limit result line marks the run failed in both questions.json and Rotinas", [failedSummary.state.outcome, failedSummary.state.failed, failedSummary.runResult.outcome, failedSummary.runResult.did[0]?.status], ["error", ["You've hit your 5-hour limit"], "error", "problem"])
+  const okSummary = questionsRunSummary({
+    startedAt: "2026-11-30T20:00:00.000Z", endedAt: "2026-11-30T20:02:00.000Z", exit: { exitCode: 0, sessionId: "s-ok" },
+    logText: `${JSON.stringify({ type: "result", session_id: "s-ok", total_cost_usd: 0.42, is_error: false, result: "**Answered / decided**\n- #7: confirmed in DESIGN.md\n\n**Queued for the owner**\n- #8: approve widget visual design" })}\n`,
+    before: [{ number: 7, title: "Fix copy", answerAt: 0, questionAt: 0 }, { number: 8, title: "Widget design", answerAt: 0, questionAt: 0 }],
+    after: [{ number: 7, title: "Fix copy", labels: ["repo:ui"], comments: [{ kind: "owner-answer", author: "o", body: "Confirmed in DESIGN.md", createdAt: "2026-11-30T20:01:00.000Z" }] }, { number: 8, title: "Widget design", labels: ["repo:ui", "needs:owner"], comments: [{ kind: "owner-question", author: "o", body: "Approve widget design?", createdAt: "2026-11-30T20:01:30.000Z" }] }],
+    owner: "o", linkOf: (n) => `https://x.test/${n}`,
+  })
+  same("lib/hq-record.mjs: questionsRunSummary records answered and owner-queued items for Rotinas", [okSummary.state.outcome, okSummary.state.answered, okSummary.state.sentToOwner, okSummary.runResult.did.map((d) => [d.kind, d.status, d.link])], ["sent", ["ticket#7: Fix copy"], ["ticket#8: Widget design"], [["answered", "ok", "https://x.test/7"], ["waiting", "wait", "https://x.test/8"]]])
+  same("lib/hq-record.mjs: a body with no section gets the section at the end", withOwnerDecision("Do it.\n", "- a"), "Do it.\n\n## Owner decisions\n- a\n")
+  same("lib/hq-record.mjs: a line goes to the end of an existing section, before the next one", withOwnerDecision("Do it.\n\n## Owner decisions\n- a\n\n## Next\nz\n", "- b"), "Do it.\n\n## Owner decisions\n- a\n- b\n\n## Next\nz\n")
+  same("lib/hq-record.mjs: a section that ends the body takes the line at its end", withOwnerDecision("Do it.\n\n## Owner decisions\n- a", "- b"), "Do it.\n\n## Owner decisions\n- a\n- b\n")
+}
+
+const noticeTextUnit = async () => {
+  const SOURCE = "⚠️ O Orbit precisa de você: Fix the widget\nchore/ticket-8: NEEDS_DECISION: Raise the price?\nhttps://github.com/o/r/issues/8"
+  same("lib/notice-text.mjs: a missing rewrite gives null", await toPortuguese(SOURCE), null)
+  same("lib/notice-text.mjs: an answer keeps its text, trimmed, when it holds every link", await toPortuguese(SOURCE, { rewrite: async () => "  ⚠️ Decida o preço.\nhttps://github.com/o/r/issues/8\n" }), "⚠️ Decida o preço.\nhttps://github.com/o/r/issues/8")
+  same("lib/notice-text.mjs: a link that the answer drops goes back on its own line, once", await toPortuguese(`${SOURCE}\nhttps://github.com/o/r/issues/8`, { rewrite: async () => "⚠️ Decida o preço." }), "⚠️ Decida o preço.\nhttps://github.com/o/r/issues/8")
+  same("lib/notice-text.mjs: a throw, null, a blank answer and a non-text answer give null", [await toPortuguese(SOURCE, { rewrite: async () => { throw new Error("exit 1") } }), await toPortuguese(SOURCE, { rewrite: async () => null }), await toPortuguese(SOURCE, { rewrite: async () => " \n" }), await toPortuguese(SOURCE, { rewrite: async () => 42 })], [null, null, null, null])
+  const args = rewriteArguments()
+  same("lib/notice-text.mjs: the call is print mode on the notice model with no tool, no MCP server, no setting file and no saved session", [args[0], args[args.indexOf("--model") + 1], args[args.indexOf("--tools") + 1], args.includes("--strict-mcp-config"), args[args.indexOf("--setting-sources") + 1], args.includes("--no-session-persistence"), args[args.indexOf("--output-format") + 1], args[args.indexOf("--system-prompt") + 1]], ["-p", NOTICE_MODEL, "", true, "", true, "text", REWRITE_PROMPT])
+  const questionArgs = questionArguments()
+  same("lib/notice-text.mjs: the question call is the same call with the prompt of a question", [questionArgs.filter((_, index) => index !== questionArgs.indexOf("--system-prompt") + 1), questionArgs[questionArgs.indexOf("--system-prompt") + 1]], [args.filter((_, index) => index !== args.indexOf("--system-prompt") + 1), QUESTION_PROMPT])
+  T("lib/notice-text.mjs: the question prompt asks for a title of 8 words, 3 emoji lines of 12 words and no ticket number", ["o título, só o título, sem rótulo, no máximo 8 palavras", "🎯", "💡", "⚠️", "no máximo 12 palavras", "Nunca cite número de pull request, ticket"].every((part) => QUESTION_PROMPT.includes(part)), QUESTION_PROMPT)
+  T("lib/notice-text.mjs: the prompt asks for Brazilian Portuguese, plain text, BRT first and each link kept", ["português do Brasil", "Texto puro", "BRT primeiro", "Copie cada link exatamente"].every((part) => REWRITE_PROMPT.includes(part)), REWRITE_PROMPT)
 }
 
 const orderUnit = async () => {
@@ -1354,7 +1397,7 @@ const orderUnit = async () => {
   skillMarkerCases()
 }
 
-const UNITS = { "drive.mjs": driverUnit, "lib/driver-pin.mjs": pinUnit, "lib/telegram.mjs": telegramUnit, "lib/config.mjs": configUnit, "lib/github.mjs": githubUnit, "lib/worker.mjs": workerUnit, "lib/order.mjs": orderUnit }
+const UNITS = { "drive.mjs": driverUnit, "lib/driver-pin.mjs": pinUnit, "lib/hq-record.mjs": hqRecordUnit, "lib/notice-text.mjs": noticeTextUnit, "lib/config.mjs": configUnit, "lib/github.mjs": githubUnit, "lib/worker.mjs": workerUnit, "lib/order.mjs": orderUnit }
 
 export const cases = async () => {
   for (const unit of Object.values(UNITS)) await unit()

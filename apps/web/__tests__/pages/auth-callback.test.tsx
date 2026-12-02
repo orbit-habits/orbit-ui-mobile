@@ -9,10 +9,10 @@ import { beforeSendEvent } from '@/lib/sentry-scrub'
 import { GuidedSignInContext } from '@/components/auth/guided-sign-in'
 
 const mocks = vi.hoisted(() => ({ setAuth: vi.fn(), push: vi.fn(), replace: vi.fn(), generation: 0,
-  hydrateProfilePresentation: vi.fn(), captureMessage: vi.fn(),
+  hydrateProfilePresentation: vi.fn(), captureMessage: vi.fn(), addBreadcrumb: vi.fn(),
   continueAccount: null as null | (() => void) }))
 vi.mock('next-intl', () => ({ useLocale: () => 'pt-BR', useTranslations: () => (key: string) => key }))
-vi.mock('@sentry/nextjs', async (original) => ({ ...await original<typeof import('@sentry/nextjs')>(), captureMessage: mocks.captureMessage }))
+vi.mock('@sentry/nextjs', async (original) => ({ ...await original<typeof import('@sentry/nextjs')>(), captureMessage: mocks.captureMessage, addBreadcrumb: mocks.addBreadcrumb }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
   usePathname: () => '/auth-callback',
@@ -47,6 +47,7 @@ describe('Google code callback', () => {
     mocks.replace.mockReset()
     mocks.hydrateProfilePresentation.mockReset().mockResolvedValue(undefined)
     mocks.captureMessage.mockReset()
+    mocks.addBreadcrumb.mockReset()
     fetchMock.mockReset()
     mocks.generation = 0
     mocks.continueAccount = null
@@ -56,7 +57,7 @@ describe('Google code callback', () => {
   })
 
   it.each([['app.useorbit.org', 'org.useorbit.app'], ['app-staging.useorbit.org', 'org.useorbit.app.staging']])
-  ('hands an Android callback with an unknown state to %s', async (host, packageName) => {
+  ('offers the app link with no script launch for an Android callback with an unknown state on %s', async (host, packageName) => {
     const query = '?code=mobile%2Bcode&state=mobile-state&scope=openid+email&scope=profile&authuser=1'
     const assign = vi.fn()
     vi.stubEnv('NEXT_PUBLIC_PLAY_PACKAGE_NAME', packageName)
@@ -65,15 +66,12 @@ describe('Google code callback', () => {
     fetchMock.mockResolvedValue(new Response('{}', { status: 400 }))
     render(<AuthCallbackContent pendingWebStates={{ apple: null, google: null }} />)
 
-    await waitFor(() => expect(assign).toHaveBeenCalledWith(
-      `intent://${host}/auth-callback${query}#Intent;scheme=https;package=${packageName};end`,
-    ))
-    expect(screen.getByRole('link', { name: 'auth.openInOrbit' })).toHaveAttribute('href',
+    expect(await screen.findByRole('link', { name: 'auth.openInOrbit' })).toHaveAttribute('href',
       `intent://${host}/auth-callback${query}#Intent;scheme=https;package=${packageName};end`)
     expect(fetchMock).not.toHaveBeenCalled()
     expect(mocks.setAuth).not.toHaveBeenCalled()
     expect(document.body.textContent).not.toContain('mobile+code')
-    expect(assign).toHaveBeenCalledOnce()
+    expect(assign).not.toHaveBeenCalled()
   })
 
   it.each(['?', '#'])('rejects an Apple state mismatch from %s before exchanging a handoff', async (separator) => {
@@ -87,11 +85,8 @@ describe('Google code callback', () => {
     })
   })
 
-  it('clears Apple fragment credentials before opening the Android intent', async () => {
-    const assign = vi.fn(() => {
-      expect(window.location.search).toBe('')
-      expect(window.location.hash).toBe('')
-    })
+  it('clears Apple fragment credentials and offers the Android intent as a tap', async () => {
+    const assign = vi.fn()
     vi.stubEnv('NEXT_PUBLIC_PLAY_PACKAGE_NAME', 'org.useorbit.app')
     vi.stubGlobal('navigator', { userAgent: 'Android' })
     window.history.replaceState(null, '', '/auth-callback#provider=apple&handoff=h&state=mobile-state')
@@ -102,9 +97,11 @@ describe('Google code callback', () => {
       get hash() { return browserLocation.hash }, assign,
     })
     render(<AuthCallbackContent pendingWebStates={{ apple: null, google: null }} />)
-    await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith(
-      'intent://app.useorbit.org/auth-callback?provider=apple&handoff=h&state=mobile-state#Intent;scheme=https;package=org.useorbit.app;end',
-    ))
+    expect(await screen.findByRole('link', { name: 'auth.openInOrbit' })).toHaveAttribute('href',
+      'intent://app.useorbit.org/auth-callback?provider=apple&handoff=h&state=mobile-state#Intent;scheme=https;package=org.useorbit.app;end')
+    expect(window.location.search).toBe('')
+    expect(window.location.hash).toBe('')
+    expect(assign).not.toHaveBeenCalled()
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -198,9 +195,9 @@ describe('Google code callback', () => {
     vi.stubGlobal('location', { protocol: 'https:', host: 'app.useorbit.org', search: query, assign })
     render(<AuthCallbackContent pendingWebStates={{ apple: 'apple-state', google: 'google-state' }} />)
 
-    await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith(
-      `intent://app.useorbit.org/auth-callback${query}#Intent;scheme=https;package=org.useorbit.app;end`,
-    ))
+    expect(await screen.findByRole('link', { name: 'auth.openInOrbit' })).toHaveAttribute('href',
+      `intent://app.useorbit.org/auth-callback${query}#Intent;scheme=https;package=org.useorbit.app;end`)
+    expect(assign).not.toHaveBeenCalled()
     expect(fetchMock).not.toHaveBeenCalled()
     expect(mocks.setAuth).not.toHaveBeenCalled()
   })
@@ -213,9 +210,9 @@ describe('Google code callback', () => {
     vi.stubGlobal('location', { protocol: 'https:', host: 'app-staging.useorbit.org', search: query, assign })
     render(<AuthCallbackContent pendingWebStates={{ apple: 'older-web-state', google: 'older-web-state' }} />)
 
-    await waitFor(() => expect(assign).toHaveBeenCalledWith(
-      `intent://app-staging.useorbit.org/auth-callback${query}#Intent;scheme=https;package=org.useorbit.app.staging;end`,
-    ))
+    expect(await screen.findByRole('link', { name: 'auth.openInOrbit' })).toHaveAttribute('href',
+      `intent://app-staging.useorbit.org/auth-callback${query}#Intent;scheme=https;package=org.useorbit.app.staging;end`)
+    expect(assign).not.toHaveBeenCalled()
     expect(fetchMock).not.toHaveBeenCalled()
     expect(mocks.replace).not.toHaveBeenCalled()
   })
@@ -358,12 +355,23 @@ describe('Google code callback', () => {
   ])('reports one fixed reason for invalid input %s under effect replay', async (query, reason) => {
     window.history.replaceState(null, '', `/auth-callback?${query}`)
     fetchMock.mockResolvedValue(new Response('{}'))
-    render(<StrictMode><AuthCallbackContent pendingWebStates={{ apple: null, google: null }} /></StrictMode>)
+    render(<StrictMode><AuthCallbackContent pendingWebStates={{ apple: 'started-state', google: 'started-state' }} /></StrictMode>)
     await waitFor(() => expect(screen.getByTestId('callback-state')).toHaveTextContent('failed'))
     expect(mocks.captureMessage).toHaveBeenCalledExactlyOnceWith('auth_callback_failed', {
       level: 'error', tags: { provider: 'google', reason }, fingerprint: ['auth_callback_failed', 'google', reason],
     })
     expect(JSON.stringify(mocks.captureMessage.mock.calls)).not.toContain('private-')
+  })
+
+  it.each([
+    ['google', ''], ['apple', '?provider=apple'],
+  ])('records a direct %s visit with no started sign-in as a breadcrumb and sends no event', async (provider, query) => {
+    window.history.replaceState(null, '', `/auth-callback${query}`)
+    render(<StrictMode><AuthCallbackContent pendingWebStates={{ apple: null, google: null }} /></StrictMode>)
+    await waitFor(() => expect(screen.getByTestId('callback-state')).toHaveTextContent('failed'))
+    expect(mocks.captureMessage).not.toHaveBeenCalled()
+    expect(mocks.addBreadcrumb).toHaveBeenCalledExactlyOnceWith({ category: 'auth', message: 'auth_callback_direct_visit', level: 'info', data: { provider } })
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it.each([false, true])('scrubs the completed cleanup breadcrumb before reporting, rejected=%s', async (rejected) => {

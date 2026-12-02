@@ -1,12 +1,14 @@
 'use client'
 
+import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { IconButton } from '@/components/ui/icon-button'
 import { ListMotionItem, ListPresence } from '@/components/motion/list-motion'
 import { TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 
 import { PersonalTextAction } from '@/components/ui/personal-text-action'
-import { useCallback, useId } from 'react'
-import { GripHorizontal, X, Copy, Plus, RotateCcw, Trash2 } from '@/components/ui/icons'
+import { useCallback, useId, useState } from 'react'
+import { GripHorizontal, X, Copy, MoreVertical, Plus, RotateCcw, Trash2 } from '@/components/ui/icons'
+import * as Menu from '@/components/ui/dropdown-menu'
 import { useDragAccessibility } from '@/components/ui/drag-accessibility'
 import { useTranslations } from 'next-intl'
 import {
@@ -70,6 +72,7 @@ export function HabitChecklist({
     setItemDraft(value)
     onPendingItemChange?.(value)
   }, [onPendingItemChange, setItemDraft])
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false)
   const sortableIds = useChecklistItemKeys(items)
 
   const dragAccessibility = useDragAccessibility(t, (id) => items[sortableIds.indexOf(String(id))]?.text)
@@ -132,6 +135,7 @@ export function HabitChecklist({
   )
 
   const clearAll = useCallback(() => {
+    setConfirmClearOpen(false)
     onItemsChange?.([])
   }, [onItemsChange])
 
@@ -179,6 +183,10 @@ export function HabitChecklist({
         </div>
       )}
 
+      {editable && items.length > 0 ? (
+        <ChecklistHeader count={items.length} onClear={() => setConfirmClearOpen(true)} />
+      ) : null}
+
       {editable ? (
         <DndContext
           id={dndContextId}
@@ -188,7 +196,7 @@ export function HabitChecklist({
           onDragEnd={handleDragEnd}
         >
           <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
-            <div className="flex flex-col gap-1"><ListPresence>
+            <div className="@container flex flex-col gap-1"><ListPresence>
               {items.map((item, index) => (<ListMotionItem key={sortableIds[index]} layoutMotion={false}>
                 <Proposed
                   proposed={index >= items.length - proposedItemCount}
@@ -199,6 +207,8 @@ export function HabitChecklist({
                     id={sortableIds[index]!}
                     item={item}
                     index={index}
+                    isLast={index === items.length - 1}
+                    onMove={(to) => { if (to >= 0 && to < items.length) onItemsChange?.(arrayMove(items, index, to)) }}
                     onUpdateText={updateItemText}
                     onDuplicate={duplicateItem}
                     onRemove={removeItem}
@@ -236,12 +246,6 @@ export function HabitChecklist({
         )
       )}
 
-      {editable && !flow && items.length > 0 && (
-        <div className="flex justify-end">
-          <IconButton label={t('habits.form.clearChecklist')} onClick={clearAll}><Trash2 size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>
-        </div>
-      )}
-
       {editable && (
         <div className="flex flex-col gap-2">
           <ChecklistAddRow
@@ -250,7 +254,6 @@ export function HabitChecklist({
             onAdd={addItem}
             disabled={atItemLimit}
             flow={flow}
-            onClear={items.length > 0 ? clearAll : undefined}
           />
           {atItemLimit ? (
             <output className="text-xs text-[var(--fg-3)]">
@@ -259,6 +262,34 @@ export function HabitChecklist({
           ) : null}
         </div>
       )}
+
+      {editable ? (
+        <ConfirmSheet
+          open={confirmClearOpen}
+          title={t('habits.form.clearChecklistConfirmTitle')}
+          message={t('habits.form.clearChecklistConfirmMessage', { count: items.length })}
+          confirmLabel={t('common.clear')}
+          minimumActionHeight={TOUCH_TARGET_MIN}
+          destructive
+          onCancel={() => setConfirmClearOpen(false)}
+          onConfirm={clearAll}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function ChecklistHeader({ count, onClear }: Readonly<{ count: number; onClear: () => void }>) {
+  const t = useTranslations()
+  return (
+    <div data-checklist-header="" className="flex items-center justify-between gap-2" style={{ minHeight: TOUCH_TARGET_MIN }}>
+      <span
+        className="min-w-0 break-words text-xs text-[var(--fg-3)]"
+        style={{ fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums' }}
+      >
+        {t('habits.form.templateItemCount', { count })}
+      </span>
+      <IconButton label={t('habits.form.clearChecklist')} onClick={onClear}><Trash2 size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>
     </div>
   )
 }
@@ -267,6 +298,8 @@ function SortableChecklistItem({
   id,
   item,
   index,
+  isLast,
+  onMove,
   onUpdateText,
   onDuplicate,
   onRemove,
@@ -276,6 +309,8 @@ function SortableChecklistItem({
   id: string
   item: ChecklistItem
   index: number
+  isLast: boolean
+  onMove: (to: number) => void
   onUpdateText: (index: number, text: string) => void
   onDuplicate: (index: number) => void
   onRemove: (index: number) => void
@@ -283,6 +318,9 @@ function SortableChecklistItem({
   flow: boolean
 }>) {
   const t = useTranslations()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuId = useId()
+  const name = item.text.trim()
   const {
     attributes,
     listeners,
@@ -311,7 +349,7 @@ function SortableChecklistItem({
         {...attributes}
         {...listeners}
         aria-label={t('dragAndDrop.handle', { name: item.text })}
-        className="orbit-focus-inset checklist-drag-handle touch-target shrink-0 inline-flex items-center justify-center rounded-full cursor-grab active:cursor-grabbing text-[var(--fg-3)] enabled:hover:text-[var(--fg-2)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] transition-[color,background-color] duration-[var(--dur-hover-control)] ease-[var(--ease-standard)] touch-none"
+        className="orbit-focus-inset checklist-drag-handle touch-target shrink-0 hidden @[296px]:inline-flex items-center justify-center rounded-full cursor-grab active:cursor-grabbing text-[var(--fg-3)] enabled:hover:text-[var(--fg-2)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] transition-[color,background-color] duration-[var(--dur-hover-control)] ease-[var(--ease-standard)] touch-none"
         style={{ minWidth: TOUCH_TARGET_MIN, minHeight: TOUCH_TARGET_MIN }}
       >
         <GripHorizontal size={16} strokeWidth={2} aria-hidden="true" />
@@ -339,7 +377,7 @@ function SortableChecklistItem({
       <button
         type="button"
         aria-label={t('habits.form.duplicateChecklistItem')}
-        className="press-hit-layer touch-target shrink-0 inline-flex items-center justify-center rounded-full text-[var(--fg-3)] enabled:hover:text-[var(--fg-1)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96] sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 focus-visible:transition-none transition-[color,background-color,opacity,scale] [transition-duration:var(--dur-hover-control),var(--dur-hover-control),var(--dur-hover-control),var(--dur-press)] [transition-timing-function:var(--ease-standard),var(--ease-standard),var(--ease-standard),var(--ease-out)]"
+        className="press-hit-layer touch-target shrink-0 hidden @[296px]:inline-flex items-center justify-center rounded-full text-[var(--fg-3)] enabled:hover:text-[var(--fg-1)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96] sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 focus-visible:transition-none transition-[color,background-color,opacity,scale] [transition-duration:var(--dur-hover-control),var(--dur-hover-control),var(--dur-hover-control),var(--dur-press)] [transition-timing-function:var(--ease-standard),var(--ease-standard),var(--ease-standard),var(--ease-out)]"
         style={{ minWidth: TOUCH_TARGET_MIN, minHeight: TOUCH_TARGET_MIN }}
         disabled={duplicateDisabled}
         onClick={() => onDuplicate(index)}
@@ -350,12 +388,30 @@ function SortableChecklistItem({
       <button
         type="button"
         aria-label={t('habits.form.removeChecklistItem')}
-        className="press-hit-layer touch-target group/remove shrink-0 inline-flex items-center justify-center rounded-full text-[var(--fg-3)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96] sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 focus-visible:transition-none transition-[color,background-color,opacity,scale] [transition-duration:var(--dur-hover-control),var(--dur-hover-control),var(--dur-hover-control),var(--dur-press)] [transition-timing-function:var(--ease-standard),var(--ease-standard),var(--ease-standard),var(--ease-out)]"
+        className="press-hit-layer touch-target group/remove shrink-0 hidden @[296px]:inline-flex items-center justify-center rounded-full text-[var(--fg-3)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96] sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 focus-visible:transition-none transition-[color,background-color,opacity,scale] [transition-duration:var(--dur-hover-control),var(--dur-hover-control),var(--dur-hover-control),var(--dur-press)] [transition-timing-function:var(--ease-standard),var(--ease-standard),var(--ease-standard),var(--ease-out)]"
         style={{ minWidth: TOUCH_TARGET_MIN, minHeight: TOUCH_TARGET_MIN }}
         onClick={() => onRemove(index)}
       >
         <X size={16} strokeWidth={2} aria-hidden="true" className="transition-colors duration-[var(--dur-hover-control)] ease-[var(--ease-standard)] group-enabled/remove:group-hover/remove:text-[var(--status-bad)]" />
       </button>
+
+      <Menu.Root open={menuOpen} onOpenChange={setMenuOpen}>
+        <span className="contents @[296px]:hidden">
+          <Menu.Trigger asChild>
+            <IconButton label={t('habits.actions.more')} hasPopup="menu" expanded={menuOpen} controlsId={menuId}>
+              <MoreVertical size={20} strokeWidth={2} aria-hidden="true" />
+            </IconButton>
+          </Menu.Trigger>
+        </span>
+        <Menu.Content id={menuId} title={name || t('habits.form.checklistItemLabel', { n: index + 1 })} titleMode={name ? 'typed' : 'label'}
+          items={[
+            { id: 'up', label: t('habits.form.moveChecklistItemUp'), disabled: index === 0 },
+            { id: 'down', label: t('habits.form.moveChecklistItemDown'), disabled: isLast },
+            { id: 'duplicate', label: t('habits.form.duplicateChecklistItem'), disabled: duplicateDisabled },
+            { id: 'remove', label: t('habits.form.removeChecklistItem'), destructive: true },
+          ]}
+          onSelect={(action) => { if (action === 'up') onMove(index - 1); else if (action === 'down') onMove(index + 1); else if (action === 'duplicate') onDuplicate(index); else onRemove(index) }} />
+      </Menu.Root>
     </div>
   )
 }
@@ -397,19 +453,17 @@ function ChecklistAddRow({
   onAdd,
   disabled,
   flow,
-  onClear,
 }: Readonly<{
   value: string
   onChangeText: (text: string) => void
   onAdd: () => void
   disabled: boolean
   flow: boolean
-  onClear?: () => void
 }>) {
   const t = useTranslations()
-  if (flow) return <FlowAddRow value={value} onChangeText={onChangeText} onAdd={onAdd} disabled={disabled} onClear={onClear} />
+  if (flow) return <FlowAddRow value={value} onChangeText={onChangeText} onAdd={onAdd} disabled={disabled} />
   return (
-    <div className="flex items-center gap-2" style={{ minHeight: TOUCH_TARGET_MIN }}>
+    <div data-checklist-add-row="" className="flex items-center gap-2" style={{ minHeight: TOUCH_TARGET_MIN }}>
       <div className="min-w-0 flex-1">
         <Input
           label={t('habits.form.checklistPlaceholder')}
@@ -439,7 +493,7 @@ function ChecklistAddRow({
 
 const SQUARE_BUTTON = 'press-hit-layer flex size-14 shrink-0 items-center justify-center rounded-[16px] text-[var(--fg-1)] outline-0 shadow-[inset_0_0_0_1px_var(--border-control)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96] focus-visible:shadow-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--fg-1)] focus-visible:-outline-offset-2 disabled:opacity-40 transition-[background-color,scale] [transition-duration:var(--dur-hover-control),var(--dur-press)] [transition-timing-function:var(--ease-standard),var(--ease-out)]'
 
-function FlowAddRow({ value, onChangeText, onAdd, disabled, onClear }: Readonly<{ value: string; onChangeText: (text: string) => void; onAdd: () => void; disabled: boolean; onClear?: () => void }>) {
+function FlowAddRow({ value, onChangeText, onAdd, disabled }: Readonly<{ value: string; onChangeText: (text: string) => void; onAdd: () => void; disabled: boolean }>) {
   const t = useTranslations()
   return (
     <div data-checklist-add-row="" className="flex items-center gap-3">
@@ -460,7 +514,6 @@ function FlowAddRow({ value, onChangeText, onAdd, disabled, onClear }: Readonly<
       <button type="button" data-checklist-add-button="" aria-label={t('common.add')} className={SQUARE_BUTTON} disabled={disabled || !value.trim()} onClick={onAdd}>
         <Plus size={24} strokeWidth={2} aria-hidden="true" focusable="false" />
       </button>
-      {onClear ? <IconButton label={t('habits.form.clearChecklist')} onClick={onClear}><Trash2 size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton> : null}
     </div>
   )
 }

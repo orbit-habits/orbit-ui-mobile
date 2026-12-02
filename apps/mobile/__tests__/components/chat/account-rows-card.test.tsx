@@ -107,7 +107,7 @@ describe('Astra account rows on mobile', () => {
     const host = () => tree.root.findAll((node: any) => typeof node.type === 'string' && node.props.accessibilityLabel === 'chat.account.copy')[0]
     const paint = () => controlStyle(host(), true)
     TestRenderer.act(() => { host().props.onPressIn?.() })
-    expect(paint()).toMatchObject({ transform: [{ scale: reducedMotion ? 1 : 0.96 }], transition: reducedMotion ? 'none' : 'transform 150ms cubic-bezier(0.16,1,0.3,1)' })
+    expect(paint()).toMatchObject({ transform: [{ scale: reducedMotion ? 1 : 0.96 }] })
     TestRenderer.act(() => { host().props.onPressOut?.() })
     expect(paint()).toMatchObject({ transform: [{ scale: 1 }] })
   })

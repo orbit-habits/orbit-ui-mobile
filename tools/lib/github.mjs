@@ -4,17 +4,19 @@ import { existsSync, readFileSync } from "node:fs"
 
 import { runBounded } from "./bounded-process.mjs"
 import { readDriveConfig } from "./config.mjs"
+import { LOCK_REVIEW_KIND, parseGateReviewComment, parseLockReviewComment } from "./driver-review.mjs"
 import { escapeRegex } from "./escape-regex.mjs"
 import { repositorySlug } from "./github-auth.mjs"
 import { readRequiredChecksAt } from "./github-read.mjs"
+import { DESIGN_LABEL, GATE_LABEL, lockKindOf, lockedPathsOf } from "./locks.mjs"
 import { ownerParts, partOf, partProblem } from "./order.mjs"
 
 const COMMAND_TIMEOUT_MS = 30000
+const PULLFROG_WEEK_TIMEOUT_MS = 120000
 const COMMAND_MAX_BUFFER = 32 * 1024 * 1024
 const PASSING_CONCLUSIONS = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"])
-const PULLFROG_APPROVAL = { context: "pullfrog-approval", appId: 1768019 }
-/** The merge bar failure that only a Pullfrog pass at the head clears: the required check exists only on a commit that Pullfrog reviewed. */
-export const APPROVAL_CHECK_MISSING = `required-check-missing:${PULLFROG_APPROVAL.context}`
+/** The GitHub App of Pullfrog. Its review state already gives the verdict of each check run that it posts, so a red one is not a CI failure. */
+export const PULLFROG_APP_ID = 1768019
 /** A state query with every open pull request of a large repository ends in HTTP 502 or 504 at GitHub, so each query holds this many at most. */
 const PULLS_PER_STATE_QUERY = 8
 const WHOLE_DIFF_FILES = 30
@@ -40,20 +42,45 @@ const LINTABLE_PATH = /\.(?:ts|tsx|js|jsx|mjs|cjs)$/
 const LINT_CHECK_BY_REPOSITORY = { ui: "Checks" }
 /** The name of the lint check of a repository, or null when the repository has none. */
 export const lintCheckOf = (repositoryKey) => LINT_CHECK_BY_REPOSITORY[repositoryKey] ?? null
-/** The merge bar failures that no worker order clears, so the driver hands them to the owner. */
+/** Only the `ui` repository holds the design-system and gate paths of `locks.mjs`. */
+const PATH_LOCK_BY_REPOSITORY = { ui: true }
+/** True when the path lock applies to the pull requests of a repository. */
+export const pathLockOf = (repositoryKey) => PATH_LOCK_BY_REPOSITORY[repositoryKey] ?? false
+/**
+ * The merge bar failures that no worker order clears, so the driver hands them to the owner. `closing-keyword` is a closing line in a commit
+ * message: only a rewrite of the branch history removes it, and a worker never force-pushes.
+ */
 export const OWNER_BAR_FAILURES = new Set(["diff-unknown", "lint-missing", "closing-keyword"])
+/** The merge bar failure that a worker order clears: a closing line in the pull request body, which `gh pr edit --body-file` rewrites. */
+export const BODY_KEYWORD_FAILURE = "closing-keyword-body"
 /** The merge bar failures of the permanent fix of a Bug ticket. No worker order clears them, so the driver hands them to the owner with the paths. */
 export const OWNER_FIX_FAILURES = new Set(["permanent-fix-missing", "permanent-fix-unchanged"])
 /** The line of a pull request body when no part of the ticket stays open. */
 export const REMAINING_NONE = /^Remaining: none\s*$/m
 
 const BUG_LABEL = "Bug"
-/** The labels of the owner that unlock a locked path or a feature flag. A ticket that the driver filed never carries one. */
-const LOCK_LABELS = ["design-system", "gate", "flag:approved"]
+/** The labels of the owner that unlock a locked path, a feature flag or first priority. A ticket that the driver filed never carries one. */
+const LOCK_LABELS = ["design-system", "gate", "flag:approved", "priority:first"]
+/** The owner label that puts a ticket ahead of every other ticket, including other launch tickets. */
+export const PRIORITY_LABEL = "priority:first"
+/** The label that puts a ticket in the launch pack. The launch waits on every open ticket that holds it. */
+export const LAUNCH_LABEL = "launch"
+
+/** Why `labels` may not hold `priority:first`, or null. Only the owner sets first priority. */
+export const priorityLabelProblem = (labels) =>
+  labels.includes(PRIORITY_LABEL) ? `The \`${PRIORITY_LABEL}\` label is an owner label: only the owner sets first priority` : null
+
+/**
+ * Why `labels` may not hold the `launch` label, or null. The driver and the ticket tools add it only for a ticket that stops a
+ * person from using the app, and the caller says so with `stopsUse: true`. The owner sets the label of the other tickets by hand.
+ */
+export const launchLabelProblem = (labels, stopsUse) =>
+  labels.includes(LAUNCH_LABEL) && stopsUse !== true ? `The \`${LAUNCH_LABEL}\` label needs stopsUse: only a ticket that stops a person from using the app joins the launch pack` : null
+
 /** A driver notice is an issue and not a ticket: no check applies to it. */
 const NOTICE_LABEL = "notice"
 
-const PULL_FIELDS = `number state isDraft createdAt headRefName headRefOid baseRefName baseRefOid mergeStateStatus body changedFiles
+const PULL_FIELDS = `number state isDraft isCrossRepository createdAt headRefName headRefOid baseRefName baseRefOid mergeStateStatus body changedFiles
   author { login }
   labels(first: 50) { nodes { name } }
   mergeCommit { oid }
@@ -125,10 +152,10 @@ const ADD_ITEM_MUTATION = `mutation DriveAddItem($project: ID!, $content: ID!) {
   addProjectV2ItemById(input: { projectId: $project, contentId: $content }) { item { id } }
 }`
 
-const defaultRun = async (args, { input } = {}) => {
-  const result = await runBounded(process.env.GH_BIN || "gh", args, { env: process.env, timeoutMs: COMMAND_TIMEOUT_MS, maxBuffer: COMMAND_MAX_BUFFER, input })
+const defaultRun = async (args, { input, timeoutMs = COMMAND_TIMEOUT_MS } = {}) => {
+  const result = await runBounded(process.env.GH_BIN || "gh", args, { env: process.env, timeoutMs, maxBuffer: COMMAND_MAX_BUFFER, input })
   const command = `gh ${args.join(" ")}`
-  if (result.timedOut) throw new Error(`${command} timed out after ${COMMAND_TIMEOUT_MS}ms`)
+  if (result.timedOut) throw new Error(`${command} timed out after ${timeoutMs}ms`)
   if (result.overflowed) throw new Error(`${command} exceeded ${COMMAND_MAX_BUFFER} bytes of output`)
   if (result.error || result.status !== 0) throw new Error(`${command} failed: ${(result.stderr || result.stdout || result.error?.message || `exit ${result.status}`).trim()}`)
   return result.stdout
@@ -141,6 +168,9 @@ const bind = ({ run = defaultRun, config = (loadedConfig ??= readDriveConfig()) 
   config,
   slugOf: (key) => (key === "tickets" ? config.tickets.repository : repositorySlug(config.repos[key])),
 })
+
+/** The `owner/repository` slug of the code repository `key` (`ui`, `api` or `landing`), read from the git remote of its checkout. */
+export const repositorySlugOf = (key, seams = {}) => bind(seams).slugOf(key)
 
 const parseJson = (command, text) => {
   try {
@@ -196,13 +226,16 @@ export const bodyFindings = (body) => {
 }
 
 /**
- * True when the text holds GitHub's closing grammar for a ticket of the ticket repository: a close, fix or resolve word in any
- * case, an optional colon, white space, then `<repository>#N` or the issue URL, with nothing between. `Tracks <repository>#N` is no match.
+ * The closing lines of a text for a ticket of the ticket repository: a close, fix or resolve word in any case, an optional colon,
+ * white space, then `<repository>#N` or the issue URL, with nothing between. `Tracks <repository>#N` is no match.
  */
-export const closesTicket = (text, ticketRepository) => {
+export const closingLines = (text, ticketRepository) => {
   const repository = escapeRegex(ticketRepository)
-  return new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+(?:${repository}#\\d+|https://github\\.com/${repository}/issues/\\d+)`, "i").test(text)
+  return [...String(text ?? "").matchAll(new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+(?:${repository}#\\d+|https://github\\.com/${repository}/issues/\\d+)`, "gi"))].map((match) => match[0])
 }
+
+/** True when the text holds GitHub's closing grammar for a ticket of the ticket repository. */
+export const closesTicket = (text, ticketRepository) => closingLines(text, ticketRepository).length > 0
 
 /** The trimmed text under the exact line `## <heading>` of each review, up to the next `## ` line. A review with no such section or an empty one adds nothing. */
 export const reviewSection = (reviews, heading) => reviews.flatMap((review) => {
@@ -244,8 +277,14 @@ const TEST_FILE = /(?:^|\/)__tests__\/.+\.[cm]?[jt]sx?$|\.(?:test|spec)\.[cm]?[j
 
 const NO_CLASS_LINE = "A Bug ticket needs a `Class: <name>` line."
 const NO_FIX_SECTION = "A Bug ticket needs a `## Permanent fix` section."
-/** The two refusals of `checkTicket` that a build clears by itself: the driver starts it, and its order writes both first. */
-export const FIRST_STEP_PROBLEMS = Object.freeze([NO_CLASS_LINE, NO_FIX_SECTION])
+const NO_BEST_APPROACH = "A ticket needs a `## Best approach` section."
+const NO_PRECEDENT = "The `## Best approach` section needs a `Precedent:` line."
+const NO_PRECEDENT_LINK = "Each `Precedent:` line needs an `https://` link to a primary source, or `none: <the searches that found no product>`."
+const NO_MEASURE = "The `## Best approach` section needs a `Measure:` line: what is measured, the target value and where, or `Measure: none: <reason>`."
+const NO_EVERY_PLACE = "A ticket needs a `## Every place` section."
+const NO_SEARCH = "The `## Every place` section needs a `Search:` line with the search command."
+/** The refusals of `checkTicket` that a build clears by itself: the driver starts it, and its order writes the missing lines first. */
+export const FIRST_STEP_PROBLEMS = Object.freeze([NO_CLASS_LINE, NO_FIX_SECTION, NO_BEST_APPROACH, NO_PRECEDENT, NO_PRECEDENT_LINK, NO_MEASURE, NO_EVERY_PLACE, NO_SEARCH])
 
 const lf = (text) => String(text ?? "").replace(/\r\n/g, "\n")
 /** The value of the `Class:` line of a ticket body, or null. */
@@ -256,15 +295,84 @@ const pathsIn = (text) => [...new Set(text.split(/[\s`,;"'<>]+/)
   .map((word) => word.replace(/^[([]+/, "").replace(/(?::\d+)*[).:]*$/, "").replace(/^\.\//, ""))
   .filter((word) => word.includes("/") && !/^[a-z]+:\/\//.test(word) && !word.startsWith("/")))]
 
-/** The `## Permanent fix` section of a ticket body as `{ none, paths }`, or null when the body has none. `none` is true for `none: <reason>`, and then `paths` is empty, because the reason is prose and names no code. */
-export const permanentFixOf = (body) => {
+/** The text of the section that starts at the line `heading` (for example `## Permanent fix`) and ends at the next `## ` line, trimmed, or null when the body has no such line. */
+export const sectionOf = (body, heading) => {
   const lines = lf(body).split("\n")
-  const start = lines.findIndex((line) => line.trimEnd() === "## Permanent fix")
+  const start = lines.findIndex((line) => line.trimEnd() === heading)
   if (start < 0) return null
   const end = lines.findIndex((line, index) => index > start && line.startsWith("## "))
-  const text = lines.slice(start + 1, end < 0 ? undefined : end).join("\n").trim()
+  return lines.slice(start + 1, end < 0 ? undefined : end).join("\n").trim()
+}
+
+/** The `## Permanent fix` section of a ticket body as `{ none, paths }`, or null when the body has none. `none` is true for `none: <reason>`, and then `paths` is empty, because the reason is prose and names no code. */
+export const permanentFixOf = (body) => {
+  const text = sectionOf(body, "## Permanent fix")
+  if (text === null) return null
   const none = /^none:[ \t]*\S/.test(text)
   return { none, paths: none ? [] : pathsIn(text) }
+}
+
+/**
+ * The ticket body with `paths` added as list items at the end of its `## Permanent fix` section, each with `note`. A path that the section names stays as it is.
+ * Returns null when the body has no such section, or when the section reads `none: <reason>`, because a reason names no code to extend.
+ */
+export const withPermanentFixPaths = (body, paths, note) => {
+  const fix = permanentFixOf(body)
+  if (fix === null || fix.none) return null
+  const fresh = paths.filter((path) => !fix.paths.some((own) => samePath(own, path)))
+  if (fresh.length === 0) return lf(body)
+  const lines = lf(body).split("\n")
+  const start = lines.findIndex((line) => line.trimEnd() === "## Permanent fix")
+  const next = lines.findIndex((line, index) => index > start && line.startsWith("## "))
+  const end = next < 0 ? lines.length : next
+  let last = end - 1
+  while (last > start && lines[last].trim() === "") last -= 1
+  lines.splice(last + 1, 0, ...fresh.map((path) => `- \`${path}\` (${note})`))
+  return lines.join("\n")
+}
+
+/** The kinds of locked path that a `## Permanent fix` names (`lockKindOf` of each named path). */
+export const permanentFixKinds = (body) => [...new Set((permanentFixOf(body)?.paths ?? []).map(lockKindOf))].sort()
+
+/** The value of each line of a section text that starts with `label:`, with an optional list mark before it. */
+const labelled = (text, label) => text.split("\n").map((line) => new RegExp(`^(?:[-*][ \\t]+)?${label}:[ \\t]*(\\S.*?)[ \\t]*$`).exec(line.trim())?.[1]).filter((value) => value !== undefined)
+const NONE_WITH_REASON = /^none:[ \t]*\S/i
+const HTTPS_LINK = /https:\/\/[^\s)>\]`"']+/
+
+/** One `Precedent:` value as `{ none, link, text }`. `none` is true for `none: <searches>`. `link` is the first `https://` link without its end mark, or null. A precedent is valid with a link or with `none`. */
+const precedentOf = (text) => ({ none: NONE_WITH_REASON.test(text), link: HTTPS_LINK.exec(text)?.[0].replace(/[.,;:]+$/, "") ?? null, text })
+
+/**
+ * The `Measure:` line inside the `## Best approach` section of a ticket body: `{ real: true, text }` for a measure,
+ * `{ real: false, reason }` for `none: <reason>`, or null when the section or the line is missing, or when the value is `none` with no reason.
+ */
+export const measureOf = (body) => {
+  const section = sectionOf(body, "## Best approach")
+  const text = section === null ? undefined : labelled(section, "Measure")[0]
+  if (text === undefined || /^none:?$/i.test(text)) return null
+  return NONE_WITH_REASON.test(text) ? { real: false, reason: text.replace(/^none:[ \t]*/i, "") } : { real: true, text }
+}
+
+/** The `## Best approach` section of a ticket body as `{ precedents, measure, rejected }`, or null when the body has none. `measure` is what `measureOf` returns. `rejected` lists the text of each `Rejected:` line. */
+export const bestApproachOf = (body) => {
+  const section = sectionOf(body, "## Best approach")
+  if (section === null) return null
+  return { precedents: labelled(section, "Precedent").map(precedentOf), measure: measureOf(body), rejected: labelled(section, "Rejected") }
+}
+
+/** The path in the text of one hit: the first word that has a slash or a file extension, without its backticks, its line number and its end mark, or null. */
+const hitPath = (text) => text.split(/[\s`,;()]+/)
+  .map((word) => word.replace(/(?::\d+)*[.:]*$/, ""))
+  .find((word) => word !== "" && !/^[a-z]+:\/\//.test(word) && (word.includes("/") || /^[\w-]+(?:\.[\w-]+)*\.[A-Za-z][A-Za-z0-9]{1,5}$/.test(word))) ?? null
+
+/** The `## Every place` section of a ticket body as `{ search, hits }`, or null when the body has none. `search` is the value of the `Search:` line without its backticks, or null. Each hit is `{ path, text }` for one list item, and `path` is null when the item names no path. */
+export const everyPlaceOf = (body) => {
+  const section = sectionOf(body, "## Every place")
+  if (section === null) return null
+  const search = labelled(section, "Search")[0]?.replace(/^`([^`]+)`$/, "$1") ?? null
+  const hits = section.split("\n").map((line) => /^[ \t]*(?:[-*]|\d+\.)[ \t]+(\S.*?)[ \t]*$/.exec(line)?.[1])
+    .filter((text) => text !== undefined && !/^Search:/.test(text)).map((text) => ({ path: hitPath(text), text }))
+  return { search, hits }
 }
 
 /** The files that `lint-changed.mjs` lists as primitives, or null while the file is absent or lists none. */
@@ -275,6 +383,8 @@ const primitiveList = () => {
 }
 
 const samePath = (first, second) => first === second || (first.endsWith("/") && second.startsWith(first)) || (second.endsWith("/") && first.startsWith(second))
+
+const isPrimitive = (path, primitives) => (primitives === null ? DEFAULT_PRIMITIVE.test(path) : primitives.some((entry) => samePath(entry, path)))
 
 /**
  * The only ticket check. It returns the reasons that the ticket is refused, and an empty list when the ticket is sound.
@@ -302,7 +412,17 @@ export const checkTicket = (ticket, board = [], { primitives = primitiveList() }
     if (name === null) problems.push(NO_CLASS_LINE)
     if (fix === null) problems.push(NO_FIX_SECTION)
   }
-  const holdsClass = (path) => path.startsWith("eslint-rules/") || TEST_FILE.test(path) || (primitives === null ? DEFAULT_PRIMITIVE.test(path) : primitives.some((entry) => samePath(entry, path)))
+  const best = bestApproachOf(ticket.body)
+  if (best === null) problems.push(NO_BEST_APPROACH)
+  else {
+    if (best.precedents.length === 0) problems.push(NO_PRECEDENT)
+    else if (best.precedents.some((entry) => !entry.none && entry.link === null)) problems.push(NO_PRECEDENT_LINK)
+    if (best.measure === null) problems.push(NO_MEASURE)
+  }
+  const place = everyPlaceOf(ticket.body)
+  if (place === null) problems.push(NO_EVERY_PLACE)
+  else if (place.search === null) problems.push(NO_SEARCH)
+  const holdsClass = (path) => path.startsWith("eslint-rules/") || TEST_FILE.test(path) || isPrimitive(path, primitives)
   if (fix !== null && !fix.none && !fix.paths.some(holdsClass)) {
     problems.push("The `## Permanent fix` section names no path under `eslint-rules/`, no primitive file and no test file. Name the code that holds the class, or write `none: <reason>`.")
   }
@@ -335,6 +455,7 @@ const normalizePull = (raw, ticketRepository) => {
     number: raw.number,
     state: raw.state,
     draft: raw.isDraft,
+    crossRepository: Boolean(raw.isCrossRepository),
     createdAt: raw.createdAt ?? null,
     author: botLogin(raw.author),
     labels: labelNames(raw.labels),
@@ -563,10 +684,8 @@ const reportsCheck = (newest, need) => newest.some((check) => check.name === nee
 const checkFailures = (pull) => {
   if (!pull.checksComplete) return ["checks-incomplete"]
   const newest = newestChecks(pull.checks)
-  const needed = requiredOf(pull)
-  const required = [...needed, ...(needed.some((check) => check.context === PULLFROG_APPROVAL.context && check.appId === PULLFROG_APPROVAL.appId) ? [] : [PULLFROG_APPROVAL])]
-  const missing = required.filter((need) => !reportsCheck(newest, need))
-  return [...missing.map((need) => `required-check-missing:${need.context}`), ...newest.filter((check) => !check.passed).map((check) => `check-not-green:${check.name}`)]
+  const missing = requiredOf(pull).filter((need) => !reportsCheck(newest, need))
+  return [...missing.map((need) => `required-check-missing:${need.context}`), ...newest.filter((check) => !check.passed && check.appId !== PULLFROG_APP_ID).map((check) => `check-not-green:${check.name}`)]
 }
 
 /** True when GitHub can block the merge for a check that this pull request removes: the protection requires it and the head never reports it. The driver removes it from the protection before the merge. */
@@ -658,18 +777,17 @@ const isUnfinished = (node) => (node.__typename === "CheckRun" ? node.status !==
 
 /**
  * True while the head can still get its lint check: a check has no result, or a required check other than the lint check did
- * not report. GitHub creates the check run of a job only after the jobs that it needs end. The Pullfrog check reports only on
- * request, so its absence is no sign of a check to come.
+ * not report. GitHub creates the check run of a job only after the jobs that it needs end.
  */
 const awaitsChecks = (pull, lintCheck) => {
   const newest = newestChecks(pull.checks)
   return newest.some((check) => isUnfinished(check.node)) ||
-    requiredOf(pull).some((need) => need.context !== lintCheck && need.context !== PULLFROG_APPROVAL.context && !reportsCheck(newest, need))
+    requiredOf(pull).some((need) => need.context !== lintCheck && !reportsCheck(newest, need))
 }
 
 /**
  * The failures that the git diff of the pull request settles: a diff the driver did not read, a lintable path with no green Lint,
- * and a closing line for a ticket in the body or a commit message. Only the driver closes a ticket. `lint-missing` is a final
+ * and a closing line for a ticket in a commit message (`closing-keyword`) or in the body (`closing-keyword-body`). Only the driver closes a ticket. `lint-missing` is a final
  * result: a Lint that runs or can still come, and a check list that ends early, already fail the bar, so they add none.
  */
 const diffFailures = (pull, context) => {
@@ -681,7 +799,8 @@ const diffFailures = (pull, context) => {
     const green = lint !== null && (lint.node.__typename === "CheckRun" ? lint.node.status === "COMPLETED" && lint.node.conclusion === "SUCCESS" : lint.node.state === "SUCCESS")
     if (!green && !running) failed.push("lint-missing")
   }
-  if ([pull.body, ...pull.commitMessages].some((text) => closesTicket(text, pull.ticketRepository))) failed.push("closing-keyword")
+  if (pull.commitMessages.some((text) => closesTicket(text, pull.ticketRepository))) failed.push("closing-keyword")
+  if (closesTicket(pull.body, pull.ticketRepository)) failed.push(BODY_KEYWORD_FAILURE)
   return failed
 }
 
@@ -697,6 +816,62 @@ const fixFailures = (pull, fix) => {
   if (!fix || !REMAINING_NONE.test(pull.body ?? "") || fix.section === "none") return []
   if (fix.section === "missing" || fix.paths.length === 0) return ["permanent-fix-missing"]
   return fix.changedOnMain || (Array.isArray(pull.files) && touchesPath(pull.files, fix.paths)) ? [] : ["permanent-fix-unchanged"]
+}
+
+/** The locked paths that a Bug ticket with the `design-system` label may change besides the paths of its permanent fix: the lint of the changed files and its test, for a fix that names a rule or a primitive. */
+const CLASS_LINT_PATHS = ["tools/lint-changed.mjs", "tools/__tests__/lint-changed.mjs", "tools/__tests__/lint-changed.test.mjs"]
+
+/** The `gate-review` records posted on `pull` by the owner of `pull.ticketRepository`, oldest first. */
+export const ownerGateReviewsOf = (pull) => {
+  const owner = typeof pull.ticketRepository === "string" && pull.ticketRepository.includes("/") ? pull.ticketRepository.split("/")[0] : null
+  if (!owner) return []
+  return (pull.comments ?? [])
+    .filter((entry) => entry.kind === "gate-review" && entry.author === owner)
+    .map((entry) => parseGateReviewComment(MARKER.test(entry.body ?? "") ? entry.body.split("\n").slice(1).join("\n") : entry.body))
+    .filter((entry) => entry !== null)
+}
+
+/** The `lock-review` records posted on `pull` by the owner of `pull.ticketRepository` that cover `pull.headSha` (or an earlier commit with the same own diff), oldest first. */
+export const ownerLockReviewsOf = (pull) => {
+  const owner = typeof pull.ticketRepository === "string" && pull.ticketRepository.includes("/") ? pull.ticketRepository.split("/")[0] : null
+  if (!owner) return []
+  return (pull.comments ?? [])
+    .filter((entry) => entry.kind === LOCK_REVIEW_KIND && entry.author === owner)
+    .map((entry) => parseLockReviewComment(MARKER.test(entry.body ?? "") ? entry.body.split("\n").slice(1).join("\n") : entry.body))
+    .filter((entry) => entry !== null && (entry.head === pull.headSha || (pull.sameDiffAs ?? []).includes(entry.head)))
+}
+
+/**
+ * True when a pull request carries a valid `gate` seal at its head: `ticketLabels` holds `gate`, or `pull.labels` holds `gate` and
+ * the newest owner-authored `gate-review` comment passed at `pull.headSha` (or an earlier commit in `pull.sameDiffAs`). Pushing a
+ * new diff after a passing review invalidates the seal until a fresh review passes.
+ */
+export const gateSealHolds = (pull, ticketLabels = []) => {
+  const records = ownerGateReviewsOf(pull)
+  const latest = records.at(-1) ?? null
+  if (latest !== null && latest.verdict !== "pass" && (latest.head === pull.headSha || (pull.sameDiffAs ?? []).includes(latest.head))) return false
+  if (ticketLabels.includes(GATE_LABEL)) return true
+  if (!(pull.labels ?? []).includes(GATE_LABEL)) return false
+  return latest !== null && latest.verdict === "pass" && (latest.head === pull.headSha || (pull.sameDiffAs ?? []).includes(latest.head))
+}
+
+/**
+ * The locked paths of a pull request that its ticket or seal does not open, as `[{ failure, label, paths }]`. `pull.files` is the list of `git diff --name-only --no-renames`.
+ * A label that lacks its seal gives `lock:<label>`: `design-system` reads `ticketLabels` only, while `gate` reads `gateSealHolds`. On a Bug ticket the `design-system` label
+ * opens only the locked paths that `fixPaths` (the paths of its `## Permanent fix`) names, plus the lint of the changed files and its test when `fixPaths` names a rule or a
+ * primitive. Any other locked path gives `lock-unnamed:design-system`. `pathLock` comes from `pathLockOf` and defaults to true so a call with no repository fails closed.
+ */
+export const lockReport = (pull, { pathLock = true, ticketLabels = [], lock = {}, fixPaths = [], primitives = primitiveList() } = {}) => {
+  if (!pathLock || !Array.isArray(pull.files)) return []
+  const bug = ticketLabels.includes(BUG_LABEL)
+  const names = (path) => fixPaths.some((own) => samePath(own, path))
+  const opensLint = fixPaths.some((path) => path.startsWith("eslint-rules/") || isPrimitive(path, primitives))
+  return Object.entries(lockedPathsOf(pull.files, lock)).flatMap(([label, paths]) => {
+    const sealed = label === GATE_LABEL ? gateSealHolds(pull, ticketLabels) : ticketLabels.includes(label)
+    if (!sealed) return [{ failure: `lock:${label}`, label, paths }]
+    const unnamed = label === DESIGN_LABEL && bug ? paths.filter((path) => !names(path) && !(opensLint && CLASS_LINT_PATHS.includes(path))) : []
+    return unnamed.length === 0 ? [] : [{ failure: `lock-unnamed:${label}`, label, paths: unnamed }]
+  })
 }
 
 /**
@@ -719,6 +894,7 @@ export const mergeBar = (pull, context = {}) => {
   failed.push(...checkFailures(pull))
   failed.push(...diffFailures(pull, context))
   failed.push(...fixFailures(pull, context.permanentFix))
+  failed.push(...lockReport(pull, context).map((entry) => entry.failure))
   const review = newestReview(pull)
   if (review === null || (review.commit !== pull.headSha && carriedApproval(pull) === null) || review.state !== "APPROVED") failed.push("review-not-approved-at-head")
   if (needsWholeDiff(pull, context) && !wholeDiffApproved(pull, context)) failed.push("whole-diff-review-missing")
@@ -734,11 +910,10 @@ export const mergeBar = (pull, context = {}) => {
 
 /**
  * The failing checks of a pull request, from the same newest run of each check that the merge bar reads. A check run of
- * GitHub Actions is one job, so its id names the job inside the run of its details URL. The Pullfrog approval check is
- * never one: it fails when a review withholds the approval, so the review state owns it.
+ * GitHub Actions is one job, so its id names the job inside the run of its details URL.
  */
 export const failedChecks = (pull) => newestChecks(pull.checks)
-  .filter((check) => !(check.name === PULLFROG_APPROVAL.context && check.appId === PULLFROG_APPROVAL.appId))
+  .filter((check) => check.appId !== PULLFROG_APP_ID)
   .map((check) => check.node)
   .filter((node) => node.__typename === "CheckRun" && node.status === "COMPLETED" && !PASSING_CONCLUSIONS.has(node.conclusion))
   .map((node) => ({ name: node.name, conclusion: node.conclusion, jobId: node.databaseId, runId: /\/actions\/runs\/(\d+)/.exec(node.detailsUrl ?? "")?.[1] ?? null }))
@@ -781,6 +956,50 @@ export const pullfrogRuns = async (repositoryKey, seams = {}) => {
 export const runsNaming = (runs, prNumber) => {
   const mention = new RegExp(`#${prNumber}(?!\\d)`)
   return runs.filter((run) => mention.test(run.displayTitle))
+}
+
+const DAY_MS = 86400000
+/** GitHub returns at most 1,000 items for a search-backed list (`gh pr list --search` and `gh run list --created`). */
+const GITHUB_SEARCH_LIMIT = 1000
+/** Inclusive UTC days in one `gh run list --created` window, sized so peak daily run volume stays well below 1,000. */
+const PULLFROG_RUN_WINDOW_DAYS = 3
+
+const isoDate = (ms) => new Date(ms).toISOString().slice(0, 10)
+const utcDayStart = (ms) => Date.parse(`${isoDate(ms)}T00:00:00Z`)
+
+/**
+ * The Pullfrog cost of the pull requests of a repository that merged since `sinceIso`: their count and the runner minutes of the
+ * `pullfrog.yml` runs that name them. A run's minutes are `updatedAt` minus `startedAt`.
+ */
+export const pullfrogWeek = async (repositoryKey, sinceIso, seams = {}) => {
+  const api = bind(seams)
+  const slug = api.slugOf(repositoryKey)
+  const sinceMs = Date.parse(sinceIso)
+  const sinceDate = isoDate(sinceMs)
+  const merged = parseJson("gh pr list", await api.run(["pr", "list", "--repo", slug, "--state", "merged", "--search", `merged:>=${sinceDate}`, "--json", "number,createdAt,mergedAt", "--limit", String(GITHUB_SEARCH_LIMIT)], { timeoutMs: PULLFROG_WEEK_TIMEOUT_MS }))
+  if (merged.length >= GITHUB_SEARCH_LIMIT) throw new Error(`gh pr list for ${slug} (merged:>=${sinceDate}) reached GitHub's 1,000-result search cap`)
+  const pulls = merged.filter((pull) => Date.parse(pull.mergedAt) >= sinceMs)
+  if (pulls.length === 0) return { pulls: 0, minutes: 0 }
+  const created = pulls.map((pull) => Date.parse(pull.createdAt))
+  const toDayMs = utcDayStart(Math.max(...pulls.map((pull) => Date.parse(pull.mergedAt)), sinceMs))
+  const fromDayMs = utcDayStart(created.every(Number.isFinite) ? Math.min(...created, toDayMs) : Math.min(...created.filter(Number.isFinite), sinceMs, toDayMs))
+  const runsById = new Map()
+  for (let startMs = fromDayMs; startMs <= toDayMs; startMs += PULLFROG_RUN_WINDOW_DAYS * DAY_MS) {
+    const range = `${isoDate(startMs)}..${isoDate(Math.min(startMs + (PULLFROG_RUN_WINDOW_DAYS - 1) * DAY_MS, toDayMs))}`
+    const batch = parseJson("gh run list", await api.run(["run", "list", "--repo", slug, "--workflow", "pullfrog.yml", "--created", range, "--json", "databaseId,createdAt,startedAt,updatedAt,displayTitle", "--limit", String(GITHUB_SEARCH_LIMIT)], { timeoutMs: PULLFROG_WEEK_TIMEOUT_MS }))
+    if (batch.length >= GITHUB_SEARCH_LIMIT) throw new Error(`gh run list for ${slug} (${range}) reached GitHub's 1,000-run search cap`)
+    for (const run of batch) runsById.set(run.databaseId, run)
+  }
+  const runs = [...runsById.values()]
+  let minutes = 0
+  for (const pull of pulls) {
+    for (const run of runsNaming(runs, pull.number)) {
+      const started = Date.parse(run.startedAt)
+      const span = Date.parse(run.updatedAt) - started
+      if (Number.isFinite(started) && started > 0 && Number.isFinite(span) && span >= 0) minutes += span / 60000
+    }
+  }
+  return { pulls: pulls.length, minutes }
 }
 
 /** The newest deployment of an environment and task whose latest status is `success`, or null. */
@@ -907,8 +1126,10 @@ const listLabels = async (api, repositoryKey) => {
 }
 
 /** Adds and removes labels on a pull request or a ticket; an unknown label is refused before any change. */
-export const editLabels = async (repositoryKey, number, { add = [], remove = [] } = {}, seams = {}) => {
+export const editLabels = async (repositoryKey, number, { add = [], remove = [], stopsUse = false } = {}, seams = {}) => {
   const api = bind(seams)
+  const labelProblem = repositoryKey === "tickets" ? priorityLabelProblem(add) ?? launchLabelProblem(add, stopsUse) : null
+  if (labelProblem !== null) throw new Error(labelProblem)
   const wanted = [...new Set([...add, ...remove])]
   if (wanted.length === 0) throw new Error("editLabels needs at least one label to add or remove")
   const available = await listLabels(api, repositoryKey)
@@ -966,13 +1187,15 @@ export const closeTicket = async (number, seams = {}) => {
  * Creates a ticket, adds its Projects card, sets its Status and writes its blockedBy links. GitHub CLI prints exactly
  * the created issue URL on stdout after a successful create (pkg/cmd/issue/create/create.go, `fmt.Fprintln(opts.IO.Out, newIssue.URL)`).
  */
-export const createTicket = async ({ title, body, labels, milestone = null, status = "Todo", blockedBy = [] }, seams = {}) => {
+export const createTicket = async ({ title, body, labels, milestone = null, status = "Todo", blockedBy = [], stopsUse = false }, seams = {}) => {
   const api = bind(seams)
   const { tickets } = api.config
   if (milestone !== null) throw new Error("The driver adapter does not set milestones")
   nonEmpty(title, "Ticket title")
   nonEmpty(body, "Ticket body")
   if (!Array.isArray(labels) || labels.length === 0) throw new Error("Ticket labels must be a non-empty array")
+  const labelProblem = priorityLabelProblem(labels) ?? launchLabelProblem(labels, stopsUse)
+  if (labelProblem !== null) throw new Error(labelProblem)
   if (status === "Done" || tickets.statusOptions[status] === undefined) throw new Error(`A new ticket cannot start at ${JSON.stringify(status)}`)
   const available = await listLabels(api, "tickets")
   const missing = [...new Set(labels)].filter((label) => !available.includes(label))

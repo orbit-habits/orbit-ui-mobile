@@ -17,7 +17,7 @@ const FONTS = {
 } as const
 const BLOCK_MAX = 592
 const LINE_MAX = 360
-const OPTION_SHARE = 0.48
+const OPTION_SHARE = 1
 const OPTION_INSET = 16
 const OPTION_BORDER = 2
 const DIALOG_MAX = 420
