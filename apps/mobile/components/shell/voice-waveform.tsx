@@ -5,7 +5,6 @@ import { nextVoiceBars, subscribeComposerVoiceLevel, voiceBarCount, voiceBarScal
 import { mobileMotion, usePrefersReducedMotion } from '@/lib/motion'
 
 const BAR_TWEEN_MS = 150
-
 type BarScales = Record<number, SharedValue<number>>
 
 function VoiceBar({ index, scales, color }: Readonly<{ index: number; scales: React.RefObject<BarScales>; color: string }>) {
@@ -19,11 +18,7 @@ function VoiceBar({ index, scales, color }: Readonly<{ index: number; scales: Re
   return <View style={styles.slot}><Reanimated.View testID="composer-voice-bar" style={[styles.bar, { backgroundColor: color }, style]} /></View>
 }
 
-/**
- * A row of thin bars that follows the voice level. Each sample writes shared values
- * from the subscription, so a sample renders nothing in React. React renders again
- * only when the measured width changes the bar count.
- */
+/** Thin bars that follow the voice level through shared values without React re-renders. */
 export const VoiceWaveform = memo(function VoiceWaveform({ color }: Readonly<{ color: string }>) {
   const scales = useRef<BarScales>({})
   const reducedMotion = usePrefersReducedMotion()

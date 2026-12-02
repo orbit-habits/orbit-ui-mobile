@@ -4,11 +4,7 @@ import { memo, useEffect, useRef, useState } from 'react'
 import { nextVoiceBars, subscribeComposerVoiceLevel, voiceBarCount, voiceBarScale } from '@orbit/shared/hooks'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
 
-/**
- * A row of thin bars that follows the voice level. The bars move outside React:
- * each sample writes `style.transform` through refs, so a sample renders nothing.
- * React renders again only when the measured width changes the bar count.
- */
+/** Thin bars that follow the voice level through DOM refs without React re-renders. */
 export const VoiceWaveform = memo(function VoiceWaveform() {
   const hostRef = useRef<HTMLDivElement>(null)
   const barRefs = useRef<(HTMLSpanElement | null)[]>([])
