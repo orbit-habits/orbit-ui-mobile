@@ -488,6 +488,26 @@ const slotCases = async () => {
   await profile.run()
   const profilePace = profile.messages.find((line) => line.includes(" pace ")) ?? ""
   same("drive: a row whose Home holds no login runs its Workers on the profile that holds its Account, and the profile row gives its slots", [/; contact \S+: utilization \S+, line \S+, slots 6, running \d+, free \d+, stop no/.test(profilePace), /^.*main \S+: .*slots 0,/.test(profilePace.split(";")[0]), profile.launched.length, profile.launched.every((options) => (options.invocation.environment.CLAUDE_CONFIG_DIR ?? "main") === "main"), profile.messages.some((line) => line.includes("contact-profile"))], [true, true, 6, true, true])
+  // Both homes hold the login of the contact row while the main row names another Account: the contact row takes the login on the main profile, and the main row gives its slots.
+  const both = scenario({ tickets: Array.from({ length: 8 }, (_, index) => ticket(index + 7)), reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE } })
+  both.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 6, { reviewer: false, account: "other@x" }), record("contact", "/home/x/.claude-contact", "claude", 6, { pace: "off", reviewer: true, account: ACCOUNT.email })], errors: [] })
+  const bothAuth = both.env.authStatus
+  both.env.authStatus = async (name, runner, row) => (name === "contact" ? bothAuth("main", runner, row) : bothAuth(name, runner, row))
+  await both.run()
+  const bothPace = both.messages.find((line) => line.includes(" pace ")) ?? ""
+  same("drive: a row whose Home holds the login of the main profile takes it when the main row names another Account, and the main row gives its slots", [/; contact \S+: utilization \S+, line off, slots 6, running \d+, free \d+, stop no/.test(bothPace), /^.*main \S+: .*slots 0,/.test(bothPace.split(";")[0]), both.messages.some((line) => line.includes("contact-profile"))], [true, true, true])
+  // Each rejection of the case above: the main row names the login, the contact row names another login, or the main row names no Account. The contact row stays absent and the main row keeps its slots.
+  const bothRejected = []
+  for (const [mainAccount, contactAccount] of [[ACCOUNT.email, ACCOUNT.email], ["other@x", "third@x"], ["", ACCOUNT.email]]) {
+    const rejected = scenario({ tickets: Array.from({ length: 8 }, (_, index) => ticket(index + 7)), reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE } })
+    rejected.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 6, { reviewer: false, account: mainAccount }), record("contact", "/home/x/.claude-contact", "claude", 6, { pace: "off", reviewer: true, account: contactAccount })], errors: [] })
+    const rejectedAuth = rejected.env.authStatus
+    rejected.env.authStatus = async (name, runner, row) => (name === "contact" ? rejectedAuth("main", runner, row) : rejectedAuth(name, runner, row))
+    await rejected.run()
+    const rejectedPace = rejected.messages.find((line) => line.includes(" pace ")) ?? ""
+    bothRejected.push([rejectedPace.includes("contact none"), !/slots 0,/.test(rejectedPace.split(";")[0]), rejected.messages.some((line) => line.includes("contact-profile"))])
+  }
+  same("drive: a row whose Home holds the main profile login stays absent when the main row names that login, the row names another login, or the main row names no Account", bothRejected, [[true, true, false], [true, true, false], [true, true, false]])
   same("drive: the Config directory of a row on another profile is that profile, and ~/.claude is none", [claudeHomeOf("/home/x", "contact", { home: "/home/x/.claude-contact", profile: "/home/x/.claude" }), claudeHomeOf("/home/x", "contact", { home: "/home/x/.claude-contact", profile: "/home/x/.claude-other" }), claudeHomeOf("/home/x", "contact", { home: "/home/x/.claude-contact" })], [null, "/home/x/.claude-other", "/home/x/.claude-contact"])
   const idle = scenario({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   idle.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1, { reviewer: true, account: "other@x" }), record("contact", "/home/x/.claude-contact", "claude", 6, { pace: "off", account: ACCOUNT.email, until: NOW - HOUR })], errors: [] })
