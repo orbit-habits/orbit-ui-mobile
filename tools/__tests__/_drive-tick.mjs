@@ -4563,7 +4563,7 @@ const noticeCases = async () => {
   const quiet = phone({ tickets: capped() })
   quiet.env.keychain = async (item) => { keychainReads.push(item); return "secret" }
   await quiet.run()
-  const sources = ["drive.mjs", ...readdirSync(new URL("../lib/", import.meta.url)).map((name) => `lib/${name}`)].map((name) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8")).join("\n")
+  const sources = [readFileSync(new URL("../drive.mjs", import.meta.url), "utf8"), ...readdirSync(new URL("../lib/", import.meta.url), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8"))].join("\n")
   same("drive: no Keychain item of Telegram is read, and no file of the driver names the Telegram API", [keychainReads.some((item) => item.includes("telegram")), /api\.telegram\.org|telegram-bot-token|telegram-chat-id|sendMessage/.test(sources)], [false, false])
 
   const finished = phone({ tickets: [ticket(7, { title: "Fix the widget count" })], routes: [["--state merged", JSON.stringify([{ number: 29, body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", mergedAt: iso(-60 * MINUTE), headRefName: "chore/ticket-7" }])]] })
