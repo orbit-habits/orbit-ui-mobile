@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { accountFrom, accountOfHome, allowOverLimit, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, pushOutputs, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
+import { OWNER_ITEM, accountFrom, accountOfHome, allowOverLimit, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, pushOutputs, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { bodyFindings, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
@@ -1636,7 +1636,7 @@ const unindexedMergeCases = async () => {
   const missed = scenario({ tickets: [ticket(7)], routes: routes([], [unindexed(29, 70), unindexed(30, 7)]) })
   await missed.run()
   same("drive: a merged pull request that only the plain list shows closes its ticket with Remaining: none", [only(missed.calls, "closeTicket"), closeText(missed, 7), missed.launched.length], [[["closeTicket", 7]], closedBy(30), 0])
-  same("drive: the plain list reads the 100 recent merged pull requests with no search", plainReads(missed).map((entry) => entry[1]), ["pr list --repo thomasluizon/ui --state merged --json number,body,mergedAt,headRefName --limit 100"])
+  same("drive: the plain list reads the 100 recent merged pull requests with no search", plainReads(missed).map((entry) => entry[1]), ["pr list --repo thomasluizon/ui --state merged --json number,body,mergedAt,headRefName,mergeCommit --limit 100"])
 
   const both = scenario({ tickets: [ticket(7)], routes: routes([unindexed(30, 7)], [unindexed(30, 7)]) })
   await both.run()
@@ -1709,6 +1709,7 @@ const closeCases = async () => {
   const differing = scenario({ tickets: [ticket(7, { comments: [launchRecord] })], routes: listed([merged(30, `Tracks ${REPOSITORY}#7\n\nRemaining: the import and the export`, "chore/ticket-7"), { ...merged(31, `Tracks ${REPOSITORY}#7\n\nRemaining: the export`, "chore/ticket-7-r2"), mergedAt: iso(-1800 * 1000) }]) })
   await differing.run()
   same("drive: two merged pull requests with different Remaining lines launch one build", [differing.launched.length, only(differing.calls, "editLabels").length], [1, 0])
+  await waitItemCases()
   const outside = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [review("APPROVED", HEAD, -5 * MINUTE, { body: "Verdict\n\n## Outside this change\n\nsrc/x.mjs:4 loses data.\n" })] })] } })
   await outside.run()
   const created = queued(outside)[0]
@@ -1739,9 +1740,112 @@ const closeCases = async () => {
   same("drive: a merge whose reviews hold no Class checks section files no class ticket and lists no closed ticket", [filed(none).filter((entry) => /^Class: /m.test(entry.body)).length, listed2(none).length], [0, 0])
 }
 
+const waitItemCases = async () => {
+  same("drive: OWNER_ITEM holds wait: items and leaves plain Remaining lines buildable", [OWNER_ITEM.test("read features.orbit_guided_flows in the api-staging smoke log of the next release"), OWNER_ITEM.test("the first green daily Production infrastructure plan run on main after the merge closes the ticket"), OWNER_ITEM.test("wait: orbit-api Release API staging smoke: read Smoke features.orbit_guided_flows")], [false, false, true])
+  const apiWorkflows = JSON.stringify({ workflows: [{ name: "Release API", path: ".github/workflows/release.yml" }, { name: "Production infrastructure plan", path: ".github/workflows/production-plan.yml" }] })
+  const releaseMerge = { number: 1177, body: `Tracks ${REPOSITORY}#7\n\nMeasured: not yet measured.\n\nRemaining: wait: orbit-api Release API staging smoke: read Smoke features.orbit_guided_flows`, mergedAt: "2026-11-30T01:45:49Z", headRefName: "chore/ticket-7", mergeCommit: { oid: "c707deb550ed7f7571707ac98788c1df8f911c92" } }
+  const planMerges = [
+    { number: 1156, body: `Tracks ${REPOSITORY}#8\n\nRemaining: owner: run the targeted refresh-only plan after merge and confirm no change`, mergedAt: "2026-11-25T19:10:27Z", headRefName: "fix/ticket-8", mergeCommit: { oid: "9f95548624c8e08b4c0b607005e371308c53189c" } },
+    { number: 1167, body: `Tracks ${REPOSITORY}#8\n\nRemaining: wait: orbit-api Production infrastructure plan: confirm no guarded changes or drift in the daily plan log`, mergedAt: "2026-11-29T17:48:16Z", headRefName: "fix/ticket-8-r2", mergeCommit: { oid: "ced31c2b55950b31245e37e2f7c3a7741a0e0ef4" } },
+  ]
+  const releaseTicket = () => ticket(7, { labels: ["repo:api", "Improvement"], repoKey: "api", comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }), 0, { createdAt: "2026-11-30T00:15:00Z" })] })
+  const planTicket = () => ticket(8, { labels: ["repo:api", "Bug"], repoKey: "api", comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "fix/ticket-8" }), 0, { createdAt: "2026-11-25T18:00:00Z" }), comment("owner-answer", "Guard the widget in the daily plan.", 0, { createdAt: "2026-11-29T12:00:00Z" }), comment("launch", JSON.stringify({ kind: "build", part: null, branch: "fix/ticket-8-r2" }), 0, { createdAt: "2026-11-29T16:00:00Z" })] })
+  const quietHold = (scene, number) => [scene.launched.length, only(scene.calls, "editLabels").length, needsOwnerComments(scene.calls, number).length, commentsOf(scene.calls, number).filter((text) => text.startsWith(marked("parked", ""))).length, only(scene.calls, "notify").length]
+
+  const inProgressRun = [{ databaseId: 46393300835, status: "in_progress", conclusion: null, headSha: "5d784e7b8c1d109daa608e14951b67155c3a6d16", createdAt: "2026-11-30T09:43:53Z" }]
+  const heldRelease = scenario({ tickets: [releaseTicket()], routes: [["--state merged", JSON.stringify([releaseMerge])], ["actions/workflows", apiWorkflows], ["--workflow release.yml", JSON.stringify(inProgressRun)]] })
+  await heldRelease.run()
+  same("drive: recorded release-smoke wait state starts 0 builds, no needs:owner and no parked", quietHold(heldRelease, 7), [0, 0, 0, 0, 0])
+
+  const preMergePlanRun = [{ databaseId: 46171785677, status: "completed", conclusion: "success", headSha: "b96f276e98f2e07e402b1bc49d39a1ddc3688656", createdAt: "2026-11-28T17:41:03Z" }]
+  const heldPlan = scenario({ tickets: [planTicket()], routes: [["--state merged", JSON.stringify(planMerges)], ["actions/workflows", apiWorkflows], ["--workflow production-plan.yml", JSON.stringify(preMergePlanRun)]] })
+  await heldPlan.run()
+  same("drive: recorded daily-plan wait state starts 0 builds, no needs:owner and no parked", quietHold(heldPlan, 8), [0, 0, 0, 0, 0])
+
+  const divergedRun = [{ databaseId: 46393300835, status: "completed", conclusion: "success", headSha: "5d784e7b8c1d109daa608e14951b67155c3a6d16", createdAt: "2026-11-30T09:43:53Z" }]
+  const diverged = scenario({ tickets: [releaseTicket()], routes: [["--state merged", JSON.stringify([releaseMerge])], ["actions/workflows", apiWorkflows], ["--workflow release.yml", JSON.stringify(divergedRun)], ["repos/thomasluizon/api/compare/", "diverged\n"]] })
+  await diverged.run()
+  same("drive: a completed run whose headSha does not contain the merge starts no order", quietHold(diverged, 7), [0, 0, 0, 0, 0])
+
+  const releaseRuns = [
+    { databaseId: 46394333828, status: "completed", conclusion: "success", headSha: "5d784e7b8c1d109daa608e14951b67155c3a6d16", createdAt: "2026-11-30T09:50:29Z" },
+    { databaseId: 46393300835, status: "completed", conclusion: "success", headSha: "5d784e7b8c1d109daa608e14951b67155c3a6d16", createdAt: "2026-11-30T09:43:53Z" },
+  ]
+  const liveRelease = [releaseTicket()]
+  const met = scenario({ tickets: liveRelease, routes: [["--state merged", JSON.stringify([releaseMerge])], ["actions/workflows", apiWorkflows], ["--workflow release.yml", JSON.stringify(releaseRuns)], ["repos/thomasluizon/api/compare/", FIXTURE.compare.ahead]] })
+  keepWrites(met, liveRelease)
+  const closeIssue = met.env.github.closeTicket
+  met.env.github.closeTicket = async (number) => { await closeIssue(number); liveRelease.splice(0) }
+  const measuredLine = 'Measured: Smoke features.orbit_guided_flows={"enabled":true,"planRequirement":null} on Release API run 46393300835'
+  met.env.worker.launch = (options) => { met.launched.push(options); writeFileSync(options.logFile, resultLine(measuredLine)); return Promise.resolve(clean) }
+  await met.run()
+  const metLaunch = JSON.parse(commentsOf(met.calls, 7).find((text) => text.startsWith(marked("launch", ""))).split("\n")[1])
+  same("drive: a completed workflow run on a commit containing the merge starts 1 read-only Kind: find order for the first post-merge run", [met.launched.length, metLaunch.kind, met.launched[0].invocation.gate, orderText(met).includes("## This order (find)"), orderText(met).includes("This is a read-only order."), orderText(met).includes("46393300835"), orderText(met).includes("46394333828")], [1, "find", null, true, true, true, false])
+  await met.run()
+  const closeComment = commentsOf(met.calls, 7).find((text) => text.startsWith(marked("close", ""))) ?? ""
+  same("drive: reaping a Measured answer from the wait find order writes Measured, closes the ticket and starts no second order", [met.launched.length, only(met.calls, "closeTicket"), closeComment.includes(measuredLine)], [1, [["closeTicket", 7]], true])
+  const unclosed = scenario({ tickets: [ticket(7, { comments: [comment("close", `Closed by the driver: #${releaseMerge.number} wait met.\n\n${measuredLine}`, 0)] })], routes: [["--state merged", JSON.stringify([releaseMerge])]] })
+  await unclosed.run()
+  same("drive: an open ticket that holds the wait close comment is closed again, with no new order and no second comment", [unclosed.launched.length, only(unclosed.calls, "closeTicket"), commentsOf(unclosed.calls, 7).length], [0, [["closeTicket", 7]], 0])
+  const closeWith = async (extra, answer) => {
+    const live = [{ ...releaseTicket(), createdAt: "2026-11-29T00:00:00Z", ...extra }]
+    const scene = scenario({ tickets: live, routes: [["--state merged", JSON.stringify([releaseMerge])], ["actions/workflows", apiWorkflows], ["--workflow release.yml", JSON.stringify(releaseRuns)], ["repos/thomasluizon/api/compare/", FIXTURE.compare.ahead]] })
+    keepWrites(scene, live)
+    scene.env.worker.launch = (options) => { scene.launched.push(options); writeFileSync(options.logFile, resultLine(answer)); return Promise.resolve(clean) }
+    await scene.run()
+    await scene.run()
+    return [scene.launched.length, only(scene.calls, "closeTicket").length, parkWrites(scene, 7)]
+  }
+  same("drive: a wait find answer whose Measured line names no on <where> parks the ticket and does not close it", await closeWith({ body: "Do the work.\n\n## Best approach\n\nMeasure: the smoke flag\n" }, "Measured: smoke passed"), [1, 0, PARKED_ONCE])
+  same("drive: a wait close of a Bug ticket whose Permanent fix path never changed on main goes to needs:owner and does not close", await closeWith({ labels: ["repo:api", "Bug"], body: "Do the work.\n\n## Permanent fix\n\n`tools/x.mjs` holds the class.\n" }, measuredLine), [1, 0, [["needs:owner"], 0, 1, 1]])
+
+  const failedPlanRuns = [{ databaseId: 46292731212, status: "completed", conclusion: "failure", headSha: "ced31c2b55950b31245e37e2f7c3a7741a0e0ef4", createdAt: "2026-11-29T18:00:23Z" }, ...preMergePlanRun]
+  const livePlan = [planTicket()]
+  const failedWait = scenario({ tickets: livePlan, routes: [["--state merged", JSON.stringify(planMerges)], ["actions/workflows", apiWorkflows], ["--workflow production-plan.yml", JSON.stringify(failedPlanRuns)]] })
+  keepWrites(failedWait, livePlan)
+  failedWait.env.worker.launch = (options) => { failedWait.launched.push(options); writeFileSync(options.logFile, resultLine("Failed: Cloudflare Turnstile token lacks Account Turnstile Read")); return Promise.resolve(clean) }
+  await failedWait.run()
+  await failedWait.run()
+  const parkedComment = commentsOf(failedWait.calls, 8).find((text) => text.startsWith(marked("parked", ""))) ?? ""
+  same("drive: a failed wait find order writes the failure, parks the ticket for the daily re-plan and starts no second order", [failedWait.launched.length, parkWrites(failedWait, 8), parkedComment.includes("Cloudflare Turnstile token lacks Account Turnstile Read")], [1, PARKED_ONCE, true])
+
+  const waitAndOwnerMerge = [{ ...releaseMerge, number: 30, body: `Tracks ${REPOSITORY}#7\n\nRemaining: wait: orbit-api release.yml: read smoke; owner: set the listing URL`, headRefName: "chore/ticket-7" }]
+  const waitAndOwnerHeld = scenario({ tickets: [ticket(7, { labels: ["repo:api", "Improvement"], repoKey: "api" })], routes: [["--state merged", JSON.stringify(waitAndOwnerMerge)], ["--workflow release.yml", "[]"]] })
+  await waitAndOwnerHeld.run()
+  same("drive: a Remaining line of wait: and owner: holds with no needs:owner and no park until the run completes", quietHold(waitAndOwnerHeld, 7), [0, 0, 0, 0, 0])
+  const waitAndOwnerLive = [ticket(7, { labels: ["repo:api", "Improvement"], repoKey: "api" })]
+  const waitAndOwnerMet = scenario({ tickets: waitAndOwnerLive, routes: [["--state merged", JSON.stringify(waitAndOwnerMerge)], ["--workflow release.yml", JSON.stringify([{ databaseId: 91, status: "completed", conclusion: "success", headSha: releaseMerge.mergeCommit.oid, createdAt: "2026-11-30T09:43:53Z" }])]] })
+  keepWrites(waitAndOwnerMet, waitAndOwnerLive)
+  waitAndOwnerMet.env.worker.launch = (options) => { waitAndOwnerMet.launched.push(options); writeFileSync(options.logFile, resultLine("Measured: ok on run 91")); return Promise.resolve(clean) }
+  await waitAndOwnerMet.run()
+  await waitAndOwnerMet.run()
+  same("drive: after a wait item passes alongside an owner: item, the ticket keeps open and sets needs:owner", [waitAndOwnerMet.launched.length, only(waitAndOwnerMet.calls, "closeTicket").length, only(waitAndOwnerMet.calls, "editLabels").map((entry) => entry[3])], [1, 0, [{ add: [OWNER_LABEL] }]])
+
+  const partWait = scenario({ tickets: [ticket(7, { labels: ["repo:api", "Improvement"], repoKey: "api", comments: [partComment(1, 1)] })], routes: [["--state merged", JSON.stringify([{ ...releaseMerge, headRefName: "chore/ticket-7-part-1" }])], ["actions/workflows", apiWorkflows], ["--workflow release.yml", JSON.stringify(releaseRuns)], ["repos/thomasluizon/api/compare/", FIXTURE.compare.ahead]] })
+  await partWait.run()
+  same("drive: a finished part set whose last merge leaves wait: starts 1 read-only find order", [partWait.launched.length, orderText(partWait).includes("## This order (find)")], [1, true])
+
+  const badWait = scenario({ tickets: [ticket(7)], routes: [["--state merged", JSON.stringify([mergedPull(7, "chore/ticket-7", "Remaining: wait: next release smoke")])]] })
+  await badWait.run()
+  same("drive: an unparseable wait: item parks the ticket for the daily re-plan instead of looping or wedging", [badWait.launched.length, parkWrites(badWait, 7)], [0, PARKED_ONCE])
+  const missingWorkflow = scenario({ tickets: [ticket(7)], routes: [["--state merged", JSON.stringify([mergedPull(7, "chore/ticket-7", "Remaining: wait: orbit-api nonexistent.yml: read smoke")])], ["--workflow nonexistent.yml", () => { throw new Error("HTTP 404: workflow nonexistent.yml not found on the default branch") }]] })
+  await missingWorkflow.run()
+  same("drive: a wait: item whose workflow does not exist parks the ticket instead of wedging", [missingWorkflow.launched.length, parkWrites(missingWorkflow, 7)], [0, PARKED_ONCE])
+  const unparkedWait = scenario({ tickets: [ticket(7, { comments: [comment("parked", "Parked.", -30 * 1000)] })], routes: [["--state merged", JSON.stringify([mergedPull(7, "chore/ticket-7", "Remaining: wait: next release smoke")])]] })
+  await unparkedWait.run()
+  same("drive: a wait park that the daily re-plan took back lifts the wait stop and builds", [unparkedWait.launched.length, only(unparkedWait.calls, "editLabels").length], [1, 0])
+
+  const waitAndPlain = scenario({ tickets: [ticket(7)], routes: [["--state merged", JSON.stringify([mergedPull(7, "chore/ticket-7", "Remaining: wait: orbit-api release.yml: read smoke; the settings screen")])]] })
+  await waitAndPlain.run()
+  T("drive: a Remaining line with a wait: item and a plain item that a worker can do launches 1 build", waitAndPlain.launched.length === 1 && /## This order \(build\)/.test(orderText(waitAndPlain)) && /the settings screen/.test(orderText(waitAndPlain)))
+  const heldOn = async (merge, workflows, runs) => (await scenario({ tickets: [releaseTicket()], routes: [["--state merged", JSON.stringify([merge])], ["actions/workflows", JSON.stringify(workflows)], ["--workflow release.yml", JSON.stringify(runs)], ["--workflow", "[]"]] }).run()).lines.some((line) => line.startsWith(`ticket ${REPOSITORY}#7: wait: the workflow runs could not be read: `))
+  const listed = JSON.parse(apiWorkflows)
+  same("drive: a wait read that lacks a value GitHub always gives holds with a read error and trusts no run", [await heldOn({ ...releaseMerge, mergeCommit: undefined }, listed, releaseRuns), await heldOn(releaseMerge, listed, [{ ...releaseRuns[0], headSha: undefined }]), await heldOn(releaseMerge, {}, releaseRuns), await heldOn(releaseMerge, { workflows: [{}] }, releaseRuns)], [true, true, true, true])
+}
+
 const recordedFieldCases = () => {
   const has = (keys, path) => keys.includes(path.split(".")[0])
-  T("drive: every field the driver reads from the merged pull request list was recorded", ["number", "body", "mergedAt", "headRefName"].every((key) => READS.mergedPulls.keys.includes(key)))
+  T("drive: every field the driver reads from the merged pull request list was recorded", ["number", "body", "mergedAt", "headRefName"].every((key) => READS.mergedPulls.keys.includes(key)) && "mergeCommit" in FIXTURE.trackedMerges.newest[0])
   T("drive: the ticket body list read was recorded", READS.ticketBodies.keys.includes("body"))
   T("drive: every field the driver reads from a Dependabot alert was recorded", ["html_url", READS.dependabotAlert.summaryPath, READS.dependabotAlert.packagePath].every((path) => has(READS.dependabotAlert.keys, path)))
   T("drive: every field the driver reads from a code scanning alert was recorded", ["html_url", READS.codeScanningAlert.rulePath, READS.codeScanningAlert.pathPath].every((path) => has(READS.codeScanningAlert.keys, path)))
