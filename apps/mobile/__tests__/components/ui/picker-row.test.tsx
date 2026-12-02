@@ -19,7 +19,7 @@ describe('proposed picker names', () => {
     theme.currentTheme = mode
     const tokens = createTokensV2('orange', mode)
     let tree: ReturnType<typeof renderer.create>
-    await renderer.act(() => { tree = renderer.create(<PickerRow proposed name="Health" selected={false} disabled={false} onToggle={vi.fn()} value="" valueStyle={{}} />) })
+    await renderer.act(() => { tree = renderer.create(<PickerRow proposed name="Health" selected={false} disabled={false} onToggle={vi.fn()} value="" />) })
     const control = () => tree.root.findAll((node: TestNode) => typeof node.type === 'string' && node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === 'Health')[0]!
     const color = () => StyleSheet.flatten(tree.root.findAll((node: TestNode) => node.type === 'Text' && node.props.children === 'Health')[0]!.props.style).color
     try {
@@ -41,7 +41,7 @@ it.each([false, true])('keeps toggle selection and honors reduced motion=%s', as
   theme.currentTheme = 'dark'
   const onToggle = vi.fn()
   let tree: ReturnType<typeof renderer.create>
-  await renderer.act(() => { tree = renderer.create(<PickerRow name="Health" selected disabled={false} onToggle={onToggle} value="3" valueStyle={{}} />) })
+  await renderer.act(() => { tree = renderer.create(<PickerRow name="Health" selected disabled={false} onToggle={onToggle} value="3" />) })
   try {
     const control = tree.root.findAll((node: TestNode) => typeof node.type === 'string' && node.props.accessibilityRole === 'button')[0]!
     expect(control.props.accessibilityState).toMatchObject({ selected: true })
@@ -55,4 +55,17 @@ it.each([false, true])('keeps toggle selection and honors reduced motion=%s', as
     await renderer.act(() => (control.props.onPress as () => void)())
     expect(onToggle).toHaveBeenCalledOnce()
   } finally { motion.reduced = false; await renderer.act(() => tree.unmount()) }
+})
+
+it.each([true, false])('hides the value from screen readers only when valueHidden=%s is set', async (valueHidden) => {
+  theme.currentTheme = 'dark'
+  let tree: ReturnType<typeof renderer.create>
+  await renderer.act(() => { tree = renderer.create(<PickerRow name="Health" selected disabled={false} onToggle={vi.fn()} value="✓" valueHidden={valueHidden || undefined} />) })
+  try {
+    const value = tree.root.findAll((node: TestNode) => node.type === 'Text' && node.props.children === '✓')[0]!
+    const ancestors: TestNode[] = []
+    for (let node = value.parent; node; node = node.parent) ancestors.push(node)
+    const hidden = ancestors.some((node) => node.props.importantForAccessibility === 'no-hide-descendants' && node.props.accessibilityElementsHidden === true)
+    expect(hidden).toBe(valueHidden)
+  } finally { await renderer.act(() => tree.unmount()) }
 })

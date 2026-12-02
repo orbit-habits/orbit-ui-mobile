@@ -22,7 +22,7 @@ it.each((['dark', 'light'] as const).flatMap((mode) => (['list', 'habit block', 
   const tokens = createTokensV2('orange', mode)
   const action = { icon: 'trash', label: 'Delete', onPress: vi.fn() }
   const rows = {
-    picker: <PickerRow name="Picker" selected={false} disabled={false} onToggle={vi.fn()} value="Value" valueStyle={{}} />,
+    picker: <PickerRow name="Picker" selected={false} disabled={false} onToggle={vi.fn()} value="Value" />,
     list: <ListRow title="Row" description="Description" onClick={vi.fn()} action={action} />,
     'habit block': <HabitBlockRow title="Row" control={<ListRow title="Trailing" readOnly />} onOpen={vi.fn()} />,
     'calendar import': <CalendarSyncEventRow event={createMockCalendarSyncEvent()} weekStartDay={1} selected={false} isReviewMode suggestionId="suggestion" dismissPending={false} styles={createStyles()} tokens={tokens} t={((key: string) => key) as TFunction} onToggle={vi.fn()} onDismiss={vi.fn()} />,
