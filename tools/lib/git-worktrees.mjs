@@ -61,12 +61,12 @@ export const parseWorktreeList = (porcelain) => porcelain.split(/\r?\n(?:\r?\n)+
 })
 
 /**
- * The directory of each `.git` entry under `path`, the path itself included; null when the walk fails or runs out of time.
- * A bare repository has no `.git` entry, so it is not found. A symbolic link is never followed, as neither `rm` nor
- * `git worktree remove` follows one.
+ * The directory of each `.git` entry under `path`, the path itself included, with each `node_modules` directory skipped; null
+ * when the walk fails or runs out of time. A bare repository has no `.git` entry, so it is not found. A symbolic link is never
+ * followed, as neither `rm` nor `git worktree remove` follows one.
  */
 export const findRepositories = (path) => {
-  const result = spawnSync("find", [path, "-name", ".git", "-print0", "-prune"], { encoding: "utf8", timeout: WALK_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 })
+  const result = spawnSync("find", [path, "-name", "node_modules", "-prune", "-o", "-name", ".git", "-print0", "-prune"], { encoding: "utf8", timeout: WALK_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 })
   return result.status === 0 ? result.stdout.split("\0").filter(Boolean).map((entry) => dirname(entry)) : null
 }
 
