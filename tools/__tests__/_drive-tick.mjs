@@ -2762,6 +2762,18 @@ const runningWorkCases = async () => {
     await planWith({}, { withWorker: false }),
     (await planWith({ reviews: [blockingReview] }, { withWorker: false })).map((action) => [action.type, action.kind]),
   ], [[{ type: "merge" }], [["order", "fix"]]])
+  const sessionTicket = ticket(7, { labels: ["repo:ui", "Improvement", "owner-work"] })
+  const heldForSession = [{ type: "none", reason: "the ticket carries owner-work" }]
+  const ofSession = (extra) => planWith(extra, { withWorker: false, tracked: sessionTicket })
+  same("drive: planPull of a clean approved pull request waits while its ticket carries owner-work, and merges once the label goes", [await ofSession({}), await planWith({}, { withWorker: false })], [heldForSession, [{ type: "merge" }]])
+  same("drive: planPull of an owner-work ticket parks no bar failure and neither retargets nor updates a child of a gone branch", [await ofSession({ commitMessages: ["Closes thomasluizon/orbit-tickets#7"] }), await ofSession({ baseRef: "chore/ticket-7" })], [heldForSession, heldForSession])
+  same("drive: planPull of an owner-work ticket keeps the fix order, the merge-forward order, the body-fix order and the review request", [
+    ...await Promise.all([{ reviews: [blockingReview] }, { mergeState: "DIRTY" }, { body: "Closes thomasluizon/orbit-tickets#7\n\nRemaining: none" }].map(async (extra) => (await ofSession(extra)).map((action) => action.kind))),
+    await ofSession(unreviewed),
+  ], [["fix"], ["merge-forward"], ["body-fix"], [{ type: "request", text: PLAIN, ticketComment: true }]])
+  const sessionRun = scenario({ tickets: [sessionTicket], pulls: { ui: [pull(30)] } })
+  await sessionRun.run()
+  same("drive: a tick merges and updates no pull request of an owner-work ticket, and the plan log names the label", [only(sessionRun.calls, "merge"), only(sessionRun.calls, "updateBranch"), sessionRun.env.lines.filter((line) => line.startsWith("pull ui#30:"))], [[], [], ["pull ui#30: wait: the ticket carries owner-work"]])
 
   const livePull = pull(30, { headRef: BRANCH, reviews: [], comments: [] })
   const live = scenario({ tickets: [ticket(7)], pulls: { ui: [livePull] } })
