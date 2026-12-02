@@ -76,6 +76,7 @@ vi.mock('@/app/(app)/today-page-view', async (importOriginal) => ({
 vi.mock('@/components/habits/habit-list', () => ({
   HabitList: () => <div data-testid="today-habit-list" />,
 }))
+vi.mock('@/hooks/use-router-seed', () => ({ useIsSeedOfHeldAccount: () => true, useRevalidateRouterSeed: () => {} }))
 vi.mock('@/hooks/use-profile', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-profile')>()),
   useProfile: (options?: { initialData?: Profile }) => ({

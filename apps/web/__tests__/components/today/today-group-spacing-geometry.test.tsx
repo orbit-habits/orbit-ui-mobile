@@ -25,6 +25,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/', useParams: () => ({}
 }))
 const state = vi.hoisted(() => ({ lineVisible: true, summaryAvailable: true, profileReady: true, surface: 'list', date: '2026-09-04' }))
 vi.mock('@/app/(app)/today-provider', () => ({ useToday: () => '2026-09-04' }))
+vi.mock('@/hooks/use-router-seed', () => ({ useIsSeedOfHeldAccount: () => true, useRevalidateRouterSeed: () => {} }))
 vi.mock('@/hooks/use-profile', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/hooks/use-profile')>(),
   useProfile: () => ({ profile: state.profileReady ? createMockProfile({ timeZone: 'UTC', lastCompletionDate: null, hasProAccess: !state.summaryAvailable, aiSummaryEnabled: false }) : undefined }),

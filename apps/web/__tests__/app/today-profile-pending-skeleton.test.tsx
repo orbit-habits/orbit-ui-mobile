@@ -5,6 +5,7 @@ import { TodayPageClient } from '@/app/(app)/today-page-client'
 const state = vi.hoisted(() => ({ isError: false }))
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
+vi.mock('@/hooks/use-router-seed', () => ({ useIsSeedOfHeldAccount: () => true, useRevalidateRouterSeed: () => {} }))
 vi.mock('@/hooks/use-profile', () => ({
   PreloadedProfileContext: { Provider: ({ children }: { children: React.ReactNode }) => <>{children}</> },
   useProfile: () => ({ profile: undefined, isError: state.isError, refetch: vi.fn() }),

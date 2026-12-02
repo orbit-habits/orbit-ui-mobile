@@ -73,6 +73,7 @@ vi.mock('next-intl', () => ({
   useTranslations: () => (key: string, values?: { days: number }) =>
     values ? `${key}:${values.days}` : key,
 }))
+vi.mock('@/hooks/use-router-seed', () => ({ useIsSeedOfHeldAccount: () => true, useRevalidateRouterSeed: () => {} }))
 vi.mock('@/hooks/use-profile', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-profile')>()),
   useProfile: (options?: { initialData?: Profile }) => ({

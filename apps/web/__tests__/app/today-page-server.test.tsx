@@ -6,13 +6,15 @@ import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/pr
 const mocks = vi.hoisted(() => ({ serverAuthFetch: vi.fn() }))
 
 vi.mock('@/lib/server-fetch', () => ({ serverAuthFetch: mocks.serverAuthFetch }))
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-account-id': 'user-1' }) }))
 vi.mock('@/app/(app)/today-page-client', () => ({
-  TodayPageClient: ({ initialToday, initialHabits, initialProfile }: {
+  TodayPageClient: ({ initialToday, initialHabits, initialProfile, seedAccountId }: {
     initialToday: string
     initialHabits: { items: unknown[] } | null
     initialProfile: { name: string } | null
+    seedAccountId: string | null
   }) => (
-    <div data-testid="today-server-result">
+    <div data-testid="today-server-result" data-seed-account={seedAccountId}>
       {`${initialToday}:${initialHabits?.items.length ?? 'missing'}:${initialProfile?.name ?? 'missing'}`}
     </div>
   ),
@@ -38,6 +40,7 @@ describe('Today server page', () => {
     const page = await TodayPage({ searchParams: Promise.resolve({ date: ['2026-08-20', '2026-08-21'] }) })
 
     expect(renderToString(page)).toContain(`2026-08-29:0:${profileFixture.name}`)
+    expect(renderToString(page)).toContain('data-seed-account="user-1"')
     expect(mocks.serverAuthFetch).toHaveBeenCalledWith(
       '/api/habits?dateFrom=2026-08-20&dateTo=2026-08-20',
       { cache: 'no-store' },

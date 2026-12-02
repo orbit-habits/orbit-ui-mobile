@@ -17,7 +17,9 @@ import { SetupChecklistCard } from '@/components/today/setup-checklist-card'
 import { TodayAstra } from '@/components/today/today-astra'
 import type { TodayInitialHabits } from './today-initial-data'
 import type { Profile } from '@orbit/shared/types/profile'
+import { profileKeys } from '@orbit/shared/query'
 import { PreloadedProfileContext, useProfile } from '@/hooks/use-profile'
+import { useIsSeedOfHeldAccount, useRevalidateRouterSeed } from '@/hooks/use-router-seed'
 import { useAccountGeneration } from '@/hooks/use-session-reset'
 import { useUIStore } from '@/stores/ui-store'
 import { ErrorState } from '@/components/ui/error-state'
@@ -29,6 +31,7 @@ interface TodayPageClientProps {
   initialToday: string
   initialHabits: TodayInitialHabits | null
   initialProfile?: Profile | null
+  seedAccountId?: string | null
 }
 
 function TodayDayTransition({
@@ -86,13 +89,17 @@ export function TodayPageClient({
   initialToday,
   initialHabits,
   initialProfile,
+  seedAccountId = null,
 }: Readonly<TodayPageClientProps>) {
   const t = useTranslations()
   const accountGeneration = useAccountGeneration()
   const todayResetVersion = useUIStore((state) => state.todayResetVersion)
   const [seedAccountGeneration] = useState(accountGeneration)
-  const preloadedProfile = accountGeneration === seedAccountGeneration ? initialProfile ?? undefined : undefined
-  const accountHeldInitialHabits = accountGeneration === seedAccountGeneration ? initialHabits : null
+  const seedIsOfHeldAccount = useIsSeedOfHeldAccount(seedAccountId)
+  const seedAllowed = seedIsOfHeldAccount && accountGeneration === seedAccountGeneration
+  const preloadedProfile = seedAllowed ? initialProfile ?? undefined : undefined
+  const accountHeldInitialHabits = seedAllowed ? initialHabits : null
+  useRevalidateRouterSeed(profileKeys.detail(), preloadedProfile !== undefined)
   const { profile, isError, refetch } = useProfile({
     initialData: preloadedProfile,
   })
