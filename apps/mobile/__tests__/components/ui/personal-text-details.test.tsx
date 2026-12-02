@@ -73,7 +73,7 @@ describe('overflow-only personal text disclosure', () => {
   it('uses the visible picker label measurement without changing selection', async () => {
     const onToggle = vi.fn()
     let tree!: ReactTestRenderer
-    await act(() => { tree = create(<PickerRow name="Read every morning before breakfast" selected disabled={false} onToggle={onToggle} value="3" valueStyle={{}} />) })
+    await act(() => { tree = create(<PickerRow name="Read every morning before breakfast" selected disabled={false} onToggle={onToggle} value="3" />) })
     try {
       await measure(tree, ['Read every morning before breakfast'])
       expect(disclosures(tree)).toHaveLength(0)

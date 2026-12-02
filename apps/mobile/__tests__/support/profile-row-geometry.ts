@@ -1,5 +1,5 @@
 import { StyleSheet, type PressableProps, type TextStyle, type ViewStyle } from 'react-native'
-import Yoga, { type Node as YogaNode } from 'yoga-layout'
+import Yoga, { type Errata, type Node as YogaNode } from 'yoga-layout'
 import { Resvg } from '@resvg/resvg-js'
 import { act, type ReactTestRenderer } from 'react-test-renderer'
 import { applyBorderWidths } from '@/__tests__/support/yoga-borders'
@@ -136,8 +136,9 @@ function hitExtension({ hitSlop }: HostRow['props']) {
   return { hitWidth: (hitSlop.left ?? 0) + (hitSlop.right ?? 0), hitHeight: (hitSlop.top ?? 0) + (hitSlop.bottom ?? 0) }
 }
 
-export function measureProfileRow(host: HostRow, width: number, scale: number, scaledPixels = (size: number) => size * scale) {
+export function measureProfileRow(host: HostRow, width: number, scale: number, scaledPixels = (size: number) => size * scale, errata: Errata = Yoga.ERRATA_NONE) {
   const config = Yoga.Config.create()
+  config.setErrata(errata)
   config.setPointScaleFactor(0)
   const boxes: { node: YogaNode; testID: string }[] = []
   const parts: { node: YogaNode; slot: string; style: ViewStyle }[] = []

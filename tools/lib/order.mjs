@@ -193,7 +193,11 @@ const kindSection = ({ kind, pull, review, failure, partNumber, partTotal, repla
       const listed = (numbers) => (numbers.length === 0 ? "none" : numbers.join(", "))
       const merged = listed(replan.mergedParts)
       const open = listed(replan.openParts ?? [])
-      return `${replan.cause ?? `The plan on the branch \`${replan.stuckBranch}\` used its launches and still fails.`} The earlier launches are below. Merged parts: ${merged}. Total of the part set in force: ${replan.currentTotal}. Highest total of any part set on the ticket: ${replan.highestTotal}. Open parts: ${open}.\n\nRead only. Commit nothing, push nothing and open no pull request. Choose how the work goes on. End your final message with exactly one answer and nothing after it.\n\n- \`Plan: fresh\` on its own line, then a short note for the next worker. The same scope goes on a new branch from \`origin/main\`.\n- \`Plan: split\` on its own line, then the full new part set. Each part starts with \`## Part n of m: <title>\`. Number the parts 1 to m, and make m higher than ${replan.highestTotal}. Write the merged parts and the open parts with their number and title, and add the new, smaller parts after them. Under the heading of a part whose work merged on a branch with no part number, write the line \`Merged in #<pull request number>\`. Each part ships one pull request. Write a step of the owner or of his own Claude session as an \`owner:\` or \`owner-work:\` item on the Remaining line of the last part, never as a part.`
+      const source = replan.stuckPull ? `the branch \`${replan.stuckBranch}\` (\`pull/${replan.stuckPull}/head\`)` : `the branch \`${replan.stuckBranch}\``
+      const cause = replan.cause ?? (replan.overCap?.length > 0
+        ? `The pull request${replan.stuckPull ? ` #${replan.stuckPull}` : ""} on ${source} is over the size cap (${replan.overCap.join(", ")}). Split its work into parts under the cap unless the whole ticket fits in one pull request at or under 400 changed lines and 30 files.`
+        : `The plan on the branch \`${replan.stuckBranch}\` used its launches and still fails.`)
+      return `${cause} The earlier launches are below. Merged parts: ${merged}. Total of the part set in force: ${replan.currentTotal}. Highest total of any part set on the ticket: ${replan.highestTotal}. Open parts: ${open}.\n\nRead only. Commit nothing, push nothing and open no pull request. Choose how the work goes on. End your final message with exactly one answer and nothing after it.\n\n- \`Plan: fresh\` on its own line, then a short note for the next worker. The same scope goes on a new branch from \`origin/main\`.\n- \`Plan: split\` on its own line, then the full new part set. Each part starts with \`## Part n of m: <title>\`. Number the parts 1 to m, and make m higher than ${replan.highestTotal}. Write the merged parts and the open parts with their number and title, and add the new, smaller parts after them. Keep each part at or under 400 changed lines and 30 files, about 200, with one behaviour each. Write a \`Paths:\` line on every part that can run beside another, and name ${source} as the source. Under the heading of a part whose work merged on a branch with no part number, write the line \`Merged in #<pull request number>\`. Each part ships one pull request. Write a step of the owner or of his own Claude session as an \`owner:\` or \`owner-work:\` item on the Remaining line of the last part, never as a part.`
     }
     default:
       throw new Error(`unknown order kind: ${kind}`)
@@ -282,20 +286,18 @@ const deliverySection = ({ ticket, kind, classStep }) => {
   return `**Delivery.** Commit after each coherent piece.${pushRule} ${pullRequest} ${parity} The title and body pass the dash ban: write no em dash and no en dash. Add no attribution line (\`Co-Authored-By\`, \`Generated with\`) to a commit or a pull request body. Delete tracked files with \`git rm\` and other files with Node \`rmSync\`, never \`rm\`. Stage named paths only. Never merge and never force-push. ${writes}\n\n**Size.** ${SIZE_LINE}\n\n**PR Metadata.** ${END_RULE}`
 }
 
-/** The words of the brief that name a tool of one runner. Codex and Antigravity load no `.claude` skill and have no Grep tool. */
-const OTHER_RUNNER_WORDS = Object.freeze({
-  copy: "Write copy with the rules in `~/.claude/skills/humanizer/SKILL.md`. Read that file first.",
-  search: "Search with `rg`.",
-  approval: "",
-})
+/** The words of the brief that name a tool of one runner. Antigravity loads no `.claude` skill and has no Grep tool. */
 const RUNNER_WORDS = Object.freeze({
   claude: Object.freeze({
     copy: "Write copy with `/humanizer`. Then approve it with `/second-opinion`, run with the same `--settings` and environment as this session, inside your own turn.",
     search: "Search with the Grep tool.",
     approval: " Run no command that Claude Code holds for an approval.",
   }),
-  codex: OTHER_RUNNER_WORDS,
-  gemini: OTHER_RUNNER_WORDS,
+  gemini: Object.freeze({
+    copy: "Write copy with the rules in `~/.claude/skills/humanizer/SKILL.md`. Read that file first.",
+    search: "Search with `rg`.",
+    approval: "",
+  }),
 })
 
 /** The generic brief. It names no ticket, feature or screen: the ticket is the order, in the owner's words. */

@@ -451,11 +451,16 @@ line at default text size. Every row is at least 48 high. Selection labels use `
 and `--fg-2` at rest; completed habit rows retain their completion colours. Acting, offline, limit
 and inline errors share one status line below the trailing action. Review prepares a preview.
 
+A block that waits for an answer has a close X at the end of its title row. A close ends the block
+with its closed line and never sends a message.
+
 Answers become the next user turn, with labels formatted by `Intl.ListFormat` in the person's
 locale and ids carried separately in `blockAnswer`. An answered block collapses to a glyph and one
 `--fg-3` line naming the selection. A later message other than the block's own answer or reply, or a 404 or 410, closes an unanswered block;
-409 says it was already answered; 400 retains the selection with an inline error. Terminal lines
-receive focus without a focus ring and announce through focus alone. Only the status line is a polite live region. Offline retains
+409 says it was already answered; 400 retains the selection with an inline error. A terminal line that
+the block's own Send settles receives focus without a focus ring and announces through focus alone. A block
+that mounts closed, or that a later message, an expiry or a close ends, takes no focus for its
+terminal line. Only the status line is a polite live region. Offline retains
 selection and disables submission with a reason. The daily message limit disables choice Send
 with a reason; an identical retry of a failed or uncertain answer stays available. Recovery keeps
 the same block id, selected ids in the same order and free text, and refreshes profile usage from

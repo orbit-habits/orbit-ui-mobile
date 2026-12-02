@@ -142,14 +142,14 @@ export const cases = async () => {
 
   for (const kind of ORDER_KINDS) {
     const claude = renderBrief({ kind, place: PLACE, ticket: TICKET })
-    const codex = renderBrief({ kind, place: PLACE, ticket: TICKET, runner: "codex" })
-    T(`lib/order.mjs: the ${kind} Codex brief names no /second-opinion, no Grep tool and no Claude Code`, !/\/second-opinion|Grep tool|Claude Code/.test(codex))
-    T(`lib/order.mjs: the ${kind} Codex brief reads the humanizer file and searches with rg`, codex.includes("**Copy.** Write copy with the rules in `~/.claude/skills/humanizer/SKILL.md`. Read that file first.\n") && codex.includes("Search with `rg`. Write a longer check as a `.mjs` file"))
+    const gemini = renderBrief({ kind, place: PLACE, ticket: TICKET, runner: "gemini" })
+    T(`lib/order.mjs: the ${kind} Gemini brief names no /second-opinion, no Grep tool and no Claude Code`, !/\/second-opinion|Grep tool|Claude Code/.test(gemini))
+    T(`lib/order.mjs: the ${kind} Gemini brief reads the humanizer file and searches with rg`, gemini.includes("**Copy.** Write copy with the rules in `~/.claude/skills/humanizer/SKILL.md`. Read that file first.\n") && gemini.includes("Search with `rg`. Write a longer check as a `.mjs` file"))
     const other = (brief) => brief.split("\n").filter((line) => !line.startsWith("**Copy.**") && !line.startsWith("**Commands.**"))
-    same(`lib/order.mjs: every other line of the ${kind} Codex brief is the Claude line`, other(codex), other(claude))
+    same(`lib/order.mjs: every other line of the ${kind} Gemini brief is the Claude line`, other(gemini), other(claude))
     same(`lib/order.mjs: the ${kind} brief with no runner is the claude brief`, renderBrief({ kind, place: PLACE, ticket: TICKET, runner: "claude" }), claude)
   }
-  T("lib/order.mjs: an order for the codex runner ends with the Codex brief", renderOrder({ kind: "build", ticket: TICKET, place: PLACE, runner: "codex" }).endsWith(renderBrief({ kind: "build", place: PLACE, ticket: TICKET, runner: "codex" })))
+  T("lib/order.mjs: an order for the gemini runner ends with the Gemini brief", renderOrder({ kind: "build", ticket: TICKET, place: PLACE, runner: "gemini" }).endsWith(renderBrief({ kind: "build", place: PLACE, ticket: TICKET, runner: "gemini" })))
   T("lib/order.mjs: an unknown runner is refused", await (async () => { try { renderBrief({ kind: "build", place: PLACE, ticket: TICKET, runner: "toString" }); return false } catch (error) { return /unknown runner/.test(error.message) } })())
 
   const replanBrief = renderBrief({ kind: "replan", place: PLACE, ticket: TICKET })
@@ -163,6 +163,9 @@ export const cases = async () => {
   const openOrder = renderOrder({ kind: "replan", ticket: TICKET, partComments: twoParts, history, place: PLACE, replan: { ...stuck, openParts: [3] } })
   T("lib/order.mjs: a replan order names the open parts and asks the run to keep them with their number and title", openOrder.includes("Merged parts: 1.") && openOrder.includes("Open parts: 3.") && openOrder.includes("Write the merged parts and the open parts with their number and title") && openOrder.includes("write the line `Merged in #<pull request number>`"))
   T("lib/order.mjs: a replan order asks for one pull request in each part and puts an owner step on the Remaining line, never in a part", replan.includes("Each part ships one pull request.") && replan.includes("as an `owner:` or `owner-work:` item on the Remaining line of the last part, never as a part."))
+  T("lib/order.mjs: a replan order gives the cap, target, one-behaviour, Paths and source-branch rules for a split", replan.includes("Keep each part at or under 400 changed lines and 30 files, about 200, with one behaviour each.") && replan.includes("Write a `Paths:` line on every part that can run beside another, and name the branch `chore/ticket-9-part-2` as the source."))
+  const overCapOrder = renderOrder({ kind: "replan", ticket: TICKET, partComments: twoParts, history: [], place: PLACE, replan: { ...stuck, stuckPull: 30, overCap: ["size-over-cap:59000"] } })
+  T("lib/order.mjs: an over-cap replan order names the pull request, the cap reason, the branch and pull ref as the source, and the split rules", overCapOrder.includes("The pull request #30 on the branch `chore/ticket-9-part-2` (`pull/30/head`) is over the size cap (size-over-cap:59000).") && overCapOrder.includes("Keep each part at or under 400 changed lines and 30 files, about 200, with one behaviour each.") && overCapOrder.includes("Write a `Paths:` line on every part that can run beside another, and name the branch `chore/ticket-9-part-2` (`pull/30/head`) as the source."))
   T("lib/order.mjs: a build brief names the owner-work Remaining item", renderBrief({ kind: "build", place: PLACE, ticket: TICKET }).includes("Start an item with `owner-work:` for a step that the owner's own Claude session runs"))
   T("lib/order.mjs: a replan order with no open part says none", replan.includes("Open parts: none."))
   T("lib/order.mjs: a replan order for a ticket with no part set says so", renderOrder({ kind: "replan", ticket: TICKET, history, place: PLACE, replan: { stuckBranch: "chore/ticket-9", mergedParts: [], currentTotal: 0, highestTotal: 0 } }).includes("Merged parts: none. Total of the part set in force: 0."))

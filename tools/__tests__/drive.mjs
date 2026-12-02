@@ -225,7 +225,10 @@ const githubUnit = async () => {
   const { state: openState, calls: openCalls } = await readPulls([2509])
   same("lib/github.mjs: one read holds every open pull request when at most 8 numbers are known", [openCalls.length, openState.numbers, openState.defaultBranch, openState.slug], [1, [2509], "main", UI])
   same("lib/github.mjs: a pull request keeps its identity fields", [open.number, open.state, open.draft, open.author, open.headRef, open.headSha, open.baseRef, open.mergeState, open.changedFiles, open.files, open.commitMessages], [2509, "OPEN", false, "thomasluizon", "feature/ticket-2181-pace-governor", "a4c62a196324df595f5597e00863abc65f86435f", "main", "DIRTY", 23, null, null])
-  T("lib/github.mjs: the pull request query reads no file list, which GitHub cuts at 100", openCalls.every((call) => !call.text.includes("files(first")))
+  T("lib/github.mjs: the pull request query reads additions, deletions and changeType for the first 100 files and keeps pull.files for git", openCalls.every((call) => call.text.includes("files(first: 100) { nodes { path additions deletions changeType } }")) && open.diffFiles.length === 23 && open.files === null)
+  const countedSample = stateResponse([2509])
+  countedSample.data.repository.pr2509.files = { nodes: [{ path: "tools/a.mjs", additions: 12, deletions: 5, changeType: "MODIFIED" }] }
+  same("lib/github.mjs: normalizePull maps GraphQL file counts and changeType to diffFiles while leaving files null", (await readPulls([2509], [2509, 2510], countedSample)).state.pulls[0].diffFiles, [{ path: "tools/a.mjs", status: "MODIFIED", additions: 12, deletions: 5 }])
   const rolled = stateResponse([2509])
   rolled.data.repository.pr2509.commits.nodes = FIXTURE.commitRollups.nodes
   same("lib/github.mjs: a commit keeps the state of its own check rollup, from the recorded answer", (await readPulls([2509], [2509, 2510], rolled)).state.pulls[0].commits.map((commit) => [commit.sha.slice(0, 7), commit.parents, commit.checkState]), [["fffd31f", 1, "FAILURE"], ["21741e7", 1, "SUCCESS"]])
@@ -420,7 +423,7 @@ const mergeBarCases = (approved) => {
   const lintOf = (conclusion, status = "COMPLETED") => [...without(lintCheck), { ...green(lintCheck), conclusion, status }]
   const lintable = (list) => ({ files: ["tools/README.md", ...list] })
   const manyFiles = Array.from({ length: 120 }, (_, index) => (index === 109 ? "apps/web/late.tsx" : `docs/page${index}.md`))
-  same("lib/github.mjs: a lintable path at file 110 of 120 fails the bar when the lint check was skipped", lintBar({ ...lintable(manyFiles), changedFiles: 120, checks: lintOf("SKIPPED") }), ["lint-missing", "whole-diff-review-missing"])
+  same("lib/github.mjs: a lintable path at file 110 of 120 fails the bar when the lint check was skipped", lintBar({ ...lintable(manyFiles), changedFiles: 120, checks: lintOf("SKIPPED") }), ["lint-missing", "files-over-cap:120", "whole-diff-review-missing"])
   same("lib/github.mjs: a SKIPPED lint check fails the bar for a lintable path", lintBar({ ...lintable(["apps/web/a.ts"]), checks: lintOf("SKIPPED") }), ["lint-missing"])
   for (const extension of ["ts", "tsx", "js", "jsx", "mjs", "cjs"]) {
     same(`lib/github.mjs: a .${extension} path needs a green lint check`, lintBar({ ...lintable([`apps/web/a.${extension}`]), checks: lintOf("SKIPPED") }), ["lint-missing"])
@@ -1279,7 +1282,7 @@ const orderCases = async () => {
 }
 
 const selfSufficiencyCases = () => {
-  const files = ["drive.mjs", "__tests__/_drive-tick.mjs", "lib/driver-pin.mjs", "lib/driver-health.mjs", "lib/driver-review.mjs", "__tests__/driver-review.mjs", "lib/hq-record.mjs", "lib/notice-text.mjs", "lib/worker.mjs", "lib/worker-gh-hook.mjs", "lib/codex-runner.mjs", "__tests__/codex-runner.mjs", "lib/order.mjs", "lib/github.mjs", "lib/config.mjs", "__tests__/drive.mjs", "__fixtures__/drive-github.json", "__fixtures__/drive-worker.json"]
+  const files = ["drive.mjs", "__tests__/_drive-tick.mjs", "lib/driver-pin.mjs", "lib/driver-health.mjs", "lib/driver-review.mjs", "__tests__/driver-review.mjs", "lib/hq-record.mjs", "lib/notice-text.mjs", "lib/worker.mjs", "lib/worker-gh-hook.mjs", "lib/order.mjs", "lib/github.mjs", "lib/config.mjs", "__tests__/drive.mjs", "__fixtures__/drive-github.json", "__fixtures__/drive-worker.json"]
   for (const file of files) {
     const path = toolPath(file)
     const found = readFileSync(path, "utf8").split("\n").map((line, index) => [index + 1, line]).filter(([, line]) => BANNED_TEXT.test(line))

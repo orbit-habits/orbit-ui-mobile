@@ -66,7 +66,7 @@ const CHECKLIST = [{ text: 'Read', isChecked: false }, { text: 'Write', isChecke
 
 const pressTargets = [
   { name: 'RadioRow', render: (busy: boolean) => <RadioGroup accessibilityLabel="Frequency">{busy ? <RadioRow label="Daily" busy reason="Saving" onSelect={vi.fn()} /> : <RadioRow label="Daily" onSelect={vi.fn()} />}</RadioGroup>, find: (tree: ReactTestRenderer) => Promise.resolve(pressTarget(tree, 'radio')) },
-  { name: 'PickerRow', render: (disabled: boolean) => <PickerRow name="Health" selected={false} disabled={disabled} onToggle={vi.fn()} value="" valueStyle={{}} />, find: (tree: ReactTestRenderer) => Promise.resolve(pressTarget(tree, 'button', 'Health')) },
+  { name: 'PickerRow', render: (disabled: boolean) => <PickerRow name="Health" selected={false} disabled={disabled} onToggle={vi.fn()} value="" />, find: (tree: ReactTestRenderer) => Promise.resolve(pressTarget(tree, 'button', 'Health')) },
   { name: 'DateField trigger', render: (disabled: boolean) => <DateField value="2025-06-15" disabled={disabled} onChange={vi.fn()} />, find: (tree: ReactTestRenderer) => Promise.resolve(pressTarget(tree, 'button', 'common.selectedDate')) },
   { name: 'DateField day', render: () => <DateField value="2025-06-15" onChange={vi.fn()} />, find: async (tree: ReactTestRenderer) => { await openDatePicker(tree); return pressTarget(tree, 'button', 'June 14, 2025') } },
   { name: 'YearPicker year', render: () => <YearPicker selectedYear={2025} onSelectYear={vi.fn()} tokens={tokens} />, find: (tree: ReactTestRenderer) => Promise.resolve(pressTarget(tree, 'button', '2024')) },
