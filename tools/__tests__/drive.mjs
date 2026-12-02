@@ -1072,6 +1072,8 @@ const occupantCases = () => {
   writeFileSync(join(stateDirectory, "broken.pid"), "not json")
   same("lib/worker.mjs: a live pid file of the worktree is an occupant and a pid file of another worktree is not", occupants([], { alive: () => true }), [555])
   same("lib/worker.mjs: a dead pid file is no occupant", occupants([], { alive: () => false }), [])
+  writeFileSync(join(stateDirectory, "chore-ticket-7.pid"), `${JSON.stringify({ pid: process.pid, worktree })}\n`)
+  same("lib/worker.mjs: worktreeOccupants forwards run to its default alive check", worktreeOccupants(worktree, { stateDirectory, run: (_file, args) => (args[0] === "-p" ? { status: 0, stdout: "claude\n", stderr: "" } : listing()), ownPid: 1 }), [process.pid])
   const failed = (() => { try { worktreeOccupants(worktree, { stateDirectory, run: () => ({ status: 1, stdout: "", stderr: "denied" }), alive: () => false }); return "" } catch (error) { return error.message } })()
   same("lib/worker.mjs: a ps that fails is an error, so the launch waits", failed, "ps failed: denied")
 }

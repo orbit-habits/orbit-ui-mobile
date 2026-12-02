@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
-import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, createTicket, editLabels, everyPlaceOf, gateSealHolds, launchLabelProblem, lockReport, measureOf, mergeBar, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, createTicket, editLabels, everyPlaceOf, gateSealHolds, isAncestor, launchLabelProblem, lockReport, measureOf, mergeBar, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -157,6 +157,15 @@ const adapterCases = async () => {
   const cappedPullsSeam = seams(() => JSON.stringify(Array.from({ length: 1000 }, (_, index) => ({ number: index + 1, createdAt: "2026-11-29T18:00:00Z", mergedAt: "2026-11-29T19:00:00Z" }))))
   const cappedPullsError = await pullfrogWeek("ui", sinceIso, cappedPullsSeam).then(() => "resolved", (error) => error.message)
   T("lib/github.mjs: pullfrogWeek throws when the merged pull request search hits GitHub's 1,000-result cap", /1,?000/.test(cappedPullsError), cappedPullsError)
+
+  const slugCalls = []
+  const slugOnly = {
+    slugOf: (key) => `example/${key}`,
+    run: async (args) => (slugCalls.push(args.join(" ")), args.join(" ").includes("/compare/") ? "ahead\n" : args[0] === "pr" ? JSON.stringify([{ number: 4, body: "Tracks example/tickets#7", mergedAt: "2026-11-20T00:00:00Z", mergeCommit: { oid: HEAD } }]) : "[]"),
+  }
+  same("lib/github.mjs: slugOf seams resolve repository and ticket slugs without reading config or git remotes", [await isAncestor("missing", HEAD, "b".repeat(40), slugOnly), await trackedMergeSha("missing", 7, slugOnly), await readBoardFor({ number: 9, body: "Class: Clipped label" }, slugOnly), slugCalls], [
+    true, HEAD, [], [`api repos/example/missing/compare/${HEAD}...${"b".repeat(40)} --jq .status`, 'pr list --repo example/missing --state merged --search "Tracks example/tickets#7" in:body --json number,body,mergedAt,mergeCommit --limit 50', "pr list --repo example/missing --state merged --json number,body,mergedAt,mergeCommit --limit 100", 'issue list --repo example/tickets --state all --search "Class: Clipped label" in:body --limit 200 --json number,state,body'],
+  ])
 }
 
 const FIX = "## Permanent fix\n\n"

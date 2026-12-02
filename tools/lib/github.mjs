@@ -161,13 +161,16 @@ const defaultRun = async (args, { input, timeoutMs = COMMAND_TIMEOUT_MS } = {}) 
   return result.stdout
 }
 
-/** One call's seams. `run` is the gh runner and `config` the driver configuration; a test passes both. */
+/** One call's seams. `run` is the gh runner, `config` the driver configuration and `slugOf` the repository slug lookup. */
 let loadedConfig
-const bind = ({ run = defaultRun, config = (loadedConfig ??= readDriveConfig()) } = {}) => ({
-  run,
-  config,
-  slugOf: (key) => (key === "tickets" ? config.tickets.repository : repositorySlug(config.repos[key])),
-})
+const bind = ({ run = defaultRun, config, slugOf } = {}) => {
+  const readConfig = () => (config ??= (loadedConfig ??= readDriveConfig()))
+  return {
+    run,
+    get config() { return readConfig() },
+    slugOf: slugOf ?? ((key) => (key === "tickets" ? readConfig().tickets.repository : repositorySlug(readConfig().repos[key]))),
+  }
+}
 
 /** The `owner/repository` slug of the code repository `key` (`ui`, `api` or `landing`), read from the git remote of its checkout. */
 export const repositorySlugOf = (key, seams = {}) => bind(seams).slugOf(key)
@@ -553,12 +556,12 @@ export const readRepositoryState = async (repositoryKey, { knownNumbers = [], ..
   for (let start = 0; start < unread.length; start += PULLS_PER_STATE_QUERY) {
     for (const part of await readBatch(unread.slice(start, start + PULLS_PER_STATE_QUERY), read)) Object.assign(raw, part)
   }
-  const pulls = open.map((number) => normalizePull(raw[`pr${number}`], api.config.tickets.repository))
+  const pulls = open.map((number) => normalizePull(raw[`pr${number}`], api.slugOf("tickets")))
   return { repositoryKey, slug, defaultBranch: first.defaultBranchRef.name, numbers: open, pulls }
 }
 
 const readMoreComments = async (api, number, after) => {
-  const { owner, name } = splitSlug(api.config.tickets.repository)
+  const { owner, name } = splitSlug(api.slugOf("tickets"))
   const comments = []
   for (let cursor = after; cursor !== null;) {
     const page = (await graphql(api, MORE_COMMENTS_QUERY, { owner, name, number, after: cursor })).repository.issue.comments
@@ -569,14 +572,14 @@ const readMoreComments = async (api, number, after) => {
 }
 
 const readAllBlockers = async (api, number) => {
-  const { owner, name } = splitSlug(api.config.tickets.repository)
+  const { owner, name } = splitSlug(api.slugOf("tickets"))
   return nodes((await graphql(api, ALL_BLOCKERS_QUERY, { owner, name, number })).repository.issue.blockedBy)
 }
 
 /** Every open ticket with its labels, blockers and comments. */
 export const readTickets = async (seams = {}) => {
   const api = bind(seams)
-  const { owner, name } = splitSlug(api.config.tickets.repository)
+  const { owner, name } = splitSlug(api.slugOf("tickets"))
   const tickets = []
   for (let after = null; ;) {
     const page = (await graphql(api, TICKETS_QUERY, after === null ? { owner, name } : { owner, name, after })).repository.issues
@@ -612,7 +615,7 @@ export const readBoardFor = async (ticket, seams = {}) => {
   if (name === null) return []
   const api = bind(seams)
   const phrase = `"Class: ${name.replace(/"/g, " ")}" in:body`
-  const listed = parseJson("gh issue list", await api.run(["issue", "list", "--repo", api.config.tickets.repository, "--state", "all", "--search", phrase, "--limit", "200", "--json", "number,state,body"]))
+  const listed = parseJson("gh issue list", await api.run(["issue", "list", "--repo", api.slugOf("tickets"), "--state", "all", "--search", phrase, "--limit", "200", "--json", "number,state,body"]))
   return listed.filter((other) => other.number !== ticket.number).map((other) => ({ number: other.number, state: other.state, body: other.body ?? "" }))
 }
 
@@ -629,7 +632,7 @@ const TICKET_QUERY = `query DriveTicket($owner: String!, $name: String!, $number
 /** One ticket, open or closed, with its body, state, labels and every comment. */
 export const readTicket = async (number, seams = {}) => {
   const api = bind(seams)
-  const { owner, name } = splitSlug(api.config.tickets.repository)
+  const { owner, name } = splitSlug(api.slugOf("tickets"))
   const issue = (await graphql(api, TICKET_QUERY, { owner, name, number })).repository.issue
   if (!issue) throw new Error(`Ticket ${number} does not exist`)
   const more = issue.comments.pageInfo.hasNextPage ? await readMoreComments(api, number, issue.comments.pageInfo.endCursor) : []
@@ -639,7 +642,7 @@ export const readTicket = async (number, seams = {}) => {
 /** Replaces the body of a ticket. The body goes on stdin, because a body can be long. */
 export const updateBody = async (number, body, seams = {}) => {
   const api = bind(seams)
-  await api.run(["issue", "edit", String(number), "--repo", api.config.tickets.repository, "--body-file", "-"], { input: nonEmpty(body, "ticket body") })
+  await api.run(["issue", "edit", String(number), "--repo", api.slugOf("tickets"), "--body-file", "-"], { input: nonEmpty(body, "ticket body") })
 }
 
 /** The `deploy-first:<environment>/<task>` holds a ticket label list carries. */
@@ -827,7 +830,7 @@ export const touchesPath = (files, paths) => paths.some((path) => files.some((fi
  * `permanentFix`: `{ section, paths, changedOnMain }`. A `none` section skips the check. A path that the section names must change in
  * this pull request or on main after the ticket was created.
  */
-const fixFailures = (pull, fix) => {
+export const fixFailures = (pull, fix) => {
   if (!fix || !REMAINING_NONE.test(pull.body ?? "") || fix.section === "none") return []
   if (fix.section === "missing" || fix.paths.length === 0) return ["permanent-fix-missing"]
   return fix.changedOnMain || (Array.isArray(pull.files) && touchesPath(pull.files, fix.paths)) ? [] : ["permanent-fix-unchanged"]
@@ -1044,7 +1047,7 @@ export const isAncestor = async (repositoryKey, sha, ofSha, seams = {}) => {
  */
 export const trackedMergeSha = async (repositoryKey, ticketNumber, seams = {}) => {
   const api = bind(seams)
-  const ticketRepository = api.config.tickets.repository
+  const ticketRepository = api.slugOf("tickets")
   const base = ["pr", "list", "--repo", api.slugOf(repositoryKey), "--state", "merged"]
   const fields = ["--json", "number,body,mergedAt,mergeCommit"]
   const [found, recent] = await Promise.all([
@@ -1184,7 +1187,7 @@ export const deleteBranch = async (repositoryKey, branch, seams = {}) => {
 }
 
 const projectItemOf = async (api, number) => {
-  const { owner, name } = splitSlug(api.config.tickets.repository)
+  const { owner, name } = splitSlug(api.slugOf("tickets"))
   const issue = (await graphql(api, PROJECT_ITEMS_QUERY, { owner, name, number })).repository.issue
   return { contentId: issue.id, itemId: nodes(issue.projectItems).find((item) => item.project.id === api.config.tickets.projectId)?.id ?? null }
 }
@@ -1203,7 +1206,7 @@ export const setStatus = async (number, status, seams = {}) => {
 /** Closes a ticket as completed, then sets its Status to Done. */
 export const closeTicket = async (number, seams = {}) => {
   const api = bind(seams)
-  await api.run(["issue", "close", String(number), "--repo", api.config.tickets.repository, "--reason", "completed"])
+  await api.run(["issue", "close", String(number), "--repo", api.slugOf("tickets"), "--reason", "completed"])
   await setStatus(number, "Done", seams)
 }
 
@@ -1214,6 +1217,7 @@ export const closeTicket = async (number, seams = {}) => {
 export const createTicket = async ({ title, body, labels, milestone = null, status = "Todo", blockedBy = [], stopsUse = false }, seams = {}) => {
   const api = bind(seams)
   const { tickets } = api.config
+  const ticketRepository = api.slugOf("tickets")
   if (milestone !== null) throw new Error("The driver adapter does not set milestones")
   nonEmpty(title, "Ticket title")
   nonEmpty(body, "Ticket body")
@@ -1229,14 +1233,14 @@ export const createTicket = async ({ title, body, labels, milestone = null, stat
     if (!match) throw new Error(`Ticket blocker must be #N or N, got ${JSON.stringify(reference)}`)
     return match[1]
   }))]
-  for (const blocker of blockers) await api.run(["api", `repos/${tickets.repository}/issues/${blocker}`, "--jq", ".number"])
-  const created = (await api.run(["issue", "create", "--repo", tickets.repository, "--title", title, "--body-file", "-", ...[...new Set(labels)].flatMap((label) => ["--label", label])], { input: body })).trim()
-  const number = Number(new RegExp(`^https://github\\.com/${tickets.repository}/issues/([1-9]\\d*)$`).exec(created)?.[1])
-  if (!Number.isInteger(number)) throw new Error(`gh issue create printed no issue URL for ${tickets.repository}`)
+  for (const blocker of blockers) await api.run(["api", `repos/${ticketRepository}/issues/${blocker}`, "--jq", ".number"])
+  const created = (await api.run(["issue", "create", "--repo", ticketRepository, "--title", title, "--body-file", "-", ...[...new Set(labels)].flatMap((label) => ["--label", label])], { input: body })).trim()
+  const number = Number(new RegExp(`^https://github\\.com/${ticketRepository}/issues/([1-9]\\d*)$`).exec(created)?.[1])
+  if (!Number.isInteger(number)) throw new Error(`gh issue create printed no issue URL for ${ticketRepository}`)
   const { contentId } = await projectItemOf(api, number)
   await graphql(api, ADD_ITEM_MUTATION, { project: tickets.projectId, content: contentId })
   await setStatus(number, status, seams)
-  if (blockers.length > 0) await api.run(["issue", "edit", String(number), "--repo", tickets.repository, "--add-blocked-by", blockers.join(",")])
+  if (blockers.length > 0) await api.run(["issue", "edit", String(number), "--repo", ticketRepository, "--add-blocked-by", blockers.join(",")])
   return { number, url: created, title, milestone: null, status }
 }
 
