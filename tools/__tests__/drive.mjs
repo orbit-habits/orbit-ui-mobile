@@ -576,7 +576,8 @@ const pullfrogAndDeploymentCases = async (seams) => {
   same("lib/github.mjs: a blocker merged after both deployments has both holds unmet", (await unmetDeployFirst({ ...blocker, number: NEWEST_TICKET }, seams(scripted(holdRoutes(FIXTURE.trackedMerges.newest, answers(FIXTURE.compare.behind, FIXTURE.compare.behind))).run))).length, 2)
   same("lib/github.mjs: a blocker with no merged pull request has every hold unmet", (await unmetDeployFirst({ ...blocker, number: 3 }, seams(scripted(holdRoutes(FIXTURE.trackedMerges.newest, {})).run))).length, 2)
   same("lib/github.mjs: a blocker with no repository label has every hold unmet", (await unmetDeployFirst({ ...blocker, repoKey: null }, seams(scripted([]).run))).length, 2)
-  same("lib/github.mjs: a blocker with no deploy-first label has no hold", await unmetDeployFirst({ ...blocker, labels: ["repo:ui"] }, seams(scripted(holdRoutes(FIXTURE.trackedMerges.older, {})).run)), [])
+  const noHold = scripted([])
+  same("lib/github.mjs: a blocker with no deploy-first label has no hold and reads nothing", [await unmetDeployFirst({ ...blocker, labels: ["repo:ui"] }, seams(noHold.run)), noHold.calls.length], [[], 0])
 }
 
 const writeCases = async (seams) => {

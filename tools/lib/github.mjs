@@ -585,32 +585,41 @@ const readAllBlockers = async (api, number) => {
   return nodes((await graphql(api, ALL_BLOCKERS_QUERY, { owner, name, number })).repository.issue.blockedBy)
 }
 
-/** Every open ticket with its labels, blockers and comments. */
+/**
+ * Every open ticket with its labels, blockers and comments, in the order of the pages. The extra comment and blocker reads of
+ * one page run together, and while the next page reads. A failed read fails the whole call, so no caller gets a partial list.
+ */
 export const readTickets = async (seams = {}) => {
   const api = bind(seams)
   const { owner, name } = splitSlug(api.slugOf("tickets"))
-  const tickets = []
+  const ticketOf = async (issue) => {
+    const labels = labelNames(issue.labels)
+    const [more, blockers] = await Promise.all([
+      issue.comments.pageInfo.hasNextPage ? readMoreComments(api, issue.number, issue.comments.pageInfo.endCursor) : [],
+      nodes(issue.blockedBy).length < BLOCKERS_PER_PAGE ? nodes(issue.blockedBy) : readAllBlockers(api, issue.number),
+    ])
+    return {
+      number: issue.number,
+      title: issue.title,
+      body: issue.body ?? "",
+      createdAt: issue.createdAt ?? null,
+      labels,
+      repoKey: repoKeyOf(labels),
+      blockedBy: blockers.map((blocker) => {
+        const blockerLabels = labelNames(blocker.labels)
+        return { number: blocker.number, open: blocker.state === "OPEN", labels: blockerLabels, repoKey: repoKeyOf(blockerLabels) }
+      }),
+      comments: [...issue.comments.nodes, ...more].map(normalizeComment),
+    }
+  }
+  const pages = []
   for (let after = null; ;) {
     const page = (await graphql(api, TICKETS_QUERY, after === null ? { owner, name } : { owner, name, after })).repository.issues
-    for (const issue of page.nodes) {
-      const labels = labelNames(issue.labels)
-      const more = issue.comments.pageInfo.hasNextPage ? await readMoreComments(api, issue.number, issue.comments.pageInfo.endCursor) : []
-      const blockers = nodes(issue.blockedBy).length < BLOCKERS_PER_PAGE ? nodes(issue.blockedBy) : await readAllBlockers(api, issue.number)
-      tickets.push({
-        number: issue.number,
-        title: issue.title,
-        body: issue.body ?? "",
-        createdAt: issue.createdAt ?? null,
-        labels,
-        repoKey: repoKeyOf(labels),
-        blockedBy: blockers.map((blocker) => {
-          const blockerLabels = labelNames(blocker.labels)
-          return { number: blocker.number, open: blocker.state === "OPEN", labels: blockerLabels, repoKey: repoKeyOf(blockerLabels) }
-        }),
-        comments: [...issue.comments.nodes, ...more].map(normalizeComment),
-      })
-    }
-    if (!page.pageInfo.hasNextPage) return tickets
+    const tickets = Promise.all(page.nodes.map(ticketOf))
+    // The next page reads before this batch is awaited, so a failed batch needs a handler now. The await below still throws it.
+    tickets.catch(() => {})
+    pages.push(tickets)
+    if (!page.pageInfo.hasNextPage) return (await Promise.all(pages)).flat()
     after = page.pageInfo.endCursor
   }
 }
@@ -1089,9 +1098,12 @@ export const trackedMergeSha = async (repositoryKey, ticketNumber, seams = {}) =
   return merged.sort((first, second) => second.mergedAt.localeCompare(first.mergedAt))[0]?.mergeCommit.oid ?? null
 }
 
-/** The unmet holds of one blocker: each `deploy-first` label whose newest successful deployment does not contain the blocker's merge. */
+/**
+ * The unmet holds of one blocker: each `deploy-first` label whose newest successful deployment does not contain the blocker's merge.
+ * A blocker with no `deploy-first` label has no hold, so it reads nothing.
+ */
 export const unmetDeployFirst = async (blocker, seams = {}) => {
-  if (blocker.repoKey === null) return deployFirstHolds(blocker.labels)
+  if (blocker.repoKey === null || deployFirstHolds(blocker.labels).length === 0) return deployFirstHolds(blocker.labels)
   const mergeSha = await trackedMergeSha(blocker.repoKey, blocker.number, seams)
   const unmet = []
   for (const hold of deployFirstHolds(blocker.labels)) {
