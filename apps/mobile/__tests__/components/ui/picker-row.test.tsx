@@ -56,3 +56,16 @@ it.each([false, true])('keeps toggle selection and honors reduced motion=%s', as
     expect(onToggle).toHaveBeenCalledOnce()
   } finally { motion.reduced = false; await renderer.act(() => tree.unmount()) }
 })
+
+it.each([true, false])('hides the value from screen readers only when valueHidden=%s is set', async (valueHidden) => {
+  theme.currentTheme = 'dark'
+  let tree: ReturnType<typeof renderer.create>
+  await renderer.act(() => { tree = renderer.create(<PickerRow name="Health" selected disabled={false} onToggle={vi.fn()} value="✓" valueHidden={valueHidden || undefined} />) })
+  try {
+    const value = tree.root.findAll((node: TestNode) => node.type === 'Text' && node.props.children === '✓')[0]!
+    const ancestors: TestNode[] = []
+    for (let node = value.parent; node; node = node.parent) ancestors.push(node)
+    const hidden = ancestors.some((node) => node.props.importantForAccessibility === 'no-hide-descendants' && node.props.accessibilityElementsHidden === true)
+    expect(hidden).toBe(valueHidden)
+  } finally { await renderer.act(() => tree.unmount()) }
+})
