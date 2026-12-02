@@ -232,6 +232,10 @@ const githubUnit = async () => {
   const rolled = stateResponse([2509])
   rolled.data.repository.pr2509.commits.nodes = FIXTURE.commitRollups.nodes
   same("lib/github.mjs: a commit keeps the state of its own check rollup, from the recorded answer", (await readPulls([2509], [2509, 2510], rolled)).state.pulls[0].commits.map((commit) => [commit.sha.slice(0, 7), commit.parents, commit.checkState]), [["fffd31f", 1, "FAILURE"], ["21741e7", 1, "SUCCESS"]])
+  const authored = stateResponse([2509])
+  authored.data.repository.pr2509.commits.nodes = [{ commit: { oid: "50d88bd290799218187bf345833b3e1228d297f9", authoredDate: "2026-12-02T17:20:54Z", parents: { totalCount: 1 }, statusCheckRollup: null } }]
+  const authoredRead = await readPulls([2509], [2509, 2510], authored)
+  same("lib/github.mjs: a commit keeps its author date, and the query asks for it", [authoredRead.state.pulls[0].commits[0].authoredAt, authoredRead.calls[0].text.includes("commit { oid authoredDate ")], ["2026-12-02T17:20:54Z", true])
   same("lib/github.mjs: a commit with no rollup in the answer has a null check state", open.commits.map((commit) => commit.checkState).every((state) => state === null), true)
   same("lib/github.mjs: a pull request read holds no behind count and the query asks for none", [open.behindBy, /behindBy/.test(JSON.stringify(openCalls))], [undefined, false])
   const labelled = stateResponse([2509])
