@@ -141,6 +141,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
     readRecord: async () => structuredClone(hq.lines),
     writeQuestionsResult: async (entry) => { hq.runs.push(structuredClone(entry)) },
     findRepositories: (path) => [path],
+    redCheck: async () => ({ status: 2, stdout: "", stderr: "no red check in this scenario" }),
     dependencies: async (source, target) => { calls.push(["dependencies", source, target]); return dependencies },
     keychain: async () => null,
     fetchJson: async () => ({ body: [], link: null }),
@@ -5356,6 +5357,38 @@ const permanentFixCases = async () => {
   same("drive: a read of main that fails gives no merge and no report", [only(broken.calls, "merge").length, reported(broken)], [0, 0])
 }
 
+/** A Bug fix of app source gets the red test check before its review request, and merges only with a red result at its head. */
+const redCases = async () => {
+  const bug = ticket(7, { labels: ["repo:ui", "Bug"], body: "Broken label.\n\nClass: clipped label\n\n## Permanent fix\n\nnone: no code can hold the class\n" })
+  const fix = (number, extra = {}) => pull(number, { files: ["apps/web/lib/a.ts"], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })], ...extra })
+  const line = (value) => ({ status: 0, stdout: `noise\n${JSON.stringify(value)}\n`, stderr: "" })
+  const settle = async ({ red = line({ verdict: "red" }), pulls = [fix(30)], ticks = 2, ...rest } = {}) => {
+    const scene = scenario({ tickets: [bug], pulls: { ui: pulls }, ...rest })
+    scene.env.redCheck = async (...args) => { scene.calls.push(["redCheck", ...args]); return red }
+    for (let count = 0; count < ticks; count += 1) { await scene.run(); await Promise.all(scene.mem.red.values()) }
+    return scene
+  }
+  const children = (scene) => only(scene.calls, "redCheck")
+  const green = await settle({ ticks: 3, gitRoutes: [["worktree list", "worktree /w/pr-30\nbranch refs/heads/chore/ticket-7-30\n"]] })
+  same("drive: red check: a green Bug fix gets one child for its head, with the branch worktree, and merges only after the red result", [children(green), only(green.calls, "merge").length], [[["redCheck", "/r/ui", "c".repeat(40), HEAD, "/w/pr-30"]], 2])
+  const unreviewed = { reviews: [], comments: [comment("ticket", "T")] }
+  const pending = await settle({ pulls: [fix(30, { ...unreviewed, checks: [check("Unit Tests", null, { status: "IN_PROGRESS" })] })] })
+  const asked = await settle({ pulls: [fix(30, unreviewed)], ticks: 1 })
+  same("drive: red check: the review request waits for green CI and for the result", [children(pending).length, requestsOf(pending.calls, 30), requestsOf(asked.calls, 30)], [0, [], []])
+  const fact = "1 test ran on the old source and none failed by an `expect` assertion."
+  const notRed = await settle({ red: line({ verdict: "notred", fact }) })
+  same("drive: red check: a result that is not red gives one fix order with the fact and no merge", [notRed.launched.length, orderText(notRed).includes(fact), only(notRed.calls, "merge").length], [1, true, 0])
+  const twice = await settle({ red: { status: null, stdout: "", stderr: "", timedOut: true }, ticks: 3 })
+  same("drive: red check: a timeout retries once, and the second one parks only the pull request with the log", [children(twice).length, parkWrites(twice, 30), commentsOf(twice.calls, 30).some((text) => text.includes("Log: timeout")), commentsOf(twice.calls, 7), twice.launched.length], [2, PARKED_ONCE, true, [], 0])
+  const taken = await settle({ stateDirectory: twice.env.stateDir, pulls: [fix(30, { comments: [comment("ticket", "T"), comment("parked", "Parked", MINUTE)] })], ticks: 1 })
+  same("drive: red check: a pull request that comes back from a park gets the check again", children(taken).length, 1)
+  const heads = ["1", "2", "3"].map((digit) => digit.repeat(40))
+  const burst = scenario({ tickets: [bug], pulls: { ui: heads.map((sha, index) => fix(30 + index, { headSha: sha, commits: [{ sha, parents: 1 }], reviews: [review("APPROVED", sha)] })) } })
+  burst.env.redCheck = () => new Promise(() => {})
+  await burst.run()
+  same("drive: red check: 3 green Bug fixes in one tick start at most 2 children", burst.mem.red.size, 2)
+}
+
 /** The last pull request of a ticket with a real `Measure:` line merges only with a `Measured: <value> on <where>` line, and the driver says so once. */
 const measuredCases = async () => {
   const best = (measure) => `Do the work.\n\n## Best approach\n\nPrecedent: none: searched rive.app\nMeasure: ${measure}\n\n## Every place\n\nSearch: \`grep -rn x tools\`\n`
@@ -5430,6 +5463,8 @@ const lockCases = async () => {
     const pulls = { ui: [pull(30, { files, checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }
     const entry = scenario({ tickets, pulls, judgeLock })
     keepWrites(entry, tickets, pulls)
+    mkdirSync(join(entry.env.stateDir, "red"), { recursive: true })
+    writeFileSync(join(entry.env.stateDir, "red", `${HEAD}.json`), `{"verdict":"red"}`)
     for (let count = 0; count < runs; count += 1) await entry.run()
     return { entry, tickets, pulls }
   }
@@ -5808,6 +5843,7 @@ const runnerSwitchCases = async () => {
 export const driverUnit = async () => {
   await diffBarCases()
   await permanentFixCases()
+  await redCases()
   await lockCases()
   await measuredCases()
   await requiredChecksDriftCases()
