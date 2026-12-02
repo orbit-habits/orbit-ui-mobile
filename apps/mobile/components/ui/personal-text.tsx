@@ -1,5 +1,8 @@
 import { useState, type Ref } from 'react'
-import { ScrollView, StyleSheet, Text, View, type TextProps } from 'react-native'
+import { ScrollView, StyleSheet, Text, View, type TextProps, type TextStyle } from 'react-native'
+import Animated, { type AnimatedStyle } from 'react-native-reanimated'
+
+const AnimatedText = Animated.createAnimatedComponent(Text)
 
 type PersonalTextProps = Omit<TextProps, 'children'> & {
   children: string
@@ -8,6 +11,7 @@ type PersonalTextProps = Omit<TextProps, 'children'> & {
   unclamped?: boolean
   onClampedChange?: (clamped: boolean) => void
   accessibilityRef?: Ref<View>
+  tintStyle?: AnimatedStyle<TextStyle>
 }
 
 function wordLines(text: string, measuredLines: readonly string[]) {
@@ -28,13 +32,15 @@ function wordLines(text: string, measuredLines: readonly string[]) {
   return sorted.slice(1).map((end, index) => text.slice(sorted[index], end).trim()).filter(Boolean)
 }
 
-export function PersonalText({ children, lines: lineLimit = 2, expanded = false, unclamped = false, onClampedChange, accessibilityRef, style, ...props }: Readonly<PersonalTextProps>) {
+export function PersonalText({ children, lines: lineLimit = 2, expanded = false, unclamped = false, onClampedChange, accessibilityRef, tintStyle, style, ...props }: Readonly<PersonalTextProps>) {
+  const Line = (tintStyle ? AnimatedText : Text) as typeof AnimatedText
+  const textStyle = tintStyle ? [style, tintStyle] : style
   const [measurement, setMeasurement] = useState<{ text: string; lines: string[] }>()
   const expandedStyle = StyleSheet.flatten(style ?? {})
   const singleToken = !/\s/u.test(children.trim())
   const lines = measurement?.text === children ? measurement.lines : [children]
   const minimumLineHeight = (expandedStyle.fontSize ?? 14) * 1.4
-  const visibleStyle = expanded || unclamped || lines.length >= 2 ? [style, { lineHeight: unclamped || lines.length >= 2 ? Math.max(expandedStyle.lineHeight ?? 0, minimumLineHeight) : expandedStyle.lineHeight ?? minimumLineHeight }] : style
+  const visibleStyle = expanded || unclamped || lines.length >= 2 ? [textStyle, { lineHeight: unclamped || lines.length >= 2 ? Math.max(expandedStyle.lineHeight ?? 0, minimumLineHeight) : expandedStyle.lineHeight ?? minimumLineHeight }] : textStyle
   const visibleLines = expanded || unclamped ? lines : lines.length > 1 ? [lines[0], lines.slice(1).join(' ')] : lines
   const measure: TextProps['onTextLayout'] = (event) => {
     const nativeLines = event.nativeEvent.lines.map((line) => line.text)
@@ -48,15 +54,15 @@ export function PersonalText({ children, lines: lineLimit = 2, expanded = false,
     setMeasurement((current) => current?.text === children && current.lines.join('\n') === nextLines.join('\n') ? current : { text: children, lines: nextLines })
   }
   if ((singleToken || lineLimit === 1) && !expanded && onClampedChange) return <View ref={accessibilityRef} accessible accessibilityRole={props.accessibilityRole} accessibilityLabel={props.accessibilityLabel ?? children} style={styles.container}>
-    <Text accessible={false} importantForAccessibility="no-hide-descendants" style={[style, styles.measurement]} onTextLayout={measure} textBreakStrategy="simple" android_hyphenationFrequency="none">{children}</Text>
-    <Text accessibilityLabel={children} {...props} accessible={false} style={style} numberOfLines={1} ellipsizeMode="tail">{children}</Text>
+    <Line accessible={false} importantForAccessibility="no-hide-descendants" style={[textStyle, styles.measurement]} onTextLayout={measure} textBreakStrategy="simple" android_hyphenationFrequency="none">{children}</Line>
+    <Line accessibilityLabel={children} {...props} accessible={false} style={textStyle} numberOfLines={1} ellipsizeMode="tail">{children}</Line>
   </View>
-  if ((singleToken || lineLimit === 1) && !expanded) return <Text accessibilityLabel={children} {...props} style={style} numberOfLines={1} ellipsizeMode="tail">{children}</Text>
+  if ((singleToken || lineLimit === 1) && !expanded) return <Line accessibilityLabel={children} {...props} style={textStyle} numberOfLines={1} ellipsizeMode="tail">{children}</Line>
   return <View ref={accessibilityRef} testID={props.testID} style={styles.container} accessible accessibilityRole={props.accessibilityRole} accessibilityLanguage={props.accessibilityLanguage} accessibilityHint={props.accessibilityHint} accessibilityLabel={props.accessibilityLabel ?? children}>
-    {!singleToken ? <Text {...props} accessible={false} importantForAccessibility="no-hide-descendants" style={[style, styles.measurement]} numberOfLines={undefined} ellipsizeMode="clip" textBreakStrategy="simple" android_hyphenationFrequency="none" onTextLayout={measure}>{children}</Text> : null}
+    {!singleToken ? <Line {...props} accessible={false} importantForAccessibility="no-hide-descendants" style={[textStyle, styles.measurement]} numberOfLines={undefined} ellipsizeMode="clip" textBreakStrategy="simple" android_hyphenationFrequency="none" onTextLayout={measure}>{children}</Line> : null}
     {visibleLines.map((line, index) => expanded
-      ? <ScrollView key={index} horizontal><Text {...props} accessible={false} style={visibleStyle} numberOfLines={1}>{line}</Text></ScrollView>
-      : <Text {...props} key={index} accessible={false} style={visibleStyle} numberOfLines={1} ellipsizeMode="tail">{line}</Text>)}
+      ? <ScrollView key={index} horizontal><Line {...props} accessible={false} style={visibleStyle} numberOfLines={1}>{line}</Line></ScrollView>
+      : <Line {...props} key={index} accessible={false} style={visibleStyle} numberOfLines={1} ellipsizeMode="tail">{line}</Line>)}
   </View>
 }
 

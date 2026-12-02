@@ -85,14 +85,17 @@ export function InsetFocusPressable({
   const reducedMotion = usePrefersReducedMotion()
   const selected = Boolean(props.accessibilityState?.selected || props.accessibilityState?.checked)
   const focusShown = focused && !props.disabled
+  // Pressable sets state on each press when its style or children is a function: https://github.com/facebook/react-native/blob/v0.88.1/packages/react-native/Libraries/Components/Pressable/Pressable.js
+  const followsPress = typeof style === 'function' || typeof children === 'function'
+  const perPress = <T,>(read: (state: PressableStateCallbackType) => T) => followsPress ? read : read({ pressed: false })
   return (
     <Pressable
       {...props}
       onFocus={(event) => { if (event.target === event.currentTarget) setFocused(true); onFocus?.(event) }}
       onBlur={(event) => { if (event.target === event.currentTarget) setFocused(false); onBlur?.(event) }}
-      style={(state) => [typeof style === 'function' ? style(state) : style]}
+      style={perPress((state) => [typeof style === 'function' ? style(state) : style])}
     >
-      {(state) => {
+      {perPress((state) => {
         const shape = StyleSheet.flatten<ViewStyle | undefined>(typeof style === 'function' ? style(state) : style)
         return <>
           {selectionRingWidth === undefined ? null : <SelectionRing shape={shape} width={selectionRingWidth} color={selectionRingColor ?? tokens.primary} restColor={selectionRingRestColor} shown={selected}
@@ -120,7 +123,7 @@ export function InsetFocusPressable({
             ]}
           /> : null}
         </>
-      }}
+      })}
     </Pressable>
   )
 }

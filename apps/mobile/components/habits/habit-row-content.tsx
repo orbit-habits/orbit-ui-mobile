@@ -1,11 +1,22 @@
 import { HABIT_ROW_META_TOKEN_GAP, stripInlineMarkdown } from '@orbit/shared/utils'
 import { PersonalText } from '@/components/ui/personal-text'
-import { Text, View } from 'react-native'
+import { StyleSheet, Text, View, type TextStyle } from 'react-native'
+import Animated, { useAnimatedStyle, type AnimatedStyle, type SharedValue } from 'react-native-reanimated'
 import { useTranslation } from 'react-i18next'
 import { ListChecks } from '@/components/ui/icons'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import type { createTokensV2 } from '@/lib/theme'
 import { styles } from './habit-row-styles'
+
+const AnimatedText = Animated.createAnimatedComponent(Text)
+const AnimatedView = Animated.createAnimatedComponent(View)
+
+/** The press and hover state of a row body, and the metadata colour style that follows it on the UI thread. */
+export interface HabitRowMetaFeedback {
+  pressed: SharedValue<boolean>
+  hovered: boolean
+  textStyle: AnimatedStyle<TextStyle>
+}
 
 export type HabitRowMetaPart =
   | string
@@ -21,9 +32,10 @@ interface HabitRowContentProps {
   habit: NormalizedHabit
   titleSize: number
   titleColor: string
+  tintTitle?: boolean
   expanded?: boolean
   largeText?: boolean
-  metaColor: string
+  metaFeedback: HabitRowMetaFeedback
   visibleMetaParts: HabitRowMetaPart[]
   tokens: ReturnType<typeof createTokensV2>
   metaOnSupportingLine?: boolean
@@ -35,9 +47,10 @@ export function HabitRowContent({
   habit,
   titleSize,
   titleColor,
+  tintTitle = false,
   expanded = false,
   largeText = false,
-  metaColor,
+  metaFeedback,
   visibleMetaParts,
   tokens,
   metaOnSupportingLine = false,
@@ -48,6 +61,7 @@ export function HabitRowContent({
   return (
     <View testID="habit-row-title-block" onLayout={(event) => onContentWidth?.(event.nativeEvent.layout.width)} style={styles.titleBlock}>
       <PersonalText expanded={expanded}
+        tintStyle={tintTitle ? metaFeedback.textStyle : undefined}
         style={[
           styles.title,
           {
@@ -59,11 +73,11 @@ export function HabitRowContent({
         {habit.title}
       </PersonalText>
 
-      {description ? <Text testID="habit-row-description" accessible={false}
+      {description ? <AnimatedText testID="habit-row-description" accessible={false}
         numberOfLines={largeText ? 2 : 1} ellipsizeMode="tail"
-        style={[styles.description, { color: metaColor }]}>{description}</Text> : null}
+        style={[styles.description, metaFeedback.textStyle]}>{description}</AnimatedText> : null}
 
-      {metaOnSupportingLine ? null : <HabitRowMetaStrip visibleMetaParts={visibleMetaParts} metaColor={metaColor} tokens={tokens} largeText={largeText} onTokenWidth={onTokenWidth} />}
+      {metaOnSupportingLine ? null : <HabitRowMetaStrip visibleMetaParts={visibleMetaParts} metaFeedback={metaFeedback} tokens={tokens} largeText={largeText} onTokenWidth={onTokenWidth} />}
     </View>
   )
 }
@@ -78,9 +92,9 @@ export function habitRowMetaPartKey(part: HabitRowMetaPart, index: number): stri
 }
 
 /** Draws the visible tokens; each token reports its width under `habitRowMetaPartKey`, the key the row's fit hook builds from the same list. */
-export function HabitRowMetaStrip({ visibleMetaParts, metaColor, tokens, largeText = false, onTokenWidth }: Readonly<{
+export function HabitRowMetaStrip({ visibleMetaParts, metaFeedback, tokens, largeText = false, onTokenWidth }: Readonly<{
   visibleMetaParts: HabitRowMetaPart[]
-  metaColor: string
+  metaFeedback: HabitRowMetaFeedback
   tokens: ReturnType<typeof createTokensV2>
   largeText?: boolean
   onTokenWidth?: (key: string, width: number) => void
@@ -91,16 +105,32 @@ export function HabitRowMetaStrip({ visibleMetaParts, metaColor, tokens, largeTe
     <View testID="habit-row-meta" accessible={false} importantForAccessibility="no-hide-descendants"
       style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: HABIT_ROW_META_TOKEN_GAP, minWidth: 0 }}>
       {visibleMetaParts.map((part, i) => <View key={metaKeys[i]} testID="habit-row-meta-token" onLayout={(event) => onTokenWidth?.(metaKeys[i]!, event.nativeEvent.layout.width)} style={[{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 }, typeof part !== 'string' && part.kind === 'date-status' ? { minWidth: 0, maxWidth: '100%', flexShrink: 1 } : undefined]}>
-        <HabitRowMetaToken part={part} metaColor={metaColor} tokens={tokens} largeText={largeText} onWrap={() => onTokenWidth?.(metaKeys[i]!, Infinity)} />
-        {i < visibleMetaParts.length - 1 ? <Text style={[styles.meta, { color: metaColor }]}>·</Text> : null}
+        <HabitRowMetaToken part={part} metaFeedback={metaFeedback} tokens={tokens} largeText={largeText} onWrap={() => onTokenWidth?.(metaKeys[i]!, Infinity)} />
+        {i < visibleMetaParts.length - 1 ? <AnimatedText style={[styles.meta, metaFeedback.textStyle]}>·</AnimatedText> : null}
       </View>)}
     </View>
   )
 }
 
-function HabitRowMetaToken({ part, metaColor, tokens, largeText, onWrap }: Readonly<{
+function ChecklistIcon({ metaFeedback, tokens, size }: Readonly<{
+  metaFeedback: HabitRowMetaFeedback
+  tokens: ReturnType<typeof createTokensV2>
+  size: number
+}>) {
+  const { pressed, hovered } = metaFeedback
+  const restStyle = useAnimatedStyle(() => ({ opacity: pressed.value || hovered ? 0 : 1 }))
+  const litStyle = useAnimatedStyle(() => ({ opacity: pressed.value || hovered ? 1 : 0 }))
+  return (
+    <View>
+      <AnimatedView style={restStyle}><ListChecks size={size} color={tokens.fg3} strokeWidth={1.5} accessible={false} /></AnimatedView>
+      <AnimatedView style={[StyleSheet.absoluteFill, litStyle]}><ListChecks size={size} color={tokens.fg2} strokeWidth={1.5} accessible={false} /></AnimatedView>
+    </View>
+  )
+}
+
+function HabitRowMetaToken({ part, metaFeedback, tokens, largeText, onWrap }: Readonly<{
   part: HabitRowMetaPart
-  metaColor: string
+  metaFeedback: HabitRowMetaFeedback
   tokens: ReturnType<typeof createTokensV2>
   largeText: boolean
   onWrap: () => void
@@ -108,15 +138,16 @@ function HabitRowMetaToken({ part, metaColor, tokens, largeText, onWrap }: Reado
   const { t } = useTranslation()
   if (typeof part !== 'string' && part.kind === 'checklist') return (
     <View testID="habit-row-checklist" style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-      <ListChecks size={largeText ? 24 : 16} color={metaColor} strokeWidth={1.5} accessible={false} />
-      <Text style={[styles.meta, { color: metaColor }]}>{`${part.done}/${part.total}`}</Text>
+      <ChecklistIcon metaFeedback={metaFeedback} tokens={tokens} size={largeText ? 24 : 16} />
+      <AnimatedText style={[styles.meta, metaFeedback.textStyle]}>{`${part.done}/${part.total}`}</AnimatedText>
     </View>
   )
   const kind = typeof part === 'string' ? undefined : part.kind
   const stateLabel = kind === 'overdue' ? t('habits.overdue') : t('habits.statusDot.bad')
   const label = typeof part === 'string' || 'label' in part ? habitRowMetaPartName(part) : stateLabel
   const stateColor = kind === 'overdue' ? tokens.statusOverdueText : tokens.statusBadText
-  return <Text testID={kind === 'type' ? 'habit-row-type' : undefined}
+  const stateWord = kind === 'overdue' || kind === 'bad'
+  return <AnimatedText testID={kind === 'type' ? 'habit-row-type' : undefined}
     onTextLayout={kind === 'next' || kind === 'date-status' ? (event) => { if (event.nativeEvent.lines.length > 1) onWrap() } : undefined}
-    style={[styles.meta, { color: metaColor }, kind === 'date-status' ? { minWidth: 0, flexShrink: 1 } : null, kind === 'overdue' || kind === 'bad' ? { color: stateColor, fontFamily: 'Geist_500Medium' } : null]}>{label}</Text>
+    style={[styles.meta, stateWord ? { color: stateColor, fontFamily: 'Geist_500Medium' } : metaFeedback.textStyle, kind === 'date-status' ? { minWidth: 0, flexShrink: 1 } : null]}>{label}</AnimatedText>
 }

@@ -1,3 +1,4 @@
+import { Profiler } from 'react'
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { neutralColors } from '@orbit/shared/theme'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
@@ -108,7 +109,7 @@ describe('HabitRow neutral metadata contrast (mobile)', () => {
       TestRenderer.act(() => pressed ? body.props.onPressIn() : body.props.onPressOut())
       const card = renderer!.root.findByProps({ testID: 'habit-row' })
       const layers = [tokens.bg, StyleSheet.flatten(card.props.style).backgroundColor]
-      const bodyFill = StyleSheet.flatten(body.props.style({ pressed })).backgroundColor
+      const bodyFill = StyleSheet.flatten(body.props.style).backgroundColor
       if (bodyFill) layers.push(bodyFill)
       const foreground = StyleSheet.flatten(metadata.props.style).color
       expect(foreground).toBe(pressed ? tokens.fg2 : tokens.fg3)
@@ -125,6 +126,41 @@ describe('HabitRow neutral metadata contrast (mobile)', () => {
       if (exceptional) assertStateWords(pressed, layers)
     }
     TestRenderer.act(() => renderer.unmount())
+  })
+})
+
+describe('HabitRow press timing (mobile)', () => {
+  const tokens = createTokensV2('orange', 'dark')
+  const habit = createMockHabit({ title: 'Read', description: 'Ten pages', emoji: null, checklistItems: [{ text: 'Page', isChecked: true }] })
+
+  it.each([
+    { name: 'resting', props: {}, restFill: tokens.bgCard },
+    { name: 'selected', props: { isSelectMode: true, isSelected: true }, restFill: tokens.selectionBg },
+  ])('lights a $name row on press in and clears it on press out with no React render', ({ props, restFill }) => {
+    let renders = 0
+    let tree: ReturnType<typeof TestRenderer.create>
+    TestRenderer.act(() => { tree = TestRenderer.create(<Profiler id="row" onRender={() => { renders += 1 }}><HabitRow habit={habit} {...props} /></Profiler>) })
+    const hosts = (match: (hostProps: Record<string, unknown>) => boolean) =>
+      tree.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => typeof node.type === 'string' && match(node.props))
+    const styleOf = (testID: string) => StyleSheet.flatten(hosts((hostProps) => hostProps.testID === testID)[0].props.style)
+    const textColor = (content: string) => StyleSheet.flatten(hosts((hostProps) => hostProps.children === content)[0].props.style).color
+    const paint = () => [styleOf('habit-row').backgroundColor, styleOf('habit-row-outline').borderColor, textColor('R'), textColor('Ten pages'), textColor('1/1'),
+      ...tree.root.findAll((node: { type: unknown }) => node.type === 'ListChecks').map((icon: { props: { color: string }; parent: any }) => {
+        let layer = icon.parent
+        while (layer && StyleSheet.flatten(layer.props.style)?.opacity === undefined) layer = layer.parent
+        return [icon.props.color, StyleSheet.flatten(layer?.props.style)?.opacity]
+      })]
+    const rest = [restFill, tokens.hairline, tokens.fg3, tokens.fg3, tokens.fg3, [tokens.fg3, 1], [tokens.fg2, 0]]
+    const lit = [tokens.bgHover, tokens.hairlineStrong, tokens.fg2, tokens.fg2, tokens.fg2, [tokens.fg3, 0], [tokens.fg2, 1]]
+    const body = hosts((hostProps) => hostProps.delayLongPress === 500)[0]
+    const mounted = renders
+    TestRenderer.act(() => body.props.onPressIn())
+    const pressed = paint()
+    TestRenderer.act(() => body.props.onPressOut())
+    expect(renders - mounted).toBe(0)
+    expect(pressed).toEqual(lit)
+    expect(paint()).toEqual(rest)
+    TestRenderer.act(() => tree.unmount())
   })
 })
 
@@ -455,11 +491,8 @@ describe('HabitRow status control names (mobile)', () => {
     expect(pressedCard.borderWidth ?? 0).toBe(0)
     const outline = renderer!.root.findByProps({ testID: 'habit-row-outline' })
     expect(StyleSheet.flatten(outline.props.style)).toMatchObject({ position: 'absolute', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' })
-    expect(StyleSheet.flatten(body.props.style({ pressed: true }))).toMatchObject({
-      borderRadius: 20,
-      overflow: 'hidden',
-    })
-    expect(StyleSheet.flatten(body.props.style({ pressed: true })).backgroundColor).toBeUndefined()
+    expect(StyleSheet.flatten(body.props.style)).toMatchObject({ borderRadius: 20, overflow: 'hidden' })
+    expect(StyleSheet.flatten(body.props.style).backgroundColor).toBeUndefined()
     expect(restingRing.backgroundColor).toBeUndefined()
 
     TestRenderer.act(() => body.props.onPressOut())

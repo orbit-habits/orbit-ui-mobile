@@ -1,8 +1,11 @@
-import { Text, View } from 'react-native'
+import { Text, View, type TextStyle } from 'react-native'
+import Animated, { type AnimatedStyle } from 'react-native-reanimated'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { habitInitial } from '@orbit/shared/utils'
 import { createTokensV2 } from '@/lib/theme'
 import { styles } from './habit-row-styles'
+
+const AnimatedText = Animated.createAnimatedComponent(Text)
 
 interface HabitRowLeadingProps {
   habitTitle: string
@@ -11,6 +14,7 @@ interface HabitRowLeadingProps {
   wellSize: number
   wellRadius: number
   monogramColor: string
+  monogramStyle?: AnimatedStyle<TextStyle>
   tokens: ReturnType<typeof createTokensV2>
 }
 
@@ -22,6 +26,7 @@ export function HabitRowLeading({
   wellRadius,
   tokens,
   monogramColor,
+  monogramStyle,
 }: Readonly<HabitRowLeadingProps>) {
   return (
     <View style={{ width: 48, flexShrink: 0 }}>
@@ -41,16 +46,16 @@ export function HabitRowLeading({
           {emoji ? (
             <Text style={{ fontSize: emojiSize, lineHeight: emojiSize + 2 }}>{emoji}</Text>
           ) : (
-            <Text
-              style={{
+            <AnimatedText
+              style={[{
                 fontSize: emojiSize === 16 ? 12 : 17,
                 lineHeight: emojiSize + 2,
                 color: monogramColor,
                 fontFamily: 'Geist_500Medium',
-              }}
+              }, monogramStyle]}
             >
               {habitInitial(habitTitle)}
-            </Text>
+            </AnimatedText>
           )}
       </View>
     </View>

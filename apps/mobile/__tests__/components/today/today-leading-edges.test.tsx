@@ -203,8 +203,7 @@ function assertPaddedBody(nodes: Map<Host, YogaNode>, rowHost: Host) {
     return style.borderRadius === 12 && (style.width === 32 || style.width === 46)
   })!
   expect(leadingPosition(wellNode) - leadingPosition(bodyNode)).toBe(SPACING.s8)
-  if (typeof body.props.style !== 'function') throw new Error('Body target has no press feedback')
-  for (const pressed of [false, true]) expect(StyleSheet.flatten(body.props.style({ pressed })).paddingLeft).toBe(SPACING.s8)
+  expect(StyleSheet.flatten(body.props.style as StyleProp<ViewStyle>).paddingLeft).toBe(SPACING.s8)
 }
 
 function pressAt(element: Host, nodes: Map<Host, YogaNode>, x: number, y: number): boolean {
