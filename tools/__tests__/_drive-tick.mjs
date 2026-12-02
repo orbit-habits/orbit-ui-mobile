@@ -3655,10 +3655,10 @@ const FINDER_GATES = "## Launch gates\n\n- The gate is the launch pack."
 const flagOf = (args, name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null)
 /** A `gh` list answer as the real command cuts it: the first `--limit` items, each with the `--json` fields only. */
 const listed = (items) => (args) => JSON.stringify(items.slice(0, Number(flagOf(args, "--limit") ?? 50)).map((item) => Object.fromEntries(flagOf(args, "--json").split(",").map((field) => [field, item[field]]))))
-/** The workflow routes of the ui repository. `runs` is in newest-first order, and `--workflow` keeps the runs of one workflow. */
+/** The workflow routes of the ui repository. `runs` is in newest-first order, `--workflow` keeps the runs of one workflow, and `--status` the runs of one status. */
 const actionsOf = (runs) => {
   const names = [...new Set(runs.map((entry) => entry.workflowName))]
-  return [["workflow list --repo thomasluizon/ui", listed(names.map((name, index) => ({ id: index + 1, name, state: "active" })))], ["run list --repo thomasluizon/ui", (args) => listed(runs.filter((entry) => !args.includes("--workflow") || entry.workflowName === names[flagOf(args, "--workflow") - 1]))(args)]]
+  return [["workflow list --repo thomasluizon/ui", listed(names.map((name, index) => ({ id: index + 1, name, state: "active" })))], ["run list --repo thomasluizon/ui", (args) => listed(runs.filter((entry) => (!args.includes("--workflow") || entry.workflowName === names[flagOf(args, "--workflow") - 1]) && (!args.includes("--status") || entry.status === flagOf(args, "--status"))))(args)]]
 }
 
 /**
@@ -3715,6 +3715,11 @@ const finderCases = async () => {
     again.push(findingRuns(scene).length)
   }
   same("drive: finder: a new failing run of a workflow files nothing while a ticket of an earlier run is open, and files again after it closed", again, [0, 1])
+
+  const fixing = finder({ routes: [...actionsOf([{ ...mainRun("Unit Tests", null, 9200, 1), status: "in_progress" }, mainRun("Unit Tests", "failure", 9150), mainRun("Unit Tests", "failure", 9100, 60)]), ["--state all", JSON.stringify([{ number: 5, state: "CLOSED", title: "Main is red", body: "Finding: ci ui Unit Tests 9100", labels: [] }])]] })
+  await fixing.run()
+  await fixing.mem.finding
+  same("drive: finder: an older failing run files nothing while a newer run of the workflow has not finished after its ticket closed", findingRuns(fixing).length, 0)
 
   const fixedUrl = "https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/9"
   const deep = finder({ routes: [["--state closed", listed([...Array(500).fill({ number: 1, title: "", body: "" }), { number: 2, title: "", body: fixedUrl }])]] }, (scene) => writeQueue(scene, [{ ...FINDING, key: `alert ${fixedUrl}` }]))

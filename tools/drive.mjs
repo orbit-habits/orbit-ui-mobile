@@ -2125,7 +2125,8 @@ const findOwnWork = async (env, mem) => {
         const slug = env.slugOf(repoKey)
         const workflows = JSON.parse(await env.gh(["workflow", "list", "--repo", slug, "--limit", "1000", "--json", "id"]))
         // One read for each workflow: in one shared window, the runs of a busy workflow push the last run of a quiet one out of view.
-        const newest = await Promise.all(workflows.map(async ({ id }) => JSON.parse(await env.gh(["run", "list", "--repo", slug, "--workflow", String(id), "--branch", "main", "--status", "completed", "--limit", "1", "--json", "databaseId,workflowName,status,conclusion,createdAt,url,headSha"]))))
+        // The newest run of any status: while the run of a fix has not finished, the older failing run is no new work.
+        const newest = await Promise.all(workflows.map(async ({ id }) => JSON.parse(await env.gh(["run", "list", "--repo", slug, "--workflow", String(id), "--branch", "main", "--limit", "1", "--json", "databaseId,workflowName,status,conclusion,createdAt,url,headSha"]))))
         queued += queue(newest.flatMap(failingRuns).map((run) => ciFinding({ repoKey, slug, run })))
       }
       return queued
