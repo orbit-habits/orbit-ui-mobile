@@ -30,7 +30,8 @@ const walkCases = () => {
   writeFileSync(join(base, "linked", ".git"), "gitdir: /elsewhere\n")
   symlinkSync(join(base, "repository"), join(base, "plain", "link"), "dir")
   same("git-worktrees: the walk finds each .git directory and file, skips node_modules, and never follows a link or enters a .git directory",
-    findRepositories(base)?.sort(), [join(base, "linked"), join(base, "repository")])
+    findRepositories(base, { skipDependencies: true })?.sort(), [join(base, "linked"), join(base, "repository")])
+  same("git-worktrees: the full walk finds a repository inside node_modules", findRepositories(base)?.sort(), [join(base, "linked"), join(base, "plain", "node_modules", "pkg"), join(base, "repository")])
   same("git-worktrees: a walk of a missing path is null, never an empty list", findRepositories(join(base, "missing")), null)
 }
 

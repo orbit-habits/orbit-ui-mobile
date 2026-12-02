@@ -11,7 +11,7 @@ import { spawn, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
-import { basename, delimiter, dirname, join, resolve } from "node:path"
+import { basename, delimiter, dirname, join, resolve, sep } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { readAccountTable } from "./lib/accounts.mjs"
@@ -3281,13 +3281,21 @@ const reapExit = async (env, mem, tickets, states, exit) => {
 /**
  * The reason a worktree cannot go: it holds a repository or a linked worktree in an ignored directory. `git worktree remove`
  * deletes an ignored path with all it holds, and neither status check shows a change inside it. Null when the tree holds none.
+ * A `registered` worktree under the tree needs no walk. Only a tree that passes the fast walk gets the full one, which reads `node_modules`.
  */
-const nestedRepositoryReason = (env, path) => {
-  const found = env.findRepositories(path)
-  if (found === null) return "the repositories inside it are unreadable"
-  const nested = found.filter((directory) => resolve(directory) !== resolve(path))
+const nestedRepositoryReason = (env, path, registered) => {
+  let nested = registered.filter((other) => resolve(other).startsWith(`${resolve(path)}${sep}`))
+  for (const skipDependencies of [true, false]) {
+    if (nested.length > 0) break
+    const found = env.findRepositories(path, { skipDependencies })
+    if (found === null) return "the repositories inside it are unreadable"
+    nested = found.filter((directory) => resolve(directory) !== resolve(path))
+  }
   return nested.length > 0 ? `it holds a repository or worktree: ${nested.join(", ")}` : null
 }
+
+/** The path of each registered worktree of the ui, api and landing repositories. */
+const registeredWorktrees = async (env) => (await Promise.all(REPOSITORY_KEYS.map(async (key) => parseWorktreeList(await gitText(env, env.config.repos[key], ["worktree", "list", "--porcelain"]))))).flat().map((entry) => entry.path)
 
 const removeWorktrees = async (env, repoKey, branches) => {
   const repoPath = env.config.repos[repoKey]
@@ -3296,10 +3304,10 @@ const removeWorktrees = async (env, repoKey, branches) => {
     const entry = listed.find((candidate) => candidate.branch === branch)
     if (entry) {
       // `git worktree remove` deletes the directory under a shell or a session whose cwd is in it.
-      let holders
-      try { holders = env.worker.directoryHolders(env.worker.processDirectories(), entry.path) } catch (error) { log(env, repoKey, "worktree-kept", `${entry.path}: unreadable: ${error.message}`); continue }
+      let holders, registered
+      try { holders = env.worker.directoryHolders(env.worker.processDirectories(), entry.path); registered = await registeredWorktrees(env) } catch (error) { log(env, repoKey, "worktree-kept", `${entry.path}: unreadable: ${error.message}`); continue }
       if (holders.length > 0) { log(env, repoKey, "worktree-kept", `${entry.path}: a process holds it: pid ${holders.join(", ")}`); continue }
-      const nested = nestedRepositoryReason(env, entry.path)
+      const nested = nestedRepositoryReason(env, entry.path, registered)
       if (nested !== null) { log(env, repoKey, "worktree-kept", `${entry.path}: ${nested}`); continue }
       const removed = await env.git(repoPath, [...WORKTREE_REMOVE_ARGUMENTS, entry.path])
       if (removed.status !== 0) { log(env, repoKey, "worktree-kept", removed.stderr.trim()); continue }
@@ -3356,11 +3364,13 @@ const sweepWorktrees = async (env, mem, states = []) => {
   }
   const candidates = []
   const listedPaths = new Set()
+  const registered = []
   let failedLists = 0
   for (const repoKey of REPOSITORY_KEYS) {
     const repoPath = env.config.repos[repoKey]
     let listed
     try { listed = parseWorktreeList(await timed("git", () => gitText(env, repoPath, ["worktree", "list", "--porcelain"]))) } catch (error) { failedLists += 1; log(env, repoKey, "worktree-sweep-error", error.message); continue }
+    registered.push(...listed.map((entry) => entry.path))
     for (const entry of listed.slice(1)) {
       if (entry.branch === null || entry.locked || entry.prunable || resolve(entry.path) === resolve(env.driverWorktree ?? "")) continue
       listedPaths.add(entry.path)
@@ -3407,7 +3417,7 @@ const sweepWorktrees = async (env, mem, states = []) => {
           if (pulls.some((candidate) => candidate.state === "OPEN")) reason = "a pull request is open on the branch"
           else if (merged.length === 0) reason = "no pull request of the branch is merged"
           else if (!merged.some((candidate) => candidate.headRefOid === head) && (await timed("git", () => gitText(env, entry.path, ["branch", "--remotes", "--contains", head]))) === "") reason = "a commit is unpushed"
-          else reason = timedSync("find", () => nestedRepositoryReason(env, entry.path))
+          else reason = timedSync("find", () => (failedLists > 0 ? "the registered worktrees are unreadable" : nestedRepositoryReason(env, entry.path, registered)))
           if (signal !== null && cacheableSweepReason(reason, state, entry.branch)) mem.sweepCache.set(entry.path, { branch: entry.branch, head, signal, reason, unpushed: reason === "a commit is unpushed" })
           else mem.sweepCache.delete(entry.path)
         }

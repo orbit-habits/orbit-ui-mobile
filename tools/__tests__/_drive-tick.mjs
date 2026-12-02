@@ -6,6 +6,7 @@ import { join } from "node:path"
 
 import { OWNER_ITEM, accountFrom, accountOfHome, allowOverLimit, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, pushOutputs, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
+import { findRepositories } from "../lib/git-worktrees.mjs"
 import { bodyFindings, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
 import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
@@ -4434,6 +4435,27 @@ const sweepCases = async () => {
   stateByBranch["chore/merged-pr"].remotes = "  origin/chore/merged-pr"
   await changing.run()
   same("drive: changed worktrees are removed once every check passes", [...removedPaths].sort(), [...changePaths].sort())
+
+  // Real git: no removal path deletes a hand-made clone or a registered worktree inside a dependency folder.
+  const real = join(root, "drive-dependency-repositories")
+  const gitIn = (cwd, args) => spawnSync("git", ["-C", cwd, "-c", "user.email=gate@orbit.test", "-c", "user.name=Orbit Gate", ...args], { encoding: "utf8" })
+  const repos = Object.fromEntries(["ui", "api", "landing"].map((key) => [key, join(real, key)]))
+  for (const path of Object.values(repos)) { mkdirSync(path, { recursive: true }); writeFileSync(join(path, ".gitignore"), "node_modules/\n"); for (const args of [["init", "-q"], ["add", ".gitignore"], ["commit", "-q", "-m", "base"]]) gitIn(path, args) }
+  const [handmade, registry, plain] = ["handmade", "registry", "plain"].map((name) => (gitIn(repos.ui, ["worktree", "add", "-q", "-b", `chore/${name}`, join(real, name)]), join(real, name)))
+  const clone = join(handmade, "node_modules", "package", "clone")
+  mkdirSync(clone, { recursive: true })
+  gitIn(clone, ["init", "-q"])
+  const copy = join(registry, "node_modules", "copy")
+  gitIn(repos.api, ["worktree", "add", "-q", "-b", "chore/copy", copy])
+  rmSync(join(copy, ".git")) // Only the registry of the api repository names the copy now.
+  const head = gitIn(repos.ui, ["rev-parse", "HEAD"]).stdout.trim()
+  const closed = ["handmade", "registry"].map((name, index) => ({ number: 30 + index, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: `chore/${name}` }))
+  const guarded = scenario({ driver: {}, tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/handmade" }))] })], routes: [["--state merged", JSON.stringify(closed)], graphqlPullsRoute(() => [{ number: 30, state: "MERGED", headRefOid: head }])] })
+  Object.assign(guarded.env.config, { repos })
+  Object.assign(guarded.env, { findRepositories, git: async (cwd, args) => gitIn(cwd, args) })
+  await guarded.run()
+  const keptBy = (action) => guarded.messages.filter((line) => line.includes(action) && line.includes("it holds a repository or worktree")).length
+  same("drive: no removal path deletes a clone or a registered worktree inside node_modules, and a plain tree still goes", [existsSync(join(clone, ".git")), existsSync(join(copy, ".gitignore")), existsSync(plain), keptBy("worktree-kept"), keptBy("worktree-stays")], [true, true, false, 2, 2])
 }
 
 /** The release train inside the tick: its ports, its dry-run lines and its ticket writes. */
