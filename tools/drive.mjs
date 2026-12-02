@@ -28,6 +28,7 @@ import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
 import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sectionOf, setReviewerToken, touchesPath, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
+import * as diffSize from "./lib/diff-size.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
 import { DESIGN_LABEL, GATE_LABEL, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
 import { SIZE_CAP_DECISION, highestTotal, isSizeCapQuestion, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
@@ -2278,6 +2279,17 @@ const readRunJobs = async (env, repoKey, pull) => {
   return jobs
 }
 
+/**
+ * The six numbers of the log line of one merge. `lead` starts at the author date of the oldest commit of the branch, which a
+ * rebase keeps, and `open` starts at the creation of the pull request. The size is the count of `lib/diff-size.mjs`.
+ */
+const mergeNumbers = (pull, ticket, mergedAt) => {
+  const minutesSince = (time) => Math.round((mergedAt - time) / 60_000)
+  const firstAuthored = Math.min(...pull.commits.map((commit) => Date.parse(commit.authoredAt)))
+  const launches = launchesOf(ticket).filter((entry) => entry.branch === pull.headRef).length
+  return `lead ${minutesSince(firstAuthored)} min, open ${minutesSince(Date.parse(pull.createdAt))} min, ${diffSize.changedLines(pull.diffFiles)} lines, ${diffSize.changedFiles(pull.diffFiles).length} files, ${passesOf(pull).length} reviews, ${launches} launches`
+}
+
 /** After a merge: one sample for each stage of the merged pull request. A failure here never fails the merge. */
 export const recordMergeSamples = async (env, mem, { repoKey, pull, ticket }) => {
   try {
@@ -2487,6 +2499,7 @@ const executeAction = async (env, mem, ctx, pull, action) => {
       // The list of the repository keeps the pull request for this tick, so its state says that it left OPEN.
       pull.state = "MERGED"
       mem.health.merged = true
+      log(env, `${repoKey}#${pull.number}`, "merge", mergeNumbers(pull, ticket, env.now()))
       await recordMergeSamples(env, mem, { repoKey, pull, ticket })
       mem.merged.delete(pull.tracks)
       // A child that stacks on the branch of this pull request reads a parent that is gone and takes the retarget path.
