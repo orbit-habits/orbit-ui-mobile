@@ -11,6 +11,7 @@ import { repositorySlug } from "./github-auth.mjs"
 import { readRequiredChecksAt } from "./github-read.mjs"
 import { DESIGN_LABEL, GATE_LABEL, lockKindOf, lockedPathsOf } from "./locks.mjs"
 import { ownerParts, partOf, partProblem } from "./order.mjs"
+import { RED_BAR_FAILURE, redApplies } from "./red-check.mjs"
 
 const COMMAND_TIMEOUT_MS = 30000
 const PULLFROG_WEEK_TIMEOUT_MS = 120000
@@ -87,7 +88,7 @@ const PULL_FIELDS = `number state isDraft isCrossRepository createdAt headRefNam
   labels(first: 50) { nodes { name } }
   mergeCommit { oid }
   files(first: 100) { nodes { path additions deletions changeType } }
-  commits(last: 100) { nodes { commit { oid parents(first: 3) { totalCount } statusCheckRollup { state } } } }
+  commits(last: 100) { nodes { commit { oid authoredDate parents(first: 3) { totalCount } statusCheckRollup { state } } } }
   baseRef { name
     branchProtectionRule { requiredStatusChecks { context app { databaseId } } } }
   statusCheckRollup { contexts(first: 100) { pageInfo { hasNextPage } nodes {
@@ -495,7 +496,7 @@ const normalizePull = (raw, ticketRepository) => {
     files: null,
     commitMessages: null,
     ticketRepository,
-    commits: nodes(raw.commits).map(({ commit }) => ({ sha: commit.oid, parents: commit.parents.totalCount, checkState: commit.statusCheckRollup?.state ?? null })),
+    commits: nodes(raw.commits).map(({ commit }) => ({ sha: commit.oid, authoredAt: commit.authoredDate ?? null, parents: commit.parents.totalCount, checkState: commit.statusCheckRollup?.state ?? null })),
     mergeCommit: raw.mergeCommit?.oid ?? null,
     checks: nodes(raw.statusCheckRollup?.contexts),
     checksComplete: raw.statusCheckRollup === null || raw.statusCheckRollup?.contexts?.pageInfo?.hasNextPage === false,
@@ -712,6 +713,9 @@ const checkFailures = (pull) => {
   return [...missing.map((need) => `required-check-missing:${need.context}`), ...newest.filter((check) => !check.passed && check.appId !== PULLFROG_APP_ID).map((check) => `check-not-green:${check.name}`)]
 }
 
+/** True when every check of the head reports and passes, as the merge bar counts it. */
+export const checksGreen = (pull) => checkFailures(pull).length === 0
+
 /** True when GitHub can block the merge for a check that this pull request removes: the protection requires it and the head never reports it. The driver removes it from the protection before the merge. */
 const blockedByRemovedCheck = (pull) => {
   if (pull.mergeState !== "BLOCKED") return false
@@ -918,7 +922,8 @@ export const lockReport = (pull, { pathLock = true, ticketLabels = [], lock = {}
  * remerge diffs), `blockers` (open blockedBy numbers), `ticketLabels` (label names of the tracked ticket), `reportHeld`
  * (true while a `needs-owner` report holds a pull request with no open ticket), `lintCheck` (the name of the lint check of the repository,
  * which `lintCheckOf` gives; none means the repository has no lint check and the bar asks for none), `permanentFix` (for the pull request
- * of a Bug ticket: `{ section: "paths" | "none" | "missing", paths, changedOnMain }`) and, for a Dependabot pull request, `updateTypes`. `pull.files` is the list of `git diff --name-only --no-renames` and `pull.commitMessages` the messages of the commits
+ * of a Bug ticket: `{ section: "paths" | "none" | "missing", paths, changedOnMain }`), `red` (the verdict of the red test check
+ * at the head; where `redApplies` holds, only `"red"` passes) and, for a Dependabot pull request, `updateTypes`. `pull.files` is the list of `git diff --name-only --no-renames` and `pull.commitMessages` the messages of the commits
  * between base and head, both read by the driver.
  */
 export const mergeBar = (pull, context = {}) => {
@@ -934,6 +939,7 @@ export const mergeBar = (pull, context = {}) => {
   failed.push(...pullOverCap(pull, context))
   failed.push(...fixFailures(pull, context.permanentFix))
   failed.push(...lockReport(pull, context).map((entry) => entry.failure))
+  if (redApplies({ labels: context.ticketLabels, files: pull.files }) && context.red !== "red") failed.push(RED_BAR_FAILURE)
   const review = newestReview(pull)
   if (review === null || (review.commit !== pull.headSha && carriedApproval(pull) === null) || review.state !== "APPROVED") failed.push("review-not-approved-at-head")
   if (needsWholeDiff(pull, context) && !wholeDiffApproved(pull, context)) failed.push("whole-diff-review-missing")

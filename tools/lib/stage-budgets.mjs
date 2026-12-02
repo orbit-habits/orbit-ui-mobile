@@ -7,7 +7,7 @@
 /** The budget of each stage, in minutes. Change a budget here. */
 export const STAGE_BUDGETS = {
   "launch-to-push": 30,
-  "push-to-request": 2,
+  "push-to-request": 4,
   "review-round": 15,
   "review-to-merge": 10,
   "ci-queue": 5,

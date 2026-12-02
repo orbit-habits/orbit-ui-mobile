@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
+import { MAX_CHANGED_FILES, MAX_CHANGED_LINES, TARGET_CHANGED_LINES } from "../lib/diff-size.mjs"
 import { END_RULE, ORDER_KINDS, PROOF_RULE, SIZE_LINE, SIZE_CAP_DECISION, isSizeCapQuestion, brokenPartHeadings, duplicateParts, highestTotal, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderBrief, renderOrder, renderResumeOrder, splitProblem, withTotal } from "../lib/order.mjs"
 import { REPO_ROOT, T, same } from "./_harness.mjs"
 
@@ -164,10 +165,15 @@ export const cases = async () => {
   const openOrder = renderOrder({ kind: "replan", ticket: TICKET, partComments: twoParts, history, place: PLACE, replan: { ...stuck, openParts: [3] } })
   T("lib/order.mjs: a replan order names the open parts and asks the run to keep them with their number and title", openOrder.includes("Merged parts: 1.") && openOrder.includes("Open parts: 3.") && openOrder.includes("Write the merged parts and the open parts with their number and title") && openOrder.includes("write the line `Merged in #<pull request number>`"))
   T("lib/order.mjs: a replan order asks for one pull request in each part and puts an owner step on the Remaining line, never in a part", replan.includes("Each part ships one pull request.") && replan.includes("as an `owner:` or `owner-work:` item on the Remaining line of the last part, never as a part."))
-  T("lib/order.mjs: a replan order gives the cap, target, one-behaviour, Paths and source-branch rules for a split", replan.includes("Keep each part at or under 400 changed lines and 30 files, about 200, with one behaviour each.") && replan.includes("Write a `Paths:` line on every part that can run beside another, and name the branch `chore/ticket-9-part-2` as the source."))
+  T("lib/order.mjs: a replan order gives the cap, target, one-behaviour, Paths and source-branch rules for a split", replan.includes("Each new part is about 200 changed lines and never more than 400 lines or 30 files, counted by `tools/lib/diff-size.mjs`, with one behaviour each.") && replan.includes("Write a `Paths:` line on every part that can run beside another, and name the branch `chore/ticket-9-part-2` as the source."))
   const overCapOrder = renderOrder({ kind: "replan", ticket: TICKET, partComments: twoParts, history: [], place: PLACE, replan: { ...stuck, stuckPull: 30, overCap: ["size-over-cap:59000"] } })
-  T("lib/order.mjs: an over-cap replan order names the pull request, the cap reason, the branch and pull ref as the source, and the split rules", overCapOrder.includes("The pull request #30 on the branch `chore/ticket-9-part-2` (`pull/30/head`) is over the size cap (size-over-cap:59000).") && overCapOrder.includes("Keep each part at or under 400 changed lines and 30 files, about 200, with one behaviour each.") && overCapOrder.includes("Write a `Paths:` line on every part that can run beside another, and name the branch `chore/ticket-9-part-2` (`pull/30/head`) as the source."))
+  T("lib/order.mjs: an over-cap replan order names the pull request, the cap reason, the branch and pull ref as the source, and the split rules", overCapOrder.includes("The pull request #30 on the branch `chore/ticket-9-part-2` (`pull/30/head`) is over the size cap (size-over-cap:59000).") && overCapOrder.includes("Each new part is about 200 changed lines and never more than 400 lines or 30 files, counted by `tools/lib/diff-size.mjs`, with one behaviour each.") && overCapOrder.includes("Write a `Paths:` line on every part that can run beside another, and name the branch `chore/ticket-9-part-2` (`pull/30/head`) as the source."))
   T("lib/order.mjs: a build brief names the owner-work Remaining item", renderBrief({ kind: "build", place: PLACE, ticket: TICKET }).includes("Start an item with `owner-work:` for a step that the owner's own Claude session runs"))
+  const planCap = `never more than ${MAX_CHANGED_LINES} lines or ${MAX_CHANGED_FILES} files, counted by \`tools/lib/diff-size.mjs\``
+  for (const skill of ["ticket", "questions"]) {
+    const text = readFileSync(join(REPO_ROOT, ".claude", "skills", skill, "SKILL.md"), "utf8")
+    T(`lib/order.mjs: the ${skill} skill plans parts of about ${TARGET_CHANGED_LINES} lines under the cap of the one count`, text.includes(`about ${TARGET_CHANGED_LINES} changed lines, and ${planCap}`))
+  }
   T("lib/order.mjs: a replan order with no open part says none", replan.includes("Open parts: none."))
   T("lib/order.mjs: a replan order for a ticket with no part set says so", renderOrder({ kind: "replan", ticket: TICKET, history, place: PLACE, replan: { stuckBranch: "chore/ticket-9", mergedParts: [], currentTotal: 0, highestTotal: 0 } }).includes("Merged parts: none. Total of the part set in force: 0."))
   T("lib/order.mjs: a replan order without its facts is refused", await (async () => { try { renderOrder({ kind: "replan", ticket: TICKET, place: PLACE }); return false } catch (error) { return /needs its stuck branch/.test(error.message) } })())
@@ -233,7 +239,11 @@ export const cases = async () => {
     T(`lib/order.mjs: the ${label} order says to fix every hit of ## Every place`, text.includes("Fix every hit of `## Every place`, or write the reason for a hit that stays."))
     T(`lib/order.mjs: the ${label} order says to write Measured in the last pull request body`, text.includes("Write `Measured: <value> on <where>` in the body of the last pull request when the `Measure:` line of the ticket is not `none`."))
   }
-  T("lib/order.mjs: a fix order holds no proven-best step", !renderOrder({ kind: "fix", ticket: TICKET, pull: { number: 5, headSha: "a".repeat(40) }, review: { blocking: [{ path: "a.mjs", line: 1, body: "B" }] }, place: PLACE }).includes("Never defer a measurement."))
+  const REST = 'If you stop at the size cap, end the pull request text with the line "Part remaining: <what is left of this part>". Write that line only when work of this part is left.'
+  same("lib/order.mjs: only a part order names the Part remaining line", [proven[1].includes(REST), proven[0].includes("Part remaining:")], [true, false])
+  const partBrief = Buffer.byteLength(renderBrief({ kind: "build part", place: PLACE, ticket: TICKET, classStep: true }))
+  T(`lib/order.mjs: the part brief with the Part remaining line fits the byte limit (${partBrief})`, partBrief <= 6000)
+  T("lib/order.mjs: a fix order holds no proven-best step",!renderOrder({ kind: "fix", ticket: TICKET, pull: { number: 5, headSha: "a".repeat(40) }, review: { blocking: [{ path: "a.mjs", line: 1, body: "B" }] }, place: PLACE }).includes("Never defer a measurement."))
   for (const file of [".claude/skills/ticket/SKILL.md", ".claude/skills/questions/SKILL.md", "CLAUDE.md"]) {
     const text = readFileSync(join(REPO_ROOT, file), "utf8")
     T(`lib/order.mjs: ${file} holds the four sentences of the proven-best rule`, RULE.every((sentence) => text.includes(sentence)))
