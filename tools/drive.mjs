@@ -97,7 +97,7 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   weaker. The owner's decision comes back as a decision line, and the driver writes it under ## Owner decisions, comments owner-answer,
   removes needs:owner and continues by itself. A question settled outside Ecliptic is closed in Ecliptic on the next tick.
 
-  (no flag)   run the loop: one tick each 120 seconds until stopped. At the end of a tick with no worker running, the driver
+  (no flag)   run the loop: one tick each 60 seconds until stopped. At the end of a tick with no worker running, the driver
               checks out a newer driver commit of origin/main in its own worktree and exits 0, so launchd starts the new version.
               A new version that crashes three times in ten minutes is rolled back to the previous commit.
   --dry-run   read everything, print one line for each open ticket and pull request with the action the driver would
@@ -128,7 +128,8 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
 
 exit codes: 0 done, 1 failed runner check, 2 usage error or refused runner, 3 missing tool, configuration or credential`
 
-const TICK_MS = 120 * 1000
+/** The wait after a tick. A worker exit skips it. */
+const TICK_MS = 60 * 1000
 /** After this many failed ticks in a row, the driver waits `BACKOFF_MS` between ticks until one passes. */
 const FAILED_TICKS_BEFORE_BACKOFF = 3
 const BACKOFF_MS = 10 * 60 * 1000

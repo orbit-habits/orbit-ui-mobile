@@ -29,6 +29,7 @@ export const cases = async () => {
   same(`${UNIT}: the newest samples win whatever their order in the file`, verdictOf([...samplesOf("pr-open:ui", Array(10).fill(1)), ...old]).slow, false)
   same(`${UNIT}: the budget of ci-run:<repo>:<job> is the budget of its stage`, verdictOf(samplesOf("ci-run:ui:Web unit (chromium 3/16)", Array(10).fill(16))).budget, 15)
   same(`${UNIT}: 10 driver-switch samples with a median of 6 minutes are slow against a budget of 5 minutes`, [verdictOf(samplesOf("driver-switch", Array(10).fill(6))).slow, verdictOf(samplesOf("driver-switch", Array(10).fill(5))).slow, verdictOf(samplesOf("driver-switch", Array(10).fill(6))).budget], [true, false, 5])
+  same(`${UNIT}: a tick median of 1.6 minutes is slow against its budget of 1.5, and a push-to-request median of 3 is not slow against its budget of 3`, [verdictOf(samplesOf("tick", Array(10).fill(1.6))).slow, verdictOf(samplesOf("tick", Array(10).fill(1.6))).budget, verdictOf(samplesOf("push-to-request:ui", Array(10).fill(3))).slow], [true, 1.5, false])
   same(`${UNIT}: a key of an unknown stage is not judged and not listed`, judge(samplesOf("mystery:ui", Array(10).fill(99))), [])
   same(`${UNIT}: each key gets its own verdict`, judge([...samplesOf("tick", Array(10).fill(4)), ...samplesOf("pr-open:ui", [5])]).map(({ key, judged }) => [key, judged]), [["tick", true], ["pr-open:ui", false]])
   same(`${UNIT}: the result lists each key over budget`, budgetResult(judge(samplesOf("pr-open:ui", Array(10).fill(31)))), "RESULT: FAIL (pr-open:ui over budget)")
