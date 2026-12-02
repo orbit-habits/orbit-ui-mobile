@@ -158,23 +158,13 @@ test("each result key follows only its own Turbo tasks and the workflow file", (
   for (const key of keys) assert.notEqual(edited[key], base[key], key)
 })
 
-test("the layout and Lighthouse pass keys follow the web build hash, their inputs and the workflow file", () => {
-  const baseLayout = plan().outputs["layout-key"]
-  const baseLighthouse = plan().outputs["lighthouse-key"]
-  assert.match(baseLayout, /^layout-pass-[0-9a-f]{24}-[0-9a-f]{24}$/)
-  assert.match(baseLighthouse, /^lighthouse-pass-[0-9a-f]{24}-[0-9a-f]{24}$/)
-  const unitChanged = plan({ hashes: { ...tasks, "@orbit/web#test": "changed", "@orbit/mobile#test": "changed" } }).outputs
-  assert.equal(unitChanged["layout-key"], baseLayout, "a unit test hash changes no layout key")
-  assert.equal(unitChanged["lighthouse-key"], baseLighthouse, "a unit test hash changes no Lighthouse key")
-  const buildChanged = plan({ hashes: { ...tasks, "@orbit/web#build": "webbuild1" } }).outputs
-  assert.notEqual(buildChanged["layout-key"], baseLayout)
-  assert.notEqual(buildChanged["lighthouse-key"], baseLighthouse)
-  const workflowChanged = plan({ workflow: "name: PR Tests\n# edited\n" }).outputs
-  assert.notEqual(workflowChanged["layout-key"], baseLayout)
-  assert.notEqual(workflowChanged["lighthouse-key"], baseLighthouse)
-  const pushOutputs = plan({ event: "push", changedFile: false }).outputs
-  assert.equal(pushOutputs["layout-key"], baseLayout, "every event reads the same layout key")
-  assert.equal(pushOutputs["lighthouse-key"], baseLighthouse, "every event reads the same Lighthouse key")
+test("the layout pass key follows the web build hash, the layout inputs and the workflow file", () => {
+  const base = plan().outputs["layout-key"]
+  assert.match(base, /^layout-pass-[0-9a-f]{24}-[0-9a-f]{24}$/)
+  assert.equal(plan({ hashes: { ...tasks, "@orbit/web#test": "changed", "@orbit/mobile#test": "changed" } }).outputs["layout-key"], base, "a unit test hash changes no layout key")
+  assert.notEqual(plan({ hashes: { ...tasks, "@orbit/web#build": "webbuild1" } }).outputs["layout-key"], base)
+  assert.notEqual(plan({ workflow: "name: PR Tests\n# edited\n" }).outputs["layout-key"], base)
+  assert.equal(plan({ event: "push", changedFile: false }).outputs["layout-key"], base, "every event reads the same key")
   for (const path of ["../layout-shard-timings.json", "plan-layout-shards.mjs", "../../tools/check-hermetic-web-build.mjs"]) {
     assert.ok(readFileSync(join(root, ".github/scripts", path), "utf8").length > 0, `the layout key reads ${path}`)
   }

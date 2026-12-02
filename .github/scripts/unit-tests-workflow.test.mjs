@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url"
 import test from "node:test"
 import yaml from "js-yaml"
 import { TimedSequencer } from "../../apps/web/vitest/timed-sequencer.mjs"
-import { mergeBar } from "../../tools/lib/github.mjs"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 const workflow = yaml.load(readFileSync(resolve(root, ".github/workflows/test.yml"), "utf8"))
@@ -301,6 +300,7 @@ test("required checks report on every pull request through job conditions, never
   // Each limit above 15 minutes is 1.5 times the measured worst run that its workflow comment names.
   const measuredAboveFifteen = {
     "web-tests": [20, "Web unit holds a 16 minute step plus setup and report time: the worst shard step took 697 s on main, and 960 s step limit plus 240 s setup is 1200 s"],
+    "layout-shards": ["${{ matrix.shard == 1 && 25 || 15 }}", "Shard 1 holds 120 s of setup, 660 s of layout tests and the 480 s step limit of the Lighthouse budget: 1260 s, so 25 minutes leaves margin; the other shards keep 15 minutes"],
     "unit-tests": [16, "Unit Tests holds the tests and the scan: 619 s at worst on main, times 1.5"],
   }
   for (const [id, job] of Object.entries(workflow.jobs)) {
@@ -583,18 +583,13 @@ test("layout shards and the Lighthouse budget reuse the one hermetic Build", () 
   const upload = build.steps.find((step) => step.uses?.startsWith("actions/upload-artifact@"))
   assert.equal(upload.with.name, "web-hermetic-build")
   assert.equal(upload.if, "github.event_name == 'pull_request'")
+  assert.equal(workflow.jobs.lighthouse, undefined, "the Lighthouse budget runs as the last step of layout shard 1")
   assert.equal(workflow.jobs.layout, undefined, "a red shard job reports a layout failure, so no aggregate job repeats it")
   const shards = workflow.jobs["layout-shards"]
-  const lighthouse = workflow.jobs.lighthouse
-  assert.equal(lighthouse.name, "lighthouse")
   assert.deepEqual(shards.needs, ["plan", "build"])
-  assert.deepEqual(lighthouse.needs, ["plan", "build"])
   assert.equal(shards.if, "github.event_name == 'pull_request' && needs.plan.outputs.web == 'true' && needs.plan.outputs.layout-pending != '[]'")
-  assert.equal(lighthouse.if, "github.event_name == 'pull_request' && needs.plan.outputs.web == 'true' && needs.plan.outputs.lighthouse-hit != 'true'")
   assert.equal(shards.steps.find((step) => step.uses?.startsWith("actions/download-artifact@")).with.name, "web-hermetic-build")
-  assert.equal(lighthouse.steps.find((step) => step.uses?.startsWith("actions/download-artifact@")).with.name, "web-hermetic-build")
   assert.equal(shards.steps.some((step) => /build:hermetic|check-hermetic-web-build|next build/.test(step.run ?? "")), false, "a layout shard must not build the web app again")
-  assert.equal(lighthouse.steps.some((step) => /build:hermetic|check-hermetic-web-build|next build/.test(step.run ?? "")), false, "the Lighthouse job must not build the web app again")
   assert.equal(shards.strategy["fail-fast"], false)
   assert.equal(shards.strategy.matrix.shard, "${{ fromJSON(needs.plan.outputs.layout-pending || '[]') }}")
   assert.ok(shards.steps.some((step) => step.run === 'npm run test:layout -w apps/web -- --test-list "$RUNNER_TEMP/layout-shards/shard-${{ matrix.shard }}.txt" --max-failures=3'))
@@ -613,31 +608,26 @@ test("layout shards and the Lighthouse budget reuse the one hermetic Build", () 
   assert.match(save.if, /^github\.event_name != 'pull_request'/)
 })
 
-test("the Lighthouse job runs in parallel with the layout shards and both save their pass markers last", () => {
+test("layout shard 1 runs the Lighthouse budget after the layout tests and every shard saves its pass last", () => {
   const shards = workflow.jobs["layout-shards"]
-  const lighthouse = workflow.jobs.lighthouse
-  assert.equal(shards["timeout-minutes"], 15)
-  assert.equal(lighthouse["timeout-minutes"], 12)
-  assert.doesNotMatch(JSON.stringify(shards), /shard == 1/)
-  const lighthouseSteps = ["Start mock orbit-api and wait for health", "Run median TBT and script budget gates", "Report authed Today LCP", "Stop mock orbit-api", "Upload Lighthouse reports"]
-  for (const name of lighthouseSteps) assert.equal(stepNamed(shards.steps, name), undefined, `${name} moved out of layout-shards`)
-  assert.deepEqual(shards.steps.map((step) => step.name).slice(-2), ["Record the pass for these app inputs", "Save the pass marker"])
-  const shardMarker = stepNamed(shards.steps, "Save the pass marker")
-  assert.equal(shardMarker.if, undefined, "the shard marker saves only when every earlier step passed")
-  assert.equal(shardMarker.with.key, "${{ needs.plan.outputs.layout-key }}-${{ matrix.shard }}")
-  assert.equal(shardMarker.with.path, ".ci-pass/layout")
-  const gate = stepNamed(lighthouse.steps, "Run median TBT and script budget gates")
+  assert.equal(shards["timeout-minutes"], "${{ matrix.shard == 1 && 25 || 15 }}")
+  const names = shards.steps.map((step) => step.name)
+  const gate = stepNamed(shards.steps, "Run median TBT and script budget gates")
   assert.equal(gate["timeout-minutes"], 8)
   assert.equal(gate.run, "node apps/web/perf/run-lighthouse.mjs")
-  for (const name of lighthouseSteps.slice(2)) assert.equal(stepNamed(lighthouse.steps, name).if, "${{ always() }}", `${name} runs after a budget failure`)
-  assert.deepEqual(lighthouse.steps.map((step) => step.name).slice(-7), [...lighthouseSteps, "Record the pass for these app inputs", "Save the pass marker"])
-  const lighthouseMarker = stepNamed(lighthouse.steps, "Save the pass marker")
-  assert.equal(lighthouseMarker.if, undefined, "the Lighthouse marker saves only when every earlier step passed")
-  assert.equal(lighthouseMarker.with.key, "${{ needs.plan.outputs.lighthouse-key }}")
-  assert.equal(lighthouseMarker.with.path, ".ci-pass/lighthouse")
+  const lighthouse = ["Start mock orbit-api and wait for health", "Run median TBT and script budget gates", "Report authed Today LCP", "Stop mock orbit-api", "Upload Lighthouse reports"]
+  for (const name of lighthouse) {
+    assert.match(stepNamed(shards.steps, name).if, /matrix\.shard == 1/, `${name} runs in shard 1 only`)
+    assert.ok(names.indexOf(name) > names.indexOf("Check upgrade layout"), `${name} runs after the layout tests`)
+  }
+  assert.deepEqual(names.slice(-3), ["Upload Lighthouse reports", "Record the pass for these app inputs", "Save the pass marker"])
+  const marker = stepNamed(shards.steps, "Save the pass marker")
+  assert.equal(marker.if, undefined, "the marker saves only when every earlier step passed")
+  assert.equal(marker.with.key, "${{ needs.plan.outputs.layout-key }}-${{ matrix.shard }}")
+  assert.equal(marker.with.path, ".ci-pass/layout")
 })
 
-test("the plan looks up the layout shard and Lighthouse pass markers", () => {
+test("the plan lists only the layout shards that have no pass marker", () => {
   const { jobs } = workflow
   const lookups = jobs.plan.steps.filter((step) => /^layout-\d+$/.test(step.id ?? ""))
   assert.deepEqual(lookups.map((step) => step.id), [1, 2, 3, 4, 5, 6, 7, 8].map((shard) => `layout-${shard}`))
@@ -645,13 +635,8 @@ test("the plan looks up the layout shard and Lighthouse pass markers", () => {
     assert.equal(step.uses, "actions/cache/restore@v6")
     assert.deepEqual(step.with, { path: ".ci-pass/layout", key: `\${{ steps.plan.outputs.layout-key }}-${index + 1}`, "lookup-only": true })
   }
-  const lighthouseLookup = jobs.plan.steps.find((step) => step.id === "lighthouse")
-  assert.equal(lighthouseLookup.uses, "actions/cache/restore@v6")
-  assert.deepEqual(lighthouseLookup.with, { path: ".ci-pass/lighthouse", key: "${{ steps.plan.outputs.lighthouse-key }}", "lookup-only": true })
   assert.equal(jobs.plan.outputs["layout-pending"], "${{ steps.layout.outputs.pending }}")
   assert.equal(jobs.plan.outputs["layout-key"], "${{ steps.plan.outputs.layout-key }}")
-  assert.equal(jobs.plan.outputs["lighthouse-key"], "${{ steps.plan.outputs.lighthouse-key }}")
-  assert.equal(jobs.plan.outputs["lighthouse-hit"], "${{ steps.lighthouse.outputs.cache-hit == 'true' }}")
   const choose = stepNamed(jobs.plan.steps, "List the layout shards without a pass")
   const run = (hits) => {
     const directory = mkdtempSync(join(tmpdir(), "layout-pending-"))
@@ -672,39 +657,16 @@ test("the plan looks up the layout shard and Lighthouse pass markers", () => {
   assert.equal(run(["true", "false", "true", "", "true", "true", "true", "true"]), "pending=[2,4]")
 })
 
-test("mergeBar blocks a pull request while lighthouse is red or pending and passes when it succeeds or skips", () => {
-  const { checks: required } = JSON.parse(readFileSync(join(root, ".github/required-checks.json"), "utf8"))
-  const checkName = workflow.jobs.lighthouse.name
-  assert.equal(required.some((entry) => entry.context === checkName), false, "lighthouse is read by mergeBar without joining branch protection")
-  const headSha = "a".repeat(40)
-  const checkRun = (name, conclusion = "SUCCESS", status = "COMPLETED", appId = 15368) => ({
-    __typename: "CheckRun", databaseId: 1, name, status, conclusion, startedAt: "2026-12-01T12:00:00Z", detailsUrl: "", checkSuite: { app: { databaseId: appId } },
-  })
-  const baseChecks = required.map(({ context, app_id: appId }) => checkRun(context, "SUCCESS", "COMPLETED", appId ?? 15368))
-  const pullWith = (extraChecks) => ({
-    number: 1, state: "OPEN", draft: false, author: "thomasluizon", labels: [], headSha, tracks: 2428, body: "Tracks thomasluizon/orbit-tickets#2428",
-    ticketRepository: "thomasluizon/orbit-tickets", mergeState: "CLEAN", changedFiles: 1, files: ["README.md"], commitMessages: ["chore: test"],
-    commits: [{ sha: headSha, parents: 1 }], checks: [...baseChecks, ...extraChecks], checksComplete: true,
-    requiredChecks: required.map(({ context, app_id: appId }) => ({ context, appId })),
-    reviews: [{ state: "APPROVED", commit: headSha, submittedAt: "2026-12-01T12:05:00Z", body: "", author: "pullfrog", blocking: [] }],
-    threads: [], threadsComplete: true,
-  })
-  assert.deepEqual(mergeBar(pullWith([checkRun(checkName, "FAILURE")])), [`check-not-green:${checkName}`])
-  assert.deepEqual(mergeBar(pullWith([checkRun(checkName, null, "IN_PROGRESS")])), [`check-not-green:${checkName}`])
-  assert.deepEqual(mergeBar(pullWith([checkRun(checkName, "SUCCESS")])), [])
-  assert.deepEqual(mergeBar(pullWith([checkRun(checkName, "SKIPPED")])), [])
-})
-
-// A unit result and a pull request pass marker are the only caches that a pull request run saves: each key is a hash of the inputs, so a
-// later push of the same pull request that leaves those inputs equal skips the group, the shard or the Lighthouse job.
+// A unit result and a layout pass marker are the only caches that a pull request run saves: each key is a hash of the inputs, so a
+// later push of the same pull request that leaves those inputs equal skips the group or the shard.
 const unitResultKeys = new Set(["web-unit-key", "web-cross-app-unit-key", "mobile-unit-key", "workspace-unit-key"].map((key) => `\${{ needs.plan.outputs.${key} }}`))
-test("pull request runs save no cache that a push to main saves, except the unit results and the pull request pass markers", () => {
+test("pull request runs save no cache that a push to main saves, except the unit results and the layout pass markers", () => {
   for (const [id, job] of Object.entries(workflow.jobs)) {
     for (const step of job.steps ?? []) {
       if (step.uses?.startsWith("actions/cache@")) assert.fail(`${id}: use actions/cache/restore with a save step that pull requests skip`)
       if (!step.uses?.startsWith("actions/cache/save@")) continue
       if (id === "unit-tests" && unitResultKeys.has(step.with.key)) assert.doesNotMatch(step.if ?? "", /pull_request/, `${id}: ${step.name} saves on every event`)
-      else if (id === "layout-shards" || id === "lighthouse") assert.equal(step.if, undefined, `${id}: ${step.name} saves on every run of the job`)
+      else if (id === "layout-shards") assert.equal(step.if, undefined, `${id}: ${step.name} saves on every run of the job`)
       else assert.match(step.if ?? "", /^github\.event_name != 'pull_request'/, `${id}: ${step.name}`)
     }
   }

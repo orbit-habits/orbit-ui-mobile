@@ -22,8 +22,8 @@ permissions:
 # job for that group. The web cross-app group holds the web tests that read apps/mobile or apps/desktop. Its key holds
 # those apps, so the web shards keep their cached result after a mobile-only or desktop-only change. It runs as a step of
 # Unit Tests, and a pass marker is its result.
-# A layout shard or a Lighthouse job that passed saves a pass marker under its key for the pull request run. Both keys follow
-# the @orbit/web#build hash, so a later push that leaves the app code equal starts no job that already passed.
+# A layout shard that passed saves a pass marker under the layout key of its pull request run. The layout key follows the
+# @orbit/web#build hash, so a later push that leaves the app code equal starts no shard that already passed.
 env:
   WEB_UNIT_RESULTS: apps/web/coverage/lcov.info
   WEB_CROSS_APP_UNIT_RESULTS: apps/web/.artifacts/web-cross-app-passed
@@ -56,8 +56,6 @@ jobs:
       workspace-unit-key: ${{ steps.plan.outputs.workspace-unit-key }}
       layout-key: ${{ steps.plan.outputs.layout-key }}
       layout-pending: ${{ steps.layout.outputs.pending }}
-      lighthouse-key: ${{ steps.plan.outputs.lighthouse-key }}
-      lighthouse-hit: ${{ steps.lighthouse.outputs.cache-hit == 'true' }}
       web-unit-hit: ${{ steps.web-unit.outputs.cache-hit == 'true' || steps.merged.outputs.web-unit-hit == 'true' }}
       web-cross-app-unit-hit: ${{ steps.web-cross-app-unit.outputs.cache-hit == 'true' || steps.merged.outputs.web-cross-app-unit-hit == 'true' }}
       mobile-unit-hit: ${{ steps.mobile-unit.outputs.cache-hit == 'true' || steps.merged.outputs.mobile-unit-hit == 'true' }}
@@ -163,24 +161,31 @@ jobs:
       - id: layout-1
         uses: actions/cache/restore@v6
         with: { path: .ci-pass/layout, key: "${{ steps.plan.outputs.layout-key }}-1", lookup-only: true }
+
       - id: layout-2
         uses: actions/cache/restore@v6
         with: { path: .ci-pass/layout, key: "${{ steps.plan.outputs.layout-key }}-2", lookup-only: true }
+
       - id: layout-3
         uses: actions/cache/restore@v6
         with: { path: .ci-pass/layout, key: "${{ steps.plan.outputs.layout-key }}-3", lookup-only: true }
+
       - id: layout-4
         uses: actions/cache/restore@v6
         with: { path: .ci-pass/layout, key: "${{ steps.plan.outputs.layout-key }}-4", lookup-only: true }
+
       - id: layout-5
         uses: actions/cache/restore@v6
         with: { path: .ci-pass/layout, key: "${{ steps.plan.outputs.layout-key }}-5", lookup-only: true }
+
       - id: layout-6
         uses: actions/cache/restore@v6
         with: { path: .ci-pass/layout, key: "${{ steps.plan.outputs.layout-key }}-6", lookup-only: true }
+
       - id: layout-7
         uses: actions/cache/restore@v6
         with: { path: .ci-pass/layout, key: "${{ steps.plan.outputs.layout-key }}-7", lookup-only: true }
+
       - id: layout-8
         uses: actions/cache/restore@v6
         with: { path: .ci-pass/layout, key: "${{ steps.plan.outputs.layout-key }}-8", lookup-only: true }
@@ -204,10 +209,6 @@ jobs:
             if [ "${!hit:-}" != true ]; then pending="${pending:+${pending},}${shard}"; fi
           done
           echo "pending=[${pending}]" >> "$GITHUB_OUTPUT"
-
-      - id: lighthouse
-        uses: actions/cache/restore@v6
-        with: { path: .ci-pass/lighthouse, key: "${{ steps.plan.outputs.lighthouse-key }}", lookup-only: true }
 
   # One hermetic web build serves the required Build check, the layout shards and the Lighthouse budget.
   build:
@@ -855,7 +856,8 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-  # A shard job starts only for a shard that has no pass marker, and saves its marker after every step of the shard passed.
+  # A shard job starts only for a shard that has no pass marker. A marker is saved after every step of its shard passed, and
+  # shard 1 also runs the Authed Today Lighthouse budget, so the marker of shard 1 holds the budget result.
   # Each shard stops after 3 failures, so the 8 shards report about 24 failures at most and a broken page does not run
   # every test to its timeout.
   layout-shards:
@@ -865,8 +867,8 @@ jobs:
     runs-on: ubuntu-24.04
     # Each shard runs one test list that plan-layout-shards.mjs balances from .github/layout-shard-timings.json.
     # Run 44216168902 summed 7032 s of layout tests, so each shard holds about 879 s on 2 workers (440 s).
-    # The limit is about 1.5 times that projection plus the 120 s setup the shards share.
-    timeout-minutes: 15
+    # The limit is about 1.5 times that projection plus the 120 s setup the shards share. Shard 1 adds the Lighthouse step limit.
+    timeout-minutes: ${{ matrix.shard == 1 && 25 || 15 }}
     strategy:
       fail-fast: false
       matrix:
@@ -876,28 +878,37 @@ jobs:
       NEXT_PUBLIC_EVENT_API_BASE: http://127.0.0.1:5099
     steps:
       - uses: actions/checkout@v7
+
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           package-manager-cache: false
+
       - uses: ./.github/actions/restore-npm-cache
+
       - run: npm ci --prefer-offline --no-audit --fund=false || npm ci --prefer-offline --no-audit --fund=false
+
       - uses: actions/download-artifact@v8
         with:
           name: web-hermetic-build
           path: ${{ runner.temp }}
+
       - name: Restore hermetic build
         run: tar -C apps/web -xzf "$RUNNER_TEMP/web-hermetic-build.tgz"
+
       - name: Read the locked Playwright version
         id: playwright
         run: echo "version=$(./node_modules/.bin/playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
       - name: Restore the Playwright Chromium download
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-chromium-${{ steps.playwright.outputs.version }}
+
       - name: Install lockfile-pinned Playwright Chromium
         run: ./node_modules/.bin/playwright install chromium
+
       - name: Plan the balanced layout shard lists
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/layout-list.json
@@ -905,8 +916,10 @@ jobs:
           npm run test:layout -w apps/web -- --list --reporter=json
           node .github/scripts/plan-layout-shards.mjs --list "$RUNNER_TEMP/layout-list.json" \
             --timings .github/layout-shard-timings.json --shards 8 --out-dir "$RUNNER_TEMP/layout-shards"
+
       - name: Check upgrade layout
         run: npm run test:layout -w apps/web -- --test-list "$RUNNER_TEMP/layout-shards/shard-${{ matrix.shard }}.txt" --max-failures=3
+
       - name: Upload layout test timings
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -915,6 +928,7 @@ jobs:
           path: apps/web/.artifacts/layout/layout-report.json
           if-no-files-found: ignore
           retention-days: 14
+
       - name: Upload failure diagnostics
         if: failure()
         uses: actions/upload-artifact@v7
@@ -924,41 +938,10 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 14
-      - name: Record the pass for these app inputs
-        run: mkdir -p .ci-pass && echo "$GITHUB_SHA" > .ci-pass/layout
-      - name: Save the pass marker
-        uses: actions/cache/save@v6
-        with:
-          path: .ci-pass/layout
-          key: ${{ needs.plan.outputs.layout-key }}-${{ matrix.shard }}
 
-  # Runs the Authed Today Lighthouse budget in parallel with the layout shards, and saves its own pass marker.
-  lighthouse:
-    name: lighthouse
-    needs: [plan, build]
-    if: github.event_name == 'pull_request' && needs.plan.outputs.web == 'true' && needs.plan.outputs.lighthouse-hit != 'true'
-    runs-on: ubuntu-24.04
-    # The 8 minute gate step plus setup and report upload.
-    timeout-minutes: 12
-    env:
-      API_BASE: http://127.0.0.1:5099
-      NEXT_PUBLIC_EVENT_API_BASE: http://127.0.0.1:5099
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          package-manager-cache: false
-      - uses: ./.github/actions/restore-npm-cache
-      - run: npm ci --prefer-offline --no-audit --fund=false || npm ci --prefer-offline --no-audit --fund=false
-      - uses: actions/download-artifact@v8
-        with:
-          name: web-hermetic-build
-          path: ${{ runner.temp }}
-      - name: Restore hermetic build
-        run: tar -C apps/web -xzf "$RUNNER_TEMP/web-hermetic-build.tgz"
       - name: Start mock orbit-api and wait for health
         id: lighthouse-mock
+        if: ${{ !cancelled() && matrix.shard == 1 }}
         run: |
           set -euo pipefail
           ./node_modules/.bin/tsx apps/web/test-support/hermetic/mock-api/server.ts &
@@ -972,17 +955,22 @@ jobs:
           done
           echo "::error::mock orbit-api failed to become healthy on :5099"
           exit 1
+
       - name: Run median TBT and script budget gates
+        if: ${{ !cancelled() && matrix.shard == 1 }}
         timeout-minutes: 8
         run: node apps/web/perf/run-lighthouse.mjs
+
       - name: Report authed Today LCP
-        if: ${{ always() }}
+        if: ${{ always() && matrix.shard == 1 }}
         run: node apps/web/perf/report-lcp.mjs
+
       - name: Stop mock orbit-api
-        if: ${{ always() }}
+        if: ${{ always() && matrix.shard == 1 }}
         run: kill "${MOCK_PID}" 2>/dev/null || true
+
       - name: Upload Lighthouse reports
-        if: ${{ always() }}
+        if: ${{ always() && matrix.shard == 1 }}
         uses: actions/upload-artifact@v7
         with:
           name: lighthouse-reports
@@ -990,10 +978,12 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
+
       - name: Record the pass for these app inputs
-        run: mkdir -p .ci-pass && echo "$GITHUB_SHA" > .ci-pass/lighthouse
+        run: mkdir -p .ci-pass && echo "$GITHUB_SHA" > .ci-pass/layout
+
       - name: Save the pass marker
         uses: actions/cache/save@v6
         with:
-          path: .ci-pass/lighthouse
-          key: ${{ needs.plan.outputs.lighthouse-key }}
+          path: .ci-pass/layout
+          key: ${{ needs.plan.outputs.layout-key }}-${{ matrix.shard }}
