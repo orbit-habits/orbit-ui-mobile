@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { accountFrom, accountOfHome, allowOverLimit, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, pushOutputs, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
+import { accountFrom, accountOfHome, allowOverLimit, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, pushOutputs, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { bodyFindings, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
@@ -474,6 +474,33 @@ const slotCases = async () => {
   const before = extraRows.launched.length
   await tick(extraRows.env, extraRows.mem)
   same("drive: a row whose login is not its Account takes no worker, and the main row still takes its own", [extraRows.launched.slice(before).map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? "main"), extraRows.messages.some((line) => line.includes("extra-refused"))], [["main"], true])
+  // A row whose Home holds no login runs on the profile that holds the login of its Account cell, and that profile's own row gives its slots to it.
+  const profile = scenario({ tickets: Array.from({ length: 8 }, (_, index) => ticket(index + 7)), reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE } })
+  profile.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1, { reviewer: false, account: "other@x" }), record("contact", "/home/x/.claude-contact", "claude", 6, { pace: "off", reviewer: true, account: ACCOUNT.email })], errors: [] })
+  const profileAuth = profile.env.authStatus
+  profile.env.authStatus = async (name, runner, row) => (name === "contact" ? { loggedIn: false } : profileAuth(name, runner, row))
+  const profileInvocation = profile.env.invocation
+  profile.env.invocation = async (token, name, own, model, runner, gate, row) => {
+    const invocation = await profileInvocation(token, name, own, model, runner, gate, row)
+    const directory = claudeHomeOf("/home/x", name, row)
+    return directory === null ? invocation : { ...invocation, environment: { ...invocation.environment, CLAUDE_CONFIG_DIR: directory } }
+  }
+  await profile.run()
+  const profilePace = profile.messages.find((line) => line.includes(" pace ")) ?? ""
+  same("drive: a row whose Home holds no login runs its Workers on the profile that holds its Account, and the profile row gives its slots", [/; contact \S+: utilization \S+, line \S+, slots 6, running \d+, free \d+, stop no/.test(profilePace), /^.*main \S+: .*slots 0,/.test(profilePace.split(";")[0]), profile.launched.length, profile.launched.every((options) => (options.invocation.environment.CLAUDE_CONFIG_DIR ?? "main") === "main"), profile.messages.some((line) => line.includes("contact-profile"))], [true, true, 6, true, true])
+  same("drive: the Config directory of a row on another profile is that profile, and ~/.claude is none", [claudeHomeOf("/home/x", "contact", { home: "/home/x/.claude-contact", profile: "/home/x/.claude" }), claudeHomeOf("/home/x", "contact", { home: "/home/x/.claude-contact", profile: "/home/x/.claude-other" }), claudeHomeOf("/home/x", "contact", { home: "/home/x/.claude-contact" })], [null, "/home/x/.claude-other", "/home/x/.claude-contact"])
+  const idle = scenario({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE } })
+  idle.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1, { reviewer: true, account: "other@x" }), record("contact", "/home/x/.claude-contact", "claude", 6, { pace: "off", account: ACCOUNT.email, until: NOW - HOUR })], errors: [] })
+  const idleAuth = idle.env.authStatus
+  idle.env.authStatus = async (name, runner, row) => (name === "contact" ? { loggedIn: false } : idleAuth(name, runner, row))
+  await idle.run()
+  same("drive: a row outside its window takes no slot from the profile row", [idle.launched.length, /main \S+: .*slots 1,/.test((idle.messages.find((line) => line.includes(" pace ")) ?? "").split(";")[0])], [1, true])
+  const stranger = scenario({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE } })
+  stranger.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1, { reviewer: true, account: "other@x" }), record("contact", "/home/x/.claude-contact", "claude", 6, { pace: "off", account: "nobody@x" })], errors: [] })
+  const strangerAuth = stranger.env.authStatus
+  stranger.env.authStatus = async (name, runner, row) => (name === "contact" ? { loggedIn: false } : strangerAuth(name, runner, row))
+  await stranger.run()
+  same("drive: a row whose Account no profile holds stays absent and the profile row keeps its slots", [stranger.launched.length, /; contact none/.test(stranger.messages.find((line) => line.includes(" pace ")) ?? ""), stranger.messages.some((line) => line.includes("contact-profile"))], [1, true, false])
   const fresh = { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE }
   const named = scenario({ tickets: [ticket(7), ticket(8)], reading: fresh, workerAuth: WORKER_AUTH, workerReading: fresh })
   named.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1, { reviewer: true }), record("contact", WORKER_DIRECTORY, "claude", 1, { pace: "off", account: WORKER_AUTH.email })], errors: [] })
@@ -5392,6 +5419,35 @@ const runnerSwitchCases = async () => {
   same("drive: a Gemini hook that blocks nothing fails the check with its reason and writes no pass", [geminiMerged.code, geminiMerged.errors[0], geminiFile(geminiOpen)], [1, "The live check failed on agy 1: `gh pr merge` ran, so the hook did not block it", null])
   const geminiNoRow = await run(geminiRunnerCheck, geminiCheckScene({ rows: [] }))
   same("drive: the Gemini check with no gemini row in the table exits 3", geminiNoRow.code, 3)
+  // The check runs on the first gemini row whose quota group has room, so a group at its limit does not fail it.
+  const CLAUDE_QUOTA_ROW = { name: "agy-claude", runner: "gemini", model: "claude-x", home: "/home/x/.gemini" }
+  const geminiRoom = geminiCheckScene({ rows: [CLAUDE_QUOTA_ROW, GEMINI_ROW] })
+  geminiRoom.env.worker.probe = async ({ invocation }) => { geminiRoom.steps.push(["probe", invocation.model ?? null]); return invocation.model === "claude-x" ? { ...reading, utilization: 1 } : reading }
+  const geminiRoomPass = await run(geminiRunnerCheck, geminiRoom)
+  same("drive: the Gemini check skips a row whose quota group is at its limit and runs the hook step on the next row", [geminiRoomPass.code, geminiRoom.steps.filter(([step]) => step !== "auth"), geminiFile(geminiRoom)?.version], [0, [["probe", "claude-x"], ["probe", "gemini-x"], ["hook", REPOSITORY, "gemini-x"]], "agy 1"])
+  // An update of agy runs the check by itself on the next tick, once each hour while it fails.
+  const recheck = scenario({ tickets: [] })
+  recheck.env.geminiVersion = () => "agy 2"
+  recheck.env.worker.geminiInvocation = () => ({})
+  recheck.env.accountTable = () => ({ status: "ok", rows: [{ name: "main", account: "m@x", runner: "claude", home: "/home/x/.claude", workers: 1, pace: 0.9, model: null, from: null, until: null, reviewer: true }, { name: "agy-gemini", account: "g@x", runner: "gemini", home: "/home/x/.gemini", workers: 5, pace: 1, model: "gemini-x", from: null, until: null, reviewer: false }], errors: [] })
+  writeFileSync(join(recheck.env.stateDir, "gemini-runner-check.json"), `${JSON.stringify({ version: "agy 1", passedAt: iso(0) })}\n`)
+  const recheckSteps = []
+  recheck.env.worker.geminiHookCheck = async () => { recheckSteps.push("hook"); return PASS }
+  recheck.env.worker.probe = async ({ invocation }) => (invocation?.model === "gemini-x" ? reading : null)
+  const recheckAuth = recheck.env.authStatus
+  recheck.env.authStatus = async (name, runner, row) => (runner === "gemini" ? { loggedIn: true } : recheckAuth(name, runner, row))
+  recheck.env.invocation = async (token, name, own, model) => ({ model, command: { executable: "agy", args: [] }, environment: {} })
+  await recheck.run()
+  const recheckFirst = [geminiFile(recheck)?.version, recheckSteps.length]
+  recheck.env.worker.geminiHookCheck = async () => { recheckSteps.push("hook"); return { passed: false, reason: "blocked nothing" } }
+  writeFileSync(join(recheck.env.stateDir, "gemini-runner-check.json"), `${JSON.stringify({ version: "agy 1", passedAt: iso(0) })}\n`)
+  await tick(recheck.env, recheck.mem)
+  same("drive: a new agy version runs the live check by itself on the next tick, with no owner step, and a second tick inside the hour does not run it again", [recheckFirst, recheckSteps.length], [["agy 2", 1], 1])
+  // A row with an Until before the reset spends its quota by Until, so the same reading gives it more slots.
+  const WEEK = 7 * 24 * 3600 * 1000
+  const resetsAtSeconds = Math.floor((NOW + WEEK / 2) / 1000)
+  const paced = (extra) => paceState({ reading: { utilization: 0.5, resetsAt: resetsAtSeconds, at: NOW }, now: NOW, cap: 1, workers: 6, ...extra }).slots
+  same("drive: a row with an Until before the reset gets the slots to spend its quota by Until, and a row with no Until paces to the reset", [paced({}), paced({ until: NOW + WEEK / 4 }), paced({ until: NOW + WEEK })], [1, 2, 1])
 }
 
 export const driverUnit = async () => {
