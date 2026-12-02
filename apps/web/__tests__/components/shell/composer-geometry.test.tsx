@@ -25,6 +25,26 @@ interface PillGeometry {
   controls: { name: string; left: number; right: number; top: number; bottom: number; width: number; height: number }[]
   menuItems: { id: string; label: string }[]
   clipboardAvailable: boolean
+  voice: { row: Box; word: (Box & { label: string | null; lines: number }) | null; waveform: boolean; above: string } | null
+}
+
+type Box = { left: number; right: number; top: number; bottom: number; height: number }
+
+function assertVoiceRow(measured: PillGeometry, scenario: GeometryScenario, messages: typeof en, evidence: string) {
+  const voice = measured.voice
+  if (scenario !== 'recording' && scenario !== 'transcribing') return expect(voice, evidence).toBeNull()
+  expect(voice, evidence).not.toBeNull()
+  expect(voice!.above, evidence).toBe('')
+  expect(voice!.waveform, evidence).toBe(scenario === 'recording')
+  expect(voice!.word?.label ?? null, evidence).toBe(scenario === 'transcribing' ? messages.shell.composer.voice.transcribing : null)
+  for (const part of [voice!.row, ...voice!.word ? [voice!.word] : []]) {
+    expect(part.left, evidence).toBeGreaterThanOrEqual(measured.pill.left + INTERACTION_FILL_CLEARANCE)
+    expect(part.right, evidence).toBeLessThanOrEqual(measured.pill.right - INTERACTION_FILL_CLEARANCE)
+    expect(part.top, evidence).toBeGreaterThanOrEqual(measured.pill.top + INTERACTION_FILL_CLEARANCE)
+  }
+  if (voice!.word) expect(voice!.word.lines, evidence).toBe(1)
+  const oneRow = measured.controls.every(control => control.top < voice!.row.bottom && control.bottom > voice!.row.top)
+  if (oneRow) expect(measured.pill.height, evidence).toBe(Math.max(56, Math.max(voice!.row.height, ...measured.controls.map(control => control.height)) + 2 * INTERACTION_FILL_CLEARANCE))
 }
 
 function assertPillActions(measured: PillGeometry, { withOpener, scenario, messages }: { withOpener: boolean; scenario: GeometryScenario; messages: typeof en }, evidence: string) {
@@ -57,6 +77,7 @@ function assertPillGeometry(measured: PillGeometry, context: { width: number; fo
   const evidence = JSON.stringify({ width, fontScale, withOpener, scenario, measured })
   expect(measured.documentWidth, evidence).toBe(width)
   assertPillActions(measured, context, evidence)
+  assertVoiceRow(measured, scenario, context.messages, evidence)
   for (const [index, control] of measured.controls.entries()) {
     expect(control.width, evidence).toBeGreaterThanOrEqual(48)
     expect(control.height, evidence).toBeGreaterThanOrEqual(48)
@@ -316,10 +337,19 @@ describe('Composer compact geometry in Chromium', () => {
           const bounds = pill.getBoundingClientRect()
           const input = pill.querySelector<HTMLTextAreaElement>('textarea')
           const canvas = document.createElement('canvas').getContext('2d')!
+          const box = (element: Element) => { const rectangle = element.getBoundingClientRect(); return { left: rectangle.left, right: rectangle.right, top: rectangle.top, bottom: rectangle.bottom, height: rectangle.height } }
+          const voiceRow = pill.querySelector('[data-composer-voice-row]')
+          const voiceWord = voiceRow?.querySelector<HTMLElement>('[data-composer-voice-word]')
+          const content = [...pill.closest('[data-composer-content]')!.children]
           if (input) { canvas.font = getComputedStyle(input).font; canvas.letterSpacing = getComputedStyle(input).letterSpacing }
           return {
             pill: { left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom, height: bounds.height },
             documentWidth: document.documentElement.scrollWidth,
+            voice: voiceRow ? {
+              row: box(voiceRow), waveform: voiceRow.querySelector('[data-composer-waveform]') !== null,
+              word: voiceWord ? { ...box(voiceWord), label: voiceWord.textContent, lines: Math.round(voiceWord.getBoundingClientRect().height / parseFloat(getComputedStyle(voiceWord).lineHeight)) } : null,
+              above: content.slice(0, content.findIndex(child => child.contains(pill))).map(child => child.textContent).join(''),
+            } : null,
             clipboardAvailable: 'clipboard' in navigator && typeof navigator.clipboard.readText === 'function',
             menuItems: JSON.parse(pill.querySelector('[data-composer-menu-items]')?.getAttribute('data-composer-menu-items') ?? '[]'),
             input: input ? { width: input.clientWidth, height: input.clientHeight, scrollHeight: input.scrollHeight,
