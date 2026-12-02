@@ -176,6 +176,11 @@ const layoutMarkerLookup = (shard) => ({
   step: { id: `layout-${shard}`, uses: "actions/cache/restore@v6", with: { key: `\${{ steps.plan.outputs.layout-key }}-${shard}`, "lookup-only": true, path: ".ci-pass/layout" } },
   calls: [],
 })
+// The lookup of the Lighthouse pass marker. The Lighthouse job skips when this lookup hits.
+const lighthouseMarkerLookup = {
+  step: { id: "lighthouse", uses: "actions/cache/restore@v6", with: { key: "${{ steps.plan.outputs.lighthouse-key }}", "lookup-only": true, path: ".ci-pass/lighthouse" } },
+  calls: [],
+}
 // The lookup after the save of a merged pull request result: the group counts as cached only when the saved entry exists.
 const mergedUnitResultsLookup = (job, calls = [MERGED_RESULTS_CALL]) => ({
   step: {
@@ -254,6 +259,7 @@ const REVIEWED_RESTORES = {
     mergedUnitResultsLookup("mobile"),
     mergedUnitResultsLookup("workspace"),
     ...[1, 2, 3, 4, 5, 6, 7, 8].map(layoutMarkerLookup),
+    lighthouseMarkerLookup,
   ],
   "merged-unit-results/action.yml": [mergedUnitResultsLookup("web", []), mergedUnitResultsLookup("web-cross-app", []), mergedUnitResultsLookup("mobile", []), mergedUnitResultsLookup("workspace", [])],
   "test.yml: unit-tests": [npmActionRestore({}), unitResultsRestore("web"), crossAppMarkerRestore, unitResultsRestore("mobile"), unitResultsRestore("workspace")],
@@ -813,6 +819,7 @@ const PASS_MARKERS = {
   "ios-build.yml: record": { path: ".ci-pass/ios-compile", key: "${{ needs.plan.outputs.pass-key }}" },
   "mobile-build.yml: build": { path: ".ci-pass/android-compile", key: "${{ needs.plan.outputs.pass-key }}" },
   "test.yml: layout-shards": { path: ".ci-pass/layout", key: "${{ needs.plan.outputs.layout-key }}-${{ matrix.shard }}" },
+  "test.yml: lighthouse": { path: ".ci-pass/lighthouse", key: "${{ needs.plan.outputs.lighthouse-key }}" },
 }
 const WEBPACK_CACHE_SAVERS = { "test.yml: build": "apps/web/.next/cache/webpack" }
 const TURBO_CACHE_SAVERS = { "test.yml: checks": ".turbo" }
