@@ -1,18 +1,18 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import type { ComponentType } from 'react'
+import type { AnchorHTMLAttributes, ComponentType } from 'react'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { NextIntlClientProvider } from 'next-intl'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PrefetchKind } from 'next/dist/client/components/router-reducer/router-reducer-types'
 import { normalizeConfig } from 'next/dist/server/config-shared'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { SHELL_DESTINATION_IDS, SHELL_DESTINATION_PATHS, SHELL_ROOT_PATHS } from '@orbit/shared/utils'
 import nextConfig from '../../next.config'
 import { TodayProvider } from '@/app/(app)/today-provider'
 import { createQueryClient } from '@/lib/query-client'
-import { prefetchDestinations } from '@/lib/prefetch-destinations'
+import { BottomTabBar } from '@/components/navigation/bottom-tab-bar'
+import { ShellWide } from '@/components/shell/shell-wide'
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/',
@@ -20,6 +20,12 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
 }))
+
+const linkProps = vi.hoisted(() => [] as { prefetch?: unknown, unstable_dynamicOnHover?: boolean }[])
+vi.mock('next/link', () => ({ default: ({ prefetch, unstable_dynamicOnHover, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & (typeof linkProps)[number]) => {
+  linkProps.push({ prefetch, unstable_dynamicOnHover })
+  return <a {...props} />
+} }))
 
 const APP_DIR = resolve(import.meta.dirname, '../../app/(app)')
 
@@ -76,10 +82,12 @@ describe('destination loading boundaries', () => {
 })
 
 describe('destination prefetch and router cache', () => {
-  it('prefetches the four destinations with the full kind so their chunks load before the click', () => {
-    const prefetch = vi.fn()
-    prefetchDestinations({ prefetch })
-    expect(prefetch.mock.calls).toEqual(SHELL_ROOT_PATHS.map((route) => [route, { kind: PrefetchKind.FULL }]))
+  it('prefetches each tab and sidebar row up to its loading boundary in view and in full on hover', async () => {
+    expect((await normalizeConfig('phase-production-build', nextConfig)).experimental?.dynamicOnHover).toBe(true)
+    const items = SHELL_DESTINATION_IDS.map((id) => ({ id, label: id, href: SHELL_DESTINATION_PATHS[id] }))
+    render(<NextIntlClientProvider locale="pt-BR" messages={ptBR} timeZone="UTC"><ShellWide items={items} activeId="hoje" navLabel="nav"
+      astraRow={{ label: 'Astra', onOpen: vi.fn() }} tabBar={<BottomTabBar label="tabs" activeId="hoje" onSelect={vi.fn()} items={items} />} /></NextIntlClientProvider>)
+    expect(linkProps).toEqual(Array(8).fill({ prefetch: undefined, unstable_dynamicOnHover: true }))
   })
 
   it('keeps a visited dynamic destination in the client router cache for the 5 minute query staleTime', async () => {

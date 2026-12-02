@@ -8,7 +8,6 @@ import { CHAT_TEXT_FILE_WEB_ACCEPT } from '@orbit/shared/chat'
 
 import { useEffect, useCallback, useId, useState, useSyncExternalStore, useLayoutEffect, Suspense } from 'react'
 import dynamic from 'next/dynamic'
-import { prefetchDestinations } from '@/lib/prefetch-destinations'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { Providers } from '@/lib/providers'
@@ -72,7 +71,7 @@ import {
 } from './onboarding-overlay-state'
 import { ApiFetchI18nProvider } from '@/lib/api-fetch-i18n-provider'
 import { setRouteTransitionIntent } from '@/lib/motion/route-intent'
-import { resolveShellChrome, HABIT_CREATE_OVERLAY_ID, buildHabitCreateHref, resolveHabitDetailRouteDate, isShareableAchievement } from '@orbit/shared/utils'
+import { resolveShellChrome, HABIT_CREATE_OVERLAY_ID, buildHabitCreateHref, resolveHabitDetailRouteDate, isShareableAchievement, SHELL_ROOT_PATHS } from '@orbit/shared/utils'
 import { AccountEventConnection } from '@/lib/account-event-connection'
 import { isPublicPath } from '@/lib/public-paths'
 import { useHasSessionCookie } from '@/lib/session-cookie-provider'
@@ -184,7 +183,11 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
     return cleanup
   }, [])
 
-  useEffect(() => prefetchDestinations(router), [router])
+  useEffect(() => {
+    for (const tabRoute of SHELL_ROOT_PATHS) {
+      router.prefetch(tabRoute)
+    }
+  }, [router])
   const activeView = useUIStore((s) => s.activeView)
   const todayFabHidden = useUIStore((s) => s.todayFabHidden)
   const showCreateModal = useUIStore((s) => s.showCreateModal)

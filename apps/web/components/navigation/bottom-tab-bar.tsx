@@ -8,6 +8,9 @@ import { TAB_BAR_MIN_HEIGHT } from '@orbit/shared/theme'
 
 import { SelectionIndicator } from '@/components/ui/selection-indicator'
 
+// WHY: `next/link` types the Pages Router props, but the App Router Link reads `unstable_dynamicOnHover` https://nextjs.org/docs/app/api-reference/components/link
+declare module 'next/dist/client/link' { interface LinkProps { unstable_dynamicOnHover?: boolean } }
+
 export function BottomTabBar({ items, activeId, onSelect, label }: Readonly<Omit<TabBarProps, 'items'> & { items: readonly (TabBarItem & { href: string })[] }>) {
   const indicatorId = useId()
   const [heldPreview, setHeldPreview] = useState<{ item: TabBarItem; container: HTMLElement } | null>(null)
@@ -40,7 +43,7 @@ export function BottomTabBar({ items, activeId, onSelect, label }: Readonly<Omit
       {items.map((item, index) => {
         const active = index === activeIndex
         return (
-          <Link key={item.id} href={item.href} prefetch data-habit-create-navigation="" aria-label={item.label}
+          <Link key={item.id} href={item.href} unstable_dynamicOnHover data-habit-create-navigation="" aria-label={item.label}
             onPointerDown={(event) => startPreview(event, item)} onPointerUp={cancelPreview}
             onPointerCancel={cancelPreview} onPointerLeave={cancelPreview}
             onFocus={(event) => showFocusedPreview(event, item)} onBlur={dismissPreview}

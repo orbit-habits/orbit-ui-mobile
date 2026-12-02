@@ -56,6 +56,8 @@ const nextConfig: NextConfig = {
   experimental: {
     // WHY: A visited destination stays in the client router cache for 5 minutes, the TanStack Query staleTime, so a revisit commits at once.
     staleTimes: { dynamic: 300 },
+    // WHY: A link in view prefetches only up to its loading boundary, so a document load stays in its script budget. Hover or touch prefetches the page and its chunks in full.
+    dynamicOnHover: true,
     serverActions: {
       bodySizeLimit: '10mb',
     },

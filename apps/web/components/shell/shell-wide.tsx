@@ -94,7 +94,7 @@ function SidebarItem({
   return (
     <Link
       href={item.href}
-      prefetch
+      unstable_dynamicOnHover
       data-habit-create-navigation={onSelect ? '' : undefined}
       className={[
         'flex min-h-[var(--touch-min)] w-full items-center gap-3 rounded-[12px] px-3 text-left text-[14px] font-medium',
