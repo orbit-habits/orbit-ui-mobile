@@ -20,6 +20,11 @@ interface ChipProps {
 
 const CHIP_GAP = 8
 
+function idleChipBackground(tokens: ReturnType<typeof createTokensV2>, isPeriod: boolean, active: boolean) {
+  if (active) return isPeriod ? tokens.primaryDim : tokens.selectionBg
+  return isPeriod ? tokens.bgWell : tokens.bgElev
+}
+
 function useWholeLayout(whole: boolean, hasLeading: boolean) {
   const [labelWidth, setLabelWidth] = useState<number>()
   const [leadingWidth, setLeadingWidth] = useState(0)
@@ -54,8 +59,7 @@ export function Chip({
   const labelStyle = [styles.label, isPeriod ? styles.periodLabel : null, { color: active ? tokens.fg1 : tokens.fg2 }]
   const wholeLayout = useWholeLayout(whole, Boolean(leading))
   const readOnly = !onPress && !disabled
-  const restingBackground = isPeriod ? tokens.bgWell : tokens.bgElev
-  const selectedBackground = isPeriod ? tokens.primaryDim : tokens.selectionBg
+  const idleBackground = idleChipBackground(tokens, isPeriod, active)
   const ringWidth = isPeriod ? 1.5 : 1
   const ringColor = isPeriod ? tokens.primary : tintFromPrimary(tokens, 0.45)
   const content = (
@@ -90,7 +94,7 @@ export function Chip({
 
   if (readOnly) {
     return (
-      <View style={[styles.chip, wholeLayout.style, { backgroundColor: active ? selectedBackground : restingBackground }]}>
+      <View style={[styles.chip, wholeLayout.style, { backgroundColor: idleBackground }]}>
         <SelectionRing shape={styles.chip} width={ringWidth} color={ringColor} restColor={tokens.hairline} shown={active} reducedMotion={reducedMotion} />
         {content}
       </View>
@@ -108,18 +112,12 @@ export function Chip({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={disabled ? { selected: active, disabled: true } : { selected: active }}
-      style={({ pressed }) => {
-        const showPressed = pressed && !disabled
-        const pressedBackground = showPressed ? tokens.bgHover : restingBackground
-        return [
-          styles.chip,
-          wholeLayout.style,
-          {
-            backgroundColor: active ? showPressed ? tokens.bgHover : selectedBackground : pressedBackground,
-          },
-          disabled ? styles.disabled : null,
-        ]
-      }}
+      style={({ pressed }) => [
+        styles.chip,
+        wholeLayout.style,
+        { backgroundColor: pressed && !disabled ? tokens.bgHover : idleBackground },
+        disabled ? styles.disabled : null,
+      ]}
     >
       {content}
     </Pressable>
