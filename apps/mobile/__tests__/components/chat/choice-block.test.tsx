@@ -1,17 +1,20 @@
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AccessibilityInfo, StyleSheet, type StyleProp, type TextStyle } from 'react-native'
+import { AccessibilityInfo, StyleSheet, type StyleProp, type TextInput, type TextStyle } from 'react-native'
 import { createTokensV2 } from '@/lib/theme'
 import { controlContrast } from '@orbit/shared/__tests__/contrast'
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
 import { choiceBlockFixture, pickListBlockFixture } from '@orbit/shared/test-support/chat-fixtures'
 import type { BlockAnswerInteraction } from '@orbit/shared/chat'
+import en from '@orbit/shared/i18n/en.json'
 import pt from '@orbit/shared/i18n/pt-BR.json'
 import { ChoiceBlock } from '@/components/chat/choice-block'
 import { PickListBlock } from '@/components/chat/pick-list-block'
-import { ArrowUp } from '@/components/ui/icons'
+import { ArrowUp, Lock } from '@/components/ui/icons'
+import { IconButton } from '@/components/ui/icon-button'
 import { Button } from '@/components/ui/pill-button'
 import { Input } from '@/components/ui/input'
+import { registerComposerInput } from '@/lib/composer-focus'
 import { i18n } from '@/lib/i18n'
 
 vi.unmock('react-i18next')
@@ -229,4 +232,85 @@ it('enables only the unchanged answer after a lost reply and a limit refresh', a
   expect(send).toHaveBeenCalledTimes(2)
   expect(send.mock.calls[1]).toEqual(send.mock.calls[0])
   expect(content()).toContain(`Você escolheu ${choiceBlockFixture.options[2]!.label} e After work`)
+})
+
+const iconButtons = () => tree.root.findAll(node => node.type === IconButton) as (ReactTestInstance & { props: React.ComponentProps<typeof IconButton> })[]
+const closeButton = (label = pt.chat.question.close) => iconButtons().find(node => node.props.label === label)
+
+it.each(['en', 'pt-BR'] as const)('closes a choice card with the X in %s, shows Lock, announces the closed line and focuses the composer', async locale => {
+  await i18n.changeLanguage(locale)
+  const copy = locale === 'en' ? en : pt
+  const announce = vi.spyOn(AccessibilityInfo, 'announceForAccessibility')
+  const focusNode = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus')
+  const composer = { current: { focus: vi.fn() } as unknown as TextInput }
+  const unregister = registerComposerInput(composer)
+  const close = vi.fn(() => Promise.resolve({ ok: true as const }))
+  const context = interaction({ close })
+  await mount(<ChoiceBlock block={choiceBlockFixture} interaction={context} />)
+  const control = closeButton(copy.chat.question.close)
+  expect(control).toBeDefined()
+  await renderer.act(async () => { control!.props.onClick?.(); await Promise.resolve() })
+  expect(close).toHaveBeenCalledExactlyOnceWith(choiceBlockFixture.blockId)
+  expect(context.send).not.toHaveBeenCalled()
+  expect(content()).toContain(copy.chat.choice.closed)
+  expect(tree.root.findAll(node => node.type === Lock)).toHaveLength(1)
+  expect(closeButton(copy.chat.question.close)).toBeUndefined()
+  expect(composer.current.focus).toHaveBeenCalledTimes(1)
+  expect(announce).toHaveBeenCalledWith(copy.chat.choice.closed)
+  expect(focusNode).not.toHaveBeenCalled()
+  unregister()
+  announce.mockRestore()
+  focusNode.mockRestore()
+})
+
+it('reopens the Android choice card with its selection and error when close fails', async () => {
+  await mount(choice(interaction({ close: vi.fn(() => Promise.resolve({ ok: false as const, status: 500 })) })))
+  await press(roles('radio')[1]!)
+  const control = closeButton()
+  expect(control).toBeDefined()
+  await renderer.act(async () => { control!.props.onClick?.(); await Promise.resolve() })
+  expect(closeButton()).toBeDefined()
+  expect(state(roles('radio')[1]!).checked).toBe(true)
+  expect(content()).toContain(words.error)
+})
+
+it('shows no X without close or on a pick list, and disables it offline and while acting', async () => {
+  await mount(choice())
+  expect(closeButton()).toBeUndefined()
+  await renderer.act(() => tree.update(<PickListBlock block={pickListBlockFixture} interaction={interaction({ close: vi.fn() })} />))
+  expect(closeButton()).toBeUndefined()
+  await renderer.act(() => tree.update(choice(interaction({ isOnline: false, close: vi.fn() }))))
+  expect(closeButton()).toBeDefined()
+  expect(closeButton()!.props.disabled).toBe(true)
+  await renderer.act(() => tree.unmount())
+  await mount(choice(interaction({ close: vi.fn(), send: vi.fn(() => new Promise<never>(() => undefined)) })))
+  expect(closeButton()).toBeDefined()
+  expect(closeButton()!.props.disabled).toBe(false)
+  await press(roles('radio')[0]!)
+  const sendControl = iconButtons().find(node => node.props.label === words.submit)!
+  await renderer.act(async () => { sendControl.props.onClick?.(); await Promise.resolve() })
+  expect(closeButton()!.props.disabled).toBe(true)
+})
+
+it('renders closedAtUtc closed and closes an open card when a reply is typed in the composer', async () => {
+  const focusNode = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus')
+  const close = vi.fn(() => Promise.resolve({ ok: true as const }))
+  await mount(<ChoiceBlock block={{ ...choiceBlockFixture, closedAtUtc: '2026-11-27T10:00:00Z' }} interaction={interaction({ close })} />)
+  expect(content()).toContain(words.closed)
+  expect(tree.root.findAll(node => node.type === Lock)).toHaveLength(1)
+  expect(closeButton()).toBeUndefined()
+  expect(roles('radio')).toHaveLength(0)
+  expect(focusNode).not.toHaveBeenCalled()
+  await renderer.act(() => tree.unmount())
+
+  const context = interaction({ close })
+  await mount(choice(context, false, false))
+  expect(closeButton()).toBeDefined()
+  await renderer.act(() => tree.update(choice(context, false, true)))
+  expect(closeButton()).toBeUndefined()
+  expect(content()).toContain(words.closed)
+  expect(tree.root.findAll(node => node.type === Lock)).toHaveLength(1)
+  expect(close).not.toHaveBeenCalled()
+  expect(focusNode).not.toHaveBeenCalled()
+  focusNode.mockRestore()
 })

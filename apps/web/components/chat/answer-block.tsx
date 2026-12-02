@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { AnswerBlockController, answerUsesQuickOptions, getAnswerBlockView, type AnswerBlockProps, type AnswerBlockView, type AnswerBlockState } from '@orbit/shared/chat'
+import { AnswerBlockController, answerUsesQuickOptions, getAnswerBlockView, type AnswerBlockProps, type AnswerBlockView, type AnswerBlockState, type AnswerTranslator } from '@orbit/shared/chat'
 import { BlockFrame } from '@/components/ui/block-frame'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { RadioRow } from '@/components/ui/select-check'
@@ -16,6 +16,7 @@ import { OptionCard } from '@/components/ui/option-card'
 import { useFlag } from '@/hooks/use-flag'
 import { Check, Lock, ArrowUp } from '@/components/ui/icons'
 import { blockDesktopWebReload } from '@/lib/web-reload-state'
+import { focusComposerInput } from '@/lib/focus-composer'
 
 type AnswerContentProps = Readonly<{
   view: AnswerBlockView
@@ -71,6 +72,11 @@ function TerminalAnswer({ text, answered, focus }: Readonly<{ text: string; answ
   </p>
 }
 
+function closeHandler(closable: boolean, props: AnswerBlockProps, controller: AnswerBlockController, t: AnswerTranslator): (() => void) | undefined {
+  if (!closable) return undefined
+  return () => { void controller.close(props, t); focusComposerInput() }
+}
+
 export function AnswerBlock(props: AnswerBlockProps) {
   const locale = useLocale()
   const t = useTranslations('chat.choice')
@@ -85,6 +91,7 @@ export function AnswerBlock(props: AnswerBlockProps) {
 
   return <div className="min-w-0" data-answer-block={props.definition.kind}>
     {view.closed ? <TerminalAnswer text={view.closed} answered={view.answered} focus={controller.focusWhenClosed} /> : <BlockFrame state={view.acting ? 'acting' : 'resting'} title={view.title} wrapTitle items={[]}
+      onClose={closeHandler(view.closable, props, controller, t)} closeDisabled={view.closeDisabled}
       body={<AnswerBody view={view} state={state} controller={controller} submit={submit} />}
       actions={<AnswerSubmit view={view} submit={submit} />} />}
   </div>
