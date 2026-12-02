@@ -242,6 +242,28 @@ const admissionCases = async () => {
   shared.env.github.unmetDeployFirst = async (entry) => { asked.push(entry.number); return [] }
   await shared.run()
   same("drive: a tick reads the deploy-first holds of a blocker that two tickets share once, through admission and the next-ticket line", asked, [5])
+  // Every `gh` call and `env.github` read of one tick of a fixed fixture, sorted because reads run together. A new read anywhere in the tick changes the list.
+  const writes = ["writeProtectionChecks", "createTicket", "comment", "updateBody", "editLabels", "merge", "resolveThreads", "updateBranch", "retarget", "rerunFailed", "closeTicket", "closePull", "deleteBranch", "ensureLabel"]
+  const readsOfOneTick = async (dryRun) => {
+    const listing = "worktree /r/ui\nHEAD abc\nbranch refs/heads/main\n\nworktree /r/orbit-worktrees/ui/chore-ticket-7-30\nHEAD abc\nbranch refs/heads/chore/ticket-7-30\n\nworktree /r/orbit-worktrees/ui/chore-other\nHEAD abc\nbranch refs/heads/chore/other\n"
+    const scene = scenario({ tickets: [ticket(7, { blockedBy: [sharedBlocker] }), ticket(8, { blockedBy: [sharedBlocker] })], pulls: { ui: [pull(30, { checks: [check("Unit Tests", null, { status: "IN_PROGRESS" })] })] }, unmet: [{ environment: "production", task: "deploy" }], gitRoutes: [["worktree list", listing]], dryRun })
+    const reads = []
+    for (const [name, read] of Object.entries(scene.env.github).filter(([name]) => name !== "runsNaming" && !writes.includes(name))) scene.env.github[name] = (...args) => { reads.push(`${name} ${args[0]?.number ?? args[0] ?? ""}`.trim()); return read(...args) }
+    const gh = scene.env.gh
+    scene.env.gh = (args) => { reads.push(`gh ${args.join(" ").split(" --json ")[0]}`); return gh(args) }
+    await scene.run()
+    return reads.sort()
+  }
+  const worldPlanAndClose = [
+    'gh pr list --repo thomasluizon/ui --state merged',
+    'gh pr list --repo thomasluizon/ui --state merged --search "Tracks thomasluizon/orbit-tickets#8" in:body',
+    "pullfrogRuns ui", "readTickets", "unmetDeployFirst 5",
+    ...["ui", "api", "landing"].flatMap((key) => [`readProtectionChecks ${key}`, `readRepositoryState ${key}`, `readRequiredChecksFile ${key}`]),
+  ]
+  // The listing answers for every repository. Only ui holds the open pull request, so its open branch is the one with no `gh pr list --head` read.
+  const swept = ["ui --head chore/other", "api --head chore/other", "api --head chore/ticket-7-30", "landing --head chore/other", "landing --head chore/ticket-7-30"].map((branch) => `gh pr list --repo thomasluizon/${branch} --state all`)
+  same("drive: a live tick of a fixed fixture makes exactly these gh calls and GitHub reads, the sweep included", await readsOfOneTick(false), [...worldPlanAndClose, ...swept].sort())
+  same("drive: a dry-run tick of the same fixture makes exactly these gh calls and GitHub reads, the next-ticket line included", await readsOfOneTick(true), worldPlanAndClose.toSorted())
   await wait("takes a Bug before a longer chain", [ticket(9, { labels: ["repo:ui", "Bug"] }), ticket(7), ticket(8, { blockedBy: [blocker(7)] })], "/r/orbit-worktrees/ui/fix-ticket-9", { reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   const runsLast = async (label, tickets, expected) => {
     const scene = scenario({ tickets, dryRun: true })
