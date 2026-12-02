@@ -38,7 +38,7 @@ import { REWRITE_TIMEOUT_MS, questionArguments, rewriteArguments, toPortuguese }
 import { answerOf, closeEntry, firstWords, lockOf, noticeEntry, optionsOf, questionEntry, questionId, questionsRunSummary, recordSeams, reportOf, toQuestion, withOwnerDecision } from "./lib/hq-record.mjs"
 import { isQueuePaused, rankWithQueue, readWorkQueue } from "./lib/work-queue.mjs"
 import * as workerApi from "./lib/worker.mjs"
-import { FINDER_EVERY_MS, GAP_EVERY_MS, ciFinding, dayOf, failingRuns, gapFinding, readFinderState, readLaunchGates, stalePullFinding, stalePulls, writeFinderState } from "./lib/work-finder.mjs"
+import { FINDER_EVERY_MS, GAP_EVERY_MS, ciFinding, dayOf, failingRuns, gapFinding, holdsWorkflow, readFinderState, readLaunchGates, stalePullFinding, stalePulls, writeFinderState } from "./lib/work-finder.mjs"
 
 const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --runner-check gemini | --reviewer-token | --preflight | --release-now | --release-status | --budgets] [--help]
 
@@ -2002,7 +2002,7 @@ const filedFinding = async (env, finding) => {
   if (openHit !== null) return openHit
   const queuedMs = typeof queuedAt === "string" ? Date.parse(queuedAt) : Number.NaN
   if (!Number.isFinite(queuedMs) && (target === null || regressed)) return null
-  const closed = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "closed", "--limit", "500", "--json", "number,title,body,createdAt"]))
+  const closed = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "closed", "--limit", "5000", "--json", "number,title,body,createdAt"]))
   return closed.find((issue) => (holdsFinding(issue.body, key) && Number.isFinite(queuedMs) && Date.parse(issue.createdAt) >= queuedMs) || (!regressed && matchesTarget(issue))) ?? null
 }
 
@@ -2022,7 +2022,7 @@ const endFinding = async (env, finding, result) => {
   const cause = result.killReason ?? (result.exitCode === 0 ? "the run filed no ticket" : `exit ${result.exitCode ?? result.spawnError ?? "none"}`)
   if (tries < FINDING_TRIES) return log(env, "finding", "retry", `${finding.key}: ${cause}`)
   dropFinding(env, finding.key)
-  await openProblem(env, { title: `The driver could not file a finding: ${cut(finding.key, 80)}`, body: `Two \`/ticket --auto\` runs filed no ticket for ${findingLine(finding.key)}. Last cause: ${cause}.\n\nTitle: ${finding.title}\n\n${finding.body}`, notice: { key: `finding ${finding.key}`, lines: ["⚠️ O driver do Orbit não conseguiu abrir o ticket de um achado.", cut(finding.key, DETAIL_LIMIT)] } })
+  await openProblem(env, { title: `The driver could not file a finding: ${cut(finding.key, 80)}`, body: `Two \`/ticket --auto\` runs filed no ticket. Last cause: ${cause}.\n\n${findingLine(finding.key)}\nTitle: ${finding.title}\n\n${finding.body}`, notice: { key: `finding ${finding.key}`, lines: ["⚠️ O driver do Orbit não conseguiu abrir o ticket de um achado.", cut(finding.key, DETAIL_LIMIT)] } })
 }
 
 /**
@@ -2041,7 +2041,8 @@ const startFinding = async (env, mem, { blocked, free, row }) => {
 
 /**
  * The work finder: with a free slot and no admissible order, the driver looks for work on the ladder of `lib/work-finder.mjs` and
- * queues one finding for each hit of the first rung that has one. A finding that a ticket (open or closed) already holds is skipped.
+ * queues one finding for each hit of the first rung that has one. A finding that a ticket (open or closed) already holds is skipped,
+ * and so is a failing workflow that an open ticket holds with an earlier run.
  * `startFinding` then files the ticket, and the next tick drives it. Returns the name of the rung that queued work, or null.
  */
 const findOwnWork = async (env, mem) => {
@@ -2049,14 +2050,16 @@ const findOwnWork = async (env, mem) => {
   const repository = env.config.tickets.repository
   const known = JSON.parse(await env.gh(["issue", "list", "--repo", repository, "--state", "all", "--limit", "5000", "--json", "number,title,body,state,labels"]))
   const open = known.filter((ticket) => ticket.state === "OPEN")
-  const queue = (findings) => findings.filter((finding) => !known.some((ticket) => holdsFinding(ticket.body, finding.key)) && fileFinding(env, open, finding)).length
+  const queue = (findings) => findings.filter((finding) => !known.some((ticket) => holdsFinding(ticket.body, finding.key) || (ticket.state === "OPEN" && holdsWorkflow(ticket.body, finding.workflowKey))) && fileFinding(env, open, finding)).length
   const rungs = [
     ["failing-ci", async () => {
       let queued = 0
       for (const repoKey of REPOSITORY_KEYS) {
         const slug = env.slugOf(repoKey)
-        const runs = JSON.parse(await env.gh(["run", "list", "--repo", slug, "--branch", "main", "--limit", "30", "--json", "databaseId,workflowName,status,conclusion,createdAt,url,headSha"]))
-        queued += queue(failingRuns(runs).map((run) => ciFinding({ repoKey, slug, run })))
+        const workflows = JSON.parse(await env.gh(["workflow", "list", "--repo", slug, "--limit", "1000", "--json", "id"]))
+        // One read for each workflow: in one shared window, the runs of a busy workflow push the last run of a quiet one out of view.
+        const newest = await Promise.all(workflows.map(async ({ id }) => JSON.parse(await env.gh(["run", "list", "--repo", slug, "--workflow", String(id), "--branch", "main", "--status", "completed", "--limit", "1", "--json", "databaseId,workflowName,status,conclusion,createdAt,url,headSha"]))))
+        queued += queue(newest.flatMap(failingRuns).map((run) => ciFinding({ repoKey, slug, run })))
       }
       return queued
     }],
@@ -2070,7 +2073,7 @@ const findOwnWork = async (env, mem) => {
       let queued = 0
       for (const repoKey of REPOSITORY_KEYS) {
         const slug = env.slugOf(repoKey)
-        const pulls = JSON.parse(await env.gh(["pr", "list", "--repo", slug, "--state", "open", "--limit", "100", "--json", "number,title,url,body,isDraft,updatedAt"]))
+        const pulls = JSON.parse(await env.gh(["pr", "list", "--repo", slug, "--state", "open", "--limit", "1000", "--json", "number,title,url,body,isDraft,updatedAt,labels"]))
         queued += queue(stalePulls({ pulls, tickets: open, now: env.now() }).map((pull) => stalePullFinding({ repoKey, slug, pull })))
       }
       return queued

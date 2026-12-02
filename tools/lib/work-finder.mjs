@@ -10,9 +10,9 @@ import { join } from "node:path"
  * (`core/engine/finder.mjs`) uses the same ladder.
  *
  * The ladder, first hit first:
- * 1. failing-ci: the newest finished run of a workflow on main of a repository failed.
+ * 1. failing-ci: the newest finished run of a workflow on main of a repository failed, and no open ticket holds that workflow.
  * 2. alert: a Sentry issue or a security alert that no ticket holds (the hourly intake of the driver, run now).
- * 3. stale-pr: an open pull request with no update for 3 days, whose ticket the owner does not hold.
+ * 3. stale-pr: an open pull request with no update for 3 days, with no hold label on it or on its ticket.
  * 4. gap: once a day, an audit of the launch gates of the vault note `Orbit State.md` against the live state.
  */
 
@@ -25,8 +25,9 @@ export const RUNGS = Object.freeze(["failing-ci", "alert", "stale-pr", "gap"])
 
 /** The conclusions of a finished workflow run that mean the run failed. A cancelled or skipped run is no failure. */
 const FAILED = new Set(["failure", "timed_out", "startup_failure"])
-/** A ticket with one of these labels waits for the owner or for a re-plan, so a pull request of it is no stale work of the driver. */
+/** A ticket or a pull request with one of these labels waits for the owner or for a re-plan, so the pull request is no stale work of the driver. */
 const HELD_LABELS = new Set(["needs:owner", "needs:conversation", "owner-work", "parked"])
+const isHeld = (labels) => (labels ?? []).some((label) => HELD_LABELS.has(label.name ?? label))
 const TRACKS = /^Tracks\s+\S+#(\d+)/im
 const GATE_SECTIONS = new Set(["Launch stage", "Launch gates"])
 
@@ -47,16 +48,20 @@ export const failingRuns = (runs) => {
 
 export const ciFinding = ({ repoKey, slug, run }) => ({
   key: `ci ${repoKey} ${run.workflow} ${run.id}`,
+  workflowKey: `ci ${repoKey} ${run.workflow}`,
   title: `Main is red: ${run.workflow} in ${slug}`,
   labels: [`repo:${repoKey}`, "Bug"],
   body: `The newest finished run of the workflow ${run.workflow} on main of ${slug} failed: ${run.url}\n\nCommit: ${run.sha}\n\nRead the failing job, find the cause and fix it. A flaky check gets its own cause fixed, never a rerun.`,
 })
 
-/** The open pull requests with no update for `STALE_PULL_MS`, except a draft and a pull request of a ticket that the owner holds. */
+/** True when the body holds the `Finding:` line of a run, of any run id, of the workflow that `workflowKey` names. */
+export const holdsWorkflow = (body, workflowKey) => workflowKey !== undefined && String(body ?? "").split("\n").some((line) => line.trim().replace(/ \d+$/, "") === `Finding: ${workflowKey}`)
+
+/** The open pull requests with no update for `STALE_PULL_MS`, except a draft and a pull request that is held itself or through its ticket. */
 export const stalePulls = ({ pulls, tickets, now }) => {
-  const held = new Set(tickets.filter((ticket) => (ticket.labels ?? []).some((label) => HELD_LABELS.has(label.name ?? label))).map((ticket) => ticket.number))
+  const held = new Set(tickets.filter((ticket) => isHeld(ticket.labels)).map((ticket) => ticket.number))
   return pulls.filter((pull) => {
-    if (pull.isDraft || now - Date.parse(pull.updatedAt) < STALE_PULL_MS) return false
+    if (pull.isDraft || isHeld(pull.labels) || now - Date.parse(pull.updatedAt) < STALE_PULL_MS) return false
     const tracked = TRACKS.exec(pull.body ?? "")?.[1]
     return tracked === undefined || !held.has(Number(tracked))
   })

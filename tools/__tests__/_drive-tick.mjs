@@ -3491,6 +3491,14 @@ const questionsCases = async () => {
 /** A finished run of a workflow on main, in the shape of `gh run list --json`. */
 const mainRun = (workflowName, conclusion, id, minutesAgo = 5) => ({ databaseId: id, workflowName, status: "completed", conclusion, createdAt: iso(-minutesAgo * MINUTE), url: `https://github.com/thomasluizon/orbit-ui-mobile/actions/runs/${id}`, headSha: HEAD })
 const FINDER_GATES = "## Launch gates\n\n- The gate is the launch pack."
+const flagOf = (args, name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null)
+/** A `gh` list answer as the real command cuts it: the first `--limit` items, each with the `--json` fields only. */
+const listed = (items) => (args) => JSON.stringify(items.slice(0, Number(flagOf(args, "--limit") ?? 50)).map((item) => Object.fromEntries(flagOf(args, "--json").split(",").map((field) => [field, item[field]]))))
+/** The workflow routes of the ui repository. `runs` is in newest-first order, and `--workflow` keeps the runs of one workflow. */
+const actionsOf = (runs) => {
+  const names = [...new Set(runs.map((entry) => entry.workflowName))]
+  return [["workflow list --repo thomasluizon/ui", listed(names.map((name, index) => ({ id: index + 1, name, state: "active" })))], ["run list --repo thomasluizon/ui", (args) => listed(runs.filter((entry) => !args.includes("--workflow") || entry.workflowName === names[flagOf(args, "--workflow") - 1]))(args)]]
+}
 
 /**
  * The work finder: a tick with a free slot and no admissible order looks for work and starts it. GUARD: an empty queue with budget left
@@ -3499,7 +3507,7 @@ const FINDER_GATES = "## Launch gates\n\n- The gate is the launch pack."
 const finderCases = async () => {
   const finder = (extra = {}, setup = () => {}) => {
     const { routes = [], gates = null, ...rest } = extra
-    const scene = scenario({ driver: {}, routes: [...routes, ["run list --repo", "[]"], ["pr list --repo", "[]"]], ...rest })
+    const scene = scenario({ driver: {}, routes: [...routes, ["workflow list --repo", "[]"], ["run list --repo", "[]"], ["pr list --repo", "[]"]], ...rest })
     scene.mem.lastFindAt = 0
     if (gates !== null) scene.env.launchGates = async () => gates
     setup(scene)
@@ -3508,47 +3516,64 @@ const finderCases = async () => {
   const lines = (scene) => scene.messages.filter((line) => / finder /.test(line)).map((line) => line.replace(/^\S+ /, ""))
   const ghCalls = (scene, text) => only(scene.calls, "gh").filter((entry) => entry[1].includes(text)).length
 
-  const red = finder({ routes: [["run list --repo thomasluizon/ui", JSON.stringify([mainRun("Unit Tests", "failure", 9100), mainRun("Unit Tests", "success", 9000, 60), mainRun("Lint", "success", 9101)])]] })
+  const busier = Array.from({ length: 30 }, (_, index) => mainRun("Pullfrog", "success", 9200 + index, 1))
+  const red = finder({ routes: actionsOf([...busier, mainRun("Unit Tests", "failure", 9100), mainRun("Unit Tests", "success", 9000, 60)]) })
   await red.run()
   await red.mem.finding
-  same("drive: finder: GUARD an empty queue with budget left and a red main starts one /ticket --auto run for it", [red.launched.filter((entry) => entry.order.startsWith("/ticket --auto\n")).length, queued(red).map((entry) => entry.key), red.launched.find((entry) => entry.order.startsWith("/ticket --auto\n"))?.order.includes("Finding: ci ui Unit Tests 9100")], [1, ["ci ui Unit Tests 9100"], true])
+  same("drive: finder: GUARD an empty queue with budget left and a red main, behind 30 newer runs of another workflow, starts one /ticket --auto run for it", [red.launched.filter((entry) => entry.order.startsWith("/ticket --auto\n")).length, queued(red).map((entry) => entry.key), red.launched.find((entry) => entry.order.startsWith("/ticket --auto\n"))?.order.includes("Finding: ci ui Unit Tests 9100")], [1, ["ci ui Unit Tests 9100"], true])
   same("drive: finder: the hit is logged with its rung", lines(red), ["finder found (failing-ci: 1 finding(s) queued)"])
   same("drive: finder: the finding is a Bug ticket of the repository with the failing run", queued(red).map((entry) => [entry.labels, entry.title, entry.body.includes("actions/runs/9100")]), [[["repo:ui", "Bug"], "Main is red: Unit Tests in thomasluizon/ui", true]])
 
   const busy = finder({ tickets: [ticket(7)] })
   await busy.run()
-  same("drive: finder: a tick that starts an admissible ticket does not look for work", [busy.launched.filter((entry) => entry.worktree.endsWith("chore-ticket-7")).length, ghCalls(busy, "run list")], [1, 0])
+  same("drive: finder: a tick that starts an admissible ticket does not look for work", [busy.launched.filter((entry) => entry.worktree.endsWith("chore-ticket-7")).length, ghCalls(busy, "workflow list")], [1, 0])
 
   const spent = finder({ reading: { utilization: 0.99, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   await spent.run()
-  same("drive: finder: a stopped account looks for no work", [ghCalls(spent, "run list"), lines(spent)], [0, []])
+  same("drive: finder: a stopped account looks for no work", [ghCalls(spent, "workflow list"), lines(spent)], [0, []])
 
   const full = finder({}, (scene) => writeQueue(scene, [FINDING]))
   await full.run()
-  same("drive: finder: a queued finding is the work, so the finder waits until the queue is empty", [ghCalls(full, "run list"), lines(full)], [0, []])
+  same("drive: finder: a queued finding is the work, so the finder waits until the queue is empty", [ghCalls(full, "workflow list"), lines(full)], [0, []])
 
-  const soon = finder({ routes: [["run list --repo thomasluizon/ui", JSON.stringify([mainRun("Unit Tests", "failure", 9100)])]] })
+  const soon = finder({ routes: actionsOf([mainRun("Unit Tests", "failure", 9100)]) })
   soon.mem.lastFindAt = NOW - 5 * MINUTE
   await soon.run()
-  same("drive: finder: the finder looks at most every 10 minutes", ghCalls(soon, "run list"), 0)
+  same("drive: finder: the finder looks at most every 10 minutes", ghCalls(soon, "workflow list"), 0)
 
-  const closed = finder({ gates: FINDER_GATES, routes: [["run list --repo thomasluizon/ui", JSON.stringify([mainRun("Unit Tests", "failure", 9100)])], ["--state all", JSON.stringify([{ number: 5, state: "CLOSED", title: "Main is red", body: "Finding: ci ui Unit Tests 9100", labels: [] }])]] })
+  const closed = finder({ gates: FINDER_GATES, routes: [...actionsOf([mainRun("Unit Tests", "failure", 9100)]), ["--state all", JSON.stringify([{ number: 5, state: "CLOSED", title: "Main is red", body: "Finding: ci ui Unit Tests 9100", labels: [] }])]] })
   await closed.run()
   await closed.mem.finding
   same("drive: finder: a closed ticket that holds the run keeps the same red run from a second ticket, and the next rung runs", [findingRuns(closed).map((entry) => /Finding: ([a-z]+ [\d-]+)/.exec(entry.order)?.[1]), lines(closed)], [["gap 2026-11-19"], ["finder found (gap: 1 finding(s) queued)"]])
+
+  const again = []
+  for (const state of ["OPEN", "CLOSED"]) {
+    const scene = finder({ routes: [...actionsOf([mainRun("Unit Tests", "failure", 9200)]), ["--state all", JSON.stringify([{ number: 5, state, title: "Main is red", body: "Finding: ci ui Unit Tests 9100", labels: [] }])]] })
+    await scene.run()
+    await scene.mem.finding
+    again.push(findingRuns(scene).length)
+  }
+  same("drive: finder: a new failing run of a workflow files nothing while a ticket of an earlier run is open, and files again after it closed", again, [0, 1])
+
+  const fixedUrl = "https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/9"
+  const deep = finder({ routes: [["--state closed", listed([...Array(500).fill({ number: 1, title: "", body: "" }), { number: 2, title: "", body: fixedUrl }])]] }, (scene) => writeQueue(scene, [{ ...FINDING, key: `alert ${fixedUrl}` }]))
+  await deep.run()
+  same("drive: finder: a fix on a closed ticket behind 500 newer closed tickets still ends the finding with no run", [findingRuns(deep).length, queued(deep).length], [0, 0])
 
   const alert = finder({ routes: [["repos/thomasluizon/ui/dependabot/alerts", JSON.stringify([{ html_url: "https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/9", security_advisory: { summary: "Bad" }, dependency: { package: { name: "pkg" } } }])]] })
   await alert.run()
   same("drive: finder: with a green main the alert rung runs the intake now and queues each alert", queued(alert).map((entry) => entry.key), ["alert https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/9"])
 
   const week = 4 * 24 * 60 * MINUTE
-  const stale = finder({ tickets: [ticket(8, { labels: ["repo:api", "Bug", "needs:owner"], repoKey: "api" })], routes: [["pr list --repo thomasluizon/api", JSON.stringify([
+  const stale = finder({ tickets: [ticket(8, { labels: ["repo:api", "Bug", "needs:owner"], repoKey: "api" })], routes: [["pr list --repo thomasluizon/api", listed([
+    ...Array(100).fill({ number: 43, title: "New", url: "https://github.com/thomasluizon/orbit-api/pull/43", body: "", isDraft: false, updatedAt: iso(-MINUTE), labels: [] }),
+    { number: 47, title: "Parked change", url: "https://github.com/thomasluizon/orbit-api/pull/47", body: "", isDraft: false, updatedAt: iso(-week), labels: [{ name: "parked" }] },
     { number: 44, title: "Old change", url: "https://github.com/thomasluizon/orbit-api/pull/44", body: "Tracks thomasluizon/orbit-tickets#9", isDraft: false, updatedAt: iso(-week) },
     { number: 45, title: "Held change", url: "https://github.com/thomasluizon/orbit-api/pull/45", body: "Tracks thomasluizon/orbit-tickets#8", isDraft: false, updatedAt: iso(-week) },
     { number: 46, title: "Fresh change", url: "https://github.com/thomasluizon/orbit-api/pull/46", body: "", isDraft: false, updatedAt: iso(-MINUTE) },
   ])], ["--state all", JSON.stringify([{ number: 8, state: "OPEN", body: "", title: "T", labels: [{ name: "needs:owner" }] }])]] })
   await stale.run()
-  same("drive: finder: a pull request with no update for 3 days is the work, except a fresh one and one of a ticket that the owner holds", queued(stale).map((entry) => entry.key), ["stale-pr thomasluizon/api#44"])
+  same("drive: finder: a pull request with no update for 3 days is the work, behind 100 newer ones, except a fresh one, a parked one and one of a ticket that the owner holds", queued(stale).map((entry) => entry.key), ["stale-pr thomasluizon/api#44"])
 
   const audit = finder({ gates: FINDER_GATES })
   await audit.run()
@@ -3603,7 +3628,7 @@ const findingCases = async () => {
   await miss.run()
   await miss.mem.finding
   const notice = only(miss.calls, "createTicket")[0]?.[1]
-  same("drive: finding: the second run that files no ticket opens one needs:owner notice and drops the finding", [findingRuns(miss).length, queued(miss).length, notice?.title, notice?.labels, notice?.body.includes("the hard ceiling")], [2, 0, "The driver could not file a finding: flake ui Tool Tests", NOTICE_OWNER, true])
+  same("drive: finding: the second run that files no ticket opens one needs:owner notice and drops the finding", [findingRuns(miss).length, queued(miss).length, notice?.title, notice?.labels, notice?.body.includes("the hard ceiling"), notice?.body.split("\n").includes("Finding: flake ui Tool Tests")], [2, 0, "The driver could not file a finding: flake ui Tool Tests", NOTICE_OWNER, true, true])
   same("drive: finding: the notice creates the notice label first", only(miss.calls, "ensureLabel").map((entry) => [entry[1], entry[2].name]), [["tickets", "notice"]])
   // A closed ticket of an earlier finding holds the same key. Only an open ticket ends a finding, so a run that files nothing still gets its retry.
   const closedHolds = scenario({ driver: {}, routes: [["issue list", (args) => JSON.stringify(args.includes("open") ? [] : [{ number: 5, body: "Finding: flake ui Tool Tests" }])]] })

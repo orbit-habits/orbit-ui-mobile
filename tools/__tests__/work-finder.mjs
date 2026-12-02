@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 
-import { FINDER_EVERY_MS, RUNGS, STALE_PULL_MS, ciFinding, dayOf, failingRuns, gapFinding, launchGates, orbitStatePath, readFinderState, stalePullFinding, stalePulls, writeFinderState } from "../lib/work-finder.mjs"
+import { ciFinding, dayOf, failingRuns, gapFinding, holdsWorkflow, launchGates, orbitStatePath, readFinderState, stalePullFinding, stalePulls, writeFinderState } from "../lib/work-finder.mjs"
 import { root, same } from "./_harness.mjs"
 
 const NOW = Date.parse("2026-12-02T12:00:00Z")
@@ -20,7 +20,8 @@ const pullCases = () => {
   same("lib/work-finder.mjs: a pull request with no update for 3 days is stale", stalePulls({ pulls: [pull(1, 4, { body: "Tracks thomasluizon/orbit-tickets#8" }), pull(2, 1, { body: "Tracks thomasluizon/orbit-tickets#8" })], tickets, now: NOW }).map((entry) => entry.number), [1])
   same("lib/work-finder.mjs: a draft and a pull request of a ticket that the owner holds are not stale work", stalePulls({ pulls: [pull(1, 9), pull(2, 9, { body: "Tracks thomasluizon/orbit-tickets#8", isDraft: true })], tickets, now: NOW }).map((entry) => entry.number), [])
   same("lib/work-finder.mjs: a pull request with no Tracks line is stale work", stalePulls({ pulls: [pull(3, 5, { body: "" })], tickets, now: NOW }).map((entry) => entry.number), [3])
-  same("lib/work-finder.mjs: the stale limit is 3 days", STALE_PULL_MS, 3 * 86400000)
+  same("lib/work-finder.mjs: a hold label on the pull request itself keeps it from the stale work", stalePulls({ pulls: [pull(4, 9, { body: "", labels: [{ name: "parked" }] }), pull(6, 9, { body: "", labels: [{ name: "needs:owner" }] })], tickets, now: NOW }), [])
+  same("lib/work-finder.mjs: a ticket holds a workflow with any run id, and no workflow whose name only starts the same", ["Finding: ci ui Test 2 100", "Finding: ci ui Test 100"].map((body) => holdsWorkflow(body, "ci ui Test")), [false, true])
   same("lib/work-finder.mjs: a stale pull request is one Bug finding for the pull request", ((finding) => [finding.key, finding.labels])(stalePullFinding({ repoKey: "api", slug: "o/r", pull: pull(5, 4) })), ["stale-pr o/r#5", ["repo:api", "Bug"]])
 }
 
@@ -39,7 +40,7 @@ const stateCases = () => {
   same("lib/work-finder.mjs: an unreadable finder state is empty", readFinderState(directory), {})
   writeFinderState(directory, { gapAt: "2026-12-02T00:00:00.000Z" })
   same("lib/work-finder.mjs: the finder state keeps the time of the last gap audit", readFinderState(directory), { gapAt: "2026-12-02T00:00:00.000Z" })
-  same("lib/work-finder.mjs: the ladder, its cadence and its day key", [RUNGS, FINDER_EVERY_MS, dayOf(NOW)], [["failing-ci", "alert", "stale-pr", "gap"], 600000, "2026-12-02"])
+  same("lib/work-finder.mjs: the day key is the UTC date", dayOf(NOW), "2026-12-02")
 }
 
 export const cases = () => {
