@@ -9,7 +9,7 @@
 
 import { spawn, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, delimiter, dirname, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
@@ -2984,41 +2984,138 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
 
 const FORBIDDEN_PUSH = /The requested URL returned error: 403|remote: Permission to .* denied/
 
-const GIT_PUSH = /\bgit\b[^|;&\n]*\bpush\b/
+const PUSHES_FILE = "pushes.json"
 
-const toolText = (content) => (typeof content === "string" ? content : Array.isArray(content) ? content.map((block) => (typeof block?.text === "string" ? block.text : "")).join("\n") : "")
+/** The branches whose commits wait for a push of the driver. A missing or unreadable file holds none. */
+const readPushes = (env) => {
+  try { return JSON.parse(readFileSync(join(env.stateDir, PUSHES_FILE), "utf8")) } catch { return [] }
+}
 
-/** The output of every `git push` command in a stream-json log. Text that the worker read or wrote elsewhere never counts. */
-export const pushOutputs = (logText) => {
-  const pushes = new Set()
-  const outputs = []
-  for (const line of logText.split("\n")) {
-    if (!line.startsWith("{")) continue
-    let record
-    try { record = JSON.parse(line) } catch { continue }
-    for (const block of Array.isArray(record.message?.content) ? record.message.content : []) {
-      if (block.type === "tool_use" && block.name === "Bash" && GIT_PUSH.test(block.input?.command ?? "")) pushes.add(block.id)
-      if (block.type === "tool_result" && pushes.has(block.tool_use_id)) outputs.push(toolText(block.content))
+/** The rename is atomic, so a driver that stops during the write leaves the earlier list whole. */
+const writePushes = (env, list) => {
+  const path = join(env.stateDir, PUSHES_FILE)
+  writeFileSync(`${path}.tmp`, `${JSON.stringify(list)}\n`)
+  renameSync(`${path}.tmp`, path)
+}
+
+const samePush = (left, right) => left.repoKey === right.repoKey && left.branch === right.branch
+
+const dropPush = (env, entry) => writePushes(env, readPushes(env).filter((other) => !samePush(other, entry)))
+
+/** True when the remote branch holds `head`. It throws when the remote cannot be read. */
+const remoteHolds = async (env, worktree, branch, head) => {
+  const remoteHead = (await gitText(env, worktree, ["ls-remote", "origin", `refs/heads/${branch}`])).split(/\s/)[0]
+  if (remoteHead === head) return true
+  if (remoteHead === "") return false
+  await env.git(worktree, ["fetch", "origin", branch])
+  return (await env.git(worktree, ["merge-base", "--is-ancestor", head, `origin/${branch}`])).status === 0
+}
+
+/** Queues the commits that a code worker left unpushed, so a restart keeps them. Returns false when the worker left none. */
+const queueUnpushed = async (env, { kind, repoKey, branch, ticketNumber, partNumber, headBefore, worktree, result }, prNumber) => {
+  if (kind === "find" || kind === "replan") return false
+  const read = await env.git(worktree, ["rev-parse", "HEAD"])
+  const head = read.status === 0 ? read.stdout.trim() : headBefore
+  // A remote that cannot be read queues the branch: the push step reads it again.
+  if (head === headBefore || await remoteHolds(env, worktree, branch, head).catch(() => false)) return false
+  const listed = await env.git(worktree, ["log", "--format=%H", `${headBefore}..HEAD`])
+  const queue = readPushes(env)
+  // One entry for each branch: a push that still waits hands its commits on to the new entry.
+  const waiting = queue.find((entry) => samePush(entry, { repoKey, branch }))
+  const shas = [...(waiting?.shas ?? []), ...listed.stdout.split("\n").filter(Boolean).reverse()]
+  writePushes(env, [...queue.filter((entry) => entry !== waiting), { repoKey, branch, ticketNumber, partNumber, prNumber, head, finishedAt: new Date(env.now()).toISOString(), worktree, sessionId: result.sessionId ?? null, shas }])
+  return true
+}
+
+const openPullNumber = async (env, repoKey, branch) => {
+  const number = Number((await env.gh(["pr", "list", "--repo", env.slugOf(repoKey), "--head", branch, "--json", "number", "--jq", ".[0].number"])).trim())
+  return Number.isInteger(number) && number > 0 ? number : null
+}
+
+/** The labels of the repository among `wanted`. `gh pr create` fails on an unknown label, so each one is dropped and logged once. */
+const knownLabels = async (env, mem, repoKey, branch, wanted) => {
+  if (wanted.length === 0) return []
+  // The default limit of `gh label list` is 30, and a repository holds more labels than that.
+  const listed = JSON.parse(await env.gh(["label", "list", "--repo", env.slugOf(repoKey), "--limit", "1000", "--json", "name"]))
+  const names = new Map(listed.map(({ name }) => [name.toLowerCase(), name]))
+  for (const label of wanted.filter((entry) => !names.has(entry.toLowerCase()))) {
+    logChange(env, mem, { scope: `label ${repoKey} ${branch} ${label}`, signature: label, item: `${repoKey} ${branch}`, action: "label-unknown", reason: `the pull request opens without the label "${label}"` })
+  }
+  return wanted.flatMap((label) => names.get(label.toLowerCase()) ?? [])
+}
+
+/**
+ * Opens the pull request of a pushed branch from `orbit-pull.md` in the git directory of its worktree: the first line is the
+ * title and the rest is the body, less an optional `Labels:` line right after the title. Returns its number, or null when no
+ * pull request opens: the file is missing, or the ticket is closed or parked.
+ */
+const openPull = async (env, mem, ticket, { repoKey, branch, worktree, ticketNumber }) => {
+  const file = join(await gitText(env, worktree, ["rev-parse", "--absolute-git-dir"]), "orbit-pull.md")
+  if (!ticket || ticket.labels.includes(PARKED) || !existsSync(file)) {
+    log(env, `ticket#${ticketNumber}`, "push-no-pull", `${branch} is pushed and opens no pull request: it needs an open ticket that is not parked, and orbit-pull.md`)
+    return null
+  }
+  const [title, ...rest] = readFileSync(file, "utf8").split("\n")
+  const first = rest.findIndex((line) => line.trim() !== "")
+  const labelLine = /^Labels:(.*)$/i.exec(rest[first]?.trim() ?? "")
+  const labels = await knownLabels(env, mem, repoKey, branch, labelLine?.[1].split(",").map((label) => label.trim()).filter(Boolean) ?? [])
+  const bodyFile = join(env.stateDir, "pull-body.md")
+  writeFileSync(bodyFile, `${(labelLine ? rest.slice(first + 1) : rest).join("\n").trim()}\n`)
+  const created = await env.workerRun(worktree, "gh", ["pr", "create", "--base", "main", "--head", branch, "--title", title.trim(), "--body-file", bodyFile, ...labels.flatMap((label) => ["--label", label])])
+  rmSync(bodyFile, { force: true })
+  if (created.status !== 0) throw new Error(`gh pr create failed: ${oneLine(created.stderr)}`)
+  return Number(/\/pull\/(\d+)/.exec(created.stdout)?.[1]) || null
+}
+
+/**
+ * Pushes one queued branch with the worker token, opens its pull request when it has none, and writes the record comments of
+ * its commits. A branch that the remote holds already gets no push. Returns "forbidden" for HTTP 403, and throws for any
+ * other failure.
+ */
+const pushOne = async (env, mem, ticket, entry) => {
+  const { repoKey, branch, worktree, head, sessionId, shas } = entry
+  if (!(await remoteHolds(env, worktree, branch, head))) {
+    const pushed = await env.workerRun(worktree, "git", ["push", "origin", branch])
+    if (pushed.status !== 0) {
+      if (FORBIDDEN_PUSH.test(`${pushed.stdout}\n${pushed.stderr}`)) return "forbidden"
+      throw new Error(`git push failed: ${oneLine(pushed.stderr)}`)
     }
   }
-  return outputs
+  const number = entry.prNumber ?? await openPullNumber(env, repoKey, branch) ?? await openPull(env, mem, ticket, entry)
+  if (number !== null && sessionId) await recordCommits(env, repoKey, number, sessionId, shas)
+  return "pushed"
 }
 
-/** True when the worktree holds commits since the launch that the remote branch lacks. Only such a push can have failed. */
-const hasUnpushedCommits = async (env, worktree, branch, headBefore) => {
-  const head = await gitText(env, worktree, ["rev-parse", "HEAD"])
-  if (head === headBefore) return false
-  const remote = await env.git(worktree, ["ls-remote", "origin", `refs/heads/${branch}`])
-  if (remote.status !== 0) return false
-  const remoteHead = remote.stdout.split(/\s/)[0]
-  if (remoteHead === "") return true
-  if (remoteHead === head) return false
-  await env.git(worktree, ["fetch", "origin", branch])
-  return (await env.git(worktree, ["merge-base", "--is-ancestor", head, `origin/${branch}`])).status !== 0
+/**
+ * Pushes each branch of `pushes.json`: the branches of open pull requests first, then the new branches, each group in
+ * `finishedAt` order. An entry leaves the file after its push and its pull request, and a failure keeps it for the next tick.
+ * A branch with a running worker waits, so a push never takes half of its work. Returns true when an entry left.
+ */
+const pushFinished = async (env, mem, tickets) => {
+  if (env.dryRun) return false
+  const running = runningWorkers(env, mem).branches
+  const isNew = (entry) => Number(entry.prNumber === null)
+  let left = false
+  for (const entry of readPushes(env).sort((a, b) => isNew(a) - isNew(b) || a.finishedAt.localeCompare(b.finishedAt))) {
+    const ticket = tickets.find((candidate) => candidate.number === entry.ticketNumber)
+    // After a 403 the branch waits while the owner holds the ticket.
+    if (running.has(entry.branch) || (entry.forbidden && ticket?.labels.includes(OWNER))) continue
+    const item = `ticket#${entry.ticketNumber}`
+    try {
+      if (await pushOne(env, mem, ticket, entry) === "forbidden") {
+        if (!ticket) throw new Error("git push failed with HTTP 403, and the ticket is closed")
+        await needsOwner(env, mem, { ticket, reason: `The worker push failed with HTTP 403 on ${entry.branch}` })
+        writePushes(env, readPushes(env).map((other) => (samePush(other, entry) ? { ...other, forbidden: true } : other)))
+        continue
+      }
+      dropPush(env, entry)
+      left = true
+    } catch (error) {
+      logChange(env, mem, { scope: `push ${entry.repoKey} ${entry.branch}`, signature: error.message, item, action: "push-failed", reason: `${entry.branch}: ${error.message}` })
+    }
+  }
+  return left
 }
-
-/** A push failed with HTTP 403 when a `git push` command printed the message and its commits are not on the remote branch. */
-const pushForbidden = async (env, tail, worktree, branch, headBefore) => pushOutputs(tail).some((text) => FORBIDDEN_PUSH.test(text)) && await hasUnpushedCommits(env, worktree, branch, headBefore)
 
 const launchRecordPath = (env, stem) => join(env.stateDir, `${stem}.launch.json`)
 const RECORD_SUFFIX = ".launch.json"
@@ -3197,6 +3294,8 @@ const applyReplan = async (env, mem, states, exit, ticket, text) => {
   const record = recordOf(plan === "split" ? { parts: bodies } : { answer: text.slice(0, ANSWER_KEPT_CHARS), ...(note !== "" ? { note } : {}) })
   log(env, item, `replan ${plan}`, `re-plan ${count} of ${MAX_REPLANS}, after ${stuck.branch}`)
   await env.github.comment("tickets", ticket.number, marked("replan", JSON.stringify(record)))
+  // The plan leaves this branch, so a queued push must not bring it back.
+  dropPush(env, { repoKey, branch: stuck.branch })
   const open = findPullByBranch(states, stuck.branch)
   if (open !== undefined && !ticket.labels.includes(OWNER) && !open.pull.labels.includes(OWNER)) {
     await closeStuck(env, { repoKey, ticketNumber: ticket.number, number: open.pull.number, branch: stuck.branch, plan, count })
@@ -3343,6 +3442,9 @@ const reapExit = async (env, mem, tickets, states, exit) => {
   if (result.utilization !== null && account !== null && owner !== null && !newerReading) setReading(env, mem, { utilization: result.utilization, resetsAt: result.resetsAt, at: startedAt, account }, owner)
   log(env, item, "worker-exit", `${kind}, exit ${result.exitCode}${result.killReason ? `, killed: ${result.killReason}` : ""}`)
   await recordExit(env, exit, result)
+  const found = findPullByBranch(states, branch)
+  // Before every early return below, so a usage limit or a question never leaves a commit local.
+  const queued = await queueUnpushed(env, exit, prNumber ?? found?.pull.number ?? null)
   const tail = tailOf(logFile)
   if (result.result.usageLimitReached || result.result.authenticationFailed) {
     const message = result.result.error ?? "the worker stopped"
@@ -3352,8 +3454,6 @@ const reapExit = async (env, mem, tickets, states, exit) => {
   }
   // A Gemini order starts cold, so its session is no resume point.
   if (kind !== "find" && result.sessionId && exitRunner === "claude") await recordSession(env, ticket, exit, result.sessionId).catch((error) => log(env, item, "error", `the session is not recorded: ${error.message}`))
-  // The 403 message can sit in a file that the worker read, so a push counts only from git state: its own output and commits that the remote lacks.
-  if (await pushForbidden(env, tail, worktree, branch, headBefore)) return needsOwner(env, mem, { ticket, reason: `The worker push failed with HTTP 403 on ${branch}` })
   if (result.result.needsDecision && isSizeCapQuestion(result.result.needsDecision)) return settleSizeCapQuestion(env, { ticket, branch, question: result.result.needsDecision })
   if (result.result.needsDecision) return needsOwner(env, mem, { ticket, reason: `${branch}: NEEDS_DECISION: ${result.result.needsDecision}` })
   if (kind === "replan") {
@@ -3370,10 +3470,11 @@ const reapExit = async (env, mem, tickets, states, exit) => {
     if (text !== "" && result.result.error === null) await env.github.comment("tickets", ticket.number, marked("findings", `Findings, part ${partNumber}\n\n${text}`))
     return removeWorktrees(env, repoKey, [branch])
   }
+  // The push step writes the record comments of a queued branch, after its push.
+  if (queued) return
   const shas = (await gitText(env, worktree, ["log", "--format=%H", `${headBefore}..HEAD`])).split("\n").filter(Boolean).reverse()
-  const found = findPullByBranch(states, branch)
-  const number = prNumber ?? found?.pull.number ?? Number((await env.gh(["pr", "list", "--repo", env.slugOf(repoKey), "--head", branch, "--json", "number", "--jq", ".[0].number"])).trim())
-  if (shas.length > 0 && Number.isInteger(number) && number > 0 && result.sessionId) await recordCommits(env, repoKey, number, result.sessionId, shas)
+  const number = prNumber ?? found?.pull.number ?? await openPullNumber(env, repoKey, branch)
+  if (shas.length > 0 && number !== null && result.sessionId) await recordCommits(env, repoKey, number, result.sessionId, shas)
 }
 
 /**
@@ -4280,6 +4381,8 @@ const runTick = async (env, mem) => {
   try {
     const unseen = await reapExits(env, mem)
     world = await readWorld(env, mem)
+    // A push can move a head or open a pull request, so the plan then reads the world again.
+    if (await pushFinished(env, mem, world.tickets)) world = await readWorld(env, mem)
     world.states = world.states.filter((state) => !unseen.includes(state.repositoryKey))
   } catch (error) {
     log(env, "tick", "retry", error.message)
@@ -4666,6 +4769,12 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     log: (line) => console.log(line),
     slugOf: (key) => (key === "tickets" ? config.tickets.repository : repositorySlug(config.repos[key])),
     git: (cwd, args) => runBounded("git", ["-C", cwd, ...args], { timeoutMs: 300 * 1000 }),
+    // The push and the `gh pr create` of the driver run in the worker environment, so GitHub sees the author that the worker was.
+    workerRun: async (cwd, file, args) => {
+      const token = await workerApi.readWorkerToken()
+      if (token === null) return { status: 1, stdout: "", stderr: "no worker token in the Keychain" }
+      return runBounded(file, args, { cwd, env: { ...workerApi.workerEnvironmentFor(process.env, token), GIT_TERMINAL_PROMPT: "0" }, timeoutMs: 300 * 1000 })
+    },
     findRepositories,
     dependencies: installDependencies,
     // The red test check runs in its own process group with a hard bound. Its last stdout line is the JSON outcome.
