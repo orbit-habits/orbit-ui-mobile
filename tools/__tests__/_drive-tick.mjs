@@ -8,6 +8,7 @@ import { accountFrom, accountOfHome, allowOverLimit, geminiRunnerCheck, rowActiv
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { bodyFindings, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
+import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
 import { directoryHolders, isUsageLimitMessage, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
 import { T, root, same, stageRepo } from "./_harness.mjs"
 
@@ -2754,6 +2755,25 @@ const planSpeedCases = async () => {
   const ordered = scenario({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0.35, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
   await ordered.run()
   same("drive: with two free slots the fix order starts before the build order", launchesIn(ordered), ["7 ci-fix", "8 build"])
+
+  // A ticket that the work queue puts first ranks above the fix order of a ticket that rankTickets puts first, for the slot and for the early launch.
+  const queued = (utilization) => {
+    const scene = scenario({ tickets: [ticket(7), ticket(2300)], reading: { utilization, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
+    writeWorkQueue(scene.env.stateDir, { ...emptyWorkQueue(), now: [2300] })
+    return scene
+  }
+  const queuedOne = queued(0.6)
+  await queuedOne.run()
+  same("drive: with one free slot the build order of a ticket queued now goes before the fix order of a ticket outside the queue", launchesIn(queuedOne), ["2300 build"])
+  const queuedEarly = queued(0.35)
+  queuedEarly.env.planWindowMs = 20
+  const releaseQueued = holdPlan(queuedEarly)
+  const queuedRunning = queuedEarly.run()
+  await until(() => queuedEarly.launched.length === 1)
+  const queuedBeforePlan = launchesIn(queuedEarly)
+  releaseQueued()
+  await queuedRunning
+  same("drive: a ticket queued now above an open pull request takes a free slot while the plan still runs", [queuedBeforePlan, launchesIn(queuedEarly)], [["2300 build"], ["2300 build", "7 ci-fix"]])
 
   // With no free slot, a slow plan admits nothing early.
   const noSlot = scenario({ tickets: [ticket(8)], reading: { utilization: 0.95, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [pull(30, { tracks: null })] } })
