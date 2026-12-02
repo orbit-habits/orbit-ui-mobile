@@ -183,7 +183,7 @@ function mobileRoutes() {
     .map((sourceFile) => {
       const appRelative = sourceFile.slice(appRoot.length + 1).replace(/\.tsx$/, "")
       const segments = appRelative.split("/").filter((segment) => !/^\(.+\)$/.test(segment))
-      if (segments[segments.length - 1] === "index") segments.pop()
+      if (segments.at(-1) === "index") segments.pop()
       return {
         platform: "mobile",
         routePath: "/" + segments.join("/"),

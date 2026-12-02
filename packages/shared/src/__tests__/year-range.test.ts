@@ -6,7 +6,7 @@ describe('buildYearRange', () => {
     const years = buildYearRange(2026)
 
     expect(years[0]).toBe(2014)
-    expect(years[years.length - 1]).toBe(2038)
+    expect(years.at(-1)).toBe(2038)
     expect(years).toContain(2026)
   })
 
