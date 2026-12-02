@@ -146,9 +146,9 @@ function RecordingTimer() {
 function VoiceStatus({ state, words }: Readonly<{ state: 'recording' | 'transcribing'; words: ComposerVoiceWords }>) {
   const recording = state === 'recording'
   return (
-    <div data-composer-voice-row role="group" aria-label={recording ? words.recording : words.transcribing} className="flex min-h-[48px] min-w-0 flex-1 items-center gap-3 ps-2 pe-1">
+    <fieldset data-composer-voice-row aria-label={recording ? words.recording : words.transcribing} className="flex min-h-[48px] min-w-0 flex-1 items-center gap-3 ps-2 pe-1">
       {recording ? <><VoiceWaveform /><RecordingTimer /></> : <span data-composer-voice-word className="min-w-0 text-sm text-[var(--fg-2)]">{words.transcribing}</span>}
-    </div>
+    </fieldset>
   )
 }
 

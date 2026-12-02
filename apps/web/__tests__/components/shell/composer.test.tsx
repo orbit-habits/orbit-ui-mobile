@@ -823,8 +823,7 @@ describe('Composer', () => {
 
   it('records in one row with a waveform, the timer and a stop', () => {
     render(<Composer {...props({ state: 'recording', onVoice: vi.fn(), voiceWords })} />)
-    const row = document.querySelector<HTMLElement>('[data-composer-voice-row]')!
-    expect(row).toHaveAttribute('aria-label', voiceWords.recording)
+    const row = within(document.querySelector<HTMLElement>('[data-composer-input-row]')!).getByRole('group', { name: voiceWords.recording })
     expect(row.querySelector('[data-composer-waveform]')).not.toBeNull()
     expect(within(row).getByRole('timer')).toHaveTextContent('00:00')
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
