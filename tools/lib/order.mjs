@@ -81,13 +81,23 @@ export const highestTotal = (comments) => Math.max(0, ...comments.map((comment) 
 
 /** The line that starts the answer of a re-plan run. The last such line is the answer. */
 const PLAN_LINE = /^Plan:\s*(fresh|split)\s*$/i
+const WAIT_ANSWER_LINE = /^(Measured|Failed):[ \t]*(\S.*)$/i
+
+/** The answer of a wait `find` run: `Measured: <value> on <where>` when the run meets the item, else `failed` with its reason. A `Measured:` line with no `on <where>` fails, as the merge bar refuses it. */
+export const parseWaitAnswer = (text) => {
+  const lines = text.split("\n").map((line) => line.trim())
+  const at = lines.findLastIndex((line) => WAIT_ANSWER_LINE.test(line))
+  if (at >= 0 && /^Measured:/i.test(lines[at])) return /\bon[ \t]+\S/.test(lines[at]) ? { outcome: "measured", line: lines[at] } : { outcome: "failed", reason: `the Measured line names no on <where>: ${lines[at]}` }
+  const reason = at >= 0 ? lines[at].replace(/^Failed:[ \t]*/i, "") : lines.filter(Boolean).join(" ")
+  return { outcome: "failed", reason }
+}
 
 /**
  * The answer of a re-plan run: `Plan: fresh` with a note, or `Plan: split` with a new part set. A part starts at a line that
  * reads as a part heading and ends before the next one. A missing or unreadable answer is `fresh` with no note.
  */
 export const parseReplanAnswer = (text) => {
-  const lines = String(text ?? "").split("\n")
+  const lines = text.split("\n")
   const at = lines.findLastIndex((line) => PLAN_LINE.test(line.trim()))
   if (at < 0) return { plan: "fresh", note: "", parts: [] }
   const rest = lines.slice(at + 1)
@@ -173,7 +183,7 @@ export const PROOF_RULE = Object.freeze([
 const PROOF_STEP = `Prove the approach. ${PROOF_RULE.join(" ")} Measure on the real target, never on a proxy: a Node script, a laptop, a mock or a desktop browser decides nothing. Never defer a measurement. Fix every hit of \`## Every place\`, or write the reason for a hit that stays. Write \`Measured: <value> on <where>\` in the body of the last pull request when the \`Measure:\` line of the ticket is not \`none\`.`
 
 /** The part of the order that belongs to one kind: what to do first and what to fix. */
-const kindSection = ({ kind, pull, review, failure, partNumber, partTotal, replan }) => {
+const kindSection = ({ kind, pull, review, failure, partNumber, partTotal, replan, wait }) => {
   switch (kind) {
     case "build":
       return `Build the ticket. Rebase on \`origin/main\` before the first push.\n\n${PROOF_STEP}`
@@ -188,6 +198,11 @@ const kindSection = ({ kind, pull, review, failure, partNumber, partTotal, repla
     case "merge-forward":
       return `The pull request ${pull.number} has the head \`${pull.headSha}\`. It conflicts with \`origin/main\`${failure?.conflicts?.length > 0 ? ` in: ${failure.conflicts.join(", ")}` : ""}. Merge \`origin/main\` into the branch and resolve the conflicts. Run the focused checks. Push once.`
     case "find":
+      if (wait) {
+        const single = wait.runs.length === 1
+        const runs = wait.runs.map((entry) => `- \`${entry.repoSlug}\` workflow \`${entry.workflow}\` run \`${entry.runId}\` (conclusion \`${entry.conclusion}\`, commit \`${entry.headSha}\`): ${entry.read}`).join("\n")
+        return `The workflow ${single ? "run" : "runs"} that the \`Remaining:\` line waited on completed:\n\n${runs}\n\nRead ${single ? "the run" : "each run"} with \`gh run view <run-id> --repo <repo> --log\`. Commit nothing, push nothing and open no pull request. End your final message with one verdict line and nothing after it:\n\n- \`Measured: <value> on <where>\` on its own line when the ${single ? "run meets" : "runs meet"} every item above.\n- \`Failed: <what failed in the run>\` on its own line when a run failed or did not meet an item above.`
+      }
       return `Read only the slice that the part names. Your final message is the area list, then the findings table with one row per finding as \`path:line | class | fix\`, and nothing after the table. Commit nothing, push nothing and open no pull request.`
     case "replan": {
       const listed = (numbers) => (numbers.length === 0 ? "none" : numbers.join(", "))
@@ -279,31 +294,29 @@ const deliverySection = ({ ticket, kind, classStep }) => {
     ? "Change only the body of the open pull request. Push no commit and open no other pull request."
     : pushes
     ? "Push to the branch of the open pull request. Open no other pull request."
-    : `Open one non-draft pull request with \`gh pr create\`. The body holds \`Tracks ${repository}#${ticket.number}\` \`## Assumptions\`, \`## Manual steps\`, \`## Test evidence\` and a \`Remaining:\` line. The line says \`Remaining: none\`, or lists the parts that stay open, separated by semicolons. Start an item with \`owner:\` only for a step that needs the owner's hands, as section 6 of \`.claude/skills/questions/SKILL.md\` lists them. Start an item with \`owner-work:\` for a step that the owner's own Claude session runs, such as an emulator check. Start an item that waits on another ticket or on a release with \`blocked by #<ticket>\`. Write a technical step that stays open as a plain item.`
+    : `Open one non-draft pull request with \`gh pr create\`. The body holds \`Tracks ${repository}#${ticket.number}\` \`## Assumptions\`, \`## Manual steps\`, \`## Test evidence\` and a \`Remaining:\` line. The line says \`Remaining: none\`, or lists the parts that stay open, separated by semicolons. Start an item with \`owner:\` only for a step that needs the owner's hands, as section 6 of \`.claude/skills/questions/SKILL.md\` lists them. Start an item with \`owner-work:\` for a step that the owner's own Claude session runs, such as an emulator check. Start an item that waits on another ticket with \`blocked by #<n>\`. Start an item that waits on a release or a scheduled run with \`wait: <repo> <workflow>: <what to read>\`. Write a technical step that stays open as a plain item.`
   const parity = `The \`## Parity\` line of a \`parity:exempt\` pull request names one of these terms: ${parityExemptTerms.join(", ")}.`
   const pushRule = pushes ? "" : " Commit and push after each finished step, and open the pull request after the first push."
   const writes = `Write to GitHub only with ${pushes ? "`git push`" : "`git push`, `gh pr create`"} and, on the pull request of your own branch, \`gh pr edit\` (only \`--body-file\`, \`--add-label\`, \`--remove-label\`) and \`gh pr comment\` (only \`--body\`, \`--body-file\`). Start the Bash call with that command, from your working tree, with no \`-R\`.${classStep ? CLASS_STEP_WRITE : ""}`
   return `**Delivery.** Commit after each coherent piece.${pushRule} ${pullRequest} ${parity} The title and body pass the dash ban: write no em dash and no en dash. Add no attribution line (\`Co-Authored-By\`, \`Generated with\`) to a commit or a pull request body. Delete tracked files with \`git rm\` and other files with Node \`rmSync\`, never \`rm\`. Stage named paths only. Never merge and never force-push. ${writes}\n\n**Size.** ${SIZE_LINE}\n\n**PR Metadata.** ${END_RULE}`
 }
 
-/** The words of the brief that name a tool of one runner. Codex and Antigravity load no `.claude` skill and have no Grep tool. */
-const OTHER_RUNNER_WORDS = Object.freeze({
-  copy: "Write copy with the rules in `~/.claude/skills/humanizer/SKILL.md`. Read that file first.",
-  search: "Search with `rg`.",
-  approval: "",
-})
+/** The words of the brief that name a tool of one runner. Antigravity loads no `.claude` skill and has no Grep tool. */
 const RUNNER_WORDS = Object.freeze({
   claude: Object.freeze({
     copy: "Write copy with `/humanizer`. Then approve it with `/second-opinion`, run with the same `--settings` and environment as this session, inside your own turn.",
     search: "Search with the Grep tool.",
     approval: " Run no command that Claude Code holds for an approval.",
   }),
-  codex: OTHER_RUNNER_WORDS,
-  gemini: OTHER_RUNNER_WORDS,
+  gemini: Object.freeze({
+    copy: "Write copy with the rules in `~/.claude/skills/humanizer/SKILL.md`. Read that file first.",
+    search: "Search with `rg`.",
+    approval: "",
+  }),
 })
 
 /** The generic brief. It names no ticket, feature or screen: the ticket is the order, in the owner's words. */
-export const renderBrief = ({ kind, place, ticket, runner = "claude", classStep = false }) => {
+export const renderBrief = ({ kind, place, ticket, runner = "claude", classStep = false, wait = false }) => {
   if (!ORDER_KINDS.includes(kind)) throw new Error(`unknown order kind: ${kind}`)
   if (!Object.hasOwn(RUNNER_WORDS, runner)) throw new Error(`unknown runner: ${runner}`)
   const words = RUNNER_WORDS[runner]
@@ -329,7 +342,7 @@ ${reads ? `**Delivery.** This is a read-only order. Change no file, make no comm
 
 **Commands.** Keep each shell command plain. Never put \`$(\`, a backtick, \`eval\` or a variable in a path or a redirect. ${words.search} Write a longer check as a \`.mjs\` file in the system temporary directory and run it with \`node\`.${words.approval}
 
-**Report.** ${kind === "replan" ? "Your final message is the answer of \"This order\", with nothing after it." : reads ? "Your final message is the area list and the findings table of \"This order\", with nothing after the table." : "Your final message is at most 12 lines: the verdict, the commit SHAs, each test command with its pass count, and the pull request URL."}
+**Report.** ${kind === "replan" || wait ? "Your final message is the answer of \"This order\", with nothing after it." : reads ? "Your final message is the area list and the findings table of \"This order\", with nothing after the table." : "Your final message is at most 12 lines: the verdict, the commit SHAs, each test command with its pass count, and the pull request URL."}
 `
   if (Buffer.byteLength(brief) > BRIEF_LIMIT_BYTES) throw new Error(`the brief is ${Buffer.byteLength(brief)} bytes, over the ${BRIEF_LIMIT_BYTES} byte limit`)
   return brief
@@ -359,16 +372,17 @@ export const renderResumeOrder = ({ kind, pull, review = null, failure = null })
  * Another comment of the driver never reaches the worker, so a later part does not read an earlier launch again.
  * `classStep` lists the problems that the ticket check refused and a build clears. A non-empty list puts the first step that writes the missing lines first in the section "This order".
  */
-export const renderOrder = ({ kind, ticket, partComments = [], findings = [], pull = null, review = null, failure = null, history = [], place, partNumber = null, replan = null, runner = "claude", classStep = false }) => {
+export const renderOrder = ({ kind, ticket, partComments = [], findings = [], pull = null, review = null, failure = null, history = [], place, partNumber = null, replan = null, wait = null, runner = "claude", classStep = false }) => {
   if (!ORDER_KINDS.includes(kind)) throw new Error(`unknown order kind: ${kind}`)
   if (kind === "replan" && !(typeof replan?.stuckBranch === "string" && Array.isArray(replan.mergedParts) && Number.isInteger(replan.currentTotal) && Number.isInteger(replan.highestTotal))) throw new Error("a replan order needs its stuck branch, its merged parts and its part totals")
-  if ((kind === "build part" || kind === "find") && !Number.isInteger(partNumber)) throw new Error(`a ${kind} order needs the number of its part`)
+  const usesPart = kind === "build part" || (kind === "find" && wait === null)
+  if (usesPart && !Number.isInteger(partNumber)) throw new Error(`a ${kind} order needs the number of its part`)
   assertFixInputs({ kind, pull, review, failure })
-  if ((kind === "build part" || kind === "find") && !ownerParts(partComments).some((comment) => partOf(comment).number === partNumber)) {
+  if (usesPart && !ownerParts(partComments).some((comment) => partOf(comment).number === partNumber)) {
     throw new Error(`the ticket has no comment for part ${partNumber}`)
   }
-  const parts = kind === "build" ? "" : kind === "replan" ? wholePartSection(partComments) : partSection(partComments, partNumber)
+  const parts = kind === "build" || (kind === "find" && wait !== null) ? "" : kind === "replan" ? wholePartSection(partComments) : partSection(partComments, partNumber)
   const steps = Array.isArray(classStep) ? classStep : []
   const partTotal = kind === "build part" ? partOf(ownerParts(partComments).findLast((comment) => partOf(comment).number === partNumber)).total : null
-  return `# ${ticket.title}\n\n${trimmed(ticket.body)}${parts}${findingsSection(findings)}\n\n---\n\n## This order (${kind})\n\n${steps.length > 0 ? classStepSection(ticket.number, place.repoKey, steps) : ""}${kindSection({ kind, pull, review, failure, partNumber, partTotal, replan })}${earlierLaunchesSection(history)}\n\n${renderBrief({ kind, place, ticket, runner, classStep: steps.length > 0 })}`
+  return `# ${ticket.title}\n\n${trimmed(ticket.body)}${parts}${findingsSection(findings)}\n\n---\n\n## This order (${kind})\n\n${steps.length > 0 ? classStepSection(ticket.number, place.repoKey, steps) : ""}${kindSection({ kind, pull, review, failure, partNumber, partTotal, replan, wait })}${earlierLaunchesSection(history)}\n\n${renderBrief({ kind, place, ticket, runner, classStep: steps.length > 0, wait: wait !== null })}`
 }

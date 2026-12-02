@@ -20,6 +20,8 @@ import { HabitDetailFields } from '@/components/habits/habit-detail-fields'
 import { ProfileAstraContent } from '@/app/(tabs)/profile/_components/profile-astra-content'
 import { PushDevicesRow } from '@/components/profile/push-devices-row'
 import { QuestionRow } from '@/components/ui/question-row'
+import { PickerRow } from '@/components/ui/picker-row'
+import { SettingsGroup } from '@/components/ui/settings-group'
 import { OptionCard } from '@/components/ui/option-card'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
@@ -338,5 +340,22 @@ describe('OptionCard labels at 320 in Yoga with the real fonts', () => {
         } finally { await act(() => tree.update(<></>)) }
       }
     }
+  })
+})
+
+describe('PickerRow values in a SettingsGroup at 320 in Yoga with the real fonts', () => {
+  it.each(['✓', '100%'])('draws the %s value as one whole app label under a long typed name', async (value) => {
+    const row = (name: string) => <PickerRow name={name} selected={false} disabled={false} onToggle={vi.fn()} value={value} />
+    const tree = await mount(<View style={{ width: FLOW_COLUMN }}><SettingsGroup>{row('Beber água antes do café da manhã e depois do treino')}{row('Ler')}</SettingsGroup></View>)
+    try {
+      const shown = tree.root.findAll((node) => String(node.type) === 'Text' && node.props.children === value)
+      expect(shown.map((node) => node.props['data-fit'])).toEqual(['label', 'label'])
+      const values = measureProfileRow(tree.toJSON(), FLOW_COLUMN, 1).texts.filter((text) => text.label === value)
+      expect(values).toHaveLength(2)
+      for (const item of values) {
+        expect(item).toMatchObject({ lines: 1, clipped: false })
+        expect(item.right).toBeLessThanOrEqual(FLOW_COLUMN - 12)
+      }
+    } finally { await act(() => tree.update(<></>)) }
   })
 })
