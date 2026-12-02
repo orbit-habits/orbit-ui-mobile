@@ -131,18 +131,18 @@ const hardCapCases = () => {
  * A merge-forward: a branch with `big` lines of its own and a conflict with `origin/main` in `conflict.ts`. The merge stops with
  * one unmerged path, as the merge of api#1121 did.
  */
-const mergingWorktree = (name, big) => {
+const mergingWorktree = (name, big, { shared = "one\n", main = "main\n", work = "work\n" } = {}) => {
   const fixture = worktree(name)
   const { git, write } = fixture
-  write("conflict.ts", "one\n")
+  write("conflict.ts", shared)
   git("add", "-A")
   git("commit", "-q", "-m", "shared")
   git("switch", "-q", "-c", "side")
-  write("conflict.ts", "main\n")
+  write("conflict.ts", main)
   git("commit", "-q", "-am", "main side")
   git("update-ref", "refs/remotes/origin/main", "HEAD")
   git("switch", "-q", "work")
-  write("conflict.ts", "work\n")
+  write("conflict.ts", work)
   write("big.ts", lines(big))
   git("add", "-A")
   git("commit", "-q", "-m", "work side")
@@ -155,7 +155,7 @@ const mergingWorktree = (name, big) => {
 }
 
 const growthText = (count, files) =>
-  `The diff is at ${count} lines and ${files} files. During a merge, a write may not add changed lines. Resolve each conflict with the lines of its two sides and remove its markers in one edit.`
+  `The diff is at ${count} lines and ${files} files. During a merge, a write may not add changed lines. Resolve each conflict with the lines of either side or both sides and remove its markers in one edit.`
 
 const mergeCases = () => {
   const { directory, git, pre, unmerged } = mergingWorktree("merge-hard", 450)
@@ -210,6 +210,30 @@ const mergeCases = () => {
     // The merge stops on the conflict again.
   }
   T("worker-size-hook: the merge command that brings the conflict markers blocks nothing", small.post("Bash", { command: "git merge origin/main" }).stdout === "")
+  small.write("package-lock.json", lines(50))
+  T("worker-size-hook: generated files add zero lines during a merge", small.post("Bash", { command: "npm install" }).stdout === "")
+
+  const ours = mergingWorktree("merge-ours", 450, { shared: "a\nx\nb\n", main: "a\nt1\nt2\nt3\nt4\nt5\nb\n", work: "a\no1\nb\n" })
+  const oursConflicted = readFileSync(join(ours.directory, "conflict.ts"), "utf8")
+  ours.post("Read")
+  T("worker-size-hook: during a merge, an Edit that resolves a multi-line main conflict to the branch side is allowed", denied(ours.pre("Edit", { file_path: join(ours.directory, "conflict.ts"), old_string: oursConflicted, new_string: "a\no1\nb\n" })) === null)
+  T("worker-size-hook: during a merge, a Write that resolves a multi-line main conflict to the branch side is allowed", denied(ours.pre("Write", { file_path: join(ours.directory, "conflict.ts"), content: "a\no1\nb\n" })) === null)
+  ours.write("conflict.ts", "a\no1\nb\n")
+  T("worker-size-hook: the post hook allows a Write resolution to the branch side", ours.post("Write").stdout === "")
+  ours.git("merge", "--abort")
+  ours.post("Bash", { command: "git merge --abort" })
+  try {
+    ours.git("merge", "--no-commit", "origin/main")
+  } catch {
+    // The merge stops on the conflict again.
+  }
+  ours.post("Bash", { command: "git merge origin/main" })
+  T("worker-size-hook: git checkout --ours passes the pre hook at the hard cap", denied(ours.pre("Bash", { command: "git checkout --ours -- conflict.ts" })) === null)
+  ours.git("checkout", "--ours", "--", "conflict.ts")
+  T("worker-size-hook: the post hook allows git checkout --ours when main had 4 or more lines", ours.post("Bash", { command: "git checkout --ours -- conflict.ts" }).stdout === "")
+  same("worker-size-hook: after a branch-side resolution, an Edit that adds a new line is still denied", denied(ours.pre("Edit", { file_path: join(ours.directory, "conflict.ts"), old_string: "a\no1\nb\n", new_string: "a\no1\nextra\nb\n" })), growthText(456, 2))
+  ours.write("conflict.ts", "a\no1\nextra\nb\n")
+  same("worker-size-hook: after a branch-side resolution, the post hook still blocks a new line", JSON.parse(ours.post("Bash", { command: "node make.mjs" }).stdout || "{}").reason, "The diff grew from 451 to 452 lines during the merge. Undo the lines that the call added. During a merge, a write may not add changed lines.")
 }
 
 const postCases = () => {
