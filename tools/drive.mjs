@@ -1830,7 +1830,7 @@ export const failureHistory = (env, launches) => [...launches].reverse().map((en
 })
 
 /** The ordered actions for one pull request. The plan writes nothing. */
-const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, running, mergedPulls }, pull) => {
+export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, running, mergedPulls }, pull) => {
   const dependabot = pull.author === "dependabot"
   const item = `${repoKey}#${pull.number}`
   if (pull.draft) return [{ type: "none", reason: "draft" }]
@@ -1839,8 +1839,6 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
   const blockers = ticket?.blockedBy.filter((blocker) => blocker.open).map((blocker) => blocker.number) ?? []
   if (blockers.length > 0) return [{ type: "none", reason: `blocked by ${blockers.join(", ")}` }]
   if (pull.labels.includes(PARKED) || ticket?.labels.includes(PARKED)) return [{ type: "none", reason: PARKED }]
-  // A worker that runs on the branch pushes more commits, so a review, an update or a merge at the current head answers a head that changes.
-  if (!pull.crossRepository && running.branches.has(pull.headRef)) return [{ type: "none", reason: "a worker runs on the branch" }]
   const hasTicketComment = pull.comments.some((entry) => entry.kind === "ticket")
   // A second run on one head costs a full review and answers nothing new, so no request goes out while a run for the pull request is queued or in progress.
   const runBusy = runs.some((run) => run.status !== "completed")
@@ -1856,6 +1854,17 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
   // A `design-system` lock or a cross-repository pull request goes to the owner before any order. An in-repository `gate` lock runs the independent driver review pass first.
   const lockContext = { pathLock: pathLockOf(repoKey), ticketLabels: ticket?.labels ?? [], lock: pull.lock, fixPaths: permanentFixOf(ticket?.body)?.paths ?? [] }
   const locked = lockReport(pull, lockContext)
+  const capContext = { cwd: env.config.repos[repoKey], base: pull.baseSha, head: pull.headSha }
+  // A re-plan record names the branch that it left. A pull request that is still open on it closes, unless it waits on the owner.
+  const replanned = ticket === null || waitingOnOwner ? undefined : replansOf(ticket).findLast((record) => record.branch === pull.headRef)
+  const needsRetarget = pull.baseRef !== state.defaultBranch && !state.pulls.some((other) => !other.crossRepository && other.headRef === pull.baseRef && !mergedPulls.has(other))
+  // While a worker runs on the branch, only the first Pullfrog request goes out. Every other action waits for the worker to exit.
+  // A lock, a re-plan record, a retarget or the size cap holds that request too. A fork can name its head like a worker branch, so it is never held here.
+  if (!pull.crossRepository && running.branches.has(pull.headRef)) {
+    const requested = requestsOf(pull).length > 0 || pull.comments.some((entry) => entry.kind === null && /@pullfrog review/.test(entry.body))
+    const first = !requested && !runBusy && passesOf(pull).length === 0 && locked.length === 0 && replanned === undefined && !needsRetarget && pullOverCap(pull, capContext).length === 0
+    return [first ? request(reviewNeed({ pull, ticket, fixLaunches: 0, now, runs }).request) : { type: "none", reason: "a worker runs on the branch" }]
+  }
   if (locked.length > 0 && ticket === null) return waitingOnOwner ? [...actions, { type: "none", reason: "carries needs:owner" }] : park(`${item} changes a locked path and no open ticket tracks it`)
   const nonGateLocked = locked.filter((entry) => entry.label !== GATE_LABEL || pull.crossRepository === true)
   // A Bug ticket with the label whose `## Permanent fix` leaves a path out is a technical question. The lock judge settles it before the owner sees it. A missing label stays the owner's.
@@ -1870,7 +1879,6 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
     if (ticket === null) return waitingOnOwner ? [...actions, { type: "none", reason: "carries needs:owner" }] : park(`${item} is a cross-repository pull request and no open ticket tracks it`)
     return [...actions, { type: "needs-owner", ticket, pull, reason: `${item} cannot merge: it is a cross-repository pull request.`, allowJudge: false }]
   }
-  const capContext = { cwd: env.config.repos[repoKey], base: pull.baseSha, head: pull.headSha }
   const cap = pullOverCap(pull, capContext)
   const gateLocked = locked.find((entry) => entry.label === GATE_LABEL) ?? null
   const orderOrWait = (order) => {
@@ -1909,8 +1917,6 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
       return orderOrWait({ type: "order", kind: "fix", repoKey, pull, ticket, review: { state: CHANGES_REQUESTED, commit: pull.headSha, blocking: lockBlockingFindings(dropped) } })
     }
   }
-  // A re-plan record names the branch that it left. A pull request that is still open on it closes now, unless it waits on the owner.
-  const replanned = ticket === null || waitingOnOwner ? undefined : replansOf(ticket).findLast((record) => record.branch === pull.headRef)
   if (replanned !== undefined) return [{ type: "close-stuck", plan: replanned.plan, count: replanned.count }]
   if (cap.length > 0) {
     if (waitingOnOwner) return [...actions, { type: "none", reason: "carries needs:owner" }]
@@ -1919,7 +1925,7 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
     const branchLaunches = launchesOf(ticket).filter((entry) => entry.branch === pull.headRef)
     return [...actions, ladderEnd(env, { ticket, repoKey, pull, part, branch: pull.headRef, running, launches: branchLaunches, pulls: state.pulls, overCap: cap })]
   }
-  if (pull.baseRef !== state.defaultBranch && !state.pulls.some((other) => !other.crossRepository && other.headRef === pull.baseRef && !mergedPulls.has(other))) {
+  if (needsRetarget) {
     return [{ type: "retarget", base: state.defaultBranch }, { type: "update" }, request(PLAIN_REQUEST)]
   }
   if (gateLocked !== null) {
