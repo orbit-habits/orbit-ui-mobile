@@ -3,16 +3,24 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createRoot } from 'react-dom/client'
 import { captureMessage } from '@sentry/nextjs'
 import { TURNSTILE_CHALLENGE_HEIGHT, TURNSTILE_LOAD_DEADLINE_MS } from '@orbit/shared/hooks/turnstile-token-core'
+import { motionDurations, motionEasings } from '@orbit/shared/theme'
 import { TurnstileWidget } from '@/components/auth/turnstile-widget'
 
 vi.mock('@sentry/nextjs', () => ({ captureMessage: vi.fn() }))
 const appLocale = vi.hoisted(() => ({ value: 'en' }))
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key, useLocale: () => appLocale.value }))
+const reducedMotion = vi.hoisted(() => ({ value: false }))
+vi.mock('motion/react', async (importOriginal) => ({
+  ...await importOriginal<typeof import('motion/react')>(),
+  useReducedMotion: () => reducedMotion.value,
+}))
 
 afterEach(() => {
   delete (window as Window & { turnstile?: unknown }).turnstile
   document.documentElement.style.removeProperty('color-scheme')
+  document.documentElement.style.removeProperty('font-size')
   appLocale.value = 'en'
+  reducedMotion.value = false
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -148,19 +156,14 @@ it('closes the slot and takes away the column gap when nothing shows, and opens 
   render(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />)
   const read = () => {
     const slot = screen.getByTestId('turnstile-slot')
-    return { marginTop: getComputedStyle(slot).marginTop, minHeight: slot.style.minHeight, height: slot.style.height, challenge: getComputedStyle(screen.getByTestId('turnstile-challenge')).height }
+    return { rows: slot.style.gridTemplateRows, marginBlockStart: slot.style.marginBlockStart, minHeight: slot.style.minHeight, height: slot.style.height, challenge: getComputedStyle(screen.getByTestId('turnstile-challenge')).height }
   }
-  const open = { marginTop: '0px', minHeight: '', height: '', challenge: '0px' }
-  const closed = { ...open, marginTop: '-24px' }
+  const open = { rows: '1fr', marginBlockStart: '0px', minHeight: '', height: '', challenge: '0px' }
+  const closed = { ...open, rows: '0fr', marginBlockStart: '-24px' }
+  expect(read(), 'idle').toEqual(closed)
   await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce())
   expect(screen.getByTestId('turnstile-challenge')).toContainElement(renderWidget.mock.calls[0]![0] as HTMLElement)
-  const callbacks = renderWidget.mock.calls[0]![1] as {
-    callback: (token: string) => void
-    'error-callback': (code: string) => boolean
-    'expired-callback': () => void
-    'before-interactive-callback': () => void
-    'after-interactive-callback': () => void
-  }
+  const callbacks = renderWidget.mock.calls[0]![1] as ChallengeCallbacks
   expect(read(), 'loading shows the wait skeleton').toEqual(open)
   expect(document.querySelector('[data-turnstile-wait]')!.className).not.toContain('sr-only')
   act(() => callbacks['before-interactive-callback']())
@@ -175,24 +178,79 @@ it('closes the slot and takes away the column gap when nothing shows, and opens 
   expect(screen.getByRole('button', { name: 'auth.turnstileRetry' })).toBeInTheDocument()
   act(() => { callbacks['error-callback']('110200') })
   expect(read(), 'failed shows the message with Retry').toEqual(open)
-  expect(TURNSTILE_CHALLENGE_HEIGHT).toBe(65)
 })
 
-it('keeps the failed message row inside the slot with no fixed height, no clip and no minimum on the slot', async () => {
+it('animates the slot between 0fr and 1fr with the shared base timing and settles on transition end', async () => {
+  const renderWidget = vi.fn((..._args: unknown[]) => 'slot-widget')
+  ;(window as Window & { turnstile?: unknown }).turnstile = { render: renderWidget, reset: vi.fn(), remove: vi.fn() }
+  render(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />)
+  const slot = screen.getByTestId('turnstile-slot')
+  const body = screen.getByTestId('turnstile-slot-body')
+  const state = () => ({ rows: slot.style.gridTemplateRows, margin: slot.style.marginBlockStart, minHeight: body.style.minHeight, overflow: body.parentElement!.style.overflow })
+  const timing = `${motionDurations.base}ms cubic-bezier(${motionEasings.standard.join(', ')})`
+  expect(state()).toEqual({ rows: '0fr', margin: '-24px', minHeight: '', overflow: 'hidden' })
+  await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce())
+  expect(slot.style.transition).toBe(`grid-template-rows ${timing}, margin-block-start ${timing}`)
+  expect(state()).toEqual({ rows: '1fr', margin: '0px', minHeight: `${TURNSTILE_CHALLENGE_HEIGHT}px`, overflow: 'hidden' })
+  fireEvent.transitionEnd(slot)
+  expect(state()).toEqual({ rows: '1fr', margin: '0px', minHeight: `${TURNSTILE_CHALLENGE_HEIGHT}px`, overflow: '' })
+  act(() => (renderWidget.mock.calls[0]![1] as ChallengeCallbacks).callback('fresh-token'))
+  expect(state()).toEqual({ rows: '0fr', margin: '-24px', minHeight: `${TURNSTILE_CHALLENGE_HEIGHT}px`, overflow: 'hidden' })
+  fireEvent.transitionEnd(slot)
+  expect(state()).toEqual({ rows: '0fr', margin: '-24px', minHeight: '', overflow: 'hidden' })
+})
+
+it('sets the open and closed slot values at once when reduced motion is on', async () => {
+  reducedMotion.value = true
+  const renderWidget = vi.fn((..._args: unknown[]) => 'slot-widget')
+  ;(window as Window & { turnstile?: unknown }).turnstile = { render: renderWidget, reset: vi.fn(), remove: vi.fn() }
+  render(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />)
+  const slot = screen.getByTestId('turnstile-slot')
+  const body = screen.getByTestId('turnstile-slot-body')
+  const state = () => ({ transition: slot.style.transition, rows: slot.style.gridTemplateRows, margin: slot.style.marginBlockStart, minHeight: body.style.minHeight, overflow: body.parentElement!.style.overflow })
+  expect(state()).toEqual({ transition: 'none', rows: '0fr', margin: '-24px', minHeight: '', overflow: 'hidden' })
+  await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce())
+  expect(state()).toEqual({ transition: 'none', rows: '1fr', margin: '0px', minHeight: `${TURNSTILE_CHALLENGE_HEIGHT}px`, overflow: '' })
+  act(() => (renderWidget.mock.calls[0]![1] as ChallengeCallbacks).callback('fresh-token'))
+  expect(state()).toEqual({ transition: 'none', rows: '0fr', margin: '-24px', minHeight: '', overflow: 'hidden' })
+})
+
+it('keeps the failed message row inside the slot with no fixed height, no clip and no minimum on the slot, including at font scale 2 after the animation ends', async () => {
+  document.documentElement.style.fontSize = '200%'
   const renderWidget = vi.fn((..._args: unknown[]) => 'slot-widget')
   ;(window as Window & { turnstile?: unknown }).turnstile = { render: renderWidget, reset: vi.fn(), remove: vi.fn() }
   render(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />)
   await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce())
-  act(() => { (renderWidget.mock.calls[0]![1] as { 'error-callback': (code: string) => boolean })['error-callback']('110200') })
+  act(() => { (renderWidget.mock.calls[0]![1] as ChallengeCallbacks)['error-callback']('110200') })
   const slot = screen.getByTestId('turnstile-slot')
+  fireEvent.transitionEnd(slot)
   const alert = screen.getByRole('alert')
-  expect(slot.style.height).toBe('')
-  expect(slot.style.maxHeight).toBe('')
-  expect(slot.style.minHeight).toBe('')
-  expect(slot.style.overflow).toBe('')
-  expect(slot.style.overflowY).toBe('')
-  expect(slot.contains(alert), 'the message row is a child in the normal flow of the slot').toBe(true)
+  for (let node: HTMLElement | null = alert; node && slot.contains(node); node = node.parentElement) {
+    expect({ height: node.style.height, maxHeight: node.style.maxHeight, overflow: node.style.overflow, overflowY: node.style.overflowY }).toEqual({ height: '', maxHeight: '', overflow: '', overflowY: '' })
+  }
+  expect({ minHeight: slot.style.minHeight, rows: slot.style.gridTemplateRows, bodyMin: screen.getByTestId('turnstile-slot-body').style.minHeight, inside: slot.contains(alert) })
+    .toEqual({ minHeight: '', rows: '1fr', bodyMin: `${TURNSTILE_CHALLENGE_HEIGHT}px`, inside: true })
   expect(alert.className).not.toContain('sr-only')
+})
+
+it('keeps focus on the active field when the slot opens and closes', async () => {
+  const renderWidget = vi.fn((..._args: unknown[]) => 'slot-widget')
+  ;(window as Window & { turnstile?: unknown }).turnstile = { render: renderWidget, reset: vi.fn(), remove: vi.fn() }
+  const onBlur = vi.fn()
+  render(<form><input aria-label="Email" onBlur={onBlur} /><TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} /></form>)
+  const field = screen.getByLabelText('Email')
+  field.focus()
+  await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce())
+  const slot = screen.getByTestId('turnstile-slot')
+  const callbacks = renderWidget.mock.calls[0]![1] as ChallengeCallbacks
+  fireEvent.transitionEnd(slot)
+  for (const step of [() => callbacks['before-interactive-callback'](), () => callbacks.callback('fresh-token'), () => { callbacks['error-callback']('110200') }]) {
+    act(step)
+    expect(document.activeElement).toBe(field)
+    fireEvent.transitionEnd(slot)
+    expect(document.activeElement).toBe(field)
+  }
+  expect(onBlur).not.toHaveBeenCalled()
 })
 
 it('restores visible challenge space and collapses it again', async () => {
