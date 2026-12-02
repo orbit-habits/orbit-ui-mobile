@@ -1604,6 +1604,32 @@ const gateCheckCases = async () => {
   same("drive: a gate job that fails at a later step of its own stays a flake suspect", suspects(ownWork), ["driver flake-suspect 9001 Unit Tests"])
 }
 
+/** GitHub search does not index every pull request, so the recent plain list joins each search read. */
+const unindexedMergeCases = async () => {
+  const unindexed = (number, ticketNumber) => ({ number, body: `Tracks ${REPOSITORY}#${ticketNumber}\n\n## Manual steps\n\nNone.\n\nRemaining: none\n`, headRefName: `fix/ticket-${ticketNumber}`, mergedAt: iso(-3600 * 1000) })
+  const routes = (found, recent) => [["--search", JSON.stringify(found)], ["--state merged --json", JSON.stringify(recent)]]
+  const plainReads = (scene) => scene.calls.filter((entry) => entry[0] === "gh" && entry[1].startsWith("pr list") && entry[1].includes("--state merged") && !entry[1].includes("--search"))
+  const closedBy = (number) => marked("close", `Closed by the driver: #${number} merged with Remaining: none.`)
+  const closeText = (scene, number) => commentsOf(scene.calls, number).find((text) => text.startsWith(marked("close", "")))
+
+  const missed = scenario({ tickets: [ticket(7)], routes: routes([], [unindexed(29, 70), unindexed(30, 7)]) })
+  await missed.run()
+  same("drive: a merged pull request that only the plain list shows closes its ticket with Remaining: none", [only(missed.calls, "closeTicket"), closeText(missed, 7), missed.launched.length], [[["closeTicket", 7]], closedBy(30), 0])
+  same("drive: the plain list reads the 100 recent merged pull requests with no search", plainReads(missed).map((entry) => entry[1]), ["pr list --repo thomasluizon/ui --state merged --json number,body,mergedAt,headRefName --limit 100"])
+
+  const both = scenario({ tickets: [ticket(7)], routes: routes([unindexed(30, 7)], [unindexed(30, 7)]) })
+  await both.run()
+  same("drive: a pull request that the search and the plain list both show counts once", closeText(both, 7), closedBy(30))
+
+  const shared = scenario({ tickets: [ticket(7), ticket(8), ticket(9, { repoKey: "api", labels: ["repo:api", "Improvement"] })], routes: routes([], []) })
+  await shared.run()
+  same("drive: one tick reads the plain list once for each repository, not once for each ticket", plainReads(shared).map((entry) => entry[1].split(" ")[3]).sort(), ["thomasluizon/api", "thomasluizon/ui"])
+  shared.calls.length = 0
+  shared.mem.merged.clear()
+  await shared.run()
+  same("drive: the next tick reads the plain list again", plainReads(shared).map((entry) => entry[1].split(" ")[3]).sort(), ["thomasluizon/api", "thomasluizon/ui"])
+}
+
 const closeCases = async () => {
   const merged = (number, body, branch) => ({ number, body, mergedAt: iso(-3600 * 1000), headRefName: branch })
   const listed = (pullsMerged) => [["--state merged", JSON.stringify(pullsMerged)]]
@@ -5478,6 +5504,7 @@ export const driverUnit = async () => {
   await ciCases()
   await gateCheckCases()
   await closeCases()
+  await unindexedMergeCases()
   await sweepCases()
   await intakeCases()
   await accountCases()
