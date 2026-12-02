@@ -2,7 +2,6 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { codexHooksJson, codexEnvironment } from "../lib/codex-runner.mjs"
 import { geminiInvocation, workerSettings } from "../lib/worker.mjs"
 import { afterPushDenial } from "../lib/worker-gh-hook.mjs"
 import { agyDecision } from "../lib/worker-agy-hook.mjs"
@@ -133,7 +132,7 @@ const stageRepository = (name) => {
   return { base, worktree, git: (...args) => git(worktree, ...args), stateDir: join(base, "state") }
 }
 
-/** Runs each worker hook as its runner does, against a real push: the Claude settings, the Codex hooks file and the Gemini adapter. */
+/** Runs each worker hook as its runner does, against a real push: the Claude settings and the Gemini adapter. */
 const runnerCases = () => {
   const env = { PATH: process.env.PATH }
   const hookInput = (worktree, command) => JSON.stringify({ session_id: "s", cwd: worktree, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command } })
@@ -141,11 +140,6 @@ const runnerCases = () => {
     claude: ({ worktree, stateDir }) => {
       const settings = workerSettings({ hotPath: "/home/driver/hot.md", skillNames: [], own: { worktree, branch: OWN.branch }, gate: { run: "run-1", head: "abc", state: stateDir } })
       return (command) => spawnSync("sh", ["-c", settings.hooks.PreToolUse[0].hooks[0].command], { cwd: worktree, env, input: hookInput(worktree, command), encoding: "utf8" })
-    },
-    codex: ({ worktree, stateDir }) => {
-      const hooks = JSON.parse(codexHooksJson({ hookPath: toolPath("lib/worker-gh-hook.mjs"), sizeHookPath: toolPath("lib/worker-size-hook.mjs"), gateHookPath: toolPath("lib/worker-gate-hook.mjs"), blockLogPath: join(stateDir, "..", "blocks.log") })).hooks
-      const environment = { ...env, ...codexEnvironment({}, "/codex-home", { worktree, branch: OWN.branch }, { run: "run-1", head: "abc", state: stateDir }) }
-      return (command) => spawnSync("sh", ["-c", hooks.PreToolUse[0].hooks[0].command], { cwd: root, env: environment, input: hookInput(worktree, command), encoding: "utf8" })
     },
     gemini: ({ worktree, stateDir }) => {
       const environment = { ORBIT_WORKER_AGY: "1", ORBIT_WORKER_WORKTREE: worktree, ORBIT_WORKER_BRANCH: OWN.branch, ORBIT_WORKER_RUN: "run-1", ORBIT_WORKER_STATE: stateDir }
@@ -176,7 +170,6 @@ const environmentCases = () => {
   const gemini = geminiInvocation({ home: "/home/x", parentEnvironment: {}, token: "t", own: OWN, gate, model: "gemini-4-carbon-medium" }).environment
   same("lib/worker.mjs: a Gemini launch names the driver state folder, beside its run and its head", [gemini.ORBIT_WORKER_RUN, gemini.ORBIT_WORKER_HEAD, gemini.ORBIT_WORKER_STATE], ["run-1", "abc", "/driver/state"])
   same("lib/worker.mjs: a Gemini launch with no state names none", "ORBIT_WORKER_STATE" in geminiInvocation({ home: "/home/x", parentEnvironment: {}, token: "t", own: OWN, gate: { run: "run-1", head: "abc" }, model: "m" }).environment, false)
-  same("lib/codex-runner.mjs: a Codex launch names the driver state folder", codexEnvironment({}, "/codex-home", OWN, gate).ORBIT_WORKER_STATE, "/driver/state")
   const claude = workerSettings({ hotPath: "/hot.md", skillNames: [], own: OWN, gate }).hooks.PreToolUse[0].hooks[0].command
   T("lib/worker.mjs: the Claude hook of a launch carries its run and the state folder, and a hook with no gate carries neither", claude.includes("--run 'run-1' --state-dir '/driver/state'") && !workerSettings({ hotPath: "/hot.md", skillNames: [], own: OWN }).hooks.PreToolUse[0].hooks[0].command.includes("--run"))
 }
