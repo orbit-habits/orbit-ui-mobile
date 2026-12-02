@@ -1,0 +1,50 @@
+import { mkdirSync } from "node:fs"
+import { join } from "node:path"
+
+import { FINDER_EVERY_MS, RUNGS, STALE_PULL_MS, ciFinding, dayOf, failingRuns, gapFinding, launchGates, orbitStatePath, readFinderState, stalePullFinding, stalePulls, writeFinderState } from "../lib/work-finder.mjs"
+import { root, same } from "./_harness.mjs"
+
+const NOW = Date.parse("2026-12-02T12:00:00Z")
+const run = (workflowName, conclusion, minutesAgo, extra = {}) => ({ databaseId: 1000 - minutesAgo, workflowName, status: "completed", conclusion, createdAt: new Date(NOW - minutesAgo * 60000).toISOString(), url: `https://github.com/o/r/actions/runs/${1000 - minutesAgo}`, headSha: "a".repeat(40), ...extra })
+
+const ciCases = () => {
+  same("lib/work-finder.mjs: the newest finished run of a workflow decides, so a fixed workflow is no failure", failingRuns([run("Test", "failure", 30), run("Test", "success", 5), run("Lint", "failure", 10)]).map((entry) => entry.workflow), ["Lint"])
+  same("lib/work-finder.mjs: a run that is not finished, cancelled or skipped is no failure", failingRuns([run("A", "failure", 1, { status: "in_progress" }), run("A", "cancelled", 2), run("B", "skipped", 1), run("C", "timed_out", 1)]).map((entry) => entry.workflow), ["C"])
+  const finding = ciFinding({ repoKey: "ui", slug: "o/r", run: failingRuns([run("Test", "failure", 3)])[0] })
+  same("lib/work-finder.mjs: a failing run is a Bug finding keyed by its run id, so a new failing run is a new finding", [finding.key, finding.labels, finding.title], ["ci ui Test 997", ["repo:ui", "Bug"], "Main is red: Test in o/r"])
+}
+
+const pullCases = () => {
+  const pull = (number, daysAgo, extra = {}) => ({ number, title: `Change ${number}`, url: `https://github.com/o/r/pull/${number}`, body: "Tracks thomasluizon/orbit-tickets#7", isDraft: false, updatedAt: new Date(NOW - daysAgo * 86400000).toISOString(), ...extra })
+  const tickets = [{ number: 7, labels: [{ name: "needs:owner" }] }, { number: 8, labels: [{ name: "Bug" }] }]
+  same("lib/work-finder.mjs: a pull request with no update for 3 days is stale", stalePulls({ pulls: [pull(1, 4, { body: "Tracks thomasluizon/orbit-tickets#8" }), pull(2, 1, { body: "Tracks thomasluizon/orbit-tickets#8" })], tickets, now: NOW }).map((entry) => entry.number), [1])
+  same("lib/work-finder.mjs: a draft and a pull request of a ticket that the owner holds are not stale work", stalePulls({ pulls: [pull(1, 9), pull(2, 9, { body: "Tracks thomasluizon/orbit-tickets#8", isDraft: true })], tickets, now: NOW }).map((entry) => entry.number), [])
+  same("lib/work-finder.mjs: a pull request with no Tracks line is stale work", stalePulls({ pulls: [pull(3, 5, { body: "" })], tickets, now: NOW }).map((entry) => entry.number), [3])
+  same("lib/work-finder.mjs: the stale limit is 3 days", STALE_PULL_MS, 3 * 86400000)
+  same("lib/work-finder.mjs: a stale pull request is one Bug finding for the pull request", ((finding) => [finding.key, finding.labels])(stalePullFinding({ repoKey: "api", slug: "o/r", pull: pull(5, 4) })), ["stale-pr o/r#5", ["repo:api", "Bug"]])
+}
+
+const gapCases = () => {
+  const note = "# Orbit State\n\n## Product\n\n- Product line.\n\n## Launch stage\n\nOrbit is in beta.\n\n## Launch gates\n\n- The gate is the launch pack.\n\n## Prices\n\n- 9.99\n"
+  same("lib/work-finder.mjs: the launch gates are the Launch stage and Launch gates sections and no other", launchGates(note), "## Launch stage\n\nOrbit is in beta.\n\n## Launch gates\n\n- The gate is the launch pack.")
+  same("lib/work-finder.mjs: a note with no launch section gives no gates", launchGates("# Orbit State\n\n## Prices\n\n- 9.99\n"), null)
+  const audit = gapFinding({ gates: "GATES TEXT", date: "2026-12-02" })
+  same("lib/work-finder.mjs: the gap audit is one optional finding for the day and holds the gate text", [audit.key, audit.optional, audit.body.includes("GATES TEXT"), audit.body.includes("Gap audit: none")], ["gap 2026-12-02", true, true, true])
+  same("lib/work-finder.mjs: the note lives in the brain vault under the owner's home", orbitStatePath("/Users/owner"), "/Users/owner/Developer/brain/2 Areas/10-19 Orbit Business/Orbit State.md")
+}
+
+const stateCases = () => {
+  const directory = join(root, "work-finder-state")
+  mkdirSync(directory, { recursive: true })
+  same("lib/work-finder.mjs: an unreadable finder state is empty", readFinderState(directory), {})
+  writeFinderState(directory, { gapAt: "2026-12-02T00:00:00.000Z" })
+  same("lib/work-finder.mjs: the finder state keeps the time of the last gap audit", readFinderState(directory), { gapAt: "2026-12-02T00:00:00.000Z" })
+  same("lib/work-finder.mjs: the ladder, its cadence and its day key", [RUNGS, FINDER_EVERY_MS, dayOf(NOW)], [["failing-ci", "alert", "stale-pr", "gap"], 600000, "2026-12-02"])
+}
+
+export const cases = () => {
+  ciCases()
+  pullCases()
+  gapCases()
+  stateCases()
+}
