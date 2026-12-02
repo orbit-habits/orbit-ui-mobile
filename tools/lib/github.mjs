@@ -289,6 +289,18 @@ const NO_SEARCH = "The `## Every place` section needs a `Search:` line with the 
 /** The refusals of `checkTicket` that a build clears by itself: the driver starts it, and its order writes the missing lines first. */
 export const FIRST_STEP_PROBLEMS = Object.freeze([NO_CLASS_LINE, NO_FIX_SECTION, NO_BEST_APPROACH, NO_PRECEDENT, NO_PRECEDENT_LINK, NO_MEASURE, NO_EVERY_PLACE, NO_SEARCH])
 
+/**
+ * An acceptance criterion that counts later events: no build can finish it, so each launch ends with no change.
+ * It counts a noun that only time produces (merges, runs, ticks), or it watches a state over the next days or weeks.
+ * A time window of product behavior ("due in the next 7 days") has no watch verb, so a test proves it at merge time.
+ */
+const LATER_EVENTS = /\bthe next \d+ (?:\w+ )?(?:merges?|commits?|runs?|releases?|deploys?|switches?|ticks?)\b|\b(?:stays?|remains?|holds?)\b.*\b(?:for|over|during) the next \d+ (?:days?|weeks?)\b/i
+
+/** The acceptance criteria of a ticket body that count later events. */
+export const laterEventCriteria = (body) => (sectionOf(body, "## Acceptance criteria") ?? "").split("\n")
+  .map((line) => /^[ \t]*(?:[-*]|\d+\.)[ \t]+(?:\[[ xX]\][ \t]+)?(\S.*?)[ \t]*$/.exec(line)?.[1])
+  .filter((text) => text !== undefined && LATER_EVENTS.test(text))
+
 const lf = (text) => String(text ?? "").replace(/\r\n/g, "\n")
 /** The value of the `Class:` line of a ticket body, or null. */
 export const classOf = (body) => CLASS_NAME_LINE.exec(lf(body))?.[1] ?? null
@@ -435,6 +447,9 @@ export const checkTicket = (ticket, board = [], { primitives = primitiveList() }
     if (earlier.length > 0 && !earlier.some((other) => other.paths.some((path) => fix.paths.some((own) => samePath(own, path))))) {
       problems.push(`The class "${name}" repeats ${earlier.map((other) => `#${other.number}`).join(", ")}. Name the code of that ticket in the \`## Permanent fix\` section: ${earlier.flatMap((other) => other.paths).slice(0, 6).join(", ")}.`)
     }
+  }
+  for (const text of laterEventCriteria(ticket.body ?? "")) {
+    problems.push(`The acceptance criterion "${text}" counts later events, so no build can finish it. Write a check that holds it at each event (a test, a stage budget or a CI gate) as the criterion, and keep the count in the \`Measure:\` line.`)
   }
   if (FILED_BY_DRIVER.test(lf(ticket.body))) {
     const locked = labels.filter((label) => LOCK_LABELS.includes(label))
@@ -1044,12 +1059,21 @@ export const isAncestor = async (repositoryKey, sha, ofSha, seams = {}) => {
   return status === "ahead" || status === "identical"
 }
 
-/** The merge commit of the newest merged pull request whose body holds `Tracks <ticket repository>#<N>`, or null. */
+/**
+ * The merge commit of the newest merged pull request whose body holds `Tracks <ticket repository>#<N>`, or null.
+ * GitHub search does not index every pull request, so the 100 recent merged pull requests of a plain list join the search result.
+ */
 export const trackedMergeSha = async (repositoryKey, ticketNumber, seams = {}) => {
   const api = bind(seams)
   const ticketRepository = api.config.tickets.repository
-  const args = ["pr", "list", "--repo", api.slugOf(repositoryKey), "--state", "merged", "--search", `"Tracks ${ticketRepository}#${ticketNumber}" in:body`, "--json", "number,body,mergedAt,mergeCommit", "--limit", "50"]
-  const merged = parseJson("gh pr list", await api.run(args)).filter((pull) => tracksOf(pull.body, ticketRepository) === ticketNumber)
+  const base = ["pr", "list", "--repo", api.slugOf(repositoryKey), "--state", "merged"]
+  const fields = ["--json", "number,body,mergedAt,mergeCommit"]
+  const [found, recent] = await Promise.all([
+    api.run([...base, "--search", `"Tracks ${ticketRepository}#${ticketNumber}" in:body`, ...fields, "--limit", "50"]),
+    api.run([...base, ...fields, "--limit", "100"]),
+  ])
+  const pulls = new Map([...parseJson("gh pr list", recent), ...parseJson("gh pr list", found)].map((pull) => [pull.number, pull]))
+  const merged = [...pulls.values()].filter((pull) => tracksOf(pull.body, ticketRepository) === ticketNumber)
   return merged.sort((first, second) => second.mergedAt.localeCompare(first.mergedAt))[0]?.mergeCommit?.oid ?? null
 }
 

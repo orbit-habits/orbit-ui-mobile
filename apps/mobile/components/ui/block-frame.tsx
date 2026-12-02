@@ -23,6 +23,7 @@ import {
   Pencil,
   RefreshCw,
   ShieldAlert,
+  X,
   XCircle,
 } from '@/components/ui/icons'
 import { PersonalText } from '@/components/ui/personal-text'
@@ -256,9 +257,11 @@ function FrameHeader({ props, tokens }: Readonly<{ props: Readonly<BlockFramePro
 }
 
 function FrameHeaderDetails({ props, tokens, clamped }: Readonly<{ props: BlockFrameProps; tokens: AppTokensV2; clamped: boolean }>) {
+  const { t } = useTranslation()
   return <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 12 }}>
           {props.count !== null && (props.count !== undefined || props.items.length > 0) ? <Text style={[styles.count, { color: tokens.fg3 }]}>{props.count ?? props.items.length}</Text> : null}
           {props.titleMode === 'typed' ? <PersonalTextDetails iconOnly clamped={clamped}>{props.title}</PersonalTextDetails> : null}
+          {props.onClose ? <IconButton label={t('chat.question.close')} disabled={props.closeDisabled} onClick={props.onClose}><X size={20} strokeWidth={1.5} color={tokens.fg2} accessible={false} /></IconButton> : null}
         </View>
 }
 

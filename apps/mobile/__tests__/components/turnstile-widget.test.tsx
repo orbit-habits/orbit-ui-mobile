@@ -1,12 +1,17 @@
 import { createRequire } from 'node:module'
 import React from 'react'
-import { AppState, StyleSheet } from 'react-native'
+import { Animated, AppState, StyleSheet, TextInput } from 'react-native'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type * as WebViewShared from 'react-native-webview/lib/WebViewShared'
 import type { ShouldStartLoadRequestEvent } from 'react-native-webview/lib/WebViewTypes'
 import { addBreadcrumb, captureMessage } from '@sentry/react-native'
+import { authTranslator } from '@orbit/shared/__tests__/auth-screen-fixtures'
 import { TURNSTILE_CHALLENGE_HEIGHT, TURNSTILE_LOAD_DEADLINE_MS, TURNSTILE_RETRY_INTERVAL_MS } from '@orbit/shared/hooks/turnstile-token-core'
+import { motionDurations, motionEasings } from '@orbit/shared/theme'
 import { TurnstileWidget } from '@/components/auth/turnstile-widget'
+import { toAnimatedEasing } from '@/lib/motion'
+import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
+import { __focusHost, __getFocusedNativeTag, __resetTestHostConfig, __setTouchMode } from '../../test-mocks/react-native'
 import type appJson from '../../app.json'
 
 const TestRenderer = require('react-test-renderer')
@@ -14,9 +19,14 @@ const createConfig = createRequire(import.meta.url)('../../app.config.js') as ()
 const variantConfig = vi.hoisted(() => ({ current: null as typeof appJson.expo | null }))
 vi.mock('expo-constants', () => ({ default: { get expoConfig() { return variantConfig.current } } }))
 
-const appLanguage = vi.hoisted(() => ({ value: 'pt-BR' }))
+const appLanguage = vi.hoisted(() => ({ value: 'pt-BR', translate: (key: string) => key }))
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { language: appLanguage.value } }),
+  useTranslation: () => ({ t: (key: string) => appLanguage.translate(key), i18n: { language: appLanguage.value } }),
+}))
+const reducedMotion = vi.hoisted(() => ({ value: false }))
+vi.mock('@/lib/motion', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/motion')>(),
+  usePrefersReducedMotion: () => reducedMotion.value,
 }))
 const appTheme = vi.hoisted<{ currentTheme: 'dark' | 'light' }>(() => ({ currentTheme: 'dark' }))
 vi.mock('@/lib/use-app-theme', () => ({
@@ -274,26 +284,43 @@ it('shows the loading sentence only while no challenge waits for the person, and
   expect(challengeHostHeight()).toBe(0)
 })
 
+function watchSlotTimings() {
+  const runs: { config: Animated.TimingAnimationConfig; finish?: () => void }[] = []
+  const spy = vi.spyOn(Animated, 'timing').mockImplementation((value, config) => {
+    if (config.useNativeDriver) return { start: () => {}, stop: () => {}, reset: () => {} }
+    const run: (typeof runs)[number] = { config }
+    runs.push(run)
+    return {
+      start: (cb) => { run.finish = () => { (value as Animated.Value).setValue(config.toValue as number); cb?.({ finished: true }) } },
+      stop: () => { run.finish = undefined },
+      reset: () => {},
+    }
+  })
+  onTestFinished(() => spy.mockRestore())
+  return { runs, settle: () => TestRenderer.act(() => { for (const run of runs.splice(0)) run.finish?.() }) }
+}
+
 it('closes the slot and takes away the column gap when nothing shows, and opens it while something shows', async () => {
+  const timings = watchSlotTimings()
   let renderer!: ReturnType<typeof TestRenderer.create>
   const slot = () => {
     const { marginTop, minHeight, height, maxHeight, overflow } = StyleSheet.flatten(renderer.toJSON().props.style)
     return { marginTop, minHeight, height, maxHeight, overflow }
   }
-  TestRenderer.act(() => {
-    renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />)
-  })
+  TestRenderer.act(() => { renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />) })
   onTestFinished(() => TestRenderer.act(() => renderer.unmount()))
-  const open = { marginTop: 0, minHeight: undefined, height: undefined, maxHeight: undefined, overflow: undefined }
-  const closed = { ...open, marginTop: -24 }
+  const open = { marginTop: 0, minHeight: TURNSTILE_CHALLENGE_HEIGHT, height: undefined, maxHeight: undefined, overflow: undefined }
+  const closed = { marginTop: -24, minHeight: undefined, height: 0, maxHeight: undefined, overflow: 'hidden' }
   expect(slot(), 'idle').toEqual(closed)
   await TestRenderer.act(() => Promise.resolve())
+  timings.settle()
   expect(slot(), 'loading shows the wait skeleton').toEqual(open)
   const sendState = async (state: string) => {
     await TestRenderer.act(async () => {
       renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state }) } })
       await Promise.resolve()
     })
+    timings.settle()
   }
   const challengeHeight = () => StyleSheet.flatten(renderer.root.findByProps({ testID: 'turnstile-challenge' }).props.style).height
   await sendState('interactive')
@@ -308,7 +335,114 @@ it('closes the slot and takes away the column gap when nothing shows, and opens 
   await sendState('failed')
   expect(slot(), 'failed shows the message with Retry').toEqual(open)
   expect(renderer.root.findAllByProps({ label: 'auth.turnstileRetry' }).length).toBeGreaterThan(0)
-  expect(TURNSTILE_CHALLENGE_HEIGHT).toBe(65)
+})
+
+it('animates the slot between 0 and the measured open height with the shared base timing', async () => {
+  const timings = watchSlotTimings()
+  let renderer!: ReturnType<typeof TestRenderer.create>
+  TestRenderer.act(() => { renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />) })
+  onTestFinished(() => TestRenderer.act(() => renderer.unmount()))
+  await TestRenderer.act(() => Promise.resolve())
+  expect(timings.runs.map(({ config }) => ({ toValue: config.toValue, duration: config.duration, useNativeDriver: config.useNativeDriver }))).toEqual([
+    { toValue: TURNSTILE_CHALLENGE_HEIGHT, duration: motionDurations.base, useNativeDriver: false },
+    { toValue: 0, duration: motionDurations.base, useNativeDriver: false },
+  ])
+  expect(timings.runs[0]!.config.easing?.(0.5)).toBeCloseTo(toAnimatedEasing(motionEasings.standard)(0.5))
+  TestRenderer.act(() => renderer.root.findByProps({ testID: 'turnstile-content' }).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 92 } } }))
+  expect(timings.runs.slice(-2).map(({ config }) => config.toValue)).toEqual([92, 0])
+  timings.settle()
+  expect(StyleSheet.flatten(renderer.toJSON().props.style)).toMatchObject({ minHeight: TURNSTILE_CHALLENGE_HEIGHT, marginTop: 0 })
+  await TestRenderer.act(async () => { renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state: 'solved' }) } }); await Promise.resolve() })
+  expect(timings.runs.map(({ config }) => config.toValue)).toEqual([0, -24])
+  timings.settle()
+  expect(StyleSheet.flatten(renderer.toJSON().props.style)).toMatchObject({ height: 0, marginTop: -24, overflow: 'hidden' })
+})
+
+it('sets the open and closed slot values at once when reduced motion is on', async () => {
+  reducedMotion.value = true
+  const timing = vi.spyOn(Animated, 'timing')
+  onTestFinished(() => { reducedMotion.value = false; timing.mockRestore() })
+  let renderer!: ReturnType<typeof TestRenderer.create>
+  TestRenderer.act(() => { renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />) })
+  onTestFinished(() => TestRenderer.act(() => renderer.unmount()))
+  expect(StyleSheet.flatten(renderer.toJSON().props.style)).toMatchObject({ height: 0, marginTop: -24, overflow: 'hidden' })
+  await TestRenderer.act(() => Promise.resolve())
+  expect(StyleSheet.flatten(renderer.toJSON().props.style)).toMatchObject({ minHeight: TURNSTILE_CHALLENGE_HEIGHT, marginTop: 0 })
+  await TestRenderer.act(async () => { renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state: 'solved' }) } }); await Promise.resolve() })
+  expect(StyleSheet.flatten(renderer.toJSON().props.style)).toMatchObject({ height: 0, marginTop: -24, overflow: 'hidden' })
+  expect(timing).not.toHaveBeenCalled()
+})
+
+it('keeps the font-scale-2 failed state unclipped after the slot animation ends', async () => {
+  appLanguage.translate = authTranslator('pt-BR')
+  const timings = watchSlotTimings()
+  onTestFinished(() => { appLanguage.translate = (key) => key })
+  let renderer!: ReturnType<typeof TestRenderer.create>
+  await TestRenderer.act(async () => { renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />); await Promise.resolve() })
+  onTestFinished(() => TestRenderer.act(() => renderer.unmount()))
+  await TestRenderer.act(async () => { renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state: 'failed' }) } }); await Promise.resolve() })
+  const measureAtScale2 = () => {
+    const root = renderer.toJSON()
+    const boxes = measureProfileRow({ ...root, props: { ...root.props, testID: 'turnstile-slot' } }, 320, 2).boxes
+    const find = (id: string) => boxes.find((box) => box.testID === id)!
+    return { slot: find('turnstile-slot'), content: find('turnstile-content'), message: find('turnstile-message') }
+  }
+  const before = measureAtScale2()
+  expect(before.content.height).toBeGreaterThan(TURNSTILE_CHALLENGE_HEIGHT)
+  TestRenderer.act(() => renderer.root.findByProps({ testID: 'turnstile-content' }).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: before.content.height } } }))
+  expect(timings.runs.at(-2)!.config.toValue).toBe(before.content.height)
+  timings.settle()
+  const after = measureAtScale2()
+  const { height, maxHeight, overflow } = StyleSheet.flatten(renderer.toJSON().props.style)
+  expect({ height, maxHeight, overflow }).toEqual({ height: undefined, maxHeight: undefined, overflow: undefined })
+  expect(after.slot.height).toBeGreaterThanOrEqual(after.message.height)
+})
+
+it('resizes a settled open slot at once with no clip or animation on failed and Retry, and closes from the settled height', async () => {
+  const timings = watchSlotTimings()
+  let renderer!: ReturnType<typeof TestRenderer.create>
+  await TestRenderer.act(async () => { renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />); await Promise.resolve() })
+  onTestFinished(() => TestRenderer.act(() => renderer.unmount()))
+  timings.settle()
+  const slot = () => {
+    const { minHeight, height, marginTop, overflow } = StyleSheet.flatten(renderer.toJSON().props.style)
+    return { minHeight, height, marginTop, overflow }
+  }
+  const settledOpen = { minHeight: TURNSTILE_CHALLENGE_HEIGHT, height: undefined, marginTop: 0, overflow: undefined }
+  await TestRenderer.act(async () => { renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state: 'failed' }) } }); await Promise.resolve() })
+  TestRenderer.act(() => renderer.root.findByProps({ testID: 'turnstile-content' }).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 120 } } }))
+  expect(slot(), 'settled open failed layout > 65 has no fixed height or clip').toEqual(settledOpen)
+  expect(timings.runs).toHaveLength(0)
+
+  await TestRenderer.act(async () => { renderer.root.findByProps({ label: 'auth.turnstileRetry' }).props.onClick(); await Promise.resolve() })
+  TestRenderer.act(() => renderer.root.findByProps({ testID: 'turnstile-content' }).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: TURNSTILE_CHALLENGE_HEIGHT } } }))
+  expect(slot(), 'Retry back to 65 has no fixed height or clip').toEqual(settledOpen)
+  expect(timings.runs).toHaveLength(0)
+
+  await TestRenderer.act(async () => { renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state: 'expired' }) } }); await Promise.resolve() })
+  TestRenderer.act(() => renderer.root.findByProps({ testID: 'turnstile-content' }).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 120 } } }))
+  await TestRenderer.act(async () => { renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state: 'solved' }) } }); await Promise.resolve() })
+  expect((slot().height as unknown as { value: number }).value, 'next close starts from the settled height').toBe(120)
+  expect(timings.runs.map(({ config }) => config.toValue)).toEqual([0, -24])
+})
+
+it('keeps focus on the active field when the slot opens and closes', async () => {
+  const timings = watchSlotTimings()
+  const onBlur = vi.fn()
+  let renderer!: ReturnType<typeof TestRenderer.create>
+  await TestRenderer.act(async () => { renderer = TestRenderer.create(<><TextInput accessibilityLabel="Email" onBlur={onBlur} /><TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} /></>); await Promise.resolve() })
+  onTestFinished(() => { TestRenderer.act(() => renderer.unmount()); __resetTestHostConfig() })
+  const field = renderer.root.findByType('TextInput')
+  __setTouchMode(false)
+  TestRenderer.act(() => __focusHost(field.props.__nativeTag as number))
+  timings.settle()
+  for (const state of ['interactive', 'solved', 'failed'] as const) {
+    await TestRenderer.act(async () => { renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state }) } }); await Promise.resolve() })
+    expect(__getFocusedNativeTag()).toBe(field.props.__nativeTag)
+    timings.settle()
+    expect(__getFocusedNativeTag()).toBe(field.props.__nativeTag)
+  }
+  expect(onBlur).not.toHaveBeenCalled()
 })
 
 it('hides the clipped check from screen readers in every state but the challenge', async () => {

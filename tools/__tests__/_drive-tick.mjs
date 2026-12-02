@@ -4,10 +4,11 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { accountFrom, accountOfHome, allowOverLimit, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, runnerCheck, createMemory, guardStart, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, pushOutputs, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
+import { accountFrom, accountOfHome, allowOverLimit, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, pushOutputs, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { bodyFindings, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
+import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
 import { directoryHolders, isUsageLimitMessage, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
 import { T, root, same, stageRepo } from "./_harness.mjs"
 
@@ -20,7 +21,6 @@ const ACCOUNT = accountFrom(AUTH)
 const WORKER_AUTH = { ...AUTH, email: "worker.account@example.test", orgId: "00000000-0000-4000-8000-000000000003" }
 const WORKER_ACCOUNT = accountFrom(WORKER_AUTH)
 const WORKER_DIRECTORY = "/home/x/.claude-orbit-workers"
-const CODEX_DIRECTORY = "/home/x/.codex-orbit-workers"
 const NOW = Date.parse("2026-11-19T12:00:00Z")
 const RESETS_AT = Math.floor((NOW + 3.5 * 24 * 3600 * 1000) / 1000)
 const REPOSITORY = "thomasluizon/orbit-tickets"
@@ -108,16 +108,14 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
       progressWatch: (options) => progressWatch({ ...options, fingerprint: async () => watched.fingerprint, logSize: () => watched.logBytes }),
       killWorkerTree: (pid, signal) => { calls.push(["kill", pid, signal]) },
       probe: async ({ invocation } = {}) => {
-        const onWorker = invocation?.environment?.CLAUDE_CONFIG_DIR === WORKER_DIRECTORY || invocation?.environment?.CODEX_HOME === CODEX_DIRECTORY
+        const onWorker = invocation?.environment?.CLAUDE_CONFIG_DIR === WORKER_DIRECTORY
         probed.push(invocation)
         calls.push(["probe", onWorker ? "worker" : "main"])
         const chosen = onWorker ? workerProbeReading : probeReading
         return chosen === undefined ? { utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" } : chosen
       },
     },
-    invocation: async (token, name = "main", own = null, model = undefined, runner = "claude", gate = undefined) => (name === "worker" && runner === "codex"
-      ? { command: { executable: "codex", args: [] }, environment: { CODEX_HOME: CODEX_DIRECTORY, ...(token ? { GH_TOKEN: token } : {}) }, own, gate, model: undefined, codex: { home: CODEX_DIRECTORY } }
-      : { command: { executable: "claude", args: [] }, environment: { ...(name === "worker" ? { CLAUDE_CONFIG_DIR: WORKER_DIRECTORY } : {}), ...(token ? { GH_TOKEN: token } : {}) }, own, model, gate }),
+    invocation: async (token, name = "main", own = null, model = undefined, runner = "claude", gate = undefined) => ({ command: { executable: "claude", args: [] }, environment: { ...(name === "worker" ? { CLAUDE_CONFIG_DIR: WORKER_DIRECTORY } : {}), ...(token ? { GH_TOKEN: token } : {}) }, own, model, gate }),
     git: async (cwd, args) => {
       calls.push(["git", ...args])
       // The driver reads the changed paths and the commit messages of a pull request from git, so the fake answers with the fields of the pull request that has the range.
@@ -444,10 +442,6 @@ const slotCases = async () => {
   same("drive: a gemini row takes no row when the installed agy is not the version of the passed check", tableRows({ ...geminiReady, geminiVersion: () => "agy 2" }, { status: "ok", rows: table, errors: [] }).filter((row) => row.runner === "gemini").length, 0)
   same("drive: with a Gemini launch the gemini row takes a row with its Model and Home", tableRows(geminiReady, { status: "ok", rows: table, errors: [] }).filter((row) => row.runner === "gemini").map(({ name, workers, model, home }) => [name, workers, model, home]), [["agy-gemini", 5, "gemini-x", "/home/x/.gemini"]])
   same("drive: a row of another home named main or worker takes no row, because those names hold the state of their homes", tableRows(tableEnv(tableState, true), { status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1), record("worker", "/home/x/.claude-orbit-old", "claude", 2)], errors: [] }).map(({ name }) => name), ["main"])
-  const codexTable = [record("main", "/home/x/.claude", "claude", 1, { reviewer: true }), record("codex", "/home/x/.codex-orbit-workers", "codex", 2)]
-  same("drive: a codex row takes no row until the Codex runner check passed", tableRows(tableEnv(tableState, true), { status: "ok", rows: codexTable, errors: [] }).map((row) => row.name), ["main"])
-  writeFileSync(join(tableState, "runner-check.json"), `${JSON.stringify({ version: "codex 1", passedAt: new Date(NOW).toISOString() })}\n`)
-  same("drive: a codex row runs its Workers after a passed Codex runner check", tableRows(tableEnv(tableState, true), { status: "ok", rows: codexTable, errors: [] }).filter((row) => row.runner === "codex").map((row) => [row.name, row.workers]), [["codex", 2]])
   same("drive: with no good table the main account runs 1 worker and the worker account none", tableRows(tableEnv(join(root, `drive-table-none-${++scenarios}`), true), { status: "missing", rows: [], errors: [{ reason: "no note" }] }).map(({ name, workers }) => [name, workers]), [["main", 1], ["worker", 0]])
   const allowed = (resetsAt) => paceState({ reading: { utilization: 0.93, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, now: NOW, allowance: { resetsAt } })
   same("drive: an allow file of the current week lifts the stop with 1 slot, and an allow file of an old week does not", [allowed(RESETS_AT).stopped, allowed(RESETS_AT).state, allowed(RESETS_AT).slots, allowed(RESETS_AT - 7 * 24 * 3600).stopped, allowed(RESETS_AT - 7 * 24 * 3600).state], [false, "allowed", 1, true, "stopped"])
@@ -545,35 +539,6 @@ const slotCases = async () => {
   await pausedMain.run()
   same("drive: a paused driver still probes a main row with 0 workers, because that probe ends the pause", only(pausedMain.calls, "probe").map((entry) => entry[1]), ["main"])
 
-  const codexHome = join(root, `drive-codex-row-${++scenarios}`)
-  mkdirSync(join(codexHome, "sessions", "2026", "11", "19"), { recursive: true })
-  writeFileSync(join(codexHome, "sessions", "2026", "11", "19", "rollout-2026-11-19T11-30-00-thread-cx.jsonl"), `${JSON.stringify({ timestamp: iso(0), type: "event_msg", payload: { type: "token_count", info: null, rate_limits: { primary: { used_percent: 41, window_minutes: 10080, resets_at: RESETS_AT }, secondary: null, plan_type: "pro" } } })}\n`)
-  const CX_AUTH = { ...WORKER_AUTH, email: "codex.row@example.test", orgId: "00000000-0000-4000-8000-0000000000c1" }
-  const codexRowScene = (options) => {
-    const scene = scenario({ reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE }, ...options })
-    writeFileSync(join(scene.env.stateDir, "runner-check.json"), `${JSON.stringify({ version: "codex 1", passedAt: iso(0) })}\n`)
-    scene.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 0, { reviewer: true }), record("cx", codexHome, "codex", 1, { pace: "off", model: "gpt-row", account: CX_AUTH.email })], errors: [] })
-    const auth = scene.env.authStatus
-    scene.env.authStatus = async (name, runner, row) => (runner === "codex" ? structuredClone(CX_AUTH) : auth(name, runner, row))
-    const invocation = scene.env.invocation
-    scene.env.invocation = async (token, name, own, model, runner, gate, row) => (runner === "codex" ? { command: { executable: "codex", args: [] }, environment: { CODEX_HOME: row?.home ?? null }, own, gate, model, codex: { home: row?.home ?? null } } : invocation(token, name, own, model, runner, gate, row))
-    return scene
-  }
-  const codexLaunch = codexRowScene({ tickets: [ticket(7)] })
-  await codexLaunch.run()
-  const codexRecord = JSON.parse(readFileSync(join(codexLaunch.env.stateDir, "chore-ticket-7.launch.json"), "utf8"))
-  same("drive: a codex row launches its Model on its Home and records both", [codexLaunch.launched.map((options) => [options.invocation.model, options.invocation.environment.CODEX_HOME]), commentsOf(codexLaunch.calls, 7).filter((text) => text.startsWith("<!-- orbit-drive:launch -->")).map((text) => JSON.parse(text.split("\n")[1]).model), codexRecord.home], [[["gpt-row", codexHome]], ["gpt-row"], codexHome])
-  const cxKey = accountFrom(CX_AUTH).key
-  const threadLog = `${JSON.stringify({ type: "thread.started", thread_id: "thread-cx" })}\n`
-  const codexReap = codexRowScene({})
-  leftBehind(codexReap, { runner: "codex", row: "cx", home: codexHome, account: cxKey }, threadLog)
-  await codexReap.run()
-  same("drive: a codex worker reaped after a restart reads the weekly reading from the session file under the Home of its row", codexReap.mem.extra.cx?.reading?.utilization ?? null, 0.41)
-  const codexLive = codexRowScene({})
-  leftBehind(codexLive, { runner: "codex", row: "cx", home: codexHome, account: cxKey }, threadLog)
-  writeFileSync(join(codexLive.env.stateDir, "chore-ticket-7.pid"), `${JSON.stringify({ pid: process.pid, worktree: "/r/orbit-worktrees/ui/chore-ticket-7", startedAt: iso(-MINUTE) })}\n`)
-  await codexLive.run()
-  same("drive: a running codex worker gives its row the weekly reading from the session file under the Home of its row", codexLive.mem.extra.cx?.reading?.utilization ?? null, 0.41)
   const logged = await launches(0.35, 1)
   same("drive: a worker that exits during a tick makes the loop start the next tick at once", logged.mem.woken, true)
   same("drive: a tick logs one pace line with the utilization, the line, the slots, the running workers, the free slots and the stop state", logged.messages.filter((line) => line.includes(" pace ")), [`${iso(0)} pace below (main ${ACCOUNT.key}: utilization 0.350, line 0.450, slots 2, running 0, free 2, stop no; worker none; tick 12s)`])
@@ -1601,6 +1566,32 @@ const gateCheckCases = async () => {
   same("drive: a gate job that fails after the rerun gets a ci-fix order", [only(stuck.calls, "rerunFailed").length, stuck.launched.length], [0, 1])
   const ownWork = await failedRun([["Unit Tests", "Merge web reports and enforce coverage thresholds"]])
   same("drive: a gate job that fails at a later step of its own stays a flake suspect", suspects(ownWork), ["driver flake-suspect 9001 Unit Tests"])
+}
+
+/** GitHub search does not index every pull request, so the recent plain list joins each search read. */
+const unindexedMergeCases = async () => {
+  const unindexed = (number, ticketNumber) => ({ number, body: `Tracks ${REPOSITORY}#${ticketNumber}\n\n## Manual steps\n\nNone.\n\nRemaining: none\n`, headRefName: `fix/ticket-${ticketNumber}`, mergedAt: iso(-3600 * 1000) })
+  const routes = (found, recent) => [["--search", JSON.stringify(found)], ["--state merged --json", JSON.stringify(recent)]]
+  const plainReads = (scene) => scene.calls.filter((entry) => entry[0] === "gh" && entry[1].startsWith("pr list") && entry[1].includes("--state merged") && !entry[1].includes("--search"))
+  const closedBy = (number) => marked("close", `Closed by the driver: #${number} merged with Remaining: none.`)
+  const closeText = (scene, number) => commentsOf(scene.calls, number).find((text) => text.startsWith(marked("close", "")))
+
+  const missed = scenario({ tickets: [ticket(7)], routes: routes([], [unindexed(29, 70), unindexed(30, 7)]) })
+  await missed.run()
+  same("drive: a merged pull request that only the plain list shows closes its ticket with Remaining: none", [only(missed.calls, "closeTicket"), closeText(missed, 7), missed.launched.length], [[["closeTicket", 7]], closedBy(30), 0])
+  same("drive: the plain list reads the 100 recent merged pull requests with no search", plainReads(missed).map((entry) => entry[1]), ["pr list --repo thomasluizon/ui --state merged --json number,body,mergedAt,headRefName --limit 100"])
+
+  const both = scenario({ tickets: [ticket(7)], routes: routes([unindexed(30, 7)], [unindexed(30, 7)]) })
+  await both.run()
+  same("drive: a pull request that the search and the plain list both show counts once", closeText(both, 7), closedBy(30))
+
+  const shared = scenario({ tickets: [ticket(7), ticket(8), ticket(9, { repoKey: "api", labels: ["repo:api", "Improvement"] })], routes: routes([], []) })
+  await shared.run()
+  same("drive: one tick reads the plain list once for each repository, not once for each ticket", plainReads(shared).map((entry) => entry[1].split(" ")[3]).sort(), ["thomasluizon/api", "thomasluizon/ui"])
+  shared.calls.length = 0
+  shared.mem.merged.clear()
+  await shared.run()
+  same("drive: the next tick reads the plain list again", plainReads(shared).map((entry) => entry[1].split(" ")[3]).sort(), ["thomasluizon/api", "thomasluizon/ui"])
 }
 
 const closeCases = async () => {
@@ -2729,6 +2720,25 @@ const planSpeedCases = async () => {
   await ordered.run()
   same("drive: with two free slots the fix order starts before the build order", launchesIn(ordered), ["7 ci-fix", "8 build"])
 
+  // A ticket that the work queue puts first ranks above the fix order of a ticket that rankTickets puts first, for the slot and for the early launch.
+  const queued = (utilization) => {
+    const scene = scenario({ tickets: [ticket(7), ticket(2300)], reading: { utilization, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
+    writeWorkQueue(scene.env.stateDir, { ...emptyWorkQueue(), now: [2300] })
+    return scene
+  }
+  const queuedOne = queued(0.6)
+  await queuedOne.run()
+  same("drive: with one free slot the build order of a ticket queued now goes before the fix order of a ticket outside the queue", launchesIn(queuedOne), ["2300 build"])
+  const queuedEarly = queued(0.35)
+  queuedEarly.env.planWindowMs = 20
+  const releaseQueued = holdPlan(queuedEarly)
+  const queuedRunning = queuedEarly.run()
+  await until(() => queuedEarly.launched.length === 1)
+  const queuedBeforePlan = launchesIn(queuedEarly)
+  releaseQueued()
+  await queuedRunning
+  same("drive: a ticket queued now above an open pull request takes a free slot while the plan still runs", [queuedBeforePlan, launchesIn(queuedEarly)], [["2300 build"], ["2300 build", "7 ci-fix"]])
+
   // With no free slot, a slow plan admits nothing early.
   const noSlot = scenario({ tickets: [ticket(8)], reading: { utilization: 0.95, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [pull(30, { tracks: null })] } })
   noSlot.env.planWindowMs = 0
@@ -2928,7 +2938,7 @@ const gateFactsCases = async () => {
     keepWrites(scene, [ticket(7)])
     leftBehind(scene, { worktree: repo, ...extra }, resultLine("Done."))
     const logFile = join(scene.env.stateDir, "logs", "chore-ticket-7-left.log")
-    writeFileSync(logFile.replace(/\.log$/, ".facts.json"), JSON.stringify({ kind: extra.kind ?? "build", model: "claude-sonnet-5-5", at: iso(0), headBefore: HEAD, blocking: [], checks: [], ...(extra.runner === "codex" ? { runner: "codex" } : {}) }))
+    writeFileSync(logFile.replace(/\.log$/, ".facts.json"), JSON.stringify({ kind: extra.kind ?? "build", model: "claude-sonnet-5-5", at: iso(0), headBefore: HEAD, blocking: [], checks: [] }))
     if (record !== null) writeFileSync(join(gitDirectory, "orbit-gate.json"), JSON.stringify({ head, green: true, failures: [], blocks: 0, at: iso(0), ...record }))
     await scene.run()
     return facts(scene, "chore-ticket-7-left")
@@ -2949,11 +2959,6 @@ const gateFactsCases = async () => {
   same("drive: an untracked file that only a global exclude file ignores gives gate red", [git("status", "--porcelain"), await gateOf({ run: "chore-ticket-7-left" })], ["", "gate red"])
   rmSync(join(repo, "hidden.ts"), { force: true })
   git("config", "--unset", "core.excludesFile")
-  const codex = await reapedFacts({ run: "chore-ticket-7-left" }, { runner: "codex" })
-  same("drive: a reaped Codex launch with a green record gets gate green, as a Claude launch does", [codex.gate, codex.runner, codex.headAfter], ["gate green", "codex", head])
-  same("drive: a reaped Codex launch with a record of another run or a red record gets gate red", [await gateOf({ run: "chore-ticket-7-other" }, { runner: "codex" }), await gateOf({ run: "chore-ticket-7-left", green: false }, { runner: "codex" })], ["gate red", "gate red"])
-  rmSync(join(gitDirectory, "orbit-gate.json"), { force: true })
-  same("drive: a reaped Codex launch with no record gets gate red", await gateOf(null, { runner: "codex" }), "gate red")
   const finder = await reapedFacts({ run: "chore-ticket-7-left" }, { kind: "find", partNumber: 1, branch: "chore/ticket-7-part-1" })
   same("drive: a reaped find launch has no gate field in its facts", ["gate" in finder, finder.headAfter], [false, head])
 }
@@ -5470,50 +5475,18 @@ const geminiSlotCases = async () => {
   same("drive: a switch of the runner on a row drops its readings and probes the Gemini login", [switching.messages.some((line) => line.includes("agy-runner")), switching.mem.extra.agy.runner, switching.authRunners.filter(([name]) => name === "agy").map(([, runner]) => runner), switching.probed.at(-1)?.gemini?.home ?? null, switching.mem.extra.agy.reading?.utilization, switching.mem.extra.agy.stoppedUntil], [true, "gemini", ["claude", "gemini"], "/home/x/.gemini", 0.1, null])
 }
 
-/** The live check `--runner-check` of the Codex runner. */
+/** The live check `--runner-check gemini`. */
 const runnerSwitchCases = async () => {
-  const VERSION = "codex-cli 0.172.0"
   const PASS = { passed: true, reason: null }
   const reading = { utilization: 0.2, resetsAt: RESETS_AT, status: "allowed" }
-  const checkScene = ({ version = VERSION, probeReading = reading, hook = PASS, auth = { loggedIn: true } } = {}) => {
-    const scene = scenario({})
-    const steps = []
-    Object.assign(scene.env, {
-      codexVersion: async () => { if (version instanceof Error) throw version; return version },
-      authStatus: async (name, runner) => { steps.push(["auth", name, runner]); return auth },
-    })
-    scene.env.worker.probe = async ({ invocation }) => { steps.push(["probe", invocation.command.executable]); return probeReading }
-    scene.env.worker.codexHookCheck = async (options) => { steps.push(["hook", options.repository, options.home]); return hook }
-    return { ...scene, steps }
-  }
   const run = async (fn, scene, ...rest) => {
     const lines = []
     const errors = []
     const code = await fn(scene.env, ...rest, { out: (line) => lines.push(line), err: (line) => errors.push(line) })
     return { code, lines, errors }
   }
-  const checkFile = (scene) => readRunnerCheck(scene.env.stateDir)
-
-  same("drive: --runner-check is a mode of its own", [parseArguments(["--runner-check"]), parseArguments(["--runner-check", "--once"]).error !== undefined], [{ help: false, mode: "runner-check" }, true])
   const usage = await usageText()
-  same("drive: the usage states the live check and no runner or pace switch", [/--runner claude|--pace main/.test(usage), /--runner-check/.test(usage), /exit codes: 0 done, 1 failed runner check, 2 /.test(usage)], [false, true, true])
-
-  const good = checkScene()
-  const pass = await run(runnerCheck, good)
-  same("drive: the live check runs the probe, then the hook step, and a pass writes the version", [pass.code, good.steps, pass.lines.at(-1).startsWith("The live check passed on codex-cli 0.172.0"), checkFile(good)?.version, Number.isNaN(Date.parse(checkFile(good)?.passedAt))], [0, [["auth", "worker", "codex"], ["probe", "codex"], ["hook", REPOSITORY, "/home/x"]], true, VERSION, false])
-
-  const signedOut = checkScene({ auth: { loggedIn: false } })
-  const out = await run(runnerCheck, signedOut)
-  same("drive: the live check with no Codex login exits 3 and runs no probe", [out.code, out.errors[0].includes("codex login"), signedOut.steps.filter(([step]) => step === "probe").length, checkFile(signedOut)], [3, true, 0, null])
-
-  const blind = checkScene({ probeReading: null })
-  writeFileSync(join(blind.env.stateDir, "runner-check.json"), `${JSON.stringify({ version: VERSION, passedAt: iso(0) })}\n`)
-  const noReading = await run(runnerCheck, blind)
-  same("drive: a probe with no weekly reading fails the check, runs no hook step and removes an older pass", [noReading.code, noReading.errors[0].includes("no weekly reading"), blind.steps.filter(([step]) => step === "hook").length, checkFile(blind)], [1, true, 0, null])
-
-  const open = checkScene({ hook: { passed: false, reason: "`gh pr merge` ran, so the hook did not block it" } })
-  const merged = await run(runnerCheck, open)
-  same("drive: a hook that blocks nothing fails the check with its reason and writes no pass", [merged.code, merged.errors[0], checkFile(open)], [1, "The live check failed on codex-cli 0.172.0: `gh pr merge` ran, so the hook did not block it", null])
+  same("drive: the usage states the live check and no runner or pace switch", [/--runner claude|--pace main/.test(usage), /--runner-check gemini/.test(usage), /exit codes: 0 done, 1 failed runner check, 2 /.test(usage)], [false, true, true])
 
   const GEMINI_ROW = { name: "agy-gemini", runner: "gemini", model: "gemini-x", home: "/home/x/.gemini" }
   const geminiCheckScene = ({ version = "agy 1", probeReading = reading, hook = PASS, auth = { loggedIn: true }, rows = [GEMINI_ROW] } = {}) => {
@@ -5524,8 +5497,8 @@ const runnerSwitchCases = async () => {
     scene.env.worker.geminiHookCheck = async (options) => { steps.push(["hook", options.repository, options.model]); return hook }
     return { ...scene, steps }
   }
-  const geminiFile = (scene) => readRunnerCheck(scene.env.stateDir, "gemini-runner-check.json")
-  same("drive: --runner-check gemini is a mode with the gemini runner, and another word is refused", [parseArguments(["--runner-check", "gemini"]), parseArguments(["--runner-check", "codex"]).error !== undefined], [{ help: false, mode: "runner-check", runner: "gemini" }, true])
+  const geminiFile = (scene) => readRunnerCheck(scene.env.stateDir)
+  same("drive: --runner-check gemini is a mode with the gemini runner, and a bare --runner-check or another word is refused", [parseArguments(["--runner-check", "gemini"]), parseArguments(["--runner-check"]).error !== undefined, parseArguments(["--runner-check", "claude"]).error !== undefined], [{ help: false, mode: "runner-check", runner: "gemini" }, true, true])
   const geminiGood = geminiCheckScene()
   const geminiPass = await run(geminiRunnerCheck, geminiGood)
   same("drive: the Gemini check reads the login, probes /usage on the row Model, runs the hook step, and a pass writes the agy version", [geminiPass.code, geminiGood.steps, geminiFile(geminiGood)?.version], [0, [["auth", "agy-gemini", "gemini"], ["probe", "gemini-x"], ["hook", REPOSITORY, "gemini-x"]], "agy 1"])
@@ -5580,6 +5553,7 @@ export const driverUnit = async () => {
   await ciCases()
   await gateCheckCases()
   await closeCases()
+  await unindexedMergeCases()
   await sweepCases()
   await intakeCases()
   await accountCases()

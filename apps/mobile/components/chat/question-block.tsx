@@ -5,6 +5,7 @@ import { QuestionBlockController, questionBlockStatus, type QuestionBlockProps, 
 import { BlockFrame } from '@/components/ui/block-frame'
 import { IconButton } from '@/components/ui/icon-button'
 import { ArrowUp, Check, Lock } from '@/components/ui/icons'
+import { focusComposerInput } from '@/lib/composer-focus'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { QuestionControls } from './question-controls'
@@ -30,6 +31,15 @@ function QuestionPanel({ invalid, firstInvalid, validationAttempt, showPrompt, a
     <QuestionControls {...props} />
     <Text style={{ fontSize: 14, lineHeight: 20, color: tokens.statusBadText }}>{invalid ? t('chat.question.required') : ''}</Text>
   </View>
+}
+
+function closeHandler(props: QuestionBlockProps, controller: QuestionBlockController, words: QuestionWords): (() => void) | undefined {
+  if (!props.interaction?.close) return undefined
+  return () => {
+    void controller.close(props, words)
+    focusComposerInput()
+    AccessibilityInfo.announceForAccessibility(words.closed)
+  }
 }
 
 export function QuestionBlock(props: QuestionBlockProps) {
@@ -60,6 +70,7 @@ export function QuestionBlock(props: QuestionBlockProps) {
     {view.closed ? <View accessible accessibilityLabel={view.closed} tabIndex={-1} ref={focusClosed} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
       <Glyph size={20} strokeWidth={1.5} accessible={false} color={tokens.fg3} /><Text accessible={false} style={{ flex: 1, minWidth: 0, fontSize: 14, lineHeight: 20, color: tokens.fg3 }}>{view.closed}</Text>
     </View> : <BlockFrame state={state.acting ? 'acting' : 'resting'} title={frameTitle} wrapTitle items={[]} titleContent={titleContent}
+      onClose={closeHandler(props, controller, words)} closeDisabled={view.closeDisabled}
       body={<View style={{ minWidth: 0, gap: 24 }}>
         {props.block.intro ? <Text style={{ fontSize: 16, lineHeight: 24, color: tokens.fg2 }}>{props.block.intro}</Text> : null}
         <QuestionCounters progress={props.block.progress} answered={inView.enabled ? null : view.completed} total={props.block.questions.length} color={tokens.fg3} />

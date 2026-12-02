@@ -18,6 +18,7 @@ vi.mock('@/lib/server-fetch', () => ({
 
 const {
   dismissChatOffers,
+  closeChatBlock,
   getCurrentProactiveItem,
   refreshHabitMonth,
   refreshGamification,
@@ -41,6 +42,17 @@ describe('chat server actions', () => {
     expect(mockServerAuthMutate).toHaveBeenCalledWith(API.chat.dismissOffers, {
       method: 'POST', body: JSON.stringify({ conversationId, offerKeys: ['offer'] }),
     }, 'account')
+  })
+
+  it('closes one block through the close endpoint and returns a refusal with its status', async () => {
+    const blockId = '22222222-2222-4222-8222-222222222222'
+    mockServerAuthMutate.mockResolvedValueOnce(null)
+    await expect(closeChatBlock(blockId, 'account')).resolves.toMatchObject({ ok: true })
+    expect(mockServerAuthMutate).toHaveBeenCalledWith(API.chat.closeBlock(blockId), { method: 'POST' }, 'account')
+    mockServerAuthMutate.mockRejectedValueOnce(createApiClientError(409, { error: 'Answered' }, 'Answered'))
+    await expect(closeChatBlock(blockId, 'account')).resolves.toMatchObject({ ok: false, status: 409 })
+    await expect(closeChatBlock('not-a-block', 'account')).rejects.toThrow()
+    expect(mockServerAuthMutate).toHaveBeenCalledTimes(2)
   })
 
   it('negotiates proactive parts using the shared chat capabilities', async () => {

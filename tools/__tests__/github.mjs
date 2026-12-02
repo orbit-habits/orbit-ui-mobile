@@ -215,6 +215,12 @@ const ticketCases = async () => {
   check("refuses a file of an app that is no primitive", bugTicket(bug(`${FIX}apps/web/components/habits/card.tsx`)), [], 1)
   check("accepts a ui folder file when no list exists", bugTicket(bug(`${FIX}apps/web/components/ui/text.tsx`)), [], 0)
   check("accepts a primitive that the list names", bugTicket(bug(`${FIX}apps/mobile/components/text.tsx`)), [], 0, { primitives: ["apps/mobile/components/text.tsx"] })
+  const criteria = (items) => ({ body: `Problem\n\n## Acceptance criteria\n\n${items.map((item) => `- [ ] ${item}`).join("\n")}\n\n## Test scenarios\n\n1. Over the next 5 driver commits, a scenario may count events.${SECTIONS}`, labels: ["Improvement"] })
+  check("refuses an acceptance criterion that counts later merges", criteria(["A tick test passes.", "Over the next 5 driver commits, each shows in `pin.json` within 5 minutes of its merge."]), [], 1)
+  check("refuses a criterion over the next days", criteria(["The error rate stays under 1% for the next 7 days."]), [], 1)
+  check("accepts criteria that a build proves at merge time, and a count outside the criteria", criteria(["A tick test passes.", "Each driver switch writes a stage sample with a 5 minute budget."]), [], 0)
+  check("accepts a time window that is product behavior", criteria(["The code screen shows \"You have 4 attempts remaining in the next 15 minutes.\" after one wrong code.", "The Upcoming list shows every habit due in the next 7 days.", "A weekly habit shows its due dates for the next 4 weeks."]), [], 0)
+  same(`${N}: a later-events refusal names the Measure line and is no first step problem`, checkTicket(criteria(["Over the next 5 driver commits, each shows in `pin.json` within 5 minutes of its merge."]), [], { primitives: null }).map((problem) => problem.includes("(a test, a stage budget or a CI gate)") && problem.includes("`Measure:`") && !FIRST_STEP_PROBLEMS.includes(problem)), [true])
   check("refuses a ui folder file that the list leaves out", bugTicket(bug(`${FIX}apps/web/components/ui/text.tsx`)), [], 1, { primitives: ["apps/mobile/components/text.tsx"] })
 
   const earlier = [{ number: 7, state: "CLOSED", body: bug(`${FIX}eslint-rules/label-fit.cjs`) }]
