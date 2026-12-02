@@ -236,6 +236,12 @@ const admissionCases = async () => {
   await wait("accepts a closed blocker", [ticket(7, { blockedBy: [blocker(5, false)] })], "/r/orbit-worktrees/ui/chore-ticket-7")
   await wait("refuses a ticket that an open pull request tracks", [ticket(7)], null, { pulls: { ui: [pull(30)] } })
   await wait("holds a deploy-first blocker that is not deployed", [ticket(7, { blockedBy: [blocker(5, false, ["deploy-first:production/deploy"])] })], null, { unmet: [{ environment: "production", task: "deploy" }] })
+  const sharedBlocker = blocker(5, false, ["deploy-first:production/deploy"])
+  const shared = scenario({ tickets: [ticket(7, { blockedBy: [sharedBlocker] }), ticket(8, { blockedBy: [sharedBlocker] })], dryRun: true })
+  const asked = []
+  shared.env.github.unmetDeployFirst = async (entry) => { asked.push(entry.number); return [] }
+  await shared.run()
+  same("drive: a tick reads the deploy-first holds of a blocker that two tickets share once, through admission and the next-ticket line", asked, [5])
   await wait("takes a Bug before a longer chain", [ticket(9, { labels: ["repo:ui", "Bug"] }), ticket(7), ticket(8, { blockedBy: [blocker(7)] })], "/r/orbit-worktrees/ui/fix-ticket-9", { reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   const runsLast = async (label, tickets, expected) => {
     const scene = scenario({ tickets, dryRun: true })
@@ -4168,6 +4174,10 @@ const sweepCases = async () => {
   T("drive: the sweep never reads or logs the driver worktree and the primary checkout", !scene.calls.some((entry) => entry[0] === "git" && entry[1] === pathOf(rows.find((row) => row.driver))) && !scene.messages.some((line) => line.includes("worktree-stays") && line.includes(" /r/ui:")))
   const reads = scene.calls.filter((entry) => entry[0] === "directories").length
   const second = await scene.run()
+  const stateListing = "worktree /r/ui\nHEAD abc\nbranch refs/heads/main\n\nworktree /r/orbit-worktrees/ui/chore-open-state\nHEAD abc\nbranch refs/heads/chore/open-state\n"
+  const stateOpen = scenario({ pulls: { ui: [pull(40, { headRef: "chore/open-state", draft: true })] }, gitRoutes: [["worktree list", stateListing]] })
+  await stateOpen.run()
+  same("drive: the sweep answers a branch whose pull request the state read found open with no gh read", [stateOpen.calls.some((entry) => entry[0] === "gh" && entry[1].includes("--repo thomasluizon/ui --head chore/open-state")), stateOpen.messages.some((line) => line.includes("chore-open-state: a pull request is open on the branch"))], [false, true])
   same("drive: a worktree that stays is logged once for each reason", scene.messages.filter((line) => line.includes("worktree-stays") && line.includes(pathOf(rows[1]))).length, 1)
   const closing = scenario({ tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }))] })], routes: [["--state merged", JSON.stringify([{ number: 30, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: "chore/ticket-7" }])]], gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]] })
   closing.env.findRepositories = (path) => [path, join(path, ".claude/worktrees/agent-1")]

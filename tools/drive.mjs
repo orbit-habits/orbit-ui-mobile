@@ -194,6 +194,8 @@ const MERGED_TTL_MS = 10 * 60 * 1000
 const MERGED_READS_PER_TICK = 10
 /** The pull requests of one tick that the plan reads at the same time. */
 const PLAN_PARALLEL = 4
+/** The worktree checks of a sweep that run at once. Each holds one `gh pr list` read at most. */
+const SWEEP_PARALLEL = 8
 /** How long a tick waits for the pull request plan before a free slot takes an admitted build order that ranks above every open pull request. */
 const PLAN_WINDOW_MS = 15 * 1000
 const REMAINING_LINE = /^Remaining:.*$/m
@@ -3253,12 +3255,15 @@ const removeWorktrees = async (env, repoKey, branches) => {
 /**
  * The reason a worktree stays, or null when it is finished: its branch has a merged pull request and no open one, the tree has no
  * change (an untracked file counts), no commit is unpushed, no process holds it (by its command line, a pid file or its cwd), and it holds no other repository or worktree. The cheap local reads come before the one GitHub read. The walk of the tree comes last.
+ * `openHeads` holds the head branches of the pull requests that the state read of this tick found open and the tick did not merge, or null
+ * when the tick could not read the repository. A branch in it has its answer with no GitHub read.
  */
-const worktreeStayReason = async (env, repoKey, entry, directories) => {
+const worktreeStayReason = async (env, repoKey, entry, directories, openHeads = null) => {
   const occupants = [...new Set([...env.worker.worktreeOccupants(entry.path, { stateDirectory: env.stateDir }), ...env.worker.directoryHolders(directories(), entry.path)])].sort((left, right) => left - right)
   if (occupants.length > 0) return `a process holds it: pid ${occupants.join(", ")}`
   if ((await gitText(env, entry.path, CLEAN_STATUS_ARGUMENTS)) !== "") return "the tree has a change"
   if (hiddenChangesOf(await gitText(env, entry.path, HIDDEN_CHANGE_ARGUMENTS)).length > 0) return "the tree has a change that git status hides"
+  if (openHeads?.has(entry.branch)) return "a pull request is open on the branch"
   const head = await gitText(env, entry.path, ["rev-parse", "HEAD"])
   const pulls = JSON.parse(await env.gh(["pr", "list", "--repo", env.slugOf(repoKey), "--head", entry.branch, "--state", "all", "--json", "number,state,headRefOid", "--limit", "20"]))
   if (pulls.some((candidate) => candidate.state === "OPEN")) return "a pull request is open on the branch"
@@ -3272,8 +3277,10 @@ const worktreeStayReason = async (env, repoKey, entry, directories) => {
 /**
  * Removes each finished worktree of the ui, api and landing repositories, except the primary checkout and the driver's own worktree.
  * A removal never forces: git refuses a changed tree. A worktree that stays is logged once for each reason.
+ * The checks of up to `SWEEP_PARALLEL` worktrees run at once, and the removals run one after the other in list order.
  */
-const sweepWorktrees = async (env, mem) => {
+const sweepWorktrees = async (env, mem, states = []) => {
+  const gate = createGate(SWEEP_PARALLEL)
   const seen = new Set()
   // One lsof read serves every worktree of the sweep, and a sweep with no candidate reads none.
   let directories = null
@@ -3282,10 +3289,13 @@ const sweepWorktrees = async (env, mem) => {
     const repoPath = env.config.repos[repoKey]
     let listed
     try { listed = parseWorktreeList(await gitText(env, repoPath, ["worktree", "list", "--porcelain"])) } catch (error) { log(env, repoKey, "worktree-sweep-error", error.message); continue }
-    for (const entry of listed.slice(1)) {
-      if (entry.branch === null || entry.locked || entry.prunable || resolve(entry.path) === resolve(env.driverWorktree ?? "")) continue
+    const state = states.find((entry) => entry.repositoryKey === repoKey)
+    const openHeads = state === undefined ? null : new Set(state.pulls.filter((pull) => pull.state === "OPEN").map((pull) => pull.headRef))
+    const entries = listed.slice(1).filter((entry) => !(entry.branch === null || entry.locked || entry.prunable || resolve(entry.path) === resolve(env.driverWorktree ?? "")))
+    const reasons = entries.map((entry) => gate(() => worktreeStayReason(env, repoKey, entry, readDirectories, openHeads).catch((error) => `unreadable: ${error.message}`)))
+    for (const [index, entry] of entries.entries()) {
       seen.add(entry.path)
-      const reason = await worktreeStayReason(env, repoKey, entry, readDirectories).catch((error) => `unreadable: ${error.message}`)
+      const reason = await reasons[index]
       if (reason !== null) {
         if (mem.keptWorktrees.get(entry.path) !== reason) { mem.keptWorktrees.set(entry.path, reason); log(env, repoKey, "worktree-stays", `${entry.path}: ${reason}`) }
         continue
@@ -3750,7 +3760,8 @@ const noteReadError = (mem, error) => { mem.readErrors.push(error) }
 /**
  * The tickets and the state of each repository. A repository that cannot be read after its half-size retry is `unknown` for this
  * tick, and the other repositories go on. The read fails when the tickets cannot be read or when no repository can.
- * Each failed read is a blind part of `health.json`, and it makes the tick no good tick.
+ * Each failed read is a blind part of `health.json`, and it makes the tick no good tick. The tickets and the repositories read at once.
+ * A failed ticket read fails the read before any repository result counts, as when the repositories read after it.
  */
 const readWorld = async (env, mem) => {
   // The reap and the tick both read, so one part can fail twice in a tick. It is one blind part, and the first error stays the failure.
@@ -3758,9 +3769,10 @@ const readWorld = async (env, mem) => {
     mem.health.failure ??= error
     if (!mem.health.blind.some((part) => part.key === key)) mem.health.blind.push({ key, detail: detailOf(error) })
   }
+  const repositories = Promise.all(REPOSITORY_KEYS.map((key) => env.github.readRepositoryState(key, { knownNumbers: mem.known[key] ?? [] }).then((state) => ({ state }), (error) => ({ key, error }))))
   let tickets
   try { tickets = await env.github.readTickets() } catch (error) { noteReadError(mem, error); blind("tickets", error); throw error }
-  const reads = await Promise.all(REPOSITORY_KEYS.map((key) => env.github.readRepositoryState(key, { knownNumbers: mem.known[key] ?? [] }).then((state) => ({ state }), (error) => ({ key, error }))))
+  const reads = await repositories
   const states = reads.flatMap((read) => (read.state ? [read.state] : []))
   const unknown = []
   for (const { key, error } of reads.filter((read) => read.error)) {
@@ -4154,7 +4166,7 @@ const runTick = async (env, mem) => {
       env.lines[env.lines.findIndex((line) => line.startsWith(prefix))] = `${prefix}${decision}`
       logChange(env, mem, { scope: `wait ticket#${ticket.number}`, signature: decision, item: `ticket#${ticket.number}`, action: "wait", reason: decision.replace(/^wait: /, "") })
     }
-    await sweepWorktrees(env, mem).catch((error) => log(env, "worktrees", "error", error.message))
+    await sweepWorktrees(env, mem, states).catch((error) => log(env, "worktrees", "error", error.message))
     const runBlock = holdReason ?? (reviewerStopped ? "the main account is stopped" : limitSeen.found ? LIMIT_STOP : null)
     await startQuestions(env, mem, { tickets, states, blocked: runBlock }).catch((error) => log(env, QUESTIONS_RUN.stem, "error", error.message))
     await startHarnessReview(env, mem, { tickets, states, blocked: runBlock }).catch((error) => log(env, HARNESS_REVIEW_RUN.stem, "error", error.message))
