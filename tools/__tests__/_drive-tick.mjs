@@ -3247,6 +3247,34 @@ const branchKeyCases = async () => {
   same("drive: the ticket comment of a pull request on a rotated part branch carries its own part", commentsOf(named.calls, 30)[0]?.includes("Part 2 of 2: part 2") === true, true)
 }
 
+const cappedPartCases = async () => {
+  const first = "chore/ticket-7-part-1"
+  const capped = "Part remaining: the Android half"
+  const merged = (number, branch, lines, offset = -60 * 1000) => ({ ...mergedPull(7, branch, lines), number, mergedAt: iso(offset) })
+  const run = async (history, comments = [partComment(1, 2), partComment(2, 2)]) => {
+    const scene = scenario({ tickets: [ticket(7, { comments })], routes: [mergedRoute(7, history)] })
+    await scene.run()
+    return scene
+  }
+  const worktrees = (scene) => scene.launched.map((entry) => entry.worktree)
+  const rest = 'The earlier pull request thomasluizon/ui#40 of this part merged with "Part remaining: the Android half". Build only that rest.'
+
+  const pending = await run([merged(40, first, `Remaining: Part 2 of 2\r\n${capped}\r\n`)])
+  same("drive: a part whose merged pull request holds Part remaining is pending and builds on the next branch with the rest in its order", [worktrees(pending), pending.launched[0]?.order.includes(rest)], [["/r/orbit-worktrees/ui/chore-ticket-7-part-1-r2"], true])
+  const whole = await run([merged(40, first, "Remaining: Part 2 of 2")])
+  same("drive: a part whose newest merged pull request has no Part remaining line is done", worktrees(whole), ["/r/orbit-worktrees/ui/chore-ticket-7-part-2"])
+  const finished = await run([merged(40, first, capped, -90 * 1000), merged(41, `${first}-r2`, "Remaining: Part 2 of 2", -30 * 1000)])
+  same("drive: a part with an older Part remaining line and a newer merged pull request without one is done", worktrees(finished), ["/r/orbit-worktrees/ui/chore-ticket-7-part-2"])
+  const none = await run([merged(40, first, "Part remaining: none")])
+  same("drive: a Part remaining line that says none leaves no rest", worktrees(none), ["/r/orbit-worktrees/ui/chore-ticket-7-part-2"])
+  const named = await run([merged(40, first, capped)], [partComment(1, 2, `Merged in #${mergedPull(7, "", "").number}.`), partComment(2, 2)])
+  same("drive: a Merged in line marks a part done whatever its pull request says remains", worktrees(named), ["/r/orbit-worktrees/ui/chore-ticket-7-part-2"])
+  const reposted = await run([merged(40, first, capped, -3 * 3600 * 1000)])
+  same("drive: a part comment newer than the capped merge states its own scope, so its order names no earlier rest", [worktrees(reposted), reposted.launched[0]?.order.includes("Build only that rest")], [["/r/orbit-worktrees/ui/chore-ticket-7-part-1-r2"], false])
+  const claimed = await run([merged(40, "chore/ticket-7-part-2", "Remaining: none", -90 * 1000), merged(41, first, `Remaining: none\n${capped}`)])
+  same("drive: Remaining: none does not close a ticket while a part has a rest to build", [only(claimed.calls, "closeTicket"), worktrees(claimed)], [[], ["/r/orbit-worktrees/ui/chore-ticket-7-part-1-r2"]])
+}
+
 const restartCases = async () => {
   const reaped = async (label, extra, logText, tickets, check) => {
     const scene = scenario({ tickets, gitRoutes: [["ls-remote", `${HEAD}\trefs/heads/chore/ticket-7\n`]] })
@@ -5800,6 +5828,7 @@ export const driverUnit = async () => {
   await unreadLogCases()
   await gatedReportCases()
   await branchKeyCases()
+  await cappedPartCases()
   await restartCases()
   await gateFactsCases()
   await echoedLimitCases()
