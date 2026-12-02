@@ -122,7 +122,7 @@ test('a short widget sheet has one bottom inset below its last line', async ({ p
       bodyPaddingBottom: Number.parseFloat(bodyStyle.paddingBottom),
       bodyPaddingLeft: Number.parseFloat(bodyStyle.paddingLeft),
       bodyPaddingRight: Number.parseFloat(bodyStyle.paddingRight),
-      lastRowBottomGap: body.getBoundingClientRect().bottom - rows[rows.length - 1]!.getBoundingClientRect().bottom,
+      lastRowBottomGap: body.getBoundingClientRect().bottom - Array.from(rows).at(-1)!.getBoundingClientRect().bottom,
     }
   })
   expect(measured.panelHeight).toBeLessThan(MAX_PANEL_HEIGHT)
@@ -220,7 +220,7 @@ test('a menu sheet without actions keeps its last row above the safe area', asyn
       panelHeight: element.getBoundingClientRect().height,
       panelPaddingBottom: Number.parseFloat(getComputedStyle(element).paddingBottom),
       itemCount: items.length,
-      lastItemBottomGap: innerHeight - items[items.length - 1]!.getBoundingClientRect().bottom,
+      lastItemBottomGap: innerHeight - Array.from(items).at(-1)!.getBoundingClientRect().bottom,
       bottomInset,
     }
   })

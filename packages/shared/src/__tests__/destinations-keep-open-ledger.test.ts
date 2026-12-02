@@ -199,8 +199,8 @@ const ledger: readonly { row: string; web: LedgerSide; android: LedgerSide }[] =
   },
   {
     row: '39 Voice record',
-    web: { file: 'apps/web/__tests__/components/shell/composer.test.tsx', fragment: 'replaces suggestions with recording status and a stop control', control: 'name: voiceWords.stop' },
-    android: { file: 'apps/mobile/__tests__/components/shell/composer.test.tsx', fragment: 'replaces suggestions with recording status and a stop control', control: 'byLabel(tree.root, voiceWords.stop)' },
+    web: { file: 'apps/web/__tests__/components/shell/composer.test.tsx', fragment: 'records in one row with a waveform, the timer and a stop', control: 'name: voiceWords.stop' },
+    android: { file: 'apps/mobile/__tests__/components/shell/composer.test.tsx', fragment: 'records in one row with a waveform, the timer and a stop', control: 'byLabel(tree.root, voiceWords.stop)' },
   },
   {
     row: '40 Attach an image or a file, preview, remove, size and read errors',

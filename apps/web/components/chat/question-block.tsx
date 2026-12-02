@@ -19,7 +19,7 @@ function closeHandler(props: QuestionBlockProps, controller: QuestionBlockContro
 export function QuestionBlock(props: QuestionBlockProps) {
   const t = useTranslations()
   const locale = useLocale()
-  const [controller] = useState(() => new QuestionBlockController(props))
+  const [controller] = useState(() => new QuestionBlockController())
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const root = useRef<HTMLDivElement>(null)
   const questions = props.block.questions

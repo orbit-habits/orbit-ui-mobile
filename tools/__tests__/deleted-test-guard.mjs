@@ -1,0 +1,100 @@
+import { execFileSync, spawnSync } from "node:child_process"
+import { mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { mapLine, mapLines, parseDiff, toRanges } from "../lib/deleted-test-guard/diff.mjs"
+import { findLostTests, isTestFile, workspaceOf } from "../lib/deleted-test-guard/lost-tests.mjs"
+import { T, root, same, toolPath } from "./_harness.mjs"
+
+const git = (cwd, ...args) =>
+  execFileSync("git", ["-c", "user.email=gate@orbit.test", "-c", "user.name=Orbit Gate", "-c", "core.quotepath=false", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
+
+const BASE_FILES = {
+  "apps/web/lib/add.ts": "export const add = (a: number, b: number) => a + b\nexport const twice = (n: number) => add(n, n)\n",
+  "apps/web/lib/sub.ts": "export const sub = (a: number, b: number) => a - b\n",
+  "apps/web/lib/space name.ts": "const flag = true\n-- old note\n",
+  "apps/web/__tests__/sub.test.ts": "import { sub } from '../lib/sub'\nit('subtracts', () => {\n  expect(sub(5, 2)).toBe(3)\n})\n",
+  "apps/mobile/__tests__/math.test.tsx": "import { add } from '../../web/lib/add'\n// header comment\n\ndescribe('math', () => {\n  it('adds', () => { expect(add(1, 2)).toBe(3) })\n  it('doubles', () => { expect(add(2, 2)).toBe(4) })\n})\n",
+  "packages/shared/src/__tests__/clamp.test.ts": "it('clamps', () => {\n  expect(Math.min(5, 3)).toBe(3)\n  expect(Math.max(0, -1)).toBe(0)\n})\n",
+  "apps/desktop/__tests__/config.test.ts": "it('desktop', () => {\n  expect(1).toBe(1)\n})\n",
+  "apps/web/public/icon.png": Buffer.from([0, 1, 2, 3, 4, 5]),
+  "apps/web/public/old.png": Buffer.from([0, 9, 8, 7]),
+}
+
+const stageRepository = () => {
+  const repository = join(root, "deleted-test-guard-repo")
+  for (const [path, body] of Object.entries(BASE_FILES)) { mkdirSync(dirname(join(repository, path)), { recursive: true }); writeFileSync(join(repository, path), body) }
+  git(repository, "init", "-q", "--initial-branch=main")
+  git(repository, "add", "-A")
+  git(repository, "commit", "-q", "-m", "base")
+  return repository
+}
+
+const branch = (repository, name, changes) => {
+  git(repository, "checkout", "-q", "-f", "main")
+  git(repository, "clean", "-fdq")
+  git(repository, "checkout", "-q", "-b", name)
+  for (const [path, body] of Object.entries(changes)) {
+    const full = join(repository, path)
+    if (body === null) rmSync(full)
+    else { mkdirSync(dirname(full), { recursive: true }); writeFileSync(full, body) }
+  }
+  git(repository, "add", "-A")
+  git(repository, "commit", "-q", "-m", name)
+}
+
+const pureCases = () => {
+  const files = parseDiff([
+    "diff --git a/lib/a.ts b/lib/a.ts", "--- a/lib/a.ts", "+++ b/lib/a.ts", "@@ -3,2 +3,1 @@", "-  one", "-  two", "+  three", "@@ -10,0 +10,2 @@", "+  four", "+  five",
+    "diff --git a/lib/gone.ts b/lib/gone.ts", "deleted file mode 100644", "--- a/lib/gone.ts", "+++ /dev/null", "@@ -1,2 +0,0 @@", "-x", "-y",
+    "diff --git a/lib/old.ts b/lib/new.ts", "similarity index 90%", "rename from lib/old.ts", "rename to lib/new.ts", "--- a/lib/old.ts", "+++ b/lib/new.ts", "@@ -1 +1 @@", "-a", "+b", "",
+  ].join("\n"))
+  same("parseDiff reads modified, deleted and renamed entries", files.map((f) => [f.oldPath, f.newPath, f.status]), [["lib/a.ts", "lib/a.ts", "modified"], ["lib/gone.ts", null, "deleted"], ["lib/old.ts", "lib/new.ts", "renamed"]])
+  same("parseDiff reads removed and added line numbers", [files[0].removed, files[0].added.map((l) => l.line)], [[{ line: 3, text: "  one" }, { line: 4, text: "  two" }], [3, 10, 11]])
+  const hunks = files[0].hunks
+  same("mapLine handles unchanged, changed and shifted lines", [mapLine(hunks, 2), mapLine(hunks, 3), mapLine(hunks, 4), mapLine(hunks, 5), mapLine(hunks, 12)], [2, null, null, 4, 13])
+  same("mapLines joins consecutive runs and reports changed lines", mapLines(hunks, [1, 2, 3, 5, 6, 12]), { ranges: [{ start: 1, end: 2 }, { start: 4, end: 5 }, { start: 13, end: 13 }], changed: [3] })
+  same("toRanges joins and sorts consecutive numbers", toRanges([5, 1, 2, 3, 9, 3]), [{ start: 1, end: 3 }, { start: 5, end: 5 }, { start: 9, end: 9 }])
+  T("isTestFile matches only web, mobile and shared test files", isTestFile("apps/web/__tests__/a/b.test.tsx") && isTestFile("apps/web/e2e/layout/x.spec.ts") && isTestFile("apps/mobile/__tests__/a.test.ts") && isTestFile("packages/shared/src/__tests__/x.test.ts") && !isTestFile("apps/web/lib/a.ts") && !isTestFile("apps/desktop/__tests__/config.test.ts") && !isTestFile("tools/__tests__/ci-minutes.test.mjs") && !isTestFile(".github/scripts/check-pr-metadata.test.mjs"))
+  same("workspaceOf names web and mobile and returns null for shared", [workspaceOf("apps/web/__tests__/a.test.ts"), workspaceOf("apps/mobile/__tests__/a.test.ts"), workspaceOf("packages/shared/src/__tests__/a.test.ts")], ["apps/web", "apps/mobile", null])
+}
+
+const repoCases = (repository) => {
+  const cli = (...args) => spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), ...args], { cwd: repository, encoding: "utf8" })
+  T("--help exits 0 and invalid arguments exit 2", cli("--help").status === 0 && cli("-h").stdout.startsWith("usage: deleted-test-guard.mjs") && cli().status === 2 && cli("--base", "main", "--nope").status === 2 && cli("--base", "no-such-ref").status === 2)
+
+  branch(repository, "real-git-diff", {
+    "apps/web/lib/sub.ts": null, "apps/web/lib/subtract.ts": BASE_FILES["apps/web/lib/sub.ts"], "apps/web/lib/space name.ts": "const flag = true\n++ new note\n",
+    "apps/web/public/icon.png": Buffer.from([0, 9, 9, 9]), "apps/web/public/old.png": null, "apps/web/public/new.png": Buffer.from([0, 7, 7]),
+  })
+  const withRenames = parseDiff(git(repository, "diff", "-U0", "main", "HEAD"))
+  same("parseDiff handles real git diff -U0 output with a rename, binaries and a space path", withRenames.map((f) => [f.oldPath, f.newPath, f.status, f.binary]), [
+    ["apps/web/lib/space name.ts", "apps/web/lib/space name.ts", "modified", false], ["apps/web/lib/sub.ts", "apps/web/lib/subtract.ts", "renamed", false],
+    ["apps/web/public/icon.png", "apps/web/public/icon.png", "modified", true], [null, "apps/web/public/new.png", "added", true], ["apps/web/public/old.png", null, "deleted", true],
+  ])
+  same("parseDiff keeps --- and +++ lines inside hunks as content", [withRenames[0].removed, withRenames[0].added], [[{ line: 2, text: "-- old note" }], [{ line: 2, text: "++ new note" }]])
+
+  branch(repository, "no-lost-tests", {
+    "apps/web/__tests__/sub.test.ts": `${BASE_FILES["apps/web/__tests__/sub.test.ts"]}it('zero', () => { expect(sub(2, 2)).toBe(0) })\n`,
+    "apps/mobile/__tests__/math.test.tsx": BASE_FILES["apps/mobile/__tests__/math.test.tsx"].replace("// header comment\n\n", ""),
+    "packages/shared/src/__tests__/clamp.test.ts": "it('clamps', () => {\n  expect(Math.max(0, -1)).toBe(0)\n  expect(Math.min(5, 3)).toBe(3)\n})\n",
+    "apps/web/lib/add.ts": "export const add = (a: number, b: number) => a + b\n", "apps/web/lib/sub.ts": null, "apps/desktop/__tests__/config.test.ts": null,
+  })
+  const planFalse = cli("--plan", "--repo", repository, "--base", "main", "--head", "HEAD")
+  T("--plan prints false when test files only gain lines, reorder lines or lose comments and source files change", planFalse.status === 0 && planFalse.stdout.trim() === "deleted-test-guard=false", planFalse.stdout)
+  same("JSON mode prints an empty list when no guarded test file loses lines", JSON.parse(cli("--repo", repository, "--base", "main").stdout), [])
+
+  branch(repository, "lost-tests", {
+    "apps/web/__tests__/sub.test.ts": null, "apps/mobile/__tests__/math.test.tsx": BASE_FILES["apps/mobile/__tests__/math.test.tsx"].replace("  it('doubles', () => { expect(add(2, 2)).toBe(4) })\n", ""),
+    "packages/shared/src/__tests__/clamp.test.ts": "it('clamps', () => {\n  expect(Math.min(5, 3)).toBe(3)\n})\n",
+    "apps/web/__tests__/extra.test.ts": BASE_FILES["apps/web/__tests__/sub.test.ts"], "apps/web/lib/sub.ts": null,
+  })
+  const planTrue = cli("--plan", "--repo", repository, "--base", "main")
+  T("--plan prints true when a test file loses lines", planTrue.status === 0 && planTrue.stdout.trim() === "deleted-test-guard=true", planTrue.stdout)
+  const listed = JSON.parse(cli("--repo", repository, "--base", "main").stdout)
+  same("deleted and narrowed test files are listed while gaining tests and source files are not", listed.map((i) => [i.file, i.deleted, i.workspace, i.lostLines.length]), [
+    ["apps/mobile/__tests__/math.test.tsx", false, "apps/mobile", 1], ["apps/web/__tests__/sub.test.ts", true, "apps/web", 2], ["packages/shared/src/__tests__/clamp.test.ts", false, null, 1],
+  ])
+  same("findLostTests returns nothing on an empty diff", findLostTests(""), [])
+}
+
+export const cases = () => { pureCases(); repoCases(stageRepository()) }

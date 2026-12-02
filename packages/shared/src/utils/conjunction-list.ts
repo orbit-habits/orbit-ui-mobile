@@ -12,6 +12,6 @@ export function formatConjunctionList(values: readonly string[], locale: string)
   const patterns = canonicalLocale.startsWith('pt') ? ptBR.listFormatting : en.listFormatting
   if (values.length < 2) return values[0] ?? ''
   const pattern = values.length === 2 || canonicalLocale === 'en-GB' ? patterns.pair : patterns.end
-  const parts = { first: values.slice(0, -1).join(', '), last: values[values.length - 1]! }
+  const parts = { first: values.slice(0, -1).join(', '), last: values.at(-1)! }
   return pattern.replace(/\{(first|last)\}/g, (_, key: 'first' | 'last') => parts[key])
 }

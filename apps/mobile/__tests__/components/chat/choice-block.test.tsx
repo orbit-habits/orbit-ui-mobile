@@ -95,10 +95,13 @@ describe('Android choice and pick list answers', () => {
       expect(button().disabled).toBe(false)
     } else expect(content()).toContain(status === 409 ? words.alreadyAnswered : words.closed)
   })
-  it('closes when a later message exists and announces through focus', async () => {
+  it('closes when a later message exists and moves no focus', async () => {
+    const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus')
     const context = interaction()
     await mount(choice(context))
     await renderer.act(() => tree.update(choice(context, false, true)))
+    expect(focus).not.toHaveBeenCalled()
+    focus.mockRestore()
     expect(content()).toContain(words.closed)
     expect(tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityLiveRegion === 'polite')).toHaveLength(0)
     expect(roles('radio')).toHaveLength(0)

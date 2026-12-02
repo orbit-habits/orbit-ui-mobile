@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs"
 
 import { runBounded } from "./bounded-process.mjs"
 import { readDriveConfig } from "./config.mjs"
+import { overCap } from "./diff-size.mjs"
 import { LOCK_REVIEW_KIND, parseGateReviewComment, parseLockReviewComment } from "./driver-review.mjs"
 import { escapeRegex } from "./escape-regex.mjs"
 import { repositorySlug } from "./github-auth.mjs"
@@ -19,6 +20,7 @@ const PASSING_CONCLUSIONS = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"])
 export const PULLFROG_APP_ID = 1768019
 /** A state query with every open pull request of a large repository ends in HTTP 502 or 504 at GitHub, so each query holds this many at most. */
 const PULLS_PER_STATE_QUERY = 8
+const PULL_FILES_LIMIT = 100
 const WHOLE_DIFF_FILES = 30
 const WHOLE_DIFF_WINDOW_BYTES = 200
 const MANIFEST_FILE = /(?:^|\/)(?:package\.json|package-lock\.json|Cargo\.toml|Cargo\.lock|Directory\.Packages\.props|packages\.lock\.json|[^/]+\.csproj)$/
@@ -84,6 +86,7 @@ const PULL_FIELDS = `number state isDraft isCrossRepository createdAt headRefNam
   author { login }
   labels(first: 50) { nodes { name } }
   mergeCommit { oid }
+  files(first: 100) { nodes { path additions deletions changeType } }
   commits(last: 100) { nodes { commit { oid parents(first: 3) { totalCount } statusCheckRollup { state } } } }
   baseRef { name
     branchProtectionRule { requiredStatusChecks { context app { databaseId } } } }
@@ -485,7 +488,10 @@ const normalizePull = (raw, ticketRepository) => {
     body: raw.body ?? "",
     tracks: tracksOf(raw.body ?? "", ticketRepository),
     changedFiles: raw.changedFiles,
-    // The driver sets `files` and `commitMessages` from git before it plans: the query reads no file list, which GitHub cuts at 100.
+    diffFiles: Array.isArray(raw.files?.nodes)
+      ? raw.files.nodes.map((file) => ({ path: file.path, status: file.changeType ?? null, additions: file.additions ?? 0, deletions: file.deletions ?? 0 }))
+      : null,
+    // The driver sets `files` and `commitMessages` from git before it plans: `files` holds every path past 100 and both sides of a rename.
     files: null,
     commitMessages: null,
     ticketRepository,
@@ -809,7 +815,7 @@ const awaitsChecks = (pull, lintCheck) => {
  * result: a Lint that runs or can still come, and a check list that ends early, already fail the bar, so they add none.
  */
 const diffFailures = (pull, context) => {
-  if (!Array.isArray(pull.files) || !Array.isArray(pull.commitMessages)) return ["diff-unknown"]
+  if (!Array.isArray(pull.files) || !Array.isArray(pull.commitMessages) || pull.diffFiles === null) return ["diff-unknown"]
   const failed = []
   if (context.lintCheck && pull.checksComplete && pull.files.some((file) => LINTABLE_PATH.test(file))) {
     const lint = newestCheckNamed(pull, context.lintCheck)
@@ -820,6 +826,20 @@ const diffFailures = (pull, context) => {
   if (pull.commitMessages.some((text) => closesTicket(text, pull.ticketRepository))) failed.push("closing-keyword")
   if (closesTicket(pull.body, pull.ticketRepository)) failed.push(BODY_KEYWORD_FAILURE)
   return failed
+}
+
+/**
+ * The `overCap` reasons of a pull request (`size-over-cap:<n>`, `files-over-cap:<n>`, `chromium-deletions-over-cap:<n>`), or an
+ * empty list. GitHub cuts `files(first: 100)` at 100, so a pull request with more than 100 files is over the cap.
+ */
+export const pullOverCap = (pull, { proved, cwd, base = pull.baseSha, head = pull.headSha } = {}) => {
+  const files = Array.isArray(pull.diffFiles) ? pull.diffFiles : []
+  const reasons = overCap(files, { ...(proved ? { proved } : {}), ...(cwd ? { cwd, base, head } : {}) })
+  const totalFiles = Math.max(pull.changedFiles ?? 0, files.length)
+  if (totalFiles > PULL_FILES_LIMIT && !reasons.some((reason) => reason.startsWith("files-over-cap:"))) {
+    reasons.push(`files-over-cap:${totalFiles}`)
+  }
+  return reasons
 }
 
 /** True when a changed file is one of the paths, or sits under one that ends in a slash. */
@@ -911,6 +931,7 @@ export const mergeBar = (pull, context = {}) => {
   if (pull.requiredChecksChange?.head === null) failed.push("required-checks-invalid")
   failed.push(...checkFailures(pull))
   failed.push(...diffFailures(pull, context))
+  failed.push(...pullOverCap(pull, context))
   failed.push(...fixFailures(pull, context.permanentFix))
   failed.push(...lockReport(pull, context).map((entry) => entry.failure))
   const review = newestReview(pull)
