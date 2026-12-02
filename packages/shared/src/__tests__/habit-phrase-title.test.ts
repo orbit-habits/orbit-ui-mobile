@@ -336,6 +336,13 @@ describe('a title beside a range with a minute tail before an ordinary word', ()
     ['Estudar das 9 às 11 e 2 comprimidos', 'Estudar e 2 comprimidos'],
     ['Fazer das 6 às 7 e dez flexões', 'Fazer e dez flexões'],
     ['Ler das 9 às 11 e 20 páginas', 'Ler e 20 páginas'],
+    ['Estudar das 9 a 11 e 7', 'Estudar'],
+    ['Estudar de 9 a 11 e 2', 'Estudar'],
+    ['Estudar das 9 a 11 e 2 toda segunda', 'Estudar'],
+    ['Estudar das 9 a 11 e 7 de manhã', 'Estudar'],
+    ['Estudar das 9 às 11 e 7', 'Estudar'],
+    ['Almoçar ao meio-dia e 7', 'Almoçar ao meio-dia e 7'],
+    ['Almoçar das 11 ao meio-dia e 7', 'Almoçar das 11 ao meio-dia e 7'],
   ] as const)('saves the expected title of %s', (phrase, title) => {
     expect(getHabitPhraseTitle(phrase, 'pt-BR')).toBe(title)
   })

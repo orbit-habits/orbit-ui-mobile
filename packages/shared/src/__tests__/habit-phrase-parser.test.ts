@@ -1756,4 +1756,30 @@ describe('a range with or without a minute tail before an ordinary follower', ()
     expect(readHabitPhrase(input, 'pt-BR').dueTime).toBe(time)
     expect(getHabitPhraseTitle(input, 'pt-BR')).toBe(title)
   })
+
+  it.each([
+    ['Estudar das 9 a 11 e 7', '09:00', 'Estudar'],
+    ['Estudar de 9 a 11 e 2', '09:00', 'Estudar'],
+    ['Estudar das 9 a 11 e 2 toda segunda', '09:00', 'Estudar'],
+    ['Estudar das 9 a 11 e 7 de manhã', '09:00', 'Estudar'],
+    ['Estudar das 9 a 11 e 8, com foco', '09:00', 'Estudar , com foco'],
+    ['Estudar das 9 às 11 e 7', '09:00', 'Estudar'],
+    ['Estudar de 9 às 11 e 7', '09:00', 'Estudar'],
+    ['Estudar das 9 até 11 e 7', '09:00', 'Estudar'],
+    ['Estudar das 9 a 11 e 7 minutos na biblioteca', '09:00', 'Estudar na biblioteca'],
+  ] as const)('keeps bare minute numbers before a schedule boundary or minute unit in %s', (input, time, title) => {
+    expect(readHabitPhrase(input, 'pt-BR').dueTime).toBe(time)
+    expect(getHabitPhraseTitle(input, 'pt-BR')).toBe(title)
+  })
+
+  it.each([
+    'Almoçar ao meio-dia e 7',
+    'Almoçar ao meio-dia e 7 hoje',
+    'Almoçar das 11 ao meio-dia e 7',
+    'Almoçar das 11 ao meio-dia e 7 hoje',
+    'Estudar de 9 ao meio-dia e 7',
+  ] as const)('refuses noon and noon range ends before a bare numeric offset in %s', (input) => {
+    expect(readHabitPhrase(input, 'pt-BR').dueTime).toBeNull()
+    expect(getHabitPhraseTitle(input, 'pt-BR')).toBe(input)
+  })
 })
