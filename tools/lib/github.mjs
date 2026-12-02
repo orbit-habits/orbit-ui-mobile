@@ -37,6 +37,8 @@ const CHECKOUT_STEP = /^(?:Run actions\/checkout@\S+|Checkout)$/
 /** The `test.yml` steps that read the result of a needed job. A failure there comes from that job, so it is no flake. */
 const GATE_STEPS = new Set(["Require the plan", "Require every test job or its cached result", "Require the build and every shard"])
 const OWNER_LABEL = "needs:owner"
+/** The ticket label of work that the owner's own Claude session runs. No pull request of such a ticket merges. */
+export const OWNER_WORK_LABEL = "owner-work"
 const LINTABLE_PATH = /\.(?:ts|tsx|js|jsx|mjs|cjs)$/
 /**
  * The check that holds the lint of the pull requests of each repository: the `Checks` job of ui, whose step lints the changed files.
@@ -959,6 +961,7 @@ export const mergeBar = (pull, context = {}) => {
   if ((context.blockers ?? []).length > 0) failed.push(`blocked-by:${context.blockers.join(",")}`)
   if (dependabot) failed.push(...dependabotFailures(context.updateTypes))
   if (pull.labels.includes(OWNER_LABEL) || (context.ticketLabels ?? []).includes(OWNER_LABEL) || context.reportHeld) failed.push("needs-owner")
+  if ((context.ticketLabels ?? []).includes(OWNER_WORK_LABEL)) failed.push(OWNER_WORK_LABEL)
   return failed
 }
 

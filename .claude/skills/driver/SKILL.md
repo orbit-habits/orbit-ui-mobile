@@ -94,7 +94,7 @@ Each tick reads the `## Driver accounts` table of the vault note `2 Areas/Curren
 - A build part is done when its newest merged pull request has no line `Part remaining: <text>`. With that line, the driver builds that rest in the next pull request of the part. A `Merged in #<number>` line on the part comment also marks the part done.
 - While an open item carries `parked`, the driver runs the harness review (`/ticket --auto --parked`) by itself, at most once a day. No owner run starts it.
 - Starts a release at once with `/release`. The driver itself runs the release train every 4 hours.
-- Runs each `owner-work` ticket.
+- Runs each `owner-work` ticket. The driver merges and retargets no pull request of such a ticket, and it still sends its review requests and fix orders. Remove `owner-work` after the step of the session passes. The driver then merges at the bar.
 
 ## Rules
 
