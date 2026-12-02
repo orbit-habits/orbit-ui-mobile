@@ -46,7 +46,7 @@ export function QuestionBlock(props: QuestionBlockProps) {
   const { t, i18n } = useTranslation()
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
-  const [controller] = useState(() => new QuestionBlockController(props))
+  const [controller] = useState(() => new QuestionBlockController())
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const questions = props.block.questions
   const inView = useQuestionInView(questions, state)

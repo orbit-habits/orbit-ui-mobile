@@ -1,4 +1,4 @@
-import { __getFocusedNativeTag, __setWindowDimensions } from '@/test-mocks/react-native'
+import { __getFocusedNativeTag, __getNativeHost, __setWindowDimensions } from '@/test-mocks/react-native'
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
 import { measureInteractionFills } from '@/__tests__/support/interaction-fill-geometry'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -221,6 +221,28 @@ it.each([
   expect(tree.root.findAll(node => node.type === IconButton)).toHaveLength(0)
   expect(focus).not.toHaveBeenCalled()
   expect(__getFocusedNativeTag()).toBe(composerTag)
+})
+it('moves no Android focus when a typed reply expires an open block', async () => {
+  const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus')
+  let composer: { focus: () => void } | null = null
+  const view = (expired: boolean) => <><TextInput ref={node => { composer = node }} accessibilityLabel="Composer" /><QuestionBlock block={block} interaction={interaction()} expired={expired} /></>
+  await renderer.act(() => { tree = renderer.create(view(false)) as typeof tree })
+  await renderer.act(() => { composer!.focus() })
+  const composerTag = __getFocusedNativeTag()
+  expect(composerTag).not.toBeNull()
+  await renderer.act(() => { tree.update(view(true)) })
+  expect(text()).toContain(en.chat.choice.closed)
+  expect(focus).not.toHaveBeenCalled()
+  expect(__getFocusedNativeTag()).toBe(composerTag)
+})
+it('focuses the Android closed line after the card submits', async () => {
+  const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus')
+  await mount()
+  await complete()
+  await submit()
+  expect(text()).toContain('You chose')
+  expect(focus).toHaveBeenCalledTimes(1)
+  expect(__getNativeHost(focus.mock.calls[0]![0])?.props.accessibilityLabel).toContain('You chose')
 })
 it('leaves supplied question text unclamped for large Android text', async () => {
   await mount()
