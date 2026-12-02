@@ -54,6 +54,11 @@ function readBridgeStage(message: object): TurnstileBridgeStage | null {
   return Object.keys(STAGE_DEADLINES).find((stage): stage is TurnstileBridgeStage => stage === message.stage) ?? null
 }
 
+function holdOnce(held: TurnstileLoadFailure[], failure: TurnstileLoadFailure) {
+  if (!held.some(({ kind, statusCode, code, host }) =>
+    kind === failure.kind && statusCode === failure.statusCode && code === failure.code && host === failure.host)) held.push(failure)
+}
+
 function useLoadFailureReport(resetKey: number) {
   const report = useRef<((failure: TurnstileLoadFailure) => void) | null>(null)
   const startReport = useCallback(() => { report.current = createTurnstileLoadFailureReporter(captureMessage) }, [])
@@ -85,7 +90,7 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
   const [appActive, setAppActive] = useState(() => AppState.currentState === 'active')
   const deadlineLive = useRef(false)
   const bridgeStage = useRef<TurnstileBridgeStage | null>(null)
-  const heldFailure = useRef<TurnstileLoadFailure | null>(null)
+  const loadFailures = useRef<TurnstileLoadFailure[]>([])
   const retryStatusCount = useRef(0)
   const bridgeFailures = useRef<TurnstileLoadFailure[]>([])
   const { recordFailure, leaveBreadcrumb, reportFailure, startReport } = useLoadFailureReport(resetKey)
@@ -93,15 +98,18 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
     for (const failure of bridgeFailures.current) reportFailure(failure)
     bridgeFailures.current = []
   }, [reportFailure])
+  const reportHeldFailures = useCallback(() => {
+    for (const failure of loadFailures.current) reportFailure(failure)
+    loadFailures.current = []
+    reportBridgeFailures()
+  }, [reportFailure, reportBridgeFailures])
 
   useEffect(() => { onTokenRef.current = onToken }, [onToken])
   useEffect(() => { bridgeStage.current = null }, [resetKey, attempt])
   useEffect(() => () => {
-    if (heldFailure.current) reportFailure(heldFailure.current)
-    reportBridgeFailures()
-    heldFailure.current = null
+    reportHeldFailures()
     retryStatusCount.current = 0
-  }, [resetKey, reportFailure, reportBridgeFailures])
+  }, [resetKey, reportHeldFailures])
 
   useEffect(() => {
     let active = true
@@ -122,15 +130,14 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
     const stop = startActiveDeadline(TURNSTILE_LOAD_DEADLINE_MS, () => {
       deadlineLive.current = false
       clearTimeout(reloadTimer.current)
-      if (heldFailure.current) reportFailure(heldFailure.current)
-      reportBridgeFailures()
+      reportHeldFailures()
       recordFailure(bridgeStage.current ? STAGE_DEADLINES[bridgeStage.current] : { kind: 'bridge_deadline', host: bridgeHost })
       onTokenRef.current(null)
       setState('failed')
     })
     stopDeadline.current = stop
     return stop
-  }, [resetKey, load, appActive, bridgeHost, recordFailure, reportFailure, reportBridgeFailures])
+  }, [resetKey, load, appActive, bridgeHost, recordFailure, reportHeldFailures])
 
   useEffect(() => () => clearTimeout(reloadTimer.current), [])
 
@@ -140,8 +147,8 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
     deadlineLive.current = false
   }
 
-  function clearHeldFailure() {
-    heldFailure.current = null
+  function dropLoadFailures() {
+    loadFailures.current = []
     retryStatusCount.current = 0
   }
 
@@ -152,7 +159,7 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
       return
     }
     leaveBreadcrumb(failure)
-    if (!bridgeFailures.current.some(({ kind, code }) => kind === failure.kind && code === failure.code)) bridgeFailures.current.push(failure)
+    holdOnce(bridgeFailures.current, failure)
   }
 
   function settleBridgeFailures(next: WidgetState) {
@@ -160,37 +167,36 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
     if (next === 'solved') bridgeFailures.current = []
   }
 
-  function failLoad(temporary: boolean, delayMs = TURNSTILE_RETRY_INTERVAL_MS) {
+  function reloadAfter(failure: TurnstileLoadFailure, delayMs = TURNSTILE_RETRY_INTERVAL_MS) {
+    leaveBreadcrumb(failure)
+    holdOnce(loadFailures.current, failure)
     onToken(null)
     clearTimeout(reloadTimer.current)
-    if (!temporary) {
-      endLoad()
-      setState('failed')
-      return
-    }
     if (!deadlineLive.current) setLoad((value) => value + 1)
     setState('loading')
     reloadTimer.current = setTimeout(() => setAttempt((value) => value + 1), delayMs)
   }
 
+  function failAtOnce(failure: TurnstileLoadFailure) {
+    reportHeldFailures()
+    recordFailure(failure)
+    endLoad()
+    setState('failed')
+    onToken(null)
+  }
+
   function onError(event: WebViewErrorEvent) {
     const { code, description, url } = event.nativeEvent
-    recordFailure({ kind: 'load', host: urlHost(url), code: String(code), description })
-    failLoad(true)
+    reloadAfter({ kind: 'load', host: urlHost(url), code: String(code), description })
   }
 
   function onHttpError(event: WebViewHttpErrorEvent) {
     const { statusCode, description, url } = event.nativeEvent
     const failure: TurnstileLoadFailure = { kind: 'http', host: urlHost(url), statusCode, description }
-    if (TURNSTILE_BRIDGE_RETRY_STATUSES.has(statusCode)) {
-      leaveBreadcrumb(failure)
-      heldFailure.current = failure
-      failLoad(true, turnstileBridgeRetryDelayMs(retryStatusCount.current))
-      retryStatusCount.current += 1
-      return
-    }
-    recordFailure(failure)
-    failLoad(TEMPORARY_HTTP_STATUSES.has(statusCode))
+    if (!TEMPORARY_HTTP_STATUSES.has(statusCode)) return failAtOnce(failure)
+    if (!TURNSTILE_BRIDGE_RETRY_STATUSES.has(statusCode)) return reloadAfter(failure)
+    reloadAfter(failure, turnstileBridgeRetryDelayMs(retryStatusCount.current))
+    retryStatusCount.current += 1
   }
 
   function onMessage(event: WebViewMessageEvent) {
@@ -198,10 +204,7 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
     try {
       message = JSON.parse(event.nativeEvent.data)
     } catch {
-      recordFailure({ kind: 'message', host: bridgeHost })
-      endLoad()
-      setState('failed')
-      onToken(null)
+      failAtOnce({ kind: 'message', host: bridgeHost })
       return
     }
     if (!message || typeof message !== 'object') return
@@ -209,7 +212,7 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
     if (failure) holdBridgeFailure({ ...failure, host: TURNSTILE_CHALLENGE_HOST })
     const stage = readBridgeStage(message)
     if (stage) {
-      clearHeldFailure()
+      dropLoadFailures()
       if (stage === 'script_loaded') bridgeFailures.current = bridgeFailures.current.filter(({ kind }) => kind !== 'script')
       bridgeStage.current = stage
       if (deadlineLive.current) setLoad((value) => value + 1)
@@ -221,7 +224,7 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
       message.state === 'loading' || message.state === 'interactive' || message.state === 'solved' ||
       message.state === 'failed' || message.state === 'expired'
     )) {
-      clearHeldFailure()
+      dropLoadFailures()
       settleBridgeFailures(message.state)
       endLoad()
       if (message.state === 'loading') setLoad((value) => value + 1)
@@ -233,7 +236,7 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
     onToken(null)
     endLoad()
     startReport()
-    clearHeldFailure()
+    dropLoadFailures()
     bridgeFailures.current = []
     setLoad((value) => value + 1)
     setState('loading')

@@ -166,3 +166,19 @@ it('selects a goal below the first viewport while the search keyboard is open', 
     expect(onToggle).toHaveBeenCalledWith('long-goal')
     await TestRenderer.act(() => tree.update(<></>))
   })
+
+it('hides the selected goal check mark from screen readers and keeps an unselected goal percent exposed', async () => {
+  queryGoals = [createMockGoal({ id: 'chosen', title: 'Chosen goal', progressPercentage: 40 }), createMockGoal({ id: 'open', title: 'Open goal', progressPercentage: 25 })]
+  let tree!: ReturnType<typeof TestRenderer.create>
+  await TestRenderer.act(() => { tree = TestRenderer.create(<GoalLinkingField selectedGoalIds={['chosen']} atGoalLimit={false} onToggleGoal={vi.fn()} />) })
+  await TestRenderer.act(() => tree.root.findByType('ListRow').props.onClick())
+  const hiddenFromReaders = (text: string) => {
+    const value = tree.root.findAll((node: import('react-test-renderer').ReactTestInstance) => String(node.type) === 'Text' && node.props.children === text)[0]!
+    let hidden = false
+    for (let node = value.parent; node; node = node.parent) hidden ||= node.props.importantForAccessibility === 'no-hide-descendants' && node.props.accessibilityElementsHidden === true
+    return hidden
+  }
+  expect(hiddenFromReaders('✓')).toBe(true)
+  expect(hiddenFromReaders('25%')).toBe(false)
+  await TestRenderer.act(() => tree.unmount())
+})

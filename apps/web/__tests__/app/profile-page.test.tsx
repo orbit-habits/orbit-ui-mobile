@@ -217,7 +217,7 @@ vi.mock('@/components/referral/referral-drawer', () => ({
     open ? <div data-testid="profile-referral-drawer" /> : null,
 }))
 
-import ProfilePage from '@/app/(app)/profile/page'
+import ProfilePage from '@/app/(app)/profile/(overview)/page'
 
 import ProfileAccountRoute from '@/app/(app)/profile/account/page'
 import ProfilePreferencesRoute from '@/app/(app)/profile/preferences/page'

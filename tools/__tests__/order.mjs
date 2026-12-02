@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { END_RULE, ORDER_KINDS, PROOF_RULE, SIZE_LINE, SIZE_CAP_DECISION, isSizeCapQuestion, brokenPartHeadings, duplicateParts, highestTotal, ownerParts, parseReplanAnswer, partOf, partProblem, renderBrief, renderOrder, renderResumeOrder, splitProblem, withTotal } from "../lib/order.mjs"
+import { END_RULE, ORDER_KINDS, PROOF_RULE, SIZE_LINE, SIZE_CAP_DECISION, isSizeCapQuestion, brokenPartHeadings, duplicateParts, highestTotal, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderBrief, renderOrder, renderResumeOrder, splitProblem, withTotal } from "../lib/order.mjs"
 import { REPO_ROOT, T, same } from "./_harness.mjs"
 
 const PLACE = { repoKey: "ui", repoPath: "/work/repo", worktree: "/work/tree", branch: "chore/ticket-9-part-2", base: "main" }
@@ -105,6 +105,7 @@ export const cases = async () => {
   same("lib/order.mjs: a build part order holds the size line once", sized.split(SIZE).length - 1, 1)
   const build = renderBrief({ kind: "build", place: PLACE, ticket: TICKET })
   T("lib/order.mjs: a build brief says to commit and push after each finished step and to open the pull request after the first push", build.includes("Commit and push after each finished step, and open the pull request after the first push."))
+  T("lib/order.mjs: a build brief tells the worker to write a ticket wait as blocked by #<n> and a run wait as wait:", build.includes("Start an item that waits on another ticket with `blocked by #<n>`.") && build.includes("Start an item that waits on a release or a scheduled run with `wait: <repo> <workflow>: <what to read>`."))
   const fix = renderBrief({ kind: "fix", place: PLACE, ticket: TICKET })
   T("lib/order.mjs: a fix brief says to push to the open pull request and does not say to open one", !fix.includes("open the pull request after the first push") && fix.includes("Push to the branch of the open pull request."))
   const stated = ["never \`Closes\`", "--no-verify", "CI runs every full suite", "Never start Vitest without a file name", "Never run the complete tools suite", "node tools/test-tools.mjs", "against \`BRAND.md\`", "needs the label \`parity:exempt\`"]
@@ -142,14 +143,14 @@ export const cases = async () => {
 
   for (const kind of ORDER_KINDS) {
     const claude = renderBrief({ kind, place: PLACE, ticket: TICKET })
-    const codex = renderBrief({ kind, place: PLACE, ticket: TICKET, runner: "codex" })
-    T(`lib/order.mjs: the ${kind} Codex brief names no /second-opinion, no Grep tool and no Claude Code`, !/\/second-opinion|Grep tool|Claude Code/.test(codex))
-    T(`lib/order.mjs: the ${kind} Codex brief reads the humanizer file and searches with rg`, codex.includes("**Copy.** Write copy with the rules in `~/.claude/skills/humanizer/SKILL.md`. Read that file first.\n") && codex.includes("Search with `rg`. Write a longer check as a `.mjs` file"))
+    const gemini = renderBrief({ kind, place: PLACE, ticket: TICKET, runner: "gemini" })
+    T(`lib/order.mjs: the ${kind} Gemini brief names no /second-opinion, no Grep tool and no Claude Code`, !/\/second-opinion|Grep tool|Claude Code/.test(gemini))
+    T(`lib/order.mjs: the ${kind} Gemini brief reads the humanizer file and searches with rg`, gemini.includes("**Copy.** Write copy with the rules in `~/.claude/skills/humanizer/SKILL.md`. Read that file first.\n") && gemini.includes("Search with `rg`. Write a longer check as a `.mjs` file"))
     const other = (brief) => brief.split("\n").filter((line) => !line.startsWith("**Copy.**") && !line.startsWith("**Commands.**"))
-    same(`lib/order.mjs: every other line of the ${kind} Codex brief is the Claude line`, other(codex), other(claude))
+    same(`lib/order.mjs: every other line of the ${kind} Gemini brief is the Claude line`, other(gemini), other(claude))
     same(`lib/order.mjs: the ${kind} brief with no runner is the claude brief`, renderBrief({ kind, place: PLACE, ticket: TICKET, runner: "claude" }), claude)
   }
-  T("lib/order.mjs: an order for the codex runner ends with the Codex brief", renderOrder({ kind: "build", ticket: TICKET, place: PLACE, runner: "codex" }).endsWith(renderBrief({ kind: "build", place: PLACE, ticket: TICKET, runner: "codex" })))
+  T("lib/order.mjs: an order for the gemini runner ends with the Gemini brief", renderOrder({ kind: "build", ticket: TICKET, place: PLACE, runner: "gemini" }).endsWith(renderBrief({ kind: "build", place: PLACE, ticket: TICKET, runner: "gemini" })))
   T("lib/order.mjs: an unknown runner is refused", await (async () => { try { renderBrief({ kind: "build", place: PLACE, ticket: TICKET, runner: "toString" }); return false } catch (error) { return /unknown runner/.test(error.message) } })())
 
   const replanBrief = renderBrief({ kind: "replan", place: PLACE, ticket: TICKET })
@@ -172,7 +173,7 @@ export const cases = async () => {
   T("lib/order.mjs: a replan order without its facts is refused", await (async () => { try { renderOrder({ kind: "replan", ticket: TICKET, place: PLACE }); return false } catch (error) { return /needs its stuck branch/.test(error.message) } })())
 
   same("lib/order.mjs: a fresh answer carries its note", parseReplanAnswer("Thinking.\nPlan: fresh\nThe slice is too wide.\nStart with the hook."), { plan: "fresh", note: "The slice is too wide.\nStart with the hook.", parts: [] })
-  same("lib/order.mjs: a missing answer is fresh with no note", [parseReplanAnswer("I could not decide."), parseReplanAnswer(""), parseReplanAnswer(undefined)], Array(3).fill({ plan: "fresh", note: "", parts: [] }))
+  same("lib/order.mjs: a missing answer is fresh with no note", [parseReplanAnswer("I could not decide."), parseReplanAnswer("")], Array(2).fill({ plan: "fresh", note: "", parts: [] }))
   const split = parseReplanAnswer("Plan: split\n## Part 1 of 3: one\nline a\n\n## Part 2 of 3: two\n\n## Part 3 of 3: three\nend")
   same("lib/order.mjs: a split answer gives one body for each part heading", [split.plan, split.parts], ["split", ["## Part 1 of 3: one\nline a", "## Part 2 of 3: two", "## Part 3 of 3: three\nend"]])
   same("lib/order.mjs: the last answer line wins", parseReplanAnswer("Plan: split\n## Part 1 of 2: a\nPlan: fresh\nnote").plan, "fresh")
@@ -184,6 +185,10 @@ export const cases = async () => {
   const largerOrder = renderOrder({ kind: "replan", ticket: TICKET, partComments: olderLarger, history: [], place: PLACE, replan: { stuckBranch: "chore/ticket-9", mergedParts: [], currentTotal: 3, highestTotal: 4 } })
   T("lib/order.mjs: a replan order tells the run to beat the highest total of any set", largerOrder.includes("Total of the part set in force: 3. Highest total of any part set on the ticket: 4.") && largerOrder.includes("make m higher than 4."))
   same("lib/order.mjs: a merged part keeps its text and takes the new total", [withTotal("## Part 2 of 3: two\nBody that says Part 2 of 3.", 5), withTotal("# #7 Part 1 of 2: x", 4)], ["## Part 2 of 5: two\nBody that says Part 2 of 3.", "# #7 Part 1 of 4: x"])
+  same("lib/order.mjs: parseWaitAnswer reads the last Measured or Failed verdict line", [parseWaitAnswer("Notes\nMeasured: ok on run 1"), parseWaitAnswer("Measured: old\nFailed: step failed"), parseWaitAnswer("no prefix here"), parseWaitAnswer("Measured: smoke passed").outcome], [{ outcome: "measured", line: "Measured: ok on run 1" }, { outcome: "failed", reason: "step failed" }, { outcome: "failed", reason: "no prefix here" }, "failed"])
+  same("lib/order.mjs: an answer parser adds no fallback for a missing text, because resultText always gives a string", [parseWaitAnswer, parseReplanAnswer].map((parse) => { try { return parse(undefined) } catch (error) { return error.name } }), ["TypeError", "TypeError"])
+  const waitOrder = renderOrder({ kind: "find", ticket: TICKET, place: PLACE, wait: { pullNumber: 11, hasOtherItems: false, runs: [{ repoSlug: "owner/api", workflow: "release.yml", runId: 42, conclusion: "success", headSha: "a".repeat(40), read: "read smoke" }] } })
+  T("lib/order.mjs: a wait find order needs no part comment, names the run and stays read only", waitOrder.includes("`owner/api` workflow `release.yml` run `42`") && waitOrder.includes("This is a read-only order.") && waitOrder.includes('Your final message is the answer of "This order", with nothing after it.'))
 
   const CLASS = "A Bug ticket needs a `Class: <name>` line."
   const FIX = "A Bug ticket needs a `## Permanent fix` section."
