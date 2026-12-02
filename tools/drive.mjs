@@ -356,13 +356,16 @@ export const launchBlocked = (tickets, launchNumber = null) => {
 
 /**
  * The weekly pace of the newest reading: `line` is the share of the week gone times `cap`, and the slots are 1 plus 1 for each 0.10
- * under it, up to `workers`. State is `unknown`, `reset`, `below`, `stopped` (`cap` or more) or `allowed` (the allow file names
+ * under it, up to `workers`. A row with an `until` before the reset of the week spends its quota by `until`: the line is the share of the
+ * time from the start of the window (the week start, or `from` when later) to `until`, times `cap`. State is `unknown`, `reset`, `below`, `stopped` (`cap` or more) or `allowed` (the allow file names
  * the week). No reading, an ended week, or a stale reading with no worker running allows 1 slot, and none when `workers` is 0.
  */
-export const paceState = ({ reading, now, allowance = null, workersRun = false, cap = WEEKLY_CAP, workers = MAX_WORKERS }) => {
+export const paceState = ({ reading, now, allowance = null, workersRun = false, cap = WEEKLY_CAP, workers = MAX_WORKERS, from = null, until = null }) => {
   const end = reading === null ? null : reading.resetsAt * 1000
   if (end === null || end <= now) return { state: end === null ? "unknown" : "reset", utilization: reading?.utilization ?? null, resetsAt: reading?.resetsAt ?? null, line: null, slots: Math.min(1, workers), stopped: false }
-  const line = ((now - (end - WEEK_MS)) / WEEK_MS) * cap
+  const begin = Math.max(end - WEEK_MS, from ?? -Infinity)
+  const target = Math.min(end, until ?? Infinity)
+  const line = target <= begin ? cap : Math.min(1, Math.max(0, (now - begin) / (target - begin))) * cap
   const under = line - reading.utilization
   const headroom = Math.min(workers, Math.max(1, 1 + Math.floor((under + SLOT_EPSILON) / SLOT_STEP)))
   const stale = !workersRun && now - reading.at > HOUR_MS
@@ -380,7 +383,7 @@ const MAIN = "main"
 const WORKER = "worker"
 
 /** The state of the worker account. The main account keeps the same members on the memory itself. */
-const createWorkerAccount = () => ({ account: null, reading: null, lastProbeAt: null, probeOwed: false, stoppedUntil: null, adopted: false, runner: null })
+const createWorkerAccount = () => ({ account: null, reading: null, lastProbeAt: null, probeOwed: false, stoppedUntil: null, adopted: false, runner: null, via: null })
 
 /** The rows of this tick, in table order: the driver account table, or the rows that a test environment names. */
 const rowsOf = (env) => (env.accountTable ? tableRows(env, env.accountTable()) : env.rows)
@@ -424,7 +427,7 @@ export const tableRows = (env, table) => {
     const name = fixed !== null && !rows.some((row) => row.name === fixed) ? fixed : record.name
     // The names main and worker hold the state of their homes, so a row of another home with one of them takes no row.
     if ((name !== fixed && [MAIN, WORKER].includes(name)) || rows.some((row) => row.name === name)) continue
-    rows.push({ name, table: record.name, account: record.account, runner: record.runner, home: record.home, model: record.model, workers: rowActive(record, env.now()) ? record.workers : 0, pace: record.pace, reviewer: record.reviewer })
+    rows.push({ name, table: record.name, account: record.account, runner: record.runner, home: record.home, model: record.model, workers: rowActive(record, env.now()) ? record.workers : 0, pace: record.pace, from: record.from ?? null, until: record.until ?? null, reviewer: record.reviewer })
   }
   if (!rows.some((row) => row.name === MAIN)) rows.push({ name: MAIN, runner: "claude", workers: 0, pace: WEEKLY_CAP, reviewer: false })
   return rows
@@ -560,7 +563,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], account: null, probeOwed: false, stoppedUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], account: null, probeOwed: false, stoppedUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -1078,25 +1081,54 @@ const runnerOfRecord = (record) => (record.runner === "gemini" ? "gemini" : "cla
 export const geminiRunnerCheck = async (env, { out, err }) => {
   const version = env.geminiVersion?.() ?? null
   if (version === null) { err("agy --version failed"); return 3 }
-  const row = (env.accountTable?.().rows ?? []).find((entry) => entry.runner === "gemini" && entry.model !== null) ?? null
-  if (row === null) { err("The driver account table has no gemini row with a Model"); return 3 }
+  const candidates = (env.accountTable?.().rows ?? []).filter((entry) => entry.runner === "gemini" && entry.model !== null)
+  if (candidates.length === 0) { err("The driver account table has no gemini row with a Model"); return 3 }
   let status
-  try { status = await env.authStatus(row.name, "gemini", row) } catch (error) { err(error.message); return 3 }
+  try { status = await env.authStatus(candidates[0].name, "gemini", candidates[0]) } catch (error) { err(error.message); return 3 }
   if (status.loggedIn !== true) { err("agy is not logged in. Run agy and sign in."); return 3 }
   const failed = (reason) => {
     rmSync(join(env.stateDir, GEMINI_CHECK_FILE), { force: true })
     err(`The live check failed on ${version}: ${reason}`)
     return 1
   }
-  const reading = await env.worker.probe({ invocation: await env.invocation(undefined, row.name, null, row.model, "gemini", undefined, row) })
-  if (reading === null) return failed("the probe returned no weekly reading")
-  out(`probe: utilization ${reading.utilization}, resetsAt ${reading.resetsAt} (${new Date(reading.resetsAt * 1000).toISOString()}), status ${reading.status}`)
+  // The check runs on the first row whose quota group has room: a group at its limit refuses every run, so it proves nothing about the hook.
+  let row = null
+  let reading = null
+  for (const candidate of candidates) {
+    const read = await env.worker.probe({ invocation: await env.invocation(undefined, candidate.name, null, candidate.model, "gemini", undefined, candidate) })
+    if (read !== null && read.utilization < 1) { row = candidate; reading = read; break }
+    out(`probe: the quota of ${candidate.table ?? candidate.name} has no room, so the check tries the next gemini row`)
+  }
+  if (row === null) return failed("no gemini row has quota left, or no probe returned a weekly reading")
+  out(`probe: utilization ${reading.utilization}, resetsAt ${reading.resetsAt} (${new Date(reading.resetsAt * 1000).toISOString()}), status ${reading.status}, row ${row.table ?? row.name}`)
   const hook = await env.worker.geminiHookCheck({ home: env.home, parentEnvironment: process.env, token: (await env.worker.readWorkerToken()) ?? "probe-only", repository: env.config.tickets.repository, model: row.model })
   if (!hook.passed) return failed(hook.reason)
   out("hook: the hook blocked gh pr merge, and the command never ran")
   writeFileSync(join(env.stateDir, GEMINI_CHECK_FILE), `${JSON.stringify({ version, passedAt: new Date(env.now()).toISOString() })}\n`)
   out(`The live check passed on ${version}. Each gemini row of the table takes workers from the next tick.`)
   return 0
+}
+
+const GEMINI_RECHECK_MS = HOUR_MS
+
+/**
+ * Runs the live check of the Gemini runner by itself when the installed `agy` has no passed check and an active gemini row of the table
+ * needs it, for example after `agy` updated. A failed check retries after 1 hour. A check on the table with no such row, a dry run and an
+ * environment with no gemini runner run nothing.
+ */
+const ensureGeminiCheck = async (env, mem) => {
+  if (env.dryRun || typeof env.accountTable !== "function" || typeof env.geminiVersion !== "function" || typeof env.worker?.geminiInvocation !== "function" || geminiCheckHolds(env)) return
+  const table = env.accountTable()
+  if (table.status !== "ok" || !table.rows.some((record) => record.runner === "gemini" && record.model !== null && record.workers > 0 && rowActive(record, env.now()))) return
+  if (mem.geminiCheckAt !== null && env.now() - mem.geminiCheckAt < GEMINI_RECHECK_MS) return
+  mem.geminiCheckAt = env.now()
+  const note = (text) => log(env, "gemini-check", "line", oneLine(text))
+  try {
+    const code = await geminiRunnerCheck(env, { out: note, err: note })
+    log(env, "gemini-check", code === 0 ? "passed" : "failed", `the live check of the Gemini runner exited ${code}${code === 0 ? "" : ", and it retries after 1 hour"}`)
+  } catch (error) {
+    log(env, "gemini-check", "error", error.message)
+  }
 }
 
 /** The hidden last line of a `needs-owner` comment: it names the report, so a reason text that changes keeps one report. */
@@ -1237,11 +1269,22 @@ const readAccount = async (env, mem) => {
 /**
  * Reads the login of each row other than the main account at the start of each tick: the worker account (`CLAUDE_CONFIG_DIR` of the
  * worker directory) and each other row of the table, with its runner and home. A row is absent while it is signed out, unreadable,
- * the same login as the main account, or another login than its Account cell, so a single login never counts twice. A change of
+ * the same login as the main account, or another login than its Account cell, so a single login never counts twice. A row whose
+ * Home holds no login of its Account cell takes that login from the profile of another row that holds it, and runs there. A change of
  * login drops the readings of the old one and owes a probe.
  */
 const readWorkerAccount = async (env, mem) => {
   for (const name of rowNames(mem).filter((entry) => entry !== MAIN)) await readRowAccount(env, mem, name)
+}
+
+/**
+ * The name of the row whose profile holds the login of the Account cell of a row, or null. The first match wins, the main
+ * profile first. A row that is itself on another profile never holds one, so a login has one profile at most.
+ */
+const profileHolderOf = (mem, name, account) => {
+  if (typeof account !== "string" || account === "") return null
+  const holds = (other) => other !== name && rowOf(mem, other)?.runner === "claude" && !rowOf(mem, other)?.profile && stateOf(mem, other).account?.email === account
+  return [MAIN, ...rowNames(mem).filter((other) => other !== MAIN)].find(holds) ?? null
 }
 
 const readRowAccount = async (env, mem, name) => {
@@ -1261,17 +1304,34 @@ const readRowAccount = async (env, mem, name) => {
   } catch (error) {
     log(env, "account", `${name}-unreadable`, error.message)
   }
-  const account = status?.loggedIn === true ? accountFrom(status) : null
+  let account = status?.loggedIn === true ? accountFrom(status) : null
   const wrongLogin = account !== null && typeof row?.account === "string" && row.account !== "" && account.email !== row.account
   if (wrongLogin && !state.refused) log(env, "account", `${name}-refused`, `the login is not the Account of the row ${row.table ?? name}, so the row takes no worker`)
   state.refused = wrongLogin
-  if (account === null || wrongLogin || mem.account === null || account.key === mem.account.key) {
+  // A Home with no login of the Account cell falls back to the profile of another row that holds that login: the row then runs there.
+  let via = null
+  if (runner === "claude" && row !== null && (account === null || wrongLogin) && mem.account !== null) {
+    const holder = profileHolderOf(mem, name, row.account)
+    if (holder !== null) {
+      via = holder
+      account = stateOf(mem, holder).account
+      row.profile = rowOf(mem, holder)?.home ?? join(env.home, ".claude")
+      // One login holds one set of slots: while the row runs workers, the profile row gives its own slots to it.
+      if (row.workers > 0) rowOf(mem, holder).workers = 0
+    }
+  }
+  if (via !== state.via) {
+    log(env, "account", `${name}-profile`, via === null ? `the ${name} row runs on its own Home again` : `the Account of the row ${row.table ?? name} is signed in on the profile of the row ${via}, so the row runs its slots there`)
+    state.via = via
+  }
+  if (account === null || (via === null && wrongLogin) || mem.account === null || (via === null && account.key === mem.account.key)) {
     state.account = null
     return
   }
   if (state.account !== null && state.account.key !== account.key) {
     log(env, "account", `${name}-changed`, `orgId ${account.orgId}, ${account.subscriptionType}`)
     Object.assign(state, createWorkerAccount())
+    state.via = via
     state.probeOwed = true
   }
   const first = state.account === null && !state.adopted
@@ -3617,7 +3677,8 @@ const nextTicketLine = async (env, mem, tickets, states, running) => {
  * of the week and `limitedUntil` is the stop after a worker hit a usage limit; `stopped` is either. The worker account is
  * `absent` (0 slots) while no second login exists. The slots that the account's own running workers hold come off its free slots.
  */
-const decidePace = (env, mem, running, allowances, { name, table = name, pace: cap, workers, runner }) => {
+const decidePace = (env, mem, running, allowances, { name, table = name, pace: cap, workers, runner, from = null, until = null }) => {
+  const row = { from, until }
   const state = stateOf(mem, name)
   const busy = running.workers.filter(({ record }) => nameOfKey(mem, record.account, record.row ?? null) === name).length
   if (name !== MAIN && state.account === null) return { name, table, runner, key: null, state: "absent", utilization: null, resetsAt: null, line: null, slots: 0, weekly: false, limitedUntil: null, stopped: false, running: busy, free: 0 }
@@ -3627,7 +3688,7 @@ const decidePace = (env, mem, running, allowances, { name, table = name, pace: c
   const reading = newestReading(own, state.probeOwed ? null : snapshot)
   const pace = cap === "off"
     ? { state: "unpaced", utilization: reading?.utilization ?? null, resetsAt: reading?.resetsAt ?? null, line: null, slots: workers, stopped: false }
-    : paceState({ reading, now: env.now(), allowance: allowances[name], workersRun: busy > 0, cap, workers })
+    : paceState({ reading, now: env.now(), allowance: allowances[name], workersRun: busy > 0, cap, workers, from: row?.from ?? null, until: row?.until ?? null })
   const stopped = pace.stopped || state.stoppedUntil !== null
   return { ...pace, name, table, runner, key: state.account?.key ?? null, weekly: pace.stopped, limitedUntil: state.stoppedUntil, stopped, running: busy, free: stopped ? 0 : Math.max(0, pace.slots - busy) }
 }
@@ -3637,7 +3698,7 @@ const logPace = (env, paces, startedAt) => {
   const figure = (value) => (value === null ? "unknown" : value.toFixed(3))
   const describeAccount = (pace) => (pace.state === "absent"
     ? `${pace.table ?? pace.name} none`
-    : `${pace.table ?? pace.name}${pace.runner === "claude" || pace.runner === undefined ? "" : ` ${pace.runner}`} ${pace.key ?? "unknown"}: utilization ${figure(pace.utilization)}, line ${figure(pace.line)}, slots ${pace.slots}, running ${pace.running}, free ${pace.free}, stop ${pace.stopped ? "yes" : "no"}${pace.limitedUntil === null ? "" : ` (usage limit until ${new Date(pace.limitedUntil).toISOString()})`}`)
+    : `${pace.table ?? pace.name}${pace.runner === "claude" || pace.runner === undefined ? "" : ` ${pace.runner}`} ${pace.key ?? "unknown"}: utilization ${figure(pace.utilization)}, line ${pace.state === "unpaced" ? "off" : figure(pace.line)}, slots ${pace.slots}, running ${pace.running}, free ${pace.free}, stop ${pace.stopped ? "yes" : "no"}${pace.limitedUntil === null ? "" : ` (usage limit until ${new Date(pace.limitedUntil).toISOString()})`}`)
   const names = [MAIN, ...Object.keys(paces).filter((name) => name !== MAIN)].filter((name) => paces[name])
   log(env, "pace", paces.main.state, `${names.map((name) => describeAccount(paces[name] ?? { name, state: "absent" })).join("; ")}; tick ${Math.round((env.clock() - startedAt) / 1000)}s`)
 }
@@ -3968,6 +4029,7 @@ const runTick = async (env, mem) => {
   const startedAt = env.clock()
   env.lines = []
   env.reads = new Map()
+  await ensureGeminiCheck(env, mem)
   // A change of the table applies on the next tick, with no restart.
   mem.rows = rowsOf(env)
   await sendPending(env)
@@ -4487,9 +4549,9 @@ const memoFor = (ms, read) => {
   }
 }
 
-/** The `CLAUDE_CONFIG_DIR` of a claude row: its Home, none for `~/.claude`, and the worker directory for the worker account with no row. */
-const claudeHomeOf = (home, name, row) => {
-  const directory = row?.home ?? (name === WORKER ? workerApi.workerConfigDirectory(home) : null)
+/** The `CLAUDE_CONFIG_DIR` of a claude row: the profile that holds its login when its own Home does not, else its Home, none for `~/.claude`, and the worker directory for the worker account with no row. */
+export const claudeHomeOf = (home, name, row) => {
+  const directory = row?.profile ?? row?.home ?? (name === WORKER ? workerApi.workerConfigDirectory(home) : null)
   return directory === null || directory === join(home, ".claude") ? null : directory
 }
 
