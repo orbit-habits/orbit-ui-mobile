@@ -1038,12 +1038,21 @@ export const isAncestor = async (repositoryKey, sha, ofSha, seams = {}) => {
   return status === "ahead" || status === "identical"
 }
 
-/** The merge commit of the newest merged pull request whose body holds `Tracks <ticket repository>#<N>`, or null. */
+/**
+ * The merge commit of the newest merged pull request whose body holds `Tracks <ticket repository>#<N>`, or null.
+ * GitHub search does not index every pull request, so the 100 recent merged pull requests of a plain list join the search result.
+ */
 export const trackedMergeSha = async (repositoryKey, ticketNumber, seams = {}) => {
   const api = bind(seams)
   const ticketRepository = api.config.tickets.repository
-  const args = ["pr", "list", "--repo", api.slugOf(repositoryKey), "--state", "merged", "--search", `"Tracks ${ticketRepository}#${ticketNumber}" in:body`, "--json", "number,body,mergedAt,mergeCommit", "--limit", "50"]
-  const merged = parseJson("gh pr list", await api.run(args)).filter((pull) => tracksOf(pull.body, ticketRepository) === ticketNumber)
+  const base = ["pr", "list", "--repo", api.slugOf(repositoryKey), "--state", "merged"]
+  const fields = ["--json", "number,body,mergedAt,mergeCommit"]
+  const [found, recent] = await Promise.all([
+    api.run([...base, "--search", `"Tracks ${ticketRepository}#${ticketNumber}" in:body`, ...fields, "--limit", "50"]),
+    api.run([...base, ...fields, "--limit", "100"]),
+  ])
+  const pulls = new Map([...parseJson("gh pr list", recent), ...parseJson("gh pr list", found)].map((pull) => [pull.number, pull]))
+  const merged = [...pulls.values()].filter((pull) => tracksOf(pull.body, ticketRepository) === ticketNumber)
   return merged.sort((first, second) => second.mergedAt.localeCompare(first.mergedAt))[0]?.mergeCommit?.oid ?? null
 }
 
