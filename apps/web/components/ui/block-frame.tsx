@@ -30,6 +30,7 @@ import {
   Pencil,
   RefreshCw,
   ShieldAlert,
+  X,
   XCircle,
 } from '@/components/ui/icons'
 import { PersonalText } from '@/components/ui/personal-text'
@@ -188,6 +189,7 @@ function FrameFooter({ frameProps, canRenderActions, hasIrreversibleItem }: Read
 
 export function BlockFrame(props: Readonly<BlockFrameProps>) {
   const configuration = useConversationMotion()
+  const t = useTranslations('chat.question')
   const [clamped, setClamped] = useState(false)
   const titleRef = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -219,6 +221,7 @@ export function BlockFrame(props: Readonly<BlockFrameProps>) {
             <span className="font-sans text-xs tabular-nums text-[var(--fg-3)]">{props.count ?? props.items.length}</span>
           ) : null}
           {props.titleMode === 'typed' ? <PersonalTextDetails iconOnly clamped={clamped}>{props.title}</PersonalTextDetails> : null}
+          {props.onClose ? <IconButton label={t('close')} disabled={props.closeDisabled} onClick={props.onClose}><X size={20} strokeWidth={1.5} color="var(--fg-2)" aria-hidden="true" /></IconButton> : null}
         </div>
       </header>
       <ConversationChange changeKey={`${props.state}:${props.title}`} className="flex min-h-0 flex-col gap-3"><FrameStaleMessage frameProps={props} />
