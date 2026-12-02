@@ -166,6 +166,8 @@ const adapterCases = async () => {
   same("lib/github.mjs: slugOf seams resolve repository and ticket slugs without reading config or git remotes", [await isAncestor("missing", HEAD, "b".repeat(40), slugOnly), await trackedMergeSha("missing", 7, slugOnly), await readBoardFor({ number: 9, body: "Class: Clipped label" }, slugOnly), slugCalls], [
     true, HEAD, [], [`api repos/example/missing/compare/${HEAD}...${"b".repeat(40)} --jq .status`, 'pr list --repo example/missing --state merged --search "Tracks example/tickets#7" in:body --json number,body,mergedAt,mergeCommit --limit 50', "pr list --repo example/missing --state merged --json number,body,mergedAt,mergeCommit --limit 100", 'issue list --repo example/tickets --state all --search "Class: Clipped label" in:body --limit 200 --json number,state,body'],
   ])
+  const bare = { ...slugOnly, run: async () => JSON.stringify([{ number: 4, body: "Tracks example/tickets#7", mergedAt: "2026-11-20T00:00:00Z" }]) }
+  same("lib/github.mjs: trackedMergeSha adds no fallback for a merged pull request with no merge commit", await trackedMergeSha("missing", 7, bare).catch((error) => error.name), "TypeError")
 }
 
 const FIX = "## Permanent fix\n\n"

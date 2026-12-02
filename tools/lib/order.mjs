@@ -85,7 +85,7 @@ const WAIT_ANSWER_LINE = /^(Measured|Failed):[ \t]*(\S.*)$/i
 
 /** The answer of a wait `find` run: `Measured: <value> on <where>` when the run meets the item, else `failed` with its reason. A `Measured:` line with no `on <where>` fails, as the merge bar refuses it. */
 export const parseWaitAnswer = (text) => {
-  const lines = String(text ?? "").split("\n").map((line) => line.trim())
+  const lines = text.split("\n").map((line) => line.trim())
   const at = lines.findLastIndex((line) => WAIT_ANSWER_LINE.test(line))
   if (at >= 0 && /^Measured:/i.test(lines[at])) return /\bon[ \t]+\S/.test(lines[at]) ? { outcome: "measured", line: lines[at] } : { outcome: "failed", reason: `the Measured line names no on <where>: ${lines[at]}` }
   const reason = at >= 0 ? lines[at].replace(/^Failed:[ \t]*/i, "") : lines.filter(Boolean).join(" ")
@@ -97,7 +97,7 @@ export const parseWaitAnswer = (text) => {
  * reads as a part heading and ends before the next one. A missing or unreadable answer is `fresh` with no note.
  */
 export const parseReplanAnswer = (text) => {
-  const lines = String(text ?? "").split("\n")
+  const lines = text.split("\n")
   const at = lines.findLastIndex((line) => PLAN_LINE.test(line.trim()))
   if (at < 0) return { plan: "fresh", note: "", parts: [] }
   const rest = lines.slice(at + 1)

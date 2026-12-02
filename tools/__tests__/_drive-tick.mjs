@@ -1781,6 +1781,9 @@ const waitItemCases = async () => {
   const waitAndPlain = scenario({ tickets: [ticket(7)], routes: [["--state merged", JSON.stringify([mergedPull(7, "chore/ticket-7", "Remaining: wait: orbit-api release.yml: read smoke; the settings screen")])]] })
   await waitAndPlain.run()
   T("drive: a Remaining line with a wait: item and a plain item that a worker can do launches 1 build", waitAndPlain.launched.length === 1 && /## This order \(build\)/.test(orderText(waitAndPlain)) && /the settings screen/.test(orderText(waitAndPlain)))
+  const heldOn = async (merge, workflows, runs) => (await scenario({ tickets: [releaseTicket()], routes: [["--state merged", JSON.stringify([merge])], ["actions/workflows", JSON.stringify(workflows)], ["--workflow release.yml", JSON.stringify(runs)], ["--workflow", "[]"]] }).run()).lines.some((line) => line.startsWith(`ticket ${REPOSITORY}#7: wait: the workflow runs could not be read: `))
+  const listed = JSON.parse(apiWorkflows)
+  same("drive: a wait read that lacks a value GitHub always gives holds with a read error and trusts no run", [await heldOn({ ...releaseMerge, mergeCommit: undefined }, listed, releaseRuns), await heldOn(releaseMerge, listed, [{ ...releaseRuns[0], headSha: undefined }]), await heldOn(releaseMerge, {}, releaseRuns), await heldOn(releaseMerge, { workflows: [{}] }, releaseRuns)], [true, true, true, true])
 }
 
 const recordedFieldCases = () => {

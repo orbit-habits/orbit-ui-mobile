@@ -1077,7 +1077,7 @@ export const trackedMergeSha = async (repositoryKey, ticketNumber, seams = {}) =
   ])
   const pulls = new Map([...parseJson("gh pr list", recent), ...parseJson("gh pr list", found)].map((pull) => [pull.number, pull]))
   const merged = [...pulls.values()].filter((pull) => tracksOf(pull.body, ticketRepository) === ticketNumber)
-  return merged.sort((first, second) => second.mergedAt.localeCompare(first.mergedAt))[0]?.mergeCommit?.oid ?? null
+  return merged.sort((first, second) => second.mergedAt.localeCompare(first.mergedAt))[0]?.mergeCommit.oid ?? null
 }
 
 /** The unmet holds of one blocker: each `deploy-first` label whose newest successful deployment does not contain the blocker's merge. */

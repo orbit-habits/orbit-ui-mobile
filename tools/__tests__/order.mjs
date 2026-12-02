@@ -173,7 +173,7 @@ export const cases = async () => {
   T("lib/order.mjs: a replan order without its facts is refused", await (async () => { try { renderOrder({ kind: "replan", ticket: TICKET, place: PLACE }); return false } catch (error) { return /needs its stuck branch/.test(error.message) } })())
 
   same("lib/order.mjs: a fresh answer carries its note", parseReplanAnswer("Thinking.\nPlan: fresh\nThe slice is too wide.\nStart with the hook."), { plan: "fresh", note: "The slice is too wide.\nStart with the hook.", parts: [] })
-  same("lib/order.mjs: a missing answer is fresh with no note", [parseReplanAnswer("I could not decide."), parseReplanAnswer(""), parseReplanAnswer(undefined)], Array(3).fill({ plan: "fresh", note: "", parts: [] }))
+  same("lib/order.mjs: a missing answer is fresh with no note", [parseReplanAnswer("I could not decide."), parseReplanAnswer("")], Array(2).fill({ plan: "fresh", note: "", parts: [] }))
   const split = parseReplanAnswer("Plan: split\n## Part 1 of 3: one\nline a\n\n## Part 2 of 3: two\n\n## Part 3 of 3: three\nend")
   same("lib/order.mjs: a split answer gives one body for each part heading", [split.plan, split.parts], ["split", ["## Part 1 of 3: one\nline a", "## Part 2 of 3: two", "## Part 3 of 3: three\nend"]])
   same("lib/order.mjs: the last answer line wins", parseReplanAnswer("Plan: split\n## Part 1 of 2: a\nPlan: fresh\nnote").plan, "fresh")
@@ -186,6 +186,7 @@ export const cases = async () => {
   T("lib/order.mjs: a replan order tells the run to beat the highest total of any set", largerOrder.includes("Total of the part set in force: 3. Highest total of any part set on the ticket: 4.") && largerOrder.includes("make m higher than 4."))
   same("lib/order.mjs: a merged part keeps its text and takes the new total", [withTotal("## Part 2 of 3: two\nBody that says Part 2 of 3.", 5), withTotal("# #7 Part 1 of 2: x", 4)], ["## Part 2 of 5: two\nBody that says Part 2 of 3.", "# #7 Part 1 of 4: x"])
   same("lib/order.mjs: parseWaitAnswer reads the last Measured or Failed verdict line", [parseWaitAnswer("Notes\nMeasured: ok on run 1"), parseWaitAnswer("Measured: old\nFailed: step failed"), parseWaitAnswer("no prefix here"), parseWaitAnswer("Measured: smoke passed").outcome], [{ outcome: "measured", line: "Measured: ok on run 1" }, { outcome: "failed", reason: "step failed" }, { outcome: "failed", reason: "no prefix here" }, "failed"])
+  same("lib/order.mjs: an answer parser adds no fallback for a missing text, because resultText always gives a string", [parseWaitAnswer, parseReplanAnswer].map((parse) => { try { return parse(undefined) } catch (error) { return error.name } }), ["TypeError", "TypeError"])
   const waitOrder = renderOrder({ kind: "find", ticket: TICKET, place: PLACE, wait: { pullNumber: 11, hasOtherItems: false, runs: [{ repoSlug: "owner/api", workflow: "release.yml", runId: 42, conclusion: "success", headSha: "a".repeat(40), read: "read smoke" }] } })
   T("lib/order.mjs: a wait find order needs no part comment, names the run and stays read only", waitOrder.includes("`owner/api` workflow `release.yml` run `42`") && waitOrder.includes("This is a read-only order.") && waitOrder.includes('Your final message is the answer of "This order", with nothing after it.'))
 

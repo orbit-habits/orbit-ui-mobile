@@ -201,7 +201,6 @@ const WAIT_ITEM = /^wait:\s*(\S+)\s+([^:]+?):\s*(\S[\s\S]*)$/i
 const REPOSITORY_NAMES = { "orbit-ui-mobile": "ui", "orbit-api": "api", "orbit-landing-page": "landing" }
 const WORKFLOW_FILE = /^(?:\.github\/workflows\/)?([\w.-]+\.ya?ml)(?:\s|$)/i
 const MISSING_WORKFLOW = /\bHTTP 404\b|could not find any workflows named/i
-const FULL_SHA = /^[0-9a-f]{40}$/
 const MISSING_AFTER_RUN_MS = 15 * 60 * 1000
 const MISSING_AFTER_REQUEST_MS = 30 * 60 * 1000
 const TICKET_COMMENT_LIMIT = 65000
@@ -3375,19 +3374,19 @@ const workflowFileOf = async (env, repoKey, rawSpec) => {
   const file = WORKFLOW_FILE.exec(spec)?.[1]
   if (file) return file
   const raw = await readOnce(env, `workflows ${repoKey}`, () => env.gh(["api", `repos/${env.slugOf(repoKey)}/actions/workflows`]))
-  const workflows = (JSON.parse(raw)?.workflows ?? []).filter((entry) => typeof entry?.name === "string" && entry?.path?.startsWith(".github/workflows/")).sort((left, right) => right.name.length - left.name.length)
+  const workflows = JSON.parse(raw).workflows.filter((entry) => entry.path.startsWith(".github/workflows/")).sort((left, right) => right.name.length - left.name.length)
   const lower = spec.toLowerCase()
   const hit = workflows.find((entry) => { const name = entry.name.toLowerCase(); return lower === name || lower.startsWith(`${name} `) })
   return hit ? basename(hit.path) : spec
 }
 
 const runContainsMerge = async (env, ticket, last, repoKey, run) => {
-  const mergeSha = last.mergeCommit?.oid ?? null
-  if (!FULL_SHA.test(mergeSha ?? "") || repoKey !== ticket.repoKey || run.headSha === mergeSha) return true
-  if (!FULL_SHA.test(run.headSha ?? "")) return false
+  const mergeSha = last.mergeCommit.oid
+  if (repoKey !== ticket.repoKey || run.headSha === mergeSha) return true
   try {
     return await readOnce(env, `compare ${repoKey} ${mergeSha} ${run.headSha}`, () => isAncestor(repoKey, mergeSha, run.headSha, { run: env.gh, slugOf: env.slugOf }))
   } catch (error) {
+    // Without this branch, a 404 for the commit of one run reaches the missing workflow test of the caller and parks the ticket.
     if (/\bHTTP 404\b/.test(error.message)) return false
     throw error
   }
