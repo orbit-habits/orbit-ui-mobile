@@ -19,8 +19,8 @@
     "cancelled": "Moving {name} cancelled."
   },
   "meta": {
-    "title": "Orbit - Personal Habit Tracker",
-    "description": "Build better habits with AI-powered tracking and insights."
+    "title": "Orbit - Fell off your routine? Start again in one sentence",
+    "description": "Fell off your routine? Tell Orbit what you did, and it logs your habits. Nothing changes until you approve it."
   },
   "blockFrame": {
     "status": {
