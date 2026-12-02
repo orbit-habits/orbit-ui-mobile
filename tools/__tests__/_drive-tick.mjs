@@ -4918,6 +4918,62 @@ const replanCases = async () => {
   const spentOverCap = scenario({ tickets: [ticket(7, { comments: [replanLaunch(-90 * MINUTE), replanRecord(1, "chore/ticket-7-old")] })], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
   await spentOverCap.run()
   same("drive: an over-cap pull request after MAX_REPLANS parks the ticket and closes the pull request", [spentOverCap.launched.length, only(spentOverCap.calls, "closePull").map((entry) => entry.slice(1)), recordsOn(spentOverCap, "parked")[0]?.includes("size-over-cap:500")], [0, [["ui", 30]], true])
+
+  const noReplanOrClose = (scene) => [
+    scene.launched.length,
+    recordsOn(scene, "replan").length,
+    recordsOn(scene, "parked").length,
+    only(scene.calls, "closePull").length,
+    only(scene.calls, "deleteBranch").length,
+    only(scene.calls, "merge").length,
+  ]
+  const lockedOverCapTickets = [ticket(7, { comments: [replanLaunch(-90 * MINUTE), replanRecord(1, "chore/ticket-7-old")] })]
+  const lockedOverCap = scenario({ tickets: lockedOverCapTickets, pulls: { ui: [pull(30, { files: ["eslint-rules/x.cjs"], diffFiles: [diffFile("eslint-rules/x.cjs", 500)] })] } })
+  keepWrites(lockedOverCap, lockedOverCapTickets)
+  await lockedOverCap.run()
+  await lockedOverCap.run()
+  const wideningTickets = [ticket(7, { labels: ["repo:ui", "Bug", "design-system"], body: "Broken.\n\nClass: clip\n\n## Permanent fix\n\n- `apps/mobile/__tests__/components/ui/row-geometry.test.tsx`\n" })]
+  const wideningPulls = { ui: [pull(30, { files: ["eslint-rules/x.cjs"], diffFiles: [diffFile("eslint-rules/x.cjs", 500)] })], api: [], landing: [] }
+  const wideningOverCap = scenario({ tickets: wideningTickets, pulls: wideningPulls, judgeLock: { verdict: "name", paths: ["eslint-rules/x.cjs"], reason: "Rule.", source: "Body" } })
+  keepWrites(wideningOverCap, wideningTickets, wideningPulls)
+  await wideningOverCap.run()
+  same("drive: an over-cap pull request with an unsealed or widening locked path goes to needs:owner with no replan and no auto-close", [
+    lockedOverCapTickets[0].labels.includes(OWNER_LABEL),
+    needsOwnerComments(lockedOverCap.calls, 7).length,
+    wideningTickets[0].labels.includes(OWNER_LABEL),
+    ...noReplanOrClose(lockedOverCap),
+    ...noReplanOrClose(wideningOverCap),
+  ], [true, 1, true, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+
+  const forkLockedTickets = [ticket(7, { comments: [replanRecord(1, branch, "split")] })]
+  const forkLocked = scenario({ tickets: forkLockedTickets, pulls: { ui: [pull(30, { crossRepository: true, files: ["tools/drive.mjs"], diffFiles: [diffFile("tools/drive.mjs", 59000)] })] } })
+  keepWrites(forkLocked, forkLockedTickets)
+  await forkLocked.run()
+  const forkPlainTickets = [ticket(7, { labels: ["repo:ui", "Improvement", "gate"] })]
+  const forkPlain = scenario({ tickets: forkPlainTickets, pulls: { ui: [pull(30, { crossRepository: true, files: ["apps/web/a.ts"], diffFiles: [diffFile("apps/web/a.ts", 59000)] })] } })
+  keepWrites(forkPlain, forkPlainTickets)
+  await forkPlain.run()
+  await forkPlain.run()
+  same("drive: an over-cap fork pull request on locked or unlocked paths goes to needs:owner with no replan, no close-stuck and no branch deletion", [
+    forkLockedTickets[0].labels.includes(OWNER_LABEL),
+    forkPlainTickets[0].labels.includes(OWNER_LABEL),
+    only(forkLocked.calls, "reviewGatePull").length,
+    ...noReplanOrClose(forkLocked),
+    ...noReplanOrClose(forkPlain),
+  ], [true, true, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+
+  const pullOwnerOverCap = scenario({ tickets: [ticket(7, { comments: [replanLaunch(-90 * MINUTE), replanRecord(1, branch, "split")] })], pulls: { ui: [pull(30, { labels: [OWNER_LABEL], diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
+  await pullOwnerOverCap.run()
+  const ticketOwnerOverCap = scenario({ tickets: [ticket(7, { labels: ["repo:ui", "Improvement", OWNER_LABEL] })], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
+  await ticketOwnerOverCap.run()
+  const reportHeldOverCap = scenario({ tickets: [], pulls: { ui: [pull(30, { comments: [comment("needs-owner", "Wait on owner.", -10 * MINUTE)], diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
+  await reportHeldOverCap.run()
+  same("drive: an over-cap pull request waiting on needs:owner holds with no replan, no park and no auto-close", [
+    ...noReplanOrClose(pullOwnerOverCap),
+    ...noReplanOrClose(ticketOwnerOverCap),
+    ...noReplanOrClose(reportHeldOverCap),
+    only(reportHeldOverCap.calls, "editLabels").length,
+  ], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
 }
 
 /** The merge bar failures that the git diff settles: each reads the diff from git, and each that no worker order clears parks the ticket. */
