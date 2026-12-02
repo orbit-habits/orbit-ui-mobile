@@ -34,7 +34,8 @@ export const test = base.extend<{ layoutHydrationGuard: void }>({
     page.goto = async (url, options) => {
       const response = await navigate(url, options)
       if (options?.waitUntil !== 'commit' && options?.waitUntil !== 'domcontentloaded') {
-        await page.evaluate(waitForStreamedDocument)
+        // WHY: Without JavaScript the inline script that reveals a streamed segment never runs https://nextjs.org/docs/app/api-reference/file-conventions/loading
+        if (javaScriptEnabled !== false) await page.evaluate(waitForStreamedDocument)
         if (javaScriptEnabled && isLayoutAppDocument(page)) await waitForFullHydration(page)
       }
       return response
