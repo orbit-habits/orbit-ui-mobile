@@ -82,7 +82,8 @@ interface PoseInputs {
   readonly eyeOffset: { readonly x: number; readonly y: number }
   readonly candidate: boolean
   readonly running: boolean
-  readonly turn: number
+  readonly turnKey: OrbitMascotProps['turnKey']
+  readonly turnEnabled: boolean
   readonly reading: boolean
 }
 
@@ -95,9 +96,11 @@ function paintSmallFace(svg: SVGSVGElement, size: OrbitMascotSmallSize, time: nu
 }
 
 function useOrbitPose(svgRef: React.RefObject<SVGSVGElement | null>, inputs: PoseInputs) {
-  const { size, state, eyeOffset, candidate, running, turn, reading } = inputs
+  const { size, state, eyeOffset, candidate, running, turnKey, turnEnabled, reading } = inputs
   const time = useRef(0)
   const readTime = useRef(0)
+  const turn = useRef(0)
+  const seenTurn = useRef(turnKey)
   const paint = useRef(() => {})
 
   useLayoutEffect(() => {
@@ -108,8 +111,9 @@ function useOrbitPose(svgRef: React.RefObject<SVGSVGElement | null>, inputs: Pos
         paintSmallFace(svg, size, reading ? readTime.current : null)
         return
       }
-      const frame = orbitMascotDrawnFrame(candidate ? time.current : 0, mascotMotion, running, turn)
+      const frame = orbitMascotDrawnFrame(candidate ? time.current : 0, mascotMotion, running, turn.current)
       const centreY = ORBIT_MASCOT_FACES[state].blinkCentreY
+      svg.setAttribute('data-orbit-turn', turn.current > 0 ? 'turning' : 'rest')
       setParts(svg, 'ring-back', { d: frame.ringBack })
       setParts(svg, 'ring-front', { d: frame.ringFront })
       setParts(svg, 'outline-cutout', { d: orbitOutlineCutout(ORBIT_MASCOT_VIEW_BOX, frame.ringOutline) })
@@ -142,27 +146,27 @@ function useOrbitPose(svgRef: React.RefObject<SVGSVGElement | null>, inputs: Pos
       readTime.current = 0
     }
   }, [reading])
-}
 
-function useRingTurn(turnKey: string | number | undefined, enabled: boolean): number {
-  const [progress, setProgress] = useState(0)
-  const seen = useRef(turnKey)
   useEffect(() => {
-    if (seen.current === turnKey) return undefined
-    seen.current = turnKey
-    if (!enabled) return undefined
+    if (seenTurn.current === turnKey) return undefined
+    seenTurn.current = turnKey
+    if (!turnEnabled) return undefined
     let frame = 0
     let start: number | null = null
     const step = (now: number) => {
       start ??= now
       const next = orbitRingTurnProgress(now - start, mascotMotion.ringTurn)
-      setProgress(next >= 1 ? 0 : next)
+      turn.current = next >= 1 ? 0 : next
+      paint.current()
       if (now - start < mascotMotion.ringTurn) frame = requestAnimationFrame(step)
     }
     frame = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(frame)
-  }, [turnKey, enabled])
-  return progress
+    return () => {
+      cancelAnimationFrame(frame)
+      turn.current = 0
+      paint.current()
+    }
+  }, [turnKey, turnEnabled])
 }
 
 export function OrbitMascot({ size, state = 'parado', still = false, reading = false, color, live = 'single', lookAt = null, turnKey }: Readonly<OrbitMascotProps>) {
@@ -171,11 +175,10 @@ export function OrbitMascot({ size, state = 'parado', still = false, reading = f
   const small = isOrbitMascotSmallSize(size)
   const { candidate, running } = useOrbitLoopState(!small && !still, live, svgRef)
   const reducedMotion = useViewportMatch('(prefers-reduced-motion: reduce)')
-  const turn = useRingTurn(turnKey, !small && !still && !reducedMotion)
   const eyeOffset = orbitEyeOffset(lookAt, reducedMotion || still)
   const readMotionAllowed = useOrbitReadMotionAllowed()
   const read = small && reading && readMotionAllowed
-  useOrbitPose(svgRef, { size, state, eyeOffset, candidate, running, turn, reading: read })
+  useOrbitPose(svgRef, { size, state, eyeOffset, candidate, running, turnKey, turnEnabled: !small && !still && !reducedMotion, reading: read })
 
   return (
     <OrbitMascotDrawing
@@ -186,7 +189,6 @@ export function OrbitMascot({ size, state = 'parado', still = false, reading = f
       color={color}
       clipId={clipId}
       running={running || read}
-      turning={turn > 0}
       eyeOffset={eyeOffset}
     />
   )

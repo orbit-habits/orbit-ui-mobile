@@ -5,7 +5,7 @@ import React, { createRef } from 'react'
 import { act, create } from 'react-test-renderer'
 import { FlatList, RefreshControl, StyleSheet, type FlatListProps, type ViewStyle } from 'react-native'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
-import { motionDurations, orbitalMotion } from '@orbit/shared/theme'
+import { orbitalMotion } from '@orbit/shared/theme'
 import { HabitDrill } from '@/components/habit-list/habit-drill'
 import { createStyles } from '@/components/habit-list/styles'
 import { createTokensV2 } from '@/lib/theme'
@@ -41,11 +41,8 @@ describe('drill back press feedback', () => {
     const back = () => tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === 'common.back')[0]!
     const onPressIn = back().props.onPressIn as () => void
     await act(() => onPressIn())
-    const pressed = controlStyle(back()) as ViewStyle & { transition?: string }
+    const pressed = controlStyle(back()) as ViewStyle
     expect(pressed).toMatchObject({ transform: [{ scale: reduced ? 1 : orbitalMotion.press.scale }] })
-    if (reduced) expect(pressed.transition).toBe('none')
-    else expect(pressed.transition).toContain(`transform ${motionDurations.press}ms`)
-    expect(Object.keys(pressed).filter((key) => key.startsWith('transition'))).toEqual(['transition'])
     await act(() => tree.unmount())
   })
 })

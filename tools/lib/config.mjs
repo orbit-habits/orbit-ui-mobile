@@ -58,7 +58,7 @@ const primaryRoot = (directory) => {
   return dirname(result.stdout.trim())
 }
 
-/** Reads only the keys the driver needs; every other key of the file is ignored. */
+/** Reads only the keys the driver needs; every other key of the file is ignored. `launchTicket` is the number of the store-launch ticket, or null. */
 export const readDriveConfig = ({ directory = dirname(fileURLToPath(import.meta.url)) } = {}) => {
   const root = primaryRoot(directory)
   const path = resolve(root, ".claude", "orchestrator.json")
@@ -68,7 +68,7 @@ export const readDriveConfig = ({ directory = dirname(fileURLToPath(import.meta.
   } catch (error) {
     throw new Error(`.claude/orchestrator.json could not be read at ${path}: ${error.message}`)
   }
-  const { tickets, repos } = isRecord(config) ? config : {}
+  const { tickets, repos, launchTicket = null } = isRecord(config) ? config : {}
   if (!isRecord(tickets)) throw new Error(".claude/orchestrator.json must declare a tickets object")
   if (!/^[^/\s]+\/[^/\s]+$/.test(requireText(tickets.repository, "tickets.repository"))) {
     throw new Error(".claude/orchestrator.json tickets.repository must be an owner/repository slug")
@@ -77,7 +77,8 @@ export const readDriveConfig = ({ directory = dirname(fileURLToPath(import.meta.
   if (!Number.isInteger(tickets.projectNumber) || tickets.projectNumber <= 0) throw new Error(".claude/orchestrator.json tickets.projectNumber must be a positive integer")
   if (!isRecord(tickets.statusOptions)) throw new Error(".claude/orchestrator.json tickets.statusOptions must be an object")
   for (const status of REQUIRED_STATUSES) requireText(tickets.statusOptions[status], `tickets.statusOptions.${status}`)
+  if (launchTicket !== null && !(Number.isInteger(launchTicket) && launchTicket > 0)) throw new Error(".claude/orchestrator.json launchTicket must be a positive integer")
   if (!isRecord(repos)) throw new Error(".claude/orchestrator.json must declare a repos object")
   const resolved = Object.fromEntries(REPOSITORY_KEYS.map((key) => [key, resolve(root, requireText(repos[key], `repos.${key}`))]))
-  return { tickets, repos: resolved }
+  return { tickets, repos: resolved, launchTicket }
 }

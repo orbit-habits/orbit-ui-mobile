@@ -8,7 +8,7 @@ import { useShellScrollerClearance } from '@/components/shell/shell-scroller-cle
 import { FlowLookProvider, useFlowLookState } from '@/components/ui/flow-look'
 import { IconButton } from '@/components/ui/icon-button'
 import { RefreshCw } from '@/components/ui/icons'
-import { OptionCard } from '@/components/ui/option-card'
+import { OptionCard, useOptionGridStyle } from '@/components/ui/option-card'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { Button } from '@/components/ui/pill-button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -67,6 +67,7 @@ export function GuidedWrappedCover({ tokens, period, onSelectPeriod, state, onSt
   const { t } = useTranslation()
   const { width } = useWindowDimensions()
   const wide = width >= WIDE_WIDTH
+  const optionGrid = useOptionGridStyle()
   const insets = useSafeAreaInsets()
   const clearance = useShellScrollerClearance()
   const reducedMotion = usePrefersReducedMotion()
@@ -101,7 +102,7 @@ export function GuidedWrappedCover({ tokens, period, onSelectPeriod, state, onSt
             </Animated.View>
             <View style={styles.questionGroup}>
               <Text accessibilityRole="header" textBreakStrategy="balanced" style={[styles.question, { color: tokens.fg1 }]}>{question}</Text>
-              <View role="group" accessibilityLabel={question} style={styles.options}>
+              <View role="group" accessibilityLabel={question} style={optionGrid}>
                 {RECAP_SHARE_PERIODS.map((value) => (
                   <OptionCard key={value} label={t(`wrapped.periods.${value}`)} selected={period === value} onSelect={() => onSelectPeriod(value)} />
                 ))}
@@ -129,7 +130,6 @@ const styles = StyleSheet.create({
   line: { maxWidth: 360, fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 22.4, textAlign: 'center' },
   questionGroup: { width: '100%', gap: SPACING.s12 },
   question: { fontFamily: 'Geist_500Medium', fontSize: 17, lineHeight: 24, textAlign: 'center' },
-  options: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: SPACING.s12 },
   status: { position: 'absolute', width: 1, height: 1, opacity: 0 },
   primaryCompact: { paddingHorizontal: SPACING.s16, paddingBottom: SPACING.s16, paddingTop: SPACING.s8 },
   primaryWide: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center', paddingTop: SPACING.s24 },

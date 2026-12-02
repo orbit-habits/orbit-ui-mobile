@@ -6,6 +6,7 @@ The reviewer reads this file: Pullfrog and the local review. Workers do not load
 
 - How review uses this file
 - Code
+- Performance
 - Tests
 - Tests that lie
 - Smells
@@ -25,6 +26,10 @@ The reviewer reads this file: Pullfrog and the local review. Workers do not load
 - CODE-2 Put cross-app code in `packages/shared` and cross-component code in `apps/<platform>/components/`. Extract on the third real use.
 - CODE-3 Web: Wrap shadcn-style primitives in `components/ui/*` and restyle them to the tokens. Never use one in its default state.
 - CODE-4 Desktop: Keep the Rust entry point minimal. Do not add native commands or plugins without their carrying ticket and origin-scoped capabilities.
+
+## Performance
+
+- PERF-1 Continuous motion runs outside React: CSS, the Web Animations API or ref writes on web, Reanimated shared values on mobile. A running animation causes 0 React renders per frame. Check: `local/no-state-in-animation-frame`.
 
 ## Tests
 

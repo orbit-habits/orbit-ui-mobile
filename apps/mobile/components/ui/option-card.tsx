@@ -1,42 +1,62 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { PROPOSED_RADIUS } from '@orbit/shared/contracts/blocks'
 import type { OptionCardProps } from '@orbit/shared/contracts/flow'
 import { createOptionReasons, type ReportOptionReason } from '@orbit/shared/hooks'
-import { SMALL_PILL_VISIBLE_MIN } from '@orbit/shared/theme'
+import { SMALL_PILL_VISIBLE_MIN, WIDE_DESKTOP_BREAKPOINT } from '@orbit/shared/theme'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { SkeletonFace } from '@/components/ui/skeleton'
 import { useFlowLook } from '@/components/ui/flow-look'
+import { Text as FitText } from '@/components/ui/text'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 
 const OptionReasonContext = createContext<ReportOptionReason | null>(null)
 const { useReportedReason, useOptionReasons } = createOptionReasons({ useCallback, useEffect, useId, useState })
 
-/** The grid of the quick options of one question. A disabled option reports its reason here, and the group shows each different reason once, centred, 8 under the grid. */
+function useWideOptionGrid() {
+  return useWindowDimensions().width >= WIDE_DESKTOP_BREAKPOINT
+}
+
+/** The style of every grid that holds quick options: one full-width column below 1024, and a 2 column grid at 1024 and above. */
+export function useOptionGridStyle() {
+  return useWideOptionGrid() ? styles.gridWide : styles.gridColumn
+}
+
+/** The quick options of one question: one full-width column below 1024, and a 2 column grid at 1024 and above. A disabled option reports its reason here, and the group shows each different reason once, centred, 8 under the grid. */
 export function OptionGroup({ children }: Readonly<{ children: ReactNode }>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const { report, shown } = useOptionReasons()
+  const gridStyle = useOptionGridStyle()
   return (
     <View testID="option-group" style={styles.group}>
       <OptionReasonContext value={report}>
-        <View style={optionGridStyle}>{children}</View>
+        <View style={gridStyle}>{children}</View>
       </OptionReasonContext>
       {shown.map((reason) => <Text key={reason} testID="option-group-reason" style={[styles.reason, { color: tokens.fg3 }]}>{reason}</Text>)}
     </View>
   )
 }
 
-/** A quick option. A press answers. Selection takes the `--primary` ring and focus takes the `--fg-1` ring. A wide option holds one line and ends a long label with an ellipsis; its accessible name keeps the full label. An option that waits for its own request keeps its label over the skeleton face. */
-export function OptionCard({ label, selected = false, disabled = false, disabledReason, loading = false, wide = false, onSelect, onHighlight }: Readonly<OptionCardProps>) {
+function OptionCardLabel({ label, wide, personal, proposed, fg1, fg3 }: Readonly<{ label: string; wide: boolean; personal: boolean; proposed: boolean; fg1: string; fg3: string }>) {
+  const lines = wide ? 1 : 2
+  if (personal) return <FitText role="row" fit="user" lines={lines} align="center" tone={proposed ? 'fg3' : 'fg1'}>{label}</FitText>
+  return <Text style={[styles.label, { color: proposed ? fg3 : fg1 }]} numberOfLines={lines} ellipsizeMode="tail">{label}</Text>
+}
+
+/** A quick option. A press answers. Selection takes the `--primary` ring and focus takes the `--fg-1` ring. A proposed option is Orbit's guess: it keeps its size and draws the dashed outline inside its own card, with the label in `--fg-3`. A personal option renders its label through `Text fit="user"` and ends in a tail ellipsis after two lines, or after one line when `wide` is set; its accessible name keeps the full label. An option that waits for its own request keeps its label over the skeleton face. */
+export function OptionCard({ label, selected = false, disabled = false, disabledReason, loading = false, wide = false, personal = false, proposed, onSelect, onHighlight }: Readonly<OptionCardProps>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const control = useRef<View>(null)
   const { lookAtControl, lookAway, wide: flowWide } = useFlowLook()
+  const wideGrid = useWideOptionGrid()
   const reason = disabled && disabledReason ? disabledReason : null
   const inGroup = useReportedReason(useContext(OptionReasonContext), reason)
   return (
-    <View style={[styles.wrapper, wide ? styles.wide : null]}>
+    <View style={[styles.wrapper, wideGrid && !wide ? styles.wrapperWide : null]}>
+      {proposed ? <Text accessible accessibilityLabel={proposed.label} style={styles.proposedLabel} testID="option-card-proposed-label">{proposed.label}</Text> : null}
       <MotionPressable
         ref={control}
         focusInset
@@ -52,23 +72,31 @@ export function OptionCard({ label, selected = false, disabled = false, disabled
         style={({ pressed }) => [styles.card, flowWide ? styles.cardCompact : null, { backgroundColor: pressed ? tokens.bgHover : tokens.bgCard }, disabled && !loading ? styles.disabled : null]}
       >
         {loading ? <SkeletonFace tokens={tokens} /> : null}
-        <Text style={[styles.label, { color: tokens.fg1 }]} numberOfLines={wide ? 1 : 2} ellipsizeMode="tail">{label}</Text>
+        {proposed ? <View
+          pointerEvents="none"
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          testID="option-card-proposed-outline"
+          style={[styles.proposedOutline, { borderColor: tokens.hairlineStrong }]}
+        /> : null}
+        <OptionCardLabel label={label} wide={wide} personal={personal} proposed={Boolean(proposed)} fg1={tokens.fg1} fg3={tokens.fg3} />
       </MotionPressable>
       {reason && !inGroup ? <Text style={[styles.reason, { color: tokens.fg3 }]}>{reason}</Text> : null}
     </View>
   )
 }
 
-/** The two-column grid that holds the quick options of one question. */
-export const optionGridStyle = StyleSheet.create({ grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 } }).grid
-
 const styles = StyleSheet.create({
   group: { width: '100%', gap: 8 },
-  wrapper: { width: '48%', gap: 4, minWidth: 0 },
-  wide: { width: '100%' },
+  gridColumn: { width: '100%', flexDirection: 'column', gap: 12 },
+  gridWide: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
+  wrapper: { width: '100%', gap: 4, minWidth: 0 },
+  wrapperWide: { width: '48%' },
   card: { minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 20, overflow: 'hidden', paddingHorizontal: 16, paddingVertical: 12 },
   cardCompact: { minHeight: SMALL_PILL_VISIBLE_MIN, paddingVertical: 8 },
   disabled: { opacity: 0.5 },
   label: { fontFamily: 'Geist_400Regular', fontSize: 17, lineHeight: 24, textAlign: 'center' },
+  proposedLabel: { position: 'absolute', width: 1, height: 1, overflow: 'hidden' },
+  proposedOutline: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: PROPOSED_RADIUS.block, borderStyle: 'dashed', borderWidth: 1 },
   reason: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16, textAlign: 'center' },
 })

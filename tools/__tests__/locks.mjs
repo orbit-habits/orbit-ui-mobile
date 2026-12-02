@@ -1,13 +1,14 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { join, posix } from "node:path"
 
-import { balancedSlice, importGraph, isLockedJsonName, jsonLockChanged, lockSetsOf, lockedPathsOf, parseJsonc, withoutComments } from "../lib/locks.mjs"
+import { balancedSlice, importGraph, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf, lockedPathsOf, parseJsonc, withoutComments } from "../lib/locks.mjs"
 import { REPO_ROOT, T, same } from "./_harness.mjs"
 
 const N = "lib/locks.mjs"
 const filesOf = (table) => async (path) => table[path] ?? null
 
 const pathCases = () => {
+  same(`${N}: each locked path has one kind`, ["eslint-rules/x.cjs", "tools/lint-changed.mjs", "tools/lib/locks.mjs", ".github/workflows/test.yml", ".github/scripts/changed-paths.sh", "apps/web/eslint.config.mjs", "apps/web/package.json", "apps/mobile/tsconfig.base.json", "apps/mobile/__tests__/components/ui/row-geometry.test.tsx", "apps/mobile/__tests__/support/profile-row-geometry.ts", "apps/web/e2e/layout/text-overflow-geometry.ts"].map(lockKindOf), ["rule", "lint", "lint", "ci", "ci", "config", "config", "config", "check", "check", "check"])
   same(`${N}: a rule file is a design-system path`, lockedPathsOf(["eslint-rules/x.cjs"]), { "design-system": ["eslint-rules/x.cjs"] })
   same(`${N}: an eslint config of any workspace is a design-system path`, lockedPathsOf(["apps/web/eslint.config.mjs", "eslint.config.js"]), { "design-system": ["apps/web/eslint.config.mjs", "eslint.config.js"] })
   same(`${N}: a rename of test.yml to tests.yml lists both paths and locks the old one`, lockedPathsOf([".github/workflows/test.yml", ".github/workflows/tests.yml"]), { "design-system": [".github/workflows/test.yml"] })

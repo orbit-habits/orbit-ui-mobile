@@ -26,6 +26,8 @@ import {
   lintCheckOf,
   closesTicket,
   OWNER_BAR_FAILURES,
+  BODY_KEYWORD_FAILURE,
+  closingLines,
   needsWholeDiff,
   pullfrogRuns,
   runsNaming,
@@ -46,8 +48,8 @@ import {
 } from "../lib/github.mjs"
 import { ORDER_KINDS, partOf, renderBrief, renderOrder, renderResumeOrder } from "../lib/order.mjs"
 import { parityExemptTerms } from "../lib/parity-scope.mjs"
-import { NOTICE_MODEL, REWRITE_PROMPT, rewriteArguments, toPortuguese } from "../lib/notice-text.mjs"
-import { sendTelegram } from "../lib/telegram.mjs"
+import { NOTICE_MODEL, QUESTION_PROMPT, REWRITE_PROMPT, questionArguments, rewriteArguments, toPortuguese } from "../lib/notice-text.mjs"
+import { QUESTIONS_ROUTINE, answerOf, closeEntry, firstWords, noticeEntry, parseQuestion, parseQuestionsLog, questionEntry, questionId, questionsRunSummary, recordSeams, reportOf, toQuestion, withOwnerDecision } from "../lib/hq-record.mjs"
 import {
   finalResult,
   isUsageLimitMessage,
@@ -181,6 +183,9 @@ const configCases = () => {
   same("lib/config.mjs: the ticket keys come from the file", read.tickets.repository, TICKET_REPOSITORY)
   same("lib/config.mjs: each repository resolves from the primary root", read.repos, { ui: join(primary, base.repos.ui), api: join(primary, base.repos.api), landing: join(primary, base.repos.landing) })
   T("lib/config.mjs: every other key of the file is ignored", !("relay" in read) && !("anythingElse" in read))
+  same("lib/config.mjs: a file with no launchTicket reads null", read.launchTicket, null)
+  same("lib/config.mjs: the launchTicket of the file is read as a number", readDriveConfig({ directory: stageConfig("launch", { ...minimal, launchTicket: 2220 }) }).launchTicket, 2220)
+  same("lib/config.mjs: the shipped file names the store-launch ticket", Number.isInteger(base.launchTicket) && base.launchTicket > 0, true)
   const worktree = join(root, "drive-config", "linked")
   git(primary, ["-c", "user.name=Gate", "-c", "user.email=gate@orbit.test", "commit", "-q", "--allow-empty", "-m", "base"])
   git(primary, ["worktree", "add", "-q", "--detach", worktree])
@@ -203,6 +208,7 @@ const configRefusals = async () => {
   T("lib/config.mjs: a missing Done option is refused", /statusOptions\.Done/.test(await refuse("done", (config) => { delete config.tickets.statusOptions.Done })))
   T("lib/config.mjs: a project number that is not an integer is refused", /projectNumber/.test(await refuse("number", (config) => { config.tickets.projectNumber = "2" })))
   T("lib/config.mjs: a missing repository path is refused", /repos\.landing/.test(await refuse("repo", (config) => { delete config.repos.landing })))
+  T("lib/config.mjs: a launchTicket that is not a positive integer is refused", /launchTicket/.test(await refuse("launch-ticket", (config) => { config.launchTicket = "2220" })))
 }
 
 const githubUnit = async () => {
@@ -443,11 +449,13 @@ const mergeBarCases = (approved) => {
   }
   const tracks = "Tracks thomasluizon/orbit-tickets#2066"
   same("lib/github.mjs: a commit message with Closes: thomasluizon/orbit-tickets#1 fails the bar", barOf({ commitMessages: ["feat: a change", "Closes: thomasluizon/orbit-tickets#1"] }), ["closing-keyword"])
-  same("lib/github.mjs: a body with a closing line fails the bar", barOf({ body: `${tracks}\n\nFixes thomasluizon/orbit-tickets#2066` }), ["closing-keyword"])
+  same("lib/github.mjs: a body with a closing line fails the bar on the body failure only", barOf({ body: `${tracks}\n\nFixes thomasluizon/orbit-tickets#2066` }), ["closing-keyword-body"])
+  same("lib/github.mjs: a body and a commit message with a closing line fail the bar on both", barOf({ body: `${tracks}\n\nFixes thomasluizon/orbit-tickets#2066`, commitMessages: ["Fixes thomasluizon/orbit-tickets#2066"] }), ["closing-keyword", "closing-keyword-body"])
+  same("lib/github.mjs: closingLines returns each closing match and none for a Tracks line", [closingLines("Closes thomasluizon/orbit-tickets#1 and fixed: https://github.com/thomasluizon/orbit-tickets/issues/2", "thomasluizon/orbit-tickets"), closingLines(tracks, "thomasluizon/orbit-tickets"), closingLines(null, "thomasluizon/orbit-tickets")], [["Closes thomasluizon/orbit-tickets#1", "fixed: https://github.com/thomasluizon/orbit-tickets/issues/2"], [], []])
   same("lib/github.mjs: a commit message with fixed context and a Tracks line passes the bar", barOf({ commitMessages: [`cut fixed context. ${tracks}`], body: tracks }), [])
   same("lib/github.mjs: a closing line of the 101st commit message fails the bar", barOf({ commitMessages: [...Array.from({ length: 100 }, () => "chore: step"), "Resolves thomasluizon/orbit-tickets#5"] }), ["closing-keyword"])
   same("lib/github.mjs: a lint failure and a closing line are both listed", lintBar({ ...lintable(["apps/web/a.ts"]), checks: lintOf("SKIPPED"), commitMessages: ["Closes thomasluizon/orbit-tickets#1"] }), ["lint-missing", "closing-keyword"])
-  same("lib/github.mjs: the failures that no worker order clears are the three that the diff settles", [...OWNER_BAR_FAILURES].sort(), ["closing-keyword", "diff-unknown", "lint-missing"])
+  same("lib/github.mjs: the failures that no worker order clears are the three that the diff settles, and the body keyword is outside them", [[...OWNER_BAR_FAILURES].sort(), OWNER_BAR_FAILURES.has(BODY_KEYWORD_FAILURE)], [["closing-keyword", "diff-unknown", "lint-missing"], false])
   same("lib/github.mjs: every failed condition is listed, not only the first", barOf({ draft: true, mergeState: "DIRTY" }), ["draft", "merge-state:DIRTY"])
 
   const dependabot = { author: "dependabot", tracks: null }
@@ -1151,7 +1159,7 @@ const FAILURE = { checks: [{ name: "Unit Tests", failedSteps: ["Run Domain Tests
 const order = (kind, extra = {}) => renderOrder({ kind, ticket: TICKET, partComments: PART_COMMENTS, place: PLACE, ...extra })
 
 const orderCases = async () => {
-  same("lib/order.mjs: the order kinds are the seven of the spec", ORDER_KINDS, ["build", "build part", "fix", "ci-fix", "merge-forward", "find", "replan"])
+  same("lib/order.mjs: the order kinds are the eight of the spec", ORDER_KINDS, ["build", "build part", "fix", "ci-fix", "body-fix", "merge-forward", "find", "replan"])
   same("lib/order.mjs: a part comment is read with or without its heading marks", [PART_COMMENTS[0], PART_COMMENTS[1], PART_COMMENTS[3]].map(partOf), [{ number: 1, total: 3 }, { number: 2, total: 3 }, null])
   same("lib/order.mjs: a line that only starts like a part is no part", ["Parts of speech", "Part 1 of", "Part 5 is complete", "See Part 1 of 3"].map((body) => partOf({ body })), [null, null, null, null])
   same("lib/order.mjs: two digits and a colon after the total still read as a part", partOf({ body: "Part 12 of 14: a" }), { number: 12, total: 14 })
@@ -1221,6 +1229,9 @@ const orderCases = async () => {
   const ciFix = order("ci-fix", { pull: PULL, failure: FAILURE })
   T("lib/order.mjs: a ci-fix order names each failed check, its failed steps and the last 60 log lines", ciFix.includes("### Unit Tests (failed steps: Run Domain Tests)") && ciFix.includes("### Lint\n") && ciFix.includes("log line 79") && ciFix.includes("log line 20") && !ciFix.includes("log line 19\n"))
   T("lib/order.mjs: a fix order and a ci-fix order never tell the worker to merge origin/main", [fix, ciFix].every((text) => /Do not merge `origin\/main`\. Push once/.test(text) && !/(^|[.] )Merge `origin\/main`/.test(text)))
+  const bodyFix = order("body-fix", { pull: PULL, failure: { lines: ["Closes owner/tickets#9"] } })
+  T("lib/order.mjs: a body-fix order quotes each closing line, edits the body and asks for no commit and no push", bodyFix.includes("- `Closes owner/tickets#9`") && /gh pr edit --body-file/.test(bodyFix) && /needs no commit and no push/.test(bodyFix) && /Change only the body of the open pull request\. Push no commit/.test(bodyFix) && !/Push once/.test(bodyFix) && !bodyFix.includes("Add a test that fails without the fix"))
+  T("lib/order.mjs: a resumed body-fix order holds its own work and its own delivery rule", /Change each line above/.test(renderResumeOrder({ kind: "body-fix", pull: PULL, failure: { lines: ["Closes owner/tickets#9"] } })) && renderResumeOrder({ kind: "body-fix", pull: PULL, failure: { lines: ["Closes owner/tickets#9"] } }).includes("push no commit"))
   const forward = order("merge-forward", { pull: PULL, failure: FAILURE })
   T("lib/order.mjs: a merge-forward order names the conflicts and asks for one push", forward.includes("in: a.ts, b.ts") && /Merge `origin\/main` into the branch/.test(forward) && /Push once/.test(forward))
   T("lib/order.mjs: a merge-forward order without a conflict list still reads", /conflicts with `origin\/main`\. Merge/.test(order("merge-forward", { pull: PULL, failure: null })))
@@ -1257,13 +1268,14 @@ const orderCases = async () => {
     ["a part order whose part has no comment", () => order("build part", { partNumber: 7 }), /no comment for part 7/],
     ["a fix order with no blocking class", () => order("fix", { pull: PULL, review: { blocking: [] } }), /needs its pull request/],
     ["a ci-fix order with no failed check", () => order("ci-fix", { pull: PULL, failure: { checks: [] } }), /needs its pull request/],
+    ["a body-fix order with no closing line", () => order("body-fix", { pull: PULL, failure: { lines: [] } }), /needs its pull request/],
     ["a merge-forward order with no pull request", () => order("merge-forward"), /needs its pull request/],
   ]) T(`lib/order.mjs: ${label} is refused`, message.test(await thrown(call)))
   T("lib/order.mjs: a brief over the limit is refused", /over the 6000 byte limit/.test(await thrown(() => renderBrief({ kind: "build", place: { ...PLACE, repoPath: "x".repeat(7000) }, ticket: TICKET }))))
 }
 
 const selfSufficiencyCases = () => {
-  const files = ["drive.mjs", "__tests__/_drive-tick.mjs", "lib/driver-pin.mjs", "lib/driver-health.mjs", "lib/telegram.mjs", "lib/notice-text.mjs", "lib/worker.mjs", "lib/worker-gh-hook.mjs", "lib/codex-runner.mjs", "__tests__/codex-runner.mjs", "lib/order.mjs", "lib/github.mjs", "lib/config.mjs", "__tests__/drive.mjs", "__fixtures__/drive-github.json", "__fixtures__/drive-worker.json"]
+  const files = ["drive.mjs", "__tests__/_drive-tick.mjs", "lib/driver-pin.mjs", "lib/driver-health.mjs", "lib/driver-review.mjs", "__tests__/driver-review.mjs", "lib/hq-record.mjs", "lib/notice-text.mjs", "lib/worker.mjs", "lib/worker-gh-hook.mjs", "lib/codex-runner.mjs", "__tests__/codex-runner.mjs", "lib/order.mjs", "lib/github.mjs", "lib/config.mjs", "__tests__/drive.mjs", "__fixtures__/drive-github.json", "__fixtures__/drive-worker.json"]
   for (const file of files) {
     const path = toolPath(file)
     const found = readFileSync(path, "utf8").split("\n").map((line, index) => [index + 1, line]).filter(([, line]) => BANNED_TEXT.test(line))
@@ -1307,12 +1319,13 @@ const skillMarkerCases = () => {
   const autoRun = (ticketSkill.split("\n## --auto\n")[1] ?? "").split("\n## --auto --parked\n")[0]
   T("skills/ticket: the best way comes from /g-best-implementation, with no copy of its method steps and no run of its section 10", ticketSkill.includes("Run `/g-best-implementation` in its default mode") && ticketSkill.includes("Never run its section 10") && !ticketSkill.includes("Write 3 to 5 candidates") && !ticketSkill.includes("Use web research subagents"))
   T("skills/ticket: the --auto run uses only the researcher agent, at most 3 calls, and the parked run starts no agent", autoRun.includes("`researcher` agent only") && autoRun.includes("at most 3 calls") && (ticketSkill.split("\n## --auto --parked\n")[1] ?? "").includes("start no agent"))
+  T("skills/ticket: the launch label goes only with --stops-use, for a ticket that stops a person from using the app", ticketSkill.includes("`--label launch --stops-use` only when the ticket stops a person from using the app"))
   T("skills/ticket: a missing g-best-implementation ends the run with one line and files nothing", ticketSkill.includes("If the skill `g-best-implementation` is not available, end with one line that names it, and file nothing."))
   T("skills/questions: the decision of how to build runs /g-best-implementation", skillText("questions").includes("run `/g-best-implementation` in its default mode"))
   const questionsStep = skillText("questions").split("\n").find((line) => line.startsWith("1. **Is it already answered?**")) ?? ""
   T("skills/questions: the own-searches-only limit names the driver --auto run, and the manual run keeps the subagent tool", questionsStep.includes("In the driver's `--auto` run, which has no subagent tool, use its own searches only.") && !questionsStep.includes("This run has no subagent tool"), questionsStep)
   const parkedRun = skillText("ticket").split("\n## --auto --parked\n")[1] ?? ""
-  T("skills/ticket: the --auto --parked section writes an owner step with the needs-owner marker that the driver reads, and names the owner list of /questions", parkedRun.includes("<!-- orbit-drive:needs-owner -->") && parkedRun.includes(".claude/skills/questions/SKILL.md"), "the section is missing or incomplete")
+  T("skills/ticket: the --auto --parked section writes an owner step with the needs-owner marker that the driver reads, and names the owner list of the vault file", parkedRun.includes("<!-- orbit-drive:needs-owner -->") && parkedRun.includes("factory/owner-steps.json"), "the section is missing or incomplete")
   T("skills/ticket: the --auto --parked section removes parked from pull requests and tickets as its last step", /8\. Remove `parked` last.*gh pr edit .*--remove-label parked.*gh issue edit .*--remove-label parked/.test(parkedRun), parkedRun)
   const progress = skillText("progress")
   // A part is a comment of its ticket, and `partNumber` is the number in its first line, never an issue number.
@@ -1320,15 +1333,48 @@ const skillMarkerCases = () => {
   T("skills/progress: the next ticket in line comes from the next ticket line of the dry run", progress.includes("`next ticket `") && progress.includes("`next ticket none`") && !progress.includes("action is `admit`"), "the skill reads another line")
 }
 
-const telegramUnit = async () => {
-  const requests = []
-  const keychain = async (item) => ({ "telegram-bot-token": "123456:bot-secret", "telegram-chat-id": "4242" })[item] ?? null
-  const answering = (status, body) => async (url, init) => { requests.push({ url, init }); return { status, json: async () => body } }
-  same("lib/telegram.mjs: an ok answer is a sent message", await sendTelegram("a".repeat(5000), { keychain, fetch: answering(200, { ok: true, result: {} }) }), { status: "sent" })
-  same("lib/telegram.mjs: one JSON POST holds the chat id and a text cut to the limit", [requests.length, requests[0].init.method, requests[0].init.headers["content-type"], JSON.parse(requests[0].init.body).chat_id, JSON.parse(requests[0].init.body).text.length], [1, "POST", "application/json", "4242", 4096])
-  same("lib/telegram.mjs: a refusal gives the status and the description", await sendTelegram("text", { keychain, fetch: answering(400, { ok: false, description: "Bad Request: chat not found" }) }), { status: "failed", reason: "HTTP 400: Bad Request: chat not found" })
-  same("lib/telegram.mjs: an answer that is no JSON is a failure", await sendTelegram("text", { keychain, fetch: async () => ({ status: 502, json: async () => { throw new SyntaxError("no JSON") } }) }), { status: "failed", reason: "HTTP 502: no description" })
-  same("lib/telegram.mjs: a missing Keychain item makes no request and names the item", [await sendTelegram("text", { keychain: async () => null, fetch: answering(200, { ok: true }) }), requests.length], [{ status: "unset", missing: "telegram-bot-token" }, 2])
+const hqRecordUnit = async () => {
+  const GOOD = "Preço do plano\n🎯 Decidir se o preço sobe.\n💡 Manter o preço atual.\n⚠️ Sim: o preço sobe no próximo ciclo."
+  same("lib/hq-record.mjs: a good answer gives the title and the 3 emoji lines", parseQuestion(GOOD), { title: "Preço do plano", lines: ["🎯 Decidir se o preço sobe.", "💡 Manter o preço atual.", "⚠️ Sim: o preço sobe no próximo ciclo."] })
+  same("lib/hq-record.mjs: a title with the label Título: reads the same", parseQuestion(`Título: ${GOOD}`)?.title, "Preço do plano")
+  same("lib/hq-record.mjs: a warning mark without its variation selector still reads", parseQuestion(GOOD.replace("⚠️", "⚠"))?.lines[2], "⚠️ Sim: o preço sobe no próximo ciclo.")
+  const bad = { "a missing title": GOOD.replace("Preço do plano\n", ""), "a 9 word title": GOOD.replace("Preço do plano", "um dois três quatro cinco seis sete oito nove"), "a 13 word line": GOOD.replace("Manter o preço atual.", "um dois três quatro cinco seis sete oito nove dez onze doze treze"), "an extra line": `${GOOD}\n🎯 outra`, "a missing line": GOOD.split("\n").slice(0, 3).join("\n"), "an empty line": GOOD.replace("Manter o preço atual.", ""), "lines in another order": "Preço\n💡 a\n🎯 b\n⚠️ c", "no text": null }
+  for (const [label, answer] of Object.entries(bad)) same(`lib/hq-record.mjs: ${label} gives null`, parseQuestion(answer), null)
+  const frame = { title: "Frame", lines: ["🎯 a", "📌 b", "⚠️ c"] }
+  same("lib/hq-record.mjs: the frame goes out for a missing rewrite, a throw and a bad answer", [await toQuestion("x", { frame }), await toQuestion("x", { rewrite: async () => { throw new Error("exit 1") }, frame }), await toQuestion("x", { rewrite: async () => "no", frame })], [frame, frame, frame])
+  same("lib/hq-record.mjs: a good answer replaces the frame", (await toQuestion("x", { rewrite: async () => GOOD, frame })).title, "Preço do plano")
+  same("lib/hq-record.mjs: firstWords keeps the first words on one line", [firstWords("a  b\nc d", 3), firstWords(null, 3)], ["a b c", ""])
+  same("lib/hq-record.mjs: the id of a question holds the ticket and a hash of the key and the time, and a later report of the same key is a new id", [/^t8-[0-9a-f]{10}$/.test(questionId(8, "k", "t1")), questionId(8, "k", "t1") === questionId(8, "k", "t1"), questionId(8, "k", "t1") === questionId(8, "j", "t1"), questionId(8, "k", "t1") === questionId(8, "k", "t2")], [true, true, false, false])
+  T("lib/hq-record.mjs: the id fits the id rule of decide.mjs and of Ecliptic", /^[A-Za-z0-9_-]{1,64}$/.test(questionId(12345, "needs-owner ticket#8 a long reason", "2026-11-30T20:00:00.000Z")))
+  same("lib/hq-record.mjs: a short notice is a notice line of the thread orbit, with its first line as the title", noticeEntry("⏸️ O Orbit pausou.\nMotivo: limite.\nhttps://x.test/1"), { kind: "notice", who: "machine", via: "machine", thread: "orbit", profile: "orbit", title: "⏸️ O Orbit pausou.", text: "Motivo: limite.\nhttps://x.test/1" })
+  same("lib/hq-record.mjs: a first line of more than 8 words is cut with an ellipsis in the title and whole in the text", [noticeEntry("um dois três quatro cinco seis sete oito nove\ndez").title, noticeEntry("um dois três quatro cinco seis sete oito nove\ndez").text], ["um dois três quatro cinco seis sete oito…", "um dois três quatro cinco seis sete oito nove\ndez"])
+  same("lib/hq-record.mjs: a one line notice has no text", "text" in noticeEntry("✅ Feito."), false)
+  same("lib/hq-record.mjs: a request line holds the id, the 3 lines in the context and the buttons", questionEntry({ id: "t8-a", title: "T", lines: ["🎯 a", "💡 b", "⚠️ c"], text: "full", options: [{ label: "Feito", decision: "done" }] }), { kind: "request", who: "machine", via: "machine", thread: "orbit", profile: "orbit", id: "t8-a", title: "T", context: "🎯 a\n💡 b\n⚠️ c", text: "full", options: [{ label: "Feito", decision: "done" }] })
+  same("lib/hq-record.mjs: the closing line is a decision of the same profile and id", closeEntry({ id: "t8-a", decision: "done", note: "n" }), { kind: "decision", thread: "orbit", profile: "orbit", id: "t8-a", decision: "done", note: "n", via: "ecliptic" })
+  const entries = [{ kind: "request", profile: "orbit", id: "a" }, { kind: "decision", profile: "iqpay", id: "a", decision: "no" }, { kind: "decision", profile: "orbit", id: "b", decision: "no" }]
+  same("lib/hq-record.mjs: the answer is the decision of the profile orbit with the id, and null while open", [answerOf(entries, "a"), answerOf(entries, "b")], [null, { decision: "no", note: null }])
+  same("lib/hq-record.mjs: the newest decision wins and a note is trimmed", answerOf([...entries, { kind: "decision", profile: "orbit", id: "b", decision: "change", note: "  web only " }], "b"), { decision: "change", note: "web only" })
+  const loads = []
+  const seams = recordSeams({ home: "/h", load: async (file) => { loads.push(file); if (loads.length === 1) throw new Error("no module"); return { record: (entry) => entry.kind, readRecord: () => ["line"], writeResult: (entry) => `${entry.routine}:${entry.outcome}` } } })
+  const first = await seams.write({ kind: "notice" }).catch((error) => error.message)
+  same("lib/hq-record.mjs: the record module is the writer of the brain repository, and a failed load is tried again", [first, await seams.write({ kind: "notice" }), await seams.read(), loads], ["no module", "notice", ["line"], ["/h/Developer/brain/scripts/automations/record.mjs", "/h/Developer/brain/scripts/automations/record.mjs"]])
+  same("lib/hq-record.mjs: writeRunResult loads run-result.mjs and stamps the questions routine", [await seams.writeRunResult({ outcome: "sent" }), loads.at(-1)], [`${QUESTIONS_ROUTINE}:sent`, "/h/Developer/brain/scripts/automations/run-result.mjs"])
+  same("lib/hq-record.mjs: an owner-question report keeps its whole body as the question", reportOf("Approve the widget?\n\nRecommended: Sim", "t1", "owner-question").question, "Approve the widget?\n\nRecommended: Sim")
+  const limitLog = `${JSON.stringify({ type: "result", session_id: "s-limit", total_cost_usd: 0.07, is_error: true, api_error: "usage_limit_reached", result: "You've hit your 5-hour limit" })}\n`
+  same("lib/hq-record.mjs: parseQuestionsLog reads session, cost, error state and text", parseQuestionsLog(limitLog), { session: "s-limit", costUsd: 0.07, text: "You've hit your 5-hour limit", isError: true, apiError: "usage_limit_reached", hasResult: true })
+  const failedSummary = questionsRunSummary({ startedAt: "2026-11-30T19:48:45.067Z", endedAt: "2026-11-30T19:48:52.000Z", exit: { exitCode: 0 }, logText: limitLog })
+  same("lib/hq-record.mjs: a usage-limit result line marks the run failed in both questions.json and Rotinas", [failedSummary.state.outcome, failedSummary.state.failed, failedSummary.runResult.outcome, failedSummary.runResult.did[0]?.status], ["error", ["You've hit your 5-hour limit"], "error", "problem"])
+  const okSummary = questionsRunSummary({
+    startedAt: "2026-11-30T20:00:00.000Z", endedAt: "2026-11-30T20:02:00.000Z", exit: { exitCode: 0, sessionId: "s-ok" },
+    logText: `${JSON.stringify({ type: "result", session_id: "s-ok", total_cost_usd: 0.42, is_error: false, result: "**Answered / decided**\n- #7: confirmed in DESIGN.md\n\n**Queued for the owner**\n- #8: approve widget visual design" })}\n`,
+    before: [{ number: 7, title: "Fix copy", answerAt: 0, questionAt: 0 }, { number: 8, title: "Widget design", answerAt: 0, questionAt: 0 }],
+    after: [{ number: 7, title: "Fix copy", labels: ["repo:ui"], comments: [{ kind: "owner-answer", author: "o", body: "Confirmed in DESIGN.md", createdAt: "2026-11-30T20:01:00.000Z" }] }, { number: 8, title: "Widget design", labels: ["repo:ui", "needs:owner"], comments: [{ kind: "owner-question", author: "o", body: "Approve widget design?", createdAt: "2026-11-30T20:01:30.000Z" }] }],
+    owner: "o", linkOf: (n) => `https://x.test/${n}`,
+  })
+  same("lib/hq-record.mjs: questionsRunSummary records answered and owner-queued items for Rotinas", [okSummary.state.outcome, okSummary.state.answered, okSummary.state.sentToOwner, okSummary.runResult.did.map((d) => [d.kind, d.status, d.link])], ["sent", ["ticket#7: Fix copy"], ["ticket#8: Widget design"], [["answered", "ok", "https://x.test/7"], ["waiting", "wait", "https://x.test/8"]]])
+  same("lib/hq-record.mjs: a body with no section gets the section at the end", withOwnerDecision("Do it.\n", "- a"), "Do it.\n\n## Owner decisions\n- a\n")
+  same("lib/hq-record.mjs: a line goes to the end of an existing section, before the next one", withOwnerDecision("Do it.\n\n## Owner decisions\n- a\n\n## Next\nz\n", "- b"), "Do it.\n\n## Owner decisions\n- a\n- b\n\n## Next\nz\n")
+  same("lib/hq-record.mjs: a section that ends the body takes the line at its end", withOwnerDecision("Do it.\n\n## Owner decisions\n- a", "- b"), "Do it.\n\n## Owner decisions\n- a\n- b\n")
 }
 
 const noticeTextUnit = async () => {
@@ -1339,6 +1385,9 @@ const noticeTextUnit = async () => {
   same("lib/notice-text.mjs: a throw, null, a blank answer and a non-text answer give null", [await toPortuguese(SOURCE, { rewrite: async () => { throw new Error("exit 1") } }), await toPortuguese(SOURCE, { rewrite: async () => null }), await toPortuguese(SOURCE, { rewrite: async () => " \n" }), await toPortuguese(SOURCE, { rewrite: async () => 42 })], [null, null, null, null])
   const args = rewriteArguments()
   same("lib/notice-text.mjs: the call is print mode on the notice model with no tool, no MCP server, no setting file and no saved session", [args[0], args[args.indexOf("--model") + 1], args[args.indexOf("--tools") + 1], args.includes("--strict-mcp-config"), args[args.indexOf("--setting-sources") + 1], args.includes("--no-session-persistence"), args[args.indexOf("--output-format") + 1], args[args.indexOf("--system-prompt") + 1]], ["-p", NOTICE_MODEL, "", true, "", true, "text", REWRITE_PROMPT])
+  const questionArgs = questionArguments()
+  same("lib/notice-text.mjs: the question call is the same call with the prompt of a question", [questionArgs.filter((_, index) => index !== questionArgs.indexOf("--system-prompt") + 1), questionArgs[questionArgs.indexOf("--system-prompt") + 1]], [args.filter((_, index) => index !== args.indexOf("--system-prompt") + 1), QUESTION_PROMPT])
+  T("lib/notice-text.mjs: the question prompt asks for a title of 8 words, 3 emoji lines of 12 words and no ticket number", ["o título, só o título, sem rótulo, no máximo 8 palavras", "🎯", "💡", "⚠️", "no máximo 12 palavras", "Nunca cite número de pull request, ticket"].every((part) => QUESTION_PROMPT.includes(part)), QUESTION_PROMPT)
   T("lib/notice-text.mjs: the prompt asks for Brazilian Portuguese, plain text, BRT first and each link kept", ["português do Brasil", "Texto puro", "BRT primeiro", "Copie cada link exatamente"].every((part) => REWRITE_PROMPT.includes(part)), REWRITE_PROMPT)
 }
 
@@ -1348,7 +1397,7 @@ const orderUnit = async () => {
   skillMarkerCases()
 }
 
-const UNITS = { "drive.mjs": driverUnit, "lib/driver-pin.mjs": pinUnit, "lib/telegram.mjs": telegramUnit, "lib/notice-text.mjs": noticeTextUnit, "lib/config.mjs": configUnit, "lib/github.mjs": githubUnit, "lib/worker.mjs": workerUnit, "lib/order.mjs": orderUnit }
+const UNITS = { "drive.mjs": driverUnit, "lib/driver-pin.mjs": pinUnit, "lib/hq-record.mjs": hqRecordUnit, "lib/notice-text.mjs": noticeTextUnit, "lib/config.mjs": configUnit, "lib/github.mjs": githubUnit, "lib/worker.mjs": workerUnit, "lib/order.mjs": orderUnit }
 
 export const cases = async () => {
   for (const unit of Object.values(UNITS)) await unit()

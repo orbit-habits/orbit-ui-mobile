@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
-import { FIRST_STEP_PROBLEMS, bestApproachOf, checkTicket, classOf, everyPlaceOf, lockReport, measureOf, mergeBar, pathLockOf, permanentFixOf, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, writeProtectionChecks } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, createTicket, editLabels, everyPlaceOf, gateSealHolds, launchLabelProblem, lockReport, measureOf, mergeBar, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -226,7 +226,7 @@ const ticketCases = async () => {
   check("refuses a repeat whose own none reason holds the earlier path", bugTicket(bug(`${FIX}none: see eslint-rules/label-fit.cjs`)), earlier, 1)
 
   const driver = `Problem\n\nFiled by: driver${SECTIONS}`
-  for (const label of ["design-system", "gate", "flag:approved"]) check(`refuses a driver ticket with ${label}`, bugTicket(driver, ["Improvement", label]), [], 1)
+  for (const label of ["design-system", "gate", "flag:approved", "priority:first"]) check(`refuses a driver ticket with ${label}`, bugTicket(driver, ["Improvement", label]), [], 1)
   check("accepts a driver ticket with no lock label", bugTicket(driver, ["Improvement"]), [], 0)
   check("accepts a lock label on an owner ticket", bugTicket(`Problem${SECTIONS}`, ["Improvement", "gate"]), [], 0)
 
@@ -313,6 +313,20 @@ const lockCases = () => {
   same(`${N}: a ticket that is no Bug opens every design-system path`, report(["eslint-rules/x.cjs", "eslint-rules/y.cjs"], { ticketLabels: ["design-system"] }), [])
   same(`${N}: the path lock applies to ui only`, ["ui", "api", "landing", "other"].map(pathLockOf), [true, false, false, false])
   same(`${N}: a repository with pathLock false reports no locked path, and no flag defaults to locked`, [report([".github/workflows/test.yml", "eslint-rules/x.cjs", "tools/drive.mjs"], { pathLock: pathLockOf("api") }), report([".github/workflows/test.yml"])], [[], [["lock:design-system", [".github/workflows/test.yml"]]]])
+  const ticketRepository = "thomasluizon/orbit-tickets"
+  const gateComment = (head, verdict, author = "thomasluizon") => ({ kind: "gate-review", author, body: `<!-- orbit-drive:gate-review -->\n${JSON.stringify({ head, verdict, summary: "s" })}\n\ndetail` })
+  same(`${N}: gate on the pull request opens gate paths only with an owner-authored passing gate-review at head or sameDiffAs`, [
+    gateSealHolds({ ticketRepository, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
+    gateSealHolds({ ticketRepository, headSha: "b".repeat(40), sameDiffAs: [HEAD], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
+    gateSealHolds({ ticketRepository, headSha: "b".repeat(40), sameDiffAs: [], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
+    gateSealHolds({ ticketRepository, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "rework")] }),
+    gateSealHolds({ ticketRepository, headSha: HEAD, labels: [], comments: [gateComment(HEAD, "rework")] }, ["gate"]),
+    gateSealHolds({ ticketRepository, headSha: HEAD, labels: ["gate"], comments: [] }),
+    gateSealHolds({ ticketRepository, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "pass", "stranger")] }),
+    gateSealHolds({ headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
+    lockReport({ ticketRepository, headSha: HEAD, files: ["tools/drive.mjs"], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }, {}),
+    lockReport({ ticketRepository, headSha: "b".repeat(40), files: ["tools/drive.mjs"], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }, {}).map((entry) => entry.failure),
+  ], [true, true, false, false, false, false, false, false, [], ["lock:gate"]])
 }
 
 /** The merge bar of a pull request that changes a locked path: the ticket must carry the owner label, and the changed JSON files of `pull.lock` lock the design-system. */
@@ -327,11 +341,57 @@ const lockBarCases = () => {
   same(`${N}: a repository with pathLock false passes the bar when test.yml changes`, at([".github/workflows/test.yml"], { pathLock: false }), [])
 }
 
+/** The `launch` label joins a ticket only with `stopsUse`: the guard refuses before any GitHub call. */
+const launchCases = async () => {
+  const calls = []
+  const seams = { config: { tickets: { repository: "thomasluizon/orbit-tickets", projectId: "P", statusOptions: { Todo: "todo" } } }, run: async (args) => { calls.push(args); return "" } }
+  same("lib/github.mjs: the launch label name is launch", LAUNCH_LABEL, "launch")
+  same("lib/github.mjs: launchLabelProblem refuses the launch label with no stopsUse and with a false stopsUse", [launchLabelProblem(["repo:ui", "launch"], undefined) !== null, launchLabelProblem(["launch"], false) !== null], [true, true])
+  same("lib/github.mjs: launchLabelProblem allows the launch label with stopsUse and any other label with none", [launchLabelProblem(["launch"], true), launchLabelProblem(["repo:ui", "Bug"], false)], [null, null])
+  const refusals = []
+  for (const attempt of [
+    () => createTicket({ title: "Crash on start", body: "Body", labels: ["repo:ui", "launch"] }, seams),
+    () => createTicket({ title: "Crash on start", body: "Body", labels: ["repo:ui", "launch"], stopsUse: false }, seams),
+    () => editLabels("tickets", 5, { add: ["launch"] }, seams),
+  ]) refusals.push(await attempt().then(() => "created", (error) => /needs stopsUse/.test(error.message)))
+  same("lib/github.mjs: createTicket and editLabels refuse the launch label without stopsUse before any GitHub call", [refusals, calls.length], [[true, true, true], 0])
+  const pullLabel = await editLabels("ui", 5, { add: ["launch"] }, { ...seams, config: { ...seams.config, repos: { ui: "/repo/orbit-ui-mobile" } } }).then(() => "edited", (error) => /needs stopsUse/.test(error.message))
+  same("lib/github.mjs: the launch guard covers the tickets repository and not the label of a pull request", pullLabel, false)
+  same("lib/github.mjs: the priority label name is priority:first", PRIORITY_LABEL, "priority:first")
+  same("lib/github.mjs: priorityLabelProblem refuses priority:first and allows other labels", [priorityLabelProblem(["repo:ui", "priority:first"]) !== null, priorityLabelProblem(["repo:ui", "launch"])], [true, null])
+  const priorityRefusals = []
+  for (const attempt of [
+    () => createTicket({ title: "Urgent", body: "Body", labels: ["repo:ui", "priority:first"] }, seams),
+    () => createTicket({ title: "Urgent", body: "Body", labels: ["repo:ui", "launch", "priority:first"], stopsUse: true }, seams),
+    () => editLabels("tickets", 5, { add: ["priority:first"] }, seams),
+  ]) priorityRefusals.push(await attempt().then(() => "created", (error) => /owner label/.test(error.message)))
+  same("lib/github.mjs: createTicket and editLabels refuse priority:first before any GitHub call", priorityRefusals, [true, true, true])
+}
+
+const lockNameCases = () => {
+  const N = "lib/github.mjs"
+  const body = "Broken.\n\n## Permanent fix\n\n- `a/rule.cjs`\n- `b/geometry.test.tsx`\n\n## Technical details\n\nText.\n"
+  same(`${N}: withPermanentFixPaths adds a list item with its note at the end of the section and keeps the other sections`, withPermanentFixPaths(body, ["b/support.ts"], "named by the lock judge 2026-12-01"), "Broken.\n\n## Permanent fix\n\n- `a/rule.cjs`\n- `b/geometry.test.tsx`\n- `b/support.ts` (named by the lock judge 2026-12-01)\n\n## Technical details\n\nText.\n")
+  same(`${N}: withPermanentFixPaths leaves a path that the section names, and a section at the end of the body works`, [withPermanentFixPaths(body, ["a/rule.cjs"], "x"), withPermanentFixPaths("## Permanent fix\n\n- `a.ts`\n", ["b.ts"], "n")], [body, "## Permanent fix\n\n- `a.ts`\n- `b.ts` (n)\n"])
+  same(`${N}: withPermanentFixPaths names nothing in a none section or a body with no section`, [withPermanentFixPaths("## Permanent fix\n\nnone: no code holds it\n", ["a.ts"], "n"), withPermanentFixPaths("Text", ["a.ts"], "n")], [null, null])
+  same(`${N}: a path that withPermanentFixPaths adds counts as named by permanentFixOf`, permanentFixOf(withPermanentFixPaths(body, ["b/support.ts"], "n")).paths, ["a/rule.cjs", "b/geometry.test.tsx", "b/support.ts"])
+  same(`${N}: permanentFixKinds lists the kinds of the named paths`, [permanentFixKinds(body), permanentFixKinds("## Permanent fix\n\nnone: x\n"), permanentFixKinds("Text")], [["check"], [], []])
+  const record = (head, verdict, author = "thomasluizon", extra = {}) => ({ kind: "lock-review", author, body: `<!-- orbit-drive:lock-review -->\n${JSON.stringify({ head, verdict, paths: ["a.ts"] })}\n\ntext`, ...extra })
+  const pull = (comments, extra = {}) => ({ ticketRepository: "thomasluizon/orbit-tickets", headSha: HEAD, comments, ...extra })
+  same(`${N}: ownerLockReviewsOf keeps the owner records at the head or at a commit with the same diff, and drops a forged record`, [
+    ownerLockReviewsOf(pull([record(HEAD, "name"), record("b".repeat(40), "drop"), record(HEAD, "drop", "stranger")])).map((entry) => entry.verdict),
+    ownerLockReviewsOf(pull([record("b".repeat(40), "drop")], { sameDiffAs: ["b".repeat(40)] })).map((entry) => entry.verdict),
+    ownerLockReviewsOf({ headSha: HEAD, comments: [record(HEAD, "name")] }),
+  ], [["name"], ["drop"], []])
+}
+
 export const cases = async () => {
+  await launchCases()
   await ticketCases()
   barCases()
   lockCases()
   lockBarCases()
+  lockNameCases()
   await fixCases()
   protectionCases()
   shapeCases()

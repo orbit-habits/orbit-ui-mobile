@@ -6,6 +6,8 @@ import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { makeHeldHabitMessage } from '@orbit/shared/test-support/chat-fixtures'
 import { AccessibilityInfo } from 'react-native'
 import { renderedText } from '../../support/react-test-renderer'
+import { expectOptionColumn, expectOptionTwoColumns } from '../../support/option-grid'
+import { __setWindowDimensions } from '../../../test-mocks/react-native'
 
 interface TestNode {
   type: unknown
@@ -139,6 +141,16 @@ describe('ClarificationCard quick options (mobile)', () => {
     expect(cards.map((card) => card.props.accessibilityLabel)).toEqual(baseClarification.quickActions.map((action) => action.label))
     await TestRenderer.act(async () => { await cards[1]!.props.onPress!() })
     expect(mutateAsync).toHaveBeenCalledWith({ operationId: baseClarification.operationId, value: baseClarification.quickActions[1]!.value })
+  })
+
+  it.each([[412, expectOptionColumn], [1024, expectOptionTwoColumns]] as const)('lays the quick options out for a %i dp window', async (width, expectGrid) => {
+    enableTestFlags('orbit_guided_flows')
+    __setWindowDimensions({ width: width, height: 900, scale: 1, fontScale: 1 })
+    let tree!: TestInstance
+    await TestRenderer.act(() => {
+      tree = TestRenderer.create(<ClarificationCard clarificationRequest={baseClarification} />)
+    })
+    expectGrid(tree.root)
   })
 
   it('keeps the button row for more than four answers', async () => {

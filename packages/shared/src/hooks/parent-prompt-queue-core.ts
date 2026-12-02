@@ -28,7 +28,6 @@ export interface ParentPromptInputs {
   showError: (message: string) => void
   t: (key: string, values?: Record<string, string | number | Date>) => string
   refetch: () => Promise<unknown>
-  canRefreshSettlement: () => boolean
   toggleKey: (habitId: string, date: string) => string
 }
 
@@ -118,7 +117,7 @@ function getParentPromptProgress(
   }, confirmedResolutions.sources)
 }
 
-function getParentPromptChain(childId: string, record: ConfirmedResolutionRecord, settlement: ParentSettlementData, deferBadParentSlips = false) {
+function getParentPromptChain(childId: string, record: ConfirmedResolutionRecord, settlement: ParentSettlementData) {
   return computeParentPromptChain(childId, settlement.habitsById, settlement.selectedDateStr, {
     getChildren: settlement.getChildren,
     isRelevantToday: settlement.visibility.isRelevantToday,
@@ -126,7 +125,7 @@ function getParentPromptChain(childId: string, record: ConfirmedResolutionRecord
     isListView: settlement.isListView,
     skippedIds: record.skippedIds,
     resolvedModes: record.modes,
-  }, record.sources, deferBadParentSlips)
+  }, record.sources)
 }
 
 function reconcileParentPromptQueue(queue: ParentPromptQueue, record: ConfirmedResolutionRecord, settlement: ParentSettlementData): ParentPromptQueue {
@@ -209,13 +208,12 @@ function checkAndSettleParent(context: ParentPromptContext,
   childHabitId: string,
   confirmedResolutions: ConfirmedResolutionRecord,
   settlementData: ParentSettlementData | null = context.promptDataRef.current,
-  deferBadParentSlips = false,
 ) {
   const { promptedParentIdsRef, setParentPromptQueue } = context
 
   if (!settlementData) return
   if (!settlementData.isFresh) {
-    afterParentRefetch(context, confirmedResolutions, null, settlement => checkAndSettleParent(context, childHabitId, confirmedResolutions, settlement, deferBadParentSlips))
+    afterParentRefetch(context, confirmedResolutions, settlement => checkAndSettleParent(context, childHabitId, confirmedResolutions, settlement))
     return
   }
   const child = settlementData.habitsById.get(childHabitId)
@@ -235,7 +233,7 @@ function checkAndSettleParent(context: ParentPromptContext,
     promptedParentIdsRef.current,
   )
   if (decision.type !== 'release') {
-    const ancestors = getParentPromptChain(childHabitId, confirmedResolutions, settlementData, deferBadParentSlips)
+    const ancestors = getParentPromptChain(childHabitId, confirmedResolutions, settlementData)
     const first = ancestors[0]
     if (!first || promptedParentIdsRef.current.has(first.habit.id)) return
     for (const { habit } of ancestors) promptedParentIdsRef.current.add(habit.id)
@@ -262,7 +260,7 @@ function settleParentAutomatically(context: ParentPromptContext,
   const { promptedParentIdsRef } = context
 
   if (!operation.data.isFresh) {
-    afterParentRefetch(context, operation.confirmedResolutions, null, settlement => settleParentAutomatically(context, childHabitId, { ...operation, data: settlement }))
+    afterParentRefetch(context, operation.confirmedResolutions, settlement => settleParentAutomatically(context, childHabitId, { ...operation, data: settlement }))
     return
   }
 
@@ -287,7 +285,7 @@ function settleParentAutomatically(context: ParentPromptContext,
   if (!first || promptedParentIdsRef.current.has(first.habit.id)) return
   const { mode } = first
 
-  if (mode === 'log' && operation.requiresLogConfirmation) {
+  if (mode === 'log' && (operation.requiresLogConfirmation || first.habit.isBadHabit)) {
     checkAndSettleParent(context, childHabitId, operation.confirmedResolutions, operation.data)
     return
   }
@@ -331,45 +329,24 @@ async function settleCompletedParent(context: ParentPromptContext,
     confirmedResolutionsRef.current !== operation.confirmedResolutions
   ) return
   recordHabitResolution(context, operation.confirmedResolutions, parentId, mode)
-  const settle = (settlement: ParentSettlementData) => settleParentAutomatically(context, parentId, { ...operation, data: settlement })
-  if (mode === 'log' && operation.data.habitsById.get(parentId)?.isBadHabit) {
-    await refetchParentSettlement(context, operation.confirmedResolutions, settle)
-  } else settle(promptDataRef.current)
+  settleParentAutomatically(context, parentId, { ...operation, data: promptDataRef.current })
 }
 
-function afterParentRefetch(context: ParentPromptContext, record: ConfirmedResolutionRecord, updatedAt: number | null, settle: (settlement: ParentSettlementData) => void) {
+function afterParentRefetch(context: ParentPromptContext, record: ConfirmedResolutionRecord, settle: (settlement: ParentSettlementData) => void) {
   const settlement = context.promptDataRef.current
   if (context.confirmedResolutionsRef.current !== record || settlement?.selectedDateStr !== record.date) return
-  if (settlement.updatedAt === updatedAt || !settlement.isFresh) record.afterRefetch.push({ updatedAt, settle })
+  if (!settlement.isFresh) record.afterRefetch.push(settle)
   else settle(settlement)
 }
 
-async function refetchParentSettlement(context: ParentPromptContext, record: ConfirmedResolutionRecord, settle: (settlement: ParentSettlementData) => void) {
-  if (!context.canRefreshSettlement()) {
-    afterParentRefetch(context, record, null, settle)
-    return
-  }
-  const updatedAt = context.promptDataRef.current?.updatedAt ?? context.updatedAt
-  try {
-    await context.refetch()
-    afterParentRefetch(context, record, updatedAt, settle)
-  } catch (error) {
-    context.showError(getFriendlyErrorMessage(error, context.t, 'common.error'))
-  }
-}
-
-function checkAndPromptParentLog(context: ParentPromptContext, childHabitId: string, optimistic = false) {
+function checkAndPromptParentLog(context: ParentPromptContext, childHabitId: string) {
   const { confirmedResolutionsRef, promptDataRef } = context
 
   const confirmedResolutions = confirmedResolutionsRef.current
   recordHabitResolution(context, confirmedResolutions, childHabitId, 'log')
   const habit = promptDataRef.current?.habitsById.get(childHabitId)
   if (habit?.isCompleted || habit?.isLoggedInRange) confirmedResolutions.modes.delete(childHabitId)
-  if (!optimistic && habit?.isBadHabit && habit.parentId && promptDataRef.current?.habitsById.get(habit.parentId)?.isBadHabit) {
-    void refetchParentSettlement(context, confirmedResolutions, settlement => checkAndSettleParent(context, childHabitId, confirmedResolutions, settlement))
-  } else {
-    checkAndSettleParent(context, childHabitId, confirmedResolutions, promptDataRef.current, optimistic)
-  }
+  checkAndSettleParent(context, childHabitId, confirmedResolutions)
 }
 
 function settleBulkHabitResolutions(context: ParentPromptContext, resolutions: readonly HabitResolution[], date: string, settleParents = true) {
@@ -401,15 +378,10 @@ function settleBulkHabitResolutions(context: ParentPromptContext, resolutions: r
       childIdByAffectedParent.set(parentId, resolution.habitId)
     }
   }
-  const settle = (currentSettlement: ParentSettlementData) => {
-    const operation: ParentSettlementOperation = {
-      data: currentSettlement, date, confirmedResolutions, requiresLogConfirmation: false,
-    }
-    for (const childId of childIdByAffectedParent.values()) settleParentAutomatically(context, childId, operation)
+  const operation: ParentSettlementOperation = {
+    data: settlementData, date, confirmedResolutions, requiresLogConfirmation: false,
   }
-  if (resolutions.some(({ habitId, mode }) => mode === 'log' && habitsById.get(habitId)?.isBadHabit)) {
-    void refetchParentSettlement(context, confirmedResolutions, settle)
-  } else settle(settlementData)
+  for (const childId of childIdByAffectedParent.values()) settleParentAutomatically(context, childId, operation)
 }
 
 async function skipFromRow(context: ParentPromptContext, habit: NormalizedHabit) {
@@ -438,6 +410,13 @@ const releaseOptimisticResolution = releaseParentResolution.bind(null, context)
   } finally {
     record.pending.delete(habitId)
   }
+}
+
+function afterChainSettled(context: ParentPromptContext, prompt: ParentSettlementPrompt, record: ConfirmedResolutionRecord, highestId: string | undefined, failedIds: string[], isCurrent: () => boolean) {
+  if (!isCurrent()) return
+  for (const { habit } of prompt.ancestors) context.promptedParentIdsRef.current.add(habit.id)
+  if (highestId) checkAndSettleParent(context, highestId, record)
+  if (failedIds.length > 0) context.showError(context.t('habits.bulkBar.partialFailure', { count: failedIds.length }))
 }
 
 async function confirmParentSettlement(context: ParentPromptContext) {
@@ -472,7 +451,7 @@ async function confirmParentSettlement(context: ParentPromptContext) {
         if (mode === 'log') markRecentlyCompleted(habitId, prompt.date)
       },
     })
-    if (failedIds.length > 0 && isCurrent()) showError(t('habits.bulkBar.partialFailure', { count: failedIds.length }))
+    afterChainSettled(context, prompt, record, [...settledIds].at(-1), failedIds, isCurrent)
   } catch (error) {
     if (isCurrent()) showError(getFriendlyErrorMessage(error, t, 'common.error'))
   } finally {
@@ -514,7 +493,7 @@ function handleLogged(context: ParentPromptContext, habitId: string, markAsRecen
     markRecentlyCompleted(habitId)
   }
 
-  checkAndPromptParentLog(context, habitId, true)
+  checkAndPromptParentLog(context, habitId)
 }
 
 async function handleDirectToggle(context: ParentPromptContext, habit: NormalizedHabit, intent: 'log' | 'unlog') {
@@ -547,9 +526,7 @@ async function handleDirectToggle(context: ParentPromptContext, habit: Normalize
     await mutation
     mutationSucceeded = true
     if (intent === 'unlog') releaseParentResolution(context, habitId, confirmedResolutions, habit.parentId)
-    if (intent === 'log' && habit.isBadHabit && confirmedResolutionsRef.current === confirmedResolutions) {
-      await refetchParentSettlement(context, confirmedResolutions, settlement => checkAndSettleParent(context, habitId, confirmedResolutions, settlement))
-    } else await refetch()
+    await refetch()
   } catch {
     if (!mutationSucceeded && intent === 'log') releaseParentResolution(context, habitId, confirmedResolutions, habit.parentId)
   } finally {
@@ -583,7 +560,7 @@ interface ParentPromptState {
     pending: Map<string, Promise<boolean>>
     modes: Map<string, HabitResolutionMode>
     skippedIds: Set<string>
-    afterRefetch: { updatedAt: number | null; settle: (settlement: ParentSettlementData) => void }[]
+    afterRefetch: ((settlement: ParentSettlementData) => void)[]
   }
 }
 
@@ -662,7 +639,7 @@ export function createUseParentPromptQueue({ useState, useRef, useEffect, useLay
     useLayoutEffect(() => {
       const record = confirmedResolutionsRef.current
       const pending = record.afterRefetch.splice(0)
-      for (const operation of pending) afterParentRefetch(latestContext.current, record, operation.updatedAt, operation.settle)
+      for (const settle of pending) afterParentRefetch(latestContext.current, record, settle)
     }, [updatedAt, additionalHabitsById, additionalHabitsUpdatedAtById])
     const [controller] = useState(() => createParentPromptController(latestContext))
     return { parentPrompt, ...controller }

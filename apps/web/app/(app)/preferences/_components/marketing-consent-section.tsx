@@ -57,7 +57,7 @@ export function MarketingConsentSection({
         {t('profile.marketingEmails.questionDescription')}
       </p>
       {guided ? (
-        <fieldset aria-label={t('profile.marketingEmails.question')} data-option-group="" className="grid grid-cols-2 gap-3 min-w-0">
+        <fieldset aria-label={t('profile.marketingEmails.question')} data-option-group="" className="grid grid-cols-1 lg:grid-cols-2 gap-3 min-w-0">
           <OptionCard label={t('profile.marketingEmails.decline')} disabled={mutation.isPending} onSelect={() => mutation.mutate(false)} />
           <OptionCard label={t('profile.marketingEmails.accept')} disabled={mutation.isPending} onSelect={() => mutation.mutate(true)} />
         </fieldset>

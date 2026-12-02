@@ -274,24 +274,40 @@ it('shows the loading sentence only while no challenge waits for the person, and
   expect(challengeHostHeight()).toBe(0)
 })
 
-it('keeps a slot of the challenge height in the layout in every state, so the sign-in column does not move when the check passes', async () => {
+it('closes the slot and takes away the column gap when nothing shows, and opens it while something shows', async () => {
   let renderer!: ReturnType<typeof TestRenderer.create>
-  const slot = () => StyleSheet.flatten(renderer.toJSON().props.style)
+  const slot = () => {
+    const { marginTop, minHeight, height, maxHeight, overflow } = StyleSheet.flatten(renderer.toJSON().props.style)
+    return { marginTop, minHeight, height, maxHeight, overflow }
+  }
   TestRenderer.act(() => {
-    renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} onToken={vi.fn()} />)
+    renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />)
   })
   onTestFinished(() => TestRenderer.act(() => renderer.unmount()))
-  const slots = [slot()]
+  const open = { marginTop: 0, minHeight: undefined, height: undefined, maxHeight: undefined, overflow: undefined }
+  const closed = { ...open, marginTop: -24 }
+  expect(slot(), 'idle').toEqual(closed)
   await TestRenderer.act(() => Promise.resolve())
-  slots.push(slot())
-  for (const state of ['interactive', 'loading', 'solved', 'expired', 'failed']) {
+  expect(slot(), 'loading shows the wait skeleton').toEqual(open)
+  const sendState = async (state: string) => {
     await TestRenderer.act(async () => {
       renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state }) } })
       await Promise.resolve()
     })
-    slots.push(slot())
   }
-  expect(slots.map(({ minHeight, position }) => ({ minHeight, position }))).toEqual(Array(7).fill({ minHeight: TURNSTILE_CHALLENGE_HEIGHT, position: undefined }))
+  const challengeHeight = () => StyleSheet.flatten(renderer.root.findByProps({ testID: 'turnstile-challenge' }).props.style).height
+  await sendState('interactive')
+  expect({ slot: slot(), challenge: challengeHeight() }, 'interactive').toEqual({ slot: open, challenge: TURNSTILE_CHALLENGE_HEIGHT })
+  await sendState('loading')
+  expect(slot(), 'loading after the tap').toEqual(open)
+  await sendState('solved')
+  expect({ slot: slot(), challenge: challengeHeight() }, 'solved with no space and no gap').toEqual({ slot: closed, challenge: 0 })
+  expect(renderer.root.findAllByProps({ testID: 'turnstile-wait' })).toHaveLength(0)
+  await sendState('expired')
+  expect(slot(), 'expired shows the message with Retry').toEqual(open)
+  await sendState('failed')
+  expect(slot(), 'failed shows the message with Retry').toEqual(open)
+  expect(renderer.root.findAllByProps({ label: 'auth.turnstileRetry' }).length).toBeGreaterThan(0)
   expect(TURNSTILE_CHALLENGE_HEIGHT).toBe(65)
 })
 
@@ -936,6 +952,40 @@ it('starts no deadline on return when the load already ended, so a challenge tha
   TestRenderer.act(() => { vi.advanceTimersByTime(3 * TURNSTILE_LOAD_DEADLINE_MS) })
   expect(shownSentences(renderer)).toEqual([])
   expect(vi.mocked(captureMessage)).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['solved', []],
+  ['failed', [['turnstile_load_failed', {
+    level: 'warning',
+    tags: { operation: 'turnstile_load', kind: 'challenge', host: 'challenges.cloudflare.com', status_code: null, code: '600010' },
+    extra: { description: null, elapsed_ms: 48_800 },
+    fingerprint: ['turnstile_load_failed', 'challenge', '600010'],
+  }]]],
+] as const)('holds a 600010 challenge failure that comes after the return from the Google browser, and the check that then ends %s sends %j', async (end, events) => {
+  vi.mocked(addBreadcrumb).mockClear()
+  vi.mocked(captureMessage).mockClear()
+  const app = watchAppState()
+  const onToken = vi.fn()
+  const renderer = await renderWithFakeClock(onToken)
+  const [bridge] = bridges(renderer)
+  post(bridge!, { state: 'loading' })
+  app.move('background')
+  TestRenderer.act(() => { vi.advanceTimersByTime(48_000) })
+  app.move('active')
+  TestRenderer.act(() => { vi.advanceTimersByTime(800) })
+  post(bridge!, { failure: { kind: 'challenge', code: '600010' } })
+  post(bridge!, { state: 'loading' })
+  expect(vi.mocked(addBreadcrumb).mock.calls.map(([breadcrumb]) => breadcrumb)).toEqual([{
+    category: 'auth.turnstile', level: 'warning', message: 'Human check challenge error',
+    data: { statusCode: undefined, code: '600010', description: undefined, host: 'challenges.cloudflare.com' },
+  }])
+  expect(vi.mocked(captureMessage).mock.calls, 'the bridge runs the check again, so the first miss waits for the result').toEqual([])
+  post(bridge!, end === 'solved' ? { state: 'solved', token: 'passed-token' } : { state: 'failed' })
+  TestRenderer.act(() => { vi.advanceTimersByTime(3 * TURNSTILE_LOAD_DEADLINE_MS) })
+  expect(vi.mocked(captureMessage).mock.calls).toEqual(events)
+  expect(shownSentences(renderer)).toEqual(end === 'solved' ? [] : ['auth.turnstileFailed'])
+  if (end === 'solved') expect(onToken).toHaveBeenLastCalledWith('passed-token')
 })
 
 it('stops listening to the app state when the widget unmounts', async () => {

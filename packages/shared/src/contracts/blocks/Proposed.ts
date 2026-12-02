@@ -1,10 +1,11 @@
 
-export type ProposedScope = 'field' | 'row' | 'block'
+export type ProposedScope = 'field' | 'row' | 'block' | 'chip'
 
 export const PROPOSED_RADIUS = {
   field: 12,
   row: 8,
   block: 20,
+  chip: 999,
 } as const satisfies Record<ProposedScope, number>
 
 export type ProposedProps = {
