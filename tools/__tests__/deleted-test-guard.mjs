@@ -56,6 +56,8 @@ const pureCases = () => {
   const hunks = files[0].hunks
   same("mapLine handles unchanged, changed and shifted lines", [mapLine(hunks, 2), mapLine(hunks, 3), mapLine(hunks, 4), mapLine(hunks, 5), mapLine(hunks, 12)], [2, null, null, 4, 13])
   same("mapLines joins consecutive runs and reports changed lines", mapLines(hunks, [1, 2, 3, 5, 6, 12]), { ranges: [{ start: 1, end: 2 }, { start: 4, end: 5 }, { start: 13, end: 13 }], changed: [3] })
+  const [contextual] = parseDiff(["diff --git a/lib/c.ts b/lib/c.ts", "--- a/lib/c.ts", "+++ b/lib/c.ts", "@@ -1,3 +1,3 @@", "-a", "+b", " keep", "-c", "+d", ""].join("\n"))
+  same("parseDiff counts a context line inside a hunk in the base and in the head", [contextual.removed.map((l) => l.line), contextual.added.map((l) => l.line)], [[1, 3], [1, 3]])
   same("toRanges joins and sorts consecutive numbers", toRanges([5, 1, 2, 3, 9, 3]), [{ start: 1, end: 3 }, { start: 5, end: 5 }, { start: 9, end: 9 }])
   T("isTestFile matches only web, mobile and shared test files", isTestFile("apps/web/__tests__/a/b.test.tsx") && isTestFile("apps/web/e2e/layout/x.spec.ts") && isTestFile("apps/mobile/__tests__/a.test.ts") && isTestFile("packages/shared/src/__tests__/x.test.ts") && !isTestFile("apps/web/lib/a.ts") && !isTestFile("apps/desktop/__tests__/config.test.ts") && !isTestFile("tools/__tests__/ci-minutes.test.mjs") && !isTestFile(".github/scripts/check-pr-metadata.test.mjs"))
   same("workspaceOf names web and mobile and returns null for shared", [workspaceOf("apps/web/__tests__/a.test.ts"), workspaceOf("apps/mobile/__tests__/a.test.ts"), workspaceOf("packages/shared/src/__tests__/a.test.ts")], ["apps/web", "apps/mobile", null])
@@ -122,6 +124,8 @@ const VITEST_FILES = {
   "apps/web/motion.ts": "export {}\n",
   "apps/web/global.ts": "export default () => {}\n",
   "apps/web/lib/hidden.ts": source("hidden"),
+  "apps/web/lib/orphan.ts": source("orphan"),
+  "apps/silent/vitest.config.ts": "process.exit(0)\n",
   "apps/web/lib/clamp.ts": "export { clamp } from '../../../packages/shared/src/clamp'\n",
   "packages/shared/src/clamp.ts": source("clamp"),
   "apps/web/__tests__/hidden.test.ts": unit("hidden", "../lib/hidden"),
@@ -136,10 +140,16 @@ const resolvedProjects = async (workspace, config) => {
   return projects
 }
 
+const failureOf = (promise) => promise.then((value) => `resolved ${JSON.stringify(value)}`, (error) => error.message)
+
 const vitestCases = async () => {
   same("parseLcov reads relative and absolute paths, and counts the line of a function that ran",
     [...parseLcov("SF:lib/m.ts\nFN:3,add\nFNDA:1,add\nDA:4,2\nDA:8,0\nend_of_record\nSF:/abs/x.ts\nDA:1,1\nend_of_record\n", "/ws")].map(([path, lines]) => [path, coveredLines(lines)]),
     [["/ws/lib/m.ts", [3, 4]], ["/abs/x.ts", [1]]])
+
+  same("parseLcov gives no file for an empty report, and no covered line for rows outside a record, an idle function or an unknown one",
+    [[...parseLcov("", "/ws")], [...parseLcov("DA:1,1\nSF:lib/n.ts\nFN:2,idle\nFNDA:0,idle\nFNDA:5,unknown\nDA:3,0\nend_of_record\nDA:9,9\n", "/ws")].map(([path, lines]) => [path, coveredLines(lines)])],
+    [[], [["/ws/lib/n.ts", []]]])
 
   const repository = stageRepository("deleted-test-guard-vitest", VITEST_FILES)
   symlinkSync(join(REPO_ROOT, "node_modules"), join(repository, "node_modules"))
@@ -152,12 +162,22 @@ const vitestCases = async () => {
   same("projectOf names the project of a test file, and null for a file that no project runs",
     await Promise.all(["__tests__/clamp.test.ts", "__tests__/layout.test.ts", "lib/hidden.ts"].map((file) => projectOf(repository, "apps/web", `apps/web/${file}`))), ["jsdom", "chromium", null])
   same("relatedTests finds the test that imports a shared source", await relatedTests(repository, "apps/web", "jsdom", ["packages/shared/src/clamp.ts"]), ["apps/web/__tests__/clamp.test.ts"])
+  same("relatedTests gives no test for a source that no test imports", await relatedTests(repository, "apps/web", "jsdom", ["apps/web/lib/orphan.ts"]), [])
+  const unknown = await failureOf(relatedTests(repository, "apps/web", "nope", ["packages/shared/src/clamp.ts"]))
+  T("relatedTests rejects when the helper exits non-zero", unknown.startsWith("vitest helper related failed"), unknown)
+  const silent = await failureOf(projectOf(repository, "apps/silent", "apps/silent/a.test.ts"))
+  T("projectOf rejects when the helper exits 0 and prints no result", silent.startsWith("vitest helper project-of failed"), silent)
+  const slow = await failureOf(projectOf(repository, "apps/web", "apps/web/__tests__/clamp.test.ts", 1))
+  same("projectOf rejects when the helper times out", slow, "vitest helper project-of failed: timed out")
 
   const messages = []
-  const run = (tests, name) => runCoverage({ checkout: repository, workspace: "apps/web", project: "jsdom", tests, coverageDirectory: join(root, name), log: (line) => messages.push(line) })
+  const run = (tests, name, options) => runCoverage({ checkout: repository, workspace: "apps/web", project: "jsdom", tests, coverageDirectory: join(root, name), log: (line) => messages.push(line), ...options })
   const covered = await run(["apps/web/__tests__/clamp.test.ts", "apps/web/__tests__/hidden.test.ts"], "coverage-pass")
   same("runCoverage reports the covered lines of a shared file and of a file in the workspace coverage.exclude",
     ["packages/shared/src/clamp.ts", "apps/web/lib/hidden.ts"].map((file) => covered?.get(file)?.has(2)), [true, true])
+  same("runCoverage reports no covered line for a source that no test loads", [...(covered?.get("apps/web/lib/orphan.ts") ?? [])], [])
+  T("runCoverage returns null and logs the timeout when the run exceeds its time", await run(["apps/web/__tests__/clamp.test.ts"], "coverage-slow", { timeoutMs: 1 }) === null && messages.at(-1)?.startsWith("vitest failed (timed out)"), messages.join("\n"))
+  T("runCoverage returns null and names a project that the workspace config does not have", await run(["apps/web/__tests__/clamp.test.ts"], "coverage-nope", { project: "nope" }) === null && messages.at(-1)?.includes("The workspace config has no project named nope"), messages.join("\n"))
   writeFileSync(join(workspace, "__tests__/hidden.test.ts"), "it('fails', () => { expect(1).toBe(2) })\n")
   T("runCoverage returns null and logs the output when the run fails", await run(["apps/web/__tests__/hidden.test.ts"], "coverage-fail") === null && messages.some((line) => line.startsWith("vitest failed (exit 1)")), messages.join("\n"))
   T("a run leaves no generated config", !existsSync(join(workspace, GENERATED_CONFIG)))

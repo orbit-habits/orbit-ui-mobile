@@ -45,28 +45,28 @@ export default {
 }
 `
 
-const helper = async (checkout, workspace, args) => {
-  const result = await runBounded(process.execPath, [HELPER, ...args], { cwd: join(checkout, workspace), env: process.env, timeoutMs: RUN_TIMEOUT_MS })
+const helper = async (checkout, workspace, args, timeoutMs = RUN_TIMEOUT_MS) => {
+  const result = await runBounded(process.execPath, [HELPER, ...args], { cwd: join(checkout, workspace), env: process.env, timeoutMs })
   const match = RESULT.exec(result.stdout)
   if (result.status !== 0 || match === null) throw new Error(`vitest helper ${args[0]} failed: ${(result.timedOut ? "timed out" : result.stderr || result.stdout).trim().slice(-600)}`)
   return JSON.parse(match[1])
 }
 
 /** The name of the project that runs a test file (a path from the checkout), or null. */
-export const projectOf = (checkout, workspace, file) => helper(checkout, workspace, ["project-of", relative(workspace, file)])
+export const projectOf = (checkout, workspace, file, timeoutMs) => helper(checkout, workspace, ["project-of", relative(workspace, file)], timeoutMs)
 
 /** The test files (paths from the checkout) that `vitest related` selects for source files, in one project. */
 export const relatedTests = async (checkout, workspace, project, files) =>
   (await helper(checkout, workspace, ["related", project, ...files.map((file) => relative(workspace, file))])).map((path) => relative(checkout, path)).sort()
 
 /** One V8 coverage run of test files in one project: `Map<path from the checkout, Set<covered line>>`, or null when the run fails. */
-export const runCoverage = async ({ checkout, workspace, project, tests, coverageDirectory, log }) => {
+export const runCoverage = async ({ checkout, workspace, project, tests, coverageDirectory, log, timeoutMs = RUN_TIMEOUT_MS }) => {
   const root = join(checkout, workspace)
   const config = join(root, GENERATED_CONFIG)
   writeFileSync(config, generatedConfigText({ project, include: tests.map((file) => relative(workspace, file)), root, coverageDirectory }))
   try {
     const result = await runBounded(process.execPath, [join(checkout, "node_modules", "vitest", "vitest.mjs"), "run", "--config", config, "--coverage.enabled", "--reporter=dot"], {
-      cwd: root, env: process.env, timeoutMs: RUN_TIMEOUT_MS,
+      cwd: root, env: process.env, timeoutMs,
     })
     if (result.status !== 0) {
       log(`vitest failed (${result.timedOut ? "timed out" : `exit ${result.status}`}): ${`${result.stdout}${result.stderr}`.trim().slice(-2000)}`)
