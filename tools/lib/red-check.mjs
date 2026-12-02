@@ -6,6 +6,24 @@ import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { stripVTControlCharacters } from "node:util"
 
+export const RED_BAR_FAILURE = "g3-red-missing"
+/** The runner ends its git and Vitest calls by its deadline, and each cleanup call by its own limit, so the driver's kill never cuts the cleanup. */
+export const RED_DEADLINE_MS = 8 * 60 * 1000
+export const RED_CLEANUP_MS = 30 * 1000
+export const RED_TIMEOUT_MS = RED_DEADLINE_MS + 2 * RED_CLEANUP_MS + 60 * 1000
+
+const APP_PATH = /^(?:apps\/|packages\/shared\/src\/)/
+const PLAYWRIGHT_PATH = /^apps\/[^/]+\/e2e\/.*\.(?:spec|setup|teardown)\.[cm]?[jt]sx?$/
+const TEST_SUPPORT_PATH = /\.test\.[cm]?[jt]sx?$|(?:^|\/)(?:__tests__|__fixtures__|__mocks__|__snapshots__|test-mocks)\//
+
+/** True for a Vitest file, or a file that only Vitest files read, under the app source roots. */
+export const isTestPath = (path) => APP_PATH.test(path) && TEST_SUPPORT_PATH.test(path)
+
+/** True when the check applies: a Bug ticket, a changed `.ts` or `.tsx` app source file, no changed Playwright spec and an unchanged `package-lock.json`. */
+export const redApplies = ({ labels = [], files }) => labels.includes("Bug") && Array.isArray(files) &&
+  files.some((file) => APP_PATH.test(file) && /\.tsx?$/.test(file) && !isTestPath(file) && !PLAYWRIGHT_PATH.test(file)) &&
+  !files.some((file) => PLAYWRIGHT_PATH.test(file) || file === "package-lock.json")
+
 const ORDERED_KEYS = ["name", "message", "expected", "actual", "diff", "showDiff", "stack"]
 const MATCHER_RECEIVER_HINT = /^expect\(received\)(?:\.not)?\.\w+\(/
 
