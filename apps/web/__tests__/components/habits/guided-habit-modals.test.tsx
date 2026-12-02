@@ -403,8 +403,10 @@ describe('the create surface behind orbit_guided_flows', () => {
     if (screen.queryByRole('button', { name: en.habits.flow.time.none })) await press(en.habits.flow.time.none)
     if (screen.queryByRole('button', { name: en.habits.flow.reminder.no })) await press(en.habits.flow.reminder.no)
     expect(heading()).toHaveTextContent(en.habits.flow.confirm.question)
-    expect(screen.getByText(en.habits.flow.summary.when)).toBeInTheDocument()
-    expect(screen.queryByText(en.habits.flow.summary.time)).toBeNull()
+    const whenChip = screen.getByRole('button', { name: `${en.habits.flow.summary.when}, ${en.habits.flow.summary.noDate}, ${en.common.locked}` })
+    expect(whenChip).toHaveClass('chip')
+    expect(whenChip).toBeDisabled()
+    expect(screen.queryByRole('button', { name: new RegExp(`^${en.habits.flow.summary.time},`) })).toBeNull()
     expect([...document.querySelectorAll('[data-proposed]')].map((node) => node.textContent)).toEqual(['🪴'])
     await press(en.common.create)
     expect(state.subCreate).toHaveBeenCalledTimes(1)
@@ -749,7 +751,7 @@ describe('the edit surface behind orbit_guided_flows', () => {
   const summary = () => screen.getByRole('group', { name: ptBR.habits.flow.confirm.question })
   const save = () => screen.getByRole('button', { name: ptBR.common.save })
 
-  it('shows a skeleton for each summary row while the stored details load, with no spinner and the save waiting on its label', async () => {
+  it('shows one card skeleton and one link skeleton while the stored details load, with no spinner and the save waiting on its label', async () => {
     state.detailPending = true
     state.detailFetching = true
     mountEdit()
@@ -757,7 +759,9 @@ describe('the edit surface behind orbit_guided_flows', () => {
     const skeleton = summary().querySelector('[data-summary-skeleton]')
     expect(skeleton).toHaveAttribute('aria-busy', 'true')
     expect(skeleton).toHaveAccessibleName(ptBR.common.loading)
-    expect(skeleton!.querySelectorAll('[data-variant="fill"]').length).toBeGreaterThan(1)
+    expect(skeleton!.querySelectorAll('[data-summary-skeleton-card] [data-variant="fill"]')).toHaveLength(1)
+    expect(skeleton!.querySelectorAll('[data-summary-skeleton-link] [data-variant="fill"]')).toHaveLength(1)
+    expect(skeleton!.querySelectorAll('[data-variant="fill"]')).toHaveLength(2)
     expect(screen.queryByRole('button', { name: /^Hora/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: ptBR.habits.flow.more })).not.toBeInTheDocument()
     expect(document.querySelector('.animate-spin')).toBeNull()

@@ -140,6 +140,7 @@ function createHostComponent(name: string) {
   ) {
     const [nativeTag] = React.useState(() => nextNativeTag++)
     const [pressed, setPressed] = React.useState(false)
+    const tracksPressed = name === 'Pressable' && (typeof children === 'function' || typeof props.style === 'function')
     const ancestors = React.useContext(HostAncestors)
     React.useLayoutEffect(() => {
       const existing = nativeHosts.get(nativeTag)
@@ -192,11 +193,11 @@ function createHostComponent(name: string) {
         __nativeTag: nativeTag,
         ...(name === 'Pressable' ? {
           onPressIn: () => {
-            setPressed(true)
+            if (tracksPressed) setPressed(true)
             if (typeof props.onPressIn === 'function') props.onPressIn()
           },
           onPressOut: () => {
-            setPressed(false)
+            if (tracksPressed) setPressed(false)
             if (typeof props.onPressOut === 'function') props.onPressOut()
           },
         } : {}),

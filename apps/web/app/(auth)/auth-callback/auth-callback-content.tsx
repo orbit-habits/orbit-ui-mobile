@@ -73,10 +73,7 @@ export function AuthCallbackContent({ pendingWebStates }: Readonly<{
       packageName: process.env.NEXT_PUBLIC_PLAY_PACKAGE_NAME,
     })
     if (intent) {
-      queueMicrotask(() => {
-        setAppIntent(intent)
-        globalThis.location.assign(intent)
-      })
+      queueMicrotask(() => setAppIntent(intent))
       return
     }
     const inputFailure = readAuthCallbackInput(params.has('error'), code, oauthState).reason

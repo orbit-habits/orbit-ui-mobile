@@ -15,16 +15,21 @@ const OLD = { api: sha("1"), web: sha("2"), landing: sha("3"), android: sha("4")
 const NEW = { api: sha("a"), web: sha("b"), landing: sha("c"), android: sha("d") }
 const REPOS = { api: "orbit-api", web: "orbit-ui-mobile", landing: "orbit-landing-page", android: "orbit-ui-mobile" }
 
-const planEntry = (name, { needs = true, commits = [{ sha: NEW[name], message: `change ${name} (#${name.length})` }], deployed = OLD[name], planned = NEW[name] } = {}) => ({
+const OWNER = "thomasluizon"
+const SLUG_NAMES = { api: "orbit-api", ui: "orbit-ui-mobile", landing: "orbit-landing-page" }
+/** The slug port of a test: the owner that a checkout reads from its git remote, and the repository name of each key. */
+const slugsOf = (owner) => (key) => `${owner}/${SLUG_NAMES[key]}`
+
+const planEntry = (name, owner = OWNER, { needs = true, commits = [{ sha: NEW[name], message: `change ${name} (#${name.length})` }], deployed = OLD[name], planned = NEW[name] } = {}) => ({
   name, repo: REPOS[name], branch: "main", headSha: planned, deployedSha: deployed, commits, needsRelease: needs, plannedSha: planned,
-  ...(name === "android" ? { track: "open" } : { dispatchCommand: `gh workflow run release.yml --repo thomasluizon/${REPOS[name]} --ref main -f environment=production -f branch='main' -f sha=${planned}` }),
+  ...(name === "android" ? { track: "open" } : { dispatchCommand: `gh workflow run release.yml --repo ${owner}/${REPOS[name]} --ref main -f environment=production -f branch='main' -f sha=${planned}` }),
 })
-const planOf = (overrides = {}) => ({ environment: "production", branch: "main", services: ["api", "web", "landing", "android"].map((name) => planEntry(name, overrides[name] ?? {})) })
+const planOf = (overrides = {}, owner = OWNER) => ({ environment: "production", branch: "main", services: ["api", "web", "landing", "android"].map((name) => planEntry(name, owner, overrides[name] ?? {})) })
 
 let sequence = 0
 
 /** A simulated world. A dispatch makes one completed run; `outcomes` overrides the answer for one step key `<workflow>:<field>`. */
-const world = ({ plan = planOf(), files = {}, manual = {}, outcomes = {}, noCredentials = false, codes = 700, builds = { staging: 41, production: 8 }, landingDeployed = true, mainMoves = {} } = {}) => {
+const world = ({ owner = OWNER, plan = planOf({}, owner), files = {}, manual = {}, outcomes = {}, noCredentials = false, codes = 700, builds = { staging: 41, production: 8 }, landingDeployed = true, mainMoves = {} } = {}) => {
   const stateDir = join(root, `release-train-${++sequence}`)
   mkdirSync(stateDir, { recursive: true })
   const events = []
@@ -34,6 +39,7 @@ const world = ({ plan = planOf(), files = {}, manual = {}, outcomes = {}, noCred
   let counter = 5000
   const clock = { now: START }
   const makePorts = () => ({
+    slug: slugsOf(owner),
     plan: async () => { events.push("plan"); return structuredClone(plan) },
     wake: async (urls) => { events.push(`wake ${urls.length}`) },
     mainHead: async (key) => main[key],
@@ -104,6 +110,23 @@ const world = ({ plan = planOf(), files = {}, manual = {}, outcomes = {}, noCred
 const dispatchesOf = (events) => events.filter((event) => event.startsWith("dispatch"))
 const releaseDispatches = (events) => dispatchesOf(events).filter((event) => event.startsWith("dispatch release.yml")).map((event) => `${event.match(/orbit-[a-z-]+/)[0]} ${event.match(/environment=(\w+)/)[1]}`)
 
+/** A train under another owner dispatches and verifies only against the slugs that the ports read. No literal owner is in the code. */
+const ownerCases = async () => {
+  const moved = world({ owner: "acme" })
+  await moved.drain()
+  const targets = moved.events.filter((event) => event.startsWith("dispatch") || event.startsWith("verify")).flatMap((event) => event.match(/(?<![\w\/:.-])[a-z-]+\/orbit-(?:api|ui-mobile|landing-page)\b/g) ?? [])
+  T("release-train: a train under another owner dispatches and verifies only against that owner", moved.state().train.status === "complete" && targets.length > 0 && targets.every((target) => target.startsWith("acme/")), targets.join(" "))
+  const slug = slugsOf("acme")
+  const command = `gh workflow run release.yml --repo acme/orbit-api --ref main -f environment=production -f branch='main' -f sha=${NEW.api}`
+  same("release-train: the pinned command of the other owner gives its slug and the command of the first owner gives null", [dispatchArguments(command, "staging", NEW.api, slug)?.[4], dispatchArguments(command.replace("acme", OWNER), "staging", NEW.api, slug)], ["acme/orbit-api", null])
+  const unnamed = world()
+  const { slug: _slug, ...portsWithoutSlug } = unnamed.ports()
+  let refusal = null
+  try { await releaseTick(unnamed.context(portsWithoutSlug)) } catch (error) { refusal = error.message }
+  same("release-train: a port set with no slug port stops the tick before it plans, dispatches or writes the train",
+    [/slug/.test(refusal ?? ""), unnamed.events.length, existsSync(join(unnamed.stateDir, TRAIN_FILE))], [true, 0, false])
+}
+
 const fullTrainCases = async () => {
   const w = world()
   const most = await w.drain()
@@ -111,22 +134,22 @@ const fullTrainCases = async () => {
     w.events.filter((event) => !event.startsWith("plan") && !event.startsWith("wake")).map((event) => event.replace(/ --repo \S+/g, "").replace(/ --ref main/g, "").replace(/ -f /g, " ").replace(/branch=main /, "").replace(/ source_sha=\w+/, "").replace(/sha=\w+/, "").replace(/message=release train \S+/, "").trim()),
     [
       "dispatch release.yml environment=staging",
-      "verify api release https://api-staging.useorbit.org",
+      "verify thomasluizon/orbit-api release https://api-staging.useorbit.org",
       "dispatch release.yml environment=production",
-      "verify api release https://api.useorbit.org",
+      "verify thomasluizon/orbit-api release https://api.useorbit.org",
       "dispatch release.yml environment=staging",
-      "verify ui release https://orbit-web-staging-eakn.onrender.com",
+      "verify thomasluizon/orbit-ui-mobile release https://orbit-web-staging-eakn.onrender.com",
       "dispatch release.yml environment=production",
-      "verify ui release https://orbit-web-3qmv.onrender.com",
+      "verify thomasluizon/orbit-ui-mobile release https://orbit-web-3qmv.onrender.com",
       "dispatch release.yml environment=staging",
-      "verify landing release https://orbit-landing-staging.onrender.com",
+      "verify thomasluizon/orbit-landing-page release https://orbit-landing-staging.onrender.com",
       "dispatch release.yml environment=production",
-      "verify landing release https://useorbit.org",
+      "verify thomasluizon/orbit-landing-page release https://useorbit.org",
       "dispatch android-release.yml app_version=1.5.0 android_version_code=701 track=internal",
-      "verify ui android",
+      "verify thomasluizon/orbit-ui-mobile android",
       "dispatch ios-release.yml variant=staging app_version=1.5.0 build_number=42",
       "dispatch android-release.yml app_version=1.5.0 android_version_code=702 track=open",
-      "verify ui android",
+      "verify thomasluizon/orbit-ui-mobile android",
       "dispatch ios-release.yml variant=production app_version=1.5.0 build_number=9",
     ])
   const { train } = w.state()
@@ -227,7 +250,7 @@ const restartCases = async () => {
   same("release-train: the train has dispatched API production and not verified it", [step.state, dispatched], ["dispatched", 2])
   w.restart()
   await w.tick()
-  same("release-train: a restart after the API production dispatch verifies that run and dispatches nothing new", [dispatchesOf(w.events).length, w.state().train.steps.find((entry) => entry.id === "api-production").state, w.events.at(-1)], [2, "verified", "verify api release https://api.useorbit.org"])
+  same("release-train: a restart after the API production dispatch verifies that run and dispatches nothing new", [dispatchesOf(w.events).length, w.state().train.steps.find((entry) => entry.id === "api-production").state, w.events.at(-1)], [2, "verified", "verify thomasluizon/orbit-api release https://api.useorbit.org"])
 
   const crash = world()
   await crash.tick()
@@ -560,8 +583,9 @@ const requestCases = async () => {
 
 const unitCases = async () => {
   const command = `gh workflow run release.yml --repo thomasluizon/orbit-api --ref main -f environment=production -f branch='main' -f sha=${NEW.api}`
-  same("release-train: the pinned production command gives the staging arguments", dispatchArguments(command, "staging", NEW.api), ["workflow", "run", "release.yml", "--repo", "thomasluizon/orbit-api", "--ref", "main", "-f", "environment=staging", "-f", "branch=main", "-f", `sha=${NEW.api}`])
-  same("release-train: a command with another repository, another ref or another SHA gives null", [dispatchArguments(command.replace("orbit-api", "other"), "staging", NEW.api), dispatchArguments(command.replace("--ref main", "--ref dev"), "staging", NEW.api), dispatchArguments(command, "staging", sha("0")), dispatchArguments(`${command} -f force_unstaged=true`, "staging", NEW.api), dispatchArguments(undefined, "staging", NEW.api)], [null, null, null, null, null])
+  const slug = slugsOf(OWNER)
+  same("release-train: the pinned production command gives the staging arguments", dispatchArguments(command, "staging", NEW.api, slug), ["workflow", "run", "release.yml", "--repo", "thomasluizon/orbit-api", "--ref", "main", "-f", "environment=staging", "-f", "branch=main", "-f", `sha=${NEW.api}`])
+  same("release-train: a command with another repository, another ref or another SHA gives null", [dispatchArguments(command.replace("orbit-api", "other"), "staging", NEW.api, slug), dispatchArguments(command.replace("--ref main", "--ref dev"), "staging", NEW.api, slug), dispatchArguments(command, "staging", sha("0"), slug), dispatchArguments(`${command} -f force_unstaged=true`, "staging", NEW.api, slug), dispatchArguments(undefined, "staging", NEW.api, slug)], [null, null, null, null, null])
   same("release-train: the health URLs of the services", [healthUrl("api", "staging"), healthUrl("web", "production"), healthUrl("landing", "staging")], ["https://api-staging.useorbit.org/health", "https://orbit-web-3qmv.onrender.com/api/health", "https://orbit-landing-staging.onrender.com/"])
   same("release-train: manualStepsOf reads the section up to the next heading", [manualStepsOf("## Assumptions\nx\n\n## Manual steps\n- Run terraform apply\n\n## Test evidence\ny"), manualStepsOf("## Manual steps\nNone"), manualStepsOf("no section"), manualStepsOf(null)], ["- Run terraform apply", "None", "", ""])
   const train = { steps: [{ state: "verified", kind: "release" }, { state: "dispatched", kind: "android", runId: 7 }, { state: "pending", kind: "ios" }, { state: "pending", kind: "android" }] }
@@ -618,11 +642,12 @@ const portCases = async () => {
     if (text.includes("/pulls/")) return { status: 0, stdout: JSON.stringify({ body: text.includes("pulls/20 ") ? "## Manual steps\nNone" : "## Manual steps\n- Run terraform apply" }), stderr: "" }
     return { status: 1, stdout: "", stderr: "unexpected" }
   }
-  const ports = realPorts({ run, toolsDirectory: "/r/tools", environment: {}, fetchText: async () => "" })
+  const ports = realPorts({ run, toolsDirectory: "/r/tools", environment: {}, fetchText: async () => "", slugOf: slugsOf("acme") })
   const manual = await ports.manualSteps("api", [{ message: "a (#20)" }, { message: "b (#21)" }, { message: "c (#22)" }])
   same("release-train: the real port reads the files of each Terraform pull request over every page, and null for 3000 files", manual.map((entry) => entry.files), [null, ["infra/a.tf", "src/Orbit.Api/b.cs"], null])
   same("release-train: the real port reads no files for a pull request with no Terraform step", calls.filter((entry) => entry.some((part) => part.includes?.("pulls/20/files"))).length, 0)
   same("release-train: the real port reads the main head", await ports.mainHead("ui"), NEW.web)
+  same("release-train: the real port reads the main head of the repository under the owner that its slug port gives", calls.find((entry) => entry.join(" ").includes("commits/main"))[2], "repos/acme/orbit-ui-mobile/commits/main")
   const files = await ports.changedFiles("web", OLD.web, NEW.web)
   same("release-train: the real port reads the compare files with one request on the first page", [files.length, calls.filter((entry) => entry.some((part) => part.includes?.("compare/"))).length], [120, 1])
   same("release-train: the real port returns null for a compare that lists 300 files, which is incomplete", await ports.changedFiles("web", OLD.web, "c".repeat(40)), null)
@@ -631,9 +656,9 @@ const portCases = async () => {
   same("release-train: the real main run list read covers the 100 commits that the plan can pick from", calls.at(-1).slice(calls.at(-1).indexOf("--limit"), calls.at(-1).indexOf("--limit") + 2), ["--limit", "100"])
   same("release-train: the newest Android code is the highest code of the run titles", await ports.newestAndroidCode(), 815)
   await ports.dispatch(["workflow", "run", "release.yml", "--repo", "thomasluizon/orbit-api"])
-  await ports.waitRelease({ repo: "api", workflow: "release", run: 5, sha: NEW.api, workflowSha: NEW.api, serviceUrl: "https://api.useorbit.org" })
+  await ports.waitRelease({ repo: "acme/orbit-api", workflow: "release", run: 5, sha: NEW.api, workflowSha: NEW.api, serviceUrl: "https://api.useorbit.org" })
   const wait = calls.find((entry) => entry[0] === process.execPath && entry[1].endsWith("wait-release.mjs"))
-  same("release-train: the real wait-release call carries the run, the planned SHA, the workflow SHA, the origin and a short ceiling", [wait.slice(2, 14), wait.includes("--ceiling-minutes")], [["--repo", "api", "--run", "5", "--sha", NEW.api, "--workflow-sha", NEW.api, "--workflow", "release", "--ceiling-minutes", "0.5"], true])
+  same("release-train: the real wait-release call carries the run, the planned SHA, the workflow SHA, the origin and a short ceiling", [wait.slice(2, 14), wait.includes("--ceiling-minutes")], [["--repo", "acme/orbit-api", "--run", "5", "--sha", NEW.api, "--workflow-sha", NEW.api, "--workflow", "release", "--ceiling-minutes", "0.5"], true])
   same("release-train: the real plan port parses the output of release-plan.mjs", (await ports.plan()).services.length, 4)
   const failing = realPorts({ run: async () => ({ status: 1, stdout: "", stderr: "boom" }), toolsDirectory: "/r/tools", environment: {} })
   let message = ""
@@ -682,6 +707,7 @@ const noMergeHoldCases = async () => {
 
 export const cases = async () => {
   await fullTrainCases()
+  await ownerCases()
   await cadenceCases()
   await failureCases()
   await restartCases()

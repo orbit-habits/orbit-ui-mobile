@@ -142,16 +142,16 @@ it('removes the invisible quiet widget from the form gap flow', async () => {
   expect(getComputedStyle(widget).position).toBe('absolute')
 })
 
-it('keeps a slot of the challenge height in the form in every state, and shows the challenge only while it waits for the person', async () => {
+it('closes the slot and takes away the column gap when nothing shows, and opens it while something shows', async () => {
   const renderWidget = vi.fn((..._args: unknown[]) => 'slot-widget')
   ;(window as Window & { turnstile?: unknown }).turnstile = { render: renderWidget, reset: vi.fn(), remove: vi.fn() }
-  render(<TurnstileWidget siteKey="site-key" resetKey={0} onToken={vi.fn()} />)
+  render(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />)
   const read = () => {
-    const slot = getComputedStyle(screen.getByTestId('turnstile-slot'))
-    return { minHeight: slot.minHeight, position: slot.position, challenge: getComputedStyle(screen.getByTestId('turnstile-challenge')).height }
+    const slot = screen.getByTestId('turnstile-slot')
+    return { marginTop: getComputedStyle(slot).marginTop, minHeight: slot.style.minHeight, height: slot.style.height, challenge: getComputedStyle(screen.getByTestId('turnstile-challenge')).height }
   }
-  const hidden = { minHeight: `${TURNSTILE_CHALLENGE_HEIGHT}px`, position: 'static', challenge: '0px' }
-  expect(read(), 'before the script loads').toEqual(hidden)
+  const open = { marginTop: '0px', minHeight: '', height: '', challenge: '0px' }
+  const closed = { ...open, marginTop: '-24px' }
   await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce())
   expect(screen.getByTestId('turnstile-challenge')).toContainElement(renderWidget.mock.calls[0]![0] as HTMLElement)
   const callbacks = renderWidget.mock.calls[0]![1] as {
@@ -161,18 +161,38 @@ it('keeps a slot of the challenge height in the form in every state, and shows t
     'before-interactive-callback': () => void
     'after-interactive-callback': () => void
   }
-  expect(read(), 'loading').toEqual(hidden)
+  expect(read(), 'loading shows the wait skeleton').toEqual(open)
+  expect(document.querySelector('[data-turnstile-wait]')!.className).not.toContain('sr-only')
   act(() => callbacks['before-interactive-callback']())
-  expect(read(), 'interactive').toEqual({ ...hidden, challenge: `${TURNSTILE_CHALLENGE_HEIGHT}px` })
+  expect(read(), 'interactive shows the challenge').toEqual({ ...open, challenge: `${TURNSTILE_CHALLENGE_HEIGHT}px` })
   act(() => callbacks['after-interactive-callback']())
-  expect(read(), 'loading after the tap').toEqual(hidden)
+  expect(read(), 'loading after the tap').toEqual(open)
   act(() => callbacks.callback('fresh-token'))
-  expect(read(), 'solved').toEqual(hidden)
+  expect(read(), 'solved with no space and no gap').toEqual(closed)
+  expect(document.querySelector('[data-turnstile-wait]'), 'no skeleton in the flow after the pass').toBeNull()
   act(() => callbacks['expired-callback']())
-  expect(read(), 'expired').toEqual(hidden)
+  expect(read(), 'expired shows the message with Retry').toEqual(open)
+  expect(screen.getByRole('button', { name: 'auth.turnstileRetry' })).toBeInTheDocument()
   act(() => { callbacks['error-callback']('110200') })
-  expect(read(), 'failed').toEqual(hidden)
+  expect(read(), 'failed shows the message with Retry').toEqual(open)
   expect(TURNSTILE_CHALLENGE_HEIGHT).toBe(65)
+})
+
+it('keeps the failed message row inside the slot with no fixed height, no clip and no minimum on the slot', async () => {
+  const renderWidget = vi.fn((..._args: unknown[]) => 'slot-widget')
+  ;(window as Window & { turnstile?: unknown }).turnstile = { render: renderWidget, reset: vi.fn(), remove: vi.fn() }
+  render(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />)
+  await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce())
+  act(() => { (renderWidget.mock.calls[0]![1] as { 'error-callback': (code: string) => boolean })['error-callback']('110200') })
+  const slot = screen.getByTestId('turnstile-slot')
+  const alert = screen.getByRole('alert')
+  expect(slot.style.height).toBe('')
+  expect(slot.style.maxHeight).toBe('')
+  expect(slot.style.minHeight).toBe('')
+  expect(slot.style.overflow).toBe('')
+  expect(slot.style.overflowY).toBe('')
+  expect(slot.contains(alert), 'the message row is a child in the normal flow of the slot').toBe(true)
+  expect(alert.className).not.toContain('sr-only')
 })
 
 it('restores visible challenge space and collapses it again', async () => {
@@ -487,7 +507,7 @@ it('sends one Sentry event for each different challenge failure of a load on web
   expect(reportedFailures()).toEqual([challenge('600010'), challenge('110200'), challenge('110200')])
 })
 
-it('sends no Sentry event for a challenge failure that the next run passes, and one event for a failure that every run repeats', async () => {
+it.each(['300010', '600010'])('sends no Sentry event for a %s challenge failure that the next run passes, and one event for a failure that every run repeats', async (code) => {
   vi.mocked(captureMessage).mockClear()
   const renderWidget = vi.fn((..._args: unknown[]) => 'passed-widget')
   ;(window as Window & { turnstile?: unknown }).turnstile = { render: renderWidget, reset: vi.fn(), remove: vi.fn() }
@@ -495,13 +515,13 @@ it('sends no Sentry event for a challenge failure that the next run passes, and 
   await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce())
   const callbacks = renderWidget.mock.calls[0]![1] as ChallengeCallbacks
 
-  act(() => { callbacks['error-callback']('300010') })
+  act(() => { callbacks['error-callback'](code) })
   act(() => callbacks.callback('passed-token'))
   expect(reportedFailures()).toEqual([])
 
-  for (let run = 0; run < 3; run += 1) act(() => { callbacks['error-callback']('300010') })
+  for (let run = 0; run < 3; run += 1) act(() => { callbacks['error-callback'](code) })
   expect(reportedFailures()).toEqual([{ message: 'turnstile_load_failed', operation: 'turnstile_load', kind: 'challenge', host: 'challenges.cloudflare.com',
-    status_code: null, code: '300010', fingerprint: ['turnstile_load_failed', 'challenge', '300010'] }])
+    status_code: null, code, fingerprint: ['turnstile_load_failed', 'challenge', code] }])
 })
 
 it('sends the held challenge failures when the widget unmounts or the form asks for a new challenge before the check ends', async () => {

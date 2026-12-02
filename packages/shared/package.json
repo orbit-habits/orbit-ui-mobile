@@ -24,6 +24,7 @@
     "./utils": "./src/utils/index.ts",
     "./utils/load-module": "./src/utils/load-module.ts",
     "./utils/body-reader": "./src/utils/body-reader.ts",
+    "./utils/store-name": "./src/utils/store-name.ts",
     "./utils/today-launch": "./src/utils/today-launch.ts",
     "./utils/move-parent": "./src/utils/move-parent.ts",
     "./utils/repeat-reminders": "./src/utils/repeat-reminders.ts",

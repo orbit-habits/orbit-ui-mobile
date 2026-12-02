@@ -99,10 +99,11 @@ const gateArguments = ({ run = null, head = null }) => `${run === null ? "" : ` 
  * The hook entries of a code worker: the GitHub hook and the size hook before a tool call, the size hook after every tool call,
  * and the gate hook when the worker stops. A hook that cannot run exits with a code that lets the call pass, so `|| exit 2`
  * blocks it. The gate hook has no `|| exit 2`: it writes its own record, and a stop that it cannot judge ends the run.
- * `gate` is `{ run, head }` (the launch and its head) or null for a run that writes no code.
+ * `gate` is `{ run, head, state }` (the launch, its head and the driver state folder) or null for a run that writes no code.
+ * The GitHub hook also reads `run` and `state`: after a push of this run it refuses a local test, a build and a wait loop.
  */
 const ghHooks = (own, gate) => {
-  const target = own === null ? "" : ` --worktree ${shellQuoted(own.worktree)} --branch ${shellQuoted(own.branch)}`
+  const target = own === null ? "" : ` --worktree ${shellQuoted(own.worktree)} --branch ${shellQuoted(own.branch)}${gate?.run && gate.state ? ` --run ${shellQuoted(gate.run)} --state-dir ${shellQuoted(gate.state)}` : ""}`
   const sizeHook = (event) => ({ type: "command", command: `node ${shellQuoted(SIZE_HOOK)} ${event} || exit 2`, timeout: 120 })
   return {
     PreToolUse: [
@@ -208,7 +209,7 @@ const GH_TOKEN_VARIABLES = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "
 
 /**
  * The owner's own `gh` login from its keyring, or null when there is none. The worker token sees only the code repositories,
- * so the questions run needs this one to read `thomasluizon/orbit-tickets`. The token variables leave the environment of the read,
+ * so the questions run needs this one to read the ticket repository. The token variables leave the environment of the read,
  * because `gh auth token` prints one of them first when it is set. The token is never logged.
  */
 export const readOwnerToken = async ({ run = runBounded, parentEnvironment = process.env } = {}) => {
@@ -274,7 +275,7 @@ export const geminiInvocation = ({ home, parentEnvironment, token, own = null, g
   if (typeof model !== "string" || model === "") throw new Error("a Gemini run needs a model: the code has no default Gemini model")
   const environment = { ...geminiEnvironment(workerEnvironmentFor(parentEnvironment, token)), [GEMINI_WORKER_MARK]: "1" }
   if (own !== null) Object.assign(environment, { ORBIT_WORKER_WORKTREE: own.worktree, ORBIT_WORKER_BRANCH: own.branch })
-  if (own !== null && gate !== null && gate !== undefined) Object.assign(environment, { ORBIT_WORKER_RUN: gate.run, ORBIT_WORKER_HEAD: gate.head })
+  if (own !== null && gate !== null && gate !== undefined) Object.assign(environment, { ORBIT_WORKER_RUN: gate.run, ORBIT_WORKER_HEAD: gate.head, ...(gate.state ? { ORBIT_WORKER_STATE: gate.state } : {}) })
   return { command: geminiCommand({ model }), environment, gemini: { home: geminiHomeDirectory(home), model, group: geminiQuotaGroup(model), cwd: own?.worktree ?? cwd } }
 }
 

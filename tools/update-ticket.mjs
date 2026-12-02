@@ -6,6 +6,7 @@ import { parseArgs } from "node:util"
 
 import { checkTicket, comment, editComment, readBoardFor, readTicket, updateBody } from "./lib/github.mjs"
 import { ownerParts, partOf } from "./lib/order.mjs"
+import { addedLines, ownerStepProblems, ownerStepRefusal } from "./lib/owner-steps.mjs"
 
 const OWNER_MARKER = "<!-- orbit-owner -->"
 const DECISION_MARKER = "<!-- orbit-decision -->"
@@ -77,17 +78,25 @@ const addedProblems = async (before, after) => {
   return checkTicket(after, await readBoardFor(after)).filter((problem) => !known.has(problem))
 }
 
+/** Refuses `added`, the text that a write adds, when it gives the owner a step outside the allowed list. */
+const refuseOwnerSteps = async (added) => {
+  const outside = await ownerStepProblems(added)
+  if (outside.length > 0) fail(1, `update-ticket: ${ownerStepRefusal(outside)}`)
+}
+
 const refuse = (problems) => fail(1, `update-ticket: the ticket check refuses the write:\n- ${problems.join("\n- ")}`)
 
 try {
   if (mode === "note") {
     const note = values.owner ? "owner" : "decision"
+    if (values.decision) await refuseOwnerSteps(text)
     await comment("tickets", Number(ticket), `${values.owner ? OWNER_MARKER : DECISION_MARKER}\n${text}\n`)
     console.log(JSON.stringify({ ticket: Number(ticket), note }, null, 2))
   } else if (mode === "body") {
     const before = await readTicket(Number(ticket))
     const problems = await addedProblems(before, { ...before, body: text })
     if (problems.length > 0) refuse(problems)
+    await refuseOwnerSteps(addedLines(before.body, text))
     await updateBody(before.number, text)
     console.log(JSON.stringify({ ticket: before.number, mode }, null, 2))
   } else {
@@ -102,6 +111,7 @@ try {
     const comments = old === undefined ? [...before.comments, { body: text, createdAt: new Date().toISOString(), kind: null }] : before.comments.map((entry) => (entry === old ? { ...entry, body: text } : entry))
     const problems = await addedProblems(before, { ...before, comments, edits: old === undefined ? [] : [{ before: old.body, after: text }] })
     if (problems.length > 0) refuse(problems)
+    await refuseOwnerSteps(addedLines(old?.body, text))
     if (old === undefined) await comment("tickets", before.number, text + "\n")
     else await editComment(old.id, text + "\n")
     console.log(JSON.stringify({ ticket: before.number, mode, part: number, added: old === undefined }, null, 2))

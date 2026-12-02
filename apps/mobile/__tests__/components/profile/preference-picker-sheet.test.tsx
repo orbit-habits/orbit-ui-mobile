@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PreferencePickerSheet } from '@/components/profile/preferences-sections'
 import type { SheetHandle } from '@/components/ui/sheet'
 import { createTokensV2 } from '@/lib/theme'
-import { __resetTestHostConfig } from '../../../test-mocks/react-native'
+import { __resetTestHostConfig, __setWindowDimensions } from '../../../test-mocks/react-native'
+import { expectOptionColumn, expectOptionTwoColumns } from '../../support/option-grid'
 import { focusHost, withFocusProvenance } from '../../support/focus-provenance'
 import { motionPresets } from '@orbit/shared/theme'
 
@@ -124,6 +125,14 @@ describe('PreferencePickerSheet', () => {
       vi.useRealTimers()
       device.timeZone = 'Alpha/One'
     }
+  })
+
+  it.each([[412, expectOptionColumn], [1024, expectOptionTwoColumns]] as const)('lays the clock answers out for a %i dp window', (width, expectGrid) => {
+    flag.guided = true
+    __setWindowDimensions({ width: width, height: 900, scale: 1, fontScale: 1 })
+    let tree: any
+    void act(() => { tree = create(withFocusProvenance(<PreferencePickerSheet {...baseProps()} activePicker="clock" />)) })
+    expectGrid(tree.root)
   })
 
   it.each([

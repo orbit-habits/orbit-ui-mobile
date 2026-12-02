@@ -13,6 +13,7 @@ import { pathToFileURL } from "node:url"
 
 import { GATE_WORKFLOWS, NO_GREEN_COMMIT } from "../release-plan.mjs"
 import { apiClient, appStoreToken } from "./app-store-connect.mjs"
+import { repositorySlugOf } from "./github.mjs"
 
 export const TRAIN_FILE = "release-train.json"
 export const CADENCE_MS = 4 * 60 * 60 * 1000
@@ -24,7 +25,6 @@ const TESTS_CEILING_MS = 90 * MINUTE // the run time of one Tests or Guards run:
 const CLOCK_SKEW_MS = 2 * MINUTE
 const VERIFY_ATTEMPTS = 3
 const SHA = /^[a-f0-9]{40}$/
-const OWNER = "thomasluizon"
 const COMPARE_FILE_LIMIT = 300 // GitHub lists at most 300 files of a compare, so a list of this size is incomplete
 const WEB_PATHS = [/^apps\/web\//, /^packages\/shared\//]
 const MOBILE_PATHS = [/^apps\/mobile\//, /^packages\/shared\//]
@@ -32,19 +32,20 @@ const MOBILE_PATHS = [/^apps\/mobile\//, /^packages\/shared\//]
 const REFUSAL = /requires a successful \S+\.yml push or workflow_dispatch run|missing or failing checks for|requires successful .+ \((?:test|guards)\.yml\) on [a-f0-9]{40}|No successful check runs for \S+\.yml on/
 
 export const SERVICES = {
-  api: { repoKey: "api", repo: "orbit-api", waiter: "api", origins: { staging: "https://api-staging.useorbit.org", production: "https://api.useorbit.org" } },
-  web: { repoKey: "ui", repo: "orbit-ui-mobile", waiter: "ui", origins: { staging: "https://orbit-web-staging-eakn.onrender.com", production: "https://orbit-web-3qmv.onrender.com" } },
-  landing: { repoKey: "landing", repo: "orbit-landing-page", waiter: "landing", origins: { staging: "https://orbit-landing-staging.onrender.com", production: "https://useorbit.org" } },
-  android: { repoKey: "ui", repo: "orbit-ui-mobile", waiter: "ui" },
-  ios: { repoKey: "ui", repo: "orbit-ui-mobile", waiter: "ui" },
+  api: { repoKey: "api", repo: "orbit-api", origins: { staging: "https://api-staging.useorbit.org", production: "https://api.useorbit.org" } },
+  web: { repoKey: "ui", repo: "orbit-ui-mobile", origins: { staging: "https://orbit-web-staging-eakn.onrender.com", production: "https://orbit-web-3qmv.onrender.com" } },
+  landing: { repoKey: "landing", repo: "orbit-landing-page", origins: { staging: "https://orbit-landing-staging.onrender.com", production: "https://useorbit.org" } },
+  android: { repoKey: "ui", repo: "orbit-ui-mobile" },
+  ios: { repoKey: "ui", repo: "orbit-ui-mobile" },
 }
 /** The health URL of a service in one environment. The landing page serves its build tag at the root. */
 export const healthUrl = (service, environment) => new URL({ api: "/health", web: "/api/health", landing: "/" }[service], SERVICES[service].origins[environment]).href
-const slugOf = (service) => `${OWNER}/${SERVICES[service].repo}`
+/** The `owner/repository` slug of a service, read by the port from the git remote of its checkout. */
+const slugOf = (ctx, service) => ctx.ports.slug(SERVICES[service].repoKey)
 const ENVIRONMENTS = ["staging", "production"]
 const TRACKS = { staging: "internal", production: "open" }
 
-const DISPATCH_COMMAND = new RegExp(`^gh workflow run release\\.yml --repo ${OWNER}/(orbit-api|orbit-ui-mobile|orbit-landing-page) --ref main -f environment=(production|staging) -f branch='main' -f sha=([a-f0-9]{40})$`)
+const DISPATCH_COMMAND = /^gh workflow run release\.yml --repo (\S+) --ref main -f environment=(production|staging) -f branch='main' -f sha=([a-f0-9]{40})$/
 
 /** The empty state: no train, no end time, no plan read. */
 const emptyState = () => ({ train: null, lastEndedAt: null, lastPlanAt: null, requested: false })
@@ -60,11 +61,14 @@ export const readTrainState = (stateDir) => {
 
 const writeTrainState = (stateDir, state) => writeFileSync(join(stateDir, TRAIN_FILE), `${JSON.stringify(state)}\n`)
 
-/** The `gh workflow run` arguments of a pinned `dispatchCommand` of `release-plan.mjs`, for the wanted environment. Null when the command has another shape. */
-export const dispatchArguments = (command, environment, plannedSha) => {
+/**
+ * The `gh workflow run` arguments of a pinned `dispatchCommand` of `release-plan.mjs`, for the wanted environment. Null when the command has another shape.
+ * `slug(repoKey)` gives the slug that the checkout of a repository reads, and the command must name one of the three.
+ */
+export const dispatchArguments = (command, environment, plannedSha, slug) => {
   const match = DISPATCH_COMMAND.exec(command ?? "")
-  if (!match || match[3] !== plannedSha) return null
-  return ["workflow", "run", "release.yml", "--repo", `${OWNER}/${match[1]}`, "--ref", "main", "-f", `environment=${environment}`, "-f", "branch=main", "-f", `sha=${plannedSha}`]
+  if (!match || match[3] !== plannedSha || !["api", "ui", "landing"].some((key) => slug(key) === match[1])) return null
+  return ["workflow", "run", "release.yml", "--repo", match[1], "--ref", "main", "-f", `environment=${environment}`, "-f", "branch=main", "-f", `sha=${plannedSha}`]
 }
 
 const done = (step) => ["verified", "skipped", "held"].includes(step.state)
@@ -200,7 +204,7 @@ const fileOwed = async (ctx, state) => {
 }
 
 const dispatchRelease = async (ctx, state, step) => {
-  const args = dispatchArguments(step.command, step.environment, step.plannedSha)
+  const args = dispatchArguments(step.command, step.environment, step.plannedSha, ctx.ports.slug)
   if (args === null) return stopTrain(ctx, state, step, "the pinned dispatch command has an unexpected shape")
   await dispatchWith(ctx, state, step, args, SERVICES[step.service].repoKey)
 }
@@ -244,7 +248,7 @@ const dispatchAndroid = async (ctx, state, step) => {
   step.plannedSha = train.mobile.sha
   step.version = train.mobile.appVersion
   step.code = code
-  await dispatchWith(ctx, state, step, ["workflow", "run", "android-release.yml", "--repo", slugOf("android"), "--ref", "main", "-f", `app_version=${train.mobile.appVersion}`, "-f", `android_version_code=${code}`, "-f", `track=${TRACKS[step.environment]}`, "-f", `source_sha=${train.mobile.sha}`, "-f", `message=release train ${train.id}`], "ui")
+  await dispatchWith(ctx, state, step, ["workflow", "run", "android-release.yml", "--repo", slugOf(ctx, "android"), "--ref", "main", "-f", `app_version=${train.mobile.appVersion}`, "-f", `android_version_code=${code}`, "-f", `track=${TRACKS[step.environment]}`, "-f", `source_sha=${train.mobile.sha}`, "-f", `message=release train ${train.id}`], "ui")
 }
 
 const dispatchIos = async (ctx, state, step) => {
@@ -260,7 +264,7 @@ const dispatchIos = async (ctx, state, step) => {
   step.plannedSha = train.mobile.sha
   step.version = train.mobile.appVersion
   step.build = build
-  await dispatchWith(ctx, state, step, ["workflow", "run", "ios-release.yml", "--repo", slugOf("ios"), "--ref", "main", "-f", `variant=${step.environment}`, "-f", `app_version=${train.mobile.appVersion}`, "-f", `build_number=${build}`, "-f", `source_sha=${train.mobile.sha}`], "ui")
+  await dispatchWith(ctx, state, step, ["workflow", "run", "ios-release.yml", "--repo", slugOf(ctx, "ios"), "--ref", "main", "-f", `variant=${step.environment}`, "-f", `app_version=${train.mobile.appVersion}`, "-f", `build_number=${build}`, "-f", `source_sha=${train.mobile.sha}`], "ui")
 }
 
 const dispatchStep = async (ctx, state, step) => {
@@ -297,7 +301,7 @@ const startTests = async (ctx, state, step) => {
   const dispatch = !green && head === step.plannedSha
   if (dispatch) {
     try {
-      for (const workflow of GATE_WORKFLOWS) await ctx.ports.dispatch(["workflow", "run", workflow, "--repo", slugOf(step.service), "--ref", "main"])
+      for (const workflow of GATE_WORKFLOWS) await ctx.ports.dispatch(["workflow", "run", workflow, "--repo", slugOf(ctx, step.service), "--ref", "main"])
     } catch (error) { return stopTrain(ctx, state, step, `the Tests and Guards dispatch failed: ${error.message}`) }
   }
   step.state = "testing"
@@ -372,8 +376,8 @@ const checkStep = async (ctx, state, step) => {
   }
   if (step.environment === "staging" && step.kind === "release") await ports.wake([healthUrl(step.service, "staging")])
   const waited = await ports.waitRelease(step.kind === "android"
-    ? { repo: "ui", workflow: "android", run: step.runId, sha: step.plannedSha, workflowSha: step.mainSha }
-    : { repo: SERVICES[step.service].waiter, workflow: "release", run: step.runId, sha: step.plannedSha, workflowSha: step.mainSha, serviceUrl: SERVICES[step.service].origins[step.environment] })
+    ? { repo: slugOf(ctx, "android"), workflow: "android", run: step.runId, sha: step.plannedSha, workflowSha: step.mainSha }
+    : { repo: slugOf(ctx, step.service), workflow: "release", run: step.runId, sha: step.plannedSha, workflowSha: step.mainSha, serviceUrl: SERVICES[step.service].origins[step.environment] })
   if (waited.code === 3 || (waited.code === 1 && waited.result?.reason === "READ_ERROR" && run.conclusion === "success")) {
     step.checks += 1
     save(ctx, state)
@@ -440,6 +444,8 @@ const advanceTrain = async (ctx, state) => {
  * has a release to make. A dry run reads and prints, and writes and dispatches nothing.
  */
 export const releaseTick = async (ctx) => {
+  // Every dispatch and check names its repository through the slug port, so a port set without it stops before any read or write.
+  if (typeof ctx.ports?.slug !== "function") throw new Error("the release ports have no slug port: give slug(repoKey), which returns the owner/repository of ui, api or landing")
   const state = readTrainState(ctx.stateDir)
   if (state.train?.status === "running" || (state.train?.status === "stopped" && state.train.bug === null)) return advanceTrain(ctx, state)
   const forced = state.requested === true
@@ -494,16 +500,18 @@ const parseJson = (what, text) => {
 /**
  * The real ports. `run(file, args, options)` is `runBounded`; `toolsDirectory` holds `release-plan.mjs` and `wait-release.mjs`;
  * `appStore(variant)` returns the next iOS build number, or throws an error with code NO_CREDENTIALS. It defaults to App Store Connect.
+ * `slugOf(repoKey)` gives the `owner/repository` slug of `ui`, `api` or `landing`. It defaults to the git remote of the checkout in `.claude/orchestrator.json`.
  */
-export const realPorts = ({ run, toolsDirectory, environment = process.env, appStore = null, fetchText = (url) => fetch(url, { signal: AbortSignal.timeout(30_000) }).then((response) => response.text()) }) => {
+export const realPorts = ({ run, toolsDirectory, environment = process.env, appStore = null, slugOf: readSlug = repositorySlugOf, fetchText = (url) => fetch(url, { signal: AbortSignal.timeout(30_000) }).then((response) => response.text()) }) => {
   const gh = async (args, options = {}) => {
     const result = await run("gh", args, { timeoutMs: 120 * 1000, maxBuffer: 16 * 1024 * 1024, ...options })
     if (result.status !== 0) throw new Error(`gh ${args.slice(0, 3).join(" ")} failed: ${(result.stderr || result.error?.message || "").trim().slice(0, 300)}`)
     return result.stdout
   }
   const node = (file, args, options = {}) => run(process.execPath, [join(toolsDirectory, file), ...args], { timeoutMs: 120 * 1000, maxBuffer: 16 * 1024 * 1024, env: environment, ...options })
-  const repoOf = (key) => `${OWNER}/${{ ui: "orbit-ui-mobile", api: "orbit-api", landing: "orbit-landing-page" }[key]}`
+  const repoOf = (key) => readSlug(key)
   const ports = {
+    slug: repoOf,
     plan: async () => {
       const result = await node("release-plan.mjs", [])
       let plan = null

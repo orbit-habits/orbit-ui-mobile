@@ -26,6 +26,8 @@ import {
   lintCheckOf,
   closesTicket,
   OWNER_BAR_FAILURES,
+  BODY_KEYWORD_FAILURE,
+  closingLines,
   needsWholeDiff,
   pullfrogRuns,
   runsNaming,
@@ -181,6 +183,9 @@ const configCases = () => {
   same("lib/config.mjs: the ticket keys come from the file", read.tickets.repository, TICKET_REPOSITORY)
   same("lib/config.mjs: each repository resolves from the primary root", read.repos, { ui: join(primary, base.repos.ui), api: join(primary, base.repos.api), landing: join(primary, base.repos.landing) })
   T("lib/config.mjs: every other key of the file is ignored", !("relay" in read) && !("anythingElse" in read))
+  same("lib/config.mjs: a file with no launchTicket reads null", read.launchTicket, null)
+  same("lib/config.mjs: the launchTicket of the file is read as a number", readDriveConfig({ directory: stageConfig("launch", { ...minimal, launchTicket: 2220 }) }).launchTicket, 2220)
+  same("lib/config.mjs: the shipped file names the store-launch ticket", Number.isInteger(base.launchTicket) && base.launchTicket > 0, true)
   const worktree = join(root, "drive-config", "linked")
   git(primary, ["-c", "user.name=Gate", "-c", "user.email=gate@orbit.test", "commit", "-q", "--allow-empty", "-m", "base"])
   git(primary, ["worktree", "add", "-q", "--detach", worktree])
@@ -203,6 +208,7 @@ const configRefusals = async () => {
   T("lib/config.mjs: a missing Done option is refused", /statusOptions\.Done/.test(await refuse("done", (config) => { delete config.tickets.statusOptions.Done })))
   T("lib/config.mjs: a project number that is not an integer is refused", /projectNumber/.test(await refuse("number", (config) => { config.tickets.projectNumber = "2" })))
   T("lib/config.mjs: a missing repository path is refused", /repos\.landing/.test(await refuse("repo", (config) => { delete config.repos.landing })))
+  T("lib/config.mjs: a launchTicket that is not a positive integer is refused", /launchTicket/.test(await refuse("launch-ticket", (config) => { config.launchTicket = "2220" })))
 }
 
 const githubUnit = async () => {
@@ -443,11 +449,13 @@ const mergeBarCases = (approved) => {
   }
   const tracks = "Tracks thomasluizon/orbit-tickets#2066"
   same("lib/github.mjs: a commit message with Closes: thomasluizon/orbit-tickets#1 fails the bar", barOf({ commitMessages: ["feat: a change", "Closes: thomasluizon/orbit-tickets#1"] }), ["closing-keyword"])
-  same("lib/github.mjs: a body with a closing line fails the bar", barOf({ body: `${tracks}\n\nFixes thomasluizon/orbit-tickets#2066` }), ["closing-keyword"])
+  same("lib/github.mjs: a body with a closing line fails the bar on the body failure only", barOf({ body: `${tracks}\n\nFixes thomasluizon/orbit-tickets#2066` }), ["closing-keyword-body"])
+  same("lib/github.mjs: a body and a commit message with a closing line fail the bar on both", barOf({ body: `${tracks}\n\nFixes thomasluizon/orbit-tickets#2066`, commitMessages: ["Fixes thomasluizon/orbit-tickets#2066"] }), ["closing-keyword", "closing-keyword-body"])
+  same("lib/github.mjs: closingLines returns each closing match and none for a Tracks line", [closingLines("Closes thomasluizon/orbit-tickets#1 and fixed: https://github.com/thomasluizon/orbit-tickets/issues/2", "thomasluizon/orbit-tickets"), closingLines(tracks, "thomasluizon/orbit-tickets"), closingLines(null, "thomasluizon/orbit-tickets")], [["Closes thomasluizon/orbit-tickets#1", "fixed: https://github.com/thomasluizon/orbit-tickets/issues/2"], [], []])
   same("lib/github.mjs: a commit message with fixed context and a Tracks line passes the bar", barOf({ commitMessages: [`cut fixed context. ${tracks}`], body: tracks }), [])
   same("lib/github.mjs: a closing line of the 101st commit message fails the bar", barOf({ commitMessages: [...Array.from({ length: 100 }, () => "chore: step"), "Resolves thomasluizon/orbit-tickets#5"] }), ["closing-keyword"])
   same("lib/github.mjs: a lint failure and a closing line are both listed", lintBar({ ...lintable(["apps/web/a.ts"]), checks: lintOf("SKIPPED"), commitMessages: ["Closes thomasluizon/orbit-tickets#1"] }), ["lint-missing", "closing-keyword"])
-  same("lib/github.mjs: the failures that no worker order clears are the three that the diff settles", [...OWNER_BAR_FAILURES].sort(), ["closing-keyword", "diff-unknown", "lint-missing"])
+  same("lib/github.mjs: the failures that no worker order clears are the three that the diff settles, and the body keyword is outside them", [[...OWNER_BAR_FAILURES].sort(), OWNER_BAR_FAILURES.has(BODY_KEYWORD_FAILURE)], [["closing-keyword", "diff-unknown", "lint-missing"], false])
   same("lib/github.mjs: every failed condition is listed, not only the first", barOf({ draft: true, mergeState: "DIRTY" }), ["draft", "merge-state:DIRTY"])
 
   const dependabot = { author: "dependabot", tracks: null }
@@ -543,6 +551,9 @@ const pullfrogAndDeploymentCases = async (seams) => {
   same("lib/github.mjs: the search names the ticket and the body", newestRun.calls[0].args.slice(0, 8), ["pr", "list", "--repo", UI, "--state", "merged", "--search", `"Tracks ${TICKET_REPOSITORY}#${NEWEST_TICKET}" in:body`])
   same("lib/github.mjs: a ticket that no merged body names gives null", await trackedMergeSha("ui", 3, seams(newestRun.run)), null)
   same("lib/github.mjs: a ticket number that only starts like another does not match", await trackedMergeSha("ui", 207, seams(newestRun.run)), null)
+  const unindexed = scripted([["--search", () => "[]"], ["pr list", () => json(FIXTURE.trackedMerges.newest)]])
+  same("lib/github.mjs: a merged pull request that only the plain list shows still gives its merge commit", await trackedMergeSha("ui", NEWEST_TICKET, seams(unindexed.run)), "7947f08946e43df08d7182a337a882f9cef61e07")
+  same("lib/github.mjs: the plain list reads the 100 recent merged pull requests with no search", unindexed.calls[1].args, ["pr", "list", "--repo", UI, "--state", "merged", "--json", "number,body,mergedAt,mergeCommit", "--limit", "100"])
 
   const holdRoutes = (tracked, compareByDeployment) => [
     ["pr list", () => json(tracked)],
@@ -1153,7 +1164,7 @@ const FAILURE = { checks: [{ name: "Unit Tests", failedSteps: ["Run Domain Tests
 const order = (kind, extra = {}) => renderOrder({ kind, ticket: TICKET, partComments: PART_COMMENTS, place: PLACE, ...extra })
 
 const orderCases = async () => {
-  same("lib/order.mjs: the order kinds are the seven of the spec", ORDER_KINDS, ["build", "build part", "fix", "ci-fix", "merge-forward", "find", "replan"])
+  same("lib/order.mjs: the order kinds are the eight of the spec", ORDER_KINDS, ["build", "build part", "fix", "ci-fix", "body-fix", "merge-forward", "find", "replan"])
   same("lib/order.mjs: a part comment is read with or without its heading marks", [PART_COMMENTS[0], PART_COMMENTS[1], PART_COMMENTS[3]].map(partOf), [{ number: 1, total: 3 }, { number: 2, total: 3 }, null])
   same("lib/order.mjs: a line that only starts like a part is no part", ["Parts of speech", "Part 1 of", "Part 5 is complete", "See Part 1 of 3"].map((body) => partOf({ body })), [null, null, null, null])
   same("lib/order.mjs: two digits and a colon after the total still read as a part", partOf({ body: "Part 12 of 14: a" }), { number: 12, total: 14 })
@@ -1223,6 +1234,9 @@ const orderCases = async () => {
   const ciFix = order("ci-fix", { pull: PULL, failure: FAILURE })
   T("lib/order.mjs: a ci-fix order names each failed check, its failed steps and the last 60 log lines", ciFix.includes("### Unit Tests (failed steps: Run Domain Tests)") && ciFix.includes("### Lint\n") && ciFix.includes("log line 79") && ciFix.includes("log line 20") && !ciFix.includes("log line 19\n"))
   T("lib/order.mjs: a fix order and a ci-fix order never tell the worker to merge origin/main", [fix, ciFix].every((text) => /Do not merge `origin\/main`\. Push once/.test(text) && !/(^|[.] )Merge `origin\/main`/.test(text)))
+  const bodyFix = order("body-fix", { pull: PULL, failure: { lines: ["Closes owner/tickets#9"] } })
+  T("lib/order.mjs: a body-fix order quotes each closing line, edits the body and asks for no commit and no push", bodyFix.includes("- `Closes owner/tickets#9`") && /gh pr edit --body-file/.test(bodyFix) && /needs no commit and no push/.test(bodyFix) && /Change only the body of the open pull request\. Push no commit/.test(bodyFix) && !/Push once/.test(bodyFix) && !bodyFix.includes("Add a test that fails without the fix"))
+  T("lib/order.mjs: a resumed body-fix order holds its own work and its own delivery rule", /Change each line above/.test(renderResumeOrder({ kind: "body-fix", pull: PULL, failure: { lines: ["Closes owner/tickets#9"] } })) && renderResumeOrder({ kind: "body-fix", pull: PULL, failure: { lines: ["Closes owner/tickets#9"] } }).includes("push no commit"))
   const forward = order("merge-forward", { pull: PULL, failure: FAILURE })
   T("lib/order.mjs: a merge-forward order names the conflicts and asks for one push", forward.includes("in: a.ts, b.ts") && /Merge `origin\/main` into the branch/.test(forward) && /Push once/.test(forward))
   T("lib/order.mjs: a merge-forward order without a conflict list still reads", /conflicts with `origin\/main`\. Merge/.test(order("merge-forward", { pull: PULL, failure: null })))
@@ -1259,6 +1273,7 @@ const orderCases = async () => {
     ["a part order whose part has no comment", () => order("build part", { partNumber: 7 }), /no comment for part 7/],
     ["a fix order with no blocking class", () => order("fix", { pull: PULL, review: { blocking: [] } }), /needs its pull request/],
     ["a ci-fix order with no failed check", () => order("ci-fix", { pull: PULL, failure: { checks: [] } }), /needs its pull request/],
+    ["a body-fix order with no closing line", () => order("body-fix", { pull: PULL, failure: { lines: [] } }), /needs its pull request/],
     ["a merge-forward order with no pull request", () => order("merge-forward"), /needs its pull request/],
   ]) T(`lib/order.mjs: ${label} is refused`, message.test(await thrown(call)))
   T("lib/order.mjs: a brief over the limit is refused", /over the 6000 byte limit/.test(await thrown(() => renderBrief({ kind: "build", place: { ...PLACE, repoPath: "x".repeat(7000) }, ticket: TICKET }))))
@@ -1315,7 +1330,7 @@ const skillMarkerCases = () => {
   const questionsStep = skillText("questions").split("\n").find((line) => line.startsWith("1. **Is it already answered?**")) ?? ""
   T("skills/questions: the own-searches-only limit names the driver --auto run, and the manual run keeps the subagent tool", questionsStep.includes("In the driver's `--auto` run, which has no subagent tool, use its own searches only.") && !questionsStep.includes("This run has no subagent tool"), questionsStep)
   const parkedRun = skillText("ticket").split("\n## --auto --parked\n")[1] ?? ""
-  T("skills/ticket: the --auto --parked section writes an owner step with the needs-owner marker that the driver reads, and names the owner list of /questions", parkedRun.includes("<!-- orbit-drive:needs-owner -->") && parkedRun.includes(".claude/skills/questions/SKILL.md"), "the section is missing or incomplete")
+  T("skills/ticket: the --auto --parked section writes an owner step with the needs-owner marker that the driver reads, and names the owner list of the vault file", parkedRun.includes("<!-- orbit-drive:needs-owner -->") && parkedRun.includes("factory/owner-steps.json"), "the section is missing or incomplete")
   T("skills/ticket: the --auto --parked section removes parked from pull requests and tickets as its last step", /8\. Remove `parked` last.*gh pr edit .*--remove-label parked.*gh issue edit .*--remove-label parked/.test(parkedRun), parkedRun)
   const progress = skillText("progress")
   // A part is a comment of its ticket, and `partNumber` is the number in its first line, never an issue number.

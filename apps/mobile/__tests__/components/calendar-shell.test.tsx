@@ -10,6 +10,7 @@ import { CalendarOptions } from '@/app/(tabs)/calendar/_components/calendar-opti
 import { TrueSheet } from "@lodev09/react-native-true-sheet";
 import { Sheet } from "@/components/ui/sheet";
 import { createTokensV2 } from "@/lib/theme";
+import { expectOptionColumn, expectOptionTwoColumns } from '../support/option-grid';
 import { measureProfileRow } from '../support/profile-row-geometry';
 import { TOUCH_TARGET_MIN } from "@orbit/shared/theme";
 import { useUIStore } from "@/stores/ui-store";
@@ -538,6 +539,11 @@ describe("the month picker as one question (mobile)", () => {
     expect(texts).toContain(words.calendar.monthPickerLastMonth);
     expect(tree.root.findAll((node) => node.props.testID === 'calendar-jump-question').length).toBeGreaterThan(0);
     expect(tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === `2026, ${words.common.selectYear}`)).toHaveLength(1);
+  });
+
+  it.each([[412, expectOptionColumn], [1024, expectOptionTwoColumns]] as const)('lays the jump options out for a %i dp window', (width, expectGrid) => {
+    __setWindowDimensions({ width: width, height: 900, scale: 1, fontScale: 1 });
+    expectGrid(renderGuided().tree.root);
   });
 
   it('answers Today and Last month in one press each', () => {

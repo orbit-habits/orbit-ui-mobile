@@ -939,6 +939,13 @@ select[aria-hidden="true"] {
   box-shadow: inset 0 0 0 2px var(--fg-1);
 }
 
+/* A proposed card is Orbit's guess: the dashed outline sits inside its own edge, over the selection ring, and the label takes --fg-3. */
+.orbit-option-card[data-proposed] {
+  color: var(--fg-3);
+  outline: 1px dashed var(--hairline-strong);
+  outline-offset: -1px;
+}
+
 /* A selected card keeps its ring under focus, directly inside the focus ring, as every selection control does. */
 .orbit-option-card[data-selected]:focus-visible {
   box-shadow: inset 0 0 0 2px var(--fg-1), inset 0 0 0 4px var(--primary);
@@ -1089,7 +1096,7 @@ select[aria-hidden="true"] {
 
   @media (prefers-reduced-motion: no-preference) {
     .press-hit-layer:active::before,
-    .chip:active::before,
+    .chip:not(:disabled):active::before,
     .icon-btn:active::before {
       scale: calc(1 / 0.96);
     }
@@ -1117,6 +1124,12 @@ select[aria-hidden="true"] {
   /* A habit check draws its focus ring on the inner check, so its hit layer draws no second ring. */
   [data-habit-row-control="check"].press-hit-layer:focus-visible:active::before {
     outline: none;
+  }
+
+  /* A proposed card's own outline is the dashed guess, so its hit layer takes the --fg-1 focus ring at -2px. */
+  .orbit-option-card[data-proposed].press-hit-layer:focus-visible:active::before {
+    outline-color: var(--fg-1);
+    outline-offset: -2px;
   }
 }
 
@@ -2026,7 +2039,7 @@ button[data-variant="primary"]:enabled:not([data-loading]):active,
     box-shadow var(--motion-selection-exit) var(--motion-ease-exit);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .chip:active { scale: 0.96; }
+  .chip:not(:disabled):active { scale: 0.96; }
 }
 .chip:focus-visible { outline-offset: -2px; }
 .chip-period:focus-visible { outline-color: var(--fg-1); }

@@ -747,6 +747,11 @@ jobs:
         uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8.5.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          # WHY: The repository variables follow a transfer and a SonarCloud project import with no code change. The fallback values are the keys before the transfer.
+          args: >
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION || 'thomasluizon' }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY || 'thomasluizon_orbit-ui-mobile' }}
 
   # Shards split files by the recorded durations in apps/web/vitest/shard-timings.json (TimedSequencer).
   # Partial runs collect coverage; Unit Tests applies the unchanged gate to their union.

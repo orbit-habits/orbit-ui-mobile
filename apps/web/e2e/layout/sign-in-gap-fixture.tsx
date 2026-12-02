@@ -14,7 +14,7 @@ function SignInGapFixture() {
   const t = useTranslations()
   return <>{[false, true].flatMap(quiet => (['email', 'code'] as const).map(step => {
     const fixture = createLoginScreenFixture(step, locale)
-    const turnstileWidget = <TurnstileWidget siteKey="layout-site-key" resetKey={0} quiet={quiet} onToken={noop} />
+    const turnstileWidget = <TurnstileWidget siteKey="layout-site-key" resetKey={0} quiet={quiet} stackGap={24} onToken={noop} />
     return <section key={`${step}-${quiet}`} data-auth-step={step} data-quiet={String(quiet)} style={{ maxWidth: 420 }}>
       {step === 'email'
         ? <EmailStep {...fixture} t={t} emailFocusRequest={0} onEmailChange={noop} canSubmitTurnstile

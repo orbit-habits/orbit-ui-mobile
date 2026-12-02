@@ -1,4 +1,5 @@
 import React from 'react'
+import { Platform } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ReviewMomentSheet } from '@/components/review-moment/review-moment-sheet'
@@ -8,9 +9,14 @@ import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import { expectSmallSheetActions, sheetActionsUseActionPair, sheetSlotButtons } from '@/__tests__/support/sheet-slots'
 import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 
+const translateCalls = vi.hoisted(() => [] as [string, Record<string, unknown> | undefined][])
+
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
+    t: (key: string, options?: Record<string, unknown>) => {
+      translateCalls.push([key, options])
+      return key
+    },
     i18n: { language: 'en' },
   }),
 }))
@@ -200,6 +206,31 @@ describe('ReviewMomentSheet (mobile)', () => {
     expect(tree.root.findAll((node) => node.type === 'Text' && typeof node.props.children === 'string')
       .map((node) => node.props.children)).toEqual([title, body])
     expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['reviewMoment.notNow', 'reviewMoment.cta'])
+  })
+
+  it.each([
+    { platform: 'ios', store: 'appStore' },
+    { platform: 'android', store: 'googlePlay' },
+  ])('names the $store store in the body on $platform', async ({ platform, store }) => {
+    const original = Platform.OS
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: platform })
+    try {
+      translateCalls.length = 0
+      for (const key of ['review-streak-7', 'review-level-5']) {
+        resetStores()
+        const tree = await render()
+        await armReview(key)
+        await settle()
+        expect(findByType(tree, 'Sheet')).toHaveLength(1)
+        TestRenderer.act(() => tree.unmount())
+        currentTree = null
+      }
+      const bodies = translateCalls.filter(([key]) => key === 'reviewMoment.streakBody' || key === 'reviewMoment.levelBody')
+      expect(bodies.map(([key]) => key)).toEqual(expect.arrayContaining(['reviewMoment.streakBody', 'reviewMoment.levelBody']))
+      expect(bodies.every(([, options]) => options?.store === store)).toBe(true)
+    } finally {
+      Object.defineProperty(Platform, 'OS', { configurable: true, value: original })
+    }
   })
 
   it('stays hidden while a celebration is in flight', async () => {

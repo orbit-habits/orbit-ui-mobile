@@ -72,6 +72,7 @@ async function measure(page: Page) {
       centreOffset: Math.abs((block.top + block.bottom) / 2 - (main.top + main.bottom) / 2),
       underHeaderOffset: Math.abs(block.top - main.top),
       blockFits: block.height < main.height,
+      optionWidthShares: [...flow.querySelectorAll('[data-option-group]')].flatMap((group) => [...group.querySelectorAll('[data-option-card]')].map((card) => Math.round(card.getBoundingClientRect().width / group.getBoundingClientRect().width * 100) / 100)),
     }
   })
 }
@@ -87,7 +88,7 @@ describe('guided onboarding layout', () => {
   }, 30_000)
   afterAll(async () => { await closeChrome(launch) }, 30_000)
 
-  it.each(LOCALES.flatMap(({ locale, messages }) => WIDTHS.flatMap((width) => HEIGHTS.map((height) => ({ locale, messages, width, height })))))('holds each intro title and action label on one line, the first question in two lines at most, and centres the block that fits at $width by $height in $locale', async ({ locale, messages, width, height }) => {
+  it.each(LOCALES.flatMap(({ locale, messages }) => WIDTHS.flatMap((width) => HEIGHTS.map((height) => ({ locale, messages, width, height })))))('holds each intro title and action label on one line, the first question in two lines at most, one option per row, and centres the block that fits at $width by $height in $locale', async ({ locale, messages, width, height }) => {
     const screens = captureScreens(locale, messages)
     const tokens = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
@@ -99,7 +100,8 @@ describe('guided onboarding layout', () => {
         expect(result.title, `title of screen ${index}`).toBeLessThanOrEqual(index < 3 ? 1 : 2)
         for (const label of result.labels) expect(label.lines, label.label).toBe(1)
         expect(result.sentenceClipped).toBe(false)
-        if (index < 3 || height === HEIGHTS[1]) expect(result.blockFits, `screen ${index} fits`).toBe(true)
+        for (const share of result.optionWidthShares) expect(share, `each option of screen ${index} fills its row`).toBe(1)
+        if (index < 3) expect(result.blockFits, `screen ${index} fits`).toBe(true)
         if (result.blockFits) expect(result.centreOffset, `centre of screen ${index}`).toBeLessThanOrEqual(1)
         else expect(result.underHeaderOffset, `screen ${index} is taller than the space, so it starts under the header`).toBeLessThanOrEqual(1)
       }

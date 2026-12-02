@@ -39,7 +39,7 @@ export const codexCommand = ({ worktree, skipGitCheck = false, model = CODEX_MOD
 
 /**
  * The environment of a Codex worker: the worker environment, without any `CLAUDE_*` variable or login override, plus `CODEX_HOME`.
- * `own` is the `{ worktree, branch }` of a launch. `gate` is its `{ run, head }`: the launch name and the head at the start.
+ * `own` is the `{ worktree, branch }` of a launch. `gate` is its `{ run, head, state }`: the launch name, the head at the start and the driver state folder.
  * The hooks read them from the environment of the `codex` process, which no command of the worker changes.
  */
 export const codexEnvironment = (workerEnvironment, codexHome, own = null, gate = null) => {
@@ -47,7 +47,7 @@ export const codexEnvironment = (workerEnvironment, codexHome, own = null, gate 
   for (const key of Object.keys(environment)) if (key.startsWith("CLAUDE_") || key.startsWith("ORBIT_WORKER_") || LOGIN_OVERRIDES.has(key)) delete environment[key]
   if (own === null) return environment
   const identity = { ...environment, ORBIT_WORKER_WORKTREE: own.worktree, ORBIT_WORKER_BRANCH: own.branch }
-  return gate === null || gate === undefined ? identity : { ...identity, ORBIT_WORKER_RUN: gate.run, ORBIT_WORKER_HEAD: gate.head }
+  return gate === null || gate === undefined ? identity : { ...identity, ORBIT_WORKER_RUN: gate.run, ORBIT_WORKER_HEAD: gate.head, ...(gate.state ? { ORBIT_WORKER_STATE: gate.state } : {}) }
 }
 
 const tomlString = (text) => JSON.stringify(text)
@@ -76,7 +76,7 @@ const SIZE_HOOK_TIMEOUT_SECONDS = 120
  */
 export const codexHooksJson = ({ hookPath, sizeHookPath, gateHookPath, blockLogPath }) => {
   const worktree = `--worktree "\${ORBIT_WORKER_WORKTREE-}"`
-  const ghCommand = `node ${shellQuoted(hookPath)} ${worktree} --branch "\${ORBIT_WORKER_BRANCH-}" --block-log ${shellQuoted(blockLogPath)} || exit 2`
+  const ghCommand = `node ${shellQuoted(hookPath)} ${worktree} --branch "\${ORBIT_WORKER_BRANCH-}" --run "\${ORBIT_WORKER_RUN-}" --state-dir "\${ORBIT_WORKER_STATE-}" --block-log ${shellQuoted(blockLogPath)} || exit 2`
   const sizeCommand = (event) => `test -z "\${ORBIT_WORKER_WORKTREE-}" || node ${shellQuoted(sizeHookPath)} ${event} ${worktree} || exit 2`
   const gateCommand = `test -z "\${ORBIT_WORKER_RUN-}" || node ${shellQuoted(gateHookPath)} ${worktree} --run "\${ORBIT_WORKER_RUN-}" --head "\${ORBIT_WORKER_HEAD-}"`
   const entry = (command, timeout) => ({ type: "command", command, timeout })

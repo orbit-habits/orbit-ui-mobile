@@ -58,8 +58,8 @@ describe('block frame contract', () => {
   })
 
   it('fixes the radius for each proposed scope', () => {
-    expect(PROPOSED_RADIUS).toEqual({ field: 12, row: 8, block: 20 })
-    expect(Object.keys(PROPOSED_RADIUS)).toHaveLength(3)
+    expect(PROPOSED_RADIUS).toEqual({ field: 12, row: 8, block: 20, chip: 999 })
+    expect(Object.keys(PROPOSED_RADIUS)).toHaveLength(4)
   })
 
   it('resolves platform-independent row props and status labels once', () => {

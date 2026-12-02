@@ -4,11 +4,11 @@ import { existsSync, readFileSync } from "node:fs"
 
 import { runBounded } from "./bounded-process.mjs"
 import { readDriveConfig } from "./config.mjs"
-import { parseGateReviewComment } from "./driver-review.mjs"
+import { LOCK_REVIEW_KIND, parseGateReviewComment, parseLockReviewComment } from "./driver-review.mjs"
 import { escapeRegex } from "./escape-regex.mjs"
 import { repositorySlug } from "./github-auth.mjs"
 import { readRequiredChecksAt } from "./github-read.mjs"
-import { DESIGN_LABEL, GATE_LABEL, lockedPathsOf } from "./locks.mjs"
+import { DESIGN_LABEL, GATE_LABEL, lockKindOf, lockedPathsOf } from "./locks.mjs"
 import { ownerParts, partOf, partProblem } from "./order.mjs"
 
 const COMMAND_TIMEOUT_MS = 30000
@@ -46,18 +46,29 @@ export const lintCheckOf = (repositoryKey) => LINT_CHECK_BY_REPOSITORY[repositor
 const PATH_LOCK_BY_REPOSITORY = { ui: true }
 /** True when the path lock applies to the pull requests of a repository. */
 export const pathLockOf = (repositoryKey) => PATH_LOCK_BY_REPOSITORY[repositoryKey] ?? false
-/** The merge bar failures that no worker order clears, so the driver hands them to the owner. */
+/**
+ * The merge bar failures that no worker order clears, so the driver hands them to the owner. `closing-keyword` is a closing line in a commit
+ * message: only a rewrite of the branch history removes it, and a worker never force-pushes.
+ */
 export const OWNER_BAR_FAILURES = new Set(["diff-unknown", "lint-missing", "closing-keyword"])
+/** The merge bar failure that a worker order clears: a closing line in the pull request body, which `gh pr edit --body-file` rewrites. */
+export const BODY_KEYWORD_FAILURE = "closing-keyword-body"
 /** The merge bar failures of the permanent fix of a Bug ticket. No worker order clears them, so the driver hands them to the owner with the paths. */
 export const OWNER_FIX_FAILURES = new Set(["permanent-fix-missing", "permanent-fix-unchanged"])
 /** The line of a pull request body when no part of the ticket stays open. */
 export const REMAINING_NONE = /^Remaining: none\s*$/m
 
 const BUG_LABEL = "Bug"
-/** The labels of the owner that unlock a locked path or a feature flag. A ticket that the driver filed never carries one. */
-const LOCK_LABELS = ["design-system", "gate", "flag:approved"]
+/** The labels of the owner that unlock a locked path, a feature flag or first priority. A ticket that the driver filed never carries one. */
+const LOCK_LABELS = ["design-system", "gate", "flag:approved", "priority:first"]
+/** The owner label that puts a ticket ahead of every other ticket, including other launch tickets. */
+export const PRIORITY_LABEL = "priority:first"
 /** The label that puts a ticket in the launch pack. The launch waits on every open ticket that holds it. */
 export const LAUNCH_LABEL = "launch"
+
+/** Why `labels` may not hold `priority:first`, or null. Only the owner sets first priority. */
+export const priorityLabelProblem = (labels) =>
+  labels.includes(PRIORITY_LABEL) ? `The \`${PRIORITY_LABEL}\` label is an owner label: only the owner sets first priority` : null
 
 /**
  * Why `labels` may not hold the `launch` label, or null. The driver and the ticket tools add it only for a ticket that stops a
@@ -161,6 +172,9 @@ const bind = ({ run = defaultRun, config, slugOf } = {}) => {
   }
 }
 
+/** The `owner/repository` slug of the code repository `key` (`ui`, `api` or `landing`), read from the git remote of its checkout. */
+export const repositorySlugOf = (key, seams = {}) => bind(seams).slugOf(key)
+
 const parseJson = (command, text) => {
   try {
     return JSON.parse(text)
@@ -215,13 +229,16 @@ export const bodyFindings = (body) => {
 }
 
 /**
- * True when the text holds GitHub's closing grammar for a ticket of the ticket repository: a close, fix or resolve word in any
- * case, an optional colon, white space, then `<repository>#N` or the issue URL, with nothing between. `Tracks <repository>#N` is no match.
+ * The closing lines of a text for a ticket of the ticket repository: a close, fix or resolve word in any case, an optional colon,
+ * white space, then `<repository>#N` or the issue URL, with nothing between. `Tracks <repository>#N` is no match.
  */
-export const closesTicket = (text, ticketRepository) => {
+export const closingLines = (text, ticketRepository) => {
   const repository = escapeRegex(ticketRepository)
-  return new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+(?:${repository}#\\d+|https://github\\.com/${repository}/issues/\\d+)`, "i").test(text)
+  return [...String(text ?? "").matchAll(new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+(?:${repository}#\\d+|https://github\\.com/${repository}/issues/\\d+)`, "gi"))].map((match) => match[0])
 }
+
+/** True when the text holds GitHub's closing grammar for a ticket of the ticket repository. */
+export const closesTicket = (text, ticketRepository) => closingLines(text, ticketRepository).length > 0
 
 /** The trimmed text under the exact line `## <heading>` of each review, up to the next `## ` line. A review with no such section or an empty one adds nothing. */
 export const reviewSection = (reviews, heading) => reviews.flatMap((review) => {
@@ -282,7 +299,7 @@ const pathsIn = (text) => [...new Set(text.split(/[\s`,;"'<>]+/)
   .filter((word) => word.includes("/") && !/^[a-z]+:\/\//.test(word) && !word.startsWith("/")))]
 
 /** The text of the section that starts at the line `heading` (for example `## Permanent fix`) and ends at the next `## ` line, trimmed, or null when the body has no such line. */
-const sectionOf = (body, heading) => {
+export const sectionOf = (body, heading) => {
   const lines = lf(body).split("\n")
   const start = lines.findIndex((line) => line.trimEnd() === heading)
   if (start < 0) return null
@@ -297,6 +314,28 @@ export const permanentFixOf = (body) => {
   const none = /^none:[ \t]*\S/.test(text)
   return { none, paths: none ? [] : pathsIn(text) }
 }
+
+/**
+ * The ticket body with `paths` added as list items at the end of its `## Permanent fix` section, each with `note`. A path that the section names stays as it is.
+ * Returns null when the body has no such section, or when the section reads `none: <reason>`, because a reason names no code to extend.
+ */
+export const withPermanentFixPaths = (body, paths, note) => {
+  const fix = permanentFixOf(body)
+  if (fix === null || fix.none) return null
+  const fresh = paths.filter((path) => !fix.paths.some((own) => samePath(own, path)))
+  if (fresh.length === 0) return lf(body)
+  const lines = lf(body).split("\n")
+  const start = lines.findIndex((line) => line.trimEnd() === "## Permanent fix")
+  const next = lines.findIndex((line, index) => index > start && line.startsWith("## "))
+  const end = next < 0 ? lines.length : next
+  let last = end - 1
+  while (last > start && lines[last].trim() === "") last -= 1
+  lines.splice(last + 1, 0, ...fresh.map((path) => `- \`${path}\` (${note})`))
+  return lines.join("\n")
+}
+
+/** The kinds of locked path that a `## Permanent fix` names (`lockKindOf` of each named path). */
+export const permanentFixKinds = (body) => [...new Set((permanentFixOf(body)?.paths ?? []).map(lockKindOf))].sort()
 
 /** The value of each line of a section text that starts with `label:`, with an optional list mark before it. */
 const labelled = (text, label) => text.split("\n").map((line) => new RegExp(`^(?:[-*][ \\t]+)?${label}:[ \\t]*(\\S.*?)[ \\t]*$`).exec(line.trim())?.[1]).filter((value) => value !== undefined)
@@ -751,7 +790,7 @@ const awaitsChecks = (pull, lintCheck) => {
 
 /**
  * The failures that the git diff of the pull request settles: a diff the driver did not read, a lintable path with no green Lint,
- * and a closing line for a ticket in the body or a commit message. Only the driver closes a ticket. `lint-missing` is a final
+ * and a closing line for a ticket in a commit message (`closing-keyword`) or in the body (`closing-keyword-body`). Only the driver closes a ticket. `lint-missing` is a final
  * result: a Lint that runs or can still come, and a check list that ends early, already fail the bar, so they add none.
  */
 const diffFailures = (pull, context) => {
@@ -763,7 +802,8 @@ const diffFailures = (pull, context) => {
     const green = lint !== null && (lint.node.__typename === "CheckRun" ? lint.node.status === "COMPLETED" && lint.node.conclusion === "SUCCESS" : lint.node.state === "SUCCESS")
     if (!green && !running) failed.push("lint-missing")
   }
-  if ([pull.body, ...pull.commitMessages].some((text) => closesTicket(text, pull.ticketRepository))) failed.push("closing-keyword")
+  if (pull.commitMessages.some((text) => closesTicket(text, pull.ticketRepository))) failed.push("closing-keyword")
+  if (closesTicket(pull.body, pull.ticketRepository)) failed.push(BODY_KEYWORD_FAILURE)
   return failed
 }
 
@@ -792,6 +832,16 @@ export const ownerGateReviewsOf = (pull) => {
     .filter((entry) => entry.kind === "gate-review" && entry.author === owner)
     .map((entry) => parseGateReviewComment(MARKER.test(entry.body ?? "") ? entry.body.split("\n").slice(1).join("\n") : entry.body))
     .filter((entry) => entry !== null)
+}
+
+/** The `lock-review` records posted on `pull` by the owner of `pull.ticketRepository` that cover `pull.headSha` (or an earlier commit with the same own diff), oldest first. */
+export const ownerLockReviewsOf = (pull) => {
+  const owner = typeof pull.ticketRepository === "string" && pull.ticketRepository.includes("/") ? pull.ticketRepository.split("/")[0] : null
+  if (!owner) return []
+  return (pull.comments ?? [])
+    .filter((entry) => entry.kind === LOCK_REVIEW_KIND && entry.author === owner)
+    .map((entry) => parseLockReviewComment(MARKER.test(entry.body ?? "") ? entry.body.split("\n").slice(1).join("\n") : entry.body))
+    .filter((entry) => entry !== null && (entry.head === pull.headSha || (pull.sameDiffAs ?? []).includes(entry.head)))
 }
 
 /**
@@ -976,12 +1026,21 @@ export const isAncestor = async (repositoryKey, sha, ofSha, seams = {}) => {
   return status === "ahead" || status === "identical"
 }
 
-/** The merge commit of the newest merged pull request whose body holds `Tracks <ticket repository>#<N>`, or null. */
+/**
+ * The merge commit of the newest merged pull request whose body holds `Tracks <ticket repository>#<N>`, or null.
+ * GitHub search does not index every pull request, so the 100 recent merged pull requests of a plain list join the search result.
+ */
 export const trackedMergeSha = async (repositoryKey, ticketNumber, seams = {}) => {
   const api = bind(seams)
   const ticketRepository = api.slugOf("tickets")
-  const args = ["pr", "list", "--repo", api.slugOf(repositoryKey), "--state", "merged", "--search", `"Tracks ${ticketRepository}#${ticketNumber}" in:body`, "--json", "number,body,mergedAt,mergeCommit", "--limit", "50"]
-  const merged = parseJson("gh pr list", await api.run(args)).filter((pull) => tracksOf(pull.body, ticketRepository) === ticketNumber)
+  const base = ["pr", "list", "--repo", api.slugOf(repositoryKey), "--state", "merged"]
+  const fields = ["--json", "number,body,mergedAt,mergeCommit"]
+  const [found, recent] = await Promise.all([
+    api.run([...base, "--search", `"Tracks ${ticketRepository}#${ticketNumber}" in:body`, ...fields, "--limit", "50"]),
+    api.run([...base, ...fields, "--limit", "100"]),
+  ])
+  const pulls = new Map([...parseJson("gh pr list", recent), ...parseJson("gh pr list", found)].map((pull) => [pull.number, pull]))
+  const merged = [...pulls.values()].filter((pull) => tracksOf(pull.body, ticketRepository) === ticketNumber)
   return merged.sort((first, second) => second.mergedAt.localeCompare(first.mergedAt))[0]?.mergeCommit?.oid ?? null
 }
 
@@ -1081,8 +1140,8 @@ const listLabels = async (api, repositoryKey) => {
 /** Adds and removes labels on a pull request or a ticket; an unknown label is refused before any change. */
 export const editLabels = async (repositoryKey, number, { add = [], remove = [], stopsUse = false } = {}, seams = {}) => {
   const api = bind(seams)
-  const launchProblem = repositoryKey === "tickets" ? launchLabelProblem(add, stopsUse) : null
-  if (launchProblem !== null) throw new Error(launchProblem)
+  const labelProblem = repositoryKey === "tickets" ? priorityLabelProblem(add) ?? launchLabelProblem(add, stopsUse) : null
+  if (labelProblem !== null) throw new Error(labelProblem)
   const wanted = [...new Set([...add, ...remove])]
   if (wanted.length === 0) throw new Error("editLabels needs at least one label to add or remove")
   const available = await listLabels(api, repositoryKey)
@@ -1148,8 +1207,8 @@ export const createTicket = async ({ title, body, labels, milestone = null, stat
   nonEmpty(title, "Ticket title")
   nonEmpty(body, "Ticket body")
   if (!Array.isArray(labels) || labels.length === 0) throw new Error("Ticket labels must be a non-empty array")
-  const launchProblem = launchLabelProblem(labels, stopsUse)
-  if (launchProblem !== null) throw new Error(launchProblem)
+  const labelProblem = priorityLabelProblem(labels) ?? launchLabelProblem(labels, stopsUse)
+  if (labelProblem !== null) throw new Error(labelProblem)
   if (status === "Done" || tickets.statusOptions[status] === undefined) throw new Error(`A new ticket cannot start at ${JSON.stringify(status)}`)
   const available = await listLabels(api, "tickets")
   const missing = [...new Set(labels)].filter((label) => !available.includes(label))

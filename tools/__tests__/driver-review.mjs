@@ -3,6 +3,7 @@ import {
   GATE_REVIEW_PROMPT,
   JUDGE_MODEL,
   JUDGE_PROMPT,
+  judgePrompt,
   evaluateGateVerdict,
   extractModelJson,
   formatOwnerQuestion,
@@ -14,9 +15,15 @@ import {
   judgeDecisionLine,
   judgeDecisionNote,
   judgeInput,
+  LOCK_JUDGE_PROMPT,
+  lockBlockingFindings,
+  lockJudgeInput,
+  lockReviewComment,
   parseGateReview,
   parseGateReviewComment,
   parseJudgeVerdict,
+  parseLockReviewComment,
+  parseLockVerdict,
   parseOwnerQuestion,
 } from "../lib/driver-review.mjs"
 import { T, same } from "./_harness.mjs"
@@ -35,7 +42,11 @@ const judgeCases = () => {
     args.includes("--no-session-persistence"),
     args[args.indexOf("--output-format") + 1],
     args[args.indexOf("--system-prompt") + 1],
-  ], ["-p", JUDGE_MODEL, "Read,Grep,Glob,WebSearch,WebFetch", true, "", true, "json", JUDGE_PROMPT])
+  ], ["-p", JUDGE_MODEL, "Read,Grep,Glob,WebSearch,WebFetch", true, "", true, "json", judgePrompt()])
+  const rules = { allowed: [{ id: "sign-in", step: "Sign in to an account." }, { id: "payment", step: "Make a payment." }] }
+  const prompt = judgeArguments({ rules })[judgeArguments({ rules }).indexOf("--system-prompt") + 1]
+  T(`${N}: the judge prompt lists the allowed steps of the vault file in step 0 and keeps no hand-written list`, prompt.includes("Sign in to an account; Make a payment") && !prompt.includes("{{OWNER_STEPS}}") && !JUDGE_PROMPT.includes("2FA"))
+  T(`${N}: with no vault file the judge prompt names the file to read`, judgePrompt().includes("factory/owner-steps.json"))
   same(`${N}: judgeArguments passes each directory with --add-dir`, args.filter((item, index) => args[index - 1] === "--add-dir"), ["/r/ui", "/r/brain"])
 
   const envelope = JSON.stringify({
@@ -172,7 +183,32 @@ const gateReviewCases = () => {
   T(`${N}: gateReviewInput carries locked paths, test output and whole diff`, input.includes("Locked gate paths: tools/drive.mjs") && input.includes("ORBIT TOOLS GATE OK") && input.includes("+const ok = true"))
 }
 
+const lockJudgeCases = () => {
+  const unnamed = ["apps/mobile/__tests__/support/profile-row-geometry.ts"]
+  const name = { verdict: "name", paths: unnamed, reason: "It is the measurer of the named test.", source: "Part 1 step 5" }
+  same(`${N}: a name verdict that lists every unnamed path and widens nothing is valid`, parseLockVerdict(JSON.stringify(name), { unnamed, widening: [] }), { verdict: "name", paths: unnamed, reason: name.reason, source: name.source })
+  same(`${N}: a name verdict that misses an unnamed path or adds another is invalid`, [parseLockVerdict(JSON.stringify({ ...name, paths: [] }), { unnamed, widening: [] }), parseLockVerdict(JSON.stringify({ ...name, paths: [...unnamed, "x/y.ts"] }), { unnamed, widening: [] })], [null, null])
+  same(`${N}: a name verdict with no source is invalid`, parseLockVerdict(JSON.stringify({ ...name, source: "" }), { unnamed, widening: [] }), null)
+  const widened = parseLockVerdict(JSON.stringify(name), { unnamed, widening: unnamed })
+  same(`${N}: a name verdict for a path of a new kind becomes an owner verdict`, [widened.verdict, widened.paths, widened.question.includes(unnamed[0]), widened.recommendation.startsWith("Nao")], ["owner", unnamed, true, true])
+  const drop = { verdict: "drop", paths: unnamed, instruction: "Restore the file from origin/main.", reason: "The ticket does not ask for it." }
+  same(`${N}: a drop verdict stays a drop when the path widens the label`, parseLockVerdict(JSON.stringify(drop), { unnamed, widening: unnamed })?.verdict, "drop")
+  same(`${N}: a drop verdict needs an instruction and every unnamed path`, [parseLockVerdict(JSON.stringify({ ...drop, instruction: "" }), { unnamed, widening: [] }), parseLockVerdict(JSON.stringify({ ...drop, paths: [] }), { unnamed, widening: [] })], [null, null])
+  const owner = { verdict: "owner", question: "Name it?", recommendation: "Nao", reason: "A new kind." }
+  same(`${N}: an owner verdict is valid only when a path widens the label`, [parseLockVerdict(JSON.stringify(owner), { unnamed, widening: [] }), parseLockVerdict(JSON.stringify(owner), { unnamed, widening: unnamed })?.paths], [null, unnamed])
+  same(`${N}: a verdict of another kind, or no JSON, is invalid`, [parseLockVerdict(JSON.stringify({ verdict: "merge", paths: unnamed }), { unnamed, widening: [] }), parseLockVerdict("no json", { unnamed, widening: [] })], [null, null])
+  const review = { head: "a".repeat(40), review: drop }
+  const body = lockReviewComment(review)
+  same(`${N}: a lock review comment parses back to its head, verdict and paths`, [parseLockReviewComment(body)?.head, parseLockReviewComment(body)?.verdict, parseLockReviewComment(body)?.paths], ["a".repeat(40), "drop", unnamed])
+  same(`${N}: a lock review comment with no JSON line, an unknown verdict or no paths is no record`, [parseLockReviewComment("text"), parseLockReviewComment(JSON.stringify({ head: "a", verdict: "pass", paths: [] })), parseLockReviewComment(JSON.stringify({ head: "a", verdict: "name" }))], [null, null, null])
+  same(`${N}: a drop verdict becomes one BLOCKING finding that names the paths and the instruction`, lockBlockingFindings(drop).map((entry) => entry.body.startsWith(`BLOCKING: Remove the change to ${unnamed[0]} from this pull request. Restore the file from origin/main.`)), [true])
+  T(`${N}: the lock judge prompt keeps the lock rule and never lets the judge loosen it`, LOCK_JUDGE_PROMPT.includes("You never loosen this rule") && LOCK_JUDGE_PROMPT.includes("Dropping is always safe") && LOCK_JUDGE_PROMPT.includes("The code decides which paths are a new kind"))
+  const input = lockJudgeInput({ ticket: { number: 7, title: "T", body: "B", labels: ["Bug"], comments: [] }, pull: { number: 9, headRef: "fix/t", headSha: "a".repeat(40), body: "PB" }, unnamed, fixSection: "- `a.ts`", namedKinds: ["check"], diff: "+x", otherFiles: ["a.ts"] })
+  T(`${N}: lockJudgeInput carries the ticket, the section, the kinds, the unnamed paths and the diff`, input.includes("Permanent fix section:\n- `a.ts`") && input.includes("Kinds of locked path that the section names: check") && input.includes(`Unnamed locked paths: ${unnamed[0]}`) && input.includes("Diff of the unnamed paths:\n+x"))
+}
+
 export const cases = async () => {
   judgeCases()
   gateReviewCases()
+  lockJudgeCases()
 }

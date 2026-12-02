@@ -170,8 +170,8 @@ describe('HabitChecklist press paint', () => {
       )
       expect(controls).toHaveLength(2)
       for (const control of controls) {
-        expect(pressPaint(control, false).backgroundColor).toBeUndefined()
-        expect(pressPaint(control, true).backgroundColor).toBe(control.props.disabled ? undefined : tokens.bgHover)
+        expect(pressPaint(control, false).backgroundColor ?? 'transparent').toBe('transparent')
+        expect(pressPaint(control, true).backgroundColor ?? 'transparent').toBe(control.props.disabled ? 'transparent' : tokens.bgHover)
         expect(pressPaint(control, true).overflow).toBe('hidden')
       }
     }
@@ -196,7 +196,7 @@ describe('HabitChecklist press paint', () => {
       )
       expect(controls).toHaveLength(1)
       const control = controls[0]!
-      expect(pressPaint(control, false).backgroundColor).toBeUndefined()
+      expect(pressPaint(control, false).backgroundColor ?? 'transparent').toBe('transparent')
       expect(pressPaint(control, true)).toMatchObject({ backgroundColor: tokens.bgHover, overflow: 'hidden' })
       if (key === 'resetChecklist') {
         const children = control.parent?.parent?.props.children as (state: { pressed: boolean }) => ReactElement<{ color: string }>

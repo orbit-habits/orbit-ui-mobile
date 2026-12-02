@@ -36,6 +36,12 @@ const ALLOWED = [
   "gh pr create --title t --body-file body.md --label parity:exempt",
   "gh pr view 51 --json body,comments",
   "gh pr checks 2>&1 | head -20",
+  "gh pr checks --json name,state",
+  "gh pr checks 50 --required",
+  "gh run view 5 --exit-status",
+  "sleep 5 && echo done",
+  "for file in a b; do echo $file; sleep 1; done",
+  "grep -rn 'gh run watch' tools",
   "gh pr list --head chore/ticket-9 --json number",
   "gh pr diff 51",
   "gh issue view 9 --repo owner/tickets --json body",
@@ -133,6 +139,20 @@ const DENIED = [
   "env GH_PAGER=cat gh pr merge 50",
   "timeout 60 gh pr merge 50",
   "cat <<EOF\nbody\nEOF\ngh pr merge 50",
+  "gh pr checks --watch",
+  "gh pr checks 50 --watch --fail-fast",
+  "gh pr checks --watch=true",
+  "gh pr checks --watch 2>&1 | tail -5",
+  "gh run watch 5",
+  "gh run watch 5 --exit-status",
+  "gh -R owner/code run watch 5",
+  "timeout 600 gh run watch 5",
+  "git push && gh run watch $(gh run list --limit 1 --json databaseId --jq '.[0].databaseId')",
+  "while true; do gh pr checks; sleep 20; done",
+  "until gh pr checks | grep -q pass; do sleep 10; done",
+  "for i in 1 2 3 4 5 6; do gh run view 5 --json status; sleep 30; done",
+  "while ! gh pr checks --json state; do sleep 15; done",
+  "watch -n 10 gh pr checks",
 ]
 
 const lexerCases = () => {
@@ -145,6 +165,9 @@ const lexerCases = () => {
 const policyCases = () => {
   for (const command of ALLOWED) same(`lib/worker-gh-hook.mjs: allows ${JSON.stringify(command)}`, denial(command), null)
   for (const command of DENIED) T(`lib/worker-gh-hook.mjs: blocks ${JSON.stringify(command)}`, typeof denial(command) === "string", String(denial(command)))
+
+  same("lib/worker-gh-hook.mjs: a CI wait gets the reason that the driver watches CI and the run ends", denial("gh pr checks --watch"), "the driver watches CI and sends an order for a red check, so end your run now and never wait for a check")
+  same("lib/worker-gh-hook.mjs: a CI wait is blocked with no branch of its own too", denial("gh run watch 5", { own: null }), denial("gh pr checks --watch"))
 
   const write = "gh pr edit --add-label parity:exempt"
   T("lib/worker-gh-hook.mjs: a run with no branch of its own edits no pull request and still reads", /no branch of its own/.test(denial(write, { own: null })) && denial("gh pr view 50", { own: null }) === null)

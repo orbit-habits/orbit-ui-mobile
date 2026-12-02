@@ -4,10 +4,14 @@ import { T, interruptGithubRead, orcaEnv, run, stage, stageTool, toolPath } from
 const TOOL = "wait-release.mjs"
 const SHA = "a".repeat(40)
 const fixture = JSON.parse(readFileSync(toolPath("__tests__/release-fixture.json"), "utf8"))
-const staged = (name, responses, liveCommit = SHA, repository = "api", healthStatus = "Healthy", httpStatus = 200) => {
+const OWNER = "thomasluizon"
+const REPOSITORY_NAMES = { api: "orbit-api", ui: "orbit-ui-mobile", landing: "orbit-landing-page" }
+/** The full slug that a caller passes in `--repo`. */
+const slugFor = (repository, owner = OWNER) => `${owner}/${REPOSITORY_NAMES[repository]}`
+const staged = (name, responses, liveCommit = SHA, repository = "api", healthStatus = "Healthy", httpStatus = 200, owner = OWNER) => {
   const installation = stageTool(`wait-release-${name}`, TOOL)
   const sequenceFile = stage(`wait-release/${name}-sequence`, "")
-  const env = orcaEnv([{ match: `api repos/thomasluizon/${repository === "api" ? "orbit-api" : repository === "ui" ? "orbit-ui-mobile" : "orbit-landing-page"}/actions/runs/1`, stdoutSequence: responses.map(JSON.stringify), sequenceFile }])
+  const env = orcaEnv([{ match: `api repos/${slugFor(repository, owner)}/actions/runs/1`, stdoutSequence: responses.map(JSON.stringify), sequenceFile }])
   const health = repository === "api" ? { status: healthStatus, commit: liveCommit, checks: [
     { name: "background-services", status: "Healthy", description: "All background services running" },
     { name: "database", status: "Healthy", description: "Database reachable" },
@@ -29,12 +33,12 @@ const staged = (name, responses, liveCommit = SHA, repository = "api", healthSta
 const workflowRun = (status, conclusion = null) => ({
   ...structuredClone(fixture.run), id: 1, head_sha: SHA, status, conclusion, path: ".github/workflows/release.yml",
 })
-const args = ["--repo", "api", "--run", "1", "--sha", SHA, "--service-url", "https://example.invalid", "--poll-seconds", "0.001"]
+const args = ["--repo", slugFor("api"), "--run", "1", "--sha", SHA, "--service-url", "https://example.invalid", "--poll-seconds", "0.001"]
 
 export async function cases() {
   for (const workflow of ["release", "android"]) {
     const wrong = staged(`wrong-workflow-${workflow}`, [{ ...workflowRun("completed", "success"), path: ".github/workflows/test.yml" }], SHA, "ui", "ok")
-    const argv = ["--repo", "ui", "--workflow", workflow, "--run", "1", "--sha", SHA, ...(workflow === "release" ? ["--service-url", "https://example.invalid"] : [])]
+    const argv = ["--repo", slugFor("ui"), "--workflow", workflow, "--run", "1", "--sha", SHA, ...(workflow === "release" ? ["--service-url", "https://example.invalid"] : [])]
     const result = run(TOOL, argv, { path: wrong.path, env: wrong.env })
     T(`release waiter rejects wrong workflow in ${workflow} mode`, result.status === 1 && JSON.parse(result.stdout).reason === "WRONG_WORKFLOW", result.stdout)
   }
@@ -64,7 +68,7 @@ export async function cases() {
       html: `<html><head><meta name="orbit-build" content="${runtimeCommit}" /></head></html>`,
     }
     const argv = [...args]
-    argv[1] = repository
+    argv[1] = slugFor(repository)
     const observed = run(TOOL, argv, { path: installation.path, env: {
       ...installation.env, ORBIT_RELEASE_FETCH_RESPONSE: JSON.stringify(responseFixture),
     } })
@@ -84,7 +88,7 @@ export async function cases() {
       const installation = staged(`${repository}-${matches}`, [{ ...workflowRun("completed", "success"), head_sha: workflowSha }],
         matches ? SHA : "b".repeat(40), repository, repository === "ui" ? "ok" : "Healthy")
       const argv = [...args, "--workflow-sha", workflowSha]
-      argv[1] = repository
+      argv[1] = slugFor(repository)
       const observed = run(TOOL, argv, { path: installation.path, env: installation.env })
       const receipt = JSON.parse(observed.stdout)
       T(`${repository} verifies planned commit separately from workflow commit (${matches})`, observed.status === (matches ? 0 : 1) &&
@@ -98,16 +102,16 @@ export async function cases() {
       JSON.parse(observed.stdout).reason === "READ_ERROR", observed.stdout + observed.stderr)
   }
   const native = staged("android", [{ ...workflowRun("completed", "success"), path: ".github/workflows/android-release.yml" }], SHA, "ui")
-  const nativeResult = run(TOOL, ["--repo", "ui", "--workflow", "android", "--run", "1", "--sha", SHA], { path: native.path, env: native.env })
+  const nativeResult = run(TOOL, ["--repo", slugFor("ui"), "--workflow", "android", "--run", "1", "--sha", SHA], { path: native.path, env: native.env })
   T("Android verifies its workflow commit without requiring a service origin", nativeResult.status === 0, nativeResult.stdout + nativeResult.stderr)
   const dispatchRef = "c".repeat(40)
   const recorded = staged("android-recorded", [{ ...workflowRun("completed", "success"), head_sha: dispatchRef, path: ".github/workflows/android-release.yml" }], SHA, "ui")
-  const recordedResult = run(TOOL, ["--repo", "ui", "--workflow", "android", "--run", "1", "--sha", SHA, "--workflow-sha", dispatchRef], { path: recorded.path, env: recorded.env })
+  const recordedResult = run(TOOL, ["--repo", slugFor("ui"), "--workflow", "android", "--run", "1", "--sha", SHA, "--workflow-sha", dispatchRef], { path: recorded.path, env: recorded.env })
   T("Android verifies a run of a recorded commit by the head of its dispatch ref", recordedResult.status === 0 && JSON.parse(recordedResult.stdout).workflowSha === dispatchRef, recordedResult.stdout + recordedResult.stderr)
-  const mismatch = run(TOOL, ["--repo", "ui", "--workflow", "android", "--run", "1", "--sha", SHA, "--workflow-sha", "d".repeat(40)], { path: recorded.path, env: recorded.env })
+  const mismatch = run(TOOL, ["--repo", slugFor("ui"), "--workflow", "android", "--run", "1", "--sha", SHA, "--workflow-sha", "d".repeat(40)], { path: recorded.path, env: recorded.env })
   T("Android rejects a run whose head is not the workflow commit", mismatch.status === 1 && JSON.parse(mismatch.stdout).reason === "READ_ERROR", mismatch.stdout + mismatch.stderr)
   for (const origin of [undefined, "http://example.invalid"]) {
-    const argv = ["--repo", "api", "--run", "1", "--sha", SHA, ...(origin ? ["--service-url", origin] : [])]
+    const argv = ["--repo", slugFor("api"), "--run", "1", "--sha", SHA, ...(origin ? ["--service-url", origin] : [])]
     const observed = run(TOOL, argv, { path: completed.path, env: completed.env })
     T("release waiter requires an HTTPS service origin", observed.status === 2, observed.stdout + observed.stderr)
   }
@@ -126,4 +130,13 @@ export async function cases() {
   const wrongResult = run(TOOL, args, { path: wrongHead.path, env: wrongHead.env })
   T("release waiter refuses a run for another commit", wrongResult.status === 1 &&
     JSON.parse(wrongResult.stdout).reason === "READ_ERROR", wrongResult.stderr)
+
+  const acme = staged("other-owner", [{ ...workflowRun("completed", "success"), head_sha: "b".repeat(40) }], SHA, "api", "Healthy", 200, "acme")
+  const acmeResult = run(TOOL, ["--repo", slugFor("api", "acme"), ...args.slice(2)], { path: acme.path, env: acme.env })
+  const acmeReceipt = JSON.parse(acmeResult.stdout)
+  T("release waiter reads the run of the owner in the slug and builds the run link from it", acmeResult.status === 1 && acmeReceipt.repo === "acme/orbit-api" &&
+    acmeReceipt.reason === "READ_ERROR" && acmeReceipt.url === `https://github.com/acme/orbit-api/actions/runs/1`, acmeResult.stdout + acmeResult.stderr)
+  const bare = run(TOOL, ["--repo", "api", ...args.slice(2)], { path: completed.path, env: completed.env })
+  const stranger = run(TOOL, ["--repo", `${OWNER}/other`, ...args.slice(2)], { path: completed.path, env: completed.env })
+  T("release waiter refuses a bare key and a repository outside the three Orbit repositories", bare.status === 2 && stranger.status === 2, bare.stdout + stranger.stdout)
 }

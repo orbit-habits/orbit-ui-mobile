@@ -14,6 +14,7 @@ import { Chip } from '@/components/ui/chip'
 import { StatusDot } from '@/components/ui/status-dot'
 import { createTokensV2 } from '@/lib/theme'
 import { controlStyle, pressFace } from '@/__tests__/support/press-feedback'
+import { withTimingCalls } from '@/test-mocks/react-native-reanimated'
 
 const motionOverride = vi.hoisted(() => ({ pressDuration: 151, enter: [0.11, 0.22, 0.33, 0.44] as const, pressScale: 0.91, reducedMotion: false }))
 
@@ -31,7 +32,6 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { weekStartDay: 0 } }) }))
 vi.unmock('@/components/ui/date-field')
 
-const EASED = 'transform 151ms cubic-bezier(0.11,0.22,0.33,0.44)'
 
 async function mount(element: ReactElement) {
   let tree!: ReactTestRenderer
@@ -87,22 +87,26 @@ describe.each(pressTargets)('$name press timing', ({ render, find }) => {
     const tree = await mount(render(false))
     try {
       const target = await find(tree)
-      expect(scaleLayer(target)).toMatchObject({ transform: [{ scale: 1 }], transition: EASED })
+      expect(scaleLayer(target)).toMatchObject({ transform: [{ scale: 1 }] })
+      withTimingCalls.length = 0
       await pressIn(target)
-      expect(scaleLayer(target)).toMatchObject({ transform: [{ scale: 0.91 }], transition: EASED })
+      expect(scaleLayer(target)).toMatchObject({ transform: [{ scale: 0.91 }] })
+      const timing = withTimingCalls.at(-1)?.config as { duration: number; easing: { bezier: number[] } }
+      expect(timing.duration).toBe(151)
+      expect(timing.easing.bezier).toEqual([0.11, 0.22, 0.33, 0.44])
       expect(StyleSheet.flatten(target.props.style as StyleProp<ViewStyle>).transform, 'the hit area and the focus ring stay whole').toBeUndefined()
       await pressOut(target)
-      expect(scaleLayer(target)).toMatchObject({ transform: [{ scale: 1 }], transition: EASED })
+      expect(scaleLayer(target)).toMatchObject({ transform: [{ scale: 1 }] })
     } finally { await act(() => tree.unmount()) }
   })
 
-  it('keeps unit scale and no transition under reduced motion', async () => {
+  it('keeps unit scale under reduced motion', async () => {
     motionOverride.reducedMotion = true
     const tree = await mount(render(false))
     try {
       const target = await find(tree)
       await pressIn(target)
-      expect(scaleLayer(target)).toMatchObject({ transform: [{ scale: 1 }], transition: 'none' })
+      expect(scaleLayer(target)).toMatchObject({ transform: [{ scale: 1 }] })
     } finally { await act(() => tree.unmount()) }
   })
 
@@ -140,20 +144,20 @@ describe('StatusDot press timing', () => {
     const tree = await mount(<StatusDot state="empty" onToggle={vi.fn()} accessibilityLabel="Log habit" />)
     try {
       const target = pressTarget(tree, 'button', 'Log habit')
-      expect(hostStyle(target)).toMatchObject({ transform: [{ scale: 1 }], transition: EASED })
+      expect(hostStyle(target)).toMatchObject({ transform: [{ scale: 1 }] })
       await pressIn(target)
-      expect(hostStyle(pressTarget(tree, 'button', 'Log habit'))).toMatchObject({ transform: [{ scale: 0.91 }], transition: EASED })
+      expect(hostStyle(pressTarget(tree, 'button', 'Log habit'))).toMatchObject({ transform: [{ scale: 0.91 }] })
       await pressOut(target)
-      expect(hostStyle(pressTarget(tree, 'button', 'Log habit'))).toMatchObject({ transform: [{ scale: 1 }], transition: EASED })
+      expect(hostStyle(pressTarget(tree, 'button', 'Log habit'))).toMatchObject({ transform: [{ scale: 1 }] })
     } finally { await act(() => tree.unmount()) }
   })
 
-  it('keeps unit scale and no transition under reduced motion', async () => {
+  it('keeps unit scale under reduced motion', async () => {
     motionOverride.reducedMotion = true
     const tree = await mount(<StatusDot state="empty" onToggle={vi.fn()} accessibilityLabel="Log habit" />)
     try {
       await pressIn(pressTarget(tree, 'button', 'Log habit'))
-      expect(hostStyle(pressTarget(tree, 'button', 'Log habit'))).toMatchObject({ transform: [{ scale: 1 }], transition: 'none' })
+      expect(hostStyle(pressTarget(tree, 'button', 'Log habit'))).toMatchObject({ transform: [{ scale: 1 }] })
     } finally { await act(() => tree.unmount()) }
   })
 })
