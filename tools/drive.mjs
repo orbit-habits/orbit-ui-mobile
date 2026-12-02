@@ -26,7 +26,7 @@ import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUME
 import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
-import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, classLines, classifyCheckFailure, closingLines, failedChecks, holds, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sectionOf, setReviewerToken, touchesPath, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
+import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, classLines, classifyCheckFailure, closingLines, failedChecks, holds, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sectionOf, setReviewerToken, touchesPath, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
 import { DESIGN_LABEL, GATE_LABEL, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
@@ -1417,7 +1417,7 @@ const runProbe = async (env, mem, tickets, name = MAIN) => {
   return state.reading
 }
 
-const findPullByBranch = (states, branch) => states.flatMap((state) => state.pulls.map((pull) => ({ state, pull }))).find(({ pull }) => pull.headRef === branch)
+const findPullByBranch = (states, branch) => states.flatMap((state) => state.pulls.map((pull) => ({ state, pull }))).find(({ pull }) => !pull.crossRepository && pull.headRef === branch)
 
 const requestsOf = (pull) => pull.comments.filter((entry) => entry.kind === "request").map((entry) => ({ ...entry, whole: /whole diff/.test(bodyAfterMarker(entry)) })).sort((left, right) => left.createdAt.localeCompare(right.createdAt))
 
@@ -1798,10 +1798,14 @@ const replanRunning = (running, ticketNumber) => running.workers.some(({ record 
  * What a plan does when its ladder ends (1 launch on the worker model, then 1 on the coordinator model): one re-plan run, or
  * the park once the ticket used its re-plans. A running re-plan run makes the plan wait.
  */
-const ladderEnd = (env, { ticket, repoKey, pull = null, part = null, branch, running, launches, pulls, cause = null }) => {
+const ladderEnd = (env, { ticket, repoKey, pull = null, part = null, branch, running, launches, pulls, cause = null, overCap = null }) => {
+  if (ticket.labels.includes(OWNER) || pull?.labels.includes(OWNER)) return { type: "none", reason: "carries needs:owner" }
   if (replanRunning(running, ticket.number)) return { type: "none", reason: WAITS_FOR_REPLAN }
-  if (replansSincePark(ticket).length >= MAX_REPLANS) return { type: "park", repoKey, ticket, reason: `the plan on ${branch} used its launches after ${MAX_REPLANS} re-plans` }
-  return { type: "order", kind: "replan", repoKey, ticket, pull, part, branch: replanBranch(ticket), stuckBranch: branch, model: workerApi.COORDINATOR_MODEL, openParts: openPartNumbers(ticket, partsOf(ticket), pulls, running.workers, branch), history: failureHistory(env, launches), ...(cause === null ? {} : { cause, extra: cause }) }
+  if (replansSincePark(ticket).length >= MAX_REPLANS) {
+    const reason = overCap !== null ? `the pull request on ${branch} is over the size cap (${overCap.join(", ")}) after ${MAX_REPLANS} re-plans` : `the plan on ${branch} used its launches after ${MAX_REPLANS} re-plans`
+    return { type: "park", repoKey, ticket, reason }
+  }
+  return { type: "order", kind: "replan", repoKey, ticket, pull, part, branch: replanBranch(ticket), stuckBranch: branch, model: workerApi.COORDINATOR_MODEL, openParts: openPartNumbers(ticket, partsOf(ticket), pulls, running.workers, branch), history: failureHistory(env, launches), ...(cause === null ? {} : { cause, extra: cause }), ...(overCap === null ? {} : { overCap }) }
 }
 
 /**
@@ -1826,38 +1830,39 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
   if (blockers.length > 0) return [{ type: "none", reason: `blocked by ${blockers.join(", ")}` }]
   if (pull.labels.includes(PARKED) || ticket?.labels.includes(PARKED)) return [{ type: "none", reason: PARKED }]
   // A worker that runs on the branch pushes more commits, so a review, an update or a merge at the current head answers a head that changes.
-  if (running.branches.has(pull.headRef)) return [{ type: "none", reason: "a worker runs on the branch" }]
-  // A re-plan record names the branch that it left. A pull request that is still open on it closes now, whatever step of the re-plan failed.
-  const replanned = ticket === null ? undefined : replansOf(ticket).findLast((record) => record.branch === pull.headRef)
-  if (replanned !== undefined) return [{ type: "close-stuck", plan: replanned.plan, count: replanned.count }]
+  if (!pull.crossRepository && running.branches.has(pull.headRef)) return [{ type: "none", reason: "a worker runs on the branch" }]
   const hasTicketComment = pull.comments.some((entry) => entry.kind === "ticket")
   // A second run on one head costs a full review and answers nothing new, so no request goes out while a run for the pull request is queued or in progress.
   const runBusy = runs.some((run) => run.status !== "completed")
   const request = (text) => (runBusy ? { type: "none", reason: "a Pullfrog run is in progress" } : { type: "request", text, ticketComment: !dependabot && ticket !== null && !hasTicketComment })
-  if (pull.baseRef !== state.defaultBranch && !state.pulls.some((other) => other.headRef === pull.baseRef && !mergedPulls.has(other))) {
-    return [{ type: "retarget", base: state.defaultBranch }, { type: "update" }, request(PLAIN_REQUEST)]
-  }
   const launches = launchesOf(ticket).filter((entry) => entry.branch === pull.headRef && FIX_KINDS.includes(entry.kind))
   // A ci-fix launch for a base merge and a merge-forward launch are no fault of the change, so the cap does not count them. A base-merge mark holds the head it ran at.
   const counted = launches.filter((entry) => !entry.baseMerge && entry.kind !== "merge-forward")
-  const actions = flakeActions(pull)
+  const actions = pull.crossRepository ? [] : flakeActions(pull)
   // A technical stop parks the ticket, or the pull request when no open ticket tracks it. Only a step that needs the owner's hands or a refused ticket check writes `needs:owner`.
   const parked = (reason) => ({ type: "park", repoKey, ticket, reason })
   const park = (reason) => [...actions, parked(reason)]
+  const waitingOnOwner = pull.labels.includes(OWNER) || Boolean(ticket?.labels.includes(OWNER)) || heldByReport(env, pull, ticket) || gateReviewOf(pull)?.verdict === "owner"
   // A `design-system` lock or a cross-repository pull request goes to the owner before any order. An in-repository `gate` lock runs the independent driver review pass first.
   const lockContext = { pathLock: pathLockOf(repoKey), ticketLabels: ticket?.labels ?? [], lock: pull.lock, fixPaths: permanentFixOf(ticket?.body)?.paths ?? [] }
   const locked = lockReport(pull, lockContext)
-  if (locked.length > 0 && ticket === null) return park(`${item} changes a locked path and no open ticket tracks it`)
+  if (locked.length > 0 && ticket === null) return waitingOnOwner ? [...actions, { type: "none", reason: "carries needs:owner" }] : park(`${item} changes a locked path and no open ticket tracks it`)
   const nonGateLocked = locked.filter((entry) => entry.label !== GATE_LABEL || pull.crossRepository === true)
   // A Bug ticket with the label whose `## Permanent fix` leaves a path out is a technical question. The lock judge settles it before the owner sees it. A missing label stays the owner's.
-  const unnamedOnly = nonGateLocked.length > 0 && typeof env.judgeLock === "function" && nonGateLocked.every((entry) => entry.failure === `lock-unnamed:${DESIGN_LABEL}`)
+  const unnamedOnly = !pull.crossRepository && nonGateLocked.length > 0 && typeof env.judgeLock === "function" && nonGateLocked.every((entry) => entry.failure === `lock-unnamed:${DESIGN_LABEL}`)
   if (nonGateLocked.length > 0 && !unnamedOnly) {
     const reason = lockReason(item, nonGateLocked)
     const lock = lockOf(reason)
     if (lock !== null && lockDeclined(env, ticket, reason)) return [...actions, { type: "park", reason: declinedLockReason(lock) }]
     return [...actions, { type: "needs-owner", ticket, pull, reason, lockLabel: nonGateLocked[0].label, allowJudge: false }]
   }
-  const gateLocked = pull.crossRepository === true ? null : locked.find((entry) => entry.label === GATE_LABEL) ?? null
+  if (pull.crossRepository === true) {
+    if (ticket === null) return waitingOnOwner ? [...actions, { type: "none", reason: "carries needs:owner" }] : park(`${item} is a cross-repository pull request and no open ticket tracks it`)
+    return [...actions, { type: "needs-owner", ticket, pull, reason: `${item} cannot merge: it is a cross-repository pull request.`, allowJudge: false }]
+  }
+  const capContext = { cwd: env.config.repos[repoKey], base: pull.baseSha, head: pull.headSha }
+  const cap = pullOverCap(pull, capContext)
+  const gateLocked = locked.find((entry) => entry.label === GATE_LABEL) ?? null
   const orderOrWait = (order) => {
     // A worker order is recorded on a ticket, so a pull request with no open ticket parks.
     if (ticket === null) return park(`${item} needs a ${order.kind} order and no open ticket tracks it`)
@@ -1886,11 +1891,26 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
       if ((mem.lockRetryUntil.get(key) ?? 0) > now) return [...actions, { type: "none", reason: "waiting to retry the lock judge" }]
       return [...actions, { type: "lock-review", unnamed }]
     }
-    if (review.verdict === "owner" && (pull.labels.includes(OWNER) || ticket.labels.includes(OWNER))) return [...actions, { type: "none", reason: "carries needs:owner" }]
+    if (review.verdict === "owner" && waitingOnOwner) return [...actions, { type: "none", reason: "carries needs:owner" }]
     // A `name` verdict that meets the lock again means that the body write did not name the paths: the owner sees it.
     if (review.verdict === "name") return [...actions, { type: "needs-owner", ticket, pull, reason: `${lockReason(item, nonGateLocked)} The lock judge named them, and the \`## Permanent fix\` section still leaves them out.`, allowJudge: false }]
-    const dropped = review.verdict === "drop" ? review : { paths: unnamed, instruction: "Apply the owner decision in `## Owner decisions` of the ticket." }
-    return orderOrWait({ type: "order", kind: "fix", repoKey, pull, ticket, review: { state: CHANGES_REQUESTED, commit: pull.headSha, blocking: lockBlockingFindings(dropped) } })
+    if (cap.length === 0) {
+      const dropped = review.verdict === "drop" ? review : { paths: unnamed, instruction: "Apply the owner decision in `## Owner decisions` of the ticket." }
+      return orderOrWait({ type: "order", kind: "fix", repoKey, pull, ticket, review: { state: CHANGES_REQUESTED, commit: pull.headSha, blocking: lockBlockingFindings(dropped) } })
+    }
+  }
+  // A re-plan record names the branch that it left. A pull request that is still open on it closes now, unless it waits on the owner.
+  const replanned = ticket === null || waitingOnOwner ? undefined : replansOf(ticket).findLast((record) => record.branch === pull.headRef)
+  if (replanned !== undefined) return [{ type: "close-stuck", plan: replanned.plan, count: replanned.count }]
+  if (cap.length > 0) {
+    if (waitingOnOwner) return [...actions, { type: "none", reason: "carries needs:owner" }]
+    if (ticket === null) return park(`${item} is over the size cap (${cap.join(", ")}) and no open ticket tracks it`)
+    const part = partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
+    const branchLaunches = launchesOf(ticket).filter((entry) => entry.branch === pull.headRef)
+    return [...actions, ladderEnd(env, { ticket, repoKey, pull, part, branch: pull.headRef, running, launches: branchLaunches, pulls: state.pulls, overCap: cap })]
+  }
+  if (pull.baseRef !== state.defaultBranch && !state.pulls.some((other) => !other.crossRepository && other.headRef === pull.baseRef && !mergedPulls.has(other))) {
+    return [{ type: "retarget", base: state.defaultBranch }, { type: "update" }, request(PLAIN_REQUEST)]
   }
   if (gateLocked !== null) {
     if (pull.labels.includes(OWNER) || ticket.labels.includes(OWNER)) return [...actions, { type: "none", reason: "carries needs:owner" }]
@@ -1925,7 +1945,7 @@ const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, runnin
   if (need.park) return park(need.park)
   if (need.request) return [...actions, request(need.request)]
   if (need.wait) return [...actions, { type: "none", reason: need.wait }]
-  const context = { fixLaunches: launches.length, wholeDiffRequests: wholeDiffRequestTimes(pull, runs), cleanMerges: pull.cleanMerges ?? [], blockers: [], lintCheck: lintCheckOf(repoKey), ...lockContext, reportHeld: heldByReport(env, pull, ticket), permanentFix: await permanentFixOfTicket(env, repoKey, pull, ticket), updateTypes: dependabot ? await dependabotTypes(env, mem, repoKey, pull) : undefined }
+  const context = { fixLaunches: launches.length, wholeDiffRequests: wholeDiffRequestTimes(pull, runs), cleanMerges: pull.cleanMerges ?? [], blockers: [], lintCheck: lintCheckOf(repoKey), ...lockContext, ...capContext, reportHeld: heldByReport(env, pull, ticket), permanentFix: await permanentFixOfTicket(env, repoKey, pull, ticket), updateTypes: dependabot ? await dependabotTypes(env, mem, repoKey, pull) : undefined }
   const bar = mergeBar(pull, context)
   if (dependabot && bar.includes("dependabot-major")) return park(`Dependabot pull request ${item} is a major update`)
   if (bar.length === 0) {
@@ -2700,7 +2720,7 @@ const mergedInLines = (body) => [...body.matchAll(/^Merged in #(\d+)\b/gm)].map(
  * part, because the pull request of the part still merges under that number.
  */
 const openPartNumbers = (ticket, parts, pulls, workers, exceptBranch) => parts
-  .filter((entry) => pulls.some((pull) => pull.tracks === ticket.number && pull.headRef !== exceptBranch && partBranch(ticket.number, entry.number).test(pull.headRef))
+  .filter((entry) => pulls.some((pull) => !pull.crossRepository && pull.tracks === ticket.number && pull.headRef !== exceptBranch && partBranch(ticket.number, entry.number).test(pull.headRef))
     || workers.some(({ record }) => record.ticketNumber === ticket.number && record.partNumber === entry.number && record.kind === "build part" && record.branch !== exceptBranch))
   .map((entry) => entry.number)
 
@@ -2708,7 +2728,7 @@ const openPartNumbers = (ticket, parts, pulls, workers, exceptBranch) => parts
 const replanFacts = async (env, mem, ticket, stuck, openParts, order) => {
   const history = await mergedHistory(env, mem, ticket, { fresh: true })
   const parts = partsOf(ticket)
-  return { stuckBranch: stuck.branch, cause: order.cause ?? null, openParts, mergedParts: parts.filter((entry) => partIsDone(ticket, entry, history)).map((entry) => entry.number), currentTotal: parts[0]?.total ?? 0, highestTotal: highestTotal(ticket.comments.filter((comment) => comment.kind === null)) }
+  return { stuckBranch: stuck.branch, stuckPull: stuck.pr ?? null, overCap: order.overCap ?? null, cause: order.cause ?? null, openParts, mergedParts: parts.filter((entry) => partIsDone(ticket, entry, history)).map((entry) => entry.number), currentTotal: parts[0]?.total ?? 0, highestTotal: highestTotal(ticket.comments.filter((comment) => comment.kind === null)) }
 }
 
 /** Gives a new worktree its dependencies: a clone of the main checkout's, or one `npm ci`. A failure only logs, because the worker installs for itself. */
@@ -3071,7 +3091,9 @@ const applyReplan = async (env, mem, states, exit, ticket, text) => {
   log(env, item, `replan ${plan}`, `re-plan ${count} of ${MAX_REPLANS}, after ${stuck.branch}`)
   await env.github.comment("tickets", ticket.number, marked("replan", JSON.stringify(record)))
   const open = findPullByBranch(states, stuck.branch)
-  if (open !== undefined) await closeStuck(env, { repoKey, ticketNumber: ticket.number, number: open.pull.number, branch: stuck.branch, plan, count })
+  if (open !== undefined && !ticket.labels.includes(OWNER) && !open.pull.labels.includes(OWNER)) {
+    await closeStuck(env, { repoKey, ticketNumber: ticket.number, number: open.pull.number, branch: stuck.branch, plan, count })
+  }
   if (plan === "fresh") {
     if (note !== "") await env.github.comment("tickets", ticket.number, marked("replan-note", note))
     return
@@ -3121,8 +3143,8 @@ const parkTicket = async (env, tickets, pulls, { ticket, repoKey, reason }) => {
   const branches = [...new Set(launches.map((entry) => entry.branch))]
   const plans = branches.map((branch) => `- \`${branch}\`: ${launches.filter((entry) => entry.branch === branch).map((entry) => `${entry.kind} on ${entry.model ?? workerApi.WORKER_MODEL}`).join(", ")}`)
   const replans = replansOf(ticket).map((record) => `- Re-plan ${record.count} after \`${record.branch}\`: ${record.plan}`)
-  // A pull request that merged or closed earlier in this tick is still in the list, and a park leaves it alone.
-  const closing = pulls.filter((pull) => pull.state === "OPEN" && pull.headRef)
+  // A pull request that merged or closed earlier in this tick, comes from a fork or waits on the owner is left open.
+  const closing = pulls.filter((pull) => pull.state === "OPEN" && pull.headRef && !pull.crossRepository && !pull.labels.includes(OWNER))
   const closed = closing.map((pull) => `- ${repoKey}#${pull.number}: branch \`${pull.headRef}\``)
   // The label comes first: a step that fails later leaves the ticket skipped, and the `parked` comment never resets the re-plan count without it.
   await env.github.editLabels("tickets", ticket.number, { add: [PARKED] })
@@ -3469,7 +3491,7 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   // An open pull request keeps the order on its branch, so the cap counts every launch of one piece of work. One with no `Tracks` line parks the ticket.
   const usedBranches = new Set([...doneBranches, ...leftBranches(ticket)])
   const ownBranch = (part) => branchName(ticket, part, usedBranches)
-  const untracked = (branch) => state.pulls.find((pull) => pull.headRef === branch && pull.tracks !== ticket.number)
+  const untracked = (branch) => state.pulls.find((pull) => !pull.crossRepository && pull.headRef === branch && pull.tracks !== ticket.number)
   const held = (branch) => { const pull = untracked(branch); return pull === undefined ? null : { reason: `${ticket.repoKey}#${pull.number} is open on ${branch} with no Tracks line for this ticket`, park: `Pull request ${ticket.repoKey}#${pull.number} is open on ${branch} with no \`Tracks ${env.config.tickets.repository}#${ticket.number}\` line. Add the line or close it.` } }
   if (parts.length === 0) {
     const branch = ownBranch(null)

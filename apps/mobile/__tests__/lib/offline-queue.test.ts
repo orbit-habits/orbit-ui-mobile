@@ -760,7 +760,7 @@ describe('mobile offline queue', () => {
 
     const queued = getAll()
     expect(queued.map((mutation) => mutation.id)).toEqual(['update-older', 'update-newer'])
-    expect(queued[queued.length - 1]?.payload).toEqual({ title: 'Newest' })
+    expect(queued.at(-1)?.payload).toEqual({ title: 'Newest' })
   })
   it('parses and discards a persisted scheme mutation without sending a request', async () => {
     database.prepare(`INSERT INTO mutation_queue

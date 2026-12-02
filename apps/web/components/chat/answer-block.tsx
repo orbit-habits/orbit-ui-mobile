@@ -74,7 +74,7 @@ function TerminalAnswer({ text, answered, focus }: Readonly<{ text: string; answ
 export function AnswerBlock(props: AnswerBlockProps) {
   const locale = useLocale()
   const t = useTranslations('chat.choice')
-  const [controller] = useState(() => new AnswerBlockController(props))
+  const [controller] = useState(() => new AnswerBlockController())
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const view = getAnswerBlockView(props, state, t)
   const submit = () => controller.submit(props, t, locale)
