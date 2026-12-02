@@ -1368,6 +1368,28 @@ const heldPullCases = async () => {
   same("drive: a pull request that meets the bar merges once", only(merging.calls, "merge").length, 1)
 }
 
+/** The log line of a merge, with the lead from the oldest commit of the branch. */
+const mergeLineCases = async () => {
+  const commit = (sha, minutes) => ({ sha, authoredAt: iso(-minutes * MINUTE), parents: 1 })
+  const file = (path, additions, deletions = 0, status = "MODIFIED") => ({ path, status, additions, deletions })
+  const branch = "chore/ticket-7-30"
+  const merged = scenario({
+    tickets: [ticket(7, { comments: [launchComment("build", branch), launchComment("build", "chore/ticket-7-29"), launchComment("build", branch)] })],
+    pulls: { ui: [pull(30, {
+      createdAt: iso(-30 * MINUTE),
+      commits: [commit("1".repeat(40), 60), commit("2".repeat(40), 90), commit(HEAD, 10)],
+      diffFiles: [file("apps/web/a.ts", 100, 20), file("apps/web/b.ts", 5, 0, "ADDED"), file("package-lock.json", 900), file("apps/web/old.ts", 0, 80, "DELETED")],
+      reviews: [review("COMMENTED", "1".repeat(40), -50 * MINUTE, { body: "A first pass." }), review("COMMENTED", HEAD, -40 * MINUTE), review("APPROVED")],
+    })] },
+  })
+  await merged.run()
+  same("drive: a merge writes one line with its six numbers, and the lead uses the oldest branch commit and not the creation of the pull request", merged.messages.filter((line) => line.includes(" merge (lead ")).map((line) => line.slice(line.indexOf("ui#30"))), ["ui#30 merge (lead 90 min, open 30 min, 125 lines, 2 files, 2 reviews, 2 launches)"])
+  const refused = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30)] } })
+  refused.env.github.merge = async () => { throw new Error("gh pr merge failed") }
+  await refused.run()
+  same("drive: a merge that GitHub refuses writes no merge line", refused.messages.filter((line) => line.includes(" merge (lead ")), [])
+}
+
 /** A saved release train with the mobile steps in the given states, as `release-train.json` keeps it. */
 const trainFile = (states, { status = "running", mobile = { appVersion: "1.3.161", sha: "6c925e9c4".padEnd(40, "0"), stagingCode: 1, productionCode: 2 } } = {}) => ({
   train: { id: "2026-11-26T08:07:24.444Z", status, mobile, steps: [["android", "staging"], ["ios", "staging"], ["android", "production"], ["ios", "production"]].map(([kind, environment], index) => ({ id: `${kind}-${environment}`, kind, service: kind, environment, state: states[index] })) },
@@ -5137,7 +5159,7 @@ const replanCases = async () => {
   T("drive: the over-cap replan order names the cap reason, the branch as the source and the 400-line split rules",
     oversizedOrder.includes("size-over-cap:59000")
     && oversizedOrder.includes(`the branch \`${branch}\` (\`pull/30/head\`) as the source`)
-    && oversizedOrder.includes("Keep each part at or under 400 changed lines and 30 files, about 200, with one behaviour each.")
+    && oversizedOrder.includes("Each new part is about 200 changed lines and never more than 400 lines or 30 files, counted by `tools/lib/diff-size.mjs`, with one behaviour each.")
     && oversizedOrder.includes("Write a `Paths:` line on every part that can run beside another"))
 
   const hugeRed = scenario({
@@ -5873,6 +5895,7 @@ export const driverUnit = async () => {
   await reviewOnceCases()
   await ownerAndBodyCases()
   await mergeCases()
+  await mergeLineCases()
   await trainMergeCases()
   await updateCases()
   await ciCases()

@@ -90,7 +90,7 @@ const PULL_FIELDS = `number state isDraft isCrossRepository createdAt headRefNam
   labels(first: 50) { nodes { name } }
   mergeCommit { oid }
   files(first: 100) { nodes { path additions deletions changeType } }
-  commits(last: 100) { nodes { commit { oid parents(first: 3) { totalCount } statusCheckRollup { state } } } }
+  commits(last: 100) { nodes { commit { oid authoredDate parents(first: 3) { totalCount } statusCheckRollup { state } } } }
   baseRef { name
     branchProtectionRule { requiredStatusChecks { context app { databaseId } } } }
   statusCheckRollup { contexts(first: 100) { pageInfo { hasNextPage } nodes {
@@ -498,7 +498,7 @@ const normalizePull = (raw, ticketRepository) => {
     files: null,
     commitMessages: null,
     ticketRepository,
-    commits: nodes(raw.commits).map(({ commit }) => ({ sha: commit.oid, parents: commit.parents.totalCount, checkState: commit.statusCheckRollup?.state ?? null })),
+    commits: nodes(raw.commits).map(({ commit }) => ({ sha: commit.oid, authoredAt: commit.authoredDate ?? null, parents: commit.parents.totalCount, checkState: commit.statusCheckRollup?.state ?? null })),
     mergeCommit: raw.mergeCommit?.oid ?? null,
     checks: nodes(raw.statusCheckRollup?.contexts),
     checksComplete: raw.statusCheckRollup === null || raw.statusCheckRollup?.contexts?.pageInfo?.hasNextPage === false,
