@@ -501,6 +501,16 @@ const slotCases = async () => {
   stranger.env.authStatus = async (name, runner, row) => (name === "contact" ? { loggedIn: false } : strangerAuth(name, runner, row))
   await stranger.run()
   same("drive: a row whose Account no profile holds stays absent and the profile row keeps its slots", [stranger.launched.length, /; contact none/.test(stranger.messages.find((line) => line.includes(" pace ")) ?? ""), stranger.messages.some((line) => line.includes("contact-profile"))], [1, true, false])
+  const WEEK = 7 * 24 * 3600 * 1000
+  const resetsAtSeconds = Math.floor((NOW + WEEK / 2) / 1000)
+  // The slots come from the table row, so a row with an Until paces to it in the tick and not only in `paceState`.
+  const untilSlots = async (until) => {
+    const scene = scenario({ tickets: [ticket(7)], reading: { utilization: 0.5, resetsAt: resetsAtSeconds, at: NOW - MINUTE } })
+    scene.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 6, { pace: 1, reviewer: true, until })], errors: [] })
+    await scene.run()
+    return Number(/ slots (\d+),/.exec(scene.messages.find((line) => line.includes(" pace ")) ?? "")?.[1])
+  }
+  same("drive: a table row with an Until before the reset paces to its Until in the tick, and a row with no Until paces to the reset", [await untilSlots(NOW + WEEK / 4), await untilSlots(null)], [2, 1])
   const fresh = { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE }
   const named = scenario({ tickets: [ticket(7), ticket(8)], reading: fresh, workerAuth: WORKER_AUTH, workerReading: fresh })
   named.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1, { reviewer: true }), record("contact", WORKER_DIRECTORY, "claude", 1, { pace: "off", account: WORKER_AUTH.email })], errors: [] })
@@ -5442,10 +5452,13 @@ const runnerSwitchCases = async () => {
   recheck.env.worker.geminiHookCheck = async () => { recheckSteps.push("hook"); return { passed: false, reason: "blocked nothing" } }
   writeFileSync(join(recheck.env.stateDir, "gemini-runner-check.json"), `${JSON.stringify({ version: "agy 1", passedAt: iso(0) })}\n`)
   await tick(recheck.env, recheck.mem)
-  same("drive: a new agy version runs the live check by itself on the next tick, with no owner step, and a second tick inside the hour does not run it again", [recheckFirst, recheckSteps.length], [["agy 2", 1], 1])
-  // A row with an Until before the reset spends its quota by Until, so the same reading gives it more slots.
+  const recheckInside = recheckSteps.length
+  recheck.env.now = () => NOW + 2 * HOUR
+  await tick(recheck.env, recheck.mem)
+  same("drive: a new agy version runs the live check by itself on the next tick, with no owner step, a second tick inside the hour does not run it again, and a failed check runs again after the hour", [recheckFirst, recheckInside, recheckSteps.length], [["agy 2", 1], 1, 2])
   const WEEK = 7 * 24 * 3600 * 1000
   const resetsAtSeconds = Math.floor((NOW + WEEK / 2) / 1000)
+  // A row with an Until before the reset spends its quota by Until, so the same reading gives it more slots.
   const paced = (extra) => paceState({ reading: { utilization: 0.5, resetsAt: resetsAtSeconds, at: NOW }, now: NOW, cap: 1, workers: 6, ...extra }).slots
   same("drive: a row with an Until before the reset gets the slots to spend its quota by Until, and a row with no Until paces to the reset", [paced({}), paced({ until: NOW + WEEK / 4 }), paced({ until: NOW + WEEK })], [1, 2, 1])
 }
