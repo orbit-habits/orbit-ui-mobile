@@ -28,6 +28,7 @@ Run the tests with `node tools/test-tools.mjs [--only <module>]`. Read `tools/CO
 - `lib/bounded-process.mjs`: runs a child process with a time limit and an output limit.
 - `lib/git-worktrees.mjs`: lists worktrees, removes them safely, and gives a new worktree its dependencies (an APFS clone of the main checkout's `node_modules` when the lock file matches, else one `npm ci`).
 - `lib/parity-scope.mjs`: the path rule that decides when a change needs web and mobile parity.
+- `lib/red-check.mjs`: classifies a Vitest failure as `red` from the error fields measured on Vitest 4.1.12 (`isRedError`, `redOutcome`) and exports the Vitest reporter that writes `meta.errors` and `tools/__tests__/fixtures/red-kinds/errors.json`. Regenerate `errors.json` from the repository root with `npx vitest --run tools/__tests__/fixtures/red-kinds --reporter=json --reporter=./tools/lib/red-check.mjs --outputFile.errors=tools/__tests__/fixtures/red-kinds/errors.json`.
 - `lib/attribution-lines.mjs`: finds attribution lines in a message.
 - `lib/escape-regex.mjs`: escapes text for a regular expression.
 - `create-ticket.mjs`: creates one ticket, adds it to the board and sets its Status. It refuses a body that `checkTicket` refuses, so a body with no `## Best approach` or no `## Every place` creates nothing.
