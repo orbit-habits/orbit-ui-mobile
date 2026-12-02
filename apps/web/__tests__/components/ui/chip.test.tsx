@@ -65,6 +65,51 @@ describe('Chip (web)', () => {
     }
   })
 
+  it('renders a chip with no click as read-only text with no role, press style or focus stop', async () => {
+    const view = render(
+      <>
+        <Chip onClick={vi.fn()}>Before</Chip>
+        <Chip ariaLabel="Track, Weekly">Weekly</Chip>
+        <Chip>Daily</Chip>
+        <Chip onClick={vi.fn()}>After</Chip>
+      </>,
+    )
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Before', 'After'])
+    expect(screen.getByText('Track, Weekly')).toHaveClass('sr-only')
+    expect(screen.getByText('Weekly')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByText('Daily')).not.toHaveAttribute('aria-hidden')
+    expect(screen.getByText('Daily')).not.toHaveAttribute('role')
+
+    const page = await browser.newPage({ viewport: { width: 320, height: 200 }, reducedMotion: 'no-preference' })
+    try {
+      await page.setContent(`<!DOCTYPE html><html class="dark"><style>${stylesheet}</style><body>${view.container.innerHTML}</body></html>`)
+      for (const readOnly of [page.locator('span.chip').first(), page.locator('span.chip').last()]) {
+        const read = () => readOnly.evaluate((element) => {
+          const style = getComputedStyle(element)
+          return { scale: style.scale, background: style.backgroundColor, cursor: style.cursor, hitLayer: getComputedStyle(element, '::before').display }
+        })
+        const resting = await read()
+        expect(resting).toMatchObject({ scale: 'none', cursor: 'default', hitLayer: 'none' })
+        const box = (await readOnly.boundingBox())!
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await page.mouse.down()
+        await page.waitForTimeout(200)
+        const pressed = await read()
+        await page.mouse.up()
+        expect(pressed).toEqual(resting)
+      }
+      await page.setContent(`<!DOCTYPE html><html class="dark"><style>${stylesheet}</style><body>${view.container.innerHTML}</body></html>`)
+      const stops: string[] = []
+      for (let press = 0; press < 2; press += 1) {
+        await page.keyboard.press('Tab')
+        stops.push(await page.evaluate(() => document.activeElement?.textContent ?? ''))
+      }
+      expect(stops).toEqual(['Before', 'After'])
+    } finally {
+      await page.close()
+    }
+  })
+
   it('keeps a whole chip label on one line with no ellipsis and grows the chip to hold its label', async () => {
     const view = render(
       <>
