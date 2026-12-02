@@ -1310,7 +1310,10 @@ const readRowAccount = async (env, mem, name) => {
   state.refused = wrongLogin
   // A Home with no login of the Account cell falls back to the profile of another row that holds that login: the row then runs there.
   let via = null
-  if (runner === "claude" && row !== null && (account === null || wrongLogin) && mem.account !== null) {
+  // A Home that holds the login of the main profile while the main row names another Account: the main profile holds this row's login, so the row takes it.
+  const mainHolds = account !== null && mem.account !== null && account.key === mem.account.key && typeof row?.account === "string" && row.account === mem.account.email
+    && typeof rowOf(mem, MAIN)?.account === "string" && rowOf(mem, MAIN).account !== "" && rowOf(mem, MAIN).account !== mem.account.email
+  if (runner === "claude" && row !== null && (account === null || wrongLogin || mainHolds) && mem.account !== null) {
     const holder = profileHolderOf(mem, name, row.account)
     if (holder !== null) {
       via = holder
