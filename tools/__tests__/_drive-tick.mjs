@@ -41,7 +41,7 @@ const review = (state, commit = HEAD, offset = -10 * MINUTE, extra = {}) => ({ s
 
 const pull = (number, extra = {}) => ({
   number, state: "OPEN", draft: false, author: "thomasluizon", labels: [], headRef: `chore/ticket-7-${number}`, headSha: HEAD, baseRef: "main", baseSha: "c".repeat(40), mergeState: "CLEAN", behindBy: 0,
-  body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", tracks: 7, ticketRepository: REPOSITORY, changedFiles: 3, files: ["tools/README.md"], commitMessages: ["fix(tools): a change"], commits: [{ sha: HEAD, parents: 1 }], mergeCommit: null,
+  body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", tracks: 7, ticketRepository: REPOSITORY, changedFiles: 3, diffFiles: [], files: ["tools/README.md"], commitMessages: ["fix(tools): a change"], commits: [{ sha: HEAD, parents: 1 }], mergeCommit: null,
   checks: [check("Unit Tests")], checksComplete: true, requiredChecks: [{ context: "Unit Tests", appId: 15368 }], reviews: [review("APPROVED")], threads: [], threadsComplete: true,
   comments: [comment("ticket", "Ticket"), comment("request", PLAIN, -20 * MINUTE)], ...extra,
 })
@@ -4858,6 +4858,127 @@ const replanCases = async () => {
   await largerOrder.run()
   const largerReplan = largerOrder.launched.find((entry) => entry.order.includes("## This order (replan)"))
   T("drive: the re-plan order names the highest total of any part set, not only the set in force", largerReplan !== undefined && largerReplan.order.includes("Total of the part set in force: 3. Highest total of any part set on the ticket: 4.") && largerReplan.order.includes("make m higher than 4."))
+
+  const diffFile = (path, additions, deletions = 0, status = "MODIFIED") => ({ path, status, additions, deletions })
+  const oversized = scenario({
+    tickets: [ticket(7, { comments: [launchComment("build", branch, -60 * MINUTE)] })],
+    pulls: { ui: [pull(30, { reviews: [], comments: [], diffFiles: [diffFile("apps/web/a.ts", 59000)] })] },
+  })
+  await oversized.run()
+  const oversizedOrder = oversized.launched[0]?.order ?? ""
+  const replanFile = join(oversized.env.stateDir, "chore-ticket-7-replan.launch.json")
+  same("drive: a 59,000 line pull request gets one replan run, no review request, no fix and no merge", [
+    oversized.launched.length,
+    oversized.launched[0]?.invocation.model,
+    JSON.parse(recordsOn(oversized, "launch")[0] ?? "{}").kind,
+    existsSync(replanFile) ? JSON.parse(readFileSync(replanFile, "utf8")).stuck : null,
+    requestsOf(oversized.calls, 30).length,
+    only(oversized.calls, "merge").length,
+    noNotice(oversized),
+  ], [1, OPUS, "replan", { branch, pr: 30, partNumber: null }, 0, 0, [0, 0, 0]])
+  T("drive: the over-cap replan order names the cap reason, the branch as the source and the 400-line split rules",
+    oversizedOrder.includes("size-over-cap:59000")
+    && oversizedOrder.includes(`the branch \`${branch}\` (\`pull/30/head\`) as the source`)
+    && oversizedOrder.includes("Keep each part at or under 400 changed lines and 30 files, about 200, with one behaviour each.")
+    && oversizedOrder.includes("Write a `Paths:` line on every part that can run beside another"))
+
+  const hugeRed = scenario({
+    tickets: [ticket(7)],
+    pulls: { ui: [pull(30, { reviews: [finding], checks: [check("Unit Tests", "FAILURE"), check("PR Metadata", "FAILURE")], mergeState: "DIRTY", comments: [RERAN], diffFiles: [diffFile("apps/web/a.ts", 59000)] })] },
+  })
+  await hugeRed.run()
+  same("drive: a 59,000 line pull request with blocking findings, red checks and conflicts gets one replan run and no fix, ci-fix or merge-forward", [
+    hugeRed.launched.length,
+    JSON.parse(recordsOn(hugeRed, "launch")[0] ?? "{}").kind,
+    requestsOf(hugeRed.calls, 30).length,
+  ], [1, "replan", 0])
+
+  const overHundred = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { changedFiles: 101 })] } })
+  await overHundred.run()
+  same("drive: a 101-file pull request does not merge and goes to replan with files-over-cap:101", [
+    only(overHundred.calls, "merge").length,
+    overHundred.launched.length,
+    JSON.parse(recordsOn(overHundred, "launch")[0] ?? "{}").kind,
+    overHundred.launched[0]?.order.includes("files-over-cap:101"),
+  ], [0, 1, "replan", true])
+  const closeHundred = scenario({ tickets: [ticket(7, { comments: [replanRecord(1, branch, "split")] })], pulls: { ui: [pull(30, { changedFiles: 101 })] } })
+  await closeHundred.run()
+  same("drive: an open over-cap pull request on the branch of a replan record closes through close-stuck", [only(closeHundred.calls, "closePull").map((entry) => entry.slice(1)), closeHundred.launched.length], [[["ui", 30]], 0])
+
+  const atCapFiles = Array.from({ length: 30 }, (_, index) => diffFile(`apps/web/f${index}.ts`, index === 0 ? 371 : 1))
+  const unreviewed400 = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { changedFiles: 30, diffFiles: atCapFiles, reviews: [], comments: [] })] } })
+  await unreviewed400.run()
+  const approved400 = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { changedFiles: 30, diffFiles: atCapFiles, checks: [check("Unit Tests"), check("Checks")] })] } })
+  await approved400.run()
+  same("drive: a 400-line, 30-file pull request gets its normal review request and merges when green", [
+    unreviewed400.launched.length,
+    commentsOf(unreviewed400.calls, 30).some((text) => text.includes(PLAIN)),
+    only(approved400.calls, "merge").length,
+  ], [0, true, 1])
+
+  const orphanOverCap = scenario({ tickets: [], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
+  await orphanOverCap.run()
+  same("drive: an over-cap pull request with no open ticket parks and does not merge", [only(orphanOverCap.calls, "merge").length, only(orphanOverCap.calls, "editLabels").map((entry) => entry.slice(1, 3))], [0, [["ui", 30]]])
+
+  const spentOverCap = scenario({ tickets: [ticket(7, { comments: [replanLaunch(-90 * MINUTE), replanRecord(1, "chore/ticket-7-old")] })], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
+  await spentOverCap.run()
+  same("drive: an over-cap pull request after MAX_REPLANS parks the ticket and closes the pull request", [spentOverCap.launched.length, only(spentOverCap.calls, "closePull").map((entry) => entry.slice(1)), recordsOn(spentOverCap, "parked")[0]?.includes("size-over-cap:500")], [0, [["ui", 30]], true])
+
+  const noReplanOrClose = (scene) => [
+    scene.launched.length,
+    recordsOn(scene, "replan").length,
+    recordsOn(scene, "parked").length,
+    only(scene.calls, "closePull").length,
+    only(scene.calls, "deleteBranch").length,
+    only(scene.calls, "merge").length,
+  ]
+  const lockedOverCapTickets = [ticket(7, { comments: [replanLaunch(-90 * MINUTE), replanRecord(1, "chore/ticket-7-old")] })]
+  const lockedOverCap = scenario({ tickets: lockedOverCapTickets, pulls: { ui: [pull(30, { files: ["eslint-rules/x.cjs"], diffFiles: [diffFile("eslint-rules/x.cjs", 500)] })] } })
+  keepWrites(lockedOverCap, lockedOverCapTickets)
+  await lockedOverCap.run()
+  await lockedOverCap.run()
+  const wideningTickets = [ticket(7, { labels: ["repo:ui", "Bug", "design-system"], body: "Broken.\n\nClass: clip\n\n## Permanent fix\n\n- `apps/mobile/__tests__/components/ui/row-geometry.test.tsx`\n" })]
+  const wideningPulls = { ui: [pull(30, { files: ["eslint-rules/x.cjs"], diffFiles: [diffFile("eslint-rules/x.cjs", 500)] })], api: [], landing: [] }
+  const wideningOverCap = scenario({ tickets: wideningTickets, pulls: wideningPulls, judgeLock: { verdict: "name", paths: ["eslint-rules/x.cjs"], reason: "Rule.", source: "Body" } })
+  keepWrites(wideningOverCap, wideningTickets, wideningPulls)
+  await wideningOverCap.run()
+  same("drive: an over-cap pull request with an unsealed or widening locked path goes to needs:owner with no replan and no auto-close", [
+    lockedOverCapTickets[0].labels.includes(OWNER_LABEL),
+    needsOwnerComments(lockedOverCap.calls, 7).length,
+    wideningTickets[0].labels.includes(OWNER_LABEL),
+    ...noReplanOrClose(lockedOverCap),
+    ...noReplanOrClose(wideningOverCap),
+  ], [true, 1, true, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+
+  const forkLockedTickets = [ticket(7, { comments: [replanRecord(1, branch, "split")] })]
+  const forkLocked = scenario({ tickets: forkLockedTickets, pulls: { ui: [pull(30, { crossRepository: true, files: ["tools/drive.mjs"], diffFiles: [diffFile("tools/drive.mjs", 59000)] })] } })
+  keepWrites(forkLocked, forkLockedTickets)
+  await forkLocked.run()
+  const forkPlainTickets = [ticket(7, { labels: ["repo:ui", "Improvement", "gate"] })]
+  const forkPlain = scenario({ tickets: forkPlainTickets, pulls: { ui: [pull(30, { crossRepository: true, files: ["apps/web/a.ts"], diffFiles: [diffFile("apps/web/a.ts", 59000)] })] } })
+  keepWrites(forkPlain, forkPlainTickets)
+  await forkPlain.run()
+  await forkPlain.run()
+  same("drive: an over-cap fork pull request on locked or unlocked paths goes to needs:owner with no replan, no close-stuck and no branch deletion", [
+    forkLockedTickets[0].labels.includes(OWNER_LABEL),
+    forkPlainTickets[0].labels.includes(OWNER_LABEL),
+    only(forkLocked.calls, "reviewGatePull").length,
+    ...noReplanOrClose(forkLocked),
+    ...noReplanOrClose(forkPlain),
+  ], [true, true, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+
+  const pullOwnerOverCap = scenario({ tickets: [ticket(7, { comments: [replanLaunch(-90 * MINUTE), replanRecord(1, branch, "split")] })], pulls: { ui: [pull(30, { labels: [OWNER_LABEL], diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
+  await pullOwnerOverCap.run()
+  const ticketOwnerOverCap = scenario({ tickets: [ticket(7, { labels: ["repo:ui", "Improvement", OWNER_LABEL] })], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
+  await ticketOwnerOverCap.run()
+  const reportHeldOverCap = scenario({ tickets: [], pulls: { ui: [pull(30, { comments: [comment("needs-owner", "Wait on owner.", -10 * MINUTE)], diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
+  await reportHeldOverCap.run()
+  same("drive: an over-cap pull request waiting on needs:owner holds with no replan, no park and no auto-close", [
+    ...noReplanOrClose(pullOwnerOverCap),
+    ...noReplanOrClose(ticketOwnerOverCap),
+    ...noReplanOrClose(reportHeldOverCap),
+    only(reportHeldOverCap.calls, "editLabels").length,
+  ], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
 }
 
 /** The merge bar failures that the git diff settles: each reads the diff from git, and each that no worker order clears parks the ticket. */
@@ -4895,8 +5016,9 @@ const diffBarCases = async () => {
     same(`drive: a ${repoKey} pull request with lintable paths and no lint check merges`, [only(other.calls, "merge").length, owned(other).length], [1, 0])
   }
 
+  // A rename adds two paths to `--no-renames`, so 60 changed files can produce 120 paths in `pull.files` under the 100-file cap.
   const files = Array.from({ length: 120 }, (_, index) => (index === 109 ? "apps/web/late.tsx" : `docs/page${index}.md`))
-  const late = await settled({ lint: "SKIPPED", pull: { files, changedFiles: 120, reviews: [review("APPROVED"), review("APPROVED", HEAD, -5 * MINUTE, { body: "Whole diff: clean" })], comments: [comment("ticket", "T"), comment("request", `${PLAIN} whole diff`, -30 * MINUTE)] } })
+  const late = await settled({ lint: "SKIPPED", pull: { files, changedFiles: 60, reviews: [review("APPROVED"), review("APPROVED", HEAD, -5 * MINUTE, { body: "Whole diff: clean" })], comments: [comment("ticket", "T"), comment("request", `${PLAIN} whole diff`, -30 * MINUTE)] } })
   same("drive: a lintable path at file 110 of 120 is seen and parks the ticket", [only(late.calls, "merge").length, owned(late).length], [0, 1])
 
   const closing = await settled({ lint: "SUCCESS", pull: { files: ["tools/README.md"], commitMessages: ["feat: a change", "Closes: thomasluizon/orbit-tickets#1"] } })
@@ -5259,7 +5381,7 @@ const requiredChecksMergeCases = async () => {
   await unrelated.run()
   same("drive: a pull request that does not change the file merges with no protection write", protectionSteps(unrelated), ["merge"])
   const many = Array.from({ length: 120 }, (_, index) => (index === 109 ? CHECKS_FILE : `docs/page${index}.md`))
-  const long = protectedScene({ pulls: [renamingPull({ files: many, changedFiles: 120, reviews: [review("APPROVED", HEAD, -5 * MINUTE, { body: "Whole diff: no finding" })], comments: [comment("ticket", "Ticket"), comment("request", `${PLAIN} whole diff`, -20 * MINUTE)] })] })
+  const long = protectedScene({ pulls: [renamingPull({ files: many, changedFiles: 60, reviews: [review("APPROVED", HEAD, -5 * MINUTE, { body: "Whole diff: no finding" })], comments: [comment("ticket", "Ticket"), comment("request", `${PLAIN} whole diff`, -20 * MINUTE)] })] })
   await long.run()
   same("drive: the required checks file at file 110 of 120 moves the protection", protectionSteps(long), [DURING, "merge", "PR Tests,Guards"])
   const drafted = protectedScene({ pulls: [pull(31, { draft: true, files: null, commitMessages: null })] })
