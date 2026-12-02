@@ -19,6 +19,7 @@ import { subscribeComposerRecordingTime } from '@orbit/shared/hooks'
 import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
 import { isComposerEditable, buildComposerPrimaryControl, buildComposerControls, selectComposerAction, submitComposerFromKeyboard, COMPOSER_CHIP_GAP, COMPOSER_CHIP_PEEK, resolveComposerStripLayout } from '@orbit/shared/chat'
 import { ArrowUp, Clipboard, FileText, Image as ImageIcon, Mic, Plus, RefreshCw, Square, X } from '@/components/ui/icons'
+import { VoiceWaveform } from './voice-waveform'
 import { IconButton } from '@/components/ui/icon-button'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { Sheet } from '@/components/ui/sheet'
@@ -136,15 +137,17 @@ function SuggestionStrip({ suggestions, label }: Readonly<Pick<ComposerProps, 's
   )
 }
 
-function VoiceStatus({ state, words }: Readonly<{ state: 'recording' | 'transcribing'; words: ComposerVoiceWords }>) {
+function RecordingTimer() {
   const [elapsed, setElapsed] = useState('00:00')
-  useEffect(() => {
-    if (state !== 'recording') return
-    return subscribeComposerRecordingTime(setElapsed)
-  }, [state])
+  useEffect(() => subscribeComposerRecordingTime(setElapsed), [])
+  return <span role="timer" aria-live="off" className="shrink-0 font-[var(--font-mono)] text-sm font-medium tabular-nums text-[var(--fg-2)]">{elapsed}</span>
+}
+
+function VoiceStatus({ state, words }: Readonly<{ state: 'recording' | 'transcribing'; words: ComposerVoiceWords }>) {
+  const recording = state === 'recording'
   return (
-    <div data-composer-voice-row aria-label={state === 'recording' ? words.recording : words.transcribing} className="flex min-h-[48px] min-w-0 flex-1 items-center text-sm font-medium text-[var(--fg-2)]">
-      {state === 'recording' ? <span role="timer" aria-live="off" className="font-[var(--font-mono)] tabular-nums">{elapsed}</span> : null}
+    <div data-composer-voice-row aria-label={recording ? words.recording : words.transcribing} className="flex min-h-[48px] min-w-0 flex-1 items-center gap-3 ps-2 pe-1">
+      {recording ? <><VoiceWaveform /><RecordingTimer /></> : null}
     </div>
   )
 }

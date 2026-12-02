@@ -134,6 +134,10 @@ export default [
       ),
       "sonarjs/cognitive-complexity": ["error", 15],
       "sonarjs/no-invariant-returns": "error",
+      "no-restricted-syntax": ["error", {
+        selector: "MemberExpression[computed=true][property.operator='-'][property.left.property.name='length'][property.right.type='Literal']:not(AssignmentExpression > MemberExpression.left)",
+        message: "Read an element from the end with `.at(-n)` (Sonar S7755).",
+      }],
     },
   },
   {

@@ -46,7 +46,7 @@ function lastLineText() {
 function keyOf(type: unknown, props: Record<string, unknown>, children?: unknown): string | undefined {
   if (type === 'ScrollView') return (props.testID as string | undefined) ?? 'login-scroll'
   if (type === 'Text' && [children].flat(Infinity).join('') === lastLineText()) return 'last-line'
-  if (Array.isArray(children) && children.some((child: GeometryHost | string) => typeof child !== 'string' && child.props.testID === 'turnstile-challenge')) return 'check'
+  if (Array.isArray(children) && children.some((child: GeometryHost | string) => typeof child !== 'string' && child.props.testID === 'turnstile-content')) return 'check'
   return props.testID as string | undefined
 }
 

@@ -81,7 +81,7 @@ function TerminalAnswer({ text, answered, focus }: Readonly<{ text: string; answ
 export function AnswerBlock(props: AnswerBlockProps) {
   const { t: translate, i18n } = useTranslation()
   const t: import('@orbit/shared/chat').AnswerTranslator = (key, values) => translate(`chat.choice.${key}`, values)
-  const [controller] = useState(() => new AnswerBlockController(props))
+  const [controller] = useState(() => new AnswerBlockController())
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const view = getAnswerBlockView(props, state, t)
   const submit = () => controller.submit(props, t, i18n.language)

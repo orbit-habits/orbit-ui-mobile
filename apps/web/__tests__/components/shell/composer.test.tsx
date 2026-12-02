@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ComposerProps, ComposerSuggestions } from '@orbit/shared/contracts/composer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { publishComposerVoiceLevel, voiceBarCount, voiceBarScale } from '@orbit/shared/hooks'
 import { Composer } from '@/components/shell/composer'
 import { ShellWide } from '@/components/shell/shell-wide'
-import { useState } from 'react'
+import { Profiler, useState } from 'react'
 import { renderToString } from 'react-dom/server'
 import userEvent from '@testing-library/user-event'
 import { useAppToastStore } from '@/stores/app-toast-store'
@@ -820,9 +821,12 @@ describe('Composer', () => {
     expect(onVoice).toHaveBeenCalledTimes(enabled ? 1 : 0)
   })
 
-  it('replaces suggestions with recording status and a stop control', () => {
+  it('records in one row with a waveform, the timer and a stop', () => {
     render(<Composer {...props({ state: 'recording', onVoice: vi.fn(), voiceWords })} />)
-    expect(screen.getByText(voiceWords.recording)).toBeInTheDocument()
+    const row = document.querySelector<HTMLElement>('[data-composer-voice-row]')!
+    expect(row).toHaveAttribute('aria-label', voiceWords.recording)
+    expect(row.querySelector('[data-composer-waveform]')).not.toBeNull()
+    expect(within(row).getByRole('timer')).toHaveTextContent('00:00')
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: words.suggestionsLabel })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: voiceWords.stop })).toBeInTheDocument()
@@ -844,6 +848,57 @@ describe('Composer', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: voiceWords.stop })).toBeDisabled()
     expect(screen.getByRole('button', { name: voiceWords.stop })).toHaveClass('bg-transparent')
+  })
+
+  describe('waveform', () => {
+    function measureWaveform(width: number) {
+      vi.stubGlobal('ResizeObserver', class { constructor(private readonly callback: () => void) {} observe() { this.callback() } unobserve() {} disconnect() {} })
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        return { width: this.hasAttribute('data-composer-waveform') ? width : 0 } as DOMRect
+      })
+    }
+    function bars() { return [...document.querySelectorAll<HTMLElement>('[data-voice-bar]')] }
+    afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
+
+    it('fills the measured width with bars at the floor height', () => {
+      measureWaveform(120)
+      render(<Composer {...props({ state: 'recording', onVoice: vi.fn(), voiceWords })} />)
+      expect(bars()).toHaveLength(voiceBarCount(120))
+      for (const bar of bars()) expect(bar.style.transform).toBe(`scaleY(${voiceBarScale(0)})`)
+      expect(bars()[0]!).toHaveClass('w-[3px]', 'h-6', 'rounded-[2px]', 'bg-[var(--fg-2)]', 'motion-safe:transition-transform', 'motion-safe:duration-150')
+      expect(bars()[0]!.className).not.toContain('--primary')
+    })
+
+    it('scrolls each level in from the end toward the start', () => {
+      measureWaveform(120)
+      render(<Composer {...props({ state: 'recording', onVoice: vi.fn(), voiceWords })} />)
+      act(() => { publishComposerVoiceLevel(1); publishComposerVoiceLevel(0.25) })
+      const transforms = bars().map(bar => bar.style.transform)
+      expect(transforms.at(-1)).toBe(`scaleY(${voiceBarScale(0.25)})`)
+      expect(transforms.at(-2)).toBe('scaleY(1)')
+      expect(transforms.at(-3)).toBe(`scaleY(${voiceBarScale(0)})`)
+    })
+
+    it('updates every bar in place under reduced motion', () => {
+      measureWaveform(120)
+      vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
+        matches: query === '(prefers-reduced-motion: reduce)', media: query, onchange: null,
+        addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn(),
+      }))
+      render(<Composer {...props({ state: 'recording', onVoice: vi.fn(), voiceWords })} />)
+      act(() => { publishComposerVoiceLevel(0.5) })
+      for (const bar of bars()) expect(bar.style.transform).toBe(`scaleY(${voiceBarScale(0.5)})`)
+    })
+
+    it('renders neither the composer nor the waveform again on 20 level samples', () => {
+      measureWaveform(120)
+      const onRender = vi.fn()
+      render(<Profiler id="composer" onRender={onRender}><Composer {...props({ state: 'recording', onVoice: vi.fn(), voiceWords })} /></Profiler>)
+      expect(bars().length).toBeGreaterThan(0)
+      onRender.mockClear()
+      act(() => { for (let sample = 0; sample < 20; sample += 1) publishComposerVoiceLevel(sample % 2 === 0 ? 0.9 : 0) })
+      expect(onRender).not.toHaveBeenCalled()
+    })
   })
 
   it('opens a sheet menu and dispatches each attachment after dismissal without changing the draft', async () => {

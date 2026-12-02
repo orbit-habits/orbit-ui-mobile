@@ -55,12 +55,12 @@ describe('OptionCard selection on Android', () => {
     TestRenderer.act(() => tree!.unmount())
   })
 
-  it.each([[true, 'user'], [false, undefined]] as const)('renders a personal option through Text with user fit and two lines, and keeps production rendering when personal is %s', (personal, fit) => {
+  it.each([[true, 'user', { numberOfLines: 2, ellipsizeMode: 'tail' }], [false, 'label', { numberOfLines: undefined, ellipsizeMode: undefined }]] as const)('renders a personal option through Text with user fit and two lines, and an app label with label fit and no line limit, when personal is %s', (personal, fit, lines) => {
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<OptionCard personal={personal} label="Saúde" onSelect={vi.fn()} />) })
     const text = tree!.root.findAll((node: { type: unknown; props: { children?: unknown } }) => node.type === 'Text' && node.props.children === 'Saúde')[0]!
     expect(text.props['data-fit']).toBe(fit)
-    expect(text.props).toMatchObject({ numberOfLines: 2, ellipsizeMode: 'tail' })
+    expect(text.props).toMatchObject(lines)
     TestRenderer.act(() => tree!.unmount())
   })
 

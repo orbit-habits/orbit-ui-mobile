@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { INTERACTION_FILL_CLEARANCE, SPACING } from '@orbit/shared/theme'
 import { TypedTextInput } from '@/components/ui/typed-text-input'
 import { ShellSideInsetsContext, useShellContentStyle } from './shell-side-insets'
+import { VoiceWaveform } from './voice-waveform'
 import { PersonalText } from '@/components/ui/personal-text'
 import {
   type ComposerAttachWords,
@@ -22,6 +23,7 @@ import { useAppToastStore } from '@/stores/app-toast-store'
 import { useAuthStore } from '@/stores/auth-store'
 import { getAccountGeneration, subscribeToAccountGeneration } from '@/lib/session-epoch'
 import { useUIStore } from '@/stores/ui-store'
+import { registerComposerInput } from '@/lib/composer-focus'
 import { InsetFocusPressable } from '@/components/ui/inset-focus-pressable'
 import { ArrowUp, Clipboard as ClipboardIcon, FileText, Image, Mic, Plus, RefreshCw, Square, X } from '@/components/ui/icons'
 import { ThemedIconButton } from '@/components/ui/icon-button'
@@ -141,6 +143,12 @@ function SuggestionStrip({
   )
 }
 
+function RecordingTimer({ color }: Readonly<{ color: string }>) {
+  const [elapsed, setElapsed] = useState('00:00')
+  useEffect(() => subscribeComposerRecordingTime(setElapsed), [])
+  return <Text accessibilityLiveRegion="none" style={[styles.recordingTime, { color }]}>{elapsed}</Text>
+}
+
 function VoiceStatus({
   state,
   words,
@@ -150,14 +158,10 @@ function VoiceStatus({
   words: ComposerVoiceWords
   tokens: AppTokensV2
 }>) {
-  const [elapsed, setElapsed] = useState('00:00')
-  useEffect(() => {
-    if (state !== 'recording') return
-    return subscribeComposerRecordingTime(setElapsed)
-  }, [state])
+  const recording = state === 'recording'
   return (
-    <View testID="composer-voice-row" accessibilityLabel={state === 'recording' ? words.recording : words.transcribing} style={styles.voiceStatus}>
-      {state === 'recording' ? <Text accessibilityLiveRegion="none" style={[styles.recordingTime, { color: tokens.fg2 }]}>{elapsed}</Text> : null}
+    <View testID="composer-voice-row" accessibilityLabel={recording ? words.recording : words.transcribing} style={styles.voiceStatus}>
+      {recording ? <><VoiceWaveform color={tokens.fg2} /><RecordingTimer color={tokens.fg2} /></> : null}
     </View>
   )
 }
@@ -514,7 +518,7 @@ function ComposerInputRow({ props, tokens, inputRef }: Readonly<{ props: MobileC
   return (
     <ConversationComposerMotion source={!!props.onOpenConversation} destination={!!props.autoFocus} testID="composer-field" onLayout={event => measureWidth('field', event)} style={[styles.field, { backgroundColor: tokens.bgField }]}>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fieldOutline, composerFieldStyle(tokens, focused, inputDisabled)]} />
-      <View testID="composer-leading-controls" style={styles.leadingControls}>
+      <View testID="composer-leading-controls" style={[styles.leadingControls, (isRecording || isTranscribing) && styles.voiceLeadingControls]}>
       {props.onOpenConversation && props.conversationLabel ? (
           <OpenConversationControl props={props} tokens={tokens} onLayout={event => measureWidth('entry', event)} />
       ) : null}
@@ -598,6 +602,7 @@ export function Composer(props: Readonly<MobileComposerProps>) {
   const canRetry = props.onRetry !== undefined
 
   const focusTarget = useRef<TextInput>(null)
+  useEffect(() => registerComposerInput(focusTarget), [])
   const composerRef = useRef<View>(null)
   const focusedTarget = useRef<'container' | 'input' | null>(null)
   const autoFocusApplied = useRef(false)
@@ -730,6 +735,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    paddingStart: SPACING.s8,
+    paddingEnd: SPACING.s4,
   },
   recordingTime: {
     fontFamily: 'GeistMono_400Regular',
@@ -812,6 +819,9 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'flex-end',
+  },
+  voiceLeadingControls: {
+    flexBasis: 0,
   },
   textSlot: {
     flexGrow: 1,

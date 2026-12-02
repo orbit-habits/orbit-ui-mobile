@@ -24,7 +24,7 @@ export function deriveBulkLogStreakTransition(
 
   return {
     previousStreak: responses[0]?.previousStreak ?? undefined,
-    currentStreak: responses[responses.length - 1]?.currentStreak ?? undefined,
+    currentStreak: responses.at(-1)?.currentStreak ?? undefined,
     countsTowardStreak,
   }
 }

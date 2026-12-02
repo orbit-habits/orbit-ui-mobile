@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { getProfileSectionDestination } from '@orbit/shared/utils/profile-routes'
 import { useTranslations } from 'next-intl'
 import { useProfile } from '@/hooks/use-profile'
-import { ProfileSettingsContent } from './_components/profile-settings-content'
+import { ProfileSettingsContent } from '../_components/profile-settings-content'
 
 export default function ProfilePage() {
   const t = useTranslations()
