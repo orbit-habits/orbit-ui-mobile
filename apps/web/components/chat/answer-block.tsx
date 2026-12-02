@@ -67,7 +67,7 @@ function TerminalAnswer({ text, answered, focus }: Readonly<{ text: string; answ
   }, [focus])
   const Glyph = answered ? Check : Lock
   return <p tabIndex={-1} ref={focusLine} className="flex min-w-0 items-start gap-2 text-sm text-[var(--fg-3)]" style={{ outlineWidth: 0 }}>
-    <Glyph aria-hidden="true" size={20} strokeWidth={1.5} className="shrink-0" />
+    <Glyph data-closed-glyph={answered ? 'check' : 'lock'} aria-hidden="true" size={20} strokeWidth={1.5} className="shrink-0" />
     <span className="min-w-0 break-words">{text}</span>
   </p>
 }
