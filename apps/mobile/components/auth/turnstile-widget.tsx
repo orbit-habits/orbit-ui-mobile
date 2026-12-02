@@ -250,12 +250,10 @@ function useSlotMotion(closed: boolean, stackGap: number) {
   const targetMargin = closed ? -stackGap : 0
   const [heightAnim] = useState(() => new Animated.Value(targetHeight))
   const [marginAnim] = useState(() => new Animated.Value(targetMargin))
-  const [activeTarget, setActiveTarget] = useState({ height: targetHeight, margin: targetMargin })
+  const [previousClosed, setPreviousClosed] = useState(closed)
   const [animating, setAnimating] = useState(false)
-  if (activeTarget.height !== targetHeight || activeTarget.margin !== targetMargin) {
-    setActiveTarget({ height: targetHeight, margin: targetMargin })
-    setAnimating(!reducedMotion)
-  } else if (reducedMotion && animating) setAnimating(false)
+  if (previousClosed !== closed) { setPreviousClosed(closed); setAnimating(!reducedMotion) }
+  else if (reducedMotion && animating) setAnimating(false)
 
   useEffect(() => {
     if (reducedMotion || !animating) {

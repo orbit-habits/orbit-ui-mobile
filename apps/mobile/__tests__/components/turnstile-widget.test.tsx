@@ -380,7 +380,6 @@ it('keeps the font-scale-2 failed state unclipped after the slot animation ends'
   let renderer!: ReturnType<typeof TestRenderer.create>
   await TestRenderer.act(async () => { renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />); await Promise.resolve() })
   onTestFinished(() => TestRenderer.act(() => renderer.unmount()))
-  timings.settle()
   await TestRenderer.act(async () => { renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state: 'failed' }) } }); await Promise.resolve() })
   const measureAtScale2 = () => {
     const root = renderer.toJSON()
@@ -397,6 +396,34 @@ it('keeps the font-scale-2 failed state unclipped after the slot animation ends'
   const { height, maxHeight, overflow } = StyleSheet.flatten(renderer.toJSON().props.style)
   expect({ height, maxHeight, overflow }).toEqual({ height: undefined, maxHeight: undefined, overflow: undefined })
   expect(after.slot.height).toBeGreaterThanOrEqual(after.message.height)
+})
+
+it('resizes a settled open slot at once with no clip or animation on failed and Retry, and closes from the settled height', async () => {
+  const timings = watchSlotTimings()
+  let renderer!: ReturnType<typeof TestRenderer.create>
+  await TestRenderer.act(async () => { renderer = TestRenderer.create(<TurnstileWidget siteKey="site-key" resetKey={0} stackGap={24} onToken={vi.fn()} />); await Promise.resolve() })
+  onTestFinished(() => TestRenderer.act(() => renderer.unmount()))
+  timings.settle()
+  const slot = () => {
+    const { minHeight, height, marginTop, overflow } = StyleSheet.flatten(renderer.toJSON().props.style)
+    return { minHeight, height, marginTop, overflow }
+  }
+  const settledOpen = { minHeight: TURNSTILE_CHALLENGE_HEIGHT, height: undefined, marginTop: 0, overflow: undefined }
+  await TestRenderer.act(async () => { renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state: 'failed' }) } }); await Promise.resolve() })
+  TestRenderer.act(() => renderer.root.findByProps({ testID: 'turnstile-content' }).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 120 } } }))
+  expect(slot(), 'settled open failed layout > 65 has no fixed height or clip').toEqual(settledOpen)
+  expect(timings.runs).toHaveLength(0)
+
+  await TestRenderer.act(async () => { renderer.root.findByProps({ label: 'auth.turnstileRetry' }).props.onClick(); await Promise.resolve() })
+  TestRenderer.act(() => renderer.root.findByProps({ testID: 'turnstile-content' }).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: TURNSTILE_CHALLENGE_HEIGHT } } }))
+  expect(slot(), 'Retry back to 65 has no fixed height or clip').toEqual(settledOpen)
+  expect(timings.runs).toHaveLength(0)
+
+  await TestRenderer.act(async () => { renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state: 'expired' }) } }); await Promise.resolve() })
+  TestRenderer.act(() => renderer.root.findByProps({ testID: 'turnstile-content' }).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 120 } } }))
+  await TestRenderer.act(async () => { renderer.root.findByType('WebView').props.onMessage({ nativeEvent: { data: JSON.stringify({ state: 'solved' }) } }); await Promise.resolve() })
+  expect((slot().height as unknown as { value: number }).value, 'next close starts from the settled height').toBe(120)
+  expect(timings.runs.map(({ config }) => config.toValue)).toEqual([0, -24])
 })
 
 it('keeps focus on the active field when the slot opens and closes', async () => {
