@@ -3420,7 +3420,8 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   const waiting = runsLastOpen(tickets, ticket)
   if (waiting > 0) return stop(`runs last (${waiting} open)`)
   for (const blocker of ticket.blockedBy) {
-    const unmet = await env.github.unmetDeployFirst(blocker)
+    // Many tickets share a blocker, and its holds do not change within a tick, so one read serves every ticket of the tick.
+    const unmet = await readOnce(env, `deploy-first ${blocker.number}`, () => env.github.unmetDeployFirst(blocker))
     if (unmet.length > 0) return stop(`deploy-first ${unmet.map((hold) => `${hold.environment}/${hold.task}`).join(", ")} of ${blocker.number} is not deployed`)
   }
   const state = states.find((entry) => entry.repositoryKey === ticket.repoKey)
@@ -3502,10 +3503,18 @@ const closeFinishedTickets = async (env, mem, tickets, states) => {
     const state = states.find((entry) => entry.repositoryKey === ticket.repoKey)
     return state !== undefined && ![OWNER, PARKED, "needs:conversation", OWNER_WORK].some((label) => ticket.labels.includes(label)) && !state.pulls.some((pull) => pull.tracks === ticket.number)
   }).sort((left, right) => (mem.merged.get(left.number)?.at ?? 0) - (mem.merged.get(right.number)?.at ?? 0) || left.number - right.number)
+  // The reads start in the order of `closable`, so the same tickets take the read budget, and up to `PLAN_PARALLEL` run at once.
+  // Each close still runs one after the other below. A failed read is thrown at its own ticket, as before.
+  const gate = createGate(PLAN_PARALLEL)
+  const histories = new Map(closable.map((ticket) => {
+    const read = gate(() => mergedHistory(env, mem, ticket))
+    read.catch(() => {})
+    return [ticket.number, read]
+  }))
   for (const ticket of closable) {
     try {
       const finishedIn = (history) => history.some((pull) => REMAINING_NONE.test(pull.body))
-      if (!finishedIn(await mergedHistory(env, mem, ticket))) continue
+      if (!finishedIn(await histories.get(ticket.number))) continue
       const merged = mem.mergedReadThisTick.has(ticket.number) ? mem.merged.get(ticket.number).history : await mergedHistory(env, mem, ticket, { fresh: true })
       if (!finishedIn(merged)) continue
       await closeFinished(env, mem, ticket, merged)
