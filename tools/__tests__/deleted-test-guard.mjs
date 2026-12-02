@@ -176,6 +176,8 @@ const vitestCases = async () => {
   same("runCoverage reports the covered lines of a shared file and of a file in the workspace coverage.exclude",
     ["packages/shared/src/clamp.ts", "apps/web/lib/hidden.ts"].map((file) => covered?.get(file)?.has(2)), [true, true])
   same("runCoverage reports no covered line for a source that no test loads", [...(covered?.get("apps/web/lib/orphan.ts") ?? [])], [])
+  const alone = await run(["apps/web/__tests__/clamp.test.ts"], "coverage-alone")
+  same("runCoverage runs only the given test files, not the whole project", [alone?.get("apps/web/lib/hidden.ts")?.has(2), alone?.get("packages/shared/src/clamp.ts")?.has(2)], [false, true])
   T("runCoverage returns null and logs the timeout when the run exceeds its time", await run(["apps/web/__tests__/clamp.test.ts"], "coverage-slow", { timeoutMs: 1 }) === null && messages.at(-1)?.startsWith("vitest failed (timed out)"), messages.join("\n"))
   T("runCoverage returns null and names a project that the workspace config does not have", await run(["apps/web/__tests__/clamp.test.ts"], "coverage-nope", { project: "nope" }) === null && messages.at(-1)?.includes("The workspace config has no project named nope"), messages.join("\n"))
   writeFileSync(join(workspace, "__tests__/hidden.test.ts"), "it('fails', () => { expect(1).toBe(2) })\n")
