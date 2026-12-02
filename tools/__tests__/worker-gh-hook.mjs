@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process"
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { delimiter, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -221,27 +221,24 @@ const renderedSettingsCases = () => {
   same("lib/worker.mjs: a hook that cannot start blocks the call", call("git status", hook.command.replace("worker-gh-hook.mjs", "no-such-hook.mjs")).status, 2)
 }
 
-/** The CLI flags `--worktree`, `--branch` and `--block-log`, with a call `cwd` that can differ from the worktree. */
+/** The CLI flags `--worktree` and `--branch`, with a call `cwd` that can differ from the worktree. */
 const cliFlagCases = () => {
   const { worktree, env } = stageWorker()
   const other = join(root, "gh-hook", "other-tree")
   spawnSync("git", ["init", "--quiet", "--initial-branch", "fix/ticket-8", other])
   const hookPath = fileURLToPath(new URL("../lib/worker-gh-hook.mjs", import.meta.url))
-  const log = join(root, "gh-hook", "hook-blocks.log")
-  const call = (command, { cwd = worktree, own = { worktree, branch: OWN.branch }, blockLog = log, envOverride = env } = {}) =>
-    spawnSync(process.execPath, [hookPath, "--worktree", own.worktree, "--branch", own.branch, "--block-log", blockLog], {
+  const call = (command, { cwd = worktree, own = { worktree, branch: OWN.branch }, envOverride = env } = {}) =>
+    spawnSync(process.execPath, [hookPath, "--worktree", own.worktree, "--branch", own.branch], {
       env: envOverride, input: JSON.stringify({ session_id: "s", cwd, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command } }), encoding: "utf8",
     })
-  same("lib/worker-gh-hook.mjs: a CLI call edits its own pull request and reads, and notes nothing", [call("gh pr edit 50 --add-label x").status, call("gh pr view 51", { cwd: other }).status, existsSync(log)], [0, 0, false])
+  same("lib/worker-gh-hook.mjs: a CLI call edits its own pull request and reads", [call("gh pr edit 50 --add-label x").status, call("gh pr view 51", { cwd: other }).status], [0, 0])
   const moved = call("gh pr edit --add-label x", { cwd: other })
   T("lib/worker-gh-hook.mjs: a CLI call whose cwd is the worktree of another worker edits no pull request", moved.status === 2 && /in your working tree/.test(moved.stderr), `${moved.status} ${moved.stderr}`)
   const merge = call("gh pr merge 50")
-  const noted = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line))
-  same("lib/worker-gh-hook.mjs: each block adds its time, directory and reason to the block log, with no command text", [merge.status, noted.map((entry) => Object.keys(entry)), noted.map((entry) => entry.cwd), noted.at(-1).reason], [2, [["at", "cwd", "reason"], ["at", "cwd", "reason"]], [other, worktree], "`gh pr merge` is not allowed for a worker"])
+  same("lib/worker-gh-hook.mjs: a CLI call of a denied command exits 2 and gives the reason", [merge.status, merge.stderr], [2, "Blocked: `gh pr merge` is not allowed for a worker.\n"])
   const inherited = { ...env, ORBIT_WORKER_WORKTREE: other, ORBIT_WORKER_BRANCH: "fix/ticket-8" }
   const probe = call("gh pr edit --add-label x", { own: { worktree: "", branch: "" }, envOverride: inherited })
   T("lib/worker-gh-hook.mjs: a run with no worker identity edits no pull request, even inside a parent worker environment", probe.status === 2 && /no branch of its own/.test(probe.stderr), `${probe.status} ${probe.stderr}`)
-  same("lib/worker-gh-hook.mjs: a block log that cannot be written still blocks", call("gh pr merge 50", { blockLog: other }).status, 2)
 }
 
 export const cases = async () => {
