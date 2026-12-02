@@ -1725,7 +1725,7 @@ it('edits an offered parent in Full Edit before saving the preview', async () =>
   const { tree } = renderCard(operation, onRevise)
   TestRenderer.act(() => { press(tree, 'chat.operation.edit').props.onPress() })
   const choices = tree.root.findAll((node: ReactTestInstance) => node.type === ('Pressable' as unknown) && node.props.accessibilityRole === 'radio')
-  TestRenderer.act(() => { (choices[choices.length - 1]!.props.onPress as () => void)() })
+  TestRenderer.act(() => { (choices.at(-1)!.props.onPress as () => void)() })
   expect(onRevise).not.toHaveBeenCalled()
   await TestRenderer.act(async () => { press(tree, 'common.save').props.onPress(); await Promise.resolve() })
   expect(onRevise).toHaveBeenCalledWith(operation.id, { previewFingerprint: operation.previewFingerprint, items: [{ itemId: '0', edits: { parent_habit_id: null } }] })

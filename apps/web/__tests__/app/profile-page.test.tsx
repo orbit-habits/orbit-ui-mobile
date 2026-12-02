@@ -263,7 +263,7 @@ describe('ProfilePage', () => {
     for (const [index, row] of rows.entries()) {
       const glyphs = row.querySelectorAll('svg')
       expect(glyphs, row.textContent!).toHaveLength(surface === 'account' ? 2 : 1)
-      const chevron = glyphs[glyphs.length - 1]!
+      const chevron = [...glyphs].at(-1)!
       expect(chevron.innerHTML).toBe(reference[2]!.innerHTML)
       expect(chevron).toHaveAttribute('width', '24')
       expect(chevron).toHaveAttribute('height', '24')

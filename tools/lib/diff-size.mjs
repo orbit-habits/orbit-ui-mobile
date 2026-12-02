@@ -18,12 +18,18 @@ export const TARGET_CHANGED_LINES = 200
 export const MAX_CHANGED_FILES = 30
 export const MAX_DELETED_CHROMIUM_TESTS = 3
 
-/** The files that a tool writes, so no reviewer reads them. Each entry matches a whole path. */
+/**
+ * The files that a tool writes, so no reviewer reads them. Each entry matches a whole path: lockfiles, snapshots and shard
+ * timings in `ui`, plus EF Core migration designer files, the model snapshot and generated OpenAPI documents in `api`.
+ */
 export const GENERATED = Object.freeze([
   /^apps\/web\/vitest\/shard-timings\.json$/,
   /^\.github\/layout-shard-timings\.json$/,
   /(?:^|\/)package-lock\.json$/,
   /(?:^|\/)__snapshots__\/[^/]*\.snap$/,
+  /(?:^|\/)Migrations\/[^/]+\.Designer\.cs$/,
+  /(?:^|\/)Migrations\/[^/]+ModelSnapshot\.cs$/,
+  /^src\/Orbit\.Api\/openapi(?:_v\d+)?(?:-r\d+)?\.json$/,
 ])
 
 /** A deleted file: the git letter, the GitHub REST `status` and the GitHub GraphQL `changeType`. */

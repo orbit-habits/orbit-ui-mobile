@@ -121,6 +121,10 @@ export default [
           selector: "ImportExpression[source.type!='Literal']",
           message: `${SHARED_IMPORT_BOUNDARY} A dynamic import specifier must be a plain string literal so this boundary can read it.`,
         },
+        {
+          selector: "MemberExpression[computed=true][property.operator='-'][property.left.property.name='length'][property.right.type='Literal']:not(AssignmentExpression > MemberExpression.left)",
+          message: "Read an element from the end with `.at(-n)` (Sonar S7755).",
+        },
       ],
       "local/no-comments": "error",
       "local/no-double-assertion": "error",

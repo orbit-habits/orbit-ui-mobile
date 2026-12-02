@@ -1616,7 +1616,7 @@ it('edits an offered parent in Full Edit before saving the preview', async () =>
   render(<PendingOperationCard pendingOperation={operation} onRevise={onRevise} onConfirmExecute={confirm} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
   fireEvent.click(screen.getByRole('button', { name: 'chat.operation.edit' }))
   const groups = screen.getAllByRole('radiogroup')
-  fireEvent.click(within(groups[groups.length - 1]!).getByRole('radio', { name: 'habits.moveParent.toRoot' }))
+  fireEvent.click(within(groups.at(-1)!).getByRole('radio', { name: 'habits.moveParent.toRoot' }))
   expect(onRevise).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
   await waitFor(() => expect(onRevise).toHaveBeenCalledWith(operation.id, { previewFingerprint: operation.previewFingerprint, items: [{ itemId: '0', edits: { parent_habit_id: null } }] }))
