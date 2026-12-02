@@ -192,6 +192,8 @@ const PLAN_PARALLEL = 4
 /** How long a tick waits for the pull request plan before a free slot takes an admitted build order that ranks above every open pull request. */
 const PLAN_WINDOW_MS = 15 * 1000
 const REMAINING_LINE = /^Remaining:.*$/m
+/** The line of a part pull request that stopped at the size cap: `Part remaining: <what is left of this part>`. */
+const PART_REMAINING_LINE = /^Part remaining:(.*)$/m
 /** The line that the last pull request of a ticket with a real `Measure:` carries: `Measured: <value> on <where>`. */
 const MEASURED_LINE = /^Measured:[ \t]*\S.*\bon[ \t]+\S/m
 const MEASURED_REQUEST = "This pull request ends the ticket, and the `Measure:` line of the ticket names a real measure. Add a line `Measured: <value> on <where>` to the body. The driver does not merge it without that line."
@@ -2768,17 +2770,37 @@ const withReplanNotes = (ticket, extra) => {
   return notes.length === 0 ? extra : `${extra === "" ? "" : `${extra}\n\n`}## Notes of the re-plan\n\n${notes.join("\n\n")}`
 }
 
-/** True when a part is done: its merged branch (a find part: its findings comment) exists. */
 /**
- * A build part is done when a merged pull request of the ticket ran on its part branch, or when its comment names a merged
- * pull request on a line `Merged in #<number>`. A re-plan writes that line for work that merged before the split, on a branch with no part number.
+ * A find part is done when its findings comment exists. A build part is done when its comment names a merged pull request on
+ * a line `Merged in #<number>`, or when a merged pull request ran on its part branch and the newest such one leaves no rest.
+ * A re-plan writes the `Merged in` line for work that merged before the split, on a branch with no part number.
  */
 const partIsDone = (ticket, entry, history) => (entry.find
   ? ticket.comments.some((comment) => comment.kind === "findings" && firstLine(bodyAfterMarker(comment)) === `Findings, part ${entry.number}`)
-  : history.some((pull) => partBranch(ticket.number, entry.number).test(pull.headRefName) || mergedInLines(entry.comment.body).includes(pull.number)))
+  : namesMerge(entry, history) || (history.some((pull) => partBranch(ticket.number, entry.number).test(pull.headRefName)) && partRest(ticket, entry, history) === null))
 
 /** The pull request numbers on the lines `Merged in #<number>` of a part comment. */
 const mergedInLines = (body) => [...body.matchAll(/^Merged in #(\d+)\b/gm)].map((match) => Number(match[1]))
+
+const namesMerge = (entry, history) => history.some((pull) => mergedInLines(entry.comment.body).includes(pull.number))
+
+/** The rest that the newest merged pull request of a build part left on its `Part remaining:` line, with that pull request, or null. */
+const partRest = (ticket, entry, history) => {
+  if (entry.find || namesMerge(entry, history)) return null
+  const pull = history.findLast((candidate) => partBranch(ticket.number, entry.number).test(candidate.headRefName))
+  const text = PART_REMAINING_LINE.exec(pull?.body ?? "")?.[1].trim() ?? ""
+  return text === "" || text === "none" ? null : { pull, text }
+}
+
+/** What the build order of a part says about the rest of an earlier pull request. A part comment newer than that merge, as a split posts it, states its own scope. */
+const partRestOrderText = (env, ticket, entry, history) => {
+  const rest = partRest(ticket, entry, history)
+  if (rest === null || Date.parse(entry.comment.createdAt) > Date.parse(rest.pull.mergedAt)) return ""
+  return `The earlier pull request ${env.slugOf(ticket.repoKey)}#${rest.pull.number} of this part merged with "Part remaining: ${rest.text}". Build only that rest.`
+}
+
+/** True when a merged pull request says `Remaining: none` and no part has a rest to build. */
+const ticketIsFinished = (ticket, history) => history.some((pull) => REMAINING_NONE.test(pull.body)) && partsOf(ticket).every((entry) => partRest(ticket, entry, history) === null)
 
 /**
  * The numbers of the parts that stand in flight apart from the stuck plan: a part with an open tracking pull request on a branch
@@ -3663,7 +3685,7 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   if (settled !== null) return stop(tracking.length > 0 ? "an open pull request tracks it" : working.length > 0 ? "a worker runs on its branch" : settled)
   if (parts.length === 0 && working.length > 0) return stop("a worker runs on its branch")
   const history = await mergedHistory(env, mem, ticket, { fresh: true })
-  if (tracking.length === 0 && history.some((pull) => REMAINING_NONE.test(pull.body))) return stop("a merged pull request says Remaining: none")
+  if (tracking.length === 0 && ticketIsFinished(ticket, history)) return stop("a merged pull request says Remaining: none")
   const lastMerge = history.at(-1)
   if (tracking.length === 0 && waitClosed(ticket, lastMerge)) return stop("closed after the wait run")
   const doneBranches = new Set(history.map((pull) => pull.headRefName))
@@ -3705,7 +3727,7 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
       free = true
       for (const other of openParts) if (await pathsOverlap(env, env.config.repos[ticket.repoKey], entry.paths, other.paths)) free = false
     }
-    if (free) return held(ownBranch(entry.number)) ?? checked({ kind: entry.find ? "find" : "build part", repoKey: ticket.repoKey, ticket, part: entry, branch: ownBranch(entry.number), extra: "" })
+    if (free) return held(ownBranch(entry.number)) ?? checked({ kind: entry.find ? "find" : "build part", repoKey: ticket.repoKey, ticket, part: entry, branch: ownBranch(entry.number), extra: partRestOrderText(env, ticket, entry, history) })
   }
   if (pending.length > 0) return stop("the next part waits for an open part")
   if (tracking.length > 0) return stop("an open pull request tracks it")
@@ -3738,7 +3760,7 @@ const closeFinishedTickets = async (env, mem, tickets, states) => {
   }).sort((left, right) => (mem.merged.get(left.number)?.at ?? 0) - (mem.merged.get(right.number)?.at ?? 0) || left.number - right.number)
   for (const ticket of closable) {
     try {
-      const finishedIn = (history) => waitClosed(ticket, history.at(-1)) || history.some((pull) => REMAINING_NONE.test(pull.body))
+      const finishedIn = (history) => waitClosed(ticket, history.at(-1)) || ticketIsFinished(ticket, history)
       if (!finishedIn(await mergedHistory(env, mem, ticket))) continue
       const merged = mem.mergedReadThisTick.has(ticket.number) ? mem.merged.get(ticket.number).history : await mergedHistory(env, mem, ticket, { fresh: true })
       if (!finishedIn(merged)) continue
