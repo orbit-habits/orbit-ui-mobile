@@ -33,6 +33,7 @@ import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
 import { DESIGN_LABEL, GATE_LABEL, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
 import { SIZE_CAP_DECISION, highestTotal, isSizeCapQuestion, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { RED_TIMEOUT_MS, redApplies } from "./lib/red-check.mjs"
+import { pullfrogStart, reviewerTarget } from "./lib/reviewer-move.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
 import { gateCommands, worktreeStatus } from "./lib/worker-gate-hook.mjs"
 import { PULLFROG_DAYS, SAMPLES_KEPT, budgetLine, budgetResult, judge, mergeSamples, pullfrogLine, pullfrogVerdict, slowDetail } from "./lib/stage-budgets.mjs"
@@ -52,7 +53,10 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   of its week gone times its Pace. A row runs 1 worker while its utilization is above its line, and 1 more for each 0.10
   under the line, up to its Workers. A Pace of off runs Workers workers with no line. A launch takes the row with the
   most free slots, the first one in table order on a tie. A row stops at its Pace: it starts no worker and runs no probe.
-  The stop of the Reviewer row also holds the Pullfrog requests, because Pullfrog runs on its login. A worker that ends on
+  The stop of the Reviewer row holds the Pullfrog requests only while no other claude row has quota. With one, the Reviewer
+  role moves to the claude row with the most free slots (the first in table order on a tie), the driver logs one line, and
+  one request goes out first: the others wait for its Pullfrog start comment. The role goes back when the stop ends.
+  A worker that ends on
   a usage limit stops its row until its reset, and the order starts again on another row. The pace line and each launch
   record name the row. The driver still merges a pull request that meets the bar.
   When git cannot prepare the worktree of an order, no launch counts toward a cap. The driver logs the error, tells the owner
@@ -474,6 +478,36 @@ const planCeiling = (env, tickets, states, running) => {
 /** The Reviewer row, when its login is known: Pullfrog runs on it. */
 const reviewerOf = (mem) => mem.rows.find((row) => row.reviewer && stateOf(mem, row.name).account !== null)?.name ?? null
 
+/**
+ * Keeps the move of the Reviewer role and logs it: one line when the role moves, one when it comes back or no row can take it.
+ * Returns the gate of the Pullfrog requests until a request after the move got a Pullfrog start comment, or null when none is due.
+ * The gate lets one request go out first. `allows(item)` is true for that request only.
+ */
+const moveReviewer = (env, mem, { declared, target, paces, states }) => {
+  const move = mem.reviewerMove
+  if (target === null) {
+    if (move !== null) {
+      const back = declared !== null && !paces[declared].stopped
+      log(env, "reviewer", "move-end", back ? `the Reviewer role is back on ${declared}` : `no claude row has quota, so ${declared} keeps the Reviewer role and holds Pullfrog requests`)
+      mem.reviewerMove = null
+    }
+    return null
+  }
+  if (move?.to !== target) {
+    const until = paces[declared].limitedUntil
+    log(env, "reviewer", "move", `the Reviewer role moves from ${declared} to ${target}${until === null ? " (weekly usage stop)" : ` (usage limit until ${new Date(until).toISOString()})`}`)
+    mem.reviewerMove = { from: declared, to: target, at: env.now(), confirmed: false }
+  }
+  const current = mem.reviewerMove
+  const seen = pullfrogStart(states.flatMap((state) => state.pulls), current.at)
+  current.confirmed ||= seen.started
+  if (current.confirmed) return null
+  const reason = seen.requested ? "no Pullfrog start comment follows the request after the Reviewer move yet" : "the first Pullfrog request after the Reviewer move waits for its start comment"
+  logChange(env, mem, { scope: "reviewer-confirm", signature: reason, item: "reviewer", action: "hold", reason })
+  let owner = seen.requested ? "" : null
+  return { reason, allows: (item) => { owner ??= item; return owner === item } }
+}
+
 /** The row of this tick with the name, or null. */
 const rowOf = (mem, name) => (mem.rows ?? []).find((row) => row.name === name) ?? null
 
@@ -573,7 +607,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], account: null, probeOwed: false, stoppedUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, reviewerNow: null, account: null, probeOwed: false, stoppedUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -2596,7 +2630,7 @@ const planOrder = (state) => [...state.pulls].sort((left, right) => left.number 
  * repository's Pullfrog runs come from one list for all its pull requests. Returns one entry for each pull request, in
  * number order: its plan and whether its failed Pullfrog runs name a usage limit, or the error that the plan met.
  */
-const planPullRequests = (env, mem, repoKey, state, tickets, { running, stopped, gate, limitSeen }) => {
+const planPullRequests = (env, mem, repoKey, state, tickets, { running, stopped, confirm, gate, limitSeen }) => {
   const ticketMap = new Map(tickets.map((ticket) => [ticket.number, ticket]))
   const ctx = { repoKey, state, ticketMap, tickets, mergedPulls: new Set(), now: env.now(), running }
   const repoPath = env.config.repos[repoKey]
@@ -2612,7 +2646,9 @@ const planPullRequests = (env, mem, repoKey, state, tickets, { running, stopped,
       pull.requiredChecksChange = await requiredChecksChangeOf(env, repoKey, pull).catch((error) => { noteReadError(mem, error); throw error })
       const planAgain = async () => {
         const planned = await planPull(env, mem, { ...ctx, runs }, pull)
-        return stopped ? planned.map((action) => (action.type === "request" ? { type: "none", reason: "the weekly usage stop holds Pullfrog requests" } : action)) : planned
+        // A moved Reviewer role lets one request go out first. The others wait for the Pullfrog start comment of that request.
+        const hold = stopped ? "the weekly usage stop holds Pullfrog requests" : confirm?.allows(item) === false ? confirm.reason : null
+        return hold === null ? planned : planned.map((action) => (action.type === "request" ? { type: "none", reason: hold } : action))
       }
       const plan = await planAgain()
       const newestRequest = requestsOf(pull).reduce((newest, entry) => (entry.createdAt > newest ? entry.createdAt : newest), "")
@@ -2694,9 +2730,9 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
 }
 
 /** Plans the pull requests of every repository at the same time, then runs their actions one repository after another. Never rejects. */
-const pullActions = async (env, mem, states, tickets, { running, stopped, limitSeen }) => {
+const pullActions = async (env, mem, states, tickets, { running, stopped, confirm, limitSeen }) => {
   const gate = createGate(PLAN_PARALLEL)
-  const plans = states.map((state) => ({ ...planPullRequests(env, mem, state.repositoryKey, state, tickets, { running, stopped, gate, limitSeen }), tickets }))
+  const plans = states.map((state) => ({ ...planPullRequests(env, mem, state.repositoryKey, state, tickets, { running, stopped, confirm, gate, limitSeen }), tickets }))
   const orders = []
   for (const plan of plans) orders.push(...await actOnPlans(env, mem, { ...plan, planned: await plan.planned }))
   return orders
@@ -2748,7 +2784,7 @@ const readPullfrogLimit = async (env, mem, repoKey, runs) => {
 /** A usage limit in a Pullfrog log stops the account that Pullfrog runs on, or pauses the driver. */
 const applyPullfrogLimit = async (env, mem, tickets, repoKey, found) => {
   // Pullfrog runs on the Reviewer row. With a second account only that row stops, and the other rows keep their slots.
-  const reviewer = reviewerOf(mem)
+  const reviewer = mem.reviewerNow ?? reviewerOf(mem)
   if (reviewer !== null && knownAccounts(mem).length > 1) {
     log(env, repoKey, "pullfrog-limit", found.message)
     if (!env.dryRun) await stopAccount(env, mem, reviewer, limitEnd(env, mem, reviewer), "Pullfrog hit a usage limit")
@@ -4341,8 +4377,13 @@ const runTick = async (env, mem) => {
     paces[name] = decidePace(env, mem, running, allowances, row)
   }
   // The weekly stop of the Reviewer row holds Pullfrog requests, and its issue is the owner's to lift.
-  const reviewer = reviewerOf(mem)
-  if (account.ok && reviewer !== null) await syncStop(env, tickets, paces[reviewer])
+  const declared = reviewerOf(mem)
+  if (account.ok && declared !== null) await syncStop(env, tickets, paces[declared])
+  // While the Reviewer row is stopped, the claude row with quota holds the role and Pullfrog requests go on.
+  const target = reviewerTarget({ rows: mem.rows, paces, known: knownAccounts(mem), declared })
+  const reviewer = target ?? declared
+  mem.reviewerNow = reviewer
+  const confirm = moveReviewer(env, mem, { declared, target, paces, states })
   const reviewerStopped = reviewer !== null && paces[reviewer].stopped
   const names = mem.rows.map((row) => row.name)
   const stoppedAll = names.every((name) => paces[name].state === "absent" || paces[name].stopped)
@@ -4397,7 +4438,7 @@ const runTick = async (env, mem) => {
     }
     return waits
   }
-  const planning = pullActions(env, mem, states, tickets, { running, stopped: reviewerStopped, limitSeen })
+  const planning = pullActions(env, mem, states, tickets, { running, stopped: reviewerStopped, confirm, limitSeen })
   planning.catch(() => {})
   // No ticket below another one in rank order takes a slot while the higher one can start. While the plan is slow, the driver cannot tell which
   // open pull request needs a fix order, so a free slot takes an admitted build order only for a ticket that ranks above every such pull request.

@@ -708,6 +708,58 @@ const stopCases = async () => {
   midRun.mem.reading = { ...midRun.mem.reading, at: NOW - 5 * MINUTE }
   await tick(midRun.env, midRun.mem)
   same("drive: the event in the log of a running worker updates the reading, so the stop begins while the worker runs", [midRun.launched.length, only(midRun.calls, "createTicket").length, midRun.mem.reading.utilization], [1, 1, 0.92])
+  await reviewerMoveCases()
+}
+
+/** The Reviewer row stops and a second claude row has quota: the role moves, Pullfrog requests go on, and the role comes back after the stop. */
+const reviewerMoveCases = async () => {
+  const below = { utilization: 0.35, resetsAt: RESETS_AT, at: NOW - MINUTE }
+  const stoppedReading = { utilization: 0.92, resetsAt: RESETS_AT, at: NOW - MINUTE }
+  const holdText = "the weekly usage stop holds Pullfrog requests"
+  const pulls = () => ({ ui: [30, 31, 32].map((number) => pull(number, { tracks: number - 23, headRef: `chore/ticket-${number - 23}-${number}`, reviews: [], comments: [comment("ticket", "T")] })) })
+  const scene = (extra = {}) => {
+    const set = pulls()
+    return Object.assign(scenario({ tickets: [ticket(7), ticket(8), ticket(9)], pulls: set, reading: stoppedReading, workerAuth: WORKER_AUTH, workerReading: below, ...extra }), { set })
+  }
+  const moveLines = (messages) => messages.filter((line) => line.includes(" reviewer move ("))
+  const requested = (calls) => [30, 31, 32].filter((number) => requestsOf(calls, number).length > 0)
+
+  const moved = scene()
+  keepWrites(moved, [])
+  await moved.run()
+  same("drive: a Reviewer row at its stop and a claude row with quota give 1 move line, no usage-stop hold and 1 Pullfrog request that waits for its start comment", [moveLines(moved.messages).length, moved.env.lines.filter((line) => line.includes(holdText)).length, requested(moved.calls).length, moved.env.lines.filter((line) => line.includes("waits for its start comment")).length], [1, 0, 1, 2])
+  same("drive: the move line names the row that gives the role and the row that takes it", moveLines(moved.messages).map((line) => line.slice(line.indexOf("reviewer move"))), ["reviewer move (the Reviewer role moves from main to worker (weekly usage stop))"])
+
+  const first = requested(moved.calls)[0]
+  for (const entry of moved.set.ui) if (entry.number === first) entry.comments.push(comment("request", "@pullfrog review", 1000), comment(null, "- [x] start", 11000, { author: "pullfrog[bot]" }))
+  await moved.run()
+  same("drive: a Pullfrog start comment after the request frees the other requests, and the move logs no second line", [requested(moved.calls).length, moveLines(moved.messages).length, moved.env.lines.filter((line) => line.includes(holdText)).length], [3, 1, 0])
+
+  const silent = scene()
+  keepWrites(silent, [])
+  await silent.run()
+  for (const entry of silent.set.ui) if (entry.number === requested(silent.calls)[0]) entry.comments.push(comment("request", "@pullfrog review", 1000))
+  const before = requested(silent.calls).length
+  await silent.run()
+  same("drive: a request with no start comment keeps the other requests held and the log says why", [requested(silent.calls).length, silent.messages.filter((line) => line.includes(" reviewer hold (no Pullfrog start comment follows the request")).length], [before, 1])
+
+  const alone = scenario({ tickets: [ticket(7), ticket(8), ticket(9)], pulls: pulls(), reading: stoppedReading })
+  keepWrites(alone, [])
+  await alone.run()
+  same("drive: a Reviewer row at its stop with no other claude row keeps the hold and logs no move", [moveLines(alone.messages).length, requested(alone.calls).length, alone.env.lines.filter((line) => line.includes(holdText)).length > 0], [0, 0, true])
+
+  const bothStopped = scene({ workerReading: stoppedReading })
+  keepWrites(bothStopped, [])
+  await bothStopped.run()
+  same("drive: when no claude row has quota the Reviewer row keeps the hold and logs no move", [moveLines(bothStopped.messages).length, requested(bothStopped.calls).length], [0, 0])
+
+  const back = scene()
+  keepWrites(back, [])
+  await back.run()
+  back.env.snapshot = () => ({ utilization: 0.35, resetsAt: RESETS_AT, at: NOW - MINUTE, email: ACCOUNT.email })
+  back.mem.reading = { ...back.mem.reading, utilization: 0.35 }
+  await back.run()
+  same("drive: the role comes back when the Reviewer row has quota again, with one line", back.messages.filter((line) => line.includes(" reviewer move-end (the Reviewer role is back on main)")).length, 1)
 }
 
 const probeCases = async () => {
@@ -4291,7 +4343,7 @@ const twoAccountCases = async () => {
   const requestRule = [["the main account stopped by a usage limit, the worker account below its line", {}], ["the main account stopped by a usage limit, the worker account at 0.10", { workerReading: { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - MINUTE } }]]
   for (const [label, extra] of requestRule) {
     const scene = await mainLimited(extra)
-    same(`drive: ${label} start one worker on the worker account and post no Pullfrog request`, [scene.launched.map(accountOfLaunch), commentsOf(scene.calls, 30).length], [[WORKER_DIRECTORY], 0])
+    same(`drive: ${label} start one worker on the worker account, and the Reviewer role moves to it so the Pullfrog request goes out`, [scene.launched.map(accountOfLaunch), commentsOf(scene.calls, 30).length], [[WORKER_DIRECTORY], 1])
   }
 
   const limitLine = `${READS.failedRunLog.line.replace(/Z .*$/, "Z ")}You've hit your limit. Resets 4am (America/Sao_Paulo)`
