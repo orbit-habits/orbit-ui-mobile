@@ -235,6 +235,34 @@ const admissionCases = async () => {
   await wait("accepts a closed blocker", [ticket(7, { blockedBy: [blocker(5, false)] })], "/r/orbit-worktrees/ui/chore-ticket-7")
   await wait("refuses a ticket that an open pull request tracks", [ticket(7)], null, { pulls: { ui: [pull(30)] } })
   await wait("holds a deploy-first blocker that is not deployed", [ticket(7, { blockedBy: [blocker(5, false, ["deploy-first:production/deploy"])] })], null, { unmet: [{ environment: "production", task: "deploy" }] })
+  const sharedBlocker = blocker(5, false, ["deploy-first:production/deploy"])
+  const shared = scenario({ tickets: [ticket(7, { blockedBy: [sharedBlocker] }), ticket(8, { blockedBy: [sharedBlocker] })], dryRun: true })
+  const asked = []
+  shared.env.github.unmetDeployFirst = async (entry) => { asked.push(entry.number); return [] }
+  await shared.run()
+  same("drive: a tick reads the deploy-first holds of a blocker that two tickets share once, through admission and the next-ticket line", asked, [5])
+  // Every `gh` call and `env.github` read of one tick of a fixed fixture, sorted because reads run together. A new read anywhere in the tick changes the list.
+  const writes = ["writeProtectionChecks", "createTicket", "comment", "updateBody", "editLabels", "merge", "resolveThreads", "updateBranch", "retarget", "rerunFailed", "closeTicket", "closePull", "deleteBranch", "ensureLabel"]
+  const readsOfOneTick = async (dryRun) => {
+    const listing = "worktree /r/ui\nHEAD abc\nbranch refs/heads/main\n\nworktree /r/orbit-worktrees/ui/chore-ticket-7-30\nHEAD abc\nbranch refs/heads/chore/ticket-7-30\n\nworktree /r/orbit-worktrees/ui/chore-other\nHEAD abc\nbranch refs/heads/chore/other\n"
+    const scene = scenario({ tickets: [ticket(7, { blockedBy: [sharedBlocker] }), ticket(8, { blockedBy: [sharedBlocker] })], pulls: { ui: [pull(30, { checks: [check("Unit Tests", null, { status: "IN_PROGRESS" })] })] }, unmet: [{ environment: "production", task: "deploy" }], gitRoutes: [["worktree list", listing]], dryRun })
+    const reads = []
+    for (const [name, read] of Object.entries(scene.env.github).filter(([name]) => name !== "runsNaming" && !writes.includes(name))) scene.env.github[name] = (...args) => { reads.push(`${name} ${args[0]?.number ?? args[0] ?? ""}`.trim()); return read(...args) }
+    const gh = scene.env.gh
+    scene.env.gh = (args) => { reads.push(`gh ${args[1] === "graphql" ? `graphql ${args.at(-1)} ${[...args[3].matchAll(/headRefName: "([^"]+)"/g)].map((match) => match[1])}` : args.join(" ").split(" --json ")[0]}`); return gh(args) }
+    await scene.run()
+    return reads.sort()
+  }
+  const worldPlanAndClose = [
+    'gh pr list --repo thomasluizon/ui --state merged',
+    'gh pr list --repo thomasluizon/ui --state merged --search "Tracks thomasluizon/orbit-tickets#8" in:body',
+    "pullfrogRuns ui", "readTickets", "unmetDeployFirst 5",
+    ...["ui", "api", "landing"].flatMap((key) => [`readProtectionChecks ${key}`, `readRepositoryState ${key}`, `readRequiredChecksFile ${key}`]),
+  ]
+  // The listing answers for every repository. Only ui holds the open pull request, so its open branch is the one that no sweep query names.
+  const swept = ["ui chore/other", "api chore/ticket-7-30,chore/other", "landing chore/ticket-7-30,chore/other"].map((query) => `gh graphql name=${query}`)
+  same("drive: a live tick of a fixed fixture makes exactly these gh calls and GitHub reads, the sweep included", await readsOfOneTick(false), [...worldPlanAndClose, ...swept].sort())
+  same("drive: a dry-run tick of the same fixture makes exactly these gh calls and GitHub reads, the next-ticket line included", await readsOfOneTick(true), worldPlanAndClose.toSorted())
   await wait("takes a Bug before a longer chain", [ticket(9, { labels: ["repo:ui", "Bug"] }), ticket(7), ticket(8, { blockedBy: [blocker(7)] })], "/r/orbit-worktrees/ui/fix-ticket-9", { reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   const runsLast = async (label, tickets, expected) => {
     const scene = scenario({ tickets, dryRun: true })
@@ -2763,6 +2791,18 @@ const runningWorkCases = async () => {
     await planWith({}, { withWorker: false }),
     (await planWith({ reviews: [blockingReview] }, { withWorker: false })).map((action) => [action.type, action.kind]),
   ], [[{ type: "merge" }], [["order", "fix"]]])
+  const sessionTicket = ticket(7, { labels: ["repo:ui", "Improvement", "owner-work"] })
+  const heldForSession = [{ type: "none", reason: "the ticket carries owner-work" }]
+  const ofSession = (extra) => planWith(extra, { withWorker: false, tracked: sessionTicket })
+  same("drive: planPull of a clean approved pull request waits while its ticket carries owner-work, and merges once the label goes", [await ofSession({}), await planWith({}, { withWorker: false })], [heldForSession, [{ type: "merge" }]])
+  same("drive: planPull of an owner-work ticket parks no bar failure and neither retargets nor updates a child of a gone branch", [await ofSession({ commitMessages: ["Closes thomasluizon/orbit-tickets#7"] }), await ofSession({ baseRef: "chore/ticket-7" })], [heldForSession, heldForSession])
+  same("drive: planPull of an owner-work ticket keeps the fix order, the merge-forward order, the body-fix order and the review request", [
+    ...await Promise.all([{ reviews: [blockingReview] }, { mergeState: "DIRTY" }, { body: "Closes thomasluizon/orbit-tickets#7\n\nRemaining: none" }].map(async (extra) => (await ofSession(extra)).map((action) => action.kind))),
+    await ofSession(unreviewed),
+  ], [["fix"], ["merge-forward"], ["body-fix"], [{ type: "request", text: PLAIN, ticketComment: true }]])
+  const sessionRun = scenario({ tickets: [sessionTicket], pulls: { ui: [pull(30)] } })
+  await sessionRun.run()
+  same("drive: a tick merges and updates no pull request of an owner-work ticket, and the plan log names the label", [only(sessionRun.calls, "merge"), only(sessionRun.calls, "updateBranch"), sessionRun.env.lines.filter((line) => line.startsWith("pull ui#30:"))], [[], [], ["pull ui#30: wait: the ticket carries owner-work"]])
 
   const livePull = pull(30, { headRef: BRANCH, reviews: [], comments: [] })
   const live = scenario({ tickets: [ticket(7)], pulls: { ui: [livePull] } })
@@ -4404,6 +4444,10 @@ const sweepCases = async () => {
   T("drive: the sweep never reads or logs the driver worktree and the primary checkout", !scene.calls.some((entry) => entry[0] === "git" && entry[1] === pathOf(rows.find((row) => row.driver))) && !scene.messages.some((line) => line.includes("worktree-stays") && line.includes(" /r/ui:")))
   const reads = scene.calls.filter((entry) => entry[0] === "directories").length
   const second = await scene.run()
+  const stateListing = "worktree /r/ui\nHEAD abc\nbranch refs/heads/main\n\nworktree /r/orbit-worktrees/ui/chore-open-state\nHEAD abc\nbranch refs/heads/chore/open-state\n"
+  const stateOpen = scenario({ pulls: { ui: [pull(40, { headRef: "chore/open-state", draft: true })] }, gitRoutes: [["worktree list", stateListing]] })
+  await stateOpen.run()
+  same("drive: the sweep answers a branch whose pull request the state read found open with no gh read", [stateOpen.calls.some((entry) => entry[0] === "gh" && entry[1].includes("chore/open-state") && entry[1].endsWith("name=ui")), stateOpen.messages.some((line) => line.includes("chore-open-state: a pull request is open on the branch"))], [false, true])
   same("drive: a worktree that stays is logged once for each reason", scene.messages.filter((line) => line.includes("worktree-stays") && line.includes(pathOf(rows[1]))).length, 1)
   const closing = scenario({ tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }))] })], routes: [["--state merged", JSON.stringify([{ number: 30, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: "chore/ticket-7" }])]], gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]] })
   closing.env.findRepositories = (path) => [path, join(path, ".claude/worktrees/agent-1")]
@@ -4508,11 +4552,21 @@ const sweepCases = async () => {
   const secondBatch = [...visited]
   same("drive: a sweep past 30 seconds stops, resumes at the next worktree, and launches workers before the sweep", [launchStamps[0], firstBatch, launchStamps[1], secondBatch[0], secondBatch.length], [0, tenPaths.slice(0, 4), sweepEnd1, tenPaths[4], 4])
 
+  const walked = []
+  const walking = scenario({ driver: {}, occupants: [], routes: [graphqlPullsRoute(() => [{ number: 60, state: "MERGED", headRefOid: MERGED_HEAD }])] })
+  walking.env.clock = () => budgetClock
+  walking.env.findRepositories = (path) => (walked.push(path), budgetClock += 20000, [path])
+  walking.env.git = async (cwd, args) => ({ status: 0, stderr: "", stdout: cwd === "/r/ui" && args[1] === "list" ? tenListing : args[0] === "rev-parse" ? MERGED_HEAD : "" })
+  await walking.run()
+  await walking.run()
+  same("drive: checks that run at once start no walk past the budget, and each sweep removes the tree that it starts at", walked, [tenPaths[0], tenPaths[0], tenPaths[1], tenPaths[1]])
+
   // Changed worktrees: a new commit and a merged pull request re-read and remove only when every check passes.
   const LOCAL_HEAD = "c".repeat(40)
   const stateByBranch = {
     "chore/new-commit": { head: LOCAL_HEAD, status: "", remotes: "", pulls: [{ number: 51, state: "MERGED", headRefOid: MERGED_HEAD }] },
     "chore/merged-pr": { head: LOCAL_HEAD, status: "", remotes: "", pulls: [{ number: 52, state: "OPEN", headRefOid: LOCAL_HEAD }] },
+    "chore/opened-unseen": { head: MERGED_HEAD, status: "", remotes: "", pulls: [] },
   }
   let openList = [pull(52, { draft: true, headRef: "chore/merged-pr" })]
   const removedPaths = []
@@ -4538,12 +4592,15 @@ const sweepCases = async () => {
   same("drive: unchanged stay reasons remove neither worktree on tick 1", removedPaths, [])
   stateByBranch["chore/new-commit"].head = MERGED_HEAD
   stateByBranch["chore/new-commit"].status = " M tools/a.mjs"
-  openList = []
+  openList = [pull(53, { draft: true, headRef: "chore/opened-unseen" })]
+  Object.assign(stateByBranch["chore/opened-unseen"], { status: " M tools/a.mjs", pulls: [{ number: 53, state: "MERGED", headRefOid: MERGED_HEAD }] })
   stateByBranch["chore/merged-pr"].pulls = [{ number: 52, state: "MERGED", headRefOid: MERGED_HEAD }]
   await changing.run()
   same("drive: changed worktrees are re-read and still kept while a dirty tree or unpushed commit remains", removedPaths, [])
   stateByBranch["chore/new-commit"].status = ""
   stateByBranch["chore/merged-pr"].remotes = "  origin/chore/merged-pr"
+  openList = []
+  stateByBranch["chore/opened-unseen"].status = ""
   await changing.run()
   same("drive: changed worktrees are removed once every check passes", [...removedPaths].sort(), [...changePaths].sort())
 
