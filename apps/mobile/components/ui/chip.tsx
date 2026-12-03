@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react'
-import { SPACING, TOUCH_TARGET_MIN, typeRoles } from '@orbit/shared/theme'
-import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
+import { SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native'
 import { SelectionRing } from '@/components/ui/inset-focus-pressable'
 import { MotionPressable as Pressable } from '@/components/ui/motion-pressable'
+import { Text } from '@/components/ui/text'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { createTokensV2, radius, tintFromPrimary } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -59,7 +60,7 @@ export function Chip({
   const reducedMotion = usePrefersReducedMotion()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const isPeriod = variant === 'period'
-  const labelStyle = [styles.label, isPeriod ? styles.periodLabel : null, wrap ? styles.wrapLabel : null, { color: active ? tokens.fg1 : tokens.fg2 }]
+  const tone = active ? 'fg1' : 'fg2'
   const wholeLayout = useWholeLayout(whole, Boolean(leading))
   const readOnly = !onPress && !disabled
   const idleBackground = idleChipBackground(tokens, isPeriod, active)
@@ -78,19 +79,17 @@ export function Chip({
           {leading}
         </View>
       ) : null}
-      <Text style={labelStyle} numberOfLines={whole || wrap ? undefined : 1} accessibilityLabel={readOnly ? accessibilityLabel : undefined}>
-        {children}
-      </Text>
+      <Text role="secondary" fit={wrap ? 'prose' : 'label'} align={wrap ? 'center' : 'start'} tone={tone} accessibilityLabel={readOnly ? accessibilityLabel : undefined}>{children}</Text>
       {whole ? (
-        <Text
-          style={[labelStyle, styles.wholeSizer]}
+        <View
+          style={styles.wholeSizer}
           accessible={false}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
           onLayout={wholeLayout.onLabelLayout}
         >
-          {children}
-        </Text>
+          <Text role="secondary" fit="label" tone={tone}>{children}</Text>
+        </View>
       ) : null}
     </>
   )
@@ -147,10 +146,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     maxWidth: '100%',
   },
-  wrapLabel: {
-    flexShrink: 1,
-    textAlign: 'center',
-  },
   disabled: {
     opacity: 0.5,
   },
@@ -161,12 +156,5 @@ const styles = StyleSheet.create({
   leading: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  label: {
-    fontFamily: 'Geist_500Medium',
-    fontSize: 14,
-  },
-  periodLabel: {
-    fontSize: typeRoles.secondary.size,
   },
 })

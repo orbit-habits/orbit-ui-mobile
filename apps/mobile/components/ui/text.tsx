@@ -26,12 +26,12 @@ function roleStyle({ family, weight, size, lineHeight, letterSpacingEm, uppercas
 }
 
 /** The one text element for app text. It takes a type role, a colour token and a line fit, and no style, so no caller can break the line rules. */
-export function Text({ role, fit, tone, align = 'start', lines = 1, slot, children }: Readonly<{ slot?: string; role: TypeRoleName; fit: TextFit; tone?: TextTone; align?: keyof typeof ALIGN; lines?: 1 | 2; children: ReactNode }>) {
+export function Text({ role, fit, tone, align = 'start', lines = 1, slot, accessibilityLabel, children }: Readonly<{ slot?: string; role: TypeRoleName; fit: TextFit; tone?: TextTone; align?: keyof typeof ALIGN; lines?: 1 | 2; accessibilityLabel?: string; children: ReactNode }>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const declared: TypeRole = typeRoles[role]
   const user = fit === 'user'
   return (
-    <NativeText data-fit={fit} data-slot={slot} numberOfLines={user ? lines : undefined} ellipsizeMode={user ? 'tail' : undefined}
+    <NativeText data-fit={fit} data-slot={slot} accessibilityLabel={accessibilityLabel} numberOfLines={user ? lines : undefined} ellipsizeMode={user ? 'tail' : undefined}
       style={[roleStyle(declared), FIT_STYLE[fit], { color: createTokensV2(currentScheme, currentTheme)[tone ?? declared.colorToken], textAlign: ALIGN[align] }]}>
       {children}
     </NativeText>
