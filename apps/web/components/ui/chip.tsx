@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { Text } from '@/components/ui/text'
 
 interface ChipProps {
   children: ReactNode
@@ -25,6 +26,8 @@ export function Chip({
   disabled = false,
   whole = false,
 }: Readonly<ChipProps>) {
+  const tone = active ? 'fg1' : 'fg2'
+  const label = <Text role="secondary" fit="label" tone={tone}>{children}</Text>
   const className = `chip${active ? ' chip-active' : ''}${variant === 'period' ? ' chip-period' : ''}${whole ? ' w-max shrink-0 whitespace-nowrap text-clip' : ''}`
 
   if (!onClick && !disabled) {
@@ -34,10 +37,10 @@ export function Chip({
         {ariaLabel ? (
           <>
             <span className="sr-only">{ariaLabel}</span>
-            <span aria-hidden="true">{children}</span>
+            <span aria-hidden="true">{label}</span>
           </>
         ) : (
-          children
+          label
         )}
       </span>
     )
@@ -53,7 +56,7 @@ export function Chip({
       className={className}
     >
       {leading}
-      {children}
+      {label}
     </button>
   )
 }

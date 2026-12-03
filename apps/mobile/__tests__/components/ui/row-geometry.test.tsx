@@ -23,6 +23,7 @@ import { QuestionRow } from '@/components/ui/question-row'
 import { PickerRow } from '@/components/ui/picker-row'
 import { SettingsGroup } from '@/components/ui/settings-group'
 import { OptionCard } from '@/components/ui/option-card'
+import { Chip } from '@/components/ui/chip'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createTokensV2 } from '@/lib/theme'
@@ -337,6 +338,30 @@ describe('OptionCard labels at 320 in Yoga with the real fonts', () => {
           const shown = geometry.texts.find((item) => item.label === label)!
           expect(shown.lines, `${locale} ${key} at ${width}`).toBe(1)
           expect(shown.right, `${locale} ${key} at ${width}`).toBeLessThanOrEqual(card.right - 16)
+        } finally { await act(() => tree.update(<></>)) }
+      }
+    }
+  })
+})
+
+const CHIP_KEYS = [...leaves('chat.templates.categories'), ...leaves('onboarding.flow.what.starters')].filter((key) => typeof message('en', key) === 'string')
+
+describe('Chip labels at 320 in Yoga with the real fonts', () => {
+  it.each(Object.keys(LOCALES))('holds every Chip label whole on one line, never cut, with no line limit, in %s', async (locale) => {
+    expect(CHIP_KEYS.length).toBeGreaterThan(5)
+    for (const key of CHIP_KEYS) {
+      const label = message(locale, key)
+      for (const whole of [true, false]) {
+        const tree = await mount(<View style={{ width: FLOW_COLUMN, flexDirection: 'row' }}><Chip whole={whole} onPress={vi.fn()}>{label}</Chip></View>)
+        try {
+          const text = tree.root.findAll((node) => String(node.type) === 'Text' && node.props.children === label)[0]!
+          expect(text.props['data-fit'], `${locale} ${key}`).toBe('label')
+          expect(text.props.numberOfLines, `${locale} ${key}`).toBeUndefined()
+          expect(text.props.ellipsizeMode, `${locale} ${key}`).toBeUndefined()
+          const geometry = measureProfileRow(tree.toJSON(), FLOW_COLUMN, 1)
+          const shown = geometry.texts.find((item) => item.label === label)!
+          expect(shown.lines, `${locale} ${key}`).toBe(1)
+          expect(shown.right, `${locale} ${key}`).toBeLessThanOrEqual(geometry.controls[0]!.right - 16)
         } finally { await act(() => tree.update(<></>)) }
       }
     }
