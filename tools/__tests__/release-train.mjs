@@ -63,6 +63,7 @@ const world = ({ owner = OWNER, plan = planOf({}, owner), files = {}, manual = {
       const run = [...runs.values()].flat().find((entry) => entry.databaseId === runId)
       return { status: run.status, conclusion: run.conclusion, url: run.url, headSha: run.headSha }
     },
+    runStarted: async () => outcomes.started ?? true,
     failedLog: async () => outcomes.failedLog ?? "step failed",
     waitRelease: async (options) => {
       events.push(`verify ${options.repo} ${options.workflow} ${options.serviceUrl ?? ""}`.trim())
@@ -504,6 +505,39 @@ const refusalCases = async () => {
   same("release-train: a second refusal of a commit with green runs stops the train", [releaseDispatches(refusedTwice.events).length, refusedTwice.state().train.status, refusedTwice.tickets.bugs.length], [2, "stopped", 1])
 }
 
+/** A run that GitHub cancelled before any job started a step ran no code, so its step dispatches again once. */
+const lostRunCases = async () => {
+  const webOnly = { api: { needs: false }, landing: { needs: false }, android: { needs: false } }
+  /** The first `lost` runs of the train end as cancelled; `started` says whether a step of the job began. */
+  const cancelled = async ({ plan, files, lost, started }) => {
+    const train = world({ plan, files, outcomes: { started } })
+    const status = train.ports().runStatus
+    train.ports().runStatus = async (key, runId) => ({ ...(await status(key, runId)), conclusion: runId - 5001 < lost ? "cancelled" : "success" })
+    const verdict = async (options) => {
+      train.events.push(`verify ${options.repo} ${options.workflow}`)
+      return (await train.ports().runStatus("ui", options.run)).conclusion === "success" ? { code: 0, result: { reason: "SUCCESS" } } : { code: 1, result: { reason: "FAILED" } }
+    }
+    train.ports().waitRelease = verdict
+    await train.drain()
+    return train
+  }
+  const web = { plan: planOf(webOnly), files: { ui: ["apps/web/a.ts"] } }
+  const once = await cancelled({ ...web, lost: 1, started: false })
+  same("release-train: a run cancelled before any step started dispatches the step again and the train completes", [releaseDispatches(once.events), once.state().train.status, once.tickets.bugs.length], [["orbit-ui-mobile staging", "orbit-ui-mobile staging", "orbit-ui-mobile production"], "complete", 0])
+  T("release-train: the log names the cancelled run that dispatches again", once.lines.some((line) => line.includes("cancelled before any step started")), once.lines.join("\n"))
+  const twice = await cancelled({ ...web, lost: 2, started: false })
+  same("release-train: a second run cancelled before any step started stops the train", [releaseDispatches(twice.events).length, twice.state().train.status, twice.tickets.bugs.length], [2, "stopped", 1])
+  const ran = await cancelled({ ...web, lost: 1, started: true })
+  same("release-train: a run cancelled after a step started stops the train with no second dispatch", [releaseDispatches(ran.events).length, ran.state().train.status, ran.tickets.bugs.length], [1, "stopped", 1])
+  const mobilePlan = planOf({ api: { needs: false }, web: { needs: false }, landing: { needs: false } })
+  const ios = world({ plan: mobilePlan, files: { ui: ["apps/mobile/a.ts"] }, outcomes: { started: false } })
+  const iosStatus = ios.ports().runStatus
+  const firstIosProduction = () => [...ios.runs.values()].flat().filter((entry) => entry.displayTitle.startsWith("ios-release.yml production")).map((entry) => entry.databaseId).sort()[0]
+  ios.ports().runStatus = async (key, runId) => ({ ...(await iosStatus(key, runId)), conclusion: runId === firstIosProduction() ? "cancelled" : "success" })
+  await ios.drain()
+  same("release-train: an iOS production run cancelled before any step started dispatches again and the train completes", [dispatchesOf(ios.events).filter((event) => event.includes("ios-release.yml") && event.includes("variant=production")).length, ios.state().train.status, ios.tickets.bugs.length], [2, "complete", 0])
+}
+
 const noGreenCases = async () => {
   const reason = "no main commit with green test.yml and guards.yml push runs"
   const skipped = planOf()
@@ -639,6 +673,7 @@ const portCases = async () => {
       const names = text.includes("pulls/22/") ? Array.from({ length: 3000 }, (_, index) => `src/f${index}.cs`) : ["infra/a.tf", "src/Orbit.Api/b.cs"]
       return { status: 0, stdout: `${names.join("\n")}\n`, stderr: "" }
     }
+    if (text.includes("/actions/runs/5/jobs")) return { status: 0, stdout: "3\n", stderr: "" }
     if (text.includes("/pulls/")) return { status: 0, stdout: JSON.stringify({ body: text.includes("pulls/20 ") ? "## Manual steps\nNone" : "## Manual steps\n- Run terraform apply" }), stderr: "" }
     return { status: 1, stdout: "", stderr: "unexpected" }
   }
@@ -651,6 +686,7 @@ const portCases = async () => {
   const files = await ports.changedFiles("web", OLD.web, NEW.web)
   same("release-train: the real port reads the compare files with one request on the first page", [files.length, calls.filter((entry) => entry.some((part) => part.includes?.("compare/"))).length], [120, 1])
   same("release-train: the real port returns null for a compare that lists 300 files, which is incomplete", await ports.changedFiles("web", OLD.web, "c".repeat(40)), null)
+  same("release-train: the real started-step read counts the started steps of every job of the run", [await ports.runStarted("ui", 5), calls.at(-1).slice(-3)], [true, ["repos/acme/orbit-ui-mobile/actions/runs/5/jobs", "--jq", "[.jobs[].steps[]? | select(.started_at != null)] | length"]])
   same("release-train: the real run list read returns the dispatched run behind 30 pull request runs", (await ports.listRuns("ui", "test.yml")).map((entry) => entry.databaseId), [7001, 7002])
   same("release-train: the real main run list read returns the push run of main behind 30 pull request runs", (await ports.listMainRuns("ui", "test.yml")).map((entry) => entry.databaseId), [8001])
   same("release-train: the real main run list read covers the 100 commits that the plan can pick from", calls.at(-1).slice(calls.at(-1).indexOf("--limit"), calls.at(-1).indexOf("--limit") + 2), ["--limit", "100"])
@@ -714,6 +750,7 @@ export const cases = async () => {
   await scopeCases()
   await holdCases()
   await refusalCases()
+  await lostRunCases()
   await noGreenCases()
   await stoppedCases()
   await mobileCases()
