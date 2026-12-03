@@ -233,13 +233,15 @@ describe('the guided habit flow block in Chromium', () => {
               const rect = chip.getBoundingClientRect()
               const icon = chip.querySelector('svg')?.getBoundingClientRect()
               const textRange = document.createRange()
-              const textNode = [...chip.childNodes].find((child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim())
+              const label = chip.querySelector<HTMLElement>('[data-fit=label]')
+              const textNode = label && [...label.childNodes].find((child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim())
               if (textNode) textRange.selectNodeContents(textNode)
               const textRect = textRange.getBoundingClientRect()
               return {
                 ariaLabel: chip.getAttribute('aria-label') ?? '',
                 fits: chip.scrollWidth <= chip.clientWidth && rect.left >= innerLeft - 1 && rect.right <= innerRight + 1,
                 lines: textLines(chip),
+                labelFit: label?.dataset.fit ?? null,
                 iconInline: Boolean(icon && Math.round(icon.width) === 16 && icon.right <= textRect.left + 1 && Math.abs((icon.top + icon.bottom) / 2 - (textRect.top + textRect.bottom) / 2) <= 2),
                 overflow: getComputedStyle(chip).textOverflow,
                 fontFamily: getComputedStyle(chip).fontFamily,
@@ -264,7 +266,7 @@ describe('the guided habit flow block in Chromium', () => {
           expect(summary.chips).toHaveLength(5)
           for (const chip of summary.chips) {
             expect(chip.ariaLabel.split(', ')[0]!.trim().split(/\s+/).length, chip.ariaLabel).toBeLessThanOrEqual(2)
-            expect(chip, chip.ariaLabel).toMatchObject({ fits: true, lines: 1, iconInline: true })
+            expect(chip, chip.ariaLabel).toMatchObject({ fits: true, lines: 1, iconInline: true, labelFit: 'label' })
             expect(chip.overflow, chip.ariaLabel).not.toBe('ellipsis')
             expect(chip.fontFamily, chip.ariaLabel).not.toMatch(/mono/i)
           }
