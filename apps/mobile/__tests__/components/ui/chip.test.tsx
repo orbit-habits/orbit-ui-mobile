@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Chip } from '@/components/ui/chip'
 import { Calendar } from '@/components/ui/icons'
 import { createTokensV2 } from '@/lib/theme'
-import { __resetTestHostConfig } from '@/test-mocks/react-native'
+import { __focusHost, __getFocusedNativeTag, __resetTestHostConfig, __setTouchMode } from '@/test-mocks/react-native'
 import { controlStyle } from '@/__tests__/support/press-feedback'
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
 
@@ -59,6 +59,39 @@ describe('Chip (mobile)', () => {
     expect(controlStyle(control)).toMatchObject({ backgroundColor: tokens.bgElev, opacity: 0.5, transform: [{ scale: 1 }] })
     TestRenderer.act(() => { (control.props.onPressOut as (() => void) | undefined)?.() })
     expect(renderChip(<Chip onPress={onPress}>Today</Chip>).control.props.accessibilityState).toEqual({ selected: false })
+  })
+
+  it('renders a chip with no press as read-only text with no button role, press handler or focus stop', () => {
+    const { tree } = renderChip(<Chip leading={<Calendar size={16} />} accessibilityLabel="Track, Weekly">Weekly</Chip>)
+    const hosts = tree.root.findAll((node) => typeof node.type === 'string')
+    expect(hosts.filter((node) => node.type === 'Pressable')).toHaveLength(0)
+    for (const host of hosts) {
+      expect(host.props.accessibilityRole).toBeUndefined()
+      expect(host.props.onPress).toBeUndefined()
+      expect(host.props.onPressIn).toBeUndefined()
+      expect(host.props.focusable).toBeUndefined()
+      expect(host.props.accessible ?? false, 'Android makes an accessible view a focus stop').toBe(false)
+    }
+    TestRenderer.act(() => {
+      __setTouchMode(false)
+      for (const host of hosts) __focusHost(host.props.__nativeTag as number)
+    })
+    expect(__getFocusedNativeTag()).toBeNull()
+    const label = hosts.find((node) => node.type === 'Text')!
+    expect(label.props.accessibilityLabel).toBe('Track, Weekly')
+    expect(label.props.children).toBe('Weekly')
+    expect(StyleSheet.flatten(hosts[0]!.props.style as StyleProp<ViewStyle>).backgroundColor).toBe(tokens.bgElev)
+    const ring = hosts.find((node) => node.props.testID === 'selection-ring')!
+    expect(StyleSheet.flatten(ring.props.style as StyleProp<ViewStyle>)).toMatchObject({ borderWidth: 1, borderColor: tokens.hairline })
+    const plain = renderChip(<Chip>Daily</Chip>).label
+    expect(plain.props.accessibilityLabel).toBeUndefined()
+    expect(plain.props.children).toBe('Daily')
+  })
+
+  it('keeps a whole read-only chip label on one line', () => {
+    const { tree, label } = renderChip(<View style={{ flexDirection: 'row' }}><Chip whole accessibilityLabel="Type, One-time task">One-time task</Chip></View>)
+    expect(label.props.numberOfLines).toBeUndefined()
+    for (const text of measureProfileRow(tree.toJSON(), 256, 1).texts) expect(text).toMatchObject({ lines: 1, clipped: false })
   })
 
   it('keeps a whole chip label on one line with no ellipsis and grows the chip to hold its label', () => {
