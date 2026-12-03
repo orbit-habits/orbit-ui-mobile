@@ -105,3 +105,4 @@ yarn-error.log*
 # Python bytecode (vendored skill scripts)
 __pycache__/
 *.pyc
+.stryker-guard.vitest.config.ts

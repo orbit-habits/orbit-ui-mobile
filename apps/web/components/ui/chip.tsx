@@ -14,7 +14,7 @@ interface ChipProps {
 }
 
 /** Kit pill chip: bg-elev well with a hairline ring; active fills selection-bg
- *  with a primary ring and primary text. */
+ *  with a primary ring and primary text. A chip with no click is read-only text with no role, press style or focus stop. */
 export function Chip({
   children,
   active = false,
@@ -25,6 +25,24 @@ export function Chip({
   disabled = false,
   whole = false,
 }: Readonly<ChipProps>) {
+  const className = `chip${active ? ' chip-active' : ''}${variant === 'period' ? ' chip-period' : ''}${whole ? ' w-max shrink-0 whitespace-nowrap text-clip' : ''}`
+
+  if (!onClick && !disabled) {
+    return (
+      <span className={`${className} cursor-default scale-none before:hidden`}>
+        {leading}
+        {ariaLabel ? (
+          <>
+            <span className="sr-only">{ariaLabel}</span>
+            <span aria-hidden="true">{children}</span>
+          </>
+        ) : (
+          children
+        )}
+      </span>
+    )
+  }
+
   return (
     <button
       type="button"
@@ -32,7 +50,7 @@ export function Chip({
       disabled={disabled}
       aria-label={ariaLabel}
       aria-pressed={active}
-      className={`chip${active ? ' chip-active' : ''}${variant === 'period' ? ' chip-period' : ''}${whole ? ' w-max shrink-0 whitespace-nowrap text-clip' : ''}`}
+      className={className}
     >
       {leading}
       {children}

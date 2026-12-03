@@ -388,7 +388,7 @@ describe('Android interaction fill clearance', () => {
 
   it.each(['row', 'pill', 'icon', 'chip'].flatMap((primitive) => (['pressed', 'focused'] as const).map((state) => ({ primitive, state }))))('contains the $primitive fill while $state', async ({ primitive, state }) => {
     const surface = primitive === 'row' ? <View style={{ gap: 4 }}><ListRow accessibilityLabel="First" title="First" onClick={vi.fn()} /><ListRow title="Next" onClick={vi.fn()} /></View>
-      : primitive === 'chip' ? <View style={{ flexDirection: 'row', gap: 8 }}><Chip accessibilityLabel="First">First</Chip><Chip>Next</Chip></View>
+      : primitive === 'chip' ? <View style={{ flexDirection: 'row', gap: 8 }}><Chip accessibilityLabel="First" onPress={vi.fn()}>First</Chip><Chip onPress={vi.fn()}>Next</Chip></View>
         : <ActionRow>{primitive === 'icon' ? <PillButton iconOnly label="First"><Text>+</Text></PillButton> : <PillButton accessibleName="First">First</PillButton>}<PillButton>Next</PillButton></ActionRow>
     let tree!: GeometryTree
     await act(() => { tree = create(<View style={{ padding: 16 }}>{surface}</View>) as GeometryTree })
