@@ -78,7 +78,9 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.github/workflows/{android-release,ios-build,ios-release}.yml",
+        "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/package-lock.json",
+        "$TURBO_ROOT$/patches/*.patch",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/DESIGN.md",
         "$TURBO_ROOT$/apps/web/test-support/hermetic/**",
