@@ -11,6 +11,7 @@ import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import { CreateGoalSheet } from '@/components/goals/create-goal-sheet'
 import { EditGoalModal } from '@/components/goals/edit-goal-modal'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
+import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
 const habits = vi.hoisted(() => ({ data: { habitsById: new Map<string, unknown>() }, isLoading: false, isError: false, refetch: () => Promise.resolve() }))
@@ -46,7 +47,7 @@ async function reach(step: (typeof STEPS)[number], locale: Locale) {
   await press(copy.habits.flow.continue)
 }
 
-const cases = ([320, 360, 384, 412] as const).flatMap((width) => (['en', 'pt-BR'] as const).flatMap((locale) => STEPS.map((step) => ({ width, locale, step }))))
+const cases = ([320, 360, 384, 412, 1440] as const).flatMap((width) => (['en', 'pt-BR'] as const).flatMap((locale) => STEPS.filter((step) => width < 1440 || step.endsWith('summary')).map((step) => ({ width, locale, step }))))
 
 describe('guided goal flow block centring in Chromium', () => {
   let browserLaunch: BrowserLaunch | undefined
@@ -75,11 +76,21 @@ describe('guided goal flow block centring in Chromium', () => {
     try {
       const theme = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
       await page.setContent(`<!DOCTYPE html><html class="dark" style="${theme}"><style>${stylesheet}</style><body><div class="flex h-dvh flex-col">${view.container.innerHTML}</div></body></html>`)
+      await loadAppFonts(page)
       const geometry = await page.evaluate(() => {
         const free = document.querySelector('[data-question-flow] [data-flow-scroll]')!.getBoundingClientRect()
         const block = document.querySelector('[data-question-flow] [data-flow-scroll] > [role="presentation"]')!.getBoundingClientRect()
-        return { free: { top: free.top, bottom: free.bottom }, block: { top: block.top, bottom: block.bottom } }
+        const lines = (node: Element) => { const range = document.createRange(); range.selectNodeContents(node); return new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top))).size }
+        const chips = [...document.querySelectorAll<HTMLElement>('[data-summary-card] .chip')].map((chip) => {
+          const label = chip.querySelector('[aria-hidden="true"]') ?? chip
+          return { text: label.textContent, lines: lines(label), fits: chip.scrollWidth <= chip.clientWidth, tall: chip.getBoundingClientRect().height >= 44, ellipsis: getComputedStyle(chip).textOverflow === 'ellipsis' }
+        })
+        return { free: { top: free.top, bottom: free.bottom }, block: { top: block.top, bottom: block.bottom }, chips }
       })
+      if (step.endsWith('summary')) {
+        expect(geometry.chips.length).toBeGreaterThanOrEqual(3)
+        for (const chip of geometry.chips) expect([chip.lines, chip.fits, chip.tall, chip.ellipsis], chip.text).toEqual([1, true, true, false])
+      }
       if (geometry.block.bottom - geometry.block.top >= geometry.free.bottom - geometry.free.top) {
         expect(geometry.block.top, JSON.stringify(geometry)).toBeGreaterThanOrEqual(geometry.free.top)
         return

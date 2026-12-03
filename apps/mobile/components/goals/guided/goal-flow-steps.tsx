@@ -5,6 +5,7 @@ import type { FlowStepView } from '@orbit/shared/contracts/flow'
 import type { GoalType } from '@orbit/shared/types/goal'
 import { MAX_GOAL_TITLE_LENGTH, MAX_GOAL_UNIT_LENGTH } from '@orbit/shared/validation'
 import {
+  buildGoalTitle,
   formatLocaleDate,
   GOAL_DEADLINE_CHOICES,
   getAccountDay,
@@ -18,10 +19,10 @@ import {
 } from '@orbit/shared/utils'
 import { DateField } from '@/components/ui/date-field'
 import { Input } from '@/components/ui/input'
-import { ListRow } from '@/components/ui/list-row'
 import { OptionCard } from '@/components/ui/option-card'
 import { PillButton } from '@/components/ui/pill-button'
 import { PrimaryActionSlot } from '@/components/ui/primary-action-slot'
+import { SummaryCard, type SummaryChipValue } from '@/components/ui/summary-card'
 import { useProfile } from '@/hooks/use-profile'
 import { useThemeTokens } from '@/hooks/use-theme-tokens'
 
@@ -122,24 +123,23 @@ interface GoalSummaryProps {
   onOpen: (step: GoalFlowStep) => void
 }
 
-/** The summary: every value is a control that opens its step, and the answer returns here. */
+/** The summary: one card with the goal on top and a chip for each value. A changeable value opens its step, and the answer returns here. A read-only value is a read-only chip. */
 export function GoalSummary({ draft, mode, habitsValue, habitsEditable = true, error, onOpen }: Readonly<GoalSummaryProps>) {
   const { t, i18n } = useTranslation()
   const tokens = useThemeTokens()
+  const title = buildGoalTitle(draft.description, draft.targetValue, draft.unit)
   const type = t(draft.goalType === 'Streak' ? 'goals.form.typeStreak' : 'goals.form.typeStandard')
   const amount = `${draft.targetValue} ${draft.unit}`.trim()
   const deadline = draft.deadline ? formatLocaleDate(draft.deadline, i18n.language) : t('goals.flow.deadline.none')
-  const row = (step: GoalFlowStep, label: string, value: string) =>
-    <ListRow key={step} placement="field" title={label} value={value} accessibilityLabel={`${label}, ${value}`} onClick={() => onOpen(step)} />
+  const chips: SummaryChipValue[] = [
+    { key: 'track', label: t('goals.flow.summary.track'), value: type, onPress: mode === 'create' ? () => onOpen('track') : undefined },
+    { key: 'amount', label: t('goals.flow.summary.amount'), value: amount, onPress: () => onOpen('amount') },
+    { key: 'deadline', label: t('goals.flow.summary.deadline'), value: deadline, onPress: () => onOpen('deadline') },
+    ...(habitsValue === undefined ? [] : [{ key: 'habits', label: t('goals.linkedHabits'), value: habitsValue, onPress: habitsEditable ? () => onOpen('habits') : undefined }]),
+  ]
   return (
     <View style={styles.group}>
-      {row('what', t('goals.flow.summary.what'), draft.description)}
-      {mode === 'create' ? row('track', t('goals.flow.summary.track'), type) : <ListRow placement="field" readOnly title={t('goals.flow.summary.track')} value={type} />}
-      {row('amount', t('goals.flow.summary.amount'), amount)}
-      {row('deadline', t('goals.flow.summary.deadline'), deadline)}
-      {habitsValue === undefined ? null : habitsEditable
-        ? row('habits', t('goals.linkedHabits'), habitsValue)
-        : <ListRow placement="field" readOnly title={t('goals.linkedHabits')} value={habitsValue} />}
+      <SummaryCard lead={null} title={title} titleLabel={t('goals.flow.summary.what')} onTitlePress={() => onOpen('what')} chips={chips} proposedLabel={t('habits.detail.proposed')} lockedLabel={t('common.locked')} />
       {error ? <Text accessibilityRole="alert" style={[styles.error, { color: tokens.statusBadText }]}>{error}</Text> : null}
     </View>
   )

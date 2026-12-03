@@ -5,8 +5,8 @@ import { Chip } from '@/components/ui/chip'
 import { ChevronRight } from '@/components/ui/icons'
 import { Proposed } from '@/components/ui/proposed'
 
-/** One summary value. `label` names the value in the accessible name only. A locked value shows disabled and adds the locked word. */
-export type SummaryChipValue = Readonly<{ key: string; label: string; value: string; leading?: ReactNode; onPress: () => void; proposed?: boolean; locked?: boolean }>
+/** One summary value. `label` names the value in the accessible name only. A value with no `onPress` is a read-only chip. A locked value shows disabled and adds the locked word. */
+export type SummaryChipValue = Readonly<{ key: string; label: string; value: string; leading?: ReactNode; onPress?: () => void; proposed?: boolean; locked?: boolean }>
 type SummaryCardProps = Readonly<{ lead: ReactNode; title: string; titleLabel: string; onTitlePress: () => void; chips: readonly SummaryChipValue[]; proposedLabel: string; lockedLabel: string }>
 
 /** The summary of a guided flow: the title on top and each value as a chip. A press on a value opens its step. */
