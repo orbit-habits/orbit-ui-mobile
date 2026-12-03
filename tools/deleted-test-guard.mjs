@@ -3,20 +3,22 @@
 import { dirname, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { fileURLToPath } from "node:url"
+import { checkCoverage } from "./lib/deleted-test-guard/coverage.mjs"
 import { planLostTests } from "./lib/deleted-test-guard/lost-tests.mjs"
 
 const TOOL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const USAGE = `usage: deleted-test-guard.mjs --base <commit> [--head <commit>] [--repo <dir>] [--plan]
 
-  Finds the test files of apps/web, apps/mobile and packages/shared that lose lines between two commits.
+  Finds the test files of apps/web, apps/mobile and packages/shared that lose lines between two commits. Without --plan,
+  it prints { lost, review } as JSON: the covered base lines of the lost tests that no head test covers, and the lines to review.
 
   --base <commit>  the base commit (for a pull request run: HEAD^1)
-  --head <commit>  the head commit, default HEAD
+  --head <commit>  the head commit, default HEAD. Without --plan it must be the checked out commit, with no local change.
   --repo <dir>     the checkout to check, default the repository of this tool
   --plan           print "deleted-test-guard=true|false" for GITHUB_OUTPUT and stop. It reads git only.
   --help, -h       print this usage and exit 0
 
-exit codes: 0 success, 2 invalid input`
+exit codes: 0 success, 1 a covered line lost its coverage, 2 invalid input or a failed run`
 
 let options
 try {
@@ -33,9 +35,10 @@ if (!options.base || options.base.startsWith("-") || !options.head || options.he
   process.exit(2)
 }
 
+const repo = options.repo === undefined ? TOOL_ROOT : resolve(options.repo)
 let lost
 try {
-  lost = planLostTests(options.repo === undefined ? TOOL_ROOT : resolve(options.repo), options.base, options.head)
+  lost = planLostTests(repo, options.base, options.head)
 } catch (error) {
   console.error(`deleted-test-guard: ${error.message}`)
   process.exit(2)
@@ -45,4 +48,11 @@ if (options.plan) {
   console.log(`deleted-test-guard=${lost.length > 0}`)
   process.exit(0)
 }
-console.log(JSON.stringify(lost, null, 2))
+try {
+  const result = await checkCoverage({ repo, base: options.base, head: options.head, log: (line) => console.error(line) })
+  console.log(JSON.stringify(result, null, 2))
+  process.exit(result.lost.length > 0 ? 1 : 0)
+} catch (error) {
+  console.error(`deleted-test-guard: ${error.message}`)
+  process.exit(2)
+}

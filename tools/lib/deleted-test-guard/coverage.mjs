@@ -1,0 +1,105 @@
+/** The coverage check of the guard: the head must still cover each source line that the base version of a lost test covered. */
+
+import { execFileSync } from "node:child_process"
+import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, relative } from "node:path"
+import { mapLine, parseDiff, toRanges } from "./diff.mjs"
+import { coveredLines, parseLcov } from "./lcov.mjs"
+import { findLostTests, gitDiff, isTestFile } from "./lost-tests.mjs"
+import { projectOf, relatedTests, runCoverage } from "./vitest.mjs"
+
+export const CHANGED = "changed by the pull request"
+const isSource = (path) => !path.startsWith("..") && !isTestFile(path) && !path.includes("node_modules/") && !path.endsWith(".d.ts") && !path.includes("/__tests__/") && !path.includes("/test-support/")
+const git = (cwd, ...args) => execFileSync("git", ["-c", "core.quotepath=false", ...args], { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 })
+const add = (map, key, line) => map.set(key, (map.get(key) ?? new Set()).add(line))
+/** `{ test, file, start, end }` runs from `Map<"test|file", Set<line>>`. */
+const entries = (map, extra = {}) => [...map].flatMap(([key, lines]) => {
+  const [test, file] = key.split("|")
+  return toRanges([...lines]).map(({ start, end }) => ({ test, file, start, end, ...extra }))
+})
+
+/** A worktree of the base commit. It links the dependency folders of the head checkout. */
+const prepareBase = (repo, base, directory) => {
+  execFileSync("git", ["worktree", "add", "--detach", directory, base], { cwd: repo, stdio: "ignore" })
+  const folders = ["node_modules", ...["apps", "packages"].filter((parent) => existsSync(join(repo, parent))).flatMap((parent) => readdirSync(join(repo, parent)).map((name) => `${parent}/${name}/node_modules`))]
+  for (const path of folders) if (existsSync(join(repo, path)) && !existsSync(join(directory, path))) symlinkSync(join(repo, path), join(directory, path))
+}
+
+/**
+ * Runs the check in the head checkout `repo`. Returns `{ lost, review }`: `lost` holds the head lines that no head test covers,
+ * `review` the lines that the pull request changed and the lost tests that the check cannot run.
+ */
+export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = () => {}, timeoutMs = 10 * 60 * 1000 }) => {
+  const repo = realpathSync(given)
+  const diffText = gitDiff(repo, base, head)
+  const result = { lost: [], review: [] }
+  const lostTests = findLostTests(diffText)
+  if (lostTests.length === 0) return result
+  // The head side runs on the checkout, so the checkout must hold the head commit and nothing else.
+  if (git(repo, "rev-parse", `${head}^{commit}`) !== git(repo, "rev-parse", "HEAD") || git(repo, "status", "--porcelain") !== "") throw new Error("--head must be the checked out commit with no local change")
+  // This diff detects renames, with no limit (`-l0`): a moved source stays in the check under its new name.
+  const changed = new Map(parseDiff(git(repo, "diff", "-U0", "--no-color", "--no-ext-diff", "-M", "-l0", base, head)).filter((file) => file.oldPath !== null).map((file) => [file.oldPath, file]))
+  const work = mkdtempSync(join(realpathSync(tmpdir()), "orbit-deleted-test-guard-"))
+  const baseCheckout = join(work, "base")
+  let runs = 0
+  const coverage = async (checkout, workspace, project, tests) => {
+    const run = await runCoverage({ checkout, workspace, project, tests, coverageDirectory: join(work, `coverage-${runs++}`), timeoutMs })
+    const files = new Map([...parseLcov(run.lcov, join(checkout, workspace))].map(([path, lines]) => [relative(checkout, path), new Set(coveredLines(lines))]))
+    return { ...run, files }
+  }
+  // The lines that the setup files of a project cover with no test prove nothing about one test.
+  const setups = new Map()
+  const setupOf = async (workspace, project) => {
+    if (!setups.has(`${workspace}|${project}`)) {
+      const empty = join(workspace, "__tests__", "stryker-guard-empty.test.ts")
+      writeFileSync(join(baseCheckout, empty), "it('loads the setup files', () => {})\n")
+      setups.set(`${workspace}|${project}`, (await coverage(baseCheckout, workspace, project, [empty])).files)
+    }
+    return setups.get(`${workspace}|${project}`)
+  }
+  try {
+    prepareBase(repo, base, baseCheckout)
+    // `Map<"workspace|project", Map<"test|source", Set<base line>>>`.
+    const groups = new Map()
+    for (const test of lostTests) {
+      const skip = (reason) => result.review.push({ test: test.file, reason })
+      if (test.workspace === null) { skip("no workspace runs the test file"); continue }
+      const project = await projectOf({ checkout: baseCheckout, workspace: test.workspace, file: test.file, timeoutMs })
+      if (project === null) { skip("no Vitest project runs the test file at the base commit"); continue }
+      const run = await coverage(baseCheckout, test.workspace, project, [test.file])
+      if (run.lcov === "") { skip(`the base coverage run failed: ${run.output}`); continue }
+      const setup = await setupOf(test.workspace, project)
+      const group = groups.get(`${test.workspace}|${project}`) ?? new Map()
+      groups.set(`${test.workspace}|${project}`, group)
+      // A source file that the pull request deletes leaves the check.
+      for (const [path, lines] of run.files) if (isSource(path) && changed.get(path)?.newPath !== null) for (const line of lines) if (!setup.get(path)?.has(line)) add(group, `${test.file}|${path}`, line)
+      log(`base coverage ${test.file} (${project}): ${run.files.size} file(s)`)
+    }
+    for (const [key, group] of groups) {
+      const [workspace, project] = key.split("|")
+      const mapped = new Map()
+      const changedLines = new Map()
+      for (const [name, lines] of group) for (const line of lines) {
+        const [test, file] = name.split("|")
+        const headLine = mapLine(changed.get(file)?.hunks ?? [], line)
+        if (headLine === null) add(changedLines, name, line)
+        else add(mapped, `${test}|${changed.get(file)?.newPath ?? file}`, headLine)
+      }
+      result.review.push(...entries(changedLines, { reason: CHANGED }))
+      const sources = [...new Set([...mapped.keys()].map((name) => name.split("|")[1]))]
+      const headTests = await relatedTests({ checkout: repo, workspace, project, files: sources, timeoutMs })
+      // No head test runs the sources: every mapped line loses its coverage.
+      const run = headTests.length === 0 ? { lcov: null, files: new Map() } : await coverage(repo, workspace, project, headTests)
+      if (run.lcov === "") { result.review.push(...[...new Set([...group.keys()].map((name) => name.split("|")[0]))].map((test) => ({ test, reason: `the head coverage run failed: ${run.output}` }))); continue }
+      log(`head coverage ${key}: ${headTests.length} test file(s)`)
+      const lost = new Map()
+      for (const [name, lines] of mapped) for (const line of lines) if (!run.files.get(name.split("|")[1])?.has(line)) add(lost, name, line)
+      result.lost.push(...entries(lost))
+    }
+  } finally {
+    try { execFileSync("git", ["worktree", "remove", "--force", baseCheckout], { cwd: repo, stdio: "ignore" }) } catch { /* The rmSync below removes the folder. */ }
+    rmSync(work, { recursive: true, force: true })
+  }
+  return result
+}
