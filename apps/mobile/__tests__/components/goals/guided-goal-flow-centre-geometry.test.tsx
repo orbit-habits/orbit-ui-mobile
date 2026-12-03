@@ -78,14 +78,13 @@ function expectCentred(width: number, stepKey: string) {
   expect(Math.abs((block.top + block.bottom) / 2 - (free.top + free.bottom) / 2)).toBeLessThanOrEqual(1)
 }
 
-/** Each summary chip label stays on one line inside the card, as the Yoga measurer lays it out with the real font widths. */
 async function expectChipsOnOneLine(width: number) {
-  const natural = measureProfileRow(tree!.toJSON() as never, 4000, 1)
+  const natural = measureProfileRow(tree!.toJSON(), 4000, 1)
   for (const node of tree!.root.findAll((item) => String(item.type) === 'Text' && typeof item.props.onLayout === 'function')) {
     const measured = natural.texts.find((text) => text.label === String(node.props.children))?.width ?? 0
     await act(() => { (node.props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { x: 0, y: 0, width: measured, height: 20 } } }) })
   }
-  const geometry = measureProfileRow(tree!.toJSON() as never, width, 1)
+  const geometry = measureProfileRow(tree!.toJSON(), width, 1)
   const card = geometry.boxes.find((box) => box.testID === 'summary-card')!
   const title = geometry.controls.find((control) => control.top >= card.top && control.bottom <= card.bottom)!
   const chips = geometry.texts.filter((text) => text.top >= title.bottom && text.bottom <= card.bottom)

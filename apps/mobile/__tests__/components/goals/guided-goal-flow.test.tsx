@@ -134,7 +134,7 @@ describe('the guided goal create flow on Android', () => {
     expect(heading(tree)).toBe('É isso?')
     const stepBox = tree.hosts().find((node) => node.props.testID === 'question-flow-step-summary')!
     expect(['summary-card', 'question-row'].map((id) => tree.hosts().some((node) => node.props.testID === id))).toEqual([true, false])
-    expect(tree.hosts().some((node) => String((node.props as Record<string, unknown>)['data-slot'] ?? '').startsWith('list-row-'))).toBe(false)
+    expect(tree.hosts().some((node) => typeof (node.props as Record<string, unknown>)['data-slot'] === 'string' && ((node.props as Record<string, unknown>)['data-slot'] as string).startsWith('list-row-'))).toBe(false)
     expect(StyleSheet.flatten(control(tree, 'Sua meta, Ler 12 livros').props.style)).toMatchObject({ width: '100%' })
     for (const chipName of ['Acompanhamento, Progresso', 'Quanto, 12 livros', 'Até quando, 31/12/2026', 'Hábitos vinculados, Habit 1']) {
       expect(control(tree, chipName).props.accessibilityRole).toBe('button')
@@ -415,7 +415,7 @@ describe('the guided goal edit flow on Android', () => {
     const tree = renderNavigation(<EditGoalModal open onClose={onClose} goal={goal} />)
     expect(heading(tree)).toBe('Is this right?')
     expect(['summary-card', 'question-row'].map((id) => tree.hosts().some((node) => node.props.testID === id))).toEqual([true, false])
-    expect(tree.hosts().some((node) => String((node.props as Record<string, unknown>)['data-slot'] ?? '').startsWith('list-row-'))).toBe(false)
+    expect(tree.hosts().some((node) => typeof (node.props as Record<string, unknown>)['data-slot'] === 'string' && ((node.props as Record<string, unknown>)['data-slot'] as string).startsWith('list-row-'))).toBe(false)
     expect(control(tree, /^Your goal, Run 100km$/)).toBeDefined()
     expect(control(tree, /^How much, 100 km$/)).toBeDefined()
     expect(tree.hosts().some((node) => /^Tracking/.test(node.props.accessibilityLabel ?? '') && node.props.onPress)).toBe(false)
