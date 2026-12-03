@@ -75,7 +75,7 @@ describe('Chip (web)', () => {
       </>,
     )
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Before', 'After'])
-    expect(screen.getByText('Weekly')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByText('Weekly').parentElement).toHaveAttribute('aria-hidden', 'true')
     expect(screen.getByText('Daily')).not.toHaveAttribute('aria-hidden')
     expect(screen.getByText('Daily')).not.toHaveAttribute('role')
 
@@ -133,7 +133,8 @@ describe('Chip (web)', () => {
       const measured = await page.evaluate((weekdayName) => {
         function read(name: string) {
           const button = document.querySelector<HTMLElement>(`button[aria-label="${name}"]`)!
-          const textNode = [...button.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!
+          const fit = button.querySelector<HTMLElement>('[data-fit=label]')!
+          const textNode = [...fit.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!
           const range = document.createRange()
           range.selectNodeContents(textNode)
           const textRects = [...range.getClientRects()].filter((rect) => rect.width > 0)
@@ -141,6 +142,8 @@ describe('Chip (web)', () => {
           return {
             clientWidth: button.clientWidth,
             scrollWidth: button.scrollWidth,
+            labelClipped: fit.scrollWidth > fit.clientWidth,
+            labelFit: fit.dataset.fit,
             labelWidth: Math.ceil(textRects.reduce((sum, rect) => sum + rect.width, 0)),
             lines: new Set(textRects.map((rect) => Math.round(rect.top))).size,
             textOverflow: computed.textOverflow,
@@ -153,6 +156,8 @@ describe('Chip (web)', () => {
       expect(measured.whole.clientWidth).toBeGreaterThan(80)
       expect(measured.whole.scrollWidth).toBeLessThanOrEqual(measured.whole.clientWidth)
       expect(measured.whole.lines).toBe(1)
+      for (const read of [measured.base, measured.whole, measured.wrapped]) expect(read.labelFit).toBe('label')
+      for (const read of [measured.whole, measured.wrapped]) expect(read.labelClipped).toBe(false)
       expect(measured.whole.textOverflow).toBe('clip')
       expect(measured.whole.whiteSpace).toBe('nowrap')
       expect(measured.wrapped.labelWidth).toBeGreaterThan(256)

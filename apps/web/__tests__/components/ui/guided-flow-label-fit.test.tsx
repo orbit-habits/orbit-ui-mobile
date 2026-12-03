@@ -3,6 +3,7 @@ import { cleanup, render } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
+import { Chip } from '@/components/ui/chip'
 import { OptionCard } from '@/components/ui/option-card'
 import { PickerRow } from '@/components/ui/picker-row'
 import { SettingsGroup } from '@/components/ui/settings-group'
@@ -108,5 +109,21 @@ describe('guided flow label fit in Chromium', () => {
     view.unmount()
     const layout = await measureFlowMarkup(browser, stylesheet, width, markup)
     expect(layout.fitLabels).toEqual(values.map((label) => ({ label, clipped: false })))
+  }, 60_000)
+
+  it.each(FLOW_WIDTHS)('draws each Chip label as one whole app label that no box clips, at %s px', async (width) => {
+    stubViewportMedia(width)
+    const labels = [...Object.values(en.chat.templates.categories), ...Object.values(ptBR.chat.templates.categories), ...Object.values(ptBR.onboarding.flow.what.starters)]
+    const view = render(
+      <div className="px-4" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        {labels.map((label) => <Chip key={label} whole onClick={() => {}}>{label}</Chip>)}
+        {labels.map((label) => <Chip key={`read-${label}`}>{label}</Chip>)}
+      </div>,
+    )
+    const markup = view.container.innerHTML
+    view.unmount()
+    const layout = await measureFlowMarkup(browser, stylesheet, width, markup)
+    expect(layout.fitLabels).toHaveLength(labels.length * 2)
+    for (const fit of layout.fitLabels) expect(fit.clipped, `${fit.label} at ${width}`).toBe(false)
   }, 60_000)
 })

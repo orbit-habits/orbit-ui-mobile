@@ -35,7 +35,7 @@ function measureWholeChipAfterDeviceLayout(container: ViewStyle, label: string) 
   const { tree } = renderChip(<View style={container}><Chip whole leading={<View style={{ width: 16, height: 16 }}><Calendar size={16} /></View>} onPress={vi.fn()}>{label}</Chip></View>)
   const naturalWidth = measureProfileRow(tree.toJSON(), 4000, 1).texts[0]!.width
   for (const node of tree.root.findAll((item) => typeof item.type === 'string' && typeof item.props.onLayout === 'function')) {
-    const width = node.type === 'Text' ? naturalWidth : 16
+    const width = node.findAll((item) => item.type === 'Text').length > 0 ? naturalWidth : 16
     TestRenderer.act(() => { (node.props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { x: 0, y: 0, width, height: 20 } } }) })
   }
   return { naturalWidth, ...measureProfileRow(tree.toJSON(), 256, 1) }
@@ -44,6 +44,23 @@ function measureWholeChipAfterDeviceLayout(container: ViewStyle, label: string) 
 describe('Chip (mobile)', () => {
   afterEach(() => {
     __resetTestHostConfig()
+  })
+
+  it('draws every chip label through Text fit="label", with no line limit and no ellipsis, and takes no style escape', () => {
+    for (const element of [
+      <Chip key="0" onPress={vi.fn()}>Today</Chip>,
+      <Chip key="1" variant="period" active onPress={vi.fn()}>Week</Chip>,
+      <Chip key="2" disabled>Today</Chip>,
+      <Chip key="3">Daily</Chip>,
+      <Chip key="4" whole onPress={vi.fn()}>One-time task</Chip>,
+    ]) {
+      const { tree } = renderChip(element)
+      const labels = tree.root.findAll((node) => node.type === 'Text')
+      expect(labels.length).toBeGreaterThan(0)
+      for (const label of labels) expect(label.props).toMatchObject({ 'data-fit': 'label', numberOfLines: undefined, ellipsizeMode: undefined })
+    }
+    const { control } = renderChip(<Chip onPress={vi.fn()} {...({ style: { width: 10 } } as object)}>Today</Chip>)
+    expect(StyleSheet.flatten(control.props.style as StyleProp<ViewStyle>).width).toBeUndefined()
   })
 
   it('marks a disabled chip as a disabled button with the disabled look and its accessible name', () => {
@@ -95,7 +112,7 @@ describe('Chip (mobile)', () => {
   })
 
   it('keeps a whole chip label on one line with no ellipsis and grows the chip to hold its label', () => {
-    expect(renderChip(<Chip onPress={vi.fn()}>One-time task</Chip>).label.props.numberOfLines).toBe(1)
+    expect(renderChip(<Chip onPress={vi.fn()}>One-time task</Chip>).label.props).toMatchObject({ 'data-fit': 'label', numberOfLines: undefined, ellipsizeMode: undefined })
     const { tree, control, label } = renderChip(
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Chip whole onPress={vi.fn()} accessibilityLabel="Type, One-time task">One-time task</Chip>
