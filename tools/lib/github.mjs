@@ -216,19 +216,28 @@ const tracksOf = (body, ticketRepository) => {
   return match ? Number(match[1]) : null
 }
 
+const FINDING_LINE = /^(?:(\s*)((?:[-*+]|\d\.)\s+))?(BLOCKING:.*)$/
+const LIST_ITEM = /^(\s*)(?:[-*+]|\d\.)\s/
+
 /**
- * The BLOCKING findings in the body of a review. A finding runs from a line that starts with `BLOCKING:` to the next such line,
- * a `## ` heading or the Pullfrog divider. Pullfrog writes a finding in the body when its file has no diff line, as a binary file
- * has none. A body finding has no path and no line.
+ * The BLOCKING findings in the body of a review. A finding runs from a line that starts with `BLOCKING:`, or with `BLOCKING:` after a list marker
+ * (`-`, `*`, `+` or `1.` to `9.`), to the next finding line, a `## ` heading or the Pullfrog divider. A finding that a list marker opens also ends
+ * at a list item of its own level or above that is not a finding (CommonMark list items: https://spec.commonmark.org/0.31.2/#list-items).
+ * The text of a finding starts at `BLOCKING:`, so the marker is no part of it. Pullfrog writes a finding in the body when its file has no diff line,
+ * as a binary file has none, and under `## Standards` and `## Spec` of its two-axis review. A body finding has no path and no line.
  */
 export const bodyFindings = (body) => {
   const findings = []
   let open = null
+  let itemOffset = null
   for (const line of body.split("\n")) {
-    if (line.startsWith("BLOCKING:")) {
-      open = [line]
+    const finding = FINDING_LINE.exec(line)
+    if (finding) {
+      open = [finding[3]]
+      itemOffset = finding[2] === undefined ? null : finding[1].length + finding[2].length
       findings.push(open)
     } else if (/^## |^<!-- PULLFROG_DIVIDER/.test(line)) open = null
+    else if (open && itemOffset !== null && (LIST_ITEM.exec(line)?.[1].length ?? Infinity) < itemOffset) open = null
     else open?.push(line)
   }
   return findings.map((lines) => ({ path: null, line: null, body: lines.join("\n").trim() }))
