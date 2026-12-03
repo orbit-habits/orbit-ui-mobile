@@ -19,7 +19,7 @@ vi.mock('next/navigation', () => ({
 
 const APP_DIR = resolve(import.meta.dirname, '../../app/(app)')
 
-const DESTINATIONS_STILL_WITHOUT_A_BOUNDARY: readonly string[] = [SHELL_DESTINATION_PATHS.hoje, SHELL_DESTINATION_PATHS.calendario]
+const DESTINATIONS_STILL_WITHOUT_A_BOUNDARY: readonly string[] = [SHELL_DESTINATION_PATHS.hoje]
 
 function destinationPageDir(route: string): string | null {
   const routeDir = join(APP_DIR, route)
