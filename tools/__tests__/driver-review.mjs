@@ -5,6 +5,10 @@ import {
   JUDGE_PROMPT,
   judgePrompt,
   evaluateGateVerdict,
+  isOwnerArea,
+  recommendedChoice,
+  robotGateReview,
+  robotJudgeDecision,
   extractModelJson,
   formatOwnerQuestion,
   gateBlockingFindings,
@@ -153,7 +157,17 @@ const gateReviewCases = () => {
     recommendation: "Nao, keep every required check mandatory.",
     reason: "Weakening required status checks lets broken code land on main.",
   })
-  same(`${N}: evaluateGateVerdict preserves owner even when tests also failed`, evaluateGateVerdict(owner, { ok: false, summary: "failed", output: "err" }), owner)
+  const failed = { ok: false, summary: "failed", output: "err" }
+  same(`${N}: evaluateGateVerdict keeps an owner verdict of a technical area as a rework when tests failed`, evaluateGateVerdict(owner, failed, ["money"])?.verdict, "rework")
+  const money = { ...owner, area: "money" }
+  same(`${N}: evaluateGateVerdict keeps an owner verdict of an owner area even when tests also failed`, evaluateGateVerdict(money, failed, ["money"]), money)
+  same(`${N}: isOwnerArea reads the list of the config, and a config with no list makes every area his`, [isOwnerArea("money", ["money"]), isOwnerArea("merge-bar", ["money"]), isOwnerArea("Money", ["money"]), isOwnerArea("money", []), isOwnerArea("merge-bar", undefined)], [true, false, true, false, true])
+  same(`${N}: recommendedChoice reads Sim as sim and any other answer as nao`, ["Sim, loosen it.", "  sim", "Nao, keep it.", "Não.", "Simplify it", ""].map(recommendedChoice), ["sim", "sim", "nao", "nao", "nao", "nao"])
+  const decidedYes = robotGateReview({ ...owner, recommendation: "Sim, the change only adds a path." })
+  same(`${N}: robotGateReview turns Sim into a pass that says the robot decided`, [decidedYes.verdict, decidedYes.area, decidedYes.summary.startsWith("The robot decided merge-bar, a technical area that is not the owner's choice")], ["pass", "merge-bar", true])
+  const decidedNo = robotGateReview(owner)
+  same(`${N}: robotGateReview turns Nao into a rework with one finding that keeps the rule`, [decidedNo.verdict, decidedNo.findings.length, decidedNo.findings[0].startsWith("Keep the merge-bar rule intact. Nao, keep every required check mandatory.")], ["rework", 1, true])
+  same(`${N}: robotJudgeDecision decides with the recommendation of the judge`, robotJudgeDecision({ category: "safety", recommendation: "Nao, keep the check.", reason: "It weakens the bar." }), { disposition: "decided", answer: "Nao, keep the check.", source: "robot decision on the technical category safety, which is not the owner's choice: It weakens the bar.", nextStep: "Apply this decision and continue the ticket." })
 
   const rework = parseGateReview({ verdict: "rework", summary: "Mock missing in tick test.", findings: ["tools/drive.mjs:42: handle undefined status"] })
   same(`${N}: gateBlockingFindings prefixes BLOCKING: for fix orders`, gateBlockingFindings(rework), [{ path: null, line: null, body: "BLOCKING: tools/drive.mjs:42: handle undefined status" }])

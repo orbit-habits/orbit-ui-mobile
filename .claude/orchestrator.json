@@ -1,5 +1,6 @@
 {
   "launchTicket": 2220,
+  "ownerAreas": ["money", "product", "brand", "legal", "account"],
   "tickets": {
     "repository": "thomasluizon/orbit-tickets",
     "projectOwner": "thomasluizon",

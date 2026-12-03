@@ -58,7 +58,7 @@ const primaryRoot = (directory) => {
   return dirname(result.stdout.trim())
 }
 
-/** Reads only the keys the driver needs; every other key of the file is ignored. `launchTicket` is the number of the store-launch ticket, or null. */
+/** Reads only the keys the driver needs; every other key of the file is ignored. `launchTicket` is the number of the store-launch ticket, or null. `ownerAreas` lists the areas that are the owner's own choice (money, people or scope): the driver asks him only about these, and decides every other area itself. A file with no list reads null, and the driver then asks him about every area. */
 export const readDriveConfig = ({ directory = dirname(fileURLToPath(import.meta.url)) } = {}) => {
   const root = primaryRoot(directory)
   const path = resolve(root, ".claude", "orchestrator.json")
@@ -68,7 +68,7 @@ export const readDriveConfig = ({ directory = dirname(fileURLToPath(import.meta.
   } catch (error) {
     throw new Error(`.claude/orchestrator.json could not be read at ${path}: ${error.message}`)
   }
-  const { tickets, repos, launchTicket = null } = isRecord(config) ? config : {}
+  const { tickets, repos, launchTicket = null, ownerAreas } = isRecord(config) ? config : {}
   if (!isRecord(tickets)) throw new Error(".claude/orchestrator.json must declare a tickets object")
   if (!/^[^/\s]+\/[^/\s]+$/.test(requireText(tickets.repository, "tickets.repository"))) {
     throw new Error(".claude/orchestrator.json tickets.repository must be an owner/repository slug")
@@ -78,7 +78,8 @@ export const readDriveConfig = ({ directory = dirname(fileURLToPath(import.meta.
   if (!isRecord(tickets.statusOptions)) throw new Error(".claude/orchestrator.json tickets.statusOptions must be an object")
   for (const status of REQUIRED_STATUSES) requireText(tickets.statusOptions[status], `tickets.statusOptions.${status}`)
   if (launchTicket !== null && !(Number.isInteger(launchTicket) && launchTicket > 0)) throw new Error(".claude/orchestrator.json launchTicket must be a positive integer")
+  if (ownerAreas !== undefined && (!Array.isArray(ownerAreas) || !ownerAreas.every((area) => typeof area === "string" && area.trim() !== ""))) throw new Error(".claude/orchestrator.json ownerAreas must be a list of area names")
   if (!isRecord(repos)) throw new Error(".claude/orchestrator.json must declare a repos object")
   const resolved = Object.fromEntries(REPOSITORY_KEYS.map((key) => [key, resolve(root, requireText(repos[key], `repos.${key}`))]))
-  return { tickets, repos: resolved, launchTicket }
+  return { tickets, repos: resolved, launchTicket, ownerAreas: ownerAreas === undefined ? null : ownerAreas.map((area) => area.trim().toLowerCase()) }
 }

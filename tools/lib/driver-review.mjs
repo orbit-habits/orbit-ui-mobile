@@ -28,6 +28,7 @@ export const JUDGE_PROMPT = [
   "2. Is it 'simpler or more correct'? Choose the correct option, always, whatever it costs, and state the cost in one line.",
   "3. Is it an engineering call (naming, module structure, layer ownership, test strategy, allowed parity adapter, splitting work across pull requests under the size cap, or a plain driver `gate` lock that weakens no safety rule)? Decide it now.",
   "What survives is really the owner's: `product` (product scope or user-visible behavior where two choices are defensible), `money` (pricing, billing or spend), `brand` (copy direction, positioning, design-system rules or visual direction), `legal` (terms, privacy or legal identity), `account` (one of the steps in the list of step 0), or `safety` (loosening a safety rule).",
+  "The driver reads the owner's areas from its configuration. It decides each other category itself and follows your recommendation, so recommend what a careful engineer would choose.",
   "Reply with one JSON object only and no prose outside JSON:",
   "- When you answer or decide it: {\"disposition\":\"answered\"|\"decided\",\"answer\":\"<clear decision>\",\"source\":\"<exact path:line, note or https:// link>\",\"nextStep\":\"<exact instruction for the worker>\"}",
   "- When it is really the owner's: {\"disposition\":\"owner\",\"category\":\"product\"|\"money\"|\"brand\"|\"legal\"|\"account\"|\"safety\",\"question\":\"<clear question or step for the owner>\",\"recommendation\":\"<your recommended choice>\",\"reason\":\"<why this belongs to the owner and why you recommend this choice>\",\"step\":false}",
@@ -64,6 +65,7 @@ export const GATE_REVIEW_PROMPT = [
   "- `data-deletion`: database, user-data, branch, worktree or project deletion guards.",
   "- `owner-only-list`: removing product, money, brand, legal, account or safety-loosening items from the owner-only list.",
   "Then check correctness, edge cases, rule compliance and whether every driver test passed.",
+  "The driver reads the owner's areas from its configuration. For an area that is not his, the driver follows your recommendation itself: it seals the pull request on a recommendation that starts with Sim, and it orders a fix on any other. Start the recommendation with Sim or Nao.",
   "Reply with one JSON object only and no prose outside JSON:",
   "- Loosens a safety rule: {\"verdict\":\"owner\",\"area\":\"merge-bar\"|\"gate\"|\"money\"|\"publishing\"|\"data-deletion\"|\"owner-only-list\",\"summary\":\"<what the PR changes and which safety rule gets weaker>\",\"recommendation\":\"<Sim or Nao with what to do>\",\"reason\":\"<why this weakens the rule and why you recommend that choice>\"}",
   "- Tests failed or blocking code defects exist (with no weakened safety rule): {\"verdict\":\"rework\",\"summary\":\"<one-line cause>\",\"findings\":[\"<path:line: defect and exact fix>\"]}",
@@ -331,12 +333,12 @@ export const parseGateReview = (raw) => {
 
 /**
  * Combines the model's `gate` review verdict with the deterministic driver test result.
- * A failed driver test run never passes: `owner` stays `owner` (safety loosening always goes to the owner),
- * and `pass` is overridden to `rework` with the failed test output.
+ * A failed driver test run never passes: `owner` of an owner area (`ownerAreas` of the config) stays `owner`,
+ * and every other verdict, `owner` of a technical area included, is overridden to `rework` with the failed test output.
  */
-export const evaluateGateVerdict = (parsed, testResult) => {
+export const evaluateGateVerdict = (parsed, testResult, ownerAreas) => {
   if (parsed === null) return null
-  if (parsed.verdict === "owner") return parsed
+  if (parsed.verdict === "owner" && isOwnerArea(parsed.area, ownerAreas)) return parsed
   if (testResult && testResult.ok === false) {
     const testFinding = `Driver tests failed: ${trimText(testResult.summary || testResult.output).slice(0, 1200)}`
     const findings = parsed.verdict === "rework"
@@ -346,6 +348,37 @@ export const evaluateGateVerdict = (parsed, testResult) => {
   }
   return parsed
 }
+
+/** True when `area` is one of the owner's own choices, as the config lists them (`ownerAreas`). A config with no list makes every area his, so a stale file never drops a question. */
+export const isOwnerArea = (area, ownerAreas) => !Array.isArray(ownerAreas) || ownerAreas.includes(String(area ?? "").trim().toLowerCase())
+
+/** The choice that a recommendation makes: `sim` when it starts with Sim, else `nao`, the side that keeps the rule. */
+export const recommendedChoice = (recommendation) => (/^\s*sim\b/i.test(String(recommendation ?? "")) ? "sim" : "nao")
+
+/**
+ * The review that the driver writes itself for an `owner` verdict on a technical area. It follows the recommendation of the
+ * reviewer: Sim acts like a `pass`, any other answer acts like a `rework` that keeps the rule. The summary says that the robot decided.
+ */
+export const robotGateReview = (review) => {
+  const decided = `The robot decided ${review.area}, a technical area that is not the owner's choice, from the recommendation of the independent review`
+  if (recommendedChoice(review.recommendation) === "sim") {
+    return { verdict: "pass", area: review.area, summary: `${decided} (${singleLine(review.recommendation)}). Change: ${singleLine(review.summary)} Reason: ${singleLine(review.reason)}` }
+  }
+  return {
+    verdict: "rework",
+    area: review.area,
+    summary: `${decided} (${singleLine(review.recommendation)}). Change: ${singleLine(review.summary)}`,
+    findings: [`Keep the ${review.area} rule intact. ${singleLine(review.recommendation)} Reason: ${singleLine(review.reason)}`],
+  }
+}
+
+/** The decision that the driver writes itself for an `owner` judge verdict of a technical category: it follows the recommendation of the judge. */
+export const robotJudgeDecision = (verdict) => ({
+  disposition: "decided",
+  answer: verdict.recommendation,
+  source: `robot decision on the technical category ${verdict.category}, which is not the owner's choice: ${singleLine(verdict.reason)}`,
+  nextStep: "Apply this decision and continue the ticket.",
+})
 
 /** Formats the body of an `<!-- orbit-drive:gate-review -->` comment (without the marker line). */
 export const gateReviewComment = ({ head, review }) => {
