@@ -50,7 +50,7 @@ import { useOnboardingCompletionQueue } from '@/hooks/use-onboarding-completion-
 import { useOnboardingProPending } from '@/hooks/use-onboarding-pro-pending'
 import { useOnboardingFlush } from '@/hooks/use-onboarding-flush'
 import { useRetainedOnboardingGuard, useRetainedOnboardingSession } from '@/hooks/use-retained-onboarding-guard'
-import { useAccountScopedState } from '@/hooks/use-session-reset'
+import { useAccountScopedState, useResetOnAccountChange } from '@/hooks/use-session-reset'
 import {
   useOnboardingDraftHydrated,
   useOnboardingHasPendingAnswers,
@@ -158,6 +158,7 @@ function SyncComposerDate({ onChange }: Readonly<{ onChange: (date: string | und
 
 function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>) {
   const router = useRouter()
+  useResetOnAccountChange(() => router.refresh())
   const pathname = usePathname()
   const showComposer = resolveShellChrome(pathname).composer
   const t = useTranslations()

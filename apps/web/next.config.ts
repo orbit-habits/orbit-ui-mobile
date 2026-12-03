@@ -54,6 +54,8 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_VAPID_PUBLIC_KEY: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || 'BCotrosa_VZSere_khAKbxMVRj-NZIuHs4lK4sep1Fv5N6fx8z-99q9-pDPeEs0GwKiwOwf44SiI4NN5XX-htow',
   },
   experimental: {
+    // WHY: A visited destination stays in the client router cache for the stale time of the query cache, so a revisit commits at once.
+    staleTimes: { dynamic: 300 },
     serverActions: {
       bodySizeLimit: '10mb',
     },
