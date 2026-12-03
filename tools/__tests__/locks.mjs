@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { join, posix } from "node:path"
 
-import { balancedSlice, importGraph, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf, lockedPathsOf, parseJsonc, withoutComments } from "../lib/locks.mjs"
+import { balancedSlice, featureKeysOf, flagKeysOf, flagLockedPaths, flagReferencesOf, importGraph, isFlagSource, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf, lockedPathsOf, parseJsonc, withoutComments } from "../lib/locks.mjs"
 import { REPO_ROOT, T, same } from "./_harness.mjs"
 
 const N = "lib/locks.mjs"
@@ -139,7 +139,31 @@ const realTreeCases = async () => {
   same(`${N}: an unreadable process.execPath start site is flagged`, uncoveredExecPaths(["tools/drive.mjs"], () => "run(process.execPath, [dynamicScript])").uncovered, ["tools/drive.mjs:[dynamicScript]"])
 }
 
+const flagCases = () => {
+  const union = (...keys) => `export type FeatureKey =\n${keys.map((key) => `  | '${key}'`).join("\n")}\n\nconst other = 1\n`
+  const cs = 'public static class FeatureFlagKeys\n{\n    public const string OrbitGuidedFlows = "orbit_guided_flows";\n}\n'
+  const keys = flagKeysOf({ unions: [union("analytics", "sub_habits")], classes: [cs] })
+  same(`${N}: the keys come from the union and FeatureFlagKeys.cs`, keys, { values: ["analytics", "orbit_guided_flows", "sub_habits"], names: ["OrbitGuidedFlows"] })
+  same(`${N}: the union keys are read in order and a text with no union gives null`, [featureKeysOf(union("b", "a")), featureKeysOf("const x = 1")], [["a", "b"], null])
+  const locked = (path, base, head) => flagLockedPaths([{ path, base, head }], keys)
+  const view = "export const View = () => {\n  return null\n}\n"
+  same(`${N}: a diff that adds useFlag('orbit_guided_flows') needs flag:approved`, locked("apps/web/a.tsx", view, `${view}const guided = useFlag('orbit_guided_flows')\n`), ["apps/web/a.tsx"])
+  same(`${N}: a diff that adds analytics.captureHabitLogged() passes`, locked("apps/web/a.tsx", view, `${view}analytics.captureHabitLogged()\n`), [])
+  const refs = (text) => Object.fromEntries([...flagReferencesOf(text, keys)].sort())
+  same(`${N}: each reference form counts`, refs('features.analytics; features?.sub_habits; features["analytics"]; const { analytics, sub_habits: s } = config.features; FeatureFlagKeys.OrbitGuidedFlows; isFeatureEnabled(c, k); resolveFlag(c, k)'), { "call isFeatureEnabled": 1, "call resolveFlag": 1, "literal analytics": 1, "member OrbitGuidedFlows": 1, "pattern analytics": 1, "pattern sub_habits": 1, "property analytics": 1, "property sub_habits": 1 })
+  same(`${N}: a key in a comment or in a pattern of another source is no reference`, refs("// useFlag('analytics')\nconst { analytics } = tracker\nanalytics.track()"), {})
+  same(`${N}: a moved reference and a removed reference pass`, [locked("apps/web/a.tsx", "useFlag('analytics')\nx()", "x()\nuseFlag('analytics')"), locked("apps/web/a.tsx", "useFlag('analytics')", "")], [[], []])
+  same(`${N}: a C# member reference counts in the api`, locked("src/Orbit.Api/A.cs", "class A {}", "class A { bool b = FeatureFlagKeys.OrbitGuidedFlows != null; }"), ["src/Orbit.Api/A.cs"])
+  same(`${N}: a test file is no flag source`, ["apps/web/__tests__/a.test.tsx", "apps/web/a.spec.ts", "tests/Orbit.Application.Tests/A.cs", "packages/shared/src/utils/config.type-test.ts", "apps/web/e2e/a.ts", "apps/web/a.tsx", "src/Orbit.Api/A.cs", "apps/web/a.json"].map(isFlagSource), [false, false, false, false, false, true, true, false])
+  same(`${N}: a new reference in a test file passes`, locked("apps/web/__tests__/a.test.tsx", "", "useFlag('orbit_guided_flows')"), [])
+  const config = "packages/shared/src/types/config.ts"
+  same(`${N}: a new FeatureKey key needs flag:approved and another edit of the config does not`, [locked(config, union("a"), union("a", "b")), locked(config, union("a"), `${union("a")}const more = 2\n`)], [[config], []])
+  same(`${N}: any edit of FeatureFlagKeys.cs needs flag:approved`, locked("src/Orbit.Application/Common/FeatureFlagKeys.cs", cs, cs.replace("}\n", "    public const string X = \"x\";\n}\n")), ["src/Orbit.Application/Common/FeatureFlagKeys.cs"])
+  same(`${N}: the flag set locks flag:approved`, lockedPathsOf(["apps/web/a.tsx", "apps/web/b.tsx"], { flag: ["apps/web/a.tsx"] }), { "flag:approved": ["apps/web/a.tsx"] })
+}
+
 export const cases = async () => {
+  flagCases()
   same(`${N}: the lock reads a package.json and a tsconfig*.json of any directory and no other JSON file`, ["package.json", "apps/web/tsconfig.json", "apps/mobile/tsconfig.base.json", "apps/web/tsconfig.json.bak", "apps/web/package-lock.json", "apps/web/my-package.json"].map(isLockedJsonName), [true, true, true, false, false, false])
   pathCases()
   jsonCases()
