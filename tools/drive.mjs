@@ -19,7 +19,7 @@ import { readDriveConfig, workerEnvironment } from "./lib/config.mjs"
 import { ownerStepProblems, readOwnerSteps } from "./lib/owner-steps.mjs"
 import { detailOf, errorClassOf, healthRecord, rateLimitResetOf, readHealth, writeHealth } from "./lib/driver-health.mjs"
 import { changesDriver, collectCrash, crashesOfSwitch, endRun, endedWithSwitch, lastLine, markSwitch, readPin, rolledBackFrom, startedAfterSwitch, startRun, writePin } from "./lib/driver-pin.mjs"
-import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, LOCK_JUDGE_ATTEMPTS, LOCK_JUDGE_TIMEOUT_MS, LOCK_REVIEW_KIND, evaluateGateVerdict, formatOwnerQuestion, gateBlockingFindings, gateReviewArguments, gateReviewComment, gateReviewInput, judgeArguments, judgeDecisionLine, judgeDecisionNote, judgeInput, lockBlockingFindings, lockJudgeArguments, lockJudgeInput, lockOwnerVerdict, lockReviewComment, parseGateReview, parseJudgeVerdict, parseLockVerdict, parseOwnerQuestion } from "./lib/driver-review.mjs"
+import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, LOCK_JUDGE_ATTEMPTS, LOCK_JUDGE_TIMEOUT_MS, LOCK_REVIEW_KIND, evaluateGateVerdict, formatOwnerQuestion, gateBlockingFindings, gateReviewArguments, gateReviewComment, gateReviewInput, isOwnerArea, judgeArguments, judgeDecisionLine, judgeDecisionNote, judgeInput, lockBlockingFindings, lockJudgeArguments, lockJudgeInput, lockOwnerVerdict, lockReviewComment, parseGateReview, parseJudgeVerdict, parseLockVerdict, parseOwnerQuestion, robotGateReview, robotJudgeDecision } from "./lib/driver-review.mjs"
 import { escapeRegex } from "./lib/escape-regex.mjs"
 import { readGate } from "./lib/gate-commands.mjs"
 import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUMENTS, findRepositories, hiddenChangesOf, installDependencies, parseWorktreeList } from "./lib/git-worktrees.mjs"
@@ -941,7 +941,9 @@ const judgeAndSettleReport = async (env, mem, { ticket, pull = null, repoKey = t
       step: false,
     }
   }
-  // Only an `account` item is a step for the owner. A product, money, brand, legal or safety item is a choice that is his, and it always reaches him.
+  // Only a category that the config lists as the owner's (`ownerAreas`) reaches him. The driver decides every other one, `safety` included, with the recommendation of the judge.
+  if (verdict.disposition === "owner" && !isOwnerArea(verdict.category, env.config.ownerAreas)) verdict = robotJudgeDecision(verdict)
+  // Only an `account` item is a step for the owner. A product, money, brand or legal item is a choice that is his, and it always reaches him.
   if (verdict.disposition === "owner" && verdict.category === "account") {
     const outside = typeof env.ownerStepProblems === "function" ? await env.ownerStepProblems(`${verdict.question}\n${verdict.recommendation}`) : []
     if (outside.length > 0) {
@@ -2398,7 +2400,8 @@ export const runBudgets = async (env, { out }) => {
 /**
  * Runs the independent AI review pass for a pull request that changes `gate` paths. A passing review seals the pull request with
  * the `gate` label; a rework review posts its findings so the driver orders a fix worker; a review that finds a loosened safety
- * rule sends a full-context decision with a recommendation and its reason to the owner in Ecliptic.
+ * rule of an owner area (`ownerAreas` of the config) sends a full-context decision with a recommendation and its reason to the owner in Ecliptic.
+ * A loosened rule of any other area is a technical choice: the driver follows the recommendation itself, Sim as a pass and any other answer as a rework.
  */
 const runGateReview = async (env, mem, ctx, pull, { lockedPaths }) => {
   const { repoKey, ticketMap } = ctx
@@ -2419,6 +2422,11 @@ const runGateReview = async (env, mem, ctx, pull, { lockedPaths }) => {
     return
   }
   mem.gateRetryUntil.delete(retryKey)
+  if (review.verdict === "owner" && !isOwnerArea(review.area, env.config.ownerAreas)) {
+    const decided = robotGateReview(review)
+    log(env, item, "gate-review robot", `${review.area}: ${decided.verdict} on the recommendation "${oneLine(review.recommendation)}"`)
+    review = decided
+  }
   const stamp = new Date(env.now()).toISOString()
   const owner = env.config.tickets.repository.split("/")[0]
   const reviewBody = marked("gate-review", gateReviewComment({ head: pull.headSha, review }))
@@ -4769,7 +4777,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
         maxBuffer: 16 * 1024 * 1024,
       })
       if (reviewRun.error || reviewRun.status !== 0) throw new Error(`gate-review claude exited ${reviewRun.status ?? reviewRun.error?.message ?? "none"}: ${(reviewRun.stderr || reviewRun.stdout || "").trim().slice(0, 400)}`)
-      return evaluateGateVerdict(parseGateReview(reviewRun.stdout), testResult)
+      return evaluateGateVerdict(parseGateReview(reviewRun.stdout), testResult, config.ownerAreas)
     },
     keychain: async (service) => { const result = await runBounded("security", ["find-generic-password", "-s", service, "-w"], { timeoutMs: 15 * 1000 }); return result.status === 0 && result.stdout.trim() !== "" ? result.stdout.trim() : null },
     fetchJson: async (url, { headers }) => { const response = await fetch(url, { headers }); if (!response.ok) throw new Error(`${url} returned ${response.status}`); return { body: await response.json(), link: response.headers.get("link") } },

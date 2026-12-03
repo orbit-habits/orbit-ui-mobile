@@ -177,13 +177,16 @@ const configCases = () => {
     writeFileSync(join(path, ".claude", "orchestrator.json"), json(config))
     return path
   }
-  const minimal = { tickets: base.tickets, repos: base.repos, relay: "ignored", anythingElse: { nested: true } }
+  const minimal = { tickets: base.tickets, repos: base.repos, ownerAreas: ["Money", " product "], relay: "ignored", anythingElse: { nested: true } }
   const primary = stageConfig("primary", minimal)
   const read = readDriveConfig({ directory: primary })
   same("lib/config.mjs: the ticket keys come from the file", read.tickets.repository, TICKET_REPOSITORY)
   same("lib/config.mjs: each repository resolves from the primary root", read.repos, { ui: join(primary, base.repos.ui), api: join(primary, base.repos.api), landing: join(primary, base.repos.landing) })
   T("lib/config.mjs: every other key of the file is ignored", !("relay" in read) && !("anythingElse" in read))
   same("lib/config.mjs: a file with no launchTicket reads null", read.launchTicket, null)
+  same("lib/config.mjs: the owner areas of the file are read in lower case", read.ownerAreas, ["money", "product"])
+  same("lib/config.mjs: a file with no owner area list reads null", readDriveConfig({ directory: stageConfig("no-areas", { tickets: base.tickets, repos: base.repos }) }).ownerAreas, null)
+  same("lib/config.mjs: the shipped file lists money as an owner area and no technical area", [base.ownerAreas.includes("money"), base.ownerAreas.includes("safety"), base.ownerAreas.includes("merge-bar")], [true, false, false])
   same("lib/config.mjs: the launchTicket of the file is read as a number", readDriveConfig({ directory: stageConfig("launch", { ...minimal, launchTicket: 2220 }) }).launchTicket, 2220)
   same("lib/config.mjs: the shipped file names the store-launch ticket", Number.isInteger(base.launchTicket) && base.launchTicket > 0, true)
   const worktree = join(root, "drive-config", "linked")
@@ -196,7 +199,7 @@ const configCases = () => {
 const configRefusals = async () => {
   const base = realOrchestratorConfig()
   const refuse = async (label, change) => {
-    const config = structuredClone({ tickets: base.tickets, repos: base.repos })
+    const config = structuredClone({ tickets: base.tickets, repos: base.repos, ownerAreas: base.ownerAreas })
     change(config)
     const path = join(root, "drive-config", label)
     mkdirSync(join(path, ".claude"), { recursive: true })
@@ -208,6 +211,8 @@ const configRefusals = async () => {
   T("lib/config.mjs: a missing Done option is refused", /statusOptions\.Done/.test(await refuse("done", (config) => { delete config.tickets.statusOptions.Done })))
   T("lib/config.mjs: a project number that is not an integer is refused", /projectNumber/.test(await refuse("number", (config) => { config.tickets.projectNumber = "2" })))
   T("lib/config.mjs: a missing repository path is refused", /repos\.landing/.test(await refuse("repo", (config) => { delete config.repos.landing })))
+  T("lib/config.mjs: an owner area list that is not a list is refused", /ownerAreas/.test(await refuse("owner-areas", (config) => { config.ownerAreas = "money" })))
+  T("lib/config.mjs: an owner area list that holds a non-name is refused", /ownerAreas/.test(await refuse("owner-areas-name", (config) => { config.ownerAreas = ["money", 3] })))
   T("lib/config.mjs: a launchTicket that is not a positive integer is refused", /launchTicket/.test(await refuse("launch-ticket", (config) => { config.launchTicket = "2220" })))
 }
 
