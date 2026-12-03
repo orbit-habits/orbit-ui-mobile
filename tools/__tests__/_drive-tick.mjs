@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { OWNER_ITEM, accountFrom, accountOfHome, allowOverLimit, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, pushOutputs, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
+import { OWNER_ITEM, accountFrom, accountOfHome, allowOverLimit, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { bodyFindings, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
@@ -57,7 +57,7 @@ const partComment = (number, total, extra = "") => comment(null, `## Part ${numb
 let scenarios = 0
 
 /** A driver environment whose every seam is a recorder. `routes` answer `gh` calls by text; `git` answers by its first words. */
-const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], judgeReport = null, judgeLock = null, ownerStepProblems = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." } } = {}) => {
+const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], workerRuns = null, judgeReport = null, judgeLock = null, ownerStepProblems = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." } } = {}) => {
   const calls = []
   const messages = []
   let elapsed = 0
@@ -141,6 +141,8 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
     readRecord: async () => structuredClone(hq.lines),
     writeQuestionsResult: async (entry) => { hq.runs.push(structuredClone(entry)) },
     findRepositories: (path) => [path],
+    // The push and the `gh pr create` of the driver: exit 0, and a pull request URL for `gh`, unless the scene answers otherwise.
+    workerRun: async (cwd, file, args) => { calls.push(["workerRun", file, ...args]); return workerRuns?.(file, args) ?? { status: 0, stderr: "", stdout: file === "gh" ? "https://github.com/thomasluizon/orbit-ui-mobile/pull/40\n" : "" } },
     redCheck: async () => ({ status: 2, stdout: "", stderr: "no red check in this scenario" }),
     dependencies: async (source, target) => { calls.push(["dependencies", source, target]); return dependencies },
     keychain: async () => null,
@@ -165,13 +167,6 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
   return { env, mem, calls, messages, launched, hq, probed, authRunners, watched, run: async () => { const result = await tick(env, mem); await Promise.all(mem.running.values()); if (process.env.DEBUG_DRIVE_TICK) console.error(messages.splice(0).join("\n")); return result } }
 }
 
-const BASH = JSON.parse(readFileSync(new URL("../__fixtures__/drive-worker.json", import.meta.url), "utf8")).bashToolRecords
-
-/** The stream-json lines of one Bash tool call, in the recorded shape: a tool_use in an assistant record, its tool_result in a user record. */
-const bashRun = (command, output, id = "toolu_1") => [
-  JSON.stringify({ type: BASH.toolUse.recordType, message: { content: [{ type: BASH.toolUse.block.type, id, name: BASH.toolUse.block.name, input: { [BASH.toolUse.block.inputKeys[0]]: command } }] } }),
-  JSON.stringify({ type: BASH.toolResult.recordType, message: { content: [{ type: BASH.toolResult.block.type, tool_use_id: id, content: output, is_error: false }] } }),
-].join("\n") + "\n"
 const FORBIDDEN_OUTPUT = "remote: Permission to thomasluizon/orbit-ui-mobile.git denied to x.\nfatal: unable to access: The requested URL returned error: 403"
 const resultLine = (text) => `${JSON.stringify({ type: "result", result: text })}\n`
 const clean = { exitCode: 0, killed: null, sessionId: "s1", utilization: null, resetsAt: null, result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null } }
@@ -840,15 +835,62 @@ const workerCases = async () => {
   await decision.run()
   await decision.run()
   same("drive: NEEDS_DECISION gives needs:owner and one needs-owner comment", [only(decision.calls, "editLabels")[0]?.[3], commentsOf(decision.calls, 7).filter((text) => text.includes("needs-owner")).length], [{ add: [OWNER_LABEL] }, 1])
-  const forbidden = scenario({ tickets: [ticket(7)], gitRoutes: [heads(HEAD, NEXT_HEAD), ["ls-remote", ""]] })
-  forbidden.env.worker.launch = (options) => { writeFileSync(options.logFile, bashRun("git push -u origin chore/ticket-7", FORBIDDEN_OUTPUT)); return Promise.resolve({ ...clean, exitCode: 1, sessionId: "s" }) }
+  const forbiddenTickets = [ticket(7)]
+  const forbidden = scenario({ tickets: forbiddenTickets, gitRoutes: unpushed(), workerRuns: refusedPush })
+  keepWrites(forbidden, forbiddenTickets)
   await forbidden.run()
   await forbidden.run()
-  same("drive: a push that fails with HTTP 403 gives needs:owner and a notification", [only(forbidden.calls, "editLabels").length, only(forbidden.calls, "notify").length], [1, 1])
+  await forbidden.run()
+  same("drive: a push of the driver that fails with HTTP 403 gives needs:owner and a notification, and the branch waits for the owner", [only(forbidden.calls, "editLabels").length, only(forbidden.calls, "notify").length, only(forbidden.calls, "workerRun").length, queuedPushes(forbidden).length], [1, 1, 1, 1])
   const recorded = scenario({ tickets: [ticket(7)], gitRoutes: [["log --format=%H", `${NEXT_HEAD}\n${"d".repeat(40)}\n`]], routes: [["--head chore/ticket-7", "31\n"]] })
   await recorded.run()
   await recorded.run()
   same("drive: one record comment for each pushed commit, oldest first", commentsOf(recorded.calls, 31).map((text) => text.split("\n")[1]), [`worker s1 -> ${"d".repeat(40)}`, `worker s1 -> ${NEXT_HEAD}`])
+}
+
+const unpushed = (...routes) => [...routes, heads(HEAD, NEXT_HEAD), ["ls-remote", ""], ["log --format=%H", `${NEXT_HEAD}\n`]]
+const refusedPush = () => ({ status: 128, stdout: "", stderr: FORBIDDEN_OUTPUT })
+const queuedPushes = (scene) => JSON.parse(readFileSync(join(scene.env.stateDir, "pushes.json"), "utf8"))
+
+/** The push step: a worker leaves commits unpushed, and the driver pushes them once and opens the missing pull request. */
+const pushCases = async () => {
+  const gitDir = join(root, "drive-push-git-dir")
+  mkdirSync(gitDir, { recursive: true })
+  writeFileSync(join(gitDir, "orbit-pull.md"), "Build the thing\n\nLabels: bug, no-such-label, GATE, parked, flag:approved, needs:owner, design-system\n\nTracks thomasluizon/orbit-tickets#7\n\nRemaining: none\n")
+  const pullText = ["--absolute-git-dir", gitDir]
+  // The repository holds each protected label, so only the lock can drop it.
+  const labels = ["label list", JSON.stringify(["Bug", "gate", "parked", "flag:approved", "needs:owner", "design-system"].map((name) => ({ name })))]
+  const pushesOf = (scene) => only(scene.calls, "workerRun").filter((entry) => entry[1] === "git").map((entry) => entry.slice(2).join(" "))
+  const createsOf = (scene) => only(scene.calls, "workerRun").filter((entry) => entry[1] === "gh").map((entry) => entry.slice(2))
+
+  const bodies = []
+  const build = scenario({ tickets: [ticket(7)], routes: [labels], gitRoutes: unpushed(pullText), workerRuns: (file, args) => { if (file === "gh") bodies.push(readFileSync(args[args.indexOf("--body-file") + 1], "utf8")) } })
+  await build.run()
+  await build.run()
+  same("drive: a reaped worker with an unpushed head gives one push", pushesOf(build), ["push origin chore/ticket-7"])
+  same("drive: with orbit-pull.md and no open pull request it gives one gh pr create with that title, without the unknown label", createsOf(build).map((args) => [args.slice(0, 8), args.slice(10)]), [[["pr", "create", "--base", "main", "--head", "chore/ticket-7", "--title", "Build the thing"], ["--label", "Bug"]]])
+  same("drive: the body of the new pull request is the text after the title, less the Labels line", bodies, ["Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none\n"])
+  same("drive: the push of the driver writes the record comments on the new pull request and empties the queue", [commentsOf(build.calls, 40).map((body) => body.split("\n")[1]), queuedPushes(build)], [[`worker s1 -> ${NEXT_HEAD}`], []])
+  same("drive: an unknown label is logged once", build.messages.filter((line) => line.includes("label-unknown")).length, 1)
+  same("drive: each protected label of orbit-pull.md is dropped and logged once", build.messages.filter((line) => line.includes("label-protected")).map((line) => line.split("\"")[1]), ["GATE", "parked", "flag:approved", "needs:owner", "design-system"])
+
+  const limit = { exitCode: 1, result: { usageLimitReached: true, authenticationFailed: false, error: "You've hit your limit. Resets 4am (America/Sao_Paulo)", needsDecision: null } }
+  const limited = scenario({ tickets: [ticket(7)], limit, gitRoutes: unpushed(), workerRuns: () => ({ status: 1, stdout: "", stderr: "fatal: unable to reach the remote" }) })
+  await limited.run()
+  await limited.run()
+  same("drive: a worker that ends on the usage limit with unpushed commits gets its entry queued, and a failed push keeps it", [queuedPushes(limited).map((entry) => [entry.repoKey, entry.branch, entry.ticketNumber, entry.partNumber, entry.prNumber, entry.head]), createsOf(limited).length], [[["ui", "chore/ticket-7", 7, null, null, NEXT_HEAD]], 0])
+  const restarted = scenario({ tickets: [ticket(7)], stateDirectory: limited.env.stateDir, routes: [labels], gitRoutes: [pullText, ["ls-remote", ""]] })
+  await restarted.run()
+  await restarted.run()
+  same("drive: a restart between the reap and the push keeps the entry, and the driver pushes it once", [pushesOf(restarted).length, createsOf(restarted).length, queuedPushes(restarted)], [1, 1, []])
+
+  const stateDirectory = join(root, "drive-push-order")
+  mkdirSync(stateDirectory, { recursive: true })
+  const entry = (branch, prNumber, finishedAt) => ({ repoKey: "ui", branch, ticketNumber: 7, partNumber: null, prNumber, head: NEXT_HEAD, finishedAt: iso(finishedAt), worktree: "/r/w", sessionId: null, shas: [] })
+  writeFileSync(join(stateDirectory, "pushes.json"), JSON.stringify([entry("new-late", null, -MINUTE), entry("new-early", null, -3 * MINUTE), entry("fix", 30, 0), entry("landed", 31, 0)]))
+  const ordered = scenario({ stateDirectory, gitRoutes: [["refs/heads/landed", `${NEXT_HEAD}\trefs/heads/landed\n`], ["ls-remote", ""]] })
+  await ordered.run()
+  same("drive: fix branches push first, then new branches by finish time, and a branch that the remote holds at the same head gets no push", [pushesOf(ordered), createsOf(ordered).length, queuedPushes(ordered)], [["push origin fix", "push origin new-early", "push origin new-late"], 0, []])
 }
 
 const pullfrogRun = (databaseId, createdOffset, updatedOffset, status = "completed") => ({ databaseId, displayTitle: `Respond to mention on #7 [run${databaseId}]`, status, conclusion: status === "completed" ? "success" : null, createdAt: iso(createdOffset), updatedAt: iso(updatedOffset) })
@@ -2650,36 +2692,18 @@ const laneAndReviewPassCases = async () => {
   same("drive: a pull request with no ticket and its parked comment gets no second comment and no notification", [commentsOf(parked.calls, 30).length, only(parked.calls, "notify").length], [0, 0])
 
   const landed = scenario({ tickets: [ticket(7)], gitRoutes: [heads(HEAD, NEXT_HEAD), ["ls-remote", `${NEXT_HEAD}\trefs/heads/chore/ticket-7\n`], ["log --format=%H", `${NEXT_HEAD}\n`]], routes: [["--head chore/ticket-7", "31\n"]] })
-  landed.env.worker.launch = (options) => { writeFileSync(options.logFile, bashRun("git push -u origin chore/ticket-7", FORBIDDEN_OUTPUT)); return Promise.resolve(clean) }
   await landed.run()
   await landed.run()
-  same("drive: a worker whose git push printed the 403 text but whose commits are on the remote is not a failed push and gets its commit records", [only(landed.calls, "editLabels").length, only(landed.calls, "notify").length, commentsOf(landed.calls, 31).map((text) => text.split("\n")[1])], [0, 0, [`worker s1 -> ${NEXT_HEAD}`]])
+  same("drive: a worker that pushed its own commits gets no push of the driver and keeps its commit records", [only(landed.calls, "workerRun").length, commentsOf(landed.calls, 31).map((text) => text.split("\n")[1])], [0, [`worker s1 -> ${NEXT_HEAD}`]])
 }
 
-const FAILED_PUSH_LOG = bashRun("git push -u origin chore/ticket-7", FORBIDDEN_OUTPUT)
-
-const logOnlyCases = async () => {
-  const readsText = bashRun("cat tools/drive.mjs", `const FORBIDDEN_PUSH = /The requested URL returned error: 403/`, "toolu_read")
-  const unpushed = [heads(HEAD, NEXT_HEAD), ["ls-remote", ""]]
-  const read = scenario({ tickets: [ticket(7)], gitRoutes: unpushed })
-  read.env.worker.launch = (options) => { writeFileSync(options.logFile, readsText); return Promise.resolve(clean) }
-  await read.run()
-  await read.run()
-  same("drive: a worker that read the 403 text in a file is not a failed push, even with commits that the remote lacks", [only(read.calls, "editLabels").length, only(read.calls, "notify").length], [0, 0])
-
-  const noCommit = scenario({ tickets: [ticket(7)], gitRoutes: [["ls-remote", ""]] })
-  noCommit.env.worker.launch = (options) => { writeFileSync(options.logFile, FAILED_PUSH_LOG); return Promise.resolve({ ...clean, exitCode: 1 }) }
-  await noCommit.run()
-  await noCommit.run()
-  same("drive: a worker with no commit since its launch has nothing to push, so its 403 text is not a failed push", [only(noCommit.calls, "editLabels").length, only(noCommit.calls, "notify").length], [0, 0])
-
-  const findLog = `${readsText}${resultLine("Area: tools\n\nsrc/a.mjs:3 | class | fix")}`
+const findCases = async () => {
+  const findLog = resultLine("Area: tools\n\nthe push printed: The requested URL returned error: 403")
   const find = scenario({ tickets: [ticket(7, { comments: [partComment(1, 1, "Kind: find")] })], gitRoutes: [["ls-remote", ""]] })
   find.env.worker.launch = (options) => { writeFileSync(options.logFile, findLog); return Promise.resolve(clean) }
   await find.run()
   await find.run()
   same("drive: a find order whose slice holds the 403 text posts its findings comment and gets no needs:owner", [only(find.calls, "editLabels").length, commentsOf(find.calls, 7).filter((text) => text.startsWith(marked("findings", "Findings, part 1"))).length], [0, 1])
-  same("drive: the push outputs of a log are those of its git push commands only", pushOutputs(`${readsText}${FAILED_PUSH_LOG}`), [FORBIDDEN_OUTPUT])
 }
 
 const runningWorkCases = async () => {
@@ -3150,8 +3174,8 @@ const paceStampCases = async () => {
 
 const reapOutcomeCases = async () => {
   const stopped = { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null }
-  const outcome = async (label, { tickets = [ticket(7)], result = {}, log = null, gitRoutes = [] }, expected) => {
-    const scene = scenario({ tickets, gitRoutes })
+  const outcome = async (label, { tickets = [ticket(7)], result = {}, log = null, gitRoutes = [], workerRuns = null }, expected) => {
+    const scene = scenario({ tickets, gitRoutes, workerRuns })
     keepWrites(scene, tickets)
     scene.env.worker.launch = (options) => {
       scene.launched.push(options)
@@ -3164,7 +3188,7 @@ const reapOutcomeCases = async () => {
     return scene
   }
   await outcome("a worker that ends with NEEDS_DECISION is not launched again by the tick that reaps it", { result: { result: { ...stopped, needsDecision: "Raise the price?" } } }, [1, 1, 1])
-  await outcome("a worker whose push failed with HTTP 403 is not launched again by the tick that reaps it", { result: { exitCode: 1 }, log: FAILED_PUSH_LOG, gitRoutes: [heads(HEAD, NEXT_HEAD), ["ls-remote", ""]] }, [1, 1, 1])
+  await outcome("a worker whose push failed with HTTP 403 is not launched again by the tick that reaps it", { result: { exitCode: 1 }, gitRoutes: unpushed(), workerRuns: refusedPush }, [1, 1, 1])
   const findTickets = [ticket(7, { comments: [partComment(1, 1, "Kind: find")] })]
   const finder = await outcome("a find worker whose findings the reap posts is not launched again by the tick that reaps it", { tickets: findTickets, log: resultLine("Area: tools\n\nsrc/a.mjs:3 | class | fix") }, [1, 0, 0])
   same("drive: the reap of a find worker posts one findings comment", commentsOf(finder.calls, 7).filter((text) => text.startsWith(marked("findings", "Findings, part 1"))).length, 1)
@@ -5920,6 +5944,7 @@ export const driverUnit = async () => {
   await findingCases()
   await usageLimitCases()
   await workerCases()
+  await pushCases()
   await resumeCases()
   await capCases()
   await replanCases()
@@ -5951,7 +5976,7 @@ export const driverUnit = async () => {
   await blockingClassCases()
   await reportHoldCases()
   await laneAndReviewPassCases()
-  await logOnlyCases()
+  await findCases()
   await runningWorkCases()
   await paceStampCases()
   await planSpeedCases()
