@@ -984,6 +984,11 @@ const unconcludedMerge = (label, branch) => {
 }
 
 const unpreparedCases = async () => {
+  const listedBody = "Request changes.\n\n## Standards\n\n- none\n\n## Spec\n\n- BLOCKING: Spec, class 6 (a missed acceptance criterion): the body says `Remaining: part 2`.\n\n<!-- PULLFROG_DIVIDER_DO_NOT_REMOVE_PLZ -->\nfooter"
+  const listedFix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { body: listedBody, blocking: bodyFindings(listedBody) })] })] } })
+  await listedFix.run()
+  same("drive: a CHANGES_REQUESTED review at the head with one list item body finding and no inline comment gives one fix launch and no park", [listedFix.launched.length, listedFix.launched[0]?.order.includes("BLOCKING: Spec, class 6"), needsOwnerComments(listedFix.calls, 7).length], [1, true, 0])
+
   const branch = "chore/ticket-7-30"
   const finding = review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: one" }] })
   const pulls = () => ({ ui: [pull(30, { reviews: [finding] })] })
