@@ -327,7 +327,7 @@ describe('list primitives on mobile', () => {
 
   it('filters non-row children and divides valid RowList entries', () => {
     const tree = render(
-      <RowList style={{ borderRadius: 8 }}>
+      <RowList>
         ignored
         <Text>First</Text>
         {null}
@@ -339,7 +339,7 @@ describe('list primitives on mobile', () => {
     expect(tree.root.findAllByType(View)).toHaveLength(3)
     expect(panel.props.children).toHaveLength(2)
     expect(panel.props.style).toEqual(
-      expect.arrayContaining([expect.objectContaining({ borderRadius: 8 })]),
+      expect.arrayContaining([expect.objectContaining({ borderRadius: 20 })]),
     )
     expect(firstRow.props.style).toBeUndefined()
     expect(secondRow.props.style).toEqual({

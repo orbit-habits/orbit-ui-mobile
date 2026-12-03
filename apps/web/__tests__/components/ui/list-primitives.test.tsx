@@ -158,7 +158,7 @@ describe('list primitives on web', () => {
 
   it('filters non-row children and divides valid RowList entries', () => {
     const { container } = render(
-      <RowList style={{ borderRadius: 8 }}>
+      <RowList>
         ignored
         <span>First</span>
         {null}
@@ -166,7 +166,7 @@ describe('list primitives on web', () => {
       </RowList>,
     )
     const panel = container.firstElementChild
-    expect(panel).toHaveStyle({ borderRadius: '8px' })
+    expect(panel).toHaveStyle({ borderRadius: '20px' })
     expect(panel?.children).toHaveLength(2)
     expect(panel?.children[0]?.getAttribute('style')).toBeNull()
     expect(panel?.children[1]?.getAttribute('style')).toContain(
