@@ -75,7 +75,6 @@ describe('Chip (web)', () => {
       </>,
     )
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Before', 'After'])
-    expect(screen.getByText('Track, Weekly')).toHaveClass('sr-only')
     expect(screen.getByText('Weekly')).toHaveAttribute('aria-hidden', 'true')
     expect(screen.getByText('Daily')).not.toHaveAttribute('aria-hidden')
     expect(screen.getByText('Daily')).not.toHaveAttribute('role')
@@ -83,6 +82,12 @@ describe('Chip (web)', () => {
     const page = await browser.newPage({ viewport: { width: 320, height: 200 }, reducedMotion: 'no-preference' })
     try {
       await page.setContent(`<!DOCTYPE html><html class="dark"><style>${stylesheet}</style><body>${view.container.innerHTML}</body></html>`)
+      const namedTree = await page.locator('span.chip').first().ariaSnapshot()
+      expect(namedTree).toContain('Track, Weekly')
+      expect(namedTree.split('Weekly')).toHaveLength(2)
+      const nameBox = (await page.getByText('Track, Weekly').boundingBox())!
+      expect(nameBox.width).toBeLessThanOrEqual(1)
+      expect(nameBox.height).toBeLessThanOrEqual(1)
       for (const readOnly of [page.locator('span.chip').first(), page.locator('span.chip').last()]) {
         const read = () => readOnly.evaluate((element) => {
           const style = getComputedStyle(element)
