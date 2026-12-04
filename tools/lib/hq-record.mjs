@@ -34,7 +34,7 @@ export const questionId = (ticketNumber, hash, at) => `t${ticketNumber}-${hashOf
 const KEY_LINE = /\n?<!-- orbit-drive-key:([0-9a-f]{16}) -->\s*$/
 const NEEDS_DECISION = /NEEDS_DECISION:\s*([\s\S]+)$/
 const LOCK_HEAD = /^([a-z]+)#(\d+) cannot merge: it changes (.+)\.$/s
-const LOCK_CLAUSE = /^(.+?)\s*\(needs the `([a-z-]+)` label[^)]*\)$/s
+const LOCK_CLAUSE = /^(.+?)\s*\(needs the `([a-z:-]+)` label[^)]*\)$/s
 
 /**
  * The pull request, labels and locked paths that a lock `needs-owner` reason names, or null for any other report.

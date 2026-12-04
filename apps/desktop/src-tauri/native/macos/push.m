@@ -63,7 +63,7 @@ static void registered(id delegate, SEL selector, NSApplication *application, NS
 
 static void failed(id delegate, SEL selector, NSApplication *application, NSError *error) {
     (void)delegate; (void)selector; (void)application; (void)error;
-    emit(7, @"");
+    emit(7, @"registration");
 }
 
 API_AVAILABLE(macos(10.14))
@@ -120,19 +120,24 @@ static void finish(UNAuthorizationStatus status, BOOL token) {
     if (token) dispatch_async(dispatch_get_main_queue(), ^{ [NSApp registerForRemoteNotifications]; });
 }
 
-void orbit_push_request(BOOL prompt, BOOL token) {
-    if (@available(macOS 10.14, *)) {
-    if (!configured()) { emit(0, @"signature has no com.apple.developer.aps-environment entitlement"); return; }
-    if (!installed) { emit(7, @""); return; }
+static void request_authorization(BOOL prompt, BOOL token) API_AVAILABLE(macos(10.14));
+static void request_authorization(BOOL prompt, BOOL token) {
+    if (!installed) { emit(7, @"internal"); return; }
     UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
     [center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
         if (prompt && settings.authorizationStatus == UNAuthorizationStatusNotDetermined) {
             [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound) completionHandler:^(BOOL granted, NSError *error) {
-                if (error) { emit(7, @""); return; }
+                if (error) { emit(7, @"authorization"); return; }
                 finish(granted ? UNAuthorizationStatusAuthorized : UNAuthorizationStatusDenied, token);
             }];
         } else finish(settings.authorizationStatus, token);
     }];
+}
+
+void orbit_push_request(BOOL prompt, BOOL token) {
+    if (@available(macOS 10.14, *)) {
+    if (!configured()) { emit(0, @"signature has no com.apple.developer.aps-environment entitlement"); return; }
+    request_authorization(prompt, token);
     } else { emit(0, @"macOS is older than 10.14"); }
 }
 

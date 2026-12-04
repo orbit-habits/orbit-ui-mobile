@@ -133,8 +133,8 @@ const trimmed = (text) => text.replace(/\s*$/, "")
 const headingOf = (comment) => firstLineOf(comment.body).replace(/^#+ +/, "")
 
 /** The full comment of the part that the order builds, and only the first line of every other part. */
-const partSection = (partComments, partNumber) => {
-  const parts = ownerParts(partComments)
+const partSection = (comments, partNumber) => {
+  const parts = ownerParts(comments)
   if (parts.length === 0) return ""
   const built = parts.filter((comment) => partOf(comment).number === partNumber)
   const others = parts.filter((comment) => partOf(comment).number !== partNumber)
@@ -146,9 +146,36 @@ const partSection = (partComments, partNumber) => {
 }
 
 /** Every part in force, in full: a re-plan run reads the whole set. */
-const wholePartSection = (partComments) => {
-  const parts = ownerParts(partComments)
+const wholePartSection = (comments) => {
+  const parts = ownerParts(comments)
   return parts.length === 0 ? "" : `\n\n## Parts\n\n${parts.map((comment) => `### ${headingOf(comment)}\n\n${trimmed(comment.body)}`).join("\n\n")}`
+}
+
+const NOTE_MARKER = /^<!-- orbit-([a-z-]+)(?: -->|:)/
+
+/**
+ * What a ticket comment is, read from its first line. `owner` and `decision` are the notes of the owner and of the owner session.
+ * `driver` is any other note that starts with `<!-- orbit-`. `other` is a comment with no marker. A part comment is `part`.
+ */
+export const noteKind = (comment) => {
+  const body = String(comment.body ?? "").trimStart()
+  if (partOf({ body }) !== null) return "part"
+  const marker = NOTE_MARKER.exec(body)?.[1] ?? (body.startsWith("<!-- orbit-") ? "driver" : null)
+  return marker === "owner" || marker === "decision" ? marker : marker === null ? "other" : "driver"
+}
+
+const NOTE_SECTIONS = Object.freeze([["owner", "Owner orders"], ["decision", "Decisions of the owner session"], ["other", "Other comments on the ticket"]])
+
+/** The note without its marker line, in full. */
+const noteText = (comment) => trimmed(String(comment.body).trimStart().replace(/^<!-- orbit-(?:owner|decision) -->\n?/, ""))
+
+/** The three note sections of an order, in this order: the owner orders, the decisions of the owner session and every other comment. A part comment and a driver note are left out. */
+export const noteSections = (comments) => {
+  const kept = comments.map((comment) => ({ comment, kind: noteKind(comment) }))
+  return NOTE_SECTIONS.map(([kind, title]) => {
+    const notes = kept.filter((entry) => entry.kind === kind && noteText(entry.comment) !== "")
+    return notes.length === 0 ? "" : `\n\n## ${title}\n\n${notes.map((entry) => noteText(entry.comment)).join("\n\n---\n\n")}`
+  }).join("")
 }
 
 /** The `findings` comments that an apply part applies, in full. */
@@ -371,21 +398,21 @@ export const renderResumeOrder = ({ kind, pull, review = null, failure = null })
 
 /**
  * The order text for one worker. It holds the ticket body, the owner's part comments (the full comment of the
- * part it builds and the first line of each other part), the `findings` comments of an apply part, the work of its kind, and the brief.
- * Another comment of the driver never reaches the worker, so a later part does not read an earlier launch again.
+ * part it builds and the first line of each other part), the note sections of `noteSections`, the `findings` comments of an apply part, the work of its kind, and the brief.
+ * `comments` is every comment of the ticket. A note of the driver never reaches the worker, so a later part does not read an earlier launch again.
  * `classStep` lists the problems that the ticket check refused and a build clears. A non-empty list puts the first step that writes the missing lines first in the section "This order".
  */
-export const renderOrder = ({ kind, ticket, partComments = [], findings = [], pull = null, review = null, failure = null, history = [], place, partNumber = null, replan = null, wait = null, runner = "claude", classStep = false }) => {
+export const renderOrder = ({ kind, ticket, comments = [], findings = [], pull = null, review = null, failure = null, history = [], place, partNumber = null, replan = null, wait = null, runner = "claude", classStep = false }) => {
   if (!ORDER_KINDS.includes(kind)) throw new Error(`unknown order kind: ${kind}`)
   if (kind === "replan" && !(typeof replan?.stuckBranch === "string" && Array.isArray(replan.mergedParts) && Number.isInteger(replan.currentTotal) && Number.isInteger(replan.highestTotal))) throw new Error("a replan order needs its stuck branch, its merged parts and its part totals")
   const usesPart = kind === "build part" || (kind === "find" && wait === null)
   if (usesPart && !Number.isInteger(partNumber)) throw new Error(`a ${kind} order needs the number of its part`)
   assertFixInputs({ kind, pull, review, failure })
-  if (usesPart && !ownerParts(partComments).some((comment) => partOf(comment).number === partNumber)) {
+  if (usesPart && !ownerParts(comments).some((comment) => partOf(comment).number === partNumber)) {
     throw new Error(`the ticket has no comment for part ${partNumber}`)
   }
-  const parts = kind === "build" || (kind === "find" && wait !== null) ? "" : kind === "replan" ? wholePartSection(partComments) : partSection(partComments, partNumber)
+  const parts = kind === "build" || (kind === "find" && wait !== null) ? "" : kind === "replan" ? wholePartSection(comments) : partSection(comments, partNumber)
   const steps = Array.isArray(classStep) ? classStep : []
-  const partTotal = kind === "build part" ? partOf(ownerParts(partComments).findLast((comment) => partOf(comment).number === partNumber)).total : null
-  return `# ${ticket.title}\n\n${trimmed(ticket.body)}${parts}${findingsSection(findings)}\n\n---\n\n## This order (${kind})\n\n${steps.length > 0 ? classStepSection(ticket.number, place.repoKey, steps) : ""}${kindSection({ kind, pull, review, failure, partNumber, partTotal, replan, wait })}${earlierLaunchesSection(history)}\n\n${renderBrief({ kind, place, ticket, runner, classStep: steps.length > 0, wait: wait !== null })}`
+  const partTotal = kind === "build part" ? partOf(ownerParts(comments).findLast((comment) => partOf(comment).number === partNumber)).total : null
+  return `# ${ticket.title}\n\n${trimmed(ticket.body)}${parts}${noteSections(comments)}${findingsSection(findings)}\n\n---\n\n## This order (${kind})\n\n${steps.length > 0 ? classStepSection(ticket.number, place.repoKey, steps) : ""}${kindSection({ kind, pull, review, failure, partNumber, partTotal, replan, wait })}${earlierLaunchesSection(history)}\n\n${renderBrief({ kind, place, ticket, runner, classStep: steps.length > 0, wait: wait !== null })}`
 }

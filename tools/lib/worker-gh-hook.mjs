@@ -223,9 +223,27 @@ const csvValues = (text) => {
   return [...values, value]
 }
 
-const protectedLabelIn = (value) => csvValues(String(value ?? ""))
-  .map((item) => item.trim().toLowerCase())
-  .find((item) => PROTECTED_LABEL_SET.has(item)) ?? null
+/**
+ * A label value is an allow list, not a deny list. `gh` matches a label name with a Unicode simple fold that is wider than ASCII, and the
+ * shell expands braces, variables, globs and substitutions before `gh` reads the word. The hook reads command text, so it allows only
+ * the characters that an Orbit label holds. A text that the hook cannot read as the final label is denied.
+ */
+const LABEL_CHARACTER = /^[A-Za-z0-9 :_./-]*$/u
+
+const describeCharacter = (char) => `\`${char}\` (U+${char.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")})`
+
+/** Why a worker may not use the label value of `gh pr edit`, or null. */
+const labelDenial = (value) => {
+  for (const item of csvValues(String(value ?? ""))) {
+    if (!LABEL_CHARACTER.test(item)) {
+      const bad = [...item].find((char) => !LABEL_CHARACTER.test(char))
+      return `a worker label may hold only letters, digits, space and : _ . / -, and ${describeCharacter(bad)} is not allowed`
+    }
+    const locked = item.trim().toLowerCase()
+    if (PROTECTED_LABEL_SET.has(locked)) return `a worker may not add or remove the protected label \`${locked}\``
+  }
+  return null
+}
 
 /** True for the program `name` in the words of one command. */
 const runs = (words, name) => new RegExp(`(?:^|/)${name}$`).test(words[programAt(words)] ?? "")
@@ -254,8 +272,8 @@ const ownPullDenial = ({ verb, args, cwd, own, read }) => {
     if (!flags.includes(flag)) return `\`gh pr ${verb}\` takes only ${flags.join(", ")} here, not ${args[index]}`
     const value = inline.length > 0 ? inline.join("=") : args[++index] ?? ""
     if (verb === "edit" && (flag === "--add-label" || flag === "--remove-label")) {
-      const locked = protectedLabelIn(value)
-      if (locked !== null) return `a worker may not add or remove the protected label \`${locked}\``
+      const label = labelDenial(value)
+      if (label !== null) return label
     }
     if (verb === "comment" && (flag === "--body" || flag === "-b") && value.includes(DRIVER_MARKER)) {
       return "a worker comment may not carry an `orbit-drive` marker"
