@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { mapLine, mapLines, parseDiff, toRanges } from "../lib/deleted-test-guard/diff.mjs"
 import { judgeMutants, mutantKey, reportKey } from "../lib/deleted-test-guard/compare.mjs"
@@ -61,6 +61,9 @@ const GUARD_FILES = {
   "apps/web/__tests__/shift.test.ts": SHIFT_TEST,
   "apps/web/lib/count.ts": "export function count(limit: number) {\n  let total = 0\n  for (let index = 0; index < limit; index++) {\n    total += 1\n  }\n  return total\n}\n",
   "apps/web/__tests__/count.test.ts": COUNT_TEST,
+  "apps/web/lib/spin.ts": "export const spin = (limit: number) => { let total = 0; while (total < limit) total++; return total }\nexport const name = 'spin'\n",
+  "apps/web/__tests__/spin.test.ts": "import { spin } from '../lib/spin'\n\nit('terminates', () => {\n  spin(3)\n})\n",
+  "apps/web/__tests__/name.test.ts": "import { name } from '../lib/spin'\n\nit('names', () => {\n  expect(name).toBe('spin')\n})\n",
   "apps/web/lib/boot.ts": "Object.assign(globalThis, { booted: true })\n",
   "apps/web/__tests__/other.test.ts": "it('runs', () => {\n  expect(1).toBe(1)\n})\n",
   "apps/web/__tests__/setup.ts": "import '../lib/boot'\n",
@@ -219,9 +222,10 @@ const coverageCases = async (repository) => {
   same("a deleted test of a function that stays gives lost lines in the workspace and the shared folder, and exit 1", lostFiles, ["apps/web/lib/limit.ts", "packages/shared/src/clamp.ts"])
 
   // One test of a kept file: the same lines stay covered, so only the mutants can tell.
-  const keptFile = async (name, changes) => {
+  const keptFile = async (name, changes, workDirectory) => {
     branch(repository, name, changes)
-    const result = await check()
+    const result = workDirectory === undefined ? await check() : await checkCoverage({ repo: repository, base: "main", workDirectory })
+
     return { lost: result.lost, files: [...new Set(result.survived.map((entry) => entry.file))], tests: [...new Set(result.survived.flatMap((entry) => entry.tests))], review: result.review, statuses: result.killed.map((mutant) => mutant.status) }
   }
   const pick = await keptFile("guard-expect", { "apps/web/__tests__/pick.test.ts": dropSecond(GUARD_FILES["apps/web/__tests__/pick.test.ts"]) + "\n" })
@@ -230,7 +234,12 @@ const coverageCases = async (repository) => {
   same("an edit of a beforeEach in the kept file is caught by the forced run", [beforeEach.lost, beforeEach.files, beforeEach.tests], [[], ["apps/web/lib/scale.ts"], ["apps/web/__tests__/scale.test.ts"]])
   const helper = await keptFile("guard-helper", { "apps/web/__tests__/shift.test.ts": dropSecond(SHIFT_TEST), "apps/web/__tests__/support/by.ts": "export const by = () => 0\n" })
   same("a change to a helper that a killing test imports forces its mutants", [helper.lost, helper.files, helper.tests], [[], ["apps/web/lib/shift.ts"], ["apps/web/__tests__/shift.test.ts"]])
-  const timeouts = await keptFile("guard-timeout", { "apps/web/__tests__/count.test.ts": dropSecond(COUNT_TEST) })
+  const timeoutWork = join(root, "guard-timeout-work")
+  const timeouts = await keptFile("guard-timeout", { "apps/web/__tests__/count.test.ts": dropSecond(COUNT_TEST) }, timeoutWork)
+  const forcedReport = JSON.parse(readFileSync(join(timeoutWork, "head-web-unit-forced-report.json"), "utf8"))
+  T("the head run ran each base timeout again with --force, it never reuses the base result", Object.values(forcedReport.files).some((file) => file.mutants.some((mutant) => mutant.status === "Timeout")))
+  const spin = await keptFile("guard-spin", { "apps/web/__tests__/spin.test.ts": null })
+  same("a deleted test whose only detection is a timeout leaves a survived mutant when another test only loads the line", [spin.lost, spin.files, spin.tests, spin.statuses.includes("Timeout")], [[], ["apps/web/lib/spin.ts"], ["apps/web/__tests__/spin.test.ts"], true])
   same("a mutant that times out on the base commit and on the head commit passes", [timeouts.lost, timeouts.files, timeouts.review, timeouts.statuses.includes("Timeout")], [[], [], [], true])
 
   branch(repository, "guard-changed", { "apps/web/__tests__/sub.test.ts": null, "apps/web/lib/sub.ts": GUARD_FILES["apps/web/lib/sub.ts"].replace("a - b", "a - b - 0") })
@@ -273,6 +282,19 @@ const headCases = async () => {
   same("headMutants with no head test lists each base kill as survived at its head line, with no Stryker run", shifted.survived.map((entry) => [entry.file, entry.line, entry.tests]), [["b.ts", 5, ["a.test.ts"]]])
   const touched = await run(new Map([["a.ts", { newPath: "a.ts", hunks: [{ oldStart: 2, oldCount: 1, newStart: 2, newCount: 1 }] }]]))
   same("headMutants lists a kill on a changed line as changed and never as survived", [touched.survived, touched.changed], [[], [{ test: "a.test.ts", file: "a.ts", start: 2, end: 2 }]])
+  // One head run fails: the other run still counts, and the tests of the failed run go to review.
+  writeFileSync(join(root, "base-incremental.json"), "{}")
+  const mutantOf = (start, tests) => ({ ...killed[0], start, end: start, tests })
+  const reportOf = (status, line) => ({ files: { "a.ts": { mutants: [{ status, location: { start: { line, column: 4 }, end: { line, column: 9 } }, mutatorName: "ArithmeticOperator", replacement: "a + b" }] } } })
+  const withRuns = (killedMutants, changed, results) => headMutants({
+    checkout: "/none", workspace: "apps/web", project: "unit", killed: killedMutants, changed, kept: new Set(["k.test.ts"]), lostTests: ["k.test.ts", "d.test.ts"], headTests: ["x.test.ts"],
+    baseIncrementalFile: join(root, "base-incremental.json"), workDirectory: root, name: "fail", timeoutMs: 1, run: async ({ force }) => results(force),
+  })
+  const forcedFails = await withRuns([mutantOf(2, ["k.test.ts"]), mutantOf(5, ["d.test.ts"])], new Map(), (force) => force ? { report: null, output: "boom" } : { report: reportOf("Survived", 5) })
+  same("a failed forced run keeps the survivors of the incremental run and lists its tests for review", [forcedFails.survived.map((entry) => entry.line), forcedFails.review], [[5], [{ test: "k.test.ts", reason: "the head mutant run failed: boom" }]])
+  const hunk = new Map([["a.ts", { newPath: "a.ts", hunks: [{ oldStart: 8, oldCount: 1, newStart: 8, newCount: 1 }] }]])
+  const incrementalFails = await withRuns([mutantOf(2, ["k.test.ts"]), mutantOf(5, ["d.test.ts"]), mutantOf(8, ["d.test.ts"])], hunk, (force) => force ? { report: reportOf("Survived", 2) } : { report: null, output: "boom" })
+  same("a failed incremental run keeps the survivors of the forced run and the changed lines", [incrementalFails.survived.map((entry) => entry.line), incrementalFails.review, incrementalFails.changed], [[2], [{ test: "d.test.ts", reason: "the head mutant run failed: boom" }], [{ test: "d.test.ts", file: "a.ts", start: 8, end: 8 }]])
   same("headMutants skips a kill in a file that the pull request deletes", (await run(new Map([["a.ts", { newPath: null, hunks: [] }]]))).survived, [])
 }
 
