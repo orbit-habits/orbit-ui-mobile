@@ -5,8 +5,8 @@ import { API } from '@orbit/shared/api'
 import { profileSchema } from '@orbit/shared/types/profile'
 import { ACCOUNT_ID_HEADER } from '@/lib/auth-api'
 import { serverAuthFetch } from '@/lib/server-fetch'
-import { loadTodayInitialHabits } from './today-initial-data'
-import { TodayPageClient } from './today-page-client'
+import { loadTodayInitialHabits } from '../today-initial-data'
+import { TodayPageClient } from '../today-page-client'
 
 export function generateMetadata() {
   return getRouteMetadata('/')

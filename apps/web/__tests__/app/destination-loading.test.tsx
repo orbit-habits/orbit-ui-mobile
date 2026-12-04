@@ -19,8 +19,6 @@ vi.mock('next/navigation', () => ({
 
 const APP_DIR = resolve(import.meta.dirname, '../../app/(app)')
 
-const DESTINATIONS_STILL_WITHOUT_A_BOUNDARY: readonly string[] = [SHELL_DESTINATION_PATHS.hoje]
-
 function destinationPageDir(route: string): string | null {
   const routeDir = join(APP_DIR, route)
   if (existsSync(join(routeDir, 'page.tsx'))) return routeDir
@@ -47,11 +45,11 @@ afterEach(() => {
 
 describe('destination loading boundaries', () => {
   it('requires a loading.tsx next to the page of each destination and rejects a route without one', () => {
-    expect(routesWithoutLoading(SHELL_ROOT_PATHS)).toEqual(DESTINATIONS_STILL_WITHOUT_A_BOUNDARY)
+    expect(routesWithoutLoading(SHELL_ROOT_PATHS)).toEqual([])
     expect(routesWithoutLoading(['/notifications', '/missing-route'])).toEqual(['/notifications', '/missing-route'])
   })
 
-  it.each(SHELL_DESTINATION_IDS.filter((id) => !DESTINATIONS_STILL_WITHOUT_A_BOUNDARY.includes(SHELL_DESTINATION_PATHS[id])))('renders the existing %s skeleton from its loading.tsx', async (id) => {
+  it.each(SHELL_DESTINATION_IDS)('renders the existing %s skeleton from its loading.tsx', async (id) => {
     const { default: Loading } = await loaderFor(SHELL_DESTINATION_PATHS[id])
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})))
     render(<NextIntlClientProvider locale="pt-BR" messages={ptBR} timeZone="UTC">
