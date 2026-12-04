@@ -1,5 +1,6 @@
 /** StrykerJS runs of the guard: in place, from the repository root of a checkout, with the generated Vitest config. */
 
+import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join, relative } from "node:path"
 import { runBounded } from "../bounded-process.mjs"
@@ -50,8 +51,21 @@ export const runStryker = async ({ checkout, workspace, project, tests, mutate, 
   writeFileSync(configFile, JSON.stringify(strykerConfig({ checkout, workspace, project, vitestConfig, mutate, incrementalFile, reportFile, force })))
   const bin = join(checkout, "node_modules", "@stryker-mutator", "core", "bin", "stryker.js")
   const result = await runBounded(process.execPath, [bin, "run", configFile], { cwd: checkout, env: process.env, timeoutMs })
+  // A kill (timeout, output overflow) stops Stryker before it puts the original files back, and the next run of this checkout would read instrumented sources.
+  if (result.status === null) execFileSync("git", ["checkout", "--", "."], { cwd: checkout, stdio: "ignore" })
   const report = result.status === 0 && existsSync(reportFile) ? JSON.parse(readFileSync(reportFile, "utf8")) : null
   return { report, status: result.timedOut ? "timeout" : result.status, output: `${result.stdout}${result.stderr}`.slice(-3000) }
+}
+
+/**
+ * The mutants of a Stryker report and the test file of each test id. The mutation testing report schema requires `files`, `mutants` and `tests`,
+ * so a report without one of them throws and the guard exits 2. `testFiles` and `killedBy` are optional in the schema.
+ */
+export const readMutants = (report) => {
+  const owners = new Map()
+  for (const [file, entry] of Object.entries(report.testFiles ?? {})) for (const test of entry.tests) owners.set(test.id, file)
+  const mutants = Object.entries(report.files).flatMap(([file, entry]) => entry.mutants.map((mutant) => ({ ...mutant, file })))
+  return { mutants, owners }
 }
 
 /**
@@ -71,9 +85,7 @@ export const baseMutants = async ({ checkout, workspace, project, scope: covered
   const mutate = new Map([...lines].map(([file, set]) => [file, toRanges([...set])]))
   const run = await runStryker({ checkout, workspace, project, tests, mutate, workDirectory, name, incrementalFile, timeoutMs })
   if (run.report === null) return { killed: [], review: tests.map((test) => ({ test, reason: `the base mutant run failed: ${run.output}` })) }
-  const owners = new Map()
-  for (const [file, entry] of Object.entries(run.report.testFiles ?? {})) for (const test of entry.tests ?? []) owners.set(test.id, file)
-  const mutants = Object.entries(run.report.files ?? {}).flatMap(([file, entry]) => (entry.mutants ?? []).map((mutant) => ({ ...mutant, file })))
+  const { mutants, owners } = readMutants(run.report)
   const killed = mutants.filter((mutant) => DETECTED.has(mutant.status)).map((mutant) => ({
     file: mutant.file, start: mutant.location.start.line, end: mutant.location.end.line, mutator: mutant.mutatorName, replacement: mutant.replacement, status: mutant.status,
     tests: [...new Set((mutant.killedBy ?? []).map((id) => owners.get(id)).filter((file) => file !== undefined))].sort(),

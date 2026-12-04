@@ -5,7 +5,7 @@ import { mapLine, mapLines, parseDiff, toRanges } from "../lib/deleted-test-guar
 import { CHANGED, checkCoverage } from "../lib/deleted-test-guard/coverage.mjs"
 import { coveredLines, mutationScope, parseLcov } from "../lib/deleted-test-guard/lcov.mjs"
 import { findLostTests, isTestFile, planLostTests, workspaceOf } from "../lib/deleted-test-guard/lost-tests.mjs"
-import { globOf, isMutable, mutateEntries, strykerConfig } from "../lib/deleted-test-guard/stryker.mjs"
+import { globOf, isMutable, mutateEntries, readMutants, runStryker, strykerConfig } from "../lib/deleted-test-guard/stryker.mjs"
 import { projectsOf, writeGeneratedConfig } from "../lib/deleted-test-guard/vitest.mjs"
 import { REPO_ROOT, T, root, same, toolPath } from "./_harness.mjs"
 
@@ -104,6 +104,10 @@ const pureCases = () => {
   same("globOf turns each glob character of a route folder into a class", globOf("apps/web/app/(auth)/[id]/+x@2.ts"), "apps/web/app/[(]auth[)]/[[]id[]]/[+]x[@]2.ts")
   T("isMutable keeps the files that the instrumenter parses and drops a JSON module", ["a.ts", "a.tsx", "a.mjs", "a.cjs"].every(isMutable) && !isMutable("en.json") && !isMutable("a.css"))
   same("mutateEntries writes one line range for each range", mutateEntries(new Map([["a/(b).ts", [{ start: 1, end: 3 }, { start: 7, end: 7 }]]])), ["a/[(]b[)].ts:1-3", "a/[(]b[)].ts:7-7"])
+  const report = { files: { "a.ts": { mutants: [{ id: "1", status: "Killed", killedBy: ["t1"], location: { start: { line: 1 }, end: { line: 1 } } }] } }, testFiles: { "a.test.ts": { tests: [{ id: "t1" }] } } }
+  const throws = (value) => { try { readMutants(value); return false } catch { return true } }
+  same("readMutants reads the mutants and the test file of each test id", [readMutants(report).mutants.map((m) => [m.file, m.id]), [...readMutants(report).owners]], [[["a.ts", "1"]], [["t1", "a.test.ts"]]])
+  T("readMutants throws on a report with no files, no mutants or no tests, never reads it as no mutant", throws({}) && throws({ files: { "a.ts": {} } }) && throws({ files: {}, testFiles: { "a.test.ts": {} } }))
   const config = (project) => strykerConfig({ checkout: "/c", workspace: "apps/web", project, vitestConfig: "/c/apps/web/g.ts", mutate: new Map(), incrementalFile: "/w/i.json", reportFile: "/w/r.json" })
   T("a chromium run has concurrency 1 and a jsdom run keeps the default", config("chromium").concurrency === 1 && !("concurrency" in config("jsdom")))
   same("every run is in place with the forks pool, the generated config and the workspace folder", [config("jsdom").inPlace, config("chromium").inPlace, config("jsdom").vitest, config("jsdom").incremental, config("jsdom").incrementalFile], [true, true, { configFile: "/c/apps/web/g.ts", dir: "/c/apps/web", pool: "forks" }, true, "/w/i.json"])
@@ -175,6 +179,11 @@ const coverageCases = async (repository) => {
   same("the base run kills the mutants of each function of a deleted test, in the workspace, the shared folder and a route folder", [killers("apps/web/lib/limit.ts"), killers("packages/shared/src/clamp.ts"), killers("apps/web/app/(auth)/login/helpers.ts")], [["apps/web/__tests__/limit.test.ts"], ["apps/web/__tests__/limit.test.ts"], ["apps/web/__tests__/helpers.test.ts"]])
   same("the base run of a route folder with parentheses and a covered JSON module ends with no parser error", mutants.review.filter((entry) => entry.reason.includes("mutant")), [])
   T("the base run writes its incremental report outside the checkout", existsSync(join(work, "base-web-unit-incremental.json")))
+
+  // A run that SIGKILL ends cannot put the instrumented source back, so the next run of the checkout must find the original.
+  branch(repository, "guard-hang", { "apps/web/__tests__/hang.test.ts": "import { sub } from '../lib/sub'\n\nit('never ends', () => {\n  for (;;) { sub(1, 1) }\n})\n" })
+  const hung = await runStryker({ checkout: repository, workspace: "apps/web", project: "unit", tests: ["apps/web/__tests__/hang.test.ts"], mutate: new Map([["apps/web/lib/sub.ts", [{ start: 1, end: 3 }]]]), workDirectory: root, name: "hang", incrementalFile: join(root, "hang-incremental.json"), timeoutMs: 40_000 })
+  same("a Stryker run that the timeout kills leaves the tracked sources as they were", [hung.status, git(repository, "status", "--porcelain", "--", "apps/web/lib/sub.ts")], ["timeout", ""])
 
   branch(repository, "guard-lost", { "apps/web/__tests__/limit.test.ts": null })
   const lost = spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), "--repo", repository, "--base", "main"], { encoding: "utf8" })
