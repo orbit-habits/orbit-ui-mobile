@@ -1,0 +1,40 @@
+pullfrog	Run agent	2026-12-04T19:18:56.8319687Z }
+pullfrog	Run agent	2026-12-04T19:18:58.0073585Z » acquired git token (contents:write, workflows:write)
+pullfrog	Run agent	2026-12-04T19:18:58.7953156Z » acquired scoped MCP token (contents:write, pull_requests:write, issues:write, checks:write, actions:write)
+pullfrog	Run agent	2026-12-04T19:18:58.7955945Z » acquired gh token mirroring admin (checks:read, contents:read, issues:write, pull_requests:write)
+pullfrog	Run agent	2026-12-04T19:18:59.0155215Z » acquired shell token (actions:read, checks:read, contents:read, issues:read, pull_requests:read)
+pullfrog	Run agent	2026-12-04T19:18:59.3074150Z » acquired cross-repo read token (contents:read, 2 repos)
+pullfrog	Run agent	2026-12-04T19:18:59.5923937Z » "anthropic/claude-opus-5-5" is not a curated alias - passing through as a raw model specifier
+pullfrog	Run agent	2026-12-04T19:18:59.9498829Z » CLAUDE_CODE_OAUTH_TOKEN from the workflow is exhausted; trying the next credential
+pullfrog	Run agent	2026-12-04T19:19:00.4491255Z » CLAUDE_CODE_OAUTH_TOKEN from account scope is exhausted; trying the next credential
+pullfrog	Run agent	2026-12-04T19:19:00.4523466Z ##[error]**No configured credential can serve this run.** Every credential for `anthropic/claude-opus-5-5` was turned down:
+pullfrog	Run agent	
+pullfrog	Run agent	- Your Claude subscription has hit its usage limit, which resets at **2026-12-09 10:00 UTC**. Re-trigger after it resets, or add an API key for this provider, which Pullfrog falls back to automatically.
+pullfrog	Run agent	- Your Claude subscription has hit its usage limit, which resets at **2026-12-10 07:00 UTC**. Re-trigger after it resets, or add an API key for this provider, which Pullfrog falls back to automatically.
+pullfrog	Run agent	
+pullfrog	Run agent	<details><summary>The providers' responses</summary>
+pullfrog	Run agent	
+pullfrog	Run agent	```
+pullfrog	Run agent	CLAUDE_CODE_OAUTH_TOKEN: 429: This request would exceed your account's rate limit. Please try again later.
+pullfrog	Run agent	CLAUDE_CODE_OAUTH_TOKEN: 429: This request would exceed your account's rate limit. Please try again later.
+pullfrog	Run agent	```
+pullfrog	Run agent	
+pullfrog	Run agent	</details>
+pullfrog	Run agent	
+pullfrog	Run agent	[Pick another model →](https://pullfrog.com/console/thomasluizon/orbit-ui-mobile)
+pullfrog	Run agent	2026-12-04T19:19:01.2768619Z » the run hit a usage limit that resets at 2026-12-09T10:00:00.000Z
+pullfrog	Run agent	2026-12-04T19:19:01.9617334Z ##[error]action failed: **No configured credential can serve this run.** Every credential for `anthropic/claude-opus-5-5` was turned down:
+pullfrog	Run agent	
+pullfrog	Run agent	- Your Claude subscription has hit its usage limit, which resets at **2026-12-09 10:00 UTC**. Re-trigger after it resets, or add an API key for this provider, which Pullfrog falls back to automatically.
+pullfrog	Run agent	- Your Claude subscription has hit its usage limit, which resets at **2026-12-10 07:00 UTC**. Re-trigger after it resets, or add an API key for this provider, which Pullfrog falls back to automatically.
+pullfrog	Run agent	
+pullfrog	Run agent	<details><summary>The providers' responses</summary>
+pullfrog	Run agent	
+pullfrog	Run agent	```
+pullfrog	Run agent	CLAUDE_CODE_OAUTH_TOKEN: 429: This request would exceed your account's rate limit. Please try again later.
+pullfrog	Run agent	CLAUDE_CODE_OAUTH_TOKEN: 429: This request would exceed your account's rate limit. Please try again later.
+pullfrog	Run agent	```
+pullfrog	Run agent	
+pullfrog	Run agent	</details>
+pullfrog	Run agent	
+pullfrog	Run agent	[Pick another model →](https://pullfrog.com/console/thomasluizon/orbit-ui-mobile)

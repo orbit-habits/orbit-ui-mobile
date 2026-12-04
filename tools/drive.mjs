@@ -233,6 +233,8 @@ const WHOLE_DIFF_REQUEST = "@pullfrog review whole diff"
 const INCREMENTAL_REQUEST = "@pullfrog review the new commits since your last review"
 const TAIL_BYTES = 256 * 1024
 const PULLFROG_LOG_END_LINES = 40
+/** The line that a Pullfrog run prints when every credential hit a usage limit. It names the reset in ISO form. */
+const PULLFROG_LIMIT = /^» the run hit a usage limit that resets at (\S+)$/
 
 export const marked = (kind, text) => `<!-- orbit-drive:${kind} -->\n${text}`
 const firstLine = (text) => text.split("\n", 1)[0]
@@ -590,7 +592,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], account: null, probeOwed: false, stoppedUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], account: null, probeOwed: false, stoppedUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -1648,8 +1650,23 @@ const gateReviewOf = (pull) =>
     .filter((entry) => entry.head === pull.headSha || (pull.sameDiffAs ?? []).includes(entry.head))
     .at(-1) ?? null
 
+/** The runs that a request started: from the request to the next request. */
+const runsBetween = (runs, request, next) => runs.filter((run) => Date.parse(run.createdAt) >= Date.parse(request.createdAt) && (next === undefined || Date.parse(run.createdAt) < Date.parse(next.createdAt)))
+
+/**
+ * The latest reset (epoch ms) that a usage limit of these runs names, or null when no run hit a limit. `limits` maps a run id to
+ * the reset that its log named. A reset that is not an ISO time ends one hour after the run.
+ */
+const limitedUntil = (runs, limits) => {
+  const ends = runs.filter((run) => limits.has(run.databaseId)).map((run) => {
+    const reset = Date.parse(limits.get(run.databaseId) ?? "")
+    return Number.isFinite(reset) ? reset : Date.parse(run.updatedAt) + HOUR_MS
+  })
+  return ends.length === 0 ? null : Math.max(...ends)
+}
+
 /** What the pull request waits on at its head, from the Pullfrog reviews and runs: a plain, incremental or whole-diff request, a fix, or nothing. */
-const reviewNeed = ({ pull, ticket, fixLaunches, now, runs }) => {
+const reviewNeed = ({ pull, ticket, fixLaunches, now, runs, limits = new Map() }) => {
   const passes = passesOf(pull)
   const atHead = passes.filter((review) => review.commit === pull.headSha).sort((left, right) => left.submittedAt.localeCompare(right.submittedAt))
   const latest = atHead.at(-1) ?? null
@@ -1659,10 +1676,15 @@ const reviewNeed = ({ pull, ticket, fixLaunches, now, runs }) => {
     const after = runs.filter((run) => Date.parse(run.createdAt) >= Date.parse(lastRequest.createdAt))
     const lastRun = after.sort((left, right) => left.createdAt.localeCompare(right.createdAt)).at(-1)
     if (lastRun && lastRun.status !== "completed") return { wait: "a Pullfrog run is in progress" }
+    const again = lastRequest.whole ? WHOLE_DIFF_REQUEST : bodyAfterMarker(lastRequest) === INCREMENTAL_REQUEST ? INCREMENTAL_REQUEST : PLAIN_REQUEST
+    // A run that hit a usage limit is no missing review: the request waits for the reset and then goes out again.
+    const until = limitedUntil(after, limits)
+    if (until !== null) return now < until ? { wait: `Pullfrog hit a usage limit until ${new Date(until).toISOString()}` } : { request: again, why: "the Pullfrog usage limit reset", lastRun }
     const missed = lastRun ? now - Date.parse(lastRun.updatedAt) >= MISSING_AFTER_RUN_MS : now - Date.parse(lastRequest.createdAt) >= MISSING_AFTER_REQUEST_MS
     if (!missed) return { wait: "waiting for the Pullfrog review" }
-    const again = lastRequest.whole ? WHOLE_DIFF_REQUEST : bodyAfterMarker(lastRequest) === INCREMENTAL_REQUEST ? INCREMENTAL_REQUEST : PLAIN_REQUEST
-    return sinceReview.length === 1 ? { request: again, why: "no review after the first request", lastRun } : { park: "Pullfrog gave no review after two requests", lastRun }
+    // Only a request whose runs named no usage limit counts toward the park.
+    const tried = sinceReview.filter((request, index) => limitedUntil(runsBetween(runs, request, sinceReview[index + 1]), limits) === null).length
+    return tried === 1 ? { request: again, why: "no review after the first request", lastRun } : { park: "Pullfrog gave no review after two requests", lastRun }
   }
   // The first pass of a pull request reads the whole diff: a pull request that owes a whole-diff pass for its size or a manifest asks for it at once.
   // Every later head gets the incremental pass. The whole-diff pass comes once, at an approved head, whatever the fix launches.
@@ -1850,7 +1872,7 @@ export const failureHistory = (env, launches) => [...launches].reverse().map((en
 })
 
 /** The ordered actions for one pull request. The plan writes nothing. */
-export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, running, mergedPulls }, pull) => {
+export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, running, mergedPulls, limits = mem.limitedRuns }, pull) => {
   const dependabot = pull.author === "dependabot"
   const item = `${repoKey}#${pull.number}`
   if (pull.draft) return [{ type: "none", reason: "draft" }]
@@ -1883,7 +1905,7 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
   if (!pull.crossRepository && running.branches.has(pull.headRef)) {
     const requested = requestsOf(pull).length > 0 || pull.comments.some((entry) => entry.kind === null && /@pullfrog review/.test(entry.body))
     const first = !requested && !runBusy && passesOf(pull).length === 0 && locked.length === 0 && replanned === undefined && !needsRetarget && pullOverCap(pull, capContext).length === 0
-    return [first ? request(reviewNeed({ pull, ticket, fixLaunches: 0, now, runs }).request) : { type: "none", reason: "a worker runs on the branch" }]
+    return [first ? request(reviewNeed({ pull, ticket, fixLaunches: 0, now, runs, limits }).request) : { type: "none", reason: "a worker runs on the branch" }]
   }
   if (locked.length > 0 && ticket === null) return waitingOnOwner ? [...actions, { type: "none", reason: "carries needs:owner" }] : park(`${item} changes a locked path and no open ticket tracks it`)
   const nonGateLocked = locked.filter((entry) => entry.label !== GATE_LABEL || pull.crossRepository === true)
@@ -1960,7 +1982,7 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
     if (reviewed.verdict === "owner") return [...actions, { type: "none", reason: "carries needs:owner" }]
     return orderOrWait({ type: "order", kind: "fix", repoKey, pull, ticket, review: { state: CHANGES_REQUESTED, commit: pull.headSha, blocking: gateBlockingFindings(reviewed) } })
   }
-  const need = reviewNeed({ pull, ticket, fixLaunches: launches.length, now, runs })
+  const need = reviewNeed({ pull, ticket, fixLaunches: launches.length, now, runs, limits })
   if (need.skip) logChange(env, mem, { scope: `review-skip ${item}`, signature: `${pull.headSha} ${need.skip}`, item, action: "review skip", reason: need.skip })
   if (need.approved) {
     const open = pull.threads.filter((thread) => !thread.resolved && thread.author === "pullfrog")
@@ -2655,14 +2677,16 @@ const planPullRequests = (env, mem, repoKey, state, tickets, { running, stopped,
       if (!pull.draft) await readPullDiff(env, repoKey, repoPath, pull)
       if (!pull.draft) pull.sameDiffAs = await sameDiffOf(env, repoPath, pull, state.defaultBranch)
       pull.requiredChecksChange = await requiredChecksChangeOf(env, repoKey, pull).catch((error) => { noteReadError(mem, error); throw error })
-      const planAgain = async () => {
-        const planned = await planPull(env, mem, { ...ctx, runs }, pull)
-        return stopped ? planned.map((action) => (action.type === "request" ? { type: "none", reason: "the weekly usage stop holds Pullfrog requests" } : action)) : planned
-      }
-      const plan = await planAgain()
       const newestRequest = requestsOf(pull).reduce((newest, entry) => (entry.createdAt > newest ? entry.createdAt : newest), "")
       // A run from before the newest request is settled history: a request that came after it started a new run.
       const limit = await readPullfrogLimit(env, mem, repoKey, runs.filter((run) => Date.parse(run.createdAt) >= Date.parse(newestRequest)))
+      // The plan reads the limit of this tick at once. The act step writes it to memory.
+      const limits = limit.found ? new Map([...mem.limitedRuns, [limit.found.runId, limit.found.reset]]) : mem.limitedRuns
+      const planAgain = async () => {
+        const planned = await planPull(env, mem, { ...ctx, runs, limits }, pull)
+        return stopped ? planned.map((action) => (action.type === "request" ? { type: "none", reason: "the weekly usage stop holds Pullfrog requests" } : action)) : planned
+      }
+      const plan = await planAgain()
       // The act step applies the limit only after every plan ends. This flag tells the early launch at once.
       if (limit.found) limitSeen.found = true
       return { pull, item, plan, limit, ownerAtPlan, planAgain }
@@ -2687,7 +2711,10 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
     let checked = false
     try {
       for (const id of limit.read) mem.checkedRuns.add(id)
-      if (limit.found) await applyPullfrogLimit(env, mem, tickets, ctx.repoKey, limit.found)
+      if (limit.found) {
+        mem.limitedRuns.set(limit.found.runId, limit.found.reset)
+        await applyPullfrogLimit(env, mem, tickets, ctx.repoKey, limit.found)
+      }
       // A plan writes nothing, so a second plan against the label that an earlier pull request set is safe.
       // The first plan marked the threads resolved in memory, so its resolve step stays.
       const labelled = !ownerAtPlan && pull.tracks !== null && holdsTicket(ctx.ticketMap.get(pull.tracks))
@@ -2784,10 +2811,19 @@ const readPullfrogLimit = async (env, mem, repoKey, runs) => {
     }
     read.push(run.databaseId)
     // A run that stops at a limit ends on the message. Text that the run only read or echoed sits far before the end.
-    const found = workerApi.usageLimitIn(logText.split("\n").slice(-PULLFROG_LOG_END_LINES).join("\n"))
-    if (found) return { read, found }
+    const found = pullfrogLimitIn(logText.split("\n").slice(-PULLFROG_LOG_END_LINES).join("\n"))
+    if (found) return { read, found: { ...found, runId: run.databaseId } }
   }
   return { read, found: null }
+}
+
+/**
+ * The usage limit that the end of a failed Pullfrog log names, with its reset, or null. The Pullfrog line comes first: it holds an
+ * ISO reset. A claude CLI limit line is the fallback. The Pullfrog matcher stays out of `LIMIT_PREFIXES`, so worker results keep their class.
+ */
+export const pullfrogLimitIn = (logText) => {
+  const found = workerApi.usageLimitIn(logText, (message) => PULLFROG_LIMIT.test(message))
+  return found ? { message: found.message, reset: PULLFROG_LIMIT.exec(found.message)[1] } : workerApi.usageLimitIn(logText)
 }
 
 /** A usage limit in a Pullfrog log stops the account that Pullfrog runs on, or pauses the driver. */
@@ -2796,7 +2832,8 @@ const applyPullfrogLimit = async (env, mem, tickets, repoKey, found) => {
   const reviewer = holderOf(env, mem)
   if (reviewer !== null && knownAccounts(mem).length > 1) {
     log(env, repoKey, "pullfrog-limit", found.message)
-    if (!env.dryRun) await stopAccount(env, mem, reviewer, limitEnd(env, mem, reviewer), "Pullfrog hit a usage limit")
+    const reset = Date.parse(found.reset ?? "")
+    if (!env.dryRun) await stopAccount(env, mem, reviewer, reset > env.now() ? reset : limitEnd(env, mem, reviewer), "Pullfrog hit a usage limit")
   } else await pauseDriver(env, mem, tickets, { source: "Pullfrog", ...found })
 }
 
