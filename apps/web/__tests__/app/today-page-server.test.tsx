@@ -31,6 +31,8 @@ const habitsPage = (titles: string[]) => ({
 
 const habitRowTitles = () => [...document.querySelectorAll('[data-habit-row-title-block]')].map((row) => row.textContent)
 
+const initialTodayOf = (page: React.ReactNode) => (page as React.ReactElement<{ initialToday: string }>).props.initialToday
+
 const profileReads = () => mocks.fetch.mock.calls.filter(([url]) => String(url).includes(API.profile.get))
 
 function renderPage(page: React.ReactNode) {
@@ -69,8 +71,9 @@ describe('Today server page', () => {
   it('reads the first requested day for the habits preload', async () => {
     mocks.serverAuthFetch.mockResolvedValue(habitsPage([]))
 
-    await TodayPage({ searchParams: Promise.resolve({ date: ['2026-08-20', '2026-08-21'] }) })
+    const page = await TodayPage({ searchParams: Promise.resolve({ date: ['2026-08-20', '2026-08-21'] }) })
 
+    expect(initialTodayOf(page)).toBe('2026-08-29')
     expect(mocks.serverAuthFetch).toHaveBeenCalledWith(
       '/api/habits?dateFrom=2026-08-20&dateTo=2026-08-20',
       { cache: 'no-store' },
@@ -90,6 +93,7 @@ describe('Today server page', () => {
 
     expect(screen.getByRole('status', { name: 'profile.loading' })).toBeInTheDocument()
     expect(habitRowTitles()).toEqual([])
+    expect(screen.queryByText('Take lithium', { exact: false })).not.toBeInTheDocument()
   })
 
   it('preloads the account day while the server is on the next UTC day', async () => {
@@ -98,8 +102,9 @@ describe('Today server page', () => {
       ? { ...profileFixture, timeZone: 'America/Sao_Paulo' }
       : habitsPage([]))
 
-    await TodayPage({ searchParams: Promise.resolve({}) })
+    const page = await TodayPage({ searchParams: Promise.resolve({}) })
 
+    expect(initialTodayOf(page)).toBe('2026-10-27')
     expect(mocks.serverAuthFetch).toHaveBeenCalledWith(
       '/api/habits?dateFrom=2026-10-27&dateTo=2026-10-27&includeOverdue=true',
       { cache: 'no-store' }, expect.anything(),
@@ -117,6 +122,7 @@ describe('Today server page', () => {
 
     expect(screen.getByRole('status', { name: 'profile.loading' })).toBeInTheDocument()
     expect((page as React.ReactElement<{ initialHabits: { items: unknown[] } | null; initialProfile: unknown }>).props).toMatchObject({
+      initialToday: '2026-08-29',
       initialHabits: { items: [expect.objectContaining({ title: 'Take lithium' })] },
       initialProfile: null,
     })
