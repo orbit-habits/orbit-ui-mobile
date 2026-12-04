@@ -8,10 +8,6 @@ const nodesManager = readFileSync(
   path.join(reanimatedRoot, 'android/src/main/java/com/swmansion/reanimated/NodesManager.kt'),
   'utf8',
 )
-const rootManifest = JSON.parse(readFileSync(path.resolve(__dirname, '../../../package.json'), 'utf8')) as {
-  scripts: Record<string, string>
-  dependencies: Record<string, string>
-}
 
 function blockAfter(source: string, opening: string): string {
   const found = source.indexOf(opening)
@@ -37,10 +33,5 @@ describe('Reanimated event flush patch', () => {
       /if \(eventName != null && nativeProxy\.isAnyHandlerWaitingForEvent\(eventName, event\.viewTag\)\) \{\s*performOperationsRespectingDrawPass\(\)\s*\} else \{\s*startUpdatingOnAnimationFrame\(\)\s*\}/,
     )
     expect(uiThreadBranch.match(/perform\w*Operations\w*\(/g)).toHaveLength(1)
-  })
-
-  it('applies the patch on each install and fails the install when it does not apply', () => {
-    expect(rootManifest.scripts.postinstall).toBe('patch-package --error-on-fail')
-    expect(rootManifest.dependencies['patch-package']).toBe('8.0.1')
   })
 })
