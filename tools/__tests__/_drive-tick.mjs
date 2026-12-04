@@ -5617,6 +5617,18 @@ const lockCases = async () => {
   const landingPull = scenario({ tickets: [ticket(7, { labels: ["repo:landing", "Improvement"], repoKey: "landing" })], gitRoutes: [[`show ${BASE}:tsconfig.json`, config(["src"])], [`show ${HEAD}:tsconfig.json`, config(["src", "e2e"])]], pulls: { ui: [], api: [], landing: [pull(30, { files: ["tsconfig.json", "eslint.config.mjs"] })] } })
   await landingPull.run()
   same("drive: a landing pull request that changes tsconfig.json and eslint.config.mjs merges with no lock git read", [only(landingPull.calls, "merge").map((call) => [call[1], call[2]]), reports(landingPull).length, landingPull.calls.some((call) => call[0] === "git" && call[1] === "show")], [[["landing", 30]], 0, false])
+  const SONAR = "SonarSource/sonarqube-scan-action"
+  const pinText = (sha, run = "npm test", action = SONAR) => `steps:\n  - uses: ${action}@${sha} # v8\n  - run: ${run}\n`
+  const pinScene = (headText) => scenario({ tickets: [ticket(7)], gitRoutes: [[`show ${BASE}:.github/workflows/test.yml`, pinText("a".repeat(40))], [`show ${HEAD}:.github/workflows/test.yml`, headText]], pulls: { ui: [pull(30, { files: [".github/workflows/test.yml"] })], api: [], landing: [] } })
+  const pinBump = pinScene(pinText("b".repeat(40)))
+  await pinBump.run()
+  same("drive: a ui pull request that only moves an action pin of test.yml merges with no design-system label", [only(pinBump.calls, "merge").map((call) => [call[1], call[2]]), reports(pinBump).length, labelled(pinBump)], [[["ui", 30]], 0, []])
+  const pinAndRun = pinScene(pinText("b".repeat(40), "npm run lint"))
+  await pinAndRun.run()
+  same("drive: a ui pull request that moves a pin and changes a run line of test.yml needs the design-system label", [only(pinAndRun.calls, "merge").length, needsOwnerComments(pinAndRun.calls, 7).length], [0, 1])
+  const pinRename = pinScene(pinText("b".repeat(40), "npm test", "SonarSource/other-action"))
+  await pinRename.run()
+  same("drive: a ui pull request that changes the action name of a uses line of test.yml needs the design-system label", [only(pinRename.calls, "merge").length, needsOwnerComments(pinRename.calls, 7).length], [0, 1])
   const mainGraph = scenario({
     tickets: [ticket(7), ticket(8)],
     gitRoutes: [["show origin/main:tools/drive.mjs", 'import "./lib/extra.mjs"\n'], ["show origin/main:tools/lib/extra.mjs", "export const x = 1\n"], ["grep -l -E", "origin/main:apps/web/e2e/layout/fit.spec.ts\n"]],

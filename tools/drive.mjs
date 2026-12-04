@@ -31,7 +31,7 @@ import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, ap
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
-import { DESIGN_LABEL, GATE_LABEL, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
+import { DESIGN_LABEL, GATE_LABEL, isLockedJsonName, isPinCheckedName, jsonLockChanged, lockKindOf, lockSetsOf, pinOnlyChange } from "./lib/locks.mjs"
 import { SIZE_CAP_DECISION, highestTotal, isSizeCapQuestion, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { RED_TIMEOUT_MS, redApplies } from "./lib/red-check.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
@@ -1530,7 +1530,8 @@ const showAt = async (env, repoPath, revision, path) => {
 }
 
 /**
- * The locked paths that depend on the files of main, and the changed JSON files whose locked value differs between the merge base and the head.
+ * The locked paths that depend on the files of main, the changed JSON files whose locked value differs between the merge base and the head,
+ * and the locked CI files whose diff only moves action pins.
  * The sets come from `origin/main` and are read once for each repository in a tick, so a change of the pull request never edits its own lock.
  * A read that git cannot answer gives empty sets, and the fixed lists of `locks.mjs` still apply.
  */
@@ -1549,14 +1550,19 @@ const readLock = async (env, repoPath, pull) => {
     }
   })
   const jsonFiles = pull.files.filter(isLockedJsonName)
+  const pinFiles = pull.files.filter(isPinCheckedName)
   const changedJson = []
-  if (jsonFiles.length > 0) {
+  const pinOnly = []
+  if (jsonFiles.length > 0 || pinFiles.length > 0) {
     const base = (await env.git(repoPath, ["merge-base", pull.baseSha, pull.headSha])).stdout.trim() || pull.baseSha
     for (const path of jsonFiles) {
       if (jsonLockChanged(path, await showAt(env, repoPath, base, path), await showAt(env, repoPath, pull.headSha, path))) changedJson.push(path)
     }
+    for (const path of pinFiles) {
+      if (pinOnlyChange(await showAt(env, repoPath, base, path), await showAt(env, repoPath, pull.headSha, path))) pinOnly.push(path)
+    }
   }
-  return { ...sets, changedJson }
+  return { ...sets, changedJson, pinOnly }
 }
 
 /** The report text of a locked path that the ticket does not open. The same paths give the same text, so the report comes once. */

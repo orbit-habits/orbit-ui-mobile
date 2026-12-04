@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { join, posix } from "node:path"
 
-import { balancedSlice, importGraph, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf, lockedPathsOf, parseJsonc, withoutComments } from "../lib/locks.mjs"
+import { balancedSlice, importGraph, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf, lockedPathsOf, parseJsonc, pinOnlyChange, withoutComments } from "../lib/locks.mjs"
 import { REPO_ROOT, T, same } from "./_harness.mjs"
 
 const N = "lib/locks.mjs"
@@ -19,6 +19,26 @@ const pathCases = () => {
   same(`${N}: a case module without an underscore and a lib file that the driver does not import are not locked`, lockedPathsOf(["tools/__tests__/github.mjs", "tools/lib/diff-size.mjs"]), {})
   same(`${N}: the sets add paths to each label and a changed JSON file locks design-system`, lockedPathsOf(["a.ts", "b.ts", "apps/web/package.json"], { design: ["a.ts"], gate: ["b.ts"], changedJson: ["apps/web/package.json"] }), { "design-system": ["a.ts", "apps/web/package.json"], gate: ["b.ts"] })
   same(`${N}: an ordinary path is locked by no label`, lockedPathsOf(["apps/web/a.ts", "tools/README.md"]), {})
+}
+
+const SHA_A = "a".repeat(40)
+const SHA_B = "b".repeat(40)
+const flow = (sha, run = "npm test", action = "SonarSource/sonarqube-scan-action") => `steps:\n  - uses: ${action}@${sha} # v8.5.0\n    with:\n      args: x\n  - run: ${run}\n`
+
+const pinCases = () => {
+  same(`${N}: a pin bump alone is a pin-only change`, pinOnlyChange(flow(SHA_A), flow(SHA_B)), true)
+  same(`${N}: a pin bump plus one changed run line is not a pin-only change`, pinOnlyChange(flow(SHA_A), flow(SHA_B, "npm run lint")), false)
+  same(`${N}: a changed action name is not a pin-only change`, pinOnlyChange(flow(SHA_A), flow(SHA_B, "npm test", "SonarSource/other-action")), false)
+  same(`${N}: a changed action path is not a pin-only change`, pinOnlyChange(flow(SHA_A, "x", "a/b/one"), flow(SHA_B, "x", "a/b/two")), false)
+  same(`${N}: a tag in place of a SHA is not a pin line`, pinOnlyChange(flow(SHA_A), flow("v8.5.1")), false)
+  same(`${N}: a short SHA is not a pin line`, pinOnlyChange(flow(SHA_A), flow("b".repeat(39))), false)
+  same(`${N}: a changed indent of a pin line is not a pin-only change`, pinOnlyChange(flow(SHA_A), flow(SHA_B).replace("  - uses", "    - uses")), false)
+  same(`${N}: a pin line that gains or loses a line is not a pin-only change`, [pinOnlyChange(flow(SHA_A), flow(SHA_B) + "  - uses: a/b@" + SHA_A + "\n"), pinOnlyChange(flow(SHA_A) + "x\n", flow(SHA_B))], [false, false])
+  same(`${N}: two pin bumps in one file are a pin-only change`, pinOnlyChange(flow(SHA_A) + flow(SHA_A, "x", "a/b"), flow(SHA_B) + flow(SHA_B, "x", "a/b")), true)
+  same(`${N}: a pin comment change alone is a pin-only change, an equal text and a missing file are not`, [pinOnlyChange(flow(SHA_A), flow(SHA_A).replace("v8.5.0", "v8.5.1")), pinOnlyChange(flow(SHA_A), flow(SHA_A)), pinOnlyChange(null, flow(SHA_A)), pinOnlyChange(flow(SHA_A), null)], [true, false, false, false])
+  same(`${N}: a pin-like change in a script that has no uses line keeps the lock`, pinOnlyChange(`const sha = "${SHA_A}"\n`, `const sha = "${SHA_B}"\n`), false)
+  same(`${N}: a pin-only file is not locked and any other CI file still is`, lockedPathsOf([".github/workflows/test.yml", ".github/scripts/changed-paths.sh", "apps/web/a.ts"], { pinOnly: [".github/workflows/test.yml"] }), { "design-system": [".github/scripts/changed-paths.sh"] })
+  same(`${N}: a pin-only set never unlocks a path outside the locked CI files`, lockedPathsOf(["tools/lint-changed.mjs"], { pinOnly: ["tools/lint-changed.mjs"] }), { "design-system": ["tools/lint-changed.mjs"] })
 }
 
 const jsonCases = () => {
@@ -142,6 +162,7 @@ const realTreeCases = async () => {
 export const cases = async () => {
   same(`${N}: the lock reads a package.json and a tsconfig*.json of any directory and no other JSON file`, ["package.json", "apps/web/tsconfig.json", "apps/mobile/tsconfig.base.json", "apps/web/tsconfig.json.bak", "apps/web/package-lock.json", "apps/web/my-package.json"].map(isLockedJsonName), [true, true, true, false, false, false])
   pathCases()
+  pinCases()
   jsonCases()
   await graphCases()
   await realTreeCases()
