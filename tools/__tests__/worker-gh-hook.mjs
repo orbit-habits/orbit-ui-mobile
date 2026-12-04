@@ -33,11 +33,6 @@ const ALLOWED = [
   "gh pr edit --add-label parity:exempt && gh pr comment --body done",
   "gh pr edit --body-file body.md 2>&1 | tail -3",
   "gh pr edit --help; gh pr comment --help",
-  "gh pr create --title t --body-file body.md --label parity:exempt",
-  "gh pr create --title t --body-file body.md --label '\"parity:exempt\",\"needs review\"'",
-  "gh pr create --title t --body-file body.md -dl parity:exempt",
-  "gh pr create -d --title gate --body-file body.md",
-  "gh pr create -dt gate --body-file body.md",
   "gh pr view 51 --json body,comments",
   "gh pr checks 2>&1 | head -20",
   "gh pr checks --json name,state",
@@ -132,6 +127,17 @@ const DENIED = [
   "gh pr edit --add-label parity:exempt,gate",
   "gh pr edit --remove-label needs:owner",
   "gh pr edit --add-label=design-system",
+  "git push",
+  "git push -u origin work",
+  "git -C . push",
+  "git -c push.default=current push origin HEAD",
+  "git status; git push",
+  "cd apps && git push --force-with-lease",
+  "FORCE=1 /usr/bin/git push",
+  "gh pr create --fill",
+  "gh pr new --title t --body-file body.md",
+  "gh pr create --title t --body-file body.md --label parity:exempt",
+  "gh pr create -d --title gate --body-file body.md",
   "gh pr create --title t --body-file body.md --label gate",
   "gh pr create --title t --body-file body.md -l design-system",
   "gh pr create --title t --body-file body.md --label=flag:approved",
@@ -191,6 +197,8 @@ const policyCases = () => {
   same("lib/worker-gh-hook.mjs: a CI wait gets the reason that the driver watches CI and the run ends", denial("gh pr checks --watch"), "the driver watches CI and sends an order for a red check, so end your run now and never wait for a check")
   same("lib/worker-gh-hook.mjs: a CI wait is blocked with no branch of its own too", denial("gh run watch 5", { own: null }), denial("gh pr checks --watch"))
 
+  T("lib/worker-gh-hook.mjs: a push gets the reason that the driver pushes, and a pull request gets the orbit-pull.md file", /driver pushes your commits/.test(denial("git -C . push")) && /orbit-pull\.md/.test(denial("gh pr create --fill")) && denial("git commit -m 'git push'") === null && denial("gh pr create --help") === null)
+
   const write = "gh pr edit --add-label parity:exempt"
   T("lib/worker-gh-hook.mjs: a run with no branch of its own edits no pull request and still reads", /no branch of its own/.test(denial(write, { own: null })) && denial("gh pr view 50", { own: null }) === null)
   T("lib/worker-gh-hook.mjs: a call from another checkout is blocked, with the same branch name too", /in your working tree/.test(denial(write, { cwd: "/work/other", read: reader({ root: "/work/other" }) })))
@@ -234,12 +242,13 @@ const renderedSettingsCases = () => {
     const result = call(command)
     same(`lib/worker.mjs: the rendered settings let ${JSON.stringify(command)} run`, [result.status, result.stderr], [0, ""])
   }
-  for (const command of ["gh pr edit 51 --body-file body.md", "gh pr comment 51 --body text", "gh pr merge 50", "gh issue edit 9 --body text", "gh api repos/owner/code/issues/1 -f state=closed"]) {
+  for (const command of ["git push", "git -C . push origin HEAD", "gh pr create --fill", "gh pr edit 51 --body-file body.md", "gh pr comment 51 --body text", "gh pr merge 50", "gh issue edit 9 --body text", "gh api repos/owner/code/issues/1 -f state=closed"]) {
     const result = call(command)
     T(`lib/worker.mjs: the rendered settings block ${JSON.stringify(command)} and tell the model why`, result.status === 2 && result.stderr.startsWith("Blocked: "), `${result.status} ${result.stderr}`)
   }
   const broken = call("git status", hook.command, "not json")
   T("lib/worker.mjs: a hook that cannot read its input blocks the call", broken.status === 2 && /could not check/.test(broken.stderr), `${broken.status} ${broken.stderr}`)
+  T("lib/worker.mjs: the hook command of a launch carries no run and no state folder, and a hook with the old flags still runs", !hook.command.includes("--run") && call("git status", hook.command.replace(" || exit 2", " --run 'run-1' --state-dir '/state' || exit 2")).status === 0)
   same("lib/worker.mjs: a hook that cannot start blocks the call", call("git status", hook.command.replace("worker-gh-hook.mjs", "no-such-hook.mjs")).status, 2)
 }
 
