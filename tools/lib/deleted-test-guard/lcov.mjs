@@ -33,3 +33,13 @@ export const parseLcov = (text, root) => {
 
 /** The lines of one file with at least one hit. */
 export const coveredLines = (lines) => [...lines].filter(([, hits]) => hits > 0).map(([line]) => line)
+
+/**
+ * The covered lines of a file plus the lines after them that hold no code (a closing bracket, a blank line, a comment), up to the
+ * next line that holds code. A mutant can span a whole block, so the Stryker range must reach its closing line.
+ */
+export const mutationScope = (lines, lineCount) => {
+  const scope = new Set(coveredLines(lines))
+  for (const line of coveredLines(lines)) for (let next = line + 1; next <= lineCount && !lines.has(next); next++) scope.add(next)
+  return [...scope].sort((first, second) => first - second)
+}
