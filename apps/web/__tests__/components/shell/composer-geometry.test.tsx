@@ -30,6 +30,17 @@ interface PillGeometry {
 
 type Box = { left: number; right: number; top: number; bottom: number; height: number }
 
+async function assertBarTweenUnderReducedMotion(page: Awaited<ReturnType<Browser['newPage']>>, evidence: string) {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  try {
+    const tween = await page.evaluate(() => {
+      const style = getComputedStyle(document.querySelector<HTMLElement>('[data-composer-voice-row] [data-voice-bar]')!)
+      return style.transitionProperty.includes('transform') ? style.transitionDuration : 'none'
+    })
+    expect(tween, evidence).toBe('none')
+  } finally { await page.emulateMedia({ reducedMotion: 'no-preference' }) }
+}
+
 function assertVoiceWordCentre(measured: PillGeometry, word: Box & { lines: number }, { fontScale, messages }: { fontScale: number; messages: typeof en }, evidence: string) {
   const row = measured.voice!.row
   const stop = measured.controls.find(control => control.name === messages.shell.composer.voice.stop)!
@@ -406,7 +417,7 @@ describe('Composer compact geometry in Chromium', () => {
           }
         })
         assertPillGeometry(measured, { width, fontScale, withOpener, scenario, messages })
-
+        if (scenario === 'recording') await assertBarTweenUnderReducedMotion(page, JSON.stringify({ width, fontScale, withOpener, scenario }))
       }
     } finally { await page.close() }
   }, 30_000)
