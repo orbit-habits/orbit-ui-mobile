@@ -2,16 +2,15 @@
 
 import { useId, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { MoreVertical } from '@/components/ui/icons'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { CheckRow } from '@/components/ui/check-row'
 import { ListRow } from '@/components/ui/list-row'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
-import { DestinationHeaderRow, HeaderAppearanceActions } from '@/components/navigation/root-notification-header'
 import { ShellHeader } from '@/components/shell/shell-header'
 import { useUIStore } from '@/stores/ui-store'
 import { useIsWideDesktop } from '@/hooks/use-is-desktop'
 import { CalendarLegend } from './calendar-shell'
+import { CalendarOptionsButton, CalendarOptionsRow } from './calendar-options-row'
 
 function CalendarOptionsContent({ onGoogleCalendar, guided }: Readonly<CalendarOptionsProps>) {
   const menuId = useId()
@@ -33,10 +32,9 @@ function CalendarOptionsContent({ onGoogleCalendar, guided }: Readonly<CalendarO
     closeOptionsSheet(() => { setMenuOpen(false); selectOption(id) })
   }
   return <Menu.Root open={menuOpen} onOpenChange={setMenuOpen}>
-    <DestinationHeaderRow data-testid="calendar-shell-header">
-      <Menu.Trigger asChild><button ref={anchorRef} type="button" className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-full border-0 bg-transparent text-[var(--fg-2)] cursor-pointer transition-[background-color] duration-[var(--dur-hover-control)] ease-[var(--ease-standard)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--fg-1)]" aria-label={t('calendar.options')} aria-haspopup={wide ? 'menu' : 'dialog'} aria-expanded={menuOpen} aria-controls={menuId}><MoreVertical size={24} strokeWidth={2} aria-hidden="true" /></button></Menu.Trigger>
-      <HeaderAppearanceActions />
-    </DestinationHeaderRow>
+    <CalendarOptionsRow>
+      <Menu.Trigger asChild><CalendarOptionsButton ref={anchorRef} aria-label={t('calendar.options')} aria-haspopup={wide ? 'menu' : 'dialog'} aria-expanded={menuOpen} aria-controls={menuId} /></Menu.Trigger>
+    </CalendarOptionsRow>
     {wide ? <Menu.Content id={menuId} presentation="anchored" title={t('calendar.options')}
       items={[{ id: 'recurring', label: t('calendar.showRecurring'), checked }, { id: 'google', label: t('calendar.googleCalendar'), disabled: !onGoogleCalendar }, { id: 'legend', label: t('calendar.legendTitle') }]}
       onSelect={selectOption} /> : menuOpen ? <Sheet ref={optionsSheetRef} open title={t('calendar.options')} onClose={() => { setMenuOpen(false); anchorRef.current?.focus() }}>
