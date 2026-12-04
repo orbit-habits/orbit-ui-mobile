@@ -5,7 +5,9 @@ import { ApiClientError } from '@orbit/shared'
 import { createTurnstileLoadFailureReporter } from '@orbit/shared/hooks/turnstile-token-core'
 import {
   beforeSendEvent,
+  DesktopPushRequestError,
   isExpectedApiClientError,
+  isExpectedDesktopPushFailure,
   scrubEvent,
 } from '@/lib/sentry-scrub'
 
@@ -107,6 +109,21 @@ describe('isExpectedApiClientError', () => {
   })
 })
 
+describe('isExpectedDesktopPushFailure', () => {
+  it.each(['registration', 'timeout'] as const)('treats the %s reason as expected', (reason) => {
+    expect(isExpectedDesktopPushFailure(new DesktopPushRequestError(reason))).toBe(true)
+  })
+
+  it.each(['unknown', 'authorization', 'internal'] as const)('keeps the %s reason reported', (reason) => {
+    expect(isExpectedDesktopPushFailure(new DesktopPushRequestError(reason))).toBe(false)
+  })
+
+  it('ignores a plain error or a string with the same text', () => {
+    expect(isExpectedDesktopPushFailure(new Error('Native push request failed: registration'))).toBe(false)
+    expect(isExpectedDesktopPushFailure('Native push request failed: registration')).toBe(false)
+  })
+})
+
 describe('beforeSendEvent', () => {
   function makeHint(originalException: unknown): EventHint {
     return { originalException }
@@ -115,6 +132,19 @@ describe('beforeSendEvent', () => {
   it('drops expected ApiClientErrors', () => {
     const hint = makeHint(new ApiClientError(520, 'Failed with status 520'))
     expect(beforeSendEvent(makeEvent(), hint)).toBeNull()
+  })
+
+  it('drops a desktop push failure that a later try ends', () => {
+    expect(beforeSendEvent(makeEvent(), makeHint(new DesktopPushRequestError('registration')))).toBeNull()
+    expect(beforeSendEvent(makeEvent(), makeHint(new DesktopPushRequestError('timeout')))).toBeNull()
+  })
+
+  it('keeps a desktop push failure with another reason and names the reason', () => {
+    for (const reason of ['unknown', 'authorization', 'internal'] as const) {
+      const hint = makeHint(new DesktopPushRequestError(reason))
+      expect(beforeSendEvent(makeEvent(), hint)).not.toBeNull()
+      expect((hint.originalException as Error).message).toContain(reason)
+    }
   })
 
   it('scrubs and forwards unexpected errors', () => {

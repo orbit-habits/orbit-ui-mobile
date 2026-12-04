@@ -9,6 +9,7 @@ vi.mock('@/stores/auth-store', () => ({ getHeldAccountId: () => mocks.account })
 vi.mock('@/lib/session-epoch', () => ({ getAccountGeneration: () => mocks.generation }))
 vi.mock('@/lib/actions/notifications', () => ({ subscribePush: mocks.subscribe, unsubscribePushForCleanup: mocks.unsubscribe }))
 
+import { beforeSendEvent, DesktopPushRequestError } from '@/lib/sentry-scrub'
 import { desktopEndpoint, ensureDesktopPush, loadDesktopPush, releaseDesktopPush, requestDesktopPushPermission, resumeDesktopPush } from '@/lib/desktop-push'
 
 const registration: DesktopPushRegistration = {
@@ -165,6 +166,54 @@ describe('desktop push through the native bridge', () => {
     await expect(ensureDesktopPush()).rejects.toBe(conflict)
     expect(mocks.invoke.mock.calls.some(([, payload]) => payload.action === 'commit')).toBe(false)
     expect(current).toBe(saved)
+  })
+
+  describe('a failed native request', () => {
+    function rejectRequestWith(failure: unknown) {
+      const native = mocks.invoke.getMockImplementation()!
+      mocks.invoke.mockImplementation(async (command, payload) => {
+        if (payload.action === 'request') throw failure
+        return native(command, payload)
+      })
+    }
+
+    async function failure(): Promise<unknown> {
+      return resumeDesktopPush('account-a').then(() => undefined, (error: unknown) => error)
+    }
+
+    it.each([
+      ['Native push request failed: registration', 'registration'],
+      ['Native push request failed: authorization', 'authorization'],
+      ['Native push request failed: internal', 'internal'],
+      ['Native push request timed out', 'timeout'],
+      ['Native push request failed', 'unknown'],
+      ['Native push request failed: something new', 'unknown'],
+    ])('turns %j into a typed error with reason %s', async (text, reason) => {
+      rejectRequestWith(text)
+      const error = await failure()
+      expect(error).toBeInstanceOf(DesktopPushRequestError)
+      expect(error).toMatchObject({ reason })
+      expect((error as Error).stack).toBeTruthy()
+      expect((error as Error).message).toContain(reason)
+    })
+
+    it.each([
+      ['Native push request failed: registration', true],
+      ['Native push request timed out', true],
+      ['Native push request failed: authorization', false],
+      ['Native push request failed: internal', false],
+      ['Native push request failed', false],
+    ])('sends %j to Sentry as dropped=%s', async (text, dropped) => {
+      rejectRequestWith(text)
+      const error = await failure()
+      const event = { type: undefined } as Parameters<typeof beforeSendEvent>[0]
+      expect(beforeSendEvent(event, { originalException: error }) === null).toBe(dropped)
+    })
+
+    it.each(['Native push request already in progress', 'Some other failure'])('leaves %j as it is', async (text) => {
+      rejectRequestWith(text)
+      await expect(requestDesktopPushPermission()).rejects.toBe(text)
+    })
   })
 
   it('revokes both possible endpoints after the API accepts renewal but native confirmation fails', async () => {

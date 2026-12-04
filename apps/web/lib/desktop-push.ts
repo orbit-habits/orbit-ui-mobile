@@ -9,6 +9,18 @@ import { getAccountGeneration } from '@/lib/session-epoch'
 import { ACCOUNT_CHANGED_ERROR_CODE } from '@/app/actions/action-result'
 import type { PushPreferenceSnapshot } from '@/hooks/use-push-notification-preferences'
 import { desktopRuntime, desktopCommandSupported } from '@/lib/desktop-runtime'
+import { DESKTOP_PUSH_FAILURE_REASONS, DesktopPushRequestError, type DesktopPushFailureReason } from '@/lib/sentry-scrub'
+
+const NATIVE_FAILED_PREFIX = 'Native push request failed'
+const NATIVE_TIMED_OUT_PREFIX = 'Native push request timed out'
+
+function nativeFailureReason(error: unknown): DesktopPushFailureReason | null {
+  if (typeof error !== 'string') return null
+  if (error.startsWith(NATIVE_TIMED_OUT_PREFIX)) return 'timeout'
+  if (!error.startsWith(NATIVE_FAILED_PREFIX)) return null
+  const reason = error.slice(NATIVE_FAILED_PREFIX.length).replace(/^:/, '').trim()
+  return DESKTOP_PUSH_FAILURE_REASONS.find((known) => known === reason && known !== 'unknown') ?? 'unknown'
+}
 
 const snapshotSchema = z.object({
   supported: z.boolean(),
@@ -30,6 +42,8 @@ async function invoke(action: 'session' | 'status' | 'request' | 'stage' | 'comm
     return snapshotSchema.parse(await native.invoke('desktop_push', { action, ...payload }))
   } catch (error) {
     if (!advertised && error === 'Command desktop_push not found') return unsupportedSnapshot
+    const reason = nativeFailureReason(error)
+    if (reason) throw new DesktopPushRequestError(reason)
     throw error
   }
 }

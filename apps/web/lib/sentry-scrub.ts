@@ -17,12 +17,41 @@ export function isExpectedApiClientError(error: unknown): boolean {
   return error.code !== undefined && EXPECTED_API_ERROR_CODES.has(error.code)
 }
 
+export const DESKTOP_PUSH_FAILURE_REASONS = ['registration', 'timeout', 'authorization', 'internal', 'unknown'] as const
+export type DesktopPushFailureReason = (typeof DESKTOP_PUSH_FAILURE_REASONS)[number]
+
+/**
+ * A failed native desktop push request. The shell rejects a plain string, so the web layer wraps it
+ * in a real Error (with a stack) that carries the reason the shell named.
+ */
+export class DesktopPushRequestError extends Error {
+  readonly reason: DesktopPushFailureReason
+
+  constructor(reason: DesktopPushFailureReason) {
+    super(`Native push request failed: ${reason}`)
+    this.name = 'DesktopPushRequestError'
+    this.reason = reason
+  }
+}
+
+const TEMPORARY_DESKTOP_PUSH_REASONS = new Set<DesktopPushFailureReason>(['registration', 'timeout'])
+
+/**
+ * A desktop push registration that APNs or WNS could not finish now, and that the hourly check asks
+ * for again. Matched by the typed reason, never by message text.
+ */
+export function isExpectedDesktopPushFailure(error: unknown): boolean {
+  return error instanceof DesktopPushRequestError && TEMPORARY_DESKTOP_PUSH_REASONS.has(error.reason)
+}
+
 /**
  * Sentry `beforeSend` hook: drops expected, user-handled ApiClientErrors (see
- * {@link isExpectedApiClientError}) so they never reach Sentry, then scrubs PII from everything else.
+ * {@link isExpectedApiClientError}) and desktop push failures that a later try ends (see
+ * {@link isExpectedDesktopPushFailure}) so they never reach Sentry, then scrubs PII from everything else.
  */
 export function beforeSendEvent(event: ErrorEvent, hint: EventHint): ErrorEvent | null {
   if (isExpectedApiClientError(hint.originalException)) return null
+  if (isExpectedDesktopPushFailure(hint.originalException)) return null
   return scrubEvent(event)
 }
 
