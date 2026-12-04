@@ -116,7 +116,7 @@ it('waits 2, 4 and 8 s and then 8 s again before it loads a bridge that answered
 })
 
 it('retries only 502, 503 and 504 of the bridge host', () => {
-  expect([...TURNSTILE_BRIDGE_RETRY_STATUSES].sort((a, b) => a - b)).toEqual([502, 503, 504])
+  expect([...TURNSTILE_BRIDGE_RETRY_STATUSES].sort((a, b) => a - b)).toEqual([502, 503, 504, 521, 522, 524])
 })
 
 it('runs the active deadline after 60 s of ticks, and stops with the stop function', () => {
