@@ -1773,6 +1773,13 @@ const closeCases = async () => {
   const open = scenario({ tickets: [ticket(7, { comments: [launchRecord, partComment(1, 2), partComment(2, 2)] })], pulls: { ui: [pull(31, { headRef: "chore/ticket-7-part-2" })] }, routes: listed([merged(30, `Tracks ${REPOSITORY}#7\n\nRemaining: none`, "chore/ticket-7-part-1")]) })
   await open.run()
   same("drive: Remaining: none with another open part pull request does not close the ticket", only(open.calls, "closeTicket").length, 0)
+  const threeParts = [launchRecord, partComment(1, 3), partComment(2, 3), partComment(3, 3)]
+  const early = scenario({ tickets: [ticket(7, { comments: threeParts })], routes: listed([merged(30, `Tracks ${REPOSITORY}#7\n\nRemaining: none`, "chore/ticket-7-part-1")]) })
+  await early.run()
+  same("drive: Remaining: none on part 1 does not close a three part ticket and builds part 2 next", [only(early.calls, "closeTicket").length, early.launched.length, /ticket-7-part-2/.test(early.launched[0]?.worktree ?? "")], [0, 1, true])
+  const every = scenario({ tickets: [ticket(7, { comments: threeParts })], routes: listed([merged(30, `Tracks ${REPOSITORY}#7\n\nRemaining: none`, "chore/ticket-7-part-1"), merged(31, `Tracks ${REPOSITORY}#7\n\nRemaining: none`, "chore/ticket-7-part-2"), merged(32, `Tracks ${REPOSITORY}#7\n\nRemaining: none`, "chore/ticket-7-part-3")]) })
+  await every.run()
+  same("drive: a three part ticket closes when each part has a merged pull request", [only(every.calls, "closeTicket"), every.launched.length], [[["closeTicket", 7]], 0])
   const rest = scenario({ tickets: [ticket(7, { comments: [launchRecord] })], routes: listed([merged(30, `Tracks ${REPOSITORY}#7\n\nRemaining: the settings screen`, "chore/ticket-7")]) })
   await rest.run()
   T("drive: a merged pull request without Remaining: none re-admits the ticket on a new branch with the remaining list", only(rest.calls, "closeTicket").length === 0 && rest.launched.length === 1 && /ticket-7-r2/.test(rest.launched[0].worktree) && /the settings screen/.test(orderText(rest)))
