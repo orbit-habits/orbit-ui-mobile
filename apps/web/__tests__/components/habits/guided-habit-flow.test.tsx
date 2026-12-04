@@ -261,7 +261,7 @@ describe.each([
     const task = itemType === 'task'
     render(<Harness mode="edit" subHabits={false} initial={{ title, itemType, frequencyUnit: task ? null : 'Day', frequencyQuantity: task ? null : 1, dueDate: '2026-11-14', dueTime: '08:00', reminderEnabled: true }} />)
     const summary = screen.getByRole('group', { name: messages().confirm.question })
-    expect([summary.querySelector('[data-summary-card]') !== null, summary.querySelector('[data-question-row], [data-slot="list-row-shell"]')]).toEqual([true, null])
+    expect([summary.querySelector('[data-summary-card]') !== null, summary.querySelector('[data-question-row], [data-slot^="list-row-"]')]).toEqual([true, null])
     expect(screen.queryByText(/^(O que você quer fazer|What you want to do|Nome|Name|Tipo|Type)$/)).toBeNull()
     const titleButton = screen.getByRole('button', { name: `${words.name}, ${title}` })
     expect(titleButton).toHaveTextContent(title)

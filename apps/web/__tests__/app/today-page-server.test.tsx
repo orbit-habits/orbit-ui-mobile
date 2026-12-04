@@ -18,7 +18,7 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }))
 
-const { default: TodayPage } = await import('@/app/(app)/page')
+const { default: TodayPage } = await import('@/app/(app)/(today)/page')
 const { TodayPageClient } = await import('@/app/(app)/today-page-client')
 
 const habitsPage = (titles: string[]) => ({
