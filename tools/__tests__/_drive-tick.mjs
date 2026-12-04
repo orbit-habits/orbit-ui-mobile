@@ -4329,6 +4329,40 @@ const twoAccountCases = async () => {
   await pullfrogLimited.run()
   same("drive: with two accounts a Pullfrog usage limit opens no pause issue and stops only the main account until its resetsAt", [only(pullfrogLimited.calls, "createTicket").length, pullfrogLimited.mem.stoppedUntil, pullfrogLimited.mem.worker.stoppedUntil], [0, RESETS_AT * 1000, null])
   same("drive: with two accounts a Pullfrog usage limit leaves the worker account its slots and posts no Pullfrog request", [pullfrogLimited.launched.map(accountOfLaunch), commentsOf(pullfrogLimited.calls, 30).length], [[WORKER_DIRECTORY], 0])
+  // The holder file names the row whose token the Pullfrog secret holds. The table's Reviewer row stays the declared row.
+  const holderScene = (holder, extra) => {
+    const scene = scenario({ reading: below, workerAuth: WORKER_AUTH, workerReading: below, ...extra })
+    if (holder !== null) writeFileSync(join(scene.env.stateDir, "reviewer-holder"), `${holder}\n`)
+    return scene
+  }
+  const heldLimit = holderScene("worker", { tickets: [ticket(7), ticket(8)], pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]] })
+  await heldLimit.run()
+  same("drive: a Pullfrog usage limit stops the row that holds the secret and not the Reviewer row of the table", [heldLimit.mem.worker.stoppedUntil, heldLimit.mem.stoppedUntil], [RESETS_AT * 1000, null])
+  const noFile = holderScene(null, { tickets: [ticket(7), ticket(8)], pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]] })
+  await noFile.run()
+  same("drive: with no holder file a Pullfrog usage limit stops the Reviewer row of the table", [noFile.mem.worker.stoppedUntil, noFile.mem.stoppedUntil], [null, RESETS_AT * 1000])
+  const unknownHolder = holderScene("nobody", { tickets: [ticket(7), ticket(8)], pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]] })
+  await unknownHolder.run()
+  same("drive: a holder file that names no row leaves the Reviewer row of the table as the holder", [unknownHolder.mem.worker.stoppedUntil, unknownHolder.mem.stoppedUntil], [null, RESETS_AT * 1000])
+
+  // The weekly stop issue follows the declared Reviewer row, whoever holds the secret.
+  const weeklyIssue = ticket(60, { title: STOP_ISSUE_TITLE, labels: [OWNER_LABEL], repoKey: null })
+  const declaredStopped = holderScene("worker", { tickets: [ticket(7), weeklyIssue], reading: stoppedReading })
+  declaredStopped.mem.stoppedUntil = RESETS_AT * 1000
+  await declaredStopped.run()
+  same("drive: the declared Reviewer row at 0.92 with a stop, and the holder on a row with quota, closes no weekly stop issue", [only(declaredStopped.calls, "closeTicket").length, only(declaredStopped.calls, "createTicket").length], [0, 0])
+
+  // The hold of Pullfrog requests reads the pace of the holder row.
+  const askedPull = () => pull(30, { reviews: [], comments: [comment("ticket", "T")], tracks: 8, headRef: "chore/ticket-8-30" })
+  const holderLimited = holderScene("worker", { tickets: [ticket(7), ticket(8)], pulls: { ui: [askedPull()] }, runs: [pullfrogRun(3, -20 * MINUTE, -15 * MINUTE)], workerProbeReading: rejected })
+  holderLimited.mem.worker.stoppedUntil = RESETS_AT * 1000
+  await holderLimited.run()
+  same("drive: the holder row stopped by a usage limit holds the Pullfrog requests", commentsOf(holderLimited.calls, 30).length, 0)
+  const reviewerLimited = holderScene("worker", { tickets: [ticket(7), ticket(8)], pulls: { ui: [askedPull()] }, runs: [pullfrogRun(3, -20 * MINUTE, -15 * MINUTE)], probeReading: rejected })
+  reviewerLimited.mem.stoppedUntil = RESETS_AT * 1000
+  await reviewerLimited.run()
+  same("drive: the Reviewer row of the table stopped by a usage limit holds no request while the holder row has quota", commentsOf(reviewerLimited.calls, 30).length > 0, true)
+
   const pullfrogLimitedMany = scenario({ tickets: [ticket(7), ticket(8), ticket(9), ticket(10)], pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]], reading: below, workerAuth: WORKER_AUTH, workerReading: below })
   await pullfrogLimitedMany.run()
   same("drive: with two accounts a Pullfrog usage limit that a plan found starts no launch on the main account, even with orders left", pullfrogLimitedMany.launched.map(accountOfLaunch), [WORKER_DIRECTORY, WORKER_DIRECTORY])

@@ -475,8 +475,17 @@ const planCeiling = (env, tickets, states, running) => {
   return queuedRank(env, tickets).find(fixable)?.number ?? null
 }
 
-/** The Reviewer row, when its login is known: Pullfrog runs on it. */
+/** The Reviewer row of the table, when its login is known: the declared row. Its weekly stop issue is the owner's. */
 const reviewerOf = (mem) => mem.rows.find((row) => row.reviewer && stateOf(mem, row.name).account !== null)?.name ?? null
+
+/**
+ * The row whose token the Pullfrog secret holds now: Pullfrog runs on its login. The holder file of the state directory names it by
+ * table name (`tools/lib/reviewer-move.mjs`). With no file, or a name that no row with a known login carries, the declared row holds it.
+ */
+const holderOf = (env, mem) => {
+  const named = reviewerSecretStore({ dir: env.stateDir, slugs: [], runGh: null }).holder()
+  return mem.rows.find((row) => (row.table ?? row.name) === named && stateOf(mem, row.name).account !== null)?.name ?? reviewerOf(mem)
+}
 
 /** The row of this tick with the name, or null. */
 const rowOf = (mem, name) => (mem.rows ?? []).find((row) => row.name === name) ?? null
@@ -2751,8 +2760,8 @@ const readPullfrogLimit = async (env, mem, repoKey, runs) => {
 
 /** A usage limit in a Pullfrog log stops the account that Pullfrog runs on, or pauses the driver. */
 const applyPullfrogLimit = async (env, mem, tickets, repoKey, found) => {
-  // Pullfrog runs on the Reviewer row. With a second account only that row stops, and the other rows keep their slots.
-  const reviewer = reviewerOf(mem)
+  // Pullfrog runs on the row that holds the secret. With a second account only that row stops, and the other rows keep their slots.
+  const reviewer = holderOf(env, mem)
   if (reviewer !== null && knownAccounts(mem).length > 1) {
     log(env, repoKey, "pullfrog-limit", found.message)
     if (!env.dryRun) await stopAccount(env, mem, reviewer, limitEnd(env, mem, reviewer), "Pullfrog hit a usage limit")
@@ -4452,9 +4461,11 @@ const runTick = async (env, mem) => {
     await runProbe(env, mem, tickets, name).catch((error) => log(env, "probe", "error", error.message))
     paces[name] = decidePace(env, mem, running, allowances, row)
   }
-  // The weekly stop of the Reviewer row holds Pullfrog requests, and its issue is the owner's to lift.
-  const reviewer = reviewerOf(mem)
-  if (account.ok && reviewer !== null) await syncStop(env, tickets, paces[reviewer])
+  // The weekly stop of the declared Reviewer row has an issue that is the owner's to lift, whoever holds the secret.
+  // The row that holds the secret decides the hold of Pullfrog requests, because Pullfrog runs on its login.
+  const declared = reviewerOf(mem)
+  const reviewer = holderOf(env, mem)
+  if (account.ok && declared !== null) await syncStop(env, tickets, paces[declared])
   const reviewerStopped = reviewer !== null && paces[reviewer].stopped
   const names = mem.rows.map((row) => row.name)
   const stoppedAll = names.every((name) => paces[name].state === "absent" || paces[name].stopped)
