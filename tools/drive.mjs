@@ -2114,13 +2114,15 @@ const FINDING_NOTICE_CAP = 3
 
 /**
  * True when the driver gave up on `key` too lately or too often: a notice of `issues` for it is under a day old, or 3 of them exist.
- * Only a notice created at or after `since` counts, so a Sentry issue that regressed after its notices starts over.
+ * A notice is for `key` when its body holds the whole key that `endFinding` writes, because the title cuts a long key.
+ * The cap counts only a notice created at or after `since`, so a Sentry issue that regressed after its notices starts over.
+ * The cooldown counts every notice, so a regressed issue that keeps firing comes back at most once a day.
  * A notice holds no ticket, so this bound keeps a finding that fails every run from coming back each hour.
  */
 const findingGivenUp = (env, issues, key, since = 0) => {
-  const title = findingNoticeTitle(key)
-  const times = issues.filter((issue) => isNotice(issue) && issue.title === title).map((issue) => Date.parse(issue.createdAt)).filter((time) => Number.isFinite(time) && time >= since)
-  return times.length >= FINDING_NOTICE_CAP || times.some((time) => env.now() - time < FINDING_NOTICE_COOLDOWN_MS)
+  const forKey = (issue) => isNotice(issue) && String(issue.body ?? "").includes(`for ${findingLine(key)}. Last cause:`)
+  const times = issues.filter(forKey).map((issue) => Date.parse(issue.createdAt)).filter(Number.isFinite)
+  return times.filter((time) => time >= since).length >= FINDING_NOTICE_CAP || times.some((time) => env.now() - time < FINDING_NOTICE_COOLDOWN_MS)
 }
 
 /** True when the queue or an open ticket of `tickets` holds the finding, or when a notice of `tickets` shows that the driver gave up on it. */
