@@ -77,7 +77,8 @@ export function notRespondingProcess(windowDump) {
 }
 
 export function fatalLogcat(logcat) {
-  return /FATAL EXCEPTION|Fatal signal \d+|Invariant Violation|\bF\s+ReactNativeJS\s*:|\bBridgelessReact\s*:\s*ReactHost\{-?\d+\}\.handleHostException\(/i.test(logcat)
+  // `threadtime` writes "F ReactNativeJS:", and `time` or `brief` write "F/ReactNativeJS( 123):".
+  return /FATAL EXCEPTION|Fatal signal \d+|Invariant Violation|\bF[\s/]+ReactNativeJS\s*(?:\(\s*\d+\))?\s*:|\bBridgelessReact\s*(?:\(\s*\d+\))?\s*:\s*ReactHost\{-?\d+\}\.handleHostException\(/i.test(logcat)
 }
 
 function adb(args) {
