@@ -165,14 +165,40 @@ const ghCallOf = (words) => {
   return /(?:^|\/)gh$/.test(words[index] ?? "") ? { at: index, args: words.slice(index + 1) } : null
 }
 
-/** The first two words of a `gh` call that are no flag and no repository value. */
+/** The flags that gh reads with no value and that the hook knows: help and version. */
+const BARE_FLAGS = new Set(["--help", "-h", "--version"])
+
+/**
+ * The first two words of a `gh` call that are no flag and no repository value, and the first flag that stands before the second
+ * word and that the hook does not know, as `{ flag, after }` (`after` is the number of words before it), or null.
+ * Cobra gives the next word to a flag that its command does not know, so the hook cannot tell which word is the verb after such a flag.
+ * The repository flag (`-R`, `--repo`, `--repo=<value>`, `-R<value>`) and the help and version flags are known.
+ */
 const commandWords = (args) => {
   const words = []
+  let stray = null
   for (let index = 0; index < args.length && words.length < 2; index++) {
-    if (args[index] === "-R" || args[index] === "--repo") index++
-    else if (!args[index].startsWith("-")) words.push(args[index])
+    const argument = args[index]
+    if (argument === "-R" || argument === "--repo") index++
+    else if (!argument.startsWith("-")) words.push(argument)
+    else if (!BARE_FLAGS.has(argument) && !argument.startsWith("--repo=") && !/^-R./.test(argument)) stray ??= { flag: argument, after: words.length }
   }
-  return words
+  return { words, stray }
+}
+
+/**
+ * Why a `gh` call has a flag that the hook cannot place before its verb, or null. The `api` group and the read groups take no verb,
+ * so a flag after their name is fine: `apiDenial` reads the flags of `gh api`.
+ */
+const strayDenial = (commands) => {
+  for (const words of commands) {
+    const call = ghCallOf(words)
+    if (call === null) continue
+    const { words: named, stray } = commandWords(call.args)
+    if (stray === null || (stray.after > 0 && (named[0] === "api" || GH_READ_GROUPS.has(named[0])))) continue
+    return `\`${stray.flag}\` stands before the verb of a \`gh\` call, so the hook cannot tell which word is the verb. Put the verb right after the group, as in \`gh pr view\``
+  }
+  return null
 }
 
 /** `gh pr edit --help` prints help. A `--help` after another flag can be the value of that flag, so it does not count. */
@@ -251,10 +277,10 @@ const runs = (words, name) => new RegExp(`(?:^|/)${name}$`).test(words[programAt
 /** Why the call waits on CI, or null: `gh pr checks --watch`, `gh run watch`, `watch` over `gh`, or a loop of `sleep` with `gh pr checks` or `gh run view`. */
 const waitDenial = (commands) => {
   const calls = commands.map((words) => ({ words, call: ghCallOf(words) }))
-  const reads = calls.filter(({ call }) => call !== null).map(({ call }) => commandWords(call.args))
+  const reads = calls.filter(({ call }) => call !== null).map(({ call }) => commandWords(call.args).words)
   const watching = calls.some(({ call }) => {
     if (call === null) return false
-    const [group, verb] = commandWords(call.args)
+    const [group, verb] = commandWords(call.args).words
     return (group === "run" && verb === "watch") || (group === "pr" && verb === "checks" && call.args.some((argument) => argument === "--watch" || argument.startsWith("--watch=")))
   })
   const polling = commands.some((words) => LOOP_WORDS.has(words[0])) && commands.some((words) => runs(words, "sleep")) && reads.some(([group, verb]) => (group === "pr" && verb === "checks") || (group === "run" && verb === "view"))
@@ -327,12 +353,14 @@ const SYSTEM_READ = Object.freeze({
 export const ghDenial = ({ command, cwd, own, read = SYSTEM_READ }) => {
   let onlyOwnWrites = true
   const commands = shellCommands(command)
+  const stray = strayDenial(commands)
+  if (stray !== null) return stray
   const waiting = waitDenial(commands)
   if (waiting !== null) return waiting
   for (const words of commands) {
     if (gitVerb(words) === "push") return PUSH_REASON
     const call = ghCallOf(words)
-    const [group, verb] = call === null ? [] : commandWords(call.args)
+    const [group, verb] = call === null ? [] : commandWords(call.args).words
     if (call !== null && group === "pr" && Object.hasOwn(OWN_PULL_FLAGS, verb ?? "") && !isHelp(call.args)) {
       if (!onlyOwnWrites || call.at !== 0 || call.args[0] !== group || call.args[1] !== verb) return `start the Bash call with \`gh pr ${verb}\`, with no command, variable or flag before it`
       const reason = ownPullDenial({ verb, args: call.args.slice(2), cwd, own, read })
