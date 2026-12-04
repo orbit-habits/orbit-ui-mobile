@@ -27,11 +27,11 @@ import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
 import { reviewerSecretStore, validRowName } from "./lib/reviewer-move.mjs"
-import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isCommitOfRepository, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sectionOf, setReviewerToken, touchesPath, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
+import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sectionOf, setReviewerToken, touchesPath, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
-import { DESIGN_LABEL, GATE_LABEL, isLockedJsonName, isPinCheckedName, jsonLockChanged, lockKindOf, lockSetsOf, pinChangesOf } from "./lib/locks.mjs"
+import { DESIGN_LABEL, GATE_LABEL, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
 import { SIZE_CAP_DECISION, highestTotal, isSizeCapQuestion, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { RED_TIMEOUT_MS, redApplies } from "./lib/red-check.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
@@ -1529,19 +1529,8 @@ const showAt = async (env, repoPath, revision, path) => {
   return shown.status === 0 && !shown.stdout.startsWith(`tree ${revision}:`) ? shown.stdout : null
 }
 
-/** True when the new SHA of a pin is in the default branch of its action repository. A failed read counts as no, so the lock stays. */
-const pinIsOfficial = (env, { action, sha }) => readOnce(env, `pin ${action} ${sha}`, async () => {
-  try {
-    return await isCommitOfRepository(action, sha, { run: env.gh, slugOf: env.slugOf })
-  } catch (error) {
-    log(env, "lock", "pin-unverified", `${action}@${sha}: ${error.message}`)
-    return false
-  }
-})
-
 /**
- * The locked paths that depend on the files of main, the changed JSON files whose locked value differs between the merge base and the head,
- * and the locked CI files whose diff only moves action pins to a commit of the action repository.
+ * The locked paths that depend on the files of main, and the changed JSON files whose locked value differs between the merge base and the head.
  * The sets come from `origin/main` and are read once for each repository in a tick, so a change of the pull request never edits its own lock.
  * A read that git cannot answer gives empty sets, and the fixed lists of `locks.mjs` still apply.
  */
@@ -1560,20 +1549,14 @@ const readLock = async (env, repoPath, pull) => {
     }
   })
   const jsonFiles = pull.files.filter(isLockedJsonName)
-  const pinFiles = pull.files.filter(isPinCheckedName)
   const changedJson = []
-  const pinOnly = []
-  if (jsonFiles.length > 0 || pinFiles.length > 0) {
+  if (jsonFiles.length > 0) {
     const base = (await env.git(repoPath, ["merge-base", pull.baseSha, pull.headSha])).stdout.trim() || pull.baseSha
     for (const path of jsonFiles) {
       if (jsonLockChanged(path, await showAt(env, repoPath, base, path), await showAt(env, repoPath, pull.headSha, path))) changedJson.push(path)
     }
-    for (const path of pinFiles) {
-      const pins = pinChangesOf(await showAt(env, repoPath, base, path), await showAt(env, repoPath, pull.headSha, path))
-      if (pins !== null && (await Promise.all(pins.map((pin) => pinIsOfficial(env, pin)))).every(Boolean)) pinOnly.push(path)
-    }
   }
-  return { ...sets, changedJson, pinOnly }
+  return { ...sets, changedJson }
 }
 
 /** The report text of a locked path that the ticket does not open. The same paths give the same text, so the report comes once. */

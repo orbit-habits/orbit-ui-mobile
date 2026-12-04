@@ -6,7 +6,7 @@ import { dirname, join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
 import { bodyFindings } from "../lib/github.mjs"
-import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, createTicket, editLabels, everyPlaceOf, gateSealHolds, isAncestor, isCommitOfRepository, launchLabelProblem, lockReport, measureOf, mergeBar, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, createTicket, editLabels, everyPlaceOf, gateSealHolds, isAncestor, launchLabelProblem, lockReport, measureOf, mergeBar, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -167,11 +167,6 @@ const adapterCases = async () => {
   same("lib/github.mjs: slugOf seams resolve repository and ticket slugs without reading config or git remotes", [await isAncestor("missing", HEAD, "b".repeat(40), slugOnly), await trackedMergeSha("missing", 7, slugOnly), await readBoardFor({ number: 9, body: "Class: Clipped label" }, slugOnly), slugCalls], [
     true, HEAD, [], [`api repos/example/missing/compare/${HEAD}...${"b".repeat(40)} --jq .status`, 'pr list --repo example/missing --state merged --search "Tracks example/tickets#7" in:body --json number,body,mergedAt,mergeCommit --limit 50', "pr list --repo example/missing --state merged --json number,body,mergedAt,mergeCommit --limit 100", 'issue list --repo example/tickets --state all --search "Class: Clipped label" in:body --limit 200 --json number,state,body'],
   ])
-  const official = (status, calls = []) => ({ run: async (args) => (calls.push(args.join(" ")), args.join(" ").includes("/compare/") ? `${status}\n` : "main\n") })
-  const officialCalls = []
-  same("lib/github.mjs: isCommitOfRepository compares the SHA with the default branch of the named repository and takes ahead and identical", [await isCommitOfRepository("o/r", HEAD, official("ahead", officialCalls)), await isCommitOfRepository("o/r", HEAD, official("identical")), officialCalls], [true, true, ["api repos/o/r --jq .default_branch", `api repos/o/r/compare/${HEAD}...main --jq .status`]])
-  same("lib/github.mjs: isCommitOfRepository refuses a diverged SHA, a SHA that is ahead of the branch and an empty default branch", [await isCommitOfRepository("o/r", HEAD, official("diverged")), await isCommitOfRepository("o/r", HEAD, official("behind")), await isCommitOfRepository("o/r", HEAD, { run: async () => "\n" })], [false, false, false])
-  same("lib/github.mjs: isCommitOfRepository refuses a short SHA and passes an API failure to the caller", [await isCommitOfRepository("o/r", "abc", official("ahead")).catch((error) => error.message), await isCommitOfRepository("o/r", HEAD, { run: async () => { throw new Error("HTTP 404") } }).catch((error) => error.message)], ["isCommitOfRepository needs a full 40-character sha", "HTTP 404"])
   const bare = { ...slugOnly, run: async () => JSON.stringify([{ number: 4, body: "Tracks example/tickets#7", mergedAt: "2026-11-20T00:00:00Z" }]) }
   same("lib/github.mjs: trackedMergeSha adds no fallback for a merged pull request with no merge commit", await trackedMergeSha("missing", 7, bare).catch((error) => error.name), "TypeError")
 }

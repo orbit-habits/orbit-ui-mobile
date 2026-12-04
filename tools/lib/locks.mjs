@@ -16,9 +16,7 @@ const ROW_GEOMETRY_TEST = "apps/mobile/__tests__/components/ui/row-geometry.test
 const DRIVER_ENTRY = "tools/drive.mjs"
 const FIT_SPEC_PATTERN = "data-fit=[\"']?label"
 
-/** The locked CI files. A diff that only moves an action pin leaves one of them unlocked (`pinOnlyChange`). */
-const CI_EXACT = [".github/workflows/test.yml", ".github/scripts/plan-test-jobs.mjs", ".github/scripts/changed-paths.sh"]
-const DESIGN_EXACT = new Set(["tools/lint-changed.mjs", "apps/mobile/__tests__/components/ui/row-geometry.test.tsx", "apps/web/e2e/layout/text-overflow-geometry.ts", ...CI_EXACT])
+const DESIGN_EXACT = new Set(["tools/lint-changed.mjs", "apps/mobile/__tests__/components/ui/row-geometry.test.tsx", "apps/web/e2e/layout/text-overflow-geometry.ts", ".github/workflows/test.yml", ".github/scripts/plan-test-jobs.mjs", ".github/scripts/changed-paths.sh"])
 const DESIGN_PATTERN = /^eslint-rules\/|(?:^|\/)eslint\.config\.[^/]+$/
 
 /** The `tools/lib` files that `tools/drive.mjs` imports on main, and the lock file itself. */
@@ -142,11 +140,9 @@ export const lockSetsOf = async ({ read, grep }) => {
  * The changed files that each owner label covers, as `{ "design-system": [...], gate: [...] }`. A label with no file is absent.
  * `files`: the paths of `git diff --name-only --no-renames`. `sets`: `{ design, gate, changedJson }`, paths that add to the fixed lists.
  * `changedJson` lists the changed JSON files whose locked value differs (`jsonLockChanged`).
- * `pinOnly` lists the locked CI files whose diff only moves action pins (`pinOnlyChange`). They are not locked.
  */
 export const lockedPathsOf = (files, sets = {}) => {
-  const pinOnly = new Set((sets.pinOnly ?? []).filter(isPinCheckedName))
-  const design = new Set([...[...DESIGN_EXACT].filter((path) => !pinOnly.has(path)), ...(sets.design ?? []), ...(sets.changedJson ?? [])])
+  const design = new Set([...DESIGN_EXACT, ...(sets.design ?? []), ...(sets.changedJson ?? [])])
   const gate = new Set([...GATE_EXACT, ...(sets.gate ?? [])])
   const covered = {
     [DESIGN_LABEL]: files.filter((file) => design.has(file) || DESIGN_PATTERN.test(file)),
@@ -167,39 +163,6 @@ export const lockKindOf = (path) => {
   if (path.startsWith("tools/")) return "lint"
   return "check"
 }
-
-/** True for a locked CI file that `pinOnlyChange` can read. */
-export const isPinCheckedName = (path) => CI_EXACT.includes(path)
-
-/** An action pin line: `uses: <owner>/<repo>[/<path>]@<40 hex SHA>` with an optional `# <comment>`. Groups: 1 the line start, 2 the action repository, 3 the path, 4 the SHA. */
-const PIN_LINE = /^(\s*(?:-\s+)?uses:\s*)([\w.-]+\/[\w.-]+)((?:\/[\w./-]+)?)@([0-9a-f]{40})[ \t]*(?:#[^\r\n]*)?\r?$/
-
-/**
- * The pins that a diff of a locked CI file changes, as `[{ action, sha }]` (the repository and the new SHA of each line whose SHA differs),
- * or `null` when the diff is more than pin lines. Each changed line must name the same action and keep the same indent as its base line.
- * A line count that differs, a missing file or an equal text gives `null`. A comment-only change gives `[]`.
- * The caller must still prove that each new SHA belongs to the action repository: a fork commit resolves under the repository name.
- */
-export const pinChangesOf = (base, head) => {
-  if (base === null || head === null || base === head) return null
-  const before = base.split("\n")
-  const after = head.split("\n")
-  if (before.length !== after.length) return null
-  const pins = []
-  let changed = 0
-  for (let at = 0; at < before.length; at += 1) {
-    if (before[at] === after[at]) continue
-    const was = PIN_LINE.exec(before[at])
-    const now = PIN_LINE.exec(after[at])
-    if (!was || !now || was[1] !== now[1] || was[2] !== now[2] || was[3] !== now[3]) return null
-    changed += 1
-    if (was[4] !== now[4]) pins.push({ action: now[2], sha: now[4] })
-  }
-  return changed > 0 ? pins : null
-}
-
-/** True when the diff only moves action pins (`pinChangesOf`). It does not prove that the new SHAs belong to the action repositories. */
-export const pinOnlyChange = (base, head) => pinChangesOf(base, head) !== null
 
 /** True for the JSON files that the lock reads: a `package.json` and a `tsconfig*.json` of any directory. */
 export const isLockedJsonName = (path) => /(?:^|\/)(?:package|tsconfig[^/]*)\.json$/.test(path)

@@ -1090,20 +1090,6 @@ export const isAncestor = async (repositoryKey, sha, ofSha, seams = {}) => {
 }
 
 /**
- * True when `sha` is in the history of the default branch of the repository `slug` ("owner/repo", any repository): the compare status
- * from the SHA to the branch is `ahead` or `identical`. A commit of a fork resolves under the repository name, but it is not in that history.
- * A SHA that the repository does not know makes the API fail, and the failure is the caller's to handle.
- */
-export const isCommitOfRepository = async (slug, sha, seams = {}) => {
-  if (!SHA.test(sha)) throw new Error("isCommitOfRepository needs a full 40-character sha")
-  const api = bind(seams)
-  const branch = (await api.run(["api", `repos/${slug}`, "--jq", ".default_branch"])).trim()
-  if (!branch) return false
-  const status = (await api.run(["api", `repos/${slug}/compare/${sha}...${branch}`, "--jq", ".status"])).trim()
-  return status === "ahead" || status === "identical"
-}
-
-/**
  * The merge commit of the newest merged pull request whose body holds `Tracks <ticket repository>#<N>`, or null.
  * GitHub search does not index every pull request, so the 100 recent merged pull requests of a plain list join the search result.
  */
