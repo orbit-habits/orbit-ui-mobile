@@ -368,6 +368,16 @@ const checkStep = async (ctx, state, step) => {
     return
   }
   step.url = run.url
+  // A runner that never closes a job lets the job timeout end the run as cancelled though every step passed. A release is idempotent by commit and image digest, so the step dispatches once more. A mobile build reserves a store version code, so it never does.
+  if (run.conclusion === "cancelled" && step.kind === "release" && !step.retried) {
+    step.state = "pending"
+    step.previousRunId = step.runId
+    step.runId = null
+    step.url = null
+    step.retried = true
+    save(ctx, state)
+    return stepLine(ctx, step, "the run ended as cancelled: the release dispatches again")
+  }
   if (step.kind === "ios") {
     if (run.conclusion !== "success") return stopTrain(ctx, state, step, `the run ended as ${run.conclusion}`)
     step.state = "verified"

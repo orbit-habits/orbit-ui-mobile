@@ -445,6 +445,29 @@ const refusalCases = async () => {
   await twice.drain()
   same("release-train: a second refusal of the same step stops the train", [releaseDispatches(twice.events).length, twice.state().train.status, twice.tickets.bugs.length], [2, "stopped", 1])
 
+  /** A web train whose runs end as cancelled while `cancelled(url)` is true. The wait port answers a cancelled run with FAILED, as wait-release.mjs does. */
+  const cancelledRuns = async (cancelled, plan = { api: { needs: false }, landing: { needs: false }, android: { needs: false } }, files = { ui: ["apps/web/a.ts"] }) => {
+    const train = world({ plan: planOf(plan), files })
+    train.ports().waitRelease = async (options) => {
+      train.events.push(`verify ${options.repo} ${options.workflow}`)
+      return cancelled(`https://github.com/run/${options.run}`) ? { code: 1, result: { reason: "FAILED" } } : { code: 0, result: { reason: "SUCCESS" } }
+    }
+    const read = train.ports().runStatus
+    train.ports().runStatus = async (key, runId) => { const status = await read(key, runId); return cancelled(status.url) ? { ...status, conclusion: "cancelled" } : status }
+    await train.drain()
+    return train
+  }
+  const cancelledOnce = await cancelledRuns((url) => url.endsWith("5001"))
+  same("release-train: a release run that ends as cancelled dispatches the same step once more and the train completes with no ticket",
+    [releaseDispatches(cancelledOnce.events), cancelledOnce.state().train.status, cancelledOnce.tickets.bugs.length],
+    [["orbit-ui-mobile staging", "orbit-ui-mobile staging", "orbit-ui-mobile production"], "complete", 0])
+  const cancelledTwice = await cancelledRuns((url) => url.endsWith("5001") || url.endsWith("5002"))
+  same("release-train: a second cancelled run of the same step stops the train with one ticket",
+    [releaseDispatches(cancelledTwice.events).length, cancelledTwice.state().train.status, cancelledTwice.tickets.bugs.length], [2, "stopped", 1])
+  const cancelledMobile = await cancelledRuns(() => true, { api: { needs: false }, web: { needs: false }, landing: { needs: false } }, { ui: ["apps/mobile/a.ts"] })
+  same("release-train: a cancelled Android run stops the train and never dispatches again, because the build reserved a store version code",
+    [dispatchesOf(cancelledMobile.events).filter((event) => event.startsWith("dispatch android-release.yml")).length, cancelledMobile.state().train.status, cancelledMobile.tickets.bugs.length], [1, "stopped", 1])
+
   const moved = world({ plan: planOf({ api: { needs: false }, landing: { needs: false }, android: { needs: false } }), files: { ui: ["apps/web/a.ts"] }, outcomes: { failedLog: refusal } })
   moved.ports().waitRelease = async () => { moved.main.ui = sha("e"); return { code: 1, result: { reason: "FAILED" } } }
   const movedStatus = moved.ports().runStatus
