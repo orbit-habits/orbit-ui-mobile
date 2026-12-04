@@ -204,6 +204,11 @@ const DENIED = [
   "gh pr --state x checks --watch",
   "gh pr --state x checks",
   "gh run --flag view 5 watch 5",
+  "gh repo -h view edit --visibility public --accept-visibility-change-consequences",
+  "gh -h search repo create x --private",
+  "gh -h api repo create x --private",
+  "gh -h status repo edit --enable-issues=false",
+  "gh pr --version view merge 50",
 ]
 
 const lexerCases = () => {
