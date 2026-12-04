@@ -2106,8 +2106,25 @@ const findingLine = (key) => `Finding: ${key}`
 /** True when the body holds the line `Finding: <key>`. */
 const holdsFinding = (body, key) => String(body ?? "").split("\n").some((line) => line.trim() === findingLine(key))
 
-/** True when the queue or an open ticket of `tickets` holds the finding. */
-const findingHeld = (env, tickets, key) => readFindings(env.stateDir).some((entry) => entry.key === key) || tickets.some((ticket) => ticket.state !== "CLOSED" && !isNotice(ticket) && holdsFinding(ticket.body, key))
+/** The title of the notice that `endFinding` opens when two runs file no ticket for `key`. */
+const findingNoticeTitle = (key) => `The driver could not file a finding: ${cut(key, 80)}`
+
+const FINDING_NOTICE_COOLDOWN_MS = 24 * 60 * 60 * 1000
+const FINDING_NOTICE_CAP = 3
+
+/**
+ * True when the driver gave up on `key` too lately or too often: a notice of `issues` for it is under a day old, or 3 of them exist.
+ * Only a notice created at or after `since` counts, so a Sentry issue that regressed after its notices starts over.
+ * A notice holds no ticket, so this bound keeps a finding that fails every run from coming back each hour.
+ */
+const findingGivenUp = (env, issues, key, since = 0) => {
+  const title = findingNoticeTitle(key)
+  const times = issues.filter((issue) => isNotice(issue) && issue.title === title).map((issue) => Date.parse(issue.createdAt)).filter((time) => Number.isFinite(time) && time >= since)
+  return times.length >= FINDING_NOTICE_CAP || times.some((time) => env.now() - time < FINDING_NOTICE_COOLDOWN_MS)
+}
+
+/** True when the queue or an open ticket of `tickets` holds the finding, or when a notice of `tickets` shows that the driver gave up on it. */
+const findingHeld = (env, tickets, key) => readFindings(env.stateDir).some((entry) => entry.key === key) || findingGivenUp(env, tickets, key) || tickets.some((ticket) => ticket.state !== "CLOSED" && !isNotice(ticket) && holdsFinding(ticket.body, key))
 
 /**
  * Queues one finding for a `/ticket --auto` run. It writes no ticket and runs nothing: `startFinding` runs the queue outside the tick.
@@ -2155,7 +2172,7 @@ const endFinding = async (env, finding, result) => {
   const cause = result.killReason ?? (result.exitCode === 0 ? "the run filed no ticket" : `exit ${result.exitCode ?? result.spawnError ?? "none"}`)
   if (tries < FINDING_TRIES) return log(env, "finding", "retry", `${finding.key}: ${cause}`)
   dropFinding(env, finding.key)
-  await openProblem(env, { title: `The driver could not file a finding: ${cut(finding.key, 80)}`, body: `Two \`/ticket --auto\` runs filed no ticket for ${findingLine(finding.key)}. Last cause: ${cause}.\n\nTitle: ${finding.title}\n\n${finding.body}`, notice: { key: `finding ${finding.key}`, lines: ["⚠️ O driver do Orbit não conseguiu abrir o ticket de um achado.", cut(finding.key, DETAIL_LIMIT)] } })
+  await openProblem(env, { title: findingNoticeTitle(finding.key), body: `Two \`/ticket --auto\` runs filed no ticket for ${findingLine(finding.key)}. Last cause: ${cause}.\n\nTitle: ${finding.title}\n\n${finding.body}`, notice: { key: `finding ${finding.key}`, lines: ["⚠️ O driver do Orbit não conseguiu abrir o ticket de um achado.", cut(finding.key, DETAIL_LIMIT)] } })
 }
 
 /**
@@ -4134,12 +4151,17 @@ const intake = async (env, mem) => {
   }
   if (candidates.length === 0) return
   // Open and closed tickets both count, so a closed ticket keeps its issue from coming back, unless the issue regressed after the close.
-  // A driver notice names a finding but holds none, so it is no ticket here.
-  const known = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "all", "--limit", "5000", "--json", "number,title,body,state,closedAt,labels"])).filter((issue) => !isNotice(issue))
+  // A driver notice names a finding but holds none, so it is no ticket here. It still counts for the bound of findingGivenUp.
+  const issues = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "all", "--limit", "5000", "--json", "number,title,body,state,closedAt,createdAt,labels"]))
+  const known = issues.filter((issue) => !isNotice(issue))
   for (const candidate of candidates) {
     const named = known.filter((ticket) => candidate.held(`${ticket.title}\n${ticket.body}`))
     const earlier = named.length === 0 ? [] : regressionOf(candidate, named)
     if (earlier === null) continue
+    if (findingGivenUp(env, issues, candidate.finding, candidate.regressedAt ?? 0)) {
+      log(env, "intake", "notice-held", candidate.label)
+      continue
+    }
     log(env, "intake", "ticket", candidate.label)
     const body = earlier.length === 0 ? candidate.body : `${candidate.body}\n\nThe issue regressed after the fix of ${earlier.map((number) => `#${number}`).join(", ")}.`
     if (!env.dryRun) fileFinding(env, known.filter((ticket) => ticket.state === "OPEN"), { key: candidate.finding, title: candidate.title, body, labels: [`repo:${candidate.repoKey}`, "Bug"] })
