@@ -26,6 +26,7 @@ import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUME
 import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
+import { reviewerSecretStore, validRowName } from "./lib/reviewer-move.mjs"
 import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sectionOf, setReviewerToken, touchesPath, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
@@ -42,7 +43,7 @@ import { isQueuePaused, rankWithQueue, readWorkQueue } from "./lib/work-queue.mj
 import * as workerApi from "./lib/worker.mjs"
 import { PROTECTED_PULL_LABELS } from "./lib/worker-gh-hook.mjs"
 
-const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --runner-check gemini | --reviewer-token | --preflight | --release-now | --release-status | --budgets] [--help]
+const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --runner-check gemini | --reviewer-token [--row <name>] | --preflight | --release-now | --release-status | --budgets] [--help]
 
   The delivery driver. It reads GitHub each tick, acts on every open ticket and pull request, and merges at the
   owner's bar. It never idles: a free worker slot and an admissible order start a worker on the same tick. Each tick
@@ -118,8 +119,10 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
               It starts only when a service has unreleased work. The owner session runs it for /release.
   --release-status  print the newest release train: what it released and where it stopped
   --budgets         print the median of each stage time and the 7-day Pullfrog runner minutes for each merged pull request against their budgets, then RESULT: PASS or RESULT: FAIL. It exits 0.
-  --reviewer-token  read a Claude OAuth token on stdin and set CLAUDE_CODE_OAUTH_TOKEN in the three repositories;
-              print each repository's result and never the token
+  --reviewer-token [--row <name>]  read a Claude OAuth token on stdin and set CLAUDE_CODE_OAUTH_TOKEN in the three repositories and
+              clear the recorded holder of the secret; print each repository's result and never the token. With --row, the driver only
+              saves the token as the Pullfrog token of that table row: it sets no secret, makes no gh call and records no holder.
+              Mint the token of a row with claude setup-token under the home of the row.
   --preflight  run the checks that a loop start runs before the first tick (the tools on PATH and the configuration), then exit 0.
               The driver runs it on a new commit before it switches to that commit.
   --help, -h  print this usage and exit 0
@@ -4737,6 +4740,12 @@ export const parseArguments = (argv) => {
     if (rest.length > 0) return { error: `unknown or conflicting argument: ${rest[0]}` }
     return { help: argv.includes("--help") || argv.includes("-h"), mode: "allow-over-limit", account: argv[allowAt + 1] }
   }
+  const rowAt = argv.indexOf("--row")
+  if (rowAt >= 0 && argv.includes("--reviewer-token")) {
+    const rest = argv.filter((argument, index) => index !== rowAt && index !== rowAt + 1 && argument !== "--reviewer-token" && argument !== "--help" && argument !== "-h")
+    if (rest.length > 0 || !validRowName(argv[rowAt + 1])) return { error: `--row takes one short kebab-case row name and only --reviewer-token: ${rest[0] ?? argv[rowAt + 1] ?? "no name"}` }
+    return { help: argv.includes("--help") || argv.includes("-h"), mode: "reviewer-token", row: argv[rowAt + 1] }
+  }
   if (argv.length === 2 && argv[0] === "--runner-check" && argv[1] === "gemini") return { help: false, mode: "runner-check", runner: "gemini" }
   const modes = new Set(["--dry-run", "--once", "--probe", "--allow-over-limit", "--reviewer-token", "--preflight", "--release-now", "--release-status", "--budgets"])
   const given = argv.filter((argument) => argument !== "--help" && argument !== "-h")
@@ -4933,7 +4942,7 @@ const commonDirOf = (repoPath) => {
   return result.stdout.trim()
 }
 
-export const main = async (argv, { out = console.log, err = console.error, stdin = readStdin, runGh = (args, input) => runBounded("gh", args, { timeoutMs: 60 * 1000, input }), slugs = null } = {}) => {
+export const main = async (argv, { out = console.log, err = console.error, stdin = readStdin, runGh = (args, input) => runBounded("gh", args, { timeoutMs: 60 * 1000, input }), slugs = null, stateDir = null } = {}) => {
   const parsed = parseArguments(argv)
   if (parsed.error) { err(`${parsed.error}\n${USAGE}`); return 2 }
   if (parsed.help) { out(USAGE); return 0 }
@@ -4941,8 +4950,17 @@ export const main = async (argv, { out = console.log, err = console.error, stdin
     const token = (await stdin()).trim()
     if (token === "") { err(`The token is empty. Pipe it on stdin: pbpaste | node tools/drive.mjs --reviewer-token`); return 2 }
     let repositories = slugs
-    try { repositories ??= REPOSITORY_KEYS.map((key) => repositorySlug(readDriveConfig().repos[key])) } catch (error) { err(error.message); return 3 }
-    return setReviewerToken({ token, slugs: repositories, runGh, out })
+    let directory = stateDir
+    try {
+      const config = parsed.row === undefined || directory === null ? readDriveConfig() : null
+      repositories ??= parsed.row === undefined ? REPOSITORY_KEYS.map((key) => repositorySlug(config.repos[key])) : []
+      directory ??= join(commonDirOf(config.repos.ui), "orbit-drive")
+    } catch (error) { err(error.message); return 3 }
+    const store = reviewerSecretStore({ dir: directory, slugs: repositories, runGh })
+    if (parsed.row !== undefined) { store.save(parsed.row, token); out(`saved the Pullfrog token of the row ${parsed.row}; the secret and its holder did not change`); return 0 }
+    const code = await setReviewerToken({ token, slugs: repositories, runGh, out })
+    store.clearHolder() // a set that failed in one repository leaves the secrets mixed, so the holder is unknown whatever the result
+    return code
   }
   const missing = missingTools()
   if (missing.length > 0) { err(`Missing from PATH: ${missing.join(", ")}`); return 3 }

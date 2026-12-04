@@ -2068,7 +2068,7 @@ const accountCases = async () => {
   const runTool = async (answer, input = `${TOKEN}\n`) => {
     const seen = []
     const lines = []
-    const code = await main(["--reviewer-token"], { out: (line) => lines.push(line), err: (line) => lines.push(line), stdin: async () => input, runGh: async (args, text) => { seen.push({ args, input: text }); return answer(args) }, slugs: SLUGS })
+    const code = await main(["--reviewer-token"], { out: (line) => lines.push(line), err: (line) => lines.push(line), stdin: async () => input, runGh: async (args, text) => { seen.push({ args, input: text }); return answer(args) }, slugs: SLUGS, stateDir: join(root, "reviewer-token-state") })
     return { code, seen, lines }
   }
   const good = await runTool(() => ({ status: 0, stdout: "", stderr: "" }))
