@@ -505,14 +505,14 @@ const refusalCases = async () => {
   same("release-train: a second refusal of a commit with green runs stops the train", [releaseDispatches(refusedTwice.events).length, refusedTwice.state().train.status, refusedTwice.tickets.bugs.length], [2, "stopped", 1])
 }
 
-/** A run that GitHub cancelled before any job started a step ran no code, so its step dispatches again once. */
+/** A run whose jobs started no step ran no code, so its step dispatches again once. The recorded run of the incident concludes failure, and only its job concludes cancelled. */
 const lostRunCases = async () => {
   const webOnly = { api: { needs: false }, landing: { needs: false }, android: { needs: false } }
-  /** The first `lost` runs of the train end as cancelled; `started` says whether a step of the job began. */
-  const cancelled = async ({ plan, files, lost, started }) => {
+  /** The first `lost` runs of the train end with the recorded conclusion `conclusion`; `started` says whether a step of a job began. */
+  const cancelled = async ({ plan, files, lost, started, conclusion = FIXTURE.lostRun.run.conclusion }) => {
     const train = world({ plan, files, outcomes: { started } })
     const status = train.ports().runStatus
-    train.ports().runStatus = async (key, runId) => ({ ...(await status(key, runId)), conclusion: runId - 5001 < lost ? "cancelled" : "success" })
+    train.ports().runStatus = async (key, runId) => ({ ...(await status(key, runId)), conclusion: runId - 5001 < lost ? conclusion : "success" })
     const verdict = async (options) => {
       train.events.push(`verify ${options.repo} ${options.workflow}`)
       return (await train.ports().runStatus("ui", options.run)).conclusion === "success" ? { code: 0, result: { reason: "SUCCESS" } } : { code: 1, result: { reason: "FAILED" } }
@@ -523,19 +523,22 @@ const lostRunCases = async () => {
   }
   const web = { plan: planOf(webOnly), files: { ui: ["apps/web/a.ts"] } }
   const once = await cancelled({ ...web, lost: 1, started: false })
-  same("release-train: a run cancelled before any step started dispatches the step again and the train completes", [releaseDispatches(once.events), once.state().train.status, once.tickets.bugs.length], [["orbit-ui-mobile staging", "orbit-ui-mobile staging", "orbit-ui-mobile production"], "complete", 0])
-  T("release-train: the log names the cancelled run that dispatches again", once.lines.some((line) => line.includes("cancelled before any step started")), once.lines.join("\n"))
+  same("release-train: a run with no started step dispatches the step again and the train completes", [releaseDispatches(once.events), once.state().train.status, once.tickets.bugs.length], [["orbit-ui-mobile staging", "orbit-ui-mobile staging", "orbit-ui-mobile production"], "complete", 0])
+  T("release-train: the log names the run that dispatches again", once.lines.some((line) => line.includes("no job of the run started a step")), once.lines.join("\n"))
+  same("release-train: the fixture of the incident has a failed run and no started step in any job", [FIXTURE.lostRun.run.conclusion, FIXTURE.lostRun.jobs.flatMap((job) => job.steps).length], ["failure", 0])
+  const cancelledRun = await cancelled({ ...web, lost: 1, started: false, conclusion: "cancelled" })
+  same("release-train: a run that concludes cancelled with no started step dispatches again too", [releaseDispatches(cancelledRun.events).length, cancelledRun.state().train.status], [3, "complete"])
   const twice = await cancelled({ ...web, lost: 2, started: false })
-  same("release-train: a second run cancelled before any step started stops the train", [releaseDispatches(twice.events).length, twice.state().train.status, twice.tickets.bugs.length], [2, "stopped", 1])
+  same("release-train: a second run with no started step stops the train", [releaseDispatches(twice.events).length, twice.state().train.status, twice.tickets.bugs.length], [2, "stopped", 1])
   const ran = await cancelled({ ...web, lost: 1, started: true })
-  same("release-train: a run cancelled after a step started stops the train with no second dispatch", [releaseDispatches(ran.events).length, ran.state().train.status, ran.tickets.bugs.length], [1, "stopped", 1])
+  same("release-train: a failed run after a step started stops the train with no second dispatch", [releaseDispatches(ran.events).length, ran.state().train.status, ran.tickets.bugs.length], [1, "stopped", 1])
   const mobilePlan = planOf({ api: { needs: false }, web: { needs: false }, landing: { needs: false } })
   const ios = world({ plan: mobilePlan, files: { ui: ["apps/mobile/a.ts"] }, outcomes: { started: false } })
   const iosStatus = ios.ports().runStatus
   const firstIosProduction = () => [...ios.runs.values()].flat().filter((entry) => entry.displayTitle.startsWith("ios-release.yml production")).map((entry) => entry.databaseId).sort()[0]
-  ios.ports().runStatus = async (key, runId) => ({ ...(await iosStatus(key, runId)), conclusion: runId === firstIosProduction() ? "cancelled" : "success" })
+  ios.ports().runStatus = async (key, runId) => ({ ...(await iosStatus(key, runId)), conclusion: runId === firstIosProduction() ? FIXTURE.lostRun.run.conclusion : "success" })
   await ios.drain()
-  same("release-train: an iOS production run cancelled before any step started dispatches again and the train completes", [dispatchesOf(ios.events).filter((event) => event.includes("ios-release.yml") && event.includes("variant=production")).length, ios.state().train.status, ios.tickets.bugs.length], [2, "complete", 0])
+  same("release-train: the recorded iOS production run of the incident dispatches again and the train completes", [dispatchesOf(ios.events).filter((event) => event.includes("ios-release.yml") && event.includes("variant=production")).length, ios.state().train.status, ios.tickets.bugs.length], [2, "complete", 0])
 }
 
 const noGreenCases = async () => {

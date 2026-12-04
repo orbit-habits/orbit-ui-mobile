@@ -349,14 +349,14 @@ const verifyExtra = async (ctx, step) => {
   return null
 }
 
-/** A run that ended as cancelled with no started step in any job ran no code and uploaded nothing, so its step dispatches again once. Any other cancelled run stops the train. */
+/** A run that did not succeed and has no started step in any job ran no code and uploaded nothing, so its step dispatches again once. The run conclusion is no proxy: the lost run of an incident concludes failure while only its job concludes cancelled. */
 const redispatchLostRun = (ctx, state, step) => {
   step.previousRunId = step.runId
   step.runId = null
   step.reran = true
   step.state = "pending"
   save(ctx, state)
-  stepLine(ctx, step, "the run was cancelled before any step started: the step dispatches again once")
+  stepLine(ctx, step, "no job of the run started a step: the step dispatches again once")
 }
 
 const checkStep = async (ctx, state, step) => {
@@ -378,7 +378,7 @@ const checkStep = async (ctx, state, step) => {
     return
   }
   step.url = run.url
-  if (run.conclusion === "cancelled" && !step.reran && await ports.runStarted(repoKey, step.runId).catch(() => true) === false) return redispatchLostRun(ctx, state, step)
+  if (run.conclusion !== "success" && !step.reran && await ports.runStarted(repoKey, step.runId).catch(() => true) === false) return redispatchLostRun(ctx, state, step)
   if (step.kind === "ios") {
     if (run.conclusion !== "success") return stopTrain(ctx, state, step, `the run ended as ${run.conclusion}`)
     step.state = "verified"
