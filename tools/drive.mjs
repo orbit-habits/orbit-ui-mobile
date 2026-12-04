@@ -27,7 +27,7 @@ import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
 import { reviewerSecretStore, validRowName } from "./lib/reviewer-move.mjs"
-import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sectionOf, setReviewerToken, touchesPath, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
+import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sectionOf, setReviewerToken, touchesPath, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
@@ -2107,7 +2107,7 @@ const findingLine = (key) => `Finding: ${key}`
 const holdsFinding = (body, key) => String(body ?? "").split("\n").some((line) => line.trim() === findingLine(key))
 
 /** True when the queue or an open ticket of `tickets` holds the finding. */
-const findingHeld = (env, tickets, key) => readFindings(env.stateDir).some((entry) => entry.key === key) || tickets.some((ticket) => ticket.state !== "CLOSED" && holdsFinding(ticket.body, key))
+const findingHeld = (env, tickets, key) => readFindings(env.stateDir).some((entry) => entry.key === key) || tickets.some((ticket) => ticket.state !== "CLOSED" && !isNotice(ticket) && holdsFinding(ticket.body, key))
 
 /**
  * Queues one finding for a `/ticket --auto` run. It writes no ticket and runs nothing: `startFinding` runs the queue outside the tick.
@@ -2135,13 +2135,13 @@ const filedFinding = async (env, finding) => {
   const target = FINDING_TARGET.exec(key)?.[1] ?? null
   const regressed = /^The issue regressed after the fix of /m.test(body)
   const matchesTarget = (issue) => target !== null && holds(`${issue.title ?? ""}\n${issue.body ?? ""}`, target)
-  const open = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "open", "--limit", "1000", "--json", "number,title,body"]))
-  const openHit = open.find((issue) => holdsFinding(issue.body, key) || matchesTarget(issue)) ?? null
+  const open = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "open", "--limit", "1000", "--json", "number,title,body,labels"]))
+  const openHit = open.filter((issue) => !isNotice(issue)).find((issue) => holdsFinding(issue.body, key) || matchesTarget(issue)) ?? null
   if (openHit !== null) return openHit
   const queuedMs = typeof queuedAt === "string" ? Date.parse(queuedAt) : Number.NaN
   if (!Number.isFinite(queuedMs) && (target === null || regressed)) return null
-  const closed = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "closed", "--limit", "500", "--json", "number,title,body,createdAt"]))
-  return closed.find((issue) => (holdsFinding(issue.body, key) && Number.isFinite(queuedMs) && Date.parse(issue.createdAt) >= queuedMs) || (!regressed && matchesTarget(issue))) ?? null
+  const closed = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "closed", "--limit", "500", "--json", "number,title,body,createdAt,labels"]))
+  return closed.filter((issue) => !isNotice(issue)).find((issue) => (holdsFinding(issue.body, key) && Number.isFinite(queuedMs) && Date.parse(issue.createdAt) >= queuedMs) || (!regressed && matchesTarget(issue))) ?? null
 }
 
 const dropFinding = (env, key) => writeFindings(env.stateDir, readFindings(env.stateDir).filter((entry) => entry.key !== key))
@@ -4134,7 +4134,8 @@ const intake = async (env, mem) => {
   }
   if (candidates.length === 0) return
   // Open and closed tickets both count, so a closed ticket keeps its issue from coming back, unless the issue regressed after the close.
-  const known = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "all", "--limit", "5000", "--json", "number,title,body,state,closedAt"]))
+  // A driver notice names a finding but holds none, so it is no ticket here.
+  const known = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "all", "--limit", "5000", "--json", "number,title,body,state,closedAt,labels"])).filter((issue) => !isNotice(issue))
   for (const candidate of candidates) {
     const named = known.filter((ticket) => candidate.held(`${ticket.title}\n${ticket.body}`))
     const earlier = named.length === 0 ? [] : regressionOf(candidate, named)

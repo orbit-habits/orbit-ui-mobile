@@ -82,8 +82,11 @@ export const priorityLabelProblem = (labels) =>
 export const launchLabelProblem = (labels, stopsUse) =>
   labels.includes(LAUNCH_LABEL) && stopsUse !== true ? `The \`${LAUNCH_LABEL}\` label needs stopsUse: only a ticket that stops a person from using the app joins the launch pack` : null
 
-/** A driver notice is an issue and not a ticket: no check applies to it. */
+/** A driver notice is an issue and not a ticket: no check applies to it, and it holds no finding. */
 const NOTICE_LABEL = "notice"
+
+/** True when an issue carries the `notice` label. `labels` holds names (a ticket) or `{ name }` objects (`gh issue list --json labels`). */
+export const isNotice = (issue) => (issue.labels ?? []).some((label) => (typeof label === "string" ? label : label?.name) === NOTICE_LABEL)
 
 const PULL_FIELDS = `number state isDraft isCrossRepository createdAt headRefName headRefOid baseRefName baseRefOid mergeStateStatus body changedFiles
   author { login }
@@ -422,7 +425,7 @@ const isPrimitive = (path, primitives) => (primitives === null ? DEFAULT_PRIMITI
  * `board`: the other tickets, open or closed, with `number` and `body`. `readBoardFor` reads them. `primitives` replaces the list that `lint-changed.mjs` gives.
  */
 export const checkTicket = (ticket, board = [], { primitives = primitiveList() } = {}) => {
-  if ((ticket.labels ?? []).includes(NOTICE_LABEL)) return []
+  if (isNotice(ticket)) return []
   const problems = []
   const comments = (ticket.comments ?? []).filter((entry) => (entry.kind ?? null) === null)
   const fault = partProblem(comments)
@@ -642,8 +645,8 @@ export const readBoardFor = async (ticket, seams = {}) => {
   if (name === null) return []
   const api = bind(seams)
   const phrase = `"Class: ${name.replace(/"/g, " ")}" in:body`
-  const listed = parseJson("gh issue list", await api.run(["issue", "list", "--repo", api.slugOf("tickets"), "--state", "all", "--search", phrase, "--limit", "200", "--json", "number,state,body"]))
-  return listed.filter((other) => other.number !== ticket.number).map((other) => ({ number: other.number, state: other.state, body: other.body ?? "" }))
+  const listed = parseJson("gh issue list", await api.run(["issue", "list", "--repo", api.slugOf("tickets"), "--state", "all", "--search", phrase, "--limit", "200", "--json", "number,state,body,labels"]))
+  return listed.filter((other) => other.number !== ticket.number && !isNotice(other)).map((other) => ({ number: other.number, state: other.state, body: other.body ?? "" }))
 }
 
 const TICKET_QUERY = `query DriveTicket($owner: String!, $name: String!, $number: Int!) {

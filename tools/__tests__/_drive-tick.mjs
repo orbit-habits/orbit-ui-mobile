@@ -2011,6 +2011,12 @@ const intakeCases = async () => {
   same("drive: a regressed issue that only closed tickets name gets one Bug ticket that links them", await regression({}, regressedAfterClose), [[["repo:api", "Bug"], "The issue regressed after the fix of #3, #4."]])
   same("drive: a regressed issue that an open ticket names gets no ticket", await regression({}, [...regressedAfterClose, openTicket(5)]), [])
   same("drive: an unresolved issue that is not regressed and that a closed ticket names gets no ticket", await regression({ substatus: "ongoing" }, regressedAfterClose), [])
+  const notice = (number, state) => ({ number, state, closedAt: state === "CLOSED" ? "2026-11-10T00:00:00Z" : "0001-01-01T00:00:00Z", title: "The driver could not file a finding: sentry ORBIT-API-1Q", body: "Two runs filed no ticket.", labels: [{ name: "Bug" }, { name: "notice" }] })
+  const queuedOnce = [[["repo:api", "Bug"], "Project: orbit-api"]]
+  same("drive: an unresolved issue that only a closed notice names is queued", await regression({ substatus: "ongoing" }, [notice(2447, "CLOSED")]), queuedOnce)
+  same("drive: an unresolved issue that only an open notice names is queued", await regression({ substatus: "ongoing" }, [notice(2448, "OPEN")]), queuedOnce)
+  same("drive: an unresolved issue that a closed notice and a closed real ticket name gets no ticket", await regression({ substatus: "ongoing" }, [notice(2447, "CLOSED"), closedTicket(3, "2026-11-10T00:00:00Z")]), [])
+  same("drive: a regressed issue that only a notice names gets a plain ticket with no earlier fix", await regression({}, [notice(2447, "CLOSED")]), queuedOnce)
   same("drive: a regressed issue whose last event is older than the close gets no ticket, as the fix holds", await regression({}, [closedTicket(3, "2026-11-20T18:30:00Z")]), [])
   const longer = scenario({ tickets: [], routes: [["issue list", JSON.stringify([{ title: "Alert", body: "https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/34" }])], ["thomasluizon/ui/dependabot/alerts", JSON.stringify([{ html_url: "https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/3" }, { html_url: "https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/34" }])]] })
   longer.mem.lastIntakeAt = 0
@@ -3900,6 +3906,15 @@ const findingCases = async () => {
   writeQueue(sentryClosed, [{ key: "sentry ORBIT-WEB-1N", title: "Sentry ORBIT-WEB-1N", labels: ["repo:ui", "Bug"], body: "Trace.", tries: 1 }])
   await sentryClosed.run()
   same("drive: finding: a non-regressed Sentry finding already named on a closed ticket is dropped without a notice", [findingRuns(sentryClosed).length, queued(sentryClosed).length, only(sentryClosed.calls, "createTicket").length], [0, 0, 0])
+  const noticeIssue = (number) => ({ number, title: "The driver could not file a finding: sentry ORBIT-WEB-1N", body: "Two runs filed no ticket.", createdAt: iso(-60 * MINUTE), labels: [{ name: "Bug" }, { name: "notice" }] })
+  for (const [where, route] of [["open", [["--state open", JSON.stringify([noticeIssue(73)])], ["--state closed", "[]"]]], ["closed", [["--state open", "[]"], ["--state closed", JSON.stringify([noticeIssue(74)])]]]]) {
+    const noticeNames = scenario({ driver: {}, routes: route })
+    writeQueue(noticeNames, [{ key: "sentry ORBIT-WEB-1N", title: "Sentry ORBIT-WEB-1N", labels: ["repo:ui", "Bug"], body: "Trace.", tries: 0 }])
+    noticeNames.env.worker.launch = (options) => { noticeNames.launched.push(options); return Promise.resolve({ exitCode: 0 }) }
+    await noticeNames.run()
+    await noticeNames.mem.finding
+    same(`drive: finding: a ${where} notice that names the target does not end the finding as filed`, [findingRuns(noticeNames).length, queued(noticeNames).map((entry) => entry.tries)], [1, [1]])
+  }
 }
 
 const REVIEW_ORDER = "/ticket --auto --parked"
