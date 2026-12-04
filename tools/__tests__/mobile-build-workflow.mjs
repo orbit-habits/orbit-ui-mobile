@@ -1,5 +1,5 @@
 import { load } from "js-yaml"
-import { readFileSync } from "node:fs"
+import { readFileSync, readdirSync } from "node:fs"
 import { T, toolPath } from "./_harness.mjs"
 
 const WORKFLOW = "../.github/workflows/mobile-build.yml"
@@ -8,7 +8,7 @@ const PATCH_GLOB = "patches/**"
 /** The places of the workflow that decide whether the Android compile runs, each with the reason it needs the patch files. */
 const missingPatchGlob = (text) => {
   const workflow = load(text)
-  const triggers = workflow.on ?? workflow[true]
+  const triggers = workflow.on
   const missing = []
   for (const event of ["pull_request", "push"]) {
     if (!triggers[event].paths.includes(PATCH_GLOB)) missing.push(`on.${event}.paths`)
@@ -26,4 +26,11 @@ export const cases = () => {
 
   const stripped = text.replaceAll(/^ *- "patches\/\*\*"\n/gm, "").replace("'patches/**', ", "")
   T("the guard is red when the workflow leaves out the patch files", missingPatchGlob(stripped).length === 3, JSON.stringify(missingPatchGlob(stripped)))
+
+  // The parser keeps the `on` key a string, so a read through the boolean key is dead code.
+  const fallback = /[A-Za-z_)]\[true\]/
+  const readers = [".github/scripts", "tools/__tests__"].flatMap((directory) =>
+    readdirSync(toolPath(`../${directory}`)).filter((file) => /\.m?js$/.test(file)).map((file) => `${directory}/${file}`))
+  const offenders = readers.filter((file) => fallback.test(readFileSync(toolPath(`../${file}`), "utf8")))
+  T("no test reads a workflow trigger through a boolean key", offenders.length === 0, `boolean key fallback in: ${offenders.join(", ")}`)
 }
