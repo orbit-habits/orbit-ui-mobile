@@ -32,12 +32,14 @@ const MOBILE_PATHS = [/^apps\/mobile\//, /^packages\/shared\//]
 const REFUSAL = /requires a successful \S+\.yml push or workflow_dispatch run|missing or failing checks for|requires successful .+ \((?:test|guards)\.yml\) on [a-f0-9]{40}|No successful check runs for \S+\.yml on/
 
 export const SERVICES = {
-  api: { repoKey: "api", repo: "orbit-api", origins: { staging: "https://api-staging.useorbit.org", production: "https://api.useorbit.org" } },
-  web: { repoKey: "ui", repo: "orbit-ui-mobile", origins: { staging: "https://orbit-web-staging-eakn.onrender.com", production: "https://orbit-web-3qmv.onrender.com" } },
-  landing: { repoKey: "landing", repo: "orbit-landing-page", origins: { staging: "https://orbit-landing-staging.onrender.com", production: "https://useorbit.org" } },
+  api: { repoKey: "api", repo: "orbit-api", origins: { staging: "https://api-staging.useorbit.org", production: "https://api.useorbit.org" }, preDeployJobs: ["prepare"] },
+  web: { repoKey: "ui", repo: "orbit-ui-mobile", origins: { staging: "https://orbit-web-staging-eakn.onrender.com", production: "https://orbit-web-3qmv.onrender.com" }, preDeployJobs: ["Select the release commit", "build", "admission"] },
+  landing: { repoKey: "landing", repo: "orbit-landing-page", origins: { staging: "https://orbit-landing-staging.onrender.com", production: "https://useorbit.org" }, preDeployJobs: [] },
   android: { repoKey: "ui", repo: "orbit-ui-mobile" },
   ios: { repoKey: "ui", repo: "orbit-ui-mobile" },
 }
+/** True when no job of a run began work past the pre-deploy jobs of its service: no deploy, no test and no app publish. A job that the run skipped, or that never ran a step, never began. */
+const neverPastPreDeploy = (jobs, service) => jobs.every((job) => job.conclusion === "skipped" || (job.steps ?? []).length === 0 || SERVICES[service].preDeployJobs.includes(job.name))
 /** The health URL of a service in one environment. The landing page serves its build tag at the root. */
 export const healthUrl = (service, environment) => new URL({ api: "/health", web: "/api/health", landing: "/" }[service], SERVICES[service].origins[environment]).href
 /** The `owner/repository` slug of a service, read by the port from the git remote of its checkout. */
@@ -368,8 +370,8 @@ const checkStep = async (ctx, state, step) => {
     return
   }
   step.url = run.url
-  // A runner that never closes a job lets the job timeout end the run as cancelled though every step passed. A release is idempotent by commit and image digest, so the step dispatches once more. A mobile build reserves a store version code, so it never does.
-  if (run.conclusion === "cancelled" && step.kind === "release" && !step.retried) {
+  // A runner that never closes a job lets the job timeout end the run as cancelled though every step passed. A release is idempotent by commit and image digest, and only a run whose jobs show that no deploy, test or app publish began dispatches once more. A mobile build reserves a store version code, so it never does.
+  if (run.conclusion === "cancelled" && step.kind === "release" && !step.retried && await ports.runJobs(repoKey, step.runId).then((jobs) => neverPastPreDeploy(jobs, step.service)).catch(() => false)) {
     step.state = "pending"
     step.previousRunId = step.runId
     step.runId = null
@@ -553,6 +555,7 @@ export const realPorts = ({ run, toolsDirectory, environment = process.env, appS
     listMainRuns: async (key, workflow) => parseJson("gh run list", await gh(["run", "list", "--repo", repoOf(key), "--workflow", workflow, "--branch", "main", "--limit", "100", "--json", "databaseId,headSha,createdAt,event,status,conclusion,url,displayTitle,headBranch"])),
     listRuns: async (key, workflow) => parseJson("gh run list", await gh(["run", "list", "--repo", repoOf(key), "--workflow", workflow, "--event", "workflow_dispatch", "--limit", "30", "--json", "databaseId,headSha,createdAt,event,status,conclusion,url,displayTitle,headBranch"])),
     runStatus: async (key, runId) => parseJson("gh api run", await gh(["api", `repos/${repoOf(key)}/actions/runs/${runId}`, "--jq", "{status,conclusion,url:.html_url,headSha:.head_sha}"])),
+    runJobs: async (key, runId) => parseJson("gh run jobs", await gh(["run", "view", String(runId), "--repo", repoOf(key), "--json", "jobs", "--jq", ".jobs | map({name,conclusion,steps:(.steps | map({name,conclusion}))})"])),
     failedLog: async (key, runId) => (await gh(["run", "view", String(runId), "--repo", repoOf(key), "--log-failed"])).slice(-20000),
     waitRelease: async ({ repo, workflow, run: runId, sha, workflowSha, serviceUrl }) => {
       const args = ["--repo", repo, "--run", String(runId), "--sha", sha, "--workflow-sha", workflowSha, "--workflow", workflow, "--ceiling-minutes", "0.5", "--poll-seconds", "5", ...(serviceUrl ? ["--service-url", serviceUrl] : [])]
