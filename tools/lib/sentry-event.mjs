@@ -1,0 +1,52 @@
+/** The `## Event` section of a Sentry ticket: the tags, the extra, the contexts, the release and the device of the latest event, with no secret and no personal value. */
+
+import { redactSecrets } from "./github-auth.mjs"
+
+const SECTION_LIMIT = 6000
+const VALUE_LIMIT = 200
+/** A key that names an identifier, a person or a secret, in a tag, in the extra or in a context. Its value never enters the section. */
+const PRIVATE_KEY = /(^|[._-])(id|uid|user|email|username|ip|address|token|secret|password|authorization|cookie|session|geo)([._-]|$)/i
+/** A value that looks like personal data or a secret, wherever its key stands. */
+const PRIVATE_VALUE = [
+  [/[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}\b/g, "<email>"],
+  [/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, "<ip>"],
+  [/\b(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}\b/gi, "<ip>"],
+  [/\b[0-9a-f]{32}\b/gi, "<id>"],
+  [/\bsntry[a-z]_[A-Za-z0-9+/=_-]{16,}/g, "<redacted>"],
+  [/\bBearer\s+\S+/gi, "Bearer <redacted>"],
+]
+
+const mask = (text) => PRIVATE_VALUE.reduce((masked, [pattern, replacement]) => masked.replace(pattern, replacement), redactSecrets(text))
+
+const valueOf = (value) => {
+  const text = mask(typeof value === "string" ? value : JSON.stringify(value)).replace(/\s+/g, " ").trim()
+  return text.length > VALUE_LIMIT ? `${text.slice(0, VALUE_LIMIT)}...` : text
+}
+
+/** The `[key, text]` pairs of an object whose key is not private and whose value is not empty. */
+const pairsOf = (object) => Object.entries(object ?? {})
+  .filter(([key, value]) => key !== "type" && !PRIVATE_KEY.test(key) && value !== null && value !== undefined && value !== "")
+  .map(([key, value]) => [key, valueOf(value)])
+
+const objectOf = (value) => (value !== null && typeof value === "object" && !Array.isArray(value) ? value : {})
+
+/** The `## Event` section for the latest event of `issue`. It stops at a size that keeps the ticket body far under the GitHub limit. */
+export const sentryEventSection = (issue, event) => {
+  const tags = (Array.isArray(event.tags) ? event.tags : []).map((tag) => [tag.key, tag.value])
+  const release = event.release?.version ?? tags.find(([key]) => key === "release")?.[1]
+  const device = event.contexts?.device?.model
+  const facts = [
+    `Events of the issue: ${issue.count ?? "unknown"}. Users of the issue: ${issue.userCount ?? "unknown"}.`,
+    release ? `App release: ${valueOf(release)}.` : null,
+    device ? `Device model: ${valueOf(device)}.` : null,
+  ].filter(Boolean)
+  const lists = [
+    ["Tags", pairsOf(Object.fromEntries(tags)).map(([key, value]) => `- ${key}: ${value}`)],
+    ["Extra", pairsOf(event.context).map(([key, value]) => `- ${key}: ${value}`)],
+    ["Contexts", Object.entries(objectOf(event.contexts)).map(([name, context]) => `- ${name}: ${pairsOf(context).map(([key, value]) => `${key}=${value}`).join(", ")}`)],
+  ].filter(([, lines]) => lines.length > 0)
+  const lines = ["## Event", "", ...facts]
+  for (const [heading, list] of lists) lines.push("", `### ${heading}`, "", ...list)
+  const text = lines.join("\n")
+  return text.length <= SECTION_LIMIT ? text : `${text.slice(0, SECTION_LIMIT).replace(/\n[^\n]*$/, "")}\n\n(The rest of the event is cut.)`
+}
