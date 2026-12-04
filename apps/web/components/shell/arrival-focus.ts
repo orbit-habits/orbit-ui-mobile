@@ -21,10 +21,11 @@ function followFocusToRealHeading(initial: HTMLElement): () => void {
     const active = document.activeElement
     const held = target.isConnected && active === target
     const dropped = !target.isConnected && (active === null || active === document.body)
-    if (!dropped && !(held && fallback)) {
+    if (!dropped && !held) {
       stop()
       return
     }
+    if (held && target !== scroller) return
     const next = getShellHeading(document)
     if (!next || next === target) return
     target = next

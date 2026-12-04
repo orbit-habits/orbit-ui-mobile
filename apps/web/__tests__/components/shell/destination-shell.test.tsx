@@ -811,6 +811,18 @@ describe('DestinationShell', () => {
       await waitFor(() => expect(screen.getByRole('heading', { name: 'Real' })).toHaveFocus())
     })
 
+    it('keeps following the boundary heading across a mutation that leaves it in place', async () => {
+      const view = arriveOnBoundary()
+      await frame()
+      view.rerender(<DestinationShell onCreate={() => {}}>
+        <div key="boundary" data-route-loading=""><h1 tabIndex={-1}>Loading</h1><span>3</span></div>
+      </DestinationShell>)
+      await frame()
+      expect(screen.getByRole('heading', { name: 'Loading' })).toHaveFocus()
+      view.rerender(<DestinationShell onCreate={() => {}}>{content}</DestinationShell>)
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'Real' })).toHaveFocus())
+    })
+
     it('keeps focus on a control that the person chose in between', async () => {
       const view = arriveOnBoundary()
       await frame()

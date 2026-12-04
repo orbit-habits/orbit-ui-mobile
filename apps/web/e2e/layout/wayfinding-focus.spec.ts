@@ -156,6 +156,7 @@ async function inspectDestinations(page: Page, context: BrowserContext) {
         await page.getByRole('navigation').getByRole('link', { name: label, exact: true }).click()
         await expect(page).toHaveURL((url) => url.pathname === path)
         await expect(page.locator('[data-route-loading]')).toBeVisible()
+        await expect(page.locator('[data-route-loading]')).toHaveCount(0)
       } finally {
         await release()
       }
