@@ -2178,11 +2178,20 @@ const filedFinding = async (env, finding) => {
 
 const dropFinding = (env, key) => writeFindings(env.stateDir, readFindings(env.stateDir).filter((entry) => entry.key !== key))
 
-/** After a finding run: a ticket with the key ends the finding. No ticket keeps it for the retry, and the second miss opens a `needs:owner` notice. */
-const endFinding = async (env, finding, result) => {
+/**
+ * After a finding run: a ticket with the key ends the finding. No ticket keeps it for the retry, and the second miss opens a `needs:owner` notice.
+ * A run that ends on a usage limit or a sign-in failure is no miss: it gives its try back, stops its account (as `stopAndRefund` does) and opens no notice.
+ */
+const endFinding = async (env, mem, row, finding, result) => {
   let filed
   try { filed = await filedFinding(env, finding) } catch (error) { return log(env, "finding", "unread", `${finding.key}: ${error.message}`) }
   if (filed !== null) return dropFinding(env, finding.key)
+  const limited = result.result?.usageLimitReached === true
+  if (limited || result.result?.authenticationFailed === true) {
+    writeFindings(env.stateDir, readFindings(env.stateDir).map((entry) => (entry.key === finding.key ? { ...entry, tries: Math.max(0, entry.tries - 1) } : entry)))
+    log(env, "finding", "refund", `${finding.key}: ${limited ? "a usage limit" : "a sign-in failure"} ended the run, so it counts no try`)
+    return stopAccount(env, mem, row, limited ? limitEnd(env, mem, row) : env.now() + HOUR_MS, limited ? "a finding run hit a usage limit" : "a finding run sign-in failed")
+  }
   const tries = readFindings(env.stateDir).find((entry) => entry.key === finding.key)?.tries ?? FINDING_TRIES
   const cause = result.killReason ?? (result.exitCode === 0 ? "the run filed no ticket" : `exit ${result.exitCode ?? result.spawnError ?? "none"}`)
   if (tries < FINDING_TRIES) return log(env, "finding", "retry", `${finding.key}: ${cause}`)
@@ -2201,7 +2210,7 @@ const startFinding = async (env, mem, { blocked, free, row }) => {
   if (await filedFinding(env, next) !== null) return dropFinding(env, next.key)
   writeFindings(env.stateDir, readFindings(env.stateDir).map((entry) => (entry.key === next.key ? { ...entry, tries: entry.tries + 1 } : entry)))
   free[row] -= 1
-  await startRunOf(env, mem, { ...FINDING_RUN, order: findingOrder(next) }, env.worker.findingInvocation, { limits: { ...env.worker.WORKER_LIMITS, hardCeilingMs: FINDING_TIMEOUT_MS }, onExit: (result) => endFinding(env, next, result) })
+  await startRunOf(env, mem, { ...FINDING_RUN, order: findingOrder(next) }, env.worker.findingInvocation, { limits: { ...env.worker.WORKER_LIMITS, hardCeilingMs: FINDING_TIMEOUT_MS }, onExit: (result) => endFinding(env, mem, row, next, result) })
 }
 
 const outsideTicket = async (env, ctx, pull) => {
@@ -4295,7 +4304,7 @@ const runLive = (env, mem, { stem, slot }) => mem[slot] !== null || pidFileOf(en
 
 /**
  * Starts one headless coordinator run. The run takes no worker slot. It runs in its own worktree (`runWorktree`), not in the driver
- * worktree, so a driver switch does not wait for it. It runs on the main account with the coordinator model and the owner's gh login.
+ * worktree, so a driver switch does not wait for it. It runs on the login of the Reviewer row with the coordinator model and the owner's gh login.
  * The start goes to `<stem>.json` before the launch.
  */
 const startRunOf = async (env, mem, run, invocationOf, { limits = null, state = null, onExit = null } = {}) => {
@@ -4303,7 +4312,10 @@ const startRunOf = async (env, mem, run, invocationOf, { limits = null, state = 
   // The worker token cannot read the ticket repository, so the run uses the owner's gh login and never falls back to the worker token.
   const token = await env.worker.readOwnerToken({ parentEnvironment: process.env })
   if (token === null) return log(env, stem, "refused", "no owner gh login: run gh auth login")
-  const invocation = invocationOf({ home: env.home, parentEnvironment: process.env, token })
+  // The run uses the login of the Reviewer row, because the slot, the block and the stop of that row gate it.
+  const reviewer = reviewerOf(mem)
+  const configDirectory = reviewer === null || runnerOfAccount(mem, reviewer) !== "claude" ? null : claudeHomeOf(env.home, reviewer, rowOf(mem, reviewer))
+  const invocation = invocationOf({ home: env.home, parentEnvironment: process.env, token, configDirectory })
   const worktree = await runWorktree(env, run)
   const startedAt = new Date(env.now()).toISOString()
   const logFile = join(env.stateDir, "logs", `${stem}-${startedAt.replace(/[:.]/g, "-")}.log`)

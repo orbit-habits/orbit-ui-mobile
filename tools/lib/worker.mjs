@@ -281,7 +281,7 @@ export const HARNESS_REVIEW_SKILLS = Object.freeze(["g-best-implementation", "hu
  * The command and the environment of a run on the coordinator model: the worker's settings without the GitHub limits of a code
  * worker, because it writes ticket bodies, comments and labels. The token is the owner's login, never the worker token.
  */
-const coordinatorInvocation = ({ home, parentEnvironment, token }, keepSkills) => workerInvocation({ home, parentEnvironment, token, model: COORDINATOR_MODEL, keepSkills, codeWorker: false })
+const coordinatorInvocation = ({ home, parentEnvironment, token, configDirectory = null }, keepSkills) => workerInvocation({ home, parentEnvironment, token, configDirectory, model: COORDINATOR_MODEL, keepSkills, codeWorker: false })
 
 /** The questions run keeps the `questions` skill on. */
 export const questionsInvocation = (options) => coordinatorInvocation(options, QUESTIONS_SKILLS)
@@ -293,7 +293,7 @@ export const harnessReviewInvocation = (options) => coordinatorInvocation(option
  * The `/ticket --auto` run of one driver finding: the worker model at effort high, the owner's gh login, the `ticket` and `g-best-implementation` skills on and the
  * `Task` tool allowed for its `researcher` agents. It writes tickets and no code, so it has no GitHub limits of a code worker.
  */
-export const findingInvocation = ({ home, parentEnvironment, token }) => workerInvocation({ home, parentEnvironment, token, keepSkills: HARNESS_REVIEW_SKILLS, codeWorker: false, allowTask: true })
+export const findingInvocation = ({ home, parentEnvironment, token, configDirectory = null }) => workerInvocation({ home, parentEnvironment, token, configDirectory, keepSkills: HARNESS_REVIEW_SKILLS, codeWorker: false, allowTask: true })
 
 /**
  * The prefixes that the installed claude CLI (2.1.329) classifies as a reached usage limit. The CLI tags such a

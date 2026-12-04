@@ -909,6 +909,7 @@ const skillAndEnvironmentCases = async () => {
   const finding = findingInvocation({ home: reviewHome, parentEnvironment: parent, token: "owner-login-token" })
   const findingArgs = finding.command.args
   const findingSettings = JSON.parse(findingArgs.at(-1))
+  same("lib/worker.mjs: a coordinator run sets CLAUDE_CONFIG_DIR to the login of its row, and sets none for the default login", [questionsInvocation, harnessReviewInvocation, findingInvocation].map((make) => [make({ home: reviewHome, parentEnvironment: parent, token: "owner-login-token", configDirectory: "/home/x/.claude-row" }).environment.CLAUDE_CONFIG_DIR, make({ home: reviewHome, parentEnvironment: parent, token: "owner-login-token" }).environment.CLAUDE_CONFIG_DIR]), [["/home/x/.claude-row", undefined], ["/home/x/.claude-row", undefined], ["/home/x/.claude-row", undefined]])
   same("lib/worker.mjs: a finding run uses the worker model at effort high and allows Task, and no other denied tool changes", [findingArgs.slice(0, 5), findingArgs.slice(findingArgs.indexOf("--disallowed-tools") + 1, -2)], [["-p", "--model", "claude-sonnet-5-5", "--effort", "high"], WORKER_DENIED_TOOLS.filter((name) => name !== "Task")])
   same("lib/worker.mjs: a finding run keeps the ticket skill on, takes the owner token and gets no GitHub hook", [findingSettings.skillOverrides.ticket, finding.environment.GH_TOKEN, "hooks" in findingSettings], [undefined, "owner-login-token", false])
   const bestHome = join(root, "drive-worker", "best-home")
