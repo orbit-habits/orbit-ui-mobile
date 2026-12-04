@@ -3755,8 +3755,15 @@ const waitVerdict = async (env, mem, ticket, { waits, hasOtherItems, last }) => 
         .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt) || right.databaseId - left.databaseId)
       listed.push({ entry, workflowFile, candidates })
     }
-    // A Pending answer read every run up to its run id, so the next find waits for a newer run, not for the next tick.
-    if (pendingRun !== null && !listed.some(({ candidates }) => candidates.some((run) => run.databaseId > pendingRun))) return { reason: `the wait is pending after run ${pendingRun}, and no newer run completed` }
+    // A Pending answer read every run up to its run id, so the next find waits for a newer run that contains the merge, not for the next tick.
+    // The check reads only the runs above that id, so a held tick makes no compare call for a run that the last find read.
+    if (pendingRun !== null) {
+      let newer = false
+      for (const { entry, candidates } of listed) {
+        for (const run of candidates) if (!newer && run.databaseId > pendingRun && await runContainsMerge(env, ticket, last, entry.repoKey, run)) newer = true
+      }
+      if (!newer) return { reason: `the wait is pending after run ${pendingRun}, and no newer run that contains the merge completed` }
+    }
     for (const { entry, workflowFile, candidates } of listed) {
       const found = []
       for (const run of candidates) {
