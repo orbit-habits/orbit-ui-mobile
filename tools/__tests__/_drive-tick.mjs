@@ -2017,6 +2017,34 @@ const intakeCases = async () => {
   same("drive: a regressed issue that only closed tickets name gets one Bug ticket that links them", await regression({}, regressedAfterClose), [[["repo:api", "Bug"], "The issue regressed after the fix of #3, #4."]])
   same("drive: a regressed issue that an open ticket names gets no ticket", await regression({}, [...regressedAfterClose, openTicket(5)]), [])
   same("drive: an unresolved issue that is not regressed and that a closed ticket names gets no ticket", await regression({ substatus: "ongoing" }, regressedAfterClose), [])
+  const DAY = 24 * 60 * MINUTE
+  const notice = (number, state, age = 3 * DAY) => ({ number, state, closedAt: state === "CLOSED" ? "2026-11-10T00:00:00Z" : "0001-01-01T00:00:00Z", createdAt: iso(-age), title: "The driver could not file a finding: sentry ORBIT-API-1Q", body: "Two `/ticket --auto` runs filed no ticket for Finding: sentry ORBIT-API-1Q. Last cause: the hard ceiling.", labels: [{ name: "Bug" }, { name: "notice" }] })
+  const queuedOnce = [[["repo:api", "Bug"], "Project: orbit-api"]]
+  same("drive: an unresolved issue that only a closed notice names is queued", await regression({ substatus: "ongoing" }, [notice(2447, "CLOSED")]), queuedOnce)
+  same("drive: an unresolved issue that only an open notice names is queued", await regression({ substatus: "ongoing" }, [notice(2448, "OPEN")]), queuedOnce)
+  same("drive: an unresolved issue that a closed notice and a closed real ticket name gets no ticket", await regression({ substatus: "ongoing" }, [notice(2447, "CLOSED"), closedTicket(3, "2026-11-10T00:00:00Z")]), [])
+  same("drive: a regressed issue that only a notice names gets a plain ticket with no earlier fix", await regression({}, [notice(2447, "CLOSED")]), queuedOnce)
+  same("drive: an issue whose notice is under a day old is not queued again, open or closed", [await regression({ substatus: "ongoing" }, [notice(2447, "OPEN", 2 * 60 * MINUTE)]), await regression({ substatus: "ongoing" }, [notice(2447, "CLOSED", 23 * 60 * MINUTE)])], [[], []])
+  same("drive: an issue with 3 notices, however old, is not queued again", await regression({ substatus: "ongoing" }, [notice(1, "CLOSED", 9 * DAY), notice(2, "CLOSED", 6 * DAY), notice(3, "CLOSED", 3 * DAY)]), [])
+  same("drive: an issue with 2 old notices is queued again", await regression({ substatus: "ongoing" }, [notice(1, "CLOSED", 6 * DAY), notice(2, "CLOSED", 3 * DAY)]), queuedOnce)
+  same("drive: a notice of another finding holds nothing", await regression({ substatus: "ongoing" }, [{ ...notice(5, "OPEN", 60 * MINUTE), title: "The driver could not file a finding: sentry ORBIT-API-1QQ", body: "Two runs filed no ticket for Finding: sentry ORBIT-API-1QQ. Last cause: exit 1." }]), queuedOnce)
+  same("drive: a regressed issue counts only the notices that came after its last event", await regression({ lastSeen: iso(-MINUTE) }, [notice(1, "CLOSED", 9 * DAY), notice(2, "CLOSED", 6 * DAY), notice(3, "CLOSED", 3 * DAY)]), queuedOnce)
+  same("drive: a regressed issue that keeps firing is not queued again while its notice is under a day old, open or closed", [await regression({ lastSeen: iso(-MINUTE) }, [notice(1, "OPEN", 60 * MINUTE)]), await regression({ lastSeen: iso(-MINUTE) }, [notice(1, "CLOSED", 60 * MINUTE)])], [[], []])
+  const landing = (number) => `https://github.com/thomasluizon/orbit-landing-page/security/code-scanning/${number}`
+  const siblingKey = `alert ${landing(12)}`
+  const sibling = scenario({ tickets: [], routes: [["issue list", JSON.stringify([{ number: 9, state: "OPEN", closedAt: "0001-01-01T00:00:00Z", createdAt: iso(-60 * MINUTE), title: `The driver could not file a finding: ${siblingKey.slice(0, 77)}...`, body: `Two \`/ticket --auto\` runs filed no ticket for Finding: ${siblingKey}. Last cause: exit 1.`, labels: [{ name: "notice" }] }])], ["thomasluizon/landing/code-scanning/alerts", JSON.stringify([{ html_url: landing(12) }, { html_url: landing(13) }])]] })
+  sibling.mem.lastIntakeAt = 0
+  await sibling.run()
+  same("drive: a notice of one alert holds only that alert, though its cut title matches a sibling alert", queued(sibling).map((entry) => entry.body.split("\n")[2]), [landing(13)])
+  const failing = scenario({ driver: {}, routes: [["issue list", () => JSON.stringify(failing.calls.filter((entry) => entry[0] === "createTicket").map((entry, index) => ({ number: 90 + index, state: "OPEN", closedAt: "0001-01-01T00:00:00Z", createdAt: iso(-MINUTE), title: entry[1].title, body: entry[1].body, labels: entry[1].labels.map((name) => ({ name })) }))) ]] })
+  failing.mem.lastIntakeAt = 0
+  failing.env.keychain = async () => "sentry-token"
+  failing.env.fetchJson = async () => ({ body: [{ ...recorded.body[0], substatus: "ongoing" }], link: null })
+  failing.env.worker.launch = (options) => { failing.launched.push(options); return Promise.resolve({ exitCode: null, killReason: "the hard ceiling" }) }
+  for (let round = 0; round < 3; round += 1) { await failing.run(); await failing.mem.finding }
+  const afterNotice = [queued(failing).length, only(failing.calls, "createTicket").length, findingRuns(failing).length]
+  for (let round = 0; round < 3; round += 1) { failing.mem.lastIntakeAt = 0; await failing.run(); await failing.mem.finding }
+  same("drive: a finding that failed twice opens one notice, and the next intakes queue and run nothing more", [afterNotice, queued(failing).length, only(failing.calls, "createTicket").length, findingRuns(failing).length], [[0, 1, 2], 0, 1, 2])
   same("drive: a regressed issue whose last event is older than the close gets no ticket, as the fix holds", await regression({}, [closedTicket(3, "2026-11-20T18:30:00Z")]), [])
   const longer = scenario({ tickets: [], routes: [["issue list", JSON.stringify([{ title: "Alert", body: "https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/34" }])], ["thomasluizon/ui/dependabot/alerts", JSON.stringify([{ html_url: "https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/3" }, { html_url: "https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/34" }])]] })
   longer.mem.lastIntakeAt = 0
@@ -2539,6 +2567,13 @@ const baseMergeCases = async () => {
   await flaky.run()
   same("drive: the same flake finding twice queues one finding and calls no createTicket", [queued(flaky).length, only(flaky.calls, "createTicket").length], [1, 0])
   same("drive: a flake that has its filed record gets no second ticket", queued(filedOnce).length, 0)
+  const givenUpNotice = (age) => ({ ...ticket(8), title: "The driver could not file a finding: flake ui Tool Tests", body: "Two `/ticket --auto` runs filed no ticket for Finding: flake ui Tool Tests. Last cause: exit 1.", labels: ["repo:ui", "Bug", "notice"], createdAt: iso(-age) })
+  const afterNotice = async (age) => {
+    const scene = scenario({ tickets: [ticket(7), givenUpNotice(age)], pulls: { ui: [pull(30, { checks: [check("Tool Tests", "SUCCESS")], comments: [comment("ticket", "T"), RERAN, record] })] } })
+    await scene.run()
+    return queued(scene).length
+  }
+  same("drive: a flake finding whose notice is under a day old is not queued again, and one with an older notice is", [await afterNotice(MINUTE * 60), await afterNotice(MINUTE * 60 * 48)], [0, 1])
   const flakeTable = [
     ["an open ticket of the same check in the same repository", { ...ticket(8), body: "Finding: flake ui Tool Tests" }, 0],
     ["an open ticket of the same check in another repository", { ...ticket(8), body: "Finding: flake api Tool Tests", repoKey: "api", labels: ["repo:api", "Bug"] }, 1],
@@ -3949,6 +3984,15 @@ const findingCases = async () => {
   writeQueue(sentryClosed, [{ key: "sentry ORBIT-WEB-1N", title: "Sentry ORBIT-WEB-1N", labels: ["repo:ui", "Bug"], body: "Trace.", tries: 1 }])
   await sentryClosed.run()
   same("drive: finding: a non-regressed Sentry finding already named on a closed ticket is dropped without a notice", [findingRuns(sentryClosed).length, queued(sentryClosed).length, only(sentryClosed.calls, "createTicket").length], [0, 0, 0])
+  const noticeIssue = (number) => ({ number, title: "The driver could not file a finding: sentry ORBIT-WEB-1N", body: "Two runs filed no ticket.", createdAt: iso(-60 * MINUTE), labels: [{ name: "Bug" }, { name: "notice" }] })
+  for (const [where, route] of [["open", [["--state open", JSON.stringify([noticeIssue(73)])], ["--state closed", "[]"]]], ["closed", [["--state open", "[]"], ["--state closed", JSON.stringify([noticeIssue(74)])]]]]) {
+    const noticeNames = scenario({ driver: {}, routes: route })
+    writeQueue(noticeNames, [{ key: "sentry ORBIT-WEB-1N", title: "Sentry ORBIT-WEB-1N", labels: ["repo:ui", "Bug"], body: "Trace.", tries: 0 }])
+    noticeNames.env.worker.launch = (options) => { noticeNames.launched.push(options); return Promise.resolve({ exitCode: 0 }) }
+    await noticeNames.run()
+    await noticeNames.mem.finding
+    same(`drive: finding: a ${where} notice that names the target does not end the finding as filed`, [findingRuns(noticeNames).length, queued(noticeNames).map((entry) => entry.tries)], [1, [1]])
+  }
 }
 
 const REVIEW_ORDER = "/ticket --auto --parked"
