@@ -206,7 +206,8 @@ const apiDenial = (args) => {
 
 /**
  * The values of a `gh` label flag. `gh` reads each value as one CSV record (spf13/pflag `StringSlice`), so a double quote groups a
- * value and `""` is one quote: `"gate",x` holds `gate` and `x`. A quote anywhere toggles the group, which reads more than Go reads.
+ * value and `""` is one quote: `"gate",x` holds `gate` and `x`. `csv.Reader.Read` returns one record, so an unquoted line break ends the
+ * list. A quote anywhere toggles the group, and each unquoted line break splits the values, which reads more than Go reads.
  */
 const csvValues = (text) => {
   const values = []
@@ -216,7 +217,7 @@ const csvValues = (text) => {
     const char = text[index]
     if (char === '"' && quoted && text[index + 1] === '"') { value += '"'; index++ }
     else if (char === '"') quoted = !quoted
-    else if (char === "," && !quoted) { values.push(value); value = "" }
+    else if (!quoted && (char === "," || char === "\n" || char === "\r")) { values.push(value); value = "" }
     else value += char
   }
   return [...values, value]
@@ -235,14 +236,15 @@ const prCreateDenial = (args) => {
     // `--recover` fills the form from a file that an earlier failed run saved, and that file holds its labels.
     if (arg === "--recover" || arg.startsWith("--recover=")) return "a worker may not run `gh pr create --recover`, because it restores labels that this hook cannot read"
     let value = null
-    if (arg === "--label") value = args[++index] ?? ""
+    if (arg === "--label") value = args[index + 1] ?? ""
     else if (arg.startsWith("--label=")) value = arg.slice("--label=".length)
     else if (/^-[^-]/.test(arg)) {
       for (let at = 1; at < arg.length; at++) {
         if (!PR_CREATE_VALUE_SHORT_FLAGS.has(arg[at])) continue
-        // A cluster ends at its first value flag. No other value is skipped: `gh` reads `--body -t` with `-t` as the body, and the
-        // scan reads every other word as a flag, which can only refuse more.
-        if (arg[at] === "l") value = at + 1 < arg.length ? arg.slice(at + 1).replace(/^=/, "") : args[++index] ?? ""
+        // A cluster ends at its first value flag. No word is skipped, not even the value of a label flag: `gh` can read the flag
+        // itself as the value of the word before it (`--body -dl --label gate`), so the scan reads the next word as a label and
+        // as a flag, which can only refuse more.
+        if (arg[at] === "l") value = at + 1 < arg.length ? arg.slice(at + 1).replace(/^=/, "") : args[index + 1] ?? ""
         break
       }
     }
