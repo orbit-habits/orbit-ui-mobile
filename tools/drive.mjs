@@ -1636,7 +1636,7 @@ const gateReviewOf = (pull) =>
     .at(-1) ?? null
 
 /** What the pull request waits on at its head, from the Pullfrog reviews and runs: a plain, incremental or whole-diff request, a fix, or nothing. */
-const reviewNeed = ({ pull, ticket, now, runs }) => {
+const reviewNeed = ({ pull, ticket, fixLaunches, now, runs }) => {
   const passes = passesOf(pull)
   const atHead = passes.filter((review) => review.commit === pull.headSha).sort((left, right) => left.submittedAt.localeCompare(right.submittedAt))
   const latest = atHead.at(-1) ?? null
@@ -1675,7 +1675,7 @@ const reviewNeed = ({ pull, ticket, now, runs }) => {
   }
   if ((latest ?? carried).state === "APPROVED") {
     const context = { wholeDiffRequests: wholeDiffRequestTimes(pull, runs), cleanMerges: pull.cleanMerges ?? [] }
-    if (!needsWholeDiff(pull) || wholeDiffApproved(pull, context)) return carried === null ? { approved: true } : { approved: true, skip: "same diff" }
+    if (!needsWholeDiff(pull, { fixLaunches }) || wholeDiffApproved(pull, context)) return carried === null ? { approved: true } : { approved: true, skip: "same diff" }
     // A whole-diff pass that lacks its "Whole diff:" line gets one re-request, then the park.
     const unsettled = settling(latest)
     if (unsettled) return unsettled
@@ -1874,7 +1874,7 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
   if (!pull.crossRepository && running.branches.has(pull.headRef)) {
     const requested = requestsOf(pull).length > 0 || pull.comments.some((entry) => entry.kind === null && /@pullfrog review/.test(entry.body))
     const first = !requested && !runBusy && passesOf(pull).length === 0 && locked.length === 0 && replanned === undefined && !needsRetarget && pullOverCap(pull, capContext).length === 0
-    return [first ? request(reviewNeed({ pull, ticket, now, runs }).request) : { type: "none", reason: "a worker runs on the branch" }]
+    return [first ? request(reviewNeed({ pull, ticket, fixLaunches: 0, now, runs }).request) : { type: "none", reason: "a worker runs on the branch" }]
   }
   if (locked.length > 0 && ticket === null) return waitingOnOwner ? [...actions, { type: "none", reason: "carries needs:owner" }] : park(`${item} changes a locked path and no open ticket tracks it`)
   const nonGateLocked = locked.filter((entry) => entry.label !== GATE_LABEL || pull.crossRepository === true)
@@ -1953,7 +1953,7 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
     if (reviewed.verdict === "owner") return [...actions, { type: "none", reason: "carries needs:owner" }]
     return orderOrWait({ type: "order", kind: "fix", repoKey, pull, ticket, review: { state: CHANGES_REQUESTED, commit: pull.headSha, blocking: gateBlockingFindings(reviewed) } })
   }
-  const need = reviewNeed({ pull, ticket, now, runs })
+  const need = reviewNeed({ pull, ticket, fixLaunches: launches.length, now, runs })
   if (need.skip) logChange(env, mem, { scope: `review-skip ${item}`, signature: `${pull.headSha} ${need.skip}`, item, action: "review skip", reason: need.skip })
   if (need.approved) {
     const open = pull.threads.filter((thread) => !thread.resolved && thread.author === "pullfrog")
@@ -1986,7 +1986,7 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
   if (need.request && !opening) return [...actions, request(need.request)]
   if (need.wait) return [...actions, { type: "none", reason: need.wait }]
   if (opening) return actions
-  const context = { red: red?.verdict, wholeDiffRequests: wholeDiffRequestTimes(pull, runs), cleanMerges: pull.cleanMerges ?? [], blockers: [], lintCheck: lintCheckOf(repoKey), ...lockContext, ...capContext, reportHeld: heldByReport(env, pull, ticket), permanentFix: await permanentFixOfTicket(env, repoKey, pull, ticket), updateTypes: dependabot ? await dependabotTypes(env, mem, repoKey, pull) : undefined }
+  const context = { red: red?.verdict, fixLaunches: launches.length, wholeDiffRequests: wholeDiffRequestTimes(pull, runs), cleanMerges: pull.cleanMerges ?? [], blockers: [], lintCheck: lintCheckOf(repoKey), ...lockContext, ...capContext, reportHeld: heldByReport(env, pull, ticket), permanentFix: await permanentFixOfTicket(env, repoKey, pull, ticket), updateTypes: dependabot ? await dependabotTypes(env, mem, repoKey, pull) : undefined }
   const bar = mergeBar(pull, context)
   if (dependabot && bar.includes("dependabot-major")) return park(`Dependabot pull request ${item} is a major update`)
   if (bar.length === 0) {

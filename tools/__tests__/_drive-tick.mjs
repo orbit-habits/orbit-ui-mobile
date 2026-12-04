@@ -1388,7 +1388,7 @@ const reviewCases = async () => {
     await scene.run()
     return commentsOf(scene.calls, 30).map((text) => text.split("\n")[1])
   }
-  same("drive: a pull request after a fix launch with no manifest change needs no whole-diff pass", await owed("fix", {}, true), [])
+  same("drive: a pull request with a fix launch and an approval at the head gets one whole-diff request", await owed("fix", {}, true), [`${PLAIN} whole diff`])
   same("drive: a pull request with 31 changed files gets the whole-diff request", await owed("files", { changedFiles: 31 }), [`${PLAIN} whole diff`])
   same("drive: a pull request that changes package-lock.json gets the whole-diff request", await owed("lock", { files: ["package-lock.json"] }), [`${PLAIN} whole diff`])
   same("drive: a pull request that changes Cargo.lock gets the whole-diff request", await owed("cargo", { files: ["apps/desktop/src-tauri/Cargo.lock"] }), [`${PLAIN} whole diff`])
@@ -1485,7 +1485,7 @@ const reviewOnceCases = async () => {
   same("drive: an incremental pass that requests changes gets a fix order and no request", [commentsOf(incrementalAnswered.calls, 30).length, incrementalAnswered.launched.length], [0, 1])
   const incrementalApproved = fixPush({ comments: [comment("ticket", "T"), comment("request", INCREMENTAL, -10 * MINUTE)], reviews: [blockingBefore, review("APPROVED", HEAD, -5 * MINUTE)] })
   await incrementalApproved.run()
-  same("drive: an incremental pass that approves after a fix launch gets no whole-diff request and the merge", [commentsOf(incrementalApproved.calls, 30).map((text) => text.split("\n")[1]), only(incrementalApproved.calls, "merge").length], [[], 1])
+  same("drive: an incremental pass that approves after a fix launch gets exactly one whole-diff request and no merge", [commentsOf(incrementalApproved.calls, 30).map((text) => text.split("\n")[1]), only(incrementalApproved.calls, "merge").length], [[`${PLAIN} whole diff`], 0])
   const fixAnswered = scenario({ tickets: [ticket(7, { comments: [fixLaunch] })], pulls: { ui: [pull(30, { reviews: [review("APPROVED", HEAD, -5 * MINUTE, { body: "> Whole diff: clean" })], comments: [comment("ticket", "T"), comment("request", `${PLAIN} whole diff`, -10 * MINUTE)] })] } })
   await fixAnswered.run()
   same("drive: the whole-diff review of a fix round answers it with no second request and merges", [commentsOf(fixAnswered.calls, 30).length, only(fixAnswered.calls, "merge").length], [0, 1])
