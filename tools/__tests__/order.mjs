@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { MAX_CHANGED_FILES, MAX_CHANGED_LINES, TARGET_CHANGED_LINES } from "../lib/diff-size.mjs"
-import { END_RULE, ORDER_KINDS, PROOF_RULE, SIZE_LINE, SIZE_CAP_DECISION, isSizeCapQuestion, brokenPartHeadings, duplicateParts, highestTotal, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderBrief, renderOrder, renderResumeOrder, splitProblem, withTotal } from "../lib/order.mjs"
+import { END_RULE, ORDER_KINDS, PROOF_RULE, SIZE_LINE, SIZE_CAP_DECISION, isSizeCapQuestion, brokenPartHeadings, duplicateParts, highestTotal, ownerParts, parseReplanAnswer, parseWaitAnswer, noteKind, noteSections, partOf, partProblem, renderBrief, renderOrder, renderResumeOrder, splitProblem, withTotal } from "../lib/order.mjs"
 import { REPO_ROOT, T, same } from "./_harness.mjs"
 
 const PLACE = { repoKey: "ui", repoPath: "/work/repo", worktree: "/work/tree", branch: "chore/ticket-9-part-2", base: "main" }
@@ -38,10 +38,10 @@ export const cases = async () => {
   same("lib/order.mjs: a ticket with no part comment has no part set", ownerParts([owner("A note", "2026-11-01T10:00:00Z")]), [])
 
   const fiveParts = Array.from({ length: 5 }, (_, index) => owner(`# #9 Part ${index + 1} of 5: step ${index + 1}\n\nBODY-${index + 1}`, `2026-11-10T10:0${index}:00Z`))
-  const part = renderOrder({ kind: "build part", ticket: TICKET, partComments: fiveParts, place: PLACE, partNumber: 2 })
+  const part = renderOrder({ kind: "build part", ticket: TICKET, comments: fiveParts, place: PLACE, partNumber: 2 })
   T("lib/order.mjs: the build part order for part 2 of 5 asks for a title that ends with (Part 2 of 5)", part.includes('End the pull request title with "(Part 2 of 5)".'))
   T("lib/order.mjs: the build part order shows the heading of the part without its # marks", part.includes("### #9 Part 2 of 5: step 2 (this order)") && part.includes("- #9 Part 1 of 5: step 1") && !part.includes("# #9 Part 2 of 5: step 2\n\nBODY-2\n\n## "))
-  const mixed = renderOrder({ kind: "build part", ticket: TICKET, partComments: sets, place: PLACE, partNumber: 2 })
+  const mixed = renderOrder({ kind: "build part", ticket: TICKET, comments: sets, place: PLACE, partNumber: 2 })
   T("lib/order.mjs: a build part order of a ticket with two part sets reads the newest set", mixed.includes("(Part 2 of 13)") && !mixed.includes("old one") && !mixed.includes("old two"))
 
   const fixtures = JSON.parse(readFileSync(join(REPO_ROOT, "tools/__tests__/fixtures/ticket-comments.json"), "utf8"))
@@ -52,8 +52,39 @@ export const cases = async () => {
   same("lib/order.mjs: #2121 real comments, the four `# Part n of 4` comments are parts", first.slice(0, 4).map((comment) => partOf(comment)), [1, 2, 3, 4].map((number) => ({ number, total: 4 })))
   const ticket2121 = { number: 2121, title: "T", body: "B", repository: "owner/tickets" }
   const unique2121 = first.filter((comment) => !comment.body.startsWith("# Part 3 of 4, owner order"))
-  const order2121 = renderOrder({ kind: "build part", ticket: ticket2121, partComments: unique2121, place: PLACE, partNumber: 3 })
+  const order2121 = renderOrder({ kind: "build part", ticket: ticket2121, comments: unique2121, place: PLACE, partNumber: 3 })
   T("lib/order.mjs: #2121 build part order holds the full part 3 and the first line of the other three", order2121.includes("### Part 3 of 4: Move onboarding and auth to the Orbit logic (this order)") && order2121.includes("- Part 1 of 4: Build the guided create and edit flows: one question in each step") && order2121.includes("- Part 4 of 4: Move Perfil and settings to the Orbit logic, and move the AI settings slug") && order2121.includes("(Part 3 of 4)"))
+  T("lib/order.mjs: #2121 build part order holds the owner order of the ticket, the comment that no part number marks", order2121.includes("## Other comments on the ticket") && order2121.includes("# Owner order: no spinner anywhere, a skeleton everywhere"))
+  T("lib/order.mjs: #2121 order holds no driver note and no run note", !order2121.includes("orbit-run-note") && !order2121.includes("orbit-drive:"))
+
+  const PULL = { number: 50, headSha: "abc123" }
+  const FIX_INPUTS = {
+    fix: { pull: PULL, review: { blocking: [{ path: "a.mjs", line: 4, body: "BLOCKING: x" }] } },
+    "ci-fix": { pull: PULL, failure: { checks: [{ name: "Unit Tests", logLines: ["boom"] }] } },
+    "body-fix": { pull: PULL, failure: { lines: ["Closes owner/tickets#9"] } },
+    "merge-forward": { pull: PULL },
+  }
+  const noted = [
+    owner("<!-- orbit-owner -->\nOWNER-NOTE-TEXT", "2026-11-11T10:00:00Z"),
+    owner("<!-- orbit-decision -->\nDECISION-NOTE-TEXT", "2026-11-11T10:01:00Z"),
+    owner("Plain remark PLAIN-NOTE-TEXT\n\nSecond paragraph.", "2026-11-11T10:02:00Z"),
+    owner("<!-- orbit-drive:launch -->\nDRIVER-LAUNCH-TEXT", "2026-11-11T10:03:00Z"),
+    owner("<!-- orbit-run-note: kind=report -->\nRUN-NOTE-TEXT", "2026-11-11T10:04:00Z"),
+    owner("<!-- orbit-future-marker -->\nFUTURE-NOTE-TEXT", "2026-11-11T10:05:00Z"),
+    owner("<!-- orbit-owner -->\n", "2026-11-11T10:06:00Z"),
+    ...fiveParts,
+  ]
+  same("lib/order.mjs: a note is read from its first line", noted.slice(0, 7).map(noteKind).concat(noteKind(fiveParts[0]), noteKind({ body: "  <!-- orbit-owner -->\nx" })), ["owner", "decision", "other", "driver", "driver", "driver", "owner", "part", "owner"])
+  const sections = noteSections(noted)
+  T("lib/order.mjs: the note sections come in this order: owner orders, decisions, other comments", sections.indexOf("## Owner orders\n\nOWNER-NOTE-TEXT") >= 0 && sections.indexOf("## Owner orders") < sections.indexOf("## Decisions of the owner session") && sections.indexOf("## Decisions of the owner session") < sections.indexOf("## Other comments on the ticket"))
+  T("lib/order.mjs: a note keeps its full text without its marker", sections.includes("DECISION-NOTE-TEXT") && sections.includes("Plain remark PLAIN-NOTE-TEXT\n\nSecond paragraph.") && !sections.includes("<!-- orbit-owner -->"))
+  T("lib/order.mjs: no driver note, run note, unknown marker, empty note or part reaches the sections", ["DRIVER-LAUNCH-TEXT", "RUN-NOTE-TEXT", "FUTURE-NOTE-TEXT", "BODY-1", "Part 1 of 5"].every((word) => !sections.includes(word)))
+  same("lib/order.mjs: a ticket with no note has no note section", noteSections(fiveParts), "")
+  for (const kind of ORDER_KINDS) {
+    const text = renderOrder({ kind, ticket: TICKET, comments: noted, partNumber: 2, place: PLACE, ...(kind === "replan" ? { replan: { stuckBranch: "chore/ticket-9", mergedParts: [], currentTotal: 5, highestTotal: 5 } } : {}), ...(FIX_INPUTS[kind] ?? {}), ...(kind === "find" ? { classStep: false } : {}) })
+    T(`lib/order.mjs: the ${kind} order carries the owner order, the decision and the other comment`, ["OWNER-NOTE-TEXT", "DECISION-NOTE-TEXT", "PLAIN-NOTE-TEXT"].every((word) => text.includes(word)) && !text.includes("DRIVER-LAUNCH-TEXT"))
+  }
+  T("lib/order.mjs: a find order of a wait carries the notes too", renderOrder({ kind: "find", ticket: TICKET, comments: noted, place: PLACE, wait: { runs: [{ repoSlug: "o/r", workflow: "w", runId: "1", conclusion: "success", headSha: "a".repeat(40), read: "x" }] } }).includes("OWNER-NOTE-TEXT"))
   same("lib/order.mjs: #2121 real comments, the owner order that repeats part 3 is a second live comment of part 3", duplicateParts(first).map((entry) => [entry.number, entry.comments.map((comment) => comment.url)]), [[3, [first[2].url, first[4].url]]])
   T("lib/order.mjs: #2121 part problem names both comment URLs", partProblem(first)?.includes(first[2].url) && partProblem(first)?.includes(first[4].url))
   same("lib/order.mjs: #2121 work order for the sign-in part is no part and no broken heading", [partOf(first[6]), brokenPartHeadings([first[6]])], [null, []])
@@ -102,7 +133,7 @@ export const cases = async () => {
     const holds = renderBrief({ kind, place: PLACE, ticket: TICKET }).includes(SIZE)
     T(`lib/order.mjs: the ${kind} brief ${kind === "find" || kind === "replan" ? "holds no size line" : "holds the size line once"}`, holds === (kind !== "find" && kind !== "replan"))
   }
-  const sized = renderOrder({ kind: "build part", ticket: TICKET, partComments: fiveParts, place: PLACE, partNumber: 2 })
+  const sized = renderOrder({ kind: "build part", ticket: TICKET, comments: fiveParts, place: PLACE, partNumber: 2 })
   same("lib/order.mjs: a build part order holds the size line once", sized.split(SIZE).length - 1, 1)
   const build = renderBrief({ kind: "build", place: PLACE, ticket: TICKET })
   T("lib/order.mjs: a build brief says to push nothing, to write orbit-pull.md in the git directory with an optional Labels line, and that the driver opens the pull request", build.includes("Push nothing and open no pull request: the driver pushes the branch and opens a non-draft pull request.") && build.includes("`orbit-pull.md` in your git directory (`git rev-parse --absolute-git-dir`)") && build.includes("`Labels: <label>, <label>`") && !build.includes("Commit and push"))
@@ -121,16 +152,9 @@ export const cases = async () => {
     T(`lib/order.mjs: the ${kind} brief ties the parity:exempt label to the ## Parity line`, brief.includes("The `## Parity` line of a `parity:exempt` pull request names one of these terms: BFF"))
     T(`lib/order.mjs: the ${kind} brief ends the run after the last commit, bans a push, a wait on a check and a local suite, and never asks the owner for a body or a label`, brief.includes(END_RULE) && END_RULE.startsWith("Commit your work and end your run.") && END_RULE.includes("Never run `git push` or `gh pr create`.") && END_RULE.includes("never run a local test suite again after your last commit") && END_RULE.includes("A label change starts no `PR Metadata` run: change the label first, then change the body with `gh pr edit --body-file`.") && END_RULE.includes("`NEEDS_DECISION` for a pull request body or label"))
   }
-  const PULL = { number: 50, headSha: "abc123" }
-  const FIX_INPUTS = {
-    fix: { pull: PULL, review: { blocking: [{ path: "a.mjs", line: 4, body: "BLOCKING: x" }] } },
-    "ci-fix": { pull: PULL, failure: { checks: [{ name: "Unit Tests", logLines: ["boom"] }] } },
-    "body-fix": { pull: PULL, failure: { lines: ["Closes owner/tickets#9"] } },
-    "merge-forward": { pull: PULL },
-  }
   const pushingKinds = ORDER_KINDS.filter((name) => name !== "find" && name !== "replan")
   for (const kind of pushingKinds) {
-    const first = renderOrder({ kind, ticket: TICKET, partComments: fiveParts, partNumber: 2, place: PLACE, ...FIX_INPUTS[kind] })
+    const first = renderOrder({ kind, ticket: TICKET, comments: fiveParts, partNumber: 2, place: PLACE, ...FIX_INPUTS[kind] })
     T(`lib/order.mjs: the first ${kind} order holds the end rule once, with no push sentence`, first.split(END_RULE).length === 2 && !/push(?!es)/i.test(END_RULE.replace("Never run `git push` or `gh pr create`.", "")))
   }
   for (const kind of Object.keys(FIX_INPUTS)) {
@@ -140,7 +164,7 @@ export const cases = async () => {
   T("lib/order.mjs: every order kind that pushes either resumes with the end rule or starts a new session with it", pushingKinds.every((kind) => kind === "build" || kind === "build part" || Object.hasOwn(FIX_INPUTS, kind)))
   const PUSH_TEXT = /Push once|Commit and push|push to the branch|push it|first push|last push|Open one non-draft|Write to GitHub only with|open the pull request after|`gh pr create`\. The body/i
   for (const kind of pushingKinds) {
-    const first = renderOrder({ kind, ticket: TICKET, partComments: fiveParts, partNumber: 2, place: PLACE, ...FIX_INPUTS[kind] })
+    const first = renderOrder({ kind, ticket: TICKET, comments: fiveParts, partNumber: 2, place: PLACE, ...FIX_INPUTS[kind] })
     const resumed = Object.hasOwn(FIX_INPUTS, kind) ? renderResumeOrder({ kind, ...FIX_INPUTS[kind] }) : ""
     T(`lib/order.mjs: no ${kind} order and no resumed order tells the worker to push or to open a pull request`, !PUSH_TEXT.test(first) && !PUSH_TEXT.test(resumed), (first + resumed).match(PUSH_TEXT)?.[0])
   }
@@ -165,13 +189,13 @@ export const cases = async () => {
   const stuck = { stuckBranch: "chore/ticket-9-part-2", mergedParts: [1], currentTotal: 2, highestTotal: 2 }
   const twoParts = [owner("## Part 1 of 2: first\n\nBODY-ONE", "2026-11-10T10:00:00Z"), owner("## Part 2 of 2: second\n\nBODY-TWO", "2026-11-10T10:01:00Z")]
   const history = [{ kind: "fix", model: "claude-opus-5-5", at: "2026-11-19T10:00:00.000Z", exitCode: 1, killReason: null, headBefore: "a".repeat(40), headAfter: "b".repeat(40), blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: one" }], checks: [], result: "RESULT-TAIL" }]
-  const replan = renderOrder({ kind: "replan", ticket: TICKET, partComments: twoParts, history, place: PLACE, replan: stuck })
+  const replan = renderOrder({ kind: "replan", ticket: TICKET, comments: twoParts, history, place: PLACE, replan: stuck })
   T("lib/order.mjs: a replan order holds the ticket body, every part in full, the failure history and the answer format", replan.includes("The ticket body.") && replan.includes("BODY-ONE") && replan.includes("BODY-TWO") && replan.includes("## This order (replan)") && replan.includes("## Earlier launches") && replan.includes("fix on claude-opus-5-5") && replan.includes("tools/a.mjs:3: BLOCKING: one") && replan.includes("Plan: fresh") && replan.includes("Plan: split") && replan.includes("Merged parts: 1.") && replan.includes("Total of the part set in force: 2."))
-  const openOrder = renderOrder({ kind: "replan", ticket: TICKET, partComments: twoParts, history, place: PLACE, replan: { ...stuck, openParts: [3] } })
+  const openOrder = renderOrder({ kind: "replan", ticket: TICKET, comments: twoParts, history, place: PLACE, replan: { ...stuck, openParts: [3] } })
   T("lib/order.mjs: a replan order names the open parts and asks the run to keep them with their number and title", openOrder.includes("Merged parts: 1.") && openOrder.includes("Open parts: 3.") && openOrder.includes("Write the merged parts and the open parts with their number and title") && openOrder.includes("write the line `Merged in #<pull request number>`"))
   T("lib/order.mjs: a replan order asks for one pull request in each part and puts an owner step on the Remaining line, never in a part", replan.includes("Each part ships one pull request.") && replan.includes("as an `owner:` or `owner-work:` item on the Remaining line of the last part, never as a part."))
   T("lib/order.mjs: a replan order gives the cap, target, one-behaviour, Paths and source-branch rules for a split", replan.includes("Each new part is about 200 changed lines and never more than 400 lines or 30 files, counted by `tools/lib/diff-size.mjs`, with one behaviour each.") && replan.includes("Write a `Paths:` line on every part that can run beside another, and name the branch `chore/ticket-9-part-2` as the source."))
-  const overCapOrder = renderOrder({ kind: "replan", ticket: TICKET, partComments: twoParts, history: [], place: PLACE, replan: { ...stuck, stuckPull: 30, overCap: ["size-over-cap:59000"] } })
+  const overCapOrder = renderOrder({ kind: "replan", ticket: TICKET, comments: twoParts, history: [], place: PLACE, replan: { ...stuck, stuckPull: 30, overCap: ["size-over-cap:59000"] } })
   T("lib/order.mjs: an over-cap replan order names the pull request, the cap reason, the branch and pull ref as the source, and the split rules", overCapOrder.includes("The pull request #30 on the branch `chore/ticket-9-part-2` (`pull/30/head`) is over the size cap (size-over-cap:59000).") && overCapOrder.includes("Each new part is about 200 changed lines and never more than 400 lines or 30 files, counted by `tools/lib/diff-size.mjs`, with one behaviour each.") && overCapOrder.includes("Write a `Paths:` line on every part that can run beside another, and name the branch `chore/ticket-9-part-2` (`pull/30/head`) as the source."))
   T("lib/order.mjs: a build brief names the owner-work Remaining item", renderBrief({ kind: "build", place: PLACE, ticket: TICKET }).includes("Start an item with `owner-work:` for a step that the owner's own Claude session runs"))
   const planCap = `never more than ${MAX_CHANGED_LINES} lines or ${MAX_CHANGED_FILES} files, counted by \`tools/lib/diff-size.mjs\``
@@ -193,7 +217,7 @@ export const cases = async () => {
   const olderLarger = [...Array.from({ length: 4 }, (_, index) => owner(`## Part ${index + 1} of 4: old ${index + 1}`, `2026-11-01T10:0${index}:00Z`)), ...Array.from({ length: 3 }, (_, index) => owner(`## Part ${index + 1} of 3: new ${index + 1}`, `2026-11-10T10:0${index}:00Z`))]
   same("lib/order.mjs: the highest total reads every part comment, so an older and larger set counts", [highestTotal(olderLarger), highestTotal(olderLarger.slice(4)), highestTotal([owner("A note", "2026-11-01T10:00:00Z")])], [4, 3, 0])
   same("lib/order.mjs: a split that brings back the total of an older set is refused", [splitProblem(Array.from({ length: 4 }, (_, index) => `## Part ${index + 1} of 4: x`), highestTotal(olderLarger)) !== null, splitProblem(Array.from({ length: 5 }, (_, index) => `## Part ${index + 1} of 5: x`), highestTotal(olderLarger))], [true, null])
-  const largerOrder = renderOrder({ kind: "replan", ticket: TICKET, partComments: olderLarger, history: [], place: PLACE, replan: { stuckBranch: "chore/ticket-9", mergedParts: [], currentTotal: 3, highestTotal: 4 } })
+  const largerOrder = renderOrder({ kind: "replan", ticket: TICKET, comments: olderLarger, history: [], place: PLACE, replan: { stuckBranch: "chore/ticket-9", mergedParts: [], currentTotal: 3, highestTotal: 4 } })
   T("lib/order.mjs: a replan order tells the run to beat the highest total of any set", largerOrder.includes("Total of the part set in force: 3. Highest total of any part set on the ticket: 4.") && largerOrder.includes("make m higher than 4."))
   same("lib/order.mjs: a merged part keeps its text and takes the new total", [withTotal("## Part 2 of 3: two\nBody that says Part 2 of 3.", 5), withTotal("# #7 Part 1 of 2: x", 4)], ["## Part 2 of 5: two\nBody that says Part 2 of 3.", "# #7 Part 1 of 4: x"])
   same("lib/order.mjs: parseWaitAnswer reads the last Measured or Failed verdict line", [parseWaitAnswer("Notes\nMeasured: ok on run 1"), parseWaitAnswer("Measured: old\nFailed: step failed"), parseWaitAnswer("no prefix here"), parseWaitAnswer("Measured: smoke passed").outcome], [{ outcome: "measured", line: "Measured: ok on run 1" }, { outcome: "failed", reason: "step failed" }, { outcome: "failed", reason: "no prefix here" }, "failed"])
@@ -221,7 +245,7 @@ export const cases = async () => {
   T("lib/order.mjs: an order of a repository with no ticket tool names the tool of the driver by its full path", elsewhere.includes(`\`node ${join(REPO_ROOT, "tools", "update-ticket.mjs")} body --ticket 9 `))
   const ALSO = "The `update-ticket.mjs body` write of the first step is also allowed."
   T("lib/order.mjs: the delivery rules of an order with a first step allow its ticket write", stepped.includes(ALSO) && both.includes(ALSO) && !renderOrder({ kind: "build", ticket: TICKET, place: PLACE }).includes(ALSO))
-  const findStep = renderOrder({ kind: "find", ticket: TICKET, partComments: twoParts, partNumber: 1, place: PLACE, classStep: [BEST] })
+  const findStep = renderOrder({ kind: "find", ticket: TICKET, comments: twoParts, partNumber: 1, place: PLACE, classStep: [BEST] })
   T("lib/order.mjs: a find order with a first step stays read only apart from the ticket write", findStep.includes(`- ${BEST}`) && findStep.includes(`write nothing to GitHub. ${ALSO}`))
   for (const kind of ["build", "build part", "find"]) {
     const bytes = Buffer.byteLength(renderBrief({ kind, place: PLACE, ticket: TICKET, classStep: true }))
@@ -235,7 +259,7 @@ export const cases = async () => {
     "An objection counts only with a precedent link or a measured number. Without one, it falls, and the loop ends.",
   ]
   same("lib/order.mjs: PROOF_RULE holds the four sentences of the proven-best rule", PROOF_RULE, RULE)
-  const proven = [renderOrder({ kind: "build", ticket: TICKET, place: PLACE }), renderOrder({ kind: "build part", ticket: TICKET, partComments: fiveParts, place: PLACE, partNumber: 2 })]
+  const proven = [renderOrder({ kind: "build", ticket: TICKET, place: PLACE }), renderOrder({ kind: "build part", ticket: TICKET, comments: fiveParts, place: PLACE, partNumber: 2 })]
   for (const [index, text] of proven.entries()) {
     const label = index === 0 ? "build" : "build part"
     T(`lib/order.mjs: the ${label} order holds the four sentences of the proven-best rule`, RULE.every((sentence) => text.includes(sentence)))
