@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 
 import { main, parseArguments } from "../drive.mjs"
-import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
+import { pullfrogStart, reviewerSecretStore } from "../lib/reviewer-move.mjs"
 import { root, same } from "./_harness.mjs"
 
 const N = "lib/reviewer-move.mjs"
@@ -23,8 +23,21 @@ const fakeGh = (secrets, fail = []) => {
 
 export const cases = async () => {
   await casesStore()
+  casesStart()
   await casesSwap()
   await casesCommand()
+}
+
+const casesStart = () => {
+  const at = Date.parse("2026-12-03T21:50:00Z")
+  const request = { kind: "request", author: "thomasluizon", createdAt: "2026-12-03T21:50:41Z" }
+  const start = { kind: null, author: "pullfrog[bot]", createdAt: "2026-12-03T21:50:47Z" }
+  same(`${N}: no request after the move is not requested and not started`, pullfrogStart([{ comments: [] }], at), { requested: false, started: false })
+  same(`${N}: a request after the move with no Pullfrog comment is requested and not started`, pullfrogStart([{ comments: [request] }], at), { requested: true, started: false })
+  same(`${N}: a Pullfrog comment after the request is a start, whether the login is pullfrog or pullfrog[bot]`, [pullfrogStart([{ comments: [request, start] }], at).started, pullfrogStart([{ comments: [request, { ...start, author: "pullfrog" }] }], at).started], [true, true])
+  same(`${N}: a request before the move counts for nothing`, pullfrogStart([{ comments: [request, start] }], at + 60_000), { requested: false, started: false })
+  same(`${N}: a Pullfrog comment before the request is no start`, pullfrogStart([{ comments: [{ ...start, createdAt: "2026-12-03T21:40:00Z" }, request] }], at).started, false)
+  same(`${N}: a Pullfrog comment on another pull request is no start`, pullfrogStart([{ comments: [request] }, { comments: [start] }], at).started, false)
 }
 
 const casesStore = async () => {

@@ -10,6 +10,27 @@ import { setReviewerToken } from "./github.mjs"
  * (https://docs.litellm.ai/docs/routing).
  */
 
+/** The logins that Pullfrog comments with: GraphQL names the bot `pullfrog`, REST names it `pullfrog[bot]`. */
+const PULLFROG_LOGINS = ["pullfrog", "pullfrog[bot]"]
+
+/**
+ * Reads the pull requests for the proof that the Pullfrog login has quota after `since` (epoch milliseconds). `requested` is true when a
+ * request comment after `since` exists, and `started` is true when a Pullfrog comment follows such a request on the same pull request.
+ * Pullfrog posts its start comment a few seconds after the request, so a comment of its login after the request is the start.
+ */
+export const pullfrogStart = (pulls, since) => {
+  let requested = false
+  let started = false
+  for (const pull of pulls) {
+    const requests = pull.comments.filter((entry) => entry.kind === "request" && Date.parse(entry.createdAt) >= since)
+    if (requests.length === 0) continue
+    requested = true
+    const first = requests.map((entry) => entry.createdAt).sort()[0]
+    if (pull.comments.some((entry) => PULLFROG_LOGINS.includes(entry.author) && entry.createdAt >= first)) started = true
+  }
+  return { requested, started }
+}
+
 const TABLE_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/
 
 /** True for a short kebab-case table row name, the only form that is safe as a file name. */
