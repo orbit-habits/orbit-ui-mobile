@@ -285,7 +285,7 @@ const classStepSection = (number, repoKey, problems) => {
  * The end rule of every order that commits, a first order and a resumed one. A session that resumes may hold a first order from before
  * a change of this rule, so a resumed order repeats it. `worker-gh-hook.mjs` denies a push and a wait on CI.
  */
-export const END_RULE = "Commit your work and end your run. The driver pushes the commits, opens the pull request and watches CI, and it sends a `ci-fix` order on a red check. Never run `git push` or `gh pr create`. Never wait for, poll or watch a check, and never run a local test suite again after your last commit. Never end with `NEEDS_DECISION` for a pull request body or label."
+export const END_RULE = "Commit your work and end your run. The driver pushes the commits, opens the pull request and watches CI, and it sends a `ci-fix` order on a red check. A label change starts no `PR Metadata` run: change the label first, then change the body with `gh pr edit --body-file`. Never run `git push` or `gh pr create`. Never wait for, poll or watch a check, and never run a local test suite again after your last commit. Never end with `NEEDS_DECISION` for a pull request body or label."
 
 /** What a part order adds to the size rule. `partRest` of `tools/drive.mjs` reads the line, so the driver builds the rest. */
 const PART_REST_RULE = 'If you stop at the size cap, end the pull request text with the line "Part remaining: <what is left of this part>". Write that line only when work of this part is left.'

@@ -874,12 +874,19 @@ const pushCases = async () => {
   same("drive: an unknown label is logged once", build.messages.filter((line) => line.includes("label-unknown")).length, 1)
   same("drive: each protected label of orbit-pull.md is dropped and logged once", build.messages.filter((line) => line.includes("label-protected")).map((line) => line.split("\"")[1]), ["GATE", "parked", "flag:approved", "needs:owner", "design-system"])
 
-  const fixState = join(root, "drive-push-fix")
-  mkdirSync(fixState, { recursive: true })
-  writeFileSync(join(fixState, "pushes.json"), JSON.stringify([{ repoKey: "ui", branch: "chore/ticket-7-30", ticketNumber: 7, partNumber: null, prNumber: 30, head: NEXT_HEAD, finishedAt: iso(0), worktree: "/r/w", sessionId: null, shas: [] }]))
-  const fix = scenario({ tickets: [ticket(7)], stateDirectory: fixState, gitRoutes: [["ls-remote", ""]] })
-  await fix.run()
-  same("drive: a reaped fix worker gives one driver push and no new pull request", [pushesOf(fix), createsOf(fix).length, queuedPushes(fix)], [["push origin chore/ticket-7-30"], 0, []])
+  // A fix worker on pull 30 commits and exits. Its reap queues the commits with the number of that pull request, and the same tick pushes them.
+  const blocking = review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: one" }] })
+  const heads = [HEAD, NEXT_HEAD]
+  const queuedAtPush = []
+  let fixScene = null
+  fixScene = scenario({
+    tickets: [ticket(7)], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-30", reviews: [blocking] })] },
+    gitRoutes: [["rev-parse HEAD", () => `${heads.length > 1 ? heads.shift() : heads[0]}\n`], ["ls-remote", ""], ["log --format=%H", `${NEXT_HEAD}\n`]],
+    workerRuns: (file) => { if (file === "git") queuedAtPush.push(queuedPushes(fixScene).map((entry) => [entry.branch, entry.prNumber, entry.head])) },
+  })
+  await fixScene.run()
+  await fixScene.run()
+  same("drive: a reaped fix worker queues its commits with the number of its pull request, gives one driver push and no new pull request", [queuedAtPush, pushesOf(fixScene), createsOf(fixScene).length, queuedPushes(fixScene)], [[[["chore/ticket-7-30", 30, NEXT_HEAD]]], ["push origin chore/ticket-7-30"], 0, []])
 
   const limit = { exitCode: 1, result: { usageLimitReached: true, authenticationFailed: false, error: "You've hit your limit. Resets 4am (America/Sao_Paulo)", needsDecision: null } }
   const limited = scenario({ tickets: [ticket(7)], limit, gitRoutes: unpushed(), workerRuns: () => ({ status: 1, stdout: "", stderr: "fatal: unable to reach the remote" }) })
