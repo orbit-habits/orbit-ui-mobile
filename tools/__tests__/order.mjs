@@ -105,22 +105,21 @@ export const cases = async () => {
   const sized = renderOrder({ kind: "build part", ticket: TICKET, partComments: fiveParts, place: PLACE, partNumber: 2 })
   same("lib/order.mjs: a build part order holds the size line once", sized.split(SIZE).length - 1, 1)
   const build = renderBrief({ kind: "build", place: PLACE, ticket: TICKET })
-  T("lib/order.mjs: a build brief says to commit and push after each finished step and to open the pull request after the first push", build.includes("Commit and push after each finished step, and open the pull request after the first push."))
+  T("lib/order.mjs: a build brief says to push nothing, to write orbit-pull.md in the git directory with an optional Labels line, and that the driver opens the pull request", build.includes("Push nothing and open no pull request: the driver pushes the branch and opens a non-draft pull request.") && build.includes("`orbit-pull.md` in your git directory (`git rev-parse --absolute-git-dir`)") && build.includes("`Labels: <label>, <label>`") && !build.includes("Commit and push"))
   T("lib/order.mjs: a build brief tells the worker to write a ticket wait as blocked by #<n> and a run wait as wait:", build.includes("Start an item that waits on another ticket with `blocked by #<n>`.") && build.includes("Start an item that waits on a release or a scheduled run with `wait: <repo> <workflow>: <what to read>`."))
   const fix = renderBrief({ kind: "fix", place: PLACE, ticket: TICKET })
-  T("lib/order.mjs: a fix brief says to push to the open pull request and does not say to open one", !fix.includes("open the pull request after the first push") && fix.includes("Push to the branch of the open pull request."))
+  T("lib/order.mjs: a fix brief says to commit on the open pull request and to push nothing", !fix.includes("orbit-pull.md") && fix.includes("Commit the fix on the branch of the open pull request. Push nothing and open no pull request: the driver pushes the commits."))
   const stated = ["never \`Closes\`", "--no-verify", "CI runs every full suite", "Never start Vitest without a file name", "Never run the complete tools suite", "node tools/test-tools.mjs", "against \`BRAND.md\`", "needs the label \`parity:exempt\`"]
   T("lib/order.mjs: a brief holds no line that CLAUDE.md already states", ORDER_KINDS.every((kind) => { const brief = renderBrief({ kind, place: PLACE, ticket: TICKET }); return stated.every((line) => !brief.includes(line)) }))
   T("lib/order.mjs: a build brief keeps the facts that CLAUDE.md does not state", build.includes("Tracks owner/tickets#9") && build.includes("Remaining: none") && build.includes("Start Vitest with `--run` and a file name.") && build.includes("The `## Parity` line of a `parity:exempt` pull request names one of these terms: BFF"))
   T("lib/order.mjs: a find brief has no delivery rule", !renderBrief({ kind: "find", place: PLACE, ticket: TICKET }).includes("first push"))
 
-  const OWN_WRITES = "on the pull request of your own branch, `gh pr edit` (only `--body-file`, `--add-label`, `--remove-label`) and `gh pr comment` (only `--body`, `--body-file`). Start the Bash call with that command, from your working tree, with no `-R`."
+  const OWN_WRITES = "only on the pull request of your own branch, with `gh pr edit` (only `--body-file`, `--add-label`, `--remove-label`) and `gh pr comment` (only `--body`, `--body-file`). Start the Bash call with that command, from your working tree, with no `-R`."
   for (const kind of ORDER_KINDS.filter((name) => name !== "find" && name !== "replan")) {
     const brief = renderBrief({ kind, place: PLACE, ticket: TICKET })
     T(`lib/order.mjs: the ${kind} brief allows the edit and the comment of its own pull request`, brief.includes(OWN_WRITES))
     T(`lib/order.mjs: the ${kind} brief ties the parity:exempt label to the ## Parity line`, brief.includes("The `## Parity` line of a `parity:exempt` pull request names one of these terms: BFF"))
-    T(`lib/order.mjs: the ${kind} brief tells the worker to fix a PR Metadata failure and never to ask the owner for it`, brief.includes("read the `PR Metadata` check once with `gh pr checks`, when it has a result. When it fails on the body or a label, fix it yourself in this run. A label change starts no `PR Metadata` run. Change the label first. Then change the body text with `gh pr edit --body-file` (an `edited` event) or push, and read the check again. Never end with `NEEDS_DECISION` for a pull request body or label."))
-    T(`lib/order.mjs: the ${kind} brief ends the run after the PR Metadata read and bans a wait on any other check and a local suite after the last push`, brief.includes("Then end your run. Never wait for, poll or watch any other check, and never run a local test suite again after your last push: the driver watches CI and sends a `ci-fix` order on a red check."))
+    T(`lib/order.mjs: the ${kind} brief ends the run after the last commit, bans a push, a wait on a check and a local suite, and never asks the owner for a body or a label`, brief.includes(END_RULE) && END_RULE.startsWith("Commit your work and end your run.") && END_RULE.includes("Never run `git push` or `gh pr create`.") && END_RULE.includes("never run a local test suite again after your last commit") && END_RULE.includes("A label change starts no `PR Metadata` run: change the label first, then change the body with `gh pr edit --body-file`.") && END_RULE.includes("`NEEDS_DECISION` for a pull request body or label"))
   }
   const PULL = { number: 50, headSha: "abc123" }
   const FIX_INPUTS = {
@@ -132,13 +131,19 @@ export const cases = async () => {
   const pushingKinds = ORDER_KINDS.filter((name) => name !== "find" && name !== "replan")
   for (const kind of pushingKinds) {
     const first = renderOrder({ kind, ticket: TICKET, partComments: fiveParts, partNumber: 2, place: PLACE, ...FIX_INPUTS[kind] })
-    T(`lib/order.mjs: the first ${kind} order holds the end rule once, with the hook sentence`, first.split(END_RULE).length === 2 && END_RULE.endsWith("After your first push, a hook refuses a local test, a build and a wait loop."))
+    T(`lib/order.mjs: the first ${kind} order holds the end rule once, with no push sentence`, first.split(END_RULE).length === 2 && !/push(?!es)/i.test(END_RULE.replace("Never run `git push` or `gh pr create`.", "")))
   }
   for (const kind of Object.keys(FIX_INPUTS)) {
     const resumed = renderResumeOrder({ kind, ...FIX_INPUTS[kind] })
-    T(`lib/order.mjs: the resumed ${kind} order holds the end rule once, so a session with an older first order ends after its push`, resumed.split(END_RULE).length === 2 && resumed.indexOf(END_RULE) > resumed.indexOf("Your first order and its brief still hold."))
+    T(`lib/order.mjs: the resumed ${kind} order holds the end rule once, so a session with an older first order ends after its commit`, resumed.split(END_RULE).length === 2 && resumed.indexOf(END_RULE) > resumed.indexOf("Your first order and its brief still hold."))
   }
   T("lib/order.mjs: every order kind that pushes either resumes with the end rule or starts a new session with it", pushingKinds.every((kind) => kind === "build" || kind === "build part" || Object.hasOwn(FIX_INPUTS, kind)))
+  const PUSH_TEXT = /Push once|Commit and push|push to the branch|push it|first push|last push|Open one non-draft|Write to GitHub only with|open the pull request after|`gh pr create`\. The body/i
+  for (const kind of pushingKinds) {
+    const first = renderOrder({ kind, ticket: TICKET, partComments: fiveParts, partNumber: 2, place: PLACE, ...FIX_INPUTS[kind] })
+    const resumed = Object.hasOwn(FIX_INPUTS, kind) ? renderResumeOrder({ kind, ...FIX_INPUTS[kind] }) : ""
+    T(`lib/order.mjs: no ${kind} order and no resumed order tells the worker to push or to open a pull request`, !PUSH_TEXT.test(first) && !PUSH_TEXT.test(resumed), (first + resumed).match(PUSH_TEXT)?.[0])
+  }
   for (const kind of ["find", "replan"]) T(`lib/order.mjs: the ${kind} order pushes nothing, so it holds no end rule`, !renderBrief({ kind, place: PLACE, ticket: TICKET }).includes(END_RULE))
   T("lib/order.mjs: a find brief names no pull request write", !renderBrief({ kind: "find", place: PLACE, ticket: TICKET }).includes("gh pr "))
 
