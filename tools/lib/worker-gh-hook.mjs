@@ -165,14 +165,20 @@ const ghCallOf = (words) => {
   return /(?:^|\/)gh$/.test(words[index] ?? "") ? { at: index, args: words.slice(index + 1) } : null
 }
 
-/** The flags that gh reads with no value and that the hook knows: help and version. */
-const BARE_FLAGS = new Set(["--help", "-h", "--version"])
+/** The flag that gh reads with no value before the verb, at the root and at each group: `--help[=true|false]`. */
+const BARE_FLAGS = new Set(["--help"])
+
+/**
+ * The flags that print help or the version only as the last word of a call. Before the verb, gh has no `-h` shorthand and no group
+ * `--version`, so cobra gives them the next word, and `repo create` and `repo edit` read `-h` as `--homepage`.
+ */
+const LAST_FLAGS = new Set(["-h", "--version"])
 
 /**
  * The first two words of a `gh` call that are no flag and no repository value, and the first flag that stands before the second
  * word and that the hook does not know, as `{ flag, after }` (`after` is the number of words before it), or null.
  * Cobra gives the next word to a flag that its command does not know, so the hook cannot tell which word is the verb after such a flag.
- * The repository flag (`-R`, `--repo`, `--repo=<value>`, `-R<value>`) and the help and version flags are known.
+ * The repository flag (`-R`, `--repo`, `--repo=<value>`, `-R<value>`) and `--help` are known, and `-h` and `--version` are known as the last word.
  */
 const commandWords = (args) => {
   const words = []
@@ -181,7 +187,7 @@ const commandWords = (args) => {
     const argument = args[index]
     if (argument === "-R" || argument === "--repo") index++
     else if (!argument.startsWith("-")) words.push(argument)
-    else if (!BARE_FLAGS.has(argument) && !argument.startsWith("--repo=") && !/^-R./.test(argument)) stray ??= { flag: argument, after: words.length }
+    else if (!BARE_FLAGS.has(argument) && !(LAST_FLAGS.has(argument) && index === args.length - 1) && !argument.startsWith("--repo=") && !/^-R./.test(argument)) stray ??= { flag: argument, after: words.length }
   }
   return { words, stray }
 }
