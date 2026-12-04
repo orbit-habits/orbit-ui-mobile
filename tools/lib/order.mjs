@@ -82,13 +82,18 @@ export const highestTotal = (comments) => Math.max(0, ...comments.map((comment) 
 
 /** The line that starts the answer of a re-plan run. The last such line is the answer. */
 const PLAN_LINE = /^Plan:\s*(fresh|split)\s*$/i
-const WAIT_ANSWER_LINE = /^(Measured|Failed):[ \t]*(\S.*)$/i
+const WAIT_ANSWER_LINE = /^(Measured|Failed|Pending):[ \t]*(\S.*)$/i
 
-/** The answer of a wait `find` run: `Measured: <value> on <where>` when the run meets the item, else `failed` with its reason. A `Measured:` line with no `on <where>` fails, as the merge bar refuses it. */
+/**
+ * The answer of a wait `find` run: `Measured: <value> on <where>` when the runs meet the item, `pending` with what is still
+ * missing when no run meets it yet and no run proves that it fails, else `failed` with its reason. A `Measured:` line with no
+ * `on <where>` fails, as the merge bar refuses it.
+ */
 export const parseWaitAnswer = (text) => {
   const lines = text.split("\n").map((line) => line.trim())
   const at = lines.findLastIndex((line) => WAIT_ANSWER_LINE.test(line))
   if (at >= 0 && /^Measured:/i.test(lines[at])) return /\bon[ \t]+\S/.test(lines[at]) ? { outcome: "measured", line: lines[at] } : { outcome: "failed", reason: `the Measured line names no on <where>: ${lines[at]}` }
+  if (at >= 0 && /^Pending:/i.test(lines[at])) return { outcome: "pending", reason: lines[at].replace(/^Pending:[ \t]*/i, "") }
   const reason = at >= 0 ? lines[at].replace(/^Failed:[ \t]*/i, "") : lines.filter(Boolean).join(" ")
   return { outcome: "failed", reason }
 }
@@ -229,7 +234,7 @@ const kindSection = ({ kind, pull, review, failure, partNumber, partTotal, repla
       if (wait) {
         const single = wait.runs.length === 1
         const runs = wait.runs.map((entry) => `- \`${entry.repoSlug}\` workflow \`${entry.workflow}\` run \`${entry.runId}\` (conclusion \`${entry.conclusion}\`, commit \`${entry.headSha}\`): ${entry.read}`).join("\n")
-        return `The workflow ${single ? "run" : "runs"} that the \`Remaining:\` line waited on completed:\n\n${runs}\n\nRead ${single ? "the run" : "each run"} with \`gh run view <run-id> --repo <repo> --log\`. Commit nothing, push nothing and open no pull request. End your final message with one verdict line and nothing after it:\n\n- \`Measured: <value> on <where>\` on its own line when the ${single ? "run meets" : "runs meet"} every item above.\n- \`Failed: <what failed in the run>\` on its own line when a run failed or did not meet an item above.`
+        return `The workflow ${single ? "run" : "runs"} that the \`Remaining:\` line waited on completed:\n\n${runs}\n\nRead the jobs of ${single ? "the run" : "each run"} with \`gh run view <run-id> --repo <repo> --json jobs\`, then the log with \`gh run view <run-id> --repo <repo> --log\`. A skipped job reports success, so a run conclusion does not show that a job ran. Commit nothing, push nothing and open no pull request. End your final message with one verdict line and nothing after it:\n\n- \`Measured: <value> on <where>\` on its own line when the ${single ? "run meets" : "runs meet"} every item above.\n- \`Failed: <what failed in the run>\` on its own line when a run that ran the named job failed or did not meet an item above.\n- \`Pending: <what is still missing>\` on its own line when no run meets an item yet and no run proves that it fails: the named job did not run, or the measure needs more runs than exist.`
       }
       return `Read only the slice that the part names. Your final message is the area list, then the findings table with one row per finding as \`path:line | class | fix\`, and nothing after the table. Commit nothing, push nothing and open no pull request.`
     case "replan": {
