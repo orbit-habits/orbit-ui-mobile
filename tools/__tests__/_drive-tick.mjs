@@ -15,6 +15,7 @@ import { REPO_ROOT, T, root, same, stageRepo } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
 const READS = FIXTURE.driverReads
+const SENTRY_EVENT = JSON.parse(readFileSync(new URL("../__fixtures__/sentry-latest-event.json", import.meta.url), "utf8"))
 const RECORDED_CHANGES_REQUESTED = FIXTURE.changesRequestedReview.node
 const CHANGES_REQUESTED = RECORDED_CHANGES_REQUESTED.state
 const AUTH = READS.claudeAuthStatus.output
@@ -2457,7 +2458,8 @@ const intakeCases = async () => {
   await scene.run()
   const created = queued(scene)
   const sentry = created.filter((entry) => / \(Sentry [A-Z0-9-]+\)$/.test(entry.title))
-  same("drive: intake reads the first page, then the one next page that the recorded Link header names", urls, ["https://sentry.io/api/0/organizations/orbit-ai-habit-tracker/issues/?query=is:unresolved", nextUrl])
+  same("drive: intake reads the first page, then the one next page that the recorded Link header names", urls.filter((url) => !url.includes("/events/latest/")), ["https://sentry.io/api/0/organizations/orbit-ai-habit-tracker/issues/?query=is:unresolved", nextUrl])
+  same("drive: intake reads the latest event only of the two issues that it files", urls.filter((url) => url.includes("/events/latest/")).map((url) => url.split("/issues/")[1].split("/")[0]), ["7811297239", "7811290003"])
   same("drive: intake opens a Bug ticket only for an issue that no title, short id, permalink or path holds", sentry.map((entry) => [entry.labels, entry.title.endsWith(" (Sentry ORBIT-API-1K)"), entry.title.endsWith(" (Sentry ORBIT-WEB-2)")]), [[["repo:api", "Bug"], true, false], [["repo:ui", "Bug"], false, true]])
   same("drive: the ticket of a Sentry issue holds its permalink and a title of at most 120 characters", [sentry[0].body.split("\n")[2], sentry.every((entry) => entry.title.length <= 120), sentry[1].body.split("\n")[2]], [recorded.body[1].permalink, true, sentryUrl("7811290003")])
   const alerts = created.filter((entry) => !sentry.includes(entry))
@@ -2509,6 +2511,31 @@ const intakeCases = async () => {
   longer.mem.lastIntakeAt = 0
   await longer.run()
   same("drive: an alert url that only a longer alert url contains is not held, and the exact url is", queued(longer).map((entry) => entry.body.split("\n")[2]), ["https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/3"])
+  const eventScene = (answer) => {
+    const scene = scenario({ tickets: [], routes: [["issue list", "[]"]] })
+    scene.mem.lastIntakeAt = 0
+    scene.env.keychain = async () => "sentry-token"
+    scene.eventReads = []
+    scene.env.fetchJson = async (url, { headers }) => {
+      if (!url.includes("/events/latest/")) return { body: [SENTRY_EVENT.issue], link: null }
+      scene.eventReads.push([url, headers.Authorization])
+      return { body: await answer(), link: null }
+    }
+    return scene
+  }
+  const eventUrl = `https://sentry.io/api/0/organizations/orbit-ai-habit-tracker/issues/${SENTRY_EVENT.issue.id}/events/latest/`
+  const withEvent = eventScene(async () => SENTRY_EVENT.body)
+  await withEvent.run()
+  withEvent.mem.lastIntakeAt = 0
+  await withEvent.run()
+  const [eventTicket] = queued(withEvent)
+  same("drive: the finding of a Sentry issue holds the Event section with the tags and the extra of the recorded latest event, which the finding text passes on", [queued(withEvent).length, eventTicket.body.includes("## Event"), eventTicket.body.includes("- reason: below_window"), eventTicket.body.includes("- footer_height: 92"), eventTicket.labels], [1, true, true, true, ["repo:ui", "Bug"]])
+  same("drive: the latest event of a finding is read once with the token, and a finding that the queue holds is not read again", withEvent.eventReads, [[eventUrl, "Bearer sentry-token"]])
+  for (const [name, answer] of [["a read error", async () => { throw new Error("HTTP 403") }], ["an empty event", async () => ({})]]) {
+    const unread = eventScene(answer)
+    await unread.run()
+    same(`drive: ${name} files the Sentry ticket without the Event section and logs event-unread with the short id`, [queued(unread).length, queued(unread).some((entry) => entry.body.includes("## Event")), unread.messages.filter((line) => line.includes(" intake event-unread (ORBIT-MOBILE-18: ")).length], [1, false, 1])
+  }
 }
 
 const accountCases = async () => {

@@ -26,7 +26,7 @@ import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
 import { pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
-import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
+import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
@@ -4574,6 +4574,16 @@ const regressionOf = (candidate, named) => {
   return named.every((ticket) => Date.parse(ticket.closedAt) < candidate.regressedAt) ? named.map((ticket) => ticket.number) : null
 }
 
+/** The candidate of a Sentry issue with its latest event in the body. A read that fails or returns no event logs `intake event-unread` and keeps the candidate as it is, so the filing goes on. */
+const withLatestEvent = async (env, token, candidate) => {
+  let event = null
+  let why = "no event"
+  try { event = await sentryLatestEvent(env.fetchJson, token, candidate.issue) } catch (error) { why = error.message }
+  if (event !== null) return sentryCandidate(candidate.issue, event)
+  log(env, "intake", "event-unread", `${candidate.issue.shortId}: ${why}`)
+  return candidate
+}
+
 /** Hourly: one `Bug` ticket for each Sentry issue and each alert that no ticket holds, and for each regressed issue that only closed tickets hold. */
 const intake = async (env, mem) => {
   const candidates = []
@@ -4600,17 +4610,20 @@ const intake = async (env, mem) => {
   // A driver notice names a finding but holds none, so it is no ticket here. It still counts for the bound of findingGivenUp.
   const issues = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "all", "--limit", "5000", "--json", "number,title,body,state,closedAt,createdAt,labels"]))
   const known = issues.filter((issue) => !isNotice(issue))
-  for (const candidate of candidates) {
-    const named = known.filter((ticket) => candidate.held(`${ticket.title}\n${ticket.body}`))
-    const earlier = named.length === 0 ? [] : regressionOf(candidate, named)
+  const open = known.filter((ticket) => ticket.state === "OPEN")
+  for (const found of candidates) {
+    const named = known.filter((ticket) => found.held(`${ticket.title}\n${ticket.body}`))
+    const earlier = named.length === 0 ? [] : regressionOf(found, named)
     if (earlier === null) continue
-    if (findingGivenUp(env, issues, candidate.finding, candidate.regressedAt ?? 0)) {
-      log(env, "intake", "notice-held", candidate.label)
+    if (findingGivenUp(env, issues, found.finding, found.regressedAt ?? 0)) {
+      log(env, "intake", "notice-held", found.label)
       continue
     }
-    log(env, "intake", "ticket", candidate.label)
+    log(env, "intake", "ticket", found.label)
+    // The event read happens once for a finding that no queue entry or open ticket holds, so an hourly tick does not read it again.
+    const candidate = found.issue === undefined || env.dryRun || findingHeld(env, open, found.finding) ? found : await withLatestEvent(env, sentryToken, found)
     const body = earlier.length === 0 ? candidate.body : `${candidate.body}\n\nThe issue regressed after the fix of ${earlier.map((number) => `#${number}`).join(", ")}.`
-    if (!env.dryRun) fileFinding(env, known.filter((ticket) => ticket.state === "OPEN"), { key: candidate.finding, title: candidate.title, body, labels: [`repo:${candidate.repoKey}`, "Bug"] })
+    if (!env.dryRun) fileFinding(env, open, { key: candidate.finding, title: candidate.title, body, labels: [`repo:${candidate.repoKey}`, "Bug"] })
   }
 }
 

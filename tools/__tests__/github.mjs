@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
-import { bodyFindings, readRepositoryState } from "../lib/github.mjs"
+import { bodyFindings, readRepositoryState, sentryCandidate, sentryLatestEvent } from "../lib/github.mjs"
 import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, closesTicket, closingLines, createTicket, driverLockedLabels, editLabels, everyPlaceOf, gateSealHolds, isAncestor, isPartProblem, launchLabelProblem, lockReport, measureOf, mergeBar, ownerGateReviewsOf, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, trackedSearch, tracksOf, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
@@ -583,8 +583,42 @@ const bodyFindingCases = async () => {
   ])
 }
 
+const SENTRY_EVENT = JSON.parse(readFileSync(new URL("../__fixtures__/sentry-latest-event.json", import.meta.url), "utf8"))
+
+const sentryEventCases = async () => {
+  const N = "lib/github.mjs: sentryCandidate"
+  const { issue, body: event } = SENTRY_EVENT
+  const body = sentryCandidate(issue, event).body
+  same(`${N} builds a body with the Event section, the tag reason and each extra key of the recorded event`, [body.includes("\n\n## Event\n"), body.includes("- reason: below_window"), ["footer_height", "window_height", "sheet_position", "footer_below_window"].every((key) => body.includes(`- ${key}: `))], [true, true, true])
+  same(`${N} names the release, the device model, the event count and the user count`, [body.includes("App release: org.useorbit.app@1.3.176+252."), body.includes("Device model: CPH2791."), body.includes("Events of the issue: 1. Users of the issue: 1.")], [true, true, true])
+  same(`${N} keeps the first three lines of the body and adds no section without an event`, [sentryCandidate(issue).body.includes("## Event"), body.split("\n").slice(0, 5).join("\n") === sentryCandidate(issue).body], [false, true])
+  same(`${N} keeps the user tag, the user id and each identifier of the recorded event out of the body`, [body.includes("0".repeat(32)), body.includes("- user:"), body.includes("- id:"), body.includes("<id>")], [false, false, false, false])
+  const dirty = {
+    ...event,
+    user: { id: "u-1234", email: "person@example.com", ip_address: "203.0.113.9" },
+    tags: [...event.tags, { key: "user", value: "email:person@example.com" }, { key: "contact", value: "write to person@example.com" }, { key: "client", value: "from 203.0.113.9 and 2001:db8:85a3:0:0:8a2e:370:7334" }],
+    context: { ...event.context, email: "person@example.com", ip_address: "203.0.113.9", note: "mail person@example.com", seen_from: "198.51.100.7", header: "Bearer abcdef0123456789abcdef", leaked: "ghp_abcdefghijklmnopqrstuvwx", dsn: "sntrys_abcdefghijklmnopqrstuvwxyz0123" },
+    contexts: { ...event.contexts, user: { id: "u-1234", email: "person@example.com" }, custom: { ip_address: "203.0.113.9", owner_email: "person@example.com", trace: "0cf46d3819484981a78d4cdebb400f2d" } },
+  }
+  const clean = sentryCandidate(issue, dirty).body
+  same(`${N} leaves no email, user id, IP address or token of the event in the body`, ["person@example.com", "u-1234", "203.0.113.9", "198.51.100.7", "2001:db8", "abcdef0123456789abcdef", "ghp_abcdef", "sntrys_", "0cf46d3819484981a78d4cdebb400f2d"].filter((value) => clean.includes(value)), [])
+  const huge = sentryCandidate(issue, { ...event, context: Object.fromEntries(Array.from({ length: 400 }, (_, index) => [`key${index}`, "x".repeat(150)])) }).body
+  same(`${N} cuts a very large event far under the GitHub body limit`, [huge.length < 8000, huge.endsWith("(The rest of the event is cut.)")], [true, true])
+  const read = async (answer) => {
+    const calls = []
+    const result = await sentryLatestEvent(async (url, options) => { calls.push([url, options.headers.Authorization]); return { body: answer, link: null } }, "token-1", issue)
+    return [result === null, calls]
+  }
+  same("lib/github.mjs: sentryLatestEvent reads the latest event path of the issue with the bearer token and returns the recorded event", await read(event), [false, [["https://sentry.io/api/0/organizations/orbit-ai-habit-tracker/issues/7881309699/events/latest/", "Bearer token-1"]]])
+  same("lib/github.mjs: sentryLatestEvent returns null for a list, an empty object and no body", [(await read([event]))[0], (await read({}))[0], (await read(null))[0]], [true, true, true])
+  let failure = null
+  try { await sentryLatestEvent(async () => { throw new Error("HTTP 403") }, "token-1", issue) } catch (error) { failure = error.message }
+  same("lib/github.mjs: sentryLatestEvent lets a failed read throw so the caller can log it", failure, "HTTP 403")
+}
+
 export const cases = async () => {
   await bodyFindingCases()
+  await sentryEventCases()
   await launchCases()
   await formerNameCases()
   await ticketCases()
