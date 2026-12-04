@@ -299,7 +299,7 @@ test("required checks report on every pull request through job conditions, never
   for (const step of unitSteps) assert.doesNotMatch(String(step.if ?? ""), /outputs\.(web|type-check|lint)(?![\w-])|base_ref/, `${step.name ?? step.uses}: Unit Tests and its scan never follow a path scope`)
   // Each limit above 15 minutes is 1.5 times the measured worst run that its workflow comment names.
   const measuredAboveFifteen = {
-    "web-tests": [20, "Web unit holds a 16 minute step plus setup and report time: the worst shard step took 697 s on main, and 960 s step limit plus 240 s setup is 1200 s"],
+    "web-tests": [23, "Web unit holds a 16 minute step, a 3 minute cold palette step and setup and report time: the worst shard step took 697 s on main, and 960 s step limit plus 180 s plus 240 s setup is 1380 s"],
     "layout-shards": ["${{ matrix.shard == 1 && 25 || 15 }}", "Shard 1 holds 120 s of setup, 660 s of layout tests and the 480 s step limit of the Lighthouse budget: 1260 s, so 25 minutes leaves margin; the other shards keep 15 minutes"],
     "unit-tests": [16, "Unit Tests holds the tests and the scan: 619 s at worst on main, times 1.5"],
   }

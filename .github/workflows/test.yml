@@ -760,8 +760,9 @@ jobs:
     needs: plan
     if: needs.plan.outputs.web-unit-hit != 'true'
     runs-on: ubuntu-latest
-    # The worst shard step took 697 s on main. The step limit is 960 s. The job limit adds 240 s for setup and reports.
-    timeout-minutes: 20
+    # The worst shard step took 697 s on main. The step limit is 960 s. The cold palette step limit adds 180 s on shard 1 of chromium.
+    # The job limit adds 240 s for setup and reports.
+    timeout-minutes: 23
     env:
       ARTIFACT_NAME: web-unit-shard-${{ matrix.project }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
     strategy:
@@ -798,6 +799,12 @@ jobs:
           --reporter=default --reporter=blob --reporter=json
           --outputFile.blob=.artifacts/unit-tests/blobs/${{ matrix.project }}-${{ matrix.shard }}.json
           --outputFile.json=.artifacts/unit-tests/timings/${{ matrix.project }}-${{ matrix.shard }}.json
+      # The palette dialog import costs 2000 ms here, so a test that finds the palette with the default findBy budget and skips the wait fails.
+      - name: Run cold palette import project
+        if: matrix.project == 'chromium' && matrix.shard == 1
+        timeout-minutes: 3
+        working-directory: apps/web
+        run: ../../node_modules/.bin/vitest run --config ./__tests__/support/cold-palette.config.ts
       # Unit Tests extracts every artifact at one path, so the artifact holds one folder with its own name.
       - name: Stage web shard reports under the artifact name
         if: ${{ always() }}
