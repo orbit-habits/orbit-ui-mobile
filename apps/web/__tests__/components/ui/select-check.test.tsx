@@ -300,6 +300,7 @@ describe('RadioRow secondary text contrast', () => {
               centers: Math.abs((glyph.top + glyph.bottom) / 2 - (text.top + Math.min(text.height, line) / 2)), inline: Math.min(text.left - bounds.left, bounds.right - glyph.right) }
           })
           expect(measured.height).toBeGreaterThanOrEqual(52)
+          if (!(await row.textContent())!.startsWith('A recurring')) expect(measured.wrapped).toBe(false)
           if (!measured.wrapped) expect(Math.abs(measured.top - measured.bottom)).toBeLessThanOrEqual(1)
           expect(measured.centers).toBeLessThanOrEqual(1)
           expect(measured.inline).toBeGreaterThanOrEqual(8)

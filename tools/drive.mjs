@@ -481,8 +481,17 @@ const planCeiling = (env, tickets, states, running) => {
   return queuedRank(env, tickets).find(fixable)?.number ?? null
 }
 
-/** The Reviewer row, when its login is known: Pullfrog runs on it. */
+/** The Reviewer row of the table, when its login is known: the declared row. Its weekly stop issue is the owner's. */
 const reviewerOf = (mem) => mem.rows.find((row) => row.reviewer && stateOf(mem, row.name).account !== null)?.name ?? null
+
+/**
+ * The row whose token the Pullfrog secret holds now: Pullfrog runs on its login. The holder file of the state directory names it by
+ * table name (`tools/lib/reviewer-move.mjs`). With no file, or a name that no row with a known login carries, the declared row holds it.
+ */
+const holderOf = (env, mem) => {
+  const named = reviewerSecretStore({ dir: env.stateDir, slugs: [], runGh: null }).holder()
+  return mem.rows.find((row) => (row.table ?? row.name) === named && stateOf(mem, row.name).account !== null)?.name ?? reviewerOf(mem)
+}
 
 /** The row of this tick with the name, or null. */
 const rowOf = (mem, name) => (mem.rows ?? []).find((row) => row.name === name) ?? null
@@ -2827,8 +2836,8 @@ const readPullfrogLimit = async (env, mem, repoKey, runs) => {
 
 /** A usage limit in a Pullfrog log stops the account that Pullfrog runs on, or pauses the driver. */
 const applyPullfrogLimit = async (env, mem, tickets, repoKey, found) => {
-  // Pullfrog runs on the Reviewer row. With a second account only that row stops, and the other rows keep their slots.
-  const reviewer = reviewerOf(mem)
+  // Pullfrog runs on the row that holds the secret. With a second account only that row stops, and the other rows keep their slots.
+  const reviewer = holderOf(env, mem)
   if (reviewer !== null && knownAccounts(mem).length > 1) {
     log(env, repoKey, "pullfrog-limit", found.message)
     if (!env.dryRun) await stopAccount(env, mem, reviewer, limitEnd(env, mem, reviewer), "Pullfrog hit a usage limit")
@@ -4154,13 +4163,14 @@ const readAllowances = (env) => {
  * Opens one `needs:owner` issue and sends one notification when the weekly stop begins, and closes the issue with a comment
  * when the stop ends: the owner allowed the week, or the week reset. A tick with no reading changes nothing.
  */
-const syncStop = async (env, tickets, pace) => {
+const syncStop = async (env, tickets, pace, { holdsPullfrog = true } = {}) => {
   const issue = tickets.find((ticket) => ticket.title === STOP_TITLE) ?? null
   if (pace.weekly) {
     log(env, "driver", "stop", `weekly usage ${pace.utilization.toFixed(3)} of the main account is at 90%`)
     if (env.dryRun || issue !== null) return
-    const message = `Weekly usage of the main account reached 90% (${pace.utilization.toFixed(3)}, resets ${new Date(pace.resetsAt * 1000).toISOString()}). The main account starts no worker and Pullfrog posts no request. Tell the owner session to continue over 90%.`
-    const created = await openProblem(env, { title: STOP_TITLE, body: message, notice: { key: "weekly-stop", lines: ["⏸️ O Orbit não começa trabalho novo na conta principal: ela usou 90% da semana.", `As revisões esperam até ${clock(pace.resetsAt * 1000)}. Para seguir agora, rode /over-limit.`] } })
+    const message = `Weekly usage of the main account reached 90% (${pace.utilization.toFixed(3)}, resets ${new Date(pace.resetsAt * 1000).toISOString()}). ${holdsPullfrog ? "The main account starts no worker and Pullfrog posts no request." : "The main account starts no worker, and its questions, review and finding runs wait. Pullfrog runs on another account and keeps posting requests."} Tell the owner session to continue over 90%.`
+    const waiting = holdsPullfrog ? "As revisões esperam" : "As perguntas, a revisão e a busca de problemas esperam"
+    const created = await openProblem(env, { title: STOP_TITLE, body: message, notice: { key: "weekly-stop", lines: ["⏸️ O Orbit não começa trabalho novo na conta principal: ela usou 90% da semana.", `${waiting} até ${clock(pace.resetsAt * 1000)}. Para seguir agora, rode /over-limit.`] } })
     tickets.push({ number: created.number, title: STOP_TITLE, labels: [OWNER], comments: [], blockedBy: [], body: message })
     return
   }
@@ -4528,15 +4538,19 @@ const runTick = async (env, mem) => {
     await runProbe(env, mem, tickets, name).catch((error) => log(env, "probe", "error", error.message))
     paces[name] = decidePace(env, mem, running, allowances, row)
   }
-  // The weekly stop of the Reviewer row holds Pullfrog requests, and its issue is the owner's to lift.
-  const reviewer = reviewerOf(mem)
-  if (account.ok && reviewer !== null) await syncStop(env, tickets, paces[reviewer])
+  // The weekly stop of the declared Reviewer row has an issue that is the owner's to lift, whoever holds the secret.
+  // The row that holds the secret decides the hold of Pullfrog requests, because Pullfrog runs on its login.
+  const declared = reviewerOf(mem)
+  const reviewer = holderOf(env, mem)
+  if (account.ok && declared !== null) await syncStop(env, tickets, paces[declared], { holdsPullfrog: reviewer === declared })
+  // Only the Pullfrog request hold reads the holder. The questions, harness review and finding runs start on the main account, so the declared row decides their stop and slot.
   const reviewerStopped = reviewer !== null && paces[reviewer].stopped
+  const declaredStopped = declared !== null && paces[declared].stopped
   const names = mem.rows.map((row) => row.name)
   const stoppedAll = names.every((name) => paces[name].state === "absent" || paces[name].stopped)
   const free = Object.fromEntries(names.map((name) => [name, paces[name].free]))
-  // A live finding run holds one slot of the Reviewer row.
-  if (reviewer !== null && runLive(env, mem, FINDING_RUN)) free[reviewer] = Math.max(0, free[reviewer] - 1)
+  // A live finding run holds one slot of the declared Reviewer row.
+  if (declared !== null && runLive(env, mem, FINDING_RUN)) free[declared] = Math.max(0, free[declared] - 1)
   const sumFree = (rowNames) => rowNames.reduce((total, name) => total + free[name], 0)
   const claudeRoom = () => sumFree(mem.rows.filter((row) => row.runner === "claude").map((row) => row.name))
   const full = stoppedAll ? "the weekly usage stop holds every worker" : "every free worker slot is taken"
@@ -4547,7 +4561,7 @@ const runTick = async (env, mem) => {
   const limitSeen = { found: false }
   // The tickets whose order reached `startWorker` and kept its launch. Each other early order goes back to the late admission.
   const reached = new Set()
-  const LIMIT_STOP = "a Pullfrog limit stops the main account"
+  const LIMIT_STOP = reviewer === declared ? "a Pullfrog limit stops the main account" : `a Pullfrog limit stops the ${reviewer} account`
   // A fix order goes to the row of its build session when it has a free slot, so it resumes. An order on the coordinator model needs a claude row.
   // An order that runs on any row leaves the claude rows to the `claudeAhead` coordinator orders after it, while another row is open.
   const rowFor = (order, claudeAhead = 0) => {
@@ -4636,15 +4650,15 @@ const runTick = async (env, mem) => {
       logChange(env, mem, { scope: `wait ticket#${ticket.number}`, signature: decision, item: `ticket#${ticket.number}`, action: "wait", reason: decision.replace(/^wait: /, "") })
     }
     await sweepWorktrees(env, mem, states).catch((error) => log(env, "worktrees", "error", error.message))
-    const runBlock = holdReason ?? (reviewerStopped ? "the main account is stopped" : limitSeen.found ? LIMIT_STOP : null)
+    const runBlock = holdReason ?? (declaredStopped ? "the main account is stopped" : limitSeen.found && reviewer === declared ? LIMIT_STOP : null)
     await startQuestions(env, mem, { tickets, states, blocked: runBlock }).catch((error) => log(env, QUESTIONS_RUN.stem, "error", error.message))
     await startHarnessReview(env, mem, { tickets, states, blocked: runBlock }).catch((error) => log(env, HARNESS_REVIEW_RUN.stem, "error", error.message))
-    await startFinding(env, mem, { blocked: runBlock, free, row: reviewer }).catch((error) => log(env, FINDING_RUN.stem, "error", error.message))
+    await startFinding(env, mem, { blocked: runBlock, free, row: declared }).catch((error) => log(env, FINDING_RUN.stem, "error", error.message))
     // The driver never idles with budget: a free main slot, no admissible order and an empty finding queue send it to look for work.
-    const idle = runBlock === null && fixOrders.length + chosen.length === 0 && (free[reviewer] ?? 0) > 0 && readFindings(env.stateDir).length === 0 && !runLive(env, mem, FINDING_RUN)
+    const idle = runBlock === null && fixOrders.length + chosen.length === 0 && (free[declared] ?? 0) > 0 && readFindings(env.stateDir).length === 0 && !runLive(env, mem, FINDING_RUN)
     if (idle && env.now() - mem.lastFindAt >= FINDER_EVERY_MS) {
       const rung = await findOwnWork(env, mem).catch((error) => (log(env, "finder", "error", error.message), null))
-      if (rung !== null) await startFinding(env, mem, { blocked: runBlock, free, row: reviewer }).catch((error) => log(env, FINDING_RUN.stem, "error", error.message))
+      if (rung !== null) await startFinding(env, mem, { blocked: runBlock, free, row: declared }).catch((error) => log(env, FINDING_RUN.stem, "error", error.message))
     }
   }
   if (!env.dryRun && env.now() - mem.lastIntakeAt >= HOUR_MS) {

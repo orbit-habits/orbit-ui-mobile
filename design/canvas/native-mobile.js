@@ -33,6 +33,8 @@ window.OrbitNativeMobile = (() => {
           node(window.OrbitDesignSystem_918bd5.AstraGlyph, { size: 20 })),
         node('span', { translate: 'no' }, 'Astra')));
   }
+  /* One bar a 150 ms sample, 3 wide and 3 apart, from the floor 4 to the top 24. The drawing holds one still frame. */
+  const LEVELS = [4, 4, 5, 8, 14, 20, 24, 17, 9, 5, 4, 4, 6, 11, 18, 22, 15, 8, 4, 4, 5, 9, 16, 24, 19, 10, 5, 4, 7, 13, 21, 14, 7, 4, 4, 6, 12, 18, 10, 5, 4, 4, 8, 15, 23, 16, 8, 4];
   function Composer(props) {
     const iconButton = { ...button, minWidth: 48, minHeight: 48, padding: 0 };
     const [open, setOpen] = React.useState(false);
@@ -40,6 +42,9 @@ window.OrbitNativeMobile = (() => {
     const t = words();
     const blocked = ['atLimit', 'offline', 'busy', 'sending', 'transcribing'].includes(props.state);
     const recording = props.state === 'recording';
+    const voice = recording || props.state === 'transcribing';
+    const voiceWord = recording ? props.voiceWords?.listening : props.voiceWords?.transcribing;
+    const hidden = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' };
     const value = props.value === undefined ? draft : props.value;
     const send = props.onRetry || props.onSend;
     const reason = props.state === 'atLimit' ? props.limitReason
@@ -64,11 +69,23 @@ window.OrbitNativeMobile = (() => {
         node('div', { style: { display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', minHeight: 48, gap: 'var(--s-1)' } },
           props.onOpen ? node('button', { type: 'button', style: iconButton, 'aria-label': props.words.open,
             onClick: props.onOpen }, node(window.OrbitDesignSystem_918bd5.AstraGlyph, { size: 20 })) : null,
-          recording ? node(React.Fragment, null, node('span', { style: { flex: 1, fontSize: 14 } }, props.voiceWords.listening, ' 00:12'),
-            node('button', { type: 'button', style: iconButton, 'aria-label': props.voiceWords.stop,
-              onClick: props.onVoice }, icon('player-stop')))
-            : props.state === 'transcribing' ? node('span', { style: { flex: 1, fontSize: 14 } }, props.voiceWords.transcribing)
-              : node('textarea', { rows: 1, value, disabled: blocked, placeholder: props.words.placeholder,
+          voice ? node(React.Fragment, null,
+            node('span', { role: 'status', style: hidden }, voiceWord),
+            recording ? node(React.Fragment, null,
+              node('span', { 'aria-hidden': true, style: { flex: 1, minWidth: 0, height: 24, display: 'flex', alignItems: 'center',
+                justifyContent: 'flex-end', gap: 3, overflow: 'hidden', paddingInline: 8 } },
+              LEVELS.map((level, index) => node('span', { key: index, style: { flex: 'none', width: 3, height: level,
+                borderRadius: 2, background: 'var(--fg-2)' } }))),
+              node('span', { style: { fontFamily: 'var(--font-mono)', fontVariantNumeric: 'tabular-nums', fontSize: 14,
+                color: 'var(--fg-2)' } }, '00:12'))
+              : node('span', { 'aria-hidden': true, style: { flex: 1, minWidth: 0, paddingInline: 8, fontSize: 14, color: 'var(--fg-2)' } }, voiceWord),
+            node('button', { type: 'button', style: iconButton, 'aria-label': t.attach, disabled: true }, icon('plus')),
+            node('button', { type: 'button', 'aria-label': props.voiceWords.stop, disabled: !recording,
+              onClick: props.onVoice, style: recording
+                ? { ...iconButton, background: 'var(--primary)', color: 'var(--fg-on-primary)' } : iconButton },
+              icon('player-stop', 20)))
+            : node(React.Fragment, null,
+              node('textarea', { rows: 1, value, disabled: blocked, placeholder: props.words.placeholder,
                 'aria-label': props.words.fieldLabel, onFocus: props.onOpen, onChange: (event) => {
                   const next = event.target.value;
                   setDraft(next); props.onChange?.(next);
@@ -76,12 +93,12 @@ window.OrbitNativeMobile = (() => {
                   event.target.style.height = `${Math.min(event.target.scrollHeight, 120)}px`;
                 }, style: { flex: '1 1 3em', minWidth: '3em', border: 0, resize: 'none', background: 'transparent',
                   color: 'var(--fg-1)', font: 'inherit', fontSize: 16, lineHeight: '24px', maxHeight: 120, padding: '4px 8px' } }),
-          node('button', { type: 'button', style: iconButton, 'aria-label': t.attach, disabled: blocked,
-            'aria-expanded': open, onClick: () => setOpen(!open) }, icon('plus')),
-          node('button', { type: 'button', className: 'native-send', 'aria-label': props.onRetry ? props.words.retry : props.words.send,
-            disabled: blocked && !props.onRetry, onClick: send,
-            style: { ...iconButton, background: 'var(--primary)', color: 'var(--fg-on-primary)' } },
-            icon('arrow-up', 20)))),
+              node('button', { type: 'button', style: iconButton, 'aria-label': t.attach, disabled: blocked,
+                'aria-expanded': open, onClick: () => setOpen(!open) }, icon('plus')),
+              node('button', { type: 'button', className: 'native-send', 'aria-label': props.onRetry ? props.words.retry : props.words.send,
+                disabled: blocked && !props.onRetry, onClick: send,
+                style: { ...iconButton, background: 'var(--primary)', color: 'var(--fg-on-primary)' } },
+                icon('arrow-up', 20))))),
       node(window.OrbitDesignSystem_918bd5.Menu, { open, title: t.attach, onClose: () => setOpen(false),
         items: menu.map((entry, index) => ({ id: String(index), label: entry.label })),
         onSelect: (id) => { setOpen(false); menu[Number(id)].run(); } }));
