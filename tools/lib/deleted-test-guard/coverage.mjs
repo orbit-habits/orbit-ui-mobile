@@ -7,6 +7,7 @@ import { basename, join, relative } from "node:path"
 import { mapLine, parseDiff, toRanges } from "./diff.mjs"
 import { coveredLines, mutationScope, parseLcov } from "./lcov.mjs"
 import { findLostTests, gitDiff, isTestFile } from "./lost-tests.mjs"
+import { headMutants } from "./head-mutants.mjs"
 import { baseMutants } from "./stryker.mjs"
 import { projectOf, relatedTests, runCoverage } from "./vitest.mjs"
 
@@ -28,14 +29,14 @@ const prepareBase = (repo, base, directory) => {
 }
 
 /**
- * Runs the check in the head checkout `repo`. Returns `{ lost, review, killed }`: `lost` holds the head lines that no head test covers,
+ * Runs the check in the head checkout `repo`. Returns `{ lost, review, killed, survived }`: `lost` holds the head lines that no head test covers,
  * `review` the lines that the pull request changed and the lost tests that the check cannot run, `killed` the base mutants that the
- * lost tests killed. A given `workDirectory` keeps the incremental reports of the base runs after the check.
+ * lost tests killed, `survived` the base kills that the head does not kill. A given `workDirectory` keeps the incremental reports of the base runs after the check.
  */
 export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = () => {}, timeoutMs = 10 * 60 * 1000, workDirectory }) => {
   const repo = realpathSync(given)
   const diffText = gitDiff(repo, base, head)
-  const result = { lost: [], review: [], killed: [] }
+  const result = { lost: [], review: [], killed: [], survived: [] }
   const lostTests = findLostTests(diffText)
   if (lostTests.length === 0) return result
   // The head side runs on the checkout, so the checkout must hold the head commit and nothing else.
@@ -115,6 +116,17 @@ export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = ()
       const lost = new Map()
       for (const [name, lines] of mapped) for (const line of lines) if (!run.files.get(name.split("|")[1])?.has(line)) add(lost, name, line)
       result.lost.push(...entries(lost))
+      if (mutants.killed.length === 0) continue
+      const head = await headMutants({
+        checkout: repo, workspace, project, killed: mutants.killed, changed, kept: new Set(lostTests.filter((test) => !test.deleted).map((test) => test.file)),
+        lostTests: [...new Set([...group.keys()].map((name) => name.split("|")[0]))], headTests, baseIncrementalFile: join(work, `${label}-incremental.json`),
+        workDirectory: work, name: `head-${basename(workspace)}-${project}`, timeoutMs,
+      })
+      result.survived.push(...head.survived)
+      // A mutant on a line that the pull request changed is listed once for each test, unless the coverage check listed the line.
+      const listed = (entry) => result.review.some((old) => old.reason === CHANGED && old.test === entry.test && old.file === entry.file && old.start <= entry.end && entry.start <= old.end)
+      result.review.push(...head.review, ...head.changed.filter((entry) => !listed(entry)).map((entry) => ({ ...entry, reason: CHANGED })))
+      log(`head mutants ${key}: ${head.survived.length} survived`)
     }
   } finally {
     try { execFileSync("git", ["worktree", "remove", "--force", baseCheckout], { cwd: repo, stdio: "ignore" }) } catch { /* The rmSync below removes the folder. */ }
