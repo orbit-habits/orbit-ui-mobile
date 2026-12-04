@@ -1557,7 +1557,7 @@ const readLock = async (env, repoKey, repoPath, pull) => {
 
 /**
  * The changed files that need `flag:approved`. The keys come from the own key file at the merge base and the head, and from the other key file on `origin/main` of
- * the other repository. Only a file whose diff names a key, `features` or a flag call is read in full. A diff that git cannot answer reads every file.
+ * the other repository. Only a file whose diff names a key, `features` or a flag call is read in full. A diff that git cannot answer, and a file with no section that the parse reads, read the file in full.
  */
 const readFlagLock = async (env, repoKey, repoPath, pull, base, files) => {
   const [own, other] = repoKey === "ui" ? [FEATURE_KEY_FILE, FLAG_KEYS_FILE] : [FLAG_KEYS_FILE, FEATURE_KEY_FILE]
@@ -1566,9 +1566,9 @@ const readFlagLock = async (env, repoKey, repoPath, pull, base, files) => {
   const ownTexts = [await showAt(env, repoPath, base, own), await showAt(env, repoPath, pull.headSha, own)]
   const keys = flagKeysOf(repoKey === "ui" ? { unions: ownTexts, classes: [otherText] } : { unions: [otherText], classes: ownTexts })
   const words = new RegExp(["features", "FeatureFlagKeys", "useFlag", "resolveFlag", "isFeatureEnabled", ...keys.values, ...keys.names].map(escapeRegex).join("|"))
-  const diff = await env.git(repoPath, ["diff", "-U0", "--no-renames", `${base}...${pull.headSha}`, "--", ...files])
+  const diff = await env.git(repoPath, ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", `${base}...${pull.headSha}`, "--", ...files])
   const sections = new Map((diff.stdout ?? "").split(/^diff --git /m).slice(1).map((section) => [section.slice(0, section.indexOf("\n")).split(" b/").at(-1), section]))
-  const candidates = diff.status === 0 ? files.filter((path) => path === own || words.test(sections.get(path) ?? "")) : files
+  const candidates = diff.status === 0 ? files.filter((path) => path === own || !sections.has(path) || words.test(sections.get(path))) : files
   const changes = []
   for (const path of candidates) changes.push({ path, base: await showAt(env, repoPath, base, path), head: await showAt(env, repoPath, pull.headSha, path) })
   return flagLockedPaths(changes, keys)
