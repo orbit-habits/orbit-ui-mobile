@@ -204,18 +204,50 @@ const apiDenial = (args) => {
   return reads ? null : "a `gh api` call with a field is a write. Only a GraphQL query that starts with `query` or `{` may have fields"
 }
 
-const protectedLabelIn = (value) => String(value ?? "")
-  .split(",")
+/**
+ * The values of a `gh` label flag. `gh` reads each value as one CSV record (spf13/pflag `StringSlice`), so a double quote groups a
+ * value and `""` is one quote: `"gate",x` holds `gate` and `x`. `csv.Reader.Read` returns one record, so an unquoted line break ends the
+ * list. A quote anywhere toggles the group, and each unquoted line break splits the values, which reads more than Go reads.
+ */
+const csvValues = (text) => {
+  const values = []
+  let value = ""
+  let quoted = false
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index]
+    if (char === '"' && quoted && text[index + 1] === '"') { value += '"'; index++ }
+    else if (char === '"') quoted = !quoted
+    else if (!quoted && (char === "," || char === "\n" || char === "\r")) { values.push(value); value = "" }
+    else value += char
+  }
+  return [...values, value]
+}
+
+const protectedLabelIn = (value) => csvValues(String(value ?? ""))
   .map((item) => item.trim().toLowerCase())
   .find((item) => PROTECTED_LABEL_SET.has(item)) ?? null
+
+/** The short flags of `gh pr create` that take a value. A cluster such as `-dl gate` reads the boolean flags, then the first value flag takes the rest. */
+const PR_CREATE_VALUE_SHORT_FLAGS = new Set(["B", "F", "H", "T", "a", "b", "l", "m", "p", "r", "t"])
 
 const prCreateDenial = (args) => {
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]
+    // `--recover` fills the form from a file that an earlier failed run saved, and that file holds its labels.
+    if (arg === "--recover" || arg.startsWith("--recover=")) return "a worker may not run `gh pr create --recover`, because it restores labels that this hook cannot read"
     let value = null
-    if (arg === "--label" || arg === "-l") value = args[++index] ?? ""
+    if (arg === "--label") value = args[index + 1] ?? ""
     else if (arg.startsWith("--label=")) value = arg.slice("--label=".length)
-    else if (arg.startsWith("-l") && arg.length > 2) value = arg.slice(2).replace(/^=/, "")
+    else if (/^-[^-]/.test(arg)) {
+      for (let at = 1; at < arg.length; at++) {
+        if (!PR_CREATE_VALUE_SHORT_FLAGS.has(arg[at])) continue
+        // A cluster ends at its first value flag. No word is skipped, not even the value of a label flag: `gh` can read the flag
+        // itself as the value of the word before it (`--body -dl --label gate`), so the scan reads the next word as a label and
+        // as a flag, which can only refuse more.
+        if (arg[at] === "l") value = at + 1 < arg.length ? arg.slice(at + 1).replace(/^=/, "") : args[index + 1] ?? ""
+        break
+      }
+    }
     const locked = value === null ? null : protectedLabelIn(value)
     if (locked !== null) return `a worker may not create a pull request with the protected label \`${locked}\``
   }
