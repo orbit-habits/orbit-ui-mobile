@@ -5,8 +5,9 @@ import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
+import yaml from "js-yaml"
 
-import { coverageDefects, listedTests, partitionTests, testKey, testListLine } from "./plan-layout-shards.mjs"
+import { coverageDefects, LIGHTHOUSE_SHARD, listedTests, partitionTests, testKey, testListLine } from "./plan-layout-shards.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const planner = resolve(here, "plan-layout-shards.mjs")
@@ -58,6 +59,15 @@ test("a test with no recorded duration costs the mean of the recorded ones", () 
   assert.deepEqual(shards.map((shard) => shard.loadMs), [4000, 5000])
 })
 
+test("a reserve on shard 1 gives it a lower test load than each other shard and keeps every test in one list", () => {
+  const tests = listedTests(report)
+  const durations = Object.fromEntries(tests.map((entry) => [testKey(entry), entry.results[0].duration]))
+  const shards = partitionTests(tests, durations, 3, { reservedMsByShard: { 1: 18000 } })
+  assert.deepEqual(shards.map((shard) => shard.loadMs), [9000, 27000, 21000])
+  assert.deepEqual(shards.map((shard) => shard.reservedMs), [18000, 0, 0])
+  assert.deepEqual(coverageDefects(tests, shards.map((shard) => shard.tests.map(testListLine).join("\n"))), [])
+})
+
 test("the coverage check reads lists as Playwright does and finds a test in no list or in two lists", () => {
   const tests = listedTests(report)
   const lines = tests.map(testListLine)
@@ -86,6 +96,39 @@ test("the planner writes one list for each shard that together hold every test o
   assert.deepEqual(coverageDefects(listedTests(report), lists), [])
   assert.equal(lists.join("").trim().split("\n").length, 9)
 }))
+
+test("the planner starts shard 1 with the Lighthouse reserve and prints it apart from the test load", () => withDirectory((directory) => {
+  // 700 tests of 10 s are about the 7032 s of layout tests that a full run records.
+  const full = { suites: [{ title: "layout/full.spec.ts", file: "layout/full.spec.ts", specs: Array.from({ length: 700 }, (_, index) => spec("layout/full.spec.ts", `case ${index}`)) }] }
+  const durationMsByTest = Object.fromEntries(listedTests(full).map((entry) => [testKey(entry), 10000]))
+  writeFileSync(join(directory, "list.json"), JSON.stringify(full))
+  writeFileSync(join(directory, "timings.json"), JSON.stringify({ sourceRun: "1", durationMsByTest }))
+  const result = spawnSync(process.execPath, [planner, "--list", join(directory, "list.json"), "--timings", join(directory, "timings.json"), "--shards", "8", "--out-dir", join(directory, "out")], { encoding: "utf8" })
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /recorded seconds per shard: 390 \(\+560 Lighthouse\), 950, 950, 950, 940, 940, 940, 940\n/)
+  const lists = Array.from({ length: 8 }, (_, index) => readFileSync(join(directory, "out", `shard-${index + 1}.txt`), "utf8"))
+  assert.deepEqual(coverageDefects(listedTests(full), lists), [])
+  const [reserved, ...others] = lists.map((list) => list.trim().split("\n").length)
+  assert.ok(others.every((count) => reserved < count), `shard 1 holds ${reserved} tests, the others ${others}`)
+}))
+
+const assertLighthouseOnReservedShard = (workflowText) => {
+  const { steps } = yaml.load(workflowText).jobs["layout-shards"]
+  const gate = steps.filter((step) => step.run?.includes("apps/web/perf/run-lighthouse.mjs"))
+  assert.equal(gate.length, 1, "layout-shards runs the Lighthouse gate once; a gate that left the job leaves the planner reserve dead")
+  assert.match(gate[0].if ?? "", /matrix\.shard == \d+/, "the Lighthouse gate names its shard")
+  const shards = steps.flatMap((step) => [...(step.if ?? "").matchAll(/matrix\.shard == (\d+)/g)].map((match) => Number(match[1])))
+  assert.deepEqual([...new Set(shards)], [LIGHTHOUSE_SHARD], `test.yml runs the Lighthouse steps on shard ${[...new Set(shards)]}, the planner reserves shard ${LIGHTHOUSE_SHARD}`)
+}
+
+test("test.yml runs the Lighthouse steps on the shard that the planner reserves", () => {
+  const workflow = readFileSync(resolve(here, "../workflows/test.yml"), "utf8")
+  assertLighthouseOnReservedShard(workflow)
+  const moved = workflow.replaceAll("matrix.shard == 1 }}", "matrix.shard == 2 }}")
+  assert.throws(() => assertLighthouseOnReservedShard(moved), /on shard 2, the planner reserves shard 1/)
+  const gateOnly = workflow.replace(/(- name: Run median TBT and script budget gates\s+if: [^\n]*matrix\.shard == )1/, "$12")
+  assert.throws(() => assertLighthouseOnReservedShard(gateOnly), /the planner reserves shard 1/)
+})
 
 test("the planner refuses a report with no layout test and invalid arguments", () => withDirectory((directory) => {
   writeFileSync(join(directory, "empty.json"), JSON.stringify({ suites: [] }))

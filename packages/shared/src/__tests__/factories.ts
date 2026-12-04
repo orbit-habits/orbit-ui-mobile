@@ -10,7 +10,7 @@ import type { Goal } from '../types/goal'
 import type { Profile } from '../types/profile'
 import type { NotificationItem } from '../types/notification'
 import type { Achievement, GamificationProfile, Recap } from '../types/gamification'
-import type { AppConfig } from '../types/config'
+import type { AppConfig, FeatureFlag } from '../types/config'
 import { DEFAULT_CONFIG } from '../types/config'
 import type { SyncChangesV2Response } from '../types/sync'
 import type { RetrospectiveMetrics } from '../utils/retrospective'
@@ -306,14 +306,14 @@ export function createMockConfig(overrides: Partial<AppConfig> = {}): AppConfig 
 
 interface MockConfigResponse {
   limits: Record<string, string>
-  features: AppConfig['features']
+  features: Record<string, FeatureFlag>
   settings: AppConfig['settings']
   minVersion: string
 }
 
 // WHY: https://github.com/thomasluizon/orbit-api/blob/1b886bdfe11bce7248d1bade793b703e6e374343/src/Orbit.Api/Controllers/ConfigController.cs#L20-L35 and src/Orbit.Infrastructure/Services/AppConfigService.cs#L38-L54 define the wire response, including string-valued limits.
 export function createMockConfigResponse(
-  features: AppConfig['features'] = { analytics: { enabled: false, planRequirement: null } },
+  features: Record<string, FeatureFlag> = { analytics: { enabled: false, planRequirement: null } },
   limits: Record<string, string> = {},
 ): MockConfigResponse {
   return {

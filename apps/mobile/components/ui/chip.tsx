@@ -16,6 +16,7 @@ interface ChipProps {
   variant?: 'default' | 'period'
   disabled?: boolean
   whole?: boolean
+  wrap?: boolean
 }
 
 const CHIP_GAP = 8
@@ -39,6 +40,7 @@ function useWholeLayout(whole: boolean, hasLeading: boolean) {
 /** Kit pill chip: bg-elev well with a hairline ring; active fills selection-bg
  *  with a primary ring and primary text. A whole chip measures its label on one line in a hidden absolute copy,
  *  because Yoga limits an in-flow label to the container width. Its minimum width then holds that label, as web `w-max` does.
+ *  A wrap chip shrinks to its container and wraps a long label on more than one line.
  *  A chip with no press is read-only text. Its box takes no `accessible` prop, because Android makes an accessible view a
  *  keyboard focus stop, so the accessible name sits on the label.
  *  https://github.com/facebook/react-native/blob/v0.88.1/packages/react-native/ReactAndroid/src/main/java/com/facebook/react/views/view/ReactViewManager.kt */
@@ -51,12 +53,13 @@ export function Chip({
   variant = 'default',
   disabled = false,
   whole = false,
+  wrap = false,
 }: Readonly<ChipProps>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const reducedMotion = usePrefersReducedMotion()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const isPeriod = variant === 'period'
-  const labelStyle = [styles.label, isPeriod ? styles.periodLabel : null, { color: active ? tokens.fg1 : tokens.fg2 }]
+  const labelStyle = [styles.label, isPeriod ? styles.periodLabel : null, wrap ? styles.wrapLabel : null, { color: active ? tokens.fg1 : tokens.fg2 }]
   const wholeLayout = useWholeLayout(whole, Boolean(leading))
   const readOnly = !onPress && !disabled
   const idleBackground = idleChipBackground(tokens, isPeriod, active)
@@ -75,7 +78,7 @@ export function Chip({
           {leading}
         </View>
       ) : null}
-      <Text style={labelStyle} numberOfLines={whole ? undefined : 1} accessibilityLabel={readOnly ? accessibilityLabel : undefined}>
+      <Text style={labelStyle} numberOfLines={whole || wrap ? undefined : 1} accessibilityLabel={readOnly ? accessibilityLabel : undefined}>
         {children}
       </Text>
       {whole ? (
@@ -94,7 +97,7 @@ export function Chip({
 
   if (readOnly) {
     return (
-      <View style={[styles.chip, wholeLayout.style, { backgroundColor: idleBackground }]}>
+      <View style={[styles.chip, wholeLayout.style, wrap ? styles.wrap : null, { backgroundColor: idleBackground }]}>
         <SelectionRing shape={styles.chip} width={ringWidth} color={ringColor} restColor={tokens.hairline} shown={active} reducedMotion={reducedMotion} />
         {content}
       </View>
@@ -115,6 +118,7 @@ export function Chip({
       style={({ pressed }) => [
         styles.chip,
         wholeLayout.style,
+        wrap ? styles.wrap : null,
         { backgroundColor: pressed && !disabled ? tokens.bgHover : idleBackground },
         disabled ? styles.disabled : null,
       ]}
@@ -138,6 +142,14 @@ const styles = StyleSheet.create({
   },
   whole: {
     flexShrink: 0,
+  },
+  wrap: {
+    flexShrink: 1,
+    maxWidth: '100%',
+  },
+  wrapLabel: {
+    flexShrink: 1,
+    textAlign: 'center',
   },
   disabled: {
     opacity: 0.5,

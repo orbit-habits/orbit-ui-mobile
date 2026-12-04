@@ -4,6 +4,7 @@ import noComments from "../../eslint-rules/no-comments.cjs"
 import noFullbleedButton from "../../eslint-rules/no-fullbleed-button.cjs"
 import noDecorativeGlow from "../../eslint-rules/no-decorative-glow.cjs"
 import noDoubleAssertion from "../../eslint-rules/no-double-assertion.cjs"
+import noFeatureKeyAssertion from "../../eslint-rules/no-feature-key-assertion.cjs"
 import noConstantEchoTest from "../../eslint-rules/no-constant-echo-test.cjs"
 import noSourceTextTest from "../../eslint-rules/no-source-text-test.cjs"
 import noOvershootEasing from "../../eslint-rules/no-overshoot-easing.cjs"
@@ -84,6 +85,7 @@ export default [
           "no-fullbleed-button": noFullbleedButton,
           "no-decorative-glow": noDecorativeGlow,
           "no-double-assertion": noDoubleAssertion,
+          "no-feature-key-assertion": noFeatureKeyAssertion,
           "no-constant-echo-test": noConstantEchoTest,
           "no-source-text-test": noSourceTextTest,
           "no-overshoot-easing": noOvershootEasing,
@@ -128,6 +130,7 @@ export default [
       ],
       "local/no-comments": "error",
       "local/no-double-assertion": "error",
+      "local/no-feature-key-assertion": "error",
       // `theme/button.ts` owns the pill-button geometry, which is a component
       // dimension rather than layout rhythm; this is the config that actually
       // lints that file, so the exemption lives here.
