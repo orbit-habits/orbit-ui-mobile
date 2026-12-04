@@ -1230,12 +1230,12 @@ const ownerAndBodyCases = async () => {
   const launches = [launchComment("fix", branch, -90 * MINUTE), launchComment("fix", branch, -80 * MINUTE)]
   const answered = scenario({ tickets: [ticket(7, { comments: [...launches, comment(null, "Use the second option for the label.", -30 * MINUTE)] })], pulls: { ui: [pull(30, { reviews: [finding] })] } })
   await answered.run()
-  same("drive: an owner comment after the cap grants no launch of its own: the capped pull request gets one Opus launch and no label", [answered.launched.length, answered.launched[0]?.invocation.model, answered.launched[0]?.order.includes("Use the second option for the label."), only(answered.calls, "editLabels").length], [1, "claude-opus-5-5", false, 0])
+  same("drive: an owner comment after the cap grants no launch of its own: the capped pull request gets one Opus launch with the comment in its order and no label", [answered.launched.length, answered.launched[0]?.invocation.model, answered.launched[0]?.order.includes("Use the second option for the label."), only(answered.calls, "editLabels").length], [1, "claude-opus-5-5", true, 0])
   const opus = launchComment("fix", branch, -20 * MINUTE, null, { model: "claude-opus-5-5" })
   same("drive: the Opus launch fixture reads back as one launch record with its model", launchesOf(ticket(7, { comments: [opus] })), [{ kind: "fix", part: null, branch, model: "claude-opus-5-5" }])
   const spent = scenario({ tickets: [ticket(7, { comments: [...launches, opus, comment(null, "One more try.", -10 * MINUTE)] })], pulls: { ui: [pull(30, { reviews: [finding] })] } })
   await spent.run()
-  same("drive: after the Opus launch an owner comment grants no launch: the re-plan run starts, with no label and no notice", [spent.launched.length, spent.launched[0]?.invocation.model, only(spent.calls, "editLabels").length, only(spent.calls, "notify").length, spent.launched[0]?.order.includes("One more try.")], [1, "claude-opus-5-5", 0, 0, false])
+  same("drive: after the Opus launch an owner comment grants no launch: the re-plan run starts with the comment in its order, with no label and no notice", [spent.launched.length, spent.launched[0]?.invocation.model, only(spent.calls, "editLabels").length, only(spent.calls, "notify").length, spent.launched[0]?.order.includes("One more try.")], [1, "claude-opus-5-5", 0, 0, true])
 
   const OWNER_REQUEST = FIXTURE.ownerWholeDiffRequest
   const at = Date.parse("2026-11-21T16:47:00Z")
@@ -1307,6 +1307,12 @@ const reviewCases = async () => {
   const huge = ticket(7, { body: "x".repeat(70000) })
   const cut = ticketComment({ repository: REPOSITORY, ticket: huge, part: { comment: partComment(1, 1, "Keep this part whole.") } })
   T("drive: a ticket body that would pass 65,000 characters is cut with a line that says so, and the part stays whole", cut.length <= 65000 && cut.includes("Ticket body cut here: it had 70000 characters.") && cut.includes("Keep this part whole."))
+
+  const notedTicket = ticket(7, { body: "Whole ticket", comments: [{ kind: null, body: "<!-- orbit-owner -->\nOWNER-ORDER-TEXT", createdAt: "2026-11-20T10:00:00Z" }, { kind: null, body: "<!-- orbit-decision -->\nDECISION-TEXT", createdAt: "2026-11-20T10:01:00Z" }, { kind: null, body: "Plain remark REMARK-TEXT", createdAt: "2026-11-20T10:02:00Z" }, { kind: "launch", body: marked("launch", "LAUNCH-TEXT"), createdAt: "2026-11-20T10:03:00Z" }] })
+  const noted = ticketComment({ repository: REPOSITORY, ticket: notedTicket, part: null })
+  T("drive: the ticket comment carries the owner orders, the decisions and the other comments, and no note of the driver", ["## Owner orders\n\nOWNER-ORDER-TEXT", "## Decisions of the owner session\n\nDECISION-TEXT", "## Other comments on the ticket\n\nPlain remark REMARK-TEXT"].every((part) => noted.includes(part)) && !noted.includes("LAUNCH-TEXT"))
+  const bulky = ticketComment({ repository: REPOSITORY, ticket: ticket(7, { body: "x".repeat(70000), comments: [{ kind: null, body: "y".repeat(80000), createdAt: "2026-11-20T10:00:00Z" }] }), part: null })
+  T("drive: a ticket comment with 80,000 characters of notes stays under 65,000 characters and says that the notes are cut", bulky.length <= 65000 && bulky.includes("Notes cut here: they had"))
 
   const waiting = (offsetRequest, runs = [], requests = 1, extra = {}) => scenario({ tickets: [ticket(7)], runs, pulls: { ui: [pull(30, { reviews: [], comments: [comment("ticket", "T"), ...Array.from({ length: requests }, (_, index) => comment("request", PLAIN, offsetRequest + index))], ...extra })] } })
   const waitingCommentCount = async (scene) => { await scene.run(); return commentsOf(scene.calls, 30).length }
