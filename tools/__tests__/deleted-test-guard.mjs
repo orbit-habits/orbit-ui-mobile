@@ -4,6 +4,7 @@ import { dirname, join } from "node:path"
 import { mapLine, mapLines, parseDiff, toRanges } from "../lib/deleted-test-guard/diff.mjs"
 import { judgeMutants, mutantKey, reportKey } from "../lib/deleted-test-guard/compare.mjs"
 import { CHANGED, checkCoverage } from "../lib/deleted-test-guard/coverage.mjs"
+import { headMutants } from "../lib/deleted-test-guard/head-mutants.mjs"
 import { coveredLines, mutationScope, parseLcov } from "../lib/deleted-test-guard/lcov.mjs"
 import { findLostTests, isTestFile, planLostTests, workspaceOf } from "../lib/deleted-test-guard/lost-tests.mjs"
 import { globOf, isMutable, mutateEntries, readMutants, runStryker, strykerConfig } from "../lib/deleted-test-guard/stryker.mjs"
@@ -265,4 +266,14 @@ const coverageCases = async (repository) => {
   same("the check leaves no worktree", git(repository, "worktree", "list").trim().split("\n").length, 1)
 }
 
-export const cases = async () => { pureCases(); repoCases(stageRepository()); await coverageCases(stageRepository("deleted-test-guard-fixture", GUARD_FILES)) }
+const headCases = async () => {
+  const killed = [{ file: "a.ts", start: 2, end: 2, startColumn: 4, endColumn: 9, mutator: "ArithmeticOperator", replacement: "a + b", status: "Killed", tests: ["a.test.ts"] }]
+  const run = (changed) => headMutants({ checkout: "/none", workspace: "apps/web", project: "unit", killed, changed, kept: new Set(), lostTests: ["a.test.ts"], headTests: [], baseIncrementalFile: "/none", workDirectory: "/none", name: "x", timeoutMs: 1 })
+  const shifted = await run(new Map([["a.ts", { newPath: "b.ts", hunks: [{ oldStart: 1, oldCount: 0, newStart: 1, newCount: 3 }] }]]))
+  same("headMutants with no head test lists each base kill as survived at its head line, with no Stryker run", shifted.survived.map((entry) => [entry.file, entry.line, entry.tests]), [["b.ts", 5, ["a.test.ts"]]])
+  const touched = await run(new Map([["a.ts", { newPath: "a.ts", hunks: [{ oldStart: 2, oldCount: 1, newStart: 2, newCount: 1 }] }]]))
+  same("headMutants lists a kill on a changed line as changed and never as survived", [touched.survived, touched.changed], [[], [{ test: "a.test.ts", file: "a.ts", start: 2, end: 2 }]])
+  same("headMutants skips a kill in a file that the pull request deletes", (await run(new Map([["a.ts", { newPath: null, hunks: [] }]]))).survived, [])
+}
+
+export const cases = async () => { pureCases(); await headCases(); repoCases(stageRepository()); await coverageCases(stageRepository("deleted-test-guard-fixture", GUARD_FILES)) }
