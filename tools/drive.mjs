@@ -32,7 +32,7 @@ import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
 import { DESIGN_LABEL, GATE_LABEL, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
-import { SIZE_CAP_DECISION, highestTotal, isSizeCapQuestion, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
+import { SIZE_CAP_DECISION, highestTotal, isSizeCapQuestion, noteSections, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { RED_TIMEOUT_MS, redApplies } from "./lib/red-check.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
 import { gateCommands, worktreeStatus } from "./lib/worker-gate-hook.mjs"
@@ -214,6 +214,8 @@ const MISSING_WORKFLOW = /\bHTTP 404\b|could not find any workflows named/i
 const MISSING_AFTER_RUN_MS = 15 * 60 * 1000
 const MISSING_AFTER_REQUEST_MS = 30 * 60 * 1000
 const TICKET_COMMENT_LIMIT = 65000
+/** The notes of the ticket comment keep this size, so the ticket body and the part keep room under the limit of a GitHub comment. */
+const TICKET_NOTES_LIMIT = 30000
 const RESTART_WINDOW_MS = 10 * 60 * 1000
 const BRANCH_TYPE = { Bug: "fix", Feature: "feature", Improvement: "chore" }
 const PAUSE_TITLE = "Driver paused: a worker stopped at a usage limit or a sign-in failure"
@@ -566,7 +568,9 @@ const sectionsOutside = (reviews) => reviewSection(reviews, "Outside this change
 /** The ticket comment that carries the ticket and the part to Pullfrog, which cannot read the private ticket repository. */
 export const ticketComment = ({ repository, ticket, part }) => {
   const head = `Ticket ${repository}#${ticket.number}: ${ticket.title}`
-  const tail = `## The part this pull request builds\n\n${part === null ? "No parts: the ticket body is the whole order." : part.comment.body.trim()}`
+  const allNotes = noteSections(ticket.comments ?? [])
+  const notes = allNotes.length <= TICKET_NOTES_LIMIT ? allNotes : `${allNotes.slice(0, TICKET_NOTES_LIMIT)}\n\nNotes cut here: they had ${allNotes.length} characters.`
+  const tail = `## The part this pull request builds\n\n${part === null ? "No parts: the ticket body is the whole order." : part.comment.body.trim()}${notes}`
   const assemble = (body, cut) => `${marked("ticket", head)}\n<details><summary>Ticket body</summary>\n\n${body}\n\n${cut}</details>\n\n${tail}`
   const whole = assemble(ticket.body.trim(), "")
   if (whole.length <= TICKET_COMMENT_LIMIT) return whole
@@ -2974,7 +2978,7 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const session = FIX_KINDS.includes(kind) ? resumableSession(env, ticket, { kind, branch, model, account, invocation: baseInvocation, worktree, runner }) : null
   const invocation = session === null ? baseInvocation : workerApi.resumeInvocation(baseInvocation, session)
   const text = session === null
-    ? renderOrder({ kind, ticket: ticketForOrder(env, ticket, extra), partComments: ticket.comments.filter((entry) => entry.kind === null), findings: kind === "build part" ? ticket.comments.filter((entry) => entry.kind === "findings") : [], pull, review: order.review, failure: order.failure, history: order.history ?? [], place, partNumber: kind === "replan" ? null : part?.number ?? null, replan, wait: order.wait ?? null, runner, classStep })
+    ? renderOrder({ kind, ticket: ticketForOrder(env, ticket, extra), comments: ticket.comments, findings: kind === "build part" ? ticket.comments.filter((entry) => entry.kind === "findings") : [], pull, review: order.review, failure: order.failure, history: order.history ?? [], place, partNumber: kind === "replan" ? null : part?.number ?? null, replan, wait: order.wait ?? null, runner, classStep })
     : renderResumeOrder({ kind, pull, review: order.review, failure: order.failure })
   // The worker writes its rate limit event right after its first message, so the reading belongs to the launch time.
   const startedAt = env.now()

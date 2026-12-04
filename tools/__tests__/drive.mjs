@@ -1170,7 +1170,7 @@ const REVIEW = {
 }
 const PULL = { number: 50, headSha: "d77a67c4c0ae619b41e7ffb03316f142aad46606" }
 const FAILURE = { checks: [{ name: "Unit Tests", failedSteps: ["Run Domain Tests"], logLines: Array.from({ length: 80 }, (_, index) => `log line ${index}`) }, { name: "Lint", failedSteps: [], logLines: [] }], conflicts: ["a.ts", "b.ts"] }
-const order = (kind, extra = {}) => renderOrder({ kind, ticket: TICKET, partComments: PART_COMMENTS, place: PLACE, ...extra })
+const order = (kind, extra = {}) => renderOrder({ kind, ticket: TICKET, comments: PART_COMMENTS, place: PLACE, ...extra })
 
 const orderCases = async () => {
   same("lib/order.mjs: the order kinds are the eight of the spec", ORDER_KINDS, ["build", "build part", "fix", "ci-fix", "body-fix", "merge-forward", "find", "replan"])
@@ -1215,7 +1215,7 @@ const orderCases = async () => {
     ["a fix order with no blocking class", () => renderResumeOrder({ kind: "fix", pull: PULL, review: { blocking: [] } }), /needs its pull request/],
   ]) T(`lib/order.mjs: a resumed order refuses ${label}`, message.test(String(((() => { try { call() } catch (error) { return error.message } return "" })()))))
 
-  const build = order("build", { partComments: [] })
+  const build = order("build", { comments: [] })
   T("lib/order.mjs: a build order holds the title, the ticket body and the brief, and no part section", build.startsWith("# A ticket title\n\nThe ticket body") && build.includes("Second paragraph.") && build.includes("## Brief") && !build.includes("## Parts"))
   T("lib/order.mjs: a build order tells the worker to rebase before its first commit", /Rebase on `origin\/main` before the first commit/.test(build))
   const delivery = build.slice(build.indexOf("**Delivery.**"))
@@ -1232,7 +1232,7 @@ const orderCases = async () => {
   const part = order("build part", { partNumber: 2, findings: [] })
   T("lib/order.mjs: a part order holds the full comment of its part under a title, with the heading marks cut", part.includes("### Part 2 of 3: the second behaviour (this order)") && part.includes("BODY-OF-PART-2 holds the paths.") && part.includes("Paths: a/, b"))
   T("lib/order.mjs: a part order holds only the first line of each other part", part.includes("- Part 1 of 3: the first behaviour") && part.includes("- Part 3 of 3: the third behaviour") && !part.includes("SECRET-BODY-OF-PART-1") && !part.includes("SECRET-BODY-OF-PART-3"))
-  T("lib/order.mjs: an order holds none of the comments of the driver and no owner note that is no part", ["launch", "record", "request", "needs-owner", "notice", "close"].every((kind) => !part.includes(`DRIVER-${kind.toUpperCase()}`)) && !part.includes("NOTE-WITHOUT-PART") && !part.includes("orbit-drive:"))
+  T("lib/order.mjs: an order holds none of the comments of the driver, and holds an owner note that is no part under Other comments on the ticket", ["launch", "record", "request", "needs-owner", "notice", "close"].every((kind) => !part.includes(`DRIVER-${kind.toUpperCase()}`)) && part.includes("## Other comments on the ticket\n\nAn owner note that is no part.\n\nNOTE-WITHOUT-PART.") && !part.includes("orbit-drive:"))
   T("lib/order.mjs: a part order names its part and the part-only rule", part.includes("## This order (build part)") && part.includes("Build Part 2 of this ticket and no other part"))
   const apply = order("build part", { partNumber: 2, findings: FINDINGS })
   T("lib/order.mjs: an apply part holds the findings it applies, in full and without the marker", apply.includes("## Findings to apply") && apply.includes("src/a.ts:4 | class | fix") && !apply.includes("<!-- orbit-drive:findings -->") && !apply.includes("DRIVER-LAUNCH"))
