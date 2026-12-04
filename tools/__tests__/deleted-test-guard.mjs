@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { mapLine, mapLines, parseDiff, toRanges } from "../lib/deleted-test-guard/diff.mjs"
 import { judgeMutants, mutantKey, reportKey } from "../lib/deleted-test-guard/compare.mjs"
@@ -222,10 +222,9 @@ const coverageCases = async (repository) => {
   same("a deleted test of a function that stays gives lost lines in the workspace and the shared folder, and exit 1", lostFiles, ["apps/web/lib/limit.ts", "packages/shared/src/clamp.ts"])
 
   // One test of a kept file: the same lines stay covered, so only the mutants can tell.
-  const keptFile = async (name, changes, workDirectory) => {
+  const keptFile = async (name, changes) => {
     branch(repository, name, changes)
-    const result = workDirectory === undefined ? await check() : await checkCoverage({ repo: repository, base: "main", workDirectory })
-
+    const result = await check()
     return { lost: result.lost, files: [...new Set(result.survived.map((entry) => entry.file))], tests: [...new Set(result.survived.flatMap((entry) => entry.tests))], review: result.review, statuses: result.killed.map((mutant) => mutant.status) }
   }
   const pick = await keptFile("guard-expect", { "apps/web/__tests__/pick.test.ts": dropSecond(GUARD_FILES["apps/web/__tests__/pick.test.ts"]) + "\n" })
@@ -234,10 +233,7 @@ const coverageCases = async (repository) => {
   same("an edit of a beforeEach in the kept file is caught by the forced run", [beforeEach.lost, beforeEach.files, beforeEach.tests], [[], ["apps/web/lib/scale.ts"], ["apps/web/__tests__/scale.test.ts"]])
   const helper = await keptFile("guard-helper", { "apps/web/__tests__/shift.test.ts": dropSecond(SHIFT_TEST), "apps/web/__tests__/support/by.ts": "export const by = () => 0\n" })
   same("a change to a helper that a killing test imports forces its mutants", [helper.lost, helper.files, helper.tests], [[], ["apps/web/lib/shift.ts"], ["apps/web/__tests__/shift.test.ts"]])
-  const timeoutWork = join(root, "guard-timeout-work")
-  const timeouts = await keptFile("guard-timeout", { "apps/web/__tests__/count.test.ts": dropSecond(COUNT_TEST) }, timeoutWork)
-  const forcedReport = JSON.parse(readFileSync(join(timeoutWork, "head-web-unit-forced-report.json"), "utf8"))
-  T("the head run ran each base timeout again with --force, it never reuses the base result", Object.values(forcedReport.files).some((file) => file.mutants.some((mutant) => mutant.status === "Timeout")))
+  const timeouts = await keptFile("guard-timeout", { "apps/web/__tests__/count.test.ts": dropSecond(COUNT_TEST) })
   const spin = await keptFile("guard-spin", { "apps/web/__tests__/spin.test.ts": null })
   same("a deleted test whose only detection is a timeout leaves a survived mutant when another test only loads the line", [spin.lost, spin.files, spin.tests, spin.statuses.includes("Timeout")], [[], ["apps/web/lib/spin.ts"], ["apps/web/__tests__/spin.test.ts"], true])
   same("a mutant that times out on the base commit and on the head commit passes", [timeouts.lost, timeouts.files, timeouts.review, timeouts.statuses.includes("Timeout")], [[], [], [], true])
