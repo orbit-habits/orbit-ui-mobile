@@ -1854,14 +1854,26 @@ const noTestFailedCases = async () => {
 
   const request = real.calls.find((entry) => entry[0] === "gh" && entry[1].includes("actions/jobs/11/logs"))
   same("drive: the job log read passes the escape sequence flag", request?.[1], "api --allow-escape-sequences repos/thomasluizon/ui/actions/jobs/11/logs")
-  const colored = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Unit Tests", "FAILURE")], comments: [comment("ticket", "T")] })] }, failedSteps: ["Run Domain Tests"], routes: [["actions/jobs/11/logs", "\u001b[31;1mFailed HabitTests\u001b[0m\n\u001b[91m##[error]\u001b[0mexit code 1\n"]] })
+  // The recorded log of a real job holds ANSI color codes, and one error line with a line after it.
+  const recordedLog = FIXTURE.jobLogWithEscapes.lines
+  const colored = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Unit Tests", "FAILURE")], comments: [comment("ticket", "T")] })] }, failedSteps: ["Run Domain Tests"], routes: [["actions/jobs/11/logs", recordedLog.join("\n")]] })
   await colored.run()
-  same("drive: the failed lines of a flake record hold no escape code", suspects(colored).map((entry) => entry.split("\n").slice(1)), [["driver flake-suspect 9001 Unit Tests", "Failed HabitTests", "##[error]exit code 1"]])
+  const coloredLines = suspects(colored).map((entry) => entry.split("\n").slice(1))
+  same("drive: the failed lines of a flake record hold no escape code and end at the last error", [coloredLines.length, coloredLines[0]?.some((line) => line.includes("\u001b")), coloredLines[0]?.at(-1)], [1, false, recordedLog[14].replace(/\u001b\[[0-9;]*m/g, "")])
+  same("drive: the failed lines keep the text of a colored line, less its codes", coloredLines[0]?.[2], recordedLog[1].replace(/\u001b\[[0-9;]*m/g, ""))
   const unreadable = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Unit Tests", "FAILURE")], comments: [comment("ticket", "T")] })] }, failedSteps: ["Run Domain Tests"], routes: [["actions/jobs/11/logs", () => { throw new Error("the response contains terminal escape sequences") }]] })
   await unreadable.run()
   same("drive: an unreadable job log leaves one marker line, never an empty block", suspects(unreadable).map((entry) => entry.split("\n").slice(1).filter(Boolean).length), [2])
   const unreadablePassed = await passedOn("Unit Tests", unreadable)
-  same("drive: a suspect with no failed line files no flaky-check ticket and is closed", [queued(unreadablePassed).length, commentsOf(unreadablePassed.calls, 30).filter((entry) => entry.includes("driver flake-filed")).length], [0, 1])
+  same("drive: a suspect with only the marker line files no flaky-check ticket and is closed", [queued(unreadablePassed).length, commentsOf(unreadablePassed.calls, 30).filter((entry) => entry.includes("driver flake-filed")).length], [0, 1])
+  // The read error that carries escape codes and a second line leaves one clean marker line.
+  const noisy = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Unit Tests", "FAILURE")], comments: [comment("ticket", "T")] })] }, failedSteps: ["Run Domain Tests"], routes: [["actions/jobs/11/logs", () => { throw new Error("gh api failed: \u001b[31mHTTP 410\u001b[0m\nsecond line") }]] })
+  await noisy.run()
+  same("drive: the marker line of an unreadable log holds the first line of the error, less its escape codes", suspects(noisy).map((entry) => entry.split("\n").slice(1)), [["driver flake-suspect 9001 Unit Tests", "The log of the job could not be read: gh api failed: HTTP 410"]])
+  // A record that an older driver wrote has no line at all. Its check passes on the run, and it must queue nothing.
+  const oldRecord = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Checks", "SUCCESS")], comments: [comment("ticket", "T"), comment("record", "driver flake-suspect 9001 Checks")] })] } })
+  await oldRecord.run()
+  same("drive: a suspect record with no line files no flaky-check ticket and writes one flake-filed record", [queued(oldRecord).length, commentsOf(oldRecord.calls, 30).filter((entry) => entry.includes("driver flake-filed 9001 Checks")).length], [0, 1])
 }
 
 /** GitHub search does not index every pull request, so the recent plain list joins each search read. */

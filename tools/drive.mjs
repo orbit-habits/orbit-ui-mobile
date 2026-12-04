@@ -1767,7 +1767,7 @@ const checkPlan = async (env, repoKey, pull) => {
     const cancelled = check.conclusion === "CANCELLED"
     const failedSteps = check.runId === null || cancelled ? [] : await env.github.readFailedSteps(repoKey, check.runId, check.jobId)
     // A failed job with no failed step ran no test: a needed job was cancelled or the runner hung. It gets a rerun and is no flake suspect.
-    const noStepFailed = check.runId !== null && failedSteps.length === 0
+    const noStepFailed = failedSteps.length === 0
     const verdict = cancelled || noStepFailed ? "rerun" : classifyCheckFailure({ name: check.name, failedSteps })
     if (verdict === "needs-owner") return { park: `${check.name} asks for a deployment barrier, which only the owner writes` }
     const already = pull.comments.some((entry) => entry.kind === "record" && bodyAfterMarker(entry) === `driver rerun ${check.runId}`)

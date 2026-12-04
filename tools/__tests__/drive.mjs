@@ -749,17 +749,19 @@ const ciCases = (open, approved) => {
 }
 
 const failureStepCases = async (seams) => {
-  const [guard, scan] = FIXTURE.failedJobs.response.jobs
-  // The job endpoint answers for the job id of any attempt, so the read never depends on which attempt is the newest.
-  const jobOf = (job) => scripted([[`actions/jobs/${job.databaseId}`, () => json(job)]])
-  const guardRead = jobOf(guard)
-  same("lib/github.mjs: the failed steps of a job come from the job endpoint", await readFailedSteps("api", 41466313763, guard.databaseId, seams(guardRead.run)), ["Require deployment barriers for schema contractions"])
-  same("lib/github.mjs: the job read asks for the job by its id", guardRead.calls[0].args, ["api", `repos/thomasluizon/orbit-api/actions/jobs/${guard.databaseId}`])
-  same("lib/github.mjs: a job with no failed step has none", await readFailedSteps("api", 41466313763, scan.databaseId, seams(jobOf(scan).run)), [])
-  same("lib/github.mjs: a job of an older attempt keeps its failed steps, whatever run list the newest attempt has", await readFailedSteps("api", 41466313763, guard.databaseId, seams(scripted([["run view", () => json({ jobs: [] })], [`actions/jobs/${guard.databaseId}`, () => json(guard)]]).run)), ["Require deployment barriers for schema contractions"])
-  const setup = structuredClone(scan)
+  // The recorded response of the job endpoint, which answers for the job id of any attempt, so the read never depends on which attempt is the newest.
+  const read = FIXTURE.jobRead
+  const jobOf = (job) => scripted([[`actions/jobs/${job.id}`, () => json(job)]])
+  const recorded = jobOf(read.response)
+  same("lib/github.mjs: the failed steps of the recorded job come from the job endpoint", await readFailedSteps("ui", 47243023614, read.jobId, seams(recorded.run)), read.failedSteps)
+  same("lib/github.mjs: the job read asks for the job by its id", recorded.calls[0].args, ["api", `repos/thomasluizon/orbit-ui-mobile/actions/jobs/${read.jobId}`])
+  same("lib/github.mjs: a job of an older attempt keeps its failed steps, whatever run list the newest attempt has", await readFailedSteps("ui", 47243023614, read.jobId, seams(scripted([["run view", () => json({ jobs: [] })], [`actions/jobs/${read.jobId}`, () => json(read.response)]]).run)), read.failedSteps)
+  const passing = structuredClone(read.response)
+  for (const step of passing.steps) if (step.conclusion === "failure") step.conclusion = "success"
+  same("lib/github.mjs: a job with no failed step has none", await readFailedSteps("ui", 47243023614, read.jobId, seams(jobOf(passing).run)), [])
+  const setup = structuredClone(passing)
   setup.steps[0].conclusion = "failure"
-  same("lib/github.mjs: a failed Set up job step is read by its recorded name", await readFailedSteps("api", 1, scan.databaseId, seams(jobOf(setup).run)), ["Set up job"])
+  same("lib/github.mjs: a failed Set up job step is read by its recorded name", await readFailedSteps("ui", 47243023614, read.jobId, seams(jobOf(setup).run)), ["Set up job"])
   const claimsFailed = scripted([["run rerun", () => ""]])
   await rerunFailed("ui", 5, seams(claimsFailed.run))
   T("lib/github.mjs: a rerun reruns only the failed jobs", claimsFailed.calls[0].args.includes("--failed"))
