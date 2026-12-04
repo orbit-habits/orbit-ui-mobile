@@ -320,6 +320,17 @@ test("the Checks limit holds the longest measured lint with half as much again",
     `Checks stops after ${workflow.jobs.checks["timeout-minutes"] * 60} s; a measured job needed more than ${unfinishedLintSeconds} s`)
 })
 
+test("the mobile shard step limit holds the measured worst run with half as much again", () => {
+  // WHY: Vitest shards by file count, so the shard time falls with the shard count. 4 of the last 60 main runs timed out the 660 s step of a 2-shard matrix at 652 to 672 s. https://github.com/thomasluizon/orbit-tickets/issues/2469
+  const unfinishedTwoShardSeconds = 672
+  const measuredShardCount = 2
+  const projectedSeconds = unfinishedTwoShardSeconds * measuredShardCount / mobileShardCount
+  const step = stepNamed(workflow.jobs["mobile-tests"].steps, "Run mobile shard with coverage")
+  assert.ok(step["timeout-minutes"] * 60 >= projectedSeconds * 1.5,
+    `the mobile shard step stops after ${step["timeout-minutes"] * 60} s; ${mobileShardCount} shards project ${projectedSeconds} s, and the limit needs ${projectedSeconds * 1.5} s`)
+  assert.ok(workflow.jobs["mobile-tests"]["timeout-minutes"] >= step["timeout-minutes"] + 3, "the job limit holds the step limit plus setup and reports")
+})
+
 test("every pull request distributes Chromium without increasing browser concurrency on a runner", () => {
   const web = workflow.jobs["web-tests"]
   assert.equal(web.strategy["fail-fast"], false)

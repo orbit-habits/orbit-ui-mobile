@@ -577,7 +577,7 @@ jobs:
       - name: Verify every mobile report arrived
         if: needs.mobile-tests.result == 'success'
         run: |
-          for shard in $(seq 1 2); do
+          for shard in $(seq 1 3); do
             test -s "apps/mobile/.artifacts/unit-tests/blobs/mobile-${shard}.json"
           done
 
@@ -811,20 +811,22 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-  # Step limit: the slowest successful mobile step (864 s) split two ways, times 1.5, rounded up.
+  # Step limit: the worst unfinished 2-shard step of the last 60 main runs was 672 s (4 timeouts at 652 to 672 s; passes had a mean of 477 s).
+  # Three shards cut that to 672 s x 2/3 = 448 s, and 1.5 times 448 s is 672 s, so the step limit is 12 minutes (720 s).
+  # The job limit adds about 3 minutes of setup and reports: 15 minutes. https://github.com/thomasluizon/orbit-tickets/issues/2469
   mobile-tests:
     name: Mobile unit (${{ matrix.shard }}/${{ matrix.total }})
     needs: plan
     if: needs.plan.outputs.mobile-unit-hit != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 14
+    timeout-minutes: 15
     env:
       ARTIFACT_NAME: mobile-unit-shard-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
-        total: [2]
+        shard: [1, 2, 3]
+        total: [3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -834,7 +836,7 @@ jobs:
       - uses: ./.github/actions/restore-npm-cache
       - run: npm ci || npm ci
       - name: Run mobile shard with coverage
-        timeout-minutes: 11
+        timeout-minutes: 12
         working-directory: apps/mobile
         # widget-color-generator.test.ts runs a workspace script with the npm CLI that npm_execpath names, and only npm sets it.
         run: >-
