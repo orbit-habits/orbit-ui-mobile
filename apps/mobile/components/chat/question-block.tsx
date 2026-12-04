@@ -5,7 +5,7 @@ import { QuestionBlockController, questionBlockStatus, type QuestionBlockProps, 
 import { BlockFrame } from '@/components/ui/block-frame'
 import { IconButton } from '@/components/ui/icon-button'
 import { ArrowUp, Check, Lock } from '@/components/ui/icons'
-import { focusComposerInput } from '@/lib/composer-focus'
+import { composerInputHasFocus, focusComposerInput } from '@/lib/composer-focus'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { QuestionControls } from './question-controls'
@@ -79,7 +79,7 @@ export function QuestionBlock(props: QuestionBlockProps) {
           invalid={state.invalidIds.includes(question.id)} firstInvalid={state.invalidIds[0] === question.id} validationAttempt={state.validationAttempt} showPrompt={Boolean(props.block.title) || questions.indexOf(question) > 0} anchor={anchorQuestion} />)}
       </View>}
       actions={<View style={{ minWidth: 0, width: '100%', alignItems: 'flex-end', gap: 8 }}>
-        <IconButton label={t('chat.choice.submit')} loading={state.acting} disabled={view.submitDisabled} onClick={() => void controller.submit(props, words, i18n.language)}><ArrowUp size={20} accessible={false} /></IconButton>
+        <IconButton label={t('chat.choice.submit')} loading={state.acting} disabled={view.submitDisabled} onClick={() => void controller.submit(props, words, i18n.language, composerInputHasFocus)}><ArrowUp size={20} accessible={false} /></IconButton>
         <Text accessibilityLiveRegion="polite" accessibilityRole={view.statusError ? 'alert' : undefined} style={{ fontSize: 14, lineHeight: 20, color: view.statusError ? tokens.statusBadText : tokens.fg3 }}>{view.status}</Text>
       </View>} />}
   </View>

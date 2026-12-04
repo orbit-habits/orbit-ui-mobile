@@ -1,7 +1,7 @@
 import { __getFocusedNativeTag, __getNativeHost, __setWindowDimensions } from '@/test-mocks/react-native'
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
 import { measureInteractionFills } from '@/__tests__/support/interaction-fill-geometry'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AccessibilityInfo, StyleSheet, Text, TextInput, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import type { ComponentProps } from 'react'
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
@@ -14,6 +14,7 @@ import pt from '@orbit/shared/i18n/pt-BR.json'
 import { QuestionBlock } from '@/components/chat/question-block'
 import { Input } from '@/components/ui/input'
 import { IconButton } from '@/components/ui/icon-button'
+import { registerComposerInput } from '@/lib/composer-focus'
 import { i18n } from '@/lib/i18n'
 import { createTokensV2, getRuntimeTheme } from '@/lib/theme'
 
@@ -243,6 +244,34 @@ it('focuses the Android closed line after the card submits', async () => {
   expect(text()).toContain('You chose')
   expect(focus).toHaveBeenCalledTimes(1)
   expect(__getNativeHost(focus.mock.calls[0]![0])?.props.accessibilityLabel).toContain('You chose')
+})
+describe.each([{ held: 'composer focused', focusComposer: true }, { held: 'no composer focused', focusComposer: false }])('terminal focus when the reply stream ends with $held', ({ focusComposer }) => {
+  it(focusComposer ? 'moves no Android focus to the closed line and keeps the composer focused' : 'focuses the Android closed line', async () => {
+    const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus')
+    let finish!: (value: { ok: true }) => void
+    const context = interaction({ send: vi.fn<BlockAnswerInteraction['send']>(() => new Promise(resolve => { finish = resolve })) })
+    const composer: { current: TextInput | null } = { current: null }
+    const unregister = registerComposerInput(composer)
+    await renderer.act(() => {
+      tree = renderer.create(<><TextInput ref={node => { composer.current = node }} accessibilityLabel="Composer" /><QuestionBlock block={block} interaction={context} /></>) as typeof tree
+    })
+    await complete()
+    await submit()
+    expect(context.send).toHaveBeenCalledTimes(1)
+    if (focusComposer) await renderer.act(() => { composer.current!.focus() })
+    const composerTag = __getFocusedNativeTag()
+    expect(composerTag === null).toBe(!focusComposer)
+    await renderer.act(async () => { finish({ ok: true }); await Promise.resolve() })
+    expect(text()).toContain('You chose')
+    if (focusComposer) {
+      expect(focus).not.toHaveBeenCalled()
+      expect(__getFocusedNativeTag()).toBe(composerTag)
+    } else {
+      expect(focus).toHaveBeenCalledTimes(1)
+      expect(__getNativeHost(focus.mock.calls[0]![0])?.props.accessibilityLabel).toContain('You chose')
+    }
+    unregister()
+  })
 })
 it('leaves supplied question text unclamped for large Android text', async () => {
   await mount()

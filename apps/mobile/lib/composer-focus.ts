@@ -1,5 +1,5 @@
 import type { RefObject } from 'react'
-import type { TextInput } from 'react-native'
+import { TextInput } from 'react-native'
 
 const composerInputs = new Set<RefObject<TextInput | null>>()
 
@@ -8,6 +8,12 @@ export function registerComposerInput(input: RefObject<TextInput | null>): () =>
   composerInputs.delete(input)
   composerInputs.add(input)
   return () => { composerInputs.delete(input) }
+}
+
+/** True when a registered composer input holds the focus. A mounted card input never counts, because it blurs when it unmounts. */
+export function composerInputHasFocus(): boolean {
+  const focused: unknown = TextInput.State.currentlyFocusedInput()
+  return focused !== null && [...composerInputs].some(input => Object.is(input.current, focused))
 }
 
 /** Moves focus to the most recently mounted composer input. */

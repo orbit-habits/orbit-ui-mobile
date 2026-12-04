@@ -1,12 +1,14 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import pt from '@orbit/shared/i18n/pt-BR.json'
-import { questionBlockFixture as block, questionAnswersFixture } from '@orbit/shared/test-support/chat-fixtures'
+import { choiceBlockFixture, pickListBlockFixture, questionBlockFixture as block, questionAnswersFixture } from '@orbit/shared/test-support/chat-fixtures'
 import type { BlockAnswerInteraction, QuestionBlockProps } from '@orbit/shared/chat'
 import { questionBlockSchema } from '@orbit/shared/types/question-block'
 import { QuestionBlock } from '@/components/chat/question-block'
+import { ChoiceBlock } from '@/components/chat/choice-block'
+import { PickListBlock } from '@/components/chat/pick-list-block'
 import { ChatBlock } from '@/components/chat/block-registry'
 import { canReloadDesktopWeb } from '@/lib/desktop-web-release'
 import { pressRadioKey } from '@/__tests__/support/radio-key'
@@ -193,4 +195,37 @@ it('shows no X without a close request and disables it offline and while the blo
   complete()
   await submit()
   expect(screen.getByRole('button', { name: en.chat.question.close })).toBeDisabled()
+})
+
+describe.each([
+  { name: 'question block', pick: () => complete(), card: (context: BlockAnswerInteraction) => <QuestionBlock block={block} interaction={context} />, send: en.chat.choice.submit },
+  { name: 'choice block', pick: () => fireEvent.click(screen.getAllByRole('radio')[0]!), card: (context: BlockAnswerInteraction) => <ChoiceBlock block={choiceBlockFixture} interaction={context} />, send: en.chat.choice.submit },
+  { name: 'pick list block', pick: () => fireEvent.click(screen.getAllByRole('checkbox')[0]!), card: (context: BlockAnswerInteraction) => <PickListBlock block={pickListBlockFixture} interaction={context} />, send: en.chat.choice.review },
+])('terminal focus of the $name when the reply stream ends', ({ pick, card, send }) => {
+  async function settleWith(focusOutside: ((composer: HTMLTextAreaElement, other: HTMLButtonElement) => void) | null) {
+    let finish!: (value: { ok: true }) => void
+    const context = interaction({ send: vi.fn<BlockAnswerInteraction['send']>(() => new Promise(resolve => { finish = resolve })) })
+    render(<NextIntlClientProvider locale="en" messages={en}><textarea aria-label="Composer" /><button type="button">Other</button>{card(context)}</NextIntlClientProvider>)
+    pick()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: send })) })
+    expect(context.send).toHaveBeenCalledTimes(1)
+    const composer = screen.getByLabelText<HTMLTextAreaElement>('Composer')
+    const other = screen.getByRole<HTMLButtonElement>('button', { name: 'Other' })
+    focusOutside?.(composer, other)
+    await act(async () => { finish({ ok: true }) })
+    return { composer, other }
+  }
+  it('keeps the focus in the composer that the person typed into', async () => {
+    const { composer } = await settleWith(composer => composer.focus())
+    expect(document.querySelector('[data-answer-block] p[tabindex="-1"]')).not.toBeNull()
+    expect(composer).toHaveFocus()
+  })
+  it('takes no focus from another control that the person pressed', async () => {
+    const { other } = await settleWith((_composer, other) => other.focus())
+    expect(other).toHaveFocus()
+  })
+  it('focuses the closed line when the person did not move the focus', async () => {
+    await settleWith(null)
+    expect(document.querySelector('[data-answer-block] p[tabindex="-1"]')).toHaveFocus()
+  })
 })
