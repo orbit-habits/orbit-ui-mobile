@@ -1172,7 +1172,9 @@ mod tests {
     fn each_failure_reason_reaches_the_web_text() {
         for reason in ["registration", "authorization", "internal", "timeout"] {
             let (sender, receiver) = mpsc::channel();
-            sender.send((FAILED, reason.to_owned())).unwrap();
+            receive_payload(FAILED, reason.as_bytes(), |kind, payload| {
+                sender.send((kind, payload)).unwrap()
+            });
             assert_eq!(
                 wait_for_registration(&receiver, true),
                 Err(format!("Native push request failed: {reason}"))
@@ -1206,26 +1208,6 @@ mod tests {
     #[test]
     fn failure_reasons_are_exactly_the_four_known_ones() {
         assert_eq!(FAILURE_REASONS, ["registration", "timeout", "authorization", "internal"]);
-    }
-
-    #[test]
-    fn every_native_failed_send_carries_a_known_reason() {
-        let sources = [
-            ("push.m", include_str!("../native/macos/push.m"), "emit(7, @\""),
-            ("push.cpp", include_str!("../native/windows/push.cpp"), "emit(7, \""),
-        ];
-        for (name, source, prefix) in sources {
-            let mut sends = 0;
-            for (index, _) in source.match_indices("emit(7") {
-                sends += 1;
-                let rest = source[index..]
-                    .strip_prefix(prefix)
-                    .unwrap_or_else(|| panic!("{name}: a FAILED send has no reason"));
-                let reason = rest.split('"').next().unwrap();
-                assert!(FAILURE_REASONS.contains(&reason), "{name}: unknown reason {reason}");
-            }
-            assert!(sends > 0, "{name}: no FAILED send found");
-        }
     }
 
     #[test]

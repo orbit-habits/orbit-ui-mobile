@@ -120,9 +120,8 @@ static void finish(UNAuthorizationStatus status, BOOL token) {
     if (token) dispatch_async(dispatch_get_main_queue(), ^{ [NSApp registerForRemoteNotifications]; });
 }
 
-void orbit_push_request(BOOL prompt, BOOL token) {
-    if (@available(macOS 10.14, *)) {
-    if (!configured()) { emit(0, @"signature has no com.apple.developer.aps-environment entitlement"); return; }
+static void request_authorization(BOOL prompt, BOOL token) API_AVAILABLE(macos(10.14));
+static void request_authorization(BOOL prompt, BOOL token) {
     if (!installed) { emit(7, @"internal"); return; }
     UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
     [center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
@@ -133,6 +132,12 @@ void orbit_push_request(BOOL prompt, BOOL token) {
             }];
         } else finish(settings.authorizationStatus, token);
     }];
+}
+
+void orbit_push_request(BOOL prompt, BOOL token) {
+    if (@available(macOS 10.14, *)) {
+    if (!configured()) { emit(0, @"signature has no com.apple.developer.aps-environment entitlement"); return; }
+    request_authorization(prompt, token);
     } else { emit(0, @"macOS is older than 10.14"); }
 }
 
