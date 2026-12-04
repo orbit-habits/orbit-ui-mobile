@@ -744,6 +744,13 @@ const reviewerMoveCases = async () => {
   await moved.run()
   same("drive: a Pullfrog start comment after the request frees the other requests, and the swap and its log line do not repeat", [requested(moved.calls).length, moveLines(moved.messages).length, moved.secret.swaps, moved.env.lines.filter((line) => line.includes(holdText)).length], [3, 1, ["worker"], 0])
 
+  const waiting = scene()
+  waiting.set.ui[0].draft = true
+  keepWrites(waiting, [])
+  await waiting.run()
+  await waiting.run()
+  same("drive: after a move, a lower pull request that sends no request takes no slot, so the lowest pull request with a request goes first on every tick", requested(waiting.calls), [31])
+
   const silent = scene()
   keepWrites(silent, [])
   await silent.run()
@@ -2118,7 +2125,7 @@ const accountCases = async () => {
   const rowDir = join(root, "reviewer-row-cli")
   const rowSeen = []
   const rowCode = await main(["--reviewer-token", "--row", "old-max"], { out: () => {}, err: () => {}, stdin: async () => TOKEN + "\n", runGh: async (args, text) => { rowSeen.push([args, text]); return { status: 0 } }, slugs: SLUGS, stateDir: rowDir })
-  same("drive: --reviewer-token --row saves the token of the row and records the row as the holder of the secret", [rowCode, readFileSync(join(rowDir, "reviewer-tokens", "old-max"), "utf8").trim() === TOKEN, readFileSync(join(rowDir, "reviewer-holder"), "utf8").trim(), rowSeen.length], [0, true, "old-max", SLUGS.length])
+  same("drive: --reviewer-token --row only saves the token of the row: it sets no secret and records no holder", [rowCode, readFileSync(join(rowDir, "reviewer-tokens", "old-max"), "utf8").trim() === TOKEN, existsSync(join(rowDir, "reviewer-holder")), rowSeen.length], [0, true, false, 0])
   const plainCode = await main(["--reviewer-token"], { out: () => {}, err: () => {}, stdin: async () => TOKEN, runGh: async () => ({ status: 0 }), slugs: SLUGS, stateDir: rowDir })
   same("drive: --reviewer-token with no row clears the holder, because the secret then holds a token of an unknown row", [plainCode, existsSync(join(rowDir, "reviewer-holder"))], [0, false])
 }

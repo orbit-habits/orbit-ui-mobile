@@ -124,9 +124,9 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   --release-status  print the newest release train: what it released and where it stopped
   --budgets         print the median of each stage time and the 7-day Pullfrog runner minutes for each merged pull request against their budgets, then RESULT: PASS or RESULT: FAIL. It exits 0.
   --reviewer-token [--row <name>]  read a Claude OAuth token on stdin and set CLAUDE_CODE_OAUTH_TOKEN in the three repositories;
-              print each repository's result and never the token. With --row, the driver also saves the token as the Pullfrog token of
-              that table row and records the row as the holder of the secret, so it can swap the secret to that row when the
-              Reviewer row hits a usage limit. Mint a token of a row with claude setup-token under the home of the row.
+              print each repository's result and never the token. With --row, the driver only saves the token as the Pullfrog token of
+              that table row and changes no secret, so it can swap the secret to that row on a move. Save the token of every claude row,
+              the Reviewer row too, or the secret cannot go back. Mint a token of a row with claude setup-token under the home of the row.
   --preflight  run the checks that a loop start runs before the first tick (the tools on PATH and the configuration), then exit 0.
               The driver runs it on a new commit before it switches to that commit.
   --help, -h  print this usage and exit 0
@@ -519,6 +519,12 @@ const settleReviewer = async (env, mem, { declared, paces, states }) => {
   let owner = seen.requested ? "" : null
   return { reviewer: holder, confirm: { reason, allows: (item) => { owner ??= item; return owner === item } } }
 }
+
+/**
+ * After a move of the Pullfrog login, one request goes out first. The act step calls this in its fixed order (repository, then pull request
+ * number), and only for a plan with a request, so the slot goes to the lowest pull request that sends a request, the same one every tick.
+ */
+const firstRequestOnly = (confirm, item, plan) => (!confirm || !plan.some((action) => action.type === "request") || confirm.allows(item) ? plan : plan.map((action) => (action.type === "request" ? { type: "none", reason: confirm.reason } : action)))
 
 /** The row of this tick with the name, or null. */
 const rowOf = (mem, name) => (mem.rows ?? []).find((row) => row.name === name) ?? null
@@ -2644,7 +2650,7 @@ const planOrder = (state) => [...state.pulls].sort((left, right) => left.number 
  */
 const planPullRequests = (env, mem, repoKey, state, tickets, { running, stopped, confirm, gate, limitSeen }) => {
   const ticketMap = new Map(tickets.map((ticket) => [ticket.number, ticket]))
-  const ctx = { repoKey, state, ticketMap, tickets, mergedPulls: new Set(), now: env.now(), running }
+  const ctx = { repoKey, state, ticketMap, tickets, mergedPulls: new Set(), now: env.now(), running, confirm }
   const repoPath = env.config.repos[repoKey]
   const planOne = async (pull) => {
     const item = `${repoKey}#${pull.number}`
@@ -2658,9 +2664,7 @@ const planPullRequests = (env, mem, repoKey, state, tickets, { running, stopped,
       pull.requiredChecksChange = await requiredChecksChangeOf(env, repoKey, pull).catch((error) => { noteReadError(mem, error); throw error })
       const planAgain = async () => {
         const planned = await planPull(env, mem, { ...ctx, runs }, pull)
-        // A moved Reviewer role lets one request go out first. The others wait for the Pullfrog start comment of that request.
-        const hold = stopped ? "the weekly usage stop holds Pullfrog requests" : confirm?.allows(item) === false ? confirm.reason : null
-        return hold === null ? planned : planned.map((action) => (action.type === "request" ? { type: "none", reason: hold } : action))
+        return stopped ? planned.map((action) => (action.type === "request" ? { type: "none", reason: "the weekly usage stop holds Pullfrog requests" } : action)) : planned
       }
       const plan = await planAgain()
       const newestRequest = requestsOf(pull).reduce((newest, entry) => (entry.createdAt > newest ? entry.createdAt : newest), "")
@@ -2697,7 +2701,7 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
       // The plan ran before any action, so a child whose base pull request merged in this tick planned against an open base. It plans again and takes the retarget path.
       const baseMerged = pull.baseRef !== ctx.state.defaultBranch && ctx.state.pulls.some((other) => other.headRef === pull.baseRef && ctx.mergedPulls.has(other))
       const replanned = labelled || baseMerged ? [...planned1.filter((action) => action.type === "resolve-threads"), ...await planAgain()] : planned1
-      const plan = replanned.map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action) : action))
+      const plan = firstRequestOnly(ctx.confirm, item, replanned.map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action) : action)))
       checked = true
       env.lines.push(`pull ${item}: ${plan.map(describe).join("; ")}${limit.found ? " (Pullfrog hit a usage limit)" : ""}`)
       const waits = plan.filter((action) => action.type === "none").map((action) => action.reason)
@@ -2713,7 +2717,7 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
         }
         const gateRan = plan.some((action) => action.type === "gate-review" || action.type === "gate-seal") && (pull.labels.includes(GATE_LABEL) || gateReviewOf(pull)?.verdict === "rework")
         if (!env.dryRun && (gateRan || plan.some((action) => action.type === "lock-review"))) {
-          finalPlan = (await planAgain()).map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action) : action))
+          finalPlan = firstRequestOnly(ctx.confirm, item, (await planAgain()).map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action) : action)))
           const nextWaits = finalPlan.filter((action) => action.type === "none").map((action) => action.reason)
           if (nextWaits.length > 0) logChange(env, mem, { scope: `wait ${item}`, signature: nextWaits.join("; "), item, action: "wait", reason: nextWaits.join("; ") })
           for (const action of finalPlan) {
@@ -4883,13 +4887,14 @@ export const main = async (argv, { out = console.log, err = console.error, stdin
     if (token === "") { err(`The token is empty. Pipe it on stdin: pbpaste | node tools/drive.mjs --reviewer-token`); return 2 }
     let repositories = slugs
     try { repositories ??= REPOSITORY_KEYS.map((key) => repositorySlug(readDriveConfig().repos[key])) } catch (error) { err(error.message); return 3 }
-    const code = await setReviewerToken({ token, slugs: repositories, runGh, out })
+    // A saved row token changes no secret: the driver swaps to it only on a move, so the declared Reviewer row needs its own saved token too.
+    const code = parsed.row === undefined ? await setReviewerToken({ token, slugs: repositories, runGh, out }) : 0
     if (code !== 0) return code
     let directory = stateDir
     try { directory ??= join(commonDirOf(readDriveConfig().repos.ui), "orbit-drive") } catch (error) { err(error.message); return 3 }
     const store = reviewerSecretStore({ dir: directory, slugs: repositories, runGh })
     if (parsed.row === undefined) store.clearHolder()
-    else { store.save(parsed.row, token); store.setHolder(parsed.row); out(`saved the Pullfrog token of the row ${parsed.row} and recorded it as the holder of the secret`) }
+    else { store.save(parsed.row, token); out(`saved the Pullfrog token of the row ${parsed.row}; the secret and its holder did not change`) }
     return 0
   }
   const missing = missingTools()
