@@ -19,13 +19,14 @@ import { buildCalendarMonthModel, type CalendarSlideDirection } from '@orbit/sha
 import type { CalendarDayEntry } from '@orbit/shared/types/calendar'
 import { type CalendarImportActionHandle,type CalendarImportActionState } from '@/components/calendar-sync/calendar-import-content'
 import { useSheetHost } from '@/components/ui/sheet'
-import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useIsWideDesktop } from '@/hooks/use-is-desktop'
 import { useUIStore } from '@/stores/ui-store'
 import { useOffline } from '@/hooks/use-offline'
 import { useToday } from '../../today-provider'
 import { useAccountClockSeed } from '@/lib/account-clock'
 import { CalendarHeader } from './calendar-shell'
+import { CalendarViewSelector } from './calendar-view-selector'
+import { calendarPageLayout } from './calendar-page-layout'
 import { CalendarOrbitLine } from './calendar-orbit-line'
 import { useFlag } from '@/hooks/use-flag'
 import { useCalendarNavigation,type CalendarView } from '@/hooks/use-calendar-navigation'
@@ -54,17 +55,6 @@ export interface CalendarPageContentProps {
   monthQuery: ReturnType<typeof useCalendarData>
   view: CalendarView
   setView: Dispatch<SetStateAction<CalendarView>>
-}
-
-export function calendarPageLayout(view: CalendarView, profileReady: boolean, profileHasError: boolean, hasDataError: boolean, header: ReactNode, guided: boolean) {
-  const hasError = profileReady ? hasDataError : profileHasError
-  const fillsPage = (view === 'week' && !hasError) || (guided && hasError)
-  return {
-    viewportProps: { 'data-page-viewport': fillsPage ? '' : undefined },
-    pageClass: fillsPage ? 'relative flex h-full min-h-0 flex-col' : 'relative',
-    contentClass: fillsPage ? 'relative z-[1] flex min-h-0 flex-1 flex-col' : 'relative z-[1]',
-    header: <div className="shrink-0">{header}</div>,
-  }
 }
 
 type CalendarScreenSessionInputs = Pick<CalendarPageContentProps, 'profile' | 'navigation' | 'view' | 'selectedDay'>
@@ -276,16 +266,7 @@ function useCalendarViewModel({ selectedDay, locale, todayKey, t, currentMonth, 
   const monthStatTiles = useMemo(() => calendarStatTiles(monthStats, t), [monthStats, t])
   const rangeStatTiles = useMemo(() => calendarStatTiles(rangeModel.stats, t), [rangeModel.stats, t])
 
-  const viewOptions = useMemo(
-    () => [
-      { value: 'month' as const, label: t('calendar.view.month') },
-      { value: 'week' as const, label: t('calendar.view.week') },
-      { value: 'range' as const, label: t('calendar.view.range') },
-      { value: 'agenda' as const, label: t('calendar.view.agenda') },
-    ] as const,
-    [t],
-  )
-  return { viewOptions, rangeLabel, monthDisplayState, monthStatTiles, rangeModel, weekdayLabels, rangeStatTiles, dayDetailTitle }
+  return { rangeLabel, monthDisplayState, monthStatTiles, rangeModel, weekdayLabels, rangeStatTiles, dayDetailTitle }
 }
 
 type CalendarMonthSwipeInputs = Pick<ReturnType<typeof useCalendarDateActions>, 'nextMonth' | 'prevMonth'> & Pick<ReturnType<typeof useCalendarScreenSession>, 'isOnline' | 'setShowCreateRefusal' | 'setShowCreateModal'>
@@ -322,18 +303,11 @@ function useCalendarMonthSwipe({ nextMonth, prevMonth, isOnline, setShowCreateRe
   return { handleTouchStart, handleTouchEnd, openHabitCreation }
 }
 
-type CalendarHeaderStateInputs = { orbitLine: ReactNode } & Pick<ReturnType<typeof useCalendarViewModel>, 'viewOptions' | 'rangeLabel'> & Pick<CalendarPageContentProps, 'view' | 'setView' | 'currentMonth' | 'selectedDay' | 'profile' | 'profileError'> & Pick<ReturnType<typeof useCalendarScreenSession>, 't' | 'todayKey' | 'weekStartsOn' | 'rangeOffset' | 'agendaOffset' | 'locale' | 'setRangeOffset' | 'setAgendaOffset'> & Pick<ReturnType<typeof useCalendarRangeState>, 'weekStart' | 'agendaStart' | 'agendaEnd'> & Pick<ReturnType<typeof useCalendarDisplayState>, 'weekLabel' | 'activeError'> & Pick<ReturnType<typeof useCalendarDateActions>, 'prevWeek' | 'nextWeek' | 'goToCurrentWeek' | 'previousRange' | 'nextRange' | 'prevMonth' | 'nextMonth' | 'goToCurrentMonth' | 'selectMonth' | 'selectDate'>
+type CalendarHeaderStateInputs = { orbitLine: ReactNode } & Pick<ReturnType<typeof useCalendarViewModel>, 'rangeLabel'> & Pick<CalendarPageContentProps, 'view' | 'setView' | 'currentMonth' | 'selectedDay' | 'profile' | 'profileError'> & Pick<ReturnType<typeof useCalendarScreenSession>, 't' | 'todayKey' | 'weekStartsOn' | 'rangeOffset' | 'agendaOffset' | 'locale' | 'setRangeOffset' | 'setAgendaOffset'> & Pick<ReturnType<typeof useCalendarRangeState>, 'weekStart' | 'agendaStart' | 'agendaEnd'> & Pick<ReturnType<typeof useCalendarDisplayState>, 'weekLabel' | 'activeError'> & Pick<ReturnType<typeof useCalendarDateActions>, 'prevWeek' | 'nextWeek' | 'goToCurrentWeek' | 'previousRange' | 'nextRange' | 'prevMonth' | 'nextMonth' | 'goToCurrentMonth' | 'selectMonth' | 'selectDate'>
 
-function useCalendarHeaderState({ orbitLine, selectDate, viewOptions, view, setView, t, currentMonth, todayKey, selectedDay, weekStart, weekStartsOn, rangeOffset, agendaOffset, weekLabel, rangeLabel, agendaStart, agendaEnd, locale, prevWeek, nextWeek, goToCurrentWeek, previousRange, nextRange, setRangeOffset, setAgendaOffset, prevMonth, nextMonth, goToCurrentMonth, selectMonth, profile, profileError, activeError }: CalendarHeaderStateInputs) {
+function useCalendarHeaderState({ orbitLine, selectDate, view, setView, t, currentMonth, todayKey, selectedDay, weekStart, weekStartsOn, rangeOffset, agendaOffset, weekLabel, rangeLabel, agendaStart, agendaEnd, locale, prevWeek, nextWeek, goToCurrentWeek, previousRange, nextRange, setRangeOffset, setAgendaOffset, prevMonth, nextMonth, goToCurrentMonth, selectMonth, profile, profileError, activeError }: CalendarHeaderStateInputs) {
   const guided = useFlag('orbit_guided_flows')
-  const viewSelector = (
-    <SegmentedControl<CalendarView> fullWidth
-      options={viewOptions}
-      value={view}
-      onChange={setView}
-      label={t('calendar.view.switchLabel')}
-    />
-  )
+  const viewSelector = <CalendarViewSelector view={view} onChange={setView} />
   const calendarHeader = (
     <CalendarHeader
       currentMonth={currentMonth}
