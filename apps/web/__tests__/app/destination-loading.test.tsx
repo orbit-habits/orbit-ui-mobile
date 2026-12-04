@@ -62,7 +62,15 @@ describe('destination loading boundaries', () => {
     const heading = screen.getByRole('heading', { level: 1, name: names[id], hidden: true })
     expect(heading.closest('[data-route-loading]')).not.toBeNull()
     if (id === 'hoje') expect(screen.getByRole('status', { name: ptBR.profile.loading })).toHaveAttribute('aria-busy', 'true')
-    if (id === 'calendario') expect(within(screen.getByTestId('calendar-grid-card')).getByRole('progressbar')).toBeInTheDocument()
+    if (id === 'calendario') {
+      const grid = screen.getByTestId('calendar-grid-card')
+      const header = screen.getByTestId('calendar-header-group')
+      expect(within(grid).getByRole('progressbar')).toBeInTheDocument()
+      expect(screen.getByTestId('calendar-shell-header')).toBeInTheDocument()
+      expect(header.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(header.closest('[inert]')).not.toBeNull()
+      expect(within(header).getByRole('radio', { name: ptBR.calendar.view.month, hidden: true })).toBeChecked()
+    }
     if (id === 'progresso') expect(screen.getByRole('progressbar', { name: ptBR.progressScreen.loading })).toHaveAttribute('aria-busy', 'true')
     if (id === 'perfil') expect(within(screen.getByTestId('profile-settings-groups')).getByRole('progressbar', { name: ptBR.profile.loading })).toBeInTheDocument()
   })

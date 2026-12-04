@@ -56,6 +56,16 @@ export interface CalendarPageContentProps {
   setView: Dispatch<SetStateAction<CalendarView>>
 }
 
+/** The options of the Calendário view selector, in display order. */
+export function calendarViewOptions(t: (key: string) => string) {
+  return [
+    { value: 'month' as const, label: t('calendar.view.month') },
+    { value: 'week' as const, label: t('calendar.view.week') },
+    { value: 'range' as const, label: t('calendar.view.range') },
+    { value: 'agenda' as const, label: t('calendar.view.agenda') },
+  ] as const
+}
+
 export function calendarPageLayout(view: CalendarView, profileReady: boolean, profileHasError: boolean, hasDataError: boolean, header: ReactNode, guided: boolean) {
   const hasError = profileReady ? hasDataError : profileHasError
   const fillsPage = (view === 'week' && !hasError) || (guided && hasError)
@@ -276,15 +286,7 @@ function useCalendarViewModel({ selectedDay, locale, todayKey, t, currentMonth, 
   const monthStatTiles = useMemo(() => calendarStatTiles(monthStats, t), [monthStats, t])
   const rangeStatTiles = useMemo(() => calendarStatTiles(rangeModel.stats, t), [rangeModel.stats, t])
 
-  const viewOptions = useMemo(
-    () => [
-      { value: 'month' as const, label: t('calendar.view.month') },
-      { value: 'week' as const, label: t('calendar.view.week') },
-      { value: 'range' as const, label: t('calendar.view.range') },
-      { value: 'agenda' as const, label: t('calendar.view.agenda') },
-    ] as const,
-    [t],
-  )
+  const viewOptions = useMemo(() => calendarViewOptions(t), [t])
   return { viewOptions, rangeLabel, monthDisplayState, monthStatTiles, rangeModel, weekdayLabels, rangeStatTiles, dayDetailTitle }
 }
 
