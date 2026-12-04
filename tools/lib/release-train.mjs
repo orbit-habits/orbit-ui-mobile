@@ -351,6 +351,16 @@ const verifyExtra = async (ctx, step) => {
   return null
 }
 
+/** A run that did not succeed and has no started step in any job ran no code and uploaded nothing, so its step dispatches again once. The run conclusion is no proxy: the lost run of an incident concludes failure while only its job concludes cancelled. */
+const redispatchLostRun = (ctx, state, step, reason) => {
+  step.previousRunId = step.runId
+  step.runId = null
+  step.reran = true
+  step.state = "pending"
+  save(ctx, state)
+  stepLine(ctx, step, `${reason}: the step dispatches again once`)
+}
+
 const checkStep = async (ctx, state, step) => {
   const { ports } = ctx
   if (step.state === "testing") return checkTests(ctx, state, step)
@@ -370,16 +380,9 @@ const checkStep = async (ctx, state, step) => {
     return
   }
   step.url = run.url
+  if (run.conclusion !== "success" && !step.reran && await ports.runStarted(repoKey, step.runId).catch(() => true) === false) return redispatchLostRun(ctx, state, step, "no job of the run started a step")
   // A runner that never closes a job lets the job timeout end the run as cancelled though every step passed. A release is idempotent by commit and image digest, and only a run whose jobs show that no deploy, test or app publish began dispatches once more. A mobile build reserves a store version code, so it never does.
-  if (run.conclusion === "cancelled" && step.kind === "release" && !step.retried && await ports.runJobs(repoKey, step.runId).then((jobs) => neverPastPreDeploy(jobs, step.service)).catch(() => false)) {
-    step.state = "pending"
-    step.previousRunId = step.runId
-    step.runId = null
-    step.url = null
-    step.retried = true
-    save(ctx, state)
-    return stepLine(ctx, step, "the run ended as cancelled: the release dispatches again")
-  }
+  if (run.conclusion === "cancelled" && step.kind === "release" && !step.reran && await ports.runJobs(repoKey, step.runId).then((jobs) => neverPastPreDeploy(jobs, step.service)).catch(() => false)) return redispatchLostRun(ctx, state, step, "the run ended as cancelled before any deploy, test or app publish began")
   if (step.kind === "ios") {
     if (run.conclusion !== "success") return stopTrain(ctx, state, step, `the run ended as ${run.conclusion}`)
     step.state = "verified"
@@ -555,6 +558,7 @@ export const realPorts = ({ run, toolsDirectory, environment = process.env, appS
     listMainRuns: async (key, workflow) => parseJson("gh run list", await gh(["run", "list", "--repo", repoOf(key), "--workflow", workflow, "--branch", "main", "--limit", "100", "--json", "databaseId,headSha,createdAt,event,status,conclusion,url,displayTitle,headBranch"])),
     listRuns: async (key, workflow) => parseJson("gh run list", await gh(["run", "list", "--repo", repoOf(key), "--workflow", workflow, "--event", "workflow_dispatch", "--limit", "30", "--json", "databaseId,headSha,createdAt,event,status,conclusion,url,displayTitle,headBranch"])),
     runStatus: async (key, runId) => parseJson("gh api run", await gh(["api", `repos/${repoOf(key)}/actions/runs/${runId}`, "--jq", "{status,conclusion,url:.html_url,headSha:.head_sha}"])),
+    runStarted: async (key, runId) => parseJson("gh api jobs", await gh(["api", `repos/${repoOf(key)}/actions/runs/${runId}/jobs`, "--jq", "[.jobs[].steps[]? | select(.started_at != null)] | length"])) > 0,
     runJobs: async (key, runId) => parseJson("gh run jobs", await gh(["run", "view", String(runId), "--repo", repoOf(key), "--json", "jobs", "--jq", ".jobs | map({name,conclusion,steps:(.steps | map({name,conclusion}))})"])),
     failedLog: async (key, runId) => (await gh(["run", "view", String(runId), "--repo", repoOf(key), "--log-failed"])).slice(-20000),
     waitRelease: async ({ repo, workflow, run: runId, sha, workflowSha, serviceUrl }) => {
