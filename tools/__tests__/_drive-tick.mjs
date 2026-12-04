@@ -4404,6 +4404,48 @@ const twoAccountCases = async () => {
   await reviewerLimited.run()
   same("drive: the Reviewer row of the table stopped by a usage limit holds no request while the holder row has quota", commentsOf(reviewerLimited.calls, 30).length > 0, true)
 
+  // After a move, one Pullfrog request goes first and the others wait for its start comment. Nothing writes `mem.reviewerMove` yet, so a test sets it.
+  const movedScene = (extra = {}) => {
+    const set = [30, 31, 32].map((number) => pull(number, { tracks: number - 23, headRef: `chore/ticket-${number - 23}-${number}`, reviews: [], comments: [comment("ticket", "T")], ...(extra[number] ?? {}) }))
+    const scene = holderScene("worker", { tickets: [ticket(7), ticket(8), ticket(9)], pulls: { ui: set } })
+    scene.mem.reviewerMove = { from: "main", to: "worker", at: NOW - 5 * MINUTE, confirmed: false }
+    return Object.assign(scene, { set })
+  }
+  const requested = (scene) => [30, 31, 32].filter((number) => commentsOf(scene.calls, number).length > 0)
+  const confirmLines = (scene) => scene.messages.filter((line) => line.includes(" reviewer-confirm hold (") || line.includes(" reviewer hold ("))
+  const unmoved = movedScene()
+  unmoved.mem.reviewerMove = null
+  await unmoved.run()
+  same("drive: with no move recorded every pull request sends its request", requested(unmoved), [30, 31, 32])
+  const first = movedScene()
+  await first.run()
+  same("drive: after a move only the lowest pull request with a request sends one, and the others wait with the reason", [requested(first), first.env.lines.filter((line) => line.includes("waits for its start comment")).length], [[30], 2])
+  const skipped = movedScene({ 30: { draft: true } })
+  await skipped.run()
+  same("drive: after a move, a lower pull request with no request action takes no slot, so the next pull request sends its request", requested(skipped), [31])
+  const repeated = movedScene({ 30: { draft: true } })
+  await repeated.run()
+  await repeated.run()
+  same("drive: the same pull request gets the slot on 2 ticks in a row", [requested(repeated), commentsOf(repeated.calls, 31).filter((text) => text.includes(PLAIN)).length], [[31], 2])
+  const started = movedScene()
+  await started.run()
+  const startedPull = started.set.find((entry) => entry.number === 30)
+  startedPull.comments.push(comment("request", PLAIN, -4 * MINUTE), comment(null, "- [x] start", -4 * MINUTE + 6000, { author: "pullfrog[bot]" }))
+  await started.run()
+  same("drive: after the start comment of the Pullfrog login every other request goes out and the move is confirmed", [requested(started), started.mem.reviewerMove.confirmed], [[30, 31, 32], true])
+  const silent = movedScene()
+  silent.set.find((entry) => entry.number === 30).comments.push(comment("request", PLAIN, -4 * MINUTE))
+  await silent.run()
+  same("drive: a request with no start comment keeps every other request held", [requested(silent), silent.mem.reviewerMove.confirmed], [[], false])
+  const before = movedScene()
+  before.set.find((entry) => entry.number === 30).comments.push(comment("request", PLAIN, -10 * MINUTE), comment(null, "- [x] start", -10 * MINUTE + 6000, { author: "pullfrog[bot]" }))
+  await before.run()
+  same("drive: a start comment of a request from before the move confirms nothing", [requested(before), before.mem.reviewerMove.confirmed], [[31], false])
+  const otherHolder = movedScene()
+  otherHolder.mem.reviewerMove = { from: "worker", to: "main", at: NOW - 5 * MINUTE, confirmed: false }
+  await otherHolder.run()
+  same("drive: a move that does not name the current holder holds no request", requested(otherHolder), [30, 31, 32])
+
   const pullfrogLimitedMany = scenario({ tickets: [ticket(7), ticket(8), ticket(9), ticket(10)], pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]], reading: below, workerAuth: WORKER_AUTH, workerReading: below })
   await pullfrogLimitedMany.run()
   same("drive: with two accounts a Pullfrog usage limit that a plan found starts no launch on the main account, even with orders left", pullfrogLimitedMany.launched.map(accountOfLaunch), [WORKER_DIRECTORY, WORKER_DIRECTORY])
