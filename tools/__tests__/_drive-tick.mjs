@@ -4370,10 +4370,10 @@ const twoAccountCases = async () => {
   holderOnly.mem.worker.stoppedUntil = RESETS_AT * 1000
   await holderOnly.run()
   same("drive: the holder row stopped by a usage limit blocks no questions, review or finding run of the main account", localRuns(holderOnly), [1, 1, 1])
-  const holderPullfrog = holderScene("worker", { driver: {}, tickets: [ticket(7), ticket(8), heldTicket(10)], pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]] })
+  const holderPullfrog = holderScene("worker", { driver: {}, tickets: [ticket(7), ticket(8), heldTicket(10), ...[11, 12, 13, 14].map((number) => ticket(number))], pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]] })
   await holderPullfrog.run()
   await holderPullfrog.mem.questions
-  same("drive: a Pullfrog usage limit on the holder row blocks no questions run of the main account and names the stopped account", [questionRuns(holderPullfrog).length, holderPullfrog.env.lines.filter((line) => line.startsWith(`ticket ${REPOSITORY}#`) && line.includes("Pullfrog limit")).every((line) => line.endsWith("a Pullfrog limit stops the worker account"))], [1, true])
+  same("drive: a Pullfrog usage limit on the holder row blocks no questions run of the main account and names the stopped account", [questionRuns(holderPullfrog).length, holderPullfrog.env.lines.filter((line) => line.startsWith(`ticket ${REPOSITORY}#`) && line.includes("Pullfrog limit"))], [1, [12, 13].map((number) => `ticket ${REPOSITORY}#${number}: wait: a Pullfrog limit stops the worker account`)])
   // The stop issue says what waits: with the holder on another row, Pullfrog keeps posting requests.
   const issueOf = mainWeekly.calls.filter((entry) => entry[0] === "createTicket").map((entry) => entry[1].body)
   same("drive: the weekly stop issue of the main account does not say that Pullfrog posts no request when another row holds the secret", [issueOf.length, issueOf[0]?.includes("Pullfrog posts no request"), issueOf[0]?.includes("questions, review and finding runs wait")], [1, false, true])
