@@ -30,6 +30,17 @@ interface PillGeometry {
 
 type Box = { left: number; right: number; top: number; bottom: number; height: number }
 
+function assertVoiceWordCentre(measured: PillGeometry, word: Box & { lines: number }, { fontScale, messages }: { fontScale: number; messages: typeof en }, evidence: string) {
+  const row = measured.voice!.row
+  const stop = measured.controls.find(control => control.name === messages.shell.composer.voice.stop)!
+  const centre = (box: { top: number; bottom: number }) => (box.top + box.bottom) / 2
+  const stopOnRow = stop.top < row.bottom && stop.bottom > row.top
+  expect(word.lines, evidence).toBe(1)
+  expect(Math.abs(centre(word) - centre(row)), evidence).toBeLessThanOrEqual(1)
+  if (fontScale === 1) expect(stopOnRow, evidence).toBe(true)
+  if (stopOnRow) expect(Math.abs(centre(word) - centre(stop)), evidence).toBeLessThanOrEqual(1)
+}
+
 function assertVoiceRow(measured: PillGeometry, { fontScale, scenario, messages }: { fontScale: number; scenario: GeometryScenario; messages: typeof en }, evidence: string) {
   const voice = measured.voice
   const recording = scenario === 'recording'
@@ -51,7 +62,7 @@ function assertVoiceRow(measured: PillGeometry, { fontScale, scenario, messages 
     expect(part.right, evidence).toBeLessThanOrEqual(measured.pill.right - INTERACTION_FILL_CLEARANCE)
     expect(part.top, evidence).toBeGreaterThanOrEqual(measured.pill.top + INTERACTION_FILL_CLEARANCE)
   }
-  if (voice!.word) expect(voice!.word.lines, evidence).toBe(1)
+  if (voice!.word) assertVoiceWordCentre(measured, voice!.word, { fontScale, messages }, evidence)
   const wrapped = measured.controls.filter(control => control.top >= voice!.row.bottom || control.bottom <= voice!.row.top)
   if (fontScale === 1 || wrapped.length === 0) {
     expect(wrapped, evidence).toEqual([])
