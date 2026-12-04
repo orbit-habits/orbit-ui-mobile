@@ -240,9 +240,9 @@ const prCreateDenial = (args) => {
     else if (/^-[^-]/.test(arg)) {
       for (let at = 1; at < arg.length; at++) {
         if (!PR_CREATE_VALUE_SHORT_FLAGS.has(arg[at])) continue
-        const rest = arg.slice(at + 1).replace(/^=/, "")
-        if (arg[at] === "l") value = at + 1 < arg.length ? rest : args[++index] ?? ""
-        else if (at + 1 >= arg.length) index++
+        // A cluster ends at its first value flag. No other value is skipped: `gh` reads `--body -t` with `-t` as the body, and the
+        // scan reads every other word as a flag, which can only refuse more.
+        if (arg[at] === "l") value = at + 1 < arg.length ? arg.slice(at + 1).replace(/^=/, "") : args[++index] ?? ""
         break
       }
     }
