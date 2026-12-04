@@ -64,3 +64,4 @@ Say plainly when the app crashed. Never infer success from the install step alon
 
 - After you hand the device to the owner, send no `adb shell input`, no `am start` and no screenshot until the owner says the work is done.
 - A device-bug repro may boot a separate throwaway AVD, never the owner's `Orbit_Pixel_9_API_35`, never signed in as the owner, and deleted after the proof.
+- Count a crash of a device-bug repro with `fatalLogcat` of `tools/android-boot.mjs` on the full `adb logcat -b all` of the run. A Fabric mount error goes to `ReactHost.handleHostException`, which stops React and keeps the process alive with no `FATAL EXCEPTION` line.
