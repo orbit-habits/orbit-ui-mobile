@@ -18,6 +18,7 @@ import { StatusBar } from 'expo-status-bar'
 import * as Linking from 'expo-linking'
 import { Providers, useCaptureReady } from '@/lib/providers'
 import { useAuthStore } from '@/stores/auth-store'
+import { Harness2446 } from '@/components/harness-2446'
 import { RootStackScreens } from '@/components/navigation/root-stack-screens'
 import { GuidedSignInProvider } from '@/components/auth/guided-sign-in'
 import { statusBarStyleForTheme } from '@/lib/status-bar-style'
@@ -507,6 +508,7 @@ function RootLayoutContent() {
           <ThrottleScreen />
           <UpgradeRequiredScreen />
         </OverlayHost>
+        <Harness2446 />
       </FocusProvenanceView>
     </NavigationThemeProvider>
   )
