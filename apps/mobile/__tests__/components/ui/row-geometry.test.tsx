@@ -393,6 +393,8 @@ describe('PillButton and ProBadge labels at 320 in Yoga with the real fonts', ()
           const text = tree.root.findAll((node) => String(node.type) === 'Text' && node.props.children === label)
           expect(text.map((node) => node.props['data-fit']), `${locale} ${key}`).toEqual(['label'])
           expect(text[0]!.props.numberOfLines, `${locale} ${key}`).toBeUndefined()
+          const drawn = measureProfileRow(tree.toJSON(), FLOW_COLUMN, 1).texts.filter((item) => item.label === label)
+          expect(drawn.map((item) => ({ lines: item.lines, clipped: item.clipped })), `${locale} ${key}`).toEqual([{ lines: 1, clipped: false }])
         } finally { await act(() => tree.update(<></>)) }
       }
     }
@@ -402,7 +404,19 @@ describe('PillButton and ProBadge labels at 320 in Yoga with the real fonts', ()
     const tree = await mount(<PillButton size={size} onClick={vi.fn()}>Save</PillButton>)
     try {
       const text = tree.root.findAll((node) => String(node.type) === 'Text' && node.props.children === 'Save')[0]!
-      expect((StyleSheet.flatten(text.props.style) as { fontSize: number }).fontSize).toBe(BUTTON_SIZES[size].fontSize)
+      expect(StyleSheet.flatten(text.props.style)).toMatchObject({ fontSize: BUTTON_SIZES[size].fontSize, fontFamily: 'Geist_500Medium' })
+    } finally { await act(() => tree.update(<></>)) }
+  })
+
+  it.each(['solid', 'outline'] as const)('draws the %s ProBadge label in the Badge type, Geist Mono 12 at weight 500 with 0.06em tracking', async (variant) => {
+    const tree = await mount(<ProBadge alwaysVisible label="Pro" variant={variant} />)
+    try {
+      const [outer, inner] = tree.root.findAll((node) => String(node.type) === 'Text')
+      expect(StyleSheet.flatten(outer!.props.style)).toMatchObject({ fontFamily: 'GeistMono_500Medium', fontSize: 12, letterSpacing: 0.72 })
+      const label = StyleSheet.flatten(inner!.props.style) as { fontSize?: number; letterSpacing?: number }
+      expect(label).toMatchObject({ fontFamily: 'GeistMono_500Medium' })
+      expect(label.fontSize).toBeUndefined()
+      expect(label.letterSpacing).toBeUndefined()
     } finally { await act(() => tree.update(<></>)) }
   })
 

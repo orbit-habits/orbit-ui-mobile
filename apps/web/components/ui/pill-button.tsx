@@ -64,7 +64,7 @@ function ButtonContent({ skeletonWaiting, iconOnly, children, leadingIcon, signI
   return <>
     {skeletonWaiting ? <SkeletonFace /> : null}
     <ButtonLead signIn={signIn}>{iconOnly ? children : leadingIcon}</ButtonLead>
-    {iconOnly ? null : signIn ? <span>{children}</span> : <Text role={LABEL_ROLES[size]} fit="label" tone="inherit">{children}</Text>}
+    {iconOnly ? null : signIn ? <span>{children}</span> : <Text emphasis role={LABEL_ROLES[size]} fit="label" tone="inherit">{children}</Text>}
   </>
 }
 
@@ -185,7 +185,7 @@ export function PillLink({
       className={actionClasses(variant, size, 'link')}
       style={actionStyle(size, false, false, false, withinRow)}
     >
-      <Text role={LABEL_ROLES[size]} fit="label" tone="inherit">{children}</Text>
+      <Text emphasis role={LABEL_ROLES[size]} fit="label" tone="inherit">{children}</Text>
     </Link>
   )
 }

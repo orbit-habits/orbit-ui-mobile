@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Text as NativeText, type TextStyle } from 'react-native'
-import { APPLE_SIGN_IN_BUTTON, typeRoles, type TypeRole, type TypeRoleColor, type TypeRoleName } from '@orbit/shared/theme'
+import { APPLE_SIGN_IN_BUTTON, emphasisWeight, typeRoles, type TypeRole, type TypeRoleColor, type TypeRoleName } from '@orbit/shared/theme'
 import type { ThemeMode } from '@orbit/shared/types/profile'
 import { createTokensV2, type AppTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -16,9 +16,9 @@ const FACES: Record<TypeRole['family'], Record<TypeRole['weight'], string>> = {
 const ALIGN = { start: 'left', center: 'center', end: 'right' } as const
 const FIT_STYLE: Record<TextFit, TextStyle> = { label: { flexShrink: 0 }, prose: { flexShrink: 1 }, user: { flexShrink: 1, minWidth: 0 } }
 
-function roleStyle({ family, weight, size, lineHeight, letterSpacingEm, uppercase, tabularNums }: TypeRole): TextStyle {
+function roleStyle({ family, weight, size, lineHeight, letterSpacingEm, uppercase, tabularNums }: TypeRole, emphasis: boolean): TextStyle {
   return {
-    fontFamily: FACES[family][weight], fontSize: size, lineHeight: size && lineHeight ? size * lineHeight : undefined, letterSpacing: size && letterSpacingEm ? size * letterSpacingEm : undefined,
+    fontFamily: FACES[family][emphasis ? emphasisWeight(weight) : weight], fontSize: size, lineHeight: size && lineHeight ? size * lineHeight : undefined, letterSpacing: size && letterSpacingEm ? size * letterSpacingEm : undefined,
     textTransform: uppercase ? 'uppercase' : undefined, fontVariant: tabularNums ? ['tabular-nums'] : undefined,
   }
 }
@@ -26,16 +26,16 @@ function roleStyle({ family, weight, size, lineHeight, letterSpacingEm, uppercas
 /** A colour token for text. The `on` tones are the ink on a filled pill; `appleInk` is the Sign in with Apple ink for the theme. */
 export type TextTone = TypeRoleColor | 'fgOnPrimary' | 'bg' | 'fgOnBad' | 'fgOnOverdue' | 'appleInk'
 
-interface TextProps { role: TypeRoleName; fit: TextFit; tone?: TextTone; align?: keyof typeof ALIGN; lines?: 1 | 2; children: ReactNode }
+interface TextProps { role: TypeRoleName; fit: TextFit; tone?: TextTone; align?: keyof typeof ALIGN; lines?: 1 | 2; emphasis?: boolean; children: ReactNode }
 
 /** `Text` for a control that renders without the app theme, such as the error screen button: it takes its own tokens. */
-export function ThemedText({ tokens, themeMode, role, fit, tone, align = 'start', lines = 1, children }: Readonly<TextProps & { tokens: AppTokensV2; themeMode: ThemeMode }>) {
+export function ThemedText({ tokens, themeMode, role, fit, tone, align = 'start', lines = 1, emphasis = false, children }: Readonly<TextProps & { tokens: AppTokensV2; themeMode: ThemeMode }>) {
   const declared: TypeRole = typeRoles[role]
   const user = fit === 'user'
   const name = tone ?? declared.colorToken
   return (
     <NativeText data-fit={fit} numberOfLines={user ? lines : undefined} ellipsizeMode={user ? 'tail' : undefined}
-      style={[roleStyle(declared), FIT_STYLE[fit], { color: name === 'appleInk' ? APPLE_SIGN_IN_BUTTON.colors[themeMode].ink : tokens[name], textAlign: ALIGN[align] }]}>
+      style={[roleStyle(declared, emphasis), FIT_STYLE[fit], { color: name === 'appleInk' ? APPLE_SIGN_IN_BUTTON.colors[themeMode].ink : tokens[name], textAlign: ALIGN[align] }]}>
       {children}
     </NativeText>
   )

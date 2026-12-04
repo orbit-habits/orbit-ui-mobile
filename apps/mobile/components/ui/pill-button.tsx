@@ -249,7 +249,7 @@ function ButtonContents({ tokens, themeMode, skeletonWaiting, retainLeadingIcon,
       {iconOnly ? null : (
         signIn
           ? <NativeText style={[styles.providerTitle, { color: textColor }]}>{children}</NativeText>
-          : <ThemedText tokens={tokens} themeMode={themeMode} role={role} fit={labelFit(retainLeadingIcon, fontScale)} tone={tone}>{children}</ThemedText>
+          : <ThemedText emphasis tokens={tokens} themeMode={themeMode} role={role} fit={labelFit(retainLeadingIcon, fontScale)} tone={tone}>{children}</ThemedText>
       )}
   </>
 }

@@ -21,5 +21,5 @@ export function ProBadge({ alwaysVisible = false, label, variant = 'solid' }: Re
 
   const badgeLabel = label ?? (isTrialActive ? t('trial.proBadge') : t('common.proBadge'))
 
-  return <Badge variant={variant}><Text role="meta" fit="label" tone={variant === 'solid' ? 'fg1' : 'fg2'}>{badgeLabel}</Text></Badge>
+  return <Badge variant={variant}><Text role="num" fit="label" tone={variant === 'solid' ? 'fg1' : 'fg2'}>{badgeLabel}</Text></Badge>
 }
