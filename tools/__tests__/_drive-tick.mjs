@@ -2011,9 +2011,11 @@ const waitItemCases = async () => {
   same("drive: a failed wait find order writes the failure, parks the ticket for the daily re-plan and starts no second order", [failedWait.launched.length, parkWrites(failedWait, 8), parkedComment.includes("Cloudflare Turnstile token lacks Account Turnstile Read")], [1, PARKED_ONCE, true])
 
   // The real histories of two waits: a release run that skipped `production` and a later run that ran it, and a measure of 10 executions of a job that ran once.
+  // A run on a branch that started before the merge: its commit does not contain the merge.
+  const STALE_HEAD = "1".repeat(40)
   const waitReplay = ({ number, repoKey, merge, workflow, runs, answers, comments = [], mergedLabels = [] }) => {
     const live = [ticket(number, { labels: [`repo:${repoKey}`, "Improvement", ...mergedLabels], repoKey, comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: merge.headRefName }), 0, { createdAt: "2026-12-04T08:00:00Z" }), ...comments] })]
-    const scene = scenario({ tickets: live, routes: [["--state merged", JSON.stringify([merge])], [`--workflow ${workflow}`, () => JSON.stringify(runs)], [`repos/thomasluizon/${repoKey}/compare/`, FIXTURE.compare.ahead]] })
+    const scene = scenario({ tickets: live, routes: [["--state merged", JSON.stringify([merge])], [`--workflow ${workflow}`, () => JSON.stringify(runs)], [`repos/thomasluizon/${repoKey}/compare/`, (args) => (args.join(" ").includes(STALE_HEAD) ? "diverged\n" : FIXTURE.compare.ahead)]] })
     keepWrites(scene, live)
     const closeIssue = scene.env.github.closeTicket
     scene.env.github.closeTicket = async (closed) => { await closeIssue(closed); live.splice(0) }
@@ -2042,17 +2044,21 @@ const waitItemCases = async () => {
   await installed.run()
   const pendingComments = kindsOf(installed, 2475, "wait-pending")
   same("drive: the history of a measure with 1 execution of 10 writes 1 wait-pending comment with the newest run id, parks nothing and starts no find while no newer run exists", [installed.launched.length, pendingComments.length, pendingComments[0]?.includes(`Wait pending for #${installedMerge.number} after run 47429493032`), kindsOf(installed, 2475, "parked").length, only(installed.calls, "editLabels").length], [1, 1, true, 0, 0])
-  installedRuns.unshift({ ...installedRuns[0], databaseId: 47500000000, createdAt: "2026-12-05T09:00:00Z" })
+  installedRuns.unshift({ ...installedRuns[0], databaseId: 47450000000, headSha: STALE_HEAD, createdAt: "2026-12-05T08:00:00Z" })
+  await installed.run()
+  await installed.run()
+  same("drive: a newer completed run whose commit does not contain the merge starts no wait find and writes no second wait-pending comment", [installed.launched.length, kindsOf(installed, 2475, "wait-pending").length], [1, 1])
+  installedRuns.unshift({ ...installedRuns[1], databaseId: 47500000000, createdAt: "2026-12-05T09:00:00Z" })
   await installed.run()
   same("drive: a completed run newer than the wait-pending run starts the next wait find", installed.launched.length, 2)
 
   const parkedPending = [comment("wait-pending", `Wait pending for #${installedMerge.number} after run 47429493032\n\nPending: 1 of 10`, -2 * 3600 * 1000), comment("parked", "Parked by the driver: the wait run failed: x.\n\nPlans and launches:\n- `chore/ticket-2475-wait-2927`: find on sonnet", -3600 * 1000)]
-  const resumed = waitReplay({ number: 2475, repoKey: "ui", merge: installedMerge, workflow: "desktop-acceptance.yml", runs: installedRuns.slice(1), answers: ["Pending: 1 of 10"], comments: parkedPending })
+  const resumed = waitReplay({ number: 2475, repoKey: "ui", merge: installedMerge, workflow: "desktop-acceptance.yml", runs: installedRuns.filter((run) => run.databaseId <= 47429493032), answers: ["Pending: 1 of 10"], comments: parkedPending })
   await resumed.run()
   same("drive: a wait park whose parked label is gone resumes the wait with a find that reads every run again, not a build", [resumed.launched.length, orderText(resumed).includes("## This order (find)"), orderText(resumed).includes("47360004965")], [1, true, true])
 
   const lateMerge = { ...installedMerge, mergedAt: new Date(NOW - 15 * 24 * 3600 * 1000).toISOString() }
-  const late = waitReplay({ number: 2475, repoKey: "ui", merge: lateMerge, workflow: "desktop-acceptance.yml", runs: [{ ...installedRuns[1], createdAt: new Date(NOW - 14 * 24 * 3600 * 1000).toISOString() }], answers: ["Pending: 1 of 10 executions"] })
+  const late = waitReplay({ number: 2475, repoKey: "ui", merge: lateMerge, workflow: "desktop-acceptance.yml", runs: [{ ...installedRuns.at(-1), createdAt: new Date(NOW - 14 * 24 * 3600 * 1000).toISOString() }], answers: ["Pending: 1 of 10 executions"] })
   await late.run()
   await late.run()
   same("drive: a Pending answer 14 days after the merge parks the ticket with the reason that the wait ran out", [late.launched.length, parkWrites(late, 2475), kindsOf(late, 2475, "parked")[0]?.includes("the wait ran out after 14 days: 1 of 10 executions"), kindsOf(late, 2475, "wait-pending").length], [1, PARKED_ONCE, true, 0])
