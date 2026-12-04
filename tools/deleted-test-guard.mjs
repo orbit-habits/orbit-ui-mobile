@@ -10,8 +10,9 @@ const TOOL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const USAGE = `usage: deleted-test-guard.mjs --base <commit> [--head <commit>] [--repo <dir>] [--plan]
 
   Finds the test files of apps/web, apps/mobile and packages/shared that lose lines between two commits. Without --plan,
-  it prints { lost, review, killed } as JSON: the covered base lines of the lost tests that no head test covers, the lines to
-  review, and the base mutants that the lost tests killed in a Stryker run on the base commit.
+  it prints { lost, review, killed, survived } as JSON: the covered base lines of the lost tests that no head test covers, the lines
+  to review, the base mutants that the lost tests killed in a Stryker run on the base commit, and the base kills that the head
+  commit does not kill (a survived mutant, with its file, line, mutator and lost test).
 
   --base <commit>  the base commit (for a pull request run: HEAD^1)
   --head <commit>  the head commit, default HEAD. Without --plan it must be the checked out commit, with no local change.
@@ -19,7 +20,7 @@ const USAGE = `usage: deleted-test-guard.mjs --base <commit> [--head <commit>] [
   --plan           print "deleted-test-guard=true|false" for GITHUB_OUTPUT and stop. It reads git only.
   --help, -h       print this usage and exit 0
 
-exit codes: 0 success, 1 a covered line lost its coverage, 2 invalid input or a failed run`
+exit codes: 0 success, 1 a covered line lost its coverage or a killed mutant survives, 2 invalid input or a failed run`
 
 let options
 try {
@@ -52,7 +53,7 @@ if (options.plan) {
 try {
   const result = await checkCoverage({ repo, base: options.base, head: options.head, log: (line) => console.error(line) })
   console.log(JSON.stringify(result, null, 2))
-  process.exit(result.lost.length > 0 ? 1 : 0)
+  process.exit(result.lost.length > 0 || result.survived.length > 0 ? 1 : 0)
 } catch (error) {
   console.error(`deleted-test-guard: ${error.message}`)
   process.exit(2)
