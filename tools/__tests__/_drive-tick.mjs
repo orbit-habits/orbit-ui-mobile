@@ -711,29 +711,38 @@ const stopCases = async () => {
   await reviewerMoveCases()
 }
 
-/** The Reviewer row stops and a second claude row has quota: the role moves, Pullfrog requests go on, and the role comes back after the stop. */
+/** A fake of the saved Pullfrog tokens: the rows that have a token, the holder of the secret and each swap that the driver asked for. */
+const fakeSecret = ({ holder = null, tokens = ["main", "worker"], fail = null } = {}) => {
+  const store = { swaps: [], held: holder, holder: () => store.held, has: (name) => tokens.includes(name), swap: async (name) => { if (!tokens.includes(name)) return { ok: false, reason: `no saved Pullfrog token for the row ${name}` }; store.swaps.push(name); if (fail !== null) return { ok: false, reason: fail }; store.held = name; return { ok: true } } }
+  return store
+}
+
+/** The Pullfrog login of the Reviewer row waits on a usage limit and a second claude row has quota: the driver swaps the secret, and the role follows the secret. */
 const reviewerMoveCases = async () => {
   const below = { utilization: 0.35, resetsAt: RESETS_AT, at: NOW - MINUTE }
-  const stoppedReading = { utilization: 0.92, resetsAt: RESETS_AT, at: NOW - MINUTE }
   const holdText = "the weekly usage stop holds Pullfrog requests"
   const pulls = () => ({ ui: [30, 31, 32].map((number) => pull(number, { tracks: number - 23, headRef: `chore/ticket-${number - 23}-${number}`, reviews: [], comments: [comment("ticket", "T")] })) })
-  const scene = (extra = {}) => {
+  const scene = ({ secret = fakeSecret(), limited = true, ...extra } = {}) => {
     const set = pulls()
-    return Object.assign(scenario({ tickets: [ticket(7), ticket(8), ticket(9)], pulls: set, reading: stoppedReading, workerAuth: WORKER_AUTH, workerReading: below, ...extra }), { set })
+    const made = scenario({ tickets: [ticket(7), ticket(8), ticket(9)], pulls: set, reading: below, workerAuth: WORKER_AUTH, workerReading: below, probeReading: { utilization: 0.35, resetsAt: RESETS_AT, status: "rejected" }, ...extra })
+    made.env.reviewerSecret = secret
+    if (limited) made.mem.stoppedUntil = RESETS_AT * 1000
+    return Object.assign(made, { set, secret })
   }
   const moveLines = (messages) => messages.filter((line) => line.includes(" reviewer move ("))
+  const holdLines = (messages) => messages.filter((line) => line.includes(" reviewer hold ("))
   const requested = (calls) => [30, 31, 32].filter((number) => requestsOf(calls, number).length > 0)
 
   const moved = scene()
   keepWrites(moved, [])
   await moved.run()
-  same("drive: a Reviewer row at its stop and a claude row with quota give 1 move line, no usage-stop hold and 1 Pullfrog request that waits for its start comment", [moveLines(moved.messages).length, moved.env.lines.filter((line) => line.includes(holdText)).length, requested(moved.calls).length, moved.env.lines.filter((line) => line.includes("waits for its start comment")).length], [1, 0, 1, 2])
-  same("drive: the move line names the row that gives the role and the row that takes it", moveLines(moved.messages).map((line) => line.slice(line.indexOf("reviewer move"))), ["reviewer move (the Reviewer role moves from main to worker (weekly usage stop))"])
+  same("drive: a Reviewer row at a usage limit and a claude row with quota swap the secret to that row once, log 1 move line, hold nothing for the usage stop and post 1 request that waits for its start comment", [moved.secret.swaps, moveLines(moved.messages).length, moved.env.lines.filter((line) => line.includes(holdText)).length, requested(moved.calls).length, moved.env.lines.filter((line) => line.includes("waits for its start comment")).length], [["worker"], 1, 0, 1, 2])
+  same("drive: the move line names the row that gave the Pullfrog login, the row that took it and the end of the limit", moveLines(moved.messages).map((line) => line.slice(line.indexOf("reviewer move"))), [`reviewer move (the Pullfrog login moves from main to worker (usage limit of main until ${new Date(RESETS_AT * 1000).toISOString()}))`])
 
   const first = requested(moved.calls)[0]
   for (const entry of moved.set.ui) if (entry.number === first) entry.comments.push(comment("request", "@pullfrog review", 1000), comment(null, "- [x] start", 11000, { author: "pullfrog[bot]" }))
   await moved.run()
-  same("drive: a Pullfrog start comment after the request frees the other requests, and the move logs no second line", [requested(moved.calls).length, moveLines(moved.messages).length, moved.env.lines.filter((line) => line.includes(holdText)).length], [3, 1, 0])
+  same("drive: a Pullfrog start comment after the request frees the other requests, and the swap and its log line do not repeat", [requested(moved.calls).length, moveLines(moved.messages).length, moved.secret.swaps, moved.env.lines.filter((line) => line.includes(holdText)).length], [3, 1, ["worker"], 0])
 
   const silent = scene()
   keepWrites(silent, [])
@@ -743,23 +752,44 @@ const reviewerMoveCases = async () => {
   await silent.run()
   same("drive: a request with no start comment keeps the other requests held and the log says why", [requested(silent.calls).length, silent.messages.filter((line) => line.includes(" reviewer hold (no Pullfrog start comment follows the request")).length], [before, 1])
 
-  const alone = scenario({ tickets: [ticket(7), ticket(8), ticket(9)], pulls: pulls(), reading: stoppedReading })
+  moved.mem.stoppedUntil = null
+  await moved.run()
+  same("drive: the secret swaps back to the Reviewer row when its limit ends, with one more line", [moved.secret.swaps, moveLines(moved.messages).length, moveLines(moved.messages).at(-1)?.includes("moves from worker to main (the stop of main ended)")], [["worker", "main"], 2, true])
+
+  const weekly = scene({ limited: false, reading: { utilization: 0.92, resetsAt: RESETS_AT, at: NOW - MINUTE } })
+  keepWrites(weekly, [])
+  await weekly.run()
+  same("drive: a weekly pace stop of the Reviewer row swaps no secret, logs no move and holds the requests", [weekly.secret.swaps, moveLines(weekly.messages).length, requested(weekly.calls).length, weekly.env.lines.some((line) => line.includes(holdText))], [[], 0, 0, true])
+
+  const noToken = scene({ secret: fakeSecret({ tokens: ["main"] }) })
+  keepWrites(noToken, [])
+  await noToken.run()
+  await noToken.run()
+  same("drive: a target row with no saved Pullfrog token keeps the hold and logs the reason once", [noToken.secret.swaps, requested(noToken.calls).length, holdLines(noToken.messages).map((line) => line.slice(line.indexOf("reviewer hold")))], [[], 0, ["reviewer hold (the Pullfrog login stays on main: no saved Pullfrog token for the row worker)"]])
+
+  const refused = scene({ secret: fakeSecret({ fail: "the secret did not change (ui: failed, exit 1)" }) })
+  keepWrites(refused, [])
+  await refused.run()
+  same("drive: a swap that fails keeps the hold, the login on the old row and logs no move", [refused.secret.swaps, moveLines(refused.messages).length, requested(refused.calls).length, holdLines(refused.messages).length, refused.mem.reviewerNow], [["worker"], 0, 0, 1, "main"])
+
+  const dry = scene({ dryRun: true })
+  await dry.run()
+  same("drive: the dry run swaps no secret", dry.secret.swaps, [])
+
+  const alone = scenario({ tickets: [ticket(7), ticket(8), ticket(9)], pulls: pulls(), reading: below, probeReading: { utilization: 0.35, resetsAt: RESETS_AT, status: "rejected" } })
+  alone.env.reviewerSecret = fakeSecret()
+  alone.mem.stoppedUntil = RESETS_AT * 1000
   keepWrites(alone, [])
   await alone.run()
-  same("drive: a Reviewer row at its stop with no other claude row keeps the hold and logs no move", [moveLines(alone.messages).length, requested(alone.calls).length, alone.env.lines.filter((line) => line.includes(holdText)).length > 0], [0, 0, true])
+  same("drive: a Reviewer row at a usage limit with no other claude row swaps nothing and holds the requests", [alone.env.reviewerSecret.swaps, requested(alone.calls).length], [[], 0])
 
-  const bothStopped = scene({ workerReading: stoppedReading })
-  keepWrites(bothStopped, [])
-  await bothStopped.run()
-  same("drive: when no claude row has quota the Reviewer row keeps the hold and logs no move", [moveLines(bothStopped.messages).length, requested(bothStopped.calls).length], [0, 0])
-
-  const back = scene()
-  keepWrites(back, [])
-  await back.run()
-  back.env.snapshot = () => ({ utilization: 0.35, resetsAt: RESETS_AT, at: NOW - MINUTE, email: ACCOUNT.email })
-  back.mem.reading = { ...back.mem.reading, utilization: 0.35 }
-  await back.run()
-  same("drive: the role comes back when the Reviewer row has quota again, with one line", back.messages.filter((line) => line.includes(" reviewer move-end (the Reviewer role is back on main)")).length, 1)
+  // A Pullfrog usage limit stops the row whose token the secret holds, not the declared Reviewer row.
+  const limitLine = `${READS.failedRunLog.line.replace(/Z .*$/, "Z ")}You've hit your limit. Resets 4am (America/Sao_Paulo)`
+  const failedRun = { databaseId: 77, displayTitle: "Respond to mention on #7 [abc]", status: "completed", conclusion: "failure", createdAt: iso(-10 * MINUTE), updatedAt: iso(-5 * MINUTE) }
+  const exhausted = scene({ secret: fakeSecret({ holder: "worker" }), pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]] })
+  exhausted.mem.stoppedUntil = RESETS_AT * 1000 + 3600 * 1000
+  await exhausted.run()
+  same("drive: a Pullfrog usage limit while the secret holds the token of the worker row stops the worker row and leaves the Reviewer row as it was", [exhausted.mem.worker.stoppedUntil, exhausted.mem.stoppedUntil, exhausted.secret.swaps], [RESETS_AT * 1000, RESETS_AT * 1000 + 3600 * 1000, []])
 }
 
 const probeCases = async () => {
@@ -2083,6 +2113,14 @@ const accountCases = async () => {
   same("drive: --reviewer-token reports a failed repository, exits 3 and still never prints the token", [bad.code, bad.lines.includes("thomasluizon/orbit-api: failed, exit 1"), JSON.stringify(bad.lines).includes(TOKEN)], [3, true, false])
   same("drive: --reviewer-token with an empty stdin exits 2 and runs no gh call", [(await runTool(() => ({ status: 0 }), "  \n")).code, (await runTool(() => ({ status: 0 }), "\n")).seen.length], [2, 0])
   same("drive: --reviewer-token parses as a mode", parseArguments(["--reviewer-token"]).mode, "reviewer-token")
+  const withRow = parseArguments(["--reviewer-token", "--row", "old-max"])
+  same("drive: --reviewer-token --row <name> parses with the row, and a bad row or an extra flag is refused", [withRow.mode, withRow.row, typeof parseArguments(["--reviewer-token", "--row", "../x"]).error, typeof parseArguments(["--reviewer-token", "--row", "a", "--once"]).error, typeof parseArguments(["--row", "a"]).error], ["reviewer-token", "old-max", "string", "string", "string"])
+  const rowDir = join(root, "reviewer-row-cli")
+  const rowSeen = []
+  const rowCode = await main(["--reviewer-token", "--row", "old-max"], { out: () => {}, err: () => {}, stdin: async () => TOKEN + "\n", runGh: async (args, text) => { rowSeen.push([args, text]); return { status: 0 } }, slugs: SLUGS, stateDir: rowDir })
+  same("drive: --reviewer-token --row saves the token of the row and records the row as the holder of the secret", [rowCode, readFileSync(join(rowDir, "reviewer-tokens", "old-max"), "utf8").trim() === TOKEN, readFileSync(join(rowDir, "reviewer-holder"), "utf8").trim(), rowSeen.length], [0, true, "old-max", SLUGS.length])
+  const plainCode = await main(["--reviewer-token"], { out: () => {}, err: () => {}, stdin: async () => TOKEN, runGh: async () => ({ status: 0 }), slugs: SLUGS, stateDir: rowDir })
+  same("drive: --reviewer-token with no row clears the holder, because the secret then holds a token of an unknown row", [plainCode, existsSync(join(rowDir, "reviewer-holder"))], [0, false])
 }
 
 const RATE_LIMIT_RESET = Math.floor(NOW / 1000) + 600
@@ -4343,7 +4381,7 @@ const twoAccountCases = async () => {
   const requestRule = [["the main account stopped by a usage limit, the worker account below its line", {}], ["the main account stopped by a usage limit, the worker account at 0.10", { workerReading: { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - MINUTE } }]]
   for (const [label, extra] of requestRule) {
     const scene = await mainLimited(extra)
-    same(`drive: ${label} start one worker on the worker account, and the Reviewer role moves to it so the Pullfrog request goes out`, [scene.launched.map(accountOfLaunch), commentsOf(scene.calls, 30).length], [[WORKER_DIRECTORY], 1])
+    same(`drive: ${label} start one worker on the worker account and post no Pullfrog request`, [scene.launched.map(accountOfLaunch), commentsOf(scene.calls, 30).length], [[WORKER_DIRECTORY], 0])
   }
 
   const limitLine = `${READS.failedRunLog.line.replace(/Z .*$/, "Z ")}You've hit your limit. Resets 4am (America/Sao_Paulo)`

@@ -33,7 +33,7 @@ import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
 import { DESIGN_LABEL, GATE_LABEL, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
 import { SIZE_CAP_DECISION, highestTotal, isSizeCapQuestion, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { RED_TIMEOUT_MS, redApplies } from "./lib/red-check.mjs"
-import { pullfrogStart, reviewerTarget } from "./lib/reviewer-move.mjs"
+import { pullfrogStart, reviewerSecretStore, reviewerTarget } from "./lib/reviewer-move.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
 import { gateCommands, worktreeStatus } from "./lib/worker-gate-hook.mjs"
 import { PULLFROG_DAYS, SAMPLES_KEPT, budgetLine, budgetResult, judge, mergeSamples, pullfrogLine, pullfrogVerdict, slowDetail } from "./lib/stage-budgets.mjs"
@@ -53,9 +53,11 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   of its week gone times its Pace. A row runs 1 worker while its utilization is above its line, and 1 more for each 0.10
   under the line, up to its Workers. A Pace of off runs Workers workers with no line. A launch takes the row with the
   most free slots, the first one in table order on a tie. A row stops at its Pace: it starts no worker and runs no probe.
-  The stop of the Reviewer row holds the Pullfrog requests only while no other claude row has quota. With one, the Reviewer
-  role moves to the claude row with the most free slots (the first in table order on a tie), the driver logs one line, and
-  one request goes out first: the others wait for its Pullfrog start comment. The role goes back when the stop ends.
+  The stop of the row that holds the Pullfrog login holds the Pullfrog requests. The row of the Reviewer cell holds the login until
+  the driver swaps the secret. When that row waits on a usage limit (never on a weekly pace stop), the driver swaps the secret to
+  the saved token of the claude row with the most free slots (the first in table order on a tie), logs one line, and lets one
+  request go out first: the others wait for its Pullfrog start comment. A swap with no saved token, or a failed swap, keeps the
+  hold and logs why. The secret goes back when the stop ends. A Pullfrog usage limit stops the row that holds the secret.
   A worker that ends on
   a usage limit stops its row until its reset, and the order starts again on another row. The pace line and each launch
   record name the row. The driver still merges a pull request that meets the bar.
@@ -121,8 +123,10 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
               It starts only when a service has unreleased work. The owner session runs it for /release.
   --release-status  print the newest release train: what it released and where it stopped
   --budgets         print the median of each stage time and the 7-day Pullfrog runner minutes for each merged pull request against their budgets, then RESULT: PASS or RESULT: FAIL. It exits 0.
-  --reviewer-token  read a Claude OAuth token on stdin and set CLAUDE_CODE_OAUTH_TOKEN in the three repositories;
-              print each repository's result and never the token
+  --reviewer-token [--row <name>]  read a Claude OAuth token on stdin and set CLAUDE_CODE_OAUTH_TOKEN in the three repositories;
+              print each repository's result and never the token. With --row, the driver also saves the token as the Pullfrog token of
+              that table row and records the row as the holder of the secret, so it can swap the secret to that row when the
+              Reviewer row hits a usage limit. Mint a token of a row with claude setup-token under the home of the row.
   --preflight  run the checks that a loop start runs before the first tick (the tools on PATH and the configuration), then exit 0.
               The driver runs it on a new commit before it switches to that commit.
   --help, -h  print this usage and exit 0
@@ -479,33 +483,41 @@ const planCeiling = (env, tickets, states, running) => {
 const reviewerOf = (mem) => mem.rows.find((row) => row.reviewer && stateOf(mem, row.name).account !== null)?.name ?? null
 
 /**
- * Keeps the move of the Reviewer role and logs it: one line when the role moves, one when it comes back or no row can take it.
- * Returns the gate of the Pullfrog requests until a request after the move got a Pullfrog start comment, or null when none is due.
- * The gate lets one request go out first. `allows(item)` is true for that request only.
+ * Settles which row holds the Pullfrog login now, and moves the role when the situation asks for it. The role moves only by a swap of the
+ * secret to the saved token of the row (`env.reviewerSecret`), so the holder is the row whose token the secret holds. The role moves to a
+ * claude row with quota while the Reviewer row waits on a usage limit, and back when that row has no stop. A weekly pace stop never moves it.
+ * Without a saved token of the row, or when the swap fails, the holder stays and the log says why.
+ * Returns the holder and the gate of the Pullfrog requests: after a swap, one request goes out first and the others wait for its start comment.
  */
-const moveReviewer = (env, mem, { declared, target, paces, states }) => {
-  const move = mem.reviewerMove
-  if (target === null) {
-    if (move !== null) {
-      const back = declared !== null && !paces[declared].stopped
-      log(env, "reviewer", "move-end", back ? `the Reviewer role is back on ${declared}` : `no claude row has quota, so ${declared} keeps the Reviewer role and holds Pullfrog requests`)
-      mem.reviewerMove = null
+const settleReviewer = async (env, mem, { declared, paces, states }) => {
+  const store = env.reviewerSecret
+  if (declared === null) return { reviewer: null, confirm: null }
+  const tableOf = (name) => rowOf(mem, name)?.table ?? name
+  const heldTable = store?.holder() ?? null
+  let holder = (heldTable === null ? null : mem.rows.find((row) => tableOf(row.name) === heldTable && knownAccounts(mem).includes(row.name))?.name) ?? declared
+  if (store !== undefined) {
+    const target = reviewerTarget({ rows: mem.rows, paces, known: knownAccounts(mem), declared })
+    const want = !paces[declared].stopped ? declared : target ?? holder
+    if (want !== holder) {
+      const reason = want === declared ? `the stop of ${declared} ended` : `usage limit of ${declared} until ${new Date(paces[declared].limitedUntil).toISOString()}`
+      const swapped = env.dryRun ? { ok: false, reason: "a dry run changes no secret" } : await store.swap(tableOf(want))
+      if (swapped.ok) {
+        log(env, "reviewer", "move", `the Pullfrog login moves from ${holder} to ${want} (${reason})`)
+        mem.reviewerMove = { from: holder, to: want, at: env.now(), confirmed: false }
+        holder = want
+      } else logChange(env, mem, { scope: "reviewer-swap", signature: `${want} ${swapped.reason}`, item: "reviewer", action: "hold", reason: `the Pullfrog login stays on ${holder}: ${swapped.reason}` })
     }
-    return null
   }
-  if (move?.to !== target) {
-    const until = paces[declared].limitedUntil
-    log(env, "reviewer", "move", `the Reviewer role moves from ${declared} to ${target}${until === null ? " (weekly usage stop)" : ` (usage limit until ${new Date(until).toISOString()})`}`)
-    mem.reviewerMove = { from: declared, to: target, at: env.now(), confirmed: false }
-  }
-  const current = mem.reviewerMove
-  const seen = pullfrogStart(states.flatMap((state) => state.pulls), current.at)
-  current.confirmed ||= seen.started
-  if (current.confirmed) return null
-  const reason = seen.requested ? "no Pullfrog start comment follows the request after the Reviewer move yet" : "the first Pullfrog request after the Reviewer move waits for its start comment"
+  mem.reviewerNow = holder
+  const move = mem.reviewerMove
+  if (move === null || move.to !== holder) return { reviewer: holder, confirm: null }
+  const seen = pullfrogStart(states.flatMap((state) => state.pulls), move.at)
+  move.confirmed ||= seen.started
+  if (move.confirmed) return { reviewer: holder, confirm: null }
+  const reason = seen.requested ? "no Pullfrog start comment follows the request after the Pullfrog login moved yet" : "the first Pullfrog request after the Pullfrog login moved waits for its start comment"
   logChange(env, mem, { scope: "reviewer-confirm", signature: reason, item: "reviewer", action: "hold", reason })
   let owner = seen.requested ? "" : null
-  return { reason, allows: (item) => { owner ??= item; return owner === item } }
+  return { reviewer: holder, confirm: { reason, allows: (item) => { owner ??= item; return owner === item } } }
 }
 
 /** The row of this tick with the name, or null. */
@@ -4376,14 +4388,10 @@ const runTick = async (env, mem) => {
     await runProbe(env, mem, tickets, name).catch((error) => log(env, "probe", "error", error.message))
     paces[name] = decidePace(env, mem, running, allowances, row)
   }
-  // The weekly stop of the Reviewer row holds Pullfrog requests, and its issue is the owner's to lift.
+  // The stop of the row that holds the Pullfrog login holds Pullfrog requests, and the weekly stop issue is the owner's to lift.
   const declared = reviewerOf(mem)
-  if (account.ok && declared !== null) await syncStop(env, tickets, paces[declared])
-  // While the Reviewer row is stopped, the claude row with quota holds the role and Pullfrog requests go on.
-  const target = reviewerTarget({ rows: mem.rows, paces, known: knownAccounts(mem), declared })
-  const reviewer = target ?? declared
-  mem.reviewerNow = reviewer
-  const confirm = moveReviewer(env, mem, { declared, target, paces, states })
+  const { reviewer, confirm } = await settleReviewer(env, mem, { declared, paces, states })
+  if (account.ok && reviewer !== null) await syncStop(env, tickets, paces[reviewer])
   const reviewerStopped = reviewer !== null && paces[reviewer].stopped
   const names = mem.rows.map((row) => row.name)
   const stoppedAll = names.every((name) => paces[name].state === "absent" || paces[name].stopped)
@@ -4669,6 +4677,12 @@ export const parseArguments = (argv) => {
     if (rest.length > 0) return { error: `unknown or conflicting argument: ${rest[0]}` }
     return { help: argv.includes("--help") || argv.includes("-h"), mode: "allow-over-limit", account: argv[allowAt + 1] }
   }
+  const rowAt = argv.indexOf("--row")
+  if (rowAt >= 0 && argv.includes("--reviewer-token")) {
+    const rest = argv.filter((argument, index) => index !== rowAt && index !== rowAt + 1 && argument !== "--reviewer-token" && argument !== "--help" && argument !== "-h")
+    if (rest.length > 0 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(argv[rowAt + 1] ?? "")) return { error: `--row takes one short kebab-case row name and only --reviewer-token: ${rest[0] ?? argv[rowAt + 1] ?? "no name"}` }
+    return { help: argv.includes("--help") || argv.includes("-h"), mode: "reviewer-token", row: argv[rowAt + 1] }
+  }
   if (argv.length === 2 && argv[0] === "--runner-check" && argv[1] === "gemini") return { help: false, mode: "runner-check", runner: "gemini" }
   const modes = new Set(["--dry-run", "--once", "--probe", "--allow-over-limit", "--reviewer-token", "--preflight", "--release-now", "--release-status", "--budgets"])
   const given = argv.filter((argument) => argument !== "--help" && argument !== "-h")
@@ -4725,6 +4739,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
   return {
     config, dryRun, stateDir, home, github: githubApi, worker: workerApi, now: () => Date.now(), clock: () => performance.now(), lines: [],
     accountTable: () => readAccountTable({ home }),
+    reviewerSecret: reviewerSecretStore({ dir: stateDir, slugs: REPOSITORY_KEYS.map((key) => repositorySlug(config.repos[key])), runGh: (args, input) => runBounded("gh", args, { timeoutMs: 60 * 1000, input }) }),
     geminiVersion: memoFor(HOUR_MS, () => { const result = spawnSync("agy", ["--version"], { encoding: "utf8", timeout: 30 * 1000 }); const text = (result.stdout ?? "").trim(); return result.status === 0 && text !== "" ? text : null }),
     driverWorktree: dirname(dirname(fileURLToPath(import.meta.url))), selfUpdate: false,
     releasePorts: realPorts({ run: runBounded, toolsDirectory: dirname(fileURLToPath(import.meta.url)) }),
@@ -4859,7 +4874,7 @@ const commonDirOf = (repoPath) => {
   return result.stdout.trim()
 }
 
-export const main = async (argv, { out = console.log, err = console.error, stdin = readStdin, runGh = (args, input) => runBounded("gh", args, { timeoutMs: 60 * 1000, input }), slugs = null } = {}) => {
+export const main = async (argv, { out = console.log, err = console.error, stdin = readStdin, runGh = (args, input) => runBounded("gh", args, { timeoutMs: 60 * 1000, input }), slugs = null, stateDir = null } = {}) => {
   const parsed = parseArguments(argv)
   if (parsed.error) { err(`${parsed.error}\n${USAGE}`); return 2 }
   if (parsed.help) { out(USAGE); return 0 }
@@ -4868,7 +4883,14 @@ export const main = async (argv, { out = console.log, err = console.error, stdin
     if (token === "") { err(`The token is empty. Pipe it on stdin: pbpaste | node tools/drive.mjs --reviewer-token`); return 2 }
     let repositories = slugs
     try { repositories ??= REPOSITORY_KEYS.map((key) => repositorySlug(readDriveConfig().repos[key])) } catch (error) { err(error.message); return 3 }
-    return setReviewerToken({ token, slugs: repositories, runGh, out })
+    const code = await setReviewerToken({ token, slugs: repositories, runGh, out })
+    if (code !== 0) return code
+    let directory = stateDir
+    try { directory ??= join(commonDirOf(readDriveConfig().repos.ui), "orbit-drive") } catch (error) { err(error.message); return 3 }
+    const store = reviewerSecretStore({ dir: directory, slugs: repositories, runGh })
+    if (parsed.row === undefined) store.clearHolder()
+    else { store.save(parsed.row, token); store.setHolder(parsed.row); out(`saved the Pullfrog token of the row ${parsed.row} and recorded it as the holder of the secret`) }
+    return 0
   }
   const missing = missingTools()
   if (missing.length > 0) { err(`Missing from PATH: ${missing.join(", ")}`); return 3 }
