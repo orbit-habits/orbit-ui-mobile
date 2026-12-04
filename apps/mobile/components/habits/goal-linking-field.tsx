@@ -45,7 +45,7 @@ function GoalPickerList({ goals, selectedIds, atLimit, onToggle }: Readonly<{ go
   const filteredGoals = goals.filter((goal) => goal.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   const renderGoal = ({ item: goal }: { item: Goal }) => {
     const selected = selectedIds.includes(goal.id)
-    return <PickerRow name={goal.title} selected={selected} disabled={disabled || (!selected && atLimit)} onToggle={() => onToggle(goal.id)} value={selected ? '✓' : `${Math.round(goal.progressPercentage)}%`} valueStyle={styles.rowValue} />
+    return <PickerRow name={goal.title} selected={selected} disabled={disabled || (!selected && atLimit)} onToggle={() => onToggle(goal.id)} value={selected ? '✓' : `${Math.round(goal.progressPercentage)}%`} valueHidden={selected} />
   }
   return <View style={styles.list}>
     {goals.length >= 8 ? <Text style={styles.count}>{t('habits.form.availableCount', { count: goals.length })}</Text> : null}
@@ -86,7 +86,6 @@ function createStyles(tokens: Tokens) {
     list: { flexShrink: 1, gap: 4 }, count: { color: tokens.fg3, fontFamily: 'GeistMono_400Regular', fontSize: 12, padding: SPACING.s8 },
     search: { marginBottom: SPACING.s8 },
     virtualList: { maxHeight: 320 },
-    rowValue: { flex: 1, color: tokens.fg2, fontFamily: 'GeistMono_400Regular', fontSize: 12 },
     empty: { alignItems: 'center', gap: 16, padding: SPACING.s32 }, emptyTitle: { color: tokens.fg1, fontFamily: 'Geist_500Medium', fontSize: 20, textAlign: 'center' },
   })
 }

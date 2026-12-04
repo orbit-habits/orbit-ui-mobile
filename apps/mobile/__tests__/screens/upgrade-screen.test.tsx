@@ -424,7 +424,7 @@ describe('UpgradeScreen', () => {
       const measured = measureProfileRow(tree.toJSON(), example.width, 1)
       for (const heading of tree.root.findAll((node) => node.type === 'Text' && node.props.accessibilityRole === 'header')) {
         const geometry = measured.texts.find((entry) => entry.label === heading.props.children)
-        if (geometry) { expect(geometry.clipped).toBe(false); expect(geometry.lines).toBe(1) }
+        expect(geometry, String(heading.props.children)).toMatchObject({ clipped: false, lines: 1 })
       }
     } finally { await TestRenderer.act(() => tree.unmount()) }
   })

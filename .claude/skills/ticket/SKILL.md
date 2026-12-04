@@ -101,13 +101,13 @@ Before you write a body, a part or a comment, run `node tools/check-owner-steps.
 
 ## Size
 
-One ticket is one repository. It ships as one or more pull requests. Each pull request is independently mergeable and holds one behaviour. Each pull request `Tracks` the ticket. The last one says `Remaining: none`.
+One ticket is one repository. It ships as one or more pull requests. Each pull request is independently mergeable and holds one behaviour. Each pull request `Tracks` the ticket. The last one says `Remaining: none`. Each pull request stays under the cap of `## Parts`. Write parts for work that does not fit in one pull request.
 
 Cross-repository work is an api ticket that blocks a ui ticket.
 
 ## Parts
 
-Write the work of a large ticket as numbered comments. The first line of each is exactly `## Part n of m: <title>`, with no ticket number before `Part`, or the driver reads no part. Each part is one behaviour. Each part is small enough for one Sonnet order under the 45 minute ceiling. That is about 300 to 1,500 changed lines. A pure deletion part can be larger.
+Write the work of a large ticket as numbered comments. The first line of each is exactly `## Part n of m: <title>`, with no ticket number before `Part`, or the driver reads no part. Each part is one behaviour. Each part is small enough for one Sonnet order under the 45 minute ceiling. That is about 200 changed lines, and never more than 400 lines or 30 files, counted by `tools/lib/diff-size.mjs` (a whole deleted file, a pure rename, a generated file and replay-proved output count 0).
 
 Each part names its files, its cascade edits and its checks. Add a `Paths:` line when the part can run beside other parts. Add `Kind: find` for a read-only find part.
 

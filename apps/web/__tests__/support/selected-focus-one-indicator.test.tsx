@@ -81,7 +81,7 @@ const selectionGroups: SelectionGroup[] = [
   { name: 'segment', markup: () => render(<SegmentedControl label="View" options={options} value="Mês" onChange={() => {}} fullWidth />).container.innerHTML, unselected: 'button[role="radio"]:not([data-selected])', selected: 'button[role="radio"][data-selected]' },
   { name: 'radio row', markup: () => render(<RadioGroup aria-label="Choice"><RadioRow label="Off" selected={false} onSelect={() => {}} /><RadioRow label="On" selected onSelect={() => {}} /></RadioGroup>).container.innerHTML, unselected: 'button[aria-checked="false"]', selected: 'button[aria-checked="true"]' },
   { name: 'scale option', markup: () => render(<QuestionControls question={scaleQuestion} answer={{ questionId: 'energy', number: 3 }} disabled={false} controller={new QuestionBlockController()} words={questionWords} />).container.innerHTML, unselected: 'button[aria-checked="false"]', selected: 'button[aria-checked="true"]', selectionRingOwner: '[data-slot="question-scale-fill"][data-selected]' },
-  { name: 'period chip', markup: () => render(<><Chip variant="period">Week</Chip><Chip variant="period" active>Month</Chip></>).container.innerHTML, unselected: 'button[aria-pressed="false"]', selected: 'button[aria-pressed="true"]' },
+  { name: 'period chip', markup: () => render(<><Chip variant="period" onClick={() => {}}>Week</Chip><Chip variant="period" active onClick={() => {}}>Month</Chip></>).container.innerHTML, unselected: 'button[aria-pressed="false"]', selected: 'button[aria-pressed="true"]' },
   { name: 'weekday picker', markup: () => render(<WeekdayPicker label="Days" days={['tue']} dayOptions={weekdayOptions} onToggleDay={() => {}} />).container.innerHTML, unselected: 'button[aria-pressed="false"]', selected: 'button[aria-pressed="true"]' },
   { name: 'month days field', markup: () => render(<HabitMonthDaysField visible monthDays={[15]} anchorDay={15} quantity={1} onToggle={() => {}} />).container.innerHTML, unselected: 'button[aria-pressed="false"]', selected: 'button[aria-pressed="true"]' },
   { name: 'emoji grid', markup: emojiGridMarkup, unselected: 'button[aria-selected="false"]', selected: 'button[aria-selected="true"]' },
@@ -289,7 +289,7 @@ describe('a selected control keeps its selection ring under keyboard focus', () 
             ? <SegmentedControl label="View" options={options} value={selected ? 'Mês' : 'Semana'} onChange={() => {}} fullWidth />
             : surface === 'radio'
               ? <RadioRow label="Radio" selected={selected} onSelect={() => {}} />
-              : <Chip active={selected} variant={surface === 'period' ? 'period' : 'default'}>Chip</Chip>
+              : <Chip active={selected} variant={surface === 'period' ? 'period' : 'default'} onClick={() => {}}>Chip</Chip>
           const page = await browser.newPage()
           try {
             await page.setContent(`<style>${stylesheet}:root { ${Object.entries(resolveWebThemeVariables('orange', theme)).map(([key, value]) => `${key}:${value};`).join('')} }</style>${render(element).container.innerHTML}`)

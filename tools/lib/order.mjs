@@ -2,6 +2,7 @@
 
 import { fileURLToPath } from "node:url"
 
+import { MAX_CHANGED_FILES, MAX_CHANGED_LINES, TARGET_CHANGED_LINES } from "./diff-size.mjs"
 import { parityExemptTerms } from "./parity-scope.mjs"
 
 export const ORDER_KINDS = Object.freeze(["build", "build part", "fix", "ci-fix", "body-fix", "merge-forward", "find", "replan"])
@@ -81,13 +82,23 @@ export const highestTotal = (comments) => Math.max(0, ...comments.map((comment) 
 
 /** The line that starts the answer of a re-plan run. The last such line is the answer. */
 const PLAN_LINE = /^Plan:\s*(fresh|split)\s*$/i
+const WAIT_ANSWER_LINE = /^(Measured|Failed):[ \t]*(\S.*)$/i
+
+/** The answer of a wait `find` run: `Measured: <value> on <where>` when the run meets the item, else `failed` with its reason. A `Measured:` line with no `on <where>` fails, as the merge bar refuses it. */
+export const parseWaitAnswer = (text) => {
+  const lines = text.split("\n").map((line) => line.trim())
+  const at = lines.findLastIndex((line) => WAIT_ANSWER_LINE.test(line))
+  if (at >= 0 && /^Measured:/i.test(lines[at])) return /\bon[ \t]+\S/.test(lines[at]) ? { outcome: "measured", line: lines[at] } : { outcome: "failed", reason: `the Measured line names no on <where>: ${lines[at]}` }
+  const reason = at >= 0 ? lines[at].replace(/^Failed:[ \t]*/i, "") : lines.filter(Boolean).join(" ")
+  return { outcome: "failed", reason }
+}
 
 /**
  * The answer of a re-plan run: `Plan: fresh` with a note, or `Plan: split` with a new part set. A part starts at a line that
  * reads as a part heading and ends before the next one. A missing or unreadable answer is `fresh` with no note.
  */
 export const parseReplanAnswer = (text) => {
-  const lines = String(text ?? "").split("\n")
+  const lines = text.split("\n")
   const at = lines.findLastIndex((line) => PLAN_LINE.test(line.trim()))
   if (at < 0) return { plan: "fresh", note: "", parts: [] }
   const rest = lines.slice(at + 1)
@@ -122,8 +133,8 @@ const trimmed = (text) => text.replace(/\s*$/, "")
 const headingOf = (comment) => firstLineOf(comment.body).replace(/^#+ +/, "")
 
 /** The full comment of the part that the order builds, and only the first line of every other part. */
-const partSection = (partComments, partNumber) => {
-  const parts = ownerParts(partComments)
+const partSection = (comments, partNumber) => {
+  const parts = ownerParts(comments)
   if (parts.length === 0) return ""
   const built = parts.filter((comment) => partOf(comment).number === partNumber)
   const others = parts.filter((comment) => partOf(comment).number !== partNumber)
@@ -135,9 +146,36 @@ const partSection = (partComments, partNumber) => {
 }
 
 /** Every part in force, in full: a re-plan run reads the whole set. */
-const wholePartSection = (partComments) => {
-  const parts = ownerParts(partComments)
+const wholePartSection = (comments) => {
+  const parts = ownerParts(comments)
   return parts.length === 0 ? "" : `\n\n## Parts\n\n${parts.map((comment) => `### ${headingOf(comment)}\n\n${trimmed(comment.body)}`).join("\n\n")}`
+}
+
+const NOTE_MARKER = /^<!-- orbit-([a-z-]+)(?: -->|:)/
+
+/**
+ * What a ticket comment is, read from its first line. `owner` and `decision` are the notes of the owner and of the owner session.
+ * `driver` is any other note that starts with `<!-- orbit-`. `other` is a comment with no marker. A part comment is `part`.
+ */
+export const noteKind = (comment) => {
+  const body = String(comment.body ?? "").trimStart()
+  if (partOf({ body }) !== null) return "part"
+  const marker = NOTE_MARKER.exec(body)?.[1] ?? (body.startsWith("<!-- orbit-") ? "driver" : null)
+  return marker === "owner" || marker === "decision" ? marker : marker === null ? "other" : "driver"
+}
+
+const NOTE_SECTIONS = Object.freeze([["owner", "Owner orders"], ["decision", "Decisions of the owner session"], ["other", "Other comments on the ticket"]])
+
+/** The note without its marker line, in full. */
+const noteText = (comment) => trimmed(String(comment.body).trimStart().replace(/^<!-- orbit-(?:owner|decision) -->\n?/, ""))
+
+/** The three note sections of an order, in this order: the owner orders, the decisions of the owner session and every other comment. A part comment and a driver note are left out. */
+export const noteSections = (comments) => {
+  const kept = comments.map((comment) => ({ comment, kind: noteKind(comment) }))
+  return NOTE_SECTIONS.map(([kind, title]) => {
+    const notes = kept.filter((entry) => entry.kind === kind && noteText(entry.comment) !== "")
+    return notes.length === 0 ? "" : `\n\n## ${title}\n\n${notes.map((entry) => noteText(entry.comment)).join("\n\n---\n\n")}`
+  }).join("")
 }
 
 /** The `findings` comments that an apply part applies, in full. */
@@ -173,21 +211,26 @@ export const PROOF_RULE = Object.freeze([
 const PROOF_STEP = `Prove the approach. ${PROOF_RULE.join(" ")} Measure on the real target, never on a proxy: a Node script, a laptop, a mock or a desktop browser decides nothing. Never defer a measurement. Fix every hit of \`## Every place\`, or write the reason for a hit that stays. Write \`Measured: <value> on <where>\` in the body of the last pull request when the \`Measure:\` line of the ticket is not \`none\`.`
 
 /** The part of the order that belongs to one kind: what to do first and what to fix. */
-const kindSection = ({ kind, pull, review, failure, partNumber, partTotal, replan }) => {
+const kindSection = ({ kind, pull, review, failure, partNumber, partTotal, replan, wait }) => {
   switch (kind) {
     case "build":
-      return `Build the ticket. Rebase on \`origin/main\` before the first push.\n\n${PROOF_STEP}`
+      return `Build the ticket. Rebase on \`origin/main\` before the first commit.\n\n${PROOF_STEP}`
     case "build part":
-      return `Build Part ${partNumber} of this ticket and no other part. Rebase on \`origin/main\` before the first push. End the pull request title with "(Part ${partNumber} of ${partTotal})".\n\n${PROOF_STEP}`
+      return `Build Part ${partNumber} of this ticket and no other part. Rebase on \`origin/main\` before the first commit. End the pull request title with "(Part ${partNumber} of ${partTotal})".\n\n${PROOF_STEP}`
     case "fix":
-      return `The pull request ${pull.number} has the head \`${pull.headSha}\`. Its latest review blocks the merge with the classes below. Each finding names one instance of a class. The class can have more instances.\n\n${instanceList(review)}\n\n${CLASS_RULE} Fix every class in one commit. Change no line that the classes do not need. Run the focused tests, the type check and the lint. Do not merge \`origin/main\`. Push once.`
+      return `The pull request ${pull.number} has the head \`${pull.headSha}\`. Its latest review blocks the merge with the classes below. Each finding names one instance of a class. The class can have more instances.\n\n${instanceList(review)}\n\n${CLASS_RULE} Fix every class in one commit. Change no line that the classes do not need. Run the focused tests, the type check and the lint. Do not merge \`origin/main\`. Commit the fix and push nothing: the driver pushes it.`
     case "ci-fix":
-      return `The pull request ${pull.number} has the head \`${pull.headSha}\`. These checks failed.\n\n${failure.baseMerge ? baseMergeSection(failure.baseMerge) : ""}${failure.checks.map((check) => checkSection(check)).join("\n\n")}\n\n${CLASS_RULE} Do not merge \`origin/main\`. Push once.`
+      return `The pull request ${pull.number} has the head \`${pull.headSha}\`. These checks failed.\n\n${failure.baseMerge ? baseMergeSection(failure.baseMerge) : ""}${failure.checks.map((check) => checkSection(check)).join("\n\n")}\n\n${CLASS_RULE} Do not merge \`origin/main\`. Commit the fix and push nothing: the driver pushes it.`
     case "body-fix":
       return `The pull request ${pull.number} has the head \`${pull.headSha}\`. Its body holds a closing line for the ticket, so the merge bar refuses it. Only the driver closes a ticket.\n\n${failure.lines.map((line) => `- \`${line}\``).join("\n")}\n\nRead the body with \`gh pr view ${pull.number} --json body\`. Write the body again with \`gh pr edit --body-file\`. Keep every other line and the \`Tracks\` line. Change each line above so that no close, fix or resolve word stands before the ticket reference: write the reference after a word such as \`for\` or in the \`Tracks\` line. Read the body again and check that no closing line is left. This order needs no commit and no push.`
     case "merge-forward":
-      return `The pull request ${pull.number} has the head \`${pull.headSha}\`. It conflicts with \`origin/main\`${failure?.conflicts?.length > 0 ? ` in: ${failure.conflicts.join(", ")}` : ""}. Merge \`origin/main\` into the branch and resolve the conflicts. Run the focused checks. Push once.`
+      return `The pull request ${pull.number} has the head \`${pull.headSha}\`. It conflicts with \`origin/main\`${failure?.conflicts?.length > 0 ? ` in: ${failure.conflicts.join(", ")}` : ""}. Merge \`origin/main\` into the branch and resolve the conflicts. Run the focused checks. Commit the merge and push nothing: the driver pushes it.`
     case "find":
+      if (wait) {
+        const single = wait.runs.length === 1
+        const runs = wait.runs.map((entry) => `- \`${entry.repoSlug}\` workflow \`${entry.workflow}\` run \`${entry.runId}\` (conclusion \`${entry.conclusion}\`, commit \`${entry.headSha}\`): ${entry.read}`).join("\n")
+        return `The workflow ${single ? "run" : "runs"} that the \`Remaining:\` line waited on completed:\n\n${runs}\n\nRead ${single ? "the run" : "each run"} with \`gh run view <run-id> --repo <repo> --log\`. Commit nothing, push nothing and open no pull request. End your final message with one verdict line and nothing after it:\n\n- \`Measured: <value> on <where>\` on its own line when the ${single ? "run meets" : "runs meet"} every item above.\n- \`Failed: <what failed in the run>\` on its own line when a run failed or did not meet an item above.`
+      }
       return `Read only the slice that the part names. Your final message is the area list, then the findings table with one row per finding as \`path:line | class | fix\`, and nothing after the table. Commit nothing, push nothing and open no pull request.`
     case "replan": {
       const listed = (numbers) => (numbers.length === 0 ? "none" : numbers.join(", "))
@@ -195,9 +238,9 @@ const kindSection = ({ kind, pull, review, failure, partNumber, partTotal, repla
       const open = listed(replan.openParts ?? [])
       const source = replan.stuckPull ? `the branch \`${replan.stuckBranch}\` (\`pull/${replan.stuckPull}/head\`)` : `the branch \`${replan.stuckBranch}\``
       const cause = replan.cause ?? (replan.overCap?.length > 0
-        ? `The pull request${replan.stuckPull ? ` #${replan.stuckPull}` : ""} on ${source} is over the size cap (${replan.overCap.join(", ")}). Split its work into parts under the cap unless the whole ticket fits in one pull request at or under 400 changed lines and 30 files.`
+        ? `The pull request${replan.stuckPull ? ` #${replan.stuckPull}` : ""} on ${source} is over the size cap (${replan.overCap.join(", ")}). Split its work into parts under the cap unless the whole ticket fits in one pull request at or under ${MAX_CHANGED_LINES} changed lines and ${MAX_CHANGED_FILES} files.`
         : `The plan on the branch \`${replan.stuckBranch}\` used its launches and still fails.`)
-      return `${cause} The earlier launches are below. Merged parts: ${merged}. Total of the part set in force: ${replan.currentTotal}. Highest total of any part set on the ticket: ${replan.highestTotal}. Open parts: ${open}.\n\nRead only. Commit nothing, push nothing and open no pull request. Choose how the work goes on. End your final message with exactly one answer and nothing after it.\n\n- \`Plan: fresh\` on its own line, then a short note for the next worker. The same scope goes on a new branch from \`origin/main\`.\n- \`Plan: split\` on its own line, then the full new part set. Each part starts with \`## Part n of m: <title>\`. Number the parts 1 to m, and make m higher than ${replan.highestTotal}. Write the merged parts and the open parts with their number and title, and add the new, smaller parts after them. Keep each part at or under 400 changed lines and 30 files, about 200, with one behaviour each. Write a \`Paths:\` line on every part that can run beside another, and name ${source} as the source. Under the heading of a part whose work merged on a branch with no part number, write the line \`Merged in #<pull request number>\`. Each part ships one pull request. Write a step of the owner or of his own Claude session as an \`owner:\` or \`owner-work:\` item on the Remaining line of the last part, never as a part.`
+      return `${cause} The earlier launches are below. Merged parts: ${merged}. Total of the part set in force: ${replan.currentTotal}. Highest total of any part set on the ticket: ${replan.highestTotal}. Open parts: ${open}.\n\nRead only. Commit nothing, push nothing and open no pull request. Choose how the work goes on. End your final message with exactly one answer and nothing after it.\n\n- \`Plan: fresh\` on its own line, then a short note for the next worker. The same scope goes on a new branch from \`origin/main\`.\n- \`Plan: split\` on its own line, then the full new part set. Each part starts with \`## Part n of m: <title>\`. Number the parts 1 to m, and make m higher than ${replan.highestTotal}. Write the merged parts and the open parts with their number and title, and add the new, smaller parts after them. Each new part is about ${TARGET_CHANGED_LINES} changed lines and never more than ${MAX_CHANGED_LINES} lines or ${MAX_CHANGED_FILES} files, counted by \`tools/lib/diff-size.mjs\`, with one behaviour each. Write a \`Paths:\` line on every part that can run beside another, and name ${source} as the source. Under the heading of a part whose work merged on a branch with no part number, write the line \`Merged in #<pull request number>\`. Each part ships one pull request. Write a step of the owner or of his own Claude session as an \`owner:\` or \`owner-work:\` item on the Remaining line of the last part, never as a part.`
     }
     default:
       throw new Error(`unknown order kind: ${kind}`)
@@ -266,10 +309,13 @@ const classStepSection = (number, repoKey, problems) => {
 }
 
 /**
- * The end rule of every order that pushes, a first order and a resumed one. A session that resumes may hold a first order from before
- * a change of this rule, so a resumed order repeats it. `worker-gh-hook.mjs` enforces the last sentence.
+ * The end rule of every order that commits, a first order and a resumed one. A session that resumes may hold a first order from before
+ * a change of this rule, so a resumed order repeats it. `worker-gh-hook.mjs` denies a push and a wait on CI.
  */
-export const END_RULE = "After your last push, read the `PR Metadata` check once with `gh pr checks`, when it has a result. When it fails on the body or a label, fix it yourself in this run. A label change starts no `PR Metadata` run. Change the label first. Then change the body text with `gh pr edit --body-file` (an `edited` event) or push, and read the check again. Never end with `NEEDS_DECISION` for a pull request body or label. Then end your run. Never wait for, poll or watch any other check, and never run a local test suite again after your last push: the driver watches CI and sends a `ci-fix` order on a red check. After your first push, a hook refuses a local test, a build and a wait loop."
+export const END_RULE = "Commit your work and end your run. The driver pushes the commits, opens the pull request and watches CI, and it sends a `ci-fix` order on a red check. A label change starts no `PR Metadata` run: change the label first, then change the body with `gh pr edit --body-file`. Never run `git push` or `gh pr create`. Never wait for, poll or watch a check, and never run a local test suite again after your last commit. Never end with `NEEDS_DECISION` for a pull request body or label."
+
+/** What a part order adds to the size rule. `partRest` of `tools/drive.mjs` reads the line, so the driver builds the rest. */
+const PART_REST_RULE = 'If you stop at the size cap, end the pull request text with the line "Part remaining: <what is left of this part>". Write that line only when work of this part is left.'
 
 /** The delivery rules. A find order has no delivery, so it does not get them. */
 const deliverySection = ({ ticket, kind, classStep }) => {
@@ -278,32 +324,29 @@ const deliverySection = ({ ticket, kind, classStep }) => {
   const pullRequest = kind === "body-fix"
     ? "Change only the body of the open pull request. Push no commit and open no other pull request."
     : pushes
-    ? "Push to the branch of the open pull request. Open no other pull request."
-    : `Open one non-draft pull request with \`gh pr create\`. The body holds \`Tracks ${repository}#${ticket.number}\` \`## Assumptions\`, \`## Manual steps\`, \`## Test evidence\` and a \`Remaining:\` line. The line says \`Remaining: none\`, or lists the parts that stay open, separated by semicolons. Start an item with \`owner:\` only for a step that needs the owner's hands, as section 6 of \`.claude/skills/questions/SKILL.md\` lists them. Start an item with \`owner-work:\` for a step that the owner's own Claude session runs, such as an emulator check. Start an item that waits on another ticket or on a release with \`blocked by #<ticket>\`. Write a technical step that stays open as a plain item.`
+    ? "Commit the fix on the branch of the open pull request. Push nothing and open no pull request: the driver pushes the commits."
+    : `Push nothing and open no pull request: the driver pushes the branch and opens a non-draft pull request. Write the pull request text to \`orbit-pull.md\` in your git directory (\`git rev-parse --absolute-git-dir\`). The first line is the title. An optional line \`Labels: <label>, <label>\` may follow it. The rest is the body. The body holds \`Tracks ${repository}#${ticket.number}\` \`## Assumptions\`, \`## Manual steps\`, \`## Test evidence\` and a \`Remaining:\` line. The line says \`Remaining: none\`, or lists the parts that stay open, separated by semicolons. Start an item with \`owner:\` only for a step that needs the owner's hands, as section 6 of \`.claude/skills/questions/SKILL.md\` lists them. Start an item with \`owner-work:\` for a step that the owner's own Claude session runs, such as an emulator check. Start an item that waits on another ticket with \`blocked by #<n>\`. Start an item that waits on a release or a scheduled run with \`wait: <repo> <workflow>: <what to read>\`. Write a technical step that stays open as a plain item.`
   const parity = `The \`## Parity\` line of a \`parity:exempt\` pull request names one of these terms: ${parityExemptTerms.join(", ")}.`
-  const pushRule = pushes ? "" : " Commit and push after each finished step, and open the pull request after the first push."
-  const writes = `Write to GitHub only with ${pushes ? "`git push`" : "`git push`, `gh pr create`"} and, on the pull request of your own branch, \`gh pr edit\` (only \`--body-file\`, \`--add-label\`, \`--remove-label\`) and \`gh pr comment\` (only \`--body\`, \`--body-file\`). Start the Bash call with that command, from your working tree, with no \`-R\`.${classStep ? CLASS_STEP_WRITE : ""}`
-  return `**Delivery.** Commit after each coherent piece.${pushRule} ${pullRequest} ${parity} The title and body pass the dash ban: write no em dash and no en dash. Add no attribution line (\`Co-Authored-By\`, \`Generated with\`) to a commit or a pull request body. Delete tracked files with \`git rm\` and other files with Node \`rmSync\`, never \`rm\`. Stage named paths only. Never merge and never force-push. ${writes}\n\n**Size.** ${SIZE_LINE}\n\n**PR Metadata.** ${END_RULE}`
+  const writes = `Write to GitHub only on the pull request of your own branch, with \`gh pr edit\` (only \`--body-file\`, \`--add-label\`, \`--remove-label\`) and \`gh pr comment\` (only \`--body\`, \`--body-file\`). Start the Bash call with that command, from your working tree, with no \`-R\`.${classStep ? CLASS_STEP_WRITE : ""}`
+  return `**Delivery.** Commit after each coherent piece. ${pullRequest} ${parity} The title and body pass the dash ban: write no em dash and no en dash. Add no attribution line (\`Co-Authored-By\`, \`Generated with\`) to a commit or a pull request body. Delete tracked files with \`git rm\` and other files with Node \`rmSync\`, never \`rm\`. Stage named paths only. Never merge and never force-push. ${writes}\n\n**Size.** ${SIZE_LINE}${kind === "build part" ? ` ${PART_REST_RULE}` : ""}\n\n**End.** ${END_RULE}`
 }
 
-/** The words of the brief that name a tool of one runner. Codex and Antigravity load no `.claude` skill and have no Grep tool. */
-const OTHER_RUNNER_WORDS = Object.freeze({
-  copy: "Write copy with the rules in `~/.claude/skills/humanizer/SKILL.md`. Read that file first.",
-  search: "Search with `rg`.",
-  approval: "",
-})
+/** The words of the brief that name a tool of one runner. Antigravity loads no `.claude` skill and has no Grep tool. */
 const RUNNER_WORDS = Object.freeze({
   claude: Object.freeze({
     copy: "Write copy with `/humanizer`. Then approve it with `/second-opinion`, run with the same `--settings` and environment as this session, inside your own turn.",
     search: "Search with the Grep tool.",
     approval: " Run no command that Claude Code holds for an approval.",
   }),
-  codex: OTHER_RUNNER_WORDS,
-  gemini: OTHER_RUNNER_WORDS,
+  gemini: Object.freeze({
+    copy: "Write copy with the rules in `~/.claude/skills/humanizer/SKILL.md`. Read that file first.",
+    search: "Search with `rg`.",
+    approval: "",
+  }),
 })
 
 /** The generic brief. It names no ticket, feature or screen: the ticket is the order, in the owner's words. */
-export const renderBrief = ({ kind, place, ticket, runner = "claude", classStep = false }) => {
+export const renderBrief = ({ kind, place, ticket, runner = "claude", classStep = false, wait = false }) => {
   if (!ORDER_KINDS.includes(kind)) throw new Error(`unknown order kind: ${kind}`)
   if (!Object.hasOwn(RUNNER_WORDS, runner)) throw new Error(`unknown runner: ${runner}`)
   const words = RUNNER_WORDS[runner]
@@ -329,7 +372,7 @@ ${reads ? `**Delivery.** This is a read-only order. Change no file, make no comm
 
 **Commands.** Keep each shell command plain. Never put \`$(\`, a backtick, \`eval\` or a variable in a path or a redirect. ${words.search} Write a longer check as a \`.mjs\` file in the system temporary directory and run it with \`node\`.${words.approval}
 
-**Report.** ${kind === "replan" ? "Your final message is the answer of \"This order\", with nothing after it." : reads ? "Your final message is the area list and the findings table of \"This order\", with nothing after the table." : "Your final message is at most 12 lines: the verdict, the commit SHAs, each test command with its pass count, and the pull request URL."}
+**Report.** ${kind === "replan" || wait ? "Your final message is the answer of \"This order\", with nothing after it." : reads ? "Your final message is the area list and the findings table of \"This order\", with nothing after the table." : `Your final message is at most 12 lines: the verdict, the commit SHAs, each test command with its pass count${pushes ? "" : ", and the path of \`orbit-pull.md\`"}.`}
 `
   if (Buffer.byteLength(brief) > BRIEF_LIMIT_BYTES) throw new Error(`the brief is ${Buffer.byteLength(brief)} bytes, over the ${BRIEF_LIMIT_BYTES} byte limit`)
   return brief
@@ -343,32 +386,33 @@ const assertFixInputs = ({ kind, pull, review, failure }) => {
 
 /**
  * The order text for a worker that resumes its own session. The session already holds the ticket, the parts and the brief,
- * so the text holds only the new findings. The first order and its brief still hold. One delivery rule changes: the worker pushes
- * to the branch of the open pull request and opens no other pull request. Every other rule of the brief holds.
+ * so the text holds only the new findings. The first order and its brief still hold. One delivery rule changes: the worker commits
+ * to the branch of the open pull request, and the driver pushes. Every other rule of the brief holds.
  */
 export const renderResumeOrder = ({ kind, pull, review = null, failure = null }) => {
   if (kind !== "fix" && kind !== "ci-fix" && kind !== "body-fix" && kind !== "merge-forward") throw new Error(`a ${kind} order does not resume a session`)
   assertFixInputs({ kind, pull, review, failure })
-  const delivery = kind === "body-fix" ? "One delivery rule changes: change only the body of the open pull request, push no commit and open no other pull request. Write the choice and its evidence in the final message." : "One delivery rule changes: push to the branch of the open pull request and open no other pull request. Write the choice and its evidence in the commit message."
-  return `## This order (${kind}, resumed)\n\n${kindSection({ kind, pull, review, failure })}\n\nYour first order and its brief still hold. ${delivery}\n\n**PR Metadata.** ${END_RULE}\n`
+  const delivery = kind === "body-fix" ? "One delivery rule changes: change only the body of the open pull request, push no commit and open no other pull request. Write the choice and its evidence in the final message." : "One delivery rule changes: commit the fix on the branch of the open pull request, push nothing and open no pull request. Write the choice and its evidence in the commit message."
+  return `## This order (${kind}, resumed)\n\n${kindSection({ kind, pull, review, failure })}\n\nYour first order and its brief still hold. ${delivery}\n\n**End.** ${END_RULE}\n`
 }
 
 /**
  * The order text for one worker. It holds the ticket body, the owner's part comments (the full comment of the
- * part it builds and the first line of each other part), the `findings` comments of an apply part, the work of its kind, and the brief.
- * Another comment of the driver never reaches the worker, so a later part does not read an earlier launch again.
+ * part it builds and the first line of each other part), the note sections of `noteSections`, the `findings` comments of an apply part, the work of its kind, and the brief.
+ * `comments` is every comment of the ticket. A note of the driver never reaches the worker, so a later part does not read an earlier launch again.
  * `classStep` lists the problems that the ticket check refused and a build clears. A non-empty list puts the first step that writes the missing lines first in the section "This order".
  */
-export const renderOrder = ({ kind, ticket, partComments = [], findings = [], pull = null, review = null, failure = null, history = [], place, partNumber = null, replan = null, runner = "claude", classStep = false }) => {
+export const renderOrder = ({ kind, ticket, comments = [], findings = [], pull = null, review = null, failure = null, history = [], place, partNumber = null, replan = null, wait = null, runner = "claude", classStep = false }) => {
   if (!ORDER_KINDS.includes(kind)) throw new Error(`unknown order kind: ${kind}`)
   if (kind === "replan" && !(typeof replan?.stuckBranch === "string" && Array.isArray(replan.mergedParts) && Number.isInteger(replan.currentTotal) && Number.isInteger(replan.highestTotal))) throw new Error("a replan order needs its stuck branch, its merged parts and its part totals")
-  if ((kind === "build part" || kind === "find") && !Number.isInteger(partNumber)) throw new Error(`a ${kind} order needs the number of its part`)
+  const usesPart = kind === "build part" || (kind === "find" && wait === null)
+  if (usesPart && !Number.isInteger(partNumber)) throw new Error(`a ${kind} order needs the number of its part`)
   assertFixInputs({ kind, pull, review, failure })
-  if ((kind === "build part" || kind === "find") && !ownerParts(partComments).some((comment) => partOf(comment).number === partNumber)) {
+  if (usesPart && !ownerParts(comments).some((comment) => partOf(comment).number === partNumber)) {
     throw new Error(`the ticket has no comment for part ${partNumber}`)
   }
-  const parts = kind === "build" ? "" : kind === "replan" ? wholePartSection(partComments) : partSection(partComments, partNumber)
+  const parts = kind === "build" || (kind === "find" && wait !== null) ? "" : kind === "replan" ? wholePartSection(comments) : partSection(comments, partNumber)
   const steps = Array.isArray(classStep) ? classStep : []
-  const partTotal = kind === "build part" ? partOf(ownerParts(partComments).findLast((comment) => partOf(comment).number === partNumber)).total : null
-  return `# ${ticket.title}\n\n${trimmed(ticket.body)}${parts}${findingsSection(findings)}\n\n---\n\n## This order (${kind})\n\n${steps.length > 0 ? classStepSection(ticket.number, place.repoKey, steps) : ""}${kindSection({ kind, pull, review, failure, partNumber, partTotal, replan })}${earlierLaunchesSection(history)}\n\n${renderBrief({ kind, place, ticket, runner, classStep: steps.length > 0 })}`
+  const partTotal = kind === "build part" ? partOf(ownerParts(comments).findLast((comment) => partOf(comment).number === partNumber)).total : null
+  return `# ${ticket.title}\n\n${trimmed(ticket.body)}${parts}${noteSections(comments)}${findingsSection(findings)}\n\n---\n\n## This order (${kind})\n\n${steps.length > 0 ? classStepSection(ticket.number, place.repoKey, steps) : ""}${kindSection({ kind, pull, review, failure, partNumber, partTotal, replan, wait })}${earlierLaunchesSection(history)}\n\n${renderBrief({ kind, place, ticket, runner, classStep: steps.length > 0, wait: wait !== null })}`
 }

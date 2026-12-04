@@ -1,9 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process"
-import { mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { mapLine, mapLines, parseDiff, toRanges } from "../lib/deleted-test-guard/diff.mjs"
-import { findLostTests, isTestFile, workspaceOf } from "../lib/deleted-test-guard/lost-tests.mjs"
-import { T, root, same, toolPath } from "./_harness.mjs"
+import { CHANGED, checkCoverage } from "../lib/deleted-test-guard/coverage.mjs"
+import { coveredLines, mutationScope, parseLcov } from "../lib/deleted-test-guard/lcov.mjs"
+import { findLostTests, isTestFile, planLostTests, workspaceOf } from "../lib/deleted-test-guard/lost-tests.mjs"
+import { globOf, isMutable, mutateEntries, readMutants, runStryker, strykerConfig } from "../lib/deleted-test-guard/stryker.mjs"
+import { projectsOf, writeGeneratedConfig } from "../lib/deleted-test-guard/vitest.mjs"
+import { REPO_ROOT, T, root, same, toolPath } from "./_harness.mjs"
 
 const git = (cwd, ...args) =>
   execFileSync("git", ["-c", "user.email=gate@orbit.test", "-c", "user.name=Orbit Gate", "-c", "core.quotepath=false", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
@@ -20,9 +24,51 @@ const BASE_FILES = {
   "apps/web/public/old.png": Buffer.from([0, 9, 8, 7]),
 }
 
-const stageRepository = () => {
-  const repository = join(root, "deleted-test-guard-repo")
-  for (const [path, body] of Object.entries(BASE_FILES)) { mkdirSync(dirname(join(repository, path)), { recursive: true }); writeFileSync(join(repository, path), body) }
+/** A web workspace with two Vitest projects and a shared folder. */
+const GUARD_FILES = {
+  ".gitignore": "node_modules\n.stryker-guard*\n",
+  "packages/shared/src/clamp.ts": "export const clamp = (value: number, high: number) => {\n  if (value > high) return high\n  return value\n}\n",
+  "apps/web/lib/sub.ts": "export function sub(a: number, b: number) {\n  return a - b\n}\n",
+  "apps/web/lib/limit.ts": "import { clamp } from '../../../packages/shared/src/clamp'\n\nexport function limit(value: number) {\n  return clamp(value, 10)\n}\n",
+  "apps/web/__tests__/sub.test.ts": "import { sub } from '../lib/sub'\n\nit('subtracts', () => {\n  expect(sub(5, 2)).toBe(3)\n})\n",
+  "apps/web/__tests__/limit.test.ts": "import { limit } from '../lib/limit'\nimport { four } from '../../../packages/shared/src/__tests__/four'\n\nit('limits', () => {\n  expect(limit(20)).toBe(10)\n  expect(limit(four)).toBe(4)\n})\n",
+  "packages/shared/src/__tests__/four.ts": "export const four = 4\n",
+  "packages/shared/src/test-support/make.ts": "export function makeFive() {\n  return 5\n}\n\nexport function makeSix() {\n  return 6\n}\n",
+  "packages/shared/src/labels.json": "{ \"at\": \"@\" }\n",
+  "apps/web/app/(auth)/login/helpers.ts": "import labels from '../../../../../packages/shared/src/labels.json'\n\nexport function isEmail(value: string) {\n  return value.includes(labels.at)\n}\n",
+  "apps/web/__tests__/helpers.test.ts": "import { isEmail } from '../app/(auth)/login/helpers'\n\nit('checks an email', () => {\n  expect(isEmail('a@b')).toBe(true)\n  expect(isEmail('ab')).toBe(false)\n})\n",
+  "apps/web/lib/half.ts": "export function half(value: number) {\n  return value / 2\n}\n",
+  "apps/web/__tests__/half.test.ts": "import { half } from '../lib/half'\nimport { makeFive } from '../../../packages/shared/src/test-support/make'\n\nit('halves', () => {\n  expect(half(makeFive())).toBe(2.5)\n})\n",
+  "apps/web/__tests__/keep.test.ts": "import { makeSix } from '../../../packages/shared/src/test-support/make'\n\nit('keeps', () => {\n  expect(makeSix()).toBe(6)\n})\n",
+  "packages/shared/src/__tests__/solo.test.ts": "it('solo', () => { expect(1).toBe(1) })\n",
+  "apps/web/scripts/stray.test.ts": "it('stray', () => { expect(1).toBe(1) })\n",
+  "apps/web/__tests__/broken.test.ts": "it('fails', () => { expect(1).toBe(2) })\n",
+  "apps/web/lib/boot.ts": "Object.assign(globalThis, { booted: true })\n",
+  "apps/web/__tests__/other.test.ts": "it('runs', () => {\n  expect(1).toBe(1)\n})\n",
+  "apps/web/__tests__/setup.ts": "import '../lib/boot'\n",
+  "apps/web/__tests__/support/extra-setup.ts": "Object.assign(globalThis, { extra: true })\n",
+  "apps/web/__tests__/support/global-setup.ts": "export default () => {}\n",
+  "apps/web/vitest.config.ts": `import { defineConfig } from 'vitest/config'
+
+export default defineConfig({
+  test: {
+    environment: 'node',
+    globals: true,
+    setupFiles: ['./__tests__/setup.ts'],
+    projects: [
+      { extends: true, test: { name: 'unit', include: ['__tests__/**/*.test.ts'], exclude: ['__tests__/layout.test.ts'] } },
+      { extends: true, test: { name: 'layout', setupFiles: ['./__tests__/support/extra-setup.ts'], globalSetup: ['./__tests__/support/global-setup.ts'], include: ['__tests__/layout.test.ts'] } },
+    ],
+    coverage: { provider: 'v8', include: ['lib/**/*.ts', 'app/**/*.ts'] },
+  },
+})
+`,
+}
+
+const stageRepository = (name = "deleted-test-guard-repo", files = BASE_FILES) => {
+  const repository = join(root, name)
+  if (files === GUARD_FILES) { mkdirSync(repository, { recursive: true }); symlinkSync(join(REPO_ROOT, "node_modules"), join(repository, "node_modules")) }
+  for (const [path, body] of Object.entries(files)) { mkdirSync(dirname(join(repository, path)), { recursive: true }); writeFileSync(join(repository, path), body) }
   git(repository, "init", "-q", "--initial-branch=main")
   git(repository, "add", "-A")
   git(repository, "commit", "-q", "-m", "base")
@@ -31,7 +77,7 @@ const stageRepository = () => {
 
 const branch = (repository, name, changes) => {
   git(repository, "checkout", "-q", "-f", "main")
-  git(repository, "clean", "-fdq")
+  git(repository, "clean", "-fdq", "-e", "node_modules")
   git(repository, "checkout", "-q", "-b", name)
   for (const [path, body] of Object.entries(changes)) {
     const full = join(repository, path)
@@ -54,6 +100,17 @@ const pureCases = () => {
   same("mapLine handles unchanged, changed and shifted lines", [mapLine(hunks, 2), mapLine(hunks, 3), mapLine(hunks, 4), mapLine(hunks, 5), mapLine(hunks, 12)], [2, null, null, 4, 13])
   same("mapLines joins consecutive runs and reports changed lines", mapLines(hunks, [1, 2, 3, 5, 6, 12]), { ranges: [{ start: 1, end: 2 }, { start: 4, end: 5 }, { start: 13, end: 13 }], changed: [3] })
   same("toRanges joins and sorts consecutive numbers", toRanges([5, 1, 2, 3, 9, 3]), [{ start: 1, end: 3 }, { start: 5, end: 5 }, { start: 9, end: 9 }])
+  same("mutationScope adds the lines with no code after a covered line", mutationScope(new Map([[1, 1], [2, 1], [5, 0], [6, 1]]), 8), [1, 2, 3, 4, 6, 7, 8])
+  same("globOf turns each glob character of a route folder into a class", globOf("apps/web/app/(auth)/[id]/+x@2.ts"), "apps/web/app/[(]auth[)]/[[]id[]]/[+]x[@]2.ts")
+  T("isMutable keeps the files that the instrumenter parses and drops a JSON module", ["a.ts", "a.tsx", "a.mjs", "a.cjs"].every(isMutable) && !isMutable("en.json") && !isMutable("a.css"))
+  same("mutateEntries writes one line range for each range", mutateEntries(new Map([["a/(b).ts", [{ start: 1, end: 3 }, { start: 7, end: 7 }]]])), ["a/[(]b[)].ts:1-3", "a/[(]b[)].ts:7-7"])
+  const report = { files: { "a.ts": { mutants: [{ id: "1", status: "Killed", killedBy: ["t1"], location: { start: { line: 1 }, end: { line: 1 } } }] } }, testFiles: { "a.test.ts": { tests: [{ id: "t1" }] } } }
+  const throws = (value) => { try { readMutants(value); return false } catch { return true } }
+  same("readMutants reads the mutants and the test file of each test id", [readMutants(report).mutants.map((m) => [m.file, m.id]), [...readMutants(report).owners]], [[["a.ts", "1"]], [["t1", "a.test.ts"]]])
+  T("readMutants throws on a report with no files, no mutants or no tests, never reads it as no mutant", throws({}) && throws({ files: { "a.ts": {} } }) && throws({ files: {}, testFiles: { "a.test.ts": {} } }))
+  const config = (project) => strykerConfig({ checkout: "/c", workspace: "apps/web", project, vitestConfig: "/c/apps/web/g.ts", mutate: new Map(), incrementalFile: "/w/i.json", reportFile: "/w/r.json" })
+  T("a chromium run has concurrency 1 and a jsdom run keeps the default", config("chromium").concurrency === 1 && !("concurrency" in config("jsdom")))
+  same("every run is in place with the forks pool, the generated config and the workspace folder", [config("jsdom").inPlace, config("chromium").inPlace, config("jsdom").vitest, config("jsdom").incremental, config("jsdom").incrementalFile], [true, true, { configFile: "/c/apps/web/g.ts", dir: "/c/apps/web", pool: "forks" }, true, "/w/i.json"])
   T("isTestFile matches only web, mobile and shared test files", isTestFile("apps/web/__tests__/a/b.test.tsx") && isTestFile("apps/web/e2e/layout/x.spec.ts") && isTestFile("apps/mobile/__tests__/a.test.ts") && isTestFile("packages/shared/src/__tests__/x.test.ts") && !isTestFile("apps/web/lib/a.ts") && !isTestFile("apps/desktop/__tests__/config.test.ts") && !isTestFile("tools/__tests__/ci-minutes.test.mjs") && !isTestFile(".github/scripts/check-pr-metadata.test.mjs"))
   same("workspaceOf names web and mobile and returns null for shared", [workspaceOf("apps/web/__tests__/a.test.ts"), workspaceOf("apps/mobile/__tests__/a.test.ts"), workspaceOf("packages/shared/src/__tests__/a.test.ts")], ["apps/web", "apps/mobile", null])
 }
@@ -81,7 +138,8 @@ const repoCases = (repository) => {
   })
   const planFalse = cli("--plan", "--repo", repository, "--base", "main", "--head", "HEAD")
   T("--plan prints false when test files only gain lines, reorder lines or lose comments and source files change", planFalse.status === 0 && planFalse.stdout.trim() === "deleted-test-guard=false", planFalse.stdout)
-  same("JSON mode prints an empty list when no guarded test file loses lines", JSON.parse(cli("--repo", repository, "--base", "main").stdout), [])
+  const empty = cli("--repo", repository, "--base", "main")
+  same("JSON mode prints no lost and no review lines when no guarded test file loses lines", [empty.status, JSON.parse(empty.stdout)], [0, { lost: [], review: [], killed: [] }])
 
   branch(repository, "lost-tests", {
     "apps/web/__tests__/sub.test.ts": null, "apps/mobile/__tests__/math.test.tsx": BASE_FILES["apps/mobile/__tests__/math.test.tsx"].replace("  it('doubles', () => { expect(add(2, 2)).toBe(4) })\n", ""),
@@ -90,11 +148,79 @@ const repoCases = (repository) => {
   })
   const planTrue = cli("--plan", "--repo", repository, "--base", "main")
   T("--plan prints true when a test file loses lines", planTrue.status === 0 && planTrue.stdout.trim() === "deleted-test-guard=true", planTrue.stdout)
-  const listed = JSON.parse(cli("--repo", repository, "--base", "main").stdout)
+  const listed = planLostTests(repository, "main")
   same("deleted and narrowed test files are listed while gaining tests and source files are not", listed.map((i) => [i.file, i.deleted, i.workspace, i.lostLines.length]), [
     ["apps/mobile/__tests__/math.test.tsx", false, "apps/mobile", 1], ["apps/web/__tests__/sub.test.ts", true, "apps/web", 2], ["packages/shared/src/__tests__/clamp.test.ts", false, null, 1],
   ])
   same("findLostTests returns nothing on an empty diff", findLostTests(""), [])
 }
 
-export const cases = () => { pureCases(); repoCases(stageRepository()) }
+const coverageCases = async (repository) => {
+  const check = () => checkCoverage({ repo: repository, base: "main" })
+  const subTest = "it('subtracts', () => {\n  expect(sub(5, 2)).toBe(3)\n})\n"
+  const originals = await projectsOf({ checkout: repository, workspace: "apps/web", config: "apps/web/vitest.config.ts", timeoutMs: 60_000 })
+  writeGeneratedConfig({ checkout: repository, workspace: "apps/web", project: "layout", include: ["__tests__/other.test.ts"], coverageDirectory: join(root, "guard-coverage") })
+  const generated = await projectsOf({ checkout: repository, workspace: "apps/web", config: "apps/web/.stryker-guard.vitest.config.ts", timeoutMs: 60_000 })
+  const layout = originals.find((project) => project.name === "layout")
+  same("the generated config holds one project with its own setupFiles and globalSetup and only a new include", generated.map((project) => [project.name, project.setupFiles, project.globalSetup, project.include]), [["layout", layout.setupFiles, layout.globalSetup, ["__tests__/other.test.ts"]]])
+  T("the generated config loads no setup file twice", new Set(generated[0].setupFiles).size === generated[0].setupFiles.length, JSON.stringify(generated[0].setupFiles))
+  writeGeneratedConfig({ checkout: repository, workspace: "apps/web", project: "nope", include: [], coverageDirectory: join(root, "guard-coverage") })
+  T("the generated config refuses a project that the workspace lacks", await projectsOf({ checkout: repository, workspace: "apps/web", config: "apps/web/.stryker-guard.vitest.config.ts", timeoutMs: 60_000 }).then(() => false, (error) => error.message.includes("has no project named nope")))
+  same("a function that ran covers its signature line", coveredLines(parseLcov("SF:a.ts\nFN:1,f\nFNDA:2,f\nDA:2,1\nDA:3,0\nend_of_record\n", "/r").get("/r/a.ts")), [1, 2])
+
+  branch(repository, "guard-moved", { "apps/web/__tests__/sub.test.ts": null, "apps/web/__tests__/other.test.ts": `import { sub } from '../lib/sub'\n\n${GUARD_FILES["apps/web/__tests__/other.test.ts"]}${subTest}` })
+  const moved = await check()
+  same("a test case moved to another file keeps its lines covered", [moved.lost, moved.review], [[], []])
+
+  branch(repository, "guard-mutants", { "apps/web/__tests__/limit.test.ts": null, "apps/web/__tests__/helpers.test.ts": null })
+  const work = join(root, "guard-mutants-work")
+  const mutants = await checkCoverage({ repo: repository, base: "main", workDirectory: work })
+  const killers = (file) => [...new Set(mutants.killed.filter((mutant) => mutant.file === file).flatMap((mutant) => mutant.tests))]
+  same("the base run kills the mutants of each function of a deleted test, in the workspace, the shared folder and a route folder", [killers("apps/web/lib/limit.ts"), killers("packages/shared/src/clamp.ts"), killers("apps/web/app/(auth)/login/helpers.ts")], [["apps/web/__tests__/limit.test.ts"], ["apps/web/__tests__/limit.test.ts"], ["apps/web/__tests__/helpers.test.ts"]])
+  same("the base run of a route folder with parentheses and a covered JSON module ends with no parser error", mutants.review.filter((entry) => entry.reason.includes("mutant")), [])
+  T("the base run writes its incremental report outside the checkout", existsSync(join(work, "base-web-unit-incremental.json")))
+
+  // A run that SIGKILL ends cannot put the instrumented source back, so the next run of the checkout must find the original.
+  branch(repository, "guard-hang", { "apps/web/__tests__/hang.test.ts": "import { sub } from '../lib/sub'\n\nit('never ends', () => {\n  for (;;) { sub(1, 1) }\n})\n" })
+  const hung = await runStryker({ checkout: repository, workspace: "apps/web", project: "unit", tests: ["apps/web/__tests__/hang.test.ts"], mutate: new Map([["apps/web/lib/sub.ts", [{ start: 1, end: 3 }]]]), workDirectory: root, name: "hang", incrementalFile: join(root, "hang-incremental.json"), timeoutMs: 40_000 })
+  same("a Stryker run that the timeout kills leaves the tracked sources as they were", [hung.status, git(repository, "status", "--porcelain", "--", "apps/web/lib/sub.ts")], ["timeout", ""])
+
+  branch(repository, "guard-lost", { "apps/web/__tests__/limit.test.ts": null })
+  const lost = spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), "--repo", repository, "--base", "main"], { encoding: "utf8" })
+  const lostFiles = lost.status === 1 ? [...new Set(JSON.parse(lost.stdout).lost.map((entry) => entry.file))].sort() : lost.stderr
+  same("a deleted test of a function that stays gives lost lines in the workspace and the shared folder, and exit 1", lostFiles, ["apps/web/lib/limit.ts", "packages/shared/src/clamp.ts"])
+
+  branch(repository, "guard-changed", { "apps/web/__tests__/sub.test.ts": null, "apps/web/lib/sub.ts": GUARD_FILES["apps/web/lib/sub.ts"].replace("a - b", "a - b - 0") })
+  const changed = await check()
+  same("a covered line that the pull request changed goes to review", changed.review, [{ test: "apps/web/__tests__/sub.test.ts", file: "apps/web/lib/sub.ts", start: 2, end: 2, reason: CHANGED }])
+  T("the unchanged covered lines of the changed source are lost", changed.lost.length > 0 && changed.lost.every((entry) => entry.file === "apps/web/lib/sub.ts"), JSON.stringify(changed.lost))
+
+  branch(repository, "guard-deleted-source", { "apps/web/__tests__/sub.test.ts": null, "apps/web/lib/sub.ts": null })
+  same("a source file that the pull request deletes is skipped", await check(), { lost: [], review: [], killed: [] })
+
+  branch(repository, "guard-test-support", { "apps/web/__tests__/half.test.ts": null, "apps/web/lib/half.ts": null })
+  const support = spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), "--repo", repository, "--base", "main"], { encoding: "utf8" })
+  same("a shared test-support builder never counts as a lost source line", [support.status, JSON.parse(support.stdout || "null")], [0, { lost: [], review: [], killed: [] }])
+
+  git(repository, "config", "diff.renameLimit", "1")
+  branch(repository, "guard-renamed", { "apps/web/__tests__/sub.test.ts": null, "apps/web/lib/sub.ts": null, "apps/web/lib/subtract.ts": `${GUARD_FILES["apps/web/lib/sub.ts"]}export const one = 1\n` })
+  const renamed = await check()
+  same("a renamed source stays in the check under its new name, past the rename limit", [[...new Set(renamed.lost.map((entry) => entry.file))], renamed.review], [["apps/web/lib/subtract.ts"], []])
+
+  branch(repository, "guard-skipped", { "apps/web/__tests__/broken.test.ts": null, "apps/web/scripts/stray.test.ts": null, "packages/shared/src/__tests__/solo.test.ts": null })
+  same("a lost test that the check cannot run goes to review", (await check()).review.map((entry) => [entry.test, entry.reason.split(":")[0]]), [
+    ["apps/web/__tests__/broken.test.ts", "the base coverage run failed"], ["apps/web/scripts/stray.test.ts", "no Vitest project runs the test file at the base commit"], ["packages/shared/src/__tests__/solo.test.ts", "no workspace runs the test file"],
+  ])
+
+  branch(repository, "guard-head-failed", { "apps/web/__tests__/sub.test.ts": null, "apps/web/__tests__/bad.test.ts": "import { sub } from '../lib/sub'\nit('fails', () => { expect(sub(1, 1)).toBe(9) })\n" })
+  same("a failed head run sends the lost test to review", (await check()).review.map((entry) => [entry.test, entry.reason.split(":")[0]]), [["apps/web/__tests__/sub.test.ts", "the head coverage run failed"]])
+  writeFileSync(join(repository, "apps/web/lib/local.ts"), "export {}\n")
+  T("a head checkout with a local change is refused", await check().then(() => false, (error) => error.message.includes("no local change")))
+  git(repository, "checkout", "-q", "-f", "main")
+  git(repository, "clean", "-fdq", "-e", "node_modules")
+  const other = spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), "--repo", repository, "--base", "main", "--head", "guard-lost"], { encoding: "utf8" })
+  T("a --head that is not the checked out commit exits 2", other.status === 2 && other.stderr.includes("checked out commit"), `${other.status} ${other.stderr}`)
+  same("the check leaves no worktree", git(repository, "worktree", "list").trim().split("\n").length, 1)
+}
+
+export const cases = async () => { pureCases(); repoCases(stageRepository()); await coverageCases(stageRepository("deleted-test-guard-fixture", GUARD_FILES)) }

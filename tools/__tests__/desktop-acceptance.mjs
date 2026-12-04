@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import { load } from 'js-yaml'
 import { JSDOM } from 'jsdom'
-import { assertAccessibleTree, assertCookieEvidence, assertPaletteFocus, claimedKey, deliverKey } from '../desktop-bench/acceptance-contract.mjs'
+import { NativeTreePendingError, assertAccessibleTree, assertCookieEvidence, assertPaletteFocus, claimedKey, deliverKey } from '../desktop-bench/acceptance-contract.mjs'
 import { T, REPO_ROOT, check, configure, failureCount, root, stage } from './_harness.mjs'
 import { keyDeliveryCases, paletteDeliveryCases } from './_desktop-acceptance-keys.mjs'
 import { networkCases } from './_desktop-acceptance-network.mjs'
@@ -721,6 +721,19 @@ export async function cases() {
     change(tree)
     rejects('missing web content, controls, roles or names fail native acceptance', () => assertAccessibleTree(tree, 'win32'))
   }
+  // The startup capture of the WebView2 runtime root (root view class RootView) is pending, not a failure, until the page has controls.
+  const startupChain = JSON.parse(readFileSync(join(REPO_ROOT, 'tools/desktop-bench/__fixtures__/uia-runtime-root-startup.json'), 'utf8')).nodes
+  const startupRoot = startupChain.at(-1)
+  const startup = (...page) => ({ denied: false, error: null, nodes: [...structuredClone(startupChain), ...page] })
+  const startupDocument = { id: `${startupRoot.id}/0`, role: 'Document', name: '', interactive: false, focused: false, selected: false }
+  const startupButton = { id: `${startupRoot.id}/0/0`, role: 'Button', name: 'Add habit', interactive: true, focused: false, selected: false }
+  T('startup UIA tree with one named page button counts one control', assertAccessibleTree(startup(startupDocument, startupButton), 'win32').controls === 1)
+  let pending
+  try { assertAccessibleTree(startup(startupDocument), 'win32') } catch (error) { pending = error }
+  T('startup UIA tree without page controls is pending, not a role and name failure', pending instanceof NativeTreePendingError && /no interactive controls/.test(pending.message))
+  let unnamed
+  try { assertAccessibleTree(startup(startupDocument, { ...startupButton, name: '' }), 'win32') } catch (error) { unnamed = error }
+  T('startup UIA tree with an unnamed page control fails on role and name', unnamed && !(unnamed instanceof NativeTreePendingError) && /role and name/.test(unnamed.message))
   const denied = { denied: true, error: 'AXIsProcessTrusted=false; AXUIElementCopyAttributeValue(AXChildren) returned -25211', nodes: [] }
   T('an explicit macOS denial is retained exactly', assertAccessibleTree(denied, 'darwin').skipped === denied.error)
   rejects('Windows accessibility cannot be skipped', () => assertAccessibleTree(denied, 'win32'))

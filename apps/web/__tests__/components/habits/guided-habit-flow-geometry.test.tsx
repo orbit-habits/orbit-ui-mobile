@@ -216,7 +216,7 @@ describe('the guided habit flow block in Chromium', () => {
             }
             const group = document.querySelector<HTMLElement>('[data-question-flow] fieldset')!
             const card = group.querySelector<HTMLElement>('[data-summary-card]')
-            const legacyRows = group.querySelectorAll('[data-question-row], [data-slot="list-row-shell"]').length
+            const legacyRows = group.querySelectorAll('[data-question-row], [data-slot^="list-row-"]').length
             const monoFonts = [...group.querySelectorAll<HTMLElement>('*')].filter((node) => node.children.length === 0 && node.textContent.trim() && /mono/i.test(getComputedStyle(node).fontFamily)).map((node) => node.textContent.trim())
             const appLabels = [...group.querySelectorAll<HTMLElement>('[data-fit="label"]'), ...[...group.querySelectorAll<HTMLElement>('button')].filter((button) => !card?.contains(button))]
             const wrappedLabels = appLabels.filter((node) => textLines(node) > 1 || node.scrollWidth > node.clientWidth).map((node) => node.textContent.trim())

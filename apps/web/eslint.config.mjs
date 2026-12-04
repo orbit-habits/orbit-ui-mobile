@@ -14,6 +14,7 @@ import noDeadHref from "../../eslint-rules/no-dead-href.cjs"
 import noDecorativeGlow from "../../eslint-rules/no-decorative-glow.cjs"
 import noRejectingAnimationWait from "../../eslint-rules/no-rejecting-animation-wait.cjs"
 import noDoubleAssertion from "../../eslint-rules/no-double-assertion.cjs"
+import noFeatureKeyAssertion from "../../eslint-rules/no-feature-key-assertion.cjs"
 import noConstantEchoTest from "../../eslint-rules/no-constant-echo-test.cjs"
 import noSourceTextTest from "../../eslint-rules/no-source-text-test.cjs"
 import noDynamicTailwindClass from "../../eslint-rules/no-dynamic-tailwind-class.cjs"
@@ -160,6 +161,7 @@ export default [
           "no-dead-href": noDeadHref,
           "no-decorative-glow": noDecorativeGlow,
           "no-double-assertion": noDoubleAssertion,
+          "no-feature-key-assertion": noFeatureKeyAssertion,
           "no-constant-echo-test": noConstantEchoTest,
           "no-source-text-test": noSourceTextTest,
           "no-rejecting-animation-wait": noRejectingAnimationWait,
@@ -227,6 +229,7 @@ export default [
       "local/no-calc-percentage-width": "error",
       "local/no-dead-href": "error",
       "local/no-double-assertion": "error",
+      "local/no-feature-key-assertion": "error",
       "local/no-rejecting-animation-wait": "error",
       "local/no-gradient-text": "error",
       "local/no-jsx-logical-and": "error",

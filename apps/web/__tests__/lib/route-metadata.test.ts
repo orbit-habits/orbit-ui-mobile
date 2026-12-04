@@ -13,7 +13,7 @@ vi.mock('next-intl/server', () => ({
 }))
 
 const serverRoutes: { file: string; route: TitledRoute }[] = [
-  { file: '(app)/page.tsx', route: '/' },
+  { file: '(app)/(today)/page.tsx', route: '/' },
   { file: '(app)/notifications/page.tsx', route: '/notifications' },
   { file: '(app)/[...missing]/page.tsx', route: '/[...missing]' },
   { file: 'chat/page.tsx', route: '/chat' },

@@ -75,7 +75,7 @@ vi.mock('next-intl', async (importOriginal) => ({
 }))
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mocks.routerPush, prefetch: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: mocks.routerPush, prefetch: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => mocks.pathname,
   useSearchParams: () => new URLSearchParams(mocks.searchParams),
 }))

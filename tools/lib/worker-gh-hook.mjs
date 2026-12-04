@@ -1,16 +1,16 @@
 /**
- * The PreToolUse hook of a code worker. It reads one Bash call and blocks each `gh` write, except `gh pr create` and an edit
- * or a comment on the pull request of the worker's own branch. A permission pattern cannot say "my own pull request".
+ * The PreToolUse hook of a code worker. It reads one Bash call and blocks each `gh` write, except an edit or a comment on the pull
+ * request of the worker's own branch. A permission pattern cannot say "my own pull request". It blocks `git push` and `gh pr create`
+ * too: the driver pushes the commits of a worker and opens its pull request. A permission pattern misses `git -C . push`.
  * It also refuses each blocking wait on CI: `gh pr checks --watch`, `gh run watch` and a loop of `sleep` with `gh pr checks`
- * or `gh run view`. The driver watches CI, so a worker ends its run after its last push.
- * After the first `git push` of a run that moved `origin/<branch>`, it also refuses a local test or build run and a wait loop
- * (`afterPushDenial`). Claude, Codex and `agy` workers all run this hook, so the one rule holds for each of them.
+ * or `gh run view`. The driver watches CI, so a worker ends its run after its last commit.
+ * Claude and `agy` workers both run this hook, so the one rule holds for each of them.
  * It reads the command text, so it does not see a `gh` call that a script or a `bash -c` string makes.
  */
 
 import { spawnSync } from "node:child_process"
-import { appendFileSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs"
-import { dirname, join, resolve } from "node:path"
+import { readFileSync, realpathSync } from "node:fs"
+import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { parseArgs } from "node:util"
 
@@ -18,12 +18,12 @@ import { parseArgs } from "node:util"
 const PREFIX_WORDS = new Set(["!", "{", "builtin", "command", "do", "elif", "else", "env", "exec", "if", "nice", "nohup", "sudo", "then", "time", "timeout", "until", "while", "xargs"])
 const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/
 
-/** The `gh` commands that a code worker may run in each group: the reads, `gh pr create` and the local checkout. */
+/** The `gh` commands that a code worker may run in each group: the reads and the local checkout. */
 const GH_ALLOWED = Object.freeze({
   cache: ["list", "ls"],
   issue: ["list", "ls", "status", "view"],
   label: ["list", "ls"],
-  pr: ["checkout", "checks", "create", "diff", "list", "ls", "new", "status", "view"],
+  pr: ["checkout", "checks", "diff", "list", "ls", "status", "view"],
   release: ["download", "list", "ls", "verify", "verify-asset", "view"],
   repo: ["clone", "list", "ls", "read-dir", "read-file", "view"],
   ruleset: ["check", "list", "ls", "view"],
@@ -204,20 +204,43 @@ const apiDenial = (args) => {
   return reads ? null : "a `gh api` call with a field is a write. Only a GraphQL query that starts with `query` or `{` may have fields"
 }
 
-const protectedLabelIn = (value) => String(value ?? "")
-  .split(",")
-  .map((item) => item.trim().toLowerCase())
-  .find((item) => PROTECTED_LABEL_SET.has(item)) ?? null
+/**
+ * The values of a `gh` label flag. `gh` reads each value as one CSV record (spf13/pflag `StringSlice`), so a double quote groups a
+ * value and `""` is one quote: `"gate",x` holds `gate` and `x`. `csv.Reader.Read` returns one record, so an unquoted line break ends the
+ * list. A quote anywhere toggles the group, and each unquoted line break splits the values, which reads more than Go reads.
+ */
+const csvValues = (text) => {
+  const values = []
+  let value = ""
+  let quoted = false
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index]
+    if (char === '"' && quoted && text[index + 1] === '"') { value += '"'; index++ }
+    else if (char === '"') quoted = !quoted
+    else if (!quoted && (char === "," || char === "\n" || char === "\r")) { values.push(value); value = "" }
+    else value += char
+  }
+  return [...values, value]
+}
 
-const prCreateDenial = (args) => {
-  for (let index = 0; index < args.length; index++) {
-    const arg = args[index]
-    let value = null
-    if (arg === "--label" || arg === "-l") value = args[++index] ?? ""
-    else if (arg.startsWith("--label=")) value = arg.slice("--label=".length)
-    else if (arg.startsWith("-l") && arg.length > 2) value = arg.slice(2).replace(/^=/, "")
-    const locked = value === null ? null : protectedLabelIn(value)
-    if (locked !== null) return `a worker may not create a pull request with the protected label \`${locked}\``
+/**
+ * A label value is an allow list, not a deny list. `gh` matches a label name with a Unicode simple fold that is wider than ASCII, and the
+ * shell expands braces, variables, globs and substitutions before `gh` reads the word. The hook reads command text, so it allows only
+ * the characters that an Orbit label holds. A text that the hook cannot read as the final label is denied.
+ */
+const LABEL_CHARACTER = /^[A-Za-z0-9 :_./-]*$/u
+
+const describeCharacter = (char) => `\`${char}\` (U+${char.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")})`
+
+/** Why a worker may not use the label value of `gh pr edit`, or null. */
+const labelDenial = (value) => {
+  for (const item of csvValues(String(value ?? ""))) {
+    if (!LABEL_CHARACTER.test(item)) {
+      const bad = [...item].find((char) => !LABEL_CHARACTER.test(char))
+      return `a worker label may hold only letters, digits, space and : _ . / -, and ${describeCharacter(bad)} is not allowed`
+    }
+    const locked = item.trim().toLowerCase()
+    if (PROTECTED_LABEL_SET.has(locked)) return `a worker may not add or remove the protected label \`${locked}\``
   }
   return null
 }
@@ -249,8 +272,8 @@ const ownPullDenial = ({ verb, args, cwd, own, read }) => {
     if (!flags.includes(flag)) return `\`gh pr ${verb}\` takes only ${flags.join(", ")} here, not ${args[index]}`
     const value = inline.length > 0 ? inline.join("=") : args[++index] ?? ""
     if (verb === "edit" && (flag === "--add-label" || flag === "--remove-label")) {
-      const locked = protectedLabelIn(value)
-      if (locked !== null) return `a worker may not add or remove the protected label \`${locked}\``
+      const label = labelDenial(value)
+      if (label !== null) return label
     }
     if (verb === "comment" && (flag === "--body" || flag === "-b") && value.includes(DRIVER_MARKER)) {
       return "a worker comment may not carry an `orbit-drive` marker"
@@ -271,63 +294,10 @@ const ownPullDenial = ({ verb, args, cwd, own, read }) => {
   return selector === String(pull.number) || selector === pull.url ? null : `${selector} is not the pull request of your branch ${own.branch}, which is ${pull.number}`
 }
 
-/** The test and build tools that a worker may run before its first push and never after it. */
-const TEST_PROGRAMS = new Set(["jest", "playwright", "vitest"])
-const TEST_PROGRAM_FILE = /(?:^|\/)(?:jest|playwright|vitest)(?:\.m?js)?$/
-const SOURCE_FILE = /\.[cm]?[jt]sx?$/
-const AFTER_PUSH_REASON = "the driver watches CI and sends an order for a red check. You pushed already, so end your run now and run no local test, no build and no wait loop"
-/** The flags of `npm` and `turbo` that take a value, so the value is no verb. */
-const VALUE_FLAGS = new Set(["--prefix", "--workspace", "-w", "--cwd", "-C", "--filter", "-F"])
-const SOURCE_RUNNERS = new Set(["npm", "pnpm", "yarn", "turbo", "node"])
-
-const baseName = (word) => word.slice(word.lastIndexOf("/") + 1)
-
-/** The words of a call that no flag and no value of a flag hides: `npm --prefix apps/web run test` gives `run`, `test`. */
-const plainWords = (args) => {
-  const words = []
-  for (let index = 0; index < args.length; index++) {
-    if (args[index] === "--") continue
-    if (args[index].startsWith("-")) {
-      if (VALUE_FLAGS.has(args[index])) index++
-    } else words.push(args[index])
-  }
-  return words
-}
-
-/** True when the command runs a test or build tool, or `tsc` with no source file, which checks the whole project. */
-const isLocalRun = (words) => {
-  const at = programAt(words)
-  const program = baseName(words[at] ?? "")
-  const args = words.slice(at + 1)
-  const reaches = (name) => args.some((word) => baseName(word) === name)
-  if (program === "npx" || program === "bunx") {
-    const start = args.findIndex((word) => !word.startsWith("-"))
-    return start !== -1 && isLocalRun(args.slice(start))
-  }
-  if (TEST_PROGRAMS.has(program)) return true
-  if (program === "tsc" || (SOURCE_RUNNERS.has(program) && reaches("tsc"))) return !args.some((word) => SOURCE_FILE.test(word))
-  if (SOURCE_RUNNERS.has(program) && args.some((word) => TEST_PROGRAM_FILE.test(word))) return true
-  if (program === "npm" || program === "pnpm" || program === "yarn") {
-    const [verb, script] = plainWords(args)
-    return verb === "test" || verb === "t" || ((verb === "run" || verb === "run-script") && /^(?:test|build)/.test(script ?? ""))
-  }
-  if (program === "turbo") {
-    const [verb, ...tasks] = plainWords(args)
-    return /^(?:test|build)/.test(verb ?? "") || (verb === "run" && tasks.some((task) => /^(?:test|build)/.test(task)))
-  }
-  return false
-}
-
-/** Why the call is a local run or a wait loop, or null. A loop of `until`, `while` or `for` with a `sleep` waits for a background run. */
-const localRunDenial = (commands) => {
-  const loops = commands.some((words) => LOOP_WORDS.has(words[0])) && commands.some((words) => runs(words, "sleep"))
-  return loops || commands.some(isLocalRun) ? AFTER_PUSH_REASON : null
-}
-
 /** The verb of a `git` call: the first word that is no flag, after `-C <path>` and `-c <name=value>`. */
 const gitVerb = (words) => {
   const at = programAt(words)
-  if (baseName(words[at] ?? "") !== "git") return null
+  if (!/(?:^|\/)git$/.test(words[at] ?? "")) return null
   for (let index = at + 1; index < words.length; index++) {
     if (words[index] === "-C" || words[index] === "-c") index++
     else if (!words[index].startsWith("-")) return words[index]
@@ -335,39 +305,8 @@ const gitVerb = (words) => {
   return null
 }
 
-const stateFile = (stateDir, run) => join(stateDir, "logs", `${run}.push.json`)
-
-const readState = (file) => {
-  try {
-    return JSON.parse(readFileSync(file, "utf8"))
-  } catch {
-    return { pushed: false, pending: null }
-  }
-}
-
-const writeState = (file, state) => {
-  mkdirSync(dirname(file), { recursive: true })
-  writeFileSync(`${file}.${process.pid}`, JSON.stringify(state))
-  renameSync(`${file}.${process.pid}`, file)
-}
-
-/**
- * Why the call may not run after a push, or null. A push succeeded when `origin/<branch>` moved: a call with a `git push` records the
- * value of the ref before it (`pending`), and the next call reads the ref again. The record `<state dir>/logs/<run>.push.json` holds
- * `{ pushed, pending }` for one run, so a resumed session that starts a new run may test before its own push. A call with no
- * run, no state directory or no branch of its own is not judged.
- */
-export const afterPushDenial = ({ command, own, run, stateDir, read = SYSTEM_READ }) => {
-  if (own === null || !run || !stateDir) return null
-  const file = stateFile(stateDir, run)
-  const commands = shellCommands(command)
-  const before = readState(file)
-  let state = before
-  if (!state.pushed && state.pending !== null) state = { pushed: read.remote(own) !== state.pending.before, pending: null }
-  if (!state.pushed && commands.some((words) => gitVerb(words) === "push")) state = { pushed: false, pending: { before: read.remote(own) } }
-  if (JSON.stringify(state) !== JSON.stringify(before)) writeState(file, state)
-  return state.pushed ? localRunDenial(commands) : null
-}
+const PUSH_REASON = "the driver pushes your commits. Commit your work and end your run"
+const PULL_REASON = "the driver opens the pull request. Write its title and body to `orbit-pull.md` in your git directory (`git rev-parse --absolute-git-dir`), commit your work and end your run"
 
 const run = (executable, args, cwd) => {
   const result = spawnSync(executable, args, { cwd, encoding: "utf8", timeout: 20 * 1000 })
@@ -379,10 +318,6 @@ const SYSTEM_READ = Object.freeze({
   checkout: (directory) => ({ root: realpathSync(run("git", ["rev-parse", "--show-toplevel"], directory)), branch: run("git", ["branch", "--show-current"], directory) }),
   ownPull: ({ worktree, branch }) => JSON.parse(run("gh", ["pr", "view", branch, "--json", "number,url"], worktree)),
   file: (directory, file) => { try { return readFileSync(resolve(directory, file), "utf8") } catch { return null } },
-  remote: ({ worktree, branch }) => {
-    const result = spawnSync("git", ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${branch}`], { cwd: worktree, encoding: "utf8", timeout: 20 * 1000 })
-    return result.status === 0 ? result.stdout.trim() : null
-  },
 })
 
 /**
@@ -395,6 +330,7 @@ export const ghDenial = ({ command, cwd, own, read = SYSTEM_READ }) => {
   const waiting = waitDenial(commands)
   if (waiting !== null) return waiting
   for (const words of commands) {
+    if (gitVerb(words) === "push") return PUSH_REASON
     const call = ghCallOf(words)
     const [group, verb] = call === null ? [] : commandWords(call.args)
     if (call !== null && group === "pr" && Object.hasOwn(OWN_PULL_FLAGS, verb ?? "") && !isHelp(call.args)) {
@@ -408,11 +344,10 @@ export const ghDenial = ({ command, cwd, own, read = SYSTEM_READ }) => {
     if (group === "api") {
       const reason = apiDenial(call.args.slice(call.args.indexOf("api") + 1))
       if (reason !== null) return reason
+    } else if (group === "pr" && (verb === "create" || verb === "new")) {
+      return PULL_REASON
     } else if (verb !== undefined && !(Object.hasOwn(GH_ALLOWED, group) && GH_ALLOWED[group].includes(verb))) {
       return `\`gh ${group} ${verb}\` is not allowed for a worker`
-    } else if (group === "pr" && (verb === "create" || verb === "new")) {
-      const reason = prCreateDenial(call.args)
-      if (reason !== null) return reason
     }
   }
   return null
@@ -420,18 +355,17 @@ export const ghDenial = ({ command, cwd, own, read = SYSTEM_READ }) => {
 
 /**
  * Reads the hook input on stdin. Exit 0 lets the call run. Exit 2 blocks it and gives stderr to the model.
- * With `--block-log`, each denial adds its time, directory and reason to that file, and never the command text.
  */
 const main = () => {
   try {
-    const { values } = parseArgs({ options: { worktree: { type: "string" }, branch: { type: "string" }, "block-log": { type: "string" }, run: { type: "string" }, "state-dir": { type: "string" } } })
+    // `--run` and `--state-dir` stay accepted: the settings of a launch from before this change still pass them, and parseArgs refuses an unknown option.
+    const { values } = parseArgs({ options: { worktree: { type: "string" }, branch: { type: "string" }, run: { type: "string" }, "state-dir": { type: "string" } } })
     const input = JSON.parse(readFileSync(0, "utf8"))
     const own = values.worktree && values.branch ? { worktree: values.worktree, branch: values.branch } : null
     const command = String(input.tool_input.command)
-    const reason = ghDenial({ command, cwd: input.cwd, own }) ?? afterPushDenial({ command, own, run: values.run, stateDir: values["state-dir"] })
+    const reason = ghDenial({ command, cwd: input.cwd, own })
     if (reason === null) return
     console.error(`Blocked: ${reason}.`)
-    if (values["block-log"]) appendFileSync(values["block-log"], `${JSON.stringify({ at: new Date().toISOString(), cwd: input.cwd, reason })}\n`)
   } catch (error) {
     console.error(`Blocked: the GitHub hook could not check this call. ${error.message}`)
   }

@@ -1,8 +1,10 @@
-import { existsSync, readFileSync } from "node:fs"
-import { join } from "node:path"
+import { spawnSync } from "node:child_process"
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 
-import RedReporter, { isRedError, redOutcome, serializeTaskError } from "../lib/red-check.mjs"
-import { T, root, same, toolPath } from "./_harness.mjs"
+import { mergeBar } from "../lib/github.mjs"
+import RedReporter, { isRedError, redApplies, redOutcome, serializeTaskError } from "../lib/red-check.mjs"
+import { REPO_ROOT, T, root, same, toolPath } from "./_harness.mjs"
 
 const N = "lib/red-check.mjs"
 const FIXTURES_DIR = toolPath("__tests__/fixtures/red-kinds")
@@ -36,7 +38,68 @@ const oldRule = (error) => ASSERTION_KINDS_A4AFC55.has(error.__vitest_error_cont
 const mutantFailedTestRed = (report) => ((report.testResults ?? []).flatMap((file) => file.assertionResults ?? []).some((test) => test.status === "failed") ? "red" : "notred")
 const mutantEveryFailureRed = (report) => ((report.testResults ?? []).some((file) => file.status === "failed" || (file.assertionResults ?? []).some((test) => test.status === "failed")) ? "red" : "notred")
 
+const barCases = () => {
+  const app = "apps/web/lib/a.ts"
+  const applies = (files, labels = ["Bug"]) => redApplies({ labels, files })
+  same(`${N}: the check applies to a Bug ticket that changes app source`, [[app], ["apps/mobile/a.tsx"], ["packages/shared/src/a.ts"]].map((files) => applies(files)), [true, true, true])
+  same(`${N}: not for another label, a test or tool change, a Playwright spec or package-lock.json`, [applies([app], ["Improvement"]), applies(["apps/web/__tests__/a.test.ts", "tools/a.ts"]), applies([app, "apps/web/e2e/a.spec.ts"]), applies([app, "package-lock.json"])], [false, false, false, false])
+  const head = "a".repeat(40)
+  const pull = { state: "OPEN", draft: false, labels: [], headSha: head, tracks: 7, body: "", ticketRepository: "thomasluizon/orbit-tickets", changedFiles: 1, files: [app], commitMessages: [], checks: [], checksComplete: true, requiredChecks: [], reviews: [{ state: "APPROVED", commit: head, submittedAt: "2026-11-20T10:00:00Z", body: "", author: "pullfrog", blocking: [] }], threads: [], threadsComplete: true, mergeState: "CLEAN" }
+  const missing = (labels, red) => mergeBar(pull, { lintCheck: null, ticketLabels: labels, red }).includes("g3-red-missing")
+  same(`${N}: the bar fails g3-red-missing for a Bug fix until the result is red`, [missing(["Bug"]), missing(["Bug"], "notred"), missing(["Bug"], "red"), missing(["Improvement"])], [true, true, false, false])
+}
+
+/** The fixture is a git repository with one workspace, run by the Vitest of this checkout. Its `add` has a bug. */
+const runnerCases = () => {
+  const repo = join(root, "red-fixture")
+  const prWorktree = join(root, "red-pr-worktree")
+  const write = (directory, path, text) => { mkdirSync(dirname(join(directory, path)), { recursive: true }); writeFileSync(join(directory, path), text) }
+  const git = (...args) => {
+    const run = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false", ...args], { cwd: repo, encoding: "utf8" })
+    if (run.status !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr}`)
+    return run.stdout.trim()
+  }
+  const math = (operator) => `export const add = (a: number, b: number) => a ${operator} b\n`
+  const spec = (name, body) => `import { it, expect } from "vitest"\nimport { ${name} } from "../${name}"\nit("works", () => { ${body} })\n`
+  const test = "packages/shared/src/__tests__/a.test.ts"
+  for (const directory of [repo, prWorktree]) write(directory, "package-lock.json", "{}\n")
+  symlinkSync(join(REPO_ROOT, "node_modules"), join(prWorktree, "node_modules"))
+  write(repo, "package.json", JSON.stringify({ private: true, workspaces: ["packages/*"] }))
+  write(repo, "packages/shared/package.json", JSON.stringify({ name: "@fx/shared", private: true }))
+  write(repo, "packages/shared/vitest.config.mjs", "export default {}\n")
+  write(repo, "packages/shared/src/add.ts", math("-"))
+  git("init", "-q", "-b", "main")
+  git("add", ".")
+  git("commit", "-q", "-m", "base")
+  const base = git("rev-parse", "HEAD")
+  const branch = (name, files) => {
+    git("checkout", "-q", "-b", name, base)
+    for (const [path, text] of Object.entries(files)) write(repo, path, text)
+    git("add", ".")
+    git("commit", "-q", "-m", name)
+    return git("rev-parse", "HEAD")
+  }
+  const check = (head, { worktree = prWorktree, env = {} } = {}) => {
+    const run = spawnSync(process.execPath, [toolPath("red-check.mjs"), repo, base, head, ...(worktree ? [worktree] : [])], { encoding: "utf8", env: { ...process.env, ...env }, timeout: 120 * 1000 })
+    return { ...(run.status === 0 ? JSON.parse(run.stdout.trim().split("\n").at(-1)) : {}), status: run.status, stderr: run.stderr, trees: git("worktree", "list").split("\n").length }
+  }
+  const fixed = branch("fixed", { "packages/shared/src/add.ts": math("+"), [test]: spec("add", "expect(add(1, 2)).toBe(3)") })
+  const red = check(fixed)
+  same(`${N}: runner: with the node_modules of the pull request worktree, a test that fails by assertion on the old source is red`, [red.status, red.verdict, red.tests, red.trees], [0, "red", ["works"], 1])
+  const imports = check(branch("imports", { "packages/shared/src/sub.ts": "export const sub = (a: number, b: number) => a - b\n", [test]: spec("sub", "expect(sub(3, 1)).toBe(2)") }))
+  same(`${N}: runner: a new test that only imports a new export is not red`, [imports.verdict, imports.fact?.startsWith("No test ran on the old source: 1 test file failed to load")], ["notred", true])
+  const pidFile = join(root, "red-hang.pid")
+  const hung = check(branch("hangs", { [test]: `import { it } from "vitest"\nimport { writeFileSync } from "node:fs"\nit("hangs", () => { writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); return new Promise(() => {}) }, 600000)\n` }), { env: { RED_CHECK_DEADLINE_MS: "20000" } })
+  const alive = () => { try { return process.kill(Number(readFileSync(pidFile, "utf8")), 0) } catch { return false } }
+  for (let wait = 0; wait < 20 && alive(); wait += 1) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+  same(`${N}: runner: a hanging test ends at the deadline, the Vitest group dies and no temporary worktree stays`, [hung.status, /vitest in packages\/shared timed out/.test(hung.stderr), existsSync(pidFile), alive(), hung.trees], [2, true, true, false, 1])
+  const bare = check(fixed, { worktree: null })
+  same(`${N}: runner: with no node_modules for the lock of the merge base, it exits 2 with the reason and leaves no worktree`, [bare.status, bare.stderr.includes("no node_modules for the package-lock.json of the merge base"), bare.trees], [2, true, 1])
+}
+
 export const cases = () => {
+  barCases()
+  runnerCases()
   const byFile = new Map(RECORDED.map((entry) => [entry.file.slice(PREFIX.length), entry]))
   same(`${N}: table covers every entry of errors.json in order`, RECORDED.map((entry) => entry.file.slice(PREFIX.length)), TABLE.map(([file]) => file))
   T(`${N}: source.ts and each fixture test file exist`, ["source.ts", ...TABLE.map(([file]) => file)].every((file) => existsSync(join(FIXTURES_DIR, file))))

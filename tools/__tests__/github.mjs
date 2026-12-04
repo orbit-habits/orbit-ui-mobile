@@ -5,7 +5,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
-import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, createTicket, editLabels, everyPlaceOf, gateSealHolds, launchLabelProblem, lockReport, measureOf, mergeBar, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
+import { bodyFindings } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, createTicket, editLabels, everyPlaceOf, gateSealHolds, isAncestor, launchLabelProblem, lockReport, measureOf, mergeBar, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -157,6 +158,17 @@ const adapterCases = async () => {
   const cappedPullsSeam = seams(() => JSON.stringify(Array.from({ length: 1000 }, (_, index) => ({ number: index + 1, createdAt: "2026-11-29T18:00:00Z", mergedAt: "2026-11-29T19:00:00Z" }))))
   const cappedPullsError = await pullfrogWeek("ui", sinceIso, cappedPullsSeam).then(() => "resolved", (error) => error.message)
   T("lib/github.mjs: pullfrogWeek throws when the merged pull request search hits GitHub's 1,000-result cap", /1,?000/.test(cappedPullsError), cappedPullsError)
+
+  const slugCalls = []
+  const slugOnly = {
+    slugOf: (key) => `example/${key}`,
+    run: async (args) => (slugCalls.push(args.join(" ")), args.join(" ").includes("/compare/") ? "ahead\n" : args[0] === "pr" ? JSON.stringify([{ number: 4, body: "Tracks example/tickets#7", mergedAt: "2026-11-20T00:00:00Z", mergeCommit: { oid: HEAD } }]) : "[]"),
+  }
+  same("lib/github.mjs: slugOf seams resolve repository and ticket slugs without reading config or git remotes", [await isAncestor("missing", HEAD, "b".repeat(40), slugOnly), await trackedMergeSha("missing", 7, slugOnly), await readBoardFor({ number: 9, body: "Class: Clipped label" }, slugOnly), slugCalls], [
+    true, HEAD, [], [`api repos/example/missing/compare/${HEAD}...${"b".repeat(40)} --jq .status`, 'pr list --repo example/missing --state merged --search "Tracks example/tickets#7" in:body --json number,body,mergedAt,mergeCommit --limit 50', "pr list --repo example/missing --state merged --json number,body,mergedAt,mergeCommit --limit 100", 'issue list --repo example/tickets --state all --search "Class: Clipped label" in:body --limit 200 --json number,state,body,labels'],
+  ])
+  const bare = { ...slugOnly, run: async () => JSON.stringify([{ number: 4, body: "Tracks example/tickets#7", mergedAt: "2026-11-20T00:00:00Z" }]) }
+  same("lib/github.mjs: trackedMergeSha adds no fallback for a merged pull request with no merge commit", await trackedMergeSha("missing", 7, bare).catch((error) => error.name), "TypeError")
 }
 
 const FIX = "## Permanent fix\n\n"
@@ -272,9 +284,9 @@ const ticketCases = async () => {
 
   const slug = "thomasluizon/orbit-tickets"
   const calls = []
-  const seams = { config: { tickets: { repository: slug } }, run: async (args) => { calls.push(args.join(" ")); return JSON.stringify([{ number: 7, state: "CLOSED", body: "b" }, { number: 9, state: "OPEN", body: null }]) } }
+  const seams = { config: { tickets: { repository: slug } }, run: async (args) => { calls.push(args.join(" ")); return JSON.stringify([{ number: 7, state: "CLOSED", body: "b", labels: [{ name: "Bug" }] }, { number: 9, state: "OPEN", body: null, labels: [] }, { number: 11, state: "OPEN", body: "Class: Clipped label", labels: [{ name: "notice" }] }]) } }
   same(`${N}: a ticket with no class reads no board`, [await readBoardFor({ body: "Problem" }, seams), calls.length], [[], 0])
-  same(`${N}: the board read lists the tickets of the class and skips the ticket itself`, [await readBoardFor({ number: 9, body: "Class: Clipped label" }, seams), calls], [[{ number: 7, state: "CLOSED", body: "b" }], [`issue list --repo ${slug} --state all --search "Class: Clipped label" in:body --limit 200 --json number,state,body`]])
+  same(`${N}: the board read lists the tickets of the class and skips the ticket itself and each notice`, [await readBoardFor({ number: 9, body: "Class: Clipped label" }, seams), calls], [[{ number: 7, state: "CLOSED", body: "b" }], [`issue list --repo ${slug} --state all --search "Class: Clipped label" in:body --limit 200 --json number,state,body,labels`]])
 }
 
 /** The merge bar of the last pull request of a Bug ticket: the code of its class must change. */
@@ -308,6 +320,7 @@ const lockCases = () => {
   same(`${N}: a driver file needs the gate label and the design-system label does not open it`, [report(["tools/lib/worker.mjs"]), report(["tools/lib/worker.mjs"], { ticketLabels: ["design-system"] }), report(["tools/drive.mjs"], { ticketLabels: ["gate"] })], [[["lock:gate", ["tools/lib/worker.mjs"]]], [["lock:gate", ["tools/lib/worker.mjs"]]], []])
   same(`${N}: a pull request on both locks fails on each label`, report(["eslint-rules/x.cjs", "tools/drive.mjs"]).map(([failure]) => failure), ["lock:design-system", "lock:gate"])
   same(`${N}: a pull request with no file list reports nothing`, lockReport({}, {}), [])
+  same(`${N}: a flag file needs flag:approved in every repository and the ticket label opens it`, [report(["src/A.cs"], { pathLock: false, lock: { flag: ["src/A.cs"] } }), report(["src/A.cs"], { pathLock: false, lock: { flag: ["src/A.cs"] }, ticketLabels: ["flag:approved"] }), report([".github/workflows/test.yml"], { pathLock: false })], [[["lock:flag:approved", ["src/A.cs"]]], [], []])
   const bug = (files, fixPaths) => report(files, { ticketLabels: ["Bug", "design-system"], fixPaths })
   same(`${N}: a Bug ticket opens the locked rule file that its permanent fix names`, bug(["eslint-rules/x.cjs"], ["eslint-rules/x.cjs"]), [])
   same(`${N}: a Bug ticket does not open a locked path that its permanent fix leaves out`, bug(["eslint-rules/x.cjs", "eslint-rules/y.cjs"], ["eslint-rules/x.cjs"]), [["lock-unnamed:design-system", ["eslint-rules/y.cjs"]]])
@@ -438,7 +451,23 @@ const capBarCases = () => {
   same(`${N}: 4 deleted chromium tests fail mergeBar with chromium-deletions-over-cap:4`, mergeBar(clean({ baseSha, headSha, reviews: [{ state: "APPROVED", commit: headSha, submittedAt: "2026-11-20T10:00:00Z", body: "", author: "pullfrog", blocking: [] }], commits: [{ sha: headSha, parents: 1 }], diffFiles: deletedNodes }), { cwd: repo }), ["chromium-deletions-over-cap:4"])
 }
 
+/** The real body of Pullfrog review 6160336979 (ui#2849): one finding, written as a list item under `## Spec`, with `- none` under `## Standards`. */
+const LISTED_REVIEW = readFileSync(join(REPO_ROOT, "tools/__tests__/fixtures/pullfrog-review-6160336979.md"), "utf8")
+
+const bodyFindingCases = () => {
+  const N = "lib/github.mjs: bodyFindings"
+  const real = bodyFindings(LISTED_REVIEW)
+  same(`${N} reads the list item finding of the real review body, from BLOCKING: to the divider`, [real.length, real[0].path, real[0].line, real[0].body.startsWith("BLOCKING: Spec, class 6"), real[0].body.endsWith("at merge. That follows CLAUDE.md: \"A blocking-class bug outside the change goes to a ticket.\""), real[0].body.includes("PULLFROG")], [1, null, null, true, true, false])
+  same(`${N} reads one finding under each axis with only its own text`, bodyFindings("## Standards\n\n- BLOCKING: standards finding\n  more of standards\n\n## Spec\n\n* BLOCKING: spec finding\n").map((entry) => entry.body), ["BLOCKING: standards finding\n  more of standards", "BLOCKING: spec finding"])
+  same(`${N} reads each list marker and splits two findings of one list`, bodyFindings("+ BLOCKING: a\n1. BLOCKING: b\n9. BLOCKING: c").map((entry) => entry.body), ["BLOCKING: a", "BLOCKING: b", "BLOCKING: c"])
+  same(`${N} gives no finding for \`- none\` under each axis`, bodyFindings("## Standards\n\n- none\n\n## Spec\n\n- none\n").length, 0)
+  same(`${N} closes a list finding at a list item that is no finding, and keeps a nested item`, bodyFindings("- BLOCKING: a\n  - nested detail\n- none\n- note after").map((entry) => entry.body), ["BLOCKING: a\n  - nested detail"])
+  same(`${N} still reads the old form and keeps its list lines`, bodyFindings("BLOCKING: old form\n- detail line\n\n## Spec\n- none").map((entry) => entry.body), ["BLOCKING: old form\n- detail line"])
+  same(`${N} reads no finding in a line that holds the word inside a sentence, a bare dash or a marker with no space`, bodyFindings("- a BLOCKING: word\n-BLOCKING: no space\nSee BLOCKING: here").length, 0)
+}
+
 export const cases = async () => {
+  bodyFindingCases()
   await launchCases()
   await ticketCases()
   barCases()

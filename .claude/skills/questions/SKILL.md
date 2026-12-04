@@ -49,6 +49,8 @@ An item held only on an objection with no link and no number is not held. Decide
 
 What is left is really his: product, copy, pricing, positioning, brand, design direction, and a choice where two answers are both defensible and only he knows which one he wants.
 
+A decision that splits work writes parts as the `## Parts` section of `.claude/skills/ticket/SKILL.md` says. Each part is about 200 changed lines, and never more than 400 lines or 30 files, counted by `tools/lib/diff-size.mjs`. A decision never tells a worker to keep a pull request above that cap.
+
 ## 4. Record each answer and decision
 
 1. Write the answer or the decision into the body of the ticket: the answer or the decision, the reason, and the exact next step for the worker. Put it under an `## Owner decisions` section, and add one line there for each new answer. Read the body with `gh issue view <number> --repo thomasluizon/orbit-tickets --json body`. Write it back with `gh issue edit <number> --repo thomasluizon/orbit-tickets --body-file <file>`. Every order carries the ticket body, so the next launch of every kind reads the answer. A comment alone reaches no worker. Then write the same text to a file and record it with `node tools/update-ticket.mjs note --decision --ticket <number> --body-file <file>`.

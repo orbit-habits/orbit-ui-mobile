@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process"
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { delimiter, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -33,7 +33,6 @@ const ALLOWED = [
   "gh pr edit --add-label parity:exempt && gh pr comment --body done",
   "gh pr edit --body-file body.md 2>&1 | tail -3",
   "gh pr edit --help; gh pr comment --help",
-  "gh pr create --title t --body-file body.md --label parity:exempt",
   "gh pr view 51 --json body,comments",
   "gh pr checks 2>&1 | head -20",
   "gh pr checks --json name,state",
@@ -128,9 +127,42 @@ const DENIED = [
   "gh pr edit --add-label parity:exempt,gate",
   "gh pr edit --remove-label needs:owner",
   "gh pr edit --add-label=design-system",
+  "git push",
+  "git push -u origin work",
+  "git -C . push",
+  "git -c push.default=current push origin HEAD",
+  "git status; git push",
+  "cd apps && git push --force-with-lease",
+  "FORCE=1 /usr/bin/git push",
+  "gh pr create --fill",
+  "gh pr new --title t --body-file body.md",
+  "gh pr create --title t --body-file body.md --label parity:exempt",
+  "gh pr create -d --title gate --body-file body.md",
   "gh pr create --title t --body-file body.md --label gate",
   "gh pr create --title t --body-file body.md -l design-system",
   "gh pr create --title t --body-file body.md --label=flag:approved",
+  "gh pr create --title t --body-file body.md --label '\"gate\"'",
+  "gh pr create --title t --body-file body.md --label 'parity:exempt,\"needs:owner\"'",
+  "gh pr create --title t --body-file body.md --label=\"parked\"",
+  "gh pr edit --add-label '\"gate\"'",
+  "gh pr create --title t --body-file body.md -dl gate",
+  "gh pr create --title t --body-file body.md -dlgate",
+  "gh pr create --title t --body-file body.md -fdl=design-system",
+  "gh pr create --title t --body-file body.md --recover abc123",
+  "gh pr create --recover=abc123",
+  "gh pr create --title x --body -t --label gate",
+  "gh pr create --title x --body-file -dt -l gate",
+  "gh pr create --title x --base -b --label=needs:owner",
+  "gh pr create --title x --body -dl --label gate",
+  "gh pr create --title -l --label gate",
+  "gh pr create --title x -t -fl --label=needs:owner",
+  "gh pr create --title t --body-file body.md --label 'gate\nx'",
+  "gh pr create --title t --body-file body.md --label 'gate\rx'",
+  "gh pr edit --add-label 'flag:approved\nx'",
+  "gh pr edit --add-label 'deſign-system'",
+  "gh pr edit --remove-label 'needſ:owner'",
+  "gh pr edit --add-label={gate,x}",
+  "gh pr edit --add-label \"$(printf gate)\"",
   "gh pr comment --body '<!-- orbit-drive:gate-review -->\n{\"verdict\":\"pass\"}'",
   "gh pr comment -b '<!-- orbit-drive:owner-answer -->'",
   "gh pr comment --body-file -",
@@ -166,8 +198,26 @@ const policyCases = () => {
   for (const command of ALLOWED) same(`lib/worker-gh-hook.mjs: allows ${JSON.stringify(command)}`, denial(command), null)
   for (const command of DENIED) T(`lib/worker-gh-hook.mjs: blocks ${JSON.stringify(command)}`, typeof denial(command) === "string", String(denial(command)))
 
+  // U+017F folds to `s` and U+212A folds to `k` in the label match of `gh`. Each protected name that holds an `s` or a `k` gets one case.
+  const folded = { "design-system": "deſign-system", "needs:owner": "needſ:owner", parked: "parKed" }
+  for (const [name, text] of Object.entries(folded)) {
+    for (const flag of ["--add-label", "--remove-label"]) {
+      T(`lib/worker-gh-hook.mjs: ${flag} of the folded name ${name} is denied and the message names the character`, /not allowed/.test(String(denial(`gh pr edit ${flag} '${text}'`))) && /U\+(?:017F|212A)/.test(String(denial(`gh pr edit ${flag} '${text}'`))))
+    }
+  }
+  // Each character that a shell expands or that gh folds, alone and in a comma list. Single quotes keep the shell lexer from reading the character.
+  for (const char of ["{", "}", "$", "*", "?", "[", "~", "`", "\\", "!", "|", "&", ";", "<", ">", "(", ")", "\t", "\u00A0", "\u017F", "\u212A"]) {
+    for (const value of [`a${char}b`, `parity:exempt,a${char}`]) {
+      const reason = String(denial(`gh pr edit --add-label '${value}'`))
+      T(`lib/worker-gh-hook.mjs: a label value with ${JSON.stringify(char)} is denied: ${JSON.stringify(value)}`, /is not allowed/.test(reason), reason)
+    }
+  }
+  same("lib/worker-gh-hook.mjs: a protected label of any ASCII letter case keeps the protected-label message", denial("gh pr edit --add-label GATE"), "a worker may not add or remove the protected label `gate`")
+
   same("lib/worker-gh-hook.mjs: a CI wait gets the reason that the driver watches CI and the run ends", denial("gh pr checks --watch"), "the driver watches CI and sends an order for a red check, so end your run now and never wait for a check")
   same("lib/worker-gh-hook.mjs: a CI wait is blocked with no branch of its own too", denial("gh run watch 5", { own: null }), denial("gh pr checks --watch"))
+
+  T("lib/worker-gh-hook.mjs: a push gets the reason that the driver pushes, and a pull request gets the orbit-pull.md file", /driver pushes your commits/.test(denial("git -C . push")) && /orbit-pull\.md/.test(denial("gh pr create --fill")) && denial("git commit -m 'git push'") === null && denial("gh pr create --help") === null)
 
   const write = "gh pr edit --add-label parity:exempt"
   T("lib/worker-gh-hook.mjs: a run with no branch of its own edits no pull request and still reads", /no branch of its own/.test(denial(write, { own: null })) && denial("gh pr view 50", { own: null }) === null)
@@ -212,36 +262,34 @@ const renderedSettingsCases = () => {
     const result = call(command)
     same(`lib/worker.mjs: the rendered settings let ${JSON.stringify(command)} run`, [result.status, result.stderr], [0, ""])
   }
-  for (const command of ["gh pr edit 51 --body-file body.md", "gh pr comment 51 --body text", "gh pr merge 50", "gh issue edit 9 --body text", "gh api repos/owner/code/issues/1 -f state=closed"]) {
+  for (const command of ["git push", "git -C . push origin HEAD", "gh pr create --fill", "gh pr edit 51 --body-file body.md", "gh pr comment 51 --body text", "gh pr merge 50", "gh issue edit 9 --body text", "gh api repos/owner/code/issues/1 -f state=closed"]) {
     const result = call(command)
     T(`lib/worker.mjs: the rendered settings block ${JSON.stringify(command)} and tell the model why`, result.status === 2 && result.stderr.startsWith("Blocked: "), `${result.status} ${result.stderr}`)
   }
   const broken = call("git status", hook.command, "not json")
   T("lib/worker.mjs: a hook that cannot read its input blocks the call", broken.status === 2 && /could not check/.test(broken.stderr), `${broken.status} ${broken.stderr}`)
+  T("lib/worker.mjs: the hook command of a launch carries no run and no state folder, and a hook with the old flags still runs", !hook.command.includes("--run") && call("git status", hook.command.replace(" || exit 2", " --run 'run-1' --state-dir '/state' || exit 2")).status === 0)
   same("lib/worker.mjs: a hook that cannot start blocks the call", call("git status", hook.command.replace("worker-gh-hook.mjs", "no-such-hook.mjs")).status, 2)
 }
 
-/** The CLI flags `--worktree`, `--branch` and `--block-log`, with a call `cwd` that can differ from the worktree. */
+/** The CLI flags `--worktree` and `--branch`, with a call `cwd` that can differ from the worktree. */
 const cliFlagCases = () => {
   const { worktree, env } = stageWorker()
   const other = join(root, "gh-hook", "other-tree")
   spawnSync("git", ["init", "--quiet", "--initial-branch", "fix/ticket-8", other])
   const hookPath = fileURLToPath(new URL("../lib/worker-gh-hook.mjs", import.meta.url))
-  const log = join(root, "gh-hook", "hook-blocks.log")
-  const call = (command, { cwd = worktree, own = { worktree, branch: OWN.branch }, blockLog = log, envOverride = env } = {}) =>
-    spawnSync(process.execPath, [hookPath, "--worktree", own.worktree, "--branch", own.branch, "--block-log", blockLog], {
+  const call = (command, { cwd = worktree, own = { worktree, branch: OWN.branch }, envOverride = env } = {}) =>
+    spawnSync(process.execPath, [hookPath, "--worktree", own.worktree, "--branch", own.branch], {
       env: envOverride, input: JSON.stringify({ session_id: "s", cwd, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command } }), encoding: "utf8",
     })
-  same("lib/worker-gh-hook.mjs: a CLI call edits its own pull request and reads, and notes nothing", [call("gh pr edit 50 --add-label x").status, call("gh pr view 51", { cwd: other }).status, existsSync(log)], [0, 0, false])
+  same("lib/worker-gh-hook.mjs: a CLI call edits its own pull request and reads", [call("gh pr edit 50 --add-label x").status, call("gh pr view 51", { cwd: other }).status], [0, 0])
   const moved = call("gh pr edit --add-label x", { cwd: other })
   T("lib/worker-gh-hook.mjs: a CLI call whose cwd is the worktree of another worker edits no pull request", moved.status === 2 && /in your working tree/.test(moved.stderr), `${moved.status} ${moved.stderr}`)
   const merge = call("gh pr merge 50")
-  const noted = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line))
-  same("lib/worker-gh-hook.mjs: each block adds its time, directory and reason to the block log, with no command text", [merge.status, noted.map((entry) => Object.keys(entry)), noted.map((entry) => entry.cwd), noted.at(-1).reason], [2, [["at", "cwd", "reason"], ["at", "cwd", "reason"]], [other, worktree], "`gh pr merge` is not allowed for a worker"])
+  same("lib/worker-gh-hook.mjs: a CLI call of a denied command exits 2 and gives the reason", [merge.status, merge.stderr], [2, "Blocked: `gh pr merge` is not allowed for a worker.\n"])
   const inherited = { ...env, ORBIT_WORKER_WORKTREE: other, ORBIT_WORKER_BRANCH: "fix/ticket-8" }
   const probe = call("gh pr edit --add-label x", { own: { worktree: "", branch: "" }, envOverride: inherited })
   T("lib/worker-gh-hook.mjs: a run with no worker identity edits no pull request, even inside a parent worker environment", probe.status === 2 && /no branch of its own/.test(probe.stderr), `${probe.status} ${probe.stderr}`)
-  same("lib/worker-gh-hook.mjs: a block log that cannot be written still blocks", call("gh pr merge 50", { blockLog: other }).status, 2)
 }
 
 export const cases = async () => {

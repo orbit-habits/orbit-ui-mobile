@@ -2,8 +2,7 @@
  * The size hooks of a code worker. `pre` is the PreToolUse hook: it denies a new file at the soft cap and every change at the
  * hard cap. `post` is the PostToolUse hook: it records the count and blocks a call that added a new file at the soft cap.
  * Both measure the worktree against `origin/main` with the one count of `diff-size.mjs`.
- * A Claude worker passes no `--worktree` and the hook measures the `cwd` of the call. A Codex worker passes its worktree,
- * because the `cwd` of a Codex call is the `workdir` that the model chose.
+ * The hook measures the worktree that holds the `cwd` of the call.
  */
 
 import { spawnSync } from "node:child_process"
@@ -17,10 +16,6 @@ import { shellCommands } from "./worker-gh-hook.mjs"
 
 const BASE = "origin/main"
 const FILE_TOOLS = new Set(["Edit", "Write"])
-/** The tool name that Codex gives to a file edit. Its `tool_input.command` is the patch text. */
-const PATCH_TOOL = "apply_patch"
-/** The header lines of a Codex patch that name a file: the file of a hunk and the target of a move. */
-const PATCH_FILE_LINE = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/
 const SHELL_TOOLS = new Set(["Bash", "Monitor"])
 const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/
 /** The `gh pr` verbs of a worker delivery: it opens, edits and comments on its own pull request and reads its checks. */
@@ -59,9 +54,6 @@ const worktreePath = (top, cwd, filePath) => {
   return path === "" || path.startsWith("..") || isAbsolute(path) ? null : path.split("\\").join("/")
 }
 
-/** The paths that a Codex patch names, in the order of the patch. */
-export const patchPaths = (patch) => patch.split("\n").flatMap((line) => PATCH_FILE_LINE.exec(line.trimEnd())?.[1].trim() ?? [])
-
 const capText = ({ lines, files }) =>
   `The diff is at ${lines} lines and ${files} files. The cap is ${MAX_CHANGED_LINES} lines and ${MAX_CHANGED_FILES} files. Commit the finished work and end the run. Name the rest in the pull request text with the line "Part remaining: <what is left>" for a part, or in the Remaining line for a ticket with no parts.`
 
@@ -72,8 +64,8 @@ const programWords = (words) => {
 }
 
 /**
- * True for `git`, a gate command and a `gh pr` delivery call. `git push` and `gh pr create` pass because a worker still delivers
- * its own work until the driver pushes (Part 5 of #2334 removes them). `worker-gh-hook.mjs` polices every `gh` write.
+ * True for `git`, a gate command and a `gh pr` delivery call. `worker-gh-hook.mjs` denies `git push` and `gh pr create` for a worker,
+ * and it polices every other `gh` write.
  */
 const isAllowedAtCap = (words) => {
   const [program, first, second] = words
@@ -119,11 +111,10 @@ export const preDenial = (input, counted) => {
   const tool = input.tool_name
   const atHardCap = counted.lines >= MAX_CHANGED_LINES
   const atSoftCap = counted.lines >= SOFT_CHANGED_LINES || counted.files >= MAX_CHANGED_FILES
-  if (FILE_TOOLS.has(tool) || tool === PATCH_TOOL) {
+  if (FILE_TOOLS.has(tool)) {
     if (!atSoftCap) return null
-    const named = tool === PATCH_TOOL ? patchPaths(String(input.tool_input.command)) : [String(input.tool_input.file_path)]
-    const inside = named.map((name) => worktreePath(counted.top, input.cwd, name)).filter((path) => path !== null)
-    return inside.some((path) => atHardCap || !counted.paths.includes(path)) ? capText(counted) : null
+    const path = worktreePath(counted.top, input.cwd, String(input.tool_input.file_path))
+    return path !== null && (atHardCap || !counted.paths.includes(path)) ? capText(counted) : null
   }
   if (SHELL_TOOLS.has(tool) && atHardCap && !shellAllowedAtCap(String(input.tool_input.command))) return capText(counted)
   return null
@@ -172,7 +163,7 @@ export const recordCount = (counted, now = new Date()) => {
 
 /**
  * The PreToolUse reason of a call in `worktree`, or null. The measure holds every path that the worktree held, so a path that a
- * stash or a restore took out of the diff for now is not new scope. The Claude, Codex and `agy` hooks use this one rule.
+ * stash or a restore took out of the diff for now is not new scope. The Claude and `agy` hooks use this one rule.
  */
 export const preReasonOf = (input, worktree) => {
   const counted = measure(worktree)
@@ -195,12 +186,10 @@ export const argumentOf = (args, name) => {
 /** Reads the hook input on stdin. Exit 0 lets the call run. Exit 2 blocks it when the hook cannot measure. */
 const main = () => {
   try {
-    const args = process.argv.slice(2)
-    const [event] = args
+    const [event] = process.argv.slice(2)
     if (event !== "pre" && event !== "post") throw new Error(`the first argument is pre or post, not ${event}`)
     const input = JSON.parse(readFileSync(0, "utf8"))
-    const worktree = argumentOf(args, "--worktree") ?? input.cwd
-    const reason = event === "pre" ? preReasonOf(input, worktree) : recordCount(measure(worktree))
+    const reason = event === "pre" ? preReasonOf(input, input.cwd) : recordCount(measure(input.cwd))
     if (reason !== null) process.stdout.write(`${JSON.stringify(event === "pre" ? denyOutput(reason) : blockOutput(reason))}\n`)
     return
   } catch (error) {

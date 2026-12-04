@@ -91,8 +91,8 @@ describe('selection motion', () => {
   })
 
   it.each([
-    ['chip', (selected: boolean) => <Chip active={selected}>Chip</Chip>, 'hairline', 1],
-    ['period chip', (selected: boolean) => <Chip variant="period" active={selected}>Chip</Chip>, 'hairline', 1.5],
+    ['chip', (selected: boolean) => <Chip active={selected} onPress={vi.fn()}>Chip</Chip>, 'hairline', 1],
+    ['period chip', (selected: boolean) => <Chip variant="period" active={selected} onPress={vi.fn()}>Chip</Chip>, 'hairline', 1.5],
     ['radio row', (selected: boolean) => <RadioRow label="Radio" selected={selected} onSelect={vi.fn()} />, null, 1.5],
   ] as const)('settles the %s inset ring at its own edge and width on the selection preset, and at once under reduced motion', (_name, render, rest, width) => {
     const { enterDuration, exitDuration, enterEasing, exitEasing } = motionPresets.selection

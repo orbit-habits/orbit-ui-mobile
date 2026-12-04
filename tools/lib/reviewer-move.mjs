@@ -1,0 +1,59 @@
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+
+import { setReviewerToken } from "./github.mjs"
+
+/**
+ * The Reviewer role of the driver account table. Pullfrog runs on the login of the OAuth token in the `CLAUDE_CODE_OAUTH_TOKEN` secret.
+ * The role moves only when the secret changes: the store below keeps one saved token for each row and swaps the secret to the token of
+ * the row that takes the role. Precedent: a router that takes a rate-limited deployment out of the pool and serves from the others
+ * (https://docs.litellm.ai/docs/routing).
+ */
+
+const TABLE_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/
+
+/** True for a short kebab-case table row name, the only form that is safe as a file name. */
+export const validRowName = (name) => typeof name === "string" && TABLE_NAME.test(name)
+
+/**
+ * The saved Pullfrog tokens and the holder of the secret, in the state directory of the driver.
+ * `<dir>/reviewer-tokens/<table name>` holds the OAuth token of one row (mode 0600). `<dir>/reviewer-holder` names the row whose token
+ * the secret holds now. `swap` sets the secret of every repository to the token of a row, all or nothing: when one repository fails,
+ * it sets the repositories that already changed back to the token of the old holder. It records the holder only when every set passed.
+ * Nothing here prints or returns a token.
+ */
+export const reviewerSecretStore = ({ dir, slugs, runGh }) => {
+  const tokenFile = (name) => join(dir, "reviewer-tokens", name)
+  const holderFile = join(dir, "reviewer-holder")
+  const store = {
+    holder: () => {
+      try { return readFileSync(holderFile, "utf8").trim() || null } catch { return null }
+    },
+    has: (name) => validRowName(name) && existsSync(tokenFile(name)),
+    save: (name, token) => {
+      if (!validRowName(name)) throw new Error(`${JSON.stringify(name)} is not a short kebab-case row name`)
+      mkdirSync(join(dir, "reviewer-tokens"), { recursive: true, mode: 0o700 })
+      writeFileSync(tokenFile(name), `${token}\n`, { mode: 0o600 })
+    },
+    setHolder: (name) => { mkdirSync(dir, { recursive: true }); writeFileSync(holderFile, `${name}\n`) },
+    clearHolder: () => rmSync(holderFile, { force: true }),
+    swap: async (name) => {
+      if (!store.has(name)) return { ok: false, reason: `no saved Pullfrog token for the row ${name}` }
+      const setOne = (slug, row) => setReviewerToken({ token: readFileSync(tokenFile(row), "utf8").trim(), slugs: [slug], runGh, out: () => {} })
+      const changed = []
+      for (const slug of slugs) {
+        if (await setOne(slug, name) === 0) { changed.push(slug); continue }
+        const old = store.holder()
+        const failed = `the secret did not change in ${slug}`
+        if (changed.length === 0) return { ok: false, reason: failed }
+        if (old === null || !store.has(old)) return { ok: false, reason: `${failed}; the rollback of ${changed.join(", ")} is not possible: ${old === null ? "no holder is recorded" : `no saved Pullfrog token for the row ${old}`}` }
+        const stuck = []
+        for (const done of changed) if (await setOne(done, old) !== 0) stuck.push(done)
+        return { ok: false, reason: stuck.length === 0 ? `${failed}; the rollback to the row ${old} worked` : `${failed}; the rollback to the row ${old} failed in ${stuck.join(", ")}` }
+      }
+      store.setHolder(name)
+      return { ok: true }
+    },
+  }
+  return store
+}

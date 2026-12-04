@@ -60,9 +60,6 @@ export function TagPickerRow({ tag, selected, atLimit, disabled, onToggle, onEdi
       onToggle={() => onToggle(tag.id)}
       value={selected ? '✓' : ''}
       valueHidden
-      valueClassName="flex-1 text-sm text-[var(--fg-2)]"
-      controlClassName="habit-control-motion flex min-h-12 w-full min-w-0 items-center rounded-[12px] px-2 py-1 text-left enabled:hover:bg-[var(--bg-hover)] disabled:opacity-40"
-      actionsClassName="flex items-center gap-2"
     >
       <button type="button" aria-label={`${editLabel}: ${tag.name}`} disabled={disabled} className="habit-control-motion press-hit-layer grid size-[var(--touch-min)] shrink-0 place-items-center rounded-full text-[var(--fg-3)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96] disabled:opacity-40" onClick={() => onEdit(tag)}><Pencil size={16} strokeWidth={2} aria-hidden="true" /></button>
       <button type="button" aria-label={`${deleteLabel}: ${tag.name}`} disabled={disabled} className="habit-control-motion press-hit-layer grid size-[var(--touch-min)] shrink-0 place-items-center rounded-full text-[var(--fg-3)] enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] motion-safe:enabled:active:scale-[0.96] disabled:opacity-40" onClick={() => onDelete(tag.id)}><Trash2 size={16} strokeWidth={2} aria-hidden="true" /></button>
