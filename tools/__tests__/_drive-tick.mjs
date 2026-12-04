@@ -3878,6 +3878,25 @@ const findingCases = async () => {
   const notice = only(miss.calls, "createTicket")[0]?.[1]
   same("drive: finding: the second run that files no ticket opens one needs:owner notice and drops the finding", [findingRuns(miss).length, queued(miss).length, notice?.title, notice?.labels, notice?.body.includes("the hard ceiling")], [2, 0, "The driver could not file a finding: flake ui Tool Tests", NOTICE_OWNER, true])
   same("drive: finding: the notice creates the notice label first", only(miss.calls, "ensureLabel").map((entry) => [entry[1], entry[2].name]), [["tickets", "notice"]])
+  // A finding run that ends on a usage limit or a sign-in failure spends no try and rests its account, as a build worker does.
+  const limitRun = { exitCode: 1, killed: null, result: { usageLimitReached: true, authenticationFailed: false, error: "You've hit your limit. Resets 4am (America/Sao_Paulo)", needsDecision: null } }
+  const limitScene = (result) => {
+    const scene = scenario({ driver: {}, reading: { utilization: 0.2, resetsAt: RESETS_AT, at: NOW - MINUTE }, probeReading: { utilization: 0.2, resetsAt: RESETS_AT, status: "rejected" } })
+    writeQueue(scene, [FINDING])
+    scene.env.worker.launch = (options) => { scene.launched.push(options); return Promise.resolve(result) }
+    return scene
+  }
+  const limited = limitScene(limitRun)
+  await limited.run()
+  await limited.mem.finding
+  await limited.run()
+  await limited.mem.finding
+  same("drive: finding: a run that ends on a usage limit gives its try back, opens no notice and keeps the finding queued", [findingRuns(limited).length, queued(limited).map((entry) => entry.tries), only(limited.calls, "createTicket").length], [1, [0], 0])
+  same("drive: finding: a run that ends on a usage limit stops its account until its reset, so no second run starts before it", limited.mem.stoppedUntil, RESETS_AT * 1000)
+  const signedOut = limitScene({ ...limitRun, result: { ...limitRun.result, usageLimitReached: false, authenticationFailed: true, error: "Please run /login" } })
+  await signedOut.run()
+  await signedOut.mem.finding
+  same("drive: finding: a run that ends on a sign-in failure gives its try back and stops its account for one hour", [queued(signedOut).map((entry) => entry.tries), only(signedOut.calls, "createTicket").length, signedOut.mem.stoppedUntil], [[0], 0, NOW + 60 * MINUTE])
   // A closed ticket of an earlier finding holds the same key. Only an open ticket ends a finding, so a run that files nothing still gets its retry.
   const closedHolds = scenario({ driver: {}, routes: [["issue list", (args) => JSON.stringify(args.includes("open") ? [] : [{ number: 5, body: "Finding: flake ui Tool Tests" }])]] })
   writeQueue(closedHolds, [FINDING])
