@@ -74,11 +74,11 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
   const config = { tickets: { repository: REPOSITORY }, repos: { ui: "/r/ui", api: "/r/api", landing: "/r/landing" } }
   const env = {
     config, dryRun, now: () => NOW, stateDir, lines: [], home: "/home/x", rows: twoRows(),
-    // Each read of the clock moves it by 12.3 seconds, so a tick that reads it twice took 12 seconds.
-    clock: () => (elapsed += 12300),
+    // One read of the tickets moves the clock by 12.3 seconds, so a plain tick took 12 seconds.
+    clock: () => elapsed,
     log: (line) => messages.push(line), slugOf: (key) => (key === "tickets" ? REPOSITORY : `thomasluizon/${key}`),
     github: {
-      readTickets: async () => structuredClone(tickets),
+      readTickets: async () => { elapsed += 12300; return structuredClone(tickets) },
       readRepositoryState: async (key) => structuredClone(states[key]),
       readFailedSteps: async (key, runId, jobId) => (typeof failedSteps === "function" ? failedSteps(jobId) : failedSteps),
       pullfrogRuns: async (key) => { calls.push(["pullfrogRuns", key]); return runs },
@@ -622,7 +622,7 @@ const slotCases = async () => {
 
   const logged = await launches(0.35, 1)
   same("drive: a worker that exits during a tick makes the loop start the next tick at once", logged.mem.woken, true)
-  same("drive: a tick logs one pace line with the utilization, the line, the slots, the running workers, the free slots and the stop state", logged.messages.filter((line) => line.includes(" pace ")), [`${iso(0)} pace below (main ${ACCOUNT.key}: utilization 0.350, line 0.450, slots 2, running 0, free 2, stop no; worker none; tick 12s)`])
+  same("drive: a tick logs one pace line with the utilization, the line, the slots, the running workers, the free slots and the stop state", logged.messages.filter((line) => line.includes(" pace ")), [`${iso(0)} pace below (main ${ACCOUNT.key}: utilization 0.350, line 0.450, slots 2, running 0, free 2, stop no; worker none; sweep 0s; tick 12s)`])
 
   const fills = runningScene({ tickets: [ticket(7), ticket(8), ticket(9)], reading: { utilization: 0.25, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   await tick(fills.env, fills.mem)
@@ -694,7 +694,7 @@ const stopCases = async () => {
 
   const dry = stopScene({ dryRun: true })
   await dry.run()
-  same("drive: the dry run prints the free slots and the stop state and writes nothing", [dry.messages.filter((line) => line.includes(" pace ")).map((line) => line.slice(line.indexOf("(") + 1)), dry.calls.filter((entry) => ["createTicket", "notify", "comment", "merge"].includes(entry[0])).length], [[`main ${ACCOUNT.key}: utilization 0.900, line 0.450, slots 1, running 0, free 0, stop yes; worker none; tick 12s)`], 0])
+  same("drive: the dry run prints the free slots and the stop state and writes nothing", [dry.messages.filter((line) => line.includes(" pace ")).map((line) => line.slice(line.indexOf("(") + 1)), dry.calls.filter((entry) => ["createTicket", "notify", "comment", "merge"].includes(entry[0])).length], [[`main ${ACCOUNT.key}: utilization 0.900, line 0.450, slots 1, running 0, free 0, stop yes; worker none; sweep 0s; tick 12s)`], 0])
 
   const midRun = runningScene({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0.5, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   midRun.logText = () => eventLine(0.5)
@@ -3140,6 +3140,18 @@ const planShapeCases = async () => {
   timed.mem.lastIntakeAt = NOW - 2 * 60 * MINUTE
   await timed.run()
   same("drive: the tick seconds count from the start of the tick to its last step", timed.messages.filter((line) => line.includes(" pace ")).map((line) => /; tick (\d+)s\)$/.exec(line)?.[1]), ["147"])
+  same("drive: a tick above 120 seconds names its slowest phase in the pace line", timed.messages.filter((line) => line.includes(" pace ")).map((line) => /; slowest (\S+ \d+s); tick/.exec(line)?.[1]), ["plan 100s"])
+  // The edge of the slow-tick note: 121 seconds names the slowest phase and 119 seconds names none.
+  const paceAfter = async (seconds) => {
+    const edge = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30)] } })
+    let edgeClock = 0
+    edge.env.clock = () => edgeClock
+    const readTickets = edge.env.github.readTickets
+    edge.env.github.readTickets = async (...args) => { edgeClock += seconds * 1000; return readTickets(...args) }
+    await edge.run()
+    return edge.messages.filter((line) => line.includes(" pace ")).map((line) => /; sweep \d+s(; slowest \S+ \d+s)?; tick (\d+)s\)$/.exec(line)?.slice(1))
+  }
+  same("drive: a 121 second tick names its slowest phase and a 119 second tick names none", [await paceAfter(121), await paceAfter(119)], [[["; slowest read 121s", "121"]], [[undefined, "119"]]])
 }
 
 const paceStampCases = async () => {
@@ -4483,6 +4495,25 @@ const sweepCases = async () => {
   await unreadable.run()
   same("drive: closing a ticket keeps a worktree when the cwd of the processes is unreadable", [unreadable.calls.some((entry) => entry[0] === "git" && entry.includes("remove")), unreadable.messages.some((line) => line.includes("worktree-kept") && line.includes("lsof failed: denied"))], [false, true])
   same("drive: one sweep reads the process directories once", reads, 1)
+  // One merged, clean worktree. Each read moves the fake clock: lsof 1 s + 3 s, git 1 s a call, gh 2 s, find 5 s.
+  const timedListing = "worktree /r/ui\nHEAD abc\nbranch refs/heads/main\n\nworktree /r/orbit-worktrees/ui/chore-timed\nHEAD abc\nbranch refs/heads/chore/timed\n"
+  const timedRun = async (extra = {}) => {
+    const timed = scenario({ gitRoutes: [["worktree list", timedListing], ["rev-parse HEAD", "m".repeat(40)]], routes: [["pr list --repo thomasluizon/ui --head", JSON.stringify([{ number: 1, state: "MERGED", headRefOid: "m".repeat(40) }])]], ...extra })
+    let fake = 0
+    timed.env.clock = () => fake
+    const git = timed.env.git
+    timed.env.git = async (cwd, args) => { fake += 1000; const result = await git(cwd, args); return args[0] === "worktree" && args[1] === "list" ? { ...result, stdout: cwd === "/r/ui" ? timedListing : "" } : result }
+    const gh = timed.env.gh
+    timed.env.gh = async (args) => { fake += 2000; return gh(args) }
+    timed.env.worker.worktreeOccupants = () => { fake += 1000; return [] }
+    timed.env.worker.processDirectories = () => { fake += 3000; return [] }
+    timed.env.findRepositories = (path) => { fake += 5000; return [path] }
+    await timed.run()
+    return timed
+  }
+  const timedScene = await timedRun()
+  same("drive: the sweep logs its seconds in total and for each phase", timedScene.messages.filter((line) => line.includes(" worktrees sweep ")).map((line) => line.slice(line.indexOf("(") + 1)), ["total 19s, lsof 4s, git 6s, gh 2s, find 5s, removal 2s)"])
+  same("drive: the pace line prints the seconds of the sweep and names no slowest phase under 120 seconds", timedScene.messages.filter((line) => line.includes(" pace ")).map((line) => /; sweep \d+s/.exec(line)?.[0]), ["; sweep 19s"])
   const dry = scenario({ dryRun: true })
   await dry.run()
   same("drive: a dry run sweeps no worktree", dry.calls.filter((entry) => entry[0] === "git" && entry.includes("worktree")).length, 0)
