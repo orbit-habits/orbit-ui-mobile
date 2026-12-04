@@ -123,7 +123,7 @@ interface GoalSummaryProps {
   onOpen: (step: GoalFlowStep) => void
 }
 
-/** The summary: one card with the goal on top and a chip for each value. A changeable value opens its step, and the answer returns here. A read-only value is a read-only chip. */
+/** The summary: one card with the goal on top and a chip for each value. A changeable value opens its step, and the answer returns here. A read-only value is a read-only chip. A value with the text of the person wraps inside the card. */
 export function GoalSummary({ draft, mode, habitsValue, habitsEditable = true, error, onOpen }: Readonly<GoalSummaryProps>) {
   const { t, i18n } = useTranslation()
   const tokens = useThemeTokens()
@@ -133,9 +133,9 @@ export function GoalSummary({ draft, mode, habitsValue, habitsEditable = true, e
   const deadline = draft.deadline ? formatLocaleDate(draft.deadline, i18n.language) : t('goals.flow.deadline.none')
   const chips: SummaryChipValue[] = [
     { key: 'track', label: t('goals.flow.summary.track'), value: type, onPress: mode === 'create' ? () => onOpen('track') : undefined },
-    { key: 'amount', label: t('goals.flow.summary.amount'), value: amount, onPress: () => onOpen('amount') },
+    { key: 'amount', label: t('goals.flow.summary.amount'), value: amount, wrap: true, onPress: () => onOpen('amount') },
     { key: 'deadline', label: t('goals.flow.summary.deadline'), value: deadline, onPress: () => onOpen('deadline') },
-    ...(habitsValue === undefined ? [] : [{ key: 'habits', label: t('goals.linkedHabits'), value: habitsValue, onPress: habitsEditable ? () => onOpen('habits') : undefined }]),
+    ...(habitsValue === undefined ? [] : [{ key: 'habits', label: t('goals.linkedHabits'), value: habitsValue, wrap: true, onPress: habitsEditable ? () => onOpen('habits') : undefined }]),
   ]
   return (
     <View style={styles.group}>

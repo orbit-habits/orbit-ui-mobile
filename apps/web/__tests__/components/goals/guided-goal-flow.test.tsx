@@ -104,7 +104,7 @@ describe('the guided goal create flow', () => {
     expect(heading()).toHaveTextContent('É isso?')
     const summary = screen.getByRole('group', { name: 'É isso?' })
     const card = summary.querySelector<HTMLElement>('[data-summary-card]')!
-    expect(summary.querySelector('[data-question-row], [data-slot="list-row-shell"]')).toBeNull()
+    expect(summary.querySelector('[data-question-row], [data-slot^="list-row-"]')).toBeNull()
     expect(within(summary).getAllByRole('button')).toEqual(within(card).getAllByRole('button'))
     for (const name of ['Sua meta, Ler 12 livros', 'Acompanhamento, Progresso', 'Quanto, 12 livros', 'Até quando, 31/12/2026', 'Hábitos vinculados, Habit 1']) {
       expect(screen.getByRole('button', { name })).toBeInTheDocument()
@@ -415,7 +415,7 @@ describe('the guided goal edit flow', () => {
     expect(heading()).toHaveTextContent('Is this right?')
     const summary = screen.getByRole('group', { name: 'Is this right?' })
     const card = summary.querySelector<HTMLElement>('[data-summary-card]')!
-    expect(summary.querySelector('[data-question-row], [data-slot="list-row-shell"]')).toBeNull()
+    expect(summary.querySelector('[data-question-row], [data-slot^="list-row-"]')).toBeNull()
     expect(within(summary).getAllByRole('button')).toEqual(within(card).getAllByRole('button'))
     expect(screen.getByRole('button', { name: /Your goal/ })).toHaveTextContent('Run 100km')
     expect(screen.getByRole('button', { name: /How much/ })).toHaveTextContent('100 km')

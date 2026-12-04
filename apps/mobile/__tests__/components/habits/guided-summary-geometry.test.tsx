@@ -1,5 +1,5 @@
 import React from 'react'
-import { StyleSheet, View, type TextStyle } from 'react-native'
+import { StyleSheet, View, type StyleProp, type TextStyle } from 'react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
@@ -10,7 +10,7 @@ import { useHabitForm } from '@/hooks/use-habit-form'
 import { useTagSelection } from '@/hooks/use-tag-selection'
 import { __setWindowDimensions } from '@/test-mocks/react-native'
 import { testI18n } from '@/__tests__/support/i18n'
-import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
+import { measureProfileRow, naturalTextWidth } from '@/__tests__/support/profile-row-geometry'
 
 const mocks = vi.hoisted((): { language: 'pt-BR' | 'en' } => ({ language: 'pt-BR' }))
 vi.mock('@/lib/use-app-theme', () => ({ useAppTheme: () => ({ currentScheme: 'orange', currentTheme: 'dark' }) }))
@@ -63,9 +63,8 @@ function SummaryFlow({ title, itemType, createLabel }: Readonly<{ title: string;
 async function measureSummary(width: number, title: string, itemType: 'task' | 'habit', createLabel: string) {
   __setWindowDimensions({ width, height: HEIGHT, scale: 1, fontScale: 1 })
   await act(() => { tree = create(<View style={{ width, height: HEIGHT }}><SummaryFlow title={title} itemType={itemType} createLabel={createLabel} /></View>) as Tree })
-  const natural = measureProfileRow(tree!.toJSON(), 4000, 1)
   for (const node of tree!.root.findAll((item) => (String(item.type) === 'Text' || String(item.type) === 'View') && typeof item.props.onLayout === 'function')) {
-    const measured = String(node.type) === 'Text' ? natural.texts.find((text) => text.label === String(node.props.children))?.width ?? 0 : 16
+    const measured = String(node.type) === 'Text' ? naturalTextWidth(String(node.props.children), node.props.style as StyleProp<TextStyle>) : 16
     await act(() => { (node.props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { x: 0, y: 0, width: measured, height: 20 } } }) })
   }
   const fonts = tree!.root.findAll((node) => String(node.type) === 'Text').map((node) => String((StyleSheet.flatten(node.props.style) as TextStyle | undefined)?.fontFamily ?? ''))

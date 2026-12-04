@@ -5,8 +5,8 @@ import { Chip } from '@/components/ui/chip'
 import { ChevronRight } from '@/components/ui/icons'
 import { Proposed } from '@/components/ui/proposed'
 
-/** One summary value. `label` names the value in the accessible name only. A value with no `onPress` is a read-only chip. A locked value shows disabled and adds the locked word. */
-export type SummaryChipValue = Readonly<{ key: string; label: string; value: string; leading?: ReactNode; onPress?: () => void; proposed?: boolean; locked?: boolean }>
+/** One summary value. `label` names the value in the accessible name only. A value with no `onPress` is a read-only chip. A locked value shows disabled and adds the locked word. A `wrap` value holds text that the person wrote, so its chip can wrap inside the card. */
+export type SummaryChipValue = Readonly<{ key: string; label: string; value: string; leading?: ReactNode; onPress?: () => void; proposed?: boolean; locked?: boolean; wrap?: boolean }>
 type SummaryCardProps = Readonly<{ lead: ReactNode; title: string; titleLabel: string; onTitlePress: () => void; chips: readonly SummaryChipValue[]; proposedLabel: string; lockedLabel: string }>
 
 /** The summary of a guided flow: the title on top and each value as a chip. A press on a value opens its step. */
@@ -17,10 +17,10 @@ export function SummaryCard({ lead, title, titleLabel, onTitlePress, chips, prop
       <button type="button" aria-label={`${titleLabel}, ${title}`} onClick={onTitlePress}
         className="min-h-12 w-full cursor-pointer break-words text-center text-[22px] font-medium leading-[1.2] text-[var(--fg-1)] transition-colors duration-[var(--dur-hover-control)] ease-[var(--ease-standard)] hover:text-[var(--fg-2)]">{title}</button>
       <div className="flex w-full min-w-0 flex-wrap justify-center gap-2">
-        {chips.map(({ key, label, value, leading, onPress, proposed = false, locked = false }) => (
-          <div key={key} className="shrink-0">
+        {chips.map(({ key, label, value, leading, onPress, proposed = false, locked = false, wrap = false }) => (
+          <div key={key} className={wrap ? 'min-w-0 max-w-full' : 'shrink-0'}>
             <Proposed proposed={proposed} scope="chip" label={proposedLabel}>
-              <Chip whole leading={leading} disabled={locked} onClick={locked ? undefined : onPress} ariaLabel={locked ? `${label}, ${value}, ${lockedLabel}` : `${label}, ${value}`}>{value}</Chip>
+              <Chip whole={!wrap} wrap={wrap} leading={leading} disabled={locked} onClick={locked ? undefined : onPress} ariaLabel={locked ? `${label}, ${value}, ${lockedLabel}` : `${label}, ${value}`}>{value}</Chip>
             </Proposed>
           </div>
         ))}

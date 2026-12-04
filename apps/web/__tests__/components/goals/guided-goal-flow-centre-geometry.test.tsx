@@ -25,8 +25,12 @@ vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/s
 vi.mock('@/components/ui/flow-screen', () => ({ FlowScreen: ({ children }: { children: React.ReactNode }) => <div className="flex min-h-0 flex-1 flex-col">{children}</div> }))
 
 type Locale = 'en' | 'pt-BR'
-const STEPS = ['what', 'track', 'amount', 'deadline', 'habits', 'summary', 'edit summary'] as const
+const STEPS = ['what', 'track', 'amount', 'deadline', 'habits', 'summary', 'edit summary', 'habit summary'] as const
 const HEIGHT = 915
+const UNIT = 'pages from the books on my desk'
+const HABITS = ['Morning run', 'Read 20 pages', 'Meditate 10 minutes']
+const FROM_HABIT = 'Walk the dog around the lake before work and then stretch for ten minutes on the back porch with a cup of tea'
+const AUTHORED = [UNIT, FROM_HABIT, ...HABITS]
 
 async function reach(step: (typeof STEPS)[number], locale: Locale) {
   const copy = locale === 'en' ? en : ptBR
@@ -39,11 +43,12 @@ async function reach(step: (typeof STEPS)[number], locale: Locale) {
   await press(copy.goals.form.typeStandard)
   if (step === 'amount') return
   await type(copy.goals.form.targetValueQuestion, '12')
-  await type(copy.goals.form.unitQuestion, 'books')
+  await type(copy.goals.form.unitQuestion, UNIT)
   await press(copy.habits.flow.continue)
   if (step === 'deadline') return
   await press(copy.goals.flow.deadline.yearEnd)
-  if (step === 'habits') return
+  if (step === 'habits' || step === 'habit summary') return
+  for (const habit of HABITS) await press(habit)
   await press(copy.habits.flow.continue)
 }
 
@@ -57,7 +62,7 @@ describe('guided goal flow block centring in Chromium', () => {
   beforeAll(async () => {
     const source = resolve('app/globals.css')
     stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
-    for (const index of [1, 2, 3]) habits.data.habitsById.set(`h${index}`, createMockHabit({ id: `h${index}`, title: `Habit ${index}` }))
+    HABITS.forEach((title, index) => habits.data.habitsById.set(`h${index + 1}`, createMockHabit({ id: `h${index + 1}`, title })))
   })
   afterEach(cleanup)
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
@@ -69,7 +74,7 @@ describe('guided goal flow block centring in Chromium', () => {
     }))
     const element = step === 'edit summary'
       ? <EditGoalModal open onOpenChange={vi.fn()} goal={{ id: 'g1', title: 'Run 100km', targetValue: 100, unit: 'km', deadline: '2026-12-31', type: 'Standard' }} />
-      : <CreateGoalSheet open onClose={vi.fn()} />
+      : <CreateGoalSheet open onClose={vi.fn()} fromHabit={step === 'habit summary' ? { title: FROM_HABIT } : undefined} />
     const view = render(<NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : ptBR} timeZone="UTC">{element}</NextIntlClientProvider>)
     if (step !== 'edit summary') await reach(step, locale)
     const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width, height: HEIGHT } })
@@ -81,15 +86,21 @@ describe('guided goal flow block centring in Chromium', () => {
         const free = document.querySelector('[data-question-flow] [data-flow-scroll]')!.getBoundingClientRect()
         const block = document.querySelector('[data-question-flow] [data-flow-scroll] > [role="presentation"]')!.getBoundingClientRect()
         const lines = (node: Element) => { const range = document.createRange(); range.selectNodeContents(node); return new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top))).size }
+        const card = document.querySelector('[data-summary-card]')?.getBoundingClientRect()
         const chips = [...document.querySelectorAll<HTMLElement>('[data-summary-card] .chip')].map((chip) => {
           const label = chip.querySelector('[aria-hidden="true"]') ?? chip
-          return { text: label.textContent, lines: lines(label), fits: chip.scrollWidth <= chip.clientWidth, tall: chip.getBoundingClientRect().height >= 44, ellipsis: getComputedStyle(chip).textOverflow === 'ellipsis' }
+          const box = chip.getBoundingClientRect()
+          return { text: label.textContent, lines: lines(label), inCard: box.left >= card!.left + 15.5 && box.right <= card!.right - 15.5, tall: box.height >= 44, ellipsis: getComputedStyle(chip).textOverflow === 'ellipsis' }
         })
-        return { free: { top: free.top, bottom: free.bottom }, block: { top: block.top, bottom: block.bottom }, chips }
+        return { free: { top: free.top, bottom: free.bottom }, block: { top: block.top, bottom: block.bottom }, chips, overflow: document.documentElement.scrollWidth - window.innerWidth }
       })
       if (step.endsWith('summary')) {
         expect(geometry.chips.length).toBeGreaterThanOrEqual(3)
-        for (const chip of geometry.chips) expect([chip.lines, chip.fits, chip.tall, chip.ellipsis], chip.text).toEqual([1, true, true, false])
+        expect(geometry.overflow, 'the page scrolls sideways').toBeLessThanOrEqual(0)
+        for (const chip of geometry.chips) {
+          const authored = AUTHORED.some((value) => chip.text.includes(value))
+          expect([authored || chip.lines === 1, chip.inCard, chip.tall, chip.ellipsis], chip.text).toEqual([true, true, true, false])
+        }
       }
       if (geometry.block.bottom - geometry.block.top >= geometry.free.bottom - geometry.free.top) {
         expect(geometry.block.top, JSON.stringify(geometry)).toBeGreaterThanOrEqual(geometry.free.top)
