@@ -4352,6 +4352,33 @@ const twoAccountCases = async () => {
   await declaredStopped.run()
   same("drive: the declared Reviewer row at 0.92 with a stop, and the holder on a row with quota, closes no weekly stop issue", [only(declaredStopped.calls, "closeTicket").length, only(declaredStopped.calls, "createTicket").length], [0, 0])
 
+  // The questions, harness review and finding runs start on the main account, so the declared row decides their stop whoever holds the secret.
+  const localRuns = (scene) => [questionRuns(scene).length, reviewRuns(scene).length, findingRuns(scene).length]
+  const localScene = (extra) => {
+    const scene = holderScene("worker", { driver: {}, tickets: [ticket(7), heldTicket(8), parkedTicket(9)], probeReading: rejected, ...extra })
+    writeQueue(scene, [FINDING])
+    return scene
+  }
+  const mainWeekly = localScene({ reading: stoppedReading })
+  await mainWeekly.run()
+  same("drive: the main account at its weekly stop starts no questions, review or finding run while the holder row has quota", localRuns(mainWeekly), [0, 0, 0])
+  const mainLimitedLocal = localScene({})
+  mainLimitedLocal.mem.stoppedUntil = RESETS_AT * 1000
+  await mainLimitedLocal.run()
+  same("drive: the main account at its usage limit starts no questions, review or finding run while the holder row has quota", localRuns(mainLimitedLocal), [0, 0, 0])
+  const holderOnly = localScene({ workerProbeReading: rejected })
+  holderOnly.mem.worker.stoppedUntil = RESETS_AT * 1000
+  await holderOnly.run()
+  same("drive: the holder row stopped by a usage limit blocks no questions, review or finding run of the main account", localRuns(holderOnly), [1, 1, 1])
+  const holderPullfrog = holderScene("worker", { driver: {}, tickets: [ticket(7), ticket(8), heldTicket(10)], pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]] })
+  await holderPullfrog.run()
+  await holderPullfrog.mem.questions
+  same("drive: a Pullfrog usage limit on the holder row blocks no questions run of the main account and names the stopped account", [questionRuns(holderPullfrog).length, holderPullfrog.env.lines.filter((line) => line.startsWith(`ticket ${REPOSITORY}#`) && line.includes("Pullfrog limit")).every((line) => line.endsWith("a Pullfrog limit stops the worker account"))], [1, true])
+  // The stop issue says what waits: with the holder on another row, Pullfrog keeps posting requests.
+  const issueOf = mainWeekly.calls.filter((entry) => entry[0] === "createTicket").map((entry) => entry[1].body)
+  same("drive: the weekly stop issue of the main account does not say that Pullfrog posts no request when another row holds the secret", [issueOf.length, issueOf[0]?.includes("Pullfrog posts no request"), issueOf[0]?.includes("questions, review and finding runs wait")], [1, false, true])
+  same("drive: the weekly stop notice of the main account names the runs that wait when another row holds the secret", only(mainWeekly.calls, "notify").some((entry) => entry[1].includes("As perguntas, a revisão e a busca de problemas esperam até")), true)
+
   // The hold of Pullfrog requests reads the pace of the holder row.
   const askedPull = () => pull(30, { reviews: [], comments: [comment("ticket", "T")], tracks: 8, headRef: "chore/ticket-8-30" })
   const holderLimited = holderScene("worker", { tickets: [ticket(7), ticket(8)], pulls: { ui: [askedPull()] }, runs: [pullfrogRun(3, -20 * MINUTE, -15 * MINUTE)], workerProbeReading: rejected })
