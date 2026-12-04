@@ -10,7 +10,8 @@ const TOOL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const USAGE = `usage: deleted-test-guard.mjs --base <commit> [--head <commit>] [--repo <dir>] [--plan]
 
   Finds the test files of apps/web, apps/mobile and packages/shared that lose lines between two commits. Without --plan,
-  it prints { lost, review } as JSON: the covered base lines of the lost tests that no head test covers, and the lines to review.
+  it prints { lost, review, killed } as JSON: the covered base lines of the lost tests that no head test covers, the lines to
+  review, and the base mutants that the lost tests killed in a Stryker run on the base commit.
 
   --base <commit>  the base commit (for a pull request run: HEAD^1)
   --head <commit>  the head commit, default HEAD. Without --plan it must be the checked out commit, with no local change.
