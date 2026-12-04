@@ -114,7 +114,19 @@ async function inspectTitles(page: Page) {
   }
 }
 
-async function inspectDestinations(page: Page) {
+const DESTINATION_HOLD_MS = 1500
+
+async function holdDestinationLoadingBoundaryOpen(context: BrowserContext, path: string) {
+  const matches = (url: URL) => url.origin === LAYOUT_ORIGIN && url.pathname === path && url.searchParams.has('_rsc')
+  await context.route(matches, async (route) => {
+    if (route.request().headers()['next-router-prefetch']) return route.continue()
+    await new Promise((resolve) => setTimeout(resolve, DESTINATION_HOLD_MS))
+    return route.continue().catch(() => {})
+  })
+  return () => context.unroute(matches)
+}
+
+async function inspectDestinations(page: Page, context: BrowserContext) {
   await inspectDestinationHeading(page, '/profile', ptBR.nav.profile, async () => {})
   for (const [path, label] of [
     ['/', ptBR.nav.today], ['/calendar', ptBR.nav.calendar], ['/progress', ptBR.nav.progress], ['/profile', ptBR.nav.profile],
@@ -139,8 +151,14 @@ async function inspectDestinations(page: Page) {
         await expectWayfindingFocus(page, page.locator('[data-goal-detail]'))
       }
     }, async () => {
-      await page.getByRole('navigation').getByRole('link', { name: label, exact: true }).click()
-      await expect(page).toHaveURL((url) => url.pathname === path)
+      const release = await holdDestinationLoadingBoundaryOpen(context, path)
+      try {
+        await page.getByRole('navigation').getByRole('link', { name: label, exact: true }).click()
+        await expect(page).toHaveURL((url) => url.pathname === path)
+        await expect(page.locator('[data-route-loading]')).toBeVisible()
+      } finally {
+        await release()
+      }
     })
   }
 }
@@ -166,7 +184,7 @@ for (const width of [600, 1352]) {
         test.setTimeout(120_000)
         await installCollections(context)
         await inspectTitles(page)
-        await inspectDestinations(page)
+        await inspectDestinations(page, context)
         await inspectDestinationHeading(page, `/habits/${habit.id}`, habit.title, async (heading) => {
           await expect(page.locator('[data-habit-detail-content]')).toBeVisible()
           await expectWayfindingFocus(page, heading)

@@ -791,6 +791,64 @@ describe('DestinationShell', () => {
     expect(screen.getByText('Habit').closest('[data-shell-header]')).toBeInTheDocument()
   })
 
+  describe('arrival focus while a loading boundary shows', () => {
+    const frame = () => act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)) })
+    const boundary = <div key="boundary" data-route-loading=""><h1 tabIndex={-1}>Loading</h1></div>
+    const content = <div key="content"><h1 tabIndex={-1}>Real</h1><button type="button">Control</button></div>
+
+    function arriveOnBoundary() {
+      const view = render(<DestinationShell onCreate={() => {}}><h1>Today</h1></DestinationShell>)
+      mocks.pathname = '/calendar'
+      view.rerender(<DestinationShell onCreate={() => {}}>{boundary}</DestinationShell>)
+      return view
+    }
+
+    it('moves focus from the removed boundary heading to the real heading', async () => {
+      const view = arriveOnBoundary()
+      await frame()
+      expect(screen.getByRole('heading', { name: 'Loading' })).toHaveFocus()
+      view.rerender(<DestinationShell onCreate={() => {}}>{content}</DestinationShell>)
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'Real' })).toHaveFocus())
+    })
+
+    it('keeps focus on a control that the person chose in between', async () => {
+      const view = arriveOnBoundary()
+      await frame()
+      const control = document.createElement('button')
+      document.body.append(control)
+      control.focus()
+      view.rerender(<DestinationShell onCreate={() => {}}>{content}</DestinationShell>)
+      await frame()
+      expect(control).toHaveFocus()
+      control.remove()
+    })
+
+    it('does not move focus while a menu trigger is open', async () => {
+      const view = render(<DestinationShell onCreate={() => {}}><h1>Today</h1></DestinationShell>)
+      const trigger = document.createElement('button')
+      trigger.setAttribute('data-menu-trigger', '')
+      trigger.setAttribute('aria-expanded', 'true')
+      document.body.append(trigger)
+      trigger.focus()
+      mocks.pathname = '/calendar'
+      view.rerender(<DestinationShell onCreate={() => {}}>{boundary}</DestinationShell>)
+      await frame()
+      view.rerender(<DestinationShell onCreate={() => {}}>{content}</DestinationShell>)
+      await frame()
+      expect(trigger).toHaveFocus()
+      trigger.remove()
+    })
+
+    it('stops following after the next route change', async () => {
+      const view = arriveOnBoundary()
+      await frame()
+      mocks.pathname = '/progress'
+      view.rerender(<DestinationShell onCreate={() => {}}><div data-route-loading=""><h1 tabIndex={-1}>Other</h1></div></DestinationShell>)
+      await frame()
+      expect(screen.getByRole('heading', { name: 'Other' })).toHaveFocus()
+    })
+  })
+
   it.each([false, true])('pins pushed headers outside the scroller at wide=%s', async (wide) => {
     mocks.pathname = '/about'
     mocks.wide = wide

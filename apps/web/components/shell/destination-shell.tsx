@@ -44,7 +44,8 @@ import { ShellWide } from './shell-wide'
 import { ScrollToTopButton } from '@/components/ui/scroll-to-top-button'
 import { useShellScroller } from './shell-scroller-context'
 import { useServerApplePlatform } from './keyboard-platform-provider'
-import { getShellHeading, ShellHeaderHostContext } from './shell-header'
+import { useArrivalFocus } from './arrival-focus'
+import { ShellHeaderHostContext } from './shell-header'
 
 interface DestinationShellProps {
   children: ReactNode
@@ -213,7 +214,6 @@ function DestinationShellContent({
   const pathname = usePathname()
   const params = useParams<{ missing?: string[] }>()
   const notFoundVisible = Array.isArray(params.missing)
-  const previousPathname = useRef(pathname)
   const requestTodayTopOnArrival = useTodayTopOnArrival(pathname, scroller)
   const wide = useIsWideDesktop()
   const { profile } = useProfile()
@@ -227,18 +227,7 @@ function DestinationShellContent({
   useEffect(() => {
     if (destination && !notFoundVisible && pathname !== '/upgrade') setLastDestination(destination)
   }, [destination, notFoundVisible, pathname, setLastDestination])
-  useEffect(() => {
-    if (previousPathname.current === pathname) return
-    previousPathname.current = pathname
-    const frame = requestAnimationFrame(() => {
-      if (document.querySelector('[data-menu-trigger][aria-expanded="true"]')) return
-      const heading = getShellHeading(document)
-      const target = heading ?? document.querySelector<HTMLElement>('[data-shell-scroller]')
-      if (target && !target.hasAttribute('tabindex')) target.tabIndex = -1
-      target?.focus({ preventScroll: true })
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [pathname])
+  useArrivalFocus(pathname)
   const pinnedComposer = getPinnedComposer(notFoundVisible, registeredComposer, composer, chrome.composer)
   const navigationEnabled = hasPrimaryNavigation(pathname) && (wide || !chrome.flow)
   const conversationSlot = conversation !== undefined && conversationLabel
