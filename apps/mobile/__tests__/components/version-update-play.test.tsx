@@ -258,14 +258,12 @@ describe('Play update sheet footer report', () => {
     expect(captureAndroidUpdateSheetShown).toHaveBeenCalledOnce()
     expect(Sentry.captureMessage).toHaveBeenCalledOnce()
   })
-  it('warns after the bounded wait when the footer never lays out', async () => {
+  it('records a footer that never lays out for PostHog and sends no Sentry warning', async () => {
     await mount()
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(1000) })
     const footer = { ...DRAWN_FOOTER, footer_height: null, footer_space_height: null }
     expect(captureAndroidUpdateSheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(footer))
-    expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith('android_update_sheet_footer_hidden', {
-      level: 'warning', tags: { operation: 'android_update_sheet_footer', reason: 'zero_height' }, extra: footer,
-    })
+    expect(Sentry.captureMessage).not.toHaveBeenCalled()
   })
   it('warns once when the drawn footer ends below the window although its sheet-local bottom is inside it', async () => {
     const loweredSheetTop = SHEET_TOP + FOOTER_HEIGHT + NATIVE_BOTTOM_INSET
@@ -284,6 +282,25 @@ describe('Play update sheet footer report', () => {
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
     expect(Sentry.captureMessage).toHaveBeenCalledOnce()
   })
+  it('does not warn for the OPPO CPH2791 reading, where only the footer bottom padding ends below the window', async () => {
+    __setWindowDimensions({ width: 360, height: 784.67, scale: 3, fontScale: 1 })
+    mocks.insets = { top: 0, bottom: 16, left: 0, right: 0 }
+    placeFooter(497.67, 291.67)
+    await mount()
+    await layOutFooter(FOOTER_HEIGHT)
+    expect(captureAndroidUpdateSheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      footer_height: FOOTER_HEIGHT, footer_bottom: 789.34, window_height: 784.67, bottom_inset: 16, footer_below_window: true,
+    }))
+    expect(Sentry.captureMessage).not.toHaveBeenCalled()
+  })
+  it('warns once when the buttons end below the window by more than the pixel tolerance', async () => {
+    placeFooter(WINDOW_HEIGHT + NATIVE_BOTTOM_INSET + 2 - FOOTER_LOCAL_BOTTOM, FOOTER_LOCAL_BOTTOM)
+    await mount()
+    await layOutFooter(FOOTER_HEIGHT)
+    expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith('android_update_sheet_footer_hidden', expect.objectContaining({
+      tags: { operation: 'android_update_sheet_footer', reason: 'below_window' },
+    }))
+  })
   it('does not warn for a sub-pixel overshoot of the window', async () => {
     placeFooter(WINDOW_HEIGHT + 0.5 - FOOTER_LOCAL_BOTTOM, FOOTER_LOCAL_BOTTOM)
     await mount()
@@ -299,6 +316,7 @@ describe('Play update sheet footer report', () => {
       sheet: 'available', footer_height: null, sheet_position: SHEET_TOP, footer_local_bottom: null, footer_bottom: null,
       footer_below_window: null,
     }))
+    expect(Sentry.captureMessage).not.toHaveBeenCalled()
   })
 })
 
