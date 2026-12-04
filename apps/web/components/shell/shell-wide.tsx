@@ -27,6 +27,7 @@ import { useShellStore } from '@/stores/shell-store'
 import { useInitialSidebarCollapsed } from './sidebar-preference-provider'
 import { SHELL_DESTINATION_IDS } from '@orbit/shared/utils'
 import { DestinationIcon } from '@/components/navigation/destination-icon'
+import { useDestinationIntentPrefetch } from '@/hooks/use-destination-intent-prefetch'
 import { Lockup } from '@/components/ui/lockup'
 import { Keycap } from '@/components/ui/keycap'
 import { FIELD_TRIGGER_PERIMETER, FieldTriggerFill } from '@/components/ui/field-trigger'
@@ -76,6 +77,7 @@ function SidebarItem({
   onSelect?: (id: string) => void
 }>) {
   const destination = SHELL_DESTINATION_IDS.find((id) => id === item.icon)
+  const prefetchDestination = useDestinationIntentPrefetch()
   const content = (
     <>
       {destination ? (
@@ -105,6 +107,9 @@ function SidebarItem({
       ].join(' ')}
       aria-current={current ? 'page' : undefined}
       title={collapsed ? item.label : undefined}
+      onPointerEnter={() => prefetchDestination(item.href)}
+      onTouchStart={() => prefetchDestination(item.href)}
+      onFocus={() => prefetchDestination(item.href)}
       onClick={(event) => {
         if (!onSelect || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         event.preventDefault()

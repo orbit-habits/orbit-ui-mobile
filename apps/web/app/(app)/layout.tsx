@@ -29,7 +29,6 @@ import { MarketingConsentPrompt } from '@/components/marketing-consent/marketing
 import { useProfile } from '@/hooks/use-profile'
 import { useOrbitMotionSync } from '@/hooks/use-mascot-motion'
 import { useOffline } from '@/hooks/use-offline'
-import { useDestinationIntentPrefetch } from '@/hooks/use-destination-intent-prefetch'
 import { useTimezoneAutoSync } from '@/hooks/use-timezone-auto-sync'
 import { getHeldAccountId, useAuthStore, useHeldAccountId } from '@/stores/auth-store'
 import { useHabitCountLoaded } from '@/hooks/use-habit-queries'
@@ -190,7 +189,6 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
       router.prefetch(tabRoute)
     }
   }, [router])
-  useDestinationIntentPrefetch()
   const activeView = useUIStore((s) => s.activeView)
   const todayFabHidden = useUIStore((s) => s.todayFabHidden)
   const showCreateModal = useUIStore((s) => s.showCreateModal)

@@ -6,9 +6,11 @@ import { createPortal } from 'react-dom'
 import { TAB_BAR_MIN_HEIGHT } from '@orbit/shared/theme'
 
 import { SelectionIndicator } from '@/components/ui/selection-indicator'
+import { useDestinationIntentPrefetch } from '@/hooks/use-destination-intent-prefetch'
 
 export function BottomTabBar({ items, activeId, onSelect, label }: Readonly<Omit<TabBarProps, 'items'> & { items: readonly (TabBarItem & { href: string })[] }>) {
   const indicatorId = useId()
+  const prefetchDestination = useDestinationIntentPrefetch()
   const [heldPreview, setHeldPreview] = useState<{ item: TabBarItem; container: HTMLElement } | null>(null)
   const [focusedPreview, setFocusedPreview] = useState<typeof heldPreview>(null)
   const preview = heldPreview ?? focusedPreview
@@ -40,9 +42,10 @@ export function BottomTabBar({ items, activeId, onSelect, label }: Readonly<Omit
         const active = index === activeIndex
         return (
           <a key={item.id} href={item.href} data-habit-create-navigation="" aria-label={item.label}
+            onPointerEnter={() => prefetchDestination(item.href)} onTouchStart={() => prefetchDestination(item.href)}
             onPointerDown={(event) => startPreview(event, item)} onPointerUp={cancelPreview}
             onPointerCancel={cancelPreview} onPointerLeave={cancelPreview}
-            onFocus={(event) => showFocusedPreview(event, item)} onBlur={dismissPreview}
+            onFocus={(event) => { prefetchDestination(item.href); showFocusedPreview(event, item) }} onBlur={dismissPreview}
             onKeyDown={(event) => { if (event.key === 'Escape') dismissPreview() }}
             onContextMenu={(event) => { if (suppressClick.current) event.preventDefault() }}
             onClick={(event) => {
