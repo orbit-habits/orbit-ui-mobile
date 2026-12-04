@@ -474,10 +474,9 @@ const mergeBarCases = (approved) => {
   same("lib/github.mjs: another author's patch types do not change the bar", barOf({}, { updateTypes: ["major"] }), [])
 
   const files = (count) => Array.from({ length: count }, (_, index) => `src/file${index}.mjs`)
-  T("lib/github.mjs: a pull request with a fix launch needs the whole-diff pass", needsWholeDiff({ changedFiles: 3, files: files(3) }, { fixLaunches: 1 }))
+  T("lib/github.mjs: a pull request after a fix launch with no manifest change needs no whole-diff pass", !needsWholeDiff({ changedFiles: 3, files: files(3) }, { fixLaunches: 1 }))
   T("lib/github.mjs: 31 changed files need the whole-diff pass", needsWholeDiff({ changedFiles: 31, files: files(31) }))
   T("lib/github.mjs: 30 changed files do not", !needsWholeDiff({ changedFiles: 30, files: files(30) }))
-  T("lib/github.mjs: a 3-file pull request with no fix launch does not", !needsWholeDiff({ changedFiles: 3, files: files(3) }, { fixLaunches: 0 }))
   for (const path of ["package-lock.json", "apps/web/package.json", "Directory.Packages.props", "src/Orbit.Api/Orbit.Api.csproj", "src/packages.lock.json"]) {
     T(`lib/github.mjs: a change to ${path} needs the whole-diff pass`, needsWholeDiff({ changedFiles: 1, files: [path] }))
   }
@@ -499,19 +498,21 @@ const mergeBarCases = (approved) => {
     T(`lib/github.mjs: ${name}`, wholeDiffApproved({ ...ready, reviews: [entry] }, { wholeDiffRequests: requests }) === want)
   }
   T("lib/github.mjs: a whole-diff review with no recorded request does not count", !wholeDiffApproved({ ...ready, reviews: [wholeDiffReview("Whole diff: ok")] }, {}))
-  same("lib/github.mjs: a fix-launch pull request with no whole-diff review fails the bar", barOf({}, { fixLaunches: 1 }), ["whole-diff-review-missing"])
-  same("lib/github.mjs: a fix-launch pull request with a whole-diff approval at its head passes the bar", barOf({ reviews: [wholeDiffReview("> Whole diff: ok")] }, { fixLaunches: 1, wholeDiffRequests: requests }), [])
+  same("lib/github.mjs: a fix-launch pull request with no whole-diff review passes the bar", barOf({}, { fixLaunches: 1 }), [])
+  same("lib/github.mjs: a manifest pull request with no whole-diff review fails the bar", barOf({ files: ["apps/web/package.json"] }), ["whole-diff-review-missing"])
+  same("lib/github.mjs: a manifest pull request with a whole-diff approval at its head passes the bar", barOf({ files: ["apps/web/package.json"], reviews: [wholeDiffReview("> Whole diff: ok")] }, { wholeDiffRequests: requests }), [])
 
+  const MANIFEST = ["apps/web/package.json"]
   const [first, second, last] = [ready.commits.at(-3), ready.commits.at(-2), ready.commits.at(-1)]
   const merges = ready.commits.map((commit) => ([second.sha, last.sha].includes(commit.sha) ? { ...commit, parents: 2 } : commit))
   const earlier = wholeDiffReview("> Whole diff: ok", { commit: first.sha, submittedAt: "2026-11-20T09:10:00Z" })
   const checkOnly = { ...review, submittedAt: "2026-11-20T09:20:00Z" }
-  const earlierContext = (cleanMerges) => ({ fixLaunches: 1, wholeDiffRequests: { [first.sha]: "2026-11-20T09:00:00Z" }, cleanMerges })
-  same("lib/github.mjs: a whole-diff approval at an earlier commit holds when only clean base merges follow", barOf({ commits: merges, reviews: [earlier, checkOnly] }, earlierContext([second.sha, last.sha])), [])
-  same("lib/github.mjs: a base merge that resolved a conflict breaks the earlier approval", barOf({ commits: merges, reviews: [earlier, checkOnly] }, earlierContext([second.sha])), ["whole-diff-review-missing"])
-  same("lib/github.mjs: a later commit with one parent breaks the earlier approval", barOf({ reviews: [earlier, checkOnly] }, earlierContext([second.sha, last.sha])), ["whole-diff-review-missing"])
-  same("lib/github.mjs: an earlier approval at a commit that left the branch breaks it", barOf({ commits: merges.slice(0, 3), reviews: [earlier, checkOnly] }, earlierContext([second.sha, last.sha])), ["whole-diff-review-missing"])
-  same("lib/github.mjs: an earlier whole-diff approval without a head approval fails the bar", barOf({ commits: merges, reviews: [earlier] }, earlierContext([second.sha, last.sha])), ["review-not-approved-at-head"])
+  const earlierContext = (cleanMerges) => ({ wholeDiffRequests: { [first.sha]: "2026-11-20T09:00:00Z" }, cleanMerges })
+  same("lib/github.mjs: a whole-diff approval at an earlier commit holds when only clean base merges follow", barOf({ files: MANIFEST, commits: merges, reviews: [earlier, checkOnly] }, earlierContext([second.sha, last.sha])), [])
+  same("lib/github.mjs: a base merge that resolved a conflict breaks the earlier approval", barOf({ files: MANIFEST, commits: merges, reviews: [earlier, checkOnly] }, earlierContext([second.sha])), ["whole-diff-review-missing"])
+  same("lib/github.mjs: a later commit with one parent breaks the earlier approval", barOf({ files: MANIFEST, reviews: [earlier, checkOnly] }, earlierContext([second.sha, last.sha])), ["whole-diff-review-missing"])
+  same("lib/github.mjs: an earlier approval at a commit that left the branch breaks it", barOf({ files: MANIFEST, commits: merges.slice(0, 3), reviews: [earlier, checkOnly] }, earlierContext([second.sha, last.sha])), ["whole-diff-review-missing"])
+  same("lib/github.mjs: an earlier whole-diff approval without a head approval fails the bar", barOf({ files: MANIFEST, commits: merges, reviews: [earlier] }, earlierContext([second.sha, last.sha])), ["review-not-approved-at-head"])
 }
 
 const pullfrogAndDeploymentCases = async (seams) => {

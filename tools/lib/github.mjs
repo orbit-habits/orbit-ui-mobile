@@ -746,9 +746,9 @@ const blockedByRemovedCheck = (pull) => {
 
 const inWholeDiffWindow = (body) => Buffer.from(body).subarray(0, WHOLE_DIFF_WINDOW_BYTES).toString().includes("Whole diff:")
 
-/** True when the pull request needs an approval-head whole-diff pass: a fix launch, over 30 changed files, or a dependency manifest. */
-export const needsWholeDiff = (pull, { fixLaunches = 0 } = {}) =>
-  fixLaunches > 0 || pull.changedFiles > WHOLE_DIFF_FILES || (pull.files ?? []).some((file) => MANIFEST_FILE.test(file))
+/** True when the pull request needs an approval-head whole-diff pass: over 30 changed files, or a dependency manifest. A fix round reads only its new commits. */
+export const needsWholeDiff = (pull) =>
+  pull.changedFiles > WHOLE_DIFF_FILES || (pull.files ?? []).some((file) => MANIFEST_FILE.test(file))
 
 /**
  * An APPROVED whole-diff review submitted after the driver's request for its own commit. It covers the head at that
@@ -938,7 +938,7 @@ export const lockReport = (pull, { pathLock = true, ticketLabels = [], lock = {}
 
 /**
  * The failed conditions of the merge bar at the exact head; an empty list means the bar holds.
- * `context`: `fixLaunches`, `wholeDiffRequests` (ISO time of the request, by head sha), `cleanMerges` (shas of empty
+ * `context`: `wholeDiffRequests` (ISO time of the request, by head sha), `cleanMerges` (shas of empty
  * remerge diffs), `blockers` (open blockedBy numbers), `ticketLabels` (label names of the tracked ticket), `reportHeld`
  * (true while a `needs-owner` report holds a pull request with no open ticket), `lintCheck` (the name of the lint check of the repository,
  * which `lintCheckOf` gives; none means the repository has no lint check and the bar asks for none), `permanentFix` (for the pull request

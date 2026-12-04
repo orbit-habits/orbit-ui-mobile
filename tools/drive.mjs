@@ -577,7 +577,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], account: null, probeOwed: false, stoppedUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), reviewerStopped: false, rows: [], account: null, probeOwed: false, stoppedUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -1636,7 +1636,7 @@ const gateReviewOf = (pull) =>
     .at(-1) ?? null
 
 /** What the pull request waits on at its head, from the Pullfrog reviews and runs: a plain, incremental or whole-diff request, a fix, or nothing. */
-const reviewNeed = ({ pull, ticket, fixLaunches, now, runs }) => {
+const reviewNeed = ({ pull, ticket, now, runs }) => {
   const passes = passesOf(pull)
   const atHead = passes.filter((review) => review.commit === pull.headSha).sort((left, right) => left.submittedAt.localeCompare(right.submittedAt))
   const latest = atHead.at(-1) ?? null
@@ -1668,10 +1668,14 @@ const reviewNeed = ({ pull, ticket, fixLaunches, now, runs }) => {
     return { request: text, why }
   }
   const carried = latest === null ? carriedApproval(pull) : null
-  if (latest === null && carried === null) return demand(first, "no Pullfrog review at this head")
+  if (latest === null && carried === null) {
+    const asked = demand(first, "no Pullfrog review at this head")
+    // `first` marks the request that opens a head: no check holds it, because the review runs beside the CI.
+    return asked.request ? { ...asked, first: true } : asked
+  }
   if ((latest ?? carried).state === "APPROVED") {
     const context = { wholeDiffRequests: wholeDiffRequestTimes(pull, runs), cleanMerges: pull.cleanMerges ?? [] }
-    if (!needsWholeDiff(pull, { fixLaunches }) || wholeDiffApproved(pull, context)) return carried === null ? { approved: true } : { approved: true, skip: "same diff" }
+    if (!needsWholeDiff(pull) || wholeDiffApproved(pull, context)) return carried === null ? { approved: true } : { approved: true, skip: "same diff" }
     // A whole-diff pass that lacks its "Whole diff:" line gets one re-request, then the park.
     const unsettled = settling(latest)
     if (unsettled) return unsettled
@@ -1870,7 +1874,7 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
   if (!pull.crossRepository && running.branches.has(pull.headRef)) {
     const requested = requestsOf(pull).length > 0 || pull.comments.some((entry) => entry.kind === null && /@pullfrog review/.test(entry.body))
     const first = !requested && !runBusy && passesOf(pull).length === 0 && locked.length === 0 && replanned === undefined && !needsRetarget && pullOverCap(pull, capContext).length === 0
-    return [first ? request(reviewNeed({ pull, ticket, fixLaunches: 0, now, runs }).request) : { type: "none", reason: "a worker runs on the branch" }]
+    return [first ? request(reviewNeed({ pull, ticket, now, runs }).request) : { type: "none", reason: "a worker runs on the branch" }]
   }
   if (locked.length > 0 && ticket === null) return waitingOnOwner ? [...actions, { type: "none", reason: "carries needs:owner" }] : park(`${item} changes a locked path and no open ticket tracks it`)
   const nonGateLocked = locked.filter((entry) => entry.label !== GATE_LABEL || pull.crossRepository === true)
@@ -1886,7 +1890,9 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
     if (ticket === null) return waitingOnOwner ? [...actions, { type: "none", reason: "carries needs:owner" }] : park(`${item} is a cross-repository pull request and no open ticket tracks it`)
     return [...actions, { type: "needs-owner", ticket, pull, reason: `${item} cannot merge: it is a cross-repository pull request.`, allowJudge: false }]
   }
-  const cap = pullOverCap(pull, capContext)
+  // A fix that the driver refused to push for its size leaves the pull request at its old head, so the queue entry holds the cap reasons.
+  const queuedCap = readPushes(env).find((entry) => entry.repoKey === repoKey && entry.branch === pull.headRef && entry.overCap)?.overCap ?? []
+  const cap = [...new Set([...pullOverCap(pull, capContext), ...queuedCap])]
   const gateLocked = locked.find((entry) => entry.label === GATE_LABEL) ?? null
   const orderOrWait = (order) => {
     // A worker order is recorded on a ticket, so a pull request with no open ticket parks.
@@ -1947,7 +1953,7 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
     if (reviewed.verdict === "owner") return [...actions, { type: "none", reason: "carries needs:owner" }]
     return orderOrWait({ type: "order", kind: "fix", repoKey, pull, ticket, review: { state: CHANGES_REQUESTED, commit: pull.headSha, blocking: gateBlockingFindings(reviewed) } })
   }
-  const need = reviewNeed({ pull, ticket, fixLaunches: launches.length, now, runs })
+  const need = reviewNeed({ pull, ticket, now, runs })
   if (need.skip) logChange(env, mem, { scope: `review-skip ${item}`, signature: `${pull.headSha} ${need.skip}`, item, action: "review skip", reason: need.skip })
   if (need.approved) {
     const open = pull.threads.filter((thread) => !thread.resolved && thread.author === "pullfrog")
@@ -1957,6 +1963,9 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
     }
   }
   if (need.fix) return orderOrWait({ type: "order", kind: "fix", repoKey, pull, ticket, review: need.fix })
+  // The first request of a head goes out at once, whatever its checks show. Only the red test check of a Bug ticket holds it, because that check decides whether the head owes a new test.
+  const opening = need.first === true && !redApplies({ labels: ticket?.labels ?? [], files: pull.files })
+  if (opening) actions.push(request(need.request))
   const checks = await checkPlan(env, repoKey, pull)
   if (checks?.park) return park(checks.park)
   if (checks?.wait) return [...actions, { type: "none", reason: checks.wait }]
@@ -1974,9 +1983,10 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
   if (red?.wait) return [...actions, ...(red.start ? [red.start] : []), { type: "none", reason: red.wait }]
   if (red?.pending && need.request) return [...actions, { type: "none", reason: "the review request waits for green CI and the red test check" }]
   if (need.park) return park(need.park)
-  if (need.request) return [...actions, request(need.request)]
+  if (need.request && !opening) return [...actions, request(need.request)]
   if (need.wait) return [...actions, { type: "none", reason: need.wait }]
-  const context = { red: red?.verdict, fixLaunches: launches.length, wholeDiffRequests: wholeDiffRequestTimes(pull, runs), cleanMerges: pull.cleanMerges ?? [], blockers: [], lintCheck: lintCheckOf(repoKey), ...lockContext, ...capContext, reportHeld: heldByReport(env, pull, ticket), permanentFix: await permanentFixOfTicket(env, repoKey, pull, ticket), updateTypes: dependabot ? await dependabotTypes(env, mem, repoKey, pull) : undefined }
+  if (opening) return actions
+  const context = { red: red?.verdict, wholeDiffRequests: wholeDiffRequestTimes(pull, runs), cleanMerges: pull.cleanMerges ?? [], blockers: [], lintCheck: lintCheckOf(repoKey), ...lockContext, ...capContext, reportHeld: heldByReport(env, pull, ticket), permanentFix: await permanentFixOfTicket(env, repoKey, pull, ticket), updateTypes: dependabot ? await dependabotTypes(env, mem, repoKey, pull) : undefined }
   const bar = mergeBar(pull, context)
   if (dependabot && bar.includes("dependabot-major")) return park(`Dependabot pull request ${item} is a major update`)
   if (bar.length === 0) {
@@ -3021,8 +3031,8 @@ const remoteHolds = async (env, worktree, branch, head) => {
   return (await env.git(worktree, ["merge-base", "--is-ancestor", head, `origin/${branch}`])).status === 0
 }
 
-/** Queues the commits that a code worker left unpushed, so a restart keeps them. Returns false when the worker left none. */
-const queueUnpushed = async (env, { kind, repoKey, branch, ticketNumber, partNumber, headBefore, worktree, result }, prNumber) => {
+/** Queues the commits that a code worker left unpushed, so a restart keeps them, with the gate result of the launch. Returns false when the worker left none. */
+const queueUnpushed = async (env, { kind, repoKey, branch, ticketNumber, partNumber, headBefore, worktree, result }, prNumber, gate = null) => {
   if (kind === "find" || kind === "replan") return false
   const read = await env.git(worktree, ["rev-parse", "HEAD"])
   const head = read.status === 0 ? read.stdout.trim() : headBefore
@@ -3033,7 +3043,7 @@ const queueUnpushed = async (env, { kind, repoKey, branch, ticketNumber, partNum
   // One entry for each branch: a push that still waits hands its commits on to the new entry.
   const waiting = queue.find((entry) => samePush(entry, { repoKey, branch }))
   const shas = [...(waiting?.shas ?? []), ...listed.stdout.split("\n").filter(Boolean).reverse()]
-  writePushes(env, [...queue.filter((entry) => entry !== waiting), { repoKey, branch, ticketNumber, partNumber, prNumber, head, finishedAt: new Date(env.now()).toISOString(), worktree, sessionId: result.sessionId ?? null, shas }])
+  writePushes(env, [...queue.filter((entry) => entry !== waiting), { repoKey, branch, ticketNumber, partNumber, prNumber, head, finishedAt: new Date(env.now()).toISOString(), worktree, sessionId: result.sessionId ?? null, shas, gate }])
   return true
 }
 
@@ -3082,14 +3092,65 @@ const openPull = async (env, mem, ticket, { repoKey, branch, worktree, ticketNum
   return Number(/\/pull\/(\d+)/.exec(created.stdout)?.[1]) || null
 }
 
+/** The size of the branch in `worktree` against `origin/main`, by the one count of `lib/diff-size.mjs`: why it is over the cap, or an empty list. */
+export const branchOverCap = (worktree, base = "origin/main") => {
+  const files = diffSize.gitFiles({ cwd: worktree, base })
+  return diffSize.overCap(files, { proved: diffSize.provedPaths({ cwd: worktree, base }), cwd: worktree, base })
+}
+
+/** Rewrites the queue entry of `entry` with `patch`, so a step that finished is not repeated after a failure. Returns the new entry. */
+const markPush = (env, entry, patch) => {
+  const next = { ...entry, ...patch }
+  writePushes(env, readPushes(env).map((other) => (samePush(other, entry) ? next : other)))
+  return next
+}
+
 /**
- * Pushes one queued branch with the worker token, opens its pull request when it has none, and writes the record comments of
- * its commits. A branch that the remote holds already gets no push. Returns "forbidden" for HTTP 403, and throws for any
- * other failure.
+ * Why the driver pushes nothing for a queued branch: `{ overCap }` for a branch over the size cap, which goes to the re-plan,
+ * or `{ gateRed }` for a branch whose launch ended with no green gate on this head. The cap comes first. Null lets the push go on.
+ */
+const pushRefusal = async (env, entry) => {
+  const cap = await (env.branchOverCap ?? branchOverCap)(entry.worktree)
+  if (cap.length > 0) return { overCap: cap }
+  return entry.gate === "gate green" ? null : { gateRed: true }
+}
+
+/**
+ * Asks Pullfrog for the review in the push step, beside the CI. A new pull request gets the ticket comment first, because Pullfrog
+ * cannot read the ticket repository. A head that the entry marks as requested gets nothing, and neither does a pull request whose
+ * Pullfrog run is busy or while the weekly stop holds requests: the plan asks for such a head when the hold ends.
+ */
+const requestAtPush = async (env, mem, ticket, entry, number) => {
+  if (entry.requested === entry.head || mem.reviewerStopped === true) return entry
+  const created = entry.prNumber === null
+  if (!created && env.github.runsNaming(await env.github.pullfrogRuns(entry.repoKey), number).some((run) => run.status !== "completed")) return entry
+  let current = entry
+  if (created && ticket && !entry.ticketCommented) {
+    const part = partsOf(ticket).find((candidate) => partBranch(ticket.number, candidate.number).test(entry.branch)) ?? null
+    await env.github.comment(entry.repoKey, number, ticketComment({ repository: env.config.tickets.repository, ticket, part }))
+    current = markPush(env, current, { ticketCommented: true })
+  }
+  await env.github.comment(entry.repoKey, number, marked("request", created ? PLAIN_REQUEST : INCREMENTAL_REQUEST))
+  return markPush(env, current, { requested: entry.head })
+}
+
+/**
+ * Pushes one queued branch with the worker token, opens its pull request when it has none, asks for the review, and writes the
+ * record comments of its commits. A branch that the remote holds already gets no push. A branch over the size cap, or with no
+ * green gate on its head, gets no push: the first stays queued with its cap reasons for the re-plan, and the second stays
+ * queued for the next launch. Returns "refused" for those, "forbidden" for HTTP 403, and throws for any other failure.
  */
 const pushOne = async (env, mem, ticket, entry) => {
   const { repoKey, branch, worktree, head, sessionId, shas } = entry
   if (!(await remoteHolds(env, worktree, branch, head))) {
+    if (entry.overCap) return "refused"
+    const refusal = await pushRefusal(env, entry)
+    if (refusal !== null) {
+      const why = refusal.overCap ? `it is over the size cap (${refusal.overCap.join(", ")})` : "its gate is not green on this head"
+      logChange(env, mem, { scope: `push-refused ${repoKey} ${branch}`, signature: `${head} ${why}`, item: `ticket#${entry.ticketNumber}`, action: "push-refused", reason: `${branch} stays local: ${why}` })
+      if (refusal.overCap) markPush(env, entry, { overCap: refusal.overCap })
+      return "refused"
+    }
     const pushed = await env.workerRun(worktree, "git", ["push", "origin", branch])
     if (pushed.status !== 0) {
       if (FORBIDDEN_PUSH.test(`${pushed.stdout}\n${pushed.stderr}`)) return "forbidden"
@@ -3097,6 +3158,7 @@ const pushOne = async (env, mem, ticket, entry) => {
     }
   }
   const number = entry.prNumber ?? await openPullNumber(env, repoKey, branch) ?? await openPull(env, mem, ticket, entry)
+  if (number !== null) await requestAtPush(env, mem, ticket, entry, number)
   if (number !== null && sessionId) await recordCommits(env, repoKey, number, sessionId, shas)
   return "pushed"
 }
@@ -3117,7 +3179,9 @@ const pushFinished = async (env, mem, tickets) => {
     if (running.has(entry.branch) || (entry.forbidden && ticket?.labels.includes(OWNER))) continue
     const item = `ticket#${entry.ticketNumber}`
     try {
-      if (await pushOne(env, mem, ticket, entry) === "forbidden") {
+      const pushed = await pushOne(env, mem, ticket, entry)
+      if (pushed === "refused") continue
+      if (pushed === "forbidden") {
         if (!ticket) throw new Error("git push failed with HTTP 403, and the ticket is closed")
         await needsOwner(env, mem, { ticket, reason: `The worker push failed with HTTP 403 on ${entry.branch}` })
         writePushes(env, readPushes(env).map((other) => (samePush(other, entry) ? { ...other, forbidden: true } : other)))
@@ -3244,16 +3308,18 @@ export const gateResultOf = async (env, { kind, worktree, logFile, runner }, hea
   return record?.run === basename(logFile, ".log") && record.green === true && headAfter !== null && record.head === headAfter && status === "" ? "gate green" : "gate red"
 }
 
-/** Adds the exit of a launch to its facts file: the exit code, the kill reason, the head that the worktree holds now and the gate result. A failed write loses only history. */
+/** Adds the exit of a launch to its facts file: the exit code, the kill reason, the head that the worktree holds now and the gate result. A failed write loses only history. Returns the gate result, or null when the launch has none. */
 const recordExit = async (env, exit, result) => {
   try {
     const file = factsFileOf(exit.logFile)
     const facts = JSON.parse(readFileSync(file, "utf8"))
     const head = await env.git(exit.worktree, ["rev-parse", "HEAD"])
     const headAfter = head.status === 0 ? head.stdout.trim() : null
-    const gate = await gateResultOf(env, exit, headAfter)
+    const gate = await (env.gateResultOf ?? gateResultOf)(env, exit, headAfter)
     writeFileSync(file, `${JSON.stringify({ ...facts, exitCode: result.exitCode ?? null, killReason: result.killReason ?? null, headAfter, ...(gate === null ? {} : { gate }) })}\n`)
+    return gate
   } catch { /* no facts file means a launch from before the facts files */ }
+  return null
 }
 
 /** Closes the pull request that a re-plan replaces, with a marked `replan` comment, and deletes its remote branch. The branch name stays used through the `replan` record. */
@@ -3456,10 +3522,10 @@ const reapExit = async (env, mem, tickets, states, exit) => {
   const newerReading = owner !== null && stateOf(mem, owner).reading?.account === account && stateOf(mem, owner).reading.at > startedAt
   if (result.utilization !== null && account !== null && owner !== null && !newerReading) setReading(env, mem, { utilization: result.utilization, resetsAt: result.resetsAt, at: startedAt, account }, owner)
   log(env, item, "worker-exit", `${kind}, exit ${result.exitCode}${result.killReason ? `, killed: ${result.killReason}` : ""}`)
-  await recordExit(env, exit, result)
+  const gate = await recordExit(env, exit, result)
   const found = findPullByBranch(states, branch)
   // Before every early return below, so a usage limit or a question never leaves a commit local.
-  const queued = await queueUnpushed(env, exit, prNumber ?? found?.pull.number ?? null)
+  const queued = await queueUnpushed(env, exit, prNumber ?? found?.pull.number ?? null, gate)
   const tail = tailOf(logFile)
   if (result.result.usageLimitReached || result.result.authenticationFailed) {
     const message = result.result.error ?? "the worker stopped"
@@ -3828,6 +3894,14 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   // A ticket that its own open pull request or worker holds says so, so the log never blames a full set of slots for a ticket that waits on its own work.
   if (settled !== null) return stop(tracking.length > 0 ? "an open pull request tracks it" : working.length > 0 ? "a worker runs on its branch" : settled)
   if (parts.length === 0 && working.length > 0) return stop("a worker runs on its branch")
+  // A finished branch that the driver refused to push for its size goes to the re-plan with that branch as the source. An open pull request does the same in `planPull`.
+  const oversize = readPushes(env).find((entry) => entry.repoKey === ticket.repoKey && entry.ticketNumber === ticket.number && entry.prNumber === null && entry.overCap && !working.some(({ record }) => record.branch === entry.branch))
+  if (oversize !== undefined && tracking.length === 0) {
+    const part = parts.find((entry) => partBranch(ticket.number, entry.number).test(oversize.branch)) ?? null
+    const end = ladderEnd(env, { ticket, repoKey: ticket.repoKey, part, branch: oversize.branch, running, launches: launchesOf(ticket).filter((entry) => entry.branch === oversize.branch), pulls: state.pulls, overCap: oversize.overCap })
+    if (end.type === "order") return { order: end }
+    return { reason: end.reason, ...(end.type === "park" ? { park: end.reason } : {}) }
+  }
   const history = await mergedHistory(env, mem, ticket, { fresh: true })
   if (tracking.length === 0 && ticketIsFinished(ticket, history)) return stop("a merged pull request says Remaining: none")
   const lastMerge = history.at(-1)
@@ -4456,6 +4530,7 @@ const runTick = async (env, mem) => {
   const reviewer = reviewerOf(mem)
   if (account.ok && reviewer !== null) await syncStop(env, tickets, paces[reviewer])
   const reviewerStopped = reviewer !== null && paces[reviewer].stopped
+  mem.reviewerStopped = reviewerStopped
   const names = mem.rows.map((row) => row.name)
   const stoppedAll = names.every((name) => paces[name].state === "absent" || paces[name].stopped)
   const free = Object.fromEntries(names.map((name) => [name, paces[name].free]))

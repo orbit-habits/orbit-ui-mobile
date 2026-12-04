@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { OWNER_ITEM, accountFrom, accountOfHome, allowOverLimit, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
+import { OWNER_ITEM, accountFrom, accountOfHome, allowOverLimit, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, branchOverCap, guardStart, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { bodyFindings, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
@@ -141,6 +141,9 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
     readRecord: async () => structuredClone(hq.lines),
     writeQuestionsResult: async (entry) => { hq.runs.push(structuredClone(entry)) },
     findRepositories: (path) => [path],
+    // The size and the gate of a finished branch need a real worktree. A scene reads a branch of 10 lines with a green gate, unless it sets these two.
+    branchOverCap: () => [],
+    gateResultOf: async () => "gate green",
     // The push and the `gh pr create` of the driver: exit 0, and a pull request URL for `gh`, unless the scene answers otherwise.
     workerRun: async (cwd, file, args) => { calls.push(["workerRun", file, ...args]); return workerRuns?.(file, args) ?? { status: 0, stderr: "", stdout: file === "gh" ? "https://github.com/thomasluizon/orbit-ui-mobile/pull/40\n" : "" } },
     redCheck: async () => ({ status: 2, stdout: "", stderr: "no red check in this scenario" }),
@@ -870,7 +873,7 @@ const pushCases = async () => {
   same("drive: a reaped worker with an unpushed head gives one push", pushesOf(build), ["push origin chore/ticket-7"])
   same("drive: with orbit-pull.md and no open pull request it gives one gh pr create with that title, without the unknown label", createsOf(build).map((args) => [args.slice(0, 8), args.slice(10)]), [[["pr", "create", "--base", "main", "--head", "chore/ticket-7", "--title", "Build the thing"], ["--label", "Bug"]]])
   same("drive: the body of the new pull request is the text after the title, less the Labels line", bodies, ["Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none\n"])
-  same("drive: the push of the driver writes the record comments on the new pull request and empties the queue", [commentsOf(build.calls, 40).map((body) => body.split("\n")[1]), queuedPushes(build)], [[`worker s1 -> ${NEXT_HEAD}`], []])
+  same("drive: the push of the driver writes the ticket comment, one review request and the record comments on the new pull request and empties the queue", [commentsOf(build.calls, 40).map((body) => body.split("\n")[1]), queuedPushes(build)], [["Ticket thomasluizon/orbit-tickets#7: Ticket 7", PLAIN, `worker s1 -> ${NEXT_HEAD}`], []])
   same("drive: an unknown label is logged once", build.messages.filter((line) => line.includes("label-unknown")).length, 1)
   same("drive: each protected label of orbit-pull.md is dropped and logged once", build.messages.filter((line) => line.includes("label-protected")).map((line) => line.split("\"")[1]), ["GATE", "parked", "flag:approved", "needs:owner", "design-system"])
 
@@ -898,9 +901,65 @@ const pushCases = async () => {
   await restarted.run()
   same("drive: a restart between the reap and the push keeps the entry, and the driver pushes it once", [pushesOf(restarted).length, createsOf(restarted).length, queuedPushes(restarted)], [1, 1, []])
 
+  // The size cap and the gate: the driver measures the branch and reads the gate fact before each push.
+  const over = scenario({ tickets: [ticket(7)], routes: [labels], gitRoutes: unpushed(pullText) })
+  over.env.branchOverCap = () => ["size-over-cap:401"]
+  await over.run()
+  await over.run()
+  const replan = over.launched.find((entry) => /re-?plan/i.test(entry.order) && entry.order.includes("chore/ticket-7"))
+  same("drive: a finished branch of 401 lines is not pushed and opens no pull request", [pushesOf(over), createsOf(over).length], [[], 0])
+  same("drive: a finished branch over the cap stays queued with its cap reasons and gets the replan run with the branch as its source", [queuedPushes(over).map((entry) => [entry.branch, entry.overCap]), replan !== undefined && replan.order.includes("size-over-cap:401")], [[["chore/ticket-7", ["size-over-cap:401"]]], true])
+  const stuck = JSON.parse(only(over.calls, "comment").map((call) => String(call[3])).find((text) => text.includes('"kind":"replan"')).split("\n")[1])
+  same("drive: the launch record of that replan names the stuck branch", [stuck.kind, stuck.branch], ["replan", "chore/ticket-7-replan"])
+
+  const red = scenario({ tickets: [ticket(7)], routes: [labels], gitRoutes: unpushed(pullText) })
+  red.env.gateResultOf = async () => "gate red"
+  await red.run()
+  await red.run()
+  await red.run()
+  same("drive: a finished branch with gate red is not pushed, opens no pull request and logs the refusal once", [pushesOf(red), createsOf(red).length, red.messages.filter((line) => line.includes("push-refused")).length, queuedPushes(red).map((entry) => [entry.branch, entry.gate, entry.overCap ?? null])], [[], 0, 1, [["chore/ticket-7", "gate red", null]]])
+  const both = scenario({ tickets: [ticket(7)], routes: [labels], gitRoutes: unpushed(pullText) })
+  both.env.gateResultOf = async () => "gate red"
+  both.env.branchOverCap = () => ["files-over-cap:31"]
+  await both.run()
+  await both.run()
+  same("drive: a finished branch that is over the cap and has gate red goes to the replan run", [pushesOf(both), both.launched.some((entry) => entry.order.includes("files-over-cap:31"))], [[], true])
+
+  // The review request goes with the push, once for each head, whatever the checks of the new pull request show.
+  const requested = scenario({ tickets: [ticket(7)], routes: [labels], gitRoutes: unpushed(pullText) })
+  await requested.run()
+  await requested.run()
+  same("drive: a new pull request gets one @pullfrog review in the push step", commentsOf(requested.calls, 40).filter((body) => body.split("\n")[1] === PLAIN).length, 1)
+  const retried = scenario({ stateDirectory: requested.env.stateDir, routes: [labels], gitRoutes: [pullText, ["ls-remote", `${NEXT_HEAD}\trefs/heads/chore/ticket-7\n`]] })
+  writeFileSync(join(retried.env.stateDir, "pushes.json"), JSON.stringify([{ repoKey: "ui", branch: "chore/ticket-7", ticketNumber: 7, partNumber: null, prNumber: 40, head: NEXT_HEAD, finishedAt: iso(0), worktree: "/r/w", sessionId: null, shas: [], gate: "gate green", requested: NEXT_HEAD }]))
+  await retried.run()
+  same("drive: a second push step at a head that carries its request posts no second request", commentsOf(retried.calls, 40).length, 0)
+  const fixRequested = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-30", reviews: [blocking] })] }, gitRoutes: [["rev-parse HEAD", () => `${heads.length > 1 ? heads.shift() : heads[0]}\n`], ["ls-remote", ""], ["log --format=%H", `${NEXT_HEAD}\n`]] })
+  heads.splice(0, heads.length, HEAD, NEXT_HEAD)
+  await fixRequested.run()
+  await fixRequested.run()
+  same("drive: the push of a fix posts the incremental request on its pull request", commentsOf(fixRequested.calls, 30).map((body) => body.split("\n")[1]).filter((line) => !line.startsWith("worker ")), [INCREMENTAL])
+
+  // An open pull request whose fix the driver refused for its size goes to the replan run, not to another fix.
+  const queuedFix = (extra) => JSON.stringify([{ repoKey: "ui", branch: "chore/ticket-7-30", ticketNumber: 7, partNumber: null, prNumber: 30, head: NEXT_HEAD, finishedAt: iso(0), worktree: "/r/w", sessionId: null, shas: [], gate: "gate green", ...extra }])
+  const capFix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-30", reviews: [blocking] })] }, gitRoutes: [["ls-remote", ""]] })
+  writeFileSync(join(capFix.env.stateDir, "pushes.json"), queuedFix({}))
+  capFix.env.branchOverCap = () => ["size-over-cap:450"]
+  await capFix.run()
+  same("drive: a fix that the driver refused for its size starts the replan run with the pull request as its source and no fix order", [pushesOf(capFix), capFix.launched.map((entry) => entry.order.includes("size-over-cap:450") && entry.order.includes("pull/30/head"))], [[], [true]])
+
+  // The first request of a head goes out beside the CI, and a red check still gets its ci-fix order in the same plan.
+  const beside = (checks) => scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [], comments: [comment("ticket", "T")], checks })] } })
+  const pendingChecks = beside([check("Unit Tests", null, { status: "IN_PROGRESS" })])
+  await pendingChecks.run()
+  same("drive: the first request of a head goes out while its checks are pending", commentsOf(pendingChecks.calls, 30).map((body) => body.split("\n")[1]), [PLAIN])
+  const failedChecks = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [], comments: [comment("ticket", "T"), RERAN], checks: [check("Unit Tests", "FAILURE")] })] } })
+  await failedChecks.run()
+  same("drive: the first request of a head goes out while a check is red, and the red check still gets its ci-fix order", [commentsOf(failedChecks.calls, 30).map((body) => body.split("\n")[1]), failedChecks.launched.length], [[PLAIN], 1])
+
   const stateDirectory = join(root, "drive-push-order")
   mkdirSync(stateDirectory, { recursive: true })
-  const entry = (branch, prNumber, finishedAt) => ({ repoKey: "ui", branch, ticketNumber: 7, partNumber: null, prNumber, head: NEXT_HEAD, finishedAt: iso(finishedAt), worktree: "/r/w", sessionId: null, shas: [] })
+  const entry = (branch, prNumber, finishedAt) => ({ repoKey: "ui", branch, ticketNumber: 7, partNumber: null, prNumber, head: NEXT_HEAD, finishedAt: iso(finishedAt), worktree: "/r/w", sessionId: null, shas: [], gate: "gate green" })
   writeFileSync(join(stateDirectory, "pushes.json"), JSON.stringify([entry("new-late", null, -MINUTE), entry("new-early", null, -3 * MINUTE), entry("fix", 30, 0), entry("landed", 31, 0)]))
   const ordered = scenario({ stateDirectory, gitRoutes: [["refs/heads/landed", `${NEXT_HEAD}\trefs/heads/landed\n`], ["ls-remote", ""]] })
   await ordered.run()
@@ -1329,7 +1388,7 @@ const reviewCases = async () => {
     await scene.run()
     return commentsOf(scene.calls, 30).map((text) => text.split("\n")[1])
   }
-  same("drive: a pull request with a fix launch and an approval at the head gets one whole-diff request", await owed("fix", {}, true), [`${PLAIN} whole diff`])
+  same("drive: a pull request after a fix launch with no manifest change needs no whole-diff pass", await owed("fix", {}, true), [])
   same("drive: a pull request with 31 changed files gets the whole-diff request", await owed("files", { changedFiles: 31 }), [`${PLAIN} whole diff`])
   same("drive: a pull request that changes package-lock.json gets the whole-diff request", await owed("lock", { files: ["package-lock.json"] }), [`${PLAIN} whole diff`])
   same("drive: a pull request that changes Cargo.lock gets the whole-diff request", await owed("cargo", { files: ["apps/desktop/src-tauri/Cargo.lock"] }), [`${PLAIN} whole diff`])
@@ -1426,7 +1485,7 @@ const reviewOnceCases = async () => {
   same("drive: an incremental pass that requests changes gets a fix order and no request", [commentsOf(incrementalAnswered.calls, 30).length, incrementalAnswered.launched.length], [0, 1])
   const incrementalApproved = fixPush({ comments: [comment("ticket", "T"), comment("request", INCREMENTAL, -10 * MINUTE)], reviews: [blockingBefore, review("APPROVED", HEAD, -5 * MINUTE)] })
   await incrementalApproved.run()
-  same("drive: an incremental pass that approves after a fix launch gets exactly one whole-diff request and no merge", [commentsOf(incrementalApproved.calls, 30).map((text) => text.split("\n")[1]), only(incrementalApproved.calls, "merge").length], [[`${PLAIN} whole diff`], 0])
+  same("drive: an incremental pass that approves after a fix launch gets no whole-diff request and the merge", [commentsOf(incrementalApproved.calls, 30).map((text) => text.split("\n")[1]), only(incrementalApproved.calls, "merge").length], [[], 1])
   const fixAnswered = scenario({ tickets: [ticket(7, { comments: [fixLaunch] })], pulls: { ui: [pull(30, { reviews: [review("APPROVED", HEAD, -5 * MINUTE, { body: "> Whole diff: clean" })], comments: [comment("ticket", "T"), comment("request", `${PLAIN} whole diff`, -10 * MINUTE)] })] } })
   await fixAnswered.run()
   same("drive: the whole-diff review of a fix round answers it with no second request and merges", [commentsOf(fixAnswered.calls, 30).length, only(fixAnswered.calls, "merge").length], [0, 1])
@@ -3259,6 +3318,7 @@ const gateFactsCases = async () => {
   const reapedFacts = async (record, extra = {}) => {
     const scene = scenario({ tickets: [ticket(7)], gitRoutes: [["--absolute-git-dir", `${gitDirectory}\n`], ["rev-parse", `${head}\n`], ["ls-remote", `${head}\trefs/heads/chore/ticket-7\n`]] })
     keepWrites(scene, [ticket(7)])
+    delete scene.env.gateResultOf
     leftBehind(scene, { worktree: repo, ...extra }, resultLine("Done."))
     const logFile = join(scene.env.stateDir, "logs", "chore-ticket-7-left.log")
     writeFileSync(logFile.replace(/\.log$/, ".facts.json"), JSON.stringify({ kind: extra.kind ?? "build", model: "claude-sonnet-5-5", at: iso(0), headBefore: HEAD, blocking: [], checks: [] }))
@@ -3284,6 +3344,23 @@ const gateFactsCases = async () => {
   git("config", "--unset", "core.excludesFile")
   const finder = await reapedFacts({ run: "chore-ticket-7-left" }, { kind: "find", partNumber: 1, branch: "chore/ticket-7-part-1" })
   same("drive: a reaped find launch has no gate field in its facts", ["gate" in finder, finder.headAfter], [false, head])
+}
+
+/** The real size count on a real repository: 400 lines pass, 401 lines go over the cap, and a deleted file counts 0. */
+const branchSizeCases = async () => {
+  const repo = join(root, "drive-size-repo")
+  mkdirSync(repo, { recursive: true })
+  const git = (...args) => spawnSync("git", ["-c", "user.email=g@o.test", "-c", "user.name=G", "-c", "commit.gpgsign=false", ...args], { cwd: repo, encoding: "utf8" }).stdout.trim()
+  for (const args of [["init", "-q", "--initial-branch=main"], ["commit", "-q", "--allow-empty", "-m", "base"], ["update-ref", "refs/remotes/origin/main", "HEAD"]]) git(...args)
+  const lines = (count) => `${Array.from({ length: count }, (_, index) => `line ${index}`).join("\n")}\n`
+  writeFileSync(join(repo, "a.txt"), lines(400))
+  git("add", "a.txt")
+  git("commit", "-q", "-m", "work")
+  same("drive: a branch of 400 changed lines is not over the cap", branchOverCap(repo), [])
+  writeFileSync(join(repo, "b.txt"), lines(1))
+  git("add", "b.txt")
+  git("commit", "-q", "-m", "more")
+  same("drive: a branch of 401 changed lines is over the cap", branchOverCap(repo), ["size-over-cap:401"])
 }
 
 const unreadLogCases = async () => {
@@ -5959,6 +6036,7 @@ export const driverUnit = async () => {
   await usageLimitCases()
   await workerCases()
   await pushCases()
+  await branchSizeCases()
   await resumeCases()
   await capCases()
   await replanCases()
