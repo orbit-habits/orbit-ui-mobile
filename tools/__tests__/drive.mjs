@@ -750,13 +750,16 @@ const ciCases = (open, approved) => {
 
 const failureStepCases = async (seams) => {
   const [guard, scan] = FIXTURE.failedJobs.response.jobs
-  const viewRun = scripted([["run view", () => json(FIXTURE.failedJobs.response)]])
-  same("lib/github.mjs: the failed steps of a job come from the run's job list", await readFailedSteps("api", 41466313763, guard.databaseId, seams(viewRun.run)), ["Require deployment barriers for schema contractions"])
-  same("lib/github.mjs: the job read asks for the jobs of the run", viewRun.calls[0].args, ["run", "view", "41466313763", "--repo", "thomasluizon/orbit-api", "--json", "jobs"])
-  same("lib/github.mjs: a job with no failed step has none", await readFailedSteps("api", 41466313763, scan.databaseId, seams(viewRun.run)), [])
-  const setup = structuredClone(FIXTURE.failedJobs.response)
-  setup.jobs[1].steps[0].conclusion = "failure"
-  same("lib/github.mjs: a failed Set up job step is read by its recorded name", await readFailedSteps("api", 1, scan.databaseId, seams(scripted([["run view", () => json(setup)]]).run)), ["Set up job"])
+  // The job endpoint answers for the job id of any attempt, so the read never depends on which attempt is the newest.
+  const jobOf = (job) => scripted([[`actions/jobs/${job.databaseId}`, () => json(job)]])
+  const guardRead = jobOf(guard)
+  same("lib/github.mjs: the failed steps of a job come from the job endpoint", await readFailedSteps("api", 41466313763, guard.databaseId, seams(guardRead.run)), ["Require deployment barriers for schema contractions"])
+  same("lib/github.mjs: the job read asks for the job by its id", guardRead.calls[0].args, ["api", `repos/thomasluizon/orbit-api/actions/jobs/${guard.databaseId}`])
+  same("lib/github.mjs: a job with no failed step has none", await readFailedSteps("api", 41466313763, scan.databaseId, seams(jobOf(scan).run)), [])
+  same("lib/github.mjs: a job of an older attempt keeps its failed steps, whatever run list the newest attempt has", await readFailedSteps("api", 41466313763, guard.databaseId, seams(scripted([["run view", () => json({ jobs: [] })], [`actions/jobs/${guard.databaseId}`, () => json(guard)]]).run)), ["Require deployment barriers for schema contractions"])
+  const setup = structuredClone(scan)
+  setup.steps[0].conclusion = "failure"
+  same("lib/github.mjs: a failed Set up job step is read by its recorded name", await readFailedSteps("api", 1, scan.databaseId, seams(jobOf(setup).run)), ["Set up job"])
   const claimsFailed = scripted([["run rerun", () => ""]])
   await rerunFailed("ui", 5, seams(claimsFailed.run))
   T("lib/github.mjs: a rerun reruns only the failed jobs", claimsFailed.calls[0].args.includes("--failed"))

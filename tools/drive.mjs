@@ -1734,7 +1734,11 @@ const readOnce = (env, key, read) => {
 const failedLogText = (env, repoKey, runId) => readOnce(env, `log ${repoKey} ${runId}`, () => env.gh(["run", "view", String(runId), "--repo", env.slugOf(repoKey), "--log-failed"]))
 
 /** The log of one job, read once for each job in a tick. */
-const jobLogText = (env, repoKey, jobId) => readOnce(env, `job log ${repoKey} ${jobId}`, () => env.gh(["api", `repos/${env.slugOf(repoKey)}/actions/jobs/${jobId}/logs`]))
+const jobLogText = (env, repoKey, jobId) => readOnce(env, `job log ${repoKey} ${jobId}`, () => env.gh(["api", "--allow-escape-sequences", `repos/${env.slugOf(repoKey)}/actions/jobs/${jobId}/logs`]))
+
+/** The marker line that stands for a job log that could not be read, so a record never holds an empty block. */
+const UNREADABLE_LOG = "The log of the job could not be read:"
+const ANSI_CODES = /\u001b\[[0-9;?]*[ -/]*[@-~]/g
 
 /**
  * The last lines of the log of one job, up to its last error. The read names the job: the tail of a run log holds only one of
@@ -1742,11 +1746,11 @@ const jobLogText = (env, repoKey, jobId) => readOnce(env, `job log ${repoKey} ${
  */
 const failedLogLines = async (env, repoKey, jobId) => {
   try {
-    const lines = (await jobLogText(env, repoKey, jobId)).split("\n")
+    const lines = (await jobLogText(env, repoKey, jobId)).replace(ANSI_CODES, "").split("\n")
     const lastError = lines.findLastIndex((line) => line.includes("##[error]"))
     return lines.slice(0, lastError === -1 ? lines.length : lastError + 1).slice(-120)
-  } catch {
-    return []
+  } catch (error) {
+    return [`${UNREADABLE_LOG} ${String(error?.message ?? error).split("\n")[0].replace(ANSI_CODES, "")}`]
   }
 }
 
@@ -1762,7 +1766,9 @@ const checkPlan = async (env, repoKey, pull) => {
     // A cancelled job never ran a failing step, so it has no failed lines to read: it gets a rerun and is no flake suspect.
     const cancelled = check.conclusion === "CANCELLED"
     const failedSteps = check.runId === null || cancelled ? [] : await env.github.readFailedSteps(repoKey, check.runId, check.jobId)
-    const verdict = cancelled ? "rerun" : classifyCheckFailure({ name: check.name, failedSteps })
+    // A failed job with no failed step ran no test: a needed job was cancelled or the runner hung. It gets a rerun and is no flake suspect.
+    const noStepFailed = check.runId !== null && failedSteps.length === 0
+    const verdict = cancelled || noStepFailed ? "rerun" : classifyCheckFailure({ name: check.name, failedSteps })
     if (verdict === "needs-owner") return { park: `${check.name} asks for a deployment barrier, which only the owner writes` }
     const already = pull.comments.some((entry) => entry.kind === "record" && bodyAfterMarker(entry) === `driver rerun ${check.runId}`)
     // A deterministic check gives the same result at the same head, so it never reruns: its failure goes to a fix order.
@@ -2294,6 +2300,11 @@ const updateBranch = async (env, repoKey, pull) => {
 
 /** Queues one Bug finding for a check that failed and then passed on a rerun at the same head, unless the queue or an open ticket holds it. */
 const fileFlake = async (env, ctx, pull, action) => {
+  // A flake is a test that both fails and passes on the same code: a suspect with no failed line names no test, so it files nothing.
+  if (action.lines.trim() === "" || action.lines.startsWith(UNREADABLE_LOG)) {
+    await env.github.comment(ctx.repoKey, pull.number, marked("record", `driver flake-filed ${flakeKey(action.runId, action.name)}`))
+    return
+  }
   const title = `Flaky check: ${action.name}`
   const slug = env.slugOf(ctx.repoKey)
   const body = `The check "${action.name}" failed on ${slug}#${pull.number} at the head \`${pull.headSha}\` and passed on a rerun of the run ${action.runId} at the same head. The test is flaky.\n\nFailed lines:\n\n\`\`\`\n${action.lines}\n\`\`\`\n\nFind the test that failed. Remove the timing or the shared state that makes it fail.`
