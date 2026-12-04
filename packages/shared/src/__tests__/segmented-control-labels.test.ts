@@ -9,7 +9,7 @@ describe.each(['web', 'mobile'] as const)('SegmentedControl labels on %s', (plat
 
   it('requires geometry coverage for every call site', () => {
     const calendar = platform === 'web'
-      ? 'app/(app)/calendar/_components/use-calendar-screen-state.tsx'
+      ? 'app/(app)/calendar/_components/calendar-view-selector.tsx'
       : 'app/(tabs)/calendar/_components/use-calendar-screen-state.tsx'
     expect(sites.map((site) => site.path).sort((left, right) => left.localeCompare(right))).toEqual([
       ...SEGMENT_GEOMETRY_OWNERS,

@@ -2,7 +2,7 @@
 
 import { IconButton } from '@/components/ui/icon-button'
 import { RefreshCw } from '@/components/ui/icons'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 import { animate, m, useMotionValue, useReducedMotion } from 'motion/react'
 import { motionEasings, motionDurations } from '@orbit/shared/theme'
@@ -17,8 +17,9 @@ import { SetupChecklistCard } from '@/components/today/setup-checklist-card'
 import { TodayAstra } from '@/components/today/today-astra'
 import type { TodayInitialHabits } from './today-initial-data'
 import type { Profile } from '@orbit/shared/types/profile'
+import { profileKeys } from '@orbit/shared/query'
 import { PreloadedProfileContext, useProfile } from '@/hooks/use-profile'
-import { useAccountGeneration } from '@/hooks/use-session-reset'
+import { useHeldAccountSeed, useRevalidateRouterSeed } from '@/hooks/use-router-seed'
 import { useUIStore } from '@/stores/ui-store'
 import { ErrorState } from '@/components/ui/error-state'
 
@@ -29,6 +30,7 @@ interface TodayPageClientProps {
   initialToday: string
   initialHabits: TodayInitialHabits | null
   initialProfile?: Profile | null
+  seedAccountId?: string | null
 }
 
 function TodayDayTransition({
@@ -86,13 +88,14 @@ export function TodayPageClient({
   initialToday,
   initialHabits,
   initialProfile,
+  seedAccountId = null,
 }: Readonly<TodayPageClientProps>) {
   const t = useTranslations()
-  const accountGeneration = useAccountGeneration()
   const todayResetVersion = useUIStore((state) => state.todayResetVersion)
-  const [seedAccountGeneration] = useState(accountGeneration)
-  const preloadedProfile = accountGeneration === seedAccountGeneration ? initialProfile ?? undefined : undefined
-  const accountHeldInitialHabits = accountGeneration === seedAccountGeneration ? initialHabits : null
+  const seed = useHeldAccountSeed({ initialHabits, initialProfile }, seedAccountId)
+  const preloadedProfile = seed?.initialProfile ?? undefined
+  const accountHeldInitialHabits = seed?.initialHabits ?? null
+  useRevalidateRouterSeed(profileKeys.detail(), preloadedProfile !== undefined)
   const { profile, isError, refetch } = useProfile({
     initialData: preloadedProfile,
   })

@@ -1,10 +1,11 @@
 import { execFileSync, spawnSync } from "node:child_process"
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { mapLine, mapLines, parseDiff, toRanges } from "../lib/deleted-test-guard/diff.mjs"
 import { CHANGED, checkCoverage } from "../lib/deleted-test-guard/coverage.mjs"
-import { coveredLines, parseLcov } from "../lib/deleted-test-guard/lcov.mjs"
+import { coveredLines, mutationScope, parseLcov } from "../lib/deleted-test-guard/lcov.mjs"
 import { findLostTests, isTestFile, planLostTests, workspaceOf } from "../lib/deleted-test-guard/lost-tests.mjs"
+import { globOf, isMutable, mutateEntries, readMutants, runStryker, strykerConfig } from "../lib/deleted-test-guard/stryker.mjs"
 import { projectsOf, writeGeneratedConfig } from "../lib/deleted-test-guard/vitest.mjs"
 import { REPO_ROOT, T, root, same, toolPath } from "./_harness.mjs"
 
@@ -33,6 +34,9 @@ const GUARD_FILES = {
   "apps/web/__tests__/limit.test.ts": "import { limit } from '../lib/limit'\nimport { four } from '../../../packages/shared/src/__tests__/four'\n\nit('limits', () => {\n  expect(limit(20)).toBe(10)\n  expect(limit(four)).toBe(4)\n})\n",
   "packages/shared/src/__tests__/four.ts": "export const four = 4\n",
   "packages/shared/src/test-support/make.ts": "export function makeFive() {\n  return 5\n}\n\nexport function makeSix() {\n  return 6\n}\n",
+  "packages/shared/src/labels.json": "{ \"at\": \"@\" }\n",
+  "apps/web/app/(auth)/login/helpers.ts": "import labels from '../../../../../packages/shared/src/labels.json'\n\nexport function isEmail(value: string) {\n  return value.includes(labels.at)\n}\n",
+  "apps/web/__tests__/helpers.test.ts": "import { isEmail } from '../app/(auth)/login/helpers'\n\nit('checks an email', () => {\n  expect(isEmail('a@b')).toBe(true)\n  expect(isEmail('ab')).toBe(false)\n})\n",
   "apps/web/lib/half.ts": "export function half(value: number) {\n  return value / 2\n}\n",
   "apps/web/__tests__/half.test.ts": "import { half } from '../lib/half'\nimport { makeFive } from '../../../packages/shared/src/test-support/make'\n\nit('halves', () => {\n  expect(half(makeFive())).toBe(2.5)\n})\n",
   "apps/web/__tests__/keep.test.ts": "import { makeSix } from '../../../packages/shared/src/test-support/make'\n\nit('keeps', () => {\n  expect(makeSix()).toBe(6)\n})\n",
@@ -55,7 +59,7 @@ export default defineConfig({
       { extends: true, test: { name: 'unit', include: ['__tests__/**/*.test.ts'], exclude: ['__tests__/layout.test.ts'] } },
       { extends: true, test: { name: 'layout', setupFiles: ['./__tests__/support/extra-setup.ts'], globalSetup: ['./__tests__/support/global-setup.ts'], include: ['__tests__/layout.test.ts'] } },
     ],
-    coverage: { provider: 'v8', include: ['lib/**/*.ts'] },
+    coverage: { provider: 'v8', include: ['lib/**/*.ts', 'app/**/*.ts'] },
   },
 })
 `,
@@ -96,6 +100,17 @@ const pureCases = () => {
   same("mapLine handles unchanged, changed and shifted lines", [mapLine(hunks, 2), mapLine(hunks, 3), mapLine(hunks, 4), mapLine(hunks, 5), mapLine(hunks, 12)], [2, null, null, 4, 13])
   same("mapLines joins consecutive runs and reports changed lines", mapLines(hunks, [1, 2, 3, 5, 6, 12]), { ranges: [{ start: 1, end: 2 }, { start: 4, end: 5 }, { start: 13, end: 13 }], changed: [3] })
   same("toRanges joins and sorts consecutive numbers", toRanges([5, 1, 2, 3, 9, 3]), [{ start: 1, end: 3 }, { start: 5, end: 5 }, { start: 9, end: 9 }])
+  same("mutationScope adds the lines with no code after a covered line", mutationScope(new Map([[1, 1], [2, 1], [5, 0], [6, 1]]), 8), [1, 2, 3, 4, 6, 7, 8])
+  same("globOf turns each glob character of a route folder into a class", globOf("apps/web/app/(auth)/[id]/+x@2.ts"), "apps/web/app/[(]auth[)]/[[]id[]]/[+]x[@]2.ts")
+  T("isMutable keeps the files that the instrumenter parses and drops a JSON module", ["a.ts", "a.tsx", "a.mjs", "a.cjs"].every(isMutable) && !isMutable("en.json") && !isMutable("a.css"))
+  same("mutateEntries writes one line range for each range", mutateEntries(new Map([["a/(b).ts", [{ start: 1, end: 3 }, { start: 7, end: 7 }]]])), ["a/[(]b[)].ts:1-3", "a/[(]b[)].ts:7-7"])
+  const report = { files: { "a.ts": { mutants: [{ id: "1", status: "Killed", killedBy: ["t1"], location: { start: { line: 1 }, end: { line: 1 } } }] } }, testFiles: { "a.test.ts": { tests: [{ id: "t1" }] } } }
+  const throws = (value) => { try { readMutants(value); return false } catch { return true } }
+  same("readMutants reads the mutants and the test file of each test id", [readMutants(report).mutants.map((m) => [m.file, m.id]), [...readMutants(report).owners]], [[["a.ts", "1"]], [["t1", "a.test.ts"]]])
+  T("readMutants throws on a report with no files, no mutants or no tests, never reads it as no mutant", throws({}) && throws({ files: { "a.ts": {} } }) && throws({ files: {}, testFiles: { "a.test.ts": {} } }))
+  const config = (project) => strykerConfig({ checkout: "/c", workspace: "apps/web", project, vitestConfig: "/c/apps/web/g.ts", mutate: new Map(), incrementalFile: "/w/i.json", reportFile: "/w/r.json" })
+  T("a chromium run has concurrency 1 and a jsdom run keeps the default", config("chromium").concurrency === 1 && !("concurrency" in config("jsdom")))
+  same("every run is in place with the forks pool, the generated config and the workspace folder", [config("jsdom").inPlace, config("chromium").inPlace, config("jsdom").vitest, config("jsdom").incremental, config("jsdom").incrementalFile], [true, true, { configFile: "/c/apps/web/g.ts", dir: "/c/apps/web", pool: "forks" }, true, "/w/i.json"])
   T("isTestFile matches only web, mobile and shared test files", isTestFile("apps/web/__tests__/a/b.test.tsx") && isTestFile("apps/web/e2e/layout/x.spec.ts") && isTestFile("apps/mobile/__tests__/a.test.ts") && isTestFile("packages/shared/src/__tests__/x.test.ts") && !isTestFile("apps/web/lib/a.ts") && !isTestFile("apps/desktop/__tests__/config.test.ts") && !isTestFile("tools/__tests__/ci-minutes.test.mjs") && !isTestFile(".github/scripts/check-pr-metadata.test.mjs"))
   same("workspaceOf names web and mobile and returns null for shared", [workspaceOf("apps/web/__tests__/a.test.ts"), workspaceOf("apps/mobile/__tests__/a.test.ts"), workspaceOf("packages/shared/src/__tests__/a.test.ts")], ["apps/web", "apps/mobile", null])
 }
@@ -124,7 +139,7 @@ const repoCases = (repository) => {
   const planFalse = cli("--plan", "--repo", repository, "--base", "main", "--head", "HEAD")
   T("--plan prints false when test files only gain lines, reorder lines or lose comments and source files change", planFalse.status === 0 && planFalse.stdout.trim() === "deleted-test-guard=false", planFalse.stdout)
   const empty = cli("--repo", repository, "--base", "main")
-  same("JSON mode prints no lost and no review lines when no guarded test file loses lines", [empty.status, JSON.parse(empty.stdout)], [0, { lost: [], review: [] }])
+  same("JSON mode prints no lost and no review lines when no guarded test file loses lines", [empty.status, JSON.parse(empty.stdout)], [0, { lost: [], review: [], killed: [] }])
 
   branch(repository, "lost-tests", {
     "apps/web/__tests__/sub.test.ts": null, "apps/mobile/__tests__/math.test.tsx": BASE_FILES["apps/mobile/__tests__/math.test.tsx"].replace("  it('doubles', () => { expect(add(2, 2)).toBe(4) })\n", ""),
@@ -154,7 +169,21 @@ const coverageCases = async (repository) => {
   same("a function that ran covers its signature line", coveredLines(parseLcov("SF:a.ts\nFN:1,f\nFNDA:2,f\nDA:2,1\nDA:3,0\nend_of_record\n", "/r").get("/r/a.ts")), [1, 2])
 
   branch(repository, "guard-moved", { "apps/web/__tests__/sub.test.ts": null, "apps/web/__tests__/other.test.ts": `import { sub } from '../lib/sub'\n\n${GUARD_FILES["apps/web/__tests__/other.test.ts"]}${subTest}` })
-  same("a test case moved to another file keeps its lines covered", await check(), { lost: [], review: [] })
+  const moved = await check()
+  same("a test case moved to another file keeps its lines covered", [moved.lost, moved.review], [[], []])
+
+  branch(repository, "guard-mutants", { "apps/web/__tests__/limit.test.ts": null, "apps/web/__tests__/helpers.test.ts": null })
+  const work = join(root, "guard-mutants-work")
+  const mutants = await checkCoverage({ repo: repository, base: "main", workDirectory: work })
+  const killers = (file) => [...new Set(mutants.killed.filter((mutant) => mutant.file === file).flatMap((mutant) => mutant.tests))]
+  same("the base run kills the mutants of each function of a deleted test, in the workspace, the shared folder and a route folder", [killers("apps/web/lib/limit.ts"), killers("packages/shared/src/clamp.ts"), killers("apps/web/app/(auth)/login/helpers.ts")], [["apps/web/__tests__/limit.test.ts"], ["apps/web/__tests__/limit.test.ts"], ["apps/web/__tests__/helpers.test.ts"]])
+  same("the base run of a route folder with parentheses and a covered JSON module ends with no parser error", mutants.review.filter((entry) => entry.reason.includes("mutant")), [])
+  T("the base run writes its incremental report outside the checkout", existsSync(join(work, "base-web-unit-incremental.json")))
+
+  // A run that SIGKILL ends cannot put the instrumented source back, so the next run of the checkout must find the original.
+  branch(repository, "guard-hang", { "apps/web/__tests__/hang.test.ts": "import { sub } from '../lib/sub'\n\nit('never ends', () => {\n  for (;;) { sub(1, 1) }\n})\n" })
+  const hung = await runStryker({ checkout: repository, workspace: "apps/web", project: "unit", tests: ["apps/web/__tests__/hang.test.ts"], mutate: new Map([["apps/web/lib/sub.ts", [{ start: 1, end: 3 }]]]), workDirectory: root, name: "hang", incrementalFile: join(root, "hang-incremental.json"), timeoutMs: 40_000 })
+  same("a Stryker run that the timeout kills leaves the tracked sources as they were", [hung.status, git(repository, "status", "--porcelain", "--", "apps/web/lib/sub.ts")], ["timeout", ""])
 
   branch(repository, "guard-lost", { "apps/web/__tests__/limit.test.ts": null })
   const lost = spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), "--repo", repository, "--base", "main"], { encoding: "utf8" })
@@ -167,11 +196,11 @@ const coverageCases = async (repository) => {
   T("the unchanged covered lines of the changed source are lost", changed.lost.length > 0 && changed.lost.every((entry) => entry.file === "apps/web/lib/sub.ts"), JSON.stringify(changed.lost))
 
   branch(repository, "guard-deleted-source", { "apps/web/__tests__/sub.test.ts": null, "apps/web/lib/sub.ts": null })
-  same("a source file that the pull request deletes is skipped", await check(), { lost: [], review: [] })
+  same("a source file that the pull request deletes is skipped", await check(), { lost: [], review: [], killed: [] })
 
   branch(repository, "guard-test-support", { "apps/web/__tests__/half.test.ts": null, "apps/web/lib/half.ts": null })
   const support = spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), "--repo", repository, "--base", "main"], { encoding: "utf8" })
-  same("a shared test-support builder never counts as a lost source line", [support.status, JSON.parse(support.stdout || "null")], [0, { lost: [], review: [] }])
+  same("a shared test-support builder never counts as a lost source line", [support.status, JSON.parse(support.stdout || "null")], [0, { lost: [], review: [], killed: [] }])
 
   git(repository, "config", "diff.renameLimit", "1")
   branch(repository, "guard-renamed", { "apps/web/__tests__/sub.test.ts": null, "apps/web/lib/sub.ts": null, "apps/web/lib/subtract.ts": `${GUARD_FILES["apps/web/lib/sub.ts"]}export const one = 1\n` })

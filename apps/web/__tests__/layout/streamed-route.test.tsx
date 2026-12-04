@@ -179,6 +179,7 @@ describe('layout streamed route navigation', () => {
     expect(staticFixture.steps).toEqual(['probe', 'goto'])
 
     const withoutJavaScript = recordedNavigation(`${LAYOUT_ORIGIN}/`)
+    withoutJavaScript.page.goto = async () => { withoutJavaScript.steps.push('goto'); document.body.innerHTML = streamedMarkup; return null }
     await registered.page!({ page: withoutJavaScript.page, javaScriptEnabled: false }, async (page) => { await page.goto('/') })
     expect(withoutJavaScript.steps).toEqual(['probe', 'goto'])
   })

@@ -8,6 +8,7 @@ import { readShowGeneralOnToday } from '@/lib/show-general-on-today-storage'
 import type { ActiveView } from '@orbit/shared/stores'
 import type { HabitsFilter, NormalizedHabit } from '@orbit/shared/types/habit'
 import { EMPTY_CHILDREN_BY_PARENT, EMPTY_HABITS_BY_ID, useHabits } from '@/hooks/use-habit-queries'
+import { useRevalidateRouterSeed } from '@/hooks/use-router-seed'
 import { useAccountGeneration } from '@/hooks/use-session-reset'
 import { useUIStore } from '@/stores/ui-store'
 import { buildTodayFilters } from './today-model'
@@ -92,12 +93,15 @@ export function useTodayHabitsData({
       : null
   const initialItems = matchingInitialHabits?.items
   const initialTotalCount = matchingInitialHabits?.totalCount
+  useRevalidateRouterSeed(queryKey, matchingInitialHabits !== null)
+  const listKeyHash = hashKey(queryKey)
   useEffect(() => {
     const countKey = habitKeys.listTotalCount(filters)
-    if (initialTotalCount !== undefined && queryClient.getQueryData<number>(countKey) === undefined) {
+    const listHasOwnRows = (queryClient.getQueryCache().get(listKeyHash)?.state.dataUpdateCount ?? 0) > 0
+    if (initialTotalCount !== undefined && !listHasOwnRows && queryClient.getQueryData<number>(countKey) === undefined) {
       queryClient.setQueryData(countKey, initialTotalCount)
     }
-  }, [filters, initialTotalCount, queryClient])
+  }, [filters, initialTotalCount, listKeyHash, queryClient])
   const habitsQuery = useHabits(filters, initialItems, queryOptions)
   const habitsById = habitsQuery.data?.habitsById ?? EMPTY_HABITS_BY_ID
   const childrenByParent = habitsQuery.data?.childrenByParent ?? EMPTY_CHILDREN_BY_PARENT
