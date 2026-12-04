@@ -4,7 +4,7 @@ import { redactSecrets } from "./github-auth.mjs"
 
 const SECTION_LIMIT = 6000
 const VALUE_LIMIT = 200
-/** A key that names an identifier, a person or a secret, in a tag, in the extra or in a context. Its value never enters the section. */
+/** A key that names an identifier, a person or a secret, in a tag, in the extra or in a context. Its value never enters the section. The test runs on the key with its camelCase and PascalCase words split by an underscore (`UserId` is `User_Id`). */
 const PRIVATE_KEY = /(^|[._-])(id|uid|user|email|username|ip|address|token|secret|password|authorization|cookie|session|geo)([._-]|$)/i
 /** A value that looks like personal data or a secret, wherever its key stands. */
 const PRIVATE_VALUE = [
@@ -12,6 +12,7 @@ const PRIVATE_VALUE = [
   [/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, "<ip>"],
   [/\b(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}\b/gi, "<ip>"],
   [/\b[0-9a-f]{32}\b/gi, "<id>"],
+  [/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, "<id>"],
   [/\bsntry[a-z]_[A-Za-z0-9+/=_-]{16,}/g, "<redacted>"],
   [/\bBearer\s+\S+/gi, "Bearer <redacted>"],
 ]
@@ -23,9 +24,11 @@ const valueOf = (value) => {
   return text.length > VALUE_LIMIT ? `${text.slice(0, VALUE_LIMIT)}...` : text
 }
 
+const words = (key) => key.replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
+
 /** The `[key, text]` pairs of an object whose key is not private and whose value is not empty. */
 const pairsOf = (object) => Object.entries(object ?? {})
-  .filter(([key, value]) => key !== "type" && !PRIVATE_KEY.test(key) && value !== null && value !== undefined && value !== "")
+  .filter(([key, value]) => key !== "type" && !PRIVATE_KEY.test(words(key)) && value !== null && value !== undefined && value !== "")
   .map(([key, value]) => [key, valueOf(value)])
 
 const objectOf = (value) => (value !== null && typeof value === "object" && !Array.isArray(value) ? value : {})
