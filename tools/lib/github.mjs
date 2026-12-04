@@ -9,7 +9,7 @@ import { LOCK_REVIEW_KIND, parseGateReviewComment, parseLockReviewComment } from
 import { escapeRegex } from "./escape-regex.mjs"
 import { repositorySlug } from "./github-auth.mjs"
 import { readRequiredChecksAt } from "./github-read.mjs"
-import { DESIGN_LABEL, GATE_LABEL, lockKindOf, lockedPathsOf } from "./locks.mjs"
+import { DESIGN_LABEL, FLAG_LABEL, GATE_LABEL, lockKindOf, lockedPathsOf } from "./locks.mjs"
 import { ownerParts, partOf, partProblem } from "./order.mjs"
 import { RED_BAR_FAILURE, redApplies } from "./red-check.mjs"
 
@@ -925,13 +925,14 @@ export const gateSealHolds = (pull, ticketLabels = []) => {
  * A label that lacks its seal gives `lock:<label>`: `design-system` reads `ticketLabels` only, while `gate` reads `gateSealHolds`. On a Bug ticket the `design-system` label
  * opens only the locked paths that `fixPaths` (the paths of its `## Permanent fix`) names, plus the lint of the changed files and its test when `fixPaths` names a rule or a
  * primitive. Any other locked path gives `lock-unnamed:design-system`. `pathLock` comes from `pathLockOf` and defaults to true so a call with no repository fails closed.
+ * The `flag:approved` lock (`lock.flag`) holds in every repository, so a false `pathLock` keeps it.
  */
 export const lockReport = (pull, { pathLock = true, ticketLabels = [], lock = {}, fixPaths = [], primitives = primitiveList() } = {}) => {
-  if (!pathLock || !Array.isArray(pull.files)) return []
+  if (!Array.isArray(pull.files)) return []
   const bug = ticketLabels.includes(BUG_LABEL)
   const names = (path) => fixPaths.some((own) => samePath(own, path))
   const opensLint = fixPaths.some((path) => path.startsWith("eslint-rules/") || isPrimitive(path, primitives))
-  return Object.entries(lockedPathsOf(pull.files, lock)).flatMap(([label, paths]) => {
+  return Object.entries(lockedPathsOf(pull.files, lock)).filter(([label]) => pathLock || label === FLAG_LABEL).flatMap(([label, paths]) => {
     const sealed = label === GATE_LABEL ? gateSealHolds(pull, ticketLabels) : ticketLabels.includes(label)
     if (!sealed) return [{ failure: `lock:${label}`, label, paths }]
     const unnamed = label === DESIGN_LABEL && bug ? paths.filter((path) => !names(path) && !(opensLint && CLASS_LINT_PATHS.includes(path))) : []

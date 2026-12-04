@@ -320,6 +320,7 @@ const lockCases = () => {
   same(`${N}: a driver file needs the gate label and the design-system label does not open it`, [report(["tools/lib/worker.mjs"]), report(["tools/lib/worker.mjs"], { ticketLabels: ["design-system"] }), report(["tools/drive.mjs"], { ticketLabels: ["gate"] })], [[["lock:gate", ["tools/lib/worker.mjs"]]], [["lock:gate", ["tools/lib/worker.mjs"]]], []])
   same(`${N}: a pull request on both locks fails on each label`, report(["eslint-rules/x.cjs", "tools/drive.mjs"]).map(([failure]) => failure), ["lock:design-system", "lock:gate"])
   same(`${N}: a pull request with no file list reports nothing`, lockReport({}, {}), [])
+  same(`${N}: a flag file needs flag:approved in every repository and the ticket label opens it`, [report(["src/A.cs"], { pathLock: false, lock: { flag: ["src/A.cs"] } }), report(["src/A.cs"], { pathLock: false, lock: { flag: ["src/A.cs"] }, ticketLabels: ["flag:approved"] }), report([".github/workflows/test.yml"], { pathLock: false })], [[["lock:flag:approved", ["src/A.cs"]]], [], []])
   const bug = (files, fixPaths) => report(files, { ticketLabels: ["Bug", "design-system"], fixPaths })
   same(`${N}: a Bug ticket opens the locked rule file that its permanent fix names`, bug(["eslint-rules/x.cjs"], ["eslint-rules/x.cjs"]), [])
   same(`${N}: a Bug ticket does not open a locked path that its permanent fix leaves out`, bug(["eslint-rules/x.cjs", "eslint-rules/y.cjs"], ["eslint-rules/x.cjs"]), [["lock-unnamed:design-system", ["eslint-rules/y.cjs"]]])

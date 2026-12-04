@@ -8,6 +8,9 @@
  */
 import { posix } from "node:path"
 
+import { GENERATED } from "./diff-size.mjs"
+import { escapeRegex } from "./escape-regex.mjs"
+
 export const DESIGN_LABEL = "design-system"
 export const GATE_LABEL = "gate"
 
@@ -139,7 +142,7 @@ export const lockSetsOf = async ({ read, grep }) => {
 /**
  * The changed files that each owner label covers, as `{ "design-system": [...], gate: [...] }`. A label with no file is absent.
  * `files`: the paths of `git diff --name-only --no-renames`. `sets`: `{ design, gate, changedJson }`, paths that add to the fixed lists.
- * `changedJson` lists the changed JSON files whose locked value differs (`jsonLockChanged`).
+ * `changedJson` lists the changed JSON files whose locked value differs (`jsonLockChanged`). `flag` lists the files of `flagLockedPaths`.
  */
 export const lockedPathsOf = (files, sets = {}) => {
   const design = new Set([...DESIGN_EXACT, ...(sets.design ?? []), ...(sets.changedJson ?? [])])
@@ -147,6 +150,7 @@ export const lockedPathsOf = (files, sets = {}) => {
   const covered = {
     [DESIGN_LABEL]: files.filter((file) => design.has(file) || DESIGN_PATTERN.test(file)),
     [GATE_LABEL]: files.filter((file) => gate.has(file) || GATE_PATTERN.test(file)),
+    [FLAG_LABEL]: files.filter((file) => (sets.flag ?? []).includes(file)),
   }
   return Object.fromEntries(Object.entries(covered).filter(([, paths]) => paths.length > 0))
 }
@@ -198,3 +202,65 @@ const lockedValueOf = (path, text) => {
 
 /** True when the `scripts.lint` of a `package.json` or the `include` or `exclude` of a `tsconfig*.json` differs between base and head. A text of `null` is a missing file. A file that does not parse counts as a change when its text differs. */
 export const jsonLockChanged = (path, base, head) => JSON.stringify(lockedValueOf(path, base)) !== JSON.stringify(lockedValueOf(path, head))
+
+/** The owner's label for a new feature flag. Each repository counts its own keys: the `FeatureKey` union in `ui`, the `FeatureFlagKeys` class in `api`. */
+export const FLAG_LABEL = "flag:approved"
+export const FEATURE_KEY_FILE = "packages/shared/src/types/config.ts"
+export const FLAG_KEYS_FILE = "src/Orbit.Application/Common/FeatureFlagKeys.cs"
+/** The repositories whose source the flag lock reads. */
+export const FLAG_REPOSITORIES = new Set(["ui", "api"])
+
+const UNION = /\bexport\s+type\s+FeatureKey\s*=((?:\s*\|?\s*(["'])[^"'\n]+\2)+)/
+const CS_KEY = /\bconst\s+string\s+(\w+)\s*=\s*"([^"\n]+)"/g
+const FLAG_SOURCE = /\.(?:[cm]?[jt]sx?|cs)$/
+const TEST_SOURCE = /(?:^|\/)(?:__tests__|e2e|tests?|[^/]*\.Tests)\/|\.(?:test|spec|type-test)\.[cm]?[jt]sx?$|Tests?\.cs$/
+const CALLS = /\b(useFlag|resolveFlag|isFeatureEnabled)\s*\(/g
+
+/** True for a hand-written, non-test source file of either repository, where the lock counts flag references. A generated file (`GENERATED` of `diff-size.mjs`) is no source. */
+export const isFlagSource = (path) => FLAG_SOURCE.test(path) && !TEST_SOURCE.test(path) && !GENERATED.some((pattern) => pattern.test(path))
+
+/** The sorted keys of the `FeatureKey` union in the text of the shared config, or null when the text holds no union. */
+export const featureKeysOf = (text) => {
+  const union = UNION.exec(withoutComments(text ?? ""))?.[1]
+  return union === undefined ? null : [...union.matchAll(/(["'])([^"'\n]+)\1/g)].map((match) => match[2]).sort()
+}
+
+/**
+ * The keys that the lock counts in `repository`, as `{ values, names }`. `ui` counts the `FeatureKey` union of `texts.config`. `api` counts the values and the member
+ * names of the class in `texts.keysClass`. A key of the other repository never counts: a union key such as `sub_habits` is a plain JSON field name in `api`.
+ */
+export const flagKeysOf = (repository, { config = null, keysClass = null } = {}) => {
+  if (repository === "ui") return { values: featureKeysOf(config) ?? [], names: [] }
+  if (repository !== "api") throw new Error(`flagKeysOf reads the repositories ${[...FLAG_REPOSITORIES].join(" and ")}, not ${repository}`)
+  const members = [...withoutComments(keysClass ?? "").matchAll(CS_KEY)]
+  return { values: [...new Set(members.map((match) => match[2]))].sort(), names: [...new Set(members.map((match) => match[1]))].sort() }
+}
+
+/** The count of each flag reference in a source text, by `<kind> <key>`. A bare word such as `analytics.track()` is no reference. */
+export const flagReferencesOf = (source, { values = [], names = [] }) => {
+  const text = withoutComments(source ?? "")
+  const counts = new Map()
+  const add = (reference, count) => { if (count > 0) counts.set(reference, (counts.get(reference) ?? 0) + count) }
+  const patterns = text.match(/\{[^{}]*\}\s*=[^;\n]*\bfeatures\b/g) ?? []
+  for (const value of values) {
+    const key = escapeRegex(value)
+    add(`literal ${value}`, text.match(new RegExp(`(["'\`])${key}\\1`, "g"))?.length ?? 0)
+    add(`property ${value}`, text.match(new RegExp(`\\bfeatures\\??\\.${key}\\b`, "g"))?.length ?? 0)
+    add(`pattern ${value}`, patterns.reduce((sum, pattern) => sum + (pattern.slice(0, pattern.indexOf("}")).match(new RegExp(`(?<![\\w.$])${key}(?![\\w$])`, "g"))?.length ?? 0), 0))
+  }
+  for (const match of text.matchAll(/\bFeatureFlagKeys\.(\w+)/g)) if (names.includes(match[1])) add(`member ${match[1]}`, 1)
+  for (const match of text.matchAll(CALLS)) add(`call ${match[1]}`, 1)
+  return counts
+}
+
+/**
+ * The changed files that need `flag:approved`: `FeatureFlagKeys.cs` when its text differs, the shared config when its `FeatureKey` union differs,
+ * and a non-test source file where a flag reference counts more at head than at base. `changes`: `[{ path, base, head }]`, a text of `null` is a missing file.
+ */
+export const flagLockedPaths = (changes, keys) => changes.filter(({ path, base, head }) => {
+  if (path === FLAG_KEYS_FILE) return (base ?? "") !== (head ?? "")
+  if (path === FEATURE_KEY_FILE && JSON.stringify(featureKeysOf(base)) !== JSON.stringify(featureKeysOf(head))) return true
+  if (!isFlagSource(path)) return false
+  const before = flagReferencesOf(base, keys)
+  return [...flagReferencesOf(head, keys)].some(([reference, count]) => count > (before.get(reference) ?? 0))
+}).map(({ path }) => path).sort()

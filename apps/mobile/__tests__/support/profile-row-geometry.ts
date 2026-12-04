@@ -1,4 +1,4 @@
-import { StyleSheet, type PressableProps, type TextStyle, type ViewStyle } from 'react-native'
+import { StyleSheet, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import Yoga, { type Errata, type Node as YogaNode } from 'yoga-layout'
 import { Resvg } from '@resvg/resvg-js'
 import { act, type ReactTestRenderer } from 'react-test-renderer'
@@ -27,6 +27,11 @@ function textWidth(label: string, style: TextStyle, scale: number): number {
   const width = bounds ? Math.ceil(bounds.x + bounds.width) : 0
   widths.set(cacheKey, width)
   return width
+}
+
+/** The one-line width of a label with no container limit, as the device `onLayout` of an absolute sizer reports it. */
+export function naturalTextWidth(label: string, style: StyleProp<TextStyle>): number {
+  return textWidth(label, StyleSheet.flatten(style), 1)
 }
 
 function wrappedLines(label: string, available: number, style: TextStyle, scale: number): number {

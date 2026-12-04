@@ -62,6 +62,7 @@ async function expectMatchContrast(page: Awaited<ReturnType<Browser['newPage']>>
     }, labels)
     const evidence = JSON.stringify({ ...context, surface, index, state, measured })
     expect(measured.fontSize).toBe('12px')
+    expect(measured.fragment !== null, evidence).toBe(index === 1)
     for (const inset of Object.values(measured.clearance)) expect(inset, evidence).toBeGreaterThanOrEqual(12)
     expect(contrastOnSurface(measured.label, measured.layers), evidence).toBeGreaterThanOrEqual(4.5)
     if (measured.fragment) {
