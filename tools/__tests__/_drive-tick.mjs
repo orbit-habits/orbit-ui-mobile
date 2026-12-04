@@ -98,9 +98,9 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
       readOwnerToken: async () => ownerToken,
       launch: (options) => { launched.push(options); return Promise.resolve({ exitCode: 0, killed: null, sessionId: "s1", utilization: 0.2, resetsAt: RESETS_AT, status: "allowed", result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null }, ...(limit ?? {}) }) },
       KILL_REASONS, WORKER_LIMITS,
-      questionsInvocation: ({ token: value }) => ({ command: { executable: "claude", args: ["--model", "claude-opus-5-5"] }, environment: { GH_TOKEN: value } }),
-      findingInvocation: ({ token: value }) => ({ command: { executable: "claude", args: ["--model", "claude-sonnet-5-5", "finding"] }, environment: { GH_TOKEN: value } }),
-      harnessReviewInvocation: ({ token: value }) => ({ command: { executable: "claude", args: ["--model", "claude-opus-5-5", "harness-review"] }, environment: { GH_TOKEN: value } }),
+      questionsInvocation: ({ token: value, configDirectory = null }) => ({ command: { executable: "claude", args: ["--model", "claude-opus-5-5"] }, environment: { GH_TOKEN: value, ...(configDirectory === null ? {} : { CLAUDE_CONFIG_DIR: configDirectory }) } }),
+      findingInvocation: ({ token: value, configDirectory = null }) => ({ command: { executable: "claude", args: ["--model", "claude-sonnet-5-5", "finding"] }, environment: { GH_TOKEN: value, ...(configDirectory === null ? {} : { CLAUDE_CONFIG_DIR: configDirectory }) } }),
+      harnessReviewInvocation: ({ token: value, configDirectory = null }) => ({ command: { executable: "claude", args: ["--model", "claude-opus-5-5", "harness-review"] }, environment: { GH_TOKEN: value, ...(configDirectory === null ? {} : { CLAUDE_CONFIG_DIR: configDirectory }) } }),
       worktreeOccupants: (worktree) => (calls.push(["occupants", worktree]), occupants),
       logContextTokens, sessionExists: (options) => (calls.push(["sessionExists", options]), sessions),
       processDirectories: () => (calls.push(["directories"]), directories),
@@ -3897,6 +3897,30 @@ const findingCases = async () => {
   await signedOut.run()
   await signedOut.mem.finding
   same("drive: finding: a run that ends on a sign-in failure gives its try back and stops its account for one hour", [queued(signedOut).map((entry) => entry.tries), only(signedOut.calls, "createTicket").length, signedOut.mem.stoppedUntil], [[0], 0, NOW + 60 * MINUTE])
+  // The coordinator runs launch on the login of the Reviewer row, because that row's slot, block and stop gate them. A limit then stops that row and no other.
+  const ownLogin = (queue) => {
+    const fresh = { utilization: 0.2, resetsAt: RESETS_AT, at: NOW - MINUTE }
+    const scene = scenario({ driver: {}, workerAuth: WORKER_AUTH, reading: fresh, workerReading: fresh, probeReading: { ...fresh, status: "rejected" }, workerProbeReading: { ...fresh, status: "rejected" } })
+    const row = (name, home, extra) => ({ name, account: `${name}@x`, runner: "claude", home, workers: 0, pace: 0.9, model: null, from: null, until: null, reviewer: false, ...extra })
+    scene.env.accountTable = () => ({ status: "ok", rows: [row("main", "/home/x/.claude", { account: ACCOUNT.email }), row("contact", WORKER_DIRECTORY, { workers: 1, reviewer: true, account: WORKER_AUTH.email })], errors: [] })
+    writeQueue(scene, queue)
+    return scene
+  }
+  const onOwnLogin = ownLogin([FINDING])
+  onOwnLogin.env.worker.launch = (options) => { onOwnLogin.launched.push(options); return Promise.resolve(limitRun) }
+  await onOwnLogin.run()
+  await onOwnLogin.mem.finding
+  same("drive: finding: the run launches on the login of the Reviewer row, and a usage limit stops that row and not the main account", [findingRuns(onOwnLogin).map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR), onOwnLogin.mem.worker.stoppedUntil, onOwnLogin.mem.stoppedUntil], [[WORKER_DIRECTORY], RESETS_AT * 1000, null])
+  const reviewOnOwnLogin = ownLogin([])
+  reviewOnOwnLogin.env.github.readTickets = async () => [parkedTicket()]
+  await reviewOnOwnLogin.run()
+  await reviewOnOwnLogin.mem.harnessReview
+  same("drive: harness review: the run launches on the login of the Reviewer row", reviewRuns(reviewOnOwnLogin).map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR), [WORKER_DIRECTORY])
+  const plainLogin = scenario({ driver: {} })
+  writeQueue(plainLogin, [FINDING])
+  await plainLogin.run()
+  await plainLogin.mem.finding
+  same("drive: finding: a Reviewer row on ~/.claude sets no CLAUDE_CONFIG_DIR", findingRuns(plainLogin).map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? null), [null])
   // A closed ticket of an earlier finding holds the same key. Only an open ticket ends a finding, so a run that files nothing still gets its retry.
   const closedHolds = scenario({ driver: {}, routes: [["issue list", (args) => JSON.stringify(args.includes("open") ? [] : [{ number: 5, body: "Finding: flake ui Tool Tests" }])]] })
   writeQueue(closedHolds, [FINDING])
