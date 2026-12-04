@@ -9,6 +9,7 @@ import { CHAT_TEXT_FILE_WEB_ACCEPT } from '@orbit/shared/chat'
 import { useEffect, useCallback, useId, useState, useSyncExternalStore, useLayoutEffect, Suspense } from 'react'
 import dynamic from 'next/dynamic'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
+import { PrefetchKind } from 'next/dist/client/components/router-reducer/router-reducer-types'
 import { useTranslations } from 'next-intl'
 import { Providers } from '@/lib/providers'
 import { DestinationShell } from '@/components/shell/destination-shell'
@@ -144,6 +145,16 @@ function PushHabitCreateFromQuery({ pathname, activeView, onNavigated }: Readonl
   return null
 }
 
+const DESTINATION_INTENT_EVENTS = ['pointerover', 'touchstart', 'focusin'] as const
+
+function resolveDestinationHref(target: EventTarget | null): string | null {
+  const href = target instanceof Element ? target.closest('a[href]')?.getAttribute('href') : null
+  if (!href) return null
+  const url = new URL(href, globalThis.location.href)
+  if (url.origin !== globalThis.location.origin || !SHELL_ROOT_PATHS.includes(url.pathname)) return null
+  return `${url.pathname}${url.search}`
+}
+
 function subscribeToGeneralPreference() { return () => {} }
 function readServerGeneralPreference() { return false }
 
@@ -187,6 +198,21 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
   useEffect(() => {
     for (const tabRoute of SHELL_ROOT_PATHS) {
       router.prefetch(tabRoute)
+    }
+  }, [router])
+
+  useEffect(() => {
+    const prefetchDestination = (event: Event) => {
+      const href = resolveDestinationHref(event.target)
+      if (href) router.prefetch(href, { kind: PrefetchKind.FULL })
+    }
+    for (const type of DESTINATION_INTENT_EVENTS) {
+      document.addEventListener(type, prefetchDestination, { capture: true, passive: true })
+    }
+    return () => {
+      for (const type of DESTINATION_INTENT_EVENTS) {
+        document.removeEventListener(type, prefetchDestination, { capture: true })
+      }
     }
   }, [router])
   const activeView = useUIStore((s) => s.activeView)
