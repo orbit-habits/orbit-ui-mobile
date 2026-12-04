@@ -184,9 +184,9 @@ extern "C" void orbit_push_request(bool prompt, bool token) {
             if (result.Status() != PushNotificationChannelStatus::CompletedSuccess) return nullptr;
             return result.Channel();
         });
-        if (!channel) { emit(7); return; }
+        if (!channel) { emit(7, "registration"); return; }
         emit(4, winrt::to_string(channel.Uri().ToString()));
-    } catch (...) { emit(7); }
+    } catch (...) { emit(7, "internal"); }
 }
 
 extern "C" bool orbit_push_show(char const* title, char const* body, char const* activation, bool done, char const* label) {
