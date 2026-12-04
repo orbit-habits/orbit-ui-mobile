@@ -331,6 +331,16 @@ test("the mobile shard step limit holds the measured worst run with half as much
   assert.ok(workflow.jobs["mobile-tests"]["timeout-minutes"] >= step["timeout-minutes"] + 3, "the job limit holds the step limit plus setup and reports")
 })
 
+test("no required check names a sharded job, so a shard count change never renames a required check", () => {
+  // WHY: Mobile unit changed from 2 to 3 shards, and a required context `Mobile unit (1/2)` would then never report. .github/required-checks.json is the list that the driver applies to the branch protection. https://github.com/thomasluizon/orbit-tickets/issues/2469
+  const required = JSON.parse(readFileSync(join(root, ".github/required-checks.json"), "utf8")).checks.map((check) => check.context)
+  for (const context of required) assert.doesNotMatch(context, /\(\d+\/\d+\)|\$\{\{/, `${context} names a shard`)
+  for (const [id, job] of Object.entries(workflow.jobs)) {
+    if (job.strategy?.matrix === undefined) continue
+    assert.ok(!required.includes(job.name ?? id), `${id} has a matrix, so its check name changes with the matrix and must not be required`)
+  }
+})
+
 test("every pull request distributes Chromium without increasing browser concurrency on a runner", () => {
   const web = workflow.jobs["web-tests"]
   assert.equal(web.strategy["fail-fast"], false)
