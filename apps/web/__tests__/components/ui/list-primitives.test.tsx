@@ -174,6 +174,20 @@ describe('list primitives on web', () => {
     )
   })
 
+  it('ignores a style, a className and any other prop that an untyped caller passes to RowList', () => {
+    const escape = { style: { borderRadius: 8, padding: 24 }, className: 'caller-class', 'data-caller': 'yes' }
+    const { container } = render(
+      <RowList {...(escape as object)}>
+        <span>First</span>
+      </RowList>,
+    )
+    const panel = container.firstElementChild as HTMLElement
+    expect(panel.style.borderRadius).toBe('20px')
+    expect(panel.style.padding).toBe('')
+    expect(panel.className).not.toContain('caller-class')
+    expect(panel.hasAttribute('data-caller')).toBe(false)
+  })
+
   it('renders static and actionable SettingsGroup entries with optional content', () => {
     const openProfile = vi.fn()
     const openPrivacy = vi.fn()
