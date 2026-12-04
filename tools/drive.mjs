@@ -212,6 +212,10 @@ const REPOSITORY_NAMES = { "orbit-ui-mobile": "ui", "orbit-api": "api", "orbit-l
 const WORKFLOW_FILE = /^(?:\.github\/workflows\/)?([\w.-]+\.ya?ml)(?:\s|$)/i
 const MISSING_WORKFLOW = /\bHTTP 404\b|could not find any workflows named/i
 const MISSING_AFTER_RUN_MS = 15 * 60 * 1000
+/** How long after the merge a `Pending` answer of a wait find keeps the wait. After it, a `Pending` answer parks the ticket. */
+const WAIT_WINDOW_MS = 14 * 24 * 60 * 60 * 1000
+/** The newest runs of each wait item that the wait find reads. */
+const WAIT_RUN_LIMIT = 20
 const MISSING_AFTER_REQUEST_MS = 30 * 60 * 1000
 const TICKET_COMMENT_LIMIT = 65000
 /** The notes of the ticket comment keep this size, so the ticket body and the part keep room under the limit of a GitHub comment. */
@@ -3813,26 +3817,46 @@ const runContainsMerge = async (env, ticket, last, repoKey, run) => {
   }
 }
 
+const waitPendingLine = (pullNumber, runId) => `Wait pending for #${pullNumber} after run ${runId}`
+const WAIT_PENDING_LINE = /^Wait pending for #(\d+) after run (\d+)$/
+
+/** The newest run id that a `Pending` answer read for this merge, or null. A park after it resumes the wait, so the next find reads every run again. */
+const pendingRunOf = (ticket, last) => {
+  const parkedAt = newestOf(ticket.comments, PARKED)
+  const ids = ticket.comments.filter((entry) => entry.kind === "wait-pending" && !(Date.parse(entry.createdAt) < parkedAt))
+    .map((entry) => WAIT_PENDING_LINE.exec(firstLine(bodyAfterMarker(entry))))
+    .filter((match) => match !== null && Number(match[1]) === last.number)
+    .map((match) => Number(match[2]))
+  return ids.length === 0 ? null : Math.max(...ids)
+}
+
 const waitVerdict = async (env, mem, ticket, { waits, hasOtherItems, last }) => {
   const parsed = waits.map((item) => parseWaitItem(env, item))
   if (parsed.some((entry) => entry === null)) {
     return { reason: "the wait item names no repository, workflow and check", park: `No workflow run can meet the Remaining line of the last merged pull request: ${remainingLineOf(last)}` }
   }
   const mergedAt = Date.parse(last.mergedAt)
+  const pendingRun = pendingRunOf(ticket, last)
   const matched = []
   try {
+    const listed = []
     for (const entry of parsed) {
       const workflowFile = await workflowFileOf(env, entry.repoKey, entry.workflow)
       const raw = await readOnce(env, `wait-runs ${entry.repoKey} ${workflowFile}`, () => env.gh(["run", "list", "--repo", env.slugOf(entry.repoKey), "--workflow", workflowFile, "--json", "databaseId,status,conclusion,headSha,createdAt"]))
       const candidates = JSON.parse(raw)
         .filter((run) => run.status === "completed" && !(Date.parse(run.createdAt) < mergedAt))
-        .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt) || left.databaseId - right.databaseId)
-      let found = null
+        .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt) || right.databaseId - left.databaseId)
+      listed.push({ entry, workflowFile, candidates })
+    }
+    // A Pending answer read every run up to its run id, so the next find waits for a newer run, not for the next tick.
+    if (pendingRun !== null && !listed.some(({ candidates }) => candidates.some((run) => run.databaseId > pendingRun))) return { reason: `the wait is pending after run ${pendingRun}, and no newer run completed` }
+    for (const { entry, workflowFile, candidates } of listed) {
+      const found = []
       for (const run of candidates) {
-        if (await runContainsMerge(env, ticket, last, entry.repoKey, run)) { found = run; break }
+        if (found.length < WAIT_RUN_LIMIT && await runContainsMerge(env, ticket, last, entry.repoKey, run)) found.push(run)
       }
-      if (found === null) return { reason: `waiting for ${env.slugOf(entry.repoKey)} ${workflowFile} after #${last.number}` }
-      matched.push({ repoSlug: env.slugOf(entry.repoKey), workflow: workflowFile, runId: found.databaseId, conclusion: found.conclusion, headSha: found.headSha, read: entry.read })
+      if (found.length === 0) return { reason: `waiting for ${env.slugOf(entry.repoKey)} ${workflowFile} after #${last.number}` }
+      matched.push(...found.map((run) => ({ repoSlug: env.slugOf(entry.repoKey), workflow: workflowFile, runId: run.databaseId, conclusion: run.conclusion, headSha: run.headSha, read: entry.read })))
     }
   } catch (error) {
     if (MISSING_WORKFLOW.test(error.message)) {
@@ -3841,7 +3865,7 @@ const waitVerdict = async (env, mem, ticket, { waits, hasOtherItems, last }) => 
     if (isRateLimited(error)) noteReadError(mem, error)
     return { reason: `the workflow runs could not be read: ${oneLine(error.message)}` }
   }
-  return { order: { kind: "find", repoKey: ticket.repoKey, ticket, branch: waitBranch(ticket, last.number), extra: `Remaining after the merged pull requests: ${remainingLineOf(last)}`, wait: { pullNumber: last.number, hasOtherItems, runs: matched } } }
+  return { order: { kind: "find", repoKey: ticket.repoKey, ticket, branch: waitBranch(ticket, last.number), extra: `Remaining after the merged pull requests: ${remainingLineOf(last)}`, wait: { pullNumber: last.number, mergedAt: last.mergedAt, hasOtherItems, runs: matched } } }
 }
 
 const applyWaitFind = async (env, mem, tickets, states, exit, ticket, text) => {
@@ -3851,6 +3875,17 @@ const applyWaitFind = async (env, mem, tickets, states, exit, ticket, text) => {
   if (answer.outcome === "failed") {
     const pulls = (states.find((entry) => entry.repositoryKey === exit.repoKey)?.pulls ?? []).filter((entry) => entry.tracks === ticket.number)
     return parkTicket(env, tickets, pulls, { ticket, repoKey: exit.repoKey, reason: `the wait run failed: ${answer.reason}` })
+  }
+  if (answer.outcome === "pending") {
+    if (env.now() - Date.parse(exit.wait.mergedAt) >= WAIT_WINDOW_MS) {
+      const pulls = (states.find((entry) => entry.repositoryKey === exit.repoKey)?.pulls ?? []).filter((entry) => entry.tracks === ticket.number)
+      return parkTicket(env, tickets, pulls, { ticket, repoKey: exit.repoKey, reason: `the wait ran out after 14 days: ${answer.reason}` })
+    }
+    const newest = Math.max(...exit.wait.runs.map((entry) => entry.runId))
+    const body = marked("wait-pending", `${waitPendingLine(exit.wait.pullNumber, newest)}\n\nPending: ${answer.reason}`)
+    await env.github.comment("tickets", ticket.number, body)
+    ticket.comments.push({ kind: "wait-pending", body, createdAt: new Date(env.now()).toISOString() })
+    return log(env, item, "wait-pending", oneLine(answer.reason))
   }
   if (exit.wait.hasOtherItems) {
     const body = marked("wait-done", `Wait met for #${exit.wait.pullNumber}\n\n${answer.line}`)
@@ -3874,7 +3909,7 @@ const applyWaitFind = async (env, mem, tickets, states, exit, ticket, text) => {
 
 /**
  * What stops a build after the last merge, or `null`. The kind routes the stop:
- * - `wait`: every item is `wait:`, `owner:`, `owner-work:` or `blocked by`, and one item is `wait:`. The ticket waits for the workflow run, then runs one read-only `find` order.
+ * - `wait`: every item is `wait:`, `owner:`, `owner-work:` or `blocked by`, and one item is `wait:`. The ticket waits for the workflow runs, then runs one read-only `find` order for each new run. A park of the wait find does not end the wait: when the ticket loses `parked`, the wait resumes.
  * - `owner`: every item is `owner:`, `owner-work:` or `blocked by`, and one item is `owner:`. The ticket gets `needs:owner`.
  * - `owner-work`: every item is `owner-work:` or `blocked by`, and one item is `owner-work:`. The ticket gets `owner-work`.
  * - `blocked`: every item is `blocked by`. The ticket parks. A `parked` comment after the last merge lifts the stop.
@@ -3891,7 +3926,7 @@ const rebuildStop = (history, { decidedAt = 0, replannedAt = 0, parkedAt = 0, wa
   const items = waitDone ? allItems.filter((item) => !/^wait:/i.test(item)) : allItems
   if (items.length > 0 && items.every((item) => OWNER_ITEM.test(item))) {
     const waits = items.filter((item) => /^wait:/i.test(item))
-    if (waits.length > 0) return parkedAt > mergedAt || waitParked ? null : { kind: "wait", waits, hasOtherItems: waits.length < items.length, last }
+    if (waits.length > 0) return parkedAt > mergedAt && !waitParked ? null : { kind: "wait", waits, hasOtherItems: waits.length < items.length, last }
     if (items.some((item) => /^owner:/i.test(item))) return { kind: "owner", reason: `${line} (only owner items are left)` }
     if (items.some((item) => /^owner-work:/i.test(item))) return { kind: OWNER_WORK, reason: `${line} (only owner session items are left)` }
     return parkedAt > mergedAt ? null : { kind: "blocked", reason: `${line} (every item waits on another ticket)` }
