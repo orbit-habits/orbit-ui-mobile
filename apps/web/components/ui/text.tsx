@@ -5,7 +5,9 @@ import { typeRoles, type TypeRole, type TypeRoleColor, type TypeRoleName } from 
 export type TextFit = 'label' | 'prose' | 'user'
 
 const FAMILY: Record<TypeRole['family'], string> = { sans: 'var(--font-sans)', display: 'var(--font-display)', mono: 'var(--font-mono)' }
-const TONE: Record<TypeRoleColor, string> = { fg1: 'var(--fg-1)', fg2: 'var(--fg-2)', fg3: 'var(--fg-3)' }
+/** `inherit` takes the colour of the control that holds the text, such as a pill whose fill sets its ink. */
+export type TextTone = TypeRoleColor | 'inherit'
+const TONE: Record<TextTone, string> = { fg1: 'var(--fg-1)', fg2: 'var(--fg-2)', fg3: 'var(--fg-3)', inherit: 'inherit' }
 const FIT_CLASS = { label: 'block max-w-full shrink-0', prose: 'block min-w-0', user: { 1: 'block min-w-0 truncate', 2: 'min-w-0 line-clamp-2 break-words' } } as const
 
 function roleStyle({ family, weight, size, lineHeight, letterSpacingEm, uppercase, tabularNums }: TypeRole): CSSProperties {
@@ -16,7 +18,7 @@ function roleStyle({ family, weight, size, lineHeight, letterSpacingEm, uppercas
 }
 
 /** The one text element for app text. It takes a type role, a colour token and a line fit, and no style or class, so no caller can break the line rules. */
-export function Text({ role, fit, tone, align = 'start', lines = 1, children }: Readonly<{ role: TypeRoleName; fit: TextFit; tone?: TypeRoleColor; align?: 'start' | 'center' | 'end'; lines?: 1 | 2; children: ReactNode }>) {
+export function Text({ role, fit, tone, align = 'start', lines = 1, children }: Readonly<{ role: TypeRoleName; fit: TextFit; tone?: TextTone; align?: 'start' | 'center' | 'end'; lines?: 1 | 2; children: ReactNode }>) {
   const declared: TypeRole = typeRoles[role]
   return (
     <span data-fit={fit} className={fit === 'user' ? FIT_CLASS.user[lines] : FIT_CLASS[fit]}

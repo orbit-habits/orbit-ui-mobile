@@ -9,7 +9,10 @@ import { ActionRowContext } from './action-row'
 import type { ButtonProps } from '@orbit/shared/contracts/actions'
 import { SkeletonFace } from '@/components/ui/skeleton'
 import { useOrbitReadMotionAllowed } from '@/components/ui/orbit-read-motion'
+import { Text } from '@/components/ui/text'
 import { SIGN_IN_TITLE_SIZE, ICON_ACTION_START_HANG, BUTTON_SIZES, SIGN_IN_BUTTON_HEIGHT, signInButtonSpec, signInLeadHeight, type ButtonSize, type ButtonVariant, type SignInButtonSpec } from '@orbit/shared/theme'
+
+const LABEL_ROLES = { sm: 'secondary', md: 'body' } as const
 
 function buttonDescriptionIds(descriptionId: string | undefined, hintId: string, hint: string | undefined) {
   return [descriptionId, hint ? hintId : undefined].filter(Boolean).join(' ') || undefined
@@ -57,11 +60,11 @@ function ButtonLead({ signIn, children }: Readonly<{ signIn: SignInButtonSpec | 
   return <span aria-hidden="true" style={{ display: 'inline-flex', flexShrink: 0, alignItems: 'center', alignSelf: 'flex-start', height: signInLeadHeight(signIn, 0) }}>{children}</span>
 }
 
-function ButtonContent({ skeletonWaiting, iconOnly, children, leadingIcon, signIn }: Readonly<Pick<ButtonProps, 'iconOnly' | 'children' | 'leadingIcon'> & { skeletonWaiting: boolean; signIn: SignInButtonSpec | null }>) {
+function ButtonContent({ skeletonWaiting, iconOnly, children, leadingIcon, signIn, size }: Readonly<Pick<ButtonProps, 'iconOnly' | 'children' | 'leadingIcon'> & { skeletonWaiting: boolean; signIn: SignInButtonSpec | null; size: ButtonSize }>) {
   return <>
     {skeletonWaiting ? <SkeletonFace /> : null}
     <ButtonLead signIn={signIn}>{iconOnly ? children : leadingIcon}</ButtonLead>
-    {iconOnly ? null : <span>{children}</span>}
+    {iconOnly ? null : signIn ? <span>{children}</span> : <Text role={LABEL_ROLES[size]} fit="label" tone="inherit">{children}</Text>}
   </>
 }
 
@@ -108,8 +111,10 @@ export function Button({
   quiet = false,
   borderless = false,
   edge,
+  style: _style,
+  className: _className,
   ...buttonProps
-}: Readonly<ButtonProps & { retainLeadingIcon?: boolean } & Omit<ComponentProps<'button'>, 'children' | 'onClick' | 'onFocus' | 'onBlur' | 'onMouseEnter' | 'onMouseLeave' | 'color'> & { buttonRef?: Ref<HTMLButtonElement>; quiet?: boolean; borderless?: boolean; expanded?: boolean; controlsId?: string; hasPopup?: false | 'menu' | 'dialog'; onFocus?: () => void; onBlur?: () => void; onMouseEnter?: () => void; onMouseLeave?: () => void }>) {
+}: Readonly<ButtonProps & { retainLeadingIcon?: boolean } & Omit<ComponentProps<'button'>, 'children' | 'onClick' | 'onFocus' | 'onBlur' | 'onMouseEnter' | 'onMouseLeave' | 'color' | 'style' | 'className'> & { style?: never; className?: never; buttonRef?: Ref<HTMLButtonElement>; quiet?: boolean; borderless?: boolean; expanded?: boolean; controlsId?: string; hasPopup?: false | 'menu' | 'dialog'; onFocus?: () => void; onBlur?: () => void; onMouseEnter?: () => void; onMouseLeave?: () => void }>) {
   const composedRef = useComposedRefs(ref, buttonRef)
   const withinRow = useContext(ActionRowContext)
   const hintId = useId()
@@ -144,7 +149,7 @@ export function Button({
       className={actionClasses(variant, size, 'button', waiting, quiet, elevated, borderless)}
       style={persistentButtonStyle(buttonStyle(size, withinRow, { minimumHeight, iconOnly, matchedWidth, leadingIcon, brand, variant, quiet, edge }), retainLeadingIcon)}
     >
-      <ButtonContent skeletonWaiting={skeletonWaiting} iconOnly={iconOnly} leadingIcon={leadingIcon} signIn={signInButtonSpec(brand)}>{children}</ButtonContent>
+      <ButtonContent size={size} skeletonWaiting={skeletonWaiting} iconOnly={iconOnly} leadingIcon={leadingIcon} signIn={signInButtonSpec(brand)}>{children}</ButtonContent>
     </button>{hint ? <span id={hintId} hidden>{hint}</span> : null}</>
   )
 }
@@ -180,7 +185,7 @@ export function PillLink({
       className={actionClasses(variant, size, 'link')}
       style={actionStyle(size, false, false, false, withinRow)}
     >
-      <span>{children}</span>
+      <Text role={LABEL_ROLES[size]} fit="label" tone="inherit">{children}</Text>
     </Link>
   )
 }

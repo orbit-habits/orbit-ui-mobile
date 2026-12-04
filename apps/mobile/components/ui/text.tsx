@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { Text as NativeText, type TextStyle } from 'react-native'
-import { typeRoles, type TypeRole, type TypeRoleColor, type TypeRoleName } from '@orbit/shared/theme'
-import { createTokensV2 } from '@/lib/theme'
+import { APPLE_SIGN_IN_BUTTON, typeRoles, type TypeRole, type TypeRoleColor, type TypeRoleName } from '@orbit/shared/theme'
+import type { ThemeMode } from '@orbit/shared/types/profile'
+import { createTokensV2, type AppTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 
 /** How a text holds its line. `label` is app copy: one line at its natural width, never shrunk and never cut. `prose` wraps. `user` is text that a person typed: it ends in an ellipsis after `lines` lines. */
@@ -22,15 +23,26 @@ function roleStyle({ family, weight, size, lineHeight, letterSpacingEm, uppercas
   }
 }
 
-/** The one text element for app text. It takes a type role, a colour token and a line fit, and no style, so no caller can break the line rules. */
-export function Text({ role, fit, tone, align = 'start', lines = 1, children }: Readonly<{ role: TypeRoleName; fit: TextFit; tone?: TypeRoleColor; align?: keyof typeof ALIGN; lines?: 1 | 2; children: ReactNode }>) {
-  const { currentScheme, currentTheme } = useAppTheme()
+/** A colour token for text. The `on` tones are the ink on a filled pill; `appleInk` is the Sign in with Apple ink for the theme. */
+export type TextTone = TypeRoleColor | 'fgOnPrimary' | 'bg' | 'fgOnBad' | 'fgOnOverdue' | 'appleInk'
+
+interface TextProps { role: TypeRoleName; fit: TextFit; tone?: TextTone; align?: keyof typeof ALIGN; lines?: 1 | 2; children: ReactNode }
+
+/** `Text` for a control that renders without the app theme, such as the error screen button: it takes its own tokens. */
+export function ThemedText({ tokens, themeMode, role, fit, tone, align = 'start', lines = 1, children }: Readonly<TextProps & { tokens: AppTokensV2; themeMode: ThemeMode }>) {
   const declared: TypeRole = typeRoles[role]
   const user = fit === 'user'
+  const name = tone ?? declared.colorToken
   return (
     <NativeText data-fit={fit} numberOfLines={user ? lines : undefined} ellipsizeMode={user ? 'tail' : undefined}
-      style={[roleStyle(declared), FIT_STYLE[fit], { color: createTokensV2(currentScheme, currentTheme)[tone ?? declared.colorToken], textAlign: ALIGN[align] }]}>
+      style={[roleStyle(declared), FIT_STYLE[fit], { color: name === 'appleInk' ? APPLE_SIGN_IN_BUTTON.colors[themeMode].ink : tokens[name], textAlign: ALIGN[align] }]}>
       {children}
     </NativeText>
   )
+}
+
+/** The one text element for app text. It takes a type role, a colour token and a line fit, and no style, so no caller can break the line rules. */
+export function Text(props: Readonly<TextProps>) {
+  const { currentScheme, currentTheme } = useAppTheme()
+  return <ThemedText {...props} tokens={createTokensV2(currentScheme, currentTheme)} themeMode={currentTheme} />
 }

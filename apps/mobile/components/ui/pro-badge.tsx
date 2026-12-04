@@ -1,16 +1,15 @@
-import { View, type StyleProp, type ViewStyle } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
+import { Text } from '@/components/ui/text'
 import { useProfile } from '@/hooks/use-profile'
 
 interface ProBadgeProps {
   variant?: 'solid' | 'outline'
   alwaysVisible?: boolean
-  style?: StyleProp<ViewStyle>
   label?: string
 }
 
-export function ProBadge({ alwaysVisible = false, style, label, variant = 'solid' }: Readonly<ProBadgeProps>) {
+export function ProBadge({ alwaysVisible = false, label, variant = 'solid' }: Readonly<ProBadgeProps>) {
   const { t } = useTranslation()
   const { profile } = useProfile()
 
@@ -22,7 +21,5 @@ export function ProBadge({ alwaysVisible = false, style, label, variant = 'solid
 
   const badgeLabel = label ?? (isTrialActive ? t('trial.proBadge') : t('common.proBadge'))
 
-  const badge = <Badge variant={variant}>{badgeLabel}</Badge>
-
-  return style ? <View style={style}>{badge}</View> : badge
+  return <Badge variant={variant}><Text role="meta" fit="label" tone={variant === 'solid' ? 'fg1' : 'fg2'}>{badgeLabel}</Text></Badge>
 }
