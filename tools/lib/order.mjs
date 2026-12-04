@@ -187,17 +187,17 @@ const PROOF_STEP = `Prove the approach. ${PROOF_RULE.join(" ")} Measure on the r
 const kindSection = ({ kind, pull, review, failure, partNumber, partTotal, replan, wait }) => {
   switch (kind) {
     case "build":
-      return `Build the ticket. Rebase on \`origin/main\` before the first push.\n\n${PROOF_STEP}`
+      return `Build the ticket. Rebase on \`origin/main\` before the first commit.\n\n${PROOF_STEP}`
     case "build part":
-      return `Build Part ${partNumber} of this ticket and no other part. Rebase on \`origin/main\` before the first push. End the pull request title with "(Part ${partNumber} of ${partTotal})".\n\n${PROOF_STEP}`
+      return `Build Part ${partNumber} of this ticket and no other part. Rebase on \`origin/main\` before the first commit. End the pull request title with "(Part ${partNumber} of ${partTotal})".\n\n${PROOF_STEP}`
     case "fix":
-      return `The pull request ${pull.number} has the head \`${pull.headSha}\`. Its latest review blocks the merge with the classes below. Each finding names one instance of a class. The class can have more instances.\n\n${instanceList(review)}\n\n${CLASS_RULE} Fix every class in one commit. Change no line that the classes do not need. Run the focused tests, the type check and the lint. Do not merge \`origin/main\`. Push once.`
+      return `The pull request ${pull.number} has the head \`${pull.headSha}\`. Its latest review blocks the merge with the classes below. Each finding names one instance of a class. The class can have more instances.\n\n${instanceList(review)}\n\n${CLASS_RULE} Fix every class in one commit. Change no line that the classes do not need. Run the focused tests, the type check and the lint. Do not merge \`origin/main\`. Commit the fix and push nothing: the driver pushes it.`
     case "ci-fix":
-      return `The pull request ${pull.number} has the head \`${pull.headSha}\`. These checks failed.\n\n${failure.baseMerge ? baseMergeSection(failure.baseMerge) : ""}${failure.checks.map((check) => checkSection(check)).join("\n\n")}\n\n${CLASS_RULE} Do not merge \`origin/main\`. Push once.`
+      return `The pull request ${pull.number} has the head \`${pull.headSha}\`. These checks failed.\n\n${failure.baseMerge ? baseMergeSection(failure.baseMerge) : ""}${failure.checks.map((check) => checkSection(check)).join("\n\n")}\n\n${CLASS_RULE} Do not merge \`origin/main\`. Commit the fix and push nothing: the driver pushes it.`
     case "body-fix":
       return `The pull request ${pull.number} has the head \`${pull.headSha}\`. Its body holds a closing line for the ticket, so the merge bar refuses it. Only the driver closes a ticket.\n\n${failure.lines.map((line) => `- \`${line}\``).join("\n")}\n\nRead the body with \`gh pr view ${pull.number} --json body\`. Write the body again with \`gh pr edit --body-file\`. Keep every other line and the \`Tracks\` line. Change each line above so that no close, fix or resolve word stands before the ticket reference: write the reference after a word such as \`for\` or in the \`Tracks\` line. Read the body again and check that no closing line is left. This order needs no commit and no push.`
     case "merge-forward":
-      return `The pull request ${pull.number} has the head \`${pull.headSha}\`. It conflicts with \`origin/main\`${failure?.conflicts?.length > 0 ? ` in: ${failure.conflicts.join(", ")}` : ""}. Merge \`origin/main\` into the branch and resolve the conflicts. Run the focused checks. Push once.`
+      return `The pull request ${pull.number} has the head \`${pull.headSha}\`. It conflicts with \`origin/main\`${failure?.conflicts?.length > 0 ? ` in: ${failure.conflicts.join(", ")}` : ""}. Merge \`origin/main\` into the branch and resolve the conflicts. Run the focused checks. Commit the merge and push nothing: the driver pushes it.`
     case "find":
       if (wait) {
         const single = wait.runs.length === 1
@@ -282,10 +282,10 @@ const classStepSection = (number, repoKey, problems) => {
 }
 
 /**
- * The end rule of every order that pushes, a first order and a resumed one. A session that resumes may hold a first order from before
- * a change of this rule, so a resumed order repeats it. `worker-gh-hook.mjs` enforces the last sentence.
+ * The end rule of every order that commits, a first order and a resumed one. A session that resumes may hold a first order from before
+ * a change of this rule, so a resumed order repeats it. `worker-gh-hook.mjs` denies a push and a wait on CI.
  */
-export const END_RULE = "After your last push, read the `PR Metadata` check once with `gh pr checks`, when it has a result. When it fails on the body or a label, fix it yourself in this run. A label change starts no `PR Metadata` run. Change the label first. Then change the body text with `gh pr edit --body-file` (an `edited` event) or push, and read the check again. Never end with `NEEDS_DECISION` for a pull request body or label. Then end your run. Never wait for, poll or watch any other check, and never run a local test suite again after your last push: the driver watches CI and sends a `ci-fix` order on a red check. After your first push, a hook refuses a local test, a build and a wait loop."
+export const END_RULE = "Commit your work and end your run. The driver pushes the commits, opens the pull request and watches CI, and it sends a `ci-fix` order on a red check. Never run `git push` or `gh pr create`. Never wait for, poll or watch a check, and never run a local test suite again after your last commit. Never end with `NEEDS_DECISION` for a pull request body or label."
 
 /** What a part order adds to the size rule. `partRest` of `tools/drive.mjs` reads the line, so the driver builds the rest. */
 const PART_REST_RULE = 'If you stop at the size cap, end the pull request text with the line "Part remaining: <what is left of this part>". Write that line only when work of this part is left.'
@@ -297,12 +297,11 @@ const deliverySection = ({ ticket, kind, classStep }) => {
   const pullRequest = kind === "body-fix"
     ? "Change only the body of the open pull request. Push no commit and open no other pull request."
     : pushes
-    ? "Push to the branch of the open pull request. Open no other pull request."
-    : `Open one non-draft pull request with \`gh pr create\`. The body holds \`Tracks ${repository}#${ticket.number}\` \`## Assumptions\`, \`## Manual steps\`, \`## Test evidence\` and a \`Remaining:\` line. The line says \`Remaining: none\`, or lists the parts that stay open, separated by semicolons. Start an item with \`owner:\` only for a step that needs the owner's hands, as section 6 of \`.claude/skills/questions/SKILL.md\` lists them. Start an item with \`owner-work:\` for a step that the owner's own Claude session runs, such as an emulator check. Start an item that waits on another ticket with \`blocked by #<n>\`. Start an item that waits on a release or a scheduled run with \`wait: <repo> <workflow>: <what to read>\`. Write a technical step that stays open as a plain item.`
+    ? "Commit the fix on the branch of the open pull request. Push nothing and open no pull request: the driver pushes the commits."
+    : `Push nothing and open no pull request: the driver pushes the branch and opens a non-draft pull request. Write the pull request text to \`orbit-pull.md\` in your git directory (\`git rev-parse --absolute-git-dir\`). The first line is the title. An optional line \`Labels: <label>, <label>\` may follow it. The rest is the body. The body holds \`Tracks ${repository}#${ticket.number}\` \`## Assumptions\`, \`## Manual steps\`, \`## Test evidence\` and a \`Remaining:\` line. The line says \`Remaining: none\`, or lists the parts that stay open, separated by semicolons. Start an item with \`owner:\` only for a step that needs the owner's hands, as section 6 of \`.claude/skills/questions/SKILL.md\` lists them. Start an item with \`owner-work:\` for a step that the owner's own Claude session runs, such as an emulator check. Start an item that waits on another ticket with \`blocked by #<n>\`. Start an item that waits on a release or a scheduled run with \`wait: <repo> <workflow>: <what to read>\`. Write a technical step that stays open as a plain item.`
   const parity = `The \`## Parity\` line of a \`parity:exempt\` pull request names one of these terms: ${parityExemptTerms.join(", ")}.`
-  const pushRule = pushes ? "" : " Commit and push after each finished step, and open the pull request after the first push."
-  const writes = `Write to GitHub only with ${pushes ? "`git push`" : "`git push`, `gh pr create`"} and, on the pull request of your own branch, \`gh pr edit\` (only \`--body-file\`, \`--add-label\`, \`--remove-label\`) and \`gh pr comment\` (only \`--body\`, \`--body-file\`). Start the Bash call with that command, from your working tree, with no \`-R\`.${classStep ? CLASS_STEP_WRITE : ""}`
-  return `**Delivery.** Commit after each coherent piece.${pushRule} ${pullRequest} ${parity} The title and body pass the dash ban: write no em dash and no en dash. Add no attribution line (\`Co-Authored-By\`, \`Generated with\`) to a commit or a pull request body. Delete tracked files with \`git rm\` and other files with Node \`rmSync\`, never \`rm\`. Stage named paths only. Never merge and never force-push. ${writes}\n\n**Size.** ${SIZE_LINE}${kind === "build part" ? ` ${PART_REST_RULE}` : ""}\n\n**PR Metadata.** ${END_RULE}`
+  const writes = `Write to GitHub only on the pull request of your own branch, with \`gh pr edit\` (only \`--body-file\`, \`--add-label\`, \`--remove-label\`) and \`gh pr comment\` (only \`--body\`, \`--body-file\`). Start the Bash call with that command, from your working tree, with no \`-R\`.${classStep ? CLASS_STEP_WRITE : ""}`
+  return `**Delivery.** Commit after each coherent piece. ${pullRequest} ${parity} The title and body pass the dash ban: write no em dash and no en dash. Add no attribution line (\`Co-Authored-By\`, \`Generated with\`) to a commit or a pull request body. Delete tracked files with \`git rm\` and other files with Node \`rmSync\`, never \`rm\`. Stage named paths only. Never merge and never force-push. ${writes}\n\n**Size.** ${SIZE_LINE}${kind === "build part" ? ` ${PART_REST_RULE}` : ""}\n\n**End.** ${END_RULE}`
 }
 
 /** The words of the brief that name a tool of one runner. Antigravity loads no `.claude` skill and has no Grep tool. */
@@ -346,7 +345,7 @@ ${reads ? `**Delivery.** This is a read-only order. Change no file, make no comm
 
 **Commands.** Keep each shell command plain. Never put \`$(\`, a backtick, \`eval\` or a variable in a path or a redirect. ${words.search} Write a longer check as a \`.mjs\` file in the system temporary directory and run it with \`node\`.${words.approval}
 
-**Report.** ${kind === "replan" || wait ? "Your final message is the answer of \"This order\", with nothing after it." : reads ? "Your final message is the area list and the findings table of \"This order\", with nothing after the table." : "Your final message is at most 12 lines: the verdict, the commit SHAs, each test command with its pass count, and the pull request URL."}
+**Report.** ${kind === "replan" || wait ? "Your final message is the answer of \"This order\", with nothing after it." : reads ? "Your final message is the area list and the findings table of \"This order\", with nothing after the table." : `Your final message is at most 12 lines: the verdict, the commit SHAs, each test command with its pass count${pushes ? "" : ", and the path of \`orbit-pull.md\`"}.`}
 `
   if (Buffer.byteLength(brief) > BRIEF_LIMIT_BYTES) throw new Error(`the brief is ${Buffer.byteLength(brief)} bytes, over the ${BRIEF_LIMIT_BYTES} byte limit`)
   return brief
@@ -360,14 +359,14 @@ const assertFixInputs = ({ kind, pull, review, failure }) => {
 
 /**
  * The order text for a worker that resumes its own session. The session already holds the ticket, the parts and the brief,
- * so the text holds only the new findings. The first order and its brief still hold. One delivery rule changes: the worker pushes
- * to the branch of the open pull request and opens no other pull request. Every other rule of the brief holds.
+ * so the text holds only the new findings. The first order and its brief still hold. One delivery rule changes: the worker commits
+ * to the branch of the open pull request, and the driver pushes. Every other rule of the brief holds.
  */
 export const renderResumeOrder = ({ kind, pull, review = null, failure = null }) => {
   if (kind !== "fix" && kind !== "ci-fix" && kind !== "body-fix" && kind !== "merge-forward") throw new Error(`a ${kind} order does not resume a session`)
   assertFixInputs({ kind, pull, review, failure })
-  const delivery = kind === "body-fix" ? "One delivery rule changes: change only the body of the open pull request, push no commit and open no other pull request. Write the choice and its evidence in the final message." : "One delivery rule changes: push to the branch of the open pull request and open no other pull request. Write the choice and its evidence in the commit message."
-  return `## This order (${kind}, resumed)\n\n${kindSection({ kind, pull, review, failure })}\n\nYour first order and its brief still hold. ${delivery}\n\n**PR Metadata.** ${END_RULE}\n`
+  const delivery = kind === "body-fix" ? "One delivery rule changes: change only the body of the open pull request, push no commit and open no other pull request. Write the choice and its evidence in the final message." : "One delivery rule changes: commit the fix on the branch of the open pull request, push nothing and open no pull request. Write the choice and its evidence in the commit message."
+  return `## This order (${kind}, resumed)\n\n${kindSection({ kind, pull, review, failure })}\n\nYour first order and its brief still hold. ${delivery}\n\n**End.** ${END_RULE}\n`
 }
 
 /**

@@ -874,6 +874,13 @@ const pushCases = async () => {
   same("drive: an unknown label is logged once", build.messages.filter((line) => line.includes("label-unknown")).length, 1)
   same("drive: each protected label of orbit-pull.md is dropped and logged once", build.messages.filter((line) => line.includes("label-protected")).map((line) => line.split("\"")[1]), ["GATE", "parked", "flag:approved", "needs:owner", "design-system"])
 
+  const fixState = join(root, "drive-push-fix")
+  mkdirSync(fixState, { recursive: true })
+  writeFileSync(join(fixState, "pushes.json"), JSON.stringify([{ repoKey: "ui", branch: "chore/ticket-7-30", ticketNumber: 7, partNumber: null, prNumber: 30, head: NEXT_HEAD, finishedAt: iso(0), worktree: "/r/w", sessionId: null, shas: [] }]))
+  const fix = scenario({ tickets: [ticket(7)], stateDirectory: fixState, gitRoutes: [["ls-remote", ""]] })
+  await fix.run()
+  same("drive: a reaped fix worker gives one driver push and no new pull request", [pushesOf(fix), createsOf(fix).length, queuedPushes(fix)], [["push origin chore/ticket-7-30"], 0, []])
+
   const limit = { exitCode: 1, result: { usageLimitReached: true, authenticationFailed: false, error: "You've hit your limit. Resets 4am (America/Sao_Paulo)", needsDecision: null } }
   const limited = scenario({ tickets: [ticket(7)], limit, gitRoutes: unpushed(), workerRuns: () => ({ status: 1, stdout: "", stderr: "fatal: unable to reach the remote" }) })
   await limited.run()
@@ -3221,7 +3228,7 @@ const reapOutcomeCases = async () => {
   factsClock += MINUTE
   const [, secondLog] = logNames()
   const { exitCode, killReason, headAfter } = factsOf(firstLog)
-  same("drive: a launch gets the gate hook for its own run and head, and names the state folder of the driver for the after-push rule", factsScene.launched[0].invocation.gate, { run: firstLog, head: HEAD, state: factsScene.env.stateDir })
+  same("drive: a launch gets the gate hook for its own run and head, and no state folder", factsScene.launched[0].invocation.gate, { run: firstLog, head: HEAD })
   same("drive: a launch writes its facts file with the order's findings, and the reap adds its exit code, kill reason and head", [atLaunch.kind, atLaunch.model, atLaunch.headBefore, atLaunch.blocking.map((entry) => entry.body), atLaunch.exitCode, exitCode, killReason, headAfter], ["fix", "claude-sonnet-5-5", HEAD, ["BLOCKING: REAL-FINDING"], undefined, 1, "passed its hard ceiling", NEXT_HEAD])
   await factsScene.run()
   const opusOrder = factsScene.launched[2]?.order ?? ""

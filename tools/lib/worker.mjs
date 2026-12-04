@@ -77,6 +77,8 @@ export const WORKER_SKILLS_OFF = Object.freeze([
 
 /** The GitHub writes that a code worker may never run, and the questions run and the harness review may. The `gh` hook blocks every other write of a code worker. */
 export const CODE_WORKER_DENY = Object.freeze([
+  "Bash(git push*)",
+  "Bash(gh pr create*)",
   "Bash(gh pr close*)",
   "Bash(gh issue close*)",
   "Bash(gh issue comment*)",
@@ -98,11 +100,10 @@ const gateArguments = ({ run = null, head = null }) => `${run === null ? "" : ` 
  * The hook entries of a code worker: the GitHub hook and the size hook before a tool call, the size hook after every tool call,
  * and the gate hook when the worker stops. A hook that cannot run exits with a code that lets the call pass, so `|| exit 2`
  * blocks it. The gate hook has no `|| exit 2`: it writes its own record, and a stop that it cannot judge ends the run.
- * `gate` is `{ run, head, state }` (the launch, its head and the driver state folder) or null for a run that writes no code.
- * The GitHub hook also reads `run` and `state`: after a push of this run it refuses a local test, a build and a wait loop.
+ * `gate` is `{ run, head }` (the launch and its head) or null for a run that writes no code.
  */
 const ghHooks = (own, gate) => {
-  const target = own === null ? "" : ` --worktree ${shellQuoted(own.worktree)} --branch ${shellQuoted(own.branch)}${gate?.run && gate.state ? ` --run ${shellQuoted(gate.run)} --state-dir ${shellQuoted(gate.state)}` : ""}`
+  const target = own === null ? "" : ` --worktree ${shellQuoted(own.worktree)} --branch ${shellQuoted(own.branch)}`
   const sizeHook = (event) => ({ type: "command", command: `node ${shellQuoted(SIZE_HOOK)} ${event} || exit 2`, timeout: 120 })
   return {
     PreToolUse: [
@@ -246,7 +247,7 @@ export const geminiInvocation = ({ home, parentEnvironment, token, own = null, g
   if (typeof model !== "string" || model === "") throw new Error("a Gemini run needs a model: the code has no default Gemini model")
   const environment = { ...geminiEnvironment(workerEnvironmentFor(parentEnvironment, token)), [GEMINI_WORKER_MARK]: "1" }
   if (own !== null) Object.assign(environment, { ORBIT_WORKER_WORKTREE: own.worktree, ORBIT_WORKER_BRANCH: own.branch })
-  if (own !== null && gate !== null && gate !== undefined) Object.assign(environment, { ORBIT_WORKER_RUN: gate.run, ORBIT_WORKER_HEAD: gate.head, ...(gate.state ? { ORBIT_WORKER_STATE: gate.state } : {}) })
+  if (own !== null && gate !== null && gate !== undefined) Object.assign(environment, { ORBIT_WORKER_RUN: gate.run, ORBIT_WORKER_HEAD: gate.head })
   return { command: geminiCommand({ model }), environment, gemini: { home: geminiHomeDirectory(home), model, group: geminiQuotaGroup(model), cwd: own?.worktree ?? cwd } }
 }
 
