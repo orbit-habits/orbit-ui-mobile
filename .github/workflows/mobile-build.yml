@@ -10,6 +10,7 @@ on:
     paths:
       - "package.json"
       - "package-lock.json"
+      - "patches/**"
       - "apps/mobile/package.json"
       - "apps/mobile/app.json"
       - "apps/mobile/app.config.js"
@@ -30,6 +31,7 @@ on:
     paths:
       - "package.json"
       - "package-lock.json"
+      - "patches/**"
       - "apps/mobile/package.json"
       - "apps/mobile/app.json"
       - "apps/mobile/app.config.js"
@@ -69,7 +71,7 @@ jobs:
       # workflow. A pass recorded for the same native inputs skips the compile.
       - name: Hash the native inputs
         id: key
-        run: echo "value=android-compile-pass-v1-${{ hashFiles('package.json', 'package-lock.json', 'apps/mobile/package.json', 'apps/mobile/app.json', 'apps/mobile/app.config.js', 'apps/mobile/babel.config.js', 'apps/mobile/metro.config.js', 'apps/mobile/assets/**', 'apps/mobile/locales/**', 'apps/mobile/plugins/**', 'apps/mobile/modules/**', 'apps/mobile/scripts/android-release-apk.js', 'apps/mobile/scripts/fix-hoisting.js', '.github/workflows/mobile-build.yml', '.github/scripts/install-android-sdk-package.sh') }}" >> "$GITHUB_OUTPUT"
+        run: echo "value=android-compile-pass-v1-${{ hashFiles('package.json', 'package-lock.json', 'patches/**', 'apps/mobile/package.json', 'apps/mobile/app.json', 'apps/mobile/app.config.js', 'apps/mobile/babel.config.js', 'apps/mobile/metro.config.js', 'apps/mobile/assets/**', 'apps/mobile/locales/**', 'apps/mobile/plugins/**', 'apps/mobile/modules/**', 'apps/mobile/scripts/android-release-apk.js', 'apps/mobile/scripts/fix-hoisting.js', '.github/workflows/mobile-build.yml', '.github/scripts/install-android-sdk-package.sh') }}" >> "$GITHUB_OUTPUT"
       - name: Look up a pass for these native inputs
         id: pass
         uses: actions/cache/restore@v6
