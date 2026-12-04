@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { join, posix } from "node:path"
 
-import { balancedSlice, importGraph, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf, lockedPathsOf, parseJsonc, pinOnlyChange, withoutComments } from "../lib/locks.mjs"
+import { balancedSlice, importGraph, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf, lockedPathsOf, parseJsonc, pinChangesOf, pinOnlyChange, withoutComments } from "../lib/locks.mjs"
 import { REPO_ROOT, T, same } from "./_harness.mjs"
 
 const N = "lib/locks.mjs"
@@ -26,6 +26,8 @@ const SHA_B = "b".repeat(40)
 const flow = (sha, run = "npm test", action = "SonarSource/sonarqube-scan-action") => `steps:\n  - uses: ${action}@${sha} # v8.5.0\n    with:\n      args: x\n  - run: ${run}\n`
 
 const pinCases = () => {
+  same(`${N}: a pin bump lists the action and the new SHA of the changed line, a comment-only change lists none, and another change is null`, [pinChangesOf(flow(SHA_A), flow(SHA_B)), pinChangesOf(flow(SHA_A), flow(SHA_A).replace("v8.5.0", "v9")), pinChangesOf(flow(SHA_A), flow(SHA_B, "x"))], [[{ action: "SonarSource/sonarqube-scan-action", sha: SHA_B }], [], null])
+  same(`${N}: a pin of a reusable workflow path lists the repository of the action`, pinChangesOf(flow(SHA_A, "x", "a/b/.github/workflows/w.yml"), flow(SHA_B, "x", "a/b/.github/workflows/w.yml")), [{ action: "a/b", sha: SHA_B }])
   same(`${N}: a pin bump alone is a pin-only change`, pinOnlyChange(flow(SHA_A), flow(SHA_B)), true)
   same(`${N}: a pin bump plus one changed run line is not a pin-only change`, pinOnlyChange(flow(SHA_A), flow(SHA_B, "npm run lint")), false)
   same(`${N}: a changed action name is not a pin-only change`, pinOnlyChange(flow(SHA_A), flow(SHA_B, "npm test", "SonarSource/other-action")), false)

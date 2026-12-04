@@ -171,28 +171,35 @@ export const lockKindOf = (path) => {
 /** True for a locked CI file that `pinOnlyChange` can read. */
 export const isPinCheckedName = (path) => CI_EXACT.includes(path)
 
-/** An action pin line: `uses: <owner>/<repo>[/<path>]@<40 hex SHA>` with an optional `# <comment>`. Group 1 is the line start and the action, group 2 the SHA. */
-const PIN_LINE = /^(\s*(?:-\s+)?uses:\s*[\w.-]+\/[\w.-]+(?:\/[\w./-]+)?)@([0-9a-f]{40})[ \t]*(?:#[^\r\n]*)?\r?$/
+/** An action pin line: `uses: <owner>/<repo>[/<path>]@<40 hex SHA>` with an optional `# <comment>`. Groups: 1 the line start, 2 the action repository, 3 the path, 4 the SHA. */
+const PIN_LINE = /^(\s*(?:-\s+)?uses:\s*)([\w.-]+\/[\w.-]+)((?:\/[\w./-]+)?)@([0-9a-f]{40})[ \t]*(?:#[^\r\n]*)?\r?$/
 
 /**
- * True when the head text of a locked CI file differs from the base text only in action pin lines, and each changed line names the same
- * action (and the same indent) as its base line. A line count that differs, a missing file or an equal text is not a pin-only change.
+ * The pins that a diff of a locked CI file changes, as `[{ action, sha }]` (the repository and the new SHA of each line whose SHA differs),
+ * or `null` when the diff is more than pin lines. Each changed line must name the same action and keep the same indent as its base line.
+ * A line count that differs, a missing file or an equal text gives `null`. A comment-only change gives `[]`.
+ * The caller must still prove that each new SHA belongs to the action repository: a fork commit resolves under the repository name.
  */
-export const pinOnlyChange = (base, head) => {
-  if (base === null || head === null || base === head) return false
+export const pinChangesOf = (base, head) => {
+  if (base === null || head === null || base === head) return null
   const before = base.split("\n")
   const after = head.split("\n")
-  if (before.length !== after.length) return false
+  if (before.length !== after.length) return null
+  const pins = []
   let changed = 0
   for (let at = 0; at < before.length; at += 1) {
     if (before[at] === after[at]) continue
     const was = PIN_LINE.exec(before[at])
     const now = PIN_LINE.exec(after[at])
-    if (!was || !now || was[1] !== now[1]) return false
+    if (!was || !now || was[1] !== now[1] || was[2] !== now[2] || was[3] !== now[3]) return null
     changed += 1
+    if (was[4] !== now[4]) pins.push({ action: now[2], sha: now[4] })
   }
-  return changed > 0
+  return changed > 0 ? pins : null
 }
+
+/** True when the diff only moves action pins (`pinChangesOf`). It does not prove that the new SHAs belong to the action repositories. */
+export const pinOnlyChange = (base, head) => pinChangesOf(base, head) !== null
 
 /** True for the JSON files that the lock reads: a `package.json` and a `tsconfig*.json` of any directory. */
 export const isLockedJsonName = (path) => /(?:^|\/)(?:package|tsconfig[^/]*)\.json$/.test(path)

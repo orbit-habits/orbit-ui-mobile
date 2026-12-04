@@ -5619,10 +5619,17 @@ const lockCases = async () => {
   same("drive: a landing pull request that changes tsconfig.json and eslint.config.mjs merges with no lock git read", [only(landingPull.calls, "merge").map((call) => [call[1], call[2]]), reports(landingPull).length, landingPull.calls.some((call) => call[0] === "git" && call[1] === "show")], [[["landing", 30]], 0, false])
   const SONAR = "SonarSource/sonarqube-scan-action"
   const pinText = (sha, run = "npm test", action = SONAR) => `steps:\n  - uses: ${action}@${sha} # v8\n  - run: ${run}\n`
-  const pinScene = (headText) => scenario({ tickets: [ticket(7)], gitRoutes: [[`show ${BASE}:.github/workflows/test.yml`, pinText("a".repeat(40))], [`show ${HEAD}:.github/workflows/test.yml`, headText]], pulls: { ui: [pull(30, { files: [".github/workflows/test.yml"] })], api: [], landing: [] } })
+  const FROM_SONAR = [["/compare/", "ahead\n"], [".default_branch", "main\n"]]
+  const pinScene = (headText, routes = FROM_SONAR) => scenario({ tickets: [ticket(7)], routes, gitRoutes: [[`show ${BASE}:.github/workflows/test.yml`, pinText("a".repeat(40))], [`show ${HEAD}:.github/workflows/test.yml`, headText]], pulls: { ui: [pull(30, { files: [".github/workflows/test.yml"] })], api: [], landing: [] } })
   const pinBump = pinScene(pinText("b".repeat(40)))
   await pinBump.run()
   same("drive: a ui pull request that only moves an action pin of test.yml merges with no design-system label", [only(pinBump.calls, "merge").map((call) => [call[1], call[2]]), reports(pinBump).length, labelled(pinBump)], [[["ui", 30]], 0, []])
+  same("drive: the pin bump reads the default branch of the action repository and compares the new SHA with it", [pinBump.calls.filter((call) => call[0] === "gh" && call[1].includes("repos/SonarSource/sonarqube-scan-action")).map((call) => call[1])], [["api repos/SonarSource/sonarqube-scan-action --jq .default_branch", `api repos/SonarSource/sonarqube-scan-action/compare/${"b".repeat(40)}...main --jq .status`]])
+  for (const [name, routes] of [["a SHA of a fork that diverged from the action repository", [["/compare/", "diverged\n"], [".default_branch", "main\n"]]], ["a SHA that is ahead of the default branch", [["/compare/", "behind\n"], [".default_branch", "main\n"]]], ["a SHA that the action repository does not know", [["/compare/", () => { throw new Error("gh: Not Found (HTTP 404)") }], [".default_branch", "main\n"]]], ["a failed read of the default branch", [[".default_branch", () => { throw new Error("gh: HTTP 502") }]]]]) {
+    const scene = pinScene(pinText("b".repeat(40)), routes)
+    await scene.run()
+    same(`drive: a pin bump to ${name} keeps the design-system lock`, [only(scene.calls, "merge").length, needsOwnerComments(scene.calls, 7).length], [0, 1])
+  }
   const pinAndRun = pinScene(pinText("b".repeat(40), "npm run lint"))
   await pinAndRun.run()
   same("drive: a ui pull request that moves a pin and changes a run line of test.yml needs the design-system label", [only(pinAndRun.calls, "merge").length, needsOwnerComments(pinAndRun.calls, 7).length], [0, 1])
