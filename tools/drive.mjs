@@ -1207,7 +1207,7 @@ const needsOwner = async (env, mem, { ticket, pull = null, repoKey = ticket.repo
 const PACE_FILE = "pace.json"
 
 /** What the pace file keeps for one account. */
-const savedAccount = (state) => ({ account: state.account?.key ?? null, lastProbeAt: state.lastProbeAt, reading: state.reading, stoppedUntil: state.stoppedUntil })
+const savedAccount = (state) => ({ account: state.account?.key ?? null, lastProbeAt: state.lastProbeAt, reading: state.reading, stoppedUntil: state.stoppedUntil, meterHold: state.meterHold === true })
 
 /**
  * Keeps the newest reading, the time of the last probe and the usage-limit stop of each account beside the pid files, so a restart
@@ -1245,6 +1245,7 @@ const adoptSaved = (saved, state) => {
   state.lastProbeAt ??= saved.lastProbeAt ?? null
   state.reading ??= saved.reading ?? null
   state.stoppedUntil ??= saved.stoppedUntil ?? null
+  state.meterHold ??= saved.meterHold === true
 }
 
 const pauseIssue = (tickets) => tickets.find((ticket) => ticket.title === PAUSE_TITLE) ?? null
@@ -1386,10 +1387,25 @@ const stopAccount = async (env, mem, name, until, source) => {
   // A second worker that ends on the same stop tells the owner nothing new.
   const told = (state.stoppedUntil ?? 0) > env.now()
   state.stoppedUntil = until
+  state.meterHold = false
   savePace(env, mem)
   log(env, "account", `${name}-stopped`, `${source}, no worker starts on account ${state.account.key} until ${new Date(until).toISOString()}`)
   const others = knownAccounts(mem).filter((other) => other !== name && !((stateOf(mem, other).stoppedUntil ?? 0) > env.now()) && !stateOf(mem, other).refused)
   if (!told) await say(env, { lines: stopNoticeLines({ name, until, source, others }) })
+}
+
+/**
+ * Holds a row until the time that a token meter refusal names, or one hour when it names none, and writes one log line. The run did
+ * no work, so the caller gives its launch back and opens no notice. The probe neither runs for this hold nor ends it: the meter refuses the probe too.
+ */
+const holdRefusedStart = (env, mem, name, { until }, { item, branch }) => {
+  const end = until ?? env.now() + HOUR_MS
+  log(env, item, "refused-start", `row ${name ?? "none"}, branch ${branch}, until ${new Date(end).toISOString()}`)
+  if (name === null) return
+  const state = stateOf(mem, name)
+  state.stoppedUntil = end
+  state.meterHold = true
+  savePace(env, mem)
 }
 
 /**
@@ -1434,7 +1450,7 @@ const runProbe = async (env, mem, tickets, name = MAIN) => {
   setReading(env, mem, { utilization: reading.utilization, resetsAt: reading.resetsAt, at: takenAt, account: state.account?.key ?? null }, name)
   state.probeOwed = false
   // The weekly line of `agy /usage` reads allowed while its five hour window is empty, so a Gemini stop always runs its hour.
-  if ((reading.status === "allowed" || reading.status === "allowed_warning") && state.stoppedUntil !== null && runnerOfAccount(mem, name) !== "gemini") {
+  if ((reading.status === "allowed" || reading.status === "allowed_warning") && state.stoppedUntil !== null && state.meterHold !== true && runnerOfAccount(mem, name) !== "gemini") {
     state.stoppedUntil = null
     savePace(env, mem)
     log(env, "account", `${name}-resume`, "the probe reads status allowed")
@@ -2181,15 +2197,18 @@ const dropFinding = (env, key) => writeFindings(env.stateDir, readFindings(env.s
 /**
  * After a finding run: a ticket with the key ends the finding. No ticket keeps it for the retry, and the second miss opens a `needs:owner` notice.
  * A run that ends on a usage limit or a sign-in failure is no miss: it gives its try back, stops its account (as `stopAndRefund` does) and opens no notice.
+ * A refused start gives its try back too, and `startRunOf` holds its row.
  */
 const endFinding = async (env, mem, row, finding, result) => {
   let filed
   try { filed = await filedFinding(env, finding) } catch (error) { return log(env, "finding", "unread", `${finding.key}: ${error.message}`) }
   if (filed !== null) return dropFinding(env, finding.key)
   const limited = result.result?.usageLimitReached === true
-  if (limited || result.result?.authenticationFailed === true) {
+  const refused = Boolean(result.result?.refusedStart)
+  if (limited || refused || result.result?.authenticationFailed === true) {
     writeFindings(env.stateDir, readFindings(env.stateDir).map((entry) => (entry.key === finding.key ? { ...entry, tries: Math.max(0, entry.tries - 1) } : entry)))
-    log(env, "finding", "refund", `${finding.key}: ${limited ? "a usage limit" : "a sign-in failure"} ended the run, so it counts no try`)
+    log(env, "finding", "refund", `${finding.key}: ${limited ? "a usage limit" : refused ? "a refused start" : "a sign-in failure"} ended the run, so it counts no try`)
+    if (refused) return
     return stopAccount(env, mem, row, limited ? limitEnd(env, mem, row) : env.now() + HOUR_MS, limited ? "a finding run hit a usage limit" : "a finding run sign-in failed")
   }
   const tries = readFindings(env.stateDir).find((entry) => entry.key === finding.key)?.tries ?? FINDING_TRIES
@@ -3502,6 +3521,10 @@ const reapExit = async (env, mem, tickets, states, exit) => {
   // Before every early return below, so a usage limit or a question never leaves a commit local.
   const queued = await queueUnpushed(env, exit, prNumber ?? found?.pull.number ?? null)
   const tail = tailOf(logFile)
+  if (result.result.refusedStart) {
+    holdRefusedStart(env, mem, owner, result.result.refusedStart, { item, branch })
+    return refundLaunch(env, ticket, { kind, partNumber, branch, prNumber }, `${kind} on ${branch} was refused at its start, so it counts no launch`)
+  }
   if (result.result.usageLimitReached || result.result.authenticationFailed) {
     const message = result.result.error ?? "the worker stopped"
     // With a second account the stopped account waits and the order starts again on the other one. A lone account pauses the driver.
@@ -4086,7 +4109,7 @@ const decidePace = (env, mem, running, allowances, { name, table = name, pace: c
   const state = stateOf(mem, name)
   const busy = running.workers.filter(({ record }) => nameOfKey(mem, record.account, record.row ?? null) === name).length
   if (name !== MAIN && state.account === null) return { name, table, runner, key: null, state: "absent", utilization: null, resetsAt: null, line: null, slots: 0, weekly: false, limitedUntil: null, stopped: false, running: busy, free: 0 }
-  if (state.stoppedUntil !== null && state.stoppedUntil <= env.now()) state.stoppedUntil = null
+  if (state.stoppedUntil !== null && state.stoppedUntil <= env.now()) Object.assign(state, { stoppedUntil: null, meterHold: false })
   const [own, snapshot] = readingsOfAccount(env, mem, name)
   // While a probe is owed the status-line snapshot may belong to another organization of the same email, so only a reading of this account's key counts.
   const reading = newestReading(own, state.probeOwed ? null : snapshot)
@@ -4319,11 +4342,18 @@ const startRunOf = async (env, mem, run, invocationOf, { limits = null, state = 
   const worktree = await runWorktree(env, run)
   const startedAt = new Date(env.now()).toISOString()
   const logFile = join(env.stateDir, "logs", `${stem}-${startedAt.replace(/[:.]/g, "-")}.log`)
-  writeFileSync(join(env.stateDir, `${stem}.json`), `${JSON.stringify({ startedAt, ...(state === null ? {} : state({ startedAt, logFile })) })}\n`)
+  const stateFile = join(env.stateDir, `${stem}.json`)
+  const before = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null
+  writeFileSync(stateFile, `${JSON.stringify({ startedAt, ...(state === null ? {} : state({ startedAt, logFile })) })}\n`)
   const running = env.worker.launch({ invocation, worktree, order, logFile, pidFile: join(env.stateDir, `${stem}.pid`), ...(limits === null ? {} : { limits }) })
   log(env, stem, "launch")
   mem[slot] = running.then(async (result) => {
     log(env, stem, "exit", String(result.exitCode ?? result.spawnError ?? result.killReason ?? "none"))
+    if (result.result?.refusedStart) {
+      holdRefusedStart(env, mem, reviewer, result.result.refusedStart, { item: stem, branch: "none" })
+      if (before === null) rmSync(stateFile, { force: true })
+      else writeFileSync(stateFile, before)
+    }
     // The slot stays held until `onExit` settles the run, so no second run starts on the same finding.
     if (onExit !== null) await onExit(result, { startedAt, logFile }).catch((error) => log(env, stem, "error", error.message))
     mem[slot] = null
@@ -4342,8 +4372,9 @@ const questionsBefore = (env, tickets) => tickets.filter((ticket) => ticket.labe
   number: ticket.number, title: ticket.title, answerAt: ownerDecisionAt(env, ticket), questionAt: newestOf(ticket.comments, "owner-question"),
 }))
 
-/** Writes the end of a `/questions --auto` run to `questions.json` and writes its Rotinas result file. */
+/** Writes the end of a `/questions --auto` run to `questions.json` and writes its Rotinas result file. A refused start writes nothing: `startRunOf` put back the state. */
 const endQuestionsRun = async (env, saved, exit, afterTickets = null) => {
+  if (exit?.result?.refusedStart) return null
   const { startedAt } = saved
   const logFile = saved.logFile ?? questionsLogOf(env.stateDir, startedAt)
   let logText = ""
@@ -4498,7 +4529,7 @@ const runTick = async (env, mem) => {
     const probeDue = state.lastProbeAt === null || env.now() - state.lastProbeAt >= HOUR_MS
     // A Gemini log holds no weekly reading, so a gemini row reads `/usage` again each hour. That probe takes no model turn.
     const unlogged = runnerOfAccount(mem, name) === "gemini" && (state.reading === null || env.now() - state.reading.at >= HOUR_MS)
-    const owed = paces[name].state === "unknown" || state.probeOwed || state.stoppedUntil !== null || unlogged || (name === MAIN && paused && paces[name].running === 0)
+    const owed = paces[name].state === "unknown" || state.probeOwed || (state.stoppedUntil !== null && state.meterHold !== true) || unlogged || (name === MAIN && paused && paces[name].running === 0)
     if (!account.ok || env.dryRun || paces[name].weekly || paces[name].state === "absent" || !probeDue || !owed) continue
     await runProbe(env, mem, tickets, name).catch((error) => log(env, "probe", "error", error.message))
     paces[name] = decidePace(env, mem, running, allowances, row)

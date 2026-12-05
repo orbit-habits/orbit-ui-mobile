@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 
-import { CODE_WORKER_DENY, HARNESS_REVIEW_SKILLS, WORKER_DENIED_TOOLS, WORKER_DENY, WORKER_SKILLS_OFF, workerCommand, workerSettings } from "../lib/worker.mjs"
+import { CODE_WORKER_DENY, HARNESS_REVIEW_SKILLS, WORKER_DENIED_TOOLS, WORKER_DENY, WORKER_SKILLS_OFF, finalResult, refusedStartOf, workerCommand, workerSettings, zonedTimeMs } from "../lib/worker.mjs"
 import { T, same } from "./_harness.mjs"
 
 const WORKER_FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-worker.json", import.meta.url), "utf8"))
@@ -41,6 +41,13 @@ export const cases = () => {
   const run = WORKER_FIXTURE.workerCommandRun
   same("lib/worker.mjs: the real run of this command started with the permission mode and output style the command names", [run.init.permissionMode, run.init.output_style], [command.args[command.args.indexOf("--permission-mode") + 1], settings.outputStyle])
   T("lib/worker.mjs: the command names no prompt, so the order goes in on stdin", !command.args.some((argument) => argument.includes("the order")) && command.args.at(-2) === "--settings")
+  const refusal = finalResult(WORKER_FIXTURE.tokenMeterRefusal.resultLine)
+  same("lib/worker.mjs: the real token meter refusal is a refused start until 12:00 in Sao Paulo, and no limit, error or question", [refusal.refusedStart?.until, refusal.usageLimitReached, refusal.error, refusal.needsDecision], [Date.parse("2026-12-05T15:00:00Z"), false, null, null])
+  T("lib/worker.mjs: the message of a refused start is the hook text without the refused order", refusal.refusedStart.message.endsWith("(America/Sao_Paulo).") && !refusal.refusedStart.message.includes("Original prompt"), refusal.refusedStart.message)
+  same("lib/worker.mjs: a refusal with no next day line holds no time", refusedStartOf("UserPromptSubmit operation blocked by hook:\n[node token-meter.mjs]: this work does not start now."), { message: "UserPromptSubmit operation blocked by hook:\n[node token-meter.mjs]: this work does not start now.", until: null })
+  same("lib/worker.mjs: a refusal reads only its own next day line, never one in the refused order", refusedStartOf("UserPromptSubmit operation blocked by hook:\nno line\n\nOriginal prompt: The next day of the window starts at 2026-12-05 12:00 (UTC)."), { message: "UserPromptSubmit operation blocked by hook:\nno line", until: null })
+  same("lib/worker.mjs: a normal result is no refused start", finalResult(JSON.stringify({ type: "result", is_error: false, num_turns: 9, result: "Done." })).refusedStart, null)
+  same("lib/worker.mjs: the zone offset comes from Intl, so New York gives -5 in January and -4 after its daylight change", [zonedTimeMs({ year: 2026, month: 1, day: 8, hour: 12, minute: 0 }, "America/New_York"), zonedTimeMs({ year: 2026, month: 3, day: 8, hour: 12, minute: 0 }, "America/New_York"), zonedTimeMs({ year: 2026, month: 1, day: 8, hour: 12, minute: 0 }, "No/Such_Zone")], [Date.parse("2026-01-08T17:00:00Z"), Date.parse("2026-03-08T16:00:00Z"), null])
   same("lib/worker.mjs: HARNESS_REVIEW_SKILLS holds g-best-implementation, humanizer and ticket", [...HARNESS_REVIEW_SKILLS], ["g-best-implementation", "humanizer", "ticket"])
   same("lib/worker.mjs: workerSettings with keepSkills HARNESS_REVIEW_SKILLS turns off pdf and not g-best-implementation", workerSettings({ hotPath: "/hot.md", skillNames: ["pdf", "g-best-implementation", "humanizer", "ticket"], keepSkills: HARNESS_REVIEW_SKILLS, codeWorker: false }).skillOverrides, { pdf: "off", ...Object.fromEntries(WORKER_SKILLS_OFF.filter((name) => name !== "ticket").map((name) => [name, "off"])) })
 }

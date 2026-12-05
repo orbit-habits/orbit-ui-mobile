@@ -320,7 +320,39 @@ export const isUsageLimitMessage = (text) => typeof text === "string" && (LIMIT_
 const NEEDS_DECISION_LINE = /^NEEDS_DECISION: (\S.*)$/
 
 /** The verdict for a run that did not stop at a limit or at sign-in. */
-export const NO_STOP = Object.freeze({ usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null })
+export const NO_STOP = Object.freeze({ usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null, refusedStart: null })
+
+/** The head of the result text when a `UserPromptSubmit` hook (the token meter) refuses the order, so the run did no work. */
+const REFUSED_START_PREFIX = "UserPromptSubmit operation blocked by hook:"
+const NEXT_DAY_LINE = /The next day of the window starts at (\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d) \(([\w+\-/]+)\)/
+
+/** The offset of an IANA zone at `ms`, in ms, read from `Intl.DateTimeFormat`, so a zone with daylight time gives the offset of that day. */
+const zoneOffsetMs = (ms, timeZone) => {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(ms).map(({ type, value }) => [type, Number(value)]))
+  return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - Math.floor(ms / 1000) * 1000
+}
+
+/** The epoch ms of a wall time in an IANA zone. The second pass takes the offset at the result, for a wall time near a daylight change. Null for an unknown zone. */
+export const zonedTimeMs = ({ year, month, day, hour, minute }, timeZone) => {
+  const wall = Date.UTC(year, month - 1, day, hour, minute)
+  try {
+    const first = wall - zoneOffsetMs(wall, timeZone)
+    return wall - zoneOffsetMs(first, timeZone)
+  } catch {
+    return null
+  }
+}
+
+/** `{ message, until }` for a result that a prompt hook refused, else null. `until` is the time that its "next day" line names, or null. */
+export const refusedStartOf = (text) => {
+  if (typeof text !== "string" || !text.startsWith(REFUSED_START_PREFIX)) return null
+  // The hook text ends where the CLI appends the refused order, and the order may quote a "next day" line of its own.
+  const message = text.split("\n\nOriginal prompt:")[0].trim()
+  const line = NEXT_DAY_LINE.exec(message)
+  if (line === null) return { message, until: null }
+  const [year, month, day, hour, minute] = line.slice(1, 6).map(Number)
+  return { message, until: zonedTimeMs({ year, month, day, hour, minute }, line[6]) }
+}
 
 /** The question of the last line of a result, when that line is `NEEDS_DECISION: <question>`. */
 const decisionOf = (resultText) => {
@@ -332,6 +364,7 @@ const decisionOf = (resultText) => {
 /**
  * The verdict of the last `type: "result"` line. A failed result carries the error text in `result`, and the CLI tags the
  * assistant message before it `error: "authentication_failed"` for a missing sign-in and for a 401 or 403.
+ * A prompt hook refusal ends with 0 turns and no error, so `refusedStart` names it apart from a normal end.
  */
 export const finalResult = (logText) => {
   let verdict = NO_STOP
@@ -343,11 +376,13 @@ export const finalResult = (logText) => {
     if (record?.type === "assistant") apiError = record.is_api_error_message === true ? record.error ?? null : null
     if (record?.type !== "result") continue
     const failed = record.is_error === true
+    const refusedStart = refusedStartOf(record.result)
     verdict = {
       usageLimitReached: failed && isUsageLimitMessage(record.result),
       authenticationFailed: failed && apiError === "authentication_failed",
       error: failed && typeof record.result === "string" ? record.result : null,
-      needsDecision: failed ? null : decisionOf(record.result),
+      needsDecision: failed || refusedStart !== null ? null : decisionOf(record.result),
+      refusedStart,
     }
     apiError = null
   }

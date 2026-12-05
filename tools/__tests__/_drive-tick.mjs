@@ -763,6 +763,43 @@ const paceCases = async () => {
   await allowCommandCases()
 }
 
+/** A worker that the token meter refuses at its start did no work: it gives its launch back and holds its row until the time that the refusal names. */
+const refusedStartCases = async () => {
+  const refusal = (until) => ({ ...clean, result: { ...clean.result, refusedStart: { message: "UserPromptSubmit operation blocked by hook: the line of day 1/7 is 14.3%.", until } } })
+  const tickets = [ticket(7)]
+  const refused = scenario({ tickets, reading: { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - MINUTE }, probeReading: { utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" } })
+  keepWrites(refused, tickets)
+  let now = NOW
+  refused.env.now = () => now
+  refused.env.worker.launch = (options) => { refused.launched.push(options); return Promise.resolve(refusal(now + 2 * HOUR)) }
+  const held = []
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await refused.run()
+    await refused.run()
+    held.push([refused.mem.stoppedUntil, refused.launched.length])
+    now += 2 * HOUR + MINUTE
+  }
+  same("drive: a refused start holds its row until the named time, and the row starts again after it", held, [[NOW + 2 * HOUR, 1], [NOW + 4 * HOUR + MINUTE, 2], [NOW + 6 * HOUR + 2 * MINUTE, 3]])
+  same("drive: 3 refused starts keep the ladder: every launch is refunded, no re-plan starts, and no park, pause or notice is written", [refused.launched.map((entry) => entry.invocation.model), launchesOf(tickets[0]).length, commentsOf(refused.calls, 7).filter((body) => body.startsWith(marked("parked", "")) || body.startsWith(marked("replan", ""))).length, only(refused.calls, "createTicket").length, only(refused.calls, "notify").length], [Array(3).fill(refused.launched[0].invocation.model), 0, 0, 0, 0])
+  same("drive: each refused start writes one log line with the row, the branch and the time", refused.messages.filter((line) => line.includes("ticket#7 refused-start (")).length, 3)
+  T("drive: the log line of a refused start names the row, the branch and the end of the hold", refused.messages.some((line) => line.includes(`refused-start (row main, branch chore/ticket-7, until ${new Date(NOW + 2 * HOUR).toISOString()})`)), refused.messages.filter((line) => line.includes("refused-start")).join("\n"))
+  same("drive: a probe that reads status allowed does not end the hold of a refused start, and the pace file keeps it", [refused.mem.stoppedUntil, JSON.parse(readFileSync(join(refused.env.stateDir, "pace.json"), "utf8")).meterHold], [NOW + 6 * HOUR + 2 * MINUTE, true])
+
+  const review = scenario({ driver: {}, tickets: [parkedTicket()] })
+  startedReviewAt(review, -25 * HOUR)
+  review.env.worker.launch = (options) => { review.launched.push(options); return Promise.resolve(refusal(NOW + HOUR)) }
+  await review.run()
+  await review.mem.harnessReview
+  same("drive: a refused harness review puts back its last start, so the 24 hour gate counts no run, and logs its hold", [reviewStart(review), review.messages.filter((line) => line.includes(`harness-review refused-start (`) && line.includes(`until ${new Date(NOW + HOUR).toISOString()}`)).length], [iso(-25 * HOUR), 1])
+
+  const realTickets = [ticket(7)]
+  const real = scenario({ tickets: realTickets, limit: { ...clean, sessionId: "s1" } })
+  keepWrites(real, realTickets)
+  await real.run()
+  await real.run()
+  same("drive: a run with real turns that ends with a normal result still counts as a launch and holds no row", [launchesOf(realTickets[0]).length, real.launched.length, real.mem.stoppedUntil, real.messages.some((line) => line.includes("refused-start"))], [2, 2, null, false])
+}
+
 const usageLimitCases = async () => {
   const limited = { exitCode: 1, result: { usageLimitReached: true, authenticationFailed: false, error: "You've hit your limit. Resets 4am (America/Sao_Paulo)", needsDecision: null } }
   const stopped = scenario({ tickets: [ticket(7)], limit: limited })
@@ -6111,6 +6148,7 @@ export const driverUnit = async () => {
   await harnessReviewCases()
   await findingCases()
   await usageLimitCases()
+  await refusedStartCases()
   await workerCases()
   await pushCases()
   await resumeCases()
