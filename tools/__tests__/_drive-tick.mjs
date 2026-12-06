@@ -571,9 +571,10 @@ const slotCases = async () => {
   const agyMainInvocation = agyScene.env.invocation
   agyScene.env.invocation = async (token, name, own, model, runner, gate, row) => (runner === "gemini" ? { command: { executable: "agy", args: [] }, environment: { ...(token ? { GH_TOKEN: token } : {}) }, own, gate, model, gemini: { home: "/home/x/.gemini", model, group: "Gemini Models" } } : agyMainInvocation(token, name, own, model, runner, gate, row))
   let agyUsage = 0.1
+  let agyResetsAt = RESETS_AT
   const agyProbes = []
   const agyMainProbe = agyScene.env.worker.probe
-  agyScene.env.worker.probe = async (options) => (options?.invocation?.gemini ? (agyProbes.push(agyScene.env.now()), { utilization: agyUsage, resetsAt: RESETS_AT, status: "allowed" }) : agyMainProbe(options))
+  agyScene.env.worker.probe = async (options) => (options?.invocation?.gemini ? (agyProbes.push(agyScene.env.now()), { utilization: agyUsage, resetsAt: agyResetsAt, status: "allowed" }) : agyMainProbe(options))
   await agyScene.run()
   const agyFirst = agyScene.launched.length
   agyUsage = 0.6
@@ -582,6 +583,15 @@ const slotCases = async () => {
   await tick(agyScene.env, agyScene.mem)
   const agyLine = agyScene.messages.filter((line) => line.includes(" pace ")).at(-1) ?? ""
   same("drive: a gemini row reads /usage again after an hour, and it stops at its Pace", [agyFirst > 0, agyProbes.length, /agy gemini \S+: utilization 0\.600, .*stop yes/.test(agyLine), agyScene.launched.length - agyFirst], [true, 2, true, 0])
+  agyUsage = 0
+  agyResetsAt = Math.floor((NOW + 3 * HOUR + WEEK) / 1000)
+  agyScene.env.now = () => NOW + 2 * HOUR + 30 * MINUTE
+  await tick(agyScene.env, agyScene.mem)
+  const agyInsideHour = [agyProbes.length, agyScene.launched.length - agyFirst]
+  agyScene.env.now = () => NOW + 3 * HOUR
+  await tick(agyScene.env, agyScene.mem)
+  const agyResetLine = agyScene.messages.filter((line) => line.includes(" pace ")).at(-1) ?? ""
+  same("drive: a gemini row in its weekly stop whose quota reset early waits out the hour, probes /usage after 1 hour, and slots again", [agyInsideHour, agyProbes.at(-1), agyScene.mem.extra.agy.reading?.resetsAt, /agy gemini \S+: utilization 0\.000, .*slots 1, running 0, free 1, stop no/.test(agyResetLine), agyScene.launched.length - agyFirst], [[2, 0], NOW + 3 * HOUR, agyResetsAt, true, 1])
   const agyRows = (extra = []) => [record("main", "/home/x/.claude", "claude", 0, { reviewer: true }), record("agy1", "/home/x/.gemini", "gemini", 2, { pace: "off", model: "gemini-x", account: WORKER_AUTH.email }), record("agy2", "/home/x/.gemini", "gemini", 2, { pace: "off", model: "gemini-y", account: WORKER_AUTH.email }), ...extra]
   const agyWired = (scene, rows) => {
     writeFileSync(join(scene.env.stateDir, "gemini-runner-check.json"), `${JSON.stringify({ version: "agy 1", passedAt: new Date(NOW).toISOString() })}\n`)
@@ -671,6 +681,10 @@ const stopCases = async () => {
   const notice = `⏸️ O Orbit não começa trabalho novo na conta principal: ela usou 90% da semana.\nAs revisões esperam até ${brt} BRT (${new Date(RESETS_AT * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC). Para seguir agora, rode /over-limit.\nhttps://github.com/${REPOSITORY}/issues/99`
   same("drive: at 0.90 the driver sends one notification with the issue link and opens one needs:owner issue with the stop text", [only(stopped.calls, "notify").map((entry) => entry[1]), stopIssue?.title, stopIssue?.labels, stopIssue?.body], [[notice], STOP_ISSUE_TITLE, NOTICE_OWNER, message])
   same("drive: at 0.90 the ticket lines and the pull request lines say the stop holds", [stopped.env.lines.filter((line) => line.startsWith(`ticket ${REPOSITORY}#9:`)), stopped.env.lines.find((line) => line.startsWith("pull ui#30"))], [[`ticket ${REPOSITORY}#9: wait: the weekly usage stop holds every worker`], "pull ui#30: wait: the weekly usage stop holds Pullfrog requests"])
+  const claudeWeeklyAfterHour = stopScene({ reading: { utilization: 0.9, resetsAt: RESETS_AT, at: NOW - 2 * HOUR } })
+  claudeWeeklyAfterHour.mem.lastProbeAt = NOW - 2 * HOUR
+  await claudeWeeklyAfterHour.run()
+  same("drive: a claude row in its weekly stop runs no probe even after more than 1 hour", [only(claudeWeeklyAfterHour.calls, "probe").length, claudeWeeklyAfterHour.launched.length], [0, 0])
 
   const issue = ticket(60, { title: STOP_ISSUE_TITLE, labels: [OWNER_LABEL], repoKey: null })
   const known = stopScene({ tickets: [ticket(7), ticket(8), ticket(9), issue] })
