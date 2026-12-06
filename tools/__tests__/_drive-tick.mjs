@@ -367,7 +367,7 @@ const ticketCheckCases = async () => {
     const scene = scenario(options)
     await scene.run()
     const reports = commentsOf(scene.calls, 7).filter((text) => text.startsWith(marked("needs-owner", "")))
-    const labels = only(scene.calls, "editLabels").flatMap((entry) => entry[3].add)
+    const labels = only(scene.calls, "editLabels").flatMap((entry) => entry[3].add ?? [])
     return { scene, reports, labels, order: orderText(scene) }
   }
   const outcome = ({ scene, labels, order }) => [scene.launched.length, labels, order.includes(FIRST_STEP)]
@@ -389,9 +389,15 @@ const ticketCheckCases = async () => {
 
   const loose = await checked({ tickets: [bug({ comments: [comment(null, "Part 1 of 1: loose", -7000 * 1000)] })] })
   same("drive: ticket check: the owner report quotes each reason, the first-step reasons too", [loose.scene.launched.length, loose.labels, ['The part heading "Part 1 of 1: loose" is not exactly', "needs a `Class: <name>` line", "needs a `## Permanent fix` section"].every((reason) => loose.reports[0]?.includes(reason))], [0, [OWNER_LABEL], true])
+  const noFixPath = await checked({ tickets: [bug({ body: `Class: a-class\n\n## Permanent fix\n\nFix it in apps/web/components/habits/card.tsx${PROVEN}` })] })
+  same("drive: ticket check: a Permanent fix with no test path gets the first step and no needs:owner", [noFixPath.scene.launched.length, noFixPath.labels, noFixPath.reports.length, noFixPath.order.includes("names no path under `eslint-rules/`"), noFixPath.order.includes("Change only the body lines")], [1, [], 0, true, true])
+  const laterCriteria = await checked({ tickets: [ticket(7, { body: `Do the work.\n\n## Acceptance criteria\n\n- Over the next 5 driver commits, each shows in \`pin.json\`.${PROVEN}` })] })
+  same("drive: ticket check: a later-events acceptance criterion gets the first step and no needs:owner", [laterCriteria.scene.launched.length, laterCriteria.labels, laterCriteria.reports.length, laterCriteria.order.includes("counts later events"), laterCriteria.order.includes("Change only the body lines")], [1, [], 0, true, true])
   const earlier = [{ number: 3, state: "CLOSED", body: fixed("a-class", "eslint-rules/earlier.mjs") }]
   const repeat = await checked({ tickets: [bug({ body: fixed("a-class", "eslint-rules/other.mjs") })], board: earlier })
-  same("drive: ticket check: a repeat of a class that misses the earlier code goes to needs:owner", [repeat.scene.launched.length, repeat.labels, repeat.reports[0]?.includes('The class "a-class" repeats #3'), repeat.reports[0]?.includes("eslint-rules/earlier.mjs")], [0, [OWNER_LABEL], true, true])
+  same("drive: ticket check: a repeat of a class that misses the earlier code gets the first step and no needs:owner", [repeat.scene.launched.length, repeat.labels, repeat.reports.length, repeat.order.includes('The class "a-class" repeats #3'), repeat.order.includes("eslint-rules/earlier.mjs"), repeat.order.includes("Change only the body lines")], [1, [], 0, true, true, true])
+  const locked = await checked({ tickets: [bug({ labels: ["repo:ui", "Bug", "design-system"], body: `Filed by: driver\n\n${fixed("a-class", "eslint-rules/earlier.mjs")}` })] })
+  same("drive: ticket check: a lock label on a ticket that the driver filed is removed by the driver, with no needs:owner", [locked.scene.launched.length, locked.labels, locked.reports.length, only(locked.scene.calls, "editLabels").flatMap((entry) => entry[3].remove ?? [])], [1, [], 0, ["design-system"]])
   same("drive: ticket check: a repeat that names the earlier code launches", outcome(await checked({ tickets: [bug({ body: fixed("a-class", "eslint-rules/earlier.mjs") })], board: earlier })), [1, [], false])
 
   const unread = scenario({ tickets: [bug()] })
@@ -407,7 +413,7 @@ const ticketCheckCases = async () => {
   same("drive: ticket check: a fix launch of an open pull request runs no check", [fix.scene.launched.length, fix.order.includes("## This order (fix)"), only(fix.scene.calls, "readBoardFor").length, fix.labels], [1, true, 0, []])
   const disjoint = [partComment(1, 2, "Paths: apps/web/a.ts"), partComment(2, 2, "Paths: apps/mobile/b.ts")]
   const held = await checked({ tickets: [bug({ body: fixed("a-class", "eslint-rules/other.mjs"), comments: disjoint })], board: earlier, pulls: { ui: [pull(30, { headRef: "chore/ticket-7-part-1", body: `Tracks ${REPOSITORY}#7\n\nRemaining: part 2` })] } })
-  same("drive: ticket check: a refused ticket waits while an open pull request holds it", [held.scene.launched.length, held.labels, held.reports.length], [0, [], 0])
+  same("drive: ticket check: a refused ticket with an open pull request gets the first step in its next part order and no needs:owner", [held.scene.launched.length, held.labels, held.reports.length, held.order.includes("Change only the body lines")], [1, [], 0, true])
 
   const alarm = scenario({})
   alarm.env.stateDir = join(root, "drive-ticket-check-starts")

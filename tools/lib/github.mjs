@@ -419,6 +419,12 @@ const samePath = (first, second) => first === second || (first.endsWith("/") && 
 
 const isPrimitive = (path, primitives) => (primitives === null ? DEFAULT_PRIMITIVE.test(path) : primitives.some((entry) => samePath(entry, path)))
 
+/** The lock labels that a ticket filed by the driver carries. The driver removes them itself, because only the owner adds one. */
+export const driverLockedLabels = (ticket) => (!isNotice(ticket) && FILED_BY_DRIVER.test(lf(ticket.body)) ? (ticket.labels ?? []).filter((label) => LOCK_LABELS.includes(label)) : [])
+
+/** True for a refusal about the part comments of a ticket. A worker writes the body only, so it cannot clear this refusal. */
+export const isPartProblem = (problem) => /^(?:The comment |Part \d+ has two live comments|The part heading |The edit changes the number of part )/.test(problem)
+
 /**
  * The only ticket check. It returns the reasons that the ticket is refused, and an empty list when the ticket is sound.
  * `ticket`: `{ number, body, labels, comments, edits }`. `edits` lists `{ before, after }` texts of the part comments that a write changes.
@@ -469,8 +475,8 @@ export const checkTicket = (ticket, board = [], { primitives = primitiveList() }
   for (const text of laterEventCriteria(ticket.body ?? "")) {
     problems.push(`The acceptance criterion "${text}" counts later events, so no build can finish it. Write a check that holds it at each event (a test, a stage budget or a CI gate) as the criterion, and keep the count in the \`Measure:\` line.`)
   }
-  if (FILED_BY_DRIVER.test(lf(ticket.body))) {
-    const locked = labels.filter((label) => LOCK_LABELS.includes(label))
+  {
+    const locked = driverLockedLabels(ticket)
     if (locked.length > 0) problems.push(`A ticket that the driver filed never carries ${locked.map((label) => `\`${label}\``).join(" or ")}. Only the owner adds that label.`)
   }
   return problems

@@ -299,11 +299,14 @@ const TICKET_TOOL = fileURLToPath(new URL("../update-ticket.mjs", import.meta.ur
 const BUG_STEP_HINT = "Name the code that holds the class, or write `none: <reason>`."
 const BEST_STEP_HINT = "Write `## Best approach` with one or more `Precedent:` lines (a real product, what it uses for this exact problem, an `https://` link to a primary source, or `Precedent: none: <the searches>`), one `Measure:` line (what, the target value, where on the real target, or `Measure: none: <reason>`) and one `Rejected:` line for each losing candidate. Write `## Every place` with a `Search:` line and each hit with its path, in scope or with a reason."
 
+const OTHER_STEP_HINT = "Change only the body lines that each refusal names, so that the check accepts the ticket. Read the code for each real path and invent none."
+
 /** The first step of an order for a ticket that the check refuses for a missing line. `problems` are the refusals that the driver read. */
 const classStepSection = (number, repoKey, problems) => {
   const bug = problems.some((problem) => problem.includes("`Class:") || problem.includes("`## Permanent fix`"))
   const best = problems.some((problem) => /`## (?:Best approach|Every place)`|`Precedent:`/.test(problem))
-  const hints = [bug ? BUG_STEP_HINT : null, best ? BEST_STEP_HINT : null].filter((hint) => hint !== null).join(" ")
+  const other = problems.some((problem) => /^(?:The `## Permanent fix` section names no path|The class ".*" repeats|The acceptance criterion )/.test(problem))
+  const hints = [bug ? BUG_STEP_HINT : null, best ? BEST_STEP_HINT : null, other ? OTHER_STEP_HINT : null].filter((hint) => hint !== null).join(" ")
   const missing = problems.map((problem) => `- ${problem}`).join("\n")
   return `The ticket check refuses this ticket for a missing line:\n${missing}\n\nBefore any code, read the ticket and the code, then write every missing line into the body with \`node ${repoKey === "ui" ? "tools/update-ticket.mjs" : TICKET_TOOL} body --ticket ${number} --body-file <file> --confirm-replace\`. ${hints}\n\n`
 }

@@ -240,6 +240,15 @@ export const cases = async () => {
   T("lib/order.mjs: a Best approach step carries no Bug class hint", !both.includes(BUG_HINT))
   const classAndMeasure = renderOrder({ kind: "build", ticket: TICKET, place: PLACE, classStep: [CLASS, MEASURE] })
   T("lib/order.mjs: a step for a Bug ticket that also misses a Measure line holds both hints and names the line", classAndMeasure.includes(BUG_HINT) && classAndMeasure.includes("one `Measure:` line (what, the target value") && classAndMeasure.includes(MEASURE))
+  const OTHER_HINT = "Change only the body lines that each refusal names, so that the check accepts the ticket. Read the code for each real path and invent none."
+  for (const refusal of [
+    "The `## Permanent fix` section names no path under `eslint-rules/`, no primitive file and no test file. Name the code that holds the class, or write `none: <reason>`.",
+    'The class "a-class" repeats #3. Name the code of that ticket in the `## Permanent fix` section: eslint-rules/earlier.mjs.',
+    'The acceptance criterion "Over the next 5 merges" counts later events, so no build can finish it.',
+  ]) {
+    const otherOrder = renderOrder({ kind: "build", ticket: TICKET, place: PLACE, classStep: [refusal] })
+    T(`lib/order.mjs: classStep holds the body-line hint for ${refusal.slice(0, 28)}`, otherOrder.includes(`- ${refusal}`) && otherOrder.includes(OTHER_HINT))
+  }
   T("lib/order.mjs: an order with no classStep holds no class step and no ticket write", !renderOrder({ kind: "build", ticket: TICKET, place: PLACE }).includes("update-ticket") && !renderOrder({ kind: "build", ticket: TICKET, place: PLACE, classStep: [] }).includes("update-ticket"))
   const elsewhere = renderOrder({ kind: "build", ticket: TICKET, place: { ...PLACE, repoKey: "api" }, classStep: [BEST] })
   T("lib/order.mjs: an order of a repository with no ticket tool names the tool of the driver by its full path", elsewhere.includes(`\`node ${join(REPO_ROOT, "tools", "update-ticket.mjs")} body --ticket 9 `))

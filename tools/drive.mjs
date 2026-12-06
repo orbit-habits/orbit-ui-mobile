@@ -59,9 +59,9 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   record name the row. The driver still merges a pull request that meets the bar.
   When git cannot prepare the worktree of an order, no launch counts toward a cap. The driver logs the error, tells the owner
   once and tries that branch again after 10 minutes. Other orders use the slot meanwhile.
-  Before a build or a find launch the driver checks the ticket. A refused ticket gets needs:owner with each reason, after
-  its open pull request and its worker end. A ticket with no Class line, no Permanent fix section (Bug), no Best approach
-  section or no Every place section still starts, and its order writes the missing lines first. A ticket whose check cannot read the board waits for the next tick.
+  Before a build or a find launch the driver checks the ticket. It removes any lock label from a ticket that it filed itself.
+  A ticket refused only for body lines still starts, and its order fixes those lines first. Only a broken part comment gets
+  needs:owner, after its open pull request and its worker end. A ticket whose check cannot read the board waits for the next tick.
   The driver also runs the release train: a train starts at most every 4 hours when a service has unreleased work, and it
   releases API, web, landing and mobile (Android, then iOS), staging first and then production. Each tick makes at most one
   dispatch or one check. --dry-run prints the steps. The train state is the file release-train.json in the state directory.
@@ -3817,15 +3817,23 @@ const remainingVerdict = (stop) => {
 }
 
 /**
- * What `checkTicket` says before a build or a find launch. Null for a sound ticket. `classStep`: the only reasons are a missing
- * `Class:` line, `## Permanent fix`, `## Best approach` or `## Every place` line or section, so the order writes the missing lines first. `wait`: the board could not be read. `owner`: every reason.
+ * What `checkTicket` says before a build or a find launch, after removing any lock label from a driver-filed ticket.
+ * Null for a sound ticket. `classStep`: every reason is a body line, so the order fixes it first. `wait`: the board could not be read. `owner`: a part comment is broken.
  */
 const ticketRefusal = async (env, ticket) => {
   let board
   try { board = await env.github.readBoardFor(ticket) } catch (error) { return { wait: `the ticket check could not read the board: ${oneLine(error.message)}` } }
-  const problems = githubApi.checkTicket(ticket, board)
+  // A lock label on a ticket that the driver filed is the driver's own fault, so the driver removes it and never asks the owner.
+  const locked = githubApi.driverLockedLabels(ticket)
+  if (locked.length > 0 && !env.dryRun) {
+    await env.github.editLabels("tickets", ticket.number, { remove: locked })
+    for (const label of locked) ticket.labels.splice(ticket.labels.indexOf(label), 1)
+    log(env, `ticket#${ticket.number}`, "labels-removed", locked.join(", "))
+  }
+  const problems = githubApi.checkTicket({ ...ticket, labels: ticket.labels.filter((label) => !locked.includes(label)) }, board)
   if (problems.length === 0) return null
-  if (problems.every((problem) => githubApi.FIRST_STEP_PROBLEMS.includes(problem))) return { classStep: problems }
+  // Only a broken part comment needs the owner's hands. Every other refusal is a line of the ticket body, so a worker writes it first.
+  if (!problems.some(githubApi.isPartProblem)) return { classStep: problems }
   return { owner: `The ticket check refuses this ticket:\n${problems.map((problem) => `- ${problem}`).join("\n")}` }
 }
 
