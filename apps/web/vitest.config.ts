@@ -4,6 +4,7 @@ import path from 'path'
 import { createStallDiagnostics } from './vitest/stall-diagnostics'
 import { findProjectTests } from './vitest/project-tests.mjs'
 import { TimedSequencer } from './vitest/timed-sequencer.mjs'
+import { delayPaletteDialog } from './__tests__/support/delay-palette-dialog.mjs'
 
 const { chromiumTests, crossAppTests } = findProjectTests(__dirname)
 
@@ -25,6 +26,8 @@ export default defineConfig({
     projects: [
       {
         extends: true,
+        // WHY: the delay puts the palette dialog import past the 1000 ms findBy budget, so a palette test without waitForLazyContent fails. https://github.com/thomasluizon/orbit-tickets/issues/2465
+        plugins: [delayPaletteDialog()],
         test: {
           name: 'jsdom',
           include: ['__tests__/**/*.test.{ts,tsx}'],
@@ -42,6 +45,7 @@ export default defineConfig({
       },
       {
         extends: true,
+        plugins: [delayPaletteDialog()],
         test: {
           name: 'chromium',
           setupFiles: ['./__tests__/setup.ts', './__tests__/support/reduced-motion-setup.ts'],
