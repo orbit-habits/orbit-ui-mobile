@@ -128,11 +128,11 @@ The driver starts this run for one finding: an outside defect that a review name
 
 1. Ask nothing. Decide each open choice with your recommendation.
 2. Run `/g-best-implementation` as "Before the split: find the best way" says. For its research, use the `Task` tool with the `researcher` agent only: one question per call, at most 3 calls in the run, and no other agent type. This run has no gate: after the presentation of its section 9, go on to file the tickets, and ask nothing.
-3. Search the board first. When an open ticket has the same `Finding:` line, create nothing and end.
+3. Search the board first. When an open ticket has the same `Finding:` line, create nothing and end. When an open ticket covers the finding under another key (or with no `Finding:` line), add the line `Finding: <key>` to its body, below its other `Finding:` lines (or at the top). Write the body with `node tools/update-ticket.mjs body --ticket <N> --body-file <file> --confirm-replace`. Write no comment in place of the body edit. Create nothing and end.
 4. Create each ticket with `node tools/create-ticket.mjs`. Put the line `Filed by: driver` and the line `Finding: <key>` in the body, each on its own line. The key is the text after `Finding:` in the input.
 5. Use the title and the labels of the input, unless your research shows that others are correct. Keep each link and each id of the finding in the body.
 6. Never add `design-system`, `gate` or `flag:approved`. When a step needs the owner's yes (a feature flag, a feature removal or a locked path), add `needs:owner` to the ticket. Write one comment that starts with `<!-- orbit-drive:needs-owner -->` and names that step.
-7. End with one line: the number of each ticket that you created.
+7. End with one line: the number of each ticket that you created, or the number of the ticket whose body took the line.
 
 ## --auto --parked
 
