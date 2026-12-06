@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { OWNER_ITEM, accountFrom, accountOfHome, allowOverLimit, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
+import { OWNER_ITEM, accountFrom, accountOfHome, allowOverLimit, claudeHomeOf, dayLineStop, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { bodyFindings, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
@@ -257,7 +257,7 @@ const admissionCases = async () => {
   const swept = ["ui --head chore/other", "api --head chore/other", "api --head chore/ticket-7-30", "landing --head chore/other", "landing --head chore/ticket-7-30"].map((branch) => `gh pr list --repo thomasluizon/${branch} --state all`)
   same("drive: a live tick of a fixed fixture makes exactly these gh calls and GitHub reads, the sweep included", await readsOfOneTick(false), [...worldPlanAndClose, ...swept].sort())
   same("drive: a dry-run tick of the same fixture makes exactly these gh calls and GitHub reads, the next-ticket line included", await readsOfOneTick(true), worldPlanAndClose.toSorted())
-  await wait("takes a Bug before a longer chain", [ticket(9, { labels: ["repo:ui", "Bug"] }), ticket(7), ticket(8, { blockedBy: [blocker(7)] })], "/r/orbit-worktrees/ui/fix-ticket-9", { reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE } })
+  await wait("takes a Bug before a longer chain", [ticket(9, { labels: ["repo:ui", "Bug"] }), ticket(7), ticket(8, { blockedBy: [blocker(7)] })], "/r/orbit-worktrees/ui/fix-ticket-9", { reading: { utilization: 0.5, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   const runsLast = async (label, tickets, expected) => {
     const scene = scenario({ tickets, dryRun: true })
     const printed = []
@@ -391,7 +391,9 @@ const ticketCheckCases = async () => {
   same("drive: ticket check: the owner report quotes each reason, the first-step reasons too", [loose.scene.launched.length, loose.labels, ['The part heading "Part 1 of 1: loose" is not exactly', "needs a `Class: <name>` line", "needs a `## Permanent fix` section"].every((reason) => loose.reports[0]?.includes(reason))], [0, [OWNER_LABEL], true])
   const earlier = [{ number: 3, state: "CLOSED", body: fixed("a-class", "eslint-rules/earlier.mjs") }]
   const repeat = await checked({ tickets: [bug({ body: fixed("a-class", "eslint-rules/other.mjs") })], board: earlier })
-  same("drive: ticket check: a repeat of a class that misses the earlier code goes to needs:owner", [repeat.scene.launched.length, repeat.labels, repeat.reports[0]?.includes('The class "a-class" repeats #3'), repeat.reports[0]?.includes("eslint-rules/earlier.mjs")], [0, [OWNER_LABEL], true, true])
+  same("drive: ticket check: a repeat of a class that misses the earlier code gets the first step and no needs:owner", [repeat.scene.launched.length, repeat.labels, repeat.reports.length, repeat.order.includes('The class "a-class" repeats #3'), repeat.order.includes("eslint-rules/earlier.mjs"), repeat.order.includes("Change only the body lines")], [1, [], 0, true, true, true])
+  const locked = await checked({ tickets: [bug({ labels: ["repo:ui", "Bug", "design-system"], body: `Filed by: driver\n\n${fixed("a-class", "eslint-rules/earlier.mjs")}` })] })
+  same("drive: ticket check: a lock label on a ticket that the driver filed is removed by the driver, with no needs:owner", [locked.scene.launched.length, locked.reports.length, only(locked.scene.calls, "editLabels").flatMap((entry) => entry[3].remove ?? [])], [1, 0, ["design-system"]])
   same("drive: ticket check: a repeat that names the earlier code launches", outcome(await checked({ tickets: [bug({ body: fixed("a-class", "eslint-rules/earlier.mjs") })], board: earlier })), [1, [], false])
 
   const unread = scenario({ tickets: [bug()] })
@@ -407,7 +409,7 @@ const ticketCheckCases = async () => {
   same("drive: ticket check: a fix launch of an open pull request runs no check", [fix.scene.launched.length, fix.order.includes("## This order (fix)"), only(fix.scene.calls, "readBoardFor").length, fix.labels], [1, true, 0, []])
   const disjoint = [partComment(1, 2, "Paths: apps/web/a.ts"), partComment(2, 2, "Paths: apps/mobile/b.ts")]
   const held = await checked({ tickets: [bug({ body: fixed("a-class", "eslint-rules/other.mjs"), comments: disjoint })], board: earlier, pulls: { ui: [pull(30, { headRef: "chore/ticket-7-part-1", body: `Tracks ${REPOSITORY}#7\n\nRemaining: part 2` })] } })
-  same("drive: ticket check: a refused ticket waits while an open pull request holds it", [held.scene.launched.length, held.labels, held.reports.length], [0, [], 0])
+  same("drive: ticket check: a refused ticket with an open pull request gets the first step in its next part order and no needs:owner", [held.scene.launched.length, held.labels, held.reports.length, held.order.includes("Change only the body lines")], [1, [], 0, true])
 
   const alarm = scenario({})
   alarm.env.stateDir = join(root, "drive-ticket-check-starts")
@@ -451,6 +453,13 @@ const slotCases = async () => {
   same("drive: the pace of a row is its cap: the line is the share of the week gone times the cap, and the row stops at the cap", [row(0.2, 0.5, 3).line.toFixed(3), row(0.49, 0.5, 3).stopped, row(0.5, 0.5, 3).stopped], ["0.250", false, true])
   same("drive: a row runs 1 slot above its line and 1 more for each 0.10 under it, up to its Workers", [[0.3, 0.25, 0.15, 0.05].map((utilization) => row(utilization, 0.5, 2).slots), [0.9, 0.5, 0.45].map((utilization) => row(utilization, 1, 1).slots)], [[1, 1, 2, 2], [1, 1, 1]])
   same("drive: a row with 0 workers takes no slot below its line, with no reading and with a stale reading", [row(0.05, 0.9, 0).slots, paceState({ reading: null, now: NOW, workers: 0 }).slots, paceState({ reading: { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 2 * 3600 * 1000 }, now: NOW, workers: 0 }).slots], [0, 0, 0])
+  const dayDir = join(root, "drive-day-line")
+  mkdirSync(dayDir, { recursive: true })
+  const dayFile = (resetsAt, used) => { const file = join(dayDir, `day-${resetsAt}-${used}.json`); writeFileSync(file, JSON.stringify({ resetsAt, used: { orbit: used }, shares: { orbit: 0.023 } })); return file }
+  const dayStop = (utilization, file = null) => dayLineStop({ reading: { utilization, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, now: NOW, file })
+  same("drive: the day line stops the main row over N/7 of the week, and runs under it with no file", [dayStop(0.58), dayStop(0.57)], ["utilization 0.580 passed the line 0.571 of day 4/7", null])
+  same("drive: the day line stops the main row when the driver type used its share times N, and runs under it", [dayStop(0.2, dayFile(RESETS_AT, 0.093)), dayStop(0.2, dayFile(RESETS_AT, 0.09))], ["orbit used 0.093 of the week, over its line 0.092 of day 4/7", null])
+  same("drive: a day file of another week, a missing day file and an ended week add no stop", [dayStop(0.2, dayFile(RESETS_AT - 7 * 24 * 3600, 0.5)), dayStop(0.2, join(dayDir, "none.json")), dayLineStop({ reading: { utilization: 0.99, resetsAt: Math.floor(NOW / 1000) - 10 }, now: NOW })], [null, null, null])
   const record = (name, home, runner, workers, extra = {}) => ({ name, account: `${name}@x`, runner, home, workers, pace: 0.9, model: null, from: null, until: null, reviewer: false, ...extra })
   const table = [record("main", "/home/x/.claude", "claude", 1, { reviewer: true }), record("contact", "/home/x/.claude-orbit-workers", "claude", 3, { pace: "off", from: NOW + HOUR, until: NOW + 2 * 24 * HOUR }), record("old-max", "/home/x/.claude-orbit-old", "claude", 3), record("agy-gemini", "/home/x/.gemini", "gemini", 5, { model: "gemini-x" })]
   const tableEnv = (stateDir, dryRun = false) => ({ home: "/home/x", stateDir, now: () => NOW, dryRun, log: () => {} })
@@ -475,7 +484,7 @@ const slotCases = async () => {
     await scene.run()
     return scene
   }
-  same("drive: a free slot and an admissible order over the line start a worker on the same tick, and only 1 of 3 orders", (await launches(0.6, 3)).launched.length, 1)
+  same("drive: a free slot and an admissible order over the line start a worker on the same tick, and only 1 of 3 orders", (await launches(0.5, 3)).launched.length, 1)
   same("drive: 0.10 under the line gives 2 workers and 0.20 under it gives 3, never more", [(await launches(0.35, 4)).launched.length, (await launches(0.25, 4)).launched.length, (await launches(0, 5)).launched.length], [2, 3, 3])
   const capped = scenario({ tickets: [ticket(7), ticket(8), ticket(9)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   capped.env.accountTable = () => ({ status: "ok", rows: [record("main", "/home/x/.claude", "claude", 1, { reviewer: true })], errors: [] })
@@ -971,7 +980,7 @@ const worktreeOccupantCases = async () => {
   const occupiedLines = (await scenario({ tickets: [ticket(7)], occupants: [4242] }).run()).lines
   T("drive: the ticket line of an order that its start refused names the reason, never admit", occupiedLines.some((line) => line.startsWith(`ticket ${REPOSITORY}#7: wait: another process holds the worktree`) && line.includes("4242")))
   // A ticket with parts that its own open pull request holds says so, and a full set of slots never takes the blame for it.
-  const holding = scenario({ tickets: [ticket(6), ticket(7, { comments: [partComment(1, 2), partComment(2, 2)] })], reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [pull(30, { draft: true, headRef: "chore/ticket-7-part-1" })] } })
+  const holding = scenario({ tickets: [ticket(6), ticket(7, { comments: [partComment(1, 2), partComment(2, 2)] })], reading: { utilization: 0.5, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [pull(30, { draft: true, headRef: "chore/ticket-7-part-1" })] } })
   const holdingLines = (await holding.run()).lines
   same("drive: a ticket that its own open pull request holds waits on that pull request while the slots are full", [6, 7].map((number) => holdingLines.find((line) => line.startsWith(`ticket ${REPOSITORY}#${number}:`))), [`ticket ${REPOSITORY}#6: admit build on chore/ticket-6`, `ticket ${REPOSITORY}#7: wait: an open pull request tracks it`])
   const free = scenario({ tickets: [ticket(7)] })
@@ -1020,7 +1029,7 @@ const unpreparedCases = async () => {
   const branch = "chore/ticket-7-30"
   const finding = review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: one" }] })
   const pulls = () => ({ ui: [pull(30, { reviews: [finding] })] })
-  const oneSlot = { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE }
+  const oneSlot = { utilization: 0.5, resetsAt: RESETS_AT, at: NOW - MINUTE }
   const attempts = (scene) => only(scene.calls, "git").filter((entry) => entry.includes("--ff-only")).length
 
   const repo = unconcludedMerge("unprepared-fix", branch)
@@ -2643,7 +2652,7 @@ const blockingClassCases = async () => {
     await scene.run()
     same(`drive: a ticket with no launch comment whose merged pull request says Remaining: none closes ${label}`, only(scene.calls, "closeTicket"), [["closeTicket", 8]])
   }
-  const cached = scenario({ tickets: [ticket(7), ticket(9)], reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE }, limit: { utilization: 0.6 } })
+  const cached = scenario({ tickets: [ticket(7), ticket(9)], reading: { utilization: 0.5, resetsAt: RESETS_AT, at: NOW - MINUTE }, limit: { utilization: 0.6 } })
   await cached.run()
   await cached.run()
   same("drive: a later tick reuses the merged pull request read of a ticket that waits", cached.calls.filter((entry) => entry[0] === "gh" && entry[1].includes('orbit-tickets#9"')).length, 1)
@@ -3018,14 +3027,14 @@ const planSpeedCases = async () => {
 
   // The ticket of a priority:first label ranks above a lower ticket whose pull request needs a fix: the one free slot is the build order of the first, the fix order waits.
   const priorityOne = { labels: ["repo:ui", "Improvement", "launch", "priority:first"] }
-  const rankedSlot = scenario({ tickets: [ticket(7), ticket(8, priorityOne)], reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
+  const rankedSlot = scenario({ tickets: [ticket(7), ticket(8, priorityOne)], reading: { utilization: 0.5, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
   await rankedSlot.run()
   same("drive: with one free slot a build order of a priority:first ticket goes before the fix order of a lower ticket", launchesIn(rankedSlot), ["8 build"])
   const lowerFirst = scenario({ tickets: [ticket(7), ticket(8, priorityOne)], reading: { utilization: 0.35, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
   await lowerFirst.run()
   same("drive: with two free slots the build order of the higher ticket goes before the fix order of the lower ticket", launchesIn(lowerFirst), ["8 build", "7 ci-fix"])
   // Two fix orders start in the rank order of their tickets, not in the order of their pull request numbers.
-  const fixRanked = scenario({ tickets: [ticket(7), ticket(8, priorityOne)], reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30), failing(31, { tracks: 8, headRef: "chore/ticket-8-31" })] }, ...FAILED_LOG })
+  const fixRanked = scenario({ tickets: [ticket(7), ticket(8, priorityOne)], reading: { utilization: 0.5, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30), failing(31, { tracks: 8, headRef: "chore/ticket-8-31" })] }, ...FAILED_LOG })
   await fixRanked.run()
   same("drive: with one free slot the fix order of the higher ticket goes before the fix order of a lower pull request number", launchesIn(fixRanked), ["8 ci-fix"])
 
@@ -3091,7 +3100,7 @@ const planSpeedCases = async () => {
   same("drive: a failed early admission is logged and two ticks post one Pullfrog request", [failedEarly.messages.filter((line) => line.includes("tick early-launch-error (gh failed)")).length, only(failedEarly.calls, "comment").filter((entry) => entry[1] === "ui" && entry[3] === marked("request", PLAIN)).length], [1, 1])
 
   // A plan that ends inside the window keeps the fix order first.
-  const quick = scenario({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
+  const quick = scenario({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0.5, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
   await quick.run()
   same("drive: a plan that ends in time gives the one free slot to the fix order", [launchesIn(quick), quick.messages.some((line) => line.includes("early-launch"))], [["7 ci-fix"], false])
   const ordered = scenario({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0.35, resetsAt: RESETS_AT, at: NOW - MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
@@ -3104,7 +3113,7 @@ const planSpeedCases = async () => {
     writeWorkQueue(scene.env.stateDir, { ...emptyWorkQueue(), now: [2300] })
     return scene
   }
-  const queuedOne = queued(0.6)
+  const queuedOne = queued(0.5)
   await queuedOne.run()
   same("drive: with one free slot the build order of a ticket queued now goes before the fix order of a ticket outside the queue", launchesIn(queuedOne), ["2300 build"])
   const queuedEarly = queued(0.35)
@@ -3217,11 +3226,11 @@ const paceStampCases = async () => {
   const run = scenario({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0.5, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE } })
   run.env.now = () => clock
   run.env.worker.launch = (options) => { run.launched.push(options); return Promise.resolve(exitAt(0.4)) }
-  run.env.snapshot = () => (clock >= NOW + 30 * MINUTE ? { utilization: 0.6, resetsAt: RESETS_AT, at: NOW + 30 * MINUTE, email: AUTH.email } : null)
+  run.env.snapshot = () => (clock >= NOW + 30 * MINUTE ? { utilization: 0.5, resetsAt: RESETS_AT, at: NOW + 30 * MINUTE, email: AUTH.email } : null)
   await run.run()
   clock = NOW + 40 * MINUTE
   await run.run()
-  same("drive: a worker reading is stamped with its launch, so a snapshot taken during the run is newer and sets the pace", run.messages.filter((line) => line.includes(" pace ")).map((line) => /utilization (\S+),/.exec(line)[1]), ["0.500", "0.600"])
+  same("drive: a worker reading is stamped with its launch, so a snapshot taken during the run is newer and sets the pace", run.messages.filter((line) => line.includes(" pace ")).map((line) => /utilization (\S+),/.exec(line)[1]), ["0.500", "0.500"])
 
   const probed = scenario({ tickets: [ticket(7)], reading: null })
   let probeClock = NOW

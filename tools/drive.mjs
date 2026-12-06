@@ -137,6 +137,9 @@ const BACKOFF_MS = 10 * 60 * 1000
 const HOUR_MS = 60 * 60 * 1000
 const QUESTIONS_EVERY_MS = 2 * HOUR_MS
 const WEEK_MS = 7 * 24 * HOUR_MS
+const DAY_MS = 24 * HOUR_MS
+/** The type of the driver's workers in the day file of the token meter. */
+const DAY_LINE_TYPE = "orbit"
 const HARNESS_REVIEW_EVERY_MS = 24 * HOUR_MS
 const WEEKLY_CAP = 0.9
 const SLOT_STEP = 0.1
@@ -388,6 +391,25 @@ export const paceState = ({ reading, now, allowance = null, workersRun = false, 
   const over = reading.utilization >= cap - SLOT_EPSILON
   const allowed = allowance !== null && Math.abs(allowance.resetsAt - reading.resetsAt) < RESET_TOLERANCE_SECONDS
   return { state: !over ? "below" : allowed ? "allowed" : "stopped", utilization: reading.utilization, resetsAt: reading.resetsAt, line, slots: stale ? Math.min(1, workers) : headroom, stopped: over && !allowed }
+}
+
+/**
+ * The day stop of the main account. The week splits into 7 days that turn at the hour of the reset, and day N may use N/7 of the
+ * week. The day file of the token meter adds the share of the driver's own type: when the file names this week and that type used
+ * its share times N, the driver stops too. A missing file or a file of another week adds no stop. Returns the reason, or null.
+ */
+export const dayLineStop = ({ reading, now, file = null, type = DAY_LINE_TYPE }) => {
+  if (!reading || !Number.isFinite(reading.resetsAt) || reading.resetsAt * 1000 <= now) return null
+  const start = reading.resetsAt * 1000 - WEEK_MS
+  const day = Math.min(7, Math.max(1, 1 + Math.floor((now - start) / DAY_MS)))
+  if (reading.utilization >= day / 7) return `utilization ${reading.utilization.toFixed(3)} passed the line ${(day / 7).toFixed(3)} of day ${day}/7`
+  let saved = null
+  try { saved = file === null ? null : JSON.parse(readFileSync(file, "utf8")) } catch { /* no file adds no stop */ }
+  if (saved?.resetsAt !== reading.resetsAt) return null
+  const used = saved.used?.[type] ?? 0
+  const share = saved.shares?.[type]
+  if (!Number.isFinite(share) || used < day * share) return null
+  return `${type} used ${used.toFixed(3)} of the week, over its line ${(day * share).toFixed(3)} of day ${day}/7`
 }
 
 const newestReading = (...readings) => readings.filter(Boolean).sort((left, right) => right.at - left.at)[0] ?? null
@@ -3823,9 +3845,17 @@ const remainingVerdict = (stop) => {
 const ticketRefusal = async (env, ticket) => {
   let board
   try { board = await env.github.readBoardFor(ticket) } catch (error) { return { wait: `the ticket check could not read the board: ${oneLine(error.message)}` } }
-  const problems = githubApi.checkTicket(ticket, board)
+  // A lock label on a ticket that the driver filed is the driver's own fault, so the driver removes it and never asks the owner.
+  const locked = githubApi.driverLockedLabels(ticket)
+  if (locked.length > 0 && !env.dryRun) {
+    await env.github.editLabels("tickets", ticket.number, { remove: locked })
+    for (const label of locked) ticket.labels.splice(ticket.labels.indexOf(label), 1)
+    log(env, `ticket#${ticket.number}`, "labels-removed", locked.join(", "))
+  }
+  const problems = githubApi.checkTicket({ ...ticket, labels: ticket.labels.filter((label) => !locked.includes(label)) }, board)
   if (problems.length === 0) return null
-  if (problems.every((problem) => githubApi.FIRST_STEP_PROBLEMS.includes(problem))) return { classStep: problems }
+  // Only a broken part comment needs the owner's hands. Every other refusal is a line of the ticket body, so a worker writes it first.
+  if (!problems.some(githubApi.isPartProblem)) return { classStep: problems }
   return { owner: `The ticket check refuses this ticket:\n${problems.map((problem) => `- ${problem}`).join("\n")}` }
 }
 
@@ -4093,8 +4123,11 @@ const decidePace = (env, mem, running, allowances, { name, table = name, pace: c
   const pace = cap === "off"
     ? { state: "unpaced", utilization: reading?.utilization ?? null, resetsAt: reading?.resetsAt ?? null, line: null, slots: workers, stopped: false }
     : paceState({ reading, now: env.now(), allowance: allowances[name], workersRun: busy > 0, cap, workers, from: row?.from ?? null, until: row?.until ?? null })
-  const stopped = pace.stopped || state.stoppedUntil !== null
-  return { ...pace, name, table, runner, key: state.account?.key ?? null, weekly: pace.stopped, limitedUntil: state.stoppedUntil, stopped, running: busy, free: stopped ? 0 : Math.max(0, pace.slots - busy) }
+  // The main account also carries the owner's own sessions, so its row stops at the day line of the week and of the driver's type.
+  // A weekly stop already holds every worker, and an allowance of the owner lifts the day line with the weekly stop.
+  const dayStop = name === MAIN && cap !== "off" && pace.state === "below" ? dayLineStop({ reading, now: env.now(), file: join(env.home, ".claude", "state", "day-line.json") }) : null
+  const stopped = pace.stopped || state.stoppedUntil !== null || dayStop !== null
+  return { ...pace, name, table, runner, key: state.account?.key ?? null, weekly: pace.stopped, limitedUntil: state.stoppedUntil, dayStop, stopped, running: busy, free: stopped ? 0 : Math.max(0, pace.slots - busy) }
 }
 
 /** One log line with every row, by the Name cell of the row and its key: utilization, line, slots, running and free workers, stop state, and the seconds of the tick. */
@@ -4102,7 +4135,7 @@ const logPace = (env, paces, startedAt) => {
   const figure = (value) => (value === null ? "unknown" : value.toFixed(3))
   const describeAccount = (pace) => (pace.state === "absent"
     ? `${pace.table ?? pace.name} none`
-    : `${pace.table ?? pace.name}${pace.runner === "claude" || pace.runner === undefined ? "" : ` ${pace.runner}`} ${pace.key ?? "unknown"}: utilization ${figure(pace.utilization)}, line ${pace.state === "unpaced" ? "off" : figure(pace.line)}, slots ${pace.slots}, running ${pace.running}, free ${pace.free}, stop ${pace.stopped ? "yes" : "no"}${pace.limitedUntil === null ? "" : ` (usage limit until ${new Date(pace.limitedUntil).toISOString()})`}`)
+    : `${pace.table ?? pace.name}${pace.runner === "claude" || pace.runner === undefined ? "" : ` ${pace.runner}`} ${pace.key ?? "unknown"}: utilization ${figure(pace.utilization)}, line ${pace.state === "unpaced" ? "off" : figure(pace.line)}, slots ${pace.slots}, running ${pace.running}, free ${pace.free}, stop ${pace.stopped ? "yes" : "no"}${pace.limitedUntil === null ? "" : ` (usage limit until ${new Date(pace.limitedUntil).toISOString()})`}${pace.dayStop ? ` (day line: ${pace.dayStop})` : ""}`)
   const names = [MAIN, ...Object.keys(paces).filter((name) => name !== MAIN)].filter((name) => paces[name])
   log(env, "pace", paces.main.state, `${names.map((name) => describeAccount(paces[name] ?? { name, state: "absent" })).join("; ")}; tick ${Math.round((env.clock() - startedAt) / 1000)}s`)
 }
