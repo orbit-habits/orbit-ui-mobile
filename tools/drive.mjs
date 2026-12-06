@@ -3817,9 +3817,17 @@ const remainingVerdict = (stop) => {
 const ticketRefusal = async (env, ticket) => {
   let board
   try { board = await env.github.readBoardFor(ticket) } catch (error) { return { wait: `the ticket check could not read the board: ${oneLine(error.message)}` } }
-  const problems = githubApi.checkTicket(ticket, board)
+  // A lock label on a ticket that the driver filed is the driver's own fault, so the driver removes it and never asks the owner.
+  const locked = githubApi.driverLockedLabels(ticket)
+  if (locked.length > 0 && !env.dryRun) {
+    await env.github.editLabels("tickets", ticket.number, { remove: locked })
+    for (const label of locked) ticket.labels.splice(ticket.labels.indexOf(label), 1)
+    log(env, `ticket#${ticket.number}`, "labels-removed", locked.join(", "))
+  }
+  const problems = githubApi.checkTicket({ ...ticket, labels: ticket.labels.filter((label) => !locked.includes(label)) }, board)
   if (problems.length === 0) return null
-  if (problems.every((problem) => githubApi.FIRST_STEP_PROBLEMS.includes(problem))) return { classStep: problems }
+  // Only a broken part comment needs the owner's hands. Every other refusal is a line of the ticket body, so a worker writes it first.
+  if (!problems.some(githubApi.isPartProblem)) return { classStep: problems }
   return { owner: `The ticket check refuses this ticket:\n${problems.map((problem) => `- ${problem}`).join("\n")}` }
 }
 
