@@ -67,6 +67,10 @@ it('type-checks the config and its harness without the Docker-excluded tests', a
       await cp(path.join(webRoot, entry), path.join(directory, entry), { recursive: true })
     }
   }
+  await cp(path.join(webRoot, '__tests__/support'), path.join(directory, '__tests__/support'), {
+    recursive: true,
+    filter: (source) => !path.extname(source) || /\.(mjs|d\.mts)$/.test(source),
+  })
   const result = await execute(process.execPath, [
     path.join(repositoryRoot, 'node_modules/typescript/bin/tsc'),
     '--ignoreConfig', '--noEmit', '--skipLibCheck', '--module', 'esnext',
