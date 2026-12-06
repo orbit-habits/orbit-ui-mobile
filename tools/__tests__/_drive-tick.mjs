@@ -841,13 +841,17 @@ const usageLimitCases = async () => {
   await reviewerLimitCases()
 }
 
-/** The end of a real failed reviewer log whose every credential hit a usage limit. */
+/**
+ * The last 80 lines of the real `--log-failed` output of run 47406635182: the limit line, then the runner's post-job cleanup.
+ * A hyphen replaces the two em dashes of the real log, for the dash check.
+ */
 const REVIEWER_LIMIT_LOG = readFileSync(new URL("../__fixtures__/pullfrog-limit-log.txt", import.meta.url), "utf8")
 const REVIEWER_RESET = "2026-12-09T10:00:00.000Z"
 
 const reviewerLimitCases = async () => {
   same("drive: the real reviewer limit log reads as a limit with its ISO reset", pullfrogLimitIn(REVIEWER_LIMIT_LOG)?.reset, REVIEWER_RESET)
   same("drive: the claude CLI matcher reads no limit in the reviewer limit log", usageLimitIn(REVIEWER_LIMIT_LOG), null)
+  same("drive: the last 40 lines of the real reviewer log are post-job cleanup with no limit line", pullfrogLimitIn(REVIEWER_LIMIT_LOG.split("\n").slice(-40).join("\n")), null)
   same("drive: a worker line with the reviewer limit text is no usage-limit result", isUsageLimitMessage(`» the run hit a usage limit that resets at ${REVIEWER_RESET}`), false)
   const NO_LIMIT_LOG = "pullfrog\tRun agent\t2026-11-19T11:20:00.0000000Z ##[error]action failed: the agent exited 1"
   const failedRun = (id, ago) => ({ databaseId: id, displayTitle: "Respond to mention on #7 [x]", status: "completed", conclusion: "failure", createdAt: iso(-ago * MINUTE), updatedAt: iso(-(ago - 2) * MINUTE) })

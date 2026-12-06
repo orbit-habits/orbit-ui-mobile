@@ -1,40 +1,80 @@
-pullfrog	Run agent	2026-12-04T19:18:56.8319687Z }
-pullfrog	Run agent	2026-12-04T19:18:58.0073585Z » acquired git token (contents:write, workflows:write)
-pullfrog	Run agent	2026-12-04T19:18:58.7953156Z » acquired scoped MCP token (contents:write, pull_requests:write, issues:write, checks:write, actions:write)
-pullfrog	Run agent	2026-12-04T19:18:58.7955945Z » acquired gh token mirroring admin (checks:read, contents:read, issues:write, pull_requests:write)
-pullfrog	Run agent	2026-12-04T19:18:59.0155215Z » acquired shell token (actions:read, checks:read, contents:read, issues:read, pull_requests:read)
-pullfrog	Run agent	2026-12-04T19:18:59.3074150Z » acquired cross-repo read token (contents:read, 2 repos)
-pullfrog	Run agent	2026-12-04T19:18:59.5923937Z » "anthropic/claude-opus-5-5" is not a curated alias - passing through as a raw model specifier
-pullfrog	Run agent	2026-12-04T19:18:59.9498829Z » CLAUDE_CODE_OAUTH_TOKEN from the workflow is exhausted; trying the next credential
-pullfrog	Run agent	2026-12-04T19:19:00.4491255Z » CLAUDE_CODE_OAUTH_TOKEN from account scope is exhausted; trying the next credential
-pullfrog	Run agent	2026-12-04T19:19:00.4523466Z ##[error]**No configured credential can serve this run.** Every credential for `anthropic/claude-opus-5-5` was turned down:
-pullfrog	Run agent	
-pullfrog	Run agent	- Your Claude subscription has hit its usage limit, which resets at **2026-12-09 10:00 UTC**. Re-trigger after it resets, or add an API key for this provider, which Pullfrog falls back to automatically.
-pullfrog	Run agent	- Your Claude subscription has hit its usage limit, which resets at **2026-12-10 07:00 UTC**. Re-trigger after it resets, or add an API key for this provider, which Pullfrog falls back to automatically.
-pullfrog	Run agent	
-pullfrog	Run agent	<details><summary>The providers' responses</summary>
-pullfrog	Run agent	
-pullfrog	Run agent	```
-pullfrog	Run agent	CLAUDE_CODE_OAUTH_TOKEN: 429: This request would exceed your account's rate limit. Please try again later.
-pullfrog	Run agent	CLAUDE_CODE_OAUTH_TOKEN: 429: This request would exceed your account's rate limit. Please try again later.
-pullfrog	Run agent	```
-pullfrog	Run agent	
-pullfrog	Run agent	</details>
-pullfrog	Run agent	
-pullfrog	Run agent	[Pick another model →](https://pullfrog.com/console/thomasluizon/orbit-ui-mobile)
-pullfrog	Run agent	2026-12-04T19:19:01.2768619Z » the run hit a usage limit that resets at 2026-12-09T10:00:00.000Z
-pullfrog	Run agent	2026-12-04T19:19:01.9617334Z ##[error]action failed: **No configured credential can serve this run.** Every credential for `anthropic/claude-opus-5-5` was turned down:
-pullfrog	Run agent	
-pullfrog	Run agent	- Your Claude subscription has hit its usage limit, which resets at **2026-12-09 10:00 UTC**. Re-trigger after it resets, or add an API key for this provider, which Pullfrog falls back to automatically.
-pullfrog	Run agent	- Your Claude subscription has hit its usage limit, which resets at **2026-12-10 07:00 UTC**. Re-trigger after it resets, or add an API key for this provider, which Pullfrog falls back to automatically.
-pullfrog	Run agent	
-pullfrog	Run agent	<details><summary>The providers' responses</summary>
-pullfrog	Run agent	
-pullfrog	Run agent	```
-pullfrog	Run agent	CLAUDE_CODE_OAUTH_TOKEN: 429: This request would exceed your account's rate limit. Please try again later.
-pullfrog	Run agent	CLAUDE_CODE_OAUTH_TOKEN: 429: This request would exceed your account's rate limit. Please try again later.
-pullfrog	Run agent	```
-pullfrog	Run agent	
-pullfrog	Run agent	</details>
-pullfrog	Run agent	
-pullfrog	Run agent	[Pick another model →](https://pullfrog.com/console/thomasluizon/orbit-ui-mobile)
+pullfrog	UNKNOWN STEP	2026-12-04T19:18:56.8318429Z       code: 'ECONNRESET',
+pullfrog	UNKNOWN STEP	2026-12-04T19:18:56.8318679Z       syscall: 'read'
+pullfrog	UNKNOWN STEP	2026-12-04T19:18:56.8318925Z     }
+pullfrog	UNKNOWN STEP	2026-12-04T19:18:56.8319111Z   },
+pullfrog	UNKNOWN STEP	2026-12-04T19:18:56.8319484Z   attempt: 1
+pullfrog	UNKNOWN STEP	2026-12-04T19:18:56.8319691Z }
+pullfrog	UNKNOWN STEP	2026-12-04T19:18:58.0073612Z » acquired git token (contents:write, workflows:write)
+pullfrog	UNKNOWN STEP	2026-12-04T19:18:58.7953213Z » acquired scoped MCP token (contents:write, pull_requests:write, issues:write, checks:write, actions:write)
+pullfrog	UNKNOWN STEP	2026-12-04T19:18:58.7955952Z » acquired gh token mirroring admin (checks:read, contents:read, issues:write, pull_requests:write)
+pullfrog	UNKNOWN STEP	2026-12-04T19:18:59.0155257Z » acquired shell token (actions:read, checks:read, contents:read, issues:read, pull_requests:read)
+pullfrog	UNKNOWN STEP	2026-12-04T19:18:59.3074178Z » acquired cross-repo read token (contents:read, 2 repos)
+pullfrog	UNKNOWN STEP	2026-12-04T19:18:59.5924034Z » "anthropic/claude-opus-5-5" is not a curated alias - passing through as a raw model specifier
+pullfrog	UNKNOWN STEP	2026-12-04T19:18:59.9498882Z » CLAUDE_CODE_OAUTH_TOKEN from the workflow is exhausted; trying the next credential
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:00.4491315Z » CLAUDE_CODE_OAUTH_TOKEN from account scope is exhausted; trying the next credential
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:00.4523840Z ##[error]**No configured credential can serve this run.** Every credential for `anthropic/claude-opus-5-5` was turned down:
+pullfrog	UNKNOWN STEP	
+pullfrog	UNKNOWN STEP	- Your Claude subscription has hit its usage limit, which resets at **2026-12-09 10:00 UTC**. Re-trigger after it resets, or add an API key for this provider, which Pullfrog falls back to automatically.
+pullfrog	UNKNOWN STEP	- Your Claude subscription has hit its usage limit, which resets at **2026-12-10 07:00 UTC**. Re-trigger after it resets, or add an API key for this provider, which Pullfrog falls back to automatically.
+pullfrog	UNKNOWN STEP	
+pullfrog	UNKNOWN STEP	<details><summary>The providers' responses</summary>
+pullfrog	UNKNOWN STEP	
+pullfrog	UNKNOWN STEP	```
+pullfrog	UNKNOWN STEP	CLAUDE_CODE_OAUTH_TOKEN: 429: This request would exceed your account's rate limit. Please try again later.
+pullfrog	UNKNOWN STEP	CLAUDE_CODE_OAUTH_TOKEN: 429: This request would exceed your account's rate limit. Please try again later.
+pullfrog	UNKNOWN STEP	```
+pullfrog	UNKNOWN STEP	
+pullfrog	UNKNOWN STEP	</details>
+pullfrog	UNKNOWN STEP	
+pullfrog	UNKNOWN STEP	[Pick another model →](https://pullfrog.com/console/thomasluizon/orbit-ui-mobile)
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:01.2768670Z » the run hit a usage limit that resets at 2026-12-09T10:00:00.000Z
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:01.9617445Z ##[error]action failed: **No configured credential can serve this run.** Every credential for `anthropic/claude-opus-5-5` was turned down:
+pullfrog	UNKNOWN STEP	
+pullfrog	UNKNOWN STEP	- Your Claude subscription has hit its usage limit, which resets at **2026-12-09 10:00 UTC**. Re-trigger after it resets, or add an API key for this provider, which Pullfrog falls back to automatically.
+pullfrog	UNKNOWN STEP	- Your Claude subscription has hit its usage limit, which resets at **2026-12-10 07:00 UTC**. Re-trigger after it resets, or add an API key for this provider, which Pullfrog falls back to automatically.
+pullfrog	UNKNOWN STEP	
+pullfrog	UNKNOWN STEP	<details><summary>The providers' responses</summary>
+pullfrog	UNKNOWN STEP	
+pullfrog	UNKNOWN STEP	```
+pullfrog	UNKNOWN STEP	CLAUDE_CODE_OAUTH_TOKEN: 429: This request would exceed your account's rate limit. Please try again later.
+pullfrog	UNKNOWN STEP	CLAUDE_CODE_OAUTH_TOKEN: 429: This request would exceed your account's rate limit. Please try again later.
+pullfrog	UNKNOWN STEP	```
+pullfrog	UNKNOWN STEP	
+pullfrog	UNKNOWN STEP	</details>
+pullfrog	UNKNOWN STEP	
+pullfrog	UNKNOWN STEP	[Pick another model →](https://pullfrog.com/console/thomasluizon/orbit-ui-mobile)
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.0094539Z Post job cleanup.
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.0678640Z oauth post-hook: no writeback state - skipping
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.0848787Z Post job cleanup.
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.1519786Z [command]/usr/bin/git version
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.1556409Z git version 2.56.1
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.1586246Z Temporarily overriding HOME='/home/runner/work/_temp/424b6e95-e754-4bae-b404-94ab0de69684' before making global git config changes
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.1587031Z Adding repository directory to the temporary git global config as a safe directory
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.1589711Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/orbit-ui-mobile/orbit-ui-mobile
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.1630145Z Removing SSH command configuration
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.1635085Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.1675211Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.1977898Z Removing HTTP extra header
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.1983235Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2031196Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2338310Z Removing includeIf entries pointing to credentials config files
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2344340Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2372368Z includeif.gitdir:/home/runner/work/orbit-ui-mobile/orbit-ui-mobile/.git.path
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2373187Z includeif.gitdir:/home/runner/work/orbit-ui-mobile/orbit-ui-mobile/.git/worktrees/*.path
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2373866Z includeif.gitdir:/github/workspace/.git.path
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2374459Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2379807Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/orbit-ui-mobile/orbit-ui-mobile/.git.path
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2403579Z /home/runner/work/_temp/git-credentials-b457a4d0-4b58-4fbc-aff8-a61ffcb58337.config
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2411920Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/orbit-ui-mobile/orbit-ui-mobile/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-b457a4d0\-4b58\-4fbc\-aff8\-a61ffcb58337\.config
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2458122Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/orbit-ui-mobile/orbit-ui-mobile/.git/worktrees/*.path
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2481782Z /home/runner/work/_temp/git-credentials-b457a4d0-4b58-4fbc-aff8-a61ffcb58337.config
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2489787Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/orbit-ui-mobile/orbit-ui-mobile/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-b457a4d0\-4b58\-4fbc\-aff8\-a61ffcb58337\.config
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2520989Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2542664Z /github/runner_temp/git-credentials-b457a4d0-4b58-4fbc-aff8-a61ffcb58337.config
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2549243Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-b457a4d0\-4b58\-4fbc\-aff8\-a61ffcb58337\.config
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2586419Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2607861Z /github/runner_temp/git-credentials-b457a4d0-4b58-4fbc-aff8-a61ffcb58337.config
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2613859Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-b457a4d0\-4b58\-4fbc\-aff8\-a61ffcb58337\.config
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2644317Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.2877227Z Removing credentials config '/home/runner/work/_temp/git-credentials-b457a4d0-4b58-4fbc-aff8-a61ffcb58337.config'
+pullfrog	UNKNOWN STEP	2026-12-04T19:19:02.3007655Z Cleaning up orphan processes

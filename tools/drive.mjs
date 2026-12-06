@@ -235,6 +235,8 @@ const TAIL_BYTES = 256 * 1024
 const PULLFROG_LOG_END_LINES = 40
 /** The line that a Pullfrog run prints when every credential hit a usage limit. It names the reset in ISO form. */
 const PULLFROG_LIMIT = /^» the run hit a usage limit that resets at (\S+)$/
+/** The first line of the runner's post-job cleanup in a `gh run view --log-failed` log. */
+const POST_JOB_LINE = /\d{4}-\d\d-\d\dT[\d:.]+Z Post job cleanup\.$/
 
 export const marked = (kind, text) => `<!-- orbit-drive:${kind} -->\n${text}`
 const firstLine = (text) => text.split("\n", 1)[0]
@@ -2810,8 +2812,7 @@ const readPullfrogLimit = async (env, mem, repoKey, runs) => {
       continue
     }
     read.push(run.databaseId)
-    // A run that stops at a limit ends on the message. Text that the run only read or echoed sits far before the end.
-    const found = pullfrogLimitIn(logText.split("\n").slice(-PULLFROG_LOG_END_LINES).join("\n"))
+    const found = pullfrogLimitIn(logText)
     if (found) return { read, found: { ...found, runId: run.databaseId } }
   }
   return { read, found: null }
@@ -2822,8 +2823,13 @@ const readPullfrogLimit = async (env, mem, repoKey, runs) => {
  * ISO reset. A claude CLI limit line is the fallback. The Pullfrog matcher stays out of `LIMIT_PREFIXES`, so worker results keep their class.
  */
 export const pullfrogLimitIn = (logText) => {
-  const found = workerApi.usageLimitIn(logText, (message) => PULLFROG_LIMIT.test(message))
-  return found ? { message: found.message, reset: PULLFROG_LIMIT.exec(found.message)[1] } : workerApi.usageLimitIn(logText)
+  const lines = logText.split("\n")
+  // The runner's post-job cleanup prints its own lines after the failed step. The tail starts before them.
+  const cleanup = lines.findIndex((line) => POST_JOB_LINE.test(line.trimEnd()))
+  // A run that stops at a limit ends on the message. Text that the run only read or echoed sits far before the end.
+  const tail = (cleanup === -1 ? lines : lines.slice(0, cleanup)).slice(-PULLFROG_LOG_END_LINES).join("\n")
+  const found = workerApi.usageLimitIn(tail, (message) => PULLFROG_LIMIT.test(message))
+  return found ? { message: found.message, reset: PULLFROG_LIMIT.exec(found.message)[1] } : workerApi.usageLimitIn(tail)
 }
 
 /** A usage limit in a Pullfrog log stops the account that Pullfrog runs on, or pauses the driver. */
