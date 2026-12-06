@@ -4489,17 +4489,18 @@ const runTick = async (env, mem) => {
   const paces = {}
   for (const row of mem.rows) paces[row.name] = decidePace(env, mem, running, allowances, row)
   // One probe for each account, only at a start with no reading, or each hour while the driver is paused or the account is stopped
-  // by a usage limit. The weekly stop runs none. The pause is the main account's: Pullfrog runs on it.
+  // by a usage limit. The weekly stop runs no probe on a claude row, while a gemini row still reads `/usage` each hour. The pause is the main account's: Pullfrog runs on it.
   for (const row of mem.rows) {
     const { name } = row
     // A row with 0 workers takes no probe. The main row still probes while the driver is paused, because its probe ends the pause.
     if (row.workers === 0 && !(name === MAIN && paused)) continue
     const state = stateOf(mem, name)
+    const isGemini = runnerOfAccount(mem, name) === "gemini"
     const probeDue = state.lastProbeAt === null || env.now() - state.lastProbeAt >= HOUR_MS
     // A Gemini log holds no weekly reading, so a gemini row reads `/usage` again each hour. That probe takes no model turn.
-    const unlogged = runnerOfAccount(mem, name) === "gemini" && (state.reading === null || env.now() - state.reading.at >= HOUR_MS)
+    const unlogged = isGemini && (state.reading === null || env.now() - state.reading.at >= HOUR_MS)
     const owed = paces[name].state === "unknown" || state.probeOwed || state.stoppedUntil !== null || unlogged || (name === MAIN && paused && paces[name].running === 0)
-    if (!account.ok || env.dryRun || paces[name].weekly || paces[name].state === "absent" || !probeDue || !owed) continue
+    if (!account.ok || env.dryRun || (paces[name].weekly && !isGemini) || paces[name].state === "absent" || !probeDue || !owed) continue
     await runProbe(env, mem, tickets, name).catch((error) => log(env, "probe", "error", error.message))
     paces[name] = decidePace(env, mem, running, allowances, row)
   }
