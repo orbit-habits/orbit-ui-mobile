@@ -6,7 +6,7 @@ import { dirname, join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
 import { bodyFindings } from "../lib/github.mjs"
-import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, createTicket, editLabels, everyPlaceOf, gateSealHolds, isAncestor, launchLabelProblem, lockReport, measureOf, mergeBar, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, createTicket, driverLockedLabels, editLabels, everyPlaceOf, gateSealHolds, isAncestor, isPartProblem, launchLabelProblem, lockReport, measureOf, mergeBar, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -247,6 +247,7 @@ const ticketCases = async () => {
   for (const label of ["design-system", "gate", "flag:approved", "priority:first"]) check(`refuses a driver ticket with ${label}`, bugTicket(driver, ["Improvement", label]), [], 1)
   check("accepts a driver ticket with no lock label", bugTicket(driver, ["Improvement"]), [], 0)
   check("accepts a lock label on an owner ticket", bugTicket(`Problem${SECTIONS}`, ["Improvement", "gate"]), [], 0)
+  same(`${N}: driverLockedLabels lists lock labels only on non-notice driver tickets`, [driverLockedLabels(bugTicket(driver, ["Bug", "design-system", "gate"])), driverLockedLabels(bugTicket(`Problem${SECTIONS}`, ["Bug", "gate"])), driverLockedLabels(bugTicket(driver, ["Bug", "notice", "gate"]))], [["design-system", "gate"], [], []])
 
   const sound = { body: SECTIONS }
   check("accepts a strict part heading", { ...sound, comments: [part(1)] }, [], 0)
@@ -258,6 +259,15 @@ const ticketCases = async () => {
   check("accepts an edit that keeps the part number", edit("## Part 2 of 4: Build"), [], 0)
   check("refuses an edit that changes the part number", edit("## Part 3 of 3: Build"), [], 1)
   check("refuses an edit that removes the part heading", edit("Build"), [], 1)
+  same(`${N}: isPartProblem matches every part comment refusal and no body refusal`, [
+    ...[
+      checkTicket({ ...sound, comments: [{ url: "https://example.test/c/1", body: "## Part 1 of two: broken", createdAt: "2026-11-01T00:00:00Z" }] }),
+      checkTicket({ ...sound, comments: [part(1), { ...part(1), url: "https://example.test/c/9" }] }),
+      checkTicket({ ...sound, comments: [part(1, "# Part 1 of 2: Build it")] }),
+      checkTicket(edit("## Part 3 of 3: Build")),
+    ].flat().map(isPartProblem),
+    ...checkTicket(bugTicket("Problem"), [], { primitives: null }).map(isPartProblem),
+  ], [true, true, true, true, false, false, false, false])
 
   same(`${N}: classOf and permanentFixOf read the body`, [classOf("a\r\nClass:  Clipped label \nb"), classOf("none"), permanentFixOf("x"), permanentFixOf(`${FIX}none: web/mobile or tools/a.mjs`).paths, permanentFixOf(`${FIX}See \`tools/a.mjs:12\`, then eslint-rules/b.cjs.\n## Next\nc/d`)], ["Clipped label", null, null, [], { none: false, paths: ["tools/a.mjs", "eslint-rules/b.cjs"] }])
 
