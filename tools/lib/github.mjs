@@ -1020,11 +1020,15 @@ export const classifyCheckFailure = ({ name, failedSteps }) => {
 /** True while a job of one workflow run has not completed. GitHub refuses to rerun the failed jobs of such a run. */
 export const runInProgress = (pull, runId) => newestChecks(pull.checks).some((check) => check.node.__typename === "CheckRun" && check.node.status !== "COMPLETED" && /\/actions\/runs\/(\d+)/.exec(check.node.detailsUrl ?? "")?.[1] === runId)
 
-/** The names of the failed steps of one job of a workflow run. */
+/**
+ * The names of the failed steps of one job. The read names the job by its id, which stays the same across attempts: `gh run view`
+ * lists only the newest attempt, so after a rerun it no longer holds the job of the first attempt.
+ * https://docs.github.com/en/rest/actions/workflow-jobs#get-a-job-for-a-workflow-run
+ */
 export const readFailedSteps = async (repositoryKey, runId, jobId, seams = {}) => {
   const api = bind(seams)
-  const response = parseJson("gh run view", await api.run(["run", "view", String(runId), "--repo", api.slugOf(repositoryKey), "--json", "jobs"]))
-  return response.jobs.filter((job) => job.databaseId === jobId).flatMap((job) => job.steps.filter((step) => step.conclusion === "failure").map((step) => step.name))
+  const job = parseJson("gh api job", await api.run(["api", `repos/${api.slugOf(repositoryKey)}/actions/jobs/${jobId}`]))
+  return (job.steps ?? []).filter((step) => step.conclusion === "failure").map((step) => step.name)
 }
 
 /** The newest 200 `pullfrog.yml` runs of a repository. One list serves every pull request of the repository. */
