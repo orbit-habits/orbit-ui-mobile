@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { join, posix } from "node:path"
 
-import { balancedSlice, featureKeysOf, flagKeysOf, flagLockedPaths, flagReferencesOf, importGraph, isFlagSource, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf, lockedPathsOf, parseJsonc, withoutComments } from "../lib/locks.mjs"
+import { lockReport } from "../lib/github.mjs"
+import { balancedSlice, ciOpenChanges, featureKeysOf, flagKeysOf, flagLockedPaths, flagReferencesOf, importGraph, isFlagSource, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf, lockedPathsOf, parseJsonc, withoutComments } from "../lib/locks.mjs"
 import { REPO_ROOT, T, same } from "./_harness.mjs"
 
 const N = "lib/locks.mjs"
@@ -169,8 +170,45 @@ const flagCases = () => {
   same(`${N}: the flag set locks flag:approved`, lockedPathsOf(["apps/web/a.tsx", "apps/web/b.tsx"], { flag: ["apps/web/a.tsx"] }), { "flag:approved": ["apps/web/a.tsx"] })
 }
 
+/** The changes of the real `test.yml` at base and head, read as `readLock` of the driver reads them, and the lock failures of a ticket with no label. */
+const ciCases = () => {
+  const path = ".github/workflows/test.yml"
+  const real = readFileSync(join(REPO_ROOT, path), "utf8")
+  const failures = (head) => {
+    const open = ciOpenChanges(real, head)
+    return lockReport({ files: [path] }, { lock: open === null ? {} : { openCi: { [path]: open } } }).map((entry) => entry.failure)
+  }
+  const edit = (pattern, replace) => {
+    const head = real.replace(pattern, replace)
+    T(`${N}: the edit ${pattern} hits the real test.yml`, head !== real)
+    return head
+  }
+  const pin = edit(/(SonarSource\/sonarqube-scan-action@)[0-9a-f]{40}/, (_, action) => `${action}${"a".repeat(40)}`)
+  same(`${N}: a new SHA of the SonarSource/sonarqube-scan-action pin is open and gives no lock failure with no label`, [ciOpenChanges(real, pin)?.map((kind) => kind.replace(/\[\d+\]/, "[n]")), failures(pin)], [["pin SonarSource/sonarqube-scan-action at jobs.unit-tests.steps[n].uses"], []])
+  const step = /(- name: Run mobile shard with coverage\n\s+timeout-minutes: )(\d+)/
+  const limit = Number(step.exec(real)?.[2])
+  const grown = edit(step, (_, head) => `${head}${limit + 1}`).replace(/(\n {8}shard: )\[1, 2\]\n( {8}total: )\[2\]/, "$1[1, 2, 3]\n$2[3]")
+  same(`${N}: a higher step limit and a mobile shard list of 3 with total [3] are open and give no lock failure`, [ciOpenChanges(real, grown), failures(grown)], [["shard 2 to 3 at jobs.mobile-tests.strategy.matrix", `timeout-minutes ${limit} to ${limit + 1} at jobs.mobile-tests.steps[4].timeout-minutes`], []])
+  const mobileStep = "      - name: Run mobile shard with coverage\n"
+  const locked = {
+    "a removed step": edit("      - run: npm ci || npm ci\n", ""),
+    "a changed run text": edit("npm run test -- --shard=", "npm run test -- --passWithNoTests --shard="),
+    "a new if": edit(mobileStep, `${mobileStep}        if: false\n`),
+    "a new continue-on-error": edit(mobileStep, `${mobileStep}        continue-on-error: true\n`),
+    "a lower timeout-minutes": edit(step, (_, head) => `${head}${limit - 1}`),
+    "a removed Checks job": edit(/\n {2}checks:\n[\s\S]*?\n(?= {2}unit-tests:\n)/, "\n"),
+    "a new step": edit(mobileStep, `      - run: echo extra\n${mobileStep}`),
+    "a pin of another action": edit(/SonarSource\/sonarqube-scan-action@[0-9a-f]{40}/, `Other/scan-action@${"a".repeat(40)}`),
+    "a SHA pin and a removed matrix value": edit(/(\n {8}shard: )\[1, 2\]/, "$1[1]").replace(/(SonarSource\/sonarqube-scan-action@)[0-9a-f]{40}/, `$1${"a".repeat(40)}`),
+    "a comment only": edit("# Shards split files", "# The shards split files"),
+  }
+  same(`${N}: each other change of test.yml keeps lock:design-system`, Object.fromEntries(Object.entries(locked).map(([name, head]) => [name, failures(head)])), Object.fromEntries(Object.keys(locked).map((name) => [name, ["lock:design-system"]])))
+  same(`${N}: a missing or unparsed text keeps the lock`, [ciOpenChanges(null, pin), ciOpenChanges(real, null), ciOpenChanges(real, "jobs: [")], [null, null, null])
+}
+
 export const cases = async () => {
   flagCases()
+  ciCases()
   same(`${N}: the lock reads a package.json and a tsconfig*.json of any directory and no other JSON file`, ["package.json", "apps/web/tsconfig.json", "apps/mobile/tsconfig.base.json", "apps/web/tsconfig.json.bak", "apps/web/package-lock.json", "apps/web/my-package.json"].map(isLockedJsonName), [true, true, true, false, false, false])
   pathCases()
   jsonCases()

@@ -2,11 +2,12 @@
  * The locked paths of the merge bar. A pull request that changes a `design-system` path merges only when its ticket carries the
  * owner's label. A pull request that changes a `gate` path merges only with the `gate` seal from the independent driver review
  * pass (or the owner when a safety rule gets weaker).
- * Pure: the caller passes the changed files, and the text of a JSON file at base and at head.
+ * Pure: the caller passes the changed files, and the text of a JSON file or of `test.yml` at base and at head.
  *
  * `design-system`: the design rules and the checks that enforce them. `gate`: the code of the driver and its checks.
  */
 import { posix } from "node:path"
+import { isDeepStrictEqual } from "node:util"
 
 import { GENERATED } from "./diff-size.mjs"
 import { escapeRegex } from "./escape-regex.mjs"
@@ -143,9 +144,11 @@ export const lockSetsOf = async ({ read, grep }) => {
  * The changed files that each owner label covers, as `{ "design-system": [...], gate: [...] }`. A label with no file is absent.
  * `files`: the paths of `git diff --name-only --no-renames`. `sets`: `{ design, gate, changedJson }`, paths that add to the fixed lists.
  * `changedJson` lists the changed JSON files whose locked value differs (`jsonLockChanged`). `flag` lists the files of `flagLockedPaths`.
+ * `openCi` maps a path of `CI_CONTENT_LOCKED` to the open changes of `ciOpenChanges`, and that path leaves the `design-system` lock.
  */
 export const lockedPathsOf = (files, sets = {}) => {
-  const design = new Set([...DESIGN_EXACT, ...(sets.design ?? []), ...(sets.changedJson ?? [])])
+  const open = Object.keys(sets.openCi ?? {}).filter((path) => CI_CONTENT_LOCKED.has(path))
+  const design = new Set([...DESIGN_EXACT, ...(sets.design ?? []), ...(sets.changedJson ?? [])].filter((path) => !open.includes(path)))
   const gate = new Set([...GATE_EXACT, ...(sets.gate ?? [])])
   const covered = {
     [DESIGN_LABEL]: files.filter((file) => design.has(file) || DESIGN_PATTERN.test(file)),
@@ -202,6 +205,60 @@ const lockedValueOf = (path, text) => {
 
 /** True when the `scripts.lint` of a `package.json` or the `include` or `exclude` of a `tsconfig*.json` differs between base and head. A text of `null` is a missing file. A file that does not parse counts as a change when its text differs. */
 export const jsonLockChanged = (path, base, head) => JSON.stringify(lockedValueOf(path, base)) !== JSON.stringify(lockedValueOf(path, head))
+
+/** The workflow files that the lock reads by content. A change of open kinds only (`ciOpenChanges`) needs no `design-system` label. */
+export const CI_CONTENT_LOCKED = new Set([".github/workflows/test.yml"])
+
+/** The YAML parser of `js-yaml`, a root dev dependency. A checkout without it gets null, and every workflow change stays locked. */
+const loadYaml = await import("js-yaml").then((module) => module.load ?? module.default?.load ?? null, () => null)
+
+const SHA_PIN = /^([^@\s]+)@([0-9a-f]{40})$/
+const isPlain = (value) => value !== null && typeof value === "object" && !Array.isArray(value)
+const sameKeys = (left, right) => isDeepStrictEqual(Object.keys(left).sort(), Object.keys(right).sort())
+
+/** The open change of a `strategy.matrix`, or null: the `shard` list grows from `1..n` to `1..m`, and `total` (when present) becomes `[m]`. Every other key stays equal. */
+const matrixChanges = (where, base, head) => {
+  if (!isPlain(base) || !isPlain(head) || !sameKeys(base, head)) return null
+  const { shard: before, total: beforeTotal, ...baseRest } = base
+  const { shard: after, total: afterTotal, ...headRest } = head
+  const counts = (list) => Array.isArray(list) && list.every((value, index) => value === index + 1)
+  if (!isDeepStrictEqual(baseRest, headRest) || !counts(before) || !counts(after) || after.length <= before.length) return null
+  if (beforeTotal === undefined ? afterTotal !== undefined : !isDeepStrictEqual(afterTotal, [after.length])) return null
+  return [`shard ${before.length} to ${after.length} at ${where}`]
+}
+
+/** The open changes between two parsed values at `where`, or null when one change is of a locked kind. */
+const ciChanges = (where, key, base, head) => {
+  if (isDeepStrictEqual(base, head)) return []
+  if (key === "timeout-minutes") return Number.isFinite(base) && Number.isFinite(head) && head > base ? [`timeout-minutes ${base} to ${head} at ${where}`] : null
+  if (key === "uses") {
+    const [before, after] = [base, head].map((value) => (typeof value === "string" ? SHA_PIN.exec(value) : null))
+    return before && after && before[1] === after[1] ? [`pin ${after[1]} at ${where}`] : null
+  }
+  if (key === "matrix" && where.endsWith(".strategy.matrix")) return matrixChanges(where, base, head)
+  const pairs = Array.isArray(base) && Array.isArray(head) && base.length === head.length ? base.map((value, index) => [`${where}[${index}]`, null, value, head[index]])
+    : isPlain(base) && isPlain(head) && sameKeys(base, head) ? Object.keys(base).map((name) => [where === "" ? name : `${where}.${name}`, name, base[name], head[name]]) : null
+  if (pairs === null) return null
+  const changes = []
+  for (const pair of pairs) {
+    const found = ciChanges(...pair)
+    if (found === null) return null
+    changes.push(...found)
+  }
+  return changes
+}
+
+/**
+ * The open changes of a workflow text from base to head, as a list of kinds, or null when the lock holds. Open kinds: a new commit SHA of a `uses:` pin of the same action,
+ * a higher `timeout-minutes`, and a `shard` matrix list that grows. Any other change, a missing or unparsed text, and a diff with no change keep the lock.
+ */
+export const ciOpenChanges = (base, head) => {
+  if (loadYaml === null || typeof base !== "string" || typeof head !== "string") return null
+  let parsed
+  try { parsed = [loadYaml(base), loadYaml(head)] } catch { return null }
+  const changes = ciChanges("", null, ...parsed)
+  return changes !== null && changes.length > 0 ? changes : null
+}
 
 /** The owner's label for a new feature flag. Each repository counts its own keys: the `FeatureKey` union in `ui`, the `FeatureFlagKeys` class in `api`. */
 export const FLAG_LABEL = "flag:approved"
