@@ -1,4 +1,4 @@
-import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
+import { expect, type BrowserContext, type Locator, type Page, type Request } from '@playwright/test'
 import { API } from '@orbit/shared/api'
 import { createMockGoal, createMockRecap } from '@orbit/shared/__tests__/factories'
 import { makeHabitDetail, makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-fixtures'
@@ -114,11 +114,45 @@ async function inspectTitles(page: Page) {
   }
 }
 
-async function inspectDestinations(page: Page) {
+const DESTINATION_HOLD_MS = 1500
+
+async function reloadWithPrefetchedDestination(page: Page, path: string) {
+  const isPrefetch = (request: Request) => {
+    const url = new URL(request.url())
+    return url.origin === LAYOUT_ORIGIN && url.pathname === path && request.headers()['next-router-prefetch'] !== undefined
+  }
+  const prefetch = { started: 0, settled: 0, changedAt: 0 }
+  const onStart = (request: Request) => { if (isPrefetch(request)) Object.assign(prefetch, { started: prefetch.started + 1, changedAt: Date.now() }) }
+  const onSettle = (request: Request) => { if (isPrefetch(request)) Object.assign(prefetch, { settled: prefetch.settled + 1, changedAt: Date.now() }) }
+  page.on('request', onStart)
+  page.on('requestfinished', onSettle)
+  page.on('requestfailed', onSettle)
+  try {
+    await page.reload()
+    await expect.poll(() => prefetch.started > 0 && prefetch.settled === prefetch.started && Date.now() - prefetch.changedAt > 300).toBe(true)
+  } finally {
+    page.off('request', onStart)
+    page.off('requestfinished', onSettle)
+    page.off('requestfailed', onSettle)
+  }
+}
+
+async function holdDestinationContent(context: BrowserContext, path: string) {
+  const forPath = (url: URL) => url.origin === LAYOUT_ORIGIN && url.pathname === path && url.searchParams.has('_rsc')
+  await context.route(forPath, async (route) => {
+    if (route.request().headers()['next-router-prefetch'] !== undefined) return route.continue()
+    await new Promise((resolve) => setTimeout(resolve, DESTINATION_HOLD_MS))
+    return route.continue().catch(() => {})
+  })
+  return () => context.unroute(forPath)
+}
+
+async function inspectDestinations(page: Page, context: BrowserContext) {
   await inspectDestinationHeading(page, '/profile', ptBR.nav.profile, async () => {})
   for (const [path, label] of [
     ['/', ptBR.nav.today], ['/calendar', ptBR.nav.calendar], ['/progress', ptBR.nav.progress], ['/profile', ptBR.nav.profile],
   ] as const) {
+    await reloadWithPrefetchedDestination(page, path)
     await inspectDestinationHeading(page, path, label, async (heading) => {
       await expect(heading).toBeFocused()
       await expectWayfindingFocus(page, heading)
@@ -139,8 +173,14 @@ async function inspectDestinations(page: Page) {
         await expectWayfindingFocus(page, page.locator('[data-goal-detail]'))
       }
     }, async () => {
-      await page.getByRole('navigation').getByRole('link', { name: label, exact: true }).click()
-      await expect(page).toHaveURL((url) => url.pathname === path)
+      const release = await holdDestinationContent(context, path)
+      try {
+        await page.getByRole('navigation').getByRole('link', { name: label, exact: true }).click()
+        await expect(page).toHaveURL((url) => url.pathname === path)
+        await expect(page.locator('[data-route-loading]')).toBeVisible()
+      } finally {
+        await release()
+      }
     })
   }
 }
@@ -166,7 +206,7 @@ for (const width of [600, 1352]) {
         test.setTimeout(120_000)
         await installCollections(context)
         await inspectTitles(page)
-        await inspectDestinations(page)
+        await inspectDestinations(page, context)
         await inspectDestinationHeading(page, `/habits/${habit.id}`, habit.title, async (heading) => {
           await expect(page.locator('[data-habit-detail-content]')).toBeVisible()
           await expectWayfindingFocus(page, heading)

@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 export async function inspectDestinationHeading(
   page: Page,
@@ -28,6 +28,7 @@ export async function inspectDestinationHeading(
   })()
   const inspectHeading = async () => {
     await visit()
+    await expect(page.locator('[data-route-loading]')).toHaveCount(0)
     await assertNoErrorSurface()
     const heading = page.getByRole('heading', { level: 1, name: title, exact: true })
     try {
