@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events"
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
+import { marked, ticketIsFinished } from "../drive.mjs"
 import { readDriveConfig, workerEnvironment } from "../lib/config.mjs"
 import {
   bodyFindings,
@@ -1421,7 +1422,45 @@ const orderUnit = async () => {
   skillMarkerCases()
 }
 
-const UNITS = { "drive.mjs": driverUnit, "lib/driver-pin.mjs": pinUnit, "lib/hq-record.mjs": hqRecordUnit, "lib/notice-text.mjs": noticeTextUnit, "lib/config.mjs": configUnit, "lib/github.mjs": githubUnit, "lib/worker.mjs": workerUnit, "lib/order.mjs": orderUnit }
+const ticketIsFinishedCases = () => {
+  const part = (number, total, extra = "") => ({ kind: null, body: `## Part ${number} of ${total}: part ${number}\n${extra}`, createdAt: "2026-11-19T10:00:00.000Z" })
+  const merged = (number, headRefName, body) => ({ number, headRefName, body, mergedAt: "2026-11-19T11:00:00.000Z" })
+  const threeParts = { number: 7, comments: [part(1, 3), part(2, 3), part(3, 3)] }
+  same("drive.mjs: ticketIsFinished is false on a three-part ticket when only part 1 merged with Remaining: none", ticketIsFinished(threeParts, [merged(1, "chore/ticket-7-part-1", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: none`)]), false)
+  same("drive.mjs: ticketIsFinished is true when parts 1, 2 and 3 merged and the last says Remaining: none", ticketIsFinished(threeParts, [
+    merged(1, "chore/ticket-7-part-1", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: part 2; part 3`),
+    merged(2, "chore/ticket-7-part-2", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: part 3`),
+    merged(3, "chore/ticket-7-part-3", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: none`),
+  ]), true)
+  same("drive.mjs: ticketIsFinished is false while a merged part leaves a Part remaining rest", ticketIsFinished(threeParts, [
+    merged(1, "chore/ticket-7-part-1", "Remaining: part 2; part 3"),
+    merged(2, "chore/ticket-7-part-2", "Remaining: part 3"),
+    merged(3, "chore/ticket-7-part-3", "Remaining: none\nPart remaining: the mobile check"),
+  ]), false)
+  const withFind = (comments = []) => ({ number: 7, comments: [part(1, 2, "Kind: find"), part(2, 2), ...comments] })
+  const partTwoDone = [merged(2, "chore/ticket-7-part-2", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: none`)]
+  same("drive.mjs: ticketIsFinished is false when a find part has no findings comment and true once it exists", [
+    ticketIsFinished(withFind(), partTwoDone),
+    ticketIsFinished(withFind([{ kind: "findings", body: marked("findings", "Findings, part 1\nArea: tools"), createdAt: "2026-11-19T10:30:00.000Z" }]), partTwoDone),
+  ], [false, true])
+  const preSplit = 4
+  const namedMerge = { number: 7, comments: [part(1, 2, `Merged in #${preSplit}`), part(2, 2)] }
+  same("drive.mjs: ticketIsFinished counts a part with a Merged in line as done when that pull request merged", [
+    ticketIsFinished(namedMerge, [merged(preSplit, "chore/ticket-7", "Remaining: part 2"), ...partTwoDone]),
+    ticketIsFinished(namedMerge, partTwoDone),
+  ], [true, false])
+  same("drive.mjs: ticketIsFinished on a ticket with no parts is true with one merged Remaining: none and false without it", [
+    ticketIsFinished({ number: 7, comments: [] }, [merged(1, "chore/ticket-7", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: none`)]),
+    ticketIsFinished({ number: 7, comments: [] }, [merged(1, "chore/ticket-7", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: next step`)]),
+  ], [true, false])
+}
+
+const driveUnit = async () => {
+  ticketIsFinishedCases()
+  await driverUnit()
+}
+
+const UNITS = { "drive.mjs": driveUnit, "lib/driver-pin.mjs": pinUnit, "lib/hq-record.mjs": hqRecordUnit, "lib/notice-text.mjs": noticeTextUnit, "lib/config.mjs": configUnit, "lib/github.mjs": githubUnit, "lib/worker.mjs": workerUnit, "lib/order.mjs": orderUnit }
 
 export const cases = async () => {
   for (const unit of Object.values(UNITS)) await unit()
