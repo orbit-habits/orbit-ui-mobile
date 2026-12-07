@@ -5786,6 +5786,12 @@ const lockCases = async () => {
   same("drive: a tsconfig whose include changed goes to needs:owner", [only(widened.calls, "merge").length, reports(widened).length], [0, 1])
   const kept = await settled([], ["apps/web/tsconfig.json"], { gitRoutes: tsRoutes(["src"], ["src"]) })
   same("drive: a tsconfig whose include and exclude are the same merges", [only(kept.calls, "merge").length, reports(kept).length], [1, 0])
+  const workflow = (sha, run = "npm test") => `jobs:\n  checks:\n    steps:\n      - uses: SonarSource/sonarqube-scan-action@${sha}\n      - run: ${run}\n`
+  const ciRoutes = (head) => [[`show ${BASE}:.github/workflows/test.yml`, workflow("1".repeat(40))], [`show ${HEAD}:.github/workflows/test.yml`, head]]
+  const pinned = await settled([], [".github/workflows/test.yml"], { gitRoutes: ciRoutes(workflow("2".repeat(40))) })
+  same("drive: a test.yml diff of one pin SHA merges with no label and logs the open change", [only(pinned.calls, "merge").length, reports(pinned).length, pinned.messages.filter((line) => line.includes(" lock open ")).map((line) => line.slice(line.indexOf("(")))], [1, 0, ["(.github/workflows/test.yml: pin SonarSource/sonarqube-scan-action at jobs.checks.steps[0].uses)"]])
+  const ran = await settled([], [".github/workflows/test.yml"], { gitRoutes: ciRoutes(workflow("2".repeat(40), "npm test || true")) })
+  same("drive: a test.yml diff that also changes a run text goes to needs:owner", [only(ran.calls, "merge").length, reports(ran).length], [0, 1])
   const unnamed = await settled(["design-system", "Bug"], ["eslint-rules/x.cjs"], { body: "Broken.\n\nClass: clipped\n\n## Permanent fix\n\nLint rule `eslint-rules/y.cjs` holds the class.\n" })
   same("drive: a Bug ticket with the label does not open a locked path that its permanent fix leaves out", [only(unnamed.calls, "merge").length, reports(unnamed).length], [0, 1])
   // The lock judge settles a Bug ticket whose Permanent fix leaves a locked path out. A missing label never reaches it.
