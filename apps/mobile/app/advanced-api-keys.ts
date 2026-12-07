@@ -11,7 +11,7 @@ import {
   consumeApiKeyCreationGrant,
   hasApiKeyCreationGrant,
 } from '@/lib/step-up-storage'
-import { extractBackendErrorCode, extractBackendStatus } from '@orbit/shared/utils'
+import { activeApiKeys, extractBackendErrorCode, extractBackendStatus } from '@orbit/shared/utils'
 
 import { useConfig } from '@/hooks/use-config'
 
@@ -36,7 +36,7 @@ export function useApiKeyManagement({
     staleTime: 5 * 60 * 1000,
   })
 
-  const apiKeys = apiKeysQuery.data ?? []
+  const apiKeys = activeApiKeys(apiKeysQuery.data ?? [])
   const { config } = useConfig()
   const canCreateKey = apiKeys.length < config.limits.maxActiveApiKeys
   const [createKeyError, setCreateKeyError] = useState<string | null>(null)
