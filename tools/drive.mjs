@@ -2947,8 +2947,8 @@ const partRestOrderText = (env, ticket, entry, history) => {
   return `The earlier pull request ${env.slugOf(ticket.repoKey)}#${rest.pull.number} of this part merged with "Part remaining: ${rest.text}". Build only that rest.`
 }
 
-/** True when a merged pull request says `Remaining: none` and no part has a rest to build. */
-const ticketIsFinished = (ticket, history) => history.some((pull) => REMAINING_NONE.test(pull.body)) && partsOf(ticket).every((entry) => partRest(ticket, entry, history) === null)
+/** True when a merged pull request says `Remaining: none` and every part is done. A part that never ran is not done. */
+export const ticketIsFinished = (ticket, history) => history.some((pull) => REMAINING_NONE.test(pull.body)) && partsOf(ticket).every((entry) => partIsDone(ticket, entry, history))
 
 /**
  * The numbers of the parts that stand in flight apart from the stuck plan: a part with an open tracking pull request on a branch
