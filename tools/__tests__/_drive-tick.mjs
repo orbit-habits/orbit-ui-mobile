@@ -3392,11 +3392,29 @@ const reapOutcomeCases = async () => {
   same("drive: the reap of a find worker posts one findings comment", commentsOf(finder.calls, 7).filter((text) => text.startsWith(marked("findings", "Findings, part 1"))).length, 1)
   const limited = await outcome("a worker that stops at a usage limit is not launched again by the tick that reaps it", { result: { exitCode: 1, result: { ...stopped, usageLimitReached: true, error: "You've hit your limit. Resets 4am (America/Sao_Paulo)" } } }, [1, 0, 1])
   same("drive: the reap of a usage limit opens one pause issue", only(limited.calls, "createTicket").length, 1)
+  const refused = await outcome("a worker that a hook refused at the start holds its account for one hour and tells the owner nothing", { result: { exitCode: 1, result: { ...stopped, startRefused: true, error: "UserPromptSubmit operation blocked by hook" } } }, [1, 0, 0])
+  same("drive: a refused start gives its launch back, owes no probe and opens no pause issue", [commentsOf(refused.calls, 7).filter((text) => text.startsWith(marked("launch-refund", ""))).length, only(refused.calls, "probe").length, only(refused.calls, "createTicket").length, refused.mem.heldUntil], [1, 0, 0, NOW + 60 * MINUTE])
+  let refusedClock = NOW + 30 * MINUTE
+  refused.env.now = () => refusedClock
+  refused.mem.probeOwed = true
+  await refused.run()
+  same("drive: a probe that reads status allowed inside the hour does not lift the refusal hold", [only(refused.calls, "probe").length, refused.launched.length, refused.mem.heldUntil], [1, 1, NOW + 60 * MINUTE])
+  const refusedRestart = scenario({ tickets: [ticket(7)], stateDirectory: refused.env.stateDir })
+  refusedRestart.env.now = () => refusedClock
+  await refusedRestart.run()
+  same("drive: a restart inside the hour keeps the refusal hold, owes no probe and starts no worker", [only(refusedRestart.calls, "probe").length, refusedRestart.launched.length, refusedRestart.mem.heldUntil], [0, 0, NOW + 60 * MINUTE])
+  refusedClock = NOW + 61 * MINUTE
+  await refused.run()
+  same("drive: after one hour the held account launches the order again", [refused.launched.length, refused.mem.heldUntil], [2, null])
   await outcome("a killed worker gets exactly one new launch from the tick that reaps it", { result: { exitCode: null, killed: "hard-ceiling", killReason: "passed its hard ceiling" } }, [2, 0, 0])
 
   const failedFindTickets = [ticket(7, { comments: [partComment(1, 1, "Kind: find")] })]
   const failedFind = await outcome("a find worker that ends on an API error posts no findings and gets its second launch", { tickets: failedFindTickets, result: { exitCode: 1, result: { ...stopped, error: "API Error: 529 Overloaded" } }, log: `${JSON.stringify({ type: "result", is_error: true, result: "API Error: 529 Overloaded" })}\n` }, [2, 0, 0])
   same("drive: an API error result is never posted as the findings of a part", commentsOf(failedFind.calls, 7).filter((text) => text.includes("Findings, part")).length, 0)
+  const refusedFind = scenario({ tickets: [ticket(7, { comments: [partComment(1, 1, "Kind: find")] })] })
+  leftBehind(refusedFind, { kind: "find", partNumber: 1 }, resultLine("UserPromptSubmit operation blocked by hook:\n[node token-meter.mjs]: this work does not start now."))
+  await refusedFind.run()
+  same("drive: a find run that a hook refused posts no findings, holds the account and gives its launch back", [commentsOf(refusedFind.calls, 7).filter((text) => text.includes("Findings, part")).length, commentsOf(refusedFind.calls, 7).filter((text) => text.startsWith(marked("launch-refund", ""))).length, refusedFind.launched.length, refusedFind.mem.heldUntil], [0, 1, 0, NOW + 60 * MINUTE])
 
   // The facts file of a launch comes only from the real writers: `startWorker` writes it and the reap adds the exit.
   const factsTickets = [ticket(7)]
@@ -4081,6 +4099,10 @@ const findingCases = async () => {
   await signedOut.run()
   await signedOut.mem.finding
   same("drive: finding: a run that ends on a sign-in failure gives its try back and stops its account for one hour", [queued(signedOut).map((entry) => entry.tries), only(signedOut.calls, "createTicket").length, signedOut.mem.stoppedUntil], [[0], 0, NOW + 60 * MINUTE])
+  const refusedFinding = limitScene({ ...limitRun, result: { ...limitRun.result, usageLimitReached: false, startRefused: true, error: "UserPromptSubmit operation blocked by hook" } })
+  await refusedFinding.run()
+  await refusedFinding.mem.finding
+  same("drive: finding: a run that a hook refused gives its try back, tells the owner nothing and holds its account for one hour", [queued(refusedFinding).map((entry) => entry.tries), only(refusedFinding.calls, "createTicket").length, only(refusedFinding.calls, "notify").length, refusedFinding.mem.heldUntil, refusedFinding.mem.stoppedUntil], [[0], 0, 0, NOW + 60 * MINUTE, null])
   // The coordinator runs launch on the login of the Reviewer row, because that row's slot, block and stop gate them. A limit then stops that row and no other.
   const ownLogin = (queue) => {
     const fresh = { utilization: 0.2, resetsAt: RESETS_AT, at: NOW - MINUTE }
@@ -4504,6 +4526,15 @@ const twoAccountCases = async () => {
   same("drive: a usage limit with a second account opens no pause issue, and the refund keeps the launch off the cap", [only(hit.calls, "createTicket").length, launchesOf(capTickets[0]).length, only(hit.calls, "comment").filter((entry) => entry[3].startsWith(marked("needs-owner", ""))).length], [0, 2, 0])
   T("drive: the stopped account shows in the pace line with its stop and its end", hit.messages.filter((entry) => entry.includes(" pace ")).at(-1).includes(`worker ${WORKER_ACCOUNT.key}:`) && hit.messages.filter((entry) => entry.includes(" pace ")).at(-1).includes(`stop yes (usage limit until ${new Date(RESETS_AT * 1000).toISOString()})`))
   same("drive: a restart keeps the stop of the worker account", JSON.parse(readFileSync(join(hit.env.stateDir, "pace.json"), "utf8")).worker.stoppedUntil, RESETS_AT * 1000)
+
+  const refusedRun = { exitCode: 1, result: { usageLimitReached: false, authenticationFailed: false, startRefused: true, error: "UserPromptSubmit operation blocked by hook", needsDecision: null } }
+  const refusedTwoTickets = [ticket(7, { comments: [launchComment("build", "chore/ticket-7")] })]
+  const refusedTwo = scenario({ tickets: refusedTwoTickets, reading: below, workerAuth: WORKER_AUTH, workerReading: below })
+  keepWrites(refusedTwo, refusedTwoTickets)
+  refusedTwo.env.worker.launch = (options) => { refusedTwo.launched.push(options); return Promise.resolve({ ...clean, ...(accountOfLaunch(options) === null ? {} : refusedRun) }) }
+  await refusedTwo.run()
+  await refusedTwo.run()
+  same("drive: a worker that a hook refused on the worker account holds that account with no probe or notice and starts again on the main account", [refusedTwo.launched.map(accountOfLaunch), refusedTwo.mem.worker.heldUntil, refusedTwo.mem.worker.stoppedUntil, only(refusedTwo.calls, "probe").length, only(refusedTwo.calls, "notify").length], [[WORKER_DIRECTORY, null], NOW + 60 * MINUTE, null, 0, 0])
 
   // A worker that ran on a login which no account holds now (the runner switched, or the worker login changed or signed out) stops no account.
   const staleWorker = async (afterFirstTick) => {
@@ -5520,6 +5551,8 @@ const replanCases = async () => {
   same("drive: a fresh note whose post fails is posted on a later read, once, and the record keeps it whole", [noteTickets[0].comments.filter((entry) => entry.kind === "replan-note").map((entry) => entry.body.split("\n").slice(1).join("\n")), JSON.parse(recordsOn(noteScene, "replan")[0]).note], [["Use the smaller path."], "Use the smaller path."])
   const dropped = await reaped({ answer: "I could not decide." })
   same("drive: a missing answer counts as fresh with no note", [JSON.parse(recordsOn(dropped, "replan")[0]).plan, recordsOn(dropped, "replan-note").length, only(dropped.calls, "closePull").length], ["fresh", 0, 1])
+  const refusedReplan = await reaped({ answer: "UserPromptSubmit operation blocked by hook:\n[node token-meter.mjs]: this work does not start now." })
+  same("drive: a re-plan run that a hook refused writes no plan, closes no pull request, holds the account and gives its launch back", [recordsOn(refusedReplan, "replan").length, only(refusedReplan.calls, "closePull").length, commentsOf(refusedReplan.calls, 7).filter((text) => text.startsWith(marked("launch-refund", ""))).length, refusedReplan.launched.length, refusedReplan.mem.heldUntil], [0, 0, 1, 0, NOW + 60 * MINUTE])
 
   const rotated = scenario({ tickets: [ticket(7, { comments: [...ladder("chore/ticket-7", "build"), replanRecord(1, "chore/ticket-7"), comment("replan-note", "NOTE-TEXT")] })] })
   await rotated.run()

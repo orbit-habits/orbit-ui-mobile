@@ -317,6 +317,9 @@ const LIMIT_PATTERNS = [/^(?:Fable|Haiku|Mythos|Opus|Sonnet)(?: [^·\n]{1,40})? 
 
 export const isUsageLimitMessage = (text) => typeof text === "string" && (LIMIT_PREFIXES.some((prefix) => text.startsWith(prefix)) || LIMIT_PATTERNS.some((pattern) => pattern.test(text)))
 
+/** The CLI text for a prompt that a `UserPromptSubmit` hook refused, for example a usage budget hook of the machine. The run did no work. */
+const REFUSED_START = "UserPromptSubmit operation blocked by hook"
+
 const NEEDS_DECISION_LINE = /^NEEDS_DECISION: (\S.*)$/
 
 /** The verdict for a run that did not stop at a limit or at sign-in. */
@@ -348,6 +351,7 @@ export const finalResult = (logText) => {
       authenticationFailed: failed && apiError === "authentication_failed",
       error: failed && typeof record.result === "string" ? record.result : null,
       needsDecision: failed ? null : decisionOf(record.result),
+      ...(typeof record.result === "string" && record.result.startsWith(REFUSED_START) && { startRefused: true }),
     }
     apiError = null
   }
