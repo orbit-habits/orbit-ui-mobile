@@ -540,7 +540,7 @@ const normalizePull = (raw, ticketRepository) => {
     })),
     threads: nodes(raw.reviewThreads).map((thread) => ({ id: thread.id, resolved: thread.isResolved, author: botLogin(thread.comments?.nodes?.[0]?.author) })),
     threadsComplete: raw.reviewThreads?.pageInfo?.hasNextPage === false,
-    comments: nodes(raw.comments).filter((comment) => MARKER.test(comment.body) || /@pullfrog review/.test(comment.body)).map(normalizeComment),
+    comments: nodes(raw.comments).filter((comment) => MARKER.test(comment.body) || /@pullfrog review/.test(comment.body) || botLogin(comment.author) === "pullfrog").map(normalizeComment),
   }
 }
 

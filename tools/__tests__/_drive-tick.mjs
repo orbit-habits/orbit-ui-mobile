@@ -4640,6 +4640,86 @@ const twoAccountCases = async () => {
   await reviewerLimited.run()
   same("drive: the Reviewer row of the table stopped by a usage limit holds no request while the holder row has quota", commentsOf(reviewerLimited.calls, 30).length > 0, true)
 
+  // After a move, one Pullfrog request goes first and the others wait for its start comment. Nothing writes `mem.reviewerMove` yet, so a test sets it.
+  const movedScene = (extra = {}) => {
+    const set = [30, 31, 32].map((number) => pull(number, { tracks: number - 23, headRef: `chore/ticket-${number - 23}-${number}`, reviews: [], comments: [comment("ticket", "T")], ...(extra[number] ?? {}) }))
+    const scene = holderScene("worker", { tickets: [ticket(7), ticket(8), ticket(9)], pulls: { ui: set } })
+    scene.mem.reviewerMove = { from: "main", to: "worker", at: NOW - 5 * MINUTE, confirmed: false }
+    return Object.assign(scene, { set })
+  }
+  const requested = (scene) => [30, 31, 32].filter((number) => commentsOf(scene.calls, number).length > 0)
+  const confirmLines = (scene) => scene.messages.filter((line) => line.includes(" reviewer-confirm hold (") || line.includes(" reviewer hold ("))
+  const unmoved = movedScene()
+  unmoved.mem.reviewerMove = null
+  await unmoved.run()
+  same("drive: with no move recorded every pull request sends its request", requested(unmoved), [30, 31, 32])
+  const first = movedScene()
+  await first.run()
+  same("drive: after a move only the lowest pull request with a request sends one, and the others wait with the reason", [requested(first), first.env.lines.filter((line) => line.includes("waits for its start comment")).length], [[30], 2])
+  const skipped = movedScene({ 30: { draft: true } })
+  await skipped.run()
+  same("drive: after a move, a lower pull request with no request action takes no slot, so the next pull request sends its request", requested(skipped), [31])
+  const repeated = movedScene({ 30: { draft: true } })
+  await repeated.run()
+  await repeated.run()
+  same("drive: the same pull request gets the slot on 2 ticks in a row", [requested(repeated), commentsOf(repeated.calls, 31).filter((text) => text.includes(PLAIN)).length], [[31], 2])
+  const pullfrogChecklistBody = "- [x] Read changed files\n- [ ] <picture><img src=\"https://pullfrog.com/todo-spinner.svg\" width=\"12\" height=\"12\" /></picture> Review tools/drive.mjs\n\n<!-- PULLFROG_DIVIDER_DO_NOT_REMOVE_PLZ -->\n<sup><a href=\"https://pullfrog.com\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://pullfrog.com/logos/frog-squircle-18px.png\"><img src=\"https://pullfrog.com/logos/frog-green-full-18px.png\" width=\"9px\" height=\"9px\" style=\"vertical-align: middle; \" alt=\"Pullfrog\"></picture></a>&nbsp;&nbsp;｜ [View workflow run](https://github.com/thomasluizon/orbit-ui-mobile/actions/runs/47211018327/job/144628123213) ｜ via [Pullfrog](https://pullfrog.com) ｜ Using `claude-opus-5-5` ｜ [𝕏](https://x.com/pullfrogai)</sup>"
+  const pullfrogPoolLimitBody = "**No configured credential can serve this run.** Every credential for `anthropic/claude-opus-5-5` was turned down:\n\n- Your Claude subscription has hit its usage limit, which resets at **2026-12-09 10:00 UTC**. Re-trigger after it resets, or add an API key for this provider, which Pullfrog falls back to automatically.\n\n<!-- PULLFROG_DIVIDER_DO_NOT_REMOVE_PLZ -->\n<sup><a href=\"https://pullfrog.com\"><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://pullfrog.com/logos/frog-squircle-18px.png\"><img src=\"https://pullfrog.com/logos/frog-green-full-18px.png\" width=\"9px\" height=\"9px\" style=\"vertical-align: middle; \" alt=\"Pullfrog\"></picture></a>&nbsp;&nbsp;｜ [Rerun failed job ➔](https://pullfrog.com/trigger/thomasluizon/orbit-ui-mobile/47347014426?action=rerun) ｜ [View workflow run](https://github.com/thomasluizon/orbit-ui-mobile/actions/runs/47347014426) ｜ via [Pullfrog](https://pullfrog.com) ｜ Using `claude-opus-5-5`</sup>"
+  const rawNode = (login, body, offset) => ({ id: `IC_${Math.abs(offset)}_${login}`, url: "https://example.test/c", author: { login }, body, createdAt: iso(offset) })
+  const normalizeInto = async (target, { comments = [], reviews = [] }) => {
+    const response = {
+      data: {
+        repository: {
+          defaultBranchRef: { name: "main" },
+          open: { pageInfo: { hasNextPage: false }, nodes: [{ number: target.number }] },
+          [`pr${target.number}`]: {
+            number: target.number, state: target.state, isDraft: target.draft, headRefName: target.headRef, headRefOid: target.headSha,
+            baseRefName: target.baseRef, baseRefOid: target.baseSha, mergeStateStatus: target.mergeState, body: target.body,
+            changedFiles: target.changedFiles, author: { login: target.author }, statusCheckRollup: null,
+            reviews: { pageInfo: { hasPreviousPage: false }, nodes: reviews },
+            comments: { nodes: [rawNode("thomasluizon", marked("ticket", "T"), -3600 * 1000), ...comments] },
+          },
+        },
+      },
+    }
+    const [normalized] = (await readRepositoryState("ui", { knownNumbers: [target.number], slugOf: (key) => (key === "tickets" ? REPOSITORY : "thomasluizon/orbit-ui-mobile"), run: async () => JSON.stringify(response) })).pulls
+    Object.assign(target, { comments: normalized.comments, reviews: normalized.reviews })
+  }
+  const started = movedScene()
+  await started.run()
+  await normalizeInto(started.set.find((entry) => entry.number === 30), {
+    comments: [rawNode("thomasluizon", marked("request", PLAIN), -4 * MINUTE), rawNode("pullfrog", pullfrogChecklistBody, -4 * MINUTE + 6000)],
+  })
+  await started.run()
+  same("drive: after the start comment of the Pullfrog login every other request goes out and the move is confirmed", [requested(started), started.mem.reviewerMove.confirmed], [[30, 31, 32], true])
+  const reviewed = movedScene()
+  await normalizeInto(reviewed.set.find((entry) => entry.number === 30), {
+    comments: [rawNode("thomasluizon", marked("request", PLAIN), -4 * MINUTE)],
+    reviews: [{ state: "COMMENTED", submittedAt: iso(-3 * MINUTE), body: "", author: { login: "pullfrog" }, commit: { oid: HEAD }, comments: { nodes: [] } }],
+  })
+  await reviewed.run()
+  same("drive: after the checklist comment is deleted, a Pullfrog review submitted after the request confirms the move", [requested(reviewed), reviewed.mem.reviewerMove.confirmed], [[31, 32], true])
+  const limitAnswered = movedScene()
+  await normalizeInto(limitAnswered.set.find((entry) => entry.number === 30), {
+    comments: [rawNode("thomasluizon", marked("request", PLAIN), -4 * MINUTE), rawNode("pullfrog", pullfrogPoolLimitBody, -4 * MINUTE + 3000)],
+  })
+  await limitAnswered.run()
+  same("drive: a Pullfrog usage-limit comment after the request keeps every other request held", [requested(limitAnswered), limitAnswered.mem.reviewerMove.confirmed], [[], false])
+  const silent = movedScene()
+  await normalizeInto(silent.set.find((entry) => entry.number === 30), { comments: [rawNode("thomasluizon", marked("request", PLAIN), -4 * MINUTE)] })
+  await silent.run()
+  same("drive: a request with no start comment keeps every other request held", [requested(silent), silent.mem.reviewerMove.confirmed], [[], false])
+  const before = movedScene()
+  await normalizeInto(before.set.find((entry) => entry.number === 30), {
+    comments: [rawNode("thomasluizon", marked("request", PLAIN), -10 * MINUTE), rawNode("pullfrog", pullfrogChecklistBody, -10 * MINUTE + 6000)],
+  })
+  await before.run()
+  same("drive: a start comment of a request from before the move confirms nothing", [requested(before), before.mem.reviewerMove.confirmed], [[31], false])
+  const otherHolder = movedScene()
+  otherHolder.mem.reviewerMove = { from: "worker", to: "main", at: NOW - 5 * MINUTE, confirmed: false }
+  await otherHolder.run()
+  same("drive: a move that does not name the current holder holds no request", requested(otherHolder), [30, 31, 32])
+
   const pullfrogLimitedMany = scenario({ tickets: [ticket(7), ticket(8), ticket(9), ticket(10)], pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]], reading: below, workerAuth: WORKER_AUTH, workerReading: below })
   await pullfrogLimitedMany.run()
   same("drive: with two accounts a Pullfrog usage limit that a plan found starts no launch on the main account, even with orders left", pullfrogLimitedMany.launched.map(accountOfLaunch), [WORKER_DIRECTORY, WORKER_DIRECTORY])

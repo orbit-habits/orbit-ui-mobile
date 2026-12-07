@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path"
 
 import { setReviewerToken } from "./github.mjs"
+import { isUsageLimitMessage } from "./worker.mjs"
 
 /**
  * The Reviewer role of the driver account table. Pullfrog runs on the login of the OAuth token in the `CLAUDE_CODE_OAUTH_TOKEN` secret.
@@ -9,6 +10,44 @@ import { setReviewerToken } from "./github.mjs"
  * the row that takes the role. Precedent: a router that takes a rate-limited deployment out of the pool and serves from the others
  * (https://docs.litellm.ai/docs/routing).
  */
+
+/** The logins that Pullfrog comments with: GraphQL names the bot `pullfrog`, REST names it `pullfrog[bot]`. */
+const PULLFROG_LOGINS = ["pullfrog", "pullfrog[bot]"]
+const PULLFROG_DIVIDER = "<!-- PULLFROG_DIVIDER_DO_NOT_REMOVE_PLZ -->"
+const LEAPING_HEADLINE = /^Leaping into action(?:\.\.\.)?$/i
+const FAILURE_HEADLINE = /^(?:No configured credential can serve this run|Your .+ (?:has hit its usage limit|is out of credit|has reached its API spend limit|was rejected|sign-in has expired or been revoked|doesn't allow subscription sign-in|keyless auth could not be used)|No API key found|No credential reached the model provider|Your Pullfrog (?:Router )?balance (?:is empty|is used up|ran out)|You've reached the limit of your free trial credits|Pullfrog couldn't load your stored secrets|Pullfrog's model credential for this run was refused|The requested model is not available|An unrecognized error occurred)\b/i
+
+/**
+ * True for a Pullfrog issue comment that proves its run got quota: a checklist or an agent comment, never the initial
+ * `"Leaping into action..."` placeholder and never a usage-limit or failure comment.
+ */
+const isStartComment = (body) => {
+  const [content = "", footer = ""] = String(body ?? "").split(PULLFROG_DIVIDER)
+  const firstLine = content.trim().split(/\r?\n/, 1)[0].trim()
+  if (firstLine === "" || footer.includes("[Rerun failed job")) return false
+  const headline = /^\*\*([^*]+)\*\*/.exec(firstLine)?.[1]?.trim() ?? firstLine
+  return !LEAPING_HEADLINE.test(headline) && !FAILURE_HEADLINE.test(headline) && !isUsageLimitMessage(headline)
+}
+
+/**
+ * Reads the pull requests for the proof that the Pullfrog login has quota after `since` (epoch milliseconds). `requested` is true when a
+ * request comment after `since` exists, and `started` is true when a Pullfrog start comment or a Pullfrog review follows such a request on
+ * the same pull request. Pullfrog deletes its checklist comment when the run ends, so a review submitted after the request also proves quota.
+ */
+export const pullfrogStart = (pulls, since) => {
+  let requested = false
+  let started = false
+  for (const pull of pulls) {
+    const requests = pull.comments.filter((entry) => entry.kind === "request" && Date.parse(entry.createdAt) >= since)
+    if (requests.length === 0) continue
+    requested = true
+    const first = Math.min(...requests.map((entry) => Date.parse(entry.createdAt)))
+    const commentStarted = pull.comments.some((entry) => PULLFROG_LOGINS.includes(entry.author) && Date.parse(entry.createdAt) >= first && isStartComment(entry.body))
+    const reviewStarted = (pull.reviews ?? []).some((review) => PULLFROG_LOGINS.includes(review.author) && Date.parse(review.submittedAt) >= first)
+    if (commentStarted || reviewStarted) started = true
+  }
+  return { requested, started }
+}
 
 const TABLE_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/
 
