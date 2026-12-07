@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { OWNER_ITEM, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
+import { OWNER_ITEM, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { bodyFindings, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
@@ -841,6 +841,40 @@ const usageLimitCases = async () => {
   await sameRepository.run()
   same("drive: a limit that one plan finds while a slower plan of the same repository runs starts no worker and adds no launch comment", [only(sameRepository.calls, "createTicket").length, sameRepository.launched.length, only(sameRepository.calls, "comment").filter((entry) => entry[1] === "tickets").length], [1, 0, 0])
   same("drive: the result text is the last result line of a log", resultText(`{"type":"assistant"}\n${JSON.stringify({ type: "result", result: "area\nfinding" })}\n`), "area\nfinding")
+  await reviewerLimitCases()
+}
+
+/**
+ * The last 80 lines of the real `--log-failed` output of run 47406635182: the limit line, then the runner's post-job cleanup.
+ * A hyphen replaces the two em dashes of the real log, for the dash check.
+ */
+const REVIEWER_LIMIT_LOG = readFileSync(new URL("../__fixtures__/pullfrog-limit-log.txt", import.meta.url), "utf8")
+const REVIEWER_RESET = "2026-12-09T10:00:00.000Z"
+
+const reviewerLimitCases = async () => {
+  same("drive: the real reviewer limit log reads as a limit with its ISO reset", pullfrogLimitIn(REVIEWER_LIMIT_LOG)?.reset, REVIEWER_RESET)
+  same("drive: the claude CLI matcher reads no limit in the reviewer limit log", usageLimitIn(REVIEWER_LIMIT_LOG), null)
+  same("drive: the last 40 lines of the real reviewer log are post-job cleanup with no limit line", pullfrogLimitIn(REVIEWER_LIMIT_LOG.split("\n").slice(-40).join("\n")), null)
+  same("drive: a worker line with the reviewer limit text is no usage-limit result", isUsageLimitMessage(`» the run hit a usage limit that resets at ${REVIEWER_RESET}`), false)
+  const NO_LIMIT_LOG = "pullfrog\tRun agent\t2026-11-19T11:20:00.0000000Z ##[error]action failed: the agent exited 1"
+  const failedRun = (id, ago) => ({ databaseId: id, displayTitle: "Respond to mention on #7 [x]", status: "completed", conclusion: "failure", createdAt: iso(-ago * MINUTE), updatedAt: iso(-(ago - 2) * MINUTE) })
+  const planLine = async ({ requests, runs, logOf, known = [] }) => {
+    const scene = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [], comments: [comment("ticket", "T", -90 * MINUTE), ...requests.map((ago) => comment("request", PLAIN, -ago * MINUTE))] })] }, runs, routes: [["--log-failed", (args) => logOf(Number(args[2]))]] })
+    // The memory holds the limit of each run that the reader read before the newest request.
+    for (const [id, reset] of known) scene.mem.limitedRuns.set(id, reset)
+    await scene.run()
+    return scene.env.lines.find((line) => line.startsWith("pull ui#30:"))?.replace(/ \(Pullfrog hit a usage limit\)$/, "")
+  }
+  const twoFailed = [failedRun(81, 55), failedRun(82, 35)]
+  same("drive: two unanswered requests whose last run hit a reviewer usage limit wait until the reset", await planLine({ requests: [60, 40], runs: twoFailed, logOf: () => REVIEWER_LIMIT_LOG }), `pull ui#30: wait: Pullfrog hit a usage limit until ${REVIEWER_RESET}`)
+  same("drive: two unanswered requests whose runs failed with no limit park", await planLine({ requests: [60, 40], runs: twoFailed, logOf: () => NO_LIMIT_LOG }), "pull ui#30: park: Pullfrog gave no review after two requests")
+  const pastLimit = REVIEWER_LIMIT_LOG.replace(`resets at ${REVIEWER_RESET}`, `resets at ${iso(-10 * MINUTE)}`)
+  same("drive: a reviewer usage limit whose reset passed gets one new request", await planLine({ requests: [60, 40], runs: twoFailed, logOf: () => pastLimit }), `pull ui#30: request ${PLAIN}`)
+  const resetRuns = [failedRun(91, 75), failedRun(92, 55), failedRun(93, 35)]
+  const known = [[91, iso(-10 * MINUTE)], [92, iso(-10 * MINUTE)]]
+  same("drive: a request after the reset that gets no review is the first counted request and gets one more", await planLine({ requests: [80, 60, 40], runs: resetRuns, logOf: () => NO_LIMIT_LOG, known }), `pull ui#30: request ${PLAIN}`)
+  const secondAfterReset = await planLine({ requests: [80, 60, 40, 25], runs: [...resetRuns, failedRun(94, 20)], logOf: () => NO_LIMIT_LOG, known })
+  same("drive: two requests after the reset that get no review park", secondAfterReset, "pull ui#30: park: Pullfrog gave no review after two requests")
 }
 
 const workerCases = async () => {
