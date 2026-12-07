@@ -8,6 +8,7 @@ import type {
 } from '@orbit/shared/types'
 
 import { useApiKeyManagement } from '@/app/advanced-api-keys'
+import { createMockApiKey } from '@orbit/shared/__tests__/factories'
 
 const TestRenderer = require('react-test-renderer')
 
@@ -74,7 +75,7 @@ vi.mock('@/lib/step-up-storage', () => ({
 type ApiKeyManagement = ReturnType<typeof useApiKeyManagement>
 
 function apiKey(id: string): ApiKey {
-  return { id } as ApiKey
+  return createMockApiKey({ id })
 }
 
 function translate(key: string): string {
@@ -173,6 +174,21 @@ describe('useApiKeyManagement', () => {
       data: Array.from({ length: 4 }, (_unused, index) => apiKey(String(index))),
     }
     expect(renderApiKeys().current.canCreateKey).toBe(true)
+  })
+
+  it('leaves expired and revoked keys out of the list and the cap', () => {
+    mocks.apiKeysResult = {
+      data: [
+        createMockApiKey({ id: 'live' }),
+        ...Array.from({ length: 5 }, (_unused, index) =>
+          createMockApiKey({ id: `expired-${index}`, expiresAtUtc: '2020-01-01T00:00:00.000Z' }),
+        ),
+        createMockApiKey({ id: 'revoked', isRevoked: true }),
+      ],
+    }
+    const management = renderApiKeys().current
+    expect(management.apiKeys.map((key) => key.id)).toEqual(['live'])
+    expect(management.canCreateKey).toBe(true)
   })
 
   it('short-circuits create when offline and never calls the API', async () => {
