@@ -186,6 +186,7 @@ export const cases = () => {
     "F libc: Fatal signal 11 (SIGSEGV)",
     '12-04 04:23:30.567 W/unknown:BridgelessReact( 3955): ReactHost{0}.handleHostException(message = "addViewAt: failed to insert view [2696] into parent [56] at index 3")',
     "12-04 04:23:30.567 F/ReactNativeJS( 3955): fatal JavaScript runtime error",
+    'ReactHost{0}.handleHostException(message = "addViewAt: failed to insert view [2696] into parent [56] at index 3")',
   ]) T(`android-boot: rejects ${failure}`, fatalLogcat(failure))
   T("android-boot: accepts normal startup logs", !fatalLogcat("I ReactNativeJS: Running application\nI ReactNative: Application context initialized"))
   T("android-boot: accepts the recorded handled console error after a surviving first screen", !fatalLogcat(readFileSync(join(REPO_ROOT, "tools/__tests__/fixtures/android-startup-console-error.txt"), "utf8")))
