@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeApiKeys } from '../utils/api-key-active'
+import { activeApiKeys } from '../utils/api-key-creation'
 import { createMockApiKey } from './factories'
 
 const key = (id: string, expiresAtUtc: string | null, isRevoked = false) =>
