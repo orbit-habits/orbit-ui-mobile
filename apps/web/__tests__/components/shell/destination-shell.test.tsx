@@ -157,6 +157,7 @@ import { HabitCreateFrame } from '@/components/habits/habit-create-frame'
 import { HabitDetailScreen } from '@/components/habits/habit-detail-screen'
 import { useShellNoticeSlot } from '@/hooks/use-shell-notice-slot'
 import { ShellHeader } from '@/components/shell/shell-header'
+import { useRouteFocus } from '@/hooks/use-route-focus'
 import { PageHeader } from '@/components/ui/page-header'
 import { RouteTransitionShell } from '@/components/motion/route-transition-shell'
 import { NotificationInbox } from '@/components/navigation/notification-inbox'
@@ -789,6 +790,57 @@ describe('DestinationShell', () => {
     await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Read' })).toHaveFocus())
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.getByText('Habit').closest('[data-shell-header]')).toBeInTheDocument()
+  })
+
+  describe('arrival focus while a loading boundary shows', () => {
+    function RouteFocus() {
+      useRouteFocus(mocks.pathname)
+      return null
+    }
+    const app = (page: ReactNode) => <><RouteFocus /><DestinationShell onCreate={() => {}}>{page}</DestinationShell></>
+    const frames = () => act(async () => { await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))) })
+    const boundary = (extra?: ReactNode) => <div key="boundary" data-route-loading=""><h1 tabIndex={-1}>Loading</h1>{extra}</div>
+    const content = <div key="content"><h1 tabIndex={-1}>Real</h1></div>
+
+    async function arriveOnBoundary(origin?: HTMLElement) {
+      const view = render(app(<h1>Today</h1>))
+      origin?.focus()
+      mocks.pathname = '/calendar'
+      view.rerender(app(boundary()))
+      await frames()
+      await frames()
+      return view
+    }
+
+    it('moves focus to the real heading that replaces the boundary heading', async () => {
+      const view = await arriveOnBoundary()
+      expect(screen.getByRole('heading', { name: 'Loading' })).not.toHaveFocus()
+      view.rerender(app(boundary(<span>3</span>)))
+      await frames()
+      view.rerender(app(content))
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'Real' })).toHaveFocus())
+    })
+
+    it('moves focus to the real heading when the boundary heading had focus', async () => {
+      const view = await arriveOnBoundary()
+      screen.getByRole('heading', { name: 'Loading' }).focus()
+      view.rerender(app(content))
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'Real' })).toHaveFocus())
+    })
+
+    it.each(['control', 'open menu trigger'])('keeps focus on a %s that the person chose', async (kind) => {
+      const control = document.createElement('button')
+      if (kind !== 'control') control.setAttribute('data-menu-trigger', '')
+      if (kind !== 'control') control.setAttribute('aria-expanded', 'true')
+      document.body.append(control)
+      const view = await arriveOnBoundary(kind === 'control' ? undefined : control)
+      control.focus()
+      view.rerender(app(content))
+      await frames()
+      await frames()
+      expect(control).toHaveFocus()
+      control.remove()
+    })
   })
 
   it.each([false, true])('pins pushed headers outside the scroller at wide=%s', async (wide) => {

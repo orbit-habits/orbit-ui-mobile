@@ -150,6 +150,35 @@ describe('client navigation focus', () => {
     expect(screen.getByRole('heading', { name: 'Progress' })).toHaveFocus()
   })
 
+  it('treats focus on a loading boundary heading as not placed', async () => {
+    const rendered = render(view(<main><h1>Today</h1></main>))
+    navigation.pathname = '/calendar'
+    rendered.rerender(view(<main><div key="boundary" data-route-loading=""><h1 tabIndex={-1}>Calendar</h1></div></main>))
+    screen.getByRole('heading').focus()
+    finishNavigation()
+    rendered.rerender(view(<main><div key="content"><h1 tabIndex={-1}>Calendar</h1></div></main>))
+    await act(async () => {})
+    finishNavigation()
+    expect(screen.getByRole('heading')).toHaveFocus()
+    expect(screen.getByRole('heading').closest('[data-route-loading]')).toBeNull()
+  })
+
+  it('moves focus to the new heading when the focused heading leaves, until the person moves focus', async () => {
+    const rendered = render(view(<main><h1>Today</h1></main>))
+    navigation.pathname = '/profile'
+    rendered.rerender(view(<main><h1 key="first">Profile</h1><button type="button">Edit</button></main>))
+    finishNavigation()
+    rendered.rerender(view(<main><h1 key="second">Profile</h1><button type="button">Edit</button></main>))
+    await act(async () => {})
+    finishNavigation()
+    expect(screen.getByRole('heading')).toHaveFocus()
+    screen.getByRole('button').focus()
+    rendered.rerender(view(<main><h1 key="third">Profile</h1><button type="button">Edit</button></main>))
+    await act(async () => {})
+    finishNavigation()
+    expect(screen.getByRole('button')).toHaveFocus()
+  })
+
   it('preserves focus already placed by the owning shell or form', () => {
     const rendered = render(view(<main><h1>Today</h1></main>))
     navigation.pathname = '/habits/new'

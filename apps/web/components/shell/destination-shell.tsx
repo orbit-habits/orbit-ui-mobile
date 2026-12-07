@@ -233,6 +233,8 @@ function DestinationShellContent({
     const frame = requestAnimationFrame(() => {
       if (document.querySelector('[data-menu-trigger][aria-expanded="true"]')) return
       const heading = getShellHeading(document)
+      const leftToRouteFocus = heading?.closest('[data-route-loading]')
+      if (leftToRouteFocus) return
       const target = heading ?? document.querySelector<HTMLElement>('[data-shell-scroller]')
       if (target && !target.hasAttribute('tabindex')) target.tabIndex = -1
       target?.focus({ preventScroll: true })
