@@ -734,6 +734,9 @@ it.each([
   ['a 502 answer', answerStatus(502), { statusCode: 502 }],
   ['a 503 answer', answerStatus(503), { statusCode: 503 }],
   ['a 504 answer', answerStatus(504), { statusCode: 504 }],
+  ['a 521 answer', answerStatus(521), { statusCode: 521 }],
+  ['a 522 answer', answerStatus(522), { statusCode: 522 }],
+  ['a 524 answer', answerStatus(524), { statusCode: 524 }],
   ['a WebView load error', failToLoad, { code: '-6' }],
 ])('reports nothing when %s of the bridge host is followed by a bridge that loads', async (_case, fail, breadcrumbData) => {
   vi.mocked(captureMessage).mockClear()
@@ -741,8 +744,13 @@ it.each([
   const renderer = await renderWithFakeClock()
   const [asleep] = bridges(renderer)
   TestRenderer.act(() => fail(asleep!))
+  expect({ calls: vi.mocked(captureMessage).mock.calls, sentences: shownSentences(renderer) }).toEqual({
+    calls: [],
+    sentences: ['auth.turnstileLoading'],
+  })
   TestRenderer.act(() => { vi.advanceTimersByTime(TURNSTILE_RETRY_INTERVAL_MS) })
   const [awake] = bridges(renderer)
+  expect(awake).toBeDefined()
   expect(awake).not.toBe(asleep)
   post(awake!, { stage: 'script_started' })
   post(awake!, { stage: 'script_loaded' })
@@ -797,26 +805,31 @@ it.each([
   expect(sentTags()).toHaveLength(3)
 })
 
-it('reports the 503 status once, with the load deadline event, when every load of the bridge answers 503 until the deadline', async () => {
+it.each([
+  [503, 'Service Unavailable'],
+  [521, 'Web Server Is Down'],
+  [522, 'Connection Timed Out'],
+  [524, 'A Timeout Occurred'],
+])('reports the %i status once, with the load deadline event, when every load of the bridge answers it until the deadline', async (status, description) => {
   vi.mocked(captureMessage).mockClear()
   const renderer = await renderWithFakeClock()
   const bridgeUrl = bridges(renderer)[0]!.props.source.uri
   const host = new URL(bridgeUrl).hostname
   let elapsed = 0
   for (const delay of EXPECTED_BRIDGE_BACKOFF_MS) {
-    TestRenderer.act(() => bridges(renderer)[0]!.props.onHttpError(httpError(bridgeUrl, 503, 'Service Unavailable')))
-    expect(vi.mocked(captureMessage).mock.calls, `no event after the 503 at ${elapsed} ms`).toEqual([])
+    TestRenderer.act(() => bridges(renderer)[0]!.props.onHttpError(httpError(bridgeUrl, status, description)))
+    expect(vi.mocked(captureMessage).mock.calls, `no event after the ${status} at ${elapsed} ms`).toEqual([])
     TestRenderer.act(() => { vi.advanceTimersByTime(delay) })
     elapsed += delay
   }
-  TestRenderer.act(() => bridges(renderer)[0]!.props.onHttpError(httpError(bridgeUrl, 503, 'Service Unavailable')))
+  TestRenderer.act(() => bridges(renderer)[0]!.props.onHttpError(httpError(bridgeUrl, status, description)))
   expect(vi.mocked(captureMessage).mock.calls).toEqual([])
   TestRenderer.act(() => { vi.advanceTimersByTime(TURNSTILE_LOAD_DEADLINE_MS - elapsed) })
   expect(shownSentences(renderer)).toEqual(['auth.turnstileFailed'])
   expect(bridges(renderer)).toHaveLength(0)
   expect(vi.mocked(captureMessage).mock.calls).toEqual([
-    ['turnstile_load_failed', { level: 'warning', tags: { operation: 'turnstile_load', kind: 'http', host, status_code: 503, code: null },
-      extra: { description: 'Service Unavailable', elapsed_ms: TURNSTILE_LOAD_DEADLINE_MS }, fingerprint: ['turnstile_load_failed', 'http', '503'] }],
+    ['turnstile_load_failed', { level: 'warning', tags: { operation: 'turnstile_load', kind: 'http', host, status_code: status, code: null },
+      extra: { description, elapsed_ms: TURNSTILE_LOAD_DEADLINE_MS }, fingerprint: ['turnstile_load_failed', 'http', String(status)] }],
     deadlineEvent('bridge_deadline', host, TURNSTILE_LOAD_DEADLINE_MS),
   ])
 })
