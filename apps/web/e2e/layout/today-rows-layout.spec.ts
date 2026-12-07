@@ -493,7 +493,12 @@ for (const width of [412, 1352]) for (const reducedMotion of ['no-preference', '
     const body = row.locator('[data-habit-row-body]')
     await expect(row).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
-    const paint = () => row.evaluate((element) => ({ fill: getComputedStyle(element).backgroundColor, outline: getComputedStyle(element).boxShadow }))
+    const paint = () => row.evaluate((element) => ({ connected: element.isConnected, fill: getComputedStyle(element).backgroundColor, outline: getComputedStyle(element).boxShadow }))
+    const livePaint = async () => {
+      let read = await paint()
+      await expect.poll(async () => (read = await paint()).connected).toBe(true)
+      return read
+    }
     const samples = () => row.evaluate(async (element) => {
       const result: { fill: string; outline: string }[] = []
       const start = performance.now()
@@ -503,10 +508,10 @@ for (const width of [412, 1352]) for (const reducedMotion of ['no-preference', '
       } while (performance.now() - start < 550)
       return result
     })
-    const rest = await paint()
+    const rest = await livePaint()
     const [arrival] = await Promise.all([samples(), body.hover({ position: { x: 12, y: 12 } })])
     await row.evaluate(settleAnimations)
-    const hover = await paint()
+    const hover = await livePaint()
     expect(hover.fill).not.toBe(rest.fill)
     expect(hover.outline).not.toBe(rest.outline)
     const [exit] = await Promise.all([samples(), page.mouse.move(0, 0)])
