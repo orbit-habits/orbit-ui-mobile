@@ -26,7 +26,7 @@ import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUME
 import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
-import { pullfrogStart, reviewerSecretStore, validRowName } from "./lib/reviewer-move.mjs"
+import { pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
 import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sectionOf, setReviewerToken, touchesPath, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
@@ -54,7 +54,11 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   of its week gone times its Pace. A row runs 1 worker while its utilization is above its line, and 1 more for each 0.10
   under the line, up to its Workers. A Pace of off runs Workers workers with no line. A launch takes the row with the
   most free slots, the first one in table order on a tie. A row stops at its Pace: it starts no worker and runs no probe.
-  The stop of the Reviewer row also holds the Pullfrog requests, because Pullfrog runs on its login. A worker that ends on
+  Pullfrog runs on the login of the row whose token the CLAUDE_CODE_OAUTH_TOKEN secret holds, so the stop of that row also
+  holds the Pullfrog requests. That row is the Reviewer row, except while the Reviewer row waits on a usage limit: then the
+  driver swaps the secret to the saved token of the claude row with quota (the most free slots, the first one in table order
+  on a tie), logs one reviewer move line, and swaps it back when the limit ends. A weekly pace stop alone moves nothing. After
+  a swap one Pullfrog request goes first, and the others wait for its start comment. A worker that ends on
   a usage limit stops its row until its reset, and the order starts again on another row. The pace line and each launch
   record name the row. The driver still merges a pull request that meets the bar.
   When git cannot prepare the worktree of an order, no launch counts toward a cap. The driver logs the error, tells the owner
@@ -122,6 +126,7 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   --reviewer-token [--row <name>]  read a Claude OAuth token on stdin and set CLAUDE_CODE_OAUTH_TOKEN in the three repositories and
               clear the recorded holder of the secret; print each repository's result and never the token. With --row, the driver only
               saves the token as the Pullfrog token of that table row: it sets no secret, makes no gh call and records no holder.
+              The driver swaps the secret to that saved token when the row takes the Pullfrog login, with the driver's gh login.
               Mint the token of a row with claude setup-token under the home of the row.
   --preflight  run the checks that a loop start runs before the first tick (the tools on PATH and the configuration), then exit 0.
               The driver runs it on a new commit before it switches to that commit.
@@ -509,6 +514,38 @@ const confirmGate = (env, mem, states, holder) => {
   // A request that already went out keeps the slot closed until its start comment: no other pull request sends one.
   let owner = seen.requested ? "" : null
   return { reason, allows: (item) => { owner ??= item; return owner === item } }
+}
+
+/** The wait before the driver tries again a swap of the Pullfrog secret that gh refused. */
+const SWAP_RETRY_MS = 10 * 60 * 1000
+
+/**
+ * Settles the row that holds the Pullfrog login and returns it. While the declared Reviewer row waits on a usage limit and the holder has no
+ * quota, the driver swaps the secret to the saved token of `reviewerTarget`. When the limit ends, it swaps the secret back to the declared row,
+ * so the weekly stop of that row holds the Pullfrog requests again. A weekly pace stop alone moves nothing. A dry run, a row with no saved
+ * token and a failed swap keep the holder, and the log says why once. A swap writes `mem.reviewerMove`, so one request goes first.
+ */
+const settleReviewer = async (env, mem, declared, paces) => {
+  const holder = holderOf(env, mem)
+  const store = env.reviewerSecret
+  if (declared === null || holder === null || store === undefined) return holder
+  const limit = paces[declared].limitedUntil
+  const target = limit === null ? declared : holder !== declared && !paces[holder].stopped ? holder : reviewerTarget({ rows: mem.rows, paces, known: knownAccounts(mem), declared })
+  if (target === holder) return holder
+  const why = limit === null ? `the usage limit of ${declared} ended` : `${declared} waits on a usage limit until ${new Date(limit).toISOString()}`
+  const hold = (signature, reason) => logChange(env, mem, { scope: "reviewer-swap", signature, item: "reviewer", action: "hold", reason: `the Pullfrog login stays on ${holder} (${why}): ${reason}` })
+  if (target === null) { hold("none", "no other claude row has quota"); return holder }
+  if (env.now() < (mem.reviewerSwapRetryAt ?? 0)) { mem.loggedSeen.add("reviewer-swap"); return holder }
+  const table = rowOf(mem, target)?.table ?? target
+  const swapped = env.dryRun ? { ok: false, reason: "a dry run changes no secret" } : await store.swap(table)
+  if (!swapped.ok) {
+    if (!env.dryRun && store.has(table)) mem.reviewerSwapRetryAt = env.now() + SWAP_RETRY_MS
+    hold(`${target} ${swapped.reason}`, swapped.reason)
+    return holder
+  }
+  log(env, "reviewer", "move", `the Pullfrog login moves from ${holder} to ${target}: ${why}`)
+  mem.reviewerMove = { from: holder, to: target, at: env.now(), confirmed: false }
+  return target
 }
 
 /**
@@ -4591,9 +4628,9 @@ const runTick = async (env, mem) => {
     paces[name] = decidePace(env, mem, running, allowances, row)
   }
   // The weekly stop of the declared Reviewer row has an issue that is the owner's to lift, whoever holds the secret.
-  // The row that holds the secret decides the hold of Pullfrog requests, because Pullfrog runs on its login.
+  // The row that holds the secret decides the hold of Pullfrog requests, because Pullfrog runs on its login. A usage limit of the declared row moves it.
   const declared = reviewerOf(mem)
-  const reviewer = holderOf(env, mem)
+  const reviewer = account.ok ? await settleReviewer(env, mem, declared, paces) : holderOf(env, mem)
   if (account.ok && declared !== null) await syncStop(env, tickets, paces[declared], { holdsPullfrog: reviewer === declared })
   // Only the Pullfrog request hold reads the holder. The questions, harness review and finding runs start on the main account, so the declared row decides their stop and slot.
   const reviewerStopped = reviewer !== null && paces[reviewer].stopped
@@ -4947,6 +4984,8 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     geminiVersion: memoFor(HOUR_MS, () => { const result = spawnSync("agy", ["--version"], { encoding: "utf8", timeout: 30 * 1000 }); const text = (result.stdout ?? "").trim(); return result.status === 0 && text !== "" ? text : null }),
     driverWorktree: dirname(dirname(fileURLToPath(import.meta.url))), selfUpdate: false,
     releasePorts: realPorts({ run: runBounded, toolsDirectory: dirname(fileURLToPath(import.meta.url)) }),
+    // The swap of the Pullfrog secret runs on the driver's gh login, like `--reviewer-token`.
+    reviewerSecret: reviewerSecretStore({ dir: stateDir, slugs: REPOSITORY_KEYS.map((key) => repositorySlug(config.repos[key])), runGh: (args, input) => runBounded("gh", args, { timeoutMs: 60 * 1000, input }) }),
     smoke: async (worktree) => { const [file, ...args] = smokeArguments(worktree); return (await runBounded(file, args, { timeoutMs: 60 * 1000 })).status === 0 },
     log: (line) => console.log(line),
     slugOf: (key) => (key === "tickets" ? config.tickets.repository : repositorySlug(config.repos[key])),

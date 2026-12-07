@@ -49,6 +49,20 @@ export const pullfrogStart = (pulls, since) => {
   return { requested, started }
 }
 
+/**
+ * The row that takes the Pullfrog login while the declared Reviewer row waits on a usage limit, or null. It is a claude row with a known
+ * login, workers above 0 and no stop, with the most free slots, the first in table order on a tie. A weekly pace stop alone moves nothing.
+ */
+export const reviewerTarget = ({ rows, paces, known, declared }) => {
+  if (declared === null || (paces[declared]?.limitedUntil ?? null) === null) return null
+  let best = null
+  for (const row of rows) {
+    const open = row.name !== declared && row.runner === "claude" && row.workers > 0 && known.includes(row.name) && paces[row.name]?.stopped === false
+    if (open && (best === null || paces[row.name].free > paces[best].free)) best = row.name
+  }
+  return best
+}
+
 const TABLE_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/
 
 /** True for a short kebab-case table row name, the only form that is safe as a file name. */

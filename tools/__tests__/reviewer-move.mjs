@@ -3,7 +3,7 @@ import { join } from "node:path"
 
 import { main, parseArguments } from "../drive.mjs"
 import { readRepositoryState } from "../lib/github.mjs"
-import { pullfrogStart, reviewerSecretStore } from "../lib/reviewer-move.mjs"
+import { pullfrogStart, reviewerSecretStore, reviewerTarget } from "../lib/reviewer-move.mjs"
 import { root, same } from "./_harness.mjs"
 
 const N = "lib/reviewer-move.mjs"
@@ -26,7 +26,21 @@ export const cases = async () => {
   await casesStore()
   await casesStart()
   await casesSwap()
+  casesTarget()
   await casesCommand()
+}
+
+const casesTarget = () => {
+  const row = (name, extra = {}) => ({ name, runner: "claude", workers: 3, ...extra })
+  const pace = (free, extra = {}) => ({ free, stopped: false, limitedUntil: null, ...extra })
+  const limited = pace(0, { stopped: true, limitedUntil: Date.parse("2026-12-09T10:00:00Z") })
+  const rows = [row("contact"), row("old-max"), row("spare"), row("agy", { runner: "gemini" })]
+  const pick = (paces, extra = {}) => reviewerTarget({ rows: extra.rows ?? rows, paces, known: extra.known ?? ["contact", "old-max", "spare", "agy"], declared: "contact" })
+  same(`${N}: a usage limit of the Reviewer row moves the role to the claude row with the most free slots`, pick({ contact: limited, "old-max": pace(1), spare: pace(2), agy: pace(5) }), "spare")
+  same(`${N}: on a tie the first row in table order takes the role`, pick({ contact: limited, "old-max": pace(2), spare: pace(2), agy: pace(5) }), "old-max")
+  same(`${N}: a weekly pace stop alone moves nothing`, pick({ contact: pace(0, { stopped: true }), "old-max": pace(2), spare: pace(2), agy: pace(5) }), null)
+  same(`${N}: a stopped row, a row with 0 workers and a row with no known login take no role`, pick({ contact: limited, "old-max": pace(0, { stopped: true }), spare: pace(2), agy: pace(5) }, { rows: [rows[0], rows[1], row("spare", { workers: 0 }), row("third")], known: ["contact", "old-max", "spare"] }), null)
+  same(`${N}: with no declared Reviewer row nothing moves`, reviewerTarget({ rows, paces: { "old-max": pace(2) }, known: ["old-max"], declared: null }), null)
 }
 
 const FOOTER = (parts) => `\n\n<!-- PULLFROG_DIVIDER_DO_NOT_REMOVE_PLZ -->\n<sup><a href="https://pullfrog.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://pullfrog.com/logos/frog-squircle-18px.png"><img src="https://pullfrog.com/logos/frog-green-full-18px.png" width="9px" height="9px" style="vertical-align: middle; " alt="Pullfrog"></picture></a>&nbsp;&nbsp;｜ ${parts.join(" ｜ ")}</sup>`

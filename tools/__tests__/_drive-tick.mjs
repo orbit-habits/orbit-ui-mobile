@@ -8,6 +8,7 @@ import { OWNER_ITEM, accountFrom, accountOfHome, allowOverLimit, claudeHomeOf, g
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { FINDING_HEAD, bodyFindings, readRepositoryState, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
+import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
 import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
 import { directoryHolders, isUsageLimitMessage, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
 import { REPO_ROOT, T, root, same, stageRepo } from "./_harness.mjs"
@@ -4719,6 +4720,45 @@ const twoAccountCases = async () => {
   otherHolder.mem.reviewerMove = { from: "worker", to: "main", at: NOW - 5 * MINUTE, confirmed: false }
   await otherHolder.run()
   same("drive: a move that does not name the current holder holds no request", requested(otherHolder), [30, 31, 32])
+
+  // The driver moves the Pullfrog login: a usage limit of the Reviewer row swaps the secret to the saved token of the claude row with quota.
+  const swapScene = ({ holder = null, saved = ["worker"], limited = true, dryRun = false, ...extra } = {}) => {
+    const scene = holderScene(holder, { tickets: [ticket(7), ticket(8)], pulls: { ui: [askedPull()] }, runs: [pullfrogRun(3, -20 * MINUTE, -15 * MINUTE)], probeReading: rejected, dryRun, ...extra })
+    const secrets = []
+    scene.env.reviewerSecret = reviewerSecretStore({ dir: scene.env.stateDir, slugs: ["o/ui", "o/api", "o/landing"], runGh: async (args, input) => { secrets.push(`${args[args.indexOf("--repo") + 1]} ${input}`); return { status: 0 } } })
+    for (const name of saved) scene.env.reviewerSecret.save(name, `token-${name}`)
+    if (limited) scene.mem.stoppedUntil = RESETS_AT * 1000
+    return Object.assign(scene, { secrets })
+  }
+  const moveLines = (scene) => scene.messages.filter((line) => line.includes(" reviewer move ("))
+  const swapHolds = (scene) => scene.messages.filter((line) => line.includes(" reviewer hold (the Pullfrog login stays"))
+  const usageHolds = (scene) => [...scene.env.lines, ...scene.messages].filter((line) => line.includes("the weekly usage stop holds Pullfrog requests"))
+  const holderNow = (scene) => scene.env.reviewerSecret.holder()
+  const moved = swapScene()
+  await moved.run()
+  same("drive: a Reviewer row at its usage limit and a claude row with quota give no usage-stop hold and 1 move line", [usageHolds(moved).length, moveLines(moved).length, holderNow(moved), moved.secrets, commentsOf(moved.calls, 30).length > 0], [0, 1, "worker", ["o/ui token-worker", "o/api token-worker", "o/landing token-worker"], true])
+  same("drive: the move line names both rows and the end of the usage limit", moveLines(moved)[0]?.endsWith(`(the Pullfrog login moves from main to worker: main waits on a usage limit until ${new Date(RESETS_AT * 1000).toISOString()})`), true)
+  same("drive: the move records the swap, so one request goes first", [moved.mem.reviewerMove?.from, moved.mem.reviewerMove?.to, moved.mem.reviewerMove?.confirmed], ["main", "worker", false])
+  await moved.run()
+  same("drive: a second tick of the same limit swaps nothing again", [moveLines(moved).length, moved.secrets.length], [1, 3])
+  const weeklyOnly = swapScene({ limited: false, reading: stoppedReading })
+  await weeklyOnly.run()
+  same("drive: a weekly pace stop alone moves no Pullfrog login and keeps the hold", [moveLines(weeklyOnly).length, holderNow(weeklyOnly), weeklyOnly.secrets.length, commentsOf(weeklyOnly.calls, 30).length], [0, null, 0, 0])
+  const unsaved = swapScene({ saved: [] })
+  await unsaved.run()
+  await unsaved.run()
+  same("drive: with no saved token of the target row the hold stays and one line says why", [moveLines(unsaved).length, commentsOf(unsaved.calls, 30).length, swapHolds(unsaved).map((line) => line.replace(/^\S+ /, ""))], [0, 0, [`reviewer hold (the Pullfrog login stays on main (main waits on a usage limit until ${new Date(RESETS_AT * 1000).toISOString()}): no saved Pullfrog token for the row worker)`]])
+  const dry = swapScene({ dryRun: true })
+  await dry.run()
+  same("drive: a dry run changes no secret and says why", [moveLines(dry).length, dry.secrets.length, holderNow(dry), swapHolds(dry).some((line) => line.endsWith(": a dry run changes no secret)"))], [0, 0, null, true])
+  const refused = swapScene()
+  refused.env.reviewerSecret = reviewerSecretStore({ dir: refused.env.stateDir, slugs: ["o/ui"], runGh: async (args, input) => { refused.secrets.push(input); return { status: 1 } } })
+  await refused.run()
+  await refused.run()
+  same("drive: a failed swap keeps the hold, logs why once and waits before it tries again", [moveLines(refused).length, commentsOf(refused.calls, 30).length, swapHolds(refused).length, refused.secrets], [0, 0, 1, ["token-worker"]])
+  const ended = swapScene({ holder: "worker", saved: ["main", "worker"], limited: false })
+  await ended.run()
+  same("drive: when the usage limit of the Reviewer row ends the secret swaps back to it", [holderNow(ended), ended.secrets, moveLines(ended).map((line) => line.replace(/^\S+ /, ""))], ["main", ["o/ui token-main", "o/api token-main", "o/landing token-main"], ["reviewer move (the Pullfrog login moves from worker to main: the usage limit of main ended)"]])
 
   const pullfrogLimitedMany = scenario({ tickets: [ticket(7), ticket(8), ticket(9), ticket(10)], pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]], reading: below, workerAuth: WORKER_AUTH, workerReading: below })
   await pullfrogLimitedMany.run()
