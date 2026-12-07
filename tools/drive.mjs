@@ -3799,6 +3799,7 @@ const applyWaitFind = async (env, mem, tickets, states, exit, ticket, text) => {
     const body = marked("wait-pending", `${waitPendingLine(exit.wait.pullNumber, newest)}\n\nPending: ${answer.reason}`)
     await env.github.comment("tickets", ticket.number, body)
     ticket.comments.push({ kind: "wait-pending", body, createdAt: new Date(env.now()).toISOString() })
+    await refundLaunch(env, ticket, exit, "the wait find answered Pending")
     return log(env, item, "wait-pending", oneLine(answer.reason))
   }
   if (exit.wait.hasOtherItems) {
@@ -4074,7 +4075,9 @@ const admit = async (env, mem, tickets, states, { running, room, full, skip = ne
       continue
     }
     // The launches before the newest owner decision are answered, so a decided order gets its full count again.
-    const launches = launchesOf(ticket, ownerDecisionAt(env, ticket)).filter((entry) => entry.branch === verdict.order.branch && entry.kind === verdict.order.kind)
+    // A wait find keeps one branch name across a park, so a wait that resumes after `parked` leaves gets its full count again too.
+    const since = verdict.order.wait ? Math.max(ownerDecisionAt(env, ticket), newestOf(ticket.comments, PARKED)) : ownerDecisionAt(env, ticket)
+    const launches = launchesOf(ticket, since).filter((entry) => entry.branch === verdict.order.branch && entry.kind === verdict.order.kind)
     if (running.branches.has(verdict.order.branch)) {
       decisions.set(ticket.number, "wait: a worker runs on its branch")
       continue

@@ -1974,8 +1974,10 @@ const waitItemCases = async () => {
   same("drive: the release history of a first run that skipped the named job, then a run that ran it, closes the ticket with its Measured line and does not park it", [migration.launched.length, migration.launched[1].order.includes("47336246557") && migration.launched[1].order.includes("47357024018"), only(migration.calls, "closeTicket"), migrationClose.includes(exportLine), kindsOf(migration, 2470, "parked").length], [2, true, [["closeTicket", 2470]], true, 0])
 
   const installedMerge = { number: 2927, body: `Tracks ${REPOSITORY}#${2475}\n\nRemaining: wait: ui desktop-acceptance.yml: read the first 10 runs after the merge in which the job \`installed (windows-latest)\` executed, not skipped`, mergedAt: "2026-12-04T15:00:27Z", headRefName: "fix/ticket-2475", mergeCommit: { oid: "b0dced48b7a334537f9f5ed3b72ea9d895d3d366" } }
+  const waitBranch2475 = `chore/ticket-2475-wait-${installedMerge.number}`
   const installedRuns = [{ databaseId: 47429493032, status: "completed", conclusion: "success", headSha: "f4c9965f340d383005335888a218b31511643631", createdAt: "2026-12-04T21:31:46Z" }, { databaseId: 47360004965, status: "completed", conclusion: "success", headSha: "b0dced48b7a334537f9f5ed3b72ea9d895d3d366", createdAt: "2026-12-04T15:10:00Z" }]
-  const installed = waitReplay({ number: 2475, repoKey: "ui", merge: installedMerge, workflow: "desktop-acceptance.yml", runs: installedRuns, answers: ["Pending: 1 of 10 executions of installed (windows-latest)"] })
+  const installedLine = "Measured: 0 of 10 failures of Interactive controls require role and name on Desktop Installed Acceptance run 47700000000"
+  const installed = waitReplay({ number: 2475, repoKey: "ui", merge: installedMerge, workflow: "desktop-acceptance.yml", runs: installedRuns, answers: ["Pending: 1 of 10 executions of installed (windows-latest)", "Pending: 2 of 10 executions of installed (windows-latest)", "Pending: 3 of 10 executions of installed (windows-latest)", installedLine] })
   await installed.run()
   await installed.run()
   await installed.run()
@@ -1987,12 +1989,25 @@ const waitItemCases = async () => {
   same("drive: a newer completed run whose commit does not contain the merge starts no wait find and writes no second wait-pending comment", [installed.launched.length, kindsOf(installed, 2475, "wait-pending").length], [1, 1])
   installedRuns.unshift({ ...installedRuns[1], databaseId: 47500000000, createdAt: "2026-12-05T09:00:00Z" })
   await installed.run()
-  same("drive: a completed run newer than the wait-pending run starts the next wait find", installed.launched.length, 2)
+  await installed.run()
+  installedRuns.unshift({ ...installedRuns[0], databaseId: 47600000000, createdAt: "2026-12-05T10:00:00Z" })
+  await installed.run()
+  await installed.run()
+  same("drive: 3 Pending wait finds across newer runs refund each launch, keep every find on the wait branch and worker model, and do not park", [installed.launched.map((entry) => [entry.invocation.own.branch, entry.invocation.model]), kindsOf(installed, 2475, "wait-pending").length, kindsOf(installed, 2475, "parked").length], [[[waitBranch2475, "claude-sonnet-5-5"], [waitBranch2475, "claude-sonnet-5-5"], [waitBranch2475, "claude-sonnet-5-5"]], 3, 0])
+  installedRuns.unshift({ ...installedRuns[0], databaseId: 47700000000, createdAt: "2026-12-05T11:00:00Z" })
+  await installed.run()
+  await installed.run()
+  same("drive: a Measured answer after 3 Pending wait finds closes the ticket on the worker model", [installed.launched.length, installed.launched[3]?.invocation.own.branch, installed.launched[3]?.invocation.model, only(installed.calls, "closeTicket"), kindsOf(installed, 2475, "close")[0]?.includes(installedLine)], [4, waitBranch2475, "claude-sonnet-5-5", [["closeTicket", 2475]], true])
 
-  const parkedPending = [comment("wait-pending", `Wait pending for #${installedMerge.number} after run 47429493032\n\nPending: 1 of 10`, -2 * 3600 * 1000), comment("parked", "Parked by the driver: the wait run failed: x.\n\nPlans and launches:\n- `chore/ticket-2475-wait-2927`: find on sonnet", -3600 * 1000)]
+  const parkedPending = [
+    comment("wait-pending", `Wait pending for #${installedMerge.number} after run 47429493032\n\nPending: 1 of 10`, -3 * 3600 * 1000),
+    comment("launch", JSON.stringify({ kind: "find", part: null, branch: waitBranch2475, pr: null, model: "claude-sonnet-5-5" }), -150 * 60 * 1000),
+    comment("launch", JSON.stringify({ kind: "find", part: null, branch: waitBranch2475, pr: null, model: "claude-opus-5-5" }), -120 * 60 * 1000),
+    comment("parked", `Parked by the driver: the wait run failed: x.\n\nPlans and launches:\n- \`${waitBranch2475}\`: find on claude-sonnet-5-5, find on claude-opus-5-5`, -3600 * 1000),
+  ]
   const resumed = waitReplay({ number: 2475, repoKey: "ui", merge: installedMerge, workflow: "desktop-acceptance.yml", runs: installedRuns.filter((run) => run.databaseId <= 47429493032), answers: ["Pending: 1 of 10"], comments: parkedPending })
   await resumed.run()
-  same("drive: a wait park whose parked label is gone resumes the wait with a find that reads every run again, not a build", [resumed.launched.length, orderText(resumed).includes("## This order (find)"), orderText(resumed).includes("47360004965")], [1, true, true])
+  same("drive: a wait park whose parked label is gone resumes the wait on the worker model with a find that reads every run again, not a replan or build", [resumed.launched.length, resumed.launched[0]?.invocation.own.branch, resumed.launched[0]?.invocation.model, orderText(resumed).includes("## This order (find)"), orderText(resumed).includes("47360004965")], [1, waitBranch2475, "claude-sonnet-5-5", true, true])
 
   const lateMerge = { ...installedMerge, mergedAt: new Date(NOW - 15 * 24 * 3600 * 1000).toISOString() }
   const late = waitReplay({ number: 2475, repoKey: "ui", merge: lateMerge, workflow: "desktop-acceptance.yml", runs: [{ ...installedRuns.at(-1), createdAt: new Date(NOW - 14 * 24 * 3600 * 1000).toISOString() }], answers: ["Pending: 1 of 10 executions"] })
