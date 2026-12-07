@@ -50,12 +50,13 @@ Report the absolute path and the file size.
    adb -s <serial> uninstall org.useorbit.app
    adb -s <serial> install -r <apk>
    ```
-4. Launch the app. A live `pidof` result and an empty crash buffer are the pass.
+4. Launch the app. The pass is a live `pidof` result, an empty crash buffer and no `handleHostException` line.
    ```bash
    adb -s <serial> logcat -c
    adb -s <serial> shell monkey -p org.useorbit.app -c android.intent.category.LAUNCHER 1
    adb -s <serial> shell pidof org.useorbit.app
    adb -s <serial> logcat -b crash -d
+   adb -s <serial> logcat -d | grep handleHostException
    ```
 
 Say plainly when the app crashed. Never infer success from the install step alone.
