@@ -1826,6 +1826,56 @@ const gateCheckCases = async () => {
   same("drive: a gate job that fails at a later step of its own stays a flake suspect", suspects(ownWork), ["driver flake-suspect 9001 Unit Tests"])
 }
 
+/** A failed job with no failed step ran no test, and a flake suspect needs a failed test with lines that name it. */
+const noTestFailedCases = async () => {
+  const suspects = (scene) => commentsOf(scene.calls, 30).filter((text) => text.includes("driver flake-suspect"))
+  const records = (scene) => commentsOf(scene.calls, 30).filter((text) => text.startsWith("<!-- orbit-drive:record -->")).map((text) => comment("record", text.split("\n").slice(1).join("\n")))
+  const passedOn = async (name, scene) => {
+    const after = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check(name, "SUCCESS")], comments: [comment("ticket", "T"), ...records(scene)] })] } })
+    await after.run()
+    return after
+  }
+  // The job that a cancelled job of its run left red: its steps all failed or were skipped by the missing checkout, and a log read of it is empty.
+  const empty = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Checks", "FAILURE")], comments: [comment("ticket", "T")] })] }, failedSteps: [], routes: [["actions/jobs/11/logs", "Run the tools harness\n##[error]Process completed with exit code 1.\n"]] })
+  await empty.run()
+  same("drive: a failed job with no failed step gets one rerun, no flake record and no order", [only(empty.calls, "rerunFailed"), suspects(empty).length, empty.launched.length], [[["rerunFailed", "ui", "9001"]], 0, 0])
+  const emptyPassed = await passedOn("Checks", empty)
+  same("drive: a failed job with no failed step that passes on the rerun files no flaky-check ticket", [queued(emptyPassed).length, only(emptyPassed.calls, "rerunFailed").length], [0, 0])
+  const emptyAgain = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Checks", "FAILURE")], comments: [comment("ticket", "T"), RERAN] })] }, failedSteps: [] })
+  await emptyAgain.run()
+  same("drive: a failed job with no failed step that fails after the rerun gets a ci-fix order", [only(emptyAgain.calls, "rerunFailed").length, emptyAgain.launched.length], [0, 1])
+
+  const real = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Unit Tests", "FAILURE")], comments: [comment("ticket", "T")] })] }, failedSteps: ["Run Domain Tests"], routes: [["actions/jobs/11/logs", "Failed Orbit.Domain.Tests.HabitTests\n##[error]Process completed with exit code 1.\n"]] })
+  await real.run()
+  same("drive: a failed test step gets one rerun and a flake record with lines", [only(real.calls, "rerunFailed"), suspects(real).map((entry) => entry.split("\n").slice(1).filter(Boolean).length > 1)], [[["rerunFailed", "ui", "9001"]], [true]])
+  const realPassed = await passedOn("Unit Tests", real)
+  const ticketOf = queued(realPassed)
+  same("drive: a failed test step that passes on the rerun files one flaky-check ticket that holds the failed lines", [ticketOf.length, /Failed Orbit\.Domain\.Tests\.HabitTests/.test(JSON.stringify(ticketOf))], [1, true])
+
+  const request = real.calls.find((entry) => entry[0] === "gh" && entry[1].includes("actions/jobs/11/logs"))
+  same("drive: the job log read passes the escape sequence flag", request?.[1], "api --allow-escape-sequences repos/thomasluizon/ui/actions/jobs/11/logs")
+  // The recorded log of a real job holds ANSI color codes, and one error line with a line after it.
+  const recordedLog = FIXTURE.jobLogWithEscapes.lines
+  const colored = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Unit Tests", "FAILURE")], comments: [comment("ticket", "T")] })] }, failedSteps: ["Run Domain Tests"], routes: [["actions/jobs/11/logs", recordedLog.join("\n")]] })
+  await colored.run()
+  const coloredLines = suspects(colored).map((entry) => entry.split("\n").slice(1))
+  same("drive: the failed lines of a flake record hold no escape code and end at the last error", [coloredLines.length, coloredLines[0]?.some((line) => line.includes("\u001b")), coloredLines[0]?.at(-1)], [1, false, recordedLog[14].replace(/\u001b\[[0-9;]*m/g, "")])
+  same("drive: the failed lines keep the text of a colored line, less its codes", coloredLines[0]?.[2], recordedLog[1].replace(/\u001b\[[0-9;]*m/g, ""))
+  const unreadable = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Unit Tests", "FAILURE")], comments: [comment("ticket", "T")] })] }, failedSteps: ["Run Domain Tests"], routes: [["actions/jobs/11/logs", () => { throw new Error("the response contains terminal escape sequences") }]] })
+  await unreadable.run()
+  same("drive: an unreadable job log leaves one marker line, never an empty block", suspects(unreadable).map((entry) => entry.split("\n").slice(1).filter(Boolean).length), [2])
+  const unreadablePassed = await passedOn("Unit Tests", unreadable)
+  same("drive: a suspect with only the marker line files no flaky-check ticket and is closed", [queued(unreadablePassed).length, commentsOf(unreadablePassed.calls, 30).filter((entry) => entry.includes("driver flake-filed")).length], [0, 1])
+  // The read error that carries escape codes and a second line leaves one clean marker line.
+  const noisy = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Unit Tests", "FAILURE")], comments: [comment("ticket", "T")] })] }, failedSteps: ["Run Domain Tests"], routes: [["actions/jobs/11/logs", () => { throw new Error("gh api failed: \u001b[31mHTTP 410\u001b[0m\nsecond line") }]] })
+  await noisy.run()
+  same("drive: the marker line of an unreadable log holds the first line of the error, less its escape codes", suspects(noisy).map((entry) => entry.split("\n").slice(1)), [["driver flake-suspect 9001 Unit Tests", "The log of the job could not be read: gh api failed: HTTP 410"]])
+  // A record that an older driver wrote has no line at all. Its check passes on the run, and it must queue nothing.
+  const oldRecord = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Checks", "SUCCESS")], comments: [comment("ticket", "T"), comment("record", "driver flake-suspect 9001 Checks")] })] } })
+  await oldRecord.run()
+  same("drive: a suspect record with no line files no flaky-check ticket and writes one flake-filed record", [queued(oldRecord).length, commentsOf(oldRecord.calls, 30).filter((entry) => entry.includes("driver flake-filed 9001 Checks")).length], [0, 1])
+}
+
 /** GitHub search does not index every pull request, so the recent plain list joins each search read. */
 const unindexedMergeCases = async () => {
   const unindexed = (number, ticketNumber) => ({ number, body: `Tracks ${REPOSITORY}#${ticketNumber}\n\n## Manual steps\n\nNone.\n\nRemaining: none\n`, headRefName: `fix/ticket-${ticketNumber}`, mergedAt: iso(-3600 * 1000) })
@@ -6293,6 +6343,7 @@ export const driverUnit = async () => {
   await updateCases()
   await ciCases()
   await gateCheckCases()
+  await noTestFailedCases()
   await closeCases()
   await unindexedMergeCases()
   await sweepCases()
