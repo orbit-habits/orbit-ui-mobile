@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
-import { bodyFindings } from "../lib/github.mjs"
+import { bodyFindings, readRepositoryState } from "../lib/github.mjs"
 import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, createTicket, driverLockedLabels, editLabels, everyPlaceOf, gateSealHolds, isAncestor, isPartProblem, launchLabelProblem, lockReport, measureOf, mergeBar, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
@@ -463,8 +463,35 @@ const capBarCases = () => {
 
 /** The real body of Pullfrog review 6160336979 (ui#2849): one finding, written as a list item under `## Spec`, with `- none` under `## Standards`. */
 const LISTED_REVIEW = readFileSync(join(REPO_ROOT, "tools/__tests__/fixtures/pullfrog-review-6160336979.md"), "utf8")
+/** The real Pullfrog review 6184298344 (ui#2910): one P1-badged inline finding and one `- BLOCKING (class 1, ...):` body finding. */
+const BADGED_REVIEW = JSON.parse(readFileSync(join(REPO_ROOT, "tools/__tests__/fixtures/pullfrog-review-6184298344.json"), "utf8")).review
 
-const bodyFindingCases = () => {
+const P0_BADGE = "<a href=\"https://pullfrog.com/docs/pr-reviews#severity\"><img align=\"absmiddle\" alt=\"P0\" src=\"https://pullfrog.com/badges/p0.svg\"></a>"
+const P2_BADGE = "<a href=\"https://pullfrog.com/docs/pr-reviews#severity\"><img align=\"absmiddle\" alt=\"P2\" src=\"https://pullfrog.com/badges/p2.svg\"></a>"
+
+const readReviewBlocking = async (review) => {
+  const response = {
+    data: {
+      repository: {
+        defaultBranchRef: { name: "main" },
+        open: { pageInfo: { hasNextPage: false }, nodes: [{ number: 2910 }] },
+        pr2910: {
+          number: 2910, state: "OPEN", isDraft: false, headRefName: "chore/ticket-2439-part-1", headRefOid: review.commit.oid,
+          baseRefName: "main", baseRefOid: HEAD, mergeStateStatus: "BLOCKED", body: "", changedFiles: 2, statusCheckRollup: null,
+          reviews: { pageInfo: { hasPreviousPage: false }, nodes: [review] },
+        },
+      },
+    },
+  }
+  const state = await readRepositoryState("ui", {
+    knownNumbers: [2910],
+    slugOf: (key) => (key === "tickets" ? "thomasluizon/orbit-tickets" : "thomasluizon/orbit-ui-mobile"),
+    run: async () => JSON.stringify(response),
+  })
+  return state.pulls[0].reviews[0].blocking
+}
+
+const bodyFindingCases = async () => {
   const N = "lib/github.mjs: bodyFindings"
   const real = bodyFindings(LISTED_REVIEW)
   same(`${N} reads the list item finding of the real review body, from BLOCKING: to the divider`, [real.length, real[0].path, real[0].line, real[0].body.startsWith("BLOCKING: Spec, class 6"), real[0].body.endsWith("at merge. That follows CLAUDE.md: \"A blocking-class bug outside the change goes to a ticket.\""), real[0].body.includes("PULLFROG")], [1, null, null, true, true, false])
@@ -474,10 +501,58 @@ const bodyFindingCases = () => {
   same(`${N} closes a list finding at a list item that is no finding, and keeps a nested item`, bodyFindings("- BLOCKING: a\n  - nested detail\n- none\n- note after").map((entry) => entry.body), ["BLOCKING: a\n  - nested detail"])
   same(`${N} still reads the old form and keeps its list lines`, bodyFindings("BLOCKING: old form\n- detail line\n\n## Spec\n- none").map((entry) => entry.body), ["BLOCKING: old form\n- detail line"])
   same(`${N} reads no finding in a line that holds the word inside a sentence, a bare dash or a marker with no space`, bodyFindings("- a BLOCKING: word\n-BLOCKING: no space\nSee BLOCKING: here").length, 0)
+
+  const badgedBody = bodyFindings(BADGED_REVIEW.body)
+  same(`${N} reads the parenthetical BLOCKING list item of review 6184298344 and starts at BLOCKING`, [
+    BADGED_REVIEW.comments.nodes[0].body.startsWith("BLOCKING:"),
+    badgedBody.length,
+    badgedBody[0]?.path,
+    badgedBody[0]?.line,
+    badgedBody[0]?.body.startsWith("BLOCKING (class 1, ticket: \"The sweep logs its seconds in total and for each phase (lsof, git, gh, find, removal)\"):"),
+    badgedBody[0]?.body.includes("PULLFROG_DIVIDER"),
+  ], [false, 1, null, null, true, false])
+  same(`${N} strips a leading anchor or img badge and reads one parenthetical before the colon`, bodyFindings([
+    `${P0_BADGE} BLOCKING: top-level p0`,
+    `- <img align="absmiddle" alt="P1" src="https://pullfrog.com/badges/p1.svg"> BLOCKING (Spec, class 1): badged list item`,
+    "  - nested detail",
+    "- none",
+  ].join("\n")).map((entry) => entry.body), ["BLOCKING: top-level p0", "BLOCKING (Spec, class 1): badged list item\n  - nested detail"])
+  same(`${N} reads no finding after a badge without BLOCKING, two badges, text past </a>, or malformed parentheticals`, bodyFindings([
+    `${P2_BADGE} Minor naming note.`,
+    `- ${P2_BADGE} Plain note that quotes BLOCKING: later.`,
+    "<img alt=\"P1\" src=\"a.svg\"><img alt=\"P1\" src=\"b.svg\"> BLOCKING: two badges",
+    "<a href=\"https://example.test\">note</a> plain text </a> BLOCKING: crossed anchor",
+    "- BLOCKING (): empty parens",
+    "- BLOCKING (first) (second): two parens",
+    "- BLOCKING (first) prose: words after parens",
+  ].join("\n")).length, 0)
+
+  const badgedAll = await readReviewBlocking(BADGED_REVIEW)
+  same("lib/github.mjs: review 6184298344 gives 2 findings (1 inline, 1 body), each starting at BLOCKING with no badge", [
+    badgedAll.map((entry) => [entry.path, entry.line, entry.body.startsWith("BLOCKING"), entry.body.includes("<img") || entry.body.includes("<a ")]),
+    badgedAll[0]?.body.startsWith("BLOCKING: Spec, class 1 (correctness bug)."),
+    badgedAll[0]?.body.endsWith("```"),
+  ], [[["tools/drive.mjs", 3536, true, false], [null, null, true, false]], true, true])
+  const p0AndPlain = await readReviewBlocking({
+    ...BADGED_REVIEW,
+    body: "",
+    comments: {
+      nodes: [
+        { path: "tools/a.mjs", line: 12, body: `${P0_BADGE} BLOCKING: data loss\n\nDetails.` },
+        { path: "tools/b.mjs", line: 18, body: "<img align=\"absmiddle\" alt=\"P1\" src=\"https://pullfrog.com/badges/p1.svg\"> BLOCKING: bare img" },
+        { path: "tools/c.mjs", line: 24, body: `${P2_BADGE} Plain suggestion with no blocking prefix.` },
+        { path: "tools/d.mjs", line: 30, body: `${P2_BADGE} Plain text that mentions BLOCKING: later.` },
+      ],
+    },
+  })
+  same("lib/github.mjs: a P0 badge and a bare img badge each give 1 finding starting at BLOCKING, and badged plain comments give 0", p0AndPlain, [
+    { path: "tools/a.mjs", line: 12, body: "BLOCKING: data loss\n\nDetails." },
+    { path: "tools/b.mjs", line: 18, body: "BLOCKING: bare img" },
+  ])
 }
 
 export const cases = async () => {
-  bodyFindingCases()
+  await bodyFindingCases()
   await launchCases()
   await ticketCases()
   barCases()

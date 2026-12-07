@@ -219,15 +219,18 @@ const tracksOf = (body, ticketRepository) => {
   return match ? Number(match[1]) : null
 }
 
-const FINDING_LINE = /^(?:(\s*)((?:[-*+]|\d\.)\s+))?(BLOCKING:.*)$/
+/** A Pullfrog BLOCKING finding after an optional leading severity badge (`<a>...</a>` or `<img>`), captured from `BLOCKING` on. */
+export const FINDING_HEAD = /^(?:(?:<a\b[^>]*>(?:(?!<\/a>)[\s\S])*<\/a>|<img\b[^>]*>)\s*)?(BLOCKING(?: \((?:[^()\n]|\([^()\n]*\))+\))?:[\s\S]*)$/
+const FINDING_LINE = new RegExp(`^(?:(\\s*)((?:[-*+]|\\d\\.)\\s+))?${FINDING_HEAD.source.slice(1)}`)
 const LIST_ITEM = /^(\s*)(?:[-*+]|\d\.)\s/
 
 /**
- * The BLOCKING findings in the body of a review. A finding runs from a line that starts with `BLOCKING:`, or with `BLOCKING:` after a list marker
- * (`-`, `*`, `+` or `1.` to `9.`), to the next finding line, a `## ` heading or the Pullfrog divider. A finding that a list marker opens also ends
- * at a list item of its own level or above that is not a finding (CommonMark list items: https://spec.commonmark.org/0.31.2/#list-items).
- * The text of a finding starts at `BLOCKING:`, so the marker is no part of it. Pullfrog writes a finding in the body when its file has no diff line,
- * as a binary file has none, and under `## Standards` and `## Spec` of its two-axis review. A body finding has no path and no line.
+ * The BLOCKING findings in the body of a review. A finding runs from a line that starts with `BLOCKING:` or `BLOCKING (<text>):` (after an optional
+ * list marker `-`, `*`, `+` or `1.` to `9.` and an optional HTML severity badge) to the next finding line, a `## ` heading or the Pullfrog divider.
+ * A finding that a list marker opens also ends at a list item of its own level or above that is not a finding
+ * (CommonMark list items: https://spec.commonmark.org/0.31.2/#list-items). The text of a finding starts at `BLOCKING`, so neither the marker nor
+ * the badge is part of it. Pullfrog writes a finding in the body when its file has no diff line, as a binary file has none, and under `## Standards`
+ * and `## Spec` of its two-axis review. A body finding has no path and no line.
  */
 export const bodyFindings = (body) => {
   const findings = []
@@ -528,7 +531,10 @@ const normalizePull = (raw, ticketRepository) => {
       body: review.body ?? "",
       author: botLogin(review.author),
       blocking: [
-        ...nodes(review.comments).filter((comment) => comment.body.startsWith("BLOCKING:")).map((comment) => ({ path: comment.path, line: comment.line, body: comment.body })),
+        ...nodes(review.comments).flatMap((comment) => {
+          const finding = FINDING_HEAD.exec(comment.body)
+          return finding ? [{ path: comment.path, line: comment.line, body: finding[1] }] : []
+        }),
         ...bodyFindings(review.body ?? ""),
       ],
     })),
