@@ -47,7 +47,7 @@ State dir: `S="$(git -C $HOME/Developer/orbit-ui-mobile rev-parse --path-format=
 
 Every tick, good or failed, writes `health.json` in the state directory (`$S`). A check outside the driver reads this file to find a blind or stuck driver.
 
-The driver has no stall alarm and opens no stall issue. The checker outside the driver reads `health.json`. That checker is `tools/drive-heartbeat.mjs` of `#2339` Part 8, and the driver installs it.
+The driver opens no stall issue. It writes its state to `health.json`.
 
 | Field | Meaning |
 | --- | --- |
