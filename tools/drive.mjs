@@ -1409,7 +1409,7 @@ const limitEnd = (env, mem, name) => {
 }
 
 /** Stops an account until `until` (epoch ms). A worker that ended on a usage limit sets it, and a probe that reads status allowed ends it early. */
-const stopAccount = async (env, mem, name, until, source) => {
+const stopAccount = async (env, mem, name, until, source, { quiet = false } = {}) => {
   const state = stateOf(mem, name)
   // A second worker that ends on the same stop tells the owner nothing new.
   const told = (state.stoppedUntil ?? 0) > env.now()
@@ -1417,7 +1417,8 @@ const stopAccount = async (env, mem, name, until, source) => {
   savePace(env, mem)
   log(env, "account", `${name}-stopped`, `${source}, no worker starts on account ${state.account.key} until ${new Date(until).toISOString()}`)
   const others = knownAccounts(mem).filter((other) => other !== name && !((stateOf(mem, other).stoppedUntil ?? 0) > env.now()) && !stateOf(mem, other).refused)
-  if (!told) await say(env, { lines: stopNoticeLines({ name, until, source, others }) })
+  // A refused start is the budget of the machine doing its work, so the owner gets no notice for it.
+  if (!told && !quiet) await say(env, { lines: stopNoticeLines({ name, until, source, others }) })
 }
 
 /**
@@ -3329,8 +3330,11 @@ const stopAndRefund = async (env, mem, ticket, exit, result) => {
   const name = nameOfKey(mem, account, exit.row ?? null)
   // A worker of a login that no account holds now stops no account: the login is gone, so its limit binds no slot.
   if (name === null) log(env, `ticket#${ticket.number}`, "stop-skipped", "the login of the worker ended on a stop, and no account holds it now")
-  else await stopAccount(env, mem, name, result.result.usageLimitReached ? limitEnd(env, mem, name) : env.now() + HOUR_MS, result.result.usageLimitReached ? "a worker hit a usage limit" : "a worker sign-in failed")
-  await refundLaunch(env, ticket, { kind, partNumber, branch, prNumber }, `${kind} on ${branch} starts again on the other account`)
+  else {
+    const why = result.result.usageLimitReached ? "a worker hit a usage limit" : result.result.startRefused ? "a hook refused the start of a worker" : "a worker sign-in failed"
+    await stopAccount(env, mem, name, result.result.usageLimitReached ? limitEnd(env, mem, name) : env.now() + HOUR_MS, why, { quiet: result.result.startRefused === true })
+  }
+  await refundLaunch(env, ticket, { kind, partNumber, branch, prNumber }, `${kind} on ${branch} starts again on ${result.result.startRefused ? "a later tick" : "the other account"}`)
 }
 
 /** Records the session that a worker leaves and the size of its context on the ticket, so a later fix of the branch can resume it. A log with no usage records nothing. */
@@ -3580,6 +3584,8 @@ const reapExit = async (env, mem, tickets, states, exit) => {
   // Before every early return below, so a usage limit or a question never leaves a commit local.
   const queued = await queueUnpushed(env, exit, prNumber ?? found?.pull.number ?? null)
   const tail = tailOf(logFile)
+  // A refused start did no work: it counts toward no launch cap, its text is no answer of the run, and the account waits one hour.
+  if (result.result.startRefused) return stopAndRefund(env, mem, ticket, exit, result)
   if (result.result.usageLimitReached || result.result.authenticationFailed) {
     const message = result.result.error ?? "the worker stopped"
     // With a second account the stopped account waits and the order starts again on the other one. A lone account pauses the driver.

@@ -3392,6 +3392,8 @@ const reapOutcomeCases = async () => {
   same("drive: the reap of a find worker posts one findings comment", commentsOf(finder.calls, 7).filter((text) => text.startsWith(marked("findings", "Findings, part 1"))).length, 1)
   const limited = await outcome("a worker that stops at a usage limit is not launched again by the tick that reaps it", { result: { exitCode: 1, result: { ...stopped, usageLimitReached: true, error: "You've hit your limit. Resets 4am (America/Sao_Paulo)" } } }, [1, 0, 1])
   same("drive: the reap of a usage limit opens one pause issue", only(limited.calls, "createTicket").length, 1)
+  const refused = await outcome("a worker that a hook refused at the start moves to the other account and tells the owner nothing", { result: { exitCode: 1, result: { ...stopped, startRefused: true, error: "UserPromptSubmit operation blocked by hook" } } }, [2, 0, 0])
+  same("drive: a refused start gives its launch back, so it never counts toward the launch cap", commentsOf(refused.calls, 7).filter((text) => text.startsWith(marked("launch-refund", ""))).length >= 1, true)
   await outcome("a killed worker gets exactly one new launch from the tick that reaps it", { result: { exitCode: null, killed: "hard-ceiling", killReason: "passed its hard ceiling" } }, [2, 0, 0])
 
   const failedFindTickets = [ticket(7, { comments: [partComment(1, 1, "Kind: find")] })]
