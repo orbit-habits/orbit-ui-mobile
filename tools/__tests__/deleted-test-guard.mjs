@@ -146,7 +146,8 @@ const pureCases = () => {
 
 const repoCases = (repository) => {
   const cli = (...args) => spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), ...args], { cwd: repository, encoding: "utf8" })
-  T("--help exits 0 and invalid arguments exit 2", cli("--help").status === 0 && cli("-h").stdout.startsWith("usage: deleted-test-guard.mjs") && cli().status === 2 && cli("--base", "main", "--nope").status === 2 && cli("--base", "no-such-ref").status === 2)
+  const badCommit = (...args) => { const run = cli(...args); return run.status === 2 && run.stderr.includes("--base and --head must name commits") }
+  T("--help exits 0 and invalid arguments exit 2", cli("--help").status === 0 && cli("-h").status === 0 && cli("-h").stdout.startsWith("usage: deleted-test-guard.mjs") && badCommit() && badCommit("--base", "") && badCommit("--plan", "--base=--stat") && badCommit("--base", "main", "--head", "") && badCommit("--plan", "--base", "main", "--head=--stat") && cli("--base", "main", "--nope").status === 2 && cli("--base", "no-such-ref").status === 2)
 
   branch(repository, "real-git-diff", {
     "apps/web/lib/sub.ts": null, "apps/web/lib/subtract.ts": BASE_FILES["apps/web/lib/sub.ts"], "apps/web/lib/space name.ts": "const flag = true\n++ new note\n",
@@ -221,27 +222,31 @@ const coverageCases = async (repository) => {
   same("a deleted test of a function that stays lists the surviving mutants with their file and their lost test", survivors, ["apps/web/lib/limit.ts|apps/web/__tests__/limit.test.ts", "packages/shared/src/clamp.ts|apps/web/__tests__/limit.test.ts"])
   same("a deleted test of a function that stays gives lost lines in the workspace and the shared folder, and exit 1", lostFiles, ["apps/web/lib/limit.ts", "packages/shared/src/clamp.ts"])
 
-  // One test of a kept file: the same lines stay covered, so only the mutants can tell.
-  const keptFile = async (name, changes) => {
-    branch(repository, name, changes)
-    const result = await check()
-    return { lost: result.lost, files: [...new Set(result.survived.map((entry) => entry.file))], tests: [...new Set(result.survived.flatMap((entry) => entry.tests))], review: result.review, statuses: result.killed.map((mutant) => mutant.status) }
+  const runCli = () => {
+    const run = spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), "--repo", repository, "--base", "main"], { encoding: "utf8" })
+    return { status: run.status, ...JSON.parse(run.stdout || '{"lost":[],"review":[],"killed":[],"survived":[]}') }
   }
-  const pick = await keptFile("guard-expect", { "apps/web/__tests__/pick.test.ts": dropSecond(GUARD_FILES["apps/web/__tests__/pick.test.ts"]) + "\n" })
-  same("a removed expect in a kept file with the same coverage leaves a survived mutant", [pick.lost, pick.files, pick.tests, pick.review], [[], ["apps/web/lib/pick.ts"], ["apps/web/__tests__/pick.test.ts"], []])
-  const beforeEach = await keptFile("guard-before-each", { "apps/web/__tests__/scale.test.ts": dropFirst(SCALE_TEST).replace("  factor = 3\n", "  factor = 1\n") })
-  same("an edit of a beforeEach in the kept file is caught by the forced run", [beforeEach.lost, beforeEach.files, beforeEach.tests], [[], ["apps/web/lib/scale.ts"], ["apps/web/__tests__/scale.test.ts"]])
-  const helper = await keptFile("guard-helper", { "apps/web/__tests__/shift.test.ts": dropSecond(SHIFT_TEST), "apps/web/__tests__/support/by.ts": "export const by = () => 0\n" })
-  same("a change to a helper that a killing test imports forces its mutants", [helper.lost, helper.files, helper.tests], [[], ["apps/web/lib/shift.ts"], ["apps/web/__tests__/shift.test.ts"]])
-  const timeouts = await keptFile("guard-timeout", { "apps/web/__tests__/count.test.ts": dropSecond(COUNT_TEST) })
-  const spin = await keptFile("guard-spin", { "apps/web/__tests__/spin.test.ts": null })
-  same("a deleted test whose only detection is a timeout leaves a survived mutant when another test only loads the line", [spin.lost, spin.files, spin.tests, spin.statuses.includes("Timeout")], [[], ["apps/web/lib/spin.ts"], ["apps/web/__tests__/spin.test.ts"], true])
-  same("a mutant that times out on the base commit and on the head commit passes", [timeouts.lost, timeouts.files, timeouts.review, timeouts.statuses.includes("Timeout")], [[], [], [], true])
+  // One test of a kept file: the same lines stay covered, so only the mutants can tell.
+  const keptFile = (name, changes) => {
+    branch(repository, name, changes)
+    const result = runCli()
+    return { status: result.status, lost: result.lost, files: [...new Set(result.survived.map((entry) => entry.file))], tests: [...new Set(result.survived.flatMap((entry) => entry.tests))], review: result.review, statuses: result.killed.map((mutant) => mutant.status) }
+  }
+  const pick = keptFile("guard-expect", { "apps/web/__tests__/pick.test.ts": dropSecond(GUARD_FILES["apps/web/__tests__/pick.test.ts"]) + "\n" })
+  same("a removed expect in a kept file with the same coverage leaves a survived mutant and exits 1", [pick.status, pick.lost, pick.files, pick.tests, pick.review], [1, [], ["apps/web/lib/pick.ts"], ["apps/web/__tests__/pick.test.ts"], []])
+  const beforeEach = keptFile("guard-before-each", { "apps/web/__tests__/scale.test.ts": dropFirst(SCALE_TEST).replace("  factor = 3\n", "  factor = 1\n") })
+  same("an edit of a beforeEach in the kept file is caught by the forced run", [beforeEach.status, beforeEach.lost, beforeEach.files, beforeEach.tests], [1, [], ["apps/web/lib/scale.ts"], ["apps/web/__tests__/scale.test.ts"]])
+  const helper = keptFile("guard-helper", { "apps/web/__tests__/shift.test.ts": dropSecond(SHIFT_TEST), "apps/web/__tests__/support/by.ts": "export const by = () => 0\n" })
+  same("a change to a helper that a killing test imports forces its mutants", [helper.status, helper.lost, helper.files, helper.tests], [1, [], ["apps/web/lib/shift.ts"], ["apps/web/__tests__/shift.test.ts"]])
+  const timeouts = keptFile("guard-timeout", { "apps/web/__tests__/count.test.ts": dropSecond(COUNT_TEST) })
+  const spin = keptFile("guard-spin", { "apps/web/__tests__/spin.test.ts": null })
+  same("a deleted test whose only detection is a timeout leaves a survived mutant when another test only loads the line", [spin.status, spin.lost, spin.files, spin.tests, spin.statuses.includes("Timeout")], [1, [], ["apps/web/lib/spin.ts"], ["apps/web/__tests__/spin.test.ts"], true])
+  same("a mutant that times out on the base commit and on the head commit passes and exits 0", [timeouts.status, timeouts.lost, timeouts.files, timeouts.review, timeouts.statuses.includes("Timeout")], [0, [], [], [], true])
 
   branch(repository, "guard-changed", { "apps/web/__tests__/sub.test.ts": null, "apps/web/lib/sub.ts": GUARD_FILES["apps/web/lib/sub.ts"].replace("a - b", "a - b - 0") })
-  const changed = await check()
+  const changed = runCli()
   same("a covered line that the pull request changed goes to review", changed.review, [{ test: "apps/web/__tests__/sub.test.ts", file: "apps/web/lib/sub.ts", start: 2, end: 2, reason: CHANGED }])
-  T("the unchanged covered lines of the changed source are lost", changed.lost.length > 0 && changed.lost.every((entry) => entry.file === "apps/web/lib/sub.ts"), JSON.stringify(changed.lost))
+  T("the unchanged covered lines of the changed source are lost and exit 1 with no survived mutant", changed.status === 1 && changed.survived.length === 0 && changed.lost.length > 0 && changed.lost.every((entry) => entry.file === "apps/web/lib/sub.ts"), JSON.stringify(changed))
 
   branch(repository, "guard-deleted-source", { "apps/web/__tests__/sub.test.ts": null, "apps/web/lib/sub.ts": null })
   same("a source file that the pull request deletes is skipped", await check(), { lost: [], review: [], killed: [], survived: [] })
@@ -291,6 +296,12 @@ const headCases = async () => {
   const hunk = new Map([["a.ts", { newPath: "a.ts", hunks: [{ oldStart: 8, oldCount: 1, newStart: 8, newCount: 1 }] }]])
   const incrementalFails = await withRuns([mutantOf(2, ["k.test.ts"]), mutantOf(5, ["d.test.ts"]), mutantOf(8, ["d.test.ts"])], hunk, (force) => force ? { report: reportOf("Survived", 2) } : { report: null, output: "boom" })
   same("a failed incremental run keeps the survivors of the forced run and the changed lines", [incrementalFails.survived.map((entry) => entry.line), incrementalFails.review, incrementalFails.changed], [[2], [{ test: "d.test.ts", reason: "the head mutant run failed: boom" }], [{ test: "d.test.ts", file: "a.ts", start: 8, end: 8 }]])
+  const headReview = await withRuns([mutantOf(2, ["k.test.ts"]), { ...mutantOf(5, []), status: "Timeout" }], new Map(), (force) => ({ report: force ? { files: { "a.ts": { mutants: [...reportOf("Timeout", 2).files["a.ts"].mutants, ...reportOf("Ignored", 5).files["a.ts"].mutants] } } } : { files: {} } }))
+  same("headMutants sends a base kill that times out on head and an unattributed base timeout with another status to review", headReview.review, [
+    { test: "k.test.ts", file: "a.ts", start: 2, end: 2, reason: "the mutant is Timeout on the head commit" },
+    { test: "k.test.ts", file: "a.ts", start: 5, end: 5, reason: "the mutant is Ignored on the head commit" },
+    { test: "d.test.ts", file: "a.ts", start: 5, end: 5, reason: "the mutant is Ignored on the head commit" },
+  ])
   same("headMutants skips a kill in a file that the pull request deletes", (await run(new Map([["a.ts", { newPath: null, hunks: [] }]]))).survived, [])
 }
 
