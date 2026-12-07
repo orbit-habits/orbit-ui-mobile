@@ -39,6 +39,28 @@ export function openApiKeyScopeOrStartStepUp(
 }
 
 /**
+ * Builds the listed `ApiKey` entry from a `201 Created` response without retaining the one-time raw `key`,
+ * and puts it at the front of the cached list (`GetApiKeysQuery` orders newest first).
+ */
+export function prependCreatedApiKey(
+  existing: readonly ApiKey[] | undefined,
+  created: ApiKeyCreateResponse,
+): ApiKey[] {
+  const listed: ApiKey = {
+    id: created.id,
+    name: created.name,
+    keyPrefix: created.keyPrefix,
+    scopes: created.scopes,
+    isReadOnly: created.isReadOnly,
+    expiresAtUtc: created.expiresAtUtc,
+    createdAtUtc: created.createdAtUtc,
+    lastUsedAtUtc: created.lastUsedAtUtc ?? null,
+    isRevoked: created.isRevoked ?? false,
+  }
+  return [listed, ...(existing ?? []).filter((key) => key.id !== listed.id)]
+}
+
+/**
  * The keys that the API counts against `maxActiveApiKeys`: not revoked and not expired. It matches
  * `ActiveApiKeyPredicate` in orbit-api. Each Claude.ai session gets an OAuth key that expires the same day,
  * so a count of every listed key reaches the limit after a few sessions and hides the create button.

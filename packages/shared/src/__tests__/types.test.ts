@@ -2080,6 +2080,14 @@ describe('api key schemas', () => {
       expect(result.success).toBe(true)
     })
 
+    it('parses orbit-api CreateApiKeyResponse wire payload without lastUsedAtUtc or isRevoked', () => {
+      const result = apiKeyCreateResponseSchema.safeParse({
+        id: 'key-1', name: 'Scoped key', key: 'orb_abc123def456', keyPrefix: 'orb_abc',
+        scopes: ['habits:read'], isReadOnly: true, expiresAtUtc: null, createdAtUtc: '2026-12-07T00:00:00Z',
+      })
+      expect(result.success).toBe(true)
+    })
+
     it('rejects missing key field on create response', () => {
       const result = apiKeyCreateResponseSchema.safeParse({
         id: 'key-1',

@@ -14,9 +14,13 @@ export const apiKeySchema = z.object({
 
 export type ApiKey = z.infer<typeof apiKeySchema>
 
-export const apiKeyCreateResponseSchema = apiKeySchema.extend({
-  key: z.string(),
-})
+export const apiKeyCreateResponseSchema = apiKeySchema
+  .omit({ lastUsedAtUtc: true, isRevoked: true })
+  .extend({
+    key: z.string(),
+    lastUsedAtUtc: z.string().nullable().optional(),
+    isRevoked: z.boolean().optional(),
+  })
 
 export type ApiKeyCreateResponse = z.infer<typeof apiKeyCreateResponseSchema>
 

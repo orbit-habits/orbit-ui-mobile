@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { apiKeyCreateResponseSchema } from '../types/api-key'
-import { openApiKeyScopeOrStartStepUp, submitApiKeyCreation } from '../utils/api-key-creation'
+import { apiKeyCreateResponseSchema, apiKeySchema } from '../types/api-key'
+import { openApiKeyScopeOrStartStepUp, prependCreatedApiKey, submitApiKeyCreation } from '../utils/api-key-creation'
 
 const request = { name: 'automation', expiresAtUtc: '2099-12-31T23:59:00.000Z' }
 const createdKey = apiKeyCreateResponseSchema.parse({
@@ -79,5 +79,33 @@ describe('openApiKeyScopeOrStartStepUp', () => {
     expect(clearError).toHaveBeenCalledOnce()
     expect(openScope).toHaveBeenCalledTimes(hasGrant ? 1 : 0)
     expect(startStepUp).toHaveBeenCalledTimes(hasGrant ? 0 : 1)
+  })
+})
+
+describe('prependCreatedApiKey', () => {
+  it('prepends the created key without retaining the raw secret and normalizes wire fields', () => {
+    const existing = [
+      apiKeySchema.parse({
+        id: 'key-old', name: 'Existing', keyPrefix: 'orb_old', scopes: [],
+        isReadOnly: false, expiresAtUtc: null, createdAtUtc: '2026-12-01T00:00:00.000Z',
+        lastUsedAtUtc: null, isRevoked: false,
+      }),
+    ]
+    const wireCreated = apiKeyCreateResponseSchema.parse({
+      id: 'key-new', name: 'Scoped', key: 'orb_new_secret_material', keyPrefix: 'orb_new',
+      scopes: ['habits:read'], isReadOnly: true, expiresAtUtc: null,
+      createdAtUtc: '2026-12-07T00:00:00.000Z',
+    })
+
+    const next = prependCreatedApiKey(existing, wireCreated)
+
+    expect(next.map((entry) => entry.id)).toEqual(['key-new', 'key-old'])
+    expect(next[0]).toEqual({
+      id: 'key-new', name: 'Scoped', keyPrefix: 'orb_new', scopes: ['habits:read'],
+      isReadOnly: true, expiresAtUtc: null, createdAtUtc: '2026-12-07T00:00:00.000Z',
+      lastUsedAtUtc: null, isRevoked: false,
+    })
+    expect('key' in next[0]!).toBe(false)
+    expect(prependCreatedApiKey(next, wireCreated)).toHaveLength(2)
   })
 })
