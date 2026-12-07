@@ -2,7 +2,8 @@ import { existsSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 
 import { main, parseArguments } from "../drive.mjs"
-import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
+import { readRepositoryState } from "../lib/github.mjs"
+import { pullfrogStart, reviewerSecretStore } from "../lib/reviewer-move.mjs"
 import { root, same } from "./_harness.mjs"
 
 const N = "lib/reviewer-move.mjs"
@@ -23,8 +24,69 @@ const fakeGh = (secrets, fail = []) => {
 
 export const cases = async () => {
   await casesStore()
+  await casesStart()
   await casesSwap()
   await casesCommand()
+}
+
+const FOOTER = (parts) => `\n\n<!-- PULLFROG_DIVIDER_DO_NOT_REMOVE_PLZ -->\n<sup><a href="https://pullfrog.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://pullfrog.com/logos/frog-squircle-18px.png"><img src="https://pullfrog.com/logos/frog-green-full-18px.png" width="9px" height="9px" style="vertical-align: middle; " alt="Pullfrog"></picture></a>&nbsp;&nbsp;｜ ${parts.join(" ｜ ")}</sup>`
+const RUN_FOOTER = FOOTER(["[View workflow run](https://github.com/thomasluizon/orbit-ui-mobile/actions/runs/47211018327/job/144628123213)", "via [Pullfrog](https://pullfrog.com)", "Using `claude-opus-5-5`", "[𝕏](https://x.com/pullfrogai)"])
+const FAILED_FOOTER = FOOTER(["[Rerun failed job ➔](https://pullfrog.com/trigger/thomasluizon/orbit-ui-mobile/47347014426?action=rerun)", "[View workflow run](https://github.com/thomasluizon/orbit-ui-mobile/actions/runs/47347014426)", "via [Pullfrog](https://pullfrog.com)", "Using `claude-opus-5-5`"])
+const CHECKLIST_BODY = `- [x] Read changed files\n- [ ] <picture><img src="https://pullfrog.com/todo-spinner.svg" width="12" height="12" /></picture> Review tools/drive.mjs${RUN_FOOTER}`
+const LEAPING_BODY = `Leaping into action...${RUN_FOOTER}`
+/** Recorded `pullfrog` issue comments from a usage-limit run: single-subscription limit and credential-pool refusal. */
+const SUBSCRIPTION_LIMIT_BODY = `**Your Claude subscription has hit its usage limit.** It resets at **Dec 10, 7am (UTC)**. Re-trigger after that, or connect an Anthropic API key, which Pullfrog falls back to automatically.\n\n<details><summary>The provider's response</summary>\n\n\`\`\`\nYou've hit your weekly limit · resets Dec 10, 7am (UTC)\n\`\`\`\n\n</details>\n\n[Connect a provider →](https://pullfrog.com/console/thomasluizon#billing)${FAILED_FOOTER}`
+const POOL_LIMIT_BODY = `**No configured credential can serve this run.** Every credential for \`anthropic/claude-opus-5-5\` was turned down:\n\n- Your Claude subscription has hit its usage limit, which resets at **2026-12-09 10:00 UTC**. Re-trigger after it resets, or add an API key for this provider, which Pullfrog falls back to automatically.\n- Your Claude subscription has hit its usage limit, which resets at **2026-12-10 07:00 UTC**. Re-trigger after it resets, or add an API key for this provider, which Pullfrog falls back to automatically.\n\n<details><summary>The providers' responses</summary>\n\n\`\`\`\nCLAUDE_CODE_OAUTH_TOKEN: 429: This request would exceed your account's rate limit. Please try again later.\nCLAUDE_CODE_OAUTH_TOKEN: 429: This request would exceed your account's rate limit. Please try again later.\n\`\`\`\n\n</details>\n\n[Pick another model →](https://pullfrog.com/console/thomasluizon/orbit-ui-mobile)${FAILED_FOOTER}`
+
+const readPulls = async (rawPulls) => {
+  const numbers = rawPulls.map((_, index) => 30 + index)
+  const entries = Object.fromEntries(rawPulls.map((raw, index) => {
+    const number = 30 + index
+    return [`pr${number}`, {
+      number, state: "OPEN", isDraft: false, headRefName: `fix/ticket-${number}`, headRefOid: "a".repeat(40),
+      baseRefName: "main", baseRefOid: "b".repeat(40), mergeStateStatus: "CLEAN", body: "", changedFiles: 1,
+      author: { login: "thomasluizon" }, statusCheckRollup: null,
+      reviews: { pageInfo: { hasPreviousPage: false }, nodes: raw.reviews ?? [] },
+      comments: { nodes: raw.comments ?? [] },
+    }]
+  }))
+  const response = { data: { repository: { defaultBranchRef: { name: "main" }, open: { pageInfo: { hasNextPage: false }, nodes: numbers.map((number) => ({ number })) }, ...entries } } }
+  return (await readRepositoryState("ui", { knownNumbers: numbers, slugOf: (key) => (key === "tickets" ? "thomasluizon/orbit-tickets" : SLUGS[0]), run: async () => JSON.stringify(response) })).pulls
+}
+
+const casesStart = async () => {
+  const at = Date.parse("2026-12-03T21:50:00Z")
+  const rawComment = (login, body, createdAt) => ({ id: `IC_${login}_${createdAt}`, url: "https://example.test/c", author: { login }, body, createdAt })
+  const rawReview = (submittedAt, login = "pullfrog") => ({ state: "COMMENTED", submittedAt, body: "", author: { login }, commit: { oid: "a".repeat(40) }, comments: { nodes: [] } })
+  const request = rawComment("thomasluizon", "<!-- orbit-drive:request -->\n@pullfrog review", "2026-12-03T21:50:41Z")
+  const start = (login = "pullfrog", createdAt = "2026-12-03T21:50:47Z", body = CHECKLIST_BODY) => rawComment(login, body, createdAt)
+
+  same(`${N}: no request after the move is not requested and not started`, pullfrogStart(await readPulls([{}]), at), { requested: false, started: false })
+  same(`${N}: a request after the move with no Pullfrog comment or review is requested and not started`, pullfrogStart(await readPulls([{ comments: [request] }]), at), { requested: true, started: false })
+  same(`${N}: a Pullfrog checklist comment after the request is a start through readRepositoryState, for pullfrog and pullfrog[bot]`, [
+    pullfrogStart(await readPulls([{ comments: [request, start("pullfrog")] }]), at).started,
+    pullfrogStart(await readPulls([{ comments: [request, start("pullfrog[bot]")] }]), at).started,
+  ], [true, true])
+  same(`${N}: a checklist item that quotes a usage-limit phrase still counts as a start`, pullfrogStart(await readPulls([{ comments: [request, start("pullfrog", "2026-12-03T21:50:47Z", `- [x] Check "No configured credential can serve this run"${RUN_FOOTER}`)] }]), at).started, true)
+  same(`${N}: a Pullfrog review submitted after the request confirms the start once the checklist comment is deleted`, [
+    pullfrogStart(await readPulls([{ comments: [request], reviews: [rawReview("2026-12-03T21:57:56Z", "pullfrog")] }]), at).started,
+    pullfrogStart(await readPulls([{ comments: [request], reviews: [rawReview("2026-12-03T21:57:56Z", "pullfrog[bot]")] }]), at).started,
+  ], [true, true])
+  for (const [label, body] of [
+    ["the initial Leaping into action comment", LEAPING_BODY],
+    ["the recorded subscription usage-limit comment", SUBSCRIPTION_LIMIT_BODY],
+    ["the recorded credential-pool usage-limit comment", POOL_LIMIT_BODY],
+    ["a usage-limit headline without a footer", "**No configured credential can serve this run.**"],
+    ["a Claude CLI usage-limit message", "You've hit your weekly limit · resets Dec 10, 7am (UTC)"],
+  ]) {
+    same(`${N}: ${label} after the request is no start`, pullfrogStart(await readPulls([{ comments: [request, start("pullfrog", "2026-12-03T21:50:47Z", body)] }]), at), { requested: true, started: false })
+  }
+  same(`${N}: a request before the move counts for nothing`, pullfrogStart(await readPulls([{ comments: [request, start()], reviews: [rawReview("2026-12-03T21:57:56Z")] }]), at + 60_000), { requested: false, started: false })
+  same(`${N}: a Pullfrog comment or review before the request is no start`, [
+    pullfrogStart(await readPulls([{ comments: [start("pullfrog", "2026-12-03T21:40:00Z"), request] }]), at).started,
+    pullfrogStart(await readPulls([{ comments: [request], reviews: [rawReview("2026-12-03T21:40:00Z")] }]), at).started,
+  ], [false, false])
+  same(`${N}: a Pullfrog comment or review on another pull request is no start`, pullfrogStart(await readPulls([{ comments: [request] }, { comments: [start()], reviews: [rawReview("2026-12-03T21:57:56Z")] }]), at).started, false)
 }
 
 const casesStore = async () => {
