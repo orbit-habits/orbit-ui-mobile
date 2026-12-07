@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { ApiKey } from '../types/api-key'
 import { activeApiKeys } from '../utils/api-key-active'
+import { createMockApiKey } from './factories'
 
-const key = (id: string, expiresAtUtc: string | null, isRevoked = false): ApiKey => ({
-  id, name: 'Claude.ai', keyPrefix: `orb_${id}`, scopes: [], isReadOnly: false, expiresAtUtc,
-  createdAtUtc: '2026-12-01T00:00:00.000Z', lastUsedAtUtc: null, isRevoked,
-})
+const key = (id: string, expiresAtUtc: string | null, isRevoked = false) =>
+  createMockApiKey({ id, expiresAtUtc, isRevoked })
 
 describe('activeApiKeys', () => {
   const now = new Date('2026-12-07T17:00:00.000Z')
