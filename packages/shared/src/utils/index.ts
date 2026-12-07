@@ -6,6 +6,8 @@ export { createStepUpSessionState, type StepUpSessionState } from './step-up-ses
 export { activeApiKeys, submitApiKeyCreation, openApiKeyScopeOrStartStepUp, type ApiKeyCreationAdapter } from './api-key-creation'
 export {
   API_KEY_CREATE_QUESTION_KEYS,
+  API_KEY_SCOPE_OPTIONS,
+  toggleApiKeyScope,
   apiKeyCreatePosition,
   apiKeyCreatePrimary,
   apiKeyTextStepIssue,
