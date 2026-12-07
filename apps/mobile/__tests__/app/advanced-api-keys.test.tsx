@@ -205,8 +205,18 @@ describe('useApiKeyManagement', () => {
     expect(mocks.apiClient).not.toHaveBeenCalled()
   })
 
-  it('creates a key online, invalidates the cache, and returns the response', async () => {
-    const created = { id: 'k-1', key: 'sk-live' }
+  it('creates a key online, prepends the key to the cache without refetching apiKeys, and returns the response', async () => {
+    mocks.store.set(JSON.stringify(apiKeyKeys.lists()), [apiKey('existing')])
+    const created = {
+      id: 'k-1',
+      name: 'CI key',
+      key: 'sk-live',
+      keyPrefix: 'orb_ci',
+      scopes: ['goals.read'],
+      isReadOnly: false,
+      expiresAtUtc: null,
+      createdAtUtc: '2026-12-07T19:00:00.000Z',
+    }
     mocks.apiClient.mockResolvedValue(created)
     const hook = renderApiKeys({ isOnline: true })
 
@@ -221,12 +231,17 @@ describe('useApiKeyManagement', () => {
       method: 'POST',
       body: JSON.stringify(request),
     })
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
+    expect(mocks.queryClient.cancelQueries).toHaveBeenCalledWith({
+      queryKey: apiKeyKeys.all,
+    })
+    expect(mocks.queryClient.invalidateQueries).not.toHaveBeenCalledWith({
       queryKey: apiKeyKeys.all,
     })
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: profileKeys.all,
     })
+    expect(currentKeys().map((entry) => entry.id)).toEqual(['k-1', 'existing'])
+    expect('key' in currentKeys()[0]!).toBe(false)
     expect(hook.current.createKeyError).toBeNull()
   })
 
