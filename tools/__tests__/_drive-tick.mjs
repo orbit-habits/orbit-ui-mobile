@@ -6,11 +6,11 @@ import { join } from "node:path"
 
 import { OWNER_ITEM, accountFrom, accountOfHome, allowOverLimit, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
-import { bodyFindings, runsNaming } from "../lib/github.mjs"
+import { FINDING_HEAD, bodyFindings, readRepositoryState, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
 import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
 import { directoryHolders, isUsageLimitMessage, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
-import { T, root, same, stageRepo } from "./_harness.mjs"
+import { REPO_ROOT, T, root, same, stageRepo } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
 const READS = FIXTURE.driverReads
@@ -1057,6 +1057,35 @@ const unpreparedCases = async () => {
   await listedFix.run()
   same("drive: a CHANGES_REQUESTED review at the head with one list item body finding and no inline comment gives one fix launch and no park", [listedFix.launched.length, listedFix.launched[0]?.order.includes("BLOCKING: Spec, class 6"), needsOwnerComments(listedFix.calls, 7).length], [1, true, 0])
 
+  const badgedRaw = JSON.parse(readFileSync(join(REPO_ROOT, "tools/__tests__/fixtures/pullfrog-review-6184298344.json"), "utf8")).review
+  const badgedState = await readRepositoryState("ui", {
+    knownNumbers: [30],
+    slugOf: (key) => (key === "tickets" ? REPOSITORY : "thomasluizon/orbit-ui-mobile"),
+    run: async () => JSON.stringify({
+      data: {
+        repository: {
+          defaultBranchRef: { name: "main" },
+          open: { pageInfo: { hasNextPage: false }, nodes: [{ number: 30 }] },
+          pr30: {
+            number: 30, state: "OPEN", isDraft: false, headRefName: "chore/ticket-7-30", headRefOid: HEAD,
+            baseRefName: "main", baseRefOid: "c".repeat(40), mergeStateStatus: "CLEAN", body: "", changedFiles: 2, statusCheckRollup: null,
+            reviews: { pageInfo: { hasPreviousPage: false }, nodes: [{ ...badgedRaw, commit: { oid: HEAD }, submittedAt: iso(-5 * MINUTE) }] },
+          },
+        },
+      },
+    }),
+  })
+  const badgedFix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: badgedState.pulls[0].reviews, comments: [comment("ticket", "T")] })] } })
+  await badgedFix.run()
+  const badgedOrder = orderText(badgedFix)
+  same("drive: a pull request whose only review at the head has a badged inline finding and a parenthetical body finding gets a fix order, not a park", [
+    badgedFix.launched.length,
+    parkWrites(badgedFix),
+    requestsOf(badgedFix.calls, 30).length,
+    badgedOrder.includes("tools/drive.mjs:3536") && badgedOrder.includes("BLOCKING: Spec, class 1 (correctness bug).") && badgedOrder.includes("the review body") && badgedOrder.includes("BLOCKING (class 1, ticket:"),
+    badgedOrder.includes("<img") || badgedOrder.includes("badges/p1.svg"),
+  ], [1, [[], 0, 0, 0], 0, true, false])
+
   const branch = "chore/ticket-7-30"
   const finding = review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: one" }] })
   const pulls = () => ({ ui: [pull(30, { reviews: [finding] })] })
@@ -1269,7 +1298,7 @@ const capCases = async () => {
 /** The two ticket states of this file's fixtures: a review whose finding sits in the body, a cap that the owner answers, and a whole-diff request that the owner session posted. */
 const ownerAndBodyCases = async () => {
   const RECORDED = FIXTURE.bodyBlockingReviews
-  const recordedReviews = RECORDED.nodes.map((node) => review(node.state, RECORDED.head, Date.parse(node.submittedAt) - Date.parse("2026-11-21T17:00:00Z"), { body: node.body, blocking: [...node.comments.nodes.filter((entry) => entry.body.startsWith("BLOCKING:")), ...bodyFindings(node.body)] }))
+  const recordedReviews = RECORDED.nodes.map((node) => review(node.state, RECORDED.head, Date.parse(node.submittedAt) - Date.parse("2026-11-21T17:00:00Z"), { body: node.body, blocking: [...node.comments.nodes.flatMap((entry) => { const match = FINDING_HEAD.exec(entry.body); return match ? [{ ...entry, body: match[1] }] : [] }), ...bodyFindings(node.body)] }))
   same("drive: each recorded body holds one BLOCKING finding and no inline comment", RECORDED.nodes.map((node) => [node.comments.nodes.length, bodyFindings(node.body).length, bodyFindings(node.body)[0].path]), [[0, 1, null], [0, 1, null]])
   const bodyFix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { headSha: RECORDED.head, commits: [{ sha: RECORDED.head, parents: 1 }], reviews: recordedReviews })] } })
   await bodyFix.run()
@@ -2779,7 +2808,7 @@ const laneAndReviewPassCases = async () => {
   await repliesThenStop.run()
   same("drive: a Pullfrog run that replies to two threads and stops at a usage limit pauses the driver", [only(repliesThenStop.calls, "createTicket").length, only(repliesThenStop.calls, "editLabels").length], [1, 0])
 
-  const recordedBlocking = RECORDED_CHANGES_REQUESTED.comments.nodes.filter((entry) => entry.body.startsWith("BLOCKING:")).map((entry) => ({ path: entry.path, line: entry.line, body: entry.body }))
+  const recordedBlocking = RECORDED_CHANGES_REQUESTED.comments.nodes.flatMap((entry) => { const match = FINDING_HEAD.exec(entry.body); return match ? [{ path: entry.path, line: entry.line, body: match[1] }] : [] })
   const recordedChanges = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [review(RECORDED_CHANGES_REQUESTED.state, HEAD, -5 * MINUTE, { body: RECORDED_CHANGES_REQUESTED.body, blocking: recordedBlocking })] })] } })
   await recordedChanges.run()
   same("drive: a recorded CHANGES_REQUESTED Pullfrog review with BLOCKING comments gives one fix order and no request", [recordedBlocking.length > 0, recordedChanges.launched.length, commentsOf(recordedChanges.calls, 30).length], [true, 1, 0])

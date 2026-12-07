@@ -257,6 +257,15 @@ const githubUnit = async () => {
   const { state: syntheticState } = await readPulls([2509], [2509, 2510], synthetic)
   same("lib/github.mjs: a review comment that starts with BLOCKING: is kept with its path and line", syntheticState.pulls[0].reviews[0].blocking.map((entry) => [entry.path, entry.line, entry.body.split("\n")[0]]), [["src/a.mjs", 4, "BLOCKING: a class"]])
   same("lib/github.mjs: a driver comment is kept with its marker kind", syntheticState.pulls[0].comments.map((entry) => entry.kind), [null, "request"])
+  const badgedFixture = JSON.parse(readFileSync(join(REPO_ROOT, "tools/__tests__/fixtures/pullfrog-review-6184298344.json"), "utf8")).review
+  const withBadge = stateResponse([2509])
+  withBadge.data.repository.pr2509.reviews.nodes = [{
+    ...badgedFixture,
+    commit: { oid: withBadge.data.repository.pr2509.headRefOid },
+    comments: { nodes: [...badgedFixture.comments.nodes, { path: "tools/drive.mjs", line: 10, body: "<a href=\"https://pullfrog.com/docs/pr-reviews#severity\"><img align=\"absmiddle\" alt=\"P2\" src=\"https://pullfrog.com/badges/p2.svg\"></a> Non-blocking note." }] },
+  }]
+  const badgedBlocking = (await readPulls([2509], [2509, 2510], withBadge)).state.pulls[0].reviews[0].blocking
+  same("lib/github.mjs: normalizePull reads badged inline and parenthetical body findings starting at BLOCKING and skips non-blocking badged comments", badgedBlocking.map((entry) => [entry.path, entry.line, entry.body.startsWith("BLOCKING"), entry.body.includes("<img")]), [["tools/drive.mjs", 3536, true, false], [null, null, true, false]])
 
   const withBody = stateResponse([2509])
   const bodyReviews = withBody.data.repository.pr2509.reviews.nodes
