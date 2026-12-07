@@ -2,6 +2,7 @@ import { pressRadioKey } from '@/__tests__/support/radio-key'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
+import en from '@orbit/shared/i18n/en.json'
 import pt from '@orbit/shared/i18n/pt-BR.json'
 import { choiceBlockFixture, pickListBlockFixture } from '@orbit/shared/test-support/chat-fixtures'
 import type { BlockAnswerInteraction } from '@orbit/shared/chat'
@@ -223,4 +224,78 @@ it('enables only the unchanged answer after a lost reply and a limit refresh', a
   expect(send).toHaveBeenCalledTimes(2)
   expect(send.mock.calls[1]).toEqual(send.mock.calls[0])
   expect(screen.getByText(`Você escolheu ${choiceBlockFixture.options[2]!.label} e After work`)).toBeInTheDocument()
+})
+
+it.each(['en', 'pt-BR'] as const)('closes a choice card with the X in %s, shows Lock and focuses the conversation composer', async locale => {
+  const copy = locale === 'en' ? en : pt
+  const close = vi.fn(async () => ({ ok: true as const }))
+  const context = interaction({ close })
+  const { container } = render(<div data-shell-conversation="overlay">
+    <textarea data-composer-input="" aria-label="Composer" />
+    <NextIntlClientProvider locale={locale} messages={copy}><ChoiceBlock block={choiceBlockFixture} interaction={context} /></NextIntlClientProvider>
+  </div>)
+  const closeButton = screen.getByRole('button', { name: copy.chat.question.close })
+  fireEvent.click(screen.getAllByRole('radio')[0]!)
+  expect(canReloadDesktopWeb()).toBe(false)
+  await act(async () => { fireEvent.click(closeButton) })
+  expect(close).toHaveBeenCalledExactlyOnceWith(choiceBlockFixture.blockId)
+  expect(context.send).not.toHaveBeenCalled()
+  const closedLine = screen.getByText(copy.chat.choice.closed).parentElement!
+  expect(closedLine.querySelector('[data-closed-glyph="lock"]')).not.toBeNull()
+  expect(container.querySelector('[data-closed-glyph="check"]')).toBeNull()
+  expect(screen.getByLabelText('Composer')).toHaveFocus()
+  screen.getByLabelText('Composer').blur()
+  expect(canReloadDesktopWeb()).toBe(true)
+})
+
+it('reopens the choice card with its selection and error when the close request fails', async () => {
+  const close = vi.fn(async () => ({ ok: false as const, status: 500 }))
+  render(choice(interaction({ close })))
+  fireEvent.click(screen.getAllByRole('radio')[1]!)
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: pt.chat.question.close })) })
+  expect(screen.getByRole('button', { name: pt.chat.question.close })).toBeEnabled()
+  expect(screen.getAllByRole('radio')[1]).toHaveAttribute('aria-checked', 'true')
+  expect(screen.getByRole('alert')).toHaveTextContent(words.error)
+  expect(canReloadDesktopWeb()).toBe(false)
+})
+
+it('shows no X without a close request or on a pick list, and disables it offline and while acting', async () => {
+  const { unmount } = render(choice())
+  expect(screen.queryByRole('button', { name: pt.chat.question.close })).not.toBeInTheDocument()
+  unmount()
+  const pickList = render(<NextIntlClientProvider locale="pt-BR" messages={pt}><PickListBlock block={pickListBlockFixture} interaction={interaction({ close: vi.fn() })} /></NextIntlClientProvider>)
+  expect(screen.queryByRole('button', { name: pt.chat.question.close })).not.toBeInTheDocument()
+  pickList.unmount()
+  const offline = render(choice(interaction({ isOnline: false, close: vi.fn() })))
+  expect(screen.getByRole('button', { name: pt.chat.question.close })).toBeDisabled()
+  offline.unmount()
+  render(choice(interaction({ close: vi.fn(), send: vi.fn(() => new Promise<never>(() => undefined)) })))
+  expect(screen.getByRole('button', { name: pt.chat.question.close })).toBeEnabled()
+  fireEvent.click(screen.getAllByRole('radio')[0]!)
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: words.submit })) })
+  expect(screen.getByRole('button', { name: pt.chat.question.close })).toBeDisabled()
+})
+
+it('mounts a block with closedAtUtc closed and closes an open card when a reply is typed in the composer', () => {
+  const close = vi.fn(async () => ({ ok: true as const }))
+  const closedHistory = render(<NextIntlClientProvider locale="pt-BR" messages={pt}>
+    <textarea aria-label="Composer" />
+    <ChoiceBlock block={{ ...choiceBlockFixture, closedAtUtc: '2026-11-27T10:00:00Z' }} interaction={interaction({ close })} />
+  </NextIntlClientProvider>)
+  screen.getByLabelText('Composer').focus()
+  expect(screen.getByText(words.closed).parentElement?.querySelector('[data-closed-glyph="lock"]')).not.toBeNull()
+  expect(screen.queryByRole('button', { name: pt.chat.question.close })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: words.submit })).not.toBeInTheDocument()
+  expect(screen.getByLabelText('Composer')).toHaveFocus()
+  closedHistory.unmount()
+
+  const view = (expired: boolean) => <><textarea aria-label="Composer" />{choice(interaction({ close }), false, expired)}</>
+  const { rerender } = render(view(false))
+  expect(screen.getByRole('button', { name: pt.chat.question.close })).toBeInTheDocument()
+  screen.getByLabelText('Composer').focus()
+  rerender(view(true))
+  expect(screen.queryByRole('button', { name: pt.chat.question.close })).not.toBeInTheDocument()
+  expect(screen.getByText(words.closed).parentElement?.querySelector('[data-closed-glyph="lock"]')).not.toBeNull()
+  expect(close).not.toHaveBeenCalled()
+  expect(screen.getByLabelText('Composer')).toHaveFocus()
 })
