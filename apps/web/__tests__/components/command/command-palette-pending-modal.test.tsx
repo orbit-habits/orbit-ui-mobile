@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
@@ -110,6 +111,7 @@ it('dismisses the newer Sheet with Escape while the superseded palette stays clo
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Open sheet' })).toHaveFocus()
   await user.click(screen.getByRole('button', { name: 'Search' }))
+  await waitForLazyContent()
   const input = await screen.findByRole('combobox', { name: 'command.placeholder' })
   await waitFor(() => expect(input).toHaveFocus())
   await user.keyboard('{Escape}')
