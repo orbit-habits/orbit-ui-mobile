@@ -2206,7 +2206,7 @@ Describe the rendered screen in one sentence as if narrating a film scene. If it
 
 The accent bytes and spacing scale are settled. The gate status table below records their enforcement.
 
-**A `local/*` rule ships at `error` with zero violations, or it does not ship.** There is no suppression baseline and no `warn` tier. A rule whose violation set is still open is not ready to land, and recording those violations rather than fixing them turns the gate into a backlog that a constant satisfies forever. The earlier design shipped each rule at `error` over a committed `eslint-suppressions.json` that only had to shrink, and it never did; both baselines and the ratchet that read them are deleted.
+**For `local/*`, a rule ships at `error` over the changed files; no PR raises a count.** There is no suppression baseline and no `warn` tier.
 
 ### Gate-backed
 

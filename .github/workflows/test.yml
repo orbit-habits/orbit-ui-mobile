@@ -388,6 +388,7 @@ jobs:
           if [ "${#mobile[@]}" -gt 0 ]; then (cd apps/mobile && ../../node_modules/.bin/eslint -- "${mobile[@]}"); fi
           if [ "${#shared[@]}" -gt 0 ]; then (cd packages/shared && node_modules/.bin/eslint -- "${shared[@]}"); fi
           if [ "${#desktop[@]}" -gt 0 ]; then (cd apps/desktop && node_modules/.bin/eslint -- "${desktop[@]}"); fi
+          if [ "${#web[@]}" -gt 0 ] || [ "${#mobile[@]}" -gt 0 ]; then node tools/lint-changed.mjs; fi
           echo "Linted ${#web[@]} web, ${#mobile[@]} mobile, ${#shared[@]} shared and ${#desktop[@]} desktop files."
 
       - name: Restore turbo
