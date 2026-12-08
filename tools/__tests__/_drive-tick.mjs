@@ -2071,11 +2071,12 @@ const waitItemCases = async () => {
   same("drive: a failed wait find order writes the failure, parks the ticket for the daily re-plan and starts no second order", [failedWait.launched.length, parkWrites(failedWait, 8), parkedComment.includes("Cloudflare Turnstile token lacks Account Turnstile Read")], [1, PARKED_ONCE, true])
 
   // The real histories of two waits: a release run that skipped `production` and a later run that ran it, and a measure of 10 executions of a job that ran once.
-  // A run on a branch that started before the merge: its commit does not contain the merge.
-  const STALE_HEAD = "1".repeat(40)
+  // Run 47360804323 ran on a pull request branch that started before the merge, so its commit does not contain `b0dced48b`.
+  const DIVERGED_HEAD = "1d9f455d6b642bc5489665cc46cb00b1e6467a0b"
+  const OTHER_DIVERGED_HEAD = "e4a6e15e03c6d7b2867dbc74bcb408ed288c648d"
   const waitReplay = ({ number, repoKey, merge, workflow, runs, answers, comments = [], mergedLabels = [] }) => {
     const live = [ticket(number, { labels: [`repo:${repoKey}`, "Improvement", ...mergedLabels], repoKey, comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: merge.headRefName }), 0, { createdAt: "2026-12-04T08:00:00Z" }), ...comments] })]
-    const scene = scenario({ tickets: live, routes: [["--state merged", JSON.stringify([merge])], [`--workflow ${workflow}`, () => JSON.stringify(runs)], [`repos/thomasluizon/${repoKey}/compare/`, (args) => (args.join(" ").includes(STALE_HEAD) ? "diverged\n" : FIXTURE.compare.ahead)]] })
+    const scene = scenario({ tickets: live, routes: [["--state merged", JSON.stringify([merge])], [`--workflow ${workflow}`, () => JSON.stringify(runs)], [`repos/thomasluizon/${repoKey}/compare/`, (args) => { const line = args.join(" "); return line.includes(DIVERGED_HEAD) || line.includes(OTHER_DIVERGED_HEAD) ? "diverged\n" : FIXTURE.compare.ahead }]] })
     keepWrites(scene, live)
     const closeIssue = scene.env.github.closeTicket
     scene.env.github.closeTicket = async (closed) => { await closeIssue(closed); live.splice(0) }
@@ -2084,7 +2085,7 @@ const waitItemCases = async () => {
   }
   const kindsOf = (scene, number, kind) => commentsOf(scene.calls, number).filter((entry) => entry.startsWith(marked(kind, "")))
   const migrationMerge = { number: 1209, body: `Tracks ${REPOSITORY}#${2470}\n\nRemaining: wait: api release.yml: rerun production for 8f5f9b6df6e4a2de2988548539429cf504b3b59f and read that \`Require production migration export\` passes`, mergedAt: "2026-12-04T09:35:07Z", headRefName: "fix/ticket-2470", mergeCommit: { oid: "ee804a03f729ca291818b55290ca81c75bd321f5" } }
-  const releaseRun = (databaseId, createdAt) => ({ databaseId, status: "completed", conclusion: "success", headSha: "7b1638ddec23e66b50315628d99addac4c0dc325", createdAt })
+  const releaseRun = (databaseId, createdAt) => ({ databaseId, attempt: 1, status: "completed", conclusion: "success", headSha: "7b1638ddec23e66b50315628d99addac4c0dc325", createdAt })
   const migrationRuns = [releaseRun(47336246557, "2026-12-04T12:39:22Z")]
   const exportLine = "Measured: Require production migration export passed on Release API run 47357024018"
   const migration = waitReplay({ number: 2470, repoKey: "api", merge: migrationMerge, workflow: "release.yml", runs: migrationRuns, answers: ["Pending: the job production was skipped in run 47336246557", exportLine] })
@@ -2097,28 +2098,65 @@ const waitItemCases = async () => {
   same("drive: the release history of a first run that skipped the named job, then a run that ran it, closes the ticket with its Measured line and does not park it", [migration.launched.length, migration.launched[1].order.includes("47336246557") && migration.launched[1].order.includes("47357024018"), only(migration.calls, "closeTicket"), migrationClose.includes(exportLine), kindsOf(migration, 2470, "parked").length], [2, true, [["closeTicket", 2470]], true, 0])
 
   const installedMerge = { number: 2927, body: `Tracks ${REPOSITORY}#${2475}\n\nRemaining: wait: ui desktop-acceptance.yml: read the first 10 runs after the merge in which the job \`installed (windows-latest)\` executed, not skipped`, mergedAt: "2026-12-04T15:00:27Z", headRefName: "fix/ticket-2475", mergeCommit: { oid: "b0dced48b7a334537f9f5ed3b72ea9d895d3d366" } }
-  const installedRuns = [{ databaseId: 47429493032, status: "completed", conclusion: "success", headSha: "f4c9965f340d383005335888a218b31511643631", createdAt: "2026-12-04T21:31:46Z" }, { databaseId: 47360004965, status: "completed", conclusion: "success", headSha: "b0dced48b7a334537f9f5ed3b72ea9d895d3d366", createdAt: "2026-12-04T15:10:00Z" }]
-  const installed = waitReplay({ number: 2475, repoKey: "ui", merge: installedMerge, workflow: "desktop-acceptance.yml", runs: installedRuns, answers: ["Pending: 1 of 10 executions of installed (windows-latest)"] })
+  const waitBranch2475 = `chore/ticket-2475-wait-${installedMerge.number}`
+  // Real 2026-12-04 runs after the merge: 47376274307 (done 16:41:10Z) and 47377620279 (done 16:44:52Z) finished while 47360004965 (created 15:00:31Z, done 16:53:55Z) still ran.
+  const longRun = { databaseId: 47360004965, attempt: 1, status: "in_progress", conclusion: null, headSha: "b0dced48b7a334537f9f5ed3b72ea9d895d3d366", createdAt: "2026-12-04T15:00:31Z" }
+  const installedRuns = [
+    { databaseId: 47377620279, attempt: 1, status: "completed", conclusion: "success", headSha: "bda7082488cd7f5a1f07e6fcad166601105323df", createdAt: "2026-12-04T16:35:14Z" },
+    { databaseId: 47376274307, attempt: 1, status: "completed", conclusion: "success", headSha: "ebe8e7732b0d469cd5641e1c5c31d615e63fb550", createdAt: "2026-12-04T16:28:10Z" },
+    { databaseId: 47360804323, attempt: 1, status: "completed", conclusion: "success", headSha: DIVERGED_HEAD, createdAt: "2026-12-04T15:04:48Z" },
+    longRun,
+  ]
+  const installedLine = "Measured: 0 of 10 failures of Interactive controls require role and name on Desktop Installed Acceptance run 47429493032"
+  const installed = waitReplay({
+    number: 2475,
+    repoKey: "ui",
+    merge: installedMerge,
+    workflow: "desktop-acceptance.yml",
+    runs: installedRuns,
+    answers: [
+      "Pending: 0 of 10 executions of installed (windows-latest)",
+      "Pending: 1 of 10 executions of installed (windows-latest)",
+      "Pending: 1 of 10 executions of installed (windows-latest)",
+      installedLine,
+    ],
+  })
   await installed.run()
   await installed.run()
   await installed.run()
   const pendingComments = kindsOf(installed, 2475, "wait-pending")
-  same("drive: the history of a measure with 1 execution of 10 writes 1 wait-pending comment with the newest run id, parks nothing and starts no find while no newer run exists", [installed.launched.length, pendingComments.length, pendingComments[0]?.includes(`Wait pending for #${installedMerge.number} after run 47429493032`), kindsOf(installed, 2475, "parked").length, only(installed.calls, "editLabels").length], [1, 1, true, 0, 0])
-  installedRuns.unshift({ ...installedRuns[0], databaseId: 47450000000, headSha: STALE_HEAD, createdAt: "2026-12-05T08:00:00Z" })
+  same("drive: the history of a Pending wait writes 1 wait-pending comment with the newest run id, parks nothing and starts no find while no unread run completed", [installed.launched.length, pendingComments.length, pendingComments[0]?.includes(`Wait pending for #${installedMerge.number} after run 47377620279`), kindsOf(installed, 2475, "parked").length, only(installed.calls, "editLabels").length], [1, 1, true, 0, 0])
+  longRun.status = "completed"
+  longRun.conclusion = "success"
   await installed.run()
   await installed.run()
-  same("drive: a newer completed run whose commit does not contain the merge starts no wait find and writes no second wait-pending comment", [installed.launched.length, kindsOf(installed, 2475, "wait-pending").length], [1, 1])
-  installedRuns.unshift({ ...installedRuns[1], databaseId: 47500000000, createdAt: "2026-12-05T09:00:00Z" })
+  same("drive: an earlier-created run with a lower id that completes after a Pending answer starts the next wait find", [installed.launched.length, installed.launched[1]?.order.includes("47360004965"), kindsOf(installed, 2475, "wait-pending").length], [2, true, 2])
+  installedRuns.unshift({ databaseId: 47387066884, attempt: 1, status: "completed", conclusion: "success", headSha: OTHER_DIVERGED_HEAD, createdAt: "2026-12-04T17:26:43Z" })
   await installed.run()
-  same("drive: a completed run newer than the wait-pending run starts the next wait find", installed.launched.length, 2)
+  await installed.run()
+  same("drive: a newer completed run whose commit does not contain the merge starts no wait find and writes no extra wait-pending comment", [installed.launched.length, kindsOf(installed, 2475, "wait-pending").length], [2, 2])
+  const latestRun = { databaseId: 47429493032, attempt: 1, status: "completed", conclusion: "success", headSha: "f4c9965f340d383005335888a218b31511643631", createdAt: "2026-12-04T21:31:46Z" }
+  installedRuns.unshift(latestRun)
+  await installed.run()
+  await installed.run()
+  same("drive: 3 Pending wait finds refund each launch, keep every find on the wait branch and worker model, and do not escalate or park", [installed.launched.map((entry) => [entry.invocation.own.branch, entry.invocation.model]), kindsOf(installed, 2475, "wait-pending").length, kindsOf(installed, 2475, "parked").length], [[[waitBranch2475, "claude-sonnet-5-5"], [waitBranch2475, "claude-sonnet-5-5"], [waitBranch2475, "claude-sonnet-5-5"]], 3, 0])
+  latestRun.attempt = 2
+  await installed.run()
+  await installed.run()
+  same("drive: a rerun of an already-read workflow run increments attempt, starts the next wait find on the worker model and closes the ticket on Measured", [installed.launched.length, installed.launched[3]?.invocation.own.branch, installed.launched[3]?.invocation.model, only(installed.calls, "closeTicket"), kindsOf(installed, 2475, "close")[0]?.includes(installedLine)], [4, waitBranch2475, "claude-sonnet-5-5", [["closeTicket", 2475]], true])
 
-  const parkedPending = [comment("wait-pending", `Wait pending for #${installedMerge.number} after run 47429493032\n\nPending: 1 of 10`, -2 * 3600 * 1000), comment("parked", "Parked by the driver: the wait run failed: x.\n\nPlans and launches:\n- `chore/ticket-2475-wait-2927`: find on sonnet", -3600 * 1000)]
-  const resumed = waitReplay({ number: 2475, repoKey: "ui", merge: installedMerge, workflow: "desktop-acceptance.yml", runs: installedRuns.filter((run) => run.databaseId <= 47429493032), answers: ["Pending: 1 of 10"], comments: parkedPending })
+  const parkedPending = [
+    comment("wait-pending", `Wait pending for #${installedMerge.number} after run 47429493032\nRuns read: 47429493032:1 47377620279:1 47376274307:1 47360004965:1\n\nPending: 1 of 10`, -3 * 3600 * 1000),
+    comment("launch", JSON.stringify({ kind: "find", part: null, branch: waitBranch2475, pr: null, model: "claude-sonnet-5-5" }), -150 * 60 * 1000),
+    comment("launch", JSON.stringify({ kind: "find", part: null, branch: waitBranch2475, pr: null, model: "claude-opus-5-5" }), -120 * 60 * 1000),
+    comment("parked", `Parked by the driver: the wait run failed: x.\n\nPlans and launches:\n- \`${waitBranch2475}\`: find on claude-sonnet-5-5, find on claude-opus-5-5`, -3600 * 1000),
+  ]
+  const resumed = waitReplay({ number: 2475, repoKey: "ui", merge: installedMerge, workflow: "desktop-acceptance.yml", runs: installedRuns.filter((run) => run.headSha !== DIVERGED_HEAD && run.headSha !== OTHER_DIVERGED_HEAD), answers: ["Pending: 1 of 10"], comments: parkedPending })
   await resumed.run()
-  same("drive: a wait park whose parked label is gone resumes the wait with a find that reads every run again, not a build", [resumed.launched.length, orderText(resumed).includes("## This order (find)"), orderText(resumed).includes("47360004965")], [1, true, true])
+  same("drive: a wait park whose parked label is gone resumes the wait on the worker model with a find that reads every run again, not a replan or build", [resumed.launched.length, resumed.launched[0]?.invocation.own.branch, resumed.launched[0]?.invocation.model, orderText(resumed).includes("## This order (find)"), orderText(resumed).includes("47360004965")], [1, waitBranch2475, "claude-sonnet-5-5", true, true])
 
   const lateMerge = { ...installedMerge, mergedAt: new Date(NOW - 15 * 24 * 3600 * 1000).toISOString() }
-  const late = waitReplay({ number: 2475, repoKey: "ui", merge: lateMerge, workflow: "desktop-acceptance.yml", runs: [{ ...installedRuns.at(-1), createdAt: new Date(NOW - 14 * 24 * 3600 * 1000).toISOString() }], answers: ["Pending: 1 of 10 executions"] })
+  const late = waitReplay({ number: 2475, repoKey: "ui", merge: lateMerge, workflow: "desktop-acceptance.yml", runs: [{ ...longRun, createdAt: new Date(NOW - 14 * 24 * 3600 * 1000).toISOString() }], answers: ["Pending: 1 of 10 executions"] })
   await late.run()
   await late.run()
   same("drive: a Pending answer 14 days after the merge parks the ticket with the reason that the wait ran out", [late.launched.length, parkWrites(late, 2475), kindsOf(late, 2475, "parked")[0]?.includes("the wait ran out after 14 days: 1 of 10 executions"), kindsOf(late, 2475, "wait-pending").length], [1, PARKED_ONCE, true, 0])

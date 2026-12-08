@@ -3817,17 +3817,32 @@ const runContainsMerge = async (env, ticket, last, repoKey, run) => {
   }
 }
 
+const waitRunKey = (runId, attempt = 1) => `${runId}:${attempt}`
 const waitPendingLine = (pullNumber, runId) => `Wait pending for #${pullNumber} after run ${runId}`
 const WAIT_PENDING_LINE = /^Wait pending for #(\d+) after run (\d+)$/
+const WAIT_PENDING_RUNS = /^Runs read: ([0-9: ]+)$/m
 
-/** The newest run id that a `Pending` answer read for this merge, or null. A park after it resumes the wait, so the next find reads every run again. */
-const pendingRunOf = (ticket, last) => {
+/**
+ * The runs that `Pending` answers read for this merge since the newest park, or null. A park after a `Pending` answer resumes the
+ * wait, so the next find reads every run again. A comment with no `Runs read:` line falls back to `legacyMax` for attempt 1.
+ */
+const pendingRunsOf = (ticket, last) => {
   const parkedAt = newestOf(ticket.comments, PARKED)
-  const ids = ticket.comments.filter((entry) => entry.kind === "wait-pending" && !(Date.parse(entry.createdAt) < parkedAt))
-    .map((entry) => WAIT_PENDING_LINE.exec(firstLine(bodyAfterMarker(entry))))
-    .filter((match) => match !== null && Number(match[1]) === last.number)
-    .map((match) => Number(match[2]))
-  return ids.length === 0 ? null : Math.max(...ids)
+  const seen = new Set()
+  let newest = null
+  let legacyMax = 0
+  for (const entry of ticket.comments) {
+    if (entry.kind !== "wait-pending" || (parkedAt > 0 && Date.parse(entry.createdAt) <= parkedAt)) continue
+    const body = bodyAfterMarker(entry)
+    const match = WAIT_PENDING_LINE.exec(firstLine(body))
+    if (match === null || Number(match[1]) !== last.number) continue
+    const id = Number(match[2])
+    newest = newest === null ? id : Math.max(newest, id)
+    const runs = WAIT_PENDING_RUNS.exec(body)
+    if (runs === null) legacyMax = Math.max(legacyMax, id)
+    else for (const token of runs[1].trim().split(/\s+/)) seen.add(token.includes(":") ? token : `${token}:1`)
+  }
+  return newest === null ? null : { newest, seen, legacyMax }
 }
 
 const waitVerdict = async (env, mem, ticket, { waits, hasOtherItems, last }) => {
@@ -3836,34 +3851,27 @@ const waitVerdict = async (env, mem, ticket, { waits, hasOtherItems, last }) => 
     return { reason: "the wait item names no repository, workflow and check", park: `No workflow run can meet the Remaining line of the last merged pull request: ${remainingLineOf(last)}` }
   }
   const mergedAt = Date.parse(last.mergedAt)
-  const pendingRun = pendingRunOf(ticket, last)
+  const pending = pendingRunsOf(ticket, last)
+  const isPendingRead = (runId, attempt = 1) => pending !== null && (pending.seen.has(waitRunKey(runId, attempt)) || (attempt === 1 && runId <= pending.legacyMax))
   const matched = []
   try {
-    const listed = []
     for (const entry of parsed) {
       const workflowFile = await workflowFileOf(env, entry.repoKey, entry.workflow)
-      const raw = await readOnce(env, `wait-runs ${entry.repoKey} ${workflowFile}`, () => env.gh(["run", "list", "--repo", env.slugOf(entry.repoKey), "--workflow", workflowFile, "--json", "databaseId,status,conclusion,headSha,createdAt"]))
+      const raw = await readOnce(env, `wait-runs ${entry.repoKey} ${workflowFile}`, () => env.gh(["run", "list", "--repo", env.slugOf(entry.repoKey), "--workflow", workflowFile, "--json", "databaseId,attempt,status,conclusion,headSha,createdAt"]))
       const candidates = JSON.parse(raw)
         .filter((run) => run.status === "completed" && !(Date.parse(run.createdAt) < mergedAt))
         .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt) || right.databaseId - left.databaseId)
-      listed.push({ entry, workflowFile, candidates })
-    }
-    // A Pending answer read every run up to its run id, so the next find waits for a newer run that contains the merge, not for the next tick.
-    // The check reads only the runs above that id, so a held tick makes no compare call for a run that the last find read.
-    if (pendingRun !== null) {
-      let newer = false
-      for (const { entry, candidates } of listed) {
-        for (const run of candidates) if (!newer && run.databaseId > pendingRun && await runContainsMerge(env, ticket, last, entry.repoKey, run)) newer = true
-      }
-      if (!newer) return { reason: `the wait is pending after run ${pendingRun}, and no newer run that contains the merge completed` }
-    }
-    for (const { entry, workflowFile, candidates } of listed) {
       const found = []
       for (const run of candidates) {
-        if (found.length < WAIT_RUN_LIMIT && await runContainsMerge(env, ticket, last, entry.repoKey, run)) found.push(run)
+        const attempt = run.attempt ?? 1
+        // A run in `pending.seen` already passed `runContainsMerge` in an earlier find, so a held tick repeats no compare call for it.
+        if (found.length < WAIT_RUN_LIMIT && (pending?.seen.has(waitRunKey(run.databaseId, attempt)) || await runContainsMerge(env, ticket, last, entry.repoKey, run))) found.push(run)
       }
       if (found.length === 0) return { reason: `waiting for ${env.slugOf(entry.repoKey)} ${workflowFile} after #${last.number}` }
-      matched.push(...found.map((run) => ({ repoSlug: env.slugOf(entry.repoKey), workflow: workflowFile, runId: run.databaseId, conclusion: run.conclusion, headSha: run.headSha, read: entry.read })))
+      matched.push(...found.map((run) => ({ repoSlug: env.slugOf(entry.repoKey), workflow: workflowFile, runId: run.databaseId, attempt: run.attempt ?? 1, conclusion: run.conclusion, headSha: run.headSha, read: entry.read })))
+    }
+    if (pending !== null && matched.every((entry) => isPendingRead(entry.runId, entry.attempt))) {
+      return { reason: `the wait is pending after run ${pending.newest}, and no unread run that contains the merge completed` }
     }
   } catch (error) {
     if (MISSING_WORKFLOW.test(error.message)) {
@@ -3889,9 +3897,11 @@ const applyWaitFind = async (env, mem, tickets, states, exit, ticket, text) => {
       return parkTicket(env, tickets, pulls, { ticket, repoKey: exit.repoKey, reason: `the wait ran out after 14 days: ${answer.reason}` })
     }
     const newest = Math.max(...exit.wait.runs.map((entry) => entry.runId))
-    const body = marked("wait-pending", `${waitPendingLine(exit.wait.pullNumber, newest)}\n\nPending: ${answer.reason}`)
+    const read = [...new Set(exit.wait.runs.map((entry) => waitRunKey(entry.runId, entry.attempt ?? 1)))].join(" ")
+    const body = marked("wait-pending", `${waitPendingLine(exit.wait.pullNumber, newest)}\nRuns read: ${read}\n\nPending: ${answer.reason}`)
     await env.github.comment("tickets", ticket.number, body)
     ticket.comments.push({ kind: "wait-pending", body, createdAt: new Date(env.now()).toISOString() })
+    await refundLaunch(env, ticket, exit, "the wait find answered Pending")
     return log(env, item, "wait-pending", oneLine(answer.reason))
   }
   if (exit.wait.hasOtherItems) {
@@ -4167,7 +4177,9 @@ const admit = async (env, mem, tickets, states, { running, room, full, skip = ne
       continue
     }
     // The launches before the newest owner decision are answered, so a decided order gets its full count again.
-    const launches = launchesOf(ticket, ownerDecisionAt(env, ticket)).filter((entry) => entry.branch === verdict.order.branch && entry.kind === verdict.order.kind)
+    // A wait find keeps one branch name across a park, so a wait that resumes after `parked` leaves gets its full count again too.
+    const since = verdict.order.wait ? Math.max(ownerDecisionAt(env, ticket), newestOf(ticket.comments, PARKED)) : ownerDecisionAt(env, ticket)
+    const launches = launchesOf(ticket, since).filter((entry) => entry.branch === verdict.order.branch && entry.kind === verdict.order.kind)
     if (running.branches.has(verdict.order.branch)) {
       decisions.set(ticket.number, "wait: a worker runs on its branch")
       continue
