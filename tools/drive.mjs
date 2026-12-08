@@ -31,7 +31,7 @@ import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, ap
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
-import { DESIGN_LABEL, GATE_LABEL, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
+import { CI_CONTENT_LOCKED, ciOpenChanges, DESIGN_LABEL, GATE_LABEL, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
 import { SIZE_CAP_DECISION, highestTotal, isSizeCapQuestion, noteSections, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { RED_TIMEOUT_MS, redApplies } from "./lib/red-check.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
@@ -1600,15 +1600,24 @@ const readLock = async (env, repoPath, pull) => {
     }
   })
   const jsonFiles = pull.files.filter(isLockedJsonName)
+  const ciFiles = pull.files.filter((path) => CI_CONTENT_LOCKED.has(path))
   const changedJson = []
-  if (jsonFiles.length > 0) {
+  const openCi = {}
+  if (jsonFiles.length > 0 || ciFiles.length > 0) {
     const base = (await env.git(repoPath, ["merge-base", pull.baseSha, pull.headSha])).stdout.trim() || pull.baseSha
     for (const path of jsonFiles) {
       if (jsonLockChanged(path, await showAt(env, repoPath, base, path), await showAt(env, repoPath, pull.headSha, path))) changedJson.push(path)
     }
+    for (const path of ciFiles) {
+      const open = ciOpenChanges(await showAt(env, repoPath, base, path), await showAt(env, repoPath, pull.headSha, path))
+      if (open !== null) openCi[path] = open
+    }
   }
-  return { ...sets, changedJson }
+  return { ...sets, changedJson, openCi }
 }
+
+/** The summary text of the open changes of a locked workflow (`ciOpenChanges`), or an empty string when there is none. */
+const openCiText = (lock) => Object.entries(lock?.openCi ?? {}).map(([path, kinds]) => `${path}: ${kinds.join("; ")}`).join(" | ")
 
 /** The report text of a locked path that the ticket does not open. The same paths give the same text, so the report comes once. */
 const UNNAMED_CLAUSE = "the `## Permanent fix` section must name each path"
@@ -2535,6 +2544,8 @@ const runGateReview = async (env, mem, ctx, pull, { lockedPaths }) => {
     return
   }
   mem.gateRetryUntil.delete(retryKey)
+  const openSummary = openCiText(pull.lock)
+  if (openSummary !== "" && !review.summary.includes(openSummary)) review = { ...review, summary: `${review.summary} (open CI lock: ${openSummary})` }
   const stamp = new Date(env.now()).toISOString()
   const owner = env.config.tickets.repository.split("/")[0]
   const reviewBody = marked("gate-review", gateReviewComment({ head: pull.headSha, review }))
@@ -2687,6 +2698,7 @@ const executeAction = async (env, mem, ctx, pull, action) => {
       pull.state = "MERGED"
       mem.health.merged = true
       log(env, `${repoKey}#${pull.number}`, "merge", mergeNumbers(pull, ticket, env.now()))
+      if (openCiText(pull.lock) !== "") log(env, `${repoKey}#${pull.number}`, "lock open", openCiText(pull.lock))
       await recordMergeSamples(env, mem, { repoKey, pull, ticket })
       mem.merged.delete(pull.tracks)
       // A child that stacks on the branch of this pull request reads a parent that is gone and takes the retarget path.
