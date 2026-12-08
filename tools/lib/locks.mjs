@@ -2,12 +2,16 @@
  * The locked paths of the merge bar. A pull request that changes a `design-system` path merges only when its ticket carries the
  * owner's label. A pull request that changes a `gate` path merges only with the `gate` seal from the independent driver review
  * pass (or the owner when a safety rule gets weaker).
- * Pure: the caller passes the changed files, and the text of a JSON file at base and at head.
+ * Pure: the caller passes the changed files, and the text of a JSON file or of `test.yml` at base and at head.
  *
  * `design-system`: the design rules and the checks that enforce them. `gate`: the code of the driver and its checks.
  */
-import { posix } from "node:path"
+import { createRequire } from "node:module"
+import { dirname, join, posix } from "node:path"
+import { fileURLToPath } from "node:url"
+import { isDeepStrictEqual } from "node:util"
 
+import { primaryRoot } from "./config.mjs"
 import { GENERATED } from "./diff-size.mjs"
 import { escapeRegex } from "./escape-regex.mjs"
 
@@ -143,9 +147,11 @@ export const lockSetsOf = async ({ read, grep }) => {
  * The changed files that each owner label covers, as `{ "design-system": [...], gate: [...] }`. A label with no file is absent.
  * `files`: the paths of `git diff --name-only --no-renames`. `sets`: `{ design, gate, changedJson }`, paths that add to the fixed lists.
  * `changedJson` lists the changed JSON files whose locked value differs (`jsonLockChanged`). `flag` lists the files of `flagLockedPaths`.
+ * `openCi` maps a path of `CI_CONTENT_LOCKED` to the open changes of `ciOpenChanges`, and that path leaves the `design-system` lock.
  */
 export const lockedPathsOf = (files, sets = {}) => {
-  const design = new Set([...DESIGN_EXACT, ...(sets.design ?? []), ...(sets.changedJson ?? [])])
+  const open = Object.keys(sets.openCi ?? {}).filter((path) => CI_CONTENT_LOCKED.has(path))
+  const design = new Set([...DESIGN_EXACT, ...(sets.design ?? []), ...(sets.changedJson ?? [])].filter((path) => !open.includes(path)))
   const gate = new Set([...GATE_EXACT, ...(sets.gate ?? [])])
   const covered = {
     [DESIGN_LABEL]: files.filter((file) => design.has(file) || DESIGN_PATTERN.test(file)),
@@ -202,6 +208,110 @@ const lockedValueOf = (path, text) => {
 
 /** True when the `scripts.lint` of a `package.json` or the `include` or `exclude` of a `tsconfig*.json` differs between base and head. A text of `null` is a missing file. A file that does not parse counts as a change when its text differs. */
 export const jsonLockChanged = (path, base, head) => JSON.stringify(lockedValueOf(path, base)) !== JSON.stringify(lockedValueOf(path, head))
+
+/** The workflow files that the lock reads by content. A change of open kinds only (`ciOpenChanges`) needs no `design-system` label. */
+export const CI_CONTENT_LOCKED = new Set([".github/workflows/test.yml"])
+
+/** Loads the `yaml` package from this worktree, or from the primary git checkout when a detached driver worktree has no `node_modules`. */
+export const loadYamlPackage = (directory = dirname(fileURLToPath(import.meta.url))) => {
+  try {
+    return createRequire(join(directory, "package.json"))("yaml")
+  } catch (error) {
+    if (error?.code !== "MODULE_NOT_FOUND") throw error
+    return createRequire(join(primaryRoot(directory), "package.json"))("yaml")
+  }
+}
+
+const { parse: parseYaml } = loadYamlPackage()
+const SHA_PIN = /^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*)@([0-9a-f]{40})$/
+const isPlain = (value) => value !== null && typeof value === "object" && !Array.isArray(value)
+const sameKeys = (left, right) => isDeepStrictEqual(Object.keys(left).sort(), Object.keys(right).sort())
+
+const collectAll = (items, compare) => {
+  const changes = []
+  for (const item of items) {
+    const found = compare(item)
+    if (found === null) return null
+    changes.push(...found)
+  }
+  return changes
+}
+
+const pinChange = (where, base, head) => {
+  if (isDeepStrictEqual(base, head)) return []
+  const [before, after] = [base, head].map((value) => (typeof value === "string" ? SHA_PIN.exec(value) : null))
+  return before && after && before[1] === after[1] ? [`pin ${after[1]} at ${where}`] : null
+}
+
+const timeoutChange = (where, base, head) => {
+  if (isDeepStrictEqual(base, head)) return []
+  return typeof base === "number" && typeof head === "number" && Number.isFinite(base) && Number.isFinite(head) && head > base
+    ? [`timeout-minutes ${base} to ${head} at ${where}`]
+    : null
+}
+
+/** The open change of a `strategy.matrix`, or null: `shard` grows from `1..n` to `1..m` and `total` (when present) updates from `[n]` to `[m]`. */
+const matrixChanges = (where, base, head) => {
+  if (isDeepStrictEqual(base, head)) return []
+  if (!isPlain(base) || !isPlain(head) || !sameKeys(base, head)) return null
+  const { shard: before, total: beforeTotal, ...baseRest } = base
+  const { shard: after, total: afterTotal, ...headRest } = head
+  const counts = (list) => Array.isArray(list) && list.length > 0 && list.every((value, index) => value === index + 1)
+  if (!isDeepStrictEqual(baseRest, headRest) || !counts(before) || !counts(after) || after.length <= before.length) return null
+  if (beforeTotal === undefined ? afterTotal !== undefined : !isDeepStrictEqual(beforeTotal, [before.length]) || !isDeepStrictEqual(afterTotal, [after.length])) return null
+  return [`shard ${before.length} to ${after.length} at ${where}`]
+}
+
+const stepChanges = (where, base, head) => {
+  if (!isPlain(base) || !isPlain(head) || !sameKeys(base, head)) return null
+  return collectAll(Object.keys(base), (key) => {
+    const path = `${where}.${key}`
+    if (key === "uses") return pinChange(path, base[key], head[key])
+    if (key === "timeout-minutes") return timeoutChange(path, base[key], head[key])
+    return isDeepStrictEqual(base[key], head[key]) ? [] : null
+  })
+}
+
+const strategyChanges = (where, base, head) => {
+  if (isDeepStrictEqual(base, head)) return []
+  if (!isPlain(base) || !isPlain(head) || !sameKeys(base, head)) return null
+  return collectAll(Object.keys(base), (key) => (key === "matrix" ? matrixChanges(`${where}.matrix`, base.matrix, head.matrix) : isDeepStrictEqual(base[key], head[key]) ? [] : null))
+}
+
+const jobChanges = (where, base, head) => {
+  if (!isPlain(base) || !isPlain(head) || !sameKeys(base, head)) return null
+  return collectAll(Object.keys(base), (key) => {
+    const path = `${where}.${key}`
+    if (key === "uses") return pinChange(path, base[key], head[key])
+    if (key === "timeout-minutes") return timeoutChange(path, base[key], head[key])
+    if (key === "strategy") return strategyChanges(path, base[key], head[key])
+    if (key === "steps") {
+      if (!Array.isArray(base.steps) || !Array.isArray(head.steps) || base.steps.length !== head.steps.length) return null
+      return collectAll(base.steps.map((_, index) => index), (index) => stepChanges(`${path}[${index}]`, base.steps[index], head.steps[index]))
+    }
+    return isDeepStrictEqual(base[key], head[key]) ? [] : null
+  })
+}
+
+const workflowChanges = (base, head) => {
+  if (!isPlain(base) || !isPlain(head) || !sameKeys(base, head) || !isPlain(base.jobs) || !isPlain(head.jobs) || !sameKeys(base.jobs, head.jobs)) return null
+  return collectAll(Object.keys(base), (key) => {
+    if (key !== "jobs") return isDeepStrictEqual(base[key], head[key]) ? [] : null
+    return collectAll(Object.keys(base.jobs), (jobId) => jobChanges(`jobs.${jobId}`, base.jobs[jobId], head.jobs[jobId]))
+  })
+}
+
+/**
+ * The open changes of a workflow text from base to head, as a list of kinds, or null when the lock holds. Open kinds: a new commit SHA of an existing `uses:` pin of the
+ * same action, a higher numeric `timeout-minutes`, and a `strategy.matrix.shard` list that grows. Any other change, a missing or unparsed text, or no open change keeps the lock.
+ */
+export const ciOpenChanges = (base, head) => {
+  if (typeof base !== "string" || typeof head !== "string") return null
+  let parsed
+  try { parsed = [parseYaml(base, { logLevel: "error" }), parseYaml(head, { logLevel: "error" })] } catch { return null }
+  const changes = workflowChanges(...parsed)
+  return changes !== null && changes.length > 0 ? changes : null
+}
 
 /** The owner's label for a new feature flag. Each repository counts its own keys: the `FeatureKey` union in `ui`, the `FeatureFlagKeys` class in `api`. */
 export const FLAG_LABEL = "flag:approved"
