@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import type { ApiKeyCreateResponse } from '@orbit/shared/types'
+import { createMockApiKeyCreateResponse } from '@orbit/shared/__tests__/factories'
 import { testI18n } from '@/__tests__/support/i18n'
 import { ApiKeyCreateFlow } from '@/components/profile/api-key-create-flow'
 import { captureGuidedFlowEvent } from '@/lib/posthog'
@@ -22,7 +23,7 @@ interface TestNode { type: unknown; props: Record<string, unknown>; children: un
 interface TestTree { root: TestNode }
 const TestRenderer: { create(element: React.ReactNode): TestTree; act(callback: () => void | Promise<void>): Promise<void> } = require('react-test-renderer')
 
-const createdKey = { id: 'key-1', name: 'Claude Desktop', keyPrefix: 'orb_', scopes: [], isReadOnly: true, expiresAtUtc: null, createdAtUtc: '2026-11-13T00:00:00Z', lastUsedAtUtc: null, isRevoked: false, key: 'orb_secret_value' } satisfies ApiKeyCreateResponse
+const createdKey = createMockApiKeyCreateResponse({ id: 'key-1', name: 'Claude Desktop', keyPrefix: 'orb_', isReadOnly: true, createdAtUtc: '2026-11-13T00:00:00Z', key: 'orb_secret_value' }) satisfies ApiKeyCreateResponse
 
 function Harness({ scoped = false, draft = '', timeZone = 'America/Sao_Paulo', trackBusy = false, onCreate, onClose }: Readonly<{ scoped?: boolean; draft?: string; timeZone?: string; trackBusy?: boolean; onCreate: (...args: unknown[]) => Promise<ApiKeyCreateResponse | null>; onClose: () => void }>) {
   const [readOnly, setReadOnly] = useState(false)

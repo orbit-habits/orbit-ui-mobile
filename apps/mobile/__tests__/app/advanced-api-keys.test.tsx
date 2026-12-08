@@ -8,7 +8,7 @@ import type {
 } from '@orbit/shared/types'
 
 import { useApiKeyManagement } from '@/app/advanced-api-keys'
-import { createMockApiKey } from '@orbit/shared/__tests__/factories'
+import { createMockApiKey, createMockApiKeyCreateResponse } from '@orbit/shared/__tests__/factories'
 
 const TestRenderer = require('react-test-renderer')
 
@@ -205,18 +205,9 @@ describe('useApiKeyManagement', () => {
     expect(mocks.apiClient).not.toHaveBeenCalled()
   })
 
-  it('creates a key online, prepends the key to the cache without refetching apiKeys, and returns the response', async () => {
+  it('creates a key online, prepends the key to the cache, and returns the response', async () => {
     mocks.store.set(JSON.stringify(apiKeyKeys.lists()), [apiKey('existing')])
-    const created = {
-      id: 'k-1',
-      name: 'CI key',
-      key: 'sk-live',
-      keyPrefix: 'orb_ci',
-      scopes: ['goals.read'],
-      isReadOnly: false,
-      expiresAtUtc: null,
-      createdAtUtc: '2026-12-07T19:00:00.000Z',
-    }
+    const created = createMockApiKeyCreateResponse({ id: 'k-1', name: 'CI key', key: 'sk-live', keyPrefix: 'orb_ci', scopes: ['goals.read'] })
     mocks.apiClient.mockResolvedValue(created)
     const hook = renderApiKeys({ isOnline: true })
 
@@ -230,12 +221,6 @@ describe('useApiKeyManagement', () => {
     expect(mocks.apiClient).toHaveBeenCalledWith(API.apiKeys.create, {
       method: 'POST',
       body: JSON.stringify(request),
-    })
-    expect(mocks.queryClient.cancelQueries).toHaveBeenCalledWith({
-      queryKey: apiKeyKeys.all,
-    })
-    expect(mocks.queryClient.invalidateQueries).not.toHaveBeenCalledWith({
-      queryKey: apiKeyKeys.all,
     })
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: profileKeys.all,

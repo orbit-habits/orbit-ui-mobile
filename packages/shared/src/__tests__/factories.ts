@@ -15,7 +15,7 @@ import { DEFAULT_CONFIG } from '../types/config'
 import type { SyncChangesV2Response } from '../types/sync'
 import type { RetrospectiveMetrics } from '../utils/retrospective'
 import type { CalendarSyncEvent } from '../types/calendar'
-import type { ApiKey } from '../types/api-key'
+import type { ApiKey, ApiKeyCreateResponse } from '../types/api-key'
 
 export { proactiveApiResponses }
 
@@ -197,6 +197,14 @@ export function createMockApiKey(overrides: Partial<ApiKey> = {}): ApiKey {
     createdAtUtc: '2026-01-01T00:00:00.000Z',
     lastUsedAtUtc: null,
     isRevoked: false,
+    ...overrides,
+  }
+}
+
+export function createMockApiKeyCreateResponse(overrides: Partial<ApiKeyCreateResponse> = {}): ApiKeyCreateResponse {
+  return {
+    id: 'key-1', name: 'automation', key: 'orb_test_secret', keyPrefix: 'orb_test',
+    scopes: [], isReadOnly: false, expiresAtUtc: null, createdAtUtc: '2026-01-01T00:00:00.000Z',
     ...overrides,
   }
 }

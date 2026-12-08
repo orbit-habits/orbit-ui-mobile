@@ -54,8 +54,8 @@ export function prependCreatedApiKey(
     isReadOnly: created.isReadOnly,
     expiresAtUtc: created.expiresAtUtc,
     createdAtUtc: created.createdAtUtc,
-    lastUsedAtUtc: created.lastUsedAtUtc ?? null,
-    isRevoked: created.isRevoked ?? false,
+    lastUsedAtUtc: null,
+    isRevoked: false,
   }
   return [listed, ...(existing ?? []).filter((key) => key.id !== listed.id)]
 }

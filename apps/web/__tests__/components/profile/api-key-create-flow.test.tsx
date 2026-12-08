@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import type { ApiKeyCreateResponse } from '@orbit/shared/types'
+import { createMockApiKeyCreateResponse } from '@orbit/shared/__tests__/factories'
 import { ApiKeyCreateFlow } from '@/components/profile/api-key-create-flow'
 import { captureGuidedFlowEvent } from '@/lib/posthog'
 
@@ -15,7 +16,7 @@ vi.mock('@/components/ui/date-field', () => ({
     <input aria-label={label} data-date-field="" type="date" min={minDate} value={value} onChange={(event) => onChange(event.target.value)} />,
 }))
 
-const createdKey = { id: 'key-1', name: 'Claude Desktop', keyPrefix: 'orb_', scopes: [], isReadOnly: true, expiresAtUtc: null, createdAtUtc: '2026-11-13T00:00:00Z', lastUsedAtUtc: null, isRevoked: false, key: 'orb_secret_value' } satisfies ApiKeyCreateResponse
+const createdKey = createMockApiKeyCreateResponse({ id: 'key-1', name: 'Claude Desktop', keyPrefix: 'orb_', isReadOnly: true, createdAtUtc: '2026-11-13T00:00:00Z', key: 'orb_secret_value' }) satisfies ApiKeyCreateResponse
 
 function stubMedia(reducedMotion: boolean) {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: reducedMotion && query.includes('prefers-reduced-motion'), media: query, addEventListener: () => {}, removeEventListener: () => {} }))

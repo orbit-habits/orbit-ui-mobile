@@ -1,13 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { apiKeyCreateResponseSchema, apiKeySchema } from '../types/api-key'
-import { openApiKeyScopeOrStartStepUp, prependCreatedApiKey, submitApiKeyCreation } from '../utils/api-key-creation'
+import { apiKeyCreateResponseSchema } from '../types/api-key'
+import { activeApiKeys, openApiKeyScopeOrStartStepUp, prependCreatedApiKey, submitApiKeyCreation } from '../utils/api-key-creation'
+import { createMockApiKey, createMockApiKeyCreateResponse } from './factories'
 
 const request = { name: 'automation', expiresAtUtc: '2099-12-31T23:59:00.000Z' }
-const createdKey = apiKeyCreateResponseSchema.parse({
-  id: 'key-1', name: request.name, keyPrefix: 'orb_test', key: 'orb_test_secret',
-  scopes: [], isReadOnly: false, expiresAtUtc: request.expiresAtUtc,
-  createdAtUtc: '2099-01-01T00:00:00.000Z', lastUsedAtUtc: null, isRevoked: false,
-})
+const createdKey = createMockApiKeyCreateResponse({ name: request.name, expiresAtUtc: request.expiresAtUtc, createdAtUtc: '2099-01-01T00:00:00.000Z' })
 
 function setup() {
   let accountGeneration = 1
@@ -84,17 +81,14 @@ describe('openApiKeyScopeOrStartStepUp', () => {
 
 describe('prependCreatedApiKey', () => {
   it('prepends the created key without retaining the raw secret and normalizes wire fields', () => {
-    const existing = [
-      apiKeySchema.parse({
-        id: 'key-old', name: 'Existing', keyPrefix: 'orb_old', scopes: [],
-        isReadOnly: false, expiresAtUtc: null, createdAtUtc: '2026-12-01T00:00:00.000Z',
-        lastUsedAtUtc: null, isRevoked: false,
-      }),
-    ]
+    const existing = [createMockApiKey({ id: 'key-old', name: 'Existing', keyPrefix: 'orb_old', createdAtUtc: '2026-12-01T00:00:00.000Z' })]
     const wireCreated = apiKeyCreateResponseSchema.parse({
-      id: 'key-new', name: 'Scoped', key: 'orb_new_secret_material', keyPrefix: 'orb_new',
-      scopes: ['habits:read'], isReadOnly: true, expiresAtUtc: null,
-      createdAtUtc: '2026-12-07T00:00:00.000Z',
+      ...createMockApiKeyCreateResponse({
+        id: 'key-new', name: 'Scoped', key: 'orb_new_secret_material', keyPrefix: 'orb_new',
+        scopes: ['habits:read'], isReadOnly: true, createdAtUtc: '2026-12-07T00:00:00.000Z',
+      }),
+      lastUsedAtUtc: '2026-12-07T01:00:00.000Z',
+      isRevoked: true,
     })
 
     const next = prependCreatedApiKey(existing, wireCreated)
@@ -106,6 +100,7 @@ describe('prependCreatedApiKey', () => {
       lastUsedAtUtc: null, isRevoked: false,
     })
     expect('key' in next[0]!).toBe(false)
+    expect(activeApiKeys(next).map((entry) => entry.id)).toEqual(['key-new', 'key-old'])
     expect(prependCreatedApiKey(next, wireCreated)).toHaveLength(2)
   })
 })
