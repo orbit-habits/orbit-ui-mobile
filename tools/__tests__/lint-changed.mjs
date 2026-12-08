@@ -1,8 +1,10 @@
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 
-import { REPO_ROOT, T, check, root, same, toolPath } from "./_harness.mjs"
+import { lockReport } from "../lib/github.mjs"
+import { REPO_ROOT, check, root, same } from "./_harness.mjs"
 
 const TOOL = "lint-changed.mjs"
 
@@ -28,7 +30,7 @@ const runCase = (label, name, baseFiles, mutate, expect) => {
   return check(TOOL, name, ["--root", directory, "--base", base], expect)
 }
 
-export const cases = () => {
+export const cases = async () => {
   runCase("added-raw", "fails when a changed file adds a raw Text element and reports on the JSX line", {}, ({ write }) => {
     write("apps/mobile/components/row.tsx", "import { Text, View } from 'react-native'\nexport const Row = () => <View><Text>Label</Text></View>\n")
   }, { status: 1, stdout: /apps\/mobile\/components\/row\.tsx:2\b.*local\/no-raw-text/ })
@@ -66,9 +68,19 @@ export const cases = () => {
     write("apps/mobile/components/combined.tsx", "import { Text, View } from 'react-native'\nexport function FirstRow() {\n  return <View><Text>First label</Text></View>\n}\n")
     write("apps/mobile/components/second.tsx", "import { Text, View } from 'react-native'\nexport function SecondRow() {\n  return <View><Text>Second label</Text></View>\n}\n")
   }, { status: 0 })
+  const partBody = (n) => Array.from({ length: 18 }, (_, i) => `  const line${n}_${i} = "${n}-${i}"`).join("\n")
+  const bigFile = (ns, extra = "") => `import { Text, View } from 'react-native'\n${ns.map((n) => `export function Part${n}() {\n${partBody(n)}\n  return <View><Text>{line${n}_0}</Text>${n === ns.at(-1) ? extra : ""}</View>\n}\n`).join("")}`
+  runCase("split-quarter", "passes a 1-of-4 split below git default 50% copy similarity", { "apps/mobile/components/big.tsx": bigFile([1, 2, 3, 4]) }, ({ write }) => { write("apps/mobile/components/big.tsx", bigFile([1, 2, 3])); write("apps/mobile/components/fourth.tsx", bigFile([4])) }, { status: 0 })
+  runCase("split-eighth", "passes a 1-of-8 split pooled with modified files whose count fell", { "apps/mobile/components/big.tsx": bigFile([1, 2, 3, 4, 5, 6, 7, 8]) }, ({ write }) => { write("apps/mobile/components/big.tsx", bigFile([1, 2, 3, 4, 5, 6, 7])); write("apps/mobile/components/eighth.tsx", bigFile([8])) }, { status: 0 })
+  runCase("split-delete", "passes a 6-way split that deletes the source file", { "apps/mobile/components/big.tsx": bigFile([1, 2, 3, 4, 5, 6]) }, ({ git, write }) => { git("rm", "-q", "apps/mobile/components/big.tsx"); for (const n of [1, 2, 3, 4, 5, 6]) write(`apps/mobile/components/part-${n}.tsx`, bigFile([n])) }, { status: 0 })
+  runCase("split-overflow", "fails a 1-of-4 split when the extracted file raises the total count", { "apps/mobile/components/big.tsx": bigFile([1, 2, 3, 4]) }, ({ write }) => { write("apps/mobile/components/big.tsx", bigFile([1, 2, 3])); write("apps/mobile/components/fourth.tsx", bigFile([4], "<Text>Extra</Text>")) }, { status: 1, stdout: /local\/no-raw-text/ })
   runCase("duplicated", "fails a file copy that duplicates existing violations", { "apps/mobile/components/combined.tsx": baseCombined }, ({ write }) => write("apps/mobile/components/second.tsx", baseCombined), { status: 1, stdout: /local\/no-raw-text/ })
   rmSync(join(root, "lint-changed"), { recursive: true, force: true })
-  const source = existsSync(toolPath(TOOL)) ? readFileSync(toolPath(TOOL), "utf8") : ""
-  same(`${TOOL}: primitive paths extracted by github.mjs match the exact fixed primitive list`, [...source.matchAll(/["'`]((?:apps|packages)\/[^"'`\s]+)["'`]/g)].map((m) => m[1]).sort(), ["apps/mobile/components/ui/personal-text.tsx", "apps/mobile/components/ui/text.tsx", "apps/web/components/ui/personal-text.tsx", "apps/web/components/ui/text.tsx"])
-  for (const cfg of ["apps/web/eslint.config.mjs", "apps/mobile/eslint.config.js"]) T(`${cfg}: changed-file rules load only through overrideConfig`, !readFileSync(join(REPO_ROOT, cfg), "utf8").includes("no-raw-text") && !readFileSync(join(REPO_ROOT, cfg), "utf8").includes("no-truncation-outside-primitives"))
+  const opens = (path) => lockReport({ files: ["tools/lint-changed.mjs"] }, { ticketLabels: ["Bug", "design-system"], fixPaths: [path] }).length === 0
+  same(`${TOOL}: lockReport opens lint-changed only for the four text primitives`, ["apps/mobile/components/ui/text.tsx", "apps/mobile/components/ui/personal-text.tsx", "apps/web/components/ui/text.tsx", "apps/web/components/ui/personal-text.tsx", "apps/web/components/ui/badge.tsx", "apps/mobile/components/ui/badge.tsx"].map(opens), [true, true, true, true, false, false])
+  for (const ws of ["apps/web", "apps/mobile"]) {
+    const cwd = join(REPO_ROOT, ws), { ESLint } = createRequire(join(cwd, "package.json"))("eslint")
+    const rules = (await new ESLint({ cwd }).calculateConfigForFile("components/x.tsx"))?.rules ?? {}
+    same(`${ws}: workspace eslint config loads local rules without either changed-file rule`, [Object.keys(rules).some((k) => k.startsWith("local/")), "local/no-raw-text" in rules, "local/no-truncation-outside-primitives" in rules], [true, false, false])
+  }
 }

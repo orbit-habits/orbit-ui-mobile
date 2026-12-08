@@ -34,14 +34,14 @@ const resolveBase = (root, explicit) => {
 }
 
 const parseDiff = (nameOnlyOut, statusOut) => {
-  const listed = new Set(nameOnlyOut.split("\0").filter(Boolean)), fields = statusOut.split("\0"), touchedSources = new Set(), entries = []
+  const listed = new Set(nameOnlyOut.split("\0").filter(Boolean)), fields = statusOut.split("\0"), touchedSources = new Set(), entries = [], deleted = []
   for (let i = 0; i < fields.length - 1;) {
     const status = fields[i++], moved = status.startsWith("R") || status.startsWith("C"), first = fields[i++], headPath = moved ? fields[i++] : first
     const basePath = status === "A" ? null : first
     if (basePath && !status.startsWith("C")) touchedSources.add(basePath)
-    if (status !== "D" && listed.has(headPath)) entries.push({ status, basePath, headPath })
+    if (status === "D") deleted.push(first); else if (listed.has(headPath)) entries.push({ status, basePath, headPath })
   }
-  return { entries, touchedSources }
+  return { entries, deleted, touchedSources }
 }
 
 const loadLinter = (root, workspace) => {
@@ -80,10 +80,10 @@ export const lintChanged = async ({ root = REPO_ROOT, base = null, head = null, 
   const mergeBase = mb.stdout.trim()
   const useWorktree = head === null && git(root, ["status", "--porcelain", "--untracked-files=normal"]).stdout.trim() !== ""
   const range = useWorktree ? [mergeBase] : [`${mergeBase}...${headRef}`]
-  const nameOnly = git(root, ["diff", "--name-only", "--find-renames", "--find-copies", "-z", ...range])
-  const nameStatus = git(root, ["diff", "--name-status", "--find-renames", "--find-copies", "-z", ...range])
+  const nameOnly = git(root, ["diff", "--name-only", "--find-renames=20%", "--find-copies=20%", "-z", ...range])
+  const nameStatus = git(root, ["diff", "--name-status", "--find-renames=20%", "--find-copies=20%", "-z", ...range])
   if (nameOnly.status !== 0 || nameStatus.status !== 0) failUsage("git diff failed")
-  const { entries, touchedSources } = parseDiff(nameOnly.stdout, nameStatus.stdout)
+  const { entries, deleted, touchedSources } = parseDiff(nameOnly.stdout, nameStatus.stdout)
   if (useWorktree) {
     const seen = new Set(entries.map((e) => e.headPath))
     for (const rel of git(root, ["ls-files", "--others", "--exclude-standard", "-z"]).stdout.split("\0").filter(Boolean)) if (!seen.has(rel)) entries.push({ status: "A", basePath: null, headPath: rel })
@@ -91,7 +91,7 @@ export const lintChanged = async ({ root = REPO_ROOT, base = null, head = null, 
   const workspaces = workspace ? WORKSPACES.filter((w) => w === workspace) : WORKSPACES
   const isChecked = (rel) => workspaces.some((w) => rel.startsWith(`${w}/`)) && SOURCE_FILE.test(rel) && !SKIP_FILE.test(rel) && !PRIMITIVE_SET.has(rel)
   const checkedEntries = entries.filter((e) => isChecked(e.headPath) && (!useWorktree || existsSync(join(root, e.headPath))))
-  const failures = [], bySource = new Map()
+  const failures = [], bySource = new Map(), added = []
   for (const ws of workspaces) {
     const wsEntries = checkedEntries.filter((e) => e.headPath.startsWith(`${ws}/`))
     if (wsEntries.length === 0) continue
@@ -105,9 +105,12 @@ export const lintChanged = async ({ root = REPO_ROOT, base = null, head = null, 
       if (fatal) { failures.push(`${entry.headPath}:${fatal.line ?? 1} parse-error ${fatal.message}`); continue }
       const baseCounts = countMessages(canBorrow ? (await eslint.lintText(git(root, ["show", `${mergeBase}:${entry.basePath}`]).stdout, { filePath }))[0].messages : [])
       const headCounts = countMessages(headResult.messages)
-      for (const id of RULE_IDS) if (headCounts[id] > baseCounts[id]) for (const m of headResult.messages.filter((msg) => msg.ruleId === id)) failures.push(`${entry.headPath}:${m.line}:${m.column} ${id} (${baseCounts[id]} -> ${headCounts[id]}) ${m.message}`)
-      if (canBorrow) bySource.set(entry.basePath, { baseCounts, items: [...(bySource.get(entry.basePath)?.items ?? []), { entry, headCounts, messages: headResult.messages }] })
+      if (canBorrow) {
+        for (const id of RULE_IDS) if (headCounts[id] > baseCounts[id]) for (const m of headResult.messages.filter((msg) => msg.ruleId === id)) failures.push(`${entry.headPath}:${m.line}:${m.column} ${id} (${baseCounts[id]} -> ${headCounts[id]}) ${m.message}`)
+        bySource.set(entry.basePath, { ws: bySource.get(entry.basePath)?.ws ?? ws, baseCounts, items: [...(bySource.get(entry.basePath)?.items ?? []), { entry, headCounts, messages: headResult.messages }] })
+      } else added.push({ ws, entry, headCounts, messages: headResult.messages })
     }
+    if (added.some((item) => item.ws === ws)) for (const rel of deleted.filter((p) => p.startsWith(`${ws}/`) && isChecked(p) && !bySource.has(p))) bySource.set(rel, { ws, baseCounts: countMessages((await eslint.lintText(git(root, ["show", `${mergeBase}:${rel}`]).stdout, { filePath: join(root, rel) }))[0].messages), items: [] })
   }
   for (const { baseCounts, items } of bySource.values()) {
     if (items.length < 2) continue
@@ -115,6 +118,10 @@ export const lintChanged = async ({ root = REPO_ROOT, base = null, head = null, 
       const total = items.reduce((sum, item) => sum + item.headCounts[id], 0)
       if (total > baseCounts[id]) for (const item of items) for (const m of item.messages.filter((msg) => msg.ruleId === id)) failures.push(`${item.entry.headPath}:${m.line}:${m.column} ${id} (split ${baseCounts[id]} -> ${total}) ${m.message}`)
     }
+  }
+  for (const ws of workspaces) for (const id of RULE_IDS) {
+    const wsAdded = added.filter((item) => item.ws === ws), drop = [...bySource.values()].filter((g) => g.ws === ws).reduce((sum, g) => sum + Math.max(0, g.baseCounts[id] - g.items.reduce((s, it) => s + it.headCounts[id], 0)), 0)
+    if (wsAdded.reduce((sum, item) => sum + item.headCounts[id], 0) > drop) for (const item of wsAdded) for (const m of item.messages.filter((msg) => msg.ruleId === id)) failures.push(`${item.entry.headPath}:${m.line}:${m.column} ${id} (0 -> ${item.headCounts[id]}) ${m.message}`)
   }
   return [...new Set(failures)]
 }
