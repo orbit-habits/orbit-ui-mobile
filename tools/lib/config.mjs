@@ -52,7 +52,7 @@ export const workerEnvironment = (environment) => {
 }
 
 /** The primary checkout, so the driver finds the one configuration from any worktree of the repository. */
-const primaryRoot = (directory) => {
+export const primaryRoot = (directory) => {
   const result = spawnSync("git", ["-C", directory, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8", windowsHide: true })
   if (result.error || result.status !== 0) throw new Error(`git could not name the primary checkout of ${directory}: ${(result.stderr ?? "").trim()}`)
   return dirname(result.stdout.trim())
