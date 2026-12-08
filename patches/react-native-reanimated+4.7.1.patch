@@ -1,0 +1,20 @@
+diff --git a/node_modules/react-native-reanimated/android/src/main/java/com/swmansion/reanimated/NodesManager.kt b/node_modules/react-native-reanimated/android/src/main/java/com/swmansion/reanimated/NodesManager.kt
+index 4d40d4a6a0f57abf8b7f082b5f2df618d571d8d3..83ea241ff161ac48e7e1251375b7a23a3d09d5e7 100644
+--- a/node_modules/react-native-reanimated/android/src/main/java/com/swmansion/reanimated/NodesManager.kt
++++ b/node_modules/react-native-reanimated/android/src/main/java/com/swmansion/reanimated/NodesManager.kt
+@@ -207,7 +207,14 @@ class NodesManager(
+                 // isInDrawPass during receiveEvent.
+                 mDrawPassDetector.initialize()
+                 handleEvent(event)
+-                performOperationsRespectingDrawPass()
++                // A view can dispatch an event while a fragment transaction attaches it. A flush there runs
++                // mount items inside that transaction, so only an event that a worklet waits for flushes now.
++                val eventName = mCustomEventNamesResolver.resolveCustomEventName(event.eventName)
++                if (eventName != null && nativeProxy.isAnyHandlerWaitingForEvent(eventName, event.viewTag)) {
++                    performOperationsRespectingDrawPass()
++                } else {
++                    startUpdatingOnAnimationFrame()
++                }
+             } else {
+                 val eventName = mCustomEventNamesResolver.resolveCustomEventName(event.eventName) ?: return
+                 val viewTag = event.viewTag
