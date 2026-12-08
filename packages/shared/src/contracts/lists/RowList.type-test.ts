@@ -15,8 +15,12 @@ type Accepts<
 
 type Valid = Accepts<{
   children: 'rows'
-  style: { display: 'grid' }
 }, RowListProps>
+
+// @ts-expect-error the container takes no style escape
+type StyleEscape = Accepts<{ children: 'rows'; style: { display: 'grid' } }, RowListProps>
+// @ts-expect-error the container takes no class escape
+type ClassEscape = Accepts<{ children: 'rows'; className: 'x' }, RowListProps>
 
 // @ts-expect-error the container owns its only separation treatment
 type Separator = Accepts<{ children: 'rows'; separator: true }, RowListProps>
@@ -27,11 +31,13 @@ type Rule = Accepts<{ children: 'rows'; rule: true }, RowListProps>
 
 export type RowListTypeAssertionsWidthAssertions = [
   Assert<IsExactWidth<RowListProps['children'], import('react').ReactNode>>,
-  Assert<IsExactWidth<RowListProps['style'], unknown>>,
+  Assert<IsExactWidth<keyof RowListProps, 'children'>>,
 ]
 
 export type RowListTypeAssertions =
   | Valid
+  | StyleEscape
+  | ClassEscape
   | Separator
   | Divider
   | Rule
