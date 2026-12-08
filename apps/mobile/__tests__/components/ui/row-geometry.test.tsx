@@ -359,3 +359,35 @@ describe('PickerRow values in a SettingsGroup at 320 in Yoga with the real fonts
     } finally { await act(() => tree.update(<></>)) }
   })
 })
+
+const ROW_LABEL_KEYS = ['settings.weekStartDay.monday', 'settings.weekStartDay.sunday', 'settings.clock.hour24', 'settings.clock.hour12', 'habits.flow.optional.yes', 'habits.flow.optional.no', 'habits.flow.reminderKind.scheduled', 'habits.flow.reminderKind.repeat', 'habits.flow.repeat.everyN', 'habits.flow.when.noDate', ...['problem', 'billing', 'account', 'other'].map((id) => `profile.support.subjects.${id}.option`)]
+
+describe('CheckRow labels at 320 in Yoga with the real fonts', () => {
+  const column = 320 - 2 * 16
+  const rendered = (tree: Tree, label: string) => tree.root.findAll((node) => String(node.type) === 'Text' && node.props.children === label)
+
+  it.each(Object.keys(LOCALES))('draws each CheckRow label, description and value through Text on one whole line in %s', async (locale) => {
+    for (const placement of ['inset', 'column'] as const) {
+      for (const key of ROW_LABEL_KEYS) {
+        const label = message(locale, key)
+        const tree = await mount(<View style={{ width: 320 }}><CheckRow label={label} description="Daily" value="12" placement={placement} checked={false} onChange={vi.fn()} /></View>)
+        try {
+          expect(rendered(tree, label).map((node) => node.props['data-fit']), `${locale} ${key}`).toEqual(['label'])
+          expect(rendered(tree, '12').map((node) => node.props['data-fit'])).toEqual(['label'])
+          expect(rendered(tree, 'Daily').map((node) => node.props['data-fit'])).toEqual(['prose'])
+          const shown = measureProfileRow(tree.toJSON(), 320, 1).texts.find((item) => item.label === label)!
+          expect(shown, `${locale} ${key} ${placement}`).toMatchObject({ lines: 1, clipped: false })
+          expect(shown.right, `${locale} ${key} ${placement}`).toBeLessThanOrEqual(column)
+        } finally { await act(() => tree.update(<></>)) }
+      }
+    }
+  })
+
+  it('shows an error line in the bad status tone and lets wrapLabel wrap through prose', async () => {
+    const tree = await mount(<View style={{ width: 320 }}><CheckRow label="Water" error="Pick one" wrapLabel checked={false} onChange={vi.fn()} /></View>)
+    try {
+      expect((StyleSheet.flatten(rendered(tree, 'Pick one')[0]!.props.style) as { color?: string }).color).toBe(tokens.statusBadText)
+      expect(rendered(tree, 'Water').map((node) => node.props['data-fit'])).toEqual(['prose'])
+    } finally { await act(() => tree.update(<></>)) }
+  })
+})
