@@ -121,15 +121,33 @@ const BLOCKERS_PER_PAGE = 20
 const ALL_BLOCKERS = 100
 const BLOCKER_FIELDS = "number state labels(first: 50) { nodes { name } }"
 
+const TICKET_FIELDS = `number state title body createdAt
+        labels(first: 50) { nodes { name } }
+        blockedBy(first: ${BLOCKERS_PER_PAGE}) { nodes { ${BLOCKER_FIELDS} } }
+        comments(first: 100) { pageInfo { hasNextPage endCursor } nodes { id url body createdAt author { login } } }`
+
 const TICKETS_QUERY = `query DriveTickets($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
     issues(states: OPEN, first: 50, after: $after, orderBy: { field: CREATED_AT, direction: ASC }) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        number title body createdAt
-        labels(first: 50) { nodes { name } }
-        blockedBy(first: ${BLOCKERS_PER_PAGE}) { nodes { ${BLOCKER_FIELDS} } }
-        comments(first: 100) { pageInfo { hasNextPage endCursor } nodes { id url body createdAt author { login } } }
+        ${TICKET_FIELDS}
+      }
+    }
+  }
+}`
+
+/**
+ * The tickets that changed since a time, open or closed, newest change first. A page holds this many tickets because GitHub charges a
+ * page for its size, not for what it returns: 10 tickets cost 2 points and 50 cost 12 (measured with rateLimit(dryRun: true)).
+ */
+const CHANGES_PER_PAGE = 10
+const CHANGED_TICKETS_QUERY = `query DriveChangedTickets($owner: String!, $name: String!, $since: DateTime!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    issues(states: [OPEN, CLOSED], first: ${CHANGES_PER_PAGE}, after: $after, filterBy: { since: $since }, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        ${TICKET_FIELDS}
       }
     }
   }
@@ -609,37 +627,34 @@ const readAllBlockers = async (api, number) => {
   return nodes((await graphql(api, ALL_BLOCKERS_QUERY, { owner, name, number })).repository.issue.blockedBy)
 }
 
-/**
- * Every open ticket with its labels, blockers and comments, in the order of the pages. The extra comment and blocker reads of
- * one page run together, and while the next page reads. A failed read fails the whole call, so no caller gets a partial list.
- */
-export const readTickets = async (seams = {}) => {
-  const api = bind(seams)
-  const { owner, name } = splitSlug(api.slugOf("tickets"))
-  const ticketOf = async (issue) => {
-    const labels = labelNames(issue.labels)
-    const [more, blockers] = await Promise.all([
-      issue.comments.pageInfo.hasNextPage ? readMoreComments(api, issue.number, issue.comments.pageInfo.endCursor) : [],
-      nodes(issue.blockedBy).length < BLOCKERS_PER_PAGE ? nodes(issue.blockedBy) : readAllBlockers(api, issue.number),
-    ])
-    return {
-      number: issue.number,
-      title: issue.title,
-      body: issue.body ?? "",
-      createdAt: issue.createdAt ?? null,
-      labels,
-      repoKey: repoKeyOf(labels),
-      blockedBy: blockers.map((blocker) => {
-        const blockerLabels = labelNames(blocker.labels)
-        return { number: blocker.number, open: blocker.state === "OPEN", labels: blockerLabels, repoKey: repoKeyOf(blockerLabels) }
-      }),
-      comments: [...issue.comments.nodes, ...more].map(normalizeComment),
-    }
+const ticketOf = async (api, issue) => {
+  const labels = labelNames(issue.labels)
+  const [more, blockers] = await Promise.all([
+    issue.comments.pageInfo.hasNextPage ? readMoreComments(api, issue.number, issue.comments.pageInfo.endCursor) : [],
+    nodes(issue.blockedBy).length < BLOCKERS_PER_PAGE ? nodes(issue.blockedBy) : readAllBlockers(api, issue.number),
+  ])
+  return {
+    number: issue.number,
+    title: issue.title,
+    body: issue.body ?? "",
+    createdAt: issue.createdAt ?? null,
+    labels,
+    repoKey: repoKeyOf(labels),
+    blockedBy: blockers.map((blocker) => {
+      const blockerLabels = labelNames(blocker.labels)
+      return { number: blocker.number, open: blocker.state === "OPEN", labels: blockerLabels, repoKey: repoKeyOf(blockerLabels) }
+    }),
+    comments: [...issue.comments.nodes, ...more].map(normalizeComment),
   }
+}
+
+/** Every open ticket, in the order of the pages. The extra comment and blocker reads of one page run together, and while the next page reads. */
+const readAllTickets = async (api) => {
+  const { owner, name } = splitSlug(api.slugOf("tickets"))
   const pages = []
   for (let after = null; ;) {
     const page = (await graphql(api, TICKETS_QUERY, after === null ? { owner, name } : { owner, name, after })).repository.issues
-    const tickets = Promise.all(page.nodes.map(ticketOf))
+    const tickets = Promise.all(page.nodes.map((issue) => ticketOf(api, issue)))
     // The next page reads before this batch is awaited, so a failed batch needs a handler now. The await below still throws it.
     tickets.catch(() => {})
     pages.push(tickets)
@@ -647,6 +662,67 @@ export const readTickets = async (seams = {}) => {
     after = page.pageInfo.endCursor
   }
 }
+
+/** Every ticket that changed since `since` (an ISO time), open or closed: `{ open, ticket }` for each. A closed ticket has no read of extra comments. */
+const readChangedTickets = async (api, since) => {
+  const { owner, name } = splitSlug(api.slugOf("tickets"))
+  const changed = []
+  for (let after = null; ;) {
+    const page = (await graphql(api, CHANGED_TICKETS_QUERY, after === null ? { owner, name, since } : { owner, name, since, after })).repository.issues
+    changed.push(...await Promise.all(page.nodes.map(async (issue) => ({ open: issue.state === "OPEN", ticket: await ticketOf(api, issue) }))))
+    if (!page.pageInfo.hasNextPage) return changed
+    after = page.pageInfo.endCursor
+  }
+}
+
+/** A full read of the board after this long, so a change that the incremental read cannot see (a blocker of another repository) shows within it. */
+export const TICKET_FULL_READ_MS = 10 * 60 * 1000
+/** An incremental read starts this long before the last read began, so a clock difference or a change during that read is never missed. A ticket read twice is the same ticket. */
+const TICKET_READ_OVERLAP_MS = 2 * 60 * 1000
+const byCreation = (left, right) => (left.createdAt ?? "").localeCompare(right.createdAt ?? "") || left.number - right.number
+
+/**
+ * A reader of the open tickets that keeps the board between its calls. The first call reads every ticket. Each later call asks GitHub
+ * only for the tickets that changed since the last read (`issues(filterBy: { since })`, 2 points) and merges them into the board:
+ * a ticket that is no longer open leaves it, a changed ticket replaces its old copy, and a blocker that changed updates each ticket that it blocks.
+ * A new reader (a restart) and a board older than `TICKET_FULL_READ_MS` read every ticket again. A failed read leaves the board as it was.
+ * `now` is the clock. The result is a copy that the caller may change. Precedent: GitHub tells a polling client to ask only for what changed
+ * (https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api).
+ */
+export const ticketReader = ({ now = Date.now } = {}) => {
+  let board = null
+  return async (seams = {}) => {
+    const api = bind(seams)
+    const startedAt = now()
+    if (board === null || startedAt - board.fullAt >= TICKET_FULL_READ_MS) {
+      const tickets = await readAllTickets(api)
+      board = { tickets: new Map(tickets.map((ticket) => [ticket.number, ticket])), readAt: startedAt, fullAt: startedAt }
+      return structuredClone(tickets)
+    }
+    const changed = await readChangedTickets(api, new Date(board.readAt - TICKET_READ_OVERLAP_MS).toISOString())
+    const tickets = new Map(board.tickets)
+    const changedByNumber = new Map(changed.map(({ open, ticket }) => [ticket.number, { open, ticket }]))
+    // A ticket that the board knows keeps its place. A new ticket goes last, as the creation order of a full read puts it.
+    const created = [...changedByNumber.values()].filter(({ open, ticket }) => open && !tickets.has(ticket.number)).map(({ ticket }) => ticket).sort(byCreation)
+    for (const [number, { open, ticket }] of changedByNumber) {
+      if (!open) tickets.delete(number)
+      else if (tickets.has(number)) tickets.set(number, ticket)
+    }
+    for (const ticket of created) tickets.set(ticket.number, ticket)
+    for (const [number, ticket] of tickets) {
+      if (!ticket.blockedBy.some((blocker) => changedByNumber.has(blocker.number))) continue
+      tickets.set(number, { ...ticket, blockedBy: ticket.blockedBy.map((blocker) => {
+        const changedBlocker = changedByNumber.get(blocker.number)
+        return changedBlocker === undefined ? blocker : { number: blocker.number, open: changedBlocker.open, labels: changedBlocker.ticket.labels, repoKey: changedBlocker.ticket.repoKey }
+      }) })
+    }
+    board = { tickets, readAt: startedAt, fullAt: board.fullAt }
+    return structuredClone([...tickets.values()])
+  }
+}
+
+/** Every open ticket with its labels, blockers and comments, in the order of the pages. A failed read fails the whole call, so no caller gets a partial list. */
+export const readTickets = async (seams = {}) => readAllTickets(bind(seams))
 
 /**
  * The other tickets, open or closed, that name the class of `ticket`, for `checkTicket`. A ticket with no `Class:` line needs none, so the read is empty.

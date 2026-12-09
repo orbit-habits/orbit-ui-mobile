@@ -42,6 +42,7 @@ import {
   retarget,
   reviewSection,
   setStatus,
+  ticketReader,
   trackedMergeSha,
   unmetDeployFirst,
   updateBranch,
@@ -375,6 +376,7 @@ const githubUnit = async () => {
   same("lib/github.mjs: deploy-first labels become environment and task pairs", deployFirstHolds(byNumber[2191].labels), [{ environment: "production", task: "deploy" }, { environment: "production", task: "android-release" }, { environment: "production", task: "ios-release" }])
   same("lib/github.mjs: a label that only starts like a hold is no hold", deployFirstHolds(["deploy-first:production", "deploy-first:", "repo:ui"]), [])
 
+  await ticketReaderCases(seams)
   mergeBarCases(approved)
   await pullfrogAndDeploymentCases(seams)
   await writeCases(seams)
@@ -1470,4 +1472,85 @@ const UNITS = { "drive.mjs": driveUnit, "lib/driver-pin.mjs": pinUnit, "lib/hq-r
 
 export const cases = async () => {
   for (const unit of Object.values(UNITS)) await unit()
+}
+
+/** The incremental ticket read: one full read, then only the tickets that changed, and a full read again after 10 minutes or a restart. */
+const ticketReaderCases = async (seams) => {
+  const N = "lib/github.mjs"
+  const MIN = 60 * 1000
+  const fixture = FIXTURE.tickets.response.data.repository.issues.nodes
+  const issueOf = (number, extra = {}) => ({ ...structuredClone(fixture.find((node) => node.number === number)), state: "OPEN", ...extra })
+  const labelsOf = (...names) => ({ nodes: names.map((name) => ({ name })) })
+  const page = (nodes) => json({ data: { repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } })
+  let changes = []
+  let failing = false
+  const route = scripted([
+    ["DriveChangedTickets", () => { if (failing) throw new Error("gh api graphql failed: HTTP 502"); return page(changes) }],
+    ["DriveTickets", () => json(FIXTURE.tickets.response)],
+  ])
+  const queries = () => route.calls.map((call) => (call.text.includes("DriveChangedTickets") ? "changed" : "full"))
+  let clock = Date.parse("2026-12-09T12:00:00Z")
+  const read = ticketReader({ now: () => clock })
+  const numbers = (tickets) => tickets.map((ticket) => ticket.number)
+  const ALL = [2183, 2186, 2187, 2191, 2125]
+
+  same(`${N}: the first ticket read of a reader is a full read`, [numbers(await read(seams(route.run))), queries()], [ALL, ["full"]])
+  clock += MIN
+  const idle = await read(seams(route.run))
+  const idleCall = route.calls.at(-1)
+  same(`${N}: a read with no change asks for the changed tickets only and returns the cache`, [numbers(idle), queries().slice(1)], [ALL, ["changed"]])
+  same(`${N}: the changed read asks since 2 minutes before the last read, 10 tickets a page, open and closed`, [idleCall.text.includes(`since=${new Date(clock - 3 * MIN).toISOString()}`), idleCall.text.includes("first: 10"), idleCall.text.includes("states: [OPEN, CLOSED]")], [true, true, true])
+
+  clock += MIN
+  changes = [issueOf(2183, { title: "Changed title", labels: labelsOf("repo:ui", "Bug", "launch") })]
+  const labelled = await read(seams(route.run))
+  same(`${N}: a ticket that gains a label shows the label at the next read and keeps its place`, [numbers(labelled), labelled[0].title, labelled[0].labels.includes("launch")], [ALL, "Changed title", true])
+  changes = [issueOf(2183, { labels: labelsOf("repo:ui", "Bug") })]
+  same(`${N}: a ticket that loses its launch label shows the new labels`, (await read(seams(route.run)))[0].labels, ["repo:ui", "Bug"])
+
+  changes = []
+  const handed = await read(seams(route.run))
+  handed[0].title = "Changed by the caller"
+  same(`${N}: a change to the returned list leaves the cache as it was`, (await read(seams(route.run)))[0].title, fixture[0].title)
+
+  changes = [issueOf(2186, { state: "CLOSED" })]
+  const closed = await read(seams(route.run))
+  same(`${N}: a ticket that closes leaves the cache`, numbers(closed), [2183, 2187, 2191, 2125])
+  same(`${N}: a ticket that closed is no open blocker of the tickets that it blocked`, closed.find((ticket) => ticket.number === 2187).blockedBy.map((blocker) => [blocker.number, blocker.open]), [[2186, false]])
+  changes = [issueOf(2186, { state: "CLOSED" }), issueOf(2183, { number: 9999, state: "CLOSED" })]
+  same(`${N}: a closed ticket that the cache never held, and one that closed again, change nothing`, numbers(await read(seams(route.run))), [2183, 2187, 2191, 2125])
+
+  changes = [issueOf(2186, { number: 2300, createdAt: "2026-12-09T11:00:00Z" })]
+  same(`${N}: a new ticket goes last`, numbers(await read(seams(route.run))), [2183, 2187, 2191, 2125, 2300])
+
+  const before = route.calls.length
+  failing = true
+  const failure = await thrown(() => read(seams(route.run)))
+  failing = false
+  changes = []
+  same(`${N}: a failed changed read throws, and the next read still has the board`, [/HTTP 502/.test(failure), route.calls.length - before, numbers(await read(seams(route.run)))], [true, 1, [2183, 2187, 2191, 2125, 2300]])
+
+  clock += 10 * MIN
+  const refreshed = await read(seams(route.run))
+  same(`${N}: a read 10 minutes after the last full read is a full read`, [numbers(refreshed), queries().at(-1)], [ALL, "full"])
+  clock += 9 * MIN
+  await read(seams(route.run))
+  same(`${N}: a read 9 minutes after a full read is a changed read`, queries().at(-1), "changed")
+  const restarted = ticketReader({ now: () => clock })
+  await restarted(seams(route.run))
+  same(`${N}: a new reader (a restart) reads every ticket`, queries().at(-1), "full")
+
+  changes = [issueOf(2186, { labels: labelsOf("repo:ui", "Improvement", "launch") })]
+  const blocker = (await read(seams(route.run))).find((ticket) => ticket.number === 2187).blockedBy[0]
+  same(`${N}: a blocker that changed its labels updates the tickets that it blocks`, [blocker.number, blocker.open, blocker.labels.includes("launch")], [2186, true, true])
+
+  const manyPages = scripted([
+    ["after=changed-1", () => page([issueOf(2186)])],
+    ["DriveChangedTickets", () => json({ data: { repository: { issues: { pageInfo: { hasNextPage: true, endCursor: "changed-1" }, nodes: [issueOf(2183, { title: "First page" })] } } } })],
+    ["DriveTickets", () => json(FIXTURE.tickets.response)],
+  ])
+  const paged = ticketReader({ now: () => clock })
+  await paged(seams(manyPages.run))
+  clock += MIN
+  same(`${N}: more than 10 changed tickets read the next page of the changed read`, [(await paged(seams(manyPages.run)))[0].title, manyPages.calls.filter((call) => call.text.includes("DriveChangedTickets")).length], ["First page", 2])
 }

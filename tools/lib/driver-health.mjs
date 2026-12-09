@@ -96,3 +96,34 @@ export const rateLimitResetOf = async (gh, onError = () => {}) => {
     return null
   }
 }
+
+/** The points that the driver leaves in the GraphQL limit for the workers and the owner session, which spend the same points. */
+export const RATE_RESERVE = 500
+
+/**
+ * The GraphQL limit now: `{ remaining, reset, used }` with `reset` in epoch milliseconds, or null when the read fails or has another shape.
+ * `gh api rate_limit` costs no quota. `onError` gets the error of a read that fails.
+ */
+export const graphqlBudgetOf = async (gh, onError = () => {}) => {
+  try {
+    const { remaining, reset, used } = JSON.parse(await gh(["api", "rate_limit"])).resources.graphql
+    if (![remaining, reset, used].every(Number.isFinite)) throw new Error("rate_limit has no numbers for graphql")
+    return { remaining, reset: reset * 1000, used }
+  } catch (error) {
+    onError(error)
+    return null
+  }
+}
+
+/**
+ * The wait before the next tick, in milliseconds. The tick spreads the points above `reserve` over the time to the reset:
+ * `secondsToReset * lastTickCost / (remaining - reserve)`, never under `tickMs`. With no point above the reserve, the wait is the time to the reset.
+ * It never passes the reset by more than one second, because a wait past the reset has no gain: the limit is full again.
+ * Precedent: GitHub tells a client to use the points left and the reset time (https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api).
+ */
+export const tickWaitMs = ({ tickMs, remaining, reset, now, lastTickCost, reserve = RATE_RESERVE }) => {
+  const toReset = Math.max(0, reset - now)
+  const spare = remaining - reserve
+  const spread = spare <= 0 ? Infinity : (toReset * lastTickCost) / spare
+  return Math.max(tickMs, Math.ceil(Math.min(spread, toReset > 0 ? toReset + 1000 : 0)))
+}
