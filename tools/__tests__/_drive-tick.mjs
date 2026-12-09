@@ -972,6 +972,11 @@ const pushCases = async () => {
   await red.run()
   await red.run()
   same("drive: a finished branch with gate red is not pushed, opens no pull request and logs the refusal once", [pushesOf(red), createsOf(red).length, red.messages.filter((line) => line.includes("push-refused")).length, queuedPushes(red).map((entry) => [entry.branch, entry.gate, entry.overCap ?? null])], [[], 0, 1, [["chore/ticket-7", "gate red", null]]])
+  // A later launch that ends at the queued head with gate green turns the red entry pushable.
+  red.env.gateResultOf = async () => "gate green"
+  await red.run()
+  await red.run()
+  same("drive: a launch that commits nothing at the queued head with gate green gives the red entry its push", pushesOf(red), ["push origin chore/ticket-7"])
   const both = scenario({ tickets: [ticket(7)], routes: [labels], gitRoutes: unpushed(pullText) })
   both.env.gateResultOf = async () => "gate red"
   both.env.branchOverCap = () => ["files-over-cap:31"]
@@ -1065,6 +1070,18 @@ const pushCases = async () => {
   const failedChecks = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [], comments: [comment("ticket", "T"), RERAN], checks: [check("Unit Tests", "FAILURE")] })] } })
   await failedChecks.run()
   same("drive: the first request of a head goes out while a check is red, and the red check still gets its ci-fix order", [commentsOf(failedChecks.calls, 30).map((body) => body.split("\n")[1]), failedChecks.launched.length], [[PLAIN], 1])
+  const opened = async (extra, tickets = [ticket(7)], steps = []) => {
+    const scene = scenario({ tickets, pulls: { ui: [pull(30, { reviews: [], comments: [comment("ticket", "T")], ...extra })] }, failedSteps: steps })
+    await scene.run()
+    return [commentsOf(scene.calls, 30).map((body) => body.split("\n")[1]).filter((line) => line.startsWith("@pullfrog")), scene.launched.length, only(scene.calls, "rerunFailed").length]
+  }
+  const failing = { checks: [check("Unit Tests", "FAILURE")] }
+  same("drive: a Bug ticket with app source and a red check gets no first request beside its ci-fix order", await opened({ ...failing, files: ["apps/web/a.ts"], comments: [comment("ticket", "T"), RERAN] }, [ticket(7, { labels: ["repo:ui", "Bug"] })]), [[], 1, 0])
+  same("drive: a failed check with no rerun record gets the first request and the rerun", await opened(failing, [ticket(7)], ["Set up job"]), [[PLAIN], 0, 1])
+  same("drive: a failed check whose run still runs gets the first request and no rerun", await opened({ checks: [check("Unit Tests", "FAILURE"), check("Lint", null, { status: "IN_PROGRESS", databaseId: 12 })] }, [ticket(7)], ["Set up job"]), [[PLAIN], 0, 0])
+  same("drive: a head with a conflict gets the first request and the merge-forward order", await opened({ mergeState: "DIRTY" }), [[PLAIN], 1, 0])
+  const spent = ["fix", "fix", "fix"].map((kind, index) => launchComment(kind, "chore/ticket-7-30", (index - 4) * HOUR, null, index === 2 ? { model: "claude-opus-5-5" } : {}))
+  same("drive: a ci-fix at the ladder end gets the replan and no first request", await opened({ ...failing, comments: [comment("ticket", "T"), RERAN] }, [ticket(7, { comments: spent })]), [[], 1, 0])
 
   const stateDirectory = join(root, "drive-push-order")
   mkdirSync(stateDirectory, { recursive: true })
