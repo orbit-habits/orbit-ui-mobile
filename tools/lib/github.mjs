@@ -191,12 +191,18 @@ const defaultRun = async (args, { input, timeoutMs = COMMAND_TIMEOUT_MS } = {}) 
 /** One call's seams. `run` is the gh runner, `config` the driver configuration and `slugOf` the repository slug lookup. */
 let loadedConfig
 const bind = ({ run = defaultRun, config, slugOf } = {}) => {
+  const injected = config
   const readConfig = () => (config ??= (loadedConfig ??= readDriveConfig()))
-  return {
+  // A `slugOf` seam with no `config` seam reads no file: the ticket repository has no former name and no owner record then.
+  const ticketsConfig = () => (injected ?? (slugOf ? null : readConfig()))?.tickets
+  const api = {
     run,
     get config() { return readConfig() },
+    /** The ticket repository, its former names and the project owner login, read from the config seam or the real configuration. */
+    tickets: () => ({ repository: api.slugOf("tickets"), formerRepositories: ticketsConfig()?.formerRepositories ?? [], projectOwner: ticketsConfig()?.projectOwner ?? null }),
     slugOf: slugOf ?? ((key) => (key === "tickets" ? readConfig().tickets.repository : repositorySlug(readConfig().repos[key]))),
   }
+  return api
 }
 
 /** The `owner/repository` slug of the code repository `key` (`ui`, `api` or `landing`), read from the git remote of its checkout. */
@@ -231,9 +237,13 @@ const repoKeyOf = (labels) => {
   return keys.length === 1 ? keys[0] : null
 }
 
-/** The ticket number of the line `Tracks <ticket repository>#<N>` in a pull request body, or null. */
-const tracksOf = (body, ticketRepository) => {
-  const match = new RegExp(`(?:^|\\s)Tracks ${escapeRegex(ticketRepository)}#(\\d+)(?!\\d)`).exec(body)
+/** The ticket repository and each former name of it, without a repeat. */
+const ticketNames = (ticketRepository, former = []) => [...new Set([ticketRepository, ...former])]
+const namesPattern = (names) => `(?:${names.map(escapeRegex).join("|")})`
+
+/** The ticket number of the line `Tracks <ticket repository>#<N>` in a pull request body, or null. A former name of the ticket repository counts too. */
+export const tracksOf = (body, ticketRepository, former = []) => {
+  const match = new RegExp(`(?:^|\\s)Tracks ${namesPattern(ticketNames(ticketRepository, former))}#(\\d+)(?!\\d)`).exec(body)
   return match ? Number(match[1]) : null
 }
 
@@ -241,6 +251,16 @@ const tracksOf = (body, ticketRepository) => {
 export const FINDING_HEAD = /^(?:(?:<a\b[^>]*>(?:(?!<\/a>)[\s\S])*<\/a>|<img\b[^>]*>)\s*)?(BLOCKING(?: \((?:[^()\n]|\([^()\n]*\))+\))?:[\s\S]*)$/
 const FINDING_LINE = new RegExp(`^(?:(\\s*)((?:[-*+]|\\d\\.)\\s+))?${FINDING_HEAD.source.slice(1)}`)
 const LIST_ITEM = /^(\s*)(?:[-*+]|\d\.)\s/
+
+/**
+ * The merged-pull-request search for one ticket under the ticket repository and each former name: one quoted
+ * `Tracks <name>#<N>` phrase for each name, joined with OR, and the body test that keeps only a real match.
+ */
+export const trackedSearch = ({ repository, formerRepositories = [] }, ticketNumber) => {
+  const phrases = ticketNames(repository, formerRepositories).map((name) => `"Tracks ${name}#${ticketNumber}"`)
+  const search = phrases.length === 1 ? `${phrases[0]} in:body` : `(${phrases.join(" OR ")}) in:body`
+  return { search, tracks: (body) => tracksOf(body, repository, formerRepositories) === ticketNumber }
+}
 
 /**
  * The BLOCKING findings in the body of a review. A finding runs from a line that starts with `BLOCKING:` or `BLOCKING (<text>):` (after an optional
@@ -271,13 +291,13 @@ export const bodyFindings = (body) => {
  * The closing lines of a text for a ticket of the ticket repository: a close, fix or resolve word in any case, an optional colon,
  * white space, then `<repository>#N` or the issue URL, with nothing between. `Tracks <repository>#N` is no match.
  */
-export const closingLines = (text, ticketRepository) => {
-  const repository = escapeRegex(ticketRepository)
+export const closingLines = (text, ticketRepository, former = []) => {
+  const repository = namesPattern(ticketNames(ticketRepository, former))
   return [...String(text ?? "").matchAll(new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+(?:${repository}#\\d+|https://github\\.com/${repository}/issues/\\d+)`, "gi"))].map((match) => match[0])
 }
 
 /** True when the text holds GitHub's closing grammar for a ticket of the ticket repository. */
-export const closesTicket = (text, ticketRepository) => closingLines(text, ticketRepository).length > 0
+export const closesTicket = (text, ticketRepository, former = []) => closingLines(text, ticketRepository, former).length > 0
 
 /** The trimmed text under the exact line `## <heading>` of each review, up to the next `## ` line. A review with no such section or an empty one adds nothing. */
 export const reviewSection = (reviews, heading) => reviews.flatMap((review) => {
@@ -512,7 +532,7 @@ const normalizeComment = (comment) => ({
   kind: MARKER.exec(comment.body)?.[1] ?? null,
 })
 
-const normalizePull = (raw, ticketRepository) => {
+const normalizePull = (raw, ticketRepository, former = [], projectOwner = null) => {
   const protection = raw.baseRef?.branchProtectionRule
   return {
     number: raw.number,
@@ -528,7 +548,7 @@ const normalizePull = (raw, ticketRepository) => {
     baseSha: raw.baseRefOid,
     mergeState: raw.mergeStateStatus,
     body: raw.body ?? "",
-    tracks: tracksOf(raw.body ?? "", ticketRepository),
+    tracks: tracksOf(raw.body ?? "", ticketRepository, former),
     changedFiles: raw.changedFiles,
     diffFiles: Array.isArray(raw.files?.nodes)
       ? raw.files.nodes.map((file) => ({ path: file.path, status: file.changeType ?? null, additions: file.additions ?? 0, deletions: file.deletions ?? 0 }))
@@ -537,6 +557,8 @@ const normalizePull = (raw, ticketRepository) => {
     files: null,
     commitMessages: null,
     ticketRepository,
+    formerTicketRepositories: former,
+    projectOwner,
     commits: nodes(raw.commits).map(({ commit }) => ({ sha: commit.oid, authoredAt: commit.authoredDate ?? null, parents: commit.parents.totalCount, checkState: commit.statusCheckRollup?.state ?? null })),
     mergeCommit: raw.mergeCommit?.oid ?? null,
     checks: nodes(raw.statusCheckRollup?.contexts),
@@ -607,7 +629,8 @@ export const readRepositoryState = async (repositoryKey, { knownNumbers = [], ..
   for (let start = 0; start < unread.length; start += PULLS_PER_STATE_QUERY) {
     for (const part of await readBatch(unread.slice(start, start + PULLS_PER_STATE_QUERY), read)) Object.assign(raw, part)
   }
-  const pulls = open.map((number) => normalizePull(raw[`pr${number}`], api.slugOf("tickets")))
+  const ticketsOf = api.tickets()
+  const pulls = open.map((number) => normalizePull(raw[`pr${number}`], ticketsOf.repository, ticketsOf.formerRepositories, ticketsOf.projectOwner))
   return { repositoryKey, slug, defaultBranch: first.defaultBranchRef.name, numbers: open, pulls }
 }
 
@@ -938,8 +961,8 @@ const diffFailures = (pull, context) => {
     const green = lint !== null && (lint.node.__typename === "CheckRun" ? lint.node.status === "COMPLETED" && lint.node.conclusion === "SUCCESS" : lint.node.state === "SUCCESS")
     if (!green && !running) failed.push("lint-missing")
   }
-  if (pull.commitMessages.some((text) => closesTicket(text, pull.ticketRepository))) failed.push("closing-keyword")
-  if (closesTicket(pull.body, pull.ticketRepository)) failed.push(BODY_KEYWORD_FAILURE)
+  if (pull.commitMessages.some((text) => closesTicket(text, pull.ticketRepository, pull.formerTicketRepositories ?? []))) failed.push("closing-keyword")
+  if (closesTicket(pull.body, pull.ticketRepository, pull.formerTicketRepositories ?? [])) failed.push(BODY_KEYWORD_FAILURE)
   return failed
 }
 
@@ -974,9 +997,9 @@ export const fixFailures = (pull, fix) => {
 /** The locked paths that a Bug ticket with the `design-system` label may change besides the paths of its permanent fix: the lint of the changed files and its test, for a fix that names a rule or a primitive. */
 const CLASS_LINT_PATHS = ["tools/lint-changed.mjs", "tools/__tests__/lint-changed.mjs", "tools/__tests__/lint-changed.test.mjs"]
 
-/** The `gate-review` records posted on `pull` by the owner of `pull.ticketRepository`, oldest first. */
+/** The `gate-review` records posted on `pull` by `pull.projectOwner`, oldest first. */
 export const ownerGateReviewsOf = (pull) => {
-  const owner = typeof pull.ticketRepository === "string" && pull.ticketRepository.includes("/") ? pull.ticketRepository.split("/")[0] : null
+  const owner = typeof pull.projectOwner === "string" && pull.projectOwner !== "" ? pull.projectOwner : null
   if (!owner) return []
   return (pull.comments ?? [])
     .filter((entry) => entry.kind === "gate-review" && entry.author === owner)
@@ -984,9 +1007,9 @@ export const ownerGateReviewsOf = (pull) => {
     .filter((entry) => entry !== null)
 }
 
-/** The `lock-review` records posted on `pull` by the owner of `pull.ticketRepository` that cover `pull.headSha` (or an earlier commit with the same own diff), oldest first. */
+/** The `lock-review` records posted on `pull` by `pull.projectOwner` that cover `pull.headSha` (or an earlier commit with the same own diff), oldest first. */
 export const ownerLockReviewsOf = (pull) => {
-  const owner = typeof pull.ticketRepository === "string" && pull.ticketRepository.includes("/") ? pull.ticketRepository.split("/")[0] : null
+  const owner = typeof pull.projectOwner === "string" && pull.projectOwner !== "" ? pull.projectOwner : null
   if (!owner) return []
   return (pull.comments ?? [])
     .filter((entry) => entry.kind === LOCK_REVIEW_KIND && entry.author === owner)
@@ -1191,15 +1214,15 @@ export const isAncestor = async (repositoryKey, sha, ofSha, seams = {}) => {
  */
 export const trackedMergeSha = async (repositoryKey, ticketNumber, seams = {}) => {
   const api = bind(seams)
-  const ticketRepository = api.slugOf("tickets")
+  const { search, tracks } = trackedSearch(api.tickets(), ticketNumber)
   const base = ["pr", "list", "--repo", api.slugOf(repositoryKey), "--state", "merged"]
   const fields = ["--json", "number,body,mergedAt,mergeCommit"]
   const [found, recent] = await Promise.all([
-    api.run([...base, "--search", `"Tracks ${ticketRepository}#${ticketNumber}" in:body`, ...fields, "--limit", "50"]),
+    api.run([...base, "--search", search, ...fields, "--limit", "50"]),
     api.run([...base, ...fields, "--limit", "100"]),
   ])
   const pulls = new Map([...parseJson("gh pr list", recent), ...parseJson("gh pr list", found)].map((pull) => [pull.number, pull]))
-  const merged = [...pulls.values()].filter((pull) => tracksOf(pull.body, ticketRepository) === ticketNumber)
+  const merged = [...pulls.values()].filter((pull) => tracks(pull.body))
   return merged.sort((first, second) => second.mergedAt.localeCompare(first.mergedAt))[0]?.mergeCommit.oid ?? null
 }
 

@@ -30,6 +30,7 @@ import {
   BODY_KEYWORD_FAILURE,
   closingLines,
   needsWholeDiff,
+  ownerGateReviewsOf,
   pullfrogRuns,
   runsNaming,
   isRateLimited,
@@ -186,6 +187,9 @@ const configCases = () => {
   same("lib/config.mjs: each repository resolves from the primary root", read.repos, { ui: join(primary, base.repos.ui), api: join(primary, base.repos.api), landing: join(primary, base.repos.landing) })
   T("lib/config.mjs: every other key of the file is ignored", !("relay" in read) && !("anythingElse" in read))
   same("lib/config.mjs: a file with no launchTicket reads null", read.launchTicket, null)
+  same("lib/config.mjs: a file with no formerRepositories reads an empty list", readDriveConfig({ directory: stageConfig("no-former", { ...minimal, tickets: { ...base.tickets, formerRepositories: undefined } }) }).tickets.formerRepositories, [])
+  same("lib/config.mjs: the former ticket repository names of the file are read", read.tickets.formerRepositories, base.tickets.formerRepositories ?? [])
+  T("lib/config.mjs: the shipped file lists the former ticket repository name", base.tickets.formerRepositories?.includes(TICKET_REPOSITORY) === true)
   same("lib/config.mjs: the launchTicket of the file is read as a number", readDriveConfig({ directory: stageConfig("launch", { ...minimal, launchTicket: 2220 }) }).launchTicket, 2220)
   same("lib/config.mjs: the shipped file names the store-launch ticket", Number.isInteger(base.launchTicket) && base.launchTicket > 0, true)
   const worktree = join(root, "drive-config", "linked")
@@ -207,6 +211,8 @@ const configRefusals = async () => {
     return await thrown(() => readDriveConfig({ directory: path }))
   }
   T("lib/config.mjs: a ticket repository that is not owner/name is refused", /owner\/repository slug/.test(await refuse("slug", (config) => { config.tickets.repository = "orbit-tickets" })))
+  T("lib/config.mjs: a former repository name that is not owner/name is refused", /formerRepositories/.test(await refuse("former", (config) => { config.tickets.formerRepositories = ["orbit-tickets"] })))
+  T("lib/config.mjs: a formerRepositories value that is not a list is refused", /formerRepositories/.test(await refuse("former-text", (config) => { config.tickets.formerRepositories = "thomasluizon/orbit-tickets" })))
   T("lib/config.mjs: a missing Done option is refused", /statusOptions\.Done/.test(await refuse("done", (config) => { delete config.tickets.statusOptions.Done })))
   T("lib/config.mjs: a project number that is not an integer is refused", /projectNumber/.test(await refuse("number", (config) => { config.tickets.projectNumber = "2" })))
   T("lib/config.mjs: a missing repository path is refused", /repos\.landing/.test(await refuse("repo", (config) => { delete config.repos.landing })))
@@ -245,6 +251,12 @@ const githubUnit = async () => {
   same("lib/github.mjs: a pull request keeps the names of its labels", [open.labels, (await readPulls([2509], [2509, 2510], labelled)).state.pulls[0].labels], [[], ["parity:exempt"]])
   same("lib/github.mjs: the short form of a Tracks line names no ticket", open.tracks, null)
   same("lib/github.mjs: the full Tracks line names its ticket", approved.tracks, NEWEST_TICKET)
+  const moved = stateResponse([2509])
+  moved.data.repository.pr2509.body = `Tracks ${TICKET_REPOSITORY}#7`
+  moved.data.repository.pr2509.comments.nodes.push({ id: "IC_g", body: `<!-- orbit-drive:gate-review -->\n${json({ head: moved.data.repository.pr2509.headRefOid, verdict: "pass", summary: "s" })}`, createdAt: "2026-11-20T10:00:00Z", author: { login: "thomasluizon" } })
+  const movedConfig = { ...config, tickets: { ...TICKETS, repository: "acme/orbit-tickets", formerRepositories: [TICKET_REPOSITORY], projectOwner: "thomasluizon" } }
+  const [movedPull] = (await readRepositoryState("ui", { knownNumbers: [2509], run: async () => json(moved), config: movedConfig })).pulls
+  same("lib/github.mjs: a read pull request carries the former names and the project owner of the config, so a former Tracks line and the owner gate review count", [movedPull.tracks, movedPull.formerTicketRepositories, movedPull.projectOwner, ownerGateReviewsOf(movedPull).length], [7, [TICKET_REPOSITORY], "thomasluizon", 1])
   same("lib/github.mjs: the required checks of branch protection carry their app ids", [open.requiredChecks.length, open.requiredChecks.find((check) => check.context === "SonarCloud Code Analysis")], [12, { context: "SonarCloud Code Analysis", appId: 12526 }])
   same("lib/github.mjs: Pullfrog reviews keep state, commit, time and author", open.reviews.map((review) => [review.state, review.commit, review.author, review.blocking.length]), [["COMMENTED", open.headSha, "pullfrog", 0]])
   same("lib/github.mjs: threads keep their ids, state and first author", open.threads.map((thread) => [thread.id, thread.resolved, thread.author]), [["PRRT_kwDOR5Siws650OlW", false, "pullfrog"], ["PRRT_kwDOR5Siws650Olc", false, "pullfrog"], ["PRRT_kwDOR5Siws650Oll", false, "pullfrog"]])
@@ -470,6 +482,9 @@ const mergeBarCases = (approved) => {
   const tracks = "Tracks thomasluizon/orbit-tickets#2066"
   same("lib/github.mjs: a commit message with Closes: thomasluizon/orbit-tickets#1 fails the bar", barOf({ commitMessages: ["feat: a change", "Closes: thomasluizon/orbit-tickets#1"] }), ["closing-keyword"])
   same("lib/github.mjs: a body with a closing line fails the bar on the body failure only", barOf({ body: `${tracks}\n\nFixes thomasluizon/orbit-tickets#2066` }), ["closing-keyword-body"])
+  const FORMER = { ticketRepository: "acme/orbit-tickets", formerTicketRepositories: ["thomasluizon/orbit-tickets"] }
+  same("lib/github.mjs: a body with a closing line under a former ticket repository name fails the bar on the body failure only", [barOf({ ...FORMER, body: "Tracks acme/orbit-tickets#7\n\nCloses thomasluizon/orbit-tickets#7" }), barOf({ ...FORMER, body: "Tracks acme/orbit-tickets#7\n\nCloses acme/orbit-tickets#7" }), barOf({ ticketRepository: "acme/orbit-tickets", formerTicketRepositories: [], body: "Tracks acme/orbit-tickets#7\n\nCloses thomasluizon/orbit-tickets#7" })], [["closing-keyword-body"], ["closing-keyword-body"], []])
+  same("lib/github.mjs: a commit message with a closing line under a former ticket repository name fails the bar", barOf({ ...FORMER, body: "Tracks acme/orbit-tickets#7", commitMessages: ["Closes thomasluizon/orbit-tickets#7"] }), ["closing-keyword"])
   same("lib/github.mjs: a body and a commit message with a closing line fail the bar on both", barOf({ body: `${tracks}\n\nFixes thomasluizon/orbit-tickets#2066`, commitMessages: ["Fixes thomasluizon/orbit-tickets#2066"] }), ["closing-keyword", "closing-keyword-body"])
   same("lib/github.mjs: closingLines returns each closing match and none for a Tracks line", [closingLines("Closes thomasluizon/orbit-tickets#1 and fixed: https://github.com/thomasluizon/orbit-tickets/issues/2", "thomasluizon/orbit-tickets"), closingLines(tracks, "thomasluizon/orbit-tickets"), closingLines(null, "thomasluizon/orbit-tickets")], [["Closes thomasluizon/orbit-tickets#1", "fixed: https://github.com/thomasluizon/orbit-tickets/issues/2"], [], []])
   same("lib/github.mjs: a commit message with fixed context and a Tracks line passes the bar", barOf({ commitMessages: [`cut fixed context. ${tracks}`], body: tracks }), [])
