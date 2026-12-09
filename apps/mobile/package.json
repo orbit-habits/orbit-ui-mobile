@@ -14,7 +14,7 @@
     "android:apk": "node scripts/android-release-apk.js",
     "test": "vitest run",
     "type-check": "tsc --noEmit",
-    "lint": "eslint .",
+    "lint": "eslint . && cd ../.. && node tools/lint-changed.mjs",
     "generate:widget-colors": "tsx scripts/generate-widget-colors.ts",
     "clean": "rm -rf .expo",
     "android": "node scripts/run-android.js",

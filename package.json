@@ -7,6 +7,7 @@
     "eslint-rules"
   ],
   "scripts": {
+    "postinstall": "patch-package --error-on-fail",
     "prepare": "lefthook install || true",
     "build": "turbo run build",
     "dev": "turbo run dev",
@@ -17,7 +18,8 @@
     "clean": "turbo run clean"
   },
   "dependencies": {
-    "decode-uri-component": "file:packages/decode-uri-component"
+    "decode-uri-component": "file:packages/decode-uri-component",
+    "patch-package": "8.0.1"
   },
   "devDependencies": {
     "@stryker-mutator/core": "10.1.1",
