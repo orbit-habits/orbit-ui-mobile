@@ -2597,6 +2597,10 @@ const tickGapCases = async () => {
   const rolled = loop([["api rate_limit", rateLimitBody({ remaining: 4000 }, { remaining: 4900, used: 100, reset })]], { cost: 125 })
   await pauseBetweenTicks(rolled.scene.env, rolled.scene.mem, { remaining: 100, reset: (reset - 3600) * 1000, used: 4900 })
   same("drive: a limit that reset during the tick keeps the last cost", rolled.scene.mem.lastTickCost, 125)
+  const stale = loop([["api rate_limit", rateLimitBody({ remaining: 4000 }, { remaining: 1000, used: 4000, reset })]], { cost: 125 })
+  stale.scene.mem.graphqlBudget = { remaining: 600, reset: reset * 1000, used: 4400 }
+  await pauseBetweenTicks(stale.scene.env, stale.scene.mem, { remaining: 1100, reset: reset * 1000, used: 3900 })
+  same("drive: a stale read with a lower used than the kept budget of the window does not shorten the wait or change the cost", [stale.slept, stale.scene.mem.lastTickCost, stale.scene.mem.graphqlBudget.used], [[1801 * 1000], 125, 4400])
 
   const woken = loop([["api rate_limit", limitOf(600, 4400)]], { cost: 125, wakeAfter: 60 * 1000 })
   await pauseBetweenTicks(woken.scene.env, woken.scene.mem, null)
