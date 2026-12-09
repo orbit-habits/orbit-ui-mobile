@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
+import { fullMatrix } from './plan-web-shards.mjs'
 
 const usage = `usage: plan-test-jobs.mjs --event <name> --turbo-dry <file> --workflow <file> [--changed-files <file>]
 
@@ -14,7 +15,10 @@ const usage = `usage: plan-test-jobs.mjs --event <name> --turbo-dry <file> --wor
   path scope (web, type-check, lint, tools), true when a changed path is an input of that scope. The tools scope
   holds every path except the unread documents that tool-tests-skip-paths.json lists, so a pull request that
   changes only those documents skips the tool tests.
-  Every other event runs every scope. --changed-files is required for pull_request: one path per line.
+  A pull request also gets web-full, true when a changed path is read by every web test (a manifest, the lock file, the
+  Vitest config or setup, the shared entry point or the workflow), and web-matrix, the whole web shard matrix. Only a pull
+  request with web-full false selects its web tests from the changed files. Every other event runs every scope and the
+  whole web suite. --changed-files is required for pull_request: one path per line.
 
 exit codes: 0 plan printed, 1 missing Turbo task or unreadable input, 2 invalid arguments`
 
@@ -24,6 +28,8 @@ const scopes = {
   'type-check': [/^(apps|packages|eslint-rules)\/.+\.([cm]?[jt]sx?|json)$/, /(^|\/)tsconfig[^/]*\.json$/, /^(package|package-lock|turbo)\.json$/],
   lint: [/^(apps\/(web|mobile)|packages\/shared)\/.+\.[cm]?[jt]sx?$/, /^apps\/desktop\/(?!src-tauri\/).+\.[cm]?[jt]sx?$/],
 }
+// A change of one of these paths reaches every web test, so the pull request runs the whole web suite.
+const webFullPatterns = [/^(apps\/web\/|packages\/shared\/)?package\.json$/, /^(package-lock|turbo|tsconfig\.base)\.json$/, /^apps\/web\/(vitest\.config\.ts|vitest\/|__tests__\/(setup\.ts|support\/))/, /^packages\/shared\/src\/index\.ts$/]
 const testGroups = {
   'web-unit': ['@orbit/web#test'],
   'web-cross-app-unit': ['@orbit/web#test:cross-app'],
@@ -82,6 +88,8 @@ try {
     const runs = !changed || changed.some((path) => workflowFile.test(path) || patterns.some((pattern) => pattern.test(path)))
     lines.push(`${scope}=${runs}`)
   }
+  lines.push(`web-full=${!changed || changed.some((path) => workflowFile.test(path) || webFullPatterns.some((pattern) => pattern.test(path)))}`)
+  lines.push(`web-matrix=${JSON.stringify(fullMatrix())}`)
   const skipPaths = new Set(JSON.parse(readFileSync(fileURLToPath(new URL('tool-tests-skip-paths.json', import.meta.url)), 'utf8')))
   lines.push(`tools=${!changed || changed.some((path) => !skipPaths.has(path))}`)
   console.log(lines.join('\n'))

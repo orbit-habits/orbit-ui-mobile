@@ -7,17 +7,17 @@ import { fileURLToPath } from "node:url"
 import test from "node:test"
 import yaml from "js-yaml"
 import { TimedSequencer } from "../../apps/web/vitest/timed-sequencer.mjs"
+import { changedMatrix, changedShards, chromiumShardCount, fullMatrix } from "./plan-web-shards.mjs"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 const workflow = yaml.load(readFileSync(resolve(root, ".github/workflows/test.yml"), "utf8"))
-const chromiumShardCount = workflow.jobs["web-tests"].strategy.matrix.total[0]
-const jsdomShards = workflow.jobs["web-tests"].strategy.matrix.include
+const jsdomShards = fullMatrix().include.filter(({ project }) => project === "jsdom")
 const mobileShardCount = workflow.jobs["mobile-tests"].strategy.matrix.total[0]
 const workspaceDirectories = ["apps/desktop", "packages/shared", "eslint-rules"]
 const mergedAction = yaml.load(readFileSync(resolve(root, ".github/actions/merged-unit-results/action.yml"), "utf8"))
 const unitSteps = workflow.jobs["unit-tests"].steps
 const stepNamed = (steps, name) => steps.find((step) => step.name === name)
-const webLegs = [...jsdomShards, ...Array.from({ length: chromiumShardCount }, (_, index) => ({ project: "chromium", shard: index + 1, total: chromiumShardCount }))]
+const webLegs = fullMatrix().include
 const mobileLegs = Array.from({ length: mobileShardCount }, (_, index) => ({ shard: index + 1, total: mobileShardCount }))
 const webReports = ({ project, shard }, label) => ({
   [`apps/web/.artifacts/unit-tests/blobs/${project}-${shard}.json`]: `${label} report`,
@@ -101,8 +101,8 @@ const selectAndVerify = (directory, artifacts) => {
 
 test("configured Chromium shards split recorded time evenly and leave room for growth and coverage", async () => {
   const web = workflow.jobs["web-tests"]
-  const { shard: indexes, total: [count] } = web.strategy.matrix
-  assert.deepEqual(indexes, Array.from({ length: count }, (_, index) => index + 1))
+  const count = chromiumShardCount
+  const indexes = Array.from({ length: count }, (_, index) => index + 1)
   const step = stepNamed(web.steps, "Run web shard with coverage")
   assert.equal(step["timeout-minutes"], 16)
   const budgetCommand = stepNamed(unitSteps, "Enforce web test file budget").run.match(/^node \.github\/scripts\/check-web-test-budget\.mjs \S+ (\d+)$/)
@@ -162,7 +162,7 @@ test("Unit Tests passes only when the plan passed and each test group passed or 
   const gate = workflow.jobs["unit-tests"]
   assert.equal(gate.name, "Unit Tests")
   assert.equal(gate.if, "${{ !cancelled() }}")
-  assert.deepEqual(gate.needs, ["plan", "checks", "web-tests", "mobile-tests"])
+  assert.deepEqual(gate.needs, ["plan", "checks", "web-select", "web-tests", "mobile-tests"])
   const step = stepNamed(gate.steps, "Require every test job or its cached result")
   assert.equal(gate.steps.indexOf(step), 0)
   assert.deepEqual(step.env, {
@@ -192,8 +192,10 @@ test("Unit Tests passes only when the plan passed and each test group passed or 
 test("each test group starts only without a cached result, and every event looks the result up", () => {
   const plan = workflow.jobs.plan
   for (const [job, group] of [["web-tests", "web-unit"], ["mobile-tests", "mobile-unit"], ["checks", "workspace-unit"]]) {
-    assert.equal(workflow.jobs[job].needs, "plan")
-    if (job === "checks") {
+    assert.deepEqual(workflow.jobs[job].needs, job === "web-tests" ? ["plan", "web-select"] : "plan")
+    if (job === "web-tests") {
+      assert.equal(workflow.jobs[job].if, "${{ !cancelled() && needs.web-select.result != 'failure' && needs.plan.outputs.web-unit-hit != 'true' }}")
+    } else if (job === "checks") {
       assert.equal(stepNamed(workflow.jobs.checks.steps, "Run workspaces with coverage thresholds").if, "${{ !cancelled() && needs.plan.outputs.workspace-unit-hit != 'true' }}")
     } else {
       assert.equal(workflow.jobs[job].if, `needs.plan.outputs.${group}-hit != 'true'`)
@@ -212,7 +214,8 @@ test("each test group starts only without a cached result, and every event looks
     for (const step of [lookup, restore, save]) assert.equal(step.with.path, variable, `${group}: the cache version includes the path, so every step names the same one`)
     assert.equal(restore.if, `${result} == 'skipped'`)
     assert.equal(restore.with["fail-on-cache-miss"], true)
-    assert.equal(save.if, `${result} == 'success'`, `${group}: every event saves the result, so a later push of a pull request reuses it`)
+    const saved = job === "web-tests" ? `${result} == 'success' && needs.web-select.result != 'success'` : `${result} == 'success'`
+    assert.equal(save.if, saved, `${group}: every event saves the result, so a later push of a pull request reuses it, except a selected web run`)
   }
   // The web cross-app group has no job of its own: Unit Tests runs its tests and a pass marker is its result.
   const cross = "web-cross-app-unit"
@@ -276,7 +279,7 @@ test("a push or a dispatch on main saves the unit results of the merged pull req
   const record = stepNamed(unitSteps, "Record the unit result keys")
   assert.equal(record.run, "node .github/scripts/merged-unit-results.mjs record > unit-test-keys.json")
   assert.deepEqual(record.env, {
-    WEB_UNIT_KEY: "${{ needs.plan.outputs.web-unit-key }}",
+    WEB_UNIT_KEY: "${{ needs.web-select.result == 'success' && 'selected' || needs.plan.outputs.web-unit-key }}",
     WEB_CROSS_APP_UNIT_KEY: "${{ needs.plan.outputs.web-cross-app-unit-key }}",
     MOBILE_UNIT_KEY: "${{ needs.plan.outputs.mobile-unit-key }}",
     WORKSPACE_UNIT_KEY: "${{ needs.plan.outputs.workspace-unit-key }}",
@@ -323,12 +326,11 @@ test("the Checks limit holds the longest measured lint with half as much again",
 test("every pull request distributes Chromium without increasing browser concurrency on a runner", () => {
   const web = workflow.jobs["web-tests"]
   assert.equal(web.strategy["fail-fast"], false)
-  assert.deepEqual(web.strategy.matrix.project, ["chromium"])
-  assert.deepEqual(web.strategy.matrix.shard, Array.from({ length: chromiumShardCount }, (_, index) => index + 1))
-  assert.deepEqual(web.strategy.matrix.total, [chromiumShardCount])
+  assert.equal(web.strategy.matrix, "${{ fromJSON(needs.web-select.outputs.matrix || needs.plan.outputs.web-matrix) }}")
+  assert.deepEqual(fullMatrix().include.filter(({ project }) => project === "chromium"), Array.from({ length: chromiumShardCount }, (_, index) => ({ project: "chromium", shard: index + 1, total: chromiumShardCount })))
   assert.deepEqual(jsdomShards, [1, 2, 3].map((shard) => ({ project: "jsdom", shard, total: 3 })))
   const run = stepNamed(web.steps, "Run web shard with coverage").run
-  assert.match(run, /--project=\$\{\{ matrix.project \}\}/)
+  assert.match(run, /matrix\.project == 'changed' && '--changed HEAD\^1' \|\| format\('--project=\{0\}', matrix\.project\)/)
   assert.match(run, /--shard=\$\{\{ matrix.shard \}\}\/\$\{\{ matrix.total \}\}/)
   assert.match(run, /--reporter=blob/)
   assert.match(run, /--reporter=json/)
@@ -495,7 +497,7 @@ test("Sonar coverage merge normalizes desktop scripts measured by the web worksp
     mkdirSync(join(directory, "apps/web/coverage"), { recursive: true })
     for (const source of ["../desktop/src-tauri/src/palette.js", "..\\desktop\\src-tauri\\src\\palette.js", "apps/web/../desktop/src-tauri/src/palette.js"]) {
       writeFileSync(join(directory, "apps/web/coverage/lcov.info"), record(source))
-      const result = spawnSync("bash", ["-e", "-c", step.run], { cwd: directory, encoding: "utf8" })
+      const result = spawnSync("bash", ["-e", "-c", step.run.replace("node .github/scripts/merge-lcov.mjs", `node "${join(root, ".github/scripts/merge-lcov.mjs")}"`)], { cwd: directory, encoding: "utf8" })
       assert.equal(result.status, 0, result.stderr)
       assert.equal(readFileSync(join(directory, "coverage/lcov.info"), "utf8"), record(desktopPath))
     }
@@ -679,7 +681,9 @@ test("real Vitest reports combine project coverage and reject incomplete coverag
   // Each command runs the Vitest binary by a path relative to its working directory, so the scratch project takes the place of that directory.
   const directory = mkdtempSync(join(root, dirname(shardStep["working-directory"]), ".tmp-unit-reports-"))
   const shardCommand = shardStep.run
-  const mergeCommand = mergeStep.run
+  const selection = "${{ matrix.project == 'changed' && '--changed HEAD^1' || format('--project={0}', matrix.project) }}"
+  // A full run adds no changed-file coverage filter.
+  const mergeCommand = mergeStep.run.replace(/\$\{\{ needs\.web-select[^}]*\}\}/, "")
   const run = (command, expected) => {
     const result = spawnSync("bash", ["-e", "-c", command], { cwd: directory, env: { ...process.env, CI: "true" }, encoding: "utf8", timeout: 30_000 })
     assert.equal(result.status, expected, `${result.stdout}\n${result.stderr}`)
@@ -698,7 +702,7 @@ test("real Vitest reports combine project coverage and reject incomplete coverag
       projects: ["jsdom", "chromium"].map((name) => ({ extends: true, test: { name, include: [`${name}*.test.mjs`] } })),
     } })}`)
     for (const { project, shard, total } of [{ project: "jsdom", shard: 1, total: 2 }, { project: "jsdom", shard: 2, total: 2 }, { project: "chromium", shard: 1, total: 1 }]) {
-      run(shardCommand.replaceAll("${{ matrix.project }}", project).replaceAll("${{ matrix.shard }}", String(shard)).replaceAll("${{ matrix.total }}", String(total)), 0)
+      run(shardCommand.replace(selection, `--project=${project}`).replaceAll("${{ matrix.project }}", project).replaceAll("${{ matrix.shard }}", String(shard)).replaceAll("${{ matrix.total }}", String(total)), 0)
       for (const kind of ["blobs", "timings"]) {
         assert.ok(readFileSync(join(directory, `.artifacts/unit-tests/${kind}/${project}-${shard}.json`), "utf8").length > 0)
       }
@@ -848,4 +852,50 @@ test("the web test key holds only the desktop files its coverage measures and th
   for (const app of ["mobile", "desktop"]) assert.ok(cross.some((input) => input.includes(`apps/${app}/`)), `the cross-app key holds apps/${app}`)
   assert.equal(JSON.parse(readFileSync(join(root, "apps/web/package.json"), "utf8")).scripts["test:cross-app"], "vitest run --project=cross-app")
   assert.equal(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts.test, "turbo run test test:cross-app")
+})
+
+test("a pull request selects its web shards from the test files that its changes reach", () => {
+  const { durationMsByFile } = JSON.parse(readFileSync(join(root, "apps/web/vitest/shard-timings.json"), "utf8"))
+  assert.equal(fullMatrix().include.length, 19)
+  const lines = (project, files) => files.map((file) => `[${project}] ${file}`).join("\n")
+  const component = `${lines("jsdom", ["__tests__/components/chat/choice-block.test.tsx", "__tests__/components/ui/markdown.test.tsx"])}\n${lines("chromium", ["__tests__/components/chat/choice-block-geometry.test.tsx", "__tests__/components/chat/prompt-library-geometry.test.tsx"])}`
+  assert.ok(changedShards(component, durationMsByFile).count <= 3, "one component starts at most 3 shards")
+  assert.equal(changedShards("warning only\n", durationMsByFile).count, 1, "no reached file still runs one shard")
+  assert.equal(changedShards(Object.entries(durationMsByFile).map(([project, files]) => lines(project, Object.keys(files))).join("\n"), durationMsByFile).count, 16)
+  assert.equal(changedShards(lines("jsdom", ["new.test.ts"]), { jsdom: { "a.ts": 1000, "b.ts": 5000, "c.ts": 9000 } }, 5).milliseconds, 5000, "a file without a duration counts as the project median")
+  assert.deepEqual(changedMatrix(2).include.map(({ project, shard, total }) => [project, shard, total]), [["changed", 1, 2], ["changed", 2, 2]])
+  const select = workflow.jobs["web-select"]
+  assert.equal(select.if, "github.event_name == 'pull_request' && needs.plan.outputs.web-unit-hit != 'true' && needs.plan.outputs.web-full != 'true'")
+  assert.match(stepNamed(select.steps, "List the web test files that the changed files reach").run, /vitest list --filesOnly --changed HEAD\^1/)
+  assert.equal(workflow.jobs.plan.outputs["web-full"], "${{ steps.plan.outputs.web-full }}")
+  const verify = stepNamed(unitSteps, "Verify every web report arrived")
+  const directory = mkdtempSync(join(root, ".tmp-unit-reports-"))
+  try {
+    for (const kind of ["blobs", "timings"]) mkdirSync(join(directory, "apps/web/.artifacts/unit-tests", kind), { recursive: true })
+    const reports = (kind) => join(directory, "apps/web/.artifacts/unit-tests", kind)
+    for (const shard of [1, 2]) for (const kind of ["blobs", "timings"]) writeFileSync(join(reports(kind), `changed-${shard}.json`), "{}")
+    assert.equal(runIn(directory, verify.run, { CHANGED_SHARDS: "2" }).status, 0, "every selected shard report arrived")
+    assert.notEqual(runIn(directory, verify.run, { CHANGED_SHARDS: "3" }).status, 0, "a missing selected shard report fails")
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test("web-full is true for a path that every web test reads and false for a component or a tool", () => {
+  const directory = mkdtempSync(join(tmpdir(), "plan-web-full-"))
+  const webFull = (event, paths) => {
+    writeFileSync(join(directory, "turbo.json"), JSON.stringify({ tasks: ["@orbit/web#test", "@orbit/web#test:cross-app", "@orbit/mobile#test", "@orbit/desktop#test", "@orbit/shared#test", "@orbit/eslint-rules#test", "@orbit/web#build"].map((taskId) => ({ taskId, hash: "h" })) }))
+    writeFileSync(join(directory, "test.yml"), "name: PR Tests\n")
+    writeFileSync(join(directory, "changed.txt"), paths.map((path) => `${path}\n`).join(""))
+    const out = spawnSync(process.execPath, [join(root, ".github/scripts/plan-test-jobs.mjs"), "--event", event, "--turbo-dry", join(directory, "turbo.json"), "--workflow", join(directory, "test.yml"), "--changed-files", join(directory, "changed.txt")], { encoding: "utf8" })
+    assert.equal(out.status, 0, out.stderr)
+    return out.stdout.match(/^web-full=(.*)$/m)[1]
+  }
+  try {
+    for (const path of ["package.json", "package-lock.json", "apps/web/package.json", "apps/web/vitest.config.ts", "apps/web/vitest/timed-sequencer.mjs", "apps/web/__tests__/setup.ts", "packages/shared/src/index.ts", ".github/workflows/test.yml"]) assert.equal(webFull("pull_request", [path]), "true", path)
+    for (const path of ["apps/web/components/ui/chip.tsx", "tools/drive.mjs", "apps/mobile/package.json"]) assert.equal(webFull("pull_request", [path]), "false", path)
+    assert.equal(webFull("push", []), "true", "main runs the whole suite")
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
 })
