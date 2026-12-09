@@ -347,7 +347,7 @@ describe('label and interaction fill guards in Chromium', () => {
         await markUserText(page, [title])
         await expect(expectLabelsFit(page, page, [title])).rejects.toThrow('user text must stay within two visible lines')
         await page.locator('[data-layout-text-origin="user"]').evaluate((element) => {
-          element.classList.add('line-clamp-2')
+          element.setAttribute('class', 'min-w-0 line-clamp-2')
         })
         await expectLabelsFit(page, page, [title])
       } finally {
