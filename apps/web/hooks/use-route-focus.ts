@@ -7,13 +7,20 @@ const REPLACED_HEADING_HOLD_MS = 3000
 
 type FocusResult = { done: false } | { done: true, target: HTMLElement | null }
 
+const LOADING_BOUNDARY = '[data-route-loading]'
+
 function focusNewView(): FocusResult {
   if (document.querySelector('[data-menu-trigger][aria-expanded="true"]')) return { done: true, target: null }
-  const main = document.querySelector<HTMLElement>('main')
+  const scroller = document.querySelector<HTMLElement>('main') ?? document.querySelector<HTMLElement>('[data-shell-scroller]')
   const header = document.querySelector<HTMLElement>('[data-shell-header]')
-  const target = getShellHeading(document) ?? main?.querySelector<HTMLElement>('h1') ?? main
-  if (!target || target.closest('[data-route-loading]')) return { done: false }
-  if (main?.contains(document.activeElement) || header?.contains(document.activeElement)) return { done: true, target: null }
+  const heading = getShellHeading(document) ?? scroller?.querySelector<HTMLElement>('h1') ?? null
+  // WHY: a loading boundary heading leaves the page when the real heading arrives, so focus waits for the real heading. https://developer.chrome.com/docs/lighthouse/accessibility/managed-focus
+  if (heading?.closest(LOADING_BOUNDARY) || (!heading && document.querySelector(LOADING_BOUNDARY))) return { done: false }
+  const target = heading ?? scroller
+  if (!target) return { done: false }
+  const active = document.activeElement
+  const placed = (scroller?.contains(active) || header?.contains(active)) && !active?.closest(LOADING_BOUNDARY)
+  if (placed) return { done: true, target: null }
   target.tabIndex = -1
   target.focus({ preventScroll: true })
   return { done: true, target }

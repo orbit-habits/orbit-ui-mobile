@@ -150,6 +150,41 @@ describe('client navigation focus', () => {
     expect(screen.getByRole('heading', { name: 'Progress' })).toHaveFocus()
   })
 
+  it('moves focus from a focused loading boundary heading to the real heading that replaces it', async () => {
+    const rendered = render(view(<main><h1>Today</h1></main>))
+    navigation.pathname = '/progress'
+    rendered.rerender(view(<main><div data-route-loading=""><h1 tabIndex={-1}>Progress loading</h1></div></main>))
+    finishNavigation()
+    const loading = screen.getByRole('heading')
+    loading.focus()
+    expect(loading).toHaveFocus()
+    rendered.rerender(view(<main><h1 tabIndex={-1}>Progress</h1></main>))
+    await act(async () => {})
+    finishNavigation()
+    expect(screen.getByRole('heading', { name: 'Progress' })).toHaveFocus()
+  })
+
+  it('treats focus on a loading boundary control as not placed when the real heading is present', () => {
+    const rendered = render(view(<main><h1>Today</h1></main>))
+    navigation.pathname = '/progress'
+    rendered.rerender(view(<main><h1>Progress</h1><div data-route-loading=""><button type="button">Loading control</button></div></main>))
+    screen.getByRole('button', { name: 'Loading control' }).focus()
+    finishNavigation()
+    expect(screen.getByRole('heading', { name: 'Progress' })).toHaveFocus()
+  })
+
+  it('waits for the real heading when a loading boundary has no heading', async () => {
+    const rendered = render(view(<main><h1>Today</h1></main>))
+    navigation.pathname = '/progress'
+    rendered.rerender(view(<main><div data-route-loading="">Loading</div></main>))
+    finishNavigation()
+    expect(screen.getByRole('main')).not.toHaveFocus()
+    rendered.rerender(view(<main><h1>Progress</h1></main>))
+    await act(async () => {})
+    finishNavigation()
+    expect(screen.getByRole('heading', { name: 'Progress' })).toHaveFocus()
+  })
+
   it('preserves focus already placed by the owning shell or form', () => {
     const rendered = render(view(<main><h1>Today</h1></main>))
     navigation.pathname = '/habits/new'
