@@ -7,9 +7,24 @@ import { isUsageLimitMessage } from "./worker.mjs"
 /**
  * The Reviewer role of the driver account table. Pullfrog runs on the login of the OAuth token in the `CLAUDE_CODE_OAUTH_TOKEN` secret.
  * The role moves only when the secret changes: the store below keeps one saved token for each row and swaps the secret to the token of
- * the row that takes the role. Precedent: a router that takes a rate-limited deployment out of the pool and serves from the others
- * (https://docs.litellm.ai/docs/routing).
+ * the row that takes the role, and `reviewerTarget` picks the claude row with quota while the Reviewer row waits on a usage limit.
+ * Precedent: the LiteLLM Router removes a deployment that answers 429 from the pool, serves from the other deployments and re-enables it
+ * when the cooldown ends (https://docs.litellm.ai/docs/routing, section "How Cooldowns Work").
  */
+
+/**
+ * The row that takes the Pullfrog login while the Reviewer row (or the moved `holder`) waits on a usage limit, or null: the claude row
+ * with the most free slots among the rows that have a known login, run workers in their window and have no stop. A tie goes to the first
+ * row in table order. A weekly pace stop alone never moves the role, because the login still has quota.
+ */
+export const reviewerTarget = ({ rows, paces, known, declared, holder = declared }) => {
+  const limited = paces[declared]?.limitedUntil ?? paces[holder]?.limitedUntil ?? null
+  if (declared === null || limited === null) return null
+  const open = rows.filter((row) => row.name !== declared && row.runner === "claude" && row.workers > 0 && known.includes(row.name) && paces[row.name]?.stopped === false)
+  let best = null
+  for (const row of open) if (best === null || paces[row.name].free > paces[best.name].free) best = row
+  return best?.name ?? null
+}
 
 /** The logins that Pullfrog comments with: GraphQL names the bot `pullfrog`, REST names it `pullfrog[bot]`. */
 const PULLFROG_LOGINS = ["pullfrog", "pullfrog[bot]"]
@@ -57,13 +72,14 @@ export const validRowName = (name) => typeof name === "string" && TABLE_NAME.tes
 /**
  * The saved Pullfrog tokens and the holder of the secret, in the state directory of the driver.
  * `<dir>/reviewer-tokens/<table name>` holds the OAuth token of one row (mode 0600). `<dir>/reviewer-holder` names the row whose token
- * the secret holds now. `swap` sets the secret of every repository to the token of a row, all or nothing: when one repository fails,
+ * the secret holds now. `<dir>/reviewer-move` holds the last move of the role as JSON (`from`, `to` and `at`, with `at` in epoch milliseconds), so a restart keeps it. `swap` sets the secret of every repository to the token of a row, all or nothing: when one repository fails,
  * it sets the repositories that already changed back to the token of the old holder. It records the holder only when every set passed.
  * Nothing here prints or returns a token.
  */
 export const reviewerSecretStore = ({ dir, slugs, runGh }) => {
   const tokenFile = (name) => join(dir, "reviewer-tokens", name)
   const holderFile = join(dir, "reviewer-holder")
+  const moveFile = join(dir, "reviewer-move")
   const store = {
     holder: () => {
       try { return readFileSync(holderFile, "utf8").trim() || null } catch { return null }
@@ -75,7 +91,14 @@ export const reviewerSecretStore = ({ dir, slugs, runGh }) => {
       writeFileSync(tokenFile(name), `${token}\n`, { mode: 0o600 })
     },
     setHolder: (name) => { mkdirSync(dir, { recursive: true }); writeFileSync(holderFile, `${name}\n`) },
-    clearHolder: () => rmSync(holderFile, { force: true }),
+    clearHolder: () => { rmSync(holderFile, { force: true }); rmSync(moveFile, { force: true }) },
+    move: () => {
+      try {
+        const { from, to, at } = JSON.parse(readFileSync(moveFile, "utf8"))
+        return typeof from === "string" && typeof to === "string" && Number.isFinite(at) ? { from, to, at } : null
+      } catch { return null }
+    },
+    setMove: ({ from, to, at }) => { mkdirSync(dir, { recursive: true }); writeFileSync(moveFile, `${JSON.stringify({ from, to, at })}\n`) },
     swap: async (name) => {
       if (!store.has(name)) return { ok: false, reason: `no saved Pullfrog token for the row ${name}` }
       const setOne = (slug, row) => setReviewerToken({ token: readFileSync(tokenFile(row), "utf8").trim(), slugs: [slug], runGh, out: () => {} })
