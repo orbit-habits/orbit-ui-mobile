@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import { readAccountTable } from "./lib/accounts.mjs"
 import { readDriveConfig, workerEnvironment } from "./lib/config.mjs"
 import { ownerStepProblems, readOwnerSteps } from "./lib/owner-steps.mjs"
-import { detailOf, errorClassOf, graphqlBudgetOf, healthRecord, rateLimitResetOf, readHealth, tickWaitMs, writeHealth } from "./lib/driver-health.mjs"
+import { detailOf, errorClassOf, fresherBudget, graphqlBudgetOf, healthRecord, rateLimitResetOf, readHealth, tickWaitMs, writeHealth } from "./lib/driver-health.mjs"
 import { changesDriver, collectCrash, crashesOfSwitch, endRun, endedWithSwitch, lastLine, markSwitch, readPin, rolledBackFrom, startedAfterSwitch, startRun, writePin } from "./lib/driver-pin.mjs"
 import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, LOCK_JUDGE_ATTEMPTS, LOCK_JUDGE_TIMEOUT_MS, LOCK_REVIEW_KIND, evaluateGateVerdict, formatOwnerQuestion, gateBlockingFindings, gateReviewArguments, gateReviewComment, gateReviewInput, judgeArguments, judgeDecisionLine, judgeDecisionNote, judgeInput, lockBlockingFindings, lockJudgeArguments, lockJudgeInput, lockOwnerVerdict, lockReviewComment, parseGateReview, parseJudgeVerdict, parseLockVerdict, parseOwnerQuestion } from "./lib/driver-review.mjs"
 import { escapeRegex } from "./lib/escape-regex.mjs"
@@ -4459,13 +4459,16 @@ const rateLimitReset = async (env, mem) => {
 }
 
 /**
- * The wait after a tick, from `gh api rate_limit` (a read that costs no points). `before` is the read at the start of the tick. The `used` counter
+ * The wait after a tick, from `gh api rate_limit` (a read that costs no points). `read` is the read at the start of the tick. The `used` counter
  * that moved between the two reads is the cost of the tick, and the next tick spreads the points above the reserve over the time to the reset.
  * A tick that spent nothing (a held tick) or a limit that reset in between leaves the last cost. An unreadable limit gives `TICK_MS`.
  */
-export const tickGap = async (env, mem, before) => {
-  const after = await graphqlBudgetOf(env.gh, (error) => log(env, "tick", "rate-limit-unread", error.message))
+export const tickGap = async (env, mem, read) => {
+  // A stale read never lowers the kept `used` of the window: `fresherBudget` keeps the highest one.
+  const before = fresherBudget(mem.graphqlBudget, read ?? null)
+  const after = fresherBudget(before ?? mem.graphqlBudget, await graphqlBudgetOf(env.gh, (error) => log(env, "tick", "rate-limit-unread", error.message)))
   if (after === null) return TICK_MS
+  mem.graphqlBudget = after
   if (before !== null && before.reset === after.reset && after.used > before.used) mem.lastTickCost = after.used - before.used
   const wait = tickWaitMs({ tickMs: TICK_MS, remaining: after.remaining, reset: after.reset, now: env.now(), lastTickCost: mem.lastTickCost })
   if (wait > TICK_MS) log(env, "tick", "pace", `GraphQL points left ${after.remaining}, tick cost ${mem.lastTickCost}, next tick in ${Math.round(wait / 1000)}s`)
