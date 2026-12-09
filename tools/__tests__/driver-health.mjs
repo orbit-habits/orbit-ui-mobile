@@ -137,4 +137,12 @@ export const cases = async () => {
   same(`${UNIT}: the GraphQL budget has its points left, its reset in milliseconds and its used points`, await graphqlBudgetOf(async () => body({ limit: 5000, remaining: 600, reset: 1800, used: 4400 })), { remaining: 600, reset: 1800000, used: 4400 })
   const budgetErrors = []
   same(`${UNIT}: an unreadable or incomplete GraphQL budget is null and reaches the error callback`, [await graphqlBudgetOf(async () => "", (error) => budgetErrors.push(error)), await graphqlBudgetOf(async () => { throw new Error("offline") }), await graphqlBudgetOf(async () => body({ remaining: 5 }), (error) => budgetErrors.push(error)), budgetErrors.length], [null, null, null, 2])
+
+  // The REST view can lag the GraphQL `rateLimit` figure. The read keeps the figure with the higher `used`.
+  const both = (rest, live) => async (args) => args[1] === "graphql" ? JSON.stringify({ data: { rateLimit: live } }) : body(rest)
+  const rest = { limit: 5000, remaining: 3176, reset: 1800, used: 1824 }
+  same(`${UNIT}: a GraphQL figure ahead of the REST view in the same window wins, with the REST reset`, await graphqlBudgetOf(both(rest, { remaining: 2905, used: 2095, resetAt: new Date(1804000).toISOString() })), { remaining: 2905, reset: 1800000, used: 2095 })
+  same(`${UNIT}: a GraphQL figure behind the REST view in the same window loses`, await graphqlBudgetOf(both(rest, { remaining: 3300, used: 1700, resetAt: new Date(1800000).toISOString() })), { remaining: 3176, reset: 1800000, used: 1824 })
+  same(`${UNIT}: a GraphQL figure of a later window wins`, await graphqlBudgetOf(both(rest, { remaining: 4990, used: 10, resetAt: new Date(5400000).toISOString() })), { remaining: 4990, reset: 5400000, used: 10 })
+  same(`${UNIT}: a failed GraphQL figure leaves the REST view`, await graphqlBudgetOf(async (args) => { if (args[1] === "graphql") throw new Error("RATE_LIMITED"); return body(rest) }), { remaining: 3176, reset: 1800000, used: 1824 })
 }
