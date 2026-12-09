@@ -69,6 +69,7 @@ export function useRouteFocus(pathname: string) {
     scheduleFocus()
     return () => {
       cancelAnimationFrame(frame)
+      observer.disconnect()
       release()
     }
   }, [pathname])
