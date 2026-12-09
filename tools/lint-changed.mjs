@@ -80,8 +80,8 @@ export const lintChanged = async ({ root = REPO_ROOT, base = null, head = null, 
   const mergeBase = mb.stdout.trim()
   const useWorktree = head === null && git(root, ["status", "--porcelain", "--untracked-files=normal"]).stdout.trim() !== ""
   const range = useWorktree ? [mergeBase] : [`${mergeBase}...${headRef}`]
-  const nameOnly = git(root, ["diff", "--name-only", "--find-renames=20%", "--find-copies=20%", "-z", ...range])
-  const nameStatus = git(root, ["diff", "--name-status", "--find-renames=20%", "--find-copies=20%", "-z", ...range])
+  const nameOnly = git(root, ["diff", "--name-only", "--find-renames", "--find-copies", "-z", ...range])
+  const nameStatus = git(root, ["diff", "--name-status", "--find-renames", "--find-copies", "-z", ...range])
   if (nameOnly.status !== 0 || nameStatus.status !== 0) failUsage("git diff failed")
   const { entries, deleted, touchedSources } = parseDiff(nameOnly.stdout, nameStatus.stdout)
   if (useWorktree) {
