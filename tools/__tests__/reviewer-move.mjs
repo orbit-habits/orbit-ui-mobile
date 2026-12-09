@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from "node:fs"
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { main, parseArguments } from "../drive.mjs"
@@ -117,6 +117,14 @@ const casesStore = async () => {
   store.setHolder("main")
   store.clearHolder()
   same(`${N}: clearing the holder removes its file`, [store.holder(), existsSync(join(dir, "reviewer-holder"))], [null, false])
+  same(`${N}: a store with no move file has no move`, store.move(), null)
+  store.setMove({ from: "main", to: "worker", at: 1000 })
+  same(`${N}: the move of the role is kept next to the holder file`, [store.move(), existsSync(join(dir, "reviewer-move"))], [{ from: "main", to: "worker", at: 1000 }, true])
+  writeFileSync(join(dir, "reviewer-move"), "not json")
+  same(`${N}: a move file that is not valid gives no move`, store.move(), null)
+  store.setMove({ from: "a", to: "b", at: 1 })
+  store.clearHolder()
+  same(`${N}: clearing the holder removes the move file too`, [store.move(), existsSync(join(dir, "reviewer-move"))], [null, false])
 }
 
 const casesSwap = async () => {

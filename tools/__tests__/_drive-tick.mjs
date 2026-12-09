@@ -4789,6 +4789,21 @@ const twoAccountCases = async () => {
   await weeklyOnly.run()
   same("drive: a weekly pace stop alone swaps no secret, logs no move and holds Pullfrog requests", [secretTokens(weeklyOnly), moveLines(weeklyOnly).length, requested(weeklyOnly), weeklyOnly.env.lines.filter((line) => line.includes(holdText)).length], [[], 0, [], 3])
 
+  // A Pullfrog run reads the secret when it starts, so a limit in its log stops the row that held the secret then, not the row that holds it now.
+  const limitRoute = { pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]] }
+  const staleRun = swapScene(limitRoute)
+  await staleRun.run()
+  same("drive: a failed Pullfrog run created before the move stops the main row and leaves the new holder open", [staleRun.env.reviewerSecret.holder(), staleRun.mem.stoppedUntil, staleRun.mem.worker.stoppedUntil, staleRun.env.lines.filter((line) => line.includes("worker-stopped")).length], ["worker", RESETS_AT * 1000, null, 0])
+  const persistedMove = holderScene("worker", { tickets: [ticket(7), ticket(8)], ...limitRoute })
+  persistedMove.env.reviewerSecret.setMove({ from: "main", to: "worker", at: NOW - 5 * MINUTE })
+  persistedMove.mem.worker.stoppedUntil = null
+  await persistedMove.run()
+  same("drive: a failed run created before a move that only the state directory remembers stops the old holder", [persistedMove.mem.stoppedUntil, persistedMove.mem.worker.stoppedUntil], [RESETS_AT * 1000, null])
+  const newRun = holderScene("worker", { tickets: [ticket(7), ticket(8)], ...limitRoute })
+  newRun.env.reviewerSecret.setMove({ from: "main", to: "worker", at: NOW - 20 * MINUTE })
+  await newRun.run()
+  same("drive: a failed run created after the move stops the row that holds the secret", [newRun.mem.stoppedUntil, newRun.mem.worker.stoppedUntil], [null, RESETS_AT * 1000])
+
   const missingToken = swapScene({ tokens: { main: "t-main" } })
   await missingToken.run()
   await missingToken.run()

@@ -502,6 +502,19 @@ const holderOf = (env, mem) => {
 }
 
 /**
+ * The row that a failed Pullfrog run stopped. A run reads the secret when it starts, so a run created before the last move of the role
+ * ran on the row that gave the role away. Any other run ran on the row that holds the secret now. The last move comes from memory, else
+ * from the state directory, so a driver switch keeps it.
+ */
+const limitedRowOf = (env, mem, createdAt) => {
+  const holder = holderOf(env, mem)
+  const persisted = (env.reviewerSecret ?? reviewerSecretStore({ dir: env.stateDir, slugs: [], runGh: null })).move()
+  const move = mem.reviewerMove ?? (persisted === null ? null : { at: persisted.at, from: mem.rows.find((row) => (row.table ?? row.name) === persisted.from)?.name ?? null })
+  if (move === null || move.from === null || !(Date.parse(createdAt) < move.at) || !knownAccounts(mem).includes(move.from)) return holder
+  return move.from
+}
+
+/**
  * Settles which row holds the Pullfrog login now, and swaps the secret when a usage limit or its end calls for a move. The role moves to
  * a claude row with quota while the declared Reviewer row waits on a usage limit, and back when that row has no stop. A weekly pace stop
  * alone never moves it. A dry run, a missing saved token or a failed swap keeps the holder and logs why once.
@@ -520,6 +533,7 @@ const settleReviewer = async (env, mem, { declared, paces }) => {
   if (swapped.ok) {
     log(env, "reviewer", "move", `the Pullfrog login moves from ${tableOf(holder)} to ${tableOf(want)} (${reason})`)
     mem.reviewerMove = { from: holder, to: want, at: env.now(), confirmed: false }
+    store.setMove({ from: tableOf(holder), to: tableOf(want), at: mem.reviewerMove.at })
     return want
   }
   logChange(env, mem, { scope: "reviewer-swap", signature: `${tableOf(want)} ${swapped.reason}`, item: "reviewer", action: "hold", reason: `the Pullfrog login stays on ${tableOf(holder)}: ${swapped.reason}` })
@@ -2893,7 +2907,7 @@ const readPullfrogLimit = async (env, mem, repoKey, runs) => {
     }
     read.push(run.databaseId)
     const found = pullfrogLimitIn(logText)
-    if (found) return { read, found: { ...found, runId: run.databaseId } }
+    if (found) return { read, found: { ...found, runId: run.databaseId, createdAt: run.createdAt } }
   }
   return { read, found: null }
 }
@@ -2914,8 +2928,8 @@ export const pullfrogLimitIn = (logText) => {
 
 /** A usage limit in a Pullfrog log stops the account that Pullfrog runs on, or pauses the driver. */
 const applyPullfrogLimit = async (env, mem, tickets, repoKey, found) => {
-  // Pullfrog runs on the row that holds the secret. With a second account only that row stops, and the other rows keep their slots.
-  const reviewer = holderOf(env, mem)
+  // Pullfrog runs on the row that held the secret when the run started. With a second account only that row stops, and the other rows keep their slots.
+  const reviewer = limitedRowOf(env, mem, found.createdAt)
   if (reviewer !== null && knownAccounts(mem).length > 1) {
     log(env, repoKey, "pullfrog-limit", found.message)
     const reset = Date.parse(found.reset ?? "")
