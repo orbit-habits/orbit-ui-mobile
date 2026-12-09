@@ -5979,6 +5979,35 @@ const measuredCases = async () => {
   same("drive: measured: a pull request that is not the last one merges with no comment", [only(earlier.calls, "merge").length, notes(earlier).length], [1, 0])
 }
 
+/** A `wait:` item of the Remaining line that names no workflow of the repository stops the merge and gets one request comment; an item that names a real workflow merges. */
+const waitRemainingCases = async () => {
+  const workflows = (...files) => JSON.stringify({ workflows: files.map((file) => ({ name: file, path: `.github/workflows/${file}` })) })
+  const settled = async (remaining, { comments = [], listed = workflows("release.yml", "test.yml") } = {}) => {
+    const entry = scenario({ tickets: [ticket(7)], routes: [["actions/workflows", listed]], pulls: { ui: [pull(30, { body: `Tracks thomasluizon/orbit-tickets#7\n\nRemaining: ${remaining}`, comments: [comment("ticket", "Ticket"), comment("request", PLAIN, -20 * MINUTE), ...comments] })], api: [], landing: [] } })
+    await entry.run()
+    return entry
+  }
+  const notes = (entry) => commentsOf(entry.calls, 30).filter((text) => text.startsWith(marked("wait-unreadable", "")))
+  const REAL = "wait: orbit-ui-mobile driver tick: count finding notices with Last cause exit 1 from a usage limit over 14 days after the merge"
+  const missing = await settled(REAL)
+  same("drive: wait item: a workflow that the repository lacks gets no merge", only(missing.calls, "merge").length, 0)
+  same("drive: wait item: the one comment names the item, the reason and the fix", [notes(missing).length, notes(missing)[0]?.includes(REAL), notes(missing)[0]?.includes("has no workflow \"driver tick\""), notes(missing)[0]?.includes("Name a real workflow, or write the step as a plain item or as `owner-work:`.")], [1, true, true, true])
+  const again = await settled(REAL, { comments: [comment("wait-unreadable", `The Remaining line of this pull request has the item \`${REAL}\`.`)] })
+  same("drive: wait item: a second tick posts no second comment and still does not merge", [notes(again).length, only(again.calls, "merge").length], [0, 0])
+  const named = await settled("wait: thomasluizon/orbit-ui-mobile release.yml: read the smoke result")
+  same("drive: wait item: a workflow file of the repository merges with no comment", [only(named.calls, "merge").length, notes(named).length], [1, 0])
+  const typed = await settled("wait: orbit-ui-mobile release.yml: read the smoke result")
+  same("drive: wait item: a workflow file named in the item merges with no comment", [only(typed.calls, "merge").length, notes(typed).length], [1, 0])
+  const absent = await settled("wait: orbit-ui-mobile deploy.yml: read the smoke result")
+  same("drive: wait item: a workflow file that the repository lacks gets the comment and no merge", [only(absent.calls, "merge").length, notes(absent).length], [0, 1])
+  const byName = await settled("wait: orbit-ui-mobile Release: read the smoke result", { listed: JSON.stringify({ workflows: [{ name: "Release", path: ".github/workflows/release.yml" }] }) })
+  same("drive: wait item: a workflow named by its title merges with no comment", [only(byName.calls, "merge").length, notes(byName).length], [1, 0])
+  const unparsed = await settled("wait: read the release later")
+  same("drive: wait item: an item that names no repository, workflow and check gets the comment and no merge", [only(unparsed.calls, "merge").length, notes(unparsed).length], [0, 1])
+  const plain = await settled("owner-work: check the emulator; read the log")
+  same("drive: wait item: a Remaining line with no wait item merges with no comment", [only(plain.calls, "merge").length, notes(plain).length], [1, 0])
+}
+
 /** A locked path merges only when the ticket carries the owner's label. A missing label goes to the owner before any order, and a worker never gets a fix for it. */
 const lockCases = async () => {
   const BASE = "c".repeat(40)
@@ -6415,6 +6444,7 @@ export const driverUnit = async () => {
   await redCases()
   await lockCases()
   await measuredCases()
+  await waitRemainingCases()
   await requiredChecksDriftCases()
   await requiredChecksMergeCases()
   await noticeCases()
