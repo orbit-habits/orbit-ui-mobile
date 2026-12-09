@@ -212,7 +212,8 @@ const REMAINING_LINE = /^Remaining:.*$/m
 const PART_REMAINING_LINE = /^Part remaining:(.*)$/m
 /** The line that the last pull request of a ticket with a real `Measure:` carries: `Measured: <value> on <where>`. */
 const MEASURED_LINE = /^Measured:[ \t]*\S.*\bon[ \t]+\S/m
-const MEASURED_REQUEST = "This pull request ends the ticket, and the `Measure:` line of the ticket names a real measure. Add a line `Measured: <value> on <where>` to the body. The driver does not merge it without that line."
+const WAIT_REQUEST = "Name a real workflow, or write the step as a plain item or as `owner-work:`."
+const MEASURED_REQUEST = "This pull request ends the ticket, and the `Measure:` line of the ticket names a real measure. Add a line `Measured: <value> on <where>` to the body. The driver does not merge it without that line. Write only a value that you read on the real target. When no read can give it now, replace `Remaining: none` with an `owner-work:` item that keeps the measure open."
 /** A Remaining item that only the owner, the owner's own Claude session, another ticket or an external workflow run can meet starts with `owner:`, `owner-work:`, `blocked by #<n>` or `wait:`. */
 export const OWNER_ITEM = /^(owner:|owner-work:|blocked by\s+(#\d+|ORB-\d+)|wait:\s*\S)/i
 const WAIT_ITEM = /^wait:\s*(\S+)\s+([^:]+?):\s*(\S[\s\S]*)$/i
@@ -2134,6 +2135,8 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
   if (need.park) return park(need.park)
   if (need.request) return [...actions, request(need.request)]
   if (need.wait) return [...actions, { type: "none", reason: need.wait }]
+  // A hold that only a body edit lifts starts a body-fix order, so a worker comes for it.
+  const bodyFix = (failure = { lines: closingLines(pull.body, pull.ticketRepository) }) => orderOrWait({ type: "order", kind: "body-fix", repoKey, pull, ticket, failure })
   const context = { red: red?.verdict, fixLaunches: launches.length, wholeDiffRequests: wholeDiffRequestTimes(pull, runs), cleanMerges: pull.cleanMerges ?? [], blockers: [], lintCheck: lintCheckOf(repoKey), ...lockContext, ...capContext, reportHeld: heldByReport(env, pull, ticket), permanentFix: await permanentFixOfTicket(env, repoKey, pull, ticket), updateTypes: dependabot ? await dependabotTypes(env, mem, repoKey, pull) : undefined }
   const bar = mergeBar(pull, context)
   if (dependabot && bar.includes("dependabot-major")) return park(`Dependabot pull request ${item} is a major update`)
@@ -2143,13 +2146,21 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
     // Being behind the base branch alone never updates a branch. A code path that the base gained after the CI started, and that this pull request also changes, does.
     // A re-run never helps: it runs on the old test merge commit, and only a push builds a new one.
     if (shared.length > 0) return [...actions, { type: "update", reason: staleReason(shared) }]
+    // A `wait:` item that no run can meet stops the merge before it, not after.
+    const unreadable = await unreadableWaitOf(env, pull)
+    if (unreadable !== null) {
+      if (!pull.comments.some((entry) => entry.kind === "wait-unreadable" && entry.body.includes(unreadable.item))) actions.push({ type: "wait-unreadable", ...unreadable })
+      return bodyFix({ request: waitRequest(unreadable) })
+    }
     // The last pull request of a ticket with a real measure carries the measured number. The comment comes once.
-    if (missesMeasured(pull, ticket)) return [...actions, ...(pull.comments.some((entry) => entry.kind === "measured") ? [] : [{ type: "measured-missing" }]), { type: "none", reason: "the last pull request has no Measured line" }]
+    if (missesMeasured(pull, ticket)) {
+      if (!pull.comments.some((entry) => entry.kind === "measured")) actions.push({ type: "measured-missing" })
+      return bodyFix({ request: MEASURED_REQUEST })
+    }
     return [...actions, { type: "merge" }]
   }
   // The bar text holds `behind:N`, which changes at each commit to main, and the `needs-owner` token: a stable reason keeps the log to one line.
   if (bar.includes("needs-owner")) return [...actions, { type: "none", reason: "carries needs:owner" }]
-  const bodyFix = () => orderOrWait({ type: "order", kind: "body-fix", repoKey, pull, ticket, failure: { lines: closingLines(pull.body, pull.ticketRepository) } })
   // The owner session runs a step before the merge, so no report and no park comes first. A closing line in the body still gets its order.
   if (bar.includes(OWNER_WORK)) return bar.includes(BODY_KEYWORD_FAILURE) ? bodyFix() : [...actions, { type: "none", reason: `the ticket carries ${OWNER_WORK}` }]
   // The lint workflow runs only for a pull request into the default branch, so a stacked one gets its check after the retarget.
@@ -2217,6 +2228,21 @@ const startRed = (env, mem, repoKey, pull, { failures }) => {
 
 /** True when a pull request that says `Remaining: none` tracks a ticket with a real `Measure:` line and its body has no `Measured: <value> on <where>` line. */
 const missesMeasured = (pull, ticket) => ticket !== null && REMAINING_NONE.test(pull.body) && measureOf(ticket.body)?.real === true && !MEASURED_LINE.test(pull.body)
+
+const waitRequest = ({ item, reason }) => `The Remaining line of this pull request has the item \`${item}\`. No run can meet it: ${reason}. ${WAIT_REQUEST}`
+
+/** The first `wait:` item of the Remaining line of a pull request that no workflow run can meet, as `{ item, reason }`, or null. A failed read throws, so the pull request waits for the next tick. */
+const unreadableWaitOf = async (env, pull) => {
+  const line = remainingLineOf(pull)
+  if (line === null) return null
+  for (const item of remainingItems(line).filter((entry) => /^wait:/i.test(entry))) {
+    const parsed = parseWaitItem(env, item)
+    if (parsed === null) return { item, reason: "it names no repository, workflow and check" }
+    const file = await workflowFileOf(env, parsed.repoKey, parsed.workflow)
+    if (!(await workflowFilesOf(env, parsed.repoKey)).includes(file)) return { item, reason: `${env.slugOf(parsed.repoKey)} has no workflow "${parsed.workflow}"` }
+  }
+  return null
+}
 
 /**
  * The permanent fix of the Bug ticket that a pull request ends, for the merge bar; undefined for every other pull request. A path that the section names counts
@@ -2745,6 +2771,7 @@ const executeAction = async (env, mem, ctx, pull, action) => {
       return undefined
     case "file-flake": return fileFlake(env, ctx, pull, action)
     case "red-start": return startRed(env, mem, repoKey, pull, action)
+    case "wait-unreadable": return env.github.comment(repoKey, pull.number, marked("wait-unreadable", waitRequest(action)))
     case "measured-missing": return env.github.comment(repoKey, pull.number, marked("measured", MEASURED_REQUEST))
     case "gate-review": return runGateReview(env, mem, ctx, pull, action)
     case "lock-review": return runLockReview(env, mem, ctx, pull, action)
@@ -3974,12 +4001,19 @@ const parseWaitItem = (env, item) => {
   return repoKey === null ? null : { repoKey, workflow: match[2].trim(), read: match[3].trim() }
 }
 
+/** The workflows of a repository, from one read for each tick: `{ name, path }` of each file in `.github/workflows/`. The page size is the API maximum, so no workflow falls off the first page. */
+const workflowListOf = async (env, repoKey) => {
+  const raw = await readOnce(env, `workflows ${repoKey}`, () => env.gh(["api", `repos/${env.slugOf(repoKey)}/actions/workflows?per_page=100`]))
+  return JSON.parse(raw).workflows.filter((entry) => entry.path.startsWith(".github/workflows/"))
+}
+
+const workflowFilesOf = async (env, repoKey) => (await workflowListOf(env, repoKey)).map((entry) => basename(entry.path))
+
 const workflowFileOf = async (env, repoKey, rawSpec) => {
   const spec = rawSpec.replaceAll("`", "").replace(/^["']+|["']+$/g, "").trim()
   const file = WORKFLOW_FILE.exec(spec)?.[1]
   if (file) return file
-  const raw = await readOnce(env, `workflows ${repoKey}`, () => env.gh(["api", `repos/${env.slugOf(repoKey)}/actions/workflows`]))
-  const workflows = JSON.parse(raw).workflows.filter((entry) => entry.path.startsWith(".github/workflows/")).sort((left, right) => right.name.length - left.name.length)
+  const workflows = (await workflowListOf(env, repoKey)).sort((left, right) => right.name.length - left.name.length)
   const lower = spec.toLowerCase()
   const hit = workflows.find((entry) => { const name = entry.name.toLowerCase(); return lower === name || lower.startsWith(`${name} `) })
   return hit ? basename(hit.path) : spec

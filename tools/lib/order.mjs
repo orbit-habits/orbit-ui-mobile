@@ -227,6 +227,7 @@ const kindSection = ({ kind, pull, review, failure, partNumber, partTotal, repla
     case "ci-fix":
       return `The pull request ${pull.number} has the head \`${pull.headSha}\`. These checks failed.\n\n${failure.baseMerge ? baseMergeSection(failure.baseMerge) : ""}${failure.checks.map((check) => checkSection(check)).join("\n\n")}\n\n${CLASS_RULE} Do not merge \`origin/main\`. Commit the fix and push nothing: the driver pushes it.`
     case "body-fix":
+      if (failure.request) return `The pull request ${pull.number} has the head \`${pull.headSha}\`. The merge bar refuses its body.\n\n${failure.request}\n\nRead the body with \`gh pr view ${pull.number} --json body\`. Write the body again with \`gh pr edit --body-file\`. Keep every other line and the \`Tracks\` line. This order needs no commit and no push.`
       return `The pull request ${pull.number} has the head \`${pull.headSha}\`. Its body holds a closing line for the ticket, so the merge bar refuses it. Only the driver closes a ticket.\n\n${failure.lines.map((line) => `- \`${line}\``).join("\n")}\n\nRead the body with \`gh pr view ${pull.number} --json body\`. Write the body again with \`gh pr edit --body-file\`. Keep every other line and the \`Tracks\` line. Change each line above so that no close, fix or resolve word stands before the ticket reference: write the reference after a word such as \`for\` or in the \`Tracks\` line. Read the body again and check that no closing line is left. This order needs no commit and no push.`
     case "merge-forward":
       return `The pull request ${pull.number} has the head \`${pull.headSha}\`. It conflicts with \`origin/main\`${failure?.conflicts?.length > 0 ? ` in: ${failure.conflicts.join(", ")}` : ""}. Merge \`origin/main\` into the branch and resolve the conflicts. Run the focused checks. Commit the merge and push nothing: the driver pushes it.`
@@ -390,7 +391,7 @@ ${reads ? `**Delivery.** This is a read-only order. Change no file, make no comm
 }
 
 const assertFixInputs = ({ kind, pull, review, failure }) => {
-  if ((kind === "fix" && (pull === null || !(review?.blocking?.length > 0))) || (kind === "ci-fix" && (pull === null || !(failure?.checks?.length > 0))) || (kind === "body-fix" && (pull === null || !(failure?.lines?.length > 0))) || (kind === "merge-forward" && pull === null)) {
+  if ((kind === "fix" && (pull === null || !(review?.blocking?.length > 0))) || (kind === "ci-fix" && (pull === null || !(failure?.checks?.length > 0))) || (kind === "body-fix" && (pull === null || !(failure?.lines?.length > 0 || failure?.request))) || (kind === "merge-forward" && pull === null)) {
     throw new Error(`a ${kind} order needs its pull request and what it fixes`)
   }
 }
