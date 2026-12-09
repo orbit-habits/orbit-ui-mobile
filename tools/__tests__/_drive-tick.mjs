@@ -41,7 +41,7 @@ const review = (state, commit = HEAD, offset = -10 * MINUTE, extra = {}) => ({ s
 
 const pull = (number, extra = {}) => ({
   number, state: "OPEN", draft: false, author: "thomasluizon", labels: [], headRef: `chore/ticket-7-${number}`, headSha: HEAD, baseRef: "main", baseSha: "c".repeat(40), mergeState: "CLEAN", behindBy: 0,
-  body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", tracks: 7, ticketRepository: REPOSITORY, changedFiles: 3, files: ["tools/README.md"], commitMessages: ["fix(tools): a change"], commits: [{ sha: HEAD, parents: 1 }], mergeCommit: null,
+  body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", tracks: 7, ticketRepository: REPOSITORY, projectOwner: "thomasluizon", changedFiles: 3, files: ["tools/README.md"], commitMessages: ["fix(tools): a change"], commits: [{ sha: HEAD, parents: 1 }], mergeCommit: null,
   checks: [check("Unit Tests")], checksComplete: true, requiredChecks: [{ context: "Unit Tests", appId: 15368 }], reviews: [review("APPROVED")], threads: [], threadsComplete: true,
   comments: [comment("ticket", "Ticket"), comment("request", PLAIN, -20 * MINUTE)], ...extra,
 })
@@ -5662,6 +5662,15 @@ const judgeAndGateReviewCases = async () => {
     only(passingGate.calls, "merge").map((entry) => [entry[1], entry[2]]),
     requests(passingGate).length,
   ], [1, true, true, true, [["ui", 9]], 0])
+
+  // 3a2. The ticket repository has another owner than the account that posts the records: the gate review of that account still counts.
+  const otherOwnerPulls = { ui: [pull(9, { files: ["tools/drive.mjs", "tools/lib/order.mjs"], checks: [check("Unit Tests"), ...lint], ticketRepository: "acme/orbit-tickets", formerTicketRepositories: [REPOSITORY], body: `Tracks ${REPOSITORY}#7\n\nRemaining: none` })], api: [], landing: [] }
+  const otherOwnerGate = scenario({ tickets: [ticket(7)], pulls: otherOwnerPulls, ticketRepository: "acme/orbit-tickets", formerRepositories: [REPOSITORY], gateReview: { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." } })
+  keepWrites(otherOwnerGate, [ticket(7)], otherOwnerPulls)
+  await otherOwnerGate.run()
+  same("drive: gate-review: a ticket repository of another owner than projectOwner still reads the gate review, so the pull request merges after one review", [only(otherOwnerGate.calls, "reviewGatePull").length, only(otherOwnerGate.calls, "merge").map((entry) => [entry[1], entry[2]])], [1, [["ui", 9]]])
+  await otherOwnerGate.run()
+  same("drive: gate-review: the next tick of that pull request orders no second gate review", only(otherOwnerGate.calls, "reviewGatePull").length, 1)
 
   // 3b. A driver pull request whose independent review requests rework posts findings and starts a fix worker with no owner decision.
   const reworkTickets = [ticket(7)]

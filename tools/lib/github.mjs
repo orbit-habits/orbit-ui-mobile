@@ -463,7 +463,7 @@ const normalizeComment = (comment) => ({
   kind: MARKER.exec(comment.body)?.[1] ?? null,
 })
 
-const normalizePull = (raw, ticketRepository, former = []) => {
+const normalizePull = (raw, ticketRepository, former = [], projectOwner = null) => {
   const protection = raw.baseRef?.branchProtectionRule
   return {
     number: raw.number,
@@ -486,6 +486,7 @@ const normalizePull = (raw, ticketRepository, former = []) => {
     commitMessages: null,
     ticketRepository,
     formerTicketRepositories: former,
+    projectOwner,
     commits: nodes(raw.commits).map(({ commit }) => ({ sha: commit.oid, parents: commit.parents.totalCount, checkState: commit.statusCheckRollup?.state ?? null })),
     mergeCommit: raw.mergeCommit?.oid ?? null,
     checks: nodes(raw.statusCheckRollup?.contexts),
@@ -553,7 +554,7 @@ export const readRepositoryState = async (repositoryKey, { knownNumbers = [], ..
   for (let start = 0; start < unread.length; start += PULLS_PER_STATE_QUERY) {
     for (const part of await readBatch(unread.slice(start, start + PULLS_PER_STATE_QUERY), read)) Object.assign(raw, part)
   }
-  const pulls = open.map((number) => normalizePull(raw[`pr${number}`], api.config.tickets.repository, api.config.tickets.formerRepositories ?? []))
+  const pulls = open.map((number) => normalizePull(raw[`pr${number}`], api.config.tickets.repository, api.config.tickets.formerRepositories ?? [], api.config.tickets.projectOwner))
   return { repositoryKey, slug, defaultBranch: first.defaultBranchRef.name, numbers: open, pulls }
 }
 
@@ -815,7 +816,7 @@ const diffFailures = (pull, context) => {
     if (!green && !running) failed.push("lint-missing")
   }
   if (pull.commitMessages.some((text) => closesTicket(text, pull.ticketRepository, pull.formerTicketRepositories ?? []))) failed.push("closing-keyword")
-  if (closesTicket(pull.body, pull.ticketRepository)) failed.push(BODY_KEYWORD_FAILURE)
+  if (closesTicket(pull.body, pull.ticketRepository, pull.formerTicketRepositories ?? [])) failed.push(BODY_KEYWORD_FAILURE)
   return failed
 }
 
@@ -836,9 +837,9 @@ const fixFailures = (pull, fix) => {
 /** The locked paths that a Bug ticket with the `design-system` label may change besides the paths of its permanent fix: the lint of the changed files and its test, for a fix that names a rule or a primitive. */
 const CLASS_LINT_PATHS = ["tools/lint-changed.mjs", "tools/__tests__/lint-changed.mjs", "tools/__tests__/lint-changed.test.mjs"]
 
-/** The `gate-review` records posted on `pull` by the owner of `pull.ticketRepository`, oldest first. */
+/** The `gate-review` records posted on `pull` by `pull.projectOwner`, oldest first. */
 export const ownerGateReviewsOf = (pull) => {
-  const owner = typeof pull.ticketRepository === "string" && pull.ticketRepository.includes("/") ? pull.ticketRepository.split("/")[0] : null
+  const owner = typeof pull.projectOwner === "string" && pull.projectOwner !== "" ? pull.projectOwner : null
   if (!owner) return []
   return (pull.comments ?? [])
     .filter((entry) => entry.kind === "gate-review" && entry.author === owner)
@@ -846,9 +847,9 @@ export const ownerGateReviewsOf = (pull) => {
     .filter((entry) => entry !== null)
 }
 
-/** The `lock-review` records posted on `pull` by the owner of `pull.ticketRepository` that cover `pull.headSha` (or an earlier commit with the same own diff), oldest first. */
+/** The `lock-review` records posted on `pull` by `pull.projectOwner` that cover `pull.headSha` (or an earlier commit with the same own diff), oldest first. */
 export const ownerLockReviewsOf = (pull) => {
-  const owner = typeof pull.ticketRepository === "string" && pull.ticketRepository.includes("/") ? pull.ticketRepository.split("/")[0] : null
+  const owner = typeof pull.projectOwner === "string" && pull.projectOwner !== "" ? pull.projectOwner : null
   if (!owner) return []
   return (pull.comments ?? [])
     .filter((entry) => entry.kind === LOCK_REVIEW_KIND && entry.author === owner)
