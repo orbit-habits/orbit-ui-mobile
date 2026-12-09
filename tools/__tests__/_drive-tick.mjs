@@ -6,7 +6,7 @@ import { join } from "node:path"
 
 import { OWNER_ITEM, pauseBetweenTicks, releaseNowText, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
-import { FINDING_HEAD, bodyFindings, readRepositoryState, runsNaming } from "../lib/github.mjs"
+import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readRepositoryState, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
 import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
 import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
@@ -3118,11 +3118,12 @@ const reportHoldCases = async () => {
     ["an owner answer older than the report", bumps(green, [answer(-100 * MINUTE), report]), [], [1, 0, 0]],
     ["an answered pull request that still needs the owner", bumps(redUnit, [report, answer(-80 * MINUTE)]), [], [0, 0, 0]],
     ["an old report on a pull request whose tracked ticket is open", tracked([report]), [ticket(7)], [0, 1, 0]],
+    ["an answer of projectOwner when the ticket repository has another owner", bumps(green, [report, answer(-80 * MINUTE)]), [], [0, 1, 0], { ticketRepository: "acme/orbit-tickets" }],
   ]
-  for (const [label, held, tickets, expected] of table) {
+  for (const [label, held, tickets, expected, extra = {}] of table) {
     const stateDirectory = join(root, `drive-report-hold-${++scenarios}`)
     mkdirSync(stateDirectory, { recursive: true })
-    const scene = scenario({ driver: {}, tickets, pulls: { ui: [held] }, stateDirectory })
+    const scene = scenario({ driver: {}, tickets, pulls: { ui: [held] }, stateDirectory, ...extra })
     await scene.run()
     await scene.mem.questions
     same(`drive: ${label} gives [questions runs, merges, new reports]`, [questionRuns(scene).length, only(scene.calls, "merge").length, needsOwnerComments(scene.calls, 30).length], expected)
@@ -4046,6 +4047,46 @@ const formerNameCases = async () => {
   keepWrites(judged, judgedTickets)
   await judged.run()
   same("drive: a judge decision counts as the answer of projectOwner in the same tick, so the ticket launches at once", [judged.launched.length, judgedTickets[0].labels.includes(OWNER_LABEL)], [1, false])
+  const asked = "chore/ticket-7: NEEDS_DECISION: Raise the price?"
+  const held = (comments) => [ticket(7, { labels: ["repo:ui", "Improvement", OWNER_LABEL], comments })]
+  const repeatedTickets = held([comment("needs-owner", asked, -30 * MINUTE), comment("owner-answer", "2026-11-19: Decided by judge: No.", -20 * MINUTE), comment("needs-owner", asked, -10 * MINUTE)])
+  const repeated = scenario({ tickets: repeatedTickets, judgeReport: { disposition: "decided", answer: "No.", source: "FEATURES.md:1", nextStep: "Go on." }, ...MOVED })
+  keepWrites(repeated, repeatedTickets)
+  await repeated.run()
+  same("drive: a report that repeats after a judge answer of projectOwner goes to the owner", commentsOf(repeated.calls, 7).filter((text) => text.startsWith(marked("owner-question", ""))).length, 1)
+  const repliedTickets = held([...spent])
+  const replied = scenario({ tickets: repliedTickets, ...MOVED })
+  keepWrites(replied, repliedTickets)
+  const { hash } = reportOf("The build order of chore/ticket-7 launched 2 times without a result", iso(-3 * 60 * MINUTE))
+  const id = questionId(7, hash, iso(-3 * 60 * MINUTE))
+  writeFileSync(join(replied.env.stateDir, "notices.json"), `${JSON.stringify({ sent: [], pending: [], asked: [{ id, hash, ticket: 7, at: iso(-3 * 60 * MINUTE), question: null, step: "Read the report." }] })}\n`)
+  replied.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id, decision: "done", note: null, via: "ecliptic" })
+  await replied.run()
+  same("drive: an Ecliptic answer counts as the answer of projectOwner in the same tick, so a spent order gets its full count again", replied.launched.map((entry) => entry.invocation.model), ["claude-sonnet-5-5"])
+  const rule = () => ({ ui: [pull(30, { files: ["eslint-rules/x.cjs"], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })], api: [], landing: [] })
+  const unlabelled = scenario({ tickets: [ticket(7)], pulls: rule() })
+  await unlabelled.run()
+  const lockReport7 = needsOwnerComments(unlabelled.calls, 7)[0].split("\n").slice(1).join("\n")
+  const refused = scenario({ tickets: [ticket(7, { comments: [comment("needs-owner", lockReport7, -30 * MINUTE), comment("owner-answer", `Decided in Ecliptic: no. Question: ${reportOf(lockReport7, "").question}`, -20 * MINUTE)] })], pulls: rule(), ...MOVED })
+  await refused.run()
+  same("drive: a no of projectOwner on a lock parks the pull request and asks no second time", [only(refused.calls, "editLabels").map((entry) => entry[3].add), needsOwnerComments(refused.calls, 7).length], [[["parked"]], 0])
+  const widening = [ticket(7, { labels: ["repo:ui", "Bug", "design-system"], body: "Broken.\n\nClass: clip\n\n## Permanent fix\n\n- `apps/mobile/__tests__/components/ui/row-geometry.test.tsx`\n" })]
+  const reviewed = scenario({ tickets: widening, pulls: rule(), judgeLock: { verdict: "name", paths: ["eslint-rules/x.cjs"], reason: "Rule.", source: "Body" }, ...MOVED })
+  const readState = reviewed.env.github.readRepositoryState
+  let kept = null
+  reviewed.env.github.readRepositoryState = async (key) => { const state = await readState(key); if (key === "ui") kept = state.pulls[0]; return state }
+  await reviewed.run()
+  same("drive: the lock review that this tick keeps on the pull request counts as a record of projectOwner", ownerLockReviewsOf(kept).map((entry) => entry.verdict), ["owner"])
+  const stateDirectory = join(root, "drive-former-questions")
+  mkdirSync(stateDirectory, { recursive: true })
+  const startedAt = iso(-20 * MINUTE)
+  writeFileSync(join(stateDirectory, "questions.json"), `${JSON.stringify({ startedAt, endedAt: null, before: [{ number: 7, title: "Seven", answerAt: 0, questionAt: 0 }] })}\n`)
+  mkdirSync(join(stateDirectory, "logs"), { recursive: true })
+  writeFileSync(join(stateDirectory, "logs", `questions-${startedAt.replace(/[:.]/g, "-")}.log`), `${JSON.stringify({ type: "result", is_error: false, result: "Done." })}\n`)
+  const ended = scenario({ driver: {}, tickets: held([comment("needs-owner", asked, -30 * MINUTE), comment("owner-answer", "Decided: no.", -10 * MINUTE)]), stateDirectory, ...MOVED })
+  await ended.run()
+  await ended.mem.questions
+  same("drive: the questions-run summary counts an answer of projectOwner", JSON.parse(readFileSync(join(stateDirectory, "questions.json"), "utf8")).answered?.length, 1)
 }
 
 const orderOfApiCases = async () => {
