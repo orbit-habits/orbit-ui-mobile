@@ -35,7 +35,7 @@ const DETERMINISTIC_CHECKS = new Set(["PR Metadata", "Guards"])
 /** The default name of a checkout step, or the name that `guards.yml` gives it. The post step is no checkout. */
 const CHECKOUT_STEP = /^(?:Run actions\/checkout@\S+|Checkout)$/
 /** The `test.yml` steps that read the result of a needed job. A failure there comes from that job, so it is no flake. */
-const GATE_STEPS = new Set(["Require the plan", "Require every test job or its cached result", "Require the build and every shard"])
+const GATE_STEPS = new Set(["Require the plan", "Require every test job or its cached result", "Require the build and every shard", "Verify coverage reports"])
 const OWNER_LABEL = "needs:owner"
 /** The ticket label of work that the owner's own Claude session runs. No pull request of such a ticket merges. */
 export const OWNER_WORK_LABEL = "owner-work"
