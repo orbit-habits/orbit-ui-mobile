@@ -168,7 +168,7 @@ test("Unit Tests passes only when the plan passed and each test group passed or 
   assert.deepEqual(step.env, {
     PLAN_RESULT: "${{ needs.plan.result }}",
     WEB_RESULT: "${{ needs.web-tests.result }}",
-    WEB_HIT: "${{ needs.plan.outputs.web-unit-hit }}",
+    WEB_HIT: "${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.outputs.count == '0' }}",
     MOBILE_RESULT: "${{ needs.mobile-tests.result }}",
     MOBILE_HIT: "${{ needs.plan.outputs.mobile-unit-hit }}",
     WORKSPACE_RESULT: "${{ needs.checks.outputs.workspace-unit-result }}",
@@ -194,7 +194,7 @@ test("each test group starts only without a cached result, and every event looks
   for (const [job, group] of [["web-tests", "web-unit"], ["mobile-tests", "mobile-unit"], ["checks", "workspace-unit"]]) {
     assert.deepEqual(workflow.jobs[job].needs, job === "web-tests" ? ["plan", "web-select"] : "plan")
     if (job === "web-tests") {
-      assert.equal(workflow.jobs[job].if, "${{ !cancelled() && needs.web-select.result != 'failure' && needs.plan.outputs.web-unit-hit != 'true' }}")
+      assert.equal(workflow.jobs[job].if, "${{ !cancelled() && needs.web-select.result != 'failure' && needs.web-select.outputs.count != '0' && needs.plan.outputs.web-unit-hit != 'true' }}")
     } else if (job === "checks") {
       assert.equal(stepNamed(workflow.jobs.checks.steps, "Run workspaces with coverage thresholds").if, "${{ !cancelled() && needs.plan.outputs.workspace-unit-hit != 'true' }}")
     } else {
@@ -212,7 +212,7 @@ test("each test group starts only without a cached result, and every event looks
     const restore = unitSteps.find((step) => step.uses?.startsWith("actions/cache/restore@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
     const save = unitSteps.find((step) => step.uses?.startsWith("actions/cache/save@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
     for (const step of [lookup, restore, save]) assert.equal(step.with.path, variable, `${group}: the cache version includes the path, so every step names the same one`)
-    assert.equal(restore.if, `${result} == 'skipped'`)
+    assert.equal(restore.if, job === "web-tests" ? `${result} == 'skipped' && needs.web-select.outputs.count != '0'` : `${result} == 'skipped'`, `${group}: an empty web reach has no cached result to restore`)
     assert.equal(restore.with["fail-on-cache-miss"], true)
     const saved = job === "web-tests" ? `${result} == 'success' && needs.web-select.result != 'success'` : `${result} == 'success'`
     assert.equal(save.if, saved, `${group}: every event saves the result, so a later push of a pull request reuses it, except a selected web run`)
@@ -862,7 +862,7 @@ test("a pull request selects its web shards from the test files that its changes
   const reach = (project, names) => lines(project, names.split(" ").map((name) => `__tests__/${name}`))
   const component = `${reach("jsdom", "startup-barrel-imports.test.ts app/chat-page-desktop-handoff.test.tsx app/destination-loading.test.ts app/onboarding-once.test.tsx app/today-create-during-load.test.tsx hooks/use-chat-composer.test.tsx pages/about-public.test.tsx pages/about-session-writes.test.tsx pages/about-session.test.tsx pages/smoke-adapters.test.tsx components/chat/chat-empty-state.test.tsx components/chat/conversation-account-scope.test.tsx components/chat/conversation-card-operations.test.tsx components/chat/conversation-header.test.tsx components/chat/conversation-history.test.tsx components/chat/prompt-library-load.test.tsx components/chat/prompt-library.test.tsx components/shell/astra-shell-navigation.test.tsx")}\n${reach("chromium", "app/import-prompts-dismissal.test.tsx components/chat/chat-empty-state-geometry.test.tsx components/chat/conversation-follow-ups-geometry.test.tsx components/chat/conversation-pending-geometry.test.tsx components/chat/message-block-layout.test.tsx components/chat/prompt-library-geometry.test.tsx components/shell/full-screen-header-safe-area-geometry.test.tsx")}`
   assert.ok(changedShards(component, durationMsByFile).count <= 3, "a component with a narrow reach starts at most 3 shards")
-  assert.equal(changedShards("warning only\n", durationMsByFile).count, 1, "no reached test file still runs one shard")
+  assert.equal(changedShards("warning only\n", durationMsByFile).count, 0, "no reached test file starts no shard")
   assert.equal(changedShards(Object.entries(durationMsByFile).map(([project, files]) => lines(project, Object.keys(files))).join("\n"), durationMsByFile).count, 16)
   assert.equal(changedShards(lines("jsdom", ["new.test.ts"]), { jsdom: { "a.ts": 1000, "b.ts": 5000, "c.ts": 9000 } }, 5).milliseconds, 5000, "a file without a duration counts as the project median")
   assert.deepEqual(changedMatrix(2).include.map(({ project, shard, total }) => [project, shard, total]), [["changed", 1, 2], ["changed", 2, 2]])
@@ -878,6 +878,14 @@ test("a pull request selects its web shards from the test files that its changes
     for (const shard of [1, 2]) for (const kind of ["blobs", "timings"]) writeFileSync(join(reports(kind), `changed-${shard}.json`), "{}")
     assert.equal(runIn(directory, verify.run, { CHANGED_SHARDS: "2" }).status, 0, "every selected shard report arrived")
     assert.notEqual(runIn(directory, verify.run, { CHANGED_SHARDS: "3" }).status, 0, "a missing selected shard report fails")
+    writeFileSync(join(directory, "empty.txt"), "")
+    assert.match(runIn(directory, `node "${join(root, ".github/scripts/plan-web-shards.mjs")}" --list empty.txt`).stdout, /^count=0$/m, "an empty reach prints count=0")
+    const coverage = stepNamed(unitSteps, "Verify coverage reports")
+    for (const path of ["apps/web/.artifacts", "apps/mobile/coverage", "apps/desktop/coverage", "packages/shared/coverage", "eslint-rules/coverage"]) mkdirSync(join(directory, path), { recursive: true })
+    writeFileSync(join(directory, "apps/web/.artifacts/web-cross-app-passed"), "passed\n")
+    for (const path of ["apps/mobile", "apps/desktop", "packages/shared", "eslint-rules"]) writeFileSync(join(directory, path, "coverage/lcov.info"), "TN:\n")
+    assert.equal(runIn(directory, coverage.run, { WEB_SELECT: "success" }).status, 0, "an empty reach writes no web coverage")
+    assert.notEqual(runIn(directory, coverage.run, { WEB_SELECT: "skipped" }).status, 0, "a full run needs the web coverage")
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }

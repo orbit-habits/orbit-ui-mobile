@@ -505,7 +505,7 @@ jobs:
         env:
           PLAN_RESULT: ${{ needs.plan.result }}
           WEB_RESULT: ${{ needs.web-tests.result }}
-          WEB_HIT: ${{ needs.plan.outputs.web-unit-hit }}
+          WEB_HIT: ${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.outputs.count == '0' }}
           MOBILE_RESULT: ${{ needs.mobile-tests.result }}
           MOBILE_HIT: ${{ needs.plan.outputs.mobile-unit-hit }}
           WORKSPACE_RESULT: ${{ needs.checks.outputs.workspace-unit-result }}
@@ -648,7 +648,7 @@ jobs:
         if: needs.checks.outputs.workspace-unit-result == 'success'
         run: node tools/select-artifact-attempts.mjs --input-dir .artifacts/downloads/workspaces --output-dir .
 
-      # A cached web result with a changed cross-app key runs only these tests. Their coverage is already in the cached result.
+      # A cached web result or an empty web reach with a changed cross-app key runs only these tests, with no coverage gate.
       - name: Run web cross-app tests alone
         if: needs.web-tests.result == 'skipped' && needs.plan.outputs.web-cross-app-unit-hit != 'true'
         timeout-minutes: 5
@@ -656,7 +656,7 @@ jobs:
         run: ../../node_modules/.bin/vitest run --project=cross-app
 
       - name: Restore cached web unit results
-        if: needs.web-tests.result == 'skipped'
+        if: needs.web-tests.result == 'skipped' && needs.web-select.outputs.count != '0'
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.WEB_UNIT_RESULTS }}
@@ -695,7 +695,6 @@ jobs:
         env:
           WEB_SELECT: ${{ needs.web-select.result }}
         run: |
-          test -f apps/web/coverage/lcov.info
           test -s apps/web/coverage/lcov.info || [ "$WEB_SELECT" = success ]
           test -s apps/web/.artifacts/web-cross-app-passed
           test -s apps/mobile/coverage/lcov.info
@@ -773,7 +772,7 @@ jobs:
   web-tests:
     name: Web unit (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.total }})
     needs: [plan, web-select]
-    if: ${{ !cancelled() && needs.web-select.result != 'failure' && needs.plan.outputs.web-unit-hit != 'true' }}
+    if: ${{ !cancelled() && needs.web-select.result != 'failure' && needs.web-select.outputs.count != '0' && needs.plan.outputs.web-unit-hit != 'true' }}
     runs-on: ubuntu-latest
     # The worst shard step took 697 s on main. The step limit is 960 s. The job limit adds 240 s for setup and reports.
     timeout-minutes: 20
@@ -781,7 +780,7 @@ jobs:
       ARTIFACT_NAME: web-unit-shard-${{ matrix.project }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
     strategy:
       fail-fast: false
-      # The whole suite is 16 chromium shards and 3 jsdom shards. A selected run is 1 to 16 shards of the "changed" group.
+      # The whole suite is 16 chromium shards and 3 jsdom shards. A selected run is 1 to 16 shards of the "changed" group, and an empty reach starts none.
       matrix: ${{ fromJSON(needs.web-select.outputs.matrix || needs.plan.outputs.web-matrix) }}
     steps:
       - uses: actions/checkout@v7

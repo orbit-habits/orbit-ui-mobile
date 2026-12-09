@@ -13,7 +13,7 @@ const usage = `usage: plan-web-shards.mjs --full
   --full   The whole suite: 16 chromium shards and 3 jsdom shards. Prints matrix=<json>.
   --list   The test files that "vitest list --filesOnly --changed <base>" printed, one "[project] path" line each.
            Prints matrix=<json> and count=<n>: one project-less "changed" group of the fewest shards that keep each
-           shard under --shard-seconds (default 300) of recorded test time, 1 shard at least and 16 at most.
+           shard under --shard-seconds (default 300) of recorded test time, 16 at most. A list with no test file prints count=0.
            A file without a recorded duration counts as the median of its project.
 
 exit codes: 0 plan printed, 1 unreadable input, 2 invalid arguments`
@@ -37,7 +37,7 @@ export function changedShards(listText, durationMsByFile, shardSeconds = 300) {
   const files = [...listText.matchAll(/^\[(\w+)\] (\S.*)$/gm)].map(([, project, path]) => ({ project, path }))
   const fallback = (project) => median(Object.values(durationMsByFile[project] ?? {}))
   const milliseconds = files.reduce((sum, { project, path }) => sum + (durationMsByFile[project]?.[path] ?? fallback(project)), 0)
-  const count = Math.min(maxChangedShards, Math.max(1, Math.ceil(milliseconds / (shardSeconds * 1000))))
+  const count = files.length === 0 ? 0 : Math.min(maxChangedShards, Math.max(1, Math.ceil(milliseconds / (shardSeconds * 1000))))
   return { count, files: files.length, milliseconds }
 }
 
