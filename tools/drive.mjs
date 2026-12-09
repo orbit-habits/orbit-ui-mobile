@@ -216,6 +216,8 @@ const MISSING_AFTER_RUN_MS = 15 * 60 * 1000
 const WAIT_WINDOW_MS = 14 * 24 * 60 * 60 * 1000
 /** The newest runs of each wait item that the wait find reads. */
 const WAIT_RUN_LIMIT = 20
+/** The rows of one `gh run list` read for a wait. The default of gh is 20 rows of any branch and status, which leaves too few qualifying runs. */
+const WAIT_LIST_LIMIT = 100
 const MISSING_AFTER_REQUEST_MS = 30 * 60 * 1000
 const TICKET_COMMENT_LIMIT = 65000
 /** The notes of the ticket comment keep this size, so the ticket body and the part keep room under the limit of a GitHub comment. */
@@ -3817,7 +3819,7 @@ const runContainsMerge = async (env, ticket, last, repoKey, run) => {
   }
 }
 
-const waitRunKey = (runId, attempt = 1) => `${runId}:${attempt}`
+const waitRunKey = (runId, attempt) => `${runId}:${attempt}`
 const waitPendingLine = (pullNumber, runId) => `Wait pending for #${pullNumber} after run ${runId}`
 const WAIT_PENDING_LINE = /^Wait pending for #(\d+) after run (\d+)$/
 const WAIT_PENDING_RUNS = /^Runs read: ([0-9: ]+)$/m
@@ -3852,23 +3854,22 @@ const waitVerdict = async (env, mem, ticket, { waits, hasOtherItems, last }) => 
   }
   const mergedAt = Date.parse(last.mergedAt)
   const pending = pendingRunsOf(ticket, last)
-  const isPendingRead = (runId, attempt = 1) => pending !== null && (pending.seen.has(waitRunKey(runId, attempt)) || (attempt === 1 && runId <= pending.legacyMax))
+  const isPendingRead = (runId, attempt) => pending !== null && (pending.seen.has(waitRunKey(runId, attempt)) || (attempt === 1 && runId <= pending.legacyMax))
   const matched = []
   try {
     for (const entry of parsed) {
       const workflowFile = await workflowFileOf(env, entry.repoKey, entry.workflow)
-      const raw = await readOnce(env, `wait-runs ${entry.repoKey} ${workflowFile}`, () => env.gh(["run", "list", "--repo", env.slugOf(entry.repoKey), "--workflow", workflowFile, "--json", "databaseId,attempt,status,conclusion,headSha,createdAt"]))
+      const raw = await readOnce(env, `wait-runs ${entry.repoKey} ${workflowFile}`, () => env.gh(["run", "list", "--repo", env.slugOf(entry.repoKey), "--workflow", workflowFile, "--limit", String(WAIT_LIST_LIMIT), "--json", "databaseId,attempt,status,conclusion,headSha,createdAt"]))
       const candidates = JSON.parse(raw)
         .filter((run) => run.status === "completed" && !(Date.parse(run.createdAt) < mergedAt))
         .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt) || right.databaseId - left.databaseId)
       const found = []
       for (const run of candidates) {
-        const attempt = run.attempt ?? 1
         // A run in `pending.seen` already passed `runContainsMerge` in an earlier find, so a held tick repeats no compare call for it.
-        if (found.length < WAIT_RUN_LIMIT && (pending?.seen.has(waitRunKey(run.databaseId, attempt)) || await runContainsMerge(env, ticket, last, entry.repoKey, run))) found.push(run)
+        if (found.length < WAIT_RUN_LIMIT && (pending?.seen.has(waitRunKey(run.databaseId, run.attempt)) || await runContainsMerge(env, ticket, last, entry.repoKey, run))) found.push(run)
       }
       if (found.length === 0) return { reason: `waiting for ${env.slugOf(entry.repoKey)} ${workflowFile} after #${last.number}` }
-      matched.push(...found.map((run) => ({ repoSlug: env.slugOf(entry.repoKey), workflow: workflowFile, runId: run.databaseId, attempt: run.attempt ?? 1, conclusion: run.conclusion, headSha: run.headSha, read: entry.read })))
+      matched.push(...found.map((run) => ({ repoSlug: env.slugOf(entry.repoKey), workflow: workflowFile, runId: run.databaseId, attempt: run.attempt, conclusion: run.conclusion, headSha: run.headSha, read: entry.read })))
     }
     if (pending !== null && matched.every((entry) => isPendingRead(entry.runId, entry.attempt))) {
       return { reason: `the wait is pending after run ${pending.newest}, and no unread run that contains the merge completed` }
@@ -3897,6 +3898,7 @@ const applyWaitFind = async (env, mem, tickets, states, exit, ticket, text) => {
       return parkTicket(env, tickets, pulls, { ticket, repoKey: exit.repoKey, reason: `the wait ran out after 14 days: ${answer.reason}` })
     }
     const newest = Math.max(...exit.wait.runs.map((entry) => entry.runId))
+    // A launch record written before the attempt field existed has no `attempt`.
     const read = [...new Set(exit.wait.runs.map((entry) => waitRunKey(entry.runId, entry.attempt ?? 1)))].join(" ")
     const body = marked("wait-pending", `${waitPendingLine(exit.wait.pullNumber, newest)}\nRuns read: ${read}\n\nPending: ${answer.reason}`)
     await env.github.comment("tickets", ticket.number, body)
