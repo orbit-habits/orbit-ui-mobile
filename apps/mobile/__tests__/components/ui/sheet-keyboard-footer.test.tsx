@@ -1,3 +1,4 @@
+import { sheetHeaderView } from '../../support/sheet-header'
 import React from 'react'
 import { Platform, StyleSheet, Text } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -111,7 +112,7 @@ describe('Sheet footer and keyboard (mobile)', () => {
       })
       const nativeSheet = tree.root.findByType(TrueSheet)
       TestRenderer.act(() => {
-        nativeSheet.props.header.props.onLayout({ nativeEvent: { layout: { height: HEADER } } })
+        sheetHeaderView(nativeSheet.props.header).props.onLayout({ nativeEvent: { layout: { height: HEADER } } })
         nativeSheet.props.footer.props.onLayout({ nativeEvent: { layout: { height: FOOTER } } })
       })
       TestRenderer.act(() => tree.root.findByType(TrueSheet).props.onDidPresent({ nativeEvent: { index: 0, position: SHEET_TOP, detent: 1 } }))
@@ -167,7 +168,7 @@ describe('Sheet footer and keyboard (mobile)', () => {
     })
     const nativeSheet = tree!.root.findByType(TrueSheet)
     TestRenderer.act(() => {
-      nativeSheet.props.header.props.onLayout({ nativeEvent: { layout: { height: headerHeight } } })
+      sheetHeaderView(nativeSheet.props.header).props.onLayout({ nativeEvent: { layout: { height: headerHeight } } })
       nativeSheet.props.footer.props.onLayout({ nativeEvent: { layout: { height: footerHeight } } })
     })
     const scroller = tree!.root.findByType(KeyboardAwareSheetScrollView)
@@ -229,7 +230,7 @@ describe('Sheet footer and keyboard (mobile)', () => {
     })
     expect(tree.root.findByProps({ testID: 'sheet-footer-space' }).props.style.height).toBe(112)
     await TestRenderer.act(() => {
-      nativeSheet.props.header.props.onLayout({ nativeEvent: { layout: { height: 56 } } })
+      sheetHeaderView(nativeSheet.props.header).props.onLayout({ nativeEvent: { layout: { height: 56 } } })
     })
     const measuredScroller = tree.root.findAllByType('ScrollView')[0]
     expect(measuredScroller.props.style.maxHeight).toBeCloseTo(892 * 0.85 - 24 - 56 - 24 - 112)

@@ -1,3 +1,4 @@
+import { sheetHeaderView } from '../../support/sheet-header'
 import React from 'react'
 import { StyleSheet, View } from 'react-native'
 import Yoga, { type Node as YogaNode } from 'yoga-layout'
@@ -224,7 +225,7 @@ describe('Sheet virtualized body (mobile)', () => {
     expect(measured).toEqual([72])
     expect(sheet.props.footer).toBeUndefined()
     TestRenderer.act(() => {
-      sheet.props.header.props.onLayout({ nativeEvent: { layout: { height: measured[0] } } })
+      sheetHeaderView(sheet.props.header).props.onLayout({ nativeEvent: { layout: { height: measured[0] } } })
     })
     const bodyElement = findHost(tree.toJSON(), (element) => element.props.testID === 'sheet-virtualized-body')!
     const scrollElement = findHost(bodyElement, (element) => element.props.testID === 'year-picker-scroll')!
@@ -270,7 +271,7 @@ describe('Sheet virtualized body (mobile)', () => {
         await Promise.resolve()
       })
       TestRenderer.act(() => {
-        tree.root.findByType(TrueSheet).props.header.props.onLayout({ nativeEvent: { layout: { height: HEADER_HEIGHT } } })
+        sheetHeaderView(tree.root.findByType(TrueSheet).props.header).props.onLayout({ nativeEvent: { layout: { height: HEADER_HEIGHT } } })
       })
 
       const bodyElement = findHost(tree.toJSON(), (element) => element.props.testID === 'sheet-virtualized-body')!
