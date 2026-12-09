@@ -205,7 +205,7 @@ const PART_REMAINING_LINE = /^Part remaining:(.*)$/m
 /** The line that the last pull request of a ticket with a real `Measure:` carries: `Measured: <value> on <where>`. */
 const MEASURED_LINE = /^Measured:[ \t]*\S.*\bon[ \t]+\S/m
 const WAIT_REQUEST = "Name a real workflow, or write the step as a plain item or as `owner-work:`."
-const MEASURED_REQUEST = "This pull request ends the ticket, and the `Measure:` line of the ticket names a real measure. Add a line `Measured: <value> on <where>` to the body. The driver does not merge it without that line."
+const MEASURED_REQUEST = "This pull request ends the ticket, and the `Measure:` line of the ticket names a real measure. Add a line `Measured: <value> on <where>` to the body. The driver does not merge it without that line. Write only a value that you read on the real target. When no read can give it now, replace `Remaining: none` with an `owner-work:` item that keeps the measure open."
 /** A Remaining item that only the owner, the owner's own Claude session, another ticket or an external workflow run can meet starts with `owner:`, `owner-work:`, `blocked by #<n>` or `wait:`. */
 export const OWNER_ITEM = /^(owner:|owner-work:|blocked by\s+(#\d+|ORB-\d+)|wait:\s*\S)/i
 const WAIT_ITEM = /^wait:\s*(\S+)\s+([^:]+?):\s*(\S[\s\S]*)$/i
@@ -2063,6 +2063,8 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
   if (need.park) return park(need.park)
   if (need.request) return [...actions, request(need.request)]
   if (need.wait) return [...actions, { type: "none", reason: need.wait }]
+  // A hold that only a body edit lifts starts a body-fix order, so a worker comes for it.
+  const bodyFix = (failure = { lines: closingLines(pull.body, pull.ticketRepository) }) => orderOrWait({ type: "order", kind: "body-fix", repoKey, pull, ticket, failure })
   const context = { red: red?.verdict, fixLaunches: launches.length, wholeDiffRequests: wholeDiffRequestTimes(pull, runs), cleanMerges: pull.cleanMerges ?? [], blockers: [], lintCheck: lintCheckOf(repoKey), ...lockContext, ...capContext, reportHeld: heldByReport(env, pull, ticket), permanentFix: await permanentFixOfTicket(env, repoKey, pull, ticket), updateTypes: dependabot ? await dependabotTypes(env, mem, repoKey, pull) : undefined }
   const bar = mergeBar(pull, context)
   if (dependabot && bar.includes("dependabot-major")) return park(`Dependabot pull request ${item} is a major update`)
@@ -2072,16 +2074,21 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
     // Being behind the base branch alone never updates a branch. A code path that the base gained after the CI started, and that this pull request also changes, does.
     // A re-run never helps: it runs on the old test merge commit, and only a push builds a new one.
     if (shared.length > 0) return [...actions, { type: "update", reason: staleReason(shared) }]
-    // The last pull request of a ticket with a real measure carries the measured number. The comment comes once.
     // A `wait:` item that no run can meet stops the merge before it, not after.
     const unreadable = await unreadableWaitOf(env, pull)
-    if (unreadable !== null) return [...actions, ...(pull.comments.some((entry) => entry.kind === "wait-unreadable" && entry.body.includes(unreadable.item)) ? [] : [{ type: "wait-unreadable", ...unreadable }]), { type: "none", reason: "the Remaining line waits on a workflow that no run can meet" }]
-    if (missesMeasured(pull, ticket)) return [...actions, ...(pull.comments.some((entry) => entry.kind === "measured") ? [] : [{ type: "measured-missing" }]), { type: "none", reason: "the last pull request has no Measured line" }]
+    if (unreadable !== null) {
+      if (!pull.comments.some((entry) => entry.kind === "wait-unreadable" && entry.body.includes(unreadable.item))) actions.push({ type: "wait-unreadable", ...unreadable })
+      return bodyFix({ request: waitRequest(unreadable) })
+    }
+    // The last pull request of a ticket with a real measure carries the measured number. The comment comes once.
+    if (missesMeasured(pull, ticket)) {
+      if (!pull.comments.some((entry) => entry.kind === "measured")) actions.push({ type: "measured-missing" })
+      return bodyFix({ request: MEASURED_REQUEST })
+    }
     return [...actions, { type: "merge" }]
   }
   // The bar text holds `behind:N`, which changes at each commit to main, and the `needs-owner` token: a stable reason keeps the log to one line.
   if (bar.includes("needs-owner")) return [...actions, { type: "none", reason: "carries needs:owner" }]
-  const bodyFix = () => orderOrWait({ type: "order", kind: "body-fix", repoKey, pull, ticket, failure: { lines: closingLines(pull.body, pull.ticketRepository) } })
   // The owner session runs a step before the merge, so no report and no park comes first. A closing line in the body still gets its order.
   if (bar.includes(OWNER_WORK)) return bar.includes(BODY_KEYWORD_FAILURE) ? bodyFix() : [...actions, { type: "none", reason: `the ticket carries ${OWNER_WORK}` }]
   // The lint workflow runs only for a pull request into the default branch, so a stacked one gets its check after the retarget.

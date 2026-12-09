@@ -5965,6 +5965,7 @@ const measuredCases = async () => {
   const missing = await settled({})
   same("drive: measured: a last pull request with no Measured line stays open", only(missing.calls, "merge").length, 0)
   same("drive: measured: the one comment names the missing line", [notes(missing).length, /Measured: <value> on <where>/.test(notes(missing)[0] ?? "")], [1, true])
+  same("drive: measured: the hold starts one body-fix order that asks for the line or an open item", [missing.launched.length, /## This order \(body-fix\)/.test(orderText(missing)), orderText(missing).includes("Add a line `Measured: <value> on <where>`"), orderText(missing).includes("an `owner-work:` item")], [1, true, true, true])
   const again = await settled({ comments: [comment("measured", "A last pull request needs a line Measured: <value> on <where>.")] })
   same("drive: measured: a second tick posts no second comment and still does not merge", [notes(again).length, only(again.calls, "merge").length], [0, 0])
   const given = await settled({ pullBody: `Tracks thomasluizon/orbit-tickets#7\n\n${LINE}\n\nRemaining: none` })
@@ -5982,8 +5983,8 @@ const measuredCases = async () => {
 /** A `wait:` item of the Remaining line that names no workflow of the repository stops the merge and gets one request comment; an item that names a real workflow merges. */
 const waitRemainingCases = async () => {
   const workflows = (...files) => JSON.stringify({ workflows: files.map((file) => ({ name: file, path: `.github/workflows/${file}` })) })
-  const settled = async (remaining, { comments = [], listed = workflows("release.yml", "test.yml") } = {}) => {
-    const entry = scenario({ tickets: [ticket(7)], routes: [["actions/workflows", listed]], pulls: { ui: [pull(30, { body: `Tracks thomasluizon/orbit-tickets#7\n\nRemaining: ${remaining}`, comments: [comment("ticket", "Ticket"), comment("request", PLAIN, -20 * MINUTE), ...comments] })], api: [], landing: [] } })
+  const settled = async (remaining, { comments = [], listed = workflows("release.yml", "test.yml"), routes = [["actions/workflows", listed]] } = {}) => {
+    const entry = scenario({ tickets: [ticket(7)], routes, pulls: { ui: [pull(30, { body: `Tracks thomasluizon/orbit-tickets#7\n\nRemaining: ${remaining}`, comments: [comment("ticket", "Ticket"), comment("request", PLAIN, -20 * MINUTE), ...comments] })], api: [], landing: [] } })
     await entry.run()
     return entry
   }
@@ -5992,8 +5993,11 @@ const waitRemainingCases = async () => {
   const missing = await settled(REAL)
   same("drive: wait item: a workflow that the repository lacks gets no merge", only(missing.calls, "merge").length, 0)
   same("drive: wait item: the one comment names the item, the reason and the fix", [notes(missing).length, notes(missing)[0]?.includes(REAL), notes(missing)[0]?.includes("has no workflow \"driver tick\""), notes(missing)[0]?.includes("Name a real workflow, or write the step as a plain item or as `owner-work:`.")], [1, true, true, true])
+  same("drive: wait item: the hold starts one body-fix order that names the item", [missing.launched.length, /## This order \(body-fix\)/.test(orderText(missing)), orderText(missing).includes(REAL), orderText(missing).includes("Name a real workflow")], [1, true, true, true])
   const again = await settled(REAL, { comments: [comment("wait-unreadable", `The Remaining line of this pull request has the item \`${REAL}\`.`)] })
-  same("drive: wait item: a second tick posts no second comment and still does not merge", [notes(again).length, only(again.calls, "merge").length], [0, 0])
+  same("drive: wait item: a second tick posts no second comment, still does not merge and still orders the fix", [notes(again).length, only(again.calls, "merge").length, again.launched.length], [0, 0, 1])
+  const crossed = await settled("wait: orbit-api release.yml: read the smoke result", { routes: [["repos/thomasluizon/api/actions/workflows", workflows("release.yml")], ["repos/thomasluizon/ui/actions/workflows", workflows("test.yml")]] })
+  same("drive: wait item: a workflow of another repository is read from that repository and merges", [only(crossed.calls, "merge").length, notes(crossed).length, crossed.launched.length], [1, 0, 0])
   const named = await settled("wait: thomasluizon/orbit-ui-mobile release.yml: read the smoke result")
   same("drive: wait item: a workflow file of the repository merges with no comment", [only(named.calls, "merge").length, notes(named).length], [1, 0])
   const typed = await settled("wait: orbit-ui-mobile release.yml: read the smoke result")
