@@ -59,8 +59,9 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   secret to the saved token of the claude row with quota and the most free slots (the first in table order on a tie), logs one
   reviewer move line, and lets one request go out first while the others wait for its Pullfrog start comment. A dry run, a
   missing saved token or a failed swap keeps the hold and logs why once. When the Reviewer row has no stop, the secret swaps
-  back. A Pullfrog usage limit stops the row that holds the secret, while the weekly stop issue and the questions, harness
-  review and finding runs stay on the Reviewer row. A worker that ends on
+  back. A Pullfrog usage limit stops the row that held the secret when its run started, and only that row loses its launches.
+  A pull request whose run hit the limit of a row that no longer holds the secret sends its request again at once. The weekly
+  stop issue and the questions, harness review and finding runs stay on the Reviewer row. A worker that ends on
   a usage limit stops its row until its reset, and the order starts again on another row. The pace line and each launch
   record name the row. The driver still merges a pull request that meets the bar.
   When git cannot prepare the worktree of an order, no launch counts toward a cap. The driver logs the error, tells the owner
@@ -496,8 +497,7 @@ const reviewerOf = (mem) => mem.rows.find((row) => row.reviewer && stateOf(mem, 
  * table name (`tools/lib/reviewer-move.mjs`). With no file, or a name that no row with a known login carries, the declared row holds it.
  */
 const holderOf = (env, mem) => {
-  const store = env.reviewerSecret ?? reviewerSecretStore({ dir: env.stateDir, slugs: [], runGh: null })
-  const named = store.holder()
+  const named = env.reviewerSecret.holder()
   return mem.rows.find((row) => (row.table ?? row.name) === named && stateOf(mem, row.name).account !== null)?.name ?? reviewerOf(mem)
 }
 
@@ -508,7 +508,7 @@ const holderOf = (env, mem) => {
  */
 const limitedRowOf = (env, mem, createdAt) => {
   const holder = holderOf(env, mem)
-  const persisted = (env.reviewerSecret ?? reviewerSecretStore({ dir: env.stateDir, slugs: [], runGh: null })).move()
+  const persisted = env.reviewerSecret.move()
   const move = mem.reviewerMove ?? (persisted === null ? null : { at: persisted.at, from: mem.rows.find((row) => (row.table ?? row.name) === persisted.from)?.name ?? null })
   if (move === null || move.from === null || !(Date.parse(createdAt) < move.at) || !knownAccounts(mem).includes(move.from)) return holder
   return move.from
@@ -522,7 +522,7 @@ const limitedRowOf = (env, mem, createdAt) => {
 const settleReviewer = async (env, mem, { declared, paces }) => {
   const holder = holderOf(env, mem)
   const store = env.reviewerSecret
-  if (declared === null || store === undefined) return holder
+  if (declared === null) return holder
   const tableOf = (name) => rowOf(mem, name)?.table ?? name
   const holderOpen = holder !== declared && rowOf(mem, holder)?.runner === "claude" && (rowOf(mem, holder)?.workers ?? 0) > 0 && paces[holder]?.stopped === false
   const want = !paces[declared].stopped ? declared : holderOpen ? holder : reviewerTarget({ rows: mem.rows, paces, known: knownAccounts(mem), declared, holder }) ?? holder
@@ -538,6 +538,16 @@ const settleReviewer = async (env, mem, { declared, paces }) => {
   }
   logChange(env, mem, { scope: "reviewer-swap", signature: `${tableOf(want)} ${swapped.reason}`, item: "reviewer", action: "hold", reason: `the Pullfrog login stays on ${tableOf(holder)}: ${swapped.reason}` })
   return holder
+}
+
+/**
+ * The resets that the review plan reads, by run id, from the limits that `mem.limitedRuns` keeps with the row that each one stopped. The
+ * limit of a row that no longer holds the Pullfrog login ended for the plan: the request goes out again on the new holder, and the request
+ * still does not count toward the park.
+ */
+const reviewLimits = (env, mem, limits, now) => {
+  const holder = holderOf(env, mem)
+  return new Map([...limits].map(([id, { reset, row }]) => [id, row === holder ? reset : new Date(now).toISOString()]))
 }
 
 /**
@@ -1961,7 +1971,7 @@ export const failureHistory = (env, launches) => [...launches].reverse().map((en
 })
 
 /** The ordered actions for one pull request. The plan writes nothing. */
-export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, running, mergedPulls, limits = mem.limitedRuns }, pull) => {
+export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, running, mergedPulls, limits = reviewLimits(env, mem, mem.limitedRuns, now) }, pull) => {
   const dependabot = pull.author === "dependabot"
   const item = `${repoKey}#${pull.number}`
   if (pull.draft) return [{ type: "none", reason: "draft" }]
@@ -2777,14 +2787,14 @@ const planPullRequests = (env, mem, repoKey, state, tickets, { running, stopped,
       // A run from before the newest request is settled history: a request that came after it started a new run.
       const limit = await readPullfrogLimit(env, mem, repoKey, runs.filter((run) => Date.parse(run.createdAt) >= Date.parse(newestRequest)))
       // The plan reads the limit of this tick at once. The act step writes it to memory.
-      const limits = limit.found ? new Map([...mem.limitedRuns, [limit.found.runId, limit.found.reset]]) : mem.limitedRuns
+      const limits = reviewLimits(env, mem, limit.found ? new Map([...mem.limitedRuns, [limit.found.runId, limit.found]]) : mem.limitedRuns, ctx.now)
       const planAgain = async () => {
         const planned = await planPull(env, mem, { ...ctx, runs, limits }, pull)
         return stopped ? planned.map((action) => (action.type === "request" ? { type: "none", reason: "the weekly usage stop holds Pullfrog requests" } : action)) : planned
       }
       const plan = await planAgain()
       // The act step applies the limit only after every plan ends. This flag tells the early launch at once.
-      if (limit.found) limitSeen.found = true
+      if (limit.found) { limitSeen.found = true; limitSeen.rows.add(limit.found.row) }
       return { pull, item, plan, limit, ownerAtPlan, planAgain }
     } catch (error) {
       return { pull, item, error }
@@ -2808,7 +2818,7 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
     try {
       for (const id of limit.read) mem.checkedRuns.add(id)
       if (limit.found) {
-        mem.limitedRuns.set(limit.found.runId, limit.found.reset)
+        mem.limitedRuns.set(limit.found.runId, limit.found)
         await applyPullfrogLimit(env, mem, tickets, ctx.repoKey, limit.found)
       }
       // A plan writes nothing, so a second plan against the label that an earlier pull request set is safe.
@@ -2907,7 +2917,7 @@ const readPullfrogLimit = async (env, mem, repoKey, runs) => {
     }
     read.push(run.databaseId)
     const found = pullfrogLimitIn(logText)
-    if (found) return { read, found: { ...found, runId: run.databaseId, createdAt: run.createdAt } }
+    if (found) return { read, found: { ...found, runId: run.databaseId, row: limitedRowOf(env, mem, run.createdAt) } }
   }
   return { read, found: null }
 }
@@ -2929,7 +2939,7 @@ export const pullfrogLimitIn = (logText) => {
 /** A usage limit in a Pullfrog log stops the account that Pullfrog runs on, or pauses the driver. */
 const applyPullfrogLimit = async (env, mem, tickets, repoKey, found) => {
   // Pullfrog runs on the row that held the secret when the run started. With a second account only that row stops, and the other rows keep their slots.
-  const reviewer = limitedRowOf(env, mem, found.createdAt)
+  const reviewer = found.row
   if (reviewer !== null && knownAccounts(mem).length > 1) {
     log(env, repoKey, "pullfrog-limit", found.message)
     const reset = Date.parse(found.reset ?? "")
@@ -4673,16 +4683,16 @@ const runTick = async (env, mem) => {
   // The plan of this tick can open the pause issue, so each launch reads the hold again.
   const held = () => paused || pauseIssue(tickets) || !account.ok
   // A launch takes the row with the most free slots, the first one in table order on a tie.
-  // A plan that found a Pullfrog limit sets `limitSeen` before the pause applies: no early launch runs, and no launch uses the Reviewer row.
-  const limitSeen = { found: false }
+  // A plan that found a Pullfrog limit sets `limitSeen` before the pause applies: no early launch runs, and no launch uses a row that the limit stops.
+  const limitSeen = { found: false, rows: new Set() }
   // The tickets whose order reached `startWorker` and kept its launch. Each other early order goes back to the late admission.
   const reached = new Set()
-  const LIMIT_STOP = reviewer === declared ? "a Pullfrog limit stops the main account" : `a Pullfrog limit stops the ${reviewer} account`
+  const limitStop = (name = [...limitSeen.rows][0]) => (name === declared ? "a Pullfrog limit stops the main account" : `a Pullfrog limit stops the ${name} account`)
   // A fix order goes to the row of its build session when it has a free slot, so it resumes. An order on the coordinator model needs a claude row.
   // An order that runs on any row leaves the claude rows to the `claudeAhead` coordinator orders after it, while another row is open.
   const rowFor = (order, claudeAhead = 0) => {
     const isClaude = (name) => runnerOfAccount(mem, name) === "claude"
-    const open = (name) => free[name] > 0 && (!takesClaudeOnly(order) || isClaude(name)) && !(limitSeen.found && name === reviewer)
+    const open = (name) => free[name] > 0 && (!takesClaudeOnly(order) || isClaude(name)) && !limitSeen.rows.has(name)
     const candidates = names.filter(open)
     const reserved = !takesClaudeOnly(order) && claudeAhead > 0 && claudeRoom() <= claudeAhead && candidates.some((name) => !isClaude(name))
     const allowed = reserved ? candidates.filter((name) => !isClaude(name)) : candidates
@@ -4696,10 +4706,10 @@ const runTick = async (env, mem) => {
     let waits = null
     for (const [index, order] of launchable.entries()) {
       if (held()) return "the driver is paused"
-      if (early && limitSeen.found) return LIMIT_STOP
+      if (early && limitSeen.found) return limitStop()
       const name = rowFor(order, launchable.slice(index + 1).filter(takesClaudeOnly).length)
       if (name === null) {
-        if (limitSeen.found) return LIMIT_STOP
+        if (limitSeen.found) return limitStop()
         if (takesClaudeOnly(order)) { waits = CLAUDE_ONLY_WAIT; unlaunched.set(order.ticket.number, CLAUDE_ONLY_WAIT) }
         continue
       }
@@ -4708,7 +4718,7 @@ const runTick = async (env, mem) => {
       reached.add(order.ticket.number)
       // A plan can find a limit while a start runs. With a second account, a start on the main account then launches no worker.
       let refused = null
-      const refusal = () => (refused = limitSeen.found && name === reviewer && knownAccounts(mem).length > 1 ? LIMIT_STOP : null)
+      const refusal = () => (refused = limitSeen.rows.has(name) && knownAccounts(mem).length > 1 ? limitStop(name) : null)
       const reason = await startWorker(env, mem, order, name, refusal).catch((error) => (log(env, `ticket#${order.ticket.number}`, "error", error.message), error.message))
       if (refused !== null) { reached.delete(order.ticket.number); return refused }
       if (reason === null) { free[name] -= 1; unlaunched.delete(order.ticket.number) } else unlaunched.set(order.ticket.number, reason)
@@ -4766,7 +4776,7 @@ const runTick = async (env, mem) => {
       logChange(env, mem, { scope: `wait ticket#${ticket.number}`, signature: decision, item: `ticket#${ticket.number}`, action: "wait", reason: decision.replace(/^wait: /, "") })
     }
     await sweepWorktrees(env, mem, states).catch((error) => log(env, "worktrees", "error", error.message))
-    const runBlock = holdReason ?? (declaredStopped ? "the main account is stopped" : limitSeen.found && reviewer === declared ? LIMIT_STOP : null)
+    const runBlock = holdReason ?? (declaredStopped ? "the main account is stopped" : limitSeen.rows.has(declared) ? limitStop(declared) : null)
     await startQuestions(env, mem, { tickets, states, blocked: runBlock }).catch((error) => log(env, QUESTIONS_RUN.stem, "error", error.message))
     await startHarnessReview(env, mem, { tickets, states, blocked: runBlock }).catch((error) => log(env, HARNESS_REVIEW_RUN.stem, "error", error.message))
     await startFinding(env, mem, { blocked: runBlock, free, row: declared }).catch((error) => log(env, FINDING_RUN.stem, "error", error.message))

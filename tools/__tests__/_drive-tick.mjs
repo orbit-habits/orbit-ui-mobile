@@ -860,8 +860,8 @@ const reviewerLimitCases = async () => {
   const failedRun = (id, ago) => ({ databaseId: id, displayTitle: "Respond to mention on #7 [x]", status: "completed", conclusion: "failure", createdAt: iso(-ago * MINUTE), updatedAt: iso(-(ago - 2) * MINUTE) })
   const planLine = async ({ requests, runs, logOf, known = [] }) => {
     const scene = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [], comments: [comment("ticket", "T", -90 * MINUTE), ...requests.map((ago) => comment("request", PLAIN, -ago * MINUTE))] })] }, runs, routes: [["--log-failed", (args) => logOf(Number(args[2]))]] })
-    // The memory holds the limit of each run that the reader read before the newest request.
-    for (const [id, reset] of known) scene.mem.limitedRuns.set(id, reset)
+    // The memory holds the limit of each run that the reader read before the newest request, with the row that the limit stopped.
+    for (const [id, reset] of known) scene.mem.limitedRuns.set(id, { reset, row: "main" })
     await scene.run()
     return scene.env.lines.find((line) => line.startsWith("pull ui#30:"))?.replace(/ \(Pullfrog hit a usage limit\)$/, "")
   }
@@ -4794,6 +4794,11 @@ const twoAccountCases = async () => {
   const staleRun = swapScene(limitRoute)
   await staleRun.run()
   same("drive: a failed Pullfrog run created before the move stops the main row and leaves the new holder open", [staleRun.env.reviewerSecret.holder(), staleRun.mem.stoppedUntil, staleRun.mem.worker.stoppedUntil, staleRun.env.lines.filter((line) => line.includes("worker-stopped")).length], ["worker", RESETS_AT * 1000, null, 0])
+  same("drive: a failed Pullfrog run created before the move leaves the new holder its launches and names no stop of it in the same tick", [staleRun.launched.map(accountOfLaunch), staleRun.env.lines.filter((line) => line.includes("a Pullfrog limit stops the worker account")).length], [[WORKER_DIRECTORY, WORKER_DIRECTORY], 0])
+  const pullLine = (scene) => scene.env.lines.find((line) => line.startsWith("pull ui#30:"))?.replace(/ \(Pullfrog hit a usage limit\)$/, "")
+  const afterMove = pullLine(staleRun)
+  await staleRun.run()
+  same("drive: a pull request whose run hit the usage limit of the old login sends its request on the new holder, in the tick of the move and from memory after it", [afterMove, pullLine(staleRun)], [`pull ui#30: request ${PLAIN}`, `pull ui#30: request ${PLAIN}`])
   const persistedMove = holderScene("worker", { tickets: [ticket(7), ticket(8)], ...limitRoute })
   persistedMove.env.reviewerSecret.setMove({ from: "main", to: "worker", at: NOW - 5 * MINUTE })
   persistedMove.mem.worker.stoppedUntil = null
