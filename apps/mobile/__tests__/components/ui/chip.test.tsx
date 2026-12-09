@@ -1,5 +1,5 @@
 import React from 'react'
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
+import { StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Chip } from '@/components/ui/chip'
 import { Calendar } from '@/components/ui/icons'
@@ -57,7 +57,10 @@ describe('Chip (mobile)', () => {
       const { tree } = renderChip(element)
       const labels = tree.root.findAll((node) => node.type === 'Text')
       expect(labels.length).toBeGreaterThan(0)
-      for (const label of labels) expect(label.props).toMatchObject({ 'data-fit': 'label', numberOfLines: undefined, ellipsizeMode: undefined })
+      for (const label of labels) {
+        expect(label.props).toMatchObject({ 'data-fit': 'label', numberOfLines: undefined, ellipsizeMode: undefined })
+        expect(StyleSheet.flatten(label.props.style as StyleProp<TextStyle>)).toMatchObject({ fontFamily: 'Geist_500Medium', fontSize: 14 })
+      }
     }
     const { control } = renderChip(<Chip onPress={vi.fn()} {...({ style: { width: 10 } } as object)}>Today</Chip>)
     expect(StyleSheet.flatten(control.props.style as StyleProp<ViewStyle>).width).toBeUndefined()

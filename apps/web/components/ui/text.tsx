@@ -19,11 +19,11 @@ function roleStyle({ family, weight, size, lineHeight, letterSpacingEm, uppercas
 }
 
 /** The one text element for app text. It takes a type role, a colour token and a line fit, and no style or class, so no caller can break the line rules. */
-export function Text({ role, fit, tone, align = 'start', lines = 1, children }: Readonly<{ role: TypeRoleName; fit: TextFit; tone?: TextTone; align?: 'start' | 'center' | 'end'; lines?: 1 | 2; children: ReactNode }>) {
+export function Text({ role, fit, tone, align = 'start', lines = 1, weight, children }: Readonly<{ weight?: TypeRole['weight']; role: TypeRoleName; fit: TextFit; tone?: TextTone; align?: 'start' | 'center' | 'end'; lines?: 1 | 2; children: ReactNode }>) {
   const declared: TypeRole = typeRoles[role]
   return (
     <span data-fit={fit} className={fit === 'user' ? FIT_CLASS.user[lines] : FIT_CLASS[fit]}
-      style={{ ...roleStyle(declared), color: TONE[tone ?? declared.colorToken], textAlign: align }}>
+      style={{ ...roleStyle(weight ? { ...declared, weight } : declared), color: TONE[tone ?? declared.colorToken], textAlign: align }}>
       {children}
     </span>
   )

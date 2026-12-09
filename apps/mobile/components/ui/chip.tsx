@@ -79,7 +79,7 @@ export function Chip({
           {leading}
         </View>
       ) : null}
-      <Text role="secondary" fit={wrap ? 'prose' : 'label'} align={wrap ? 'center' : 'start'} tone={tone} accessibilityLabel={readOnly ? accessibilityLabel : undefined}>{children}</Text>
+      <Text role="secondary" weight={500} fit={wrap ? 'prose' : 'label'} align={wrap ? 'center' : 'start'} tone={tone} accessibilityLabel={readOnly ? accessibilityLabel : undefined}>{children}</Text>
       {whole ? (
         <View
           style={styles.wholeSizer}
@@ -88,7 +88,7 @@ export function Chip({
           importantForAccessibility="no-hide-descendants"
           onLayout={wholeLayout.onLabelLayout}
         >
-          <Text role="secondary" fit="label" tone={tone}>{children}</Text>
+          <Text role="secondary" weight={500} fit="label" tone={tone}>{children}</Text>
         </View>
       ) : null}
     </>
