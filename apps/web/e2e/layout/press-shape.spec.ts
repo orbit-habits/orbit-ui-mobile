@@ -17,6 +17,7 @@ import { LAYOUT_ORIGIN } from '../support/env'
 import { expectFullTouchTarget, expectHoverOnHitArea } from './press-shape-helpers'
 import { expectDayCircleHover } from './calendar-day-circle-helpers'
 import { expectInteractionFill } from './label-interaction-fill'
+import { onLiveNode } from './on-live-node'
 
 const habit = habitScheduleItemSchema.parse(makeHabitScheduleItem({
   title: 'Beber água',
@@ -129,7 +130,7 @@ for (const width of [412, 1280] as const) {
       const row = page.locator('[data-habit-title="Beber água"]')
       await expect(row).toBeVisible()
       const body = row.locator('[data-habit-row-body]')
-      const restingFill = await row.evaluate((element) => getComputedStyle(element).backgroundColor)
+      const restingFill = await onLiveNode(row, () => row.evaluate((element) => getComputedStyle(element).backgroundColor))
       await expectHoverOnHitArea(row, 20, '--bg-hover')
       expect(await body.evaluate((element) => element.matches(':hover'))).toBe(true)
       await expect(body).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
