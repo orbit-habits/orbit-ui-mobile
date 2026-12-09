@@ -327,7 +327,7 @@ test("every pull request distributes Chromium without increasing browser concurr
   const web = workflow.jobs["web-tests"]
   assert.equal(web.strategy["fail-fast"], false)
   assert.equal(web.strategy.matrix, "${{ fromJSON(needs.web-select.outputs.matrix || needs.plan.outputs.web-matrix) }}")
-  assert.deepEqual(fullMatrix().include.filter(({ project }) => project === "chromium"), Array.from({ length: chromiumShardCount }, (_, index) => ({ project: "chromium", shard: index + 1, total: chromiumShardCount })))
+  assert.deepEqual(fullMatrix().include.filter(({ project }) => project === "chromium"), Array.from({ length: 16 }, (_, index) => ({ project: "chromium", shard: index + 1, total: 16 })))
   assert.deepEqual(jsdomShards, [1, 2, 3].map((shard) => ({ project: "jsdom", shard, total: 3 })))
   const run = stepNamed(web.steps, "Run web shard with coverage").run
   assert.match(run, /matrix\.project == 'changed' && '--changed HEAD\^1' \|\| format\('--project=\{0\}', matrix\.project\)/)
@@ -858,9 +858,11 @@ test("a pull request selects its web shards from the test files that its changes
   const { durationMsByFile } = JSON.parse(readFileSync(join(root, "apps/web/vitest/shard-timings.json"), "utf8"))
   assert.equal(fullMatrix().include.length, 19)
   const lines = (project, files) => files.map((file) => `[${project}] ${file}`).join("\n")
-  const component = `${lines("jsdom", ["__tests__/components/chat/choice-block.test.tsx", "__tests__/components/ui/markdown.test.tsx"])}\n${lines("chromium", ["__tests__/components/chat/choice-block-geometry.test.tsx", "__tests__/components/chat/prompt-library-geometry.test.tsx"])}`
-  assert.ok(changedShards(component, durationMsByFile).count <= 3, "one component starts at most 3 shards")
-  assert.equal(changedShards("warning only\n", durationMsByFile).count, 1, "no reached file still runs one shard")
+  // The whole output of "vitest list --filesOnly --changed" for a change of apps/web/components/chat/prompt-library.tsx. A shared primitive such as components/ui/pill-button.tsx reaches 498 files and needs 16 shards, so criterion 1 holds only for a narrow reach.
+  const reach = (project, names) => lines(project, names.split(" ").map((name) => `__tests__/${name}`))
+  const component = `${reach("jsdom", "startup-barrel-imports.test.ts app/chat-page-desktop-handoff.test.tsx app/destination-loading.test.ts app/onboarding-once.test.tsx app/today-create-during-load.test.tsx hooks/use-chat-composer.test.tsx pages/about-public.test.tsx pages/about-session-writes.test.tsx pages/about-session.test.tsx pages/smoke-adapters.test.tsx components/chat/chat-empty-state.test.tsx components/chat/conversation-account-scope.test.tsx components/chat/conversation-card-operations.test.tsx components/chat/conversation-header.test.tsx components/chat/conversation-history.test.tsx components/chat/prompt-library-load.test.tsx components/chat/prompt-library.test.tsx components/shell/astra-shell-navigation.test.tsx")}\n${reach("chromium", "app/import-prompts-dismissal.test.tsx components/chat/chat-empty-state-geometry.test.tsx components/chat/conversation-follow-ups-geometry.test.tsx components/chat/conversation-pending-geometry.test.tsx components/chat/message-block-layout.test.tsx components/chat/prompt-library-geometry.test.tsx components/shell/full-screen-header-safe-area-geometry.test.tsx")}`
+  assert.ok(changedShards(component, durationMsByFile).count <= 3, "a component with a narrow reach starts at most 3 shards")
+  assert.equal(changedShards("warning only\n", durationMsByFile).count, 1, "no reached test file still runs one shard")
   assert.equal(changedShards(Object.entries(durationMsByFile).map(([project, files]) => lines(project, Object.keys(files))).join("\n"), durationMsByFile).count, 16)
   assert.equal(changedShards(lines("jsdom", ["new.test.ts"]), { jsdom: { "a.ts": 1000, "b.ts": 5000, "c.ts": 9000 } }, 5).milliseconds, 5000, "a file without a duration counts as the project median")
   assert.deepEqual(changedMatrix(2).include.map(({ project, shard, total }) => [project, shard, total]), [["changed", 1, 2], ["changed", 2, 2]])
