@@ -11,6 +11,7 @@ import { buildRetrospectiveRequestUrl } from '@orbit/shared/utils/retrospective'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { setLayoutProfileSession, setLayoutFixtureSession } from './profile-session'
+import { onLiveNode } from './on-live-node'
 
 const goals = paginatedGoalResponseSchema.parse({
   items: [createMockGoal()], page: 1, pageSize: 100, totalCount: 1, totalPages: 1,
@@ -65,8 +66,10 @@ for (const width of [320, 344, 360, 411, 412]) {
         const siblingSizes = await Promise.all([
           messages.progressScreen.window.completionRate,
           messages.progressScreen.window.activeDays,
-        ].map((label) => page.getByText(label, { exact: true }).locator('..').locator('span').first()
-          .evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize))))
+        ].map((label) => {
+          const sibling = page.getByText(label, { exact: true }).locator('..').locator('span').first()
+          return onLiveNode(sibling, () => sibling.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize)))
+        }))
 
         const geometry = await value.evaluate((element) => {
           const valueBounds = element.getBoundingClientRect()
