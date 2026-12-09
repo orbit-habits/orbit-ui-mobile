@@ -1,18 +1,22 @@
-import { INTERACTION_FILL_CLEARANCE, SPACING, motionSprings, resolveMotionPreset } from '@orbit/shared/theme'
+import { INTERACTION_FILL_CLEARANCE, SPACING, motionSprings, resolveMotionPreset, typeRoles } from '@orbit/shared/theme'
 import { PersonalText } from '@/components/ui/personal-text'
 import { useEffect, useState } from 'react'
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 import { useFlag } from '@/hooks/use-flag'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import type { CheckRowProps } from '@orbit/shared/contracts/forms'
-import { Pressable as NativePressable, StyleSheet, Text, View, useWindowDimensions, type PressableProps, type ViewStyle } from 'react-native'
+import { Pressable as NativePressable, StyleSheet, View, useWindowDimensions, type PressableProps, type ViewStyle } from 'react-native'
 import { InsetFocusPressable as Pressable } from './inset-focus-pressable'
 import { Checkbox } from './checkbox'
 import { PressScale } from '@/components/motion/press-scale'
 import { Check, CheckCircle, Circle } from './icons'
 import { SkeletonFace } from './skeleton'
+import { Text, type TextTone } from './text'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { createTokensV2, radius } from '@/lib/theme'
+
+const BODY_LINE = typeRoles.body.size * typeRoles.body.lineHeight
+const ROW_LINE = typeRoles.row.size * typeRoles.row.lineHeight
 
 export function CheckRow({
   leading,
@@ -37,7 +41,7 @@ export function CheckRow({
   const tokens = createTokensV2(currentScheme, currentTheme)
   const { fontScale } = useWindowDimensions()
   const [pressed, setPressed] = useState(false)
-  const colors = checkRowTextColors(tokens, proposed, checked, pressed, Boolean(error), selection)
+  const colors = checkRowTextColors(proposed, checked, pressed, Boolean(error), selection)
 
   if (textMode === 'personal' && onOpenLabel) return <PersonalCheckRow leading={leading} selection={selection} placement={placement} label={label} variant={variant} onOpenLabel={onOpenLabel} labelExpanded={labelExpanded} checked={checked} onChange={onChange} description={description} error={error} value={value} disabled={disabled} loading={loading} tokens={tokens} />
   if (placement === 'column') return <ColumnCheckRow label={label} checked={checked} onChange={onChange} description={description} error={error} value={value} disabled={disabled} loading={loading} tokens={tokens} />
@@ -62,27 +66,15 @@ export function CheckRow({
         disabled ? styles.disabled : null,
       ]}
     >
-      <View data-slot="check-row-control" style={{ justifyContent: 'center', minHeight: wrapLabel ? 22.4 * fontScale : undefined }}>
+      <View data-slot="check-row-control" style={{ justifyContent: 'center', minHeight: wrapLabel ? BODY_LINE * fontScale : undefined }}>
         <PressScale pressed={pressed} disabled={disabled || loading}><Checkbox checked={checked} onChange={onChange} error={Boolean(error)} loading={loading} as="span" /></PressScale>
       </View>
       <PressScale pressed={pressed} disabled={disabled || loading} style={styles.copy}>
-        <CheckRowLabel personal={textMode === 'personal'}
-          style={[
-            styles.label,
-            { color: colors.label },
-            wrapLabel ? { lineHeight: 22.4 } : null,
-          ]}
-        >
-          {label}
-        </CheckRowLabel>
-        {error || description ? (
-          <Text data-slot="check-row-description" style={[styles.description, { color: colors.description }]}>
-            {error ?? description}
-          </Text>
-        ) : null}
+        <CheckRowLabel personal={textMode === 'personal'} tone={colors.label} tokens={tokens} wrap={wrapLabel}>{label}</CheckRowLabel>
+        {error || description ? <Text slot="check-row-description" role="secondary" tone={colors.description} fit="prose">{error ?? description}</Text> : null}
       </PressScale>
       {value !== undefined ? (
-        <PressScale pressed={pressed} disabled={disabled || loading}><Text style={[styles.value, { color: tokens.fg2 }]}>{value}</Text></PressScale>
+        <PressScale pressed={pressed} disabled={disabled || loading}><Text role="meta" tone="fg2" fit="label">{value}</Text></PressScale>
       ) : null}
     </Pressable>
   )
@@ -91,7 +83,6 @@ export function CheckRow({
 const styles = StyleSheet.create({
   columnRow: { width: '100%', minHeight: 52, position: 'relative', flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: SPACING.s12 },
   columnFill: { position: 'absolute', top: 0, bottom: 0, left: -SPACING.s8, right: -SPACING.s8, borderRadius: 12 },
-  columnLabel: { fontFamily: 'Geist_400Regular', fontSize: 17, lineHeight: 23.8 },
   labelFill: { position: 'absolute', top: 0, bottom: 0, left: -SPACING.s8, right: 0, borderRadius: 12, overflow: 'hidden' },
   calendarDayControlFill: { borderRadius: 24, top: -SPACING.s8, bottom: -SPACING.s8, left: -SPACING.s8, right: -SPACING.s8 },
   calendarDayControl: { width: 24, height: 24 },
@@ -106,9 +97,6 @@ const styles = StyleSheet.create({
   copy: { minWidth: 0, flex: 1, gap: 4 },
   label: { fontFamily: 'Geist_500Medium', fontSize: 16 },
   calendarDayLabel: { fontFamily: 'Geist_400Regular', lineHeight: 22.4 },
-  calendarDayValue: { fontSize: 12, lineHeight: 16.8 },
-  description: { fontFamily: 'Geist_400Regular', fontSize: 14 },
-  value: { fontFamily: 'GeistMono_400Regular', fontSize: 14, fontVariant: ['tabular-nums'] },
   disabled: { opacity: 0.6 },
   columnIndicator: { width: 16, height: 16, borderRadius: radius.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   calendarDayCircle: { width: 24, height: 24, borderRadius: radius.full, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
@@ -122,12 +110,12 @@ function ColumnCheckRow({ label, checked, onChange, description, error, value, d
   const { fontScale } = useWindowDimensions()
   return <PersonalControl tokens={tokens} fillStyle={styles.columnFill} hitSlop={{ left: 16, right: 16 }} {...waitingControlProps(disabled, loading, checked, () => onChange(!checked))} accessibilityRole="checkbox" accessibilityLabel={label} accessibilityHint={error ?? description} style={[styles.columnRow, { minHeight: error || description ? 68 : 52 }, disabled ? styles.disabled : null]}>
     {({ pressed }) => <>
-      <PressScale pressed={pressed} disabled={Boolean(disabled || loading)} style={[styles.copy, { minHeight: Math.max(28, 23.8 * fontScale), justifyContent: 'center' }]}>
-        <Text style={[styles.columnLabel, { color: tokens.fg1 }]}>{label}</Text>
-        {error || description ? <Text style={[styles.description, { color: error ? tokens.statusBadText : tokens.fg2 }]}>{error ?? description}</Text> : null}
+      <PressScale pressed={pressed} disabled={Boolean(disabled || loading)} style={[styles.copy, { minHeight: Math.max(28, ROW_LINE * fontScale), justifyContent: 'center' }]}>
+        <Text role="row" tone="fg1" fit="label">{label}</Text>
+        {error || description ? <Text role="secondary" tone={error ? 'statusBadText' : 'fg2'} fit="prose">{error ?? description}</Text> : null}
       </PressScale>
-      {value !== undefined ? <PressScale pressed={pressed} disabled={Boolean(disabled || loading)}><Text style={[styles.value, { color: tokens.fg2 }]}>{value}</Text></PressScale> : null}
-      <View data-slot="check-row-tick" importantForAccessibility="no-hide-descendants" style={{ width: 16, minHeight: Math.max(28, 23.8 * fontScale), alignItems: 'center', justifyContent: 'center' }}>
+      {value !== undefined ? <PressScale pressed={pressed} disabled={Boolean(disabled || loading)}><Text role="meta" tone="fg2" fit="label">{value}</Text></PressScale> : null}
+      <View data-slot="check-row-tick" importantForAccessibility="no-hide-descendants" style={{ width: 16, minHeight: Math.max(28, ROW_LINE * fontScale), alignItems: 'center', justifyContent: 'center' }}>
         <PressScale pressed={pressed} disabled={Boolean(disabled || loading)}><View data-slot="check-row-indicator" style={styles.columnIndicator}>
           {loading ? <SkeletonFace /> : null}
           {checked ? <Check size={16} color={tokens.fg1} strokeWidth={1.5} /> : null}
@@ -188,8 +176,8 @@ function PersonalCheckRowContent({ label, selection, checked, placement, variant
       <View pointerEvents={expanded ? "box-none" : "none"} importantForAccessibility={expanded ? "auto" : "no-hide-descendants"} style={{ gap: 4 }}>
         <PersonalText expanded={expanded} style={[styles.label, calendarDay ? styles.calendarDayLabel : null, { color: labelColor }, selection ? { lineHeight: 22.4 } : null]}>{label}</PersonalText>
         {error || description || value !== undefined ? <View pointerEvents="none" style={{ gap: 4 }}>
-          {error || description ? <Text data-slot="check-row-description" style={[styles.description, { color: error ? tokens.statusBadText : tokens.fg2 }]}>{error ?? description}</Text> : null}
-          {value !== undefined ? <Text style={[styles.value, calendarDay ? styles.calendarDayValue : null, { color: tokens.fg2 }]}>{value}</Text> : null}
+          {error || description ? <Text slot="check-row-description" role="secondary" tone={error ? 'statusBadText' : 'fg2'} fit="prose">{error ?? description}</Text> : null}
+          {value !== undefined ? <Text role="meta" tone="fg2" fit="label">{value}</Text> : null}
         </View> : null}
       </View>
   )
@@ -234,17 +222,17 @@ function PersonalControl({ tokens, fillStyle, containContent = false, children, 
   </NativePressable>
 }
 
-function checkRowTextColors(tokens: ReturnType<typeof createTokensV2>, proposed: boolean, checked: boolean, pressed: boolean, error: boolean, selection: boolean) {
-  const description = error ? tokens.statusBadText : proposed && !pressed ? tokens.fg3 : tokens.fg2
-  if (selection) return { label: checked ? tokens.fg1 : tokens.fg2, description }
+function checkRowTextColors(proposed: boolean, checked: boolean, pressed: boolean, error: boolean, selection: boolean): { label: TextTone; description: TextTone } {
+  const description = error ? 'statusBadText' : proposed && !pressed ? 'fg3' : 'fg2'
+  if (selection) return { label: checked ? 'fg1' : 'fg2', description }
   return {
-    label: proposed ? (pressed ? tokens.fg2 : tokens.fg3) : checked ? (pressed ? tokens.fg2 : tokens.fg3) : tokens.fg1,
+    label: proposed ? (pressed ? 'fg2' : 'fg3') : checked ? (pressed ? 'fg2' : 'fg3') : 'fg1',
     description,
   }
 }
 
-function CheckRowLabel({ personal, ...props }: Readonly<React.ComponentProps<typeof Text> & { personal: boolean; children: string }>) {
-  return personal ? <PersonalText {...props} /> : <Text {...props} />
+function CheckRowLabel({ personal, tone, tokens, wrap, children }: Readonly<{ personal: boolean; tone: TextTone; tokens: ReturnType<typeof createTokensV2>; wrap: boolean; children: string }>) {
+  return personal ? <PersonalText style={[styles.label, { color: tokens[tone] }, wrap ? { lineHeight: 22.4 } : null]}>{children}</PersonalText> : <Text role="body" tone={tone} fit={wrap ? 'prose' : 'label'}>{children}</Text>
 }
 
 function personalLabelPresentation(selection: boolean | undefined, placement: CheckRowProps['placement'], labelExpanded: boolean | undefined, checked: boolean, tokens: ReturnType<typeof createTokensV2>) {
