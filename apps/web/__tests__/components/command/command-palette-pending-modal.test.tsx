@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
-import { waitForLazyContent } from '@/__tests__/support/lazy-content'
+import { settlesInOneTask, waitForLazyContent } from '@/__tests__/support/lazy-content'
 
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
@@ -85,13 +85,14 @@ async function openSheetOverPendingPalette() {
   expect(useAppToastStore.getState().currentToast?.toast.message).toBe('Still here')
   return {
     user, sheet, useShellStore, useUIStore, useAppToastStore,
-    release: () => act(async () => { releaseMenu(); await menuReady }),
+    release: () => { releaseMenu(); return waitForLazyContent(menuReady) },
   }
 }
 
 it('keeps focus in the newer Sheet and holds its notice when the pending menu import resolves', async () => {
   const { sheet, release, useShellStore, useUIStore, useAppToastStore } = await openSheetOverPendingPalette()
   await release()
+  expect(await settlesInOneTask(import('@/components/command/command-palette-dialog'))).toBe(true)
   await waitFor(() => expect(within(sheet).getByRole('textbox')).toHaveFocus())
   expect(document.querySelector('[data-kind]')).toBeNull()
   expect(useAppToastStore.getState().currentToast?.toast.message).toBe('Still here')
@@ -108,6 +109,7 @@ it('dismisses the newer Sheet with Escape while the superseded palette stays clo
   expect(useUIStore.getState().openOverlayIds).toEqual([])
   await waitFor(() => expect(document.querySelector('[data-shell-notice-content] [data-kind]')).toHaveTextContent('Still here'))
   await release()
+  expect(await settlesInOneTask(import('@/components/command/command-palette-dialog'))).toBe(true)
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Open sheet' })).toHaveFocus()
   await user.click(screen.getByRole('button', { name: 'Search' }))
