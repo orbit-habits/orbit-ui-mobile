@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import { readAccountTable } from "./lib/accounts.mjs"
 import { readDriveConfig, workerEnvironment } from "./lib/config.mjs"
 import { ownerStepProblems, readOwnerSteps } from "./lib/owner-steps.mjs"
-import { detailOf, errorClassOf, healthRecord, rateLimitResetOf, readHealth, writeHealth } from "./lib/driver-health.mjs"
+import { detailOf, errorClassOf, graphqlBudgetOf, healthRecord, rateLimitResetOf, readHealth, tickWaitMs, writeHealth } from "./lib/driver-health.mjs"
 import { changesDriver, collectCrash, crashesOfSwitch, endRun, endedWithSwitch, lastLine, markSwitch, readPin, rolledBackFrom, startedAfterSwitch, startRun, writePin } from "./lib/driver-pin.mjs"
 import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, LOCK_JUDGE_ATTEMPTS, LOCK_JUDGE_TIMEOUT_MS, LOCK_REVIEW_KIND, evaluateGateVerdict, formatOwnerQuestion, gateBlockingFindings, gateReviewArguments, gateReviewComment, gateReviewInput, judgeArguments, judgeDecisionLine, judgeDecisionNote, judgeInput, lockBlockingFindings, lockJudgeArguments, lockJudgeInput, lockOwnerVerdict, lockReviewComment, parseGateReview, parseJudgeVerdict, parseLockVerdict, parseOwnerQuestion } from "./lib/driver-review.mjs"
 import { escapeRegex } from "./lib/escape-regex.mjs"
@@ -129,7 +129,7 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
 
 exit codes: 0 done, 1 failed runner check, 2 usage error or refused runner, 3 missing tool, configuration or credential`
 
-/** The wait after a tick. A worker exit skips it. */
+/** The shortest wait after a tick. A worker exit skips it. A tick that spends the shared GraphQL points faster than they refill waits longer (`tickGap`). */
 const TICK_MS = 60 * 1000
 /** After this many failed ticks in a row, the driver waits `BACKOFF_MS` between ticks until one passes. */
 const FAILED_TICKS_BEFORE_BACKOFF = 3
@@ -618,7 +618,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -4349,6 +4349,34 @@ const rateLimitReset = async (env, mem) => {
 }
 
 /**
+ * The wait after a tick, from `gh api rate_limit` (a read that costs no points). `before` is the read at the start of the tick. The `used` counter
+ * that moved between the two reads is the cost of the tick, and the next tick spreads the points above the reserve over the time to the reset.
+ * A tick that spent nothing (a held tick) or a limit that reset in between leaves the last cost. An unreadable limit gives `TICK_MS`.
+ */
+export const tickGap = async (env, mem, before) => {
+  const after = await graphqlBudgetOf(env.gh, (error) => log(env, "tick", "rate-limit-unread", error.message))
+  if (after === null) return TICK_MS
+  if (before !== null && before.reset === after.reset && after.used > before.used) mem.lastTickCost = after.used - before.used
+  const wait = tickWaitMs({ tickMs: TICK_MS, remaining: after.remaining, reset: after.reset, now: env.now(), lastTickCost: mem.lastTickCost })
+  if (wait > TICK_MS) log(env, "tick", "pace", `GraphQL points left ${after.remaining}, tick cost ${mem.lastTickCost}, next tick in ${Math.round(wait / 1000)}s`)
+  return wait
+}
+
+/**
+ * The pause between two ticks. A pause of `TICK_MS` ends at a worker exit, so a free slot starts at once. A longer pause, which protects the
+ * shared GraphQL points, ignores that wake: its next tick is the cost that the pause pays for. A stop signal ends either pause.
+ */
+export const pauseBetweenTicks = async (env, mem, before, stopped = () => false) => {
+  const wait = await tickGap(env, mem, before)
+  if (wait <= TICK_MS) {
+    if (!stopped() && !mem.woken) await env.sleep(TICK_MS, mem)
+    return
+  }
+  const until = env.now() + wait
+  while (!stopped() && env.now() < until) await env.sleep(until - env.now(), mem)
+}
+
+/**
  * Closes the reads of one tick. A rate limit holds the next tick until the reset. A third failed tick in a row holds each next tick
  * for 10 minutes, until one tick passes. A held tick reads nothing from GitHub.
  */
@@ -4971,7 +4999,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
   mkdirSync(join(stateDir, "logs"), { recursive: true })
   const home = homedir()
   return {
-    config, dryRun, stateDir, home, github: githubApi, worker: workerApi, now: () => Date.now(), clock: () => performance.now(), lines: [],
+    config, dryRun, stateDir, home, github: { ...githubApi, readTickets: githubApi.ticketReader() }, worker: workerApi, now: () => Date.now(), clock: () => performance.now(), lines: [],
     accountTable: () => readAccountTable({ home }),
     geminiVersion: memoFor(HOUR_MS, () => { const result = spawnSync("agy", ["--version"], { encoding: "utf8", timeout: 30 * 1000 }); const text = (result.stdout ?? "").trim(); return result.status === 0 && text !== "" ? text : null }),
     driverWorktree: dirname(dirname(fileURLToPath(import.meta.url))), selfUpdate: false,
@@ -5185,13 +5213,14 @@ const runDriver = async (env, mem, mode, err) => {
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { stopping = true; mem.wake() })
   do {
     mem.woken = false
+    const before = mode === "loop" ? await graphqlBudgetOf(env.gh) : null
     let result = null
     try { result = await tick(env, mem) } catch (error) { log(env, "tick", "error", error.message) }
     if (mode === "dry-run") return 0
     if (mode === "once") { await Promise.all([...mem.running.values(), ...mem.red.values(), ...COORDINATOR_RUNS.map(({ slot }) => mem[slot])]); await reapExits(env, mem).catch((error) => log(env, "tick", "error", error.message)); return 0 }
     if (result?.switched) return 0
     // A worker that exited during the tick frees its slot, so the next tick starts at once.
-    if (!stopping && !mem.woken) await env.sleep(TICK_MS, mem)
+    if (!stopping) await pauseBetweenTicks(env, mem, before, () => stopping)
   } while (!stopping)
   return 0
 }

@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { OWNER_ITEM, accountFrom, accountOfHome, allowOverLimit, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
+import { OWNER_ITEM, pauseBetweenTicks, accountFrom, accountOfHome, allowOverLimit, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { FINDING_HEAD, bodyFindings, readRepositoryState, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
@@ -2556,6 +2556,55 @@ const holdCases = async () => {
   recovering.env.now = () => NOW + 10 * MINUTE
   const recovered = await recovering.run()
   same("drive: a tick that passes ends the hold and the count of failed ticks", [recovered.retried, recovering.mem.failedTicks, recovering.mem.holdUntil], [false, 0, 0])
+}
+
+/** The wait after a tick: the points left of the shared GraphQL limit set it, and a tool that spends the same points makes it longer. */
+const tickGapCases = async () => {
+  const limitOf = (remaining, used, toReset = 1800) => rateLimitBody({ remaining: 4000 }, { remaining, used, reset: Math.floor(NOW / 1000) + toReset })
+  const loop = (routes, { cost = 0 } = {}) => {
+    const scene = scenario({ routes })
+    const slept = []
+    let clock = NOW
+    scene.env.now = () => clock
+    scene.env.sleep = async (ms, mem) => { slept.push(ms); clock += ms }
+    scene.mem.lastTickCost = cost
+    return { scene, slept, clock: () => clock }
+  }
+  const low = loop([["api rate_limit", limitOf(600, 4400)]], { cost: 125 })
+  await pauseBetweenTicks(low.scene.env, low.scene.mem, null)
+  same("drive: 600 points left, a reset in 1800 s and a tick of 125 points wait for the reset and sleep once", [low.slept, low.clock() - NOW], [[1801 * 1000], 1801 * 1000])
+  same("drive: a throttled wait is logged with the points left and the cost", low.scene.messages.some((line) => line.includes("tick pace") && line.includes("GraphQL points left 600, tick cost 125")), true)
+  const free = loop([["api rate_limit", limitOf(4000, 1000, 600)]], { cost: 125 })
+  await pauseBetweenTicks(free.scene.env, free.scene.mem, null)
+  same("drive: 4,000 points left wait 60 s", free.slept, [60 * 1000])
+  const unknown = loop([["api rate_limit", () => { throw new Error("gh api failed: HTTP 502") }]], { cost: 125 })
+  await pauseBetweenTicks(unknown.scene.env, unknown.scene.mem, null)
+  same("drive: an unreadable limit waits 60 s and the loop goes on", unknown.slept, [60 * 1000])
+
+  const reset = Math.floor(NOW / 1000) + 1800
+  const measured = loop([["api rate_limit", rateLimitBody({ remaining: 4000 }, { remaining: 1000, used: 4000, reset })]])
+  await pauseBetweenTicks(measured.scene.env, measured.scene.mem, { remaining: 1125, reset: reset * 1000, used: 3875 })
+  same("drive: the used points that moved during the tick are its cost, and the wait spreads 500 points over it", [measured.scene.mem.lastTickCost, measured.slept], [125, [450 * 1000]])
+  const quiet = loop([["api rate_limit", rateLimitBody({ remaining: 4000 }, { remaining: 1000, used: 4000, reset })]], { cost: 125 })
+  await pauseBetweenTicks(quiet.scene.env, quiet.scene.mem, { remaining: 1000, reset: reset * 1000, used: 4000 })
+  same("drive: a tick that spent no point (a held tick) keeps the last cost", quiet.scene.mem.lastTickCost, 125)
+  const rolled = loop([["api rate_limit", rateLimitBody({ remaining: 4000 }, { remaining: 4900, used: 100, reset })]], { cost: 125 })
+  await pauseBetweenTicks(rolled.scene.env, rolled.scene.mem, { remaining: 100, reset: (reset - 3600) * 1000, used: 4900 })
+  same("drive: a limit that reset during the tick keeps the last cost", rolled.scene.mem.lastTickCost, 125)
+
+  const woken = loop([["api rate_limit", limitOf(600, 4400)]], { cost: 125 })
+  woken.scene.mem.woken = true
+  await pauseBetweenTicks(woken.scene.env, woken.scene.mem, null)
+  same("drive: a worker exit does not end a throttled wait", woken.slept, [1801 * 1000])
+  const early = loop([["api rate_limit", limitOf(600, 4400)]], { cost: 125 })
+  let stop = false
+  early.scene.env.sleep = async (ms) => { early.slept.push(ms); stop = true }
+  await pauseBetweenTicks(early.scene.env, early.scene.mem, null, () => stop)
+  same("drive: a stop signal ends a throttled wait", early.slept.length, 1)
+  const wokenFree = loop([["api rate_limit", limitOf(4000, 1000, 600)]], { cost: 125 })
+  wokenFree.scene.mem.woken = true
+  await pauseBetweenTicks(wokenFree.scene.env, wokenFree.scene.mem, null)
+  same("drive: a worker exit skips the shortest wait", wokenFree.slept, [])
 }
 
 const robustnessCases = async () => {
@@ -6403,6 +6452,7 @@ export const driverUnit = async () => {
   await robustnessCases()
   await readFailureCases()
   await holdCases()
+  await tickGapCases()
   await healthReadCases()
   await healthBarCases()
   await cliCases()
