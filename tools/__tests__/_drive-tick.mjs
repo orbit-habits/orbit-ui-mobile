@@ -1061,6 +1061,10 @@ const pushCases = async () => {
   capFix.env.branchOverCap = () => ["size-over-cap:450"]
   await capFix.run()
   same("drive: a fix that the driver refused for its size starts the replan run with the pull request as its source and no fix order", [pushesOf(capFix), capFix.launched.map((entry) => entry.order.includes("size-over-cap:450") && entry.order.includes("pull/30/head"))], [[], [true]])
+  const closedFix = scenario({ tickets: [ticket(7)], gitRoutes: [["ls-remote", ""]] })
+  writeFileSync(join(closedFix.env.stateDir, "pushes.json"), queuedFix({}))
+  await closedFix.run()
+  same("drive: a fix push whose pull request is not in the read state posts no ticket comment and no request on it", [pushesOf(closedFix), commentsOf(closedFix.calls, 30)], [["push origin chore/ticket-7-30"], []])
 
   // The first request of a head goes out beside the CI, and a red check still gets its ci-fix order in the same plan.
   const beside = (checks) => scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [], comments: [comment("ticket", "T")], checks })] } })

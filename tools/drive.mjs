@@ -3279,9 +3279,10 @@ const branchDiffOf = async (env, worktree, base, head) => {
  */
 const requestAtPush = async (env, mem, ticket, entry, number, { tickets, states, running, isStopped, confirm }) => {
   if (entry.requested === entry.head || await isStopped()) return entry
-  const state = states.find((candidate) => candidate.repositoryKey === entry.repoKey) ?? { repositoryKey: entry.repoKey, defaultBranch: PROTECTED_BRANCH, pulls: [] }
-  const existing = state.pulls.find((pull) => pull.number === number) ?? null
-  const created = entry.prNumber === null && existing === null
+  const state = states.find((candidate) => candidate.repositoryKey === entry.repoKey)
+  const existing = state?.pulls.find((pull) => pull.number === number) ?? null
+  if (state === undefined || (existing === null && entry.prNumber !== null)) return entry
+  const created = existing === null
   const runs = created ? [] : env.github.runsNaming(await readOnce(env, `runs ${entry.repoKey}`, () => env.github.pullfrogRuns(entry.repoKey)), number)
   if (!created && runs.some((run) => run.status !== "completed")) return entry
   const passes = existing === null ? [] : passesOf(existing)
