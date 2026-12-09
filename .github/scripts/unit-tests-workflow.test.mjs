@@ -7,17 +7,19 @@ import { fileURLToPath } from "node:url"
 import test from "node:test"
 import yaml from "js-yaml"
 import { TimedSequencer } from "../../apps/web/vitest/timed-sequencer.mjs"
+import { fullMatrix } from "./plan-web-shards.mjs"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 const workflow = yaml.load(readFileSync(resolve(root, ".github/workflows/test.yml"), "utf8"))
-const chromiumShardCount = workflow.jobs["web-tests"].strategy.matrix.total[0]
-const jsdomShards = workflow.jobs["web-tests"].strategy.matrix.include
+const webLegs = fullMatrix().include
+const jsdomShards = webLegs.filter(({ project }) => project === "jsdom")
+const chromiumShards = webLegs.filter(({ project }) => project === "chromium")
+const chromiumShardCount = chromiumShards.length
 const mobileShardCount = workflow.jobs["mobile-tests"].strategy.matrix.total[0]
 const workspaceDirectories = ["apps/desktop", "packages/shared", "eslint-rules"]
 const mergedAction = yaml.load(readFileSync(resolve(root, ".github/actions/merged-unit-results/action.yml"), "utf8"))
 const unitSteps = workflow.jobs["unit-tests"].steps
 const stepNamed = (steps, name) => steps.find((step) => step.name === name)
-const webLegs = [...jsdomShards, ...Array.from({ length: chromiumShardCount }, (_, index) => ({ project: "chromium", shard: index + 1, total: chromiumShardCount }))]
 const mobileLegs = Array.from({ length: mobileShardCount }, (_, index) => ({ shard: index + 1, total: mobileShardCount }))
 const webReports = ({ project, shard }, label) => ({
   [`apps/web/.artifacts/unit-tests/blobs/${project}-${shard}.json`]: `${label} report`,
@@ -101,8 +103,8 @@ const selectAndVerify = (directory, artifacts) => {
 
 test("configured Chromium shards split recorded time evenly and leave room for growth and coverage", async () => {
   const web = workflow.jobs["web-tests"]
-  const { shard: indexes, total: [count] } = web.strategy.matrix
-  assert.deepEqual(indexes, Array.from({ length: count }, (_, index) => index + 1))
+  const count = chromiumShardCount
+  const indexes = chromiumShards.map(({ shard }) => shard)
   const step = stepNamed(web.steps, "Run web shard with coverage")
   assert.equal(step["timeout-minutes"], 16)
   const budgetCommand = stepNamed(unitSteps, "Enforce web test file budget").run.match(/^node \.github\/scripts\/check-web-test-budget\.mjs \S+ (\d+)$/)
@@ -323,9 +325,9 @@ test("the Checks limit holds the longest measured lint with half as much again",
 test("every pull request distributes Chromium without increasing browser concurrency on a runner", () => {
   const web = workflow.jobs["web-tests"]
   assert.equal(web.strategy["fail-fast"], false)
-  assert.deepEqual(web.strategy.matrix.project, ["chromium"])
-  assert.deepEqual(web.strategy.matrix.shard, Array.from({ length: chromiumShardCount }, (_, index) => index + 1))
-  assert.deepEqual(web.strategy.matrix.total, [chromiumShardCount])
+  assert.equal(web.strategy.matrix, "${{ fromJSON(needs.plan.outputs.web-matrix) }}")
+  assert.equal(workflow.jobs.plan.outputs["web-matrix"], "${{ steps.plan.outputs.web-matrix }}")
+  assert.deepEqual(chromiumShards, Array.from({ length: 16 }, (_, index) => ({ project: "chromium", shard: index + 1, total: 16 })))
   assert.deepEqual(jsdomShards, [1, 2, 3].map((shard) => ({ project: "jsdom", shard, total: 3 })))
   const run = stepNamed(web.steps, "Run web shard with coverage").run
   assert.match(run, /--project=\$\{\{ matrix.project \}\}/)
