@@ -1815,7 +1815,8 @@ const checkPlan = async (env, repoKey, pull) => {
     if (verdict === "needs-owner") return { park: `${check.name} asks for a deployment barrier, which only the owner writes` }
     const already = pull.comments.some((entry) => entry.kind === "record" && bodyAfterMarker(entry) === `driver rerun ${check.runId}`)
     // A deterministic check gives the same result at the same head, so it never reruns: its failure goes to a fix order.
-    const owesRerun = check.runId !== null && !already && !isDeterministicCheck(check.name)
+    // A cancelled job gave no result, so it reruns whatever its name.
+    const owesRerun = check.runId !== null && !already && (cancelled || !isDeterministicCheck(check.name))
     // GitHub refuses to rerun the failed jobs of a run that still runs, so the rerun waits for the run to end.
     if (owesRerun && runInProgress(pull, check.runId)) {
       running.add(check.name)

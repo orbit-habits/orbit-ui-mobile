@@ -4989,6 +4989,12 @@ const quietLogCases = async () => {
     await deterministic.run()
     same(`drive: ${name} that failed at ${steps[0]} is never rerun and gets one ci-fix order`, [only(deterministic.calls, "rerunFailed").length, deterministic.launched.length, commentsOf(deterministic.calls, 30).filter((text) => text.includes("driver rerun")).length], [0, 1, 0])
   }
+  // A cancelled job gave no result, so the deterministic rule does not apply: it gets one rerun and no ci-fix order.
+  for (const name of ["PR Metadata", "Guards"]) {
+    const cancelled = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check(name, "CANCELLED")] })] }, failedSteps: [] })
+    await cancelled.run()
+    same(`drive: a cancelled ${name} job gets one rerun and no ci-fix order`, [only(cancelled.calls, "rerunFailed"), cancelled.launched.length], [[["rerunFailed", "ui", "9001"]], 0])
+  }
 
   // The merge bar names `needs-owner` and `behind:N`. A pull request that carries `needs:owner` waits with one stable reason, so the log holds no `needs-owner` line for it.
   const approved = pull(30, { labels: [OWNER_LABEL], mergeState: "BEHIND", behindBy: 1 })

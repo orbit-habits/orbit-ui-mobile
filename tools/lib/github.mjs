@@ -1005,7 +1005,7 @@ export const passedChecks = (pull) => newestChecks(pull.checks)
   .filter((check) => check.passed && check.node.__typename === "CheckRun")
   .map((check) => ({ name: check.name, runId: /\/actions\/runs\/(\d+)/.exec(check.node.detailsUrl ?? "")?.[1] ?? null }))
 
-/** True for a check whose result does not change on a rerun at the same head: the driver never reruns it. */
+/** True for a check whose result does not change on a rerun at the same head: the driver reruns it only when it was cancelled. */
 export const isDeterministicCheck = (name) => DETERMINISTIC_CHECKS.has(name)
 
 /**
