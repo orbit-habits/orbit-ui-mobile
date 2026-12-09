@@ -7,7 +7,7 @@ import type { SheetProps } from '@orbit/shared/contracts/overlay'
 import { PADDING, SPACING, SHEET_BODY_INSETS, SHELL_CONTENT_MAX_WIDTH } from '@orbit/shared/theme'
 import { getPrefersReducedMotion, usePrefersReducedMotion } from '@/lib/motion'
 import { TrueSheet, type DidPresentEvent } from '@lodev09/react-native-true-sheet'
-import { AccessibilityInfo, Platform, Pressable as NativePressable, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent, type ScrollView, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native'
+import { AccessibilityInfo, Platform, Pressable as NativePressable, StyleSheet, Text, View, experimental_LayoutConformance as LayoutConformance, useWindowDimensions, type LayoutChangeEvent, type ScrollView, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native'
 import { useOverlayFocus } from './focus-provenance-view'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -317,7 +317,9 @@ function renderSheetHeader({ title, titleMode, accessibleTitle, headerAccessory,
   onToggleTitle: () => void
   onLayout: NonNullable<import('react-native').ViewProps['onLayout']>
 }) {
+  // WHY: TrueSheet gives the header the container height, and the default Yoga errata lets a flexGrow child (the MotionPressable face) fill it. Strict layout sizes the header by content. https://github.com/facebook/react-native/blob/v0.88.1/packages/react-native/ReactCommon/yoga/yoga/algorithm/CalculateLayout.cpp#L2031-L2046
   return title || accessibleTitle || headerAccessory || onClose || onAttemptDismiss ? (
+    <LayoutConformance mode="strict">
     <View style={styles.header} accessibilityLabel={accessibleTitle} onLayout={onLayout}>
       {title ? titleMode === 'typed' ? (
         <View style={styles.titleSlot}>{titleClamped ? <Pressable focusInset accessibilityLabel={title} accessibilityRole="button"
@@ -336,6 +338,7 @@ function renderSheetHeader({ title, titleMode, accessibleTitle, headerAccessory,
       {headerAccessory}
       {closeButton}
     </View>
+    </LayoutConformance>
   ) : undefined
 }
 
