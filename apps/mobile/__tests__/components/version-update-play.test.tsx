@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { VersionUpdateDrawer } from '@/components/version-update-drawer'
 import * as Sentry from '@sentry/react-native'
+import { PADDING } from '@orbit/shared/theme'
 import { captureAndroidUpdateCheck, captureAndroidUpdateSheetShown } from '@/lib/posthog'
 import { Sheet } from '@/components/ui/sheet'
 import { __resetTestHostConfig, __setMeasureInWindowImpl, __setWindowDimensions } from '../../test-mocks/react-native'
@@ -293,12 +294,23 @@ describe('Play update sheet footer report', () => {
     }))
     expect(Sentry.captureMessage).not.toHaveBeenCalled()
   })
-  it('warns once when the buttons end below the window by more than the pixel tolerance', async () => {
-    placeFooter(WINDOW_HEIGHT + NATIVE_BOTTOM_INSET + 2 - FOOTER_LOCAL_BOTTOM, FOOTER_LOCAL_BOTTOM)
+  it('warns once when the buttons end inside the bottom inset by more than the pixel tolerance', async () => {
+    const footerBottom = WINDOW_HEIGHT - NATIVE_BOTTOM_INSET + PADDING.sheetBottom + 2
+    placeFooter(footerBottom - FOOTER_LOCAL_BOTTOM, FOOTER_LOCAL_BOTTOM)
     await mount()
     await layOutFooter(FOOTER_HEIGHT)
     expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith('android_update_sheet_footer_hidden', expect.objectContaining({
       tags: { operation: 'android_update_sheet_footer', reason: 'below_window' },
+    }))
+  })
+  it('warns once when a 3-button navigation bar covers the buttons although they end inside the window', async () => {
+    mocks.insets = { top: 0, bottom: 48, left: 0, right: 0 }
+    placeFooter(912 - FOOTER_LOCAL_BOTTOM, FOOTER_LOCAL_BOTTOM)
+    await mount()
+    await layOutFooter(FOOTER_HEIGHT)
+    expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith('android_update_sheet_footer_hidden', expect.objectContaining({
+      tags: { operation: 'android_update_sheet_footer', reason: 'below_window' },
+      extra: expect.objectContaining({ footer_bottom: 912, window_height: WINDOW_HEIGHT, bottom_inset: 48 }),
     }))
   })
   it('does not warn for a sub-pixel overshoot of the window', async () => {
