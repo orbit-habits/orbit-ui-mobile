@@ -116,12 +116,12 @@ async function inspectTitles(page: Page) {
 
 const DESTINATION_HOLD_MS = 1500
 
-// WHY: the router cache keeps a visited page for staleTimes.dynamic (300 s) and shows no loading boundary for it. https://nextjs.org/docs/app/api-reference/config/next-config-js/staleTimes
-async function holdNavigationFetch(context: BrowserContext) {
+// WHY: the router cache keeps a visited page for staleTimes.dynamic (300 s) and shows no loading boundary for it, and the pointer-over full prefetch in app/(app)/layout.tsx fills it before the click, so the hold covers prefetch requests too. https://nextjs.org/docs/app/api-reference/config/next-config-js/staleTimes
+async function holdDestinationFetch(context: BrowserContext) {
   const matches = (url: URL) => url.origin === LAYOUT_ORIGIN
   const hold = async (route: Route) => {
     const headers = route.request().headers()
-    if (headers.rsc !== '1' || headers['next-router-prefetch'] !== undefined) return route.fallback()
+    if (headers.rsc !== '1') return route.fallback()
     await new Promise((resolve) => setTimeout(resolve, DESTINATION_HOLD_MS))
     return route.fallback().catch(() => {})
   }
@@ -155,7 +155,7 @@ async function inspectDestinations(page: Page, context: BrowserContext) {
         await expectWayfindingFocus(page, page.locator('[data-goal-detail]'))
       }
     }, async () => {
-      const release = await holdNavigationFetch(context)
+      const release = await holdDestinationFetch(context)
       try {
         await page.getByRole('navigation').getByRole('link', { name: label, exact: true }).click()
         await expect(page).toHaveURL((url) => url.pathname === path)
