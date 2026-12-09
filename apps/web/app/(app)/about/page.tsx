@@ -112,7 +112,7 @@ export default function AboutPage() {
             </div>
 
             <div className="min-w-0" data-testid="about-destinations">
-              <RowList style={{ minWidth: 0 }}>
+              <RowList>
                 {ABOUT_DESTINATIONS.map((destination) => (
                   <ListRow
                     key={destination.id}

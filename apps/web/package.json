@@ -8,7 +8,7 @@
     "build:hermetic": "tsx scripts/build-hermetic.mjs",
     "start": "next start",
     "type-check": "next typegen && tsc --noEmit",
-    "lint": "eslint .",
+    "lint": "eslint . && cd ../.. && node tools/lint-changed.mjs",
     "test": "vitest run --project=jsdom --project=chromium",
     "test:cross-app": "vitest run --project=cross-app",
     "test:smoke": "playwright test --project=smoke",

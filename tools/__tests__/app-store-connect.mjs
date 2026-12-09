@@ -154,6 +154,32 @@ export const cases = async () => {
       message === `App Store Connect POST /v1/betaTesters failed (HTTP ${status}): UNEXPECTED_ERROR "An unexpected error occurred."` && uncertain.calls.length === 1 && uncertain.waits.length === 0,
       `${uncertain.calls.length} calls, message ${message}`)
   }
+  // Node's fetch throws a TypeError "fetch failed" with a system error cause when the connection fails before an answer.
+  const offline = () => Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("connect ECONNRESET"), { code: "ECONNRESET" }) })
+  const timeout = () => new DOMException("The operation was aborted due to timeout", "TimeoutError")
+  /** A fake whose first `failures` calls throw `thrown()`, and the wait recorder that stands in for the timer. */
+  const throwing = (failures, success, thrown = offline) => {
+    const waits = []
+    const api = recording(() => { if (api.calls.length <= failures) throw thrown(); return Response.json(success, { status: 200 }) })
+    return { ...api, waits, wait: async (milliseconds) => { waits.push(milliseconds) } }
+  }
+  const reconnected = throwing(2, emptyPage)
+  const reconnectedTesters = await apiClient(() => "token", reconnected.request, reconnected.wait).getAll("/v1/betaGroups/group-1/betaTesters")
+  T("app store connect: a GET whose connection fails twice and then answers 200 passes after two waits", reconnectedTesters.map(({ id }) => id).join() === "tester-1" &&
+    reconnected.calls.length === 3 && reconnected.waits.join() === "1000,4000", `${reconnected.calls.length} calls, waits ${reconnected.waits.join()}`)
+  const unreachable = throwing(Infinity, emptyPage)
+  const unreachableMessage = await rejects(apiClient(() => "token", unreachable.request, unreachable.wait).getAll("/v1/builds"))
+  T("app store connect: a GET whose connection fails on each attempt stops at the attempt limit and names the method, path and cause",
+    unreachableMessage === "App Store Connect GET /v1/builds failed: fetch failed (ECONNRESET)" && unreachable.calls.length === 4 && unreachable.waits.join() === RETRY_WAITS,
+    `${unreachable.calls.length} calls, waits ${unreachable.waits.join()}, message ${unreachableMessage}`)
+  const slow = throwing(1, emptyPage, timeout)
+  const slowTesters = await apiClient(() => "token", slow.request, slow.wait).getAll("/v1/betaGroups/group-1/betaTesters")
+  T("app store connect: a GET that passes the request deadline gets the next attempt", slowTesters.map(({ id }) => id).join() === "tester-1" && slow.waits.join() === "1000")
+  const lostPost = throwing(1, createdTester)
+  const lostPostMessage = await rejects(apiClient(() => "token", lostPost.request, lostPost.wait).post("/v1/betaTesters", createRequest))
+  T("app store connect: a POST whose request throws has one attempt, because the request can have arrived",
+    lostPostMessage === "App Store Connect POST /v1/betaTesters failed: fetch failed (ECONNRESET)" && lostPost.calls.length === 1 && lostPost.waits.length === 0,
+    `${lostPost.calls.length} calls, message ${lostPostMessage}`)
   const limited = scripted([429, 201], createdTester)
   const limitedAnswer = await apiClient(() => "token", limited.request, limited.wait).post("/v1/betaTesters", createRequest)
   T("app store connect: a POST that Apple refused with a 429 is sent again with the same body", isDeepStrictEqual(limitedAnswer, createdTester) && limited.waits.join() === "1000" &&

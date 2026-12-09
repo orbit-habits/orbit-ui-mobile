@@ -322,6 +322,9 @@ const classStepSection = (number, repoKey, problems) => {
  */
 export const END_RULE = "Commit your work and end your run. The driver pushes the commits, opens the pull request and watches CI, and it sends a `ci-fix` order on a red check. A label change starts no `PR Metadata` run: change the label first, then change the body with `gh pr edit --body-file`. Never run `git push` or `gh pr create`. Never wait for, poll or watch a check, and never run a local test suite again after your last commit. Never end with `NEEDS_DECISION` for a pull request body or label."
 
+/** What an order that commits on an open pull request adds. The driver opens a pull request from the worker's text but never rewrites the body of an open one. */
+export const OPEN_BODY_RULE = "When a commit changes what the body of the pull request says, write the new body with `gh pr edit --body-file`. The driver writes no body of an open pull request."
+
 /** What a part order adds to the size rule. `partRest` of `tools/drive.mjs` reads the line, so the driver builds the rest. */
 const PART_REST_RULE = 'If you stop at the size cap, end the pull request text with the line "Part remaining: <what is left of this part>". Write that line only when work of this part is left.'
 
@@ -332,7 +335,7 @@ const deliverySection = ({ ticket, kind, classStep }) => {
   const pullRequest = kind === "body-fix"
     ? "Change only the body of the open pull request. Push no commit and open no other pull request."
     : pushes
-    ? "Commit the fix on the branch of the open pull request. Push nothing and open no pull request: the driver pushes the commits."
+    ? `Commit the fix on the branch of the open pull request. Push nothing and open no pull request: the driver pushes the commits. ${OPEN_BODY_RULE}`
     : `Push nothing and open no pull request: the driver pushes the branch and opens a non-draft pull request. Write the pull request text to \`orbit-pull.md\` in your git directory (\`git rev-parse --absolute-git-dir\`). The first line is the title. An optional line \`Labels: <label>, <label>\` may follow it. The rest is the body. The body holds \`Tracks ${repository}#${ticket.number}\` \`## Assumptions\`, \`## Manual steps\`, \`## Test evidence\` and a \`Remaining:\` line. The line says \`Remaining: none\`, or lists the parts that stay open, separated by semicolons. Start an item with \`owner:\` only for a step that needs the owner's hands, as section 6 of \`.claude/skills/questions/SKILL.md\` lists them. Start an item with \`owner-work:\` for a step that the owner's own Claude session runs, such as an emulator check. Start an item that waits on another ticket with \`blocked by #<n>\`. Start an item that waits on a release or a scheduled run with \`wait: <repo> <workflow>: <what to read>\`. Write a technical step that stays open as a plain item.`
   const parity = `The \`## Parity\` line of a \`parity:exempt\` pull request names one of these terms: ${parityExemptTerms.join(", ")}.`
   const writes = `Write to GitHub only on the pull request of your own branch, with \`gh pr edit\` (only \`--body-file\`, \`--add-label\`, \`--remove-label\`) and \`gh pr comment\` (only \`--body\`, \`--body-file\`). Start the Bash call with that command, from your working tree, with no \`-R\`.${classStep ? CLASS_STEP_WRITE : ""}`
@@ -400,7 +403,7 @@ const assertFixInputs = ({ kind, pull, review, failure }) => {
 export const renderResumeOrder = ({ kind, pull, review = null, failure = null }) => {
   if (kind !== "fix" && kind !== "ci-fix" && kind !== "body-fix" && kind !== "merge-forward") throw new Error(`a ${kind} order does not resume a session`)
   assertFixInputs({ kind, pull, review, failure })
-  const delivery = kind === "body-fix" ? "One delivery rule changes: change only the body of the open pull request, push no commit and open no other pull request. Write the choice and its evidence in the final message." : "One delivery rule changes: commit the fix on the branch of the open pull request, push nothing and open no pull request. Write the choice and its evidence in the commit message."
+  const delivery = kind === "body-fix" ? "One delivery rule changes: change only the body of the open pull request, push no commit and open no other pull request. Write the choice and its evidence in the final message." : `One delivery rule changes: commit the fix on the branch of the open pull request, push nothing and open no pull request. Write the choice and its evidence in the commit message. ${OPEN_BODY_RULE}`
   return `## This order (${kind}, resumed)\n\n${kindSection({ kind, pull, review, failure })}\n\nYour first order and its brief still hold. ${delivery}\n\n**End.** ${END_RULE}\n`
 }
 

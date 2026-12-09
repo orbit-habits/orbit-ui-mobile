@@ -1,9 +1,9 @@
-import { existsSync, readFileSync, statSync } from "node:fs"
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { main, parseArguments } from "../drive.mjs"
 import { readRepositoryState } from "../lib/github.mjs"
-import { pullfrogStart, reviewerSecretStore } from "../lib/reviewer-move.mjs"
+import { pullfrogStart, reviewerSecretStore, reviewerTarget } from "../lib/reviewer-move.mjs"
 import { root, same } from "./_harness.mjs"
 
 const N = "lib/reviewer-move.mjs"
@@ -23,10 +23,27 @@ const fakeGh = (secrets, fail = []) => {
 }
 
 export const cases = async () => {
+  casesTarget()
   await casesStore()
   await casesStart()
   await casesSwap()
   await casesCommand()
+}
+
+const casesTarget = () => {
+  const row = (name, extra = {}) => ({ name, runner: "claude", workers: 3, ...extra })
+  const pace = (stopped, free = 1, limitedUntil = stopped ? 1 : null) => ({ stopped, free, limitedUntil })
+  const rows = [row("main"), row("a"), row("b"), row("gem", { runner: "gemini" })]
+  const all = ["main", "a", "b", "gem"]
+  const target = (paces, extra = {}) => reviewerTarget({ rows, paces, known: all, declared: "main", ...extra })
+  same(`${N}: a Reviewer row that is not stopped keeps the role`, target({ main: pace(false), a: pace(false) }), null)
+  same(`${N}: a weekly pace stop of the Reviewer row (no usage limit) never moves the role`, target({ main: pace(true, 0, null), a: pace(false, 3) }), null)
+  same(`${N}: no declared Reviewer row gives no move`, target({ main: pace(true), a: pace(false) }, { declared: null }), null)
+  same(`${N}: the usage-limited Reviewer row gives the role to the claude row with the most free slots`, target({ main: pace(true), a: pace(false, 1), b: pace(false, 2), gem: pace(false, 9) }), "b")
+  same(`${N}: a tie in free slots goes to the first claude row in table order`, target({ main: pace(true), a: pace(false, 2), b: pace(false, 2) }), "a")
+  same(`${N}: a stopped row, a row with no known login and a row with 0 workers never take the role`, reviewerTarget({ rows: [row("main"), row("a"), row("b"), row("c", { workers: 0 })], paces: { main: pace(true), a: pace(true), b: pace(false), c: pace(false, 5) }, known: ["main", "a", "c"], declared: "main" }), null)
+  same(`${N}: a gemini row never takes the role`, target({ main: pace(true), a: pace(true), b: pace(true), gem: pace(false, 3) }), null)
+  same(`${N}: a moved holder that hits a usage limit while the Reviewer row is at a weekly stop moves to the next open claude row`, target({ main: pace(true, 0, null), a: pace(true, 0, 2), b: pace(false, 1), gem: pace(false, 9) }, { holder: "a" }), "b")
 }
 
 const FOOTER = (parts) => `\n\n<!-- PULLFROG_DIVIDER_DO_NOT_REMOVE_PLZ -->\n<sup><a href="https://pullfrog.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://pullfrog.com/logos/frog-squircle-18px.png"><img src="https://pullfrog.com/logos/frog-green-full-18px.png" width="9px" height="9px" style="vertical-align: middle; " alt="Pullfrog"></picture></a>&nbsp;&nbsp;｜ ${parts.join(" ｜ ")}</sup>`
@@ -100,6 +117,14 @@ const casesStore = async () => {
   store.setHolder("main")
   store.clearHolder()
   same(`${N}: clearing the holder removes its file`, [store.holder(), existsSync(join(dir, "reviewer-holder"))], [null, false])
+  same(`${N}: a store with no move file has no move`, store.move(), null)
+  store.setMove({ from: "main", to: "worker", at: 1000 })
+  same(`${N}: the move of the role is kept next to the holder file`, [store.move(), existsSync(join(dir, "reviewer-move"))], [{ from: "main", to: "worker", at: 1000 }, true])
+  writeFileSync(join(dir, "reviewer-move"), "not json")
+  same(`${N}: a move file that is not valid gives no move`, store.move(), null)
+  store.setMove({ from: "a", to: "b", at: 1 })
+  store.clearHolder()
+  same(`${N}: clearing the holder removes the move file too`, [store.move(), existsSync(join(dir, "reviewer-move"))], [null, false])
 }
 
 const casesSwap = async () => {

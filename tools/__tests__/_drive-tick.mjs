@@ -4,10 +4,11 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { OWNER_ITEM, accountFrom, accountOfHome, allowOverLimit, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
+import { OWNER_ITEM, pauseBetweenTicks, releaseNowText, accountFrom, accountOfHome, allowOverLimit, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { FINDING_HEAD, bodyFindings, readRepositoryState, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
+import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
 import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
 import { directoryHolders, isUsageLimitMessage, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
 import { REPO_ROOT, T, root, same, stageRepo } from "./_harness.mjs"
@@ -72,8 +73,10 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
   const watched = { fingerprint: "a", logBytes: 0 }
   mkdirSync(join(stateDir, "logs"), { recursive: true })
   const config = { tickets: { repository: REPOSITORY }, repos: { ui: "/r/ui", api: "/r/api", landing: "/r/landing" } }
+  const secretSlugs = ["thomasluizon/orbit-ui-mobile", "thomasluizon/orbit-api", "thomasluizon/orbit-landing-page"]
   const env = {
     config, dryRun, now: () => NOW, stateDir, lines: [], home: "/home/x", rows: twoRows(),
+    reviewerSecret: reviewerSecretStore({ dir: stateDir, slugs: secretSlugs, runGh: async (args, input) => { calls.push(["reviewerSecret", args, input]); return { status: 0, stdout: "", stderr: "" } } }),
     // Each read of the clock moves it by 12.3 seconds, so a tick that reads it twice took 12 seconds.
     clock: () => (elapsed += 12300),
     log: (line) => messages.push(line), slugOf: (key) => (key === "tickets" ? REPOSITORY : `thomasluizon/${key}`),
@@ -857,8 +860,8 @@ const reviewerLimitCases = async () => {
   const failedRun = (id, ago) => ({ databaseId: id, displayTitle: "Respond to mention on #7 [x]", status: "completed", conclusion: "failure", createdAt: iso(-ago * MINUTE), updatedAt: iso(-(ago - 2) * MINUTE) })
   const planLine = async ({ requests, runs, logOf, known = [] }) => {
     const scene = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [], comments: [comment("ticket", "T", -90 * MINUTE), ...requests.map((ago) => comment("request", PLAIN, -ago * MINUTE))] })] }, runs, routes: [["--log-failed", (args) => logOf(Number(args[2]))]] })
-    // The memory holds the limit of each run that the reader read before the newest request.
-    for (const [id, reset] of known) scene.mem.limitedRuns.set(id, reset)
+    // The memory holds the limit of each run that the reader read before the newest request, with the row that the limit stopped.
+    for (const [id, reset] of known) scene.mem.limitedRuns.set(id, { reset, row: "main" })
     await scene.run()
     return scene.env.lines.find((line) => line.startsWith("pull ui#30:"))?.replace(/ \(Pullfrog hit a usage limit\)$/, "")
   }
@@ -2663,6 +2666,58 @@ const holdCases = async () => {
   recovering.env.now = () => NOW + 10 * MINUTE
   const recovered = await recovering.run()
   same("drive: a tick that passes ends the hold and the count of failed ticks", [recovered.retried, recovering.mem.failedTicks, recovering.mem.holdUntil], [false, 0, 0])
+}
+
+/** The wait after a tick: the points left of the shared GraphQL limit set it, and a tool that spends the same points makes it longer. */
+const tickGapCases = async () => {
+  const limitOf = (remaining, used, toReset = 1800) => rateLimitBody({ remaining: 4000 }, { remaining, used, reset: Math.floor(NOW / 1000) + toReset })
+  // `wakeAfter` ends the first sleep early, as a worker exit ends the real sleep (`mem.wake()`).
+  const loop = (routes, { cost = 0, wakeAfter = null } = {}) => {
+    const scene = scenario({ routes })
+    const slept = []
+    let clock = NOW
+    scene.env.now = () => clock
+    scene.env.sleep = async (ms, mem) => {
+      slept.push(ms)
+      const step = slept.length === 1 && wakeAfter !== null ? Math.min(wakeAfter, ms) : ms
+      clock += step
+      if (step < ms) mem.woken = true
+    }
+    scene.mem.lastTickCost = cost
+    return { scene, slept, clock: () => clock }
+  }
+  const low = loop([["api rate_limit", limitOf(600, 4400)]], { cost: 125 })
+  await pauseBetweenTicks(low.scene.env, low.scene.mem, null)
+  same("drive: 600 points left, a reset in 1800 s and a tick of 125 points wait for the reset and sleep once", [low.slept, low.clock() - NOW], [[1801 * 1000], 1801 * 1000])
+  same("drive: a throttled wait is logged with the points left and the cost", low.scene.messages.some((line) => line.includes("tick pace") && line.includes("GraphQL points left 600, tick cost 125")), true)
+  const free = loop([["api rate_limit", limitOf(4000, 1000, 600)]], { cost: 125 })
+  await pauseBetweenTicks(free.scene.env, free.scene.mem, null)
+  same("drive: 4,000 points left wait 60 s", free.slept, [60 * 1000])
+  const unknown = loop([["api rate_limit", () => { throw new Error("gh api failed: HTTP 502") }]], { cost: 125 })
+  await pauseBetweenTicks(unknown.scene.env, unknown.scene.mem, null)
+  same("drive: an unreadable limit waits 60 s and the loop goes on", unknown.slept, [60 * 1000])
+
+  const reset = Math.floor(NOW / 1000) + 1800
+  const measured = loop([["api rate_limit", rateLimitBody({ remaining: 4000 }, { remaining: 1000, used: 4000, reset })]])
+  await pauseBetweenTicks(measured.scene.env, measured.scene.mem, { remaining: 1125, reset: reset * 1000, used: 3875 })
+  same("drive: the used points that moved during the tick are its cost, and the wait spreads 500 points over it", [measured.scene.mem.lastTickCost, measured.slept], [125, [450 * 1000]])
+  const quiet = loop([["api rate_limit", rateLimitBody({ remaining: 4000 }, { remaining: 1000, used: 4000, reset })]], { cost: 125 })
+  await pauseBetweenTicks(quiet.scene.env, quiet.scene.mem, { remaining: 1000, reset: reset * 1000, used: 4000 })
+  same("drive: a tick that spent no point (a held tick) keeps the last cost", quiet.scene.mem.lastTickCost, 125)
+  const rolled = loop([["api rate_limit", rateLimitBody({ remaining: 4000 }, { remaining: 4900, used: 100, reset })]], { cost: 125 })
+  await pauseBetweenTicks(rolled.scene.env, rolled.scene.mem, { remaining: 100, reset: (reset - 3600) * 1000, used: 4900 })
+  same("drive: a limit that reset during the tick keeps the last cost", rolled.scene.mem.lastTickCost, 125)
+
+  const woken = loop([["api rate_limit", limitOf(600, 4400)]], { cost: 125, wakeAfter: 60 * 1000 })
+  await pauseBetweenTicks(woken.scene.env, woken.scene.mem, null)
+  same("drive: a worker exit during a throttled wait sends it back to sleep until the reset", [woken.slept, woken.clock() - NOW], [[1801 * 1000, 1741 * 1000], 1801 * 1000])
+  const early = loop([["api rate_limit", limitOf(600, 4400)]], { cost: 125, wakeAfter: 60 * 1000 })
+  await pauseBetweenTicks(early.scene.env, early.scene.mem, null, () => early.slept.length > 0)
+  same("drive: a stop signal during a throttled wait ends it", [early.slept, early.clock() - NOW], [[1801 * 1000], 60 * 1000])
+  const wokenFree = loop([["api rate_limit", limitOf(4000, 1000, 600)]], { cost: 125 })
+  wokenFree.scene.mem.woken = true
+  await pauseBetweenTicks(wokenFree.scene.env, wokenFree.scene.mem, null)
+  same("drive: a worker exit skips the shortest wait", wokenFree.slept, [])
 }
 
 const robustnessCases = async () => {
@@ -4858,6 +4913,108 @@ const twoAccountCases = async () => {
   await otherHolder.run()
   same("drive: a move that does not name the current holder holds no request", requested(otherHolder), [30, 31, 32])
 
+  // Live secret swap: a Reviewer row on a usage limit moves the Pullfrog login to the claude row with quota, and swaps back after the stop.
+  const holdText = "the weekly usage stop holds Pullfrog requests"
+  const moveLines = (scene) => scene.messages.filter((line) => line.includes(" reviewer move ("))
+  const swapHoldLines = (scene) => scene.messages.filter((line) => line.includes(" reviewer hold ("))
+  const secretTokens = (scene) => only(scene.calls, "reviewerSecret").map(([, , token]) => token)
+  const swapScene = ({ tokens = { main: "t-main", worker: "t-worker" }, limited = true, ...extra } = {}) => {
+    const set = [30, 31, 32].map((number) => pull(number, { tracks: number - 23, headRef: `chore/ticket-${number - 23}-${number}`, reviews: [], comments: [comment("ticket", "T")] }))
+    const scene = scenario({ tickets: [ticket(7), ticket(8), ticket(9)], pulls: { ui: set }, reading: below, workerAuth: WORKER_AUTH, workerReading: below, probeReading: rejected, ...extra })
+    for (const [name, value] of Object.entries(tokens)) scene.env.reviewerSecret.save(name, value)
+    if (limited) scene.mem.stoppedUntil = RESETS_AT * 1000
+    return Object.assign(scene, { set })
+  }
+  const liveMove = swapScene()
+  await liveMove.run()
+  same("drive: a Reviewer row at a usage limit, a second claude row with quota and a saved token give 0 weekly usage-stop holds, 1 move line and 1 first Pullfrog request", [
+    liveMove.env.lines.filter((line) => line.includes(holdText)).length,
+    moveLines(liveMove).map((line) => line.slice(line.indexOf("reviewer move"))),
+    secretTokens(liveMove),
+    liveMove.env.reviewerSecret.holder(),
+    requested(liveMove),
+    liveMove.env.lines.filter((line) => line.includes("waits for its start comment")).length,
+  ], [0, [`reviewer move (the Pullfrog login moves from main to worker (usage limit of main until ${new Date(RESETS_AT * 1000).toISOString()}))`], ["t-worker", "t-worker", "t-worker"], "worker", [30], 2])
+  await normalizeInto(liveMove.set.find((entry) => entry.number === 30), {
+    comments: [rawNode("thomasluizon", marked("request", PLAIN), 1000), rawNode("pullfrog", pullfrogChecklistBody, 7000)],
+  })
+  await liveMove.run()
+  same("drive: a Pullfrog start comment after the move frees the remaining requests without repeating the swap or the move line", [requested(liveMove), moveLines(liveMove).length, secretTokens(liveMove).length, liveMove.env.lines.filter((line) => line.includes(holdText)).length], [[30, 31, 32], 1, 3, 0])
+  liveMove.mem.stoppedUntil = null
+  await liveMove.run()
+  same("drive: when the stop of the Reviewer row ends the secret swaps back to it with one move line", [liveMove.env.reviewerSecret.holder(), secretTokens(liveMove).slice(3), moveLines(liveMove).map((line) => line.slice(line.indexOf("reviewer move"))).at(-1)], ["main", ["t-main", "t-main", "t-main"], "reviewer move (the Pullfrog login moves from worker to main (the stop of main ended))"])
+
+  const weeklyOnly = swapScene({ limited: false, reading: stoppedReading })
+  await weeklyOnly.run()
+  same("drive: a weekly pace stop alone swaps no secret, logs no move and holds Pullfrog requests", [secretTokens(weeklyOnly), moveLines(weeklyOnly).length, requested(weeklyOnly), weeklyOnly.env.lines.filter((line) => line.includes(holdText)).length], [[], 0, [], 3])
+
+  // A Pullfrog run reads the secret when it starts, so a limit in its log stops the row that held the secret then, not the row that holds it now.
+  const limitRoute = { pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]] }
+  const staleRun = swapScene(limitRoute)
+  await staleRun.run()
+  same("drive: a failed Pullfrog run created before the move stops the main row and leaves the new holder open", [staleRun.env.reviewerSecret.holder(), staleRun.mem.stoppedUntil, staleRun.mem.worker.stoppedUntil, staleRun.env.lines.filter((line) => line.includes("worker-stopped")).length], ["worker", RESETS_AT * 1000, null, 0])
+  same("drive: a failed Pullfrog run created before the move leaves the new holder its launches and names no stop of it in the same tick", [staleRun.launched.map(accountOfLaunch), staleRun.env.lines.filter((line) => line.includes("a Pullfrog limit stops the worker account")).length], [[WORKER_DIRECTORY, WORKER_DIRECTORY], 0])
+  const pullLine = (scene) => scene.env.lines.find((line) => line.startsWith("pull ui#30:"))?.replace(/ \(Pullfrog hit a usage limit\)$/, "")
+  const afterMove = pullLine(staleRun)
+  await staleRun.run()
+  same("drive: a pull request whose run hit the usage limit of the old login sends its request on the new holder, in the tick of the move and from memory after it", [afterMove, pullLine(staleRun)], [`pull ui#30: request ${PLAIN}`, `pull ui#30: request ${PLAIN}`])
+  const persistedMove = holderScene("worker", { tickets: [ticket(7), ticket(8)], ...limitRoute })
+  persistedMove.env.reviewerSecret.setMove({ from: "main", to: "worker", at: NOW - 5 * MINUTE })
+  persistedMove.mem.worker.stoppedUntil = null
+  await persistedMove.run()
+  same("drive: a failed run created before a move that only the state directory remembers stops the old holder", [persistedMove.mem.stoppedUntil, persistedMove.mem.worker.stoppedUntil], [RESETS_AT * 1000, null])
+  const newRun = holderScene("worker", { tickets: [ticket(7), ticket(8)], ...limitRoute })
+  newRun.env.reviewerSecret.setMove({ from: "main", to: "worker", at: NOW - 20 * MINUTE })
+  await newRun.run()
+  same("drive: a failed run created after the move stops the row that holds the secret", [newRun.mem.stoppedUntil, newRun.mem.worker.stoppedUntil], [null, RESETS_AT * 1000])
+
+  const missingToken = swapScene({ tokens: { main: "t-main" } })
+  await missingToken.run()
+  await missingToken.run()
+  same("drive: no saved token for the target row keeps the hold and logs the reason once", [secretTokens(missingToken), moveLines(missingToken).length, requested(missingToken), missingToken.env.lines.filter((line) => line.includes(holdText)).length, swapHoldLines(missingToken).map((line) => line.slice(line.indexOf("reviewer hold")))], [[], 0, [], 3, ["reviewer hold (the Pullfrog login stays on main: no saved Pullfrog token for the row worker)"]])
+
+  const failedSwap = swapScene()
+  failedSwap.env.reviewerSecret.setHolder("main")
+  failedSwap.env.reviewerSecret = reviewerSecretStore({
+    dir: failedSwap.env.stateDir,
+    slugs: ["thomasluizon/orbit-ui-mobile", "thomasluizon/orbit-api", "thomasluizon/orbit-landing-page"],
+    runGh: async (args, input) => {
+      failedSwap.calls.push(["reviewerSecret", args, input])
+      return { status: args.includes("thomasluizon/orbit-api") && input === "t-worker" ? 1 : 0, stdout: "", stderr: "" }
+    },
+  })
+  await failedSwap.run()
+  await failedSwap.run()
+  same("drive: a failed secret swap rolls back, keeps the hold and logs the reason once", [failedSwap.env.reviewerSecret.holder(), moveLines(failedSwap).length, requested(failedSwap), failedSwap.env.lines.filter((line) => line.includes(holdText)).length, swapHoldLines(failedSwap).map((line) => line.slice(line.indexOf("reviewer hold")))], ["main", 0, [], 3, ["reviewer hold (the Pullfrog login stays on main: the secret did not change in thomasluizon/orbit-api; the rollback to the row main worked)"]])
+
+  const dryMove = swapScene({ dryRun: true })
+  await dryMove.run()
+  same("drive: a dry run swaps no secret, keeps the hold and logs why once", [secretTokens(dryMove), dryMove.env.reviewerSecret.holder(), moveLines(dryMove).length, swapHoldLines(dryMove).map((line) => line.slice(line.indexOf("reviewer hold"))), dryMove.env.lines.filter((line) => line.includes(holdText)).length], [[], null, 0, ["reviewer hold (the Pullfrog login stays on main: a dry run changes no secret)"], 3])
+
+  const backupAuth = { ...WORKER_AUTH, email: "backup.account@example.test", orgId: "00000000-0000-4000-8000-000000000009" }
+  const backupKey = accountFrom(backupAuth).key
+  const threeRows = swapScene({ tokens: { contact: "t-contact", "old-max": "t-old-max", backup: "t-backup" }, workerReading: { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - MINUTE } })
+  threeRows.env.accountTable = () => ({ status: "ok", rows: [
+    { name: "contact", account: AUTH.email, runner: "claude", home: "/home/x/.claude", workers: 3, pace: 0.9, model: null, from: null, until: null, reviewer: true },
+    { name: "old-max", account: WORKER_AUTH.email, runner: "claude", home: WORKER_DIRECTORY, workers: 3, pace: 0.9, model: null, from: null, until: null, reviewer: false },
+    { name: "backup", account: backupAuth.email, runner: "claude", home: "/home/x/.claude-backup", workers: 2, pace: 0.9, model: null, from: null, until: null, reviewer: false },
+  ], errors: [] })
+  const baseAuth = threeRows.env.authStatus
+  threeRows.env.authStatus = async (name, runner) => (name === "backup" ? structuredClone(backupAuth) : baseAuth(name, runner))
+  threeRows.mem.extra.backup = { account: accountFrom(backupAuth), reading: { account: backupKey, utilization: 0.1, resetsAt: RESETS_AT, at: NOW - MINUTE }, lastProbeAt: NOW, probeOwed: false, stoppedUntil: null, heldUntil: null, adopted: false, runner: "claude", via: null }
+  await threeRows.run()
+  same("drive: table row names swap by their Name cell and pick the claude row with the most free slots", [threeRows.env.reviewerSecret.holder(), moveLines(threeRows).map((line) => line.slice(line.indexOf("reviewer move")))], ["old-max", [`reviewer move (the Pullfrog login moves from contact to old-max (usage limit of contact until ${new Date(RESETS_AT * 1000).toISOString()}))`]])
+  threeRows.mem.worker.reading = { account: WORKER_ACCOUNT.key, utilization: 0.5, resetsAt: RESETS_AT, at: NOW - MINUTE }
+  await threeRows.run()
+  same("drive: while the moved holder still has quota, fewer free slots on a later tick do not swap the secret to another row", [threeRows.env.reviewerSecret.holder(), moveLines(threeRows).length, secretTokens(threeRows).length], ["old-max", 1, 3])
+  threeRows.mem.worker.stoppedUntil = RESETS_AT * 1000 + HOUR
+  const baseProbe = threeRows.env.worker.probe
+  threeRows.env.worker.probe = async (options) => (options?.invocation?.environment?.CLAUDE_CONFIG_DIR === WORKER_DIRECTORY ? rejected : baseProbe(options))
+  await threeRows.run()
+  same("drive: when the moved holder itself hits a usage limit the secret moves to the next open claude row", [threeRows.env.reviewerSecret.holder(), moveLines(threeRows).at(-1)?.slice(moveLines(threeRows).at(-1).indexOf("reviewer move"))], ["backup", `reviewer move (the Pullfrog login moves from old-max to backup (usage limit of old-max until ${new Date(RESETS_AT * 1000 + HOUR).toISOString()}))`])
+  const moveUsage = await usageText()
+  T("drive: the usage describes moving the Pullfrog secret on a usage limit and saving each claude row token", /swaps the secret/.test(moveUsage) && /never on a weekly pace stop/.test(moveUsage) && /Reviewer row too/.test(moveUsage), moveUsage)
+
   const pullfrogLimitedMany = scenario({ tickets: [ticket(7), ticket(8), ticket(9), ticket(10)], pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]], reading: below, workerAuth: WORKER_AUTH, workerReading: below })
   await pullfrogLimitedMany.run()
   same("drive: with two accounts a Pullfrog usage limit that a plan found starts no launch on the main account, even with orders left", pullfrogLimitedMany.launched.map(accountOfLaunch), [WORKER_DIRECTORY, WORKER_DIRECTORY])
@@ -5071,6 +5228,8 @@ const releaseCases = async () => {
   same("drive: the next tick of a train with a held step files no second ticket", only(held.calls, "createTicket").length, 1)
 
   same("drive: --release-now and --release-status are modes", [parseArguments(["--release-now"]).mode, parseArguments(["--release-status"]).mode, parseArguments(["--release-now", "--once"]).error !== undefined], ["release-now", "release-status", true])
+  const promise = /within \d+ minutes?/
+  same("drive: --release-now promises no time, because a throttled tick waits for the GraphQL limit, and points to the tick pace line", [promise.test(releaseNowText(null)), releaseNowText(null).includes("tick pace"), releaseNowText("train 3 running")], [false, true, "A release train already runs: train 3 running"])
   const usage = await usageText()
   T("drive: the usage names the release train and both flags", /release train/.test(usage) && /--release-now/.test(usage) && /--release-status/.test(usage), usage)
 }
@@ -6066,6 +6225,14 @@ const lockCases = async () => {
   same("drive: a tsconfig whose include changed goes to needs:owner", [only(widened.calls, "merge").length, reports(widened).length], [0, 1])
   const kept = await settled([], ["apps/web/tsconfig.json"], { gitRoutes: tsRoutes(["src"], ["src"]) })
   same("drive: a tsconfig whose include and exclude are the same merges", [only(kept.calls, "merge").length, reports(kept).length], [1, 0])
+  const workflow = (sha, run = "npm test") => `jobs:\n  checks:\n    steps:\n      - uses: SonarSource/sonarqube-scan-action@${sha}\n      - run: ${run}\n`
+  const ciRoutes = (head) => [[`show ${BASE}:.github/workflows/test.yml`, workflow("1".repeat(40))], [`show ${HEAD}:.github/workflows/test.yml`, head]]
+  const pinned = await settled([], [".github/workflows/test.yml"], { gitRoutes: ciRoutes(workflow("2".repeat(40))) })
+  same("drive: a test.yml diff of one pin SHA merges with no label and logs the open change", [only(pinned.calls, "merge").length, reports(pinned).length, pinned.messages.filter((line) => line.includes(" lock open ")).map((line) => line.slice(line.indexOf("(")))], [1, 0, ["(.github/workflows/test.yml: pin SonarSource/sonarqube-scan-action at jobs.checks.steps[0].uses)"]])
+  const gateAndPin = await settled([], ["tools/lib/worker.mjs", ".github/workflows/test.yml"], { gitRoutes: ciRoutes(workflow("2".repeat(40))) })
+  same("drive: a gate review names each open CI lock change in its summary", [only(gateAndPin.calls, "reviewGatePull").length, commentsOf(gateAndPin.calls, 30).some((text) => text.includes("open CI lock: .github/workflows/test.yml: pin SonarSource/sonarqube-scan-action at jobs.checks.steps[0].uses"))], [1, true])
+  const ran = await settled([], [".github/workflows/test.yml"], { gitRoutes: ciRoutes(workflow("2".repeat(40), "npm test || true")) })
+  same("drive: a test.yml diff that also changes a run text goes to needs:owner", [only(ran.calls, "merge").length, reports(ran).length], [0, 1])
   const unnamed = await settled(["design-system", "Bug"], ["eslint-rules/x.cjs"], { body: "Broken.\n\nClass: clipped\n\n## Permanent fix\n\nLint rule `eslint-rules/y.cjs` holds the class.\n" })
   same("drive: a Bug ticket with the label does not open a locked path that its permanent fix leaves out", [only(unnamed.calls, "merge").length, reports(unnamed).length], [0, 1])
   // The lock judge settles a Bug ticket whose Permanent fix leaves a locked path out. A missing label never reaches it.
@@ -6502,6 +6669,7 @@ export const driverUnit = async () => {
   await robustnessCases()
   await readFailureCases()
   await holdCases()
+  await tickGapCases()
   await healthReadCases()
   await healthBarCases()
   await cliCases()

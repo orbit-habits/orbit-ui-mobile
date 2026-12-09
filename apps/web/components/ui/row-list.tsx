@@ -1,10 +1,10 @@
 'use client'
 
-import { Children, isValidElement, type CSSProperties } from 'react'
+import { Children, isValidElement } from 'react'
 import type { RowListProps } from '@orbit/shared/contracts/lists'
 
 /** One shared settings panel. Habit rows deliberately do not use this container. */
-export function RowList({ children, style }: Readonly<RowListProps>) {
+export function RowList({ children }: Readonly<RowListProps>) {
   const rows = Children.toArray(children).filter(isValidElement)
 
   return (
@@ -16,7 +16,6 @@ export function RowList({ children, style }: Readonly<RowListProps>) {
         borderRadius: 20,
         boxShadow: 'inset 0 0 0 1px var(--hairline)',
         overflow: 'hidden',
-        ...(style as CSSProperties | undefined),
       }}
     >
       {rows.map((row, index) => (
