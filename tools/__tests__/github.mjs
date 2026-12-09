@@ -6,7 +6,7 @@ import { dirname, join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
 import { bodyFindings, readRepositoryState } from "../lib/github.mjs"
-import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, createTicket, driverLockedLabels, editLabels, everyPlaceOf, gateSealHolds, isAncestor, isPartProblem, launchLabelProblem, lockReport, measureOf, mergeBar, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, closesTicket, closingLines, createTicket, driverLockedLabels, editLabels, everyPlaceOf, gateSealHolds, isAncestor, isPartProblem, launchLabelProblem, lockReport, measureOf, mergeBar, ownerGateReviewsOf, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, trackedSearch, tracksOf, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -19,7 +19,7 @@ const green = (name, appId = ACTIONS, conclusion = "SUCCESS") => ({ __typename: 
 
 /** A pull request that holds the bar apart from its checks: protection requires `Checks`, and only `PR Tests` reports. */
 const pull = (extra = {}) => ({
-  number: 30, state: "OPEN", draft: false, author: "thomasluizon", labels: [], headSha: HEAD, tracks: 7, body: "Tracks thomasluizon/orbit-tickets#7", ticketRepository: "thomasluizon/orbit-tickets", mergeState: "BLOCKED", changedFiles: 1, diffFiles: [], files: [REQUIRED_CHECKS_FILE], commitMessages: ["ci: rename a required check"], commits: [{ sha: HEAD, parents: 1 }],
+  number: 30, state: "OPEN", draft: false, author: "thomasluizon", labels: [], headSha: HEAD, tracks: 7, body: "Tracks thomasluizon/orbit-tickets#7", ticketRepository: "thomasluizon/orbit-tickets", projectOwner: "thomasluizon", mergeState: "BLOCKED", changedFiles: 1, diffFiles: [], files: [REQUIRED_CHECKS_FILE], commitMessages: ["ci: rename a required check"], commits: [{ sha: HEAD, parents: 1 }],
   checks: [green("PR Tests")], checksComplete: true, requiredChecks: protectionOf("Checks"),
   reviews: [{ state: "APPROVED", commit: HEAD, submittedAt: "2026-11-20T10:00:00Z", body: "", author: "pullfrog", blocking: [] }], threads: [], threadsComplete: true,
   requiredChecksChange: { base: required("Checks"), head: required("PR Tests") }, ...extra,
@@ -343,18 +343,19 @@ const lockCases = () => {
   same(`${N}: the path lock applies to ui only`, ["ui", "api", "landing", "other"].map(pathLockOf), [true, false, false, false])
   same(`${N}: a repository with pathLock false reports no locked path, and no flag defaults to locked`, [report([".github/workflows/test.yml", "eslint-rules/x.cjs", "tools/drive.mjs"], { pathLock: pathLockOf("api") }), report([".github/workflows/test.yml"])], [[], [["lock:design-system", [".github/workflows/test.yml"]]]])
   const ticketRepository = "thomasluizon/orbit-tickets"
+  const projectOwner = "thomasluizon"
   const gateComment = (head, verdict, author = "thomasluizon") => ({ kind: "gate-review", author, body: `<!-- orbit-drive:gate-review -->\n${JSON.stringify({ head, verdict, summary: "s" })}\n\ndetail` })
   same(`${N}: gate on the pull request opens gate paths only with an owner-authored passing gate-review at head or sameDiffAs`, [
-    gateSealHolds({ ticketRepository, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
-    gateSealHolds({ ticketRepository, headSha: "b".repeat(40), sameDiffAs: [HEAD], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
-    gateSealHolds({ ticketRepository, headSha: "b".repeat(40), sameDiffAs: [], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
-    gateSealHolds({ ticketRepository, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "rework")] }),
-    gateSealHolds({ ticketRepository, headSha: HEAD, labels: [], comments: [gateComment(HEAD, "rework")] }, ["gate"]),
-    gateSealHolds({ ticketRepository, headSha: HEAD, labels: ["gate"], comments: [] }),
-    gateSealHolds({ ticketRepository, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "pass", "stranger")] }),
+    gateSealHolds({ ticketRepository, projectOwner, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
+    gateSealHolds({ ticketRepository, projectOwner, headSha: "b".repeat(40), sameDiffAs: [HEAD], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
+    gateSealHolds({ ticketRepository, projectOwner, headSha: "b".repeat(40), sameDiffAs: [], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
+    gateSealHolds({ ticketRepository, projectOwner, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "rework")] }),
+    gateSealHolds({ ticketRepository, projectOwner, headSha: HEAD, labels: [], comments: [gateComment(HEAD, "rework")] }, ["gate"]),
+    gateSealHolds({ ticketRepository, projectOwner, headSha: HEAD, labels: ["gate"], comments: [] }),
+    gateSealHolds({ ticketRepository, projectOwner, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "pass", "stranger")] }),
     gateSealHolds({ headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
-    lockReport({ ticketRepository, headSha: HEAD, files: ["tools/drive.mjs"], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }, {}),
-    lockReport({ ticketRepository, headSha: "b".repeat(40), files: ["tools/drive.mjs"], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }, {}).map((entry) => entry.failure),
+    lockReport({ ticketRepository, projectOwner, headSha: HEAD, files: ["tools/drive.mjs"], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }, {}),
+    lockReport({ ticketRepository, projectOwner, headSha: "b".repeat(40), files: ["tools/drive.mjs"], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }, {}).map((entry) => entry.failure),
   ], [true, true, false, false, false, false, false, false, [], ["lock:gate"]])
 }
 
@@ -406,12 +407,43 @@ const lockNameCases = () => {
   same(`${N}: a path that withPermanentFixPaths adds counts as named by permanentFixOf`, permanentFixOf(withPermanentFixPaths(body, ["b/support.ts"], "n")).paths, ["a/rule.cjs", "b/geometry.test.tsx", "b/support.ts"])
   same(`${N}: permanentFixKinds lists the kinds of the named paths`, [permanentFixKinds(body), permanentFixKinds("## Permanent fix\n\nnone: x\n"), permanentFixKinds("Text")], [["check"], [], []])
   const record = (head, verdict, author = "thomasluizon", extra = {}) => ({ kind: "lock-review", author, body: `<!-- orbit-drive:lock-review -->\n${JSON.stringify({ head, verdict, paths: ["a.ts"] })}\n\ntext`, ...extra })
-  const pull = (comments, extra = {}) => ({ ticketRepository: "thomasluizon/orbit-tickets", headSha: HEAD, comments, ...extra })
+  const pull = (comments, extra = {}) => ({ ticketRepository: "thomasluizon/orbit-tickets", projectOwner: "thomasluizon", headSha: HEAD, comments, ...extra })
   same(`${N}: ownerLockReviewsOf keeps the owner records at the head or at a commit with the same diff, and drops a forged record`, [
     ownerLockReviewsOf(pull([record(HEAD, "name"), record("b".repeat(40), "drop"), record(HEAD, "drop", "stranger")])).map((entry) => entry.verdict),
     ownerLockReviewsOf(pull([record("b".repeat(40), "drop")], { sameDiffAs: ["b".repeat(40)] })).map((entry) => entry.verdict),
     ownerLockReviewsOf({ headSha: HEAD, comments: [record(HEAD, "name")] }),
   ], [["name"], ["drop"], []])
+  same(`${N}: ownerLockReviewsOf reads the owner from projectOwner, so a ticket repository of another owner keeps the record`, [
+    ownerLockReviewsOf(pull([record(HEAD, "name")], { ticketRepository: "acme/orbit-tickets" })).map((entry) => entry.verdict),
+    ownerLockReviewsOf(pull([record(HEAD, "name", "acme")], { ticketRepository: "acme/orbit-tickets" })).length,
+  ], [["name"], 0])
+}
+
+/** A pull request body that names the ticket repository by its old or its new name tracks and closes by either name. */
+const formerNameCases = async () => {
+  const N = "lib/github.mjs: former ticket repository names"
+  const OLD = "thomasluizon/orbit-tickets"
+  const NEW = "acme/orbit-tickets"
+  same(`${N}: a body with the old name and a body with the new name both track 7 when the old name is former`, [tracksOf(`Tracks ${OLD}#7`, NEW, [OLD]), tracksOf(`Tracks ${NEW}#7`, NEW, [OLD])], [7, 7])
+  same(`${N}: with no former name the old name tracks nothing, and a longer number is no match`, [tracksOf(`Tracks ${OLD}#7`, NEW), tracksOf(`Tracks ${NEW}#7`, NEW), tracksOf(`Tracks ${OLD}#71`, NEW, [OLD])], [null, 7, 71])
+  same(`${N}: a name that only ends like the ticket repository tracks nothing`, tracksOf("Tracks other-acme/orbit-tickets#7", NEW, [OLD]), null)
+  same(`${N}: a closing word before either name closes, and Tracks closes nothing`, [closesTicket(`Closes ${OLD}#7`, NEW, [OLD]), closesTicket(`fixes https://github.com/${NEW}/issues/7`, NEW, [OLD]), closesTicket(`Tracks ${OLD}#7`, NEW, [OLD]), closesTicket(`Closes ${OLD}#7`, NEW)], [true, true, false, false])
+  same(`${N}: closingLines returns the closing line under the former name`, closingLines(`Resolves ${OLD}#9`, NEW, [OLD]), [`Resolves ${OLD}#9`])
+  const both = trackedSearch({ repository: NEW, formerRepositories: [OLD] }, 7)
+  same(`${N}: trackedSearch quotes one phrase for each name and keeps a body that names either`, [both.search, both.tracks(`Tracks ${OLD}#7`), both.tracks(`Tracks ${NEW}#7`), both.tracks(`Tracks ${NEW}#8`)], [`("Tracks ${NEW}#7" OR "Tracks ${OLD}#7") in:body`, true, true, false])
+  same(`${N}: trackedSearch with one name keeps the plain phrase`, trackedSearch({ repository: OLD }, 7).search, `"Tracks ${OLD}#7" in:body`)
+  same(`${N}: trackedSearch lists the ticket repository once when a former name repeats it`, trackedSearch({ repository: OLD, formerRepositories: [OLD] }, 7).search, `"Tracks ${OLD}#7" in:body`)
+  const calls = []
+  const moved = { ticketRepository: NEW, formerTicketRepositories: [OLD], projectOwner: "thomasluizon" }
+  const gateOf = (author) => ({ kind: "gate-review", author, body: `<!-- orbit-drive:gate-review -->\n${JSON.stringify({ head: "a".repeat(40), verdict: "pass", summary: "s" })}\n\ndetail` })
+  same(`${N}: gateSealHolds and ownerGateReviewsOf read the owner from projectOwner, so a ticket repository of another owner keeps the record`, [
+    gateSealHolds({ ...moved, headSha: "a".repeat(40), labels: ["gate"], comments: [gateOf("thomasluizon")] }),
+    gateSealHolds({ ...moved, headSha: "a".repeat(40), labels: ["gate"], comments: [gateOf("acme")] }),
+    ownerGateReviewsOf({ ...moved, comments: [gateOf("thomasluizon")] }).length,
+  ], [true, false, 1])
+  const merged = [{ number: 5, body: `Tracks ${OLD}#7`, mergedAt: "2026-11-01T00:00:00Z", mergeCommit: { oid: "a".repeat(40) } }, { number: 6, body: `Tracks ${NEW}#7`, mergedAt: "2026-11-02T00:00:00Z", mergeCommit: { oid: "b".repeat(40) } }, { number: 7, body: `Tracks ${NEW}#70`, mergedAt: "2026-11-03T00:00:00Z", mergeCommit: { oid: "c".repeat(40) } }]
+  const seams = { config: { tickets: { repository: NEW, formerRepositories: [OLD] } }, run: async (args) => { calls.push(args); return JSON.stringify(merged) } }
+  same(`${N}: trackedMergeSha searches both names and takes the newest merge that tracks the ticket`, [await trackedMergeSha("tickets", 7, seams), calls[0].includes(`("Tracks ${NEW}#7" OR "Tracks ${OLD}#7") in:body`)], ["b".repeat(40), true])
 }
 
 const capBarCases = () => {
@@ -554,6 +586,7 @@ const bodyFindingCases = async () => {
 export const cases = async () => {
   await bodyFindingCases()
   await launchCases()
+  await formerNameCases()
   await ticketCases()
   barCases()
   capBarCases()

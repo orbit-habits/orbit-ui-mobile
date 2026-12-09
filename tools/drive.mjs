@@ -20,14 +20,13 @@ import { ownerStepProblems, readOwnerSteps } from "./lib/owner-steps.mjs"
 import { detailOf, errorClassOf, fresherBudget, graphqlBudgetOf, healthRecord, rateLimitResetOf, readHealth, tickWaitMs, writeHealth } from "./lib/driver-health.mjs"
 import { changesDriver, collectCrash, crashesOfSwitch, endRun, endedWithSwitch, lastLine, markSwitch, readPin, rolledBackFrom, startedAfterSwitch, startRun, writePin } from "./lib/driver-pin.mjs"
 import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, LOCK_JUDGE_ATTEMPTS, LOCK_JUDGE_TIMEOUT_MS, LOCK_REVIEW_KIND, evaluateGateVerdict, formatOwnerQuestion, gateBlockingFindings, gateReviewArguments, gateReviewComment, gateReviewInput, judgeArguments, judgeDecisionLine, judgeDecisionNote, judgeInput, lockBlockingFindings, lockJudgeArguments, lockJudgeInput, lockOwnerVerdict, lockReviewComment, parseGateReview, parseJudgeVerdict, parseLockVerdict, parseOwnerQuestion } from "./lib/driver-review.mjs"
-import { escapeRegex } from "./lib/escape-regex.mjs"
 import { readGate } from "./lib/gate-commands.mjs"
 import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUMENTS, findRepositories, hiddenChangesOf, installDependencies, parseWorktreeList } from "./lib/git-worktrees.mjs"
 import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
 import { pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
-import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sectionOf, setReviewerToken, touchesPath, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
+import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
@@ -726,7 +725,7 @@ const newestOf = (comments, kind) => Math.max(0, ...comments.filter((entry) => e
  * An order that used its launches starts again after this time: the owner decided what to change.
  */
 const ownerDecisionAt = (env, ticket) => {
-  const owner = env.config.tickets.repository.split("/")[0]
+  const owner = env.config.tickets.projectOwner
   return newestOf(ticket.comments.filter((entry) => entry.author === owner), "owner-answer")
 }
 
@@ -737,7 +736,7 @@ const ownerDecisionAt = (env, ticket) => {
  */
 const heldByReport = (env, pull, ticket) => {
   if (ticket) return false
-  const owner = env.config.tickets.repository.split("/")[0]
+  const owner = env.config.tickets.projectOwner
   return newestOf(pull.comments, "needs-owner") > newestOf(pull.comments.filter((entry) => entry.author === owner), "owner-answer")
 }
 
@@ -928,7 +927,7 @@ const declinedLockReason = (lock) => `the owner declined the ${lock.labels.map((
 const lockDeclined = (env, ticket, reason) => {
   const { question, lock } = reportOf(reason, "")
   if (lock === null || question === null) return false
-  const owner = env.config.tickets.repository.split("/")[0]
+  const owner = env.config.tickets.projectOwner
   const matches = (body) => body.includes(oneLine(question)) || body.includes(oneLine(reason))
   const newest = ticket.comments
     .filter((entry) => entry.kind === "owner-answer" && entry.author === owner && (!entry.body.includes("Decided in Ecliptic:") || matches(entry.body)))
@@ -954,7 +953,7 @@ const applyAnswer = async (env, ticket, waiting, answer, states = []) => {
   const body = withOwnerDecision(named ?? ticket.body ?? "", line)
   await env.github.updateBody(ticket.number, body)
   ticket.body = body
-  const owner = env.config.tickets.repository.split("/")[0]
+  const owner = env.config.tickets.projectOwner
   const text = marked("owner-answer", line.replace(/^- /, ""))
   await env.github.comment("tickets", ticket.number, text)
   ticket.comments.push({ kind: "owner-answer", author: owner, body: text, createdAt: answerAt })
@@ -1034,7 +1033,7 @@ const judgeAndSettleReport = async (env, mem, { ticket, pull = null, repoKey = t
     return
   }
   mem.judgeRetryUntil.delete(retryKey)
-  const owner = env.config.tickets.repository.split("/")[0]
+  const owner = env.config.tickets.projectOwner
   const alreadyAutoJudged = ticket.comments.some((entry, idx) =>
     entry.kind === "needs-owner"
     && reportOf(bodyAfterMarker(entry), entry.createdAt, "needs-owner").hash === report.hash
@@ -2149,7 +2148,7 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
   }
   // The bar text holds `behind:N`, which changes at each commit to main, and the `needs-owner` token: a stable reason keeps the log to one line.
   if (bar.includes("needs-owner")) return [...actions, { type: "none", reason: "carries needs:owner" }]
-  const bodyFix = () => orderOrWait({ type: "order", kind: "body-fix", repoKey, pull, ticket, failure: { lines: closingLines(pull.body, pull.ticketRepository) } })
+  const bodyFix = () => orderOrWait({ type: "order", kind: "body-fix", repoKey, pull, ticket, failure: { lines: closingLines(pull.body, pull.ticketRepository, pull.formerTicketRepositories ?? []) } })
   // The owner session runs a step before the merge, so no report and no park comes first. A closing line in the body still gets its order.
   if (bar.includes(OWNER_WORK)) return bar.includes(BODY_KEYWORD_FAILURE) ? bodyFix() : [...actions, { type: "none", reason: `the ticket carries ${OWNER_WORK}` }]
   // The lint workflow runs only for a pull request into the default branch, so a stacked one gets its check after the retarget.
@@ -2619,7 +2618,7 @@ const runGateReview = async (env, mem, ctx, pull, { lockedPaths }) => {
   const openSummary = openCiText(pull.lock)
   if (openSummary !== "" && !review.summary.includes(openSummary)) review = { ...review, summary: `${review.summary} (open CI lock: ${openSummary})` }
   const stamp = new Date(env.now()).toISOString()
-  const owner = env.config.tickets.repository.split("/")[0]
+  const owner = env.config.tickets.projectOwner
   const reviewBody = marked("gate-review", gateReviewComment({ head: pull.headSha, review }))
   if (review.verdict === "pass") {
     await env.github.ensureLabel(repoKey, GATE_LABEL_SPEC)
@@ -2688,7 +2687,7 @@ const runLockReview = async (env, mem, ctx, pull, { unnamed }) => {
   mem.lockRetryUntil.delete(key)
   const stamp = new Date(env.now()).toISOString()
   const day = stamp.slice(0, 10)
-  const owner = env.config.tickets.repository.split("/")[0]
+  const owner = env.config.tickets.projectOwner
   if (verdict.verdict === "name") {
     const decision = { disposition: "decided", answer: `Name ${verdict.paths.join(", ")} in the \`## Permanent fix\` section: ${verdict.reason}`, source: verdict.source, nextStep: `Merge ${item} through the bar.` }
     const named = withPermanentFixPaths(ticket.body ?? "", verdict.paths, `named by the lock judge ${day}`)
@@ -3724,7 +3723,7 @@ const parkPull = async (env, { repoKey, pull, reason }) => {
  * `owner-answer` comment. It removes `needs:owner` from the ticket and the pull request, so the ticket goes on.
  */
 const recordJudgeDecision = async (env, { ticket, pull = null, repoKey = ticket.repoKey, verdict, stamp }) => {
-  const owner = env.config.tickets.repository.split("/")[0]
+  const owner = env.config.tickets.projectOwner
   const line = judgeDecisionLine(verdict, stamp.slice(0, 10))
   const updated = withOwnerDecision(ticket.body ?? "", line)
   await env.github.updateBody(ticket.number, updated)
@@ -3912,12 +3911,11 @@ const recentMerged = (env, repoKey) => readOnce(env, `merged ${repoKey}`, async 
  * recent plain list joins the search result. The search lists by relevance, so the order is sorted here.
  */
 const mergedFor = async (env, ticket) => {
-  const repository = env.config.tickets.repository
-  const search = env.gh(["pr", "list", "--repo", env.slugOf(ticket.repoKey), "--state", "merged", "--search", `"Tracks ${repository}#${ticket.number}" in:body`, "--json", MERGED_FIELDS, "--limit", "50"])
-  const [found, recent] = await Promise.all([search.then(JSON.parse), recentMerged(env, ticket.repoKey)])
-  const pattern = new RegExp(`Tracks ${escapeRegex(repository)}#${ticket.number}(?!\\d)`)
-  const pulls = new Map([...recent, ...found].map((pull) => [pull.number, pull]))
-  return [...pulls.values()].filter((pull) => pattern.test(pull.body)).sort((left, right) => Date.parse(left.mergedAt) - Date.parse(right.mergedAt) || left.number - right.number)
+  const { search, tracks } = trackedSearch(env.config.tickets, ticket.number)
+  const found = env.gh(["pr", "list", "--repo", env.slugOf(ticket.repoKey), "--state", "merged", "--search", search, "--json", MERGED_FIELDS, "--limit", "50"])
+  const [listed, recent] = await Promise.all([found.then(JSON.parse), recentMerged(env, ticket.repoKey)])
+  const pulls = new Map([...recent, ...listed].map((pull) => [pull.number, pull]))
+  return [...pulls.values()].filter((pull) => tracks(pull.body)).sort((left, right) => Date.parse(left.mergedAt) - Date.parse(right.mergedAt) || left.number - right.number)
 }
 
 /**
@@ -4723,7 +4721,7 @@ const endQuestionsRun = async (env, saved, exit, afterTickets = null) => {
   try { logText = readFileSync(logFile, "utf8") } catch { /* a mock run writes no log */ }
   const after = afterTickets ?? await env.github.readTickets().catch(() => null)
   const endedAt = new Date(env.now()).toISOString()
-  const owner = env.config.tickets.repository.split("/")[0]
+  const owner = env.config.tickets.projectOwner
   const { state, runResult } = questionsRunSummary({ startedAt, endedAt, exit, logText, before: saved.before ?? [], after, owner, linkOf: (number) => issueLink(env, number) })
   writeFileSync(join(env.stateDir, `${QUESTIONS_RUN.stem}.json`), `${JSON.stringify(state)}\n`)
   await Promise.resolve(env.writeQuestionsResult?.(runResult)).catch((error) => log(env, QUESTIONS_RUN.stem, "result-error", error.message))

@@ -42,7 +42,7 @@ const review = (state, commit = HEAD, offset = -10 * MINUTE, extra = {}) => ({ s
 
 const pull = (number, extra = {}) => ({
   number, state: "OPEN", draft: false, author: "thomasluizon", labels: [], headRef: `chore/ticket-7-${number}`, headSha: HEAD, baseRef: "main", baseSha: "c".repeat(40), mergeState: "CLEAN", behindBy: 0,
-  body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", tracks: 7, ticketRepository: REPOSITORY, changedFiles: 3, diffFiles: [], files: ["tools/README.md"], commitMessages: ["fix(tools): a change"], commits: [{ sha: HEAD, parents: 1 }], mergeCommit: null,
+  body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", tracks: 7, ticketRepository: REPOSITORY, projectOwner: "thomasluizon", changedFiles: 3, diffFiles: [], files: ["tools/README.md"], commitMessages: ["fix(tools): a change"], commits: [{ sha: HEAD, parents: 1 }], mergeCommit: null,
   checks: [check("Unit Tests")], checksComplete: true, requiredChecks: [{ context: "Unit Tests", appId: 15368 }], reviews: [review("APPROVED")], threads: [], threadsComplete: true,
   comments: [comment("ticket", "Ticket"), comment("request", PLAIN, -20 * MINUTE)], ...extra,
 })
@@ -58,7 +58,7 @@ const partComment = (number, total, extra = "") => comment(null, `## Part ${numb
 let scenarios = 0
 
 /** A driver environment whose every seam is a recorder. `routes` answer `gh` calls by text; `git` answers by its first words. */
-const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], workerRuns = null, judgeReport = null, judgeLock = null, ownerStepProblems = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." } } = {}) => {
+const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], workerRuns = null, judgeReport = null, judgeLock = null, ownerStepProblems = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." }, ticketRepository = REPOSITORY, formerRepositories = [], projectOwner = "thomasluizon" } = {}) => {
   const calls = []
   const messages = []
   let elapsed = 0
@@ -72,14 +72,14 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
   const stateDir = stateDirectory ?? join(root, `drive-tick-state-${++scenarios}`)
   const watched = { fingerprint: "a", logBytes: 0 }
   mkdirSync(join(stateDir, "logs"), { recursive: true })
-  const config = { tickets: { repository: REPOSITORY }, repos: { ui: "/r/ui", api: "/r/api", landing: "/r/landing" } }
+  const config = { tickets: { repository: ticketRepository, formerRepositories, projectOwner }, repos: { ui: "/r/ui", api: "/r/api", landing: "/r/landing" } }
   const secretSlugs = ["thomasluizon/orbit-ui-mobile", "thomasluizon/orbit-api", "thomasluizon/orbit-landing-page"]
   const env = {
     config, dryRun, now: () => NOW, stateDir, lines: [], home: "/home/x", rows: twoRows(),
     reviewerSecret: reviewerSecretStore({ dir: stateDir, slugs: secretSlugs, runGh: async (args, input) => { calls.push(["reviewerSecret", args, input]); return { status: 0, stdout: "", stderr: "" } } }),
     // Each read of the clock moves it by 12.3 seconds, so a tick that reads it twice took 12 seconds.
     clock: () => (elapsed += 12300),
-    log: (line) => messages.push(line), slugOf: (key) => (key === "tickets" ? REPOSITORY : `thomasluizon/${key}`),
+    log: (line) => messages.push(line), slugOf: (key) => (key === "tickets" ? ticketRepository : `thomasluizon/${key}`),
     github: {
       readTickets: async () => structuredClone(tickets),
       readRepositoryState: async (key) => structuredClone(states[key]),
@@ -4016,6 +4016,38 @@ const reasonKeyCases = async () => {
   same("drive: the same question from the same branch after a restart is not reported twice", needsOwnerComments(sameBranch.calls, 7).length, 0)
 }
 
+/** The ticket repository moved to another owner: a pull request that merged under the former name still counts, and the owner login comes from `projectOwner`. */
+const formerNameCases = async () => {
+  const MOVED = { ticketRepository: "acme/orbit-tickets", formerRepositories: [REPOSITORY] }
+  const merged = (number, remaining, branch) => ({ number: 30, body: `Tracks ${REPOSITORY}#${number}\n\n${remaining}`, mergedAt: iso(-3600 * 1000), headRefName: branch })
+  const parts = [partComment(1, 2, "Paths: apps/web/a.ts"), partComment(2, 2, "Paths: apps/mobile/b.ts")]
+  const builds = (extra) => scenario({ tickets: [ticket(7, { comments: parts })], routes: [mergedRoute(7, [merged(7, "Remaining: Part 2 of 2", "chore/ticket-7-part-1")])], ...extra })
+  const former = builds(MOVED)
+  await former.run()
+  same("drive: a part that merged under the former ticket repository name is done, so the next tick builds the next part", former.launched.map((entry) => entry.worktree), ["/r/orbit-worktrees/ui/chore-ticket-7-part-2"])
+  const searched = only(former.calls, "gh").map((entry) => entry[1]).find((text) => text.includes("--state merged"))
+  T("drive: the merged search holds one quoted phrase for each ticket repository name", searched?.includes('("Tracks acme/orbit-tickets#7" OR "Tracks thomasluizon/orbit-tickets#7") in:body') === true, searched)
+  const forgotten = builds({ ticketRepository: "acme/orbit-tickets" })
+  await forgotten.run()
+  same("drive: with no former name listed, a part that merged under the old name is not done", forgotten.launched.map((entry) => entry.worktree), ["/r/orbit-worktrees/ui/chore-ticket-7-part-1"])
+  const launchRecord = comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }))
+  const done = scenario({ tickets: [ticket(7, { comments: [launchRecord] })], routes: [["--state merged", JSON.stringify([merged(7, "Remaining: none", "chore/ticket-7")])]], gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n\n"]], ...MOVED })
+  await done.run()
+  same("drive: a Remaining: none pull request that merged under the former name closes the ticket", [only(done.calls, "closeTicket"), done.launched.length], [[["closeTicket", 7]], 0])
+  const spent = [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }), -5 * 60 * MINUTE), comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }), -4 * 60 * MINUTE), comment("needs-owner", "The build order of chore/ticket-7 launched 2 times without a result", -3 * 60 * MINUTE)]
+  const answered = scenario({ tickets: [ticket(7, { comments: [...spent, comment("owner-answer", "Decided: fix the driver.", -2 * 60 * MINUTE)] })], ...MOVED })
+  await answered.run()
+  same("drive: an owner-answer from projectOwner counts when the ticket repository has another owner", [answered.launched.length, needsOwnerComments(answered.calls, 7).length], [1, 0])
+  const stranger = scenario({ tickets: [ticket(7, { comments: [...spent, comment("owner-answer", "Decided: fix the driver.", -2 * 60 * MINUTE, { author: "acme" })] })], ...MOVED })
+  await stranger.run()
+  same("drive: an owner-answer from the owner of the ticket repository is no owner decision when projectOwner is another login", stranger.launched[0]?.invocation.model, "claude-opus-5-5")
+  const judgedTickets = [ticket(7, { comments: [launchRecord] })]
+  const judged = scenario({ tickets: judgedTickets, routes: [["--state merged", JSON.stringify([merged(7, "Remaining: owner: pick the export format", "chore/ticket-7")])]], judgeReport: { disposition: "decided", answer: "Use CSV.", source: "FEATURES.md:1", nextStep: "Build the export." }, ...MOVED })
+  keepWrites(judged, judgedTickets)
+  await judged.run()
+  same("drive: a judge decision counts as the answer of projectOwner in the same tick, so the ticket launches at once", [judged.launched.length, judgedTickets[0].labels.includes(OWNER_LABEL)], [1, false])
+}
+
 const orderOfApiCases = async () => {
   const merged = (number, remaining, ago, branch) => ({ number, body: `Tracks ${REPOSITORY}#7\n\n${remaining}`, mergedAt: iso(-ago * 24 * 3600 * 1000), headRefName: branch })
   const newer = merged(45, "Remaining: the export", 1, "chore/ticket-7-r2")
@@ -6215,6 +6247,8 @@ const diffBarCases = async () => {
   const bodied = await settled({ pull: { body: "Closes thomasluizon/orbit-tickets#7\n\nRemaining: none", files: ["tools/README.md"] } })
   same("drive: a body that closes a ticket gets a body-fix order, no park and no merge", [only(bodied.calls, "merge").length, owned(bodied).length, bodied.launched.length, /## This order \(body-fix\)/.test(orderText(bodied))], [0, 0, 1, true])
   T("drive: the body-fix order quotes the closing line and the brief limits the worker to the body", orderText(bodied).includes("- `Closes thomasluizon/orbit-tickets#7`") && orderText(bodied).includes("Change only the body of the open pull request. Push no commit"), orderText(bodied))
+  const movedBody = await settled({ pull: { ticketRepository: "acme/orbit-tickets", formerTicketRepositories: [REPOSITORY], body: `Tracks acme/orbit-tickets#7\n\nCloses ${REPOSITORY}#7\n\nRemaining: none`, files: ["tools/README.md"] } })
+  T("drive: the body-fix order quotes a closing line under a former ticket repository name", orderText(movedBody).includes(`- \`Closes ${REPOSITORY}#7\``), orderText(movedBody))
   const both = await settled({ pull: { body: "Closes thomasluizon/orbit-tickets#7\n\nRemaining: none", commitMessages: ["Closes thomasluizon/orbit-tickets#7"], files: ["tools/README.md"] } })
   same("drive: a closing line in a body and a commit message parks the ticket and gives no body-fix order", [only(both.calls, "merge").length, owned(both).length, both.launched.length], [0, 1, 0])
   const tracking = await settled({ pull: { commitMessages: ["cut fixed context. Tracks thomasluizon/orbit-tickets#7"], files: ["tools/README.md"] } })
@@ -6850,6 +6884,7 @@ export const driverUnit = async () => {
   await reasonKeyCases()
   await quietLogCases()
   await orderOfApiCases()
+  await formerNameCases()
   await orphanClockCases()
   await paceRestartCases()
   await twoAccountCases()
@@ -7055,6 +7090,15 @@ const judgeAndGateReviewCases = async () => {
     only(passingGate.calls, "merge").map((entry) => [entry[1], entry[2]]),
     requests(passingGate).length,
   ], [1, true, true, true, [["ui", 9]], 0])
+
+  // 3a2. The ticket repository has another owner than the account that posts the records: the gate review of that account still counts.
+  const otherOwnerPulls = { ui: [pull(9, { files: ["tools/drive.mjs", "tools/lib/order.mjs"], checks: [check("Unit Tests"), ...lint], ticketRepository: "acme/orbit-tickets", formerTicketRepositories: [REPOSITORY], body: `Tracks ${REPOSITORY}#7\n\nRemaining: none` })], api: [], landing: [] }
+  const otherOwnerGate = scenario({ tickets: [ticket(7)], pulls: otherOwnerPulls, ticketRepository: "acme/orbit-tickets", formerRepositories: [REPOSITORY], gateReview: { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." } })
+  keepWrites(otherOwnerGate, [ticket(7)], otherOwnerPulls)
+  await otherOwnerGate.run()
+  same("drive: gate-review: a ticket repository of another owner than projectOwner still reads the gate review, so the pull request merges after one review", [only(otherOwnerGate.calls, "reviewGatePull").length, only(otherOwnerGate.calls, "merge").map((entry) => [entry[1], entry[2]])], [1, [["ui", 9]]])
+  await otherOwnerGate.run()
+  same("drive: gate-review: the next tick of that pull request orders no second gate review", only(otherOwnerGate.calls, "reviewGatePull").length, 1)
 
   // 3b. A driver pull request whose independent review requests rework posts findings and starts a fix worker with no owner decision.
   const reworkTickets = [ticket(7)]
