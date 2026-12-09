@@ -12,7 +12,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { createTokensV2 } from "@/lib/theme";
 import { expectOptionColumn, expectOptionTwoColumns } from '../support/option-grid';
 import { measureProfileRow } from '../support/profile-row-geometry';
-import { TOUCH_TARGET_MIN } from "@orbit/shared/theme";
+import { TOUCH_TARGET_MIN, typeRoles } from "@orbit/shared/theme";
 import { useUIStore } from "@/stores/ui-store";
 import {
   CalendarHeader,
@@ -468,7 +468,7 @@ describe('Calendar options (mobile)', () => {
     if (fontScale === 2) {
       const text = geometry.texts.find((text) => text.label === words.calendar.showRecurring)!;
       const tick = geometry.parts.find((part) => part.slot === 'check-row-tick')!;
-      expect(tick.top + tick.height / 2).toBeCloseTo(text.top + 23.8 * fontScale / 2, 0);
+      expect(tick.top + tick.height / 2).toBeCloseTo(text.top + typeRoles.row.size * typeRoles.row.lineHeight * fontScale / 2, 0);
     }
     for (const label of [words.calendar.showRecurring, words.calendar.googleCalendar, words.calendar.legendTitle]) {
       const text = geometry.texts.find((text) => text.label === label)!;
