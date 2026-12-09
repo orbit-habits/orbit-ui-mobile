@@ -42,6 +42,7 @@ type NativeHost = {
 const nativeHosts = new Map<number, NativeHost>()
 const HostAncestors = React.createContext<number[]>([])
 let focusedNativeTag: number | null = null
+const textInputHandles = new Map<number, unknown>()
 let touchMode = true
 const DEFAULT_WINDOW_DIMENSIONS = { width: 412, height: 892, scale: 1, fontScale: 1 }
 let windowDimensions = DEFAULT_WINDOW_DIMENSIONS
@@ -152,6 +153,7 @@ function createHostComponent(name: string) {
     })
     React.useLayoutEffect(() => () => {
       nativeHosts.delete(nativeTag)
+      textInputHandles.delete(nativeTag)
       if (focusedNativeTag === nativeTag) focusedNativeTag = null
     }, [nativeTag])
     React.useImperativeHandle(hostRefsNull ? null : ref, () => {
@@ -184,6 +186,7 @@ function createHostComponent(name: string) {
         scrollToOffset: ({ offset, animated }: { offset: number; animated?: boolean }) => scrollToImpl({ y: offset, animated }),
         scrollToEnd: () => {},
       }
+      if (name === 'TextInput') textInputHandles.set(nativeTag, handle)
       return name === 'ScrollView' ? { ...handle, getNativeScrollRef: () => handle } : handle
     }, [nativeTag, props])
 
@@ -217,7 +220,9 @@ const Pressable = createHostComponent('Pressable')
 const ScrollView = createHostComponent('ScrollView')
 const FlatList = createHostComponent('FlatList')
 const RefreshControl = createHostComponent('RefreshControl')
-const TextInput = createHostComponent('TextInput')
+const TextInput = Object.assign(createHostComponent('TextInput'), {
+  State: { currentlyFocusedInput: () => (focusedNativeTag === null ? null : textInputHandles.get(focusedNativeTag) ?? null) },
+})
 const Switch = createHostComponent('Switch')
 const Image = createHostComponent('Image')
 const Modal = createHostComponent('Modal')

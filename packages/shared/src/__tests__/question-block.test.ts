@@ -124,6 +124,39 @@ describe('question block terminal focus', () => {
     await controller.submit(props, words, 'en')
     expect(flags[0]).toBe(true)
   })
+  it.each([
+    { result: { ok: true as const }, moved: true, expected: false },
+    { result: { ok: false as const, status: 409 }, moved: true, expected: false },
+    { result: { ok: false as const, status: 410 }, moved: true, expected: false },
+    { result: { ok: true as const }, moved: false, expected: true },
+    { result: { ok: false as const, status: 409 }, moved: false, expected: true },
+    { result: { ok: false as const, status: 410 }, moved: false, expected: true },
+    { result: { ok: true as const }, moved: undefined, expected: true },
+    { result: { ok: false as const, status: 409 }, moved: undefined, expected: true },
+    { result: { ok: false as const, status: 410 }, moved: undefined, expected: true },
+  ])('sets focusWhenClosed to $expected when focus moved away is $moved and the submit settles with $result', async ({ result, moved, expected }) => {
+    const props = { block, interaction: { ...interaction(), send: vi.fn(async () => result) } }
+    const controller = new QuestionBlockController()
+    complete(controller)
+    const flags: boolean[] = []
+    controller.subscribe(() => { if (controller.getSnapshot().settled) flags.push(controller.focusWhenClosed) })
+    await controller.submit(props, words, 'en', moved === undefined ? undefined : () => moved)
+    expect(flags[0]).toBe(expected)
+  })
+  it('reads the focus predicate once, at settle, and not while the reply is still streaming', async () => {
+    let finish!: (value: { ok: true }) => void
+    const send = vi.fn(() => new Promise<{ ok: true }>(resolve => { finish = resolve }))
+    const composerHasFocus = vi.fn(() => false)
+    const controller = new QuestionBlockController()
+    complete(controller)
+    const pending = controller.submit({ block, interaction: { ...interaction(), send } }, words, 'en', composerHasFocus)
+    composerHasFocus.mockReturnValue(true)
+    expect(composerHasFocus).not.toHaveBeenCalled()
+    finish({ ok: true })
+    await pending
+    expect(composerHasFocus).toHaveBeenCalledTimes(1)
+    expect(controller.focusWhenClosed).toBe(false)
+  })
   it.each([{ status: 500 }, { status: 400 }, { throws: true }, { status: 429, dailyBudgetReached: true as const }])('takes no focus after a submit that leaves the card open %o', async failure => {
     const send = vi.fn(async () => { if ('throws' in failure) throw new Error('offline'); return { ok: false as const, ...failure } })
     const props = { block, interaction: { ...interaction(), send } }

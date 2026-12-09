@@ -31,7 +31,7 @@ function answerSnapshot(props: AnswerBlockProps, state: AnswerBlockState): Block
 export class AnswerBlockController {
   private state: AnswerBlockState = { selectedIds: [], freeText: '', expandedIds: [], acting: false, settled: null, error: null, uncertainAnswer: null }
   private readonly listeners = new Set<() => void>()
-  /** True only after this controller's own submit settles the card, because only then did the focus sit inside it. */
+  /** True only after this controller's own submit settles the card while the focus did not move elsewhere, because only then did the focus sit inside it. */
   focusWhenClosed = false
 
   getSnapshot = (): AnswerBlockState => this.state
@@ -67,12 +67,13 @@ export class AnswerBlockController {
     } catch { reopen() }
   }
 
-  private settleSubmit(text: string, answered: boolean): void {
-    this.focusWhenClosed = true
+  private settleSubmit(text: string, answered: boolean, focusMovedAway?: () => boolean): void {
+    this.focusWhenClosed = !(focusMovedAway?.() ?? false)
     this.update({ settled: { text, answered } })
   }
 
-  async submit(props: AnswerBlockProps, t: AnswerTranslator, locale: string): Promise<void> {
+  /** `focusMovedAway` reads once, when the card settles, whether the person already took focus out of the card. */
+  async submit(props: AnswerBlockProps, t: AnswerTranslator, locale: string, focusMovedAway?: () => boolean): Promise<void> {
     const { definition, interaction } = props
     const { selectedIds, freeText, acting } = this.state
     const answer = answerSnapshot(props, this.state)
@@ -83,11 +84,11 @@ export class AnswerBlockController {
     const labels = blockAnswerOptions(definition).filter(option => selectedIds.includes(option.id)).map(option => option.label)
     try {
       const result = await interaction.send({ kind: definition.kind, labels, answer })
-      if (result.ok) this.settleSubmit(t('answered', { options: formatBlockAnswer(labels, freeText, locale) }), true)
+      if (result.ok) this.settleSubmit(t('answered', { options: formatBlockAnswer(labels, freeText, locale) }), true, focusMovedAway)
       else if (result.dailyBudgetReached || result.allowanceReached) this.update({ error: null, uncertainAnswer: null })
       else {
         const key = blockAnswerErrorKey(result.status)
-        if (key === 'closed' || key === 'alreadyAnswered') this.settleSubmit(t(key), false)
+        if (key === 'closed' || key === 'alreadyAnswered') this.settleSubmit(t(key), false, focusMovedAway)
         else this.update({ error: t(key) })
       }
     } catch {
