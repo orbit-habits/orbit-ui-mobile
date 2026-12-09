@@ -1,58 +1,110 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderToString } from 'react-dom/server'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
+import { createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
+import { holdAccount, resetAuthStore } from '@/__tests__/support/account-change'
+import { TodayProvider } from '@/app/(app)/today-provider'
 
-const mocks = vi.hoisted(() => ({ serverAuthFetch: vi.fn() }))
+const mocks = vi.hoisted(() => ({ serverAuthFetch: vi.fn(), fetch: vi.fn() }))
 
 vi.mock('@/lib/server-fetch', () => ({ serverAuthFetch: mocks.serverAuthFetch }))
-vi.mock('@/app/(app)/today-page-client', () => ({
-  TodayPageClient: ({ initialToday, initialHabits, initialProfile }: {
-    initialToday: string
-    initialHabits: { items: unknown[] } | null
-    initialProfile: { name: string } | null
-  }) => (
-    <div data-testid="today-server-result">
-      {`${initialToday}:${initialHabits?.items.length ?? 'missing'}:${initialProfile?.name ?? 'missing'}`}
-    </div>
-  ),
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-account-id': 'user-1' }) }))
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/',
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }))
+vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }))
 
-const { default: TodayPage } = await import('@/app/(app)/page')
+const { default: TodayPage } = await import('@/app/(app)/(today)/page')
+const { TodayPageClient } = await import('@/app/(app)/today-page-client')
+
+const habitsPage = (titles: string[]) => ({
+  items: titles.map((title, index) => createMockHabitScheduleItem({ id: `habit-${index}`, title, dueDate: '2026-08-29', scheduledDates: ['2026-08-29'] })),
+  page: 1,
+  pageSize: 50,
+  totalCount: titles.length,
+  totalPages: 1,
+})
+
+const habitRowTitles = () => [...document.querySelectorAll('[data-habit-row-title-block]')].map((row) => row.textContent)
+
+const initialTodayOf = (page: React.ReactNode) => (page as React.ReactElement<{ initialToday: string }>).props.initialToday
+
+const profileReads = () => mocks.fetch.mock.calls.filter(([url]) => String(url).includes(API.profile.get))
+
+function renderPage(page: React.ReactNode) {
+  return render(<QueryClientProvider client={new QueryClient()}><TodayProvider>{page}</TodayProvider></QueryClientProvider>)
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-08-29T12:00:00Z'))
+  mocks.serverAuthFetch.mockReset()
+  mocks.fetch.mockReset()
+  mocks.fetch.mockImplementation(() => new Promise(() => undefined))
+  vi.stubGlobal('fetch', mocks.fetch)
+  holdAccount('user-1')
+})
+
+afterEach(async () => {
+  cleanup()
+  vi.useRealTimers()
+  await resetAuthStore()
+  vi.unstubAllGlobals()
+})
 
 describe('Today server page', () => {
-  beforeEach(() => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-08-29T12:00:00Z'))
-    mocks.serverAuthFetch.mockReset()
+  it('renders the selected day, habits, and account profile while the tab holds the rendering account', async () => {
+    mocks.serverAuthFetch.mockImplementation(async (url: string) =>
+      url === API.profile.get ? profileFixture : habitsPage(['Take lithium']))
+
+    renderPage(await TodayPage({ searchParams: Promise.resolve({}) }))
+
+    await waitFor(() => expect(habitRowTitles()).toEqual([expect.stringContaining('Take lithium')]))
+    expect(screen.queryByRole('status', { name: 'profile.loading' })).not.toBeInTheDocument()
+    expect(mocks.serverAuthFetch).toHaveBeenCalledWith(API.profile.get, { cache: 'no-store' }, expect.anything())
   })
 
-  afterEach(() => vi.useRealTimers())
-
-  it('passes the selected day, habits, and account profile into the rendered client page', async () => {
-    mocks.serverAuthFetch.mockImplementation(async (url: string) =>
-      url === API.profile.get
-        ? profileFixture
-        : { items: [], page: 1, pageSize: 50, totalCount: 0, totalPages: 1 })
+  it('reads the first requested day for the habits preload', async () => {
+    mocks.serverAuthFetch.mockResolvedValue(habitsPage([]))
 
     const page = await TodayPage({ searchParams: Promise.resolve({ date: ['2026-08-20', '2026-08-21'] }) })
 
-    expect(renderToString(page)).toContain(`2026-08-29:0:${profileFixture.name}`)
+    expect(initialTodayOf(page)).toBe('2026-08-29')
     expect(mocks.serverAuthFetch).toHaveBeenCalledWith(
       '/api/habits?dateFrom=2026-08-20&dateTo=2026-08-20',
       { cache: 'no-store' },
       expect.anything(),
     )
-    expect(mocks.serverAuthFetch).toHaveBeenCalledWith(API.profile.get, { cache: 'no-store' }, expect.anything())
+  })
+
+  it('renders the profile loading status and no habits when the tab holds another account than the one that rendered the payload', async () => {
+    mocks.serverAuthFetch.mockImplementation(async (url: string) =>
+      url === API.profile.get ? profileFixture : habitsPage(['Take lithium']))
+    const page = await TodayPage({ searchParams: Promise.resolve({}) })
+    await resetAuthStore()
+    vi.stubGlobal('fetch', mocks.fetch)
+    holdAccount('user-2')
+
+    renderPage(page)
+
+    expect(screen.getByRole('status', { name: 'profile.loading' })).toBeInTheDocument()
+    expect(habitRowTitles()).toEqual([])
+    expect(screen.queryByText('Take lithium', { exact: false })).not.toBeInTheDocument()
   })
 
   it('preloads the account day while the server is on the next UTC day', async () => {
     vi.setSystemTime(new Date('2026-10-28T01:30:00Z'))
     mocks.serverAuthFetch.mockImplementation(async (url: string) => url === API.profile.get
       ? { ...profileFixture, timeZone: 'America/Sao_Paulo' }
-      : { items: [], page: 1, pageSize: 50, totalCount: 0, totalPages: 1 })
+      : habitsPage([]))
+
     const page = await TodayPage({ searchParams: Promise.resolve({}) })
-    expect(renderToString(page)).toContain('2026-10-27:0:')
+
+    expect(initialTodayOf(page)).toBe('2026-10-27')
     expect(mocks.serverAuthFetch).toHaveBeenCalledWith(
       '/api/habits?dateFrom=2026-10-27&dateTo=2026-10-27&includeOverdue=true',
       { cache: 'no-store' }, expect.anything(),
@@ -62,11 +114,40 @@ describe('Today server page', () => {
   it('keeps the habits preload when the profile request fails', async () => {
     mocks.serverAuthFetch.mockImplementation(async (url: string) => {
       if (url === API.profile.get) throw new Error('Profile unavailable')
-      return { items: [], page: 1, pageSize: 50, totalCount: 0, totalPages: 1 }
+      return habitsPage(['Take lithium'])
     })
 
     const page = await TodayPage({ searchParams: Promise.resolve({}) })
+    renderPage(page)
 
-    expect(renderToString(page)).toContain('2026-08-29:0:missing')
+    expect(screen.getByRole('status', { name: 'profile.loading' })).toBeInTheDocument()
+    expect((page as React.ReactElement<{ initialHabits: { items: unknown[] } | null; initialProfile: unknown }>).props).toMatchObject({
+      initialToday: '2026-08-29',
+      initialHabits: { items: [expect.objectContaining({ title: 'Take lithium' })] },
+      initialProfile: null,
+    })
+  })
+})
+
+describe('Today client seed', () => {
+  const seeded = (seedAccountId: string | null) => (
+    <TodayPageClient initialToday="2026-08-29" initialHabits={null} initialProfile={profileFixture} seedAccountId={seedAccountId} />
+  )
+
+  it('drops a seed that another account rendered', async () => {
+    await resetAuthStore()
+    vi.stubGlobal('fetch', mocks.fetch)
+    holdAccount('user-2')
+
+    renderPage(seeded('user-1'))
+
+    expect(screen.getByRole('status', { name: 'profile.loading' })).toBeInTheDocument()
+  })
+
+  it('reads the profile once after a client mount that took the seed', async () => {
+    renderPage(seeded('user-1'))
+
+    expect(screen.queryByRole('status', { name: 'profile.loading' })).not.toBeInTheDocument()
+    await waitFor(() => expect(profileReads()).toHaveLength(1))
   })
 })

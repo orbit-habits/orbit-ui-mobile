@@ -3,7 +3,8 @@ import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import type { ProactiveItem } from '@orbit/shared/types'
 import type { NotificationItem } from '@orbit/shared/types/notification'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render as renderWithoutClient, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderToString } from 'react-dom/server'
 import { TodayPageClient } from '@/app/(app)/today-page-client'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
@@ -11,6 +12,11 @@ import type { Profile } from '@orbit/shared/types/profile'
 import { useUIStore } from '@/stores/ui-store'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
 import { useHabitViewSearch } from '@/hooks/use-habit-view-search'
+
+function render(ui: React.ReactElement) {
+  const client = new QueryClient()
+  return renderWithoutClient(ui, { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> })
+}
 
 const mocks = vi.hoisted(() => ({
   animate: vi.fn(
@@ -255,11 +261,13 @@ describe('web Today Astra owned surfaces', () => {
     mocks.profileReady = false
 
     const markup = renderToString(
-      <TodayPageClient
-        initialToday="2026-08-29"
-        initialHabits={null}
-        initialProfile={profileFixture}
-      />,
+      <QueryClientProvider client={new QueryClient()}>
+        <TodayPageClient
+          initialToday="2026-08-29"
+          initialHabits={null}
+          initialProfile={profileFixture}
+        />
+      </QueryClientProvider>,
     )
 
     expect(markup).toContain('data-testid="today-habit-list"')

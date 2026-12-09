@@ -4,7 +4,7 @@ import { AccessibilityInfo, findNodeHandle, Text, View } from 'react-native'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
-import { AnswerBlockController, answerUsesQuickOptions, getAnswerBlockView, type AnswerBlockProps, type AnswerBlockView, type AnswerBlockState } from '@orbit/shared/chat'
+import { AnswerBlockController, answerUsesQuickOptions, getAnswerBlockView, type AnswerBlockProps, type AnswerBlockView, type AnswerBlockState, type AnswerTranslator } from '@orbit/shared/chat'
 import { BlockFrame } from '@/components/ui/block-frame'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { RadioRow } from '@/components/ui/select-check'
@@ -14,9 +14,10 @@ import { HabitBlockRow } from './habit-block-row'
 import { IconButton } from '@/components/ui/icon-button'
 import { Proposed } from '@/components/ui/proposed'
 import { Input } from '@/components/ui/input'
-import { OptionCard, optionGridStyle } from '@/components/ui/option-card'
+import { OptionCard, useOptionGridStyle } from '@/components/ui/option-card'
 import { useFlag } from '@/hooks/use-flag'
 import { Check, Lock, ArrowUp } from '@/components/ui/icons'
+import { focusComposerInput } from '@/lib/composer-focus'
 
 type AnswerContentProps = Readonly<{
   view: AnswerBlockView
@@ -38,8 +39,9 @@ function AnswerOptions({ view, controller }: Pick<AnswerContentProps, 'view' | '
 }
 
 function AnswerQuickOptions({ view, controller }: Pick<AnswerContentProps, 'view' | 'controller'>) {
-  return <View role="group" accessibilityLabel={view.title} style={optionGridStyle}>
-    {view.options.map(option => <OptionCard key={option.id} label={option.label} selected={option.selected} disabled={view.disabled}
+  const optionGrid = useOptionGridStyle()
+  return <View role="group" accessibilityLabel={view.title} style={optionGrid}>
+    {view.options.map(option => <OptionCard key={option.id} personal={option.personal} label={option.label} selected={option.selected} disabled={view.disabled}
       onSelect={() => view.single ? controller.select(option.id) : controller.check(option.id, !option.selected)} />)}
   </View>
 }
@@ -77,16 +79,26 @@ function TerminalAnswer({ text, answered, focus }: Readonly<{ text: string; answ
   </View>
 }
 
+function closeHandler(closable: boolean, props: AnswerBlockProps, controller: AnswerBlockController, t: AnswerTranslator): (() => void) | undefined {
+  if (!closable) return undefined
+  return () => {
+    void controller.close(props, t)
+    focusComposerInput()
+    AccessibilityInfo.announceForAccessibility(t('closed'))
+  }
+}
+
 export function AnswerBlock(props: AnswerBlockProps) {
   const { t: translate, i18n } = useTranslation()
-  const t: import('@orbit/shared/chat').AnswerTranslator = (key, values) => translate(`chat.choice.${key}`, values)
-  const [controller] = useState(() => new AnswerBlockController(props))
+  const t: AnswerTranslator = (key, values) => translate(`chat.choice.${key}`, values)
+  const [controller] = useState(() => new AnswerBlockController())
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const view = getAnswerBlockView(props, state, t)
   const submit = () => controller.submit(props, t, i18n.language)
 
   return <View style={{ minWidth: 0 }} testID={`answer-block-${props.definition.kind}`}>
     {view.closed ? <TerminalAnswer text={view.closed} answered={view.answered} focus={controller.focusWhenClosed} /> : <BlockFrame state={view.acting ? 'acting' : 'resting'} title={view.title} wrapTitle items={[]}
+      onClose={closeHandler(view.closable, props, controller, t)} closeDisabled={view.closeDisabled}
       body={<AnswerBody view={view} state={state} controller={controller} submit={submit} />}
       actions={<AnswerSubmit view={view} submit={submit} />} />}
   </View>

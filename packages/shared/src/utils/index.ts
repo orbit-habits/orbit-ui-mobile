@@ -3,7 +3,7 @@ export { ASTRA_BUTTON_GAP, ASTRA_STACK_CLEARANCE } from './astra-button'
 export { getSegmentedControlLayout } from './segmented-control'
 export { achievementEmoji } from './achievement-emoji'
 export { createStepUpSessionState, type StepUpSessionState } from './step-up-session'
-export { submitApiKeyCreation, openApiKeyScopeOrStartStepUp, type ApiKeyCreationAdapter } from './api-key-creation'
+export { activeApiKeys, submitApiKeyCreation, openApiKeyScopeOrStartStepUp, type ApiKeyCreationAdapter } from './api-key-creation'
 export {
   API_KEY_CREATE_QUESTION_KEYS,
   apiKeyCreatePosition,

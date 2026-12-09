@@ -164,7 +164,7 @@ static std::string elevation() {
 extern "C" void orbit_push_request(bool prompt, bool token) {
     (void)prompt;
     if (!manager) { emit(0, "manager=null " + elevation()); return; }
-    try {
+    run_request([&]() {
         Apartment apartment;
         auto setting = notifications.Setting();
         if (setting == AppNotificationSetting::Unsupported) {
@@ -175,7 +175,7 @@ extern "C" void orbit_push_request(bool prompt, bool token) {
         if (setting != AppNotificationSetting::Enabled) { emit(3); return; }
         if (!token) { emit(2); return; }
         if (!registered) { manager.Register(); registered = true; }
-        renew_channel(channel, winrt::clock::now(), []() -> PushNotificationChannel {
+        if (!renew_or_fail(channel, winrt::clock::now(), []() -> PushNotificationChannel {
             auto operation = manager.CreateChannelAsync(remoteId);
             if (operation.wait_for(std::chrono::seconds(300)) != winrt::Windows::Foundation::AsyncStatus::Completed) {
                 operation.Cancel(); return nullptr;
@@ -183,10 +183,9 @@ extern "C" void orbit_push_request(bool prompt, bool token) {
             auto result = operation.GetResults();
             if (result.Status() != PushNotificationChannelStatus::CompletedSuccess) return nullptr;
             return result.Channel();
-        });
-        if (!channel) { emit(7); return; }
+        }, emit)) return;
         emit(4, winrt::to_string(channel.Uri().ToString()));
-    } catch (...) { emit(7); }
+    }, emit);
 }
 
 extern "C" bool orbit_push_show(char const* title, char const* body, char const* activation, bool done, char const* label) {

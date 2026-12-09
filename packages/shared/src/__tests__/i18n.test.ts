@@ -490,6 +490,32 @@ describe('i18n locale parity', () => {
     }
   })
 
+  it('enforces unslop-ui chart readout, unread key removal, count-free tool titles, and single-sentence feature guide copy', () => {
+    expect(en.charts.bar.selectedDay).toBe('{date} · {done} of {scheduled}')
+    expect(ptBR.charts.bar.selectedDay).toBe('{date} · {done} de {scheduled}')
+    const removedKeys = [
+      ['astraRail', 'title'].join('.'), ['astraRail', 'subtitle'].join('.'),
+      `profile.subscription.${['pro', 'Hint'].join('')}`, `profile.subscription.${['free', 'Hint'].join('')}`, `profile.subscription.${['trialEnded', 'Hint'].join('')}`,
+    ]
+    for (const [locale, flat] of [['en', enFlat], ['pt-BR', ptFlat]] as const) {
+      for (const removed of removedKeys) {
+        expect(flat.has(removed), `${locale}: ${removed}`).toBe(false)
+      }
+      expect(flat.get('onboarding.featureGuide.astraSection.toolsBreadthTitle'), locale).not.toMatch(/\d/)
+      expect(flat.get('onboarding.featureGuide.connectSection.assistantCanDoTitle'), locale).not.toMatch(/\d/)
+      for (const [key, value] of flat) {
+        if (!key.startsWith('onboarding.featureGuide.') || !key.endsWith('Desc') && !key.endsWith('DescIos')) continue
+        expect(value, `${locale}: ${key}`).toMatch(/^[^.!?]+\.$/)
+        expect(value, `${locale}: ${key}`).not.toMatch(/\b(?:71|93)\b|circle|círculo|colorid|in color|search icon|ícone de busca|\bflag\b|\bbandeira\b|chips below|filtros abaixo/i)
+      }
+    }
+    for (const [key, value] of enFlat) {
+      if (!key.startsWith('onboarding.featureGuide.') || !key.endsWith('Title')) continue
+      const trailingWords = value.split(/\s+/).slice(1).filter((word) => !/^(?:Orbit|Wrapped|Progress|Profile|Today|Google|Calendar|Android|MCP|XP|API)$/.test(word))
+      expect(trailingWords.filter((word) => /^\p{Lu}/u.test(word)), key).toEqual([])
+    }
+  })
+
 })
 
 

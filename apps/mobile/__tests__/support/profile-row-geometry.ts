@@ -1,5 +1,5 @@
-import { StyleSheet, type PressableProps, type TextStyle, type ViewStyle } from 'react-native'
-import Yoga, { type Node as YogaNode } from 'yoga-layout'
+import { StyleSheet, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
+import Yoga, { type Errata, type Node as YogaNode } from 'yoga-layout'
 import { Resvg } from '@resvg/resvg-js'
 import { act, type ReactTestRenderer } from 'react-test-renderer'
 import { applyBorderWidths } from '@/__tests__/support/yoga-borders'
@@ -11,22 +11,27 @@ interface HostRow {
 }
 
 const widths = new Map<string, number>()
+const FONT_FACES = { Geist: { family: 'Geist', pkg: 'geist' }, GeistMono: { family: 'Geist Mono', pkg: 'geist-mono' }, SpaceGrotesk: { family: 'Space Grotesk', pkg: 'space-grotesk' } } as const
 
 function textWidth(label: string, style: TextStyle, scale: number): number {
   const size = Number(style.fontSize ?? 17) * scale
   const cacheKey = `${style.fontFamily}:${size}:${label}`
   const cached = widths.get(cacheKey)
   if (cached !== undefined) return cached
-  const mono = style.fontFamily?.startsWith('GeistMono_')
-  const family = mono ? 'Geist Mono' : 'Geist'
-  const file = mono ? require.resolve('@expo-google-fonts/geist-mono/400Regular/GeistMono_400Regular.ttf')
-    : style.fontFamily === 'Geist_500Medium' ? require.resolve('@expo-google-fonts/geist/500Medium/Geist_500Medium.ttf') : require.resolve('@expo-google-fonts/geist/400Regular/Geist_400Regular.ttf')
+  const [face, weight] = (style.fontFamily ?? 'Geist_400Regular').split('_') as [keyof typeof FONT_FACES, string]
+  const { family, pkg } = FONT_FACES[face]
+  const file = require.resolve(`@expo-google-fonts/${pkg}/${weight}/${face}_${weight}.ttf`)
   const escaped = label.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="4000" height="100"><text y="60" font-family="${family}" font-size="${size}" letter-spacing="${Number(style.letterSpacing ?? 0) * scale}">${escaped}</text></svg>`
   const bounds = new Resvg(svg, { font: { fontFiles: [file], loadSystemFonts: false } }).getBBox()
   const width = bounds ? Math.ceil(bounds.x + bounds.width) : 0
   widths.set(cacheKey, width)
   return width
+}
+
+/** The one-line width of a label with no container limit, as the device `onLayout` of an absolute sizer reports it. */
+export function naturalTextWidth(label: string, style: StyleProp<TextStyle>): number {
+  return textWidth(label, StyleSheet.flatten(style), 1)
 }
 
 function wrappedLines(label: string, available: number, style: TextStyle, scale: number): number {
@@ -60,7 +65,7 @@ function applyDimensions(node: YogaNode, style: ViewStyle) {
   if (style.maxWidth === '100%') node.setMaxWidthPercent(100)
   if (style.maxWidth === '50%') node.setMaxWidthPercent(50)
   if (typeof style.width === 'number') node.setWidth(style.width)
-  if (style.width === '100%') node.setWidthPercent(100)
+  if (typeof style.width === 'string' && /^\d+(\.\d+)?%$/.test(style.width)) node.setWidthPercent(Number(style.width.slice(0, -1)))
   if (typeof style.height === 'number') node.setHeight(style.height)
   if (typeof style.minHeight === 'number') node.setMinHeight(style.minHeight)
 }
@@ -73,7 +78,9 @@ function applyAlignment(node: YogaNode, style: ViewStyle) {
   if (style.alignItems === 'center') node.setAlignItems(Yoga.ALIGN_CENTER)
   if (style.alignItems === 'flex-start') node.setAlignItems(Yoga.ALIGN_FLEX_START)
   if (style.justifyContent === 'center') node.setJustifyContent(Yoga.JUSTIFY_CENTER)
+  if (style.justifyContent === 'space-between') node.setJustifyContent(Yoga.JUSTIFY_SPACE_BETWEEN)
   if (typeof style.gap === 'number') node.setGap(Yoga.GUTTER_ALL, style.gap)
+  if (typeof style.columnGap === 'number') node.setGap(Yoga.GUTTER_COLUMN, style.columnGap)
 }
 
 function applyStyle(node: YogaNode, style: ViewStyle) {
@@ -134,8 +141,9 @@ function hitExtension({ hitSlop }: HostRow['props']) {
   return { hitWidth: (hitSlop.left ?? 0) + (hitSlop.right ?? 0), hitHeight: (hitSlop.top ?? 0) + (hitSlop.bottom ?? 0) }
 }
 
-export function measureProfileRow(host: HostRow, width: number, scale: number, scaledPixels = (size: number) => size * scale) {
+export function measureProfileRow(host: HostRow, width: number, scale: number, scaledPixels = (size: number) => size * scale, errata: Errata = Yoga.ERRATA_NONE) {
   const config = Yoga.Config.create()
+  config.setErrata(errata)
   config.setPointScaleFactor(0)
   const boxes: { node: YogaNode; testID: string }[] = []
   const parts: { node: YogaNode; slot: string; style: ViewStyle }[] = []

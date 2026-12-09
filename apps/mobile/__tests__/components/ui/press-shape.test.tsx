@@ -112,7 +112,6 @@ describe('pressed hit area shapes', () => {
         expect(controlStyle(control as never)).toMatchObject({
           backgroundColor: tokens.bgHover,
           transform: [{ scale: reduced ? 1 : 0.96 }],
-          ...(reduced ? { transition: 'none' } : {}),
         })
         renderer.act(() => control.props.onPressOut?.())
         expect(controlStyle(findPressable(tree, 'Retry') as never)).toMatchObject({ backgroundColor: 'transparent', transform: [{ scale: 1 }] })

@@ -104,10 +104,8 @@ export function questionBlockStatus(props: QuestionBlockProps, state: QuestionBl
 export class QuestionBlockController {
   private state: QuestionBlockState = { answers: {}, invalidIds: [], validationAttempt: 0, acting: false, settled: null, error: null, uncertainAnswer: null }
   private readonly listeners = new Set<() => void>()
-  focusWhenClosed: boolean
-  constructor(props?: QuestionBlockProps) {
-    this.focusWhenClosed = props ? !props.savedAnswer && !closedByProps(props) : true
-  }
+  /** True only after this controller's own submit settles the card, because only then did the focus sit inside it. */
+  focusWhenClosed = false
   getSnapshot = (): QuestionBlockState => this.state
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -135,15 +133,17 @@ export class QuestionBlockController {
   /** Closes the card at once and asks the API to keep it closed. A failure reopens the card with its answers kept. */
   async close(props: QuestionBlockProps, words: QuestionWords): Promise<void> {
     if (questionBlockStatus(props, this.state, words).closeDisabled) return
-    const focusWhenClosed = this.focusWhenClosed
-    this.focusWhenClosed = false
     this.update({ settled: { text: words.closed, answered: false }, error: null })
-    const reopen = () => { this.focusWhenClosed = focusWhenClosed; this.update({ settled: null, error: words.error }) }
+    const reopen = () => { this.update({ settled: null, error: words.error }) }
     try {
       const outcome = blockCloseOutcome(await props.interaction!.close!(props.block.blockId))
       if (outcome === 'alreadyAnswered') this.update({ settled: { text: words.alreadyAnswered, answered: false } })
       else if (outcome === 'error') reopen()
     } catch { reopen() }
+  }
+  private settleSubmit(text: string, answered: boolean): void {
+    this.focusWhenClosed = true
+    this.update({ settled: { text, answered } })
   }
   async submit(props: QuestionBlockProps, words: QuestionWords, locale: string): Promise<void> {
     if (questionBlockStatus(props, this.state, words).submitDisabled) return
@@ -154,11 +154,12 @@ export class QuestionBlockController {
     const labels = questionAnswerLabels(props.block, this.state.answers, words, locale)
     try {
       const result = await props.interaction!.send({ kind: 'question', answer, labels })
-      if (result.ok) this.update({ settled: { text: words.answered(formatBlockAnswer(labels, undefined, locale)), answered: true } })
+      if (result.ok) this.settleSubmit(words.answered(formatBlockAnswer(labels, undefined, locale)), true)
       else if (result.dailyBudgetReached || result.allowanceReached) this.update({ error: null, uncertainAnswer: null })
       else {
         const key = blockAnswerErrorKey(result.status)
-        this.update(key === 'closed' || key === 'alreadyAnswered' ? { settled: { text: words[key], answered: false } } : { error: words[key] })
+        if (key === 'closed' || key === 'alreadyAnswered') this.settleSubmit(words[key], false)
+        else this.update({ error: words[key] })
       }
     } catch { this.update({ error: words.error }) }
     finally { this.update({ acting: false }) }

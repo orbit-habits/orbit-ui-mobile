@@ -13,7 +13,7 @@ import { ThemedIconButton } from '@/components/ui/icon-button'
 import { formatAPIDate, formatCalendarMonthHeading, formatLocaleDate, parseAPIDate, resolveCalendarJumpPhrase } from '@orbit/shared/utils'
 import { subMonths } from 'date-fns'
 import { Input } from '@/components/ui/input'
-import { OptionCard } from '@/components/ui/option-card'
+import { OptionCard, useOptionGridStyle } from '@/components/ui/option-card'
 import { PillButton } from '@/components/ui/pill-button'
 
 type Tokens = ReturnType<typeof createTokensV2>
@@ -37,6 +37,7 @@ interface CalendarJumpQuestionProps {
 function CalendarJumpQuestion({ currentMonth, todayKey, onToday, onMonth, onDate }: Readonly<CalendarJumpQuestionProps>) {
   const { t, i18n } = useTranslation()
   const [phrase, setPhrase] = useState('')
+  const optionGrid = useOptionGridStyle()
   const [unresolved, setUnresolved] = useState(false)
   const lastMonth = subMonths(parseAPIDate(todayKey), 1)
   const submit = () => {
@@ -45,9 +46,9 @@ function CalendarJumpQuestion({ currentMonth, todayKey, onToday, onMonth, onDate
     else setUnresolved(true)
   }
   return <View testID="calendar-jump-question" style={jumpStyles.question}>
-    <View style={jumpStyles.options}>
-      <View style={jumpStyles.option}><OptionCard label={t('dates.today')} onSelect={onToday} /></View>
-      <View style={jumpStyles.option}><OptionCard label={t('calendar.monthPickerLastMonth')} onSelect={() => onMonth(lastMonth.getMonth(), lastMonth.getFullYear())} /></View>
+    <View style={optionGrid}>
+      <OptionCard label={t('dates.today')} onSelect={onToday} />
+      <OptionCard label={t('calendar.monthPickerLastMonth')} onSelect={() => onMonth(lastMonth.getMonth(), lastMonth.getFullYear())} />
     </View>
     <View style={jumpStyles.freePath}>
       <Input label={t('calendar.monthPickerTyped')} value={phrase} placeholder={t('calendar.monthPickerTypedPlaceholder')} autoComplete="off"
@@ -60,8 +61,6 @@ function CalendarJumpQuestion({ currentMonth, todayKey, onToday, onMonth, onDate
 
 const jumpStyles = StyleSheet.create({
   question: { gap: SPACING.s24 },
-  options: { flexDirection: 'row', gap: SPACING.s12 },
-  option: { flex: 1, minWidth: 0 },
   freePath: { gap: SPACING.s12 },
   action: { flexDirection: 'row' },
 })

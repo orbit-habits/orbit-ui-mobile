@@ -59,3 +59,22 @@ ruleTester.run('no-unjustified-disable', rule('no-unjustified-disable'), {
     },
   ],
 })
+
+ruleTester.run('no-feature-key-assertion', rule('no-feature-key-assertion'), {
+  valid: [
+    'const key = "offline_mode" satisfies FeatureKey',
+    'const habit = value as Habit',
+    'const items = ["a"] as const',
+  ],
+  invalid: [
+    { code: 'const key = "new_flag" as FeatureKey', errors: [{ messageId: 'featureKeyAssertion' }] },
+    { code: 'const key = <FeatureKey>"new_flag"', languageOptions: { parserOptions: { ecmaFeatures: { jsx: false } } }, errors: [{ messageId: 'featureKeyAssertion' }] },
+    { code: 'const key = "new_flag" as config.FeatureKey', errors: [{ messageId: 'featureKeyAssertion' }] },
+    { code: 'const key = "new_flag" as FeatureKey | undefined', errors: [{ messageId: 'featureKeyAssertion' }] },
+    { code: 'const keys = ["new_flag"] as FeatureKey[]', errors: [{ messageId: 'featureKeyAssertion' }] },
+    { code: 'const set = new Set(["new_flag"]) as Set<FeatureKey>', errors: [{ messageId: 'featureKeyAssertion' }] },
+    { code: 'import type { FeatureKey as Flag } from "./config"\nconst key = "new_flag" as Flag', errors: [{ messageId: 'featureKeyAssertion' }] },
+    { code: 'const key = "new_flag" as import("./config").FeatureKey', errors: [{ messageId: 'featureKeyAssertion' }] },
+    { code: 'type Flag = FeatureKey\nconst key = "new_flag" as Flag', errors: [{ messageId: 'featureKeyAssertion' }] },
+  ],
+})

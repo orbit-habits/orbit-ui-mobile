@@ -3,7 +3,7 @@
  * (`toolCall.name`, `toolCall.args`, `cwd`, `conversationId`) and reads its decision as JSON on stdout. The adapter turns the input
  * into the shape that the `gh`, size and gate hooks read, runs their checks, and prints the `agy` decision.
  * The owner's own `agy` reads the same hooks file, so a process with no `ORBIT_WORKER_AGY` gets an allow at once.
- * It runs the `gh` hook on each shell command of a driver run. It runs the size hooks while `ORBIT_WORKER_WORKTREE` names a
+ * It runs the `gh` hook of the same file on each shell command of a driver run. It runs the size hooks while `ORBIT_WORKER_WORKTREE` names a
  * worktree, and the gate hook at the stop while `ORBIT_WORKER_RUN` names a launch. The plain prefixes and the file rules of
  * `WORKER_DENY` refuse the denied commands and file writes.
  */
@@ -94,7 +94,8 @@ export const agyDecision = ({ event, input, environment, blockLog = null, checks
   try {
     // The `gh` hook speaks first, so a denied `gh` call names its own rule. Each denied shell command goes in the block log.
     const shell = hookInput.tool_name === "Bash"
-    const reason = (shell ? checks.gh({ command: hookInput.tool_input.command, cwd: hookInput.cwd, own: worktree !== null && branch !== null ? { worktree, branch } : null }) : null) ?? denyListReason(hookInput)
+    const own = worktree !== null && branch !== null ? { worktree, branch } : null
+    const reason = (shell ? checks.gh({ command: hookInput.tool_input.command, cwd: hookInput.cwd, own }) : null) ?? denyListReason(hookInput)
     if (reason !== null) {
       if (shell && blockLog !== null) note(blockLog, `${JSON.stringify({ at: new Date().toISOString(), cwd: hookInput.cwd, reason })}\n`)
       return deny(reason)

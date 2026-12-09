@@ -42,7 +42,7 @@ export function resolveHabitMonthDaySelection(monthDays: readonly number[], anch
 export function formatHabitMonthDays(monthDays: readonly number[], translate: MonthDayTranslator): string {
   const labels = normalizeHabitMonthDays(monthDays).map((day) => translate('habits.frequency.monthDay', { day }))
   if (labels.length < 2) return labels[0] ?? ''
-  return translate('listFormatting.pair', { first: labels.slice(0, -1).join(', '), last: labels[labels.length - 1]! })
+  return translate('listFormatting.pair', { first: labels.slice(0, -1).join(', '), last: labels.at(-1)! })
 }
 
 export function formatHabitMonthDaySchedule(

@@ -12,7 +12,7 @@ import { join, resolve } from "node:path"
 
 export const ACCOUNT_SECTION = "Driver accounts"
 export const ACCOUNT_COLUMNS = ["Name", "Account", "Runner", "Home", "Workers", "Pace", "Model", "From", "Until", "Reviewer"]
-export const RUNNERS = ["claude", "codex", "gemini"]
+export const RUNNERS = ["claude", "gemini"]
 
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/
 const WORKERS = /^\d+$/

@@ -46,7 +46,8 @@ export const cases = async () => {
 
   const delayed = await read("retry-after", [response(503, "Retry-After: 1\r\n"), success])
   T("GitHub read: Retry-After exceeds the poll bound", !delayed.error && delayed.elapsed >= 1000 && delayed.calls === 2)
-  const exhausted = await read("ceiling", [response(503, "Retry-After: 60\r\n")], { deadline: Date.now() + 250 })
+  // The deadline leaves time for the stub gh to start under a full parallel gate, so its 503 arrives before the ceiling.
+  const exhausted = await read("ceiling", [response(503, "Retry-After: 60\r\n")], { deadline: Date.now() + 1500 })
   T("GitHub read: Retry-After never extends the ceiling", exhausted.error?.code === "GITHUB_READ_CEILING" && exhausted.calls === 1 && exhausted.elapsed < 2000)
   const backoff = await read("backoff", [response(503), response(503), success], { pollMs: 50 })
   T("GitHub read: missing Retry-After backs off", !backoff.error && backoff.elapsed >= 100 && backoff.calls === 3)

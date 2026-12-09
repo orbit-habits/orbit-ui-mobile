@@ -2,7 +2,7 @@ import { fetchWithThrottle } from '@/lib/throttle-fetch'
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 
 import { API } from '@orbit/shared/api'
-import { ApiClientError, getFriendlyErrorMessage } from '@orbit/shared/utils'
+import { ApiClientError, activeApiKeys, getFriendlyErrorMessage } from '@orbit/shared/utils'
 import type { ApiKey, ApiKeyCreateRequest, ApiKeyCreateResponse } from '@orbit/shared/types'
 import { apiKeyKeys, profileKeys } from '@orbit/shared/query'
 import { createApiKey, revokeApiKey } from '@/lib/actions/api-keys'
@@ -46,7 +46,7 @@ export function useApiKeyManagement({
     staleTime: 5 * 60 * 1000,
   })
 
-  const apiKeys = apiKeysQuery.data ?? []
+  const apiKeys = activeApiKeys(apiKeysQuery.data ?? [])
   const { config } = useConfig()
   const canCreateKey = apiKeys.length < config.limits.maxActiveApiKeys
   const [createKeyError, setCreateKeyError] = useAccountScopedState<string | null>(null)

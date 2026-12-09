@@ -48,6 +48,8 @@ type BlockFrameCommon = {
   readonly wrapTitle?: boolean
   readonly titleMode?: 'label' | 'typed'
   readonly focusTitleOnMount?: boolean
+  readonly onClose?: () => void
+  readonly closeDisabled?: boolean
   readonly count?: React.ReactNode
   readonly items: readonly BlockFrameItem[]
   readonly body?: React.ReactNode

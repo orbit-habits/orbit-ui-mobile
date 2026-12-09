@@ -40,7 +40,7 @@ function HabitSearch({ items, selectedIds, atLimit, onToggle }: Readonly<{ items
     {searching && matches.length === 0 ? <Text style={[styles.note, { color: tokens.fg2 }]}>{t('habits.moveParent.noSearchResults')}</Text> : null}
     {matches.map((habit) => {
       const selected = selectedIds.includes(habit.id)
-      return <PickerRow key={habit.id} name={habit.title} selected={selected} disabled={!selected && atLimit} onToggle={() => onToggle(habit.id)} value={selected ? '✓' : ''} valueHidden valueStyle={{ flex: 1, color: tokens.fg2 }} />
+      return <PickerRow key={habit.id} name={habit.title} selected={selected} disabled={!selected && atLimit} onToggle={() => onToggle(habit.id)} value={selected ? '✓' : ''} valueHidden />
     })}
   </>
 }
@@ -61,7 +61,7 @@ export function useGoalHabitsView({ selectedIds, goalType, onChange, onContinue 
     options: loaded && items.length > 0 ? <>
       {leadingQuickOptions(items, leading, QUICK_OPTIONS).map((habit) => {
         const selected = selectedIds.includes(habit.id)
-        return <OptionCard key={habit.id} label={habit.title} selected={selected} disabled={!selected && atLimit} disabledReason={t('goals.form.habitLimit')} onSelect={() => toggle(habit.id)} />
+        return <OptionCard key={habit.id} personal label={habit.title} selected={selected} disabled={!selected && atLimit} disabledReason={t('goals.form.habitLimit')} onSelect={() => toggle(habit.id)} />
       })}
     </> : undefined,
     free: <>

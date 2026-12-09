@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { AnswerBlockController, answerUsesQuickOptions, getAnswerBlockView, type AnswerBlockProps, type AnswerBlockView, type AnswerBlockState } from '@orbit/shared/chat'
+import { AnswerBlockController, answerUsesQuickOptions, getAnswerBlockView, type AnswerBlockProps, type AnswerBlockView, type AnswerBlockState, type AnswerTranslator } from '@orbit/shared/chat'
 import { BlockFrame } from '@/components/ui/block-frame'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { RadioRow } from '@/components/ui/select-check'
@@ -16,6 +16,7 @@ import { OptionCard } from '@/components/ui/option-card'
 import { useFlag } from '@/hooks/use-flag'
 import { Check, Lock, ArrowUp } from '@/components/ui/icons'
 import { blockDesktopWebReload } from '@/lib/web-reload-state'
+import { focusComposerInput } from '@/lib/focus-composer'
 
 type AnswerContentProps = Readonly<{
   view: AnswerBlockView
@@ -37,8 +38,8 @@ function AnswerOptions({ view, controller }: Pick<AnswerContentProps, 'view' | '
 }
 
 function AnswerQuickOptions({ view, controller }: Pick<AnswerContentProps, 'view' | 'controller'>) {
-  return <fieldset aria-label={view.title} data-option-group="" className="grid min-w-0 grid-cols-2 gap-3">
-    {view.options.map(option => <OptionCard key={option.id} label={option.label} selected={option.selected} disabled={view.disabled}
+  return <fieldset aria-label={view.title} data-option-group="" className="grid min-w-0 grid-cols-1 lg:grid-cols-2 gap-3">
+    {view.options.map(option => <OptionCard key={option.id} personal={option.personal} label={option.label} selected={option.selected} disabled={view.disabled}
       onSelect={() => view.single ? controller.select(option.id) : controller.check(option.id, !option.selected)} />)}
   </fieldset>
 }
@@ -66,15 +67,20 @@ function TerminalAnswer({ text, answered, focus }: Readonly<{ text: string; answ
   }, [focus])
   const Glyph = answered ? Check : Lock
   return <p tabIndex={-1} ref={focusLine} className="flex min-w-0 items-start gap-2 text-sm text-[var(--fg-3)]" style={{ outlineWidth: 0 }}>
-    <Glyph aria-hidden="true" size={20} strokeWidth={1.5} className="shrink-0" />
+    <Glyph data-closed-glyph={answered ? 'check' : 'lock'} aria-hidden="true" size={20} strokeWidth={1.5} className="shrink-0" />
     <span className="min-w-0 break-words">{text}</span>
   </p>
+}
+
+function closeHandler(closable: boolean, props: AnswerBlockProps, controller: AnswerBlockController, t: AnswerTranslator): (() => void) | undefined {
+  if (!closable) return undefined
+  return () => { void controller.close(props, t); focusComposerInput() }
 }
 
 export function AnswerBlock(props: AnswerBlockProps) {
   const locale = useLocale()
   const t = useTranslations('chat.choice')
-  const [controller] = useState(() => new AnswerBlockController(props))
+  const [controller] = useState(() => new AnswerBlockController())
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const view = getAnswerBlockView(props, state, t)
   const submit = () => controller.submit(props, t, locale)
@@ -85,6 +91,7 @@ export function AnswerBlock(props: AnswerBlockProps) {
 
   return <div className="min-w-0" data-answer-block={props.definition.kind}>
     {view.closed ? <TerminalAnswer text={view.closed} answered={view.answered} focus={controller.focusWhenClosed} /> : <BlockFrame state={view.acting ? 'acting' : 'resting'} title={view.title} wrapTitle items={[]}
+      onClose={closeHandler(view.closable, props, controller, t)} closeDisabled={view.closeDisabled}
       body={<AnswerBody view={view} state={state} controller={controller} submit={submit} />}
       actions={<AnswerSubmit view={view} submit={submit} />} />}
   </div>

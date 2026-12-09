@@ -329,6 +329,7 @@ describe('About destination geometry in Chromium', () => {
       else expect(measured.height).toBe(height)
       expect(measured.bodyHeight).toBe(measured.height)
       expect(measured.overlap).toBe(false)
+      expect(measured.actionHeight !== undefined).toBe('action' in element.props)
       if (measured.actionHeight !== undefined) {
         expect(measured.actionHeight).toBe(48)
         expect(measured.actionWidth).toBe(48)

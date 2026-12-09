@@ -32,24 +32,26 @@ export function useSharedValue<Value>(value: Value) {
   return created
 }
 
-export function useAnimatedStyle<T>(updater: () => T): T {
-  try {
-    return updater()
-  } catch {
-    return {} as T
-  }
-}
-
-/** The real props follow their shared values on the UI thread with no React render. Each key of the double reads the updater again, so a test sees the current values without a render. */
-export function useAnimatedProps<T extends object>(updater: () => T): T {
+function useFollowedValues<T extends object>(updater: () => T): T {
+  const [retained] = React.useState<Record<string, unknown>>(() => ({}))
   const read = () => {
     try {
-      return updater()
+      return Object.assign(retained, updater())
     } catch {
-      return {} as T
+      return retained
     }
   }
-  return Object.defineProperties({}, Object.fromEntries(Object.keys(read()).map((key) => [key, { enumerable: true, get: () => read()[key as keyof T] }]))) as T
+  return Object.defineProperties({}, Object.fromEntries(Object.keys(read()).map((key) => [key, { enumerable: true, get: () => read()[key] }]))) as T
+}
+
+/** The real style follows its shared values on the UI thread with no React render, and keeps any key that entered the updater on an earlier render. */
+export function useAnimatedStyle<T extends object>(updater: () => T): T {
+  return useFollowedValues(updater)
+}
+
+/** Follows its shared values the same way as `useAnimatedStyle`. */
+export function useAnimatedProps<T extends object>(updater: () => T): T {
+  return useFollowedValues(updater)
 }
 
 export function useDerivedValue<Value>(updater: () => Value) {
@@ -87,7 +89,7 @@ export function withRepeat<Value>(value: Value, _count?: number, _reverse?: bool
 }
 
 export function withSequence<Value>(...values: Value[]) {
-  return values[values.length - 1] as Value
+  return values.at(-1) as Value
 }
 
 export const reanimatedTestState = { reducedMotion: false }
@@ -107,7 +109,7 @@ export function interpolate(
 export function cancelAnimation(_sharedValue: unknown) {}
 
 export const Easing = {
-  bezier: (_a: number, _b: number, _c: number, _d: number) => (t: number) => t,
+  bezier: (a: number, b: number, c: number, d: number) => Object.assign((t: number) => t, { bezier: [a, b, c, d] as const }),
   linear: (t: number) => t,
   ease: (t: number) => t,
   in: (easing: (t: number) => number) => easing,

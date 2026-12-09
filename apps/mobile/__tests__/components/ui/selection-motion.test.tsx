@@ -9,7 +9,6 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Chip } from '@/components/ui/chip'
 import { RadioRow } from '@/components/ui/select-check'
 import { createTokensV2 } from '@/lib/theme'
-import { PRESS_SCALE_TRANSITION } from '@/components/motion/press-scale'
 import { motionDurations, motionPresets } from '@orbit/shared/theme'
 
 const preference = vi.hoisted(() => ({ reduced: false }))
@@ -92,8 +91,8 @@ describe('selection motion', () => {
   })
 
   it.each([
-    ['chip', (selected: boolean) => <Chip active={selected}>Chip</Chip>, 'hairline', 1],
-    ['period chip', (selected: boolean) => <Chip variant="period" active={selected}>Chip</Chip>, 'hairline', 1.5],
+    ['chip', (selected: boolean) => <Chip active={selected} onPress={vi.fn()}>Chip</Chip>, 'hairline', 1],
+    ['period chip', (selected: boolean) => <Chip variant="period" active={selected} onPress={vi.fn()}>Chip</Chip>, 'hairline', 1.5],
     ['radio row', (selected: boolean) => <RadioRow label="Radio" selected={selected} onSelect={vi.fn()} />, null, 1.5],
   ] as const)('settles the %s inset ring at its own edge and width on the selection preset, and at once under reduced motion', (_name, render, rest, width) => {
     const { enterDuration, exitDuration, enterEasing, exitEasing } = motionPresets.selection
@@ -125,11 +124,11 @@ describe('selection motion', () => {
     TestRenderer.act(() => tree!.unmount())
   })
 
-  it('keeps an unringed control on the press transition alone', () => {
+  it('keeps an unringed control free of a selection transition', () => {
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<MotionPressable accessibilityRole="button" accessibilityState={{ selected: true }} />) })
     expect(tree!.root.findAll((node: { props: Record<string, unknown> }) => node.props.testID === 'selection-ring')).toHaveLength(0)
-    expect(StyleSheet.flatten(tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => typeof node.type === 'string' && node.props['data-slot'] === 'press-scale')[0]!.props.style).transition).toBe(PRESS_SCALE_TRANSITION)
+    expect(StyleSheet.flatten(tree!.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => typeof node.type === 'string' && node.props['data-slot'] === 'press-scale')[0]!.props.style).transition).toBeUndefined()
     TestRenderer.act(() => tree!.unmount())
   })
 

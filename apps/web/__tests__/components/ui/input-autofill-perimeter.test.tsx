@@ -30,7 +30,7 @@ const states = ['rest', 'focus', 'error', 'focused error'] as const
 async function renderSurface(surface: (typeof surfaces)[number], state: (typeof states)[number], multiline = false, trailing = false) {
   const props = { label: 'Email', name: 'email', autoComplete: 'email', value: 'field@example.com', onChange: () => {}, error: state.includes('error') ? 'Enter a complete email' : undefined } as const
   const input = multiline ? <Input {...props} multiline rows={3} /> : <Input {...props} kind="email" trailing={trailing ? <span aria-hidden="true">@</span> : undefined} />
-  const card = <RowList style={{ padding: 24 }}>{input}</RowList>
+  const card = <RowList><div style={{ padding: 24 }}>{input}</div></RowList>
   const content = surface === 'card' ? card : surface === 'marked card' ? <div data-field-surface="card" className="bg-[var(--bg-card)] p-6">{input}</div>
     : surface === 'sheet in card' ? <RowList><Sheet title="Edit name">{input}</Sheet></RowList>
       : surface === 'sheet' ? <Sheet title="Edit name">{input}</Sheet> : input

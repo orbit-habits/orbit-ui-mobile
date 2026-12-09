@@ -43,6 +43,8 @@ type ExpectedCommon = {
   readonly wrapTitle?: boolean
   readonly titleMode?: 'label' | 'typed'
   readonly focusTitleOnMount?: boolean
+  readonly onClose?: () => void
+  readonly closeDisabled?: boolean
   readonly count?: React.ReactNode
   readonly items: readonly ExpectedBlockFrameItem[]
   readonly body?: React.ReactNode
@@ -109,7 +111,7 @@ export type BlockContractWidthAssertions = [
   Assert<IsExactWidth<BlockFrameProps['editLabel'], string | undefined>>,
   Assert<IsExactWidth<ProposedProps['proposed'], boolean>>,
   Assert<IsExactWidth<ProposedProps['keepMounted'], boolean | undefined>>,
-  Assert<IsExactWidth<ProposedProps['scope'], 'field' | 'row' | 'block'>>,
+  Assert<IsExactWidth<ProposedProps['scope'], 'field' | 'row' | 'block' | 'chip'>>,
   Assert<IsExactWidth<ProposedProps['label'], string>>,
   Assert<IsExactWidth<ProposedProps['children'], React.ReactNode>>,
 ]

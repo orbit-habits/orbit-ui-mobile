@@ -2,6 +2,7 @@ import React from 'react'
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { authTranslator, createLoginScreenFixture } from '@orbit/shared/__tests__/auth-screen-fixtures'
+import { TURNSTILE_CHALLENGE_HEIGHT } from '@orbit/shared/hooks/turnstile-token-core'
 import { resolveMotionPreset, SPACING, type MotionScenario } from '@orbit/shared/theme'
 import { LoginContent } from '@/components/auth/login-content'
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
@@ -19,6 +20,8 @@ type Device = typeof IPHONE_SE
 const REVEAL_MARGIN = 24
 const DRAWN_SPACE = SPACING.s16
 const LAYOUT_UNIT = 1 / 64
+// WHY: the sign-in column puts a gap of 24 between the fields, and the closed slot takes it away. https://developer.mozilla.org/en-US/docs/Web/CSS/gap
+const COLUMN_GAP = 24
 
 const mocks = vi.hoisted((): { flow: Record<string, unknown>; insets: { top: number; bottom: number }; words: (key: string, params?: Record<string, string | number>) => string } =>
   ({ flow: {}, insets: { top: 0, bottom: 0 }, words: (key) => key }))
@@ -64,7 +67,7 @@ type Box = ReturnType<typeof measureProfileRow>['boxes'][number]
 const rendered: { tree: Tree | null; device: Device } = { tree: null, device: IPHONE_SE }
 
 function isCheckRoot(host: GeometryHost) {
-  return (host.children ?? []).some((child) => typeof child !== 'string' && child.props.testID === 'turnstile-challenge')
+  return (host.children ?? []).some((child) => typeof child !== 'string' && child.props.testID === 'turnstile-content')
 }
 
 function forLayout(host: GeometryHost | string): GeometryHost | string {
@@ -139,18 +142,18 @@ function layoutName(host: GeometryHost) {
   return host.props.testID ?? `native-${(host.props as { __nativeTag: number }).__nativeTag}`
 }
 
-function placement(tree: Tree, device: Device) {
+function placement(tree: Tree, device: Device, textScale = 1) {
   const json = forLayout(tree.toJSON()) as GeometryHost
   const named = (host: GeometryHost | string): GeometryHost | string => typeof host === 'string' ? host
     : { ...host, props: { ...host.props, testID: layoutName(host) }, children: host.children?.map(named) ?? null }
-  const measured = measureProfileRow(named(json) as Host, device.width, 1)
+  const measured = measureProfileRow(named(json) as Host, device.width, textScale)
   const box = (testID: string) => measured.boxes.find((candidate) => candidate.testID === testID)
   const column = box('login-column')!
   const { first, last } = contentEdges(tree, box)
   const safeHeight = device.height - device.top - device.bottom
   const scrollOverflow = Math.max(0, box('login-scroll-content')!.bottom - device.height)
   return {
-    group: box('login-field-action')!, column, first, last, safeHeight, scrollOverflow,
+    group: box('login-field-action')!, check: box('check')!, message: box('turnstile-message')!, column, first, last, safeHeight, scrollOverflow,
     topGap: column.top - device.top, bottomGap: device.height - device.bottom - column.bottom,
     markSpace: first.top - device.top, lastLineSpace: device.height - device.bottom - (last.bottom - scrollOverflow),
   }
@@ -179,15 +182,31 @@ describe('mobile sign-in on a small screen', () => {
   })
 
   const steadyCases = [IPHONE_SE, SE_SIZE_ANDROID, SMALL_ANDROID, IPAD].flatMap((device) => (['email', 'code'] as const).map((step) => ({ step, device, name: device.name })))
-  it.each(steadyCases)('keeps the $step column of the $name at one height and one place in every state of the check', async ({ step, device }) => {
+  it.each(steadyCases)('closes the check slot and its column gap once the check passes in the $step column of the $name, and keeps one height while the check shows', async ({ step, device }) => {
     const tree = await render(step, device)
-    const beforeMessage = placement(tree, device)
-    const seen = [{ check: 'no bridge message', ...beforeMessage }, ...(['interactive', 'loading', 'solved', 'expired', 'failed'] as const)
-      .map((check) => ({ check, ...showCheck(tree, check) }))]
-    for (const { check, column, first } of seen) {
-      expect({ height: column.height, top: column.top, markTop: first.top }, `${check}: the column moved or changed its height`)
-        .toEqual({ height: beforeMessage.column.height, top: beforeMessage.column.top, markTop: beforeMessage.first.top })
+    const waiting = placement(tree, device)
+    const openHeight = waiting.column.height
+    expect(waiting.check.height, 'the wait skeleton fills the slot').toBe(TURNSTILE_CHALLENGE_HEIGHT)
+    for (const check of ['interactive', 'loading'] as const) {
+      const shown = showCheck(tree, check)
+      expect({ height: shown.column.height, slot: shown.check.height }, `${check}: the column keeps one height`).toEqual({ height: openHeight, slot: TURNSTILE_CHALLENGE_HEIGHT })
     }
+    const solved = showCheck(tree, 'solved')
+    expect(solved.check.height, 'the passed check takes no height').toBe(0)
+    expect(solved.column.height, 'the column loses the slot and the gap of the column').toBeCloseTo(openHeight - TURNSTILE_CHALLENGE_HEIGHT - COLUMN_GAP, 1)
+    for (const check of ['expired', 'failed'] as const) {
+      const stopped = showCheck(tree, check)
+      expect(stopped.check.height, `${check}: the slot holds the message row`).toBeGreaterThanOrEqual(stopped.message.height - LAYOUT_UNIT)
+      expect(stopped.check.height, `${check}: the message row takes height`).toBeGreaterThan(0)
+    }
+  })
+
+  it.each([IPHONE_SE, SMALL_ANDROID].map((device) => ({ device, name: device.name })))('keeps the failed message row of the $name inside the slot at font scale 2 in pt-BR', async ({ device }) => {
+    const tree = await render('email', device)
+    const normal = showCheck(tree, 'failed')
+    const scaled = placement(tree, device, 2)
+    expect(scaled.message.height, 'the scale makes the message row taller').toBeGreaterThan(normal.message.height)
+    expect(scaled.check.height, 'the slot is at least as tall as its message row').toBeGreaterThanOrEqual(scaled.message.height - LAYOUT_UNIT)
   })
 
   const fitCases = [SE_SIZE_ANDROID, IPHONE_SE].flatMap((device) => (['email', 'code'] as const).map((step) => ({ step, device, name: device.name })))

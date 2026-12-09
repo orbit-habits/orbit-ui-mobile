@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
   wide: false,
   authenticated: true,
   push: vi.fn(),
+  refresh: vi.fn(),
 }))
 
 import { profileKeys } from '@orbit/shared/query'
@@ -28,7 +29,7 @@ import type { Profile } from '@orbit/shared/types/profile'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 import { getQueryClient } from '@/lib/query-client'
 import { useAuthStore } from '@/stores/auth-store'
-import { resetAuthStore, holdAccount, respondWithAccount } from '@/__tests__/support/account-change'
+import { resetAuthStore, holdAccount, replaceAccountWith, respondWithAccount } from '@/__tests__/support/account-change'
 import { installWebLocks } from '@/__tests__/helpers/web-locks'
 import { setOnboardingProPending } from '@/hooks/use-onboarding-pro-pending'
 import AuthLayout from '@/app/(auth)/layout'
@@ -41,7 +42,7 @@ function QueryAppLayout() {
 }
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: state.push, prefetch: vi.fn(), replace: (route: string) => { routeHistory.push(route) } }),
+  useRouter: () => ({ push: state.push, refresh: state.refresh, prefetch: vi.fn(), replace: (route: string) => { routeHistory.push(route) } }),
   usePathname: () => state.pathname,
   useSearchParams: () => new URLSearchParams(),
 }))
@@ -147,6 +148,7 @@ beforeEach(async () => {
   state.count = 0
   state.countLoaded = true
   apply.mockReset().mockResolvedValue(undefined)
+  state.refresh.mockReset()
   routeHistory.length = 0
 })
 afterEach(() => { vi.unstubAllGlobals() })
@@ -179,6 +181,14 @@ describe('onboarding through owning layouts', () => {
     view.rerender(<OnboardingLayout><div>signed-out onboarding</div></OnboardingLayout>)
     expect(screen.queryByText('signed-out onboarding')).not.toBeInTheDocument()
     expect(routeHistory).toContain('/login')
+  })
+
+  it('refreshes the router once when the account changes under the app shell', async () => {
+    await signIn(true)
+    render(<QueryAppLayout />)
+    expect(state.refresh).not.toHaveBeenCalled()
+    await replaceAccountWith('account-b')
+    expect(state.refresh).toHaveBeenCalledTimes(1)
   })
 
   it('skips device onboarding and signs into an onboarded account', async () => {

@@ -7,13 +7,19 @@ import { BlockFrame } from '@/components/ui/block-frame'
 import { IconButton } from '@/components/ui/icon-button'
 import { ArrowUp, Check, Lock } from '@/components/ui/icons'
 import { blockDesktopWebReload } from '@/lib/web-reload-state'
+import { focusComposerInput } from '@/lib/focus-composer'
 import { QuestionControls } from './question-controls'
 import { QuestionCounters, QuestionInViewNav, useFocusQuestionInView, useQuestionInView } from './question-in-view'
+
+function closeHandler(props: QuestionBlockProps, controller: QuestionBlockController, words: QuestionWords): (() => void) | undefined {
+  if (!props.interaction?.close) return undefined
+  return () => { void controller.close(props, words); focusComposerInput() }
+}
 
 export function QuestionBlock(props: QuestionBlockProps) {
   const t = useTranslations()
   const locale = useLocale()
-  const [controller] = useState(() => new QuestionBlockController(props))
+  const [controller] = useState(() => new QuestionBlockController())
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const root = useRef<HTMLDivElement>(null)
   const questions = props.block.questions
@@ -39,6 +45,7 @@ export function QuestionBlock(props: QuestionBlockProps) {
     {view.closed ? <p ref={focusClosed} tabIndex={-1} className="flex min-w-0 items-start gap-2 text-sm text-[var(--fg-3)]" style={{ outlineWidth: 0 }}>
       <Glyph size={20} strokeWidth={1.5} aria-hidden="true" className="shrink-0" /><span className="min-w-0 break-words">{view.closed}</span>
     </p> : <BlockFrame state={state.acting ? 'acting' : 'resting'} title={props.block.title || props.block.questions[0]!.prompt} wrapTitle items={[]}
+      onClose={closeHandler(props, controller, words)} closeDisabled={view.closeDisabled}
       body={<div className="flex min-w-0 flex-col gap-6">
         {props.block.intro ? <p className="break-words text-base text-[var(--fg-2)]">{props.block.intro}</p> : null}
         <QuestionCounters progress={props.block.progress} answered={inView.enabled ? null : view.completed} total={props.block.questions.length} />

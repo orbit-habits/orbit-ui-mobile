@@ -2,13 +2,15 @@
 
 import { IconButton } from '@/components/ui/icon-button'
 import { RefreshCw } from '@/components/ui/icons'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type TransitionEvent } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
+import { useReducedMotion } from 'motion/react'
 import { captureMessage } from '@sentry/nextjs'
 import {
   createTurnstileLoadFailureReporter, startActiveDeadline, TURNSTILE_CHALLENGE_HEIGHT, TURNSTILE_CHALLENGE_HOST, TURNSTILE_LOAD_DEADLINE_MS, TURNSTILE_RETRY_INTERVAL_MS,
   type TurnstileBridgeStage,
 } from '@orbit/shared/hooks/turnstile-token-core'
+import { motionDurations, motionEasings } from '@orbit/shared/theme'
 import { useCurrentTheme } from '@/stores/theme-store'
 import { SkeletonFace } from '@/components/ui/skeleton'
 
@@ -326,6 +328,25 @@ function useTurnstileChallenge({ siteKey, resetKey, onToken, onStateChange, onFa
   return { containerRef, challengeVisible, state, retry }
 }
 
+const SLOT_TIMING = `${motionDurations.base}ms cubic-bezier(${motionEasings.standard.join(', ')})`
+const SLOT_TRANSITION = `grid-template-rows ${SLOT_TIMING}, margin-block-start ${SLOT_TIMING}`
+
+function useSlotMotion(closed: boolean, stackGap: number) {
+  const reducedMotion = Boolean(useReducedMotion())
+  const [previousClosed, setPreviousClosed] = useState(closed)
+  const [animating, setAnimating] = useState(false)
+  if (previousClosed !== closed) { setPreviousClosed(closed); setAnimating(!reducedMotion) }
+  else if (reducedMotion && animating) setAnimating(false)
+  const onTransitionEnd = useCallback((event: TransitionEvent<HTMLDivElement>) => {
+    if (event.target === event.currentTarget) setAnimating(false)
+  }, [])
+  // WHY: a 0fr to 1fr row transition animates between 0 and the natural content height without a fixed open height https://css-tricks.com/css-grid-can-do-auto-height-transitions/
+  const slotStyle = { gridTemplateRows: closed ? '0fr' : '1fr', marginBlockStart: closed ? -stackGap : 0, transition: reducedMotion ? 'none' : SLOT_TRANSITION }
+  const clipStyle = closed || animating ? { overflow: 'hidden' as const } : undefined
+  const bodyStyle = !closed || animating ? { minHeight: TURNSTILE_CHALLENGE_HEIGHT } : undefined
+  return { slotStyle, clipStyle, bodyStyle, onTransitionEnd }
+}
+
 export function TurnstileWidget({
   siteKey,
   resetKey,
@@ -336,7 +357,8 @@ export function TurnstileWidget({
   theme,
   language,
   quiet = false,
-}: ChallengeProps & Readonly<{ theme?: 'light' | 'dark'; language?: string; quiet?: boolean }>) {
+  stackGap = 0,
+}: ChallengeProps & Readonly<{ theme?: 'light' | 'dark'; language?: string; quiet?: boolean; stackGap?: number }>) {
   const t = useTranslations()
   const appLocale = useLocale()
   const currentTheme = useCurrentTheme()
@@ -345,6 +367,9 @@ export function TurnstileWidget({
     // WHY: Cloudflare lists Orbit's pt-BR as pt-br https://developers.cloudflare.com/turnstile/reference/supported-languages/
     language: (language ?? appLocale).toLowerCase(),
   })
+  // WHY: a closed slot has height 0, and the margin of minus the gap of the parent column takes away the gap that the column adds for it https://developer.mozilla.org/en-US/docs/Web/CSS/gap
+  const closed = state === 'idle' || state === 'solved'
+  const { slotStyle, clipStyle, bodyStyle, onTransitionEnd } = useSlotMotion(closed, stackGap)
 
   // WHY: Cloudflare documents no success state for interaction-only, so the form hides the passed widget itself https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/
   const passedStyle = { display: state === 'solved' ? 'none' : undefined }
@@ -354,12 +379,13 @@ export function TurnstileWidget({
   const waiting = state === 'loading'
   const challengeHidden = state !== 'interactive'
   return (
-    <div data-testid="turnstile-slot" className="flex flex-col justify-center text-sm text-[var(--fg-2)]" style={{ minHeight: TURNSTILE_CHALLENGE_HEIGHT }}>
+    <div data-testid="turnstile-slot" className="grid text-sm text-[var(--fg-2)]" onTransitionEnd={onTransitionEnd} style={slotStyle}>
+      <div className="min-h-0" style={clipStyle}><div data-testid="turnstile-slot-body" className="flex flex-col" style={bodyStyle}>
       <div data-testid="turnstile-challenge" inert={challengeHidden || undefined} aria-hidden={challengeHidden || undefined}
         style={{ height: challengeHidden ? 0 : TURNSTILE_CHALLENGE_HEIGHT, overflowY: 'clip' }}>
         <div ref={containerRef} className="w-full" style={passedStyle} />
       </div>
-      <div className="flex items-center justify-center gap-2 text-center">
+      <div data-testid="turnstile-message" className="flex items-center justify-center gap-2 text-center">
         <div data-turnstile-wait={waiting ? '' : undefined} className={waiting ? 'relative isolate grid w-full place-items-center overflow-hidden rounded-[var(--r-well)] px-4' : 'sr-only'}
           style={waiting ? { height: TURNSTILE_CHALLENGE_HEIGHT } : undefined}>
           {waiting ? <SkeletonFace /> : null}
@@ -371,6 +397,7 @@ export function TurnstileWidget({
         {stopped &&
           <IconButton label={t('auth.turnstileRetry')} onClick={retry}><RefreshCw size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>}
       </div>
+      </div></div>
     </div>
   )
 }

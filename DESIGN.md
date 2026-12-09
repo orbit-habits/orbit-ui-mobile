@@ -451,11 +451,16 @@ line at default text size. Every row is at least 48 high. Selection labels use `
 and `--fg-2` at rest; completed habit rows retain their completion colours. Acting, offline, limit
 and inline errors share one status line below the trailing action. Review prepares a preview.
 
+A block that waits for an answer has a close X at the end of its title row. A close ends the block
+with its closed line and never sends a message.
+
 Answers become the next user turn, with labels formatted by `Intl.ListFormat` in the person's
 locale and ids carried separately in `blockAnswer`. An answered block collapses to a glyph and one
 `--fg-3` line naming the selection. A later message other than the block's own answer or reply, or a 404 or 410, closes an unanswered block;
-409 says it was already answered; 400 retains the selection with an inline error. Terminal lines
-receive focus without a focus ring and announce through focus alone. Only the status line is a polite live region. Offline retains
+409 says it was already answered; 400 retains the selection with an inline error. A terminal line that
+the block's own Send settles receives focus without a focus ring and announces through focus alone. A block
+that mounts closed, or that a later message, an expiry or a close ends, takes no focus for its
+terminal line. Only the status line is a polite live region. Offline retains
 selection and disables submission with a reason. The daily message limit disables choice Send
 with a reason; an identical retry of a failed or uncertain answer stays available. Recovery keeps
 the same block id, selected ids in the same order and free text, and refreshes profile usage from
@@ -609,7 +614,7 @@ An input surface with more than one decision is a one-question flow. It shows on
 1. **Header row.** Minimum height 56. A back arrow at the start edge, absent on the first step with its 48 slot kept. Progress in the centre, drawn with `Pager` segments. A close control at the end edge. Progress has the accessible name `Passo {position} de {total}`.
 2. **The block.** Orbit, the Orbit line, the question, the quick options and the free path form one group. Gaps are 24 between groups and 12 inside a group; Orbit and the Orbit line are one group. The header row and the block share one 592 column and one 16 inline inset, so the back control starts on the start edge of the first option and the close control ends on the end edge of the last option. A disabled option states its reason once, centred under the whole option grid, 8 below it, never under one card. The block is centred on both axes in the space between the header row and the primary action. Text in the block is centred. When the keyboard opens, or the content is taller than the space, the block aligns under the header and scrolls.
 3. **The question** is the step's `h1`. It may wrap to two balanced lines.
-4. **Quick options plus one free path.** A choice step has 2 to 4 quick options and exactly one free path below them. The free path is a labelled text field that takes the person's own words, plus the picker for that value: the date picker for a date, `TimeField` for a time. A quick option answers and advances in one press. The free path advances on its own action. Arrow keys move focus between options. Only Enter, Space or a press selects.
+4. **Quick options plus one free path.** A choice step has 2 to 4 quick options and exactly one free path below them. The free path is a labelled text field that takes the person's own words, plus the picker for that value: the date picker for a date, `TimeField` for a time. A quick option answers and advances in one press. Below 1024, the quick options stack in one full-width column, one card per row, 12 apart. The free path advances on its own action. Arrow keys move focus between options. Only Enter, Space or a press selects.
 5. **Answered steps are skipped.** The device reads the first phrase with no network. A step whose value the phrase or an earlier answer already gave is not shown. A value that only the AI read guessed is not given: the When and time steps still show, with the guess selected in the proposed state, and one press of the primary action keeps it. Progress counts the same steps for the same phrase, online or offline. The flow never asks for a value it holds.
 6. **Nothing inferred is hidden.** The last step is the summary. It shows every value, read or chosen, as a control. A press on a value opens its step, and the answer returns to the summary. A value the model inferred has the `proposed` state there.
 7. **Type is a result, not a question.** A repetition makes a habit. A date, or no date, makes a task. The summary states the type first. A type the person sets on the summary is deliberate, and no later read changes it. Raw schedule enum names never render.
@@ -1350,7 +1355,7 @@ Web in `apps/web/components/`, mobile mirror in `apps/mobile/components/`: same 
 | CheckRow | whole-row checkbox hit target, required label, error replaces description, trailing mono value | `ui/check-row.tsx` | `ui/check-row.tsx` |
 | TimeField | min-height 54, radius 12, 24-hour wire value with `h23` or `h12` presentation | `ui/time-field.tsx` | `ui/time-field.tsx` |
 | DateRow | formatted immutable date and optional reason, with no control role, focus or chevron | `ui/date-row.tsx` | `ui/date-row.tsx` |
-| Composer | The composer has no collapse control (#2108; owner: "remove this feature, remove that arrow, so the prompt suggestions look complete"), and shell clearance follows its actual height. A growing pill, minimum height 56 (`--touch-comfy`): a mark-only Orbit entry button at the leading edge inside (habit detail at every width), one input, an attach `+` icon button, and one filled upward send arrow at the trailing edge, available for queuing while a reply runs. Trailing controls have adjacent 48px targets with one equal gap of the shared fill clearance (`INTERACTION_FILL_CLEARANCE`). The field retains usable input width and the row wraps when its named controls need more room (#1607). Photo, document and voice open from the `+` Menu, which follows the Menu width rule. The input grows to 5 lines, then scrolls inside. Recording shows the timer and a visible stop; transcribing shows a one-line status; attachments show as a tray inside the container; at limit and offline show the reason and recovery above the pill; retry takes the send position. The top rule stays. State exposed without class hooks | `shell/composer.tsx` | `shell/composer.tsx` |
+| Composer | The composer has no collapse control (#2108; owner: "remove this feature, remove that arrow, so the prompt suggestions look complete"), and shell clearance follows its actual height. A growing pill, minimum height 56 (`--touch-comfy`): a mark-only Orbit entry button at the leading edge inside (habit detail at every width), one input, an attach `+` icon button, and one filled upward send arrow at the trailing edge, available for queuing while a reply runs. Trailing controls have adjacent 48px targets with one equal gap of the shared fill clearance (`INTERACTION_FILL_CLEARANCE`). The field retains usable input width and the row wraps when its named controls need more room (#1607). Photo, document and voice open from the `+` Menu, which follows the Menu width rule. The input grows to 5 lines, then scrolls inside. Recording shows one row: a live waveform of the voice level, the timer at the end and a visible stop; transcribing shows the status word inside the pill in one row; attachments show as a tray inside the container; at limit and offline show the reason and recovery above the pill; retry takes the send position. The top rule stays. State exposed without class hooks | `shell/composer.tsx` | `shell/composer.tsx` |
 | Overlay | see **Overlay** | `ui/sheet.tsx` | `ui/sheet.tsx` |
 | Toast | brief confirmation and undo only; stable live region; timed confirmation uses a 5000ms minimum; action toasts dismiss after the standard duration, manually, or on destination change; done uses `--status-done`; actionable errors and sync failures stay in a persistent surface | `ui/toast.tsx` | `ui/app-toast.tsx` |
 | Skeleton | one accessible busy unit shaped as habit row / settings row / stat tile / grid; opacity pulse only | `ui/skeleton.tsx` | same |
@@ -1751,9 +1756,12 @@ Motion preserves spatial consistency during navigation and prevents jarring over
 | tab change, route push | as today | `tab-switch`, `route-push` |
 | open and close | as today | `sheet`, `dialog`, `menu`, `toast` |
 | a value changed since the person last saw it | one sweep or one roll | `motionDurations.slow`, `motionEasings.standard` |
+| the person speaks while the composer records | each waveform bar changes height with the voice level, with `scaleY` and no spring | `motionDurations.press`, `motionEasings.standard` |
 | earned moment, first run | the delight budget, and Orbit's hop | `motionDurations.celebration` |
 
 The state changes first. Motion follows it, and motion never delays a press or a mutation.
+
+**The recording waveform** is feedback to the person's voice. The stop control ends it, so it meets the 5 second pause rule. Under reduced motion, each bar still follows the level with no tween, and the row does not scroll.
 
 ### Orbit's motion
 
@@ -2198,7 +2206,7 @@ Describe the rendered screen in one sentence as if narrating a film scene. If it
 
 The accent bytes and spacing scale are settled. The gate status table below records their enforcement.
 
-**A `local/*` rule ships at `error` with zero violations, or it does not ship.** There is no suppression baseline and no `warn` tier. A rule whose violation set is still open is not ready to land, and recording those violations rather than fixing them turns the gate into a backlog that a constant satisfies forever. The earlier design shipped each rule at `error` over a committed `eslint-suppressions.json` that only had to shrink, and it never did; both baselines and the ratchet that read them are deleted.
+**For `local/*`, a rule ships at `error` over the changed files; no PR raises a count.** There is no suppression baseline and no `warn` tier.
 
 ### Gate-backed
 

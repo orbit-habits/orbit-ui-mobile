@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { GuidedHabitFlow, type GuidedHabitFields } from '@/components/habits/guided/guided-habit-flow'
+import { SummaryCard } from '@/components/ui/summary-card'
 import { useHabitForm } from '@/hooks/use-habit-form'
 import { useTagSelection } from '@/hooks/use-tag-selection'
 import { HABIT_REMINDER_PRESETS, buildCreateHabitRequest, buildEmptyHabitFormValues, buildUpdateHabitRequest } from '@orbit/shared/utils'
@@ -249,8 +250,88 @@ describe.each([
     render(<Harness lockedGeneral initial={{ isGeneral: true, itemType: 'task' }} />)
     await phrase(locale === 'en' ? 'pack the bag' : 'arrumar a mala')
     expect(heading()).toHaveTextContent(messages().confirm.question)
-    expect(screen.queryByRole('button', { name: new RegExp(`^${messages().summary.when}`) })).not.toBeInTheDocument()
-    expect(screen.getByText(locale === 'en' ? en.common.locked : ptBR.common.locked)).toBeInTheDocument()
+    const whenChip = screen.getByRole('button', { name: `${messages().summary.when}, ${messages().summary.noDate}, ${locale === 'en' ? en.common.locked : ptBR.common.locked}` })
+    expect(whenChip).toHaveClass('chip')
+    expect(whenChip).toBeDisabled()
+  })
+
+  it.each([['t', 'task'], ['Beber dois litros de água antes do almoço', 'habit']] as const)('renders the summary %s as one card with a full-width title, icon chips, short labels and no mono values', (title, itemType) => {
+    const copy = locale === 'en' ? en : ptBR
+    const words = locale === 'en' ? { name: 'Name', type: 'Type', when: 'When', time: 'Time', length: 'Length', reminder: 'Reminder', more: 'More options', date: '11/14/2026' } : { name: 'Nome', type: 'Tipo', when: 'Quando', time: 'Hora', length: 'Duração', reminder: 'Lembrete', more: 'Mais opções', date: '14/11/2026' }
+    const task = itemType === 'task'
+    render(<Harness mode="edit" subHabits={false} initial={{ title, itemType, frequencyUnit: task ? null : 'Day', frequencyQuantity: task ? null : 1, dueDate: '2026-11-14', dueTime: '08:00', reminderEnabled: true }} />)
+    const summary = screen.getByRole('group', { name: messages().confirm.question })
+    expect([summary.querySelector('[data-summary-card]') !== null, summary.querySelector('[data-question-row], [data-slot^="list-row-"]')]).toEqual([true, null])
+    expect(screen.queryByText(/^(O que você quer fazer|What you want to do|Nome|Name|Tipo|Type)$/)).toBeNull()
+    const titleButton = screen.getByRole('button', { name: `${words.name}, ${title}` })
+    expect(titleButton).toHaveTextContent(title)
+    expect(titleButton.className).toMatch(/^(?!.*\btruncate\b).*\bw-full\b/)
+    const expectedChips = [
+      [words.type, task ? copy.habits.form.typeTask : copy.habits.form.typeHabit],
+      [words.when, task ? words.date : copy.result.cadence.day],
+      [words.time, '08:00'],
+      [words.length, messages().summary.noDuration],
+      [words.reminder, messages().summary.withReminder],
+    ] as const
+    for (const [label, value] of expectedChips) {
+      const chip = screen.getByRole('button', { name: `${label}, ${value}` })
+      expect(chip).toHaveClass('chip')
+      expect(chip.querySelector('svg[width="16"][aria-hidden="true"]')).not.toBeNull()
+    }
+    expect(screen.getByRole('button', { name: words.more })).toBeInTheDocument()
+    expect(summary.querySelector('.t-meta, .t-num, .t-eyebrow, .font-mono')).toBeNull()
+    for (const node of summary.querySelectorAll<HTMLElement>('*')) expect(node.style.fontFamily).not.toMatch(/mono/i)
+  })
+
+  describe('the press on the summary', () => {
+    const copy = () => (locale === 'en' ? en : ptBR)
+    const dated = { title: 'Correr', itemType: 'habit', frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: '2026-11-13', dueTime: '08:00', dueEndTime: '09:00', reminderEnabled: true }
+    const renderSummary = () => render(<Harness mode="edit" subHabits={false} initial={dated} />)
+
+    it.each([
+      ['type', (m: ReturnType<typeof messages>) => m.type.question, (m: ReturnType<typeof messages>) => m.type.question],
+      ['when', (m: ReturnType<typeof messages>) => m.repeat.question, (m: ReturnType<typeof messages>) => m.continue],
+      ['time', (m: ReturnType<typeof messages>) => m.time.question, (m: ReturnType<typeof messages>) => m.time.none],
+      ['duration', (m: ReturnType<typeof messages>) => m.duration.question, (m: ReturnType<typeof messages>) => m.duration.none],
+      ['reminder', (m: ReturnType<typeof messages>) => m.reminderKind.question, (m: ReturnType<typeof messages>) => m.reminder.no],
+    ] as const)('opens the step of the %s chip and returns to the summary after the answer', async (chip, question, answer) => {
+      renderSummary()
+      await press(new RegExp(`^${messages().summary[chip]}, `))
+      expect(heading()).toHaveTextContent(question(messages()))
+      if (chip === 'type') await act(async () => { fireEvent.click(screen.getByRole('radio', { name: new RegExp(copy().habits.form.typeTask) })) })
+      else await press(answer(messages()))
+      expect(heading()).toHaveTextContent(messages().confirm.question)
+    })
+
+    it('opens the what step from the title and the more step from the link row', async () => {
+      renderSummary()
+      await press(`${messages().summary.title}, Correr`)
+      expect(heading()).toHaveTextContent(messages().what.question)
+      await press(messages().back)
+      expect(heading()).toHaveTextContent(messages().confirm.question)
+      await press(messages().more)
+      expect(heading()).toHaveTextContent(messages().more)
+    })
+
+    it('draws a proposed chip in the proposed frame, presses it and leaves the other chips plain', async () => {
+      const open = vi.fn()
+      const chip = (key: string, proposed: boolean) => ({ key, label: key, value: 'v', proposed, onPress: () => open(key) })
+      render(<SummaryCard lead={null} title="Correr" titleLabel="Name" onTitlePress={vi.fn()} chips={[chip('when', true), chip('time', true), chip('reminder', false)]} proposedLabel={proposedLabel()} lockedLabel="Locked" />)
+      const groups = screen.getAllByRole('group', { name: proposedLabel() })
+      expect(groups.map((group) => within(group).getByRole('button').getAttribute('aria-label'))).toEqual(['when, v', 'time, v'])
+      for (const group of groups) expect(group).toHaveStyle({ borderRadius: '999px' })
+      expect(screen.getByRole('button', { name: 'reminder, v' }).closest('[data-proposed]')).toBeNull()
+      await press('time, v')
+      expect(open).toHaveBeenCalledWith('time')
+    })
+
+    it('opens no step from the locked When chip', async () => {
+      render(<Harness lockedGeneral initial={{ isGeneral: true, itemType: 'task', title: 'Arrumar a mala' }} mode="edit" subHabits={false} />)
+      const locked = screen.getByRole('button', { name: new RegExp(`^${messages().summary.when}, .*${copy().common.locked}$`) })
+      expect(locked).toBeDisabled()
+      await act(async () => { fireEvent.click(locked) })
+      expect(heading()).toHaveTextContent(messages().confirm.question)
+    })
   })
 
   it('scenario 8: opens a stored undated habit with its values and never converts it', () => {

@@ -137,6 +137,19 @@ describe('client navigation focus', () => {
     expect(screen.getByRole('heading', { name: 'Terms' })).toHaveFocus()
   })
 
+  it('leaves a loading boundary heading alone and focuses the page heading that replaces it', async () => {
+    const rendered = render(view(<main><h1>Today</h1></main>))
+    navigation.pathname = '/progress'
+    rendered.rerender(view(<main><div data-route-loading=""><h1>Progress loading</h1></div></main>))
+    finishNavigation()
+    expect(screen.getByRole('heading')).not.toHaveFocus()
+    expect(screen.getByRole('main')).not.toHaveFocus()
+    rendered.rerender(view(<main><h1>Progress</h1></main>))
+    await act(async () => {})
+    finishNavigation()
+    expect(screen.getByRole('heading', { name: 'Progress' })).toHaveFocus()
+  })
+
   it('preserves focus already placed by the owning shell or form', () => {
     const rendered = render(view(<main><h1>Today</h1></main>))
     navigation.pathname = '/habits/new'
@@ -148,6 +161,53 @@ describe('client navigation focus', () => {
     screen.getByRole('heading').focus()
     finishNavigation()
     expect(screen.getByRole('heading')).toHaveFocus()
+  })
+
+  it('focuses the replacement heading when React replaces the focused heading before any input', async () => {
+    const rendered = render(view(<main><h1>Today</h1></main>))
+    navigation.pathname = '/calendar'
+    rendered.rerender(view(<main><h1 key="first">Calendar</h1></main>))
+    finishNavigation()
+    expect(screen.getByRole('heading', { name: 'Calendar' })).toHaveFocus()
+    rendered.rerender(view(<main><h1 key="second">Calendar</h1></main>))
+    await act(async () => {})
+    expect(document.body).toHaveFocus()
+    finishNavigation()
+    expect(screen.getByRole('heading', { name: 'Calendar' })).toHaveFocus()
+  })
+
+  it('leaves focus alone after the person moves it, or after input, when the heading is replaced', async () => {
+    const rendered = render(view(<main><h1>Today</h1></main>))
+    navigation.pathname = '/calendar'
+    rendered.rerender(view(<main><h1 key="first">Calendar</h1><input aria-label="Name" /></main>))
+    finishNavigation()
+    screen.getByRole('textbox', { name: 'Name' }).focus()
+    rendered.rerender(view(<main><h1 key="second">Calendar</h1><input aria-label="Name" /></main>))
+    await act(async () => {})
+    finishNavigation()
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus()
+    navigation.pathname = '/about'
+    rendered.rerender(view(<main><h1 key="third">About</h1></main>))
+    finishNavigation()
+    expect(screen.getByRole('heading', { name: 'About' })).toHaveFocus()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    ;(document.activeElement as HTMLElement).blur()
+    rendered.rerender(view(<main><h1 key="fourth">About</h1></main>))
+    await act(async () => {})
+    finishNavigation()
+    expect(screen.getByRole('heading', { name: 'About' })).not.toHaveFocus()
+  })
+
+  it('stops holding focus after the settle window', async () => {
+    const rendered = render(view(<main><h1>Today</h1></main>))
+    navigation.pathname = '/calendar'
+    rendered.rerender(view(<main><h1 key="first">Calendar</h1></main>))
+    finishNavigation()
+    void act(() => vi.advanceTimersByTime(5000))
+    rendered.rerender(view(<main><h1 key="second">Calendar</h1></main>))
+    await act(async () => {})
+    finishNavigation()
+    expect(screen.getByRole('heading', { name: 'Calendar' })).not.toHaveFocus()
   })
 
   it('does not move focus on locale updates or after unmount', () => {

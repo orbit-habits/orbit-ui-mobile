@@ -2,7 +2,7 @@ import { IconButton } from '@/components/ui/icon-button'
 import { RefreshCw } from '@/components/ui/icons'
 import { SkeletonFace } from '@/components/ui/skeleton'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AppState, Text, View } from 'react-native'
+import { Animated, AppState, Text, View, type LayoutChangeEvent } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { addBreadcrumb, captureMessage } from '@sentry/react-native'
 import {
@@ -11,7 +11,8 @@ import {
 } from '@orbit/shared/hooks/turnstile-token-core'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 import type { WebViewErrorEvent, WebViewHttpErrorEvent } from 'react-native-webview/lib/WebViewTypes'
-import { SPACING } from '@orbit/shared/theme'
+import { motionDurations, motionEasings, SPACING } from '@orbit/shared/theme'
+import { toAnimatedEasing, usePrefersReducedMotion } from '@/lib/motion'
 import { createTokensV2, radius } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { APP_LINK_ORIGIN } from '@/lib/app-link-origin'
@@ -53,6 +54,11 @@ function readBridgeStage(message: object): TurnstileBridgeStage | null {
   return Object.keys(STAGE_DEADLINES).find((stage): stage is TurnstileBridgeStage => stage === message.stage) ?? null
 }
 
+function holdOnce(held: TurnstileLoadFailure[], failure: TurnstileLoadFailure) {
+  if (!held.some(({ kind, statusCode, code, host }) =>
+    kind === failure.kind && statusCode === failure.statusCode && code === failure.code && host === failure.host)) held.push(failure)
+}
+
 function useLoadFailureReport(resetKey: number) {
   const report = useRef<((failure: TurnstileLoadFailure) => void) | null>(null)
   const startReport = useCallback(() => { report.current = createTurnstileLoadFailureReporter(captureMessage) }, [])
@@ -84,7 +90,7 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
   const [appActive, setAppActive] = useState(() => AppState.currentState === 'active')
   const deadlineLive = useRef(false)
   const bridgeStage = useRef<TurnstileBridgeStage | null>(null)
-  const heldFailure = useRef<TurnstileLoadFailure | null>(null)
+  const loadFailures = useRef<TurnstileLoadFailure[]>([])
   const retryStatusCount = useRef(0)
   const bridgeFailures = useRef<TurnstileLoadFailure[]>([])
   const { recordFailure, leaveBreadcrumb, reportFailure, startReport } = useLoadFailureReport(resetKey)
@@ -92,15 +98,18 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
     for (const failure of bridgeFailures.current) reportFailure(failure)
     bridgeFailures.current = []
   }, [reportFailure])
+  const reportHeldFailures = useCallback(() => {
+    for (const failure of loadFailures.current) reportFailure(failure)
+    loadFailures.current = []
+    reportBridgeFailures()
+  }, [reportFailure, reportBridgeFailures])
 
   useEffect(() => { onTokenRef.current = onToken }, [onToken])
   useEffect(() => { bridgeStage.current = null }, [resetKey, attempt])
   useEffect(() => () => {
-    if (heldFailure.current) reportFailure(heldFailure.current)
-    reportBridgeFailures()
-    heldFailure.current = null
+    reportHeldFailures()
     retryStatusCount.current = 0
-  }, [resetKey, reportFailure, reportBridgeFailures])
+  }, [resetKey, reportHeldFailures])
 
   useEffect(() => {
     let active = true
@@ -121,15 +130,14 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
     const stop = startActiveDeadline(TURNSTILE_LOAD_DEADLINE_MS, () => {
       deadlineLive.current = false
       clearTimeout(reloadTimer.current)
-      if (heldFailure.current) reportFailure(heldFailure.current)
-      reportBridgeFailures()
+      reportHeldFailures()
       recordFailure(bridgeStage.current ? STAGE_DEADLINES[bridgeStage.current] : { kind: 'bridge_deadline', host: bridgeHost })
       onTokenRef.current(null)
       setState('failed')
     })
     stopDeadline.current = stop
     return stop
-  }, [resetKey, load, appActive, bridgeHost, recordFailure, reportFailure, reportBridgeFailures])
+  }, [resetKey, load, appActive, bridgeHost, recordFailure, reportHeldFailures])
 
   useEffect(() => () => clearTimeout(reloadTimer.current), [])
 
@@ -139,8 +147,8 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
     deadlineLive.current = false
   }
 
-  function clearHeldFailure() {
-    heldFailure.current = null
+  function dropLoadFailures() {
+    loadFailures.current = []
     retryStatusCount.current = 0
   }
 
@@ -151,7 +159,7 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
       return
     }
     leaveBreadcrumb(failure)
-    if (!bridgeFailures.current.some(({ kind, code }) => kind === failure.kind && code === failure.code)) bridgeFailures.current.push(failure)
+    holdOnce(bridgeFailures.current, failure)
   }
 
   function settleBridgeFailures(next: WidgetState) {
@@ -159,37 +167,36 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
     if (next === 'solved') bridgeFailures.current = []
   }
 
-  function failLoad(temporary: boolean, delayMs = TURNSTILE_RETRY_INTERVAL_MS) {
+  function reloadAfter(failure: TurnstileLoadFailure, delayMs = TURNSTILE_RETRY_INTERVAL_MS) {
+    leaveBreadcrumb(failure)
+    holdOnce(loadFailures.current, failure)
     onToken(null)
     clearTimeout(reloadTimer.current)
-    if (!temporary) {
-      endLoad()
-      setState('failed')
-      return
-    }
     if (!deadlineLive.current) setLoad((value) => value + 1)
     setState('loading')
     reloadTimer.current = setTimeout(() => setAttempt((value) => value + 1), delayMs)
   }
 
+  function failAtOnce(failure: TurnstileLoadFailure) {
+    reportHeldFailures()
+    recordFailure(failure)
+    endLoad()
+    setState('failed')
+    onToken(null)
+  }
+
   function onError(event: WebViewErrorEvent) {
     const { code, description, url } = event.nativeEvent
-    recordFailure({ kind: 'load', host: urlHost(url), code: String(code), description })
-    failLoad(true)
+    reloadAfter({ kind: 'load', host: urlHost(url), code: String(code), description })
   }
 
   function onHttpError(event: WebViewHttpErrorEvent) {
     const { statusCode, description, url } = event.nativeEvent
     const failure: TurnstileLoadFailure = { kind: 'http', host: urlHost(url), statusCode, description }
-    if (TURNSTILE_BRIDGE_RETRY_STATUSES.has(statusCode)) {
-      leaveBreadcrumb(failure)
-      heldFailure.current = failure
-      failLoad(true, turnstileBridgeRetryDelayMs(retryStatusCount.current))
-      retryStatusCount.current += 1
-      return
-    }
-    recordFailure(failure)
-    failLoad(TEMPORARY_HTTP_STATUSES.has(statusCode))
+    if (!TEMPORARY_HTTP_STATUSES.has(statusCode)) return failAtOnce(failure)
+    if (!TURNSTILE_BRIDGE_RETRY_STATUSES.has(statusCode)) return reloadAfter(failure)
+    reloadAfter(failure, turnstileBridgeRetryDelayMs(retryStatusCount.current))
+    retryStatusCount.current += 1
   }
 
   function onMessage(event: WebViewMessageEvent) {
@@ -197,10 +204,7 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
     try {
       message = JSON.parse(event.nativeEvent.data)
     } catch {
-      recordFailure({ kind: 'message', host: bridgeHost })
-      endLoad()
-      setState('failed')
-      onToken(null)
+      failAtOnce({ kind: 'message', host: bridgeHost })
       return
     }
     if (!message || typeof message !== 'object') return
@@ -208,7 +212,7 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
     if (failure) holdBridgeFailure({ ...failure, host: TURNSTILE_CHALLENGE_HOST })
     const stage = readBridgeStage(message)
     if (stage) {
-      clearHeldFailure()
+      dropLoadFailures()
       if (stage === 'script_loaded') bridgeFailures.current = bridgeFailures.current.filter(({ kind }) => kind !== 'script')
       bridgeStage.current = stage
       if (deadlineLive.current) setLoad((value) => value + 1)
@@ -220,7 +224,7 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
       message.state === 'loading' || message.state === 'interactive' || message.state === 'solved' ||
       message.state === 'failed' || message.state === 'expired'
     )) {
-      clearHeldFailure()
+      dropLoadFailures()
       settleBridgeFailures(message.state)
       endLoad()
       if (message.state === 'loading') setLoad((value) => value + 1)
@@ -232,7 +236,7 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
     onToken(null)
     endLoad()
     startReport()
-    clearHeldFailure()
+    dropLoadFailures()
     bridgeFailures.current = []
     setLoad((value) => value + 1)
     setState('loading')
@@ -242,14 +246,55 @@ function useBridgeLoad(resetKey: number, bridgeHost: string, onToken: (token: st
   return { state, attempt, onError, onHttpError, onMessage, retry }
 }
 
+function useSlotMotion(closed: boolean, stackGap: number) {
+  const reducedMotion = usePrefersReducedMotion()
+  const [contentHeight, setContentHeight] = useState(0)
+  const targetHeight = closed ? 0 : Math.max(TURNSTILE_CHALLENGE_HEIGHT, contentHeight)
+  const targetMargin = closed ? -stackGap : 0
+  const [heightAnim] = useState(() => new Animated.Value(targetHeight))
+  const [marginAnim] = useState(() => new Animated.Value(targetMargin))
+  const [previousClosed, setPreviousClosed] = useState(closed)
+  const [animating, setAnimating] = useState(false)
+  if (previousClosed !== closed) { setPreviousClosed(closed); setAnimating(!reducedMotion) }
+  else if (reducedMotion && animating) setAnimating(false)
+
+  useEffect(() => {
+    if (reducedMotion || !animating) {
+      heightAnim.stopAnimation(); marginAnim.stopAnimation()
+      heightAnim.setValue(targetHeight); marginAnim.setValue(targetMargin)
+      return
+    }
+    const easing = toAnimatedEasing(motionEasings.standard)
+    const heightRun = Animated.timing(heightAnim, { toValue: targetHeight, duration: motionDurations.base, easing, useNativeDriver: false })
+    const marginRun = Animated.timing(marginAnim, { toValue: targetMargin, duration: motionDurations.base, easing, useNativeDriver: false })
+    marginRun.start()
+    heightRun.start(({ finished }) => {
+      if (finished) { heightAnim.setValue(targetHeight); marginAnim.setValue(targetMargin); setAnimating(false) }
+    })
+    return () => { heightRun.stop(); marginRun.stop() }
+  }, [animating, heightAnim, marginAnim, reducedMotion, targetHeight, targetMargin])
+
+  const onContentLayout = useCallback((event: LayoutChangeEvent) => {
+    const next = event.nativeEvent.layout.height
+    setContentHeight((current) => (current === next ? current : next))
+  }, [])
+  if (animating) return { slotStyle: { alignSelf: 'stretch' as const, height: heightAnim, marginTop: marginAnim, overflow: 'hidden' as const }, onContentLayout }
+  const slotStyle = closed
+    ? { alignSelf: 'stretch' as const, height: 0, marginTop: -stackGap, overflow: 'hidden' as const }
+    : { alignSelf: 'stretch' as const, minHeight: TURNSTILE_CHALLENGE_HEIGHT, marginTop: 0 }
+  return { slotStyle, onContentLayout }
+}
+
 export function TurnstileWidget({
   siteKey,
   resetKey,
   onToken,
+  stackGap = 0,
 }: Readonly<{
   siteKey: string
   resetKey: number
   onToken: (token: string | null) => void
+  stackGap?: number
 }>) {
   const { t, i18n } = useTranslation()
   const { currentScheme, currentTheme } = useAppTheme()
@@ -258,10 +303,13 @@ export function TurnstileWidget({
   const { state, attempt, onError, onHttpError, onMessage, retry } = useBridgeLoad(resetKey, urlHost(APP_LINK_ORIGIN), onToken)
   const challengeHidden = state !== 'interactive'
   const stopped = state === 'failed' || state === 'expired'
+  // WHY: a closed slot has height 0, and the margin of minus the gap of the parent column takes away the gap that the column adds for it https://reactnative.dev/docs/layout-props
+  const closed = state === 'idle' || state === 'solved'
+  const { slotStyle, onContentLayout } = useSlotMotion(closed, stackGap)
 
   return (
     // WHY: the root is one native view in every state: when Fabric created it only at the pass, Android lost the moved check (Unable to find viewState). https://github.com/facebook/react-native/blob/v0.88.1/packages/react-native/ReactCommon/react/renderer/components/view/ViewShadowNode.cpp#L44-L52
-    <View collapsable={false} style={{ alignSelf: 'stretch', minHeight: TURNSTILE_CHALLENGE_HEIGHT, justifyContent: 'center' }}>
+    <Animated.View collapsable={false} style={slotStyle}><View testID="turnstile-content" onLayout={onContentLayout}>
       <View testID="turnstile-challenge" importantForAccessibility={challengeHidden ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={challengeHidden}
         style={{ alignSelf: 'stretch', height: challengeHidden ? 0 : TURNSTILE_CHALLENGE_HEIGHT, overflow: 'hidden' }}>
         {state === 'failed' ? null :
@@ -284,7 +332,7 @@ export function TurnstileWidget({
             onHttpError={onHttpError}
           />}
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+      <View testID="turnstile-message" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
         <View accessibilityLiveRegion="polite" style={{ flexShrink: 1, flexGrow: state === 'loading' ? 1 : 0 }}>
           {state === 'loading' && <View testID="turnstile-wait" style={{ height: TURNSTILE_CHALLENGE_HEIGHT, alignItems: 'center', justifyContent: 'center',
             paddingHorizontal: SPACING.s16, borderRadius: radius.md, overflow: 'hidden' }}>
@@ -299,6 +347,6 @@ export function TurnstileWidget({
         {stopped &&
           <IconButton label={t('auth.turnstileRetry')} onClick={retry}><RefreshCw size={20} strokeWidth={1.5} accessible={false} /></IconButton>}
       </View>
-    </View>
+    </View></Animated.View>
   )
 }

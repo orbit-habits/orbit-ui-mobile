@@ -101,13 +101,13 @@ Before you write a body, a part or a comment, run `node tools/check-owner-steps.
 
 ## Size
 
-One ticket is one repository. It ships as one or more pull requests. Each pull request is independently mergeable and holds one behaviour. Each pull request `Tracks` the ticket. The last one says `Remaining: none`.
+One ticket is one repository. It ships as one or more pull requests. Each pull request is independently mergeable and holds one behaviour. Each pull request `Tracks` the ticket. The last one says `Remaining: none`. Each pull request stays under the cap of `## Parts`. Write parts for work that does not fit in one pull request.
 
 Cross-repository work is an api ticket that blocks a ui ticket.
 
 ## Parts
 
-Write the work of a large ticket as numbered comments. The first line of each is exactly `## Part n of m: <title>`, with no ticket number before `Part`, or the driver reads no part. Each part is one behaviour. Each part is small enough for one Sonnet order under the 45 minute ceiling. That is about 300 to 1,500 changed lines. A pure deletion part can be larger.
+Write the work of a large ticket as numbered comments. The first line of each is exactly `## Part n of m: <title>`, with no ticket number before `Part`, or the driver reads no part. Each part is one behaviour. Each part is small enough for one Sonnet order under the 45 minute ceiling. That is about 200 changed lines, and never more than 400 lines or 30 files, counted by `tools/lib/diff-size.mjs` (a whole deleted file, a pure rename, a generated file and replay-proved output count 0).
 
 Each part names its files, its cascade edits and its checks. Add a `Paths:` line when the part can run beside other parts. Add `Kind: find` for a read-only find part.
 
@@ -128,11 +128,11 @@ The driver starts this run for one finding: an outside defect that a review name
 
 1. Ask nothing. Decide each open choice with your recommendation.
 2. Run `/g-best-implementation` as "Before the split: find the best way" says. For its research, use the `Task` tool with the `researcher` agent only: one question per call, at most 3 calls in the run, and no other agent type. This run has no gate: after the presentation of its section 9, go on to file the tickets, and ask nothing.
-3. Search the board first. When an open ticket has the same `Finding:` line, create nothing and end.
+3. Search the board first. When an open ticket has the same `Finding:` line, create nothing and end. An open ticket can also cover the finding under another key or with no `Finding:` line. Then add only the line `Finding: <key>` to its body, below its other `Finding:` lines or at the top. Write the full new body to a file and run `node tools/update-ticket.mjs body --ticket <N> --body-file <file> --confirm-replace`. Create nothing and end. Write no comment in place of the body edit, because the driver reads the `Finding:` line only in a ticket body.
 4. Create each ticket with `node tools/create-ticket.mjs`. Put the line `Filed by: driver` and the line `Finding: <key>` in the body, each on its own line. The key is the text after `Finding:` in the input.
 5. Use the title and the labels of the input, unless your research shows that others are correct. Keep each link and each id of the finding in the body.
 6. Never add `design-system`, `gate` or `flag:approved`. When a step needs the owner's yes (a feature flag, a feature removal or a locked path), add `needs:owner` to the ticket. Write one comment that starts with `<!-- orbit-drive:needs-owner -->` and names that step.
-7. End with one line: the number of each ticket that you created.
+7. End with one line: the number of each ticket that you created, or the number of the ticket whose body took the `Finding:` line.
 
 ## --auto --parked
 

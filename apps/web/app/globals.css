@@ -267,6 +267,36 @@ select[aria-hidden="true"] {
 }
 }
 
+/* Press feedback paints fill, row hairline and text colour on the first frame while keeping the press scale and selection-ring settle transitions. */
+:is(
+  .orbit-list-row,
+  .orbit-list-row-body,
+  .orbit-list-row-action,
+  .habit-control-motion:not(.orbit-selection-ring),
+  [data-habit-row-control]:not([data-habit-row-control="check"])
+):active,
+.habit-control-motion:active > .habit-control-motion:not(.orbit-selection-ring) {
+  transition: scale var(--dur-press) var(--ease-out), transform var(--dur-press) var(--ease-out);
+}
+
+.orbit-selection-ring.habit-control-motion:active {
+  transition-property: box-shadow, scale;
+  transition-duration: var(--motion-selection-exit), var(--dur-press);
+  transition-timing-function: var(--motion-ease-exit), var(--ease-out);
+}
+
+:is(.orbit-selection-ring[data-selected], .orbit-selection-ring[aria-checked="true"], .orbit-selection-ring[aria-pressed="true"], .orbit-selection-ring[aria-selected="true"]).habit-control-motion:active {
+  transition-duration: var(--motion-selection-enter), var(--dur-press);
+  transition-timing-function: var(--motion-ease-standard), var(--ease-out);
+}
+
+.orbit-list-row-shell .orbit-list-row-body:active::before,
+.orbit-list-row-column .orbit-list-row-body:active::before,
+.orbit-list-row-body:active > .orbit-list-row-outset,
+.orbit-list-action-surface:has(.orbit-list-row-body:active:not(:disabled))::before {
+  transition: none;
+}
+
 .orbit-list-row-action:focus-visible,
 .orbit-list-row-body:not(:where(.orbit-list-action-surface *)):not(.orbit-list-row-shell *, .orbit-list-row-column *):focus-visible {
   outline: 2px solid var(--fg-1);
@@ -480,7 +510,7 @@ select[aria-hidden="true"] {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .orbit-list-row:hover {
+  .orbit-list-row:hover:not(:disabled) {
     background: var(--bg-hover);
     box-shadow: inset 0 0 0 1px var(--hairline-strong);
   }
@@ -501,6 +531,11 @@ select[aria-hidden="true"] {
     background: var(--bg-hover);
   }
 
+}
+
+.orbit-list-row:active:not(:disabled) {
+  background: var(--bg-hover);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
 }
 
 .orbit-tab::after {
@@ -1096,7 +1131,7 @@ select[aria-hidden="true"] {
 
   @media (prefers-reduced-motion: no-preference) {
     .press-hit-layer:active::before,
-    .chip:active::before,
+    .chip:not(:disabled):active::before,
     .icon-btn:active::before {
       scale: calc(1 / 0.96);
     }
@@ -2039,7 +2074,7 @@ button[data-variant="primary"]:enabled:not([data-loading]):active,
     box-shadow var(--motion-selection-exit) var(--motion-ease-exit);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .chip:active { scale: 0.96; }
+  .chip:not(:disabled):active { scale: 0.96; }
 }
 .chip:focus-visible { outline-offset: -2px; }
 .chip-period:focus-visible { outline-color: var(--fg-1); }
@@ -2113,6 +2148,16 @@ button.chip:not(:disabled).chip-filled:active { background: var(--primary-presse
 
   .habit-row [data-habit-row-body],
   .habit-row [data-personal-text-content] {
+    transition-duration: 0s !important;
+  }
+
+  /* A pressed row recolours its text on the frame its fill paints. */
+  :is(.orbit-list-row, .orbit-list-row-body, .orbit-list-row-action, .habit-control-motion, [data-habit-row-control]):active *,
+  :is(.orbit-list-row, .orbit-list-row-body, .orbit-list-row-action, .habit-control-motion, [data-habit-row-control]):active *::before,
+  :is(.orbit-list-row, .orbit-list-row-body, .orbit-list-row-action, .habit-control-motion, [data-habit-row-control]):active *::after,
+  :is(.orbit-list-action-surface:has(.orbit-list-row-body:active:not(:disabled))) *,
+  :is(.orbit-list-action-surface:has(.orbit-list-row-body:active:not(:disabled))) *::before,
+  :is(.orbit-list-action-surface:has(.orbit-list-row-body:active:not(:disabled))) *::after {
     transition-duration: 0s !important;
   }
 
