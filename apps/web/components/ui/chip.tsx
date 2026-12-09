@@ -30,7 +30,7 @@ export function Chip({
   wrap = false,
 }: Readonly<ChipProps>) {
   const tone = active ? 'fg1' : 'fg2'
-  const label = <Text role="secondary" fit={wrap ? 'prose' : 'label'} align={wrap ? 'center' : 'start'} tone={tone}>{children}</Text>
+  const label = <Text role="secondary" weight={500} fit={wrap ? 'prose' : 'label'} align={wrap ? 'center' : 'start'} tone={tone}>{children}</Text>
   const className = `chip${active ? ' chip-active' : ''}${variant === 'period' ? ' chip-period' : ''}${whole ? ' w-max shrink-0 whitespace-nowrap text-clip' : ''}${wrap ? ' max-w-full shrink whitespace-normal wrap-anywhere text-center' : ''}`
 
   if (!onClick && !disabled) {
