@@ -2561,12 +2561,18 @@ const holdCases = async () => {
 /** The wait after a tick: the points left of the shared GraphQL limit set it, and a tool that spends the same points makes it longer. */
 const tickGapCases = async () => {
   const limitOf = (remaining, used, toReset = 1800) => rateLimitBody({ remaining: 4000 }, { remaining, used, reset: Math.floor(NOW / 1000) + toReset })
-  const loop = (routes, { cost = 0 } = {}) => {
+  // `wakeAfter` ends the first sleep early, as a worker exit ends the real sleep (`mem.wake()`).
+  const loop = (routes, { cost = 0, wakeAfter = null } = {}) => {
     const scene = scenario({ routes })
     const slept = []
     let clock = NOW
     scene.env.now = () => clock
-    scene.env.sleep = async (ms, mem) => { slept.push(ms); clock += ms }
+    scene.env.sleep = async (ms, mem) => {
+      slept.push(ms)
+      const step = slept.length === 1 && wakeAfter !== null ? Math.min(wakeAfter, ms) : ms
+      clock += step
+      if (step < ms) mem.woken = true
+    }
     scene.mem.lastTickCost = cost
     return { scene, slept, clock: () => clock }
   }
@@ -2592,15 +2598,12 @@ const tickGapCases = async () => {
   await pauseBetweenTicks(rolled.scene.env, rolled.scene.mem, { remaining: 100, reset: (reset - 3600) * 1000, used: 4900 })
   same("drive: a limit that reset during the tick keeps the last cost", rolled.scene.mem.lastTickCost, 125)
 
-  const woken = loop([["api rate_limit", limitOf(600, 4400)]], { cost: 125 })
-  woken.scene.mem.woken = true
+  const woken = loop([["api rate_limit", limitOf(600, 4400)]], { cost: 125, wakeAfter: 60 * 1000 })
   await pauseBetweenTicks(woken.scene.env, woken.scene.mem, null)
-  same("drive: a worker exit does not end a throttled wait", woken.slept, [1801 * 1000])
-  const early = loop([["api rate_limit", limitOf(600, 4400)]], { cost: 125 })
-  let stop = false
-  early.scene.env.sleep = async (ms) => { early.slept.push(ms); stop = true }
-  await pauseBetweenTicks(early.scene.env, early.scene.mem, null, () => stop)
-  same("drive: a stop signal ends a throttled wait", early.slept.length, 1)
+  same("drive: a worker exit during a throttled wait sends it back to sleep until the reset", [woken.slept, woken.clock() - NOW], [[1801 * 1000, 1741 * 1000], 1801 * 1000])
+  const early = loop([["api rate_limit", limitOf(600, 4400)]], { cost: 125, wakeAfter: 60 * 1000 })
+  await pauseBetweenTicks(early.scene.env, early.scene.mem, null, () => early.slept.length > 0)
+  same("drive: a stop signal during a throttled wait ends it", [early.slept, early.clock() - NOW], [[1801 * 1000], 60 * 1000])
   const wokenFree = loop([["api rate_limit", limitOf(4000, 1000, 600)]], { cost: 125 })
   wokenFree.scene.mem.woken = true
   await pauseBetweenTicks(wokenFree.scene.env, wokenFree.scene.mem, null)
