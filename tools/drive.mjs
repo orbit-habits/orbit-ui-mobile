@@ -3822,17 +3822,16 @@ const runContainsMerge = async (env, ticket, last, repoKey, run) => {
 const waitRunKey = (runId, attempt) => `${runId}:${attempt}`
 const waitPendingLine = (pullNumber, runId) => `Wait pending for #${pullNumber} after run ${runId}`
 const WAIT_PENDING_LINE = /^Wait pending for #(\d+) after run (\d+)$/
-const WAIT_PENDING_RUNS = /^Runs read: ([0-9: ]+)$/m
+const WAIT_PENDING_RUNS = /^Runs read: ([0-9: ]+)$/gm
 
 /**
  * The runs that `Pending` answers read for this merge since the newest park, or null. A park after a `Pending` answer resumes the
- * wait, so the next find reads every run again. A comment with no `Runs read:` line falls back to `legacyMax` for attempt 1.
+ * wait, so the next find reads every run again.
  */
 const pendingRunsOf = (ticket, last) => {
   const parkedAt = newestOf(ticket.comments, PARKED)
   const seen = new Set()
   let newest = null
-  let legacyMax = 0
   for (const entry of ticket.comments) {
     if (entry.kind !== "wait-pending" || (parkedAt > 0 && Date.parse(entry.createdAt) <= parkedAt)) continue
     const body = bodyAfterMarker(entry)
@@ -3840,11 +3839,9 @@ const pendingRunsOf = (ticket, last) => {
     if (match === null || Number(match[1]) !== last.number) continue
     const id = Number(match[2])
     newest = newest === null ? id : Math.max(newest, id)
-    const runs = WAIT_PENDING_RUNS.exec(body)
-    if (runs === null) legacyMax = Math.max(legacyMax, id)
-    else for (const token of runs[1].trim().split(/\s+/)) seen.add(token.includes(":") ? token : `${token}:1`)
+    for (const [, runs] of body.matchAll(WAIT_PENDING_RUNS)) for (const token of runs.trim().split(/\s+/)) seen.add(token)
   }
-  return newest === null ? null : { newest, seen, legacyMax }
+  return newest === null ? null : { newest, seen }
 }
 
 const waitVerdict = async (env, mem, ticket, { waits, hasOtherItems, last }) => {
@@ -3854,7 +3851,7 @@ const waitVerdict = async (env, mem, ticket, { waits, hasOtherItems, last }) => 
   }
   const mergedAt = Date.parse(last.mergedAt)
   const pending = pendingRunsOf(ticket, last)
-  const isPendingRead = (runId, attempt) => pending !== null && (pending.seen.has(waitRunKey(runId, attempt)) || (attempt === 1 && runId <= pending.legacyMax))
+  const isPendingRead = (runId, attempt) => pending !== null && pending.seen.has(waitRunKey(runId, attempt))
   const matched = []
   try {
     for (const entry of parsed) {

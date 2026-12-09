@@ -2163,6 +2163,14 @@ const waitItemCases = async () => {
   await resumed.run()
   same("drive: a wait park whose parked label is gone resumes the wait on the worker model with a find that reads every run again, not a replan or build", [resumed.launched.length, resumed.launched[0]?.invocation.own.branch, resumed.launched[0]?.invocation.model, orderText(resumed).includes("## This order (find)"), orderText(resumed).includes("47360004965")], [1, waitBranch2475, "claude-sonnet-5-5", true, true])
 
+  // applyWaitFind writes only `Runs read:` with `id:attempt` tokens, so a wait-pending comment in another shape marks no run as read.
+  const readRuns = installedRuns.filter((run) => run.databaseId === 47377620279 || run.databaseId === 47376274307)
+  for (const [shape, runsLine] of [["no Runs read line", ""], ["bare run id tokens", "\nRuns read: 47377620279 47376274307"]]) {
+    const foreign = waitReplay({ number: 2475, repoKey: "ui", merge: installedMerge, workflow: "desktop-acceptance.yml", runs: readRuns, answers: ["Pending: 1 of 10"], comments: [comment("wait-pending", `Wait pending for #${installedMerge.number} after run 47377620279${runsLine}\n\nPending: 0 of 10`, -3600 * 1000)] })
+    await foreign.run()
+    same(`drive: a wait-pending comment with ${shape} marks no run as read, so the next tick starts a wait find`, foreign.launched.length, 1)
+  }
+
   const lateMerge = { ...installedMerge, mergedAt: new Date(NOW - 15 * 24 * 3600 * 1000).toISOString() }
   const late = waitReplay({ number: 2475, repoKey: "ui", merge: lateMerge, workflow: "desktop-acceptance.yml", runs: [{ ...longRun, createdAt: new Date(NOW - 14 * 24 * 3600 * 1000).toISOString() }], answers: ["Pending: 1 of 10 executions"] })
   await late.run()
