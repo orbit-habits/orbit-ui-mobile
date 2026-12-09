@@ -136,5 +136,6 @@ it.each([true, false])('lists every action and caps the clamped title button of 
   const items = menuHost().findAll(node => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'menuitem')
   expect(items).toHaveLength(2)
   expect(clamped.length).toBeGreaterThan(0)
+  expect(restingStyle(clamped[0]!).maxHeight).toEqual(expect.any(Number))
   expect(restingStyle(clamped[0]!).maxHeight).toBeLessThanOrEqual(22 * 1.4 * 2 + 16 + 8)
 })

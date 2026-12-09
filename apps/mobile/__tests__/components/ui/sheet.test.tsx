@@ -286,6 +286,7 @@ describe('Sheet (mobile)', () => {
     const twoLines = Math.ceil(22 * 1.4 * 2 * fontScale) + 16
     for (const pressed of [false, true]) {
       const style = StyleSheet.flatten(button.props.style({ pressed }))
+      expect(style.maxHeight).toEqual(expect.any(Number))
       expect(style.maxHeight).toBeGreaterThanOrEqual(twoLines)
       expect(style.maxHeight).toBeLessThanOrEqual(twoLines + 8)
     }
