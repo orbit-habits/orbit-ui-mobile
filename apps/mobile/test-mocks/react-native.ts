@@ -224,6 +224,7 @@ const Modal = createHostComponent('Modal')
 const AnimatedView = createHostComponent('AnimatedView')
 const AnimatedText = createHostComponent('AnimatedText')
 const KeyboardAvoidingView = createHostComponent('KeyboardAvoidingView')
+const LayoutConformance = createHostComponent('LayoutConformance')
 
 export const Animated = {
   Value: class AnimatedValue {
@@ -397,6 +398,7 @@ export const LayoutAnimation = {
 }
 
 export {
+  LayoutConformance as experimental_LayoutConformance,
   FlatList,
   Image,
   KeyboardAvoidingView,
@@ -412,6 +414,7 @@ export {
 }
 
 export default {
+  experimental_LayoutConformance: LayoutConformance,
   Animated,
   AppState,
   AccessibilityInfo,
