@@ -1,4 +1,4 @@
-import { expect, type BrowserContext, type Locator, type Page, type Route } from '@playwright/test'
+import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { API } from '@orbit/shared/api'
 import { createMockGoal, createMockRecap } from '@orbit/shared/__tests__/factories'
 import { makeHabitDetail, makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-fixtures'
@@ -12,6 +12,7 @@ import { LAYOUT_ORIGIN } from '../support/env'
 import { readFieldIndicators, inspectFocusedControlRings as inspectFocusedRing, settleFocusAnimations } from './focus-indicators'
 import { inspectDestinationHeading } from './destination-heading'
 import { HABIT_LIST_FOCUS_OWNER } from './habit-list-focus-owner'
+import { openThroughHeldNavigation } from './held-navigation'
 import { getShellConversationEntry } from './shell-conversation-entry'
 import { setLayoutProfileSession, setLayoutFixtureSession } from './profile-session'
 import { test } from './upgrade-fixtures'
@@ -114,21 +115,6 @@ async function inspectTitles(page: Page) {
   }
 }
 
-const DESTINATION_HOLD_MS = 1500
-
-// WHY: the router cache keeps a visited page for staleTimes.dynamic (300 s) and shows no loading boundary for it, and the pointer-over full prefetch in app/(app)/layout.tsx fills it before the click, so the hold covers prefetch requests too. https://nextjs.org/docs/app/api-reference/config/next-config-js/staleTimes
-async function holdDestinationFetch(context: BrowserContext) {
-  const matches = (url: URL) => url.origin === LAYOUT_ORIGIN
-  const hold = async (route: Route) => {
-    const headers = route.request().headers()
-    if (headers.rsc !== '1') return route.fallback()
-    await new Promise((resolve) => setTimeout(resolve, DESTINATION_HOLD_MS))
-    return route.fallback().catch(() => {})
-  }
-  await context.route(matches, hold)
-  return () => context.unroute(matches, hold)
-}
-
 async function inspectDestinations(page: Page, context: BrowserContext) {
   for (const [path, label] of [
     ['/', ptBR.nav.today], ['/calendar', ptBR.nav.calendar], ['/progress', ptBR.nav.progress], ['/profile', ptBR.nav.profile],
@@ -155,15 +141,12 @@ async function inspectDestinations(page: Page, context: BrowserContext) {
         await expectWayfindingFocus(page, page.locator('[data-goal-detail]'))
       }
     }, async () => {
-      const release = await holdDestinationFetch(context)
-      try {
-        await page.getByRole('navigation').getByRole('link', { name: label, exact: true }).click()
+      const link = page.getByRole('navigation').getByRole('link', { name: label, exact: true })
+      await openThroughHeldNavigation(context, link, async () => {
         await expect(page).toHaveURL((url) => url.pathname === path)
         await expect(page.locator('[data-route-loading]')).toBeVisible()
         await expect(page.locator('[data-route-loading]')).toHaveCount(0)
-      } finally {
-        await release()
-      }
+      })
     })
   }
 }
