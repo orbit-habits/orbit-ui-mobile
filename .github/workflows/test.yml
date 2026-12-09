@@ -452,7 +452,7 @@ jobs:
 
       - name: Test CI workflow behavior
         if: ${{ !cancelled() && needs.plan.outputs.tools == 'true' }}
-        run: node --test .github/scripts/check-web-test-budget.test.mjs tools/__tests__/guards-changed-paths.test.mjs tools/__tests__/ci-minutes.test.mjs tools/__tests__/npm-cache-workflows.test.mjs .github/scripts/check-pr-metadata.test.mjs .github/scripts/desktop-build-workflow.test.mjs .github/scripts/unit-tests-workflow.test.mjs .github/scripts/release-admission.test.mjs .github/scripts/plan-test-jobs.test.mjs .github/scripts/record-web-shard-timings.test.mjs .github/scripts/sweep-actions-caches.test.mjs .github/scripts/cache-save-rules.test.mjs .github/scripts/android-boot-action.test.mjs .github/scripts/write-locked-package.test.mjs .github/scripts/plan-layout-shards.test.mjs .github/scripts/merged-unit-results.test.mjs
+        run: node --test .github/scripts/check-web-test-budget.test.mjs tools/__tests__/guards-changed-paths.test.mjs tools/__tests__/ci-minutes.test.mjs tools/__tests__/npm-cache-workflows.test.mjs .github/scripts/check-pr-metadata.test.mjs .github/scripts/desktop-build-workflow.test.mjs .github/scripts/unit-tests-workflow.test.mjs .github/scripts/release-admission.test.mjs .github/scripts/plan-test-jobs.test.mjs .github/scripts/record-web-shard-timings.test.mjs .github/scripts/sweep-actions-caches.test.mjs .github/scripts/cache-save-rules.test.mjs .github/scripts/android-boot-action.test.mjs .github/scripts/write-locked-package.test.mjs .github/scripts/plan-layout-shards.test.mjs .github/scripts/merged-unit-results.test.mjs .github/scripts/merge-lcov.test.mjs
 
   # The required check: every test group passed here or has a cached result at the same inputs.
   # The SonarCloud scan runs last, so the SonarCloud Code Analysis context arrives whenever this job passes.
@@ -703,46 +703,7 @@ jobs:
           key: ${{ needs.plan.outputs.workspace-unit-key }}
 
       - name: Merge Coverage Reports
-        run: |
-          node <<'NODE'
-          const fs = require('fs')
-          const path = require('path')
-
-          const reports = [
-            { file: 'apps/web/coverage/lcov.info', prefix: 'apps/web' },
-            { file: 'apps/mobile/coverage/lcov.info', prefix: 'apps/mobile' },
-            { file: 'apps/desktop/coverage/lcov.info', prefix: 'apps/desktop' },
-            { file: 'packages/shared/coverage/lcov.info', prefix: 'packages/shared' },
-          ]
-
-          const outputPath = path.join('coverage', 'lcov.info')
-          fs.mkdirSync(path.dirname(outputPath), { recursive: true })
-
-          const merged = []
-
-          for (const report of reports) {
-            if (!fs.existsSync(report.file)) continue
-
-            const content = fs.readFileSync(report.file, 'utf8')
-            const lines = content.split(/\r?\n/)
-
-            for (const line of lines) {
-              if (!line.startsWith('SF:')) {
-                merged.push(line)
-                continue
-              }
-
-              const sourceFile = line.slice(3).replace(/\\/g, '/')
-              const normalized = path.posix.normalize(sourceFile.startsWith(report.prefix)
-                ? sourceFile
-                : `${report.prefix}/${sourceFile}`)
-
-              merged.push(`SF:${normalized}`)
-            }
-          }
-
-          fs.writeFileSync(outputPath, merged.join('\n'))
-          NODE
+        run: node .github/scripts/merge-lcov.mjs
 
       - name: SonarCloud Scan
         uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8.5.0

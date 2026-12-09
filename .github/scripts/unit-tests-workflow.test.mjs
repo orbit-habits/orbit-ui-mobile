@@ -495,7 +495,7 @@ test("Sonar coverage merge normalizes desktop scripts measured by the web worksp
     mkdirSync(join(directory, "apps/web/coverage"), { recursive: true })
     for (const source of ["../desktop/src-tauri/src/palette.js", "..\\desktop\\src-tauri\\src\\palette.js", "apps/web/../desktop/src-tauri/src/palette.js"]) {
       writeFileSync(join(directory, "apps/web/coverage/lcov.info"), record(source))
-      const result = spawnSync("bash", ["-e", "-c", step.run], { cwd: directory, encoding: "utf8" })
+      const result = spawnSync("bash", ["-e", "-c", step.run.replace("node .github/scripts/merge-lcov.mjs", `node "${join(root, ".github/scripts/merge-lcov.mjs")}"`)], { cwd: directory, encoding: "utf8" })
       assert.equal(result.status, 0, result.stderr)
       assert.equal(readFileSync(join(directory, "coverage/lcov.info"), "utf8"), record(desktopPath))
     }
