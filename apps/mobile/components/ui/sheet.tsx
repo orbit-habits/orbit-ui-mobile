@@ -1,4 +1,4 @@
-import { PersonalText } from '@/components/ui/personal-text'
+import { PersonalText, personalTextMaxHeight } from '@/components/ui/personal-text'
 import { ActionRow } from './action-row'
 import { MotionPressable as Pressable } from '@/components/ui/motion-pressable'
 import { PressScale } from '@/components/motion/press-scale'
@@ -103,7 +103,7 @@ export function Sheet({
   useOverlayFocus(true)
   const insets = useSafeAreaInsets()
   const styles = useMemo(() => createStyles(tokens, insets.left, insets.right), [tokens, insets.left, insets.right])
-  const { height, width } = useWindowDimensions()
+  const { height, width, fontScale } = useWindowDimensions()
   const bodyPaddingHorizontal = minimumBodyWidth == null
     ? PADDING.sheetInline
     : SHEET_BODY_INSETS.reduce<number>((inset, step) => (
@@ -202,6 +202,7 @@ export function Sheet({
   ) : null
   const header = renderSheetHeader({ title, titleMode, accessibleTitle, headerAccessory, onClose, onAttemptDismiss,
     styles, titleClamped, titleExpanded, titleFocused, onTitleFocusChange, onClampedChange, t, closeButton, onToggleTitle: toggleTitle,
+    titleMaxHeight: personalTextMaxHeight(TITLE_FONT_SIZE, TITLE_LINES, fontScale) + TITLE_BUTTON_PADDING * 2 + TITLE_HEIGHT_SLACK,
     onLayout: (event) => setHeaderHeight(event.nativeEvent.layout.height) })
   const expandedTitle = title && titleExpanded && titleMode === 'typed' ? <PersonalText expanded selectable style={styles.fullTitle}>{title}</PersonalText> : null
 
@@ -301,10 +302,15 @@ function useSheetScreenShift(scrollBodyRef: RefObject<ScrollView | null>, header
   return { recordPresentedTop, screenShift, virtualizedBodyRef }
 }
 
+const TITLE_FONT_SIZE = 22
+const TITLE_LINES = 2
+const TITLE_BUTTON_PADDING = SPACING.s8
+const TITLE_HEIGHT_SLACK = 4
+
 type Tokens = ReturnType<typeof createTokensV2>
 
 function renderSheetHeader({ title, titleMode, accessibleTitle, headerAccessory, onClose, onAttemptDismiss,
-  styles, titleClamped, titleExpanded, titleFocused, onTitleFocusChange, onClampedChange, t, closeButton, onToggleTitle, onLayout,
+  styles, titleClamped, titleExpanded, titleFocused, onTitleFocusChange, onClampedChange, t, closeButton, onToggleTitle, titleMaxHeight, onLayout,
 }: Pick<SheetProps, 'title' | 'titleMode' | 'accessibleTitle' | 'headerAccessory' | 'onClose' | 'onAttemptDismiss'> & {
   styles: ReturnType<typeof createStyles>
   titleExpanded: boolean
@@ -315,6 +321,7 @@ function renderSheetHeader({ title, titleMode, accessibleTitle, headerAccessory,
   t: ReturnType<typeof useTranslation>['t']
   closeButton: ReactNode
   onToggleTitle: () => void
+  titleMaxHeight: number
   onLayout: NonNullable<import('react-native').ViewProps['onLayout']>
 }) {
   return title || accessibleTitle || headerAccessory || onClose || onAttemptDismiss ? (
@@ -325,7 +332,7 @@ function renderSheetHeader({ title, titleMode, accessibleTitle, headerAccessory,
           accessibilityState={{ expanded: titleExpanded }}
           onPress={onToggleTitle}
           onFocus={() => onTitleFocusChange(true)} onBlur={() => onTitleFocusChange(false)}
-          style={({ pressed }) => [styles.titleButton, pressed || titleFocused ? styles.titlePressed : null]}>
+          style={({ pressed }) => [styles.titleButton, { maxHeight: titleMaxHeight }, pressed || titleFocused ? styles.titlePressed : null]}>
           <PersonalText onClampedChange={onClampedChange} style={styles.typedTitle}>{title}</PersonalText>
         </Pressable> : <View style={styles.titleText}>
           <PersonalText accessibilityRole="header" onClampedChange={onClampedChange} style={styles.typedTitle}>{title}</PersonalText>
@@ -420,7 +427,7 @@ function createStyles(tokens: Tokens, leftInset: number, rightInset: number) {
     typedTitle: {
       color: tokens.fg1,
       fontFamily: 'Geist_500Medium',
-      fontSize: 22,
+      fontSize: TITLE_FONT_SIZE,
     },
     fullTitle: {
       color: tokens.fg1,

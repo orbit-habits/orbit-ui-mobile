@@ -7,6 +7,8 @@ import { TrueSheet } from '@lodev09/react-native-true-sheet'
 import { resolveMotionPreset, type MotionScenario } from '@orbit/shared/theme'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import { HabitRow } from '@/components/habits/habit-row'
+import { PersonalText } from '@/components/ui/personal-text'
+import { deliverTitleLines } from '../../support/sheet-title-layout'
 import { BackHandler, __resetTestHostConfig, __setWindowDimensions } from '@/test-mocks/react-native'
 import { Keyframe } from '@/test-mocks/react-native-reanimated'
 
@@ -119,4 +121,20 @@ it.each(['backdrop', 'back'] as const)('dismisses the settled anchored row menu 
   expect(tree!.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityRole === 'menu')).toHaveLength(0)
   expect(onEdit).not.toHaveBeenCalled()
   expect(onDelete).not.toHaveBeenCalled()
+})
+
+it.each([true, false])('lists every action and caps the clamped title button of a long title (general habit: %s)', async (isGeneral) => {
+  native.reduced = false
+  __setWindowDimensions({ width: 360, height: 900, scale: 1, fontScale: 1 })
+  const title = 'Comprar kit mesh Wi-Fi 6 com 3 unidades para a casa nova e instalar tudo no fim de semana'
+  await act(() => { tree = create(<><PortalHost /><HabitRow habit={createMockHabit({ title, isGeneral })} actions={{ onEdit: vi.fn(), onDelete: vi.fn() }} /></>) })
+  const trigger = tree!.root.findAll(node => String(node.type) === 'Pressable' && node.props.accessibilityLabel === 'habits.actions.more')[0]!
+  await act(() => (trigger.props.onPress as () => void)())
+  const heading = tree!.root.findAll(node => node.type === TrueSheet)[0]!.findAll(node => node.type === PersonalText && node.props.children === title)[0]!
+  await act(() => deliverTitleLines({ root: heading } as never, [title.slice(0, 30), title.slice(30, 60), title.slice(60)]))
+  const clamped = tree!.root.findAll(node => String(node.type) === 'Pressable' && node.props.accessibilityLabel === title && node.props.accessibilityRole === 'button')
+  const items = menuHost().findAll(node => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'menuitem')
+  expect(items).toHaveLength(2)
+  expect(clamped.length).toBeGreaterThan(0)
+  expect(restingStyle(clamped[0]!).maxHeight).toBeLessThanOrEqual(22 * 1.4 * 2 + 16 + 8)
 })

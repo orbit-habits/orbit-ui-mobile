@@ -273,6 +273,25 @@ describe('Sheet (mobile)', () => {
     await TestRenderer.act(() => tree.unmount())
   })
 
+  it.each([1, 1.3, 2])('caps the clamped typed title button at its two lines at font scale %s', async (fontScale) => {
+    __setWindowDimensions({ width: 360, height: 800, scale: 1, fontScale })
+    const title = 'Comprar kit mesh Wi-Fi 6 com 3 unidades para a casa nova'
+    let tree!: ReturnType<typeof TestRenderer.create>
+    await TestRenderer.act(() => {
+      tree = TestRenderer.create(<Sheet title={title} titleMode="typed" onClose={vi.fn()}><Text>row</Text></Sheet>)
+    })
+    await TestRenderer.act(() => typedTitleControl(tree).props.children.props.onClampedChange(true))
+    const button = typedTitleControl(tree)
+    expect(button.props.accessibilityRole).toBe('button')
+    const twoLines = Math.ceil(22 * 1.4 * 2 * fontScale) + 16
+    for (const pressed of [false, true]) {
+      const style = StyleSheet.flatten(button.props.style({ pressed }))
+      expect(style.maxHeight).toBeGreaterThanOrEqual(twoLines)
+      expect(style.maxHeight).toBeLessThanOrEqual(twoLines + 8)
+    }
+    await TestRenderer.act(() => tree.unmount())
+  })
+
   it.each(['typed', 'label'] as const)('wraps label titles and opens limited %s text with one press', async (titleMode) => {
     __setWindowDimensions({ width: 320, height: 900, scale: 1, fontScale: 2 })
     const title = 'Ler um capítulo inteiro do livro de história antes de dormir e anotar as ideias para conversar com meus amigos amanhã cedo.'

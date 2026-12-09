@@ -10,6 +10,11 @@ type PersonalTextProps = Omit<TextProps, 'children'> & {
   accessibilityRef?: Ref<View>
 }
 
+/** The tallest a `PersonalText` block gets: `lines` lines at the minimum line height, scaled by the font scale. */
+export function personalTextMaxHeight(fontSize: number, lines: number, fontScale: number) {
+  return Math.ceil(fontSize * 1.4 * lines * fontScale)
+}
+
 function wordLines(text: string, measuredLines: readonly string[]) {
   const boundaries = new Set<number>([0, text.length])
   let offset = 0
