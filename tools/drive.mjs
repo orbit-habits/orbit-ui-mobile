@@ -5141,6 +5141,9 @@ const commonDirOf = (repoPath) => {
   return result.stdout.trim()
 }
 
+/** The answer of `--release-now`. A tick that the GraphQL limit throttles waits up to the reset, so the text gives no time and names the log line that does. */
+export const releaseNowText = (running) => running === null ? "The driver starts a release train on its next tick, when a service has unreleased work. A throttled tick waits for the GraphQL limit: the `tick pace` line of the driver log names when it starts." : `A release train already runs: ${running}`
+
 export const main = async (argv, { out = console.log, err = console.error, stdin = readStdin, runGh = (args, input) => runBounded("gh", args, { timeoutMs: 60 * 1000, input }), slugs = null, stateDir = null } = {}) => {
   const parsed = parseArguments(argv)
   if (parsed.error) { err(`${parsed.error}\n${USAGE}`); return 2 }
@@ -5174,7 +5177,7 @@ export const main = async (argv, { out = console.log, err = console.error, stdin
   if (parsed.mode === "release-status") { out(trainSummary(env.stateDir)); return 0 }
   if (parsed.mode === "release-now") {
     const running = requestTrain(env.stateDir)
-    out(running === null ? "The driver starts a release train on its next tick, within 2 minutes, when a service has unreleased work." : `A release train already runs: ${running}`)
+    out(releaseNowText(running))
     return 0
   }
   if (parsed.mode === "probe") {
@@ -5219,7 +5222,7 @@ const runDriver = async (env, mem, mode, err) => {
     if (mode === "dry-run") return 0
     if (mode === "once") { await Promise.all([...mem.running.values(), ...mem.red.values(), ...COORDINATOR_RUNS.map(({ slot }) => mem[slot])]); await reapExits(env, mem).catch((error) => log(env, "tick", "error", error.message)); return 0 }
     if (result?.switched) return 0
-    // A worker that exited during the tick frees its slot, so the next tick starts at once.
+    // A worker that exited during the tick frees its slot, so the next tick starts at once, unless the GraphQL limit throttles the pause.
     if (!stopping) await pauseBetweenTicks(env, mem, before, () => stopping)
   } while (!stopping)
   return 0

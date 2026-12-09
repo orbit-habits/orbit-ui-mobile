@@ -112,7 +112,6 @@ export const cases = async () => {
   const TICK = 60 * 1000
   const SECOND = 1000
   const wait = (remaining, toResetSeconds, lastTickCost) => tickWaitMs({ tickMs: TICK, remaining, reset: NOW + toResetSeconds * SECOND, now: NOW, lastTickCost })
-  same(`${UNIT}: the reserve is 500 points`, RATE_RESERVE, 500)
   same(`${UNIT}: 600 points left, a reset in 1800 s and a tick of 125 points wait for the reset, where the formula gives 2,250 s and the old code 60 s`, wait(600, 1800, 125), 1801 * SECOND)
   same(`${UNIT}: 1,000 points left spread the 500 above the reserve: 1800 * 125 / 500 = 450 s`, wait(1000, 1800, 125), 450 * SECOND)
   same(`${UNIT}: 4,000 points left and a reset in 600 s wait the shortest wait`, wait(4000, 600, 125), TICK)
