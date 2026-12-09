@@ -51,8 +51,9 @@ function actionRowBottom(measurement: UpdateSheetFooterMeasurement) {
 function warnWhenFooterHidden(measurement: UpdateSheetFooterMeasurement) {
   const zeroHeight = measurement.footer_height === 0
   const buttonsBottom = actionRowBottom(measurement)
-  const buttonsBelowWindow = buttonsBottom !== null && buttonsBottom > measurement.window_height + PIXEL_ROUNDING_TOLERANCE
-  if (!zeroHeight && !buttonsBelowWindow) return
+  const visibleBottom = measurement.window_height - measurement.bottom_inset
+  const buttonsHidden = buttonsBottom !== null && buttonsBottom > visibleBottom + PIXEL_ROUNDING_TOLERANCE
+  if (!zeroHeight && !buttonsHidden) return
   Sentry.captureMessage('android_update_sheet_footer_hidden', {
     level: 'warning',
     tags: { operation: 'android_update_sheet_footer', reason: zeroHeight ? 'zero_height' : 'below_window' },
@@ -62,7 +63,7 @@ function warnWhenFooterHidden(measurement: UpdateSheetFooterMeasurement) {
 
 /**
  * Measures the update sheet footer once per presentation, after the footer and its reserved space lay out
- * or after a bounded wait, and warns when the footer measures no height or its buttons end below the window (#2030).
+ * or after a bounded wait, and warns when the footer measures no height or its buttons end below the window or inside the bottom inset (#2030).
  * Mount it with the sheet, so one mount is one presentation.
  */
 export function useUpdateSheetFooterReport(onDidPresent: (() => ReportUpdateSheetFooter) | undefined) {
