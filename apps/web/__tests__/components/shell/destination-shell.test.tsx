@@ -7,6 +7,7 @@ import { renderToStaticMarkup, renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useRouteFocus } from '@/hooks/use-route-focus'
 import { ShellScrollerProvider, useShellScrollerRegistration } from '@/components/shell/shell-scroller-context'
 import { Composer } from '@/components/shell/composer'
 import en from '@orbit/shared/i18n/en.json'
@@ -779,16 +780,82 @@ describe('DestinationShell', () => {
     expect(screen.getAllByRole('heading')).toHaveLength(1)
   })
 
+  function RouteFocus() {
+    useRouteFocus(mocks.pathname)
+    return null
+  }
+
+  function arrive(children: ReactNode) {
+    return <><RouteFocus /><DestinationShell onCreate={() => {}}>{children}</DestinationShell></>
+  }
+
   it('focuses the object heading after navigating to a detail route', async () => {
     function Detail() {
       return <><ShellHeader><AppBar title="Habit" titleIsHeading={false} /></ShellHeader><h1 tabIndex={-1}>Read</h1></>
     }
-    const view = render(<DestinationShell onCreate={() => {}}><h1>Today</h1></DestinationShell>)
+    const view = render(arrive(<h1>Today</h1>))
     mocks.pathname = '/habits/h1'
-    view.rerender(<DestinationShell onCreate={() => {}}><Detail /></DestinationShell>)
+    view.rerender(arrive(<Detail />))
     await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Read' })).toHaveFocus())
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.getByText('Habit').closest('[data-shell-header]')).toBeInTheDocument()
+  })
+
+  describe('a loading boundary heading that the real heading replaces', () => {
+    const loading = <div data-route-loading=""><h1 tabIndex={-1}>Loading</h1></div>
+    const real = <h1 tabIndex={-1}>Real</h1>
+
+    function arriveAtLoading() {
+      mocks.pathname = '/'
+      const view = render(arrive(<h1>Earlier</h1>))
+      mocks.pathname = '/calendar'
+      view.rerender(arrive(loading))
+      return view
+    }
+
+    it('ends with focus on the real heading', async () => {
+      const view = arriveAtLoading()
+      await act(async () => { await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))) })
+      expect(screen.getByRole('heading', { name: 'Loading' })).not.toHaveFocus()
+      view.rerender(arrive(real))
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'Real' })).toHaveFocus())
+    })
+
+    it('moves focus from the loading heading to the real heading that appears beside it', async () => {
+      const view = arriveAtLoading()
+      screen.getByRole('heading', { name: 'Loading' }).focus()
+      view.rerender(arrive(<>{real}{loading}</>))
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'Real' })).toHaveFocus())
+    })
+
+    it('moves focus from the clicked tab to the real heading that replaces the loading heading', async () => {
+      const view = arriveAtLoading()
+      screen.getByRole('link', { name: 'nav.calendar' }).focus()
+      await act(async () => { await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))) })
+      view.rerender(arrive(real))
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'Real' })).toHaveFocus())
+    })
+
+    it('keeps focus on a control that the person chose inside the page while the boundary shows', async () => {
+      const view = arriveAtLoading()
+      view.rerender(arrive(<>{loading}<button type="button">Chosen</button></>))
+      screen.getByRole('button', { name: 'Chosen' }).focus()
+      view.rerender(arrive(<>{real}<button type="button">Chosen</button></>))
+      await act(async () => { await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))) })
+      expect(screen.getByRole('button', { name: 'Chosen' })).toHaveFocus()
+    })
+
+    it('does not move focus while a menu trigger is open', async () => {
+      const view = arriveAtLoading()
+      const trigger = document.createElement('button')
+      trigger.setAttribute('data-menu-trigger', '')
+      trigger.setAttribute('aria-expanded', 'true')
+      document.body.append(trigger)
+      view.rerender(arrive(real))
+      await act(async () => { await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))) })
+      expect(screen.getByRole('heading', { name: 'Real' })).not.toHaveFocus()
+      trigger.remove()
+    })
   })
 
   it.each([false, true])('pins pushed headers outside the scroller at wide=%s', async (wide) => {
@@ -932,10 +999,10 @@ describe('DestinationShell', () => {
     const onBack = vi.fn()
     const incoming = <PageHeader key="incoming" title="Support" backLabel="Back to Profile" onBack={onBack} />
     function App({ retainingPrevious, showIncoming = true }: { retainingPrevious: boolean; showIncoming?: boolean }) {
-      return <DestinationShell onCreate={() => {}}>
+      return <><RouteFocus /><DestinationShell onCreate={() => {}}>
         {retainingPrevious ? <PageHeader key="previous" title="Previous" backLabel="Previous back" onBack={() => {}} /> : null}
         {showIncoming ? incoming : <h1>Profile</h1>}
-      </DestinationShell>
+      </DestinationShell></>
     }
     const view = render(<App retainingPrevious />)
     expect(screen.getByRole('button', { name: 'Back to Profile' })).toBeInTheDocument()
