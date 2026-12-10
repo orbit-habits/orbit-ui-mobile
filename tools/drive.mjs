@@ -4754,6 +4754,24 @@ const decidePace = (env, mem, running, allowances, { name, table = name, pace: c
 }
 
 /**
+ * The claude rows that a judge, a lock judge, a gate review or a notice rewrite can use this tick, in call order: the row `main` first
+ * when it has room, then the other rows in table order. A row has no room when its login is unknown, it is not a claude row, or it
+ * waits on a usage limit. A row other than `main` also has no room at its weekly pace stop or its hold, so `/over-limit` still lets it serve.
+ * `until` is the time that the row has room again. Precedent: the LiteLLM Router cools down a deployment after a 429 and serves from the
+ * next one (https://docs.litellm.ai/docs/routing).
+ */
+export const claudeRowsOf = (env, mem, paces) => {
+  const rows = [...mem.rows.filter((row) => row.name === MAIN), ...mem.rows.filter((row) => row.name !== MAIN)].filter((row) => row.runner === "claude" && paces[row.name] && paces[row.name].state !== "absent")
+  return rows.map((row) => {
+    const pace = paces[row.name]
+    const ends = row.name === MAIN ? [pace.limitedUntil] : [pace.limitedUntil, pace.heldUntil, pace.weekly && pace.resetsAt !== null ? pace.resetsAt * 1000 : null]
+    const until = ends.filter((end) => end !== null && end !== undefined).reduce((latest, end) => Math.max(latest, end), -Infinity)
+    const room = row.name === MAIN ? pace.limitedUntil === null : !pace.stopped
+    return { name: row.name, configDirectory: claudeHomeOf(env.home, row.name, row), room, until: Number.isFinite(until) ? until : null }
+  })
+}
+
+/**
  * One log line with every row, by the Name cell of the row and its key: utilization, line, slots, running and free workers, stop state, the seconds of the sweep, and the seconds of the tick.
  * A tick above `SLOW_TICK_SECONDS` also names its slowest phase.
  */
@@ -5298,6 +5316,9 @@ const runTick = async (env, mem) => {
   const names = mem.rows.map((row) => row.name)
   const stoppedAll = names.every((name) => paces[name].state === "absent" || paces[name].stopped)
   const free = Object.fromEntries(names.map((name) => [name, paces[name].free]))
+  // Each judge and review call of this tick reads these rows. A call that a usage limit stops marks its row, so the next call skips it.
+  env.claudeRows = claudeRowsOf(env, mem, paces)
+  env.claudeHold = (until) => logChange(env, mem, { scope: "claude-hold", signature: until, item: "claude", action: "hold", reason: until === null ? "no claude row has room" : `no claude row has room; the next reset is ${new Date(until).toISOString()}` })
   // A live finding run holds one slot of the declared Reviewer row.
   if (declared !== null && runLive(env, mem, FINDING_RUN)) free[declared] = Math.max(0, free[declared] - 1)
   const sumFree = (rowNames) => rowNames.reduce((total, name) => total + free[name], 0)
@@ -5650,13 +5671,47 @@ export const workerRunWith = ({ readToken = workerApi.readWorkerToken, run = run
   return run(file, args, { cwd, env: { ...workerApi.workerEnvironmentFor(process.env, token), GIT_TERMINAL_PROMPT: "0" }, timeoutMs: 300 * 1000 })
 }
 
+const TOKEN_FIELDS = ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"]
+
+/** True for a call that exited 1 with no token and no cost, or whose text names a usage limit: the row has no quota. Any other failure is not a usage stop. */
+const stoppedByUsage = (result) => {
+  if (result.error || result.status !== 1) return false
+  const text = String(result.stdout ?? "").trim()
+  let envelope = null
+  try { envelope = JSON.parse(text) } catch { /* a text call prints plain text */ }
+  if (envelope === null || typeof envelope !== "object") return workerApi.isUsageLimitMessage(text)
+  const tokens = TOKEN_FIELDS.reduce((total, field) => total + (Number(envelope.usage?.[field]) || 0), 0)
+  return workerApi.isUsageLimitMessage(envelope.result) || (envelope.usage !== undefined && tokens === 0 && !(Number(envelope.total_cost_usd) > 0))
+}
+
+/**
+ * Runs one `claude -p` call (a judge, a lock judge, a gate review or a notice rewrite) on the first row of `env.claudeRows` that has room.
+ * A call that a usage limit stops marks its row for the rest of the tick and runs again on the next row. With no row left the call
+ * logs one hold line that names the next reset and throws. Every call logs its row. Outside a tick the call runs on the row `main`.
+ */
+export const askClaude = async (env, { label, args, input, cwd, timeoutMs, maxBuffer = undefined }) => {
+  const rows = env.claudeRows ?? [{ name: MAIN, configDirectory: null, room: true, until: null }]
+  for (const row of rows) {
+    if (!row.room) continue
+    const environment = row.configDirectory === null ? workerEnvironment(process.env) : workerApi.workerAccountEnvironment(process.env, row.configDirectory)
+    const result = await env.claudeRun(args, { cwd, env: environment, input, timeoutMs, ...(maxBuffer === undefined ? {} : { maxBuffer }) })
+    if (!stoppedByUsage(result)) { log(env, label, "claude-row", row.name); return result }
+    row.room = false
+    log(env, label, "claude-stop", `${row.name} exited 1 with no token; the call goes to the next row`)
+  }
+  const ends = rows.map((row) => row.until).filter((end) => end !== null && end > env.now())
+  const next = ends.length === 0 ? null : Math.min(...ends)
+  env.claudeHold?.(next)
+  throw new Error(next === null ? "no claude row has room" : `no claude row has room until ${new Date(next).toISOString()}`)
+}
+
 /** The real seams of the driver. A test builds its own with the same members. */
 const realEnvironment = ({ dryRun = false } = {}) => {
   const config = readDriveConfig()
   const stateDir = join(commonDirOf(config.repos.ui), "orbit-drive")
   mkdirSync(join(stateDir, "logs"), { recursive: true })
   const home = homedir()
-  return {
+  const env = {
     config, dryRun, stateDir, home, github: { ...githubApi, readTickets: githubApi.ticketReader() }, worker: workerApi, now: () => Date.now(), clock: () => performance.now(), lines: [],
     accountTable: () => readAccountTable({ home }),
     reviewerSecret: reviewerSecretStore({ dir: stateDir, slugs: REPOSITORY_KEYS.map((key) => repositorySlug(config.repos[key])), runGh: (args, input) => runBounded("gh", args, { timeoutMs: 60 * 1000, input }) }),
@@ -5676,14 +5731,16 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     fetch: globalThis.fetch,
     ...(({ write, read, writeRunResult }) => ({ record: write, readRecord: read, writeQuestionsResult: writeRunResult }))(recordSeams({ home })),
     // The notice rewrite runs in the state directory, so no project file of a repository reaches it.
-    rewriteNotice: async (text) => { const result = await runBounded("claude", rewriteArguments(), { cwd: stateDir, input: text, timeoutMs: REWRITE_TIMEOUT_MS }); return result.status === 0 ? result.stdout : null },
-    rewriteQuestion: async (text) => { const result = await runBounded("claude", questionArguments(), { cwd: stateDir, input: text, timeoutMs: REWRITE_TIMEOUT_MS }); return result.status === 0 ? result.stdout : null },
+    claudeRun: (args, options) => runBounded("claude", args, options),
+    rewriteNotice: async (text) => { const result = await askClaude(env, { label: "notice", args: rewriteArguments(), cwd: stateDir, input: text, timeoutMs: REWRITE_TIMEOUT_MS }).catch(() => null); return result?.status === 0 ? result.stdout : null },
+    rewriteQuestion: async (text) => { const result = await askClaude(env, { label: "notice", args: questionArguments(), cwd: stateDir, input: text, timeoutMs: REWRITE_TIMEOUT_MS }).catch(() => null); return result?.status === 0 ? result.stdout : null },
     ownerStepProblems: (text) => ownerStepProblems(text, { cwd: stateDir }),
     judgeReport: async ({ ticket, pull = null, report, feedback = [] }) => {
       const directories = [...Object.values(config.repos), join(home, "Developer", "brain")].filter((dir) => existsSync(dir))
-      const result = await runBounded("claude", judgeArguments({ directories, rules: readOwnerSteps() }), {
+      const result = await askClaude(env, {
+        label: `ticket#${ticket.number} judge`,
+        args: judgeArguments({ directories, rules: readOwnerSteps() }),
         cwd: stateDir,
-        env: workerEnvironment(process.env),
         input: judgeInput({ ticket, pull, report, feedback }),
         timeoutMs: JUDGE_TIMEOUT_MS,
         maxBuffer: 16 * 1024 * 1024,
@@ -5697,9 +5754,10 @@ const realEnvironment = ({ dryRun = false } = {}) => {
       await runText("git", ["-C", repoPath, "fetch", "origin", pull.baseRef, `refs/pull/${pull.number}/head`])
       const diffResult = await runBounded("git", ["-C", repoPath, "diff", "--no-color", "--no-ext-diff", `${pull.baseSha}...${pull.headSha}`, "--", ...unnamed], { timeoutMs: 120 * 1000, maxBuffer: 32 * 1024 * 1024 })
       if (diffResult.error || diffResult.status !== 0) throw new Error(`git diff of the unnamed paths of ${item} failed: ${(diffResult.stderr || "").trim()}`)
-      const result = await runBounded("claude", lockJudgeArguments({ directories: [repoPath] }), {
+      const result = await askClaude(env, {
+        label: `${item} lock-judge`,
+        args: lockJudgeArguments({ directories: [repoPath] }),
         cwd: stateDir,
-        env: workerEnvironment(process.env),
         input: lockJudgeInput({ ticket, pull, unnamed, fixSection: sectionOf(ticket.body, "## Permanent fix"), namedKinds: kinds, diff: diffResult.stdout, otherFiles: (pull.files ?? []).filter((path) => !unnamed.includes(path)) }),
         timeoutMs: LOCK_JUDGE_TIMEOUT_MS,
         maxBuffer: 16 * 1024 * 1024,
@@ -5738,9 +5796,10 @@ const realEnvironment = ({ dryRun = false } = {}) => {
         }
       }
       const testResult = { ok: testsOk, summary: failedSummary, output: outputs.join("\n\n") }
-      const reviewRun = await runBounded("claude", gateReviewArguments({ directories: [worktree] }), {
+      const reviewRun = await askClaude(env, {
+        label: `${item} gate-review`,
+        args: gateReviewArguments({ directories: [worktree] }),
         cwd: stateDir,
-        env: workerEnvironment(process.env),
         input: gateReviewInput({ item, pull, ticket, lockedPaths, findings, diff: diffResult.stdout, testResult }),
         timeoutMs: GATE_REVIEW_TIMEOUT_MS,
         maxBuffer: 16 * 1024 * 1024,
@@ -5770,7 +5829,8 @@ const realEnvironment = ({ dryRun = false } = {}) => {
       return workerApi.workerInvocation({ home, parentEnvironment: process.env, token: workerToken, configDirectory: claudeHomeOf(home, name, row), own, model, gate })
     },
     sleep: (ms, mem) => new Promise((resolve) => { const timer = setTimeout(resolve, ms); mem.wake = () => { clearTimeout(timer); resolve() } }),
-  }
+    }
+  return env
 }
 
 /** A function that calls `read` at most once in each `ms`, and gives the last value between the calls. */
