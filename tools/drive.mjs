@@ -20,6 +20,7 @@ import { ownerStepProblems, readOwnerSteps } from "./lib/owner-steps.mjs"
 import { detailOf, errorClassOf, fresherBudget, graphqlBudgetOf, healthRecord, rateLimitResetOf, readHealth, tickWaitMs, writeHealth } from "./lib/driver-health.mjs"
 import { changesDriver, collectCrash, crashesOfSwitch, endRun, endedWithSwitch, lastLine, markSwitch, readPin, rolledBackFrom, startedAfterSwitch, startRun, writePin } from "./lib/driver-pin.mjs"
 import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, LOCK_JUDGE_ATTEMPTS, LOCK_JUDGE_TIMEOUT_MS, LOCK_REVIEW_KIND, evaluateGateVerdict, formatOwnerQuestion, gateBlockingFindings, gateReviewArguments, gateReviewComment, gateReviewInput, judgeArguments, judgeDecisionLine, judgeDecisionNote, judgeInput, lockBlockingFindings, lockJudgeArguments, lockJudgeInput, lockOwnerVerdict, lockReviewComment, parseGateReview, parseJudgeVerdict, parseLockVerdict, parseOwnerQuestion } from "./lib/driver-review.mjs"
+import { escapeRegex } from "./lib/escape-regex.mjs"
 import { readGate } from "./lib/gate-commands.mjs"
 import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUMENTS, findRepositories, hiddenChangesOf, installDependencies, parseWorktreeList } from "./lib/git-worktrees.mjs"
 import { repositorySlug } from "./lib/github-auth.mjs"
@@ -30,7 +31,7 @@ import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, ap
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
-import { CI_CONTENT_LOCKED, ciOpenChanges, DESIGN_LABEL, GATE_LABEL, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
+import { CI_CONTENT_LOCKED, ciOpenChanges, DESIGN_LABEL, FEATURE_KEY_FILE, FLAG_KEYS_FILE, FLAG_REPOSITORIES, GATE_LABEL, flagKeysOf, flagLockedPaths, isFlagSource, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
 import { SIZE_CAP_DECISION, highestTotal, isSizeCapQuestion, needsOf, noteKind, noteSections, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { RED_TIMEOUT_MS, redApplies } from "./lib/red-check.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
@@ -1729,7 +1730,7 @@ const readPullDiff = async (env, repoKey, repoPath, pull) => {
   if (messages.status !== 0) throw new Error(`git log of ${pull.number} failed: ${messages.stderr.trim()}`)
   pull.files = names.stdout.split("\0").filter(Boolean)
   pull.commitMessages = messages.stdout.split("\0").map((text) => text.trim()).filter(Boolean)
-  if (pathLockOf(repoKey)) pull.lock = await readLock(env, repoPath, pull)
+  if (pathLockOf(repoKey) || FLAG_REPOSITORIES.has(repoKey)) pull.lock = await readLock(env, repoKey, repoPath, pull)
 }
 
 /** The text of a file at a git revision, or null when the revision holds no such file. */
@@ -1741,10 +1742,10 @@ const showAt = async (env, repoPath, revision, path) => {
 /**
  * The locked paths that depend on the files of main, and the changed JSON files whose locked value differs between the merge base and the head.
  * The sets come from `origin/main` and are read once for each repository in a tick, so a change of the pull request never edits its own lock.
- * A read that git cannot answer gives empty sets, and the fixed lists of `locks.mjs` still apply.
+ * A read that git cannot answer gives empty sets, and the fixed lists of `locks.mjs` still apply. `flag` holds the files of `flagLockedPaths` in `ui` and `api`.
  */
-const readLock = async (env, repoPath, pull, worktree = repoPath) => {
-  const sets = await readOnce(env, `lock-sets ${repoPath}`, async () => {
+const readLock = async (env, repoKey, repoPath, pull, worktree = repoPath) => {
+  const sets = !pathLockOf(repoKey) ? { design: [], gate: [] } : await readOnce(env, `lock-sets ${repoPath}`, async () => {
     try {
       const main = `origin/${PROTECTED_BRANCH}`
       if (!env.dryRun) await env.git(repoPath, ["fetch", "origin", PROTECTED_BRANCH])
@@ -1757,21 +1758,38 @@ const readLock = async (env, repoPath, pull, worktree = repoPath) => {
       return { design: [], gate: [] }
     }
   })
-  const jsonFiles = pull.files.filter(isLockedJsonName)
-  const ciFiles = pull.files.filter((path) => CI_CONTENT_LOCKED.has(path))
+  const jsonFiles = pathLockOf(repoKey) ? pull.files.filter(isLockedJsonName) : []
+  const ciFiles = pathLockOf(repoKey) ? pull.files.filter((path) => CI_CONTENT_LOCKED.has(path)) : []
+  const flagFiles = FLAG_REPOSITORIES.has(repoKey) ? pull.files.filter((path) => path === FEATURE_KEY_FILE || path === FLAG_KEYS_FILE || isFlagSource(path)) : []
   const changedJson = []
   const openCi = {}
-  if (jsonFiles.length > 0 || ciFiles.length > 0) {
-    const base = (await env.git(worktree, ["merge-base", pull.baseSha, pull.headSha])).stdout.trim() || pull.baseSha
-    for (const path of jsonFiles) {
-      if (jsonLockChanged(path, await showAt(env, worktree, base, path), await showAt(env, worktree, pull.headSha, path))) changedJson.push(path)
-    }
-    for (const path of ciFiles) {
-      const open = ciOpenChanges(await showAt(env, worktree, base, path), await showAt(env, worktree, pull.headSha, path))
-      if (open !== null) openCi[path] = open
-    }
+  if (jsonFiles.length === 0 && ciFiles.length === 0 && flagFiles.length === 0) return { ...sets, changedJson, openCi, flag: [] }
+  const base = (await env.git(worktree, ["merge-base", pull.baseSha, pull.headSha])).stdout.trim() || pull.baseSha
+  for (const path of jsonFiles) {
+    if (jsonLockChanged(path, await showAt(env, worktree, base, path), await showAt(env, worktree, pull.headSha, path))) changedJson.push(path)
   }
-  return { ...sets, changedJson, openCi }
+  for (const path of ciFiles) {
+    const open = ciOpenChanges(await showAt(env, worktree, base, path), await showAt(env, worktree, pull.headSha, path))
+    if (open !== null) openCi[path] = open
+  }
+  return { ...sets, changedJson, openCi, flag: flagFiles.length === 0 ? [] : await readFlagLock(env, repoKey, worktree, pull, base, flagFiles) }
+}
+
+/**
+ * The changed files that need `flag:approved`. The keys come from the key file of the own repository only, at the merge base and at the head. Only a file whose diff names
+ * a key, `features` or a flag call is read in full. A diff that git cannot answer, and a file with no section that the parse reads, are read in full.
+ */
+const readFlagLock = async (env, repoKey, repoPath, pull, base, files) => {
+  const own = repoKey === "ui" ? FEATURE_KEY_FILE : FLAG_KEYS_FILE
+  const found = [await showAt(env, repoPath, base, own), await showAt(env, repoPath, pull.headSha, own)].map((text) => flagKeysOf(repoKey, repoKey === "ui" ? { config: text } : { keysClass: text }))
+  const keys = { values: [...new Set(found.flatMap((entry) => entry.values))], names: [...new Set(found.flatMap((entry) => entry.names))] }
+  const words = new RegExp(["features", "FeatureFlagKeys", "useFlag", "resolveFlag", "isFeatureEnabled", ...keys.values, ...keys.names].map(escapeRegex).join("|"))
+  const diff = await env.git(repoPath, ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", `${base}...${pull.headSha}`, "--", ...files])
+  const sections = new Map((diff.stdout ?? "").split(/^diff --git /m).slice(1).map((section) => [section.slice(0, section.indexOf("\n")).split(" b/").at(-1), section]))
+  const candidates = diff.status === 0 ? files.filter((path) => path === own || !sections.has(path) || words.test(sections.get(path))) : files
+  const changes = []
+  for (const path of candidates) changes.push({ path, base: await showAt(env, repoPath, base, path), head: await showAt(env, repoPath, pull.headSha, path) })
+  return flagLockedPaths(changes, keys)
 }
 
 /** The summary text of the open changes of a locked workflow (`ciOpenChanges`), or an empty string when there is none. */
@@ -3587,7 +3605,7 @@ const requestAtPush = async (env, mem, ticket, entry, number, { tickets, states,
     mergeState: "CLEAN", diffFiles: [], checks: [], checksComplete: false, requiredChecks: [], threads: [], threadsComplete: true,
     ticketRepository: env.config.tickets.repository, ...diff, sameDiffAs,
   }
-  if (pathLockOf(entry.repoKey) && diff.files.length > 0) pullAtHead.lock = await readLock(env, env.config.repos[entry.repoKey], pullAtHead, entry.worktree)
+  if ((pathLockOf(entry.repoKey) || FLAG_REPOSITORIES.has(entry.repoKey)) && diff.files.length > 0) pullAtHead.lock = await readLock(env, entry.repoKey, env.config.repos[entry.repoKey], pullAtHead, entry.worktree)
   if (carriedApproval(pullAtHead) !== null) return entry
   const ticketMap = new Map(tickets.map((candidate) => [candidate.number, candidate]))
   const planned = await planPull({ ...env, log: () => {} }, mem, { repoKey: entry.repoKey, state, ticketMap, now: env.now(), runs, running, mergedPulls: new Set() }, pullAtHead)
