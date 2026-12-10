@@ -42,6 +42,7 @@ type NativeHost = {
 const nativeHosts = new Map<number, NativeHost>()
 const HostAncestors = React.createContext<number[]>([])
 let focusedNativeTag: number | null = null
+const textInputHandles = new Map<number, unknown>()
 let touchMode = true
 const DEFAULT_WINDOW_DIMENSIONS = { width: 412, height: 892, scale: 1, fontScale: 1 }
 let windowDimensions = DEFAULT_WINDOW_DIMENSIONS
@@ -133,6 +134,9 @@ export function __resetTestHostConfig() {
   keyboardMetrics = undefined
 }
 
+// WHY: React Native attaches its own ref to each TextInput, so a field that no caller holds can be the focused input https://github.com/facebook/react-native/blob/v0.88.1/packages/react-native/Libraries/Components/TextInput/TextInput.js
+const keepHandle = () => {}
+
 function createHostComponent(name: string) {
   const HostComponent = React.forwardRef<unknown, HostProps>(function HostComponent(
     { children, ...props }: HostProps,
@@ -152,9 +156,10 @@ function createHostComponent(name: string) {
     })
     React.useLayoutEffect(() => () => {
       nativeHosts.delete(nativeTag)
+      textInputHandles.delete(nativeTag)
       if (focusedNativeTag === nativeTag) focusedNativeTag = null
     }, [nativeTag])
-    React.useImperativeHandle(hostRefsNull ? null : ref, () => {
+    React.useImperativeHandle(hostRefsNull ? null : ref ?? (name === 'TextInput' ? keepHandle : null), () => {
       const handle = {
         __nativeTag: nativeTag,
         measure: (callback?: (...args: number[]) => void) => callback?.(0, 0, 32, 32, 0, 0),
@@ -171,6 +176,8 @@ function createHostComponent(name: string) {
           }
         },
         focus: () => __focusHost(nativeTag),
+        contains: (other: { __nativeTag: number }) => other.__nativeTag === nativeTag
+          || (nativeHosts.get(other.__nativeTag)?.ancestors.includes(nativeTag) ?? false),
         setSelection: (start: number, end: number) => {
           const host = nativeHosts.get(nativeTag)
           if (host) host.selection = { start, end }
@@ -184,6 +191,7 @@ function createHostComponent(name: string) {
         scrollToOffset: ({ offset, animated }: { offset: number; animated?: boolean }) => scrollToImpl({ y: offset, animated }),
         scrollToEnd: () => {},
       }
+      if (name === 'TextInput') textInputHandles.set(nativeTag, handle)
       return name === 'ScrollView' ? { ...handle, getNativeScrollRef: () => handle } : handle
     }, [nativeTag, props])
 
@@ -217,7 +225,9 @@ const Pressable = createHostComponent('Pressable')
 const ScrollView = createHostComponent('ScrollView')
 const FlatList = createHostComponent('FlatList')
 const RefreshControl = createHostComponent('RefreshControl')
-const TextInput = createHostComponent('TextInput')
+const TextInput = Object.assign(createHostComponent('TextInput'), {
+  State: { currentlyFocusedInput: () => (focusedNativeTag === null ? null : textInputHandles.get(focusedNativeTag) ?? null) },
+})
 const Switch = createHostComponent('Switch')
 const Image = createHostComponent('Image')
 const Modal = createHostComponent('Modal')

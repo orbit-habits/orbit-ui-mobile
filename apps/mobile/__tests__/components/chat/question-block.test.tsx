@@ -1,17 +1,19 @@
-import { __getFocusedNativeTag, __getNativeHost, __setWindowDimensions } from '@/test-mocks/react-native'
+import { __focusHost, __getFocusedNativeTag, __getNativeHost, __setWindowDimensions } from '@/test-mocks/react-native'
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
 import { measureInteractionFills } from '@/__tests__/support/interaction-fill-geometry'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AccessibilityInfo, StyleSheet, Text, TextInput, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import type { ComponentProps } from 'react'
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
-import { questionBlockFixture as block, questionAnswersFixture } from '@orbit/shared/test-support/chat-fixtures'
+import { choiceBlockFixture, pickListBlockFixture, questionBlockFixture as block, questionAnswersFixture } from '@orbit/shared/test-support/chat-fixtures'
 import type { BlockAnswerInteraction, QuestionBlockProps } from '@orbit/shared/chat'
 import { questionBlockSchema } from '@orbit/shared/types/question-block'
 import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
 import en from '@orbit/shared/i18n/en.json'
 import pt from '@orbit/shared/i18n/pt-BR.json'
 import { QuestionBlock } from '@/components/chat/question-block'
+import { ChoiceBlock } from '@/components/chat/choice-block'
+import { PickListBlock } from '@/components/chat/pick-list-block'
 import { Input } from '@/components/ui/input'
 import { IconButton } from '@/components/ui/icon-button'
 import { i18n } from '@/lib/i18n'
@@ -243,6 +245,39 @@ it('focuses the Android closed line after the card submits', async () => {
   expect(text()).toContain('You chose')
   expect(focus).toHaveBeenCalledTimes(1)
   expect(__getNativeHost(focus.mock.calls[0]![0])?.props.accessibilityLabel).toContain('You chose')
+})
+const fields = () => tree.root.findAll(node => (node.type as unknown) === 'TextInput').map(node => (node.props as { __nativeTag: number }).__nativeTag)
+const settleCards = [
+  { name: 'question block', ownField: true, pick: () => complete(), card: (context: BlockAnswerInteraction) => <QuestionBlock block={block} interaction={context} />, send: en.chat.choice.submit },
+  { name: 'choice block', ownField: true, pick: () => press(roles('radio')[0]!), card: (context: BlockAnswerInteraction) => <ChoiceBlock block={{ ...choiceBlockFixture, allowFreeText: true }} interaction={context} />, send: en.chat.choice.submit },
+  { name: 'pick list block', ownField: false, pick: () => press(roles('checkbox')[0]!), card: (context: BlockAnswerInteraction) => <PickListBlock block={pickListBlockFixture} interaction={context} />, send: en.chat.choice.review },
+]
+const focusCases = settleCards.flatMap(card => [
+  { ...card, held: 'a field outside the card', field: 'outside', takesFocus: false },
+  { ...card, held: 'no field', field: 'none', takesFocus: true },
+  ...(card.ownField ? [{ ...card, held: 'its own field', field: 'own', takesFocus: true }] : []),
+])
+it.each(focusCases)('settles the $name with $held focused and moves Android focus to the closed line: $takesFocus', async ({ pick, card, send, field, takesFocus }) => {
+  const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus')
+  let finish!: (value: { ok: true }) => void
+  const context = interaction({ send: vi.fn<BlockAnswerInteraction['send']>(() => new Promise(resolve => { finish = resolve })) })
+  await renderer.act(() => { tree = renderer.create(<>{card(context)}<TextInput accessibilityLabel="Outside" /></>) as typeof tree })
+  await pick()
+  if (field === 'own') await renderer.act(() => __focusHost(fields()[0]!))
+  await renderer.act(async () => { (tree.root.findAll(node => node.type === IconButton && node.props.label === send)[0]!.props as ComponentProps<typeof IconButton>).onClick?.(); await Promise.resolve() })
+  expect(context.send).toHaveBeenCalledTimes(1)
+  if (field === 'outside') await renderer.act(() => __focusHost(fields().at(-1)!))
+  const heldTag = __getFocusedNativeTag()
+  expect(heldTag === null).toBe(field === 'none')
+  await renderer.act(async () => { finish({ ok: true }); await Promise.resolve() })
+  expect(text()).toContain('You chose')
+  if (takesFocus) {
+    expect(focus).toHaveBeenCalledTimes(1)
+    expect(__getNativeHost(focus.mock.calls[0]![0])?.props.accessibilityLabel).toContain('You chose')
+  } else {
+    expect(focus).not.toHaveBeenCalled()
+    expect(__getFocusedNativeTag()).toBe(heldTag)
+  }
 })
 it('leaves supplied question text unclamped for large Android text', async () => {
   await mount()

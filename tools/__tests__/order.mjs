@@ -65,6 +65,7 @@ export const cases = async () => {
     "body-fix": { pull: PULL, failure: { lines: ["Closes owner/tickets#9"] } },
     "merge-forward": { pull: PULL },
   }
+  const ORDER_INPUTS = { ...FIX_INPUTS, "apply-comment": { pull: PULL, failure: { changes: ["the ticket body", "a decision"] } } }
   const noted = [
     owner("<!-- orbit-owner -->\nOWNER-NOTE-TEXT", "2026-11-11T10:00:00Z"),
     owner("<!-- orbit-decision -->\nDECISION-NOTE-TEXT", "2026-11-11T10:01:00Z"),
@@ -82,7 +83,7 @@ export const cases = async () => {
   T("lib/order.mjs: no driver note, run note, unknown marker, empty note or part reaches the sections", ["DRIVER-LAUNCH-TEXT", "RUN-NOTE-TEXT", "FUTURE-NOTE-TEXT", "BODY-1", "Part 1 of 5"].every((word) => !sections.includes(word)))
   same("lib/order.mjs: a ticket with no note has no note section", noteSections(fiveParts), "")
   for (const kind of ORDER_KINDS) {
-    const text = renderOrder({ kind, ticket: TICKET, comments: noted, partNumber: 2, place: PLACE, ...(kind === "replan" ? { replan: { stuckBranch: "chore/ticket-9", mergedParts: [], currentTotal: 5, highestTotal: 5 } } : {}), ...(FIX_INPUTS[kind] ?? {}), ...(kind === "find" ? { classStep: false } : {}) })
+    const text = renderOrder({ kind, ticket: TICKET, comments: noted, partNumber: 2, place: PLACE, ...(kind === "replan" ? { replan: { stuckBranch: "chore/ticket-9", mergedParts: [], currentTotal: 5, highestTotal: 5 } } : {}), ...(ORDER_INPUTS[kind] ?? {}), ...(kind === "find" ? { classStep: false } : {}) })
     T(`lib/order.mjs: the ${kind} order carries the owner order, the decision and the other comment`, ["OWNER-NOTE-TEXT", "DECISION-NOTE-TEXT", "PLAIN-NOTE-TEXT"].every((word) => text.includes(word)) && !text.includes("DRIVER-LAUNCH-TEXT"))
   }
   T("lib/order.mjs: a find order of a wait carries the notes too", renderOrder({ kind: "find", ticket: TICKET, comments: noted, place: PLACE, wait: { runs: [{ repoSlug: "o/r", workflow: "w", runId: "1", conclusion: "success", headSha: "a".repeat(40), read: "x" }] } }).includes("OWNER-NOTE-TEXT"))
@@ -166,17 +167,19 @@ export const cases = async () => {
   }
   const pushingKinds = ORDER_KINDS.filter((name) => name !== "find" && name !== "replan")
   for (const kind of pushingKinds) {
-    const first = renderOrder({ kind, ticket: TICKET, comments: fiveParts, partNumber: 2, place: PLACE, ...FIX_INPUTS[kind] })
+    const first = renderOrder({ kind, ticket: TICKET, comments: fiveParts, partNumber: 2, place: PLACE, ...ORDER_INPUTS[kind] })
     T(`lib/order.mjs: the first ${kind} order holds the end rule once, with no push sentence`, first.split(END_RULE).length === 2 && !/push(?!es)/i.test(END_RULE.replace("Never run `git push` or `gh pr create`.", "")))
   }
   for (const kind of Object.keys(FIX_INPUTS)) {
     const resumed = renderResumeOrder({ kind, ...FIX_INPUTS[kind] })
     T(`lib/order.mjs: the resumed ${kind} order holds the end rule once, so a session with an older first order ends after its commit`, resumed.split(END_RULE).length === 2 && resumed.indexOf(END_RULE) > resumed.indexOf("Your first order and its brief still hold."))
   }
-  T("lib/order.mjs: every order kind that pushes either resumes with the end rule or starts a new session with it", pushingKinds.every((kind) => kind === "build" || kind === "build part" || Object.hasOwn(FIX_INPUTS, kind)))
+  T("lib/order.mjs: every order kind that pushes either resumes with the end rule or starts a new session with it", pushingKinds.every((kind) => kind === "build" || kind === "build part" || Object.hasOwn(ORDER_INPUTS, kind)))
+  const applying = renderOrder({ kind: "apply-comment", ticket: TICKET, comments: fiveParts, partNumber: 2, place: PLACE, ...ORDER_INPUTS["apply-comment"] })
+  T("lib/order.mjs: an apply-comment order names what changed, holds its part in full and commits on the open pull request", applying.includes("after the last launch on this branch: the ticket body, a decision.") && applying.includes("(this order)") && applying.includes(OPEN_BODY_RULE) && !applying.includes("orbit-pull.md"))
   const PUSH_TEXT = /Push once|Commit and push|push to the branch|push it|first push|last push|Open one non-draft|Write to GitHub only with|open the pull request after|`gh pr create`\. The body/i
   for (const kind of pushingKinds) {
-    const first = renderOrder({ kind, ticket: TICKET, comments: fiveParts, partNumber: 2, place: PLACE, ...FIX_INPUTS[kind] })
+    const first = renderOrder({ kind, ticket: TICKET, comments: fiveParts, partNumber: 2, place: PLACE, ...ORDER_INPUTS[kind] })
     const resumed = Object.hasOwn(FIX_INPUTS, kind) ? renderResumeOrder({ kind, ...FIX_INPUTS[kind] }) : ""
     T(`lib/order.mjs: no ${kind} order and no resumed order tells the worker to push or to open a pull request`, !PUSH_TEXT.test(first) && !PUSH_TEXT.test(resumed), (first + resumed).match(PUSH_TEXT)?.[0])
   }

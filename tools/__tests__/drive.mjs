@@ -24,6 +24,7 @@ import {
   deleteBranch,
   ensureLabel,
   mergeBar,
+  fixedBlockingFindings,
   lintCheckOf,
   closesTicket,
   OWNER_BAR_FAILURES,
@@ -37,6 +38,7 @@ import {
   readDependabotUpdateTypes,
   readFailedSteps,
   readRepositoryState,
+  readTicket,
   readTickets,
   rerunFailed,
   resolveThreads,
@@ -388,6 +390,24 @@ const githubUnit = async () => {
   same("lib/github.mjs: deploy-first labels become environment and task pairs", deployFirstHolds(byNumber[2191].labels), [{ environment: "production", task: "deploy" }, { environment: "production", task: "android-release" }, { environment: "production", task: "ios-release" }])
   same("lib/github.mjs: a label that only starts like a hold is no hold", deployFirstHolds(["deploy-first:production", "deploy-first:", "repo:ui"]), [])
 
+  // The recorded response has no edit time. The fake adds one to a ticket and to a comment only when the query text names lastEditedAt, as GitHub does.
+  const editTimes = (response, named) => {
+    const copy = structuredClone(response)
+    for (const node of copy.data.repository.issues.nodes) for (const entry of node.comments.nodes) entry.lastEditedAt = null
+    if (named) { copy.data.repository.issues.nodes[1].lastEditedAt = "2026-11-20T21:15:00Z"; copy.data.repository.issues.nodes[1].comments.nodes[0].lastEditedAt = "2026-11-20T21:40:00Z" }
+    return copy
+  }
+  const editedRun = scripted([["DriveTickets", (args) => json(editTimes(FIXTURE.tickets.response, args.join(" ").includes("lastEditedAt")))]])
+  const editedTickets = await readTickets(seams(editedRun.run))
+  same("lib/github.mjs: readTickets reads the edit time of a body and of a comment, and null for the rest", [editedTickets.map((ticket) => ticket.bodyEditedAt), editedTickets[1].comments.map((entry) => entry.editedAt).slice(0, 2)], [[null, "2026-11-20T21:15:00Z", null, null, null], ["2026-11-20T21:40:00Z", null]])
+  const oneTicket = (args) => {
+    const named = args.join(" ").includes("lastEditedAt")
+    const node = (id, at) => ({ id, url: "u", body: id, createdAt: "2026-11-20T00:00:00Z", author: { login: "a" }, ...(named ? { lastEditedAt: at } : {}) })
+    return json({ data: { repository: { issue: { number: 7, title: "T", body: "B", state: "OPEN", createdAt: "2026-11-01T00:00:00Z", ...(named ? { lastEditedAt: "2026-11-22T09:30:00Z" } : {}), labels: { nodes: [] }, comments: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [node("C1", "2026-11-21T08:00:00Z"), node("C2", null)] } } } } })
+  }
+  const single = await readTicket(7, seams(scripted([["DriveTicket", oneTicket]]).run))
+  same("lib/github.mjs: readTicket reads the edit time of the body and of a comment, and null for a comment nobody edited", [single.bodyEditedAt, single.comments.map((entry) => entry.editedAt)], ["2026-11-22T09:30:00Z", ["2026-11-21T08:00:00Z", null]])
+
   await ticketReaderCases(seams)
   mergeBarCases(approved)
   await pullfrogAndDeploymentCases(seams)
@@ -429,6 +449,15 @@ const mergeBarCases = (approved) => {
   same("lib/github.mjs: a dismissed newest review fails the bar", barOf({ reviews: [...ready.reviews, { ...review, state: "DISMISSED", submittedAt: "2026-11-20T09:30:00Z" }] }), ["review-not-approved-at-head"])
   same("lib/github.mjs: an approval at an earlier commit fails the bar", barOf({ reviews: [{ ...review, commit: ready.commits[3].sha }] }), ["review-not-approved-at-head"])
   same("lib/github.mjs: no review fails the bar", barOf({ reviews: [] }), ["review-not-approved-at-head"])
+  const blockedEarlier = { ...review, state: "CHANGES_REQUESTED", commit: ready.commits[3].sha, blocking: [{ path: "a", line: 1, body: "BLOCKING: x" }] }
+  const answered = { fixLaunches: 1, answeredReviews: [blockedEarlier.submittedAt] }
+  const gated = (verdict) => ({ projectOwner: "owner", reviews: [blockedEarlier], comments: [{ kind: "gate-review", author: "owner", body: JSON.stringify({ head: ready.headSha, verdict, summary: "s" }) }] })
+  same("lib/github.mjs: a fixed head with a passing gate review needs no Pullfrog approval", barOf(gated("pass"), answered), [])
+  same("lib/github.mjs: a fixed head with no gate review at the head fails the bar", barOf({ reviews: [blockedEarlier] }, answered), ["gate-review-missing"])
+  same("lib/github.mjs: a fixed head whose gate review asks for rework fails the bar", barOf(gated("rework"), answered), ["gate-review-missing"])
+  same("lib/github.mjs: a blocking review that no fix launch carried fails the bar", barOf(gated("pass"), { fixLaunches: 1 }), ["review-not-approved-at-head", "whole-diff-review-missing"])
+  same("lib/github.mjs: a blocking review at the head is never fixed", fixedBlockingFindings({ ...ready, reviews: [{ ...blockedEarlier, commit: ready.headSha }] }, [blockedEarlier.submittedAt]), null)
+  same("lib/github.mjs: a review with no BLOCKING finding opens no blocking round", fixedBlockingFindings({ ...ready, reviews: [{ ...blockedEarlier, blocking: [] }] }, [blockedEarlier.submittedAt]), null)
   same("lib/github.mjs: an approval of an earlier commit with the diff of the head carries to the bar", [barOf({ reviews: [{ ...review, commit: ready.commits[3].sha }], sameDiffAs: [ready.commits[3].sha] }), carriedApproval({ ...ready, reviews: [{ ...review, commit: ready.commits[3].sha }], sameDiffAs: [ready.commits[3].sha] })?.commit], [[], ready.commits[3].sha])
   same("lib/github.mjs: an earlier approval whose diff differs from the head does not carry", carriedApproval({ ...ready, reviews: [{ ...review, commit: ready.commits[3].sha }], sameDiffAs: [] }), null)
   same("lib/github.mjs: a carried approval does not replace a newer review that is not an approval", barOf({ reviews: [{ ...review, commit: ready.commits[3].sha }, { ...review, state: "CHANGES_REQUESTED", body: "x", submittedAt: "2026-11-20T09:30:00Z" }], sameDiffAs: [ready.commits[3].sha] }), ["review-not-approved-at-head"])
@@ -890,12 +919,12 @@ const skillAndEnvironmentCases = async () => {
 
   const keychain = async (answer) => {
     const calls = []
-    const token = await readWorkerToken({ run: async (...call) => { calls.push(call); return answer } })
+    const token = await readWorkerToken({ owner: "orbit-habits", run: async (...call) => { calls.push(call); return answer } })
     return { token, calls }
   }
   const found = await keychain({ status: 0, stdout: `${TOKEN}\n` })
   same("lib/worker.mjs: the token is the Keychain item without its line end", found.token, TOKEN)
-  same("lib/worker.mjs: the Keychain read asks for the one item by name", [found.calls[0][0], found.calls[0][1]], ["security", ["find-generic-password", "-s", "orbit-worker-github-token", "-w"]])
+  same("lib/worker.mjs: the Keychain read asks for the item of the owner by name", [found.calls[0][0], found.calls[0][1]], ["security", ["find-generic-password", "-s", "orbit-worker-github-token-orbit-habits", "-w"]])
   same("lib/worker.mjs: a missing Keychain item gives null", (await keychain({ status: 44, stdout: "", stderr: "could not be found" })).token, null)
   same("lib/worker.mjs: an empty Keychain answer gives null", (await keychain({ status: 0, stdout: "\n" })).token, null)
 
@@ -1207,7 +1236,7 @@ const FAILURE = { checks: [{ name: "Unit Tests", failedSteps: ["Run Domain Tests
 const order = (kind, extra = {}) => renderOrder({ kind, ticket: TICKET, comments: PART_COMMENTS, place: PLACE, ...extra })
 
 const orderCases = async () => {
-  same("lib/order.mjs: the order kinds are the eight of the spec", ORDER_KINDS, ["build", "build part", "fix", "ci-fix", "body-fix", "merge-forward", "find", "replan"])
+  same("lib/order.mjs: the order kinds are the nine of the spec", ORDER_KINDS, ["build", "build part", "fix", "ci-fix", "body-fix", "merge-forward", "apply-comment", "find", "replan"])
   same("lib/order.mjs: a part comment is read with or without its heading marks", [PART_COMMENTS[0], PART_COMMENTS[1], PART_COMMENTS[3]].map(partOf), [{ number: 1, total: 3 }, { number: 2, total: 3 }, null])
   same("lib/order.mjs: a line that only starts like a part is no part", ["Parts of speech", "Part 1 of", "Part 5 is complete", "See Part 1 of 3"].map((body) => partOf({ body })), [null, null, null, null])
   same("lib/order.mjs: two digits and a colon after the total still read as a part", partOf({ body: "Part 12 of 14: a" }), { number: 12, total: 14 })

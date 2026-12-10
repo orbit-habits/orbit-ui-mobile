@@ -121,10 +121,10 @@ const BLOCKERS_PER_PAGE = 20
 const ALL_BLOCKERS = 100
 const BLOCKER_FIELDS = "number state labels(first: 50) { nodes { name } }"
 
-const TICKET_FIELDS = `number state title body createdAt
+const TICKET_FIELDS = `number state title body createdAt lastEditedAt
         labels(first: 50) { nodes { name } }
         blockedBy(first: ${BLOCKERS_PER_PAGE}) { nodes { ${BLOCKER_FIELDS} } }
-        comments(first: 100) { pageInfo { hasNextPage endCursor } nodes { id url body createdAt author { login } } }`
+        comments(first: 100) { pageInfo { hasNextPage endCursor } nodes { id url body createdAt lastEditedAt author { login } } }`
 
 const TICKETS_QUERY = `query DriveTickets($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
@@ -155,7 +155,7 @@ const CHANGED_TICKETS_QUERY = `query DriveChangedTickets($owner: String!, $name:
 
 const MORE_COMMENTS_QUERY = `query DriveComments($owner: String!, $name: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
-    issue(number: $number) { comments(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id url body createdAt author { login } } } }
+    issue(number: $number) { comments(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id url body createdAt lastEditedAt author { login } } } }
   }
 }`
 
@@ -529,6 +529,7 @@ const normalizeComment = (comment) => ({
   author: comment.author?.login ?? null,
   body: comment.body,
   createdAt: comment.createdAt,
+  editedAt: comment.lastEditedAt ?? null,
   kind: MARKER.exec(comment.body)?.[1] ?? null,
 })
 
@@ -661,6 +662,7 @@ const ticketOf = async (api, issue) => {
     title: issue.title,
     body: issue.body ?? "",
     createdAt: issue.createdAt ?? null,
+    bodyEditedAt: issue.lastEditedAt ?? null,
     labels,
     repoKey: repoKeyOf(labels),
     blockedBy: blockers.map((blocker) => {
@@ -763,9 +765,9 @@ export const readBoardFor = async (ticket, seams = {}) => {
 const TICKET_QUERY = `query DriveTicket($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     issue(number: $number) {
-      number title body state createdAt
+      number title body state createdAt lastEditedAt
       labels(first: 50) { nodes { name } }
-      comments(first: 100) { pageInfo { hasNextPage endCursor } nodes { id url body createdAt author { login } } }
+      comments(first: 100) { pageInfo { hasNextPage endCursor } nodes { id url body createdAt lastEditedAt author { login } } }
     }
   }
 }`
@@ -777,7 +779,7 @@ export const readTicket = async (number, seams = {}) => {
   const issue = (await graphql(api, TICKET_QUERY, { owner, name, number })).repository.issue
   if (!issue) throw new Error(`Ticket ${number} does not exist`)
   const more = issue.comments.pageInfo.hasNextPage ? await readMoreComments(api, number, issue.comments.pageInfo.endCursor) : []
-  return { number: issue.number, title: issue.title, body: issue.body ?? "", state: issue.state, createdAt: issue.createdAt, labels: labelNames(issue.labels), comments: [...issue.comments.nodes, ...more].map(normalizeComment) }
+  return { number: issue.number, title: issue.title, body: issue.body ?? "", state: issue.state, createdAt: issue.createdAt, bodyEditedAt: issue.lastEditedAt ?? null, labels: labelNames(issue.labels), comments: [...issue.comments.nodes, ...more].map(normalizeComment) }
 }
 
 /** Replaces the body of a ticket. The body goes on stdin, because a body can be long. */
@@ -893,6 +895,27 @@ export const approvalTime = (pull) => newestReview(pull)?.submittedAt ?? null
 export const carriedApproval = (pull) => {
   const review = newestReview(pull)
   return review !== null && review.state === "APPROVED" && review.commit !== pull.headSha && (pull.sameDiffAs ?? []).includes(review.commit) ? review : null
+}
+
+/** The identity of a BLOCKING finding across reviews: its file and its text. A line number moves with a fix push, so it is no part of it. A reworded finding counts as new. */
+const findingKey = ({ path, body }) => `${path} ${body.replace(/<!--[\s\S]*?(?:-->|$)/g, "").replace(/(\.\w+):\d+/g, "$1").replace(/\s+/g, " ").trim()}`
+
+/**
+ * The BLOCKING findings that fix workers settled, or null when the head has had no complete blocking round. A review pass opens a round
+ * when it names a finding that no earlier pass named. Each such pass is at an earlier commit, and a fix launch carried it
+ * (`answeredReviews` holds its time). A launch that never read the review settles nothing.
+ */
+export const fixedBlockingFindings = (pull, answeredReviews = []) => {
+  const known = new Set()
+  const settled = []
+  for (const pass of pull.reviews.filter(isReviewPass).sort((first, second) => first.submittedAt.localeCompare(second.submittedAt))) {
+    const added = (pass.blocking ?? []).filter((finding) => !known.has(findingKey(finding)))
+    if (added.length === 0) continue
+    if (pass.commit === pull.headSha || !answeredReviews.includes(pass.submittedAt)) return null
+    for (const finding of added) known.add(findingKey(finding))
+    settled.push(...added)
+  }
+  return settled.length === 0 ? null : settled
 }
 
 /** The first of major, minor and patch that differs between two dotted versions, or null when either is not numeric. */
@@ -1017,6 +1040,9 @@ export const ownerLockReviewsOf = (pull) => {
     .filter((entry) => entry !== null && (entry.head === pull.headSha || (pull.sameDiffAs ?? []).includes(entry.head)))
 }
 
+/** The newest owner-authored `gate-review` record that covers `pull.headSha` (or an earlier commit with the same own diff), or null. */
+export const gateReviewOf = (pull) => ownerGateReviewsOf(pull).filter((entry) => entry.head === pull.headSha || (pull.sameDiffAs ?? []).includes(entry.head)).at(-1) ?? null
+
 /**
  * True when a pull request carries a valid `gate` seal at its head: `ticketLabels` holds `gate`, or `pull.labels` holds `gate` and
  * the newest owner-authored `gate-review` comment passed at `pull.headSha` (or an earlier commit in `pull.sameDiffAs`). Pushing a
@@ -1053,7 +1079,7 @@ export const lockReport = (pull, { pathLock = true, ticketLabels = [], lock = {}
 
 /**
  * The failed conditions of the merge bar at the exact head; an empty list means the bar holds.
- * `context`: `fixLaunches`, `wholeDiffRequests` (ISO time of the request, by head sha), `cleanMerges` (shas of empty
+ * `context`: `fixLaunches`, `answeredReviews` (the times of the reviews that a fix launch carried), `wholeDiffRequests` (ISO time of the request, by head sha), `cleanMerges` (shas of empty
  * remerge diffs), `blockers` (open blockedBy numbers), `ticketLabels` (label names of the tracked ticket), `reportHeld`
  * (true while a `needs-owner` report holds a pull request with no open ticket), `lintCheck` (the name of the lint check of the repository,
  * which `lintCheckOf` gives; none means the repository has no lint check and the bar asks for none), `permanentFix` (for the pull request
@@ -1075,9 +1101,14 @@ export const mergeBar = (pull, context = {}) => {
   failed.push(...fixFailures(pull, context.permanentFix))
   failed.push(...lockReport(pull, context).map((entry) => entry.failure))
   if (redApplies({ labels: context.ticketLabels, files: pull.files }) && context.red !== "red") failed.push(RED_BAR_FAILURE)
-  const review = newestReview(pull)
-  if (review === null || (review.commit !== pull.headSha && carriedApproval(pull) === null) || review.state !== "APPROVED") failed.push("review-not-approved-at-head")
-  if (needsWholeDiff(pull, context) && !wholeDiffApproved(pull, context)) failed.push("whole-diff-review-missing")
+  // A head after a complete blocking round needs the driver's own gate review of the new commits, not a second Pullfrog verdict.
+  if (fixedBlockingFindings(pull, context.answeredReviews) !== null) {
+    if (gateReviewOf(pull)?.verdict !== "pass") failed.push("gate-review-missing")
+  } else {
+    const review = newestReview(pull)
+    if (review === null || (review.commit !== pull.headSha && carriedApproval(pull) === null) || review.state !== "APPROVED") failed.push("review-not-approved-at-head")
+    if (needsWholeDiff(pull, context) && !wholeDiffApproved(pull, context)) failed.push("whole-diff-review-missing")
+  }
   if (!pull.threadsComplete) failed.push("threads-incomplete")
   const unresolved = pull.threads.filter((thread) => !thread.resolved).length
   if (unresolved > 0) failed.push(`threads-unresolved:${unresolved}`)
