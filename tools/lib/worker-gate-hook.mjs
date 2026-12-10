@@ -7,7 +7,7 @@
 
 import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from "node:fs"
-import { join, relative, sep } from "node:path"
+import { dirname, join, relative, sep } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { escapeRegex } from "./escape-regex.mjs"
@@ -23,7 +23,6 @@ const WORKSPACE = /^((?:apps|packages)\/[^/]+|eslint-rules)\//
 const SOURCE = /\.[cm]?[jt]sx?$/
 const TOOLS_SOURCE = /^(?:tools|\.claude)\//
 const TOOLS_TESTS = "tools/__tests__"
-const RELATED_HELPER = fileURLToPath(new URL("./deleted-test-guard/vitest-helper.mjs", import.meta.url))
 const WEB = "apps/web"
 const WEB_TIMINGS = "vitest/shard-timings.json"
 /** The most recorded `chromium` test time that the gate runs. That project runs one file at a time, so the budget is half a command limit. */
@@ -69,9 +68,12 @@ export const toolTests = (top, paths) => {
   return [...selected].sort().map((module) => ["--only", module])
 }
 
-/** The `chromium` test files that `vitest related` selects. A failed list is empty, so the `chromium` command runs and shows the error. */
+/**
+ * The `chromium` test files that `vitest related` selects. A failed list is empty, so the `chromium` command runs and shows the error.
+ * The helper path stays an inline `join` of quoted segments, so the lock graph and its check see the started script.
+ */
 const chromiumRelated = (directory, files, spawn) => {
-  const result = spawn(process.execPath, [RELATED_HELPER, "related", "chromium", ...files], { cwd: directory, encoding: "utf8", windowsHide: true, timeout: COMMAND_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT_BYTES })
+  const result = spawn(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "deleted-test-guard", "vitest-helper.mjs"), "related", "chromium", ...files], { cwd: directory, encoding: "utf8", windowsHide: true, timeout: COMMAND_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT_BYTES })
   const match = /@@RESULT@@(.*)$/m.exec(result.stdout ?? "")
   return match === null ? [] : JSON.parse(match[1]).map((path) => relative(realpathSync(directory), path).split(sep).join("/"))
 }

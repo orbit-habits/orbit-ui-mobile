@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process"
-import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { workerSettings } from "../lib/worker.mjs"
 import { gate, gateCommands, tailOf } from "../lib/worker-gate-hook.mjs"
@@ -59,6 +59,7 @@ export const cases = () => {
   const calls = []
   related(split, "apps/web/a.tsx", (...call) => { calls.push(call); return helper(split) })
   same("worker-gate-hook: the chromium list runs the helper for the chromium project and the changed files in the workspace", [calls.length, calls[0][1].slice(1), calls[0][2].cwd], [1, ["related", "chromium", "a.tsx"], join(split, "apps/web")])
+  same("worker-gate-hook: the chromium list starts the real vitest-helper.mjs with node", [calls[0][0], calls[0][1][0].split("\\").join("/").endsWith("tools/lib/deleted-test-guard/vitest-helper.mjs"), existsSync(calls[0][1][0])], [process.execPath, true, true])
   const empty = join(root, "gate-hook-empty")
   for (const path of ["apps/web/package.json", "apps/web/vitest/shard-timings.json"]) { mkdirSync(dirname(join(empty, path)), { recursive: true }); writeFileSync(join(empty, path), path.endsWith("package.json") ? "{}" : JSON.stringify({ durationMsByFile: { chromium: {} } })) }
   same("worker-gate-hook: an empty recorded chromium map still runs the chromium command", related(empty, "apps/web/a.tsx", files("__tests__/new.test.tsx")), [rest, browser])
