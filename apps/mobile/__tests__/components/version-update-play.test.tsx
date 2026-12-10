@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { VersionUpdateDrawer } from '@/components/version-update-drawer'
 import * as Sentry from '@sentry/react-native'
-import { captureAndroidUpdateCheck, captureAndroidUpdateSheetShown } from '@/lib/posthog'
+import { PADDING } from '@orbit/shared/theme'
+import { applyPostHogGate, posthog } from '@/lib/posthog'
 import { Sheet } from '@/components/ui/sheet'
 import { __resetTestHostConfig, __setMeasureInWindowImpl, __setWindowDimensions } from '../../test-mocks/react-native'
 
@@ -24,6 +25,7 @@ const TestRenderer: {
   act: (callback: () => void | Promise<void>) => Promise<void>
 } = require('react-test-renderer')
 
+vi.hoisted(() => { process.env.EXPO_PUBLIC_POSTHOG_KEY = 'project-key' })
 const mocks = vi.hoisted(() => ({
   installedBuild: '140',
   installedVersion: '1.3.81',
@@ -61,11 +63,6 @@ vi.mock('@lodev09/react-native-true-sheet', () => ({
     }
     render() { return <>{this.props.header}{this.props.children}{this.props.footer}</> }
   },
-}))
-
-vi.mock('@/lib/posthog', () => ({
-  captureAndroidUpdateCheck: vi.fn(),
-  captureAndroidUpdateSheetShown: vi.fn(),
 }))
 
 vi.mock('expo-application', () => ({
@@ -124,6 +121,10 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: mocks.getItem, setItem: mocks.setItem },
 }))
 
+const updateChecked = vi.fn()
+const sheetShown = vi.fn()
+const posthogEvents: Record<string, typeof sheetShown> = { android_update_checked: updateChecked, android_update_sheet_shown: sheetShown }
+
 let tree: TestTree | undefined
 let queryClient: QueryClient
 
@@ -180,7 +181,7 @@ async function press(label: string) {
   await TestRenderer.act(() => { mocks.completeDismissal() })
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers()
   vi.clearAllMocks()
   mocks.installedBuild = '140'
@@ -209,6 +210,8 @@ beforeEach(() => {
   mocks.insets = { top: 0, bottom: NATIVE_BOTTOM_INSET, left: 0, right: 0 }
   __resetTestHostConfig()
   placeFooter(SHEET_TOP, FOOTER_LOCAL_BOTTOM)
+  vi.mocked(posthog!.capture).mockImplementation((event, properties) => { posthogEvents[event]?.(properties) })
+  await applyPostHogGate(true)
 })
 afterEach(async () => {
   await unmount()
@@ -221,48 +224,48 @@ describe('Play update sheet footer report', () => {
     __setWindowDimensions({ width: 594, height: 939, scale: 2.625, fontScale: 1.3 })
     placeFooter(939 - 420, 420 - NATIVE_BOTTOM_INSET)
     await mount()
-    expect(captureAndroidUpdateSheetShown).not.toHaveBeenCalled()
+    expect(sheetShown).not.toHaveBeenCalled()
     await layOutFooter(FOOTER_HEIGHT)
-    expect(captureAndroidUpdateSheetShown).toHaveBeenCalledExactlyOnceWith({
+    expect(sheetShown).toHaveBeenCalledExactlyOnceWith({
       sheet: 'available', available_version_code: 141, installed_version_code: 140,
       footer_height: FOOTER_HEIGHT, footer_space_height: FOOTER_HEIGHT, sheet_position: 519, footer_local_bottom: 396,
       footer_bottom: 915, window_width: 594, window_height: 939, font_scale: 1.3, bottom_inset: NATIVE_BOTTOM_INSET,
       footer_below_window: false,
     })
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
-    expect(captureAndroidUpdateSheetShown).toHaveBeenCalledOnce()
+    expect(sheetShown).toHaveBeenCalledOnce()
     expect(Sentry.captureMessage).not.toHaveBeenCalled()
   })
   it('waits until the reserved footer space matches the footer', async () => {
     await mount()
     await layOutFooter(FOOTER_HEIGHT, 0)
-    expect(captureAndroidUpdateSheetShown).not.toHaveBeenCalled()
+    expect(sheetShown).not.toHaveBeenCalled()
     await TestRenderer.act(() => footerHost('sheet-footer-space')({ nativeEvent: { layout: { x: 0, y: 0, width: 412, height: FOOTER_HEIGHT } } }))
-    expect(captureAndroidUpdateSheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(DRAWN_FOOTER))
+    expect(sheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(DRAWN_FOOTER))
     expect(Sentry.captureMessage).not.toHaveBeenCalled()
   })
   it('warns once after the bounded wait when the footer measures 0', async () => {
     await mount()
     await layOutFooter(0)
-    expect(captureAndroidUpdateSheetShown).not.toHaveBeenCalled()
+    expect(sheetShown).not.toHaveBeenCalled()
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(900) })
-    expect(captureAndroidUpdateSheetShown).not.toHaveBeenCalled()
+    expect(sheetShown).not.toHaveBeenCalled()
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(100) })
     const footer = { ...DRAWN_FOOTER, footer_height: 0, footer_space_height: 0 }
-    expect(captureAndroidUpdateSheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(footer))
+    expect(sheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(footer))
     expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith('android_update_sheet_footer_hidden', {
       level: 'warning', tags: { operation: 'android_update_sheet_footer', reason: 'zero_height' }, extra: footer,
     })
     await layOutFooter(FOOTER_HEIGHT)
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
-    expect(captureAndroidUpdateSheetShown).toHaveBeenCalledOnce()
+    expect(sheetShown).toHaveBeenCalledOnce()
     expect(Sentry.captureMessage).toHaveBeenCalledOnce()
   })
   it('records a footer that never lays out for PostHog and sends no Sentry warning', async () => {
     await mount()
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(1000) })
     const footer = { ...DRAWN_FOOTER, footer_height: null, footer_space_height: null }
-    expect(captureAndroidUpdateSheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(footer))
+    expect(sheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(footer))
     expect(Sentry.captureMessage).not.toHaveBeenCalled()
   })
   it('warns once when the drawn footer ends below the window although its sheet-local bottom is inside it', async () => {
@@ -274,7 +277,7 @@ describe('Play update sheet footer report', () => {
       ...DRAWN_FOOTER, sheet_position: loweredSheetTop, footer_bottom: WINDOW_HEIGHT + FOOTER_HEIGHT, footer_below_window: true,
     }
     expect(footer.footer_local_bottom).toBeLessThan(WINDOW_HEIGHT)
-    expect(captureAndroidUpdateSheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(footer))
+    expect(sheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(footer))
     expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith('android_update_sheet_footer_hidden', {
       level: 'warning', tags: { operation: 'android_update_sheet_footer', reason: 'below_window' }, extra: footer,
     })
@@ -288,31 +291,42 @@ describe('Play update sheet footer report', () => {
     placeFooter(497.67, 291.67)
     await mount()
     await layOutFooter(FOOTER_HEIGHT)
-    expect(captureAndroidUpdateSheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    expect(sheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       footer_height: FOOTER_HEIGHT, footer_bottom: 789.34, window_height: 784.67, bottom_inset: 16, footer_below_window: true,
     }))
     expect(Sentry.captureMessage).not.toHaveBeenCalled()
   })
-  it('warns once when the buttons end below the window by more than the pixel tolerance', async () => {
-    placeFooter(WINDOW_HEIGHT + NATIVE_BOTTOM_INSET + 2 - FOOTER_LOCAL_BOTTOM, FOOTER_LOCAL_BOTTOM)
+  it('warns once when the buttons end inside the bottom inset by more than the pixel tolerance', async () => {
+    const footerBottom = WINDOW_HEIGHT - NATIVE_BOTTOM_INSET + PADDING.sheetBottom + 2
+    placeFooter(footerBottom - FOOTER_LOCAL_BOTTOM, FOOTER_LOCAL_BOTTOM)
     await mount()
     await layOutFooter(FOOTER_HEIGHT)
     expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith('android_update_sheet_footer_hidden', expect.objectContaining({
       tags: { operation: 'android_update_sheet_footer', reason: 'below_window' },
     }))
   })
+  it('warns once when a 3-button navigation bar covers the buttons although they end inside the window', async () => {
+    mocks.insets = { top: 0, bottom: 48, left: 0, right: 0 }
+    placeFooter(912 - FOOTER_LOCAL_BOTTOM, FOOTER_LOCAL_BOTTOM)
+    await mount()
+    await layOutFooter(FOOTER_HEIGHT)
+    expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith('android_update_sheet_footer_hidden', expect.objectContaining({
+      tags: { operation: 'android_update_sheet_footer', reason: 'below_window' },
+      extra: expect.objectContaining({ footer_bottom: 912, window_height: WINDOW_HEIGHT, bottom_inset: 48 }),
+    }))
+  })
   it('does not warn for a sub-pixel overshoot of the window', async () => {
     placeFooter(WINDOW_HEIGHT + 0.5 - FOOTER_LOCAL_BOTTOM, FOOTER_LOCAL_BOTTOM)
     await mount()
     await layOutFooter(FOOTER_HEIGHT)
-    expect(captureAndroidUpdateSheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ footer_bottom: WINDOW_HEIGHT + 0.5, footer_below_window: false }))
+    expect(sheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ footer_bottom: WINDOW_HEIGHT + 0.5, footer_below_window: false }))
     expect(Sentry.captureMessage).not.toHaveBeenCalled()
   })
   it('records the sheet when it closes before the footer report settles', async () => {
     await mount()
     await press('versionUpdate.laterCta')
     expect(sheetTitles()).toEqual([])
-    expect(captureAndroidUpdateSheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    expect(sheetShown).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       sheet: 'available', footer_height: null, sheet_position: SHEET_TOP, footer_local_bottom: null, footer_bottom: null,
       footer_below_window: null,
     }))
@@ -327,9 +341,9 @@ describe('Play update sheet selection', () => {
     await mount()
     await layOutFooter(FOOTER_HEIGHT)
     expect(mocks.present).toHaveBeenCalledOnce()
-    expect(captureAndroidUpdateSheetShown).not.toHaveBeenCalled()
+    expect(sheetShown).not.toHaveBeenCalled()
     await TestRenderer.act(() => completePresentation())
-    expect(captureAndroidUpdateSheetShown).toHaveBeenCalledExactlyOnceWith({
+    expect(sheetShown).toHaveBeenCalledExactlyOnceWith({
       sheet: 'available', available_version_code: 141, installed_version_code: 140, ...DRAWN_FOOTER,
     })
   })
@@ -341,9 +355,9 @@ describe('Play update sheet selection', () => {
       for (const listener of mocks.resumeListeners) listener('active')
     })
     await flushQueries()
-    expect(captureAndroidUpdateCheck).toHaveBeenLastCalledWith(expect.objectContaining({ available_version_code: 142 }))
+    expect(updateChecked).toHaveBeenLastCalledWith(expect.objectContaining({ available_version_code: 142 }))
     expect(mocks.present).toHaveBeenCalledOnce()
-    expect(captureAndroidUpdateSheetShown).toHaveBeenCalledExactlyOnceWith({
+    expect(sheetShown).toHaveBeenCalledExactlyOnceWith({
       sheet: 'available', available_version_code: 141, installed_version_code: 140, ...DRAWN_FOOTER,
     })
   })
@@ -351,27 +365,27 @@ describe('Play update sheet selection', () => {
     mocks.present.mockRejectedValue(new Error('VIEW_NOT_FOUND'))
     await mount()
     expect(mocks.present).toHaveBeenCalledOnce()
-    expect(captureAndroidUpdateSheetShown).not.toHaveBeenCalled()
+    expect(sheetShown).not.toHaveBeenCalled()
     expect(sheetTitles()).toEqual([])
   })
   it('records the Play result once per check and the sheet once per presentation', async () => {
     await mount()
     await layOutFooter(FOOTER_HEIGHT)
-    expect(captureAndroidUpdateCheck).toHaveBeenCalledExactlyOnceWith({
+    expect(updateChecked).toHaveBeenCalledExactlyOnceWith({
       outcome: 'success', play_status: 2, available_version_code: 141,
       installed_version_code: 140, play_error_code: null,
     })
-    expect(captureAndroidUpdateSheetShown).toHaveBeenCalledExactlyOnceWith({
+    expect(sheetShown).toHaveBeenCalledExactlyOnceWith({
       sheet: 'available', available_version_code: 141, installed_version_code: 140, ...DRAWN_FOOTER,
     })
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
-    expect(captureAndroidUpdateSheetShown).toHaveBeenCalledOnce()
+    expect(sheetShown).toHaveBeenCalledOnce()
     await TestRenderer.act(() => {
       for (const listener of mocks.resumeListeners) listener('active')
     })
     await flushQueries()
-    expect(captureAndroidUpdateCheck).toHaveBeenCalledTimes(2)
-    expect(captureAndroidUpdateSheetShown).toHaveBeenCalledOnce()
+    expect(updateChecked).toHaveBeenCalledTimes(2)
+    expect(sheetShown).toHaveBeenCalledOnce()
   })
   it('records concurrent Play service bind failures without reporting either to Sentry or retrying', async () => {
     const error = new Error('m9.E: Failed to bind to the service.')
@@ -379,17 +393,17 @@ describe('Play update sheet selection', () => {
     mocks.readDownloaded.mockRejectedValue(error)
     await mount()
     expect(Sentry.captureException).not.toHaveBeenCalled()
-    expect(captureAndroidUpdateCheck).toHaveBeenCalledExactlyOnceWith({
+    expect(updateChecked).toHaveBeenCalledExactlyOnceWith({
       outcome: 'service_unavailable', play_status: null, available_version_code: null,
       installed_version_code: 140, play_error_code: null,
     })
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
     expect(mocks.checkNeedsUpdate).toHaveBeenCalledOnce()
     expect(mocks.readDownloaded).toHaveBeenCalledOnce()
-    expect(captureAndroidUpdateCheck).toHaveBeenCalledOnce()
+    expect(updateChecked).toHaveBeenCalledOnce()
     expect(Sentry.captureException).not.toHaveBeenCalled()
     expect(sheetTitles()).toEqual([])
-    expect(captureAndroidUpdateSheetShown).not.toHaveBeenCalled()
+    expect(sheetShown).not.toHaveBeenCalled()
   })
   it.each([
     [-3, 'The API is not available on this device.'],
@@ -404,17 +418,17 @@ describe('Play update sheet selection', () => {
     mocks.readDownloaded.mockRejectedValue(error)
     await mount()
     expect(Sentry.captureException).not.toHaveBeenCalled()
-    expect(captureAndroidUpdateCheck).toHaveBeenCalledExactlyOnceWith({
+    expect(updateChecked).toHaveBeenCalledExactlyOnceWith({
       outcome: 'service_unavailable', play_status: null, available_version_code: null,
       installed_version_code: 140, play_error_code: code,
     })
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
     expect(mocks.checkNeedsUpdate).toHaveBeenCalledOnce()
     expect(mocks.readDownloaded).toHaveBeenCalledOnce()
-    expect(captureAndroidUpdateCheck).toHaveBeenCalledOnce()
+    expect(updateChecked).toHaveBeenCalledOnce()
     expect(Sentry.captureException).not.toHaveBeenCalled()
     expect(sheetTitles()).toEqual([])
-    expect(captureAndroidUpdateSheetShown).not.toHaveBeenCalled()
+    expect(sheetShown).not.toHaveBeenCalled()
   })
   it.each([-2, -4, -7, -100, -90, null])('reports unexpected Play failure code %s once without retrying', async (code) => {
     const message = code === null ? 'Unexpected Play failure' : `Install Error(${code}): unexpected failure`
@@ -424,22 +438,22 @@ describe('Play update sheet selection', () => {
       expect.objectContaining({ message: `sp-react-native-in-app-updates checkNeedsUpdate error: Error: ${message}` }),
       { tags: { operation: 'android_update_check' }, extra: { installed_version_code: 140, play_error_code: code } },
     )
-    expect(captureAndroidUpdateCheck).toHaveBeenCalledExactlyOnceWith({
+    expect(updateChecked).toHaveBeenCalledExactlyOnceWith({
       outcome: 'error', play_status: null, available_version_code: null,
       installed_version_code: 140, play_error_code: code,
     })
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
     expect(mocks.checkNeedsUpdate).toHaveBeenCalledOnce()
-    expect(captureAndroidUpdateCheck).toHaveBeenCalledOnce()
+    expect(updateChecked).toHaveBeenCalledOnce()
     expect(Sentry.captureException).toHaveBeenCalledOnce()
     expect(sheetTitles()).toEqual([])
-    expect(captureAndroidUpdateSheetShown).not.toHaveBeenCalled()
+    expect(sheetShown).not.toHaveBeenCalled()
   })
   it.each([-3, -5, -6, -8, -9, -10])('records update-check unavailability code %s when install status succeeds', async (code) => {
     mocks.checkNeedsUpdate.mockRejectedValue(new Error(`Install Error(${code}): unavailable`))
     await mount()
     expect(Sentry.captureException).not.toHaveBeenCalled()
-    expect(captureAndroidUpdateCheck).toHaveBeenCalledExactlyOnceWith({
+    expect(updateChecked).toHaveBeenCalledExactlyOnceWith({
       outcome: 'service_unavailable', play_status: null, available_version_code: null,
       installed_version_code: 140, play_error_code: code,
     })
@@ -449,7 +463,7 @@ describe('Play update sheet selection', () => {
     mocks.readDownloaded.mockRejectedValue(new CodedError('ERR_APP_UPDATE_SERVICE_UNAVAILABLE', `Install Error(${code}): unavailable`))
     await mount()
     expect(Sentry.captureException).not.toHaveBeenCalled()
-    expect(captureAndroidUpdateCheck).toHaveBeenCalledExactlyOnceWith({
+    expect(updateChecked).toHaveBeenCalledExactlyOnceWith({
       outcome: 'service_unavailable', play_status: null, available_version_code: null,
       installed_version_code: 140, play_error_code: code,
     })
@@ -460,7 +474,7 @@ describe('Play update sheet selection', () => {
     mocks.readDownloaded.mockRejectedValue(new Error(`Install Error(${code}): unavailable`))
     await mount()
     expect(Sentry.captureException).not.toHaveBeenCalled()
-    expect(captureAndroidUpdateCheck).toHaveBeenCalledExactlyOnceWith({
+    expect(updateChecked).toHaveBeenCalledExactlyOnceWith({
       outcome: 'service_unavailable', play_status: null, available_version_code: null,
       installed_version_code: 140, play_error_code: code,
     })
@@ -474,7 +488,7 @@ describe('Play update sheet selection', () => {
     expect(Sentry.captureException).toHaveBeenCalledExactlyOnceWith(error, {
       tags: { operation: 'android_update_install_status' },
     })
-    expect(captureAndroidUpdateCheck).toHaveBeenCalledExactlyOnceWith({
+    expect(updateChecked).toHaveBeenCalledExactlyOnceWith({
       outcome: 'error', play_status: null, available_version_code: null,
       installed_version_code: 140, play_error_code: code,
     })
@@ -492,7 +506,7 @@ describe('Play update sheet selection', () => {
         ? { tags: { operation: 'android_update_install_status' } }
         : { tags: { operation: 'android_update_check' }, extra: { installed_version_code: 140, play_error_code: -4 } },
     )
-    expect(captureAndroidUpdateCheck).toHaveBeenCalledExactlyOnceWith({
+    expect(updateChecked).toHaveBeenCalledExactlyOnceWith({
       outcome: 'error', play_status: null, available_version_code: null,
       installed_version_code: 140, play_error_code: -4,
     })
@@ -504,12 +518,12 @@ describe('Play update sheet selection', () => {
       updatePriority: 0, versionCode: 140, packageName: 'org.useorbit.app.staging', totalBytes: 0,
     })
     await mount()
-    expect(captureAndroidUpdateCheck).toHaveBeenCalledExactlyOnceWith({
+    expect(updateChecked).toHaveBeenCalledExactlyOnceWith({
       outcome: 'success', play_status: 1, available_version_code: 140,
       installed_version_code: 140, play_error_code: null,
     })
     expect(sheetTitles()).toEqual([])
-    expect(captureAndroidUpdateSheetShown).not.toHaveBeenCalled()
+    expect(sheetShown).not.toHaveBeenCalled()
   })
   it('does not snooze versionCode 181 after snoozing 180 in the same session', async () => {
     mocks.offeredBuild = 180
@@ -617,7 +631,7 @@ describe('Play update sheet selection', () => {
     expect(Sentry.captureException).toHaveBeenCalledExactlyOnceWith(error, {
       tags: { operation: 'android_update_install_status' },
     })
-    expect(captureAndroidUpdateCheck).toHaveBeenCalledExactlyOnceWith({
+    expect(updateChecked).toHaveBeenCalledExactlyOnceWith({
       outcome: 'error', play_status: null, available_version_code: null,
       installed_version_code: 140, play_error_code: null,
     })
@@ -629,7 +643,7 @@ describe('Play update sheet selection', () => {
     expect(Sentry.captureException).toHaveBeenCalledExactlyOnceWith(error, {
       tags: { operation: 'android_update_install_status' },
     })
-    expect(captureAndroidUpdateCheck).toHaveBeenCalledExactlyOnceWith({
+    expect(updateChecked).toHaveBeenCalledExactlyOnceWith({
       outcome: 'error', play_status: null, available_version_code: null,
       installed_version_code: 140, play_error_code: null,
     })
@@ -647,7 +661,7 @@ describe('Play update sheet selection', () => {
     expect(sheetTitles()).toEqual([])
     expect(mocks.present).not.toHaveBeenCalled()
     expect(mocks.startUpdate).not.toHaveBeenCalled()
-    expect(captureAndroidUpdateSheetShown).not.toHaveBeenCalled()
+    expect(sheetShown).not.toHaveBeenCalled()
   })
   it.each([
     'm9.E: Failed to bind to the service.',
@@ -657,7 +671,7 @@ describe('Play update sheet selection', () => {
     mocks.readDownloaded.mockRejectedValue(new Error(message))
     await mount()
     expect(Sentry.captureException).not.toHaveBeenCalled()
-    expect(captureAndroidUpdateCheck).toHaveBeenCalledExactlyOnceWith({
+    expect(updateChecked).toHaveBeenCalledExactlyOnceWith({
       outcome: 'service_unavailable', play_status: null, available_version_code: null,
       installed_version_code: 140, play_error_code: message.includes('Install Error(-3)') ? -3 : message.includes('Install Error(-9)') ? -9 : null,
     })
