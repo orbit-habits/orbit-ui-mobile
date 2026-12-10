@@ -48,12 +48,27 @@ export const duplicateParts = (comments) => {
     .filter((entry) => entry.comments.length > 1)
 }
 
-/** The reason that a ticket holds for the owner: a broken part heading or two live comments of one part. Null when the part comments are sound. */
+/** The part numbers on the line `Needs: Part <n>[, Part <m>]` of a part comment. */
+export const needsOf = (body) => [...body.matchAll(/^Needs:(.*)$/gm)].flatMap((line) => [...line[1].matchAll(/\bPart\s+(\d+)/gi)].map((match) => Number(match[1])))
+
+/** A sentence of a part text that says the part waits for another part. */
+const PROSE_NEED = /\b(?:start after part (\d+)|after part (\d+) merges|depends on part (\d+))\b/i
+
+/** What is wrong with a part that has a `Paths:` line and states its wait only in prose, which the driver does not read; else null. */
+const unreadNeed = (body) => {
+  const prose = PROSE_NEED.exec(body)
+  if (prose === null || !/^Paths:\s*\S/m.test(body) || needsOf(body).length > 0) return null
+  return `says "${prose[0]}" and has a \`Paths:\` line but no \`Needs:\` line. Add the line \`Needs: Part ${prose[1] ?? prose[2] ?? prose[3]}\`.`
+}
+
+/** The reason that a ticket holds for the owner: a broken part heading, two live comments of one part or a wait that only prose states. Null when the part comments are sound. */
 export const partProblem = (comments) => {
   const [broken] = brokenPartHeadings(comments)
   if (broken !== undefined) return `The comment ${broken.comment.url} starts with "${broken.line}", which is not a part heading. Write it as "Part <n> of <m>: <title>" or remove the part number.`
   const [duplicate] = duplicateParts(comments)
   if (duplicate !== undefined) return `Part ${duplicate.number} has two live comments: ${duplicate.comments.map((comment) => comment.url).join(" and ")}. Start the old one with "Superseded: ".`
+  const unread = ownerParts(comments).find((comment) => unreadNeed(comment.body) !== null)
+  if (unread !== undefined) return `The comment ${unread.url} ${unreadNeed(unread.body)}`
   return null
 }
 
@@ -126,6 +141,8 @@ export const splitProblem = (parts, highest) => {
   const total = heads.length
   if (heads.some((head, index) => head.number !== index + 1 || head.total !== total)) return "the parts are not numbered 1 to the total, or the totals differ"
   if (total <= highest) return `the new total ${total} is not higher than the total ${highest} of a part set on the ticket`
+  const unread = parts.findIndex((body) => unreadNeed(body) !== null)
+  if (unread >= 0) return `part ${unread + 1} ${unreadNeed(parts[unread])}`
   return null
 }
 
@@ -249,7 +266,7 @@ const kindSection = ({ kind, pull, review, failure, partNumber, partTotal, repla
       const cause = replan.cause ?? (replan.overCap?.length > 0
         ? `The pull request${replan.stuckPull ? ` #${replan.stuckPull}` : ""} on ${source} is over the size cap (${replan.overCap.join(", ")}). Split its work into parts under the cap unless the whole ticket fits in one pull request at or under ${MAX_CHANGED_LINES} changed lines and ${MAX_CHANGED_FILES} files.`
         : `The plan on the branch \`${replan.stuckBranch}\` used its launches and still fails.`)
-      return `${cause} The earlier launches are below. Merged parts: ${merged}. Total of the part set in force: ${replan.currentTotal}. Highest total of any part set on the ticket: ${replan.highestTotal}. Open parts: ${open}.\n\nRead only. Commit nothing, push nothing and open no pull request. Choose how the work goes on. End your final message with exactly one answer and nothing after it.\n\n- \`Plan: fresh\` on its own line, then a short note for the next worker. The same scope goes on a new branch from \`origin/main\`.\n- \`Plan: split\` on its own line, then the full new part set. Each part starts with \`## Part n of m: <title>\`. Number the parts 1 to m, and make m higher than ${replan.highestTotal}. Write the merged parts and the open parts with their number and title, and add the new, smaller parts after them. Each new part is about ${TARGET_CHANGED_LINES} changed lines and never more than ${MAX_CHANGED_LINES} lines or ${MAX_CHANGED_FILES} files, counted by \`tools/lib/diff-size.mjs\`, with one behaviour each. Write a \`Paths:\` line on every part that can run beside another, and name ${source} as the source. Under the heading of a part whose work merged on a branch with no part number, write the line \`Merged in #<pull request number>\`. Each part ships one pull request. Write a step of the owner or of his own Claude session as an \`owner:\` or \`owner-work:\` item on the Remaining line of the last part, never as a part.`
+      return `${cause} The earlier launches are below. Merged parts: ${merged}. Total of the part set in force: ${replan.currentTotal}. Highest total of any part set on the ticket: ${replan.highestTotal}. Open parts: ${open}.\n\nRead only. Commit nothing, push nothing and open no pull request. Choose how the work goes on. End your final message with exactly one answer and nothing after it.\n\n- \`Plan: fresh\` on its own line, then a short note for the next worker. The same scope goes on a new branch from \`origin/main\`.\n- \`Plan: split\` on its own line, then the full new part set. Each part starts with \`## Part n of m: <title>\`. Number the parts 1 to m, and make m higher than ${replan.highestTotal}. Write the merged parts and the open parts with their number and title, and add the new, smaller parts after them. Each new part is about ${TARGET_CHANGED_LINES} changed lines and never more than ${MAX_CHANGED_LINES} lines or ${MAX_CHANGED_FILES} files, counted by \`tools/lib/diff-size.mjs\`, with one behaviour each. Write a \`Paths:\` line on every part that can run beside another, and name ${source} as the source. Write the line \`Needs: Part <n>[, Part <m>]\` on every part that waits for another part. Under the heading of a part whose work merged on a branch with no part number, write the line \`Merged in #<pull request number>\`. Each part ships one pull request. Write a step of the owner or of his own Claude session as an \`owner:\` or \`owner-work:\` item on the Remaining line of the last part, never as a part.`
     }
     default:
       throw new Error(`unknown order kind: ${kind}`)
