@@ -1,4 +1,4 @@
-import { useCallback, useState, useSyncExternalStore } from 'react'
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AccessibilityInfo, findNodeHandle, Text, View } from 'react-native'
 import { MotionPressable } from '@/components/ui/motion-pressable'
@@ -17,7 +17,8 @@ import { Input } from '@/components/ui/input'
 import { OptionCard, useOptionGridStyle } from '@/components/ui/option-card'
 import { useFlag } from '@/hooks/use-flag'
 import { Check, Lock, ArrowUp } from '@/components/ui/icons'
-import { composerInputHasFocus, focusComposerInput } from '@/lib/composer-focus'
+import { focusComposerInput } from '@/lib/composer-focus'
+import { focusMovedAwayFrom } from '@/lib/focus-moved-away'
 
 type AnswerContentProps = Readonly<{
   view: AnswerBlockView
@@ -94,9 +95,10 @@ export function AnswerBlock(props: AnswerBlockProps) {
   const [controller] = useState(() => new AnswerBlockController())
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const view = getAnswerBlockView(props, state, t)
-  const submit = () => controller.submit(props, t, i18n.language, composerInputHasFocus)
+  const root = useRef<View>(null)
+  const submit = () => controller.submit(props, t, i18n.language, focusMovedAwayFrom(root))
 
-  return <View style={{ minWidth: 0 }} testID={`answer-block-${props.definition.kind}`}>
+  return <View ref={root} style={{ minWidth: 0 }} testID={`answer-block-${props.definition.kind}`}>
     {view.closed ? <TerminalAnswer text={view.closed} answered={view.answered} focus={controller.focusWhenClosed} /> : <BlockFrame state={view.acting ? 'acting' : 'resting'} title={view.title} wrapTitle items={[]}
       onClose={closeHandler(view.closable, props, controller, t)} closeDisabled={view.closeDisabled}
       body={<AnswerBody view={view} state={state} controller={controller} submit={submit} />}
