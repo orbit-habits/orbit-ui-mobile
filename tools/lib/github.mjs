@@ -121,10 +121,10 @@ const BLOCKERS_PER_PAGE = 20
 const ALL_BLOCKERS = 100
 const BLOCKER_FIELDS = "number state labels(first: 50) { nodes { name } }"
 
-const TICKET_FIELDS = `number state title body createdAt
+const TICKET_FIELDS = `number state title body createdAt lastEditedAt
         labels(first: 50) { nodes { name } }
         blockedBy(first: ${BLOCKERS_PER_PAGE}) { nodes { ${BLOCKER_FIELDS} } }
-        comments(first: 100) { pageInfo { hasNextPage endCursor } nodes { id url body createdAt author { login } } }`
+        comments(first: 100) { pageInfo { hasNextPage endCursor } nodes { id url body createdAt lastEditedAt author { login } } }`
 
 const TICKETS_QUERY = `query DriveTickets($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
@@ -155,7 +155,7 @@ const CHANGED_TICKETS_QUERY = `query DriveChangedTickets($owner: String!, $name:
 
 const MORE_COMMENTS_QUERY = `query DriveComments($owner: String!, $name: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
-    issue(number: $number) { comments(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id url body createdAt author { login } } } }
+    issue(number: $number) { comments(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id url body createdAt lastEditedAt author { login } } } }
   }
 }`
 
@@ -529,6 +529,7 @@ const normalizeComment = (comment) => ({
   author: comment.author?.login ?? null,
   body: comment.body,
   createdAt: comment.createdAt,
+  editedAt: comment.lastEditedAt ?? null,
   kind: MARKER.exec(comment.body)?.[1] ?? null,
 })
 
@@ -661,6 +662,7 @@ const ticketOf = async (api, issue) => {
     title: issue.title,
     body: issue.body ?? "",
     createdAt: issue.createdAt ?? null,
+    bodyEditedAt: issue.lastEditedAt ?? null,
     labels,
     repoKey: repoKeyOf(labels),
     blockedBy: blockers.map((blocker) => {
@@ -763,9 +765,9 @@ export const readBoardFor = async (ticket, seams = {}) => {
 const TICKET_QUERY = `query DriveTicket($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     issue(number: $number) {
-      number title body state createdAt
+      number title body state createdAt lastEditedAt
       labels(first: 50) { nodes { name } }
-      comments(first: 100) { pageInfo { hasNextPage endCursor } nodes { id url body createdAt author { login } } }
+      comments(first: 100) { pageInfo { hasNextPage endCursor } nodes { id url body createdAt lastEditedAt author { login } } }
     }
   }
 }`
@@ -777,7 +779,7 @@ export const readTicket = async (number, seams = {}) => {
   const issue = (await graphql(api, TICKET_QUERY, { owner, name, number })).repository.issue
   if (!issue) throw new Error(`Ticket ${number} does not exist`)
   const more = issue.comments.pageInfo.hasNextPage ? await readMoreComments(api, number, issue.comments.pageInfo.endCursor) : []
-  return { number: issue.number, title: issue.title, body: issue.body ?? "", state: issue.state, createdAt: issue.createdAt, labels: labelNames(issue.labels), comments: [...issue.comments.nodes, ...more].map(normalizeComment) }
+  return { number: issue.number, title: issue.title, body: issue.body ?? "", state: issue.state, createdAt: issue.createdAt, bodyEditedAt: issue.lastEditedAt ?? null, labels: labelNames(issue.labels), comments: [...issue.comments.nodes, ...more].map(normalizeComment) }
 }
 
 /** Replaces the body of a ticket. The body goes on stdin, because a body can be long. */

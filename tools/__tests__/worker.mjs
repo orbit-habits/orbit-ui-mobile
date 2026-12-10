@@ -1,13 +1,31 @@
 import { readFileSync } from "node:fs"
 
-import { CODE_WORKER_DENY, HARNESS_REVIEW_SKILLS, WORKER_DENIED_TOOLS, WORKER_DENY, WORKER_SKILLS_OFF, workerCommand, workerSettings } from "../lib/worker.mjs"
+import { CODE_WORKER_DENY, HARNESS_REVIEW_SKILLS, WORKER_DENIED_TOOLS, WORKER_DENY, WORKER_SKILLS_OFF, readWorkerToken, workerCommand, workerSettings } from "../lib/worker.mjs"
 import { T, same } from "./_harness.mjs"
 
 const WORKER_FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-worker.json", import.meta.url), "utf8"))
 const HOME = "/home/driver"
 
-/** The settings, the command and the skill keep lists of a worker. The invocation and launch cases stay in drive.mjs. */
-export const cases = () => {
+/** The token read of one repository owner against a fake Keychain, with the items that it asked for. */
+const tokenOf = async (items) => {
+  const asked = []
+  const run = async (program, args) => { asked.push(args[2]); return items[args[2]] ? { status: 0, stdout: `${items[args[2]]}\n` } : { status: 44, stdout: "" } }
+  return [await readWorkerToken({ owner: "thomasluizon", run }), asked]
+}
+
+const tokenCases = async () => {
+  const plain = "orbit-worker-github-token"
+  const owned = "orbit-worker-github-token-thomasluizon"
+  same("lib/worker.mjs: the Keychain item of the repository owner wins over the plain item", await tokenOf({ [plain]: "plain-token", [owned]: "owner-token" }), ["owner-token", [owned]])
+  same("lib/worker.mjs: a missing item of the owner falls back to the plain item", await tokenOf({ [plain]: "plain-token" }), ["plain-token", [owned, plain]])
+  same("lib/worker.mjs: with both items missing the token is null", await tokenOf({}), [null, [owned, plain]])
+  const refused = await readWorkerToken({ run: async () => ({ status: 0, stdout: "plain-token" }) }).then(() => "read", (error) => error.message)
+  T("lib/worker.mjs: a token read that names no owner is refused", /needs the owner/.test(refused))
+}
+
+/** The token read, the settings, the command and the skill keep lists of a worker. The invocation and launch cases stay in drive.mjs. */
+export const cases = async () => {
+  await tokenCases()
   const settings = workerSettings({ hotPath: `${HOME}/Developer/brain/hot.md`, skillNames: ["brain", "humanizer", "pdf"] })
   same("lib/worker.mjs: the settings JSON holds exactly the keys the order names", Object.keys(settings), ["claudeMdExcludes", "autoMemoryEnabled", "outputStyle", "skillOverrides", "permissions", "hooks"])
   same("lib/worker.mjs: the hot file is excluded from loading", settings.claudeMdExcludes, [`${HOME}/Developer/brain/hot.md`])

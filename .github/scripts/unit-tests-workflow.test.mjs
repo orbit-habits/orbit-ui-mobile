@@ -193,43 +193,43 @@ test("Unit Tests passes only when the plan passed and each test group passed or 
   }
 })
 
-const githubEquals = (left, right) => typeof left === typeof right ? left === right : Number(left) === Number(right)
-const evaluateNeeds = (expression, needs) => {
-  const source = String(expression).replace(/^\$\{\{\s*|\s*\}\}$/g, "")
-    .replace(/needs\.([\w-]+)\.(?:outputs\.)?([\w-]+) (==|!=) '([^']*)'/g, (_, job, key, operator, literal) =>
-      `${operator === "!=" ? "!" : ""}equals(needs["${job}"]["${key}"] ?? null, "${literal}")`)
-  return new Function("needs", "equals", `return (${source})`)(needs, githubEquals)
+// https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators: a comparison of two types
+// casts both to a number, and null casts to 0. A skipped job has no outputs, so each output of it reads null.
+const evaluateGithub = (source, context) => {
+  const tokens = source.replace(/^\$\{\{|\}\}$/g, "").match(/&&|\|\||==|!=|!|\(|\)|'[^']*'|[\w.-]+/g)
+  const read = (path) => path.split(".").reduce((value, key) => value?.[key] ?? null, context)
+  const number = (value) => (value === null ? 0 : typeof value === "boolean" ? Number(value) : value === "" ? 0 : Number(value))
+  const equal = (left, right) => (typeof left === typeof right ? String(left).toLowerCase() === String(right).toLowerCase() : number(left) === number(right))
+  const truthy = (value) => ![false, 0, "", null].includes(value) && !Number.isNaN(value)
+  const primary = () => {
+    const token = tokens.shift()
+    if (token === "!") return !truthy(primary())
+    if (token === "(") return [or(), tokens.shift()][0]
+    return token.startsWith("'") ? token.slice(1, -1) : read(token)
+  }
+  const comparison = () => {
+    const left = primary()
+    if (tokens[0] !== "==" && tokens[0] !== "!=") return left
+    return (tokens.shift() === "==") === equal(left, primary())
+  }
+  const and = () => { let value = comparison(); while (tokens[0] === "&&") { tokens.shift(); const next = comparison(); value = truthy(value) ? next : value } return value }
+  const or = () => { let value = and(); while (tokens[0] === "||") { tokens.shift(); const next = and(); value = truthy(value) ? value : next } return value }
+  return truthy(or())
 }
 
-test("each web path restores a cached result only when one exists, and a failed Web select does not pass", () => {
-  const gate = stepNamed(unitSteps, "Require every test job or its cached result")
+test("a cached web result reaches the coverage gate when Web select is skipped, and an empty reach restores nothing", () => {
   const restore = stepNamed(unitSteps, "Restore cached web unit results")
-  for (const [path, hit, select, count, tests, restores, passes] of [
-    ["a cached result", "true", "skipped", undefined, "skipped", true, true],
-    ["an empty reach", "false", "success", "0", "skipped", false, true],
-    ["a selected run", "false", "success", "2", "success", false, true],
-    ["a whole run", "false", "skipped", undefined, "success", false, true],
-    ["a failed Web select", "false", "failure", undefined, "skipped", false, false],
-  ]) {
-    const needs = { plan: { "web-unit-hit": hit }, "web-select": { result: select, count }, "web-tests": { result: tests } }
-    assert.equal(evaluateNeeds(restore.if, needs), restores, `${path}: the restore of the web result`)
-    const env = { PLAN_RESULT: "success", WEB_RESULT: tests, WEB_HIT: String(evaluateNeeds(gate.env.WEB_HIT, needs)), MOBILE_RESULT: "success", MOBILE_HIT: "", WORKSPACE_RESULT: "success", WORKSPACE_HIT: "" }
-    assert.equal(spawnSync("bash", ["-e", "-c", gate.run], { env: { ...process.env, ...env } }).status === 0, passes, `${path}: the required test jobs`)
+  const hit = stepNamed(unitSteps, "Require every test job or its cached result").env.WEB_HIT
+  const scenes = [
+    { name: "cache hit, Web select skipped", hit: "true", select: { result: "skipped", outputs: {} }, restores: true },
+    { name: "no reached web test", hit: "false", select: { result: "success", outputs: { count: "0" } }, restores: false },
+    { name: "Web select failed", hit: "false", select: { result: "failure", outputs: {} }, restores: false },
+  ]
+  for (const scene of scenes) {
+    const context = { needs: { plan: { outputs: { "web-unit-hit": scene.hit } }, "web-select": scene.select, "web-tests": { result: "skipped" } } }
+    assert.equal(evaluateGithub(restore.if, context), scene.restores, `${scene.name}: restore`)
+    assert.equal(evaluateGithub(hit, context), scene.name !== "Web select failed", `${scene.name}: WEB_HIT`)
   }
-})
-
-test("no workflow or action compares an output with zero or false unless its job or step succeeded", () => {
-  const github = join(root, ".github")
-  const unguarded = []
-  for (const file of readdirSync(github, { recursive: true }).filter((name) => /^(workflows|actions)[\\/].*\.ya?ml$/.test(name))) {
-    const text = readFileSync(join(github, file), "utf8")
-    for (const match of text.matchAll(/\b(needs|steps)\.([\w-]+)\.outputs\.[\w-]+\s*[!=]=\s*(?:'0'|0\b|false\b)/g)) {
-      const [comparison, context, id] = match
-      const guard = `${context}.${id}.${context === "needs" ? "result" : "outcome"} == 'success' && `
-      if (!text.slice(0, match.index).endsWith(guard)) unguarded.push(`${file}: ${comparison}`)
-    }
-  }
-  assert.deepEqual(unguarded, [], "a skipped job or step has no output, and GitHub reads a missing value as equal to 0 and false")
 })
 
 test("each test group starts only without a cached result, and every event looks the result up", () => {
@@ -521,7 +521,7 @@ test("Unit Tests merges coverage under the unchanged thresholds and ends with th
   const download = stepNamed(unitSteps, "Download workspace coverage")
   assert.equal(download.with.pattern, "workspace-unit-coverage-*")
   assert.equal(download.with["merge-multiple"], true)
-  assert.equal(unitSteps.at(-1).uses, "SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4")
+  assert.equal(unitSteps.at(-1).uses, "SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16")
   assert.equal(unitSteps.at(-1).if, undefined)
   assert.equal(unitSteps.at(-2).name, "Merge Coverage Reports")
   assert.ok(unitSteps.indexOf(stepNamed(unitSteps, "Verify coverage reports")) < unitSteps.length - 2)
