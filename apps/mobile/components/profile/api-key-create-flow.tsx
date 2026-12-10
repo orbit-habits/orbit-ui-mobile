@@ -5,8 +5,9 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { SPACING } from '@orbit/shared/theme'
 import type { ApiKeyCreateRequest, ApiKeyCreateResponse } from '@orbit/shared/types'
-import { API_KEY_CREATE_QUESTION_KEYS, apiKeyCreatePosition, apiKeyCreatePrimary, apiKeyTextStepIssue, markGuidedFlowCompleted, readApiKeyCreateSubmission, type ApiKeyCreateStep, type ApiKeyQuestionStep } from '@orbit/shared/utils'
+import { API_KEY_CREATE_QUESTION_KEYS, API_KEY_SCOPE_OPTIONS, apiKeyCreatePosition, apiKeyCreatePrimary, apiKeyTextStepIssue, markGuidedFlowCompleted, readApiKeyCreateSubmission, toggleApiKeyScope, type ApiKeyQuestionStep } from '@orbit/shared/utils'
 import { apiKeyExpiryDay, apiKeyExpiryFirstDay, apiKeyExpiryFromDay, getApiKeyNameError, validateApiKeyExpiry } from '@orbit/shared/validation'
+import { CheckRow } from '@/components/ui/check-row'
 import { DateField } from '@/components/ui/date-field'
 import { DiscardChangesSheet } from '@/components/ui/discard-changes-sheet'
 import { FlowScreen } from '@/components/ui/flow-screen'
@@ -61,19 +62,29 @@ export function ApiKeyReveal({ createdKey }: Readonly<{ createdKey: Pick<ApiKeyC
   )
 }
 
+function ApiKeyScopeList({ scopes, onChange, disabled }: Readonly<{ scopes: readonly string[]; onChange: (scopes: string[]) => void; disabled?: boolean }>) {
+  const { t } = useTranslation()
+  return (
+    <View role="group" accessibilityLabel={t('profile.apiKeys.scopeLabel')}>
+      {API_KEY_SCOPE_OPTIONS.map(({ scope, labelKey }) => (
+        <CheckRow key={scope} selection label={t(labelKey)} checked={scopes.includes(scope)} disabled={disabled} onChange={(checked) => onChange(toggleApiKeyScope(scopes, scope, checked))} />
+      ))}
+    </View>
+  )
+}
+
 function useCreateFlowState(props: ApiKeyCreateFlowProps) {
   const [step, setStep] = useState<ApiKeyQuestionStep>('name')
   const [direction, setDirection] = useState<1 | -1>(1)
   const [name, setName] = useState('')
-  const [scope, setScope] = useState('')
+  const [scopes, setScopes] = useState<string[]>([])
   const [nameFocus, setNameFocus] = useState(0)
-  const [scopeFocus, setScopeFocus] = useState(0)
   const [expiryFocus, setExpiryFocus] = useState(0)
   const { step: current, steps, index, next, previous } = apiKeyCreatePosition(step, props.scoped, Boolean(props.createdKey))
   const go = (target: ApiKeyQuestionStep, towards: 1 | -1) => { setDirection(towards); setStep(target) }
   const advance = () => { if (next) go(next, 1) }
   const back = previous ? () => go(previous, -1) : undefined
-  return { step: current, steps, index, direction, name, setName, scope, setScope, nameFocus, setNameFocus, scopeFocus, setScopeFocus, expiryFocus, setExpiryFocus, advance, back, go }
+  return { step: current, steps, index, direction, name, setName, scopes, setScopes, nameFocus, setNameFocus, expiryFocus, setExpiryFocus, advance, back, go }
 }
 
 /** API key creation as a one-question flow: the place, the access, the scope of a scoped key, the expiry, then the key shown once. No mascot. The step-up stays. */
@@ -81,7 +92,7 @@ export function ApiKeyCreateFlow(props: Readonly<ApiKeyCreateFlowProps>) {
   const { t } = useTranslation()
   const flow = useCreateFlowState(props)
   const dismissGuard = useDismissGuard({
-    isDirty: !props.createdKey && (flow.name !== '' || flow.scope !== '' || props.expiresAt !== ''),
+    isDirty: !props.createdKey && (flow.name !== '' || flow.scopes.length > 0 || props.expiresAt !== ''),
     onDismiss: props.onClose,
   })
   const close = props.createdKey ? props.onClose : dismissGuard.requestDismiss
@@ -89,7 +100,7 @@ export function ApiKeyCreateFlow(props: Readonly<ApiKeyCreateFlowProps>) {
 
   async function submit(expiresAt: string) {
     if (props.busy) return
-    const submission = readApiKeyCreateSubmission({ name: flow.name, scope: flow.scope, expiresAt, scoped: props.scoped })
+    const submission = readApiKeyCreateSubmission({ name: flow.name, scopes: flow.scopes, expiresAt, scoped: props.scoped })
     if (submission.kind === 'name') { flow.go('name', -1); return }
     if (submission.kind === 'expiry') { flow.setExpiryFocus((request) => request + 1); return }
     const continueInCodeQuestion = () => {
@@ -101,10 +112,9 @@ export function ApiKeyCreateFlow(props: Readonly<ApiKeyCreateFlowProps>) {
   }
 
   function continueFromText() {
-    const issue = apiKeyTextStepIssue(flow.step === 'name' ? 'name' : 'scope', flow.name, flow.scope)
+    const issue = apiKeyTextStepIssue(flow.step === 'name' ? 'name' : 'scope', flow.name, flow.scopes)
     if (issue === 'name') flow.setNameFocus((request) => request + 1)
-    else if (issue === 'scope') flow.setScopeFocus((request) => request + 1)
-    else flow.advance()
+    else if (!issue) flow.advance()
   }
 
   const create = () => { void submit(props.expiresAt) }
@@ -125,7 +135,7 @@ export function ApiKeyCreateFlow(props: Readonly<ApiKeyCreateFlowProps>) {
           onBack={props.busy ? undefined : flow.back}
           question={t(API_KEY_CREATE_QUESTION_KEYS[flow.step])}
           options={describeOptions(flow, props, t, (expiresAt) => { void submit(expiresAt) })}
-          primary={describePrimary(flow.step, props, t, continueFromText, create)}
+          primary={describePrimary(flow, props, t, continueFromText, create)}
         >
           <StepField flow={flow} props={props} onContinue={continueFromText} />
         </QuestionFlow>
@@ -139,11 +149,11 @@ function ignoreDismiss() {}
 
 type FlowState = ReturnType<typeof useCreateFlowState>
 
-function describePrimary(step: ApiKeyCreateStep, props: ApiKeyCreateFlowProps, t: TFunction, onContinue: () => void, onCreate: () => void) {
-  const primary = apiKeyCreatePrimary(step)
+function describePrimary(flow: FlowState, props: ApiKeyCreateFlowProps, t: TFunction, onContinue: () => void, onCreate: () => void) {
+  const primary = apiKeyCreatePrimary(flow.step)
   if (!primary) return undefined
   const onPress = { continue: onContinue, create: onCreate, close: props.onClose }[primary.action]
-  return { label: t(primary.labelKey), onPress, ...(primary.action === 'create' ? { loading: props.busy } : {}) }
+  return { label: t(primary.labelKey), onPress, disabled: flow.step === 'scope' && flow.scopes.length === 0, ...(primary.action === 'create' ? { loading: props.busy } : {}) }
 }
 
 function describeOptions(flow: FlowState, props: ApiKeyCreateFlowProps, t: TFunction, onNever: (expiresAt: string) => void) {
@@ -169,7 +179,7 @@ function StepField({ flow, props, onContinue }: Readonly<{ flow: FlowState; prop
     return <Input label={t('orbitMcp.keyName')} hideLabel name="api-key-name" placeholder={t('orbitMcp.keyNamePlaceholder')} autoComplete="off" required autoFocus value={flow.name} onChange={flow.setName} error={nameError ? t(nameError) : undefined} focusRequest={flow.nameFocus} disabled={props.busy} onSubmit={onContinue} />
   }
   if (flow.step === 'scope') {
-    return <Input label={t('profile.apiKeys.scopeLabel')} hideLabel value={flow.scope} onChange={flow.setScope} autoFocus focusRequest={flow.scopeFocus} disabled={props.busy} onSubmit={onContinue} />
+    return <ApiKeyScopeList scopes={flow.scopes} onChange={flow.setScopes} disabled={props.busy} />
   }
   if (flow.step !== 'expiry') return null
   const expiryError = flow.expiryFocus > 0 && !validateApiKeyExpiry(props.expiresAt).valid

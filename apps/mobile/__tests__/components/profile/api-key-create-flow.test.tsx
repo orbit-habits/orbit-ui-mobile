@@ -55,6 +55,10 @@ function button(tree: TestTree, label: string) {
 async function press(tree: TestTree, label: string) {
   await TestRenderer.act(async () => { (button(tree, label).props.onPress as () => void)(); await Promise.resolve(); await Promise.resolve() })
 }
+async function check(tree: TestTree, label: string) {
+  const row = tree.root.findAll((node) => node.props.label === label && typeof node.props.onChange === 'function' && 'checked' in node.props)[0]!
+  await TestRenderer.act(async () => { (row.props.onChange as (checked: boolean) => void)(true); await Promise.resolve() })
+}
 const datePicker = (tree: TestTree) => tree.root.findAll((node) => node.type === 'DateField')[0]!
 async function type(tree: TestTree, value: string) {
   const field = hosts(tree).find((node) => node.type === 'TextInput')!
@@ -104,13 +108,15 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     await press(tree, messages.common.continue)
     await press(tree, messages.orbitMcp.permReadWrite)
     expect(heading(tree)).toBe(messages.profile.apiKeys.scopeLabel)
-    await type(tree, 'habits:read')
+    expect((button(tree, messages.common.continue).props.accessibilityState as { disabled?: boolean }).disabled).toBe(true)
+    await check(tree, messages.profile.apiKeys.scopes.writeHabits)
+    await check(tree, messages.profile.apiKeys.scopes.readHabits)
     await press(tree, messages.common.continue)
     expect(datePicker(tree).props.minDate).toBe('2026-11-16')
     await TestRenderer.act(() => { (datePicker(tree).props.onChange as (day: string) => void)('2026-11-20') })
     expect(datePicker(tree).props.value).toBe('2026-11-20')
     await press(tree, messages.profile.apiKeys.scopeAction)
-    expect(onCreate).toHaveBeenCalledWith({ name: 'Script', scopes: ['habits:read'], expiresAtUtc: '2026-11-20T14:59:59.000Z' }, expect.any(Function))
+    expect(onCreate).toHaveBeenCalledWith({ name: 'Script', scopes: ['read_habits', 'write_habits'], expiresAtUtc: '2026-11-20T14:59:59.000Z' }, expect.any(Function))
   })
 
   it('hands the flow to the code question without reporting it as left', async () => {
