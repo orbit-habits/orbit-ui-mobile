@@ -22,6 +22,8 @@ permissions:
 # job for that group. The web cross-app group holds the web tests that read apps/mobile or apps/desktop. Its key holds
 # those apps, so the web shards keep their cached result after a mobile-only or desktop-only change. It runs as a step of
 # Unit Tests, and a pass marker is its result.
+# A pull request runs only the web tests that its changed files reach (web-select) and holds the coverage of those files to the
+# thresholds. It saves no web result and records the key "selected", so a push to main runs the whole web suite.
 # A layout shard that passed saves a pass marker under the layout key of its pull request run. The layout key follows the
 # @orbit/web#build hash, so a later push that leaves the app code equal starts no shard that already passed.
 env:
@@ -51,6 +53,7 @@ jobs:
       lint: ${{ steps.plan.outputs.lint }}
       tools: ${{ steps.plan.outputs.tools }}
       web-matrix: ${{ steps.plan.outputs.web-matrix }}
+      web-full: ${{ steps.plan.outputs.web-full }}
       web-unit-key: ${{ steps.plan.outputs.web-unit-key }}
       web-cross-app-unit-key: ${{ steps.plan.outputs.web-cross-app-unit-key }}
       mobile-unit-key: ${{ steps.plan.outputs.mobile-unit-key }}
@@ -307,6 +310,36 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
 
+  # vitest list --changed prints the web test files that the changed files reach, and the shard count follows their recorded
+  # durations. A change that web-full names and every event other than a pull request run the whole suite.
+  web-select:
+    name: Web select
+    needs: plan
+    if: github.event_name == 'pull_request' && needs.plan.outputs.web-unit-hit != 'true' && needs.plan.outputs.web-full != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      matrix: ${{ steps.shards.outputs.matrix }}
+      count: ${{ steps.shards.outputs.count }}
+    steps:
+      # The pull request checkout is a merge commit, so HEAD^1 is the base.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: ./.github/actions/restore-npm-cache
+      - run: npm ci || npm ci
+      - name: List the web test files that the changed files reach
+        id: shards
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          ../../node_modules/.bin/vitest list --filesOnly --changed HEAD^1 > "$RUNNER_TEMP/web-list.txt"
+          node ../../.github/scripts/plan-web-shards.mjs --list "$RUNNER_TEMP/web-list.txt" | tee -a "$GITHUB_OUTPUT"
+
   # The required check Checks runs the lint, the type check, the workspace unit tests and the tool tests in one job, so the
   # runner installs the dependency tree once. A step after the first install step runs when an earlier step failed, so one run
   # reports every failure. The job reports a conclusion even when no scope applies: the tools harness and the workflow
@@ -460,7 +493,7 @@ jobs:
   unit-tests:
     name: Unit Tests
     if: ${{ !cancelled() }}
-    needs: [plan, checks, web-tests, mobile-tests]
+    needs: [plan, checks, web-select, web-tests, mobile-tests]
     runs-on: ubuntu-latest
     # On main the old Unit Tests job (103 s at worst) and the old SonarCloud job (516 s at worst) sum to 619 s. The limit is 1.5 times that.
     timeout-minutes: 16
@@ -470,7 +503,7 @@ jobs:
         env:
           PLAN_RESULT: ${{ needs.plan.result }}
           WEB_RESULT: ${{ needs.web-tests.result }}
-          WEB_HIT: ${{ needs.plan.outputs.web-unit-hit }}
+          WEB_HIT: ${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.outputs.count == '0' }}
           MOBILE_RESULT: ${{ needs.mobile-tests.result }}
           MOBILE_HIT: ${{ needs.plan.outputs.mobile-unit-hit }}
           WORKSPACE_RESULT: ${{ needs.checks.outputs.workspace-unit-result }}
@@ -518,7 +551,16 @@ jobs:
 
       - name: Verify every web report arrived
         if: needs.web-tests.result == 'success'
+        env:
+          CHANGED_SHARDS: ${{ needs.web-select.outputs.count }}
         run: |
+          if [ -n "$CHANGED_SHARDS" ]; then
+            for shard in $(seq 1 "$CHANGED_SHARDS"); do
+              test -s "apps/web/.artifacts/unit-tests/blobs/changed-${shard}.json"
+              test -s "apps/web/.artifacts/unit-tests/timings/changed-${shard}.json"
+            done
+            exit 0
+          fi
           for shard in $(seq 1 3); do
             test -s "apps/web/.artifacts/unit-tests/blobs/jsdom-${shard}.json"
             test -s "apps/web/.artifacts/unit-tests/timings/jsdom-${shard}.json"
@@ -535,7 +577,9 @@ jobs:
         run: node .github/scripts/check-web-test-budget.mjs apps/web/.artifacts/unit-tests/timings 260000
 
       # The cross-app tests run here, and their blob joins the web blobs, so the thresholds hold over the same set of tests
-      # as before. The web shards never run without these tests: a web key miss always runs this step.
+      # as before. The web shards never run without these tests: a web key miss with a web shard always runs this step.
+      # The merge keeps every file that a blob holds, so a selected run narrows this blob to the changed files, as its shards
+      # do. A bare --coverage after --coverage.changed drops it, so the flag follows --coverage.
       - name: Run web cross-app tests into the web blobs
         if: needs.web-tests.result == 'success'
         timeout-minutes: 5
@@ -544,6 +588,7 @@ jobs:
           ../../node_modules/.bin/vitest run --project=cross-app
           --coverage --coverage.thresholds.statements=0 --coverage.thresholds.branches=0
           --coverage.thresholds.functions=0 --coverage.thresholds.lines=0
+          ${{ needs.web-select.result == 'success' && '--coverage.changed=HEAD^1' || '' }}
           --reporter=default --reporter=blob
           --outputFile.blob=.artifacts/unit-tests/blobs/cross-app-1.json
 
@@ -600,7 +645,7 @@ jobs:
         if: needs.checks.outputs.workspace-unit-result == 'success'
         run: node tools/select-artifact-attempts.mjs --input-dir .artifacts/downloads/workspaces --output-dir .
 
-      # A cached web result with a changed cross-app key runs only these tests. Their coverage is already in the cached result.
+      # A cached web result or an empty web reach with a changed cross-app key runs only these tests, with no coverage gate.
       - name: Run web cross-app tests alone
         if: needs.web-tests.result == 'skipped' && needs.plan.outputs.web-cross-app-unit-hit != 'true'
         timeout-minutes: 5
@@ -608,7 +653,7 @@ jobs:
         run: ../../node_modules/.bin/vitest run --project=cross-app
 
       - name: Restore cached web unit results
-        if: needs.web-tests.result == 'skipped'
+        if: needs.web-tests.result == 'skipped' && needs.web-select.outputs.count != '0'
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.WEB_UNIT_RESULTS }}
@@ -644,8 +689,10 @@ jobs:
           fail-on-cache-miss: true
 
       - name: Verify coverage reports
+        env:
+          WEB_SELECT: ${{ needs.web-select.result }}
         run: |
-          test -s apps/web/coverage/lcov.info
+          test -s apps/web/coverage/lcov.info || [ "$WEB_SELECT" = success ]
           test -s apps/web/.artifacts/web-cross-app-passed
           test -s apps/mobile/coverage/lcov.info
           test -s apps/desktop/coverage/lcov.info
@@ -655,7 +702,8 @@ jobs:
       # A push to main that merges this head reads these keys to reuse the coverage below instead of running the tests.
       - name: Record the unit result keys
         env:
-          WEB_UNIT_KEY: ${{ needs.plan.outputs.web-unit-key }}
+          # A selected run holds part of the suite, so main never reuses its web result.
+          WEB_UNIT_KEY: ${{ needs.web-select.result == 'success' && 'selected' || needs.plan.outputs.web-unit-key }}
           WEB_CROSS_APP_UNIT_KEY: ${{ needs.plan.outputs.web-cross-app-unit-key }}
           MOBILE_UNIT_KEY: ${{ needs.plan.outputs.mobile-unit-key }}
           WORKSPACE_UNIT_KEY: ${{ needs.plan.outputs.workspace-unit-key }}
@@ -676,7 +724,7 @@ jobs:
           if-no-files-found: error
 
       - name: Save web unit results
-        if: needs.web-tests.result == 'success'
+        if: needs.web-tests.result == 'success' && needs.web-select.result != 'success'
         uses: actions/cache/save@v6
         with:
           path: ${{ env.WEB_UNIT_RESULTS }}
@@ -720,8 +768,10 @@ jobs:
   # Partial runs collect coverage; Unit Tests applies the unchanged gate to their union.
   web-tests:
     name: Web unit (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.total }})
-    needs: plan
-    if: needs.plan.outputs.web-unit-hit != 'true'
+    needs: [plan, web-select]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.web-unit-hit != 'true' &&
+      (needs.web-select.result == 'skipped' || needs.web-select.result == 'success' && needs.web-select.outputs.count != '0') }}
     runs-on: ubuntu-latest
     # The worst shard step took 697 s on main. The step limit is 960 s. The job limit adds 240 s for setup and reports.
     timeout-minutes: 20
@@ -729,9 +779,12 @@ jobs:
       ARTIFACT_NAME: web-unit-shard-${{ matrix.project }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.web-matrix) }}
+      # The whole suite is 16 chromium and 3 jsdom shards. A selected run is 1 to 16 shards of the "changed" group.
+      matrix: ${{ fromJSON(needs.web-select.outputs.matrix || needs.plan.outputs.web-matrix) }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -742,7 +795,9 @@ jobs:
         timeout-minutes: 16
         working-directory: apps/web
         run: >-
-          ../../node_modules/.bin/vitest run --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ matrix.total }}
+          ../../node_modules/.bin/vitest run
+          ${{ matrix.project == 'changed' && '--changed HEAD^1 --project=jsdom --project=chromium' || format('--project={0}', matrix.project) }}
+          --shard=${{ matrix.shard }}/${{ matrix.total }}
           --coverage --coverage.thresholds.statements=0 --coverage.thresholds.branches=0
           --coverage.thresholds.functions=0 --coverage.thresholds.lines=0
           --reporter=default --reporter=blob --reporter=json

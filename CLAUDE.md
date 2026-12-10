@@ -41,7 +41,7 @@ The web cookie is httpOnly, sameSite strict and secure. Mobile tokens live in Se
 
 - Branch prefixes: `feature/`, `fix/`, `chore/`. `main` is protected. Squash only. Never use `--no-verify` or `--no-gpg-sign`. Never reuse a squash-merged branch.
 - An API change that the UI needs gets a paired, cross-linked `orbit-api` PR in the same task.
-- Tests are Vitest. Locally run only focused tests (`vitest related`). CI runs every full suite. After a change to `tools/`, run `node tools/test-tools.mjs --only <module>`.
+- Tests are Vitest. Locally run only focused tests (`vitest related`). `main` CI runs all tests. After a change to `tools/`, run `node tools/test-tools.mjs --only <module>`.
 
 ## Docs
 
