@@ -11,7 +11,7 @@ import { spawn, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
-import { basename, delimiter, dirname, join, resolve } from "node:path"
+import { basename, delimiter, dirname, join, resolve, sep } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { readAccountTable } from "./lib/accounts.mjs"
@@ -4023,13 +4023,24 @@ const reapExit = async (env, mem, tickets, states, exit) => {
 /**
  * The reason a worktree cannot go: it holds a repository or a linked worktree in an ignored directory. `git worktree remove`
  * deletes an ignored path with all it holds, and neither status check shows a change inside it. Null when the tree holds none.
+ * `registered` holds the path of each registered worktree of each driven repository, or null when a registry was unreadable.
+ * A registered worktree under the tree needs no walk. Then the fast walk skips `node_modules`, and only a tree that passes it
+ * gets the full walk, which reads `node_modules` and finds a hand-made clone.
  */
-const nestedRepositoryReason = (env, path) => {
-  const found = env.findRepositories(path)
-  if (found === null) return "the repositories inside it are unreadable"
-  const nested = found.filter((directory) => resolve(directory) !== resolve(path))
+const nestedRepositoryReason = (env, path, registered) => {
+  if (registered === null) return "the registered worktrees are unreadable"
+  let nested = registered.filter((other) => resolve(other).startsWith(`${resolve(path)}${sep}`))
+  for (const skipDependencies of [true, false]) {
+    if (nested.length > 0) break
+    const found = env.findRepositories(path, { skipDependencies })
+    if (found === null) return "the repositories inside it are unreadable"
+    nested = found.filter((directory) => resolve(directory) !== resolve(path))
+  }
   return nested.length > 0 ? `it holds a repository or worktree: ${nested.join(", ")}` : null
 }
+
+/** The path of each registered worktree of each driven repository. Throws when one registry is unreadable. */
+const registeredWorktrees = async (env) => (await Promise.all(REPOSITORY_KEYS.map(async (key) => parseWorktreeList(await gitText(env, env.config.repos[key], ["worktree", "list", "--porcelain"]))))).flat().map((entry) => entry.path)
 
 const removeWorktrees = async (env, repoKey, branches) => {
   const repoPath = env.config.repos[repoKey]
@@ -4038,10 +4049,10 @@ const removeWorktrees = async (env, repoKey, branches) => {
     const entry = listed.find((candidate) => candidate.branch === branch)
     if (entry) {
       // `git worktree remove` deletes the directory under a shell or a session whose cwd is in it.
-      let holders
-      try { holders = env.worker.directoryHolders(env.worker.processDirectories(), entry.path) } catch (error) { log(env, repoKey, "worktree-kept", `${entry.path}: unreadable: ${error.message}`); continue }
+      let holders, registered
+      try { holders = env.worker.directoryHolders(env.worker.processDirectories(), entry.path); registered = await registeredWorktrees(env) } catch (error) { log(env, repoKey, "worktree-kept", `${entry.path}: unreadable: ${error.message}`); continue }
       if (holders.length > 0) { log(env, repoKey, "worktree-kept", `${entry.path}: a process holds it: pid ${holders.join(", ")}`); continue }
-      const nested = nestedRepositoryReason(env, entry.path)
+      const nested = nestedRepositoryReason(env, entry.path, registered)
       if (nested !== null) { log(env, repoKey, "worktree-kept", `${entry.path}: ${nested}`); continue }
       const removed = await env.git(repoPath, [...WORKTREE_REMOVE_ARGUMENTS, entry.path])
       if (removed.status !== 0) { log(env, repoKey, "worktree-kept", removed.stderr.trim()); continue }
@@ -4056,7 +4067,7 @@ const removeWorktrees = async (env, repoKey, branches) => {
  * `openHeads` holds the head branches of the pull requests that the state read of this tick found open and the tick did not merge, or null
  * when the tick could not read the repository. A branch in it has its answer with no GitHub read.
  */
-const worktreeStayReason = async (env, repoKey, entry, directories, openHeads = null) => {
+const worktreeStayReason = async (env, repoKey, entry, directories, registered, openHeads = null) => {
   const occupants = [...new Set([...env.worker.worktreeOccupants(entry.path, { stateDirectory: env.stateDir }), ...env.worker.directoryHolders(directories(), entry.path)])].sort((left, right) => left - right)
   if (occupants.length > 0) return `a process holds it: pid ${occupants.join(", ")}`
   if ((await gitText(env, entry.path, CLEAN_STATUS_ARGUMENTS)) !== "") return "the tree has a change"
@@ -4069,7 +4080,7 @@ const worktreeStayReason = async (env, repoKey, entry, directories, openHeads = 
   if (merged.length === 0) return "no pull request of the branch is merged"
   // The merged head is on GitHub. Any other head needs a remote branch that holds it.
   if (!merged.some((candidate) => candidate.headRefOid === head) && (await gitText(env, entry.path, ["branch", "--remotes", "--contains", head])) === "") return "a commit is unpushed"
-  return nestedRepositoryReason(env, entry.path)
+  return nestedRepositoryReason(env, entry.path, registered)
 }
 
 /**
@@ -4113,7 +4124,7 @@ const sweepWorktrees = async (env, mem, states = []) => {
     ...env,
     git: (...args) => timed("git", () => env.git(...args)),
     gh: (...args) => timed("gh", () => env.gh(...args)),
-    findRepositories: (path) => timedSync("find", () => env.findRepositories(path)),
+    findRepositories: (path, options) => timedSync("find", () => env.findRepositories(path, options)),
     worker: {
       ...env.worker,
       worktreeOccupants: (...args) => timedSync("lsof", () => env.worker.worktreeOccupants(...args)),
@@ -4123,14 +4134,21 @@ const sweepWorktrees = async (env, mem, states = []) => {
   // One lsof read serves every worktree of the sweep, and a sweep with no candidate reads none.
   let directories = null
   const readDirectories = () => (directories ??= timedEnv.worker.processDirectories())
+  // Every registry is read first: a worktree that holds a registered worktree of any repository stays. One unreadable registry keeps every tree.
+  const lists = new Map()
+  let registered = []
+  for (const repoKey of REPOSITORY_KEYS) {
+    try { lists.set(repoKey, parseWorktreeList(await gitText(timedEnv, env.config.repos[repoKey], ["worktree", "list", "--porcelain"]))) } catch (error) { registered = null; log(env, repoKey, "worktree-sweep-error", error.message) }
+  }
+  if (registered !== null) registered = [...lists.values()].flat().map((entry) => entry.path)
   for (const repoKey of REPOSITORY_KEYS) {
     const repoPath = env.config.repos[repoKey]
-    let listed
-    try { listed = parseWorktreeList(await gitText(timedEnv, repoPath, ["worktree", "list", "--porcelain"])) } catch (error) { log(env, repoKey, "worktree-sweep-error", error.message); continue }
+    const listed = lists.get(repoKey)
+    if (listed === undefined) continue
     const state = states.find((entry) => entry.repositoryKey === repoKey)
     const openHeads = state === undefined ? null : new Set(state.pulls.filter((pull) => pull.state === "OPEN").map((pull) => pull.headRef))
     const entries = listed.slice(1).filter((entry) => !(entry.branch === null || entry.locked || entry.prunable || resolve(entry.path) === resolve(env.driverWorktree ?? "")))
-    const reasons = entries.map((entry) => gate(() => worktreeStayReason(timedEnv, repoKey, entry, readDirectories, openHeads).catch((error) => `unreadable: ${error.message}`)))
+    const reasons = entries.map((entry) => gate(() => worktreeStayReason(timedEnv, repoKey, entry, readDirectories, registered, openHeads).catch((error) => `unreadable: ${error.message}`)))
     for (const [index, entry] of entries.entries()) {
       seen.add(entry.path)
       const reason = await reasons[index]
