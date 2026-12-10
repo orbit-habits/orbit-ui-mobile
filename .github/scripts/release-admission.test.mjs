@@ -4,6 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
+import { fileURLToPath } from "node:url"
 import yaml from "js-yaml"
 
 const root = new URL("../../", import.meta.url)
@@ -278,6 +279,81 @@ test("the staging status gate rejects absent, stale and failed smoke evidence", 
     assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr)
     assert.notEqual(execute(step.run, settings, { ...response, health: { status: "ok", commit: "b".repeat(40) } }).status, 0)
   }
+})
+
+test("web admission refuses a Render service that pulls another image repository", () => {
+  const step = stepNamed(web.jobs.admission, "Require the Render service to pull this image repository")
+  assert.equal(step.if, undefined, "staging and production both deploy an image")
+  const settings = { SERVICE_ID: "fixture-service", RENDER_API_KEY: "fixture-key", GITHUB_REPOSITORY_OWNER: "Orbit-Habits" }
+  const pulling = (imagePath) => execute(step.run, { ...settings, RENDER_FIXTURE: JSON.stringify({ ...render, imagePath }) })
+  for (const suffix of [`@sha256:${"c".repeat(64)}`, ":latest", ""]) {
+    const accepted = pulling(`ghcr.io/orbit-habits/orbit-web${suffix}`)
+    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr)
+    const rejected = pulling(`ghcr.io/thomasluizon/orbit-web${suffix}`)
+    assert.equal(rejected.status, 1, rejected.stdout + rejected.stderr)
+    assert.match(rejected.stdout, /pulls ghcr\.io\/thomasluizon\/orbit-web, but this release pushes ghcr\.io\/orbit-habits\/orbit-web\./)
+  }
+  assert.notEqual(execute(step.run, settings).status, 0, "a service with no imagePath cannot take an image deploy")
+  for (const name of ["SERVICE_ID", "RENDER_API_KEY"]) assert.equal(execute(step.run, { ...settings, [name]: "" }).status, 0)
+})
+
+test("a refused Render request prints the reason that Render sent, on one line", () => {
+  const directory = mkdtempSync(join(tmpdir(), "render-refusal-"))
+  try {
+    // The stub keeps the body only without --fail, as curl does: https://curl.se/docs/manpage.html#--fail-with-body
+    const curl = join(directory, "curl")
+    writeFileSync(curl, `#!${process.execPath}
+const { writeFileSync } = require("node:fs")
+const args = process.argv.slice(2)
+const post = args.includes("POST")
+const status = post || process.env.READ_REFUSED ? 400 : 200
+if (!args.includes("--fail")) writeFileSync(args[args.indexOf("-o") + 1], status === 200 ? "[]" : process.env.REFUSAL)
+process.stdout.write(String(status))
+process.exit(status === 400 && (args.includes("--fail") || args.includes("--fail-with-body")) ? 22 : 0)
+`)
+    chmodSync(curl, 0o755)
+    const library = fileURLToPath(new URL("render-api.sh", import.meta.url))
+    // The members of the Render error schema: https://api-docs.render.com/reference/create-deploy
+    const refusal = JSON.stringify({ id: "fixture", message: "fixture reason" }, null, 2) + "\n::warning::fixture"
+    const run = (call, environment = {}) => spawnSync("bash", ["-c", `source "$1"; ${call}`, "bash", library], { encoding: "utf8", env: {
+      ...process.env, PATH: `${directory}:${process.env.PATH}`, SERVICE_ID: "fixture-service", RENDER_API_KEY: "fixture-key",
+      REFUSAL: refusal, ...environment,
+    } })
+    const line = (prefix) => `${prefix} with HTTP 400: ${refusal.replaceAll("\n", " ")}\n`
+    const deploy = run("render_deploy ghcr.io/fixture/orbit-web@sha256:fixture")
+    assert.equal(deploy.status, 1, deploy.stdout + deploy.stderr)
+    assert.equal(deploy.stdout, "")
+    assert.equal(deploy.stderr, line("Render deploy request failed"))
+    const read = run("render_get https://api.render.com/v1/services/fixture-service", { READ_REFUSED: "1" })
+    assert.equal(read.status, 22, read.stdout + read.stderr)
+    assert.equal(read.stdout, "")
+    assert.equal(read.stderr, line("Render read failed"))
+  } finally { rmSync(directory, { recursive: true, force: true }) }
+})
+
+test("web build copies the Node base image only when the owner namespace holds none", () => {
+  const steps = web.jobs.build.steps
+  const restore = stepNamed(web.jobs.build, "Restore a missing Node base image")
+  assert.ok(steps.indexOf(restore) > steps.findIndex((step) => step.uses?.startsWith("docker/login-action@")))
+  assert.ok(steps.indexOf(restore) < steps.findIndex((step) => step.uses?.startsWith("docker/build-push-action@")))
+  assert.equal(restore.if, undefined)
+  const image = restore.env.NODE_BASE.replace("${{ steps.owner.outputs.owner }}", "fixture")
+  for (const step of steps.filter((candidate) => candidate.uses?.startsWith("docker/build-push-action@"))) {
+    assert.ok(step.with["build-args"].includes(`NODE_IMAGE=${restore.env.NODE_BASE}\n`))
+  }
+  const run = (inspectStatus, createStatus = 0) => execute(
+    `docker() { echo "docker $*"; if [ "$3" = inspect ]; then return ${inspectStatus}; fi; return ${createStatus}; }\n${restore.run}`,
+    { NODE_BASE: image },
+  )
+  const present = run(0)
+  assert.equal(present.status, 0, present.stderr)
+  assert.doesNotMatch(present.stdout, /imagetools create/)
+  assert.equal(present.summary, "")
+  const missing = run(1)
+  assert.equal(missing.status, 0, missing.stderr)
+  assert.ok(missing.stdout.includes(`docker buildx imagetools create --tag ${image} docker.io/library/node:22-bookworm-slim`))
+  assert.match(missing.summary, /Restored the missing/)
+  assert.notEqual(run(1, 1).status, 0)
 })
 
 test("Android validates the public DSN and Apple client ID with its release settings", () => {

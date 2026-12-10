@@ -4,13 +4,13 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { OWNER_ITEM, pauseBetweenTicks, releaseNowText, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
+import { OWNER_ITEM, pauseBetweenTicks, releaseNowText, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readRepositoryState, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
 import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
 import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
-import { directoryHolders, isUsageLimitMessage, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
+import { directoryHolders, isUsageLimitMessage, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, readWorkerToken, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
 import { REPO_ROOT, T, root, same, stageRepo } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
@@ -77,11 +77,11 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
   const env = {
     config, dryRun, now: () => NOW, stateDir, lines: [], home: "/home/x", rows: twoRows(),
     reviewerSecret: reviewerSecretStore({ dir: stateDir, slugs: secretSlugs, runGh: async (args, input) => { calls.push(["reviewerSecret", args, input]); return { status: 0, stdout: "", stderr: "" } } }),
-    // Each read of the clock moves it by 12.3 seconds, so a tick that reads it twice took 12 seconds.
-    clock: () => (elapsed += 12300),
+    // The first read of the tickets moves the clock by 12.3 seconds, so a plain tick took 12 seconds.
+    clock: () => elapsed,
     log: (line) => messages.push(line), slugOf: (key) => (key === "tickets" ? ticketRepository : `thomasluizon/${key}`),
     github: {
-      readTickets: async () => structuredClone(tickets),
+      readTickets: async () => { if (elapsed === 0) elapsed = 12300; return structuredClone(tickets) },
       readRepositoryState: async (key) => structuredClone(states[key]),
       readFailedSteps: async (key, runId, jobId) => (typeof failedSteps === "function" ? failedSteps(jobId) : failedSteps),
       pullfrogRuns: async (key) => { calls.push(["pullfrogRuns", key]); return runs },
@@ -644,7 +644,7 @@ const slotCases = async () => {
 
   const logged = await launches(0.35, 1)
   same("drive: a worker that exits during a tick makes the loop start the next tick at once", logged.mem.woken, true)
-  same("drive: a tick logs one pace line with the utilization, the line, the slots, the running workers, the free slots and the stop state", logged.messages.filter((line) => line.includes(" pace ")), [`${iso(0)} pace below (main ${ACCOUNT.key}: utilization 0.350, line 0.450, slots 2, running 0, free 2, stop no; worker none; tick 12s)`])
+  same("drive: a tick logs one pace line with the utilization, the line, the slots, the running workers, the free slots and the stop state", logged.messages.filter((line) => line.includes(" pace ")), [`${iso(0)} pace below (main ${ACCOUNT.key}: utilization 0.350, line 0.450, slots 2, running 0, free 2, stop no; worker none; sweep 0s; tick 12s)`])
 
   const fills = runningScene({ tickets: [ticket(7), ticket(8), ticket(9)], reading: { utilization: 0.25, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   await tick(fills.env, fills.mem)
@@ -720,7 +720,7 @@ const stopCases = async () => {
 
   const dry = stopScene({ dryRun: true })
   await dry.run()
-  same("drive: the dry run prints the free slots and the stop state and writes nothing", [dry.messages.filter((line) => line.includes(" pace ")).map((line) => line.slice(line.indexOf("(") + 1)), dry.calls.filter((entry) => ["createTicket", "notify", "comment", "merge"].includes(entry[0])).length], [[`main ${ACCOUNT.key}: utilization 0.900, line 0.450, slots 1, running 0, free 0, stop yes; worker none; tick 12s)`], 0])
+  same("drive: the dry run prints the free slots and the stop state and writes nothing", [dry.messages.filter((line) => line.includes(" pace ")).map((line) => line.slice(line.indexOf("(") + 1)), dry.calls.filter((entry) => ["createTicket", "notify", "comment", "merge"].includes(entry[0])).length], [[`main ${ACCOUNT.key}: utilization 0.900, line 0.450, slots 1, running 0, free 0, stop yes; worker none; sweep 0s; tick 12s)`], 0])
 
   const midRun = runningScene({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0.5, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   midRun.logText = () => eventLine(0.5)
@@ -902,6 +902,25 @@ const workerCases = async () => {
   await forbidden.run()
   await forbidden.run()
   same("drive: a push of the driver that fails with HTTP 403 gives needs:owner and a notification, and the branch waits for the owner", [only(forbidden.calls, "editLabels").length, only(forbidden.calls, "notify").length, only(forbidden.calls, "workerRun").length, queuedPushes(forbidden).length], [1, 1, 1, 1])
+  /** The pushes, label edits, needs-owner comments and queued entries of a forbidden entry: with its blocker open, then closed. */
+  const blockedPush = async (name, workerRuns) => {
+    const stateDirectory = join(root, name)
+    mkdirSync(stateDirectory, { recursive: true })
+    writeFileSync(join(stateDirectory, "pushes.json"), JSON.stringify([{ repoKey: "ui", branch: "chore/ticket-7", ticketNumber: 7, partNumber: null, prNumber: 30, head: NEXT_HEAD, finishedAt: iso(-MINUTE), worktree: "/r/w", sessionId: null, shas: [], gate: "gate green", forbidden: true }]))
+    const tickets = [ticket(7, { blockedBy: [blocker(5)] })]
+    const scene = scenario({ stateDirectory, tickets, gitRoutes: [["ls-remote", ""]], workerRuns })
+    keepWrites(scene, tickets)
+    const writes = () => [only(scene.calls, "workerRun").filter((call) => call.join(" ").includes("push")).length, only(scene.calls, "editLabels").length, commentsOf(scene.calls, 7).filter((text) => text.includes("needs-owner")).length, queuedPushes(scene).length]
+    await scene.run()
+    await scene.run()
+    const whileOpen = writes()
+    tickets[0].blockedBy = [blocker(5, false)]
+    await scene.run()
+    await scene.run()
+    return [whileOpen, writes()]
+  }
+  same("drive: a forbidden push of a blocked ticket waits with no hold, then a closed blocker and a second 403 hold the ticket", await blockedPush("drive-blocked-403", refusedPush), [[0, 0, 0, 1], [1, 1, 1, 1]])
+  same("drive: a forbidden push of a blocked ticket pushes once after the blocker closes and leaves the queue", await blockedPush("drive-blocked-pass", null), [[0, 0, 0, 1], [1, 0, 0, 0]])
   const recorded = scenario({ tickets: [ticket(7)], gitRoutes: [["log --format=%H", `${NEXT_HEAD}\n${"d".repeat(40)}\n`]], routes: [["--head chore/ticket-7", "31\n"]] })
   await recorded.run()
   await recorded.run()
@@ -911,6 +930,37 @@ const workerCases = async () => {
 const unpushed = (...routes) => [...routes, heads(HEAD, NEXT_HEAD), ["ls-remote", ""], ["log --format=%H", `${NEXT_HEAD}\n`]]
 const refusedPush = () => ({ status: 128, stdout: "", stderr: FORBIDDEN_OUTPUT })
 const queuedPushes = (scene) => JSON.parse(readFileSync(join(scene.env.stateDir, "pushes.json"), "utf8"))
+
+/** One run over two GitHub owners: each launch and each push takes the Keychain item of the owner of its repository. */
+const ownerTokenCases = async () => {
+  const slugs = { ui: "orbit-habits/orbit-ui-mobile", api: "thomasluizon/orbit-api" }
+  const items = { "orbit-worker-github-token": "habits-token", "orbit-worker-github-token-thomasluizon": "personal-token" }
+  const security = async (file, args) => (items[args[2]] ? { status: 0, stdout: `${items[args[2]]}\n` } : { status: 44, stdout: "" })
+  const twoOwners = (options) => {
+    const scene = scenario(options)
+    const slugOf = scene.env.slugOf
+    scene.env.slugOf = (key) => slugs[key] ?? slugOf(key)
+    scene.env.worker.readWorkerToken = (input) => readWorkerToken({ ...input, run: security })
+    return scene
+  }
+  const tickets = [ticket(7), ticket(8, { labels: ["repo:api", "Improvement"], repoKey: "api" })]
+
+  const launches = twoOwners({ tickets })
+  await launches.run()
+  same("drive: a worker of each repository launches with the token of its owner", launches.launched.map((entry) => entry.invocation.environment.GH_TOKEN).sort(), ["habits-token", "personal-token"])
+
+  const pushed = []
+  const scene = twoOwners({ tickets, gitRoutes: [["ls-remote", ""]] })
+  scene.env.workerRun = workerRunWith({
+    readToken: scene.env.worker.readWorkerToken,
+    slugAt: (cwd) => slugs[cwd.split("/").at(-1)],
+    run: async (file, args, { cwd, env }) => { pushed.push([cwd, env.GH_TOKEN]); return { status: 0, stdout: "", stderr: "" } },
+  })
+  const entry = (repoKey, number) => ({ repoKey, branch: `chore/ticket-${number}`, ticketNumber: number, partNumber: null, prNumber: number + 30, head: NEXT_HEAD, finishedAt: iso(0), worktree: `/r/w/${repoKey}`, sessionId: null, shas: [], gate: "gate green" })
+  writeFileSync(join(scene.env.stateDir, "pushes.json"), JSON.stringify([entry("ui", 7), entry("api", 8)]))
+  await scene.run()
+  same("drive: one run pushes each repository with the token of its owner", pushed.sort(), [["/r/w/api", "personal-token"], ["/r/w/ui", "habits-token"]])
+}
 
 /** The push step: a worker leaves commits unpushed, and the driver pushes them once and opens the missing pull request. */
 const pushCases = async () => {
@@ -1641,19 +1691,31 @@ const reviewOnceCases = async () => {
   same("drive: a fix launch with no Pullfrog review yet gets the plain request", commentsOf(fixRound.calls, 30).map((text) => text.split("\n")[1]), [PLAIN])
   const OLD_HEAD = "e".repeat(40)
   const blockingBefore = review(CHANGES_REQUESTED, OLD_HEAD, -60 * MINUTE, { blocking: [{ path: "a", line: 1, body: "BLOCKING: x" }] })
-  const fixPush = (extra = {}) => scenario({ tickets: [ticket(7, { comments: [fixLaunch] })], pulls: { ui: [pull(30, { commits: [{ sha: OLD_HEAD, parents: 1 }, { sha: HEAD, parents: 1 }], reviews: [blockingBefore], comments: [comment("ticket", "T")], ...extra })] } })
-  const afterFix = fixPush()
-  await afterFix.run()
-  same("drive: the first request at a new head after a fix launch is the incremental request, never the whole-diff request", commentsOf(afterFix.calls, 30).map((text) => text.split("\n")[1]), [INCREMENTAL])
-  const unanswered = fixPush({ comments: [comment("ticket", "T"), comment("request", INCREMENTAL, -31 * MINUTE)] })
-  await unanswered.run()
-  same("drive: an incremental request that no run answered gets one incremental re-request", commentsOf(unanswered.calls, 30).map((text) => text.split("\n")[1]), [INCREMENTAL])
-  const incrementalAnswered = fixPush({ comments: [comment("ticket", "T"), comment("request", INCREMENTAL, -10 * MINUTE)], reviews: [blockingBefore, review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "a", line: 2, body: "BLOCKING: y" }] })] })
-  await incrementalAnswered.run()
-  same("drive: an incremental pass that requests changes gets a fix order and no request", [commentsOf(incrementalAnswered.calls, 30).length, incrementalAnswered.launched.length], [0, 1])
-  const incrementalApproved = fixPush({ comments: [comment("ticket", "T"), comment("request", INCREMENTAL, -10 * MINUTE)], reviews: [blockingBefore, review("APPROVED", HEAD, -5 * MINUTE)] })
-  await incrementalApproved.run()
-  same("drive: an incremental pass that approves after a fix launch gets exactly one whole-diff request and no merge", [commentsOf(incrementalApproved.calls, 30).map((text) => text.split("\n")[1]), only(incrementalApproved.calls, "merge").length], [[`${PLAIN} whole diff`], 0])
+  const launchOf = (record) => comment("launch", JSON.stringify({ part: null, branch: "chore/ticket-7-30", at: iso(-59 * MINUTE), ...record }))
+  const answering = launchOf({ kind: "fix", reviewAt: blockingBefore.submittedAt })
+  const gatePass = { verdict: "pass", summary: "The fix commits are correct." }
+  const fixPush = ({ launch = answering, gate = gatePass, ...extra } = {}) => scenario({ tickets: [ticket(7, { comments: [launch] })], gateReview: gate, pulls: { ui: [pull(30, { commits: [{ sha: OLD_HEAD, parents: 1 }, { sha: HEAD, parents: 1 }], reviews: [blockingBefore], comments: [comment("ticket", "T")], ...extra })] } })
+  const outcome = async (scene) => {
+    await scene.run()
+    return [commentsOf(scene.calls, 30).map((text) => text.split("\n")[1]).filter((text) => text.startsWith("@pullfrog")), only(scene.calls, "reviewGatePull").length, only(scene.calls, "merge").length, scene.launched.length]
+  }
+  same("drive: a fixed head asks for the incremental pass, passes the gate review and merges without waiting for it", await outcome(fixPush()), [[INCREMENTAL], 1, 1, 0])
+  same("drive: an incremental request that no run answered after the fix gets no re-request and holds no merge", await outcome(fixPush({ comments: [comment("ticket", "T"), comment("request", INCREMENTAL, -31 * MINUTE)] })), [[], 1, 1, 0])
+  same("drive: a gate review that asks for rework on the fixed head orders a fix and does not merge", (await outcome(fixPush({ gate: { verdict: "rework", summary: "x is not fixed.", findings: ["a:1: x"] } }))).slice(1), [1, 0, 1])
+  same("drive: a ci-fix push that never read the blocking review does not merge", (await outcome(fixPush({ launch: launchOf({ kind: "ci-fix" }) })))[2], 0)
+  same("drive: a fix launch that carried no Pullfrog review does not merge", (await outcome(fixPush({ launch: launchOf({ kind: "fix" }) })))[2], 0)
+  const asked = [comment("ticket", "T"), comment("request", INCREMENTAL, -10 * MINUTE)]
+  const second = (state, extra) => ({ comments: asked, reviews: [blockingBefore, review(state, HEAD, -6 * MINUTE, extra)] })
+  same("drive: a clean second review after the fix merges with no whole-diff request", await outcome(fixPush(second("APPROVED"))), [[], 1, 1, 0])
+  same("drive: a second review that only repeats the first finding at a moved line merges", await outcome(fixPush(second(CHANGES_REQUESTED, { blocking: [{ path: "a", line: 9, body: "BLOCKING:  x" }] }))), [[], 1, 1, 0])
+  same("drive: a second review that names a new BLOCKING finding gets a fix order and does not merge", await outcome(fixPush(second(CHANGES_REQUESTED, { blocking: [{ path: "a", line: 2, body: "BLOCKING: y" }] }))), [[], 0, 0, 1])
+  const driverPaths = { files: ["tools/drive.mjs"], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] }
+  let askedBeforeGate = null
+  const driverFix = fixPush({ ...driverPaths, gate: () => { askedBeforeGate = commentsOf(driverFix.calls, 30).some((text) => text.includes(INCREMENTAL)); return gatePass } })
+  same("drive: a fixed head with a driver path asks for the incremental pass before its gate review runs", [await outcome(driverFix), askedBeforeGate], [[[INCREMENTAL], 1, 1, 0], true])
+  const ordered = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [review(CHANGES_REQUESTED, HEAD, -60 * MINUTE, { blocking: blockingBefore.blocking })], comments: [comment("ticket", "T")] })] } })
+  await ordered.run()
+  same("drive: the launch record of a fix order names the review that it carries", commentsOf(ordered.calls, 7).filter((text) => text.startsWith(marked("launch", ""))).map((text) => JSON.parse(text.split("\n")[1]).reviewAt), [iso(-60 * MINUTE)])
   const fixAnswered = scenario({ tickets: [ticket(7, { comments: [fixLaunch] })], pulls: { ui: [pull(30, { reviews: [review("APPROVED", HEAD, -5 * MINUTE, { body: "> Whole diff: clean" })], comments: [comment("ticket", "T"), comment("request", `${PLAIN} whole diff`, -10 * MINUTE)] })] } })
   await fixAnswered.run()
   same("drive: the whole-diff review of a fix round answers it with no second request and merges", [commentsOf(fixAnswered.calls, 30).length, only(fixAnswered.calls, "merge").length], [0, 1])
@@ -1826,9 +1888,18 @@ const updateCases = async () => {
   const rounds = forwardScene(forwardMark("1".repeat(40), -80 * MINUTE), forwardMark("0".repeat(40), -70 * MINUTE))
   await rounds.run()
   same("drive: 2 merge-forward rounds on 2 heads count on the branch and go to the re-plan run at a third head", [rounds.launched.length, kindOf(rounds)], [1, "replan"])
-  const answered = forwardScene(forwardMark(HEAD, -80 * MINUTE), forwardMark(HEAD, -70 * MINUTE), comment("owner-answer", "Decided: keep the left side.", -30 * MINUTE))
+  const answered = forwardScene(forwardMark(HEAD, -80 * MINUTE), forwardMark(HEAD, -70 * MINUTE), comment(null, "<!-- orbit-owner -->\nKeep the left side.", -30 * MINUTE))
   await answered.run()
-  same("drive: the merge-forward rounds before an owner-answer do not count, so the conflict gets its first round again", [answered.launched.length, kindOf(answered)], [1, "merge-forward"])
+  same("drive: the merge-forward rounds before an orbit-owner note do not count, so the conflict gets its first round again", [answered.launched.length, kindOf(answered)], [1, "merge-forward"])
+  for (const [label, note, kind] of [
+    ["a decision note grants one launch: the conflict gets a merge-forward round", "<!-- orbit-decision -->\nKeep the left side.", "merge-forward"],
+    ["a plain comment grants no launch: the conflict goes to the re-plan run", "Keep the left side.", "replan"],
+    ["an unmarked tool note grants no launch: the conflict goes to the re-plan run", "<!-- orbit-run-note: kind=report -->\nKeep the left side.", "replan"],
+  ]) {
+    const scene = forwardScene(forwardMark(HEAD, -80 * MINUTE), forwardMark(HEAD, -70 * MINUTE), comment(null, note, -30 * MINUTE))
+    await scene.run()
+    same(`drive: after 2 merge-forward rounds, ${label}`, [scene.launched.length, kindOf(scene)], [1, kind])
+  }
   const otherBranch = forwardScene(forwardMark(HEAD, -80 * MINUTE), launchComment("merge-forward", "chore/ticket-7-29", -70 * MINUTE, null, { baseMerge: HEAD }))
   await otherBranch.run()
   same("drive: a merge-forward round of another branch does not count for this branch", [otherBranch.launched.length, kindOf(otherBranch)], [1, "merge-forward"])
@@ -3640,6 +3711,23 @@ const planShapeCases = async () => {
   timed.mem.lastIntakeAt = NOW - 2 * 60 * MINUTE
   await timed.run()
   same("drive: the tick seconds count from the start of the tick to its last step", timed.messages.filter((line) => line.includes(" pace ")).map((line) => /; tick (\d+)s\)$/.exec(line)?.[1]), ["147"])
+
+  // The sweep lists the worktrees of the 3 repositories, so a list that takes n seconds makes a sweep of 3n seconds.
+  const paceTail = async ({ read = 0, list = 0 }) => {
+    const scene = scenario()
+    let fake = 0
+    scene.env.clock = () => fake
+    const { readTickets } = scene.env.github
+    scene.env.github.readTickets = async (...args) => { fake += read * 1000; return readTickets(...args) }
+    const { git } = scene.env
+    scene.env.git = async (cwd, args) => { if (args[0] === "worktree" && args[1] === "list") fake += list * 1000; return git(cwd, args) }
+    await scene.run()
+    return scene.messages.filter((line) => line.includes(" pace ")).map((line) => line.slice(line.indexOf("; sweep ")))
+  }
+  same("drive: the pace line prints the seconds of the sweep", await paceTail({ read: 10, list: 4 }), ["; sweep 12s; tick 22s)"])
+  same("drive: a 121 second tick names its slowest phase", await paceTail({ read: 91, list: 10 }), ["; sweep 30s; slowest read 91s; tick 121s)"])
+  same("drive: a tick whose sweep is its longest phase names the sweep", await paceTail({ read: 31, list: 30 }), ["; sweep 90s; slowest sweep 90s; tick 121s)"])
+  same("drive: a 119 second tick names no phase", await paceTail({ read: 89, list: 10 }), ["; sweep 30s; tick 119s)"])
 }
 
 const paceStampCases = async () => {
@@ -4042,8 +4130,19 @@ const formerNameCases = async () => {
   const stranger = scenario({ tickets: [ticket(7, { comments: [...spent, comment("owner-answer", "Decided: fix the driver.", -2 * 60 * MINUTE, { author: "acme" })] })], ...MOVED })
   await stranger.run()
   same("drive: an owner-answer from the owner of the ticket repository is no owner decision when projectOwner is another login", stranger.launched[0]?.invocation.model, "claude-opus-5-5")
+  for (const [label, note, model] of [
+    ["an orbit-owner note of projectOwner gives a spent build order its full count again", comment(null, "<!-- orbit-owner -->\nFix the driver.", -2 * 60 * MINUTE), "claude-sonnet-5-5"],
+    ["an orbit-owner note of another login gives a spent build order no new count", comment(null, "<!-- orbit-owner -->\nFix the driver.", -2 * 60 * MINUTE, { author: "acme" }), "claude-opus-5-5"],
+  ]) {
+    const scene = scenario({ tickets: [ticket(7, { comments: [...spent, note] })], ...MOVED })
+    await scene.run()
+    same(`drive: ${label}`, scene.launched[0]?.invocation.model, model)
+  }
+  const noted = scenario({ tickets: [ticket(7, { comments: [launchRecord, comment(null, "<!-- orbit-decision -->\nUse CSV.", -30 * MINUTE)] })], routes: [["--state merged", JSON.stringify([merged(7, "Remaining: owner: pick the export format", "chore/ticket-7")])]], ...MOVED })
+  await noted.run()
+  same("drive: an orbit-decision note after the last merge ends the stop on its Remaining line", [noted.launched.length, needsOwnerComments(noted.calls, 7).length], [1, 0])
   const judgedTickets = [ticket(7, { comments: [launchRecord] })]
-  const judged = scenario({ tickets: judgedTickets, routes: [["--state merged", JSON.stringify([merged(7, "Remaining: owner: pick the export format", "chore/ticket-7")])]], judgeReport: { disposition: "decided", answer: "Use CSV.", source: "FEATURES.md:1", nextStep: "Build the export." }, ...MOVED })
+  const judged =scenario({ tickets: judgedTickets, routes: [["--state merged", JSON.stringify([merged(7, "Remaining: owner: pick the export format", "chore/ticket-7")])]], judgeReport: { disposition: "decided", answer: "Use CSV.", source: "FEATURES.md:1", nextStep: "Build the export." }, ...MOVED })
   keepWrites(judged, judgedTickets)
   await judged.run()
   same("drive: a judge decision counts as the answer of projectOwner in the same tick, so the ticket launches at once", [judged.launched.length, judgedTickets[0].labels.includes(OWNER_LABEL)], [1, false])
@@ -7025,6 +7124,7 @@ export const driverUnit = async () => {
   await usageLimitCases()
   await workerCases()
   await pushCases()
+  await ownerTokenCases()
   await branchSizeCases()
   await resumeCases()
   await capCases()
