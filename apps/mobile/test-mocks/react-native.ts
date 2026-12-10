@@ -134,6 +134,9 @@ export function __resetTestHostConfig() {
   keyboardMetrics = undefined
 }
 
+// WHY: React Native attaches its own ref to each TextInput, so a field that no caller holds can be the focused input https://github.com/facebook/react-native/blob/v0.88.1/packages/react-native/Libraries/Components/TextInput/TextInput.js
+const keepHandle = () => {}
+
 function createHostComponent(name: string) {
   const HostComponent = React.forwardRef<unknown, HostProps>(function HostComponent(
     { children, ...props }: HostProps,
@@ -156,7 +159,7 @@ function createHostComponent(name: string) {
       textInputHandles.delete(nativeTag)
       if (focusedNativeTag === nativeTag) focusedNativeTag = null
     }, [nativeTag])
-    React.useImperativeHandle(hostRefsNull ? null : ref, () => {
+    React.useImperativeHandle(hostRefsNull ? null : ref ?? (name === 'TextInput' ? keepHandle : null), () => {
       const handle = {
         __nativeTag: nativeTag,
         measure: (callback?: (...args: number[]) => void) => callback?.(0, 0, 32, 32, 0, 0),
@@ -173,6 +176,8 @@ function createHostComponent(name: string) {
           }
         },
         focus: () => __focusHost(nativeTag),
+        contains: (other: { __nativeTag: number }) => other.__nativeTag === nativeTag
+          || (nativeHosts.get(other.__nativeTag)?.ancestors.includes(nativeTag) ?? false),
         setSelection: (start: number, end: number) => {
           const host = nativeHosts.get(nativeTag)
           if (host) host.selection = { start, end }
