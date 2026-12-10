@@ -1,6 +1,8 @@
 import { defineConfig } from 'vitest/config'
+import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
+import { pathToFileURL } from 'node:url'
 import { createStallDiagnostics } from './vitest/stall-diagnostics'
 import { findProjectTests } from './vitest/project-tests.mjs'
 import { TimedSequencer } from './vitest/timed-sequencer.mjs'
@@ -8,6 +10,11 @@ import { TimedSequencer } from './vitest/timed-sequencer.mjs'
 const { chromiumTests, crossAppTests } = findProjectTests(__dirname)
 
 const stallDiagnostics = createStallDiagnostics()
+
+// WHY: `.dockerignore` excludes `**/__tests__`, so `next build` type-checks this file without `__tests__/`. https://github.com/thomasluizon/orbit-tickets/issues/2465
+const delayPaletteDialogUrl = pathToFileURL(path.resolve(__dirname, '__tests__/support/delay-palette-dialog.mjs')).href
+const delayPaletteDialog = () => (import(delayPaletteDialogUrl) as Promise<{ delayPaletteDialog: () => Plugin }>)
+  .then((module) => module.delayPaletteDialog())
 
 export default defineConfig({
   plugins: [react()],
@@ -25,6 +32,8 @@ export default defineConfig({
     projects: [
       {
         extends: true,
+        // WHY: the delay puts the palette dialog import past the 1000 ms findBy budget, so a palette test without waitForLazyContent fails. https://github.com/thomasluizon/orbit-tickets/issues/2465
+        plugins: [delayPaletteDialog()],
         test: {
           name: 'jsdom',
           include: ['__tests__/**/*.test.{ts,tsx}'],
@@ -42,6 +51,7 @@ export default defineConfig({
       },
       {
         extends: true,
+        plugins: [delayPaletteDialog()],
         test: {
           name: 'chromium',
           setupFiles: ['./__tests__/setup.ts', './__tests__/support/reduced-motion-setup.ts'],
