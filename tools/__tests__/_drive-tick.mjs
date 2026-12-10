@@ -182,10 +182,10 @@ const heads = (before, after) => { const queue = [before, after]; return ["rev-p
 /** The `claude -p` envelope of a call that never reached the model: exit 1, 0 tokens, 0 cost. */
 const NO_TOKENS = { status: 1, stderr: "", stdout: JSON.stringify({ type: "result", is_error: true, result: "You've hit your limit", total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } }) }
 /** Gives a scene the rows `main` and `old-max`, each with a login, and a `runClaude` that answers by the home of the row: a row in `failing` returns `failure`, the other returns the `verdict`. The calls of `runClaude` go to `scene.rowCalls`. */
-const claudeRows = (scene, { failing = ["main"], failure = NO_TOKENS, verdict }) => {
+const claudeRows = (scene, { failing = ["main"], failure = NO_TOKENS, verdict, oldMaxPace = "off" }) => {
   const { env } = scene
   const row = (name, home, extra) => ({ name, account: `${name}@x`, runner: "claude", home, workers: 2, pace: 0.9, model: null, from: null, until: null, reviewer: false, ...extra })
-  env.accountTable = () => ({ status: "ok", rows: [row("main", "/home/x/.claude", { reviewer: true }), row("old-max", "/home/x/.claude-old-max", { pace: "off", account: WORKER_AUTH.email })], errors: [] })
+  env.accountTable = () => ({ status: "ok", rows: [row("main", "/home/x/.claude", { reviewer: true }), row("old-max", "/home/x/.claude-old-max", { pace: oldMaxPace, account: WORKER_AUTH.email })], errors: [] })
   const mainAuth = env.authStatus
   env.authStatus = async (name, runner, record) => (name === "old-max" ? structuredClone(WORKER_AUTH) : mainAuth(name, runner, record))
   scene.rowCalls = []
@@ -4286,11 +4286,13 @@ const formerNameCases = async () => {
   await judged.run()
   same("drive: a judge decision counts as the answer of projectOwner in the same tick, so the ticket launches at once", [judged.launched.length, judgedTickets[0].labels.includes(OWNER_LABEL)], [1, false])
   // The judge runs on the first claude row with room: a call that exits 1 with 0 tokens on `main` goes to `old-max` in the same tick.
-  const rowJudge = async ({ failing = ["main"], failure = NO_TOKENS } = {}) => {
+  const rowJudge = async ({ failing = ["main"], failure = NO_TOKENS, oldMaxPace = "off", oldMaxReading = null, ...extra } = {}) => {
     const rowTickets = [ticket(7, { comments: [launchRecord] })]
-    const scene = scenario({ tickets: rowTickets, routes: [["--state merged", JSON.stringify([merged(7, "Remaining: owner: pick the export format", "chore/ticket-7")])]], ...MOVED })
+    const scene = scenario({ tickets: rowTickets, routes: [["--state merged", JSON.stringify([merged(7, "Remaining: owner: pick the export format", "chore/ticket-7")])]], ...MOVED, ...extra })
     keepWrites(scene, rowTickets)
-    claudeRows(scene, { failing, failure, verdict: { disposition: "decided", answer: "Use CSV.", source: "FEATURES.md:1", nextStep: "Build the export." } })
+    // `old-max` is an extra row, so its reading lives in `mem.extra`, with the shape of the worker row.
+    if (oldMaxReading !== null) scene.mem.extra["old-max"] = { ...structuredClone(scene.mem.worker), reading: { account: WORKER_ACCOUNT.key, ...oldMaxReading } }
+    claudeRows(scene, { failing, failure, oldMaxPace, verdict: { disposition: "decided", answer: "Use CSV.", source: "FEATURES.md:1", nextStep: "Build the export." } })
     scene.env.judgeReport = (input) => askClaude(scene.env, { kind: "judge", item: `ticket#${input.ticket.number}`, args: [], options: {} })
     await scene.run()
     return { scene, rowTickets }
@@ -4299,6 +4301,9 @@ const formerNameCases = async () => {
   same("drive: judge: with the main row at its limit and old-max free, the judge returns a verdict on old-max in the same tick", [onOldMax.scene.rowCalls, logged(onOldMax.scene, "judge-hold").length, logged(onOldMax.scene, "judge-error").length, onOldMax.scene.launched.length, onOldMax.rowTickets[0].labels.includes(OWNER_LABEL), logged(onOldMax.scene, "judge on old-max").length], [["main", "old-max"], 0, 0, 1, false, 1])
   const bothStopped = await rowJudge({ failing: ["main", "old-max"] })
   same("drive: judge: with every claude row at its limit the judge holds with one error line that names the next reset", [bothStopped.scene.rowCalls, logged(bothStopped.scene, "judge-error").length, /the next reset is \d{4}-\d\d-\d\dT/.test(logged(bothStopped.scene, "judge-error")[0] ?? ""), logged(bothStopped.scene, "judge-hold").length], [["main", "old-max"], 1, true, 1])
+  // A row other than `main` at its weekly pace stop with no allowance has no room: with `main` at its limit the call goes to no row and holds with the next reset.
+  const pacedOut = await rowJudge({ oldMaxPace: 0.9, oldMaxReading: { utilization: 0.95, resetsAt: RESETS_AT, at: NOW - MINUTE } })
+  same("drive: judge: with the main row at its limit and old-max at its weekly pace stop with no allowance, no call goes to old-max and the judge holds with the next reset", [pacedOut.scene.rowCalls, logged(pacedOut.scene, "judge-error").length, /the next reset is \d{4}-\d\d-\d\dT/.test(logged(pacedOut.scene, "judge-error")[0] ?? ""), logged(pacedOut.scene, "judge-hold").length, logged(pacedOut.scene, "judge on old-max").length], [["main"], 1, true, 1, 0])
   const otherFailure = await rowJudge({ failure: { status: 1, stderr: "", stdout: JSON.stringify({ type: "result", is_error: true, result: "boom", usage: { input_tokens: 40, output_tokens: 3 } }) } })
   same("drive: judge: a call that exits 1 with tokens on a free row marks no row stopped and tries no other row", [otherFailure.scene.rowCalls, otherFailure.scene.mem.callStopped.size, logged(otherFailure.scene, "claude-row-stop").length, logged(otherFailure.scene, "judge-error").length], [["main"], 0, 0, 1])
   const asked = "chore/ticket-7: NEEDS_DECISION: Raise the price?"

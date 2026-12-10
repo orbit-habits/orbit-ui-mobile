@@ -5516,11 +5516,16 @@ export const askClaude = async (env, { kind, item, args, options }) => {
   const logins = knownAccounts(mem)
   const known = logins.length > 0 ? logins : [MAIN]
   const eligible = rows.filter((row) => row.runner === "claude" && known.includes(row.name))
-  const until = (name) => Math.max(stateOf(mem, name).stoppedUntil ?? 0, mem.callStopped.has(name) ? limitEnd(env, mem, name) : 0)
+  // A row other than `main` at its weekly pace stop (or a hook hold) has no room: only `/over-limit` lets it go on, and then its `stopped` is false. `main` keeps its old order.
+  const pacedOut = (name) => name !== MAIN && mem.paces[name]?.stopped === true
+  const until = (name) => Math.max(stateOf(mem, name).stoppedUntil ?? 0, mem.callStopped.has(name) ? limitEnd(env, mem, name) : 0, pacedOut(name) ? Math.max(stateOf(mem, name).heldUntil ?? 0, mem.paces[name].weekly ? (mem.paces[name].resetsAt ?? 0) * 1000 : 0) : 0)
   for (;;) {
-    const skip = eligible.map((row) => row.name).filter((name) => until(name) > env.now())
+    const skip = eligible.map((row) => row.name).filter((name) => until(name) > env.now() || pacedOut(name))
     const [name] = callRows({ rows, paces: mem.paces, known, main: MAIN, skip })
-    if (name === undefined) throw new Error(skip.length === 0 ? `no claude row has a login for the ${kind}` : `every claude row is stopped for the ${kind}; the next reset is ${new Date(Math.min(...skip.map(until))).toISOString()}`)
+    if (name === undefined) {
+      const resets = skip.map(until).filter((time) => time > 0)
+      throw new Error(skip.length === 0 ? `no claude row has a login for the ${kind}` : `every claude row is stopped for the ${kind}; the next reset is ${resets.length === 0 ? "unknown" : new Date(Math.min(...resets)).toISOString()}`)
+    }
     const directory = claudeHomeOf(env.home, name, rowOf(mem, name))
     log(env, item, "claude-row", `${kind} on ${name}`)
     const result = await env.runClaude(args, { ...options, env: directory === null ? workerEnvironment(process.env) : { ...workerEnvironment(process.env), CLAUDE_CONFIG_DIR: directory } })
