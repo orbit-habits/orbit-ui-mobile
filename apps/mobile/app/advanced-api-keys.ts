@@ -11,7 +11,12 @@ import {
   consumeApiKeyCreationGrant,
   hasApiKeyCreationGrant,
 } from '@/lib/step-up-storage'
-import { activeApiKeys, extractBackendErrorCode, extractBackendStatus } from '@orbit/shared/utils'
+import {
+  activeApiKeys,
+  extractBackendErrorCode,
+  extractBackendStatus,
+  prependCreatedApiKey,
+} from '@orbit/shared/utils'
 
 import { useConfig } from '@/hooks/use-config'
 
@@ -29,20 +34,27 @@ export function useApiKeyManagement({
   queryClient,
   t,
 }: Readonly<UseApiKeyManagementParams>) {
+  const [createKeyError, setCreateKeyError] = useState<string | null>(null)
+  const [createGrantAvailable, setCreateGrantAvailable] = useState(hasApiKeyCreationGrant)
+  const [revokingKeyId, setRevokingKeyId] = useState<string | null>(null)
+  const hasCachedKeys = queryClient.getQueryData<ApiKey[]>(apiKeyKeys.lists()) !== undefined
+
   const apiKeysQuery = useQuery({
     queryKey: apiKeyKeys.lists(),
-    queryFn: () => apiClient<ApiKey[]>(API.apiKeys.list),
-    enabled: hasProAccess,
+    queryFn: async () => {
+      const cached = queryClient.getQueryData<ApiKey[]>(apiKeyKeys.lists())
+      if (cached !== undefined && !hasApiKeyCreationGrant()) {
+        return cached
+      }
+      return apiClient<ApiKey[]>(API.apiKeys.list)
+    },
+    enabled: hasProAccess && (createGrantAvailable || !hasCachedKeys),
     staleTime: 5 * 60 * 1000,
   })
 
   const apiKeys = activeApiKeys(apiKeysQuery.data ?? [])
   const { config } = useConfig()
   const canCreateKey = apiKeys.length < config.limits.maxActiveApiKeys
-  const [createKeyError, setCreateKeyError] = useState<string | null>(null)
-  const [createGrantAvailable, setCreateGrantAvailable] = useState(hasApiKeyCreationGrant)
-  const [revokingKeyId, setRevokingKeyId] = useState<string | null>(null)
-
   const revokeKeyMutation = useMutation({
     mutationFn: (id: string) =>
       performQueuedApiMutation({
@@ -96,9 +108,14 @@ export function useApiKeyManagement({
         body: JSON.stringify(request),
       })
       if (getAccountGeneration() !== accountGeneration) return null
+      await queryClient.cancelQueries({ queryKey: apiKeyKeys.all })
+      if (getAccountGeneration() !== accountGeneration) return null
       consumeApiKeyCreationGrant()
       setCreateGrantAvailable(false)
-      await queryClient.invalidateQueries({ queryKey: apiKeyKeys.all })
+      const listed = queryClient.setQueryData<ApiKey[]>(apiKeyKeys.lists(), (previous) =>
+        prependCreatedApiKey(previous, result),
+      )
+      if (listed === undefined) void queryClient.invalidateQueries({ queryKey: apiKeyKeys.lists() })
       await queryClient.invalidateQueries({ queryKey: profileKeys.all })
       return result
     } catch (caught: unknown) {

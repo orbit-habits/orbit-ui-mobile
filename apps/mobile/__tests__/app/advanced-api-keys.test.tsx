@@ -8,7 +8,8 @@ import type {
 } from '@orbit/shared/types'
 
 import { useApiKeyManagement } from '@/app/advanced-api-keys'
-import { createMockApiKey } from '@orbit/shared/__tests__/factories'
+import { advanceAccountGeneration } from '@/lib/session-epoch'
+import { createMockApiKey, createMockApiKeyCreateResponse } from '@orbit/shared/__tests__/factories'
 
 const TestRenderer = require('react-test-renderer')
 
@@ -205,8 +206,9 @@ describe('useApiKeyManagement', () => {
     expect(mocks.apiClient).not.toHaveBeenCalled()
   })
 
-  it('creates a key online, invalidates the cache, and returns the response', async () => {
-    const created = { id: 'k-1', key: 'sk-live' }
+  it('creates a key online, prepends the key to the cache, and returns the response', async () => {
+    mocks.store.set(JSON.stringify(apiKeyKeys.lists()), [apiKey('existing')])
+    const created = createMockApiKeyCreateResponse({ id: 'k-1', name: 'CI key', key: 'sk-live', keyPrefix: 'orb_ci', scopes: ['goals.read'] })
     mocks.apiClient.mockResolvedValue(created)
     const hook = renderApiKeys({ isOnline: true })
 
@@ -222,12 +224,27 @@ describe('useApiKeyManagement', () => {
       body: JSON.stringify(request),
     })
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: apiKeyKeys.all,
-    })
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: profileKeys.all,
     })
+    expect(currentKeys().map((entry) => entry.id)).toEqual(['k-1', 'existing'])
+    expect('key' in currentKeys()[0]!).toBe(false)
     expect(hook.current.createKeyError).toBeNull()
+  })
+
+  it('keeps the new key out of the list when the account changes during cancelQueries', async () => {
+    mocks.store.set(JSON.stringify(apiKeyKeys.lists()), [apiKey('existing')])
+    mocks.apiClient.mockResolvedValue(createMockApiKeyCreateResponse({ id: 'k-1', key: 'sk-live' }))
+    mocks.queryClient.cancelQueries.mockImplementationOnce(() => { advanceAccountGeneration(); return Promise.resolve() })
+    const hook = renderApiKeys({ isOnline: true })
+
+    let result: unknown = 'unset'
+    await TestRenderer.act(async () => {
+      result = await hook.current.handleCreateKey({ name: 'CI key' }, () => Promise.resolve())
+    })
+
+    expect(result).toBeNull()
+    expect(currentKeys().map((entry) => entry.id)).toEqual(['existing'])
+    expect(mocks.queryClient.invalidateQueries).not.toHaveBeenCalled()
   })
 
   it('surfaces a create error when the API call throws', async () => {

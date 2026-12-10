@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { QueryClient } from '@tanstack/react-query'
-import { profileKeys } from '@orbit/shared/query'
+import { apiKeyKeys, profileKeys } from '@orbit/shared/query'
 import { createMockApiKey, createMockApiKeyCreateResponse } from '@orbit/shared/__tests__/factories'
 import { useApiKeyManagement } from '@/hooks/use-api-key-management'
 import { clearStepUpState, hasApiKeyCreationGrant, markStepUpVerified } from '@/lib/step-up-storage'
@@ -93,16 +93,33 @@ it('does not return an old key or consume the next account grant', async () => {
   expect(hasApiKeyCreationGrant()).toBe(true)
 })
 
-it('refreshes the profile count after creating a key', async () => {
+it('refreshes the profile count and updates the cached key list', async () => {
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
-  mocks.createApiKey.mockResolvedValue({ success: true, response: createMockApiKeyCreateResponse({ id: 'new-key', key: 'orbit_sk_new' }) })
-  const { result } = renderManagement()
-
-  await act(async () => {
-    await result.current.handleCreateKey({ name: 'A key' }, async () => {})
+  queryClient.setQueryData(apiKeyKeys.lists(), [createMockApiKey({ id: 'existing-key', name: 'Existing' })])
+  mocks.createApiKey.mockResolvedValue({
+    success: true,
+    response: createMockApiKeyCreateResponse({ id: 'new-key', name: 'Scoped key', key: 'orbit_sk_new', keyPrefix: 'orb_scoped', scopes: ['habits:read'] }),
   })
-
+  const { result } = renderManagement()
+  await act(async () => { await result.current.handleCreateKey({ name: 'Scoped key', scopes: ['habits:read'] }, async () => {}) })
   expect(invalidate).toHaveBeenCalledWith({ queryKey: profileKeys.all })
+  const cached = queryClient.getQueryData<{ id: string; key?: string }[]>(apiKeyKeys.lists())
+  expect(cached?.map((entry) => entry.id)).toEqual(['new-key', 'existing-key'])
+  expect(cached?.[0]).not.toHaveProperty('key')
+})
+
+it('keeps the new key out of the list when the account changes during cancelQueries', async () => {
+  queryClient.setQueryData(apiKeyKeys.lists(), [createMockApiKey({ id: 'existing-key', name: 'Existing' })])
+  mocks.createApiKey.mockResolvedValue({ success: true, response: createMockApiKeyCreateResponse({ id: 'new-key', key: 'orbit_sk_new' }) })
+  vi.spyOn(queryClient, 'cancelQueries').mockImplementationOnce(async () => { await replaceAccountWith('user-2'); markStepUpVerified('keys') })
+  markStepUpVerified('keys')
+  const { result } = renderManagement()
+  let returned: unknown = 'unset'
+  await act(async () => { returned = await result.current.handleCreateKey({ name: 'A key' }, async () => {}) })
+  expect(returned).toBeNull()
+  expect(result.current.createKeyError).toBeNull()
+  expect(hasApiKeyCreationGrant()).toBe(true)
+  expect(queryClient.getQueryData<{ id: string }[]>(apiKeyKeys.lists())?.map((entry) => entry.id)).toEqual(['existing-key'])
 })
 
 it('uses the config cap to disable creation at three keys', () => {
