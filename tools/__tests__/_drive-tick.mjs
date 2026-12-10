@@ -77,11 +77,11 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
   const env = {
     config, dryRun, now: () => NOW, stateDir, lines: [], home: "/home/x", rows: twoRows(),
     reviewerSecret: reviewerSecretStore({ dir: stateDir, slugs: secretSlugs, runGh: async (args, input) => { calls.push(["reviewerSecret", args, input]); return { status: 0, stdout: "", stderr: "" } } }),
-    // Each read of the clock moves it by 12.3 seconds, so a tick that reads it twice took 12 seconds.
-    clock: () => (elapsed += 12300),
+    // The first read of the tickets moves the clock by 12.3 seconds, so a plain tick took 12 seconds.
+    clock: () => elapsed,
     log: (line) => messages.push(line), slugOf: (key) => (key === "tickets" ? ticketRepository : `thomasluizon/${key}`),
     github: {
-      readTickets: async () => structuredClone(tickets),
+      readTickets: async () => { if (elapsed === 0) elapsed = 12300; return structuredClone(tickets) },
       readRepositoryState: async (key) => structuredClone(states[key]),
       readFailedSteps: async (key, runId, jobId) => (typeof failedSteps === "function" ? failedSteps(jobId) : failedSteps),
       pullfrogRuns: async (key) => { calls.push(["pullfrogRuns", key]); return runs },
@@ -644,7 +644,7 @@ const slotCases = async () => {
 
   const logged = await launches(0.35, 1)
   same("drive: a worker that exits during a tick makes the loop start the next tick at once", logged.mem.woken, true)
-  same("drive: a tick logs one pace line with the utilization, the line, the slots, the running workers, the free slots and the stop state", logged.messages.filter((line) => line.includes(" pace ")), [`${iso(0)} pace below (main ${ACCOUNT.key}: utilization 0.350, line 0.450, slots 2, running 0, free 2, stop no; worker none; tick 12s)`])
+  same("drive: a tick logs one pace line with the utilization, the line, the slots, the running workers, the free slots and the stop state", logged.messages.filter((line) => line.includes(" pace ")), [`${iso(0)} pace below (main ${ACCOUNT.key}: utilization 0.350, line 0.450, slots 2, running 0, free 2, stop no; worker none; sweep 0s; tick 12s)`])
 
   const fills = runningScene({ tickets: [ticket(7), ticket(8), ticket(9)], reading: { utilization: 0.25, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   await tick(fills.env, fills.mem)
@@ -720,7 +720,7 @@ const stopCases = async () => {
 
   const dry = stopScene({ dryRun: true })
   await dry.run()
-  same("drive: the dry run prints the free slots and the stop state and writes nothing", [dry.messages.filter((line) => line.includes(" pace ")).map((line) => line.slice(line.indexOf("(") + 1)), dry.calls.filter((entry) => ["createTicket", "notify", "comment", "merge"].includes(entry[0])).length], [[`main ${ACCOUNT.key}: utilization 0.900, line 0.450, slots 1, running 0, free 0, stop yes; worker none; tick 12s)`], 0])
+  same("drive: the dry run prints the free slots and the stop state and writes nothing", [dry.messages.filter((line) => line.includes(" pace ")).map((line) => line.slice(line.indexOf("(") + 1)), dry.calls.filter((entry) => ["createTicket", "notify", "comment", "merge"].includes(entry[0])).length], [[`main ${ACCOUNT.key}: utilization 0.900, line 0.450, slots 1, running 0, free 0, stop yes; worker none; sweep 0s; tick 12s)`], 0])
 
   const midRun = runningScene({ tickets: [ticket(7), ticket(8)], reading: { utilization: 0.5, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   midRun.logText = () => eventLine(0.5)
@@ -3711,6 +3711,23 @@ const planShapeCases = async () => {
   timed.mem.lastIntakeAt = NOW - 2 * 60 * MINUTE
   await timed.run()
   same("drive: the tick seconds count from the start of the tick to its last step", timed.messages.filter((line) => line.includes(" pace ")).map((line) => /; tick (\d+)s\)$/.exec(line)?.[1]), ["147"])
+
+  // The sweep lists the worktrees of the 3 repositories, so a list that takes n seconds makes a sweep of 3n seconds.
+  const paceTail = async ({ read = 0, list = 0 }) => {
+    const scene = scenario()
+    let fake = 0
+    scene.env.clock = () => fake
+    const { readTickets } = scene.env.github
+    scene.env.github.readTickets = async (...args) => { fake += read * 1000; return readTickets(...args) }
+    const { git } = scene.env
+    scene.env.git = async (cwd, args) => { if (args[0] === "worktree" && args[1] === "list") fake += list * 1000; return git(cwd, args) }
+    await scene.run()
+    return scene.messages.filter((line) => line.includes(" pace ")).map((line) => line.slice(line.indexOf("; sweep ")))
+  }
+  same("drive: the pace line prints the seconds of the sweep", await paceTail({ read: 10, list: 4 }), ["; sweep 12s; tick 22s)"])
+  same("drive: a 121 second tick names its slowest phase", await paceTail({ read: 91, list: 10 }), ["; sweep 30s; slowest read 91s; tick 121s)"])
+  same("drive: a tick whose sweep is its longest phase names the sweep", await paceTail({ read: 31, list: 30 }), ["; sweep 90s; slowest sweep 90s; tick 121s)"])
+  same("drive: a 119 second tick names no phase", await paceTail({ read: 89, list: 10 }), ["; sweep 30s; tick 119s)"])
 }
 
 const paceStampCases = async () => {
