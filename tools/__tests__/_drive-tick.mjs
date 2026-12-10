@@ -2223,7 +2223,7 @@ const waitItemCases = async () => {
   const planTicket = () => ticket(8, { labels: ["repo:api", "Bug"], repoKey: "api", comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "fix/ticket-8" }), 0, { createdAt: "2026-11-25T18:00:00Z" }), comment("owner-answer", "Guard the widget in the daily plan.", 0, { createdAt: "2026-11-29T12:00:00Z" }), comment("launch", JSON.stringify({ kind: "build", part: null, branch: "fix/ticket-8-r2" }), 0, { createdAt: "2026-11-29T16:00:00Z" })] })
   const quietHold = (scene, number) => [scene.launched.length, only(scene.calls, "editLabels").length, needsOwnerComments(scene.calls, number).length, commentsOf(scene.calls, number).filter((text) => text.startsWith(marked("parked", ""))).length, only(scene.calls, "notify").length]
 
-  const inProgressRun = [{ databaseId: 46393300835, attempt: 1, status: "in_progress", conclusion: null, headSha: "5d784e7b8c1d109daa608e14951b67155c3a6d16", createdAt: "2026-11-30T09:43:53Z" }]
+  const inProgressRun = [{ databaseId: 46393300835, attempt: 1, status: "in_progress", conclusion: "", headSha: "5d784e7b8c1d109daa608e14951b67155c3a6d16", createdAt: "2026-11-30T09:43:53Z" }]
   const heldRelease = scenario({ tickets: [releaseTicket()], routes: [["--state merged", JSON.stringify([releaseMerge])], ["actions/workflows", apiWorkflows], ["--workflow release.yml", JSON.stringify(inProgressRun)]] })
   await heldRelease.run()
   same("drive: recorded release-smoke wait state starts 0 builds, no needs:owner and no parked", quietHold(heldRelease, 7), [0, 0, 0, 0, 0])
@@ -2309,7 +2309,7 @@ const waitItemCases = async () => {
 
   // gh lists 20 rows of any status without --limit. 3 runs still ran and 27 completed on a commit that holds the merge: the find gets the newest 20 of the 27.
   const manyMerge = { ...migrationMerge, number: 1300, body: `Tracks ${REPOSITORY}#${2480}\n\nRemaining: wait: api release.yml: read that \`Require production migration export\` passes`, headRefName: "fix/ticket-2480" }
-  const manyRuns = Array.from({ length: 30 }, (_, index) => ({ ...releaseRun(7000100 + 30 - index, new Date(Date.parse("2026-12-04T20:00:00Z") - index * 10 * 60 * 1000).toISOString()), ...(index < 3 ? { status: "in_progress", conclusion: null } : {}) }))
+  const manyRuns = Array.from({ length: 30 }, (_, index) => ({ ...releaseRun(7000100 + 30 - index, new Date(Date.parse("2026-12-04T20:00:00Z") - index * 10 * 60 * 1000).toISOString()), ...(index < 3 ? { status: "in_progress", conclusion: "" } : {}) }))
   const many = waitReplay({ number: 2480, repoKey: "api", merge: manyMerge, workflow: "release.yml", runs: manyRuns, answers: ["Pending: the job production was skipped in every run"] })
   await many.run()
   const manyRead = manyRuns.filter((run) => many.launched[0]?.order.includes(String(run.databaseId))).map((run) => run.status)
@@ -2318,7 +2318,7 @@ const waitItemCases = async () => {
   const installedMerge = { number: 2927, body: `Tracks ${REPOSITORY}#${2475}\n\nRemaining: wait: ui desktop-acceptance.yml: read the first 10 runs after the merge in which the job \`installed (windows-latest)\` executed, not skipped`, mergedAt: "2026-12-04T15:00:27Z", headRefName: "fix/ticket-2475", mergeCommit: { oid: "b0dced48b7a334537f9f5ed3b72ea9d895d3d366" } }
   const waitBranch2475 = `chore/ticket-2475-wait-${installedMerge.number}`
   // A run that starts first can end last, so newer runs are completed while an older run is still in progress.
-  const longRun = { databaseId: 47360004965, attempt: 1, status: "in_progress", conclusion: null, headSha: "b0dced48b7a334537f9f5ed3b72ea9d895d3d366", createdAt: "2026-12-04T15:00:31Z" }
+  const longRun = { databaseId: 47360004965, attempt: 1, status: "in_progress", conclusion: "", headSha: "b0dced48b7a334537f9f5ed3b72ea9d895d3d366", createdAt: "2026-12-04T15:00:31Z" }
   const installedRuns = [
     { databaseId: 47377620279, attempt: 1, status: "completed", conclusion: "success", headSha: "bda7082488cd7f5a1f07e6fcad166601105323df", createdAt: "2026-12-04T16:35:14Z" },
     { databaseId: 47376274307, attempt: 1, status: "completed", conclusion: "success", headSha: "ebe8e7732b0d469cd5641e1c5c31d615e63fb550", createdAt: "2026-12-04T16:28:10Z" },
@@ -4586,7 +4586,7 @@ const finderCases = async () => {
   await gaveUp.run()
   same("drive: finder: an open notice of an earlier run keeps the red workflow from a new finding", [findingRuns(gaveUp).length, queued(gaveUp).length], [0, 0])
 
-  const fixing = finder({ routes: [...actionsOf([{ ...mainRun("Unit Tests", null, 9200, 1), status: "in_progress" }, mainRun("Unit Tests", "failure", 9150), mainRun("Unit Tests", "failure", 9100, 60)]), ["--state all", JSON.stringify([{ number: 5, state: "CLOSED", title: "Main is red", body: "Finding: ci ui Unit Tests 9100", labels: [] }])]] })
+  const fixing = finder({ routes: [...actionsOf([{ ...mainRun("Unit Tests", "", 9200, 1), status: "in_progress" }, mainRun("Unit Tests", "failure", 9150), mainRun("Unit Tests", "failure", 9100, 60)]), ["--state all", JSON.stringify([{ number: 5, state: "CLOSED", title: "Main is red", body: "Finding: ci ui Unit Tests 9100", labels: [] }])]] })
   await fixing.run()
   await fixing.mem.finding
   same("drive: finder: an older failing run files nothing while a newer run of the workflow has not finished after its ticket closed", findingRuns(fixing).length, 0)
@@ -4624,6 +4624,23 @@ const finderCases = async () => {
   const unreadable = finder({})
   await unreadable.run()
   same("drive: finder: launch gates that cannot be read file no gap audit, and the finder says so", [queued(unreadable).length, lines(unreadable)], [0, ["finder unread (the launch gates of Orbit State.md cannot be read)", "finder none (no rung has work)"]])
+
+  const crashed = finder({ gates: FINDER_GATES })
+  const ends = [{ ...clean, exitCode: 1 }, { ...clean, killReason: "the hard ceiling" }]
+  crashed.env.worker.launch = (options) => { crashed.launched.push(options); return Promise.resolve(ends.shift() ?? clean) }
+  await crashed.run()
+  await crashed.mem.finding
+  same("drive: finder: a gap audit that exits 1 stays queued for its second run", [queued(crashed).map((entry) => entry.tries), crashed.messages.some((line) => line.includes("finding retry (gap "))], [[1], true])
+  await crashed.run()
+  await crashed.mem.finding
+  same("drive: finder: a gap audit that is killed on its second run opens the notice, also with exit code 0", [findingRuns(crashed).length, queued(crashed).length, only(crashed.calls, "createTicket").length], [2, 0, 1])
+  const broken = finder({ gates: FINDER_GATES, routes: [["workflow list --repo", "not json"]] })
+  await broken.run()
+  await broken.mem.finding
+  same("drive: finder: a rung that cannot be read is logged and the next rung runs", [lines(broken)[0]?.startsWith("finder unread (failing-ci: "), lines(broken).at(-1)], [true, "finder found (gap: 1 finding(s) queued)"])
+  const blind = finder({ routes: [["--state all", "not json"]] })
+  await blind.run()
+  same("drive: finder: a ticket read that fails is logged and the tick goes on", lines(blind).map((line) => line.startsWith("finder error (")), [true])
 }
 
 const FINDING = { key: "flake ui Tool Tests", title: "Flaky check: Tool Tests", labels: ["repo:ui", "Bug"], body: "The check failed.", tries: 0 }

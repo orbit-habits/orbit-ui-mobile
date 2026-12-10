@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 
-import { ciFinding, dayOf, failingRuns, gapFinding, holdsWorkflow, launchGates, orbitStatePath, readFinderState, stalePullFinding, stalePulls, writeFinderState } from "../lib/work-finder.mjs"
+import { ciFinding, dayOf, failingRuns, gapFinding, holdsWorkflow, launchGates, orbitStatePath, readFinderState, readLaunchGates,stalePullFinding, stalePulls, writeFinderState } from "../lib/work-finder.mjs"
 import { root, same } from "./_harness.mjs"
 
 const NOW = Date.parse("2026-12-02T12:00:00Z")
@@ -32,6 +32,7 @@ const gapCases = () => {
   const audit = gapFinding({ gates: "GATES TEXT", date: "2026-12-02" })
   same("lib/work-finder.mjs: the gap audit is one optional finding for the day and holds the gate text", [audit.key, audit.optional, audit.body.includes("GATES TEXT"), audit.body.includes("Gap audit: none")], ["gap 2026-12-02", true, true, true])
   same("lib/work-finder.mjs: the note lives in the brain vault under the owner's home", orbitStatePath("/Users/owner"), "/Users/owner/Developer/brain/2 Areas/10-19 Orbit Business/Orbit State.md")
+  same("lib/work-finder.mjs: a home with no vault note gives no gates", readLaunchGates(join(root, "no-vault")), null)
 }
 
 const stateCases = () => {
