@@ -7,7 +7,7 @@ import type {
   PreparedPendingOperationStepUp,
   PendingOperationExecutionResult,
 } from '../hooks/pending-operation-card-core'
-import { getPendingOperationCardPresentation, getPendingOperationItemResults, getPendingOperationPartialMutation } from '../hooks/pending-operation-card-core'
+import { getCreatedApiKeySecret, getPendingOperationCardPresentation, getPendingOperationItemResults, getPendingOperationPartialMutation } from '../hooks/pending-operation-card-core'
 import { isPendingOperationEditableField } from '../hooks/pending-operation-revision-core'
 import type { PendingOperationCardLabels } from './pending-operation-card'
 import { getActionChipNavigation } from './action-chips'
@@ -112,6 +112,7 @@ export type PendingOperationFrame<Node> = PendingOperationFrameBase<Node> & (
 
 export interface PendingOperationCardRenderers<Node> {
   offer?: (action: AstraNextAction, disabled: boolean) => Node
+  apiKeyReveal: (key: string) => Node
   blockFrame: (props: PendingOperationFrame<Node>) => Node
   button: (spec: PendingOperationButtonSpec) => Node
   confirmSheet: (props: PendingOperationConfirmSheetProps) => Node
@@ -314,10 +315,23 @@ function parentChoiceBody<Node>(
   })
 }
 
+function settledApiKeyBody<Node>(
+  card: PendingOperationCardActions,
+  render: PendingOperationCardRenderers<Node>,
+  status = card.status,
+  index = 0,
+): Node | undefined {
+  const key = index === 0 && status === 'done' ? getCreatedApiKeySecret(card.completedOperation) : undefined
+  return key ? render.apiKeyReveal(key) : undefined
+}
+
 function previewItemBody<Node>(
   item: PreviewItem, parentChoice: PendingOperationFieldOptions | undefined, firstParentChoiceId: string | undefined,
   card: PendingOperationCardActions, labels: PendingOperationCardLabels, render: PendingOperationCardRenderers<Node>,
+  status: PendingOperationCardStatus, index: number,
 ): Node | undefined {
+  const revealed = settledApiKeyBody(card, render, status, index)
+  if (revealed) return revealed
   const parent = parentChoiceBody(item, parentChoice, firstParentChoiceId, card, labels, render)
   if (!item.placement || card.status != null) return parent
   const revision = card.revision
@@ -361,7 +375,7 @@ function previewRows<Node>(
         ? { label: labels.fieldLabels.title!, disabled: card.busy || revision.busy,
             onSave: (title: string) => revision.renameItem!(item.itemId, title),
             onDraftChange: (title: string | undefined) => revision.setTitleDraft?.(item.itemId, title) } : undefined,
-      body: previewItemBody(item, parentChoice, firstParentChoiceId, card, labels, render),
+      body: previewItemBody(item, parentChoice, firstParentChoiceId, card, labels, render, status, index),
       meta: edited ? [labels.edited, summary].filter(Boolean).join(' · ') : summary,
       status,
       irreversible: item.removesData === true && card.status == null,
@@ -487,6 +501,7 @@ function previewFrame<Node>(
     count: pendingOperation.changeTargetCount ?? undefined,
     items: previewItems ?? [{
       id: pendingOperation.id, label: labels.name, meta: card.status == null ? labels.pending : '',
+      body: settledApiKeyBody(card, render),
       status: card.status === 'failed' ? undefined : card.status, irreversible: false,
     }],
     proposedLabel: labels.proposed,

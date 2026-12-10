@@ -757,6 +757,7 @@ function createRenderers() {
     editSheet?: PendingOperationEditSheetProps
   } = { buttons: [] }
   const render: PendingOperationCardRenderers<string> = {
+    apiKeyReveal: (key) => `reveal:${key}`,
     blockFrame: (props) => { record.frame = props; return 'frame' },
     button: (spec) => { record.buttons.push(spec); return spec.label },
     confirmSheet: (props) => { record.confirm = props; return 'confirm' },
@@ -1561,4 +1562,65 @@ it.each([undefined, 'done', 'failed'] as const)('shows only the edited label on 
   const { record, render } = createRenderers()
   renderPendingOperationCard({ card, labels: localized, render, pendingOperation: operation, onVerifyStepUp: vi.fn() })
   expect(record.frame?.items[0]?.meta).toBe(status == null ? `${localized.edited} · ${localized.pending}` : localized.edited)
+})
+
+it('reveals a created API key secret once on the live done card and omits it from persisted state', () => {
+  const pending = makePendingAgentOperation({
+    capabilityId: 'api-keys.manage',
+    actionKey: 'createApiKey',
+    riskClass: 'High',
+    confirmationRequirement: 'StepUp',
+    changeTargetCount: 1,
+    items: [{
+      itemId: '0',
+      entityId: null,
+      entityName: 'thomas-hq actions bridge',
+      stateFingerprint: 'fp-1',
+      fields: [
+        { entityId: '', entityName: 'thomas-hq actions bridge', field: 'name', oldValue: null, newValue: 'thomas-hq actions bridge', valueType: 'string' },
+        { entityId: '', entityName: 'thomas-hq actions bridge', field: 'scopes', oldValue: null, newValue: 'read_habits, write_habits', proposedValue: ['read_habits', 'write_habits'], valueType: 'array' },
+      ],
+    }],
+  })
+  const completedOperation = agentOperationResultSchema.parse({
+    operationId: 'manage_api_keys',
+    sourceName: 'manage_api_keys',
+    riskClass: 'High',
+    confirmationRequirement: 'StepUp',
+    status: 'Succeeded',
+    targetId: 'key-1',
+    targetName: 'thomas-hq actions bridge',
+    payload: {
+      id: 'key-1',
+      name: 'thomas-hq actions bridge',
+      key: 'orb_bridge_secret',
+      keyPrefix: 'orb_bridge',
+      scopes: ['read_habits', 'write_habits'],
+      isReadOnly: false,
+      expiresAtUtc: '2027-12-07T00:00:00Z',
+      createdAtUtc: '2026-12-07T00:00:00Z',
+    },
+  })
+  const localized = buildPendingOperationCardLabels(pending, translateEnglish, value => value)
+  const live = createRenderers()
+  renderPendingOperationCard({
+    card: { ...createCard(), status: 'done', completedOperation },
+    labels: localized,
+    render: live.render,
+    pendingOperation: pending,
+    onVerifyStepUp: vi.fn(),
+  })
+  expect(live.record.frame?.items[0]?.body).toBe('reveal:orb_bridge_secret')
+
+  const savedPatch = pendingOperationExecutionPatch({ ok: true, response: { operation: completedOperation } })
+  const restored = createRenderers()
+  renderPendingOperationCard({
+    card: { ...createCard(), ...savedPatch },
+    labels: localized,
+    render: restored.render,
+    pendingOperation: pending,
+    onVerifyStepUp: vi.fn(),
+  })
+  expect(restored.record.frame?.items[0]?.status).toBe('done')
+  expect(restored.record.frame?.items[0]?.body).toBeUndefined()
 })

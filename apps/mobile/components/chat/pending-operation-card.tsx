@@ -1,5 +1,6 @@
 import { StructuredPreviewField } from './structured-preview-field'
 import { AstraOffer } from './astra-offer'
+import { ApiKeyReveal } from '@/components/profile/api-key-create-flow'
 import { type AstraOfferProps, buildPendingOperationCardLabels, PENDING_OPERATION_ITEM_SEARCH_THRESHOLD, PENDING_OPERATION_WEEKDAYS, type PendingOperationEditSheetProps } from '@orbit/shared/chat'
 import { IconButton } from '@/components/ui/icon-button'
 import { WeekdayPicker } from '@/components/ui/weekday-picker'
@@ -252,6 +253,7 @@ function PlacementChoice({ itemName, placement, labels, disabled, busy, onSelect
 }
 
 const pendingOperationRenderers = {
+  apiKeyReveal: (key) => <ApiKeyReveal createdKey={{ key }} />,
   blockFrame: (props) => <BlockFrame {...props} items={props.items.map((item) => ({ ...item, meta: item.id === 'remaining' ? item.meta : undefined, label: typeof item.label === 'string' && item.id !== 'remaining' ? <PreviewItemTitle key={item.id} title={item.label} meta={item.meta} icon={item.icon} rename={item.rename} proposed={item.proposed} /> : item.label }))} />,
   button: ({ label, ...props }) => <PreviewButton label={label} {...props} />,
   confirmSheet: (props) => <ConfirmSheet {...props} />,

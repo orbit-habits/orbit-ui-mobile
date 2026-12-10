@@ -108,6 +108,40 @@ describe('conversation restoration', () => {
     const state = restoreConversationPage(makeExecutedConversationPage(execution))[1]!.pendingOperationStates?.[storedOperationId]
     expect(state).toMatchObject({ status, canRetry: false })
   })
+  it('strips a created API key secret when restoring an approved manage_api_keys execution', () => {
+    const page = makeExecutedConversationPage('proposedOnly', false)
+    const outcomes = JSON.parse(page.turns[1]!.previewOutcomesJson)
+    outcomes[0].Execution = {
+      operationId: 'manage_api_keys',
+      sourceName: 'manage_api_keys',
+      riskClass: 'High',
+      confirmationRequirement: 'StepUp',
+      status: 'Succeeded',
+      summary: null,
+      targetId: '00000000-0000-4000-8000-000000000099',
+      targetName: 'thomas-hq actions bridge',
+      policyReason: null,
+      pendingOperationId: storedOperationId,
+      payload: {
+        id: '00000000-0000-4000-8000-000000000099',
+        name: 'thomas-hq actions bridge',
+        key: 'orb_restored_secret',
+        keyPrefix: 'orb_restored',
+        scopes: ['read_habits', 'write_habits'],
+        isReadOnly: false,
+        expiresAtUtc: '2027-12-07T00:00:00Z',
+        createdAtUtc: '2026-12-07T00:00:00Z',
+      },
+    }
+    page.turns[1]!.previewOutcomesJson = JSON.stringify(outcomes)
+    const state = restoreConversationPage(page)[1]!.pendingOperationStates?.[storedOperationId]
+    expect(state).toMatchObject({
+      status: 'done',
+      canRetry: false,
+      completedOperation: { sourceName: 'manage_api_keys', status: 'Succeeded' },
+    })
+    expect(JSON.stringify(state)).not.toContain('orb_restored_secret')
+  })
   it('deduplicates simultaneous reads and pins earlier pages to their thread', async () => {
     await Promise.all([history.latest(), history.latest()])
     expect(read).toHaveBeenCalledTimes(1)
