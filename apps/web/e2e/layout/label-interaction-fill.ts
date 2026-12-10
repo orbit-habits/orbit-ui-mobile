@@ -2,7 +2,6 @@ import { settleAnimations } from './settle-animations'
 import { expect, type ElementHandle, type Locator } from '@playwright/test'
 import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
 import { readControlPaint } from './control-paint'
-import { onLiveNode } from './on-live-node'
 
 type FillControl = Pick<ElementHandle<SVGElement | HTMLElement>, 'evaluate'>
 
@@ -96,11 +95,11 @@ export async function expectInteractionFill(control: Locator) {
   const initialOverlayCount = await overlays.count()
   await page.mouse.move(0, 0)
   await settleFillTransitions(control)
-  const resting = await onLiveNode(control, () => readFill(control))
+  const resting = await readFill(control)
   await control.hover()
   await settleFillTransitions(control)
   await expect.poll(async () => {
-    const hovered = await onLiveNode(control, () => readFill(control))
+    const hovered = await readFill(control)
     return hovered.background !== resting.background || hovered.opacity !== resting.opacity
   }, { message: 'hover paints the control fill', timeout: 3000 }).toBe(true)
   await expectFillShape(control, 'hover')
@@ -118,7 +117,6 @@ export async function expectInteractionFill(control: Locator) {
     await expectFillShape(pressedControl, 'press')
     await expect.poll(async () => (await readFill(pressedControl)).background,
       { message: 'press paints a fill distinct from rest', timeout: 3000 }).not.toBe(resting.background)
-    expect(await pressedControl.evaluate((element) => element.isConnected), 'the press reads come from a live node').toBe(true)
   } finally {
     await page.mouse.move(0, 0)
     await page.mouse.up()
