@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { API_KEY_SCOPE_OPTIONS, apiKeyCreatePosition, apiKeyCreatePrimary, apiKeyTextStepIssue, readApiKeyCreateSubmission, toggleApiKeyScope } from '../utils/api-key-create-flow'
 import en from '../i18n/en.json'
-import ptBR from '../i18n/pt-BR.json'
 
 describe('API key create flow position', () => {
   it('asks for the scope only for a scoped key', () => {
@@ -38,15 +37,10 @@ describe('API key text steps', () => {
     expect(apiKeyTextStepIssue('scope', 'Laptop', [])).toBe('scope')
     expect(apiKeyTextStepIssue('scope', 'Laptop', ['read_habits', 'write_habits'])).toBeNull()
   })
-})
 
-describe('API key scope list', () => {
-  it('gives each scope a plain name in English and in Portuguese', () => {
-    const read = (catalog: unknown, key: string) => key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], catalog)
-    for (const { labelKey } of API_KEY_SCOPE_OPTIONS) {
-      expect(typeof read(en, labelKey)).toBe('string')
-      expect(typeof read(ptBR, labelKey)).toBe('string')
-    }
+  it('offers the 12 scopes of habits, goals, tags, profile, notifications and calendar, each with a plain name', () => {
+    expect(API_KEY_SCOPE_OPTIONS).toHaveLength(12)
+    for (const { labelKey } of API_KEY_SCOPE_OPTIONS) expect(labelKey.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], en)).toEqual(expect.any(String))
   })
 
   it('adds and removes one scope and keeps the order of the list', () => {

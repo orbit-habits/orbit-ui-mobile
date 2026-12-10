@@ -50,6 +50,7 @@ export const API_KEY_SCOPE_OPTIONS: readonly { scope: string; labelKey: string }
   { scope: 'write_tags', labelKey: 'profile.apiKeys.scopes.writeTags' },
   { scope: 'delete_tags', labelKey: 'profile.apiKeys.scopes.deleteTags' },
   { scope: 'read_profile_basic', labelKey: 'profile.apiKeys.scopes.readProfile' },
+  { scope: 'read_notifications', labelKey: 'profile.apiKeys.scopes.readNotifications' },
   { scope: 'read_calendar', labelKey: 'profile.apiKeys.scopes.readCalendar' },
 ]
 

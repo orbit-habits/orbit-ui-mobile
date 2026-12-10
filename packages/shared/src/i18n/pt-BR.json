@@ -2780,6 +2780,7 @@
         "writeTags": "Criar e editar tags",
         "deleteTags": "Apagar tags",
         "readProfile": "Ver seu perfil e suas preferências",
+        "readNotifications": "Ver notificações",
         "readCalendar": "Ver os eventos importados da agenda"
       },
       "setExpiry": "Definir validade?",
