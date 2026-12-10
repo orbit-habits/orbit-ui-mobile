@@ -895,6 +895,27 @@ export const carriedApproval = (pull) => {
   return review !== null && review.state === "APPROVED" && review.commit !== pull.headSha && (pull.sameDiffAs ?? []).includes(review.commit) ? review : null
 }
 
+/** The identity of a BLOCKING finding across reviews: its file and its text. A line number moves with a fix push, so it is no part of it. A reworded finding counts as new. */
+const findingKey = ({ path, body }) => `${path} ${body.replace(/<!--[\s\S]*?(?:-->|$)/g, "").replace(/(\.\w+):\d+/g, "$1").replace(/\s+/g, " ").trim()}`
+
+/**
+ * The BLOCKING findings that fix workers settled, or null when the head has had no complete blocking round. A review pass opens a round
+ * when it names a finding that no earlier pass named. Each such pass is at an earlier commit, and a fix launch carried it
+ * (`answeredReviews` holds its time). A launch that never read the review settles nothing.
+ */
+export const fixedBlockingFindings = (pull, answeredReviews = []) => {
+  const known = new Set()
+  const settled = []
+  for (const pass of pull.reviews.filter(isReviewPass).sort((first, second) => first.submittedAt.localeCompare(second.submittedAt))) {
+    const added = (pass.blocking ?? []).filter((finding) => !known.has(findingKey(finding)))
+    if (added.length === 0) continue
+    if (pass.commit === pull.headSha || !answeredReviews.includes(pass.submittedAt)) return null
+    for (const finding of added) known.add(findingKey(finding))
+    settled.push(...added)
+  }
+  return settled.length === 0 ? null : settled
+}
+
 /** The first of major, minor and patch that differs between two dotted versions, or null when either is not numeric. */
 const semverChange = (from, to) => {
   if (!from || !to) return null
@@ -1017,6 +1038,9 @@ export const ownerLockReviewsOf = (pull) => {
     .filter((entry) => entry !== null && (entry.head === pull.headSha || (pull.sameDiffAs ?? []).includes(entry.head)))
 }
 
+/** The newest owner-authored `gate-review` record that covers `pull.headSha` (or an earlier commit with the same own diff), or null. */
+export const gateReviewOf = (pull) => ownerGateReviewsOf(pull).filter((entry) => entry.head === pull.headSha || (pull.sameDiffAs ?? []).includes(entry.head)).at(-1) ?? null
+
 /**
  * True when a pull request carries a valid `gate` seal at its head: `ticketLabels` holds `gate`, or `pull.labels` holds `gate` and
  * the newest owner-authored `gate-review` comment passed at `pull.headSha` (or an earlier commit in `pull.sameDiffAs`). Pushing a
@@ -1053,7 +1077,7 @@ export const lockReport = (pull, { pathLock = true, ticketLabels = [], lock = {}
 
 /**
  * The failed conditions of the merge bar at the exact head; an empty list means the bar holds.
- * `context`: `fixLaunches`, `wholeDiffRequests` (ISO time of the request, by head sha), `cleanMerges` (shas of empty
+ * `context`: `fixLaunches`, `answeredReviews` (the times of the reviews that a fix launch carried), `wholeDiffRequests` (ISO time of the request, by head sha), `cleanMerges` (shas of empty
  * remerge diffs), `blockers` (open blockedBy numbers), `ticketLabels` (label names of the tracked ticket), `reportHeld`
  * (true while a `needs-owner` report holds a pull request with no open ticket), `lintCheck` (the name of the lint check of the repository,
  * which `lintCheckOf` gives; none means the repository has no lint check and the bar asks for none), `permanentFix` (for the pull request
@@ -1075,9 +1099,14 @@ export const mergeBar = (pull, context = {}) => {
   failed.push(...fixFailures(pull, context.permanentFix))
   failed.push(...lockReport(pull, context).map((entry) => entry.failure))
   if (redApplies({ labels: context.ticketLabels, files: pull.files }) && context.red !== "red") failed.push(RED_BAR_FAILURE)
-  const review = newestReview(pull)
-  if (review === null || (review.commit !== pull.headSha && carriedApproval(pull) === null) || review.state !== "APPROVED") failed.push("review-not-approved-at-head")
-  if (needsWholeDiff(pull, context) && !wholeDiffApproved(pull, context)) failed.push("whole-diff-review-missing")
+  // A head after a complete blocking round needs the driver's own gate review of the new commits, not a second Pullfrog verdict.
+  if (fixedBlockingFindings(pull, context.answeredReviews) !== null) {
+    if (gateReviewOf(pull)?.verdict !== "pass") failed.push("gate-review-missing")
+  } else {
+    const review = newestReview(pull)
+    if (review === null || (review.commit !== pull.headSha && carriedApproval(pull) === null) || review.state !== "APPROVED") failed.push("review-not-approved-at-head")
+    if (needsWholeDiff(pull, context) && !wholeDiffApproved(pull, context)) failed.push("whole-diff-review-missing")
+  }
   if (!pull.threadsComplete) failed.push("threads-incomplete")
   const unresolved = pull.threads.filter((thread) => !thread.resolved).length
   if (unresolved > 0) failed.push(`threads-unresolved:${unresolved}`)
