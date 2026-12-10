@@ -1,13 +1,26 @@
 import { readFileSync } from "node:fs"
 
-import { CODE_WORKER_DENY, HARNESS_REVIEW_SKILLS, WORKER_DENIED_TOOLS, WORKER_DENY, WORKER_SKILLS_OFF, workerCommand, workerSettings } from "../lib/worker.mjs"
+import { CODE_WORKER_DENY, HARNESS_REVIEW_SKILLS, WORKER_DENIED_TOOLS, WORKER_DENY, WORKER_SKILLS_OFF, finalResult, workerCommand, workerSettings } from "../lib/worker.mjs"
 import { T, same } from "./_harness.mjs"
 
 const WORKER_FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-worker.json", import.meta.url), "utf8"))
 const HOME = "/home/driver"
 
+// The result line that the CLI writes for a refused prompt, as captured from a worker log, with the home path replaced and the quoted order cut.
+const REFUSAL = 'UserPromptSubmit operation blocked by hook:\n[/opt/homebrew/opt/node@24/bin/node "<home>/Developer/thomas-brain/scripts/hooks/token-meter.mjs"]: This account used 16.0% of the week. The line of day 1/7 is 14.3%, so this work does not start now.'
+const NEXT_DAY = "\nThe next day of the window starts at 2026-12-05 12:00 (America/Sao_Paulo)."
+const QUOTED = "\n\nOriginal prompt: # A killed harness review starts again on the next tick, not after 24 hours\n"
+const refusedLine = (result) => JSON.stringify({ is_error: false, num_turns: 0, subtype: "success", result, type: "result" })
+
 /** The settings, the command and the skill keep lists of a worker. The invocation and launch cases stay in drive.mjs. */
 export const cases = () => {
+  const untilOf = (result) => finalResult(refusedLine(result)).refusedStart?.until
+  same("lib/worker.mjs: the real refused log is a refused start with the refusal and its end, and no usage limit", finalResult(refusedLine(`${REFUSAL}${NEXT_DAY}${QUOTED}`)), { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null, refusedStart: { message: `${REFUSAL}${NEXT_DAY}`, until: Date.parse("2026-12-05T15:00:00Z") } })
+  same("lib/worker.mjs: a refusal with no next day line has no end, even when the quoted order holds such a line", untilOf(`${REFUSAL}${QUOTED}${NEXT_DAY}`), null)
+  same("lib/worker.mjs: the end follows the daylight time of the zone", ["2026-07-01", "2026-01-01"].map((day) => untilOf(`${REFUSAL}\nThe next day of the window starts at ${day} 12:00 (America/New_York).`)), [Date.parse("2026-07-01T16:00:00Z"), Date.parse("2026-01-01T17:00:00Z")])
+  same("lib/worker.mjs: a zone that the runtime does not know gives no end", untilOf(`${REFUSAL}\nThe next day of the window starts at 2026-12-05 12:00 (Nowhere/City).`), null)
+  T("lib/worker.mjs: a result that only quotes the refusal is no refused start", finalResult(refusedLine(`Done. The log said: ${REFUSAL}`)).refusedStart === undefined)
+
   const settings = workerSettings({ hotPath: `${HOME}/Developer/brain/hot.md`, skillNames: ["brain", "humanizer", "pdf"] })
   same("lib/worker.mjs: the settings JSON holds exactly the keys the order names", Object.keys(settings), ["claudeMdExcludes", "autoMemoryEnabled", "outputStyle", "skillOverrides", "permissions", "hooks"])
   same("lib/worker.mjs: the hot file is excluded from loading", settings.claudeMdExcludes, [`${HOME}/Developer/brain/hot.md`])
