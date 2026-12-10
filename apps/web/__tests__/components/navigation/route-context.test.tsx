@@ -163,6 +163,18 @@ describe('client navigation focus', () => {
     expect(screen.getByRole('heading')).toHaveFocus()
   })
 
+  it('holds the heading that the shell focused and focuses its replacement before any input', async () => {
+    const rendered = render(view(<main><h1>Today</h1></main>))
+    navigation.pathname = '/calendar'
+    rendered.rerender(view(<main><h1 key="first" tabIndex={-1}>Calendar</h1></main>))
+    screen.getByRole('heading').focus()
+    finishNavigation()
+    rendered.rerender(view(<main><h1 key="second">Calendar</h1></main>))
+    await act(async () => {})
+    finishNavigation()
+    expect(screen.getByRole('heading', { name: 'Calendar' })).toHaveFocus()
+  })
+
   it('focuses the replacement heading when React replaces the focused heading before any input', async () => {
     const rendered = render(view(<main><h1>Today</h1></main>))
     navigation.pathname = '/calendar'

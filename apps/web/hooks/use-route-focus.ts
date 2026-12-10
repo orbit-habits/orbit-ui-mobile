@@ -13,6 +13,7 @@ function focusNewView(): FocusResult {
   const header = document.querySelector<HTMLElement>('[data-shell-header]')
   const target = getShellHeading(document) ?? main?.querySelector<HTMLElement>('h1') ?? main
   if (!target || target.closest('[data-route-loading]')) return { done: false }
+  if (document.activeElement === target) return { done: true, target }
   if (main?.contains(document.activeElement) || header?.contains(document.activeElement)) return { done: true, target: null }
   target.tabIndex = -1
   target.focus({ preventScroll: true })
