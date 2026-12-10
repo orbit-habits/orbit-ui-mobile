@@ -62,13 +62,22 @@ export function ApiKeyReveal({ createdKey }: Readonly<{ createdKey: ApiKeyCreate
   )
 }
 
-export function ApiKeyScopeList({ scopes, onChange, disabled }: Readonly<{ scopes: readonly string[]; onChange: (scopes: string[]) => void; disabled?: boolean }>) {
+export function ApiKeyScopeList({ scopes, onChange, disabled, showQuestion }: Readonly<{ scopes: readonly string[]; onChange: (scopes: string[]) => void; disabled?: boolean; showQuestion?: boolean }>) {
   const { t } = useTranslation()
-  return (
-    <View role="group" accessibilityLabel={t('profile.apiKeys.scopeLabel')}>
+  const tokens = useThemeTokens()
+  const question = t('profile.apiKeys.scopeLabel')
+  const list = (
+    <View role="group" accessibilityLabel={question}>
       {API_KEY_SCOPE_OPTIONS.map(({ scope, labelKey }) => (
         <CheckRow key={scope} selection label={t(labelKey)} checked={scopes.includes(scope)} disabled={disabled} onChange={(checked) => onChange(toggleApiKeyScope(scopes, scope, checked))} />
       ))}
+    </View>
+  )
+  if (!showQuestion) return list
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={[styles.scopeQuestion, { color: tokens.fg2 }]}>{question}</Text>
+      {list}
     </View>
   )
 }
@@ -194,6 +203,7 @@ function StepField({ flow, props, onContinue }: Readonly<{ flow: FlowState; prop
 
 const styles = StyleSheet.create({
   reveal: { gap: 12 },
+  scopeQuestion: { fontFamily: 'Geist_500Medium', fontSize: 14 },
   warning: { fontFamily: 'Geist_500Medium', fontSize: 14, lineHeight: 21 },
   keyWell: { alignItems: 'center', borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 8, padding: SPACING.s16 },
   keyValue: { flex: 1, fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 16.8 },

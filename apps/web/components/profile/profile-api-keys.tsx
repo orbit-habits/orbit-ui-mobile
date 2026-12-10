@@ -150,7 +150,7 @@ function CreateKeySheet({
               onSubmit={() => void submit()}
             /> : null}</div>
           </div>
-          {scoped ? <ApiKeyScopeList scopes={scopes} onChange={setScopes} disabled={busy} /> : null}
+          {scoped ? <ApiKeyScopeList showQuestion scopes={scopes} onChange={setScopes} disabled={busy} /> : null}
           {error ? <p role="alert" className="text-sm text-[var(--status-bad-text)]">{error}</p> : null}
         </div>
       </Sheet>

@@ -155,7 +155,7 @@ function CreateKeySheet({
               onSubmit={() => void submit()}
             /></View> : null}
           </View>
-          {scoped ? <ApiKeyScopeList scopes={scopes} onChange={setScopes} disabled={busy} /> : null}
+          {scoped ? <ApiKeyScopeList showQuestion scopes={scopes} onChange={setScopes} disabled={busy} /> : null}
           {error ? <Text accessibilityRole="alert" style={[styles.message, { color: tokens.statusBadText }]}>{error}</Text> : null}
         </View>
       </Sheet>

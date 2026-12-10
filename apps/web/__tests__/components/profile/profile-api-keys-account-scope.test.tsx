@@ -429,6 +429,13 @@ it.each([true, false])('submits read-only permission %s for simple and scoped ke
   expect(management.handleCreateKey).toHaveBeenLastCalledWith({ name: 'Personal key', scopes: ['read_habits'], isReadOnly: readOnly, expiresAtUtc: null }, expect.any(Function))
 })
 
+it('shows the scope question as visible text above the list in the scoped sheet', async () => {
+  renderUnlockedKeys()
+  await chooseApiKeyCreation(en.profile.apiKeys.createScoped, en.profile.apiKeys.create)
+  expect(screen.getByText(en.profile.apiKeys.scopeLabel)).toBeVisible()
+  expect(screen.getByRole('group', { name: en.profile.apiKeys.scopeLabel })).toContainElement(screen.getByRole('checkbox', { name: en.profile.apiKeys.scopes.readHabits }))
+})
+
 it('sends every checked scope in one create request', async () => {
   renderUnlockedKeys()
   await chooseApiKeyCreation(en.profile.apiKeys.createScoped, en.profile.apiKeys.create)

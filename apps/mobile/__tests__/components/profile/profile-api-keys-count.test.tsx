@@ -275,6 +275,13 @@ it.each([true, false])('submits read-only permission %s for simple and scoped ke
   TestRenderer.act(() => tree.unmount())
 })
 
+it('shows the scope question as visible text above the list in the scoped sheet', async () => {
+  const tree = renderUnlockedKeys()
+  await chooseApiKeyCreation(tree, 'profile.apiKeys.createScoped')
+  expect(tree.root.findAllByType(Text).some((node: { props: { children: unknown } }) => node.props.children === 'profile.apiKeys.scopeLabel')).toBe(true)
+  TestRenderer.act(() => tree.unmount())
+})
+
 it('sends every checked scope in one create request', async () => {
   mocks.create.mockResolvedValue(null)
   const tree = renderUnlockedKeys()
