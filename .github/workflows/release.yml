@@ -182,6 +182,16 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # WHY: A new owner namespace holds no copy until refresh-node-base.yml runs, so the build copies a missing one.
+      - name: Restore a missing Node base image
+        env:
+          NODE_BASE: ghcr.io/${{ steps.owner.outputs.owner }}/orbit-node-base:22-bookworm-slim
+        run: |
+          set -euo pipefail
+          if ! docker buildx imagetools inspect "$NODE_BASE" >/dev/null; then
+            docker buildx imagetools create --tag "$NODE_BASE" docker.io/library/node:22-bookworm-slim
+            echo "Restored the missing ${NODE_BASE} from Docker Hub" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Build and push production image
         if: inputs.environment == 'production'
         id: build_production
@@ -265,6 +275,25 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      # WHY: Render deploys an imageUrl only from the image repository that the service holds, and answers another one with
+      # a bare HTTP 400: https://api-docs.render.com/reference/create-deploy
+      - name: Require the Render service to pull this image repository
+        env:
+          SERVICE_ID: ${{ inputs.environment == 'production' && vars.RENDER_WEB_SERVICE_ID || inputs.environment == 'staging' && vars.RENDER_WEB_STAGING_SERVICE_ID || '' }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: |
+          set -euo pipefail
+          # The deploy job refuses an absent service ID or key, after the build records the digest for a first release.
+          if [ -z "$SERVICE_ID" ] || [ -z "$RENDER_API_KEY" ]; then exit 0; fi
+          source "$GITHUB_WORKSPACE/.github/scripts/render-api.sh"
+          pushed="ghcr.io/$(tr '[:upper:]' '[:lower:]' <<< "$GITHUB_REPOSITORY_OWNER")/orbit-web"
+          configured=$(render_get "https://api.render.com/v1/services/${SERVICE_ID}" | jq -er '.imagePath')
+          configured=${configured%@*}
+          configured=${configured%:*}
+          if [ "$configured" != "$pushed" ]; then
+            echo "::error::Render service ${SERVICE_ID} pulls ${configured}, but this release pushes ${pushed}. Switch the image of the service, then release again (apps/web/DEPLOYMENT.md, Repository transfer)"
+            exit 1
+          fi
       - name: Require healthy staging commit
         if: inputs.environment == 'production'
         env:

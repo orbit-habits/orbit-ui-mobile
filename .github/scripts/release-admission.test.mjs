@@ -280,6 +280,47 @@ test("the staging status gate rejects absent, stale and failed smoke evidence", 
   }
 })
 
+test("web admission refuses a Render service that pulls another image repository", () => {
+  const step = stepNamed(web.jobs.admission, "Require the Render service to pull this image repository")
+  assert.equal(step.if, undefined, "staging and production both deploy an image")
+  const settings = { SERVICE_ID: "fixture-service", RENDER_API_KEY: "fixture-key", GITHUB_REPOSITORY_OWNER: "Orbit-Habits" }
+  const pulling = (imagePath) => execute(step.run, { ...settings, RENDER_FIXTURE: JSON.stringify({ ...render, imagePath }) })
+  for (const suffix of [`@sha256:${"c".repeat(64)}`, ":latest", ""]) {
+    const accepted = pulling(`ghcr.io/orbit-habits/orbit-web${suffix}`)
+    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr)
+    const rejected = pulling(`ghcr.io/thomasluizon/orbit-web${suffix}`)
+    assert.equal(rejected.status, 1, rejected.stdout + rejected.stderr)
+    assert.match(rejected.stdout, /pulls ghcr\.io\/thomasluizon\/orbit-web, but this release pushes ghcr\.io\/orbit-habits\/orbit-web\./)
+  }
+  assert.notEqual(execute(step.run, settings).status, 0, "a service with no imagePath cannot take an image deploy")
+  for (const name of ["SERVICE_ID", "RENDER_API_KEY"]) assert.equal(execute(step.run, { ...settings, [name]: "" }).status, 0)
+})
+
+test("web build copies the Node base image only when the owner namespace holds none", () => {
+  const steps = web.jobs.build.steps
+  const restore = stepNamed(web.jobs.build, "Restore a missing Node base image")
+  assert.ok(steps.indexOf(restore) > steps.findIndex((step) => step.uses?.startsWith("docker/login-action@")))
+  assert.ok(steps.indexOf(restore) < steps.findIndex((step) => step.uses?.startsWith("docker/build-push-action@")))
+  assert.equal(restore.if, undefined)
+  const image = restore.env.NODE_BASE.replace("${{ steps.owner.outputs.owner }}", "fixture")
+  for (const step of steps.filter((candidate) => candidate.uses?.startsWith("docker/build-push-action@"))) {
+    assert.ok(step.with["build-args"].includes(`NODE_IMAGE=${restore.env.NODE_BASE}\n`))
+  }
+  const run = (inspectStatus, createStatus = 0) => execute(
+    `docker() { echo "docker $*"; if [ "$3" = inspect ]; then return ${inspectStatus}; fi; return ${createStatus}; }\n${restore.run}`,
+    { NODE_BASE: image },
+  )
+  const present = run(0)
+  assert.equal(present.status, 0, present.stderr)
+  assert.doesNotMatch(present.stdout, /imagetools create/)
+  assert.equal(present.summary, "")
+  const missing = run(1)
+  assert.equal(missing.status, 0, missing.stderr)
+  assert.ok(missing.stdout.includes(`docker buildx imagetools create --tag ${image} docker.io/library/node:22-bookworm-slim`))
+  assert.match(missing.summary, /Restored the missing/)
+  assert.notEqual(run(1, 1).status, 0)
+})
+
 test("Android validates the public DSN and Apple client ID with its release settings", () => {
   const job = load("android-release").jobs["release-android"]
   const step = stepNamed(job, "Validate release secrets")

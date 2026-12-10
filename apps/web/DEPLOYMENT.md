@@ -48,9 +48,9 @@ In **Settings > Branches > main > Branch protection**, remove the retired `Post-
 
 Both Dockerfile stages use `NODE_IMAGE`, which defaults to `public.ecr.aws/docker/library/node:22-bookworm-slim` for local builds without registry credentials. Both release builds override it with `ghcr.io/<owner>/orbit-node-base:22-bookworm-slim` after signing in to GHCR with `GITHUB_TOKEN`, and request `packages: write`. Both builds use the engine's `docker` driver, which needs no separate BuildKit image or Dockerfile frontend image.
 
-`refresh-node-base.yml` runs daily and on dispatch. It resolves `docker.io/library/node:22-bookworm-slim` once, copies the complete index by digest to GHCR, and fails unless the copied index digest matches. It preserves every platform and attestation without changing labels or annotations. Only this maintenance copy contacts Docker Hub; release builds pull the authenticated GHCR copy. Refresh failures appear in Actions so the workflow can be rerun.
+`refresh-node-base.yml` runs daily and on dispatch. It resolves `docker.io/library/node:22-bookworm-slim` once, copies the complete index by digest to GHCR, and fails unless the copied index digest matches. It preserves every platform and attestation without changing labels or annotations. Release builds pull the authenticated GHCR copy. They contact Docker Hub only when that copy is missing. Refresh failures appear in Actions so the workflow can be rerun.
 
-If the package is missing or deleted, dispatch `refresh-node-base.yml` to restore the copy. Its summary and `imagetools inspect` output record the copied index digest.
+A release build restores a missing copy before it builds, and records the restore in its summary. The next refresh checks the copied index digest.
 
 Publishing with the repository's `GITHUB_TOKEN` automatically links the new package to this repository. In **<owner> > Packages > orbit-node-base > Package settings > Manage Actions access**, confirm `orbit-ui-mobile` has **Write** access. The refresh publishes with it, and each release build pulls with it. If access is absent, add that repository with **Write** access. A successful refresh and a successful release build prove the grant. No personal token is needed. See GitHub's [workflow package access](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#ensuring-workflow-access-to-your-package) documentation. GitHub's [package billing](https://docs.github.com/en/billing/concepts/product-billing/github-packages#package-downloads-by-github-actions) documentation states that downloads authenticated with `GITHUB_TOKEN` do not count against package data transfer usage, so shared runner IPs do not consume an anonymous ECR allowance.
 
@@ -61,6 +61,18 @@ If `RENDER_WEB_SERVICE_ID` is absent during the first production release, the wo
 Production releases require `https://<PRODUCTION_WEB_HOST>/api/health` to return the deployed SHA and healthy status. An unreachable host, missing health route, or different SHA fails the deploy job. The smoke job runs against the public host, and the GitHub Deployment URL points there. The web proxy redirects the Render service host to the public site, so a release never smoke-tests a different host than the one people use.
 
 The Render API request uses `POST /v1/services/{serviceId}/deploys` with `imageUrl` set to `ghcr.io/<owner>/orbit-web@sha256:...`. Each job reads the deploy ID from Render's HTTP 201 response to that request, checks that the response names the same image reference, and polls that deploy. Any other response status fails the job, because an HTTP 202 (queued) response has no body and so cannot name the deploy the release created. A later deploy that supersedes this one leaves it `canceled`. Both jobs accept Render's `live` status and fail on terminal failure statuses, `canceled` included.
+
+## Repository transfer
+
+The workflows push to `ghcr.io/<owner>/`, so the image paths change with the repository owner. Render keeps the old image path. It [refuses a deploy from another image repository](https://api-docs.render.com/reference/create-deploy) with HTTP 400. The release reads `imagePath` of the target service and stops with both paths when they differ.
+
+After a transfer, do these steps before the next release:
+
+1. Give each web service a GHCR registry credential that can pull the packages of the new owner.
+2. Set the image of each service with [`PATCH /v1/services/{serviceId}`](https://api-docs.render.com/reference/update-service). Send `image.ownerId`, `image.imagePath` and `image.registryCredentialId`.
+3. Do the same for the API services, and set the `GHCR_OWNER` repository variable in `orbit-api`.
+
+The image must exist under the new path before step 2. The build job runs beside the check, so a release that stops there still pushes the image.
 
 ## Streaming shutdown
 
