@@ -18,5 +18,5 @@
 {"action":"pullfrog/pullfrog","cache":"no cache","why":"action.yml at 888a9a712fbc430efbd551817e9fd59c8ef6df9f has no cache input; package.json and pnpm-lock.yaml have no @actions/cache, and the source calls no cache service"}
 {"action":"r0adkll/upload-google-play","cache":"no cache","why":"package.json at e738b9dd8f2476ea806d921b64aacd24f34515a5 has no cache client"}
 {"action":"reactivecircus/android-emulator-runner","cache":"no cache","why":"package.json at 1dcd0090116d15e7c562f8db72807de5e036a4ed depends on @actions/tool-cache only"}
-{"action":"sonarsource/sonarqube-scan-action","cache":"no cache","why":"package.json at 59202af334b4ba7b5db01b701b8e79f8b3bef0f4 depends on @actions/tool-cache only"}
+{"action":"sonarsource/sonarqube-scan-action","cache":"no cache","why":"package.json at 70bad232163b09d998ea0707ee80c0ec80798c16 depends on @actions/tool-cache, which writes the runner tool directory, not the Actions cache; package-lock.json has no @actions/cache"}
 {"action":"swatinem/rust-cache","cache":"cache step","why":"action.yml at d1527c8f67ef9af357290475d4af4b0fab8f12e0 saves the Rust target and registry directories"}
