@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { apiKeyCreateResponseSchema } from '../types/api-key'
-import { openApiKeyScopeOrStartStepUp, submitApiKeyCreation } from '../utils/api-key-creation'
+import { openApiKeyScopeOrStartStepUp, prependCreatedApiKey, submitApiKeyCreation } from '../utils/api-key-creation'
+import { createMockApiKey } from './factories'
 
 const request = { name: 'automation', expiresAtUtc: '2099-12-31T23:59:00.000Z' }
 const createdKey = apiKeyCreateResponseSchema.parse({
   id: 'key-1', name: request.name, keyPrefix: 'orb_test', key: 'orb_test_secret',
   scopes: [], isReadOnly: false, expiresAtUtc: request.expiresAtUtc,
-  createdAtUtc: '2099-01-01T00:00:00.000Z', lastUsedAtUtc: null, isRevoked: false,
+  createdAtUtc: '2099-01-01T00:00:00.000Z',
 })
 
 function setup() {
@@ -79,5 +80,31 @@ describe('openApiKeyScopeOrStartStepUp', () => {
     expect(clearError).toHaveBeenCalledOnce()
     expect(openScope).toHaveBeenCalledTimes(hasGrant ? 1 : 0)
     expect(startStepUp).toHaveBeenCalledTimes(hasGrant ? 0 : 1)
+  })
+})
+
+describe('prependCreatedApiKey', () => {
+  it('puts the created key first without the one-time secret', () => {
+    const older = createMockApiKey({ id: 'older' })
+    const next = prependCreatedApiKey([older], createdKey)
+    expect(next).toEqual([
+      {
+        id: 'key-1', name: request.name, keyPrefix: 'orb_test', scopes: [], isReadOnly: false,
+        expiresAtUtc: request.expiresAtUtc, createdAtUtc: '2099-01-01T00:00:00.000Z',
+        lastUsedAtUtc: null, isRevoked: false,
+      },
+      older,
+    ])
+    expect(next?.[0]).not.toHaveProperty('key')
+  })
+
+  it('leaves a list that never loaded undefined', () => {
+    expect(prependCreatedApiKey(undefined, createdKey)).toBeUndefined()
+  })
+
+  it('does not change the previous list', () => {
+    const previous = [createMockApiKey({ id: 'older' })]
+    prependCreatedApiKey(previous, createdKey)
+    expect(previous).toHaveLength(1)
   })
 })
