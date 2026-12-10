@@ -172,7 +172,7 @@ test("Unit Tests passes only when the plan passed and each test group passed or 
   assert.deepEqual(step.env, {
     PLAN_RESULT: "${{ needs.plan.result }}",
     WEB_RESULT: "${{ needs.web-tests.result }}",
-    WEB_HIT: "${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.outputs.count == '0' }}",
+    WEB_HIT: "${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.result == 'success' && needs.web-select.outputs.count == '0' }}",
     MOBILE_RESULT: "${{ needs.mobile-tests.result }}",
     MOBILE_HIT: "${{ needs.plan.outputs.mobile-unit-hit }}",
     WORKSPACE_RESULT: "${{ needs.checks.outputs.workspace-unit-result }}",
@@ -191,6 +191,45 @@ test("Unit Tests passes only when the plan passed and each test group passed or 
       }
     }
   }
+})
+
+const githubEquals = (left, right) => typeof left === typeof right ? left === right : Number(left) === Number(right)
+const evaluateNeeds = (expression, needs) => {
+  const source = String(expression).replace(/^\$\{\{\s*|\s*\}\}$/g, "")
+    .replace(/needs\.([\w-]+)\.(?:outputs\.)?([\w-]+) (==|!=) '([^']*)'/g, (_, job, key, operator, literal) =>
+      `${operator === "!=" ? "!" : ""}equals(needs["${job}"]["${key}"] ?? null, "${literal}")`)
+  return new Function("needs", "equals", `return (${source})`)(needs, githubEquals)
+}
+
+test("each web path restores a cached result only when one exists, and a failed Web select does not pass", () => {
+  const gate = stepNamed(unitSteps, "Require every test job or its cached result")
+  const restore = stepNamed(unitSteps, "Restore cached web unit results")
+  for (const [path, hit, select, count, tests, restores, passes] of [
+    ["a cached result", "true", "skipped", undefined, "skipped", true, true],
+    ["an empty reach", "false", "success", "0", "skipped", false, true],
+    ["a selected run", "false", "success", "2", "success", false, true],
+    ["a whole run", "false", "skipped", undefined, "success", false, true],
+    ["a failed Web select", "false", "failure", undefined, "skipped", false, false],
+  ]) {
+    const needs = { plan: { "web-unit-hit": hit }, "web-select": { result: select, count }, "web-tests": { result: tests } }
+    assert.equal(evaluateNeeds(restore.if, needs), restores, `${path}: the restore of the web result`)
+    const env = { PLAN_RESULT: "success", WEB_RESULT: tests, WEB_HIT: String(evaluateNeeds(gate.env.WEB_HIT, needs)), MOBILE_RESULT: "success", MOBILE_HIT: "", WORKSPACE_RESULT: "success", WORKSPACE_HIT: "" }
+    assert.equal(spawnSync("bash", ["-e", "-c", gate.run], { env: { ...process.env, ...env } }).status === 0, passes, `${path}: the required test jobs`)
+  }
+})
+
+test("no workflow or action compares an output with zero or false unless its job or step succeeded", () => {
+  const github = join(root, ".github")
+  const unguarded = []
+  for (const file of readdirSync(github, { recursive: true }).filter((name) => /^(workflows|actions)[\\/].*\.ya?ml$/.test(name))) {
+    const text = readFileSync(join(github, file), "utf8")
+    for (const match of text.matchAll(/\b(needs|steps)\.([\w-]+)\.outputs\.[\w-]+\s*[!=]=\s*(?:'0'|0\b|false\b)/g)) {
+      const [comparison, context, id] = match
+      const guard = `${context}.${id}.${context === "needs" ? "result" : "outcome"} == 'success' && `
+      if (!text.slice(0, match.index).endsWith(guard)) unguarded.push(`${file}: ${comparison}`)
+    }
+  }
+  assert.deepEqual(unguarded, [], "a skipped job or step has no output, and GitHub reads a missing value as equal to 0 and false")
 })
 
 test("each test group starts only without a cached result, and every event looks the result up", () => {
@@ -217,7 +256,7 @@ test("each test group starts only without a cached result, and every event looks
     const restore = unitSteps.find((step) => step.uses?.startsWith("actions/cache/restore@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
     const save = unitSteps.find((step) => step.uses?.startsWith("actions/cache/save@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
     for (const step of [lookup, restore, save]) assert.equal(step.with.path, variable, `${group}: the cache version includes the path, so every step names the same one`)
-    assert.equal(restore.if, web ? `${result} == 'skipped' && needs.web-select.outputs.count != '0'` : `${result} == 'skipped'`, `${group}: an empty web reach has no cached result`)
+    assert.equal(restore.if, web ? `${result} == 'skipped' && needs.plan.outputs.web-unit-hit == 'true'` : `${result} == 'skipped'`, `${group}: an empty web reach has no cached result`)
     assert.equal(restore.with["fail-on-cache-miss"], true)
     assert.equal(save.if, web ? `${result} == 'success' && needs.web-select.result != 'success'` : `${result} == 'success'`, `${group}: every event saves the result, so a later push of a pull request reuses it`)
   }
