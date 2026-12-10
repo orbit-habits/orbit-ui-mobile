@@ -1888,9 +1888,18 @@ const updateCases = async () => {
   const rounds = forwardScene(forwardMark("1".repeat(40), -80 * MINUTE), forwardMark("0".repeat(40), -70 * MINUTE))
   await rounds.run()
   same("drive: 2 merge-forward rounds on 2 heads count on the branch and go to the re-plan run at a third head", [rounds.launched.length, kindOf(rounds)], [1, "replan"])
-  const answered = forwardScene(forwardMark(HEAD, -80 * MINUTE), forwardMark(HEAD, -70 * MINUTE), comment("owner-answer", "Decided: keep the left side.", -30 * MINUTE))
+  const answered = forwardScene(forwardMark(HEAD, -80 * MINUTE), forwardMark(HEAD, -70 * MINUTE), comment(null, "<!-- orbit-owner -->\nKeep the left side.", -30 * MINUTE))
   await answered.run()
-  same("drive: the merge-forward rounds before an owner-answer do not count, so the conflict gets its first round again", [answered.launched.length, kindOf(answered)], [1, "merge-forward"])
+  same("drive: the merge-forward rounds before an orbit-owner note do not count, so the conflict gets its first round again", [answered.launched.length, kindOf(answered)], [1, "merge-forward"])
+  for (const [label, note, kind] of [
+    ["a decision note grants one launch: the conflict gets a merge-forward round", "<!-- orbit-decision -->\nKeep the left side.", "merge-forward"],
+    ["a plain comment grants no launch: the conflict goes to the re-plan run", "Keep the left side.", "replan"],
+    ["an unmarked tool note grants no launch: the conflict goes to the re-plan run", "<!-- orbit-run-note: kind=report -->\nKeep the left side.", "replan"],
+  ]) {
+    const scene = forwardScene(forwardMark(HEAD, -80 * MINUTE), forwardMark(HEAD, -70 * MINUTE), comment(null, note, -30 * MINUTE))
+    await scene.run()
+    same(`drive: after 2 merge-forward rounds, ${label}`, [scene.launched.length, kindOf(scene)], [1, kind])
+  }
   const otherBranch = forwardScene(forwardMark(HEAD, -80 * MINUTE), launchComment("merge-forward", "chore/ticket-7-29", -70 * MINUTE, null, { baseMerge: HEAD }))
   await otherBranch.run()
   same("drive: a merge-forward round of another branch does not count for this branch", [otherBranch.launched.length, kindOf(otherBranch)], [1, "merge-forward"])
@@ -4104,8 +4113,19 @@ const formerNameCases = async () => {
   const stranger = scenario({ tickets: [ticket(7, { comments: [...spent, comment("owner-answer", "Decided: fix the driver.", -2 * 60 * MINUTE, { author: "acme" })] })], ...MOVED })
   await stranger.run()
   same("drive: an owner-answer from the owner of the ticket repository is no owner decision when projectOwner is another login", stranger.launched[0]?.invocation.model, "claude-opus-5-5")
+  for (const [label, note, model] of [
+    ["an orbit-owner note of projectOwner gives a spent build order its full count again", comment(null, "<!-- orbit-owner -->\nFix the driver.", -2 * 60 * MINUTE), "claude-sonnet-5-5"],
+    ["an orbit-owner note of another login gives a spent build order no new count", comment(null, "<!-- orbit-owner -->\nFix the driver.", -2 * 60 * MINUTE, { author: "acme" }), "claude-opus-5-5"],
+  ]) {
+    const scene = scenario({ tickets: [ticket(7, { comments: [...spent, note] })], ...MOVED })
+    await scene.run()
+    same(`drive: ${label}`, scene.launched[0]?.invocation.model, model)
+  }
+  const noted = scenario({ tickets: [ticket(7, { comments: [launchRecord, comment(null, "<!-- orbit-decision -->\nUse CSV.", -30 * MINUTE)] })], routes: [["--state merged", JSON.stringify([merged(7, "Remaining: owner: pick the export format", "chore/ticket-7")])]], ...MOVED })
+  await noted.run()
+  same("drive: an orbit-decision note after the last merge ends the stop on its Remaining line", [noted.launched.length, needsOwnerComments(noted.calls, 7).length], [1, 0])
   const judgedTickets = [ticket(7, { comments: [launchRecord] })]
-  const judged = scenario({ tickets: judgedTickets, routes: [["--state merged", JSON.stringify([merged(7, "Remaining: owner: pick the export format", "chore/ticket-7")])]], judgeReport: { disposition: "decided", answer: "Use CSV.", source: "FEATURES.md:1", nextStep: "Build the export." }, ...MOVED })
+  const judged =scenario({ tickets: judgedTickets, routes: [["--state merged", JSON.stringify([merged(7, "Remaining: owner: pick the export format", "chore/ticket-7")])]], judgeReport: { disposition: "decided", answer: "Use CSV.", source: "FEATURES.md:1", nextStep: "Build the export." }, ...MOVED })
   keepWrites(judged, judgedTickets)
   await judged.run()
   same("drive: a judge decision counts as the answer of projectOwner in the same tick, so the ticket launches at once", [judged.launched.length, judgedTickets[0].labels.includes(OWNER_LABEL)], [1, false])

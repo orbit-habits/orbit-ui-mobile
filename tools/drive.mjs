@@ -31,7 +31,7 @@ import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
 import { CI_CONTENT_LOCKED, ciOpenChanges, DESIGN_LABEL, GATE_LABEL, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
-import { SIZE_CAP_DECISION, highestTotal, isSizeCapQuestion, noteSections, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
+import { SIZE_CAP_DECISION, highestTotal, isSizeCapQuestion, noteKind, noteSections, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { RED_TIMEOUT_MS, redApplies } from "./lib/red-check.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
 import { gateCommands, worktreeStatus } from "./lib/worker-gate-hook.mjs"
@@ -728,6 +728,17 @@ const newestOf = (comments, kind) => Math.max(0, ...comments.filter((entry) => e
 const ownerDecisionAt = (env, ticket) => {
   const owner = env.config.tickets.projectOwner
   return newestOf(ticket.comments.filter((entry) => entry.author === owner), "owner-answer")
+}
+
+/**
+ * The time of the newest grant of a stopped launch on a ticket, in epoch milliseconds, or 0 when none. A grant is an `owner-answer`
+ * record of the owner, or a note of the owner that starts with `<!-- orbit-owner -->` or `<!-- orbit-decision -->`. A plain comment
+ * or another tool note grants nothing, so only a marked order or decision gives a spent order new launches.
+ */
+const grantAt = (env, ticket) => {
+  const owner = env.config.tickets.projectOwner
+  const notes = ticket.comments.filter((entry) => entry.author === owner && entry.kind === null && ["owner", "decision"].includes(noteKind(entry)))
+  return Math.max(ownerDecisionAt(env, ticket), ...notes.map((entry) => Date.parse(entry.createdAt)).filter(Number.isFinite))
 }
 
 /**
@@ -2059,9 +2070,9 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
     // The free launch runs once for each head, so a worker that pushes nothing meets the cap at its next launch.
     if (order.failure?.baseMerge && !launches.some((entry) => entry.baseMerge === pull.headSha)) return [...actions, { ...order, baseMergeHead: pull.headSha }]
     // A conflict with the base branch is no fault of the change, so a merge-forward order skips the fix cap. The branch gets MAX_CONFLICT_ROUNDS rounds on every head, then the re-plan.
-    // The rounds before the newest owner decision are answered, so a decided conflict gets its first round again.
+    // The rounds before the newest grant are answered, so a decided conflict gets its first round again.
     if (order.kind === "merge-forward") {
-      const rounds = launchesOf(ticket, ownerDecisionAt(env, ticket)).filter((entry) => entry.branch === pull.headRef && entry.kind === "merge-forward")
+      const rounds = launchesOf(ticket, grantAt(env, ticket)).filter((entry) => entry.branch === pull.headRef && entry.kind === "merge-forward")
       if (rounds.length < MAX_CONFLICT_ROUNDS) return [...actions, { ...order, baseMergeHead: pull.headSha }]
       const part = partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
       return [...actions, ladderEnd(env, { ticket, repoKey, pull, part, branch: pull.headRef, running, launches, pulls: state.pulls, cause: `The branch \`${pull.headRef}\` still conflicts with \`origin/main\` after ${rounds.length} merge-forward rounds.` })]
@@ -4289,7 +4300,7 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
     const parkedAt = newestOf(ticket.comments, PARKED)
     const waitDone = lastMerge !== undefined && ticket.comments.some((entry) => entry.kind === "wait-done" && firstLine(bodyAfterMarker(entry)) === `Wait met for #${lastMerge.number}`)
     const waitParked = lastMerge !== undefined && ticket.comments.some((entry) => entry.kind === PARKED && entry.body.includes(`\`${waitBranch(ticket, lastMerge.number)}\``))
-    return rebuildStop(history, { decidedAt: ownerDecisionAt(env, ticket), replannedAt: newestOf(ticket.comments, "replan"), parkedAt, waitDone, waitParked })
+    return rebuildStop(history, { decidedAt: grantAt(env, ticket), replannedAt: newestOf(ticket.comments, "replan"), parkedAt, waitDone, waitParked })
   }
   if (parts.length === 0) {
     const branch = ownBranch(null)
@@ -4429,9 +4440,9 @@ const admit = async (env, mem, tickets, states, { running, room, full, skip = ne
       if (verdict.park) await parkTicket(env, tickets, (states.find((entry) => entry.repositoryKey === ticket.repoKey)?.pulls ?? []).filter((entry) => entry.tracks === ticket.number), { ticket, repoKey: ticket.repoKey, reason: verdict.park })
       continue
     }
-    // The launches before the newest owner decision are answered, so a decided order gets its full count again.
+    // The launches before the newest grant are answered, so a decided order gets its full count again.
     // A wait find keeps one branch name across a park, so a wait that resumes after `parked` leaves gets its full count again too.
-    const since = verdict.order.wait ? Math.max(ownerDecisionAt(env, ticket), newestOf(ticket.comments, PARKED)) : ownerDecisionAt(env, ticket)
+    const since = verdict.order.wait ? Math.max(grantAt(env, ticket), newestOf(ticket.comments, PARKED)) : grantAt(env, ticket)
     const launches = launchesOf(ticket, since).filter((entry) => entry.branch === verdict.order.branch && entry.kind === verdict.order.kind)
     if (running.branches.has(verdict.order.branch)) {
       decisions.set(ticket.number, "wait: a worker runs on its branch")
