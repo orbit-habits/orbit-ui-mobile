@@ -5499,7 +5499,7 @@ const sweepCases = async () => {
   same("drive: closing a ticket keeps a worktree when the cwd of the processes is unreadable", [unreadable.calls.some((entry) => entry[0] === "git" && entry.includes("remove")), unreadable.messages.some((line) => line.includes("worktree-kept") && line.includes("lsof failed: denied"))], [false, true])
   same("drive: one sweep reads the process directories once", reads, 1)
   // A virtual clock: an asynchronous call ends `ms` after its start, and a synchronous read moves the clock while no call can end.
-  const sweepLine = async ({ delayOf, walkOf, pullsOf = () => true, dirty = null, lsof = { occupants: 0, directories: 0 } }) => {
+  const sweepLine = async ({ delayOf, walkOf, pullsOf = () => true, dirty = null, lsof = { occupants: 0, directories: 0 }, ghFails = () => false, lsofFails = false }) => {
     const paths = ["a", "b"].map((name) => `/r/orbit-worktrees/ui/chore-${name}`)
     const listed = ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...paths.map((path, index) => `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/${"ab"[index]}`)].join("\n\n") + "\n"
     const merged = JSON.stringify([{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }])
@@ -5522,9 +5522,19 @@ const sweepCases = async () => {
       const stdout = args[1] === "list" ? (cwd === "/r/ui" ? listed : "") : args.includes("status") && cwd === dirty ? " M a" : args[0] === "rev-parse" ? MERGED_HEAD : result.stdout
       return after(delayOf(cwd, args.join(" ")), { ...result, stdout })
     }
-    timed.env.gh = async (args) => (args.includes("--head") ? after(delayOf(args[args.indexOf("--head") + 1], "gh"), pullsOf(args[args.indexOf("--head") + 1]) ? merged : "[]") : gh(args))
+    timed.env.gh = async (args) => {
+      if (!args.includes("--head")) return gh(args)
+      const branch = args[args.indexOf("--head") + 1]
+      const out = await after(delayOf(branch, "gh"), pullsOf(branch) ? merged : "[]")
+      if (ghFails(branch)) throw new Error("gh pr list failed: rate limit")
+      return out
+    }
     timed.env.worker.worktreeOccupants = () => spend(lsof.occupants, [])
-    timed.env.worker.processDirectories = () => spend(lsof.directories, [])
+    timed.env.worker.processDirectories = () => {
+      spend(lsof.directories, [])
+      if (lsofFails) throw new Error("lsof failed: denied")
+      return []
+    }
     timed.env.findRepositories = (path) => spend(walkOf(path), [path])
     await timed.run()
     return timed.messages.filter((line) => line.includes(" worktrees sweep ")).map((line) => line.slice(line.indexOf("(") + 1, -1))
@@ -5537,6 +5547,8 @@ const sweepCases = async () => {
     ["removal", { delayOf: (where, call) => (where === "chore/b" ? 1 : call.endsWith(`worktree remove ${first}`) ? 2 : 0), walkOf: (path) => (path === other ? 3000 : 0) }],
   ]
   for (const [phase, options] of open) same(`drive: a 2 ms ${phase} call that is open during a 3 s walk of a parallel check logs none of the walk`, await sweepLine(options), ["total 3s, lsof 0s, git 0s, gh 0s, find 3s, removal 0s"])
+  same("drive: a gh call that fails still counts its seconds in the sweep line", await sweepLine({ delayOf: (_where, call) => (call === "gh" ? 2000 : 0), walkOf: () => 0, ghFails: (branch) => branch === "chore/b" }), ["total 2s, lsof 0s, git 0s, gh 2s, find 0s, removal 0s"])
+  same("drive: an lsof read that fails still counts its seconds in the sweep line", await sweepLine({ delayOf: () => 0, walkOf: () => 0, lsof: { occupants: 0, directories: 3000 }, lsofFails: true }), ["total 6s, lsof 6s, git 0s, gh 0s, find 0s, removal 0s"])
   const dry = scenario({ dryRun: true })
   await dry.run()
   same("drive: a dry run sweeps no worktree", dry.calls.filter((entry) => entry[0] === "git" && entry.includes("worktree")).length, 0)
