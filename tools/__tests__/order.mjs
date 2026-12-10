@@ -44,6 +44,11 @@ export const cases = async () => {
   const mixed = renderOrder({ kind: "build part", ticket: TICKET, comments: sets, place: PLACE, partNumber: 2 })
   T("lib/order.mjs: a build part order of a ticket with two part sets reads the newest set", mixed.includes("(Part 2 of 13)") && !mixed.includes("old one") && !mixed.includes("old two"))
 
+  const applyTicket = { number: 9, title: "T", body: "B", repository: "owner/tickets" }
+  const applyMain = renderOrder({ kind: "apply-comment", ticket: applyTicket, place: PLACE, failure: { changes: ["a decision"] } })
+  const applyOpen = renderOrder({ kind: "apply-comment", ticket: applyTicket, place: PLACE, pull: { number: 5, headSha: "abc" }, failure: { changes: ["a decision"] } })
+  same("lib/order.mjs: an apply-comment order with no pull request builds on main and opens its own, and one with a pull request pushes to it", [applyMain.includes("Every pull request of this ticket merged"), applyMain.includes("`orbit-pull.md`"), applyMain.includes("Never build the ticket again"), applyOpen.includes("The pull request 5 has the head"), applyOpen.includes("`orbit-pull.md`")], [true, true, true, true, false])
+
   const fixtures = JSON.parse(readFileSync(join(REPO_ROOT, "tools/__tests__/fixtures/ticket-comments.json"), "utf8"))
   const live = (number) => fixtures[number].map((entry) => ({ ...entry, kind: null }))
   const numbers = (number) => ownerParts(live(number)).map((comment) => partOf(comment).number)
