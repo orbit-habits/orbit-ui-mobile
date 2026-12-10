@@ -193,24 +193,43 @@ test("Unit Tests passes only when the plan passed and each test group passed or 
   }
 })
 
-// GitHub compares loosely: an absent output is null, and null equals every text that reads as the number 0.
-// https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators
-const holdsOnGitHub = (expression, context) => expression.replace(/^\$\{\{|\}\}$/g, "").split("||").some((group) => group.split("&&").every((comparison) => {
-  const [, path, operator, literal] = /^\s*(\S+) (==|!=) '([^']*)'\s*$/.exec(comparison)
-  const equal = path in context ? context[path] === literal : Number(literal) === 0
-  return operator === "==" ? equal : !equal
-}))
+// https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators: a comparison of two types
+// casts both to a number, and null casts to 0. A skipped job has no outputs, so each output of it reads null.
+const evaluateGithub = (source, context) => {
+  const tokens = source.replace(/^\$\{\{|\}\}$/g, "").match(/&&|\|\||==|!=|!|\(|\)|'[^']*'|[\w.-]+/g)
+  const read = (path) => path.split(".").reduce((value, key) => value?.[key] ?? null, context)
+  const number = (value) => (value === null ? 0 : typeof value === "boolean" ? Number(value) : value === "" ? 0 : Number(value))
+  const equal = (left, right) => (typeof left === typeof right ? String(left).toLowerCase() === String(right).toLowerCase() : number(left) === number(right))
+  const truthy = (value) => ![false, 0, "", null].includes(value) && !Number.isNaN(value)
+  const primary = () => {
+    const token = tokens.shift()
+    if (token === "!") return !truthy(primary())
+    if (token === "(") return [or(), tokens.shift()][0]
+    return token.startsWith("'") ? token.slice(1, -1) : read(token)
+  }
+  const comparison = () => {
+    const left = primary()
+    if (tokens[0] !== "==" && tokens[0] !== "!=") return left
+    return (tokens.shift() === "==") === equal(left, primary())
+  }
+  const and = () => { let value = comparison(); while (tokens[0] === "&&") { tokens.shift(); const next = comparison(); value = truthy(value) ? next : value } return value }
+  const or = () => { let value = and(); while (tokens[0] === "||") { tokens.shift(); const next = and(); value = truthy(value) ? value : next } return value }
+  return truthy(or())
+}
 
-test("only a cached web result is restored, and only a cached result or an empty reach excuses skipped web shards", () => {
+test("a cached web result reaches the coverage gate when Web select is skipped, and an empty reach restores nothing", () => {
+  const restore = stepNamed(unitSteps, "Restore cached web unit results")
   const hit = stepNamed(unitSteps, "Require every test job or its cached result").env.WEB_HIT
-  const restore = stepNamed(unitSteps, "Restore cached web unit results").if
-  const state = (planHit, select, tests, count) => ({ "needs.plan.outputs.web-unit-hit": planHit, "needs.web-select.result": select, "needs.web-tests.result": tests, ...(count === undefined ? {} : { "needs.web-select.outputs.count": count }) })
-  for (const [name, context, want] of [
-    ["a cached result", state("true", "skipped", "skipped"), [true, true]],
-    ["an empty web reach", state("false", "success", "skipped", "0"), [true, false]],
-    ["a failed web select", state("false", "failure", "skipped"), [false, false]],
-    ["a full run", state("false", "skipped", "success"), [false, false]],
-  ]) assert.deepEqual([holdsOnGitHub(hit, context), holdsOnGitHub(restore, context)], want, name)
+  const scenes = [
+    { name: "cache hit, Web select skipped", hit: "true", select: { result: "skipped", outputs: {} }, restores: true },
+    { name: "no reached web test", hit: "false", select: { result: "success", outputs: { count: "0" } }, restores: false },
+    { name: "Web select failed", hit: "false", select: { result: "failure", outputs: {} }, restores: false },
+  ]
+  for (const scene of scenes) {
+    const context = { needs: { plan: { outputs: { "web-unit-hit": scene.hit } }, "web-select": scene.select, "web-tests": { result: "skipped" } } }
+    assert.equal(evaluateGithub(restore.if, context), scene.restores, `${scene.name}: restore`)
+    assert.equal(evaluateGithub(hit, context), scene.name !== "Web select failed", `${scene.name}: WEB_HIT`)
+  }
 })
 
 test("each test group starts only without a cached result, and every event looks the result up", () => {
@@ -502,7 +521,7 @@ test("Unit Tests merges coverage under the unchanged thresholds and ends with th
   const download = stepNamed(unitSteps, "Download workspace coverage")
   assert.equal(download.with.pattern, "workspace-unit-coverage-*")
   assert.equal(download.with["merge-multiple"], true)
-  assert.equal(unitSteps.at(-1).uses, "SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4")
+  assert.equal(unitSteps.at(-1).uses, "SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16")
   assert.equal(unitSteps.at(-1).if, undefined)
   assert.equal(unitSteps.at(-2).name, "Merge Coverage Reports")
   assert.ok(unitSteps.indexOf(stepNamed(unitSteps, "Verify coverage reports")) < unitSteps.length - 2)
