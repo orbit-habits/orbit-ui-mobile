@@ -81,6 +81,8 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   history of every earlier launch, from the driver's own records. No label and no notice follows a launch cap.
   A ticket body edit, an edit of its part, or an orbit-owner or orbit-decision note after the newest launch on a branch is a
   change. Its open pull request gets an apply-comment order and does not merge until the commits of that run reach it.
+  A change that no merged pull request holds, after the last merge, gets one apply-comment order on main and never a build. The
+  ticket closes only after that run. A re-plan hides no edit of a part, and the parts that a split posts are no change.
   A pull request that conflicts with main gets 2 merge-forward rounds, which the launch cap does not count. At the third
   conflict it goes to the re-plan run.
   While an open ticket or pull request carries parked, the driver starts one headless harness review by itself, 24 hours after
@@ -746,24 +748,68 @@ const grantAt = (env, ticket) => {
 /** The time of the last write of a ticket comment in epoch milliseconds: its newest edit, or its creation. */
 const writtenAt = (entry) => Date.parse(entry.editedAt ?? entry.createdAt) || 0
 
+/** The branch of an `apply-comment` run after the last merge of a ticket, with or without a rotation suffix. */
+const applyBranchOf = (ticketNumber) => new RegExp(`ticket-${ticketNumber}-apply(-r\\d+)?$`)
+
+/**
+ * The edits of the comments of a part number, as `{ at, body }` with `at` in epoch milliseconds. Every comment of the part number counts,
+ * also one that a re-plan left behind with its new part set, so a re-plan hides no edit of a part that merged before it. A comment with
+ * the exact text of a part that a `replan` record posted is no edit: a split posts its parts, and it changes none.
+ */
+const partEditsOf = (ticket, number) => {
+  const posted = new Set(recordsOf(ticket, "replan").flatMap((record) => (Array.isArray(record.parts) ? record.parts : []).map((body) => String(body).trim())))
+  return ticket.comments.filter((entry) => entry.kind === null && partOf(entry)?.number === number && !posted.has(entry.body.trim()) && Date.parse(entry.editedAt) > 0).map((entry) => ({ at: Date.parse(entry.editedAt), body: entry.body.trim() }))
+}
+
+/** The part comments that a change names, in full, as the text that an apply-comment order adds to the ticket body. The order holds only the first line of a part that it does not build, and none of an old part set. */
+const editedPartText = (change) => (change?.texts?.length > 0 ? `## Edited part comments\n\nThese part comments changed after the last launch. Each one is the current text, in full.\n\n${change.texts.join("\n\n---\n\n")}` : "")
+
 /**
  * The ticket change that `branch` has not applied, as `{ through, items }`, or null. A change is a body edit, an edit of the part
  * that the branch builds, or an `orbit-owner` or `orbit-decision` note written after the newest launch on the branch. An
  * `apply-comment` launch moves that time nowhere: only its `applied` record does, after its commits reach the pull request.
  * A class step writes the body itself, so a body edit up to the end of its session is no change. A branch with no launch has none.
+ * `partOnly` reads the edit of the part and nothing else: a merged branch is no basis for a body or a note that a later launch read.
+ * An apply branch (after the last merge) has only `apply-comment` launches, and its first one is the basis.
  */
-const changeOf = (ticket, branch) => {
-  const launch = launchesOf(ticket, 0, (record, entry) => ({ ...record, createdAt: entry.createdAt })).findLast((record) => record.branch === branch && record.kind !== "apply-comment")
+const changeOf = (ticket, branch, { partOnly = false } = {}) => {
+  const records = launchesOf(ticket, 0, (record, entry) => ({ ...record, createdAt: entry.createdAt })).filter((record) => record.branch === branch)
+  const launch = records.findLast((record) => record.kind !== "apply-comment") ?? (applyBranchOf(ticket.number).test(branch) ? records[0] : undefined)
   if (launch === undefined) return null
-  const since = Math.max(Date.parse(launch.read ?? launch.createdAt), ...recordsOf(ticket, "applied").filter((record) => record.branch === branch).map((record) => Date.parse(record.through)))
+  const since = Math.max(Date.parse(launch.read ?? launch.createdAt), ...recordsOf(ticket, "applied").filter((record) => record.branch === branch || applyBranchOf(ticket.number).test(String(record.branch))).map((record) => Date.parse(record.through)))
   const session = launch.classStep ? ticket.comments.find((entry) => entry.kind === "launch-session" && entry.createdAt >= launch.createdAt && recordsOf({ comments: [entry] }, "launch-session")[0]?.branch === branch) : undefined
   const part = partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(branch))
+  const edits = part === undefined ? [] : partEditsOf(ticket, part.number)
+  const partEdit = Math.max(0, ...edits.map((edit) => edit.at))
   const writes = [
-    { what: "the ticket body", at: Date.parse(ticket.bodyEditedAt) || 0, after: Math.max(since, Date.parse(session?.createdAt) || 0) },
-    ...(part?.comment.editedAt ? [{ what: `Part ${part.number}`, at: writtenAt(part.comment) }] : []),
-    ...ticket.comments.filter((entry) => entry.kind === null && ["owner", "decision"].includes(noteKind(entry))).map((entry) => ({ what: noteKind(entry) === "owner" ? "an owner order" : "a decision", at: writtenAt(entry) })),
+    ...(partOnly ? [] : [{ what: "the ticket body", at: Date.parse(ticket.bodyEditedAt) || 0, after: Math.max(since, Date.parse(session?.createdAt) || 0) }]),
+    ...(partEdit > 0 ? [{ what: `Part ${part.number}`, at: partEdit }] : []),
+    ...(partOnly ? [] : ticket.comments.filter((entry) => entry.kind === null && ["owner", "decision"].includes(noteKind(entry))).map((entry) => ({ what: noteKind(entry) === "owner" ? "an owner order" : "a decision", at: writtenAt(entry) }))),
   ].filter(({ at, after = since }) => at > after)
-  return writes.length === 0 ? null : { through: new Date(Math.max(...writes.map(({ at }) => at))).toISOString(), items: [...new Set(writes.map(({ what }) => what))] }
+  return writes.length === 0 ? null : { through: new Date(Math.max(...writes.map(({ at }) => at))).toISOString(), items: [...new Set(writes.map(({ what }) => what))], texts: edits.filter((edit) => edit.at > since).map((edit) => edit.body) }
+}
+
+/** The launch kinds that read the ticket to write code. A re-plan, a find and an apply-comment launch are no basis for what the code holds. */
+const CODE_LAUNCHES = ["build", "build part", "fix", "ci-fix", "body-fix", "merge-forward"]
+
+/**
+ * The ticket change that no merged pull request holds, as `{ through, items }`, or null. The branch of the newest code launch is the basis
+ * for the body and every note. Each merged branch is also the basis for the edit of its own part, so a re-plan or a later part hides none.
+ */
+const finishedChangeOf = (ticket, history) => {
+  const newest = launchesOf(ticket).findLast((record) => CODE_LAUNCHES.includes(record.kind))?.branch
+  const found = [...new Set([newest, ...history.map((pull) => pull.headRefName)].filter(Boolean))].map((branch) => changeOf(ticket, branch, { partOnly: branch !== newest })).filter((change) => change !== null)
+  return found.length === 0 ? null : { through: new Date(Math.max(...found.map((change) => Date.parse(change.through)))).toISOString(), items: [...new Set(found.flatMap((change) => change.items))], texts: [...new Set(found.flatMap((change) => change.texts))] }
+}
+
+/** The first apply branch of a ticket that no merged pull request and no applied record used. */
+const applyBranchName = (ticket, used) => {
+  const type = BRANCH_TYPE[ticket.labels.find((label) => BRANCH_TYPE[label])] ?? "chore"
+  const taken = new Set([...used, ...recordsOf(ticket, "applied").map((record) => record.branch)])
+  for (let round = 1; ; round++) {
+    const candidate = `${type}/ticket-${ticket.number}-apply${round === 1 ? "" : `-r${round}`}`
+    if (!taken.has(candidate)) return candidate
+  }
 }
 
 /**
@@ -3277,7 +3323,7 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   // A re-plan run reads the code in a worktree of its own: it never builds on the pull request that it replaces.
   const pull = kind === "replan" ? null : order.pull ?? null
   const stuck = kind === "replan" ? { branch: order.stuckBranch, pr: order.pull?.number ?? null, partNumber: part?.number ?? null } : null
-  const extra = kind === "build" || kind === "build part" ? withReplanNotes(ticket, order.extra ?? "") : order.extra ?? ""
+  const extra = kind === "build" || kind === "build part" ? withReplanNotes(ticket, order.extra ?? "") : kind === "apply-comment" ? editedPartText(order.change) : order.extra ?? ""
   const token = await env.worker.readWorkerToken({ owner: ownerOf(env.slugOf(repoKey)) })
   if (token === null) {
     await say(env, { key: "worker-token", lines: ["⚠️ O Orbit não consegue começar trabalho.", "Falta o item orbit-worker-github-token no Keychain do Mac."] })
@@ -3943,7 +3989,11 @@ const reapExit = async (env, mem, tickets, states, exit) => {
   const applies = (result.exitCode ?? 0) === 0 && gate === "gate green" && ![result.killReason, error, needsDecision, usageLimitReached, authenticationFailed, refusedStart].some(Boolean) ? exit.applies ?? null : null
   // Before every early return below, so a usage limit or a question never leaves a commit local.
   const queued = await queueUnpushed(env, exit, prNumber ?? found?.pull.number ?? null, gate, applies)
-  if (applies !== null && !readPushes(env).some((entry) => samePush(entry, { repoKey, branch }))) await recordApplied(env, ticket, { branch, prNumber, through: applies })
+  if (applies !== null && !readPushes(env).some((entry) => samePush(entry, { repoKey, branch }))) {
+    await recordApplied(env, ticket, { branch, prNumber, through: applies })
+    // An apply run on main that left no commit has no pull request, so nothing else removes its worktree.
+    if (kind === "apply-comment" && prNumber === null && found === undefined) await removeWorktrees(env, repoKey, [branch])
+  }
   const tail = tailOf(logFile)
   // A refused start did no work: it counts toward no launch cap, its text is no answer of the run, and its row waits.
   if (result.result.refusedStart) return stopAndRefund(env, mem, ticket, exit, result)
@@ -4330,6 +4380,8 @@ const applyWaitFind = async (env, mem, tickets, states, exit, ticket, text) => {
   const body = marked("close", `${waitCloseLine(exit.wait.pullNumber)}\n\n${answer.line}`)
   await env.github.comment("tickets", ticket.number, body)
   ticket.comments.push({ kind: "close", body, createdAt: new Date(env.now()).toISOString() })
+  // A decision written during the wait is no part of the merged code: the apply-comment order runs first, and the close pass closes the ticket after it.
+  if (finishedChangeOf(ticket, await mergedHistory(env, mem, ticket, { fresh: true })) !== null) return log(env, item, "close-held", "a newer ticket change is not in a merged pull request")
   await env.github.closeTicket(ticket.number)
   await say(env, { key: `ticket#${ticket.number} finished`, lines: [`✅ O Orbit terminou: ${cut(ticket.title, TITLE_LIMIT)}`, "O último pull request foi mergeado."], link: issueLink(env, ticket.number) })
   mem.merged.delete(ticket.number)
@@ -4442,9 +4494,15 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
     return { reason: end.reason, ...(end.type === "park" ? { park: end.reason } : {}) }
   }
   const history = await mergedHistory(env, mem, ticket, { fresh: true })
-  if (tracking.length === 0 && ticketIsFinished(ticket, history)) return stop("a merged pull request says Remaining: none")
   const lastMerge = history.at(-1)
-  if (tracking.length === 0 && waitClosed(ticket, lastMerge)) return stop("closed after the wait run")
+  const remainingNone = ticketIsFinished(ticket, history)
+  if (tracking.length === 0 && (remainingNone || waitClosed(ticket, lastMerge))) {
+    // A change that no merged pull request holds gets one apply-comment order on main, never a build. The ticket closes after its applied record.
+    const change = finishedChangeOf(ticket, history)
+    if (change === null || working.length > 0) return stop(working.length > 0 ? "a worker runs on its branch" : remainingNone ? "a merged pull request says Remaining: none" : "closed after the wait run")
+    const used = new Set([...history.map((pull) => pull.headRefName), ...leftBranches(ticket)])
+    return { order: { kind: "apply-comment", repoKey: ticket.repoKey, ticket, branch: applyBranchName(ticket, used), change, failure: { changes: change.items } } }
+  }
   const doneBranches = new Set(history.map((pull) => pull.headRefName))
   // An open pull request keeps the order on its branch, so the cap counts every launch of one piece of work. One with no `Tracks` line parks the ticket.
   const usedBranches = new Set([...doneBranches, ...leftBranches(ticket)])
@@ -4531,6 +4589,8 @@ const closeFinishedTickets = async (env, mem, tickets, states) => {
       if (!finishedIn(await histories.get(ticket.number))) continue
       const merged = mem.mergedReadThisTick.has(ticket.number) ? mem.merged.get(ticket.number).history : await mergedHistory(env, mem, ticket, { fresh: true })
       if (!finishedIn(merged)) continue
+      // A change that no merged pull request holds keeps the ticket open: its apply-comment order runs first.
+      if (finishedChangeOf(ticket, merged) !== null) { logChange(env, mem, { scope: `close-held ticket#${ticket.number}`, signature: "change", item: `ticket#${ticket.number}`, action: "close-held", reason: "a newer ticket change is not in a merged pull request" }); continue }
       await closeFinished(env, mem, ticket, merged)
       closed.add(ticket.number)
     } catch (error) {

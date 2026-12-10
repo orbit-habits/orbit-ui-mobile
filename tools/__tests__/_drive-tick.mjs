@@ -1969,6 +1969,63 @@ const changeCases = async () => {
   const launched = commentsOf(slow.calls, 7).find((text) => text.startsWith(marked("launch", "")))
   const raced = await run([built, comment("launch", launched.split("\n")[1], MINUTE), note(3000)])
   same("drive: a decision note written while the tick read GitHub is still a change after the launch of that tick", [slow.launched.length, merges(raced), kindOf(raced)], [1, 0, "apply-comment"])
+
+  // After the last merge: a newer change gets one apply-comment order on main, and the ticket closes only after it.
+  const APPLY = "chore/ticket-7-apply"
+  const closes = (scene) => only(scene.calls, "closeTicket").length
+  const finishedScene = async (comments, history, extra = {}) => {
+    const scene = scenario({ tickets: [ticket(7, { comments, ...extra })], routes: [mergedRoute(7, history)] })
+    await scene.run()
+    return scene
+  }
+  const doneHistory = [mergedPull(7, "chore/ticket-7", "Remaining: none")]
+  const heldClose = await finishedScene([built, note()], doneHistory)
+  same("drive: a decision note newer than the last launch stops the close and gets one apply-comment order on main", [closes(heldClose), heldClose.launched.length, kindOf(heldClose), orderText(heldClose).includes("Use CSV."), heldClose.launched[0]?.worktree.includes("ticket-7-apply")], [0, 1, "apply-comment", true, true])
+  same("drive: the apply-comment order after the last merge asks for no build and ends its pull request text with Remaining: none", [orderText(heldClose).includes("Never build the ticket again"), orderText(heldClose).includes("`orbit-pull.md`"), orderText(heldClose).includes("Commit the fix on the branch of the open pull request")], [true, true, false])
+  for (const [label, comments, extra] of [
+    ["a note older than the launch", [built, note(-120 * MINUTE)], {}],
+    ["an applied record of the apply branch", [built, note(), applied(APPLY, -30 * MINUTE)], {}],
+    ["a plain comment", [built, comment(null, "Looks good.", -30 * MINUTE)], {}],
+  ]) {
+    const scene = await finishedScene(comments, doneHistory, extra)
+    same(`drive: ${label} leaves a finished ticket to close with no order`, [closes(scene), scene.launched.length], [1, 0])
+  }
+  const bodyEdit = await finishedScene([built], doneHistory, { bodyEditedAt: iso(-30 * MINUTE) })
+  same("drive: a body edit newer than the last launch stops the close and gets one apply-comment order", [closes(bodyEdit), kindOf(bodyEdit)], [0, "apply-comment"])
+  const applyTickets = [ticket(7, { comments: [built, note()] })]
+  const applying = scenario({ tickets: applyTickets, routes: [mergedRoute(7, doneHistory)] })
+  keepWrites(applying, applyTickets)
+  applying.env.worker.launch = (options) => { applying.launched.push(options); return new Promise(() => {}) }
+  await tick(applying.env, applying.mem)
+  await tick(applying.env, applying.mem)
+  same("drive: a running apply-comment order after the last merge gets no second order and no close", [closes(applying), applying.launched.length], [0, 1])
+  const appliedRun = scenario({ tickets: [ticket(7, { comments: [built, note()] })], routes: [mergedRoute(7, doneHistory)] })
+  await appliedRun.run()
+  await appliedRun.run()
+  same("drive: an apply-comment run on main that ends clean with no commit records the change as applied on the apply branch", records(appliedRun), [{ branch: APPLY, pr: null, through: iso(-30 * MINUTE) }])
+
+  // A re-plan splits the set after Part 1 merged: the edit of the old Part 1 comment stays a change, and the parts of the split are none.
+  const split = (n) => `## Part ${n} of 3: part ${n}\n`
+  const posted = [1, 2, 3].map((n) => comment(null, split(n), -40 * MINUTE, n === 1 ? { editedAt: iso(-20 * MINUTE) } : {}))
+  const replanned = (editedOld) => [
+    comment(null, `## Part 1 of 2: part 1\n${editedOld ? "OLD-SET-EDIT\n" : ""}`, -120 * MINUTE, editedOld ? { editedAt: iso(-20 * MINUTE) } : {}), partComment(2, 2),
+    launchComment("build part", "chore/ticket-7-part-1", -100 * MINUTE, 1), launchComment("build part", "chore/ticket-7-part-2", -80 * MINUTE, 2), launchComment("build part", "chore/ticket-7-part-3", -60 * MINUTE, 3),
+    comment("replan", JSON.stringify({ plan: "split", branch: "chore/ticket-7-part-2", count: 1, at: iso(-40 * MINUTE), parts: [1, 2, 3].map(split) }), -40 * MINUTE),
+    ...posted,
+  ]
+  const partsMerged = [1, 2, 3].map((n) => ({ ...mergedPull(7, `chore/ticket-7-part-${n}`, "Remaining: none"), number: 40 + n }))
+  const hidden = await finishedScene(replanned(true), partsMerged)
+  same("drive: an edit of a part that merged before a re-plan gets an apply-comment order with the edited text in full, and no close", [closes(hidden), kindOf(hidden), orderText(hidden).includes("## Edited part comments"), orderText(hidden).includes("OLD-SET-EDIT")], [0, "apply-comment", true, true])
+  const currentEdit = await finishedScene([...replanned(false).slice(0, -3), ...[1, 2, 3].map((n) => comment(null, `${split(n)}${n === 1 ? "CURRENT-EDIT\n" : ""}`, -40 * MINUTE, n === 1 ? { editedAt: iso(-20 * MINUTE) } : {}))], partsMerged)
+  same("drive: an edit of a current part after its merge gets an apply-comment order with the edited text in full", [closes(currentEdit), kindOf(currentEdit), orderText(currentEdit).includes("CURRENT-EDIT")], [0, "apply-comment", true])
+  const waitMerge = mergedPull(7, "chore/ticket-7", "Remaining: wait: orbit-api Release API staging smoke: read it")
+  const waitClosedComment = comment("close", `Closed by the driver: #${waitMerge.number} wait met.\n\nMeasured: x on y`, -35 * MINUTE)
+  const waitHeld = await finishedScene([built, waitClosedComment, note()], [waitMerge])
+  same("drive: a wait-closed ticket with a decision note newer than its last launch gets one apply-comment order and no close", [closes(waitHeld), kindOf(waitHeld)], [0, "apply-comment"])
+  const waitDone = await finishedScene([built, waitClosedComment], [waitMerge])
+  same("drive: a wait-closed ticket with no newer change closes with no order", [closes(waitDone), waitDone.launched.length], [1, 0])
+  const splitOnly = await finishedScene(replanned(false), partsMerged)
+  same("drive: the parts that a split posts are no change, though a posted comment shows an edit time", [closes(splitOnly), splitOnly.launched.length], [1, 0])
 }
 
 const updateCases = async () => {
@@ -2379,16 +2436,18 @@ const waitItemCases = async () => {
   const unclosed = scenario({ tickets: [ticket(7, { comments: [comment("close", `Closed by the driver: #${releaseMerge.number} wait met.\n\n${measuredLine}`, 0)] })], routes: [["--state merged", JSON.stringify([releaseMerge])]] })
   await unclosed.run()
   same("drive: an open ticket that holds the wait close comment is closed again, with no new order and no second comment", [unclosed.launched.length, only(unclosed.calls, "closeTicket"), commentsOf(unclosed.calls, 7).length], [0, [["closeTicket", 7]], 0])
-  const closeWith = async (extra, answer) => {
+  const closeWith = async (extra, answer, during = null) => {
     const live = [{ ...releaseTicket(), createdAt: "2026-11-29T00:00:00Z", ...extra }]
     const scene = scenario({ tickets: live, routes: [["--state merged", JSON.stringify([releaseMerge])], ["actions/workflows", apiWorkflows], ["--workflow release.yml", JSON.stringify(releaseRuns)], ["repos/thomasluizon/api/compare/", FIXTURE.compare.ahead]] })
     keepWrites(scene, live)
-    scene.env.worker.launch = (options) => { scene.launched.push(options); writeFileSync(options.logFile, resultLine(answer)); return Promise.resolve(clean) }
+    scene.env.worker.launch = (options) => { scene.launched.push(options); if (during !== null && scene.launched.length === 1) live[0].comments.push(during); writeFileSync(options.logFile, resultLine(answer)); return Promise.resolve(clean) }
     await scene.run()
     await scene.run()
-    return [scene.launched.length, only(scene.calls, "closeTicket").length, parkWrites(scene, 7)]
+    return Object.assign([scene.launched.length, only(scene.calls, "closeTicket").length, parkWrites(scene, 7)], { kinds: scene.launched.map((entry) => /## This order \((\S+?)[,)]/.exec(entry.order)?.[1]) })
   }
   same("drive: a wait find answer whose Measured line names no on <where> parks the ticket and does not close it", await closeWith({ body: "Do the work.\n\n## Best approach\n\nMeasure: the smoke flag\n" }, "Measured: smoke passed"), [1, 0, PARKED_ONCE])
+  const heldWait = await closeWith({}, measuredLine, comment(null, "<!-- orbit-decision -->\nUse CSV.", 0, { createdAt: "2026-11-30T05:00:00Z" }))
+  same("drive: a decision note written during the wait find does not let its answer close the ticket, and the apply-comment order runs", [heldWait[1], heldWait.kinds], [0, ["find", "apply-comment"]])
   same("drive: a wait close of a Bug ticket whose Permanent fix path never changed on main goes to needs:owner and does not close", await closeWith({ labels: ["repo:api", "Bug"], body: "Do the work.\n\n## Permanent fix\n\n`tools/x.mjs` holds the class.\n" }, measuredLine), [1, 0, [["needs:owner"], 0, 1, 1]])
 
   const failedPlanRuns = [{ databaseId: 46292731212, attempt: 1, status: "completed", conclusion: "failure", headSha: "ced31c2b55950b31245e37e2f7c3a7741a0e0ef4", createdAt: "2026-11-29T18:00:23Z" }, ...preMergePlanRun]
