@@ -9,7 +9,7 @@ const directories: string[] = []
 const webRoot = path.resolve(import.meta.dirname, '../..')
 const repositoryRoot = path.resolve(webRoot, '../..')
 
-async function runFixture(source: string, environment?: string, reporterOverride = false, phaseTimeoutMs = 2000) {
+async function runFixture(source: string, environment?: string, reporterOverride = false, phaseTimeoutMs = 2000, blockingHook?: string) {
   const directory = await mkdtemp(path.join(webRoot, '.tmp-vitest-stall-'))
   directories.push(directory)
   await writeFile(path.join(directory, 'stalled.test.ts'), source)
@@ -17,6 +17,10 @@ async function runFixture(source: string, environment?: string, reporterOverride
     name: 'stalled-environment', viteEnvironment: 'ssr',
     setup() { return { teardown() { return new Promise(() => {}) } } }
   }`)
+  await writeFile(path.join(directory, 'blocking-reporter.mjs'), `export default class {
+    ${blockingHook}() { const until = Date.now() + ${phaseTimeoutMs + 1000}; while (Date.now() < until) {} }
+  }`)
+  const reporters = blockingHook ? { reporters: ['default', './blocking-reporter.mjs'] } : {}
   await writeFile(path.join(directory, 'vitest.config.mts'), `
     import webConfig from ${JSON.stringify(path.join(webRoot, 'vitest.config.ts'))}
     import { createStallDiagnostics } from ${JSON.stringify(path.join(webRoot, 'vitest/stall-diagnostics.ts'))}
@@ -27,7 +31,7 @@ async function runFixture(source: string, environment?: string, reporterOverride
         ...webConfig.test, root: ${JSON.stringify(directory)}, projects: undefined,
         include: ['*.test.ts'], setupFiles: [], maxWorkers: 1,
         environment: ${JSON.stringify(environment ?? 'node')},
-        testTimeout: 5000, hookTimeout: 5000, ...diagnostics,
+        testTimeout: 5000, hookTimeout: 5000, ...diagnostics, ...${JSON.stringify(reporters)},
       }
     }
   `)
@@ -147,3 +151,14 @@ it('fails unfinished worker shutdown before the normal Vitest exit deadline', as
   expect(result.output).toContain('stalled.test.ts > teardown')
   expect(result.output).toContain('unfinished')
 }, 15_000)
+
+for (const blockingHook of ['onTestModuleEnd', 'onTestRunEnd']) {
+  it(`lets a worker exit green while ${blockingHook} blocks the main thread past the deadline`, async () => {
+    const result = await runFixture(`import { it } from 'vitest'
+      it('passed before a busy main thread', () => {})`, undefined, false, 1000, blockingHook)
+    expect(result.killed).toBe(false)
+    expect(result.output).not.toContain('unfinished')
+    expect(result.output).toContain('1 passed')
+    expect(result.code).toBe(0)
+  }, 15_000)
+}

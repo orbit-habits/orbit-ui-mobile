@@ -37,7 +37,7 @@ import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/releas
 import { gateCommands, worktreeStatus } from "./lib/worker-gate-hook.mjs"
 import { PULLFROG_DAYS, SAMPLES_KEPT, budgetLine, budgetResult, judge, mergeSamples, pullfrogLine, pullfrogVerdict, slowDetail } from "./lib/stage-budgets.mjs"
 import { REWRITE_TIMEOUT_MS, questionArguments, rewriteArguments, toPortuguese } from "./lib/notice-text.mjs"
-import { answerOf, closeEntry, firstWords, lockOf, noticeEntry, optionsOf, questionEntry, questionId, questionsRunSummary, recordSeams, reportOf, toQuestion, withOwnerDecision } from "./lib/hq-record.mjs"
+import { answerOf, closeEntry, firstWords, lockOf, noticeEntry, optionsOf, parseQuestionsLog, questionEntry, questionId, questionsRunSummary, recordSeams, reportOf, toQuestion, withOwnerDecision } from "./lib/hq-record.mjs"
 import { isQueuePaused, rankWithQueue, readWorkQueue } from "./lib/work-queue.mjs"
 import * as workerApi from "./lib/worker.mjs"
 import { PROTECTED_PULL_LABELS } from "./lib/worker-gh-hook.mjs"
@@ -79,10 +79,13 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
 
   A pull request or an order that used its 1 launch gets one more launch on claude-opus-5-5. Its order holds the failure
   history of every earlier launch, from the driver's own records. No label and no notice follows a launch cap.
+  A ticket body edit, an edit of its part, or an orbit-owner or orbit-decision note after the newest launch on a branch is a
+  change. Its open pull request gets an apply-comment order and does not merge until the commits of that run reach it.
   A pull request that conflicts with main gets 2 merge-forward rounds, which the launch cap does not count. At the third
   conflict it goes to the re-plan run.
-  While an open ticket or pull request carries parked, the driver starts one headless harness review by itself, at most once
-  in 24 hours: /ticket --auto --parked on claude-opus-5-5, on the main account, with no worker slot. The review re-plans each
+  While an open ticket or pull request carries parked, the driver starts one headless harness review by itself, 24 hours after
+  the end of the last review with exit 0, and on the next free tick after any other end: /ticket --auto --parked on
+  claude-opus-5-5, on the main account, with no worker slot. The review re-plans each
   parked item and removes parked. A park closes the open pull requests of the ticket and keeps their branches. A branch that launched before a park counts as used, so the new plan takes a new branch.
 
   The launch pack is each open ticket with the launch label. The driver takes a priority:first ticket first, then a launch
@@ -191,6 +194,8 @@ const CLAUDE_ONLY_WAIT = "an order on the coordinator model waits for a claude r
 const MAX_REPLANS = 1
 /** The merge-forward rounds of one branch before its re-plan. A conflict with the base branch is no fault of the change, so a round is no fix launch. */
 const MAX_CONFLICT_ROUNDS = 2
+/** The `apply-comment` launches of one ticket change on a branch before its re-plan. A newer ticket is no fault of the diff, so such a launch is no fix launch. */
+const MAX_APPLY_ROUNDS = 2
 const PARKED = "parked"
 const PARKED_LABEL = { name: PARKED, color: "FBCA04", description: "The driver parked it after its re-plans. The daily harness review re-plans it." }
 const GATE_LABEL_SPEC = { name: GATE_LABEL, color: "5319e7", description: "Independent review seal: the change may touch the driver gate code." }
@@ -265,16 +270,16 @@ const recordsOf = (ticket, kind) => (ticket?.comments ?? []).filter((entry) => e
 /**
  * The launch records on a ticket, read in comment order. A `launch-refund` comment takes back the newest launch of its branch and
  * kind that comes before it: a worker that ended on a usage limit did no work, so its launch counts toward no cap.
- * A launch comment at or before `since` (epoch milliseconds) is not read.
+ * A launch comment at or before `since` (epoch milliseconds) is not read. `shape` maps each record with its comment.
  */
-export const launchesOf = (ticket, since = 0) => {
+export const launchesOf = (ticket, since = 0, shape = (record) => record) => {
   const launches = []
   for (const entry of ticket?.comments ?? []) {
     if (entry.kind !== "launch" && entry.kind !== "launch-refund") continue
     if (Date.parse(entry.createdAt) <= since) continue
     let record
     try { record = JSON.parse(bodyAfterMarker(entry)) } catch { continue }
-    if (entry.kind === "launch") { launches.push(record); continue }
+    if (entry.kind === "launch") { launches.push(shape(record, entry)); continue }
     const at = launches.findLastIndex((launch) => launch.branch === record.branch && launch.kind === record.kind)
     if (at >= 0) launches.splice(at, 1)
   }
@@ -710,14 +715,9 @@ const forgetUnseen = (mem) => {
   mem.loggedSeen.clear()
 }
 
-/** The start of the last run of a coordinator run in epoch milliseconds, or 0 when no run started. `<stem>.json` keeps it, so a restart does not run again for the same cause. */
-const readRunStart = (stateDir, { stem }) => {
-  try {
-    const at = Date.parse(JSON.parse(readFileSync(join(stateDir, `${stem}.json`), "utf8")).startedAt)
-    return Number.isFinite(at) ? at : 0
-  } catch {
-    return 0
-  }
+/** The record of the last run of a coordinator run, or null. `<stem>.json` keeps it, so a restart does not run again for the same cause. */
+const readRunState = (stateDir, { stem }) => {
+  try { return JSON.parse(readFileSync(join(stateDir, `${stem}.json`), "utf8")) } catch { return null }
 }
 
 /** The time of the newest comment of a kind in epoch milliseconds, or 0 when no comment has that kind. */
@@ -741,6 +741,29 @@ const grantAt = (env, ticket) => {
   const owner = env.config.tickets.projectOwner
   const notes = ticket.comments.filter((entry) => entry.author === owner && entry.kind === null && ["owner", "decision"].includes(noteKind(entry)))
   return Math.max(ownerDecisionAt(env, ticket), ...notes.map((entry) => Date.parse(entry.createdAt)).filter(Number.isFinite))
+}
+
+/** The time of the last write of a ticket comment in epoch milliseconds: its newest edit, or its creation. */
+const writtenAt = (entry) => Date.parse(entry.editedAt ?? entry.createdAt) || 0
+
+/**
+ * The ticket change that `branch` has not applied, as `{ through, items }`, or null. A change is a body edit, an edit of the part
+ * that the branch builds, or an `orbit-owner` or `orbit-decision` note written after the newest launch on the branch. An
+ * `apply-comment` launch moves that time nowhere: only its `applied` record does, after its commits reach the pull request.
+ * A class step writes the body itself, so a body edit up to the end of its session is no change. A branch with no launch has none.
+ */
+const changeOf = (ticket, branch) => {
+  const launch = launchesOf(ticket, 0, (record, entry) => ({ ...record, createdAt: entry.createdAt })).findLast((record) => record.branch === branch && record.kind !== "apply-comment")
+  if (launch === undefined) return null
+  const since = Math.max(Date.parse(launch.read ?? launch.createdAt), ...recordsOf(ticket, "applied").filter((record) => record.branch === branch).map((record) => Date.parse(record.through)))
+  const session = launch.classStep ? ticket.comments.find((entry) => entry.kind === "launch-session" && entry.createdAt >= launch.createdAt && recordsOf({ comments: [entry] }, "launch-session")[0]?.branch === branch) : undefined
+  const part = partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(branch))
+  const writes = [
+    { what: "the ticket body", at: Date.parse(ticket.bodyEditedAt) || 0, after: Math.max(since, Date.parse(session?.createdAt) || 0) },
+    ...(part?.comment.editedAt ? [{ what: `Part ${part.number}`, at: writtenAt(part.comment) }] : []),
+    ...ticket.comments.filter((entry) => entry.kind === null && ["owner", "decision"].includes(noteKind(entry))).map((entry) => ({ what: noteKind(entry) === "owner" ? "an owner order" : "a decision", at: writtenAt(entry) })),
+  ].filter(({ at, after = since }) => at > after)
+  return writes.length === 0 ? null : { through: new Date(Math.max(...writes.map(({ at }) => at))).toISOString(), items: [...new Set(writes.map(({ what }) => what))] }
 }
 
 /**
@@ -2079,6 +2102,11 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
       const part = partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
       return [...actions, ladderEnd(env, { ticket, repoKey, pull, part, branch: pull.headRef, running, launches, pulls: state.pulls, cause: `The branch \`${pull.headRef}\` still conflicts with \`origin/main\` after ${rounds.length} merge-forward rounds.` })]
     }
+    if (order.kind === "apply-comment") {
+      const rounds = launchesOf(ticket, Date.parse(order.change.through)).filter((entry) => entry.branch === pull.headRef && entry.kind === "apply-comment")
+      if (rounds.length < MAX_APPLY_ROUNDS) return [...actions, order]
+      return [...actions, ladderEnd(env, { ticket, repoKey, pull, part: order.part, branch: pull.headRef, running, launches: rounds, pulls: state.pulls, cause: `The branch \`${pull.headRef}\` still does not apply a ticket change after ${rounds.length} apply-comment rounds.` })]
+    }
     if (counted.length < MAX_FIX_LAUNCHES) return [...actions, order]
     // At the cap the driver grants itself one launch on the coordinator model, with the failure history of every earlier launch.
     if (!counted.some(ranOpus)) return [...actions, { ...order, model: workerApi.COORDINATOR_MODEL, history: failureHistory(env, launches) }]
@@ -2114,6 +2142,17 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
   if (needsRetarget && !ticket?.labels.includes(OWNER_WORK)) {
     return [{ type: "retarget", base: state.defaultBranch }, { type: "update" }, request(PLAIN_REQUEST)]
   }
+  // A newer ticket change comes before every review, order and merge of the head, so the pull request never merges an older ticket.
+  const applyChange = (change) => {
+    const queued = readPushes(env).some((entry) => entry.repoKey === repoKey && entry.branch === pull.headRef && entry.gate === "gate green" && Date.parse(entry.applies) >= Date.parse(change.through))
+    if (queued) return [...actions, { type: "none", reason: "the commits that apply the ticket change wait for their push" }]
+    // The pull requests of one ticket apply a change one at a time. The launch step keeps one such order of a tick.
+    if (running.workers.some(({ record }) => record.kind === "apply-comment" && record.ticketNumber === ticket.number)) return [...actions, { type: "none", reason: "another pull request of the ticket applies the change" }]
+    const part = partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
+    return orderOrWait({ type: "order", kind: "apply-comment", repoKey, pull, ticket, part, change, failure: { changes: change.items } })
+  }
+  const change = ticket === null ? null : changeOf(ticket, pull.headRef)
+  if (change !== null) return applyChange(change)
   // The plan of the gate review of this head, or null when it passed. `findings` are the BLOCKING findings that the head must settle.
   const gateStep = (lockedPaths, findings) => {
     const reviewed = gateReviewOf(pull)
@@ -2196,6 +2235,15 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
     if (missesMeasured(pull, ticket)) {
       if (!pull.comments.some((entry) => entry.kind === "measured")) actions.push({ type: "measured-missing" })
       return bodyFix({ request: MEASURED_REQUEST })
+    }
+    // The board of the tick can be older than the ticket: an answer of this tick, or an edit during a long review. So the merge reads it again.
+    if (ticket !== null) {
+      const { body, bodyEditedAt, comments } = await env.github.readTicket(ticket.number)
+      const newer = changeOf({ ...ticket, body, bodyEditedAt, comments }, pull.headRef)
+      if (newer !== null) {
+        Object.assign(ticket, { body, bodyEditedAt, comments })
+        return applyChange(newer)
+      }
     }
     return [...actions, { type: "merge" }]
   }
@@ -2390,6 +2438,18 @@ const filedFinding = async (env, finding) => {
 const dropFinding = (env, key) => writeFindings(env.stateDir, readFindings(env.stateDir).filter((entry) => entry.key !== key))
 
 /**
+ * Holds the account of a headless run that a hook refused, and stops the account of one that ended on a usage limit or a sign-in
+ * failure. The next run then waits for a free account. `name` starts the cause in the log and in the stop notice.
+ */
+const stopForRun = async (env, mem, row, result, name) => {
+  if (row === null) return
+  if (result.result?.startRefused === true) return holdAccount(env, mem, row, env.now() + HOUR_MS, `a hook refused the start of ${name}`)
+  const limited = result.result?.usageLimitReached === true
+  if (!limited && result.result?.authenticationFailed !== true) return
+  await stopAccount(env, mem, row, limited ? limitEnd(env, mem, row) : env.now() + HOUR_MS, limited ? `${name} hit a usage limit` : `${name} sign-in failed`)
+}
+
+/**
  * After a finding run: a ticket with the key ends the finding. No ticket keeps it for the retry, and the second miss opens a `needs:owner` notice.
  * A run that ends on a usage limit or a sign-in failure is no miss: it gives its try back, stops its account (as `stopAndRefund` does) and opens no notice.
  */
@@ -2402,8 +2462,7 @@ const endFinding = async (env, mem, row, finding, result) => {
   if (refused || limited || result.result?.authenticationFailed === true) {
     writeFindings(env.stateDir, readFindings(env.stateDir).map((entry) => (entry.key === finding.key ? { ...entry, tries: Math.max(0, entry.tries - 1) } : entry)))
     log(env, "finding", "refund", `${finding.key}: ${refused ? "a hook refused the start of the run" : `${limited ? "a usage limit" : "a sign-in failure"} ended the run`}, so it counts no try`)
-    if (refused) return holdAccount(env, mem, row, env.now() + HOUR_MS, "a hook refused the start of a finding run")
-    return stopAccount(env, mem, row, limited ? limitEnd(env, mem, row) : env.now() + HOUR_MS, limited ? "a finding run hit a usage limit" : "a finding run sign-in failed")
+    return stopForRun(env, mem, row, result, "a finding run")
   }
   const tries = readFindings(env.stateDir).find((entry) => entry.key === finding.key)?.tries ?? FINDING_TRIES
   const cause = result.killReason ?? (result.exitCode === 0 ? "the run filed no ticket" : `exit ${result.exitCode ?? result.spawnError ?? "none"}`)
@@ -3146,7 +3205,8 @@ const provisionDependencies = async (env, repoKey, ticket, worktree) => {
 
 /**
  * The session that a fix, ci-fix or merge-forward launch resumes, or null for a cold start. The launch must run the worker model: a launch at a
- * cap starts cold with its failure history. The newest session that a worker of the branch left must belong to the same account, hold at most
+ * cap starts cold with its failure history. A resumed order holds no ticket text, so a ticket body, part or comment written after the
+ * launch of the session read the ticket starts cold too, also one written while that worker ran. The newest session that a worker of the branch left must belong to the same account, hold at most
  * `RESUME_TOKEN_LIMIT` tokens and still have its transcript on disk.
  */
 const resumableSession = (env, ticket, { kind, branch, model, account, invocation, worktree, runner = "claude" }) => {
@@ -3154,8 +3214,17 @@ const resumableSession = (env, ticket, { kind, branch, model, account, invocatio
   const cold = (reason) => { log(env, item, "fix cold start", `${kind}, ${reason}`); return null }
   if (runner === "gemini") return cold("a Gemini order starts cold")
   if (model !== workerApi.WORKER_MODEL) return cold(`the launch runs ${model}`)
-  const saved = recordsOf(ticket, "launch-session").findLast((record) => record.branch === branch)
-  if (saved === undefined) return cold("no session of the branch is recorded")
+  const recordIn = (entry) => recordsOf({ comments: [entry] }, entry.kind)[0]
+  const onBranch = (entry, type) => entry.kind === type && recordIn(entry)?.branch === branch
+  const left = ticket.comments.findLast((entry) => onBranch(entry, "launch-session"))
+  if (left === undefined) return cold("no session of the branch is recorded")
+  const saved = recordIn(left)
+  const started = ticket.comments.findLast((entry) => onBranch(entry, "launch") && Date.parse(entry.createdAt) <= Date.parse(left.createdAt))
+  const launch = started && recordIn(started)
+  const heldAt = Date.parse(launch?.read ?? started?.createdAt ?? left.createdAt)
+  // A class step writes the body in its own session.
+  const bodyHeldAt = launch?.classStep ? Date.parse(left.createdAt) : heldAt
+  if ((Date.parse(ticket.bodyEditedAt) || 0) > bodyHeldAt || ticket.comments.some((entry) => entry.kind === null && noteKind(entry) !== "driver" && writtenAt(entry) > heldAt)) return cold("the ticket changed after the session read it")
   if (saved.account !== account) return cold("the session belongs to another account")
   if (!(saved.tokens <= workerApi.RESUME_TOKEN_LIMIT)) return cold(`the session holds ${saved.tokens} tokens`)
   const configDirectory = invocation.environment.CLAUDE_CONFIG_DIR ?? join(env.home, ".claude")
@@ -3252,7 +3321,9 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const rowMark = { row: rowName }
   // A fix order names the Pullfrog review that it carries. A gate or lock finding has no review time.
   const reviewMark = kind === "fix" && order.review?.submittedAt ? { reviewAt: order.review.submittedAt } : {}
-  const launchRecord = { kind, part: part?.number ?? null, branch, pr: pull?.number ?? null, ...baseMergeMark, ...reviewMark, model: ranModel, ...runnerMark, ...rowMark, log: logName }
+  // `read` is the time up to which the order holds the ticket, so a note written while the tick ran is still a change.
+  const readMark = { ...(ticket.readAt ? { read: ticket.readAt } : {}), ...(classStep ? { classStep: true } : {}) }
+  const launchRecord = { kind, part: part?.number ?? null, branch, pr: pull?.number ?? null, ...baseMergeMark, ...reviewMark, model: ranModel, ...runnerMark, ...rowMark, log: logName, ...readMark }
   await env.github.comment("tickets", ticket.number, marked("launch", JSON.stringify({ ...launchRecord, at: startedIso })))
   ticket.comments.push({ kind: "launch", body: marked("launch", JSON.stringify({ ...launchRecord, at: startedIso })), createdAt: startedIso })
   const refusal = blocked()
@@ -3269,7 +3340,7 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const startedAt = env.now()
   // What a reap needs lives on disk beside the pid file, so a worker that outlives a restart of the driver is still reaped.
   writeFileSync(factsFileOf(logFile), `${JSON.stringify({ kind, model: ranModel, at: startedIso, headBefore, blocking: order.review?.blocking ?? [], checks: order.failure?.checks ?? [], ...runnerMark, ...rowMark })}\n`)
-  writeFileSync(launchRecordPath(env, stem), `${JSON.stringify({ kind, repoKey, ticketNumber: ticket.number, partNumber: part?.number ?? null, branch, prNumber: pull?.number ?? null, ...(stuck === null ? {} : { stuck }), ...(order.wait ? { wait: order.wait } : {}), worktree, headBefore, logFile, account, startedAt, ...runnerMark, ...rowMark })}\n`)
+  writeFileSync(launchRecordPath(env, stem), `${JSON.stringify({ kind, repoKey, ticketNumber: ticket.number, partNumber: part?.number ?? null, branch, prNumber: pull?.number ?? null, ...(stuck === null ? {} : { stuck }), ...(order.wait ? { wait: order.wait } : {}), ...(order.change ? { applies: order.change.through } : {}), worktree, headBefore, logFile, account, startedAt, ...runnerMark, ...rowMark })}\n`)
   const running = env.worker.launch({ invocation, worktree, order: text, logFile, pidFile: join(env.stateDir, `${stem}.pid`) })
   log(env, `ticket#${ticket.number}`, `launch ${kind} model ${ranModel}`, `row ${rowName}, branch ${branch}, worktree ${worktree}`)
   mem.running.set(stem, running.then((result) => {
@@ -3310,15 +3381,23 @@ const remoteHolds = async (env, worktree, branch, head) => {
   return (await env.git(worktree, ["merge-base", "--is-ancestor", head, `origin/${branch}`])).status === 0
 }
 
-/** Queues the commits that a code worker left unpushed, so a restart keeps them, with the gate result of the launch. Returns false when the worker left none. */
-const queueUnpushed = async (env, { kind, repoKey, branch, ticketNumber, partNumber, headBefore, worktree, result }, prNumber, gate = null) => {
+/** Records that the commits of an `apply-comment` run are on its pull request, so the branch has applied every change up to `through`. */
+const recordApplied = async (env, ticket, { branch, prNumber, through }) => {
+  const body = marked("applied", JSON.stringify({ branch, pr: prNumber, through }))
+  await env.github.comment("tickets", ticket.number, body)
+  ticket.comments.push({ kind: "applied", body, createdAt: new Date(env.now()).toISOString() })
+}
+
+/** Queues the commits that a code worker left unpushed, so a restart keeps them, with the gate result of the launch. Returns false when the worker left none. `applies` is the change that the push applies. */
+const queueUnpushed = async (env, { kind, repoKey, branch, ticketNumber, partNumber, headBefore, worktree, result }, prNumber, gate = null, applies = null) => {
   if (kind === "find" || kind === "replan") return false
   const read = await env.git(worktree, ["rev-parse", "HEAD"])
   const head = read.status === 0 ? read.stdout.trim() : headBefore
   const queue = readPushes(env)
   const waiting = queue.find((entry) => samePush(entry, { repoKey, branch }))
+  const mark = applies === null ? {} : { applies }
   if (head === headBefore) {
-    if (waiting?.head === head && gate === "gate green" && waiting.gate !== gate) writePushes(env, queue.map((entry) => (entry === waiting ? { ...waiting, gate } : entry)))
+    if (waiting?.head === head && gate === "gate green") writePushes(env, queue.map((entry) => (entry === waiting ? { ...waiting, gate, ...mark } : entry)))
     return false
   }
   // A remote that cannot be read queues the branch: the push step reads it again.
@@ -3326,7 +3405,7 @@ const queueUnpushed = async (env, { kind, repoKey, branch, ticketNumber, partNum
   const listed = await env.git(worktree, ["log", "--format=%H", `${headBefore}..HEAD`])
   // One entry for each branch: a push that still waits hands its commits on to the new entry.
   const shas = [...(waiting?.shas ?? []), ...listed.stdout.split("\n").filter(Boolean).reverse()]
-  writePushes(env, [...queue.filter((entry) => entry !== waiting), { repoKey, branch, ticketNumber, partNumber, prNumber, head, finishedAt: new Date(env.now()).toISOString(), worktree, sessionId: result.sessionId ?? null, shas, gate }])
+  writePushes(env, [...queue.filter((entry) => entry !== waiting), { repoKey, branch, ticketNumber, partNumber, prNumber, head, finishedAt: new Date(env.now()).toISOString(), worktree, sessionId: result.sessionId ?? null, shas, gate, ...(waiting?.applies ? { applies: waiting.applies } : {}), ...mark }])
   return true
 }
 
@@ -3479,6 +3558,8 @@ const pushOne = async (env, mem, ticket, entry, context) => {
     }
   }
   const number = entry.prNumber ?? await openPullNumber(env, repoKey, branch) ?? await openPull(env, mem, ticket, entry)
+  // Before the request, so its plan sees the change as applied.
+  if (number !== null && entry.applies && ticket) await recordApplied(env, ticket, { branch, prNumber: number, through: entry.applies })
   if (number !== null) await requestAtPush(env, mem, ticket, entry, number, context)
   if (number !== null && sessionId) await recordCommits(env, repoKey, number, sessionId, shas)
   return "pushed"
@@ -3849,8 +3930,12 @@ const reapExit = async (env, mem, tickets, states, exit) => {
   log(env, item, "worker-exit", `${kind}, exit ${result.exitCode}${result.killReason ? `, killed: ${result.killReason}` : ""}`)
   const gate = await recordExit(env, exit, result)
   const found = findPullByBranch(states, branch)
+  // A run applied its change when it ended clean with a green gate. A run with no commit left to push applied it now.
+  const { error, needsDecision, usageLimitReached, authenticationFailed, startRefused } = result.result
+  const applies = (result.exitCode ?? 0) === 0 && gate === "gate green" && ![result.killReason, error, needsDecision, usageLimitReached, authenticationFailed, startRefused].some(Boolean) ? exit.applies ?? null : null
   // Before every early return below, so a usage limit or a question never leaves a commit local.
-  const queued = await queueUnpushed(env, exit, prNumber ?? found?.pull.number ?? null, gate)
+  const queued = await queueUnpushed(env, exit, prNumber ?? found?.pull.number ?? null, gate, applies)
+  if (applies !== null && !readPushes(env).some((entry) => samePush(entry, { repoKey, branch }))) await recordApplied(env, ticket, { branch, prNumber, through: applies })
   const tail = tailOf(logFile)
   // A refused start did no work: it counts toward no launch cap, its text is no answer of the run, and the account waits one hour.
   if (result.result.startRefused) return stopAndRefund(env, mem, ticket, exit, result)
@@ -4361,6 +4446,8 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
     const remaining = history.length === 0 ? "" : `Remaining after the merged pull requests: ${remainingLineOf(history.at(-1)) ?? "Remaining: unknown"}`
     return checked({ kind: "build", repoKey: ticket.repoKey, ticket, branch, extra: remaining })
   }
+  // An open change reaches its own part first, so no other part starts beside it.
+  if ([...working.map(({ record }) => record.branch), ...tracking.map((pull) => pull.headRef)].some((branch) => changeOf(ticket, branch) !== null)) return stop("a newer ticket change waits for an open part")
   const partDone = (entry) => partIsDone(ticket, entry, history)
   const inFlight = (entry) => tracking.some((pull) => partBranch(ticket.number, entry.number).test(pull.headRef)) || working.some(({ record }) => record.partNumber === entry.number)
   const pending = parts.filter((entry) => !partDone(entry) && !inFlight(entry))
@@ -4679,6 +4766,8 @@ const readWorld = async (env, mem) => {
     mem.health.failure ??= error
     if (!mem.health.blind.some((part) => part.key === key)) mem.health.blind.push({ key, detail: detailOf(error) })
   }
+  // Taken before the reads: a note written during them is still a change, even when the order already holds it.
+  const readAt = new Date(env.now()).toISOString()
   const repositories = Promise.all(REPOSITORY_KEYS.map((key) => env.github.readRepositoryState(key, { knownNumbers: mem.known[key] ?? [] }).then((state) => ({ state }), (error) => ({ key, error }))))
   let tickets
   try { tickets = await env.github.readTickets() } catch (error) { noteReadError(mem, error); blind("tickets", error); throw error }
@@ -4693,6 +4782,7 @@ const readWorld = async (env, mem) => {
   }
   if (states.length === 0) throw new Error(`no repository could be read: ${mem.readErrors.at(-1).message}`)
   for (const state of states) mem.known[state.repositoryKey] = state.numbers
+  for (const ticket of tickets) ticket.readAt = readAt
   return { tickets, states, unknown }
 }
 
@@ -4808,7 +4898,7 @@ const runLive = (env, mem, { stem, slot }) => mem[slot] !== null || pidFileOf(en
 /**
  * Starts one headless coordinator run. The run takes no worker slot. It runs in its own worktree (`runWorktree`), not in the driver
  * worktree, so a driver switch does not wait for it. It runs on the login of the Reviewer row with the coordinator model and the owner's gh login.
- * The start goes to `<stem>.json` before the launch.
+ * The start goes to `<stem>.json` before the launch, with `endedAt` null until the end of the run is recorded.
  */
 const startRunOf = async (env, mem, run, invocationOf, { limits = null, state = null, onExit = null } = {}) => {
   const { stem, slot, order } = run
@@ -4822,21 +4912,17 @@ const startRunOf = async (env, mem, run, invocationOf, { limits = null, state = 
   const worktree = await runWorktree(env, run)
   const startedAt = new Date(env.now()).toISOString()
   const logFile = join(env.stateDir, "logs", `${stem}-${startedAt.replace(/[:.]/g, "-")}.log`)
-  writeFileSync(join(env.stateDir, `${stem}.json`), `${JSON.stringify({ startedAt, ...(state === null ? {} : state({ startedAt, logFile })) })}\n`)
+  writeFileSync(join(env.stateDir, `${stem}.json`), `${JSON.stringify({ startedAt, logFile, endedAt: null, ...state })}\n`)
   const running = env.worker.launch({ invocation, worktree, order, logFile, pidFile: join(env.stateDir, `${stem}.pid`), ...(limits === null ? {} : { limits }) })
   log(env, stem, "launch")
   mem[slot] = running.then(async (result) => {
     log(env, stem, "exit", String(result.exitCode ?? result.spawnError ?? result.killReason ?? "none"))
     // The slot stays held until `onExit` settles the run, so no second run starts on the same finding.
-    if (onExit !== null) await onExit(result, { startedAt, logFile }).catch((error) => log(env, stem, "error", error.message))
+    if (onExit !== null) await onExit(result, { startedAt, logFile, row: reviewer }).catch((error) => log(env, stem, "error", error.message))
     mem[slot] = null
     mem.woken = true
     mem.wake()
   })
-}
-
-const readQuestionsState = (stateDir) => {
-  try { return JSON.parse(readFileSync(join(stateDir, `${QUESTIONS_RUN.stem}.json`), "utf8")) } catch { return null }
 }
 
 const questionsLogOf = (stateDir, startedAt) => join(stateDir, "logs", `${QUESTIONS_RUN.stem}-${String(startedAt ?? "").replace(/[:.]/g, "-")}.log`)
@@ -4862,27 +4948,29 @@ const endQuestionsRun = async (env, saved, exit, afterTickets = null) => {
 }
 
 /**
- * Starts one `/questions --auto` run when a held item has a `needs-owner` report newer than the last good run, after a failed run
- * passes its retry wait, or on its 2-hour schedule while held items remain, and no run is live. Reaps an unended run first.
+ * Starts one `/questions --auto` run when no run is live and a held item has a `needs-owner` report newer than the last run. While
+ * held items remain, it also starts one after a failed run, and 2 hours after the end of a good run. Reaps an unended run first.
  */
 const startQuestions = async (env, mem, { tickets, states, blocked }) => {
   if (!env.driverWorktree || runLive(env, mem, QUESTIONS_RUN)) return
-  let saved = readQuestionsState(env.stateDir)
+  let saved = readRunState(env.stateDir, QUESTIONS_RUN)
   if (saved !== null && (saved.endedAt === null || (!("endedAt" in saved) && existsSync(questionsLogOf(env.stateDir, saved.startedAt))))) {
     saved = await endQuestionsRun(env, saved, null, tickets)
   }
   const startedAt = Number.isFinite(Date.parse(saved?.startedAt)) ? Date.parse(saved.startedAt) : 0
-  const failed = saved?.outcome === "error"
-  if (failed && env.now() - startedAt < PREPARE_RETRY_MS) return
   const allHeld = heldWithNewReport(env, tickets, states, 0, { includeAsked: true })
-  const scheduled = allHeld.length > 0 && startedAt > 0 && env.now() - startedAt > QUESTIONS_EVERY_MS
-  const held = scheduled ? allHeld : heldWithNewReport(env, tickets, states, failed ? 0 : startedAt)
+  const due = saved?.outcome === "error" || env.now() - Date.parse(saved?.endedAt ?? saved?.startedAt) > QUESTIONS_EVERY_MS
+  const held = due ? allHeld : heldWithNewReport(env, tickets, states, startedAt)
   if (held.length === 0) return
-  if (blocked !== null) return log(env, QUESTIONS_RUN.stem, "wait", `${blocked}: ${held.join(", ")}`)
+  const { stem } = QUESTIONS_RUN
+  if (blocked !== null) return logChange(env, mem, { scope: `wait ${stem}`, signature: blocked, item: stem, action: "wait", reason: `${blocked}: ${held.join(", ")}` })
   const before = questionsBefore(env, tickets)
   await startRunOf(env, mem, QUESTIONS_RUN, env.worker.questionsInvocation, {
-    state: ({ logFile }) => ({ logFile, before, endedAt: null }),
-    onExit: (result, meta) => endQuestionsRun(env, { ...meta, before }, result),
+    state: { before },
+    onExit: async (result, meta) => {
+      await stopForRun(env, mem, meta.row, result, "a worker")
+      await endQuestionsRun(env, { ...meta, before }, result)
+    },
   })
 }
 
@@ -4892,19 +4980,49 @@ const parkedItems = (tickets, states) => [
   ...states.flatMap((state) => state.pulls.filter((pull) => pull.labels.includes(PARKED)).map((pull) => `${state.repositoryKey}#${pull.number}`)),
 ]
 
+/** Writes the end of a harness review beside its start. `goodEndAt` stays null unless the review ended well. */
+const recordReviewEnd = (env, { startedAt, logFile }, good) => {
+  const endedAt = new Date(env.now()).toISOString()
+  const record = { startedAt, logFile, endedAt, goodEndAt: good ? endedAt : null }
+  writeFileSync(join(env.stateDir, `${HARNESS_REVIEW_RUN.stem}.json`), `${JSON.stringify(record)}\n`)
+  return record
+}
+
+/**
+ * The end of the last good harness review in epoch milliseconds, or 0. No process saw the exit of a review that outlived its driver,
+ * so the result line of its log decides.
+ */
+const lastGoodReview = (env) => {
+  let saved = readRunState(env.stateDir, HARNESS_REVIEW_RUN)
+  if (saved === null) return 0
+  if (!saved.endedAt) {
+    const logFile = saved.logFile ?? join(env.stateDir, "logs", `${HARNESS_REVIEW_RUN.stem}-${String(saved.startedAt).replace(/[:.]/g, "-")}.log`)
+    const text = existsSync(logFile) ? readFileSync(logFile, "utf8") : ""
+    const { hasResult, isError } = parseQuestionsLog(text)
+    saved = recordReviewEnd(env, { ...saved, logFile }, hasResult && !isError && workerApi.finalResult(text).startRefused !== true)
+  }
+  return Date.parse(saved.goodEndAt) || 0
+}
+
 /**
  * Starts one `/ticket --auto --parked` run, the harness review, when an open item carries `parked`, no review is live and the last
- * start is more than 24 hours old. It stops with the main account at 90% like a worker. No owner run starts it, and the driver
+ * good end is more than 24 hours old. A review that did not end well starts again on the next free tick. It stops with the main account at 90% like a worker. No owner run starts it, and the driver
  * sends no notice for it.
  */
 const startHarnessReview = async (env, mem, { tickets, states, blocked }) => {
   if (!env.driverWorktree || runLive(env, mem, HARNESS_REVIEW_RUN)) return
-  if (env.now() - readRunStart(env.stateDir, HARNESS_REVIEW_RUN) <= HARNESS_REVIEW_EVERY_MS) return
+  if (env.now() - lastGoodReview(env) <= HARNESS_REVIEW_EVERY_MS) return
   const parked = parkedItems(tickets, states)
   if (parked.length === 0) return
   const { stem } = HARNESS_REVIEW_RUN
   if (blocked !== null) return logChange(env, mem, { scope: `wait ${stem}`, signature: blocked, item: stem, action: "wait", reason: `${blocked}: ${parked.join(", ")}` })
-  await startRunOf(env, mem, HARNESS_REVIEW_RUN, env.worker.harnessReviewInvocation)
+  await startRunOf(env, mem, HARNESS_REVIEW_RUN, env.worker.harnessReviewInvocation, {
+    onExit: async (result, meta) => {
+      const good = result.exitCode === 0 && !result.killReason && result.result?.startRefused !== true && result.result?.usageLimitReached !== true
+      recordReviewEnd(env, meta, good)
+      await stopForRun(env, mem, meta.row, result, "a worker")
+    },
+  })
 }
 
 /**
@@ -5125,13 +5243,13 @@ const runTick = async (env, mem) => {
   markPhase("close")
   const holdReason = paused || pauseIssue(tickets) ? "the driver is paused" : account.ok ? null : account.reason
   const room = holdReason ? 0 : sumFree(names)
-  // Two pull requests of one ticket can end their ladders in one tick, and one re-plan run serves the ticket.
-  const replanTickets = new Set()
-  const oneReplan = (order) => order.kind !== "replan" || (!replanTickets.has(order.ticket.number) && replanTickets.add(order.ticket.number))
+  // Two pull requests of one ticket can end their ladders in one tick, and one re-plan run serves the ticket. They apply a change one at a time.
+  const taken = new Set()
+  const onePerTicket = (order) => (order.kind !== "replan" && order.kind !== "apply-comment") || (!taken.has(`${order.kind} ${order.ticket.number}`) && taken.add(`${order.kind} ${order.ticket.number}`))
   const stillOpen = tickets.filter((ticket) => !closed.has(ticket.number))
   const placeOf = rankPlaces(env, stillOpen)
   // A fix order and a build order share one rank order, the one of their tickets. A fix order goes before a build order of the same ticket.
-  const fixCandidates = room === 0 ? [] : orders.filter((order) => !running.branches.has(order.pull.headRef) && !preparationHeld(env, mem, order.repoKey, order.pull.headRef) && oneReplan(order)).sort((left, right) => placeOf(left) - placeOf(right) || left.pull.number - right.pull.number)
+  const fixCandidates = room === 0 ? [] : orders.filter((order) => !running.branches.has(order.pull.headRef) && !preparationHeld(env, mem, order.repoKey, order.pull.headRef) && onePerTicket(order)).sort((left, right) => placeOf(left) - placeOf(right) || left.pull.number - right.pull.number)
   // A fix order on the coordinator model needs a claude slot, so it never crowds a Gemini slot out of the room.
   const fixOrders = withinClaudeRoom(fixCandidates, claudeRoom()).slice(0, room)
   const { chosen, decisions: later } = holdReason ? { chosen: [], decisions: new Map() } : await admit(env, mem, stillOpen, states, { running, room, full, skip: reached, claudeRoom: claudeRoom(), fixes: fixOrders })

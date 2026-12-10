@@ -89,7 +89,9 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     fireEvent.click(screen.getByRole('button', { name: messages.common.continue }))
     fireEvent.click(screen.getByRole('button', { name: messages.orbitMcp.permReadWrite }))
     expect(screen.getByRole('heading', { level: 1, name: messages.profile.apiKeys.scopeLabel })).toBeInTheDocument()
-    fireEvent.change(screen.getByRole('textbox', { name: messages.profile.apiKeys.scopeLabel }), { target: { value: 'habits:read' } })
+    expect(screen.getByRole('button', { name: messages.common.continue })).toBeDisabled()
+    fireEvent.click(screen.getByRole('checkbox', { name: messages.profile.apiKeys.scopes.writeHabits }))
+    fireEvent.click(screen.getByRole('checkbox', { name: messages.profile.apiKeys.scopes.readHabits }))
     fireEvent.click(screen.getByRole('button', { name: messages.common.continue }))
     const picker = screen.getByLabelText(messages.profile.apiKeys.expiryDayLabel)
     expect(picker).toHaveAttribute('min', '2026-11-16')
@@ -97,7 +99,7 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     expect(picker).toHaveValue('2026-11-20')
     expect(screen.getByRole('button', { name: messages.common.never })).toHaveAttribute('aria-pressed', 'false')
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.profile.apiKeys.scopeAction })) })
-    expect(onCreate).toHaveBeenCalledWith({ name: 'Script', scopes: ['habits:read'], expiresAtUtc: '2026-11-20T14:59:59.000Z' }, expect.any(Function))
+    expect(onCreate).toHaveBeenCalledWith({ name: 'Script', scopes: ['read_habits', 'write_habits'], expiresAtUtc: '2026-11-20T14:59:59.000Z' }, expect.any(Function))
   })
 
   it('hands the flow to the code question without reporting it as left', async () => {
