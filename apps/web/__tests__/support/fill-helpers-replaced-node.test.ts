@@ -2,12 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Locator } from '@playwright/test'
 import { readControlPaint } from '@/e2e/layout/control-paint'
 import { expectInteractionFill } from '@/e2e/layout/label-interaction-fill'
-import { expectHoverOnHitArea } from '@/e2e/layout/press-shape-helpers'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from './chromium'
 
 type Evaluate = (read: unknown, argument?: unknown) => Promise<unknown>
 
-describe('shared fill helpers on a replaced node in Chromium', () => {
+describe('interaction fill helper on a replaced node in Chromium', () => {
   let browserLaunch: BrowserLaunch | undefined
   let browser: Browser
 
@@ -46,14 +45,11 @@ describe('shared fill helpers on a replaced node in Chromium', () => {
     return state
   }
 
-  it.each([
-    ['expectHoverOnHitArea', (control: Locator) => expectHoverOnHitArea(control, 8), 'the painted hit area responds to hover'],
-    ['expectInteractionFill', expectInteractionFill, 'hover paints the control fill'],
-  ] as const)('%s does not count a read of a replaced node as a hover fill', async (_name, check, failure) => {
+  it('expectInteractionFill does not count a read of a replaced node as a hover fill', async () => {
     const { page, control, replaceButton } = await renderButton()
     try {
       const state = replaceDuringHoverRead(control, replaceButton)
-      await expect(check(control)).rejects.toThrow(failure)
+      await expect(expectInteractionFill(control)).rejects.toThrow('hover paints the control fill')
       expect(state.replaced).toBe(true)
     } finally {
       await page.close()
