@@ -180,20 +180,19 @@ const clean = { exitCode: 0, killed: null, sessionId: "s1", utilization: null, r
 const heads = (before, after) => { const queue = [before, after]; return ["rev-parse", () => `${queue.length > 1 ? queue.shift() : queue[0]}\n`] }
 
 /** Makes the fake GitHub keep the driver's writes to the tickets and pull requests, so the next tick reads them the way GitHub returns them. */
-/** Moves the clock a minute on during each ticket read, as a slow tick does. `late` counts the tickets whose `readAt` is later than the start of their read. */
+/** Moves the clock a minute on during each ticket read, as a slow tick does. The tick then starts at `iso(0)` and writes at `iso(MINUTE)`. */
 const slowReads = (scene) => {
   const read = scene.env.github.readTickets
-  const given = []
   let clock = NOW
   scene.env.now = () => clock
   scene.env.github.readTickets = async () => {
     const tickets = await read()
-    given.push(...tickets.map((entry) => ({ entry, at: clock })))
     clock += MINUTE
     return tickets
   }
-  return { late: () => given.filter(({ entry, at }) => Date.parse(entry.readAt) > at).length }
 }
+/** The `read` field of each launch record that the scene wrote on the ticket: the time up to which the order holds the ticket. */
+const launchReads = (scene, number) => commentsOf(scene.calls, number).filter((text) => text.startsWith(marked("launch", ""))).map((text) => JSON.parse(text.split("\n")[1]).read ?? null)
 
 const keepWrites = (scene, tickets, pulls = null) => {
   const { comment: write, editLabels: relabel, createTicket: create, updateBody } = scene.env.github
@@ -5822,9 +5821,10 @@ const noticeCases = async () => {
   const settled = scenario({ tickets: settledTickets, routes: stepRoute })
   const slowAnswer = await asked({ tickets: [ticket(8, { title: "Show the streak on the widget", body: "Do the work." })] })
   slowAnswer.scene.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id: lines(slowAnswer.scene, "request")[0].id, via: "ecliptic", decision: "yes", note: null })
-  const answerReads = slowReads(slowAnswer.scene)
+  slowReads(slowAnswer.scene)
+  slowAnswer.scene.calls.length = 0
   await slowAnswer.scene.run()
-  same("drive: the body write of an Ecliptic answer moves no read time of the ticket", answerReads.late(), 0)
+  same("drive: the launch after the body write of an Ecliptic answer records the read at the tick start", [only(slowAnswer.scene.calls, "updateBody").length, launchReads(slowAnswer.scene, 8)], [1, [iso(0)]])
   keepWrites(settled, settledTickets)
   await settled.run()
   const stepId = lines(settled, "request")[0].id
@@ -6730,9 +6730,9 @@ const lockCases = async () => {
   const NAMED_TEST = "apps/mobile/__tests__/components/ui/row-geometry.test.tsx"
   const SUPPORT = "apps/web/e2e/layout/text-overflow-geometry.ts"
   const fixBody = `Broken label.\n\nClass: clipped label\n\n## Permanent fix\n\n- \`${NAMED_TEST}\`\n\n## Technical details\n\nThe support file measures the labels.\n`
-  const judged = async (judgeLock, files, { labels = ["design-system", "Bug"], body = fixBody, runs = 1 } = {}) => {
+  const judged = async (judgeLock, files, { labels = ["design-system", "Bug"], body = fixBody, runs = 1, more = [] } = {}) => {
     const tickets = [ticket(7, { labels: ["repo:ui", ...labels], body, createdAt: "2026-11-01T00:00:00.000Z" })]
-    const pulls = { ui: [pull(30, { files, checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }
+    const pulls = { ui: [pull(30, { files, checks: [check("Unit Tests"), ...lint] }), ...more], api: [], landing: [] }
     const entry = scenario({ tickets, pulls, judgeLock })
     keepWrites(entry, tickets, pulls)
     mkdirSync(join(entry.env.stateDir, "red"), { recursive: true })
@@ -6753,10 +6753,11 @@ const lockCases = async () => {
     only(given.entry.calls, "merge").map((call) => [call[1], call[2]]),
     given.entry.launched.length,
   ], [1, true, true, true, true, false, 0, [["ui", 30]], 0])
-  const slowLock = await judged({ verdict: "name", paths: [SUPPORT], reason: "It serves the named test.", source: "Technical details" }, [NAMED_TEST, SUPPORT], { runs: 0 })
-  const lockReads = slowReads(slowLock.entry)
+  // A second pull request of ticket 7 has a conflict, so a merge-forward launches on the ticket after the decision write.
+  const slowLock = await judged({ verdict: "name", paths: [SUPPORT], reason: "It serves the named test.", source: "Technical details" }, [NAMED_TEST, SUPPORT], { runs: 0, more: [pull(31, { headSha: NEXT_HEAD, mergeState: "DIRTY", files: [NAMED_TEST] })] })
+  slowReads(slowLock.entry)
   await slowLock.entry.run()
-  same("drive: lock judge: the body write of its decision moves no read time of the ticket", [only(slowLock.entry.calls, "updateBody").length, lockReads.late()], [1, 0])
+  same("drive: lock judge: the launch after the body write of its decision records the read at the tick start", [only(slowLock.entry.calls, "updateBody").length, launchReads(slowLock.entry, 7)], [1, [iso(0)]])
   const dropped = await judged({ verdict: "drop", paths: [SUPPORT], instruction: "Restore the support file from origin/main.", reason: "No part of the ticket asks for it." }, [NAMED_TEST, SUPPORT])
   same("drive: lock judge: a change that the ticket does not ask for is dropped by a fix order, with no owner and no merge", [
     only(dropped.entry.calls, "judgeLock").length,
@@ -7276,9 +7277,9 @@ const judgeAndGateReviewCases = async () => {
     },
   })
   keepWrites(settledByJudge, heldTickets)
-  const judgeReads = slowReads(settledByJudge)
+  slowReads(settledByJudge)
   await settledByJudge.run()
-  same("drive: judge: the body write of its answer moves no read time of the ticket", judgeReads.late(), 0)
+  same("drive: judge: the launch after the body write of its answer records the read at the tick start", [only(settledByJudge.calls, "updateBody").length, launchReads(settledByJudge, 8)], [1, [iso(0)]])
   same("drive: judge: settleQuestions answers an engineering report without creating an Ecliptic decision and resumes", [
     requests(settledByJudge).length,
     heldTickets[0].labels.includes("needs:owner"),
