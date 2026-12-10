@@ -31,7 +31,7 @@ import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
 import { CI_CONTENT_LOCKED, ciOpenChanges, DESIGN_LABEL, GATE_LABEL, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
-import { SIZE_CAP_DECISION, highestTotal, isSizeCapQuestion, noteSections, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
+import { SIZE_CAP_DECISION, highestTotal, isSizeCapQuestion, needsOf, noteSections, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { RED_TIMEOUT_MS, redApplies } from "./lib/red-check.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
 import { gateCommands, worktreeStatus } from "./lib/worker-gate-hook.mjs"
@@ -286,7 +286,7 @@ const partsOf = (ticket) => {
   // The newest part set is in force, so an older set with another total is dropped.
   for (const entry of ownerParts(ticket.comments.filter((comment) => comment.kind === null)).sort((left, right) => left.createdAt.localeCompare(right.createdAt))) {
     const part = partOf(entry)
-    if (part) byNumber.set(part.number, { ...part, comment: entry, paths: pathsOf(entry.body), find: /^Kind: find\s*$/m.test(entry.body) })
+    if (part) byNumber.set(part.number, { ...part, comment: entry, paths: pathsOf(entry.body), needs: needsOf(entry.body), find: /^Kind: find\s*$/m.test(entry.body) })
   }
   return [...byNumber.values()].sort((left, right) => left.number - right.number)
 }
@@ -294,8 +294,11 @@ const partsOf = (ticket) => {
 /** The comma-separated pathspecs of the line `Paths:` of a part comment; null when the part names none. */
 const pathsOf = (body) => {
   const line = /^Paths:\s*(.+)$/m.exec(body)?.[1]
-  return line ? line.split(",").map((item) => item.trim()).filter(Boolean) : null
+  return line ? line.split(",").map((item) => unquoted(item.trim())).filter(Boolean) : null
 }
+
+/** A pathspec without the backticks that markdown puts around it: git and the literal compare read them as part of the name. */
+const unquoted = (spec) => spec.replace(/^`+|`+$/g, "")
 
 const isMagic = (spec) => spec.startsWith(":") || /[*?[]/.test(spec)
 const trimSlash = (spec) => spec.replace(/\/+$/, "")
@@ -307,7 +310,8 @@ const literalOverlap = (left, right) => {
 }
 
 /** Two parts overlap when `git ls-files` at main lists one file for both pathspec sets, or a literal path of one holds a literal path of the other. */
-export const pathsOverlap = async (env, repoPath, left, right) => {
+export const pathsOverlap = async (env, repoPath, leftSpecs, rightSpecs) => {
+  const [left, right] = [leftSpecs.map(unquoted), rightSpecs.map(unquoted)]
   if (left.some((first) => !isMagic(first) && right.some((second) => !isMagic(second) && literalOverlap(first, second)))) return true
   const list = async (specs) => new Set((await env.git(repoPath, ["ls-files", "--", ...specs])).stdout.split("\n").filter(Boolean))
   const [first, second] = [await list(left), await list(right)]
@@ -4276,6 +4280,8 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   const openParts = parts.filter(inFlight)
   const foreign = tracking.some((pull) => !parts.some((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)))
   for (const entry of pending) {
+    // A part waits for each part on its `Needs:` line, whatever its `Paths:` line says.
+    if (!entry.needs.every((number) => parts.some((other) => other.number === number && partDone(other)))) continue
     const earlierDone = parts.filter((other) => other.number < entry.number).every(partDone)
     let free = earlierDone && openParts.length === 0 && !foreign
     if (!free && entry.paths !== null && !foreign && openParts.every((other) => other.paths !== null)) {

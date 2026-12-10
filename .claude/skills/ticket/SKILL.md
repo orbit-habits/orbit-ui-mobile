@@ -109,7 +109,7 @@ Cross-repository work is an api ticket that blocks a ui ticket.
 
 Write the work of a large ticket as numbered comments. The first line of each is exactly `## Part n of m: <title>`, with no ticket number before `Part`, or the driver reads no part. Each part is one behaviour. Each part is small enough for one Sonnet order under the 45 minute ceiling. That is about 200 changed lines, and never more than 400 lines or 30 files, counted by `tools/lib/diff-size.mjs` (a whole deleted file, a pure rename, a generated file and replay-proved output count 0).
 
-Each part names its files, its cascade edits and its checks. Add a `Paths:` line when the part can run beside other parts. Add `Kind: find` for a read-only find part.
+Each part names its files, its cascade edits and its checks. Add a `Paths:` line when the part can run beside other parts. Add the line `Needs: Part <n>[, Part <m>]` when the part waits for another part. The driver then starts the part only after each needed part is done. The driver refuses a part that has a `Paths:` line and states its wait only in prose. Add `Kind: find` for a read-only find part.
 
 Each build part ships one pull request. Never write a part for a step of the owner or of his own Claude session. The last part puts that step on its Remaining line as an `owner:` or `owner-work:` item.
 

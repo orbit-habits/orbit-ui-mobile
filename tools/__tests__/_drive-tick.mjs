@@ -355,6 +355,19 @@ const admissionCases = async () => {
   T("drive: two literal paths overlap when one holds the other", await pathsOverlap({ git: async () => ({ stdout: "" }) }, "/r/ui", ["apps/web/"], ["apps/web/a.ts"]) === true)
   T("drive: two disjoint literal paths do not overlap", await pathsOverlap({ git: async () => ({ stdout: "" }) }, "/r/ui", ["apps/web/"], ["apps/mobile/a.ts"]) === false)
 
+  const chat = (app) => `\`apps/${app}/__tests__/components/chat/\``
+  const needed = [partComment(4, 5, `Paths: ${chat("web")}`), partComment(5, 5, "Start after Part 4 merges.\nNeeds: Part 4\nPaths: apps/web/e2e/layout/block-close.spec.ts")]
+  const waits = scenario({ tickets: [ticket(7, { comments: needed })], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-part-4" })] } })
+  await waits.run()
+  same("drive: a part that needs an open part does not start, though their Paths are disjoint", waits.launched.length, 0)
+  const met = scenario({ tickets: [ticket(7, { comments: needed })], routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7-part-4", "Remaining: Part 5")])] })
+  await met.run()
+  same("drive: the part starts after the part that it needs merges", met.launched.map((entry) => entry.worktree.endsWith("chore-ticket-7-part-5")), [true])
+  T("drive: backticked Paths of one directory and a file under it overlap", await pathsOverlap({ git: async () => ({ stdout: "" }) }, "/r/ui", [chat("web")], ["`apps/web/__tests__/components/chat/choice-block.test.tsx`"]) === true)
+  const quoted = scenario({ tickets: [ticket(7, { comments: [partComment(1, 2, `Paths: ${chat("web")}`), partComment(2, 2, "Paths: `apps/web/__tests__/components/chat/choice-block.test.tsx`")] })], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-part-1" })] } })
+  await quoted.run()
+  same("drive: a next part whose backticked Paths sit inside an open part's Paths is held", quoted.launched.length, 0)
+
   const blockedPull = scenario({ tickets: [ticket(7, { blockedBy: [blocker(5)] })], pulls: { ui: [pull(30)] } })
   await blockedPull.run()
   same("drive: a pull request whose ticket has an open blocker gets no order and no merge", [only(blockedPull.calls, "merge").length, blockedPull.launched.length], [0, 0])
