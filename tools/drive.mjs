@@ -25,7 +25,7 @@ import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUME
 import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
-import { pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
+import { callRows, pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
 import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
@@ -683,7 +683,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], paces: {}, callStopped: new Set(), reviewerMove: null, account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -2423,7 +2423,8 @@ const startFinding = async (env, mem, { blocked, free, row }) => {
   if (await filedFinding(env, next) !== null) return dropFinding(env, next.key)
   writeFindings(env.stateDir, readFindings(env.stateDir).map((entry) => (entry.key === next.key ? { ...entry, tries: entry.tries + 1 } : entry)))
   free[row] -= 1
-  await startRunOf(env, mem, { ...FINDING_RUN, order: findingOrder(next) }, env.worker.findingInvocation, { limits: { ...env.worker.WORKER_LIMITS, hardCeilingMs: FINDING_TIMEOUT_MS }, onExit: (result) => endFinding(env, mem, row, next, result) })
+  mem.findingRow = row
+  await startRunOf(env, mem, { ...FINDING_RUN, order: findingOrder(next) }, env.worker.findingInvocation, { row, limits: { ...env.worker.WORKER_LIMITS, hardCeilingMs: FINDING_TIMEOUT_MS }, onExit: (result) => endFinding(env, mem, row, next, result) })
 }
 
 const outsideTicket = async (env, ctx, pull) => {
@@ -4554,9 +4555,9 @@ const syncStop = async (env, tickets, pace, { holdsPullfrog = true } = {}) => {
   if (pace.weekly) {
     log(env, "driver", "stop", `weekly usage ${pace.utilization.toFixed(3)} of the main account is at 90%`)
     if (env.dryRun || issue !== null) return
-    const message = `Weekly usage of the main account reached 90% (${pace.utilization.toFixed(3)}, resets ${new Date(pace.resetsAt * 1000).toISOString()}). ${holdsPullfrog ? "The main account starts no worker and Pullfrog posts no request." : "The main account starts no worker, and its questions, review and finding runs wait. Pullfrog runs on another account and keeps posting requests."} Tell the owner session to continue over 90%.`
-    const waiting = holdsPullfrog ? "As revisões esperam" : "As perguntas, a revisão e a busca de problemas esperam"
-    const created = await openProblem(env, { title: STOP_TITLE, body: message, notice: { key: "weekly-stop", lines: ["⏸️ O Orbit não começa trabalho novo na conta principal: ela usou 90% da semana.", `${waiting} até ${clock(pace.resetsAt * 1000)}. Para seguir agora, rode /over-limit.`] } })
+    const message = `Weekly usage of the main account reached 90% (${pace.utilization.toFixed(3)}, resets ${new Date(pace.resetsAt * 1000).toISOString()}). ${holdsPullfrog ? "The main account starts no worker and Pullfrog posts no request." : "The main account starts no worker. Its questions, review and finding runs go to the next claude row with room, and wait only while every claude row is stopped. Pullfrog runs on another account and keeps posting requests."} Tell the owner session to continue over 90%.`
+    const waiting = holdsPullfrog ? `As revisões esperam até ${clock(pace.resetsAt * 1000)}. Para seguir agora, rode /over-limit.` : "As perguntas, a revisão e a busca de problemas rodam na próxima conta com folga e só esperam se todas as contas pararem. Para a conta principal trabalhar acima de 90% nesta semana, rode /over-limit."
+    const created = await openProblem(env, { title: STOP_TITLE, body: message, notice: { key: "weekly-stop", lines: ["⏸️ O Orbit não começa trabalho novo na conta principal: ela usou 90% da semana.", waiting] } })
     tickets.push({ number: created.number, title: STOP_TITLE, labels: [OWNER], comments: [], blockedBy: [], body: message })
     return
   }
@@ -4765,16 +4766,16 @@ const runLive = (env, mem, { stem, slot }) => mem[slot] !== null || pidFileOf(en
 
 /**
  * Starts one headless coordinator run. The run takes no worker slot. It runs in its own worktree (`runWorktree`), not in the driver
- * worktree, so a driver switch does not wait for it. It runs on the login of the Reviewer row with the coordinator model and the owner's gh login.
+ * worktree, so a driver switch does not wait for it. It runs on the login of `row` (the first claude row with room) with the coordinator model and the owner's gh login.
  * The start goes to `<stem>.json` before the launch.
  */
-const startRunOf = async (env, mem, run, invocationOf, { limits = null, state = null, onExit = null } = {}) => {
+const startRunOf = async (env, mem, run, invocationOf, { row = null, limits = null, state = null, onExit = null } = {}) => {
   const { stem, slot, order } = run
   // The worker token cannot read the ticket repository, so the run uses the owner's gh login and never falls back to the worker token.
   const token = await env.worker.readOwnerToken({ parentEnvironment: process.env })
   if (token === null) return log(env, stem, "refused", "no owner gh login: run gh auth login")
-  // The run uses the login of the Reviewer row, because the slot, the block and the stop of that row gate it.
-  const reviewer = reviewerOf(mem)
+  // The run uses the login of `row`, the first claude row with room (`callRows`), and else the Reviewer row.
+  const reviewer = row ?? reviewerOf(mem)
   const configDirectory = reviewer === null || runnerOfAccount(mem, reviewer) !== "claude" ? null : claudeHomeOf(env.home, reviewer, rowOf(mem, reviewer))
   const invocation = invocationOf({ home: env.home, parentEnvironment: process.env, token, configDirectory })
   const worktree = await runWorktree(env, run)
@@ -4823,7 +4824,7 @@ const endQuestionsRun = async (env, saved, exit, afterTickets = null) => {
  * Starts one `/questions --auto` run when a held item has a `needs-owner` report newer than the last good run, after a failed run
  * passes its retry wait, or on its 2-hour schedule while held items remain, and no run is live. Reaps an unended run first.
  */
-const startQuestions = async (env, mem, { tickets, states, blocked }) => {
+const startQuestions = async (env, mem, { tickets, states, blocked, row = null }) => {
   if (!env.driverWorktree || runLive(env, mem, QUESTIONS_RUN)) return
   let saved = readQuestionsState(env.stateDir)
   if (saved !== null && (saved.endedAt === null || (!("endedAt" in saved) && existsSync(questionsLogOf(env.stateDir, saved.startedAt))))) {
@@ -4839,6 +4840,7 @@ const startQuestions = async (env, mem, { tickets, states, blocked }) => {
   if (blocked !== null) return log(env, QUESTIONS_RUN.stem, "wait", `${blocked}: ${held.join(", ")}`)
   const before = questionsBefore(env, tickets)
   await startRunOf(env, mem, QUESTIONS_RUN, env.worker.questionsInvocation, {
+    row,
     state: ({ logFile }) => ({ logFile, before, endedAt: null }),
     onExit: (result, meta) => endQuestionsRun(env, { ...meta, before }, result),
   })
@@ -4855,14 +4857,14 @@ const parkedItems = (tickets, states) => [
  * start is more than 24 hours old. It stops with the main account at 90% like a worker. No owner run starts it, and the driver
  * sends no notice for it.
  */
-const startHarnessReview = async (env, mem, { tickets, states, blocked }) => {
+const startHarnessReview = async (env, mem, { tickets, states, blocked, row = null }) => {
   if (!env.driverWorktree || runLive(env, mem, HARNESS_REVIEW_RUN)) return
   if (env.now() - readRunStart(env.stateDir, HARNESS_REVIEW_RUN) <= HARNESS_REVIEW_EVERY_MS) return
   const parked = parkedItems(tickets, states)
   if (parked.length === 0) return
   const { stem } = HARNESS_REVIEW_RUN
   if (blocked !== null) return logChange(env, mem, { scope: `wait ${stem}`, signature: blocked, item: stem, action: "wait", reason: `${blocked}: ${parked.join(", ")}` })
-  await startRunOf(env, mem, HARNESS_REVIEW_RUN, env.worker.harnessReviewInvocation)
+  await startRunOf(env, mem, HARNESS_REVIEW_RUN, env.worker.harnessReviewInvocation, { row })
 }
 
 /**
@@ -4942,6 +4944,9 @@ const runTick = async (env, mem) => {
   const markPhase = (name) => { const now = env.clock(); phases.push({ name, ms: now - phaseAt }); phaseAt = now }
   env.lines = []
   env.reads = new Map()
+  // The judge and review calls read the rows and the paces of this tick through `env.memory`. A call that exited with no tokens stops its row for this tick only.
+  env.memory = mem
+  mem.callStopped = new Set()
   await ensureGeminiCheck(env, mem)
   // A change of the table applies on the next tick, with no restart.
   mem.rows = rowsOf(env)
@@ -4988,6 +4993,7 @@ const runTick = async (env, mem) => {
   const allowances = readAllowances(env)
   const paces = {}
   for (const row of mem.rows) paces[row.name] = decidePace(env, mem, running, allowances, row)
+  mem.paces = paces
   // One probe for each account, only at a start with no reading, or each hour while the driver is paused or the account is stopped
   // by a usage limit. The weekly stop runs no probe on a claude row, while a gemini row still reads `/usage` each hour. The pause is the main account's: Pullfrog runs on it.
   for (const row of mem.rows) {
@@ -5009,7 +5015,8 @@ const runTick = async (env, mem) => {
   const stoppedAll = names.every((name) => paces[name].state === "absent" || paces[name].stopped)
   const free = Object.fromEntries(names.map((name) => [name, paces[name].free]))
   // A live finding run holds one slot of the declared Reviewer row.
-  if (declared !== null && runLive(env, mem, FINDING_RUN)) free[declared] = Math.max(0, free[declared] - 1)
+  const findingRow = mem.findingRow ?? declared
+  if (findingRow !== null && free[findingRow] !== undefined && runLive(env, mem, FINDING_RUN)) free[findingRow] = Math.max(0, free[findingRow] - 1)
   const sumFree = (rowNames) => rowNames.reduce((total, name) => total + free[name], 0)
   const claudeRoom = () => sumFree(mem.rows.filter((row) => row.runner === "claude").map((row) => row.name))
   const full = stoppedAll ? "the weekly usage stop holds every worker" : "every free worker slot is taken"
@@ -5114,10 +5121,13 @@ const runTick = async (env, mem) => {
     markPhase("launch")
     await sweepWorktrees(env, mem, states).catch((error) => log(env, "worktrees", "error", error.message))
     markPhase("sweep")
-    const runBlock = holdReason ?? (declaredStopped ? "the main account is stopped" : limitSeen.rows.has(declared) ? limitStop(declared) : null)
-    await startQuestions(env, mem, { tickets, states, blocked: runBlock }).catch((error) => log(env, QUESTIONS_RUN.stem, "error", error.message))
-    await startHarnessReview(env, mem, { tickets, states, blocked: runBlock }).catch((error) => log(env, HARNESS_REVIEW_RUN.stem, "error", error.message))
-    await startFinding(env, mem, { blocked: runBlock, free, row: declared }).catch((error) => log(env, FINDING_RUN.stem, "error", error.message))
+    // The questions, harness review and finding runs take the first claude row with room, so a stop of the main row holds them only while every claude row is stopped.
+    const withRoom = callRows({ rows: mem.rows, paces, known: knownAccounts(mem), reviewer: declared ?? MAIN, skip: [...limitSeen.rows] }).filter((name) => !paces[name].stopped)
+    const runRow = withRoom[0] ?? null
+    const runBlock = holdReason ?? (runRow !== null ? null : declaredStopped ? "the main account is stopped" : limitSeen.rows.has(declared) ? limitStop(declared) : "no claude row has room")
+    await startQuestions(env, mem, { tickets, states, blocked: runBlock, row: runRow }).catch((error) => log(env, QUESTIONS_RUN.stem, "error", error.message))
+    await startHarnessReview(env, mem, { tickets, states, blocked: runBlock, row: runRow }).catch((error) => log(env, HARNESS_REVIEW_RUN.stem, "error", error.message))
+    await startFinding(env, mem, { blocked: runBlock, free, row: withRoom.find((name) => free[name] > 0) ?? runRow }).catch((error) => log(env, FINDING_RUN.stem, "error", error.message))
     markPhase("questions")
   }
   if (!env.dryRun && env.now() - mem.lastIntakeAt >= HOUR_MS) {
@@ -5360,13 +5370,55 @@ export const workerRunWith = ({ readToken = workerApi.readWorkerToken, run = run
   return run(file, args, { cwd, env: { ...workerApi.workerEnvironmentFor(process.env, token), GIT_TERMINAL_PROMPT: "0" }, timeoutMs: 300 * 1000 })
 }
 
+/** True when a failed `claude -p --output-format json` call used no tokens: the call never reached the model on that row, so the row cannot serve it. */
+const usedNoTokens = (result) => {
+  try {
+    const { usage } = JSON.parse(result.stdout)
+    return usage !== null && typeof usage === "object" && ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"].every((key) => (usage[key] ?? 0) === 0)
+  } catch { return false }
+}
+
+/** The text of a failed call: the `result` of its JSON envelope, else the first 400 characters of its output. */
+const failureText = (result) => {
+  const raw = (result.stderr || result.stdout || "").trim()
+  try { const { result: text } = JSON.parse(result.stdout); if (typeof text === "string" && text.trim() !== "") return text.trim().slice(0, 400) } catch { /* the output is no JSON */ }
+  return raw.slice(0, 400)
+}
+
+/**
+ * Runs one `claude -p` call of a judge or a review (`kind`) on the first claude row with room (`callRows`), on the home of that row, and logs the row.
+ * A call that exits with no tokens never reached the model on its row, so that row takes no more of these calls this tick and the same call runs on the next row.
+ * Any other failure throws and marks no row. With no row left it throws with the next reset time, so the caller holds.
+ * Precedent: the LiteLLM Router cools down a deployment after a 429 and routes to the next one (https://docs.litellm.ai/docs/routing).
+ */
+export const askClaude = async (env, { kind, item, args, options }) => {
+  const mem = env.memory
+  const rows = mem.rows.length > 0 ? mem.rows : [{ name: MAIN, runner: "claude", workers: 1 }]
+  const logins = knownAccounts(mem)
+  const known = logins.length > 0 ? logins : [MAIN]
+  const eligible = rows.filter((row) => row.runner === "claude" && known.includes(row.name))
+  const until = (name) => Math.max(stateOf(mem, name).stoppedUntil ?? 0, mem.callStopped.has(name) ? limitEnd(env, mem, name) : 0)
+  for (;;) {
+    const skip = eligible.map((row) => row.name).filter((name) => until(name) > env.now())
+    const [name] = callRows({ rows, paces: mem.paces, known, main: MAIN, skip })
+    if (name === undefined) throw new Error(skip.length === 0 ? `no claude row has a login for the ${kind}` : `every claude row is stopped for the ${kind}; the next reset is ${new Date(Math.min(...skip.map(until))).toISOString()}`)
+    const directory = claudeHomeOf(env.home, name, rowOf(mem, name))
+    log(env, item, "claude-row", `${kind} on ${name}`)
+    const result = await env.runClaude(args, { ...options, env: directory === null ? workerEnvironment(process.env) : { ...workerEnvironment(process.env), CLAUDE_CONFIG_DIR: directory } })
+    if (!result.error && result.status === 0) return result.stdout
+    if (result.error || !usedNoTokens(result)) throw new Error(`${kind} claude exited ${result.status ?? result.error?.message ?? "none"} on ${name}: ${failureText(result)}`)
+    mem.callStopped.add(name)
+    log(env, item, "claude-row-stop", `${kind} on ${name} exited ${result.status} with 0 tokens; ${name} takes no ${kind} call until the next tick, and the call goes to the next row`)
+  }
+}
+
 /** The real seams of the driver. A test builds its own with the same members. */
 const realEnvironment = ({ dryRun = false } = {}) => {
   const config = readDriveConfig()
   const stateDir = join(commonDirOf(config.repos.ui), "orbit-drive")
   mkdirSync(join(stateDir, "logs"), { recursive: true })
   const home = homedir()
-  return {
+  const env = {
     config, dryRun, stateDir, home, github: { ...githubApi, readTickets: githubApi.ticketReader() }, worker: workerApi, now: () => Date.now(), clock: () => performance.now(), lines: [],
     accountTable: () => readAccountTable({ home }),
     reviewerSecret: reviewerSecretStore({ dir: stateDir, slugs: REPOSITORY_KEYS.map((key) => repositorySlug(config.repos[key])), runGh: (args, input) => runBounded("gh", args, { timeoutMs: 60 * 1000, input }) }),
@@ -5375,6 +5427,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     releasePorts: realPorts({ run: runBounded, toolsDirectory: dirname(fileURLToPath(import.meta.url)) }),
     smoke: async (worktree) => { const [file, ...args] = smokeArguments(worktree); return (await runBounded(file, args, { timeoutMs: 60 * 1000 })).status === 0 },
     log: (line) => console.log(line),
+    runClaude: (args, options) => runBounded("claude", args, options),
     slugOf: (key) => (key === "tickets" ? config.tickets.repository : repositorySlug(config.repos[key])),
     git: (cwd, args) => runBounded("git", ["-C", cwd, ...args], { timeoutMs: 300 * 1000 }),
     workerRun: workerRunWith(),
@@ -5391,15 +5444,12 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     ownerStepProblems: (text) => ownerStepProblems(text, { cwd: stateDir }),
     judgeReport: async ({ ticket, pull = null, report, feedback = [] }) => {
       const directories = [...Object.values(config.repos), join(home, "Developer", "brain")].filter((dir) => existsSync(dir))
-      const result = await runBounded("claude", judgeArguments({ directories, rules: readOwnerSteps() }), {
+      return askClaude(env, { kind: "judge", item: `ticket#${ticket.number}`, args: judgeArguments({ directories, rules: readOwnerSteps() }), options: {
         cwd: stateDir,
-        env: workerEnvironment(process.env),
         input: judgeInput({ ticket, pull, report, feedback }),
         timeoutMs: JUDGE_TIMEOUT_MS,
         maxBuffer: 16 * 1024 * 1024,
-      })
-      if (result.error || result.status !== 0) throw new Error(`judge claude exited ${result.status ?? result.error?.message ?? "none"}: ${(result.stderr || result.stdout || "").trim().slice(0, 400)}`)
-      return result.stdout
+      } })
     },
     judgeLock: async ({ item, repoKey, pull, ticket, unnamed, kinds }) => {
       if (pull.crossRepository) throw new Error(`Refusing to run the lock judge on cross-repository pull request ${item}`)
@@ -5407,15 +5457,12 @@ const realEnvironment = ({ dryRun = false } = {}) => {
       await runText("git", ["-C", repoPath, "fetch", "origin", pull.baseRef, `refs/pull/${pull.number}/head`])
       const diffResult = await runBounded("git", ["-C", repoPath, "diff", "--no-color", "--no-ext-diff", `${pull.baseSha}...${pull.headSha}`, "--", ...unnamed], { timeoutMs: 120 * 1000, maxBuffer: 32 * 1024 * 1024 })
       if (diffResult.error || diffResult.status !== 0) throw new Error(`git diff of the unnamed paths of ${item} failed: ${(diffResult.stderr || "").trim()}`)
-      const result = await runBounded("claude", lockJudgeArguments({ directories: [repoPath] }), {
+      return askClaude(env, { kind: "lock-judge", item, args: lockJudgeArguments({ directories: [repoPath] }), options: {
         cwd: stateDir,
-        env: workerEnvironment(process.env),
         input: lockJudgeInput({ ticket, pull, unnamed, fixSection: sectionOf(ticket.body, "## Permanent fix"), namedKinds: kinds, diff: diffResult.stdout, otherFiles: (pull.files ?? []).filter((path) => !unnamed.includes(path)) }),
         timeoutMs: LOCK_JUDGE_TIMEOUT_MS,
         maxBuffer: 16 * 1024 * 1024,
-      })
-      if (result.error || result.status !== 0) throw new Error(`lock-judge claude exited ${result.status ?? result.error?.message ?? "none"}: ${(result.stderr || result.stdout || "").trim().slice(0, 400)}`)
-      return result.stdout
+      } })
     },
     reviewGatePull: async ({ item, repoKey, pull, ticket, lockedPaths, findings }) => {
       if (pull.crossRepository) throw new Error(`Refusing to run gate review on cross-repository pull request ${item}`)
@@ -5448,15 +5495,13 @@ const realEnvironment = ({ dryRun = false } = {}) => {
         }
       }
       const testResult = { ok: testsOk, summary: failedSummary, output: outputs.join("\n\n") }
-      const reviewRun = await runBounded("claude", gateReviewArguments({ directories: [worktree] }), {
+      const reviewText = await askClaude(env, { kind: "gate-review", item, args: gateReviewArguments({ directories: [worktree] }), options: {
         cwd: stateDir,
-        env: workerEnvironment(process.env),
         input: gateReviewInput({ item, pull, ticket, lockedPaths, findings, diff: diffResult.stdout, testResult }),
         timeoutMs: GATE_REVIEW_TIMEOUT_MS,
         maxBuffer: 16 * 1024 * 1024,
-      })
-      if (reviewRun.error || reviewRun.status !== 0) throw new Error(`gate-review claude exited ${reviewRun.status ?? reviewRun.error?.message ?? "none"}: ${(reviewRun.stderr || reviewRun.stdout || "").trim().slice(0, 400)}`)
-      return evaluateGateVerdict(parseGateReview(reviewRun.stdout), testResult)
+      } })
+      return evaluateGateVerdict(parseGateReview(reviewText), testResult)
     },
     keychain: async (service) => { const result = await runBounded("security", ["find-generic-password", "-s", service, "-w"], { timeoutMs: 15 * 1000 }); return result.status === 0 && result.stdout.trim() !== "" ? result.stdout.trim() : null },
     fetchJson: async (url, { headers }) => { const response = await fetch(url, { headers }); if (!response.ok) throw new Error(`${url} returned ${response.status}`); return { body: await response.json(), link: response.headers.get("link") } },
@@ -5481,6 +5526,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     },
     sleep: (ms, mem) => new Promise((resolve) => { const timer = setTimeout(resolve, ms); mem.wake = () => { clearTimeout(timer); resolve() } }),
   }
+  return env
 }
 
 /** A function that calls `read` at most once in each `ms`, and gives the last value between the calls. */

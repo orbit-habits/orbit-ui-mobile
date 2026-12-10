@@ -3,7 +3,7 @@ import { join } from "node:path"
 
 import { main, parseArguments } from "../drive.mjs"
 import { readRepositoryState } from "../lib/github.mjs"
-import { pullfrogStart, reviewerSecretStore, reviewerTarget } from "../lib/reviewer-move.mjs"
+import { callRows, pullfrogStart, reviewerSecretStore, reviewerTarget } from "../lib/reviewer-move.mjs"
 import { root, same } from "./_harness.mjs"
 
 const N = "lib/reviewer-move.mjs"
@@ -43,6 +43,11 @@ const casesTarget = () => {
   same(`${N}: a tie in free slots goes to the first claude row in table order`, target({ main: pace(true), a: pace(false, 2), b: pace(false, 2) }), "a")
   same(`${N}: a stopped row, a row with no known login and a row with 0 workers never take the role`, reviewerTarget({ rows: [row("main"), row("a"), row("b"), row("c", { workers: 0 })], paces: { main: pace(true), a: pace(true), b: pace(false), c: pace(false, 5) }, known: ["main", "a", "c"], declared: "main" }), null)
   same(`${N}: a gemini row never takes the role`, target({ main: pace(true), a: pace(true), b: pace(true), gem: pace(false, 3) }), null)
+  const calls = (paces, extra = {}) => callRows({ rows: [row("a"), row("main"), row("b"), row("c", { workers: 0 }), row("gem", { runner: "gemini" })], paces, known: ["main", "a", "b", "c", "gem"], ...extra })
+  same(`${N}: a call goes to the row main first when it has room, then to the other claude rows in table order`, calls({ main: pace(false), a: pace(false), b: pace(false) }), ["main", "a", "b"])
+  same(`${N}: a call skips a row in skip and goes to the row with room`, calls({ main: pace(false), a: pace(false), b: pace(false) }, { skip: ["main"] }), ["a", "b"])
+  same(`${N}: a weekly pace stop ranks a row after the rows with room and never drops it`, calls({ main: pace(true, 0, null), a: pace(false), b: pace(false) }), ["a", "b", "main"])
+  same(`${N}: a call never goes to a gemini row, a row with 0 workers or a row with no known login, except the Reviewer row`, [calls({ main: pace(false), a: pace(false), c: pace(false) }, { known: ["main", "a", "c"] }), calls({ c: pace(false) }, { known: ["c"], reviewer: "c" })], [["main", "a"], ["c"]])
   same(`${N}: a moved holder that hits a usage limit while the Reviewer row is at a weekly stop moves to the next open claude row`, target({ main: pace(true, 0, null), a: pace(true, 0, 2), b: pace(false, 1), gem: pace(false, 9) }, { holder: "a" }), "b")
 }
 

@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { OWNER_ITEM, pauseBetweenTicks, releaseNowText, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
+import { OWNER_ITEM, askClaude, pauseBetweenTicks, releaseNowText, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readRepositoryState, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
@@ -177,6 +177,24 @@ const FORBIDDEN_OUTPUT = "remote: Permission to thomasluizon/orbit-ui-mobile.git
 const resultLine = (text) => `${JSON.stringify({ type: "result", result: text })}\n`
 const clean = { exitCode: 0, killed: null, sessionId: "s1", utilization: null, resetsAt: null, result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null } }
 const heads = (before, after) => { const queue = [before, after]; return ["rev-parse", () => `${queue.length > 1 ? queue.shift() : queue[0]}\n`] }
+
+/** The `claude -p` envelope of a call that never reached the model: exit 1, 0 tokens, 0 cost. */
+const NO_TOKENS = { status: 1, stderr: "", stdout: JSON.stringify({ type: "result", is_error: true, result: "You've hit your limit", total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } }) }
+/** Gives a scene the rows `main` and `old-max`, each with a login, and a `runClaude` that answers by the home of the row: a row in `failing` returns `failure`, the other returns the `verdict`. The calls of `runClaude` go to `scene.rowCalls`. */
+const claudeRows = (scene, { failing = ["main"], failure = NO_TOKENS, verdict }) => {
+  const { env } = scene
+  const row = (name, home, extra) => ({ name, account: `${name}@x`, runner: "claude", home, workers: 2, pace: 0.9, model: null, from: null, until: null, reviewer: false, ...extra })
+  env.accountTable = () => ({ status: "ok", rows: [row("main", "/home/x/.claude", { reviewer: true }), row("old-max", "/home/x/.claude-old-max", { pace: "off", account: WORKER_AUTH.email })], errors: [] })
+  const mainAuth = env.authStatus
+  env.authStatus = async (name, runner, record) => (name === "old-max" ? structuredClone(WORKER_AUTH) : mainAuth(name, runner, record))
+  scene.rowCalls = []
+  env.runClaude = async (args, options) => {
+    const name = options.env.CLAUDE_CONFIG_DIR === undefined ? "main" : "old-max"
+    scene.rowCalls.push(name)
+    return failing.includes(name) ? failure : { status: 0, stderr: "", stdout: JSON.stringify({ type: "result", result: JSON.stringify(verdict) }) }
+  }
+}
+const logged = (scene, word) => scene.messages.filter((line) => line.includes(word))
 
 /** Makes the fake GitHub keep the driver's writes to the tickets and pull requests, so the next tick reads them the way GitHub returns them. */
 const keepWrites = (scene, tickets, pulls = null) => {
@@ -4146,6 +4164,22 @@ const formerNameCases = async () => {
   keepWrites(judged, judgedTickets)
   await judged.run()
   same("drive: a judge decision counts as the answer of projectOwner in the same tick, so the ticket launches at once", [judged.launched.length, judgedTickets[0].labels.includes(OWNER_LABEL)], [1, false])
+  // The judge runs on the first claude row with room: a call that exits 1 with 0 tokens on `main` goes to `old-max` in the same tick.
+  const rowJudge = async ({ failing = ["main"], failure = NO_TOKENS } = {}) => {
+    const rowTickets = [ticket(7, { comments: [launchRecord] })]
+    const scene = scenario({ tickets: rowTickets, routes: [["--state merged", JSON.stringify([merged(7, "Remaining: owner: pick the export format", "chore/ticket-7")])]], ...MOVED })
+    keepWrites(scene, rowTickets)
+    claudeRows(scene, { failing, failure, verdict: { disposition: "decided", answer: "Use CSV.", source: "FEATURES.md:1", nextStep: "Build the export." } })
+    scene.env.judgeReport = (input) => askClaude(scene.env, { kind: "judge", item: `ticket#${input.ticket.number}`, args: [], options: {} })
+    await scene.run()
+    return { scene, rowTickets }
+  }
+  const onOldMax = await rowJudge()
+  same("drive: judge: with the main row at its limit and old-max free, the judge returns a verdict on old-max in the same tick", [onOldMax.scene.rowCalls, logged(onOldMax.scene, "judge-hold").length, logged(onOldMax.scene, "judge-error").length, onOldMax.scene.launched.length, onOldMax.rowTickets[0].labels.includes(OWNER_LABEL), logged(onOldMax.scene, "judge on old-max").length], [["main", "old-max"], 0, 0, 1, false, 1])
+  const bothStopped = await rowJudge({ failing: ["main", "old-max"] })
+  same("drive: judge: with every claude row at its limit the judge holds with one error line that names the next reset", [bothStopped.scene.rowCalls, logged(bothStopped.scene, "judge-error").length, /the next reset is \d{4}-\d\d-\d\dT/.test(logged(bothStopped.scene, "judge-error")[0] ?? ""), logged(bothStopped.scene, "judge-hold").length], [["main", "old-max"], 1, true, 1])
+  const otherFailure = await rowJudge({ failure: { status: 1, stderr: "", stdout: JSON.stringify({ type: "result", is_error: true, result: "boom", usage: { input_tokens: 40, output_tokens: 3 } }) } })
+  same("drive: judge: a call that exits 1 with tokens on a free row marks no row stopped and tries no other row", [otherFailure.scene.rowCalls, otherFailure.scene.mem.callStopped.size, logged(otherFailure.scene, "claude-row-stop").length, logged(otherFailure.scene, "judge-error").length], [["main"], 0, 0, 1])
   const asked = "chore/ticket-7: NEEDS_DECISION: Raise the price?"
   const held = (comments) => [ticket(7, { labels: ["repo:ui", "Improvement", OWNER_LABEL], comments })]
   const repeatedTickets = held([comment("needs-owner", asked, -30 * MINUTE), comment("owner-answer", "2026-11-19: Decided by judge: No.", -20 * MINUTE), comment("needs-owner", asked, -10 * MINUTE)])
@@ -4612,7 +4646,7 @@ const findingCases = async () => {
   reviewOnOwnLogin.env.github.readTickets = async () => [parkedTicket()]
   await reviewOnOwnLogin.run()
   await reviewOnOwnLogin.mem.harnessReview
-  same("drive: harness review: the run launches on the login of the Reviewer row", reviewRuns(reviewOnOwnLogin).map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR), [WORKER_DIRECTORY])
+  same("drive: harness review: the run launches on the first claude row with room, the main row first, and not on the Reviewer row", reviewRuns(reviewOnOwnLogin).map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? "main"), ["main"])
   const plainLogin = scenario({ driver: {} })
   writeQueue(plainLogin, [FINDING])
   await plainLogin.run()
@@ -5124,7 +5158,8 @@ const twoAccountCases = async () => {
   await declaredStopped.run()
   same("drive: the declared Reviewer row at 0.92 with a stop, and the holder on a row with quota, closes no weekly stop issue", [only(declaredStopped.calls, "closeTicket").length, only(declaredStopped.calls, "createTicket").length], [0, 0])
 
-  // The questions, harness review and finding runs start on the main account, so the declared row decides their stop whoever holds the secret.
+  // The questions, harness review and finding runs start on the first claude row with room, so a stop of the main row holds them only while every claude row is stopped.
+  const dirsOf = (scene) => [...questionRuns(scene), ...reviewRuns(scene), ...findingRuns(scene)].map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? "main")
   const localRuns = (scene) => [questionRuns(scene).length, reviewRuns(scene).length, findingRuns(scene).length]
   const localScene = (extra) => {
     const scene = holderScene("worker", { driver: {}, tickets: [ticket(7), heldTicket(8), parkedTicket(9)], probeReading: rejected, ...extra })
@@ -5133,11 +5168,16 @@ const twoAccountCases = async () => {
   }
   const mainWeekly = localScene({ reading: stoppedReading })
   await mainWeekly.run()
-  same("drive: the main account at its weekly stop starts no questions, review or finding run while the holder row has quota", localRuns(mainWeekly), [0, 0, 0])
+  same("drive: the main account at its weekly stop starts its questions, review and finding runs on the holder row while it has quota", [localRuns(mainWeekly), dirsOf(mainWeekly)], [[1, 1, 1], [WORKER_DIRECTORY, WORKER_DIRECTORY, WORKER_DIRECTORY]])
   const mainLimitedLocal = localScene({})
   mainLimitedLocal.mem.stoppedUntil = RESETS_AT * 1000
   await mainLimitedLocal.run()
-  same("drive: the main account at its usage limit starts no questions, review or finding run while the holder row has quota", localRuns(mainLimitedLocal), [0, 0, 0])
+  same("drive: the main account at its usage limit starts its questions, review and finding runs on the holder row while it has quota", [localRuns(mainLimitedLocal), dirsOf(mainLimitedLocal)], [[1, 1, 1], [WORKER_DIRECTORY, WORKER_DIRECTORY, WORKER_DIRECTORY]])
+  const everyRowLimited = localScene({ workerProbeReading: rejected })
+  everyRowLimited.mem.stoppedUntil = RESETS_AT * 1000
+  everyRowLimited.mem.worker.stoppedUntil = RESETS_AT * 1000
+  await everyRowLimited.run()
+  same("drive: with every claude row at its usage limit the questions, review and finding runs wait", localRuns(everyRowLimited), [0, 0, 0])
   const holderOnly = localScene({ workerProbeReading: rejected })
   holderOnly.mem.worker.stoppedUntil = RESETS_AT * 1000
   await holderOnly.run()
@@ -5148,8 +5188,8 @@ const twoAccountCases = async () => {
   same("drive: a Pullfrog usage limit on the holder row blocks no questions run of the main account and names the stopped account", [questionRuns(holderPullfrog).length, holderPullfrog.env.lines.filter((line) => line.startsWith(`ticket ${REPOSITORY}#`) && line.includes("Pullfrog limit"))], [1, [12, 13].map((number) => `ticket ${REPOSITORY}#${number}: wait: a Pullfrog limit stops the worker account`)])
   // The stop issue says what waits: with the holder on another row, Pullfrog keeps posting requests.
   const issueOf = mainWeekly.calls.filter((entry) => entry[0] === "createTicket").map((entry) => entry[1].body)
-  same("drive: the weekly stop issue of the main account does not say that Pullfrog posts no request when another row holds the secret", [issueOf.length, issueOf[0]?.includes("Pullfrog posts no request"), issueOf[0]?.includes("questions, review and finding runs wait")], [1, false, true])
-  same("drive: the weekly stop notice of the main account names the runs that wait when another row holds the secret", only(mainWeekly.calls, "notify").some((entry) => entry[1].includes("As perguntas, a revisão e a busca de problemas esperam até")), true)
+  same("drive: the weekly stop issue of the main account does not say that Pullfrog posts no request when another row holds the secret", [issueOf.length, issueOf[0]?.includes("Pullfrog posts no request"), issueOf[0]?.includes("go to the next claude row with room")], [1, false, true])
+  same("drive: the weekly stop notice of the main account names the runs that wait when another row holds the secret", only(mainWeekly.calls, "notify").some((entry) => entry[1].includes("As perguntas, a revisão e a busca de problemas rodam na próxima conta com folga")), true)
 
   // The hold of Pullfrog requests reads the pace of the holder row.
   const askedPull = () => pull(30, { reviews: [], comments: [comment("ticket", "T")], tracks: 8, headRef: "chore/ticket-8-30" })
@@ -5357,7 +5397,7 @@ const twoAccountCases = async () => {
   const pullfrogLimitedQuestions = scenario({ driver: {},tickets: [ticket(7), heldTicket(8)], pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]], reading: below, workerAuth: WORKER_AUTH, workerReading: below })
   await pullfrogLimitedQuestions.run()
   await pullfrogLimitedQuestions.mem.questions
-  same("drive: with two accounts a Pullfrog usage limit that a plan found starts no questions run on the main account", [questionRuns(pullfrogLimitedQuestions).length, questionLines(pullfrogLimitedQuestions), startedFile(pullfrogLimitedQuestions)], [0, ["questions wait (a Pullfrog limit stops the main account: ticket#8)"], null])
+  same("drive: with two accounts a Pullfrog usage limit that a plan found starts the questions run on the worker row, not on the main account", [questionRuns(pullfrogLimitedQuestions).map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? "main"), questionLines(pullfrogLimitedQuestions)], [[WORKER_DIRECTORY], ["questions launch", "questions exit (0)"]])
   // The early admission chooses 7 to 10, and the limit that the plan finds stops the early launch before it starts one. Those tickets go back to the late admission.
   const unreached = scenario({ tickets: [7, 8, 9, 10, 11, 12, 13, 14].map((number) => ticket(number)), pulls: { ui: [pull(30, { reviews: [], tracks: 14, headRef: "chore/ticket-14-30" })] }, runs: [{ ...failedRun, displayTitle: `Respond to mention on #${30} [abc]` }], routes: [["--log-failed", limitLine], ["--state merged", async () => { releaseUnreached(); await until(() => logReads(unreached).length > 0); await new Promise((resolve) => setTimeout(resolve, 20)); return "[]" }]], reading: below, workerAuth: WORKER_AUTH, workerReading: below })
   unreached.env.planWindowMs = 20
@@ -6614,6 +6654,17 @@ const lockCases = async () => {
     return { entry, tickets, pulls }
   }
   const askedOf = (entry) => entry.hq.lines.filter((line) => line.kind === "request")
+  // The lock judge runs on the first claude row with room, like the judge.
+  const lockTickets = [ticket(7, { labels: ["repo:ui", "design-system", "Bug"], body: fixBody, createdAt: "2026-11-01T00:00:00.000Z" })]
+  const lockPulls = { ui: [pull(30, { files: [NAMED_TEST, SUPPORT], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }
+  const rowLock = scenario({ tickets: lockTickets, pulls: lockPulls })
+  keepWrites(rowLock, lockTickets, lockPulls)
+  mkdirSync(join(rowLock.env.stateDir, "red"), { recursive: true })
+  writeFileSync(join(rowLock.env.stateDir, "red", `${HEAD}.json`), `{"verdict":"red"}`)
+  claudeRows(rowLock, { verdict: { verdict: "name", paths: [SUPPORT], reason: "The support file measures the labels of the named test.", source: "Technical details" } })
+  rowLock.env.judgeLock = (input) => askClaude(rowLock.env, { kind: "lock-judge", item: input.item, args: [], options: {} })
+  await rowLock.run()
+  same("drive: lock judge: with the main row at its limit and old-max free, the lock judge returns a verdict on old-max in the same tick and the pull request merges", [rowLock.rowCalls, logged(rowLock, "lock-review-error").length, logged(rowLock, "lock-judge on old-max").length, only(rowLock.calls, "merge").length], [["main", "old-max"], 0, 1, 1])
   const given = await judged({ verdict: "name", paths: [SUPPORT], reason: "The support file measures the labels of the named test.", source: "Technical details" }, [NAMED_TEST, SUPPORT])
   same("drive: lock judge: a path that serves the named test is named in the Permanent fix, with a decision note, and the pull request merges with no owner", [
     only(given.entry.calls, "judgeLock").length,
@@ -7246,6 +7297,16 @@ const judgeAndGateReviewCases = async () => {
     choiceTickets[0].labels.includes("owner-work"),
     only(choice.calls, "ownerStepProblems").length,
   ], [1, true, false, 0])
+
+  // The gate review runs on the first claude row with room, like the judge.
+  const rowGateTickets = [ticket(7)]
+  const rowGatePulls = { ui: [pull(9, { files: ["tools/drive.mjs", "tools/lib/order.mjs"], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }
+  const rowGate = scenario({ tickets: rowGateTickets, pulls: rowGatePulls })
+  keepWrites(rowGate, rowGateTickets, rowGatePulls)
+  claudeRows(rowGate, { verdict: { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." } })
+  rowGate.env.reviewGatePull = (input) => askClaude(rowGate.env, { kind: "gate-review", item: input.item, args: [], options: {} })
+  await rowGate.run()
+  same("drive: gate-review: with the main row at its limit and old-max free, the gate review returns a verdict on old-max in the same tick and the pull request merges", [rowGate.rowCalls, logged(rowGate, "gate-review-error").length, logged(rowGate, "gate-review-hold").length, logged(rowGate, "gate-review on old-max").length, only(rowGate.calls, "merge").length], [["main", "old-max"], 0, 0, 1, 1])
 
   // 3a. A driver pull request with a passing independent review gets `gate` and merges; pushing a new commit requires a fresh review.
   const passingTickets = [ticket(7)]

@@ -26,6 +26,20 @@ export const reviewerTarget = ({ rows, paces, known, declared, holder = declared
   return best?.name ?? null
 }
 
+/**
+ * The claude rows that can serve one judge or review call, in call order: the rows with room first, then the rows whose only stop is the weekly
+ * pace or a hook hold (the login still has quota), the row `main` first inside each group and table order after it. A row in `skip` (a usage limit,
+ * or a call that exited with no tokens this tick) never serves. A row serves only with a known login, and a row other than `main` and the `reviewer`
+ * only inside its window (Workers above 0). Precedent: https://docs.litellm.ai/docs/routing and https://openrouter.ai/docs/guides/routing/model-fallbacks.
+ */
+export const callRows = ({ rows, paces, known, main = "main", reviewer = main, skip = [] }) => {
+  const room = (row) => paces[row.name]?.stopped === false
+  return rows
+    .filter((row) => row.runner === "claude" && known.includes(row.name) && (row.name === main || row.name === reviewer || row.workers > 0) && !skip.includes(row.name))
+    .sort((left, right) => room(right) - room(left) || (right.name === main) - (left.name === main))
+    .map((row) => row.name)
+}
+
 /** The logins that Pullfrog comments with: GraphQL names the bot `pullfrog`, REST names it `pullfrog[bot]`. */
 const PULLFROG_LOGINS = ["pullfrog", "pullfrog[bot]"]
 const PULLFROG_DIVIDER = "<!-- PULLFROG_DIVIDER_DO_NOT_REMOVE_PLZ -->"
