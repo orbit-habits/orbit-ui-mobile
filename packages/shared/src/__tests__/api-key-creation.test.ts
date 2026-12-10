@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { apiKeyCreateResponseSchema } from '../types/api-key'
 import { openApiKeyScopeOrStartStepUp, prependCreatedApiKey, submitApiKeyCreation } from '../utils/api-key-creation'
-import { createMockApiKey } from './factories'
+import { createMockApiKey, createMockApiKeyCreateResponse } from './factories'
 
 const request = { name: 'automation', expiresAtUtc: '2099-12-31T23:59:00.000Z' }
 const createdKey = apiKeyCreateResponseSchema.parse({
@@ -106,5 +106,18 @@ describe('prependCreatedApiKey', () => {
     const previous = [createMockApiKey({ id: 'older' })]
     prependCreatedApiKey(previous, createdKey)
     expect(previous).toHaveLength(1)
+  })
+})
+
+describe('createMockApiKeyCreateResponse', () => {
+  it('builds a response that the create schema accepts without list-only fields', () => {
+    const response = createMockApiKeyCreateResponse()
+    expect(apiKeyCreateResponseSchema.parse(response)).toEqual(response)
+    expect(response).not.toHaveProperty('lastUsedAtUtc')
+    expect(response).not.toHaveProperty('isRevoked')
+  })
+
+  it('applies overrides', () => {
+    expect(createMockApiKeyCreateResponse({ name: 'Claude Desktop', key: 'orb_other' })).toMatchObject({ name: 'Claude Desktop', key: 'orb_other' })
   })
 })
