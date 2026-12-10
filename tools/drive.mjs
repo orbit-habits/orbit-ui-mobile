@@ -2148,6 +2148,8 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
   const applyChange = (change) => {
     const queued = readPushes(env).some((entry) => entry.repoKey === repoKey && entry.branch === pull.headRef && entry.gate === "gate green" && Date.parse(entry.applies) >= Date.parse(change.through))
     if (queued) return [...actions, { type: "none", reason: "the commits that apply the ticket change wait for their push" }]
+    // The pull requests of one ticket apply a change one at a time. The launch step keeps one such order of a tick.
+    if (running.workers.some(({ record }) => record.kind === "apply-comment" && record.ticketNumber === ticket.number)) return [...actions, { type: "none", reason: "another pull request of the ticket applies the change" }]
     const part = partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
     return orderOrWait({ type: "order", kind: "apply-comment", repoKey, pull, ticket, part, change, failure: { changes: change.items } })
   }
@@ -5138,13 +5140,13 @@ const runTick = async (env, mem) => {
   const closed = await closeFinishedTickets(env, mem, tickets, states)
   const holdReason = paused || pauseIssue(tickets) ? "the driver is paused" : account.ok ? null : account.reason
   const room = holdReason ? 0 : sumFree(names)
-  // Two pull requests of one ticket can end their ladders in one tick, and one re-plan run serves the ticket.
-  const replanTickets = new Set()
-  const oneReplan = (order) => order.kind !== "replan" || (!replanTickets.has(order.ticket.number) && replanTickets.add(order.ticket.number))
+  // Two pull requests of one ticket can end their ladders in one tick, and one re-plan run serves the ticket. They apply a change one at a time.
+  const taken = new Set()
+  const onePerTicket = (order) => (order.kind !== "replan" && order.kind !== "apply-comment") || (!taken.has(`${order.kind} ${order.ticket.number}`) && taken.add(`${order.kind} ${order.ticket.number}`))
   const stillOpen = tickets.filter((ticket) => !closed.has(ticket.number))
   const placeOf = rankPlaces(env, stillOpen)
   // A fix order and a build order share one rank order, the one of their tickets. A fix order goes before a build order of the same ticket.
-  const fixCandidates = room === 0 ? [] : orders.filter((order) => !running.branches.has(order.pull.headRef) && !preparationHeld(env, mem, order.repoKey, order.pull.headRef) && oneReplan(order)).sort((left, right) => placeOf(left) - placeOf(right) || left.pull.number - right.pull.number)
+  const fixCandidates = room === 0 ? [] : orders.filter((order) => !running.branches.has(order.pull.headRef) && !preparationHeld(env, mem, order.repoKey, order.pull.headRef) && onePerTicket(order)).sort((left, right) => placeOf(left) - placeOf(right) || left.pull.number - right.pull.number)
   // A fix order on the coordinator model needs a claude slot, so it never crowds a Gemini slot out of the room.
   const fixOrders = withinClaudeRoom(fixCandidates, claudeRoom()).slice(0, room)
   const { chosen, decisions: later } = holdReason ? { chosen: [], decisions: new Map() } : await admit(env, mem, stillOpen, states, { running, room, full, skip: reached, claudeRoom: claudeRoom(), fixes: fixOrders })
