@@ -172,7 +172,7 @@ test("Unit Tests passes only when the plan passed and each test group passed or 
   assert.deepEqual(step.env, {
     PLAN_RESULT: "${{ needs.plan.result }}",
     WEB_RESULT: "${{ needs.web-tests.result }}",
-    WEB_HIT: "${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.outputs.count == '0' }}",
+    WEB_HIT: "${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.result == 'success' && needs.web-select.outputs.count == '0' }}",
     MOBILE_RESULT: "${{ needs.mobile-tests.result }}",
     MOBILE_HIT: "${{ needs.plan.outputs.mobile-unit-hit }}",
     WORKSPACE_RESULT: "${{ needs.checks.outputs.workspace-unit-result }}",
@@ -191,6 +191,26 @@ test("Unit Tests passes only when the plan passed and each test group passed or 
       }
     }
   }
+})
+
+// GitHub compares loosely: an absent output is null, and null equals every text that reads as the number 0.
+// https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators
+const holdsOnGitHub = (expression, context) => expression.replace(/^\$\{\{|\}\}$/g, "").split("||").some((group) => group.split("&&").every((comparison) => {
+  const [, path, operator, literal] = /^\s*(\S+) (==|!=) '([^']*)'\s*$/.exec(comparison)
+  const equal = path in context ? context[path] === literal : Number(literal) === 0
+  return operator === "==" ? equal : !equal
+}))
+
+test("only a cached web result is restored, and only a cached result or an empty reach excuses skipped web shards", () => {
+  const hit = stepNamed(unitSteps, "Require every test job or its cached result").env.WEB_HIT
+  const restore = stepNamed(unitSteps, "Restore cached web unit results").if
+  const state = (planHit, select, tests, count) => ({ "needs.plan.outputs.web-unit-hit": planHit, "needs.web-select.result": select, "needs.web-tests.result": tests, ...(count === undefined ? {} : { "needs.web-select.outputs.count": count }) })
+  for (const [name, context, want] of [
+    ["a cached result", state("true", "skipped", "skipped"), [true, true]],
+    ["an empty web reach", state("false", "success", "skipped", "0"), [true, false]],
+    ["a failed web select", state("false", "failure", "skipped"), [false, false]],
+    ["a full run", state("false", "skipped", "success"), [false, false]],
+  ]) assert.deepEqual([holdsOnGitHub(hit, context), holdsOnGitHub(restore, context)], want, name)
 })
 
 test("each test group starts only without a cached result, and every event looks the result up", () => {
@@ -217,7 +237,7 @@ test("each test group starts only without a cached result, and every event looks
     const restore = unitSteps.find((step) => step.uses?.startsWith("actions/cache/restore@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
     const save = unitSteps.find((step) => step.uses?.startsWith("actions/cache/save@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
     for (const step of [lookup, restore, save]) assert.equal(step.with.path, variable, `${group}: the cache version includes the path, so every step names the same one`)
-    assert.equal(restore.if, web ? `${result} == 'skipped' && needs.web-select.outputs.count != '0'` : `${result} == 'skipped'`, `${group}: an empty web reach has no cached result`)
+    assert.equal(restore.if, web ? `${result} == 'skipped' && needs.plan.outputs.web-unit-hit == 'true'` : `${result} == 'skipped'`, `${group}: an empty web reach has no cached result`)
     assert.equal(restore.with["fail-on-cache-miss"], true)
     assert.equal(save.if, web ? `${result} == 'success' && needs.web-select.result != 'success'` : `${result} == 'success'`, `${group}: every event saves the result, so a later push of a pull request reuses it`)
   }
