@@ -172,7 +172,7 @@ test("Unit Tests passes only when the plan passed and each test group passed or 
   assert.deepEqual(step.env, {
     PLAN_RESULT: "${{ needs.plan.result }}",
     WEB_RESULT: "${{ needs.web-tests.result }}",
-    WEB_HIT: "${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.outputs.count == '0' }}",
+    WEB_HIT: "${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.result == 'success' && needs.web-select.outputs.count == '0' }}",
     MOBILE_RESULT: "${{ needs.mobile-tests.result }}",
     MOBILE_HIT: "${{ needs.plan.outputs.mobile-unit-hit }}",
     WORKSPACE_RESULT: "${{ needs.checks.outputs.workspace-unit-result }}",
@@ -190,6 +190,75 @@ test("Unit Tests passes only when the plan passed and each test group passed or 
         }
       }
     }
+  }
+})
+
+// The operators of a GitHub expression: https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators
+// == and != compare two values of different types as numbers: null is 0 and a string is its number ('' is 0).
+// A path that the context lacks is null, as each output of a skipped job is.
+const evaluateExpression = (source, context) => {
+  const tokens = source.replace(/^\$\{\{\s*|\s*\}\}$/g, "").match(/'(?:[^']|'')*'|==|!=|&&|\|\||[!()]|[\w.-]+/g)
+  let index = 0
+  const asNumber = (value) => (value === null ? 0 : typeof value === "string" && value.trim() === "" ? 0 : Number(value))
+  const equal = (left, right) => {
+    if (typeof left !== typeof right) return asNumber(left) === asNumber(right)
+    return typeof left === "string" ? left.toLowerCase() === right.toLowerCase() : left === right
+  }
+  const primary = () => {
+    const token = tokens[index++]
+    if (token === "!") return !primary()
+    if (token === "(") return [or(), index++][0]
+    if (token.startsWith("'")) return token.slice(1, -1).replaceAll("''", "'")
+    if (token === "true" || token === "false") return token === "true"
+    if (tokens[index] === "(") return [context[`${token}()`], (index += 2)][0]
+    return token.split(".").reduce((value, key) => value?.[key] ?? null, context)
+  }
+  const comparison = () => {
+    let left = primary()
+    while (tokens[index] === "==" || tokens[index] === "!=") {
+      const same = tokens[index++] === "=="
+      left = equal(left, primary()) === same
+    }
+    return left
+  }
+  const and = () => {
+    let left = comparison()
+    while (tokens[index] === "&&") {
+      index++
+      const right = comparison()
+      left = left ? right : left
+    }
+    return left
+  }
+  const or = () => {
+    let left = and()
+    while (tokens[index] === "||") {
+      index++
+      const right = and()
+      left = left ? left : right
+    }
+    return left
+  }
+  return or()
+}
+
+test("the web unit gate and restore read the web-select count only when web-select ran", () => {
+  assert.equal(evaluateExpression("needs.a.outputs.count == '0'", { needs: { a: { outputs: {} } } }), true, "GitHub compares a missing output as 0")
+  const gate = stepNamed(unitSteps, "Require every test job or its cached result")
+  const restore = stepNamed(unitSteps, "Restore cached web unit results")
+  // web-select result, its outputs, web-tests result, plan web-unit-hit, whether the restore runs, WEB_HIT.
+  const cases = [
+    ["skipped", {}, "skipped", "true", true, "true"],
+    ["skipped", {}, "skipped", "false", true, "false"],
+    ["skipped", {}, "success", "false", false, "false"],
+    ["success", { count: "0" }, "skipped", "false", false, "true"],
+    ["success", { count: "2" }, "success", "false", false, "false"],
+  ]
+  for (const [select, outputs, web, hit, restores, webHit] of cases) {
+    const context = { needs: { "web-select": { result: select, outputs }, "web-tests": { result: web }, plan: { outputs: { "web-unit-hit": hit } } } }
+    const label = JSON.stringify(context)
+    assert.equal(Boolean(evaluateExpression(restore.if, context)), restores, `restore: ${label}`)
+    assert.equal(String(evaluateExpression(gate.env.WEB_HIT, context)), webHit, `WEB_HIT: ${label}`)
   }
 })
 
@@ -217,7 +286,7 @@ test("each test group starts only without a cached result, and every event looks
     const restore = unitSteps.find((step) => step.uses?.startsWith("actions/cache/restore@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
     const save = unitSteps.find((step) => step.uses?.startsWith("actions/cache/save@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
     for (const step of [lookup, restore, save]) assert.equal(step.with.path, variable, `${group}: the cache version includes the path, so every step names the same one`)
-    assert.equal(restore.if, web ? `${result} == 'skipped' && needs.web-select.outputs.count != '0'` : `${result} == 'skipped'`, `${group}: an empty web reach has no cached result`)
+    assert.equal(restore.if, web ? `${result} == 'skipped' && (needs.web-select.result != 'success' || needs.web-select.outputs.count != '0')` : `${result} == 'skipped'`, `${group}: an empty web reach has no cached result`)
     assert.equal(restore.with["fail-on-cache-miss"], true)
     assert.equal(save.if, web ? `${result} == 'success' && needs.web-select.result != 'success'` : `${result} == 'success'`, `${group}: every event saves the result, so a later push of a pull request reuses it`)
   }
