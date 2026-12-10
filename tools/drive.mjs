@@ -4779,7 +4779,7 @@ const startQuestions = async (env, mem, { tickets, states, blocked }) => {
   const startedAt = Number.isFinite(Date.parse(saved?.startedAt)) ? Date.parse(saved.startedAt) : 0
   const allHeld = heldWithNewReport(env, tickets, states, 0, { includeAsked: true })
   const due = saved?.outcome === "error" || env.now() - Date.parse(saved?.endedAt ?? saved?.startedAt) > QUESTIONS_EVERY_MS
-  const held = due && allHeld.length > 0 ? allHeld : heldWithNewReport(env, tickets, states, startedAt)
+  const held = due ? allHeld : heldWithNewReport(env, tickets, states, startedAt)
   if (held.length === 0) return
   const { stem } = QUESTIONS_RUN
   if (blocked !== null) return logChange(env, mem, { scope: `wait ${stem}`, signature: blocked, item: stem, action: "wait", reason: `${blocked}: ${held.join(", ")}` })

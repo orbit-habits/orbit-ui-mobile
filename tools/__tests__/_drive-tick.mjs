@@ -4342,7 +4342,8 @@ const questionsCases = async () => {
   same("drive: questions: a held pull request starts no worker", pulled.launched.filter((entry) => entry.order !== QUESTIONS_ORDER).length, 0)
 
   const stopped = await held("the main account at 90% with no allowance starts none", 0, { tickets: [heldTicket(8)], reading: { utilization: 0.92, resetsAt: RESETS_AT, at: NOW - MINUTE } })
-  same("drive: questions: the stop is logged with the held item and the start time stays unwritten", [questionLines(stopped), startedFile(stopped)], [["questions wait (the main account is stopped: ticket#8)"], null])
+  await stopped.run()
+  same("drive: questions: the stop is logged once with the held item and the start time stays unwritten", [questionLines(stopped), startedFile(stopped)], [["questions wait (the main account is stopped: ticket#8)"], null])
   const allowed = await held("the main account at 90% with the allowance starts one", 1, { tickets: [heldTicket(8)], reading: { utilization: 0.92, resetsAt: RESETS_AT, at: NOW - MINUTE }, allowance: { resetsAt: RESETS_AT } })
   same("drive: questions: the allowance is read from the allow file like a worker", startedFile(allowed), iso(0))
   const pausedTicket = ticket(50, { title: "Driver paused: a worker stopped at a usage limit or a sign-in failure", labels: [OWNER_LABEL], repoKey: null })
@@ -4430,6 +4431,34 @@ const questionsCases = async () => {
     await signalled.mem.questions
   }
   same("drive: questions: a run that a signal ended starts again on the next tick", [questionRuns(signalled).length, questionsState(signalled).error], [2, "signal SIGTERM"])
+  for (const [label, expected, record] of [
+    ["the 2-hour schedule counts from the end of a good run, not from its start", 0, { startedAt: iso(-3 * 60 * MINUTE), endedAt: iso(-60 * MINUTE), outcome: "nothing" }],
+    ["a state file with a start only still counts 2 hours from that start", 1, { startedAt: iso(-3 * 60 * MINUTE) }],
+  ]) {
+    const scene = scenario({ driver: {}, tickets: [heldTicket(8, -4 * 60 * MINUTE)] })
+    writeFileSync(join(scene.env.stateDir, "questions.json"), `${JSON.stringify(record)}\n`)
+    await scene.run()
+    await scene.mem.questions
+    same(`drive: questions: ${label}`, questionRuns(scene).length, expected)
+  }
+  for (const [verdict, error] of [
+    [{ startRefused: true }, "a hook refused the start"],
+    [{ startRefused: true, error: "UserPromptSubmit operation blocked by hook" }, "UserPromptSubmit operation blocked by hook"],
+  ]) {
+    let clock = NOW
+    const scene = scenario({ driver: {}, tickets: [heldTicket(8)] })
+    scene.env.now = () => clock
+    scene.env.worker.launch = (options) => { scene.launched.push(options); return Promise.resolve({ exitCode: 0, result: verdict }) }
+    for (let pass = 0; pass < 2; pass += 1) {
+      await scene.run()
+      await scene.mem.questions
+    }
+    same(`drive: questions: a refused start is a failed run that waits for the held account (${error})`, [questionRuns(scene).length, questionsState(scene).outcome, questionsState(scene).error], [1, "error", error])
+    clock = NOW + 61 * MINUTE
+    await scene.run()
+    await scene.mem.questions
+    same(`drive: questions: a refused start runs again after the one hour hold (${error})`, questionRuns(scene).length, 2)
+  }
   const unended = scenario({ driver: {}, tickets: [heldTicket(8, -30 * MINUTE)] })
   const unendedStart = iso(-20 * MINUTE)
   const unendedLog = join(unended.env.stateDir, "logs", `questions-${unendedStart.replace(/[:.]/g, "-")}.log`)
@@ -4524,9 +4553,10 @@ const findingCases = async () => {
   same("drive: finding: the run launches on the login of the Reviewer row, and a usage limit stops that row and not the main account", [findingRuns(onOwnLogin).map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR), onOwnLogin.mem.worker.stoppedUntil, onOwnLogin.mem.stoppedUntil], [[WORKER_DIRECTORY], RESETS_AT * 1000, null])
   const reviewOnOwnLogin = ownLogin([])
   reviewOnOwnLogin.env.github.readTickets = async () => [parkedTicket()]
+  reviewOnOwnLogin.env.worker.launch = (options) => { reviewOnOwnLogin.launched.push(options); return Promise.resolve(limitRun) }
   await reviewOnOwnLogin.run()
   await reviewOnOwnLogin.mem.harnessReview
-  same("drive: harness review: the run launches on the login of the Reviewer row", reviewRuns(reviewOnOwnLogin).map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR), [WORKER_DIRECTORY])
+  same("drive: harness review: the run launches on the login of the Reviewer row, and a usage limit stops that row and not the main account", [reviewRuns(reviewOnOwnLogin).map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR), reviewOnOwnLogin.mem.worker.stoppedUntil, reviewOnOwnLogin.mem.stoppedUntil], [[WORKER_DIRECTORY], RESETS_AT * 1000, null])
   const plainLogin = scenario({ driver: {} })
   writeQueue(plainLogin, [FINDING])
   await plainLogin.run()
@@ -4595,6 +4625,8 @@ const harnessReviewCases = async () => {
   same("drive: harness review: the run is headless in its own worktree, with its order, pid file and log", [run.worktree, run.order, run.pidFile, run.logFile.startsWith(join(first.env.stateDir, "logs", "harness-review-"))], [REVIEW_WORKTREE, REVIEW_ORDER, join(first.env.stateDir, "harness-review.pid"), true])
   same("drive: harness review: the run uses its own invocation on the coordinator model and the owner login", [run.invocation.command.args, run.invocation.environment.GH_TOKEN], [["--model", "claude-opus-5-5", "harness-review"], "owner-token"])
   same("drive: harness review: the start is kept in harness-review.json and the launch is logged", [reviewStart(first), reviewLines(first)], [iso(0), ["harness-review launch"]])
+  const started = JSON.parse(readFileSync(join(first.env.stateDir, "harness-review.json"), "utf8"))
+  same("drive: harness review: the start record holds the log of the run and an open end", [started.logFile, started.endedAt], [run.logFile, null])
   await first.run()
   same("drive: harness review: the next tick starts none while the run is live", reviewRuns(first).length, 1)
   finish()
@@ -4628,6 +4660,50 @@ const harnessReviewCases = async () => {
   await endedWith("a review that a usage limit ended waits for a free account", 1, { exitCode: 1, result: { usageLimitReached: true } })
   await endedWith("a review that a hook refused with exit 0 waits for a free account", 1, { exitCode: 0, result: { startRefused: true } })
 
+  const retried = async (label, result, minutes = 0) => {
+    let clock = NOW
+    const scene = scenario({ driver: {}, tickets: [parkedTicket()] })
+    scene.env.now = () => clock
+    scene.env.worker.launch = (options) => { scene.launched.push(options); return Promise.resolve(result) }
+    await scene.run()
+    await scene.mem.harnessReview
+    clock = NOW + minutes * MINUTE
+    await scene.run()
+    await scene.mem.harnessReview
+    same(`drive: harness review: ${label}`, reviewRuns(scene).length, 2)
+  }
+  await retried("a review that a hook refused with exit 0 starts again after the one hour hold", { exitCode: 0, result: { startRefused: true } }, 61)
+  await retried("a review that a usage limit ended starts again when the account is free", { exitCode: 1, result: { usageLimitReached: true } })
+  await retried("a usage limit is no good end, also with exit 0", { exitCode: 0, result: { usageLimitReached: true } })
+
+  const noReviewer = scenario({ driver: {}, tickets: [parkedTicket()] })
+  noReviewer.env.accountTable = () => ({ status: "ok", rows: [{ name: "main", account: ACCOUNT.email, runner: "claude", home: "/home/x/.claude", workers: 1, pace: 0.9, model: null, from: null, until: null, reviewer: false }], errors: [] })
+  noReviewer.env.worker.launch = (options) => { noReviewer.launched.push(options); return Promise.resolve({ exitCode: 1, result: { usageLimitReached: true } }) }
+  await noReviewer.run()
+  await noReviewer.mem.harnessReview
+  same("drive: harness review: a usage limit with no Reviewer row stops no account and raises no error", [reviewRuns(noReviewer).length, noReviewer.mem.stoppedUntil, noReviewer.messages.filter((line) => line.includes(" harness-review error "))], [1, null, []])
+
+  await reviewed("the 24 hours count from the good end, not from the start", 0, { tickets: [parkedTicket()] }, (scene) => writeFileSync(join(scene.env.stateDir, "harness-review.json"), `${JSON.stringify({ startedAt: iso(-25 * HOUR), endedAt: iso(-23 * HOUR), goodEndAt: iso(-23 * HOUR) })}\n`))
+
+  const goodResult = `${JSON.stringify({ type: "result", is_error: false, result: "done" })}\n`
+  const startOnly = (lines) => (scene) => {
+    const startedAt = iso(-HOUR)
+    writeFileSync(join(scene.env.stateDir, "harness-review.json"), `${JSON.stringify({ startedAt })}\n`)
+    if (lines !== null) writeFileSync(join(scene.env.stateDir, "logs", `harness-review-${startedAt.replace(/[:.]/g, "-")}.log`), lines)
+  }
+  await reviewed("a state file with a start only reads the log of that start", 0, { tickets: [parkedTicket()] }, startOnly(goodResult))
+  await reviewed("a state file with a start only and no log starts one", 1, { tickets: [parkedTicket()] }, startOnly(null))
+
+  let readClock = NOW
+  const readOnce = scenario({ driver: {}, tickets: [parkedTicket()] })
+  readOnce.env.now = () => readClock
+  startOnly(goodResult)(readOnce)
+  await readOnce.run()
+  readClock = NOW + 25 * HOUR
+  await readOnce.run()
+  await readOnce.mem.harnessReview
+  same("drive: harness review: the end that a log gave is saved, so its 24 hours run out", reviewRuns(readOnce).length, 1)
+
   const unseen = (label, expected, lines) => reviewed(label, expected, { tickets: [parkedTicket()] }, (scene) => {
     const logFile = join(scene.env.stateDir, "harness-review.log")
     writeFileSync(logFile, lines)
@@ -4635,6 +4711,7 @@ const harnessReviewCases = async () => {
   })
   await unseen("a review that outlived its driver with a good result waits 24 hours", 0, `${JSON.stringify({ type: "result", is_error: false, result: "done" })}\n`)
   await unseen("a review that outlived its driver with no result starts again", 1, "")
+  await unseen("a review that outlived its driver with an error result starts again", 1, `${JSON.stringify({ type: "result", is_error: true, result: "API Error: 529 Overloaded" })}\n`)
   await unseen("a review that outlived its driver with a refused start starts again", 1, `${JSON.stringify({ type: "result", is_error: false, result: "UserPromptSubmit operation blocked by hook:\nnot now." })}\n`)
   await reviewed("the dry run starts none", 0, { tickets: [parkedTicket()], dryRun: true })
   const plain = scenario({ tickets: [parkedTicket()] })
