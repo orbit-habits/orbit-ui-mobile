@@ -50,7 +50,7 @@ const LEGACY_CACHE_KEY = '@orbit/query-cache'
  * response schema changes shape or adds validation so restore discards older
  * caches containing responses the current UI cannot trust.
  */
-export const QUERY_CACHE_VERSION = 3
+export const QUERY_CACHE_VERSION = 4
 
 let cacheScopeUserId: string | null = null
 
