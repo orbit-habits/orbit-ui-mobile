@@ -4413,10 +4413,23 @@ const questionsCases = async () => {
   const questionsState = (scene) => JSON.parse(readFileSync(join(scene.env.stateDir, "questions.json"), "utf8"))
   same("drive: questions: exit writes endedAt to questions.json and one Rotinas run result", [questionsState(first).endedAt, first.hq.runs.length, first.hq.runs[0]?.routine], [iso(0), 1, "com.thomas.orbit-questions"])
   const scheduled = scenario({ driver: {}, tickets: [heldTicket(8, -3 * 60 * MINUTE)] })
-  writeFileSync(join(scheduled.env.stateDir, "questions.json"), `${JSON.stringify({ startedAt: iso(-2 * 60 * MINUTE - MINUTE), endedAt: iso(-2 * 60 * MINUTE), outcome: "nothing" })}\n`)
+  writeFileSync(join(scheduled.env.stateDir, "questions.json"), `${JSON.stringify({ startedAt: iso(-3 * 60 * MINUTE), endedAt: iso(-2 * 60 * MINUTE - MINUTE), outcome: "nothing" })}\n`)
   await scheduled.run()
   await scheduled.mem.questions
   same("drive: questions: an open held item runs again on the 2-hour schedule even with no newer report", questionRuns(scheduled).length, 1)
+  const asked = heldTicket(8, null, { comments: [comment("needs-owner", "Raise the price?", -3 * 60 * MINUTE), comment("owner-question", "Raise it?", -3 * 60 * MINUTE)] })
+  const killed = scenario({ driver: {}, tickets: [asked] })
+  writeFileSync(join(killed.env.stateDir, "questions.json"), `${JSON.stringify({ startedAt: iso(-MINUTE), endedAt: iso(0), outcome: "error" })}\n`)
+  await killed.run()
+  await killed.mem.questions
+  same("drive: questions: a failed run starts again on the next tick, also when each item is already asked", questionRuns(killed).length, 1)
+  const signalled = scenario({ driver: {}, tickets: [heldTicket(8)] })
+  signalled.env.worker.launch = (options) => { signalled.launched.push(options); return Promise.resolve({ exitCode: null, signal: "SIGTERM" }) }
+  for (let pass = 0; pass < 2; pass += 1) {
+    await signalled.run()
+    await signalled.mem.questions
+  }
+  same("drive: questions: a run that a signal ended starts again on the next tick", [questionRuns(signalled).length, questionsState(signalled).error], [2, "signal SIGTERM"])
   const unended = scenario({ driver: {}, tickets: [heldTicket(8, -30 * MINUTE)] })
   const unendedStart = iso(-20 * MINUTE)
   const unendedLog = join(unended.env.stateDir, "logs", `questions-${unendedStart.replace(/[:.]/g, "-")}.log`)
@@ -4558,7 +4571,7 @@ const HOUR = 60 * MINUTE
 const reviewRuns = (scene) => scene.launched.filter((entry) => entry.order === REVIEW_ORDER)
 const reviewLines = (scene) => scene.messages.filter((line) => / harness-review (launch|exit|wait|refused|kill)/.test(line)).map((line) => line.slice(line.indexOf(" harness-review ") + 1))
 const reviewStart = (scene) => { try { return JSON.parse(readFileSync(join(scene.env.stateDir, "harness-review.json"), "utf8")).startedAt } catch { return null } }
-const startedReviewAt = (scene, offset) => writeFileSync(join(scene.env.stateDir, "harness-review.json"), `${JSON.stringify({ startedAt: iso(offset) })}\n`)
+const endedReviewAt = (scene, offset) => writeFileSync(join(scene.env.stateDir, "harness-review.json"), `${JSON.stringify({ startedAt: iso(offset), endedAt: iso(offset), goodEndAt: iso(offset) })}\n`)
 const reviewPidFile = (scene, offset = -MINUTE) => writeFileSync(join(scene.env.stateDir, "harness-review.pid"), `${JSON.stringify({ pid: process.pid, worktree: REVIEW_WORKTREE, startedAt: iso(offset) })}\n`)
 const parkedTicket = (number = 8, extra = {}) => ticket(number, { labels: ["repo:ui", "Improvement", "parked"], ...extra })
 
@@ -4593,10 +4606,36 @@ const harnessReviewCases = async () => {
   await reviewed("no parked item means no run", 0, { tickets: [ticket(8)] })
   await reviewed("a needs:owner item alone means no run", 0, { tickets: [heldTicket(8)] })
   await reviewed("a parked pull request alone starts one run", 1, { tickets: [ticket(7)], pulls: { ui: [pull(30, { labels: ["parked"] })] } })
-  await reviewed("a start 23 hours old starts none, as after a restart", 0, { tickets: [parkedTicket()] }, (scene) => startedReviewAt(scene, -23 * HOUR))
-  await reviewed("a start exactly 24 hours old starts none", 0, { tickets: [parkedTicket()] }, (scene) => startedReviewAt(scene, -24 * HOUR))
-  const daily = await reviewed("a start more than 24 hours old starts one", 1, { tickets: [parkedTicket()] }, (scene) => startedReviewAt(scene, -24 * HOUR - MINUTE))
+  await reviewed("a good end 23 hours old starts none, as after a restart", 0, { tickets: [parkedTicket()] }, (scene) => endedReviewAt(scene, -23 * HOUR))
+  await reviewed("a good end exactly 24 hours old starts none", 0, { tickets: [parkedTicket()] }, (scene) => endedReviewAt(scene, -24 * HOUR))
+  const daily = await reviewed("a good end more than 24 hours old starts one", 1, { tickets: [parkedTicket()] }, (scene) => endedReviewAt(scene, -24 * HOUR - MINUTE))
   same("drive: harness review: the new start replaces the old one", reviewStart(daily), iso(0))
+
+  const endedWith = async (label, expected, result) => {
+    // The probe reads the limit as still on, so a stop that the run set holds on the next tick.
+    const scene = scenario({ driver: {}, tickets: [parkedTicket()], probeReading: { utilization: 0.1, resetsAt: RESETS_AT, status: "rejected" } })
+    scene.env.worker.launch = (options) => { scene.launched.push(options); return Promise.resolve(result) }
+    for (let pass = 0; pass < 2; pass += 1) {
+      await scene.run()
+      await scene.mem.harnessReview
+    }
+    same(`drive: harness review: ${label}`, reviewRuns(scene).length, expected)
+  }
+  await endedWith("a review that exits 143 starts again on the next tick", 2, { exitCode: 143 })
+  await endedWith("a review that the hard ceiling killed starts again on the next tick", 2, { exitCode: 0, killReason: "hard ceiling" })
+  await endedWith("a review that a signal ended starts again on the next tick", 2, { exitCode: null, signal: "SIGTERM" })
+  await endedWith("a review that exits 0 waits 24 hours", 1, { exitCode: 0 })
+  await endedWith("a review that a usage limit ended waits for a free account", 1, { exitCode: 1, result: { usageLimitReached: true } })
+  await endedWith("a review that a hook refused with exit 0 waits for a free account", 1, { exitCode: 0, result: { startRefused: true } })
+
+  const unseen = (label, expected, lines) => reviewed(label, expected, { tickets: [parkedTicket()] }, (scene) => {
+    const logFile = join(scene.env.stateDir, "harness-review.log")
+    writeFileSync(logFile, lines)
+    writeFileSync(join(scene.env.stateDir, "harness-review.json"), `${JSON.stringify({ startedAt: iso(-HOUR), logFile, endedAt: null })}\n`)
+  })
+  await unseen("a review that outlived its driver with a good result waits 24 hours", 0, `${JSON.stringify({ type: "result", is_error: false, result: "done" })}\n`)
+  await unseen("a review that outlived its driver with no result starts again", 1, "")
+  await unseen("a review that outlived its driver with a refused start starts again", 1, `${JSON.stringify({ type: "result", is_error: false, result: "UserPromptSubmit operation blocked by hook:\nnot now." })}\n`)
   await reviewed("the dry run starts none", 0, { tickets: [parkedTicket()], dryRun: true })
   const plain = scenario({ tickets: [parkedTicket()] })
   await plain.run()

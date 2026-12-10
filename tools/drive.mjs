@@ -37,7 +37,7 @@ import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/releas
 import { gateCommands, worktreeStatus } from "./lib/worker-gate-hook.mjs"
 import { PULLFROG_DAYS, SAMPLES_KEPT, budgetLine, budgetResult, judge, mergeSamples, pullfrogLine, pullfrogVerdict, slowDetail } from "./lib/stage-budgets.mjs"
 import { REWRITE_TIMEOUT_MS, questionArguments, rewriteArguments, toPortuguese } from "./lib/notice-text.mjs"
-import { answerOf, closeEntry, firstWords, lockOf, noticeEntry, optionsOf, questionEntry, questionId, questionsRunSummary, recordSeams, reportOf, toQuestion, withOwnerDecision } from "./lib/hq-record.mjs"
+import { answerOf, closeEntry, firstWords, lockOf, noticeEntry, optionsOf, parseQuestionsLog, questionEntry, questionId, questionsRunSummary, recordSeams, reportOf, toQuestion, withOwnerDecision } from "./lib/hq-record.mjs"
 import { isQueuePaused, rankWithQueue, readWorkQueue } from "./lib/work-queue.mjs"
 import * as workerApi from "./lib/worker.mjs"
 import { PROTECTED_PULL_LABELS } from "./lib/worker-gh-hook.mjs"
@@ -81,8 +81,9 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   history of every earlier launch, from the driver's own records. No label and no notice follows a launch cap.
   A pull request that conflicts with main gets 2 merge-forward rounds, which the launch cap does not count. At the third
   conflict it goes to the re-plan run.
-  While an open ticket or pull request carries parked, the driver starts one headless harness review by itself, at most once
-  in 24 hours: /ticket --auto --parked on claude-opus-5-5, on the main account, with no worker slot. The review re-plans each
+  While an open ticket or pull request carries parked, the driver starts one headless harness review by itself, 24 hours after
+  the end of the last review with exit 0, and on the next free tick after any other end: /ticket --auto --parked on
+  claude-opus-5-5, on the main account, with no worker slot. The review re-plans each
   parked item and removes parked. A park closes the open pull requests of the ticket and keeps their branches. A branch that launched before a park counts as used, so the new plan takes a new branch.
 
   The launch pack is each open ticket with the launch label. The driver takes a priority:first ticket first, then a launch
@@ -708,14 +709,9 @@ const forgetUnseen = (mem) => {
   mem.loggedSeen.clear()
 }
 
-/** The start of the last run of a coordinator run in epoch milliseconds, or 0 when no run started. `<stem>.json` keeps it, so a restart does not run again for the same cause. */
-const readRunStart = (stateDir, { stem }) => {
-  try {
-    const at = Date.parse(JSON.parse(readFileSync(join(stateDir, `${stem}.json`), "utf8")).startedAt)
-    return Number.isFinite(at) ? at : 0
-  } catch {
-    return 0
-  }
+/** The record of the last run of a coordinator run, or null. `<stem>.json` keeps it, so a restart does not run again for the same cause. */
+const readRunState = (stateDir, { stem }) => {
+  try { return JSON.parse(readFileSync(join(stateDir, `${stem}.json`), "utf8")) } catch { return null }
 }
 
 /** The time of the newest comment of a kind in epoch milliseconds, or 0 when no comment has that kind. */
@@ -2349,6 +2345,18 @@ const filedFinding = async (env, finding) => {
 const dropFinding = (env, key) => writeFindings(env.stateDir, readFindings(env.stateDir).filter((entry) => entry.key !== key))
 
 /**
+ * Holds the account of a headless run that a hook refused, and stops the account of one that ended on a usage limit or a sign-in
+ * failure. The next run then waits for a free account. `name` starts the cause in the log and in the stop notice.
+ */
+const stopForRun = async (env, mem, row, result, name) => {
+  if (row === null) return
+  if (result.result?.startRefused === true) return holdAccount(env, mem, row, env.now() + HOUR_MS, `a hook refused the start of ${name}`)
+  const limited = result.result?.usageLimitReached === true
+  if (!limited && result.result?.authenticationFailed !== true) return
+  await stopAccount(env, mem, row, limited ? limitEnd(env, mem, row) : env.now() + HOUR_MS, limited ? `${name} hit a usage limit` : `${name} sign-in failed`)
+}
+
+/**
  * After a finding run: a ticket with the key ends the finding. No ticket keeps it for the retry, and the second miss opens a `needs:owner` notice.
  * A run that ends on a usage limit or a sign-in failure is no miss: it gives its try back, stops its account (as `stopAndRefund` does) and opens no notice.
  */
@@ -2361,8 +2369,7 @@ const endFinding = async (env, mem, row, finding, result) => {
   if (refused || limited || result.result?.authenticationFailed === true) {
     writeFindings(env.stateDir, readFindings(env.stateDir).map((entry) => (entry.key === finding.key ? { ...entry, tries: Math.max(0, entry.tries - 1) } : entry)))
     log(env, "finding", "refund", `${finding.key}: ${refused ? "a hook refused the start of the run" : `${limited ? "a usage limit" : "a sign-in failure"} ended the run`}, so it counts no try`)
-    if (refused) return holdAccount(env, mem, row, env.now() + HOUR_MS, "a hook refused the start of a finding run")
-    return stopAccount(env, mem, row, limited ? limitEnd(env, mem, row) : env.now() + HOUR_MS, limited ? "a finding run hit a usage limit" : "a finding run sign-in failed")
+    return stopForRun(env, mem, row, result, "a finding run")
   }
   const tries = readFindings(env.stateDir).find((entry) => entry.key === finding.key)?.tries ?? FINDING_TRIES
   const cause = result.killReason ?? (result.exitCode === 0 ? "the run filed no ticket" : `exit ${result.exitCode ?? result.spawnError ?? "none"}`)
@@ -4710,7 +4717,7 @@ const runLive = (env, mem, { stem, slot }) => mem[slot] !== null || pidFileOf(en
 /**
  * Starts one headless coordinator run. The run takes no worker slot. It runs in its own worktree (`runWorktree`), not in the driver
  * worktree, so a driver switch does not wait for it. It runs on the login of the Reviewer row with the coordinator model and the owner's gh login.
- * The start goes to `<stem>.json` before the launch.
+ * The start goes to `<stem>.json` before the launch, with `endedAt` null until the end of the run is recorded.
  */
 const startRunOf = async (env, mem, run, invocationOf, { limits = null, state = null, onExit = null } = {}) => {
   const { stem, slot, order } = run
@@ -4724,21 +4731,17 @@ const startRunOf = async (env, mem, run, invocationOf, { limits = null, state = 
   const worktree = await runWorktree(env, run)
   const startedAt = new Date(env.now()).toISOString()
   const logFile = join(env.stateDir, "logs", `${stem}-${startedAt.replace(/[:.]/g, "-")}.log`)
-  writeFileSync(join(env.stateDir, `${stem}.json`), `${JSON.stringify({ startedAt, ...(state === null ? {} : state({ startedAt, logFile })) })}\n`)
+  writeFileSync(join(env.stateDir, `${stem}.json`), `${JSON.stringify({ startedAt, logFile, endedAt: null, ...state })}\n`)
   const running = env.worker.launch({ invocation, worktree, order, logFile, pidFile: join(env.stateDir, `${stem}.pid`), ...(limits === null ? {} : { limits }) })
   log(env, stem, "launch")
   mem[slot] = running.then(async (result) => {
     log(env, stem, "exit", String(result.exitCode ?? result.spawnError ?? result.killReason ?? "none"))
     // The slot stays held until `onExit` settles the run, so no second run starts on the same finding.
-    if (onExit !== null) await onExit(result, { startedAt, logFile }).catch((error) => log(env, stem, "error", error.message))
+    if (onExit !== null) await onExit(result, { startedAt, logFile, row: reviewer }).catch((error) => log(env, stem, "error", error.message))
     mem[slot] = null
     mem.woken = true
     mem.wake()
   })
-}
-
-const readQuestionsState = (stateDir) => {
-  try { return JSON.parse(readFileSync(join(stateDir, `${QUESTIONS_RUN.stem}.json`), "utf8")) } catch { return null }
 }
 
 const questionsLogOf = (stateDir, startedAt) => join(stateDir, "logs", `${QUESTIONS_RUN.stem}-${String(startedAt ?? "").replace(/[:.]/g, "-")}.log`)
@@ -4764,27 +4767,29 @@ const endQuestionsRun = async (env, saved, exit, afterTickets = null) => {
 }
 
 /**
- * Starts one `/questions --auto` run when a held item has a `needs-owner` report newer than the last good run, after a failed run
- * passes its retry wait, or on its 2-hour schedule while held items remain, and no run is live. Reaps an unended run first.
+ * Starts one `/questions --auto` run when no run is live and a held item has a `needs-owner` report newer than the last run. While
+ * held items remain, it also starts one after a failed run, and 2 hours after the end of a good run. Reaps an unended run first.
  */
 const startQuestions = async (env, mem, { tickets, states, blocked }) => {
   if (!env.driverWorktree || runLive(env, mem, QUESTIONS_RUN)) return
-  let saved = readQuestionsState(env.stateDir)
+  let saved = readRunState(env.stateDir, QUESTIONS_RUN)
   if (saved !== null && (saved.endedAt === null || (!("endedAt" in saved) && existsSync(questionsLogOf(env.stateDir, saved.startedAt))))) {
     saved = await endQuestionsRun(env, saved, null, tickets)
   }
   const startedAt = Number.isFinite(Date.parse(saved?.startedAt)) ? Date.parse(saved.startedAt) : 0
-  const failed = saved?.outcome === "error"
-  if (failed && env.now() - startedAt < PREPARE_RETRY_MS) return
   const allHeld = heldWithNewReport(env, tickets, states, 0, { includeAsked: true })
-  const scheduled = allHeld.length > 0 && startedAt > 0 && env.now() - startedAt > QUESTIONS_EVERY_MS
-  const held = scheduled ? allHeld : heldWithNewReport(env, tickets, states, failed ? 0 : startedAt)
+  const due = saved?.outcome === "error" || env.now() - Date.parse(saved?.endedAt ?? saved?.startedAt) > QUESTIONS_EVERY_MS
+  const held = due && allHeld.length > 0 ? allHeld : heldWithNewReport(env, tickets, states, startedAt)
   if (held.length === 0) return
-  if (blocked !== null) return log(env, QUESTIONS_RUN.stem, "wait", `${blocked}: ${held.join(", ")}`)
+  const { stem } = QUESTIONS_RUN
+  if (blocked !== null) return logChange(env, mem, { scope: `wait ${stem}`, signature: blocked, item: stem, action: "wait", reason: `${blocked}: ${held.join(", ")}` })
   const before = questionsBefore(env, tickets)
   await startRunOf(env, mem, QUESTIONS_RUN, env.worker.questionsInvocation, {
-    state: ({ logFile }) => ({ logFile, before, endedAt: null }),
-    onExit: (result, meta) => endQuestionsRun(env, { ...meta, before }, result),
+    state: { before },
+    onExit: async (result, meta) => {
+      await stopForRun(env, mem, meta.row, result, "a worker")
+      await endQuestionsRun(env, { ...meta, before }, result)
+    },
   })
 }
 
@@ -4794,19 +4799,49 @@ const parkedItems = (tickets, states) => [
   ...states.flatMap((state) => state.pulls.filter((pull) => pull.labels.includes(PARKED)).map((pull) => `${state.repositoryKey}#${pull.number}`)),
 ]
 
+/** Writes the end of a harness review beside its start. `goodEndAt` stays null unless the review ended well. */
+const recordReviewEnd = (env, { startedAt, logFile }, good) => {
+  const endedAt = new Date(env.now()).toISOString()
+  const record = { startedAt, logFile, endedAt, goodEndAt: good ? endedAt : null }
+  writeFileSync(join(env.stateDir, `${HARNESS_REVIEW_RUN.stem}.json`), `${JSON.stringify(record)}\n`)
+  return record
+}
+
+/**
+ * The end of the last good harness review in epoch milliseconds, or 0. No process saw the exit of a review that outlived its driver,
+ * so the result line of its log decides.
+ */
+const lastGoodReview = (env) => {
+  let saved = readRunState(env.stateDir, HARNESS_REVIEW_RUN)
+  if (saved === null) return 0
+  if (!saved.endedAt) {
+    const logFile = saved.logFile ?? join(env.stateDir, "logs", `${HARNESS_REVIEW_RUN.stem}-${String(saved.startedAt).replace(/[:.]/g, "-")}.log`)
+    const text = existsSync(logFile) ? readFileSync(logFile, "utf8") : ""
+    const { hasResult, isError } = parseQuestionsLog(text)
+    saved = recordReviewEnd(env, { ...saved, logFile }, hasResult && !isError && workerApi.finalResult(text).startRefused !== true)
+  }
+  return Date.parse(saved.goodEndAt) || 0
+}
+
 /**
  * Starts one `/ticket --auto --parked` run, the harness review, when an open item carries `parked`, no review is live and the last
- * start is more than 24 hours old. It stops with the main account at 90% like a worker. No owner run starts it, and the driver
+ * good end is more than 24 hours old. A review that did not end well starts again on the next free tick. It stops with the main account at 90% like a worker. No owner run starts it, and the driver
  * sends no notice for it.
  */
 const startHarnessReview = async (env, mem, { tickets, states, blocked }) => {
   if (!env.driverWorktree || runLive(env, mem, HARNESS_REVIEW_RUN)) return
-  if (env.now() - readRunStart(env.stateDir, HARNESS_REVIEW_RUN) <= HARNESS_REVIEW_EVERY_MS) return
+  if (env.now() - lastGoodReview(env) <= HARNESS_REVIEW_EVERY_MS) return
   const parked = parkedItems(tickets, states)
   if (parked.length === 0) return
   const { stem } = HARNESS_REVIEW_RUN
   if (blocked !== null) return logChange(env, mem, { scope: `wait ${stem}`, signature: blocked, item: stem, action: "wait", reason: `${blocked}: ${parked.join(", ")}` })
-  await startRunOf(env, mem, HARNESS_REVIEW_RUN, env.worker.harnessReviewInvocation)
+  await startRunOf(env, mem, HARNESS_REVIEW_RUN, env.worker.harnessReviewInvocation, {
+    onExit: async (result, meta) => {
+      const good = result.exitCode === 0 && !result.killReason && result.result?.startRefused !== true && result.result?.usageLimitReached !== true
+      recordReviewEnd(env, meta, good)
+      await stopForRun(env, mem, meta.row, result, "a worker")
+    },
+  })
 }
 
 /**
