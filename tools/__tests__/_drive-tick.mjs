@@ -4,13 +4,13 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { OWNER_ITEM, pauseBetweenTicks, releaseNowText, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment } from "../drive.mjs"
+import { OWNER_ITEM, pauseBetweenTicks, releaseNowText, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readRepositoryState, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
 import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
 import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
-import { directoryHolders, isUsageLimitMessage, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
+import { directoryHolders, isUsageLimitMessage, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, readWorkerToken, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
 import { REPO_ROOT, T, root, same, stageRepo } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
@@ -930,6 +930,37 @@ const workerCases = async () => {
 const unpushed = (...routes) => [...routes, heads(HEAD, NEXT_HEAD), ["ls-remote", ""], ["log --format=%H", `${NEXT_HEAD}\n`]]
 const refusedPush = () => ({ status: 128, stdout: "", stderr: FORBIDDEN_OUTPUT })
 const queuedPushes = (scene) => JSON.parse(readFileSync(join(scene.env.stateDir, "pushes.json"), "utf8"))
+
+/** One run over two GitHub owners: each launch and each push takes the Keychain item of the owner of its repository. */
+const ownerTokenCases = async () => {
+  const slugs = { ui: "orbit-habits/orbit-ui-mobile", api: "thomasluizon/orbit-api" }
+  const items = { "orbit-worker-github-token": "habits-token", "orbit-worker-github-token-thomasluizon": "personal-token" }
+  const security = async (file, args) => (items[args[2]] ? { status: 0, stdout: `${items[args[2]]}\n` } : { status: 44, stdout: "" })
+  const twoOwners = (options) => {
+    const scene = scenario(options)
+    const slugOf = scene.env.slugOf
+    scene.env.slugOf = (key) => slugs[key] ?? slugOf(key)
+    scene.env.worker.readWorkerToken = (input) => readWorkerToken({ ...input, run: security })
+    return scene
+  }
+  const tickets = [ticket(7), ticket(8, { labels: ["repo:api", "Improvement"], repoKey: "api" })]
+
+  const launches = twoOwners({ tickets })
+  await launches.run()
+  same("drive: a worker of each repository launches with the token of its owner", launches.launched.map((entry) => entry.invocation.environment.GH_TOKEN).sort(), ["habits-token", "personal-token"])
+
+  const pushed = []
+  const scene = twoOwners({ tickets, gitRoutes: [["ls-remote", ""]] })
+  scene.env.workerRun = workerRunWith({
+    readToken: scene.env.worker.readWorkerToken,
+    slugAt: (cwd) => slugs[cwd.split("/").at(-1)],
+    run: async (file, args, { cwd, env }) => { pushed.push([cwd, env.GH_TOKEN]); return { status: 0, stdout: "", stderr: "" } },
+  })
+  const entry = (repoKey, number) => ({ repoKey, branch: `chore/ticket-${number}`, ticketNumber: number, partNumber: null, prNumber: number + 30, head: NEXT_HEAD, finishedAt: iso(0), worktree: `/r/w/${repoKey}`, sessionId: null, shas: [], gate: "gate green" })
+  writeFileSync(join(scene.env.stateDir, "pushes.json"), JSON.stringify([entry("ui", 7), entry("api", 8)]))
+  await scene.run()
+  same("drive: one run pushes each repository with the token of its owner", pushed.sort(), [["/r/w/api", "personal-token"], ["/r/w/ui", "habits-token"]])
+}
 
 /** The push step: a worker leaves commits unpushed, and the driver pushes them once and opens the missing pull request. */
 const pushCases = async () => {
@@ -6940,6 +6971,7 @@ export const driverUnit = async () => {
   await usageLimitCases()
   await workerCases()
   await pushCases()
+  await ownerTokenCases()
   await branchSizeCases()
   await resumeCases()
   await capCases()

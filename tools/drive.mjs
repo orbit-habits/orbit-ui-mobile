@@ -1140,6 +1140,9 @@ const settleQuestions = async (env, mem, tickets, states = []) => {
   writeNotices(env.stateDir, { ...known, asked: known.asked.filter((entry) => !settled.has(entry.id)) })
 }
 
+/** The GitHub owner of a repository slug, which picks the worker token. */
+const ownerOf = (slug) => slug.split("/")[0]
+
 const issueLink = (env, number) => `https://github.com/${env.slugOf("tickets")}/issues/${number}`
 
 /** The one writer of a notice issue (pause, login, stop, rollback, restart). It carries the `notice` label, so the check and the launch ignore it. */
@@ -1219,7 +1222,7 @@ export const geminiRunnerCheck = async (env, { out, err }) => {
   }
   if (row === null) return failed("no gemini row has quota left, or no probe returned a weekly reading")
   out(`probe: utilization ${reading.utilization}, resetsAt ${reading.resetsAt} (${new Date(reading.resetsAt * 1000).toISOString()}), status ${reading.status}, row ${row.table ?? row.name}`)
-  const hook = await env.worker.geminiHookCheck({ home: env.home, parentEnvironment: process.env, token: (await env.worker.readWorkerToken()) ?? "probe-only", repository: env.config.tickets.repository, model: row.model })
+  const hook = await env.worker.geminiHookCheck({ home: env.home, parentEnvironment: process.env, token: (await env.worker.readWorkerToken({ owner: ownerOf(env.config.tickets.repository) })) ?? "probe-only", repository: env.config.tickets.repository, model: row.model })
   if (!hook.passed) return failed(hook.reason)
   out("hook: the hook blocked gh pr merge, and the command never ran")
   writeFileSync(join(env.stateDir, GEMINI_CHECK_FILE), `${JSON.stringify({ version, passedAt: new Date(env.now()).toISOString() })}\n`)
@@ -3185,7 +3188,7 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const pull = kind === "replan" ? null : order.pull ?? null
   const stuck = kind === "replan" ? { branch: order.stuckBranch, pr: order.pull?.number ?? null, partNumber: part?.number ?? null } : null
   const extra = kind === "build" || kind === "build part" ? withReplanNotes(ticket, order.extra ?? "") : order.extra ?? ""
-  const token = await env.worker.readWorkerToken()
+  const token = await env.worker.readWorkerToken({ owner: ownerOf(env.slugOf(repoKey)) })
   if (token === null) {
     await say(env, { key: "worker-token", lines: ["⚠️ O Orbit não consegue começar trabalho.", "Falta o item orbit-worker-github-token no Keychain do Mac."] })
     log(env, `ticket#${ticket.number}`, "refused", "no worker token in the Keychain")
@@ -5312,6 +5315,16 @@ export const allowOverLimit = async (env, { out, err }, name = MAIN) => {
   return 0
 }
 
+/**
+ * The push and the `gh pr create` of the driver. They run in the worker environment, so GitHub sees the author that the worker
+ * was, with the token of the owner of the checkout at `cwd`.
+ */
+export const workerRunWith = ({ readToken = workerApi.readWorkerToken, run = runBounded, slugAt = repositorySlug } = {}) => async (cwd, file, args) => {
+  const token = await readToken({ owner: ownerOf(slugAt(cwd)) })
+  if (token === null) return { status: 1, stdout: "", stderr: "no worker token in the Keychain" }
+  return run(file, args, { cwd, env: { ...workerApi.workerEnvironmentFor(process.env, token), GIT_TERMINAL_PROMPT: "0" }, timeoutMs: 300 * 1000 })
+}
+
 /** The real seams of the driver. A test builds its own with the same members. */
 const realEnvironment = ({ dryRun = false } = {}) => {
   const config = readDriveConfig()
@@ -5329,12 +5342,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     log: (line) => console.log(line),
     slugOf: (key) => (key === "tickets" ? config.tickets.repository : repositorySlug(config.repos[key])),
     git: (cwd, args) => runBounded("git", ["-C", cwd, ...args], { timeoutMs: 300 * 1000 }),
-    // The push and the `gh pr create` of the driver run in the worker environment, so GitHub sees the author that the worker was.
-    workerRun: async (cwd, file, args) => {
-      const token = await workerApi.readWorkerToken()
-      if (token === null) return { status: 1, stdout: "", stderr: "no worker token in the Keychain" }
-      return runBounded(file, args, { cwd, env: { ...workerApi.workerEnvironmentFor(process.env, token), GIT_TERMINAL_PROMPT: "0" }, timeoutMs: 300 * 1000 })
-    },
+    workerRun: workerRunWith(),
     findRepositories,
     dependencies: installDependencies,
     // The red test check runs in its own process group with a hard bound. Its last stdout line is the JSON outcome.
@@ -5430,9 +5438,9 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     processAlive: workerApi.isWorkerProcess,
     // EPERM means a process of another user holds the pid, so the pid is held.
     pidHeld: (pid) => { try { process.kill(pid, 0); return true } catch (error) { return error.code === "EPERM" } },
-    // A run with no `own` (a probe) writes no code, so it gets no gate hook.
+    // A run with no `own` (a probe) writes no code, so it gets no gate hook. It names no repository, so it takes the token of the `ui` owner.
     invocation: async (token, name = MAIN, own = null, model = undefined, runner = "claude", gate = own === null ? null : undefined, row = null) => {
-      const workerToken = token ?? (await workerApi.readWorkerToken()) ?? "probe-only"
+      const workerToken = token ?? (await workerApi.readWorkerToken({ owner: ownerOf(repositorySlug(config.repos.ui)) })) ?? "probe-only"
       if (runner === "gemini") return workerApi.geminiInvocation({ home, parentEnvironment: process.env, token: workerToken, own, gate: gate ?? null, model: model ?? row?.model })
       return workerApi.workerInvocation({ home, parentEnvironment: process.env, token: workerToken, configDirectory: claudeHomeOf(home, name, row), own, model, gate })
     },
@@ -5528,7 +5536,8 @@ export const main = async (argv, { out = console.log, err = console.error, stdin
 
 /** The ticks of one run: one tick for `--dry-run` and `--once`, the loop for the rest. Returns the exit code. */
 const runDriver = async (env, mem, mode, err) => {
-  if (await env.worker.readWorkerToken() === null && mode !== "dry-run") { err("The Keychain item orbit-worker-github-token is missing."); return 3 }
+  const tokens = await Promise.all(REPOSITORY_KEYS.map((key) => env.worker.readWorkerToken({ owner: ownerOf(env.slugOf(key)) })))
+  if (tokens.includes(null) && mode !== "dry-run") { err("The Keychain item orbit-worker-github-token is missing."); return 3 }
   if (mode !== "dry-run") {
     await recordStart(env, await env.github.readTickets().catch(() => []))
     spawn("caffeinate", ["-i", "-w", String(process.pid)], { detached: true, stdio: "ignore" }).unref()

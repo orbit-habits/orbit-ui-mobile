@@ -900,12 +900,12 @@ const skillAndEnvironmentCases = async () => {
 
   const keychain = async (answer) => {
     const calls = []
-    const token = await readWorkerToken({ run: async (...call) => { calls.push(call); return answer } })
+    const token = await readWorkerToken({ owner: "orbit-habits", run: async (...call) => { calls.push(call); return answer } })
     return { token, calls }
   }
   const found = await keychain({ status: 0, stdout: `${TOKEN}\n` })
   same("lib/worker.mjs: the token is the Keychain item without its line end", found.token, TOKEN)
-  same("lib/worker.mjs: the Keychain read asks for the one item by name", [found.calls[0][0], found.calls[0][1]], ["security", ["find-generic-password", "-s", "orbit-worker-github-token", "-w"]])
+  same("lib/worker.mjs: the Keychain read asks for the item of the owner by name", [found.calls[0][0], found.calls[0][1]], ["security", ["find-generic-password", "-s", "orbit-worker-github-token-orbit-habits", "-w"]])
   same("lib/worker.mjs: a missing Keychain item gives null", (await keychain({ status: 44, stdout: "", stderr: "could not be found" })).token, null)
   same("lib/worker.mjs: an empty Keychain answer gives null", (await keychain({ status: 0, stdout: "\n" })).token, null)
 
