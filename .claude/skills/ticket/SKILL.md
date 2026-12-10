@@ -65,6 +65,7 @@ A headless worker receives the ticket as its order. The worker cannot read this 
 
 - One or more `Precedent: <product>: <what it uses for this problem>: https://<primary source>` lines. When no product exists, write `Precedent: none: <the searches that found no product>`.
 - One `Measure: <what is measured>, <target value>, <where, on the real target>` line, or `Measure: none: <reason>`.
+- One `Cost: <unit of work>: <calls or renders per hour at today's size> and <at ten times that size>: <the limit it must stay under>` line, for a ticket that adds repeated or high-volume work: a loop, poll, tick, schedule, interval, subscription, render path, or a query or model call for each item. `checkTicket` refuses such a ticket with no `Cost:` line, and refuses `Measure: none` for it. The `Measure:` line names the real target and the measured number. Precedent: GitHub tells each GraphQL client its query cost and its budget: https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api
 - One `Rejected: <candidate>: <the precedent, the source or the number that rejected it>` line for each losing candidate.
 
 `## Every place` holds the search command that finds the same pattern in every repository, then one list item for each hit with its path. Each hit is in scope, or it has a written reason.
