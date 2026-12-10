@@ -1030,7 +1030,7 @@ const resultCases = () => {
   const signIn = finalResult(WORKER_FIXTURE.signInStop.lines.join("\n"))
   same("lib/worker.mjs: the recorded sign-in failure is authenticationFailed, not a limit", [signIn.authenticationFailed, signIn.usageLimitReached, signIn.error], [true, false, "Not logged in · Please run /login"])
   same("lib/worker.mjs: a limit text in a successful result is no limit", finalResult(resultLine({ result: "You've hit your weekly limit" })).usageLimitReached, false)
-  same("lib/worker.mjs: a start that a hook refused is marked, so it counts as no run", finalResult(resultLine({ result: "UserPromptSubmit operation blocked by hook:\n[node token-meter.mjs]: this work does not start now." })).startRefused, true)
+  same("lib/worker.mjs: a start that a hook refused is marked, so it counts as no run", finalResult(resultLine({ result: "UserPromptSubmit operation blocked by hook:\n[node token-meter.mjs]: this work does not start now." })).refusedStart?.until, null)
   same("lib/worker.mjs: a log with no result gives no stop", finalResult(`${assistantLine}\nnot json\n`), { ...NO_STOP })
   const decision = finalResult(WORKER_FIXTURE.needsDecision.resultLine)
   T("lib/worker.mjs: the last line of a result that says NEEDS_DECISION gives the question", decision.needsDecision?.startsWith("The API branch of #7") && decision.needsDecision.endsWith("the name of its kind."), JSON.stringify(decision))

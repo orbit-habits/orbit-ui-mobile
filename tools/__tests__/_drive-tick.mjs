@@ -11,7 +11,7 @@ import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readRepositoryState, ru
 import { questionId, reportOf } from "../lib/hq-record.mjs"
 import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
 import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
-import { directoryHolders, isUsageLimitMessage, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, readWorkerToken, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
+import { directoryHolders, isUsageLimitMessage, finalResult, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, readWorkerToken, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
 import { REPO_ROOT, T, root, same, stageRepo } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
@@ -3935,7 +3935,7 @@ const reapOutcomeCases = async () => {
   same("drive: the reap of a find worker posts one findings comment", commentsOf(finder.calls, 7).filter((text) => text.startsWith(marked("findings", "Findings, part 1"))).length, 1)
   const limited = await outcome("a worker that stops at a usage limit is not launched again by the tick that reaps it", { result: { exitCode: 1, result: { ...stopped, usageLimitReached: true, error: "You've hit your limit. Resets 4am (America/Sao_Paulo)" } } }, [1, 0, 1])
   same("drive: the reap of a usage limit opens one pause issue", only(limited.calls, "createTicket").length, 1)
-  const refused = await outcome("a worker that a hook refused at the start holds its account for one hour and tells the owner nothing", { result: { exitCode: 1, result: { ...stopped, startRefused: true, error: "UserPromptSubmit operation blocked by hook" } } }, [1, 0, 0])
+  const refused = await outcome("a worker that a hook refused at the start holds its account for one hour and tells the owner nothing", { result: { exitCode: 1, result: { ...stopped, refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: null } } } }, [1, 0, 0])
   same("drive: a refused start gives its launch back, owes no probe and opens no pause issue", [commentsOf(refused.calls, 7).filter((text) => text.startsWith(marked("launch-refund", ""))).length, only(refused.calls, "probe").length, only(refused.calls, "createTicket").length, refused.mem.heldUntil], [1, 0, 0, NOW + 60 * MINUTE])
   let refusedClock = NOW + 30 * MINUTE
   refused.env.now = () => refusedClock
@@ -3949,6 +3949,32 @@ const reapOutcomeCases = async () => {
   refusedClock = NOW + 61 * MINUTE
   await refused.run()
   same("drive: after one hour the held account launches the order again", [refused.launched.length, refused.mem.heldUntil], [2, null])
+  // A plan whose launches a hook refuses keeps its ladder, and its row waits until the time that the refusal names.
+  const dayLine = (time) => `UserPromptSubmit operation blocked by hook:\n[node token-meter.mjs]: this work does not start now.\nThe next day of the window starts at 2026-11-19 ${time} (America/Sao_Paulo).`
+  const twoEnds = async (answers) => {
+    const tickets = [ticket(7)]
+    const scene = scenario({ tickets })
+    keepWrites(scene, tickets)
+    let clockAt = NOW
+    scene.env.now = () => clockAt
+    scene.env.worker.launch = (options) => { scene.launched.push(options); return Promise.resolve({ ...clean, result: finalResult(resultLine(answers[scene.launched.length - 1] ?? "Done.")) }) }
+    // Each tick sits before or after the end that a refusal names, so the launch counts show the hold.
+    scene.counts = []
+    for (const minutes of [0, 1, 90, 180, 181, 360]) {
+      clockAt = NOW + minutes * MINUTE
+      await scene.run()
+      scene.counts.push(scene.launched.length)
+    }
+    return scene
+  }
+  const kindsOf = (scene) => commentsOf(scene.calls, 7).filter((text) => text.startsWith(marked("launch", "{"))).map((text) => JSON.parse(text.slice(text.indexOf("{"))).kind)
+  const refunds = (scene) => commentsOf(scene.calls, 7).filter((text) => text.startsWith(marked("launch-refund", ""))).length
+  const twiceRefused = await twoEnds([dayLine("11:00"), dayLine("14:00")])
+  same("drive: a refused start stops its row until the time that the refusal names", twiceRefused.counts, [1, 1, 1, 2, 2, 3])
+  same("drive: two refused starts give both launches back, start no re-plan, park nothing and tell the owner nothing", [kindsOf(twiceRefused), refunds(twiceRefused), only(twiceRefused.calls, "editLabels").length, only(twiceRefused.calls, "notify").length, commentsOf(twiceRefused.calls, 7).filter((text) => text.includes("orbit-drive:parked")).length], [["build", "build", "build"], 2, 0, 0, 0])
+  same("drive: each refused start writes one log line with its row, branch and end", twiceRefused.messages.filter((line) => line.includes(" refused-start ")).map((line) => line.slice(line.indexOf(" account ") + 1)), ["14", "17"].map((hour) => `account refused-start (row main, branch chore/ticket-7, until 2026-11-19T${hour}:00:00.000Z)`))
+  const twiceRun = await twoEnds(["I changed nothing.", "I changed nothing."])
+  same("drive: a run with a normal result counts as a launch, so the ladder moves on", [kindsOf(twiceRun).slice(0, 3), refunds(twiceRun)], [["build", "build", "replan"], 0])
   await outcome("a killed worker gets exactly one new launch from the tick that reaps it", { result: { exitCode: null, killed: "hard-ceiling", killReason: "passed its hard ceiling" } }, [2, 0, 0])
 
   const failedFindTickets = [ticket(7, { comments: [partComment(1, 1, "Kind: find")] })]
@@ -4694,8 +4720,8 @@ const questionsCases = async () => {
     same(`drive: questions: ${label}`, questionRuns(scene).length, expected)
   }
   for (const [verdict, error] of [
-    [{ startRefused: true }, "a hook refused the start"],
-    [{ startRefused: true, error: "UserPromptSubmit operation blocked by hook" }, "UserPromptSubmit operation blocked by hook"],
+    [{ refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: null } }, "a refusal that names no time"],
+    [{ refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: null }, error: "UserPromptSubmit operation blocked by hook" }, "a refusal with an error text"],
   ]) {
     let clock = NOW
     const scene = scenario({ driver: {}, tickets: [heldTicket(8)] })
@@ -4705,11 +4731,11 @@ const questionsCases = async () => {
       await scene.run()
       await scene.mem.questions
     }
-    same(`drive: questions: a refused start is a failed run that waits for the held account (${error})`, [questionRuns(scene).length, questionsState(scene).outcome, questionsState(scene).error], [1, "error", error])
+    same(`drive: questions: a refused start is no run, leaves no record and waits for the held row (${error})`, [questionRuns(scene).length, existsSync(join(scene.env.stateDir, "questions.json"))], [1, false])
     clock = NOW + 61 * MINUTE
     await scene.run()
     await scene.mem.questions
-    same(`drive: questions: a refused start runs again after the one hour hold (${error})`, questionRuns(scene).length, 2)
+    same(`drive: questions: a refused start with no time runs again after the one hour hold (${error})`, questionRuns(scene).length, 2)
   }
   const unended = scenario({ driver: {}, tickets: [heldTicket(8, -30 * MINUTE)] })
   const unendedStart = iso(-20 * MINUTE)
@@ -4785,10 +4811,28 @@ const findingCases = async () => {
   await signedOut.run()
   await signedOut.mem.finding
   same("drive: finding: a run that ends on a sign-in failure gives its try back and stops its account for one hour", [queued(signedOut).map((entry) => entry.tries), only(signedOut.calls, "createTicket").length, signedOut.mem.stoppedUntil], [[0], 0, NOW + 60 * MINUTE])
-  const refusedFinding = limitScene({ ...limitRun, result: { ...limitRun.result, usageLimitReached: false, startRefused: true, error: "UserPromptSubmit operation blocked by hook" } })
+  const refusedFinding = limitScene({ ...limitRun, result: { ...limitRun.result, usageLimitReached: false, refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: null } } })
   await refusedFinding.run()
   await refusedFinding.mem.finding
   same("drive: finding: a run that a hook refused gives its try back, tells the owner nothing and holds its account for one hour", [queued(refusedFinding).map((entry) => entry.tries), only(refusedFinding.calls, "createTicket").length, only(refusedFinding.calls, "notify").length, refusedFinding.mem.heldUntil, refusedFinding.mem.stoppedUntil], [[0], 0, 0, NOW + 60 * MINUTE, null])
+  const dayRefusal = { ...limitRun, result: { ...limitRun.result, usageLimitReached: false, error: null, refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: NOW + 90 * MINUTE } } }
+  for (const [stem, slot, tickets] of [["harness-review", "harnessReview", [ticket(8, { labels: ["parked"] })]], ["questions", "questions", [ticket(7, { labels: ["needs:owner"], comments: [comment("needs-owner", "Raise the price?", -MINUTE)] })]]]) {
+    const scene = scenario({ driver: {}, tickets })
+    let clockAt = NOW
+    scene.env.now = () => clockAt
+    scene.env.worker.launch = (options) => { scene.launched.push(options); return Promise.resolve(dayRefusal) }
+    const runs = () => scene.launched.filter((entry) => entry.logFile.includes(stem)).length
+    await scene.run()
+    await scene.mem[slot]
+    same(`drive: ${stem}: a refused start leaves no run record, writes no result, tells the owner nothing and holds its row until the named time`, [runs(), existsSync(join(scene.env.stateDir, `${stem}.json`)), scene.hq.runs.length, only(scene.calls, "notify").filter((entry) => !entry[1].includes("Raise the price?")).length, scene.mem.heldUntil], [1, false, 0, 0, NOW + 90 * MINUTE])
+    clockAt = NOW + 60 * MINUTE
+    await scene.run()
+    const early = runs()
+    clockAt = NOW + 91 * MINUTE
+    await scene.run()
+    await scene.mem[slot]
+    same(`drive: ${stem}: the run waits for the named time and then starts again`, [early, runs()], [1, 2])
+  }
   // The coordinator runs launch on the login of the Reviewer row, because that row's slot, block and stop gate them. A limit then stops that row and no other.
   const ownLogin = (queue) => {
     const fresh = { utilization: 0.2, resetsAt: RESETS_AT, at: NOW - MINUTE }
@@ -4910,7 +4954,7 @@ const harnessReviewCases = async () => {
   await endedWith("a review that a signal ended starts again on the next tick", 2, { exitCode: null, signal: "SIGTERM" })
   await endedWith("a review that exits 0 waits 24 hours", 1, { exitCode: 0 })
   await endedWith("a review that a usage limit ended waits for a free account", 1, { exitCode: 1, result: { usageLimitReached: true } })
-  await endedWith("a review that a hook refused with exit 0 waits for a free account", 1, { exitCode: 0, result: { startRefused: true } })
+  await endedWith("a review that a hook refused with exit 0 waits for a free account", 1, { exitCode: 0, result: { refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: null } } })
 
   const retried = async (label, result, minutes = 0) => {
     let clock = NOW
@@ -4924,7 +4968,7 @@ const harnessReviewCases = async () => {
     await scene.mem.harnessReview
     same(`drive: harness review: ${label}`, reviewRuns(scene).length, 2)
   }
-  await retried("a review that a hook refused with exit 0 starts again after the one hour hold", { exitCode: 0, result: { startRefused: true } }, 61)
+  await retried("a review that a hook refused with exit 0 starts again after the one hour hold", { exitCode: 0, result: { refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: null } } }, 61)
   await retried("a review that a usage limit ended starts again when the account is free", { exitCode: 1, result: { usageLimitReached: true } })
   await retried("a usage limit is no good end, also with exit 0", { exitCode: 0, result: { usageLimitReached: true } })
 
@@ -5287,7 +5331,7 @@ const twoAccountCases = async () => {
   T("drive: the stopped account shows in the pace line with its stop and its end", hit.messages.filter((entry) => entry.includes(" pace ")).at(-1).includes(`worker ${WORKER_ACCOUNT.key}:`) && hit.messages.filter((entry) => entry.includes(" pace ")).at(-1).includes(`stop yes (usage limit until ${new Date(RESETS_AT * 1000).toISOString()})`))
   same("drive: a restart keeps the stop of the worker account", JSON.parse(readFileSync(join(hit.env.stateDir, "pace.json"), "utf8")).worker.stoppedUntil, RESETS_AT * 1000)
 
-  const refusedRun = { exitCode: 1, result: { usageLimitReached: false, authenticationFailed: false, startRefused: true, error: "UserPromptSubmit operation blocked by hook", needsDecision: null } }
+  const refusedRun = { exitCode: 1, result: { usageLimitReached: false, authenticationFailed: false, refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: null }, needsDecision: null } }
   const refusedTwoTickets = [ticket(7, { comments: [launchComment("build", "chore/ticket-7")] })]
   const refusedTwo = scenario({ tickets: refusedTwoTickets, reading: below, workerAuth: WORKER_AUTH, workerReading: below })
   keepWrites(refusedTwo, refusedTwoTickets)

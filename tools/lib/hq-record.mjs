@@ -221,7 +221,7 @@ export const questionsRunSummary = ({ startedAt, endedAt, exit = null, logText =
       ? String(exit.spawnError)
       : exit?.signal
         ? `signal ${exit.signal}`
-        : exit?.result?.startRefused
+        : exit?.result?.refusedStart
           ? (exit.result.error || "a hook refused the start")
           : log.isError
         ? (log.text || log.apiError || "API error")
