@@ -1908,6 +1908,19 @@ const changeCases = async () => {
     same(`drive: after an apply-comment run with a commit, ${label}, and nothing before the push`, [early, only(scene.calls, "workerRun").some((entry) => entry[2] === "push"), records(scene).slice(0, 1)], [[], true, expected])
   }
 
+  const twoPulls = async (ends) => {
+    const tickets = [ticket(7, { comments: [built, launchComment("build", "chore/ticket-7-31", -90 * MINUTE), note()] })]
+    const scene = scenario({ tickets, pulls: { ui: [pull(30), pull(31)] } })
+    keepWrites(scene, tickets)
+    if (!ends) scene.env.worker.launch = (options) => { scene.launched.push(options); return new Promise(() => {}) }
+    await tick(scene.env, scene.mem)
+    const first = scene.launched.length
+    await Promise.all(ends ? [...scene.mem.running.values()] : [])
+    await tick(scene.env, scene.mem)
+    return [first, scene.launched.length, only(scene.calls, "merge").map((entry) => entry[2])]
+  }
+  same("drive: two open pull requests with one change get their apply-comment orders one at a time", [await twoPulls(false), await twoPulls(true)], [[1, 1, []], [1, 2, [30]]])
+
   const parts = [partComment(1, 2, "Paths: apps/web"), partComment(2, 2, "Paths: apps/mobile")]
   const running = async (extra) => {
     const tickets = [ticket(7, { comments: parts })]
