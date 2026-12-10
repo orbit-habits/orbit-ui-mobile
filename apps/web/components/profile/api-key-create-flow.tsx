@@ -63,11 +63,11 @@ export function ApiKeyScopeList({ scopes, onChange, disabled, showQuestion }: Re
   const questionId = useId()
   const question = t('profile.apiKeys.scopeLabel')
   const list = (
-    <div role="group" aria-label={showQuestion ? undefined : question} aria-labelledby={showQuestion ? questionId : undefined} className="flex flex-col">
+    <fieldset aria-label={showQuestion ? undefined : question} aria-labelledby={showQuestion ? questionId : undefined} className="m-0 flex min-w-0 flex-col border-0 p-0">
       {API_KEY_SCOPE_OPTIONS.map(({ scope, labelKey }) => (
         <CheckRow key={scope} selection label={t(labelKey)} checked={scopes.includes(scope)} disabled={disabled} onChange={(checked) => onChange(toggleApiKeyScope(scopes, scope, checked))} />
       ))}
-    </div>
+    </fieldset>
   )
   if (!showQuestion) return list
   return (
