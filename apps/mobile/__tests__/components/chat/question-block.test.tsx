@@ -1,19 +1,22 @@
 import { __getFocusedNativeTag, __getNativeHost, __setWindowDimensions } from '@/test-mocks/react-native'
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
 import { measureInteractionFills } from '@/__tests__/support/interaction-fill-geometry'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AccessibilityInfo, StyleSheet, Text, TextInput, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import type { ComponentProps } from 'react'
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
-import { questionBlockFixture as block, questionAnswersFixture } from '@orbit/shared/test-support/chat-fixtures'
+import { choiceBlockFixture, pickListBlockFixture, questionBlockFixture as block, questionAnswersFixture } from '@orbit/shared/test-support/chat-fixtures'
 import type { BlockAnswerInteraction, QuestionBlockProps } from '@orbit/shared/chat'
 import { questionBlockSchema } from '@orbit/shared/types/question-block'
 import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
 import en from '@orbit/shared/i18n/en.json'
 import pt from '@orbit/shared/i18n/pt-BR.json'
 import { QuestionBlock } from '@/components/chat/question-block'
+import { ChoiceBlock } from '@/components/chat/choice-block'
+import { PickListBlock } from '@/components/chat/pick-list-block'
 import { Input } from '@/components/ui/input'
 import { IconButton } from '@/components/ui/icon-button'
+import { registerComposerInput } from '@/lib/composer-focus'
 import { i18n } from '@/lib/i18n'
 import { createTokensV2, getRuntimeTheme } from '@/lib/theme'
 
@@ -244,6 +247,38 @@ it('focuses the Android closed line after the card submits', async () => {
   expect(focus).toHaveBeenCalledTimes(1)
   expect(__getNativeHost(focus.mock.calls[0]![0])?.props.accessibilityLabel).toContain('You chose')
 })
+describe.each([
+  { name: 'question block', pick: () => complete(), card: (context: BlockAnswerInteraction) => <QuestionBlock block={block} interaction={context} />, send: en.chat.choice.submit },
+  { name: 'choice block', pick: () => press(roles('radio')[0]!), card: (context: BlockAnswerInteraction) => <ChoiceBlock block={choiceBlockFixture} interaction={context} />, send: en.chat.choice.submit },
+  { name: 'pick list block', pick: () => press(roles('checkbox')[0]!), card: (context: BlockAnswerInteraction) => <PickListBlock block={pickListBlockFixture} interaction={context} />, send: en.chat.choice.review },
+])('terminal focus of the $name when the reply stream ends', ({ pick, card, send }) => describe.each([{ held: 'composer focused', focusComposer: true }, { held: 'no composer focused', focusComposer: false }])('with $held', ({ focusComposer }) => {
+  it(focusComposer ? 'moves no Android focus to the closed line and keeps the composer focused' : 'focuses the Android closed line', async () => {
+    const focus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus')
+    let finish!: (value: { ok: true }) => void
+    const context = interaction({ send: vi.fn<BlockAnswerInteraction['send']>(() => new Promise(resolve => { finish = resolve })) })
+    const composer: { current: TextInput | null } = { current: null }
+    const unregister = registerComposerInput(composer)
+    await renderer.act(() => {
+      tree = renderer.create(<><TextInput ref={node => { composer.current = node }} accessibilityLabel="Composer" />{card(context)}</>) as typeof tree
+    })
+    await pick()
+    await renderer.act(async () => { (tree.root.findAll(node => node.type === IconButton && node.props.label === send)[0]!.props as ComponentProps<typeof IconButton>).onClick?.(); await Promise.resolve() })
+    expect(context.send).toHaveBeenCalledTimes(1)
+    if (focusComposer) await renderer.act(() => { composer.current!.focus() })
+    const composerTag = __getFocusedNativeTag()
+    expect(composerTag === null).toBe(!focusComposer)
+    await renderer.act(async () => { finish({ ok: true }); await Promise.resolve() })
+    expect(text()).toContain('You chose')
+    if (focusComposer) {
+      expect(focus).not.toHaveBeenCalled()
+      expect(__getFocusedNativeTag()).toBe(composerTag)
+    } else {
+      expect(focus).toHaveBeenCalledTimes(1)
+      expect(__getNativeHost(focus.mock.calls[0]![0])?.props.accessibilityLabel).toContain('You chose')
+    }
+    unregister()
+  })
+}))
 it('leaves supplied question text unclamped for large Android text', async () => {
   await mount()
   for (const node of tree.root.findAll(node => node.type === Text)) {

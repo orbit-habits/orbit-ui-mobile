@@ -17,7 +17,7 @@ import { Input } from '@/components/ui/input'
 import { OptionCard, useOptionGridStyle } from '@/components/ui/option-card'
 import { useFlag } from '@/hooks/use-flag'
 import { Check, Lock, ArrowUp } from '@/components/ui/icons'
-import { focusComposerInput } from '@/lib/composer-focus'
+import { composerInputHasFocus, focusComposerInput } from '@/lib/composer-focus'
 
 type AnswerContentProps = Readonly<{
   view: AnswerBlockView
@@ -94,7 +94,7 @@ export function AnswerBlock(props: AnswerBlockProps) {
   const [controller] = useState(() => new AnswerBlockController())
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const view = getAnswerBlockView(props, state, t)
-  const submit = () => controller.submit(props, t, i18n.language)
+  const submit = () => controller.submit(props, t, i18n.language, composerInputHasFocus)
 
   return <View style={{ minWidth: 0 }} testID={`answer-block-${props.definition.kind}`}>
     {view.closed ? <TerminalAnswer text={view.closed} answered={view.answered} focus={controller.focusWhenClosed} /> : <BlockFrame state={view.acting ? 'acting' : 'resting'} title={view.title} wrapTitle items={[]}
