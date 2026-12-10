@@ -172,7 +172,7 @@ test("Unit Tests passes only when the plan passed and each test group passed or 
   assert.deepEqual(step.env, {
     PLAN_RESULT: "${{ needs.plan.result }}",
     WEB_RESULT: "${{ needs.web-tests.result }}",
-    WEB_HIT: "${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.outputs.count == '0' }}",
+    WEB_HIT: "${{ needs.plan.outputs.web-unit-hit == 'true' || (needs.web-select.result == 'success' && needs.web-select.outputs.count == '0') }}",
     MOBILE_RESULT: "${{ needs.mobile-tests.result }}",
     MOBILE_HIT: "${{ needs.plan.outputs.mobile-unit-hit }}",
     WORKSPACE_RESULT: "${{ needs.checks.outputs.workspace-unit-result }}",
@@ -217,7 +217,7 @@ test("each test group starts only without a cached result, and every event looks
     const restore = unitSteps.find((step) => step.uses?.startsWith("actions/cache/restore@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
     const save = unitSteps.find((step) => step.uses?.startsWith("actions/cache/save@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
     for (const step of [lookup, restore, save]) assert.equal(step.with.path, variable, `${group}: the cache version includes the path, so every step names the same one`)
-    assert.equal(restore.if, web ? `${result} == 'skipped' && needs.web-select.outputs.count != '0'` : `${result} == 'skipped'`, `${group}: an empty web reach has no cached result`)
+    assert.equal(restore.if, web ? `${result} == 'skipped' && !(needs.web-select.result == 'success' && needs.web-select.outputs.count == '0')` : `${result} == 'skipped'`, `${group}: an empty web reach has no cached result`)
     assert.equal(restore.with["fail-on-cache-miss"], true)
     assert.equal(save.if, web ? `${result} == 'success' && needs.web-select.result != 'success'` : `${result} == 'success'`, `${group}: every event saves the result, so a later push of a pull request reuses it`)
   }
@@ -241,6 +241,29 @@ test("each test group starts only without a cached result, and every event looks
   assert.equal(plan.steps.find((step) => step.uses?.startsWith("actions/checkout@")).with["fetch-depth"], 2)
   const cached = [workflow.env.WEB_UNIT_RESULTS, workflow.env.MOBILE_UNIT_RESULTS, ...workflow.env.WORKSPACE_UNIT_RESULTS.trim().split("\n")]
   assert.deepEqual(cached, ["apps/web", "apps/mobile", ...workspaceDirectories].map((directory) => `${directory}/coverage/lcov.info`))
+})
+
+// A skipped job has an empty output. A GitHub expression turns both '' and '0' into the number 0, so '' == '0' is true and
+// '' != '0' is false. A number test on the output of a job that can skip must run only after the job result is success.
+test("a number test on the output of a job that can skip follows a success test of that job", () => {
+  const expressions = []
+  const collect = (value) => {
+    if (typeof value === "string") expressions.push(value)
+    else if (value && typeof value === "object") Object.values(value).forEach(collect)
+  }
+  collect(workflow)
+  let tested = 0
+  for (const expression of expressions) {
+    for (const match of expression.matchAll(/needs\.([\w-]+)\.outputs\.[\w-]+ *(?:==|!=) *'\d+'/g)) {
+      if (workflow.jobs[match[1]].if === undefined) continue
+      tested += 1
+      const guard = `needs.${match[1]}.result == 'success' && ${match[0]}`
+      assert.ok(expression.slice(0, match.index + match[0].length).endsWith(guard), `${match[0]} reads an empty output when ${match[1]} is skipped: ${expression}`)
+    }
+  }
+  assert.equal(tested, 3)
+  const web = stepNamed(unitSteps, "Restore cached web unit results")
+  assert.equal(web.if, "needs.web-tests.result == 'skipped' && !(needs.web-select.result == 'success' && needs.web-select.outputs.count == '0')")
 })
 
 test("a push or a dispatch on main saves the unit results of the merged pull request when its keys are equal", () => {
