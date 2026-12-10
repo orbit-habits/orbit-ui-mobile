@@ -4760,15 +4760,22 @@ const decidePace = (env, mem, running, allowances, { name, table = name, pace: c
  * `until` is the time that the row has room again. Precedent: the LiteLLM Router cools down a deployment after a 429 and serves from the
  * next one (https://docs.litellm.ai/docs/routing).
  */
-export const claudeRowsOf = (env, mem, paces) => {
+export const claudeRowsOf = (env, mem, paces, marked = new Set()) => {
   const rows = [...mem.rows.filter((row) => row.name === MAIN), ...mem.rows.filter((row) => row.name !== MAIN)].filter((row) => row.runner === "claude" && paces[row.name] && paces[row.name].state !== "absent")
   return rows.map((row) => {
     const pace = paces[row.name]
     const ends = row.name === MAIN ? [pace.limitedUntil] : [pace.limitedUntil, pace.heldUntil, pace.weekly && pace.resetsAt !== null ? pace.resetsAt * 1000 : null]
     const until = ends.filter((end) => end !== null && end !== undefined).reduce((latest, end) => Math.max(latest, end), -Infinity)
-    const room = row.name === MAIN ? pace.limitedUntil === null : !pace.stopped
+    const room = !marked.has(row.name) && (row.name === MAIN ? pace.limitedUntil === null : !pace.stopped)
     return { name: row.name, configDirectory: claudeHomeOf(env.home, row.name, row), room, until: Number.isFinite(until) ? until : null }
   })
+}
+
+/** Sets the rows that the judge and review calls of this tick read. A row that a call marked earlier in this tick stays marked. */
+const armClaudeRows = (env, mem, paces) => {
+  const marked = new Set((env.claudeRows ?? []).filter((row) => row.marked).map((row) => row.name))
+  env.claudeRows = claudeRowsOf(env, mem, paces, marked).map((row) => (marked.has(row.name) ? { ...row, marked: true } : row))
+  env.claudeHold = (until) => logChange(env, mem, { scope: "claude-hold", signature: until, item: "claude", action: "hold", reason: until === null ? "no claude row has room" : `no claude row has room; the next reset is ${new Date(until).toISOString()}` })
 }
 
 /**
@@ -5250,6 +5257,8 @@ const runTick = async (env, mem) => {
   const markPhase = (name) => { const now = env.clock(); phases.push({ name, ms: now - phaseAt }); phaseAt = now }
   env.lines = []
   env.reads = new Map()
+  // The notices that wait from an earlier tick go out before any login read, so they use the row main alone.
+  env.claudeRows = null
   await ensureGeminiCheck(env, mem)
   // A change of the table applies on the next tick, with no restart.
   mem.rows = rowsOf(env)
@@ -5265,6 +5274,9 @@ const runTick = async (env, mem) => {
   const running = runningWorkers(env, mem)
   const status = await readAccount(env, mem)
   await readWorkerAccount(env, mem)
+  // Before the first judge call of the tick (the reap, the pushes and the questions), so no call reads the rows of an earlier tick or none.
+  const allowancesAtStart = readAllowances(env)
+  armClaudeRows(env, mem, Object.fromEntries(mem.rows.map((row) => [row.name, decidePace(env, mem, running, allowancesAtStart, row)])))
   // Before the state read, so each pull request reads the protection that the file asks for.
   await syncRequiredChecks(env, mem)
   markPhase("setup")
@@ -5316,9 +5328,8 @@ const runTick = async (env, mem) => {
   const names = mem.rows.map((row) => row.name)
   const stoppedAll = names.every((name) => paces[name].state === "absent" || paces[name].stopped)
   const free = Object.fromEntries(names.map((name) => [name, paces[name].free]))
-  // Each judge and review call of this tick reads these rows. A call that a usage limit stops marks its row, so the next call skips it.
-  env.claudeRows = claudeRowsOf(env, mem, paces)
-  env.claudeHold = (until) => logChange(env, mem, { scope: "claude-hold", signature: until, item: "claude", action: "hold", reason: until === null ? "no claude row has room" : `no claude row has room; the next reset is ${new Date(until).toISOString()}` })
+  // The probes can change a pace, so the rows are set again. A row that a call marked in this tick stays marked.
+  armClaudeRows(env, mem, paces)
   // A live finding run holds one slot of the declared Reviewer row.
   if (declared !== null && runLive(env, mem, FINDING_RUN)) free[declared] = Math.max(0, free[declared] - 1)
   const sumFree = (rowNames) => rowNames.reduce((total, name) => total + free[name], 0)
@@ -5697,6 +5708,7 @@ export const askClaude = async (env, { label, args, input, cwd, timeoutMs, maxBu
     const result = await env.claudeRun(args, { cwd, env: environment, input, timeoutMs, ...(maxBuffer === undefined ? {} : { maxBuffer }) })
     if (!stoppedByUsage(result)) { log(env, label, "claude-row", row.name); return result }
     row.room = false
+    row.marked = true
     log(env, label, "claude-stop", `${row.name} exited 1 with no token; the call goes to the next row`)
   }
   const ends = rows.map((row) => row.until).filter((end) => end !== null && end > env.now())

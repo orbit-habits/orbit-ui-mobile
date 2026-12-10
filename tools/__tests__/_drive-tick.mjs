@@ -8005,6 +8005,53 @@ const claudeRowCases = async () => {
   const second = await askClaude(other.env, { label: "ticket#1 judge", args: ["-p"], input: "x", cwd: "/s", timeoutMs: 1000 })
   same("drive: claude rows: an exit 1 that spent tokens is no usage stop, so both calls stay on the row main", [otherRows, [first.status, second.status]], [["main", "main"], [1, 1]])
 
+  // 5b. A reap-phase judge reads the rows of its own tick, never the rows that an earlier tick left (or none, after a restart).
+  const ANSWER = JSON.stringify({ disposition: "answered", answer: "Keep the 10 minute backoff.", source: "tools/README.md:11", nextStep: "Open the pull request." })
+  for (const [label, dropRows] of [["the rows of the earlier tick", false], ["no rows after a restart", true]]) {
+    const staleTickets = [ticket(8, { title: "Keep retry interval steady", body: "Fix the retry helper." })]
+    const stale = scenario({
+      tickets: staleTickets,
+      reading: below,
+      workerAuth: WORKER_AUTH,
+      workerReading: below,
+      probeReading: { utilization: 0.5, resetsAt: RESETS_AT, status: "rejected" },
+      workerProbeReading: { utilization: 0.5, resetsAt: RESETS_AT, status: "rejected" },
+      limit: { exitCode: 0, result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: "Should the retry backoff stay 10 minutes?" } },
+      judgeReport: () => viaClaude(stale, "ticket#8 judge")(),
+    })
+    keepWrites(stale, staleTickets)
+    const staleRows = fakeClaude(stale, ANSWER)
+    await stale.run()
+    stale.mem.stoppedUntil = RESETS_AT * 1000
+    if (dropRows) { delete stale.env.claudeRows; delete stale.env.claudeHold }
+    await stale.run()
+    same(`drive: claude rows: a judge in the reap phase with the row main stopped since the last tick runs on the worker row only, with ${label}`, [staleRows, holds(stale, / judge-(error|hold) /).length, staleTickets[0].body.includes("Answered by judge: Keep the 10 minute backoff.")], [["worker"], 0, true])
+  }
+
+  // 5c. The lock judge: the row `main` at its usage limit and the row `worker` free give a verdict on `worker`, with no lock-review line of error or hold.
+  const NAMED_TEST = "apps/mobile/__tests__/components/ui/row-geometry.test.tsx"
+  const SUPPORT = "apps/web/e2e/layout/text-overflow-geometry.ts"
+  const lockBody = `Broken label.\n\nClass: clipped label\n\n## Permanent fix\n\n- \`${NAMED_TEST}\`\n\n## Technical details\n\nThe support file measures the labels.\n`
+  const lockTickets = [ticket(7, { labels: ["repo:ui", "design-system", "Bug"], body: lockBody, createdAt: "2026-11-01T00:00:00.000Z" })]
+  const lockPulls = { ui: [pull(30, { files: [NAMED_TEST, SUPPORT], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }
+  const lock = scenario({
+    tickets: lockTickets,
+    pulls: lockPulls,
+    reading: below,
+    workerAuth: WORKER_AUTH,
+    workerReading: below,
+    probeReading: { utilization: 0.5, resetsAt: RESETS_AT, status: "rejected" },
+    workerProbeReading: { utilization: 0.5, resetsAt: RESETS_AT, status: "rejected" },
+    judgeLock: () => viaClaude(lock, "ui#30 lock-judge")(),
+  })
+  keepWrites(lock, lockTickets, lockPulls)
+  mkdirSync(join(lock.env.stateDir, "red"), { recursive: true })
+  writeFileSync(join(lock.env.stateDir, "red", `${HEAD}.json`), `{"verdict":"red"}`)
+  lock.mem.stoppedUntil = RESETS_AT * 1000
+  const lockRows = fakeClaude(lock, JSON.stringify({ verdict: "name", paths: [SUPPORT], reason: "The support file measures the labels of the named test.", source: "Technical details" }))
+  await lock.run()
+  same("drive: claude rows: a lock judge with the row main at its usage limit runs on the worker row only and names the path", [lockRows, holds(lock, / lock-review-(error|hold) /).length, lockTickets[0].body.includes(`- \`${SUPPORT}\` (named by the lock judge`)], [["worker"], 0, true])
+
   // 6. Every call logs its row.
   same("drive: claude rows: each call logs the row that it ran on", holds(other, / claude-row /).map((line) => line.split(" ").slice(1).join(" ")), ["ticket#1 judge claude-row (main)", "ticket#1 judge claude-row (main)"])
 }
