@@ -15,7 +15,7 @@
 {"action":"github/codeql-action/init","cache":"cache step","why":"init/action.yml at 915412ff23e8b7659517e607487dbeae018f2934 has the trap-caching and dependency-caching inputs"}
 {"action":"gradle/actions/setup-gradle","cache":"cache step","why":"setup-gradle/action.yml at 8da46b539cd8fe6ab27ca75128919a18d757604c restores and saves the Gradle User Home"}
 {"action":"jlumbroso/free-disk-space","cache":"no cache","why":"a composite action of run steps only at ceedf095f4ec1a097402bc6bd80831f2e1a6fde6"}
-{"action":"pullfrog/pullfrog","cache":"no cache","why":"action.yml at 888a9a712fbc430efbd551817e9fd59c8ef6df9f has no cache input; package.json and pnpm-lock.yaml have no @actions/cache, and the source calls no cache service"}
+{"action":"pullfrog/pullfrog/pinned","cache":"no cache","why":"pinned/action.yml at b11d5d102880961dfd3efc685383784cf8d14b09 has no cache input; package.json and pnpm-lock.yaml have no @actions/cache, and the source calls no cache service"}
 {"action":"r0adkll/upload-google-play","cache":"no cache","why":"package.json at e738b9dd8f2476ea806d921b64aacd24f34515a5 has no cache client"}
 {"action":"reactivecircus/android-emulator-runner","cache":"no cache","why":"package.json at 1dcd0090116d15e7c562f8db72807de5e036a4ed depends on @actions/tool-cache only"}
 {"action":"sonarsource/sonarqube-scan-action","cache":"no cache","why":"package.json at 70bad232163b09d998ea0707ee80c0ec80798c16 depends on @actions/tool-cache, which writes the runner tool directory, not the Actions cache; package-lock.json has no @actions/cache"}
