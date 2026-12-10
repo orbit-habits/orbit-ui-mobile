@@ -164,6 +164,20 @@ describe('client navigation focus', () => {
     expect(screen.getByRole('heading', { name: 'Progress' })).toHaveFocus()
   })
 
+  it('keeps focus on a nav control that the person chose while the loading boundary shows', async () => {
+    const nav = <nav><button type="button">Calendar</button><button type="button">Progress</button></nav>
+    const rendered = render(view(<>{nav}<main><h1>Today</h1></main></>))
+    screen.getByRole('button', { name: 'Calendar' }).focus()
+    navigation.pathname = '/calendar'
+    rendered.rerender(view(<>{nav}<main><div data-route-loading=""><h1 tabIndex={-1}>Calendar loading</h1></div></main></>))
+    finishNavigation()
+    screen.getByRole('button', { name: 'Progress' }).focus()
+    rendered.rerender(view(<>{nav}<main><h1 tabIndex={-1}>Calendar</h1></main></>))
+    await act(async () => {})
+    finishNavigation()
+    expect(screen.getByRole('button', { name: 'Progress' })).toHaveFocus()
+  })
+
   it('treats focus on a loading boundary control as not placed when the real heading is present', () => {
     const rendered = render(view(<main><h1>Today</h1></main>))
     navigation.pathname = '/progress'

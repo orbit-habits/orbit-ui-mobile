@@ -9,7 +9,7 @@ type FocusResult = { done: false } | { done: true, target: HTMLElement | null }
 
 const LOADING_BOUNDARY = '[data-route-loading]'
 
-function focusNewView(): FocusResult {
+function focusNewView(origin: Element | null): FocusResult {
   if (document.querySelector('[data-menu-trigger][aria-expanded="true"]')) return { done: true, target: null }
   const scroller = document.querySelector<HTMLElement>('main') ?? document.querySelector<HTMLElement>('[data-shell-scroller]')
   const header = document.querySelector<HTMLElement>('[data-shell-header]')
@@ -20,7 +20,9 @@ function focusNewView(): FocusResult {
   if (!target) return { done: false }
   const active = document.activeElement
   if (active === target) return { done: true, target }
-  const placed = (scroller?.contains(active) || header?.contains(active)) && !active?.closest(LOADING_BOUNDARY)
+  // WHY: a control that the person moves to after arrival, anywhere outside the loading boundary, keeps focus. https://developer.chrome.com/docs/lighthouse/accessibility/managed-focus
+  const moved = active !== null && active !== document.body && active !== origin
+  const placed = (scroller?.contains(active) || header?.contains(active) || moved) && !active?.closest(LOADING_BOUNDARY)
   if (placed) return { done: true, target: null }
   target.tabIndex = -1
   target.focus({ preventScroll: true })
@@ -38,6 +40,7 @@ export function useRouteFocus(pathname: string) {
     previousPathname.current = pathname
     let frame: number
     let firstPending = true
+    let origin: Element | null = null
     let held: HTMLElement | null = null
     let holdTimer: ReturnType<typeof setTimeout> | undefined
     const observer = new MutationObserver(onMutation)
@@ -65,7 +68,7 @@ export function useRouteFocus(pathname: string) {
       scheduleFocus()
     }
     function attempt() {
-      const result = focusNewView()
+      const result = focusNewView(origin)
       if (!result.done) return
       if (result.target) hold(result.target)
       else release()
@@ -79,6 +82,7 @@ export function useRouteFocus(pathname: string) {
     observer.observe(document.body, { childList: true, subtree: true })
     frame = requestAnimationFrame(() => {
       firstPending = false
+      origin = document.activeElement
       attempt()
     })
     return () => {
