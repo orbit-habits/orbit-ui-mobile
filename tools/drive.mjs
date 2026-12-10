@@ -3187,7 +3187,19 @@ const prepareWorktree = async (env, repoKey, branch, fresh, place) => {
     }
   } else if (fresh) {
     await gitText(env, repoPath, ["fetch", "origin", "main"])
-    await gitText(env, repoPath, ["worktree", "add", "-b", branch, path, "origin/main"])
+    // `-b` refuses a branch that exists, and `-B` would reset one that holds commits. The branch decides: commits are reused, an empty local branch is deleted.
+    const local = (await env.git(repoPath, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])).status === 0
+    let reuse = false
+    if (local) {
+      const ahead = Number(await gitText(env, repoPath, ["rev-list", "--count", `origin/main..${branch}`]))
+      const onRemote = (await gitText(env, repoPath, ["ls-remote", "--heads", "origin", branch])) !== ""
+      reuse = ahead > 0 || onRemote
+      if (!reuse) {
+        await gitText(env, repoPath, ["branch", "-D", branch])
+        log(env, repoKey, "branch-reset", `${repoKey} ${branch}: 0 commits ahead, deleted`)
+      }
+    }
+    await gitText(env, repoPath, reuse ? ["worktree", "add", path, branch] : ["worktree", "add", "-b", branch, path, "origin/main"])
   } else {
     await gitText(env, repoPath, ["fetch", "origin", branch])
     const local = (await env.git(repoPath, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])).status === 0

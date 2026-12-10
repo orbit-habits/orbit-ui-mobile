@@ -60,7 +60,7 @@ const partComment = (number, total, extra = "") => comment(null, `## Part ${numb
 let scenarios = 0
 
 /** A driver environment whose every seam is a recorder. `routes` answer `gh` calls by text; `git` answers by its first words. */
-const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], workerRuns = null, judgeReport = null, judgeLock = null, ownerStepProblems = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." }, ticketRepository = REPOSITORY, formerRepositories = [], projectOwner = "thomasluizon" } = {}) => {
+const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], workerRuns = null, judgeReport = null, judgeLock = null, ownerStepProblems = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." }, ticketRepository = REPOSITORY, formerRepositories = [], projectOwner = "thomasluizon", localBranches = [] } = {}) => {
   const calls = []
   const messages = []
   let elapsed = 0
@@ -135,6 +135,9 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
       if (ranged && (args.includes("--no-renames") || args.includes("--format=%B%x00")) && unfetched) return { status: 128, stderr: `fatal: bad object ${range.split(/\.+/)[0]}`, stdout: "" }
       if (ranged && args[0] === "diff" && args.includes("--name-only")) return { status: 0, stderr: "", stdout: (ranged.files ?? []).map((file) => `${file}\0`).join("") }
       if (ranged && args[0] === "log" && args.includes("--format=%B%x00")) return { status: 0, stderr: "", stdout: (ranged.commitMessages ?? []).map((text) => `${text}\0`).join("") }
+      // A read of a local branch answers from `localBranches` and never advances the head queue of a `rev-parse` route.
+      const branchRead = args[0] === "rev-parse" && args.includes("--quiet") && args.find((text) => text.startsWith("refs/heads/"))
+      if (branchRead) return { status: localBranches.includes(branchRead.slice("refs/heads/".length)) ? 0 : 1, stderr: "", stdout: "" }
       const hit = gitRoutes.find(([text]) => args.join(" ").includes(text)); return hit ? { status: 0, stderr: "", stdout: typeof hit[1] === "function" ? hit[1](args) : hit[1] } : { status: args[0] === "rev-parse" && args.includes("--quiet") ? 1 : 0, stderr: "", stdout: args[0] === "rev-parse" ? HEAD : "" }
     },
     gh: async (args) => { calls.push(["gh", args.join(" ")]); const hit = routes.find(([text]) => args.join(" ").includes(text)); if (hit) return typeof hit[1] === "function" ? hit[1](args) : hit[1]; if (args[0] === "pr" && args[1] === "list") return "[]"; if (args[0] === "issue") return "[]"; if (args[0] === "api") return "[]"; return "" },
@@ -1221,6 +1224,33 @@ const reviewRunCases = async () => {
   same("drive: a finished run holds nothing, so the first request goes out", commentsOf(idle.calls, 30).map((entry) => entry.split("\n")[1]), [PLAIN])
 }
 
+/** A build order meets a local branch of its ticket. The repository is real, so git gives the answer that it gives on the Mac. */
+const staleBranchCases = async () => {
+  const run = async (label, number, prepare) => {
+    const repo = stageRepo(label)
+    prepare(repo, `chore/ticket-${number}`)
+    const tickets = [ticket(number)]
+    const scene = realRepositoryScene(repo, { tickets })
+    keepWrites(scene, tickets)
+    await scene.run()
+    return { repo, scene, branch: `chore/ticket-${number}`, ahead: () => repo.git(["rev-list", "--count", `origin/main..chore/ticket-${number}`]).stdout.trim(), exists: () => repo.git(["rev-parse", "--verify", "--quiet", `refs/heads/chore/ticket-${number}`]).status === 0 }
+  }
+  const stale = await run("stale-branch", 11, (repo, branch) => repo.git(["branch", branch]))
+  same("drive: a local branch with 0 commits ahead is deleted and logged, and the worker starts on a new worktree", [stale.scene.launched.length, stale.scene.messages.some((line) => line.includes("branch-reset (ui chore/ticket-11: 0 commits ahead, deleted)")), stale.scene.messages.some((line) => line.includes("worktree-failed"))], [1, true, false])
+  const commits = await run("commit-branch", 12, (repo, branch) => {
+    repo.git(["checkout", "-q", "-b", branch])
+    repo.git(["commit", "-q", "--allow-empty", "-m", "work"])
+    repo.git(["checkout", "-q", "main"])
+  })
+  same("drive: a local branch with commits ahead is reused and keeps its commit", [commits.scene.launched.length, commits.ahead(), commits.scene.messages.some((line) => line.includes("branch-reset") || line.includes("worktree-failed"))], [1, "1", false])
+  const pushed = await run("remote-branch", 13, (repo, branch) => { repo.git(["branch", branch]); repo.git(["push", "-q", "origin", branch]) })
+  same("drive: an empty local branch that exists on origin is reused, never deleted", [pushed.scene.launched.length, pushed.exists(), pushed.scene.messages.some((line) => line.includes("branch-reset"))], [1, true, false])
+  const elsewhere = scenario({ tickets: [ticket(7)], localBranches: ["chore/ticket-7"], gitRoutes: [["worktree list", "worktree /r/other\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]] })
+  await elsewhere.run()
+  const elsewhereGit = only(elsewhere.calls, "git").map((entry) => entry.join(" "))
+  same("drive: a branch checked out in another worktree is not deleted and gets no new worktree", [elsewhereGit.some((line) => line.includes("branch -")), elsewhereGit.some((line) => line.includes("worktree add"))], [false, false])
+}
+
 const worktreeOccupantCases = async () => {
   const occupied = scenario({ tickets: [ticket(7)], occupants: [4242] })
   await occupied.run()
@@ -1341,7 +1371,8 @@ const unpreparedCases = async () => {
   same("drive: a fix order whose preparation failed leaves the only slot to the next order", [first, fixSlot.launched.map((entry) => entry.invocation.own.branch)], [0, ["chore/ticket-8"]])
 
   const taken = stageRepo("unprepared-build")
-  taken.git(["branch", "chore/ticket-7"])
+  mkdirSync(join(root, "repos", "orbit-worktrees", "ui", "chore-ticket-7"), { recursive: true })
+  writeFileSync(join(root, "repos", "orbit-worktrees", "ui", "chore-ticket-7", "held.txt"), "a file that keeps the directory from being a worktree\n")
   const buildTickets = [ticket(7), ticket(9)]
   const buildSlot = realRepositoryScene(taken, { tickets: buildTickets, reading: oneSlot })
   keepWrites(buildSlot, buildTickets)
@@ -7490,6 +7521,7 @@ export const driverUnit = async () => {
   await baseMergeCases()
   await reviewRunCases()
   await worktreeOccupantCases()
+  await staleBranchCases()
   await unpreparedCases()
   await reviewCases()
   await reviewOnceCases()
