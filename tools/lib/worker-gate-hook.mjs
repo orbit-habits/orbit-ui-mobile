@@ -70,8 +70,8 @@ export const toolTests = (top, paths) => {
 }
 
 /** The `chromium` test files that `vitest related` selects. A failed list is empty, so the `chromium` command runs and shows the error. */
-const chromiumRelated = (directory, files) => {
-  const result = spawnSync(process.execPath, [RELATED_HELPER, "related", "chromium", ...files], { cwd: directory, encoding: "utf8", windowsHide: true, timeout: COMMAND_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT_BYTES })
+const chromiumRelated = (directory, files, spawn) => {
+  const result = spawn(process.execPath, [RELATED_HELPER, "related", "chromium", ...files], { cwd: directory, encoding: "utf8", windowsHide: true, timeout: COMMAND_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT_BYTES })
   const match = /@@RESULT@@(.*)$/m.exec(result.stdout ?? "")
   return match === null ? [] : JSON.parse(match[1]).map((path) => relative(realpathSync(directory), path).split(sep).join("/"))
 }
@@ -80,13 +80,13 @@ const chromiumRelated = (directory, files) => {
  * The project filters of a workspace, one `vitest related` command for each. The web `chromium` tests run only when the durations
  * that CI records for them fit the budget; a file with no record counts as the median, and an empty record counts as 0 so the `chromium` command runs. CI runs every `chromium` test.
  */
-const projectFilters = (top, workspace, files, listChromium) => {
+const projectFilters = (top, workspace, files, spawn) => {
   const directory = join(top, workspace)
   if (workspace !== WEB || !existsSync(join(directory, WEB_TIMINGS))) return [[]]
   const recorded = JSON.parse(readFileSync(join(directory, WEB_TIMINGS), "utf8")).durationMsByFile.chromium
   const ordered = Object.values(recorded).sort((left, right) => left - right)
   const median = ordered[Math.floor(ordered.length / 2)] ?? 0
-  const needed = listChromium(directory, files).reduce((sum, file) => sum + (recorded[file] ?? median), 0)
+  const needed = chromiumRelated(directory, files, spawn).reduce((sum, file) => sum + (recorded[file] ?? median), 0)
   return [["--project=!chromium"], ...(needed <= CHROMIUM_BUDGET_MS ? [["--project=chromium"]] : [])]
 }
 
@@ -96,7 +96,7 @@ const projectFilters = (top, workspace, files, listChromium) => {
  * `paths` holds the paths of the diff, and `exists` tells which of them are still files. A deleted file is no input to a command.
  * A command runs only when the repository holds its script or its workspace manifest, so a sibling repository gets no command it cannot pass.
  */
-export const gateCommands = (top, paths, exists = (path) => existsSync(join(top, path)), listChromium = chromiumRelated) => {
+export const gateCommands = (top, paths, exists = (path) => existsSync(join(top, path)), spawn = spawnSync) => {
   const present = paths.filter(exists)
   const commands = []
   const workspaces = [...new Set(paths.map((path) => WORKSPACE.exec(path)?.[1]).filter(Boolean))].filter((workspace) => existsSync(join(top, workspace, "package.json"))).sort()
@@ -107,7 +107,7 @@ export const gateCommands = (top, paths, exists = (path) => existsSync(join(top,
     }
     const related = present.filter((path) => path.startsWith(`${workspace}/`) && SOURCE.test(path)).map((path) => path.slice(workspace.length + 1))
     // `--passWithNoTests` keeps a change that no test reaches from turning the gate red.
-    const filters = related.length > 0 ? projectFilters(top, workspace, related, listChromium) : []
+    const filters = related.length > 0 ? projectFilters(top, workspace, related, spawn) : []
     for (const filter of filters) commands.push({ program: "npx", args: ["vitest", "related", "--run", "--passWithNoTests", ...filter, ...related], directory: workspace })
   }
   for (const args of toolTests(top, paths)) commands.push({ program: "node", args: ["tools/test-tools.mjs", ...args], directory: "" })
