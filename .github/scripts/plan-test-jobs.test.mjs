@@ -185,3 +185,12 @@ test("a missing Turbo task fails and a pull request needs its changed paths", ()
   assert.match(missingBuild.stderr, /@orbit\/web#build/)
   assert.equal(plan({ changedFile: false }).status, 2)
 })
+
+test("every event gets the matrix of the whole web suite", () => {
+  const legs = (project, total) => Array.from({ length: total }, (_, index) => ({ project, shard: index + 1, total }))
+  for (const options of [{ changed: ["apps/web/app/page.tsx"] }, { event: "push", changedFile: false }, { event: "workflow_dispatch", changedFile: false }]) {
+    const { status, outputs } = plan(options)
+    assert.equal(status, 0)
+    assert.deepEqual(JSON.parse(outputs["web-matrix"]), { include: [...legs("chromium", 16), ...legs("jsdom", 3)] })
+  }
+})

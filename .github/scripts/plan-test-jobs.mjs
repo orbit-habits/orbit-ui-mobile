@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
+import { fullMatrix } from './plan-web-shards.mjs'
 
 const usage = `usage: plan-test-jobs.mjs --event <name> --turbo-dry <file> --workflow <file> [--changed-files <file>]
 
@@ -15,6 +16,7 @@ const usage = `usage: plan-test-jobs.mjs --event <name> --turbo-dry <file> --wor
   holds every path except the unread documents that tool-tests-skip-paths.json lists, so a pull request that
   changes only those documents skips the tool tests.
   Every other event runs every scope. --changed-files is required for pull_request: one path per line.
+  Every event gets web-matrix, the matrix of the whole web suite that plan-web-shards.mjs holds.
 
 exit codes: 0 plan printed, 1 missing Turbo task or unreadable input, 2 invalid arguments`
 
@@ -75,6 +77,7 @@ try {
   if (!hashes.has(layoutTask)) throw new Error(`the Turbo dry run has no ${layoutTask}`)
   const layoutFiles = layoutInputs.map((path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8'))
   lines.push(`layout-key=layout-pass-${digest([`${layoutTask}=${hashes.get(layoutTask)}`, ...layoutFiles].join('\n'))}-${workflowDigest}`)
+  lines.push(`web-matrix=${JSON.stringify(fullMatrix())}`)
   const changed = options.event === 'pull_request'
     ? readFileSync(options['changed-files'], 'utf8').split('\n').filter(Boolean)
     : undefined
