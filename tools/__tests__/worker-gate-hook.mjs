@@ -43,6 +43,16 @@ export const cases = () => {
   const bare = join(root, "gate-hook-bare")
   for (const path of ["tools/release-smoke.mjs", "tools/__tests__/release-smoke.test.mjs", "eslint-rules/no-comments.cjs"]) { mkdirSync(dirname(join(bare, path)), { recursive: true }); writeFileSync(join(bare, path), "") }
   same("worker-gate-hook: a repository with no test-tools.mjs, check-dashes.mjs or eslint-rules package gets no command for them", gateCommands(bare, ["tools/release-smoke.mjs", "eslint-rules/no-comments.cjs"], () => true).map(text), [])
+  const split = join(root, "gate-hook-split")
+  const timings = { durationMsByFile: { chromium: { "__tests__/short.test.tsx": 1000, "__tests__/mid.test.tsx": 200000, "__tests__/long.test.tsx": 299000 } } }
+  for (const [path, body] of [["apps/web/package.json", "{}"], ["apps/web/vitest/shard-timings.json", JSON.stringify(timings)], ["apps/mobile/package.json", "{}"]]) { mkdirSync(dirname(join(split, path)), { recursive: true }); writeFileSync(join(split, path), body) }
+  const related = (path, ...chromium) => gateCommands(split, [path], () => true, () => chromium).map(text)
+  const rest = "npx vitest related --run --passWithNoTests --project=!chromium a.tsx"
+  const browser = "npx vitest related --run --passWithNoTests --project=chromium a.tsx"
+  same("worker-gate-hook: a web change whose chromium tests fit the budget gets one command for chromium and one for the other projects", related("apps/web/a.tsx", "__tests__/short.test.tsx", "__tests__/long.test.tsx"), [rest, browser])
+  same("worker-gate-hook: a web change whose chromium tests pass the budget leaves them to CI", related("apps/web/a.tsx", "__tests__/mid.test.tsx", "__tests__/long.test.tsx"), [rest])
+  same("worker-gate-hook: a chromium file with no recorded duration counts as the median", [related("apps/web/a.tsx", "__tests__/new.test.tsx"), related("apps/web/a.tsx", "__tests__/new.test.tsx", "__tests__/mid.test.tsx")], [[rest, browser], [rest]])
+  same("worker-gate-hook: a mobile change gets one related command", related("apps/mobile/a.tsx"), ["npx vitest related --run --passWithNoTests a.tsx"])
   const stop = workerSettings({ hotPath: "/h", skillNames: [], gate: { run: "r", head: "a" } }).hooks.Stop[0].hooks[0].command
   T("worker-gate-hook: a code worker gets the Stop hook, and a find or replan run gets none", stop.includes("worker-gate-hook.mjs") && stop.includes("--run 'r' --head 'a'") && workerSettings({ hotPath: "/h", skillNames: [], gate: null }).hooks.Stop === undefined, stop)
 }
