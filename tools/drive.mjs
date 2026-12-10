@@ -991,7 +991,7 @@ const applyAnswer = async (env, ticket, waiting, answer, states = []) => {
   const named = answer.decision === "yes" && waiting.namePaths?.length > 0 ? withPermanentFixPaths(ticket.body ?? "", waiting.namePaths, `named by the owner ${answerAt.slice(0, 10)}`) : null
   const body = withOwnerDecision(named ?? ticket.body ?? "", line)
   await env.github.updateBody(ticket.number, body)
-  Object.assign(ticket, { body, readAt: new Date(env.now()).toISOString() })
+  ticket.body = body
   const owner = env.config.tickets.projectOwner
   const text = marked("owner-answer", line.replace(/^- /, ""))
   await env.github.comment("tickets", ticket.number, text)
@@ -2815,7 +2815,7 @@ const runLockReview = async (env, mem, ctx, pull, { unnamed }) => {
     const held = heldReportOf(env, ticket)
     const updated = withOwnerDecision(named, judgeDecisionLine(decision, day))
     await env.github.updateBody(ticket.number, updated)
-    Object.assign(ticket, { body: updated, readAt: stamp })
+    ticket.body = updated
     const note = `${DECISION_NOTE_MARKER}\n${judgeDecisionNote(decision)}`
     await env.github.comment("tickets", ticket.number, note)
     ticket.comments.push({ kind: null, author: owner, body: note, createdAt: stamp })
@@ -3197,7 +3197,7 @@ const provisionDependencies = async (env, repoKey, ticket, worktree) => {
 /**
  * The session that a fix, ci-fix or merge-forward launch resumes, or null for a cold start. The launch must run the worker model: a launch at a
  * cap starts cold with its failure history. A resumed order holds no ticket text, so a ticket body, part or comment written after the
- * session starts cold too. The newest session that a worker of the branch left must belong to the same account, hold at most
+ * launch of the session read the ticket starts cold too, also one written while that worker ran. The newest session that a worker of the branch left must belong to the same account, hold at most
  * `RESUME_TOKEN_LIMIT` tokens and still have its transcript on disk.
  */
 const resumableSession = (env, ticket, { kind, branch, model, account, invocation, worktree, runner = "claude" }) => {
@@ -3205,10 +3205,17 @@ const resumableSession = (env, ticket, { kind, branch, model, account, invocatio
   const cold = (reason) => { log(env, item, "fix cold start", `${kind}, ${reason}`); return null }
   if (runner === "gemini") return cold("a Gemini order starts cold")
   if (model !== workerApi.WORKER_MODEL) return cold(`the launch runs ${model}`)
-  const saved = recordsOf(ticket, "launch-session").findLast((record) => record.branch === branch)
-  if (saved === undefined) return cold("no session of the branch is recorded")
-  const savedAt = Date.parse(ticket.comments.findLast((entry) => entry.kind === "launch-session" && recordsOf({ comments: [entry] }, "launch-session")[0]?.branch === branch).createdAt)
-  if ((Date.parse(ticket.bodyEditedAt) || 0) > savedAt || ticket.comments.some((entry) => entry.kind === null && noteKind(entry) !== "driver" && writtenAt(entry) > savedAt)) return cold("the ticket changed after the session")
+  const recordIn = (entry) => recordsOf({ comments: [entry] }, entry.kind)[0]
+  const onBranch = (entry, type) => entry.kind === type && recordIn(entry)?.branch === branch
+  const left = ticket.comments.findLast((entry) => onBranch(entry, "launch-session"))
+  if (left === undefined) return cold("no session of the branch is recorded")
+  const saved = recordIn(left)
+  const started = ticket.comments.findLast((entry) => onBranch(entry, "launch") && Date.parse(entry.createdAt) <= Date.parse(left.createdAt))
+  const launch = started && recordIn(started)
+  const heldAt = Date.parse(launch?.read ?? started?.createdAt ?? left.createdAt)
+  // A class step writes the body in its own session.
+  const bodyHeldAt = launch?.classStep ? Date.parse(left.createdAt) : heldAt
+  if ((Date.parse(ticket.bodyEditedAt) || 0) > bodyHeldAt || ticket.comments.some((entry) => entry.kind === null && noteKind(entry) !== "driver" && writtenAt(entry) > heldAt)) return cold("the ticket changed after the session read it")
   if (saved.account !== account) return cold("the session belongs to another account")
   if (!(saved.tokens <= workerApi.RESUME_TOKEN_LIMIT)) return cold(`the session holds ${saved.tokens} tokens`)
   const configDirectory = invocation.environment.CLAUDE_CONFIG_DIR ?? join(env.home, ".claude")
@@ -3868,7 +3875,7 @@ const recordJudgeDecision = async (env, { ticket, pull = null, repoKey = ticket.
   const line = judgeDecisionLine(verdict, stamp.slice(0, 10))
   const updated = withOwnerDecision(ticket.body ?? "", line)
   await env.github.updateBody(ticket.number, updated)
-  Object.assign(ticket, { body: updated, readAt: stamp })
+  ticket.body = updated
   const decisionNote = `${DECISION_NOTE_MARKER}\n${judgeDecisionNote(verdict)}`
   await env.github.comment("tickets", ticket.number, decisionNote)
   ticket.comments.push({ kind: null, author: owner, body: decisionNote, createdAt: stamp })
@@ -4701,6 +4708,8 @@ const readWorld = async (env, mem) => {
     mem.health.failure ??= error
     if (!mem.health.blind.some((part) => part.key === key)) mem.health.blind.push({ key, detail: detailOf(error) })
   }
+  // Taken before the reads: a note written during them is still a change, even when the order already holds it.
+  const readAt = new Date(env.now()).toISOString()
   const repositories = Promise.all(REPOSITORY_KEYS.map((key) => env.github.readRepositoryState(key, { knownNumbers: mem.known[key] ?? [] }).then((state) => ({ state }), (error) => ({ key, error }))))
   let tickets
   try { tickets = await env.github.readTickets() } catch (error) { noteReadError(mem, error); blind("tickets", error); throw error }
@@ -4715,7 +4724,6 @@ const readWorld = async (env, mem) => {
   }
   if (states.length === 0) throw new Error(`no repository could be read: ${mem.readErrors.at(-1).message}`)
   for (const state of states) mem.known[state.repositoryKey] = state.numbers
-  const readAt = new Date(env.now()).toISOString()
   for (const ticket of tickets) ticket.readAt = readAt
   return { tickets, states, unknown }
 }
