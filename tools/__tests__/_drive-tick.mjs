@@ -82,6 +82,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
     log: (line) => messages.push(line), slugOf: (key) => (key === "tickets" ? ticketRepository : `thomasluizon/${key}`),
     github: {
       readTickets: async () => structuredClone(tickets),
+      readTicket: async (number) => structuredClone(tickets.find((entry) => entry.number === number)),
       readRepositoryState: async (key) => structuredClone(states[key]),
       readFailedSteps: async (key, runId, jobId) => (typeof failedSteps === "function" ? failedSteps(jobId) : failedSteps),
       pullfrogRuns: async (key) => { calls.push(["pullfrogRuns", key]); return runs },
@@ -1850,6 +1851,84 @@ const mergeCases = async () => {
   }
 }
 
+const changeCases = async () => {
+  const BRANCH = "chore/ticket-7-30"
+  const built = launchComment("build", BRANCH, -90 * MINUTE)
+  const note = (offset = -30 * MINUTE, extra = {}) => comment(null, "<!-- orbit-decision -->\nUse CSV.", offset, extra)
+  const applied = (branch, through, offset = -10 * MINUTE) => comment("applied", JSON.stringify({ branch, through: iso(through) }), offset)
+  const kindOf = (scene) => /## This order \((\S+?)(?:, resumed)?\)/.exec(orderText(scene))?.[1] ?? null
+  const merges = (scene) => only(scene.calls, "merge").length
+  const run = async (comments, extra = {}, options = {}) => {
+    const scene = scenario({ tickets: [ticket(7, { comments, ...extra })], pulls: { ui: [pull(30)] }, ...options })
+    await scene.run()
+    return scene
+  }
+  const held = await run([built, note()])
+  same("drive: an open pull request with a decision note newer than its launch gets one apply-comment order and no merge", [merges(held), held.launched.length, kindOf(held), orderText(held).includes("Use CSV.")], [0, 1, "apply-comment", true])
+  for (const [label, comments, extra] of [
+    ["a body edit", [built], { bodyEditedAt: iso(-30 * MINUTE) }],
+    ["a note that was edited after the launch", [built, note(-120 * MINUTE, { editedAt: iso(-30 * MINUTE) })], {}],
+    ["an applied record of another branch", [built, note(), applied("chore/ticket-7-29", -30 * MINUTE)], {}],
+    ["a later launch of another branch", [built, note(), launchComment("build part", "chore/ticket-7-29", -5 * MINUTE)], {}],
+    ["an apply-comment launch with no applied record", [built, note(), launchComment("apply-comment", BRANCH, -5 * MINUTE)], {}],
+  ]) {
+    const scene = await run(comments, extra)
+    same(`drive: ${label} leaves the change open`, [merges(scene), kindOf(scene)], [0, "apply-comment"])
+  }
+  for (const [label, comments, extra] of [
+    ["an applied record of the branch", [built, note(), applied(BRANCH, -30 * MINUTE)], {}],
+    ["a note older than the launch", [built, note(-120 * MINUTE)], {}],
+    ["a plain comment", [built, comment(null, "Looks good.", -30 * MINUTE)], {}],
+    ["a body edit of the class step that the launch ran", [launchComment("build", BRANCH, -90 * MINUTE, null, { classStep: true }), comment("launch-session", JSON.stringify({ branch: BRANCH }), -60 * MINUTE)], { bodyEditedAt: iso(-70 * MINUTE) }],
+  ]) {
+    const scene = await run(comments, extra)
+    same(`drive: ${label} is no open change`, [merges(scene), scene.launched.length], [1, 0])
+  }
+  const spent = await run([built, note(), launchComment("apply-comment", BRANCH, -20 * MINUTE), launchComment("apply-comment", BRANCH, -10 * MINUTE)])
+  same("drive: a change that 2 apply-comment rounds did not apply goes to the re-plan", [merges(spent), kindOf(spent)], [0, "replan"])
+
+  const stale = scenario({ tickets: [ticket(7, { comments: [built] })], pulls: { ui: [pull(30)] } })
+  stale.env.github.readTicket = async () => ticket(7, { comments: [built, note()] })
+  await stale.run()
+  same("drive: a change that only the read before the merge shows stops the merge", [merges(stale), kindOf(stale)], [0, "apply-comment"])
+
+  const records = (scene) => commentsOf(scene.calls, 7).filter((text) => text.startsWith(marked("applied", ""))).map((text) => JSON.parse(text.split("\n")[1]))
+  const wanted = [{ branch: BRANCH, pr: 30, through: iso(-30 * MINUTE) }]
+  const unchanged = await run([built, note()])
+  await unchanged.run()
+  same("drive: an apply-comment run that ends clean with no commit records the change as applied", records(unchanged), wanted)
+  const failed = await run([built, note()], {}, { limit: { exitCode: 1 } })
+  await failed.run()
+  same("drive: a failed apply-comment run records nothing", records(failed), [])
+  for (const [label, pushed, expected] of [["a failed push records nothing", { status: 1, stderr: "rejected", stdout: "" }, []], ["a push records the change as applied", null, wanted]]) {
+    const scene = scenario({ tickets: [ticket(7, { comments: [built, note()] })], pulls: { ui: [pull(30)] }, gitRoutes: [["rev-parse HEAD", () => `${scene.launched.length > 0 ? NEXT_HEAD : HEAD}\n`], ["log --format=%H", `${NEXT_HEAD}\n`], ["ls-remote", ""]], workerRuns: (file) => (file === "git" ? pushed : null) })
+    await scene.run()
+    const early = records(scene)
+    await scene.run()
+    same(`drive: after an apply-comment run with a commit, ${label}, and nothing before the push`, [early, only(scene.calls, "workerRun").some((entry) => entry[2] === "push"), records(scene).slice(0, 1)], [[], true, expected])
+  }
+
+  const parts = [partComment(1, 2, "Paths: apps/web"), partComment(2, 2, "Paths: apps/mobile")]
+  const running = async (extra) => {
+    const tickets = [ticket(7, { comments: parts })]
+    const scene = scenario({ tickets })
+    keepWrites(scene, tickets)
+    scene.env.worker.launch = (options) => { scene.launched.push(options); return new Promise(() => {}) }
+    await tick(scene.env, scene.mem)
+    tickets[0].comments.push(...extra)
+    await tick(scene.env, scene.mem)
+    return scene.launched.length
+  }
+  same("drive: a running part 1 takes part 2 beside it, but not after a newer decision note", [await running([]), await running([note(5 * MINUTE)])], [2, 1])
+
+  const session = comment("launch-session", JSON.stringify({ branch: BRANCH, session: "s0", account: ACCOUNT.key, tokens: 1000 }), -60 * MINUTE)
+  for (const [label, comments, resumed] of [["with no newer comment resumes", [built, session], true], ["with a plain comment after the session starts cold", [built, session, comment(null, "Keep the left side.", -30 * MINUTE)], false]]) {
+    const scene = scenario({ tickets: [ticket(7, { comments })], pulls: { ui: [pull(30, { reviews: [blockingChanges()] })] } })
+    await scene.run()
+    same(`drive: a fix launch ${label}`, [scene.launched.length, orderText(scene).includes("(fix, resumed)")], [1, resumed])
+  }
+}
+
 const updateCases = async () => {
   // A pull request that main passed has no conflict, so no push from the driver reruns its checks.
   const passed = (number, extra = {}) => pull(number, { mergeState: "CLEAN", behindBy: 2, ...extra })
@@ -1888,7 +1967,8 @@ const updateCases = async () => {
   const rounds = forwardScene(forwardMark("1".repeat(40), -80 * MINUTE), forwardMark("0".repeat(40), -70 * MINUTE))
   await rounds.run()
   same("drive: 2 merge-forward rounds on 2 heads count on the branch and go to the re-plan run at a third head", [rounds.launched.length, kindOf(rounds)], [1, "replan"])
-  const answered = forwardScene(forwardMark(HEAD, -80 * MINUTE), forwardMark(HEAD, -70 * MINUTE), comment(null, "<!-- orbit-owner -->\nKeep the left side.", -30 * MINUTE))
+  const appliedNote = comment("applied", JSON.stringify({ branch: "chore/ticket-7-30", through: iso(-30 * MINUTE) }), -20 * MINUTE)
+  const answered = forwardScene(forwardMark(HEAD, -80 * MINUTE), forwardMark(HEAD, -70 * MINUTE), comment(null, "<!-- orbit-owner -->\nKeep the left side.", -30 * MINUTE), appliedNote)
   await answered.run()
   same("drive: the merge-forward rounds before an orbit-owner note do not count, so the conflict gets its first round again", [answered.launched.length, kindOf(answered)], [1, "merge-forward"])
   for (const [label, note, kind] of [
@@ -1896,7 +1976,7 @@ const updateCases = async () => {
     ["a plain comment grants no launch: the conflict goes to the re-plan run", "Keep the left side.", "replan"],
     ["an unmarked tool note grants no launch: the conflict goes to the re-plan run", "<!-- orbit-run-note: kind=report -->\nKeep the left side.", "replan"],
   ]) {
-    const scene = forwardScene(forwardMark(HEAD, -80 * MINUTE), forwardMark(HEAD, -70 * MINUTE), comment(null, note, -30 * MINUTE))
+    const scene = forwardScene(forwardMark(HEAD, -80 * MINUTE), forwardMark(HEAD, -70 * MINUTE), comment(null, note, -30 * MINUTE), appliedNote)
     await scene.run()
     same(`drive: after 2 merge-forward rounds, ${label}`, [scene.launched.length, kindOf(scene)], [1, kind])
   }
@@ -7008,6 +7088,7 @@ export const driverUnit = async () => {
   await mergeLineCases()
   await trainMergeCases()
   await updateCases()
+  await changeCases()
   await ciCases()
   await gateCheckCases()
   await noTestFailedCases()
