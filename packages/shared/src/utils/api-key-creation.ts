@@ -40,12 +40,16 @@ export function openApiKeyScopeOrStartStepUp(
 
 /**
  * Builds the listed `ApiKey` entry from a `201 Created` response without retaining the one-time raw `key`,
- * and puts it at the front of the cached list (`GetApiKeysQuery` orders newest first).
+ * and puts it at the front of the cached list (`GetApiKeysQuery` orders newest first). A list that never loaded stays
+ * `undefined`, so `setQueryData` leaves it alone and the caller invalidates it instead of caching a list of one key.
  */
+export function prependCreatedApiKey(existing: readonly ApiKey[], created: ApiKeyCreateResponse): ApiKey[]
+export function prependCreatedApiKey(existing: readonly ApiKey[] | undefined, created: ApiKeyCreateResponse): ApiKey[] | undefined
 export function prependCreatedApiKey(
   existing: readonly ApiKey[] | undefined,
   created: ApiKeyCreateResponse,
-): ApiKey[] {
+): ApiKey[] | undefined {
+  if (existing === undefined) return undefined
   const listed: ApiKey = {
     id: created.id,
     name: created.name,
@@ -57,7 +61,7 @@ export function prependCreatedApiKey(
     lastUsedAtUtc: null,
     isRevoked: false,
   }
-  return [listed, ...(existing ?? []).filter((key) => key.id !== listed.id)]
+  return [listed, ...existing.filter((key) => key.id !== listed.id)]
 }
 
 /**

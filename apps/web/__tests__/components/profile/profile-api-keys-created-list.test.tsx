@@ -41,7 +41,10 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-it('shows the new scoped key after Concluído when orbit-api refuses ungranted list refetches with 428', async () => {
+it.each([
+  { firstRead: 200, error: false, reads: 1 },
+  { firstRead: 500, error: true, reads: 3 },
+])('after Concluído with a first list read of $firstRead, shows the load error: $error (ungranted reads get 428)', async ({ firstRead, error, reads }) => {
   const existing = createMockApiKey({ id: 'key-existing', name: 'Existing key', keyPrefix: 'orb_old' })
   const created = createMockApiKeyCreateResponse({ id: 'key-scoped', name: 'Scoped automation', key: 'orb_scoped_secret_once', keyPrefix: 'orb_scoped', scopes: ['habits:read'] })
   let listReads = 0
@@ -51,6 +54,7 @@ it('shows the new scoped key after Concluído when orbit-api refuses ungranted l
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
     if (path === API.apiKeys.list && method === 'GET') {
       listReads += 1
+      if (listReads === 1 && firstRead !== 200) return Promise.resolve(new Response(null, { status: firstRead }))
       return Promise.resolve(hasApiKeyCreationGrant()
         ? Response.json([existing], { status: 200 })
         : Response.json({ error: 'Challenge required', errorCode: 'API_KEY_CREATION_CHALLENGE_REQUIRED' }, { status: 428 }))
@@ -67,7 +71,7 @@ it('shows the new scoped key after Concluído when orbit-api refuses ungranted l
       </QueryClientProvider>
     </NextIntlClientProvider>,
   )
-  expect(await screen.findByRole('button', { name: 'Existing key, orb_old…' })).toBeInTheDocument()
+  expect(await (error ? screen.findByText(ptBR.orbitMcp.apiKeysError) : screen.findByRole('button', { name: 'Existing key, orb_old…' }))).toBeInTheDocument()
   await chooseApiKeyCreation(ptBR.profile.apiKeys.createScoped, ptBR.profile.apiKeys.create)
   fireEvent.change(screen.getByRole('textbox', { name: ptBR.orbitMcp.keyName }), { target: { value: 'Scoped automation' } })
   fireEvent.change(screen.getByRole('textbox', { name: ptBR.profile.apiKeys.scopeLabel }), { target: { value: 'habits:read' } })
@@ -75,11 +79,11 @@ it('shows the new scoped key after Concluído when orbit-api refuses ungranted l
   expect(await screen.findByText('orb_scoped_secret_once')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: ptBR.orbitMcp.done }))
   await waitFor(() => expect(screen.queryByText('orb_scoped_secret_once')).not.toBeInTheDocument())
-  expect(screen.queryByText(ptBR.orbitMcp.apiKeysError)).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Scoped automation, orb_scoped…' })).toBeInTheDocument()
-  expect(screen.getByText('habits:read')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Existing key, orb_old…' })).toBeInTheDocument()
+  await waitFor(() => expect(screen.queryByText(ptBR.orbitMcp.apiKeysError) !== null).toBe(error))
+  expect(screen.queryByRole('button', { name: 'Scoped automation, orb_scoped…' }) !== null).toBe(!error)
+  expect(screen.queryByText('habits:read') !== null).toBe(!error)
+  expect(screen.queryByRole('button', { name: 'Existing key, orb_old…' }) !== null).toBe(!error)
   view.unmount()
-  await reconcileAgentQueries(queryClient)
-  expect(listReads).toBe(1)
+  await (error ? expect(reconcileAgentQueries(queryClient)).rejects.toMatchObject({ status: 428 }) : reconcileAgentQueries(queryClient))
+  expect(listReads).toBe(reads)
 })

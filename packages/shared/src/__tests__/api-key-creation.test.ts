@@ -102,5 +102,6 @@ describe('prependCreatedApiKey', () => {
     expect('key' in next[0]!).toBe(false)
     expect(activeApiKeys(next).map((entry) => entry.id)).toEqual(['key-new', 'key-old'])
     expect(prependCreatedApiKey(next, wireCreated)).toHaveLength(2)
+    expect(prependCreatedApiKey(undefined, wireCreated)).toBeUndefined()
   })
 })

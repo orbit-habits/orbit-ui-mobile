@@ -38,7 +38,10 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-it('shows the new scoped key after Concluído on mobile when ungranted GET /api/api-keys fails with 428', async () => {
+it.each([
+  { firstRead: 200, error: false, reads: 1 },
+  { firstRead: 500, error: true, reads: 3 },
+])('after Concluído on mobile with a first list read of $firstRead, shows the load error: $error (ungranted reads get 428)', async ({ firstRead, error, reads }) => {
   const existing = createMockApiKey({ id: 'key-existing', name: 'Existing mobile key', keyPrefix: 'orb_old' })
   const created = createMockApiKeyCreateResponse({ id: 'key-scoped', name: 'Mobile scoped', key: 'orb_mobile_secret_once', keyPrefix: 'orb_mob', scopes: ['habits:read'] })
   let listReads = 0
@@ -47,6 +50,7 @@ it('shows the new scoped key after Concluído on mobile when ungranted GET /api/
     const method = (init?.method ?? 'GET').toUpperCase()
     if (path === API.apiKeys.list && method === 'GET') {
       listReads += 1
+      if (listReads === 1 && firstRead !== 200) return Promise.resolve(new Response(null, { status: firstRead }))
       return Promise.resolve(hasApiKeyCreationGrant()
         ? Response.json([existing], { status: 200 })
         : Response.json({ error: 'Challenge required', errorCode: 'API_KEY_CREATION_CHALLENGE_REQUIRED' }, { status: 428 }))
@@ -61,7 +65,7 @@ it('shows the new scoped key after Concluído on mobile when ungranted GET /api/
     tree = create(<QueryClientProvider client={queryClient}><ProfileApiKeys profile={createMockProfile({ hasProAccess: true })} unlocked /></QueryClientProvider>)
     await Promise.resolve()
   })
-  await vi.waitFor(() => expect(treeText(tree)).toContain('Existing mobile key'))
+  await vi.waitFor(() => expect(treeText(tree)).toContain(error ? 'orbitMcp.apiKeysError' : 'Existing mobile key'))
   await chooseApiKeyCreation(tree, 'profile.apiKeys.createScoped')
   await act(() => {
     ;(tree.root.findAllByType(Input).find((input) => input.props.label === 'orbitMcp.keyName')!.props.onChange as (value: string) => void)('Mobile scoped')
@@ -70,14 +74,11 @@ it('shows the new scoped key after Concluído on mobile when ungranted GET /api/
   await act(async () => { await (buttonByLabel(tree, 'profile.apiKeys.scopeAction').props.onClick as () => Promise<void>)() })
   expect(treeText(tree)).toContain('orb_mobile_secret_once')
   await act(() => { (buttonByLabel(tree, 'orbitMcp.done').props.onClick as () => void)() })
+  await vi.waitFor(() => expect(treeText(tree).includes('orbitMcp.apiKeysError')).toBe(error))
   const afterDone = treeText(tree)
   expect(afterDone).not.toContain('orb_mobile_secret_once')
-  expect(afterDone).not.toContain('orbitMcp.apiKeysError')
-  expect(afterDone).toContain('Mobile scoped')
-  expect(afterDone).toContain('orb_mob…')
-  expect(afterDone).toContain('habits:read')
-  expect(afterDone).toContain('Existing mobile key')
+  for (const text of ['Mobile scoped', 'orb_mob…', 'habits:read', 'Existing mobile key']) expect(afterDone.includes(text)).toBe(!error)
   await act(() => { tree.unmount() })
-  await reconcileAgentQueries(queryClient)
-  expect(listReads).toBe(1)
+  await (error ? expect(reconcileAgentQueries(queryClient)).rejects.toMatchObject({ status: 428 }) : reconcileAgentQueries(queryClient))
+  expect(listReads).toBe(reads)
 })

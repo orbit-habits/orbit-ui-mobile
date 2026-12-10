@@ -109,9 +109,10 @@ export function useApiKeyManagement({
       }
       consumeApiKeyCreationGrant()
       setCreateGrantAvailable(false)
-      queryClient.setQueryData<ApiKey[]>(apiKeyKeys.lists(), (previous) =>
+      const listed = queryClient.setQueryData<ApiKey[]>(apiKeyKeys.lists(), (previous) =>
         prependCreatedApiKey(previous, result.response),
       )
+      if (listed === undefined) void queryClient.invalidateQueries({ queryKey: apiKeyKeys.lists() })
       void queryClient.invalidateQueries({ queryKey: profileKeys.all })
       return result.response
     } catch (error) {
