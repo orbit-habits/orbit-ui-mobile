@@ -17,10 +17,10 @@ import wire from '../test-support/fixtures/habit-reminder-wire.json'
 const canonical = ['same_day', 'day_before']
 const clocks = {
   scheduledReminders: wire.HabitDetailResponse.scheduledReminders.map((reminder, index) => ({
-    ...reminder, when: canonical[index],
+    ...reminder, time: '08:00', when: canonical[index],
   })),
   relativeReminders: wire.HabitDetailResponse.relativeReminders.map((reminder, index) => ({
-    ...reminder, when: canonical[index],
+    ...reminder, time: reminder.time ? '08:00' : reminder.time, when: canonical[index],
   })),
 }
 
