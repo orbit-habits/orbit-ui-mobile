@@ -4,6 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
+import { fileURLToPath } from "node:url"
 import yaml from "js-yaml"
 
 const root = new URL("../../", import.meta.url)
@@ -294,6 +295,40 @@ test("web admission refuses a Render service that pulls another image repository
   }
   assert.notEqual(execute(step.run, settings).status, 0, "a service with no imagePath cannot take an image deploy")
   for (const name of ["SERVICE_ID", "RENDER_API_KEY"]) assert.equal(execute(step.run, { ...settings, [name]: "" }).status, 0)
+})
+
+test("a refused Render request prints the reason that Render sent, on one line", () => {
+  const directory = mkdtempSync(join(tmpdir(), "render-refusal-"))
+  try {
+    // The stub keeps the body only without --fail, as curl does: https://curl.se/docs/manpage.html#--fail-with-body
+    const curl = join(directory, "curl")
+    writeFileSync(curl, `#!${process.execPath}
+const { writeFileSync } = require("node:fs")
+const args = process.argv.slice(2)
+const post = args.includes("POST")
+const status = post || process.env.READ_REFUSED ? 400 : 200
+if (!args.includes("--fail")) writeFileSync(args[args.indexOf("-o") + 1], status === 200 ? "[]" : process.env.REFUSAL)
+process.stdout.write(String(status))
+process.exit(status === 400 && (args.includes("--fail") || args.includes("--fail-with-body")) ? 22 : 0)
+`)
+    chmodSync(curl, 0o755)
+    const library = fileURLToPath(new URL("render-api.sh", import.meta.url))
+    // The members of the Render error schema: https://api-docs.render.com/reference/create-deploy
+    const refusal = JSON.stringify({ id: "fixture", message: "fixture reason" }, null, 2) + "\n::warning::fixture"
+    const run = (call, environment = {}) => spawnSync("bash", ["-c", `source "$1"; ${call}`, "bash", library], { encoding: "utf8", env: {
+      ...process.env, PATH: `${directory}:${process.env.PATH}`, SERVICE_ID: "fixture-service", RENDER_API_KEY: "fixture-key",
+      REFUSAL: refusal, ...environment,
+    } })
+    const line = (prefix) => `${prefix} with HTTP 400: ${refusal.replaceAll("\n", " ")}\n`
+    const deploy = run("render_deploy ghcr.io/fixture/orbit-web@sha256:fixture")
+    assert.equal(deploy.status, 1, deploy.stdout + deploy.stderr)
+    assert.equal(deploy.stdout, "")
+    assert.equal(deploy.stderr, line("Render deploy request failed"))
+    const read = run("render_get https://api.render.com/v1/services/fixture-service", { READ_REFUSED: "1" })
+    assert.equal(read.status, 22, read.stdout + read.stderr)
+    assert.equal(read.stdout, "")
+    assert.equal(read.stderr, line("Render read failed"))
+  } finally { rmSync(directory, { recursive: true, force: true }) }
 })
 
 test("web build copies the Node base image only when the owner namespace holds none", () => {
