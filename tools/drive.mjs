@@ -4035,24 +4035,64 @@ const worktreeStayReason = async (env, repoKey, entry, directories, openHeads = 
 }
 
 /**
+ * The ms of each phase of a sweep. The time of a phase counts once while its calls overlap. A synchronous read blocks the event
+ * loop and the checks run in parallel, so each open asynchronous span subtracts the synchronous ms that ran inside it.
+ */
+const sweepTimer = (env) => {
+  const phases = { lsof: 0, git: 0, gh: 0, find: 0, removal: 0 }
+  const open = {}
+  let synchronousMs = 0
+  const timed = async (phase, task) => {
+    const span = (open[phase] ??= { calls: 0 })
+    if (span.calls++ === 0) Object.assign(span, { since: env.clock(), synchronousAtStart: synchronousMs })
+    try { return await task() } finally {
+      if (--span.calls === 0) phases[phase] += env.clock() - span.since - (synchronousMs - span.synchronousAtStart)
+    }
+  }
+  const timedSync = (phase, task) => {
+    const since = env.clock()
+    try { return task() } finally {
+      const ms = env.clock() - since
+      phases[phase] += ms
+      synchronousMs += ms
+    }
+  }
+  return { phases, timed, timedSync }
+}
+
+/**
  * Removes each finished worktree of the ui, api and landing repositories, except the primary checkout and the driver's own worktree.
  * A removal never forces: git refuses a changed tree. A worktree that stays is logged once for each reason.
  * The checks of up to `SWEEP_PARALLEL` worktrees run at once, and the removals run one after the other in list order.
+ * The sweep logs its wall-clock seconds and the seconds of each phase: lsof, git, gh, find and removal.
  */
 const sweepWorktrees = async (env, mem, states = []) => {
   const gate = createGate(SWEEP_PARALLEL)
   const seen = new Set()
+  const startedAt = env.clock()
+  const { phases, timed, timedSync } = sweepTimer(env)
+  const timedEnv = {
+    ...env,
+    git: (...args) => timed("git", () => env.git(...args)),
+    gh: (...args) => timed("gh", () => env.gh(...args)),
+    findRepositories: (path) => timedSync("find", () => env.findRepositories(path)),
+    worker: {
+      ...env.worker,
+      worktreeOccupants: (...args) => timedSync("lsof", () => env.worker.worktreeOccupants(...args)),
+      processDirectories: () => timedSync("lsof", () => env.worker.processDirectories()),
+    },
+  }
   // One lsof read serves every worktree of the sweep, and a sweep with no candidate reads none.
   let directories = null
-  const readDirectories = () => (directories ??= env.worker.processDirectories())
+  const readDirectories = () => (directories ??= timedEnv.worker.processDirectories())
   for (const repoKey of REPOSITORY_KEYS) {
     const repoPath = env.config.repos[repoKey]
     let listed
-    try { listed = parseWorktreeList(await gitText(env, repoPath, ["worktree", "list", "--porcelain"])) } catch (error) { log(env, repoKey, "worktree-sweep-error", error.message); continue }
+    try { listed = parseWorktreeList(await gitText(timedEnv, repoPath, ["worktree", "list", "--porcelain"])) } catch (error) { log(env, repoKey, "worktree-sweep-error", error.message); continue }
     const state = states.find((entry) => entry.repositoryKey === repoKey)
     const openHeads = state === undefined ? null : new Set(state.pulls.filter((pull) => pull.state === "OPEN").map((pull) => pull.headRef))
     const entries = listed.slice(1).filter((entry) => !(entry.branch === null || entry.locked || entry.prunable || resolve(entry.path) === resolve(env.driverWorktree ?? "")))
-    const reasons = entries.map((entry) => gate(() => worktreeStayReason(env, repoKey, entry, readDirectories, openHeads).catch((error) => `unreadable: ${error.message}`)))
+    const reasons = entries.map((entry) => gate(() => worktreeStayReason(timedEnv, repoKey, entry, readDirectories, openHeads).catch((error) => `unreadable: ${error.message}`)))
     for (const [index, entry] of entries.entries()) {
       seen.add(entry.path)
       const reason = await reasons[index]
@@ -4060,18 +4100,20 @@ const sweepWorktrees = async (env, mem, states = []) => {
         if (mem.keptWorktrees.get(entry.path) !== reason) { mem.keptWorktrees.set(entry.path, reason); log(env, repoKey, "worktree-stays", `${entry.path}: ${reason}`) }
         continue
       }
-      const removed = await env.git(repoPath, [...WORKTREE_REMOVE_ARGUMENTS, entry.path])
+      const removed = await timed("removal", () => env.git(repoPath, [...WORKTREE_REMOVE_ARGUMENTS, entry.path]))
       if (removed.status !== 0) {
         const failure = `removal refused: ${removed.stderr.trim()}`
         if (mem.keptWorktrees.get(entry.path) !== failure) { mem.keptWorktrees.set(entry.path, failure); log(env, repoKey, "worktree-stays", `${entry.path}: ${failure}`) }
         continue
       }
       mem.keptWorktrees.delete(entry.path)
-      await env.git(repoPath, ["branch", "-D", entry.branch])
+      await timed("removal", () => env.git(repoPath, ["branch", "-D", entry.branch]))
       log(env, repoKey, "worktree-removed", `${entry.path}, branch ${entry.branch}`)
     }
   }
   for (const path of mem.keptWorktrees.keys()) if (!seen.has(path)) mem.keptWorktrees.delete(path)
+  const seconds = (ms) => `${Math.round(ms / 1000)}s`
+  log(env, "worktrees", "sweep", [`total ${seconds(env.clock() - startedAt)}`, ...Object.entries(phases).map(([phase, ms]) => `${phase} ${seconds(ms)}`)].join(", "))
 }
 
 const MERGED_FIELDS = "number,body,mergedAt,headRefName,mergeCommit"

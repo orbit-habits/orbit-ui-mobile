@@ -17,6 +17,7 @@ const USAGE = `usage: create-ticket.mjs --title <text> --body-file <path|-> --la
   --stops-use                    the ticket stops a person from using the app; the only case that may take --label launch
   --help, -h                     print this usage and exit 0
 
+A ticket that adds repeated or high-volume work (a poll, a tick, a loop, a render path, a query for each item) needs a Cost: line and a measured Measure: line in ## Best approach.
 Runs checkTicket and the owner-step check first and refuses a ticket that either one refuses, before any write.
 The owner-step check refuses a ticket that gives the owner a step outside the allowed list of the vault file; write it as a robot step. Validates every label,
 milestone, and blocker before creating the issue. Then adds it to the configured project, sets Status, and writes all blockedBy relations. Prints one JSON object with

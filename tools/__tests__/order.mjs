@@ -248,6 +248,9 @@ export const cases = async () => {
   T("lib/order.mjs: a Best approach step carries no Bug class hint", !both.includes(BUG_HINT))
   const classAndMeasure = renderOrder({ kind: "build", ticket: TICKET, place: PLACE, classStep: [CLASS, MEASURE] })
   T("lib/order.mjs: a step for a Bug ticket that also misses a Measure line holds both hints and names the line", classAndMeasure.includes(BUG_HINT) && classAndMeasure.includes("one `Measure:` line (what, the target value") && classAndMeasure.includes(MEASURE))
+  const NO_COST = "A ticket that adds repeated or high-volume work (a loop, a poll, a tick, a schedule, a render path, or a query or model call for each item) needs a `Cost:` line in `## Best approach`: `Cost: <unit of work>: <calls or renders per hour at today's size> and <at ten times that size>: <the limit it must stay under>`."
+  const REAL_MEASURE = "A ticket that adds repeated or high-volume work cannot carry `Measure: none`. The `Measure:` line names the real target and the measured number."
+  for (const refusal of [NO_COST, REAL_MEASURE]) T(`lib/order.mjs: a step for the repeated work refusal ${refusal.slice(-40)} holds the Best approach hint and names the Cost line`, renderOrder({ kind: "build", ticket: TICKET, place: PLACE, classStep: [refusal] }).includes("write `Cost: <unit of work>:"))
   const OTHER_HINT = "Change only the body lines that each refusal names, so that the check accepts the ticket. Read the code for each real path and invent none."
   for (const refusal of [
     "The `## Permanent fix` section names no path under `eslint-rules/`, no primitive file and no test file. Name the code that holds the class, or write `none: <reason>`.",

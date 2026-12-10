@@ -13,7 +13,7 @@ import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { ShellWide } from '@/components/shell/shell-wide'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { createMockProfile } from '@orbit/shared/__tests__/factories'
+import { createMockApiKeyCreateResponse, createMockProfile } from '@orbit/shared/__tests__/factories'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import en from '@orbit/shared/i18n/en.json'
 import { useUIStore } from '@/stores/ui-store'
@@ -1185,11 +1185,7 @@ describe('ProfilePage', () => {
     }]
     mockCreateApiKey.mockResolvedValue({
       success: true,
-      response: {
-        ...mockApiKeys.current[0],
-        id: 'key-2',
-        key: 'orb_secret',
-      },
+      response: createMockApiKeyCreateResponse({ name: 'Work key', keyPrefix: 'orb_live_1234', createdAtUtc: '2026-09-14T12:00:00Z', id: 'key-2', key: 'orb_secret' }),
     })
     render(<ProfileSubscreen screen="astra" />)
 
@@ -1227,7 +1223,7 @@ describe('ProfilePage', () => {
       profile: createMockProfile({ plan: 'pro', hasProAccess: true }), isLoading: false, error: null,
     }
     mockStepUpVerified.current = true
-    mockCreateApiKey.mockResolvedValue({ success: true, response: { id: 'key-2', key: 'orb_secret' } })
+    mockCreateApiKey.mockResolvedValue({ success: true, response: createMockApiKeyCreateResponse({ id: 'key-2', key: 'orb_secret' }) })
     render(<ProfileSubscreen screen="astra" />)
     await chooseApiKeyCreation('profile.apiKeys.create', 'profile.apiKeys.create')
     const field = expiryField()
@@ -1314,7 +1310,7 @@ describe('ProfilePage', () => {
       .mockRejectedValueOnce(new Error('failed'))
       .mockResolvedValueOnce({
         success: true,
-        response: { id: 'key-2', key: 'orb_secret' },
+        response: createMockApiKeyCreateResponse({ id: 'key-2', key: 'orb_secret' }),
       })
     const firstView = render(<ProfileSubscreen screen="astra" />)
 
@@ -1359,11 +1355,11 @@ describe('ProfilePage', () => {
     mockCreateApiKey
       .mockResolvedValueOnce({
         success: true,
-        response: { id: 'key-1', key: 'orb_first' },
+        response: createMockApiKeyCreateResponse({ id: 'key-1', key: 'orb_first' }),
       })
       .mockResolvedValueOnce({
         success: true,
-        response: { id: 'key-2', key: 'orb_second' },
+        response: createMockApiKeyCreateResponse({ id: 'key-2', key: 'orb_second' }),
       })
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -1411,7 +1407,7 @@ describe('ProfilePage', () => {
     }
     mockStepUpVerified.current = true
     mockCreateApiKey.mockResolvedValueOnce({ success: false, challengeRequired: true })
-      .mockResolvedValueOnce({ success: true, response: { id: 'key-2', key: 'orb_second' } })
+      .mockResolvedValueOnce({ success: true, response: createMockApiKeyCreateResponse({ id: 'key-2', key: 'orb_second' }) })
     const firstView = render(<ProfileSubscreen screen="astra" />)
     const open = async () => {
       await chooseApiKeyCreation(mode === 'simple' ? 'profile.apiKeys.create' : 'profile.apiKeys.createScoped', 'profile.apiKeys.create')
@@ -1493,7 +1489,7 @@ describe('ProfilePage', () => {
       expect(field).toHaveFocus()
       expect(mockCreateApiKey).toHaveBeenCalledTimes(1)
       fireEvent.change(field, { target: { value: '' } })
-      mockCreateApiKey.mockResolvedValueOnce({ success: true, response: { id: 'key-1', key: 'orb_secret' } })
+      mockCreateApiKey.mockResolvedValueOnce({ success: true, response: createMockApiKeyCreateResponse({ id: 'key-1', key: 'orb_secret' }) })
       nameAndCreateApiKey('Personal key')
       await screen.findByText('orb_secret')
       expect(mockCreateApiKey).toHaveBeenCalledWith({ name: 'Personal key', isReadOnly: false, expiresAtUtc: null }, 'account-a')

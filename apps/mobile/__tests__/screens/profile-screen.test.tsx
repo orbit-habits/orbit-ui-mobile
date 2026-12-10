@@ -13,7 +13,7 @@ import { Platform, View, StyleSheet, type StyleProp, type ViewStyle } from 'reac
 import Yoga from 'yoga-layout'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMockProfile } from '@orbit/shared/__tests__/factories'
+import { createMockApiKeyCreateResponse, createMockProfile } from '@orbit/shared/__tests__/factories'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import en from '@orbit/shared/i18n/en.json'
 import { API } from '@orbit/shared/api'
@@ -1525,7 +1525,7 @@ describe('ProfileScreen', () => {
       profile: createMockProfile({ plan: 'pro', hasProAccess: true }), isLoading: false, error: null,
     }
     mockStepUpVerified.current = true
-    mockApiClient.mockResolvedValueOnce({ id: 'key-2', key: 'orb_secret' })
+    mockApiClient.mockResolvedValueOnce(createMockApiKeyCreateResponse({ id: 'key-2', key: 'orb_secret' }))
     const tree = await renderProfileSubscreen('astra')
     await chooseApiKeyCreation(tree, 'profile.apiKeys.create')
     const field = expiryInput(tree)
@@ -1586,7 +1586,7 @@ describe('ProfileScreen', () => {
     }
     mockStepUpVerified.current = true
     let finish!: () => void
-    mockApiClient.mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve({ id: 'key-2', key: 'orb_secret' }) }))
+    mockApiClient.mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve(createMockApiKeyCreateResponse({ id: 'key-2', key: 'orb_secret' })) }))
     const tree = await renderProfileSubscreen('astra')
     await chooseApiKeyCreation(tree, 'profile.apiKeys.create')
     await nameAndCreateApiKey(tree)
@@ -1604,7 +1604,7 @@ describe('ProfileScreen', () => {
     mockStepUpVerified.current = true
     mockApiClient
       .mockRejectedValueOnce(new Error('failed'))
-      .mockResolvedValueOnce({ id: 'key-2', key: 'orb_secret' })
+      .mockResolvedValueOnce(createMockApiKeyCreateResponse({ id: 'key-2', key: 'orb_secret' }))
     retainApiKeyExpiryDraft('2099-12-31T23:59')
     let tree = await renderProfileSubscreen('astra')
     TestRenderer.act(() => tree.root.findByProps({ accessibilityRole: 'switch', accessibilityLabel: 'orbitMcp.readOnlyKeyLabel' }).props.onPress())
@@ -1667,8 +1667,8 @@ describe('ProfileScreen', () => {
     }
     mockStepUpVerified.current = true
     const createdKeys = [
-      { id: 'key-1', key: 'orb_first' },
-      { id: 'key-2', key: 'orb_second' },
+      createMockApiKeyCreateResponse({ id: 'key-1', key: 'orb_first' }),
+      createMockApiKeyCreateResponse({ id: 'key-2', key: 'orb_second' }),
     ]
     mockApiClient.mockImplementation((endpoint: string) =>
       Promise.resolve(endpoint === API.apiKeys.create ? createdKeys.shift() : undefined))
@@ -1723,7 +1723,7 @@ describe('ProfileScreen', () => {
     }
     mockStepUpVerified.current = true
     mockApiClient.mockImplementation((endpoint: string) => Promise.resolve(
-      endpoint === API.apiKeys.create ? { id: 'key-2', key: 'orb_second' } : undefined,
+      endpoint === API.apiKeys.create ? createMockApiKeyCreateResponse({ id: 'key-2', key: 'orb_second' }) : undefined,
     ))
     mockApiClient.mockRejectedValueOnce(createApiClientError(428, {
       error: 'Confirm the emailed code before creating an API key.',
@@ -1821,7 +1821,7 @@ describe('ProfileScreen', () => {
       expect(mockApiClient).not.toHaveBeenCalled()
       const secondExpiryField = expiryInput(secondTree)
       TestRenderer.act(() => secondExpiryField.props.onChangeText(''))
-      mockApiClient.mockResolvedValueOnce({ id: 'key-1', key: 'orb_secret' })
+      mockApiClient.mockResolvedValueOnce(createMockApiKeyCreateResponse({ id: 'key-1', key: 'orb_secret' }))
       await nameAndCreateApiKey(secondTree)
       expect(nodeText(secondTree.root)).toContain('orb_secret')
       expect(mockApiClient).toHaveBeenCalledWith(API.apiKeys.create, expect.objectContaining({
