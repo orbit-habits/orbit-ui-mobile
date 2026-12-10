@@ -172,7 +172,7 @@ test("Unit Tests passes only when the plan passed and each test group passed or 
   assert.deepEqual(step.env, {
     PLAN_RESULT: "${{ needs.plan.result }}",
     WEB_RESULT: "${{ needs.web-tests.result }}",
-    WEB_HIT: "${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.outputs.count == '0' }}",
+    WEB_HIT: "${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.result == 'success' && needs.web-select.outputs.count == '0' }}",
     MOBILE_RESULT: "${{ needs.mobile-tests.result }}",
     MOBILE_HIT: "${{ needs.plan.outputs.mobile-unit-hit }}",
     WORKSPACE_RESULT: "${{ needs.checks.outputs.workspace-unit-result }}",
@@ -190,6 +190,45 @@ test("Unit Tests passes only when the plan passed and each test group passed or 
         }
       }
     }
+  }
+})
+
+// https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators: a comparison of two types
+// casts both to a number, and null casts to 0. A skipped job has no outputs, so each output of it reads null.
+const evaluateGithub = (source, context) => {
+  const tokens = source.replace(/^\$\{\{|\}\}$/g, "").match(/&&|\|\||==|!=|!|\(|\)|'[^']*'|[\w.-]+/g)
+  const read = (path) => path.split(".").reduce((value, key) => value?.[key] ?? null, context)
+  const number = (value) => (value === null ? 0 : typeof value === "boolean" ? Number(value) : value === "" ? 0 : Number(value))
+  const equal = (left, right) => (typeof left === typeof right ? String(left).toLowerCase() === String(right).toLowerCase() : number(left) === number(right))
+  const truthy = (value) => ![false, 0, "", null].includes(value) && !Number.isNaN(value)
+  const primary = () => {
+    const token = tokens.shift()
+    if (token === "!") return !truthy(primary())
+    if (token === "(") return [or(), tokens.shift()][0]
+    return token.startsWith("'") ? token.slice(1, -1) : read(token)
+  }
+  const comparison = () => {
+    const left = primary()
+    if (tokens[0] !== "==" && tokens[0] !== "!=") return left
+    return (tokens.shift() === "==") === equal(left, primary())
+  }
+  const and = () => { let value = comparison(); while (tokens[0] === "&&") { tokens.shift(); const next = comparison(); value = truthy(value) ? next : value } return value }
+  const or = () => { let value = and(); while (tokens[0] === "||") { tokens.shift(); const next = and(); value = truthy(value) ? value : next } return value }
+  return truthy(or())
+}
+
+test("a cached web result reaches the coverage gate when Web select is skipped, and an empty reach restores nothing", () => {
+  const restore = stepNamed(unitSteps, "Restore cached web unit results")
+  const hit = stepNamed(unitSteps, "Require every test job or its cached result").env.WEB_HIT
+  const scenes = [
+    { name: "cache hit, Web select skipped", hit: "true", select: { result: "skipped", outputs: {} }, restores: true },
+    { name: "no reached web test", hit: "false", select: { result: "success", outputs: { count: "0" } }, restores: false },
+    { name: "Web select failed", hit: "false", select: { result: "failure", outputs: {} }, restores: false },
+  ]
+  for (const scene of scenes) {
+    const context = { needs: { plan: { outputs: { "web-unit-hit": scene.hit } }, "web-select": scene.select, "web-tests": { result: "skipped" } } }
+    assert.equal(evaluateGithub(restore.if, context), scene.restores, `${scene.name}: restore`)
+    assert.equal(evaluateGithub(hit, context), scene.name !== "Web select failed", `${scene.name}: WEB_HIT`)
   }
 })
 
@@ -217,7 +256,7 @@ test("each test group starts only without a cached result, and every event looks
     const restore = unitSteps.find((step) => step.uses?.startsWith("actions/cache/restore@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
     const save = unitSteps.find((step) => step.uses?.startsWith("actions/cache/save@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
     for (const step of [lookup, restore, save]) assert.equal(step.with.path, variable, `${group}: the cache version includes the path, so every step names the same one`)
-    assert.equal(restore.if, web ? `${result} == 'skipped' && needs.web-select.outputs.count != '0'` : `${result} == 'skipped'`, `${group}: an empty web reach has no cached result`)
+    assert.equal(restore.if, web ? `${result} == 'skipped' && needs.plan.outputs.web-unit-hit == 'true'` : `${result} == 'skipped'`, `${group}: an empty web reach has no cached result`)
     assert.equal(restore.with["fail-on-cache-miss"], true)
     assert.equal(save.if, web ? `${result} == 'success' && needs.web-select.result != 'success'` : `${result} == 'success'`, `${group}: every event saves the result, so a later push of a pull request reuses it`)
   }
@@ -482,7 +521,7 @@ test("Unit Tests merges coverage under the unchanged thresholds and ends with th
   const download = stepNamed(unitSteps, "Download workspace coverage")
   assert.equal(download.with.pattern, "workspace-unit-coverage-*")
   assert.equal(download.with["merge-multiple"], true)
-  assert.equal(unitSteps.at(-1).uses, "SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4")
+  assert.equal(unitSteps.at(-1).uses, "SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16")
   assert.equal(unitSteps.at(-1).if, undefined)
   assert.equal(unitSteps.at(-2).name, "Merge Coverage Reports")
   assert.ok(unitSteps.indexOf(stepNamed(unitSteps, "Verify coverage reports")) < unitSteps.length - 2)

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 
-import { CODE_WORKER_DENY, HARNESS_REVIEW_SKILLS, WORKER_DENIED_TOOLS, WORKER_DENY, WORKER_SKILLS_OFF, finalResult, workerCommand, workerSettings } from "../lib/worker.mjs"
+import { CODE_WORKER_DENY, HARNESS_REVIEW_SKILLS, WORKER_DENIED_TOOLS, WORKER_DENY, WORKER_SKILLS_OFF, finalResult, readWorkerToken, workerCommand, workerSettings } from "../lib/worker.mjs"
 import { T, same } from "./_harness.mjs"
 
 const WORKER_FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-worker.json", import.meta.url), "utf8"))
@@ -12,15 +12,36 @@ const NEXT_DAY = "\nThe next day of the window starts at 2026-12-05 12:00 (Ameri
 const QUOTED = "\n\nOriginal prompt: # A killed harness review starts again on the next tick, not after 24 hours\n"
 const refusedLine = (result) => JSON.stringify({ is_error: false, num_turns: 0, subtype: "success", result, type: "result" })
 
-/** The settings, the command and the skill keep lists of a worker. The invocation and launch cases stay in drive.mjs. */
-export const cases = () => {
+const refusalCases = () => {
   const untilOf = (result) => finalResult(refusedLine(result)).refusedStart?.until
   same("lib/worker.mjs: the real refused log is a refused start with the refusal and its end, and no usage limit", finalResult(refusedLine(`${REFUSAL}${NEXT_DAY}${QUOTED}`)), { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null, refusedStart: { message: `${REFUSAL}${NEXT_DAY}`, until: Date.parse("2026-12-05T15:00:00Z") } })
   same("lib/worker.mjs: a refusal with no next day line has no end, even when the quoted order holds such a line", untilOf(`${REFUSAL}${QUOTED}${NEXT_DAY}`), null)
   same("lib/worker.mjs: the end follows the daylight time of the zone", ["2026-07-01", "2026-01-01"].map((day) => untilOf(`${REFUSAL}\nThe next day of the window starts at ${day} 12:00 (America/New_York).`)), [Date.parse("2026-07-01T16:00:00Z"), Date.parse("2026-01-01T17:00:00Z")])
   same("lib/worker.mjs: a zone that the runtime does not know gives no end", untilOf(`${REFUSAL}\nThe next day of the window starts at 2026-12-05 12:00 (Nowhere/City).`), null)
   T("lib/worker.mjs: a result that only quotes the refusal is no refused start", finalResult(refusedLine(`Done. The log said: ${REFUSAL}`)).refusedStart === undefined)
+}
 
+/** The token read of one repository owner against a fake Keychain, with the items that it asked for. */
+const tokenOf = async (items) => {
+  const asked = []
+  const run = async (program, args) => { asked.push(args[2]); return items[args[2]] ? { status: 0, stdout: `${items[args[2]]}\n` } : { status: 44, stdout: "" } }
+  return [await readWorkerToken({ owner: "thomasluizon", run }), asked]
+}
+
+const tokenCases = async () => {
+  const plain = "orbit-worker-github-token"
+  const owned = "orbit-worker-github-token-thomasluizon"
+  same("lib/worker.mjs: the Keychain item of the repository owner wins over the plain item", await tokenOf({ [plain]: "plain-token", [owned]: "owner-token" }), ["owner-token", [owned]])
+  same("lib/worker.mjs: a missing item of the owner falls back to the plain item", await tokenOf({ [plain]: "plain-token" }), ["plain-token", [owned, plain]])
+  same("lib/worker.mjs: with both items missing the token is null", await tokenOf({}), [null, [owned, plain]])
+  const refused = await readWorkerToken({ run: async () => ({ status: 0, stdout: "plain-token" }) }).then(() => "read", (error) => error.message)
+  T("lib/worker.mjs: a token read that names no owner is refused", /needs the owner/.test(refused))
+}
+
+/** The token read, the settings, the command and the skill keep lists of a worker. The invocation and launch cases stay in drive.mjs. */
+export const cases = async () => {
+  await tokenCases()
+  refusalCases()
   const settings = workerSettings({ hotPath: `${HOME}/Developer/brain/hot.md`, skillNames: ["brain", "humanizer", "pdf"] })
   same("lib/worker.mjs: the settings JSON holds exactly the keys the order names", Object.keys(settings), ["claudeMdExcludes", "autoMemoryEnabled", "outputStyle", "skillOverrides", "permissions", "hooks"])
   same("lib/worker.mjs: the hot file is excluded from loading", settings.claudeMdExcludes, [`${HOME}/Developer/brain/hot.md`])

@@ -5,6 +5,7 @@ import { notificationsResponseSchema } from '@orbit/shared/types/notification'
 import { test } from './upgrade-fixtures'
 import { setLayoutFixtureSession } from './profile-session'
 import { measureNotificationFill, measureOwnFill } from './notification-fill-geometry'
+import { onLiveNode } from './on-live-node'
 
 for (const mode of ['light', 'dark'] as const) {
   for (const width of [320, 412, 1352]) {
@@ -24,16 +25,19 @@ for (const mode of ['light', 'dark'] as const) {
           expect(controls).toHaveLength(2)
           const body = controls[0]!
           const remove = controls[1]!
+          const readRowFill = () => onLiveNode(row, () => row.evaluate(measureNotificationFill))
           await body.hover()
           await expect.poll(async () => {
             const measured = await row.evaluate(measureNotificationFill)
             expect(measured.bodyPaints).toEqual([])
             return measured.fills
-          }).toEqual([(await row.evaluate(measureNotificationFill)).row])
+          }).toEqual([(await readRowFill()).row])
           await page.mouse.down()
-          expect((await row.evaluate(measureNotificationFill)).fills).toEqual([(await row.evaluate(measureNotificationFill)).row])
+          const held = await readRowFill()
+          expect(held.fills).toEqual([held.row])
           await page.mouse.move(0, 0)
-          expect((await row.evaluate(measureNotificationFill)).fills).toEqual([(await row.evaluate(measureNotificationFill)).row])
+          const left = await readRowFill()
+          expect(left.fills).toEqual([left.row])
           await page.mouse.up()
           await remove.hover()
           const deleteOnly = async () => JSON.stringify((await row.evaluate(measureNotificationFill)).fills) === JSON.stringify([await remove.evaluate(measureOwnFill)])
@@ -44,7 +48,7 @@ for (const mode of ['light', 'dark'] as const) {
           await page.mouse.up()
           await remove.hover()
           await body.hover()
-          await expect.poll(async () => (await row.evaluate(measureNotificationFill)).fills).toEqual([(await row.evaluate(measureNotificationFill)).row])
+          await expect.poll(async () => (await row.evaluate(measureNotificationFill)).fills).toEqual([(await readRowFill()).row])
           await page.mouse.move(0, 0)
         }
       })

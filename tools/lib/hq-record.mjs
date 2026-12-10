@@ -219,7 +219,11 @@ export const questionsRunSummary = ({ startedAt, endedAt, exit = null, logText =
     ? String(exit.killReason)
     : exit?.spawnError
       ? String(exit.spawnError)
-      : log.isError
+      : exit?.signal
+        ? `signal ${exit.signal}`
+        : exit?.result?.refusedStart
+          ? (exit.result.error || "a hook refused the start")
+          : log.isError
         ? (log.text || log.apiError || "API error")
         : exit?.result?.usageLimitReached
           ? (exit.result.error || log.text || "usage limit reached")

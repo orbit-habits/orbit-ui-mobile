@@ -1206,15 +1206,13 @@ describe('ProfilePage', () => {
     fireEvent.click(apiKeys.getByRole('switch', { name: 'orbitMcp.readOnlyKeyLabel' }))
     await chooseApiKeyCreation('profile.apiKeys.createScoped', 'profile.apiKeys.create')
     fireEvent.change(expiryField(), { target: { value: '2099-12-31T23:59' } })
-    fireEvent.change(screen.getByRole('textbox', { name: 'profile.apiKeys.scopeLabel' }), {
-      target: { value: 'habits:read' },
-    })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'profile.apiKeys.scopes.readHabits' }))
     nameAndCreateApiKey('  Home automation  ')
 
     await waitFor(() => {
       expect(mockCreateApiKey).toHaveBeenCalledWith({
         name: 'Home automation',
-        scopes: ['habits:read'],
+        scopes: ['read_habits'],
         isReadOnly: true,
         expiresAtUtc: '2099-12-31T23:59:00.000Z',
       }, 'account-a')
@@ -1249,7 +1247,7 @@ describe('ProfilePage', () => {
     mockStepUpVerified.current = true
     render(<ProfileSubscreen screen="astra" />)
     await chooseApiKeyCreation(mode === 'simple' ? 'profile.apiKeys.create' : 'profile.apiKeys.createScoped', 'profile.apiKeys.create')
-    if (mode === 'scoped') fireEvent.change(screen.getByRole('textbox', { name: 'profile.apiKeys.scopeLabel' }), { target: { value: 'read_habits' } })
+    if (mode === 'scoped') fireEvent.click(screen.getByRole('checkbox', { name: 'profile.apiKeys.scopes.readHabits' }))
     const field = expiryField()
     fireEvent.change(field, { target: { value: expiry } })
     nameAndCreateApiKey('Personal key')
@@ -1270,7 +1268,7 @@ describe('ProfilePage', () => {
     await chooseApiKeyCreation('profile.apiKeys.createScoped', 'profile.apiKeys.create')
     const field = expiryField()
     fireEvent.change(field, { target: { value: '2099-12-31T23:59' } })
-    fireEvent.change(screen.getByRole('textbox', { name: 'profile.apiKeys.scopeLabel' }), { target: { value: 'habits:read' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'profile.apiKeys.scopes.readHabits' }))
     const clock = vi.spyOn(Date, 'now').mockReturnValue(new Date('2100-01-01T00:00:00Z').getTime())
     try {
       nameAndCreateApiKey('Personal key')
@@ -1322,9 +1320,7 @@ describe('ProfilePage', () => {
 
     const apiKeys = within(screen.getByTestId('profile-api-keys'))
     await chooseApiKeyCreation('profile.apiKeys.createScoped', 'profile.apiKeys.create')
-    fireEvent.change(screen.getByRole('textbox', { name: 'profile.apiKeys.scopeLabel' }), {
-      target: { value: 'stale:scope' },
-    })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'profile.apiKeys.scopes.readHabits' }))
     nameAndCreateApiKey('First key')
     expect(await screen.findByText('orbitMcp.createKeyError')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
@@ -1335,11 +1331,9 @@ describe('ProfilePage', () => {
 
     await chooseApiKeyCreation('profile.apiKeys.createScoped', 'profile.apiKeys.create')
     expect(screen.getByRole('textbox', { name: 'orbitMcp.keyName' })).toHaveValue('')
-    expect(screen.getByRole('textbox', { name: 'profile.apiKeys.scopeLabel' })).toHaveValue('')
+    expect(screen.getByRole('checkbox', { name: 'profile.apiKeys.scopes.readHabits' })).not.toBeChecked()
     expect(screen.queryByText('orbitMcp.createKeyError')).not.toBeInTheDocument()
-    fireEvent.change(screen.getByRole('textbox', { name: 'profile.apiKeys.scopeLabel' }), {
-      target: { value: 'fresh:scope' },
-    })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'profile.apiKeys.scopes.readHabits' }))
     nameAndCreateApiKey('Second key')
     expect(await screen.findByRole('dialog', { name: 'orbitMcp.revealHeading' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'orbitMcp.done' }))
@@ -1352,7 +1346,7 @@ describe('ProfilePage', () => {
     render(<ProfileSubscreen screen="astra" />)
     await chooseApiKeyCreation('profile.apiKeys.createScoped', 'profile.apiKeys.create')
     expect(screen.getByRole('textbox', { name: 'orbitMcp.keyName' })).toHaveValue('')
-    expect(screen.getByRole('textbox', { name: 'profile.apiKeys.scopeLabel' })).toHaveValue('')
+    expect(screen.getByRole('checkbox', { name: 'profile.apiKeys.scopes.readHabits' })).not.toBeChecked()
   })
 
   it.each(['simple', 'scoped'])('requires a fresh verified grant before creating a second key (%s)', async (mode) => {
@@ -1398,7 +1392,7 @@ describe('ProfilePage', () => {
     mockCreateGrant.consumed = false
     render(<ProfileSubscreen screen="astra" />)
     await chooseApiKeyCreation(mode === 'simple' ? 'profile.apiKeys.create' : 'profile.apiKeys.createScoped', 'profile.apiKeys.create')
-    if (mode === 'scoped') fireEvent.change(screen.getByRole('textbox', { name: 'profile.apiKeys.scopeLabel' }), { target: { value: 'read_habits' } })
+    if (mode === 'scoped') fireEvent.click(screen.getByRole('checkbox', { name: 'profile.apiKeys.scopes.readHabits' }))
     expect(expiryField()).toHaveValue('2099-12-31T23:59')
     nameAndCreateApiKey('Second key')
     await screen.findByText('orb_second')
@@ -1421,7 +1415,7 @@ describe('ProfilePage', () => {
     const firstView = render(<ProfileSubscreen screen="astra" />)
     const open = async () => {
       await chooseApiKeyCreation(mode === 'simple' ? 'profile.apiKeys.create' : 'profile.apiKeys.createScoped', 'profile.apiKeys.create')
-      if (mode === 'scoped') fireEvent.change(screen.getByRole('textbox', { name: 'profile.apiKeys.scopeLabel' }), { target: { value: 'read_habits' } })
+      if (mode === 'scoped') fireEvent.click(screen.getByRole('checkbox', { name: 'profile.apiKeys.scopes.readHabits' }))
     }
     await open()
     fireEvent.change(expiryField(), { target: { value: '2099-12-31T23:59' } })
@@ -1454,7 +1448,7 @@ describe('ProfilePage', () => {
     await chooseApiKeyCreation(mode === 'simple' ? 'profile.apiKeys.create' : 'profile.apiKeys.createScoped', 'profile.apiKeys.create')
     fireEvent.change(expiryField(), { target: { value: '2099-12-31T23:59' } })
     if (mode === 'scoped') {
-      fireEvent.change(screen.getByRole('textbox', { name: 'profile.apiKeys.scopeLabel' }), { target: { value: 'read_habits' } })
+      fireEvent.click(screen.getByRole('checkbox', { name: 'profile.apiKeys.scopes.readHabits' }))
     }
     nameAndCreateApiKey('Personal key')
     expect(mockCreateApiKey).toHaveBeenCalledTimes(1)

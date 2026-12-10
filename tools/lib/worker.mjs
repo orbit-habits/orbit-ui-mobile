@@ -197,11 +197,18 @@ export const workerEnvironmentFor = (parentEnvironment, token) => {
   return environment
 }
 
-/** The worker token from the Keychain, or null when the item is missing. The token is never logged. */
-export const readWorkerToken = async ({ run = runBounded } = {}) => {
-  const result = await run("security", ["find-generic-password", "-s", KEYCHAIN_ITEM, "-w"], { timeoutMs: 15 * 1000 })
-  const token = typeof result.stdout === "string" ? result.stdout.trim() : ""
-  return result.status === 0 && token !== "" ? token : null
+/**
+ * The worker token of the repository owner from the Keychain: a fine-grained token reaches one resource owner only. The item of
+ * that owner wins, the plain item is the fallback, and null means that both are missing. The token is never logged.
+ */
+export const readWorkerToken = async ({ owner, run = runBounded } = {}) => {
+  if (!owner) throw new Error("a worker token needs the owner of its repository")
+  for (const item of [`${KEYCHAIN_ITEM}-${owner}`, KEYCHAIN_ITEM]) {
+    const result = await run("security", ["find-generic-password", "-s", item, "-w"], { timeoutMs: 15 * 1000 })
+    const token = typeof result.stdout === "string" ? result.stdout.trim() : ""
+    if (result.status === 0 && token !== "") return token
+  }
+  return null
 }
 
 /** The variables that make `gh auth token` print an environment token in place of the keyring login. */
