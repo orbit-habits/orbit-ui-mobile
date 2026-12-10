@@ -4,11 +4,7 @@ import { openApiKeyScopeOrStartStepUp, prependCreatedApiKey, submitApiKeyCreatio
 import { createMockApiKey, createMockApiKeyCreateResponse } from './factories'
 
 const request = { name: 'automation', expiresAtUtc: '2099-12-31T23:59:00.000Z' }
-const createdKey = apiKeyCreateResponseSchema.parse({
-  id: 'key-1', name: request.name, keyPrefix: 'orb_test', key: 'orb_test_secret',
-  scopes: [], isReadOnly: false, expiresAtUtc: request.expiresAtUtc,
-  createdAtUtc: '2099-01-01T00:00:00.000Z',
-})
+const createdKey = createMockApiKeyCreateResponse({ name: request.name, expiresAtUtc: request.expiresAtUtc, createdAtUtc: '2099-01-01T00:00:00.000Z' })
 
 function setup() {
   let accountGeneration = 1
