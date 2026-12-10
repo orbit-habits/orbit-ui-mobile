@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { MAX_CHANGED_FILES, MAX_CHANGED_LINES, TARGET_CHANGED_LINES } from "../lib/diff-size.mjs"
-import { END_RULE, OPEN_BODY_RULE, ORDER_KINDS, PROOF_RULE, SIZE_LINE, SIZE_CAP_DECISION, isSizeCapQuestion, brokenPartHeadings, duplicateParts, highestTotal, ownerParts, parseReplanAnswer, parseWaitAnswer, noteKind, noteSections, partOf, partProblem, renderBrief, renderOrder, renderResumeOrder, splitProblem, withTotal } from "../lib/order.mjs"
+import { END_RULE, OPEN_BODY_RULE, ORDER_KINDS, PROOF_RULE, SIZE_LINE, SIZE_CAP_DECISION, isSizeCapQuestion, brokenPartHeadings, duplicateParts, highestTotal, needsOf, ownerParts, parseReplanAnswer, parseWaitAnswer, noteKind, noteSections, partOf, partProblem, renderBrief, renderOrder, renderResumeOrder, splitProblem, withTotal } from "../lib/order.mjs"
+import { isPartProblem } from "../lib/github.mjs"
 import { REPO_ROOT, T, same } from "./_harness.mjs"
 
 const PLACE = { repoKey: "ui", repoPath: "/work/repo", worktree: "/work/tree", branch: "chore/ticket-9-part-2", base: "main" }
@@ -117,6 +118,14 @@ export const cases = async () => {
     const brief = renderBrief({ kind, place: PLACE, ticket: TICKET })
     T(`lib/order.mjs: the ${kind} brief fits the byte limit`, Buffer.byteLength(brief) <= 6000)
   }
+  const waiting = (extra) => [{ body: `## Part 5 of 5: close spec\n\nStart after Part 4 merges.\n\nPaths: apps/web/e2e/layout/block-close.spec.ts${extra}`, url: "https://example.test/p5" }]
+  const unread = partProblem(waiting(""))
+  T("lib/order.mjs: #2368 Part 5 with a prose wait, Paths and no Needs line is refused with its URL and the line to add", unread?.startsWith("The comment https://example.test/p5 ") && unread.includes("`Needs: Part 4`") && isPartProblem(unread))
+  same("lib/order.mjs: #2368 Part 5 with Needs: Part 4 is sound", partProblem(waiting("\nNeeds: Part 4")), null)
+  same("lib/order.mjs: each prose form of a wait is refused beside Paths, and holds nothing without Paths", ["start after Part 1", "Merge this after Part 1 merges.", "Depends on Part 1."].map((text) => [partProblem([{ body: `## Part 2 of 2: b\n${text}\nPaths: a/` }]) !== null, partProblem([{ body: `## Part 2 of 2: b\n${text}` }])]), [[true, null], [true, null], [true, null]])
+  same("lib/order.mjs: the Needs line gives each part number", [needsOf("Needs: Part 3, Part 4\r\nPaths: a/"), needsOf("It needs Part 3.")], [[3, 4], []])
+  T("lib/order.mjs: a split with a prose wait and no Needs line is refused", splitProblem(["## Part 1 of 2: a", "## Part 2 of 2: b\nDepends on Part 1.\nPaths: b/"], 0)?.includes("`Needs: Part 1`"))
+
   const SIZE = "Keep the pull request at or under 400 changed lines and 30 files (aim for 200), counted by tools/lib/diff-size.mjs. A hook stops new files at 300 lines and every change at 400. When the work does not fit, ship what fits under the cap in this pull request and name the rest in the `Remaining:` line for a follow-up pull request that tracks the same ticket. Never ask about the cap."
   same("lib/order.mjs: the size line is the one line of the ticket", SIZE_LINE, SIZE)
   const CAP_QUESTION = "The remaining review class needs 34 files, over the 30-file cap. Do you allow 34 files in PR 2788, or ship the 6 files as a follow-up PR after it merges?"
