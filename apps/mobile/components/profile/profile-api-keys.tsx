@@ -15,7 +15,7 @@ import { API } from '@orbit/shared/api'
 import { getMcpEndpointUrl } from '@orbit/shared/utils/advanced-settings'
 import { McpCodeClient } from '@/components/profile/mcp-code-client'
 import { ApiKeyList } from '@/components/profile/api-key-list'
-import { ApiKeyCreateFlow, ApiKeyReveal } from '@/components/profile/api-key-create-flow'
+import { ApiKeyCreateFlow, ApiKeyReveal, ApiKeyScopeList } from '@/components/profile/api-key-create-flow'
 import { stepUpMessageResponseSchema } from '@orbit/shared/types/step-up'
 import { useApiKeyManagement } from '@/app/advanced-api-keys'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
@@ -78,7 +78,7 @@ function CreateKeySheet({
   const tokens = useTokens()
   const { t } = useTranslation()
   const { sheetRef, closeSheet } = useSheetHost()
-  const [scope, setScope] = useState('')
+  const [scopes, setScopes] = useState<string[]>([])
   const [name, setName] = useState('')
   const [nameFocusRequest, setNameFocusRequest] = useState(0)
   const [expiryFocusRequest, setExpiryFocusRequest] = useState(0)
@@ -87,7 +87,7 @@ function CreateKeySheet({
   const expiryError = expiryFocusRequest > 0 && !validateApiKeyExpiry(expiresAt).valid
   const nameError = nameFocusRequest > 0 ? getApiKeyNameError(name) : null
   const dismissGuard = useDismissGuard({
-    isDirty: name !== '' || scope !== '' || expiresAt !== '',
+    isDirty: name !== '' || scopes.length > 0 || expiresAt !== '',
     onDismiss: () => closeSheet(onClose),
   })
   async function submit() {
@@ -101,10 +101,9 @@ function CreateKeySheet({
       }
       return
     }
-    const trimmedScope = scope.trim()
-    if (scoped && !trimmedScope) return
+    if (scoped && scopes.length === 0) return
     const result = await onCreate(
-      { name: form.data.name, ...(scoped ? { scopes: [trimmedScope] } : {}), expiresAtUtc: form.data.expiresAt },
+      { name: form.data.name, ...(scoped ? { scopes } : {}), expiresAtUtc: form.data.expiresAt },
       () => Promise.resolve(closeSheet(onCreateGrantRequired)),
     )
     if (result) closeSheet(() => onCreated(result))
@@ -120,7 +119,7 @@ function CreateKeySheet({
         actions={(
           <ActionRow>
             <PillButton size="sm" variant="ghost" disabled={busy} onClick={dismissGuard.requestDismiss}>{t('common.cancel')}</PillButton>
-            <PillButton size="sm" disabled={scoped && !scope.trim()} loading={busy} onClick={() => void submit()}>{t('profile.apiKeys.scopeAction')}</PillButton>
+            <PillButton size="sm" disabled={scoped && scopes.length === 0} loading={busy} onClick={() => void submit()}>{t('profile.apiKeys.scopeAction')}</PillButton>
           </ActionRow>
         )}
       >
@@ -156,15 +155,7 @@ function CreateKeySheet({
               onSubmit={() => void submit()}
             /></View> : null}
           </View>
-          {scoped ? (
-            <Input
-              label={t('profile.apiKeys.scopeLabel')}
-              value={scope}
-              onChange={setScope}
-              disabled={busy}
-              onSubmit={() => void submit()}
-            />
-          ) : null}
+          {scoped ? <ApiKeyScopeList scopes={scopes} onChange={setScopes} disabled={busy} /> : null}
           {error ? <Text accessibilityRole="alert" style={[styles.message, { color: tokens.statusBadText }]}>{error}</Text> : null}
         </View>
       </Sheet>

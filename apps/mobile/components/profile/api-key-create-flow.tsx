@@ -62,7 +62,7 @@ export function ApiKeyReveal({ createdKey }: Readonly<{ createdKey: ApiKeyCreate
   )
 }
 
-function ApiKeyScopeList({ scopes, onChange, disabled }: Readonly<{ scopes: readonly string[]; onChange: (scopes: string[]) => void; disabled?: boolean }>) {
+export function ApiKeyScopeList({ scopes, onChange, disabled }: Readonly<{ scopes: readonly string[]; onChange: (scopes: string[]) => void; disabled?: boolean }>) {
   const { t } = useTranslation()
   return (
     <View role="group" accessibilityLabel={t('profile.apiKeys.scopeLabel')}>

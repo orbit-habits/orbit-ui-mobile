@@ -58,7 +58,7 @@ export function ApiKeyReveal({ createdKey }: Readonly<{ createdKey: ApiKeyCreate
   )
 }
 
-function ApiKeyScopeList({ scopes, onChange, disabled }: Readonly<{ scopes: readonly string[]; onChange: (scopes: string[]) => void; disabled?: boolean }>) {
+export function ApiKeyScopeList({ scopes, onChange, disabled }: Readonly<{ scopes: readonly string[]; onChange: (scopes: string[]) => void; disabled?: boolean }>) {
   const t = useTranslations()
   return (
     <div role="group" aria-label={t('profile.apiKeys.scopeLabel')} className="flex flex-col">

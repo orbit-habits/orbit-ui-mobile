@@ -17,7 +17,7 @@ import { API_KEY_EXPIRY_DEFAULT, apiKeyFormSchema, getApiKeyNameError, validateA
 import { getMcpEndpointUrl } from '@orbit/shared/utils/advanced-settings'
 import { McpCodeClient } from '@/components/profile/mcp-code-client'
 import { ApiKeyList } from '@/components/profile/api-key-list'
-import { ApiKeyCreateFlow, ApiKeyReveal } from '@/components/profile/api-key-create-flow'
+import { ApiKeyCreateFlow, ApiKeyReveal, ApiKeyScopeList } from '@/components/profile/api-key-create-flow'
 import { requestApiKeyCreationChallenge } from '@/lib/actions/api-keys'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { DiscardChangesSheet } from '@/components/ui/discard-changes-sheet'
@@ -72,7 +72,7 @@ function CreateKeySheet({
 }: Readonly<CreateKeySheetProps>) {
   const t = useTranslations()
   const { sheetRef, closeSheet } = useSheetHost()
-  const [scope, setScope] = useAccountScopedState('')
+  const [scopes, setScopes] = useAccountScopedState<string[]>([])
   const [name, setName] = useAccountScopedState('')
   const [nameFocusRequest, setNameFocusRequest] = useAccountScopedState(0)
   const [expiryFocusRequest, setExpiryFocusRequest] = useAccountScopedState(0)
@@ -82,7 +82,7 @@ function CreateKeySheet({
   const expiryError = expiryFocusRequest > 0 && !validateApiKeyExpiry(expiresAt).valid
   const nameError = nameFocusRequest > 0 ? getApiKeyNameError(name) : null
   const dismissGuard = useDismissGuard({
-    isDirty: name !== '' || scope !== '' || expiresAt !== '',
+    isDirty: name !== '' || scopes.length > 0 || expiresAt !== '',
     onDismiss: () => closeSheet(onClose),
   })
   async function submit() {
@@ -96,10 +96,9 @@ function CreateKeySheet({
       }
       return
     }
-    const trimmedScope = scope.trim()
-    if (scoped && !trimmedScope) return
+    if (scoped && scopes.length === 0) return
     const result = await onCreate(
-      { name: form.data.name, ...(scoped ? { scopes: [trimmedScope] } : {}), expiresAtUtc: form.data.expiresAt },
+      { name: form.data.name, ...(scoped ? { scopes } : {}), expiresAtUtc: form.data.expiresAt },
       () => Promise.resolve(closeSheet(onCreateGrantRequired)),
     )
     if (result) closeSheet(() => onCreated(result))
@@ -115,7 +114,7 @@ function CreateKeySheet({
         actions={(
           <ActionRow>
             <PillButton size="sm" variant="ghost" disabled={busy} onClick={dismissGuard.requestDismiss}>{t('common.cancel')}</PillButton>
-            <PillButton size="sm" disabled={scoped && !scope.trim()} loading={busy} onClick={() => void submit()}>{t('profile.apiKeys.scopeAction')}</PillButton>
+            <PillButton size="sm" disabled={scoped && scopes.length === 0} loading={busy} onClick={() => void submit()}>{t('profile.apiKeys.scopeAction')}</PillButton>
           </ActionRow>
         )}
       >
@@ -151,15 +150,7 @@ function CreateKeySheet({
               onSubmit={() => void submit()}
             /> : null}</div>
           </div>
-          {scoped ? (
-            <Input
-              label={t('profile.apiKeys.scopeLabel')}
-              value={scope}
-              onChange={setScope}
-              disabled={busy}
-              onSubmit={() => void submit()}
-            />
-          ) : null}
+          {scoped ? <ApiKeyScopeList scopes={scopes} onChange={setScopes} disabled={busy} /> : null}
           {error ? <p role="alert" className="text-sm text-[var(--status-bad-text)]">{error}</p> : null}
         </div>
       </Sheet>
