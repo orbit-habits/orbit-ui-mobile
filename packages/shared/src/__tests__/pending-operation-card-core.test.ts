@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { pendingOperationExecutionPatch } from '../chat/pending-operation-message-state'
 import { getCreatedApiKeySecret, getPendingOperationExecutionCanRetry, getPendingOperationExecutionStatus, getPendingOperationItemResults, getPendingOperationPartialMutation } from '../hooks/pending-operation-card-core'
-import { makeBulkCreateExecutionResponse, makeBulkUpdateExecutionResponse } from '../test-support/pending-operation-preview-fixtures'
+import { CREATED_API_KEY_SECRET, makeBulkCreateExecutionResponse, makeBulkUpdateExecutionResponse, makeCreateApiKeyExecutionResponse } from '../test-support/pending-operation-preview-fixtures'
 import { COMPACT_FAILED_INDEXES, makeCompactBulkCreateExecution, PARTIAL_BULK_LOG_PAYLOAD, UNCHANGED_BULK_LOG_EXECUTION } from '../test-support/conversation-fixtures'
 import { bulkCreateResponseSchema } from '../types/habit'
 import { agentOperationResultSchema } from '../types/ai'
@@ -88,51 +88,20 @@ describe('partial bulk mutations', () => {
 })
 
 describe('created API key secret handling', () => {
-  const createdPayload = {
-    id: '00000000-0000-4000-8000-000000000099',
-    name: 'thomas-hq actions bridge',
-    key: 'orb_live_secret_value',
-    keyPrefix: 'orb_live',
-    scopes: ['read_habits', 'write_habits'],
-    isReadOnly: false,
-    expiresAtUtc: '2027-12-07T00:00:00Z',
-    createdAtUtc: '2026-12-07T00:00:00Z',
-  }
-
-  function makeApiKeyOperation(overrides: Partial<ReturnType<typeof agentOperationResultSchema.parse>> = {}) {
-    return agentOperationResultSchema.parse({
-      operationId: 'manage_api_keys',
-      sourceName: 'manage_api_keys',
-      riskClass: 'High',
-      confirmationRequirement: 'StepUp',
-      status: 'Succeeded',
-      targetId: createdPayload.id,
-      targetName: createdPayload.name,
-      payload: createdPayload,
-      ...overrides,
-    })
-  }
+  const operation = makeCreateApiKeyExecutionResponse().operation
 
   it('extracts the secret only from a succeeded manage_api_keys creation payload', () => {
-    expect(getCreatedApiKeySecret(makeApiKeyOperation())).toBe('orb_live_secret_value')
-    expect(getCreatedApiKeySecret(makeApiKeyOperation({ payload: { id: createdPayload.id } }))).toBeUndefined()
-    expect(getCreatedApiKeySecret(makeApiKeyOperation({ status: 'Failed' }))).toBeUndefined()
-    expect(getCreatedApiKeySecret(makeApiKeyOperation({ sourceName: 'create_habit' }))).toBeUndefined()
+    expect(getCreatedApiKeySecret(operation)).toBe(CREATED_API_KEY_SECRET)
+    expect(getCreatedApiKeySecret({ ...operation, payload: { id: 'key-1' } })).toBeUndefined()
+    expect(getCreatedApiKeySecret({ ...operation, status: 'Failed' })).toBeUndefined()
+    expect(getCreatedApiKeySecret({ ...operation, sourceName: 'create_habit' })).toBeUndefined()
   })
 
-  it('redacts payload.key from the persisted message state patch', () => {
-    const operation = makeApiKeyOperation()
+  it('redacts payload.key from the persisted message state patch and leaves the live operation whole', () => {
     const patch = pendingOperationExecutionPatch({ ok: true, response: { operation } })
     expect(patch.status).toBe('done')
-    expect(getCreatedApiKeySecret(patch.completedOperation)).toBeUndefined()
-    expect(patch.completedOperation?.payload).toEqual({
-      id: createdPayload.id,
-      name: createdPayload.name,
-      keyPrefix: createdPayload.keyPrefix,
-      scopes: createdPayload.scopes,
-      isReadOnly: false,
-      expiresAtUtc: createdPayload.expiresAtUtc,
-      createdAtUtc: createdPayload.createdAtUtc,
-    })
+    expect(patch.completedOperation?.payload).toEqual({ ...(operation.payload as object), key: undefined })
+    expect(JSON.stringify(patch)).not.toContain(CREATED_API_KEY_SECRET)
+    expect(getCreatedApiKeySecret(operation)).toBe(CREATED_API_KEY_SECRET)
   })
 })

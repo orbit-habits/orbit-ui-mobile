@@ -1,7 +1,7 @@
 import { restoreConversationPage } from '../chat/conversation-restore'
 import { makeExecutedConversationPage, makeRevisedConversationPage, PARTIAL_BULK_LOG_PAYLOAD, storedOperationId, UNCHANGED_BULK_LOG_EXECUTION } from '../test-support/conversation-fixtures'
 import { astraOfferFixture, makeOfferedPreview, makeOfferedTaskPreview } from '../test-support/astra-offer-fixtures'
-import { makePlacementPreview, makeRestartPlanPreview, makeTypedHabitsPreview, makeBulkCreateExecutionResponse, makeReminderHabitPreview, makeExistingHabitPreview, makeSuggestionBatchPreview, makeNestedHabitPreview, makeCreateWithReusedChildPreview, makeReusedHabitParentChoicePreview, makeReuseCreateBatchPreview, reusedChildIconCases, withStoredChildren, childSchedulePreviewCases, makeChildSchedulePreview, makeEveningRoutinePreview, makeParentChoicePreview, resolveParentChoicePreview, makeCreateHabitsPreview, makeDeleteHabitsPreview, makeMixedHabitsPreview, makeBulkUpdateHabitsPreview, makeBulkUpdateExecutionResponse } from '../test-support/pending-operation-preview-fixtures'
+import { makePlacementPreview, makeRestartPlanPreview, makeTypedHabitsPreview, makeBulkCreateExecutionResponse, makeReminderHabitPreview, makeExistingHabitPreview, makeSuggestionBatchPreview, makeNestedHabitPreview, makeCreateWithReusedChildPreview, makeReusedHabitParentChoicePreview, makeReuseCreateBatchPreview, reusedChildIconCases, withStoredChildren, childSchedulePreviewCases, makeChildSchedulePreview, makeEveningRoutinePreview, makeParentChoicePreview, resolveParentChoicePreview, makeCreateHabitsPreview, makeDeleteHabitsPreview, makeMixedHabitsPreview, makeBulkUpdateHabitsPreview, makeBulkUpdateExecutionResponse, makeCreateApiKeyPreview, makeCreateApiKeyExecutionResponse, CREATED_API_KEY_SECRET } from '../test-support/pending-operation-preview-fixtures'
 import { describe, expect, it, vi } from 'vitest'
 import { IntlMessageFormat } from 'intl-messageformat'
 import { makeAgentOperationResult, makePendingAgentOperation, partialScheduleSummaryCases, makePartialScheduleSummaryOperation } from '../test-support/chat-fixtures'
@@ -1565,62 +1565,16 @@ it.each([undefined, 'done', 'failed'] as const)('shows only the edited label on 
 })
 
 it('reveals a created API key secret once on the live done card and omits it from persisted state', () => {
-  const pending = makePendingAgentOperation({
-    capabilityId: 'api-keys.manage',
-    actionKey: 'createApiKey',
-    riskClass: 'High',
-    confirmationRequirement: 'StepUp',
-    changeTargetCount: 1,
-    items: [{
-      itemId: '0',
-      entityId: null,
-      entityName: 'thomas-hq actions bridge',
-      stateFingerprint: 'fp-1',
-      fields: [
-        { entityId: '', entityName: 'thomas-hq actions bridge', field: 'name', oldValue: null, newValue: 'thomas-hq actions bridge', valueType: 'string' },
-        { entityId: '', entityName: 'thomas-hq actions bridge', field: 'scopes', oldValue: null, newValue: 'read_habits, write_habits', proposedValue: ['read_habits', 'write_habits'], valueType: 'array' },
-      ],
-    }],
-  })
-  const completedOperation = agentOperationResultSchema.parse({
-    operationId: 'manage_api_keys',
-    sourceName: 'manage_api_keys',
-    riskClass: 'High',
-    confirmationRequirement: 'StepUp',
-    status: 'Succeeded',
-    targetId: 'key-1',
-    targetName: 'thomas-hq actions bridge',
-    payload: {
-      id: 'key-1',
-      name: 'thomas-hq actions bridge',
-      key: 'orb_bridge_secret',
-      keyPrefix: 'orb_bridge',
-      scopes: ['read_habits', 'write_habits'],
-      isReadOnly: false,
-      expiresAtUtc: '2027-12-07T00:00:00Z',
-      createdAtUtc: '2026-12-07T00:00:00Z',
-    },
-  })
+  const pending = makeCreateApiKeyPreview()
+  const completedOperation = makeCreateApiKeyExecutionResponse().operation
   const localized = buildPendingOperationCardLabels(pending, translateEnglish, value => value)
   const live = createRenderers()
-  renderPendingOperationCard({
-    card: { ...createCard(), status: 'done', completedOperation },
-    labels: localized,
-    render: live.render,
-    pendingOperation: pending,
-    onVerifyStepUp: vi.fn(),
-  })
-  expect(live.record.frame?.items[0]?.body).toBe('reveal:orb_bridge_secret')
+  renderPendingOperationCard({ card: { ...createCard(), status: 'done', completedOperation }, labels: localized, render: live.render, pendingOperation: pending, onVerifyStepUp: vi.fn() })
+  expect(live.record.frame?.items[0]?.body).toBe(`reveal:${CREATED_API_KEY_SECRET}`)
 
   const savedPatch = pendingOperationExecutionPatch({ ok: true, response: { operation: completedOperation } })
   const restored = createRenderers()
-  renderPendingOperationCard({
-    card: { ...createCard(), ...savedPatch },
-    labels: localized,
-    render: restored.render,
-    pendingOperation: pending,
-    onVerifyStepUp: vi.fn(),
-  })
+  renderPendingOperationCard({ card: { ...createCard(), ...savedPatch }, labels: localized, render: restored.render, pendingOperation: pending, onVerifyStepUp: vi.fn() })
   expect(restored.record.frame?.items[0]?.status).toBe('done')
   expect(restored.record.frame?.items[0]?.body).toBeUndefined()
 })
