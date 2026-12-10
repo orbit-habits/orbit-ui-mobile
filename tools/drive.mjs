@@ -4098,11 +4098,11 @@ const worktreeStayReason = async (env, repoKey, entry, directories, registered, 
 
 /**
  * The pull requests of each branch in `branches`, all states, from one GraphQL call: a Map from a branch to its list of
- * `{ number, state, headRefOid }`, at most 20 for each branch. Each branch has an alias of its own, so one request serves the repository.
+ * `{ number, state, headRefOid }`, the newest 20 for each branch, as `gh pr list --head --limit 20` gave. Each branch has an alias of its own, so one request serves the repository.
  */
 const sweepPullsOf = async (env, repoKey, branches) => {
   const [owner, name] = env.slugOf(repoKey).split("/")
-  const fields = branches.map((branch, index) => `b${index}: pullRequests(headRefName: ${JSON.stringify(branch)}, first: 20) { nodes { number state headRefOid } }`).join(" ")
+  const fields = branches.map((branch, index) => `b${index}: pullRequests(headRefName: ${JSON.stringify(branch)}, first: 20, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number state headRefOid } }`).join(" ")
   const answer = JSON.parse(await env.gh(["api", "graphql", "-f", `query=query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields} } }`, "-f", `owner=${owner}`, "-f", `name=${name}`]))
   return new Map(branches.map((branch, index) => [branch, answer.data.repository[`b${index}`].nodes]))
 }

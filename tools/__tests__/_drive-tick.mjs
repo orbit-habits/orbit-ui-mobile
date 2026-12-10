@@ -58,7 +58,7 @@ const blocker = (number, open = true, labels = []) => ({ number, open, labels, r
 const partComment = (number, total, extra = "") => comment(null, `## Part ${number} of ${total}: part ${number}\n${extra}`, -7200 * 1000)
 
 /** The `gh` arguments of the one GraphQL read that the sweep makes for the pull requests of `branches` of a repository. */
-const graphqlCall = (key, branches) => ["api", "graphql", "-f", `query=query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${branches.map((branch, index) => `b${index}: pullRequests(headRefName: ${JSON.stringify(branch)}, first: 20) { nodes { number state headRefOid } }`).join(" ")} } }`, "-f", "owner=thomasluizon", "-f", `name=${key}`]
+const graphqlCall = (key, branches) => ["api", "graphql", "-f", `query=query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${branches.map((branch, index) => `b${index}: pullRequests(headRefName: ${JSON.stringify(branch)}, first: 20, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number state headRefOid } }`).join(" ")} } }`, "-f", "owner=thomasluizon", "-f", `name=${key}`]
 /** The branches that a GraphQL read names, in alias order. */
 const branchesOfGraphql = (args) => [...args.find((text) => text.startsWith("query=")).matchAll(/headRefName: ("(?:[^"\\]|\\.)*")/g)].map((hit) => JSON.parse(hit[1]))
 /** The answer of GitHub to such a read, in the shape that the real API returns: `data.repository.b<N>.nodes`. */
@@ -5989,6 +5989,11 @@ const sweepCases = async () => {
   const broken = await scale({ ghFails: true })
   same("drive: a GraphQL read that throws is made once for each repository, with no worktree remove", [broken.reads.length, broken.removals.length], [3, 0])
   same("drive: each of the 60 worktrees of a failed read gets an unreadable reason", broken.messages.filter((line) => line.includes("worktree-stays") && line.includes("unreadable: gh api graphql failed: rate limit")).length, 60)
+  // A branch with 25 pull requests: the 20 oldest are merged and the newest is open. The old read, `gh pr list --head --limit 20`, returned the newest 20.
+  const history = Array.from({ length: 25 }, (_, index) => ({ number: 100 + index, state: index === 24 ? "OPEN" : "MERGED", headRefOid: MERGED_HEAD }))
+  const longRead = scenario({ routes: [["api graphql", (args) => graphqlAnswer(args, () => (args.find((text) => text.startsWith("query=")).includes("orderBy: {field: CREATED_AT, direction: DESC}") ? history.toReversed() : history).slice(0, 20))]], gitRoutes: [["rev-parse HEAD", MERGED_HEAD], ["worktree list", "worktree /r/ui\nHEAD abc\nbranch refs/heads/main\n\nworktree /r/orbit-worktrees/ui/chore-long\nHEAD abc\nbranch refs/heads/chore/long\n"]] })
+  await longRead.run()
+  same("drive: a branch with 25 pull requests keeps its worktree, because the sweep read gives the newest 20 and the open one is the newest", [longRead.calls.some((entry) => entry[0] === "git" && entry.includes("worktree") && entry.includes("remove")), longRead.messages.some((line) => line.includes("chore-long: a pull request is open on the branch"))], [false, true])
   // Real git: no removal path deletes a hand-made clone or a registered worktree inside a dependency folder.
   const real = join(root, "drive-dependency-repositories")
   const gitIn = (cwd, args) => spawnSync("git", ["-C", cwd, "-c", "user.email=gate@orbit.test", "-c", "user.name=Orbit Gate", ...args], { encoding: "utf8" })
