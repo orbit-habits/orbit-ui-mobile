@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { MAX_CHANGED_FILES, MAX_CHANGED_LINES, TARGET_CHANGED_LINES } from "../lib/diff-size.mjs"
-import { END_RULE, OPEN_BODY_RULE, ORDER_KINDS, PROOF_RULE, SIZE_LINE, SIZE_CAP_DECISION, isSizeCapQuestion, brokenPartHeadings, duplicateParts, highestTotal, ownerParts, parseReplanAnswer, parseWaitAnswer, noteKind, noteSections, partOf, partProblem, renderBrief, renderOrder, renderResumeOrder, splitProblem, withTotal } from "../lib/order.mjs"
+import { END_RULE, OPEN_BODY_RULE, ORDER_KINDS, PROOF_RULE, SIZE_LINE, SIZE_CAP_DECISION, isSizeCapQuestion, brokenPartHeadings, duplicateParts, highestTotal, needsOf, ownerParts, parseReplanAnswer, parseWaitAnswer, noteKind, noteSections, partOf, partProblem, renderBrief, renderOrder, renderResumeOrder, splitProblem, withTotal } from "../lib/order.mjs"
+import { isPartProblem } from "../lib/github.mjs"
 import { REPO_ROOT, T, same } from "./_harness.mjs"
 
 const PLACE = { repoKey: "ui", repoPath: "/work/repo", worktree: "/work/tree", branch: "chore/ticket-9-part-2", base: "main" }
@@ -43,6 +44,11 @@ export const cases = async () => {
   T("lib/order.mjs: the build part order shows the heading of the part without its # marks", part.includes("### #9 Part 2 of 5: step 2 (this order)") && part.includes("- #9 Part 1 of 5: step 1") && !part.includes("# #9 Part 2 of 5: step 2\n\nBODY-2\n\n## "))
   const mixed = renderOrder({ kind: "build part", ticket: TICKET, comments: sets, place: PLACE, partNumber: 2 })
   T("lib/order.mjs: a build part order of a ticket with two part sets reads the newest set", mixed.includes("(Part 2 of 13)") && !mixed.includes("old one") && !mixed.includes("old two"))
+
+  const applyTicket = { number: 9, title: "T", body: "B", repository: "owner/tickets" }
+  const applyMain = renderOrder({ kind: "apply-comment", ticket: applyTicket, place: PLACE, failure: { changes: ["a decision"] } })
+  const applyOpen = renderOrder({ kind: "apply-comment", ticket: applyTicket, place: PLACE, pull: { number: 5, headSha: "abc" }, failure: { changes: ["a decision"] } })
+  same("lib/order.mjs: an apply-comment order with no pull request builds on main and opens its own, and one with a pull request pushes to it", [applyMain.includes("Every pull request of this ticket merged"), applyMain.includes("`orbit-pull.md`"), applyMain.includes("Never build the ticket again"), applyOpen.includes("The pull request 5 has the head"), applyOpen.includes("`orbit-pull.md`")], [true, true, true, true, false])
 
   const fixtures = JSON.parse(readFileSync(join(REPO_ROOT, "tools/__tests__/fixtures/ticket-comments.json"), "utf8"))
   const live = (number) => fixtures[number].map((entry) => ({ ...entry, kind: null }))
@@ -112,6 +118,14 @@ export const cases = async () => {
     const brief = renderBrief({ kind, place: PLACE, ticket: TICKET })
     T(`lib/order.mjs: the ${kind} brief fits the byte limit`, Buffer.byteLength(brief) <= 6000)
   }
+  const waiting = (extra) => [{ body: `## Part 5 of 5: close spec\n\nStart after Part 4 merges.\n\nPaths: apps/web/e2e/layout/block-close.spec.ts${extra}`, url: "https://example.test/p5" }]
+  const unread = partProblem(waiting(""))
+  T("lib/order.mjs: #2368 Part 5 with a prose wait, Paths and no Needs line is refused with its URL and the line to add", unread?.startsWith("The comment https://example.test/p5 ") && unread.includes("`Needs: Part 4`") && isPartProblem(unread))
+  same("lib/order.mjs: #2368 Part 5 with Needs: Part 4 is sound", partProblem(waiting("\nNeeds: Part 4")), null)
+  same("lib/order.mjs: each prose form of a wait is refused beside Paths, and holds nothing without Paths", ["start after Part 1", "Merge this after Part 1 merges.", "Depends on Part 1."].map((text) => [partProblem([{ body: `## Part 2 of 2: b\n${text}\nPaths: a/` }]) !== null, partProblem([{ body: `## Part 2 of 2: b\n${text}` }])]), [[true, null], [true, null], [true, null]])
+  same("lib/order.mjs: the Needs line gives each part number", [needsOf("Needs: Part 3, Part 4\r\nPaths: a/"), needsOf("It needs Part 3.")], [[3, 4], []])
+  T("lib/order.mjs: a split with a prose wait and no Needs line is refused", splitProblem(["## Part 1 of 2: a", "## Part 2 of 2: b\nDepends on Part 1.\nPaths: b/"], 0)?.includes("`Needs: Part 1`"))
+
   const SIZE = "Keep the pull request at or under 400 changed lines and 30 files (aim for 200), counted by tools/lib/diff-size.mjs. A hook stops new files at 300 lines and every change at 400. When the work does not fit, ship what fits under the cap in this pull request and name the rest in the `Remaining:` line for a follow-up pull request that tracks the same ticket. Never ask about the cap."
   same("lib/order.mjs: the size line is the one line of the ticket", SIZE_LINE, SIZE)
   const CAP_QUESTION = "The remaining review class needs 34 files, over the 30-file cap. Do you allow 34 files in PR 2788, or ship the 6 files as a follow-up PR after it merges?"
@@ -248,6 +262,9 @@ export const cases = async () => {
   T("lib/order.mjs: a Best approach step carries no Bug class hint", !both.includes(BUG_HINT))
   const classAndMeasure = renderOrder({ kind: "build", ticket: TICKET, place: PLACE, classStep: [CLASS, MEASURE] })
   T("lib/order.mjs: a step for a Bug ticket that also misses a Measure line holds both hints and names the line", classAndMeasure.includes(BUG_HINT) && classAndMeasure.includes("one `Measure:` line (what, the target value") && classAndMeasure.includes(MEASURE))
+  const NO_COST = "A ticket that adds repeated or high-volume work (a loop, a poll, a tick, a schedule, a render path, or a query or model call for each item) needs a `Cost:` line in `## Best approach`: `Cost: <unit of work>: <calls or renders per hour at today's size> and <at ten times that size>: <the limit it must stay under>`."
+  const REAL_MEASURE = "A ticket that adds repeated or high-volume work cannot carry `Measure: none`. The `Measure:` line names the real target and the measured number."
+  for (const refusal of [NO_COST, REAL_MEASURE]) T(`lib/order.mjs: a step for the repeated work refusal ${refusal.slice(-40)} holds the Best approach hint and names the Cost line`, renderOrder({ kind: "build", ticket: TICKET, place: PLACE, classStep: [refusal] }).includes("write `Cost: <unit of work>:"))
   const OTHER_HINT = "Change only the body lines that each refusal names, so that the check accepts the ticket. Read the code for each real path and invent none."
   for (const refusal of [
     "The `## Permanent fix` section names no path under `eslint-rules/`, no primitive file and no test file. Name the code that holds the class, or write `none: <reason>`.",

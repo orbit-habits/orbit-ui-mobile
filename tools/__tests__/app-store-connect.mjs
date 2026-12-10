@@ -180,6 +180,21 @@ export const cases = async () => {
   T("app store connect: a POST whose request throws has one attempt, because the request can have arrived",
     lostPostMessage === "App Store Connect POST /v1/betaTesters failed: fetch failed (ECONNRESET)" && lostPost.calls.length === 1 && lostPost.waits.length === 0,
     `${lostPost.calls.length} calls, message ${lostPostMessage}`)
+  const stalled = (status) => new Response(new ReadableStream({ start: (controller) => controller.error(timeout()) }), { status })
+  for (const status of [200, 503]) {
+    const cut = recording(() => (cut.calls.length === 1 ? stalled(status) : Response.json(emptyPage)))
+    const message = await rejects(apiClient(() => "token", cut.request, async () => {}).getAll("/v1/builds"))
+    T(`app store connect: a GET whose ${status} answer stalls after the headers gets the next attempt`, message === null && cut.calls.length === 2,
+      `${cut.calls.length} calls, message ${message}`)
+  }
+  const cutPost = recording(() => stalled(201))
+  const cutPostMessage = await rejects(apiClient(() => "token", cutPost.request, async () => {}).post("/v1/betaTesters", createRequest))
+  T("app store connect: a POST whose answer stalls after the headers has one attempt and names the method and path",
+    cutPostMessage === "App Store Connect POST /v1/betaTesters failed: The operation was aborted due to timeout" && cutPost.calls.length === 1,
+    `${cutPost.calls.length} calls, message ${cutPostMessage}`)
+  const garbled = await rejects(apiClient(() => "token", async () => new Response("person@example.test", { status: 201 })).post("/v1/betaTesters", createRequest))
+  T("app store connect: an unreadable answer never prints an e-mail address", garbled?.startsWith("App Store Connect POST /v1/betaTesters failed: ") === true &&
+    garbled.includes("[address]") && !garbled.includes("person@"), `message ${garbled}`)
   const limited = scripted([429, 201], createdTester)
   const limitedAnswer = await apiClient(() => "token", limited.request, limited.wait).post("/v1/betaTesters", createRequest)
   T("app store connect: a POST that Apple refused with a 429 is sent again with the same body", isDeepStrictEqual(limitedAnswer, createdTester) && limited.waits.join() === "1000" &&

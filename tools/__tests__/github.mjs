@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
-import { bodyFindings, readRepositoryState } from "../lib/github.mjs"
+import { bodyFindings, readRepositoryState, sentryCandidate, sentryLatestEvent } from "../lib/github.mjs"
 import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, closesTicket, closingLines, createTicket, driverLockedLabels, editLabels, everyPlaceOf, gateSealHolds, isAncestor, isPartProblem, launchLabelProblem, lockReport, measureOf, mergeBar, ownerGateReviewsOf, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, trackedSearch, tracksOf, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
@@ -286,6 +286,20 @@ const ticketCases = async () => {
   same(`${N}: a missing Measure line is refused with a message that names the line`, problemsOf(BEST_LINES("Precedent: a https://example.test/a")).map((problem) => problem.includes("\`Measure:\`")), [true])
   same(`${N}: Measure none with no reason is refused`, problemsOf(BEST_LINES("Precedent: a https://example.test/a\nMeasure: none:")).length, 1)
   same(`${N}: a real Measure line passes`, problemsOf(BEST_LINES("Precedent: a https://example.test/a\nMeasure: frame time under 8 ms on a Pixel 6")), [])
+  const REPEATED = (scope, lines) => `Problem\n\n## Scope\n\n${scope}\n\n## Best approach\n\nPrecedent: a https://example.test/a\n${lines}\n\n## Every place\n\nSearch: x\n`
+  const COST = "Cost: board read: 4000 points per hour and 40000 at ten times the board: 5000 points per hour"
+  const NO_COST_TEXT = (problems) => problems.map((problem) => problem.includes("`Cost:`"))
+  same(`${N}: every 60 seconds in Scope with Measure none is refused for the Cost line and for the none`, [NO_COST_TEXT(problemsOf(REPEATED("Read the board every 60 seconds.", "Measure: none: no profile"))), problemsOf(REPEATED("Read the board every 60 seconds.", "Measure: none: no profile")).length], [[true, false], 2])
+  same(`${N}: a poll with a Cost line of the right shape and a real Measure passes`, problemsOf(REPEATED("Poll the board.", `${COST}\nMeasure: 125 points a tick, target under 4000 on the real board`)), [])
+  same(`${N}: a poll with a Cost line and Measure none is refused for the none only`, problemsOf(REPEATED("Poll the board.", `${COST}\nMeasure: none: no profile`)).map((problem) => problem.includes("cannot carry `Measure: none`")), [true])
+  same(`${N}: a poll with a real Measure and no Cost line is refused and names the line`, NO_COST_TEXT(problemsOf(REPEATED("Poll the board.", "Measure: 125 points on the real board"))), [true])
+  same(`${N}: a Cost line that lacks the two sizes or the limit is refused`, ["Cost: board read", "Cost: board read: 4000 per hour", "Cost: board read: 4000 per hour and 40000 at ten times"].map((cost) => problemsOf(REPEATED("Poll the board.", `${cost}\nMeasure: 3 ms on the real board`)).length), [1, 1, 1])
+  same(`${N}: the word in Technical details counts, and the word in Expected behaviour does not`, [problemsOf(`Problem\n\n## Technical details\n\nA query for each habit.\n\n## Best approach\n\nPrecedent: a https://example.test/a\nMeasure: 3 ms on the real board\n\n## Every place\n\nSearch: x\n`).length, problemsOf(`Problem\n\n## Expected behaviour\n\nPoll the board.\n\n## Best approach\n\nPrecedent: a https://example.test/a\nMeasure: 3 ms on the real board\n\n## Every place\n\nSearch: x\n`).length], [1, 0])
+  same(`${N}: a label change, a billing subscription and a habit schedule need no Cost line`, problemsOf(REPEATED("Rename the label. Show the subscription plan and the habit schedule. Render the card once.", "Measure: none: no cost to measure")), [])
+  const PLAIN_REPEATED = ["Add a loop that reads each pull request.", "Loop over every pull request and read its checks.", "Read the board on every driver tick.", "Call the model for each habit.", "Refresh every minute."]
+  same(`${N}: a plain loop, a tick, a period with no digit and a model call for each item are refused for the Cost line`, PLAIN_REPEATED.map((scope) => NO_COST_TEXT(problemsOf(REPEATED(scope, "Measure: none: no profile")))), PLAIN_REPEATED.map(() => [true, false]))
+  same(`${N}: a checkbox tick needs no Cost line`, problemsOf(REPEATED("Tick the checkbox.", "Measure: none: no cost to measure")), [])
+  same(`${N}: both repeated work refusals are first step problems`, problemsOf(REPEATED("Poll the board.", "Measure: none: x")).every((problem) => FIRST_STEP_PROBLEMS.includes(problem)), true)
   same(`${N}: an Every place section with no Search line is refused`, problemsOf("Problem\n\n## Best approach\n\nPrecedent: a https://example.test/a\nMeasure: none: no cost\n\n## Every place\n\n- tools/a.mjs\n"), ["The \`## Every place\` section needs a \`Search:\` line with the search command."])
   same(`${N}: a notice issue needs neither section`, checkTicket({ body: "Restarted.", labels: ["notice"] }), [])
   same(`${N}: every new refusal is a first step problem and each Bug refusal still is`, [problemsOf("Problem"), problemsOf(BEST_LINES("Precedent: x\nMeasure: y"))].flat().every((problem) => FIRST_STEP_PROBLEMS.includes(problem)), true)
@@ -583,8 +597,44 @@ const bodyFindingCases = async () => {
   ])
 }
 
+const SENTRY_EVENT = JSON.parse(readFileSync(new URL("../__fixtures__/sentry-latest-event.json", import.meta.url), "utf8"))
+
+const sentryEventCases = async () => {
+  const N = "lib/github.mjs: sentryCandidate"
+  const { issue, body: event } = SENTRY_EVENT
+  const body = sentryCandidate(issue, event).body
+  same(`${N} builds a body with the Event section, the tag reason and each extra key of the recorded event`, [body.includes("\n\n## Event\n"), body.includes("- reason: below_window"), ["footer_height", "window_height", "sheet_position", "footer_below_window"].every((key) => body.includes(`- ${key}: `))], [true, true, true])
+  same(`${N} names the release, the device model, the event count and the user count`, [body.includes("App release: org.useorbit.app@1.3.176+252."), body.includes("Device model: CPH2791."), body.includes("Events of the issue: 1. Users of the issue: 1.")], [true, true, true])
+  same(`${N} keeps the first three lines of the body and adds no section without an event`, [sentryCandidate(issue).body.includes("## Event"), body.split("\n").slice(0, 5).join("\n") === sentryCandidate(issue).body], [false, true])
+  same(`${N} keeps the user tag, the user id and each identifier of the recorded event out of the body`, [body.includes("0".repeat(32)), body.includes("- user:"), body.includes("- id:"), body.includes("<id>")], [false, false, false, false])
+  const dirty = {
+    ...event,
+    user: { id: "u-1234", email: "person@example.com", ip_address: "203.0.113.9" },
+    tags: [...event.tags, { key: "user", value: "email:person@example.com" }, { key: "contact", value: "write to person@example.com" }, { key: "client", value: "from 203.0.113.9 and 2001:db8:85a3:0:0:8a2e:370:7334" }],
+    context: { ...event.context, email: "person@example.com", ip_address: "203.0.113.9", note: "mail person@example.com", seen_from: "198.51.100.7", header: "Bearer abcdef0123456789abcdef", leaked: "ghp_abcdefghijklmnopqrstuvwx", dsn: "sntrys_abcdefghijklmnopqrstuvwxyz0123" },
+    contexts: { ...event.contexts, user: { id: "u-1234", email: "person@example.com" }, custom: { ip_address: "203.0.113.9", owner_email: "person@example.com", trace: "0cf46d3819484981a78d4cdebb400f2d" } },
+  }
+  const clean = sentryCandidate(issue, dirty).body
+  same(`${N} leaves no email, user id, IP address or token of the event in the body`, ["person@example.com", "u-1234", "203.0.113.9", "198.51.100.7", "2001:db8", "abcdef0123456789abcdef", "ghp_abcdef", "sntrys_", "0cf46d3819484981a78d4cdebb400f2d"].filter((value) => clean.includes(value)), [])
+  const named = sentryCandidate({ ...issue, title: "Error: no plan for person@example.com (3f2504e0-4f89-11d3-9a0c-0305e82c3301)" })
+  same(`${N} masks a personal value of the issue title in the ticket title and in the body`, [named.title, named.body.split("\n")[0]], ["Error: no plan for <email> (<id>) (Sentry ORBIT-MOBILE-18)", "Error: no plan for <email> (<id>)"])
+  const huge = sentryCandidate(issue, { ...event, context: Object.fromEntries(Array.from({ length: 400 }, (_, index) => [`key${index}`, "x".repeat(150)])) }).body
+  same(`${N} cuts a very large event far under the GitHub body limit`, [huge.length < 8000, huge.endsWith("(The rest of the event is cut.)")], [true, true])
+  const read = async (answer) => {
+    const calls = []
+    const result = await sentryLatestEvent(async (url, options) => { calls.push([url, options.headers.Authorization]); return { body: answer, link: null } }, "token-1", issue)
+    return [result === null, calls]
+  }
+  same("lib/github.mjs: sentryLatestEvent reads the latest event path of the issue with the bearer token and returns the recorded event", await read(event), [false, [["https://sentry.io/api/0/organizations/orbit-ai-habit-tracker/issues/7881309699/events/latest/", "Bearer token-1"]]])
+  same("lib/github.mjs: sentryLatestEvent returns null for a list, an empty object and no body", [(await read([event]))[0], (await read({}))[0], (await read(null))[0]], [true, true, true])
+  let failure = null
+  try { await sentryLatestEvent(async () => { throw new Error("HTTP 403") }, "token-1", issue) } catch (error) { failure = error.message }
+  same("lib/github.mjs: sentryLatestEvent lets a failed read throw so the caller can log it", failure, "HTTP 403")
+}
+
 export const cases = async () => {
   await bodyFindingCases()
+  await sentryEventCases()
   await launchCases()
   await formerNameCases()
   await ticketCases()
