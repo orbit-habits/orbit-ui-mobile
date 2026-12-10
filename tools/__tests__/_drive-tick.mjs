@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { OWNER_ITEM, pauseBetweenTicks, releaseNowText, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
+import { askClaude, OWNER_ITEM, pauseBetweenTicks, releaseNowText, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { findRepositories } from "../lib/git-worktrees.mjs"
 import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readRepositoryState, runsNaming } from "../lib/github.mjs"
@@ -7572,6 +7572,7 @@ export const driverUnit = async () => {
   await geminiSlotCases()
   await runnerSwitchCases()
   await judgeAndGateReviewCases()
+  await claudeRowCases()
 }
 
 /**
@@ -7911,4 +7912,146 @@ const judgeAndGateReviewCases = async () => {
     reviewCalls,
     movedGate.launched.length,
   ], [0, 2, 1])
+}
+
+/** A `claude -p --output-format json` answer: the envelope of the CLI, with the verdict text in `result`. */
+const envelopeOf = (status, tokens, result) => ({ status, stderr: "", stdout: JSON.stringify({ result, total_cost_usd: tokens === 0 ? 0 : 0.2, usage: { input_tokens: tokens, output_tokens: tokens, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } }) })
+
+/** The judge, the lock judge and the gate review call `askClaude`, so a stop of the row `main` never holds them while another claude row has room. */
+const claudeRowCases = async () => {
+  const lint = [check("Checks", "SUCCESS", { databaseId: 31 })]
+  const below = { utilization: 0.35, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }
+  const PASS = JSON.stringify({ verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." })
+  // The row `main` answers exit 1 with no token while it is at its usage limit. The row `worker` answers with the text.
+  const fakeClaude = (scene, text, { mainExit = 1, mainTokens = 0, mainText = "You've hit your limit" } = {}) => {
+    const rowsCalled = []
+    scene.env.claudeRun = async (args, options) => {
+      const onWorker = options.env.CLAUDE_CONFIG_DIR === WORKER_DIRECTORY
+      rowsCalled.push(onWorker ? "worker" : "main")
+      return onWorker ? envelopeOf(0, 50, text) : envelopeOf(mainExit, mainTokens, mainText)
+    }
+    return rowsCalled
+  }
+  const viaClaude = (scene, label) => async () => {
+    const run = await askClaude(scene.env, { label, args: ["-p"], input: "x", cwd: "/s", timeoutMs: 1000 })
+    if (run.status !== 0) throw new Error(`${label} claude exited ${run.status}`)
+    return JSON.parse(JSON.parse(run.stdout).result)
+  }
+  const holds = (scene, pattern) => scene.messages.filter((line) => pattern.test(line))
+
+  // 1. Gate review: the row `main` is at its usage limit (the pace line says so) and the row `worker` has room.
+  const gateTickets = [ticket(7)]
+  const gatePulls = { ui: [pull(9, { files: ["tools/drive.mjs", "tools/lib/order.mjs"], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }
+  const gate = scenario({ tickets: gateTickets, pulls: gatePulls, reading: below, probeReading: { utilization: 0.5, resetsAt: RESETS_AT, status: "rejected" }, workerProbeReading: { utilization: 0.5, resetsAt: RESETS_AT, status: "rejected" }, workerAuth: WORKER_AUTH, workerReading: below, gateReview: () => viaClaude(gate, "ui#9 gate-review")() })
+  keepWrites(gate, gateTickets, gatePulls)
+  gate.mem.stoppedUntil = RESETS_AT * 1000
+  const gateRows = fakeClaude(gate, PASS)
+  await gate.run()
+  same("drive: claude rows: with the row main at its usage limit the gate review runs on the worker row and merges", [gateRows, holds(gate, / gate-review-(error|hold) /).length, only(gate.calls, "merge").length, holds(gate, /ui#9 gate-review claude-row \(worker\)/).length], [["worker"], 0, 1, 1])
+
+  // 2. Judge with the row `main` at its usage limit: the call goes to the worker row, with no judge-hold line.
+  const limitedTickets = [ticket(8, { title: "Keep retry interval steady", body: "Fix the retry helper." })]
+  const limitedJudge = scenario({
+    tickets: limitedTickets,
+    reading: below,
+    probeReading: { utilization: 0.5, resetsAt: RESETS_AT, status: "rejected" }, workerProbeReading: { utilization: 0.5, resetsAt: RESETS_AT, status: "rejected" },
+    workerAuth: WORKER_AUTH,
+    workerReading: below,
+    limit: { exitCode: 0, result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: "Should the retry backoff stay 10 minutes?" } },
+    judgeReport: () => viaClaude(limitedJudge, "ticket#8 judge")(),
+  })
+  keepWrites(limitedJudge, limitedTickets)
+  limitedJudge.mem.stoppedUntil = RESETS_AT * 1000
+  const limitedRows = fakeClaude(limitedJudge, JSON.stringify({ disposition: "answered", answer: "Keep the 10 minute backoff.", source: "tools/README.md:11", nextStep: "Open the pull request." }))
+  await limitedJudge.run()
+  await limitedJudge.run()
+  same("drive: claude rows: a judge call with the row main at its usage limit runs on the worker row only and logs no judge-hold", [[...new Set(limitedRows)], holds(limitedJudge, / judge-(error|hold) /).length, limitedTickets[0].body.includes("Answered by judge: Keep the 10 minute backoff.")], [["worker"], 0, true])
+
+  // 3. Both rows stopped: the driver logs one hold line with the next reset, and no call runs.
+  const bothTickets = [ticket(7)]
+  const bothPulls = { ui: [pull(9, { files: ["tools/drive.mjs", "tools/lib/order.mjs"], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }
+  const both = scenario({ tickets: bothTickets, pulls: bothPulls, reading: below, probeReading: { utilization: 0.5, resetsAt: RESETS_AT, status: "rejected" }, workerProbeReading: { utilization: 0.5, resetsAt: RESETS_AT, status: "rejected" }, workerAuth: WORKER_AUTH, workerReading: below, gateReview: () => viaClaude(both, "ui#9 gate-review")() })
+  keepWrites(both, bothTickets, bothPulls)
+  both.mem.stoppedUntil = RESETS_AT * 1000
+  both.mem.worker.stoppedUntil = RESETS_AT * 1000 + HOUR
+  const bothRows = fakeClaude(both, PASS)
+  await both.run()
+  await both.run()
+  same("drive: claude rows: with every row stopped no call runs and one hold line names the next reset", [bothRows.length, holds(both, / claude hold /).length, holds(both, / claude hold /)[0]?.includes(`the next reset is ${new Date(RESETS_AT * 1000).toISOString()}`) ?? false, only(both.calls, "merge").length], [0, 1, true, 0])
+
+  // 3b. A stop that no read shows yet: the call exits 1 with no token on the row `main`, the row is marked, and the same call runs on the worker row in the same tick.
+  const unknown = scenario({ tickets: [], reading: below, workerAuth: WORKER_AUTH, workerReading: below })
+  const unknownRows = fakeClaude(unknown, PASS)
+  await unknown.run()
+  const retried = await askClaude(unknown.env, { label: "ticket#1 judge", args: ["-p"], input: "x", cwd: "/s", timeoutMs: 1000 })
+  const next = await askClaude(unknown.env, { label: "ticket#1 judge", args: ["-p"], input: "x", cwd: "/s", timeoutMs: 1000 })
+  same("drive: claude rows: a call that exits 1 with no token marks its row for the tick and runs again on the next row", [unknownRows, [retried.status, next.status], holds(unknown, / claude-stop /).length], [["main", "worker", "worker"], [0, 0], 1])
+
+  // 4. The row `worker` at its weekly pace stop with no allowance serves no call, and the hold line names the reset of the row main.
+  const pacedTickets = [ticket(7)]
+  const pacedPulls = { ui: [pull(9, { files: ["tools/drive.mjs", "tools/lib/order.mjs"], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }
+  const paced = scenario({ tickets: pacedTickets, pulls: pacedPulls, reading: below, probeReading: { utilization: 0.5, resetsAt: RESETS_AT, status: "rejected" }, workerProbeReading: { utilization: 0.5, resetsAt: RESETS_AT, status: "rejected" }, workerAuth: WORKER_AUTH, workerReading: { utilization: 0.95, resetsAt: RESETS_AT, at: NOW - MINUTE }, gateReview: () => viaClaude(paced, "ui#9 gate-review")() })
+  keepWrites(paced, pacedTickets, pacedPulls)
+  paced.mem.stoppedUntil = RESETS_AT * 1000
+  const pacedRows = fakeClaude(paced, PASS)
+  await paced.run()
+  same("drive: claude rows: a row past its weekly pace stop with no allowance serves no call", [pacedRows.includes("worker"), holds(paced, / claude hold /).length], [false, 1])
+
+  // 5. An exit 1 on a free row that spent tokens is another failure: the row is not marked, and the next call tries it again.
+  const other = scenario({ tickets: [], reading: below, workerAuth: WORKER_AUTH, workerReading: below })
+  const otherRows = fakeClaude(other, PASS, { mainTokens: 30, mainText: "API Error: 500" })
+  await other.run()
+  const first = await askClaude(other.env, { label: "ticket#1 judge", args: ["-p"], input: "x", cwd: "/s", timeoutMs: 1000 })
+  const second = await askClaude(other.env, { label: "ticket#1 judge", args: ["-p"], input: "x", cwd: "/s", timeoutMs: 1000 })
+  same("drive: claude rows: an exit 1 that spent tokens is no usage stop, so both calls stay on the row main", [otherRows, [first.status, second.status]], [["main", "main"], [1, 1]])
+
+  // 5b. A reap-phase judge reads the rows of its own tick, never the rows that an earlier tick left (or none, after a restart).
+  const ANSWER = JSON.stringify({ disposition: "answered", answer: "Keep the 10 minute backoff.", source: "tools/README.md:11", nextStep: "Open the pull request." })
+  for (const [label, dropRows] of [["the rows of the earlier tick", false], ["no rows after a restart", true]]) {
+    const staleTickets = [ticket(8, { title: "Keep retry interval steady", body: "Fix the retry helper." })]
+    const stale = scenario({
+      tickets: staleTickets,
+      reading: below,
+      workerAuth: WORKER_AUTH,
+      workerReading: below,
+      probeReading: { utilization: 0.5, resetsAt: RESETS_AT, status: "rejected" },
+      workerProbeReading: { utilization: 0.5, resetsAt: RESETS_AT, status: "rejected" },
+      limit: { exitCode: 0, result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: "Should the retry backoff stay 10 minutes?" } },
+      judgeReport: () => viaClaude(stale, "ticket#8 judge")(),
+    })
+    keepWrites(stale, staleTickets)
+    const staleRows = fakeClaude(stale, ANSWER)
+    await stale.run()
+    stale.mem.stoppedUntil = RESETS_AT * 1000
+    if (dropRows) { delete stale.env.claudeRows; delete stale.env.claudeHold }
+    await stale.run()
+    same(`drive: claude rows: a judge in the reap phase with the row main stopped since the last tick runs on the worker row only, with ${label}`, [staleRows, holds(stale, / judge-(error|hold) /).length, staleTickets[0].body.includes("Answered by judge: Keep the 10 minute backoff.")], [["worker"], 0, true])
+  }
+
+  // 5c. The lock judge: the row `main` at its usage limit and the row `worker` free give a verdict on `worker`, with no lock-review line of error or hold.
+  const NAMED_TEST = "apps/mobile/__tests__/components/ui/row-geometry.test.tsx"
+  const SUPPORT = "apps/web/e2e/layout/text-overflow-geometry.ts"
+  const lockBody = `Broken label.\n\nClass: clipped label\n\n## Permanent fix\n\n- \`${NAMED_TEST}\`\n\n## Technical details\n\nThe support file measures the labels.\n`
+  const lockTickets = [ticket(7, { labels: ["repo:ui", "design-system", "Bug"], body: lockBody, createdAt: "2026-11-01T00:00:00.000Z" })]
+  const lockPulls = { ui: [pull(30, { files: [NAMED_TEST, SUPPORT], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }
+  const lock = scenario({
+    tickets: lockTickets,
+    pulls: lockPulls,
+    reading: below,
+    workerAuth: WORKER_AUTH,
+    workerReading: below,
+    probeReading: { utilization: 0.5, resetsAt: RESETS_AT, status: "rejected" },
+    workerProbeReading: { utilization: 0.5, resetsAt: RESETS_AT, status: "rejected" },
+    judgeLock: () => viaClaude(lock, "ui#30 lock-judge")(),
+  })
+  keepWrites(lock, lockTickets, lockPulls)
+  mkdirSync(join(lock.env.stateDir, "red"), { recursive: true })
+  writeFileSync(join(lock.env.stateDir, "red", `${HEAD}.json`), `{"verdict":"red"}`)
+  lock.mem.stoppedUntil = RESETS_AT * 1000
+  const lockRows = fakeClaude(lock, JSON.stringify({ verdict: "name", paths: [SUPPORT], reason: "The support file measures the labels of the named test.", source: "Technical details" }))
+  await lock.run()
+  same("drive: claude rows: a lock judge with the row main at its usage limit runs on the worker row only and names the path", [lockRows, holds(lock, / lock-review-(error|hold) /).length, lockTickets[0].body.includes(`- \`${SUPPORT}\` (named by the lock judge`)], [["worker"], 0, true])
+
+  // 6. Every call logs its row.
+  same("drive: claude rows: each call logs the row that it ran on", holds(other, / claude-row /).map((line) => line.split(" ").slice(1).join(" ")), ["ticket#1 judge claude-row (main)", "ticket#1 judge claude-row (main)"])
 }
