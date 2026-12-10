@@ -82,6 +82,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
     log: (line) => messages.push(line), slugOf: (key) => (key === "tickets" ? ticketRepository : `thomasluizon/${key}`),
     github: {
       readTickets: async () => { if (elapsed === 0) elapsed = 12300; return structuredClone(tickets) },
+      readTicket: async (number) => structuredClone(tickets.find((entry) => entry.number === number)),
       readRepositoryState: async (key) => structuredClone(states[key]),
       readFailedSteps: async (key, runId, jobId) => (typeof failedSteps === "function" ? failedSteps(jobId) : failedSteps),
       pullfrogRuns: async (key) => { calls.push(["pullfrogRuns", key]); return runs },
@@ -179,6 +180,20 @@ const clean = { exitCode: 0, killed: null, sessionId: "s1", utilization: null, r
 const heads = (before, after) => { const queue = [before, after]; return ["rev-parse", () => `${queue.length > 1 ? queue.shift() : queue[0]}\n`] }
 
 /** Makes the fake GitHub keep the driver's writes to the tickets and pull requests, so the next tick reads them the way GitHub returns them. */
+/** Moves the clock a minute on during each ticket read, as a slow tick does. The tick then starts at `iso(0)` and writes at `iso(MINUTE)`. */
+const slowReads = (scene) => {
+  const read = scene.env.github.readTickets
+  let clock = NOW
+  scene.env.now = () => clock
+  scene.env.github.readTickets = async () => {
+    const tickets = await read()
+    clock += MINUTE
+    return tickets
+  }
+}
+/** The `read` field of each launch record that the scene wrote on the ticket: the time up to which the order holds the ticket. */
+const launchReads = (scene, number) => commentsOf(scene.calls, number).filter((text) => text.startsWith(marked("launch", ""))).map((text) => JSON.parse(text.split("\n")[1]).read ?? null)
+
 const keepWrites = (scene, tickets, pulls = null) => {
   const { comment: write, editLabels: relabel, createTicket: create, updateBody } = scene.env.github
   const find = (key, number) => (key === "tickets" ? tickets.find((entry) => entry.number === number) : (pulls?.[key] ?? []).find((entry) => entry.number === number))
@@ -1850,6 +1865,111 @@ const mergeCases = async () => {
   }
 }
 
+const changeCases = async () => {
+  const BRANCH = "chore/ticket-7-30"
+  const built = launchComment("build", BRANCH, -90 * MINUTE)
+  const note = (offset = -30 * MINUTE, extra = {}) => comment(null, "<!-- orbit-decision -->\nUse CSV.", offset, extra)
+  const applied = (branch, through, offset = -10 * MINUTE) => comment("applied", JSON.stringify({ branch, through: iso(through) }), offset)
+  const kindOf = (scene) => /## This order \((\S+?)(?:, resumed)?\)/.exec(orderText(scene))?.[1] ?? null
+  const merges = (scene) => only(scene.calls, "merge").length
+  const run = async (comments, extra = {}, options = {}) => {
+    const scene = scenario({ tickets: [ticket(7, { comments, ...extra })], pulls: { ui: [pull(30)] }, ...options })
+    await scene.run()
+    return scene
+  }
+  const held = await run([built, note()])
+  same("drive: an open pull request with a decision note newer than its launch gets one apply-comment order and no merge", [merges(held), held.launched.length, kindOf(held), orderText(held).includes("Use CSV.")], [0, 1, "apply-comment", true])
+  for (const [label, comments, extra] of [
+    ["a body edit", [built], { bodyEditedAt: iso(-30 * MINUTE) }],
+    ["a note that was edited after the launch", [built, note(-120 * MINUTE, { editedAt: iso(-30 * MINUTE) })], {}],
+    ["an applied record of another branch", [built, note(), applied("chore/ticket-7-29", -30 * MINUTE)], {}],
+    ["a later launch of another branch", [built, note(), launchComment("build part", "chore/ticket-7-29", -5 * MINUTE)], {}],
+    ["an apply-comment launch with no applied record", [built, note(), launchComment("apply-comment", BRANCH, -5 * MINUTE)], {}],
+  ]) {
+    const scene = await run(comments, extra)
+    same(`drive: ${label} leaves the change open`, [merges(scene), kindOf(scene)], [0, "apply-comment"])
+  }
+  for (const [label, comments, extra] of [
+    ["an applied record of the branch", [built, note(), applied(BRANCH, -30 * MINUTE)], {}],
+    ["a note older than the launch", [built, note(-120 * MINUTE)], {}],
+    ["a plain comment", [built, comment(null, "Looks good.", -30 * MINUTE)], {}],
+    ["a body edit of the class step that the launch ran", [launchComment("build", BRANCH, -90 * MINUTE, null, { classStep: true }), comment("launch-session", JSON.stringify({ branch: BRANCH }), -60 * MINUTE)], { bodyEditedAt: iso(-70 * MINUTE) }],
+  ]) {
+    const scene = await run(comments, extra)
+    same(`drive: ${label} is no open change`, [merges(scene), scene.launched.length], [1, 0])
+  }
+  const spent = await run([built, note(), launchComment("apply-comment", BRANCH, -20 * MINUTE), launchComment("apply-comment", BRANCH, -10 * MINUTE)])
+  same("drive: a change that 2 apply-comment rounds did not apply goes to the re-plan", [merges(spent), kindOf(spent)], [0, "replan"])
+
+  const stale = scenario({ tickets: [ticket(7, { comments: [built] })], pulls: { ui: [pull(30)] } })
+  stale.env.github.readTicket = async () => ticket(7, { comments: [built, note()] })
+  await stale.run()
+  same("drive: a change that only the read before the merge shows stops the merge", [merges(stale), kindOf(stale)], [0, "apply-comment"])
+
+  const records = (scene) => commentsOf(scene.calls, 7).filter((text) => text.startsWith(marked("applied", ""))).map((text) => JSON.parse(text.split("\n")[1]))
+  const wanted = [{ branch: BRANCH, pr: 30, through: iso(-30 * MINUTE) }]
+  const unchanged = await run([built, note()])
+  await unchanged.run()
+  same("drive: an apply-comment run that ends clean with no commit records the change as applied", records(unchanged), wanted)
+  const failed = await run([built, note()], {}, { limit: { exitCode: 1 } })
+  await failed.run()
+  same("drive: a failed apply-comment run records nothing", records(failed), [])
+  for (const [label, pushed, expected] of [["a failed push records nothing", { status: 1, stderr: "rejected", stdout: "" }, []], ["a push records the change as applied", null, wanted]]) {
+    const scene = scenario({ tickets: [ticket(7, { comments: [built, note()] })], pulls: { ui: [pull(30)] }, gitRoutes: [["rev-parse HEAD", () => `${scene.launched.length > 0 ? NEXT_HEAD : HEAD}\n`], ["log --format=%H", `${NEXT_HEAD}\n`], ["ls-remote", ""]], workerRuns: (file) => (file === "git" ? pushed : null) })
+    await scene.run()
+    const early = records(scene)
+    await scene.run()
+    same(`drive: after an apply-comment run with a commit, ${label}, and nothing before the push`, [early, only(scene.calls, "workerRun").some((entry) => entry[2] === "push"), records(scene).slice(0, 1)], [[], true, expected])
+  }
+
+  const twoPulls = async (ends) => {
+    const tickets = [ticket(7, { comments: [built, launchComment("build", "chore/ticket-7-31", -90 * MINUTE), note()] })]
+    const scene = scenario({ tickets, pulls: { ui: [pull(30), pull(31)] } })
+    keepWrites(scene, tickets)
+    if (!ends) scene.env.worker.launch = (options) => { scene.launched.push(options); return new Promise(() => {}) }
+    await tick(scene.env, scene.mem)
+    const first = scene.launched.length
+    await Promise.all(ends ? [...scene.mem.running.values()] : [])
+    await tick(scene.env, scene.mem)
+    return [first, scene.launched.length, only(scene.calls, "merge").map((entry) => entry[2])]
+  }
+  same("drive: two open pull requests with one change get their apply-comment orders one at a time", [await twoPulls(false), await twoPulls(true)], [[1, 1, []], [1, 2, [30]]])
+
+  const parts = [partComment(1, 2, "Paths: apps/web"), partComment(2, 2, "Paths: apps/mobile")]
+  const running = async (extra) => {
+    const tickets = [ticket(7, { comments: parts })]
+    const scene = scenario({ tickets })
+    keepWrites(scene, tickets)
+    scene.env.worker.launch = (options) => { scene.launched.push(options); return new Promise(() => {}) }
+    await tick(scene.env, scene.mem)
+    tickets[0].comments.push(...extra)
+    await tick(scene.env, scene.mem)
+    return scene.launched.length
+  }
+  same("drive: a running part 1 takes part 2 beside it, but not after a newer decision note", [await running([]), await running([note(5 * MINUTE)])], [2, 1])
+
+  const session = comment("launch-session", JSON.stringify({ branch: BRANCH, session: "s0", account: ACCOUNT.key, tokens: 1000 }), -60 * MINUTE)
+  const plain = (offset) => comment(null, "Keep the left side.", offset)
+  for (const [label, comments, resumed, extra = {}] of [
+    ["with no newer comment resumes", [built, session], true],
+    ["with a plain comment after the session starts cold", [built, session, plain(-30 * MINUTE)], false],
+    ["with a plain comment written while the session ran starts cold", [built, session, plain(-75 * MINUTE)], false],
+    ["with a plain comment written after the read of the launch starts cold", [launchComment("build", BRANCH, -90 * MINUTE, null, { read: iso(-92 * MINUTE) }), session, plain(-91 * MINUTE)], false],
+    ["after a class step that edited the body resumes", [launchComment("build", BRANCH, -90 * MINUTE, null, { classStep: true }), session], true, { bodyEditedAt: iso(-70 * MINUTE) }],
+  ]) {
+    const scene = scenario({ tickets: [ticket(7, { comments, ...extra })], pulls: { ui: [pull(30, { reviews: [blockingChanges()] })] } })
+    await scene.run()
+    same(`drive: a fix launch ${label}`, [scene.launched.length, orderText(scene).includes("(fix, resumed)")], [1, resumed])
+  }
+
+  const slow = scenario({ tickets: [ticket(7, { comments: [built] })], pulls: { ui: [pull(30, { reviews: [blockingChanges()] })] } })
+  slowReads(slow)
+  await slow.run()
+  const launched = commentsOf(slow.calls, 7).find((text) => text.startsWith(marked("launch", "")))
+  const raced = await run([built, comment("launch", launched.split("\n")[1], MINUTE), note(3000)])
+  same("drive: a decision note written while the tick read GitHub is still a change after the launch of that tick", [slow.launched.length, merges(raced), kindOf(raced)], [1, 0, "apply-comment"])
+}
+
 const updateCases = async () => {
   // A pull request that main passed has no conflict, so no push from the driver reruns its checks.
   const passed = (number, extra = {}) => pull(number, { mergeState: "CLEAN", behindBy: 2, ...extra })
@@ -1888,7 +2008,8 @@ const updateCases = async () => {
   const rounds = forwardScene(forwardMark("1".repeat(40), -80 * MINUTE), forwardMark("0".repeat(40), -70 * MINUTE))
   await rounds.run()
   same("drive: 2 merge-forward rounds on 2 heads count on the branch and go to the re-plan run at a third head", [rounds.launched.length, kindOf(rounds)], [1, "replan"])
-  const answered = forwardScene(forwardMark(HEAD, -80 * MINUTE), forwardMark(HEAD, -70 * MINUTE), comment(null, "<!-- orbit-owner -->\nKeep the left side.", -30 * MINUTE))
+  const appliedNote = comment("applied", JSON.stringify({ branch: "chore/ticket-7-30", through: iso(-30 * MINUTE) }), -20 * MINUTE)
+  const answered = forwardScene(forwardMark(HEAD, -80 * MINUTE), forwardMark(HEAD, -70 * MINUTE), comment(null, "<!-- orbit-owner -->\nKeep the left side.", -30 * MINUTE), appliedNote)
   await answered.run()
   same("drive: the merge-forward rounds before an orbit-owner note do not count, so the conflict gets its first round again", [answered.launched.length, kindOf(answered)], [1, "merge-forward"])
   for (const [label, note, kind] of [
@@ -1896,7 +2017,7 @@ const updateCases = async () => {
     ["a plain comment grants no launch: the conflict goes to the re-plan run", "Keep the left side.", "replan"],
     ["an unmarked tool note grants no launch: the conflict goes to the re-plan run", "<!-- orbit-run-note: kind=report -->\nKeep the left side.", "replan"],
   ]) {
-    const scene = forwardScene(forwardMark(HEAD, -80 * MINUTE), forwardMark(HEAD, -70 * MINUTE), comment(null, note, -30 * MINUTE))
+    const scene = forwardScene(forwardMark(HEAD, -80 * MINUTE), forwardMark(HEAD, -70 * MINUTE), comment(null, note, -30 * MINUTE), appliedNote)
     await scene.run()
     same(`drive: after 2 merge-forward rounds, ${label}`, [scene.launched.length, kindOf(scene)], [1, kind])
   }
@@ -5814,6 +5935,12 @@ const noticeCases = async () => {
 
   const settledTickets = [ticket(7)]
   const settled = scenario({ tickets: settledTickets, routes: stepRoute })
+  const slowAnswer = await asked({ tickets: [ticket(8, { title: "Show the streak on the widget", body: "Do the work." })] })
+  slowAnswer.scene.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id: lines(slowAnswer.scene, "request")[0].id, via: "ecliptic", decision: "yes", note: null })
+  slowReads(slowAnswer.scene)
+  slowAnswer.scene.calls.length = 0
+  await slowAnswer.scene.run()
+  same("drive: the launch after the body write of an Ecliptic answer records the read at the tick start", [only(slowAnswer.scene.calls, "updateBody").length, launchReads(slowAnswer.scene, 8)], [1, [iso(0)]])
   keepWrites(settled, settledTickets)
   await settled.run()
   const stepId = lines(settled, "request")[0].id
@@ -6719,9 +6846,9 @@ const lockCases = async () => {
   const NAMED_TEST = "apps/mobile/__tests__/components/ui/row-geometry.test.tsx"
   const SUPPORT = "apps/web/e2e/layout/text-overflow-geometry.ts"
   const fixBody = `Broken label.\n\nClass: clipped label\n\n## Permanent fix\n\n- \`${NAMED_TEST}\`\n\n## Technical details\n\nThe support file measures the labels.\n`
-  const judged = async (judgeLock, files, { labels = ["design-system", "Bug"], body = fixBody, runs = 1 } = {}) => {
+  const judged = async (judgeLock, files, { labels = ["design-system", "Bug"], body = fixBody, runs = 1, more = [] } = {}) => {
     const tickets = [ticket(7, { labels: ["repo:ui", ...labels], body, createdAt: "2026-11-01T00:00:00.000Z" })]
-    const pulls = { ui: [pull(30, { files, checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }
+    const pulls = { ui: [pull(30, { files, checks: [check("Unit Tests"), ...lint] }), ...more], api: [], landing: [] }
     const entry = scenario({ tickets, pulls, judgeLock })
     keepWrites(entry, tickets, pulls)
     mkdirSync(join(entry.env.stateDir, "red"), { recursive: true })
@@ -6742,6 +6869,11 @@ const lockCases = async () => {
     only(given.entry.calls, "merge").map((call) => [call[1], call[2]]),
     given.entry.launched.length,
   ], [1, true, true, true, true, false, 0, [["ui", 30]], 0])
+  // A second pull request of ticket 7 has a conflict, so a merge-forward launches on the ticket after the decision write.
+  const slowLock = await judged({ verdict: "name", paths: [SUPPORT], reason: "It serves the named test.", source: "Technical details" }, [NAMED_TEST, SUPPORT], { runs: 0, more: [pull(31, { headSha: NEXT_HEAD, mergeState: "DIRTY", files: [NAMED_TEST] })] })
+  slowReads(slowLock.entry)
+  await slowLock.entry.run()
+  same("drive: lock judge: the launch after the body write of its decision records the read at the tick start", [only(slowLock.entry.calls, "updateBody").length, launchReads(slowLock.entry, 7)], [1, [iso(0)]])
   const dropped = await judged({ verdict: "drop", paths: [SUPPORT], instruction: "Restore the support file from origin/main.", reason: "No part of the ticket asks for it." }, [NAMED_TEST, SUPPORT])
   same("drive: lock judge: a change that the ticket does not ask for is dropped by a fix order, with no owner and no merge", [
     only(dropped.entry.calls, "judgeLock").length,
@@ -7141,6 +7273,7 @@ export const driverUnit = async () => {
   await mergeLineCases()
   await trainMergeCases()
   await updateCases()
+  await changeCases()
   await ciCases()
   await gateCheckCases()
   await noTestFailedCases()
@@ -7260,7 +7393,9 @@ const judgeAndGateReviewCases = async () => {
     },
   })
   keepWrites(settledByJudge, heldTickets)
+  slowReads(settledByJudge)
   await settledByJudge.run()
+  same("drive: judge: the launch after the body write of its answer records the read at the tick start", [only(settledByJudge.calls, "updateBody").length, launchReads(settledByJudge, 8)], [1, [iso(0)]])
   same("drive: judge: settleQuestions answers an engineering report without creating an Ecliptic decision and resumes", [
     requests(settledByJudge).length,
     heldTickets[0].labels.includes("needs:owner"),
