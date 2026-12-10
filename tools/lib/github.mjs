@@ -12,7 +12,7 @@ import { readRequiredChecksAt } from "./github-read.mjs"
 import { DESIGN_LABEL, FLAG_LABEL, GATE_LABEL, lockKindOf, lockedPathsOf } from "./locks.mjs"
 import { ownerParts, partOf, partProblem } from "./order.mjs"
 import { RED_BAR_FAILURE, redApplies } from "./red-check.mjs"
-import { sentryEventSection } from "./sentry-event.mjs"
+import { maskPrivate, sentryEventSection } from "./sentry-event.mjs"
 
 const COMMAND_TIMEOUT_MS = 30000
 const PULLFROG_WEEK_TIMEOUT_MS = 120000
@@ -1477,10 +1477,11 @@ export const sentryCandidate = (issue, event = null) => {
   const repoKey = SENTRY_REPO[issue.project?.slug]
   if (!repoKey) return null
   const suffix = ` (Sentry ${issue.shortId})`
+  const title = maskPrivate(issue.title)
   return {
     repoKey,
-    title: `${issue.title.slice(0, SENTRY_TITLE_LIMIT - suffix.length)}${suffix}`,
-    body: `${issue.title}\n\n${issue.permalink}\n\nProject: ${issue.project.slug}${event === null ? "" : `\n\n${sentryEventSection(issue, event)}`}`,
+    title: `${title.slice(0, SENTRY_TITLE_LIMIT - suffix.length)}${suffix}`,
+    body: `${title}\n\n${issue.permalink}\n\nProject: ${issue.project.slug}${event === null ? "" : `\n\n${sentryEventSection(issue, event)}`}`,
     issue,
     held: (text) => namesShortId(text, issue.shortId) || holds(text, issue.permalink) || holds(text, `/issues/${issue.id}/`),
     label: issue.permalink,

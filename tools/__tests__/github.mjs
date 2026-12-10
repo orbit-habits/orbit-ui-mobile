@@ -602,6 +602,8 @@ const sentryEventCases = async () => {
   }
   const clean = sentryCandidate(issue, dirty).body
   same(`${N} leaves no email, user id, IP address or token of the event in the body`, ["person@example.com", "u-1234", "203.0.113.9", "198.51.100.7", "2001:db8", "abcdef0123456789abcdef", "ghp_abcdef", "sntrys_", "0cf46d3819484981a78d4cdebb400f2d"].filter((value) => clean.includes(value)), [])
+  const named = sentryCandidate({ ...issue, title: "Error: no plan for person@example.com (3f2504e0-4f89-11d3-9a0c-0305e82c3301)" })
+  same(`${N} masks a personal value of the issue title in the ticket title and in the body`, [named.title, named.body.split("\n")[0]], ["Error: no plan for <email> (<id>) (Sentry ORBIT-MOBILE-18)", "Error: no plan for <email> (<id>)"])
   const huge = sentryCandidate(issue, { ...event, context: Object.fromEntries(Array.from({ length: 400 }, (_, index) => [`key${index}`, "x".repeat(150)])) }).body
   same(`${N} cuts a very large event far under the GitHub body limit`, [huge.length < 8000, huge.endsWith("(The rest of the event is cut.)")], [true, true])
   const read = async (answer) => {

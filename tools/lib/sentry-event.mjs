@@ -1,34 +1,44 @@
 /** The `## Event` section of a Sentry ticket: the tags, the extra, the contexts, the release and the device of the latest event, with no secret and no personal value. */
 
+import { isIPv6 } from "node:net"
+
 import { redactSecrets } from "./github-auth.mjs"
 
 const SECTION_LIMIT = 6000
 const VALUE_LIMIT = 200
-/** A key that names an identifier, a person or a secret, in a tag, in the extra or in a context. Its value never enters the section. The test runs on the key with its camelCase and PascalCase words split by an underscore (`UserId` is `User_Id`). */
-const PRIVATE_KEY = /(^|[._-])(id|uid|user|email|username|ip|address|token|secret|password|authorization|cookie|session|geo)([._-]|$)/i
+/** A key or a context name that names an identifier, a person or a secret, at any depth. Its value never enters the section. The test runs on the key with its camelCase and PascalCase words split by an underscore (`UserId` is `User_Id`). */
+const PRIVATE_KEY = /(^|[._-])(id|ids|uid|user|email|username|ip|address|token|secret|password|authorization|cookie|session|geo)([._-]|$)|^app\.device$|device_app_hash/i
 /** A value that looks like personal data or a secret, wherever its key stands. */
 const PRIVATE_VALUE = [
-  [/[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}\b/g, "<email>"],
+  [/[\w.+-]+(?:@|%40)[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}\b/g, "<email>"],
   [/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, "<ip>"],
   [/\b(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}\b/gi, "<ip>"],
+  // A compressed IPv6 address. Node decides, so a scope operator (`std::vector`) and a clock time stay.
+  [/(?<!\w)[0-9a-f]*(?::[0-9a-f]*){2,}(?!\w)/gi, (text) => {
+    const address = text.replace(/(?<!:):$/, "")
+    return isIPv6(address) ? `<ip>${text.slice(address.length)}` : text
+  }],
   [/\b[0-9a-f]{32}\b/gi, "<id>"],
   [/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, "<id>"],
   [/\bsntry[a-z]_[A-Za-z0-9+/=_-]{16,}/g, "<redacted>"],
   [/\bBearer\s+\S+/gi, "Bearer <redacted>"],
 ]
 
-const mask = (text) => PRIVATE_VALUE.reduce((masked, [pattern, replacement]) => masked.replace(pattern, replacement), redactSecrets(text))
-
-const valueOf = (value) => {
-  const text = mask(typeof value === "string" ? value : JSON.stringify(value)).replace(/\s+/g, " ").trim()
-  return text.length > VALUE_LIMIT ? `${text.slice(0, VALUE_LIMIT)}...` : text
-}
+/** `text` with each secret and each value that looks like personal data replaced. */
+export const maskPrivate = (text) => PRIVATE_VALUE.reduce((masked, [pattern, replacement]) => masked.replace(pattern, replacement), redactSecrets(text))
 
 const words = (key) => key.replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
 
+const isPrivateKey = (key) => PRIVATE_KEY.test(words(key))
+
+const valueOf = (value) => {
+  const text = maskPrivate(typeof value === "string" ? value : JSON.stringify(value, (key, nested) => (isPrivateKey(key) ? undefined : nested))).replace(/\s+/g, " ").trim()
+  return text.length > VALUE_LIMIT ? `${text.slice(0, VALUE_LIMIT)}...` : text
+}
+
 /** The `[key, text]` pairs of an object whose key is not private and whose value is not empty. */
 const pairsOf = (object) => Object.entries(object ?? {})
-  .filter(([key, value]) => key !== "type" && !PRIVATE_KEY.test(words(key)) && value !== null && value !== undefined && value !== "")
+  .filter(([key, value]) => key !== "type" && !isPrivateKey(key) && value !== null && value !== undefined && value !== "")
   .map(([key, value]) => [key, valueOf(value)])
 
 const objectOf = (value) => (value !== null && typeof value === "object" && !Array.isArray(value) ? value : {})
@@ -46,7 +56,7 @@ export const sentryEventSection = (issue, event) => {
   const lists = [
     ["Tags", pairsOf(Object.fromEntries(tags)).map(([key, value]) => `- ${key}: ${value}`)],
     ["Extra", pairsOf(event.context).map(([key, value]) => `- ${key}: ${value}`)],
-    ["Contexts", Object.entries(objectOf(event.contexts)).map(([name, context]) => `- ${name}: ${pairsOf(context).map(([key, value]) => `${key}=${value}`).join(", ")}`)],
+    ["Contexts", Object.entries(objectOf(event.contexts)).filter(([name]) => !isPrivateKey(name)).map(([name, context]) => `- ${name}: ${pairsOf(context).map(([key, value]) => `${key}=${value}`).join(", ")}`)],
   ].filter(([, lines]) => lines.length > 0)
   const lines = ["## Event", "", ...facts]
   for (const [heading, list] of lists) lines.push("", `### ${heading}`, "", ...list)
