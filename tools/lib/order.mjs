@@ -232,6 +232,7 @@ const kindSection = ({ kind, pull, review, failure, partNumber, partTotal, repla
     case "merge-forward":
       return `The pull request ${pull.number} has the head \`${pull.headSha}\`. It conflicts with \`origin/main\`${failure?.conflicts?.length > 0 ? ` in: ${failure.conflicts.join(", ")}` : ""}. Merge \`origin/main\` into the branch and resolve the conflicts. Run the focused checks. Commit the merge and push nothing: the driver pushes it.`
     case "apply-comment":
+      if (pull === null) return `Every pull request of this ticket merged, and the ticket changed after the last launch: ${failure.changes.join(", ")}. The ticket above is current. Compare it with the code on \`origin/main\`, which is checked out. Add what the change asks for and remove what it withdraws. Never build the ticket again: change no line that the change does not need. When the code already meets the ticket, commit nothing and say so. Run the focused tests, the type check and the lint. End the pull request text with the line \`Remaining: none\`.`
       return `The pull request ${pull.number} has the head \`${pull.headSha}\`. The ticket changed after the last launch on this branch: ${failure.changes.join(", ")}. The ticket above is current. Compare it with the diff of the pull request. Add what the change asks for and remove what it withdraws. Change no line that the change does not need. When the pull request already meets the ticket, commit nothing and say so. Run the focused tests, the type check and the lint. Do not merge \`origin/main\`. Commit the change and push nothing: the driver pushes it.`
     case "find":
       if (wait) {
@@ -295,8 +296,8 @@ const earlierLaunchesSection = (history) => {
   return `\n\n## Earlier launches\n\n${sections.join("\n\n")}\n\nThe launches above failed. Find why before you change code.`
 }
 
-/** A fix, ci-fix, body-fix, merge-forward or apply-comment order works on the open pull request and opens none. */
-const pushesToOpenPull = (kind) => ["fix", "ci-fix", "body-fix", "merge-forward", "apply-comment"].includes(kind)
+/** A fix, ci-fix, body-fix, merge-forward or apply-comment order works on the open pull request and opens none. An apply-comment order with no pull request runs after the last merge: it builds on `origin/main` and opens its own. */
+const pushesToOpenPull = (kind, pull = null) => (kind === "apply-comment" ? pull !== null : ["fix", "ci-fix", "body-fix", "merge-forward"].includes(kind))
 
 /** The one GitHub write that a class step adds to the writes of the brief. */
 const CLASS_STEP_WRITE = " The `update-ticket.mjs body` write of the first step is also allowed."
@@ -305,14 +306,14 @@ const CLASS_STEP_WRITE = " The `update-ticket.mjs body` write of the first step 
 const TICKET_TOOL = fileURLToPath(new URL("../update-ticket.mjs", import.meta.url))
 
 const BUG_STEP_HINT = "Name the code that holds the class, or write `none: <reason>`."
-const BEST_STEP_HINT = "Write `## Best approach` with one or more `Precedent:` lines (a real product, what it uses for this exact problem, an `https://` link to a primary source, or `Precedent: none: <the searches>`), one `Measure:` line (what, the target value, where on the real target, or `Measure: none: <reason>`) and one `Rejected:` line for each losing candidate. Write `## Every place` with a `Search:` line and each hit with its path, in scope or with a reason."
+const BEST_STEP_HINT = "Write `## Best approach` with one or more `Precedent:` lines (a real product, what it uses for this exact problem, an `https://` link to a primary source, or `Precedent: none: <the searches>`), one `Measure:` line (what, the target value, where on the real target, or `Measure: none: <reason>`) and one `Rejected:` line for each losing candidate. Write `## Every place` with a `Search:` line and each hit with its path, in scope or with a reason. For repeated or high-volume work, write `Cost: <unit of work>: <calls or renders per hour at today's size> and <at ten times that size>: <the limit it must stay under>`, and a `Measure:` line with the measured number, never `none`."
 
 const OTHER_STEP_HINT = "Change only the body lines that each refusal names, so that the check accepts the ticket. Read the code for each real path and invent none."
 
 /** The first step of an order for a ticket that the check refuses for a missing line. `problems` are the refusals that the driver read. */
 const classStepSection = (number, repoKey, problems) => {
   const bug = problems.some((problem) => problem.includes("`Class:") || problem.includes("`## Permanent fix`"))
-  const best = problems.some((problem) => /`## (?:Best approach|Every place)`|`Precedent:`/.test(problem))
+  const best = problems.some((problem) => /`## (?:Best approach|Every place)`|`Precedent:`|`Cost:`|`Measure: none`/.test(problem))
   const other = problems.some((problem) => /^(?:The `## Permanent fix` section names no path|The class ".*" repeats|The acceptance criterion )/.test(problem))
   const hints = [bug ? BUG_STEP_HINT : null, best ? BEST_STEP_HINT : null, other ? OTHER_STEP_HINT : null].filter((hint) => hint !== null).join(" ")
   const missing = problems.map((problem) => `- ${problem}`).join("\n")
@@ -332,9 +333,9 @@ export const OPEN_BODY_RULE = "When a commit changes what the body of the pull r
 const PART_REST_RULE = 'If you stop at the size cap, end the pull request text with the line "Part remaining: <what is left of this part>". Write that line only when work of this part is left.'
 
 /** The delivery rules. A find order has no delivery, so it does not get them. */
-const deliverySection = ({ ticket, kind, classStep }) => {
+const deliverySection = ({ ticket, kind, classStep, pull }) => {
   const repository = ticket.repository
-  const pushes = pushesToOpenPull(kind)
+  const pushes = pushesToOpenPull(kind, pull)
   const pullRequest = kind === "body-fix"
     ? "Change only the body of the open pull request. Push no commit and open no other pull request."
     : pushes
@@ -360,12 +361,12 @@ const RUNNER_WORDS = Object.freeze({
 })
 
 /** The generic brief. It names no ticket, feature or screen: the ticket is the order, in the owner's words. */
-export const renderBrief = ({ kind, place, ticket, runner = "claude", classStep = false, wait = false }) => {
+export const renderBrief = ({ kind, place, ticket, runner = "claude", classStep = false, wait = false, pull = null }) => {
   if (!ORDER_KINDS.includes(kind)) throw new Error(`unknown order kind: ${kind}`)
   if (!Object.hasOwn(RUNNER_WORDS, runner)) throw new Error(`unknown runner: ${runner}`)
   const words = RUNNER_WORDS[runner]
   const reads = kind === "find" || kind === "replan"
-  const pushes = pushesToOpenPull(kind)
+  const pushes = pushesToOpenPull(kind, pull)
   const brief = `## Brief
 
 **Place.** Repository \`${place.repoKey}\` at \`${place.repoPath}\`. Working tree \`${place.worktree}\`. Branch \`${place.branch}\` is checked out. Base branch \`${place.base}\`. Work in this repository only, and create no other branch.
@@ -382,7 +383,7 @@ ${reads ? "" : "- Spend at most 25 minutes on verification. Report each command 
 
 **Copy.** ${words.copy}
 
-${reads ? `**Delivery.** This is a read-only order. Change no file, make no commit and write nothing to GitHub.${classStep ? CLASS_STEP_WRITE : ""}` : deliverySection({ ticket, kind, classStep })}
+${reads ? `**Delivery.** This is a read-only order. Change no file, make no commit and write nothing to GitHub.${classStep ? CLASS_STEP_WRITE : ""}` : deliverySection({ ticket, kind, classStep, pull })}
 
 **Commands.** Keep each shell command plain. Never put \`$(\`, a backtick, \`eval\` or a variable in a path or a redirect. ${words.search} Write a longer check as a \`.mjs\` file in the system temporary directory and run it with \`node\`.${words.approval}
 
@@ -393,7 +394,7 @@ ${reads ? `**Delivery.** This is a read-only order. Change no file, make no comm
 }
 
 const assertFixInputs = ({ kind, pull, review, failure }) => {
-  if ((kind === "fix" && (pull === null || !(review?.blocking?.length > 0))) || (kind === "ci-fix" && (pull === null || !(failure?.checks?.length > 0))) || (kind === "body-fix" && (pull === null || !(failure?.lines?.length > 0 || failure?.request))) || (kind === "merge-forward" && pull === null) || (kind === "apply-comment" && (pull === null || !(failure?.changes?.length > 0)))) {
+  if ((kind === "fix" && (pull === null || !(review?.blocking?.length > 0))) || (kind === "ci-fix" && (pull === null || !(failure?.checks?.length > 0))) || (kind === "body-fix" && (pull === null || !(failure?.lines?.length > 0 || failure?.request))) || (kind === "merge-forward" && pull === null) || (kind === "apply-comment" && !(failure?.changes?.length > 0))) {
     throw new Error(`a ${kind} order needs its pull request and what it fixes`)
   }
 }
@@ -428,5 +429,5 @@ export const renderOrder = ({ kind, ticket, comments = [], findings = [], pull =
   const parts = kind === "build" || (kind === "find" && wait !== null) ? "" : kind === "replan" ? wholePartSection(comments) : partSection(comments, partNumber)
   const steps = Array.isArray(classStep) ? classStep : []
   const partTotal = kind === "build part" ? partOf(ownerParts(comments).findLast((comment) => partOf(comment).number === partNumber)).total : null
-  return `# ${ticket.title}\n\n${trimmed(ticket.body)}${parts}${noteSections(comments)}${findingsSection(findings)}\n\n---\n\n## This order (${kind})\n\n${steps.length > 0 ? classStepSection(ticket.number, place.repoKey, steps) : ""}${kindSection({ kind, pull, review, failure, partNumber, partTotal, replan, wait })}${earlierLaunchesSection(history)}\n\n${renderBrief({ kind, place, ticket, runner, classStep: steps.length > 0, wait: wait !== null })}`
+  return `# ${ticket.title}\n\n${trimmed(ticket.body)}${parts}${noteSections(comments)}${findingsSection(findings)}\n\n---\n\n## This order (${kind})\n\n${steps.length > 0 ? classStepSection(ticket.number, place.repoKey, steps) : ""}${kindSection({ kind, pull, review, failure, partNumber, partTotal, replan, wait })}${earlierLaunchesSection(history)}\n\n${renderBrief({ kind, place, ticket, runner, classStep: steps.length > 0, wait: wait !== null, pull })}`
 }

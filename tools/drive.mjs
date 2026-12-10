@@ -11,7 +11,7 @@ import { spawn, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
-import { basename, delimiter, dirname, join, resolve } from "node:path"
+import { basename, delimiter, dirname, join, resolve, sep } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { readAccountTable } from "./lib/accounts.mjs"
@@ -81,6 +81,8 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   history of every earlier launch, from the driver's own records. No label and no notice follows a launch cap.
   A ticket body edit, an edit of its part, or an orbit-owner or orbit-decision note after the newest launch on a branch is a
   change. Its open pull request gets an apply-comment order and does not merge until the commits of that run reach it.
+  A change that no merged pull request holds, after the last merge, gets one apply-comment order on main and never a build. The
+  ticket closes only after that run. A re-plan hides no edit of a part, and the parts that a split posts are no change.
   A pull request that conflicts with main gets 2 merge-forward rounds, which the launch cap does not count. At the third
   conflict it goes to the re-plan run.
   While an open ticket or pull request carries parked, the driver starts one headless harness review by itself, 24 hours after
@@ -746,24 +748,68 @@ const grantAt = (env, ticket) => {
 /** The time of the last write of a ticket comment in epoch milliseconds: its newest edit, or its creation. */
 const writtenAt = (entry) => Date.parse(entry.editedAt ?? entry.createdAt) || 0
 
+/** The branch of an `apply-comment` run after the last merge of a ticket, with or without a rotation suffix. */
+const applyBranchOf = (ticketNumber) => new RegExp(`ticket-${ticketNumber}-apply(-r\\d+)?$`)
+
+/**
+ * The edits of the comments of a part number, as `{ at, body }` with `at` in epoch milliseconds. Every comment of the part number counts,
+ * also one that a re-plan left behind with its new part set, so a re-plan hides no edit of a part that merged before it. A comment with
+ * the exact text of a part that a `replan` record posted is no edit: a split posts its parts, and it changes none.
+ */
+const partEditsOf = (ticket, number) => {
+  const posted = new Set(recordsOf(ticket, "replan").flatMap((record) => (Array.isArray(record.parts) ? record.parts : []).map((body) => String(body).trim())))
+  return ticket.comments.filter((entry) => entry.kind === null && partOf(entry)?.number === number && !posted.has(entry.body.trim()) && Date.parse(entry.editedAt) > 0).map((entry) => ({ at: Date.parse(entry.editedAt), body: entry.body.trim() }))
+}
+
+/** The part comments that a change names, in full, as the text that an apply-comment order adds to the ticket body. The order holds only the first line of a part that it does not build, and none of an old part set. */
+const editedPartText = (change) => (change?.texts?.length > 0 ? `## Edited part comments\n\nThese part comments changed after the last launch. Each one is the current text, in full.\n\n${change.texts.join("\n\n---\n\n")}` : "")
+
 /**
  * The ticket change that `branch` has not applied, as `{ through, items }`, or null. A change is a body edit, an edit of the part
  * that the branch builds, or an `orbit-owner` or `orbit-decision` note written after the newest launch on the branch. An
  * `apply-comment` launch moves that time nowhere: only its `applied` record does, after its commits reach the pull request.
  * A class step writes the body itself, so a body edit up to the end of its session is no change. A branch with no launch has none.
+ * `partOnly` reads the edit of the part and nothing else: a merged branch is no basis for a body or a note that a later launch read.
+ * An apply branch (after the last merge) has only `apply-comment` launches, and its first one is the basis.
  */
-const changeOf = (ticket, branch) => {
-  const launch = launchesOf(ticket, 0, (record, entry) => ({ ...record, createdAt: entry.createdAt })).findLast((record) => record.branch === branch && record.kind !== "apply-comment")
+const changeOf = (ticket, branch, { partOnly = false } = {}) => {
+  const records = launchesOf(ticket, 0, (record, entry) => ({ ...record, createdAt: entry.createdAt })).filter((record) => record.branch === branch)
+  const launch = records.findLast((record) => record.kind !== "apply-comment") ?? (applyBranchOf(ticket.number).test(branch) ? records[0] : undefined)
   if (launch === undefined) return null
-  const since = Math.max(Date.parse(launch.read ?? launch.createdAt), ...recordsOf(ticket, "applied").filter((record) => record.branch === branch).map((record) => Date.parse(record.through)))
+  const since = Math.max(Date.parse(launch.read ?? launch.createdAt), ...recordsOf(ticket, "applied").filter((record) => record.branch === branch || applyBranchOf(ticket.number).test(String(record.branch))).map((record) => Date.parse(record.through)))
   const session = launch.classStep ? ticket.comments.find((entry) => entry.kind === "launch-session" && entry.createdAt >= launch.createdAt && recordsOf({ comments: [entry] }, "launch-session")[0]?.branch === branch) : undefined
   const part = partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(branch))
+  const edits = part === undefined ? [] : partEditsOf(ticket, part.number)
+  const partEdit = Math.max(0, ...edits.map((edit) => edit.at))
   const writes = [
-    { what: "the ticket body", at: Date.parse(ticket.bodyEditedAt) || 0, after: Math.max(since, Date.parse(session?.createdAt) || 0) },
-    ...(part?.comment.editedAt ? [{ what: `Part ${part.number}`, at: writtenAt(part.comment) }] : []),
-    ...ticket.comments.filter((entry) => entry.kind === null && ["owner", "decision"].includes(noteKind(entry))).map((entry) => ({ what: noteKind(entry) === "owner" ? "an owner order" : "a decision", at: writtenAt(entry) })),
+    ...(partOnly ? [] : [{ what: "the ticket body", at: Date.parse(ticket.bodyEditedAt) || 0, after: Math.max(since, Date.parse(session?.createdAt) || 0) }]),
+    ...(partEdit > 0 ? [{ what: `Part ${part.number}`, at: partEdit }] : []),
+    ...(partOnly ? [] : ticket.comments.filter((entry) => entry.kind === null && ["owner", "decision"].includes(noteKind(entry))).map((entry) => ({ what: noteKind(entry) === "owner" ? "an owner order" : "a decision", at: writtenAt(entry) }))),
   ].filter(({ at, after = since }) => at > after)
-  return writes.length === 0 ? null : { through: new Date(Math.max(...writes.map(({ at }) => at))).toISOString(), items: [...new Set(writes.map(({ what }) => what))] }
+  return writes.length === 0 ? null : { through: new Date(Math.max(...writes.map(({ at }) => at))).toISOString(), items: [...new Set(writes.map(({ what }) => what))], texts: edits.filter((edit) => edit.at > since).map((edit) => edit.body) }
+}
+
+/** The launch kinds that read the ticket to write code. A re-plan, a find and an apply-comment launch are no basis for what the code holds. */
+const CODE_LAUNCHES = ["build", "build part", "fix", "ci-fix", "body-fix", "merge-forward"]
+
+/**
+ * The ticket change that no merged pull request holds, as `{ through, items }`, or null. The branch of the newest code launch is the basis
+ * for the body and every note. Each merged branch is also the basis for the edit of its own part, so a re-plan or a later part hides none.
+ */
+const finishedChangeOf = (ticket, history) => {
+  const newest = launchesOf(ticket).findLast((record) => CODE_LAUNCHES.includes(record.kind))?.branch
+  const found = [...new Set([newest, ...history.map((pull) => pull.headRefName)].filter(Boolean))].map((branch) => changeOf(ticket, branch, { partOnly: branch !== newest })).filter((change) => change !== null)
+  return found.length === 0 ? null : { through: new Date(Math.max(...found.map((change) => Date.parse(change.through)))).toISOString(), items: [...new Set(found.flatMap((change) => change.items))], texts: [...new Set(found.flatMap((change) => change.texts))] }
+}
+
+/** The first apply branch of a ticket that no merged pull request and no applied record used. */
+const applyBranchName = (ticket, used) => {
+  const type = BRANCH_TYPE[ticket.labels.find((label) => BRANCH_TYPE[label])] ?? "chore"
+  const taken = new Set([...used, ...recordsOf(ticket, "applied").map((record) => record.branch)])
+  for (let round = 1; ; round++) {
+    const candidate = `${type}/ticket-${ticket.number}-apply${round === 1 ? "" : `-r${round}`}`
+    if (!taken.has(candidate)) return candidate
+  }
 }
 
 /**
@@ -1524,12 +1570,18 @@ const stopAccount = async (env, mem, name, until, source) => {
   if (!told) await say(env, { lines: stopNoticeLines({ name, until, source, others }) })
 }
 
-/** Holds an account until `until` (epoch ms) after a hook refused a start. The hold owes no probe, no probe ends it early, and the owner gets no notice. */
-const holdAccount = (env, mem, name, until, source) => {
-  const state = stateOf(mem, name)
-  state.heldUntil = until
-  savePace(env, mem)
-  log(env, "account", `${name}-held`, `${source}, no worker starts on account ${state.account.key} until ${new Date(until).toISOString()}`)
+/**
+ * Holds a row after a hook refused a start, until the time that the refusal names, else for one hour, and writes the one log line
+ * of that refused start. The hold owes no probe, no probe ends it early, and the owner gets no notice. `name` is null for a login
+ * that no row holds now.
+ */
+const holdRefused = (env, mem, name, { until }, branch) => {
+  const end = until ?? env.now() + HOUR_MS
+  if (name !== null) {
+    stateOf(mem, name).heldUntil = end
+    savePace(env, mem)
+  }
+  log(env, "account", "refused-start", `row ${name ?? "none"}, branch ${branch}, until ${new Date(end).toISOString()}`)
 }
 
 /**
@@ -2437,13 +2489,17 @@ const filedFinding = async (env, finding) => {
 
 const dropFinding = (env, key) => writeFindings(env.stateDir, readFindings(env.stateDir).filter((entry) => entry.key !== key))
 
+const refundFinding = (env, finding, why) => {
+  writeFindings(env.stateDir, readFindings(env.stateDir).map((entry) => (entry.key === finding.key ? { ...entry, tries: Math.max(0, entry.tries - 1) } : entry)))
+  log(env, "finding", "refund", `${finding.key}: ${why}, so it counts no try`)
+}
+
 /**
  * Holds the account of a headless run that a hook refused, and stops the account of one that ended on a usage limit or a sign-in
  * failure. The next run then waits for a free account. `name` starts the cause in the log and in the stop notice.
  */
 const stopForRun = async (env, mem, row, result, name) => {
   if (row === null) return
-  if (result.result?.startRefused === true) return holdAccount(env, mem, row, env.now() + HOUR_MS, `a hook refused the start of ${name}`)
   const limited = result.result?.usageLimitReached === true
   if (!limited && result.result?.authenticationFailed !== true) return
   await stopAccount(env, mem, row, limited ? limitEnd(env, mem, row) : env.now() + HOUR_MS, limited ? `${name} hit a usage limit` : `${name} sign-in failed`)
@@ -2457,11 +2513,9 @@ const endFinding = async (env, mem, row, finding, result) => {
   let filed
   try { filed = await filedFinding(env, finding) } catch (error) { return log(env, "finding", "unread", `${finding.key}: ${error.message}`) }
   if (filed !== null) return dropFinding(env, finding.key)
-  const refused = result.result?.startRefused === true
   const limited = result.result?.usageLimitReached === true
-  if (refused || limited || result.result?.authenticationFailed === true) {
-    writeFindings(env.stateDir, readFindings(env.stateDir).map((entry) => (entry.key === finding.key ? { ...entry, tries: Math.max(0, entry.tries - 1) } : entry)))
-    log(env, "finding", "refund", `${finding.key}: ${refused ? "a hook refused the start of the run" : `${limited ? "a usage limit" : "a sign-in failure"} ended the run`}, so it counts no try`)
+  if (limited || result.result?.authenticationFailed === true) {
+    refundFinding(env, finding, `${limited ? "a usage limit" : "a sign-in failure"} ended the run`)
     return stopForRun(env, mem, row, result, "a finding run")
   }
   const tries = readFindings(env.stateDir).find((entry) => entry.key === finding.key)?.tries ?? FINDING_TRIES
@@ -2482,7 +2536,7 @@ const startFinding = async (env, mem, { blocked, free, row }) => {
   if (await filedFinding(env, next) !== null) return dropFinding(env, next.key)
   writeFindings(env.stateDir, readFindings(env.stateDir).map((entry) => (entry.key === next.key ? { ...entry, tries: entry.tries + 1 } : entry)))
   free[row] -= 1
-  await startRunOf(env, mem, { ...FINDING_RUN, order: findingOrder(next) }, env.worker.findingInvocation, { limits: { ...env.worker.WORKER_LIMITS, hardCeilingMs: FINDING_TIMEOUT_MS }, onExit: (result) => endFinding(env, mem, row, next, result) })
+  await startRunOf(env, mem, { ...FINDING_RUN, order: findingOrder(next) }, env.worker.findingInvocation, { limits: { ...env.worker.WORKER_LIMITS, hardCeilingMs: FINDING_TIMEOUT_MS }, onExit: (result) => endFinding(env, mem, row, next, result), onRefused: () => refundFinding(env, next, "a hook refused the start of the run") })
 }
 
 const outsideTicket = async (env, ctx, pull) => {
@@ -3269,7 +3323,7 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   // A re-plan run reads the code in a worktree of its own: it never builds on the pull request that it replaces.
   const pull = kind === "replan" ? null : order.pull ?? null
   const stuck = kind === "replan" ? { branch: order.stuckBranch, pr: order.pull?.number ?? null, partNumber: part?.number ?? null } : null
-  const extra = kind === "build" || kind === "build part" ? withReplanNotes(ticket, order.extra ?? "") : order.extra ?? ""
+  const extra = kind === "build" || kind === "build part" ? withReplanNotes(ticket, order.extra ?? "") : kind === "apply-comment" ? editedPartText(order.change) : order.extra ?? ""
   const token = await env.worker.readWorkerToken({ owner: ownerOf(env.slugOf(repoKey)) })
   if (token === null) {
     await say(env, { key: "worker-token", lines: ["⚠️ O Orbit não consegue começar trabalho.", "Falta o item orbit-worker-github-token no Keychain do Mac."] })
@@ -3673,16 +3727,16 @@ const enforceRunCeiling = (env, mem, { stem, slot }) => {
 /**
  * Marks the account of a worker that ended on a usage limit (or a sign-in failure) as stopped, and takes the launch back so the
  * order starts again on the other account without a count toward its cap. A limit lasts until the `resetsAt` of the account;
- * a sign-in failure or an unknown reset lasts one hour.
+ * a sign-in failure or an unknown reset lasts one hour. A refused start takes the launch back too, and holds the row.
  */
 const stopAndRefund = async (env, mem, ticket, exit, result) => {
   const { kind, branch, partNumber, prNumber, account } = exit
   const name = nameOfKey(mem, account, exit.row ?? null)
+  if (result.result.refusedStart) holdRefused(env, mem, name, result.result.refusedStart, branch)
   // A worker of a login that no account holds now stops no account: the login is gone, so its limit binds no slot.
-  if (name === null) log(env, `ticket#${ticket.number}`, "stop-skipped", "the login of the worker ended on a stop, and no account holds it now")
-  else if (result.result.startRefused) holdAccount(env, mem, name, env.now() + HOUR_MS, "a hook refused the start of a worker")
+  else if (name === null) log(env, `ticket#${ticket.number}`, "stop-skipped", "the login of the worker ended on a stop, and no account holds it now")
   else await stopAccount(env, mem, name, result.result.usageLimitReached ? limitEnd(env, mem, name) : env.now() + HOUR_MS, result.result.usageLimitReached ? "a worker hit a usage limit" : "a worker sign-in failed")
-  await refundLaunch(env, ticket, { kind, partNumber, branch, prNumber }, `${kind} on ${branch} starts again on ${result.result.startRefused ? "a later tick" : "the other account"}`)
+  await refundLaunch(env, ticket, { kind, partNumber, branch, prNumber }, `${kind} on ${branch} starts again on ${result.result.refusedStart ? "a later tick" : "the other account"}`)
 }
 
 /** Records the session that a worker leaves and the size of its context on the ticket, so a later fix of the branch can resume it. A log with no usage records nothing. */
@@ -3931,14 +3985,18 @@ const reapExit = async (env, mem, tickets, states, exit) => {
   const gate = await recordExit(env, exit, result)
   const found = findPullByBranch(states, branch)
   // A run applied its change when it ended clean with a green gate. A run with no commit left to push applied it now.
-  const { error, needsDecision, usageLimitReached, authenticationFailed, startRefused } = result.result
-  const applies = (result.exitCode ?? 0) === 0 && gate === "gate green" && ![result.killReason, error, needsDecision, usageLimitReached, authenticationFailed, startRefused].some(Boolean) ? exit.applies ?? null : null
+  const { error, needsDecision, usageLimitReached, authenticationFailed, refusedStart } = result.result
+  const applies = (result.exitCode ?? 0) === 0 && gate === "gate green" && ![result.killReason, error, needsDecision, usageLimitReached, authenticationFailed, refusedStart].some(Boolean) ? exit.applies ?? null : null
   // Before every early return below, so a usage limit or a question never leaves a commit local.
   const queued = await queueUnpushed(env, exit, prNumber ?? found?.pull.number ?? null, gate, applies)
-  if (applies !== null && !readPushes(env).some((entry) => samePush(entry, { repoKey, branch }))) await recordApplied(env, ticket, { branch, prNumber, through: applies })
+  if (applies !== null && !readPushes(env).some((entry) => samePush(entry, { repoKey, branch }))) {
+    await recordApplied(env, ticket, { branch, prNumber, through: applies })
+    // An apply run on main that left no commit has no pull request, so nothing else removes its worktree.
+    if (kind === "apply-comment" && prNumber === null && found === undefined) await removeWorktrees(env, repoKey, [branch])
+  }
   const tail = tailOf(logFile)
-  // A refused start did no work: it counts toward no launch cap, its text is no answer of the run, and the account waits one hour.
-  if (result.result.startRefused) return stopAndRefund(env, mem, ticket, exit, result)
+  // A refused start did no work: it counts toward no launch cap, its text is no answer of the run, and its row waits.
+  if (result.result.refusedStart) return stopAndRefund(env, mem, ticket, exit, result)
   if (result.result.usageLimitReached || result.result.authenticationFailed) {
     const message = result.result.error ?? "the worker stopped"
     // With a second account the stopped account waits and the order starts again on the other one. A lone account pauses the driver.
@@ -3973,13 +4031,24 @@ const reapExit = async (env, mem, tickets, states, exit) => {
 /**
  * The reason a worktree cannot go: it holds a repository or a linked worktree in an ignored directory. `git worktree remove`
  * deletes an ignored path with all it holds, and neither status check shows a change inside it. Null when the tree holds none.
+ * `registered` holds the path of each registered worktree of each driven repository, or null when a registry was unreadable.
+ * A registered worktree under the tree needs no walk. Then the fast walk skips `node_modules`, and only a tree that passes it
+ * gets the full walk, which reads `node_modules` and finds a hand-made clone.
  */
-const nestedRepositoryReason = (env, path) => {
-  const found = env.findRepositories(path)
-  if (found === null) return "the repositories inside it are unreadable"
-  const nested = found.filter((directory) => resolve(directory) !== resolve(path))
+const nestedRepositoryReason = (env, path, registered) => {
+  if (registered === null) return "the registered worktrees are unreadable"
+  let nested = registered.filter((other) => resolve(other).startsWith(`${resolve(path)}${sep}`))
+  for (const skipDependencies of [true, false]) {
+    if (nested.length > 0) break
+    const found = env.findRepositories(path, { skipDependencies })
+    if (found === null) return "the repositories inside it are unreadable"
+    nested = found.filter((directory) => resolve(directory) !== resolve(path))
+  }
   return nested.length > 0 ? `it holds a repository or worktree: ${nested.join(", ")}` : null
 }
+
+/** The path of each registered worktree of each driven repository. Throws when one registry is unreadable. */
+const registeredWorktrees = async (env) => (await Promise.all(REPOSITORY_KEYS.map(async (key) => parseWorktreeList(await gitText(env, env.config.repos[key], ["worktree", "list", "--porcelain"]))))).flat().map((entry) => entry.path)
 
 const removeWorktrees = async (env, repoKey, branches) => {
   const repoPath = env.config.repos[repoKey]
@@ -3988,10 +4057,10 @@ const removeWorktrees = async (env, repoKey, branches) => {
     const entry = listed.find((candidate) => candidate.branch === branch)
     if (entry) {
       // `git worktree remove` deletes the directory under a shell or a session whose cwd is in it.
-      let holders
-      try { holders = env.worker.directoryHolders(env.worker.processDirectories(), entry.path) } catch (error) { log(env, repoKey, "worktree-kept", `${entry.path}: unreadable: ${error.message}`); continue }
+      let holders, registered
+      try { holders = env.worker.directoryHolders(env.worker.processDirectories(), entry.path); registered = await registeredWorktrees(env) } catch (error) { log(env, repoKey, "worktree-kept", `${entry.path}: unreadable: ${error.message}`); continue }
       if (holders.length > 0) { log(env, repoKey, "worktree-kept", `${entry.path}: a process holds it: pid ${holders.join(", ")}`); continue }
-      const nested = nestedRepositoryReason(env, entry.path)
+      const nested = nestedRepositoryReason(env, entry.path, registered)
       if (nested !== null) { log(env, repoKey, "worktree-kept", `${entry.path}: ${nested}`); continue }
       const removed = await env.git(repoPath, [...WORKTREE_REMOVE_ARGUMENTS, entry.path])
       if (removed.status !== 0) { log(env, repoKey, "worktree-kept", removed.stderr.trim()); continue }
@@ -4006,7 +4075,7 @@ const removeWorktrees = async (env, repoKey, branches) => {
  * `openHeads` holds the head branches of the pull requests that the state read of this tick found open and the tick did not merge, or null
  * when the tick could not read the repository. A branch in it has its answer with no GitHub read.
  */
-const worktreeStayReason = async (env, repoKey, entry, directories, openHeads = null) => {
+const worktreeStayReason = async (env, repoKey, entry, directories, registered, openHeads = null) => {
   const occupants = [...new Set([...env.worker.worktreeOccupants(entry.path, { stateDirectory: env.stateDir }), ...env.worker.directoryHolders(directories(), entry.path)])].sort((left, right) => left - right)
   if (occupants.length > 0) return `a process holds it: pid ${occupants.join(", ")}`
   if ((await gitText(env, entry.path, CLEAN_STATUS_ARGUMENTS)) !== "") return "the tree has a change"
@@ -4019,28 +4088,75 @@ const worktreeStayReason = async (env, repoKey, entry, directories, openHeads = 
   if (merged.length === 0) return "no pull request of the branch is merged"
   // The merged head is on GitHub. Any other head needs a remote branch that holds it.
   if (!merged.some((candidate) => candidate.headRefOid === head) && (await gitText(env, entry.path, ["branch", "--remotes", "--contains", head])) === "") return "a commit is unpushed"
-  return nestedRepositoryReason(env, entry.path)
+  return nestedRepositoryReason(env, entry.path, registered)
+}
+
+/**
+ * The ms of each phase of a sweep. The time of a phase counts once while its calls overlap. A synchronous read blocks the event
+ * loop and the checks run in parallel, so each open asynchronous span subtracts the synchronous ms that ran inside it.
+ */
+const sweepTimer = (env) => {
+  const phases = { lsof: 0, git: 0, gh: 0, find: 0, removal: 0 }
+  const open = {}
+  let synchronousMs = 0
+  const timed = async (phase, task) => {
+    const span = (open[phase] ??= { calls: 0 })
+    if (span.calls++ === 0) Object.assign(span, { since: env.clock(), synchronousAtStart: synchronousMs })
+    try { return await task() } finally {
+      if (--span.calls === 0) phases[phase] += env.clock() - span.since - (synchronousMs - span.synchronousAtStart)
+    }
+  }
+  const timedSync = (phase, task) => {
+    const since = env.clock()
+    try { return task() } finally {
+      const ms = env.clock() - since
+      phases[phase] += ms
+      synchronousMs += ms
+    }
+  }
+  return { phases, timed, timedSync }
 }
 
 /**
  * Removes each finished worktree of the ui, api and landing repositories, except the primary checkout and the driver's own worktree.
  * A removal never forces: git refuses a changed tree. A worktree that stays is logged once for each reason.
  * The checks of up to `SWEEP_PARALLEL` worktrees run at once, and the removals run one after the other in list order.
+ * The sweep logs its wall-clock seconds and the seconds of each phase: lsof, git, gh, find and removal.
  */
 const sweepWorktrees = async (env, mem, states = []) => {
   const gate = createGate(SWEEP_PARALLEL)
   const seen = new Set()
+  const startedAt = env.clock()
+  const { phases, timed, timedSync } = sweepTimer(env)
+  const timedEnv = {
+    ...env,
+    git: (...args) => timed("git", () => env.git(...args)),
+    gh: (...args) => timed("gh", () => env.gh(...args)),
+    findRepositories: (path, options) => timedSync("find", () => env.findRepositories(path, options)),
+    worker: {
+      ...env.worker,
+      worktreeOccupants: (...args) => timedSync("lsof", () => env.worker.worktreeOccupants(...args)),
+      processDirectories: () => timedSync("lsof", () => env.worker.processDirectories()),
+    },
+  }
   // One lsof read serves every worktree of the sweep, and a sweep with no candidate reads none.
   let directories = null
-  const readDirectories = () => (directories ??= env.worker.processDirectories())
+  const readDirectories = () => (directories ??= timedEnv.worker.processDirectories())
+  // Every registry is read first: a worktree that holds a registered worktree of any repository stays. One unreadable registry keeps every tree.
+  const lists = new Map()
+  let registered = []
+  for (const repoKey of REPOSITORY_KEYS) {
+    try { lists.set(repoKey, parseWorktreeList(await gitText(timedEnv, env.config.repos[repoKey], ["worktree", "list", "--porcelain"]))) } catch (error) { registered = null; log(env, repoKey, "worktree-sweep-error", error.message) }
+  }
+  if (registered !== null) registered = [...lists.values()].flat().map((entry) => entry.path)
   for (const repoKey of REPOSITORY_KEYS) {
     const repoPath = env.config.repos[repoKey]
-    let listed
-    try { listed = parseWorktreeList(await gitText(env, repoPath, ["worktree", "list", "--porcelain"])) } catch (error) { log(env, repoKey, "worktree-sweep-error", error.message); continue }
+    const listed = lists.get(repoKey)
+    if (listed === undefined) continue
     const state = states.find((entry) => entry.repositoryKey === repoKey)
     const openHeads = state === undefined ? null : new Set(state.pulls.filter((pull) => pull.state === "OPEN").map((pull) => pull.headRef))
     const entries = listed.slice(1).filter((entry) => !(entry.branch === null || entry.locked || entry.prunable || resolve(entry.path) === resolve(env.driverWorktree ?? "")))
-    const reasons = entries.map((entry) => gate(() => worktreeStayReason(env, repoKey, entry, readDirectories, openHeads).catch((error) => `unreadable: ${error.message}`)))
+    const reasons = entries.map((entry) => gate(() => worktreeStayReason(timedEnv, repoKey, entry, readDirectories, registered, openHeads).catch((error) => `unreadable: ${error.message}`)))
     for (const [index, entry] of entries.entries()) {
       seen.add(entry.path)
       const reason = await reasons[index]
@@ -4048,18 +4164,20 @@ const sweepWorktrees = async (env, mem, states = []) => {
         if (mem.keptWorktrees.get(entry.path) !== reason) { mem.keptWorktrees.set(entry.path, reason); log(env, repoKey, "worktree-stays", `${entry.path}: ${reason}`) }
         continue
       }
-      const removed = await env.git(repoPath, [...WORKTREE_REMOVE_ARGUMENTS, entry.path])
+      const removed = await timed("removal", () => env.git(repoPath, [...WORKTREE_REMOVE_ARGUMENTS, entry.path]))
       if (removed.status !== 0) {
         const failure = `removal refused: ${removed.stderr.trim()}`
         if (mem.keptWorktrees.get(entry.path) !== failure) { mem.keptWorktrees.set(entry.path, failure); log(env, repoKey, "worktree-stays", `${entry.path}: ${failure}`) }
         continue
       }
       mem.keptWorktrees.delete(entry.path)
-      await env.git(repoPath, ["branch", "-D", entry.branch])
+      await timed("removal", () => env.git(repoPath, ["branch", "-D", entry.branch]))
       log(env, repoKey, "worktree-removed", `${entry.path}, branch ${entry.branch}`)
     }
   }
   for (const path of mem.keptWorktrees.keys()) if (!seen.has(path)) mem.keptWorktrees.delete(path)
+  const seconds = (ms) => `${Math.round(ms / 1000)}s`
+  log(env, "worktrees", "sweep", [`total ${seconds(env.clock() - startedAt)}`, ...Object.entries(phases).map(([phase, ms]) => `${phase} ${seconds(ms)}`)].join(", "))
 }
 
 const MERGED_FIELDS = "number,body,mergedAt,headRefName,mergeCommit"
@@ -4262,6 +4380,8 @@ const applyWaitFind = async (env, mem, tickets, states, exit, ticket, text) => {
   const body = marked("close", `${waitCloseLine(exit.wait.pullNumber)}\n\n${answer.line}`)
   await env.github.comment("tickets", ticket.number, body)
   ticket.comments.push({ kind: "close", body, createdAt: new Date(env.now()).toISOString() })
+  // A decision written during the wait is no part of the merged code: the apply-comment order runs first, and the close pass closes the ticket after it.
+  if (finishedChangeOf(ticket, await mergedHistory(env, mem, ticket, { fresh: true })) !== null) return log(env, item, "close-held", "a newer ticket change is not in a merged pull request")
   await env.github.closeTicket(ticket.number)
   await say(env, { key: `ticket#${ticket.number} finished`, lines: [`✅ O Orbit terminou: ${cut(ticket.title, TITLE_LIMIT)}`, "O último pull request foi mergeado."], link: issueLink(env, ticket.number) })
   mem.merged.delete(ticket.number)
@@ -4374,9 +4494,15 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
     return { reason: end.reason, ...(end.type === "park" ? { park: end.reason } : {}) }
   }
   const history = await mergedHistory(env, mem, ticket, { fresh: true })
-  if (tracking.length === 0 && ticketIsFinished(ticket, history)) return stop("a merged pull request says Remaining: none")
   const lastMerge = history.at(-1)
-  if (tracking.length === 0 && waitClosed(ticket, lastMerge)) return stop("closed after the wait run")
+  const remainingNone = ticketIsFinished(ticket, history)
+  if (tracking.length === 0 && (remainingNone || waitClosed(ticket, lastMerge))) {
+    // A change that no merged pull request holds gets one apply-comment order on main, never a build. The ticket closes after its applied record.
+    const change = finishedChangeOf(ticket, history)
+    if (change === null || working.length > 0) return stop(working.length > 0 ? "a worker runs on its branch" : remainingNone ? "a merged pull request says Remaining: none" : "closed after the wait run")
+    const used = new Set([...history.map((pull) => pull.headRefName), ...leftBranches(ticket)])
+    return { order: { kind: "apply-comment", repoKey: ticket.repoKey, ticket, branch: applyBranchName(ticket, used), change, failure: { changes: change.items } } }
+  }
   const doneBranches = new Set(history.map((pull) => pull.headRefName))
   // An open pull request keeps the order on its branch, so the cap counts every launch of one piece of work. One with no `Tracks` line parks the ticket.
   const usedBranches = new Set([...doneBranches, ...leftBranches(ticket)])
@@ -4463,6 +4589,8 @@ const closeFinishedTickets = async (env, mem, tickets, states) => {
       if (!finishedIn(await histories.get(ticket.number))) continue
       const merged = mem.mergedReadThisTick.has(ticket.number) ? mem.merged.get(ticket.number).history : await mergedHistory(env, mem, ticket, { fresh: true })
       if (!finishedIn(merged)) continue
+      // A change that no merged pull request holds keeps the ticket open: its apply-comment order runs first.
+      if (finishedChangeOf(ticket, merged) !== null) { logChange(env, mem, { scope: `close-held ticket#${ticket.number}`, signature: "change", item: `ticket#${ticket.number}`, action: "close-held", reason: "a newer ticket change is not in a merged pull request" }); continue }
       await closeFinished(env, mem, ticket, merged)
       closed.add(ticket.number)
     } catch (error) {
@@ -4869,9 +4997,11 @@ const runLive = (env, mem, { stem, slot }) => mem[slot] !== null || pidFileOf(en
 /**
  * Starts one headless coordinator run. The run takes no worker slot. It runs in its own worktree (`runWorktree`), not in the driver
  * worktree, so a driver switch does not wait for it. It runs on the login of the Reviewer row with the coordinator model and the owner's gh login.
- * The start goes to `<stem>.json` before the launch, with `endedAt` null until the end of the run is recorded.
+ * The start goes to `<stem>.json` before the launch, with `endedAt` null until the end of the run is recorded. A start that a hook
+ * refused is no run: the Reviewer row waits, `<stem>.json` goes back to the run before it, so no interval or retry wait counts the
+ * start, and `onRefused` runs in place of `onExit`.
  */
-const startRunOf = async (env, mem, run, invocationOf, { limits = null, state = null, onExit = null } = {}) => {
+const startRunOf = async (env, mem, run, invocationOf, { limits = null, state = null, onExit = null, onRefused = null } = {}) => {
   const { stem, slot, order } = run
   // The worker token cannot read the ticket repository, so the run uses the owner's gh login and never falls back to the worker token.
   const token = await env.worker.readOwnerToken({ parentEnvironment: process.env })
@@ -4883,13 +5013,24 @@ const startRunOf = async (env, mem, run, invocationOf, { limits = null, state = 
   const worktree = await runWorktree(env, run)
   const startedAt = new Date(env.now()).toISOString()
   const logFile = join(env.stateDir, "logs", `${stem}-${startedAt.replace(/[:.]/g, "-")}.log`)
-  writeFileSync(join(env.stateDir, `${stem}.json`), `${JSON.stringify({ startedAt, logFile, endedAt: null, ...state })}\n`)
+  const stateFile = join(env.stateDir, `${stem}.json`)
+  const before = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null
+  writeFileSync(stateFile, `${JSON.stringify({ startedAt, logFile, endedAt: null, ...state })}\n`)
   const running = env.worker.launch({ invocation, worktree, order, logFile, pidFile: join(env.stateDir, `${stem}.pid`), ...(limits === null ? {} : { limits }) })
   log(env, stem, "launch")
   mem[slot] = running.then(async (result) => {
     log(env, stem, "exit", String(result.exitCode ?? result.spawnError ?? result.killReason ?? "none"))
-    // The slot stays held until `onExit` settles the run, so no second run starts on the same finding.
-    if (onExit !== null) await onExit(result, { startedAt, logFile, row: reviewer }).catch((error) => log(env, stem, "error", error.message))
+    // With no Reviewer row no hold gates the next start, so the start record stays and its interval applies.
+    const refused = reviewer === null ? null : result.result?.refusedStart ?? null
+    if (refused !== null) {
+      holdRefused(env, mem, reviewer, refused, stem)
+      if (before === null) rmSync(stateFile, { force: true })
+      else writeFileSync(stateFile, before)
+      onRefused?.()
+    } else if (onExit !== null) {
+      // The slot stays held until `onExit` settles the run, so no second run starts on the same finding.
+      await onExit(result, { startedAt, logFile, row: reviewer }).catch((error) => log(env, stem, "error", error.message))
+    }
     mem[slot] = null
     mem.woken = true
     mem.wake()
@@ -4970,7 +5111,7 @@ const lastGoodReview = (env) => {
     const logFile = saved.logFile ?? join(env.stateDir, "logs", `${HARNESS_REVIEW_RUN.stem}-${String(saved.startedAt).replace(/[:.]/g, "-")}.log`)
     const text = existsSync(logFile) ? readFileSync(logFile, "utf8") : ""
     const { hasResult, isError } = parseQuestionsLog(text)
-    saved = recordReviewEnd(env, { ...saved, logFile }, hasResult && !isError && workerApi.finalResult(text).startRefused !== true)
+    saved = recordReviewEnd(env, { ...saved, logFile }, hasResult && !isError && !workerApi.finalResult(text).refusedStart)
   }
   return Date.parse(saved.goodEndAt) || 0
 }
@@ -4989,7 +5130,7 @@ const startHarnessReview = async (env, mem, { tickets, states, blocked }) => {
   if (blocked !== null) return logChange(env, mem, { scope: `wait ${stem}`, signature: blocked, item: stem, action: "wait", reason: `${blocked}: ${parked.join(", ")}` })
   await startRunOf(env, mem, HARNESS_REVIEW_RUN, env.worker.harnessReviewInvocation, {
     onExit: async (result, meta) => {
-      const good = result.exitCode === 0 && !result.killReason && result.result?.startRefused !== true && result.result?.usageLimitReached !== true
+      const good = result.exitCode === 0 && !result.killReason && !result.result?.refusedStart && result.result?.usageLimitReached !== true
       recordReviewEnd(env, meta, good)
       await stopForRun(env, mem, meta.row, result, "a worker")
     },

@@ -344,10 +344,12 @@ const NO_BEST_APPROACH = "A ticket needs a `## Best approach` section."
 const NO_PRECEDENT = "The `## Best approach` section needs a `Precedent:` line."
 const NO_PRECEDENT_LINK = "Each `Precedent:` line needs an `https://` link to a primary source, or `none: <the searches that found no product>`."
 const NO_MEASURE = "The `## Best approach` section needs a `Measure:` line: what is measured, the target value and where, or `Measure: none: <reason>`."
+const NO_COST = "A ticket that adds repeated or high-volume work (a loop, a poll, a tick, a schedule, a render path, or a query or model call for each item) needs a `Cost:` line in `## Best approach`: `Cost: <unit of work>: <calls or renders per hour at today's size> and <at ten times that size>: <the limit it must stay under>`."
+const NO_REAL_MEASURE = "A ticket that adds repeated or high-volume work cannot carry `Measure: none`. The `Measure:` line names the real target and the measured number."
 const NO_EVERY_PLACE = "A ticket needs a `## Every place` section."
 const NO_SEARCH = "The `## Every place` section needs a `Search:` line with the search command."
 /** The refusals of `checkTicket` that a build clears by itself: the driver starts it, and its order writes the missing lines first. */
-export const FIRST_STEP_PROBLEMS = Object.freeze([NO_CLASS_LINE, NO_FIX_SECTION, NO_BEST_APPROACH, NO_PRECEDENT, NO_PRECEDENT_LINK, NO_MEASURE, NO_EVERY_PLACE, NO_SEARCH])
+export const FIRST_STEP_PROBLEMS = Object.freeze([NO_CLASS_LINE, NO_FIX_SECTION, NO_BEST_APPROACH, NO_PRECEDENT, NO_PRECEDENT_LINK, NO_MEASURE, NO_COST, NO_REAL_MEASURE, NO_EVERY_PLACE, NO_SEARCH])
 
 /**
  * An acceptance criterion that counts later events: no build can finish it, so each launch ends with no change.
@@ -428,6 +430,32 @@ export const measureOf = (body) => {
   return NONE_WITH_REASON.test(text) ? { real: false, reason: text.replace(/^none:[ \t]*/i, "") } : { real: true, text }
 }
 
+/**
+ * Words that say a ticket adds repeated or high-volume work: a poll, a fixed period, a tick, a loop, a schedule, a render path, or a query or call for each item.
+ * Bare "subscription", "schedule", "interval" and "render" stay out: they name a billing plan, a habit schedule, a recurrence and a one-time draw.
+ */
+const REPEATED_WORK = new RegExp([
+  String.raw`\bpoll(?:s|ed|ing)?\b`,
+  String.raw`\bevery \d+ ?(?:ms|milliseconds?|seconds?|secs?|minutes?|mins?|hours?)\b`,
+  String.raw`\bevery (?:second|minute|hour)\b`,
+  String.raw`\b(?:each|every|per) (?:\w+ )?ticks?\b`,
+  String.raw`\bsetInterval\b|\bcron\b|\bon a (?:fixed )?schedule\b|\bscheduled (?:job|task|run|workflow)s?\b`,
+  String.raw`\b(?:render|retry|event|polling|tick) loops?\b|\b(?:a|the) loops?\b|\bloops? (?:over|through|across)\b`,
+  String.raw`\brender paths?\b|\bre-?renders?\b|\brenders? (?:on )?(?:each|every)\b`,
+  String.raw`\b(?:realtime|real-time|websocket|live|push) subscriptions?\b`,
+  String.raw`\b(?:call|quer(?:y|ie)|read|fetch(?:e)?)s? (?:the|a|an|one) \w+ (?:for|per) (?:each|every)\b`,
+  String.raw`\bper-item\b|\b(?:for|per) (?:each|every) item\b|\b(?:quer(?:y|ies)|calls?|requests?|fetch(?:es)?|reads?) (?:for|per) (?:each|every) \w+`,
+].join("|"), "i")
+
+/** True when the Scope or Technical details section of a ticket body says that the ticket adds repeated or high-volume work. */
+export const addsRepeatedWork = (body) => ["## Scope", "## Technical details"].some((heading) => REPEATED_WORK.test(sectionOf(body, heading) ?? ""))
+
+/** The `Cost:` shape: a unit of work, a number at today's size and a number at ten times that size, then the limit. */
+const COST_SHAPE = /^[^:]*\S[^:]*:[^:]*\d[^:]*\band\b[^:]*(?:\d|\bten\b)[^:]*:[ \t]*\S/i
+
+/** True when the `## Best approach` section has a `Cost:` line of the right shape. */
+export const hasCostLine = (body) => labelled(sectionOf(body, "## Best approach") ?? "", "Cost").some((text) => COST_SHAPE.test(text))
+
 /** The `## Best approach` section of a ticket body as `{ precedents, measure, rejected }`, or null when the body has none. `measure` is what `measureOf` returns. `rejected` lists the text of each `Rejected:` line. */
 export const bestApproachOf = (body) => {
   const section = sectionOf(body, "## Best approach")
@@ -499,6 +527,10 @@ export const checkTicket = (ticket, board = [], { primitives = primitiveList() }
     if (best.precedents.length === 0) problems.push(NO_PRECEDENT)
     else if (best.precedents.some((entry) => !entry.none && entry.link === null)) problems.push(NO_PRECEDENT_LINK)
     if (best.measure === null) problems.push(NO_MEASURE)
+    if (addsRepeatedWork(ticket.body)) {
+      if (!hasCostLine(ticket.body)) problems.push(NO_COST)
+      if (best.measure?.real === false) problems.push(NO_REAL_MEASURE)
+    }
   }
   const place = everyPlaceOf(ticket.body)
   if (place === null) problems.push(NO_EVERY_PLACE)
