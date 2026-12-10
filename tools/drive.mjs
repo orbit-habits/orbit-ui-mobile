@@ -4015,7 +4015,8 @@ const REVIEWER_PARK = /^Parked by the driver: Pullfrog gave no review after two 
  * when a Pullfrog start comment or review follows a request that came after the park. `parkTicket` closed the pull requests that its
  * comment lists and labelled none, so the first tick reopens each of them and keeps the ticket parked: admission then starts no new build.
  * The next tick finds them open, removes the label and logs one line, and the plan sends one new request on each reopened pull request.
- * A pull request that cannot reopen, or that stays out of the read after one reopen, does not hold the unpark. A failed label write logs
+ * A pull request that cannot reopen, or that stays out of the read after one reopen for this park, does not hold the unpark. The memory
+ * of a reopen names the park, so a later park of the same pull request reopens it again. A failed label write logs
  * the error and leaves the ticket parked for the next tick.
  */
 const unparkEnded = async (env, mem, tickets, states) => {
@@ -4024,11 +4025,11 @@ const unparkEnded = async (env, mem, tickets, states) => {
   for (const ticket of tickets.filter((entry) => entry.labels.includes(PARKED))) {
     const park = ticket.comments.filter((entry) => entry.kind === PARKED).sort((left, right) => left.createdAt.localeCompare(right.createdAt)).at(-1)
     if (park === undefined || !REVIEWER_PARK.test(bodyAfterMarker(park)) || !pullfrogStart(pulls, Date.parse(park.createdAt)).started) continue
-    const closed = [...bodyAfterMarker(park).matchAll(/^- (\w+)#(\d+): branch /gm)].map(([, repoKey, number]) => ({ repoKey, number: Number(number), key: `${repoKey}#${number}` }))
-    const shut = closed.filter(({ repoKey, number }) => !states.some((state) => state.repositoryKey === repoKey && state.pulls.some((pull) => pull.number === number)) && !mem.reopened.has(`${repoKey}#${number}`))
+    const closed = [...bodyAfterMarker(park).matchAll(/^- (\w+)#(\d+): branch /gm)].map(([, repoKey, number]) => ({ repoKey, number: Number(number), key: `${repoKey}#${number}`, once: `${park.createdAt} ${repoKey}#${number}` }))
+    const shut = closed.filter(({ repoKey, number, once }) => !states.some((state) => state.repositoryKey === repoKey && state.pulls.some((pull) => pull.number === number)) && !mem.reopened.has(once))
     let reopened = 0
-    for (const { repoKey, number, key } of shut) {
-      mem.reopened.add(key)
+    for (const { repoKey, number, key, once } of shut) {
+      mem.reopened.add(once)
       try { await env.github.reopenPull(repoKey, number); reopened += 1; log(env, key, "reopened", `the park of ticket#${ticket.number} ended`) } catch (error) { log(env, key, "reopen-failed", error.message) }
     }
     if (reopened > 0) continue

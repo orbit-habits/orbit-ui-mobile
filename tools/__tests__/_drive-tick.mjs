@@ -5795,6 +5795,7 @@ const twoAccountCases = async () => {
     const scene = scenario({ tickets, pulls })
     keepWrites(scene, tickets, pulls)
     scene.env.github.reopenPull = async (key, number) => { scene.calls.push(["reopenPull", key, number]); pulls.ui.push(shut.find((entry) => entry.number === number)) }
+    scene.pulls = pulls
     return scene
   }
   const unparkedLines = (scene) => scene.messages.filter((line) => line.includes(" unparked (")).map((line) => line.slice(line.indexOf("ticket#")))
@@ -5806,12 +5807,26 @@ const twoAccountCases = async () => {
   same("drive: a ticket parked for a reviewer with no review stays parked while no Pullfrog start follows a request after the park", [only(stillParked.calls, "editLabels").length, only(stillParked.calls, "reopenPull").length, unparkedLines(stillParked).length], [0, 0, 0])
   // The closed pull request has two requests that no review answered. The park comment on it comes after them.
   const closedPull = pull(32, { tracks: 7, headRef: "chore/ticket-7-32", labels: [], reviews: [], comments: [comment("ticket", "T", -150 * MINUTE), comment("request", PLAIN, -120 * MINUTE), comment("request", PLAIN, -100 * MINUTE), comment("parked", "Closed by the driver: orbit-tickets#7 is parked. The branch `chore/ticket-7-32` stays. The daily harness review re-plans the ticket.", -60 * MINUTE)] })
-  const shut = unparkScene([parkedFor(7, REVIEWER_REASON, [32]), ticket(9)], [reviewedPull()], [closedPull])
+  const shutTickets = [parkedFor(7, REVIEWER_REASON, [32]), ticket(9)]
+  const shut = unparkScene(shutTickets, [reviewedPull()], [structuredClone(closedPull)])
   await shut.run()
   same("drive: the first tick of a reviewer unpark reopens each pull request that the park closed, keeps the ticket parked and starts no new build", [only(shut.calls, "reopenPull").map((entry) => entry.slice(1)), only(shut.calls, "editLabels").length, shut.launched.length], [[["ui", 32]], 0, 0])
   await shut.run()
   const requestsOn32 = commentsOf(shut.calls, 32).filter((text) => text.includes(PLAIN))
   same("drive: the next tick unparks the ticket and sends one new request on the reopened pull request, with no park for the old requests and no new build", [only(shut.calls, "editLabels").map((entry) => [entry[1], entry[2], entry[3].remove ?? []]), unparkedLines(shut), requestsOn32.length, commentsOf(shut.calls, 32).filter((text) => text.startsWith(marked("parked", ""))).length, shut.launched.length, only(shut.calls, "reopenPull").length], [[["tickets", 7, ["parked"]]], ["ticket#7 unparked (the reviewer ended)"], 1, 0, 0, 1])
+  // Park B in the same driver process: the ticket parks again for the reviewer and `parkTicket` closes ui#32 again. When Pullfrog reviews again, ui#32 reopens again before the ticket unparks.
+  const again = shut.pulls.ui.find((entry) => entry.number === 32)
+  shut.pulls.ui.splice(shut.pulls.ui.indexOf(again), 1)
+  again.comments.push(comment("parked", "Closed by the driver: orbit-tickets#7 is parked again.", -10 * MINUTE))
+  shutTickets[0].labels.push("parked")
+  shutTickets[0].comments.push(comment("parked", parkText(REVIEWER_REASON, [32]), -10 * MINUTE))
+  const reviewed31 = shut.pulls.ui.find((entry) => entry.number === 31)
+  reviewed31.comments.push(comment("request", PLAIN, -8 * MINUTE))
+  reviewed31.reviews.push(review("APPROVED", HEAD, -6 * MINUTE))
+  await shut.run()
+  same("drive: a second reviewer park of the same pull request in one driver process reopens it again, keeps the ticket parked and starts no new build", [only(shut.calls, "reopenPull").map((entry) => entry.slice(1)), unparkedLines(shut).length, shut.launched.length, shutTickets[0].labels.includes("parked")], [[["ui", 32], ["ui", 32]], 1, 0, true])
+  await shut.run()
+  same("drive: the tick after the second reopen unparks the ticket and starts no new build", [unparkedLines(shut).length, shut.launched.length, only(shut.calls, "reopenPull").length], [2, 0, 2])
   const noReopen = unparkScene([parkedFor(7, REVIEWER_REASON, [32]), ticket(9)], [reviewedPull()], [closedPull])
   noReopen.env.github.reopenPull = async () => { throw new Error("the branch is gone") }
   await noReopen.run()
