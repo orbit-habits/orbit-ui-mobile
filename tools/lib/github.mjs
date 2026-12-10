@@ -895,6 +895,15 @@ export const carriedApproval = (pull) => {
   return review !== null && review.state === "APPROVED" && review.commit !== pull.headSha && (pull.sameDiffAs ?? []).includes(review.commit) ? review : null
 }
 
+/**
+ * True when the newest review pass blocked an earlier commit and a fix worker has pushed since. The pull request has had its one
+ * blocking round: the checks and the gate decide the new head, and no second Pullfrog verdict is awaited.
+ */
+export const fixedAfterBlockingReview = (pull, fixLaunches) => {
+  const review = newestReview(pull)
+  return review !== null && review.state === "CHANGES_REQUESTED" && (review.blocking?.length ?? 0) > 0 && review.commit !== pull.headSha && fixLaunches > 0
+}
+
 /** The first of major, minor and patch that differs between two dotted versions, or null when either is not numeric. */
 const semverChange = (from, to) => {
   if (!from || !to) return null
@@ -1076,8 +1085,8 @@ export const mergeBar = (pull, context = {}) => {
   failed.push(...lockReport(pull, context).map((entry) => entry.failure))
   if (redApplies({ labels: context.ticketLabels, files: pull.files }) && context.red !== "red") failed.push(RED_BAR_FAILURE)
   const review = newestReview(pull)
-  if (review === null || (review.commit !== pull.headSha && carriedApproval(pull) === null) || review.state !== "APPROVED") failed.push("review-not-approved-at-head")
-  if (needsWholeDiff(pull, context) && !wholeDiffApproved(pull, context)) failed.push("whole-diff-review-missing")
+  if (!fixedAfterBlockingReview(pull, context.fixLaunches ?? 0) && (review === null || (review.commit !== pull.headSha && carriedApproval(pull) === null) || review.state !== "APPROVED")) failed.push("review-not-approved-at-head")
+  if (!fixedAfterBlockingReview(pull, context.fixLaunches ?? 0) && needsWholeDiff(pull, context) && !wholeDiffApproved(pull, context)) failed.push("whole-diff-review-missing")
   if (!pull.threadsComplete) failed.push("threads-incomplete")
   const unresolved = pull.threads.filter((thread) => !thread.resolved).length
   if (unresolved > 0) failed.push(`threads-unresolved:${unresolved}`)

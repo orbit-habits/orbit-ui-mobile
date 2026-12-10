@@ -24,6 +24,7 @@ import {
   deleteBranch,
   ensureLabel,
   mergeBar,
+  fixedAfterBlockingReview,
   lintCheckOf,
   closesTicket,
   OWNER_BAR_FAILURES,
@@ -429,6 +430,11 @@ const mergeBarCases = (approved) => {
   same("lib/github.mjs: a dismissed newest review fails the bar", barOf({ reviews: [...ready.reviews, { ...review, state: "DISMISSED", submittedAt: "2026-11-20T09:30:00Z" }] }), ["review-not-approved-at-head"])
   same("lib/github.mjs: an approval at an earlier commit fails the bar", barOf({ reviews: [{ ...review, commit: ready.commits[3].sha }] }), ["review-not-approved-at-head"])
   same("lib/github.mjs: no review fails the bar", barOf({ reviews: [] }), ["review-not-approved-at-head"])
+  const blockedEarlier = { ...review, state: "CHANGES_REQUESTED", commit: ready.commits[3].sha, blocking: [{ class: "Spec", text: "x" }] }
+  same("lib/github.mjs: a blocking review at an earlier commit and a fix push pass the review part of the bar", barOf({ reviews: [blockedEarlier] }, { fixLaunches: 1 }), [])
+  same("lib/github.mjs: a blocking review at an earlier commit and no fix push fails the bar", barOf({ reviews: [blockedEarlier] }, { fixLaunches: 0 }), ["review-not-approved-at-head"])
+  same("lib/github.mjs: a blocking review at the head fails the bar whatever the fix pushes", barOf({ reviews: [{ ...blockedEarlier, commit: ready.headSha }] }, { fixLaunches: 1 }), ["review-not-approved-at-head", "whole-diff-review-missing"])
+  same("lib/github.mjs: fixedAfterBlockingReview needs a blocking finding", fixedAfterBlockingReview({ ...ready, reviews: [{ ...blockedEarlier, blocking: [] }] }, 1), false)
   same("lib/github.mjs: an approval of an earlier commit with the diff of the head carries to the bar", [barOf({ reviews: [{ ...review, commit: ready.commits[3].sha }], sameDiffAs: [ready.commits[3].sha] }), carriedApproval({ ...ready, reviews: [{ ...review, commit: ready.commits[3].sha }], sameDiffAs: [ready.commits[3].sha] })?.commit], [[], ready.commits[3].sha])
   same("lib/github.mjs: an earlier approval whose diff differs from the head does not carry", carriedApproval({ ...ready, reviews: [{ ...review, commit: ready.commits[3].sha }], sameDiffAs: [] }), null)
   same("lib/github.mjs: a carried approval does not replace a newer review that is not an approval", barOf({ reviews: [{ ...review, commit: ready.commits[3].sha }, { ...review, state: "CHANGES_REQUESTED", body: "x", submittedAt: "2026-11-20T09:30:00Z" }], sameDiffAs: [ready.commits[3].sha] }), ["review-not-approved-at-head"])
