@@ -503,7 +503,7 @@ jobs:
         env:
           PLAN_RESULT: ${{ needs.plan.result }}
           WEB_RESULT: ${{ needs.web-tests.result }}
-          WEB_HIT: ${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.outputs.count == '0' }}
+          WEB_HIT: ${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.result == 'success' && needs.web-select.outputs.count == '0' }}
           MOBILE_RESULT: ${{ needs.mobile-tests.result }}
           MOBILE_HIT: ${{ needs.plan.outputs.mobile-unit-hit }}
           WORKSPACE_RESULT: ${{ needs.checks.outputs.workspace-unit-result }}
@@ -653,7 +653,7 @@ jobs:
         run: ../../node_modules/.bin/vitest run --project=cross-app
 
       - name: Restore cached web unit results
-        if: needs.web-tests.result == 'skipped' && needs.web-select.outputs.count != '0'
+        if: needs.web-tests.result == 'skipped' && !(needs.web-select.result == 'success' && needs.web-select.outputs.count == '0')
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.WEB_UNIT_RESULTS }}
