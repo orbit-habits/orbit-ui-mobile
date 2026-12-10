@@ -144,6 +144,7 @@ describe('Chip (web)', () => {
             scrollWidth: button.scrollWidth,
             labelClipped: fit.scrollWidth > fit.clientWidth,
             labelFit: fit.dataset.fit,
+            labelWeight: getComputedStyle(fit).fontWeight,
             labelWidth: Math.ceil(textRects.reduce((sum, rect) => sum + rect.width, 0)),
             lines: new Set(textRects.map((rect) => Math.round(rect.top))).size,
             textOverflow: computed.textOverflow,
@@ -156,7 +157,7 @@ describe('Chip (web)', () => {
       expect(measured.whole.clientWidth).toBeGreaterThan(80)
       expect(measured.whole.scrollWidth).toBeLessThanOrEqual(measured.whole.clientWidth)
       expect(measured.whole.lines).toBe(1)
-      for (const read of [measured.base, measured.whole, measured.wrapped]) expect(read.labelFit).toBe('label')
+      for (const read of [measured.base, measured.whole, measured.wrapped]) expect([read.labelFit, read.labelWeight]).toEqual(['label', '500'])
       for (const read of [measured.whole, measured.wrapped]) expect(read.labelClipped).toBe(false)
       expect(measured.whole.textOverflow).toBe('clip')
       expect(measured.whole.whiteSpace).toBe('nowrap')
