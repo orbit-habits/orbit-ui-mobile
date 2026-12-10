@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { utf16Length } from '../validation/utf16-length'
 import { MAX_BULK_OPERATION_SIZE } from '../api/constants'
 import { habitLogSchema } from './calendar'
+import { toTime24 } from '../utils/time-field'
 import { MAX_HABIT_DESCRIPTION_LENGTH, MAX_HABIT_TITLE_LENGTH, MAX_TAGS_PER_HABIT } from '../validation/constants'
 
 export const habitScheduleSchema = z.enum(['OneTime', 'Recurring', 'Flexible', 'General'])
@@ -88,12 +89,16 @@ const reminderWhenResponseSchema = z.enum(['same_day', 'day_before', 'SameDay', 
     return when
   })
 
+const reminderClockHhMmResponseSchema = z.string().transform((time) => toTime24(time) || time)
+
 export const scheduledReminderTimeSchema = scheduledReminderTimeRequestSchema.extend({
   when: reminderWhenResponseSchema,
+  time: reminderClockHhMmResponseSchema,
 })
 
 export const relativeReminderTimeSchema = relativeReminderTimeRequestSchema.extend({
   when: reminderWhenResponseSchema.nullable().optional(),
+  time: reminderClockHhMmResponseSchema.nullable().optional(),
 })
 
 export const repeatReminderOptionsSchema = z.object({

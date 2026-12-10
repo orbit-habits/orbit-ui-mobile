@@ -6,8 +6,10 @@ import {
   validateTime,
   validateFrequency,
   validateScheduledReminders,
+  validateReminderSelection,
   validateHabitForm,
 } from '../validation/habit-form'
+import { relativeReminderTimeSchema, scheduledReminderTimeSchema } from '../types/habit'
 import { goalFormSchema } from '../validation/goal-form'
 import { validateTagForm } from '../validation/tag-form'
 
@@ -358,6 +360,28 @@ describe('validateScheduledReminders', () => {
   })
 })
 
+
+describe('reminder time read from the API', () => {
+  it('passes validateReminderSelection when the API writes HH:mm:ss', () => {
+    const reminder = scheduledReminderTimeSchema.parse({ when: 'DayBefore', time: '18:00:00' })
+    expect(reminder).toEqual({ when: 'day_before', time: '18:00' })
+    expect(validateReminderSelection(true, '09:30', [], [reminder])).toBeNull()
+  })
+
+  it('reads fractional seconds as HH:mm', () => {
+    expect(scheduledReminderTimeSchema.parse({ when: 'SameDay', time: '08:05:00.0000000' }).time).toBe('08:05')
+  })
+
+  it('reads the relative reminder clock as HH:mm', () => {
+    expect(relativeReminderTimeSchema.parse({ when: 'DayBefore', time: '18:00:00' }).time).toBe('18:00')
+    expect(relativeReminderTimeSchema.parse({ minutesBefore: 15 }).time).toBeUndefined()
+  })
+
+  it.each(['25:00', 'abc', '25:00:00'])('keeps %s invalid', (time) => {
+    const reminder = scheduledReminderTimeSchema.parse({ when: 'same_day', time })
+    expect(validateReminderSelection(true, '09:30', [], [reminder])).toBe('habits.form.invalidScheduledReminderTime')
+  })
+})
 
 describe('validateTagForm', () => {
   it('returns null for valid input', () => {
