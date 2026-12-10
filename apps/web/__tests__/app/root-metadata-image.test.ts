@@ -15,8 +15,7 @@ import { generateMetadata } from '@/app/layout'
 vi.mock('next-intl/server', () => ({
   getTranslations: async (namespace: 'meta') => createTranslator({ locale: 'en', messages: en, namespace }),
 }))
-vi.mock('@/app/fonts', () => ({ geist: {}, geistMono: {}, spaceGrotesk: {} }))
-vi.mock('@/components/posthog-provider', () => ({ PostHogProvider: () => null }))
+vi.mock('next/font/local', () => ({ default: ({ variable }: { variable: string }) => ({ variable }) }))
 
 const nodeRequire = createRequire(import.meta.url)
 const serverOnlyPath = nodeRequire.resolve('server-only')
@@ -61,6 +60,15 @@ async function loadStaticOpenGraphImage() {
 }
 
 describe('root link preview metadata image', () => {
+  it('loads the root layout with the real font and PostHog modules', async () => {
+    vi.stubEnv('NEXT_PUBLIC_POSTHOG_KEY', '')
+    const { geist } = await import('@/app/fonts')
+    const { PostHogProvider } = await import('@/components/posthog-provider')
+    expect(geist.variable).toBe('--font-geist')
+    expect(renderToStaticMarkup(createElement(PostHogProvider, null, 'child'))).toBe('child')
+    vi.unstubAllEnvs()
+  })
+
   it('sets no fixed /og-image.png URL in generateMetadata', async () => {
     const metadata = await generateMetadata()
     expect(metadata.openGraph).not.toHaveProperty('images')
