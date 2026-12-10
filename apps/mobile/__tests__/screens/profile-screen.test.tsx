@@ -1545,7 +1545,7 @@ describe('ProfileScreen', () => {
     mockStepUpVerified.current = true
     const tree = await renderProfileSubscreen('astra')
     await chooseApiKeyCreation(tree, mode === 'simple' ? 'profile.apiKeys.create' : 'profile.apiKeys.createScoped')
-    if (mode === 'scoped') TestRenderer.act(() => tree.root.findByProps({ accessibilityLabel: 'profile.apiKeys.scopeLabel' }).props.onChangeText('read_habits'))
+    if (mode === 'scoped') TestRenderer.act(() => checkScope(tree.root))
     const expiryField = expiryInput(tree)
     TestRenderer.act(() => expiryField.props.onChangeText(expiry))
     await nameAndCreateApiKey(tree)
@@ -1565,7 +1565,7 @@ describe('ProfileScreen', () => {
     await chooseApiKeyCreation(tree, 'profile.apiKeys.createScoped')
     const expiryField = expiryInput(tree)
     TestRenderer.act(() => expiryField.props.onChangeText('2099-12-31T23:59'))
-    TestRenderer.act(() => tree.root.findByProps({ accessibilityLabel: 'profile.apiKeys.scopeLabel' }).props.onChangeText('habits:read'))
+    TestRenderer.act(() => checkScope(tree.root))
     const clock = vi.spyOn(Date, 'now').mockReturnValue(new Date('2100-01-01T00:00:00Z').getTime())
     try {
       await nameAndCreateApiKey(tree)
@@ -1612,9 +1612,8 @@ describe('ProfileScreen', () => {
     await chooseApiKeyCreation(tree, 'profile.apiKeys.createScoped')
     const expiryField = expiryInput(tree)
     TestRenderer.act(() => expiryField.props.onChangeText('2099-12-31T23:59'))
-    const firstInput = tree.root.findByProps({ accessibilityLabel: 'profile.apiKeys.scopeLabel' })
     await TestRenderer.act(async () => {
-      firstInput.props.onChangeText('stale:scope')
+      checkScope(tree.root)
       tree.root.findByProps({ accessibilityLabel: 'orbitMcp.keyName' }).props.onChangeText('First key')
       await Promise.resolve()
     })
@@ -1631,14 +1630,14 @@ describe('ProfileScreen', () => {
     TestRenderer.act(() => tree.root.findByProps({ accessibilityRole: 'switch', accessibilityLabel: 'orbitMcp.readOnlyKeyLabel' }).props.onPress())
 
     await chooseApiKeyCreation(tree, 'profile.apiKeys.createScoped')
-    expect(tree.root.findByProps({ accessibilityLabel: 'profile.apiKeys.scopeLabel' }).props.value).toBe('')
+    expect(scopeRow(tree.root).props.checked).toBe(false)
     expect(tree.root.findByProps({ accessibilityLabel: 'orbitMcp.keyName' }).props.value).toBe('')
     const freshExpiryField = expiryInput(tree)
     expect(freshExpiryField.props.value).toBe('')
     TestRenderer.act(() => freshExpiryField.props.onChangeText('2099-12-31T23:59'))
     expect(nodeText(tree.root)).not.toContain('orbitMcp.createKeyError')
     await TestRenderer.act(async () => {
-      tree.root.findByProps({ accessibilityLabel: 'profile.apiKeys.scopeLabel' }).props.onChangeText('fresh:scope')
+      checkScope(tree.root)
       tree.root.findByProps({ accessibilityLabel: 'orbitMcp.keyName' }).props.onChangeText('Second key')
       await Promise.resolve()
     })
@@ -1648,7 +1647,7 @@ describe('ProfileScreen', () => {
       await Promise.resolve()
     })
     expect(mockApiClient).toHaveBeenCalledWith(API.apiKeys.create, expect.objectContaining({
-      body: JSON.stringify({ name: 'Second key', scopes: ['fresh:scope'], expiresAtUtc: '2099-12-31T23:59:00.000Z' , isReadOnly: true}),
+      body: JSON.stringify({ name: 'Second key', scopes: ['read_habits'], expiresAtUtc: '2099-12-31T23:59:00.000Z' , isReadOnly: true}),
     }))
     expect(nodeText(tree.root)).toContain('orb_secret')
     TestRenderer.act(() => findButtonByName(tree, 'orbitMcp.done').props.onPress())
@@ -1657,7 +1656,7 @@ describe('ProfileScreen', () => {
     mockCreateGrant.consumed = false
     const secondTree = await renderProfileSubscreen('astra')
     await chooseApiKeyCreation(secondTree, 'profile.apiKeys.createScoped')
-    expect(secondTree.root.findByProps({ accessibilityLabel: 'profile.apiKeys.scopeLabel' }).props.value).toBe('')
+    expect(scopeRow(secondTree.root).props.checked).toBe(false)
   })
 
   it.each(['simple', 'scoped'])('requires a fresh verified grant before creating a second key (%s)', async (mode) => {
@@ -1707,7 +1706,7 @@ describe('ProfileScreen', () => {
     await chooseApiKeyCreation(secondTree, mode === 'simple' ? 'profile.apiKeys.create' : 'profile.apiKeys.createScoped')
     expect(expiryInput(secondTree).props.value).toBe('2099-12-31T23:59')
     if (mode === 'scoped') {
-      TestRenderer.act(() => secondTree.root.findByProps({ accessibilityLabel: 'profile.apiKeys.scopeLabel' }).props.onChangeText('read_habits'))
+      TestRenderer.act(() => checkScope(secondTree.root))
     }
     await nameAndCreateApiKey(secondTree)
     expect(nodeText(secondTree.root)).toContain('orb_second')
@@ -1734,7 +1733,7 @@ describe('ProfileScreen', () => {
     const submit = async (view: Awaited<ReturnType<typeof renderProfileSubscreen>>) => {
       await chooseApiKeyCreation(view, mode === 'simple' ? 'profile.apiKeys.create' : 'profile.apiKeys.createScoped')
       if (mode === 'scoped') {
-        TestRenderer.act(() => view.root.findByProps({ accessibilityLabel: 'profile.apiKeys.scopeLabel' }).props.onChangeText('read_habits'))
+        TestRenderer.act(() => checkScope(view.root))
       }
       if (view === tree) { const field = expiryInput(view); TestRenderer.act(() => field.props.onChangeText('2099-12-31T23:59')) }
       else expect(expiryInput(view).props.value).toBe('2099-12-31T23:59')
@@ -1774,7 +1773,7 @@ describe('ProfileScreen', () => {
     const expiryField = expiryInput(tree)
     TestRenderer.act(() => expiryField.props.onChangeText('2099-12-31T23:59'))
     if (mode === 'scoped') {
-      TestRenderer.act(() => tree.root.findByProps({ accessibilityLabel: 'profile.apiKeys.scopeLabel' }).props.onChangeText('read_habits'))
+      TestRenderer.act(() => checkScope(tree.root))
     }
     await nameAndCreateApiKey(tree)
     expect(mockApiClient).toHaveBeenCalledTimes(1)
@@ -2512,3 +2511,11 @@ it('places the Perfil bell inside the page scroller and opens Avisos', async () 
 
 
 })
+
+const SCOPE_ROW = 'profile.apiKeys.scopes.readHabits'
+function scopeRow(root: { findAll: (test: (node: { props: Record<string, unknown> }) => boolean) => { props: Record<string, any> }[] }, label = SCOPE_ROW) {
+  return root.findAll((node) => node.props.label === label && typeof node.props.onChange === 'function' && 'checked' in node.props)[0]!
+}
+function checkScope(root: Parameters<typeof scopeRow>[0], label = SCOPE_ROW) {
+  scopeRow(root, label).props.onChange(true)
+}

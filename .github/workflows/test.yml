@@ -652,6 +652,7 @@ jobs:
         working-directory: apps/web
         run: ../../node_modules/.bin/vitest run --project=cross-app
 
+      # A skipped job has no outputs, and GitHub casts a null output to 0, so this step reads the plan hit, not the Web select count.
       - name: Restore cached web unit results
         if: needs.web-tests.result == 'skipped' && needs.plan.outputs.web-unit-hit == 'true'
         uses: actions/cache/restore@v6
