@@ -60,7 +60,8 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   missing saved token or a failed swap keeps the hold and logs why once. When the Reviewer row has no stop, the secret swaps
   back. A Pullfrog usage limit stops the row that held the secret when its run started, and only that row loses its launches.
   A pull request whose run hit the limit of a row that no longer holds the secret sends its request again at once. The weekly
-  stop issue and the questions, harness review and finding runs stay on the Reviewer row. A worker that ends on
+  stop issue stays on the Reviewer row. The questions, harness review and finding runs start on the first claude row with room,
+  the row main first, and a usage limit stops the row that ran them. A worker that ends on
   a usage limit stops its row until its reset, and the order starts again on another row. The pace line and each launch
   record name the row. The driver still merges a pull request that meets the bar.
   When git cannot prepare the worktree of an order, no launch counts toward a cap. The driver logs the error, tells the owner
@@ -2534,13 +2535,14 @@ const endFinding = async (env, mem, row, finding, result) => {
  * main account. The run is a detached child with a timeout and holds the slot until it ends. An open ticket with the key ends the finding first.
  */
 const startFinding = async (env, mem, { blocked, free, row }) => {
-  if (!env.driverWorktree || blocked !== null || (free[row] ?? 0) <= 0 || runLive(env, mem, FINDING_RUN)) return
+  if (!env.driverWorktree || blocked !== null || row === null || (free[row] ?? 0) <= 0 || runLive(env, mem, FINDING_RUN)) return
   const [next] = readFindings(env.stateDir)
   if (next === undefined) return
   if (await filedFinding(env, next) !== null) return dropFinding(env, next.key)
   writeFindings(env.stateDir, readFindings(env.stateDir).map((entry) => (entry.key === next.key ? { ...entry, tries: entry.tries + 1 } : entry)))
   free[row] -= 1
-  await startRunOf(env, mem, { ...FINDING_RUN, order: findingOrder(next) }, env.worker.findingInvocation, { limits: { ...env.worker.WORKER_LIMITS, hardCeilingMs: FINDING_TIMEOUT_MS }, onExit: (result) => endFinding(env, mem, row, next, result), onRefused: () => refundFinding(env, next, "a hook refused the start of the run") })
+  mem.findingRow = row
+  await startRunOf(env, mem, { ...FINDING_RUN, order: findingOrder(next) }, env.worker.findingInvocation, { row, limits: { ...env.worker.WORKER_LIMITS, hardCeilingMs: FINDING_TIMEOUT_MS }, onExit: (result) => endFinding(env, mem, row, next, result), onRefused: () => refundFinding(env, next, "a hook refused the start of the run") })
 }
 
 const outsideTicket = async (env, ctx, pull) => {
@@ -4771,6 +4773,15 @@ export const claudeRowsOf = (env, mem, paces, marked = new Set()) => {
   })
 }
 
+/**
+ * The names of the claude rows that a questions run, a harness review or a finding run can start on, in start order: the row `main`
+ * first, then the other rows in table order. A row has room when it has no stop of any kind (a usage limit, a hold or the weekly pace stop,
+ * which only `/over-limit` lifts) and is not in `skip`. Precedent: the LiteLLM Router cools down a deployment after a 429 and serves from the next one (https://docs.litellm.ai/docs/routing).
+ */
+export const runRowsOf = (mem, paces, skip = new Set()) => [...mem.rows.filter((row) => row.name === MAIN), ...mem.rows.filter((row) => row.name !== MAIN)]
+  .filter((row) => row.runner === "claude" && paces[row.name] && paces[row.name].state !== "absent" && paces[row.name].stopped === false && !skip.has(row.name))
+  .map((row) => row.name)
+
 /** Sets the rows that the judge and review calls of this tick read. A row that a call marked earlier in this tick stays marked. */
 const armClaudeRows = (env, mem, paces) => {
   const marked = new Set((env.claudeRows ?? []).filter((row) => row.marked).map((row) => row.name))
@@ -5039,18 +5050,18 @@ const runLive = (env, mem, { stem, slot }) => mem[slot] !== null || pidFileOf(en
 
 /**
  * Starts one headless coordinator run. The run takes no worker slot. It runs in its own worktree (`runWorktree`), not in the driver
- * worktree, so a driver switch does not wait for it. It runs on the login of the Reviewer row with the coordinator model and the owner's gh login.
+ * worktree, so a driver switch does not wait for it. It runs on the login of `row` (a claude row with room, chosen by `runRowsOf`) with the coordinator model and the owner's gh login.
  * The start goes to `<stem>.json` before the launch, with `endedAt` null until the end of the run is recorded. A start that a hook
- * refused is no run: the Reviewer row waits, `<stem>.json` goes back to the run before it, so no interval or retry wait counts the
+ * refused is no run: its row waits, `<stem>.json` goes back to the run before it, so no interval or retry wait counts the
  * start, and `onRefused` runs in place of `onExit`.
  */
-const startRunOf = async (env, mem, run, invocationOf, { limits = null, state = null, onExit = null, onRefused = null } = {}) => {
+const startRunOf = async (env, mem, run, invocationOf, { row = null, limits = null, state = null, onExit = null, onRefused = null } = {}) => {
   const { stem, slot, order } = run
   // The worker token cannot read the ticket repository, so the run uses the owner's gh login and never falls back to the worker token.
   const token = await env.worker.readOwnerToken({ parentEnvironment: process.env })
   if (token === null) return log(env, stem, "refused", "no owner gh login: run gh auth login")
-  // The run uses the login of the Reviewer row, because the slot, the block and the stop of that row gate it.
-  const reviewer = reviewerOf(mem)
+  // The run uses the login of its row, because the slot, the block and the stop of that row gate it.
+  const reviewer = row
   const configDirectory = reviewer === null || runnerOfAccount(mem, reviewer) !== "claude" ? null : claudeHomeOf(env.home, reviewer, rowOf(mem, reviewer))
   const invocation = invocationOf({ home: env.home, parentEnvironment: process.env, token, configDirectory })
   const worktree = await runWorktree(env, run)
@@ -5060,10 +5071,10 @@ const startRunOf = async (env, mem, run, invocationOf, { limits = null, state = 
   const before = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null
   writeFileSync(stateFile, `${JSON.stringify({ startedAt, logFile, endedAt: null, ...state })}\n`)
   const running = env.worker.launch({ invocation, worktree, order, logFile, pidFile: join(env.stateDir, `${stem}.pid`), ...(limits === null ? {} : { limits }) })
-  log(env, stem, "launch")
+  log(env, stem, "launch", reviewer ?? MAIN)
   mem[slot] = running.then(async (result) => {
     log(env, stem, "exit", String(result.exitCode ?? result.spawnError ?? result.killReason ?? "none"))
-    // With no Reviewer row no hold gates the next start, so the start record stays and its interval applies.
+    // With no row no hold gates the next start, so the start record stays and its interval applies.
     const refused = reviewer === null ? null : result.result?.refusedStart ?? null
     if (refused !== null) {
       holdRefused(env, mem, reviewer, refused, stem)
@@ -5106,7 +5117,7 @@ const endQuestionsRun = async (env, saved, exit, afterTickets = null) => {
  * Starts one `/questions --auto` run when no run is live and a held item has a `needs-owner` report newer than the last run. While
  * held items remain, it also starts one after a failed run, and 2 hours after the end of a good run. Reaps an unended run first.
  */
-const startQuestions = async (env, mem, { tickets, states, blocked }) => {
+const startQuestions = async (env, mem, { tickets, states, blocked, row }) => {
   if (!env.driverWorktree || runLive(env, mem, QUESTIONS_RUN)) return
   let saved = readRunState(env.stateDir, QUESTIONS_RUN)
   if (saved !== null && (saved.endedAt === null || (!("endedAt" in saved) && existsSync(questionsLogOf(env.stateDir, saved.startedAt))))) {
@@ -5121,6 +5132,7 @@ const startQuestions = async (env, mem, { tickets, states, blocked }) => {
   if (blocked !== null) return logChange(env, mem, { scope: `wait ${stem}`, signature: blocked, item: stem, action: "wait", reason: `${blocked}: ${held.join(", ")}` })
   const before = questionsBefore(env, tickets)
   await startRunOf(env, mem, QUESTIONS_RUN, env.worker.questionsInvocation, {
+    row,
     state: { before },
     onExit: async (result, meta) => {
       await stopForRun(env, mem, meta.row, result, "a worker")
@@ -5164,7 +5176,7 @@ const lastGoodReview = (env) => {
  * good end is more than 24 hours old. A review that did not end well starts again on the next free tick. It stops with the main account at 90% like a worker. No owner run starts it, and the driver
  * sends no notice for it.
  */
-const startHarnessReview = async (env, mem, { tickets, states, blocked }) => {
+const startHarnessReview = async (env, mem, { tickets, states, blocked, row }) => {
   if (!env.driverWorktree || runLive(env, mem, HARNESS_REVIEW_RUN)) return
   if (env.now() - lastGoodReview(env) <= HARNESS_REVIEW_EVERY_MS) return
   const parked = parkedItems(tickets, states)
@@ -5172,6 +5184,7 @@ const startHarnessReview = async (env, mem, { tickets, states, blocked }) => {
   const { stem } = HARNESS_REVIEW_RUN
   if (blocked !== null) return logChange(env, mem, { scope: `wait ${stem}`, signature: blocked, item: stem, action: "wait", reason: `${blocked}: ${parked.join(", ")}` })
   await startRunOf(env, mem, HARNESS_REVIEW_RUN, env.worker.harnessReviewInvocation, {
+    row,
     onExit: async (result, meta) => {
       const good = result.exitCode === 0 && !result.killReason && !result.result?.refusedStart && result.result?.usageLimitReached !== true
       recordReviewEnd(env, meta, good)
@@ -5321,17 +5334,17 @@ const runTick = async (env, mem) => {
   const declared = reviewerOf(mem)
   const reviewer = await settleReviewer(env, mem, { declared, paces })
   if (account.ok && declared !== null) await syncStop(env, tickets, paces[declared], { holdsPullfrog: reviewer === declared })
-  // Only the Pullfrog request hold reads the holder. The questions, harness review and finding runs start on the main account, so the declared row decides their stop and slot.
+  // Only the Pullfrog request hold reads the holder. The questions, harness review and finding runs pick their own row (`runRowsOf`).
   const reviewerStopped = reviewer !== null && paces[reviewer].stopped
-  const declaredStopped = declared !== null && paces[declared].stopped
   markPhase("settle")
   const names = mem.rows.map((row) => row.name)
   const stoppedAll = names.every((name) => paces[name].state === "absent" || paces[name].stopped)
   const free = Object.fromEntries(names.map((name) => [name, paces[name].free]))
   // The probes can change a pace, so the rows are set again. A row that a call marked in this tick stays marked.
   armClaudeRows(env, mem, paces)
-  // A live finding run holds one slot of the declared Reviewer row.
-  if (declared !== null && runLive(env, mem, FINDING_RUN)) free[declared] = Math.max(0, free[declared] - 1)
+  // A live finding run holds one slot of the row that it started on.
+  const findingRow = mem.findingRow ?? declared
+  if (findingRow !== null && findingRow in free && runLive(env, mem, FINDING_RUN)) free[findingRow] = Math.max(0, free[findingRow] - 1)
   const sumFree = (rowNames) => rowNames.reduce((total, name) => total + free[name], 0)
   const claudeRoom = () => sumFree(mem.rows.filter((row) => row.runner === "claude").map((row) => row.name))
   const full = stoppedAll ? "the weekly usage stop holds every worker" : "every free worker slot is taken"
@@ -5436,10 +5449,12 @@ const runTick = async (env, mem) => {
     markPhase("launch")
     await sweepWorktrees(env, mem, states).catch((error) => log(env, "worktrees", "error", error.message))
     markPhase("sweep")
-    const runBlock = holdReason ?? (declaredStopped ? "the main account is stopped" : limitSeen.rows.has(declared) ? limitStop(declared) : null)
-    await startQuestions(env, mem, { tickets, states, blocked: runBlock }).catch((error) => log(env, QUESTIONS_RUN.stem, "error", error.message))
-    await startHarnessReview(env, mem, { tickets, states, blocked: runBlock }).catch((error) => log(env, HARNESS_REVIEW_RUN.stem, "error", error.message))
-    await startFinding(env, mem, { blocked: runBlock, free, row: declared }).catch((error) => log(env, FINDING_RUN.stem, "error", error.message))
+    // The questions run, the harness review and the finding run start on the first claude row with room, the row `main` first.
+    const runRows = runRowsOf(mem, paces, new Set([...limitSeen.rows, ...(env.claudeRows ?? []).filter((entry) => entry.marked).map((entry) => entry.name)]))
+    const runBlock = holdReason ?? (runRows.length > 0 ? null : limitSeen.rows.size > 0 ? limitStop() : "no claude row has room")
+    await startQuestions(env, mem, { tickets, states, blocked: runBlock, row: runRows[0] ?? null }).catch((error) => log(env, QUESTIONS_RUN.stem, "error", error.message))
+    await startHarnessReview(env, mem, { tickets, states, blocked: runBlock, row: runRows[0] ?? null }).catch((error) => log(env, HARNESS_REVIEW_RUN.stem, "error", error.message))
+    await startFinding(env, mem, { blocked: runBlock, free, row: runRows.find((name) => (free[name] ?? 0) > 0) ?? null }).catch((error) => log(env, FINDING_RUN.stem, "error", error.message))
     markPhase("questions")
   }
   if (!env.dryRun && env.now() - mem.lastIntakeAt >= HOUR_MS) {
