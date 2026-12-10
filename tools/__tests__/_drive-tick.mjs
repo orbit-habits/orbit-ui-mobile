@@ -5785,15 +5785,37 @@ const twoAccountCases = async () => {
   same("drive: a failed login never moves to a row that the probe reads as limited", [loginProbe.env.reviewerSecret.holder(), moveLines(loginProbe).length, secretTokens(loginProbe).length], [null, 0, 0])
 
   // Unpark by cause: a ticket parked for a reviewer with no review gets its label back when Pullfrog starts a review after the park, and a ticket parked for another cause stays parked.
-  const parkText = (reason) => `Parked by the driver: ${reason}. The driver starts no launch for it. The daily harness review re-plans it.`
-  const parkedFor = (number, reason) => ticket(number, { labels: ["repo:ui", "Improvement", "parked"], comments: [comment("parked", parkText(reason), -60 * MINUTE)] })
-  const unparkScene = (reasons, extra = {}) => scenario({ tickets: [parkedFor(7, reasons[0]), parkedFor(8, reasons[1]), ticket(9)], pulls: { ui: [pull(31, { tracks: 9, headRef: "chore/ticket-9-31", labels: [], comments: [comment("ticket", "T", -90 * MINUTE), comment("request", PLAIN, -30 * MINUTE)], reviews: [review("APPROVED", HEAD, -20 * MINUTE)] }), pull(32, { tracks: 7, headRef: "chore/ticket-7-32", labels: ["parked"], draft: true })] }, ...extra })
-  const unparked = unparkScene(["Pullfrog gave no review after two requests", "the owner declined to name a path"])
-  await unparked.run()
-  same("drive: a ticket parked for a reviewer with no review is unparked with its pull request when Pullfrog reviews again, with one log line", [only(unparked.calls, "editLabels").map((entry) => [entry[1], entry[2], entry[3].remove ?? []]), unparked.messages.filter((line) => line.includes(" unparked (")).map((line) => line.slice(line.indexOf("ticket#"))), unparked.tickets?.find?.((entry) => entry.number === 7)?.labels ?? null], [[["ui", 32, ["parked"]], ["tickets", 7, ["parked"]]], ["ticket#7 unparked (the reviewer ended)"], null])
-  const stillParked = unparkScene(["Pullfrog gave no review after two requests", "x"], { pulls: { ui: [pull(31, { tracks: 9, headRef: "chore/ticket-9-31", comments: [comment("ticket", "T", -90 * MINUTE), comment("request", PLAIN, -30 * MINUTE)], reviews: [] })] } })
+  // The state is what `parkTicket` writes: the park comment of the ticket that lists the closed pull requests, and on each closed pull request a `parked` comment, no label and the state CLOSED.
+  const parkText = (reason, closed = []) => `Parked by the driver: ${reason}. The driver starts no launch for it. The daily harness review re-plans it.\n\nPlans and launches:\n- \`chore/ticket-7-32\`: build on a model\n\nRe-plans:\n\n\nClosed pull requests, with their branches kept:\n${closed.length > 0 ? closed.map((number) => `- ui#${number}: branch \`chore/ticket-7-${number}\``).join("\n") : "- none"}`
+  const parkedFor = (number, reason, closed = []) => ticket(number, { labels: ["repo:ui", "Improvement", "parked"], comments: [comment("parked", parkText(reason, closed), -60 * MINUTE)] })
+  const reviewedPull = (extra = {}) => pull(31, { tracks: 9, headRef: "chore/ticket-9-31", comments: [comment("ticket", "T", -90 * MINUTE), comment("request", PLAIN, -30 * MINUTE)], reviews: [review("APPROVED", HEAD, -20 * MINUTE)], ...extra })
+  const REVIEWER_REASON = "Pullfrog gave no review after two requests"
+  const unparkScene = (tickets, open, shut = []) => {
+    const pulls = { ui: open, api: [], landing: [] }
+    const scene = scenario({ tickets, pulls })
+    keepWrites(scene, tickets, pulls)
+    scene.env.github.reopenPull = async (key, number) => { scene.calls.push(["reopenPull", key, number]); pulls.ui.push(shut.find((entry) => entry.number === number)) }
+    return scene
+  }
+  const unparkedLines = (scene) => scene.messages.filter((line) => line.includes(" unparked (")).map((line) => line.slice(line.indexOf("ticket#")))
+  const noPulls = unparkScene([parkedFor(7, REVIEWER_REASON), parkedFor(8, "the owner declined to name a path"), ticket(9)], [reviewedPull()])
+  await noPulls.run()
+  same("drive: a ticket parked for a reviewer with no review and no closed pull request is unparked when Pullfrog reviews again, with one log line and no other ticket touched", [only(noPulls.calls, "editLabels").map((entry) => [entry[1], entry[2], entry[3].remove ?? []]), unparkedLines(noPulls), only(noPulls.calls, "reopenPull").length], [[["tickets", 7, ["parked"]]], ["ticket#7 unparked (the reviewer ended)"], 0])
+  const stillParked = unparkScene([parkedFor(7, REVIEWER_REASON), ticket(9)], [reviewedPull({ reviews: [] })])
   await stillParked.run()
-  same("drive: a ticket parked for a reviewer with no review stays parked while no Pullfrog start follows a request after the park", [only(stillParked.calls, "editLabels").length, stillParked.messages.filter((line) => line.includes(" unparked (")).length], [0, 0])
+  same("drive: a ticket parked for a reviewer with no review stays parked while no Pullfrog start follows a request after the park", [only(stillParked.calls, "editLabels").length, only(stillParked.calls, "reopenPull").length, unparkedLines(stillParked).length], [0, 0, 0])
+  // The closed pull request has two requests that no review answered. The park comment on it comes after them.
+  const closedPull = pull(32, { tracks: 7, headRef: "chore/ticket-7-32", labels: [], reviews: [], comments: [comment("ticket", "T", -150 * MINUTE), comment("request", PLAIN, -120 * MINUTE), comment("request", PLAIN, -100 * MINUTE), comment("parked", "Closed by the driver: orbit-tickets#7 is parked. The branch `chore/ticket-7-32` stays. The daily harness review re-plans the ticket.", -60 * MINUTE)] })
+  const shut = unparkScene([parkedFor(7, REVIEWER_REASON, [32]), ticket(9)], [reviewedPull()], [closedPull])
+  await shut.run()
+  same("drive: the first tick of a reviewer unpark reopens each pull request that the park closed, keeps the ticket parked and starts no new build", [only(shut.calls, "reopenPull").map((entry) => entry.slice(1)), only(shut.calls, "editLabels").length, shut.launched.length], [[["ui", 32]], 0, 0])
+  await shut.run()
+  const requestsOn32 = commentsOf(shut.calls, 32).filter((text) => text.includes(PLAIN))
+  same("drive: the next tick unparks the ticket and sends one new request on the reopened pull request, with no park for the old requests and no new build", [only(shut.calls, "editLabels").map((entry) => [entry[1], entry[2], entry[3].remove ?? []]), unparkedLines(shut), requestsOn32.length, commentsOf(shut.calls, 32).filter((text) => text.startsWith(marked("parked", ""))).length, shut.launched.length, only(shut.calls, "reopenPull").length], [[["tickets", 7, ["parked"]]], ["ticket#7 unparked (the reviewer ended)"], 1, 0, 0, 1])
+  const noReopen = unparkScene([parkedFor(7, REVIEWER_REASON, [32]), ticket(9)], [reviewedPull()], [closedPull])
+  noReopen.env.github.reopenPull = async () => { throw new Error("the branch is gone") }
+  await noReopen.run()
+  same("drive: a pull request that cannot reopen does not hold the unpark of its ticket", [only(noReopen.calls, "editLabels").map((entry) => [entry[1], entry[2]]), unparkedLines(noReopen)], [[["tickets", 7]], ["ticket#7 unparked (the reviewer ended)"]])
   const moveUsage = await usageText()
   T("drive: the usage describes moving the Pullfrog secret on a usage limit and saving each claude row token", /swaps the secret/.test(moveUsage) && /never on a weekly pace stop/.test(moveUsage) && /Reviewer row too/.test(moveUsage), moveUsage)
 

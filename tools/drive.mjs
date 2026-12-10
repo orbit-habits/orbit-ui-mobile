@@ -732,7 +732,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -1725,7 +1725,11 @@ const answers = (runs, pass, request) => {
 }
 
 /** The requests that no review pass answers. */
-const unansweredRequests = (pull, runs) => requestsOf(pull).filter((request) => !passesOf(pull).some((pass) => answers(runs, pass, request)))
+const unansweredRequests = (pull, runs) => {
+  // A request from before the newest park comment of the pull request belongs to the park: an unpark starts the count again.
+  const parkedAt = newestOf(pull.comments, PARKED)
+  return requestsOf(pull).filter((request) => Date.parse(request.createdAt) > parkedAt && !passesOf(pull).some((pass) => answers(runs, pass, request)))
+}
 
 /** The whole-diff requests for the head that a review pass answered. */
 const answeredWholeDiffRequests = (pull, runs) => requestsOf(pull).filter((request) => request.whole && requestCommit(pull, runs, request) === pull.headSha && passesOf(pull).some((entry) => answers(runs, entry, request))).length
@@ -4007,21 +4011,28 @@ const parkPull = async (env, { repoKey, pull, reason }) => {
 const REVIEWER_PARK = /^Parked by the driver: Pullfrog gave no review after two requests\b/
 
 /**
- * Unparks by cause: removes `parked` from a ticket and its pull requests when the cause in its newest park comment no longer holds.
- * The reviewer cause ends when a Pullfrog start comment or review follows a request that came after the park. It logs one line for each
- * ticket. A failed label write logs the error and leaves the ticket parked for the next tick.
+ * Unparks by cause: removes `parked` from a ticket when the cause in its newest park comment no longer holds. The reviewer cause ends
+ * when a Pullfrog start comment or review follows a request that came after the park. `parkTicket` closed the pull requests that its
+ * comment lists and labelled none, so the first tick reopens each of them and keeps the ticket parked: admission then starts no new build.
+ * The next tick finds them open, removes the label and logs one line, and the plan sends one new request on each reopened pull request.
+ * A pull request that cannot reopen, or that stays out of the read after one reopen, does not hold the unpark. A failed label write logs
+ * the error and leaves the ticket parked for the next tick.
  */
-const unparkEnded = async (env, tickets, states) => {
+const unparkEnded = async (env, mem, tickets, states) => {
   if (env.dryRun) return
   const pulls = states.flatMap((state) => state.pulls)
   for (const ticket of tickets.filter((entry) => entry.labels.includes(PARKED))) {
     const park = ticket.comments.filter((entry) => entry.kind === PARKED).sort((left, right) => left.createdAt.localeCompare(right.createdAt)).at(-1)
     if (park === undefined || !REVIEWER_PARK.test(bodyAfterMarker(park)) || !pullfrogStart(pulls, Date.parse(park.createdAt)).started) continue
+    const closed = [...bodyAfterMarker(park).matchAll(/^- (\w+)#(\d+): branch /gm)].map(([, repoKey, number]) => ({ repoKey, number: Number(number), key: `${repoKey}#${number}` }))
+    const shut = closed.filter(({ repoKey, number }) => !states.some((state) => state.repositoryKey === repoKey && state.pulls.some((pull) => pull.number === number)) && !mem.reopened.has(`${repoKey}#${number}`))
+    let reopened = 0
+    for (const { repoKey, number, key } of shut) {
+      mem.reopened.add(key)
+      try { await env.github.reopenPull(repoKey, number); reopened += 1; log(env, key, "reopened", `the park of ticket#${ticket.number} ended`) } catch (error) { log(env, key, "reopen-failed", error.message) }
+    }
+    if (reopened > 0) continue
     try {
-      for (const state of states) for (const pull of state.pulls.filter((entry) => entry.tracks === ticket.number && entry.labels.includes(PARKED))) {
-        await env.github.editLabels(state.repositoryKey, pull.number, { remove: [PARKED] })
-        pull.labels = pull.labels.filter((label) => label !== PARKED)
-      }
       await env.github.editLabels("tickets", ticket.number, { remove: [PARKED] })
       ticket.labels = ticket.labels.filter((label) => label !== PARKED)
       log(env, `ticket#${ticket.number}`, "unparked", "the reviewer ended")
@@ -5356,7 +5367,7 @@ const runTick = async (env, mem) => {
   // Before any plan reads the ticket: a re-plan that a failed post left short gets its missing note or parts.
   if (!env.dryRun) await resumeReplans(env, tickets).catch((error) => log(env, "replan", "resume-error", error.message))
   await settleQuestions(env, mem, tickets, states)
-  await unparkEnded(env, tickets, states)
+  await unparkEnded(env, mem, tickets, states)
   const account = await trackAccount(env, mem, tickets, status)
   const paused = pauseIssue(tickets)
   if (account.ok) readRunningReadings(env, mem, running)
