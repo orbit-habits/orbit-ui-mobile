@@ -31,6 +31,8 @@ import { PersonalText } from '@/components/ui/personal-text'
 import { BottomTabBar } from '@/components/navigation/bottom-tab-bar'
 import { DestinationIcon } from '@/components/navigation/destination-icon'
 import { loadAppFonts } from './app-fonts'
+import type { Locator } from '@playwright/test'
+import { readControlPaint } from '@/e2e/layout/control-paint'
 import { expectFillShape, expectInteractionFill } from '@/e2e/layout/label-interaction-fill'
 import { expectLabelsFit, expectLegendFits, markUserText } from '@/e2e/layout/label-fit-contract'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from './chromium'
@@ -460,6 +462,53 @@ describe('label and interaction fill guards in Chromium', () => {
         element.addEventListener('pointerdown', () => element.replaceWith(element.cloneNode(true)))
       })
       await expect(expectInteractionFill(page.locator('button'))).rejects.toThrow('control enters its observable press state')
+    } finally { await page.close() }
+  })
+
+  async function renderReplaceableButton(styles: string) {
+    const page = await browser.newPage()
+    await page.setContent(`<!doctype html><style>
+      button { width: 100px; height: 48px; border: 0; border-radius: 8px; background: rgb(220, 220, 220); }
+      ${styles}
+    </style><button>Options</button>`)
+    const replaceButton = () => page.evaluate(() => { const button = document.querySelector('button')!; button.replaceWith(button.cloneNode(true)) })
+    return { page, control: page.locator('button'), replaceButton }
+  }
+
+  it('does not count a hover read of a replaced control as a hover fill', async () => {
+    const { page, control, replaceButton } = await renderReplaceableButton('button:active { background: rgb(140, 140, 140); }')
+    try {
+      const evaluate = control.evaluate.bind(control) as (read: unknown, argument?: unknown) => Promise<unknown>
+      let replaced = false
+      control.evaluate = (async (read: unknown, argument?: unknown) => {
+        if (replaced || read !== readControlPaint || !await page.locator('button:hover').count()) return evaluate(read, argument)
+        replaced = true
+        const stale = (await control.elementHandle())!
+        await replaceButton()
+        return stale.evaluate(readControlPaint)
+      }) as Locator['evaluate']
+      await expect(expectInteractionFill(control)).rejects.toThrow('hover paints the control fill')
+      expect(replaced).toBe(true)
+    } finally { await page.close() }
+  })
+
+  it('does not count a press read of a replaced control as a press fill', async () => {
+    const { page, control, replaceButton } = await renderReplaceableButton('button:hover { background: rgb(180, 180, 180); }')
+    try {
+      const elementHandle = control.elementHandle.bind(control)
+      const pressShapeReads = 2
+      const pressReadComparedWithRest = pressShapeReads + 1
+      let pressReads = 0
+      control.elementHandle = (async () => {
+        const handle = (await elementHandle())!
+        const evaluate = handle.evaluate.bind(handle) as (read: unknown, argument?: unknown) => Promise<unknown>
+        handle.evaluate = (async (read: unknown, argument?: unknown) => {
+          if (read === readControlPaint && ++pressReads === pressReadComparedWithRest) await replaceButton()
+          return evaluate(read, argument)
+        }) as typeof handle.evaluate
+        return handle
+      }) as Locator['elementHandle']
+      await expect(expectInteractionFill(control)).rejects.toThrow('the press reads come from a live node')
     } finally { await page.close() }
   })
 
