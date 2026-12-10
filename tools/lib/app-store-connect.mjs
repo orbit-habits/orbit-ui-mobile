@@ -63,6 +63,7 @@ export const apiClient = (createToken, request = fetch, wait = delay) => {
       if (attempt === RETRY_WAITS_MS.length || !RETRY_STATUSES[options.method].has(response.status)) {
         throw new Error(`App Store Connect ${options.method} ${new URL(url).pathname} failed (HTTP ${response.status})${await errorSummary(response)}`)
       }
+      // A body that already failed (the deadline or a reset) rejects its cancel, and nothing is left to discard.
       await response.body?.cancel().catch(() => {})
       await wait(RETRY_WAITS_MS[attempt])
     }
