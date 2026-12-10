@@ -3921,10 +3921,10 @@ const reapExit = async (env, mem, tickets, states, exit) => {
   log(env, item, "worker-exit", `${kind}, exit ${result.exitCode}${result.killReason ? `, killed: ${result.killReason}` : ""}`)
   const gate = await recordExit(env, exit, result)
   const found = findPullByBranch(states, branch)
-  // Before every early return below, so a usage limit or a question never leaves a commit local.
   // A run applied its change when it ended clean with a green gate. A run with no commit left to push applied it now.
   const { error, needsDecision, usageLimitReached, authenticationFailed, startRefused } = result.result
   const applies = (result.exitCode ?? 0) === 0 && gate === "gate green" && ![result.killReason, error, needsDecision, usageLimitReached, authenticationFailed, startRefused].some(Boolean) ? exit.applies ?? null : null
+  // Before every early return below, so a usage limit or a question never leaves a commit local.
   const queued = await queueUnpushed(env, exit, prNumber ?? found?.pull.number ?? null, gate, applies)
   if (applies !== null && !readPushes(env).some((entry) => samePush(entry, { repoKey, branch }))) await recordApplied(env, ticket, { branch, prNumber, through: applies })
   const tail = tailOf(logFile)
