@@ -303,14 +303,14 @@ const CLASS_STEP_WRITE = " The `update-ticket.mjs body` write of the first step 
 const TICKET_TOOL = fileURLToPath(new URL("../update-ticket.mjs", import.meta.url))
 
 const BUG_STEP_HINT = "Name the code that holds the class, or write `none: <reason>`."
-const BEST_STEP_HINT = "Write `## Best approach` with one or more `Precedent:` lines (a real product, what it uses for this exact problem, an `https://` link to a primary source, or `Precedent: none: <the searches>`), one `Measure:` line (what, the target value, where on the real target, or `Measure: none: <reason>`) and one `Rejected:` line for each losing candidate. Write `## Every place` with a `Search:` line and each hit with its path, in scope or with a reason."
+const BEST_STEP_HINT = "Write `## Best approach` with one or more `Precedent:` lines (a real product, what it uses for this exact problem, an `https://` link to a primary source, or `Precedent: none: <the searches>`), one `Measure:` line (what, the target value, where on the real target, or `Measure: none: <reason>`) and one `Rejected:` line for each losing candidate. Write `## Every place` with a `Search:` line and each hit with its path, in scope or with a reason. For repeated or high-volume work, write `Cost: <unit of work>: <calls or renders per hour at today's size> and <at ten times that size>: <the limit it must stay under>`, and a `Measure:` line with the measured number, never `none`."
 
 const OTHER_STEP_HINT = "Change only the body lines that each refusal names, so that the check accepts the ticket. Read the code for each real path and invent none."
 
 /** The first step of an order for a ticket that the check refuses for a missing line. `problems` are the refusals that the driver read. */
 const classStepSection = (number, repoKey, problems) => {
   const bug = problems.some((problem) => problem.includes("`Class:") || problem.includes("`## Permanent fix`"))
-  const best = problems.some((problem) => /`## (?:Best approach|Every place)`|`Precedent:`/.test(problem))
+  const best = problems.some((problem) => /`## (?:Best approach|Every place)`|`Precedent:`|`Cost:`|`Measure: none`/.test(problem))
   const other = problems.some((problem) => /^(?:The `## Permanent fix` section names no path|The class ".*" repeats|The acceptance criterion )/.test(problem))
   const hints = [bug ? BUG_STEP_HINT : null, best ? BEST_STEP_HINT : null, other ? OTHER_STEP_HINT : null].filter((hint) => hint !== null).join(" ")
   const missing = problems.map((problem) => `- ${problem}`).join("\n")
