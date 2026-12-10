@@ -31,7 +31,7 @@ import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
 import { CI_CONTENT_LOCKED, ciOpenChanges, DESIGN_LABEL, GATE_LABEL, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
-import { SIZE_CAP_DECISION, highestTotal, isSizeCapQuestion, needsOf, noteKind, noteSections, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
+import { SIZE_CAP_DECISION, TICKET_BODY_FILE, highestTotal, isSizeCapQuestion, needsOf, noteKind, noteSections, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { RED_TIMEOUT_MS, redApplies } from "./lib/red-check.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
 import { gateCommands, worktreeStatus } from "./lib/worker-gate-hook.mjs"
@@ -772,7 +772,7 @@ const editedPartText = (change) => (change?.texts?.length > 0 ? `## Edited part 
  * The ticket change that `branch` has not applied, as `{ through, items }`, or null. A change is a body edit, an edit of the part
  * that the branch builds, or an `orbit-owner` or `orbit-decision` note written after the newest launch on the branch. An
  * `apply-comment` launch moves that time nowhere: only its `applied` record does, after its commits reach the pull request.
- * A class step writes the body itself, so a body edit up to the end of its session is no change. A branch with no launch has none.
+ * The reap of a class step writes its body before the session record, so a body edit up to the end of its session is no change. A branch with no launch has none.
  * `partOnly` reads the edit of the part and nothing else: a merged branch is no basis for a body or a note that a later launch read.
  * An apply branch (after the last merge) has only `apply-comment` launches, and its first one is the basis.
  */
@@ -3292,7 +3292,7 @@ const resumableSession = (env, ticket, { kind, branch, model, account, invocatio
   const started = ticket.comments.findLast((entry) => onBranch(entry, "launch") && Date.parse(entry.createdAt) <= Date.parse(left.createdAt))
   const launch = started && recordIn(started)
   const heldAt = Date.parse(launch?.read ?? started?.createdAt ?? left.createdAt)
-  // A class step writes the body in its own session.
+  // The reap of a class step writes its body before the session record.
   const bodyHeldAt = launch?.classStep ? Date.parse(left.createdAt) : heldAt
   if ((Date.parse(ticket.bodyEditedAt) || 0) > bodyHeldAt || ticket.comments.some((entry) => entry.kind === null && noteKind(entry) !== "driver" && writtenAt(entry) > heldAt)) return cold("the ticket changed after the session read it")
   if (saved.account !== account) return cold("the session belongs to another account")
@@ -3410,7 +3410,7 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const startedAt = env.now()
   // What a reap needs lives on disk beside the pid file, so a worker that outlives a restart of the driver is still reaped.
   writeFileSync(factsFileOf(logFile), `${JSON.stringify({ kind, model: ranModel, at: startedIso, headBefore, blocking: order.review?.blocking ?? [], checks: order.failure?.checks ?? [], ...runnerMark, ...rowMark })}\n`)
-  writeFileSync(launchRecordPath(env, stem), `${JSON.stringify({ kind, repoKey, ticketNumber: ticket.number, partNumber: part?.number ?? null, branch, prNumber: pull?.number ?? null, ...(stuck === null ? {} : { stuck }), ...(order.wait ? { wait: order.wait } : {}), ...(order.change ? { applies: order.change.through } : {}), worktree, headBefore, logFile, account, startedAt, ...runnerMark, ...rowMark })}\n`)
+  writeFileSync(launchRecordPath(env, stem), `${JSON.stringify({ kind, repoKey, ticketNumber: ticket.number, partNumber: part?.number ?? null, branch, prNumber: pull?.number ?? null, ...(stuck === null ? {} : { stuck }), ...(order.wait ? { wait: order.wait } : {}), ...(order.change ? { applies: order.change.through } : {}), ...(classStep ? { classStep: true } : {}), worktree, headBefore, logFile, account, startedAt, ...runnerMark, ...rowMark })}\n`)
   const running = env.worker.launch({ invocation, worktree, order: text, logFile, pidFile: join(env.stateDir, `${stem}.pid`) })
   log(env, `ticket#${ticket.number}`, `launch ${kind} model ${ranModel}`, `row ${rowName}, branch ${branch}, worktree ${worktree}`)
   mem.running.set(stem, running.then((result) => {
@@ -3987,6 +3987,20 @@ const settleSizeCapQuestion = async (env, { ticket, branch, question }) => {
 }
 
 /** What a worker's exit leaves to do: records, a pause, a question, or a findings comment. */
+/**
+ * Writes the ticket body that a class step left in `TICKET_BODY_FILE` of its git directory. The worker token reads no ticket, so the
+ * driver runs `update-ticket.mjs body` with its own login, and that tool refuses a body that adds a problem. The file goes after one try.
+ */
+const applyTicketBody = async (env, ticket, worktree) => {
+  const item = `ticket#${ticket.number}`
+  const file = join(await gitText(env, worktree, ["rev-parse", "--absolute-git-dir"]), TICKET_BODY_FILE)
+  if (!existsSync(file)) return log(env, item, "body-missing", `the class step wrote no ${TICKET_BODY_FILE}`)
+  if (env.dryRun) return log(env, item, "body-kept", "dry run")
+  const written = await env.writeTicketBody(ticket.number, file)
+  rmSync(file, { force: true })
+  log(env, item, written.status === 0 ? "body-written" : "body-refused", written.status === 0 ? `from ${TICKET_BODY_FILE}` : oneLine(written.stderr || written.stdout || `exit ${written.status}`))
+}
+
 const reapExit = async (env, mem, tickets, states, exit) => {
   const { kind, repoKey, branch, partNumber, prNumber, headBefore, worktree, logFile, account, startedAt, result } = exit
   const exitRunner = runnerOfRecord(exit)
@@ -4019,6 +4033,8 @@ const reapExit = async (env, mem, tickets, states, exit) => {
     if (account !== null && (knownAccounts(mem).length > 1 || owner === null)) return stopAndRefund(env, mem, ticket, exit, result)
     return pauseDriver(env, mem, tickets, { source: result.result.usageLimitReached ? "A worker" : "A worker sign-in", message, reset: workerApi.usageLimitIn(message)?.reset ?? null, account: account ?? undefined })
   }
+  // Before the session record, so the body edit is part of the session and the next launch of the branch still resumes it.
+  if (exit.classStep && tickets.some((entry) => entry.number === ticket.number)) await applyTicketBody(env, ticket, worktree).catch((error) => log(env, item, "error", `the class step body is not written: ${error.message}`))
   // A Gemini order starts cold, so its session is no resume point.
   if (kind !== "find" && result.sessionId && exitRunner === "claude") await recordSession(env, ticket, exit, result.sessionId).catch((error) => log(env, item, "error", `the session is not recorded: ${error.message}`))
   if (result.result.needsDecision && isSizeCapQuestion(result.result.needsDecision)) return settleSizeCapQuestion(env, { ticket, branch, question: result.result.needsDecision })
@@ -5671,6 +5687,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     findRepositories,
     dependencies: installDependencies,
     // The red test check runs in its own process group with a hard bound. Its last stdout line is the JSON outcome.
+    writeTicketBody: (number, file) => runBounded(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "update-ticket.mjs"), "body", "--ticket", String(number), "--body-file", file, "--confirm-replace"], { timeoutMs: 5 * 60 * 1000 }),
     redCheck: (repoPath, base, head, worktree) => runBounded(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "red-check.mjs"), repoPath, base, head, ...(worktree === null ? [] : [worktree])], { timeoutMs: RED_TIMEOUT_MS }),
     gh: (args) => runText("gh", args, { maxBuffer: 64 * 1024 * 1024 }),
     fetch: globalThis.fetch,

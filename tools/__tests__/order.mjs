@@ -252,7 +252,7 @@ export const cases = async () => {
   const BEST = "A ticket needs a `## Best approach` section."
   const PLACE_SECTION = "A ticket needs a `## Every place` section."
   const MEASURE = "The `## Best approach` section needs a `Measure:` line: what is measured, the target value and where, or `Measure: none: <reason>`."
-  const WRITE = "write every missing line into the body with `node tools/update-ticket.mjs body --ticket 9 --body-file <file> --confirm-replace`."
+  const WRITE = "write the whole body with every missing line to `orbit-ticket-body.md` in your git directory. Write no ticket on GitHub: the driver checks the file and writes the body after your run."
   const BUG_HINT = "Name the code that holds the class, or write `none: <reason>`."
   const stepped = renderOrder({ kind: "build", ticket: TICKET, place: PLACE, classStep: [CLASS, FIX] })
   T("lib/order.mjs: a Bug class step lists each refused problem and puts the step first in the section This order", stepped.includes(`## This order (build)\n\nThe ticket check refuses this ticket for a missing line:\n- ${CLASS}\n- ${FIX}\n\nBefore any code, read the ticket and the code, then ${WRITE} ${BUG_HINT}\n\nBuild the ticket.`))
@@ -274,10 +274,10 @@ export const cases = async () => {
     const otherOrder = renderOrder({ kind: "build", ticket: TICKET, place: PLACE, classStep: [refusal] })
     T(`lib/order.mjs: classStep holds the body-line hint for ${refusal.slice(0, 28)}`, otherOrder.includes(`- ${refusal}`) && otherOrder.includes(OTHER_HINT))
   }
-  T("lib/order.mjs: an order with no classStep holds no class step and no ticket write", !renderOrder({ kind: "build", ticket: TICKET, place: PLACE }).includes("update-ticket") && !renderOrder({ kind: "build", ticket: TICKET, place: PLACE, classStep: [] }).includes("update-ticket"))
+  T("lib/order.mjs: an order with no classStep holds no class step and no body file", !renderOrder({ kind: "build", ticket: TICKET, place: PLACE }).includes("orbit-ticket-body.md") && !renderOrder({ kind: "build", ticket: TICKET, place: PLACE, classStep: [] }).includes("orbit-ticket-body.md"))
   const elsewhere = renderOrder({ kind: "build", ticket: TICKET, place: { ...PLACE, repoKey: "api" }, classStep: [BEST] })
-  T("lib/order.mjs: an order of a repository with no ticket tool names the tool of the driver by its full path", elsewhere.includes(`\`node ${join(REPO_ROOT, "tools", "update-ticket.mjs")} body --ticket 9 `))
-  const ALSO = "The `update-ticket.mjs body` write of the first step is also allowed."
+  T("lib/order.mjs: a class step of any repository names the body file and runs no ticket tool, because the worker token reads no ticket", elsewhere.includes(WRITE) && !elsewhere.includes("update-ticket.mjs body --ticket"))
+  const ALSO = "The body file `orbit-ticket-body.md` of the first step is also allowed."
   T("lib/order.mjs: the delivery rules of an order with a first step allow its ticket write", stepped.includes(ALSO) && both.includes(ALSO) && !renderOrder({ kind: "build", ticket: TICKET, place: PLACE }).includes(ALSO))
   const findStep = renderOrder({ kind: "find", ticket: TICKET, comments: twoParts, partNumber: 1, place: PLACE, classStep: [BEST] })
   T("lib/order.mjs: a find order with a first step stays read only apart from the ticket write", findStep.includes(`- ${BEST}`) && findStep.includes(`write nothing to GitHub. ${ALSO}`))

@@ -156,6 +156,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
     // The push and the `gh pr create` of the driver: exit 0, and a pull request URL for `gh`, unless the scene answers otherwise.
     workerRun: async (cwd, file, args) => { calls.push(["workerRun", file, ...args]); return workerRuns?.(file, args) ?? { status: 0, stderr: "", stdout: file === "gh" ? "https://github.com/thomasluizon/orbit-ui-mobile/pull/40\n" : "" } },
     redCheck: async () => ({ status: 2, stdout: "", stderr: "no red check in this scenario" }),
+    writeTicketBody: async (number, file) => { calls.push(["writeTicketBody", number, readFileSync(file, "utf8")]); return { status: 0, stdout: "", stderr: "" } },
     dependencies: async (source, target) => { calls.push(["dependencies", source, target]); return dependencies },
     keychain: async () => null,
     fetchJson: async () => ({ body: [], link: null }),
@@ -413,7 +414,11 @@ const ticketCheckCases = async () => {
 
   const bare = await checked({ tickets: [bug()] })
   same("drive: ticket check: a Bug ticket with no Class line gets the first step in its order and no needs:owner", [outcome(bare), bare.reports.length], [[1, [], true], 0])
-  T("drive: ticket check: the first step comes before the build instruction and names the ticket", bare.order.includes("--ticket 7 --body-file <file> --confirm-replace") && bare.order.indexOf(FIRST_STEP) < bare.order.indexOf("Build the ticket."))
+  T("drive: ticket check: the first step comes before the build instruction and names the body file", bare.order.includes("to `orbit-ticket-body.md` in your git directory") && bare.order.indexOf(FIRST_STEP) < bare.order.indexOf("Build the ticket."))
+  const running = scenario({ tickets: [bug()] })
+  running.env.worker.launch = (options) => { running.launched.push(options); return new Promise(() => {}) }
+  await tick(running.env, running.mem)
+  same("drive: ticket check: the launch record of a first step marks the class step, so its reap writes the body", JSON.parse(readFileSync(join(running.env.stateDir, "fix-ticket-7.launch.json"), "utf8")).classStep, true)
   same("drive: ticket check: a Bug ticket with no Permanent fix section gets the first step", outcome(await checked({ tickets: [bug({ body: `Class: a-class${PROVEN}` })] })), [1, [], true])
   same("drive: ticket check: a sound Bug ticket launches with no first step", outcome(await checked({ tickets: [bug({ body: `Class: a-class\n\n## Permanent fix\n\nnone: one screen only${PROVEN}` })] })), [1, [], false])
   same("drive: ticket check: a sound ticket that is no Bug launches with no first step", outcome(await checked({ tickets: [ticket(7, { body: `Do the work.${PROVEN}` })] })), [1, [], false])
@@ -4143,6 +4148,27 @@ const gateFactsCases = async () => {
   same("drive: a gate record for another head gives gate red", await gateOf({ run: "chore-ticket-7-left", head: HEAD }), "gate red")
   same("drive: a red gate record gives gate red", await gateOf({ run: "chore-ticket-7-left", green: false }), "gate red")
   rmSync(join(gitDirectory, "orbit-gate.json"), { force: true })
+
+  // The worker token reads no ticket, so the driver writes the body that a class step left in its git directory.
+  const bodyFile = join(gitDirectory, "orbit-ticket-body.md")
+  const bodyWrites = async (extra, refused = false) => {
+    writeFileSync(bodyFile, "Class: a-class\n")
+    const scene = scenario({ tickets: [ticket(7)], gitRoutes: [["--absolute-git-dir", `${gitDirectory}\n`], ["rev-parse", `${head}\n`], ["ls-remote", `${head}\trefs/heads/chore/ticket-7\n`]] })
+    if (refused) scene.env.writeTicketBody = async () => ({ status: 1, stdout: "", stderr: "update-ticket: the ticket check refuses the write" })
+    leftBehind(scene, { worktree: repo, ...extra }, resultLine("Done."))
+    await scene.run()
+    return { writes: only(scene.calls, "writeTicketBody"), file: existsSync(bodyFile), logged: scene.messages.filter((line) => line.includes("ticket#7 body-")) }
+  }
+  const written = await bodyWrites({ classStep: true })
+  same("drive: a reaped class step gives one body write of its body file and removes the file", [written.writes, written.file], [[["writeTicketBody", 7, "Class: a-class\n"]], false])
+  same("drive: a reaped launch with no class step writes no body and keeps the file", [(await bodyWrites({})).writes.length, existsSync(bodyFile)], [0, true])
+  const refusedWrite = await bodyWrites({ classStep: true }, true)
+  T("drive: a body write that the ticket check refuses is logged and its file goes", !refusedWrite.file && refusedWrite.logged.some((line) => line.includes("body-refused") && line.includes("refuses the write")))
+  rmSync(bodyFile, { force: true })
+  const missing = scenario({ tickets: [ticket(7)], gitRoutes: [["--absolute-git-dir", `${gitDirectory}\n`], ["rev-parse", `${head}\n`], ["ls-remote", `${head}\trefs/heads/chore/ticket-7\n`]] })
+  leftBehind(missing, { worktree: repo, classStep: true }, resultLine("Done."))
+  await missing.run()
+  same("drive: a class step that left no body file writes no body and logs the missing file", [only(missing.calls, "writeTicketBody").length, missing.messages.some((line) => line.includes("ticket#7 body-missing"))], [0, true])
   same("drive: a missing gate record gives gate red", await gateOf(null), "gate red")
   writeFileSync(join(repo, "helper.ts"), "export {}\n")
   same("drive: a green gate record on a worktree with an uncommitted file gives gate red", await gateOf({ run: "chore-ticket-7-left" }), "gate red")
@@ -4351,7 +4377,7 @@ const restartCases = async () => {
   const started = scenario({ tickets: [ticket(7)] })
   await started.run()
   const records = readdirSync(started.env.stateDir).filter((name) => name.endsWith(".launch.json"))
-  same("drive: a launch writes its record beside the pid file, with what a reap needs", records.length === 1 ? Object.keys(JSON.parse(readFileSync(join(started.env.stateDir, records[0]), "utf8"))).sort() : records, ["account", "branch", "headBefore", "kind", "logFile", "partNumber", "prNumber", "repoKey", "row", "startedAt", "ticketNumber", "worktree"])
+  same("drive: a launch writes its record beside the pid file, with what a reap needs", records.length === 1 ? Object.keys(JSON.parse(readFileSync(join(started.env.stateDir, records[0]), "utf8"))).sort() : records, ["account", "branch", "classStep", "headBefore", "kind", "logFile", "partNumber", "prNumber", "repoKey", "row", "startedAt", "ticketNumber", "worktree"])
 
   const failedRun = (offset) => ({ databaseId: 81, displayTitle: "Respond to mention on #7 [abc]", status: "completed", conclusion: "failure", createdAt: iso(offset), updatedAt: iso(offset + 3 * MINUTE) })
   const oldRun = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [], comments: [comment("ticket", "T"), comment("request", PLAIN, -20 * MINUTE)] })] }, runs: [failedRun(-40 * MINUTE)], routes: [["--log-failed", "You've hit your limit. Resets 4am (America/Sao_Paulo)"]] })
