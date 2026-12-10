@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { OWNER_ITEM, pauseBetweenTicks, releaseNowText, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
+import { OWNER_ITEM, pauseBetweenTicks, releaseNowText, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { findRepositories } from "../lib/git-worktrees.mjs"
 import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readRepositoryState, runsNaming } from "../lib/github.mjs"
@@ -904,6 +904,10 @@ const reviewerLimitCases = async () => {
   const twoFailed = [failedRun(81, 55), failedRun(82, 35)]
   same("drive: two unanswered requests whose last run hit a reviewer usage limit wait until the reset", await planLine({ requests: [60, 40], runs: twoFailed, logOf: () => REVIEWER_LIMIT_LOG }), `pull ui#30: wait: Pullfrog hit a usage limit until ${REVIEWER_RESET}`)
   same("drive: two unanswered requests whose runs failed with no limit park", await planLine({ requests: [60, 40], runs: twoFailed, logOf: () => NO_LIMIT_LOG }), "pull ui#30: park: Pullfrog gave no review after two requests")
+  const LOGIN_LOG = "pullfrog\tRun agent\t2026-11-19T11:20:00.0000000Z ##[error]Your Claude subscription was rejected by its provider."
+  same("drive: the login matcher reads the three login errors and no other failure", [LOGIN_LOG, "x 401 Unauthorized", "authentication failed", NO_LIMIT_LOG].map((text) => pullfrogLoginErrorIn(text) !== null), [true, true, true, false])
+  const loginPlan = await planLine({ requests: [60, 40], runs: twoFailed, logOf: () => LOGIN_LOG })
+  same("drive: two unanswered requests whose runs failed to log in park nothing and wait", loginPlan.startsWith("pull ui#30: wait: ") && !loginPlan.includes("park"), true)
   const pastLimit = REVIEWER_LIMIT_LOG.replace(`resets at ${REVIEWER_RESET}`, `resets at ${iso(-10 * MINUTE)}`)
   same("drive: a reviewer usage limit whose reset passed gets one new request", await planLine({ requests: [60, 40], runs: twoFailed, logOf: () => pastLimit }), `pull ui#30: request ${PLAIN}`)
   const resetRuns = [failedRun(91, 75), failedRun(92, 55), failedRun(93, 35)]
@@ -4034,20 +4038,20 @@ const reapOutcomeCases = async () => {
   same("drive: the reap of a find worker posts one findings comment", commentsOf(finder.calls, 7).filter((text) => text.startsWith(marked("findings", "Findings, part 1"))).length, 1)
   const limited = await outcome("a worker that stops at a usage limit is not launched again by the tick that reaps it", { result: { exitCode: 1, result: { ...stopped, usageLimitReached: true, error: "You've hit your limit. Resets 4am (America/Sao_Paulo)" } } }, [1, 0, 1])
   same("drive: the reap of a usage limit opens one pause issue", only(limited.calls, "createTicket").length, 1)
-  const refused = await outcome("a worker that a hook refused at the start holds its account for one hour and tells the owner nothing", { result: { exitCode: 1, result: { ...stopped, refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: null } } } }, [1, 0, 0])
-  same("drive: a refused start gives its launch back, owes no probe and opens no pause issue", [commentsOf(refused.calls, 7).filter((text) => text.startsWith(marked("launch-refund", ""))).length, only(refused.calls, "probe").length, only(refused.calls, "createTicket").length, refused.mem.heldUntil], [1, 0, 0, NOW + 60 * MINUTE])
-  let refusedClock = NOW + 30 * MINUTE
+  const refused = await outcome("a worker that a hook refused at the start holds its account for 30 minutes and tells the owner nothing", { result: { exitCode: 1, result: { ...stopped, refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: null } } } }, [1, 0, 0])
+  same("drive: a refused start gives its launch back, owes no probe and opens no pause issue", [commentsOf(refused.calls, 7).filter((text) => text.startsWith(marked("launch-refund", ""))).length, only(refused.calls, "probe").length, only(refused.calls, "createTicket").length, refused.mem.heldUntil], [1, 0, 0, NOW + 30 * MINUTE])
+  let refusedClock = NOW + 15 * MINUTE
   refused.env.now = () => refusedClock
   refused.mem.probeOwed = true
   await refused.run()
-  same("drive: a probe that reads status allowed inside the hour does not lift the refusal hold", [only(refused.calls, "probe").length, refused.launched.length, refused.mem.heldUntil], [1, 1, NOW + 60 * MINUTE])
+  same("drive: a probe that reads status allowed inside the 30 minutes does not lift the refusal hold", [only(refused.calls, "probe").length, refused.launched.length, refused.mem.heldUntil], [1, 1, NOW + 30 * MINUTE])
   const refusedRestart = scenario({ tickets: [ticket(7)], stateDirectory: refused.env.stateDir })
   refusedRestart.env.now = () => refusedClock
   await refusedRestart.run()
-  same("drive: a restart inside the hour keeps the refusal hold, owes no probe and starts no worker", [only(refusedRestart.calls, "probe").length, refusedRestart.launched.length, refusedRestart.mem.heldUntil], [0, 0, NOW + 60 * MINUTE])
-  refusedClock = NOW + 61 * MINUTE
+  same("drive: a restart inside the 30 minutes keeps the refusal hold, owes no probe and starts no worker", [only(refusedRestart.calls, "probe").length, refusedRestart.launched.length, refusedRestart.mem.heldUntil], [0, 0, NOW + 30 * MINUTE])
+  refusedClock = NOW + 31 * MINUTE
   await refused.run()
-  same("drive: after one hour the held account launches the order again", [refused.launched.length, refused.mem.heldUntil], [2, null])
+  same("drive: after 30 minutes the held account launches the order again", [refused.launched.length, refused.mem.heldUntil], [2, null])
   // A plan whose launches a hook refuses keeps its ladder, and its row waits until the time that the refusal names.
   const dayLine = (time) => `UserPromptSubmit operation blocked by hook:\n[node token-meter.mjs]: this work does not start now.\nThe next day of the window starts at 2026-11-19 ${time} (America/Sao_Paulo).`
   const twoEnds = async (answers) => {
@@ -4069,9 +4073,9 @@ const reapOutcomeCases = async () => {
   const kindsOf = (scene) => commentsOf(scene.calls, 7).filter((text) => text.startsWith(marked("launch", "{"))).map((text) => JSON.parse(text.slice(text.indexOf("{"))).kind)
   const refunds = (scene) => commentsOf(scene.calls, 7).filter((text) => text.startsWith(marked("launch-refund", ""))).length
   const twiceRefused = await twoEnds([dayLine("11:00"), dayLine("14:00")])
-  same("drive: a refused start stops its row until the time that the refusal names", twiceRefused.counts, [1, 1, 1, 2, 2, 3])
+  same("drive: a refused start stops its row for 30 minutes, whatever time the refusal names", twiceRefused.counts, [1, 1, 2, 2, 2, 3])
   same("drive: two refused starts give both launches back, start no re-plan, park nothing and tell the owner nothing", [kindsOf(twiceRefused), refunds(twiceRefused), only(twiceRefused.calls, "editLabels").length, only(twiceRefused.calls, "notify").length, commentsOf(twiceRefused.calls, 7).filter((text) => text.includes("orbit-drive:parked")).length], [["build", "build", "build"], 2, 0, 0, 0])
-  same("drive: each refused start writes one log line with its row, branch and end", twiceRefused.messages.filter((line) => line.includes(" refused-start ")).map((line) => line.slice(line.indexOf(" account ") + 1)), ["14", "17"].map((hour) => `account refused-start (row main, branch chore/ticket-7, until 2026-11-19T${hour}:00:00.000Z)`))
+  same("drive: each refused start writes one log line with its row, branch and end", twiceRefused.messages.filter((line) => line.includes(" refused-start ")).map((line) => line.slice(line.indexOf(" account ") + 1)), [NOW + 31 * MINUTE, NOW + 210 * MINUTE].map((end) => `account refused-start (row main, branch chore/ticket-7, until ${new Date(end).toISOString()})`))
   const twiceRun = await twoEnds(["I changed nothing.", "I changed nothing."])
   same("drive: a run with a normal result counts as a launch, so the ladder moves on", [kindsOf(twiceRun).slice(0, 3), refunds(twiceRun)], [["build", "build", "replan"], 0])
   await outcome("a killed worker gets exactly one new launch from the tick that reaps it", { result: { exitCode: null, killed: "hard-ceiling", killReason: "passed its hard ceiling" } }, [2, 0, 0])
@@ -4082,7 +4086,7 @@ const reapOutcomeCases = async () => {
   const refusedFind = scenario({ tickets: [ticket(7, { comments: [partComment(1, 1, "Kind: find")] })] })
   leftBehind(refusedFind, { kind: "find", partNumber: 1 }, resultLine("UserPromptSubmit operation blocked by hook:\n[node token-meter.mjs]: this work does not start now."))
   await refusedFind.run()
-  same("drive: a find run that a hook refused posts no findings, holds the account and gives its launch back", [commentsOf(refusedFind.calls, 7).filter((text) => text.includes("Findings, part")).length, commentsOf(refusedFind.calls, 7).filter((text) => text.startsWith(marked("launch-refund", ""))).length, refusedFind.launched.length, refusedFind.mem.heldUntil], [0, 1, 0, NOW + 60 * MINUTE])
+  same("drive: a find run that a hook refused posts no findings, holds the account and gives its launch back", [commentsOf(refusedFind.calls, 7).filter((text) => text.includes("Findings, part")).length, commentsOf(refusedFind.calls, 7).filter((text) => text.startsWith(marked("launch-refund", ""))).length, refusedFind.launched.length, refusedFind.mem.heldUntil], [0, 1, 0, NOW + 30 * MINUTE])
 
   // The facts file of a launch comes only from the real writers: `startWorker` writes it and the reap adds the exit.
   const factsTickets = [ticket(7)]
@@ -4834,7 +4838,7 @@ const questionsCases = async () => {
     clock = NOW + 61 * MINUTE
     await scene.run()
     await scene.mem.questions
-    same(`drive: questions: a refused start with no time runs again after the one hour hold (${error})`, questionRuns(scene).length, 2)
+    same(`drive: questions: a refused start with no time runs again after the 30 minutes hold (${error})`, questionRuns(scene).length, 2)
   }
   const unended = scenario({ driver: {}, tickets: [heldTicket(8, -30 * MINUTE)] })
   const unendedStart = iso(-20 * MINUTE)
@@ -4913,7 +4917,7 @@ const findingCases = async () => {
   const refusedFinding = limitScene({ ...limitRun, result: { ...limitRun.result, usageLimitReached: false, refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: null } } })
   await refusedFinding.run()
   await refusedFinding.mem.finding
-  same("drive: finding: a run that a hook refused gives its try back, tells the owner nothing and holds its account for one hour", [queued(refusedFinding).map((entry) => entry.tries), only(refusedFinding.calls, "createTicket").length, only(refusedFinding.calls, "notify").length, refusedFinding.mem.heldUntil, refusedFinding.mem.stoppedUntil], [[0], 0, 0, NOW + 60 * MINUTE, null])
+  same("drive: finding: a run that a hook refused gives its try back, tells the owner nothing and holds its account for 30 minutes", [queued(refusedFinding).map((entry) => entry.tries), only(refusedFinding.calls, "createTicket").length, only(refusedFinding.calls, "notify").length, refusedFinding.mem.heldUntil, refusedFinding.mem.stoppedUntil], [[0], 0, 0, NOW + 30 * MINUTE, null])
   const dayRefusal = { ...limitRun, result: { ...limitRun.result, usageLimitReached: false, error: null, refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: NOW + 90 * MINUTE } } }
   for (const [stem, slot, tickets] of [["harness-review", "harnessReview", [ticket(8, { labels: ["parked"] })]], ["questions", "questions", [ticket(7, { labels: ["needs:owner"], comments: [comment("needs-owner", "Raise the price?", -MINUTE)] })]]]) {
     const scene = scenario({ driver: {}, tickets })
@@ -4923,15 +4927,21 @@ const findingCases = async () => {
     const runs = () => scene.launched.filter((entry) => entry.logFile.includes(stem)).length
     await scene.run()
     await scene.mem[slot]
-    same(`drive: ${stem}: a refused start leaves no run record, writes no result, tells the owner nothing and holds its row until the named time`, [runs(), existsSync(join(scene.env.stateDir, `${stem}.json`)), scene.hq.runs.length, only(scene.calls, "notify").filter((entry) => !entry[1].includes("Raise the price?")).length, scene.mem.heldUntil], [1, false, 0, 0, NOW + 90 * MINUTE])
-    clockAt = NOW + 60 * MINUTE
+    same(`drive: ${stem}: a refused start leaves no run record, writes no result, tells the owner nothing and holds its row for 30 minutes, not until the named time`, [runs(), existsSync(join(scene.env.stateDir, `${stem}.json`)), scene.hq.runs.length, only(scene.calls, "notify").filter((entry) => !entry[1].includes("Raise the price?")).length, scene.mem.heldUntil], [1, false, 0, 0, NOW + 30 * MINUTE])
+    clockAt = NOW + 20 * MINUTE
     await scene.run()
     const early = runs()
-    clockAt = NOW + 91 * MINUTE
+    clockAt = NOW + 31 * MINUTE
     await scene.run()
     await scene.mem[slot]
-    same(`drive: ${stem}: the run waits for the named time and then starts again`, [early, runs()], [1, 2])
+    same(`drive: ${stem}: the run waits for the 30 minutes and then starts again`, [early, runs()], [1, 2])
   }
+  // A refusal that the account reading confirms as a usage limit (the week is used up) holds the row until the time that the refusal names.
+  const confirmedScene = scenario({ driver: {}, tickets: [ticket(8, { labels: ["parked"] })] })
+  confirmedScene.env.worker.launch = (options) => { confirmedScene.launched.push(options); confirmedScene.mem.reading = { ...confirmedScene.mem.reading, utilization: 1 }; return Promise.resolve(dayRefusal) }
+  await confirmedScene.run()
+  await confirmedScene.mem.harnessReview
+  same("drive: a refusal that the account reading confirms as a usage limit holds the row until the named time", confirmedScene.mem.heldUntil, NOW + 90 * MINUTE)
   // The coordinator runs launch on the login of the Reviewer row, because that row's slot, block and stop gate them. A limit then stops that row and no other.
   const ownLogin = (queue) => {
     const fresh = { utilization: 0.2, resetsAt: RESETS_AT, at: NOW - MINUTE }
@@ -5437,7 +5447,7 @@ const twoAccountCases = async () => {
   refusedTwo.env.worker.launch = (options) => { refusedTwo.launched.push(options); return Promise.resolve({ ...clean, ...(accountOfLaunch(options) === null ? {} : refusedRun) }) }
   await refusedTwo.run()
   await refusedTwo.run()
-  same("drive: a worker that a hook refused on the worker account holds that account with no probe or notice and starts again on the main account", [refusedTwo.launched.map(accountOfLaunch), refusedTwo.mem.worker.heldUntil, refusedTwo.mem.worker.stoppedUntil, only(refusedTwo.calls, "probe").length, only(refusedTwo.calls, "notify").length], [[WORKER_DIRECTORY, null], NOW + 60 * MINUTE, null, 0, 0])
+  same("drive: a worker that a hook refused on the worker account holds that account with no probe or notice and starts again on the main account", [refusedTwo.launched.map(accountOfLaunch), refusedTwo.mem.worker.heldUntil, refusedTwo.mem.worker.stoppedUntil, only(refusedTwo.calls, "probe").length, only(refusedTwo.calls, "notify").length], [[WORKER_DIRECTORY, null], NOW + 30 * MINUTE, null, 0, 0])
 
   // A worker that ran on a login which no account holds now (the runner switched, or the worker login changed or signed out) stops no account.
   const staleWorker = async (afterFirstTick) => {
@@ -5681,7 +5691,12 @@ const twoAccountCases = async () => {
   })
   await liveMove.run()
   same("drive: a Pullfrog start comment after the move frees the remaining requests without repeating the swap or the move line", [requested(liveMove), moveLines(liveMove).length, secretTokens(liveMove).length, liveMove.env.lines.filter((line) => line.includes(holdText)).length], [[30, 31, 32], 1, 3, 0])
+  // The stop of the Reviewer row ended, but a probe reads its account as limited: the login stays on the holder.
   liveMove.mem.stoppedUntil = null
+  await liveMove.run()
+  same("drive: a probe that reads the Reviewer row as limited keeps the login on the holder with one hold line", [liveMove.env.reviewerSecret.holder(), moveLines(liveMove).length, secretTokens(liveMove).length, swapHoldLines(liveMove).filter((line) => line.includes("the probe reads")).map((line) => line.slice(line.indexOf("reviewer hold")))], ["worker", 1, 3, ["reviewer hold (the Pullfrog login stays on worker: the probe reads main as limited)"]])
+  liveMove.env.worker.probe = async () => ({ utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" })
+  liveMove.mem.probeDenied.clear()
   await liveMove.run()
   same("drive: when the stop of the Reviewer row ends the secret swaps back to it with one move line", [liveMove.env.reviewerSecret.holder(), secretTokens(liveMove).slice(3), moveLines(liveMove).map((line) => line.slice(line.indexOf("reviewer move"))).at(-1)], ["main", ["t-main", "t-main", "t-main"], "reviewer move (the Pullfrog login moves from worker to main (the stop of main ended))"])
 
@@ -5750,9 +5765,35 @@ const twoAccountCases = async () => {
   same("drive: while the moved holder still has quota, fewer free slots on a later tick do not swap the secret to another row", [threeRows.env.reviewerSecret.holder(), moveLines(threeRows).length, secretTokens(threeRows).length], ["old-max", 1, 3])
   threeRows.mem.worker.stoppedUntil = RESETS_AT * 1000 + HOUR
   const baseProbe = threeRows.env.worker.probe
-  threeRows.env.worker.probe = async (options) => (options?.invocation?.environment?.CLAUDE_CONFIG_DIR === WORKER_DIRECTORY ? rejected : baseProbe(options))
+  threeRows.env.worker.probe = async (options) => (options?.invocation?.environment?.CLAUDE_CONFIG_DIR === WORKER_DIRECTORY ? rejected : { utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" })
   await threeRows.run()
   same("drive: when the moved holder itself hits a usage limit the secret moves to the next open claude row", [threeRows.env.reviewerSecret.holder(), moveLines(threeRows).at(-1)?.slice(moveLines(threeRows).at(-1).indexOf("reviewer move"))], ["backup", `reviewer move (the Pullfrog login moves from old-max to backup (usage limit of old-max until ${new Date(RESETS_AT * 1000 + HOUR).toISOString()}))`])
+  // A Pullfrog run that fails to log in marks the holder row bad: the role moves in the same tick to a row that a probe reads as free, the next tick sends the request, and no ticket parks.
+  const loginLine = `${READS.failedRunLog.line.replace(/Z .*$/, "Z ")}Your Claude subscription was rejected by its provider.`
+  const loginRoute = { pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", loginLine]] }
+  const loginFailed = swapScene({ limited: false, ...loginRoute })
+  await loginFailed.run()
+  same("drive: a failed Pullfrog login moves the login in the same tick, stops no row and parks nothing", [loginFailed.env.reviewerSecret.holder(), moveLines(loginFailed).map((line) => line.slice(line.indexOf("reviewer move"))), loginFailed.mem.stoppedUntil, loginFailed.mem.worker.stoppedUntil, only(loginFailed.calls, "editLabels").length], ["worker", ["reviewer move (the Pullfrog login moves from main to worker (the Pullfrog login of main was rejected))"], null, null, 0])
+  await loginFailed.run()
+  same("drive: the tick after a failed login sends the review request on the new holder", [requested(loginFailed), moveLines(loginFailed).length], [[30], 1])
+  const loginNoRow = swapScene({ limited: false, tokens: { main: "t-main" }, ...loginRoute })
+  await loginNoRow.run()
+  same("drive: a failed login with no other row that holds a saved token keeps the holder and parks nothing", [loginNoRow.env.reviewerSecret.holder(), moveLines(loginNoRow).length, only(loginNoRow.calls, "editLabels").length], [null, 0, 0])
+  const loginProbe = swapScene({ limited: false, ...loginRoute })
+  loginProbe.env.worker.probe = async () => rejected
+  await loginProbe.run()
+  same("drive: a failed login never moves to a row that the probe reads as limited", [loginProbe.env.reviewerSecret.holder(), moveLines(loginProbe).length, secretTokens(loginProbe).length], [null, 0, 0])
+
+  // Unpark by cause: a ticket parked for a reviewer with no review gets its label back when Pullfrog starts a review after the park, and a ticket parked for another cause stays parked.
+  const parkText = (reason) => `Parked by the driver: ${reason}. The driver starts no launch for it. The daily harness review re-plans it.`
+  const parkedFor = (number, reason) => ticket(number, { labels: ["repo:ui", "Improvement", "parked"], comments: [comment("parked", parkText(reason), -60 * MINUTE)] })
+  const unparkScene = (reasons, extra = {}) => scenario({ tickets: [parkedFor(7, reasons[0]), parkedFor(8, reasons[1]), ticket(9)], pulls: { ui: [pull(31, { tracks: 9, headRef: "chore/ticket-9-31", labels: [], comments: [comment("ticket", "T", -90 * MINUTE), comment("request", PLAIN, -30 * MINUTE)], reviews: [review("APPROVED", HEAD, -20 * MINUTE)] }), pull(32, { tracks: 7, headRef: "chore/ticket-7-32", labels: ["parked"], draft: true })] }, ...extra })
+  const unparked = unparkScene(["Pullfrog gave no review after two requests", "the owner declined to name a path"])
+  await unparked.run()
+  same("drive: a ticket parked for a reviewer with no review is unparked with its pull request when Pullfrog reviews again, with one log line", [only(unparked.calls, "editLabels").map((entry) => [entry[1], entry[2], entry[3].remove ?? []]), unparked.messages.filter((line) => line.includes(" unparked (")).map((line) => line.slice(line.indexOf("ticket#"))), unparked.tickets?.find?.((entry) => entry.number === 7)?.labels ?? null], [[["ui", 32, ["parked"]], ["tickets", 7, ["parked"]]], ["ticket#7 unparked (the reviewer ended)"], null])
+  const stillParked = unparkScene(["Pullfrog gave no review after two requests", "x"], { pulls: { ui: [pull(31, { tracks: 9, headRef: "chore/ticket-9-31", comments: [comment("ticket", "T", -90 * MINUTE), comment("request", PLAIN, -30 * MINUTE)], reviews: [] })] } })
+  await stillParked.run()
+  same("drive: a ticket parked for a reviewer with no review stays parked while no Pullfrog start follows a request after the park", [only(stillParked.calls, "editLabels").length, stillParked.messages.filter((line) => line.includes(" unparked (")).length], [0, 0])
   const moveUsage = await usageText()
   T("drive: the usage describes moving the Pullfrog secret on a usage limit and saving each claude row token", /swaps the secret/.test(moveUsage) && /never on a weekly pace stop/.test(moveUsage) && /Reviewer row too/.test(moveUsage), moveUsage)
 
@@ -6646,7 +6687,7 @@ const replanCases = async () => {
   const dropped = await reaped({ answer: "I could not decide." })
   same("drive: a missing answer counts as fresh with no note", [JSON.parse(recordsOn(dropped, "replan")[0]).plan, recordsOn(dropped, "replan-note").length, only(dropped.calls, "closePull").length], ["fresh", 0, 1])
   const refusedReplan = await reaped({ answer: "UserPromptSubmit operation blocked by hook:\n[node token-meter.mjs]: this work does not start now." })
-  same("drive: a re-plan run that a hook refused writes no plan, closes no pull request, holds the account and gives its launch back", [recordsOn(refusedReplan, "replan").length, only(refusedReplan.calls, "closePull").length, commentsOf(refusedReplan.calls, 7).filter((text) => text.startsWith(marked("launch-refund", ""))).length, refusedReplan.launched.length, refusedReplan.mem.heldUntil], [0, 0, 1, 0, NOW + 60 * MINUTE])
+  same("drive: a re-plan run that a hook refused writes no plan, closes no pull request, holds the account and gives its launch back", [recordsOn(refusedReplan, "replan").length, only(refusedReplan.calls, "closePull").length, commentsOf(refusedReplan.calls, 7).filter((text) => text.startsWith(marked("launch-refund", ""))).length, refusedReplan.launched.length, refusedReplan.mem.heldUntil], [0, 0, 1, 0, NOW + 30 * MINUTE])
 
   const rotated = scenario({ tickets: [ticket(7, { comments: [...ladder("chore/ticket-7", "build"), replanRecord(1, "chore/ticket-7"), comment("replan-note", "NOTE-TEXT")] })] })
   await rotated.run()
