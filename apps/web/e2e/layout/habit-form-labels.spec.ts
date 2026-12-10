@@ -8,6 +8,7 @@ import { habitDetailSchema, habitMetricsSchema } from '@orbit/shared/types/habit
 import { profileSchema } from '@orbit/shared/types/profile'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { LAYOUT_ORIGIN } from '../support/env'
+import { onLiveNode } from './on-live-node'
 
 async function assertFieldEdges(disclosure: Locator, descriptionOwner: Locator) {
   const fieldLabel = disclosure.getByRole('heading', { name: messages.habits.form.endDateQuestion, exact: true })
@@ -16,7 +17,7 @@ async function assertFieldEdges(disclosure: Locator, descriptionOwner: Locator) 
   await expect(descriptionLabel).toHaveCount(1)
   await expect(descriptionLabel).toBeVisible()
   const edge = await fieldLabel.evaluate((element) => element.getBoundingClientRect().left)
-  const color = await fieldLabel.evaluate((element) => getComputedStyle(element).color)
+  const color = await onLiveNode(fieldLabel, () => fieldLabel.evaluate((element) => getComputedStyle(element).color))
   const labels = [descriptionLabel, ...await disclosure.getByRole('heading', { level: 2 }).all()]
   expect(labels.length).toBeGreaterThanOrEqual(3)
   for (const label of labels) {

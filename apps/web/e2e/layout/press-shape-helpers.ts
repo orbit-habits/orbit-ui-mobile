@@ -2,6 +2,7 @@ import { expect, type Locator } from '@playwright/test'
 import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
 import { readControlPaint } from './control-paint'
 import { readControlHitArea } from '../../test-support/control-hit-area'
+import { onLiveNode } from './on-live-node'
 
 async function readHitBoxOnceStill(control: Locator) {
   await expect(async () => {
@@ -73,11 +74,11 @@ export async function expectHoverOnHitArea(control: Locator, radius: 'pill' | 8 
   await readHitBoxOnceStill(control)
   await control.page().mouse.move(0, 0)
   await waitForHoverStateToSettle(control, false)
-  const resting = await readTargetGeometry(control)
+  const resting = await onLiveNode(control, () => readTargetGeometry(control))
   await control.hover()
   await waitForHoverStateToSettle(control, true)
   await expect.poll(async () => {
-    const hovered = await readTargetGeometry(control)
+    const hovered = await onLiveNode(control, () => readTargetGeometry(control))
     return hovered.background !== resting.background || hovered.opacity !== resting.opacity
   }, { message: 'the painted hit area responds to hover' }).toBe(true)
   const geometry = await readTargetGeometry(control)

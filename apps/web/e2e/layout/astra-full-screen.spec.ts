@@ -8,6 +8,7 @@ import { chatStreamEventSchema } from '@orbit/shared/types/chat'
 import { createPaginatedSchema, habitScheduleItemSchema } from '@orbit/shared/types/habit'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { test } from './upgrade-fixtures'
+import { onLiveNode } from './on-live-node'
 
 const habit = makeHabitDetail()
 const habits = createPaginatedSchema(habitScheduleItemSchema).parse({
@@ -43,7 +44,7 @@ for (const [locale, words] of [['pt-BR', ptBR], ['en', en]] as const) {
           await page.goto('/')
           const columnLocator = page.locator('[data-shell-column]')
           const column = await columnLocator.boundingBox()
-          const topInset = await columnLocator.evaluate(element => parseFloat(getComputedStyle(element).paddingTop))
+          const topInset = await onLiveNode(columnLocator, () => columnLocator.evaluate(element => parseFloat(getComputedStyle(element).paddingTop)))
           expect(column).not.toBeNull()
           const pinned = page.locator('[data-shell-pinned-slot] [data-composer-root]')
           await expect(pinned).toHaveCount(0)

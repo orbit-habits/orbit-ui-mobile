@@ -2,8 +2,10 @@ import { expect } from '@playwright/test'
 import { API } from '@orbit/shared/api'
 import en from '@orbit/shared/i18n/en.json'
 import pt from '@orbit/shared/i18n/pt-BR.json'
+import { makeChoiceLayoutBlock } from '@orbit/shared/test-support/choice-layout-fixtures'
 import { makeConversationPage } from '@orbit/shared/test-support/conversation-fixtures'
 import { questionBlockFixture } from '@orbit/shared/test-support/question-fixtures'
+import { choiceBlockSchema } from '@orbit/shared/types/chat'
 import { questionBlockSchema } from '@orbit/shared/types/question-block'
 import { setLayoutFixtureSession } from './profile-session'
 import { readTargetGeometry } from './press-shape-helpers'
@@ -11,7 +13,7 @@ import { test } from './upgrade-fixtures'
 
 const CLOSED_AT = '2026-09-29T09:00:00Z'
 
-function historyWith(kind: 'question', block: unknown) {
+function historyWith(kind: 'question' | 'choice', block: unknown) {
   const page = makeConversationPage()
   page.turns[0]!.image = null
   page.turns[1]!.responseJson = JSON.stringify({ aiMessage: '', actions: [], parts: [{ type: 'block', kind, block }] })
@@ -19,17 +21,19 @@ function historyWith(kind: 'question', block: unknown) {
   return page
 }
 
-function blocksFor() {
+function blocksFor(locale: 'en' | 'pt-BR') {
   const question = questionBlockSchema.parse(questionBlockFixture)
+  const choice = choiceBlockSchema.parse(makeChoiceLayoutBlock(locale, false))
   return [
     { kind: 'question' as const, blockId: question.blockId, open: question, closed: { ...question, closedAtUtc: CLOSED_AT } },
+    { kind: 'choice' as const, blockId: choice.blockId, open: choice, closed: { ...choice, closedAtUtc: CLOSED_AT } },
   ]
 }
 
 for (const width of [320, 412]) {
   for (const locale of ['en', 'pt-BR'] as const) {
     const messages = locale === 'en' ? en : pt
-    for (const { kind, blockId, open, closed } of blocksFor()) {
+    for (const { kind, blockId, open, closed } of blocksFor(locale)) {
       test.describe(`Close X of the ${kind} card at ${width} in ${locale}`, () => {
         test.use({ appLocale: locale, viewport: { width, height: 915 }, layoutProfile: { aiMessagesUsed: 0 } })
 
