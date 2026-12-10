@@ -1485,12 +1485,18 @@ const stopAccount = async (env, mem, name, until, source) => {
   if (!told) await say(env, { lines: stopNoticeLines({ name, until, source, others }) })
 }
 
-/** Holds an account until `until` (epoch ms) after a hook refused a start. The hold owes no probe, no probe ends it early, and the owner gets no notice. */
-const holdAccount = (env, mem, name, until, source) => {
-  const state = stateOf(mem, name)
-  state.heldUntil = until
-  savePace(env, mem)
-  log(env, "account", `${name}-held`, `${source}, no worker starts on account ${state.account.key} until ${new Date(until).toISOString()}`)
+/**
+ * Holds a row after a hook refused a start, until the time that the refusal names, else for one hour, and writes the one log line
+ * of that refused start. The hold owes no probe, no probe ends it early, and the owner gets no notice. `name` is null for a login
+ * that no row holds now.
+ */
+const holdRefused = (env, mem, name, { until }, branch) => {
+  const end = until ?? env.now() + HOUR_MS
+  if (name !== null) {
+    stateOf(mem, name).heldUntil = end
+    savePace(env, mem)
+  }
+  log(env, "account", "refused-start", `row ${name ?? "none"}, branch ${branch}, until ${new Date(end).toISOString()}`)
 }
 
 /**
@@ -2373,6 +2379,11 @@ const filedFinding = async (env, finding) => {
 
 const dropFinding = (env, key) => writeFindings(env.stateDir, readFindings(env.stateDir).filter((entry) => entry.key !== key))
 
+const refundFinding = (env, finding, why) => {
+  writeFindings(env.stateDir, readFindings(env.stateDir).map((entry) => (entry.key === finding.key ? { ...entry, tries: Math.max(0, entry.tries - 1) } : entry)))
+  log(env, "finding", "refund", `${finding.key}: ${why}, so it counts no try`)
+}
+
 /**
  * After a finding run: a ticket with the key ends the finding. No ticket keeps it for the retry, and the second miss opens a `needs:owner` notice.
  * A run that ends on a usage limit or a sign-in failure is no miss: it gives its try back, stops its account (as `stopAndRefund` does) and opens no notice.
@@ -2381,12 +2392,9 @@ const endFinding = async (env, mem, row, finding, result) => {
   let filed
   try { filed = await filedFinding(env, finding) } catch (error) { return log(env, "finding", "unread", `${finding.key}: ${error.message}`) }
   if (filed !== null) return dropFinding(env, finding.key)
-  const refused = result.result?.startRefused === true
   const limited = result.result?.usageLimitReached === true
-  if (refused || limited || result.result?.authenticationFailed === true) {
-    writeFindings(env.stateDir, readFindings(env.stateDir).map((entry) => (entry.key === finding.key ? { ...entry, tries: Math.max(0, entry.tries - 1) } : entry)))
-    log(env, "finding", "refund", `${finding.key}: ${refused ? "a hook refused the start of the run" : `${limited ? "a usage limit" : "a sign-in failure"} ended the run`}, so it counts no try`)
-    if (refused) return holdAccount(env, mem, row, env.now() + HOUR_MS, "a hook refused the start of a finding run")
+  if (limited || result.result?.authenticationFailed === true) {
+    refundFinding(env, finding, `${limited ? "a usage limit" : "a sign-in failure"} ended the run`)
     return stopAccount(env, mem, row, limited ? limitEnd(env, mem, row) : env.now() + HOUR_MS, limited ? "a finding run hit a usage limit" : "a finding run sign-in failed")
   }
   const tries = readFindings(env.stateDir).find((entry) => entry.key === finding.key)?.tries ?? FINDING_TRIES
@@ -2407,7 +2415,7 @@ const startFinding = async (env, mem, { blocked, free, row }) => {
   if (await filedFinding(env, next) !== null) return dropFinding(env, next.key)
   writeFindings(env.stateDir, readFindings(env.stateDir).map((entry) => (entry.key === next.key ? { ...entry, tries: entry.tries + 1 } : entry)))
   free[row] -= 1
-  await startRunOf(env, mem, { ...FINDING_RUN, order: findingOrder(next) }, env.worker.findingInvocation, { limits: { ...env.worker.WORKER_LIMITS, hardCeilingMs: FINDING_TIMEOUT_MS }, onExit: (result) => endFinding(env, mem, row, next, result) })
+  await startRunOf(env, mem, { ...FINDING_RUN, order: findingOrder(next) }, env.worker.findingInvocation, { limits: { ...env.worker.WORKER_LIMITS, hardCeilingMs: FINDING_TIMEOUT_MS }, onExit: (result) => endFinding(env, mem, row, next, result), onRefused: () => refundFinding(env, next, "a hook refused the start of the run") })
 }
 
 const outsideTicket = async (env, ctx, pull) => {
@@ -3575,16 +3583,16 @@ const enforceRunCeiling = (env, mem, { stem, slot }) => {
 /**
  * Marks the account of a worker that ended on a usage limit (or a sign-in failure) as stopped, and takes the launch back so the
  * order starts again on the other account without a count toward its cap. A limit lasts until the `resetsAt` of the account;
- * a sign-in failure or an unknown reset lasts one hour.
+ * a sign-in failure or an unknown reset lasts one hour. A refused start takes the launch back too, and holds the row.
  */
 const stopAndRefund = async (env, mem, ticket, exit, result) => {
   const { kind, branch, partNumber, prNumber, account } = exit
   const name = nameOfKey(mem, account, exit.row ?? null)
+  if (result.result.refusedStart) holdRefused(env, mem, name, result.result.refusedStart, branch)
   // A worker of a login that no account holds now stops no account: the login is gone, so its limit binds no slot.
-  if (name === null) log(env, `ticket#${ticket.number}`, "stop-skipped", "the login of the worker ended on a stop, and no account holds it now")
-  else if (result.result.startRefused) holdAccount(env, mem, name, env.now() + HOUR_MS, "a hook refused the start of a worker")
+  else if (name === null) log(env, `ticket#${ticket.number}`, "stop-skipped", "the login of the worker ended on a stop, and no account holds it now")
   else await stopAccount(env, mem, name, result.result.usageLimitReached ? limitEnd(env, mem, name) : env.now() + HOUR_MS, result.result.usageLimitReached ? "a worker hit a usage limit" : "a worker sign-in failed")
-  await refundLaunch(env, ticket, { kind, partNumber, branch, prNumber }, `${kind} on ${branch} starts again on ${result.result.startRefused ? "a later tick" : "the other account"}`)
+  await refundLaunch(env, ticket, { kind, partNumber, branch, prNumber }, `${kind} on ${branch} starts again on ${result.result.refusedStart ? "a later tick" : "the other account"}`)
 }
 
 /** Records the session that a worker leaves and the size of its context on the ticket, so a later fix of the branch can resume it. A log with no usage records nothing. */
@@ -3835,8 +3843,8 @@ const reapExit = async (env, mem, tickets, states, exit) => {
   // Before every early return below, so a usage limit or a question never leaves a commit local.
   const queued = await queueUnpushed(env, exit, prNumber ?? found?.pull.number ?? null, gate)
   const tail = tailOf(logFile)
-  // A refused start did no work: it counts toward no launch cap, its text is no answer of the run, and the account waits one hour.
-  if (result.result.startRefused) return stopAndRefund(env, mem, ticket, exit, result)
+  // A refused start did no work: it counts toward no launch cap, its text is no answer of the run, and its row waits.
+  if (result.result.refusedStart) return stopAndRefund(env, mem, ticket, exit, result)
   if (result.result.usageLimitReached || result.result.authenticationFailed) {
     const message = result.result.error ?? "the worker stopped"
     // With a second account the stopped account waits and the order starts again on the other one. A lone account pauses the driver.
@@ -4742,9 +4750,10 @@ const runLive = (env, mem, { stem, slot }) => mem[slot] !== null || pidFileOf(en
 /**
  * Starts one headless coordinator run. The run takes no worker slot. It runs in its own worktree (`runWorktree`), not in the driver
  * worktree, so a driver switch does not wait for it. It runs on the login of the Reviewer row with the coordinator model and the owner's gh login.
- * The start goes to `<stem>.json` before the launch.
+ * The start goes to `<stem>.json` before the launch. A start that a hook refused is no run: the Reviewer row waits, `<stem>.json`
+ * goes back to the run before it, so no interval or retry wait counts the start, and `onRefused` runs in place of `onExit`.
  */
-const startRunOf = async (env, mem, run, invocationOf, { limits = null, state = null, onExit = null } = {}) => {
+const startRunOf = async (env, mem, run, invocationOf, { limits = null, state = null, onExit = null, onRefused = null } = {}) => {
   const { stem, slot, order } = run
   // The worker token cannot read the ticket repository, so the run uses the owner's gh login and never falls back to the worker token.
   const token = await env.worker.readOwnerToken({ parentEnvironment: process.env })
@@ -4756,13 +4765,24 @@ const startRunOf = async (env, mem, run, invocationOf, { limits = null, state = 
   const worktree = await runWorktree(env, run)
   const startedAt = new Date(env.now()).toISOString()
   const logFile = join(env.stateDir, "logs", `${stem}-${startedAt.replace(/[:.]/g, "-")}.log`)
-  writeFileSync(join(env.stateDir, `${stem}.json`), `${JSON.stringify({ startedAt, ...(state === null ? {} : state({ startedAt, logFile })) })}\n`)
+  const stateFile = join(env.stateDir, `${stem}.json`)
+  const before = existsSync(stateFile) ? readFileSync(stateFile, "utf8") : null
+  writeFileSync(stateFile, `${JSON.stringify({ startedAt, ...(state === null ? {} : state({ startedAt, logFile })) })}\n`)
   const running = env.worker.launch({ invocation, worktree, order, logFile, pidFile: join(env.stateDir, `${stem}.pid`), ...(limits === null ? {} : { limits }) })
   log(env, stem, "launch")
   mem[slot] = running.then(async (result) => {
     log(env, stem, "exit", String(result.exitCode ?? result.spawnError ?? result.killReason ?? "none"))
-    // The slot stays held until `onExit` settles the run, so no second run starts on the same finding.
-    if (onExit !== null) await onExit(result, { startedAt, logFile }).catch((error) => log(env, stem, "error", error.message))
+    // With no Reviewer row no hold gates the next start, so the start record stays and its interval applies.
+    const refused = reviewer === null ? null : result.result?.refusedStart ?? null
+    if (refused !== null) {
+      holdRefused(env, mem, reviewer, refused, stem)
+      if (before === null) rmSync(stateFile, { force: true })
+      else writeFileSync(stateFile, before)
+      onRefused?.()
+    } else if (onExit !== null) {
+      // The slot stays held until `onExit` settles the run, so no second run starts on the same finding.
+      await onExit(result, { startedAt, logFile }).catch((error) => log(env, stem, "error", error.message))
+    }
     mem[slot] = null
     mem.woken = true
     mem.wake()

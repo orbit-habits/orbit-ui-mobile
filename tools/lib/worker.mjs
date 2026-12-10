@@ -318,7 +318,29 @@ const LIMIT_PATTERNS = [/^(?:Fable|Haiku|Mythos|Opus|Sonnet)(?: [^·\n]{1,40})? 
 export const isUsageLimitMessage = (text) => typeof text === "string" && (LIMIT_PREFIXES.some((prefix) => text.startsWith(prefix)) || LIMIT_PATTERNS.some((pattern) => pattern.test(text)))
 
 /** The CLI text for a prompt that a `UserPromptSubmit` hook refused, for example a usage budget hook of the machine. The run did no work. */
-const REFUSED_START = "UserPromptSubmit operation blocked by hook"
+const REFUSED_START = "UserPromptSubmit operation blocked by hook:"
+/** The line of a refusal that names the time at which the hook lets a start pass again. */
+const REFUSED_UNTIL = /^The next day of the window starts at (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) \(([\w+/-]+)\)\./m
+
+/** The epoch ms of the wall time `YYYY-MM-DD HH:MM` in an IANA zone, or null for a time or a zone that the runtime does not know. */
+const zonedTime = (wall, timeZone) => {
+  const utc = (text) => Date.parse(`${text.replace(" ", "T")}:00Z`)
+  try {
+    const format = new Intl.DateTimeFormat("sv-SE", { timeZone, dateStyle: "short", timeStyle: "short" })
+    const offsetAt = (instant) => utc(format.format(instant)) - instant
+    // The second pass reads the offset at the result, so a change of offset between the two instants does not move it.
+    return utc(wall) - offsetAt(utc(wall) - offsetAt(utc(wall)))
+  } catch {
+    return null
+  }
+}
+
+/** The refusal of a start and its end. The CLI quotes the order after the refusal, so only the text before that quote is read. */
+const refusedStartOf = (resultText) => {
+  const [message] = resultText.split("\n\nOriginal prompt:")
+  const next = REFUSED_UNTIL.exec(message)
+  return { message, until: next === null ? null : zonedTime(next[1], next[2]) }
+}
 
 const NEEDS_DECISION_LINE = /^NEEDS_DECISION: (\S.*)$/
 
@@ -351,7 +373,7 @@ export const finalResult = (logText) => {
       authenticationFailed: failed && apiError === "authentication_failed",
       error: failed && typeof record.result === "string" ? record.result : null,
       needsDecision: failed ? null : decisionOf(record.result),
-      ...(typeof record.result === "string" && record.result.startsWith(REFUSED_START) && { startRefused: true }),
+      ...(typeof record.result === "string" && record.result.startsWith(REFUSED_START) && { refusedStart: refusedStartOf(record.result) }),
     }
     apiError = null
   }
