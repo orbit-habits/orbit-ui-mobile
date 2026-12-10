@@ -172,7 +172,7 @@ test("Unit Tests passes only when the plan passed and each test group passed or 
   assert.deepEqual(step.env, {
     PLAN_RESULT: "${{ needs.plan.result }}",
     WEB_RESULT: "${{ needs.web-tests.result }}",
-    WEB_HIT: "${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.outputs.count == '0' }}",
+    WEB_HIT: "${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.result == 'success' && needs.web-select.outputs.count == '0' }}",
     MOBILE_RESULT: "${{ needs.mobile-tests.result }}",
     MOBILE_HIT: "${{ needs.plan.outputs.mobile-unit-hit }}",
     WORKSPACE_RESULT: "${{ needs.checks.outputs.workspace-unit-result }}",
@@ -217,7 +217,7 @@ test("each test group starts only without a cached result, and every event looks
     const restore = unitSteps.find((step) => step.uses?.startsWith("actions/cache/restore@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
     const save = unitSteps.find((step) => step.uses?.startsWith("actions/cache/save@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
     for (const step of [lookup, restore, save]) assert.equal(step.with.path, variable, `${group}: the cache version includes the path, so every step names the same one`)
-    assert.equal(restore.if, web ? `${result} == 'skipped' && needs.web-select.outputs.count != '0'` : `${result} == 'skipped'`, `${group}: an empty web reach has no cached result`)
+    assert.equal(restore.if, web ? `${result} == 'skipped' && !(needs.web-select.result == 'success' && needs.web-select.outputs.count == '0')` : `${result} == 'skipped'`, `${group}: an empty web reach has no cached result`)
     assert.equal(restore.with["fail-on-cache-miss"], true)
     assert.equal(save.if, web ? `${result} == 'success' && needs.web-select.result != 'success'` : `${result} == 'success'`, `${group}: every event saves the result, so a later push of a pull request reuses it`)
   }
@@ -930,4 +930,21 @@ test("real Vitest holds a selected run to the thresholds of the changed files on
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
+})
+
+// A skipped job has no outputs. GitHub reads a missing output as null and compares null with the text '0' as the number 0,
+// so `outputs.count != '0'` is false and `outputs.count == '0'` is true on a skipped job. Each such comparison needs the
+// result of its job in the same condition.
+test("a comparison of a job output with a number names the result of that job", () => {
+  const directory = resolve(root, ".github/workflows")
+  const comparison = /needs\.([\w-]+)\.outputs\.[\w-]+\s*(?:==|!=)\s*'\d+'/g
+  const found = []
+  for (const file of readdirSync(directory).filter((name) => /\.ya?ml$/.test(name))) {
+    readFileSync(join(directory, file), "utf8").split("\n").forEach((line, index) => {
+      for (const [, job] of line.matchAll(comparison)) {
+        if (!line.includes(`needs.${job}.result == 'success'`)) found.push(`${file}:${index + 1} ${line.trim()}`)
+      }
+    })
+  }
+  assert.deepEqual(found, [])
 })
