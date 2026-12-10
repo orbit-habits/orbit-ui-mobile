@@ -172,7 +172,7 @@ test("Unit Tests passes only when the plan passed and each test group passed or 
   assert.deepEqual(step.env, {
     PLAN_RESULT: "${{ needs.plan.result }}",
     WEB_RESULT: "${{ needs.web-tests.result }}",
-    WEB_HIT: "${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.outputs.count == '0' }}",
+    WEB_HIT: "${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.result == 'success' && needs.web-select.outputs.count == '0' }}",
     MOBILE_RESULT: "${{ needs.mobile-tests.result }}",
     MOBILE_HIT: "${{ needs.plan.outputs.mobile-unit-hit }}",
     WORKSPACE_RESULT: "${{ needs.checks.outputs.workspace-unit-result }}",
@@ -217,7 +217,7 @@ test("each test group starts only without a cached result, and every event looks
     const restore = unitSteps.find((step) => step.uses?.startsWith("actions/cache/restore@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
     const save = unitSteps.find((step) => step.uses?.startsWith("actions/cache/save@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
     for (const step of [lookup, restore, save]) assert.equal(step.with.path, variable, `${group}: the cache version includes the path, so every step names the same one`)
-    assert.equal(restore.if, web ? `${result} == 'skipped' && needs.web-select.outputs.count != '0'` : `${result} == 'skipped'`, `${group}: an empty web reach has no cached result`)
+    assert.equal(restore.if, web ? `${result} == 'skipped' && (needs.web-select.result != 'success' || needs.web-select.outputs.count != '0')` : `${result} == 'skipped'`, `${group}: an empty web reach has no cached result`)
     assert.equal(restore.with["fail-on-cache-miss"], true)
     assert.equal(save.if, web ? `${result} == 'success' && needs.web-select.result != 'success'` : `${result} == 'success'`, `${group}: every event saves the result, so a later push of a pull request reuses it`)
   }
@@ -930,4 +930,24 @@ test("real Vitest holds a selected run to the thresholds of the changed files on
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
+})
+
+// GitHub coerces null and a numeric string to numbers when it compares them. The output of a skipped job is null, so
+// `needs.web-select.outputs.count != '0'` is false and `== '0'` is true for a skipped web-select. A cached web result
+// skips web-select, and the restore step of that result then never ran (the Unit Tests run of #3036).
+test("a comparison of a job output with a number names the success of that job, because a skipped job has a null output", () => {
+  const expressions = []
+  const collect = (value) => {
+    if (typeof value === "string") expressions.push(value)
+    else if (value && typeof value === "object") Object.values(value).forEach(collect)
+  }
+  collect(workflow.jobs)
+  const comparison = /needs\.([\w-]+)\.outputs\.[\w-]+\s*(?:==|!=)\s*'-?\d+(?:\.\d+)?'/g
+  const unguarded = []
+  for (const expression of expressions) {
+    for (const [match, job] of expression.matchAll(comparison)) {
+      if (!new RegExp(`needs\\.${job}\\.result\\s*[!=]=\\s*'success'`).test(expression)) unguarded.push(`${match} in ${expression}`)
+    }
+  }
+  assert.deepEqual(unguarded, [])
 })
