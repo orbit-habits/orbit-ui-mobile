@@ -52,6 +52,9 @@ export const cases = () => {
   same("worker-gate-hook: a web change whose chromium tests fit the budget gets one command for chromium and one for the other projects", related("apps/web/a.tsx", "__tests__/short.test.tsx", "__tests__/long.test.tsx"), [rest, browser])
   same("worker-gate-hook: a web change whose chromium tests pass the budget leaves them to CI", related("apps/web/a.tsx", "__tests__/mid.test.tsx", "__tests__/long.test.tsx"), [rest])
   same("worker-gate-hook: a chromium file with no recorded duration counts as the median", [related("apps/web/a.tsx", "__tests__/new.test.tsx"), related("apps/web/a.tsx", "__tests__/new.test.tsx", "__tests__/mid.test.tsx")], [[rest, browser], [rest]])
+  const empty = join(root, "gate-hook-empty")
+  for (const path of ["apps/web/package.json", "apps/web/vitest/shard-timings.json"]) { mkdirSync(dirname(join(empty, path)), { recursive: true }); writeFileSync(join(empty, path), path.endsWith("package.json") ? "{}" : JSON.stringify({ durationMsByFile: { chromium: {} } })) }
+  same("worker-gate-hook: an empty recorded chromium map still runs the chromium command", gateCommands(empty, ["apps/web/a.tsx"], () => true, () => ["__tests__/new.test.tsx"]).map(text), [rest, browser])
   same("worker-gate-hook: a mobile change gets one related command", related("apps/mobile/a.tsx"), ["npx vitest related --run --passWithNoTests a.tsx"])
   const stop = workerSettings({ hotPath: "/h", skillNames: [], gate: { run: "r", head: "a" } }).hooks.Stop[0].hooks[0].command
   T("worker-gate-hook: a code worker gets the Stop hook, and a find or replan run gets none", stop.includes("worker-gate-hook.mjs") && stop.includes("--run 'r' --head 'a'") && workerSettings({ hotPath: "/h", skillNames: [], gate: null }).hooks.Stop === undefined, stop)

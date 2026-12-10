@@ -78,14 +78,14 @@ const chromiumRelated = (directory, files) => {
 
 /**
  * The project filters of a workspace, one `vitest related` command for each. The web `chromium` tests run only when the durations
- * that CI records for them fit the budget; a file with no record counts as the median. CI runs every `chromium` test.
+ * that CI records for them fit the budget; a file with no record counts as the median, and an empty record counts as 0 so the `chromium` command runs. CI runs every `chromium` test.
  */
 const projectFilters = (top, workspace, files, listChromium) => {
   const directory = join(top, workspace)
   if (workspace !== WEB || !existsSync(join(directory, WEB_TIMINGS))) return [[]]
   const recorded = JSON.parse(readFileSync(join(directory, WEB_TIMINGS), "utf8")).durationMsByFile.chromium
   const ordered = Object.values(recorded).sort((left, right) => left - right)
-  const median = ordered[Math.floor(ordered.length / 2)]
+  const median = ordered[Math.floor(ordered.length / 2)] ?? 0
   const needed = listChromium(directory, files).reduce((sum, file) => sum + (recorded[file] ?? median), 0)
   return [["--project=!chromium"], ...(needed <= CHROMIUM_BUDGET_MS ? [["--project=chromium"]] : [])]
 }
