@@ -118,7 +118,7 @@ export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = ()
       result.lost.push(...entries(lost))
       if (mutants.killed.length === 0) continue
       const head = await headMutants({
-        checkout: repo, workspace, project, killed: mutants.killed, changed, kept: new Set(lostTests.filter((test) => !test.deleted).map((test) => test.file)),
+        checkout: repo, workspace, project, killed: mutants.killed, changed,
         lostTests: [...new Set([...group.keys()].map((name) => name.split("|")[0]))], headTests, baseIncrementalFile: join(work, `${label}-incremental.json`),
         workDirectory: work, name: `head-${basename(workspace)}-${project}`, timeoutMs,
       })
