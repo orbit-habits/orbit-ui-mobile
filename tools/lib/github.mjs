@@ -12,6 +12,7 @@ import { readRequiredChecksAt } from "./github-read.mjs"
 import { DESIGN_LABEL, FLAG_LABEL, GATE_LABEL, lockKindOf, lockedPathsOf } from "./locks.mjs"
 import { ownerParts, partOf, partProblem } from "./order.mjs"
 import { RED_BAR_FAILURE, redApplies } from "./red-check.mjs"
+import { maskPrivate, sentryEventSection } from "./sentry-event.mjs"
 
 const COMMAND_TIMEOUT_MS = 30000
 const PULLFROG_WEEK_TIMEOUT_MS = 120000
@@ -1493,21 +1494,29 @@ export const sentryIssues = async (fetchJson, token) => {
   return issues
 }
 
+/** The latest event of a Sentry issue, or null when the answer is no event with tags (an empty object or a list). A failed read throws. */
+export const sentryLatestEvent = async (fetchJson, token, issue) => {
+  const { body } = await fetchJson(`https://sentry.io/api/0/organizations/${SENTRY_ORGANIZATION}/issues/${issue.id}/events/latest/`, { headers: { Authorization: `Bearer ${token}` } })
+  return body !== null && typeof body === "object" && !Array.isArray(body) && Array.isArray(body.tags) && body.tags.length > 0 ? body : null
+}
+
 /** True when `text` holds `needle` and the next character does not continue a word or a number (an alert url ends in its number). */
 export const holds = (text, needle) => new RegExp(`${escapeRegex(needle)}(?![A-Za-z0-9])`).test(text)
 
 /** True when `text` names the Sentry short id as a whole word: `ORBIT-API-1A` is not named by `ORBIT-API-1AB`. */
 const namesShortId = (text, shortId) => new RegExp(`(?<![A-Za-z0-9])${escapeRegex(shortId)}(?![A-Za-z0-9])`).test(text)
 
-/** The `Bug` ticket for a Sentry issue, or null for a project with no repository. A ticket holds the issue when it names the short id, the permalink or the `/issues/<id>/` path. A regressed issue also carries `regressedAt`, the time of its last event. */
-export const sentryCandidate = (issue) => {
+/** The `Bug` ticket for a Sentry issue, or null for a project with no repository. A ticket holds the issue when it names the short id, the permalink or the `/issues/<id>/` path. A regressed issue also carries `regressedAt`, the time of its last event. The body ends with the `## Event` section when the latest event of the issue is given. */
+export const sentryCandidate = (issue, event = null) => {
   const repoKey = SENTRY_REPO[issue.project?.slug]
   if (!repoKey) return null
   const suffix = ` (Sentry ${issue.shortId})`
+  const title = maskPrivate(issue.title)
   return {
     repoKey,
-    title: `${issue.title.slice(0, SENTRY_TITLE_LIMIT - suffix.length)}${suffix}`,
-    body: `${issue.title}\n\n${issue.permalink}\n\nProject: ${issue.project.slug}`,
+    title: `${title.slice(0, SENTRY_TITLE_LIMIT - suffix.length)}${suffix}`,
+    body: `${title}\n\n${issue.permalink}\n\nProject: ${issue.project.slug}${event === null ? "" : `\n\n${sentryEventSection(issue, event)}`}`,
+    issue,
     held: (text) => namesShortId(text, issue.shortId) || holds(text, issue.permalink) || holds(text, `/issues/${issue.id}/`),
     label: issue.permalink,
     finding: `sentry ${issue.shortId}`,
