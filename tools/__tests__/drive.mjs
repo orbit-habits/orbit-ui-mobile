@@ -24,7 +24,7 @@ import {
   deleteBranch,
   ensureLabel,
   mergeBar,
-  fixedAfterBlockingReview,
+  fixedBlockingFindings,
   lintCheckOf,
   closesTicket,
   OWNER_BAR_FAILURES,
@@ -430,11 +430,15 @@ const mergeBarCases = (approved) => {
   same("lib/github.mjs: a dismissed newest review fails the bar", barOf({ reviews: [...ready.reviews, { ...review, state: "DISMISSED", submittedAt: "2026-11-20T09:30:00Z" }] }), ["review-not-approved-at-head"])
   same("lib/github.mjs: an approval at an earlier commit fails the bar", barOf({ reviews: [{ ...review, commit: ready.commits[3].sha }] }), ["review-not-approved-at-head"])
   same("lib/github.mjs: no review fails the bar", barOf({ reviews: [] }), ["review-not-approved-at-head"])
-  const blockedEarlier = { ...review, state: "CHANGES_REQUESTED", commit: ready.commits[3].sha, blocking: [{ class: "Spec", text: "x" }] }
-  same("lib/github.mjs: a blocking review at an earlier commit and a fix push pass the review part of the bar", barOf({ reviews: [blockedEarlier] }, { fixLaunches: 1 }), [])
-  same("lib/github.mjs: a blocking review at an earlier commit and no fix push fails the bar", barOf({ reviews: [blockedEarlier] }, { fixLaunches: 0 }), ["review-not-approved-at-head"])
-  same("lib/github.mjs: a blocking review at the head fails the bar whatever the fix pushes", barOf({ reviews: [{ ...blockedEarlier, commit: ready.headSha }] }, { fixLaunches: 1 }), ["review-not-approved-at-head", "whole-diff-review-missing"])
-  same("lib/github.mjs: fixedAfterBlockingReview needs a blocking finding", fixedAfterBlockingReview({ ...ready, reviews: [{ ...blockedEarlier, blocking: [] }] }, 1), false)
+  const blockedEarlier = { ...review, state: "CHANGES_REQUESTED", commit: ready.commits[3].sha, blocking: [{ path: "a", line: 1, body: "BLOCKING: x" }] }
+  const answered = { fixLaunches: 1, answeredReviews: [blockedEarlier.submittedAt] }
+  const gated = (verdict) => ({ projectOwner: "owner", reviews: [blockedEarlier], comments: [{ kind: "gate-review", author: "owner", body: JSON.stringify({ head: ready.headSha, verdict, summary: "s" }) }] })
+  same("lib/github.mjs: a fixed head with a passing gate review needs no Pullfrog approval", barOf(gated("pass"), answered), [])
+  same("lib/github.mjs: a fixed head with no gate review at the head fails the bar", barOf({ reviews: [blockedEarlier] }, answered), ["gate-review-missing"])
+  same("lib/github.mjs: a fixed head whose gate review asks for rework fails the bar", barOf(gated("rework"), answered), ["gate-review-missing"])
+  same("lib/github.mjs: a blocking review that no fix launch carried fails the bar", barOf(gated("pass"), { fixLaunches: 1 }), ["review-not-approved-at-head", "whole-diff-review-missing"])
+  same("lib/github.mjs: a blocking review at the head is never fixed", fixedBlockingFindings({ ...ready, reviews: [{ ...blockedEarlier, commit: ready.headSha }] }, [blockedEarlier.submittedAt]), null)
+  same("lib/github.mjs: a review with no BLOCKING finding opens no blocking round", fixedBlockingFindings({ ...ready, reviews: [{ ...blockedEarlier, blocking: [] }] }, [blockedEarlier.submittedAt]), null)
   same("lib/github.mjs: an approval of an earlier commit with the diff of the head carries to the bar", [barOf({ reviews: [{ ...review, commit: ready.commits[3].sha }], sameDiffAs: [ready.commits[3].sha] }), carriedApproval({ ...ready, reviews: [{ ...review, commit: ready.commits[3].sha }], sameDiffAs: [ready.commits[3].sha] })?.commit], [[], ready.commits[3].sha])
   same("lib/github.mjs: an earlier approval whose diff differs from the head does not carry", carriedApproval({ ...ready, reviews: [{ ...review, commit: ready.commits[3].sha }], sameDiffAs: [] }), null)
   same("lib/github.mjs: a carried approval does not replace a newer review that is not an approval", barOf({ reviews: [{ ...review, commit: ready.commits[3].sha }, { ...review, state: "CHANGES_REQUESTED", body: "x", submittedAt: "2026-11-20T09:30:00Z" }], sameDiffAs: [ready.commits[3].sha] }), ["review-not-approved-at-head"])

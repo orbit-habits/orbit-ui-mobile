@@ -26,7 +26,7 @@ import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
 import { pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
-import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedAfterBlockingReview, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
+import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
@@ -1752,12 +1752,6 @@ const sameDiffOf = async (env, repoPath, pull, base, { fetch = true } = {}) => {
   return same
 }
 
-/** The newest owner-authored `gate-review` record that covers `pull.headSha` (or an earlier commit with the same own diff), or null. */
-const gateReviewOf = (pull) =>
-  ownerGateReviewsOf(pull)
-    .filter((entry) => entry.head === pull.headSha || (pull.sameDiffAs ?? []).includes(entry.head))
-    .at(-1) ?? null
-
 /** The runs that a request started: from the request to the next request. */
 const runsBetween = (runs, request, next) => runs.filter((run) => Date.parse(run.createdAt) >= Date.parse(request.createdAt) && (next === undefined || Date.parse(run.createdAt) < Date.parse(next.createdAt)))
 
@@ -1774,7 +1768,10 @@ const limitedUntil = (runs, limits) => {
 }
 
 /** What the pull request waits on at its head, from the Pullfrog reviews and runs: a plain, incremental or whole-diff request, a fix, or nothing. */
-const reviewNeed = ({ pull, ticket, fixLaunches, now, runs, limits = new Map() }) => {
+const answeredReviewsOf = (launches) => launches.flatMap((entry) => entry.reviewAt ?? [])
+
+const reviewNeed = ({ pull, ticket, launches = [], now, runs, limits = new Map() }) => {
+  const fixLaunches = launches.length
   const passes = passesOf(pull)
   const atHead = passes.filter((review) => review.commit === pull.headSha).sort((left, right) => left.submittedAt.localeCompare(right.submittedAt))
   const latest = atHead.at(-1) ?? null
@@ -1810,10 +1807,18 @@ const reviewNeed = ({ pull, ticket, fixLaunches, now, runs, limits = new Map() }
     if (text === PLAIN_REQUEST && latest !== null) return { park: "Pullfrog reviewed this head and gave no usable review", skip: "same head" }
     return { request: text, why }
   }
+  // One blocking round: the gate review decides the fixed head. The incremental pass is asked once for each push and never awaited,
+  // but a pass that did land is read when its run is complete, because a new finding in it opens a new round.
+  const round = fixedBlockingFindings(pull, answeredReviewsOf(launches))
+  if (round !== null) {
+    const unsettled = settling(latest)
+    if (unsettled) return unsettled
+    const pushedAt = launches.map((entry) => entry.at ?? "").sort().at(-1)
+    const asked = latest !== null || requestsOf(pull).some((entry) => entry.createdAt > pushedAt)
+    return { approved: true, round, skip: "fixed after the blocking review", ...(asked ? {} : { request: INCREMENTAL_REQUEST, first: true }) }
+  }
   const carried = latest === null ? carriedApproval(pull) : null
   if (latest === null && carried === null) {
-    // One blocking round: a review that blocked, then a fix push, then the checks decide. No second Pullfrog verdict is awaited.
-    if (fixedAfterBlockingReview(pull, fixLaunches)) return { approved: true, skip: "fixed after the blocking review" }
     const asked = demand(first, "no Pullfrog review at this head")
     // `first` marks the request that opens a head: no check holds it, because the review runs beside the CI.
     return asked.request ? { ...asked, first: true } : asked
@@ -2025,7 +2030,7 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
   if (!pull.crossRepository && running.branches.has(pull.headRef)) {
     const requested = requestsOf(pull).length > 0 || pull.comments.some((entry) => entry.kind === null && /@pullfrog review/.test(entry.body))
     const first = !requested && !runBusy && passesOf(pull).length === 0 && locked.length === 0 && replanned === undefined && !needsRetarget && pullOverCap(pull, capContext).length === 0
-    return [first ? request(reviewNeed({ pull, ticket, fixLaunches: 0, now, runs, limits }).request) : { type: "none", reason: "a worker runs on the branch" }]
+    return [first ? request(reviewNeed({ pull, ticket, now, runs, limits }).request) : { type: "none", reason: "a worker runs on the branch" }]
   }
   if (locked.length > 0 && ticket === null) return waitingOnOwner ? [...actions, { type: "none", reason: "carries needs:owner" }] : park(`${item} changes a locked path and no open ticket tracks it`)
   const nonGateLocked = locked.filter((entry) => entry.label !== GATE_LABEL || pull.crossRepository === true)
@@ -2093,20 +2098,29 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
   if (needsRetarget && !ticket?.labels.includes(OWNER_WORK)) {
     return [{ type: "retarget", base: state.defaultBranch }, { type: "update" }, request(PLAIN_REQUEST)]
   }
-  if (gateLocked !== null) {
-    if (pull.labels.includes(OWNER) || ticket.labels.includes(OWNER)) return [...actions, { type: "none", reason: "carries needs:owner" }]
+  // The plan of the gate review of this head, or null when it passed. `findings` are the BLOCKING findings that the head must settle.
+  const gateStep = (lockedPaths, findings) => {
     const reviewed = gateReviewOf(pull)
     if (reviewed === null) {
       if ((mem.gateRetryUntil.get(`${item}@${pull.headSha}`) ?? 0) > now) return [...actions, { type: "none", reason: "waiting to retry the gate review" }]
-      return [...actions, { type: "gate-review", lockedPaths: gateLocked.paths }]
+      return [...actions, { type: "gate-review", lockedPaths, findings }]
     }
-    if (reviewed.verdict === "pass") return [...actions, { type: "gate-seal" }]
+    if (reviewed.verdict === "pass") return null
     if (reviewed.verdict === "owner") return [...actions, { type: "none", reason: "carries needs:owner" }]
     return orderOrWait({ type: "order", kind: "fix", repoKey, pull, ticket, review: { state: CHANGES_REQUESTED, commit: pull.headSha, blocking: gateBlockingFindings(reviewed) } })
   }
-  const need = reviewNeed({ pull, ticket, fixLaunches: launches.length, now, runs, limits })
+  if (gateLocked !== null) {
+    if (pull.labels.includes(OWNER) || ticket.labels.includes(OWNER)) return [...actions, { type: "none", reason: "carries needs:owner" }]
+    const round = fixedBlockingFindings(pull, answeredReviewsOf(launches))
+    // A fixed head asks for its incremental pass before the gate review, so the pass runs beside it.
+    const asked = round === null || redApplies({ labels: ticket.labels, files: pull.files }) ? undefined : reviewNeed({ pull, ticket, launches, now, runs, limits }).request
+    if (asked !== undefined && !runBusy) actions.push(request(asked))
+    return gateStep(gateLocked.paths, round ?? []) ?? [...actions, { type: "gate-seal" }]
+  }
+  const need = reviewNeed({ pull, ticket, launches, now, runs, limits })
   if (need.skip) logChange(env, mem, { scope: `review-skip ${item}`, signature: `${pull.headSha} ${need.skip}`, item, action: "review skip", reason: need.skip })
-  if (need.approved) {
+  // A fixed head keeps its threads open until the gate review passes.
+  if (need.approved && (!need.round || gateReviewOf(pull)?.verdict === "pass")) {
     const open = pull.threads.filter((thread) => !thread.resolved && thread.author === "pullfrog")
     if (open.length > 0) {
       actions.push({ type: "resolve-threads", ids: open.map((thread) => thread.id) })
@@ -2132,13 +2146,22 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
   // The part parks the pull request only: the ticket and the branch stay.
   if (red?.park) return [...actions, { type: "park", repoKey, pull, reason: red.park }]
   if (red?.wait) return [...actions, ...(red.start ? [red.start] : []), { type: "none", reason: red.wait }]
-  if (red?.pending && need.request) return [...actions, { type: "none", reason: "the review request waits for green CI and the red test check" }]
+  if (red?.pending && need.request && !need.round) return [...actions, { type: "none", reason: "the review request waits for green CI and the red test check" }]
   if (need.park) return park(need.park)
-  if (need.request) return [...actions, request(need.request)]
+  // The request of a fixed head holds nothing: the gate review and the merge go on beside it.
+  if (need.request) {
+    const asking = request(need.request)
+    if (!need.round) return [...actions, asking]
+    if (asking.type === "request") actions.push(asking)
+  }
   if (need.wait) return [...actions, { type: "none", reason: need.wait }]
+  if (need.round) {
+    const held = gateStep([], need.round)
+    if (held !== null) return held
+  }
   // A hold that only a body edit lifts starts a body-fix order, so a worker comes for it.
   const bodyFix = (failure = { lines: closingLines(pull.body, pull.ticketRepository, pull.formerTicketRepositories ?? []) }) => orderOrWait({ type: "order", kind: "body-fix", repoKey, pull, ticket, failure })
-  const context = { red: red?.verdict, fixLaunches: launches.length, wholeDiffRequests: wholeDiffRequestTimes(pull, runs), cleanMerges: pull.cleanMerges ?? [], blockers: [], lintCheck: lintCheckOf(repoKey), ...lockContext, ...capContext, reportHeld: heldByReport(env, pull, ticket), permanentFix: await permanentFixOfTicket(env, repoKey, pull, ticket), updateTypes: dependabot ? await dependabotTypes(env, mem, repoKey, pull) : undefined }
+  const context = { red: red?.verdict, fixLaunches: launches.length, answeredReviews: answeredReviewsOf(launches), wholeDiffRequests: wholeDiffRequestTimes(pull, runs), cleanMerges: pull.cleanMerges ?? [], blockers: [], lintCheck: lintCheckOf(repoKey), ...lockContext, ...capContext, reportHeld: heldByReport(env, pull, ticket), permanentFix: await permanentFixOfTicket(env, repoKey, pull, ticket), updateTypes: dependabot ? await dependabotTypes(env, mem, repoKey, pull) : undefined }
   const bar = mergeBar(pull, context)
   if (dependabot && bar.includes("dependabot-major")) return park(`Dependabot pull request ${item} is a major update`)
   if (bar.length === 0) {
@@ -2624,7 +2647,7 @@ export const runBudgets = async (env, { out }) => {
  * the `gate` label; a rework review posts its findings so the driver orders a fix worker; a review that finds a loosened safety
  * rule sends a full-context decision with a recommendation and its reason to the owner in Ecliptic.
  */
-const runGateReview = async (env, mem, ctx, pull, { lockedPaths }) => {
+const runGateReview = async (env, mem, ctx, pull, { lockedPaths, findings }) => {
   const { repoKey, ticketMap } = ctx
   const item = `${repoKey}#${pull.number}`
   const ticket = pull.tracks === null ? null : ticketMap.get(pull.tracks) ?? null
@@ -2632,7 +2655,7 @@ const runGateReview = async (env, mem, ctx, pull, { lockedPaths }) => {
   let review = null
   if (typeof env.reviewGatePull === "function") {
     try {
-      review = parseGateReview(await env.reviewGatePull({ item, repoKey, pull, ticket, lockedPaths }))
+      review = parseGateReview(await env.reviewGatePull({ item, repoKey, pull, ticket, lockedPaths, findings }))
     } catch (error) {
       log(env, item, "gate-review-error", error.message)
     }
@@ -2649,10 +2672,13 @@ const runGateReview = async (env, mem, ctx, pull, { lockedPaths }) => {
   const owner = env.config.tickets.projectOwner
   const reviewBody = marked("gate-review", gateReviewComment({ head: pull.headSha, review }))
   if (review.verdict === "pass") {
-    await env.github.ensureLabel(repoKey, GATE_LABEL_SPEC)
-    if (!pull.labels.includes(GATE_LABEL)) {
-      await env.github.editLabels(repoKey, pull.number, { add: [GATE_LABEL] })
-      pull.labels.push(GATE_LABEL)
+    // The `gate` label seals driver paths. A review of a fixed head with none of them adds no seal.
+    if (lockedPaths.length > 0) {
+      await env.github.ensureLabel(repoKey, GATE_LABEL_SPEC)
+      if (!pull.labels.includes(GATE_LABEL)) {
+        await env.github.editLabels(repoKey, pull.number, { add: [GATE_LABEL] })
+        pull.labels.push(GATE_LABEL)
+      }
     }
     await env.github.comment(repoKey, pull.number, reviewBody)
     pull.comments.push({ kind: "gate-review", author: owner, body: reviewBody, createdAt: stamp })
@@ -2675,7 +2701,7 @@ const runGateReview = async (env, mem, ctx, pull, { lockedPaths }) => {
     await env.github.editLabels("tickets", ticket.number, { add: [OWNER] })
     ticket.labels.push(OWNER)
   }
-  const questionText = `${item} changes driver gate paths (${lockedPaths.slice(0, 5).join(", ")}) and loosens ${review.area}: ${review.summary}`
+  const questionText = `${item} ${lockedPaths.length > 0 ? `changes driver gate paths (${lockedPaths.slice(0, 5).join(", ")})` : "fixed a blocking review"} and loosens ${review.area}: ${review.summary}`
   const ownerBody = formatOwnerQuestion({ category: "safety", question: questionText, recommendation: review.recommendation, reason: review.reason })
   const ownerMarked = marked("owner-question", ownerBody)
   await env.github.comment("tickets", ticket.number, ownerMarked)
@@ -2764,6 +2790,8 @@ const executeAction = async (env, mem, ctx, pull, action) => {
     case "request":
       if (action.ticketComment) await env.github.comment(repoKey, pull.number, ticketComment({ repository: env.config.tickets.repository, ticket, part }))
       await env.github.comment(repoKey, pull.number, marked("request", action.text))
+      // A gate review plans the pull request again in the same tick, and that plan must see this request.
+      pull.comments.push({ kind: "request", body: marked("request", action.text), createdAt: new Date(env.now()).toISOString() })
       return undefined
     case "rerun":
       await env.github.rerunFailed(repoKey, action.runId)
@@ -2811,7 +2839,7 @@ const executeAction = async (env, mem, ctx, pull, action) => {
   }
 }
 
-const describe = (action) => (action.type === "none" ? `wait: ${action.reason}` : action.type === "order" ? `order ${action.kind}${action.model ? ` on ${action.model}` : ""}` : action.type === "park" ? `park: ${action.reason}` : action.type === "needs-owner" ? `needs-owner: ${action.reason}` : action.type === "gate-review" ? `gate-review (${action.lockedPaths.slice(0, 3).join(", ")})` : action.type === "gate-seal" ? "gate-seal" : action.type === "lock-review" ? `lock-review (${action.unnamed.slice(0, 3).join(", ")})` : action.type === "close-stuck" ? `close the pull request of a re-plan (${action.plan})` : action.type === "request" ? `request ${action.text}${action.ticketComment ? " after the ticket comment" : ""}` : action.type === "update" ? (action.reason ? `wait: ${action.reason}` : "update branch (retargeted child)") : action.type)
+const describe = (action) => (action.type === "none" ? `wait: ${action.reason}` : action.type === "order" ? `order ${action.kind}${action.model ? ` on ${action.model}` : ""}` : action.type === "park" ? `park: ${action.reason}` : action.type === "needs-owner" ? `needs-owner: ${action.reason}` : action.type === "gate-review" ? `gate-review (${action.lockedPaths.slice(0, 3).join(", ") || "fixed head"})` : action.type === "gate-seal" ? "gate-seal" : action.type === "lock-review" ? `lock-review (${action.unnamed.slice(0, 3).join(", ")})` : action.type === "close-stuck" ? `close the pull request of a re-plan (${action.plan})` : action.type === "request" ? `request ${action.text}${action.ticketComment ? " after the ticket comment" : ""}` : action.type === "update" ? (action.reason ? `wait: ${action.reason}` : "update branch (retargeted child)") : action.type)
 
 /** True when the ticket carries a label that the act step can write and that stops its pull requests: `needs:owner` or `parked`. */
 const holdsTicket = (ticket) => ticket !== undefined && (ticket.labels.includes(OWNER) || ticket.labels.includes(PARKED))
@@ -2896,7 +2924,7 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
             if (!env.dryRun) await executeAction(env, mem, ctx, pull, action)
           }
         }
-        const gateRan = plan.some((action) => action.type === "gate-review" || action.type === "gate-seal") && (pull.labels.includes(GATE_LABEL) || gateReviewOf(pull)?.verdict === "rework")
+        const gateRan = plan.some((action) => action.type === "gate-review" || action.type === "gate-seal") && (pull.labels.includes(GATE_LABEL) || ["pass", "rework"].includes(gateReviewOf(pull)?.verdict))
         if (!env.dryRun && (gateRan || plan.some((action) => action.type === "lock-review"))) {
           finalPlan = firstRequestOnly(ctx.confirm, item, (await planAgain()).map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action) : action)))
           const nextWaits = finalPlan.filter((action) => action.type === "none").map((action) => action.reason)
@@ -3206,7 +3234,9 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   // Each launch names the Name cell of its row, so the owner finds the row of a worker in its record and its log line.
   const rowName = row?.table ?? accountName
   const rowMark = { row: rowName }
-  const launchRecord = { kind, part: part?.number ?? null, branch, pr: pull?.number ?? null, ...baseMergeMark, model: ranModel, ...runnerMark, ...rowMark, log: logName }
+  // A fix order names the Pullfrog review that it carries. A gate or lock finding has no review time.
+  const reviewMark = kind === "fix" && order.review?.submittedAt ? { reviewAt: order.review.submittedAt } : {}
+  const launchRecord = { kind, part: part?.number ?? null, branch, pr: pull?.number ?? null, ...baseMergeMark, ...reviewMark, model: ranModel, ...runnerMark, ...rowMark, log: logName }
   await env.github.comment("tickets", ticket.number, marked("launch", JSON.stringify({ ...launchRecord, at: startedIso })))
   ticket.comments.push({ kind: "launch", body: marked("launch", JSON.stringify({ ...launchRecord, at: startedIso })), createdAt: startedIso })
   const refusal = blocked()
@@ -5343,7 +5373,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
       if (result.error || result.status !== 0) throw new Error(`lock-judge claude exited ${result.status ?? result.error?.message ?? "none"}: ${(result.stderr || result.stdout || "").trim().slice(0, 400)}`)
       return result.stdout
     },
-    reviewGatePull: async ({ item, repoKey, pull, ticket, lockedPaths }) => {
+    reviewGatePull: async ({ item, repoKey, pull, ticket, lockedPaths, findings }) => {
       if (pull.crossRepository) throw new Error(`Refusing to run gate review on cross-repository pull request ${item}`)
       const repoPath = config.repos[repoKey]
       const worktree = join(dirname(repoPath), "orbit-worktrees", repoKey, "gate-review")
@@ -5377,7 +5407,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
       const reviewRun = await runBounded("claude", gateReviewArguments({ directories: [worktree] }), {
         cwd: stateDir,
         env: workerEnvironment(process.env),
-        input: gateReviewInput({ item, pull, ticket, lockedPaths, diff: diffResult.stdout, testResult }),
+        input: gateReviewInput({ item, pull, ticket, lockedPaths, findings, diff: diffResult.stdout, testResult }),
         timeoutMs: GATE_REVIEW_TIMEOUT_MS,
         maxBuffer: 16 * 1024 * 1024,
       })
