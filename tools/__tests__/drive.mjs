@@ -38,6 +38,7 @@ import {
   readDependabotUpdateTypes,
   readFailedSteps,
   readRepositoryState,
+  readTicket,
   readTickets,
   rerunFailed,
   resolveThreads,
@@ -388,6 +389,24 @@ const githubUnit = async () => {
   same("lib/github.mjs: a second page of tickets is read after the first", [pagedTickets.length, pagedRun.calls.filter((call) => call.text.includes("after=issues-1")).length], [10, 1])
   same("lib/github.mjs: deploy-first labels become environment and task pairs", deployFirstHolds(byNumber[2191].labels), [{ environment: "production", task: "deploy" }, { environment: "production", task: "android-release" }, { environment: "production", task: "ios-release" }])
   same("lib/github.mjs: a label that only starts like a hold is no hold", deployFirstHolds(["deploy-first:production", "deploy-first:", "repo:ui"]), [])
+
+  // The recorded response has no edit time. The fake adds one to a ticket and to a comment only when the query text names lastEditedAt, as GitHub does.
+  const editTimes = (response, named) => {
+    const copy = structuredClone(response)
+    for (const node of copy.data.repository.issues.nodes) for (const entry of node.comments.nodes) entry.lastEditedAt = null
+    if (named) { copy.data.repository.issues.nodes[1].lastEditedAt = "2026-11-20T21:15:00Z"; copy.data.repository.issues.nodes[1].comments.nodes[0].lastEditedAt = "2026-11-20T21:40:00Z" }
+    return copy
+  }
+  const editedRun = scripted([["DriveTickets", (args) => json(editTimes(FIXTURE.tickets.response, args.join(" ").includes("lastEditedAt")))]])
+  const editedTickets = await readTickets(seams(editedRun.run))
+  same("lib/github.mjs: readTickets reads the edit time of a body and of a comment, and null for the rest", [editedTickets.map((ticket) => ticket.bodyEditedAt), editedTickets[1].comments.map((entry) => entry.editedAt).slice(0, 2)], [[null, "2026-11-20T21:15:00Z", null, null, null], ["2026-11-20T21:40:00Z", null]])
+  const oneTicket = (args) => {
+    const named = args.join(" ").includes("lastEditedAt")
+    const node = (id, at) => ({ id, url: "u", body: id, createdAt: "2026-11-20T00:00:00Z", author: { login: "a" }, ...(named ? { lastEditedAt: at } : {}) })
+    return json({ data: { repository: { issue: { number: 7, title: "T", body: "B", state: "OPEN", createdAt: "2026-11-01T00:00:00Z", ...(named ? { lastEditedAt: "2026-11-22T09:30:00Z" } : {}), labels: { nodes: [] }, comments: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [node("C1", "2026-11-21T08:00:00Z"), node("C2", null)] } } } } })
+  }
+  const single = await readTicket(7, seams(scripted([["DriveTicket", oneTicket]]).run))
+  same("lib/github.mjs: readTicket reads the edit time of the body and of a comment, and null for a comment nobody edited", [single.bodyEditedAt, single.comments.map((entry) => entry.editedAt)], ["2026-11-22T09:30:00Z", ["2026-11-21T08:00:00Z", null]])
 
   await ticketReaderCases(seams)
   mergeBarCases(approved)
