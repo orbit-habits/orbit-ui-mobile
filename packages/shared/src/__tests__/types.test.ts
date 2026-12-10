@@ -2073,11 +2073,15 @@ describe('api key schemas', () => {
         isReadOnly: true,
         expiresAtUtc: null,
         createdAtUtc: '2025-01-01T00:00:00Z',
-        lastUsedAtUtc: null,
-        isRevoked: false,
         key: 'orb_abc123def456',
       })
       expect(result.success).toBe(true)
+    })
+
+    it('declares the eight fields of CreateApiKeyResponse and strips the list-only fields', () => {
+      expect(Object.keys(apiKeyCreateResponseSchema.shape).sort(compareStrings)).toEqual(
+        ['createdAtUtc', 'expiresAtUtc', 'id', 'isReadOnly', 'key', 'keyPrefix', 'name', 'scopes'],
+      )
     })
 
     it('rejects missing key field on create response', () => {
@@ -2089,8 +2093,6 @@ describe('api key schemas', () => {
         isReadOnly: true,
         expiresAtUtc: null,
         createdAtUtc: '2025-01-01T00:00:00Z',
-        lastUsedAtUtc: null,
-        isRevoked: false,
       })
       expect(result.success).toBe(false)
     })

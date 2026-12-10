@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { QueryClient } from '@tanstack/react-query'
 import { profileKeys } from '@orbit/shared/query'
-import { createMockApiKey } from '@orbit/shared/__tests__/factories'
+import { createMockApiKey, createMockApiKeyCreateResponse } from '@orbit/shared/__tests__/factories'
 import { useApiKeyManagement } from '@/hooks/use-api-key-management'
 import { clearStepUpState, hasApiKeyCreationGrant, markStepUpVerified } from '@/lib/step-up-storage'
 
@@ -85,7 +85,7 @@ it('does not return an old key or consume the next account grant', async () => {
   markStepUpVerified('keys')
   let returned: unknown
   await act(async () => {
-    releaseCreate({ success: true, response: { id: 'account-a-key', key: 'orbit_sk_account_a' } })
+    releaseCreate({ success: true, response: createMockApiKeyCreateResponse({ id: 'account-a-key', key: 'orbit_sk_account_a' }) })
     returned = await creation
   })
 
@@ -95,7 +95,7 @@ it('does not return an old key or consume the next account grant', async () => {
 
 it('refreshes the profile count after creating a key', async () => {
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
-  mocks.createApiKey.mockResolvedValue({ success: true, response: { id: 'new-key', key: 'orbit_sk_new' } })
+  mocks.createApiKey.mockResolvedValue({ success: true, response: createMockApiKeyCreateResponse({ id: 'new-key', key: 'orbit_sk_new' }) })
   const { result } = renderManagement()
 
   await act(async () => {

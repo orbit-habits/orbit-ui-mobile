@@ -6,11 +6,12 @@ import { join } from "node:path"
 
 import { OWNER_ITEM, pauseBetweenTicks, releaseNowText, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
+import { findRepositories } from "../lib/git-worktrees.mjs"
 import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readRepositoryState, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
 import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
 import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
-import { directoryHolders, isUsageLimitMessage, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, readWorkerToken, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
+import { directoryHolders, isUsageLimitMessage, finalResult, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, readWorkerToken, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
 import { REPO_ROOT, T, root, same, stageRepo } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
@@ -1981,6 +1982,63 @@ const changeCases = async () => {
   const launched = commentsOf(slow.calls, 7).find((text) => text.startsWith(marked("launch", "")))
   const raced = await run([built, comment("launch", launched.split("\n")[1], MINUTE), note(3000)])
   same("drive: a decision note written while the tick read GitHub is still a change after the launch of that tick", [slow.launched.length, merges(raced), kindOf(raced)], [1, 0, "apply-comment"])
+
+  // After the last merge: a newer change gets one apply-comment order on main, and the ticket closes only after it.
+  const APPLY = "chore/ticket-7-apply"
+  const closes = (scene) => only(scene.calls, "closeTicket").length
+  const finishedScene = async (comments, history, extra = {}) => {
+    const scene = scenario({ tickets: [ticket(7, { comments, ...extra })], routes: [mergedRoute(7, history)] })
+    await scene.run()
+    return scene
+  }
+  const doneHistory = [mergedPull(7, "chore/ticket-7", "Remaining: none")]
+  const heldClose = await finishedScene([built, note()], doneHistory)
+  same("drive: a decision note newer than the last launch stops the close and gets one apply-comment order on main", [closes(heldClose), heldClose.launched.length, kindOf(heldClose), orderText(heldClose).includes("Use CSV."), heldClose.launched[0]?.worktree.includes("ticket-7-apply")], [0, 1, "apply-comment", true, true])
+  same("drive: the apply-comment order after the last merge asks for no build and ends its pull request text with Remaining: none", [orderText(heldClose).includes("Never build the ticket again"), orderText(heldClose).includes("`orbit-pull.md`"), orderText(heldClose).includes("Commit the fix on the branch of the open pull request")], [true, true, false])
+  for (const [label, comments, extra] of [
+    ["a note older than the launch", [built, note(-120 * MINUTE)], {}],
+    ["an applied record of the apply branch", [built, note(), applied(APPLY, -30 * MINUTE)], {}],
+    ["a plain comment", [built, comment(null, "Looks good.", -30 * MINUTE)], {}],
+  ]) {
+    const scene = await finishedScene(comments, doneHistory, extra)
+    same(`drive: ${label} leaves a finished ticket to close with no order`, [closes(scene), scene.launched.length], [1, 0])
+  }
+  const bodyEdit = await finishedScene([built], doneHistory, { bodyEditedAt: iso(-30 * MINUTE) })
+  same("drive: a body edit newer than the last launch stops the close and gets one apply-comment order", [closes(bodyEdit), kindOf(bodyEdit)], [0, "apply-comment"])
+  const applyTickets = [ticket(7, { comments: [built, note()] })]
+  const applying = scenario({ tickets: applyTickets, routes: [mergedRoute(7, doneHistory)] })
+  keepWrites(applying, applyTickets)
+  applying.env.worker.launch = (options) => { applying.launched.push(options); return new Promise(() => {}) }
+  await tick(applying.env, applying.mem)
+  await tick(applying.env, applying.mem)
+  same("drive: a running apply-comment order after the last merge gets no second order and no close", [closes(applying), applying.launched.length], [0, 1])
+  const appliedRun = scenario({ tickets: [ticket(7, { comments: [built, note()] })], routes: [mergedRoute(7, doneHistory)] })
+  await appliedRun.run()
+  await appliedRun.run()
+  same("drive: an apply-comment run on main that ends clean with no commit records the change as applied on the apply branch", records(appliedRun), [{ branch: APPLY, pr: null, through: iso(-30 * MINUTE) }])
+
+  // A re-plan splits the set after Part 1 merged: the edit of the old Part 1 comment stays a change, and the parts of the split are none.
+  const split = (n) => `## Part ${n} of 3: part ${n}\n`
+  const posted = [1, 2, 3].map((n) => comment(null, split(n), -40 * MINUTE, n === 1 ? { editedAt: iso(-20 * MINUTE) } : {}))
+  const replanned = (editedOld) => [
+    comment(null, `## Part 1 of 2: part 1\n${editedOld ? "OLD-SET-EDIT\n" : ""}`, -120 * MINUTE, editedOld ? { editedAt: iso(-20 * MINUTE) } : {}), partComment(2, 2),
+    launchComment("build part", "chore/ticket-7-part-1", -100 * MINUTE, 1), launchComment("build part", "chore/ticket-7-part-2", -80 * MINUTE, 2), launchComment("build part", "chore/ticket-7-part-3", -60 * MINUTE, 3),
+    comment("replan", JSON.stringify({ plan: "split", branch: "chore/ticket-7-part-2", count: 1, at: iso(-40 * MINUTE), parts: [1, 2, 3].map(split) }), -40 * MINUTE),
+    ...posted,
+  ]
+  const partsMerged = [1, 2, 3].map((n) => ({ ...mergedPull(7, `chore/ticket-7-part-${n}`, "Remaining: none"), number: 40 + n }))
+  const hidden = await finishedScene(replanned(true), partsMerged)
+  same("drive: an edit of a part that merged before a re-plan gets an apply-comment order with the edited text in full, and no close", [closes(hidden), kindOf(hidden), orderText(hidden).includes("## Edited part comments"), orderText(hidden).includes("OLD-SET-EDIT")], [0, "apply-comment", true, true])
+  const currentEdit = await finishedScene([...replanned(false).slice(0, -3), ...[1, 2, 3].map((n) => comment(null, `${split(n)}${n === 1 ? "CURRENT-EDIT\n" : ""}`, -40 * MINUTE, n === 1 ? { editedAt: iso(-20 * MINUTE) } : {}))], partsMerged)
+  same("drive: an edit of a current part after its merge gets an apply-comment order with the edited text in full", [closes(currentEdit), kindOf(currentEdit), orderText(currentEdit).includes("CURRENT-EDIT")], [0, "apply-comment", true])
+  const waitMerge = mergedPull(7, "chore/ticket-7", "Remaining: wait: orbit-api Release API staging smoke: read it")
+  const waitClosedComment = comment("close", `Closed by the driver: #${waitMerge.number} wait met.\n\nMeasured: x on y`, -35 * MINUTE)
+  const waitHeld = await finishedScene([built, waitClosedComment, note()], [waitMerge])
+  same("drive: a wait-closed ticket with a decision note newer than its last launch gets one apply-comment order and no close", [closes(waitHeld), kindOf(waitHeld)], [0, "apply-comment"])
+  const waitDone = await finishedScene([built, waitClosedComment], [waitMerge])
+  same("drive: a wait-closed ticket with no newer change closes with no order", [closes(waitDone), waitDone.launched.length], [1, 0])
+  const splitOnly = await finishedScene(replanned(false), partsMerged)
+  same("drive: the parts that a split posts are no change, though a posted comment shows an edit time", [closes(splitOnly), splitOnly.launched.length], [1, 0])
 }
 
 const updateCases = async () => {
@@ -2391,16 +2449,18 @@ const waitItemCases = async () => {
   const unclosed = scenario({ tickets: [ticket(7, { comments: [comment("close", `Closed by the driver: #${releaseMerge.number} wait met.\n\n${measuredLine}`, 0)] })], routes: [["--state merged", JSON.stringify([releaseMerge])]] })
   await unclosed.run()
   same("drive: an open ticket that holds the wait close comment is closed again, with no new order and no second comment", [unclosed.launched.length, only(unclosed.calls, "closeTicket"), commentsOf(unclosed.calls, 7).length], [0, [["closeTicket", 7]], 0])
-  const closeWith = async (extra, answer) => {
+  const closeWith = async (extra, answer, during = null) => {
     const live = [{ ...releaseTicket(), createdAt: "2026-11-29T00:00:00Z", ...extra }]
     const scene = scenario({ tickets: live, routes: [["--state merged", JSON.stringify([releaseMerge])], ["actions/workflows", apiWorkflows], ["--workflow release.yml", JSON.stringify(releaseRuns)], ["repos/thomasluizon/api/compare/", FIXTURE.compare.ahead]] })
     keepWrites(scene, live)
-    scene.env.worker.launch = (options) => { scene.launched.push(options); writeFileSync(options.logFile, resultLine(answer)); return Promise.resolve(clean) }
+    scene.env.worker.launch = (options) => { scene.launched.push(options); if (during !== null && scene.launched.length === 1) live[0].comments.push(during); writeFileSync(options.logFile, resultLine(answer)); return Promise.resolve(clean) }
     await scene.run()
     await scene.run()
-    return [scene.launched.length, only(scene.calls, "closeTicket").length, parkWrites(scene, 7)]
+    return Object.assign([scene.launched.length, only(scene.calls, "closeTicket").length, parkWrites(scene, 7)], { kinds: scene.launched.map((entry) => /## This order \((\S+?)[,)]/.exec(entry.order)?.[1]) })
   }
   same("drive: a wait find answer whose Measured line names no on <where> parks the ticket and does not close it", await closeWith({ body: "Do the work.\n\n## Best approach\n\nMeasure: the smoke flag\n" }, "Measured: smoke passed"), [1, 0, PARKED_ONCE])
+  const heldWait = await closeWith({}, measuredLine, comment(null, "<!-- orbit-decision -->\nUse CSV.", 0, { createdAt: "2026-11-30T05:00:00Z" }))
+  same("drive: a decision note written during the wait find does not let its answer close the ticket, and the apply-comment order runs", [heldWait[1], heldWait.kinds], [0, ["find", "apply-comment"]])
   same("drive: a wait close of a Bug ticket whose Permanent fix path never changed on main goes to needs:owner and does not close", await closeWith({ labels: ["repo:api", "Bug"], body: "Do the work.\n\n## Permanent fix\n\n`tools/x.mjs` holds the class.\n" }, measuredLine), [1, 0, [["needs:owner"], 0, 1, 1]])
 
   const failedPlanRuns = [{ databaseId: 46292731212, attempt: 1, status: "completed", conclusion: "failure", headSha: "ced31c2b55950b31245e37e2f7c3a7741a0e0ef4", createdAt: "2026-11-29T18:00:23Z" }, ...preMergePlanRun]
@@ -3916,7 +3976,7 @@ const reapOutcomeCases = async () => {
   same("drive: the reap of a find worker posts one findings comment", commentsOf(finder.calls, 7).filter((text) => text.startsWith(marked("findings", "Findings, part 1"))).length, 1)
   const limited = await outcome("a worker that stops at a usage limit is not launched again by the tick that reaps it", { result: { exitCode: 1, result: { ...stopped, usageLimitReached: true, error: "You've hit your limit. Resets 4am (America/Sao_Paulo)" } } }, [1, 0, 1])
   same("drive: the reap of a usage limit opens one pause issue", only(limited.calls, "createTicket").length, 1)
-  const refused = await outcome("a worker that a hook refused at the start holds its account for one hour and tells the owner nothing", { result: { exitCode: 1, result: { ...stopped, startRefused: true, error: "UserPromptSubmit operation blocked by hook" } } }, [1, 0, 0])
+  const refused = await outcome("a worker that a hook refused at the start holds its account for one hour and tells the owner nothing", { result: { exitCode: 1, result: { ...stopped, refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: null } } } }, [1, 0, 0])
   same("drive: a refused start gives its launch back, owes no probe and opens no pause issue", [commentsOf(refused.calls, 7).filter((text) => text.startsWith(marked("launch-refund", ""))).length, only(refused.calls, "probe").length, only(refused.calls, "createTicket").length, refused.mem.heldUntil], [1, 0, 0, NOW + 60 * MINUTE])
   let refusedClock = NOW + 30 * MINUTE
   refused.env.now = () => refusedClock
@@ -3930,6 +3990,32 @@ const reapOutcomeCases = async () => {
   refusedClock = NOW + 61 * MINUTE
   await refused.run()
   same("drive: after one hour the held account launches the order again", [refused.launched.length, refused.mem.heldUntil], [2, null])
+  // A plan whose launches a hook refuses keeps its ladder, and its row waits until the time that the refusal names.
+  const dayLine = (time) => `UserPromptSubmit operation blocked by hook:\n[node token-meter.mjs]: this work does not start now.\nThe next day of the window starts at 2026-11-19 ${time} (America/Sao_Paulo).`
+  const twoEnds = async (answers) => {
+    const tickets = [ticket(7)]
+    const scene = scenario({ tickets })
+    keepWrites(scene, tickets)
+    let clockAt = NOW
+    scene.env.now = () => clockAt
+    scene.env.worker.launch = (options) => { scene.launched.push(options); return Promise.resolve({ ...clean, result: finalResult(resultLine(answers[scene.launched.length - 1] ?? "Done.")) }) }
+    // Each tick sits before or after the end that a refusal names, so the launch counts show the hold.
+    scene.counts = []
+    for (const minutes of [0, 1, 90, 180, 181, 360]) {
+      clockAt = NOW + minutes * MINUTE
+      await scene.run()
+      scene.counts.push(scene.launched.length)
+    }
+    return scene
+  }
+  const kindsOf = (scene) => commentsOf(scene.calls, 7).filter((text) => text.startsWith(marked("launch", "{"))).map((text) => JSON.parse(text.slice(text.indexOf("{"))).kind)
+  const refunds = (scene) => commentsOf(scene.calls, 7).filter((text) => text.startsWith(marked("launch-refund", ""))).length
+  const twiceRefused = await twoEnds([dayLine("11:00"), dayLine("14:00")])
+  same("drive: a refused start stops its row until the time that the refusal names", twiceRefused.counts, [1, 1, 1, 2, 2, 3])
+  same("drive: two refused starts give both launches back, start no re-plan, park nothing and tell the owner nothing", [kindsOf(twiceRefused), refunds(twiceRefused), only(twiceRefused.calls, "editLabels").length, only(twiceRefused.calls, "notify").length, commentsOf(twiceRefused.calls, 7).filter((text) => text.includes("orbit-drive:parked")).length], [["build", "build", "build"], 2, 0, 0, 0])
+  same("drive: each refused start writes one log line with its row, branch and end", twiceRefused.messages.filter((line) => line.includes(" refused-start ")).map((line) => line.slice(line.indexOf(" account ") + 1)), ["14", "17"].map((hour) => `account refused-start (row main, branch chore/ticket-7, until 2026-11-19T${hour}:00:00.000Z)`))
+  const twiceRun = await twoEnds(["I changed nothing.", "I changed nothing."])
+  same("drive: a run with a normal result counts as a launch, so the ladder moves on", [kindsOf(twiceRun).slice(0, 3), refunds(twiceRun)], [["build", "build", "replan"], 0])
   await outcome("a killed worker gets exactly one new launch from the tick that reaps it", { result: { exitCode: null, killed: "hard-ceiling", killReason: "passed its hard ceiling" } }, [2, 0, 0])
 
   const failedFindTickets = [ticket(7, { comments: [partComment(1, 1, "Kind: find")] })]
@@ -4675,8 +4761,8 @@ const questionsCases = async () => {
     same(`drive: questions: ${label}`, questionRuns(scene).length, expected)
   }
   for (const [verdict, error] of [
-    [{ startRefused: true }, "a hook refused the start"],
-    [{ startRefused: true, error: "UserPromptSubmit operation blocked by hook" }, "UserPromptSubmit operation blocked by hook"],
+    [{ refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: null } }, "a refusal that names no time"],
+    [{ refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: null }, error: "UserPromptSubmit operation blocked by hook" }, "a refusal with an error text"],
   ]) {
     let clock = NOW
     const scene = scenario({ driver: {}, tickets: [heldTicket(8)] })
@@ -4686,11 +4772,11 @@ const questionsCases = async () => {
       await scene.run()
       await scene.mem.questions
     }
-    same(`drive: questions: a refused start is a failed run that waits for the held account (${error})`, [questionRuns(scene).length, questionsState(scene).outcome, questionsState(scene).error], [1, "error", error])
+    same(`drive: questions: a refused start is no run, leaves no record and waits for the held row (${error})`, [questionRuns(scene).length, existsSync(join(scene.env.stateDir, "questions.json"))], [1, false])
     clock = NOW + 61 * MINUTE
     await scene.run()
     await scene.mem.questions
-    same(`drive: questions: a refused start runs again after the one hour hold (${error})`, questionRuns(scene).length, 2)
+    same(`drive: questions: a refused start with no time runs again after the one hour hold (${error})`, questionRuns(scene).length, 2)
   }
   const unended = scenario({ driver: {}, tickets: [heldTicket(8, -30 * MINUTE)] })
   const unendedStart = iso(-20 * MINUTE)
@@ -4766,10 +4852,28 @@ const findingCases = async () => {
   await signedOut.run()
   await signedOut.mem.finding
   same("drive: finding: a run that ends on a sign-in failure gives its try back and stops its account for one hour", [queued(signedOut).map((entry) => entry.tries), only(signedOut.calls, "createTicket").length, signedOut.mem.stoppedUntil], [[0], 0, NOW + 60 * MINUTE])
-  const refusedFinding = limitScene({ ...limitRun, result: { ...limitRun.result, usageLimitReached: false, startRefused: true, error: "UserPromptSubmit operation blocked by hook" } })
+  const refusedFinding = limitScene({ ...limitRun, result: { ...limitRun.result, usageLimitReached: false, refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: null } } })
   await refusedFinding.run()
   await refusedFinding.mem.finding
   same("drive: finding: a run that a hook refused gives its try back, tells the owner nothing and holds its account for one hour", [queued(refusedFinding).map((entry) => entry.tries), only(refusedFinding.calls, "createTicket").length, only(refusedFinding.calls, "notify").length, refusedFinding.mem.heldUntil, refusedFinding.mem.stoppedUntil], [[0], 0, 0, NOW + 60 * MINUTE, null])
+  const dayRefusal = { ...limitRun, result: { ...limitRun.result, usageLimitReached: false, error: null, refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: NOW + 90 * MINUTE } } }
+  for (const [stem, slot, tickets] of [["harness-review", "harnessReview", [ticket(8, { labels: ["parked"] })]], ["questions", "questions", [ticket(7, { labels: ["needs:owner"], comments: [comment("needs-owner", "Raise the price?", -MINUTE)] })]]]) {
+    const scene = scenario({ driver: {}, tickets })
+    let clockAt = NOW
+    scene.env.now = () => clockAt
+    scene.env.worker.launch = (options) => { scene.launched.push(options); return Promise.resolve(dayRefusal) }
+    const runs = () => scene.launched.filter((entry) => entry.logFile.includes(stem)).length
+    await scene.run()
+    await scene.mem[slot]
+    same(`drive: ${stem}: a refused start leaves no run record, writes no result, tells the owner nothing and holds its row until the named time`, [runs(), existsSync(join(scene.env.stateDir, `${stem}.json`)), scene.hq.runs.length, only(scene.calls, "notify").filter((entry) => !entry[1].includes("Raise the price?")).length, scene.mem.heldUntil], [1, false, 0, 0, NOW + 90 * MINUTE])
+    clockAt = NOW + 60 * MINUTE
+    await scene.run()
+    const early = runs()
+    clockAt = NOW + 91 * MINUTE
+    await scene.run()
+    await scene.mem[slot]
+    same(`drive: ${stem}: the run waits for the named time and then starts again`, [early, runs()], [1, 2])
+  }
   // The coordinator runs launch on the login of the Reviewer row, because that row's slot, block and stop gate them. A limit then stops that row and no other.
   const ownLogin = (queue) => {
     const fresh = { utilization: 0.2, resetsAt: RESETS_AT, at: NOW - MINUTE }
@@ -4891,7 +4995,7 @@ const harnessReviewCases = async () => {
   await endedWith("a review that a signal ended starts again on the next tick", 2, { exitCode: null, signal: "SIGTERM" })
   await endedWith("a review that exits 0 waits 24 hours", 1, { exitCode: 0 })
   await endedWith("a review that a usage limit ended waits for a free account", 1, { exitCode: 1, result: { usageLimitReached: true } })
-  await endedWith("a review that a hook refused with exit 0 waits for a free account", 1, { exitCode: 0, result: { startRefused: true } })
+  await endedWith("a review that a hook refused with exit 0 waits for a free account", 1, { exitCode: 0, result: { refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: null } } })
 
   const retried = async (label, result, minutes = 0) => {
     let clock = NOW
@@ -4905,7 +5009,7 @@ const harnessReviewCases = async () => {
     await scene.mem.harnessReview
     same(`drive: harness review: ${label}`, reviewRuns(scene).length, 2)
   }
-  await retried("a review that a hook refused with exit 0 starts again after the one hour hold", { exitCode: 0, result: { startRefused: true } }, 61)
+  await retried("a review that a hook refused with exit 0 starts again after the one hour hold", { exitCode: 0, result: { refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: null } } }, 61)
   await retried("a review that a usage limit ended starts again when the account is free", { exitCode: 1, result: { usageLimitReached: true } })
   await retried("a usage limit is no good end, also with exit 0", { exitCode: 0, result: { usageLimitReached: true } })
 
@@ -5268,7 +5372,7 @@ const twoAccountCases = async () => {
   T("drive: the stopped account shows in the pace line with its stop and its end", hit.messages.filter((entry) => entry.includes(" pace ")).at(-1).includes(`worker ${WORKER_ACCOUNT.key}:`) && hit.messages.filter((entry) => entry.includes(" pace ")).at(-1).includes(`stop yes (usage limit until ${new Date(RESETS_AT * 1000).toISOString()})`))
   same("drive: a restart keeps the stop of the worker account", JSON.parse(readFileSync(join(hit.env.stateDir, "pace.json"), "utf8")).worker.stoppedUntil, RESETS_AT * 1000)
 
-  const refusedRun = { exitCode: 1, result: { usageLimitReached: false, authenticationFailed: false, startRefused: true, error: "UserPromptSubmit operation blocked by hook", needsDecision: null } }
+  const refusedRun = { exitCode: 1, result: { usageLimitReached: false, authenticationFailed: false, refusedStart: { message: "UserPromptSubmit operation blocked by hook:", until: null }, needsDecision: null } }
   const refusedTwoTickets = [ticket(7, { comments: [launchComment("build", "chore/ticket-7")] })]
   const refusedTwo = scenario({ tickets: refusedTwoTickets, reading: below, workerAuth: WORKER_AUTH, workerReading: below })
   keepWrites(refusedTwo, refusedTwoTickets)
@@ -5747,7 +5851,88 @@ const sweepCases = async () => {
   unreadable.env.worker.processDirectories = () => { throw new Error("lsof failed: denied") }
   await unreadable.run()
   same("drive: closing a ticket keeps a worktree when the cwd of the processes is unreadable", [unreadable.calls.some((entry) => entry[0] === "git" && entry.includes("remove")), unreadable.messages.some((line) => line.includes("worktree-kept") && line.includes("lsof failed: denied"))], [false, true])
+  const failApiList = (target) => { const git = target.env.git; target.env.git = async (cwd, args) => (cwd === "/r/api" && args[0] === "worktree" && args[1] === "list" ? (target.calls.push(["git", cwd, ...args]), { status: 1, stderr: "fatal: not a git repository\n", stdout: "" }) : git(cwd, args)) }
+  const blindClose = scenario({ tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }))] })], routes: [["--state merged", JSON.stringify([{ number: 30, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: "chore/ticket-7" }])]], gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]] })
+  failApiList(blindClose)
+  await blindClose.run()
+  const sweptBefore = scene.calls.length
+  failApiList(scene)
+  await scene.run()
+  same("drive: closing a ticket keeps a worktree when a registry of worktrees is unreadable, since it can name a copy in node_modules", [blindClose.calls.some((entry) => entry[0] === "git" && entry.includes("remove")), blindClose.messages.some((line) => line.includes("worktree-kept") && line.includes("unreadable: git worktree list --porcelain failed"))], [false, true])
+  same("drive: the sweep keeps a merged, clean and pushed worktree when a registry of worktrees is unreadable", [scene.calls.slice(sweptBefore).some((entry) => entry[0] === "git" && entry.includes("remove")), scene.messages.some((line) => line.includes(`${pathOf(rows[0])}: the registered worktrees are unreadable`))], [false, true])
   same("drive: one sweep reads the process directories once", reads, 1)
+  // A virtual clock: an asynchronous call ends `ms` after its start, and a synchronous read moves the clock while no call can end.
+  const sweepLine = async ({ delayOf, walkOf, pullsOf = () => true, dirty = null, lsof = { occupants: 0, directories: 0 }, ghFails = () => false, lsofFails = false }) => {
+    const paths = ["a", "b"].map((name) => `/r/orbit-worktrees/ui/chore-${name}`)
+    const listed = ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...paths.map((path, index) => `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/${"ab"[index]}`)].join("\n\n") + "\n"
+    const merged = JSON.stringify([{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }])
+    const timed = scenario()
+    let fake = 0
+    const pending = []
+    const after = (ms, value) => new Promise((resolve) => {
+      pending.push({ due: fake + ms, end: () => resolve(value) })
+      setImmediate(() => {
+        const next = pending.sort((left, right) => left.due - right.due).shift()
+        fake = Math.max(fake, next.due)
+        next.end()
+      })
+    })
+    const spend = (ms, value) => { fake += ms; return value }
+    const { git, gh } = timed.env
+    timed.env.clock = () => fake
+    timed.env.git = async (cwd, args) => {
+      const result = await git(cwd, args)
+      const stdout = args[1] === "list" ? (cwd === "/r/ui" ? listed : "") : args.includes("status") && cwd === dirty ? " M a" : args[0] === "rev-parse" ? MERGED_HEAD : result.stdout
+      return after(delayOf(cwd, args.join(" ")), { ...result, stdout })
+    }
+    timed.env.gh = async (args) => {
+      if (!args.includes("--head")) return gh(args)
+      const branch = args[args.indexOf("--head") + 1]
+      const out = await after(delayOf(branch, "gh"), pullsOf(branch) ? merged : "[]")
+      if (ghFails(branch)) throw new Error("gh pr list failed: rate limit")
+      return out
+    }
+    timed.env.worker.worktreeOccupants = () => spend(lsof.occupants, [])
+    timed.env.worker.processDirectories = () => {
+      spend(lsof.directories, [])
+      if (lsofFails) throw new Error("lsof failed: denied")
+      return []
+    }
+    timed.env.findRepositories = (path, { skipDependencies = false } = {}) => spend(skipDependencies ? 0 : walkOf(path), [path])
+    await timed.run()
+    return timed.messages.filter((line) => line.includes(" worktrees sweep ")).map((line) => line.slice(line.indexOf("(") + 1, -1))
+  }
+  const [first, other] = ["/r/orbit-worktrees/ui/chore-a", "/r/orbit-worktrees/ui/chore-b"]
+  same("drive: two removable worktrees log each phase of the sweep with its own seconds", await sweepLine({ delayOf: (_where, call) => (call === "gh" ? 2000 : 1000), walkOf: () => 5000, lsof: { occupants: 1000, directories: 3000 } }), ["total 26s, lsof 5s, git 6s, gh 2s, find 10s, removal 3s"])
+  const open = [
+    ["git", { delayOf: (where, call) => (where === other && call.includes("status") ? 2 : 0), walkOf: () => 3000, dirty: other }],
+    ["gh", { delayOf: (where, call) => (where === "chore/b" && call === "gh" ? 2 : 0), walkOf: () => 3000, pullsOf: (branch) => branch === "chore/a" }],
+    ["removal", { delayOf: (where, call) => (where === "chore/b" ? 1 : call.endsWith(`worktree remove ${first}`) ? 2 : 0), walkOf: (path) => (path === other ? 3000 : 0) }],
+  ]
+  for (const [phase, options] of open) same(`drive: a 2 ms ${phase} call that is open during a 3 s walk of a parallel check logs none of the walk`, await sweepLine(options), ["total 3s, lsof 0s, git 0s, gh 0s, find 3s, removal 0s"])
+  same("drive: a gh call that fails still counts its seconds in the sweep line", await sweepLine({ delayOf: (_where, call) => (call === "gh" ? 2000 : 0), walkOf: () => 0, ghFails: (branch) => branch === "chore/b" }), ["total 2s, lsof 0s, git 0s, gh 2s, find 0s, removal 0s"])
+  same("drive: an lsof read that fails still counts its seconds in the sweep line", await sweepLine({ delayOf: () => 0, walkOf: () => 0, lsof: { occupants: 0, directories: 3000 }, lsofFails: true }), ["total 6s, lsof 6s, git 0s, gh 0s, find 0s, removal 0s"])
+  // Real git: no removal path deletes a hand-made clone or a registered worktree inside a dependency folder.
+  const real = join(root, "drive-dependency-repositories")
+  const gitIn = (cwd, args) => spawnSync("git", ["-C", cwd, "-c", "user.email=gate@orbit.test", "-c", "user.name=Orbit Gate", ...args], { encoding: "utf8" })
+  const repos = Object.fromEntries(["ui", "api", "landing"].map((key) => [key, join(real, key)]))
+  for (const path of Object.values(repos)) { mkdirSync(path, { recursive: true }); writeFileSync(join(path, ".gitignore"), "node_modules/\n"); for (const args of [["init", "-q"], ["add", ".gitignore"], ["commit", "-q", "-m", "base"]]) gitIn(path, args) }
+  const [handmade, registry, plain] = ["handmade", "registry", "plain"].map((name) => (gitIn(repos.ui, ["worktree", "add", "-q", "-b", `chore/${name}`, join(real, name)]), join(real, name)))
+  const clone = join(handmade, "node_modules", "package", "clone")
+  mkdirSync(clone, { recursive: true })
+  gitIn(clone, ["init", "-q"])
+  const copy = join(registry, "node_modules", "copy")
+  gitIn(repos.api, ["worktree", "add", "-q", "-b", "chore/copy", copy])
+  rmSync(join(copy, ".git")) // Only the registry of the api repository names the copy now.
+  const head = gitIn(repos.ui, ["rev-parse", "HEAD"]).stdout.trim()
+  const closed = ["handmade", "registry"].map((name, index) => ({ number: 30 + index, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: `chore/${name}` }))
+  const guarded = scenario({ driver: {}, tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/handmade" }))] })], routes: [["--state merged", JSON.stringify(closed)], ["pr list --repo thomasluizon/ui --head", JSON.stringify([{ number: 30, state: "MERGED", headRefOid: head }])]] })
+  const scripted = guarded.env.git
+  Object.assign(guarded.env.config, { repos })
+  Object.assign(guarded.env, { findRepositories, git: async (cwd, args) => (cwd.startsWith(real) ? gitIn(cwd, args) : scripted(cwd, args)) })
+  await guarded.run()
+  const keptBy = (action) => guarded.messages.filter((line) => line.includes(action) && line.includes("it holds a repository or worktree")).length
+  same("drive: no removal path deletes a clone or a registered worktree inside node_modules, and a plain tree still goes", [existsSync(join(clone, ".git")), existsSync(join(copy, ".gitignore")), existsSync(plain), keptBy("worktree-kept"), keptBy("worktree-stays")], [true, true, false, 2, 2])
   const dry = scenario({ dryRun: true })
   await dry.run()
   same("drive: a dry run sweeps no worktree", dry.calls.filter((entry) => entry[0] === "git" && entry.includes("worktree")).length, 0)
