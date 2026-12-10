@@ -57,6 +57,13 @@ const ticket = (number, extra = {}) => ({ number, title: `Ticket ${number}`, bod
 const blocker = (number, open = true, labels = []) => ({ number, open, labels, repoKey: "ui" })
 const partComment = (number, total, extra = "") => comment(null, `## Part ${number} of ${total}: part ${number}\n${extra}`, -7200 * 1000)
 
+/** The `gh` arguments of the one GraphQL read that the sweep makes for the pull requests of `branches` of a repository. */
+const graphqlCall = (key, branches) => ["api", "graphql", "-f", `query=query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${branches.map((branch, index) => `b${index}: pullRequests(headRefName: ${JSON.stringify(branch)}, first: 20) { nodes { number state headRefOid } }`).join(" ")} } }`, "-f", "owner=thomasluizon", "-f", `name=${key}`]
+/** The branches that a GraphQL read names, in alias order. */
+const branchesOfGraphql = (args) => [...args.find((text) => text.startsWith("query=")).matchAll(/headRefName: ("(?:[^"\\]|\\.)*")/g)].map((hit) => JSON.parse(hit[1]))
+/** The answer of GitHub to such a read, in the shape that the real API returns: `data.repository.b<N>.nodes`. */
+const graphqlAnswer = (args, pullsOf) => JSON.stringify({ data: { repository: Object.fromEntries(branchesOfGraphql(args).map((branch, index) => [`b${index}`, { nodes: pullsOf(branch) }])) } })
+
 let scenarios = 0
 
 /** A driver environment whose every seam is a recorder. `routes` answer `gh` calls by text; `git` answers by its first words. */
@@ -276,8 +283,8 @@ const admissionCases = async () => {
     "pullfrogRuns ui", "readTickets", "unmetDeployFirst 5",
     ...["ui", "api", "landing"].flatMap((key) => [`readProtectionChecks ${key}`, `readRepositoryState ${key}`, `readRequiredChecksFile ${key}`]),
   ]
-  // The listing answers for every repository. Only ui holds the open pull request, so its open branch is the one with no `gh pr list --head` read.
-  const swept = ["ui --head chore/other", "api --head chore/other", "api --head chore/ticket-7-30", "landing --head chore/other", "landing --head chore/ticket-7-30"].map((branch) => `gh pr list --repo thomasluizon/${branch} --state all`)
+  // The listing answers for every repository. Only ui holds the open pull request, so its open branch is not in the one GraphQL read of ui.
+  const swept = Object.entries({ ui: ["chore/other"], api: ["chore/ticket-7-30", "chore/other"], landing: ["chore/ticket-7-30", "chore/other"] }).map(([key, branches]) => `gh ${graphqlCall(key, branches).join(" ")}`)
   same("drive: a live tick of a fixed fixture makes exactly these gh calls and GitHub reads, the sweep included", await readsOfOneTick(false), [...worldPlanAndClose, ...swept].sort())
   same("drive: a dry-run tick of the same fixture makes exactly these gh calls and GitHub reads, the next-ticket line included", await readsOfOneTick(true), worldPlanAndClose.toSorted())
   await wait("takes a Bug before a longer chain", [ticket(9, { labels: ["repo:ui", "Bug"] }), ticket(7), ticket(8, { blockedBy: [blocker(7)] })], "/r/orbit-worktrees/ui/fix-ticket-9", { reading: { utilization: 0.6, resetsAt: RESETS_AT, at: NOW - MINUTE } })
@@ -5830,7 +5837,7 @@ const sweepCases = async () => {
   const byPath = new Map(rows.map((row) => [pathOf(row), row]))
   const listing = ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...rows.map((row) => `worktree ${pathOf(row)}\nHEAD abc\nbranch refs/heads/${row.branch}`)].join("\n\n") + "\n"
   const answers = rows.map((row) => [row.branch, JSON.stringify(row.pulls)])
-  const scene = scenario({ driver: {}, occupants: [], routes: [["pr list --repo thomasluizon/ui --head", (args) => answers.find(([branch]) => args.includes(branch))[1]]] })
+  const scene = scenario({ driver: {}, occupants: [], routes: [["api graphql", (args) => graphqlAnswer(args, (branch) => JSON.parse(answers.find(([candidate]) => candidate === branch)[1]))]] })
   scene.env.driverWorktree = pathOf(rows.find((row) => row.driver))
   scene.env.worker.worktreeOccupants = (worktree) => (byPath.get(worktree)?.occupied ? [4242] : [])
   scene.env.worker.processDirectories = () => (scene.calls.push(["directories"]), [...rows.filter((row) => row.cwdHolder).map((row) => row.cwdHolder), { pid: 6000, path: "/r/orbit-worktrees/ui/chore-done-2" }])
@@ -5863,7 +5870,7 @@ const sweepCases = async () => {
   const stateListing = "worktree /r/ui\nHEAD abc\nbranch refs/heads/main\n\nworktree /r/orbit-worktrees/ui/chore-open-state\nHEAD abc\nbranch refs/heads/chore/open-state\n"
   const stateOpen = scenario({ pulls: { ui: [pull(40, { headRef: "chore/open-state", draft: true })] }, gitRoutes: [["worktree list", stateListing]] })
   await stateOpen.run()
-  same("drive: the sweep answers a branch whose pull request the state read found open with no gh read", [stateOpen.calls.some((entry) => entry[0] === "gh" && entry[1].includes("--repo thomasluizon/ui --head chore/open-state")), stateOpen.messages.some((line) => line.includes("chore-open-state: a pull request is open on the branch"))], [false, true])
+  same("drive: the sweep answers a branch whose pull request the state read found open with no gh read", [stateOpen.calls.some((entry) => entry[0] === "gh" && entry[1].includes("-f name=ui") && entry[1].includes("chore/open-state")), stateOpen.messages.some((line) => line.includes("chore-open-state: a pull request is open on the branch"))], [false, true])
   same("drive: a worktree that stays is logged once for each reason", scene.messages.filter((line) => line.includes("worktree-stays") && line.includes(pathOf(rows[1]))).length, 1)
   const closing = scenario({ tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }))] })], routes: [["--state merged", JSON.stringify([{ number: 30, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: "chore/ticket-7" }])]], gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]] })
   closing.env.findRepositories = (path) => [path, join(path, ".claude/worktrees/agent-1")]
@@ -5889,11 +5896,7 @@ const sweepCases = async () => {
   same("drive: the sweep keeps a merged, clean and pushed worktree when a registry of worktrees is unreadable", [scene.calls.slice(sweptBefore).some((entry) => entry[0] === "git" && entry.includes("remove")), scene.messages.some((line) => line.includes(`${pathOf(rows[0])}: the registered worktrees are unreadable`))], [false, true])
   same("drive: one sweep reads the process directories once", reads, 1)
   // A virtual clock: an asynchronous call ends `ms` after its start, and a synchronous read moves the clock while no call can end.
-  const sweepLine = async ({ delayOf, walkOf, pullsOf = () => true, dirty = null, lsof = { occupants: 0, directories: 0 }, ghFails = () => false, lsofFails = false }) => {
-    const paths = ["a", "b"].map((name) => `/r/orbit-worktrees/ui/chore-${name}`)
-    const listed = ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...paths.map((path, index) => `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/${"ab"[index]}`)].join("\n\n") + "\n"
-    const merged = JSON.stringify([{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }])
-    const timed = scenario()
+  const virtualClock = () => {
     let fake = 0
     const pending = []
     const after = (ms, value) => new Promise((resolve) => {
@@ -5904,19 +5907,26 @@ const sweepCases = async () => {
         next.end()
       })
     })
-    const spend = (ms, value) => { fake += ms; return value }
+    return { after, spend: (ms, value) => { fake += ms; return value }, clock: () => fake }
+  }
+  const sweepLine = async ({ delayOf, walkOf, pullsOf = () => true, dirty = null, lsof = { occupants: 0, directories: 0 }, ghFails = () => false, lsofFails = false }) => {
+    const paths = ["a", "b"].map((name) => `/r/orbit-worktrees/ui/chore-${name}`)
+    const listed = ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...paths.map((path, index) => `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/${"ab"[index]}`)].join("\n\n") + "\n"
+    const merged = JSON.stringify([{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }])
+    const timed = scenario()
+    const { after, spend, clock } = virtualClock()
     const { git, gh } = timed.env
-    timed.env.clock = () => fake
+    timed.env.clock = clock
     timed.env.git = async (cwd, args) => {
       const result = await git(cwd, args)
       const stdout = args[1] === "list" ? (cwd === "/r/ui" ? listed : "") : args.includes("status") && cwd === dirty ? " M a" : args[0] === "rev-parse" ? MERGED_HEAD : result.stdout
       return after(delayOf(cwd, args.join(" ")), { ...result, stdout })
     }
     timed.env.gh = async (args) => {
-      if (!args.includes("--head")) return gh(args)
-      const branch = args[args.indexOf("--head") + 1]
-      const out = await after(delayOf(branch, "gh"), pullsOf(branch) ? merged : "[]")
-      if (ghFails(branch)) throw new Error("gh pr list failed: rate limit")
+      if (args[1] !== "graphql") return gh(args)
+      const branches = branchesOfGraphql(args)
+      const out = await after(Math.max(...branches.map((branch) => delayOf(branch, "gh"))), graphqlAnswer(args, (branch) => (pullsOf(branch) ? JSON.parse(merged) : [])))
+      if (branches.some(ghFails)) throw new Error("gh api graphql failed: rate limit")
       return out
     }
     timed.env.worker.worktreeOccupants = () => spend(lsof.occupants, [])
@@ -5930,7 +5940,7 @@ const sweepCases = async () => {
     return timed.messages.filter((line) => line.includes(" worktrees sweep ")).map((line) => line.slice(line.indexOf("(") + 1, -1))
   }
   const [first, other] = ["/r/orbit-worktrees/ui/chore-a", "/r/orbit-worktrees/ui/chore-b"]
-  same("drive: two removable worktrees log each phase of the sweep with its own seconds", await sweepLine({ delayOf: (_where, call) => (call === "gh" ? 2000 : 1000), walkOf: () => 5000, lsof: { occupants: 1000, directories: 3000 } }), ["total 26s, lsof 5s, git 6s, gh 2s, find 10s, removal 3s"])
+  same("drive: two removable worktrees log each phase of the sweep with its own seconds", await sweepLine({ delayOf: (_where, call) => (call === "gh" ? 2000 : 1000), walkOf: () => 5000, lsof: { occupants: 1000, directories: 3000 } }), ["total 27s, lsof 5s, git 6s, gh 2s, find 10s, removal 4s"])
   const open = [
     ["git", { delayOf: (where, call) => (where === other && call.includes("status") ? 2 : 0), walkOf: () => 3000, dirty: other }],
     ["gh", { delayOf: (where, call) => (where === "chore/b" && call === "gh" ? 2 : 0), walkOf: () => 3000, pullsOf: (branch) => branch === "chore/a" }],
@@ -5939,6 +5949,46 @@ const sweepCases = async () => {
   for (const [phase, options] of open) same(`drive: a 2 ms ${phase} call that is open during a 3 s walk of a parallel check logs none of the walk`, await sweepLine(options), ["total 3s, lsof 0s, git 0s, gh 0s, find 3s, removal 0s"])
   same("drive: a gh call that fails still counts its seconds in the sweep line", await sweepLine({ delayOf: (_where, call) => (call === "gh" ? 2000 : 0), walkOf: () => 0, ghFails: (branch) => branch === "chore/b" }), ["total 2s, lsof 0s, git 0s, gh 2s, find 0s, removal 0s"])
   same("drive: an lsof read that fails still counts its seconds in the sweep line", await sweepLine({ delayOf: () => 0, walkOf: () => 0, lsof: { occupants: 0, directories: 3000 }, lsofFails: true }), ["total 6s, lsof 6s, git 0s, gh 0s, find 0s, removal 0s"])
+  // 60 worktrees across the three repositories: a read of a pull request takes 20 s, a git call 100 ms. Each worktree is merged, clean and pushed.
+  const scale = async ({ ghFails = false } = {}) => {
+    const keys = ["ui", "api", "landing"]
+    const named = keys.flatMap((key) => Array.from({ length: 20 }, (_, index) => ({ key, branch: `chore/${key}-${index}`, path: `/r/orbit-worktrees/${key}/chore-${key}-${index}` })))
+    const scene = scenario()
+    const { after, spend, clock } = virtualClock()
+    const merged = [{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }]
+    const reads = []
+    const removals = []
+    scene.env.clock = clock
+    scene.env.git = async (cwd, args) => {
+      const key = keys.find((candidate) => cwd === `/r/${candidate}`)
+      if (key && args[0] === "worktree" && args[1] === "list") return { status: 0, stderr: "", stdout: [`worktree /r/${key}\nHEAD abc\nbranch refs/heads/main`, ...named.filter((item) => item.key === key).map((item) => `worktree ${item.path}\nHEAD abc\nbranch refs/heads/${item.branch}`)].join("\n\n") + "\n" }
+      if (args.includes("worktree") && args.includes("remove")) removals.push(args.at(-1))
+      return after(100, { status: 0, stderr: "", stdout: args[0] === "rev-parse" ? MERGED_HEAD : "" })
+    }
+    scene.env.gh = async (args) => {
+      reads.push(args.join(" "))
+      if (args[1] === "graphql") {
+        const answer = await after(20000, graphqlAnswer(args, () => merged))
+        if (ghFails) throw new Error("gh api graphql failed: rate limit")
+        return answer
+      }
+      if (args.includes("--head")) return after(20000, JSON.stringify(merged))
+      return "[]"
+    }
+    scene.env.worker.worktreeOccupants = () => spend(0, [])
+    scene.env.worker.processDirectories = () => []
+    scene.env.findRepositories = (path) => [path]
+    await scene.run()
+    const sweep = scene.messages.find((line) => line.includes(" worktrees sweep "))
+    return { reads: reads.filter((text) => text.startsWith("pr list --repo") && text.includes("--head") || text.startsWith("api graphql")), removals, seconds: Number(/total (\d+)s/.exec(sweep)[1]), messages: scene.messages }
+  }
+  const wide = await scale()
+  same("drive: a sweep of 60 worktrees across ui, api and landing makes 3 gh reads, not 60 pr list calls", wide.reads.map((text) => text.split(" ").slice(0, 2).join(" ")), ["api graphql", "api graphql", "api graphql"])
+  T(`drive: that sweep counts at most 120 s on the fake clock (${wide.seconds} s)`, wide.seconds <= 120)
+  same("drive: that sweep removes each of the 60 merged worktrees", wide.removals.length, 60)
+  const broken = await scale({ ghFails: true })
+  same("drive: a GraphQL read that throws is made once for each repository, with no worktree remove", [broken.reads.length, broken.removals.length], [3, 0])
+  same("drive: each of the 60 worktrees of a failed read gets an unreadable reason", broken.messages.filter((line) => line.includes("worktree-stays") && line.includes("unreadable: gh api graphql failed: rate limit")).length, 60)
   // Real git: no removal path deletes a hand-made clone or a registered worktree inside a dependency folder.
   const real = join(root, "drive-dependency-repositories")
   const gitIn = (cwd, args) => spawnSync("git", ["-C", cwd, "-c", "user.email=gate@orbit.test", "-c", "user.name=Orbit Gate", ...args], { encoding: "utf8" })
@@ -5953,7 +6003,7 @@ const sweepCases = async () => {
   rmSync(join(copy, ".git")) // Only the registry of the api repository names the copy now.
   const head = gitIn(repos.ui, ["rev-parse", "HEAD"]).stdout.trim()
   const closed = ["handmade", "registry"].map((name, index) => ({ number: 30 + index, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: `chore/${name}` }))
-  const guarded = scenario({ driver: {}, tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/handmade" }))] })], routes: [["--state merged", JSON.stringify(closed)], ["pr list --repo thomasluizon/ui --head", JSON.stringify([{ number: 30, state: "MERGED", headRefOid: head }])]] })
+  const guarded = scenario({ driver: {}, tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/handmade" }))] })], routes: [["--state merged", JSON.stringify(closed)], ["api graphql", (args) => graphqlAnswer(args, () => [{ number: 30, state: "MERGED", headRefOid: head }])]] })
   const scripted = guarded.env.git
   Object.assign(guarded.env.config, { repos })
   Object.assign(guarded.env, { findRepositories, git: async (cwd, args) => (cwd.startsWith(real) ? gitIn(cwd, args) : scripted(cwd, args)) })
