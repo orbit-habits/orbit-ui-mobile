@@ -11,6 +11,7 @@ import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/pr
 import { LAYOUT_ORIGIN } from '../support/env'
 import { setLayoutFixtureSession, setLayoutProfileSession } from './profile-session'
 import { test } from './upgrade-fixtures'
+import { onLiveNode } from './on-live-node'
 
 function readSurfaceFill(surface: Element) {
   const probe = document.createElement('span')
@@ -33,7 +34,7 @@ function readOwnPaint(control: Element) {
 async function expectInnermostFill(page: Page, surface: Locator, body: Locator, nested: Locator) {
   await page.mouse.move(0, 0)
   await expect.poll(async () => (await surface.evaluate(readSurfaceFill)).fill).toBe('rgba(0, 0, 0, 0)')
-  const resting = (await surface.evaluate(readSurfaceFill)).fill
+  const resting = (await onLiveNode(surface, () => surface.evaluate(readSurfaceFill))).fill
   await nested.hover()
   await expect.poll(() => nested.evaluate(readOwnPaint), 'nested control paints the visible neutral hover fill').toBe(true)
   await expect.poll(async () => (await surface.evaluate(readSurfaceFill)).fill, 'surface fill while the nested control is hovered').toBe(resting)
