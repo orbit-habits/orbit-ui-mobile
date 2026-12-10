@@ -57,7 +57,7 @@ async function expectWayfindingFocus(page: Page, target: Locator) {
     expect(atRest.shadow, 'a live node reports a box shadow value').not.toBe('')
     const indicatorsAtRest = await readFieldIndicators(target, '[tabindex="-1"]')
     await target.focus()
-    await expect(target).toBeFocused()
+    await expect(target).toBeFocused({ timeout: 3_000 })
     const focused = await target.evaluate((element) => {
       const style = getComputedStyle(element)
       return { connected: element.isConnected, paint: { outline: style.outlineStyle, shadow: style.boxShadow } }

@@ -515,16 +515,16 @@ for (const width of [412, 1352]) for (const reducedMotion of ['no-preference', '
       expect(hover.fill).not.toBe(rest.fill)
       expect(hover.outline).not.toBe(rest.outline)
       const [exit] = await Promise.all([samples(), page.mouse.move(0, 0)])
-      await expect.poll(paint).toEqual(rest)
+      await expect.poll(paint, { timeout: 3_000 }).toEqual(rest)
       for (const property of ['fill', 'outline'] as const) for (const sequence of [arrival, exit]) {
         expect(sequence.some((frame) => frame[property] !== rest[property] && frame[property] !== hover[property])).toBe(reducedMotion === 'no-preference')
       }
       await body.hover({ position: { x: 12, y: 12 } })
       await page.mouse.down()
-      await expect.poll(paint).toEqual(hover)
+      await expect.poll(paint, { timeout: 3_000 }).toEqual(hover)
       await page.mouse.move(0, 0)
       await page.mouse.up()
-      await expect.poll(paint).toEqual(rest)
+      await expect.poll(paint, { timeout: 3_000 }).toEqual(rest)
     })
   })
 }

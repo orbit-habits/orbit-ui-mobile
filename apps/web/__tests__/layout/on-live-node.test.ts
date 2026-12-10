@@ -37,3 +37,17 @@ it('runs the whole measurement again when one of its own checks read the replace
   })
   expect(shadows).toEqual(['', 'none'])
 })
+
+function nodeThat(isConnected: boolean) {
+  const node = { isConnected }
+  return { elementHandle: async () => ({ evaluate: async (read: (element: typeof node) => unknown) => read(node) }) } as unknown as Locator
+}
+
+it('measures once when the node stays in the document', async () => {
+  let reads = 0
+  expect(await onLiveNode(nodeThat(true), async () => ++reads)).toBe(1)
+})
+
+it('fails and returns no value when the node is never in the document', async () => {
+  await expect(onLiveNode(nodeThat(false), async () => '', 300)).rejects.toThrow('the measured node stays in the document')
+})
