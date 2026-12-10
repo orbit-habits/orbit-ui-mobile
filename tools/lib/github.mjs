@@ -436,11 +436,13 @@ export const measureOf = (body) => {
 const REPEATED_WORK = new RegExp([
   String.raw`\bpoll(?:s|ed|ing)?\b`,
   String.raw`\bevery \d+ ?(?:ms|milliseconds?|seconds?|secs?|minutes?|mins?|hours?)\b`,
-  String.raw`\b(?:each|every|per|on each|on every) tick\b`,
+  String.raw`\bevery (?:second|minute|hour)\b`,
+  String.raw`\b(?:each|every|per) (?:\w+ )?ticks?\b`,
   String.raw`\bsetInterval\b|\bcron\b|\bon a (?:fixed )?schedule\b|\bscheduled (?:job|task|run|workflow)s?\b`,
-  String.raw`\b(?:render|retry|event|polling|tick) loops?\b|\b(?:in|inside) (?:a|the) loop\b`,
+  String.raw`\b(?:render|retry|event|polling|tick) loops?\b|\b(?:a|the) loops?\b|\bloops? (?:over|through|across)\b`,
   String.raw`\brender paths?\b|\bre-?renders?\b|\brenders? (?:on )?(?:each|every)\b`,
   String.raw`\b(?:realtime|real-time|websocket|live|push) subscriptions?\b`,
+  String.raw`\b(?:call|quer(?:y|ie)|read|fetch(?:e)?)s? (?:the|a|an|one) \w+ (?:for|per) (?:each|every)\b`,
   String.raw`\bper-item\b|\b(?:for|per) (?:each|every) item\b|\b(?:quer(?:y|ies)|calls?|requests?|fetch(?:es)?|reads?) (?:for|per) (?:each|every) \w+`,
 ].join("|"), "i")
 
