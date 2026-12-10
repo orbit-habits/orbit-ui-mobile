@@ -6,6 +6,7 @@ import { join } from "node:path"
 
 import { OWNER_ITEM, pauseBetweenTicks, releaseNowText, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
+import { findRepositories } from "../lib/git-worktrees.mjs"
 import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readRepositoryState, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
 import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
@@ -5765,6 +5766,15 @@ const sweepCases = async () => {
   unreadable.env.worker.processDirectories = () => { throw new Error("lsof failed: denied") }
   await unreadable.run()
   same("drive: closing a ticket keeps a worktree when the cwd of the processes is unreadable", [unreadable.calls.some((entry) => entry[0] === "git" && entry.includes("remove")), unreadable.messages.some((line) => line.includes("worktree-kept") && line.includes("lsof failed: denied"))], [false, true])
+  const failApiList = (target) => { const git = target.env.git; target.env.git = async (cwd, args) => (cwd === "/r/api" && args[0] === "worktree" && args[1] === "list" ? (target.calls.push(["git", cwd, ...args]), { status: 1, stderr: "fatal: not a git repository\n", stdout: "" }) : git(cwd, args)) }
+  const blindClose = scenario({ tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }))] })], routes: [["--state merged", JSON.stringify([{ number: 30, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: "chore/ticket-7" }])]], gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]] })
+  failApiList(blindClose)
+  await blindClose.run()
+  const sweptBefore = scene.calls.length
+  failApiList(scene)
+  await scene.run()
+  same("drive: closing a ticket keeps a worktree when a registry of worktrees is unreadable, since it can name a copy in node_modules", [blindClose.calls.some((entry) => entry[0] === "git" && entry.includes("remove")), blindClose.messages.some((line) => line.includes("worktree-kept") && line.includes("unreadable: git worktree list --porcelain failed"))], [false, true])
+  same("drive: the sweep keeps a merged, clean and pushed worktree when a registry of worktrees is unreadable", [scene.calls.slice(sweptBefore).some((entry) => entry[0] === "git" && entry.includes("remove")), scene.messages.some((line) => line.includes(`${pathOf(rows[0])}: the registered worktrees are unreadable`))], [false, true])
   same("drive: one sweep reads the process directories once", reads, 1)
   // A virtual clock: an asynchronous call ends `ms` after its start, and a synchronous read moves the clock while no call can end.
   const sweepLine = async ({ delayOf, walkOf, pullsOf = () => true, dirty = null, lsof = { occupants: 0, directories: 0 }, ghFails = () => false, lsofFails = false }) => {
@@ -5803,7 +5813,7 @@ const sweepCases = async () => {
       if (lsofFails) throw new Error("lsof failed: denied")
       return []
     }
-    timed.env.findRepositories = (path) => spend(walkOf(path), [path])
+    timed.env.findRepositories = (path, { skipDependencies = false } = {}) => spend(skipDependencies ? 0 : walkOf(path), [path])
     await timed.run()
     return timed.messages.filter((line) => line.includes(" worktrees sweep ")).map((line) => line.slice(line.indexOf("(") + 1, -1))
   }
@@ -5817,6 +5827,27 @@ const sweepCases = async () => {
   for (const [phase, options] of open) same(`drive: a 2 ms ${phase} call that is open during a 3 s walk of a parallel check logs none of the walk`, await sweepLine(options), ["total 3s, lsof 0s, git 0s, gh 0s, find 3s, removal 0s"])
   same("drive: a gh call that fails still counts its seconds in the sweep line", await sweepLine({ delayOf: (_where, call) => (call === "gh" ? 2000 : 0), walkOf: () => 0, ghFails: (branch) => branch === "chore/b" }), ["total 2s, lsof 0s, git 0s, gh 2s, find 0s, removal 0s"])
   same("drive: an lsof read that fails still counts its seconds in the sweep line", await sweepLine({ delayOf: () => 0, walkOf: () => 0, lsof: { occupants: 0, directories: 3000 }, lsofFails: true }), ["total 6s, lsof 6s, git 0s, gh 0s, find 0s, removal 0s"])
+  // Real git: no removal path deletes a hand-made clone or a registered worktree inside a dependency folder.
+  const real = join(root, "drive-dependency-repositories")
+  const gitIn = (cwd, args) => spawnSync("git", ["-C", cwd, "-c", "user.email=gate@orbit.test", "-c", "user.name=Orbit Gate", ...args], { encoding: "utf8" })
+  const repos = Object.fromEntries(["ui", "api", "landing"].map((key) => [key, join(real, key)]))
+  for (const path of Object.values(repos)) { mkdirSync(path, { recursive: true }); writeFileSync(join(path, ".gitignore"), "node_modules/\n"); for (const args of [["init", "-q"], ["add", ".gitignore"], ["commit", "-q", "-m", "base"]]) gitIn(path, args) }
+  const [handmade, registry, plain] = ["handmade", "registry", "plain"].map((name) => (gitIn(repos.ui, ["worktree", "add", "-q", "-b", `chore/${name}`, join(real, name)]), join(real, name)))
+  const clone = join(handmade, "node_modules", "package", "clone")
+  mkdirSync(clone, { recursive: true })
+  gitIn(clone, ["init", "-q"])
+  const copy = join(registry, "node_modules", "copy")
+  gitIn(repos.api, ["worktree", "add", "-q", "-b", "chore/copy", copy])
+  rmSync(join(copy, ".git")) // Only the registry of the api repository names the copy now.
+  const head = gitIn(repos.ui, ["rev-parse", "HEAD"]).stdout.trim()
+  const closed = ["handmade", "registry"].map((name, index) => ({ number: 30 + index, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: `chore/${name}` }))
+  const guarded = scenario({ driver: {}, tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/handmade" }))] })], routes: [["--state merged", JSON.stringify(closed)], ["pr list --repo thomasluizon/ui --head", JSON.stringify([{ number: 30, state: "MERGED", headRefOid: head }])]] })
+  const scripted = guarded.env.git
+  Object.assign(guarded.env.config, { repos })
+  Object.assign(guarded.env, { findRepositories, git: async (cwd, args) => (cwd.startsWith(real) ? gitIn(cwd, args) : scripted(cwd, args)) })
+  await guarded.run()
+  const keptBy = (action) => guarded.messages.filter((line) => line.includes(action) && line.includes("it holds a repository or worktree")).length
+  same("drive: no removal path deletes a clone or a registered worktree inside node_modules, and a plain tree still goes", [existsSync(join(clone, ".git")), existsSync(join(copy, ".gitignore")), existsSync(plain), keptBy("worktree-kept"), keptBy("worktree-stays")], [true, true, false, 2, 2])
   const dry = scenario({ dryRun: true })
   await dry.run()
   same("drive: a dry run sweeps no worktree", dry.calls.filter((entry) => entry[0] === "git" && entry.includes("worktree")).length, 0)
