@@ -26,11 +26,12 @@ const stageRepository = () => {
 /** A repository, a linked worktree's `.git` file, a link to a repository and a `.git` directory that holds another one. */
 const walkCases = () => {
   const base = join(root, "git-worktrees-walk")
-  for (const directory of ["repository", "linked", "plain/deeper", "repository/.git/modules/inner/.git"]) mkdirSync(join(base, directory), { recursive: true })
+  for (const directory of ["repository", "linked", "plain/deeper", "plain/node_modules/pkg/.git", "repository/.git/modules/inner/.git"]) mkdirSync(join(base, directory), { recursive: true })
   writeFileSync(join(base, "linked", ".git"), "gitdir: /elsewhere\n")
   symlinkSync(join(base, "repository"), join(base, "plain", "link"), "dir")
-  same("git-worktrees: the walk finds each .git directory and file, and never follows a link or enters a .git directory",
-    findRepositories(base)?.sort(), [join(base, "linked"), join(base, "repository")])
+  same("git-worktrees: the walk that skips dependencies finds each .git directory and file, skips node_modules, and never follows a link or enters a .git directory",
+    findRepositories(base, { skipDependencies: true })?.sort(), [join(base, "linked"), join(base, "repository")])
+  same("git-worktrees: the full walk finds a repository inside node_modules", findRepositories(base)?.sort(), [join(base, "linked"), join(base, "plain", "node_modules", "pkg"), join(base, "repository")])
   same("git-worktrees: a walk of a missing path is null, never an empty list", findRepositories(join(base, "missing")), null)
 }
 
