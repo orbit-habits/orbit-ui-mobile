@@ -128,7 +128,7 @@ const npmActionRestore = (call) => ({ step: NPM_ACTION_RESTORE, calls: [{ uses: 
 const npmSaverRestore = (place) => npmActionRestore({ id: "npm-cache", with: { "restore-older-entry": NPM_SAVERS[place][1] } })
 const unitResultsRestore = (job) => ({
   step: {
-    if: `${job === "workspace" ? "needs.checks.outputs.workspace-unit-result" : `needs.${job}-tests.result`} == 'skipped'${job === "web" ? " && (needs.web-select.result != 'success' || needs.web-select.outputs.count != '0')" : ""}`,
+    if: `${job === "workspace" ? "needs.checks.outputs.workspace-unit-result" : `needs.${job}-tests.result`} == 'skipped'${job === "web" ? " && needs.plan.outputs.web-unit-hit == 'true'" : ""}`,
     uses: "actions/cache/restore@v6",
     with: { "fail-on-cache-miss": true, key: `\${{ needs.plan.outputs.${job}-unit-key }}`, path: `\${{ env.${job.toUpperCase().replaceAll("-", "_")}_UNIT_RESULTS }}` },
   },
