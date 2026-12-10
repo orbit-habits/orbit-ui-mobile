@@ -180,6 +180,21 @@ const clean = { exitCode: 0, killed: null, sessionId: "s1", utilization: null, r
 const heads = (before, after) => { const queue = [before, after]; return ["rev-parse", () => `${queue.length > 1 ? queue.shift() : queue[0]}\n`] }
 
 /** Makes the fake GitHub keep the driver's writes to the tickets and pull requests, so the next tick reads them the way GitHub returns them. */
+/** Moves the clock a minute on during each ticket read, as a slow tick does. `late` counts the tickets whose `readAt` is later than the start of their read. */
+const slowReads = (scene) => {
+  const read = scene.env.github.readTickets
+  const given = []
+  let clock = NOW
+  scene.env.now = () => clock
+  scene.env.github.readTickets = async () => {
+    const tickets = await read()
+    given.push(...tickets.map((entry) => ({ entry, at: clock })))
+    clock += MINUTE
+    return tickets
+  }
+  return { late: () => given.filter(({ entry, at }) => Date.parse(entry.readAt) > at).length }
+}
+
 const keepWrites = (scene, tickets, pulls = null) => {
   const { comment: write, editLabels: relabel, createTicket: create, updateBody } = scene.env.github
   const find = (key, number) => (key === "tickets" ? tickets.find((entry) => entry.number === number) : (pulls?.[key] ?? []).find((entry) => entry.number === number))
@@ -1935,11 +1950,25 @@ const changeCases = async () => {
   same("drive: a running part 1 takes part 2 beside it, but not after a newer decision note", [await running([]), await running([note(5 * MINUTE)])], [2, 1])
 
   const session = comment("launch-session", JSON.stringify({ branch: BRANCH, session: "s0", account: ACCOUNT.key, tokens: 1000 }), -60 * MINUTE)
-  for (const [label, comments, resumed] of [["with no newer comment resumes", [built, session], true], ["with a plain comment after the session starts cold", [built, session, comment(null, "Keep the left side.", -30 * MINUTE)], false]]) {
-    const scene = scenario({ tickets: [ticket(7, { comments })], pulls: { ui: [pull(30, { reviews: [blockingChanges()] })] } })
+  const plain = (offset) => comment(null, "Keep the left side.", offset)
+  for (const [label, comments, resumed, extra = {}] of [
+    ["with no newer comment resumes", [built, session], true],
+    ["with a plain comment after the session starts cold", [built, session, plain(-30 * MINUTE)], false],
+    ["with a plain comment written while the session ran starts cold", [built, session, plain(-75 * MINUTE)], false],
+    ["with a plain comment written after the read of the launch starts cold", [launchComment("build", BRANCH, -90 * MINUTE, null, { read: iso(-92 * MINUTE) }), session, plain(-91 * MINUTE)], false],
+    ["after a class step that edited the body resumes", [launchComment("build", BRANCH, -90 * MINUTE, null, { classStep: true }), session], true, { bodyEditedAt: iso(-70 * MINUTE) }],
+  ]) {
+    const scene = scenario({ tickets: [ticket(7, { comments, ...extra })], pulls: { ui: [pull(30, { reviews: [blockingChanges()] })] } })
     await scene.run()
     same(`drive: a fix launch ${label}`, [scene.launched.length, orderText(scene).includes("(fix, resumed)")], [1, resumed])
   }
+
+  const slow = scenario({ tickets: [ticket(7, { comments: [built] })], pulls: { ui: [pull(30, { reviews: [blockingChanges()] })] } })
+  slowReads(slow)
+  await slow.run()
+  const launched = commentsOf(slow.calls, 7).find((text) => text.startsWith(marked("launch", "")))
+  const raced = await run([built, comment("launch", launched.split("\n")[1], MINUTE), note(3000)])
+  same("drive: a decision note written while the tick read GitHub is still a change after the launch of that tick", [slow.launched.length, merges(raced), kindOf(raced)], [1, 0, "apply-comment"])
 }
 
 const updateCases = async () => {
@@ -5907,6 +5936,11 @@ const noticeCases = async () => {
 
   const settledTickets = [ticket(7)]
   const settled = scenario({ tickets: settledTickets, routes: stepRoute })
+  const slowAnswer = await asked({ tickets: [ticket(8, { title: "Show the streak on the widget", body: "Do the work." })] })
+  slowAnswer.scene.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id: lines(slowAnswer.scene, "request")[0].id, via: "ecliptic", decision: "yes", note: null })
+  const answerReads = slowReads(slowAnswer.scene)
+  await slowAnswer.scene.run()
+  same("drive: the body write of an Ecliptic answer moves no read time of the ticket", answerReads.late(), 0)
   keepWrites(settled, settledTickets)
   await settled.run()
   const stepId = lines(settled, "request")[0].id
@@ -6835,6 +6869,10 @@ const lockCases = async () => {
     only(given.entry.calls, "merge").map((call) => [call[1], call[2]]),
     given.entry.launched.length,
   ], [1, true, true, true, true, false, 0, [["ui", 30]], 0])
+  const slowLock = await judged({ verdict: "name", paths: [SUPPORT], reason: "It serves the named test.", source: "Technical details" }, [NAMED_TEST, SUPPORT], { runs: 0 })
+  const lockReads = slowReads(slowLock.entry)
+  await slowLock.entry.run()
+  same("drive: lock judge: the body write of its decision moves no read time of the ticket", [only(slowLock.entry.calls, "updateBody").length, lockReads.late()], [1, 0])
   const dropped = await judged({ verdict: "drop", paths: [SUPPORT], instruction: "Restore the support file from origin/main.", reason: "No part of the ticket asks for it." }, [NAMED_TEST, SUPPORT])
   same("drive: lock judge: a change that the ticket does not ask for is dropped by a fix order, with no owner and no merge", [
     only(dropped.entry.calls, "judgeLock").length,
@@ -7354,7 +7392,9 @@ const judgeAndGateReviewCases = async () => {
     },
   })
   keepWrites(settledByJudge, heldTickets)
+  const judgeReads = slowReads(settledByJudge)
   await settledByJudge.run()
+  same("drive: judge: the body write of its answer moves no read time of the ticket", judgeReads.late(), 0)
   same("drive: judge: settleQuestions answers an engineering report without creating an Ecliptic decision and resumes", [
     requests(settledByJudge).length,
     heldTickets[0].labels.includes("needs:owner"),
