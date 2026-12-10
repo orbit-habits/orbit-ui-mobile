@@ -202,12 +202,14 @@ describe.each([
   { name: 'choice block', pick: () => fireEvent.click(screen.getAllByRole('radio')[0]!), card: (context: BlockAnswerInteraction) => <ChoiceBlock block={choiceBlockFixture} interaction={context} />, send: en.chat.choice.submit },
   { name: 'pick list block', pick: () => fireEvent.click(screen.getAllByRole('checkbox')[0]!), card: (context: BlockAnswerInteraction) => <PickListBlock block={pickListBlockFixture} interaction={context} />, send: en.chat.choice.review },
 ])('terminal focus of the $name when the reply stream ends', ({ pick, card, send }) => {
-  async function settleWith(focusOutside: ((composer: HTMLTextAreaElement, other: HTMLButtonElement) => void) | null) {
+  async function settleWith(focusOutside: ((composer: HTMLTextAreaElement, other: HTMLButtonElement) => void) | null, sendHoldsFocus = false) {
     let finish!: (value: { ok: true }) => void
     const context = interaction({ send: vi.fn<BlockAnswerInteraction['send']>(() => new Promise(resolve => { finish = resolve })) })
     render(<NextIntlClientProvider locale="en" messages={en}><textarea aria-label="Composer" /><button type="button">Other</button>{card(context)}</NextIntlClientProvider>)
     pick()
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: send })) })
+    const sendButton = screen.getByRole('button', { name: send })
+    if (sendHoldsFocus) sendButton.focus()
+    await act(async () => { fireEvent.click(sendButton) })
     expect(context.send).toHaveBeenCalledTimes(1)
     const composer = screen.getByLabelText<HTMLTextAreaElement>('Composer')
     const other = screen.getByRole<HTMLButtonElement>('button', { name: 'Other' })
@@ -224,8 +226,8 @@ describe.each([
     const { other } = await settleWith((_composer, other) => other.focus())
     expect(other).toHaveFocus()
   })
-  it('focuses the closed line when the person did not move the focus', async () => {
-    await settleWith(null)
+  it.each([false, true])('focuses the closed line when the person did not move the focus, with the focus on Send %s', async sendHoldsFocus => {
+    await settleWith(null, sendHoldsFocus)
     expect(document.querySelector('[data-answer-block] p[tabindex="-1"]')).toHaveFocus()
   })
 })
