@@ -41,6 +41,7 @@ import { answerOf, closeEntry, firstWords, lockOf, noticeEntry, optionsOf, parse
 import { isQueuePaused, rankWithQueue, readWorkQueue } from "./lib/work-queue.mjs"
 import * as workerApi from "./lib/worker.mjs"
 import { PROTECTED_PULL_LABELS } from "./lib/worker-gh-hook.mjs"
+import { FINDER_EVERY_MS, GAP_EVERY_MS, ciFinding, dayOf, failingRuns, gapFinding, holdsWorkflow, readFinderState, readLaunchGates, stalePullFinding, stalePulls, writeFinderState } from "./lib/work-finder.mjs"
 
 const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-limit | --runner-check gemini | --reviewer-token [--row <name>] | --preflight | --release-now | --release-status | --budgets] [--help]
 
@@ -94,6 +95,11 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   ticket, then each unparked ticket in the chain of a launch ticket, then Bug, then the longest open chain, then the lowest
   number. Only the owner sets priority:first. The driver and the ticket tools add the launch label only for a ticket that
   stops a person from using the app (stopsUse), and a call without it throws. The owner sets the label of any other ticket.
+
+  The driver never sits idle with budget. A tick with a free main slot, no admissible order and an empty finding queue looks for
+  work on a ladder, at most every 10 minutes, and queues each hit of the first rung that has one as a finding: a failing
+  workflow on main, a Sentry issue or a security alert, a pull request with no update for 3 days, and once a day an audit of
+  the launch gates of the vault note Orbit State.md. An audit that finds nothing to fix files no ticket and says nothing.
 
   The driver files its findings (an Outside this change section, a flaky check, a class line, a Sentry issue, an alert) by running
   /ticket --auto on claude-sonnet-5-5, one run at a time, with a 20 minute timeout, on one main slot. A run that files no ticket
@@ -694,7 +700,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -2460,9 +2466,9 @@ const findingHeld = (env, tickets, key) => readFindings(env.stateDir).some((entr
  * Queues one finding for a `/ticket --auto` run. It writes no ticket and runs nothing: `startFinding` runs the queue outside the tick.
  * The key is the `Finding:` line. A key that the queue or an open ticket holds is queued once. Returns true when it queued the finding.
  */
-const fileFinding = (env, tickets, { key, title, labels, body }) => {
+const fileFinding = (env, tickets, { key, title, labels, body, optional = false }) => {
   if (env.dryRun || findingHeld(env, tickets, key)) return false
-  writeFindings(env.stateDir, [...readFindings(env.stateDir), { key, title, labels, body, tries: 0, queuedAt: new Date(env.now()).toISOString() }])
+  writeFindings(env.stateDir, [...readFindings(env.stateDir), { key, title, labels, body, ...(optional ? { optional } : {}), tries: 0, queuedAt: new Date(env.now()).toISOString() }])
   log(env, "finding", "queued", key)
   return true
 }
@@ -2487,7 +2493,7 @@ const filedFinding = async (env, finding) => {
   if (openHit !== null) return openHit
   const queuedMs = typeof queuedAt === "string" ? Date.parse(queuedAt) : Number.NaN
   if (!Number.isFinite(queuedMs) && (target === null || regressed)) return null
-  const closed = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "closed", "--limit", "500", "--json", "number,title,body,createdAt,labels"]))
+  const closed = JSON.parse(await env.gh(["issue", "list", "--repo", env.config.tickets.repository, "--state", "closed", "--limit", "5000", "--json", "number,title,body,createdAt,labels"]))
   return closed.filter((issue) => !isNotice(issue)).find((issue) => (holdsFinding(issue.body, key) && Number.isFinite(queuedMs) && Date.parse(issue.createdAt) >= queuedMs) || (!regressed && matchesTarget(issue))) ?? null
 }
 
@@ -2522,6 +2528,11 @@ const endFinding = async (env, mem, row, finding, result) => {
     refundFinding(env, finding, `${limited ? "a usage limit" : "a sign-in failure"} ended the run`)
     return stopForRun(env, mem, row, result, "a finding run")
   }
+  // An optional finding (the gap audit) may end with no ticket: the run found nothing to file, and nobody has to hear of it.
+  if (finding.optional === true && result.exitCode === 0 && result.killReason == null) {
+    dropFinding(env, finding.key)
+    return log(env, "finding", "none", `${finding.key}: the run found nothing to file`)
+  }
   const tries = readFindings(env.stateDir).find((entry) => entry.key === finding.key)?.tries ?? FINDING_TRIES
   const cause = result.killReason ?? (result.exitCode === 0 ? "the run filed no ticket" : `exit ${result.exitCode ?? result.spawnError ?? "none"}`)
   if (tries < FINDING_TRIES) return log(env, "finding", "retry", `${finding.key}: ${cause}`)
@@ -2541,6 +2552,71 @@ const startFinding = async (env, mem, { blocked, free, row }) => {
   writeFindings(env.stateDir, readFindings(env.stateDir).map((entry) => (entry.key === next.key ? { ...entry, tries: entry.tries + 1 } : entry)))
   free[row] -= 1
   await startRunOf(env, mem, { ...FINDING_RUN, order: findingOrder(next) }, env.worker.findingInvocation, { limits: { ...env.worker.WORKER_LIMITS, hardCeilingMs: FINDING_TIMEOUT_MS }, onExit: (result) => endFinding(env, mem, row, next, result), onRefused: () => refundFinding(env, next, "a hook refused the start of the run") })
+}
+
+/**
+ * The work finder: with a free slot and no admissible order, the driver looks for work on the ladder of `lib/work-finder.mjs` and
+ * queues one finding for each hit of the first rung that has one. A finding that a ticket (open or closed) already holds is skipped,
+ * and so is a failing workflow that an open ticket holds with an earlier run.
+ * `startFinding` then files the ticket, and the next tick drives it. Returns the name of the rung that queued work, or null.
+ */
+const findOwnWork = async (env, mem) => {
+  mem.lastFindAt = env.now()
+  const repository = env.config.tickets.repository
+  const known = JSON.parse(await env.gh(["issue", "list", "--repo", repository, "--state", "all", "--limit", "5000", "--json", "number,title,body,state,createdAt,labels"]))
+  const open = known.filter((ticket) => ticket.state === "OPEN")
+  const queue = (findings) => findings.filter((finding) => !findingGivenUp(env, known, finding.key) && !known.some((ticket) => (!isNotice(ticket) && holdsFinding(ticket.body, finding.key)) || (ticket.state === "OPEN" && holdsWorkflow(ticket.body, finding.workflowKey))) && fileFinding(env, open, finding)).length
+  const rungs = [
+    ["failing-ci", async () => {
+      let queued = 0
+      for (const repoKey of REPOSITORY_KEYS) {
+        const slug = env.slugOf(repoKey)
+        const workflows = JSON.parse(await env.gh(["workflow", "list", "--repo", slug, "--limit", "1000", "--json", "id"]))
+        // One read for each workflow: in one shared window, the runs of a busy workflow push the last run of a quiet one out of view.
+        // The newest run of any status: while the run of a fix has not finished, the older failing run is no new work.
+        const newest = await Promise.all(workflows.map(async ({ id }) => JSON.parse(await env.gh(["run", "list", "--repo", slug, "--workflow", String(id), "--branch", "main", "--limit", "1", "--json", "databaseId,workflowName,status,conclusion,createdAt,url,headSha"]))))
+        queued += queue(newest.flatMap(failingRuns).map((run) => ciFinding({ repoKey, slug, run })))
+      }
+      return queued
+    }],
+    ["alert", async () => {
+      const before = readFindings(env.stateDir).length
+      mem.lastIntakeAt = env.now()
+      await intake(env, mem)
+      return readFindings(env.stateDir).length - before
+    }],
+    ["stale-pr", async () => {
+      let queued = 0
+      for (const repoKey of REPOSITORY_KEYS) {
+        const slug = env.slugOf(repoKey)
+        const pulls = JSON.parse(await env.gh(["pr", "list", "--repo", slug, "--state", "open", "--limit", "1000", "--json", "number,title,url,body,isDraft,updatedAt,labels"]))
+        queued += queue(stalePulls({ pulls, tickets: open, now: env.now() }).map((pull) => stalePullFinding({ repoKey, slug, pull })))
+      }
+      return queued
+    }],
+    ["gap", async () => {
+      const day = dayOf(env.now())
+      const state = readFinderState(env.stateDir)
+      if (state.gapAt !== undefined && env.now() - Date.parse(state.gapAt) < GAP_EVERY_MS) return 0
+      const gates = env.launchGates === undefined ? null : await env.launchGates()
+      if (gates === null) {
+        log(env, "finder", "unread", "the launch gates of Orbit State.md cannot be read")
+        return 0
+      }
+      writeFinderState(env.stateDir, { ...state, gapAt: new Date(env.now()).toISOString() })
+      return queue([gapFinding({ gates, date: day })])
+    }],
+  ]
+  for (const [name, run] of rungs) {
+    let queued = 0
+    try { queued = await run() } catch (error) { log(env, "finder", "unread", `${name}: ${error.message}`) }
+    if (queued > 0) {
+      log(env, "finder", "found", `${name}: ${queued} finding(s) queued`)
+      return name
+    }
+  }
+  log(env, "finder", "none", "no rung has work")
+  return null
 }
 
 const outsideTicket = async (env, ctx, pull) => {
@@ -5441,6 +5517,13 @@ const runTick = async (env, mem) => {
     await startHarnessReview(env, mem, { tickets, states, blocked: runBlock }).catch((error) => log(env, HARNESS_REVIEW_RUN.stem, "error", error.message))
     await startFinding(env, mem, { blocked: runBlock, free, row: declared }).catch((error) => log(env, FINDING_RUN.stem, "error", error.message))
     markPhase("questions")
+    // The driver never idles with budget: a free main slot, no admissible order and an empty finding queue send it to look for work.
+    const idle = runBlock === null && fixOrders.length + chosen.length === 0 && (free[declared] ?? 0) > 0 && readFindings(env.stateDir).length === 0 && !runLive(env, mem, FINDING_RUN)
+    if (idle && env.now() - mem.lastFindAt >= FINDER_EVERY_MS) {
+      const rung = await findOwnWork(env, mem).catch((error) => (log(env, "finder", "error", error.message), null))
+      if (rung !== null) await startFinding(env, mem, { blocked: runBlock, free, row: declared }).catch((error) => log(env, FINDING_RUN.stem, "error", error.message))
+    }
+    markPhase("finder")
   }
   if (!env.dryRun && env.now() - mem.lastIntakeAt >= HOUR_MS) {
     mem.lastIntakeAt = env.now()
@@ -5819,6 +5902,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
       if (reviewRun.error || reviewRun.status !== 0) throw new Error(`gate-review claude exited ${reviewRun.status ?? reviewRun.error?.message ?? "none"}: ${(reviewRun.stderr || reviewRun.stdout || "").trim().slice(0, 400)}`)
       return evaluateGateVerdict(parseGateReview(reviewRun.stdout), testResult)
     },
+    launchGates: async () => readLaunchGates(home),
     keychain: async (service) => { const result = await runBounded("security", ["find-generic-password", "-s", service, "-w"], { timeoutMs: 15 * 1000 }); return result.status === 0 && result.stdout.trim() !== "" ? result.stdout.trim() : null },
     fetchJson: async (url, { headers }) => { const response = await fetch(url, { headers }); if (!response.ok) throw new Error(`${url} returned ${response.status}`); return { body: await response.json(), link: response.headers.get("link") } },
     snapshot: () => workerApi.readSnapshot(join(home, ".claude", "usage-snapshot.json")),
