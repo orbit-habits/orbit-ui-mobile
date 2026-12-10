@@ -137,7 +137,7 @@ The driver starts this run for one finding: an outside defect that a review name
 
 ## --auto --parked
 
-The driver starts this run by itself, at most once in 24 hours, while an open item carries `parked`. This run asks nothing and has no approval gate. Decide each open choice with your recommendation. Write no code. Send no notification. This run has no subagent tool, so run `/g-best-implementation` with its own searches only (at most 3) and start no agent.
+The driver starts this run by itself while an open item carries `parked`. It waits 24 hours after a run with exit 0. This run asks nothing and has no approval gate. Decide each open choice with your recommendation. Write no code. Send no notification. This run has no subagent tool, so run `/g-best-implementation` with its own searches only (at most 3) and start no agent.
 
 List each open item that carries `parked`:
 

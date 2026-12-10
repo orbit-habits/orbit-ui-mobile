@@ -105,12 +105,12 @@ it.each([
   expectSmallSheetActions(tree.root)
   const createAction = () => tree.root.findAllByType(PillButton).find((button: { props: { label?: string; children: string } }) => (button.props.label ?? button.props.children) === 'profile.apiKeys.scopeAction')!
   expect(createAction().props.disabled).toBe(true)
-  TestRenderer.act(() => tree.root.findAllByType(Input).find((input: { props: { label: string } }) => input.props.label === 'profile.apiKeys.scopeLabel')!.props.onChange('habits:read'))
+  TestRenderer.act(() => checkScope(tree.root))
   expect(createAction().props.disabled).toBe(false)
   expect(expiryField.props.value).toBe(expiry)
   await TestRenderer.act(async () => { createAction().props.onClick(); await Promise.resolve() })
   expect(mocks.create).toHaveBeenCalledExactlyOnceWith({
-    name: 'Personal key', scopes: ['habits:read'], isReadOnly: false, expiresAtUtc,
+    name: 'Personal key', scopes: ['read_habits'], isReadOnly: false, expiresAtUtc,
   }, expect.any(Function))
   expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['orbitMcp.done'])
   TestRenderer.act(() => tree.unmount())
@@ -166,7 +166,7 @@ it.each([false, true])('asks for a name before creating a key with scoped=%s', a
   const name = () => tree.root.findAllByType(Input).find((node: { props: { label: string } }) => node.props.label === 'orbitMcp.keyName')!
   expect(name().props.placeholder).toBe('orbitMcp.keyNamePlaceholder')
   expect(name().props.required).toBe(true)
-  if (scoped) TestRenderer.act(() => tree.root.findAllByType(Input).find((node: { props: { label: string } }) => node.props.label === 'profile.apiKeys.scopeLabel')!.props.onChange(' habits:read '))
+  if (scoped) TestRenderer.act(() => checkScope(tree.root))
   TestRenderer.act(() => name().props.onChange('   '))
   await TestRenderer.act(async () => { await button('profile.apiKeys.scopeAction').props.onClick() })
   expect(name().props.error).toBe('orbitMcp.keyNameRequired')
@@ -180,7 +180,7 @@ it.each([false, true])('asks for a name before creating a key with scoped=%s', a
   }
   TestRenderer.act(() => name().props.onChange(`  ${('x'.repeat(48) + '😀')}  `))
   await TestRenderer.act(async () => { await button('profile.apiKeys.scopeAction').props.onClick() })
-  expect(mocks.create).toHaveBeenCalledWith({ name: ('x'.repeat(48) + '😀'), ...(scoped ? { scopes: ['habits:read'] } : {}), isReadOnly: false, expiresAtUtc: null }, expect.any(Function))
+  expect(mocks.create).toHaveBeenCalledWith({ name: ('x'.repeat(48) + '😀'), ...(scoped ? { scopes: ['read_habits'] } : {}), isReadOnly: false, expiresAtUtc: null }, expect.any(Function))
   expect(sheetSlotButtons(tree.root, 'SheetActions')).toEqual(['orbitMcp.done'])
   TestRenderer.act(() => tree.unmount())
 })
@@ -269,9 +269,27 @@ it.each([true, false])('submits read-only permission %s for simple and scoped ke
   expect(permissionSwitch(tree).props.accessibilityState.checked).toBe(readOnly)
   await chooseApiKeyCreation(tree, 'profile.apiKeys.createScoped')
   expect(buttonByLabel(tree, 'profile.apiKeys.scopeAction').props.disabled).toBe(true)
-  TestRenderer.act(() => tree.root.findByProps({ label: 'profile.apiKeys.scopeLabel' }).props.onChange('  habits:read  '))
+  TestRenderer.act(() => checkScope(tree.root))
   await submitNamedKey(tree)
-  expect(mocks.create).toHaveBeenLastCalledWith({ name: 'Personal key', scopes: ['habits:read'], isReadOnly: readOnly, expiresAtUtc: null }, expect.any(Function))
+  expect(mocks.create).toHaveBeenLastCalledWith({ name: 'Personal key', scopes: ['read_habits'], isReadOnly: readOnly, expiresAtUtc: null }, expect.any(Function))
+  TestRenderer.act(() => tree.unmount())
+})
+
+it('shows the scope question as visible text above the list in the scoped sheet', async () => {
+  const tree = renderUnlockedKeys()
+  await chooseApiKeyCreation(tree, 'profile.apiKeys.createScoped')
+  expect(tree.root.findAllByType(Text).some((node: { props: { children: unknown } }) => node.props.children === 'profile.apiKeys.scopeLabel')).toBe(true)
+  TestRenderer.act(() => tree.unmount())
+})
+
+it('sends every checked scope in one create request', async () => {
+  mocks.create.mockResolvedValue(null)
+  const tree = renderUnlockedKeys()
+  await chooseApiKeyCreation(tree, 'profile.apiKeys.createScoped')
+  TestRenderer.act(() => checkScope(tree.root, 'profile.apiKeys.scopes.writeHabits'))
+  TestRenderer.act(() => checkScope(tree.root))
+  await submitNamedKey(tree)
+  expect(mocks.create).toHaveBeenLastCalledWith({ name: 'Personal key', scopes: ['read_habits', 'write_habits'], isReadOnly: false, expiresAtUtc: null }, expect.any(Function))
   TestRenderer.act(() => tree.unmount())
 })
 
@@ -314,7 +332,7 @@ it('hides permission at key capacity', () => {
 
 async function submitScopedKey(tree: ReturnType<typeof TestRenderer.create>) {
   await chooseApiKeyCreation(tree, 'profile.apiKeys.createScoped')
-  TestRenderer.act(() => tree.root.findByProps({ label: 'profile.apiKeys.scopeLabel' }).props.onChange('habits:read'))
+  TestRenderer.act(() => checkScope(tree.root))
   await submitNamedKey(tree)
 }
 
@@ -360,7 +378,7 @@ it.each([
   }
   revealApiKeyExpiry(returned)
   expect(returned.root.findByProps({ label: 'orbitMcp.expiresAtLabel' }).props.value).toBe('2099-12-31T23:59')
-  expect(mocks.create).toHaveBeenLastCalledWith({ name: 'Personal key', isReadOnly: true, expiresAtUtc: '2099-12-31T23:59:00.000Z', ...(mode === 'scoped' ? { scopes: ['habits:read'] } : {}) }, expect.any(Function))
+  expect(mocks.create).toHaveBeenLastCalledWith({ name: 'Personal key', isReadOnly: true, expiresAtUtc: '2099-12-31T23:59:00.000Z', ...(mode === 'scoped' ? { scopes: ['read_habits'] } : {}) }, expect.any(Function))
   TestRenderer.act(() => returned.unmount())
   const fresh = renderUnlockedKeys()
   expect(permissionSwitch(fresh).props.accessibilityState.checked).toBe(false)
@@ -524,3 +542,11 @@ it('opens the expiry question already answered for a retained expiry draft', asy
   expect(expiryQuestion(tree).props.expanded).toBe(true)
   expect(expiryInputs(tree)[0]!.props.value).toBe('2099-12-31T23:59')
 })
+
+const SCOPE_ROW = 'profile.apiKeys.scopes.readHabits'
+function scopeRow(root: { findAll: (test: (node: { props: Record<string, unknown> }) => boolean) => { props: Record<string, any> }[] }, label = SCOPE_ROW) {
+  return root.findAll((node) => node.props.label === label && typeof node.props.onChange === 'function' && 'checked' in node.props)[0]!
+}
+function checkScope(root: Parameters<typeof scopeRow>[0], label = SCOPE_ROW) {
+  scopeRow(root, label).props.onChange(true)
+}

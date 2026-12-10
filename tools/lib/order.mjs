@@ -1,11 +1,11 @@
-/** The delivery driver's work orders: the seven kinds of order and the one generic brief that every worker reads. */
+/** The delivery driver's work orders: the kinds of order and the one generic brief that every worker reads. */
 
 import { fileURLToPath } from "node:url"
 
 import { MAX_CHANGED_FILES, MAX_CHANGED_LINES, TARGET_CHANGED_LINES } from "./diff-size.mjs"
 import { parityExemptTerms } from "./parity-scope.mjs"
 
-export const ORDER_KINDS = Object.freeze(["build", "build part", "fix", "ci-fix", "body-fix", "merge-forward", "find", "replan"])
+export const ORDER_KINDS = Object.freeze(["build", "build part", "fix", "ci-fix", "body-fix", "merge-forward", "apply-comment", "find", "replan"])
 
 /** The first line of an owner's part comment: heading marks, an optional ticket reference such as `#7`, then `Part n of m`. The rest of the line is the title. */
 const PART_HEADING = /^#{0,6}\s*(?:#\d+\s+)?\**\s*Part\s+(\d+)\s+of\s+(\d+)/i
@@ -231,6 +231,8 @@ const kindSection = ({ kind, pull, review, failure, partNumber, partTotal, repla
       return `The pull request ${pull.number} has the head \`${pull.headSha}\`. Its body holds a closing line for the ticket, so the merge bar refuses it. Only the driver closes a ticket.\n\n${failure.lines.map((line) => `- \`${line}\``).join("\n")}\n\nRead the body with \`gh pr view ${pull.number} --json body\`. Write the body again with \`gh pr edit --body-file\`. Keep every other line and the \`Tracks\` line. Change each line above so that no close, fix or resolve word stands before the ticket reference: write the reference after a word such as \`for\` or in the \`Tracks\` line. Read the body again and check that no closing line is left. This order needs no commit and no push.`
     case "merge-forward":
       return `The pull request ${pull.number} has the head \`${pull.headSha}\`. It conflicts with \`origin/main\`${failure?.conflicts?.length > 0 ? ` in: ${failure.conflicts.join(", ")}` : ""}. Merge \`origin/main\` into the branch and resolve the conflicts. Run the focused checks. Commit the merge and push nothing: the driver pushes it.`
+    case "apply-comment":
+      return `The pull request ${pull.number} has the head \`${pull.headSha}\`. The ticket changed after the last launch on this branch: ${failure.changes.join(", ")}. The ticket above is current. Compare it with the diff of the pull request. Add what the change asks for and remove what it withdraws. Change no line that the change does not need. When the pull request already meets the ticket, commit nothing and say so. Run the focused tests, the type check and the lint. Do not merge \`origin/main\`. Commit the change and push nothing: the driver pushes it.`
     case "find":
       if (wait) {
         const single = wait.runs.length === 1
@@ -293,8 +295,8 @@ const earlierLaunchesSection = (history) => {
   return `\n\n## Earlier launches\n\n${sections.join("\n\n")}\n\nThe launches above failed. Find why before you change code.`
 }
 
-/** A fix, ci-fix, body-fix or merge-forward order works on the open pull request and opens none. */
-const pushesToOpenPull = (kind) => kind === "fix" || kind === "ci-fix" || kind === "body-fix" || kind === "merge-forward"
+/** A fix, ci-fix, body-fix, merge-forward or apply-comment order works on the open pull request and opens none. */
+const pushesToOpenPull = (kind) => ["fix", "ci-fix", "body-fix", "merge-forward", "apply-comment"].includes(kind)
 
 /** The one GitHub write that a class step adds to the writes of the brief. */
 const CLASS_STEP_WRITE = " The `update-ticket.mjs body` write of the first step is also allowed."
@@ -391,7 +393,7 @@ ${reads ? `**Delivery.** This is a read-only order. Change no file, make no comm
 }
 
 const assertFixInputs = ({ kind, pull, review, failure }) => {
-  if ((kind === "fix" && (pull === null || !(review?.blocking?.length > 0))) || (kind === "ci-fix" && (pull === null || !(failure?.checks?.length > 0))) || (kind === "body-fix" && (pull === null || !(failure?.lines?.length > 0 || failure?.request))) || (kind === "merge-forward" && pull === null)) {
+  if ((kind === "fix" && (pull === null || !(review?.blocking?.length > 0))) || (kind === "ci-fix" && (pull === null || !(failure?.checks?.length > 0))) || (kind === "body-fix" && (pull === null || !(failure?.lines?.length > 0 || failure?.request))) || (kind === "merge-forward" && pull === null) || (kind === "apply-comment" && (pull === null || !(failure?.changes?.length > 0)))) {
     throw new Error(`a ${kind} order needs its pull request and what it fixes`)
   }
 }
