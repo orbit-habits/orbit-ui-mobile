@@ -902,6 +902,25 @@ const workerCases = async () => {
   await forbidden.run()
   await forbidden.run()
   same("drive: a push of the driver that fails with HTTP 403 gives needs:owner and a notification, and the branch waits for the owner", [only(forbidden.calls, "editLabels").length, only(forbidden.calls, "notify").length, only(forbidden.calls, "workerRun").length, queuedPushes(forbidden).length], [1, 1, 1, 1])
+  /** The pushes, label edits, needs-owner comments and queued entries of a forbidden entry: with its blocker open, then closed. */
+  const blockedPush = async (name, workerRuns) => {
+    const stateDirectory = join(root, name)
+    mkdirSync(stateDirectory, { recursive: true })
+    writeFileSync(join(stateDirectory, "pushes.json"), JSON.stringify([{ repoKey: "ui", branch: "chore/ticket-7", ticketNumber: 7, partNumber: null, prNumber: 30, head: NEXT_HEAD, finishedAt: iso(-MINUTE), worktree: "/r/w", sessionId: null, shas: [], gate: "gate green", forbidden: true }]))
+    const tickets = [ticket(7, { blockedBy: [blocker(5)] })]
+    const scene = scenario({ stateDirectory, tickets, gitRoutes: [["ls-remote", ""]], workerRuns })
+    keepWrites(scene, tickets)
+    const writes = () => [only(scene.calls, "workerRun").filter((call) => call.join(" ").includes("push")).length, only(scene.calls, "editLabels").length, commentsOf(scene.calls, 7).filter((text) => text.includes("needs-owner")).length, queuedPushes(scene).length]
+    await scene.run()
+    await scene.run()
+    const whileOpen = writes()
+    tickets[0].blockedBy = [blocker(5, false)]
+    await scene.run()
+    await scene.run()
+    return [whileOpen, writes()]
+  }
+  same("drive: a forbidden push of a blocked ticket waits with no hold, then a closed blocker and a second 403 hold the ticket", await blockedPush("drive-blocked-403", refusedPush), [[0, 0, 0, 1], [1, 1, 1, 1]])
+  same("drive: a forbidden push of a blocked ticket pushes once after the blocker closes and leaves the queue", await blockedPush("drive-blocked-pass", null), [[0, 0, 0, 1], [1, 0, 0, 0]])
   const recorded = scenario({ tickets: [ticket(7)], gitRoutes: [["log --format=%H", `${NEXT_HEAD}\n${"d".repeat(40)}\n`]], routes: [["--head chore/ticket-7", "31\n"]] })
   await recorded.run()
   await recorded.run()

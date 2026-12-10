@@ -3483,8 +3483,9 @@ const pushFinished = async (env, mem, { tickets, states }, { running, status }) 
   let left = false
   for (const entry of readPushes(env).sort((a, b) => isNew(a) - isNew(b) || a.finishedAt.localeCompare(b.finishedAt))) {
     const ticket = tickets.find((candidate) => candidate.number === entry.ticketNumber)
-    // After a 403 the branch waits while the owner holds the ticket.
-    if (running.branches.has(entry.branch) || (entry.forbidden && ticket?.labels.includes(OWNER))) continue
+    // After a 403 the branch waits while the owner holds the ticket or a blocker of the ticket is open.
+    const waits = entry.forbidden && (ticket?.labels.includes(OWNER) || ticket?.blockedBy.some((blocker) => blocker.open))
+    if (running.branches.has(entry.branch) || waits) continue
     const item = `ticket#${entry.ticketNumber}`
     try {
       const pushed = await pushOne(env, mem, ticket, entry, { tickets, states, running, isStopped, confirm })
