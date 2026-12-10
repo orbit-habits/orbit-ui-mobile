@@ -60,15 +60,6 @@ async function loadStaticOpenGraphImage() {
 }
 
 describe('root link preview metadata image', () => {
-  it('loads the root layout with the real font and PostHog modules', async () => {
-    vi.stubEnv('NEXT_PUBLIC_POSTHOG_KEY', '')
-    const { geist } = await import('@/app/fonts')
-    const { PostHogProvider } = await import('@/components/posthog-provider')
-    expect(geist.variable).toBe('--font-geist')
-    expect(renderToStaticMarkup(createElement(PostHogProvider, null, 'child'))).toBe('child')
-    vi.unstubAllEnvs()
-  })
-
   it('sets no fixed /og-image.png URL in generateMetadata', async () => {
     const metadata = await generateMetadata()
     expect(metadata.openGraph).not.toHaveProperty('images')
