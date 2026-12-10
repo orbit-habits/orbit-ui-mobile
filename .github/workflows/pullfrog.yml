@@ -30,10 +30,11 @@ jobs:
         with:
           fetch-depth: 0
       # This step runs the Claude reviewer on the subscription token.
-      # The step pins a release commit, because a moving tag is an unpinned dependency.
+      # The pinned action freezes both the action commit (this SHA) and the npm release that runs: pullfrog at
+      # the version in package.json of that commit. A later npm publish runs only after a pull request moves the SHA.
       - name: Run agent
         id: claude
-        uses: pullfrog/pullfrog@888a9a712fbc430efbd551817e9fd59c8ef6df9f # v0, release 0.1.151
+        uses: pullfrog/pullfrog/pinned@b11d5d102880961dfd3efc685383784cf8d14b09 # v0.1.173
         with:
           prompt: ${{ inputs.prompt }}
           model: anthropic/claude-opus-5-5
