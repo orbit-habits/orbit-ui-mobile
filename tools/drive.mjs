@@ -1776,17 +1776,26 @@ const readLock = async (env, repoKey, repoPath, pull, worktree = repoPath) => {
 }
 
 /**
- * The changed files that need `flag:approved`. The keys come from the key file of the own repository only, at the merge base and at the head. Only a file whose diff names
- * a key, `features` or a flag call is read in full. A diff that git cannot answer, and a file with no section that the parse reads, are read in full.
+ * The changed files that need `flag:approved`. The keys come from the key file of the own repository only, at the merge base and at the head.
+ * The count of `flagReferencesOf` reads across lines: a block comment hides a reference, a call may break before its `(`, and a destructuring `{ ... } = features` spans lines.
+ * So a changed line that holds no key can still change the count. A file is read in full when its diff names a key or a comment delimiter, or when the file holds `features`
+ * or a flag call at the base or the head. A diff or a grep that git cannot answer, and a file with no section that the parse reads, are read in full.
  */
 const readFlagLock = async (env, repoKey, repoPath, pull, base, files) => {
   const own = repoKey === "ui" ? FEATURE_KEY_FILE : FLAG_KEYS_FILE
   const found = [await showAt(env, repoPath, base, own), await showAt(env, repoPath, pull.headSha, own)].map((text) => flagKeysOf(repoKey, repoKey === "ui" ? { config: text } : { keysClass: text }))
   const keys = { values: [...new Set(found.flatMap((entry) => entry.values))], names: [...new Set(found.flatMap((entry) => entry.names))] }
-  const words = new RegExp(["features", "FeatureFlagKeys", "useFlag", "resolveFlag", "isFeatureEnabled", ...keys.values, ...keys.names].map(escapeRegex).join("|"))
+  const words = new RegExp(["FeatureFlagKeys", "/*", "*/", ...keys.values, ...keys.names].map(escapeRegex).join("|"))
+  const holders = new Set()
+  let grepped = true
+  for (const revision of [base, pull.headSha]) {
+    const held = await env.git(repoPath, ["grep", "-z", "-l", "-E", "features|useFlag|resolveFlag|isFeatureEnabled", revision, "--", ...files])
+    if (held.status !== 0 && held.status !== 1) grepped = false
+    for (const name of (held.stdout ?? "").split("\0").filter(Boolean)) holders.add(name.slice(revision.length + 1))
+  }
   const diff = await env.git(repoPath, ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", `${base}...${pull.headSha}`, "--", ...files])
   const sections = new Map((diff.stdout ?? "").split(/^diff --git /m).slice(1).map((section) => [section.slice(0, section.indexOf("\n")).split(" b/").at(-1), section]))
-  const candidates = diff.status === 0 ? files.filter((path) => path === own || !sections.has(path) || words.test(sections.get(path))) : files
+  const candidates = diff.status === 0 && grepped ? files.filter((path) => path === own || holders.has(path) || !sections.has(path) || words.test(sections.get(path))) : files
   const changes = []
   for (const path of candidates) changes.push({ path, base: await showAt(env, repoPath, base, path), head: await showAt(env, repoPath, pull.headSha, path) })
   return flagLockedPaths(changes, keys)

@@ -7180,18 +7180,27 @@ const lockCases = async () => {
   const apiDependabot = scenario({ tickets: [], pulls: { ui: [], api: [pull(30, { author: "dependabot", tracks: null, body: "Bumps github-actions", files: [".github/workflows/test.yml"] })], landing: [] } })
   await apiDependabot.run()
   same("drive: an api Dependabot pull request that changes .github/workflows/test.yml merges and does not park", [only(apiDependabot.calls, "merge").map((call) => [call[1], call[2]]), parkWrites(apiDependabot, 30)], [[["api", 30]], [[], 0, 0, 0]])
-  const flagPull = async (repoKey, path, line, section) => {
-    const keyRoutes = repoKey === "api" ? [[`show ${HEAD}:src/Orbit.Application/Common/FeatureFlagKeys.cs`, 'public static class FeatureFlagKeys { public const string OrbitGuidedFlows = "orbit_guided_flows"; }\n']] : []
-    const entry = scenario({ tickets: [ticket(7, { labels: [`repo:${repoKey}`, "Improvement"], repoKey })], gitRoutes: [...keyRoutes, ["diff -U0", section ?? `diff --git a/${path} b/${path}\n@@ -0,0 +1 @@\n+${line}\n`], [`show ${HEAD}:${path}`, `${line}\n`]], pulls: { ui: [], api: [], landing: [], [repoKey]: [pull(30, { files: [path], checks: [check("Unit Tests"), ...lint] })] } })
+  const flagPull = async (repoKey, path, line, { section, routes = [], grepStatus = 0 } = {}) => {
+    const keyRoutes = repoKey === "api" ? [[`show ${HEAD}:src/Orbit.Application/Common/FeatureFlagKeys.cs`, 'public static class FeatureFlagKeys { public const string OrbitGuidedFlows = "orbit_guided_flows"; }\n']] : [[`show ${HEAD}:packages/shared/src/types/config.ts`, "export type FeatureKey = 'orbit_guided_flows' | 'sub_habits'\n"]]
+    const entry = scenario({ tickets: [ticket(7, { labels: [`repo:${repoKey}`, "Improvement"], repoKey })], gitRoutes: [...routes, ...keyRoutes, ["diff -U0", section ?? `diff --git a/${path} b/${path}\n@@ -0,0 +1 @@\n+${line}\n`], [`show ${HEAD}:${path}`, `${line}\n`]], pulls: { ui: [], api: [], landing: [], [repoKey]: [pull(30, { files: [path], checks: [check("Unit Tests"), ...lint] })] } })
+    const plainGit = entry.env.git
+    entry.env.git = async (cwd, args) => (grepStatus !== 0 && args[0] === "grep" && args.includes("-z") ? { status: grepStatus, stderr: "grep failed", stdout: "" } : plainGit(cwd, args))
     await entry.run()
     return [only(entry.calls, "merge").length, reports(entry).some((text) => text.includes(path) && text.includes("`flag:approved`")), entry.calls.filter((call) => call[0] === "git" && call[1] === "diff" && call[2] === "-U0").every((call) => call.includes("--no-color") && call.includes("--no-ext-diff"))]
   }
   same("drive: a ui pull request that adds useFlag('orbit_guided_flows') does not merge and asks for flag:approved", await flagPull("ui", "apps/web/a.tsx", "const guided = useFlag('orbit_guided_flows')"), [0, true, true])
   same("drive: an api pull request that adds a FeatureFlagKeys.OrbitGuidedFlows reference does not merge and asks for flag:approved", await flagPull("api", "src/Orbit.Api/A.cs", "var on = FeatureFlagKeys.OrbitGuidedFlows;"), [0, true, true])
-  same("drive: a flag diff with no parsed section for the changed file still locks it", await flagPull("ui", "apps/web/a.tsx", "useFlag('orbit_guided_flows')", "diff --git apps/web/a.tsx apps/web/a.tsx\n\u001b[32m+useFlag('orbit_guided_flows')\u001b[m\n"), [0, true, true])
-  const apiDesigner = scenario({ tickets: [ticket(7, { labels: ["repo:api", "Improvement"], repoKey: "api" })], pulls: { ui: [], api: [pull(30, { files: ["src/Orbit.Infrastructure/Migrations/X.Designer.cs"], checks: [check("Unit Tests"), ...lint] })], landing: [] } })
-  await apiDesigner.run()
-  same("drive: an api pull request that adds only a Migrations Designer file with seed rows merges with no flag report", [only(apiDesigner.calls, "merge").length, reports(apiDesigner).some((text) => text.includes("flag:approved"))], [1, false])
+  same("drive: a flag diff with no parsed section for the changed file still locks it", await flagPull("ui", "apps/web/a.tsx", "useFlag('orbit_guided_flows')", { section: "diff --git apps/web/a.tsx apps/web/a.tsx\n\u001b[32m+useFlag('orbit_guided_flows')\u001b[m\n" }), [0, true, true])
+  const uncomment = "<Guided on={useFlag('orbit_guided_flows')} />"
+  const commented = `{/*\n${uncomment}\n*/}\n`
+  same("drive: a diff that only removes the block comment delimiters around a flag call still locks the file", await flagPull("ui", "apps/web/a.tsx", uncomment, { routes: [[`show ${BASE}:apps/web/a.tsx`, commented]], section: "diff --git a/apps/web/a.tsx b/apps/web/a.tsx\n@@ -1 +0,0 @@\n-{/*\n@@ -3 +1,0 @@\n-*/}\n" }), [0, true, true])
+  const wrapped = (inner) => `const {\n${inner}  orbit_guided_flows,\n} = features\n`
+  const braceRoutes = [[`show ${BASE}:apps/web/a.tsx`, wrapped("  a: { b },\n")], [`show ${HEAD}:apps/web/a.tsx`, wrapped("")], ["grep -z -l -E", (args) => `${args[args.indexOf("--") - 1]}:apps/web/a.tsx\0`]]
+  const braceDiff = "diff --git a/apps/web/a.tsx b/apps/web/a.tsx\n@@ -2 +1,0 @@\n-  a: { b },\n"
+  same("drive: a diff that removes only a brace line of a file that names features still locks the new destructuring", await flagPull("ui", "apps/web/a.tsx", "unused", { routes: braceRoutes, section: braceDiff }), [0, true, true])
+  same("drive: a failed grep of the flag words reads every changed file in full", await flagPull("ui", "apps/web/a.tsx", "unused", { routes: braceRoutes.slice(0, 2), section: braceDiff, grepStatus: 128 }), [0, true, true])
+  const seedRow = 'b.HasData(new { Key = "orbit_guided_flows" });'
+  same("drive: an api pull request that adds only a Migrations Designer file with seed rows merges with no flag report", await flagPull("api", "src/Orbit.Infrastructure/Migrations/X.Designer.cs", seedRow), [1, false, true])
   const landingPull = scenario({ tickets: [ticket(7, { labels: ["repo:landing", "Improvement"], repoKey: "landing" })], gitRoutes: [[`show ${BASE}:tsconfig.json`, config(["src"])], [`show ${HEAD}:tsconfig.json`, config(["src", "e2e"])]], pulls: { ui: [], api: [], landing: [pull(30, { files: ["tsconfig.json", "eslint.config.mjs"] })] } })
   await landingPull.run()
   same("drive: a landing pull request that changes tsconfig.json and eslint.config.mjs merges with no lock git read", [only(landingPull.calls, "merge").map((call) => [call[1], call[2]]), reports(landingPull).length, landingPull.calls.some((call) => call[0] === "git" && call[1] === "show")], [[["landing", 30]], 0, false])
@@ -7202,7 +7211,7 @@ const lockCases = async () => {
   })
   await mainGraph.run()
   const mainShows = mainGraph.calls.filter((call) => call[0] === "git" && call[1] === "show" && call[2] === "origin/main:tools/drive.mjs").length
-  const mainGreps = mainGraph.calls.filter((call) => call[0] === "git" && call[1] === "grep").length
+  const mainGreps = mainGraph.calls.filter((call) => call[0] === "git" && call[1] === "grep" && call.includes("origin/main")).length
   same("drive: readLock reads the sets of origin/main once per repository in a tick, runs gate-review on graph paths and locks spec paths", [only(mainGraph.calls, "reviewGatePull").map((call) => call[2]), only(mainGraph.calls, "merge").map((call) => call[2]), needsOwnerComments(mainGraph.calls, 7).length, needsOwnerComments(mainGraph.calls, 8).length, mainShows, mainGreps], [[["tools/lib/extra.mjs"]], [30], 0, 1, 1, 1])
   const unreadMain = scenario({
     tickets: [ticket(7), ticket(8)],
