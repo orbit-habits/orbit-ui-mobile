@@ -624,7 +624,7 @@ jobs:
       - name: Verify every mobile report arrived
         if: needs.mobile-tests.result == 'success'
         run: |
-          for shard in $(seq 1 2); do
+          for shard in $(seq 1 3); do
             test -s "apps/mobile/.artifacts/unit-tests/blobs/mobile-${shard}.json"
           done
 
@@ -817,7 +817,8 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-  # Step limit: the slowest successful mobile step (864 s) split two ways, times 1.5, rounded up.
+  # Step limit: the slowest measured mobile suite (1200 s, the two steps of run 48496424329 together) split three ways, times 1.5, rounded up
+  # to 10 minutes, kept at 11. Two shards left the first shard at 648 s and 661 s against a 660 s limit.
   mobile-tests:
     name: Mobile unit (${{ matrix.shard }}/${{ matrix.total }})
     needs: plan
@@ -829,8 +830,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
-        total: [2]
+        shard: [1, 2, 3]
+        total: [3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
