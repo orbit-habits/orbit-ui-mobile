@@ -6262,11 +6262,11 @@ const sweepCases = async () => {
   const failed = await sixty({ readFails: true })
   same("drive: a sweep whose GitHub read throws makes one read for each repository, keeps all 60 worktrees and runs no worktree remove", [failed.reads.length, failed.big.calls.some((entry) => entry[0] === "git" && entry.includes("remove")), failed.big.messages.filter((line) => line.includes("worktree-stays") && line.includes("unreadable: gh api graphql failed: HTTP 502")).length], [3, false, 60])
   // The cache of a sweep: a worktree whose reason cost a GitHub read or a walk keeps it while nothing it was read from changes.
-  const cacheScene = ({ names, answerOf, nestedOf = () => [], headOf = () => MERGED_HEAD, listingOf = () => names, remotesOf = () => "" }) => {
+  const cacheScene = ({ names, answerOf, nestedOf = () => [], headOf = () => MERGED_HEAD, listingOf = () => names, remotesOf = () => "", openPulls = [] }) => {
     const pathOf = (name) => `/r/orbit-worktrees/ui/${name}`
     const branchOf = (path) => `chore/${path.split("/").pop()}`
     const present = new Set()
-    const scene = scenario({ driver: {}, routes: [["pullRequests(headRefName", (args) => sweepAnswer(args, (branch) => answerOf(branch))]] })
+    const scene = scenario({ driver: {}, pulls: { ui: openPulls, api: [], landing: [] }, routes: [["pullRequests(headRefName", (args) => sweepAnswer(args, (branch) => answerOf(branch))]] })
     const walks = []
     scene.env.worker.worktreeOccupants = () => []
     scene.env.worker.processDirectories = () => []
@@ -6310,6 +6310,17 @@ const sweepCases = async () => {
   signalled.scene.mem.merged.set(9, { at: 0, history: [{ number: 7, headRefName: "chore/chore-a" }] })
   const merged = await signalled.tick()
   same("drive: a newly merged pull request makes the sweep read the worktree again and remove it", [merged.reads, merged.removed], [1, [signalled.pathOf("chore-a")]])
+  // An open pull request ends the cached reason. Its merge leaves the signal as it was before the pull request opened, so only the clear forces a new read.
+  const openPulls = []
+  let mergedAfterOpen = false
+  const reopened = cacheScene({ names: ["chore-a"], openPulls, answerOf: () => (mergedAfterOpen ? [{ number: 40, state: "MERGED", headRefOid: MERGED_HEAD }] : []) })
+  await reopened.tick()
+  openPulls.push(pull(40, { headRef: "chore/chore-a", draft: true }))
+  const whileOpen = await reopened.tick()
+  openPulls.length = 0
+  mergedAfterOpen = true
+  const afterMerge = await reopened.tick()
+  same("drive: a pull request that opens and then merges ends the cached reason, so the next sweep reads the tree again and removes it", [whileOpen.reads, whileOpen.removed, afterMerge.reads, afterMerge.removed], [0, [], 1, [reopened.pathOf("chore-a")]])
   const blocked = cacheScene({ names: ["chore-a"], answerOf: () => [{ number: 7, state: "MERGED", headRefOid: MERGED_HEAD }], nestedOf: (path) => [nestedPath(path)] })
   blocked.present.add(nestedPath(blocked.pathOf("chore-a")))
   await blocked.tick()
