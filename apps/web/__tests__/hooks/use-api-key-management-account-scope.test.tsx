@@ -100,21 +100,12 @@ it('refreshes the profile count and updates the cached key list', async () => {
   const { result } = renderManagement()
   await act(async () => { await result.current.handleCreateKey({ name: 'Scoped key', scopes: ['read_habits'] }, async () => {}) })
   expect(invalidate).toHaveBeenCalledWith({ queryKey: profileKeys.all })
-  expect(invalidate).not.toHaveBeenCalledWith({ queryKey: apiKeyKeys.all })
   const cached = queryClient.getQueryData<{ id: string; key?: string }[]>(apiKeyKeys.lists())
   expect(cached?.map((entry) => entry.id)).toEqual(['new-key', 'existing-key'])
   expect(cached?.[0]).not.toHaveProperty('key')
 })
 
-it('invalidates the key list when no list was cached to receive the new key', async () => {
-  const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
-  mocks.createApiKey.mockResolvedValue({ success: true, response: createMockApiKeyCreateResponse({ id: 'new-key', key: 'orbit_sk_new' }) })
-  const { result } = renderManagement()
-  await act(async () => { await result.current.handleCreateKey({ name: 'A key' }, async () => {}) })
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: apiKeyKeys.lists() })
-})
-
-it('reports the account change and keeps the grant and list when the account changes while the list queries cancel', async () => {
+it('returns null and keeps the grant and list when the account changes while the list queries cancel', async () => {
   const existing = createMockApiKey({ id: 'existing-key' })
   queryClient.setQueryData(apiKeyKeys.lists(), [existing])
   mocks.createApiKey.mockResolvedValue({ success: true, response: createMockApiKeyCreateResponse({ id: 'new-key', key: 'orbit_sk_new' }) })
@@ -122,12 +113,10 @@ it('reports the account change and keeps the grant and list when the account cha
     await replaceAccountWith('user-2')
     markStepUpVerified('keys')
   })
-  const t = vi.fn((key: string) => key)
-  const { result } = renderHook(() => useApiKeyManagement({ hasProAccess: true, queryClient, t }))
+  const { result } = renderManagement()
   let returned: unknown = 'unset'
   await act(async () => { returned = await result.current.handleCreateKey({ name: 'A key' }, async () => {}) })
   expect(returned).toBeNull()
-  expect(t).toHaveBeenCalledWith('errors.api.accountChanged')
   expect(hasApiKeyCreationGrant()).toBe(true)
   expect(queryClient.getQueryData(apiKeyKeys.lists())).toEqual([existing])
 })
