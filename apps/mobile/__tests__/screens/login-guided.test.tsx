@@ -11,7 +11,7 @@ import { motionDurations } from '@orbit/shared/theme'
 import { measureSafeArea, type GeometryHost } from '@/__tests__/support/safe-area-geometry'
 import { testI18n } from '@/__tests__/support/i18n'
 import { LoginContent, type LoginCallback } from '@/components/auth/login-content'
-import { GuidedSignInContext } from '@/components/auth/guided-sign-in'
+import { GuidedSignInContext, GuidedSignInProvider } from '@/components/auth/guided-sign-in'
 import { Input } from '@/components/ui/input'
 import { __setWindowDimensions } from '@/test-mocks/react-native'
 
@@ -352,7 +352,7 @@ describe('guided sign-in field contract on Android and iPhone', () => {
   })
 })
 
-describe('guided sign-in motion, events and flag on Android', () => {
+describe('guided sign-in motion, events and provider on Android', () => {
   it.each([false, true])('shakes a wrong code only with motion on, reduced %s', (reduced) => {
     mocks.reduced = reduced
     const timing = vi.spyOn(Animated, 'timing')
@@ -368,7 +368,7 @@ describe('guided sign-in motion, events and flag on Android', () => {
     expect(JSON.stringify(mocks.captureGuidedFlowEvent.mock.calls)).not.toContain('person@example.com')
   })
 
-  it('reports the run as completed when the account came back, and never on a step or with the flag off', () => {
+  it('reports the run as completed when the account came back, and never on a step or outside the provider', () => {
     mocks.captureGuidedFlowCompleted.mockClear()
     show('email', 'en')
     close()
@@ -383,7 +383,20 @@ describe('guided sign-in motion, events and flag on Android', () => {
     expect(mocks.captureGuidedFlowCompleted).not.toHaveBeenCalled()
   })
 
-  it('renders the current surface with the flag off', () => {
+  it('renders the one-question sign-in inside the provider with no config', () => {
+    mocks.language = 'en'
+    void testI18n.changeLanguage('en')
+    setI18n(testI18n)
+    const fixture = createLoginScreenFixture('email', 'en')
+    mocks.flow = { ...fixture, ...handlers }
+    act(() => {
+      tree = create(<View style={{ width: 360, height: HEIGHT }}><GuidedSignInProvider><LoginContent /></GuidedSignInProvider></View>)
+    })
+    expect(byTestID('question-flow')).toHaveLength(1)
+    expect(heading().map(textOf)).toEqual([fixture.t('auth.email')])
+  })
+
+  it('renders the current surface outside the provider', () => {
     const t = show('email', 'en', { guided: false })
     expect(byTestID('question-flow')).toHaveLength(0)
     expect(heading().map(textOf)).toEqual([t('auth.emailTitle')])

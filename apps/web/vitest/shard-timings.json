@@ -276,7 +276,6 @@
       "__tests__/app/auth-error-orbit.test.tsx": 455,
       "__tests__/app/auth-layout-desktop-completion.test.tsx": 599,
       "__tests__/app/auth-layout-desktop-update.test.tsx": 1161,
-      "__tests__/app/auth-layout-guided-flag.test.tsx": 76,
       "__tests__/app/auth-layout-login-entry.test.tsx": 2429,
       "__tests__/app/auth-layout.test.tsx": 449,
       "__tests__/app/calendar-sync-page.test.tsx": 4434,
