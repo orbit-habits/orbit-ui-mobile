@@ -118,7 +118,7 @@ function slotEvent(node: FeedbackNode, handler: 'onTouchStart' | 'onTouchEnd' | 
 }
 
 function textColor(tree: FeedbackTree, text: string) {
-  const node = tree.root.findAll((candidate) => candidate.type === 'Text' && candidate.props.children === text)[0]!
+  const node = tree.root.findAll((candidate) => candidate.type === 'Text' && candidate.props.children === text && (candidate.props as { importantForAccessibility?: string }).importantForAccessibility !== 'no-hide-descendants')[0]!
   return StyleSheet.flatten(node.props.style).color
 }
 

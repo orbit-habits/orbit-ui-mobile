@@ -203,7 +203,7 @@ export function Sheet({
   const header = renderSheetHeader({ title, titleMode, accessibleTitle, headerAccessory, onClose, onAttemptDismiss,
     styles, titleClamped, titleExpanded, titleFocused, onTitleFocusChange, onClampedChange, t, closeButton, onToggleTitle: toggleTitle,
     onLayout: (event) => setHeaderHeight(event.nativeEvent.layout.height) })
-  const expandedTitle = title && titleExpanded && titleMode === 'typed' ? <PersonalText expanded selectable style={styles.fullTitle}>{title}</PersonalText> : null
+  const expandedTitle = title && titleExpanded && titleMode === 'typed' ? <View style={styles.fullTitle}><PersonalText expanded selectable role="body" size="md">{title}</PersonalText></View> : null
 
   const showSheetError = topOverlayId === sheetId && modalError !== undefined
   const footer = renderSheetFooter(actions, showSheetError, sheetId, styles, setFooterHeight, footerProbe)
@@ -328,9 +328,9 @@ function renderSheetHeader({ title, titleMode, accessibleTitle, headerAccessory,
           onPress={onToggleTitle}
           onFocus={() => onTitleFocusChange(true)} onBlur={() => onTitleFocusChange(false)}
           style={({ pressed }) => [styles.titleButton, pressed || titleFocused ? styles.titlePressed : null]}>
-          <PersonalText onClampedChange={onClampedChange} style={styles.typedTitle}>{title}</PersonalText>
+          <PersonalText onClampedChange={onClampedChange} size="xl" weight={500} tone="fg1">{title}</PersonalText>
         </Pressable> : <View style={styles.titleText}>
-          <PersonalText accessibilityRole="header" onClampedChange={onClampedChange} style={styles.typedTitle}>{title}</PersonalText>
+          <PersonalText accessibilityRole="header" onClampedChange={onClampedChange} size="xl" weight={500} tone="fg1">{title}</PersonalText>
         </View>}</View>
       ) : <Text accessibilityRole="header" accessibilityLabel={accessibleTitle} style={styles.title}>{title}</Text> : (
         <View accessible={Boolean(accessibleTitle)} accessibilityLabel={accessibleTitle} style={styles.titleSpacer} />
@@ -420,16 +420,7 @@ function createStyles(tokens: Tokens, leftInset: number, rightInset: number) {
       borderRadius: 12,
       overflow: 'hidden',
     },
-    typedTitle: {
-      color: tokens.fg1,
-      fontFamily: 'Geist_500Medium',
-      fontSize: 22,
-    },
     fullTitle: {
-      color: tokens.fg1,
-      fontFamily: 'Geist_400Regular',
-      fontSize: 17,
-      lineHeight: 26.35,
       paddingBottom: SPACING.s16,
     },
     titleSpacer: {

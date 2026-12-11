@@ -2,9 +2,9 @@ import { useState, type ComponentProps, type Ref } from 'react'
 import { ScrollView, StyleSheet, Text as NativeText, View, type TextProps, type TextStyle } from 'react-native'
 import { Text, typeStyle } from '@/components/ui/text'
 
-type Typography = Pick<ComponentProps<typeof Text>, 'role' | 'size' | 'weight' | 'tone' | 'leading'>
+export type PersonalTextTypography = Pick<ComponentProps<typeof Text>, 'role' | 'size' | 'weight' | 'tone' | 'leading'>
 
-type PersonalTextProps = Omit<TextProps, 'children' | 'numberOfLines' | 'ellipsizeMode' | 'role'> & Typography & {
+type PersonalTextProps = Omit<TextProps, 'children' | 'numberOfLines' | 'ellipsizeMode' | 'role'> & PersonalTextTypography & {
   children: string
   lines?: 1 | 2
   expanded?: boolean
@@ -31,7 +31,7 @@ function wordLines(text: string, measuredLines: readonly string[]) {
   return sorted.slice(1).map((end, index) => text.slice(sorted[index], end).trim()).filter(Boolean)
 }
 
-function lineShape(drawn: TextStyle, declared: boolean, leading: Typography['leading'], style: TextProps['style'], expanded: boolean, grows: boolean) {
+function lineShape(drawn: TextStyle, declared: boolean, leading: PersonalTextTypography['leading'], style: TextProps['style'], expanded: boolean, grows: boolean) {
   const minimumLineHeight = (drawn.fontSize ?? 14) * 1.4
   const readable = grows ? (drawn.lineHeight ?? 0) < minimumLineHeight : expanded && drawn.lineHeight === undefined
   if (declared) return { leading: readable ? 'readable' as const : leading, style }

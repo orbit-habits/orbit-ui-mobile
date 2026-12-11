@@ -33,7 +33,7 @@ export function CommandRow({ leading, label, value, onSelect, description, acces
     >
       <span data-slot="press-surface" className="flex min-w-0 flex-1 items-center gap-3 transition-[scale] duration-[var(--dur-press)] ease-[var(--ease-out)] motion-safe:group-active/habit-result:scale-[0.96]">
         <span className="grid size-6 shrink-0 place-items-center">{leading}</span>
-        <span className="min-w-0 flex-1">{textMode === 'personal' ? <PersonalText onClampedChange={setClamped} className="leading-[1.4]">{label}</PersonalText> : <span className="block truncate leading-tight">{label}</span>}{description}</span>
+        <span className="min-w-0 flex-1">{textMode === 'personal' ? <PersonalText onClampedChange={setClamped} leading="readable">{label}</PersonalText> : <span className="block truncate leading-tight">{label}</span>}{description}</span>
       </span>
     </CommandItem>{textMode === 'personal' && disclose ? <PersonalTextDetails iconOnly clamped={clamped}>{label}</PersonalTextDetails> : null}</div>
   )

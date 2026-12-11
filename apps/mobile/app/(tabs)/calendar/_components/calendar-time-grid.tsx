@@ -183,7 +183,7 @@ function TimedBlock({
     >
       {({ pressed }) => <>
       <InsetHairlineRingOverlay testID="time-grid-event-ring" color={isFuture ? tokens.hairlineGhost : tokens.hairline} radius={radius.sm} />
-      <PersonalText testID="time-grid-event-name" style={{ fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16.8, color: tokens.fg1 }}>{block.entry.title}</PersonalText>
+      <PersonalText testID="time-grid-event-name" role="body" size="xs" leading="readable">{block.entry.title}</PersonalText>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, width: '100%' }}>
       <View importantForAccessibility="no-hide-descendants">
         <StatusRing status={outcome.status} size={24} label={t(outcome.labelKey)} />

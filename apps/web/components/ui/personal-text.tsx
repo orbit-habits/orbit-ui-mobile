@@ -4,9 +4,9 @@ import { Fragment, useLayoutEffect, useRef, useState, type ComponentProps, type 
 import { typeRoles, type TypeRole } from '@orbit/shared/theme'
 import { Text } from '@/components/ui/text'
 
-type Typography = Pick<ComponentProps<typeof Text>, 'role' | 'size' | 'weight' | 'tone' | 'leading'>
+export type PersonalTextTypography = Pick<ComponentProps<typeof Text>, 'role' | 'size' | 'weight' | 'tone' | 'leading'>
 
-type PersonalTextProps = Omit<ComponentProps<'span'>, 'children' | 'role' | 'color'> & Typography & {
+type PersonalTextProps = Omit<ComponentProps<'span'>, 'children' | 'role' | 'color'> & PersonalTextTypography & {
   children: string
   lines?: 1 | 2
   expanded?: boolean
@@ -80,7 +80,7 @@ function PersonalTokens({ parts, expanded, accessibleName, lineHeight }: Readonl
     : <span key={index} className="inline-block max-w-full align-bottom whitespace-nowrap overflow-hidden text-ellipsis">{part}</span>)
 }
 
-function drawnLeading(typography: Typography, expanded: boolean, long: boolean): Typography['leading'] {
+function drawnLeading(typography: PersonalTextTypography, expanded: boolean, long: boolean): PersonalTextTypography['leading'] {
   if (typography.leading) return typography.leading
   const roleLeading = typography.role ? (typeRoles[typography.role] as TypeRole).lineHeight : undefined
   return (expanded || long) && (roleLeading === undefined || roleLeading < 1.4) ? 'readable' : undefined

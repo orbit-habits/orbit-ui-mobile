@@ -19,10 +19,10 @@ import { RadioGlyph } from '@/components/ui/select-check'
 import { Badge } from '@/components/ui/badge'
 import type { CalendarSyncStyles } from '@/components/calendar-sync/calendar-import-styles'
 
-function importIssueVisuals(hasImportIssue: boolean, highlighted: boolean, tokens: AppTokensV2) {
+function importIssueVisuals(hasImportIssue: boolean, highlighted: boolean) {
   return hasImportIssue
-    ? { titleColor: highlighted ? tokens.fg2 : tokens.fg3, selectorOpacity: 0.5 }
-    : { titleColor: tokens.fg1, selectorOpacity: 1 }
+    ? { titleTone: highlighted ? 'fg2' as const : 'fg3' as const, selectorOpacity: 0.5 }
+    : { titleTone: 'fg1' as const, selectorOpacity: 1 }
 }
 
 function eventRowBackground(
@@ -108,7 +108,7 @@ export function CalendarSyncEventRow({
   const selectedBackground = selected ? tintFromPrimary(tokens, 0.06) : 'transparent'
   const hasImportIssue = importIssue !== null
   const highlighted = surfaceHighlighted(!hasImportIssue && bodyFeedback.highlighted, [dismissFeedback, disclosureFeedback])
-  const issueVisuals = importIssueVisuals(hasImportIssue, highlighted, tokens)
+  const issueVisuals = importIssueVisuals(hasImportIssue, highlighted)
   const focused = bodyFeedback.focused
   const accessibleLabel = eventAccessibleLabel(event, displayDate, timeLabel, recurrenceLabel, importIssueLabel)
 
@@ -133,7 +133,7 @@ export function CalendarSyncEventRow({
       <View {...eventContentProps(expanded)} style={styles.eventRow}>
         <View pointerEvents="box-none" style={styles.eventBody}>
           <PersonalText
-            style={[styles.eventTitle, { color: issueVisuals.titleColor }]}
+            size="md" weight={500} tone={issueVisuals.titleTone}
             expanded={expanded}>{event.title}</PersonalText>
           <View pointerEvents="box-none" style={styles.eventMetaRow}>
             {event.startDate ? (
@@ -161,7 +161,7 @@ export function CalendarSyncEventRow({
             ) : null}
             {event.calendarName ? (
               <PersonalText
-                 expanded={expanded} style={[styles.eventTagText, { color: tokens.fg2 }]}
+                 expanded={expanded} size="xs" tone="fg2"
               >{event.calendarName}</PersonalText>
             ) : null}
           </View>

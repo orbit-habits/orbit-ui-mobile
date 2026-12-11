@@ -87,7 +87,7 @@ export function GoalCard({ goal, index, total, canReorder, isDragging, sweepFrom
       style={isDragging ? styles.goalCardLifted : null}>
       <PressScale pressed={pressed || isDragging} disabled={false} style={goalCardSurfaceStyle(pressed, isDragging, tokens)}>
         <View style={styles.goalCopy}>
-          <PersonalText style={[styles.goalTitle, { color: abandoned ? tokens.fg2 : tokens.fg1 }]}>{goal.title}</PersonalText>
+          <PersonalText size="md" weight={500} leading="readable" tone={abandoned ? 'fg2' : 'fg1'}>{goal.title}</PersonalText>
           <View style={styles.goalMeta}>
             {labelKey ? <Badge variant={abandoned ? 'outline' : 'solid'}>{t(labelKey)}</Badge> : null}
             {!abandoned ? <Text style={[styles.meta, { color: tokens.fg2 }]}>{t('progressScreen.goals.progress', { current: goal.currentValue, target: goal.targetValue, unit: goal.unit })}</Text> : null}
@@ -102,7 +102,6 @@ export function GoalCard({ goal, index, total, canReorder, isDragging, sweepFrom
 const styles = StyleSheet.create({
   goalCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: PADDING.recordInset, borderRadius: 20, overflow: 'hidden', ...insetHairlineRing },
   goalCardLifted: { zIndex: 2 },
-  goalTitle: { fontFamily: 'Geist_500Medium', fontSize: 17, lineHeight: 24 },
   goalMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   goalCopy: { flex: 1, minWidth: 0, gap: 4 },
   meta: { fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 16 },

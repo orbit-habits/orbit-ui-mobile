@@ -1927,7 +1927,7 @@ describe('HabitDetailScreen', () => {
     const title = row.querySelector<HTMLElement>('[data-habit-row-title-block] > :first-child')!
     const label = within(row).getByText(hasSubHabits ? 'habits.schedule.nextDueTomorrow' : 'habits.schedule.dueTomorrow')
     expect({
-      titleColor: title.style.color,
+      titleColor: title.classList.contains('text-[var(--habit-row-meta-color)]') ? 'var(--habit-row-meta-color)' : title.style.color,
       labelVisible: label.closest('.sr-only') === null && label.closest('[data-habit-row-meta]') !== null,
       check: row.querySelector('[data-status="done"]') !== null,
     }).toEqual({ titleColor: hasSubHabits ? 'var(--habit-row-meta-color)' : 'var(--fg-2)', labelVisible: hasSubHabits, check: true })

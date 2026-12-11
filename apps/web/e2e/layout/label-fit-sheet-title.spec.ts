@@ -25,7 +25,7 @@ async function measureTitle(sheet: Locator) {
   await sheet.evaluate(() => document.fonts.ready)
   return sheet.locator('header').evaluate((header) => {
     const heading = header.querySelector<HTMLElement>('.orbit-sheet-title')!
-    const typedTitle = heading.querySelector<HTMLElement>('.orbit-sheet-typed-title')
+    const typedTitle = heading.querySelector<HTMLElement>('[data-personal-text]')
     const text = typedTitle ?? heading
     const close = header.querySelector<HTMLElement>('.orbit-sheet-close')!
     const titleBounds = heading.getBoundingClientRect()
@@ -89,7 +89,7 @@ for (const width of [320, 360, 384, 412, 600]) {
           }
           const trigger = sheet.getByRole('button', { name: longTitle, exact: true })
           await trigger.click()
-          const fullText = sheet.locator('.orbit-sheet-full-title')
+          const fullText = sheet.locator('.orbit-sheet-full-title [data-personal-text]')
           await expect(fullText).toBeVisible()
           await expect(fullText).toHaveText(longTitle)
           expect(await fullText.evaluate((element) => getComputedStyle(element).webkitLineClamp)).toBe('none')
