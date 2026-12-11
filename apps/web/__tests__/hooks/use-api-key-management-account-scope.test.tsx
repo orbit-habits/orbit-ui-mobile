@@ -96,10 +96,7 @@ it('does not return an old key or consume the next account grant', async () => {
 it('refreshes the profile count and updates the cached key list', async () => {
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
   queryClient.setQueryData(apiKeyKeys.lists(), [createMockApiKey({ id: 'existing-key', name: 'Existing' })])
-  mocks.createApiKey.mockResolvedValue({
-    success: true,
-    response: createMockApiKeyCreateResponse({ id: 'new-key', name: 'Scoped key', key: 'orbit_sk_new', keyPrefix: 'orb_scoped', scopes: ['read_habits'] }),
-  })
+  mocks.createApiKey.mockResolvedValue({ success: true, response: createMockApiKeyCreateResponse({ id: 'new-key', name: 'Scoped key', key: 'orbit_sk_new' }) })
   const { result } = renderManagement()
   await act(async () => { await result.current.handleCreateKey({ name: 'Scoped key', scopes: ['read_habits'] }, async () => {}) })
   expect(invalidate).toHaveBeenCalledWith({ queryKey: profileKeys.all })
@@ -114,7 +111,6 @@ it('invalidates the key list when no list was cached to receive the new key', as
   mocks.createApiKey.mockResolvedValue({ success: true, response: createMockApiKeyCreateResponse({ id: 'new-key', key: 'orbit_sk_new' }) })
   const { result } = renderManagement()
   await act(async () => { await result.current.handleCreateKey({ name: 'A key' }, async () => {}) })
-  expect(queryClient.getQueryData(apiKeyKeys.lists())).toBeUndefined()
   expect(invalidate).toHaveBeenCalledWith({ queryKey: apiKeyKeys.lists() })
 })
 

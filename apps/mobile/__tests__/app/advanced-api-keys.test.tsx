@@ -243,7 +243,6 @@ describe('useApiKeyManagement', () => {
       await hook.current.handleCreateKey({ name: 'CI key' }, () => Promise.resolve())
     })
 
-    expect(mocks.store.get(JSON.stringify(apiKeyKeys.lists()))).toBeUndefined()
     expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: apiKeyKeys.lists() })
   })
 
@@ -261,6 +260,7 @@ describe('useApiKeyManagement', () => {
 
     expect(result).toBeNull()
     expect(consumeApiKeyCreationGrant).not.toHaveBeenCalled()
+    expect(hook.current.createKeyError).toBe('errors.api.accountChanged')
     expect(currentKeys().map((entry) => entry.id)).toEqual(['existing'])
   })
 

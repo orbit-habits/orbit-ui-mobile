@@ -24,7 +24,6 @@ let queryClient: QueryClient
 beforeEach(() => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   mockCookieStore.get.mockImplementation((name: string) => (name === 'auth_token' ? { value: makeAccessToken('user-1') } : undefined))
-  vi.stubGlobal('fetch', vi.fn())
   clearStepUpState()
   holdAccount('user-1')
   bindStepUpStateToAccount('user-1')
@@ -49,8 +48,7 @@ it.each([
   const created = createMockApiKeyCreateResponse({ id: 'key-scoped', name: 'Scoped automation', key: 'orb_scoped_secret_once', keyPrefix: 'orb_scoped', scopes: ['read_habits'] })
   let listReads = 0
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === 'string' || input instanceof URL ? String(input) : input.url
-    const path = new URL(url, 'http://localhost').pathname
+    const path = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url, 'http://localhost').pathname
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
     if (path === API.apiKeys.list && method === 'GET') {
       listReads += 1

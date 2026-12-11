@@ -21,9 +21,7 @@ import { useConfig } from '@/hooks/use-config'
 
 async function fetchApiKeys(queryClient: QueryClient): Promise<ApiKey[]> {
   const cached = queryClient.getQueryData<ApiKey[]>(apiKeyKeys.lists())
-  if (cached !== undefined && !hasApiKeyCreationGrant()) {
-    return cached
-  }
+  if (cached !== undefined && !hasApiKeyCreationGrant()) return cached
   const res = await fetchWithThrottle(API.apiKeys.list)
   if (!res.ok) {
     throw new ApiClientError(res.status, 'Failed to load API keys')
@@ -43,22 +41,20 @@ export function useApiKeyManagement({
   queryClient,
   t,
 }: Readonly<UseApiKeyManagementParams>) {
-  const [createKeyError, setCreateKeyError] = useAccountScopedState<string | null>(null)
-  const [createGrantAvailable, setCreateGrantAvailable] = useAccountScopedState(hasApiKeyCreationGrant)
-  const [revokingKeyId, setRevokingKeyId] = useAccountScopedState<string | null>(null)
-  const [revokeKeyError, setRevokeKeyError] = useAccountScopedState<string | null>(null)
-  const hasCachedKeys = queryClient.getQueryData<ApiKey[]>(apiKeyKeys.lists()) !== undefined
-
   const apiKeysQuery = useQuery({
     queryKey: apiKeyKeys.lists(),
     queryFn: () => fetchApiKeys(queryClient),
-    enabled: hasProAccess && (createGrantAvailable || !hasCachedKeys),
+    enabled: hasProAccess && (hasApiKeyCreationGrant() || queryClient.getQueryData(apiKeyKeys.lists()) === undefined),
     staleTime: 5 * 60 * 1000,
   })
 
   const apiKeys = activeApiKeys(apiKeysQuery.data ?? [])
   const { config } = useConfig()
   const canCreateKey = apiKeys.length < config.limits.maxActiveApiKeys
+  const [createKeyError, setCreateKeyError] = useAccountScopedState<string | null>(null)
+  const [createGrantAvailable, setCreateGrantAvailable] = useAccountScopedState(hasApiKeyCreationGrant)
+  const [revokingKeyId, setRevokingKeyId] = useAccountScopedState<string | null>(null)
+  const [revokeKeyError, setRevokeKeyError] = useAccountScopedState<string | null>(null)
 
 
   const revokeKeyMutation = useAccountScopedMutation({
@@ -66,9 +62,7 @@ export function useApiKeyManagement({
     onSuccess: (_data, keyId) => {
       setRevokingKeyId(null)
       setRevokeKeyError(null)
-      queryClient.setQueryData<ApiKey[]>(apiKeyKeys.lists(), (old) =>
-        old ? old.filter((key) => key.id !== keyId) : old,
-      )
+      queryClient.setQueryData<ApiKey[]>(apiKeyKeys.lists(), (old) => old?.filter((key) => key.id !== keyId))
       void queryClient.invalidateQueries({ queryKey: apiKeyKeys.all })
       void queryClient.invalidateQueries({ queryKey: profileKeys.all })
     },
@@ -109,9 +103,7 @@ export function useApiKeyManagement({
       }
       consumeApiKeyCreationGrant()
       setCreateGrantAvailable(false)
-      const listed = queryClient.setQueryData<ApiKey[]>(apiKeyKeys.lists(), (previous) =>
-        prependCreatedApiKey(previous, result.response),
-      )
+      const listed = queryClient.setQueryData<ApiKey[]>(apiKeyKeys.lists(), (previous) => prependCreatedApiKey(previous, result.response))
       if (listed === undefined) void queryClient.invalidateQueries({ queryKey: apiKeyKeys.lists() })
       void queryClient.invalidateQueries({ queryKey: profileKeys.all })
       return result.response
