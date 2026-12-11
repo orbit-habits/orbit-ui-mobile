@@ -7,7 +7,7 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { REPO_ROOT, pullComments, same } from "./_harness.mjs"
+import { REPO_ROOT, pullComments, pullCommentsInSeam, same } from "./_harness.mjs"
 
 const PLACE = "pull-comment-fixtures"
 const throwsWith = (comments) => {
@@ -47,6 +47,16 @@ export const cases = () => {
   same(`${PLACE}: a kind with no marker on a pullfrog comment throws`, throwsWith([{ kind: "request", author: "pullfrog", body: "Reviewing" }])?.includes('gives null'), true)
   same(`${PLACE}: a comment with no body throws`, throwsWith([{ kind: "request", createdAt: "2026-11-27T10:00:00Z" }])?.includes("has no string body"), true)
   same(`${PLACE}: a comment whose body is not a string throws`, throwsWith([{ kind: null, author: "pullfrog", body: 7 }])?.includes("has no string body"), true)
+
+  // Seam: the driver catches every error of a repository read, so a throw alone never fails a scene. The seam records an assertion first.
+  const reported = []
+  const report = (name, ok) => reported.push([name, ok])
+  let seamThrew = null
+  try { pullCommentsInSeam([unmarked], `${PLACE} seam`, report) } catch (error) { seamThrew = error.message }
+  same(`${PLACE}: a dropped comment at a seam records one failed assertion that names the place and the entry, and still throws`, [reported.length, reported[0]?.[1], reported[0]?.[0].startsWith(`${PLACE} seam: pull request comment 0 (`), seamThrew === reported[0]?.[0]], [1, false, true, true])
+  const kept = [{ kind: "request", author: "owner", body: marked("request") }]
+  reported.length = 0
+  same(`${PLACE}: a readable comment at a seam records nothing and returns the list`, [pullCommentsInSeam(kept, PLACE, report) === kept, reported.length], [true, 0])
 
   // Static: no fixture writes a pull request comment list by hand and skips pullComments.
   const directory = join(REPO_ROOT, "tools", "__tests__")
