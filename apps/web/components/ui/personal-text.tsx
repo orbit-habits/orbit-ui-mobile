@@ -62,10 +62,10 @@ function PersonalTokens({ parts, expanded, accessibleName, lineHeight }: Readonl
     : <span key={index} className="inline-block max-w-full align-bottom whitespace-nowrap overflow-hidden text-ellipsis">{part}</span>)
 }
 
-function drawnLeading(typography: PersonalTextTypography, expanded: boolean, long: boolean): PersonalTextTypography['leading'] {
+function drawnLeading(typography: PersonalTextTypography, readable: boolean): PersonalTextTypography['leading'] {
   if (typography.leading) return typography.leading
   const roleLeading = typography.role ? (typeRoles[typography.role] as TypeRole).lineHeight : undefined
-  return (expanded || long) && (roleLeading === undefined || roleLeading < 1.4) ? 'readable' : undefined
+  return readable && (roleLeading === undefined || roleLeading < 1.4) ? 'readable' : undefined
 }
 
 export function PersonalText({ children, lines: lineLimit = 2, expanded = false, unclamped = false, flush = false, fill = false, onClampedChange, role, size, weight, tone, leading, ...props }: Readonly<PersonalTextProps>) {
@@ -76,9 +76,9 @@ export function PersonalText({ children, lines: lineLimit = 2, expanded = false,
   const textRef = useRef<HTMLSpanElement>(null)
   useClampedText(textRef, children, lineLimit, expanded, onClampedChange)
   const readableLineHeight = useReadableLineHeight(textRef, children, undefined, !singleToken)
-  const typography = { role, size, weight, tone, leading: declared ? drawnLeading({ role, leading }, expanded, readableLineHeight !== undefined) : undefined }
+  const typography = { role, size, weight, tone, leading: declared ? drawnLeading({ role, leading }, readableLineHeight !== undefined) : undefined }
   const lineHeight = declared ? undefined : readableLineHeight ?? (expanded ? 1.4 : undefined)
-  const legacyStyle = { whiteSpace: singleLine ? 'nowrap' : 'normal', overflowWrap: 'normal', wordBreak: 'normal', hyphens: 'none', lineHeight } as const
+  const legacyStyle = { whiteSpace: singleLine ? 'nowrap' : 'normal', overflowWrap: 'normal', wordBreak: 'normal', hyphens: 'none', ...(lineHeight === undefined ? {} : { lineHeight }) } as const
   if (expanded && singleToken) return <Text {...typography} fit="prose" inset={!flush} legacyStyle={legacyStyle}>
     <ScrollableToken {...props} data-personal-text="" data-personal-text-expanded="" accessibleName={children} className="block min-w-0 max-w-full">{children}</ScrollableToken>
   </Text>

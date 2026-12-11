@@ -4,16 +4,15 @@ import * as SwitchPrimitive from '@radix-ui/react-switch'
 
 import { PADDING, SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 
-import { useId, useRef, useState, type ComponentProps, type MouseEventHandler, type ReactNode } from 'react'
+import { useId, useState, type MouseEventHandler, type ReactNode } from 'react'
 import Link from 'next/link'
 import { PersonalText } from '@/components/ui/personal-text'
-import { Text, useReadableLineHeight } from '@/components/ui/text'
+import { Text } from '@/components/ui/text'
 import { PersonalTextAction } from '@/components/ui/personal-text-action'
 import type { ListRowProps } from '@orbit/shared/contracts/lists'
 import { ChevronDown, ChevronRight } from '@/components/ui/icons'
 import { SwitchTrack } from '@/components/ui/switch'
 import { Icon } from '@/components/ui/icon'
-import { OrbitNameText } from '@/components/ui/orbit-name-text'
 
 const ROW_TOGGLE_HEIGHT = 28
 const ROW_TEXT_LINE = '1.4875rem'
@@ -48,29 +47,13 @@ function descriptionClass(textMode: WebListRowProps['textMode'], wrapTitle: WebL
   return wrapTitle ? 'break-words' : undefined
 }
 
-function titleLineHeight(textMode: WebListRowProps['textMode'], wrapTitle: WebListRowProps['wrapTitle'], hasDescription: boolean) {
-  if (textMode === 'label') return 1.4
-  if (hasDescription) return 1.25
-  return wrapTitle ? 1.4 : 1.25
-}
-
 function textBlockStyle(textMode: WebListRowProps['textMode'], wrapValue: WebListRowProps['wrapValue'], inlineControl: boolean, switchRow: boolean) {
   return { gap: 4, ...(wrapValue ? { flexBasis: 'auto', flexShrink: 0, maxWidth: '100%' } : textMode === 'label' ? { flexBasis: 'var(--orbit-list-row-text-basis, auto)', flexShrink: inlineControl ? 1 : 'var(--orbit-list-row-text-shrink, 0)', maxWidth: '100%', minHeight: switchRow ? ROW_TOGGLE_HEIGHT : 24, paddingBlockStart: switchRow ? 'max(0px, (var(--orbit-row-toggle-height) - var(--orbit-row-text-line)) / 2)' : undefined, justifyContent: switchRow ? undefined : 'center' } : {}) }
 }
 
-function titleClass(textMode: WebListRowProps['textMode'], wrapTitle: boolean | undefined) {
-  return textMode === 'label' || wrapTitle ? 'break-words' : 'truncate'
-}
-
-function PlainRowText({ children, style, ...props }: Readonly<Omit<ComponentProps<'span'>, 'children'> & { children: string }>) {
-  const textRef = useRef<HTMLSpanElement>(null)
-  const lineHeight = useReadableLineHeight(textRef, children, style)
-  return <span {...props} data-row-multiline={typeof lineHeight === 'string' ? '' : undefined} ref={textRef} style={{ ...style, lineHeight }}>{props.translate === 'no' ? children : <OrbitNameText text={children} />}</span>
-}
-
 function RowTitle({ textMode, title, translate, wrapTitle, hasDescription, hasValue, expanded, flush, danger }: Readonly<{ textMode: WebListRowProps['textMode']; title: string; translate: WebListRowProps['titleTranslate']; wrapTitle: WebListRowProps['wrapTitle']; hasDescription: boolean; hasValue: boolean; expanded: boolean | undefined; flush: boolean; danger: boolean | undefined }>) {
   if (textMode === 'personal') return <PersonalText expanded={expanded} data-slot="list-row-title" translate={translate} flush={flush} role="row" tone={danger ? 'statusBadText' : 'fg1'} leading={!hasDescription && (wrapTitle || hasValue) ? 'readable' : undefined}>{title}</PersonalText>
-  return <PlainRowText data-slot="list-row-title" translate={translate} className={titleClass(textMode, wrapTitle)} style={{ fontFamily: 'var(--font-sans)', fontSize: '1.0625rem', fontWeight: 400, lineHeight: titleLineHeight(textMode, wrapTitle, hasDescription), paddingInlineStart: flush ? SPACING.s0 : undefined }}>{title}</PlainRowText>
+  return <Text data-slot="list-row-title" translate={translate} fit={wrapTitle ? 'prose' : 'label'} role="row" tone={danger ? 'statusBadText' : 'fg1'} leading={textMode === 'label' || (wrapTitle && !hasDescription) ? 'readable' : undefined} legacyClassName={textMode === 'label' || wrapTitle ? 'break-words' : undefined}>{title}</Text>
 }
 
 function RowDescription({ textMode, description, wrapTitle, expanded, flush }: Readonly<{ textMode: WebListRowProps['textMode']; description: string; wrapTitle: WebListRowProps['wrapTitle']; expanded: boolean | undefined; flush: boolean }>) {
