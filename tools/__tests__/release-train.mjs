@@ -670,6 +670,9 @@ const stoppedCases = async () => {
   merged.w.clock.now = stop.endedAt + 10 * MINUTES
   await merged.w.tick()
   same("release-train: a merge that changes a planned commit 10 minutes after the stop starts a train on that tick", [merged.w.state().train.status, merged.w.state().train.steps[0].plannedSha, dispatchesOf(merged.w.events).at(-1)?.includes(sha("e"))], ["running", sha("e"), true])
+  await merged.w.drain()
+  same("release-train: a train that a merge starts at a new commit and that stops with the same error files its own Bug ticket", [merged.w.tickets.bugs.length, merged.w.state().train.bug, merged.w.state().train.stoppedAt], [2, 902, "web-staging"])
+  T("release-train: that train writes no stopped again line", !merged.w.lines.some((line) => line.includes("stopped again")), merged.w.lines.at(-1))
 
   const mergeTimes = webStopWorld()
   await mergeTimes.w.drain()

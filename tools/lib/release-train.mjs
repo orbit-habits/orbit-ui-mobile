@@ -201,8 +201,8 @@ const fileOwed = async (ctx, state) => {
   }
   if (train.status === "stopped" && train.bug === null) {
     const step = train.steps.find((entry) => entry.id === train.stoppedAt)
-    // A retry that stops at the same step with the same error keeps the Bug ticket of the first stop.
-    if (train.retryOf && train.retryOf.stoppedAt === step.id && train.retryOf.error === step.reason) {
+    // A retry at the same planned commit that stops at the same step with the same error keeps the Bug ticket of the first stop. A train at a new commit files its own ticket, because the merge that changed the commit has closed the old one.
+    if (train.retryOf && train.retryOf.stoppedAt === step.id && train.retryOf.plannedSha === step.plannedSha && train.retryOf.error === step.reason) {
       train.bug = train.retryOf.bug
       save(ctx, state)
       return ctx.log(`${iso(ctx.now())} release train ${train.id} stopped again at ${step.id} with the same error: the ticket #${train.bug} stays and the next retry starts at ${iso(train.endedAt + RETRY_MS)}`)
@@ -438,7 +438,7 @@ const startTrain = async (ctx, state, forced) => {
   let retryOf = null
   if (previous?.status === "stopped") {
     const stop = previous.steps.find((step) => step.id === previous.stoppedAt)
-    if (previous.bug != null && stop) retryOf = { bug: previous.bug, stoppedAt: stop.id, error: stop.reason }
+    if (previous.bug != null && stop) retryOf = { bug: previous.bug, stoppedAt: stop.id, plannedSha: stop.plannedSha, error: stop.reason }
     const retryAt = (previous.endedAt ?? state.lastEndedAt ?? 0) + RETRY_MS
     // A merge that changes a planned commit starts a train now. With the same commits, the train starts again once the retry time passes.
     if (!forced && Object.entries(plannedShas(steps)).every(([service, sha]) => previous.planned?.[service] === sha) && ctx.now() < retryAt) {
