@@ -7167,10 +7167,18 @@ const replanCases = async () => {
     oversized.launched[0]?.invocation.model,
     JSON.parse(recordsOn(oversized, "launch")[0] ?? "{}").kind,
     existsSync(replanFile) ? JSON.parse(readFileSync(replanFile, "utf8")).stuck : null,
-    requestsOf(oversized.calls, 30).length,
+    requestsOf(oversized.calls, 30).filter((text) => !text.startsWith(marked("replan", ""))).length,
     only(oversized.calls, "merge").length,
     noNotice(oversized),
   ], [1, OPUS, "replan", { branch, pr: 30, partNumber: null }, 0, 0, [0, 0, 0]])
+  // The owner order of 2026-12-11: the tick closes the pull request, keeps its branch, and orders the split on the same tick.
+  same("drive: a 59,000 line pull request closes on the tick that starts its re-plan run, keeps its branch and orders only the split answer", [
+    only(oversized.calls, "closePull").map((entry) => entry.slice(1)),
+    only(oversized.calls, "deleteBranch").length,
+    commentsOf(oversized.calls, 30).filter((text) => text.startsWith(marked("replan", ""))).length,
+    oversizedOrder.includes("`Plan: split`, never `Plan: fresh`"),
+    commentsOf(oversized.calls, 30).some((text) => text.includes(`Its branch \`${branch}\` is kept`)),
+  ], [[["ui", 30]], 0, 1, true, true])
   T("drive: the over-cap replan order names the cap reason, the branch as the source and the 400-line split rules",
     oversizedOrder.includes("size-over-cap:59000")
     && oversizedOrder.includes(`the branch \`${branch}\` (\`pull/30/head\`) as the source`)
@@ -7185,7 +7193,7 @@ const replanCases = async () => {
   same("drive: a 59,000 line pull request with blocking findings, red checks and conflicts gets one replan run and no fix, ci-fix or merge-forward", [
     hugeRed.launched.length,
     JSON.parse(recordsOn(hugeRed, "launch")[0] ?? "{}").kind,
-    requestsOf(hugeRed.calls, 30).length,
+    requestsOf(hugeRed.calls, 30).filter((text) => !text.startsWith(marked("replan", ""))).length,
   ], [1, "replan", 0])
 
   const overHundred = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { changedFiles: 101 })] } })
@@ -7217,7 +7225,17 @@ const replanCases = async () => {
 
   const spentOverCap = scenario({ tickets: [ticket(7, { comments: [replanLaunch(-90 * MINUTE), replanRecord(1, "chore/ticket-7-old")] })], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
   await spentOverCap.run()
-  same("drive: an over-cap pull request after MAX_REPLANS parks the ticket and closes the pull request", [spentOverCap.launched.length, only(spentOverCap.calls, "closePull").map((entry) => entry.slice(1)), recordsOn(spentOverCap, "parked")[0]?.includes("size-over-cap:500")], [0, [["ui", 30]], true])
+  same("drive: an over-cap pull request after MAX_REPLANS is closed and split again, never parked", [spentOverCap.launched.length, only(spentOverCap.calls, "closePull").map((entry) => entry.slice(1)), recordsOn(spentOverCap, "parked").length, only(spentOverCap.calls, "deleteBranch").length], [1, [["ui", 30]], 0, 0])
+
+  // api#1121 at 2,575 lines closes and splits; a 380-line pull request changes nothing.
+  const api1121 = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [], comments: [], diffFiles: [diffFile("apps/web/a.ts", 2575)] })] } })
+  await api1121.run()
+  const at380 = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 380)], checks: [check("Unit Tests"), check("Checks")] })] } })
+  await at380.run()
+  same("drive: a 2,575-line pull request is closed and gets a split re-plan, and a 380-line pull request is neither closed nor re-planned", [
+    only(api1121.calls, "closePull").length, api1121.launched.map((entry) => entry.order.includes("## This order (replan)") && entry.order.includes("`Plan: split`")),
+    only(at380.calls, "closePull").length, at380.launched.length, recordsOn(at380, "replan").length,
+  ], [1, [true], 0, 0, 0])
 
   const noReplanOrClose = (scene) => [
     scene.launched.length,

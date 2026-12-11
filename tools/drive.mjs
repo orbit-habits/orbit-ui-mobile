@@ -2123,12 +2123,16 @@ const replanRunning = (running, ticketNumber) => running.workers.some(({ record 
 const ladderEnd = (env, { ticket, repoKey, pull = null, part = null, branch, running, launches, pulls, cause = null, overCap = null }) => {
   if (ticket.labels.includes(OWNER) || pull?.labels.includes(OWNER)) return { type: "none", reason: "carries needs:owner" }
   if (replanRunning(running, ticket.number)) return { type: "none", reason: WAITS_FOR_REPLAN }
-  if (replansSincePark(ticket).length >= MAX_REPLANS) {
-    const reason = overCap !== null ? `the pull request on ${branch} is over the size cap (${overCap.join(", ")}) after ${MAX_REPLANS} re-plans` : `the plan on ${branch} used its launches after ${MAX_REPLANS} re-plans`
-    return { type: "park", repoKey, ticket, reason }
+  // The size cap never parks: the owner order of 2026-12-11 is to close the pull request and split its work, so no size refusal waits for a person.
+  if (overCap === null && replansSincePark(ticket).length >= MAX_REPLANS) {
+    return { type: "park", repoKey, ticket, reason: `the plan on ${branch} used its launches after ${MAX_REPLANS} re-plans` }
   }
-  return { type: "order", kind: "replan", repoKey, ticket, pull, part, branch: replanBranch(ticket), stuckBranch: branch, model: workerApi.COORDINATOR_MODEL, openParts: openPartNumbers(ticket, partsOf(ticket), pulls, running.workers, branch), history: failureHistory(env, launches), ...(cause === null ? {} : { cause, extra: cause }), ...(overCap === null ? {} : { overCap }) }
+  const asked = overCap === null ? cause : cause ?? sizeSplitCause(branch, pull, overCap)
+  return { type: "order", kind: "replan", repoKey, ticket, pull, part, branch: replanBranch(ticket), stuckBranch: branch, model: workerApi.COORDINATOR_MODEL, openParts: openPartNumbers(ticket, partsOf(ticket), pulls, running.workers, branch), history: failureHistory(env, launches), ...(asked === null ? {} : { cause: asked, extra: asked }), ...(overCap === null ? {} : { overCap, closeOverCap: pull !== null }) }
 }
+
+/** The cause that a size re-plan order names: the branch is the source and the only answer is the split. */
+const sizeSplitCause = (branch, pull, overCap) => `The pull request${pull ? ` #${pull.number}` : ""} on the branch \`${branch}\`${pull ? ` (\`pull/${pull.number}/head\`)` : ""} is over the size cap (${overCap.join(", ")}).${pull ? " The driver closed it and kept its branch." : ""} The owner ordered that this work comes back as parts under the cap. End your final message with \`Plan: split\`, never \`Plan: fresh\`.`
 
 /**
  * The launch facts of one plan, newest first. A launch writes its facts file when it starts and adds its exit when it ends, so
@@ -3564,6 +3568,8 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
     mem.woken = true
     mem.wake()
   }))
+  // The size re-plan run started, so the over-cap pull request closes on this tick. A failed close leaves it open for the answer of the run to close.
+  if (order.closeOverCap && stuck?.pr != null) await closeOverCap(env, { repoKey, ticketNumber: ticket.number, number: stuck.pr, branch: stuck.branch, overCap: order.overCap }).catch((error) => log(env, `${repoKey}#${stuck.pr}`, "close-over-cap-failed", error.message))
   return null
 }
 
@@ -3949,6 +3955,12 @@ const closeStuck = async (env, { repoKey, ticketNumber, number, branch, plan, co
   await env.github.closePull(repoKey, number)
   try { await env.github.deleteBranch(repoKey, branch) } catch (error) { log(env, `${repoKey}#${number}`, "branch-delete-failed", error.message) }
   await removeWorktrees(env, repoKey, [branch]).catch((error) => log(env, repoKey, "worktree-kept", error.message))
+}
+
+/** Closes an open pull request over the size cap, with a marked `replan` comment. Its branch stays: the re-plan run reads it as the source of the split. */
+const closeOverCap = async (env, { repoKey, ticketNumber, number, branch, overCap }) => {
+  await env.github.comment(repoKey, number, marked("replan", `Closed by the driver: the pull request is over the size cap (${overCap.join(", ")}). Its branch \`${branch}\` is kept. A re-plan run splits the work into parts under the cap. The answer of the run is on ${issueLink(env, ticketNumber)}.`))
+  await env.github.closePull(repoKey, number)
 }
 
 /**
