@@ -7511,6 +7511,8 @@ const measuredCases = async () => {
   same("drive: measured: a second tick posts no second comment and still does not merge", [notes(again).length, only(again.calls, "merge").length], [0, 0])
   const given = await settled({ pullBody: `Tracks thomasluizon/orbit-tickets#7\n\n${LINE}\n\nRemaining: none` })
   same("drive: measured: a Measured line merges with no comment", [only(given.calls, "merge").length, notes(given).length], [1, 0])
+  const kept = await settled({ pullBody: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: owner-work: count the open pull requests of the list after the first ticks, target 0, and record Measured: <n> on orbit-api" })
+  same("drive: measured: an owner-work Remaining item that keeps the measure open merges with no Measured request", [only(kept.calls, "merge").length, notes(kept).length, kept.launched.length], [1, 0, 0])
   const bare = await settled({ pullBody: "Tracks thomasluizon/orbit-tickets#7\n\nMeasured: 6.1 ms\n\nRemaining: none" })
   same("drive: measured: a Measured line with no where does not merge", [only(bare.calls, "merge").length, notes(bare).length], [0, 1])
   const none = await settled({ body: best("none: no cost to measure") })
