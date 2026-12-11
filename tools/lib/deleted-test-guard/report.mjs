@@ -1,6 +1,5 @@
 /** The text output of the guard: the summary for the job page and the comment that asks the AI review. */
 
-const MAX_DETAILS = 3
 const place = ({ file, start, end }) => (start === end ? `${file}:${start}` : `${file}:${start}-${end}`)
 const clip = (text, size) => String(text).replace(/\s+/g, " ").trim().slice(0, size)
 const tests = (list) => list.map((test) => `\`${test}\``).join(", ")
@@ -12,7 +11,7 @@ export const groupReview = (review) => {
     const key = `${item.test}\n${item.reason}`
     const group = groups.get(key) ?? { test: item.test, reason: item.reason, count: 0, places: [] }
     group.count++
-    if (item.file !== undefined && group.places.length < MAX_DETAILS) group.places.push(place(item))
+    if (item.file !== undefined) group.places.push(place(item))
     groups.set(key, group)
   }
   return [...groups.values()]
