@@ -5572,8 +5572,9 @@ const twoAccountCases = async () => {
   same("drive: a Pullfrog usage limit on the holder row blocks no questions run of the main account and names the stopped account", [questionRuns(holderPullfrog).length, holderPullfrog.env.lines.filter((line) => line.startsWith(`ticket ${REPOSITORY}#`) && line.includes("Pullfrog limit"))], [1, [12, 13].map((number) => `ticket ${REPOSITORY}#${number}: wait: a Pullfrog limit stops the worker account`)])
   // The stop issue says what waits: with the holder on another row, Pullfrog keeps posting requests.
   const issueOf = mainWeekly.calls.filter((entry) => entry[0] === "createTicket").map((entry) => entry[1].body)
-  same("drive: the weekly stop issue of the main account does not say that Pullfrog posts no request when another row holds the secret", [issueOf.length, issueOf[0]?.includes("Pullfrog posts no request"), issueOf[0]?.includes("questions, review and finding runs wait")], [1, false, true])
-  same("drive: the weekly stop notice of the main account names the runs that wait when another row holds the secret", only(mainWeekly.calls, "notify").some((entry) => entry[1].includes("As perguntas, a revisão e a busca de problemas esperam até")), true)
+  same("drive: the weekly stop issue of the main account does not say that Pullfrog posts no request when another row holds the secret", [issueOf.length, issueOf[0]?.includes("Pullfrog posts no request"), issueOf[0]?.includes("runs wait"), issueOf[0]?.includes("questions, review and finding runs start on another claude row with room")], [1, false, false, true])
+  const weeklyNotices = only(mainWeekly.calls, "notify").map((entry) => entry[1])
+  same("drive: the weekly stop notice of the main account says that the runs go on another row, and not that they wait, when another row holds the secret", [weeklyNotices.some((text) => text.includes("As perguntas, a revisão e a busca de problemas seguem em outra conta com vaga")), weeklyNotices.some((text) => text.includes("esperam até"))], [true, false])
 
   // The hold of Pullfrog requests reads the pace of the holder row.
   const askedPull = () => pull(30, { reviews: [], comments: [comment("ticket", "T")], tracks: 8, headRef: "chore/ticket-8-30" })
