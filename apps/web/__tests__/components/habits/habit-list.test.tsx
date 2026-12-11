@@ -8,6 +8,7 @@ import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { personalText } from '@/__tests__/support/personal-text'
 import { makeMonthlyChildDaySchedule } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { render, screen, fireEvent, act, within, waitFor } from '@testing-library/react'
 import React from 'react'
 import { createTranslator } from 'next-intl'
@@ -567,6 +568,7 @@ function getSortableDescriptions(container: HTMLElement): string[] {
 }
 
 async function confirmVisibleSheet(title: string, confirmLabel: string) {
+  await waitForLazyContent()
   const confirmation = await screen.findByRole('dialog', { name: title })
   await act(async () => {
     fireEvent.click(within(confirmation).getByRole('button', { name: confirmLabel }))
@@ -1508,6 +1510,7 @@ describe('HabitList', () => {
     expect(logHabitMutateAsync).toHaveBeenCalledWith(expect.objectContaining({ habitId: 'first' }))
     within(rows[1]!).getByRole('button', { name: ptBR.habits.actions.more }).focus()
     await user.keyboard(key)
+    await waitForLazyContent()
     expect(await screen.findByRole('menuitem', { name: ptBR.common.edit })).toBeVisible()
     await user.keyboard('{Escape}')
     rows[1]!.querySelector<HTMLButtonElement>('[data-habit-row-body]')!.focus()
