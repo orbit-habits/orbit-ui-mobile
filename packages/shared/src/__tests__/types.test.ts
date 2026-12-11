@@ -1620,7 +1620,7 @@ describe('sync schemas', () => {
                 { text: 'Stretch', isChecked: false },
                 { text: 'Fill water bottle', isChecked: true },
               ],
-              scheduledReminders: [{ when: 'same_day', time: '06:30:00' }],
+              scheduledReminders: [{ when: 'same_day', time: '06:30' }],
             },
           ],
           deleted: [{ id: '1d1d1d1d-1d1d-4d1d-8d1d-1d1d1d1d1d1d', deletedAtUtc: '2026-01-13T10:00:00Z' }],

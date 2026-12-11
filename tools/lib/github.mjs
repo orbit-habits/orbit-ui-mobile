@@ -1414,6 +1414,12 @@ export const closePull = async (repositoryKey, number, seams = {}) => {
   await api.run(["api", `repos/${api.slugOf(repositoryKey)}/pulls/${number}`, "--method", "PATCH", "--input", "-"], { input: JSON.stringify({ state: "closed" }) })
 }
 
+/** Opens a closed pull request again (REST "Update a pull request", `state: open`: https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request). */
+export const reopenPull = async (repositoryKey, number, seams = {}) => {
+  const api = bind(seams)
+  await api.run(["api", `repos/${api.slugOf(repositoryKey)}/pulls/${number}`, "--method", "PATCH", "--input", "-"], { input: JSON.stringify({ state: "open" }) })
+}
+
 /** Deletes a remote branch by its name. */
 export const deleteBranch = async (repositoryKey, branch, seams = {}) => {
   const api = bind(seams)
