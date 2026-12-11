@@ -3555,7 +3555,7 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const startedAt = env.now()
   // What a reap needs lives on disk beside the pid file, so a worker that outlives a restart of the driver is still reaped.
   writeFileSync(factsFileOf(logFile), `${JSON.stringify({ kind, model: ranModel, at: startedIso, headBefore, blocking: order.review?.blocking ?? [], checks: order.failure?.checks ?? [], ...runnerMark, ...rowMark })}\n`)
-  writeFileSync(launchRecordPath(env, stem), `${JSON.stringify({ kind, repoKey, ticketNumber: ticket.number, partNumber: part?.number ?? null, branch, prNumber: pull?.number ?? null, ...(stuck === null ? {} : { stuck }), ...(order.wait ? { wait: order.wait } : {}), ...(order.change ? { applies: order.change.through } : {}), worktree, headBefore, logFile, account, startedAt, ...runnerMark, ...rowMark })}\n`)
+  writeFileSync(launchRecordPath(env, stem), `${JSON.stringify({ kind, repoKey, ticketNumber: ticket.number, partNumber: part?.number ?? null, branch, prNumber: pull?.number ?? null, ...(stuck === null ? {} : { stuck }), ...(order.wait ? { wait: order.wait } : {}), ...(order.change ? { applies: order.change.through } : {}), ...(classStep ? { ticketBody: ticket.body.trim() } : {}), worktree, headBefore, logFile, account, startedAt, ...runnerMark, ...rowMark })}\n`)
   const running = env.worker.launch({ invocation, worktree, order: text, logFile, pidFile: join(env.stateDir, `${stem}.pid`) })
   log(env, `ticket#${ticket.number}`, `launch ${kind} model ${ranModel}`, `row ${rowName}, branch ${branch}, worktree ${worktree}`)
   mem.running.set(stem, running.then((result) => {
@@ -4168,9 +4168,9 @@ const settleSizeCapQuestion = async (env, { ticket, branch, question }) => {
 /**
  * Writes the ticket body that a class step left in `TICKET_FILE` of its git directory, with the owner's gh login of the driver.
  * The write passes the checks of `update-ticket.mjs body`: it adds no ticket check problem and no owner step outside the list.
- * A run that did not end clean, an unchanged file and a body that changed after the launch write nothing. The file goes in each case.
+ * A run that did not end clean, an unchanged file and a body that is no longer the one that filled the file write nothing. The file goes in each case.
  */
-const applyTicketFile = async (env, ticket, { worktree, startedAt }, result) => {
+const applyTicketFile = async (env, ticket, { worktree, ticketBody }, result) => {
   const dir = await env.git(worktree, ["rev-parse", "--absolute-git-dir"])
   const file = dir.status === 0 ? join(dir.stdout.trim(), TICKET_FILE) : null
   if (file === null || !existsSync(file)) return
@@ -4178,13 +4178,15 @@ const applyTicketFile = async (env, ticket, { worktree, startedAt }, result) => 
   rmSync(file, { force: true })
   const item = `ticket#${ticket.number}`
   const clean = (result.exitCode ?? 0) === 0 && ![result.killReason, result.result.error].some(Boolean)
-  if (!clean || text === "" || text === ticket.body.trim() || env.dryRun) return
-  if ((Date.parse(ticket.bodyEditedAt) || 0) > startedAt) return log(env, item, "ticket-body-refused", "the body changed after the launch")
+  if (!clean || text === "" || text === ticketBody || env.dryRun) return
   const after = { ...ticket, body: text }
   const known = new Set(githubApi.checkTicket(ticket, await env.github.readBoardFor(ticket)))
   const added = githubApi.checkTicket(after, await env.github.readBoardFor(after)).filter((problem) => !known.has(problem))
   const outside = typeof env.ownerStepProblems === "function" ? await env.ownerStepProblems(addedLines(ticket.body, text)) : []
   if (added.length + outside.length > 0) return log(env, item, "ticket-body-refused", oneLine([...added, ...outside].join(" ")))
+  // A conditional write, as HTTP If-Match (RFC 9110, 13.1.1). The read is the last step, because the owner step judge above takes time.
+  const live = await env.github.readTicket(ticket.number)
+  if (live.body.trim() !== ticketBody) return log(env, item, "ticket-body-refused", "the body changed after the driver filled the file")
   await env.github.updateBody(ticket.number, text)
   ticket.body = text
   log(env, item, "ticket-body", "the driver wrote the body of the class step")

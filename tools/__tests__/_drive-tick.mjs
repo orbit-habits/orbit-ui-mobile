@@ -436,8 +436,9 @@ const ticketCheckCases = async () => {
   const noMeasure = await checked({ tickets: [ticket(7, { body: "Do the work.\n\n## Best approach\n\nPrecedent: a https://example.test/a\n\n## Every place\n\nSearch: x\n" })] })
   same("drive: ticket check: a ticket with no Measure line gets the first step that names the line", [outcome(noMeasure), noMeasure.order.includes("needs a `Measure:` line")], [[1, [], true], true])
   // The worker token cannot read the ticket repository, so the class step edits the body in its git directory and the driver writes it.
-  const handOff = async (options, edit) => {
+  const handOff = async (options, edit, arm = () => {}) => {
     const scene = scenario(options)
+    arm(scene.env)
     await scene.run()
     const file = join(gitDirOf(scene.env.stateDir), "orbit-ticket.md")
     const launched = readFileSync(file, "utf8")
@@ -451,8 +452,29 @@ const ticketCheckCases = async () => {
   same("drive: ticket check: an unchanged ticket file writes no body", (await handOff({ tickets: [bug()] }, () => {})).bodies, [])
   const refused = await handOff({ tickets: [bug()] }, (file) => writeFileSync(file, fixed("a-class", "tools/drive.mjs")))
   same("drive: ticket check: a ticket file that adds a check problem writes no body and logs the problem", [refused.bodies, refused.messages.some((line) => line.includes("ticket-body-refused (The `## Permanent fix` section names no path"))], [[], true])
-  const raced = await handOff({ tickets: [bug({ bodyEditedAt: iso(MINUTE) })] }, (file) => writeFileSync(file, SOUND))
-  same("drive: ticket check: a body that changed after the launch is never overwritten", [raced.bodies, raced.messages.some((line) => line.includes("ticket-body-refused") && line.includes("the body changed after the launch"))], [[], true])
+  const logged = (run, text) => run.messages.some((line) => line.includes("ticket-body-refused") && line.includes(text))
+  // An edit of the body at each moment that comes after the read that filled the file.
+  for (const [moment, arm] of [
+    ["between the tick read and the launch", (edit, env) => {
+      let now = NOW
+      env.now = () => now
+      const comment = env.github.comment
+      env.github.comment = async (...args) => { if (String(args[2]).includes("orbit-drive:launch ")) { edit(now + MINUTE); now += 2 * MINUTE } return comment(...args) }
+    }],
+    ["while the worker runs", null],
+    ["after the read of the reap", (edit, env) => {
+      const readBoardFor = env.github.readBoardFor
+      env.github.readBoardFor = async (input) => { if (input.body === SOUND.trim()) edit(NOW); return readBoardFor(input) }
+    }],
+  ]) {
+    const tickets = [bug()]
+    const edit = (at) => Object.assign(tickets[0], { body: "Do the work.\n\nFinding: a new line", bodyEditedAt: new Date(at).toISOString() })
+    const raced = await handOff({ tickets }, (file) => { if (arm === null) edit(NOW + MINUTE); writeFileSync(file, SOUND) }, (env) => arm?.(edit, env))
+    same(`drive: ticket check: a body edited ${moment} is never overwritten`, [raced.bodies, logged(raced, "the body changed after the driver filled the file")], [[], true])
+  }
+  const QUOTE = "The owner rejects the build in the store console."
+  const stepped = await handOff({ tickets: [bug()], ownerStepProblems: (added) => (added.includes("Class: a-class") ? [QUOTE] : []) }, (file) => writeFileSync(file, SOUND))
+  same("drive: ticket check: a ticket file that adds an owner step outside the list writes no body and logs the quote", [stepped.bodies, logged(stepped, QUOTE)], [[], true])
   const plain = scenario({ tickets: [ticket(7, { body: `Do the work.${PROVEN}` })] })
   writeFileSync(join(gitDirOf(plain.env.stateDir), "orbit-ticket.md"), "Stale body")
   await plain.run()
@@ -4391,7 +4413,7 @@ const restartCases = async () => {
   const started = scenario({ tickets: [ticket(7)] })
   await started.run()
   const records = readdirSync(started.env.stateDir).filter((name) => name.endsWith(".launch.json"))
-  same("drive: a launch writes its record beside the pid file, with what a reap needs", records.length === 1 ? Object.keys(JSON.parse(readFileSync(join(started.env.stateDir, records[0]), "utf8"))).sort() : records, ["account", "branch", "headBefore", "kind", "logFile", "partNumber", "prNumber", "repoKey", "row", "startedAt", "ticketNumber", "worktree"])
+  same("drive: a launch writes its record beside the pid file, with what a reap needs", records.length === 1 ? Object.keys(JSON.parse(readFileSync(join(started.env.stateDir, records[0]), "utf8"))).sort() : records, ["account", "branch", "headBefore", "kind", "logFile", "partNumber", "prNumber", "repoKey", "row", "startedAt", "ticketBody", "ticketNumber", "worktree"])
 
   const failedRun = (offset) => ({ databaseId: 81, displayTitle: "Respond to mention on #7 [abc]", status: "completed", conclusion: "failure", createdAt: iso(offset), updatedAt: iso(offset + 3 * MINUTE) })
   const oldRun = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [], comments: [comment("ticket", "T"), comment("request", PLAIN, -20 * MINUTE)] })] }, runs: [failedRun(-40 * MINUTE)], routes: [["--log-failed", "You've hit your limit. Resets 4am (America/Sao_Paulo)"]] })
