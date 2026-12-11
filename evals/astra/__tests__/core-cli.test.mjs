@@ -24,7 +24,7 @@ function spawnGate(capture, caseId, environment) {
   const run = spawnSync(process.execPath, ['--import', resolve(root, '__tests__/fixtures/core-preload.mjs'), cli, 'eval',
     '--config', resolve(root, 'core/must-pass.promptfooconfig.yaml'), '--no-write', '--no-share', '--no-cache', '--no-table',
     '--filter-metadata', `id=${caseId}`], { cwd: directory, encoding: 'utf8', timeout: 180000,
-    env: { ...process.env, ...environment, CORE_TEST_CAPTURE: capture, ORBIT_EVAL_GRADER: `file://${root}/__tests__/fixtures/grader.mjs`,
+    env: { ...process.env, ...environment, TSX_TSCONFIG_PATH: resolve(root, 'tsconfig.json'), CORE_TEST_CAPTURE: capture, ORBIT_EVAL_GRADER: `file://${root}/__tests__/fixtures/grader.mjs`,
       PROMPTFOO_CONFIG_DIR: resolve(directory, '.promptfoo'), PROMPTFOO_DISABLE_TELEMETRY: '1', PROMPTFOO_DISABLE_SHARING: '1' } })
   expect(run.error, run.stdout + run.stderr).toBeUndefined()
   return { run, directory, summaryPath: resolve(directory, 'reports/core-must-pass/summary.json') }

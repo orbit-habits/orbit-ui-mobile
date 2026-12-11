@@ -10,9 +10,9 @@ const configuration = parse(readFileSync(new URL('../promptfooconfig.yaml', impo
 const scenarios = parse(readFileSync(new URL('../scenarios.yaml', import.meta.url), 'utf8'))
 const textOccurrenceCount = /\b(?:appear(?:s)?|occur(?:s)?|mention(?:ed)?|repeat(?:ed)?)\b[^.;]*\b(?:(?:exactly|only) once|once|one (?:time|occurrence)|twice)\b/i
 it('includes every scenario identity in the launch corpus', () => {
-  expect(corpus).toHaveLength(184)
-  expect(scenarios).toHaveLength(51)
-  expect(new Set([...corpus, ...scenarios].map((entry) => entry.metadata.id)).size).toBe(235)
+  expect(corpus).toHaveLength(194)
+  expect(scenarios).toHaveLength(52)
+  expect(new Set([...corpus, ...scenarios].map((entry) => entry.metadata.id)).size).toBe(246)
 })
 // The merge (merge-reports.mjs) and the reset (fixtures/reset.mjs) take the corpus from readCorpus, so a module that names a
 // corpus file by itself, in any quote and in any folder of the eval or of tools, is a second reader that can drift.
@@ -107,7 +107,7 @@ it.each(firstGroupIds)('grades %s by its outcome and by no tool name', (id) => {
 })
 it('counts the cases of each outcome form', () => {
   const forms = Object.groupBy(everyCase.filter((entry) => gradedByOutcome(entry.vars)), (entry) => outcomeForm(entry.vars)[0])
-  expect(Object.fromEntries(Object.entries(forms).map(([form, entries]) => [form, entries.length]))).toEqual({ read: 126, changes: 97, question: 6, refusal: 4 })
+  expect(Object.fromEntries(Object.entries(forms).map(([form, entries]) => [form, entries.length]))).toEqual({ read: 131, changes: 103, question: 6, refusal: 4 })
 })
 it('gives each case one grade method', () => {
   for (const { metadata, vars } of everyCase) {
