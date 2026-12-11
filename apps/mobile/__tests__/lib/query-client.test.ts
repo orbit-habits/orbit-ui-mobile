@@ -205,12 +205,12 @@ describe('mobile query client', () => {
     expect(removeItemMock).toHaveBeenCalledWith('@orbit/query-cache:user-1')
   })
 
-  it('discards a version 3 snapshot whose habit detail holds a reminder time with seconds', async () => {
+  it.each([3, 4])('discards a version %i snapshot whose habit detail holds a reminder time with seconds', async (version) => {
     await setQueryCacheScope('user-1')
     const detailKey = habitKeys.detail('habit-1')
     getItemMock.mockResolvedValue(
       JSON.stringify({
-        version: 3,
+        version,
         entries: [
           {
             queryKey: detailKey,
