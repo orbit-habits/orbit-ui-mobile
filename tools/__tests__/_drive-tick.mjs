@@ -4887,6 +4887,15 @@ const finderCases = async () => {
   same("drive: finder: GUARD an empty queue with budget left and a red main, behind 30 newer runs of another workflow, starts one /ticket --auto run for it", [red.launched.filter((entry) => entry.order.startsWith("/ticket --auto\n")).length, queued(red).map((entry) => entry.key), red.launched.find((entry) => entry.order.startsWith("/ticket --auto\n"))?.order.includes("Finding: ci ui Unit Tests 9100")], [1, ["ci ui Unit Tests 9100"], true])
   same("drive: finder: the hit is logged with its rung", lines(red), ["finder found (failing-ci: 1 finding(s) queued)"])
   same("drive: finder: the finding is a Bug ticket of the repository with the failing run", queued(red).map((entry) => [entry.labels, entry.title, entry.body.includes("actions/runs/9100")]), [[["repo:ui", "Bug"], "Main is red: Unit Tests in thomasluizon/ui", true]])
+  // A manual dispatch run is no main CI: the reviewer bot and the release train dispatch on main, and the train tickets its own failures.
+  const dispatched = finder({ routes: actionsOf([{ ...mainRun("Pullfrog", "failure", 9300, 1), event: "workflow_dispatch" }, { ...mainRun("Release web", "failure", 9301, 2), event: "workflow_dispatch" }, { ...mainRun("Desktop Build", "failure", 9302, 3), event: "push" }]) })
+  await dispatched.run()
+  await dispatched.mem.finding
+  same("drive: finder: a failed Pullfrog or release dispatch run on main queues no finding, and a failed push run still queues one", queued(dispatched).map((entry) => entry.key), ["ci ui Desktop Build 9302"])
+  const hidden = finder({ routes: actionsOf([{ ...mainRun("Unit Tests", "success", 9400, 1), event: "workflow_dispatch" }, { ...mainRun("Unit Tests", "failure", 9401, 5), event: "push" }]) })
+  await hidden.run()
+  await hidden.mem.finding
+  same("drive: finder: a newer dispatch run of a workflow does not hide its failed push run", queued(hidden).map((entry) => entry.key), ["ci ui Unit Tests 9401"])
   const busy = finder({ tickets: [ticket(7)] })
   await busy.run()
   same("drive: finder: a tick that starts an admissible ticket does not look for work", [busy.launched.filter((entry) => entry.worktree.endsWith("chore-ticket-7")).length, ghCalls(busy, "workflow list")], [1, 0])
