@@ -54,7 +54,7 @@ function RowTitle({ textMode, title, translate, wrapTitle, hasDescription, hasVa
 
 function RowDescription({ textMode, description, expanded, flush }: Readonly<{ textMode: WebListRowProps['textMode']; description: string; expanded: boolean | undefined; flush: boolean }>) {
   if (textMode === 'personal') return <span className="block min-w-0 text-[var(--orbit-list-row-secondary,var(--fg-3))]" style={{ lineHeight: 1.25 }}><PersonalText expanded={expanded} data-slot="list-row-description" flush={flush} size="sm" weight={400}>{description}</PersonalText></span>
-  return <span data-slot="list-row-description" className="block min-w-0 text-[var(--orbit-list-row-secondary,var(--fg-3))]"><Text fit="prose" role="row" size="sm" tone="inherit" leading={textMode === 'label' ? 'readable' : undefined}>{description}</Text></span>
+  return <span data-slot="list-row-description" className="flex min-w-0 flex-col text-[var(--orbit-list-row-secondary,var(--fg-3))]" style={{ lineHeight: 1.25 }}><Text fit="prose" size="sm" weight={400} tone="inherit" leading={textMode === 'label' ? 'readable' : undefined}>{description}</Text></span>
 }
 
 function RowText({ title, textMode, titleTranslate, wrapTitle, description, wrapValue, danger, trailing, value, readOnly, toggle, personalExpanded, personalTextInsetStart }: Readonly<Pick<WebListRowProps, 'title' | 'textMode' | 'titleTranslate' | 'wrapTitle' | 'description' | 'wrapValue' | 'danger' | 'trailing' | 'compact' | 'value' | 'readOnly' | 'toggle' | 'personalExpanded' | 'personalTextInsetStart'>>) {
