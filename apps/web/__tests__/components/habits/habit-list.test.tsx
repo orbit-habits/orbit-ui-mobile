@@ -679,7 +679,7 @@ describe('HabitList', () => {
     expect(moveControllerOwner.loaded).not.toHaveBeenCalled()
     expect(moveModuleLoad.requested).not.toHaveBeenCalled()
     fireEvent.click(screen.getByTestId('move-source'))
-    await act(async () => { await vi.dynamicImportSettled() })
+    await waitForLazyContent(moveModuleLoad.pending ?? undefined)
     expect(await screen.findByRole('radio', { name: /^target/ })).toBeInTheDocument()
     expect(moveControllerOwner.initialize).toHaveBeenCalled()
     expect(moveControllerOwner.loaded).toHaveBeenCalledOnce()
@@ -985,7 +985,8 @@ describe('HabitList', () => {
     rendered.rerenderWithProviders(<HabitList ref={ref} view="all" selectedDate={new Date(TOMORROW)}
       filters={{ search: 'replacement', tagIds: ['other'], page: 4 }} isSelectMode
       selectedHabitIds={new Set(['replacement'])} onBulkMove={onBulkMove} />)
-    await act(async () => { release(); await vi.dynamicImportSettled() })
+    release()
+    await waitForLazyContent(moveModuleLoad.pending ?? undefined)
     fireEvent.click(await screen.findByRole('radio', { name: /^target/ }))
     fireEvent.click(screen.getByRole('button', { name: 'habits.moveParent.confirm' }))
     if (entry === 'bulk') expect(onBulkMove).toHaveBeenCalledExactlyOnceWith(['source'], 'target')
@@ -1005,7 +1006,8 @@ describe('HabitList', () => {
     else if (boundary === 'account') act(() => { advanceAccountGeneration() })
     else rendered.unmount()
     if (boundary !== 'unmount') expect(onSurfaceOpenChange).toHaveBeenLastCalledWith(false)
-    await act(async () => { release(); await vi.dynamicImportSettled() })
+    release()
+    await waitForLazyContent(moveModuleLoad.pending ?? undefined)
     await waitFor(() => expect(moveModuleLoad.ready).toHaveBeenCalledOnce())
     expect(moveControllerOwner.initialize).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
