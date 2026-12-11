@@ -4265,21 +4265,33 @@ const removeWorktrees = async (env, repoKey, branches) => {
  * change (an untracked file counts), no commit is unpushed, no process holds it (by its command line, a pid file or its cwd), and it holds no other repository or worktree. The cheap local reads come before the one GitHub read. The walk of the tree comes last.
  * `openHeads` holds the head branches of the pull requests that the state read of this tick found open and the tick did not merge, or null
  * when the tick could not read the repository. A branch in it has its answer with no GitHub read.
+ * `pullsOf` answers the pull requests of the branch from the one read of the repository that the sweep shares.
  */
-const worktreeStayReason = async (env, repoKey, entry, directories, registered, openHeads = null) => {
+const worktreeStayReason = async (env, repoKey, entry, directories, registered, openHeads, pullsOf) => {
   const occupants = [...new Set([...env.worker.worktreeOccupants(entry.path, { stateDirectory: env.stateDir }), ...env.worker.directoryHolders(directories(), entry.path)])].sort((left, right) => left - right)
   if (occupants.length > 0) return `a process holds it: pid ${occupants.join(", ")}`
   if ((await gitText(env, entry.path, CLEAN_STATUS_ARGUMENTS)) !== "") return "the tree has a change"
   if (hiddenChangesOf(await gitText(env, entry.path, HIDDEN_CHANGE_ARGUMENTS)).length > 0) return "the tree has a change that git status hides"
   if (openHeads?.has(entry.branch)) return "a pull request is open on the branch"
   const head = await gitText(env, entry.path, ["rev-parse", "HEAD"])
-  const pulls = JSON.parse(await env.gh(["pr", "list", "--repo", env.slugOf(repoKey), "--head", entry.branch, "--state", "all", "--json", "number,state,headRefOid", "--limit", "20"]))
+  const pulls = await pullsOf(entry.branch)
   if (pulls.some((candidate) => candidate.state === "OPEN")) return "a pull request is open on the branch"
   const merged = pulls.filter((candidate) => candidate.state === "MERGED")
   if (merged.length === 0) return "no pull request of the branch is merged"
   // The merged head is on GitHub. Any other head needs a remote branch that holds it.
   if (!merged.some((candidate) => candidate.headRefOid === head) && (await gitText(env, entry.path, ["branch", "--remotes", "--contains", head])) === "") return "a commit is unpushed"
   return nestedRepositoryReason(env, entry.path, registered)
+}
+
+/**
+ * The pull requests of each branch in `branches` of `repoKey`, newest first, from one GraphQL call. The call holds one aliased
+ * `pullRequests(headRefName:)` field for each branch, so the cost does not grow with the worktrees. Returns a Map of branch to nodes.
+ */
+const sweepPullsOf = async (env, repoKey, branches) => {
+  const [owner, name] = env.slugOf(repoKey).split("/")
+  const fields = branches.map((branch, index) => `b${index}: pullRequests(headRefName: ${JSON.stringify(branch)}, first: 20, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number state headRefOid } }`).join(" ")
+  const answer = JSON.parse(await env.gh(["api", "graphql", "-f", `query=query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields} } }`, "-f", `owner=${owner}`, "-f", `name=${name}`]))
+  return new Map(branches.map((branch, index) => [branch, answer.data.repository[`b${index}`].nodes]))
 }
 
 /**
@@ -4347,7 +4359,11 @@ const sweepWorktrees = async (env, mem, states = []) => {
     const state = states.find((entry) => entry.repositoryKey === repoKey)
     const openHeads = state === undefined ? null : new Set(state.pulls.filter((pull) => pull.state === "OPEN").map((pull) => pull.headRef))
     const entries = listed.slice(1).filter((entry) => !(entry.branch === null || entry.locked || entry.prunable || resolve(entry.path) === resolve(env.driverWorktree ?? "")))
-    const reasons = entries.map((entry) => gate(() => worktreeStayReason(timedEnv, repoKey, entry, readDirectories, registered, openHeads).catch((error) => `unreadable: ${error.message}`)))
+    // The first check that needs GitHub starts the one read of the repository. Every check shares its promise, and a failed read stays failed for the sweep: no check repeats it.
+    const branches = entries.filter((entry) => !openHeads?.has(entry.branch)).map((entry) => entry.branch)
+    let read = null
+    const pullsOf = async (branch) => (await (read ??= sweepPullsOf(timedEnv, repoKey, branches))).get(branch)
+    const reasons = entries.map((entry) => gate(() => worktreeStayReason(timedEnv, repoKey, entry, readDirectories, registered, openHeads, pullsOf).catch((error) => `unreadable: ${error.message}`)))
     for (const [index, entry] of entries.entries()) {
       seen.add(entry.path)
       const reason = await reasons[index]
