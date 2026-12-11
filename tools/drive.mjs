@@ -4069,7 +4069,7 @@ const unparkEnded = async (env, mem, tickets, states) => {
       try {
         await env.github.editLabels(state.repositoryKey, pull.number, { remove: [PARKED] })
         pull.labels = pull.labels.filter((label) => label !== PARKED)
-        log(env, `${state.repositoryKey}#${pull.number}`, "unparked", "the head changed")
+        log(env, `${state.repositoryKey}#${pull.number}`, "unparked", "the parked head ended")
       } catch (error) { log(env, `${state.repositoryKey}#${pull.number}`, "unpark-failed", error.message) }
     }
   }

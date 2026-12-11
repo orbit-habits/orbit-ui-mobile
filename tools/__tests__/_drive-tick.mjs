@@ -2501,13 +2501,31 @@ const waitItemCases = async () => {
 
   const failedPlanRuns = [{ databaseId: 46292731212, attempt: 1, status: "completed", conclusion: "failure", headSha: "ced31c2b55950b31245e37e2f7c3a7741a0e0ef4", createdAt: "2026-11-29T18:00:23Z" }, ...preMergePlanRun]
   const livePlan = [planTicket()]
-  const failedWait = scenario({ tickets: livePlan, routes: [["--state merged", JSON.stringify(planMerges)], ["actions/workflows", apiWorkflows], ["--workflow production-plan.yml", JSON.stringify(failedPlanRuns)]] })
+  const waitRoutes = [["--state merged", JSON.stringify(planMerges)], ["actions/workflows", apiWorkflows], ["--workflow production-plan.yml", JSON.stringify(failedPlanRuns)]]
+  const failedWait = scenario({ tickets: livePlan, routes: waitRoutes })
   keepWrites(failedWait, livePlan)
   failedWait.env.worker.launch = (options) => { failedWait.launched.push(options); writeFileSync(options.logFile, resultLine("Failed: Cloudflare Turnstile token lacks Account Turnstile Read")); return Promise.resolve(clean) }
   await failedWait.run()
   await failedWait.run()
   const parkedComment = commentsOf(failedWait.calls, 8).find((text) => text.startsWith(marked("parked", ""))) ?? ""
   same("drive: a failed wait find order writes the failure, parks the ticket for the daily re-plan and starts no second order", [failedWait.launched.length, parkWrites(failedWait, 8), parkedComment.includes("Cloudflare Turnstile token lacks Account Turnstile Read")], [1, PARKED_ONCE, true])
+  // Unpark by cause: the park that the failed find wrote lists its failed run, and a tick that reads that run green takes the park back. Each scene reads the producer text.
+  same("drive: a failed wait park lists only the run that did not succeed, under Failed wait runs", /\n\nFailed wait runs:\n- \S+ run 46292731212$/.test(parkedComment), true)
+  const unparkLines = (scene) => scene.messages.filter((line) => line.includes(" unparked (")).map((line) => line.slice(line.indexOf("ticket#")))
+  const labelsRemoved = (scene) => only(scene.calls, "editLabels").filter((entry) => (entry[3].remove ?? []).includes("parked")).map((entry) => [entry[1], entry[2]])
+  const rereadScene = (text, read) => scenario({ tickets: [ticket(7, { labels: ["repo:ui", "Improvement", "parked"], comments: [comment("parked", text.split("\n").slice(1).join("\n"), -60 * MINUTE)] })], routes: [["run view", () => JSON.stringify(read)]] })
+  const parkBody = parkedComment.split("\n").slice(1).join("\n")
+  for (const [label, read, wanted] of [["green", { status: "completed", conclusion: "success" }, [[["tickets", 7]], ["ticket#7 unparked (the failed wait run ended)"]]], ["still failing", { status: "completed", conclusion: "failure" }, [[], []]], ["in progress", { status: "in_progress", conclusion: null }, [[], []]]]) {
+    const scene = rereadScene(parkedComment, read)
+    await scene.run()
+    same(`drive: a ticket with a failed wait park whose listed run reads ${label} ${wanted[0].length > 0 ? "is unparked with one log line" : "stays parked"}`, [labelsRemoved(scene), unparkLines(scene)], wanted)
+  }
+  const unlisted = rereadScene(marked("parked", parkBody.split("\n\nFailed wait runs:")[0]), { status: "completed", conclusion: "success" })
+  await unlisted.run()
+  same("drive: a wait park with no listed run is never unparked by a run read", [labelsRemoved(unlisted), only(unlisted.calls, "gh").filter((entry) => entry[1].startsWith("run view")).length], [[], 0])
+  waitRoutes.push(["run view 46292731212", JSON.stringify({ status: "completed", conclusion: "success" })])
+  await failedWait.run()
+  same("drive: the next tick after a failed wait park reads its run green and unparks the same ticket", [labelsRemoved(failedWait), unparkLines(failedWait)], [[["tickets", 8]], ["ticket#8 unparked (the failed wait run ended)"]])
 
   // The real histories of two waits: a release run that skipped `production` and a later run that ran it, and a measure of 10 executions of a job that ran once.
   // Run 47360804323 ran on a pull request branch that started before the merge, so its commit does not contain `b0dced48b`.
@@ -5831,33 +5849,6 @@ const twoAccountCases = async () => {
   noReopen.env.github.reopenPull = async () => { throw new Error("the branch is gone") }
   await noReopen.run()
   same("drive: a pull request that cannot reopen does not hold the unpark of its ticket", [only(noReopen.calls, "editLabels").map((entry) => [entry[1], entry[2]]), unparkedLines(noReopen)], [[["tickets", 7]], ["ticket#7 unparked (the reviewer ended)"]])
-  // Unpark by cause, wait park: a ticket parked for a failed wait run gets its label back when each listed run is green, and stays parked while one run fails or runs.
-  const WAIT_REASON = "the wait run failed: the smoke job failed"
-  const waitParked = (number, runs) => ticket(number, { labels: ["repo:ui", "Improvement", "parked"], comments: [comment("parked", `${parkText(WAIT_REASON)}${runs.length > 0 ? `\n\nFailed wait runs:\n${runs.map((id) => `- thomasluizon/orbit-ui-mobile run ${id}`).join("\n")}` : ""}`, -60 * MINUTE)] })
-  const runRoute = (reads) => ["run view", (args) => JSON.stringify(reads[args[2]] ?? { status: "completed", conclusion: "failure" })]
-  const green = { status: "completed", conclusion: "success" }
-  const pullLines = (scene) => scene.messages.filter((line) => line.includes(" unparked (")).map((line) => line.slice(line.indexOf("ui#")))
-  const waitUnparked = (scene) => [only(scene.calls, "editLabels").map((entry) => [entry[1], entry[2], entry[3].remove ?? []]), unparkedLines(scene)]
-  const waitScene = (tickets, reads) => { const scene = unparkScene(tickets, []); scene.env.gh = ((gh, route) => (args) => (args[0] === "run" && args[1] === "view" ? Promise.resolve(route[1](args)) : gh(args)))(scene.env.gh, runRoute(reads)); return scene }
-  const waitGreen = waitScene([waitParked(7, [111, 112]), waitParked(8, [113]), ticket(9)], { 111: green, 112: green, 113: { status: "in_progress", conclusion: null } })
-  await waitGreen.run()
-  same("drive: a ticket parked for a failed wait run is unparked when each listed run is green, one log line, and a ticket with a run still failing stays parked", waitUnparked(waitGreen), [[["tickets", 7, ["parked"]]], ["ticket#7 unparked (the failed wait run ended)"]])
-  const waitRed = waitScene([waitParked(7, [111, 112])], { 111: green })
-  await waitRed.run()
-  same("drive: a ticket parked for a failed wait run stays parked while one of its listed runs still fails", waitUnparked(waitRed), [[], []])
-  const waitNoRuns = waitScene([waitParked(7, [])], {})
-  await waitNoRuns.run()
-  same("drive: a wait park with no listed run is never unparked by a run read", [waitUnparked(waitNoRuns), only(waitNoRuns.calls, "gh").filter((entry) => entry[1].startsWith("run view")).length], [[[], []], 0])
-
-  // Unpark by cause, pull request park: a pull request parked for a red test check that crashed at one head gets its label back when its head changes.
-  const redPark = (head) => comment("parked", `Parked by the driver: The red test check of pull request 33 at ${head} crashed or timed out 2 times, last at 2026-12-10T00:00:00.000Z. Log: /tmp/x. The driver starts no launch for it. The daily harness review re-plans it.`, -60 * MINUTE)
-  const parkedPull = (head, extra = {}) => pull(33, { headRef: "chore/ticket-7-33", labels: ["parked"], comments: [comment("ticket", "T", -90 * MINUTE), redPark(head)], ...extra })
-  const newHead = unparkScene([ticket(7)], [parkedPull(HEAD, { headSha: NEXT_HEAD }), parkedPull(HEAD, { number: 34, headSha: NEXT_HEAD, headRef: "chore/ticket-7-34", comments: [comment("ticket", "T", -90 * MINUTE), comment("parked", "Parked by the driver: ui#34 changes a locked path and no open ticket tracks it.", -60 * MINUTE)] })])
-  await newHead.run()
-  same("drive: a pull request parked for a red test check at one head is unparked when its head changes, and a pull request with another park cause stays parked", [only(newHead.calls, "editLabels").map((entry) => [entry[1], entry[2], entry[3].remove ?? []]), pullLines(newHead)], [[["ui", 33, ["parked"]]], ["ui#33 unparked (the head changed)"]])
-  const sameHead = unparkScene([ticket(7)], [parkedPull(HEAD, { headSha: HEAD })])
-  await sameHead.run()
-  same("drive: a pull request parked for a red test check keeps its label while its head is the parked head", [only(sameHead.calls, "editLabels").length, pullLines(sameHead).length], [0, 0])
   const moveUsage = await usageText()
   T("drive: the usage describes moving the Pullfrog secret on a usage limit and saving each claude row token", /swaps the secret/.test(moveUsage) && /never on a weekly pace stop/.test(moveUsage) && /Reviewer row too/.test(moveUsage), moveUsage)
 
@@ -7088,6 +7079,19 @@ const redCases = async () => {
   same("drive: red check: a result that is not red gives one fix order with the fact and no merge", [notRed.launched.length, orderText(notRed).includes(fact), only(notRed.calls, "merge").length], [1, true, 0])
   const twice = await settle({ red: { status: null, stdout: "", stderr: "", timedOut: true }, ticks: 3 })
   same("drive: red check: a timeout retries once, and the second one parks only the pull request with the log", [children(twice).length, parkWrites(twice, 30), commentsOf(twice.calls, 30).some((text) => text.includes("Log: timeout")), commentsOf(twice.calls, 7), twice.launched.length], [2, PARKED_ONCE, true, [], 0])
+  // Unpark by cause: the park that the second crash wrote names its head, and a tick that finds another head takes the park back.
+  const liveRed = [fix(30)]
+  const parkedRed = scenario({ tickets: [bug], pulls: { ui: liveRed, api: [], landing: [] } })
+  keepWrites(parkedRed, [bug], { ui: liveRed })
+  parkedRed.env.redCheck = async () => ({ status: null, stdout: "", stderr: "", timedOut: true })
+  for (let count = 0; count < 3; count += 1) { await parkedRed.run(); await Promise.all(parkedRed.mem.red.values()) }
+  const redLines = (scene) => scene.messages.filter((line) => line.includes(" unparked (")).map((line) => line.slice(line.indexOf("ui#")))
+  const redUnlabelled = (scene) => only(scene.calls, "editLabels").filter((entry) => (entry[3].remove ?? []).includes("parked")).map((entry) => [entry[1], entry[2]])
+  await parkedRed.run()
+  same("drive: red check: a pull request parked for the crashes keeps its label at the parked head", [liveRed[0].labels, redUnlabelled(parkedRed), redLines(parkedRed)], [["parked"], [], []])
+  liveRed[0].headSha = NEXT_HEAD
+  await parkedRed.run()
+  same("drive: red check: a pull request parked for the crashes is unparked on a new head, with one log line", [liveRed[0].labels, redUnlabelled(parkedRed), redLines(parkedRed)], [[], [["ui", 30]], ["ui#30 unparked (the parked head ended)"]])
   const taken = await settle({ stateDirectory: twice.env.stateDir, pulls: [fix(30, { comments: [comment("ticket", "T"), comment("parked", "Parked", MINUTE)] })], ticks: 1 })
   same("drive: red check: a pull request that comes back from a park gets the check again", children(taken).length, 1)
   const heads = ["1", "2", "3"].map((digit) => digit.repeat(40))
