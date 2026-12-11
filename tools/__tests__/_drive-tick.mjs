@@ -6254,7 +6254,7 @@ const sweepCases = async () => {
     timed.env.clock = now
     timed.env.git = async (cwd, args) => {
       const result = await git(cwd, args)
-      const stdout = args[1] === "list" ? (cwd === "/r/ui" ? listed : "") : args.includes("status") && cwd === dirty ? " M a" : args[0] === "rev-parse" ? MERGED_HEAD : result.stdout
+      const stdout = args[1] === "list" ? (cwd === "/r/ui" ? listed : "") : args.includes("status") && cwd === dirty ? " M a" : args.join(" ") === "rev-parse HEAD" ? MERGED_HEAD : result.stdout
       return after(delayOf(cwd, args.join(" ")), { ...result, stdout })
     }
     timed.env.gh = async (args) => {
@@ -6322,7 +6322,7 @@ const sweepCases = async () => {
       const result = await git(cwd, args)
       const key = Object.keys(REPO_PATHS).find((candidate) => REPO_PATHS[candidate] === cwd)
       if (key && args[0] === "worktree" && args[1] === "list") return clock.after(cost(1000), { ...result, stdout: listOf(key) })
-      if (args[0] === "rev-parse") return clock.after(cost(1000), { ...result, stdout: MERGED_HEAD })
+      if (args.join(" ") === "rev-parse HEAD") return clock.after(cost(1000), { ...result, stdout: MERGED_HEAD })
       // A removal costs no fake time: the test measures the reads of the sweep.
       if (args.includes("remove")) removed.add(args.at(-1))
       if (args.includes("remove") || args[0] === "branch") return result
@@ -6355,7 +6355,7 @@ const sweepCases = async () => {
     const { git } = scene.env
     scene.env.git = async (cwd, args) => {
       if (cwd === "/r/ui" && args[0] === "worktree" && args[1] === "list") { scene.calls.push(["git", cwd, ...args]); return { status: 0, stderr: "", stdout: ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...listingOf().map((name) => `worktree ${pathOf(name)}\nHEAD abc\nbranch refs/heads/${branchOf(pathOf(name))}`)].join("\n\n") + "\n" } }
-      if (args[0] === "rev-parse") { scene.calls.push(["git", cwd, ...args]); return { status: 0, stderr: "", stdout: headOf(cwd) } }
+      if (args.join(" ") === "rev-parse HEAD") { scene.calls.push(["git", cwd, ...args]); return { status: 0, stderr: "", stdout: headOf(cwd) } }
       if (args[0] === "branch" && args.includes("--remotes")) return { status: 0, stderr: "", stdout: remotesOf() }
       return git(cwd, args)
     }
@@ -6449,7 +6449,8 @@ const sweepCases = async () => {
       if (args.includes("remove")) { seen.removed.push(args.at(-1)); seen.at += cost.removal ?? 0 }
       const result = await git(cwd, args)
       if (args[0] === "worktree" && args[1] === "list") return { ...result, stdout: cwd === "/r/ui" ? ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...seen.listed.map((path) => `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/${path.split("-").pop()}`)].join("\n\n") + "\n" : "" }
-      return args[0] === "rev-parse" ? { ...result, stdout: MERGED_HEAD } : result
+      // Only the head read: a launch also reads the git directory with rev-parse.
+      return args.join(" ") === "rev-parse HEAD" ? { ...result, stdout: MERGED_HEAD } : result
     }
     const tick = async () => {
       for (const list of [seen.checked, seen.walked, seen.removed]) list.length = 0
