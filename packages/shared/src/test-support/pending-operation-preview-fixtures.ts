@@ -129,6 +129,27 @@ export function makeDeleteHabitsPreview(count = 3): PendingAgentOperation {
   })
 }
 
+export function makeSameTitlePreview(): PendingAgentOperation {
+  const rows = [
+    { entityId: '00000000-0000-4000-8000-000000000061', entityName: 'Water', entityDetail: 'Morning, 5 of 6', rename: 'Agua' },
+    { entityId: '00000000-0000-4000-8000-000000000062', entityName: 'Water', entityDetail: 'Evening, 6 of 6', rename: undefined },
+    { entityId: '00000000-0000-4000-8000-000000000063', entityName: 'Stretch', entityDetail: undefined, rename: undefined },
+  ]
+  const items = rows.map(({ entityId, entityName, entityDetail, rename }, index) => ({
+    itemId: String(index), entityId, entityName, entityDetail, stateFingerprint: `same-title-state-${index}`,
+    removesData: !rename,
+    fields: [rename
+      ? { entityId, entityName, field: 'title', oldValue: entityName, newValue: rename, valueType: 'string', proposedValue: rename, isEditable: false }
+      : { entityId, entityName, field: 'delete', oldValue: null, newValue: null, valueType: 'action', proposedValue: null, isEditable: false }],
+  }))
+  return pendingAgentOperationSchema.parse({
+    id: '00000000-0000-4000-8000-000000000008', capabilityId: 'chat.changes', actionKey: 'applyAccountChanges',
+    displayName: 'Account changes', summary: 'Account changes', riskClass: 'Destructive',
+    confirmationRequirement: 'FreshConfirmation', expiresAtUtc: '2026-10-01T12:00:00Z',
+    changes: items.flatMap((item) => item.fields), changeTargetCount: items.length, previewFingerprint: 'same-title-preview', items,
+  })
+}
+
 export function makeMixedHabitsPreview(): PendingAgentOperation {
   const create = makeCreateHabitsPreview(2)
   const deletion = makeDeleteHabitsPreview()

@@ -8,6 +8,9 @@ import AstraHttpProvider from '../http-provider.mjs'
 import { summarize } from '../report.mjs'
 import { offlineCredentials, refreshResponse } from './fixtures/credentials.mjs'
 
+const transport = vi.hoisted(() => ({ callApi: async () => { throw new Error('Request failed after 4 retries: TypeError: fetch failed (offline-refresh)') } }))
+vi.mock('promptfoo', () => ({ loadApiProvider: async () => transport }))
+
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks() })
 it('records a fixture failure with its original reason and sends no chat request', async () => {
   offlineCredentials()
@@ -41,10 +44,9 @@ it('redacts credential values while retaining the fixture cause', async () => {
   expect(consoleLine.mock.calls.flat().join('')).not.toContain('offline-token')
   expect(consoleLine.mock.calls.flat().join('')).not.toContain('offline-refresh')
 })
-it('records a chat transport failure with its redacted cause', async () => {
+it('records a refine transport failure with its redacted cause', async () => {
   offlineCredentials()
   const provider = new AstraHttpProvider({ config: { url: 'https://astra.invalid/api/chat' } })
-  provider.provider = Promise.resolve({ callApi: async () => { throw new Error('Request failed after 4 retries: TypeError: fetch failed (offline-refresh)') } })
   const response = await provider.callApi('Create Stretch', { vars: { credentialKey: 'ORBIT_EVAL_TOKEN' } })
   expect(response).toEqual({ error: 'Astra HTTP request failed: Request failed after 4 retries: TypeError: fetch failed ([redacted])',
     metadata: { astraHttpStatus: null, rateLimitRetryable: false } })
