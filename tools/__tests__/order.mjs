@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { MAX_CHANGED_FILES, MAX_CHANGED_LINES, TARGET_CHANGED_LINES } from "../lib/diff-size.mjs"
-import { END_RULE, OPEN_BODY_RULE, ORDER_KINDS, PROOF_RULE, SIZE_LINE, SIZE_CAP_DECISION, isSizeCapQuestion, brokenPartHeadings, duplicateParts, highestTotal, needsOf, ownerParts, parseReplanAnswer, parseWaitAnswer, noteKind, noteSections, partOf, partProblem, renderBrief, renderOrder, renderResumeOrder, splitProblem, withTotal } from "../lib/order.mjs"
+import { DONE_RULE, END_RULE, OPEN_BODY_RULE, ORDER_KINDS, PROOF_RULE, SIZE_LINE, SIZE_CAP_DECISION, isSizeCapQuestion, brokenPartHeadings, duplicateParts, highestTotal, needsOf, ownerParts, parseReplanAnswer, parseWaitAnswer, noteKind, noteSections, partOf, partProblem, renderBrief, renderOrder, renderResumeOrder, splitProblem, withTotal } from "../lib/order.mjs"
 import { isPartProblem } from "../lib/github.mjs"
 import { REPO_ROOT, T, same } from "./_harness.mjs"
 
@@ -150,6 +150,8 @@ export const cases = async () => {
   }
   const sized = renderOrder({ kind: "build part", ticket: TICKET, comments: fiveParts, place: PLACE, partNumber: 2 })
   same("lib/order.mjs: a build part order holds the size line once", sized.split(SIZE).length - 1, 1)
+  const holdsDone = (kind) => renderOrder({ kind, ticket: TICKET, comments: fiveParts, partNumber: 2, place: PLACE, ...ORDER_INPUTS[kind] }).split(DONE_RULE).length - 1
+  same("lib/order.mjs: only a build order holds the done rule, once, and the rule names the DONE line, its two proofs, no commit and no orbit-pull.md", [ORDER_KINDS.filter((kind) => kind !== "find" && kind !== "replan").map(holdsDone), ["make no commit and write no `orbit-pull.md`", "`DONE: <URL of the ticket comment or merged pull request that proves it>`", "the text of this order or a merged commit on `origin/main`"].every((words) => DONE_RULE.includes(words))], [ORDER_KINDS.filter((kind) => kind !== "find" && kind !== "replan").map((kind) => (kind === "build" || kind === "build part" ? 1 : 0)), true])
   const build = renderBrief({ kind: "build", place: PLACE, ticket: TICKET })
   T("lib/order.mjs: a build brief says to push nothing, to write orbit-pull.md in the git directory with an optional Labels line, and that the driver opens the pull request", build.includes("Push nothing and open no pull request: the driver pushes the branch and opens a non-draft pull request.") && build.includes("`orbit-pull.md` in your git directory (`git rev-parse --absolute-git-dir`)") && build.includes("`Labels: <label>, <label>`") && !build.includes("Commit and push"))
   T("lib/order.mjs: a build brief tells the worker to write a ticket wait as blocked by #<n> and a run wait as wait:", build.includes("Start an item that waits on another ticket with `blocked by #<n>`.") && build.includes("Start an item that waits on a release or a scheduled run with `wait: <repo> <workflow>: <what to read>`."))
@@ -252,7 +254,7 @@ export const cases = async () => {
   const BEST = "A ticket needs a `## Best approach` section."
   const PLACE_SECTION = "A ticket needs a `## Every place` section."
   const MEASURE = "The `## Best approach` section needs a `Measure:` line: what is measured, the target value and where, or `Measure: none: <reason>`."
-  const WRITE = "write every missing line into the body with `node tools/update-ticket.mjs body --ticket 9 --body-file <file> --confirm-replace`."
+  const WRITE = "write every missing line into `orbit-ticket.md` in your git directory (`git rev-parse --absolute-git-dir`). The file holds the ticket body. Keep every other line. After your run, the driver checks the file and writes it to the ticket."
   const BUG_HINT = "Name the code that holds the class, or write `none: <reason>`."
   const stepped = renderOrder({ kind: "build", ticket: TICKET, place: PLACE, classStep: [CLASS, FIX] })
   T("lib/order.mjs: a Bug class step lists each refused problem and puts the step first in the section This order", stepped.includes(`## This order (build)\n\nThe ticket check refuses this ticket for a missing line:\n- ${CLASS}\n- ${FIX}\n\nBefore any code, read the ticket and the code, then ${WRITE} ${BUG_HINT}\n\nBuild the ticket.`))
@@ -274,10 +276,10 @@ export const cases = async () => {
     const otherOrder = renderOrder({ kind: "build", ticket: TICKET, place: PLACE, classStep: [refusal] })
     T(`lib/order.mjs: classStep holds the body-line hint for ${refusal.slice(0, 28)}`, otherOrder.includes(`- ${refusal}`) && otherOrder.includes(OTHER_HINT))
   }
-  T("lib/order.mjs: an order with no classStep holds no class step and no ticket write", !renderOrder({ kind: "build", ticket: TICKET, place: PLACE }).includes("update-ticket") && !renderOrder({ kind: "build", ticket: TICKET, place: PLACE, classStep: [] }).includes("update-ticket"))
+  T("lib/order.mjs: an order with no classStep holds no class step and no ticket file", !renderOrder({ kind: "build", ticket: TICKET, place: PLACE }).includes("orbit-ticket.md") && !renderOrder({ kind: "build", ticket: TICKET, place: PLACE, classStep: [] }).includes("orbit-ticket.md"))
   const elsewhere = renderOrder({ kind: "build", ticket: TICKET, place: { ...PLACE, repoKey: "api" }, classStep: [BEST] })
-  T("lib/order.mjs: an order of a repository with no ticket tool names the tool of the driver by its full path", elsewhere.includes(`\`node ${join(REPO_ROOT, "tools", "update-ticket.mjs")} body --ticket 9 `))
-  const ALSO = "The `update-ticket.mjs body` write of the first step is also allowed."
+  T("lib/order.mjs: an order of another repository names the same ticket file, because the worker token reads no ticket", elsewhere.includes(WRITE) && !elsewhere.includes("update-ticket"))
+  const ALSO = "The edit of `orbit-ticket.md` of the first step is also allowed."
   T("lib/order.mjs: the delivery rules of an order with a first step allow its ticket write", stepped.includes(ALSO) && both.includes(ALSO) && !renderOrder({ kind: "build", ticket: TICKET, place: PLACE }).includes(ALSO))
   const findStep = renderOrder({ kind: "find", ticket: TICKET, comments: twoParts, partNumber: 1, place: PLACE, classStep: [BEST] })
   T("lib/order.mjs: a find order with a first step stays read only apart from the ticket write", findStep.includes(`- ${BEST}`) && findStep.includes(`write nothing to GitHub. ${ALSO}`))

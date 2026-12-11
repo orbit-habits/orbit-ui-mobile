@@ -14,11 +14,24 @@ const refusedLine = (result) => JSON.stringify({ is_error: false, num_turns: 0, 
 
 const refusalCases = () => {
   const untilOf = (result) => finalResult(refusedLine(result)).refusedStart?.until
-  same("lib/worker.mjs: the real refused log is a refused start with the refusal and its end, and no usage limit", finalResult(refusedLine(`${REFUSAL}${NEXT_DAY}${QUOTED}`)), { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null, refusedStart: { message: `${REFUSAL}${NEXT_DAY}`, until: Date.parse("2026-12-05T15:00:00Z") } })
+  same("lib/worker.mjs: the real refused log is a refused start with the refusal and its end, and no usage limit", finalResult(refusedLine(`${REFUSAL}${NEXT_DAY}${QUOTED}`)), { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null, done: null, refusedStart: { message: `${REFUSAL}${NEXT_DAY}`, until: Date.parse("2026-12-05T15:00:00Z") } })
   same("lib/worker.mjs: a refusal with no next day line has no end, even when the quoted order holds such a line", untilOf(`${REFUSAL}${QUOTED}${NEXT_DAY}`), null)
   same("lib/worker.mjs: the end follows the daylight time of the zone", ["2026-07-01", "2026-01-01"].map((day) => untilOf(`${REFUSAL}\nThe next day of the window starts at ${day} 12:00 (America/New_York).`)), [Date.parse("2026-07-01T16:00:00Z"), Date.parse("2026-01-01T17:00:00Z")])
   same("lib/worker.mjs: a zone that the runtime does not know gives no end", untilOf(`${REFUSAL}\nThe next day of the window starts at 2026-12-05 12:00 (Nowhere/City).`), null)
   T("lib/worker.mjs: a result that only quotes the refusal is no refused start", finalResult(refusedLine(`Done. The log said: ${REFUSAL}`)).refusedStart === undefined)
+}
+
+const doneCases = () => {
+  const URL_OF_PROOF = "https://github.com/o/r/issues/7#issuecomment-1"
+  const read = (result, fields = {}) => {
+    const { done, needsDecision } = finalResult(JSON.stringify({ type: "result", is_error: false, result, ...fields }))
+    return [done, needsDecision]
+  }
+  same("lib/worker.mjs: a last line DONE with an https URL gives the evidence URL", read(`The work is merged.\nDONE: ${URL_OF_PROOF}\n`), [URL_OF_PROOF, null])
+  same("lib/worker.mjs: a DONE line with no https URL gives no evidence", ["DONE: the work is merged", "DONE: http://github.com/o/r/pull/1", "DONE:", `DONE: ${URL_OF_PROOF} and more`].map((line) => read(line)[0]), [null, null, null, null])
+  same("lib/worker.mjs: a DONE line that is not last gives no evidence", read(`DONE: ${URL_OF_PROOF}\nOne more thing.`), [null, null])
+  same("lib/worker.mjs: a NEEDS_DECISION last line wins over an earlier DONE line", read(`DONE: ${URL_OF_PROOF}\nNEEDS_DECISION: Raise the price?`), [null, "Raise the price?"])
+  same("lib/worker.mjs: a failed result gives no evidence", read(`DONE: ${URL_OF_PROOF}`, { is_error: true }), [null, null])
 }
 
 /** The token read of one repository owner against a fake Keychain, with the items that it asked for. */
@@ -42,6 +55,7 @@ const tokenCases = async () => {
 export const cases = async () => {
   await tokenCases()
   refusalCases()
+  doneCases()
   const settings = workerSettings({ hotPath: `${HOME}/Developer/brain/hot.md`, skillNames: ["brain", "humanizer", "pdf"] })
   same("lib/worker.mjs: the settings JSON holds exactly the keys the order names", Object.keys(settings), ["claudeMdExcludes", "autoMemoryEnabled", "outputStyle", "skillOverrides", "permissions", "hooks"])
   same("lib/worker.mjs: the hot file is excluded from loading", settings.claudeMdExcludes, [`${HOME}/Developer/brain/hot.md`])

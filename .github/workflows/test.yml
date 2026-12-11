@@ -486,7 +486,7 @@ jobs:
 
       - name: Test CI workflow behavior
         if: ${{ !cancelled() && needs.plan.outputs.tools == 'true' }}
-        run: node --test .github/scripts/check-web-test-budget.test.mjs tools/__tests__/guards-changed-paths.test.mjs tools/__tests__/ci-minutes.test.mjs tools/__tests__/npm-cache-workflows.test.mjs .github/scripts/check-pr-metadata.test.mjs .github/scripts/desktop-build-workflow.test.mjs .github/scripts/unit-tests-workflow.test.mjs .github/scripts/release-admission.test.mjs .github/scripts/plan-test-jobs.test.mjs .github/scripts/record-web-shard-timings.test.mjs .github/scripts/sweep-actions-caches.test.mjs .github/scripts/cache-save-rules.test.mjs .github/scripts/android-boot-action.test.mjs .github/scripts/write-locked-package.test.mjs .github/scripts/plan-layout-shards.test.mjs .github/scripts/merged-unit-results.test.mjs .github/scripts/merge-lcov.test.mjs .github/scripts/plan-web-shards.test.mjs
+        run: node --test .github/scripts/check-web-test-budget.test.mjs tools/__tests__/guards-changed-paths.test.mjs tools/__tests__/ci-minutes.test.mjs tools/__tests__/npm-cache-workflows.test.mjs .github/scripts/check-pr-metadata.test.mjs .github/scripts/desktop-build-workflow.test.mjs .github/scripts/unit-tests-workflow.test.mjs .github/scripts/release-admission.test.mjs .github/scripts/plan-test-jobs.test.mjs .github/scripts/record-web-shard-timings.test.mjs .github/scripts/sweep-actions-caches.test.mjs .github/scripts/cache-save-rules.test.mjs .github/scripts/android-boot-action.test.mjs .github/scripts/write-locked-package.test.mjs .github/scripts/plan-layout-shards.test.mjs .github/scripts/merged-unit-results.test.mjs .github/scripts/merge-lcov.test.mjs .github/scripts/pullfrog-pin.test.mjs .github/scripts/plan-web-shards.test.mjs
 
   # The required check: every test group passed here or has a cached result at the same inputs.
   # The SonarCloud scan runs last, so the SonarCloud Code Analysis context arrives whenever this job passes.
@@ -624,7 +624,7 @@ jobs:
       - name: Verify every mobile report arrived
         if: needs.mobile-tests.result == 'success'
         run: |
-          for shard in $(seq 1 2); do
+          for shard in $(seq 1 3); do
             test -s "apps/mobile/.artifacts/unit-tests/blobs/mobile-${shard}.json"
           done
 
@@ -817,7 +817,8 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-  # Step limit: the slowest successful mobile step (864 s) split two ways, times 1.5, rounded up.
+  # Step limit: the slowest measured mobile suite (1200 s, the two steps of run 48496424329 together) split three ways, times 1.5, rounded up
+  # to 10 minutes, kept at 11. Two shards left the first shard at 648 s and 661 s against a 660 s limit.
   mobile-tests:
     name: Mobile unit (${{ matrix.shard }}/${{ matrix.total }})
     needs: plan
@@ -829,8 +830,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
-        total: [2]
+        shard: [1, 2, 3]
+        total: [3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

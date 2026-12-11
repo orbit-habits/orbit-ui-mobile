@@ -202,6 +202,9 @@ vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({
     invalidateQueries: vi.fn(),
     clear: vi.fn(),
+    cancelQueries: vi.fn(() => Promise.resolve()),
+    getQueryData: vi.fn(),
+    setQueryData: vi.fn(),
   }),
   useMutation: (options: { mutationFn?: (value: boolean) => unknown }) => ({
     mutate: (value: boolean) => options.mutationFn?.(value),

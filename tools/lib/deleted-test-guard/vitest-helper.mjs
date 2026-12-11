@@ -5,11 +5,14 @@
  * `projects <config>` prints `{ name, include, setupFiles, globalSetup }` of each project that the config resolves.
  */
 
-import { resolve } from "node:path"
-import { createVitest } from "vitest/node"
+import { createRequire } from "node:module"
+import { join, resolve } from "node:path"
+import { pathToFileURL } from "node:url"
 
 const [mode, ...args] = process.argv.slice(2)
 const root = process.cwd()
+// The driver starts its own copy of this file from a checkout with no node_modules, so Vitest comes from the workspace.
+const { createVitest } = await import(pathToFileURL(createRequire(join(root, "package.json")).resolve("vitest/node")).href)
 const open = (options) => createVitest("test", { root, watch: false, run: true, coverage: { enabled: false }, reporters: [], ...options }, {}, {})
 
 let output

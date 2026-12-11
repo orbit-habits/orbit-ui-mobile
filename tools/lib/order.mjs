@@ -1,7 +1,5 @@
 /** The delivery driver's work orders: the kinds of order and the one generic brief that every worker reads. */
 
-import { fileURLToPath } from "node:url"
-
 import { MAX_CHANGED_FILES, MAX_CHANGED_LINES, TARGET_CHANGED_LINES } from "./diff-size.mjs"
 import { parityExemptTerms } from "./parity-scope.mjs"
 
@@ -232,13 +230,21 @@ export const PROOF_RULE = Object.freeze([
 /** The proof step of an order that builds. The rule, then what the worker measures, fixes and reports. */
 const PROOF_STEP = `Prove the approach. ${PROOF_RULE.join(" ")} Measure on the real target, never on a proxy: a Node script, a laptop, a mock or a desktop browser decides nothing. Never defer a measurement. Fix every hit of \`## Every place\`, or write the reason for a hit that stays. Write \`Measured: <value> on <where>\` in the body of the last pull request when the \`Measure:\` line of the ticket is not \`none\`.`
 
+/** The answer of a build run that found nothing left to build. `doneEvidenceOf` reads its last line. */
+export const DONE_RULE = "When the work of the whole ticket is already done, make no commit and write no `orbit-pull.md`. End your final message with the line `DONE: <URL of the ticket comment or merged pull request that proves it>` and nothing after it. Write this line only when the text of this order or a merged commit on `origin/main` proves that the work is done."
+
+const DONE_LINE = /^DONE: (https:\/\/\S+)$/
+
+/** The evidence URL of a result whose last line is `DONE: <url>`, else null. A `NEEDS_DECISION` last line is therefore no `DONE`. */
+export const doneEvidenceOf = (resultText) => (typeof resultText === "string" ? DONE_LINE.exec(resultText.trimEnd().split("\n").at(-1))?.[1] ?? null : null)
+
 /** The part of the order that belongs to one kind: what to do first and what to fix. */
 const kindSection = ({ kind, pull, review, failure, partNumber, partTotal, replan, wait }) => {
   switch (kind) {
     case "build":
-      return `Build the ticket. Rebase on \`origin/main\` before the first commit.\n\n${PROOF_STEP}`
+      return `Build the ticket. Rebase on \`origin/main\` before the first commit.\n\n${DONE_RULE}\n\n${PROOF_STEP}`
     case "build part":
-      return `Build Part ${partNumber} of this ticket and no other part. Rebase on \`origin/main\` before the first commit. End the pull request title with "(Part ${partNumber} of ${partTotal})".\n\n${PROOF_STEP}`
+      return `Build Part ${partNumber} of this ticket and no other part. Rebase on \`origin/main\` before the first commit. End the pull request title with "(Part ${partNumber} of ${partTotal})".\n\n${DONE_RULE}\n\n${PROOF_STEP}`
     case "fix":
       return `The pull request ${pull.number} has the head \`${pull.headSha}\`. Its latest review blocks the merge with the classes below. Each finding names one instance of a class. The class can have more instances.\n\n${instanceList(review)}\n\n${CLASS_RULE} Fix every class in one commit. Change no line that the classes do not need. Run the focused tests, the type check and the lint. Do not merge \`origin/main\`. Commit the fix and push nothing: the driver pushes it.`
     case "ci-fix":
@@ -316,11 +322,14 @@ const earlierLaunchesSection = (history) => {
 /** A fix, ci-fix, body-fix, merge-forward or apply-comment order works on the open pull request and opens none. An apply-comment order with no pull request runs after the last merge: it builds on `origin/main` and opens its own. */
 const pushesToOpenPull = (kind, pull = null) => (kind === "apply-comment" ? pull !== null : ["fix", "ci-fix", "body-fix", "merge-forward"].includes(kind))
 
-/** The one GitHub write that a class step adds to the writes of the brief. */
-const CLASS_STEP_WRITE = " The `update-ticket.mjs body` write of the first step is also allowed."
+/**
+ * The file in the git directory of the worktree that holds the ticket body for a class step. The worker token cannot read the ticket
+ * repository, so the driver writes the body to this file before the launch and writes the edited file to the ticket after the run.
+ */
+export const TICKET_FILE = "orbit-ticket.md"
 
-/** The ticket tool of this checkout. Only the `ui` repository holds `tools/update-ticket.mjs`, so a worker of another repository runs this file. */
-const TICKET_TOOL = fileURLToPath(new URL("../update-ticket.mjs", import.meta.url))
+/** The one file write outside the worktree that a class step adds to the brief. */
+const CLASS_STEP_WRITE = ` The edit of \`${TICKET_FILE}\` of the first step is also allowed.`
 
 const BUG_STEP_HINT = "Name the code that holds the class, or write `none: <reason>`."
 const BEST_STEP_HINT = "Write `## Best approach` with one or more `Precedent:` lines (a real product, what it uses for this exact problem, an `https://` link to a primary source, or `Precedent: none: <the searches>`), one `Measure:` line (what, the target value, where on the real target, or `Measure: none: <reason>`) and one `Rejected:` line for each losing candidate. Write `## Every place` with a `Search:` line and each hit with its path, in scope or with a reason. For repeated or high-volume work, write `Cost: <unit of work>: <calls or renders per hour at today's size> and <at ten times that size>: <the limit it must stay under>`, and a `Measure:` line with the measured number, never `none`."
@@ -328,13 +337,13 @@ const BEST_STEP_HINT = "Write `## Best approach` with one or more `Precedent:` l
 const OTHER_STEP_HINT = "Change only the body lines that each refusal names, so that the check accepts the ticket. Read the code for each real path and invent none."
 
 /** The first step of an order for a ticket that the check refuses for a missing line. `problems` are the refusals that the driver read. */
-const classStepSection = (number, repoKey, problems) => {
+const classStepSection = (problems) => {
   const bug = problems.some((problem) => problem.includes("`Class:") || problem.includes("`## Permanent fix`"))
   const best = problems.some((problem) => /`## (?:Best approach|Every place)`|`Precedent:`|`Cost:`|`Measure: none`/.test(problem))
   const other = problems.some((problem) => /^(?:The `## Permanent fix` section names no path|The class ".*" repeats|The acceptance criterion )/.test(problem))
   const hints = [bug ? BUG_STEP_HINT : null, best ? BEST_STEP_HINT : null, other ? OTHER_STEP_HINT : null].filter((hint) => hint !== null).join(" ")
   const missing = problems.map((problem) => `- ${problem}`).join("\n")
-  return `The ticket check refuses this ticket for a missing line:\n${missing}\n\nBefore any code, read the ticket and the code, then write every missing line into the body with \`node ${repoKey === "ui" ? "tools/update-ticket.mjs" : TICKET_TOOL} body --ticket ${number} --body-file <file> --confirm-replace\`. ${hints}\n\n`
+  return `The ticket check refuses this ticket for a missing line:\n${missing}\n\nBefore any code, read the ticket and the code, then write every missing line into \`${TICKET_FILE}\` in your git directory (\`git rev-parse --absolute-git-dir\`). The file holds the ticket body. Keep every other line. After your run, the driver checks the file and writes it to the ticket. ${hints}\n\n`
 }
 
 /**
@@ -446,5 +455,5 @@ export const renderOrder = ({ kind, ticket, comments = [], findings = [], pull =
   const parts = kind === "build" || (kind === "find" && wait !== null) ? "" : kind === "replan" ? wholePartSection(comments) : partSection(comments, partNumber)
   const steps = Array.isArray(classStep) ? classStep : []
   const partTotal = kind === "build part" ? partOf(ownerParts(comments).findLast((comment) => partOf(comment).number === partNumber)).total : null
-  return `# ${ticket.title}\n\n${trimmed(ticket.body)}${parts}${noteSections(comments)}${findingsSection(findings)}\n\n---\n\n## This order (${kind})\n\n${steps.length > 0 ? classStepSection(ticket.number, place.repoKey, steps) : ""}${kindSection({ kind, pull, review, failure, partNumber, partTotal, replan, wait })}${earlierLaunchesSection(history)}\n\n${renderBrief({ kind, place, ticket, runner, classStep: steps.length > 0, wait: wait !== null, pull })}`
+  return `# ${ticket.title}\n\n${trimmed(ticket.body)}${parts}${noteSections(comments)}${findingsSection(findings)}\n\n---\n\n## This order (${kind})\n\n${steps.length > 0 ? classStepSection(steps) : ""}${kindSection({ kind, pull, review, failure, partNumber, partTotal, replan, wait })}${earlierLaunchesSection(history)}\n\n${renderBrief({ kind, place, ticket, runner, classStep: steps.length > 0, wait: wait !== null, pull })}`
 }
