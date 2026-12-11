@@ -208,6 +208,10 @@ const WAITS_FOR_REPLAN = "waits for the re-plan"
 const CLAUDE_ONLY_WAIT = "an order on the coordinator model waits for a claude row"
 /** Re-plans of one ticket before it parks. A re-plan is one Opus run, so this bounds the tokens that one ticket can spend. */
 const MAX_REPLANS = 1
+/** Size re-plans of one ticket before it parks. The owner order of 2026-12-11: a size re-plan has its own count, apart from `MAX_REPLANS`, so the split of an over-cap pull request never spends without bound. */
+const MAX_SIZE_REPLANS = 2
+/** The `plan` of the `replan` record that the driver writes when it closes an over-cap pull request. It names the branch as left and holds no answer. */
+const SIZE_PLAN = "size"
 /** The merge-forward rounds of one branch before its re-plan. A conflict with the base branch is no fault of the change, so a round is no fix launch. */
 const MAX_CONFLICT_ROUNDS = 2
 /** The `apply-comment` launches of one ticket change on a branch before its re-plan. A newer ticket is no fault of the diff, so such a launch is no fix launch. */
@@ -2109,7 +2113,25 @@ const replansOf = (ticket) => recordsOf(ticket, "replan")
  * The bound reads the launch records, which `startWorker` writes before the spawn, and never the `replan` records, which a step after the
  * run writes: a run whose record fails to land still counts. A launch that a usage limit refunded counts for nothing.
  */
-const replansSincePark = (ticket) => launchesOf(ticket, newestOf(ticket.comments, PARKED)).filter((entry) => entry.kind === "replan")
+const replansSincePark = (ticket) => launchesOf(ticket, newestOf(ticket.comments, PARKED)).filter((entry) => entry.kind === "replan" && !entry.overCap)
+
+/** The launches of size re-plan runs since the newest `parked` comment. Their launch record names the over-cap branch and its reasons. They count toward `MAX_SIZE_REPLANS` and never toward `MAX_REPLANS`. */
+const sizeReplansSincePark = (ticket) => launchesOf(ticket, newestOf(ticket.comments, PARKED)).filter((entry) => entry.kind === "replan" && entry.overCap)
+
+/** The number of a cap reason, by kind: `size-over-cap:2575` gives `["size-over-cap", 2575]`. */
+const capNumbers = (reasons) => (reasons ?? []).flatMap((reason) => { const match = /^([a-z-]+):(\d+)$/.exec(reason); return match === null ? [] : [[match[1], Number(match[2])]] })
+
+/**
+ * True when a split round left a piece that is no smaller than the piece before it. The piece before is the over-cap branch of the newest earlier
+ * size re-plan run on another branch. Every cap reason that both pieces share must stay equal or grow. A retry on the same branch is no split round.
+ */
+const splitMadeNoProgress = (ticket, branch, overCap) => {
+  const before = sizeReplansSincePark(ticket).findLast((entry) => entry.overCap.branch !== branch)
+  if (before === undefined) return false
+  const was = new Map(capNumbers(before.overCap.reasons))
+  const shared = capNumbers(overCap).filter(([kind]) => was.has(kind))
+  return shared.length > 0 && shared.every(([kind, now]) => now >= was.get(kind))
+}
 
 /**
  * The branches that a plan left: the branch of each re-plan record, and each branch with a launch before the newest `parked` comment.
@@ -2134,12 +2156,20 @@ const replanRunning = (running, ticketNumber) => running.workers.some(({ record 
 const ladderEnd = (env, { ticket, repoKey, pull = null, part = null, branch, running, launches, pulls, cause = null, overCap = null }) => {
   if (ticket.labels.includes(OWNER) || pull?.labels.includes(OWNER)) return { type: "none", reason: "carries needs:owner" }
   if (replanRunning(running, ticket.number)) return { type: "none", reason: WAITS_FOR_REPLAN }
-  if (replansSincePark(ticket).length >= MAX_REPLANS) {
-    const reason = overCap !== null ? `the pull request on ${branch} is over the size cap (${overCap.join(", ")}) after ${MAX_REPLANS} re-plans` : `the plan on ${branch} used its launches after ${MAX_REPLANS} re-plans`
-    return { type: "park", repoKey, ticket, reason }
+  if (overCap === null && replansSincePark(ticket).length >= MAX_REPLANS) {
+    return { type: "park", repoKey, ticket, reason: `the plan on ${branch} used its launches after ${MAX_REPLANS} re-plans` }
   }
-  return { type: "order", kind: "replan", repoKey, ticket, pull, part, branch: replanBranch(ticket), stuckBranch: branch, model: workerApi.COORDINATOR_MODEL, openParts: openPartNumbers(ticket, partsOf(ticket), pulls, running.workers, branch), history: failureHistory(env, launches), ...(cause === null ? {} : { cause, extra: cause }), ...(overCap === null ? {} : { overCap }) }
+  // The owner order of 2026-12-11: an over-cap pull request closes and splits, within its own bound. A split that leaves no smaller piece parks the ticket at once.
+  if (overCap !== null) {
+    if (sizeReplansSincePark(ticket).length >= MAX_SIZE_REPLANS) return { type: "park", repoKey, ticket, reason: `the pull request on ${branch} is over the size cap (${overCap.join(", ")}) after ${MAX_SIZE_REPLANS} size re-plans` }
+    if (splitMadeNoProgress(ticket, branch, overCap)) return { type: "park", repoKey, ticket, reason: `the split left the piece on ${branch} over the size cap (${overCap.join(", ")}) and no smaller than the piece before it` }
+  }
+  const asked = overCap === null ? cause : cause ?? sizeSplitCause(branch, pull, overCap)
+  return { type: "order", kind: "replan", repoKey, ticket, pull, part, branch: replanBranch(ticket), stuckBranch: branch, model: workerApi.COORDINATOR_MODEL, openParts: openPartNumbers(ticket, partsOf(ticket), pulls, running.workers, branch), history: failureHistory(env, launches), ...(asked === null ? {} : { cause: asked, extra: asked }), ...(overCap === null ? {} : { overCap, closeOverCap: pull !== null }) }
 }
+
+/** The cause that a size re-plan order names: the branch is the source and the only answer is the split. */
+const sizeSplitCause = (branch, pull, overCap) => `The pull request${pull ? ` #${pull.number}` : ""} on the branch \`${branch}\`${pull ? ` (\`pull/${pull.number}/head\`)` : ""} is over the size cap (${overCap.join(", ")}).${pull ? " The driver closed it and kept its branch." : ""} The owner ordered that this work comes back as parts under the cap. End your final message with \`Plan: split\`, never \`Plan: fresh\`.`
 
 /**
  * The launch facts of one plan, newest first. A launch writes its facts file when it starts and adds its exit when it ends, so
@@ -2179,7 +2209,7 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
   const locked = lockReport(pull, lockContext)
   const capContext = { cwd: env.config.repos[repoKey], base: pull.baseSha, head: pull.headSha }
   // A re-plan record names the branch that it left. A pull request that is still open on it closes, unless it waits on the owner.
-  const replanned = ticket === null || waitingOnOwner ? undefined : replansOf(ticket).findLast((record) => record.branch === pull.headRef)
+  const replanned = ticket === null || waitingOnOwner ? undefined : replansOf(ticket).findLast((record) => record.branch === pull.headRef && record.plan !== SIZE_PLAN)
   const needsRetarget = pull.baseRef !== state.defaultBranch && !state.pulls.some((other) => !other.crossRepository && other.headRef === pull.baseRef && !mergedPulls.has(other))
   // While a worker runs on the branch, only the first Pullfrog request goes out. Every other action waits for the worker to exit.
   // A lock, a re-plan record, a retarget or the size cap holds that request too. A fork can name its head like a worker branch, so it is never held here.
@@ -3545,7 +3575,8 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const reviewMark = kind === "fix" && order.review?.submittedAt ? { reviewAt: order.review.submittedAt } : {}
   // `read` is the time up to which the order holds the ticket, so a note written while the tick ran is still a change.
   const readMark = { ...(ticket.readAt ? { read: ticket.readAt } : {}), ...(classStep ? { classStep: true } : {}) }
-  const launchRecord = { kind, part: part?.number ?? null, branch, pr: pull?.number ?? null, ...baseMergeMark, ...reviewMark, model: ranModel, ...runnerMark, ...rowMark, log: logName, ...readMark }
+  const sizeMark = kind === "replan" && Array.isArray(order.overCap) ? { overCap: { branch: stuck.branch, reasons: order.overCap } } : {}
+  const launchRecord = { kind, part: part?.number ?? null, branch, pr: pull?.number ?? null, ...baseMergeMark, ...sizeMark, ...reviewMark, model: ranModel, ...runnerMark, ...rowMark, log: logName, ...readMark }
   await env.github.comment("tickets", ticket.number, marked("launch", JSON.stringify({ ...launchRecord, at: startedIso })))
   ticket.comments.push({ kind: "launch", body: marked("launch", JSON.stringify({ ...launchRecord, at: startedIso })), createdAt: startedIso })
   const refusal = blocked()
@@ -3575,6 +3606,8 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
     mem.woken = true
     mem.wake()
   }))
+  // The size re-plan run started, so the over-cap pull request closes on this tick. A failed close leaves it open for the answer of the run to close.
+  if (order.closeOverCap && stuck?.pr != null) await closeOverCap(env, { repoKey, ticket, number: stuck.pr, branch: stuck.branch, overCap: order.overCap, part: stuck.partNumber }).catch((error) => log(env, `${repoKey}#${stuck.pr}`, "close-over-cap-failed", error.message))
   return null
 }
 
@@ -3963,6 +3996,21 @@ const closeStuck = async (env, { repoKey, ticketNumber, number, branch, plan, co
 }
 
 /**
+ * Closes an open pull request over the size cap, with a marked `replan` comment. Its branch stays: the re-plan run reads it as the source of the split.
+ * The `replan` record on the ticket comes first, so a crashed or killed run never leaves a closed pull request with a branch and no record: the plan takes a new branch.
+ * A record that fails to land leaves the pull request open.
+ */
+const closeOverCap = async (env, { repoKey, ticket, number, branch, overCap, part = null }) => {
+  const ticketNumber = ticket.number
+  const count = sizeReplansSincePark(ticket).length
+  const body = marked("replan", JSON.stringify({ plan: SIZE_PLAN, branch, pr: number, part, count, overCap, at: new Date(env.now()).toISOString() }))
+  await env.github.comment("tickets", ticketNumber, body)
+  ticket.comments.push({ kind: "replan", body, createdAt: new Date(env.now()).toISOString() })
+  await env.github.comment(repoKey, number, marked("replan", `Closed by the driver: the pull request is over the size cap (${overCap.join(", ")}). Its branch \`${branch}\` is kept. A re-plan run splits the work into parts under the cap. The answer of the run is on ${issueLink(env, ticketNumber)}.`))
+  await env.github.closePull(repoKey, number)
+}
+
+/**
  * Applies the answer of a re-plan run. The `replan` record comes first: it names the branch that the plan left and it counts toward
  * `MAX_REPLANS`, so a step that fails later never lets a re-plan run twice for free. Then the pull request closes, then the
  * new part set or the note of the `fresh` plan is posted. A split that is no usable part set counts as `fresh`. The record keeps
@@ -4027,7 +4075,7 @@ const applyReplan = async (env, mem, states, exit, ticket, text) => {
  */
 const resumeReplans = async (env, tickets) => {
   for (const ticket of tickets) {
-    const record = replansOf(ticket).at(-1)
+    const record = replansOf(ticket).findLast((entry) => entry.plan !== SIZE_PLAN)
     if (typeof record?.note === "string" && !ticket.comments.some((entry) => entry.kind === "replan-note" && bodyAfterMarker(entry).trim() === record.note.trim())) {
       log(env, `ticket#${ticket.number}`, "replan note-resumed", `re-plan ${record.count}`)
       const body = marked("replan-note", record.note)
