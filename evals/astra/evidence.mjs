@@ -149,8 +149,7 @@ function offerContextEvidence(vars, withheld) {
     }))
   }
   return project({ issuedOffer: vars.issuedOffer ?? null,
-    selectedOfferKey: vars.clientContext?.selectedOfferKey ?? null,
-    mutationScope: { required: vars.expectations?.required ?? [], permittedMutations: vars.expectations?.permittedMutations ?? [] } })
+    selectedOfferKey: vars.clientContext?.selectedOfferKey ?? null })
 }
 
 export function attemptEvidence(entry, attempt) {
@@ -184,7 +183,6 @@ export function attemptEvidence(entry, attempt) {
       .map((part) => ({ kind: part.kind, subtype: part.block?.kind ?? null })),
     toolCalls,
     timing: timingEvidence(output?.trace?.timing),
-    savedStep: entry.gradingResult?.componentResults?.find((assertion) => assertion.assertion?.metric === 'savedStep')?.metadata?.savedStep ?? null,
     ...(output?.offerReadback ? { offerReadback: output.offerReadback } : {}),
     renderError: output?.renderError ?? null,
     graderRationale: attempt.assertions.filter((assertion) => assertion.metric === 'finalAnswer')

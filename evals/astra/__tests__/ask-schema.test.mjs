@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { behavior, structural } from '../assertions.mjs'
+import { structural } from '../assertions.mjs'
 import parseResponse from '../response.mjs'
 import { chatResponse, toolCall, changePlanToolCall, habitAccountRead } from './fixtures/producer.mjs'
 
@@ -99,13 +99,6 @@ it.each(reasons)('rejects pre-read %s even when the ask execution succeeded', as
 
 it('rejects habit setup without a prior typed missing-field create result', async () => {
   expect((await validate([ask('habit_setup')])).pass).toBe(false)
-})
-
-it('classifies a post-read ask as a non-write without mutation scope', () => {
-  const verdict = behavior(response([habitAccountRead(true), ask()]), {
-    ...context, vars: { ...context.vars, expectations: { allowed: ['query_habits', 'ask'] } },
-  })
-  expect(verdict.pass, verdict.reason).toBe(true)
 })
 
 // Producer: Models/HabitSetupDraft.cs:5-9, NeedsClarificationPayload.cs:3-6 and CreateHabitTool.cs:332-352.

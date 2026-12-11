@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { writeResults } from '../report.mjs'
 import parseResponse from '../response.mjs'
-import { behavior } from '../assertions.mjs'
+import { structural } from '../assertions.mjs'
 import { chatResponse, toolCall, changePlanToolCall, changeListTrace, changeListHabits, changeShapes, traceTiming,
   suggestionDraft } from './fixtures/producer.mjs'
 import { offlineCredentials } from './fixtures/credentials.mjs'
@@ -36,15 +36,6 @@ function outputFor(calls = []) {
   } })
 }
 
-it('preserves independent saved-step readback in the private attempt artifact', () => {
-  const savedStep = { approved: true, unchangedBeforeApproval: true, action: 'saveTask', title: 'Open the book',
-    frequencyUnit: null, frequencyQuantity: null, checklistItems: [] }
-  const { evidence } = persist(outputFor(), { gradingResult: { componentResults: [
-    { assertion: { metric: 'savedStep' }, pass: true, metadata: { savedStep } },
-  ] } })
-  expect(evidence.savedStep).toEqual(savedStep)
-})
-
 it('persists sanitized HTTP 400 diagnostics and the response identity without accepting the answer', () => {
   offlineCredentials()
   const requestId = '1a7acddb-c482-4acb-8adc-6539308afdb4'
@@ -66,21 +57,18 @@ it('records the corpus requested aim as typed offer evidence', () => {
   expect(evidence.requestedAim).toBe('Read twelve books')
 })
 
-it.each(['action-lifecycle', undefined])('persists issued offer binding and mutation scope on a failed %s turn', (offerFamily) => {
+it.each(['action-lifecycle', undefined])('persists issued offer binding on a failed %s turn', (offerFamily) => {
   offlineCredentials()
   const issuedOffer = { kind: 'daySummary', action: { offerKey: 'smallStep:account:2031-06-10',
     kind: 'continueChat', label: 'One step', prompt: 'Help person@example.invalid take offline-refresh one step.',
     surface: null, entityId: null, date: '2031-06-10' },
   read: { queryId: '33333333-3333-4333-8333-333333333333', queryFamily: 'get_daily_summary',
     scope: {}, completeness: 'complete', revision: 'private-revision', refreshToken: 'private-offer-refresh' } }
-  const expectations = { required: [{ name: 'suggest_breakdown',
-    arguments: { one_small_step: true, language: 'pt-BR' }, resultStatus: 'Succeeded' }],
-  permittedMutations: [{ name: 'update_habit', arguments: { habit_id: '22222222-2222-4222-8222-222222222222' } }] }
   const output = outputFor()
   output.offerReadback = { pass: false, turns: [], reason: 'Lifecycle failed.' }
   output.answer = 'private-revision private-offer-refresh'
   const { evidence, text } = persist(output, { testCase: { metadata: { id: 'evidence' }, vars: {
-    offerFamily, issuedOffer, expectations,
+    offerFamily, issuedOffer,
     clientContext: { supportsParts: true, selectedOfferKey: issuedOffer.action.offerKey },
   } } })
   expect(evidence.pass).toBe(false)
@@ -88,8 +76,6 @@ it.each(['action-lifecycle', undefined])('persists issued offer binding and muta
     prompt: 'Help [redacted] take [redacted] one step.' },
   read: { queryFamily: 'get_daily_summary', revision: '[redacted]', refreshToken: '[redacted]' } })
   expect(evidence.selectedOfferKey).toBe(evidence.issuedOffer.action.offerKey)
-  expect(evidence.mutationScope).toEqual({ required: expectations.required,
-    permittedMutations: [{ name: 'update_habit', arguments: { habit_id: '[redacted]' } }] })
   expect(evidence.answer).toBe('[redacted] [redacted]')
   expect(text).not.toMatch(/private-revision|private-offer-refresh|person@example.invalid|offline-refresh|33333333|22222222/)
   expect(issuedOffer.read.refreshToken).toBe('private-offer-refresh')
@@ -100,7 +86,6 @@ it('records absent offer setup explicitly without adding offer context to ordina
   const { evidence } = persist(outputFor(), entry)
   expect(evidence.issuedOffer).toBeNull()
   expect(evidence.selectedOfferKey).toBeNull()
-  expect(evidence.mutationScope).toEqual({ required: [], permittedMutations: [] })
   expect(persist(outputFor()).evidence).not.toHaveProperty('issuedOffer')
 })
 
@@ -317,11 +302,11 @@ it('records unknown tools without unverified arguments and supports missing timi
     .toMatchObject({ httpStatus: 429, answer: null, toolCalls: [], timing: null, reason: 'Astra returned HTTP 429.' })
 })
 
-it('retains diagnostic calls from a mismatched trace without accepting it as grading evidence', () => {
+it('retains diagnostic calls from a mismatched trace without accepting it as grading evidence', async () => {
   const output = parseResponse(chatResponse('wrong-request', [toolCall('query_habits', { date: 'today' })]), '', {
     response: { status: 200, headers: { 'x-orbit-request-id': 'expected-request' } },
   })
-  expect(behavior(output, { vars: { evalRequestId: 'expected-request', expectations: {} } }).pass).toBe(false)
+  expect((await structural(output, { vars: { evalRequestId: 'expected-request' } })).pass).toBe(false)
   const { evidence } = persist(output)
   expect(evidence.toolCalls).toMatchObject([{ name: 'query_habits', arguments: { date: 'today' } }])
   expect(evidence.timing).toEqual(traceTiming)

@@ -116,7 +116,7 @@ it('still counts an unredacted schema failure on a passing case as a regression'
   await expect(replayWindow(source, `${directory}/output`)).rejects.toThrow('changed a previously passing case')
 })
 
-it('keeps the recorded tool grades of a case with an outcome and grades its calls against no expectations', async () => {
+it('keeps the recorded assertions of a case with an outcome and adds no note for its calls', async () => {
   const descriptor = readCorpus().find((entry) => entry.metadata.id === 'composition-medical-correction-en')
   const scope = { metric: 'toolBehavior', pass: false, reason: 'Mutation outside the declared operation scope: log_habit' }
   const attempt = { caseId: descriptor.metadata.id, repeat: 1, pass: false, toolCalls: [], assertions: [scope],

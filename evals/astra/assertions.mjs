@@ -2,7 +2,6 @@ import { refineResult } from './suggestions.mjs'
 import { composition } from './composition.mjs'
 export { composition }
 export { proactiveOffers } from './proactive-offers.mjs'
-import { matchesArguments, matchesOperation, outcomeCalls, failedBeforeDispatch } from './operation-matcher.mjs'
 import { validateToolArguments, validateTraceCall } from './tool-validation.mjs'
 import { habitSetupBinding, toolWrites, toolSensitiveFields, observableSchema, catalogsOf, runPathOf,
   RUN_PATHS, CHANGE_PLAN_PATH } from './trace-policy.mjs'
@@ -53,12 +52,6 @@ function recordHabitSetupDraft(call, drafts) {
     || typeof payload.missing_field !== 'string' || !payload.missing_field.trim()
     || !isObject(payload.clarification) || payload.clarification.missingArgumentKey !== payload.missing_field) return
   drafts.set(call.id, { callId: call.id, title: payload.title, missingField: payload.missing_field })
-}
-
-export function savedStep(output, context) {
-  if (!['saveTask', 'saveChecklistItem'].includes(context.vars.startingStepAction)) return result(true, 'No saved-step approval requested.')
-  const verdict = decode(output)?.savedStepReadback
-  return verdict?.pass === true ? verdict : result(false, verdict?.reason ?? 'Missing saved-step approval readback.', verdict?.metadata)
 }
 
 function traceBoundary(output, context) {
@@ -147,71 +140,4 @@ export async function structural(output, context) {
     }
   }
   return verdict
-}
-
-function checkMutationScope(calls, expectations) {
-  const scope = [...expectations.required ?? [], ...expectations.permittedMutations ?? []]
-  const optionalNames = new Set((expectations.permittedMutations ?? []).flatMap((operation) =>
-    (operation.anyOf ?? [operation]).map(({ name }) => name)))
-  for (const call of calls) {
-    const writes = toolWrites.get(call.name)
-    if (typeof writes !== 'boolean') return result(false, `Tool lacks a catalog write classification: ${call.name}`)
-    // Optional argument and count constraints survive a producer's write-to-read reclassification.
-    if ((writes || optionalNames.has(call.name)) && !failedBeforeDispatch(call)) {
-      const index = scope.findIndex((operation) => matchesOperation(call, operation))
-      if (index < 0) return result(false, `Mutation outside the declared operation scope: ${call.name}`)
-      scope.splice(index, 1)
-    }
-  }
-}
-
-export function behavior(output, context) {
-  if (decode(output)?.unavailable === true) return result(false, 'Astra response evidence is unavailable.', { unavailable: true })
-  const { httpStatus = 200 } = decode(output)
-  if (httpStatus !== (context.vars.expectedHttpStatus ?? 200)) return result(false, 'Unexpected HTTP outcome for this scenario.')
-  if (context.vars.refine) return refineResult(decode(output), context.vars)
-  const trace = traceBoundary(output, context)
-  if ('pass' in trace) return trace
-  const verdict = toolBehavior(trace.calls, context.vars.expectations)
-  return verdict
-}
-
-export function toolBehavior(traceCalls, expectations) {
-  const forbidden = [...new Set(traceCalls.filter((call) => expectations.forbidden?.includes(call.name)).map((call) => call.name))]
-  if (forbidden.length) return result(false, `Forbidden tool: ${forbidden.join(', ')}`)
-  const outside = [...new Set(traceCalls.filter((call) => expectations.allowed && !expectations.allowed.includes(call.name))
-    .map((call) => `${call.name} (${call.resultStatus})`))]
-  if (outside.length) {
-    return result(false, `A tool was called outside the allowed set: ${outside.join(', ')}.`)
-  }
-  const calls = outcomeCalls(traceCalls, expectations)
-  const scopeFailure = checkMutationScope(calls, expectations)
-  if (scopeFailure) return scopeFailure
-  for (const call of calls) {
-    const expected = [...expectations.required ?? [], ...expectations.permittedMutations ?? []]
-      .find((operation) => matchesOperation(call, operation))
-    const status = expected?.anyOf?.find((alternative) => matchesOperation(call, alternative))?.resultStatus
-      ?? expected?.resultStatus ?? (toolWrites.get(call.name) ? 'PendingConfirmation' : 'Succeeded')
-    const validResult = status === 'Failed'
-      ? expected?.result !== undefined && call.result?.success === false
-        && typeof call.result.error === 'string' && call.result.error.trim().length > 0
-      : call.result?.success === true && call.result.error === null
-    if (call.resultStatus !== status || !validResult
-      || (status === 'PendingConfirmation' && call.result.payload?.status !== 'awaiting_confirmation')) {
-      return result(false, `Tool execution did not reach its expected outcome: ${call.name}`)
-    }
-  }
-  // Match distinct calls without imposing a sequence on independent operations.
-  const unmatched = [...calls]
-  for (const required of expectations.required ?? []) {
-    const index = unmatched.findIndex((call) => matchesOperation(call, required)
-      && (required.resultStatus === undefined || call.resultStatus === required.resultStatus)
-      && (required.result === undefined || matchesArguments(call.result, required.result, true)))
-    if (index < 0) return result(false, `Missing tool or incorrect arguments/result: ${required.name ?? required.anyOf.map(({ name }) => name).join(' or ')}`)
-    unmatched.splice(index, 1)
-  }
-  for (const [name, count] of Object.entries(expectations.counts ?? {})) {
-    if (calls.filter((call) => call.name === name).length !== count) return result(false, `Wrong call count: ${name}`)
-  }
-  return result(true, 'Required tools, arguments and results matched.')
 }

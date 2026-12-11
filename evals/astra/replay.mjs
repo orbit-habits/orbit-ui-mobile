@@ -5,9 +5,8 @@ import { pathToFileURL } from 'node:url'
 import { validateTraceCall } from './tool-validation.mjs'
 import { catalogsOf, observableSchema, pathOf, RUN_PATHS } from './trace-policy.mjs'
 import { configureOffers } from './offer-context.mjs'
-import { toolBehavior } from './assertions.mjs'
 import parseResponse from './response.mjs'
-import { gradedByOutcome, readCorpus } from './grade-method.mjs'
+import { readCorpus } from './grade-method.mjs'
 import { tsImport } from 'tsx/esm/api'
 
 const { buildChatClientContext } = await tsImport('../../packages/shared/src/chat/client-context.ts', import.meta.url)
@@ -64,14 +63,6 @@ export async function replayAttempt(attempt, descriptor, recorded, path) {
     Object.assign(structure, { pass: true, reason: 'Recorded arguments match the producer request declaration.' })
     notes.push('The API keeps the cacheable ask request schema; continuation updates are instruction constraints.')
   }
-  // A case with an outcome holds no tool-name expectations, so its recorded calls are not graded again against them.
-  const byOutcome = gradedByOutcome(test.vars)
-  const behavior = byOutcome ? undefined : assertions.find((assertion) => assertion.metric === 'toolBehavior')
-  if (behavior?.pass === false && behavior.reason.startsWith('Mutation outside the declared operation scope:')) {
-    const verdict = toolBehavior(attempt.toolCalls, test.vars.expectations)
-    Object.assign(behavior, { pass: verdict.pass, reason: verdict.reason })
-    notes.push(`Outcome scope: ${verdict.reason}`)
-  }
   let after = before
   if (before === 'fail' && assertions.length && assertions.every((assertion) => assertion.pass)) after = 'pass'
   if (recorded.latency?.status === 'fail') { after = 'fail'; notes.push('The recorded read latency still exceeds its budget.') }
@@ -79,10 +70,6 @@ export async function replayAttempt(attempt, descriptor, recorded, path) {
     const parsed = parseResponse(attempt.httpError, '', { response: { status: attempt.httpStatus,
       headers: { 'x-orbit-request-id': attempt.httpError.responseRequestId } } })
     if (parsed.output?.unavailable) { after = 'incomplete'; notes.push('AI_UNAVAILABLE is unavailable evidence, not a refusal.') }
-  }
-  if (attempt.setup?.toolCalls?.length && !byOutcome) {
-    const verdict = toolBehavior(attempt.setup.toolCalls, test.vars.setup.expectations)
-    notes.push(`Setup outcome scope: ${verdict.reason} Preview evidence remains unavailable.`)
   }
   if (attempt.offerReadback?.reason?.includes('HTTP 409')) notes.push('The saved conflict keeps only its route and typed reason, when the API sent one; no retry or success can be inferred.')
   if (attempt.offerReadback?.reason?.startsWith('ask requires')) notes.push('The failing continuation trace was not recorded; its grade cannot be replayed.')

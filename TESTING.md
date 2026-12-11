@@ -681,9 +681,8 @@ approves the preview through the confirmation gateway and reads the saved state 
 save is one `create` with a one-time frequency, no frequency quantity and the rows `days`, `is_bad_habit`,
 `is_general` and `parent_habit_id` as exact preview text when the preview shows them. The readback reads the title and
 the schedule fields only, so the preview grades those four rows. A checklist save is one `update` of the stored habit:
-every existing item and checked state stays in order, and the new step is appended once as unchecked. The `savedStep`
-assertion stays in the configuration and passes for every case. Confirmation tokens and execution response bodies are
-never evidence. These offline tests do not replace the app-launch gate on the matching API commit.
+every existing item and checked state stays in order, and the new step is appended once as unchecked.
+Confirmation tokens and execution response bodies are never evidence. These offline tests do not replace the app-launch gate on the matching API commit.
 
 Brain dump cases cover mixed tasks and habits, existing activity reuse and requested ideas in
 en and pt-BR. Each attempt uses the isolated fixture reset and snapshots stored habits before chat. Each case holds
@@ -1100,7 +1099,7 @@ ones retitled and the rest unchanged. A case with no `questions` form allows no 
 A card case adds `answer.sameTitle` (the decided `deleted` and `renamed` positions) and `answer.text` (the typed answer
 in each locale), with `outcome.questions` and `composition.allowQuestion`. `composition.allowQuestion` grades the layout of each
 question turn that the conversation held before the preview (one `choice` or `question` card with at most one short line beside it,
-or no block and one to three short lines). It grades the layout only, with no operation, follow-up or status check:
+or no block and one to three short lines). Each such response gets the checks of a final response (operations, follow-ups, layout):
 `core/conversation.mjs` keeps each such response in `questionResponses`, because the final turn holds the preview alone.
 When the first turn asks, each option stands for the records its `ask` call declares
 in `target_ids`. An option that declares none stands for its own id when that id is a nonempty GUID, in the order of
@@ -1400,7 +1399,7 @@ Forced-second-call checks in fix rounds use recorded responses or a fake complet
 Fixture timings do not calibrate the budget. No additional live latency run is permitted.
 
 The corpus classifies `composition.mode: data` as read cases, together with legacy `fallback` cases
-that declare nonempty read-only `expectations.allowed` tools or `outcome: { read: true }`. Preview, clarification and refusal
+that declare `outcome: { read: true }`. Preview, clarification and refusal
 cases retain their existing assertions. Each read case must still pass every capability assertion;
 the median must be below the budget.
 Any count other than exactly `k` completed requests, or a fixture-precondition failure, leaves latency incomplete,
@@ -1511,7 +1510,7 @@ receives HTTP metadata only, so it never invents `context.vars`.
 The adapter exposes `available`, `unavailable`, `mismatched` and `refused` evidence states.
 Missing or malformed traces, unknown statuses, mismatched identities, withheld results or
 arguments, and duplicate call IDs cannot pass. Required fields removed or marked
-`[redacted]` by the API sanitizer cannot satisfy argument/result expectations. The adapter
+`[redacted]` by the API sanitizer cannot pass. The adapter
 retains sanitized evidence without claiming that every sensitive field is present.
 Unavailable evidence makes the summary incomplete and exits nonzero. A real behavior or
 final-answer failure remains a failure even when evidence is also unavailable. Legacy skipped
