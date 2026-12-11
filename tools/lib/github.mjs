@@ -572,6 +572,12 @@ const normalizeComment = (comment) => ({
   kind: MARKER.exec(comment.body)?.[1] ?? null,
 })
 
+/** The comments of a pull request that the driver reads: a driver marker, a `@pullfrog review` request or a comment of the `pullfrog` login. Takes the raw nodes of the `comments` connection. */
+export const normalizePullComments = (rawNodes) =>
+  rawNodes
+    .filter((comment) => MARKER.test(comment.body) || /@pullfrog review/.test(comment.body) || botLogin(comment.author) === "pullfrog")
+    .map(normalizeComment)
+
 const normalizePull = (raw, ticketRepository, former = [], projectOwner = null) => {
   const protection = raw.baseRef?.branchProtectionRule
   return {
@@ -620,7 +626,7 @@ const normalizePull = (raw, ticketRepository, former = [], projectOwner = null) 
     })),
     threads: nodes(raw.reviewThreads).map((thread) => ({ id: thread.id, resolved: thread.isResolved, author: botLogin(thread.comments?.nodes?.[0]?.author) })),
     threadsComplete: raw.reviewThreads?.pageInfo?.hasNextPage === false,
-    comments: nodes(raw.comments).filter((comment) => MARKER.test(comment.body) || /@pullfrog review/.test(comment.body) || botLogin(comment.author) === "pullfrog").map(normalizeComment),
+    comments: normalizePullComments(nodes(raw.comments)),
   }
 }
 
