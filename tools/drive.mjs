@@ -1750,7 +1750,7 @@ const readLock = async (env, repoKey, repoPath, pull, worktree = repoPath) => {
       const main = `origin/${PROTECTED_BRANCH}`
       if (!env.dryRun) await env.git(repoPath, ["fetch", "origin", PROTECTED_BRANCH])
       const grep = async (pattern) => {
-        const found = await env.git(repoPath, ["grep", "-l", "-E", pattern, main, "--", "apps/web"])
+        const found = await env.git(repoPath, ["grep", "--no-color", "-l", "-E", pattern, main, "--", "apps/web"])
         return found.status === 0 ? found.stdout.split("\n").filter(Boolean).map((line) => line.slice(main.length + 1)) : []
       }
       return await lockSetsOf({ read: (path) => showAt(env, repoPath, main, path), grep })
@@ -1789,7 +1789,7 @@ const readFlagLock = async (env, repoKey, repoPath, pull, base, files) => {
   const holders = new Set()
   let grepped = true
   for (const revision of [base, pull.headSha]) {
-    const held = await env.git(repoPath, ["grep", "-z", "-l", "-E", "features|useFlag|resolveFlag|isFeatureEnabled", revision, "--", ...files])
+    const held = await env.git(repoPath, ["grep", "--no-color", "-z", "-l", "-E", "features|useFlag|resolveFlag|isFeatureEnabled", revision, "--", ...files])
     if (held.status !== 0 && held.status !== 1) grepped = false
     for (const name of (held.stdout ?? "").split("\0").filter(Boolean)) holders.add(name.slice(revision.length + 1))
   }

@@ -41,6 +41,10 @@ export const cases = () => {
   const bare = stageRepository("bare", "orbit-ui-mobile", { "src/a.mjs": `const a = 1\nconst OWNER = "${OWNER}"\n`, "src/b.mjs": "const b = 2\n" })
   sweep("a hit that no entry keeps exits 1 and names the file and the line", [bare], none, { status: 1, stderr: /orbit-ui-mobile: src\/a\.mjs:2: const OWNER = "thomasluizon"[\s\S]*1 of 1 hits/ })
 
+  const colored = stageRepository("colored", "orbit-ui-mobile", { "src/a.mjs": `const a = 1\nconst OWNER = "${OWNER}"\n` })
+  spawnSync("git", ["-C", colored, "config", "color.ui", "always"])
+  sweep("a repository whose git config colors grep output still names the plain file and line", [colored], none, { status: 1, stderr: /orbit-ui-mobile: src\/a\.mjs:2: const OWNER = "thomasluizon"/ })
+
   const clean = stageRepository("clean", "orbit-ui-mobile", { "src/b.mjs": "const b = 2\n" })
   sweep("a repository with no hit passes", [clean], none, { status: 0, stdout: /0 hits, all kept/ })
 

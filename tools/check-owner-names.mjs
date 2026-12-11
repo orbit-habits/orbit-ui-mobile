@@ -109,7 +109,7 @@ const repositoryName = (repository) => {
 
 /** Each hit of one repository as { path, line, text }. Throws a message when git fails. */
 const hitsOf = (repository) => {
-  const result = git(repository, ["grep", "-n", "-I", "-z", "--full-name", "-e", SEARCHED])
+  const result = git(repository, ["grep", "--no-color", "-n", "-I", "-z", "--full-name", "-e", SEARCHED])
   if (result.error) throw new Error(`cannot run git in ${repository}: ${result.error.message}`)
   if (result.status === 1) return []
   if (result.status !== 0) throw new Error(`git grep failed in ${repository}: ${result.stderr.trim()}`)
