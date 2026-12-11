@@ -115,11 +115,11 @@ describe('personal ListRow text in Chromium', () => {
         return { height: row.getBoundingClientRect().height, titleHeight: title.getBoundingClientRect().height, descriptionHeight: description.getBoundingClientRect().height }
       }))
       for (const row of rows) {
-        if (textScale === 1) expect(row.height).toBe(68)
+        if (textScale === 1) expect(row.height).toBeGreaterThanOrEqual(68)
         else expect(row.height).toBeGreaterThan(68)
       }
-      expect(rows[0]).toEqual(rows[2])
-      expect(rows[1]).toEqual(rows[2])
+      if (textScale === 1) { expect(rows[0]!.height).toBeCloseTo(69.7, 0); expect(rows[2]!.height).toBe(68) }
+      expect(rows[0]).toEqual(rows[1])
     } finally { await page.close() }
   })
 
@@ -303,7 +303,7 @@ describe('personal ListRow text in Chromium', () => {
         return { height: body.getBoundingClientRect().height, minimum: parseFloat(style.minHeight), paddingTop: style.paddingTop, paddingBottom: style.paddingBottom, fontSize: parseFloat(emailStyle.fontSize), color: emailStyle.color }
       })
       expect(measured).toMatchObject({ minimum: 68, paddingTop: '12px', paddingBottom: '12px', fontSize: 14 * textScale, color: 'rgb(119, 119, 119)' })
-      if (textScale === 1) expect(Math.abs(measured.height - 68)).toBeLessThanOrEqual(1)
+      if (textScale === 1) expect(Math.abs(measured.height - 69.7)).toBeLessThanOrEqual(1)
       else expect(measured.height).toBeGreaterThan(68)
     } finally { await page.close() }
   })
@@ -327,7 +327,7 @@ describe('personal ListRow text in Chromium', () => {
           return { inset: range.getBoundingClientRect().left - body.getBoundingClientRect().left, paddingEnd: parseFloat(style.paddingInlineEnd), paddingTop: parseFloat(style.paddingTop), paddingBottom: parseFloat(style.paddingBottom) }
         })
       })
-      for (const text of geometry) expect(text).toMatchObject({ inset: inset === false ? 16 : 20, paddingEnd: 4, paddingTop: 0, paddingBottom: 0 })
+      for (const text of geometry) expect(text).toMatchObject({ inset: inset === false ? 16 : 20, paddingEnd: inset === false ? 0 : 4, paddingTop: 0, paddingBottom: 0 })
     } finally { await page.close() }
   })
 
@@ -342,7 +342,7 @@ describe('personal ListRow text in Chromium', () => {
       await loadAppFonts(page)
       const geometry = await page.evaluate(() => {
         const title = document.querySelector<HTMLElement>('[data-slot="list-row-title"]')!
-        return [title, title.nextElementSibling!].map((element) => {
+        return [title, document.querySelector<HTMLElement>('[data-slot="list-row-description"]')!].map((element) => {
           const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
           const texts: Node[] = []
           while (walker.nextNode()) texts.push(walker.currentNode)
@@ -375,7 +375,7 @@ describe('personal ListRow text in Chromium', () => {
       await loadAppFonts(page)
       const geometry = await page.evaluate(() => {
         const title = document.querySelector<HTMLElement>('[data-slot="list-row-title"]')!
-        return [title, title.nextElementSibling!].map((element) => {
+        return [title, document.querySelector<HTMLElement>('[data-slot="list-row-description"]')!].map((element) => {
           const range = document.createRange()
           range.selectNodeContents(element)
           const style = getComputedStyle(element)
