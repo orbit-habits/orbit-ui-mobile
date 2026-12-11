@@ -7237,6 +7237,51 @@ const replanCases = async () => {
     only(at380.calls, "closePull").length, at380.launched.length, recordsOn(at380, "replan").length,
   ], [1, [true], 0, 0, 0])
 
+  // The owner decision of 2026-12-11: the size re-plan has its own count, a record at the close and a park when a split leaves no smaller piece.
+  const sizeLaunch = (offset, from, reasons) => launchComment("replan", "chore/ticket-7-replan", offset, null, { model: OPUS, overCap: { branch: from, reasons } })
+  const sizeRecord = (from, offset = -30 * MINUTE) => comment("replan", JSON.stringify({ plan: "size", branch: from, pr: 30, part: null, count: 1, overCap: ["size-over-cap:500"], at: iso(offset) }), offset)
+  const bigPull = (lines = 500) => ({ ui: [pull(30, { reviews: [], comments: [], diffFiles: [diffFile("apps/web/a.ts", lines)] })] })
+  const closeOrder = (scene) => scene.calls.findIndex((entry) => entry[0] === "closePull")
+  const recordOrder = (scene) => scene.calls.findIndex((entry) => entry[0] === "comment" && entry[2] === 7 && entry[3].startsWith(marked("replan", "")))
+  const closed = JSON.parse(recordsOn(oversized, "replan")[0] ?? "{}")
+  same("drive: the tick writes the replan record on the ticket before it closes the pull request, so a crash after the close leaves a record", [
+    recordOrder(oversized) >= 0 && recordOrder(oversized) < closeOrder(oversized),
+    [closed.plan, closed.branch, closed.pr, closed.overCap],
+    JSON.parse(recordsOn(oversized, "launch")[0] ?? "{}").overCap?.reasons,
+  ], [true, ["size", branch, 30, ["size-over-cap:59000"]], ["size-over-cap:59000"]])
+
+  const sizeCrashed = scenario({ tickets: [ticket(7, { comments: [launchComment("build", "chore/ticket-7", -300 * MINUTE), sizeRecord("chore/ticket-7")] })] })
+  await sizeCrashed.run()
+  const noSizeRecord = scenario({ tickets: [ticket(7, { comments: [launchComment("build", "chore/ticket-7", -300 * MINUTE)] })] })
+  await noSizeRecord.run()
+  same("drive: a branch that its size record names as left gets a new branch for the next build, and a branch with no record keeps its name", [
+    sizeCrashed.launched.map((entry) => entry.worktree.split("/").at(-1)), noSizeRecord.launched.map((entry) => entry.worktree.split("/").at(-1)),
+  ], [["chore-ticket-7-r2"], ["chore-ticket-7"]])
+
+  const sizeSpent = scenario({ tickets: [ticket(7, { comments: [sizeLaunch(-120 * MINUTE, "chore/ticket-7-a", ["size-over-cap:9000"]), sizeLaunch(-60 * MINUTE, "chore/ticket-7-b", ["size-over-cap:3000"])] })], pulls: bigPull() })
+  await sizeSpent.run()
+  same("drive: an over-cap pull request after MAX_SIZE_REPLANS size re-plans parks the ticket and starts no run", [sizeSpent.launched.length, recordsOn(sizeSpent, "parked")[0]?.includes("after 2 size re-plans")], [0, true])
+
+  const stalled = scenario({ tickets: [ticket(7, { comments: [sizeLaunch(-60 * MINUTE, "chore/ticket-7-old", ["size-over-cap:450"])] })], pulls: bigPull() })
+  await stalled.run()
+  const shrunk = scenario({ tickets: [ticket(7, { comments: [sizeLaunch(-60 * MINUTE, "chore/ticket-7-old", ["size-over-cap:3000"])] })], pulls: bigPull() })
+  await shrunk.run()
+  const retried = scenario({ tickets: [ticket(7, { comments: [sizeLaunch(-60 * MINUTE, branch, ["size-over-cap:500"])] })], pulls: bigPull() })
+  await retried.run()
+  same("drive: a split that leaves a piece no smaller than the piece before it parks the ticket, a smaller piece or a retry on the same branch gets its re-plan", [
+    [stalled.launched.length, recordsOn(stalled, "parked")[0]?.includes("no smaller than the piece before it")],
+    [shrunk.launched.length, recordsOn(shrunk, "parked").length],
+    [retried.launched.length, recordsOn(retried, "parked").length],
+  ], [[0, true], [1, 0], [1, 0]])
+
+  const apart = scenario({ tickets: [ticket(7, { comments: [...ladder("chore/ticket-7", "build"), sizeLaunch(-90 * MINUTE, "chore/ticket-7-old", ["size-over-cap:9000"])] })] })
+  await apart.run()
+  same("drive: a size re-plan launch never counts toward MAX_REPLANS, so a ladder end still gets its re-plan run", [apart.launched.length, recordsOn(apart, "parked").length], [1, 0])
+
+  const keptRecord = scenario({ tickets: [ticket(7, { comments: [sizeLaunch(-60 * MINUTE, branch, ["size-over-cap:59000"]), sizeRecord(branch)] })], pulls: bigPull(59000) })
+  await keptRecord.run()
+  same("drive: a size record never closes the pull request as a stuck plan and never deletes its branch", [only(keptRecord.calls, "deleteBranch").length, keptRecord.launched.length], [0, 1])
+
   const noReplanOrClose = (scene) => [
     scene.launched.length,
     recordsOn(scene, "replan").length,
