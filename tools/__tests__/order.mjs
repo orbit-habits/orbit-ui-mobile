@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { MAX_CHANGED_FILES, MAX_CHANGED_LINES, TARGET_CHANGED_LINES } from "../lib/diff-size.mjs"
-import { END_RULE, OPEN_BODY_RULE, ORDER_KINDS, PROOF_RULE, SIZE_LINE, SIZE_CAP_DECISION, isSizeCapQuestion, brokenPartHeadings, duplicateParts, highestTotal, needsOf, ownerParts, parseReplanAnswer, parseWaitAnswer, noteKind, noteSections, partOf, partProblem, renderBrief, renderOrder, renderResumeOrder, splitProblem, withTotal } from "../lib/order.mjs"
+import { DONE_RULE, END_RULE, OPEN_BODY_RULE, ORDER_KINDS, PROOF_RULE, SIZE_LINE, SIZE_CAP_DECISION, isSizeCapQuestion, brokenPartHeadings, duplicateParts, highestTotal, needsOf, ownerParts, parseReplanAnswer, parseWaitAnswer, noteKind, noteSections, partOf, partProblem, renderBrief, renderOrder, renderResumeOrder, splitProblem, withTotal } from "../lib/order.mjs"
 import { isPartProblem } from "../lib/github.mjs"
 import { REPO_ROOT, T, same } from "./_harness.mjs"
 
@@ -150,6 +150,8 @@ export const cases = async () => {
   }
   const sized = renderOrder({ kind: "build part", ticket: TICKET, comments: fiveParts, place: PLACE, partNumber: 2 })
   same("lib/order.mjs: a build part order holds the size line once", sized.split(SIZE).length - 1, 1)
+  const holdsDone = (kind) => renderOrder({ kind, ticket: TICKET, comments: fiveParts, partNumber: 2, place: PLACE, ...ORDER_INPUTS[kind] }).split(DONE_RULE).length - 1
+  same("lib/order.mjs: only a build order holds the done rule, once, and the rule names the DONE line, its two proofs, no commit and no orbit-pull.md", [ORDER_KINDS.filter((kind) => kind !== "find" && kind !== "replan").map(holdsDone), ["make no commit and write no `orbit-pull.md`", "`DONE: <URL of the ticket comment or merged pull request that proves it>`", "the text of this order or a merged commit on `origin/main`"].every((words) => DONE_RULE.includes(words))], [ORDER_KINDS.filter((kind) => kind !== "find" && kind !== "replan").map((kind) => (kind === "build" || kind === "build part" ? 1 : 0)), true])
   const build = renderBrief({ kind: "build", place: PLACE, ticket: TICKET })
   T("lib/order.mjs: a build brief says to push nothing, to write orbit-pull.md in the git directory with an optional Labels line, and that the driver opens the pull request", build.includes("Push nothing and open no pull request: the driver pushes the branch and opens a non-draft pull request.") && build.includes("`orbit-pull.md` in your git directory (`git rev-parse --absolute-git-dir`)") && build.includes("`Labels: <label>, <label>`") && !build.includes("Commit and push"))
   T("lib/order.mjs: a build brief tells the worker to write a ticket wait as blocked by #<n> and a run wait as wait:", build.includes("Start an item that waits on another ticket with `blocked by #<n>`.") && build.includes("Start an item that waits on a release or a scheduled run with `wait: <repo> <workflow>: <what to read>`."))
