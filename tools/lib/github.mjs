@@ -1521,13 +1521,17 @@ const SENTRY_RELEASES = {
   "orbit-mobile": { repoKey: "ui", task: "android-release", name: ({ payload }) => `org.useorbit.app@${payload.app_version}+${payload.android_version_code}` },
 }
 
-/** The Sentry release name of the production deployment that carries the merge of the pull request that tracks the ticket, or null while no production deployment carries it. */
+/**
+ * The fix of a ticket in a Sentry project. `merged` is true when a merged pull request tracks the ticket. `release` is the Sentry release name of the production deployment that carries that merge, or null while no production deployment carries it.
+ * A ticket that closed with no merged pull request (a duplicate or a not-planned close) has no fix, and a project with no repository has none.
+ */
 export const sentryFixRelease = async (projectSlug, ticketNumber, seams = {}) => {
   const target = SENTRY_RELEASES[projectSlug]
-  if (target === undefined) return null
+  if (target === undefined) return { merged: false, release: null }
   const mergeSha = await trackedMergeSha(target.repoKey, ticketNumber, seams)
-  const deployment = mergeSha === null ? null : await deployedAt(target.repoKey, "production", target.task, seams)
-  return deployment !== null && (await isAncestor(target.repoKey, mergeSha, deployment.sha, seams)) ? target.name(deployment) : null
+  if (mergeSha === null) return { merged: false, release: null }
+  const deployment = await deployedAt(target.repoKey, "production", target.task, seams)
+  return { merged: true, release: deployment !== null && (await isAncestor(target.repoKey, mergeSha, deployment.sha, seams)) ? target.name(deployment) : null }
 }
 
 /** Resolves a Sentry issue in a release: an event of an older release is no regression, and an event of a newer one reopens the issue. https://docs.sentry.io/api/events/update-an-issue/ */

@@ -108,7 +108,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
       readProtectionChecks: async () => ({ strict: false, checks: [] }),
       writeProtectionChecks: record("writeProtectionChecks"),
       unmetDeployFirst: async () => unmet,
-      sentryFixRelease: async (project, number) => { calls.push(["sentryFixRelease", project, number]); return fixRelease },
+      sentryFixRelease: async (project, number) => { calls.push(["sentryFixRelease", project, number]); return typeof fixRelease === "function" ? fixRelease(number) : { merged: true, release: fixRelease } },
       createTicket: async (input) => { calls.push(["createTicket", input]); return { number: 99 } },
       readBoardFor: async (input) => { calls.push(["readBoardFor", input.number]); return board },
       comment: record("comment"), updateBody: record("updateBody"), editLabels: record("editLabels"), merge: record("merge"), resolveThreads: record("resolveThreads"), updateBranch: record("updateBranch"), retarget: record("retarget"), rerunFailed: record("rerunFailed"), closeTicket: record("closeTicket"), closePull: record("closePull"), deleteBranch: record("deleteBranch"), ensureLabel: record("ensureLabel"),
@@ -2897,6 +2897,19 @@ const intakeCases = async () => {
   same("drive: the resolve never sends the read token: with no resolve token an unresolved issue is not resolved", readOnly.puts, [])
   const refused = await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], issue: { substatus: "ongoing" }, failPut: true })
   same("drive: a refused resolve logs resolve-failed with the short id and the intake goes on", [refused.messages.filter((line) => line.includes(" intake resolve-failed (ORBIT-API-29: HTTP 403)")).length, refused.puts.length], [1, 1])
+  // #5 has a live fix. #6 names the same issue and closed later with no merged pull request: a duplicate or a not-planned close.
+  const duplicateLater = [closed(5, "2026-12-02T00:00:00Z"), closed(6, "2026-12-04T00:00:00Z")]
+  const fixOn5 = (number) => (number === 5 ? { merged: true, release: "Orbit.Api@aab18735d69018b108c0aedac3afbfff40749b84" } : { merged: false, release: null })
+  const skipped = await resolving({ tickets: duplicateLater, issue: { substatus: "ongoing" }, release: fixOn5 })
+  same("drive: an unresolved issue is resolved in the live fix release of the newest closed ticket that a merged pull request tracks, past a later close with none", [skipped.puts.map(([, , body]) => body.statusDetails.inRelease), skipped.calls.filter((entry) => entry[0] === "sentryFixRelease").map((entry) => entry[2]), queued(skipped).length], [["Orbit.Api@aab18735d69018b108c0aedac3afbfff40749b84"], [6, 5], 0])
+  const regressedPast = await resolving({ tickets: duplicateLater, issue: regressed, release: fixOn5, resolvedBefore: { at: lastEvent - MINUTE, ticket: 5 } })
+  same("drive: a regressed issue with an event after the driver resolved it in the fix of an earlier ticket is filed again past a later close with no merged pull request", [regressedPast.puts, queued(regressedPast).length], [[], 1])
+  const regressedFresh = await resolving({ tickets: duplicateLater, issue: regressed, release: fixOn5 })
+  same("drive: a regressed issue that the driver never resolved is resolved in the live fix of an earlier ticket past a later close with no merged pull request", [regressedFresh.puts.length, queued(regressedFresh).length], [1, 0])
+  const noFix = await resolving({ tickets: duplicateLater, issue: regressed, release: () => ({ merged: false, release: null }) })
+  same("drive: a regressed issue whose closed tickets have no merged pull request is filed again and not resolved", [noFix.puts, queued(noFix).length], [[], 1])
+  const noFixOngoing = await resolving({ tickets: duplicateLater, issue: { substatus: "ongoing" }, release: () => ({ merged: false, release: null }) })
+  same("drive: an unresolved issue whose closed tickets have no merged pull request is not filed and not resolved", [noFixOngoing.puts, queued(noFixOngoing).length], [[], 0])
   same("drive: a dry run resolves nothing and reads no release", [(await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], issue: { substatus: "ongoing" }, dryRun: true })).puts], [[]])
 }
 

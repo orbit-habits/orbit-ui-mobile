@@ -648,11 +648,12 @@ const pullfrogAndDeploymentCases = async (seams) => {
     ["/compare/", () => compare],
   ]
   for (const [project, release] of [["orbit-api", `Orbit.Api@${SHIPPED.api}`], ["orbit-web", SHIPPED.web], ["orbit-mobile", "org.useorbit.app@1.3.182+263"]]) {
-    same(`lib/github.mjs: the fix release of a ${project} issue is the Sentry release of the production deployment that carries the merge`, await sentryFixRelease(project, NEWEST_TICKET, seams(scripted(fixRoutes(project, "ahead\n")).run)), release)
+    same(`lib/github.mjs: the fix release of a ${project} issue is the Sentry release of the production deployment that carries the merge`, await sentryFixRelease(project, NEWEST_TICKET, seams(scripted(fixRoutes(project, "ahead\n")).run)), { merged: true, release })
   }
-  same("lib/github.mjs: a production deployment that does not carry the merge gives no fix release", await sentryFixRelease("orbit-web", NEWEST_TICKET, seams(scripted(fixRoutes("orbit-web", "behind\n")).run)), null)
-  same("lib/github.mjs: a ticket with no merged pull request gives no fix release and reads no deployment", await sentryFixRelease("orbit-web", NEWEST_TICKET, seams(scripted(fixRoutes("orbit-web", null)).run)), null)
-  same("lib/github.mjs: a Sentry project with no repository gives no fix release and reads nothing", [await sentryFixRelease("orbit-docs", NEWEST_TICKET, seams(noHold.run)), noHold.calls.length], [null, 0])
+  same("lib/github.mjs: a production deployment that does not carry the merge gives no fix release", await sentryFixRelease("orbit-web", NEWEST_TICKET, seams(scripted(fixRoutes("orbit-web", "behind\n")).run)), { merged: true, release: null })
+  const unmerged = scripted(fixRoutes("orbit-web", null))
+  same("lib/github.mjs: a ticket with no merged pull request has no fix, apart from a merged fix that no deployment carries, and reads no deployment", [await sentryFixRelease("orbit-web", NEWEST_TICKET, seams(unmerged.run)), unmerged.calls.some((call) => call.text.includes("deployments"))], [{ merged: false, release: null }, false])
+  same("lib/github.mjs: a Sentry project with no repository gives no fix release and reads nothing", [await sentryFixRelease("orbit-docs", NEWEST_TICKET, seams(noHold.run)), noHold.calls.length], [{ merged: false, release: null }, 0])
   const sent = []
   await sentryResolve(async (url, options) => { sent.push([url, options.method, options.headers.Authorization, JSON.parse(options.body)]); return { body: {}, link: null } }, "token", { id: "7881309699" }, "org.useorbit.app@1.3.182+263")
   same("lib/github.mjs: the Sentry resolve is a PUT of status resolved with the release in statusDetails.inRelease", sent, [["https://sentry.io/api/0/organizations/orbit-ai-habit-tracker/issues/7881309699/", "PUT", "Bearer token", { status: "resolved", statusDetails: { inRelease: "org.useorbit.app@1.3.182+263" } }]])

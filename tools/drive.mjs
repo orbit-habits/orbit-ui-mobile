@@ -5167,17 +5167,26 @@ const readResolved = (stateDir) => {
 }
 
 /**
- * Settles the Sentry issue of a finding that only closed tickets name. It returns true when the issue regressed after a resolve of the driver
- * in the fix release of the newest closed ticket, so a new ticket is due. It returns false otherwise.
- * The fix release is the newest production deployment that contains the merge of the newest closed ticket. With no such deployment yet, the issue stays as it is, so nothing is filed and the next tick tries again.
+ * Settles the Sentry issue of a finding that only closed tickets name. It returns true when a new ticket is due: the issue regressed after a resolve of the driver
+ * in the fix release of the fixed ticket, or the issue regressed and no closed ticket has a merged pull request. It returns false otherwise.
+ * The fixed ticket is the newest closed ticket that a merged pull request tracks. A later close with no merged pull request (a duplicate or a not-planned close) is no fix.
+ * The fix release is the newest production deployment that contains the merge of the fixed ticket. With no such deployment yet, the issue stays as it is, so nothing is filed and the next tick tries again.
  * With one, a regressed issue that the driver has not resolved for this ticket is resolved in that release instead of filed: Sentry then regresses it only on an event of that release or a newer one.
  * The resolve needs the `event:write` token, never the read token of the intake. A resolved issue leaves the unresolved list, so the call happens once. A failed call logs `intake resolve-failed` and the next tick tries again.
  */
 const settleFixed = async (env, resolveToken, found, named, { regressed = false } = {}) => {
   if (found.issue === undefined || env.dryRun || named.length === 0 || named.some((ticket) => ticket.state === "OPEN")) return false
-  const newest = named.reduce((latest, ticket) => (Date.parse(ticket.closedAt) > Date.parse(latest.closedAt) ? ticket : latest))
   try {
-    const release = await env.github.sentryFixRelease(found.issue.project.slug, newest.number)
+    let newest = null
+    let release = null
+    for (const ticket of [...named].sort((first, second) => Date.parse(second.closedAt) - Date.parse(first.closedAt))) {
+      const fix = await env.github.sentryFixRelease(found.issue.project.slug, ticket.number)
+      if (!fix.merged) continue
+      newest = ticket
+      release = fix.release
+      break
+    }
+    if (newest === null) return regressed
     if (release === null) return false
     const resolved = readResolved(env.stateDir)
     const before = resolved[found.issue.id]
@@ -5229,7 +5238,7 @@ const intake = async (env, mem) => {
       await settleFixed(env, resolveToken, found, named)
       continue
     }
-    // A regressed issue that closed tickets name is filed only after the driver resolved it in the fix release: an event before that is the live build without the fix.
+    // A regressed issue that closed tickets name is filed after the driver resolved it in the fix release, or when no closed ticket has a merged fix. An event before the resolve is the live build without the fix.
     if (earlier.length > 0 && !(await settleFixed(env, resolveToken, found, named, { regressed: true }))) continue
     if (findingGivenUp(env, issues, found.finding, found.regressedAt ?? 0)) {
       log(env, "intake", "notice-held", found.label)
