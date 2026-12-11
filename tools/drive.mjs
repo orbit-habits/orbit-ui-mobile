@@ -25,7 +25,7 @@ import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUME
 import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
-import { LOGIN_ERROR, pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
+import { accountStopped, limitRowOf, LOGIN_ERROR, pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
 import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
@@ -57,7 +57,8 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   The stop of the row that holds the Pullfrog login holds the Pullfrog requests. The row of the Reviewer cell holds the login
   until the driver swaps the secret. When that row waits on a usage limit (never on a weekly pace stop), the driver swaps the
   secret to the saved token of the claude row with quota and the most free slots (the first in table order on a tie), logs one
-  reviewer move line, and lets one request go out first while the others wait for its Pullfrog start comment. A dry run, a
+  reviewer move line, and lets one request go out first while the others wait for its Pullfrog start comment. Rows of one
+  account share its limit, so the login never moves to a row of the stopped account, and such a holder holds requests. A dry run, a
   missing saved token or a failed swap keeps the hold and logs why once. When the Reviewer row has no stop, the secret swaps
   back. A Pullfrog usage limit stops the row that held the secret when its run started, and only that row loses its launches.
   A pull request whose run hit the limit of a row that no longer holds the secret sends its request again at once. The weekly
@@ -568,6 +569,7 @@ const probedFree = async (env, mem, tickets, name) => {
 /**
  * Settles which row holds the Pullfrog login now, and swaps the secret when a usage limit, a bad login or the end of a stop calls for a move.
  * The role moves to a claude row with quota while the declared Reviewer row waits on a usage limit, and back when that row has no stop.
+ * No row of an account that `accountStopped` closes takes or keeps the role while another account has room.
  * A row whose login a Pullfrog run found bad (`mem.badLogins`) never holds the role. A move goes only to a row that a probe reads as not
  * limited in this call. A weekly pace stop alone never moves it. A dry run, a missing saved token or a failed swap keeps the holder and logs why once.
  */
@@ -579,8 +581,9 @@ const settleReviewer = async (env, mem, { declared, paces, tickets = [] }) => {
   const bad = badRows(env, mem)
   const choose = (skip) => {
     const unfit = [...bad, ...skip]
-    const holderOpen = holder !== declared && rowOf(mem, holder)?.runner === "claude" && (rowOf(mem, holder)?.workers ?? 0) > 0 && paces[holder]?.stopped === false && !unfit.includes(holder)
-    return !paces[declared].stopped && !unfit.includes(declared) ? declared : holderOpen ? holder : reviewerTarget({ rows: mem.rows, paces, known: knownAccounts(mem), declared, holder, bad: unfit }) ?? holder
+    const closed = (name) => unfit.includes(name) || accountStopped(paces, declared, name)
+    const holderOpen = holder !== declared && rowOf(mem, holder)?.runner === "claude" && (rowOf(mem, holder)?.workers ?? 0) > 0 && paces[holder]?.stopped === false && !closed(holder)
+    return !paces[declared].stopped && !closed(declared) ? declared : holderOpen ? holder : reviewerTarget({ rows: mem.rows, paces, known: knownAccounts(mem), declared, holder, bad: unfit }) ?? holder
   }
   const skip = []
   let want = choose(skip)
@@ -591,7 +594,7 @@ const settleReviewer = async (env, mem, { declared, paces, tickets = [] }) => {
     want = choose(skip)
   }
   if (want === holder) return holder
-  const limited = paces[holder]?.limitedUntil !== null && paces[holder]?.limitedUntil !== undefined ? holder : declared
+  const limited = limitRowOf(paces, holder) ?? limitRowOf(paces, declared)
   const reason = bad.includes(holder) ? `the Pullfrog login of ${tableOf(holder)} was rejected` : want === declared ? `the stop of ${tableOf(declared)} ended` : `usage limit of ${tableOf(limited)} until ${new Date(paces[limited].limitedUntil).toISOString()}`
   const swapped = env.dryRun ? { ok: false, reason: "a dry run changes no secret" } : await store.swap(tableOf(want))
   if (swapped.ok) {
@@ -1615,7 +1618,9 @@ const stopAccount = async (env, mem, name, until, source) => {
   state.stoppedUntil = until
   savePace(env, mem)
   log(env, "account", `${name}-stopped`, `${source}, no worker starts on account ${state.account.key} until ${new Date(until).toISOString()}`)
-  const others = knownAccounts(mem).filter((other) => other !== name && !((stateOf(mem, other).stoppedUntil ?? 0) > env.now()) && !((stateOf(mem, other).heldUntil ?? 0) > env.now()) && !stateOf(mem, other).refused)
+  // Claude rows of one account share its limit. Two Gemini rows of one login hold separate quotas.
+  const shares = (other) => runnerOfAccount(mem, name) === "claude" && stateOf(mem, other).account.key === state.account.key
+  const others = knownAccounts(mem).filter((other) => other !== name && !shares(other) && !((stateOf(mem, other).stoppedUntil ?? 0) > env.now()) && !((stateOf(mem, other).heldUntil ?? 0) > env.now()) && !stateOf(mem, other).refused)
   if (!told) await say(env, { lines: stopNoticeLines({ name, until, source, others }) })
 }
 
@@ -4094,6 +4099,10 @@ const parkPull = async (env, { repoKey, pull, reason }) => {
 const REVIEWER_PARK = /^Parked by the driver: Pullfrog gave no review after two requests\b/
 const WAIT_RUNS_HEADING = "Failed wait runs:"
 const WAIT_RUN_LINE = /^- (\S+) run (\d+)$/gm
+/** The park reason of a pull request whose red test check crashed at one head: its cause ends when the head changes. */
+const RED_CHECK_PARK = /^Parked by the driver: The red test check of pull request \d+ at (\w+) crashed\b/
+/** The newest park comment of a ticket or a pull request, or undefined when it has none. */
+const newestPark = (item) => item.comments.filter((entry) => entry.kind === PARKED).sort((left, right) => left.createdAt.localeCompare(right.createdAt)).at(-1)
 
 /** True when each failed run that a wait park lists now ends with the conclusion success, as `gh run view --json status,conclusion` reads it. */
 const waitRunsGreen = async (env, text) => {
@@ -4115,13 +4124,15 @@ const waitRunsGreen = async (env, text) => {
  *   A pull request that cannot reopen, or that stays out of the read after one reopen for this park, does not hold the unpark. The memory
  *   of a reopen names the park, so a later park of the same pull request reopens it again.
  * - The wait cause ends when each failed workflow run that the park comment lists is green: the wait resumes and reads the runs again.
- * A failed read or label write logs the error and leaves the ticket parked for the next tick.
+ * - The red check cause of a pull request ends when its head is no longer the head that the park comment names. Another park cause of a
+ *   pull request names no head, so it never ends this way.
+ * A failed read or label write logs the error and leaves the item parked for the next tick.
  */
 const unparkEnded = async (env, mem, tickets, states) => {
   if (env.dryRun) return
   const pulls = states.flatMap((state) => state.pulls)
   for (const ticket of tickets.filter((entry) => entry.labels.includes(PARKED))) {
-    const park = ticket.comments.filter((entry) => entry.kind === PARKED).sort((left, right) => left.createdAt.localeCompare(right.createdAt)).at(-1)
+    const park = newestPark(ticket)
     if (park === undefined) continue
     const reason = bodyAfterMarker(park)
     try {
@@ -4139,6 +4150,18 @@ const unparkEnded = async (env, mem, tickets, states) => {
       ticket.labels = ticket.labels.filter((label) => label !== PARKED)
       log(env, `ticket#${ticket.number}`, "unparked", reviewer ? "the reviewer ended" : "the failed wait run ended")
     } catch (error) { log(env, `ticket#${ticket.number}`, "unpark-failed", error.message) }
+  }
+  for (const state of states) {
+    for (const pull of state.pulls.filter((entry) => entry.labels.includes(PARKED))) {
+      const park = newestPark(pull)
+      const parkedHead = park === undefined ? undefined : RED_CHECK_PARK.exec(bodyAfterMarker(park))?.[1]
+      if (parkedHead === undefined || pull.headSha === parkedHead) continue
+      try {
+        await env.github.editLabels(state.repositoryKey, pull.number, { remove: [PARKED] })
+        pull.labels = pull.labels.filter((label) => label !== PARKED)
+        log(env, `${state.repositoryKey}#${pull.number}`, "unparked", "the parked head ended")
+      } catch (error) { log(env, `${state.repositoryKey}#${pull.number}`, "unpark-failed", error.message) }
+    }
   }
 }
 
@@ -5523,12 +5546,12 @@ const reviewerStoppedAt = async (env, mem, tickets, running, status) => {
   const row = reviewer === null ? null : rowOf(mem, reviewer)
   if (row === null) return false
   const allowances = readAllowances(env)
-  let pace = decidePace(env, mem, running, allowances, row)
-  if (!env.dryRun && owesProbe(env, mem, row, pace, pauseIssue(tickets))) {
+  const paces = Object.fromEntries(mem.rows.map((entry) => [entry.name, decidePace(env, mem, running, allowances, entry)]))
+  if (!env.dryRun && owesProbe(env, mem, row, paces[reviewer], pauseIssue(tickets))) {
     await runProbe(env, mem, tickets, reviewer).catch((error) => log(env, "probe", "error", error.message))
-    pace = decidePace(env, mem, running, allowances, row)
+    paces[reviewer] = decidePace(env, mem, running, allowances, row)
   }
-  return pace.stopped
+  return paces[reviewer].stopped || accountStopped(paces, reviewerOf(mem), reviewer)
 }
 
 /** One tick: rebuild the state, reap exits, act on pull requests, run the owner-work notices, admit, and take the hourly intake. */
@@ -5603,9 +5626,9 @@ const runTick = async (env, mem) => {
   // The row that holds the secret decides the hold of Pullfrog requests, because Pullfrog runs on its login.
   const declared = reviewerOf(mem)
   const reviewer = await settleReviewer(env, mem, { declared, paces, tickets })
-  if (account.ok && declared !== null) await syncStop(env, tickets, paces[declared], { holdsPullfrog: reviewer === declared })
+  if (account.ok && declared !== null) await syncStop(env, tickets, paces[declared], { holdsPullfrog: paces[reviewer].key === paces[declared].key })
   // Only the Pullfrog request hold reads the holder. The questions, harness review and finding runs pick their own row (`runRowsOf`).
-  const reviewerStopped = reviewer !== null && paces[reviewer].stopped
+  const reviewerStopped = reviewer !== null && (paces[reviewer].stopped || accountStopped(paces, declared, reviewer))
   markPhase("settle")
   const names = mem.rows.map((row) => row.name)
   const stoppedAll = names.every((name) => paces[name].state === "absent" || paces[name].stopped)

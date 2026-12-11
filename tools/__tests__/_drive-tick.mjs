@@ -6016,6 +6016,47 @@ const twoAccountCases = async () => {
   await loginProbe.run()
   same("drive: a failed login never moves to a row that the probe reads as limited", [loginProbe.env.reviewerSecret.holder(), moveLines(loginProbe).length, secretTokens(loginProbe).length], [null, 0, 0])
 
+  // Two rows of one account share its usage limit: old-max has no login of its own, so it runs on the profile of the row main.
+  const sharedScene = ({ holder = null, backup = true, ...extra } = {}) => {
+    const scene = swapScene({ limited: false, tokens: { main: "t-main", "old-max": "t-old-max", backup: "t-backup" }, ...extra })
+    const row = (name, account, home, rest = {}) => ({ name, account, runner: "claude", home, workers: 3, pace: 0.9, model: null, from: null, until: null, reviewer: false, ...rest })
+    scene.env.accountTable = () => ({ status: "ok", rows: [row("main", AUTH.email, "/home/x/.claude", { reviewer: true }), row("old-max", AUTH.email, WORKER_DIRECTORY, { pace: "off" }), ...(backup ? [row("backup", backupAuth.email, "/home/x/.claude-backup", { workers: 2 })] : [])], errors: [] })
+    const auth = scene.env.authStatus
+    scene.env.authStatus = async (name, runner) => (name === "worker" ? { loggedIn: false } : name === "backup" ? structuredClone(backupAuth) : auth(name, runner))
+    scene.env.worker.probe = async () => ({ utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" })
+    scene.mem.extra.backup = { account: accountFrom(backupAuth), reading: { account: backupKey, utilization: 0.1, resetsAt: RESETS_AT, at: NOW - MINUTE }, lastProbeAt: NOW, probeOwed: false, stoppedUntil: null, heldUntil: null, adopted: false, runner: "claude", via: null }
+    if (holder !== null) scene.env.reviewerSecret.setHolder(holder)
+    return scene
+  }
+  const holdsOf = (scene) => scene.env.lines.filter((line) => line.includes(holdText)).length
+  const movesOf = (scene) => moveLines(scene).map((line) => line.slice(line.indexOf("reviewer move")))
+  const limitIso = new Date(RESETS_AT * 1000).toISOString()
+  for (const holder of ["main", "old-max"]) {
+    const other = sharedScene({ holder })
+    other.mem.stoppedUntil = RESETS_AT * 1000
+    await other.run()
+    same(`drive: with the login on ${holder} and its account at a usage limit, the role moves to the row of another account with 0 weekly usage-stop holds`, [movesOf(other), holdsOf(other), requested(other)], [[`reviewer move (the Pullfrog login moves from ${holder} to backup (usage limit of main until ${limitIso}))`], 0, [30]])
+    const alone = sharedScene({ holder, backup: false })
+    alone.mem.stoppedUntil = RESETS_AT * 1000
+    await alone.run()
+    same(`drive: with the login on ${holder} and no other account, the role never moves to a row of the stopped account and the requests hold`, [movesOf(alone), secretTokens(alone), requested(alone), holdsOf(alone)], [[], [], [], 3])
+  }
+  const siblingLimited = sharedScene()
+  Object.assign(siblingLimited.mem.worker, { stoppedUntil: RESETS_AT * 1000, lastProbeAt: NOW })
+  await siblingLimited.run()
+  same("drive: a usage limit on a row that shares the account of the Reviewer row moves the role to another account", movesOf(siblingLimited), [`reviewer move (the Pullfrog login moves from main to backup (usage limit of old-max until ${limitIso}))`])
+  const sharedWeekly = sharedScene({ holder: "old-max", backup: false, reading: stoppedReading })
+  await sharedWeekly.run()
+  same("drive: the weekly stop of the Reviewer row holds the requests of an unpaced holder of the same account, and the stop issue says so", [requested(sharedWeekly), holdsOf(sharedWeekly), only(sharedWeekly.calls, "createTicket").map((entry) => entry[1].body.includes("Pullfrog posts no request"))], [[], 3, [true]])
+  const sharedPush = sharedScene({ holder: "old-max", backup: false, gitRoutes: [["ls-remote", `${NEXT_HEAD}\trefs/heads/chore/ticket-7-30\n`]] })
+  sharedPush.mem.stoppedUntil = RESETS_AT * 1000
+  writeFileSync(join(sharedPush.env.stateDir, "pushes.json"), JSON.stringify([{ repoKey: "ui", branch: "chore/ticket-7-30", ticketNumber: 7, partNumber: null, prNumber: 30, head: NEXT_HEAD, finishedAt: iso(0), worktree: "/r/w", sessionId: null, shas: [], gate: "gate green" }]))
+  await sharedPush.run()
+  same("drive: the push step posts no request on a holder of the stopped account", [requested(sharedPush), queuedPushes(sharedPush)], [[], []])
+  const sharedNotice = sharedScene({ holder: "old-max", backup: false, pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]] })
+  await sharedNotice.run()
+  same("drive: the stop notice of a row names no row of the same account as free", only(sharedNotice.calls, "notify").map((entry) => entry[1]).filter((text) => text.includes("para até")).map((text) => text.includes("Nenhuma outra conta está livre agora")), [true])
+
   // Unpark by cause: a ticket parked for a reviewer with no review gets its label back when Pullfrog starts a review after the park, and a ticket parked for another cause stays parked.
   // The state is what `parkTicket` writes: the park comment of the ticket that lists the closed pull requests, and on each closed pull request a `parked` comment, no label and the state CLOSED.
   const parkText = (reason, closed = []) => `Parked by the driver: ${reason}. The driver starts no launch for it. The daily harness review re-plans it.\n\nPlans and launches:\n- \`chore/ticket-7-32\`: build on a model\n\nRe-plans:\n\n\nClosed pull requests, with their branches kept:\n${closed.length > 0 ? closed.map((number) => `- ui#${number}: branch \`chore/ticket-7-${number}\``).join("\n") : "- none"}`
@@ -7419,6 +7460,22 @@ const redCases = async () => {
   same("drive: red check: a result that is not red gives one fix order with the fact and no merge", [notRed.launched.length, orderText(notRed).includes(fact), only(notRed.calls, "merge").length], [1, true, 0])
   const twice = await settle({ red: { status: null, stdout: "", stderr: "", timedOut: true }, ticks: 3 })
   same("drive: red check: a timeout retries once, and the second one parks only the pull request with the log", [children(twice).length, parkWrites(twice, 30), commentsOf(twice.calls, 30).some((text) => text.includes("Log: timeout")), commentsOf(twice.calls, 7), twice.launched.length], [2, PARKED_ONCE, true, [], 0])
+  // Unpark by cause: the park that the second crash wrote names its head, and a tick that finds another head takes the park back.
+  // A second pull request that no open ticket tracks is parked by its own producer for another cause: its head changes too and its label stays.
+  const liveRed = [fix(30), fix(31, { headRef: "chore/other-31", tracks: 99, crossRepository: true, comments: [comment("ticket", "T")] })]
+  const parkedRed = scenario({ tickets: [bug], pulls: { ui: liveRed, api: [], landing: [] } })
+  keepWrites(parkedRed, [bug], { ui: liveRed })
+  parkedRed.env.redCheck = async () => ({ status: null, stdout: "", stderr: "", timedOut: true })
+  for (let count = 0; count < 3; count += 1) { await parkedRed.run(); await Promise.all(parkedRed.mem.red.values()) }
+  const redLines = (scene) => scene.messages.filter((line) => line.includes(" unparked (")).map((line) => line.slice(line.indexOf("ui#")))
+  const redUnlabelled = (scene) => only(scene.calls, "editLabels").filter((entry) => (entry[3].remove ?? []).includes("parked")).map((entry) => [entry[1], entry[2]])
+  const parkLabels = () => liveRed.map((entry) => [entry.number, entry.labels])
+  same("drive: red check: each pull request has the park of its own producer, the red check park with its head and the park of no open ticket", [parkLabels(), parkWrites(parkedRed, 30), commentsOf(parkedRed.calls, 30).some((entry) => entry.includes(`at ${HEAD} crashed`)), commentsOf(parkedRed.calls, 31).some((entry) => entry.includes("no open ticket tracks it"))], [[[30, ["parked"]], [31, ["parked"]]], PARKED_ONCE, true, true])
+  await parkedRed.run()
+  same("drive: red check: a pull request parked for the crashes keeps its label at the parked head", [parkLabels(), redUnlabelled(parkedRed), redLines(parkedRed)], [[[30, ["parked"]], [31, ["parked"]]], [], []])
+  for (const entry of liveRed) entry.headSha = NEXT_HEAD
+  await parkedRed.run()
+  same("drive: red check: a pull request parked for the crashes is unparked on a new head with one log line, and a pull request parked for another cause keeps its label on a new head", [parkLabels(), redUnlabelled(parkedRed), redLines(parkedRed)], [[[30, []], [31, ["parked"]]], [["ui", 30]], ["ui#30 unparked (the parked head ended)"]])
   const taken = await settle({ stateDirectory: twice.env.stateDir, pulls: [fix(30, { comments: [comment("ticket", "T"), comment("parked", "Parked", MINUTE)] })], ticks: 1 })
   same("drive: red check: a pull request that comes back from a park gets the check again", children(taken).length, 1)
   const heads = ["1", "2", "3"].map((digit) => digit.repeat(40))

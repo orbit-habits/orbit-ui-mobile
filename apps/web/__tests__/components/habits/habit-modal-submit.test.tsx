@@ -1,6 +1,7 @@
 import React from 'react'
 import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { verificationValidationResponses } from '@orbit/shared/test-support/validation-fixtures'
 import { normalizeHabitQueryData } from '@orbit/shared/utils'
 import { createMockHabit, createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
@@ -768,6 +769,7 @@ it('opens the same real complete editor through the list row menu and stages a p
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   render(<QueryClientProvider client={client}><HabitList filters={{}} view="all" /></QueryClientProvider>)
   fireEvent.pointerDown(screen.getAllByRole('button', { name: 'habits.actions.more' })[0]!, { button: 0, ctrlKey: false })
+  await waitForLazyContent()
   fireEvent.click(await screen.findByRole('menuitem', { name: 'common.edit' }))
   expect(await screen.findByRole('textbox', { name: /habits.form.(?:taskDescribe|describe)/ })).toHaveValue('Read')
   expect(screen.getAllByRole('textbox', { name: 'habits.form.checklistItemLabel' })).toHaveLength(2)
