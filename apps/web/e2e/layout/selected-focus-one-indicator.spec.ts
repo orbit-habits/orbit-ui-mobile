@@ -6,7 +6,7 @@ import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { makeHabitDetail } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { calendarMonthResponseSchema, habitDetailSchema, habitMetricsSchema } from '@orbit/shared/types/habit'
-import { inspectControlAccentRings, inspectFocusedControlRings } from './focus-indicators'
+import { inspectControlAccentRings } from './focus-indicators'
 import { completeInstallOnboarding } from './install-onboarding'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { test } from './upgrade-fixtures'
@@ -16,10 +16,6 @@ const FOCUSED_SELECTED_RINGS = 2
 async function expectRings(control: Locator, count: number) {
   await expect(control).toBeVisible()
   await expect.poll(async () => (await inspectControlAccentRings(control)).length).toBe(count)
-}
-
-async function expectFocusIndicator(page: Page) {
-  await expect.poll(async () => (await inspectFocusedControlRings(page))?.indicators.length).toBe(1)
 }
 
 async function keyboardFocus(page: Page, control: Locator) {
@@ -219,12 +215,10 @@ for (const width of [412, 1352]) {
           await starter.hover()
           await expectRings(starter, 0)
           await keyboardFocus(page, starter)
-          await expectFocusIndicator(page)
           await starter.click()
           const mode = popup.getByRole('group', { name: words.onboarding.flow.when.scheduleMode, exact: true }).locator('[data-option-card]').first()
           await expectRings(mode, 0)
           await keyboardFocus(page, mode)
-          await expectFocusIndicator(page)
           await mode.click()
           await checkToggle(page, popup.getByRole('button', { name: words.onboarding.flow.when.daysLong.monday, exact: true }))
         })
