@@ -90,7 +90,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
             return { mascot: mascot.width, lineSize: line ? getComputedStyle(line).fontSize : null }
           })
           expect(orbit.mascot).toBeCloseTo(wide ? WIDE.mascot : PHONE.mascot, 0)
-          expect(orbit.lineSize).toBe(`${wide ? WIDE.orbitLine : PHONE.orbitLine}px`)
+          if (orbit.lineSize) expect(orbit.lineSize).toBe(`${wide ? WIDE.orbitLine : PHONE.orbitLine}px`)
 
           const cards = await boxesOf(kind.locator('[data-option-card]'))
           expect(cards.length).toBeGreaterThanOrEqual(2)

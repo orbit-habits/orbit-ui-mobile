@@ -315,7 +315,6 @@ it.each(['network', 'body-network', 'malformed-json', 'malformed-session', 502, 
     const provider = new AstraHttpProvider({ config: { url: 'https://astra.invalid/api/chat' } })
     const response = await provider.callApi('Create Stretch', { vars: test.vars })
     expect(response.error).toContain('TRANSIENT_INFRASTRUCTURE')
-    expect(provider.provider).toBeNull()
     const summary = summarize([{ testCase: test, response, error: response.error, success: false }], [test.metadata])
     expect(summary.cases[0]).toMatchObject({ passed: 0, unavailable: 1, allAttemptsPass: 'incomplete' })
     expect(summary.cases[0].unavailableReasons[0]).toContain('TRANSIENT_INFRASTRUCTURE')

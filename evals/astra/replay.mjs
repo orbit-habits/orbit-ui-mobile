@@ -2,12 +2,11 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { basename, dirname, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { validateToolArguments } from './tool-validation.mjs'
-import { tools, legacyTools, offerTools, observableSchema } from './trace-policy.mjs'
+import { validateTraceCall } from './tool-validation.mjs'
+import { catalogsOf, observableSchema, pathOf, RUN_PATHS } from './trace-policy.mjs'
 import { configureOffers } from './offer-context.mjs'
-import { toolBehavior } from './assertions.mjs'
 import parseResponse from './response.mjs'
-import { gradedByOutcome, readCorpus } from './grade-method.mjs'
+import { readCorpus } from './grade-method.mjs'
 import { tsImport } from 'tsx/esm/api'
 
 const { buildChatClientContext } = await tsImport('../../packages/shared/src/chat/client-context.ts', import.meta.url)
@@ -18,10 +17,12 @@ const observable = (catalog) => catalog.map((tool) => ({ ...tool, function: { ..
   parameters: observableSchema(tool.function.parameters, new Set(tool.sensitiveFields)),
 } }))
 
-function declarations(vars) {
-  if (vars.clientContext?.supportsParts !== true) return [observable(legacyTools)]
-  const offers = vars.clientContext.supportsProactiveOffers === true
-  return [observable(offers ? offerTools : tools)]
+// The declarations of the path that the window measured, one list for each declaration shape of that path.
+function declarations(vars, path) {
+  return catalogsOf(path).map(({ tools, legacyTools, offerTools }) => {
+    if (vars.clientContext?.supportsParts !== true) return observable(legacyTools)
+    return observable(vars.clientContext.supportsProactiveOffers === true ? offerTools : tools)
+  })
 }
 
 // Ajv stops at the first error, so each saved "[redacted]" field value becomes null and the call is validated again.
@@ -40,29 +41,27 @@ async function schemaVerdict(call, validate) {
   return (await validate({ ...call, arguments: projected })).pass ? { ...verdict, redacted: true } : verdict
 }
 
-export async function replayAttempt(attempt, descriptor, recorded) {
+export async function replayAttempt(attempt, descriptor, recorded, path) {
   const before = recorded.allAttemptsPass
   const test = structuredClone(descriptor)
   configureOffers(test)
   test.vars.clientContext ??= buildChatClientContext({ platform: test.metadata.platform ?? 'web', locale: test.metadata.locale ?? 'en' })
   const assertions = structuredClone(attempt.assertions)
   const notes = []
-  const validate = (call) => validateToolArguments(call, declarations(test.vars), { test, vars: test.vars })
-  const schemas = await Promise.all(attempt.toolCalls.map((call) => schemaVerdict(call, validate)))
+  let open = declarations(test.vars, path)
+  const validate = async (call) => {
+    const checked = await validateTraceCall(call, open, { test, vars: test.vars })
+    if (checked.verdict.pass) open = checked.open
+    return checked.verdict
+  }
+  const schemas = []
+  for (const call of attempt.toolCalls) schemas.push(await schemaVerdict(call, validate))
   if (schemas.some((verdict) => verdict.redacted)) notes.push('A recorded argument holds a redacted value, so its schema cannot be replayed.')
   const structure = assertions.find((assertion) => assertion.metric === 'toolStructure')
   if (structure?.pass === false && /Call to "ask" does not match schema/u.test(structure.reason)
     && schemas.length && schemas.every((verdict) => verdict.pass)) {
     Object.assign(structure, { pass: true, reason: 'Recorded arguments match the producer request declaration.' })
     notes.push('The API keeps the cacheable ask request schema; continuation updates are instruction constraints.')
-  }
-  // A case with an outcome holds no tool-name expectations, so its recorded calls are not graded again against them.
-  const byOutcome = gradedByOutcome(test.vars)
-  const behavior = byOutcome ? undefined : assertions.find((assertion) => assertion.metric === 'toolBehavior')
-  if (behavior?.pass === false && behavior.reason.startsWith('Mutation outside the declared operation scope:')) {
-    const verdict = toolBehavior(attempt.toolCalls, test.vars.expectations)
-    Object.assign(behavior, { pass: verdict.pass, reason: verdict.reason })
-    notes.push(`Outcome scope: ${verdict.reason}`)
   }
   let after = before
   if (before === 'fail' && assertions.length && assertions.every((assertion) => assertion.pass)) after = 'pass'
@@ -71,10 +70,6 @@ export async function replayAttempt(attempt, descriptor, recorded) {
     const parsed = parseResponse(attempt.httpError, '', { response: { status: attempt.httpStatus,
       headers: { 'x-orbit-request-id': attempt.httpError.responseRequestId } } })
     if (parsed.output?.unavailable) { after = 'incomplete'; notes.push('AI_UNAVAILABLE is unavailable evidence, not a refusal.') }
-  }
-  if (attempt.setup?.toolCalls?.length && !byOutcome) {
-    const verdict = toolBehavior(attempt.setup.toolCalls, test.vars.setup.expectations)
-    notes.push(`Setup outcome scope: ${verdict.reason} Preview evidence remains unavailable.`)
   }
   if (attempt.offerReadback?.reason?.includes('HTTP 409')) notes.push('The saved conflict keeps only its route and typed reason, when the API sent one; no retry or success can be inferred.')
   if (attempt.offerReadback?.reason?.startsWith('ask requires')) notes.push('The failing continuation trace was not recorded; its grade cannot be replayed.')
@@ -93,6 +88,8 @@ export async function replayWindow(source, destination) {
     throw new Error('Replay output must be separate from the read-only source window.')
   }
   const original = JSON.parse(readFileSync(`${input}/summary.json`, 'utf8'))
+  const path = pathOf(original)
+  if (!RUN_PATHS.includes(path)) throw new Error(`The window names the path "${path}"; a run measures ${RUN_PATHS.join(' or ')}.`)
   const files = readdirSync(`${input}/attempts`).filter((name) => name.endsWith('.json')).sort()
   const results = []
   for (const file of files) {
@@ -100,7 +97,7 @@ export async function replayWindow(source, destination) {
     const descriptor = corpus.find((entry) => entry.metadata.id === attempt.caseId)
     const recorded = original.cases.find((entry) => entry.id === attempt.caseId)
     if (!descriptor || !recorded) throw new Error('Replay case is missing its corpus policy or original verdict.')
-    results.push(await replayAttempt(attempt, descriptor, recorded))
+    results.push(await replayAttempt(attempt, descriptor, recorded, path))
   }
   if (results.length !== original.cases.length || new Set(results.map((entry) => entry.caseId)).size !== original.cases.length) {
     throw new Error('Replay requires the complete window with one recorded attempt per case.')
