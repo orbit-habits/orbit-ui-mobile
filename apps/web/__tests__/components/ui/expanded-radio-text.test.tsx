@@ -325,7 +325,7 @@ describe('expanded RadioRow personal text in Chromium', () => {
       await page.addStyleTag({ content: ':root { font-size: 32px; }' })
       await loadAppFonts(page)
       for (const slot of ['list-row-title', 'list-row-description']) {
-        const text = page.locator(`[data-slot="${slot}"]`)
+        const text = page.locator(`[data-slot="${slot}"][data-fit], [data-slot="${slot}"] > [data-fit]`)
         await expect.poll(() => text.evaluate((element) => {
           const style = getComputedStyle(element)
           return parseFloat(style.lineHeight) / parseFloat(style.fontSize)
@@ -342,7 +342,7 @@ describe('expanded RadioRow personal text in Chromium', () => {
     const page = await mount(label, 'light', composition)
     try {
       for (const slot of ['list-row-title', 'list-row-description']) {
-        const text = page.locator(`[data-slot="${slot}"]`)
+        const text = page.locator(`[data-slot="${slot}"][data-fit], [data-slot="${slot}"] > [data-fit]`)
         await expect.poll(() => text.evaluate((element) => {
           const style = getComputedStyle(element)
           return parseFloat(style.lineHeight) / parseFloat(style.fontSize)
@@ -351,7 +351,7 @@ describe('expanded RadioRow personal text in Chromium', () => {
       }
       await page.setViewportSize({ width: 2000, height: 915 })
       for (const slot of ['list-row-title', 'list-row-description']) {
-        await expect.poll(() => page.locator(`[data-slot="${slot}"]`).evaluate((element) => {
+        await expect.poll(() => page.locator(`[data-slot="${slot}"][data-fit], [data-slot="${slot}"] > [data-fit]`).evaluate((element) => {
           const style = getComputedStyle(element)
           return parseFloat(style.lineHeight) / parseFloat(style.fontSize)
         })).toBeCloseTo(composition === 'expandedStack' && slot === 'list-row-title' ? typeRoles.row.lineHeight : 1.25, 5)

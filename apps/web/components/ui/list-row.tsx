@@ -49,7 +49,7 @@ function textBlockStyle(textMode: WebListRowProps['textMode'], wrapValue: WebLis
 
 function RowTitle({ textMode, title, translate, wrapTitle, hasDescription, hasValue, expanded, flush, danger }: Readonly<{ textMode: WebListRowProps['textMode']; title: string; translate: WebListRowProps['titleTranslate']; wrapTitle: WebListRowProps['wrapTitle']; hasDescription: boolean; hasValue: boolean; expanded: boolean | undefined; flush: boolean; danger: boolean | undefined }>) {
   if (textMode === 'personal') return <PersonalText expanded={expanded} data-slot="list-row-title" translate={translate} flush={flush} role="row" tone={danger ? 'statusBadText' : 'fg1'} leading={!hasDescription && (wrapTitle || hasValue) ? 'readable' : undefined}>{title}</PersonalText>
-  return <Text data-slot="list-row-title" translate={translate} fit={wrapTitle ? 'prose' : 'label'} role="row" tone={danger ? 'statusBadText' : 'fg1'} leading={textMode === 'label' || (wrapTitle && !hasDescription) ? 'readable' : undefined}>{title}</Text>
+  return <Text data-slot="list-row-title" translate={translate} fit={wrapTitle ? 'prose' : 'label'} size="md" weight={400} tone={danger ? 'statusBadText' : 'fg1'} leading={textMode === 'label' || (wrapTitle && !hasDescription) ? 'readable' : undefined}>{title}</Text>
 }
 
 function RowDescription({ textMode, description, expanded, flush }: Readonly<{ textMode: WebListRowProps['textMode']; description: string; expanded: boolean | undefined; flush: boolean }>) {
@@ -61,7 +61,7 @@ function RowText({ title, textMode, titleTranslate, wrapTitle, description, wrap
   const titleColor = danger ? 'var(--status-bad-text)' : 'var(--fg-1)'
   const flush = personalTextInsetStart === false
   const titleLine = <RowTitle textMode={textMode} title={title} translate={titleTranslate} wrapTitle={wrapTitle} hasDescription={!!description} hasValue={!!value} expanded={personalExpanded} flush={flush} danger={danger} />
-  return <span className={`flex min-w-0 flex-1 flex-col ${textMode === 'label' || wrapTitle ? 'break-words' : ''}`} style={{ color: titleColor, ...textBlockStyle(textMode, wrapValue, !!toggle || (readOnly === true && !!trailing && !value), !!toggle), minWidth: readOnly && trailing && !value ? 'min-content' : undefined }}>
+  return <span className={`flex min-w-0 flex-1 flex-col ${textMode === 'label' || wrapTitle ? 'break-words' : ''}`} style={{ color: titleColor, lineHeight: 1.25, ...textBlockStyle(textMode, wrapValue, !!toggle || (readOnly === true && !!trailing && !value), !!toggle), minWidth: readOnly && trailing && !value ? 'min-content' : undefined }}>
     {titleLine}
     {description ? <RowDescription textMode={textMode} description={description} expanded={personalExpanded} flush={flush} /> : null}
   </span>
