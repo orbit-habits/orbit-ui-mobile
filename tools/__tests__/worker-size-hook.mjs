@@ -237,7 +237,22 @@ const settingsCases = () => {
   T("worker-size-hook: a record file name stays inside the git directory", !existsSync(join(directory, "orbit-size.json")))
 }
 
+/** A branch that the driver stacked on another branch counts only its own lines, and a base that left the remote counts against main. */
+const stackedCases = () => {
+  const { directory, git, write, pre } = worktree("stacked")
+  write("parent.ts", lines(350))
+  git("add", "-A")
+  git("commit", "-q", "-m", "parent")
+  git("update-ref", "refs/remotes/origin/parent", "HEAD")
+  git("config", "branch.work.orbitBase", "parent")
+  write("own.ts", lines(50))
+  T("worker-size-hook: a stacked branch counts the lines above its base branch, so a new file is allowed", denied(pre("Write", { file_path: join(directory, "new.ts"), content: "x" })) === null)
+  git("update-ref", "-d", "refs/remotes/origin/parent")
+  same("worker-size-hook: a stacked branch whose base left the remote counts against main", denied(pre("Write", { file_path: join(directory, "new.ts"), content: "x" })), capText(400, 2))
+}
+
 export const cases = async () => {
+  stackedCases()
   softCases()
   fileCapCases()
   hardCapCases()

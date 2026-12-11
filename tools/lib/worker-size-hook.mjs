@@ -1,7 +1,7 @@
 /**
  * The size hooks of a code worker. `pre` is the PreToolUse hook: it denies a new file at the soft cap and every change at the
  * hard cap. `post` is the PostToolUse hook: it records the count and blocks a call that added a new file at the soft cap.
- * Both measure the worktree against `origin/main` with the one count of `diff-size.mjs`.
+ * Both measure the worktree against `origin/main` (the base of a stacked branch, `baseRefOf`) with the one count of `diff-size.mjs`.
  * The hook measures the worktree that holds the `cwd` of the call.
  */
 
@@ -10,11 +10,10 @@ import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } fro
 import { dirname, isAbsolute, join, relative, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
-import { MAX_CHANGED_FILES, MAX_CHANGED_LINES, SOFT_CHANGED_LINES, changedFiles, changedLines, gitFiles, provedPaths } from "./diff-size.mjs"
+import { MAX_CHANGED_FILES, MAX_CHANGED_LINES, SOFT_CHANGED_LINES, baseRefOf, changedFiles, changedLines, gitFiles, provedPaths } from "./diff-size.mjs"
 import { CHECK_SCRIPT, GATE_PROGRAMS, GATE_SCRIPTS } from "./gate-commands.mjs"
 import { shellCommands } from "./worker-gh-hook.mjs"
 
-const BASE = "origin/main"
 const FILE_TOOLS = new Set(["Edit", "Write"])
 const SHELL_TOOLS = new Set(["Bash", "Monitor"])
 const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/
@@ -30,8 +29,9 @@ const git = (cwd, args) => {
 /** The count of the worktree that holds `cwd`: its lines, its counted files, every path of the diff, the top directory and the git directory. */
 export const measure = (cwd) => {
   const top = realpathSync(git(cwd, ["rev-parse", "--show-toplevel"]))
-  const files = gitFiles({ cwd: top, base: BASE })
-  const options = { proved: provedPaths({ cwd: top, base: BASE }) }
+  const base = baseRefOf(top)
+  const files = gitFiles({ cwd: top, base })
+  const options = { proved: provedPaths({ cwd: top, base }) }
   const counted = changedFiles(files, options)
   return {
     top,

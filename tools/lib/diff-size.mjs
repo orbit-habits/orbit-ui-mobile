@@ -51,6 +51,20 @@ const git = (cwd, args, encoding = "utf8") => {
 
 const topLevel = (cwd) => git(cwd, ["rev-parse", "--show-toplevel"]).trim()
 
+/** The git config key that holds the base branch of a stacked branch. The driver writes it, and a worker hook and the push step read it. */
+export const baseConfigKey = (branch) => `branch.${branch}.orbitBase`
+
+/** The base ref of the branch checked out at `cwd`: `origin/<base>` of a stacked branch while that remote branch exists (a merged parent leaves none), else `origin/main`. */
+export const baseRefOf = (cwd) => {
+  try {
+    const base = git(cwd, ["config", "--get", baseConfigKey(git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]).trim())]).trim()
+    git(cwd, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${base}`])
+    return `origin/${base}`
+  } catch {
+    return "origin/main"
+  }
+}
+
 /**
  * The commit that a change starts from. During a merge, the merged commit counts as a head too, so the lines that arrive
  * from `base` are not lines of this change.
