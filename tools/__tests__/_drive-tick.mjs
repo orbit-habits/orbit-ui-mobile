@@ -4116,14 +4116,14 @@ const reapOutcomeCases = async () => {
   await outcome("a worker whose push failed with HTTP 403 is not launched again by the tick that reaps it", { result: { exitCode: 1 }, gitRoutes: unpushed(), workerRuns: refusedPush }, [1, 1, 1])
   // A `DONE: <url>` answer closes the ticket only for a clean build run with no commit, no open pull request and no other open part.
   const EVIDENCE = "https://github.com/thomasluizon/orbit-tickets/issues/7#issuecomment-1"
-  const doneRun = async (label, { tickets = [ticket(7)], exitCode = 0, gitRoutes = [], routes = [], labelled = null }, expected) => {
+  const doneRun = async (label, { tickets = [ticket(7)], exitCode = 0, gitRoutes = [], routes = [], change = null }, expected) => {
     const scene = scenario({ tickets, gitRoutes, routes })
     keepWrites(scene, tickets)
     scene.env.worker.launch = (options) => { scene.launched.push(options); return Promise.resolve({ ...clean, exitCode, result: { ...stopped, done: EVIDENCE } }) }
     await scene.run()
     const started = scene.launched.length
-    // The label of this case arrives while the worker runs, as the owner writes it.
-    if (labelled !== null) tickets[0].labels.push(labelled)
+    // The change of this case arrives while the worker runs, as the owner writes it.
+    if (change !== null) change(tickets[0])
     await scene.run()
     const closing = commentsOf(scene.calls, 7).filter((text) => text.startsWith(marked("done", "")))
     same(`drive: a DONE answer ${label}`, [started, only(scene.calls, "closeTicket").length, closing.length], [1, ...expected])
@@ -4135,7 +4135,15 @@ const reapOutcomeCases = async () => {
   await doneRun("with an open pull request on the branch closes nothing", { routes: [["--head chore/ticket-7", "41\n"]] }, [0, 0])
   await doneRun("with an open part closes nothing", { tickets: [ticket(7, { comments: [partComment(1, 2), partComment(2, 2)] })] }, [0, 0])
   await doneRun("after a non-zero exit closes nothing", { exitCode: 1 }, [0, 0])
-  await doneRun("on a ticket with owner-work closes nothing", { labelled: "owner-work" }, [0, 0])
+  await doneRun("on a ticket with owner-work closes nothing", { change: (live) => live.labels.push("owner-work") }, [0, 0])
+  // The close meets the bars of every other close: the Bug permanent fix rule, a real Measure line and a newer ticket change.
+  const bugBody = (section) => `Do the work.\n\n## Permanent fix\n\n${section}\n`
+  const bug = (section) => [ticket(7, { labels: ["repo:ui", "Bug"], body: bugBody(section), createdAt: "2026-11-29T00:00:00Z" })]
+  const unfixed = await doneRun("on a Bug ticket whose Permanent fix path never changed closes nothing and goes to needs:owner", { tickets: bug("`tools/x.mjs` holds the class.") }, [0, 0])
+  same("drive: the refused DONE of a Bug ticket sends one needs-owner report", parkWrites(unfixed.scene), [["needs:owner"], 0, 1, 1])
+  await doneRun("on a Bug ticket with a Permanent fix of none: <reason> closes the ticket", { tickets: bug("none: no code can hold the class") }, [1, 1])
+  await doneRun("on a ticket with a real Measure line closes nothing", { tickets: [ticket(7, { body: "Do the work.\n\n## Best approach\n\nMeasure: the smoke flag\n" })] }, [0, 0])
+  await doneRun("on a ticket whose body changed after the launch closes nothing", { change: (live) => Object.assign(live, { bodyEditedAt: new Date(NOW + 6 * 60 * MINUTE).toISOString() }) }, [0, 0])
   const findTickets = [ticket(7, { comments: [partComment(1, 1, "Kind: find")] })]
   const finder = await outcome("a find worker whose findings the reap posts is not launched again by the tick that reaps it", { tickets: findTickets, log: resultLine("Area: tools\n\nsrc/a.mjs:3 | class | fix") }, [1, 0, 0])
   same("drive: the reap of a find worker posts one findings comment", commentsOf(finder.calls, 7).filter((text) => text.startsWith(marked("findings", "Findings, part 1"))).length, 1)

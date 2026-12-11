@@ -4216,35 +4216,49 @@ const applyTicketFile = async (env, ticket, { worktree, ticketBody }, result) =>
 }
 
 /**
- * The reason a `DONE: <url>` answer closes nothing, or null when it closes the ticket. The answer counts only for a clean build run
- * that left no commit and no open pull request, on a ticket with no other open part and no label that holds it for the owner.
+ * The refusal of a `DONE: <url>` answer, as `{ reason, owner }`, or null when it closes the ticket. The answer counts only for a clean build run
+ * that left no commit and no open pull request, on a ticket with no other open part and no label that holds it for the owner. It then meets the bars
+ * of every other close: the Bug permanent fix rule (the failure goes to the owner), no real `Measure:` line and no newer ticket change.
  */
 const doneRefusal = async (env, mem, tickets, states, exit) => {
   const { kind, repoKey, branch, partNumber, headBefore, worktree, result } = exit
-  if (kind !== "build" && kind !== "build part") return `a ${kind} run`
-  if ((result.exitCode ?? 0) !== 0 || result.killReason) return "the run did not exit 0"
+  if (kind !== "build" && kind !== "build part") return { reason: `a ${kind} run` }
+  if ((result.exitCode ?? 0) !== 0 || result.killReason) return { reason: "the run did not exit 0" }
   const ticket = tickets.find((entry) => entry.number === exit.ticketNumber)
-  if (ticket === undefined) return "the ticket is not open"
-  if (env.dryRun) return "a dry run"
+  if (ticket === undefined) return { reason: "the ticket is not open" }
+  if (env.dryRun) return { reason: "a dry run" }
   const held = [OWNER, OWNER_WORK].find((label) => ticket.labels.includes(label))
-  if (held !== undefined) return `the ticket carries ${held}`
+  if (held !== undefined) return { reason: `the ticket carries ${held}` }
   const commits = await env.git(worktree, ["log", "--format=%H", `${headBefore}..HEAD`])
-  if (commits.status !== 0) return "the commits of the branch are unreadable"
-  if (commits.stdout.trim() !== "") return "the branch has a commit"
-  if (findPullByBranch(states, branch) !== undefined || await openPullNumber(env, repoKey, branch) !== null) return "a pull request is open on the branch"
+  if (commits.status !== 0) return { reason: "the commits of the branch are unreadable" }
+  if (commits.stdout.trim() !== "") return { reason: "the branch has a commit" }
+  if (findPullByBranch(states, branch) !== undefined || await openPullNumber(env, repoKey, branch) !== null) return { reason: "a pull request is open on the branch" }
   const history = await mergedHistory(env, mem, ticket, { fresh: true })
   const open = partsOf(ticket).filter((entry) => entry.number !== partNumber && !partIsDone(ticket, entry, history))
   const tracked = states.some((state) => state.pulls.some((pull) => !pull.crossRepository && pull.tracks === ticket.number))
   const working = runningWorkers(env, mem).workers.some(({ record }) => record.ticketNumber === ticket.number && record.branch !== branch)
-  return open.length > 0 || tracked || working ? "the ticket has an open part" : null
+  if (open.length > 0 || tracked || working) return { reason: "the ticket has an open part" }
+  if (measureOf(ticket.body)?.real === true) return { reason: "the ticket has a real Measure line and a worker's word is no measured number" }
+  // The close ends the ticket as a `Remaining: none` merge would, so the permanent fix rule of the merge bar holds here too.
+  const ending = { number: 0, body: "Remaining: none" }
+  const fix = await permanentFixOfTicket(env, ticket.repoKey, ending, ticket)
+  const failures = fixFailures(ending, fix)
+  if (failures.length > 0) return { reason: `the permanent fix rule fails on ${failures.join(", ")}`, owner: fixReason(`ticket#${ticket.number}`, failures, fix, "close on a DONE answer") }
+  if (finishedChangeOf(ticket, history) !== null) return { reason: "a newer ticket change is not in a merged pull request" }
+  return null
 }
 
 /** Closes the ticket that a clean build run proved done: one `done` comment with the evidence and the branch, the close, and the worktree. Returns true when it closed. */
 const closeDoneTicket = async (env, mem, tickets, states, exit) => {
   const { repoKey, branch, result } = exit
   const item = `ticket#${exit.ticketNumber}`
-  const reason = await doneRefusal(env, mem, tickets, states, exit)
-  if (reason !== null) { log(env, item, "done-refused", reason); return false }
+  const refusal = await doneRefusal(env, mem, tickets, states, exit)
+  if (refusal !== null) {
+    log(env, item, "done-refused", refusal.reason)
+    if (refusal.owner === undefined) return false
+    await needsOwner(env, mem, { ticket: tickets.find((entry) => entry.number === exit.ticketNumber), reason: refusal.owner })
+    return true
+  }
   const ticket = tickets.find((entry) => entry.number === exit.ticketNumber)
   log(env, item, "close", `the build run on ${branch} found the work done: ${result.result.done}`)
   await env.github.comment("tickets", ticket.number, marked("done", `Done, found by the build run on \`${branch}\`: ${result.result.done}`))
