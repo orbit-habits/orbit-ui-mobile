@@ -73,7 +73,7 @@ function RowTitle({ textMode, title, translate, wrapTitle, hasDescription, hasVa
 }
 
 function RowDescription({ textMode, description, wrapTitle, expanded, flush }: Readonly<{ textMode: WebListRowProps['textMode']; description: string; wrapTitle: WebListRowProps['wrapTitle']; expanded: boolean | undefined; flush: boolean }>) {
-  if (textMode === 'personal') return <span className="block min-w-0 text-[var(--orbit-list-row-secondary,var(--fg-3))]"><PersonalText expanded={expanded} data-slot="list-row-description" flush={flush} size="sm" weight={400} leading="readable">{description}</PersonalText></span>
+  if (textMode === 'personal') return <span className="block min-w-0 text-[var(--orbit-list-row-secondary,var(--fg-3))]" style={{ lineHeight: 1.25 }}><PersonalText expanded={expanded} data-slot="list-row-description" flush={flush} size="sm" weight={400}>{description}</PersonalText></span>
   return <PlainRowText data-slot="list-row-description" className={descriptionClass(textMode, wrapTitle)} style={{ color: 'var(--orbit-list-row-secondary, var(--fg-3))', fontFamily: 'var(--font-sans)', fontSize: '0.875rem', lineHeight: textMode === 'label' ? 1.4 : 1.25, paddingInlineStart: flush ? SPACING.s0 : undefined }}>{description}</PlainRowText>
 }
 

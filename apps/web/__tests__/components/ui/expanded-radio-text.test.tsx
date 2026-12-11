@@ -354,7 +354,7 @@ describe('expanded RadioRow personal text in Chromium', () => {
         await expect.poll(() => page.locator(`[data-slot="${slot}"]`).evaluate((element) => {
           const style = getComputedStyle(element)
           return parseFloat(style.lineHeight) / parseFloat(style.fontSize)
-        })).toBeCloseTo(composition === 'plainStack' ? 1.25 : slot === 'list-row-title' ? typeRoles.row.lineHeight : 1.4, 5)
+        })).toBeCloseTo(composition === 'expandedStack' && slot === 'list-row-title' ? typeRoles.row.lineHeight : 1.25, 5)
       }
     } finally { await page.close() }
   })
