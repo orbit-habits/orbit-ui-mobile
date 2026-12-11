@@ -47,7 +47,7 @@ Run the tests with `node tools/test-tools.mjs [--only <module>]`. Read `tools/CO
 ## Product gates
 
 - `check-copy.mjs`, `check-dashes.mjs`, `check-gradients.mjs`, `check-i18n-usage.mjs`: copy, dash, gradient and translation key checks.
-- `deleted-test-guard.mjs`, `lib/deleted-test-guard/*.mjs`: lists the test files of `apps/web`, `apps/mobile` and `packages/shared` that lose lines between two commits, or prints `deleted-test-guard=true|false` with `--plan`. Without `--plan`, it prints `{ lost, review, killed, survived }` as JSON: the covered base lines that no head test covers, the lines and lost tests for the review, the base mutants that the lost tests kill in a StrykerJS run on the base commit, and the base kills that the head commit does not kill.
+- `deleted-test-guard.mjs`, `lib/deleted-test-guard/*.mjs`: lists the test files of `apps/web`, `apps/mobile` and `packages/shared` that lose lines between two commits, or prints `deleted-test-guard=true|false` with `--plan`. Without `--plan`, it prints `{ lost, review, killed, survived }` as JSON: the covered base lines that no head test covers, the lines and lost tests for the review, the base mutants that the lost tests kill in a StrykerJS run on the base commit, and the base kills that the head commit does not kill. A base kill that times out on the head commit runs once more, and a second timeout goes to the review. `--budget-minutes <n>` (default 10) counts from the start: before each run the guard checks it, over it each run stops with its process group, and each lost test file goes to the review with the reason `over the 10 minute budget`.
 - `check-hermetic-web-build.mjs`, `check-native-module-copies.mjs`, `check-android-bundle.mjs`: build and bundle checks.
 
 ## Release and devices
