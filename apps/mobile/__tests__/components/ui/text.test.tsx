@@ -14,7 +14,7 @@ function render(element: React.ReactElement) {
   TestRenderer.act(() => { tree = TestRenderer.create(element) })
   const host = () => tree.root.findAll((node) => node.type === 'Text')[0]!
   const lay = (lines: { text: string; height: number }[]) => TestRenderer.act(() => { (host().props.onTextLayout as (event: unknown) => void)({ nativeEvent: { lines } }) })
-  const lineHeight = () => (StyleSheet.flatten(host().props.style as StyleProp<TextStyle>) as TextStyle).lineHeight
+  const lineHeight = () => StyleSheet.flatten(host().props.style as StyleProp<TextStyle>).lineHeight
   return { host, lay, lineHeight }
 }
 

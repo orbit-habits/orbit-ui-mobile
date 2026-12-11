@@ -52,22 +52,28 @@ export interface TextLines { count: number; firstLineHeight: number }
 type TextHostProps = Omit<NativeTextProps, 'style' | 'children' | 'numberOfLines' | 'ellipsizeMode' | 'role'>
 type TextProps = Readonly<TextHostProps & Typography & { slot?: string; fit: TextFit; onLines?: (lines: TextLines) => void; tone?: TextTone; align?: keyof typeof ALIGN; lines?: 1 | 2; underline?: boolean; legacyStyle?: StyleProp<TextStyle>; children: ReactNode }>
 
+function useLineReport(user: boolean, onLines: ((lines: TextLines) => void) | undefined, onTextLayout: NativeTextProps['onTextLayout']) {
+  const [taken, setTaken] = useState(1)
+  const report: NativeTextProps['onTextLayout'] = user && !onTextLayout && !onLines ? undefined : (event) => {
+    const measured = event.nativeEvent.lines
+    if (!user) setTaken(measured.length)
+    if (measured[0]) onLines?.({ count: measured.length, firstLineHeight: measured[0].height })
+    onTextLayout?.(event)
+  }
+  return { taken, report }
+}
+
 /** `Text` for a control that renders without the app theme, such as the error screen button: it takes its own tokens. */
 export function ThemedText({ tokens, themeMode, role, size, weight, leading, emphasis, fit, tone, align, lines = 1, underline = false, slot, legacyStyle, onLines, onTextLayout, children, ...host }: Readonly<Omit<TextProps, 'tone'> & { tone?: ControlTextTone; tokens: AppTokensV2; themeMode: ThemeMode }>) {
   const name = tone ?? (role ? typeRoles[role].colorToken : undefined)
   const user = fit === 'user'
   const color = name === 'appleInk' ? APPLE_SIGN_IN_BUTTON.colors[themeMode].ink : name ? tokens[name] : undefined
-  const [taken, setTaken] = useState(1)
+  const { taken, report } = useLineReport(user, onLines, onTextLayout)
   const drawn = typeStyle({ role, size, weight, leading, emphasis })
   const readable = !user && taken >= 2 ? { lineHeight: Math.max(drawn.lineHeight ?? 0, (drawn.fontSize ?? 14) * READABLE_LEADING) } : null
   return (
     <NativeText {...host} {...(slot ? { 'data-slot': slot } : null)} data-fit={fit} numberOfLines={user ? lines : undefined} ellipsizeMode={user ? 'tail' : undefined}
-      onTextLayout={user && !onTextLayout && !onLines ? undefined : (event) => {
-        const measured = event.nativeEvent.lines
-        if (!user) setTaken(measured.length)
-        if (measured[0]) onLines?.({ count: measured.length, firstLineHeight: measured[0].height })
-        onTextLayout?.(event)
-      }}
+      onTextLayout={report}
       style={[drawn, readable, FIT_STYLE[fit], color ? { color } : null, align || role ? { textAlign: ALIGN[align ?? 'start'] } : null, underline ? { textDecorationLine: 'underline' } : null, legacyStyle]}>
       {children}
     </NativeText>
