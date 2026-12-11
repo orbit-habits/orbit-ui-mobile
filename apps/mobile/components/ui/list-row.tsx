@@ -45,7 +45,7 @@ function RowValue({ value, hidden, wrap, tone, personal, expanded, label }: Read
     const personalValue = <PersonalText {...accessibility} expanded={expanded} role="meta" leading="readable" tone={tone}>{value}</PersonalText>
     return hidden ? <View style={hiddenStyle}>{personalValue}</View> : personalValue
   }
-  return <Text {...accessibility} slot="list-row-value" fit={wrap ? 'label' : 'user'} role="meta" tone={tone} leading="readable" legacyStyle={[wrap ? styles.wrappedValue : styles.value, label ? styles.labelValue : null, hiddenStyle]}>{value}</Text>
+  return <View style={[wrap ? styles.wrappedValue : styles.value, label ? styles.labelValue : null, hiddenStyle]}><Text {...accessibility} slot="list-row-value" fit={wrap ? 'label' : 'user'} role="meta" tone={tone} leading="readable">{value}</Text></View>
 }
 
 function getTextBlockStyle(textMode: ListRowProps['textMode'], wrapValue: ListRowProps['wrapValue']) {
@@ -248,9 +248,9 @@ const styles = StyleSheet.create({
   labelTextBlock: { flexBasis: 'auto', flexShrink: 0, maxWidth: '100%', minHeight: 24, justifyContent: 'center' },
   wrappedTextBlock: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', maxWidth: '100%' },
   chevron: { width: 24, minHeight: 24, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
-  value: { maxWidth: '50%' },
-  labelValue: { lineHeight: 23.8 },
-  wrappedValue: { maxWidth: '100%' },
+  value: { flexShrink: 1, maxWidth: '50%' },
+  labelValue: { minHeight: 23.8, justifyContent: 'center' },
+  wrappedValue: { flexShrink: 0, maxWidth: '100%' },
   trailing: { flexShrink: 0 },
   control: { width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN, borderRadius: 999, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   disabled: { opacity: 0.5 },

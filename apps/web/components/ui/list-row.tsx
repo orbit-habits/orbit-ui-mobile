@@ -52,7 +52,7 @@ function RowTitle({ textMode, title, translate, wrapTitle, hasDescription, hasVa
   return <Text data-slot="list-row-title" translate={translate} fit={wrapTitle ? 'prose' : 'label'} role="row" tone={danger ? 'statusBadText' : 'fg1'} leading={textMode === 'label' || (wrapTitle && !hasDescription) ? 'readable' : undefined}>{title}</Text>
 }
 
-function RowDescription({ textMode, description, wrapTitle, expanded, flush }: Readonly<{ textMode: WebListRowProps['textMode']; description: string; wrapTitle: WebListRowProps['wrapTitle']; expanded: boolean | undefined; flush: boolean }>) {
+function RowDescription({ textMode, description, expanded, flush }: Readonly<{ textMode: WebListRowProps['textMode']; description: string; expanded: boolean | undefined; flush: boolean }>) {
   if (textMode === 'personal') return <span className="block min-w-0 text-[var(--orbit-list-row-secondary,var(--fg-3))]" style={{ lineHeight: 1.25 }}><PersonalText expanded={expanded} data-slot="list-row-description" flush={flush} size="sm" weight={400}>{description}</PersonalText></span>
   return <span data-slot="list-row-description" className="block min-w-0 text-[var(--orbit-list-row-secondary,var(--fg-3))]"><Text fit="prose" role="row" size="sm" tone="inherit" leading={textMode === 'label' ? 'readable' : undefined}>{description}</Text></span>
 }
@@ -63,7 +63,7 @@ function RowText({ title, textMode, titleTranslate, wrapTitle, description, wrap
   const titleLine = <RowTitle textMode={textMode} title={title} translate={titleTranslate} wrapTitle={wrapTitle} hasDescription={!!description} hasValue={!!value} expanded={personalExpanded} flush={flush} danger={danger} />
   return <span className={`flex min-w-0 flex-1 flex-col ${textMode === 'label' || wrapTitle ? 'break-words' : ''}`} style={{ color: titleColor, ...textBlockStyle(textMode, wrapValue, !!toggle || (readOnly === true && !!trailing && !value), !!toggle), minWidth: readOnly && trailing && !value ? 'min-content' : undefined }}>
     {titleLine}
-    {description ? <RowDescription textMode={textMode} description={description} wrapTitle={wrapTitle} expanded={personalExpanded} flush={flush} /> : null}
+    {description ? <RowDescription textMode={textMode} description={description} expanded={personalExpanded} flush={flush} /> : null}
   </span>
 }
 
