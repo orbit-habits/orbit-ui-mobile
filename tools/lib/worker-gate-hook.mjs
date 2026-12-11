@@ -27,6 +27,8 @@ const WEB = "apps/web"
 const WEB_TIMINGS = "vitest/shard-timings.json"
 /** The most recorded `chromium` test time that the gate runs. That project runs one file at a time, so the budget is half a command limit. */
 const CHROMIUM_BUDGET_MS = COMMAND_TIMEOUT_MS / 2
+/** The most recorded test time of the other web projects in one command. A larger set runs as more `--shard` commands, each with its own limit. */
+const SHARD_BUDGET_MS = COMMAND_TIMEOUT_MS / 2
 
 const git = (cwd, args) => {
   const result = spawnSync("git", args, { cwd, encoding: "utf8", windowsHide: true })
@@ -69,27 +71,38 @@ export const toolTests = (top, paths) => {
 }
 
 /**
- * The `chromium` test files that `vitest related` selects. A failed list is empty, so the `chromium` command runs and shows the error.
+ * The test files of `project` (a name, or `!chromium` for the others) that `vitest related` selects. A failed list is empty, so
+ * the `chromium` command runs and the other projects run as one command, and each shows the error.
  * The helper path stays an inline `join` of quoted segments, so the lock graph and its check see the started script.
  */
-const chromiumRelated = (directory, files, spawn) => {
-  const result = spawn(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "deleted-test-guard", "vitest-helper.mjs"), "related", "chromium", ...files], { cwd: directory, encoding: "utf8", windowsHide: true, timeout: COMMAND_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT_BYTES })
+const relatedTests = (directory, project, files, spawn) => {
+  const result = spawn(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "deleted-test-guard", "vitest-helper.mjs"), "related", project, ...files], { cwd: directory, encoding: "utf8", windowsHide: true, timeout: COMMAND_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT_BYTES })
   const match = /@@RESULT@@(.*)$/m.exec(result.stdout ?? "")
   return match === null ? [] : JSON.parse(match[1]).map((path) => relative(realpathSync(directory), path).split(sep).join("/"))
 }
 
-/**
- * The project filters of a workspace, one `vitest related` command for each. The web `chromium` tests run only when the durations
- * that CI records for them fit the budget; a file with no record counts as the median, and an empty record counts as 0 so the `chromium` command runs. CI runs every `chromium` test.
- */
-const projectFilters = (top, workspace, files, spawn) => {
-  const directory = join(top, workspace)
-  if (workspace !== WEB || !existsSync(join(directory, WEB_TIMINGS))) return [[]]
-  const recorded = JSON.parse(readFileSync(join(directory, WEB_TIMINGS), "utf8")).durationMsByFile.chromium
+/** The recorded CI time of the files. A file with no record counts as the median of the project, and an empty record as 0. */
+const recordedMs = (recorded = {}, files) => {
   const ordered = Object.values(recorded).sort((left, right) => left - right)
   const median = ordered[Math.floor(ordered.length / 2)] ?? 0
-  const needed = chromiumRelated(directory, files, spawn).reduce((sum, file) => sum + (recorded[file] ?? median), 0)
-  return [["--project=!chromium"], ...(needed <= CHROMIUM_BUDGET_MS ? [["--project=chromium"]] : [])]
+  return files.reduce((sum, file) => sum + (recorded[file] ?? median), 0)
+}
+
+/**
+ * The `vitest` arguments of a workspace before its changed files, one command for each. The web `chromium` tests run only when the
+ * durations that CI records for them fit the budget. CI runs every `chromium` test. The other web projects always run. Past the budget
+ * they run as `vitest run` of their listed files, split by the `--shard` of the web `TimedSequencer`, so no command passes its limit
+ * and no shard builds the related graph again.
+ */
+const vitestRuns = (top, workspace, files, spawn) => {
+  const directory = join(top, workspace)
+  if (workspace !== WEB || !existsSync(join(directory, WEB_TIMINGS))) return [["related", "--run", "--passWithNoTests", ...files]]
+  const { chromium, jsdom } = JSON.parse(readFileSync(join(directory, WEB_TIMINGS), "utf8")).durationMsByFile
+  const others = relatedTests(directory, "!chromium", files, spawn)
+  const shards = Math.ceil(recordedMs(jsdom, others) / SHARD_BUDGET_MS)
+  const rest = shards <= 1 ? [["related", "--run", "--passWithNoTests", "--project=!chromium", ...files]] : Array.from({ length: shards }, (_, index) => ["run", "--passWithNoTests", "--project=!chromium", `--shard=${index + 1}/${shards}`, ...others])
+  const browser = recordedMs(chromium, relatedTests(directory, "chromium", files, spawn)) <= CHROMIUM_BUDGET_MS ? [["related", "--run", "--passWithNoTests", "--project=chromium", ...files]] : []
+  return [...rest, ...browser]
 }
 
 /**
@@ -109,8 +122,8 @@ export const gateCommands = (top, paths, exists = (path) => existsSync(join(top,
     }
     const related = present.filter((path) => path.startsWith(`${workspace}/`) && SOURCE.test(path)).map((path) => path.slice(workspace.length + 1))
     // `--passWithNoTests` keeps a change that no test reaches from turning the gate red.
-    const filters = related.length > 0 ? projectFilters(top, workspace, related, spawn) : []
-    for (const filter of filters) commands.push({ program: "npx", args: ["vitest", "related", "--run", "--passWithNoTests", ...filter, ...related], directory: workspace })
+    const runs = related.length > 0 ? vitestRuns(top, workspace, related, spawn) : []
+    for (const args of runs) commands.push({ program: "npx", args: ["vitest", ...args], directory: workspace })
   }
   for (const args of toolTests(top, paths)) commands.push({ program: "node", args: ["tools/test-tools.mjs", ...args], directory: "" })
   if (present.length > 0 && existsSync(join(top, "tools", "check-dashes.mjs"))) commands.push({ program: "node", args: ["tools/check-dashes.mjs", "--files", ...present], directory: "" })
