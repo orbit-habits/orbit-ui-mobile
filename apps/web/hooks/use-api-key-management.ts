@@ -2,7 +2,7 @@ import { fetchWithThrottle } from '@/lib/throttle-fetch'
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 
 import { API } from '@orbit/shared/api'
-import { ApiClientError, activeApiKeys, getFriendlyErrorMessage } from '@orbit/shared/utils'
+import { ApiClientError, activeApiKeys, getFriendlyErrorMessage, prependCreatedApiKey } from '@orbit/shared/utils'
 import type { ApiKey, ApiKeyCreateRequest, ApiKeyCreateResponse } from '@orbit/shared/types'
 import { apiKeyKeys, profileKeys } from '@orbit/shared/query'
 import { createApiKey, revokeApiKey } from '@/lib/actions/api-keys'
@@ -19,7 +19,11 @@ import {
 
 import { useConfig } from '@/hooks/use-config'
 
-async function fetchApiKeys(): Promise<ApiKey[]> {
+async function fetchApiKeys(queryClient: QueryClient): Promise<ApiKey[]> {
+  const cached = queryClient.getQueryData<ApiKey[]>(apiKeyKeys.lists())
+  if (cached !== undefined && !hasApiKeyCreationGrant()) {
+    return cached
+  }
   const res = await fetchWithThrottle(API.apiKeys.list)
   if (!res.ok) {
     throw new ApiClientError(res.status, 'Failed to load API keys')
@@ -39,27 +43,32 @@ export function useApiKeyManagement({
   queryClient,
   t,
 }: Readonly<UseApiKeyManagementParams>) {
+  const [createKeyError, setCreateKeyError] = useAccountScopedState<string | null>(null)
+  const [createGrantAvailable, setCreateGrantAvailable] = useAccountScopedState(hasApiKeyCreationGrant)
+  const [revokingKeyId, setRevokingKeyId] = useAccountScopedState<string | null>(null)
+  const [revokeKeyError, setRevokeKeyError] = useAccountScopedState<string | null>(null)
+  const hasCachedKeys = queryClient.getQueryData<ApiKey[]>(apiKeyKeys.lists()) !== undefined
+
   const apiKeysQuery = useQuery({
     queryKey: apiKeyKeys.lists(),
-    queryFn: fetchApiKeys,
-    enabled: hasProAccess,
+    queryFn: () => fetchApiKeys(queryClient),
+    enabled: hasProAccess && (createGrantAvailable || !hasCachedKeys),
     staleTime: 5 * 60 * 1000,
   })
 
   const apiKeys = activeApiKeys(apiKeysQuery.data ?? [])
   const { config } = useConfig()
   const canCreateKey = apiKeys.length < config.limits.maxActiveApiKeys
-  const [createKeyError, setCreateKeyError] = useAccountScopedState<string | null>(null)
-  const [createGrantAvailable, setCreateGrantAvailable] = useAccountScopedState(hasApiKeyCreationGrant)
-  const [revokingKeyId, setRevokingKeyId] = useAccountScopedState<string | null>(null)
-  const [revokeKeyError, setRevokeKeyError] = useAccountScopedState<string | null>(null)
 
 
   const revokeKeyMutation = useAccountScopedMutation({
     mutationFn: (keyId: string, intendedAccountId) => revokeApiKey(keyId, intendedAccountId),
-    onSuccess: () => {
+    onSuccess: (_data, keyId) => {
       setRevokingKeyId(null)
       setRevokeKeyError(null)
+      queryClient.setQueryData<ApiKey[]>(apiKeyKeys.lists(), (old) =>
+        old ? old.filter((key) => key.id !== keyId) : old,
+      )
       void queryClient.invalidateQueries({ queryKey: apiKeyKeys.all })
       void queryClient.invalidateQueries({ queryKey: profileKeys.all })
     },
@@ -93,9 +102,17 @@ export function useApiKeyManagement({
         await onCreateGrantRequired()
         return null
       }
+      await queryClient.cancelQueries({ queryKey: apiKeyKeys.all })
+      if (getHeldAccountId() !== intendedAccountId || getAccountGeneration() !== accountGeneration) {
+        setCreateKeyError(t('errors.api.accountChanged'))
+        return null
+      }
       consumeApiKeyCreationGrant()
       setCreateGrantAvailable(false)
-      void queryClient.invalidateQueries({ queryKey: apiKeyKeys.all })
+      const listed = queryClient.setQueryData<ApiKey[]>(apiKeyKeys.lists(), (previous) =>
+        prependCreatedApiKey(previous, result.response),
+      )
+      if (listed === undefined) void queryClient.invalidateQueries({ queryKey: apiKeyKeys.lists() })
       void queryClient.invalidateQueries({ queryKey: profileKeys.all })
       return result.response
     } catch (error) {
