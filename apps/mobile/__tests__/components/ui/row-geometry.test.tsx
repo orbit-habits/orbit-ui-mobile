@@ -21,6 +21,7 @@ import { ProfileAstraContent } from '@/app/(tabs)/profile/_components/profile-as
 import { PushDevicesRow } from '@/components/profile/push-devices-row'
 import { QuestionRow } from '@/components/ui/question-row'
 import { PickerRow } from '@/components/ui/picker-row'
+import { PersonalText } from '@/components/ui/personal-text'
 import { SettingsGroup } from '@/components/ui/settings-group'
 import { OptionCard } from '@/components/ui/option-card'
 import en from '@orbit/shared/i18n/en.json'
@@ -388,6 +389,39 @@ describe('CheckRow labels at 320 in Yoga with the real fonts', () => {
     try {
       expect((StyleSheet.flatten(rendered(tree, 'Pick one')[0]!.props.style) as { color?: string }).color).toBe(tokens.statusBadText)
       expect(rendered(tree, 'Water').map((node) => node.props['data-fit'])).toEqual(['prose'])
+    } finally { await act(() => tree.update(<></>)) }
+  })
+})
+
+const PERSONAL_NAMES = ['Beber água antes do café da manhã e depois do treino', 'Saúde, Trabalho, Casa, Estudos e Família', 'Ler', 'nome.muito.longo.sem.espacos@example.com']
+
+describe('PersonalText names at 320 in Yoga with the real fonts', () => {
+  const column = 320 - 2 * 16
+  const shown = (tree: Tree, name: string) => tree.root.findAll((node) => String(node.type) === 'Text' && node.props.importantForAccessibility !== 'no-hide-descendants' && typeof node.props.children === 'string' && name.includes(node.props.children))
+
+  it.each([{ lines: 1 as const }, { lines: 2 as const }])('draws each typed name through Text fit user on $lines line at most, ending in an ellipsis, inside the column', async ({ lines }) => {
+    for (const name of PERSONAL_NAMES) {
+      const tree = await mount(<View style={{ width: column }}><PersonalText lines={lines} role="body" tone="fg1">{name}</PersonalText></View>)
+      try {
+        const texts = shown(tree, name)
+        expect(texts.length, name).toBeGreaterThan(0)
+        expect(texts.length, name).toBeLessThanOrEqual(lines)
+        for (const text of texts) expect(text.props, name).toMatchObject({ 'data-fit': 'user', numberOfLines: 1, ellipsizeMode: 'tail' })
+        const geometry = measureProfileRow(tree.toJSON(), column, 1)
+        for (const item of geometry.texts.filter((text) => name.includes(text.label) && text.label.length > 0)) {
+          expect(item.lines, `${name}: ${item.label}`).toBe(1)
+          expect(item.right, `${name}: ${item.label}`).toBeLessThanOrEqual(column)
+        }
+      } finally { await act(() => tree.update(<></>)) }
+    }
+  })
+
+  it('draws a name that an expanded text shows whole through Text fit user, one line each', async () => {
+    const tree = await mount(<View style={{ width: column }}><PersonalText expanded role="body" tone="fg1">{PERSONAL_NAMES[0]!}</PersonalText></View>)
+    try {
+      const texts = shown(tree, PERSONAL_NAMES[0]!)
+      expect(texts.length).toBeGreaterThan(0)
+      for (const text of texts) expect(text.props['data-fit']).toBe('user')
     } finally { await act(() => tree.update(<></>)) }
   })
 })

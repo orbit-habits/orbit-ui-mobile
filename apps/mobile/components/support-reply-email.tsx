@@ -35,7 +35,6 @@ export function SupportReplyEmail({ email }: Readonly<{ email: string }>) {
         <PersonalText
           expanded={expanded}
           style={[styles.email, { color: tokens.fg1 }]}
-          ellipsizeMode="tail"
         >
           {email}
         </PersonalText>
