@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Text as NativeText, type TextStyle } from 'react-native'
+import { Text as NativeText, type StyleProp, type TextProps as NativeTextProps, type TextStyle } from 'react-native'
 import { APPLE_SIGN_IN_BUTTON, emphasisWeight, typeRoles, type TypeRole, type TypeRoleColor, type TypeRoleName } from '@orbit/shared/theme'
 import type { ThemeMode } from '@orbit/shared/types/profile'
 import { createTokensV2, type AppTokensV2 } from '@/lib/theme'
@@ -19,34 +19,51 @@ const FACES: Record<TypeRole['family'], Record<TypeRole['weight'], string>> = {
   display: { 400: 'SpaceGrotesk_500Medium', 500: 'SpaceGrotesk_500Medium', 600: 'SpaceGrotesk_600SemiBold', 700: 'SpaceGrotesk_600SemiBold' },
   mono: { 400: 'GeistMono_400Regular', 500: 'GeistMono_500Medium', 600: 'GeistMono_500Medium', 700: 'GeistMono_500Medium' },
 }
+/** The type sizes of the `--fs-*` scale in `DESIGN.md` that a text takes in place of the size of its role. */
+export type TextSize = 'xs' | 'sm' | 'base' | 'md' | 'xl' | '2xl'
+
+/** `readable` is the line height of 1.4 that `DESIGN.md` sets for a text that wraps. */
+export type TextLeading = 'readable'
+
+const SIZE: Record<TextSize, number> = { xs: 12, sm: 14, base: 16, md: 17, xl: 22, '2xl': 28 }
+const READABLE_LEADING = 1.4
 const ALIGN = { start: 'left', center: 'center', end: 'right' } as const
 const FIT_STYLE: Record<TextFit, TextStyle> = { label: { flexShrink: 0 }, prose: { flexShrink: 1 }, user: { flexShrink: 1, minWidth: 0 } }
 
-function roleStyle({ family, weight, size, lineHeight, letterSpacingEm, uppercase, tabularNums }: TypeRole, emphasis: boolean): TextStyle {
+interface Typography { role?: TypeRoleName; size?: TextSize; weight?: TypeRole['weight']; leading?: TextLeading; emphasis?: boolean }
+
+export function typeStyle({ role, size, weight, leading, emphasis }: Typography): TextStyle {
+  const declared: TypeRole | undefined = role ? typeRoles[role] : undefined
+  if (!declared && !size && !weight && !leading && !emphasis) return {}
+  const family = declared?.family ?? 'sans'
+  const drawnSize = size ? SIZE[size] : declared?.size
+  const drawnLeading = leading ? READABLE_LEADING : declared?.lineHeight
+  const drawnWeight = weight ?? declared?.weight ?? 400
   return {
-    fontFamily: FACES[family][emphasis ? emphasisWeight(weight) : weight], fontSize: size, lineHeight: size && lineHeight ? size * lineHeight : undefined, letterSpacing: size && letterSpacingEm ? size * letterSpacingEm : undefined,
-    textTransform: uppercase ? 'uppercase' : undefined, fontVariant: tabularNums ? ['tabular-nums'] : undefined,
+    fontFamily: FACES[family][emphasis ? emphasisWeight(drawnWeight) : drawnWeight], fontSize: drawnSize, lineHeight: drawnSize && drawnLeading ? drawnSize * drawnLeading : undefined,
+    letterSpacing: drawnSize && declared?.letterSpacingEm ? drawnSize * declared.letterSpacingEm : undefined,
+    textTransform: declared?.uppercase ? 'uppercase' : undefined, fontVariant: declared?.tabularNums ? ['tabular-nums'] : undefined,
   }
 }
 
-interface TextProps { slot?: string; weight?: TypeRole['weight']; role: TypeRoleName; fit: TextFit; tone?: TextTone; align?: keyof typeof ALIGN; lines?: 1 | 2; emphasis?: boolean; accessibilityLabel?: string; children: ReactNode }
+type TextHostProps = Omit<NativeTextProps, 'style' | 'children' | 'numberOfLines' | 'ellipsizeMode' | 'role'>
+type TextProps = Readonly<TextHostProps & Typography & { slot?: string; fit: TextFit; tone?: TextTone; align?: keyof typeof ALIGN; lines?: 1 | 2; underline?: boolean; legacyStyle?: StyleProp<TextStyle>; children: ReactNode }>
 
 /** `Text` for a control that renders without the app theme, such as the error screen button: it takes its own tokens. */
-export function ThemedText({ tokens, themeMode, role, fit, tone, align = 'start', lines = 1, weight, emphasis = false, slot, accessibilityLabel, children }: Readonly<Omit<TextProps, 'tone'> & { tone?: ControlTextTone; tokens: AppTokensV2; themeMode: ThemeMode }>) {
-  const declared: TypeRole = typeRoles[role]
-  const drawn: TypeRole = weight ? { ...declared, weight } : declared
+export function ThemedText({ tokens, themeMode, role, size, weight, leading, emphasis, fit, tone, align, lines = 1, underline = false, slot, legacyStyle, children, ...host }: Readonly<Omit<TextProps, 'tone'> & { tone?: ControlTextTone; tokens: AppTokensV2; themeMode: ThemeMode }>) {
+  const name = tone ?? (role ? typeRoles[role].colorToken : undefined)
   const user = fit === 'user'
-  const name = tone ?? declared.colorToken
+  const color = name === 'appleInk' ? APPLE_SIGN_IN_BUTTON.colors[themeMode].ink : name ? tokens[name] : undefined
   return (
-    <NativeText data-fit={fit} data-slot={slot} accessibilityLabel={accessibilityLabel} numberOfLines={user ? lines : undefined} ellipsizeMode={user ? 'tail' : undefined}
-      style={[roleStyle(drawn, emphasis), FIT_STYLE[fit], { color: name === 'appleInk' ? APPLE_SIGN_IN_BUTTON.colors[themeMode].ink : tokens[name], textAlign: ALIGN[align] }]}>
+    <NativeText {...host} {...(slot ? { 'data-slot': slot } : null)} data-fit={fit} numberOfLines={user ? lines : undefined} ellipsizeMode={user ? 'tail' : undefined}
+      style={[typeStyle({ role, size, weight, leading, emphasis }), FIT_STYLE[fit], color ? { color } : null, align || role ? { textAlign: ALIGN[align ?? 'start'] } : null, underline ? { textDecorationLine: 'underline' } : null, legacyStyle]}>
       {children}
     </NativeText>
   )
 }
 
-/** The one text element for app text. It takes a type role, a colour token and a line fit, and no style, so no caller can break the line rules. */
-export function Text(props: Readonly<TextProps>) {
+/** The one text element for app text. It takes a type role, a size, a weight, an emphasis, a leading, a colour token and a line fit, and no style, so no caller can break the line rules. */
+export function Text(props: TextProps) {
   const { currentScheme, currentTheme } = useAppTheme()
   return <ThemedText {...props} tokens={createTokensV2(currentScheme, currentTheme)} themeMode={currentTheme} />
 }

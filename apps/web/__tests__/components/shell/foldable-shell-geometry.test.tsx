@@ -271,7 +271,7 @@ describe('Foldable shell geometry', () => {
       const { container } = render(<ShellWide astraRow={{ label: 'Astra', onOpen: () => {} }} items={[{ id: 'perfil', href: '/profile', icon: 'perfil', label: words.nav.profile }]} activeId="hoje" navLabel={words.nav.mainNavigation} account={name} accountEmail={email} />)
       const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width, height: 900 } })
       try {
-        const largeText = textScale === 2 ? '[data-shell-account-name] { font-size: 28px; } [data-shell-account-email] { font-size: 24px; }' : ''
+        const largeText = textScale === 2 ? '[data-shell-account-name] { font-size: 28px; } [data-shell-account-email] { font-size: 24px !important; }' : ''
         await page.setContent(`<!DOCTYPE html><style>${stylesheet}\n${largeText}</style>${container.innerHTML}`)
         const account = page.getByRole('button', { name: `${name}, ${email}`, exact: true })
         expect(await account.getAttribute('href')).toBeNull()
