@@ -1,6 +1,6 @@
 ---
 name: ai-eval
-description: Run the on-demand Orbit AI prompt-to-behavior eval (the core set gate for an AI pull request, and the launch corpus) and read its pass^k report. Use for Orbit AI capability checks, not UI tests or API fixes.
+description: Run the on-demand Orbit AI prompt-to-behavior eval (the live core set gate, and the launch corpus) and read its pass^k report. Use for Orbit AI capability checks, not UI tests or API fixes.
 ---
 
 # Orbit AI eval
@@ -9,9 +9,9 @@ Read the capability eval section of [TESTING.md](../../../TESTING.md) for fixtur
 
 For an offline check, run `npm ci --prefix evals/astra --workspaces=false`, then `npm test --prefix evals/astra`. It uses local providers and recorded staging streams. It starts no server and spends no model credit.
 
-## The gate for an AI pull request: the core set
+## The gate for the Orbit AI: the core set
 
-Each pull request that changes the Orbit AI gets one live run of the core set. Run it from a local checkout, against a staging build of that branch, before merge. Add no schedule and no automatic trigger. Regenerate `evals/astra/catalog.yaml` from a clean API checkout at the evaluated commit first. The run refuses another commit.
+The gate is one live core-set run on staging at the `main` commit that holds every ticket of the AI rollout, before the rollout flag turns on for every account. It is not one run for each AI pull request. A pull request that changes the AI in flag-off form, or fixes the current path, merges on its offline evals and unit tests. It names no live run as a merge condition. Run the gate from a local checkout, against the staging build of that `main` commit. Add no schedule and no automatic trigger. Regenerate `evals/astra/catalog.yaml` from a clean API checkout at the evaluated commit first. The run refuses another commit.
 
 The core set is `evals/astra/core/situations.yaml`. It holds 21 situations, each in 3 frozen phrasings, each in English and pt-BR. Each case sends `POST /api/chat/stream` as a shipped client does. The grader reads the outcome: the held previews, the questions before the preview, and the saved state after approval. It grades no tool name. `llm-rubric` grades only the text of a read answer.
 

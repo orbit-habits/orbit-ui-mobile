@@ -159,7 +159,7 @@ These tests do not parse Turbo's report fields.
 | Deleted test guard | `tools/deleted-test-guard.mjs` | `node tools/test-tools.mjs --only deleted-test-guard` (fixture repositories; CI runs the guard on a pull request in which a test file loses lines) | that a pull request loses no test of code that stays: the head keeps each covered line, and each mutant that a lost test killed on the base is still killed |
 | Harness tools execution | `tools/` | `node tools/test-tools.mjs` (run `npm ci` first) | the real decision paths of each tool that has a case module in `tools/__tests__`, orca stubbed and hermetic; each case module runs in its own process |
 | Astra capability eval | `evals/astra` | `cd evals/astra && npx promptfoo eval` | on-demand requests to the real chat endpoint, with one attempt per case and request-bound tool evidence in a pass^k launch report |
-| Astra core set gate | `evals/astra/core` | `cd evals/astra && npx promptfoo eval --config core/must-pass.promptfooconfig.yaml` (then `core/other.promptfooconfig.yaml`, then `node core/merge.mjs`) | one live run for each assistant pull request: 126 cases on `POST /api/chat/stream` as a shipped client sends it, graded by the held previews and the saved state, with pass^3 on the must-pass cases (pass^1 with `ORBIT_EVAL_MUST_PASS_K=1`, only for a change with equal model input) |
+| Astra core set gate | `evals/astra/core` | `cd evals/astra && npx promptfoo eval --config core/must-pass.promptfooconfig.yaml` (then `core/other.promptfooconfig.yaml`, then `node core/merge.mjs`) | one live run at the `main` commit that holds every AI ticket of #2129, before the flag `ai_change_plan` turns on: 126 cases on `POST /api/chat/stream` as a shipped client sends it, graded by the held previews and the saved state, with pass^3 on the must-pass cases (pass^1 with `ORBIT_EVAL_MUST_PASS_K=1`, only for a change with equal model input) |
 | Desktop configuration and native context | `apps/desktop` | `npm run test -w @orbit/desktop`, then `cargo test --locked` in `src-tauri` | Installed Tauri schema, generated context and native browser handoff policy; a pull request compiles the native bundle of `aarch64-apple-darwin` in `desktop-build.yml` and of `x86_64-pc-windows-msvc` in `installed (windows-latest)` of `desktop-acceptance.yml`, and a push to `main` compiles all four targets in `desktop-build.yml`, without launching the app |
 | Installed desktop VM acceptance | GitHub macOS and Windows VMs | `desktop-acceptance.yml` | Recorded release installer, Developer ID signed on macOS, which runs only for a push to `main` or a dispatch through `desktop-staging` (a pull request runs Windows only), launched on Windows at Medium integrity, email BFF cookies, Hoje, Astra, native clean quit, signed updater acceptance and refusal, platform accessibility trees, palette traversal, the Windows window bar (no native caption, the `DESIGN.md` canvas colour, a visible glyph on every action of the Orbit bar and the WebView2 colour scheme for each page mode, the menu action opening the window menu as a popup, a drag that starts within 1000 ms of the press and moves the window exactly as far as the pointer, the window menu at the pointer on a right-click of the restored and of the maximized bar, maximize and restore through a pointer press on the snap region, and minimize through the bar actions, with the `window-*.png` captures uploaded as evidence), and the repeat reminder Done action through real WNS or APNs delivery, with the Windows Done click made through the shell's COM activator from a Medium client; no deployed Orbit services. See `tools/desktop-bench/README.md`. This job is a desktop acceptance exception to local unit-only verification. |
 | Native acceptance producer cases | GitHub Windows and macOS runners | `desktop-acceptance.yml` (Windows) and `desktop-acceptance-producers.yml` (macOS, for each push to `main`) | The producer test files that gate cases on `process.platform` (`test-acceptance.ts`, `test-acceptance-push.ts`, `test-acceptance-readers.ts`, `test-acceptance-launch.ts`), each on `windows-latest` and `macos-latest`: the PowerShell producers, the Windows window bar reader, the Medium-integrity launcher modes, the COM activator HRESULT, the Windows SDK IID check, and the real `clang`, `codesign` and `plutil` captures. `Tool Tests` runs the same files on Linux, where these cases skip. |
@@ -468,8 +468,10 @@ at low effort.
 
 ### Live gate and spend rules
 
-Each pull request that changes the assistant gets one live run of the core set (`### Core set gate`), from a
-local checkout, on a staging build of that branch, before merge. The app-launch live gate runs the launch
+The core set (`### Core set gate`) gets one live run, from a local checkout, on staging, at the `main` commit
+that holds every AI ticket of #2129, before the flag `ai_change_plan` turns on for every account. A pull
+request that changes the assistant in flag-off form, or fixes the current path, merges on its offline evals and
+unit tests and names no live run as a merge condition. The app-launch live gate runs the launch
 corpus once, with one attempt per case and a 2 USD spend ceiling for that run; the ceiling returns to
 0.50 USD a day after it. After a fix, the failed cases and the cases with a grader limit run once more
 live on the fixed build. A rerun on the same build never replaces a failed case. When staging serves
@@ -645,7 +647,9 @@ this flow offline; never treat their passing result as evidence from a live mode
 
 ### Core set gate
 
-The core set is the gate for a pull request that changes the assistant. `evals/astra/core/situations.yaml`
+The core set is the gate for the assistant: one live run on staging at the `main` commit that holds every AI
+ticket of #2129, before the flag `ai_change_plan` turns on for every account. It is not a gate for each pull
+request. `evals/astra/core/situations.yaml`
 holds 21 situations, each in 3 frozen phrasings, each in English and pt-BR (126 cases): every owner turn
 on record, one situation for each defect class, and the same-title family. A case never changes. The
 `corpusDigest` of each report names the cases it measured: each phrasing, each recorded message, each
