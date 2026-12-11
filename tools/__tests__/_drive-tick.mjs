@@ -5925,6 +5925,41 @@ const twoAccountCases = async () => {
   threeRows.env.worker.probe = async (options) => (options?.invocation?.environment?.CLAUDE_CONFIG_DIR === WORKER_DIRECTORY ? rejected : { utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" })
   await threeRows.run()
   same("drive: when the moved holder itself hits a usage limit the secret moves to the next open claude row", [threeRows.env.reviewerSecret.holder(), moveLines(threeRows).at(-1)?.slice(moveLines(threeRows).at(-1).indexOf("reviewer move"))], ["backup", `reviewer move (the Pullfrog login moves from old-max to backup (usage limit of old-max until ${new Date(RESETS_AT * 1000 + HOUR).toISOString()}))`])
+  // A usage limit belongs to the account: a row that shares the stopped account of the Reviewer row never takes the role, whatever its own pace says.
+  const sharedScene = ({ holder = null, other = true, ...extra } = {}) => {
+    const scene = swapScene({ tokens: { main: "t-main", lr: "t-lr", dev: "t-dev" }, ...extra })
+    const tableRow = (name, home, account, workers, reviewer = false) => ({ name, account, runner: "claude", home, workers, pace: 0.9, model: null, from: null, until: null, reviewer })
+    scene.env.accountTable = () => ({ status: "ok", rows: [tableRow("main", "/home/x/.claude", AUTH.email, 3, true), tableRow("lr", "/home/x/.claude-lr", AUTH.email, 8), ...(other ? [tableRow("dev", WORKER_DIRECTORY, WORKER_AUTH.email, 2)] : [])], errors: [] })
+    const auth = scene.env.authStatus
+    // The Home of lr holds no login, so lr runs on the profile of the Reviewer row: one account on two rows, as the incident had it.
+    scene.env.authStatus = async (name, runner) => (name === "lr" ? { loggedIn: false } : auth(name, runner))
+    // Every probe reads allowed and none is owed, so only the account decides.
+    scene.env.worker.probe = async () => ({ utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" })
+    scene.mem.lastProbeAt = NOW
+    scene.mem.extra.lr = { account: ACCOUNT, reading: { account: ACCOUNT.key, ...below }, lastProbeAt: NOW, probeOwed: false, stoppedUntil: null, heldUntil: null, adopted: false, runner: "claude", via: null }
+    if (holder !== null) scene.env.reviewerSecret.setHolder(holder)
+    return scene
+  }
+  const sharedResult = (scene) => [scene.env.reviewerSecret.holder(), moveLines(scene).map((line) => line.slice(line.indexOf("reviewer move"))), requested(scene), scene.env.lines.filter((line) => line.includes(holdText)).length]
+  const moved = (from, row = "main", end = RESETS_AT * 1000) => [`reviewer move (the Pullfrog login moves from ${from} to dev (usage limit of ${row} until ${new Date(end).toISOString()}))`]
+  const otherAccount = sharedScene()
+  await otherAccount.run()
+  same("drive: the role skips a row of the stopped account with more free slots and moves to a row of another account with 0 weekly usage-stop holds", sharedResult(otherAccount), ["dev", moved("main"), [30], 0])
+  const onShared = sharedScene({ holder: "lr" })
+  await onShared.run()
+  same("drive: a holder that shares the stopped account of the Reviewer row gives the role to a row of another account", sharedResult(onShared), ["dev", moved("lr", "lr"), [30], 0])
+  const sharedOnly = sharedScene({ other: false })
+  await sharedOnly.run()
+  same("drive: with no row of another account the role stays on the Reviewer row and holds Pullfrog requests", [...sharedResult(sharedOnly), secretTokens(sharedOnly)], [null, [], [], 3, []])
+  const stuckOnShared = sharedScene({ holder: "lr", other: false, reading: stoppedReading })
+  await stuckOnShared.run()
+  const stuckIssue = stuckOnShared.calls.find((entry) => entry[0] === "createTicket" && entry[1].title === STOP_ISSUE_TITLE)?.[1].body
+  same("drive: a holder of the stopped account with no other account to take the role holds Pullfrog requests, and the stop issue says so", [...sharedResult(stuckOnShared), stuckIssue?.includes("Pullfrog posts no request")], ["lr", [], [], 3, true])
+  const limitOnShared = sharedScene({ holder: "lr", limited: false })
+  limitOnShared.mem.extra.lr.stoppedUntil = RESETS_AT * 1000
+  await limitOnShared.run()
+  same("drive: a usage limit on a holder that shares the account of the Reviewer row never gives the role back to the Reviewer row", sharedResult(limitOnShared), ["dev", moved("lr", "lr"), [30], 0])
+
   // A Pullfrog run that fails to log in marks the holder row bad: the role moves in the same tick to a row that a probe reads as free, the next tick sends the request, and no ticket parks.
   const loginLine = `${READS.failedRunLog.line.replace(/Z .*$/, "Z ")}Your Claude subscription was rejected by its provider.`
   const loginRoute = { pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", loginLine]] }

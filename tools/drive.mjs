@@ -25,7 +25,7 @@ import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUME
 import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
-import { LOGIN_ERROR, pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
+import { LOGIN_ERROR, accountPaces, pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
 import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
@@ -57,7 +57,8 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   The stop of the row that holds the Pullfrog login holds the Pullfrog requests. The row of the Reviewer cell holds the login
   until the driver swaps the secret. When that row waits on a usage limit (never on a weekly pace stop), the driver swaps the
   secret to the saved token of the claude row with quota and the most free slots (the first in table order on a tie), logs one
-  reviewer move line, and lets one request go out first while the others wait for its Pullfrog start comment. A dry run, a
+  reviewer move line, and lets one request go out first while the others wait for its Pullfrog start comment. A usage limit
+  counts for the account, so no row with the account of a limited row takes or keeps the role as an open row. A dry run, a
   missing saved token or a failed swap keeps the hold and logs why once. When the Reviewer row has no stop, the secret swaps
   back. A Pullfrog usage limit stops the row that held the secret when its run started, and only that row loses its launches.
   A pull request whose run hit the limit of a row that no longer holds the secret sends its request again at once. The weekly
@@ -569,7 +570,7 @@ const probedFree = async (env, mem, tickets, name) => {
  * Settles which row holds the Pullfrog login now, and swaps the secret when a usage limit, a bad login or the end of a stop calls for a move.
  * The role moves to a claude row with quota while the declared Reviewer row waits on a usage limit, and back when that row has no stop.
  * A row whose login a Pullfrog run found bad (`mem.badLogins`) never holds the role. A move goes only to a row that a probe reads as not
- * limited in this call. A weekly pace stop alone never moves it. A dry run, a missing saved token or a failed swap keeps the holder and logs why once.
+ * limited in this call. A usage limit stops every row of its account for the role (`accountPaces`). A weekly pace stop alone never moves it. A dry run, a missing saved token or a failed swap keeps the holder and logs why once.
  */
 const settleReviewer = async (env, mem, { declared, paces, tickets = [] }) => {
   const holder = holderOf(env, mem)
@@ -577,10 +578,11 @@ const settleReviewer = async (env, mem, { declared, paces, tickets = [] }) => {
   if (declared === null) return holder
   const tableOf = (name) => rowOf(mem, name)?.table ?? name
   const bad = badRows(env, mem)
+  const role = accountPaces(paces)
   const choose = (skip) => {
     const unfit = [...bad, ...skip]
-    const holderOpen = holder !== declared && rowOf(mem, holder)?.runner === "claude" && (rowOf(mem, holder)?.workers ?? 0) > 0 && paces[holder]?.stopped === false && !unfit.includes(holder)
-    return !paces[declared].stopped && !unfit.includes(declared) ? declared : holderOpen ? holder : reviewerTarget({ rows: mem.rows, paces, known: knownAccounts(mem), declared, holder, bad: unfit }) ?? holder
+    const holderOpen = holder !== declared && rowOf(mem, holder)?.runner === "claude" && (rowOf(mem, holder)?.workers ?? 0) > 0 && role[holder]?.stopped === false && !unfit.includes(holder)
+    return !role[declared].stopped && !unfit.includes(declared) ? declared : holderOpen ? holder : reviewerTarget({ rows: mem.rows, paces: role, known: knownAccounts(mem), declared, holder, bad: unfit }) ?? holder
   }
   const skip = []
   let want = choose(skip)
@@ -591,8 +593,8 @@ const settleReviewer = async (env, mem, { declared, paces, tickets = [] }) => {
     want = choose(skip)
   }
   if (want === holder) return holder
-  const limited = paces[holder]?.limitedUntil !== null && paces[holder]?.limitedUntil !== undefined ? holder : declared
-  const reason = bad.includes(holder) ? `the Pullfrog login of ${tableOf(holder)} was rejected` : want === declared ? `the stop of ${tableOf(declared)} ended` : `usage limit of ${tableOf(limited)} until ${new Date(paces[limited].limitedUntil).toISOString()}`
+  const limited = role[holder]?.limitedUntil !== null && role[holder]?.limitedUntil !== undefined ? holder : declared
+  const reason = bad.includes(holder) ? `the Pullfrog login of ${tableOf(holder)} was rejected` : want === declared ? `the stop of ${tableOf(declared)} ended` : `usage limit of ${tableOf(limited)} until ${new Date(role[limited].limitedUntil).toISOString()}`
   const swapped = env.dryRun ? { ok: false, reason: "a dry run changes no secret" } : await store.swap(tableOf(want))
   if (swapped.ok) {
     log(env, "reviewer", "move", `the Pullfrog login moves from ${tableOf(holder)} to ${tableOf(want)} (${reason})`)
@@ -5523,9 +5525,9 @@ const runTick = async (env, mem) => {
   // The row that holds the secret decides the hold of Pullfrog requests, because Pullfrog runs on its login.
   const declared = reviewerOf(mem)
   const reviewer = await settleReviewer(env, mem, { declared, paces, tickets })
-  if (account.ok && declared !== null) await syncStop(env, tickets, paces[declared], { holdsPullfrog: reviewer === declared })
   // Only the Pullfrog request hold reads the holder. The questions, harness review and finding runs pick their own row (`runRowsOf`).
-  const reviewerStopped = reviewer !== null && paces[reviewer].stopped
+  const reviewerStopped = reviewer !== null && accountPaces(paces)[reviewer].stopped
+  if (account.ok && declared !== null) await syncStop(env, tickets, paces[declared], { holdsPullfrog: reviewer === declared || (reviewerStopped && paces[reviewer].key === paces[declared].key) })
   markPhase("settle")
   const names = mem.rows.map((row) => row.name)
   const stoppedAll = names.every((name) => paces[name].state === "absent" || paces[name].stopped)
