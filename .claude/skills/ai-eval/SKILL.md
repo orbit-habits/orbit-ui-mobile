@@ -46,8 +46,9 @@ The server owns the model and the effort, from the newest accepted model ADR. Se
 
 Eval traffic uses `AI__EvalApiKey`, the separate key of the `Orbit Eval` project with a hard monthly limit. An eval account without that key fails closed. The API enforces `AI__EvalDailyBudgetUsd`, a shared ceiling for each UTC day and environment: 1.20 USD on staging and 0.50 USD on production. It counts every eval account, also an `astra_eval_unmetered` account.
 
-- A ceiling stop ends the window of that UTC day. The run continues with its incomplete cases in the next window.
-- Never continue on another account, key or environment. Never reset a counter, raise a ceiling or rotate accounts.
+- When a ceiling stop would keep a run that the owner needs today from ending today, raise `AI__EvalDailyBudgetUsd` on the staging service to the value that the rest of the run needs. Write the old and the new value in the ticket, then continue.
+- Any other ceiling stop ends the window of that UTC day. The run continues with its incomplete cases in the next window.
+- Never continue on another account, key or environment. Never reset a counter or rotate accounts.
 - The launch corpus gate runs once, with a 2 USD ceiling for that run. The ceiling returns to the daily value of its environment after it.
 
 Write the cost estimate on the ticket before any paid-key run: cases x attempts x calls x price, from the newest measured figures. Record the actual cost there afterward. Read it from the daily `AI cost` line of the API for the eval purpose, and pass it to the merge as `--run-cost-usd`.
