@@ -37,6 +37,7 @@ export const chatClientContextSchema = z.object({
   supportsAccountRowsCard: z.boolean().optional(),
   supportsPendingOperationChanges: z.boolean().optional(),
   supportsPendingOperationPlacement: z.boolean().optional(),
+  supportsPendingOperationEntityDetail: z.boolean().optional(),
   supportsToolSteps: z.boolean().optional(),
   supportsFollowUps: z.boolean().optional(),
   supportsFollowUpContext: z.boolean().optional(),

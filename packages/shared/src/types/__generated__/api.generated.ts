@@ -57,28 +57,80 @@ export const GetApiAiCapabilitiesHeader = zod.object({
   "api-version": zod.string().optional()
 })
 
-export const GetApiAiCapabilitiesResponse = zod.unknown()
+export const GetApiAiCapabilitiesResponseItem = zod.object({
+  "id": zod.string(),
+  "displayName": zod.string(),
+  "description": zod.string(),
+  "domain": zod.string(),
+  "scope": zod.string(),
+  "riskClass": zod.int(),
+  "isMutation": zod.boolean(),
+  "isPhaseOneReadOnly": zod.boolean(),
+  "confirmationRequirement": zod.int(),
+  "planRequirement": zod.string().nullish(),
+  "featureFlagKeys": zod.array(zod.string()).nullish(),
+  "chatToolNames": zod.array(zod.string()).nullish(),
+  "mcpToolNames": zod.array(zod.string()).nullish(),
+  "controllerActionKeys": zod.array(zod.string()).nullish()
+})
+export const GetApiAiCapabilitiesResponse = zod.array(GetApiAiCapabilitiesResponseItem)
 
 
 export const GetApiAiOperationsHeader = zod.object({
   "api-version": zod.string().optional()
 })
 
-export const GetApiAiOperationsResponse = zod.unknown()
+export const GetApiAiOperationsResponseItem = zod.object({
+  "id": zod.string(),
+  "displayName": zod.string(),
+  "description": zod.string(),
+  "capabilityId": zod.string(),
+  "riskClass": zod.int(),
+  "confirmationRequirement": zod.int(),
+  "isMutation": zod.boolean(),
+  "isAgentExecutable": zod.boolean(),
+  "requestSchema": zod.unknown(),
+  "responseSchema": zod.unknown()
+})
+export const GetApiAiOperationsResponse = zod.array(GetApiAiOperationsResponseItem)
 
 
 export const GetApiAiDataCatalogHeader = zod.object({
   "api-version": zod.string().optional()
 })
 
-export const GetApiAiDataCatalogResponse = zod.unknown()
+export const GetApiAiDataCatalogResponseItem = zod.object({
+  "id": zod.string(),
+  "displayName": zod.string(),
+  "description": zod.string(),
+  "sensitivity": zod.string(),
+  "retentionNotes": zod.string(),
+  "aiReadable": zod.boolean(),
+  "aiMutableInPhaseOne": zod.boolean(),
+  "fields": zod.array(zod.object({
+  "name": zod.string(),
+  "meaning": zod.string(),
+  "aiReadable": zod.boolean(),
+  "aiMutableInPhaseOne": zod.boolean()
+}))
+})
+export const GetApiAiDataCatalogResponse = zod.array(GetApiAiDataCatalogResponseItem)
 
 
 export const GetApiAiSurfacesHeader = zod.object({
   "api-version": zod.string().optional()
 })
 
-export const GetApiAiSurfacesResponse = zod.unknown()
+export const GetApiAiSurfacesResponseItem = zod.object({
+  "id": zod.string(),
+  "displayName": zod.string(),
+  "description": zod.string(),
+  "howToSteps": zod.array(zod.string()),
+  "notes": zod.array(zod.string()),
+  "relatedCapabilityIds": zod.array(zod.string()),
+  "relatedControllerActionKeys": zod.array(zod.string())
+})
+export const GetApiAiSurfacesResponse = zod.array(GetApiAiSurfacesResponseItem)
 
 
 export const PostApiAiPendingOperationsIdPreviewRefreshParams = zod.object({
@@ -167,7 +219,8 @@ export const PostApiAiPendingOperationsIdPreviewRefreshResponse = zod.object({
   "destinationName": zod.string()
 })]).optional(),
   "entityEmoji": zod.string().nullish(),
-  "habitType": zod.string().nullish()
+  "habitType": zod.string().nullish(),
+  "entityDetail": zod.string().nullish()
 })).nullish(),
   "previewFingerprint": zod.string().nullish()
 })]),
@@ -243,11 +296,105 @@ export const PostApiAiPendingOperationsIdReviseBody = zod.object({
   "supportsProactiveOffers": zod.boolean().nullish(),
   "conversationId": zod.uuid().nullish(),
   "dismissedOfferKeys": zod.array(zod.string()).nullish(),
-  "selectedOfferKey": zod.string().nullish()
+  "selectedOfferKey": zod.string().nullish(),
+  "supportsPendingOperationEntityDetail": zod.boolean().nullish()
 })]).optional()
 })
 
-export const PostApiAiPendingOperationsIdReviseResponse = zod.unknown()
+export const postApiAiPendingOperationsIdReviseResponsePreviewTwoChangesItemIsEditableDefault = false;
+export const postApiAiPendingOperationsIdReviseResponsePreviewTwoChangeTargetCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const postApiAiPendingOperationsIdReviseResponsePreviewTwoItemsItemFieldsItemIsEditableDefault = false;
+export const postApiAiPendingOperationsIdReviseResponseCancelledDefault = false;
+
+export const PostApiAiPendingOperationsIdReviseResponse = zod.object({
+  "isSuccess": zod.boolean(),
+  "error": zod.string().nullable(),
+  "pendingOperationId": zod.uuid().nullable(),
+  "preview": zod.union([zod.null(),zod.object({
+  "changes": zod.array(zod.object({
+  "entityId": zod.uuid(),
+  "entityName": zod.string(),
+  "field": zod.string(),
+  "oldValue": zod.string().nullable(),
+  "newValue": zod.string().nullable(),
+  "valueType": zod.string(),
+  "proposedValue": zod.unknown().optional(),
+  "isEditable": zod.boolean().default(postApiAiPendingOperationsIdReviseResponsePreviewTwoChangesItemIsEditableDefault),
+  "entityEmoji": zod.string().nullish(),
+  "provenance": zod.string().nullish(),
+  "removal": zod.union([zod.null(),zod.object({
+  "offerKey": zod.string(),
+  "field": zod.string(),
+  "fields": zod.array(zod.string()).nullish()
+})]).optional()
+})),
+  "changeTargetCount": zod.union([zod.int(),zod.stringFormat('int32', postApiAiPendingOperationsIdReviseResponsePreviewTwoChangeTargetCountRegExpTwo)]),
+  "items": zod.array(zod.object({
+  "itemId": zod.string(),
+  "entityId": zod.uuid().nullable(),
+  "entityName": zod.string(),
+  "fields": zod.array(zod.object({
+  "entityId": zod.uuid(),
+  "entityName": zod.string(),
+  "field": zod.string(),
+  "oldValue": zod.string().nullable(),
+  "newValue": zod.string().nullable(),
+  "valueType": zod.string(),
+  "proposedValue": zod.unknown().optional(),
+  "isEditable": zod.boolean().default(postApiAiPendingOperationsIdReviseResponsePreviewTwoItemsItemFieldsItemIsEditableDefault),
+  "entityEmoji": zod.string().nullish(),
+  "provenance": zod.string().nullish(),
+  "removal": zod.union([zod.null(),zod.object({
+  "offerKey": zod.string(),
+  "field": zod.string(),
+  "fields": zod.array(zod.string()).nullish()
+})]).optional()
+})),
+  "stateFingerprint": zod.string(),
+  "removesData": zod.boolean().nullish(),
+  "validationErrors": zod.array(zod.object({
+  "field": zod.string(),
+  "errorCode": zod.string(),
+  "error": zod.string()
+})).nullish(),
+  "fieldOptions": zod.array(zod.object({
+  "field": zod.string(),
+  "required": zod.boolean(),
+  "options": zod.array(zod.object({
+  "value": zod.unknown(),
+  "label": zod.string()
+}))
+})).nullish().describe('Only present for a required unresolved parent choice. Options contain exactly the matching parent habits and No parent; resolved or root items omit this field.'),
+  "placement": zod.union([zod.null(),zod.object({
+  "selected": zod.string(),
+  "recommended": zod.string(),
+  "reasonKey": zod.string(),
+  "reason": zod.record(zod.string(), zod.string()),
+  "alternatives": zod.array(zod.string()),
+  "destinationId": zod.uuid(),
+  "destinationName": zod.string()
+})]).optional(),
+  "entityEmoji": zod.string().nullish(),
+  "habitType": zod.string().nullish(),
+  "entityDetail": zod.string().nullish()
+})).nullish(),
+  "previewFingerprint": zod.string().nullish()
+})]),
+  "cancelled": zod.boolean().default(postApiAiPendingOperationsIdReviseResponseCancelledDefault),
+  "plan": zod.union([zod.null(),zod.object({
+  "id": zod.uuid(),
+  "title": zod.string(),
+  "steps": zod.array(zod.object({
+  "id": zod.string(),
+  "text": zod.string(),
+  "status": zod.string(),
+  "tool": zod.string(),
+  "phase": zod.string(),
+  "toolCallId": zod.string().nullish(),
+  "pendingOperationId": zod.uuid().nullish()
+}))
+})]).optional()
+})
 
 
 export const PostApiAiPendingOperationsIdConfirmParams = zod.object({
@@ -262,7 +409,24 @@ export const PostApiAiPendingOperationsIdConfirmHeader = zod.object({
   "api-version": zod.string().optional()
 })
 
-export const PostApiAiPendingOperationsIdConfirmResponse = zod.unknown()
+export const PostApiAiPendingOperationsIdConfirmResponse = zod.object({
+  "pendingOperationId": zod.uuid(),
+  "confirmationToken": zod.string(),
+  "expiresAtUtc": zod.iso.datetime({"offset":true}),
+  "plan": zod.union([zod.null(),zod.object({
+  "id": zod.uuid(),
+  "title": zod.string(),
+  "steps": zod.array(zod.object({
+  "id": zod.string(),
+  "text": zod.string(),
+  "status": zod.string(),
+  "tool": zod.string(),
+  "phase": zod.string(),
+  "toolCallId": zod.string().nullish(),
+  "pendingOperationId": zod.uuid().nullish()
+}))
+})]).optional()
+})
 
 
 export const PostApiAiPendingOperationsIdStepUpParams = zod.object({
@@ -279,7 +443,11 @@ export const PostApiAiPendingOperationsIdStepUpBody = zod.union([zod.null(),zod.
   "language": zod.string().default(postApiAiPendingOperationsIdStepUpBodyTwoLanguageDefault)
 })])
 
-export const PostApiAiPendingOperationsIdStepUpResponse = zod.unknown()
+export const PostApiAiPendingOperationsIdStepUpResponse = zod.object({
+  "challengeId": zod.uuid(),
+  "pendingOperationId": zod.uuid(),
+  "expiresAtUtc": zod.iso.datetime({"offset":true})
+})
 
 
 export const PostApiAiPendingOperationsIdStepUpVerifyParams = zod.object({
@@ -295,7 +463,97 @@ export const PostApiAiPendingOperationsIdStepUpVerifyBody = zod.object({
   "code": zod.string()
 })
 
-export const PostApiAiPendingOperationsIdStepUpVerifyResponse = zod.unknown()
+export const postApiAiPendingOperationsIdStepUpVerifyResponseChangesItemIsEditableDefault = false;
+export const postApiAiPendingOperationsIdStepUpVerifyResponseChangeTargetCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const postApiAiPendingOperationsIdStepUpVerifyResponseItemsItemFieldsItemIsEditableDefault = false;
+
+export const PostApiAiPendingOperationsIdStepUpVerifyResponse = zod.object({
+  "id": zod.uuid(),
+  "capabilityId": zod.string(),
+  "displayName": zod.string(),
+  "summary": zod.string(),
+  "riskClass": zod.int(),
+  "confirmationRequirement": zod.int(),
+  "expiresAtUtc": zod.iso.datetime({"offset":true}),
+  "changes": zod.array(zod.object({
+  "entityId": zod.uuid(),
+  "entityName": zod.string(),
+  "field": zod.string(),
+  "oldValue": zod.string().nullable(),
+  "newValue": zod.string().nullable(),
+  "valueType": zod.string(),
+  "proposedValue": zod.unknown().optional(),
+  "isEditable": zod.boolean().default(postApiAiPendingOperationsIdStepUpVerifyResponseChangesItemIsEditableDefault),
+  "entityEmoji": zod.string().nullish(),
+  "provenance": zod.string().nullish(),
+  "removal": zod.union([zod.null(),zod.object({
+  "offerKey": zod.string(),
+  "field": zod.string(),
+  "fields": zod.array(zod.string()).nullish()
+})]).optional()
+})).nullish(),
+  "changeTargetCount": zod.union([zod.int(),zod.stringFormat('int32', postApiAiPendingOperationsIdStepUpVerifyResponseChangeTargetCountRegExpTwo)]).nullish(),
+  "items": zod.array(zod.object({
+  "itemId": zod.string(),
+  "entityId": zod.uuid().nullable(),
+  "entityName": zod.string(),
+  "fields": zod.array(zod.object({
+  "entityId": zod.uuid(),
+  "entityName": zod.string(),
+  "field": zod.string(),
+  "oldValue": zod.string().nullable(),
+  "newValue": zod.string().nullable(),
+  "valueType": zod.string(),
+  "proposedValue": zod.unknown().optional(),
+  "isEditable": zod.boolean().default(postApiAiPendingOperationsIdStepUpVerifyResponseItemsItemFieldsItemIsEditableDefault),
+  "entityEmoji": zod.string().nullish(),
+  "provenance": zod.string().nullish(),
+  "removal": zod.union([zod.null(),zod.object({
+  "offerKey": zod.string(),
+  "field": zod.string(),
+  "fields": zod.array(zod.string()).nullish()
+})]).optional()
+})),
+  "stateFingerprint": zod.string(),
+  "removesData": zod.boolean().nullish(),
+  "validationErrors": zod.array(zod.object({
+  "field": zod.string(),
+  "errorCode": zod.string(),
+  "error": zod.string()
+})).nullish(),
+  "fieldOptions": zod.array(zod.object({
+  "field": zod.string(),
+  "required": zod.boolean(),
+  "options": zod.array(zod.object({
+  "value": zod.unknown(),
+  "label": zod.string()
+}))
+})).nullish().describe('Only present for a required unresolved parent choice. Options contain exactly the matching parent habits and No parent; resolved or root items omit this field.'),
+  "placement": zod.union([zod.null(),zod.object({
+  "selected": zod.string(),
+  "recommended": zod.string(),
+  "reasonKey": zod.string(),
+  "reason": zod.record(zod.string(), zod.string()),
+  "alternatives": zod.array(zod.string()),
+  "destinationId": zod.uuid(),
+  "destinationName": zod.string()
+})]).optional(),
+  "entityEmoji": zod.string().nullish(),
+  "habitType": zod.string().nullish(),
+  "entityDetail": zod.string().nullish()
+})).nullish(),
+  "previewFingerprint": zod.string().nullish(),
+  "actionKey": zod.string().nullish(),
+  "nextAction": zod.union([zod.null(),zod.object({
+  "offerKey": zod.string(),
+  "kind": zod.string(),
+  "label": zod.string(),
+  "surface": zod.string().nullish(),
+  "prompt": zod.string().nullish(),
+  "entityId": zod.uuid().nullish(),
+  "date": zod.iso.date().nullish()
+})]).optional()
+})
 
 
 export const PostApiAiPendingOperationsIdExecuteParams = zod.object({
@@ -347,11 +605,165 @@ export const PostApiAiPendingOperationsIdExecuteBody = zod.object({
   "supportsProactiveOffers": zod.boolean().nullish(),
   "conversationId": zod.uuid().nullish(),
   "dismissedOfferKeys": zod.array(zod.string()).nullish(),
-  "selectedOfferKey": zod.string().nullish()
+  "selectedOfferKey": zod.string().nullish(),
+  "supportsPendingOperationEntityDetail": zod.boolean().nullish()
 })]).optional()
 })
 
-export const PostApiAiPendingOperationsIdExecuteResponse = zod.unknown()
+export const postApiAiPendingOperationsIdExecuteResponseOperationReadBlockTwoReadTotalCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const postApiAiPendingOperationsIdExecuteResponsePendingOperationTwoChangesItemIsEditableDefault = false;
+export const postApiAiPendingOperationsIdExecuteResponsePendingOperationTwoChangeTargetCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const postApiAiPendingOperationsIdExecuteResponsePendingOperationTwoItemsItemFieldsItemIsEditableDefault = false;
+
+export const PostApiAiPendingOperationsIdExecuteResponse = zod.object({
+  "operation": zod.object({
+  "operationId": zod.string(),
+  "sourceName": zod.string(),
+  "riskClass": zod.int(),
+  "confirmationRequirement": zod.int(),
+  "status": zod.int(),
+  "summary": zod.string().nullish(),
+  "targetId": zod.string().nullish(),
+  "targetName": zod.string().nullish(),
+  "policyReason": zod.string().nullish(),
+  "pendingOperationId": zod.uuid().nullish(),
+  "payload": zod.unknown().optional(),
+  "readBlock": zod.union([zod.null(),zod.object({
+  "kind": zod.string(),
+  "block": zod.unknown(),
+  "read": zod.object({
+  "queryId": zod.uuid(),
+  "queryFamily": zod.string(),
+  "scope": zod.unknown(),
+  "revision": zod.string(),
+  "completeness": zod.string(),
+  "refreshToken": zod.string(),
+  "nextCursor": zod.string().nullish(),
+  "totalCount": zod.union([zod.int(),zod.stringFormat('int32', postApiAiPendingOperationsIdExecuteResponseOperationReadBlockTwoReadTotalCountRegExpTwo)]).nullish(),
+  "recovery": zod.string().nullish(),
+  "nextAction": zod.union([zod.null(),zod.object({
+  "offerKey": zod.string(),
+  "kind": zod.string(),
+  "label": zod.string(),
+  "surface": zod.string().nullish(),
+  "prompt": zod.string().nullish(),
+  "entityId": zod.uuid().nullish(),
+  "date": zod.iso.date().nullish()
+})]).optional()
+})
+})]).optional(),
+  "errorCode": zod.string().nullish(),
+  "access": zod.string().nullish()
+}),
+  "pendingOperation": zod.union([zod.null(),zod.object({
+  "id": zod.uuid(),
+  "capabilityId": zod.string(),
+  "displayName": zod.string(),
+  "summary": zod.string(),
+  "riskClass": zod.int(),
+  "confirmationRequirement": zod.int(),
+  "expiresAtUtc": zod.iso.datetime({"offset":true}),
+  "changes": zod.array(zod.object({
+  "entityId": zod.uuid(),
+  "entityName": zod.string(),
+  "field": zod.string(),
+  "oldValue": zod.string().nullable(),
+  "newValue": zod.string().nullable(),
+  "valueType": zod.string(),
+  "proposedValue": zod.unknown().optional(),
+  "isEditable": zod.boolean().default(postApiAiPendingOperationsIdExecuteResponsePendingOperationTwoChangesItemIsEditableDefault),
+  "entityEmoji": zod.string().nullish(),
+  "provenance": zod.string().nullish(),
+  "removal": zod.union([zod.null(),zod.object({
+  "offerKey": zod.string(),
+  "field": zod.string(),
+  "fields": zod.array(zod.string()).nullish()
+})]).optional()
+})).nullish(),
+  "changeTargetCount": zod.union([zod.int(),zod.stringFormat('int32', postApiAiPendingOperationsIdExecuteResponsePendingOperationTwoChangeTargetCountRegExpTwo)]).nullish(),
+  "items": zod.array(zod.object({
+  "itemId": zod.string(),
+  "entityId": zod.uuid().nullable(),
+  "entityName": zod.string(),
+  "fields": zod.array(zod.object({
+  "entityId": zod.uuid(),
+  "entityName": zod.string(),
+  "field": zod.string(),
+  "oldValue": zod.string().nullable(),
+  "newValue": zod.string().nullable(),
+  "valueType": zod.string(),
+  "proposedValue": zod.unknown().optional(),
+  "isEditable": zod.boolean().default(postApiAiPendingOperationsIdExecuteResponsePendingOperationTwoItemsItemFieldsItemIsEditableDefault),
+  "entityEmoji": zod.string().nullish(),
+  "provenance": zod.string().nullish(),
+  "removal": zod.union([zod.null(),zod.object({
+  "offerKey": zod.string(),
+  "field": zod.string(),
+  "fields": zod.array(zod.string()).nullish()
+})]).optional()
+})),
+  "stateFingerprint": zod.string(),
+  "removesData": zod.boolean().nullish(),
+  "validationErrors": zod.array(zod.object({
+  "field": zod.string(),
+  "errorCode": zod.string(),
+  "error": zod.string()
+})).nullish(),
+  "fieldOptions": zod.array(zod.object({
+  "field": zod.string(),
+  "required": zod.boolean(),
+  "options": zod.array(zod.object({
+  "value": zod.unknown(),
+  "label": zod.string()
+}))
+})).nullish().describe('Only present for a required unresolved parent choice. Options contain exactly the matching parent habits and No parent; resolved or root items omit this field.'),
+  "placement": zod.union([zod.null(),zod.object({
+  "selected": zod.string(),
+  "recommended": zod.string(),
+  "reasonKey": zod.string(),
+  "reason": zod.record(zod.string(), zod.string()),
+  "alternatives": zod.array(zod.string()),
+  "destinationId": zod.uuid(),
+  "destinationName": zod.string()
+})]).optional(),
+  "entityEmoji": zod.string().nullish(),
+  "habitType": zod.string().nullish(),
+  "entityDetail": zod.string().nullish()
+})).nullish(),
+  "previewFingerprint": zod.string().nullish(),
+  "actionKey": zod.string().nullish(),
+  "nextAction": zod.union([zod.null(),zod.object({
+  "offerKey": zod.string(),
+  "kind": zod.string(),
+  "label": zod.string(),
+  "surface": zod.string().nullish(),
+  "prompt": zod.string().nullish(),
+  "entityId": zod.uuid().nullish(),
+  "date": zod.iso.date().nullish()
+})]).optional()
+})]).optional(),
+  "policyDenial": zod.union([zod.null(),zod.object({
+  "operationId": zod.string(),
+  "sourceName": zod.string(),
+  "riskClass": zod.int(),
+  "confirmationRequirement": zod.int(),
+  "reason": zod.string(),
+  "pendingOperationId": zod.uuid().nullish()
+})]).optional(),
+  "plan": zod.union([zod.null(),zod.object({
+  "id": zod.uuid(),
+  "title": zod.string(),
+  "steps": zod.array(zod.object({
+  "id": zod.string(),
+  "text": zod.string(),
+  "status": zod.string(),
+  "tool": zod.string(),
+  "phase": zod.string(),
+  "toolCallId": zod.string().nullish(),
+  "pendingOperationId": zod.uuid().nullish()
+}))
+})]).optional()
+})
 
 
 export const PostApiAiClarificationsOperationIdResolveParams = zod.object({
@@ -366,7 +778,160 @@ export const PostApiAiClarificationsOperationIdResolveBody = zod.object({
   "value": zod.string()
 })
 
-export const PostApiAiClarificationsOperationIdResolveResponse = zod.unknown()
+export const postApiAiClarificationsOperationIdResolveResponseOperationReadBlockTwoReadTotalCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const postApiAiClarificationsOperationIdResolveResponsePendingOperationTwoChangesItemIsEditableDefault = false;
+export const postApiAiClarificationsOperationIdResolveResponsePendingOperationTwoChangeTargetCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const postApiAiClarificationsOperationIdResolveResponsePendingOperationTwoItemsItemFieldsItemIsEditableDefault = false;
+
+export const PostApiAiClarificationsOperationIdResolveResponse = zod.object({
+  "operation": zod.object({
+  "operationId": zod.string(),
+  "sourceName": zod.string(),
+  "riskClass": zod.int(),
+  "confirmationRequirement": zod.int(),
+  "status": zod.int(),
+  "summary": zod.string().nullish(),
+  "targetId": zod.string().nullish(),
+  "targetName": zod.string().nullish(),
+  "policyReason": zod.string().nullish(),
+  "pendingOperationId": zod.uuid().nullish(),
+  "payload": zod.unknown().optional(),
+  "readBlock": zod.union([zod.null(),zod.object({
+  "kind": zod.string(),
+  "block": zod.unknown(),
+  "read": zod.object({
+  "queryId": zod.uuid(),
+  "queryFamily": zod.string(),
+  "scope": zod.unknown(),
+  "revision": zod.string(),
+  "completeness": zod.string(),
+  "refreshToken": zod.string(),
+  "nextCursor": zod.string().nullish(),
+  "totalCount": zod.union([zod.int(),zod.stringFormat('int32', postApiAiClarificationsOperationIdResolveResponseOperationReadBlockTwoReadTotalCountRegExpTwo)]).nullish(),
+  "recovery": zod.string().nullish(),
+  "nextAction": zod.union([zod.null(),zod.object({
+  "offerKey": zod.string(),
+  "kind": zod.string(),
+  "label": zod.string(),
+  "surface": zod.string().nullish(),
+  "prompt": zod.string().nullish(),
+  "entityId": zod.uuid().nullish(),
+  "date": zod.iso.date().nullish()
+})]).optional()
+})
+})]).optional(),
+  "errorCode": zod.string().nullish(),
+  "access": zod.string().nullish()
+}),
+  "pendingOperation": zod.union([zod.null(),zod.object({
+  "id": zod.uuid(),
+  "capabilityId": zod.string(),
+  "displayName": zod.string(),
+  "summary": zod.string(),
+  "riskClass": zod.int(),
+  "confirmationRequirement": zod.int(),
+  "expiresAtUtc": zod.iso.datetime({"offset":true}),
+  "changes": zod.array(zod.object({
+  "entityId": zod.uuid(),
+  "entityName": zod.string(),
+  "field": zod.string(),
+  "oldValue": zod.string().nullable(),
+  "newValue": zod.string().nullable(),
+  "valueType": zod.string(),
+  "proposedValue": zod.unknown().optional(),
+  "isEditable": zod.boolean().default(postApiAiClarificationsOperationIdResolveResponsePendingOperationTwoChangesItemIsEditableDefault),
+  "entityEmoji": zod.string().nullish(),
+  "provenance": zod.string().nullish(),
+  "removal": zod.union([zod.null(),zod.object({
+  "offerKey": zod.string(),
+  "field": zod.string(),
+  "fields": zod.array(zod.string()).nullish()
+})]).optional()
+})).nullish(),
+  "changeTargetCount": zod.union([zod.int(),zod.stringFormat('int32', postApiAiClarificationsOperationIdResolveResponsePendingOperationTwoChangeTargetCountRegExpTwo)]).nullish(),
+  "items": zod.array(zod.object({
+  "itemId": zod.string(),
+  "entityId": zod.uuid().nullable(),
+  "entityName": zod.string(),
+  "fields": zod.array(zod.object({
+  "entityId": zod.uuid(),
+  "entityName": zod.string(),
+  "field": zod.string(),
+  "oldValue": zod.string().nullable(),
+  "newValue": zod.string().nullable(),
+  "valueType": zod.string(),
+  "proposedValue": zod.unknown().optional(),
+  "isEditable": zod.boolean().default(postApiAiClarificationsOperationIdResolveResponsePendingOperationTwoItemsItemFieldsItemIsEditableDefault),
+  "entityEmoji": zod.string().nullish(),
+  "provenance": zod.string().nullish(),
+  "removal": zod.union([zod.null(),zod.object({
+  "offerKey": zod.string(),
+  "field": zod.string(),
+  "fields": zod.array(zod.string()).nullish()
+})]).optional()
+})),
+  "stateFingerprint": zod.string(),
+  "removesData": zod.boolean().nullish(),
+  "validationErrors": zod.array(zod.object({
+  "field": zod.string(),
+  "errorCode": zod.string(),
+  "error": zod.string()
+})).nullish(),
+  "fieldOptions": zod.array(zod.object({
+  "field": zod.string(),
+  "required": zod.boolean(),
+  "options": zod.array(zod.object({
+  "value": zod.unknown(),
+  "label": zod.string()
+}))
+})).nullish().describe('Only present for a required unresolved parent choice. Options contain exactly the matching parent habits and No parent; resolved or root items omit this field.'),
+  "placement": zod.union([zod.null(),zod.object({
+  "selected": zod.string(),
+  "recommended": zod.string(),
+  "reasonKey": zod.string(),
+  "reason": zod.record(zod.string(), zod.string()),
+  "alternatives": zod.array(zod.string()),
+  "destinationId": zod.uuid(),
+  "destinationName": zod.string()
+})]).optional(),
+  "entityEmoji": zod.string().nullish(),
+  "habitType": zod.string().nullish(),
+  "entityDetail": zod.string().nullish()
+})).nullish(),
+  "previewFingerprint": zod.string().nullish(),
+  "actionKey": zod.string().nullish(),
+  "nextAction": zod.union([zod.null(),zod.object({
+  "offerKey": zod.string(),
+  "kind": zod.string(),
+  "label": zod.string(),
+  "surface": zod.string().nullish(),
+  "prompt": zod.string().nullish(),
+  "entityId": zod.uuid().nullish(),
+  "date": zod.iso.date().nullish()
+})]).optional()
+})]).optional(),
+  "policyDenial": zod.union([zod.null(),zod.object({
+  "operationId": zod.string(),
+  "sourceName": zod.string(),
+  "riskClass": zod.int(),
+  "confirmationRequirement": zod.int(),
+  "reason": zod.string(),
+  "pendingOperationId": zod.uuid().nullish()
+})]).optional(),
+  "plan": zod.union([zod.null(),zod.object({
+  "id": zod.uuid(),
+  "title": zod.string(),
+  "steps": zod.array(zod.object({
+  "id": zod.string(),
+  "text": zod.string(),
+  "status": zod.string(),
+  "tool": zod.string(),
+  "phase": zod.string(),
+  "toolCallId": zod.string().nullish(),
+  "pendingOperationId": zod.uuid().nullish()
+}))
+})]).optional()
+})
 
 
 export const PostApiApiKeysHeader = zod.object({
@@ -823,7 +1388,8 @@ export const getApiChatConversationsLatestQueryPageSizeDefault = 40;
 export const GetApiChatConversationsLatestQueryParams = zod.object({
   "conversationId": zod.uuid().optional(),
   "beforeOrder": zod.union([zod.int(),zod.stringFormat('int64', getApiChatConversationsLatestQueryBeforeOrderRegExpTwo)]).optional(),
-  "pageSize": zod.union([zod.int().default(getApiChatConversationsLatestQueryPageSizeDefaultOne),zod.stringFormat('int32', getApiChatConversationsLatestQueryPageSizeRegExpTwo).default(getApiChatConversationsLatestQueryPageSizeDefaultTwo)]).optional()
+  "pageSize": zod.union([zod.int().default(getApiChatConversationsLatestQueryPageSizeDefaultOne),zod.stringFormat('int32', getApiChatConversationsLatestQueryPageSizeRegExpTwo).default(getApiChatConversationsLatestQueryPageSizeDefaultTwo)]).optional(),
+  "clientContext": zod.string().optional()
 })
 
 export const GetApiChatConversationsLatestHeader = zod.object({
@@ -938,7 +1504,8 @@ export const PostApiChatReadsRefreshBody = zod.object({
   "supportsProactiveOffers": zod.boolean().nullish(),
   "conversationId": zod.uuid().nullish(),
   "dismissedOfferKeys": zod.array(zod.string()).nullish(),
-  "selectedOfferKey": zod.string().nullish()
+  "selectedOfferKey": zod.string().nullish(),
+  "supportsPendingOperationEntityDetail": zod.boolean().nullish()
 })]).optional(),
   "page": zod.boolean().default(postApiChatReadsRefreshBodyPageDefault)
 })
@@ -2129,7 +2696,8 @@ export const PostApiChatResponse = zod.object({
   "destinationName": zod.string()
 })]).optional(),
   "entityEmoji": zod.string().nullish(),
-  "habitType": zod.string().nullish()
+  "habitType": zod.string().nullish(),
+  "entityDetail": zod.string().nullish()
 })).nullish(),
   "previewFingerprint": zod.string().nullish(),
   "actionKey": zod.string().nullish(),
@@ -3064,7 +3632,8 @@ export const PostApiChatStreamResponse = zod.object({
   "destinationName": zod.string()
 })]).optional(),
   "entityEmoji": zod.string().nullish(),
-  "habitType": zod.string().nullish()
+  "habitType": zod.string().nullish(),
+  "entityDetail": zod.string().nullish()
 })).nullish(),
   "previewFingerprint": zod.string().nullish(),
   "actionKey": zod.string().nullish(),
@@ -3781,7 +4350,8 @@ export const PostApiChatGamificationRefreshBody = zod.object({
   "supportsProactiveOffers": zod.boolean().nullish(),
   "conversationId": zod.uuid().nullish(),
   "dismissedOfferKeys": zod.array(zod.string()).nullish(),
-  "selectedOfferKey": zod.string().nullish()
+  "selectedOfferKey": zod.string().nullish(),
+  "supportsPendingOperationEntityDetail": zod.boolean().nullish()
 })]).optional()
 })
 
@@ -3994,7 +4564,8 @@ export const PostApiChatHabitMonthRefreshBody = zod.object({
   "supportsProactiveOffers": zod.boolean().nullish(),
   "conversationId": zod.uuid().nullish(),
   "dismissedOfferKeys": zod.array(zod.string()).nullish(),
-  "selectedOfferKey": zod.string().nullish()
+  "selectedOfferKey": zod.string().nullish(),
+  "supportsPendingOperationEntityDetail": zod.boolean().nullish()
 })]).optional()
 })
 
@@ -4612,7 +5183,8 @@ export const PostApiChatHabitSuggestionsPreviewResponse = zod.object({
   "destinationName": zod.string()
 })]).optional(),
   "entityEmoji": zod.string().nullish(),
-  "habitType": zod.string().nullish()
+  "habitType": zod.string().nullish(),
+  "entityDetail": zod.string().nullish()
 })).nullish(),
   "previewFingerprint": zod.string().nullish(),
   "actionKey": zod.string().nullish(),
@@ -4801,7 +5373,8 @@ export const PostApiChatHabitSuggestionsPreviewAllResponse = zod.object({
   "destinationName": zod.string()
 })]).optional(),
   "entityEmoji": zod.string().nullish(),
-  "habitType": zod.string().nullish()
+  "habitType": zod.string().nullish(),
+  "entityDetail": zod.string().nullish()
 })).nullish(),
   "previewFingerprint": zod.string().nullish(),
   "actionKey": zod.string().nullish(),
