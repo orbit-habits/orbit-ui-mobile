@@ -4090,6 +4090,10 @@ const parkPull = async (env, { repoKey, pull, reason }) => {
 const REVIEWER_PARK = /^Parked by the driver: Pullfrog gave no review after two requests\b/
 const WAIT_RUNS_HEADING = "Failed wait runs:"
 const WAIT_RUN_LINE = /^- (\S+) run (\d+)$/gm
+/** The park reason of a pull request whose red test check crashed at one head: its cause ends when the head changes. */
+const RED_CHECK_PARK = /^Parked by the driver: The red test check of pull request \d+ at (\w+) crashed\b/
+/** The newest park comment of a ticket or a pull request, or undefined when it has none. */
+const newestPark = (item) => item.comments.filter((entry) => entry.kind === PARKED).sort((left, right) => left.createdAt.localeCompare(right.createdAt)).at(-1)
 
 /** True when each failed run that a wait park lists now ends with the conclusion success, as `gh run view --json status,conclusion` reads it. */
 const waitRunsGreen = async (env, text) => {
@@ -4111,13 +4115,15 @@ const waitRunsGreen = async (env, text) => {
  *   A pull request that cannot reopen, or that stays out of the read after one reopen for this park, does not hold the unpark. The memory
  *   of a reopen names the park, so a later park of the same pull request reopens it again.
  * - The wait cause ends when each failed workflow run that the park comment lists is green: the wait resumes and reads the runs again.
- * A failed read or label write logs the error and leaves the ticket parked for the next tick.
+ * - The red check cause of a pull request ends when its head is no longer the head that the park comment names. Another park cause of a
+ *   pull request names no head, so it never ends this way.
+ * A failed read or label write logs the error and leaves the item parked for the next tick.
  */
 const unparkEnded = async (env, mem, tickets, states) => {
   if (env.dryRun) return
   const pulls = states.flatMap((state) => state.pulls)
   for (const ticket of tickets.filter((entry) => entry.labels.includes(PARKED))) {
-    const park = ticket.comments.filter((entry) => entry.kind === PARKED).sort((left, right) => left.createdAt.localeCompare(right.createdAt)).at(-1)
+    const park = newestPark(ticket)
     if (park === undefined) continue
     const reason = bodyAfterMarker(park)
     try {
@@ -4135,6 +4141,18 @@ const unparkEnded = async (env, mem, tickets, states) => {
       ticket.labels = ticket.labels.filter((label) => label !== PARKED)
       log(env, `ticket#${ticket.number}`, "unparked", reviewer ? "the reviewer ended" : "the failed wait run ended")
     } catch (error) { log(env, `ticket#${ticket.number}`, "unpark-failed", error.message) }
+  }
+  for (const state of states) {
+    for (const pull of state.pulls.filter((entry) => entry.labels.includes(PARKED))) {
+      const park = newestPark(pull)
+      const parkedHead = park === undefined ? undefined : RED_CHECK_PARK.exec(bodyAfterMarker(park))?.[1]
+      if (parkedHead === undefined || pull.headSha === parkedHead) continue
+      try {
+        await env.github.editLabels(state.repositoryKey, pull.number, { remove: [PARKED] })
+        pull.labels = pull.labels.filter((label) => label !== PARKED)
+        log(env, `${state.repositoryKey}#${pull.number}`, "unparked", "the parked head ended")
+      } catch (error) { log(env, `${state.repositoryKey}#${pull.number}`, "unpark-failed", error.message) }
+    }
   }
 }
 

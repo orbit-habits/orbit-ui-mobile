@@ -7367,6 +7367,22 @@ const redCases = async () => {
   same("drive: red check: a result that is not red gives one fix order with the fact and no merge", [notRed.launched.length, orderText(notRed).includes(fact), only(notRed.calls, "merge").length], [1, true, 0])
   const twice = await settle({ red: { status: null, stdout: "", stderr: "", timedOut: true }, ticks: 3 })
   same("drive: red check: a timeout retries once, and the second one parks only the pull request with the log", [children(twice).length, parkWrites(twice, 30), commentsOf(twice.calls, 30).some((text) => text.includes("Log: timeout")), commentsOf(twice.calls, 7), twice.launched.length], [2, PARKED_ONCE, true, [], 0])
+  // Unpark by cause: the park that the second crash wrote names its head, and a tick that finds another head takes the park back.
+  // A second pull request that no open ticket tracks is parked by its own producer for another cause: its head changes too and its label stays.
+  const liveRed = [fix(30), fix(31, { headRef: "chore/other-31", tracks: 99, crossRepository: true, comments: [comment("ticket", "T")] })]
+  const parkedRed = scenario({ tickets: [bug], pulls: { ui: liveRed, api: [], landing: [] } })
+  keepWrites(parkedRed, [bug], { ui: liveRed })
+  parkedRed.env.redCheck = async () => ({ status: null, stdout: "", stderr: "", timedOut: true })
+  for (let count = 0; count < 3; count += 1) { await parkedRed.run(); await Promise.all(parkedRed.mem.red.values()) }
+  const redLines = (scene) => scene.messages.filter((line) => line.includes(" unparked (")).map((line) => line.slice(line.indexOf("ui#")))
+  const redUnlabelled = (scene) => only(scene.calls, "editLabels").filter((entry) => (entry[3].remove ?? []).includes("parked")).map((entry) => [entry[1], entry[2]])
+  const parkLabels = () => liveRed.map((entry) => [entry.number, entry.labels])
+  same("drive: red check: each pull request has the park of its own producer, the red check park with its head and the park of no open ticket", [parkLabels(), parkWrites(parkedRed, 30), commentsOf(parkedRed.calls, 30).some((entry) => entry.includes(`at ${HEAD} crashed`)), commentsOf(parkedRed.calls, 31).some((entry) => entry.includes("no open ticket tracks it"))], [[[30, ["parked"]], [31, ["parked"]]], PARKED_ONCE, true, true])
+  await parkedRed.run()
+  same("drive: red check: a pull request parked for the crashes keeps its label at the parked head", [parkLabels(), redUnlabelled(parkedRed), redLines(parkedRed)], [[[30, ["parked"]], [31, ["parked"]]], [], []])
+  for (const entry of liveRed) entry.headSha = NEXT_HEAD
+  await parkedRed.run()
+  same("drive: red check: a pull request parked for the crashes is unparked on a new head with one log line, and a pull request parked for another cause keeps its label on a new head", [parkLabels(), redUnlabelled(parkedRed), redLines(parkedRed)], [[[30, []], [31, ["parked"]]], [["ui", 30]], ["ui#30 unparked (the parked head ended)"]])
   const taken = await settle({ stateDirectory: twice.env.stateDir, pulls: [fix(30, { comments: [comment("ticket", "T"), comment("parked", "Parked", MINUTE)] })], ticks: 1 })
   same("drive: red check: a pull request that comes back from a park gets the check again", children(taken).length, 1)
   const heads = ["1", "2", "3"].map((digit) => digit.repeat(40))
