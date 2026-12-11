@@ -6000,6 +6000,47 @@ const twoAccountCases = async () => {
   threeRows.env.worker.probe = async (options) => (options?.invocation?.environment?.CLAUDE_CONFIG_DIR === WORKER_DIRECTORY ? rejected : { utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" })
   await threeRows.run()
   same("drive: when the moved holder itself hits a usage limit the secret moves to the next open claude row", [threeRows.env.reviewerSecret.holder(), moveLines(threeRows).at(-1)?.slice(moveLines(threeRows).at(-1).indexOf("reviewer move"))], ["backup", `reviewer move (the Pullfrog login moves from old-max to backup (usage limit of old-max until ${new Date(RESETS_AT * 1000 + HOUR).toISOString()}))`])
+  // A sign-in failure and a usage limit on rows of one account: the scenes below put two rows on the account of the Reviewer row.
+  const signInScene = ({ holder = null, other = true, ...extra } = {}) => {
+    const scene = swapScene({ tokens: { main: "t-main", lr: "t-lr", dev: "t-dev" }, ...extra })
+    const tableRow = (name, home, account, workers, reviewer = false) => ({ name, account, runner: "claude", home, workers, pace: 0.9, model: null, from: null, until: null, reviewer })
+    scene.env.accountTable = () => ({ status: "ok", rows: [tableRow("main", "/home/x/.claude", AUTH.email, 3, true), tableRow("lr", "/home/x/.claude-lr", AUTH.email, 8), ...(other ? [tableRow("dev", WORKER_DIRECTORY, WORKER_AUTH.email, 2)] : [])], errors: [] })
+    const auth = scene.env.authStatus
+    // The Home of lr holds no login, so lr runs on the profile of the Reviewer row: one account on two rows, as the incident had it.
+    scene.env.authStatus = async (name, runner) => (name === "lr" ? { loggedIn: false } : auth(name, runner))
+    // Every probe reads allowed and none is owed, so only the account decides.
+    scene.env.worker.probe = async () => ({ utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" })
+    scene.mem.lastProbeAt = NOW
+    scene.mem.extra.lr = { account: ACCOUNT, reading: { account: ACCOUNT.key, ...below }, lastProbeAt: NOW, probeOwed: false, stoppedUntil: null, heldUntil: null, adopted: false, runner: "claude", via: null }
+    if (holder !== null) scene.env.reviewerSecret.setHolder(holder)
+    return scene
+  }
+  const signInResult = (scene) => [scene.env.reviewerSecret.holder(), moveLines(scene).map((line) => line.slice(line.indexOf("reviewer move"))), requested(scene), scene.env.lines.filter((line) => line.includes(holdText)).length]
+  const movedToDev = (from, row = "main", end = RESETS_AT * 1000) => [`reviewer move (the Pullfrog login moves from ${from} to dev (usage limit of ${row} until ${new Date(end).toISOString()}))`]
+  // A sign-in failure belongs to the login of its row, so it stops no other row of the account and no line calls it a usage limit.
+  const signInLog = `${JSON.stringify({ type: "assistant", is_api_error_message: true, error: "authentication_failed" })}\n${JSON.stringify({ type: "result", is_error: true, result: "Please run /login" })}\n`
+  const signInOn = (row, extra) => {
+    const scene = signInScene({ limited: false, ...extra })
+    leftBehind(scene, { row }, signInLog)
+    return scene
+  }
+  for (const other of [true, false]) {
+    const signedOut = signInOn("lr", { other })
+    await signedOut.run()
+    same(`drive: a sign-in stop on a row of the Reviewer account moves no role and holds no request (other account: ${other})`, signInResult(signedOut), [null, [], [30, 31, 32], 0])
+    signedOut.mem.paceLoaded = false
+    delete signedOut.mem.extra.lr
+    await signedOut.run()
+    same(`drive: a restart keeps the cause of a sign-in stop, so it still moves no role (other account: ${other})`, signInResult(signedOut), [null, [], [30, 31, 32], 0])
+  }
+  const signInReviewer = signInOn("main")
+  await signInReviewer.run()
+  const hourLater = new Date(NOW + HOUR).toISOString()
+  same("drive: a sign-in stop of the Reviewer row moves the role with its own cause in the move line and the pace line", [moveLines(signInReviewer).map((line) => line.slice(line.indexOf("reviewer move"))), signInReviewer.messages.findLast((line) => line.includes(" pace ")).includes(`(sign-in stop until ${hourLater})`)], [[`reviewer move (the Pullfrog login moves from main to lr (sign-in failure of main until ${hourLater}))`], true])
+  const limitThenSignIn = signInOn("lr")
+  limitThenSignIn.mem.extra.lr.stoppedUntil = RESETS_AT * 1000
+  await limitThenSignIn.run()
+  same("drive: a sign-in failure on a row at a usage limit keeps the limit on its account", signInResult(limitThenSignIn), ["dev", movedToDev("main", "lr", NOW + HOUR), [30], 0])
   // A Pullfrog run that fails to log in marks the holder row bad: the role moves in the same tick to a row that a probe reads as free, the next tick sends the request, and no ticket parks.
   const loginLine = `${READS.failedRunLog.line.replace(/Z .*$/, "Z ")}Your Claude subscription was rejected by its provider.`
   const loginRoute = { pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", loginLine]] }
