@@ -155,6 +155,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
     readRecord: async () => structuredClone(hq.lines),
     writeQuestionsResult: async (entry) => { hq.runs.push(structuredClone(entry)) },
     findRepositories: (path) => [path],
+    exists: () => true,
     // The size and the gate of a finished branch need a real worktree. A scene reads a branch of 10 lines with a green gate, unless it sets these two.
     branchOverCap: () => [],
     gateResultOf: async () => "gate green",
@@ -6282,6 +6283,98 @@ const sweepCases = async () => {
   same("drive: a sweep of 60 worktrees removes each of them", budget.big.calls.filter((entry) => entry[0] === "git" && entry.includes("remove")).length, 60)
   const failed = await sixty({ readFails: true })
   same("drive: a sweep whose GitHub read throws makes one read for each repository, keeps all 60 worktrees and runs no worktree remove", [failed.reads.length, failed.big.calls.some((entry) => entry[0] === "git" && entry.includes("remove")), failed.big.messages.filter((line) => line.includes("worktree-stays") && line.includes("unreadable: gh api graphql failed: HTTP 502")).length], [3, false, 60])
+  // The cache of a sweep: a worktree whose reason cost a GitHub read or a walk keeps it while nothing it was read from changes.
+  const cacheScene = ({ names, answerOf, nestedOf = () => [], headOf = () => MERGED_HEAD, listingOf = () => names, remotesOf = () => "", openPulls = [] }) => {
+    const pathOf = (name) => `/r/orbit-worktrees/ui/${name}`
+    const branchOf = (path) => `chore/${path.split("/").pop()}`
+    const present = new Set()
+    const scene = scenario({ driver: {}, pulls: { ui: openPulls, api: [], landing: [] }, routes: [["pullRequests(headRefName", (args) => sweepAnswer(args, (branch) => answerOf(branch))]] })
+    const walks = []
+    scene.env.worker.worktreeOccupants = () => []
+    scene.env.worker.processDirectories = () => []
+    scene.env.exists = (path) => present.has(path.replace(/\/\.git$/, ""))
+    scene.env.findRepositories = (path, options) => { walks.push([path, options?.skipDependencies ?? false]); return [path, ...nestedOf(path).filter((nested) => present.has(nested))] }
+    const { git } = scene.env
+    scene.env.git = async (cwd, args) => {
+      if (cwd === "/r/ui" && args[0] === "worktree" && args[1] === "list") { scene.calls.push(["git", cwd, ...args]); return { status: 0, stderr: "", stdout: ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...listingOf().map((name) => `worktree ${pathOf(name)}\nHEAD abc\nbranch refs/heads/${branchOf(pathOf(name))}`)].join("\n\n") + "\n" } }
+      if (args[0] === "rev-parse") { scene.calls.push(["git", cwd, ...args]); return { status: 0, stderr: "", stdout: headOf(cwd) } }
+      if (args[0] === "branch" && args.includes("--remotes")) return { status: 0, stderr: "", stdout: remotesOf() }
+      return git(cwd, args)
+    }
+    const counts = () => ({ reads: scene.calls.filter((entry) => entry[0] === "gh" && entry[1].includes("pullRequests(headRefName")).length, walks: walks.length, removed: scene.calls.filter((entry) => entry[0] === "git" && entry.includes("remove")).map((entry) => entry.at(-1)) })
+    return { scene, present, pathOf, walks, tick: async () => { const before = counts(); await scene.run(); const after = counts(); return { reads: after.reads - before.reads, walks: after.walks - before.walks, removed: after.removed.slice(before.removed.length) } } }
+  }
+  const sixtyNames = Array.from({ length: 60 }, (_, index) => `chore-${index}`)
+  const nestedPath = (path) => `${path}/.claude/worktrees/agent-1`
+  const cached = cacheScene({ names: sixtyNames, answerOf: (branch) => (Number(branch.split("-")[1]) < 40 ? [] : [{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }]), nestedOf: (path) => [nestedPath(path)] })
+  for (const name of sixtyNames) cached.present.add(nestedPath(cached.pathOf(name)))
+  const coldTick = await cached.tick()
+  const warmTick = await cached.tick()
+  same("drive: a first sweep of 60 kept worktrees reads GitHub once and walks the 20 merged trees", [coldTick.reads, coldTick.walks, coldTick.removed.length], [1, 20, 0])
+  same("drive: a second tick with no change makes 0 gh calls, 0 walks and no removal", [warmTick.reads, warmTick.walks, warmTick.removed.length], [0, 0, 0])
+  // A new commit makes the sweep read the worktree again. The tree that holds no other repository goes only when every check passes.
+  const changing = cacheScene({ names: ["chore-a", "chore-b", "chore-c"], answerOf: (branch) => (changing.merged.has(branch) ? [{ number: 7, state: "MERGED", headRefOid: "n".repeat(40) }] : []), headOf: (cwd) => (changing.heads.get(cwd) ?? MERGED_HEAD) })
+  Object.assign(changing, { merged: new Set(), heads: new Map() })
+  await changing.tick()
+  const unchanged = await changing.tick()
+  changing.merged.add("chore/chore-a")
+  const stillCached = await changing.tick()
+  changing.heads.set(changing.pathOf("chore-a"), "n".repeat(40))
+  changing.scene.env.worker.worktreeOccupants = (path) => (path === changing.pathOf("chore-b") ? [4242] : [])
+  const changed = await changing.tick()
+  same("drive: a worktree whose answer changed but whose commit and signal did not keeps its cached reason", [unchanged.reads, stillCached.reads, stillCached.removed], [0, 0, []])
+  same("drive: a new commit makes the sweep read the worktree again, and it goes only when every check passes", [changed.reads, changed.removed], [1, [changing.pathOf("chore-a")]])
+  // GitHub answers no merged pull request on the first tick, so only the merged history of the second tick can end the cached reason.
+  let mergedOnGitHub = false
+  const signalled = cacheScene({ names: ["chore-a", "chore-b"], answerOf: (branch) => (mergedOnGitHub && branch === "chore/chore-a" ? [{ number: 7, state: "MERGED", headRefOid: MERGED_HEAD }] : []) })
+  await signalled.tick()
+  mergedOnGitHub = true
+  signalled.scene.mem.merged.set(9, { at: 0, history: [{ number: 7, headRefName: "chore/chore-a" }] })
+  const merged = await signalled.tick()
+  same("drive: a newly merged pull request makes the sweep read the worktree again and remove it", [merged.reads, merged.removed], [1, [signalled.pathOf("chore-a")]])
+  // An open pull request ends the cached reason. Its merge leaves the signal as it was before the pull request opened, so only the clear forces a new read.
+  const openPulls = []
+  let mergedAfterOpen = false
+  const reopened = cacheScene({ names: ["chore-a"], openPulls, answerOf: () => (mergedAfterOpen ? [{ number: 40, state: "MERGED", headRefOid: MERGED_HEAD }] : []) })
+  await reopened.tick()
+  openPulls.push(pull(40, { headRef: "chore/chore-a", draft: true }))
+  const whileOpen = await reopened.tick()
+  openPulls.length = 0
+  mergedAfterOpen = true
+  const afterMerge = await reopened.tick()
+  same("drive: a pull request that opens and then merges ends the cached reason, so the next sweep reads the tree again and removes it", [whileOpen.reads, whileOpen.removed, afterMerge.reads, afterMerge.removed], [0, [], 1, [reopened.pathOf("chore-a")]])
+  const blocked = cacheScene({ names: ["chore-a"], answerOf: () => [{ number: 7, state: "MERGED", headRefOid: MERGED_HEAD }], nestedOf: (path) => [nestedPath(path)] })
+  blocked.present.add(nestedPath(blocked.pathOf("chore-a")))
+  await blocked.tick()
+  blocked.scene.mem.merged.set(9, { at: 0, history: [{ number: 7, headRefName: "chore/chore-a" }] })
+  const again = await blocked.tick()
+  same("drive: a newly merged pull request on a tree that still holds a repository reads again and removes nothing", [again.reads, again.removed], [1, []])
+  // A cached unpushed commit holds only while no remote branch has it: a push changes no pull request.
+  let remote = ""
+  const pushing = cacheScene({ names: ["chore-a"], answerOf: () => [{ number: 7, state: "MERGED", headRefOid: "n".repeat(40) }], remotesOf: () => remote })
+  await pushing.tick()
+  const unpushed = await pushing.tick()
+  remote = "  origin/chore/chore-a"
+  const pushed = await pushing.tick()
+  same("drive: a cached unpushed commit stays with no gh call until a remote branch holds it, and then the tree goes", [unpushed.reads, unpushed.removed, pushed.reads, pushed.removed], [0, [], 1, [pushing.pathOf("chore-a")]])
+  // A nested path that is gone ends the cached reason, with no walk when the registry names the next one.
+  const gone = cacheScene({ names: ["chore-a"], answerOf: () => [{ number: 7, state: "MERGED", headRefOid: MERGED_HEAD }], nestedOf: (path) => [nestedPath(path)] })
+  gone.present.add(nestedPath(gone.pathOf("chore-a")))
+  await gone.tick()
+  gone.present.delete(nestedPath(gone.pathOf("chore-a")))
+  const missing = await gone.tick()
+  same("drive: a cached nested path that no longer exists makes the entry a miss, and the tree is walked again and removed", [missing.reads, missing.walks, missing.removed], [1, 2, [gone.pathOf("chore-a")]])
+  // A parent that holds a registered agent worktree stays. After the child leaves the listing, the next tick removes the parent.
+  const child = nestedPath("/r/orbit-worktrees/ui/chore-parent")
+  let listed = ["chore-parent", "chore-parent/.claude/worktrees/agent-1"]
+  const parent = cacheScene({ names: [], listingOf: () => listed, answerOf: (branch) => (branch === "chore/chore-parent" ? [{ number: 7, state: "MERGED", headRefOid: MERGED_HEAD }] : []) })
+  parent.present.add(child)
+  const parentFirst = await parent.tick()
+  const parentSecond = await parent.tick()
+  listed = ["chore-parent"]
+  parent.present.delete(child)
+  const parentThird = await parent.tick()
+  same("drive: a parent that holds a registered agent worktree stays with no walk, and goes the tick after the child leaves", [parentFirst.walks, parentFirst.removed, parentSecond.reads, parentSecond.walks, parentSecond.removed, parentThird.removed], [0, [], 0, 0, [], [parent.pathOf("chore-parent")]])
   const dry = scenario({ dryRun: true })
   await dry.run()
   same("drive: a dry run sweeps no worktree", dry.calls.filter((entry) => entry[0] === "git" && entry.includes("worktree")).length, 0)
