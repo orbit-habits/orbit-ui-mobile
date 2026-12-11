@@ -1192,7 +1192,7 @@ const pushCases = async () => {
   same("drive: fix branches push first, then new branches by finish time, and a branch that the remote holds at the same head gets no push", [pushesOf(ordered), createsOf(ordered).length, queuedPushes(ordered)], [["push origin fix", "push origin new-early", "push origin new-late"], 0, []])
 }
 
-const pullfrogRun = (databaseId, createdOffset, updatedOffset, status = "completed") => ({ databaseId, displayTitle: `Respond to mention on #7 [run${databaseId}]`, status, conclusion: status === "completed" ? "success" : null, createdAt: iso(createdOffset), updatedAt: iso(updatedOffset) })
+const pullfrogRun = (databaseId, createdOffset, updatedOffset, status = "completed") => ({ databaseId, displayTitle: `Respond to mention on #7 [run${databaseId}]`, status, conclusion: status === "completed" ? "success" : "", createdAt: iso(createdOffset), updatedAt: iso(updatedOffset) })
 
 const reviewRunCases = async () => {
   const WHOLE = `${PLAIN} whole diff`
@@ -1796,7 +1796,7 @@ const reviewOnceCases = async () => {
 const RECORDED_APPROVED = "3".repeat(40)
 const RECORDED_HEAD = "9".repeat(40)
 const mergedBasePull = (extra = {}) => pull(30, { headSha: RECORDED_HEAD, commits: [{ sha: RECORDED_APPROVED, parents: 2 }, { sha: RECORDED_HEAD, parents: 2 }], checks: [check("Unit Tests")], mergeState: "BLOCKED", reviews: [review("APPROVED", RECORDED_APPROVED, -40 * MINUTE)], comments: [comment("ticket", "T"), comment("request", PLAIN, -60 * MINUTE)], ...extra })
-const runOf = (status, startedAgo, endedAgo = startedAgo) => ({ databaseId: 77, displayTitle: "Respond to mention on #7 [x]", status, conclusion: status === "completed" ? "success" : null, createdAt: iso(-startedAgo * MINUTE), updatedAt: iso(-endedAgo * MINUTE) })
+const runOf = (status, startedAgo, endedAgo = startedAgo) => ({ databaseId: 77, displayTitle: "Respond to mention on #7 [x]", status, conclusion: status === "completed" ? "success" : "", createdAt: iso(-startedAgo * MINUTE), updatedAt: iso(-endedAgo * MINUTE) })
 
 const heldPullCases = async () => {
   const held = async ({ extra = {}, runs = [runOf("in_progress", 1, 0)], tickets = [ticket(7)] } = {}) => {
@@ -2523,7 +2523,9 @@ const waitItemCases = async () => {
   const rereadScene = (text, reads) => scenario({ tickets: [ticket(7, { labels: ["repo:ui", "Improvement", "parked"], comments: [comment("parked", text.split("\n").slice(1).join("\n"), -60 * MINUTE)] })], routes: [reads] })
   const green = { status: "completed", conclusion: "success" }
   const parkBody = parkedComment.split("\n").slice(1).join("\n")
-  for (const [label, reads, wanted] of [["each green", [green, green], [[["tickets", 7]], ["ticket#7 unparked (the failed wait run ended)"]]], ["one green and one failing", [green, { status: "completed", conclusion: "failure" }], [[], []]], ["one failing and one green", [{ status: "completed", conclusion: "failure" }, green], [[], []]], ["in progress", [{ status: "in_progress", conclusion: null }, green], [[], []]]]) {
+  const stillRunning = { status: "in_progress", conclusion: "" }
+  same("drive: each unfinished run fixture of a gh run list or gh run view read has the empty conclusion that gh prints", [pullfrogRun(1, 0, 0, "in_progress"), pullfrogRun(2, 0, 0, "queued"), runOf("in_progress", 1), runOf("queued", 1), stillRunning].map((run) => run.conclusion), ["", "", "", "", ""])
+  for (const [label, reads, wanted] of [["each green", [green, green], [[["tickets", 7]], ["ticket#7 unparked (the failed wait run ended)"]]], ["one green and one failing", [green, { status: "completed", conclusion: "failure" }], [[], []]], ["one failing and one green", [{ status: "completed", conclusion: "failure" }, green], [[], []]], ["in progress", [stillRunning, green], [[], []]]]) {
     const scene = rereadScene(parkedComment, runReads(reads))
     await scene.run()
     same(`drive: a ticket with a failed wait park whose two listed runs read ${label} ${wanted[0].length > 0 ? "is unparked with one log line" : "stays parked"}`, [labelsRemoved(scene), unparkLines(scene)], wanted)
