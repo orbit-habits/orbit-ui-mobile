@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path"
 
 import { workerSettings } from "../lib/worker.mjs"
-import { argumentOf, blockOutput, denyOutput, preDenial } from "../lib/worker-size-hook.mjs"
+import { argumentOf, blockOutput, denyOutput, postReason, preDenial } from "../lib/worker-size-hook.mjs"
 import { T, root, same, toolPath } from "./_harness.mjs"
 
 const HOOK = toolPath("lib/worker-size-hook.mjs")
@@ -323,6 +323,10 @@ const entryCases = () => {
   T("worker-size-hook: a clean worktree lets every tool run", denied(pre("Write", { file_path: join(directory, "x.ts"), content: "x" })) === null && post("Read").stdout === "")
   same("worker-size-hook: the deny output is the PreToolUse form of claude 2.1.332", denyOutput("why"), { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "why" } })
   same("worker-size-hook: preDenial ignores a tool that it does not check", preDenial({ tool_name: "Read", cwd: directory, tool_input: { file_path: "a" } }, { lines: 900, files: 90, top: directory, paths: [] }), null)
+  const counted = { lines: 50, files: 1, top: directory, paths: ["kept.ts"], additions: 5, merge: "abc" }
+  same("worker-size-hook: during a merge, the post hook compares additions and never lines", postReason(counted, ["kept.ts"], { merge: "abc", mergeLines: 5 }), null)
+  const { additions, ...noAdditions } = counted
+  same("worker-size-hook: a count with no additions field never falls back to lines", postReason(noAdditions, ["kept.ts"], { merge: "abc", mergeLines: 10 }), null)
   same("worker-size-hook: argumentOf reads a value, and a missing flag, a missing value and an empty value give null", [argumentOf(["--run", "r1"], "--run"), argumentOf([], "--run"), argumentOf(["--run"], "--run"), argumentOf(["--run", ""], "--run")], ["r1", null, null, null])
 }
 

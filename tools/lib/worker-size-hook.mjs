@@ -161,7 +161,7 @@ export const preDenial = (input, counted) => {
   const atHardCap = counted.lines >= MAX_CHANGED_LINES
   const atSoftCap = counted.lines >= SOFT_CHANGED_LINES || counted.files >= MAX_CHANGED_FILES
   if (FILE_TOOLS.has(tool)) {
-    const merging = (counted.merge ?? null) !== null
+    const merging = counted.merge !== null
     if (!atSoftCap && !merging) return null
     const inside = [worktreePath(counted.top, input.cwd, String(input.tool_input.file_path))].filter((path) => path !== null)
     const growth = merging ? inside.map((path) => addsLines(input, counted.top, path)) : []
@@ -197,9 +197,8 @@ export const postReason = (counted, before, previous = null) => {
   const added = counted.paths.filter((path) => !before.includes(path))
   const atCap = counted.lines >= SOFT_CHANGED_LINES || counted.files >= MAX_CHANGED_FILES
   if (added.length > 0 && atCap) return `The diff is at ${counted.lines} lines and ${counted.files} files. Undo the change to ${added.join(", ")}. Change only files that are already in the diff.`
-  const additions = counted.additions ?? counted.lines
-  const grew = (counted.merge ?? null) !== null && previous?.merge === counted.merge && additions > previous.mergeLines
-  return grew ? `The diff grew from ${previous.mergeLines} to ${additions} lines during the merge. Undo the lines that the call added. ${MERGE_RULE}` : null
+  const grew = counted.merge !== null && previous?.merge === counted.merge && counted.additions > previous.mergeLines
+  return grew ? `The diff grew from ${previous.mergeLines} to ${counted.additions} lines during the merge. Undo the lines that the call added. ${MERGE_RULE}` : null
 }
 
 /**
@@ -214,9 +213,8 @@ export const recordCount = (counted, now = new Date()) => {
   const previous = readRecord(counted)
   const reason = postReason(counted, previous?.paths ?? null, previous)
   const head = git(counted.top, ["rev-parse", "HEAD"])
-  const additions = counted.additions ?? counted.lines
   const record = { lines: counted.lines, files: counted.files, head, at: now.toISOString(), paths: reason === null ? heldPaths(previous, counted) : previous.paths }
-  if (counted.merge !== null) Object.assign(record, { merge: counted.merge, mergeLines: reason !== null && previous?.merge === counted.merge ? previous.mergeLines : additions })
+  if (counted.merge !== null) Object.assign(record, { merge: counted.merge, mergeLines: reason !== null && previous?.merge === counted.merge ? previous.mergeLines : counted.additions })
   writeFileSync(`${recordFile(counted)}.${process.pid}`, JSON.stringify(record))
   renameSync(`${recordFile(counted)}.${process.pid}`, recordFile(counted))
   return reason
