@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -12,10 +12,27 @@ const steps = yaml.load(readFileSync(join(root, ".github/actions/check-eval-cata
 const paths = steps.find((step) => step.id === "paths")
 const exporter = steps.find((step) => step.run?.includes("generate-catalog.mjs --check"))
 const git = (directory, ...arguments_) => execFileSync("git", arguments_, { cwd: directory, stdio: ["ignore", "pipe", "pipe"] })
+const realGrep = execFileSync("bash", ["--noprofile", "--norc", "-c", "type -P grep"], { encoding: "utf8" }).trim()
+
+// GNU grep stops reading at its first match for -q and for output to /dev/null. BSD grep and ugrep read to the end, so
+// this grep does the same as GNU grep on every host, and the test proves the runner behavior on a laptop too.
+function firstMatchGrepPath(directory) {
+  const bin = join(directory, "first-match-bin")
+  mkdirSync(bin)
+  const early = `exec ${JSON.stringify(realGrep)} -m 1 "$@"`
+  writeFileSync(join(bin, "grep"), [
+    "#!/bin/bash",
+    `for argument in "$@"; do case $argument in -[!-]*q*) ${early};; esac; done`,
+    `if [ /dev/stdout -ef /dev/null ]; then ${early}; fi`,
+    `exec ${JSON.stringify(realGrep)} "$@"`,
+  ].join("\n"))
+  chmodSync(join(bin, "grep"), 0o755)
+  return `${bin}:${process.env.PATH}`
+}
 
 // Runs the path filter as the runner runs a `shell: bash` step (bash --noprofile --norc -eo pipefail {0}) on a pull
 // request merge commit whose change edits `edited` and adds `extra` files that sort after every input.
-function gate({ edited, extra, event = "pull_request" }) {
+function gate({ edited, extra, event = "pull_request", firstMatch = false }) {
   const directory = mkdtempSync(join(tmpdir(), "eval-catalog-gate-"))
   try {
     mkdirSync(join(directory, "evals/astra"), { recursive: true })
@@ -36,7 +53,7 @@ function gate({ edited, extra, event = "pull_request" }) {
     const output = join(directory, "github-output.txt")
     writeFileSync(output, "")
     const run = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", paths.run], {
-      cwd: directory, encoding: "utf8", env: { ...process.env, EVENT_NAME: event, GITHUB_OUTPUT: output },
+      cwd: directory, encoding: "utf8", env: { ...process.env, EVENT_NAME: event, GITHUB_OUTPUT: output, ...(firstMatch && { PATH: firstMatchGrepPath(directory) }) },
     })
     assert.equal(run.status, 0, run.stderr)
     return readFileSync(output, "utf8").trim()
@@ -52,12 +69,15 @@ test("the exporter check runs only when the filter finds a change of the catalog
   assert.equal(gate({ extra: 0, event: "workflow_dispatch" }), "changed=true")
 })
 
-// grep -q exits at the first match, and git diff then dies of SIGPIPE. Under pipefail that fails the pipeline, so the
+// A grep that exits at its first match made git diff die of SIGPIPE in a pipe. Under pipefail that failed the pipeline, so the
 // gate took the else branch and skipped the check although the catalog changed. Above the 64 KiB pipe buffer it did so every time.
-test("a change of the catalog still runs the check when the diff lists more than the 64 KiB pipe buffer", () => {
-  assert.equal(gate({ edited: "evals/astra/catalog.yaml", extra: 1100 }), "changed=true")
-})
+for (const firstMatch of [false, true]) {
+  const grep = firstMatch ? "a grep that stops at its first match" : "the host grep"
+  test(`a change of the catalog still runs the check when the diff lists more than the 64 KiB pipe buffer, with ${grep}`, () => {
+    assert.equal(gate({ edited: "evals/astra/catalog.yaml", extra: 1100, firstMatch }), "changed=true")
+  })
 
-test("a large change that touches no input still skips the check", () => {
-  assert.equal(gate({ extra: 1100 }), "changed=false")
-})
+  test(`a large change that touches no input still skips the check, with ${grep}`, () => {
+    assert.equal(gate({ extra: 1100, firstMatch }), "changed=false")
+  })
+}
