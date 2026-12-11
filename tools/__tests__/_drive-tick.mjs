@@ -6538,7 +6538,8 @@ const releaseCases = async () => {
   const overlap = await locked.release()
   open()
   await first
-  same("drive: a release call while another release call runs makes no release tick, and the lock opens after the call", [overlap, gateEvents.filter((event) => event === "plan").length, locked.env.releaseRunning], [false, 1, false])
+  const reopened = await locked.release()
+  same("drive: a release call while another release call runs makes no release tick, and the lock opens after the call", [overlap, gateEvents.filter((event) => event === "plan").length, reopened], [false, 1, true])
   // The loop runs the release tick each RELEASE_LOOP_MS with no driver tick, and it ends at the stop signal.
   const loopEvents = []
   const looped = scenario({ releasePorts: fakePorts(loopEvents) })
@@ -6546,7 +6547,7 @@ const releaseCases = async () => {
   let stopped = false
   looped.env.sleep = async (ms) => { pauses.push(ms); if (pauses.length === 3) stopped = true }
   await releaseLoop(looped.env, () => stopped, { wake: () => {} })
-  same("drive: the release loop makes one release tick for each pause of 60 seconds and calls no driver tick", [RELEASE_LOOP_MS, pauses, loopEvents.filter((event) => event.startsWith("dispatch")).length, looped.calls.length], [60 * 1000, [60000, 60000, 60000], 1, looped.calls.length])
+  same("drive: the release loop makes one release tick for each pause of 60 seconds and calls no driver tick", [RELEASE_LOOP_MS, pauses, loopEvents.filter((event) => event.startsWith("dispatch")).length, looped.calls.length], [60 * 1000, [60000, 60000, 60000], 1, 0])
   const early = scenario({ releasePorts: fakePorts([]) })
   let sleeps = 0
   early.env.sleep = async () => { sleeps += 1 }
