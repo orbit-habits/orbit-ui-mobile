@@ -1,5 +1,6 @@
 import { createRef } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { createChatThreadScroll } from '@orbit/shared/hooks'
@@ -91,6 +92,7 @@ it('imports again after reconnecting and renders the library on the second open'
   expect(screen.getByRole('button', { name: 'Back to conversation' })).toBeEnabled()
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus())
   await act(async () => { finishImport() })
+  await waitForLazyContent()
   expect(await screen.findByRole('button', { name: 'Plan my morning' })).toBeEnabled()
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Ideas' })).toHaveFocus())
   expect(importAttempt).toHaveBeenCalledTimes(2)

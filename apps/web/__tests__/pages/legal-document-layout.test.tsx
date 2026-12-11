@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import PrivacyPage from '@/app/(public)/privacy/page'
@@ -88,6 +89,7 @@ describe.each([
     )
 
     act(() => { useAppToastStore.getState().showError('Unable to save') })
+    await waitForLazyContent()
     await screen.findByText('Unable to save')
     expect(container.querySelector('[data-toast-page-host] [data-kind="neutral"]'))
       .toHaveTextContent('Unable to save')
