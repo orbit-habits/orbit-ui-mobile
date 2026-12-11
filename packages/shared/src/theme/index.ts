@@ -15,7 +15,7 @@ export {
   type NeutralColors,
   type StatusConstants,
 } from './neutral-ramp'
-export { typeRoles, SECONDARY_TEXT_SIZE, type TypeRole, type TypeRoleName, type TypeRoleFamily, type TypeRoleColor } from './type-roles'
+export { typeRoles, emphasisWeight, SECONDARY_TEXT_SIZE, type TypeRole, type TypeRoleName, type TypeRoleFamily, type TypeRoleColor } from './type-roles'
 export { responsiveTypeRoles, resolveResponsiveTypeRole, RESPONSIVE_TYPE_BREAKPOINT, type ResponsiveTypeRoleName } from './type-roles'
 export { APPLE_SIGN_IN_BUTTON, SIGN_IN_TITLE_SIZE, GOOGLE_SIGN_IN_BUTTON, SIGN_IN_BUTTON_HEIGHT, signInButtonSpec, signInLeadHeight, type SignInButtonSpec, ICON_ACTION_START_HANG, BUTTON_SIZES, FAB_SIZE, MATCHED_PILL_WIDTH, MATCHED_PILL_MAX_WIDTH, type ButtonVariant, type ButtonSize, type ButtonSizeSpec } from './button'
 export { zLayers, type ZLayer } from './z-layers'

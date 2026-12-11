@@ -6,6 +6,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BUTTON_SIZES } from '@orbit/shared/theme'
 import { createMockHabit, createMockProfile } from '@orbit/shared/__tests__/factories'
 import { buildClockFormatOptions, buildWeekStartOptions } from '@orbit/shared/utils'
 import { ListRow } from '@/components/ui/list-row'
@@ -24,6 +25,8 @@ import { PickerRow } from '@/components/ui/picker-row'
 import { SettingsGroup } from '@/components/ui/settings-group'
 import { OptionCard } from '@/components/ui/option-card'
 import { Chip } from '@/components/ui/chip'
+import { PillButton } from '@/components/ui/pill-button'
+import { ProBadge } from '@/components/ui/pro-badge'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createTokensV2 } from '@/lib/theme'
@@ -414,5 +417,79 @@ describe('CheckRow labels at 320 in Yoga with the real fonts', () => {
       expect((StyleSheet.flatten(rendered(tree, 'Pick one')[0]!.props.style) as { color?: string }).color).toBe(tokens.statusBadText)
       expect(rendered(tree, 'Water').map((node) => node.props['data-fit'])).toEqual(['prose'])
     } finally { await act(() => tree.update(<></>)) }
+  })
+})
+
+const PILL_KEYS = ['common.save', 'common.cancel', 'common.delete', 'common.retry', 'common.continue', 'onboarding.flow.guided.remind.allow', 'auth.signInWithGoogle', 'auth.signInWithApple']
+const BADGE_KEYS = ['common.proBadge', 'trial.proBadge']
+
+describe('PillButton and ProBadge labels at 320 in Yoga with the real fonts', () => {
+  it.each(Object.keys(LOCALES))('draws every PillButton label as one whole app label with no line limit in %s', async (locale) => {
+    for (const key of PILL_KEYS) {
+      const label = message(locale, key)
+      for (const brand of [undefined, 'google' as const]) {
+        const tree = await mount(<View style={{ width: FLOW_COLUMN }}><PillButton brand={brand} onClick={vi.fn()}>{label}</PillButton></View>)
+        try {
+          const text = tree.root.findAll((node) => String(node.type) === 'Text' && node.props.children === label)[0]!
+          if (!brand) expect(text.props['data-fit'], `${locale} ${key}`).toBe('label')
+          expect(text.props.numberOfLines, `${locale} ${key}`).toBeUndefined()
+          expect(text.props.ellipsizeMode, `${locale} ${key}`).toBeUndefined()
+          const shown = measureProfileRow(tree.toJSON(), FLOW_COLUMN, 1).texts.find((item) => item.label === label)!
+          expect(shown, `${locale} ${key}`).toMatchObject({ lines: 1, clipped: false })
+        } finally { await act(() => tree.update(<></>)) }
+      }
+    }
+  })
+
+  it.each(Object.keys(LOCALES))('draws every ProBadge label as one whole app label in %s', async (locale) => {
+    for (const key of BADGE_KEYS) {
+      const label = message(locale, key)
+      for (const variant of ['solid', 'outline'] as const) {
+        const tree = await mount(<View style={{ width: FLOW_COLUMN }}><ProBadge alwaysVisible label={label} variant={variant} /></View>)
+        try {
+          const text = tree.root.findAll((node) => String(node.type) === 'Text' && node.props.children === label)
+          expect(text.map((node) => node.props['data-fit']), `${locale} ${key}`).toEqual(['label'])
+          expect(text[0]!.props.numberOfLines, `${locale} ${key}`).toBeUndefined()
+          const drawn = measureProfileRow(tree.toJSON(), FLOW_COLUMN, 1).texts.filter((item) => item.label === label)
+          expect(drawn.map((item) => ({ lines: item.lines, clipped: item.clipped })), `${locale} ${key}`).toEqual([{ lines: 1, clipped: false }])
+        } finally { await act(() => tree.update(<></>)) }
+      }
+    }
+  })
+
+  it.each(['sm', 'md'] as const)('sets the %s PillButton label at the font size of its pill', async (size) => {
+    const tree = await mount(<PillButton size={size} onClick={vi.fn()}>Save</PillButton>)
+    try {
+      const text = tree.root.findAll((node) => String(node.type) === 'Text' && node.props.children === 'Save')[0]!
+      expect(StyleSheet.flatten(text.props.style)).toMatchObject({ fontSize: BUTTON_SIZES[size].fontSize, fontFamily: 'Geist_500Medium' })
+    } finally { await act(() => tree.update(<></>)) }
+  })
+
+  it.each(['solid', 'outline'] as const)('draws the %s ProBadge label in the Badge type, Geist Mono 12 at weight 500 with 0.06em tracking', async (variant) => {
+    const tree = await mount(<ProBadge alwaysVisible label="Pro" variant={variant} />)
+    try {
+      const [outer, inner] = tree.root.findAll((node) => String(node.type) === 'Text')
+      expect(StyleSheet.flatten(outer!.props.style)).toMatchObject({ fontFamily: 'GeistMono_500Medium', fontSize: 12, letterSpacing: 0.72 })
+      const label = StyleSheet.flatten(inner!.props.style) as { fontSize?: number; letterSpacing?: number }
+      expect(label).toMatchObject({ fontFamily: 'GeistMono_500Medium' })
+      expect(label.fontSize).toBeUndefined()
+      expect(label.letterSpacing).toBeUndefined()
+    } finally { await act(() => tree.update(<></>)) }
+  })
+
+  it('drops a style a caller forces in and keeps the props that a Radix Slot passes down', async () => {
+    const forced: object = { style: { marginLeft: 8 }, nativeID: 'forwarded' }
+    const tree = await mount(<PillButton onClick={vi.fn()} {...forced}>Save</PillButton>)
+    try {
+      const host = tree.root.findAll((node) => String(node.type) === 'Pressable')[0]!
+      expect(host.props.nativeID).toBe('forwarded')
+      expect(JSON.stringify(StyleSheet.flatten(typeof host.props.style === 'function' ? host.props.style({ pressed: false }) : host.props.style))).not.toContain('marginLeft')
+    } finally { await act(() => tree.update(<></>)) }
+  })
+
+  it('draws no wrapper for a ProBadge style a caller forces in', async () => {
+    const forced: object = { style: { marginLeft: 4 } }
+    const badge = await mount(<ProBadge alwaysVisible label="Pro" {...forced} />)
+    try { expect(badge.root.findAll((node) => String(node.type) === 'View' && (StyleSheet.flatten(node.props.style) as { marginLeft?: number } | undefined)?.marginLeft === 4)).toHaveLength(0) } finally { await act(() => badge.update(<></>)) }
   })
 })

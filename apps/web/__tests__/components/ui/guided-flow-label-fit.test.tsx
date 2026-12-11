@@ -4,16 +4,22 @@ import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { Chip } from '@/components/ui/chip'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMockProfile } from '@orbit/shared/__tests__/factories'
+import { profileKeys } from '@orbit/shared/query'
 import { OptionCard } from '@/components/ui/option-card'
+import { PillButton, PillLink } from '@/components/ui/pill-button'
+import { ProBadge } from '@/components/ui/pro-badge'
 import { PickerRow } from '@/components/ui/picker-row'
 import { SettingsGroup } from '@/components/ui/settings-group'
 import { QuestionFlow } from '@/components/ui/question-flow'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
-import { FLOW_LOCALES, FLOW_WIDTHS, centreOffset, compileAppStylesheet, measureFlowMarkup, stubViewportMedia } from '@/__tests__/support/flow-layout'
+import { FLOW_HEIGHT, FLOW_LOCALES, FLOW_WIDTHS, centreOffset, compileAppStylesheet, measureFlowMarkup, stubViewportMedia } from '@/__tests__/support/flow-layout'
 
 vi.mock('@/lib/posthog', () => ({ captureGuidedFlowEvent: vi.fn() }))
 
 type Copy = typeof ptBR
+const PILL_LABELS = (copy: Copy) => [copy.common.save, copy.common.cancel, copy.common.delete, copy.common.retry, copy.common.continue, copy.onboarding.flow.guided.remind.allow, copy.auth.signInWithGoogle]
 interface Step { question: string; line?: string; options?: string[] }
 
 function steps(copy: Copy): Record<string, Step> {
@@ -97,6 +103,45 @@ describe('guided flow label fit in Chromium', () => {
     for (const option of step.options ?? []) expect(layout.fitLabels.find((fit) => fit.label === option), option).toBeDefined()
     for (const fit of layout.fitLabels) expect(fit.clipped, `${fit.label} at ${width}`).toBe(false)
     expect(centreOffset(layout), JSON.stringify(layout)).toBeLessThanOrEqual(1)
+  }, 60_000)
+
+  it.each(cases.filter(({ name }) => name === NAMES[0]))('draws every PillButton and PillLink label as one whole app label at weight 500, at $width px in $locale', async ({ width, locale }) => {
+    stubViewportMedia(width)
+    const labels = PILL_LABELS(locale === 'en' ? en as Copy : ptBR)
+    const view = render(<div className="px-4">{labels.map((label) => <PillButton key={label}>{label}</PillButton>)}{labels.map((label) => <PillLink key={label} href="/x">{label}</PillLink>)}</div>)
+    const markup = view.container.innerHTML
+    view.unmount()
+    const layout = await measureFlowMarkup(browser, stylesheet, width, markup)
+    expect(layout.fitLabels).toEqual([...labels, ...labels].map((label) => ({ label, clipped: false })))
+    expect(layout.fitTypes.map((type) => type.weight)).toEqual(labels.concat(labels).map(() => '500'))
+    for (const label of layout.labels) expect(label.lines, label.label).toBe(1)
+  }, 60_000)
+
+  it.each(cases.filter(({ name }) => name === NAMES[0]).flatMap((item) => (['solid', 'outline'] as const).map((variant) => ({ ...item, variant }))))('draws the $variant ProBadge label whole in Geist Mono 12 at weight 500 with 0.06em tracking, at $width px in $locale', async ({ width, locale, variant }) => {
+    stubViewportMedia(width)
+    const copy = locale === 'en' ? en as Copy : ptBR
+    const client = new QueryClient()
+    client.setQueryData(profileKeys.detail(), createMockProfile({ hasProAccess: true, isTrialActive: true }))
+    const view = render(<QueryClientProvider client={client}><NextIntlClientProvider locale={locale} messages={copy}><ProBadge variant={variant} /></NextIntlClientProvider></QueryClientProvider>)
+    const markup = view.container.innerHTML
+    view.unmount()
+    const layout = await measureFlowMarkup(browser, stylesheet, width, markup)
+    expect(layout.fitLabels).toEqual([{ label: copy.trial.proBadge, clipped: false }])
+    expect(layout.fitTypes).toEqual([{ label: copy.trial.proBadge, weight: '500', size: '12px', tracking: '0.72px' }])
+  }, 60_000)
+
+  it('keeps the data a Radix Slot passes to a pill and draws no margin from a class a caller forces in', async () => {
+    const forced: object = { style: { marginLeft: 8 }, className: 'ml-4', 'data-state': 'open' }
+    const view = render(<><div className="ml-4" data-probe>probe</div><PillButton {...forced}>Save</PillButton></>)
+    const markup = view.container.innerHTML
+    expect(view.container.querySelector('button')).toHaveAttribute('data-state', 'open')
+    view.unmount()
+    const page = await browser.newPage({ viewport: { width: 360, height: FLOW_HEIGHT } })
+    try {
+      await page.setContent(`<!DOCTYPE html><html><style>${stylesheet}</style><body>${markup}</body></html>`)
+      const margins = await page.evaluate(() => ({ probe: getComputedStyle(document.querySelector('[data-probe]')!).marginInlineStart, pill: getComputedStyle(document.querySelector('button')!).marginInlineStart }))
+      expect(margins).toEqual({ probe: '16px', pill: '0px' })
+    } finally { await page.close() }
   }, 60_000)
 
   it.each(FLOW_WIDTHS)('draws each picker row value of a settings group as one whole app label under a long typed name, at %s px', async (width) => {
