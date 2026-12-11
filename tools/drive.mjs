@@ -570,7 +570,7 @@ const probedFree = async (env, mem, tickets, name) => {
  * Settles which row holds the Pullfrog login now, and swaps the secret when a usage limit, a bad login or the end of a stop calls for a move.
  * The role moves to a claude row with quota while the declared Reviewer row waits on a usage limit, and back when that row has no stop.
  * A row whose login a Pullfrog run found bad (`mem.badLogins`) never holds the role. A move goes only to a row that a probe reads as not
- * limited in this call. A usage limit stops every row of its account for the role (`accountPaces`). A weekly pace stop alone never moves it. A dry run, a missing saved token or a failed swap keeps the holder and logs why once.
+ * limited in this call. A usage limit stops every row of its account for the role (`accountPaces`). A sign-in stop moves it too, and stays on its own row. A weekly pace stop alone never moves it. A dry run, a missing saved token or a failed swap keeps the holder and logs why once.
  */
 const settleReviewer = async (env, mem, { declared, paces, tickets = [] }) => {
   const holder = holderOf(env, mem)
@@ -594,7 +594,7 @@ const settleReviewer = async (env, mem, { declared, paces, tickets = [] }) => {
   }
   if (want === holder) return holder
   const limited = role[holder]?.limitedUntil !== null && role[holder]?.limitedUntil !== undefined ? holder : declared
-  const reason = bad.includes(holder) ? `the Pullfrog login of ${tableOf(holder)} was rejected` : want === declared ? `the stop of ${tableOf(declared)} ended` : `usage limit of ${tableOf(limited)} until ${new Date(role[limited].limitedUntil).toISOString()}`
+  const reason = bad.includes(holder) ? `the Pullfrog login of ${tableOf(holder)} was rejected` : want === declared ? `the stop of ${tableOf(declared)} ended` : `${role[limited].signInStop ? "sign-in failure" : "usage limit"} of ${tableOf(limited)} until ${new Date(role[limited].limitedUntil).toISOString()}`
   const swapped = env.dryRun ? { ok: false, reason: "a dry run changes no secret" } : await store.swap(tableOf(want))
   if (swapped.ok) {
     log(env, "reviewer", "move", `the Pullfrog login moves from ${tableOf(holder)} to ${tableOf(want)} (${reason})`)
@@ -1434,7 +1434,7 @@ const needsOwner = async (env, mem, { ticket, pull = null, repoKey = ticket.repo
 const PACE_FILE = "pace.json"
 
 /** What the pace file keeps for one account. */
-const savedAccount = (state) => ({ account: state.account?.key ?? null, lastProbeAt: state.lastProbeAt, reading: state.reading, stoppedUntil: state.stoppedUntil, heldUntil: state.heldUntil })
+const savedAccount = (state) => ({ account: state.account?.key ?? null, lastProbeAt: state.lastProbeAt, reading: state.reading, stoppedUntil: state.stoppedUntil, heldUntil: state.heldUntil, ...(state.signInStop ? { signInStop: true } : {}) })
 
 /**
  * Keeps the newest reading, the time of the last probe and the usage-limit stop of each account beside the pid files, so a restart
@@ -1466,11 +1466,12 @@ const loadPace = (env, mem) => {
   adoptSaved(mem.saved, mem)
 }
 
-/** Takes the saved probe time, reading, usage-limit stop and refusal hold of an account, when the account that saved them is this one. */
+/** Takes the saved probe time, reading, stop with its cause and refusal hold of an account, when the account that saved them is this one. */
 const adoptSaved = (saved, state) => {
   if (saved === null || saved === undefined || saved.account !== state.account?.key) return
   state.lastProbeAt ??= saved.lastProbeAt ?? null
   state.reading ??= saved.reading ?? null
+  if (state.stoppedUntil === null) state.signInStop = saved.signInStop === true
   state.stoppedUntil ??= saved.stoppedUntil ?? null
   state.heldUntil ??= saved.heldUntil ?? null
 }
@@ -1609,11 +1610,13 @@ const limitEnd = (env, mem, name) => {
   return resetsMs > env.now() ? resetsMs : env.now() + HOUR_MS
 }
 
-/** Stops an account until `until` (epoch ms). A worker that ended on a usage limit sets it, and a probe that reads status allowed ends it early. */
-const stopAccount = async (env, mem, name, until, source) => {
+/** Stops an account until `until` (epoch ms), for a usage limit or for a sign-in failure (`signIn`). A probe that reads status allowed ends it early. */
+const stopAccount = async (env, mem, name, until, source, { signIn = false } = {}) => {
   const state = stateOf(mem, name)
   // A second worker that ends on the same stop tells the owner nothing new.
   const told = (state.stoppedUntil ?? 0) > env.now()
+  // A sign-in failure never replaces the cause of a live usage limit, which still binds the account.
+  state.signInStop = signIn && !(told && !state.signInStop)
   state.stoppedUntil = until
   savePace(env, mem)
   log(env, "account", `${name}-stopped`, `${source}, no worker starts on account ${state.account.key} until ${new Date(until).toISOString()}`)
@@ -2558,7 +2561,7 @@ const stopForRun = async (env, mem, row, result, name) => {
   if (row === null) return
   const limited = result.result?.usageLimitReached === true
   if (!limited && result.result?.authenticationFailed !== true) return
-  await stopAccount(env, mem, row, limited ? limitEnd(env, mem, row) : env.now() + HOUR_MS, limited ? `${name} hit a usage limit` : `${name} sign-in failed`)
+  await stopAccount(env, mem, row, limited ? limitEnd(env, mem, row) : env.now() + HOUR_MS, limited ? `${name} hit a usage limit` : `${name} sign-in failed`, { signIn: !limited })
 }
 
 /**
@@ -3894,7 +3897,7 @@ const stopAndRefund = async (env, mem, ticket, exit, result) => {
   if (result.result.refusedStart) holdRefused(env, mem, name, result.result.refusedStart, branch)
   // A worker of a login that no account holds now stops no account: the login is gone, so its limit binds no slot.
   else if (name === null) log(env, `ticket#${ticket.number}`, "stop-skipped", "the login of the worker ended on a stop, and no account holds it now")
-  else await stopAccount(env, mem, name, result.result.usageLimitReached ? limitEnd(env, mem, name) : env.now() + HOUR_MS, result.result.usageLimitReached ? "a worker hit a usage limit" : "a worker sign-in failed")
+  else await stopAccount(env, mem, name, result.result.usageLimitReached ? limitEnd(env, mem, name) : env.now() + HOUR_MS, result.result.usageLimitReached ? "a worker hit a usage limit" : "a worker sign-in failed", { signIn: !result.result.usageLimitReached })
   await refundLaunch(env, ticket, { kind, partNumber, branch, prNumber }, `${kind} on ${branch} starts again on ${result.result.refusedStart ? "a later tick" : "the other account"}`)
 }
 
@@ -4925,7 +4928,7 @@ const nextTicketLine = async (env, mem, tickets, states, running) => {
 
 /**
  * The pace of one account this tick: the newest reading of its login, its slots and its stop state. `weekly` is the stop at 90%
- * of the week, `limitedUntil` is the stop after a worker hit a usage limit and `heldUntil` is the hold after a hook refused a start;
+ * of the week, `limitedUntil` is the stop after a usage limit or a sign-in failure (then `signInStop` is true) and `heldUntil` is the hold after a hook refused a start;
  * `stopped` is any of them. The worker account is `absent` (0 slots) while no second login exists. The slots that the account's own
  * running workers hold come off its free slots.
  */
@@ -4943,13 +4946,13 @@ const decidePace = (env, mem, running, allowances, { name, table = name, pace: c
     ? { state: "unpaced", utilization: reading?.utilization ?? null, resetsAt: reading?.resetsAt ?? null, line: null, slots: workers, stopped: false }
     : paceState({ reading, now: env.now(), allowance: allowances[name], workersRun: busy > 0, cap, workers, from: row?.from ?? null, until: row?.until ?? null })
   const stopped = pace.stopped || state.stoppedUntil !== null || state.heldUntil !== null
-  return { ...pace, name, table, runner, key: state.account?.key ?? null, weekly: pace.stopped, limitedUntil: state.stoppedUntil, heldUntil: state.heldUntil, stopped, running: busy, free: stopped ? 0 : Math.max(0, pace.slots - busy) }
+  return { ...pace, name, table, runner, key: state.account?.key ?? null, weekly: pace.stopped, limitedUntil: state.stoppedUntil, signInStop: state.stoppedUntil !== null && state.signInStop === true, heldUntil: state.heldUntil, stopped, running: busy, free: stopped ? 0 : Math.max(0, pace.slots - busy) }
 }
 
 /**
  * The claude rows that a judge, a lock judge, a gate review or a notice rewrite can use this tick, in call order: the row `main` first
  * when it has room, then the other rows in table order. A row has no room when its login is unknown, it is not a claude row, or it
- * waits on a usage limit. A row other than `main` also has no room at its weekly pace stop or its hold, so `/over-limit` still lets it serve.
+ * waits on a usage limit or a sign-in stop. A row other than `main` also has no room at its weekly pace stop or its hold, so `/over-limit` still lets it serve.
  * `until` is the time that the row has room again. Precedent: the LiteLLM Router cools down a deployment after a 429 and serves from the
  * next one (https://docs.litellm.ai/docs/routing).
  */
@@ -4988,7 +4991,7 @@ const logPace = (env, paces, startedAt, phases) => {
   const figure = (value) => (value === null ? "unknown" : value.toFixed(3))
   const describeAccount = (pace) => (pace.state === "absent"
     ? `${pace.table ?? pace.name} none`
-    : `${pace.table ?? pace.name}${pace.runner === "claude" || pace.runner === undefined ? "" : ` ${pace.runner}`} ${pace.key ?? "unknown"}: utilization ${figure(pace.utilization)}, line ${pace.state === "unpaced" ? "off" : figure(pace.line)}, slots ${pace.slots}, running ${pace.running}, free ${pace.free}, stop ${pace.stopped ? "yes" : "no"}${pace.limitedUntil === null ? "" : ` (usage limit until ${new Date(pace.limitedUntil).toISOString()})`}${pace.heldUntil === null || pace.heldUntil === undefined ? "" : ` (held until ${new Date(pace.heldUntil).toISOString()})`}`)
+    : `${pace.table ?? pace.name}${pace.runner === "claude" || pace.runner === undefined ? "" : ` ${pace.runner}`} ${pace.key ?? "unknown"}: utilization ${figure(pace.utilization)}, line ${pace.state === "unpaced" ? "off" : figure(pace.line)}, slots ${pace.slots}, running ${pace.running}, free ${pace.free}, stop ${pace.stopped ? "yes" : "no"}${pace.limitedUntil === null ? "" : ` (${pace.signInStop ? "sign-in stop" : "usage limit"} until ${new Date(pace.limitedUntil).toISOString()})`}${pace.heldUntil === null || pace.heldUntil === undefined ? "" : ` (held until ${new Date(pace.heldUntil).toISOString()})`}`)
   const names = [MAIN, ...Object.keys(paces).filter((name) => name !== MAIN)].filter((name) => paces[name])
   const tickSeconds = Math.round((env.clock() - startedAt) / 1000)
   const sweepMs = phases.find((phase) => phase.name === "sweep")?.ms ?? 0
@@ -5435,22 +5438,23 @@ const owesProbe = (env, mem, row, pace, paused) => {
 }
 
 /**
- * True when the row that holds the Pullfrog secret is stopped on this tick, or when the Claude login could not be read so its
- * saved pace is unknown. Runs an owed probe of that row once so the push step and `planPullRequests` read the same stop state.
+ * True when the row that holds the Pullfrog secret is stopped on this tick, by its own pace or by a usage limit of its account
+ * (`accountPaces`), or when the Claude login could not be read so its saved pace is unknown. Runs each owed probe of the rows of
+ * that account once so the push step and `planPullRequests` read the same stop state.
  */
 const reviewerStoppedAt = async (env, mem, tickets, running, status) => {
   if (status?.loggedIn !== true) return true
   readRunningReadings(env, mem, running)
   const reviewer = holderOf(env, mem)
-  const row = reviewer === null ? null : rowOf(mem, reviewer)
-  if (row === null) return false
+  if (reviewer === null || rowOf(mem, reviewer) === null) return false
   const allowances = readAllowances(env)
-  let pace = decidePace(env, mem, running, allowances, row)
-  if (!env.dryRun && owesProbe(env, mem, row, pace, pauseIssue(tickets))) {
-    await runProbe(env, mem, tickets, reviewer).catch((error) => log(env, "probe", "error", error.message))
-    pace = decidePace(env, mem, running, allowances, row)
+  const paces = Object.fromEntries(mem.rows.map((row) => [row.name, decidePace(env, mem, running, allowances, row)]))
+  for (const row of mem.rows) {
+    if (env.dryRun || paces[row.name].key !== paces[reviewer].key || !owesProbe(env, mem, row, paces[row.name], pauseIssue(tickets))) continue
+    await runProbe(env, mem, tickets, row.name).catch((error) => log(env, "probe", "error", error.message))
+    paces[row.name] = decidePace(env, mem, running, allowances, row)
   }
-  return pace.stopped
+  return accountPaces(paces)[reviewer].stopped
 }
 
 /** One tick: rebuild the state, reap exits, act on pull requests, run the owner-work notices, admit, and take the hourly intake. */

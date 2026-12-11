@@ -16,10 +16,11 @@ import { isUsageLimitMessage } from "./worker.mjs"
  * The paces as the Reviewer role reads them. A usage limit belongs to the account, not to the row
  * (https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work), so each row with the account (`key`) of a
  * claude row on a usage limit is stopped for the role too, until the latest end of that limit, whatever its own pace says.
+ * A stop for a sign-in failure (`signInStop`) belongs to the login of its row, so it stays on that row.
  */
 export const accountPaces = (paces) => Object.fromEntries(Object.entries(paces).map(([name, pace]) => {
-  const ends = Object.values(paces).filter((other) => other.runner !== "gemini" && other.key === pace.key && Number.isFinite(other.limitedUntil)).map((other) => other.limitedUntil)
-  return [name, pace.key && ends.length > 0 ? { ...pace, stopped: true, limitedUntil: Math.max(...ends) } : pace]
+  const ends = Object.values(paces).filter((other) => other.runner !== "gemini" && other.key === pace.key && !other.signInStop && Number.isFinite(other.limitedUntil)).map((other) => other.limitedUntil)
+  return [name, pace.key && ends.length > 0 ? { ...pace, stopped: true, signInStop: false, limitedUntil: Math.max(...ends) } : pace]
 }))
 
 /**

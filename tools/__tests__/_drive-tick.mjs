@@ -5960,6 +5960,36 @@ const twoAccountCases = async () => {
   await limitOnShared.run()
   same("drive: a usage limit on a holder that shares the account of the Reviewer row never gives the role back to the Reviewer row", sharedResult(limitOnShared), ["dev", moved("lr", "lr"), [30], 0])
 
+  // A sign-in failure belongs to the login of its row, so it stops no other row of the account and no line calls it a usage limit.
+  const signInLog = `${JSON.stringify({ type: "assistant", is_api_error_message: true, error: "authentication_failed" })}\n${JSON.stringify({ type: "result", is_error: true, result: "Please run /login" })}\n`
+  const signInOn = (row, extra) => {
+    const scene = sharedScene({ limited: false, ...extra })
+    leftBehind(scene, { row }, signInLog)
+    return scene
+  }
+  for (const other of [true, false]) {
+    const signedOut = signInOn("lr", { other })
+    await signedOut.run()
+    same(`drive: a sign-in stop on a row of the Reviewer account moves no role and holds no request (other account: ${other})`, sharedResult(signedOut), [null, [], [30, 31, 32], 0])
+    signedOut.mem.paceLoaded = false
+    delete signedOut.mem.extra.lr
+    await signedOut.run()
+    same(`drive: a restart keeps the cause of a sign-in stop, so it still moves no role (other account: ${other})`, sharedResult(signedOut), [null, [], [30, 31, 32], 0])
+  }
+  const signInReviewer = signInOn("main")
+  await signInReviewer.run()
+  const hourLater = new Date(NOW + HOUR).toISOString()
+  same("drive: a sign-in stop of the Reviewer row moves the role with its own cause in the move line and the pace line", [moveLines(signInReviewer).map((line) => line.slice(line.indexOf("reviewer move"))), signInReviewer.messages.findLast((line) => line.includes(" pace ")).includes(`(sign-in stop until ${hourLater})`)], [[`reviewer move (the Pullfrog login moves from main to lr (sign-in failure of main until ${hourLater}))`], true])
+  const limitThenSignIn = signInOn("lr")
+  limitThenSignIn.mem.extra.lr.stoppedUntil = RESETS_AT * 1000
+  await limitThenSignIn.run()
+  same("drive: a sign-in failure on a row at a usage limit keeps the limit on its account", sharedResult(limitThenSignIn), ["dev", moved("main", "main", NOW + HOUR), [30], 0])
+  // The push step reads the same account rule as the plan, so it posts no request on a limited account.
+  const sharedPush = sharedScene({ holder: "lr", other: false, pulls: { ui: [pull(30, { headRef: "chore/ticket-7-30", reviews: [], comments: [comment("ticket", "T")] })] }, gitRoutes: [["ls-remote", ""]] })
+  writeFileSync(join(sharedPush.env.stateDir, "pushes.json"), JSON.stringify([{ repoKey: "ui", branch: "chore/ticket-7-30", ticketNumber: 7, partNumber: null, prNumber: 30, head: NEXT_HEAD, finishedAt: iso(0), worktree: "/r/w", sessionId: null, shas: [], gate: "gate green" }]))
+  await sharedPush.run()
+  same("drive: the push step posts no request while the holder shares the account of a limited Reviewer row", [only(sharedPush.calls, "workerRun").filter((entry) => entry[1] === "git").length, commentsOf(sharedPush.calls, 30).filter((body) => body.includes("@pullfrog"))], [1, []])
+
   // A Pullfrog run that fails to log in marks the holder row bad: the role moves in the same tick to a row that a probe reads as free, the next tick sends the request, and no ticket parks.
   const loginLine = `${READS.failedRunLog.line.replace(/Z .*$/, "Z ")}Your Claude subscription was rejected by its provider.`
   const loginRoute = { pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", loginLine]] }
