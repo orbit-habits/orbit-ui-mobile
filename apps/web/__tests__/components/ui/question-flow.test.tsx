@@ -94,11 +94,26 @@ describe('QuestionFlow', () => {
     }
   })
 
-  it('sets the question at 28 at every width', () => {
+  it.each([[[]], [['min-width: 1024px']]])('sets the question at 22 over a 28 line at every width %j', (media) => {
+    stubMedia(media)
     render(<Flow />)
     const heading = screen.getByRole('heading', { level: 1, name: 'Quando?' })
-    expect(heading.className).toContain('text-[28px]')
+    expect(heading.className).toContain('text-[22px]')
+    expect(heading.className).toContain('leading-7')
+    expect(heading.className).not.toContain('text-[28px]')
     expect(heading.className).not.toContain('text-[34px]')
+  })
+
+  it.each([[[]], [['min-width: 1024px']]])('draws one Orbit at 48 and the line at 14 over 20 at every width %j', (media) => {
+    stubMedia(media)
+    render(<Flow />)
+    const group = document.querySelector('[data-flow-orbit-group]')!
+    expect(group.querySelectorAll('svg[data-asset="orbit-mascot"]')).toHaveLength(1)
+    expect(group.querySelector('svg[data-asset="orbit-mascot"]')).toHaveAttribute('width', '48')
+    const line = screen.getByText('Pode ser qualquer dia, ou uma repetição.')
+    expect(line.className).toContain('text-sm')
+    expect(line.className).toContain('leading-5')
+    expect(line.className).not.toContain('text-base')
   })
 
   it('makes the question the heading and describes it with the Orbit line', () => {
@@ -238,13 +253,13 @@ describe('OptionCard', () => {
 })
 
 describe('QuestionFlow column and groups', () => {
-  it('holds Orbit and the line in one group with a gap of 12 and keeps 24 between the groups', () => {
+  it('holds Orbit and the line in one group with a gap of 8 and keeps 16 between the groups', () => {
     render(<Flow />)
     const group = document.querySelector('[data-flow-orbit-group]')!
-    expect(group).toHaveClass('gap-3')
+    expect(group).toHaveClass('gap-2')
     expect(group.querySelector('svg, [data-orbit-mascot]') ?? group.firstElementChild).not.toBeNull()
     expect(group).toHaveTextContent('Pode ser qualquer dia, ou uma repetição.')
-    expect(group.parentElement).toHaveClass('gap-6')
+    expect(group.parentElement).toHaveClass('gap-4')
     expect(screen.getByRole('heading', { name: 'Quando?' }).parentElement).toBe(group.parentElement)
   })
 
@@ -287,11 +302,11 @@ describe('QuestionFlow secondary action', () => {
     expect(document.querySelector('[data-flow-action-row]')).toBeNull()
   })
 
-  it('places the row 24 under the block at 1024 and above', () => {
+  it('places the row 16 under the block at 1024 and above', () => {
     stubMedia(['min-width: 1024px'])
     render(<Flow secondary={{ label: 'Salvar modelo', onPress: vi.fn() }} />)
     const block = document.querySelector('[data-flow-scroll] > div')!
-    expect(block).toHaveClass('gap-6')
+    expect(block).toHaveClass('gap-4')
     expect(block.contains(document.querySelector('[data-flow-action-row]'))).toBe(true)
   })
 })

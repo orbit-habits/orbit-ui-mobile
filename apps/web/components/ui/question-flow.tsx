@@ -84,23 +84,23 @@ function FlowLine({ id, line, lineKey, reducedMotion }: Readonly<{ id: string; l
   const [shown, setShown] = useState({ lineKey, fade: false })
   if (shown.lineKey !== lineKey) setShown({ lineKey, fade: true })
   const fade = shown.lineKey !== lineKey || shown.fade
-  if (lineKey === undefined) return <p id={id} className="wrap-anywhere text-base leading-6 text-[var(--fg-2)]">{line}</p>
+  if (lineKey === undefined) return <p id={id} className="wrap-anywhere text-sm leading-5 text-[var(--fg-2)]">{line}</p>
   return (
     <motion.p key={lineKey} id={id} data-line-key={lineKey} data-line-duration={reducedMotion ? motionDurations.instant : motionDurations.micro}
       initial={fade && !reducedMotion ? { opacity: 0 } : false} animate={{ opacity: 1 }}
       transition={{ duration: reducedMotion ? 0 : motionDurations.micro / 1000, ease: [...motionEasings.standard] as [number, number, number, number] }}
-      className="wrap-anywhere text-base leading-6 text-[var(--fg-2)]">{line}</motion.p>
+      className="wrap-anywhere text-sm leading-5 text-[var(--fg-2)]">{line}</motion.p>
   )
 }
 
-interface OrbitGroupProps { props: QuestionFlowProps; lineId: string; wide: boolean; reducedMotion: boolean; mascotRef: React.Ref<HTMLSpanElement>; lookAt: OrbitLookTarget | null }
+interface OrbitGroupProps { props: QuestionFlowProps; lineId: string; reducedMotion: boolean; mascotRef: React.Ref<HTMLSpanElement>; lookAt: OrbitLookTarget | null }
 
-function FlowOrbitGroup({ props, lineId, wide, reducedMotion, mascotRef, lookAt }: Readonly<OrbitGroupProps>) {
+function FlowOrbitGroup({ props, lineId, reducedMotion, mascotRef, lookAt }: Readonly<OrbitGroupProps>) {
   const { line, lineKey, stepKey, orbitState = 'parado', showOrbit = true } = props
   if (!showOrbit && !line) return null
   return (
-    <div data-flow-orbit-group="" className="flex w-full flex-col items-center gap-3">
-      {showOrbit ? <span ref={mascotRef} aria-hidden="true"><OrbitMascot size={wide ? 128 : 96} state={orbitState} lookAt={mascotLook(orbitState, lookAt)} turnKey={stepKey} /></span> : null}
+    <div data-flow-orbit-group="" className="flex w-full flex-col items-center gap-2">
+      {showOrbit ? <span ref={mascotRef} aria-hidden="true"><OrbitMascot size={48} state={orbitState} lookAt={mascotLook(orbitState, lookAt)} turnKey={stepKey} /></span> : null}
       {line ? <FlowLine id={lineId} line={line} lineKey={lineKey} reducedMotion={reducedMotion} /> : null}
     </div>
   )
@@ -143,10 +143,10 @@ export function QuestionFlow(props: Readonly<QuestionFlowProps>) {
           onBlurCapture={lookAway}
           onPointerOver={(event) => lookTowards(hoveredOption(event.target))}
           onPointerLeave={lookAway}
-          className="my-auto flex w-full max-w-[592px] flex-col items-center gap-6 py-4 text-center"
+          className="my-auto flex w-full max-w-[592px] flex-col items-center gap-4 py-4 text-center"
         >
-          <FlowOrbitGroup props={props} lineId={lineId} wide={wide} reducedMotion={reducedMotion} mascotRef={mascotRef} lookAt={lookAt} />
-          <h1 ref={headingRef} tabIndex={-1} aria-describedby={line ? lineId : undefined} className="orbit-flow-question text-balance font-display text-[28px] leading-[1.18] text-[var(--fg-1)]">{question}</h1>
+          <FlowOrbitGroup props={props} lineId={lineId} reducedMotion={reducedMotion} mascotRef={mascotRef} lookAt={lookAt} />
+          <h1 ref={headingRef} tabIndex={-1} aria-describedby={line ? lineId : undefined} className="orbit-flow-question text-balance font-display text-[22px] leading-7 text-[var(--fg-1)]">{question}</h1>
           {options ? <OptionGroup label={question}>{options}</OptionGroup> : null}
           {children ? <div className="flex w-full flex-col gap-3 text-start">{children}</div> : null}
           {wide ? primaryAction : null}
