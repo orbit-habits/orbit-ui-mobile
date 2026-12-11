@@ -88,7 +88,7 @@ export function useTemplateQuestionView({ showing, onLoad, onWrite }: Readonly<{
   }
 }
 
-/** The question "Que nome vai ter esse modelo?": one name field keeps the current list as a template. */
+/** The question "Qual o nome do modelo?": one name field keeps the current list as a template. */
 export function useSaveTemplateView({ items, onSaved }: Readonly<{ items: ChecklistItem[]; onSaved: () => void }>): FlowStepView {
   const { t } = useTranslation()
   const tokens = useThemeTokens()

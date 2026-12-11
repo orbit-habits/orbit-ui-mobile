@@ -63,13 +63,30 @@ function steps(copy: Copy): Record<string, Step> {
     'goal streak': { question: goal.form.targetValueQuestion, line: goal.flow.amount.streakLine },
     'code locked': { question: copy.auth.verificationCode, line: copy.auth.line.codeLocked.replace('{time}', '14:59') },
     'onboarding what': { question: onboarding.guided.what.question, line: flow.what.lineEmpty, options: [onboarding.what.starterLabels.water, onboarding.what.starterLabels.walk, onboarding.what.starterLabels.read, onboarding.what.starterLabels.tidy] },
+    'onboarding intro talk': { question: onboarding.guided.intro.talk.title },
+    'onboarding intro routine': { question: onboarding.guided.intro.routine.title },
+    'onboarding intro restart': { question: onboarding.guided.intro.restart.title },
+    'onboarding days': { question: onboarding.when.daysLabel },
+    'onboarding quantity': { question: onboarding.guided.quantity.question },
+    'onboarding interval': { question: onboarding.guided.interval.question },
+    'onboarding summary': { question: onboarding.guided.summary.question, line: flow.what.lineUnderstood.replace('{parts}', 'every day at 8:00 AM') },
+    'onboarding remind time': { question: onboarding.remind.noTimeTitle },
+    'onboarding remind days': { question: onboarding.remind.noDayTitle },
+    'onboarding remind denied': { question: onboarding.remind.deniedTitle },
+    'onboarding remind refused': { question: onboarding.remind.refusedTitle },
+    'onboarding remind unsupported': { question: onboarding.remind.unsupportedTitle },
+    'onboarding remind failed': { question: onboarding.remind.failedTitle },
+    'what understood': { question: flow.what.question, line: flow.what.lineUnderstood.replace('{parts}', 'every day at 8:00 AM') },
+    'goal habits explainer': { question: goal.flow.habits.question, line: goal.form.habitsExplainer },
+    'goal habits empty': { question: goal.flow.habits.question, line: goal.form.habitsInvitation },
     'onboarding unit': { question: onboarding.when.frequencyUnitLabel, options: [onboarding.when.units.day, onboarding.when.units.week, onboarding.when.units.month, onboarding.when.units.year] },
-    'onboarding mode': { question: flow.repeat.question, options: [onboarding.guided.mode.fixed, onboarding.guided.mode.flexible, onboarding.guided.mode.interval, onboarding.guided.mode.oneTime] },
+    'onboarding mode': { question: onboarding.when.scheduleMode, options: [onboarding.guided.mode.fixed, onboarding.guided.mode.flexible, onboarding.guided.mode.interval, onboarding.guided.mode.oneTime] },
     'onboarding time': { question: onboarding.guided.time.question, line: onboarding.guided.time.line, options: ['8:00', '14:00', '20:00', onboarding.guided.time.none] },
     'onboarding remind': { question: onboarding.guided.remind.question.replace('{time}', '20:00'), line: onboarding.guided.remind.line, options: [onboarding.guided.remind.allow, onboarding.remind.deny] },
   }
 }
 
+const UNBOUNDED_LINES = new Set(['tag has', 'code locked'])
 const NAMES = Object.keys(steps(ptBR))
 const cases = FLOW_WIDTHS.flatMap((width) => FLOW_LOCALES.flatMap((locale) => NAMES.map((name) => ({ width, locale, name }))))
 
@@ -82,7 +99,7 @@ describe('guided flow label fit in Chromium', () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals() })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
-  it.each(cases)('holds each label of the $name step on one line, and its question and its Orbit line in two lines at most, at $width px in $locale', async ({ width, locale, name }) => {
+  it.each(cases)('holds each label of the $name step on one line, and its question and its Orbit line in one line at 360 and above and two lines at most below, at $width px in $locale', async ({ width, locale, name }) => {
     stubViewportMedia(width)
     const copy = locale === 'en' ? en as Copy : ptBR
     const step = steps(copy)[name]!
@@ -95,9 +112,10 @@ describe('guided flow label fit in Chromium', () => {
     const markup = view.container.innerHTML
     view.unmount()
     const layout = await measureFlowMarkup(browser, stylesheet, width, markup)
+    const allowedLines = width >= 360 && !UNBOUNDED_LINES.has(name) ? 1 : 2
     expect(layout.questionLines, step.question).toBeGreaterThanOrEqual(1)
-    expect(layout.questionLines, step.question).toBeLessThanOrEqual(2)
-    if (step.line) expect(layout.orbitLineLines, step.line).toBeLessThanOrEqual(2)
+    expect(layout.questionLines, `${step.question} at ${width}`).toBeLessThanOrEqual(allowedLines)
+    if (step.line) expect(layout.orbitLineLines, `${step.line} at ${width}`).toBeLessThanOrEqual(allowedLines)
     expect(layout.labels.map((label) => label.label)).toEqual([...(step.options ?? []), copy.habits.flow.continue])
     for (const label of layout.labels) expect(label.lines, label.label).toBe(1)
     for (const option of step.options ?? []) expect(layout.fitLabels.find((fit) => fit.label === option), option).toBeDefined()
