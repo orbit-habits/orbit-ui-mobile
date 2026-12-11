@@ -347,6 +347,12 @@ const refusalCases = async () => {
   same("release-train: the Tests and Guards dispatch runs on main of the repository", testsDispatched.map((event) => event.replace(" --ref main", "")), ["dispatch test.yml --repo thomasluizon/orbit-ui-mobile", "dispatch guards.yml --repo thomasluizon/orbit-ui-mobile"])
   same("release-train: the train completes after the second release dispatch", w.state().train.status, "complete")
 
+  const unfinishedConclusions = new Set()
+  const asListed = (rows) => {
+    for (const row of rows) if (row.status !== "completed") unfinishedConclusions.add(row.conclusion)
+    return rows
+  }
+
   /** A refused web release whose test.yml run has the status that `statusAt` gives for the minutes since the run was listed first. Guards is green at once. */
   const queuedTests = async (statusAt) => {
     let queuedRefused = false
@@ -364,20 +370,20 @@ const refusalCases = async () => {
       const list = await listed(key, workflow)
       if (workflow !== "test.yml" || list.length === 0) return list
       firstSeen ??= queued.clock.now
-      return list.map((run) => ({ ...run, ...statusAt((queued.clock.now - firstSeen) / 60000) }))
+      return asListed(list.map((run) => ({ ...run, ...statusAt((queued.clock.now - firstSeen) / 60000) })))
     }
     await queued.drain(260)
     return queued
   }
-  const waiting = await queuedTests((minutes) => minutes < 180 ? { status: "queued", conclusion: null } : minutes < 210 ? { status: "in_progress", conclusion: null } : { status: "completed", conclusion: "success" })
+  const waiting = await queuedTests((minutes) => minutes < 180 ? { status: "queued", conclusion: "" } : minutes < 210 ? { status: "in_progress", conclusion: "" } : { status: "completed", conclusion: "success" })
   same("release-train: a Tests run that waits 180 minutes in the runner queue does not stop the train", [waiting.state().train.status, releaseDispatches(waiting.events).length], ["complete", 3])
-  const stuck = await queuedTests(() => ({ status: "in_progress", conclusion: null }))
+  const stuck = await queuedTests(() => ({ status: "in_progress", conclusion: "" }))
   same("release-train: a Tests run that runs for more than 90 minutes stops the train", [stuck.state().train.status, stuck.state().train.steps.find((step) => step.state === "failed")?.reason], ["stopped", "the test.yml run did not finish in 90 minutes of run time"])
-  const requeued = await queuedTests((minutes) => minutes < 5 ? { status: "in_progress", conclusion: null } : minutes < 125 ? { status: "queued", conclusion: null } : minutes < 155 ? { status: "in_progress", conclusion: null } : { status: "completed", conclusion: "success" })
+  const requeued = await queuedTests((minutes) => minutes < 5 ? { status: "in_progress", conclusion: "" } : minutes < 125 ? { status: "queued", conclusion: "" } : minutes < 155 ? { status: "in_progress", conclusion: "" } : { status: "completed", conclusion: "success" })
   same("release-train: a Tests run that goes back to the runner queue between job waves does not count the queue time", [requeued.state().train.status, releaseDispatches(requeued.events).length], ["complete", 3])
-  const waves = await queuedTests((minutes) => minutes < 50 ? { status: "in_progress", conclusion: null } : minutes < 110 ? { status: "queued", conclusion: null } : { status: "in_progress", conclusion: null })
+  const waves = await queuedTests((minutes) => minutes < 50 ? { status: "in_progress", conclusion: "" } : minutes < 110 ? { status: "queued", conclusion: "" } : { status: "in_progress", conclusion: "" })
   same("release-train: the run time of every job wave adds up to the 90 minute ceiling", [waves.state().train.status, waves.state().train.steps.find((step) => step.state === "failed")?.reason], ["stopped", "the test.yml run did not finish in 90 minutes of run time"])
-  const stalled = await queuedTests(() => ({ status: "queued", conclusion: null }))
+  const stalled = await queuedTests(() => ({ status: "queued", conclusion: "" }))
   same("release-train: a Tests run that never leaves the runner queue stops the train at the wait ceiling", [stalled.state().train.status, stalled.state().train.steps.find((step) => step.state === "failed")?.reason], ["stopped", "the Tests and Guards runs did not finish before the wait ceiling of 360 minutes"])
   same("release-train: the run time clock of a Tests run is saved in the train state", Object.keys(stuck.state().train.steps.find((step) => step.state === "failed").tests.ran), ["test.yml"])
 
@@ -510,21 +516,22 @@ const refusalCases = async () => {
     const status = train.ports().runStatus
     train.ports().runStatus = async (key, runId) => { const entry = await status(key, runId); return entry.url.endsWith("5001") ? { ...entry, conclusion: "failure" } : entry }
     // The push runs started when the commit merged, before the train dispatched anything. The workflow list is not cut at a dispatch time.
-    train.ports().listMainRuns = async (key, workflow) => androidRefused === null ? [] : [
+    train.ports().listMainRuns = async (key, workflow) => androidRefused === null ? [] : asListed([
       { ...FIXTURE.run, databaseId: 9000, event: "push", headSha: NEW.android, createdAt: "2026-11-25T11:00:00Z", ...pushAt((train.clock.now - androidRefused) / 60000, workflow) },
-      { ...FIXTURE.run, databaseId: 9001, event: "push", headSha: sha("e"), createdAt: "2026-11-25T12:30:00Z", status: "queued", conclusion: null },
-    ]
+      { ...FIXTURE.run, databaseId: 9001, event: "push", headSha: sha("e"), createdAt: "2026-11-25T12:30:00Z", status: "queued", conclusion: "" },
+    ])
     await train.drain(260)
     return train
   }
-  const green = await pushed((minutes) => minutes < 10 ? { status: "queued", conclusion: null } : { status: "completed", conclusion: "success" })
+  const green = await pushed((minutes) => minutes < 10 ? { status: "queued", conclusion: "" } : { status: "completed", conclusion: "success" })
   const androidSources = dispatchesOf(green.events).filter((event) => event.startsWith("dispatch android-release.yml")).map((event) => [event.match(/track=\w+/)[0], event.match(/source_sha=(\w+)/)[1]])
   same("release-train: a refusal while main moved dispatches no tests and waits for the push runs at the recorded commit",
     [dispatchesOf(green.events).filter((event) => event.startsWith("dispatch test.yml") || event.startsWith("dispatch guards.yml")).length, green.state().train.status, green.tickets.bugs.length], [0, "complete", 0])
   same("release-train: Android staging dispatches again with the same source_sha after the push runs turn green", androidSources.slice(0, 2), [["track=internal", NEW.android], ["track=internal", NEW.android]])
   same("release-train: every Android dispatch of the train builds the planned commit", androidSources.every(([, source]) => source === NEW.android), true)
-  const red = await pushed((minutes) => minutes < 10 ? { status: "queued", conclusion: null } : { status: "completed", conclusion: "failure" })
+  const red = await pushed((minutes) => minutes < 10 ? { status: "queued", conclusion: "" } : { status: "completed", conclusion: "failure" })
   same("release-train: a push run at the recorded commit that fails stops the train", [red.state().train.status, red.state().train.steps.find((step) => step.state === "failed")?.reason], ["stopped", "the Tests or Guards run at the planned SHA failed"])
+  same("release-train: each unfinished run of a gh run list port has the empty conclusion that gh prints", [...unfinishedConclusions], [""])
 
   /** A web release that is refused `refusals` times while the planned commit already has green push runs. */
   const alreadyGreen = async (head, refusals) => {

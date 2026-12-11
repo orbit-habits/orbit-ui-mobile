@@ -1193,7 +1193,7 @@ const pushCases = async () => {
   same("drive: fix branches push first, then new branches by finish time, and a branch that the remote holds at the same head gets no push", [pushesOf(ordered), createsOf(ordered).length, queuedPushes(ordered)], [["push origin fix", "push origin new-early", "push origin new-late"], 0, []])
 }
 
-const pullfrogRun = (databaseId, createdOffset, updatedOffset, status = "completed") => ({ databaseId, displayTitle: `Respond to mention on #7 [run${databaseId}]`, status, conclusion: status === "completed" ? "success" : null, createdAt: iso(createdOffset), updatedAt: iso(updatedOffset) })
+const pullfrogRun = (databaseId, createdOffset, updatedOffset, status = "completed") => ({ databaseId, displayTitle: `Respond to mention on #7 [run${databaseId}]`, status, conclusion: status === "completed" ? "success" : "", createdAt: iso(createdOffset), updatedAt: iso(updatedOffset) })
 
 const reviewRunCases = async () => {
   const WHOLE = `${PLAIN} whole diff`
@@ -1797,7 +1797,7 @@ const reviewOnceCases = async () => {
 const RECORDED_APPROVED = "3".repeat(40)
 const RECORDED_HEAD = "9".repeat(40)
 const mergedBasePull = (extra = {}) => pull(30, { headSha: RECORDED_HEAD, commits: [{ sha: RECORDED_APPROVED, parents: 2 }, { sha: RECORDED_HEAD, parents: 2 }], checks: [check("Unit Tests")], mergeState: "BLOCKED", reviews: [review("APPROVED", RECORDED_APPROVED, -40 * MINUTE)], comments: [comment("ticket", "T"), comment("request", PLAIN, -60 * MINUTE)], ...extra })
-const runOf = (status, startedAgo, endedAgo = startedAgo) => ({ databaseId: 77, displayTitle: "Respond to mention on #7 [x]", status, conclusion: status === "completed" ? "success" : null, createdAt: iso(-startedAgo * MINUTE), updatedAt: iso(-endedAgo * MINUTE) })
+const runOf = (status, startedAgo, endedAgo = startedAgo) => ({ databaseId: 77, displayTitle: "Respond to mention on #7 [x]", status, conclusion: status === "completed" ? "success" : "", createdAt: iso(-startedAgo * MINUTE), updatedAt: iso(-endedAgo * MINUTE) })
 
 const heldPullCases = async () => {
   const held = async ({ extra = {}, runs = [runOf("in_progress", 1, 0)], tickets = [ticket(7)] } = {}) => {
@@ -2506,15 +2506,37 @@ const waitItemCases = async () => {
   same("drive: a decision note written during the wait find does not let its answer close the ticket, and the apply-comment order runs", [heldWait[1], heldWait.kinds], [0, ["find", "apply-comment"]])
   same("drive: a wait close of a Bug ticket whose Permanent fix path never changed on main goes to needs:owner and does not close", await closeWith({ labels: ["repo:api", "Bug"], body: "Do the work.\n\n## Permanent fix\n\n`tools/x.mjs` holds the class.\n" }, measuredLine), [1, 0, [["needs:owner"], 0, 1, 1]])
 
-  const failedPlanRuns = [{ databaseId: 46292731212, attempt: 1, status: "completed", conclusion: "failure", headSha: "ced31c2b55950b31245e37e2f7c3a7741a0e0ef4", createdAt: "2026-11-29T18:00:23Z" }, ...preMergePlanRun]
+  const failedPlanRuns = [{ databaseId: 46292731212, attempt: 1, status: "completed", conclusion: "failure", headSha: "ced31c2b55950b31245e37e2f7c3a7741a0e0ef4", createdAt: "2026-11-29T18:00:23Z" }, { databaseId: 46292731300, attempt: 1, status: "completed", conclusion: "success", headSha: "ced31c2b55950b31245e37e2f7c3a7741a0e0ef4", createdAt: "2026-11-29T18:30:00Z" }, { databaseId: 46292731299, attempt: 1, status: "completed", conclusion: "failure", headSha: "ced31c2b55950b31245e37e2f7c3a7741a0e0ef4", createdAt: "2026-11-29T18:20:00Z" }, ...preMergePlanRun]
   const livePlan = [planTicket()]
-  const failedWait = scenario({ tickets: livePlan, routes: [["--state merged", JSON.stringify(planMerges)], ["actions/workflows", apiWorkflows], ["--workflow production-plan.yml", JSON.stringify(failedPlanRuns)]] })
+  const waitRoutes = [["--state merged", JSON.stringify(planMerges)], ["actions/workflows", apiWorkflows], ["--workflow production-plan.yml", JSON.stringify(failedPlanRuns)]]
+  const failedWait = scenario({ tickets: livePlan, routes: waitRoutes })
   keepWrites(failedWait, livePlan)
   failedWait.env.worker.launch = (options) => { failedWait.launched.push(options); writeFileSync(options.logFile, resultLine("Failed: Cloudflare Turnstile token lacks Account Turnstile Read")); return Promise.resolve(clean) }
   await failedWait.run()
   await failedWait.run()
   const parkedComment = commentsOf(failedWait.calls, 8).find((text) => text.startsWith(marked("parked", ""))) ?? ""
   same("drive: a failed wait find order writes the failure, parks the ticket for the daily re-plan and starts no second order", [failedWait.launched.length, parkWrites(failedWait, 8), parkedComment.includes("Cloudflare Turnstile token lacks Account Turnstile Read")], [1, PARKED_ONCE, true])
+  // Unpark by cause: the park that the failed find wrote lists its failed runs, and a tick that reads every one of them green takes the park back. Each scene reads the producer text.
+  same("drive: a failed wait park lists each run that did not succeed, under Failed wait runs, and not the run that succeeded", [/\n\nFailed wait runs:\n- \S+ run 46292731299\n- \S+ run 46292731212$/.test(parkedComment), parkedComment.includes("46292731300")], [true, false])
+  const unparkLines = (scene) => scene.messages.filter((line) => line.includes(" unparked (")).map((line) => line.slice(line.indexOf("ticket#")))
+  const labelsRemoved = (scene) => only(scene.calls, "editLabels").filter((entry) => (entry[3].remove ?? []).includes("parked")).map((entry) => [entry[1], entry[2]])
+  const runReads = (reads) => ["run view", () => JSON.stringify(reads.shift())]
+  const rereadScene = (text, reads) => scenario({ tickets: [ticket(7, { labels: ["repo:ui", "Improvement", "parked"], comments: [comment("parked", text.split("\n").slice(1).join("\n"), -60 * MINUTE)] })], routes: [reads] })
+  const green = { status: "completed", conclusion: "success" }
+  const parkBody = parkedComment.split("\n").slice(1).join("\n")
+  const stillRunning = { status: "in_progress", conclusion: "" }
+  same("drive: each unfinished run fixture of a gh run list or gh run view read has the empty conclusion that gh prints", [pullfrogRun(1, 0, 0, "in_progress"), pullfrogRun(2, 0, 0, "queued"), runOf("in_progress", 1), runOf("queued", 1), stillRunning].map((run) => run.conclusion), ["", "", "", "", ""])
+  for (const [label, reads, wanted] of [["each green", [green, green], [[["tickets", 7]], ["ticket#7 unparked (the failed wait run ended)"]]], ["one green and one failing", [green, { status: "completed", conclusion: "failure" }], [[], []]], ["one failing and one green", [{ status: "completed", conclusion: "failure" }, green], [[], []]], ["in progress", [stillRunning, green], [[], []]]]) {
+    const scene = rereadScene(parkedComment, runReads(reads))
+    await scene.run()
+    same(`drive: a ticket with a failed wait park whose two listed runs read ${label} ${wanted[0].length > 0 ? "is unparked with one log line" : "stays parked"}`, [labelsRemoved(scene), unparkLines(scene)], wanted)
+  }
+  const unlisted = rereadScene(marked("parked", parkBody.split("\n\nFailed wait runs:")[0]), runReads([green]))
+  await unlisted.run()
+  same("drive: a wait park with no listed run is never unparked by a run read", [labelsRemoved(unlisted), only(unlisted.calls, "gh").filter((entry) => entry[1].startsWith("run view")).length], [[], 0])
+  waitRoutes.push(["run view", () => JSON.stringify(green)])
+  await failedWait.run()
+  same("drive: the next tick after a failed wait park reads its runs green and unparks the same ticket", [labelsRemoved(failedWait), unparkLines(failedWait)], [[["tickets", 8]], ["ticket#8 unparked (the failed wait run ended)"]])
 
   // The real histories of two waits: a release run that skipped `production` and a later run that ran it, and a measure of 10 executions of a job that ran once.
   // Run 47360804323 ran on a pull request branch that started before the merge, so its commit does not contain `b0dced48b`.
