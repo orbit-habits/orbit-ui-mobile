@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { readAccountTable } from "./lib/accounts.mjs"
 import { readDriveConfig, workerEnvironment } from "./lib/config.mjs"
-import { ownerStepProblems, readOwnerSteps } from "./lib/owner-steps.mjs"
+import { addedLines, ownerStepProblems, readOwnerSteps } from "./lib/owner-steps.mjs"
 import { detailOf, errorClassOf, fresherBudget, graphqlBudgetOf, healthRecord, rateLimitResetOf, readHealth, tickWaitMs, writeHealth } from "./lib/driver-health.mjs"
 import { changesDriver, collectCrash, crashesOfSwitch, endRun, endedWithSwitch, lastLine, markSwitch, readPin, rolledBackFrom, startedAfterSwitch, startRun, writePin } from "./lib/driver-pin.mjs"
 import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, LOCK_JUDGE_ATTEMPTS, LOCK_JUDGE_TIMEOUT_MS, LOCK_REVIEW_KIND, evaluateGateVerdict, formatOwnerQuestion, gateBlockingFindings, gateReviewArguments, gateReviewComment, gateReviewInput, judgeArguments, judgeDecisionLine, judgeDecisionNote, judgeInput, lockBlockingFindings, lockJudgeArguments, lockJudgeInput, lockOwnerVerdict, lockReviewComment, parseGateReview, parseJudgeVerdict, parseLockVerdict, parseOwnerQuestion } from "./lib/driver-review.mjs"
@@ -31,7 +31,7 @@ import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
 import { CI_CONTENT_LOCKED, ciOpenChanges, DESIGN_LABEL, GATE_LABEL, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
-import { SIZE_CAP_DECISION, highestTotal, isSizeCapQuestion, needsOf, noteKind, noteSections, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
+import { SIZE_CAP_DECISION, TICKET_FILE, highestTotal, isSizeCapQuestion, needsOf, noteKind, noteSections, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { RED_TIMEOUT_MS, redApplies } from "./lib/red-check.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
 import { gateCommands, worktreeStatus } from "./lib/worker-gate-hook.mjs"
@@ -3547,6 +3547,10 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const text = session === null
     ? renderOrder({ kind, ticket: ticketForOrder(env, ticket, extra), comments: ticket.comments, findings: kind === "build part" ? ticket.comments.filter((entry) => entry.kind === "findings") : [], pull, review: order.review, failure: order.failure, history: order.history ?? [], place, partNumber: kind === "replan" ? null : part?.number ?? null, replan, wait: order.wait ?? null, runner, classStep })
     : renderResumeOrder({ kind, pull, review: order.review, failure: order.failure })
+  // A class step edits the ticket body in its git directory, because the worker token cannot read the ticket repository. Any other launch leaves no such file.
+  const ticketFile = join(await gitText(env, worktree, ["rev-parse", "--absolute-git-dir"]), TICKET_FILE)
+  if (classStep) writeFileSync(ticketFile, `${ticket.body.trim()}\n`)
+  else rmSync(ticketFile, { force: true })
   // The worker writes its rate limit event right after its first message, so the reading belongs to the launch time.
   const startedAt = env.now()
   // What a reap needs lives on disk beside the pid file, so a worker that outlives a restart of the driver is still reaped.
@@ -4161,6 +4165,31 @@ const settleSizeCapQuestion = async (env, { ticket, branch, question }) => {
   await recordJudgeDecision(env, { ticket, verdict: SIZE_CAP_DECISION, stamp: new Date(Date.parse(asked) + 1).toISOString() })
 }
 
+/**
+ * Writes the ticket body that a class step left in `TICKET_FILE` of its git directory, with the owner's gh login of the driver.
+ * The write passes the checks of `update-ticket.mjs body`: it adds no ticket check problem and no owner step outside the list.
+ * A run that did not end clean, an unchanged file and a body that changed after the launch write nothing. The file goes in each case.
+ */
+const applyTicketFile = async (env, ticket, { worktree, startedAt }, result) => {
+  const dir = await env.git(worktree, ["rev-parse", "--absolute-git-dir"])
+  const file = dir.status === 0 ? join(dir.stdout.trim(), TICKET_FILE) : null
+  if (file === null || !existsSync(file)) return
+  const text = readFileSync(file, "utf8").trim()
+  rmSync(file, { force: true })
+  const item = `ticket#${ticket.number}`
+  const clean = (result.exitCode ?? 0) === 0 && ![result.killReason, result.result.error].some(Boolean)
+  if (!clean || text === "" || text === ticket.body.trim() || env.dryRun) return
+  if ((Date.parse(ticket.bodyEditedAt) || 0) > startedAt) return log(env, item, "ticket-body-refused", "the body changed after the launch")
+  const after = { ...ticket, body: text }
+  const known = new Set(githubApi.checkTicket(ticket, await env.github.readBoardFor(ticket)))
+  const added = githubApi.checkTicket(after, await env.github.readBoardFor(after)).filter((problem) => !known.has(problem))
+  const outside = typeof env.ownerStepProblems === "function" ? await env.ownerStepProblems(addedLines(ticket.body, text)) : []
+  if (added.length + outside.length > 0) return log(env, item, "ticket-body-refused", oneLine([...added, ...outside].join(" ")))
+  await env.github.updateBody(ticket.number, text)
+  ticket.body = text
+  log(env, item, "ticket-body", "the driver wrote the body of the class step")
+}
+
 /** What a worker's exit leaves to do: records, a pause, a question, or a findings comment. */
 const reapExit = async (env, mem, tickets, states, exit) => {
   const { kind, repoKey, branch, partNumber, prNumber, headBefore, worktree, logFile, account, startedAt, result } = exit
@@ -4194,6 +4223,8 @@ const reapExit = async (env, mem, tickets, states, exit) => {
     if (account !== null && (knownAccounts(mem).length > 1 || owner === null)) return stopAndRefund(env, mem, ticket, exit, result)
     return pauseDriver(env, mem, tickets, { source: result.result.usageLimitReached ? "A worker" : "A worker sign-in", message, reset: workerApi.usageLimitIn(message)?.reset ?? null, account: account ?? undefined })
   }
+  // Before the session record, so the class step edit of the body is older than its session.
+  if (tickets.some((entry) => entry.number === ticket.number)) await applyTicketFile(env, ticket, exit, result).catch((error) => log(env, item, "error", `the ticket body is not written: ${error.message}`))
   // A Gemini order starts cold, so its session is no resume point.
   if (kind !== "find" && result.sessionId && exitRunner === "claude") await recordSession(env, ticket, exit, result.sessionId).catch((error) => log(env, item, "error", `the session is not recorded: ${error.message}`))
   if (result.result.needsDecision && isSizeCapQuestion(result.result.needsDecision)) return settleSizeCapQuestion(env, { ticket, branch, question: result.result.needsDecision })

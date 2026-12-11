@@ -65,6 +65,13 @@ const sweepBranchesOf = (args) => (args[0] === "api" && args[1] === "graphql" ? 
 const sweepAnswer = (args, nodesOf = () => []) => JSON.stringify({ data: { repository: Object.fromEntries(sweepBranchesOf(args).map((branch, index) => [`b${index}`, { nodes: nodesOf(branch) }])) } })
 
 /** A driver environment whose every seam is a recorder. `routes` answer `gh` calls by text; `git` answers by its first words. */
+/** The git directory of every worktree of a scenario: a real directory, as on the Mac, so a class step can write its ticket file. */
+const gitDirOf = (stateDir) => {
+  const dir = join(stateDir, "git-dir")
+  mkdirSync(dir, { recursive: true })
+  return dir
+}
+
 const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], workerRuns = null, judgeReport = null, judgeLock = null, ownerStepProblems = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." }, ticketRepository = REPOSITORY, formerRepositories = [], projectOwner = "thomasluizon", localBranches = [] } = {}) => {
   const calls = []
   const messages = []
@@ -143,7 +150,8 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
       // A read of a local branch answers from `localBranches` and never advances the head queue of a `rev-parse` route.
       const branchRead = args[0] === "rev-parse" && args.includes("--quiet") && args.find((text) => text.startsWith("refs/heads/"))
       if (branchRead) return { status: localBranches.includes(branchRead.slice("refs/heads/".length)) ? 0 : 1, stderr: "", stdout: "" }
-      const hit = gitRoutes.find(([text]) => args.join(" ").includes(text)); return hit ? { status: 0, stderr: "", stdout: typeof hit[1] === "function" ? hit[1](args) : hit[1] } : { status: args[0] === "rev-parse" && args.includes("--quiet") ? 1 : 0, stderr: "", stdout: args[0] === "rev-parse" ? HEAD : "" }
+      // A route answers the read of the git directory only when it names it, so a `rev-parse` head queue keeps its heads.
+      const hit = gitRoutes.find(([text]) => args.join(" ").includes(text) && (!args.includes("--absolute-git-dir") || text.includes("--absolute-git-dir"))); return hit ? { status: 0, stderr: "", stdout: typeof hit[1] === "function" ? hit[1](args) : hit[1] } : { status: args[0] === "rev-parse" && args.includes("--quiet") ? 1 : 0, stderr: "", stdout: args[0] !== "rev-parse" ? "" : args.includes("--absolute-git-dir") ? gitDirOf(stateDir) : HEAD }
     },
     gh: async (args) => { calls.push(["gh", args.join(" ")]); const hit = routes.find(([text]) => args.join(" ").includes(text)); if (hit) return typeof hit[1] === "function" ? hit[1](args) : hit[1]; if (args[0] === "pr" && args[1] === "list") return "[]"; if (args[0] === "issue") return "[]"; if (sweepBranchesOf(args)) return sweepAnswer(args); if (args[0] === "api") return "[]"; return "" },
     // A notice or a question is one "notify" call whose text is the whole message. A decision line that closes a question is a "close" call.
@@ -419,7 +427,7 @@ const ticketCheckCases = async () => {
 
   const bare = await checked({ tickets: [bug()] })
   same("drive: ticket check: a Bug ticket with no Class line gets the first step in its order and no needs:owner", [outcome(bare), bare.reports.length], [[1, [], true], 0])
-  T("drive: ticket check: the first step comes before the build instruction and names the ticket", bare.order.includes("--ticket 7 --body-file <file> --confirm-replace") && bare.order.indexOf(FIRST_STEP) < bare.order.indexOf("Build the ticket."))
+  T("drive: ticket check: the first step comes before the build instruction and names the ticket", bare.order.includes("write every missing line into `orbit-ticket.md` in your git directory") && bare.order.indexOf(FIRST_STEP) < bare.order.indexOf("Build the ticket."))
   same("drive: ticket check: a Bug ticket with no Permanent fix section gets the first step", outcome(await checked({ tickets: [bug({ body: `Class: a-class${PROVEN}` })] })), [1, [], true])
   same("drive: ticket check: a sound Bug ticket launches with no first step", outcome(await checked({ tickets: [bug({ body: `Class: a-class\n\n## Permanent fix\n\nnone: one screen only${PROVEN}` })] })), [1, [], false])
   same("drive: ticket check: a sound ticket that is no Bug launches with no first step", outcome(await checked({ tickets: [ticket(7, { body: `Do the work.${PROVEN}` })] })), [1, [], false])
@@ -427,6 +435,28 @@ const ticketCheckCases = async () => {
   same("drive: ticket check: an older ticket that is no Bug gets the Best approach and Every place first step and no needs:owner", [outcome(older), older.reports.length, older.order.includes("- A ticket needs a `## Best approach` section.\n- A ticket needs a `## Every place` section."), older.order.includes("Class:")], [[1, [], true], 0, true, false])
   const noMeasure = await checked({ tickets: [ticket(7, { body: "Do the work.\n\n## Best approach\n\nPrecedent: a https://example.test/a\n\n## Every place\n\nSearch: x\n" })] })
   same("drive: ticket check: a ticket with no Measure line gets the first step that names the line", [outcome(noMeasure), noMeasure.order.includes("needs a `Measure:` line")], [[1, [], true], true])
+  // The worker token cannot read the ticket repository, so the class step edits the body in its git directory and the driver writes it.
+  const handOff = async (options, edit) => {
+    const scene = scenario(options)
+    await scene.run()
+    const file = join(gitDirOf(scene.env.stateDir), "orbit-ticket.md")
+    const launched = readFileSync(file, "utf8")
+    edit(file)
+    await scene.run()
+    return { launched, bodies: only(scene.calls, "updateBody").map((entry) => entry[2]), messages: scene.messages }
+  }
+  const SOUND = `Class: a-class\n\n## Permanent fix\n\nnone: one screen only${PROVEN}`
+  const written = await handOff({ tickets: [bug()] }, (file) => writeFileSync(file, `${SOUND}\n`))
+  same("drive: ticket check: a class step launch puts the body in the git directory, and the driver writes the edited body with its own login", [written.launched, written.bodies], ["Do the work.\n", [SOUND.trim()]])
+  same("drive: ticket check: an unchanged ticket file writes no body", (await handOff({ tickets: [bug()] }, () => {})).bodies, [])
+  const refused = await handOff({ tickets: [bug()] }, (file) => writeFileSync(file, fixed("a-class", "tools/drive.mjs")))
+  same("drive: ticket check: a ticket file that adds a check problem writes no body and logs the problem", [refused.bodies, refused.messages.some((line) => line.includes("ticket-body-refused (The `## Permanent fix` section names no path"))], [[], true])
+  const raced = await handOff({ tickets: [bug({ bodyEditedAt: iso(MINUTE) })] }, (file) => writeFileSync(file, SOUND))
+  same("drive: ticket check: a body that changed after the launch is never overwritten", [raced.bodies, raced.messages.some((line) => line.includes("ticket-body-refused") && line.includes("the body changed after the launch"))], [[], true])
+  const plain = scenario({ tickets: [ticket(7, { body: `Do the work.${PROVEN}` })] })
+  writeFileSync(join(gitDirOf(plain.env.stateDir), "orbit-ticket.md"), "Stale body")
+  await plain.run()
+  T("drive: ticket check: a launch with no class step removes a stale ticket file", !existsSync(join(gitDirOf(plain.env.stateDir), "orbit-ticket.md")))
   for (const [label, extra] of [["build part", ""], ["find", "Kind: find"]]) {
     const part = await checked({ tickets: [bug({ comments: [partComment(1, 1, extra)] })], gitRoutes: [["ls-remote", ""]] })
     same(`drive: ticket check: a ${label} launch of a bare Bug ticket holds the first step`, [outcome(part), part.order.includes(`## This order (${label})`)], [[1, [], true], true])
