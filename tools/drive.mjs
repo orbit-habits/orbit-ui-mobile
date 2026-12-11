@@ -221,8 +221,10 @@ const MERGED_TTL_MS = 10 * 60 * 1000
 const MERGED_READS_PER_TICK = 10
 /** The pull requests of one tick that the plan reads at the same time. */
 const PLAN_PARALLEL = 4
-/** The worktree checks of a sweep that run at once. Each holds one `gh pr list` read at most. */
+/** The worktree checks of a sweep that run at once. */
 const SWEEP_PARALLEL = 8
+/** After its first worktree, a sweep starts no check, walk or removal past this time. The next sweep starts where it stopped. */
+const SWEEP_BUDGET_MS = 30 * 1000
 /** A tick above this many seconds names its slowest phase on the pace line. */
 const SLOW_TICK_SECONDS = 120
 /** How long a tick waits for the pull request plan before a free slot takes an admitted build order that ranks above every open pull request. */
@@ -739,7 +741,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), sweepCache: new Map(), red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), sweepCache: new Map(), sweepCursor: [], red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -4281,6 +4283,7 @@ const removeWorktrees = async (env, repoKey, branches) => {
 }
 
 const UNPUSHED = "a commit is unpushed"
+const SWEEP_LATE = "the sweep is past its budget"
 
 /**
  * The reason a worktree stays, or null when it is finished: its branch has a merged pull request and no open one, the tree has no
@@ -4289,6 +4292,7 @@ const UNPUSHED = "a commit is unpushed"
  * when the tick could not read the repository. A branch in it has its answer with no GitHub read.
  * `pullsOf` answers the pull requests of the branch from the one read of the repository that the sweep shares.
  * `sweep` holds the `cache` of the reasons that cost a GitHub read or a walk, and the `signal` of what this tick read for the branch.
+ * No walk starts when `sweep.late()`: the answer is then `SWEEP_LATE`.
  * An unchanged branch, head and signal keep the cached reason with no GitHub read and no walk. A reason that names nested paths
  * holds only while each path exists, and a commit that was unpushed holds only while no remote branch has it.
  */
@@ -4310,6 +4314,7 @@ const worktreeStayReason = async (env, repoKey, entry, directories, registered, 
   if (merged.length === 0) return keep("no pull request of the branch is merged")
   // The merged head is on GitHub. Any other head needs a remote branch that holds it.
   if (!merged.some((candidate) => candidate.headRefOid === head) && !(await pushed())) return keep(UNPUSHED)
+  if (sweep.late()) return SWEEP_LATE
   const found = nestedRepositories(env, entry.path, registered)
   return found.nested.length > 0 ? keep(found.reason, found.nested) : found.reason
 }
@@ -4366,11 +4371,12 @@ const sweepTimer = (env) => {
  * Removes each finished worktree of the ui, api and landing repositories, except the primary checkout and the driver's own worktree.
  * A removal never forces: git refuses a changed tree. A worktree that stays is logged once for each reason.
  * The checks of up to `SWEEP_PARALLEL` worktrees run at once, and the removals run one after the other in list order.
+ * After the first worktree, no check, walk or removal starts past `SWEEP_BUDGET_MS`. `mem.sweepCursor` holds the worktrees that this
+ * sweep did not reach, and the next sweep starts at the first of them that still exists.
  * The sweep logs its wall-clock seconds and the seconds of each phase: lsof, git, gh, find and removal.
  */
 const sweepWorktrees = async (env, mem, states = []) => {
   const gate = createGate(SWEEP_PARALLEL)
-  const seen = new Set()
   const startedAt = env.clock()
   const { phases, timed, timedSync } = sweepTimer(env)
   const timedEnv = {
@@ -4394,6 +4400,7 @@ const sweepWorktrees = async (env, mem, states = []) => {
     try { lists.set(repoKey, parseWorktreeList(await gitText(timedEnv, env.config.repos[repoKey], ["worktree", "list", "--porcelain"]))) } catch (error) { registered = null; log(env, repoKey, "worktree-sweep-error", error.message) }
   }
   if (registered !== null) registered = [...lists.values()].flat().map((entry) => entry.path)
+  const candidates = []
   for (const repoKey of REPOSITORY_KEYS) {
     const repoPath = env.config.repos[repoKey]
     const listed = lists.get(repoKey)
@@ -4405,32 +4412,48 @@ const sweepWorktrees = async (env, mem, states = []) => {
     const branches = entries.filter((entry) => !openHeads?.has(entry.branch)).map((entry) => entry.branch)
     let read = null
     const pullsOf = async (branch) => (await (read ??= sweepPullsOf(timedEnv, repoKey, branches))).get(branch)
-    // An open pull request ends the cached reason of its branch.
+    // An open pull request ends the cached reason of its branch, also for a worktree that this sweep does not reach.
     for (const entry of entries) if (openHeads?.has(entry.branch)) mem.sweepCache.delete(entry.path)
-    const reasons = entries.map((entry) => gate(() => worktreeStayReason(timedEnv, repoKey, entry, readDirectories, registered, openHeads, pullsOf, { cache: mem.sweepCache, signal: sweepSignalOf(mem, state, entry.branch) }).catch((error) => `unreadable: ${error.message}`)))
-    for (const [index, entry] of entries.entries()) {
-      seen.add(entry.path)
-      const reason = await reasons[index]
-      if (reason !== null) {
-        if (mem.keptWorktrees.get(entry.path) !== reason) { mem.keptWorktrees.set(entry.path, reason); log(env, repoKey, "worktree-stays", `${entry.path}: ${reason}`) }
-        continue
-      }
-      const removed = await timed("removal", () => env.git(repoPath, [...WORKTREE_REMOVE_ARGUMENTS, entry.path]))
-      if (removed.status !== 0) {
-        const failure = `removal refused: ${removed.stderr.trim()}`
-        if (mem.keptWorktrees.get(entry.path) !== failure) { mem.keptWorktrees.set(entry.path, failure); log(env, repoKey, "worktree-stays", `${entry.path}: ${failure}`) }
-        continue
-      }
-      mem.keptWorktrees.delete(entry.path)
-      mem.sweepCache.delete(entry.path)
-      await timed("removal", () => env.git(repoPath, ["branch", "-D", entry.branch]))
-      log(env, repoKey, "worktree-removed", `${entry.path}, branch ${entry.branch}`)
-    }
+    candidates.push(...entries.map((entry) => ({ repoKey, repoPath, entry, state, openHeads, pullsOf })))
   }
-  for (const path of mem.keptWorktrees.keys()) if (!seen.has(path)) mem.keptWorktrees.delete(path)
-  if (registered !== null) for (const path of mem.sweepCache.keys()) if (!seen.has(path)) mem.sweepCache.delete(path)
+  const paths = candidates.map(({ entry }) => entry.path)
+  const first = Math.max(0, paths.indexOf(mem.sweepCursor.find((path) => paths.includes(path))))
+  const ordered = [...candidates.slice(first), ...candidates.slice(0, first)]
+  // The first worktree of a sweep always runs to its end, so each sweep moves on.
+  const late = (index) => index > 0 && env.clock() - startedAt >= SWEEP_BUDGET_MS
+  const checks = ordered.map(({ repoKey, entry, state, openHeads, pullsOf }, index) => gate(async () => {
+    if (late(index)) return SWEEP_LATE
+    const sweep = { cache: mem.sweepCache, signal: sweepSignalOf(mem, state, entry.branch), late: () => late(index) }
+    return worktreeStayReason(timedEnv, repoKey, entry, readDirectories, registered, openHeads, pullsOf, sweep).catch((error) => `unreadable: ${error.message}`)
+  }))
+  let stoppedAt = null
+  for (const [index, { repoKey, repoPath, entry }] of ordered.entries()) {
+    const reason = await checks[index]
+    // A finished tree whose removal would start late waits too: the next sweep checks it again before it goes.
+    if (reason === SWEEP_LATE || (reason === null && late(index))) { stoppedAt = index; break }
+    if (reason !== null) {
+      if (mem.keptWorktrees.get(entry.path) !== reason) { mem.keptWorktrees.set(entry.path, reason); log(env, repoKey, "worktree-stays", `${entry.path}: ${reason}`) }
+      continue
+    }
+    const removed = await timed("removal", () => env.git(repoPath, [...WORKTREE_REMOVE_ARGUMENTS, entry.path]))
+    if (removed.status !== 0) {
+      const failure = `removal refused: ${removed.stderr.trim()}`
+      if (mem.keptWorktrees.get(entry.path) !== failure) { mem.keptWorktrees.set(entry.path, failure); log(env, repoKey, "worktree-stays", `${entry.path}: ${failure}`) }
+      continue
+    }
+    mem.keptWorktrees.delete(entry.path)
+    mem.sweepCache.delete(entry.path)
+    await timed("removal", () => env.git(repoPath, ["branch", "-D", entry.branch]))
+    log(env, repoKey, "worktree-removed", `${entry.path}, branch ${entry.branch}`)
+  }
+  // A check that started before the stop ends before the sweep returns.
+  await Promise.all(checks)
+  mem.sweepCursor = stoppedAt === null ? [] : ordered.slice(stoppedAt).map(({ entry }) => entry.path)
+  for (const path of mem.keptWorktrees.keys()) if (!paths.includes(path)) mem.keptWorktrees.delete(path)
+  if (registered !== null) for (const path of mem.sweepCache.keys()) if (!paths.includes(path)) mem.sweepCache.delete(path)
   const seconds = (ms) => `${Math.round(ms / 1000)}s`
-  log(env, "worktrees", "sweep", [`total ${seconds(env.clock() - startedAt)}`, ...Object.entries(phases).map(([phase, ms]) => `${phase} ${seconds(ms)}`)].join(", "))
+  const stop = stoppedAt === null ? [] : [`stopped after ${stoppedAt} of ${ordered.length} worktrees`]
+  log(env, "worktrees", "sweep", [`total ${seconds(env.clock() - startedAt)}`, ...Object.entries(phases).map(([phase, ms]) => `${phase} ${seconds(ms)}`), ...stop].join(", "))
 }
 
 const MERGED_FIELDS = "number,body,mergedAt,headRefName,mergeCommit"
@@ -5686,8 +5709,6 @@ const runTick = async (env, mem) => {
       logChange(env, mem, { scope: `wait ticket#${ticket.number}`, signature: decision, item: `ticket#${ticket.number}`, action: "wait", reason: decision.replace(/^wait: /, "") })
     }
     markPhase("launch")
-    await sweepWorktrees(env, mem, states).catch((error) => log(env, "worktrees", "error", error.message))
-    markPhase("sweep")
     // The questions run, the harness review and the finding run start on the first claude row with room, the row `main` first.
     const runRows = runRowsOf(mem, paces, new Set([...limitSeen.rows, ...(env.claudeRows ?? []).filter((entry) => entry.marked).map((entry) => entry.name)]))
     const runBlock = holdReason ?? (runRows.length > 0 ? null : limitSeen.rows.size > 0 ? limitStop() : "no claude row has room")
@@ -5702,6 +5723,9 @@ const runTick = async (env, mem) => {
       if (rung !== null) await startFinding(env, mem, { blocked: runBlock, free, row: declared }).catch((error) => log(env, FINDING_RUN.stem, "error", error.message))
     }
     markPhase("finder")
+    // Last of the tick's launches: no worker or run waits for the sweep.
+    await sweepWorktrees(env, mem, states).catch((error) => log(env, "worktrees", "error", error.message))
+    markPhase("sweep")
   }
   if (!env.dryRun && env.now() - mem.lastIntakeAt >= HOUR_MS) {
     mem.lastIntakeAt = env.now()

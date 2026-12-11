@@ -6256,8 +6256,10 @@ const sweepCases = async () => {
   const REPO_PATHS = { ui: "/r/ui", api: "/r/api", landing: "/r/landing" }
   const sixty = async ({ readFails = false } = {}) => {
     const clock = virtualClock()
-    const listOf = (key) => [`worktree ${REPO_PATHS[key]}\nHEAD abc\nbranch refs/heads/main`, ...Array.from({ length: 20 }, (_, index) => `worktree /r/orbit-worktrees/${key}/chore-${index}\nHEAD abc\nbranch refs/heads/chore/${key}-${index}`)].join("\n\n") + "\n"
-    const big = scenario({ driver: {}, routes: [["pullRequests(headRefName", async (args) => { await clock.after(20000); if (readFails) throw new Error("gh api graphql failed: HTTP 502"); return sweepAnswer(args, () => [{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }]) }], ["--head chore/", async () => { await clock.after(20000); return JSON.stringify([{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }]) }]] })
+    const removed = new Set()
+    const listOf = (key) => [`worktree ${REPO_PATHS[key]}\nHEAD abc\nbranch refs/heads/main`, ...Array.from({ length: 20 }, (_, index) => [`/r/orbit-worktrees/${key}/chore-${index}`, `chore/${key}-${index}`]).filter(([path]) => !removed.has(path)).map(([path, branch]) => `worktree ${path}\nHEAD abc\nbranch refs/heads/${branch}`)].join("\n\n") + "\n"
+    const cost = (ms) => (readFails ? 0 : ms)
+    const big = scenario({ driver: {}, routes: [["pullRequests(headRefName", async (args) => { await clock.after(cost(20000)); if (readFails) throw new Error("gh api graphql failed: HTTP 502"); return sweepAnswer(args, () => [{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }]) }], ["--head chore/", async () => { await clock.after(20000); return JSON.stringify([{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }]) }]] })
     big.env.clock = clock.now
     Object.assign(big.env.config.repos, REPO_PATHS)
     big.env.worker.worktreeOccupants = () => []
@@ -6267,20 +6269,24 @@ const sweepCases = async () => {
     big.env.git = async (cwd, args) => {
       const result = await git(cwd, args)
       const key = Object.keys(REPO_PATHS).find((candidate) => REPO_PATHS[candidate] === cwd)
-      if (key && args[0] === "worktree" && args[1] === "list") return clock.after(1000, { ...result, stdout: listOf(key) })
-      if (args[0] === "rev-parse") return clock.after(1000, { ...result, stdout: MERGED_HEAD })
+      if (key && args[0] === "worktree" && args[1] === "list") return clock.after(cost(1000), { ...result, stdout: listOf(key) })
+      if (args[0] === "rev-parse") return clock.after(cost(1000), { ...result, stdout: MERGED_HEAD })
       // A removal costs no fake time: the test measures the reads of the sweep.
+      if (args.includes("remove")) removed.add(args.at(-1))
       if (args.includes("remove") || args[0] === "branch") return result
-      return clock.after(1000, result)
+      return clock.after(cost(1000), result)
     }
     await big.run()
     const reads = big.calls.filter((entry) => entry[0] === "gh" && (entry[1].includes("pullRequests(headRefName") || (entry[1].includes("--head") && entry[1].includes("--state all"))))
-    return { big, reads, pace: big.messages.filter((line) => line.includes(" pace ")).map((line) => /; sweep (\d+)s.*; tick (\d+)s\)$/.exec(line)?.slice(1).map(Number)) }
+    return { big, removed, reads, pace: big.messages.filter((line) => line.includes(" pace ")).map((line) => /; sweep (\d+)s.*; tick (\d+)s\)$/.exec(line)?.slice(1).map(Number)) }
   }
   const budget = await sixty()
   same("drive: a sweep of 60 worktrees across the three repositories makes at most 3 gh calls, one GraphQL read for each repository", [budget.reads.length <= 3, budget.reads.every((entry) => entry[1].startsWith("api graphql"))], [true, true])
   T("drive: a tick of 60 worktrees takes at most 120 seconds on the fake clock", budget.pace[0][1] <= 120, JSON.stringify(budget.pace))
-  same("drive: a sweep of 60 worktrees removes each of them", budget.big.calls.filter((entry) => entry[0] === "git" && entry.includes("remove")).length, 60)
+  let ticks = 1
+  while (budget.removed.size < 60 && ticks < 6) { await budget.big.run(); ticks += 1 }
+  const sweepReads = budget.big.calls.filter((entry) => entry[0] === "gh" && entry[1].includes("pullRequests(headRefName")).length
+  same("drive: the sweeps of 60 worktrees remove each of them, with at most 3 gh calls for each tick", [budget.removed.size, ticks > 1, sweepReads <= 3 * ticks], [60, true, true])
   const failed = await sixty({ readFails: true })
   same("drive: a sweep whose GitHub read throws makes one read for each repository, keeps all 60 worktrees and runs no worktree remove", [failed.reads.length, failed.big.calls.some((entry) => entry[0] === "git" && entry.includes("remove")), failed.big.messages.filter((line) => line.includes("worktree-stays") && line.includes("unreadable: gh api graphql failed: HTTP 502")).length], [3, false, 60])
   // The cache of a sweep: a worktree whose reason cost a GitHub read or a walk keeps it while nothing it was read from changes.
@@ -6375,9 +6381,49 @@ const sweepCases = async () => {
   parent.present.delete(child)
   const parentThird = await parent.tick()
   same("drive: a parent that holds a registered agent worktree stays with no walk, and goes the tick after the child leaves", [parentFirst.walks, parentFirst.removed, parentSecond.reads, parentSecond.walks, parentSecond.removed, parentThird.removed], [0, [], 0, 0, [], [parent.pathOf("chore-parent")]])
+  // The budget of a sweep: past 30 s it stops, and the next tick starts at the first worktree that it did not check.
+  const slow = Array.from({ length: 10 }, (_, index) => `/r/orbit-worktrees/ui/chore-${index}`)
+  const budgetScene = ({ pulls = [], cost, tickets = [] }) => {
+    const scene = scenario({ driver: {}, tickets, routes: [["pullRequests(headRefName", (args) => sweepAnswer(args, () => pulls)]] })
+    const seen = { at: 0, listed: slow, checked: [], walked: [], removed: [], launched: [] }
+    scene.env.clock = () => seen.at
+    scene.env.worker.worktreeOccupants = () => []
+    scene.env.findRepositories = (path) => (seen.walked.push(path), seen.at += cost.walk ?? 0, [path])
+    const { launch } = scene.env.worker
+    scene.env.worker.launch = (options) => (seen.launched.push([options.order.split("\n")[0], seen.at]), launch(options))
+    const { git } = scene.env
+    scene.env.git = async (cwd, args) => {
+      if (args.includes("status") && seen.listed.includes(cwd)) { seen.checked.push(cwd); seen.at += cost.status ?? 0 }
+      if (args.includes("remove")) { seen.removed.push(args.at(-1)); seen.at += cost.removal ?? 0 }
+      const result = await git(cwd, args)
+      if (args[0] === "worktree" && args[1] === "list") return { ...result, stdout: cwd === "/r/ui" ? ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...seen.listed.map((path) => `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/${path.split("-").pop()}`)].join("\n\n") + "\n" : "" }
+      return args[0] === "rev-parse" ? { ...result, stdout: MERGED_HEAD } : result
+    }
+    const tick = async () => {
+      for (const list of [seen.checked, seen.walked, seen.removed]) list.length = 0
+      await scene.run()
+      return { checked: [...seen.checked], walked: [...seen.walked], removed: [...seen.removed] }
+    }
+    return { scene, seen, tick }
+  }
+  const stopping = budgetScene({ cost: { status: 8000 }, tickets: [ticket(7, { labels: ["needs:owner"], comments: [comment("needs-owner", "Raise the price?", -MINUTE)] }), ticket(8)] })
+  writeQueue(stopping.scene, [FINDING])
+  const stopped = await stopping.tick()
+  same("drive: no worker launch, questions run or finding run waits for the sweep", [stopping.seen.launched.length, stopping.seen.launched.every(([, at]) => at === 0), [QUESTIONS_ORDER, "/ticket --auto"].filter((order) => stopping.seen.launched.some(([first]) => first === order))], [3, true, [QUESTIONS_ORDER, "/ticket --auto"]])
+  stopping.seen.listed = slow.filter((path) => path !== slow[4])
+  const resumed = await stopping.tick()
+  const wrapped = await stopping.tick()
+  same("drive: a sweep past 30 seconds stops, and each next tick starts at the first worktree that was not checked and still exists", [stopped.checked, resumed.checked, wrapped.checked], [slow.slice(0, 4), slow.slice(5, 9), [slow[9], ...slow.slice(0, 3)]])
+  same("drive: a stopped sweep logs how many worktrees it reached", stopping.scene.messages.filter((line) => line.includes(" worktrees sweep ")).map((line) => /stopped after \d+ of \d+/.exec(line)?.[0]), ["stopped after 4 of 10", "stopped after 4 of 9", "stopped after 4 of 9"])
+  const merged30 = [{ number: 60, state: "MERGED", headRefOid: MERGED_HEAD }]
+  const walking = budgetScene({ pulls: merged30, cost: { walk: 20000 } })
+  const walks = [await walking.tick(), await walking.tick()]
+  same("drive: checks that run at once start no walk past the budget, and the first worktree of each sweep finishes", walks.map((tick) => [tick.walked, tick.removed]), [0, 1].map((index) => [[slow[index], slow[index]], [slow[index]]]))
+  const removing = budgetScene({ pulls: merged30, cost: { removal: 20000 } })
+  same("drive: a sweep starts no removal past the budget, and the next sweep checks that tree again and removes it", [(await removing.tick()).removed, (await removing.tick()).removed], [slow.slice(0, 2), slow.slice(2, 4)])
   const dry = scenario({ dryRun: true })
   await dry.run()
-  same("drive: a dry run sweeps no worktree", dry.calls.filter((entry) => entry[0] === "git" && entry.includes("worktree")).length, 0)
+  same("drive: a dry run sweeps no worktree",dry.calls.filter((entry) => entry[0] === "git" && entry.includes("worktree")).length, 0)
 }
 
 /** The release train inside the tick: its ports, its dry-run lines and its ticket writes. */
