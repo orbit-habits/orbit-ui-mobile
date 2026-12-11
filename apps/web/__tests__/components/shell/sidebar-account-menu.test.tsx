@@ -2,6 +2,7 @@ vi.mock('@/hooks/use-color-scheme', () => ({ useColorScheme: () => ({ currentThe
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { ShellWide } from '@/components/shell/shell-wide'
 import { DestinationShell } from '@/components/shell/destination-shell'
 import { RouteContext } from '@/components/navigation/route-context'
@@ -63,6 +64,7 @@ it.each(['shell', 'route', 'both'])('keeps the account menu open through deferre
   rendered.rerender(content())
   const trigger = screen.getByRole('button', { name: accountLabel })
   await userEvent.click(trigger)
+  await waitForLazyContent()
   const menu = await screen.findByRole('menu', { name: accountLabel })
   const signOut = within(menu).getByRole('menuitem', { name: en.profile.settingsRows.signOut })
   await waitFor(() => expect(signOut).toHaveFocus())

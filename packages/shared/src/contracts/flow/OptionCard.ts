@@ -15,6 +15,8 @@ export interface OptionCardProps {
   onSelect: () => void
   /** Reports pointer or keyboard focus on the option, so Orbit can look at it. */
   onHighlight?: (highlighted: boolean) => void
+  /** A decorative 20px icon before the label, 10 apart. It is hidden from assistive technology, so the accessible name stays `label`. */
+  leading?: React.ReactNode
   /** The option is Orbit's guess, not yet the person's answer: the card draws the dashed proposed outline inside its own edge, keeps its size, and announces the label. */
   proposed?: { label: string }
 }

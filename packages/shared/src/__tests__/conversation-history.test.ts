@@ -7,6 +7,7 @@ import { conversationPagePath, createConversationHistory, prepareConversationSen
 import { buildChatClientContext } from '../chat/client-context'
 import { COMPACT_FAILED_INDEXES, makeConversationPage, makeExecutedConversationPage, PROPOSED_HABIT_TITLE, REVISED_HABIT_ID, REVISED_HABIT_TITLE, storedOperationId, storedConversationId } from '../test-support/conversation-fixtures'
 import { getPendingOperationItemResults } from '../hooks/pending-operation-card-core'
+import { makeSameTitlePreview } from '../test-support/pending-operation-preview-fixtures'
 import { pendingOperationExecutionPatch } from '../chat/pending-operation-message-state'
 import { agentOperationResultSchema } from '../types/ai'
 
@@ -19,11 +20,24 @@ beforeEach(() => { store.setState(createChatStoreState(store.setState)); vi.clea
 
 describe('conversation restoration', () => {
   it('builds the initial and pinned page paths without losing zero or string cursors', () => {
-    expect(conversationPagePath()).toBe('/api/chat/conversations/latest?pageSize=40')
-    expect(conversationPagePath({ conversationId: storedConversationId, beforeOrder: 0 }))
-      .toBe(`/api/chat/conversations/latest?pageSize=40&conversationId=${storedConversationId}&beforeOrder=0`)
-    expect(conversationPagePath({ conversationId: storedConversationId, beforeOrder: '9223372036854775806' }))
-      .toBe(`/api/chat/conversations/latest?pageSize=40&conversationId=${storedConversationId}&beforeOrder=9223372036854775806`)
+    const context = buildChatClientContext({ platform: 'web', locale: 'en' })
+    const head = `/api/chat/conversations/latest?pageSize=40&clientContext=${encodeURIComponent(JSON.stringify(context)).replace(/%20/g, '+')}`
+    expect(conversationPagePath(context)).toBe(head)
+    expect(conversationPagePath(context, { conversationId: storedConversationId, beforeOrder: 0 }))
+      .toBe(`${head}&conversationId=${storedConversationId}&beforeOrder=0`)
+    expect(conversationPagePath(context, { conversationId: storedConversationId, beforeOrder: '9223372036854775806' }))
+      .toBe(`${head}&conversationId=${storedConversationId}&beforeOrder=9223372036854775806`)
+  })
+  it('sends the same-title detail flag in the client context of the page request', () => {
+    const query = new URL(conversationPagePath(buildChatClientContext({ platform: 'mobile', locale: 'pt-BR' })), 'https://orbit.test').searchParams
+    expect(JSON.parse(query.get('clientContext')!)).toMatchObject({ platform: 'mobile', supportsPendingOperationEntityDetail: true })
+  })
+  it('restores a pending turn with the same-title detail under each item', () => {
+    const page = makeConversationPage()
+    page.turns[1]!.responseJson = JSON.stringify({ aiMessage: 'Review ready', actions: [], pendingOperations: [{ ...makeSameTitlePreview(), id: storedOperationId, expiresAtUtc: '2099-01-01T00:00:00Z' }] })
+    const message = restoreConversationPage(page)[1]!
+    expect(message.pendingOperations?.[0]?.items?.map(item => [item.entityName, item.entityDetail])).toEqual([['Water', 'Morning, 5 of 6'], ['Water', 'Evening, 6 of 6'], ['Stretch', undefined]])
+    expect(message.pendingOperations?.[0]?.items?.[0]?.fields[0]?.newValue).toBe('Agua')
   })
   it('uses distinct role identities for one producer turn and existing response parts', () => {
     const messages = restoreConversationPage(makeConversationPage())

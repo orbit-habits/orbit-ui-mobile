@@ -13,15 +13,34 @@ import { isUsageLimitMessage } from "./worker.mjs"
  */
 
 /**
+ * The row whose stop holds the account of the row `name`, or null: the row itself when it waits on a usage limit or a sign-in stop, else
+ * the first row of the same account (the `key` of its pace) that waits on a usage limit. A usage limit counts for the account, never for
+ * the row name (https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work). A sign-in stop (`signInStop`)
+ * belongs to the login of its row, so it stops no other row of the account.
+ */
+export const limitRowOf = (paces, name) => {
+  const key = paces[name]?.key ?? null
+  const rows = key === null ? [name] : [name, ...Object.keys(paces).filter((other) => paces[other].key === key)]
+  return rows.find((row) => (paces[row]?.limitedUntil ?? null) !== null && (row === name || paces[row].signInStop !== true)) ?? null
+}
+
+/**
+ * True when the account of the row `name` cannot serve the role: it waits on a usage limit, the row has a sign-in stop of its own, or it
+ * is the account of the stopped declared row. A sign-in stop of the declared row stops no other row of its account.
+ */
+export const accountStopped = (paces, declared, name) =>
+  limitRowOf(paces, name) !== null || (paces[declared]?.stopped === true && paces[declared].signInStop !== true && (paces[declared].key ?? null) !== null && paces[name]?.key === paces[declared].key)
+
+/**
  * The row that takes the Pullfrog login while the Reviewer row (or the moved `holder`) waits on a usage limit or holds a login that a
  * Pullfrog run found bad (`bad` names such rows), or null: the claude row with the most free slots among the rows that have a known login,
- * run workers in their window and have no stop. A row in `bad` never takes the role. A tie goes to the first row in table order.
+ * run workers in their window and have no stop, on an account that `accountStopped` leaves open. A row in `bad` never takes the role. A tie goes to the first row in table order.
  * A weekly pace stop alone never moves the role, because the login still has quota.
  */
 export const reviewerTarget = ({ rows, paces, known, declared, holder = declared, bad = [] }) => {
-  const limited = paces[declared]?.limitedUntil ?? paces[holder]?.limitedUntil ?? null
+  const limited = limitRowOf(paces, declared) ?? limitRowOf(paces, holder)
   if (declared === null || (limited === null && !bad.includes(holder))) return null
-  const open = rows.filter((row) => row.name !== declared && row.name !== holder && row.runner === "claude" && row.workers > 0 && known.includes(row.name) && !bad.includes(row.name) && paces[row.name]?.stopped === false)
+  const open = rows.filter((row) => row.name !== declared && row.name !== holder && row.runner === "claude" && row.workers > 0 && known.includes(row.name) && !bad.includes(row.name) && paces[row.name]?.stopped === false && !accountStopped(paces, declared, row.name))
   let best = null
   for (const row of open) if (best === null || paces[row.name].free > paces[best.name].free) best = row
   return best?.name ?? null

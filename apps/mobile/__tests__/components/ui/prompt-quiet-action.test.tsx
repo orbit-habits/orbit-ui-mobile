@@ -45,7 +45,7 @@ it.each(['dark', 'light'] as const)('keeps a 44px quiet target, legible text and
     expect(rest.width).toBeUndefined()
     expect(label.fontSize).toBe(14)
     expect(label.fontFamily).toBe('Geist_500Medium')
-    expect(labelNode.props.numberOfLines).toBe(1)
+    expect(labelNode.props.numberOfLines).toBeUndefined()
     expect(label.color).toBe(tokens.fg2)
     expect(contrastOnSurface(tokens.fg2, [tokens.bgElev])).toBeGreaterThanOrEqual(4.5)
     expect(contrastOnSurface(tokens.fg2, [tokens.bgElev, pressed.backgroundColor as string])).toBeGreaterThanOrEqual(4.5)
