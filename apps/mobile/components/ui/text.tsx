@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { Text as NativeText, type StyleProp, type TextProps as NativeTextProps, type TextStyle } from 'react-native'
-import { typeRoles, type TypeRole, type TypeRoleColor, type TypeRoleName } from '@orbit/shared/theme'
-import { createTokensV2 } from '@/lib/theme'
+import { APPLE_SIGN_IN_BUTTON, emphasisWeight, typeRoles, type TypeRole, type TypeRoleColor, type TypeRoleName } from '@orbit/shared/theme'
+import type { ThemeMode } from '@orbit/shared/types/profile'
+import { createTokensV2, type AppTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 
 /** How a text holds its line. `label` is app copy: one line at its natural width, never shrunk and never cut. `prose` wraps. `user` is text that a person typed: it ends in an ellipsis after `lines` lines. */
@@ -9,6 +10,9 @@ export type TextFit = 'label' | 'prose' | 'user'
 
 /** The colour tokens a text takes: the three foreground tones and the text colour of a bad status (a danger or an error line). */
 export type TextTone = TypeRoleColor | 'statusBadText'
+
+/** The colour tokens of a control label: a `TextTone`, the `on` tones that are the ink on a filled pill, and `appleInk`, the Sign in with Apple ink for the theme. */
+export type ControlTextTone = TextTone | 'fgOnPrimary' | 'bg' | 'fgOnBad' | 'fgOnOverdue' | 'appleInk'
 
 const FACES: Record<TypeRole['family'], Record<TypeRole['weight'], string>> = {
   sans: { 400: 'Geist_400Regular', 500: 'Geist_500Medium', 600: 'Geist_600SemiBold', 700: 'Geist_600SemiBold' },
@@ -26,32 +30,40 @@ const READABLE_LEADING = 1.4
 const ALIGN = { start: 'left', center: 'center', end: 'right' } as const
 const FIT_STYLE: Record<TextFit, TextStyle> = { label: { flexShrink: 0 }, prose: { flexShrink: 1 }, user: { flexShrink: 1, minWidth: 0 } }
 
-interface Typography { role?: TypeRoleName; size?: TextSize; weight?: TypeRole['weight']; leading?: TextLeading }
+interface Typography { role?: TypeRoleName; size?: TextSize; weight?: TypeRole['weight']; leading?: TextLeading; emphasis?: boolean }
 
-export function typeStyle({ role, size, weight, leading }: Typography): TextStyle {
+export function typeStyle({ role, size, weight, leading, emphasis }: Typography): TextStyle {
   const declared: TypeRole | undefined = role ? typeRoles[role] : undefined
-  if (!declared && !size && !weight && !leading) return {}
+  if (!declared && !size && !weight && !leading && !emphasis) return {}
   const family = declared?.family ?? 'sans'
   const drawnSize = size ? SIZE[size] : declared?.size
   const drawnLeading = leading ? READABLE_LEADING : declared?.lineHeight
+  const drawnWeight = weight ?? declared?.weight ?? 400
   return {
-    fontFamily: FACES[family][weight ?? declared?.weight ?? 400], fontSize: drawnSize, lineHeight: drawnSize && drawnLeading ? drawnSize * drawnLeading : undefined,
+    fontFamily: FACES[family][emphasis ? emphasisWeight(drawnWeight) : drawnWeight], fontSize: drawnSize, lineHeight: drawnSize && drawnLeading ? drawnSize * drawnLeading : undefined,
     letterSpacing: drawnSize && declared?.letterSpacingEm ? drawnSize * declared.letterSpacingEm : undefined,
     textTransform: declared?.uppercase ? 'uppercase' : undefined, fontVariant: declared?.tabularNums ? ['tabular-nums'] : undefined,
   }
 }
 
 type TextHostProps = Omit<NativeTextProps, 'style' | 'children' | 'numberOfLines' | 'ellipsizeMode' | 'role'>
+type TextProps = Readonly<TextHostProps & Typography & { slot?: string; fit: TextFit; tone?: TextTone; align?: keyof typeof ALIGN; lines?: 1 | 2; legacyStyle?: StyleProp<TextStyle>; children: ReactNode }>
 
-/** The one text element for app text. It takes a type role, a size, a weight, a leading, a colour token and a line fit, and no style, so no caller can break the line rules. */
-export function Text({ role, size, weight, leading, fit, tone, align, lines = 1, slot, legacyStyle, children, ...host }: Readonly<TextHostProps & Typography & { slot?: string; fit: TextFit; tone?: TextTone; align?: keyof typeof ALIGN; lines?: 1 | 2; legacyStyle?: StyleProp<TextStyle>; children: ReactNode }>) {
-  const { currentScheme, currentTheme } = useAppTheme()
+/** `Text` for a control that renders without the app theme, such as the error screen button: it takes its own tokens. */
+export function ThemedText({ tokens, themeMode, role, size, weight, leading, emphasis, fit, tone, align, lines = 1, slot, legacyStyle, children, ...host }: Readonly<Omit<TextProps, 'tone'> & { tone?: ControlTextTone; tokens: AppTokensV2; themeMode: ThemeMode }>) {
   const name = tone ?? (role ? typeRoles[role].colorToken : undefined)
   const user = fit === 'user'
+  const color = name === 'appleInk' ? APPLE_SIGN_IN_BUTTON.colors[themeMode].ink : name ? tokens[name] : undefined
   return (
     <NativeText {...host} {...(slot ? { 'data-slot': slot } : null)} data-fit={fit} numberOfLines={user ? lines : undefined} ellipsizeMode={user ? 'tail' : undefined}
-      style={[typeStyle({ role, size, weight, leading }), FIT_STYLE[fit], name ? { color: createTokensV2(currentScheme, currentTheme)[name] } : null, align || role ? { textAlign: ALIGN[align ?? 'start'] } : null, legacyStyle]}>
+      style={[typeStyle({ role, size, weight, leading, emphasis }), FIT_STYLE[fit], color ? { color } : null, align || role ? { textAlign: ALIGN[align ?? 'start'] } : null, legacyStyle]}>
       {children}
     </NativeText>
   )
+}
+
+/** The one text element for app text. It takes a type role, a size, a weight, an emphasis, a leading, a colour token and a line fit, and no style, so no caller can break the line rules. */
+export function Text(props: TextProps) {
+  const { currentScheme, currentTheme } = useAppTheme()
+  return <ThemedText {...props} tokens={createTokensV2(currentScheme, currentTheme)} themeMode={currentTheme} />
 }

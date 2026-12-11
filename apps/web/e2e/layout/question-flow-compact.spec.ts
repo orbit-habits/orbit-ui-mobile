@@ -8,8 +8,8 @@ import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/pr
 import { setLayoutFixtureSession } from './profile-session'
 import { test } from './upgrade-fixtures'
 
-const WIDE = { headerControl: 40, control: 44, question: 28 } as const
-const PHONE = { headerControl: 48, optionCard: 56, question: 28 } as const
+const WIDE = { headerControl: 40, control: 44, question: 22, mascot: 48, orbitLine: 14 } as const
+const PHONE = { headerControl: 48, optionCard: 56, question: 22, mascot: 48, orbitLine: 14 } as const
 const VIEWPORTS = [
   { width: 1280, height: 800, wide: true },
   { width: 1440, height: 900, wide: true },
@@ -83,6 +83,14 @@ for (const locale of ['en', 'pt-BR'] as const) {
 
           const question = await flow.locator('h1').evaluate((heading) => getComputedStyle(heading).fontSize)
           expect(question).toBe(`${wide ? WIDE.question : PHONE.question}px`)
+
+          const orbit = await flow.locator('[data-flow-orbit-group]').evaluate((group) => {
+            const mascot = group.querySelector('svg')!.getBoundingClientRect()
+            const line = group.querySelector('p')
+            return { mascot: mascot.width, lineSize: line ? getComputedStyle(line).fontSize : null }
+          })
+          expect(orbit.mascot).toBeCloseTo(wide ? WIDE.mascot : PHONE.mascot, 0)
+          expect(orbit.lineSize).toBe(`${wide ? WIDE.orbitLine : PHONE.orbitLine}px`)
 
           const cards = await boxesOf(kind.locator('[data-option-card]'))
           expect(cards.length).toBeGreaterThanOrEqual(2)
