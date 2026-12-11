@@ -34,6 +34,20 @@ export const pullComments = (comments, where) => {
   return comments
 }
 
+/**
+ * `pullComments` for a fake that the driver calls. The driver catches every error of a repository read and logs a blind read, so a
+ * throw there never fails the scene. This records the failure as an assertion first, where the driver cannot catch it, and throws
+ * after it, so the read still fails as it would in production. `report` is the assertion; a test of this helper swaps it.
+ */
+export const pullCommentsInSeam = (comments, where, report = T) => {
+  try {
+    return pullComments(comments, where)
+  } catch (error) {
+    report(error.message, false)
+    throw error
+  }
+}
+
 export const EM_DASH = String.fromCharCode(0x2014)
 
 let fails = 0

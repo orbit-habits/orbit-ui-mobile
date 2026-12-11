@@ -12,7 +12,7 @@ import { questionId, reportOf } from "../lib/hq-record.mjs"
 import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
 import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
 import { directoryHolders, isUsageLimitMessage, finalResult, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, readWorkerToken, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
-import { REPO_ROOT, T, pullComments, root, same, stageRepo } from "./_harness.mjs"
+import { REPO_ROOT, T, pullComments, pullCommentsInSeam, root, same, stageRepo } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
 const READS = FIXTURE.driverReads
@@ -103,7 +103,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
       readTickets: async () => { if (elapsed === 0) elapsed = 12300; return structuredClone(tickets) },
       readTicket: async (number) => structuredClone(tickets.find((entry) => entry.number === number)),
       readRepositoryState: async (key) => {
-        for (const entry of states[key].pulls) pullComments(entry.comments ?? [], `scenario readRepositoryState ${key} pull #${entry.number}`)
+        for (const entry of states[key].pulls) pullCommentsInSeam(entry.comments ?? [], `scenario readRepositoryState ${key} pull #${entry.number}`)
         return structuredClone(states[key])
       },
       readFailedSteps: async (key, runId, jobId) => (typeof failedSteps === "function" ? failedSteps(jobId) : failedSteps),
