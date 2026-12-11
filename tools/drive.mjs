@@ -739,7 +739,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), sweepCache: new Map(), red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -4042,9 +4042,9 @@ const resumeReplans = async (env, tickets) => {
  * Parks a ticket whose plans used their launches and re-plans: the label `parked` on the ticket, and one marked `parked` comment with
  * the reason, each plan with its launches and each pull request that the park closes. Each open pull request of the ticket gets one
  * marked `parked` comment that names its branch, then closes. Every remote branch stays, and a closed pull request gets no label.
- * It sends no notice.
+ * `runs` are the failed workflow runs of a wait park: the park comment lists them, so the unpark reads them again. It sends no notice.
  */
-const parkTicket = async (env, tickets, pulls, { ticket, repoKey, reason }) => {
+const parkTicket = async (env, tickets, pulls, { ticket, repoKey, reason, runs = [] }) => {
   if (ticket.labels.includes(PARKED) || env.dryRun) return
   for (const key of ["tickets", ...REPOSITORY_KEYS]) await env.github.ensureLabel(key, PARKED_LABEL)
   const launches = launchesOf(ticket)
@@ -4058,7 +4058,7 @@ const parkTicket = async (env, tickets, pulls, { ticket, repoKey, reason }) => {
   await env.github.editLabels("tickets", ticket.number, { add: [PARKED] })
   ticket.labels.push(PARKED)
   // Each park writes its own comment: a stop reads the newest park, and a ticket that the review took back parks again.
-  const text = `Parked by the driver: ${reason.replace(/\.$/, "")}. The driver starts no launch for it. The daily harness review re-plans it.\n\nPlans and launches:\n${plans.join("\n")}\n\nRe-plans:\n${replans.join("\n")}\n\nClosed pull requests, with their branches kept:\n${closed.length > 0 ? closed.join("\n") : "- none"}`
+  const text = `Parked by the driver: ${reason.replace(/\.$/, "")}. The driver starts no launch for it. The daily harness review re-plans it.\n\nPlans and launches:\n${plans.join("\n")}\n\nRe-plans:\n${replans.join("\n")}\n\nClosed pull requests, with their branches kept:\n${closed.length > 0 ? closed.join("\n") : "- none"}${runs.length > 0 ? `\n\n${WAIT_RUNS_HEADING}\n${runs.map((run) => `- ${run.repoSlug} run ${run.runId}`).join("\n")}` : ""}`
   await env.github.comment("tickets", ticket.number, marked(PARKED, text))
   for (const pull of closing) {
     try {
@@ -4092,34 +4092,52 @@ const parkPull = async (env, { repoKey, pull, reason }) => {
 
 /** The park reason of a ticket that waits on the reviewer: its cause ends when Pullfrog starts a review again. */
 const REVIEWER_PARK = /^Parked by the driver: Pullfrog gave no review after two requests\b/
+const WAIT_RUNS_HEADING = "Failed wait runs:"
+const WAIT_RUN_LINE = /^- (\S+) run (\d+)$/gm
+
+/** True when each failed run that a wait park lists now ends with the conclusion success, as `gh run view --json status,conclusion` reads it. */
+const waitRunsGreen = async (env, text) => {
+  const listed = text.split(WAIT_RUNS_HEADING)[1]
+  const runs = listed === undefined ? [] : [...listed.matchAll(WAIT_RUN_LINE)].map(([, slug, id]) => ({ slug, id }))
+  if (runs.length === 0) return false
+  for (const { slug, id } of runs) {
+    const read = JSON.parse(await readOnce(env, `wait-run-green ${slug} ${id}`, () => env.gh(["run", "view", id, "--repo", slug, "--json", "status,conclusion"])))
+    if (read.status !== "completed" || read.conclusion !== "success") return false
+  }
+  return true
+}
 
 /**
- * Unparks by cause: removes `parked` from a ticket when the cause in its newest park comment no longer holds. The reviewer cause ends
- * when a Pullfrog start comment or review follows a request that came after the park. `parkTicket` closed the pull requests that its
- * comment lists and labelled none, so the first tick reopens each of them and keeps the ticket parked: admission then starts no new build.
- * The next tick finds them open, removes the label and logs one line, and the plan sends one new request on each reopened pull request.
- * A pull request that cannot reopen, or that stays out of the read after one reopen for this park, does not hold the unpark. The memory
- * of a reopen names the park, so a later park of the same pull request reopens it again. A failed label write logs
- * the error and leaves the ticket parked for the next tick.
+ * Unparks by cause: removes `parked` from a ticket when the cause in its newest park comment no longer holds, and logs one line.
+ * - The reviewer cause ends when a Pullfrog start comment or review follows a request that came after the park. `parkTicket` closed the
+ *   pull requests that its comment lists and labelled none, so the first tick reopens each of them and keeps the ticket parked: admission then
+ *   starts no new build. The next tick finds them open, removes the label and logs one line, and the plan sends one new request on each.
+ *   A pull request that cannot reopen, or that stays out of the read after one reopen for this park, does not hold the unpark. The memory
+ *   of a reopen names the park, so a later park of the same pull request reopens it again.
+ * - The wait cause ends when each failed workflow run that the park comment lists is green: the wait resumes and reads the runs again.
+ * A failed read or label write logs the error and leaves the ticket parked for the next tick.
  */
 const unparkEnded = async (env, mem, tickets, states) => {
   if (env.dryRun) return
   const pulls = states.flatMap((state) => state.pulls)
   for (const ticket of tickets.filter((entry) => entry.labels.includes(PARKED))) {
     const park = ticket.comments.filter((entry) => entry.kind === PARKED).sort((left, right) => left.createdAt.localeCompare(right.createdAt)).at(-1)
-    if (park === undefined || !REVIEWER_PARK.test(bodyAfterMarker(park)) || !pullfrogStart(pulls, Date.parse(park.createdAt)).started) continue
-    const closed = [...bodyAfterMarker(park).matchAll(/^- (\w+)#(\d+): branch /gm)].map(([, repoKey, number]) => ({ repoKey, number: Number(number), key: `${repoKey}#${number}`, once: `${park.createdAt} ${repoKey}#${number}` }))
-    const shut = closed.filter(({ repoKey, number, once }) => !states.some((state) => state.repositoryKey === repoKey && state.pulls.some((pull) => pull.number === number)) && !mem.reopened.has(once))
-    let reopened = 0
-    for (const { repoKey, number, key, once } of shut) {
-      mem.reopened.add(once)
-      try { await env.github.reopenPull(repoKey, number); reopened += 1; log(env, key, "reopened", `the park of ticket#${ticket.number} ended`) } catch (error) { log(env, key, "reopen-failed", error.message) }
-    }
-    if (reopened > 0) continue
+    if (park === undefined) continue
+    const reason = bodyAfterMarker(park)
     try {
+      const reviewer = REVIEWER_PARK.test(reason) && pullfrogStart(pulls, Date.parse(park.createdAt)).started
+      if (!reviewer && !(await waitRunsGreen(env, reason))) continue
+      const closed = [...reason.matchAll(/^- (\w+)#(\d+): branch /gm)].map(([, repoKey, number]) => ({ repoKey, number: Number(number), key: `${repoKey}#${number}`, once: `${park.createdAt} ${repoKey}#${number}` }))
+      const shut = reviewer ? closed.filter(({ repoKey, number, once }) => !states.some((state) => state.repositoryKey === repoKey && state.pulls.some((pull) => pull.number === number)) && !mem.reopened.has(once)) : []
+      let reopened = 0
+      for (const { repoKey, number, key, once } of shut) {
+        mem.reopened.add(once)
+        try { await env.github.reopenPull(repoKey, number); reopened += 1; log(env, key, "reopened", `the park of ticket#${ticket.number} ended`) } catch (error) { log(env, key, "reopen-failed", error.message) }
+      }
+      if (reopened > 0) continue
       await env.github.editLabels("tickets", ticket.number, { remove: [PARKED] })
       ticket.labels = ticket.labels.filter((label) => label !== PARKED)
-      log(env, `ticket#${ticket.number}`, "unparked", "the reviewer ended")
+      log(env, `ticket#${ticket.number}`, "unparked", reviewer ? "the reviewer ended" : "the failed wait run ended")
     } catch (error) { log(env, `ticket#${ticket.number}`, "unpark-failed", error.message) }
   }
 }
@@ -4259,17 +4277,19 @@ const reapExit = async (env, mem, tickets, states, exit) => {
  * A registered worktree under the tree needs no walk. Then the fast walk skips `node_modules`, and only a tree that passes it
  * gets the full walk, which reads `node_modules` and finds a hand-made clone.
  */
-const nestedRepositoryReason = (env, path, registered) => {
-  if (registered === null) return "the registered worktrees are unreadable"
+const nestedRepositories = (env, path, registered) => {
+  if (registered === null) return { reason: "the registered worktrees are unreadable", nested: [] }
   let nested = registered.filter((other) => resolve(other).startsWith(`${resolve(path)}${sep}`))
   for (const skipDependencies of [true, false]) {
     if (nested.length > 0) break
     const found = env.findRepositories(path, { skipDependencies })
-    if (found === null) return "the repositories inside it are unreadable"
+    if (found === null) return { reason: "the repositories inside it are unreadable", nested: [] }
     nested = found.filter((directory) => resolve(directory) !== resolve(path))
   }
-  return nested.length > 0 ? `it holds a repository or worktree: ${nested.join(", ")}` : null
+  return { reason: nested.length > 0 ? `it holds a repository or worktree: ${nested.join(", ")}` : null, nested }
 }
+
+const nestedRepositoryReason = (env, path, registered) => nestedRepositories(env, path, registered).reason
 
 /** The path of each registered worktree of each driven repository. Throws when one registry is unreadable. */
 const registeredWorktrees = async (env) => (await Promise.all(REPOSITORY_KEYS.map(async (key) => parseWorktreeList(await gitText(env, env.config.repos[key], ["worktree", "list", "--porcelain"]))))).flat().map((entry) => entry.path)
@@ -4293,27 +4313,49 @@ const removeWorktrees = async (env, repoKey, branches) => {
   }
 }
 
+const UNPUSHED = "a commit is unpushed"
+
 /**
  * The reason a worktree stays, or null when it is finished: its branch has a merged pull request and no open one, the tree has no
  * change (an untracked file counts), no commit is unpushed, no process holds it (by its command line, a pid file or its cwd), and it holds no other repository or worktree. The cheap local reads come before the one GitHub read. The walk of the tree comes last.
  * `openHeads` holds the head branches of the pull requests that the state read of this tick found open and the tick did not merge, or null
  * when the tick could not read the repository. A branch in it has its answer with no GitHub read.
  * `pullsOf` answers the pull requests of the branch from the one read of the repository that the sweep shares.
+ * `sweep` holds the `cache` of the reasons that cost a GitHub read or a walk, and the `signal` of what this tick read for the branch.
+ * An unchanged branch, head and signal keep the cached reason with no GitHub read and no walk. A reason that names nested paths
+ * holds only while each path exists, and a commit that was unpushed holds only while no remote branch has it.
  */
-const worktreeStayReason = async (env, repoKey, entry, directories, registered, openHeads, pullsOf) => {
+const worktreeStayReason = async (env, repoKey, entry, directories, registered, openHeads, pullsOf, sweep) => {
   const occupants = [...new Set([...env.worker.worktreeOccupants(entry.path, { stateDirectory: env.stateDir }), ...env.worker.directoryHolders(directories(), entry.path)])].sort((left, right) => left - right)
   if (occupants.length > 0) return `a process holds it: pid ${occupants.join(", ")}`
   if ((await gitText(env, entry.path, CLEAN_STATUS_ARGUMENTS)) !== "") return "the tree has a change"
   if (hiddenChangesOf(await gitText(env, entry.path, HIDDEN_CHANGE_ARGUMENTS)).length > 0) return "the tree has a change that git status hides"
   if (openHeads?.has(entry.branch)) return "a pull request is open on the branch"
   const head = await gitText(env, entry.path, ["rev-parse", "HEAD"])
+  const pushed = async () => (await gitText(env, entry.path, ["branch", "--remotes", "--contains", head])) !== ""
+  const key = sweep.signal === null ? null : `${repoKey} ${entry.branch} ${head} ${sweep.signal}`
+  const cached = sweep.cache.get(entry.path)
+  if (key !== null && cached?.key === key && (cached.reason === UNPUSHED ? !(await pushed()) : cached.nested.every((path) => (registered?.includes(path) ? env.exists(path) : env.exists(join(path, ".git")))))) return cached.reason
+  const keep = (reason, nested = []) => { if (key !== null) sweep.cache.set(entry.path, { key, reason, nested }); return reason }
   const pulls = await pullsOf(entry.branch)
   if (pulls.some((candidate) => candidate.state === "OPEN")) return "a pull request is open on the branch"
   const merged = pulls.filter((candidate) => candidate.state === "MERGED")
-  if (merged.length === 0) return "no pull request of the branch is merged"
+  if (merged.length === 0) return keep("no pull request of the branch is merged")
   // The merged head is on GitHub. Any other head needs a remote branch that holds it.
-  if (!merged.some((candidate) => candidate.headRefOid === head) && (await gitText(env, entry.path, ["branch", "--remotes", "--contains", head])) === "") return "a commit is unpushed"
-  return nestedRepositoryReason(env, entry.path, registered)
+  if (!merged.some((candidate) => candidate.headRefOid === head) && !(await pushed())) return keep(UNPUSHED)
+  const found = nestedRepositories(env, entry.path, registered)
+  return found.nested.length > 0 ? keep(found.reason, found.nested) : found.reason
+}
+
+/**
+ * What this tick read on GitHub for `branch`: its open pull requests with their heads, and the merged pull requests that the
+ * tickets read. Null when the tick did not read the repository, and then no reason is cached.
+ */
+const sweepSignalOf = (mem, state, branch) => {
+  if (state === undefined) return null
+  const read = state.pulls.filter((pull) => !pull.crossRepository && pull.headRef === branch).map((pull) => `${pull.number}:${pull.state}:${pull.headSha ?? ""}`).join(",")
+  const merged = [...mem.merged.values()].flatMap((entry) => entry.history).filter((pull) => pull.headRefName === branch).map((pull) => pull.number).sort((left, right) => left - right).join(",")
+  return `${read}|${merged}`
 }
 
 /**
@@ -4396,7 +4438,9 @@ const sweepWorktrees = async (env, mem, states = []) => {
     const branches = entries.filter((entry) => !openHeads?.has(entry.branch)).map((entry) => entry.branch)
     let read = null
     const pullsOf = async (branch) => (await (read ??= sweepPullsOf(timedEnv, repoKey, branches))).get(branch)
-    const reasons = entries.map((entry) => gate(() => worktreeStayReason(timedEnv, repoKey, entry, readDirectories, registered, openHeads, pullsOf).catch((error) => `unreadable: ${error.message}`)))
+    // An open pull request ends the cached reason of its branch.
+    for (const entry of entries) if (openHeads?.has(entry.branch)) mem.sweepCache.delete(entry.path)
+    const reasons = entries.map((entry) => gate(() => worktreeStayReason(timedEnv, repoKey, entry, readDirectories, registered, openHeads, pullsOf, { cache: mem.sweepCache, signal: sweepSignalOf(mem, state, entry.branch) }).catch((error) => `unreadable: ${error.message}`)))
     for (const [index, entry] of entries.entries()) {
       seen.add(entry.path)
       const reason = await reasons[index]
@@ -4411,11 +4455,13 @@ const sweepWorktrees = async (env, mem, states = []) => {
         continue
       }
       mem.keptWorktrees.delete(entry.path)
+      mem.sweepCache.delete(entry.path)
       await timed("removal", () => env.git(repoPath, ["branch", "-D", entry.branch]))
       log(env, repoKey, "worktree-removed", `${entry.path}, branch ${entry.branch}`)
     }
   }
   for (const path of mem.keptWorktrees.keys()) if (!seen.has(path)) mem.keptWorktrees.delete(path)
+  if (registered !== null) for (const path of mem.sweepCache.keys()) if (!seen.has(path)) mem.sweepCache.delete(path)
   const seconds = (ms) => `${Math.round(ms / 1000)}s`
   log(env, "worktrees", "sweep", [`total ${seconds(env.clock() - startedAt)}`, ...Object.entries(phases).map(([phase, ms]) => `${phase} ${seconds(ms)}`)].join(", "))
 }
@@ -4589,7 +4635,8 @@ const applyWaitFind = async (env, mem, tickets, states, exit, ticket, text) => {
   const answer = parseWaitAnswer(text)
   if (answer.outcome === "failed") {
     const pulls = (states.find((entry) => entry.repositoryKey === exit.repoKey)?.pulls ?? []).filter((entry) => entry.tracks === ticket.number)
-    return parkTicket(env, tickets, pulls, { ticket, repoKey: exit.repoKey, reason: `the wait run failed: ${answer.reason}` })
+    const runs = exit.wait.runs.filter((entry) => entry.conclusion !== "success").map(({ repoSlug, runId }) => ({ repoSlug, runId }))
+    return parkTicket(env, tickets, pulls, { ticket, repoKey: exit.repoKey, reason: `the wait run failed: ${answer.reason}`, runs })
   }
   if (answer.outcome === "pending") {
     if (env.now() - Date.parse(exit.wait.mergedAt) >= WAIT_WINDOW_MS) {
@@ -5983,6 +6030,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     git: (cwd, args) => runBounded("git", ["-C", cwd, ...args], { timeoutMs: 300 * 1000 }),
     workerRun: workerRunWith(),
     findRepositories,
+    exists: existsSync,
     dependencies: installDependencies,
     // The red test check runs in its own process group with a hard bound. Its last stdout line is the JSON outcome.
     redCheck: (repoPath, base, head, worktree) => runBounded(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "red-check.mjs"), repoPath, base, head, ...(worktree === null ? [] : [worktree])], { timeoutMs: RED_TIMEOUT_MS }),
