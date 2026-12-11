@@ -1,14 +1,30 @@
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { workerSettings } from "../lib/worker.mjs"
 import { gate, gateCommands, tailOf } from "../lib/worker-gate-hook.mjs"
-import { T, root, same } from "./_harness.mjs"
+import { REPO_ROOT, T, root, same, toolPath } from "./_harness.mjs"
 const dir =join(root, "gate-hook")
 const git = (...args) => spawnSync("git", ["-c", "user.email=g@o.test", "-c", "user.name=G", "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8" }).stdout.trim()
 const write = (path, body) => { mkdirSync(dirname(join(dir, path)), { recursive: true }); writeFileSync(join(dir, path), body) }
 const text = ({ program, args }) => [program, ...args].join(" ")
+/** The driver checkout has no node_modules, so a copy of the helper outside every install must load the Vitest of its workspace. */
+const helperCases = () => {
+  const copy = join(root, "gate-hook-driver", "vitest-helper.mjs")
+  mkdirSync(dirname(copy), { recursive: true })
+  copyFileSync(toolPath("lib/deleted-test-guard/vitest-helper.mjs"), copy)
+  const start = (cwd, ...args) => spawnSync(process.execPath, [copy, ...args], { cwd, encoding: "utf8", windowsHide: true, timeout: 5 * 60 * 1000 })
+  const resultOf = ({ stdout }) => JSON.parse(/@@RESULT@@(.*)$/m.exec(stdout)?.[1] ?? "null")
+  const web = join(REPO_ROOT, "apps/web")
+  const related = start(web, "related", "chromium", "components/ui/text.tsx")
+  T("worker-gate-hook: a helper in a folder with no node_modules lists the related chromium files with the Vitest of the workspace", related.status === 0 && resultOf(related)?.length > 0, related.stderr)
+  const projectOf = start(web, "project-of", "__tests__/lib/app-version.test.ts")
+  same("worker-gate-hook: the same helper copy names the project of a web test file", [projectOf.status, resultOf(projectOf)], [0, "jsdom"])
+  const bare = start(dirname(copy), "project-of", "a.test.ts")
+  T("worker-gate-hook: a workspace with no Vitest above it makes the helper fail with the resolve error", bare.status !== 0 && bare.stderr.includes("Cannot find module 'vitest/node'"), bare.stderr)
+}
 export const cases = () => {
+  helperCases()
   write("apps/web/package.json", JSON.stringify({ scripts: { "type-check": "x", lint: "x" } }))
   for (const path of ["tools/lib/alpha.mjs", "tools/__tests__/alpha.mjs", "tools/test-tools.mjs", "tools/check-dashes.mjs", "eslint-rules/package.json"]) write(path, "")
   write("tools/__tests__/skills.mjs", 'export const named = ["SKILL.md", "../replay-scripts.json"]\n')
