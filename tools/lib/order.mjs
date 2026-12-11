@@ -230,13 +230,21 @@ export const PROOF_RULE = Object.freeze([
 /** The proof step of an order that builds. The rule, then what the worker measures, fixes and reports. */
 const PROOF_STEP = `Prove the approach. ${PROOF_RULE.join(" ")} Measure on the real target, never on a proxy: a Node script, a laptop, a mock or a desktop browser decides nothing. Never defer a measurement. Fix every hit of \`## Every place\`, or write the reason for a hit that stays. Write \`Measured: <value> on <where>\` in the body of the last pull request when the \`Measure:\` line of the ticket is not \`none\`.`
 
+/** The answer of a build run that found nothing left to build. `doneEvidenceOf` reads its last line. */
+export const DONE_RULE = "When the work of the whole ticket is already done, make no commit and write no `orbit-pull.md`. End your final message with the line `DONE: <URL of the ticket comment or merged pull request that proves it>` and nothing after it. Write this line only when the text of this order or a merged commit on `origin/main` proves that the work is done."
+
+const DONE_LINE = /^DONE: (https:\/\/\S+)$/
+
+/** The evidence URL of a result whose last line is `DONE: <url>`, else null. A `NEEDS_DECISION` last line is therefore no `DONE`. */
+export const doneEvidenceOf = (resultText) => (typeof resultText === "string" ? DONE_LINE.exec(resultText.trimEnd().split("\n").at(-1))?.[1] ?? null : null)
+
 /** The part of the order that belongs to one kind: what to do first and what to fix. */
 const kindSection = ({ kind, pull, review, failure, partNumber, partTotal, replan, wait }) => {
   switch (kind) {
     case "build":
-      return `Build the ticket. Rebase on \`origin/main\` before the first commit.\n\n${PROOF_STEP}`
+      return `Build the ticket. Rebase on \`origin/main\` before the first commit.\n\n${DONE_RULE}\n\n${PROOF_STEP}`
     case "build part":
-      return `Build Part ${partNumber} of this ticket and no other part. Rebase on \`origin/main\` before the first commit. End the pull request title with "(Part ${partNumber} of ${partTotal})".\n\n${PROOF_STEP}`
+      return `Build Part ${partNumber} of this ticket and no other part. Rebase on \`origin/main\` before the first commit. End the pull request title with "(Part ${partNumber} of ${partTotal})".\n\n${DONE_RULE}\n\n${PROOF_STEP}`
     case "fix":
       return `The pull request ${pull.number} has the head \`${pull.headSha}\`. Its latest review blocks the merge with the classes below. Each finding names one instance of a class. The class can have more instances.\n\n${instanceList(review)}\n\n${CLASS_RULE} Fix every class in one commit. Change no line that the classes do not need. Run the focused tests, the type check and the lint. Do not merge \`origin/main\`. Commit the fix and push nothing: the driver pushes it.`
     case "ci-fix":
