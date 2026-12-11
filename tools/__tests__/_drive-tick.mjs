@@ -6000,6 +6000,47 @@ const twoAccountCases = async () => {
   threeRows.env.worker.probe = async (options) => (options?.invocation?.environment?.CLAUDE_CONFIG_DIR === WORKER_DIRECTORY ? rejected : { utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" })
   await threeRows.run()
   same("drive: when the moved holder itself hits a usage limit the secret moves to the next open claude row", [threeRows.env.reviewerSecret.holder(), moveLines(threeRows).at(-1)?.slice(moveLines(threeRows).at(-1).indexOf("reviewer move"))], ["backup", `reviewer move (the Pullfrog login moves from old-max to backup (usage limit of old-max until ${new Date(RESETS_AT * 1000 + HOUR).toISOString()}))`])
+  // A sign-in failure and a usage limit on rows of one account: the scenes below put two rows on the account of the Reviewer row.
+  const signInScene = ({ holder = null, other = true, ...extra } = {}) => {
+    const scene = swapScene({ tokens: { main: "t-main", lr: "t-lr", dev: "t-dev" }, ...extra })
+    const tableRow = (name, home, account, workers, reviewer = false) => ({ name, account, runner: "claude", home, workers, pace: 0.9, model: null, from: null, until: null, reviewer })
+    scene.env.accountTable = () => ({ status: "ok", rows: [tableRow("main", "/home/x/.claude", AUTH.email, 3, true), tableRow("lr", "/home/x/.claude-lr", AUTH.email, 8), ...(other ? [tableRow("dev", WORKER_DIRECTORY, WORKER_AUTH.email, 2)] : [])], errors: [] })
+    const auth = scene.env.authStatus
+    // The Home of lr holds no login, so lr runs on the profile of the Reviewer row: one account on two rows, as the incident had it.
+    scene.env.authStatus = async (name, runner) => (name === "lr" ? { loggedIn: false } : auth(name, runner))
+    // Every probe reads allowed and none is owed, so only the account decides.
+    scene.env.worker.probe = async () => ({ utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" })
+    scene.mem.lastProbeAt = NOW
+    scene.mem.extra.lr = { account: ACCOUNT, reading: { account: ACCOUNT.key, ...below }, lastProbeAt: NOW, probeOwed: false, stoppedUntil: null, heldUntil: null, adopted: false, runner: "claude", via: null }
+    if (holder !== null) scene.env.reviewerSecret.setHolder(holder)
+    return scene
+  }
+  const signInResult = (scene) => [scene.env.reviewerSecret.holder(), moveLines(scene).map((line) => line.slice(line.indexOf("reviewer move"))), requested(scene), scene.env.lines.filter((line) => line.includes(holdText)).length]
+  const movedToDev = (from, row = "main", end = RESETS_AT * 1000) => [`reviewer move (the Pullfrog login moves from ${from} to dev (usage limit of ${row} until ${new Date(end).toISOString()}))`]
+  // A sign-in failure belongs to the login of its row, so it stops no other row of the account and no line calls it a usage limit.
+  const signInLog = `${JSON.stringify({ type: "assistant", is_api_error_message: true, error: "authentication_failed" })}\n${JSON.stringify({ type: "result", is_error: true, result: "Please run /login" })}\n`
+  const signInOn = (row, extra) => {
+    const scene = signInScene({ limited: false, ...extra })
+    leftBehind(scene, { row }, signInLog)
+    return scene
+  }
+  for (const other of [true, false]) {
+    const signedOut = signInOn("lr", { other })
+    await signedOut.run()
+    same(`drive: a sign-in stop on a row of the Reviewer account moves no role and holds no request (other account: ${other})`, signInResult(signedOut), [null, [], [30, 31, 32], 0])
+    signedOut.mem.paceLoaded = false
+    delete signedOut.mem.extra.lr
+    await signedOut.run()
+    same(`drive: a restart keeps the cause of a sign-in stop, so it still moves no role (other account: ${other})`, signInResult(signedOut), [null, [], [30, 31, 32], 0])
+  }
+  const signInReviewer = signInOn("main")
+  await signInReviewer.run()
+  const hourLater = new Date(NOW + HOUR).toISOString()
+  same("drive: a sign-in stop of the Reviewer row moves the role with its own cause in the move line and the pace line", [moveLines(signInReviewer).map((line) => line.slice(line.indexOf("reviewer move"))), signInReviewer.messages.findLast((line) => line.includes(" pace ")).includes(`(sign-in stop until ${hourLater})`)], [[`reviewer move (the Pullfrog login moves from main to lr (sign-in failure of main until ${hourLater}))`], true])
+  const limitThenSignIn = signInOn("lr")
+  limitThenSignIn.mem.extra.lr.stoppedUntil = RESETS_AT * 1000
+  await limitThenSignIn.run()
+  same("drive: a sign-in failure on a row at a usage limit keeps the limit on its account", signInResult(limitThenSignIn), ["dev", movedToDev("main", "lr", NOW + HOUR), [30], 0])
   // A Pullfrog run that fails to log in marks the holder row bad: the role moves in the same tick to a row that a probe reads as free, the next tick sends the request, and no ticket parks.
   const loginLine = `${READS.failedRunLog.line.replace(/Z .*$/, "Z ")}Your Claude subscription was rejected by its provider.`
   const loginRoute = { pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", loginLine]] }
@@ -6295,7 +6336,7 @@ const sweepCases = async () => {
     timed.env.clock = now
     timed.env.git = async (cwd, args) => {
       const result = await git(cwd, args)
-      const stdout = args[1] === "list" ? (cwd === "/r/ui" ? listed : "") : args.includes("status") && cwd === dirty ? " M a" : args[0] === "rev-parse" ? MERGED_HEAD : result.stdout
+      const stdout = args[1] === "list" ? (cwd === "/r/ui" ? listed : "") : args.includes("status") && cwd === dirty ? " M a" : args.join(" ") === "rev-parse HEAD" ? MERGED_HEAD : result.stdout
       return after(delayOf(cwd, args.join(" ")), { ...result, stdout })
     }
     timed.env.gh = async (args) => {
@@ -6349,8 +6390,10 @@ const sweepCases = async () => {
   const REPO_PATHS = { ui: "/r/ui", api: "/r/api", landing: "/r/landing" }
   const sixty = async ({ readFails = false } = {}) => {
     const clock = virtualClock()
-    const listOf = (key) => [`worktree ${REPO_PATHS[key]}\nHEAD abc\nbranch refs/heads/main`, ...Array.from({ length: 20 }, (_, index) => `worktree /r/orbit-worktrees/${key}/chore-${index}\nHEAD abc\nbranch refs/heads/chore/${key}-${index}`)].join("\n\n") + "\n"
-    const big = scenario({ driver: {}, routes: [["pullRequests(headRefName", async (args) => { await clock.after(20000); if (readFails) throw new Error("gh api graphql failed: HTTP 502"); return sweepAnswer(args, () => [{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }]) }], ["--head chore/", async () => { await clock.after(20000); return JSON.stringify([{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }]) }]] })
+    const removed = new Set()
+    const listOf = (key) => [`worktree ${REPO_PATHS[key]}\nHEAD abc\nbranch refs/heads/main`, ...Array.from({ length: 20 }, (_, index) => [`/r/orbit-worktrees/${key}/chore-${index}`, `chore/${key}-${index}`]).filter(([path]) => !removed.has(path)).map(([path, branch]) => `worktree ${path}\nHEAD abc\nbranch refs/heads/${branch}`)].join("\n\n") + "\n"
+    const cost = (ms) => (readFails ? 0 : ms)
+    const big = scenario({ driver: {}, routes: [["pullRequests(headRefName", async (args) => { await clock.after(cost(20000)); if (readFails) throw new Error("gh api graphql failed: HTTP 502"); return sweepAnswer(args, () => [{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }]) }], ["--head chore/", async () => { await clock.after(20000); return JSON.stringify([{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }]) }]] })
     big.env.clock = clock.now
     Object.assign(big.env.config.repos, REPO_PATHS)
     big.env.worker.worktreeOccupants = () => []
@@ -6360,20 +6403,24 @@ const sweepCases = async () => {
     big.env.git = async (cwd, args) => {
       const result = await git(cwd, args)
       const key = Object.keys(REPO_PATHS).find((candidate) => REPO_PATHS[candidate] === cwd)
-      if (key && args[0] === "worktree" && args[1] === "list") return clock.after(1000, { ...result, stdout: listOf(key) })
-      if (args[0] === "rev-parse") return clock.after(1000, { ...result, stdout: MERGED_HEAD })
+      if (key && args[0] === "worktree" && args[1] === "list") return clock.after(cost(1000), { ...result, stdout: listOf(key) })
+      if (args.join(" ") === "rev-parse HEAD") return clock.after(cost(1000), { ...result, stdout: MERGED_HEAD })
       // A removal costs no fake time: the test measures the reads of the sweep.
+      if (args.includes("remove")) removed.add(args.at(-1))
       if (args.includes("remove") || args[0] === "branch") return result
-      return clock.after(1000, result)
+      return clock.after(cost(1000), result)
     }
     await big.run()
     const reads = big.calls.filter((entry) => entry[0] === "gh" && (entry[1].includes("pullRequests(headRefName") || (entry[1].includes("--head") && entry[1].includes("--state all"))))
-    return { big, reads, pace: big.messages.filter((line) => line.includes(" pace ")).map((line) => /; sweep (\d+)s.*; tick (\d+)s\)$/.exec(line)?.slice(1).map(Number)) }
+    return { big, removed, reads, pace: big.messages.filter((line) => line.includes(" pace ")).map((line) => /; sweep (\d+)s.*; tick (\d+)s\)$/.exec(line)?.slice(1).map(Number)) }
   }
   const budget = await sixty()
   same("drive: a sweep of 60 worktrees across the three repositories makes at most 3 gh calls, one GraphQL read for each repository", [budget.reads.length <= 3, budget.reads.every((entry) => entry[1].startsWith("api graphql"))], [true, true])
   T("drive: a tick of 60 worktrees takes at most 120 seconds on the fake clock", budget.pace[0][1] <= 120, JSON.stringify(budget.pace))
-  same("drive: a sweep of 60 worktrees removes each of them", budget.big.calls.filter((entry) => entry[0] === "git" && entry.includes("remove")).length, 60)
+  let ticks = 1
+  while (budget.removed.size < 60 && ticks < 6) { await budget.big.run(); ticks += 1 }
+  const sweepReads = budget.big.calls.filter((entry) => entry[0] === "gh" && entry[1].includes("pullRequests(headRefName")).length
+  same("drive: the sweeps of 60 worktrees remove each of them, with at most 3 gh calls for each tick", [budget.removed.size, ticks > 1, sweepReads <= 3 * ticks], [60, true, true])
   const failed = await sixty({ readFails: true })
   same("drive: a sweep whose GitHub read throws makes one read for each repository, keeps all 60 worktrees and runs no worktree remove", [failed.reads.length, failed.big.calls.some((entry) => entry[0] === "git" && entry.includes("remove")), failed.big.messages.filter((line) => line.includes("worktree-stays") && line.includes("unreadable: gh api graphql failed: HTTP 502")).length], [3, false, 60])
   // The cache of a sweep: a worktree whose reason cost a GitHub read or a walk keeps it while nothing it was read from changes.
@@ -6390,7 +6437,7 @@ const sweepCases = async () => {
     const { git } = scene.env
     scene.env.git = async (cwd, args) => {
       if (cwd === "/r/ui" && args[0] === "worktree" && args[1] === "list") { scene.calls.push(["git", cwd, ...args]); return { status: 0, stderr: "", stdout: ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...listingOf().map((name) => `worktree ${pathOf(name)}\nHEAD abc\nbranch refs/heads/${branchOf(pathOf(name))}`)].join("\n\n") + "\n" } }
-      if (args[0] === "rev-parse") { scene.calls.push(["git", cwd, ...args]); return { status: 0, stderr: "", stdout: headOf(cwd) } }
+      if (args.join(" ") === "rev-parse HEAD") { scene.calls.push(["git", cwd, ...args]); return { status: 0, stderr: "", stdout: headOf(cwd) } }
       if (args[0] === "branch" && args.includes("--remotes")) return { status: 0, stderr: "", stdout: remotesOf() }
       return git(cwd, args)
     }
@@ -6468,9 +6515,50 @@ const sweepCases = async () => {
   parent.present.delete(child)
   const parentThird = await parent.tick()
   same("drive: a parent that holds a registered agent worktree stays with no walk, and goes the tick after the child leaves", [parentFirst.walks, parentFirst.removed, parentSecond.reads, parentSecond.walks, parentSecond.removed, parentThird.removed], [0, [], 0, 0, [], [parent.pathOf("chore-parent")]])
+  // The budget of a sweep: past 30 s it stops, and the next tick starts at the first worktree that it did not check.
+  const slow = Array.from({ length: 10 }, (_, index) => `/r/orbit-worktrees/ui/chore-${index}`)
+  const budgetScene = ({ pulls = [], cost, tickets = [] }) => {
+    const scene = scenario({ driver: {}, tickets, routes: [["pullRequests(headRefName", (args) => sweepAnswer(args, () => pulls)]] })
+    const seen = { at: 0, listed: slow, checked: [], walked: [], removed: [], launched: [] }
+    scene.env.clock = () => seen.at
+    scene.env.worker.worktreeOccupants = () => []
+    scene.env.findRepositories = (path) => (seen.walked.push(path), seen.at += cost.walk ?? 0, [path])
+    const { launch } = scene.env.worker
+    scene.env.worker.launch = (options) => (seen.launched.push([options.order.split("\n")[0], seen.at]), launch(options))
+    const { git } = scene.env
+    scene.env.git = async (cwd, args) => {
+      if (args.includes("status") && seen.listed.includes(cwd)) { seen.checked.push(cwd); seen.at += cost.status ?? 0 }
+      if (args.includes("remove")) { seen.removed.push(args.at(-1)); seen.at += cost.removal ?? 0 }
+      const result = await git(cwd, args)
+      if (args[0] === "worktree" && args[1] === "list") return { ...result, stdout: cwd === "/r/ui" ? ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...seen.listed.map((path) => `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/${path.split("-").pop()}`)].join("\n\n") + "\n" : "" }
+      // Only the head read: a launch also reads the git directory with rev-parse.
+      return args.join(" ") === "rev-parse HEAD" ? { ...result, stdout: MERGED_HEAD } : result
+    }
+    const tick = async () => {
+      for (const list of [seen.checked, seen.walked, seen.removed]) list.length = 0
+      await scene.run()
+      return { checked: [...seen.checked], walked: [...seen.walked], removed: [...seen.removed] }
+    }
+    return { scene, seen, tick }
+  }
+  const stopping = budgetScene({ cost: { status: 8000 }, tickets: [ticket(7, { labels: ["needs:owner"], comments: [comment("needs-owner", "Raise the price?", -MINUTE)] }), ticket(8)] })
+  writeQueue(stopping.scene, [FINDING])
+  const stopped = await stopping.tick()
+  same("drive: no worker launch, questions run or finding run waits for the sweep", [stopping.seen.launched.length, stopping.seen.launched.every(([, at]) => at === 0), [QUESTIONS_ORDER, "/ticket --auto"].filter((order) => stopping.seen.launched.some(([first]) => first === order))], [3, true, [QUESTIONS_ORDER, "/ticket --auto"]])
+  stopping.seen.listed = slow.filter((path) => path !== slow[4])
+  const resumed = await stopping.tick()
+  const wrapped = await stopping.tick()
+  same("drive: a sweep past 30 seconds stops, and each next tick starts at the first worktree that was not checked and still exists", [stopped.checked, resumed.checked, wrapped.checked], [slow.slice(0, 4), slow.slice(5, 9), [slow[9], ...slow.slice(0, 3)]])
+  same("drive: a stopped sweep logs how many worktrees it reached", stopping.scene.messages.filter((line) => line.includes(" worktrees sweep ")).map((line) => /stopped after \d+ of \d+/.exec(line)?.[0]), ["stopped after 4 of 10", "stopped after 4 of 9", "stopped after 4 of 9"])
+  const merged30 = [{ number: 60, state: "MERGED", headRefOid: MERGED_HEAD }]
+  const walking = budgetScene({ pulls: merged30, cost: { walk: 20000 } })
+  const walks = [await walking.tick(), await walking.tick()]
+  same("drive: checks that run at once start no walk past the budget, and the first worktree of each sweep finishes", walks.map((tick) => [tick.walked, tick.removed]), [0, 1].map((index) => [[slow[index], slow[index]], [slow[index]]]))
+  const removing = budgetScene({ pulls: merged30, cost: { removal: 20000 } })
+  same("drive: a sweep starts no removal past the budget, and the next sweep checks that tree again and removes it", [(await removing.tick()).removed, (await removing.tick()).removed], [slow.slice(0, 2), slow.slice(2, 4)])
   const dry = scenario({ dryRun: true })
   await dry.run()
-  same("drive: a dry run sweeps no worktree", dry.calls.filter((entry) => entry[0] === "git" && entry.includes("worktree")).length, 0)
+  same("drive: a dry run sweeps no worktree",dry.calls.filter((entry) => entry[0] === "git" && entry.includes("worktree")).length, 0)
 }
 
 /** The release train inside the tick: its ports, its dry-run lines and its ticket writes. */
@@ -7208,10 +7296,18 @@ const replanCases = async () => {
     oversized.launched[0]?.invocation.model,
     JSON.parse(recordsOn(oversized, "launch")[0] ?? "{}").kind,
     existsSync(replanFile) ? JSON.parse(readFileSync(replanFile, "utf8")).stuck : null,
-    requestsOf(oversized.calls, 30).length,
+    requestsOf(oversized.calls, 30).filter((text) => !text.startsWith(marked("replan", ""))).length,
     only(oversized.calls, "merge").length,
     noNotice(oversized),
   ], [1, OPUS, "replan", { branch, pr: 30, partNumber: null }, 0, 0, [0, 0, 0]])
+  // The owner order of 2026-12-11: the tick closes the pull request, keeps its branch, and orders the split on the same tick.
+  same("drive: a 59,000 line pull request closes on the tick that starts its re-plan run, keeps its branch and orders only the split answer", [
+    only(oversized.calls, "closePull").map((entry) => entry.slice(1)),
+    only(oversized.calls, "deleteBranch").length,
+    commentsOf(oversized.calls, 30).filter((text) => text.startsWith(marked("replan", ""))).length,
+    oversizedOrder.includes("`Plan: split`, never `Plan: fresh`"),
+    commentsOf(oversized.calls, 30).some((text) => text.includes(`Its branch \`${branch}\` is kept`)),
+  ], [[["ui", 30]], 0, 1, true, true])
   T("drive: the over-cap replan order names the cap reason, the branch as the source and the 400-line split rules",
     oversizedOrder.includes("size-over-cap:59000")
     && oversizedOrder.includes(`the branch \`${branch}\` (\`pull/30/head\`) as the source`)
@@ -7226,7 +7322,7 @@ const replanCases = async () => {
   same("drive: a 59,000 line pull request with blocking findings, red checks and conflicts gets one replan run and no fix, ci-fix or merge-forward", [
     hugeRed.launched.length,
     JSON.parse(recordsOn(hugeRed, "launch")[0] ?? "{}").kind,
-    requestsOf(hugeRed.calls, 30).length,
+    requestsOf(hugeRed.calls, 30).filter((text) => !text.startsWith(marked("replan", ""))).length,
   ], [1, "replan", 0])
 
   const overHundred = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { changedFiles: 101 })] } })
@@ -7258,7 +7354,62 @@ const replanCases = async () => {
 
   const spentOverCap = scenario({ tickets: [ticket(7, { comments: [replanLaunch(-90 * MINUTE), replanRecord(1, "chore/ticket-7-old")] })], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
   await spentOverCap.run()
-  same("drive: an over-cap pull request after MAX_REPLANS parks the ticket and closes the pull request", [spentOverCap.launched.length, only(spentOverCap.calls, "closePull").map((entry) => entry.slice(1)), recordsOn(spentOverCap, "parked")[0]?.includes("size-over-cap:500")], [0, [["ui", 30]], true])
+  same("drive: an over-cap pull request after MAX_REPLANS is closed and split again, never parked", [spentOverCap.launched.length, only(spentOverCap.calls, "closePull").map((entry) => entry.slice(1)), recordsOn(spentOverCap, "parked").length, only(spentOverCap.calls, "deleteBranch").length], [1, [["ui", 30]], 0, 0])
+
+  // api#1121 at 2,575 lines closes and splits; a 380-line pull request changes nothing.
+  const api1121 = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [], comments: [], diffFiles: [diffFile("apps/web/a.ts", 2575)] })] } })
+  await api1121.run()
+  const at380 = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 380)], checks: [check("Unit Tests"), check("Checks")] })] } })
+  await at380.run()
+  same("drive: a 2,575-line pull request is closed and gets a split re-plan, and a 380-line pull request is neither closed nor re-planned", [
+    only(api1121.calls, "closePull").length, api1121.launched.map((entry) => entry.order.includes("## This order (replan)") && entry.order.includes("`Plan: split`")),
+    only(at380.calls, "closePull").length, at380.launched.length, recordsOn(at380, "replan").length,
+  ], [1, [true], 0, 0, 0])
+
+  // The owner decision of 2026-12-11: the size re-plan has its own count, a record at the close and a park when a split leaves no smaller piece.
+  const sizeLaunch = (offset, from, reasons) => launchComment("replan", "chore/ticket-7-replan", offset, null, { model: OPUS, overCap: { branch: from, reasons } })
+  const sizeRecord = (from, offset = -30 * MINUTE) => comment("replan", JSON.stringify({ plan: "size", branch: from, pr: 30, part: null, count: 1, overCap: ["size-over-cap:500"], at: iso(offset) }), offset)
+  const bigPull = (lines = 500) => ({ ui: [pull(30, { reviews: [], comments: [], diffFiles: [diffFile("apps/web/a.ts", lines)] })] })
+  const closeOrder = (scene) => scene.calls.findIndex((entry) => entry[0] === "closePull")
+  const recordOrder = (scene) => scene.calls.findIndex((entry) => entry[0] === "comment" && entry[2] === 7 && entry[3].startsWith(marked("replan", "")))
+  const closed = JSON.parse(recordsOn(oversized, "replan")[0] ?? "{}")
+  same("drive: the tick writes the replan record on the ticket before it closes the pull request, so a crash after the close leaves a record", [
+    recordOrder(oversized) >= 0 && recordOrder(oversized) < closeOrder(oversized),
+    [closed.plan, closed.branch, closed.pr, closed.overCap],
+    JSON.parse(recordsOn(oversized, "launch")[0] ?? "{}").overCap?.reasons,
+  ], [true, ["size", branch, 30, ["size-over-cap:59000"]], ["size-over-cap:59000"]])
+
+  const sizeCrashed = scenario({ tickets: [ticket(7, { comments: [launchComment("build", "chore/ticket-7", -300 * MINUTE), sizeRecord("chore/ticket-7")] })] })
+  await sizeCrashed.run()
+  const noSizeRecord = scenario({ tickets: [ticket(7, { comments: [launchComment("build", "chore/ticket-7", -300 * MINUTE)] })] })
+  await noSizeRecord.run()
+  same("drive: a branch that its size record names as left gets a new branch for the next build, and a branch with no record keeps its name", [
+    sizeCrashed.launched.map((entry) => entry.worktree.split("/").at(-1)), noSizeRecord.launched.map((entry) => entry.worktree.split("/").at(-1)),
+  ], [["chore-ticket-7-r2"], ["chore-ticket-7"]])
+
+  const sizeSpent = scenario({ tickets: [ticket(7, { comments: [sizeLaunch(-120 * MINUTE, "chore/ticket-7-a", ["size-over-cap:9000"]), sizeLaunch(-60 * MINUTE, "chore/ticket-7-b", ["size-over-cap:3000"])] })], pulls: bigPull() })
+  await sizeSpent.run()
+  same("drive: an over-cap pull request after MAX_SIZE_REPLANS size re-plans parks the ticket and starts no run", [sizeSpent.launched.length, recordsOn(sizeSpent, "parked")[0]?.includes("after 2 size re-plans")], [0, true])
+
+  const stalled = scenario({ tickets: [ticket(7, { comments: [sizeLaunch(-60 * MINUTE, "chore/ticket-7-old", ["size-over-cap:450"])] })], pulls: bigPull() })
+  await stalled.run()
+  const shrunk = scenario({ tickets: [ticket(7, { comments: [sizeLaunch(-60 * MINUTE, "chore/ticket-7-old", ["size-over-cap:3000"])] })], pulls: bigPull() })
+  await shrunk.run()
+  const retried = scenario({ tickets: [ticket(7, { comments: [sizeLaunch(-60 * MINUTE, branch, ["size-over-cap:500"])] })], pulls: bigPull() })
+  await retried.run()
+  same("drive: a split that leaves a piece no smaller than the piece before it parks the ticket, a smaller piece or a retry on the same branch gets its re-plan", [
+    [stalled.launched.length, recordsOn(stalled, "parked")[0]?.includes("no smaller than the piece before it")],
+    [shrunk.launched.length, recordsOn(shrunk, "parked").length],
+    [retried.launched.length, recordsOn(retried, "parked").length],
+  ], [[0, true], [1, 0], [1, 0]])
+
+  const apart = scenario({ tickets: [ticket(7, { comments: [...ladder("chore/ticket-7", "build"), sizeLaunch(-90 * MINUTE, "chore/ticket-7-old", ["size-over-cap:9000"])] })] })
+  await apart.run()
+  same("drive: a size re-plan launch never counts toward MAX_REPLANS, so a ladder end still gets its re-plan run", [apart.launched.length, recordsOn(apart, "parked").length], [1, 0])
+
+  const keptRecord = scenario({ tickets: [ticket(7, { comments: [sizeLaunch(-60 * MINUTE, branch, ["size-over-cap:59000"]), sizeRecord(branch)] })], pulls: bigPull(59000) })
+  await keptRecord.run()
+  same("drive: a size record never closes the pull request as a stuck plan and never deletes its branch", [only(keptRecord.calls, "deleteBranch").length, keptRecord.launched.length], [0, 1])
 
   const noReplanOrClose = (scene) => [
     scene.launched.length,
@@ -7505,6 +7656,8 @@ const measuredCases = async () => {
   same("drive: measured: a second tick posts no second comment and still does not merge", [notes(again).length, only(again.calls, "merge").length], [0, 0])
   const given = await settled({ pullBody: `Tracks thomasluizon/orbit-tickets#7\n\n${LINE}\n\nRemaining: none` })
   same("drive: measured: a Measured line merges with no comment", [only(given.calls, "merge").length, notes(given).length], [1, 0])
+  const kept = await settled({ pullBody: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: owner-work: count the open pull requests of the list after the first ticks, target 0, and record Measured: <n> on orbit-api" })
+  same("drive: measured: an owner-work Remaining item that keeps the measure open merges with no Measured request", [only(kept.calls, "merge").length, notes(kept).length, kept.launched.length], [1, 0, 0])
   const bare = await settled({ pullBody: "Tracks thomasluizon/orbit-tickets#7\n\nMeasured: 6.1 ms\n\nRemaining: none" })
   same("drive: measured: a Measured line with no where does not merge", [only(bare.calls, "merge").length, notes(bare).length], [0, 1])
   const none = await settled({ body: best("none: no cost to measure") })

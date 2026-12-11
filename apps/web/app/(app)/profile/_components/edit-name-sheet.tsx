@@ -110,7 +110,7 @@ export function EditNameSheet({ open, onOpenChange, guided = false }: Readonly<E
           autoFocus
           onSubmit={handleSave}
         />
-        {profile?.email ? <PersonalText expanded translate="no" className="text-sm text-[var(--fg-2)]">{profile.email}</PersonalText> : null}
+        {profile?.email ? <PersonalText expanded translate="no" size="sm" tone="fg2">{profile.email}</PersonalText> : null}
         {error && (
           <p
             role="alert"

@@ -1,0 +1,20 @@
+name: Install Playwright Chromium
+description: Restore the cached download and install the lockfile-pinned Playwright Chromium
+
+runs:
+  using: composite
+  steps:
+    - name: Read the locked Playwright version
+      id: playwright
+      shell: bash
+      run: echo "version=$(./node_modules/.bin/playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore the Playwright Chromium download
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ runner.os }}-playwright-chromium-${{ steps.playwright.outputs.version }}
+
+    - name: Install lockfile-pinned Playwright Chromium
+      shell: bash
+      run: ./node_modules/.bin/playwright install chromium

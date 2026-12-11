@@ -7,6 +7,7 @@ import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { i18n } from '@/lib/i18n'
 import { createTokensV2 } from '@/lib/theme'
 import { HabitRow, type HabitRowProps } from '@/components/habits/habit-row'
+import { StyleSheet } from 'react-native'
 import { __resetTestHostConfig, __setWindowDimensions } from '@/test-mocks/react-native'
 import { measureInteractionFills } from '@/__tests__/support/interaction-fill-geometry'
 
@@ -51,7 +52,7 @@ function visibleMeta(root: ReactTestInstance): string[] {
 }
 
 function titleColor(root: ReactTestInstance, title: string): unknown {
-  const text = root.findAll((node) => String(node.type) === 'Text' && node.props.children === title)[0]!
+  const text = root.findAll((node) => String(node.type) === 'Text' && node.props.children === title && (StyleSheet.flatten(node.props.style) as { opacity?: number }).opacity !== 0)[0]!
   return [text.props.style].flat(Infinity).reduce((color: unknown, style) => (style as { color?: unknown } | null)?.color ?? color, undefined)
 }
 

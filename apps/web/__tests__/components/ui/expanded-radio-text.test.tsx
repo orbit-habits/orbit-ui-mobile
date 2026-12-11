@@ -8,6 +8,7 @@ import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import type axe from 'axe-core'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
+import { typeRoles } from '@orbit/shared/theme'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 
@@ -353,7 +354,7 @@ describe('expanded RadioRow personal text in Chromium', () => {
         await expect.poll(() => page.locator(`[data-slot="${slot}"]`).evaluate((element) => {
           const style = getComputedStyle(element)
           return parseFloat(style.lineHeight) / parseFloat(style.fontSize)
-        })).toBe(1.25)
+        })).toBeCloseTo(composition === 'expandedStack' && slot === 'list-row-title' ? typeRoles.row.lineHeight : 1.25, 5)
       }
     } finally { await page.close() }
   })

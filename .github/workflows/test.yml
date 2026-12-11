@@ -782,6 +782,8 @@ jobs:
           package-manager-cache: false
       - uses: ./.github/actions/restore-npm-cache
       - run: npm ci || npm ci
+      - uses: ./.github/actions/install-playwright-chromium
+        if: matrix.project != 'jsdom'
       - name: Run web shard with coverage
         timeout-minutes: 16
         working-directory: apps/web

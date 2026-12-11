@@ -70,10 +70,7 @@ export function NotificationRow({ item, onOpen, onDelete }: Readonly<{
         </View>
         <View style={styles.content}>
           <View style={styles.topRow}>
-            <View style={styles.titleSlot}><PersonalText testID="notification-title" style={[styles.title, {
-              fontFamily: item.isRead ? 'Geist_400Regular' : 'Geist_500Medium',
-              color: item.isRead ? tokens.fg2 : tokens.fg1,
-            }]}>{item.title}</PersonalText></View>
+            <View style={styles.titleSlot}><PersonalText testID="notification-title" size="base" leading="readable" weight={item.isRead ? 400 : 500} tone={item.isRead ? 'fg2' : 'fg1'}>{item.title}</PersonalText></View>
             <Text style={[styles.meta, { color: tokens.fg2 }]}>
               {formatNotificationRelativeTime(item.createdAtUtc, (key, values) => t(`notifications.${key}`, values))}
             </Text>
@@ -113,7 +110,6 @@ const styles = StyleSheet.create({
   content: { flex: 1, minWidth: 0, gap: 4 },
   topRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   titleSlot: { flex: 1, minWidth: 0 },
-  title: { fontSize: 16, lineHeight: 22.4 },
   meta: { fontFamily: 'GeistMono_400Regular', fontSize: 12 },
   body: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21 },
   target: { flexDirection: 'row', alignItems: 'center', gap: 8 },

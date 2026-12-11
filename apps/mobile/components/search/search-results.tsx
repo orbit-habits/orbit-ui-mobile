@@ -59,9 +59,9 @@ export function SearchResult({ habit, query, today = formatAPIDate(nowDate()), o
   const accessibleName = [actionLabel ?? t('habits.search.open', { name: habit.title }), ...(status ? [status.label] : []), ...matches.map((match) => match.text)].join(' ')
   return <View style={{ flexDirection: 'row', minWidth: 0, alignItems: 'center' }}><Pressable role="button" accessibilityRole="button" disabled={disabled} accessibilityLabel={accessibleName} accessibilityState={{ disabled }} onPress={onOpen} onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)} testID="search-result-row" style={({ pressed }) => [styles.row, { flex: 1, minWidth: 0 }, { backgroundColor: pressed ? tokens.bgHover : tokens.bgCard, outlineColor: tokens.hairlineGhost }]}>
     <View importantForAccessibility="no-hide-descendants" style={[styles.well, { backgroundColor: tokens.bgWell }]}>{habit.emoji ? <Text style={styles.emoji}>{habit.emoji}</Text> : <Text style={[styles.initial, { color: tokens.fg2 }]}>{habitInitial(habit.title)}</Text>}</View>
-    <View style={styles.content}><PersonalText onClampedChange={setClamped} style={[styles.name, { color: tokens.fg1, lineHeight: 23.8 }]}>{habit.title}</PersonalText>
+    <View style={styles.content}><PersonalText onClampedChange={setClamped} size="md" leading="readable" tone="fg1">{habit.title}</PersonalText>
       <SearchHabitStatusLine status={status} color={tokens.fg2} />
-      {matches.map((match) => <View key={match.id} style={{ minWidth: 0 }}><Text style={[styles.match, { color: hoverForeground(currentTheme, tokens.fg3, pressed) }]}>{match.label}</Text>{match.fragment !== null ? <PersonalText style={[styles.match, { color: tokens.fg2 }]}>{match.fragment}</PersonalText> : null}</View>)}
+      {matches.map((match) => <View key={match.id} style={{ minWidth: 0 }}><Text style={[styles.match, { color: hoverForeground(currentTheme, tokens.fg3, pressed) }]}>{match.label}</Text>{match.fragment !== null ? <PersonalText role="meta" tone="fg2">{match.fragment}</PersonalText> : null}</View>)}
     </View><ChevronRight size={20} color={tokens.fg3} />
   </Pressable>{actionLabel ? <PersonalTextDetails iconOnly clamped={clamped}>{habit.title}</PersonalTextDetails> : null}</View>
 }
