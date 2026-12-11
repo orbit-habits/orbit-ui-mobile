@@ -5131,30 +5131,53 @@ const withLatestEvent = async (env, token, candidate) => {
   return candidate
 }
 
+const SENTRY_RESOLVED_FILE = "sentry-resolved.json"
+
+/** The Sentry issues that the driver resolved: the issue id, then the time of the resolve and the number of the newest closed ticket whose fix release it named. */
+const readResolved = (stateDir) => {
+  try {
+    const record = JSON.parse(readFileSync(join(stateDir, SENTRY_RESOLVED_FILE), "utf8"))
+    return record !== null && typeof record === "object" && !Array.isArray(record) ? record : {}
+  } catch {
+    return {}
+  }
+}
+
 /**
- * Resolves the Sentry issue of a finding in the release that carries its fix. The issue is unresolved and every ticket that names it is closed.
- * The release is the newest production deployment that contains the merge of the newest closed ticket. With no such deployment yet, the issue stays unresolved and the next tick tries again.
- * A resolved issue leaves the unresolved list, so the call happens once. A failed call logs `intake resolve-failed` and the next tick tries again.
+ * Settles the Sentry issue of a finding that only closed tickets name. It returns true when the issue regressed after a resolve of the driver
+ * in the fix release of the newest closed ticket, so a new ticket is due. It returns false otherwise.
+ * The fix release is the newest production deployment that contains the merge of the newest closed ticket. With no such deployment yet, the issue stays as it is, so nothing is filed and the next tick tries again.
+ * With one, a regressed issue that the driver has not resolved for this ticket is resolved in that release instead of filed: Sentry then regresses it only on an event of that release or a newer one.
+ * The resolve needs the `event:write` token, never the read token of the intake. A resolved issue leaves the unresolved list, so the call happens once. A failed call logs `intake resolve-failed` and the next tick tries again.
  */
-const resolveFixed = async (env, token, found, named) => {
-  if (found.issue === undefined || env.dryRun || named.length === 0 || named.some((ticket) => ticket.state === "OPEN")) return
+const settleFixed = async (env, resolveToken, found, named, { regressed = false } = {}) => {
+  if (found.issue === undefined || env.dryRun || named.length === 0 || named.some((ticket) => ticket.state === "OPEN")) return false
   const newest = named.reduce((latest, ticket) => (Date.parse(ticket.closedAt) > Date.parse(latest.closedAt) ? ticket : latest))
   try {
     const release = await env.github.sentryFixRelease(found.issue.project.slug, newest.number)
-    if (release === null) return
-    await sentryResolve(env.fetchJson, token, found.issue, release)
+    if (release === null) return false
+    const resolved = readResolved(env.stateDir)
+    const before = resolved[found.issue.id]
+    if (regressed && before?.ticket === newest.number && found.regressedAt > before.at) return true
+    if (resolveToken === null) return false
+    await sentryResolve(env.fetchJson, resolveToken, found.issue, release)
+    writeFileSync(join(env.stateDir, SENTRY_RESOLVED_FILE), `${JSON.stringify({ ...resolved, [found.issue.id]: { at: env.now(), ticket: newest.number } })}\n`)
     log(env, "intake", "resolved", `${found.issue.shortId} in ${release} (#${newest.number})`)
   } catch (error) {
     log(env, "intake", "resolve-failed", `${found.issue.shortId}: ${error.message}`)
   }
+  return false
 }
 
 /** Hourly: one `Bug` ticket for each Sentry issue and each alert that no ticket holds, and for each regressed issue that only closed tickets hold. */
 const intake = async (env, mem) => {
   const candidates = []
   const sentryToken = await env.keychain("orbit-sentry-token")
+  // Sentry's Update an Issue endpoint needs event:write or event:admin (https://docs.sentry.io/api/events/update-an-issue/), and the read token has neither.
+  const resolveToken = sentryToken === null ? null : await env.keychain("orbit-sentry-resolve-token")
   if (sentryToken === null) log(env, "intake", "skipped", "no orbit-sentry-token in the Keychain")
-  else for (const issue of await sentryIssues(env.fetchJson, sentryToken)) {
+  else if (resolveToken === null) log(env, "intake", "resolve-skipped", "no orbit-sentry-resolve-token in the Keychain")
+  if (sentryToken !== null) for (const issue of await sentryIssues(env.fetchJson, sentryToken)) {
     const candidate = sentryCandidate(issue)
     if (candidate !== null) candidates.push(candidate)
   }
@@ -5180,9 +5203,11 @@ const intake = async (env, mem) => {
     const named = known.filter((ticket) => found.held(`${ticket.title}\n${ticket.body}`))
     const earlier = named.length === 0 ? [] : regressionOf(found, named)
     if (earlier === null) {
-      await resolveFixed(env, sentryToken, found, named)
+      await settleFixed(env, resolveToken, found, named)
       continue
     }
+    // A regressed issue that closed tickets name is filed only after the driver resolved it in the fix release: an event before that is the live build without the fix.
+    if (earlier.length > 0 && !(await settleFixed(env, resolveToken, found, named, { regressed: true }))) continue
     if (findingGivenUp(env, issues, found.finding, found.regressedAt ?? 0)) {
       log(env, "intake", "notice-held", found.label)
       continue
