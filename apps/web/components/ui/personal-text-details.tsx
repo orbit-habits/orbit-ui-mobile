@@ -9,7 +9,7 @@ import { PersonalTextAction } from '@/components/ui/personal-text-action'
 
 const Sheet = dynamic(() => import('@/components/ui/sheet').then((module) => module.Sheet), { loading: () => null })
 
-const TONE_COLOR = { fg1: 'var(--fg-1)', fg2: 'var(--fg-2)', fg3: 'var(--fg-3)', statusBadText: 'var(--status-bad-text)' } as const
+const TONE_COLOR = { fg1: 'var(--fg-1)', fg2: 'var(--fg-2)', fg3: 'var(--fg-3)', statusBadText: 'var(--status-bad-text)', inherit: 'inherit' } as const
 
 function detailsTypography(typography: PersonalTextTypography | undefined, proposed: boolean): PersonalTextTypography {
   return { ...typography, tone: proposed ? 'fg3' : typography?.tone }

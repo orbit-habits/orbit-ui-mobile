@@ -6,7 +6,7 @@ import { Text } from '@/components/ui/text'
 
 export type PersonalTextTypography = Pick<ComponentProps<typeof Text>, 'role' | 'size' | 'weight' | 'tone' | 'leading'>
 
-type PersonalTextProps = Omit<ComponentProps<'span'>, 'children' | 'role' | 'color'> & PersonalTextTypography & {
+type PersonalTextProps = Omit<ComponentProps<'span'>, 'children' | 'role' | 'color' | 'style' | 'className'> & PersonalTextTypography & {
   children: string
   lines?: 1 | 2
   expanded?: boolean
@@ -86,22 +86,22 @@ function drawnLeading(typography: PersonalTextTypography, expanded: boolean, lon
   return (expanded || long) && (roleLeading === undefined || roleLeading < 1.4) ? 'readable' : undefined
 }
 
-export function PersonalText({ children, lines: lineLimit = 2, expanded = false, unclamped = false, flush = false, fill = false, onClampedChange, role, size, weight, tone, leading, className = '', style, ...props }: Readonly<PersonalTextProps>) {
+export function PersonalText({ children, lines: lineLimit = 2, expanded = false, unclamped = false, flush = false, fill = false, onClampedChange, role, size, weight, tone, leading, ...props }: Readonly<PersonalTextProps>) {
   const parts = children.split(/(\s+)/u)
   const singleToken = parts.filter((part) => part.trim()).length <= 1
   const singleLine = singleToken || lineLimit === 1 && !expanded
   const declared = [role, size, weight, leading].some((value) => value !== undefined)
   const textRef = useRef<HTMLSpanElement>(null)
   useClampedText(textRef, children, lineLimit, expanded, onClampedChange)
-  const readableLineHeight = useReadableLineHeight(textRef, children, style, !singleToken)
-  const typography = { role, size, weight, tone, leading: declared ? drawnLeading({ role, leading }, expanded, readableLineHeight !== style?.lineHeight) : undefined }
+  const readableLineHeight = useReadableLineHeight(textRef, children, undefined, !singleToken)
+  const typography = { role, size, weight, tone, leading: declared ? drawnLeading({ role, leading }, expanded, readableLineHeight !== undefined) : undefined }
   const lineHeight = declared ? undefined : readableLineHeight ?? (expanded ? 1.4 : undefined)
-  const legacyStyle = { ...style, whiteSpace: singleLine ? 'nowrap' : 'normal', overflowWrap: 'normal', wordBreak: 'normal', hyphens: 'none', lineHeight } as const
-  if (expanded && singleToken) return <Text {...typography} fit="prose" inset={!flush} legacyClassName={className} legacyStyle={legacyStyle}>
+  const legacyStyle = { whiteSpace: singleLine ? 'nowrap' : 'normal', overflowWrap: 'normal', wordBreak: 'normal', hyphens: 'none', lineHeight } as const
+  if (expanded && singleToken) return <Text {...typography} fit="prose" inset={!flush} legacyStyle={legacyStyle}>
     <ScrollableToken {...props} data-personal-text="" data-personal-text-expanded="" accessibleName={children} className="block min-w-0 max-w-full">{children}</ScrollableToken>
   </Text>
   return <Text {...typography} ref={textRef} aria-label={children} {...props} data-personal-text="" data-personal-text-unclamped={unclamped ? '' : undefined} data-personal-text-expanded={expanded ? '' : undefined}
-    fit={!singleLine && (expanded || unclamped) ? 'prose' : 'user'} lines={singleLine ? 1 : 2} fill={fill} inset={expanded && !flush} legacyClassName={className} legacyStyle={legacyStyle}>
+    fit={!singleLine && (expanded || unclamped) ? 'prose' : 'user'} lines={singleLine ? 1 : 2} fill={fill} inset={expanded && !flush} legacyStyle={legacyStyle}>
     {singleLine ? children : <PersonalTokens parts={parts} expanded={expanded} accessibleName={children} lineHeight={lineHeight} />}
   </Text>
 }
