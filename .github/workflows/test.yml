@@ -480,6 +480,11 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
+      - name: Check that the eval catalog is the exporter output
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        uses: ./.github/actions/check-eval-catalog
+
       - name: Run the tools harness
         if: ${{ !cancelled() && needs.plan.outputs.tools == 'true' }}
         run: node tools/test-tools.mjs

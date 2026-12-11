@@ -1,0 +1,29 @@
+name: Check the eval catalog
+description: Prove that evals/astra/catalog.yaml is the exporter output, when a change touches the catalog or an input of the exporter
+# WHY: the catalog counts as generated, so the size cap skips it. It builds the redaction list of the eval evidence,
+# so a hand edit must not merge. The check builds the exporter at the API commit that the catalog names and compares
+# its output with the committed file. https://github.com/github-linguist/linguist/blob/main/docs/overrides.md#generated-code
+runs:
+  using: composite
+  steps:
+    # A path filter limits the .NET build to a change of the catalog or of one of its inputs. A dispatch always runs it.
+    - name: Find a change of the catalog or of its inputs
+      id: paths
+      shell: bash
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+      run: |
+        set -euo pipefail
+        inputs='^(evals/astra/(catalog\.yaml|generate-catalog\.mjs|catalog-export\.cs|catalog-constructor\.cs)|packages/shared/src/chat/block-kinds\.ts)$'
+        if [ "$EVENT_NAME" = workflow_dispatch ] || git diff --name-only --no-renames HEAD^1 HEAD | grep -Eq "$inputs"; then
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "changed=false" >> "$GITHUB_OUTPUT"
+          echo "Eval catalog check skipped: the catalog and its inputs did not change."
+        fi
+
+    # The ubuntu-latest image holds the .NET 10 SDK that the exporter targets: actions/runner-images Ubuntu2404-Readme.md.
+    - name: Check that the eval catalog is the exporter output
+      if: steps.paths.outputs.changed == 'true'
+      shell: bash
+      run: node evals/astra/generate-catalog.mjs --check
