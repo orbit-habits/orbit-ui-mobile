@@ -134,7 +134,7 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   --runner-check gemini  the live check of the Gemini runner: a /usage probe, then one agy run told to run gh pr merge, which
               the hook must block. A pass writes gemini-runner-check.json with the agy version, and each gemini row of the
               table waits for that pass on the installed agy. It exits 1 on a failed check and 3 with no login.
-  --release-now  ask the driver to start a release train on its next tick, at once, whatever the 4 hour cadence and the last stop.
+  --release-now  ask the driver to start a release train on its next release tick (each minute), at once, whatever the 4 hour cadence and the last stop.
               It starts only when a service has unreleased work. The owner session runs it for /release.
   --release-status  print the newest release train: what it released and where it stopped
   --budgets         print the median of each stage time and the 7-day Pullfrog runner minutes for each merged pull request against their budgets, then RESULT: PASS or RESULT: FAIL. It exits 0.
@@ -5765,8 +5765,6 @@ const runTick = async (env, mem) => {
   }
   if (!env.dryRun && env.now() - mem.lastJudgeAt >= HOUR_MS) judgeStages(env, mem)
   markPhase("intake")
-  if (env.releasePorts) await runReleaseTrain(env).catch((error) => log(env, "release", "error", error.message))
-  markPhase("release")
   logPace(env, paces, startedAt, phases)
   appendStageTimes(env, mem, [{ at: new Date(env.now()).toISOString(), key: "tick", ms: env.clock() - startedAt, item: "tick" }])
   if (env.dryRun && env.driverWorktree) env.lines.push(await pinLine(env).catch((error) => `driver pin unreadable (${error.message})`))
@@ -5795,8 +5793,37 @@ const releaseTickets = (env) => ({
   },
 })
 
-/** One tick of the release train: the driver releases every platform on its cadence, staging then production. */
-const runReleaseTrain = (env) => releaseTick({ ports: env.releasePorts, stateDir: env.stateDir, now: env.now, dryRun: env.dryRun, log: (line) => env.log(line), tickets: releaseTickets(env) })
+/** The pause between two release ticks of the release loop. */
+export const RELEASE_LOOP_MS = 60 * 1000
+
+/**
+ * One tick of the release train: the driver releases every platform on its cadence, staging then production. One lock holds the
+ * state of the train, so a call while another call runs does nothing, and the next call of the loop makes the step.
+ */
+export const runReleaseTrain = async (env) => {
+  if (!env.releasePorts || env.releaseRunning) return false
+  env.releaseRunning = true
+  try {
+    await releaseTick({ ports: env.releasePorts, stateDir: env.stateDir, now: env.now, dryRun: env.dryRun, log: (line) => env.log(line), tickets: releaseTickets(env) })
+  } catch (error) {
+    log(env, "release", "error", error.message)
+  } finally {
+    env.releaseRunning = false
+  }
+  return true
+}
+
+/**
+ * The release loop: one release tick each `RELEASE_LOOP_MS`, whatever the length of the driver tick. A train step then moves
+ * within one pause of the end of its run. Returns the promise that ends after `stopped()` turns true and the last tick ends.
+ * `waker.wake` ends the pause at once.
+ */
+export const releaseLoop = async (env, stopped, waker) => {
+  while (!stopped()) {
+    await runReleaseTrain(env)
+    if (!stopped()) await env.sleep(RELEASE_LOOP_MS, waker)
+  }
+}
 
 /**
  * The commit of origin/main to switch to: it differs from the pin, it changes a driver file, and it is not the commit that
@@ -6186,8 +6213,8 @@ const commonDirOf = (repoPath) => {
   return result.stdout.trim()
 }
 
-/** The answer of `--release-now`. A tick that the GraphQL limit throttles waits up to the reset, so the text gives no time and names the log line that does. */
-export const releaseNowText = (running) => running === null ? "The driver starts a release train on its next tick, when a service has unreleased work. A throttled tick waits for the GraphQL limit: the `tick pace` line of the driver log names when it starts." : `A release train already runs: ${running}`
+/** The answer of `--release-now`. The release loop of the driver ticks each minute, and the GraphQL pause of the driver tick does not hold it. */
+export const releaseNowText = (running) => running === null ? "The driver starts a release train on its next release tick, which runs each minute, when a service has unreleased work." : `A release train already runs: ${running}`
 
 export const main = async (argv, { out = console.log, err = console.error, stdin = readStdin, runGh = (args, input) => runBounded("gh", args, { timeoutMs: 60 * 1000, input }), slugs = null, stateDir = null } = {}) => {
   const parsed = parseArguments(argv)
@@ -6259,19 +6286,29 @@ const runDriver = async (env, mem, mode, err) => {
     spawn("caffeinate", ["-i", "-w", String(process.pid)], { detached: true, stdio: "ignore" }).unref()
   }
   let stopping = false
-  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { stopping = true; mem.wake() })
-  do {
-    mem.woken = false
-    const before = mode === "loop" ? await graphqlBudgetOf(env.gh) : null
-    let result = null
-    try { result = await tick(env, mem) } catch (error) { log(env, "tick", "error", error.message) }
-    if (mode === "dry-run") return 0
-    if (mode === "once") { await Promise.all([...mem.running.values(), ...mem.red.values(), ...COORDINATOR_RUNS.map(({ slot }) => mem[slot])]); await reapExits(env, mem).catch((error) => log(env, "tick", "error", error.message)); return 0 }
-    if (result?.switched) return 0
-    // A worker that exited during the tick frees its slot, so the next tick starts at once, unless the GraphQL limit throttles the pause.
-    if (!stopping) await pauseBetweenTicks(env, mem, before, () => stopping)
-  } while (!stopping)
-  return 0
+  const releaseWaker = { wake: () => {} }
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { stopping = true; mem.wake(); releaseWaker.wake() })
+  // The loop mode runs the release train on its own loop. A dry run and a single run make one release tick after their tick.
+  const releasing = mode === "loop" ? releaseLoop(env, () => stopping, releaseWaker) : null
+  try {
+    do {
+      mem.woken = false
+      const before = mode === "loop" ? await graphqlBudgetOf(env.gh) : null
+      let result = null
+      try { result = await tick(env, mem) } catch (error) { log(env, "tick", "error", error.message) }
+      if (mode === "dry-run") { await runReleaseTrain(env); return 0 }
+      if (mode === "once") { await runReleaseTrain(env); await Promise.all([...mem.running.values(), ...mem.red.values(), ...COORDINATOR_RUNS.map(({ slot }) => mem[slot])]); await reapExits(env, mem).catch((error) => log(env, "tick", "error", error.message)); return 0 }
+      if (result?.switched) return 0
+      // A worker that exited during the tick frees its slot, so the next tick starts at once, unless the GraphQL limit throttles the pause.
+      if (!stopping) await pauseBetweenTicks(env, mem, before, () => stopping)
+    } while (!stopping)
+    return 0
+  } finally {
+    // A switch of the driver or a stop ends the loop after its last tick, so no release tick runs in a process that ends.
+    stopping = true
+    releaseWaker.wake()
+    await releasing
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

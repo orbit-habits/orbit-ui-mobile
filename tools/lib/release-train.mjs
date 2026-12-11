@@ -1,7 +1,7 @@
 /**
  * The release train of the delivery driver. One train releases every service that has unreleased work, staging first and
  * then production, in the order API, web, landing, mobile (Android, then iOS). The train state is one file in the driver
- * state directory. Each tick advances the train by at most one dispatch or one check, and a step is written before it is
+ * state directory. Each tick of the release loop of the driver (each 60 seconds) advances the train by at most one dispatch or one check, and a step is written before it is
  * dispatched, so a restart resumes the train and never dispatches a step twice.
  *
  * Every outward read and write goes through `ports`, so a test runs the whole train with no network.
@@ -488,7 +488,7 @@ export const releaseTick = async (ctx) => {
 }
 
 /**
- * `/release`: asks the driver to start a train on its next tick, whatever the cadence and the last stop. Returns the summary
+ * `/release`: asks the driver to start a train on its next release tick, whatever the cadence and the last stop. Returns the summary
  * of a train that already runs, or null after it wrote the request.
  */
 export const requestTrain = (stateDir) => {
