@@ -7,6 +7,7 @@ import { basename, join, relative } from "node:path"
 import { mapLine, parseDiff, toRanges } from "./diff.mjs"
 import { coveredLines, mutationScope, parseLcov } from "./lcov.mjs"
 import { findLostTests, gitDiff, isTestFile } from "./lost-tests.mjs"
+import { BudgetExceeded, budgetReason, DEFAULT_BUDGET_MINUTES, startBudget } from "./budget.mjs"
 import { headMutants } from "./head-mutants.mjs"
 import { baseMutants } from "./stryker.mjs"
 import { projectOf, relatedTests, runCoverage } from "./vitest.mjs"
@@ -32,8 +33,19 @@ const prepareBase = (repo, base, directory) => {
  * Runs the check in the head checkout `repo`. Returns `{ lost, review, killed, survived }`: `lost` holds the head lines that no head test covers,
  * `review` the lines that the pull request changed and the lost tests that the check cannot run, `killed` the base mutants that the
  * lost tests killed, `survived` the base kills that the head does not kill. A given `workDirectory` keeps the incremental reports of the base runs after the check.
+ *
+ * The budget counts from the start. Each run gets the time that remains and the guard checks the budget before each run. A run over the budget ends
+ * (the kill reaches its process group), and each lost test file goes to `review` with the reason `over the 10 minute budget`. The results that the guard found before that stay.
  */
-export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = () => {}, timeoutMs = 10 * 60 * 1000, workDirectory }) => {
+export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = () => {}, budgetMs = DEFAULT_BUDGET_MINUTES * 60 * 1000, workDirectory }) => {
+  const budget = startBudget(budgetMs)
+  /** Runs `run(timeoutMs)` with the time that remains. A run that the budget ended throws `BudgetExceeded`, whatever its own error. */
+  const within = async (run) => {
+    let value
+    try { value = await run(budget.left()) } catch (error) { budget.left(); throw error }
+    budget.left()
+    return value
+  }
   const repo = realpathSync(given)
   const diffText = gitDiff(repo, base, head)
   const result = { lost: [], review: [], killed: [], survived: [] }
@@ -49,7 +61,7 @@ export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = ()
   const baseCheckout = join(work, "base")
   let runs = 0
   const coverage = async (checkout, workspace, project, tests) => {
-    const run = await runCoverage({ checkout, workspace, project, tests, coverageDirectory: join(work, `coverage-${runs++}`), timeoutMs })
+    const run = await within((timeoutMs) => runCoverage({ checkout, workspace, project, tests, coverageDirectory: join(work, `coverage-${runs++}`), timeoutMs }))
     const lines = new Map([...parseLcov(run.lcov, join(checkout, workspace))].map(([path, hits]) => [relative(checkout, path), hits]))
     return { ...run, lines, files: new Map([...lines].map(([path, hits]) => [path, new Set(coveredLines(hits))])) }
   }
@@ -72,7 +84,7 @@ export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = ()
     for (const test of lostTests) {
       const skip = (reason) => result.review.push({ test: test.file, reason })
       if (test.workspace === null) { skip("no workspace runs the test file"); continue }
-      const project = await projectOf({ checkout: baseCheckout, workspace: test.workspace, file: test.file, timeoutMs })
+      const project = await within((timeoutMs) => projectOf({ checkout: baseCheckout, workspace: test.workspace, file: test.file, timeoutMs }))
       if (project === null) { skip("no Vitest project runs the test file at the base commit"); continue }
       const run = await coverage(baseCheckout, test.workspace, project, [test.file])
       if (run.lcov === "") { skip(`the base coverage run failed: ${run.output}`); continue }
@@ -94,7 +106,7 @@ export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = ()
     for (const [key, group] of groups) {
       const [workspace, project] = key.split("|")
       const label = `base-${basename(workspace)}-${project}`
-      const mutants = await baseMutants({ checkout: baseCheckout, workspace, project, scope: scopes.get(key), workDirectory: work, name: label, incrementalFile: join(work, `${label}-incremental.json`), timeoutMs })
+      const mutants = await within((timeoutMs) => baseMutants({ checkout: baseCheckout, workspace, project, scope: scopes.get(key), workDirectory: work, name: label, incrementalFile: join(work, `${label}-incremental.json`), timeoutMs }))
       result.killed.push(...mutants.killed)
       result.review.push(...mutants.review)
       log(`base mutants ${key}: ${mutants.killed.length} killed`)
@@ -108,7 +120,7 @@ export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = ()
       }
       result.review.push(...entries(changedLines, { reason: CHANGED }))
       const sources = [...new Set([...mapped.keys()].map((name) => name.split("|")[1]))]
-      const headTests = await relatedTests({ checkout: repo, workspace, project, files: sources, timeoutMs })
+      const headTests = await within((timeoutMs) => relatedTests({ checkout: repo, workspace, project, files: sources, timeoutMs }))
       // No head test runs the sources: every mapped line loses its coverage.
       const run = headTests.length === 0 ? { lcov: null, files: new Map() } : await coverage(repo, workspace, project, headTests)
       if (run.lcov === "") { result.review.push(...[...new Set([...group.keys()].map((name) => name.split("|")[0]))].map((test) => ({ test, reason: `the head coverage run failed: ${run.output}` }))); continue }
@@ -120,7 +132,7 @@ export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = ()
       const head = await headMutants({
         checkout: repo, workspace, project, killed: mutants.killed, changed,
         lostTests: [...new Set([...group.keys()].map((name) => name.split("|")[0]))], headTests, baseIncrementalFile: join(work, `${label}-incremental.json`),
-        workDirectory: work, name: `head-${basename(workspace)}-${project}`, timeoutMs,
+        workDirectory: work, name: `head-${basename(workspace)}-${project}`, remaining: budget.left,
       })
       result.survived.push(...head.survived)
       // A mutant on a line that the pull request changed is listed once for each test, unless the coverage check listed the line.
@@ -128,6 +140,10 @@ export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = ()
       result.review.push(...head.review, ...head.changed.filter((entry) => !listed(entry)).map((entry) => ({ ...entry, reason: CHANGED })))
       log(`head mutants ${key}: ${head.survived.length} survived`)
     }
+  } catch (error) {
+    if (!(error instanceof BudgetExceeded)) throw error
+    log(`the budget of ${budgetMs} ms ended the run`)
+    result.review.push(...lostTests.map((test) => ({ test: test.file, reason: budgetReason(budgetMs) })))
   } finally {
     try { execFileSync("git", ["worktree", "remove", "--force", baseCheckout], { cwd: repo, stdio: "ignore" }) } catch { /* The rmSync below removes the folder. */ }
     if (workDirectory === undefined) rmSync(work, { recursive: true, force: true })

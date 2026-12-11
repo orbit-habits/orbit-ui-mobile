@@ -1,7 +1,8 @@
 import { execFileSync, spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { mapLine, mapLines, parseDiff, toRanges } from "../lib/deleted-test-guard/diff.mjs"
+import { BudgetExceeded, budgetReason, startBudget } from "../lib/deleted-test-guard/budget.mjs"
 import { judgeMutants, mutantKey, reportKey } from "../lib/deleted-test-guard/compare.mjs"
 import { CHANGED, checkCoverage } from "../lib/deleted-test-guard/coverage.mjs"
 import { headMutants } from "../lib/deleted-test-guard/head-mutants.mjs"
@@ -67,6 +68,8 @@ const GUARD_FILES = {
   "apps/web/lib/gate.ts": "export function gate(admin: boolean, count: number) {\n  return admin ||\n    count > 0\n}\n\nexport function twice(value: number) {\n  return value * 2\n}\n",
   "apps/web/__tests__/gate.test.ts": "import { gate } from '../lib/gate'\n\nit('opens', () => {\n  expect(gate(false, 1)).toBe(true)\n})\n",
   "apps/web/__tests__/twice.test.ts": "import { twice } from '../lib/gate'\n\nit('doubles', () => {\n  expect(twice(2)).toBe(4)\n})\n",
+  "apps/web/lib/stall.ts": "export const stall = (value: number) => value + 1\n",
+  "apps/web/__tests__/stall.test.ts": "import { writeFileSync } from 'node:fs'\nimport { stall } from '../lib/stall'\n\nit('never ends', () => {\n  writeFileSync(process.env.GUARD_STALL_PID_FILE!, String(process.pid))\n  for (;;) { stall(1) }\n})\n",
   "apps/web/lib/boot.ts": "Object.assign(globalThis, { booted: true })\n",
   "apps/web/__tests__/other.test.ts": "it('runs', () => {\n  expect(1).toBe(1)\n})\n",
   "apps/web/__tests__/setup.ts": "import '../lib/boot'\n",
@@ -134,9 +137,17 @@ const pureCases = () => {
   T("readMutants throws on a report with no files, no mutants or no tests, never reads it as no mutant", throws({}) && throws({ files: { "a.ts": {} } }) && throws({ files: {}, testFiles: { "a.test.ts": {} } }))
   const base = (extra) => ({ file: "a.ts", start: 2, end: 2, startColumn: 4, endColumn: 9, mutator: "ArithmeticOperator", replacement: "a + b", status: "Killed", tests: ["a.test.ts"], ...extra })
   const head = (status) => new Map([[mutantKey({ file: "a.ts", start: 5, end: 5, startColumn: 4, endColumn: 9, mutator: "ArithmeticOperator", replacement: "a + b" }), { status }]])
-  const judge = (mutant, status, place = { file: "a.ts", start: 5, end: 5 }) => judgeMutants({ killed: [mutant], placeOf: () => place, headByKey: status === undefined ? new Map() : head(status) })
+  const judge = (mutant, status, place = { file: "a.ts", start: 5, end: 5 }, retried = false) => judgeMutants({ killed: [mutant], placeOf: () => place, headByKey: status === undefined ? new Map() : head(status), retried })
   same("judgeMutants passes a killed mutant and fails a survived mutant and a mutant with no coverage", [judge(base(), "Killed").passed.length, judge(base(), "Survived").survived, judge(base(), "NoCoverage").survived.length], [1, [{ file: "a.ts", line: 5, mutator: "ArithmeticOperator", replacement: "a + b", tests: ["a.test.ts"] }], 1])
-  same("judgeMutants passes a timeout on both runs and sends other results to review", [judge(base({ status: "Timeout" }), "Timeout").passed.length, judge(base(), "Timeout").review.map((entry) => entry.reason), judge(base(), undefined).review.map((entry) => entry.reason), judge(base(), "Ignored").review.length], [1, ["the mutant is Timeout on the head commit"], ["no head mutant for the base mutant"], 1])
+  same("judgeMutants passes a timeout on both runs and sends other results to review", [judge(base({ status: "Timeout" }), "Timeout").passed.length, judge(base(), "Timeout").review.length, judge(base(), undefined).review.map((entry) => entry.reason), judge(base(), "Ignored").review.length], [1, 0, ["no head mutant for the base mutant"], 1])
+  same("judgeMutants holds a base kill that times out on head for a second run, then sends it to review as a timeout on head", [judge(base(), "Timeout").retry.length, judge(base(), "Timeout", undefined, true).retry.length, judge(base(), "Timeout", undefined, true).review.map((entry) => entry.reason), judge(base({ status: "Timeout" }), "Timeout", undefined, true).passed.length], [1, 0, ["timeout on head"], 1])
+  const clock = { now: 0 }
+  const budget = startBudget(100, () => clock.now)
+  clock.now = 99
+  const before = budget.left()
+  clock.now = 100
+  same("the budget returns the time that remains and throws at the deadline", [before, (() => { try { budget.left(); return null } catch (error) { return error instanceof BudgetExceeded } })()], [1, true])
+  same("the budget reason names the minutes", [budgetReason(600_000), budgetReason(600)], ["over the 10 minute budget", "over the 0.01 minute budget"])
   same("judgeMutants lists a mutant on a changed line as changed, never as survived", (({ changed, survived }) => [changed.length, survived.length])(judge(base(), "Survived", null)), [1, 0])
   const reported = { file: "a.ts", location: { start: { line: 5, column: 4 }, end: { line: 5, column: 9 } }, mutatorName: "ArithmeticOperator", replacement: "a + b" }
   same("reportKey matches the key of a base mutant at its head line", reportKey(reported), mutantKey(base({ start: 5, end: 5 })))
@@ -150,7 +161,7 @@ const pureCases = () => {
 const repoCases = (repository) => {
   const cli = (...args) => spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), ...args], { cwd: repository, encoding: "utf8" })
   const badCommit = (...args) => { const run = cli(...args); return run.status === 2 && run.stderr.includes("--base and --head must name commits") }
-  T("--help exits 0 and invalid arguments exit 2", cli("--help").status === 0 && cli("-h").status === 0 && cli("-h").stdout.startsWith("usage: deleted-test-guard.mjs") && badCommit() && badCommit("--base", "") && badCommit("--plan", "--base=--stat") && badCommit("--base", "main", "--head", "") && badCommit("--plan", "--base", "main", "--head=--stat") && cli("--base", "main", "--nope").status === 2 && cli("--base", "no-such-ref").status === 2)
+  T("--help exits 0 and invalid arguments exit 2", cli("--help").status === 0 && cli("-h").status === 0 && cli("-h").stdout.startsWith("usage: deleted-test-guard.mjs") && badCommit() && badCommit("--base", "") && badCommit("--plan", "--base=--stat") && badCommit("--base", "main", "--head", "") && badCommit("--plan", "--base", "main", "--head=--stat") && cli("--base", "main", "--nope").status === 2 && cli("--base", "no-such-ref").status === 2 && ["0", "-1", "abc", ""].every((value) => cli("--base", "main", "--budget-minutes", value).status === 2))
 
   branch(repository, "real-git-diff", {
     "apps/web/lib/sub.ts": null, "apps/web/lib/subtract.ts": BASE_FILES["apps/web/lib/sub.ts"], "apps/web/lib/space name.ts": "const flag = true\n++ new note\n",
@@ -225,6 +236,20 @@ const coverageCases = async (repository) => {
   same("a deleted test of a function that stays lists the surviving mutants with their file and their lost test", survivors, ["apps/web/lib/limit.ts|apps/web/__tests__/limit.test.ts", "packages/shared/src/clamp.ts|apps/web/__tests__/limit.test.ts"])
   same("a deleted test of a function that stays gives lost lines in the workspace and the shared folder, and exit 1", lostFiles, ["apps/web/lib/limit.ts", "packages/shared/src/clamp.ts"])
 
+  // A budget that ends in the middle of a run kills the process group of the run, so no test worker stays alive.
+  branch(repository, "guard-stall", { "apps/web/__tests__/stall.test.ts": null })
+  const pidFile = join(root, "stall.pid")
+  process.env.GUARD_STALL_PID_FILE = pidFile
+  const stallBudgetMs = 25_000
+  const stalled = await checkCoverage({ repo: repository, base: "main", budgetMs: stallBudgetMs })
+  delete process.env.GUARD_STALL_PID_FILE
+  const alive = (pid) => { try { process.kill(pid, 0); return true } catch { return false } }
+  const workerPid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0
+  for (let wait = 0; wait < 40 && alive(workerPid); wait++) await new Promise((done) => setTimeout(done, 100))
+  same("a budget that ends in the middle of a run kills the test worker and lists the lost test file for review", [workerPid > 0, alive(workerPid), stalled.lost, stalled.survived, stalled.review], [true, false, [], [], [{ test: "apps/web/__tests__/stall.test.ts", reason: budgetReason(stallBudgetMs) }]])
+  const tiny = spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), "--repo", repository, "--base", "main", "--budget-minutes", "0.01"], { encoding: "utf8" })
+  same("--budget-minutes 0.01 stops the runs and lists every lost test file for review", [tiny.status, JSON.parse(tiny.stdout || "null")], [0, { lost: [], review: [{ test: "apps/web/__tests__/stall.test.ts", reason: "over the 0.01 minute budget" }], killed: [], survived: [] }])
+
   const runCli = () => {
     const run = spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), "--repo", repository, "--base", "main"], { encoding: "utf8" })
     return { status: run.status, ...JSON.parse(run.stdout || '{"lost":[],"review":[],"killed":[],"survived":[]}') }
@@ -285,7 +310,7 @@ const coverageCases = async (repository) => {
 
 const headCases = async () => {
   const killed = [{ file: "a.ts", start: 2, end: 2, startColumn: 4, endColumn: 9, mutator: "ArithmeticOperator", replacement: "a + b", status: "Killed", tests: ["a.test.ts"] }]
-  const run = (changed) => headMutants({ checkout: "/none", workspace: "apps/web", project: "unit", killed, changed, lostTests: ["a.test.ts"], headTests: [], baseIncrementalFile: "/none", workDirectory: "/none", name: "x", timeoutMs: 1 })
+  const run = (changed) => headMutants({ checkout: "/none", workspace: "apps/web", project: "unit", killed, changed, lostTests: ["a.test.ts"], headTests: [], baseIncrementalFile: "/none", workDirectory: "/none", name: "x", remaining: () => 1 })
   const shifted = await run(new Map([["a.ts", { newPath: "b.ts", hunks: [{ oldStart: 1, oldCount: 0, newStart: 1, newCount: 3 }] }]]))
   same("headMutants with no head test lists each base kill as survived at its head line, with no Stryker run", shifted.survived.map((entry) => [entry.file, entry.line, entry.tests]), [["b.ts", 5, ["a.test.ts"]]])
   const touched = await run(new Map([["a.ts", { newPath: "a.ts", hunks: [{ oldStart: 2, oldCount: 1, newStart: 2, newCount: 1 }] }]]))
@@ -293,19 +318,42 @@ const headCases = async () => {
   writeFileSync(join(root, "base-incremental.json"), "{}")
   const mutantOf = (start, tests) => ({ ...killed[0], start, end: start, tests })
   const reportOf = (status, line) => ({ files: { "a.ts": { mutants: [{ status, location: { start: { line, column: 4 }, end: { line, column: 9 } }, mutatorName: "ArithmeticOperator", replacement: "a + b" }] } } })
-  const withRun = (killedMutants, changed, result) => headMutants({
+  // `results` is one result for every run, or a list with one result for each run. `calls` records the runs.
+  const calls = []
+  const withRun = (killedMutants, changed, results) => headMutants({
     checkout: "/none", workspace: "apps/web", project: "unit", killed: killedMutants, changed, lostTests: ["k.test.ts", "d.test.ts"], headTests: ["x.test.ts"],
-    baseIncrementalFile: join(root, "base-incremental.json"), workDirectory: root, name: "stub", timeoutMs: 1, run: async () => result,
+    baseIncrementalFile: join(root, "base-incremental.json"), workDirectory: root, name: "stub", remaining: () => 1,
+    run: async (options) => { calls.push({ mutate: options.mutate, force: options.force, name: options.name }); return Array.isArray(results) ? results[calls.length - 1] : results },
   })
   const hunk = new Map([["a.ts", { newPath: "a.ts", hunks: [{ oldStart: 8, oldCount: 1, newStart: 8, newCount: 1 }] }]])
   const failed = await withRun([mutantOf(2, ["k.test.ts"]), mutantOf(8, ["d.test.ts"])], hunk, { report: null, output: "boom" })
   same("a failed head run lists the tests of its mutants for review and keeps the changed lines", [failed.survived, failed.review, failed.changed], [[], [{ test: "k.test.ts", reason: "the head mutant run failed: boom" }], [{ test: "d.test.ts", file: "a.ts", start: 8, end: 8 }]])
+  calls.length = 0
   const headReview = await withRun([mutantOf(2, ["k.test.ts"]), { ...mutantOf(5, []), status: "Timeout" }], new Map(), { report: { files: { "a.ts": { mutants: [...reportOf("Timeout", 2).files["a.ts"].mutants, ...reportOf("Ignored", 5).files["a.ts"].mutants] } } } })
-  same("headMutants sends a base kill that times out on head and an unattributed base timeout with another status to review", headReview.review, [
-    { test: "k.test.ts", file: "a.ts", start: 2, end: 2, reason: "the mutant is Timeout on the head commit" },
+  same("headMutants sends a base kill that times out twice on head and an unattributed base timeout with another status to review", headReview.review, [
+    { test: "k.test.ts", file: "a.ts", start: 2, end: 2, reason: "timeout on head" },
     { test: "k.test.ts", file: "a.ts", start: 5, end: 5, reason: "the mutant is Ignored on the head commit" },
     { test: "d.test.ts", file: "a.ts", start: 5, end: 5, reason: "the mutant is Ignored on the head commit" },
   ])
+  const runs = (mutants) => ({ files: { "a.ts": { mutants } } })
+  const mutantReport = (status, line) => reportOf(status, line).files["a.ts"].mutants
+  same("a timeout on head runs again, forced, on only the lines of the timed out mutant", [calls.length, calls.map((call) => call.force), [...calls[1].mutate], calls.map((call) => call.name)], [2, [true, true], [["a.ts", [{ start: 2, end: 2 }]]], ["stub", "stub-retry"]])
+  calls.length = 0
+  const again = await withRun([mutantOf(2, ["k.test.ts"])], new Map(), [{ report: reportOf("Timeout", 2) }, { report: reportOf("Killed", 2) }])
+  same("a mutant that times out once and is killed on the second run passes", [calls.length, again.survived, again.review, again.changed], [2, [], [], []])
+  calls.length = 0
+  const twice = await withRun([mutantOf(2, ["k.test.ts"])], new Map(), [{ report: reportOf("Timeout", 2) }, { report: reportOf("Timeout", 2) }])
+  same("a mutant that times out twice on head goes to review and not to survived", [calls.length, twice.survived, twice.review], [2, [], [{ test: "k.test.ts", file: "a.ts", start: 2, end: 2, reason: "timeout on head" }]])
+  calls.length = 0
+  const mixed = await withRun([mutantOf(2, ["k.test.ts"]), mutantOf(3, ["k.test.ts"])], new Map(), [{ report: runs([...mutantReport("Timeout", 2), ...mutantReport("Killed", 3)]) }, { report: runs([...mutantReport("Killed", 2), ...mutantReport("Survived", 3)]) }])
+  same("the second run changes only the verdict of a timed out mutant", [calls.length, mixed.survived, mixed.review], [2, [], []])
+  calls.length = 0
+  await withRun([{ ...mutantOf(2, ["k.test.ts"]), status: "Timeout" }], new Map(), { report: reportOf("Timeout", 2) })
+  same("a base timeout that times out on head runs once", calls.length, 1)
+  calls.length = 0
+  let stopped = null
+  try { await headMutants({ checkout: "/none", workspace: "apps/web", project: "unit", killed: [mutantOf(2, ["k.test.ts"])], changed: new Map(), lostTests: ["k.test.ts"], headTests: ["x.test.ts"], baseIncrementalFile: join(root, "base-incremental.json"), workDirectory: root, name: "late", remaining: () => { throw new BudgetExceeded("over") }, run: async () => { throw new Error("no run after the budget") } }) } catch (error) { stopped = error }
+  T("headMutants starts no run when the budget has ended", stopped instanceof BudgetExceeded, String(stopped))
   same("headMutants skips a kill in a file that the pull request deletes", (await run(new Map([["a.ts", { newPath: null, hunks: [] }]]))).survived, [])
 }
 
