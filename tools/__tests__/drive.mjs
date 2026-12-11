@@ -570,6 +570,10 @@ const mergeBarCases = (approved) => {
   T("lib/github.mjs: a guard comment at an older head does not", !needsWholeDiff({ ...ready, comments: [guardComment({ guardHead: "a".repeat(40) })] }))
   T("lib/github.mjs: a guard comment by another author does not", !needsWholeDiff({ ...ready, comments: [guardComment({ author: "someone" })] }))
   same("lib/github.mjs: a guard comment at the head with no whole-diff review fails the bar", barOf({ comments: [guardComment()] }), ["whole-diff-review-missing"])
+  const gatedGuard = { ...gated("pass"), comments: [...gated("pass").comments, guardComment()] }
+  same("lib/github.mjs: a fixed head with a passing gate review and a guard comment at the head fails the bar", barOf(gatedGuard, answered), ["whole-diff-review-missing"])
+  same("lib/github.mjs: a fixed head with a guard comment at the head and a whole-diff approval passes the bar", barOf({ ...gatedGuard, reviews: [blockedEarlier, wholeDiffReview("> Whole diff: ok")] }, { ...answered, wholeDiffRequests: requests }), [])
+  same("lib/github.mjs: a fixed head with a guard comment at an older head leaves the bar as it was", barOf({ ...gated("pass"), comments: [...gated("pass").comments, guardComment({ guardHead: "a".repeat(40) })] }, answered), [])
   same("lib/github.mjs: a guard comment at the head with a whole-diff approval after the request passes the bar", barOf({ comments: [guardComment()], reviews: [wholeDiffReview("> Whole diff: ok")] }, { wholeDiffRequests: requests }), [])
 
   const [first, second, last] = [ready.commits.at(-3), ready.commits.at(-2), ready.commits.at(-1)]

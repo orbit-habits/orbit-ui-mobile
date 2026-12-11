@@ -1833,6 +1833,16 @@ const reviewOnceCases = async () => {
   same("drive: a clean second review after the fix merges with no whole-diff request", await outcome(fixPush(second("APPROVED"))), [[], 1, 1, 0])
   same("drive: a second review that only repeats the first finding at a moved line merges", await outcome(fixPush(second(CHANGES_REQUESTED, { blocking: [{ path: "a", line: 9, body: "BLOCKING:  x" }] }))), [[], 1, 1, 0])
   same("drive: a second review that names a new BLOCKING finding gets a fix order and does not merge", await outcome(fixPush(second(CHANGES_REQUESTED, { blocking: [{ path: "a", line: 2, body: "BLOCKING: y" }] }))), [[], 0, 0, 1])
+  const guardAt = (sha) => comment(null, `<!-- deleted-test-guard:${sha} -->\nFor the AI review`, -4 * MINUTE, { author: "github-actions", guardHead: sha })
+  const guardOutcome = async (extra) => { const scene = fixPush(extra); const result = await outcome(scene); return [result, scene.launched.length] }
+  const guarded = await guardOutcome({ comments: [comment("ticket", "T"), guardAt(HEAD)] })
+  same("drive: a fixed head with a guard comment at the head asks the whole-diff pass and does not merge", guarded[0].slice(0, 3), [[`${PLAIN} whole diff`], 1, 0])
+  const guardAsked = await guardOutcome({ comments: [comment("ticket", "T"), guardAt(HEAD), comment("request", `${PLAIN} whole diff`, -3 * MINUTE)] })
+  same("drive: a whole-diff request that no review answered gets no second request, runs no gate review yet and holds the merge", guardAsked[0].slice(0, 3), [[], 0, 0])
+  const guardApproved = await guardOutcome({ comments: [comment("ticket", "T"), guardAt(HEAD), comment("request", `${PLAIN} whole diff`, -10 * MINUTE)], reviews: [blockingBefore, review("APPROVED", HEAD, -6 * MINUTE, { body: "> Whole diff: clean" })] })
+  same("drive: a whole-diff approval of the guard items at the fixed head lets the merge go", guardApproved[0].slice(0, 3), [[], 1, 1])
+  const guardOld = await guardOutcome({ comments: [comment("ticket", "T"), guardAt(OLD_HEAD)] })
+  same("drive: a guard comment at an older head leaves the fixed head as it was", guardOld[0].slice(0, 3), [[INCREMENTAL], 1, 1])
   const driverPaths = { files: ["tools/drive.mjs"], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] }
   let askedBeforeGate = null
   const driverFix = fixPush({ ...driverPaths, gate: () => { askedBeforeGate = commentsOf(driverFix.calls, 30).some((text) => text.includes(INCREMENTAL)); return gatePass } })

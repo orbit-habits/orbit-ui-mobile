@@ -1155,6 +1155,8 @@ export const mergeBar = (pull, context = {}) => {
   // A head after a complete blocking round needs the driver's own gate review of the new commits, not a second Pullfrog verdict.
   if (fixedBlockingFindings(pull, context.answeredReviews) !== null) {
     if (gateReviewOf(pull)?.verdict !== "pass") failed.push("gate-review-missing")
+    // The gate review reads no guard comment: the lost tests that only the review can judge need a whole-diff approval at this head too.
+    if (guardOwesReview(pull) && !wholeDiffApproved(pull, context)) failed.push("whole-diff-review-missing")
   } else {
     const review = newestReview(pull)
     if (review === null || (review.commit !== pull.headSha && carriedApproval(pull) === null) || review.state !== "APPROVED") failed.push("review-not-approved-at-head")
