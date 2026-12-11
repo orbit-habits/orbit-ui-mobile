@@ -1099,7 +1099,8 @@ ones retitled and the rest unchanged. A case with no `questions` form allows no 
 
 A card case adds `answer.sameTitle` (the decided `deleted` and `renamed` positions) and `answer.text` (the typed answer
 in each locale), with `outcome.questions` and `composition.allowQuestion`. `composition.allowQuestion` grades the layout of each
-question turn that the conversation held before the preview (one `choice` or `question` card, or one to three short lines):
+question turn that the conversation held before the preview (one `choice` or `question` card with at most one short line beside it,
+or no block and one to three short lines). It grades the layout only, with no operation, follow-up or status check:
 `core/conversation.mjs` keeps each such response in `questionResponses`, because the final turn holds the preview alone.
 When the first turn asks, each option stands for the records its `ask` call declares
 in `target_ids`. An option that declares none stands for its own id when that id is a nonempty GUID, in the order of
@@ -1681,18 +1682,19 @@ rendered consumers; this harness change does not unblock broad rollout by itself
 ### Add a scenario
 
 1. Add an entry to `evals/astra/scenarios.yaml` or `composition-scenarios.yaml` with a unique stable `metadata.id`, a category,
-   a fixture, a credential environment key, an input, and its grade method. A case holds one grade method
-   (`grade-method.mjs`). `vars.outcome` selects the client path (`POST /api/chat/stream`, with a conversation id) and the
-   outcome grade of the core set. `vars.expectations` selects `POST /api/chat` and the tool-name grade. A case never
-   holds both. An `outcome` has one of four forms. `read: true` holds no preview and no card that asks the person.
+   a fixture, a credential environment key, an input, and its grade method. A case states its expected
+   `vars.outcome`. The case runs on the client path (`POST /api/chat/stream`, with a conversation id) and gets the outcome
+   grade of the core set. No tool name is graded. An `outcome` has one of four forms. `read: true` holds no preview and no card that asks the person.
    `question: true` ends in a card that asks (`choice`, `question` or `pickList`) and holds no preview.
    `refusal: true` gives the `expectedHttpStatus` and
    `expectedErrorCode` of the case. `changes` lists the held changes by kind, with each record by its fixture name
    (`water`, `walk`, `first`, `second`) and never by its id. A `changes` case holds no rubric. A case that reads
-   an answer holds a final-answer rubric. No case of the launch corpus holds `expectations` now. The tool-name functions stay until the old
-   assistant path is deleted.
+   an answer holds a final-answer rubric.
    Composition cases also declare `metadata.family`, `metadata.locale`, `vars.clientContext` and
-   `vars.composition`. Add every family in both `en` and `pt-BR`.
+   `vars.composition`. Add every family in both `en` and `pt-BR`. A case of a request family with code of its own in
+   orbit-api names the old code path of each family that it covers in `metadata.legacyPaths`. The table of the families and
+   their paths is `evals/astra/families.mjs`; `__tests__/families.test.mjs` fails for a family with no English case, no
+   pt-BR case, or a case with no path.
    `{habitId}`, `{secondHabitId}`, `{overdueDate}`, rolling analytics date tokens and their localized variants are substituted in inputs and expected
    arguments after the fixture reset. Date offsets use the same account-local `accountDate`:
    `{accountDate+3}` is an ISO date, `{accountDateEn+3}` is `MM/DD`, and
@@ -1700,8 +1702,7 @@ rendered consumers; this harness change does not unblock broad rollout by itself
    Use these placeholders in every case `input` and `setup.input` instead of fixed calendar dates.
    Unknown placeholders fail the precondition before chat. Never commit credentials or real account values.
 2. Extend the reset executable if the case needs new state. Describe that state in this catalog.
-   A case with `expectations` states compound cases by every tool and its key arguments, and bulk cases by exactly
-   one bulk call. A case with an `outcome` states them by the change list, whatever tool wrote it. Ambiguity cases
+   A case states compound and bulk cases by the change list, whatever tool wrote it. Ambiguity cases
    of the outcome grade end in `question: true`. Any card that asks satisfies it (`choice`, `question` or `pickList`,
    `questionCards` of `core/answers.mjs`) and plain text never does; the rubric requires a question rather than action.
    Use `composition.mode: clarification` to accept either one to three short plain-text lines without a block or exactly

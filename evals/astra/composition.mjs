@@ -215,7 +215,8 @@ export function composition(output, context) {
 }
 
 // The layout of each question turn that a conversation held before the preview of a case that allows one question first:
-// `runCase` (core/conversation.mjs) keeps the response of each such turn, as the final turn holds the preview alone.
+// `runCase` (core/conversation.mjs) keeps the response of each such turn, as the final turn holds the preview alone. It grades
+// the layout only: no operation, follow-up or status check.
 function questionTurnFailure(parsed, expected, vars) {
   if (expected.mode !== 'preview' || expected.allowQuestion !== true) return null
   for (const response of parsed.questionResponses ?? []) {
