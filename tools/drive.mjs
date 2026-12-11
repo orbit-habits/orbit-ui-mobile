@@ -26,7 +26,7 @@ import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
 import { LOGIN_ERROR, pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
-import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
+import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sentryResolve, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
@@ -5131,6 +5131,24 @@ const withLatestEvent = async (env, token, candidate) => {
   return candidate
 }
 
+/**
+ * Resolves the Sentry issue of a finding in the release that carries its fix. The issue is unresolved and every ticket that names it is closed.
+ * The release is the newest production deployment that contains the merge of the newest closed ticket. With no such deployment yet, the issue stays unresolved and the next tick tries again.
+ * A resolved issue leaves the unresolved list, so the call happens once. A failed call logs `intake resolve-failed` and the next tick tries again.
+ */
+const resolveFixed = async (env, token, found, named) => {
+  if (found.issue === undefined || env.dryRun || named.length === 0 || named.some((ticket) => ticket.state === "OPEN")) return
+  const newest = named.reduce((latest, ticket) => (Date.parse(ticket.closedAt) > Date.parse(latest.closedAt) ? ticket : latest))
+  try {
+    const release = await env.github.sentryFixRelease(found.issue.project.slug, newest.number)
+    if (release === null) return
+    await sentryResolve(env.fetchJson, token, found.issue, release)
+    log(env, "intake", "resolved", `${found.issue.shortId} in ${release} (#${newest.number})`)
+  } catch (error) {
+    log(env, "intake", "resolve-failed", `${found.issue.shortId}: ${error.message}`)
+  }
+}
+
 /** Hourly: one `Bug` ticket for each Sentry issue and each alert that no ticket holds, and for each regressed issue that only closed tickets hold. */
 const intake = async (env, mem) => {
   const candidates = []
@@ -5161,7 +5179,10 @@ const intake = async (env, mem) => {
   for (const found of candidates) {
     const named = known.filter((ticket) => found.held(`${ticket.title}\n${ticket.body}`))
     const earlier = named.length === 0 ? [] : regressionOf(found, named)
-    if (earlier === null) continue
+    if (earlier === null) {
+      await resolveFixed(env, sentryToken, found, named)
+      continue
+    }
     if (findingGivenUp(env, issues, found.finding, found.regressedAt ?? 0)) {
       log(env, "intake", "notice-held", found.label)
       continue
@@ -6116,7 +6137,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     },
     launchGates: async () => readLaunchGates(home),
     keychain: async (service) => { const result = await runBounded("security", ["find-generic-password", "-s", service, "-w"], { timeoutMs: 15 * 1000 }); return result.status === 0 && result.stdout.trim() !== "" ? result.stdout.trim() : null },
-    fetchJson: async (url, { headers }) => { const response = await fetch(url, { headers }); if (!response.ok) throw new Error(`${url} returned ${response.status}`); return { body: await response.json(), link: response.headers.get("link") } },
+    fetchJson: async (url, { headers, method, body }) => { const response = await fetch(url, { headers, method, body }); if (!response.ok) throw new Error(`${url} returned ${response.status}`); return { body: await response.json(), link: response.headers.get("link") } },
     snapshot: () => workerApi.readSnapshot(join(home, ".claude", "usage-snapshot.json")),
     // A row of the table names its own home. Without a row, the worker account uses the worker directory.
     authStatus: async (name = MAIN, runner = "claude", row = null) => {

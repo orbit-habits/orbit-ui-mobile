@@ -45,6 +45,8 @@ import {
   resolveThreads,
   retarget,
   reviewSection,
+  sentryFixRelease,
+  sentryResolve,
   setStatus,
   ticketReader,
   trackedMergeSha,
@@ -635,6 +637,25 @@ const pullfrogAndDeploymentCases = async (seams) => {
   same("lib/github.mjs: a blocker with no repository label has every hold unmet", (await unmetDeployFirst({ ...blocker, repoKey: null }, seams(scripted([]).run))).length, 2)
   const noHold = scripted([])
   same("lib/github.mjs: a blocker with no deploy-first label has no hold and reads nothing", [await unmetDeployFirst({ ...blocker, labels: ["repo:ui"] }, seams(noHold.run)), noHold.calls.length], [[], 0])
+
+  // The deployment rows were read from the production deployments of orbit-ui-mobile and orbit-api on 2026-12-11. The release names are the version of the newest releases of the Sentry projects.
+  const SHIPPED = { api: "aab18735d69018b108c0aedac3afbfff40749b84", web: "75b7b725e9d11ad00ed7f1abe724ed42cc570ab4" }
+  const shipping = { "orbit-api": { task: "deploy", deployment: { id: 11, sha: SHIPPED.api, created_at: "2026-12-08T20:30:00Z" } }, "orbit-web": { task: "deploy", deployment: { id: 12, sha: SHIPPED.web, created_at: "2026-12-11T00:30:00Z" } }, "orbit-mobile": { task: "android-release", deployment: { id: 13, sha: SHIPPED.web, created_at: "2026-12-11T18:22:22Z", payload: { android_version_code: "263", app_version: "1.3.182", track: "open" } } } }
+  const fixRoutes = (project, compare) => [
+    ["pr list", () => json(compare === null ? [] : [{ number: 9, body: `Tracks ${TICKET_REPOSITORY}#${NEWEST_TICKET}`, mergedAt: "2026-12-08T10:00:00Z", mergeCommit: { oid: "c".repeat(40) } }])],
+    [`task=${shipping[project].task}`, () => json([shipping[project].deployment])],
+    [`deployments/${shipping[project].deployment.id}/statuses`, () => json([{ state: "success" }])],
+    ["/compare/", () => compare],
+  ]
+  for (const [project, release] of [["orbit-api", `Orbit.Api@${SHIPPED.api}`], ["orbit-web", SHIPPED.web], ["orbit-mobile", "org.useorbit.app@1.3.182+263"]]) {
+    same(`lib/github.mjs: the fix release of a ${project} issue is the Sentry release of the production deployment that carries the merge`, await sentryFixRelease(project, NEWEST_TICKET, seams(scripted(fixRoutes(project, "ahead\n")).run)), release)
+  }
+  same("lib/github.mjs: a production deployment that does not carry the merge gives no fix release", await sentryFixRelease("orbit-web", NEWEST_TICKET, seams(scripted(fixRoutes("orbit-web", "behind\n")).run)), null)
+  same("lib/github.mjs: a ticket with no merged pull request gives no fix release and reads no deployment", await sentryFixRelease("orbit-web", NEWEST_TICKET, seams(scripted(fixRoutes("orbit-web", null)).run)), null)
+  same("lib/github.mjs: a Sentry project with no repository gives no fix release and reads nothing", [await sentryFixRelease("orbit-docs", NEWEST_TICKET, seams(noHold.run)), noHold.calls.length], [null, 0])
+  const sent = []
+  await sentryResolve(async (url, options) => { sent.push([url, options.method, options.headers.Authorization, JSON.parse(options.body)]); return { body: {}, link: null } }, "token", { id: "7881309699" }, "org.useorbit.app@1.3.182+263")
+  same("lib/github.mjs: the Sentry resolve is a PUT of status resolved with the release in statusDetails.inRelease", sent, [["https://sentry.io/api/0/organizations/orbit-ai-habit-tracker/issues/7881309699/", "PUT", "Bearer token", { status: "resolved", statusDetails: { inRelease: "org.useorbit.app@1.3.182+263" } }]])
 }
 
 const writeCases = async (seams) => {

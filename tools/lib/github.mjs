@@ -1257,7 +1257,7 @@ export const pullfrogWeek = async (repositoryKey, sinceIso, seams = {}) => {
   return { pulls: pulls.length, minutes }
 }
 
-/** The newest deployment of an environment and task whose latest status is `success`, or null. */
+/** The newest deployment of an environment and task whose latest status is `success`, or null. It holds the `payload` that the release workflow wrote. */
 export const deployedAt = async (repositoryKey, environment, task, seams = {}) => {
   const api = bind(seams)
   const slug = api.slugOf(repositoryKey)
@@ -1265,7 +1265,7 @@ export const deployedAt = async (repositoryKey, environment, task, seams = {}) =
   const deployments = parseJson("gh api deployments", await api.run(["api", `repos/${slug}/deployments?${query}`]))
   for (const deployment of [...deployments].sort((first, second) => second.created_at.localeCompare(first.created_at))) {
     const latest = parseJson("gh api deployment statuses", await api.run(["api", `repos/${slug}/deployments/${deployment.id}/statuses?per_page=1`]))[0]
-    if (latest?.state === "success") return { id: deployment.id, sha: deployment.sha, createdAt: deployment.created_at }
+    if (latest?.state === "success") return { id: deployment.id, sha: deployment.sha, createdAt: deployment.created_at, payload: deployment.payload ?? {} }
   }
   return null
 }
@@ -1510,6 +1510,27 @@ export const sentryIssues = async (fetchJson, token) => {
 export const sentryLatestEvent = async (fetchJson, token, issue) => {
   const { body } = await fetchJson(`https://sentry.io/api/0/organizations/${SENTRY_ORGANIZATION}/issues/${issue.id}/events/latest/`, { headers: { Authorization: `Bearer ${token}` } })
   return body !== null && typeof body === "object" && !Array.isArray(body) && Array.isArray(body.tags) && body.tags.length > 0 ? body : null
+}
+
+/** Where each Sentry project ships: the repository, the production deployment task, and the Sentry release name that the deployment gives. Each name was read from the releases of the project on 2026-12-11. */
+const SENTRY_RELEASES = {
+  "orbit-api": { repoKey: "api", task: "deploy", name: ({ sha }) => `Orbit.Api@${sha}` },
+  "orbit-web": { repoKey: "ui", task: "deploy", name: ({ sha }) => sha },
+  "orbit-mobile": { repoKey: "ui", task: "android-release", name: ({ payload }) => `org.useorbit.app@${payload.app_version}+${payload.android_version_code}` },
+}
+
+/** The Sentry release name of the production deployment that carries the merge of the pull request that tracks the ticket, or null while no production deployment carries it. */
+export const sentryFixRelease = async (projectSlug, ticketNumber, seams = {}) => {
+  const target = SENTRY_RELEASES[projectSlug]
+  if (target === undefined) return null
+  const mergeSha = await trackedMergeSha(target.repoKey, ticketNumber, seams)
+  const deployment = mergeSha === null ? null : await deployedAt(target.repoKey, "production", target.task, seams)
+  return deployment !== null && (await isAncestor(target.repoKey, mergeSha, deployment.sha, seams)) ? target.name(deployment) : null
+}
+
+/** Resolves a Sentry issue in a release: an event of an older release is no regression, and an event of a newer one reopens the issue. https://docs.sentry.io/api/events/update-an-issue/ */
+export const sentryResolve = async (fetchJson, token, issue, release) => {
+  await fetchJson(`https://sentry.io/api/0/organizations/${SENTRY_ORGANIZATION}/issues/${issue.id}/`, { method: "PUT", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ status: "resolved", statusDetails: { inRelease: release } }) })
 }
 
 /** True when `text` holds `needle` and the next character does not continue a word or a number (an alert url ends in its number). */
