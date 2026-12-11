@@ -10,8 +10,9 @@ import { MAX_TAG_NAME_LENGTH } from '@orbit/shared/validation'
 import { TagSuggestions } from '@/components/habits/habit-form-fields/tag-suggestions'
 import { Input } from '@/components/ui/input'
 import { OptionCard } from '@/components/ui/option-card'
+import { OptionIcon } from '@/components/ui/option-icon'
 import { IconButton } from '@/components/ui/icon-button'
-import { Plus } from '@/components/ui/icons'
+import { Plus, Tag, X } from '@/components/ui/icons'
 import { QuestionRow } from '@/components/ui/question-row'
 import { DiscardChangesSheet } from '@/components/ui/discard-changes-sheet'
 import { useAstraAllowanceCopy } from '@/hooks/use-astra-allowance-copy'
@@ -100,9 +101,9 @@ export function useTagStepView({ tags, title, description, onContinue }: Readonl
     statusText: thinking ? t('habits.form.suggestingTags') : undefined,
     options: <>
       {leadingQuickOptions(actions.availableTags, leading, QUICK_TAGS).map((tag) => (
-        <OptionCard key={tag.id} personal label={tag.name} selected={selected.has(tag.id)} disabled={!selected.has(tag.id) && tags.atTagLimit} disabledReason={t('habits.form.tagLimit')} onSelect={() => pressTag(tag.id)} />
+        <OptionCard key={tag.id} personal label={tag.name} leading={<OptionIcon icon={Tag} />} selected={selected.has(tag.id)} disabled={!selected.has(tag.id) && tags.atTagLimit} disabledReason={t('habits.form.tagLimit')} onSelect={() => pressTag(tag.id)} />
       ))}
-      <OptionCard label={t('habits.flow.tags.none')} onSelect={() => editor.leave(() => { tags.resetTags([]); onContinue() })} />
+      <OptionCard label={t('habits.flow.tags.none')} leading={<OptionIcon icon={X} />} onSelect={() => editor.leave(() => { tags.resetTags([]); onContinue() })} />
     </>,
     free: <><TagStepFree tags={tags} actions={actions} onPressTag={pressTag} />{editor.sheet}</>,
     primary: { label: t('habits.flow.continue'), onPress: () => editor.leave(onContinue) },

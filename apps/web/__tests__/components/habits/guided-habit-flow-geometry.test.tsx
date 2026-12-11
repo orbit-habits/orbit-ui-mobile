@@ -122,7 +122,7 @@ describe('the guided habit flow block in Chromium', () => {
       expect(geometry.primary.top).toBeGreaterThanOrEqual(geometry.main.bottom)
     })
 
-  it('centres the block in the content column on wide, with the primary action 24 under it and at most 360 wide', async () => {
+  it('centres the block in the content column on wide, with the primary action 16 under it and at most 360 wide', async () => {
     const geometry = await measure(1352, ptBR)
     const columnCentre = (geometry.main.left + geometry.main.right) / 2
     expect(Math.abs((geometry.block.left + geometry.block.right) / 2 - columnCentre), JSON.stringify(geometry)).toBeLessThanOrEqual(1)
@@ -131,7 +131,7 @@ describe('the guided habit flow block in Chromium', () => {
     expect(geometry.primary.width).toBeLessThanOrEqual(360)
     expect(Math.abs(geometry.primary.width - geometry.primary.hugWidth), `the wide primary action hugs its label: ${JSON.stringify(geometry.primary)}`).toBeLessThanOrEqual(1)
     expect(Math.abs((geometry.primary.left + geometry.primary.right) / 2 - columnCentre), `the wide primary action sits in the centre under the block: ${JSON.stringify(geometry.primary)}`).toBeLessThanOrEqual(1)
-    expect(Math.round(geometry.primary.top - geometry.options.bottom)).toBe(24)
+    expect(Math.round(geometry.primary.top - geometry.options.bottom)).toBe(16)
   })
 
   it.each([320, 412])('keeps the primary action full width in the compact shell at %i px', async (width) => {

@@ -9,7 +9,9 @@ import { applyChecklistTemplate } from '@orbit/shared/utils'
 import { ListMotionItem, ListPresence } from '@/components/motion/list-motion'
 import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
+import { FileText } from '@/components/ui/icons'
 import { OptionCard } from '@/components/ui/option-card'
+import { OptionIcon } from '@/components/ui/option-icon'
 import { PillButton } from '@/components/ui/pill-button'
 import { PrimaryActionSlot } from '@/components/ui/primary-action-slot'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
@@ -66,7 +68,7 @@ export function useTemplateQuestionView({ onLoad, onWrite }: Readonly<{ onLoad: 
     question: t('habits.flow.templates.question'),
     line: empty ? t('habits.flow.templates.lineEmpty') : t('habits.flow.templates.line'),
     options: templates.length > 0
-      ? <>{templates.slice(0, QUICK_TEMPLATES).map((template) => <OptionCard key={template.id} personal label={label(template)} onSelect={() => load(template)} />)}</>
+      ? <>{templates.slice(0, QUICK_TEMPLATES).map((template) => <OptionCard key={template.id} personal label={label(template)} leading={<OptionIcon icon={FileText} />} onSelect={() => load(template)} />)}</>
       : undefined,
     free,
   }
