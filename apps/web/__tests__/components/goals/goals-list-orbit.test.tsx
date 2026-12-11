@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { createMockGoal } from '@orbit/shared/__tests__/factories'
 import type { Goal } from '@orbit/shared/types/goal'
 import { GOAL_SEEN_PROGRESS_STORAGE_KEY } from '@orbit/shared/utils/goal-seen-progress'
@@ -100,6 +101,7 @@ describe('goals list on the Orbit logic', () => {
     renderGoals()
     await nextFrames()
     fireEvent.click(screen.getByRole('button', { name: `${en.progressScreen.goals.filter}: ${en.progressScreen.goals.all}` }))
+    await waitForLazyContent()
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: en.progressScreen.goals.active }))
     expect(ring('Read 12 books')).toHaveAttribute('aria-valuenow', '50')
     expect(ring('Read 12 books').parentElement).toHaveAttribute('data-ring-sweep', 'rest')
