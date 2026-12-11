@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os'
 import { replayAttempt, replayWindow } from '../replay.mjs'
 import { readCorpus } from '../grade-method.mjs'
 import { recordedGateThirteen } from './fixtures/gate-thirteen.mjs'
+import { changeListTrace, changeListHabits, changeShapes } from './fixtures/producer.mjs'
+import { buildChatClientContext } from '../../../packages/shared/src/chat/client-context.ts'
 
 const saved = recordedGateThirteen()
 let directory
@@ -119,7 +121,7 @@ it('keeps the recorded tool grades of a case with an outcome and grades its call
   const scope = { metric: 'toolBehavior', pass: false, reason: 'Mutation outside the declared operation scope: log_habit' }
   const attempt = { caseId: descriptor.metadata.id, repeat: 1, pass: false, toolCalls: [], assertions: [scope],
     setup: { toolCalls: [{ name: 'bulk_create_habits', arguments: { habits: [] }, resultStatus: 'PendingConfirmation' }] } }
-  const result = await replayAttempt(attempt, descriptor, { allAttemptsPass: 'fail' })
+  const result = await replayAttempt(attempt, descriptor, { allAttemptsPass: 'fail' }, 'block-first')
   expect(result).toMatchObject({ before: 'fail', after: 'fail', assertions: [scope], notes: [] })
 })
 
@@ -145,4 +147,40 @@ it('replays a window of the ai_change_plan path against the flag-on lists', asyn
   }
   writeFileSync(`${source}/summary.json`, summary('flag'))
   await expect(replayWindow(source, `${directory}/output-unknown`)).rejects.toThrow('The window names the path "flag"; a run measures block-first or change-plan.')
+})
+
+it.each(changeShapes.flatMap((first) => changeShapes.filter((second) => second !== first).map((second) => [first, second])))(
+  'replays no recorded trace with a change of the %s shape and a change of the %s shape', async (first, second) => {
+    const context = buildChatClientContext({ platform: 'web', locale: 'en' })
+    const attempt = structuredClone(saved.find((entry) => entry.caseId === 'composition-choice-en'))
+    attempt.pass = true
+    attempt.assertions = attempt.assertions.map((assertion) => ({ ...assertion, pass: true }))
+    attempt.toolCalls = [changeListTrace(first, context)[0], changeListTrace(second, context)[1]]
+      .map(({ name, arguments: arguments_, status }) => ({ name, arguments: arguments_, resultStatus: status }))
+    const source = window([attempt])
+    writeFileSync(`${source}/summary.json`, JSON.stringify({ path: 'change-plan', cases: [{ id: attempt.caseId, allAttemptsPass: 'pass' }] }))
+    await expect(replayWindow(source, `${directory}/output`)).rejects.toThrow('changed a previously passing case')
+    const audit = JSON.parse(readFileSync(`${directory}/output/replay.json`, 'utf8'))
+    expect(audit.results[0].schemas.map(({ name, pass }) => [name, pass])).toEqual([['bulk_delete_habits', true], ['bulk_update_habits', false]])
+  })
+
+// Producer: orbit-api ChangeListReplayTests.ChangeList_TheEvalTraceRecordsEachChangeWithItsKindAndArguments. A recorded
+// change holds the name of its kind and the arguments of the change, with each record id redacted.
+it.each(changeShapes)('replays each recorded change of the %s shape against the arguments of its kind', async (shape) => {
+  const recorded = (calls) => JSON.parse(changeListHabits.reduce((text, id) => text.replaceAll(id, '[redacted]'),
+    JSON.stringify(calls.map(({ name, arguments: arguments_, status }) => ({ name, arguments: arguments_, resultStatus: status })))))
+  const attempt = structuredClone(saved.find((entry) => entry.caseId === 'composition-choice-en'))
+  attempt.pass = true
+  attempt.assertions = attempt.assertions.map((assertion) => ({ ...assertion, pass: true }))
+  attempt.toolCalls = recorded(changeListTrace(shape, buildChatClientContext({ platform: 'web', locale: 'en' })))
+  const source = window([attempt])
+  writeFileSync(`${source}/summary.json`, JSON.stringify({ path: 'change-plan', cases: [{ id: attempt.caseId, allAttemptsPass: 'pass' }] }))
+  const [verdict] = await replayWindow(source, `${directory}/output`)
+  expect(verdict.schemas.map(({ name, pass }) => [name, pass])).toEqual([['bulk_delete_habits', true], ['bulk_update_habits', true]])
+  expect(verdict).toMatchObject({ before: 'pass', after: 'pass' })
+  attempt.toolCalls[0].arguments.note = 'not declared'
+  writeFileSync(`${source}/attempts/${attempt.caseId}-r1.json`, JSON.stringify(attempt))
+  await expect(replayWindow(source, `${directory}/output-undeclared`)).rejects.toThrow('changed a previously passing case')
+  const audit = JSON.parse(readFileSync(`${directory}/output-undeclared/replay.json`, 'utf8'))
+  expect(audit.results[0].schemas.map(({ name, pass }) => [name, pass])).toEqual([['bulk_delete_habits', false], ['bulk_update_habits', true]])
 })

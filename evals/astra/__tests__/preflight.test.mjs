@@ -137,12 +137,12 @@ it.each([['a rubric', coreSuite], ['a same-title card answer', cardSuite]])('sto
 
 // Promptfoo resolves a relative file:// grader from the folder of the run's config (core/ for the core set), so the check
 // loads the grader from that folder too: a reference the rubric could not load stops the run. A core run that passes the
-// check stops at the trace flag, which this config response lacks, before it writes a report.
+// check starts, because this config response holds the trace flag.
 it.each([
   ['the full corpus', () => beforeAll(suiteFor(credentialKeys)), 'file://__tests__/fixtures/grader.mjs',
     'file://../evals/astra/__tests__/fixtures/grader.mjs', undefined],
   ['the core set', () => beforeCoreRun(coreSuite), 'file://../__tests__/fixtures/grader.mjs',
-    'file://__tests__/fixtures/grader.mjs', 'turn on astra_eval_trace for ORBIT_EVAL_TOKEN'],
+    'file://__tests__/fixtures/grader.mjs', undefined],
 ])('loads a relative grader of %s from the folder of its config', async (_name, start, loads, fails, nextStop) => {
   const refused = requestsFor()
   vi.stubEnv('ORBIT_EVAL_GRADER', fails)
