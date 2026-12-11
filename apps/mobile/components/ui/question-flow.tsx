@@ -108,14 +108,14 @@ function FlowLine({ line, lineKey, color }: Readonly<{ line: string; lineKey: st
   return <Animated.Text testID="question-flow-line" style={[styles.line, { color, opacity }]}>{line}</Animated.Text>
 }
 
-function FlowOrbitGroup({ props, wide, mascotRef, look, color }: Readonly<{ props: QuestionFlowProps; wide: boolean; mascotRef: React.Ref<View>; look: React.ComponentProps<typeof OrbitMascot>['lookAt']; color: string }>) {
+function FlowOrbitGroup({ props, mascotRef, look, color }: Readonly<{ props: QuestionFlowProps; mascotRef: React.Ref<View>; look: React.ComponentProps<typeof OrbitMascot>['lookAt']; color: string }>) {
   const { line, lineKey, stepKey, orbitState = 'parado', showOrbit = true } = props
   if (!showOrbit && !line) return null
   return (
     <View testID="question-flow-orbit-group" style={styles.orbitGroup}>
       {showOrbit ? (
         <View ref={mascotRef} collapsable={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-          <OrbitMascot size={wide ? 128 : 96} state={orbitState} lookAt={look} turnKey={stepKey} />
+          <OrbitMascot size={48} state={orbitState} lookAt={look} turnKey={stepKey} />
         </View>
       ) : null}
       {line ? <FlowLine line={line} lineKey={lineKey} color={color} /> : null}
@@ -157,7 +157,7 @@ export function QuestionFlow(props: Readonly<QuestionFlowProps>) {
         <FlowHeader props={props} wide={wide} />
         <KeyboardAwareScrollView testID="question-flow-scroll" keyboardShouldPersistTaps="handled" contentContainerStyle={scrollContentStyle(keyboardOpen)} showsVerticalScrollIndicator={false}>
           <Animated.View key={stepKey} testID={`question-flow-step-${stepKey}`} style={[styles.block, travel]}>
-            <FlowOrbitGroup props={props} wide={wide} mascotRef={mascotRef} look={shownLook} color={tokens.fg2} />
+            <FlowOrbitGroup props={props} mascotRef={mascotRef} look={shownLook} color={tokens.fg2} />
             <Text ref={headingRef} accessibilityRole="header" accessibilityHint={line ?? undefined} style={[styles.question, { color: tokens.fg1 }]} textBreakStrategy="balanced">{question}</Text>
             {options ? <OptionGroup>{options}</OptionGroup> : null}
             {children ? <View style={styles.freePath}>{children}</View> : null}
@@ -181,10 +181,10 @@ const styles = StyleSheet.create({
   progress: { flex: 1, minWidth: 0 },
   scrollContent: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 16 },
   underHeader: { justifyContent: 'flex-start' },
-  block: { width: '100%', maxWidth: 592, alignItems: 'center', gap: 24 },
-  line: { fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 24, textAlign: 'center' },
-  question: { fontFamily: 'SpaceGrotesk_500Medium', fontSize: 28, lineHeight: 33, textAlign: 'center' },
-  orbitGroup: { width: '100%', alignItems: 'center', gap: 12 },
+  block: { width: '100%', maxWidth: 592, alignItems: 'center', gap: 16 },
+  line: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  question: { fontFamily: 'SpaceGrotesk_500Medium', fontSize: 22, lineHeight: 28, textAlign: 'center' },
+  orbitGroup: { width: '100%', alignItems: 'center', gap: 8 },
   freePath: { width: '100%', gap: 12 },
   status: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', color: 'transparent' },
   primaryCompact: { paddingHorizontal: 16, paddingBottom: 16, paddingTop: 8, alignItems: 'center' },

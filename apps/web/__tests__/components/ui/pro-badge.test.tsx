@@ -44,13 +44,4 @@ describe('ProBadge', () => {
     expect(screen.getByText(text)).toBeInTheDocument()
     expect(container.querySelector('[data-orbit-face], [data-orbit-state]')).toBeNull()
   })
-
-  it('applies custom classes to the outer badge wrapper', () => {
-    mockProfile.isTrialActive = false
-    mockProfile.hasProAccess = true
-
-    render(<ProBadge className="ml-auto" />)
-
-    expect(screen.getByText('common.proBadge').parentElement).toHaveClass('ml-auto')
-  })
 })

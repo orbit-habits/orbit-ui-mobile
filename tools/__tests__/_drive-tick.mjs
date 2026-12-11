@@ -6010,6 +6010,47 @@ const twoAccountCases = async () => {
   threeRows.env.worker.probe = async (options) => (options?.invocation?.environment?.CLAUDE_CONFIG_DIR === WORKER_DIRECTORY ? rejected : { utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" })
   await threeRows.run()
   same("drive: when the moved holder itself hits a usage limit the secret moves to the next open claude row", [threeRows.env.reviewerSecret.holder(), moveLines(threeRows).at(-1)?.slice(moveLines(threeRows).at(-1).indexOf("reviewer move"))], ["backup", `reviewer move (the Pullfrog login moves from old-max to backup (usage limit of old-max until ${new Date(RESETS_AT * 1000 + HOUR).toISOString()}))`])
+  // A sign-in failure and a usage limit on rows of one account: the scenes below put two rows on the account of the Reviewer row.
+  const signInScene = ({ holder = null, other = true, ...extra } = {}) => {
+    const scene = swapScene({ tokens: { main: "t-main", lr: "t-lr", dev: "t-dev" }, ...extra })
+    const tableRow = (name, home, account, workers, reviewer = false) => ({ name, account, runner: "claude", home, workers, pace: 0.9, model: null, from: null, until: null, reviewer })
+    scene.env.accountTable = () => ({ status: "ok", rows: [tableRow("main", "/home/x/.claude", AUTH.email, 3, true), tableRow("lr", "/home/x/.claude-lr", AUTH.email, 8), ...(other ? [tableRow("dev", WORKER_DIRECTORY, WORKER_AUTH.email, 2)] : [])], errors: [] })
+    const auth = scene.env.authStatus
+    // The Home of lr holds no login, so lr runs on the profile of the Reviewer row: one account on two rows, as the incident had it.
+    scene.env.authStatus = async (name, runner) => (name === "lr" ? { loggedIn: false } : auth(name, runner))
+    // Every probe reads allowed and none is owed, so only the account decides.
+    scene.env.worker.probe = async () => ({ utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" })
+    scene.mem.lastProbeAt = NOW
+    scene.mem.extra.lr = { account: ACCOUNT, reading: { account: ACCOUNT.key, ...below }, lastProbeAt: NOW, probeOwed: false, stoppedUntil: null, heldUntil: null, adopted: false, runner: "claude", via: null }
+    if (holder !== null) scene.env.reviewerSecret.setHolder(holder)
+    return scene
+  }
+  const signInResult = (scene) => [scene.env.reviewerSecret.holder(), moveLines(scene).map((line) => line.slice(line.indexOf("reviewer move"))), requested(scene), scene.env.lines.filter((line) => line.includes(holdText)).length]
+  const movedToDev = (from, row = "main", end = RESETS_AT * 1000) => [`reviewer move (the Pullfrog login moves from ${from} to dev (usage limit of ${row} until ${new Date(end).toISOString()}))`]
+  // A sign-in failure belongs to the login of its row, so it stops no other row of the account and no line calls it a usage limit.
+  const signInLog = `${JSON.stringify({ type: "assistant", is_api_error_message: true, error: "authentication_failed" })}\n${JSON.stringify({ type: "result", is_error: true, result: "Please run /login" })}\n`
+  const signInOn = (row, extra) => {
+    const scene = signInScene({ limited: false, ...extra })
+    leftBehind(scene, { row }, signInLog)
+    return scene
+  }
+  for (const other of [true, false]) {
+    const signedOut = signInOn("lr", { other })
+    await signedOut.run()
+    same(`drive: a sign-in stop on a row of the Reviewer account moves no role and holds no request (other account: ${other})`, signInResult(signedOut), [null, [], [30, 31, 32], 0])
+    signedOut.mem.paceLoaded = false
+    delete signedOut.mem.extra.lr
+    await signedOut.run()
+    same(`drive: a restart keeps the cause of a sign-in stop, so it still moves no role (other account: ${other})`, signInResult(signedOut), [null, [], [30, 31, 32], 0])
+  }
+  const signInReviewer = signInOn("main")
+  await signInReviewer.run()
+  const hourLater = new Date(NOW + HOUR).toISOString()
+  same("drive: a sign-in stop of the Reviewer row moves the role with its own cause in the move line and the pace line", [moveLines(signInReviewer).map((line) => line.slice(line.indexOf("reviewer move"))), signInReviewer.messages.findLast((line) => line.includes(" pace ")).includes(`(sign-in stop until ${hourLater})`)], [[`reviewer move (the Pullfrog login moves from main to lr (sign-in failure of main until ${hourLater}))`], true])
+  const limitThenSignIn = signInOn("lr")
+  limitThenSignIn.mem.extra.lr.stoppedUntil = RESETS_AT * 1000
+  await limitThenSignIn.run()
+  same("drive: a sign-in failure on a row at a usage limit keeps the limit on its account", signInResult(limitThenSignIn), ["dev", movedToDev("main", "lr", NOW + HOUR), [30], 0])
   // A Pullfrog run that fails to log in marks the holder row bad: the role moves in the same tick to a row that a probe reads as free, the next tick sends the request, and no ticket parks.
   const loginLine = `${READS.failedRunLog.line.replace(/Z .*$/, "Z ")}Your Claude subscription was rejected by its provider.`
   const loginRoute = { pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", loginLine]] }
@@ -6305,7 +6346,7 @@ const sweepCases = async () => {
     timed.env.clock = now
     timed.env.git = async (cwd, args) => {
       const result = await git(cwd, args)
-      const stdout = args[1] === "list" ? (cwd === "/r/ui" ? listed : "") : args.includes("status") && cwd === dirty ? " M a" : args[0] === "rev-parse" ? MERGED_HEAD : result.stdout
+      const stdout = args[1] === "list" ? (cwd === "/r/ui" ? listed : "") : args.includes("status") && cwd === dirty ? " M a" : args.join(" ") === "rev-parse HEAD" ? MERGED_HEAD : result.stdout
       return after(delayOf(cwd, args.join(" ")), { ...result, stdout })
     }
     timed.env.gh = async (args) => {
@@ -6359,8 +6400,10 @@ const sweepCases = async () => {
   const REPO_PATHS = { ui: "/r/ui", api: "/r/api", landing: "/r/landing" }
   const sixty = async ({ readFails = false } = {}) => {
     const clock = virtualClock()
-    const listOf = (key) => [`worktree ${REPO_PATHS[key]}\nHEAD abc\nbranch refs/heads/main`, ...Array.from({ length: 20 }, (_, index) => `worktree /r/orbit-worktrees/${key}/chore-${index}\nHEAD abc\nbranch refs/heads/chore/${key}-${index}`)].join("\n\n") + "\n"
-    const big = scenario({ driver: {}, routes: [["pullRequests(headRefName", async (args) => { await clock.after(20000); if (readFails) throw new Error("gh api graphql failed: HTTP 502"); return sweepAnswer(args, () => [{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }]) }], ["--head chore/", async () => { await clock.after(20000); return JSON.stringify([{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }]) }]] })
+    const removed = new Set()
+    const listOf = (key) => [`worktree ${REPO_PATHS[key]}\nHEAD abc\nbranch refs/heads/main`, ...Array.from({ length: 20 }, (_, index) => [`/r/orbit-worktrees/${key}/chore-${index}`, `chore/${key}-${index}`]).filter(([path]) => !removed.has(path)).map(([path, branch]) => `worktree ${path}\nHEAD abc\nbranch refs/heads/${branch}`)].join("\n\n") + "\n"
+    const cost = (ms) => (readFails ? 0 : ms)
+    const big = scenario({ driver: {}, routes: [["pullRequests(headRefName", async (args) => { await clock.after(cost(20000)); if (readFails) throw new Error("gh api graphql failed: HTTP 502"); return sweepAnswer(args, () => [{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }]) }], ["--head chore/", async () => { await clock.after(20000); return JSON.stringify([{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }]) }]] })
     big.env.clock = clock.now
     Object.assign(big.env.config.repos, REPO_PATHS)
     big.env.worker.worktreeOccupants = () => []
@@ -6370,20 +6413,24 @@ const sweepCases = async () => {
     big.env.git = async (cwd, args) => {
       const result = await git(cwd, args)
       const key = Object.keys(REPO_PATHS).find((candidate) => REPO_PATHS[candidate] === cwd)
-      if (key && args[0] === "worktree" && args[1] === "list") return clock.after(1000, { ...result, stdout: listOf(key) })
-      if (args[0] === "rev-parse") return clock.after(1000, { ...result, stdout: MERGED_HEAD })
+      if (key && args[0] === "worktree" && args[1] === "list") return clock.after(cost(1000), { ...result, stdout: listOf(key) })
+      if (args.join(" ") === "rev-parse HEAD") return clock.after(cost(1000), { ...result, stdout: MERGED_HEAD })
       // A removal costs no fake time: the test measures the reads of the sweep.
+      if (args.includes("remove")) removed.add(args.at(-1))
       if (args.includes("remove") || args[0] === "branch") return result
-      return clock.after(1000, result)
+      return clock.after(cost(1000), result)
     }
     await big.run()
     const reads = big.calls.filter((entry) => entry[0] === "gh" && (entry[1].includes("pullRequests(headRefName") || (entry[1].includes("--head") && entry[1].includes("--state all"))))
-    return { big, reads, pace: big.messages.filter((line) => line.includes(" pace ")).map((line) => /; sweep (\d+)s.*; tick (\d+)s\)$/.exec(line)?.slice(1).map(Number)) }
+    return { big, removed, reads, pace: big.messages.filter((line) => line.includes(" pace ")).map((line) => /; sweep (\d+)s.*; tick (\d+)s\)$/.exec(line)?.slice(1).map(Number)) }
   }
   const budget = await sixty()
   same("drive: a sweep of 60 worktrees across the three repositories makes at most 3 gh calls, one GraphQL read for each repository", [budget.reads.length <= 3, budget.reads.every((entry) => entry[1].startsWith("api graphql"))], [true, true])
   T("drive: a tick of 60 worktrees takes at most 120 seconds on the fake clock", budget.pace[0][1] <= 120, JSON.stringify(budget.pace))
-  same("drive: a sweep of 60 worktrees removes each of them", budget.big.calls.filter((entry) => entry[0] === "git" && entry.includes("remove")).length, 60)
+  let ticks = 1
+  while (budget.removed.size < 60 && ticks < 6) { await budget.big.run(); ticks += 1 }
+  const sweepReads = budget.big.calls.filter((entry) => entry[0] === "gh" && entry[1].includes("pullRequests(headRefName")).length
+  same("drive: the sweeps of 60 worktrees remove each of them, with at most 3 gh calls for each tick", [budget.removed.size, ticks > 1, sweepReads <= 3 * ticks], [60, true, true])
   const failed = await sixty({ readFails: true })
   same("drive: a sweep whose GitHub read throws makes one read for each repository, keeps all 60 worktrees and runs no worktree remove", [failed.reads.length, failed.big.calls.some((entry) => entry[0] === "git" && entry.includes("remove")), failed.big.messages.filter((line) => line.includes("worktree-stays") && line.includes("unreadable: gh api graphql failed: HTTP 502")).length], [3, false, 60])
   // The cache of a sweep: a worktree whose reason cost a GitHub read or a walk keeps it while nothing it was read from changes.
@@ -6400,7 +6447,7 @@ const sweepCases = async () => {
     const { git } = scene.env
     scene.env.git = async (cwd, args) => {
       if (cwd === "/r/ui" && args[0] === "worktree" && args[1] === "list") { scene.calls.push(["git", cwd, ...args]); return { status: 0, stderr: "", stdout: ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...listingOf().map((name) => `worktree ${pathOf(name)}\nHEAD abc\nbranch refs/heads/${branchOf(pathOf(name))}`)].join("\n\n") + "\n" } }
-      if (args[0] === "rev-parse") { scene.calls.push(["git", cwd, ...args]); return { status: 0, stderr: "", stdout: headOf(cwd) } }
+      if (args.join(" ") === "rev-parse HEAD") { scene.calls.push(["git", cwd, ...args]); return { status: 0, stderr: "", stdout: headOf(cwd) } }
       if (args[0] === "branch" && args.includes("--remotes")) return { status: 0, stderr: "", stdout: remotesOf() }
       return git(cwd, args)
     }
@@ -6478,9 +6525,50 @@ const sweepCases = async () => {
   parent.present.delete(child)
   const parentThird = await parent.tick()
   same("drive: a parent that holds a registered agent worktree stays with no walk, and goes the tick after the child leaves", [parentFirst.walks, parentFirst.removed, parentSecond.reads, parentSecond.walks, parentSecond.removed, parentThird.removed], [0, [], 0, 0, [], [parent.pathOf("chore-parent")]])
+  // The budget of a sweep: past 30 s it stops, and the next tick starts at the first worktree that it did not check.
+  const slow = Array.from({ length: 10 }, (_, index) => `/r/orbit-worktrees/ui/chore-${index}`)
+  const budgetScene = ({ pulls = [], cost, tickets = [] }) => {
+    const scene = scenario({ driver: {}, tickets, routes: [["pullRequests(headRefName", (args) => sweepAnswer(args, () => pulls)]] })
+    const seen = { at: 0, listed: slow, checked: [], walked: [], removed: [], launched: [] }
+    scene.env.clock = () => seen.at
+    scene.env.worker.worktreeOccupants = () => []
+    scene.env.findRepositories = (path) => (seen.walked.push(path), seen.at += cost.walk ?? 0, [path])
+    const { launch } = scene.env.worker
+    scene.env.worker.launch = (options) => (seen.launched.push([options.order.split("\n")[0], seen.at]), launch(options))
+    const { git } = scene.env
+    scene.env.git = async (cwd, args) => {
+      if (args.includes("status") && seen.listed.includes(cwd)) { seen.checked.push(cwd); seen.at += cost.status ?? 0 }
+      if (args.includes("remove")) { seen.removed.push(args.at(-1)); seen.at += cost.removal ?? 0 }
+      const result = await git(cwd, args)
+      if (args[0] === "worktree" && args[1] === "list") return { ...result, stdout: cwd === "/r/ui" ? ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...seen.listed.map((path) => `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/${path.split("-").pop()}`)].join("\n\n") + "\n" : "" }
+      // Only the head read: a launch also reads the git directory with rev-parse.
+      return args.join(" ") === "rev-parse HEAD" ? { ...result, stdout: MERGED_HEAD } : result
+    }
+    const tick = async () => {
+      for (const list of [seen.checked, seen.walked, seen.removed]) list.length = 0
+      await scene.run()
+      return { checked: [...seen.checked], walked: [...seen.walked], removed: [...seen.removed] }
+    }
+    return { scene, seen, tick }
+  }
+  const stopping = budgetScene({ cost: { status: 8000 }, tickets: [ticket(7, { labels: ["needs:owner"], comments: [comment("needs-owner", "Raise the price?", -MINUTE)] }), ticket(8)] })
+  writeQueue(stopping.scene, [FINDING])
+  const stopped = await stopping.tick()
+  same("drive: no worker launch, questions run or finding run waits for the sweep", [stopping.seen.launched.length, stopping.seen.launched.every(([, at]) => at === 0), [QUESTIONS_ORDER, "/ticket --auto"].filter((order) => stopping.seen.launched.some(([first]) => first === order))], [3, true, [QUESTIONS_ORDER, "/ticket --auto"]])
+  stopping.seen.listed = slow.filter((path) => path !== slow[4])
+  const resumed = await stopping.tick()
+  const wrapped = await stopping.tick()
+  same("drive: a sweep past 30 seconds stops, and each next tick starts at the first worktree that was not checked and still exists", [stopped.checked, resumed.checked, wrapped.checked], [slow.slice(0, 4), slow.slice(5, 9), [slow[9], ...slow.slice(0, 3)]])
+  same("drive: a stopped sweep logs how many worktrees it reached", stopping.scene.messages.filter((line) => line.includes(" worktrees sweep ")).map((line) => /stopped after \d+ of \d+/.exec(line)?.[0]), ["stopped after 4 of 10", "stopped after 4 of 9", "stopped after 4 of 9"])
+  const merged30 = [{ number: 60, state: "MERGED", headRefOid: MERGED_HEAD }]
+  const walking = budgetScene({ pulls: merged30, cost: { walk: 20000 } })
+  const walks = [await walking.tick(), await walking.tick()]
+  same("drive: checks that run at once start no walk past the budget, and the first worktree of each sweep finishes", walks.map((tick) => [tick.walked, tick.removed]), [0, 1].map((index) => [[slow[index], slow[index]], [slow[index]]]))
+  const removing = budgetScene({ pulls: merged30, cost: { removal: 20000 } })
+  same("drive: a sweep starts no removal past the budget, and the next sweep checks that tree again and removes it", [(await removing.tick()).removed, (await removing.tick()).removed], [slow.slice(0, 2), slow.slice(2, 4)])
   const dry = scenario({ dryRun: true })
   await dry.run()
-  same("drive: a dry run sweeps no worktree", dry.calls.filter((entry) => entry[0] === "git" && entry.includes("worktree")).length, 0)
+  same("drive: a dry run sweeps no worktree",dry.calls.filter((entry) => entry[0] === "git" && entry.includes("worktree")).length, 0)
 }
 
 /** The release train inside the tick: its ports, its dry-run lines and its ticket writes. */
@@ -7470,6 +7558,22 @@ const redCases = async () => {
   same("drive: red check: a result that is not red gives one fix order with the fact and no merge", [notRed.launched.length, orderText(notRed).includes(fact), only(notRed.calls, "merge").length], [1, true, 0])
   const twice = await settle({ red: { status: null, stdout: "", stderr: "", timedOut: true }, ticks: 3 })
   same("drive: red check: a timeout retries once, and the second one parks only the pull request with the log", [children(twice).length, parkWrites(twice, 30), commentsOf(twice.calls, 30).some((text) => text.includes("Log: timeout")), commentsOf(twice.calls, 7), twice.launched.length], [2, PARKED_ONCE, true, [], 0])
+  // Unpark by cause: the park that the second crash wrote names its head, and a tick that finds another head takes the park back.
+  // A second pull request that no open ticket tracks is parked by its own producer for another cause: its head changes too and its label stays.
+  const liveRed = [fix(30), fix(31, { headRef: "chore/other-31", tracks: 99, crossRepository: true, comments: [comment("ticket", "T")] })]
+  const parkedRed = scenario({ tickets: [bug], pulls: { ui: liveRed, api: [], landing: [] } })
+  keepWrites(parkedRed, [bug], { ui: liveRed })
+  parkedRed.env.redCheck = async () => ({ status: null, stdout: "", stderr: "", timedOut: true })
+  for (let count = 0; count < 3; count += 1) { await parkedRed.run(); await Promise.all(parkedRed.mem.red.values()) }
+  const redLines = (scene) => scene.messages.filter((line) => line.includes(" unparked (")).map((line) => line.slice(line.indexOf("ui#")))
+  const redUnlabelled = (scene) => only(scene.calls, "editLabels").filter((entry) => (entry[3].remove ?? []).includes("parked")).map((entry) => [entry[1], entry[2]])
+  const parkLabels = () => liveRed.map((entry) => [entry.number, entry.labels])
+  same("drive: red check: each pull request has the park of its own producer, the red check park with its head and the park of no open ticket", [parkLabels(), parkWrites(parkedRed, 30), commentsOf(parkedRed.calls, 30).some((entry) => entry.includes(`at ${HEAD} crashed`)), commentsOf(parkedRed.calls, 31).some((entry) => entry.includes("no open ticket tracks it"))], [[[30, ["parked"]], [31, ["parked"]]], PARKED_ONCE, true, true])
+  await parkedRed.run()
+  same("drive: red check: a pull request parked for the crashes keeps its label at the parked head", [parkLabels(), redUnlabelled(parkedRed), redLines(parkedRed)], [[[30, ["parked"]], [31, ["parked"]]], [], []])
+  for (const entry of liveRed) entry.headSha = NEXT_HEAD
+  await parkedRed.run()
+  same("drive: red check: a pull request parked for the crashes is unparked on a new head with one log line, and a pull request parked for another cause keeps its label on a new head", [parkLabels(), redUnlabelled(parkedRed), redLines(parkedRed)], [[[30, []], [31, ["parked"]]], [["ui", 30]], ["ui#30 unparked (the parked head ended)"]])
   const taken = await settle({ stateDirectory: twice.env.stateDir, pulls: [fix(30, { comments: [comment("ticket", "T"), comment("parked", "Parked", MINUTE)] })], ticks: 1 })
   same("drive: red check: a pull request that comes back from a park gets the check again", children(taken).length, 1)
   const heads = ["1", "2", "3"].map((digit) => digit.repeat(40))

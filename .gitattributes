@@ -20,3 +20,4 @@ CLAUDE.md text eol=lf
 .claude/skills/**/*.md text eol=lf
 *.mjs text eol=lf
 packages/shared/src/types/__generated__/*.generated.ts linguist-generated=true
+evals/astra/catalog.yaml linguist-generated=true

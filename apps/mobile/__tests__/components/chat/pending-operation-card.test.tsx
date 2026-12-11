@@ -2,7 +2,7 @@ import { controlStyle } from '@/__tests__/support/press-feedback'
 import { restoreConversationPage } from '@orbit/shared/chat/conversation-restore'
 import { COMPACT_FAILED_INDEXES, makeExecutedConversationPage, makeRevisedConversationPage, PROPOSED_HABIT_TITLE, REVISED_HABIT_ID, REVISED_HABIT_TITLE, storedOperationId, type StoredExecution } from '@orbit/shared/test-support/conversation-fixtures'
 import { makeOfferedPreview, makeOfferedTaskPreview, makeOfferedChildPreview } from '@orbit/shared/test-support/astra-offer-fixtures'
-import { makeDatedTaskPreview, makeRestartPlanPreview, makeTypedHabitsPreview, makeReminderHabitPreview, makeExistingHabitPreview, makeSuggestionBatchPreview, makePlacementPreview, makeCreateWithReusedChildPreview, reusedChildIconCases, childSchedulePreviewCases, makeChildSchedulePreview, makeEveningRoutinePreview, resolveParentChoicePreview, makeParentChoicePreview, makeBulkCreateExecutionResponse, makeCreateHabitsPreview, makeMixedHabitsPreview, makeDeleteHabitsPreview, makeBulkUpdateHabitsPreview, makeBulkUpdateExecutionResponse, TICKET_TASK_DESCRIPTION, TICKET_TASK_TITLE } from '@orbit/shared/test-support/pending-operation-preview-fixtures'
+import { makeDatedTaskPreview, makeRestartPlanPreview, makeTypedHabitsPreview, makeReminderHabitPreview, makeExistingHabitPreview, makeSuggestionBatchPreview, makePlacementPreview, makeCreateWithReusedChildPreview, reusedChildIconCases, childSchedulePreviewCases, makeChildSchedulePreview, makeEveningRoutinePreview, resolveParentChoicePreview, makeParentChoicePreview, makeBulkCreateExecutionResponse, makeCreateHabitsPreview, makeMixedHabitsPreview, makeDeleteHabitsPreview, makeSameTitlePreview, makeBulkUpdateHabitsPreview, makeBulkUpdateExecutionResponse, TICKET_TASK_DESCRIPTION, TICKET_TASK_TITLE } from '@orbit/shared/test-support/pending-operation-preview-fixtures'
 import { formatLocaleDate, habitInitial } from '@orbit/shared/utils'
 import { IntlMessageFormat } from 'intl-messageformat'
 import en from '@orbit/shared/i18n/en.json'
@@ -268,6 +268,16 @@ describe('PendingOperationCard (mobile)', () => {
     expect(text).not.toContain(messages.blockFrame.status.done)
     expect(press(tree, messages.chat.action.open)).toBeUndefined()
     expect(press(tree, messages.common.retry)).toBeUndefined()
+  })
+
+  it('shows the same-title detail under a rename row and a delete row and no detail for a unique title', () => {
+    visibleLocale.actual = true
+    const { tree } = renderCard(makeSameTitlePreview())
+    const details = tree.root.findAllByProps({ 'data-slot': 'preview-item-detail' }).filter((node: ReactTestInstance) => typeof node.type === 'string')
+    expect(details.map((node: ReactTestInstance) => renderedText(node.props.children))).toEqual(['Morning, 5 of 6', 'Evening, 6 of 6'])
+    expect(press(tree, 'Agua')).toBeDefined()
+    expect(press(tree, 'Water')).toBeDefined()
+    expect(press(tree, 'Stretch')).toBeDefined()
   })
 
   it('still shows a complete bulk update as done on the live card and after a restart', async () => {
