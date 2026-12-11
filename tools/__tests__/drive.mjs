@@ -21,6 +21,7 @@ import {
   merge,
   carriedApproval,
   closePull,
+  reopenPull,
   deleteBranch,
   ensureLabel,
   mergeBar,
@@ -699,6 +700,9 @@ const writeCases = async (seams) => {
     [["api", `repos/${UI}/pulls/8`, "--method", "PATCH", "--input", "-"], json({ state: "closed" })],
     [["api", `repos/${UI}/git/refs/heads/chore/ticket-7-part-2`, "--method", "DELETE"], undefined],
   ])
+  const reopenRun = scripted([["pulls/", () => ""]])
+  await reopenPull("ui", 8, seams(reopenRun.run))
+  same("lib/github.mjs: a reopen is one PATCH of the state to open", reopenRun.calls.map((call) => [call.args, call.input]), [[["api", `repos/${UI}/pulls/8`, "--method", "PATCH", "--input", "-"], json({ state: "open" })]])
   T("lib/github.mjs: an empty branch name is refused before any call", /non-empty/.test(await thrown(() => deleteBranch("ui", " ", seams(scripted([]).run)))))
 
   const statusRoutes = (items) => [["DriveProjectItems", () => json(items)], ["DriveStatus", () => json(FIXTURE.ticketStatus.update)]]

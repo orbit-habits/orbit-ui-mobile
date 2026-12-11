@@ -37,6 +37,10 @@ const casesTarget = () => {
   const all = ["main", "a", "b", "gem"]
   const target = (paces, extra = {}) => reviewerTarget({ rows, paces, known: all, declared: "main", ...extra })
   same(`${N}: a Reviewer row that is not stopped keeps the role`, target({ main: pace(false), a: pace(false) }), null)
+  same(`${N}: a holder with a bad login moves the role to the open row with the most free slots, though no row hit a usage limit`, target({ main: pace(false), a: pace(false, 1), b: pace(false, 2) }, { bad: ["main"] }), "b")
+  same(`${N}: a row with a bad login never takes the role`, target({ main: pace(false), a: pace(false, 1), b: pace(false, 2) }, { bad: ["main", "b"] }), "a")
+  same(`${N}: a bad login with no other open row gives no target`, target({ main: pace(false), a: pace(true), b: pace(false) }, { bad: ["main", "b"] }), null)
+  same(`${N}: a bad login of a row that is not the holder moves nothing`, target({ main: pace(false), a: pace(false, 1) }, { bad: ["a"] }), null)
   same(`${N}: a weekly pace stop of the Reviewer row (no usage limit) never moves the role`, target({ main: pace(true, 0, null), a: pace(false, 3) }), null)
   same(`${N}: no declared Reviewer row gives no move`, target({ main: pace(true), a: pace(false) }, { declared: null }), null)
   same(`${N}: the usage-limited Reviewer row gives the role to the claude row with the most free slots`, target({ main: pace(true), a: pace(false, 1), b: pace(false, 2), gem: pace(false, 9) }), "b")

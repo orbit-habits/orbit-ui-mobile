@@ -87,7 +87,7 @@ export const baseMutants = async ({ checkout, workspace, project, scope: covered
   if (run.report === null) return { killed: [], review: tests.map((test) => ({ test, reason: `the base mutant run failed: ${run.output}` })) }
   const { mutants, owners } = readMutants(run.report)
   const killed = mutants.filter((mutant) => DETECTED.has(mutant.status)).map((mutant) => ({
-    file: mutant.file, start: mutant.location.start.line, end: mutant.location.end.line, mutator: mutant.mutatorName, replacement: mutant.replacement, status: mutant.status,
+    file: mutant.file, start: mutant.location.start.line, end: mutant.location.end.line, startColumn: mutant.location.start.column, endColumn: mutant.location.end.column, mutator: mutant.mutatorName, replacement: mutant.replacement, status: mutant.status,
     tests: [...new Set((mutant.killedBy ?? []).map((id) => owners.get(id)).filter((file) => file !== undefined))].sort(),
   }))
   // A shared range with no mutant at all means that Stryker did not instrument the file, so only the review can judge it.
