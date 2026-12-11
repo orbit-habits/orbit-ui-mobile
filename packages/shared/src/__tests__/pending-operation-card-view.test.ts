@@ -1,7 +1,7 @@
 import { restoreConversationPage } from '../chat/conversation-restore'
 import { makeExecutedConversationPage, makeRevisedConversationPage, PARTIAL_BULK_LOG_PAYLOAD, storedOperationId, UNCHANGED_BULK_LOG_EXECUTION } from '../test-support/conversation-fixtures'
 import { astraOfferFixture, makeOfferedPreview, makeOfferedTaskPreview } from '../test-support/astra-offer-fixtures'
-import { makePlacementPreview, makeRestartPlanPreview, makeTypedHabitsPreview, makeBulkCreateExecutionResponse, makeReminderHabitPreview, makeExistingHabitPreview, makeSuggestionBatchPreview, makeNestedHabitPreview, makeCreateWithReusedChildPreview, makeReusedHabitParentChoicePreview, makeReuseCreateBatchPreview, reusedChildIconCases, withStoredChildren, childSchedulePreviewCases, makeChildSchedulePreview, makeEveningRoutinePreview, makeParentChoicePreview, resolveParentChoicePreview, makeCreateHabitsPreview, makeDeleteHabitsPreview, makeSameTitlePreview, makeMixedHabitsPreview, makeBulkUpdateHabitsPreview, makeBulkUpdateExecutionResponse } from '../test-support/pending-operation-preview-fixtures'
+import { makePlacementPreview, makeRestartPlanPreview, makeTypedHabitsPreview, makeBulkCreateExecutionResponse, makeReminderHabitPreview, makeExistingHabitPreview, makeSuggestionBatchPreview, makeNestedHabitPreview, makeCreateWithReusedChildPreview, makeReusedHabitParentChoicePreview, makeReuseCreateBatchPreview, reusedChildIconCases, withStoredChildren, childSchedulePreviewCases, makeChildSchedulePreview, makeEveningRoutinePreview, makeParentChoicePreview, resolveParentChoicePreview, makeCreateHabitsPreview, makeDeleteHabitsPreview, makeSameTitlePreview, makeMixedHabitsPreview, makeBulkUpdateHabitsPreview, makeBulkUpdateExecutionResponse, makeCreateApiKeyPreview, makeCreateApiKeyExecutionResponse, CREATED_API_KEY_SECRET } from '../test-support/pending-operation-preview-fixtures'
 import { describe, expect, it, vi } from 'vitest'
 import { IntlMessageFormat } from 'intl-messageformat'
 import { makeAgentOperationResult, makePendingAgentOperation, partialScheduleSummaryCases, makePartialScheduleSummaryOperation } from '../test-support/chat-fixtures'
@@ -757,6 +757,7 @@ function createRenderers() {
     editSheet?: PendingOperationEditSheetProps
   } = { buttons: [] }
   const render: PendingOperationCardRenderers<string> = {
+    apiKeyReveal: (key) => `reveal:${key}`,
     blockFrame: (props) => { record.frame = props; return 'frame' },
     button: (spec) => { record.buttons.push(spec); return spec.label },
     confirmSheet: (props) => { record.confirm = props; return 'confirm' },
@@ -1571,4 +1572,19 @@ it.each([undefined, 'done', 'failed'] as const)('shows only the edited label on 
   const { record, render } = createRenderers()
   renderPendingOperationCard({ card, labels: localized, render, pendingOperation: operation, onVerifyStepUp: vi.fn() })
   expect(record.frame?.items[0]?.meta).toBe(status == null ? `${localized.edited} · ${localized.pending}` : localized.edited)
+})
+
+it('reveals a created API key secret once on the live done card and omits it from persisted state', () => {
+  const pending = makeCreateApiKeyPreview()
+  const completedOperation = makeCreateApiKeyExecutionResponse().operation
+  const localized = buildPendingOperationCardLabels(pending, translateEnglish, value => value)
+  const live = createRenderers()
+  renderPendingOperationCard({ card: { ...createCard(), status: 'done', completedOperation }, labels: localized, render: live.render, pendingOperation: pending, onVerifyStepUp: vi.fn() })
+  expect(live.record.frame?.items[0]?.body).toBe(`reveal:${CREATED_API_KEY_SECRET}`)
+
+  const savedPatch = pendingOperationExecutionPatch({ ok: true, response: { operation: completedOperation } })
+  const restored = createRenderers()
+  renderPendingOperationCard({ card: { ...createCard(), ...savedPatch }, labels: localized, render: restored.render, pendingOperation: pending, onVerifyStepUp: vi.fn() })
+  expect(restored.record.frame?.items[0]?.status).toBe('done')
+  expect(restored.record.frame?.items[0]?.body).toBeUndefined()
 })

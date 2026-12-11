@@ -39,7 +39,7 @@ export interface ApiKeyCreateFlowProps {
 }
 
 /** The key, shown once, with its copy control. The reveal sheet and the last step of the create flow both hold it. */
-export function ApiKeyReveal({ createdKey }: Readonly<{ createdKey: ApiKeyCreateResponse }>) {
+export function ApiKeyReveal({ createdKey }: Readonly<{ createdKey: Pick<ApiKeyCreateResponse, 'key'> }>) {
   const { t } = useTranslation()
   const tokens = useThemeTokens()
   const [copied, setCopied] = useState(false)
