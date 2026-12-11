@@ -76,7 +76,8 @@ function RowValue({ value, valueHidden, textMode, wrapValue, valueTextMode, pers
   const visibility = valueHidden ? 'hidden' : undefined
   if (typeof value !== 'string') return <span aria-hidden={valueHidden || undefined} style={{ visibility }} className="orbit-list-row-value-line flex min-w-0 max-w-full items-center" data-slot="list-row-value">{value}</span>
   if (valueTextMode === 'personal') return <span className="t-meta block min-w-0" style={{ visibility, color: 'var(--orbit-list-row-secondary, var(--fg-3))' }}><PersonalText aria-hidden={valueHidden || undefined} expanded={personalExpanded} data-slot="list-row-value" size="xs" weight={400} leading="readable">{value}</PersonalText></span>
-  const text = <span aria-hidden={valueHidden || undefined} data-slot="list-row-value" className={`t-meta shrink-0 ${textMode === 'label' ? 'min-w-0 max-w-full break-words' : wrapValue ? 'max-w-full break-words' : 'max-w-[50%] truncate'}`} style={{ visibility, color: 'var(--orbit-list-row-secondary, var(--fg-3))', lineHeight: textMode === 'label' ? 23.8 / 12 : 1.4 }}>{value}</span>
+  const label = textMode === 'label' || wrapValue
+  const text = <Text aria-hidden={valueHidden || undefined} data-slot="list-row-value" fit={label ? 'label' : 'user'} role="meta" tone="inherit" leading="readable" legacyClassName={label ? 'min-w-0 break-words' : ''} legacyStyle={{ visibility, color: 'var(--orbit-list-row-secondary, var(--fg-3))', lineHeight: textMode === 'label' ? 23.8 / 12 : 1.4, maxWidth: label ? undefined : '50%' }}>{value}</Text>
   return textMode === 'label' ? <span className="orbit-list-row-value-line flex min-w-0 max-w-full items-center">{text}</span> : text
 }
 
