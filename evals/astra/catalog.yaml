@@ -1,6 +1,6 @@
 # Generated through the API request and continuation builders, StrictToolSchema and eval trace sensitivity collector.
 # Regenerate with node evals/astra/generate-catalog.mjs <api-checkout>.
-apiCommit: 0d8b2db706f218bae0da24048ae6e71337d16bd3
+apiCommit: 4d07fac73c5801c076664c6bc17fd87ced4d607f
 offerTools:
   - type: function
     writes: false
@@ -92,7 +92,7 @@ offerTools:
                             - array
                             - "null"
                           maxItems: 50
-                          description: Habit IDs read this turn that the option stands for. Server-only. Null means absent.
+                          description: Habit references read this turn that the option stands for. Server-only. Null means absent.
                           items:
                             type: string
                       required:
@@ -517,7 +517,7 @@ offerTools:
               - "null"
             items:
               type: string
-            description: IDs of all existing habits to tag in one approval. Use instead of habit_id for multiple habits.
+            description: references of all existing habits to tag in one approval. Use instead of habit_id for multiple habits.
           tag_names:
             type:
               - array
@@ -529,7 +529,7 @@ offerTools:
             type:
               - array
               - "null"
-            description: Existing tag IDs; empty clears all tags.
+            description: Existing tag references; empty clears all tags.
             items:
               type: string
         required:
@@ -572,8 +572,8 @@ offerTools:
             type:
               - string
               - "null"
-            description: Existing parent habit ID. When supplied, create the items as children of this habit, never create the
-              parent again.
+            description: Existing parent habit reference. When supplied, create the items as children of this habit, never create
+              the parent again.
           habits:
             type: array
             description: The complete set of habits to create.
@@ -876,9 +876,9 @@ offerTools:
                 type:
                   - string
                   - "null"
-                description: The stored habit ID from query_habits or existingHabitId from suggest_habits. Required for reuse. Keep its
-                  stored title verbatim; supply only requested changes and leave other fields null. Null means a new
-                  activity.
+                description: The stored habit reference from query_habits or existingHabitId from suggest_habits. Required for reuse.
+                  Keep its stored title verbatim; supply only requested changes and leave other fields null. Null means
+                  a new activity.
               tag_ids:
                 type:
                   - array
@@ -891,15 +891,15 @@ offerTools:
                   - "null"
                 items:
                   type: string
-                description: Set matching offer_account_facts.ActiveGoals IDs; mark unrequested goal_ids in suggested_fields. Preserve
-                  links; never requery or create equivalent goals.
+                description: Set matching offer_account_facts.ActiveGoals references; mark unrequested goal_ids in suggested_fields.
+                  Preserve links; never requery or create equivalent goals.
               parent_habit_id:
                 type:
                   - string
                   - "null"
                 description: Existing parent for this item. Overrides the shared parent. Resolve headings against account habits; never
-                  turn them into description text. Set a fitting offer_account_facts.Habits ID; mark parent_habit_id in
-                  suggested_fields. Resolve ambiguity in preview; leave the bulk parent unset.
+                  turn them into description text. Set a fitting offer_account_facts.Habits reference; mark
+                  parent_habit_id in suggested_fields. Resolve ambiguity in preview; leave the bulk parent unset.
               sub_habits:
                 type:
                   - array
@@ -1035,7 +1035,7 @@ offerTools:
             type:
               - array
               - "null"
-            description: Habit IDs to delete instead of filter.
+            description: Habit references to delete instead of filter.
             items:
               type: string
         required:
@@ -1139,7 +1139,7 @@ offerTools:
               - "null"
             items:
               type: string
-            description: Habit IDs or names to resolve against existing habits. Missing names are reported, never created.
+            description: Habit references or names to resolve against existing habits. Missing names are reported, never created.
           date:
             type:
               - string
@@ -1407,7 +1407,7 @@ offerTools:
               - "null"
             items:
               type: string
-            description: Habit IDs to skip instead of filter.
+            description: Habit references to skip instead of filter.
           date:
             type:
               - string
@@ -2167,7 +2167,7 @@ offerTools:
             type:
               - array
               - "null"
-            description: Optional IDs of habits to link to the new goal
+            description: Optional references of habits to link to the new goal
             items:
               type: string
         required:
@@ -2780,20 +2780,20 @@ offerTools:
             additionalProperties: false
           shared26:
             type: string
-            description: The stored habit ID from query_habits or existingHabitId from suggest_habits. Required for reuse. Keep its
-              stored title verbatim; supply only requested changes and leave other fields null. Null means a new
-              activity.
+            description: The stored habit reference from query_habits or existingHabitId from suggest_habits. Required for reuse.
+              Keep its stored title verbatim; supply only requested changes and leave other fields null. Null means a
+              new activity.
           shared27:
             type: array
             items:
               type: string
-            description: Set matching offer_account_facts.ActiveGoals IDs; mark unrequested goal_ids in suggested_fields. Preserve
-              links; never requery or create equivalent goals.
+            description: Set matching offer_account_facts.ActiveGoals references; mark unrequested goal_ids in suggested_fields.
+              Preserve links; never requery or create equivalent goals.
           shared28:
             type: string
             description: Existing parent for this item. Overrides the shared parent. Resolve headings against account habits; never
-              turn them into description text. Set a fitting offer_account_facts.Habits ID; mark parent_habit_id in
-              suggested_fields. Resolve ambiguity in preview; leave the bulk parent unset.
+              turn them into description text. Set a fitting offer_account_facts.Habits reference; mark parent_habit_id
+              in suggested_fields. Resolve ambiguity in preview; leave the bulk parent unset.
         additionalProperties: false
   - type: function
     writes: true
@@ -3386,20 +3386,20 @@ offerTools:
             additionalProperties: false
           shared26:
             type: string
-            description: The stored habit ID from query_habits or existingHabitId from suggest_habits. Required for reuse. Keep its
-              stored title verbatim; supply only requested changes and leave other fields null. Null means a new
-              activity.
+            description: The stored habit reference from query_habits or existingHabitId from suggest_habits. Required for reuse.
+              Keep its stored title verbatim; supply only requested changes and leave other fields null. Null means a
+              new activity.
           shared27:
             type: array
             items:
               type: string
-            description: Set matching offer_account_facts.ActiveGoals IDs; mark unrequested goal_ids in suggested_fields. Preserve
-              links; never requery or create equivalent goals.
+            description: Set matching offer_account_facts.ActiveGoals references; mark unrequested goal_ids in suggested_fields.
+              Preserve links; never requery or create equivalent goals.
           shared28:
             type: string
             description: Existing parent for this item. Overrides the shared parent. Resolve headings against account habits; never
-              turn them into description text. Set a fitting offer_account_facts.Habits ID; mark parent_habit_id in
-              suggested_fields. Resolve ambiguity in preview; leave the bulk parent unset.
+              turn them into description text. Set a fitting offer_account_facts.Habits reference; mark parent_habit_id
+              in suggested_fields. Resolve ambiguity in preview; leave the bulk parent unset.
         additionalProperties: false
   - type: function
     writes: true
@@ -4117,7 +4117,7 @@ offerTools:
             description: Required only for last_n_days or last_n_weeks. Weeks are rolling seven-day spans, maximum 522 weeks.
           habit_id:
             type: string
-            description: The GUID of the habit to read metrics for.
+            description: The reference of the habit to read metrics for.
           date_from:
             type:
               - string
@@ -4790,7 +4790,7 @@ offerTools:
             type: string
           goal_ids:
             type: array
-            description: IDs of goals to link to the habit. Replaces all existing links.
+            description: references of goals to link to the habit. Replaces all existing links.
             items:
               type: string
         required:
@@ -4824,7 +4824,7 @@ offerTools:
             type: string
           habit_ids:
             type: array
-            description: IDs of habits to link to the goal. Replaces all existing links.
+            description: references of habits to link to the goal. Replaces all existing links.
             items:
               type: string
         required:
@@ -4887,7 +4887,7 @@ offerTools:
               type: string
           habit_id:
             type: string
-            description: ID of the habit to log
+            description: reference of the habit to log
           date:
             type:
               - string
@@ -5757,7 +5757,7 @@ offerTools:
               type: string
           habit_id:
             type: string
-            description: ID of the habit to skip
+            description: reference of the habit to skip
           date:
             type:
               - string
@@ -5971,7 +5971,7 @@ offerTools:
             type: string
           skip_id:
             type: string
-            description: Skip ID returned by skip_habit
+            description: Skip reference returned by skip_habit
         required:
           - orbit_write_complete
           - orbit_dismissed_offer_keys
@@ -6002,7 +6002,7 @@ offerTools:
               type: string
           habit_id:
             type: string
-            description: ID of the habit whose completion to undo
+            description: reference of the habit whose completion to undo
           date:
             type:
               - string
@@ -6460,7 +6460,7 @@ offerTools:
             type:
               - string
               - "null"
-            description: Existing parent ID.
+            description: Existing parent reference.
           clear_parent:
             type:
               - boolean
@@ -7007,7 +7007,7 @@ offerPostReadTools:
                             - array
                             - "null"
                           maxItems: 50
-                          description: Habit IDs read this turn that the option stands for. Server-only. Null means absent.
+                          description: Habit references read this turn that the option stands for. Server-only. Null means absent.
                           items:
                             type: string
                       required:
@@ -7429,7 +7429,7 @@ offerHabitSetupTools:
                             - array
                             - "null"
                           maxItems: 50
-                          description: Habit IDs read this turn that the option stands for. Server-only. Null means absent.
+                          description: Habit references read this turn that the option stands for. Server-only. Null means absent.
                           items:
                             type: string
                       required:
@@ -7814,7 +7814,7 @@ tools:
                             - array
                             - "null"
                           maxItems: 50
-                          description: Habit IDs read this turn that the option stands for. Server-only. Null means absent.
+                          description: Habit references read this turn that the option stands for. Server-only. Null means absent.
                           items:
                             type: string
                       required:
@@ -8231,7 +8231,7 @@ tools:
               - "null"
             items:
               type: string
-            description: IDs of all existing habits to tag in one approval. Use instead of habit_id for multiple habits.
+            description: references of all existing habits to tag in one approval. Use instead of habit_id for multiple habits.
           tag_names:
             type:
               - array
@@ -8243,7 +8243,7 @@ tools:
             type:
               - array
               - "null"
-            description: Existing tag IDs; empty clears all tags.
+            description: Existing tag references; empty clears all tags.
             items:
               type: string
         required:
@@ -8278,8 +8278,8 @@ tools:
             type:
               - string
               - "null"
-            description: Existing parent habit ID. When supplied, create the items as children of this habit, never create the
-              parent again.
+            description: Existing parent habit reference. When supplied, create the items as children of this habit, never create
+              the parent again.
           habits:
             type: array
             description: The complete set of habits to create.
@@ -8569,9 +8569,9 @@ tools:
                 type:
                   - string
                   - "null"
-                description: The stored habit ID from query_habits or existingHabitId from suggest_habits. Required for reuse. Keep its
-                  stored title verbatim; supply only requested changes and leave other fields null. Null means a new
-                  activity.
+                description: The stored habit reference from query_habits or existingHabitId from suggest_habits. Required for reuse.
+                  Keep its stored title verbatim; supply only requested changes and leave other fields null. Null means
+                  a new activity.
               tag_ids:
                 type:
                   - array
@@ -8717,7 +8717,7 @@ tools:
             type:
               - array
               - "null"
-            description: Habit IDs to delete instead of filter.
+            description: Habit references to delete instead of filter.
             items:
               type: string
         required:
@@ -8813,7 +8813,7 @@ tools:
               - "null"
             items:
               type: string
-            description: Habit IDs or names to resolve against existing habits. Missing names are reported, never created.
+            description: Habit references or names to resolve against existing habits. Missing names are reported, never created.
           date:
             type:
               - string
@@ -9065,7 +9065,7 @@ tools:
               - "null"
             items:
               type: string
-            description: Habit IDs to skip instead of filter.
+            description: Habit references to skip instead of filter.
           date:
             type:
               - string
@@ -9767,7 +9767,7 @@ tools:
             type:
               - array
               - "null"
-            description: Optional IDs of habits to link to the new goal
+            description: Optional references of habits to link to the new goal
             items:
               type: string
         required:
@@ -10352,9 +10352,9 @@ tools:
             additionalProperties: false
           shared23:
             type: string
-            description: The stored habit ID from query_habits or existingHabitId from suggest_habits. Required for reuse. Keep its
-              stored title verbatim; supply only requested changes and leave other fields null. Null means a new
-              activity.
+            description: The stored habit reference from query_habits or existingHabitId from suggest_habits. Required for reuse.
+              Keep its stored title verbatim; supply only requested changes and leave other fields null. Null means a
+              new activity.
           shared24:
             type: string
             description: Existing parent for this item. Overrides the shared parent. Resolve headings against account habits; never
@@ -10925,9 +10925,9 @@ tools:
             additionalProperties: false
           shared23:
             type: string
-            description: The stored habit ID from query_habits or existingHabitId from suggest_habits. Required for reuse. Keep its
-              stored title verbatim; supply only requested changes and leave other fields null. Null means a new
-              activity.
+            description: The stored habit reference from query_habits or existingHabitId from suggest_habits. Required for reuse.
+              Keep its stored title verbatim; supply only requested changes and leave other fields null. Null means a
+              new activity.
           shared24:
             type: string
             description: Existing parent for this item. Overrides the shared parent. Resolve headings against account habits; never
@@ -11496,7 +11496,7 @@ tools:
             description: Required only for last_n_days or last_n_weeks. Weeks are rolling seven-day spans, maximum 522 weeks.
           habit_id:
             type: string
-            description: The GUID of the habit to read metrics for.
+            description: The reference of the habit to read metrics for.
           date_from:
             type:
               - string
@@ -12045,7 +12045,7 @@ tools:
             type: string
           goal_ids:
             type: array
-            description: IDs of goals to link to the habit. Replaces all existing links.
+            description: references of goals to link to the habit. Replaces all existing links.
             items:
               type: string
         required:
@@ -12071,7 +12071,7 @@ tools:
             type: string
           habit_ids:
             type: array
-            description: IDs of habits to link to the goal. Replaces all existing links.
+            description: references of habits to link to the goal. Replaces all existing links.
             items:
               type: string
         required:
@@ -12113,7 +12113,7 @@ tools:
               fulfills a write. False when a lookup or dependent action is still needed.
           habit_id:
             type: string
-            description: ID of the habit to log
+            description: reference of the habit to log
           date:
             type:
               - string
@@ -12831,7 +12831,7 @@ tools:
               fulfills a write. False when a lookup or dependent action is still needed.
           habit_id:
             type: string
-            description: ID of the habit to skip
+            description: reference of the habit to skip
           date:
             type:
               - string
@@ -13021,7 +13021,7 @@ tools:
             type: string
           skip_id:
             type: string
-            description: Skip ID returned by skip_habit
+            description: Skip reference returned by skip_habit
         required:
           - orbit_write_complete
           - habit_id
@@ -13044,7 +13044,7 @@ tools:
               fulfills a write. False when a lookup or dependent action is still needed.
           habit_id:
             type: string
-            description: ID of the habit whose completion to undo
+            description: reference of the habit whose completion to undo
           date:
             type:
               - string
@@ -13428,7 +13428,7 @@ tools:
             type:
               - string
               - "null"
-            description: Existing parent ID.
+            description: Existing parent reference.
           clear_parent:
             type:
               - boolean
@@ -13910,7 +13910,7 @@ legacyTools:
               - "null"
             items:
               type: string
-            description: IDs of all existing habits to tag in one approval. Use instead of habit_id for multiple habits.
+            description: references of all existing habits to tag in one approval. Use instead of habit_id for multiple habits.
           tag_names:
             type:
               - array
@@ -13922,7 +13922,7 @@ legacyTools:
             type:
               - array
               - "null"
-            description: Existing tag IDs; empty clears all tags.
+            description: Existing tag references; empty clears all tags.
             items:
               type: string
         required:
@@ -13957,8 +13957,8 @@ legacyTools:
             type:
               - string
               - "null"
-            description: Existing parent habit ID. When supplied, create the items as children of this habit, never create the
-              parent again.
+            description: Existing parent habit reference. When supplied, create the items as children of this habit, never create
+              the parent again.
           habits:
             type: array
             description: The complete set of habits to create.
@@ -14248,9 +14248,9 @@ legacyTools:
                 type:
                   - string
                   - "null"
-                description: The stored habit ID from query_habits or existingHabitId from suggest_habits. Required for reuse. Keep its
-                  stored title verbatim; supply only requested changes and leave other fields null. Null means a new
-                  activity.
+                description: The stored habit reference from query_habits or existingHabitId from suggest_habits. Required for reuse.
+                  Keep its stored title verbatim; supply only requested changes and leave other fields null. Null means
+                  a new activity.
               tag_ids:
                 type:
                   - array
@@ -14396,7 +14396,7 @@ legacyTools:
             type:
               - array
               - "null"
-            description: Habit IDs to delete instead of filter.
+            description: Habit references to delete instead of filter.
             items:
               type: string
         required:
@@ -14492,7 +14492,7 @@ legacyTools:
               - "null"
             items:
               type: string
-            description: Habit IDs or names to resolve against existing habits. Missing names are reported, never created.
+            description: Habit references or names to resolve against existing habits. Missing names are reported, never created.
           date:
             type:
               - string
@@ -14744,7 +14744,7 @@ legacyTools:
               - "null"
             items:
               type: string
-            description: Habit IDs to skip instead of filter.
+            description: Habit references to skip instead of filter.
           date:
             type:
               - string
@@ -15446,7 +15446,7 @@ legacyTools:
             type:
               - array
               - "null"
-            description: Optional IDs of habits to link to the new goal
+            description: Optional references of habits to link to the new goal
             items:
               type: string
         required:
@@ -16031,9 +16031,9 @@ legacyTools:
             additionalProperties: false
           shared23:
             type: string
-            description: The stored habit ID from query_habits or existingHabitId from suggest_habits. Required for reuse. Keep its
-              stored title verbatim; supply only requested changes and leave other fields null. Null means a new
-              activity.
+            description: The stored habit reference from query_habits or existingHabitId from suggest_habits. Required for reuse.
+              Keep its stored title verbatim; supply only requested changes and leave other fields null. Null means a
+              new activity.
           shared24:
             type: string
             description: Existing parent for this item. Overrides the shared parent. Resolve headings against account habits; never
@@ -16604,9 +16604,9 @@ legacyTools:
             additionalProperties: false
           shared23:
             type: string
-            description: The stored habit ID from query_habits or existingHabitId from suggest_habits. Required for reuse. Keep its
-              stored title verbatim; supply only requested changes and leave other fields null. Null means a new
-              activity.
+            description: The stored habit reference from query_habits or existingHabitId from suggest_habits. Required for reuse.
+              Keep its stored title verbatim; supply only requested changes and leave other fields null. Null means a
+              new activity.
           shared24:
             type: string
             description: Existing parent for this item. Overrides the shared parent. Resolve headings against account habits; never
@@ -17136,7 +17136,7 @@ legacyTools:
             description: Required only for last_n_days or last_n_weeks. Weeks are rolling seven-day spans, maximum 522 weeks.
           habit_id:
             type: string
-            description: The GUID of the habit to read metrics for.
+            description: The reference of the habit to read metrics for.
           date_from:
             type:
               - string
@@ -17639,7 +17639,7 @@ legacyTools:
             type: string
           goal_ids:
             type: array
-            description: IDs of goals to link to the habit. Replaces all existing links.
+            description: references of goals to link to the habit. Replaces all existing links.
             items:
               type: string
         required:
@@ -17665,7 +17665,7 @@ legacyTools:
             type: string
           habit_ids:
             type: array
-            description: IDs of habits to link to the goal. Replaces all existing links.
+            description: references of habits to link to the goal. Replaces all existing links.
             items:
               type: string
         required:
@@ -17702,7 +17702,7 @@ legacyTools:
               fulfills a write. False when a lookup or dependent action is still needed.
           habit_id:
             type: string
-            description: ID of the habit to log
+            description: reference of the habit to log
           date:
             type:
               - string
@@ -18399,7 +18399,7 @@ legacyTools:
               fulfills a write. False when a lookup or dependent action is still needed.
           habit_id:
             type: string
-            description: ID of the habit to skip
+            description: reference of the habit to skip
           date:
             type:
               - string
@@ -18579,7 +18579,7 @@ legacyTools:
             type: string
           skip_id:
             type: string
-            description: Skip ID returned by skip_habit
+            description: Skip reference returned by skip_habit
         required:
           - orbit_write_complete
           - habit_id
@@ -18602,7 +18602,7 @@ legacyTools:
               fulfills a write. False when a lookup or dependent action is still needed.
           habit_id:
             type: string
-            description: ID of the habit whose completion to undo
+            description: reference of the habit whose completion to undo
           date:
             type:
               - string
@@ -18986,7 +18986,7 @@ legacyTools:
             type:
               - string
               - "null"
-            description: Existing parent ID.
+            description: Existing parent reference.
           clear_parent:
             type:
               - boolean
@@ -19500,7 +19500,7 @@ postReadTools:
                             - array
                             - "null"
                           maxItems: 50
-                          description: Habit IDs read this turn that the option stands for. Server-only. Null means absent.
+                          description: Habit references read this turn that the option stands for. Server-only. Null means absent.
                           items:
                             type: string
                       required:
@@ -19917,7 +19917,7 @@ habitSetupTools:
                             - array
                             - "null"
                           maxItems: 50
-                          description: Habit IDs read this turn that the option stands for. Server-only. Null means absent.
+                          description: Habit references read this turn that the option stands for. Server-only. Null means absent.
                           items:
                             type: string
                       required:
@@ -21984,7 +21984,7 @@ changePlan:
                   description: Required only for last_n_days or last_n_weeks. Weeks are rolling seven-day spans, maximum 522 weeks.
                 habit_id:
                   type: string
-                  description: The GUID of the habit to read metrics for.
+                  description: The reference of the habit to read metrics for.
                 date_from:
                   type:
                     - string
@@ -26638,7 +26638,7 @@ changePlan:
                   description: Required only for last_n_days or last_n_weeks. Weeks are rolling seven-day spans, maximum 522 weeks.
                 habit_id:
                   type: string
-                  description: The GUID of the habit to read metrics for.
+                  description: The reference of the habit to read metrics for.
                 date_from:
                   type:
                     - string
@@ -32109,7 +32109,7 @@ changePlan:
                   description: Required only for last_n_days or last_n_weeks. Weeks are rolling seven-day spans, maximum 522 weeks.
                 habit_id:
                   type: string
-                  description: The GUID of the habit to read metrics for.
+                  description: The reference of the habit to read metrics for.
                 date_from:
                   type:
                     - string
@@ -37799,7 +37799,7 @@ changePlan:
                   description: Required only for last_n_days or last_n_weeks. Weeks are rolling seven-day spans, maximum 522 weeks.
                 habit_id:
                   type: string
-                  description: The GUID of the habit to read metrics for.
+                  description: The reference of the habit to read metrics for.
                 date_from:
                   type:
                     - string
@@ -41887,7 +41887,7 @@ changePlan:
                   description: Required only for last_n_days or last_n_weeks. Weeks are rolling seven-day spans, maximum 522 weeks.
                 habit_id:
                   type: string
-                  description: The GUID of the habit to read metrics for.
+                  description: The reference of the habit to read metrics for.
                 date_from:
                   type:
                     - string
@@ -46792,7 +46792,7 @@ changePlan:
                   description: Required only for last_n_days or last_n_weeks. Weeks are rolling seven-day spans, maximum 522 weeks.
                 habit_id:
                   type: string
-                  description: The GUID of the habit to read metrics for.
+                  description: The reference of the habit to read metrics for.
                 date_from:
                   type:
                     - string
