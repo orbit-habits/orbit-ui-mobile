@@ -3959,9 +3959,9 @@ const resumeReplans = async (env, tickets) => {
  * Parks a ticket whose plans used their launches and re-plans: the label `parked` on the ticket, and one marked `parked` comment with
  * the reason, each plan with its launches and each pull request that the park closes. Each open pull request of the ticket gets one
  * marked `parked` comment that names its branch, then closes. Every remote branch stays, and a closed pull request gets no label.
- * It sends no notice.
+ * `runs` are the failed workflow runs of a wait park: the park comment lists them, so the unpark reads them again. It sends no notice.
  */
-const parkTicket = async (env, tickets, pulls, { ticket, repoKey, reason }) => {
+const parkTicket = async (env, tickets, pulls, { ticket, repoKey, reason, runs = [] }) => {
   if (ticket.labels.includes(PARKED) || env.dryRun) return
   for (const key of ["tickets", ...REPOSITORY_KEYS]) await env.github.ensureLabel(key, PARKED_LABEL)
   const launches = launchesOf(ticket)
@@ -3975,7 +3975,7 @@ const parkTicket = async (env, tickets, pulls, { ticket, repoKey, reason }) => {
   await env.github.editLabels("tickets", ticket.number, { add: [PARKED] })
   ticket.labels.push(PARKED)
   // Each park writes its own comment: a stop reads the newest park, and a ticket that the review took back parks again.
-  const text = `Parked by the driver: ${reason.replace(/\.$/, "")}. The driver starts no launch for it. The daily harness review re-plans it.\n\nPlans and launches:\n${plans.join("\n")}\n\nRe-plans:\n${replans.join("\n")}\n\nClosed pull requests, with their branches kept:\n${closed.length > 0 ? closed.join("\n") : "- none"}`
+  const text = `Parked by the driver: ${reason.replace(/\.$/, "")}. The driver starts no launch for it. The daily harness review re-plans it.\n\nPlans and launches:\n${plans.join("\n")}\n\nRe-plans:\n${replans.join("\n")}\n\nClosed pull requests, with their branches kept:\n${closed.length > 0 ? closed.join("\n") : "- none"}${runs.length > 0 ? `\n\n${WAIT_RUNS_HEADING}\n${runs.map((run) => `- ${run.repoSlug} run ${run.runId}`).join("\n")}` : ""}`
   await env.github.comment("tickets", ticket.number, marked(PARKED, text))
   for (const pull of closing) {
     try {
@@ -4009,35 +4009,69 @@ const parkPull = async (env, { repoKey, pull, reason }) => {
 
 /** The park reason of a ticket that waits on the reviewer: its cause ends when Pullfrog starts a review again. */
 const REVIEWER_PARK = /^Parked by the driver: Pullfrog gave no review after two requests\b/
+const WAIT_RUNS_HEADING = "Failed wait runs:"
+const WAIT_RUN_LINE = /^- (\S+) run (\d+)$/gm
+/** The park reason of a pull request whose red test check crashed at one head: its cause ends when the head changes. */
+const RED_CHECK_PARK = /^Parked by the driver: The red test check of pull request \d+ at (\w+) crashed\b/
+
+/** True when each failed run that a wait park lists now ends with the conclusion success, as `gh run view --json status,conclusion` reads it. */
+const waitRunsGreen = async (env, text) => {
+  const listed = text.split(WAIT_RUNS_HEADING)[1]
+  const runs = listed === undefined ? [] : [...listed.matchAll(WAIT_RUN_LINE)].map(([, slug, id]) => ({ slug, id }))
+  if (runs.length === 0) return false
+  for (const { slug, id } of runs) {
+    const read = JSON.parse(await readOnce(env, `wait-run-green ${slug} ${id}`, () => env.gh(["run", "view", id, "--repo", slug, "--json", "status,conclusion"])))
+    if (read.status !== "completed" || read.conclusion !== "success") return false
+  }
+  return true
+}
 
 /**
- * Unparks by cause: removes `parked` from a ticket when the cause in its newest park comment no longer holds. The reviewer cause ends
- * when a Pullfrog start comment or review follows a request that came after the park. `parkTicket` closed the pull requests that its
- * comment lists and labelled none, so the first tick reopens each of them and keeps the ticket parked: admission then starts no new build.
- * The next tick finds them open, removes the label and logs one line, and the plan sends one new request on each reopened pull request.
- * A pull request that cannot reopen, or that stays out of the read after one reopen for this park, does not hold the unpark. The memory
- * of a reopen names the park, so a later park of the same pull request reopens it again. A failed label write logs
- * the error and leaves the ticket parked for the next tick.
+ * Unparks by cause: removes `parked` from a ticket when the cause in its newest park comment no longer holds, and logs one line.
+ * - The reviewer cause ends when a Pullfrog start comment or review follows a request that came after the park. `parkTicket` closed the
+ *   pull requests that its comment lists and labelled none, so the first tick reopens each of them and keeps the ticket parked: admission then
+ *   starts no new build. The next tick finds them open, removes the label and logs one line, and the plan sends one new request on each.
+ *   A pull request that cannot reopen, or that stays out of the read after one reopen for this park, does not hold the unpark. The memory
+ *   of a reopen names the park, so a later park of the same pull request reopens it again.
+ * - The wait cause ends when each failed workflow run that the park comment lists is green: the wait resumes and reads the runs again.
+ * - The red check cause of a pull request ends when its head is no longer the head that the park names.
+ * A failed read or label write logs the error and leaves the item parked for the next tick.
  */
 const unparkEnded = async (env, mem, tickets, states) => {
   if (env.dryRun) return
   const pulls = states.flatMap((state) => state.pulls)
+  const newestPark = (item) => item.comments.filter((entry) => entry.kind === PARKED).sort((left, right) => left.createdAt.localeCompare(right.createdAt)).at(-1)
   for (const ticket of tickets.filter((entry) => entry.labels.includes(PARKED))) {
-    const park = ticket.comments.filter((entry) => entry.kind === PARKED).sort((left, right) => left.createdAt.localeCompare(right.createdAt)).at(-1)
-    if (park === undefined || !REVIEWER_PARK.test(bodyAfterMarker(park)) || !pullfrogStart(pulls, Date.parse(park.createdAt)).started) continue
-    const closed = [...bodyAfterMarker(park).matchAll(/^- (\w+)#(\d+): branch /gm)].map(([, repoKey, number]) => ({ repoKey, number: Number(number), key: `${repoKey}#${number}`, once: `${park.createdAt} ${repoKey}#${number}` }))
-    const shut = closed.filter(({ repoKey, number, once }) => !states.some((state) => state.repositoryKey === repoKey && state.pulls.some((pull) => pull.number === number)) && !mem.reopened.has(once))
-    let reopened = 0
-    for (const { repoKey, number, key, once } of shut) {
-      mem.reopened.add(once)
-      try { await env.github.reopenPull(repoKey, number); reopened += 1; log(env, key, "reopened", `the park of ticket#${ticket.number} ended`) } catch (error) { log(env, key, "reopen-failed", error.message) }
-    }
-    if (reopened > 0) continue
+    const park = newestPark(ticket)
+    if (park === undefined) continue
+    const reason = bodyAfterMarker(park)
     try {
+      const reviewer = REVIEWER_PARK.test(reason) && pullfrogStart(pulls, Date.parse(park.createdAt)).started
+      if (!reviewer && !(await waitRunsGreen(env, reason))) continue
+      const closed = [...reason.matchAll(/^- (\w+)#(\d+): branch /gm)].map(([, repoKey, number]) => ({ repoKey, number: Number(number), key: `${repoKey}#${number}`, once: `${park.createdAt} ${repoKey}#${number}` }))
+      const shut = reviewer ? closed.filter(({ repoKey, number, once }) => !states.some((state) => state.repositoryKey === repoKey && state.pulls.some((pull) => pull.number === number)) && !mem.reopened.has(once)) : []
+      let reopened = 0
+      for (const { repoKey, number, key, once } of shut) {
+        mem.reopened.add(once)
+        try { await env.github.reopenPull(repoKey, number); reopened += 1; log(env, key, "reopened", `the park of ticket#${ticket.number} ended`) } catch (error) { log(env, key, "reopen-failed", error.message) }
+      }
+      if (reopened > 0) continue
       await env.github.editLabels("tickets", ticket.number, { remove: [PARKED] })
       ticket.labels = ticket.labels.filter((label) => label !== PARKED)
-      log(env, `ticket#${ticket.number}`, "unparked", "the reviewer ended")
+      log(env, `ticket#${ticket.number}`, "unparked", reviewer ? "the reviewer ended" : "the failed wait run ended")
     } catch (error) { log(env, `ticket#${ticket.number}`, "unpark-failed", error.message) }
+  }
+  for (const state of states) {
+    for (const pull of state.pulls.filter((entry) => entry.labels.includes(PARKED))) {
+      const park = newestPark(pull)
+      const parkedHead = park === undefined ? null : RED_CHECK_PARK.exec(bodyAfterMarker(park))?.[1]
+      if (parkedHead === null || parkedHead === undefined || pull.headSha === parkedHead) continue
+      try {
+        await env.github.editLabels(state.repositoryKey, pull.number, { remove: [PARKED] })
+        pull.labels = pull.labels.filter((label) => label !== PARKED)
+        log(env, `${state.repositoryKey}#${pull.number}`, "unparked", "the head changed")
+      } catch (error) { log(env, `${state.repositoryKey}#${pull.number}`, "unpark-failed", error.message) }
+    }
   }
 }
 
@@ -4461,7 +4495,8 @@ const applyWaitFind = async (env, mem, tickets, states, exit, ticket, text) => {
   const answer = parseWaitAnswer(text)
   if (answer.outcome === "failed") {
     const pulls = (states.find((entry) => entry.repositoryKey === exit.repoKey)?.pulls ?? []).filter((entry) => entry.tracks === ticket.number)
-    return parkTicket(env, tickets, pulls, { ticket, repoKey: exit.repoKey, reason: `the wait run failed: ${answer.reason}` })
+    const runs = exit.wait.runs.filter((entry) => entry.conclusion !== "success").map(({ repoSlug, runId }) => ({ repoSlug, runId }))
+    return parkTicket(env, tickets, pulls, { ticket, repoKey: exit.repoKey, reason: `the wait run failed: ${answer.reason}`, runs })
   }
   if (answer.outcome === "pending") {
     if (env.now() - Date.parse(exit.wait.mergedAt) >= WAIT_WINDOW_MS) {

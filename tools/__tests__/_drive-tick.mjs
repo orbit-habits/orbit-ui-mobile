@@ -5831,6 +5831,33 @@ const twoAccountCases = async () => {
   noReopen.env.github.reopenPull = async () => { throw new Error("the branch is gone") }
   await noReopen.run()
   same("drive: a pull request that cannot reopen does not hold the unpark of its ticket", [only(noReopen.calls, "editLabels").map((entry) => [entry[1], entry[2]]), unparkedLines(noReopen)], [[["tickets", 7]], ["ticket#7 unparked (the reviewer ended)"]])
+  // Unpark by cause, wait park: a ticket parked for a failed wait run gets its label back when each listed run is green, and stays parked while one run fails or runs.
+  const WAIT_REASON = "the wait run failed: the smoke job failed"
+  const waitParked = (number, runs) => ticket(number, { labels: ["repo:ui", "Improvement", "parked"], comments: [comment("parked", `${parkText(WAIT_REASON)}${runs.length > 0 ? `\n\nFailed wait runs:\n${runs.map((id) => `- thomasluizon/orbit-ui-mobile run ${id}`).join("\n")}` : ""}`, -60 * MINUTE)] })
+  const runRoute = (reads) => ["run view", (args) => JSON.stringify(reads[args[2]] ?? { status: "completed", conclusion: "failure" })]
+  const green = { status: "completed", conclusion: "success" }
+  const pullLines = (scene) => scene.messages.filter((line) => line.includes(" unparked (")).map((line) => line.slice(line.indexOf("ui#")))
+  const waitUnparked = (scene) => [only(scene.calls, "editLabels").map((entry) => [entry[1], entry[2], entry[3].remove ?? []]), unparkedLines(scene)]
+  const waitScene = (tickets, reads) => { const scene = unparkScene(tickets, []); scene.env.gh = ((gh, route) => (args) => (args[0] === "run" && args[1] === "view" ? Promise.resolve(route[1](args)) : gh(args)))(scene.env.gh, runRoute(reads)); return scene }
+  const waitGreen = waitScene([waitParked(7, [111, 112]), waitParked(8, [113]), ticket(9)], { 111: green, 112: green, 113: { status: "in_progress", conclusion: null } })
+  await waitGreen.run()
+  same("drive: a ticket parked for a failed wait run is unparked when each listed run is green, one log line, and a ticket with a run still failing stays parked", waitUnparked(waitGreen), [[["tickets", 7, ["parked"]]], ["ticket#7 unparked (the failed wait run ended)"]])
+  const waitRed = waitScene([waitParked(7, [111, 112])], { 111: green })
+  await waitRed.run()
+  same("drive: a ticket parked for a failed wait run stays parked while one of its listed runs still fails", waitUnparked(waitRed), [[], []])
+  const waitNoRuns = waitScene([waitParked(7, [])], {})
+  await waitNoRuns.run()
+  same("drive: a wait park with no listed run is never unparked by a run read", [waitUnparked(waitNoRuns), only(waitNoRuns.calls, "gh").filter((entry) => entry[1].startsWith("run view")).length], [[[], []], 0])
+
+  // Unpark by cause, pull request park: a pull request parked for a red test check that crashed at one head gets its label back when its head changes.
+  const redPark = (head) => comment("parked", `Parked by the driver: The red test check of pull request 33 at ${head} crashed or timed out 2 times, last at 2026-12-10T00:00:00.000Z. Log: /tmp/x. The driver starts no launch for it. The daily harness review re-plans it.`, -60 * MINUTE)
+  const parkedPull = (head, extra = {}) => pull(33, { headRef: "chore/ticket-7-33", labels: ["parked"], comments: [comment("ticket", "T", -90 * MINUTE), redPark(head)], ...extra })
+  const newHead = unparkScene([ticket(7)], [parkedPull(HEAD, { headSha: NEXT_HEAD }), parkedPull(HEAD, { number: 34, headSha: NEXT_HEAD, headRef: "chore/ticket-7-34", comments: [comment("ticket", "T", -90 * MINUTE), comment("parked", "Parked by the driver: ui#34 changes a locked path and no open ticket tracks it.", -60 * MINUTE)] })])
+  await newHead.run()
+  same("drive: a pull request parked for a red test check at one head is unparked when its head changes, and a pull request with another park cause stays parked", [only(newHead.calls, "editLabels").map((entry) => [entry[1], entry[2], entry[3].remove ?? []]), pullLines(newHead)], [[["ui", 33, ["parked"]]], ["ui#33 unparked (the head changed)"]])
+  const sameHead = unparkScene([ticket(7)], [parkedPull(HEAD, { headSha: HEAD })])
+  await sameHead.run()
+  same("drive: a pull request parked for a red test check keeps its label while its head is the parked head", [only(sameHead.calls, "editLabels").length, pullLines(sameHead).length], [0, 0])
   const moveUsage = await usageText()
   T("drive: the usage describes moving the Pullfrog secret on a usage limit and saving each claude row token", /swaps the secret/.test(moveUsage) && /never on a weekly pace stop/.test(moveUsage) && /Reviewer row too/.test(moveUsage), moveUsage)
 
