@@ -417,6 +417,16 @@ test("Unit Tests requires every jsdom and Chromium shard blob and timing report 
   }
 })
 
+test("the mobile step limit holds the measured suite time split across the shards, times 1.5", () => {
+  // Measured on the pull request of orbit-tickets#2510, run 48496424329: shard 1 took 661 s and hit the 660 s limit, shard 2 took 539 s.
+  // The suite took 1200 s in all. The same split took 648 s and 418 s on main, run 48469810415.
+  const measuredSuiteSeconds = 1200
+  const run = stepNamed(workflow.jobs["mobile-tests"].steps, "Run mobile shard with coverage")
+  const limitSeconds = run["timeout-minutes"] * 60
+  const needed = Math.ceil((measuredSuiteSeconds / mobileShardCount) * 1.5)
+  assert.ok(limitSeconds >= needed, `${mobileShardCount} mobile shards need a step limit of ${needed} s, and the step has ${limitSeconds} s`)
+})
+
 test("mobile shards merge their blobs under the unchanged mobile thresholds", () => {
   const mobile = workflow.jobs["mobile-tests"]
   assert.equal(mobile.strategy["fail-fast"], false)
