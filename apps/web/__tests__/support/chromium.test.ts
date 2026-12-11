@@ -78,15 +78,15 @@ describe('Chromium test lifecycle', () => {
     expect(chromeLaunchTimeout).toBeLessThan(effectiveChromiumHookTimeout)
   })
 
-  it('launches the Playwright browser and never a branded channel', async () => {
+  it('launches the Chrome for Testing channel and never the installed Google Chrome', async () => {
     await closeChrome(launchChrome({ ignoreDefaultArgs: ['--hide-scrollbars'] }))
 
     expect(mocks.launchServer).toHaveBeenCalledWith({
       host: '127.0.0.1',
+      channel: 'chromium',
       ignoreDefaultArgs: ['--hide-scrollbars'],
       timeout: 30_000,
     })
-    expect(mocks.launchServer.mock.calls[0]?.[0]).not.toHaveProperty('channel')
   })
 
   it('names the Chrome launch when the browser is unavailable', async () => {
@@ -169,8 +169,7 @@ describe('Chromium test lifecycle', () => {
     }
 
     expect(CHROME_WARM_START_TIMEOUT_MS).toBe(120_000)
-    expect(mocks.launch).toHaveBeenCalledWith({ timeout: CHROME_WARM_START_TIMEOUT_MS })
-    expect(mocks.launch.mock.calls[0]?.[0]).not.toHaveProperty('channel')
+    expect(mocks.launch).toHaveBeenCalledWith({ channel: 'chromium', timeout: CHROME_WARM_START_TIMEOUT_MS })
     expect(browser.newPage).toHaveBeenCalledOnce()
     expect(page.setContent).toHaveBeenCalledWith('<p>Orbit</p>', { timeout: CHROME_WARM_START_TIMEOUT_MS })
     expect(browser.close).toHaveBeenCalledOnce()
