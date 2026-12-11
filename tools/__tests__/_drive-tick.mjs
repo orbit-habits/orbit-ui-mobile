@@ -4694,12 +4694,12 @@ const questionsCases = async () => {
   same("drive: questions: one held item starts exactly one run", questionRuns(first).length, 1)
   same("drive: questions: the run is headless in its own worktree and its order is the slash command", [run.worktree, run.order, run.pidFile, run.logFile.startsWith(join(first.env.stateDir, "logs", "questions-"))], [QUESTIONS_WORKTREE, QUESTIONS_ORDER, join(first.env.stateDir, "questions.pid"), true])
   same("drive: questions: the run uses the coordinator model on the owner login, not the worker token", [run.invocation.command.args, run.invocation.environment.GH_TOKEN], [["--model", "claude-opus-5-5"], "owner-token"])
-  same("drive: questions: the start time is kept beside the other state files and the launch is logged", [startedFile(first), questionLines(first)], [iso(0), ["questions launch"]])
+  same("drive: questions: the start time is kept beside the other state files and the launch is logged", [startedFile(first), questionLines(first)], [iso(0), ["questions launch (main)"]])
   await first.run()
-  same("drive: questions: the next tick starts none while the run is live", [questionRuns(first).length, questionLines(first)], [1, ["questions launch"]])
+  same("drive: questions: the next tick starts none while the run is live", [questionRuns(first).length, questionLines(first)], [1, ["questions launch (main)"]])
   finish()
   await first.mem.questions
-  same("drive: questions: the exit and its code are logged", questionLines(first), ["questions launch", "questions exit (0)"])
+  same("drive: questions: the exit and its code are logged", questionLines(first), ["questions launch (main)", "questions exit (0)"])
   await first.run()
   same("drive: questions: a held item with no newer report starts no run after the exit", questionRuns(first).length, 1)
 
@@ -4725,7 +4725,7 @@ const questionsCases = async () => {
 
   const stopped = await held("the main account at 90% with no allowance starts none", 0, { tickets: [heldTicket(8)], reading: { utilization: 0.92, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   await stopped.run()
-  same("drive: questions: the stop is logged once with the held item and the start time stays unwritten", [questionLines(stopped), startedFile(stopped)], [["questions wait (the main account is stopped: ticket#8)"], null])
+  same("drive: questions: the stop is logged once with the held item and the start time stays unwritten", [questionLines(stopped), startedFile(stopped)], [["questions wait (no claude row has room: ticket#8)"], null])
   const allowed = await held("the main account at 90% with the allowance starts one", 1, { tickets: [heldTicket(8)], reading: { utilization: 0.92, resetsAt: RESETS_AT, at: NOW - MINUTE }, allowance: { resetsAt: RESETS_AT } })
   same("drive: questions: the allowance is read from the allow file like a worker", startedFile(allowed), iso(0))
   const pausedTicket = ticket(50, { title: "Driver paused: a worker stopped at a usage limit or a sign-in failure", labels: [OWNER_LABEL], repoKey: null })
@@ -5081,7 +5081,7 @@ const findingCases = async () => {
   await confirmedScene.run()
   await confirmedScene.mem.harnessReview
   same("drive: a refusal that the account reading confirms as a usage limit holds the row until the named time", confirmedScene.mem.heldUntil, NOW + 90 * MINUTE)
-  // The coordinator runs launch on the login of the Reviewer row, because that row's slot, block and stop gate them. A limit then stops that row and no other.
+  // The coordinator runs launch on the first claude row with room, the row main first. A limit then stops the row that ran them.
   const ownLogin = (queue) => {
     const fresh = { utilization: 0.2, resetsAt: RESETS_AT, at: NOW - MINUTE }
     const scene = scenario({ driver: {}, workerAuth: WORKER_AUTH, reading: fresh, workerReading: fresh, probeReading: { ...fresh, status: "rejected" }, workerProbeReading: { ...fresh, status: "rejected" } })
@@ -5091,16 +5091,18 @@ const findingCases = async () => {
     return scene
   }
   const onOwnLogin = ownLogin([FINDING])
+  onOwnLogin.mem.stoppedUntil = RESETS_AT * 1000
   onOwnLogin.env.worker.launch = (options) => { onOwnLogin.launched.push(options); return Promise.resolve(limitRun) }
   await onOwnLogin.run()
   await onOwnLogin.mem.finding
-  same("drive: finding: the run launches on the login of the Reviewer row, and a usage limit stops that row and not the main account", [findingRuns(onOwnLogin).map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR), onOwnLogin.mem.worker.stoppedUntil, onOwnLogin.mem.stoppedUntil], [[WORKER_DIRECTORY], RESETS_AT * 1000, null])
+  same("drive: finding: with the row main at its usage limit the run launches on the next claude row, and a usage limit stops that row", [findingRuns(onOwnLogin).map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR), onOwnLogin.mem.worker.stoppedUntil], [[WORKER_DIRECTORY], RESETS_AT * 1000])
   const reviewOnOwnLogin = ownLogin([])
+  reviewOnOwnLogin.mem.stoppedUntil = RESETS_AT * 1000
   reviewOnOwnLogin.env.github.readTickets = async () => [parkedTicket()]
   reviewOnOwnLogin.env.worker.launch = (options) => { reviewOnOwnLogin.launched.push(options); return Promise.resolve(limitRun) }
   await reviewOnOwnLogin.run()
   await reviewOnOwnLogin.mem.harnessReview
-  same("drive: harness review: the run launches on the login of the Reviewer row, and a usage limit stops that row and not the main account", [reviewRuns(reviewOnOwnLogin).map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR), reviewOnOwnLogin.mem.worker.stoppedUntil, reviewOnOwnLogin.mem.stoppedUntil], [[WORKER_DIRECTORY], RESETS_AT * 1000, null])
+  same("drive: harness review: with the row main at its usage limit the run launches on the next claude row, and a usage limit stops that row", [reviewRuns(reviewOnOwnLogin).map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR), reviewOnOwnLogin.mem.worker.stoppedUntil], [[WORKER_DIRECTORY], RESETS_AT * 1000])
   const plainLogin = scenario({ driver: {} })
   writeQueue(plainLogin, [FINDING])
   await plainLogin.run()
@@ -5168,7 +5170,7 @@ const harnessReviewCases = async () => {
   same("drive: harness review: a parked item and no review in 24 hours start exactly one run", first.launched.length, 1)
   same("drive: harness review: the run is headless in its own worktree, with its order, pid file and log", [run.worktree, run.order, run.pidFile, run.logFile.startsWith(join(first.env.stateDir, "logs", "harness-review-"))], [REVIEW_WORKTREE, REVIEW_ORDER, join(first.env.stateDir, "harness-review.pid"), true])
   same("drive: harness review: the run uses its own invocation on the coordinator model and the owner login", [run.invocation.command.args, run.invocation.environment.GH_TOKEN], [["--model", "claude-opus-5-5", "harness-review"], "owner-token"])
-  same("drive: harness review: the start is kept in harness-review.json and the launch is logged", [reviewStart(first), reviewLines(first)], [iso(0), ["harness-review launch"]])
+  same("drive: harness review: the start is kept in harness-review.json and the launch is logged", [reviewStart(first), reviewLines(first)], [iso(0), ["harness-review launch (main)"]])
   const started = JSON.parse(readFileSync(join(first.env.stateDir, "harness-review.json"), "utf8"))
   same("drive: harness review: the start record holds the log of the run and an open end", [started.logFile, started.endedAt], [run.logFile, null])
   await first.run()
@@ -5176,7 +5178,7 @@ const harnessReviewCases = async () => {
   finish()
   await first.mem.harnessReview
   await first.run()
-  same("drive: harness review: a second tick inside 24 hours starts none after the exit, and the exit is logged", [reviewRuns(first).length, reviewLines(first)], [1, ["harness-review launch", "harness-review exit (0)"]])
+  same("drive: harness review: a second tick inside 24 hours starts none after the exit, and the exit is logged", [reviewRuns(first).length, reviewLines(first)], [1, ["harness-review launch (main)", "harness-review exit (0)"]])
   same("drive: harness review: the driver sends no notice and writes nothing to GitHub for the run", [only(first.calls, "notify").length, only(first.calls, "comment").length, only(first.calls, "editLabels").length], [0, 0, 0])
 
   await reviewed("no parked item means no run", 0, { tickets: [ticket(8)] })
@@ -5225,7 +5227,7 @@ const harnessReviewCases = async () => {
   noReviewer.env.worker.launch = (options) => { noReviewer.launched.push(options); return Promise.resolve({ exitCode: 1, result: { usageLimitReached: true } }) }
   await noReviewer.run()
   await noReviewer.mem.harnessReview
-  same("drive: harness review: a usage limit with no Reviewer row stops no account and raises no error", [reviewRuns(noReviewer).length, noReviewer.mem.stoppedUntil, noReviewer.messages.filter((line) => line.includes(" harness-review error "))], [1, null, []])
+  same("drive: harness review: a usage limit with no Reviewer row stops the row main that ran it and raises no error", [reviewRuns(noReviewer).length, noReviewer.mem.stoppedUntil, noReviewer.messages.filter((line) => line.includes(" harness-review error "))], [1, RESETS_AT * 1000, []])
 
   await reviewed("the 24 hours count from the good end, not from the start", 0, { tickets: [parkedTicket()] }, (scene) => writeFileSync(join(scene.env.stateDir, "harness-review.json"), `${JSON.stringify({ startedAt: iso(-25 * HOUR), endedAt: iso(-23 * HOUR), goodEndAt: iso(-23 * HOUR) })}\n`))
 
@@ -5269,7 +5271,7 @@ const harnessReviewCases = async () => {
 
   const stopped = await reviewed("the main account at 90% with no allowance starts none", 0, { tickets: [parkedTicket()], reading: { utilization: 0.92, resetsAt: RESETS_AT, at: NOW - MINUTE } })
   await stopped.run()
-  same("drive: harness review: the stop is logged once with the parked item and the start stays unwritten", [reviewLines(stopped), reviewStart(stopped)], [["harness-review wait (the main account is stopped: ticket#8)"], null])
+  same("drive: harness review: the stop is logged once with the parked item and the start stays unwritten", [reviewLines(stopped), reviewStart(stopped)], [["harness-review wait (no claude row has room: ticket#8)"], null])
   await reviewed("the main account at 90% with the allowance starts one", 1, { tickets: [parkedTicket()], reading: { utilization: 0.92, resetsAt: RESETS_AT, at: NOW - MINUTE }, allowance: { resetsAt: RESETS_AT } })
   await reviewed("a signed-out login starts none", 0, { tickets: [parkedTicket()], auth: { ...AUTH, loggedIn: false } })
   const noLogin = await reviewed("a missing owner login starts none, also with a worker token", 0, { tickets: [parkedTicket()], ownerToken: null, token: "worker-token" })
@@ -5685,8 +5687,9 @@ const twoAccountCases = async () => {
   await declaredStopped.run()
   same("drive: the declared Reviewer row at 0.92 with a stop, and the holder on a row with quota, closes no weekly stop issue", [only(declaredStopped.calls, "closeTicket").length, only(declaredStopped.calls, "createTicket").length], [0, 0])
 
-  // The questions, harness review and finding runs start on the main account, so the declared row decides their stop whoever holds the secret.
+  // The questions, harness review and finding runs start on the first claude row with room, the row main first, whoever holds the secret.
   const localRuns = (scene) => [questionRuns(scene).length, reviewRuns(scene).length, findingRuns(scene).length]
+  const localLogins = (scene) => [...questionRuns(scene), ...reviewRuns(scene), ...findingRuns(scene)].map((options) => options.invocation.environment.CLAUDE_CONFIG_DIR ?? null)
   const localScene = (extra) => {
     const scene = holderScene("worker", { driver: {}, tickets: [ticket(7), heldTicket(8), parkedTicket(9)], probeReading: rejected, ...extra })
     writeQueue(scene, [FINDING])
@@ -5694,11 +5697,20 @@ const twoAccountCases = async () => {
   }
   const mainWeekly = localScene({ reading: stoppedReading })
   await mainWeekly.run()
-  same("drive: the main account at its weekly stop starts no questions, review or finding run while the holder row has quota", localRuns(mainWeekly), [0, 0, 0])
+  same("drive: the main account at its weekly stop starts the questions, review and finding runs on the holder row while it has quota", [localRuns(mainWeekly), localLogins(mainWeekly)], [[1, 1, 1], [WORKER_DIRECTORY, WORKER_DIRECTORY, WORKER_DIRECTORY]])
   const mainLimitedLocal = localScene({})
   mainLimitedLocal.mem.stoppedUntil = RESETS_AT * 1000
   await mainLimitedLocal.run()
-  same("drive: the main account at its usage limit starts no questions, review or finding run while the holder row has quota", localRuns(mainLimitedLocal), [0, 0, 0])
+  same("drive: the main account at its usage limit starts the questions, review and finding runs on the holder row while it has quota", [localRuns(mainLimitedLocal), localLogins(mainLimitedLocal)], [[1, 1, 1], [WORKER_DIRECTORY, WORKER_DIRECTORY, WORKER_DIRECTORY]])
+  const bothStopped = localScene({ workerProbeReading: rejected })
+  bothStopped.mem.stoppedUntil = RESETS_AT * 1000
+  bothStopped.mem.worker.stoppedUntil = RESETS_AT * 1000
+  await bothStopped.run()
+  same("drive: with every claude row at a usage limit the questions, review and finding runs start none and the questions wait is logged once", [localRuns(bothStopped), questionLines(bothStopped)], [[0, 0, 0], ["questions wait (no claude row has room: ticket#8)"]])
+  const weeklyAndLimited = localScene({ workerReading: stoppedReading })
+  weeklyAndLimited.mem.stoppedUntil = RESETS_AT * 1000
+  await weeklyAndLimited.run()
+  same("drive: the main account at its usage limit and the holder row at its weekly stop start no questions, review or finding run", localRuns(weeklyAndLimited), [0, 0, 0])
   const holderOnly = localScene({ workerProbeReading: rejected })
   holderOnly.mem.worker.stoppedUntil = RESETS_AT * 1000
   await holderOnly.run()
@@ -5709,8 +5721,9 @@ const twoAccountCases = async () => {
   same("drive: a Pullfrog usage limit on the holder row blocks no questions run of the main account and names the stopped account", [questionRuns(holderPullfrog).length, holderPullfrog.env.lines.filter((line) => line.startsWith(`ticket ${REPOSITORY}#`) && line.includes("Pullfrog limit"))], [1, [12, 13].map((number) => `ticket ${REPOSITORY}#${number}: wait: a Pullfrog limit stops the worker account`)])
   // The stop issue says what waits: with the holder on another row, Pullfrog keeps posting requests.
   const issueOf = mainWeekly.calls.filter((entry) => entry[0] === "createTicket").map((entry) => entry[1].body)
-  same("drive: the weekly stop issue of the main account does not say that Pullfrog posts no request when another row holds the secret", [issueOf.length, issueOf[0]?.includes("Pullfrog posts no request"), issueOf[0]?.includes("questions, review and finding runs wait")], [1, false, true])
-  same("drive: the weekly stop notice of the main account names the runs that wait when another row holds the secret", only(mainWeekly.calls, "notify").some((entry) => entry[1].includes("As perguntas, a revisão e a busca de problemas esperam até")), true)
+  same("drive: the weekly stop issue of the main account does not say that Pullfrog posts no request when another row holds the secret", [issueOf.length, issueOf[0]?.includes("Pullfrog posts no request"), issueOf[0]?.includes("runs wait"), issueOf[0]?.includes("questions, review and finding runs start on another claude row with room")], [1, false, false, true])
+  const weeklyNotices = only(mainWeekly.calls, "notify").map((entry) => entry[1])
+  same("drive: the weekly stop notice of the main account says that the runs go on another row, and not that they wait, when another row holds the secret", [weeklyNotices.some((text) => text.includes("As perguntas, a revisão e a busca de problemas seguem em outra conta com vaga")), weeklyNotices.some((text) => text.includes("esperam até"))], [true, false])
 
   // The hold of Pullfrog requests reads the pace of the holder row.
   const askedPull = () => pull(30, { reviews: [], comments: [comment("ticket", "T")], tracks: 8, headRef: "chore/ticket-8-30" })
@@ -5986,7 +5999,7 @@ const twoAccountCases = async () => {
   const pullfrogLimitedQuestions = scenario({ driver: {},tickets: [ticket(7), heldTicket(8)], pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]], reading: below, workerAuth: WORKER_AUTH, workerReading: below })
   await pullfrogLimitedQuestions.run()
   await pullfrogLimitedQuestions.mem.questions
-  same("drive: with two accounts a Pullfrog usage limit that a plan found starts no questions run on the main account", [questionRuns(pullfrogLimitedQuestions).length, questionLines(pullfrogLimitedQuestions), startedFile(pullfrogLimitedQuestions)], [0, ["questions wait (a Pullfrog limit stops the main account: ticket#8)"], null])
+  same("drive: with two accounts a Pullfrog usage limit that a plan found starts the questions run on the worker row, not on the main account", [questionRuns(pullfrogLimitedQuestions).map(accountOfLaunch), questionLines(pullfrogLimitedQuestions).slice(0, 1)], [[WORKER_DIRECTORY], ["questions launch (worker)"]])
   // The early admission chooses 7 to 10, and the limit that the plan finds stops the early launch before it starts one. Those tickets go back to the late admission.
   const unreached = scenario({ tickets: [7, 8, 9, 10, 11, 12, 13, 14].map((number) => ticket(number)), pulls: { ui: [pull(30, { reviews: [], tracks: 14, headRef: "chore/ticket-14-30" })] }, runs: [{ ...failedRun, displayTitle: `Respond to mention on #${30} [abc]` }], routes: [["--log-failed", limitLine], ["--state merged", async () => { releaseUnreached(); await until(() => logReads(unreached).length > 0); await new Promise((resolve) => setTimeout(resolve, 20)); return "[]" }]], reading: below, workerAuth: WORKER_AUTH, workerReading: below })
   unreached.env.planWindowMs = 20
