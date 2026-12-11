@@ -447,8 +447,8 @@ const REPEATED_WORK = new RegExp([
   String.raw`\bper-item\b|\b(?:for|per) (?:each|every) item\b|\b(?:quer(?:y|ies)|calls?|requests?|fetch(?:es)?|reads?) (?:for|per) (?:each|every) \w+`,
 ].join("|"), "i")
 
-/** The verb "render". It reads the case, because "Render" is also the host of the API: a capital counts only before the thing it draws. A file name such as `render.yaml` stays out. */
-const RENDER_WORK = /\brender(?:s|ed|ing)?\b(?![./_-]\w)|\bRender (?:the|a|an|each|every)\b/
+/** The verb "render". It reads the case, because "Render" is also the host of the API. "Renders", "Rendered" and "Rendering" always count, because the host name never inflects. A bare capital "Render" counts only before the thing it draws: a determiner, a pronoun or a code name. A file name such as `render.yaml` stays out. */
+const RENDER_WORK = /\brender(?:s|ed|ing)?\b(?![./_-]\w)|\bRender(?:s|ed|ing)\b(?![./_-]\w)|\bRender (?:(?:only|just) )?(?:`|(?:the|a|an|all|any|both|each|every|one|some|its|our|their|your|this|that|these|those|it|them)\b)/
 
 /** True when the Scope or Technical details section of a ticket body says that the ticket adds repeated or high-volume work. */
 export const addsRepeatedWork = (body) => ["## Scope", "## Technical details"].some((heading) => {
