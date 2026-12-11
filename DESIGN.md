@@ -457,8 +457,11 @@ with its closed line and never sends a message.
 Answers become the next user turn, with labels formatted by `Intl.ListFormat` in the person's
 locale and ids carried separately in `blockAnswer`. An answered block collapses to a glyph and one
 `--fg-3` line naming the selection. A later message other than the block's own answer or reply, or a 404 or 410, closes an unanswered block;
-409 says it was already answered; 400 retains the selection with an inline error. Terminal lines
-receive focus without a focus ring and announce through focus alone. Only the status line is a polite live region. Offline retains
+409 says it was already answered; 400 retains the selection with an inline error. A terminal line that
+the block's own Send settles receives focus without a focus ring and announces through focus alone,
+unless focus already moved elsewhere, such as into the composer, when the Send settles. A block
+that mounts closed, or that a later message, an expiry or a close ends, takes no focus for its
+terminal line. Only the status line is a polite live region. Offline retains
 selection and disables submission with a reason. The daily message limit disables choice Send
 with a reason; an identical retry of a failed or uncertain answer stays available. Recovery keeps
 the same block id, selected ids in the same order and free text, and refreshes profile usage from
@@ -610,8 +613,8 @@ Creation and editing are the one-question flow below. The focal question stays e
 An input surface with more than one decision is a one-question flow. It shows one question at a time.
 
 1. **Header row.** Minimum height 56. A back arrow at the start edge, absent on the first step with its 48 slot kept. Progress in the centre, drawn with `Pager` segments. A close control at the end edge. Progress has the accessible name `Passo {position} de {total}`.
-2. **The block.** Orbit, the Orbit line, the question, the quick options and the free path form one group. Gaps are 24 between groups and 12 inside a group; Orbit and the Orbit line are one group. The header row and the block share one 592 column and one 16 inline inset, so the back control starts on the start edge of the first option and the close control ends on the end edge of the last option. A disabled option states its reason once, centred under the whole option grid, 8 below it, never under one card. The block is centred on both axes in the space between the header row and the primary action. Text in the block is centred. When the keyboard opens, or the content is taller than the space, the block aligns under the header and scrolls.
-3. **The question** is the step's `h1`. It may wrap to two balanced lines.
+2. **The block.** Orbit, the Orbit line, the question, the quick options and the free path form one group. Gaps are 16 between groups and 8 inside a group; Orbit and the Orbit line are one group. Orbit is one mascot at 48 at every width. The Orbit line is 14 (`secondary`) over 20 and fills at most one line at 360. A step has no numbered counter, only the `Pager` segments. The header row and the block share one 592 column and one 16 inline inset, so the back control starts on the start edge of the first option and the close control ends on the end edge of the last option. A disabled option states its reason once, centred under the whole option grid, 8 below it, never under one card. The block is centred on both axes in the space between the header row and the primary action. Text in the block is centred. When the keyboard opens, or the content is taller than the space, the block aligns under the header and scrolls.
+3. **The question** is the step's `h1`, 22 over 28 at every width. It fills at most one line at 360, in `pt-BR` and `en`.
 4. **Quick options plus one free path.** A choice step has 2 to 4 quick options and exactly one free path below them. The free path is a labelled text field that takes the person's own words, plus the picker for that value: the date picker for a date, `TimeField` for a time. A quick option answers and advances in one press. Below 1024, the quick options stack in one full-width column, one card per row, 12 apart. The free path advances on its own action. Arrow keys move focus between options. Only Enter, Space or a press selects.
 5. **Answered steps are skipped.** The device reads the first phrase with no network. A step whose value the phrase or an earlier answer already gave is not shown. A value that only the AI read guessed is not given: the When and time steps still show, with the guess selected in the proposed state, and one press of the primary action keeps it. Progress counts the same steps for the same phrase, online or offline. The flow never asks for a value it holds.
 6. **Nothing inferred is hidden.** The last step is the summary. It shows every value, read or chosen, as a control. A press on a value opens its step, and the answer returns to the summary. A value the model inferred has the `proposed` state there.
@@ -621,7 +624,7 @@ An input surface with more than one decision is a one-question flow. It shows on
 10. **The primary action** is pinned at the bottom in the compact shell. A step may add one secondary action. It is a ghost `sm` pill before the primary in the same row, 12 apart. It appears only on a step that needs an explicit continue. It stays enabled; an empty submit shows the hint beside the field and focuses it.
 11. **Back keeps every answer.** A dismissal with answers follows the dirty-form rule in Overlay.
 
-**The wide layout (1024 and above).** The sidebar stays and shows no create button on this surface. The block keeps the 592 cap and sits in the centre of the content column on both axes. The header row spans the 592 column. The header controls and their slots are 40, with a 48 hit target. A quick option has a minimum height of 44 and a vertical padding of 8. Orbit is 128, centred above the line, never beside the text. Quick options stay a 2 by 2 grid. The primary action sits 24 under the block, hugs its label and is at most 360 wide. A step uses the 12px shift and fade. Enter continues. Escape asks to leave when the draft is dirty. Arrows move between options and never select. Orbit also looks at the option under the pointer, behind the hover media query.
+**The wide layout (1024 and above).** The sidebar stays and shows no create button on this surface. The block keeps the 592 cap and sits in the centre of the content column on both axes. The header row spans the 592 column. The header controls and their slots are 40, with a 48 hit target. A quick option has a minimum height of 44 and a vertical padding of 8. Orbit is 48, centred above the line, never beside the text. Quick options stay a 2 by 2 grid. The primary action sits 16 under the block, hugs its label and is at most 360 wide. A step uses the 12px shift and fade. Enter continues. Escape asks to leave when the draft is dirty. Arrows move between options and never select. Orbit also looks at the option under the pointer, behind the hover media query.
 
 A task has no cadence corrections. When offers `Fazer em` / `Do on` and `Sem data` / `No date`.
 An undated task lives in General and completes once; creation from Geral selects Task and No date.
@@ -762,7 +765,7 @@ There is no second character and no separate AI glyph.
 
 **There is one mark.** The hollow ring mark and the separate AI glyph are retired. No surface draws them.
 
-**Sizes are enumerated.** The size is the drawn width. The height follows the 7:5 box. The live mascot renders at 48, 96 and 128. 48 is the Orbit line on a destination root and a shell notice; Progresso is the one destination root that draws Orbit at 96, or 128 at 1024 and above, centred above its line. 96 is a flow step, an empty state and a full-surface error in the compact shell. 128 is the same surfaces at 1024 and above, and the result dialog at every width. The live face needs each eye at least 2px wide, so it never renders below 40. From 16 to 24 the mark is the small static face. Export sizes stay 16, 48, 128 and 512.
+**Sizes are enumerated.** The size is the drawn width. The height follows the 7:5 box. The live mascot renders at 48, 96 and 128. 48 is a flow step, the Orbit line on a destination root and a shell notice; Progresso is the one destination root that draws Orbit at 96, or 128 at 1024 and above, centred above its line. 96 is an empty state and a full-surface error in the compact shell. 128 is the same surfaces at 1024 and above, and the result dialog at every width. The live face needs each eye at least 2px wide, so it never renders below 40. From 16 to 24 the mark is the small static face. Export sizes stay 16, 48, 128 and 512.
 
 **The small face read motion.** The live rig needs 40px or more, so the 16 to 24 face has its own motion, built in the same geometry module from its drawn paths (`orbitSmallFaceFrame`). While an Orbit read that its control started runs, the moon orbits the ring once per ring turn (900) and passes behind the planet, the ring tilts at most 5 degrees each side of rest on the idle loop's tilt period, and the eyes blink at once and then at the blink interval. The planet does not move. The drawn ring reaches the edges of the drawing box, so the ring tilts only as far as the box allows, and at the two ends of the ring the moon moves in toward the planet. The whole ring and the whole moon stay inside the box, the moon stays on the ring band, and the box never clips either. Each read starts at the drawn face, and the face returns to it when the read ends or fails. While the read motion runs, the control keeps its label, its size and its busy state, and draws no skeleton face. Under reduced motion or with `Orbit em movimento` off, the face stays still, and the control keeps its busy state and takes the still skeleton tone (`SkeletonFace`), as every other waiting control does.
 
@@ -1225,8 +1228,8 @@ Consequences that hold either way:
 
 Use the semantic roles, not raw sizes.
 
-The Orbit line uses the role `orbit-line`: Geist 400, 16px, line height 1.4, `--fg-2`.
-The step question of a one-question flow uses `display-heading` as it is.
+The Orbit line uses the role `orbit-line`: Geist 400, 16px, line height 1.4, `--fg-2`. In a one-question flow it uses `secondary`: 14 over 20, one line at 360.
+The step question of a one-question flow uses the `h2` size, 22 over 28, in the display family, at every width.
 
 **thomasluizon/orbit-tickets#421: the Pro drawing's type pairs are named roles.**
 `display-heading` is Space Grotesk 500, -0.02em, fg-1: 28px/1.18 in the compact
@@ -1353,7 +1356,7 @@ Web in `apps/web/components/`, mobile mirror in `apps/mobile/components/`: same 
 | CheckRow | whole-row checkbox hit target, required label, error replaces description, trailing mono value | `ui/check-row.tsx` | `ui/check-row.tsx` |
 | TimeField | min-height 54, radius 12, 24-hour wire value with `h23` or `h12` presentation | `ui/time-field.tsx` | `ui/time-field.tsx` |
 | DateRow | formatted immutable date and optional reason, with no control role, focus or chevron | `ui/date-row.tsx` | `ui/date-row.tsx` |
-| Composer | The composer has no collapse control (#2108; owner: "remove this feature, remove that arrow, so the prompt suggestions look complete"), and shell clearance follows its actual height. A growing pill, minimum height 56 (`--touch-comfy`): a mark-only Orbit entry button at the leading edge inside (habit detail at every width), one input, an attach `+` icon button, and one filled upward send arrow at the trailing edge, available for queuing while a reply runs. Trailing controls have adjacent 48px targets with one equal gap of the shared fill clearance (`INTERACTION_FILL_CLEARANCE`). The field retains usable input width and the row wraps when its named controls need more room (#1607). Photo, document and voice open from the `+` Menu, which follows the Menu width rule. The input grows to 5 lines, then scrolls inside. Recording shows the timer and a visible stop; transcribing shows a one-line status; attachments show as a tray inside the container; at limit and offline show the reason and recovery above the pill; retry takes the send position. The top rule stays. State exposed without class hooks | `shell/composer.tsx` | `shell/composer.tsx` |
+| Composer | The composer has no collapse control (#2108; owner: "remove this feature, remove that arrow, so the prompt suggestions look complete"), and shell clearance follows its actual height. A growing pill, minimum height 56 (`--touch-comfy`): a mark-only Orbit entry button at the leading edge inside (habit detail at every width), one input, an attach `+` icon button, and one filled upward send arrow at the trailing edge, available for queuing while a reply runs. Trailing controls have adjacent 48px targets with one equal gap of the shared fill clearance (`INTERACTION_FILL_CLEARANCE`). The field retains usable input width and the row wraps when its named controls need more room (#1607). Photo, document and voice open from the `+` Menu, which follows the Menu width rule. The input grows to 5 lines, then scrolls inside. Recording shows one row: a live waveform of the voice level, the timer at the end and a visible stop; transcribing shows the status word inside the pill in one row; attachments show as a tray inside the container; at limit and offline show the reason and recovery above the pill; retry takes the send position. The top rule stays. State exposed without class hooks | `shell/composer.tsx` | `shell/composer.tsx` |
 | Overlay | see **Overlay** | `ui/sheet.tsx` | `ui/sheet.tsx` |
 | Toast | brief confirmation and undo only; stable live region; timed confirmation uses a 5000ms minimum; action toasts dismiss after the standard duration, manually, or on destination change; done uses `--status-done`; actionable errors and sync failures stay in a persistent surface | `ui/toast.tsx` | `ui/app-toast.tsx` |
 | Skeleton | one accessible busy unit shaped as habit row / settings row / stat tile / grid; opacity pulse only | `ui/skeleton.tsx` | same |
@@ -1754,9 +1757,12 @@ Motion preserves spatial consistency during navigation and prevents jarring over
 | tab change, route push | as today | `tab-switch`, `route-push` |
 | open and close | as today | `sheet`, `dialog`, `menu`, `toast` |
 | a value changed since the person last saw it | one sweep or one roll | `motionDurations.slow`, `motionEasings.standard` |
+| the person speaks while the composer records | each waveform bar changes height with the voice level, with `scaleY` and no spring | `motionDurations.press`, `motionEasings.standard` |
 | earned moment, first run | the delight budget, and Orbit's hop | `motionDurations.celebration` |
 
 The state changes first. Motion follows it, and motion never delays a press or a mutation.
+
+**The recording waveform** is feedback to the person's voice. The stop control ends it, so it meets the 5 second pause rule. Under reduced motion, each bar still follows the level with no tween, and the row does not scroll.
 
 ### Orbit's motion
 
@@ -2201,7 +2207,7 @@ Describe the rendered screen in one sentence as if narrating a film scene. If it
 
 The accent bytes and spacing scale are settled. The gate status table below records their enforcement.
 
-**A `local/*` rule ships at `error` with zero violations, or it does not ship.** There is no suppression baseline and no `warn` tier. A rule whose violation set is still open is not ready to land, and recording those violations rather than fixing them turns the gate into a backlog that a constant satisfies forever. The earlier design shipped each rule at `error` over a committed `eslint-suppressions.json` that only had to shrink, and it never did; both baselines and the ratchet that read them are deleted.
+**For `local/*`, a rule ships at `error` over the changed files; no PR raises a count.** There is no suppression baseline and no `warn` tier.
 
 ### Gate-backed
 

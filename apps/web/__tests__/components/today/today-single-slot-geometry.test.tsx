@@ -1,6 +1,7 @@
 vi.mock('@/hooks/use-color-scheme', () => ({ useColorScheme: () => ({ currentTheme: 'dark', toggleTheme: vi.fn() }) }))
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { render } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { NextIntlClientProvider } from 'next-intl'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
@@ -163,7 +164,7 @@ describe('Hoje stacked Astra button and contextual actions at each shell width',
         configureSlotState(state, locale)
         const { container, unmount } = render(<NextIntlClientProvider locale={locale} messages={messages}>
           <DestinationShell onCreate={() => {}}>
-            <TodayPageClient initialToday="2026-08-29" initialHabits={null} />
+            <QueryClientProvider client={new QueryClient()}><TodayPageClient initialToday="2026-08-29" initialHabits={null} /></QueryClientProvider>
           </DestinationShell>
         </NextIntlClientProvider>)
         try {

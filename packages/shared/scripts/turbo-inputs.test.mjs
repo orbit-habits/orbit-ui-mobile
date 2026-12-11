@@ -39,6 +39,7 @@ const consumers = [
   ] },
   { workspace: 'apps/mobile', name: '@orbit/mobile', inputs: [
     '.github/workflows/android-release.yml', '.github/workflows/ios-build.yml', '.github/workflows/ios-release.yml',
+    'package.json', 'patches/react-native-reanimated+4.7.1.patch',
     `${tokenDirectory}/colors.css`, 'packages/shared/src/theme/neutral-ramp.ts',
     'tools/__tests__/android-deployment-fixture.json', 'tsconfig.base.json',
     'apps/web/test-support/hermetic/fixture-request.ts', 'apps/web/test-support/hermetic/mock-api/server.ts',
@@ -66,6 +67,11 @@ const consumers = [
 ]
 const fixtures = []
 
+/** The root manifest stays a manifest that turbo parses, so its state lives in a field. */
+const rootManifest = (state) => JSON.stringify({ name: 'cache-input-fixture', private: true, packageManager,
+  workspaces: ['apps/*', 'packages/*', 'eslint-rules'], orbitInput: state })
+const inputText = (input, state) => input === 'package.json' ? rootManifest(state) : state
+
 function write(root, filename, contents) {
   const target = resolve(root, filename)
   mkdirSync(dirname(target), { recursive: true })
@@ -75,22 +81,22 @@ function write(root, filename, contents) {
 function fixture(consumer, config = configuration) {
   const root = mkdtempSync(resolve(tmpdir(), 'orbit-turbo-inputs-'))
   fixtures.push(root)
-  write(root, 'package.json', JSON.stringify({ name: 'cache-input-fixture', private: true, packageManager,
-    workspaces: ['apps/*', 'packages/*', 'eslint-rules'] }))
+  write(root, 'package.json', rootManifest('valid'))
   write(root, 'turbo.json', config)
   write(root, '.gitignore', '.turbo/\ncoverage/\nexecutions\n')
   for (const { workspace, name } of consumers) {
     write(root, `${workspace}/package.json`, JSON.stringify({ name, scripts: { test: 'node run.mjs', 'test:cross-app': 'node run.mjs' } }))
   }
-  for (const input of consumer.inputs.filter((input) => input !== '.gitignore')) write(root, input, 'valid')
   const inputs = consumer.inputs.filter((input) => input !== '.gitignore')
+  for (const input of inputs) write(root, input, inputText(input, 'valid'))
+  const expected = Object.fromEntries(inputs.map((input) => [input, inputText(input, 'valid')]))
   write(root, `${consumer.workspace}/run.mjs`, `
     import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
     import { resolve } from 'node:path'
     const root = resolve(${JSON.stringify(root)})
     appendFileSync(resolve(root, 'executions'), 'executed\\n')
-    for (const input of ${JSON.stringify(inputs)}) {
-      if (readFileSync(resolve(root, input), 'utf8') !== 'valid') {
+    for (const [input, valid] of Object.entries(${JSON.stringify(expected)})) {
+      if (readFileSync(resolve(root, input), 'utf8') !== valid) {
         process.stderr.write('external input rejected: ' + input + '\\n')
         process.exit(1)
       }
@@ -206,7 +212,7 @@ describe.each(consumers.map((consumer) => ({ ...consumer, label: consumer.task ?
     let executions = 2
     for (const input of consumer.inputs) {
       const original = readFileSync(resolve(root, input), 'utf8')
-      write(root, input, 'invalid')
+      write(root, input, inputText(input, 'invalid'))
       const result = expectRun(root, consumer.name, input === '.gitignore' ? 0 : 1, ++executions, consumer.task)
       if (input !== '.gitignore') expect(result.stdout + result.stderr).toContain(`external input rejected: ${input}`)
       write(root, input, original)
@@ -347,10 +353,39 @@ function importsOf(file) {
   return ts.preProcessFile(readFileSync(file, 'utf8'), true, true).importedFiles.map(({ fileName }) => fileName)
 }
 
+/** The npm package names that a `patch-package` file under `patches/` modifies in `node_modules`. */
+function patchedPackageNames(filename) {
+  const segments = filename.replace(/(?:\.dev)?\.patch$/, '').split('++').filter(Boolean)
+  const names = segments.map((segment) => {
+    const parts = segment.split('+').map((part) => part.trim()).filter(Boolean)
+    const versionAt = parts.findIndex((part) => /^\d+\.\d+\.\d+/.test(part))
+    const nameParts = versionAt === -1 ? parts : parts.slice(0, versionAt)
+    return nameParts.length >= 1 && nameParts.length <= 2 ? nameParts.join('/') : undefined
+  })
+  return names.length && names.every(Boolean) ? names : []
+}
+
+function packageNameOf(specifier) {
+  const parts = specifier.split('/')
+  return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]
+}
+
+function patchedPackages() {
+  const patches = new Map()
+  for (const path of hashableFiles().files) {
+    if (!/^patches\/[^/]+\.patch$/.test(path)) continue
+    for (const name of patchedPackageNames(posix.basename(path))) {
+      patches.set(name, [...(patches.get(name) ?? []), resolve(repository, path)])
+    }
+  }
+  return patches
+}
+
 /** The state of one workspace scan: the outside files read, the run-time folders, and the outside modules loaded. */
 function workspaceScan(workspace) {
   const workspaceRoot = resolve(repository, workspace)
   return { workspaceRoot, reads: new Map(), runtimeFolders: new Map(), loaded: [], loadedSet: new Set(),
+    patches: patchedPackages(),
     manifests: new Map(repositoryDryRun().tasks.map(({ package: name, directory }) =>
       [name, resolve(repository, directory, 'package.json')])) }
 }
@@ -385,6 +420,7 @@ function followImports(scan, file, specifiers) {
     }
     const name = [...scan.manifests.keys()].find((entry) => specifier === entry || specifier.startsWith(`${entry}/`))
     if (name) recordRead(scan, scan.manifests.get(name), repositoryPath(file))
+    for (const patch of scan.patches.get(packageNameOf(specifier)) ?? []) recordRead(scan, patch, repositoryPath(file))
   }
 }
 
@@ -492,6 +528,22 @@ describe('the path evaluator of the turbo input guard', () => {
       { prefix: 'apps/desktop/locales/', run: false }],
   ])('finds the path in %s', (_, source, expected) => {
     expect(valuesOf(header + source)).toContainEqual(expected)
+  })
+
+  it('records module specifiers from require.resolve and createRequire().resolve and maps patch-package filenames', () => {
+    const source = "import { createRequire } from 'node:module'\n" +
+      "const load = createRequire(import.meta.url)\n" +
+      "require.resolve('axe-core/axe.min.js')\n" +
+      "createRequire(import.meta.url).resolve('react-native-reanimated/package.json')\n" +
+      "load('react-native-gesture-handler')\n" +
+      "load.resolve('@rn-primitives/portal/package.json')\n"
+    expect(moduleFacts({ file, source, workspaceRoot, repository }).imports).toEqual([
+      'node:module', 'axe-core/axe.min.js', 'react-native-reanimated/package.json',
+      'react-native-gesture-handler', '@rn-primitives/portal/package.json',
+    ])
+    expect(patchedPackageNames('react-native-reanimated+4.7.1.patch')).toEqual(['react-native-reanimated'])
+    expect(patchedPackageNames('@rn-primitives+portal+1.5.3+01+fix.patch')).toEqual(['@rn-primitives/portal'])
+    expect(patchedPackageNames('expo++@expo+config+8.0.0.dev.patch')).toEqual(['expo', '@expo/config'])
   })
 })
 

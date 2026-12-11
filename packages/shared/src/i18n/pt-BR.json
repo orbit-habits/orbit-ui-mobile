@@ -545,7 +545,7 @@
     "flow": {
       "what": {
         "question": "O que você quer fazer?",
-        "lineEmpty": "Pode escrever do seu jeito, até com dia e hora, que eu entendo.",
+        "lineEmpty": "Escreva com dia e hora se quiser.",
         "lineTyped": "Entendi, agora só preciso dos detalhes.",
         "lineUnderstood": "Entendi: {parts}.",
         "label": "O que você quer fazer?",
@@ -573,7 +573,7 @@
         "freeLabel": "Outro horário"
       },
       "reminder": {
-        "question": "Quer que eu te lembre às {time}?",
+        "question": "Quer lembrete às {time}?",
         "line": "Eu aviso 15 minutos antes e de novo na hora.",
         "yes": "Sim, quero",
         "no": "Agora não"
@@ -599,13 +599,13 @@
       },
       "type": {
         "question": "É uma tarefa ou um hábito?",
-        "line": "Eu salvo o que se repete como hábito, e o resto como tarefa.",
+        "line": "O que se repete é hábito, o resto é tarefa.",
         "taskHint": "Acontece uma vez, em um dia ou sem data",
         "habitHint": "Se repete e você acompanha a sequência"
       },
       "repeat": {
         "question": "Com que frequência?",
-        "line": "Eu conto a repetição a partir do dia que você marcou.",
+        "line": "Conto a repetição do dia que marcou.",
         "everyN": "Dias certos",
         "timesIn": "Quando der"
       },
@@ -614,7 +614,7 @@
         "none": "Sem duração"
       },
       "reminderKind": {
-        "question": "Quando você quer um lembrete?",
+        "question": "Quando quer o lembrete?",
         "scheduled": "Horário fixo",
         "repeat": "Várias vezes"
       },
@@ -651,31 +651,31 @@
         "manage": "Renomear ou apagar tags?"
       },
       "checklist": {
-        "line": "Eu transformo os passos numa lista para você marcar enquanto faz.",
+        "line": "Os passos viram uma lista para marcar.",
         "useTemplate": "Usar modelo",
         "noWithItems": "Limpe a lista para seguir sem passos."
       },
       "templates": {
         "question": "Qual modelo você quer usar?",
-        "line": "Um modelo é uma lista de passos que eu guardei para você usar de novo.",
-        "lineEmpty": "Ainda não tenho modelos seus, então escreva os passos que eu guardo.",
+        "line": "Uma lista de passos guardada para reusar.",
+        "lineEmpty": "Sem modelos ainda. Escreva os passos.",
         "option": "{name}, {count, plural, =0 {# itens} one {# item} other {# itens}}",
         "write": "Escrever passos",
-        "saveQuestion": "Que nome vai ter esse modelo?",
-        "saveLine": "Eu guardo estes passos para você usar em outro hábito.",
+        "saveQuestion": "Qual o nome do modelo?",
+        "saveLine": "Guardo os passos para outros hábitos.",
         "loadError": "Não foi possível carregar seus modelos. Tente de novo.",
         "nameHint": "Escreva um nome para o modelo."
       },
       "goals": {
-        "line": "Eu somo o progresso dos hábitos ligados a uma meta.",
-        "lineEmpty": "Você ainda não tem metas, então crie uma e eu somo o progresso dela.",
+        "line": "Somo o progresso dos hábitos ligados.",
+        "lineEmpty": "Sem metas ainda. Crie uma.",
         "limit": "Escolha até 10 metas",
         "searchMiss": "Nenhuma meta com esse nome.",
         "option": "{title}, {percent}%",
         "loadError": "Não foi possível carregar suas metas. Tente de novo."
       },
       "orbit": {
-        "offline": "Estou sem conexão, então leio aqui no aparelho e você segue do mesmo jeito."
+        "offline": "Estou sem conexão e leio no aparelho."
       }
     },
     "nextReminder": "Próximo às {time}",
@@ -2769,6 +2769,20 @@
       "createScoped": "Criar chave com escopo",
       "scopeTitle": "Chave com escopo",
       "scopeLabel": "O que ela pode acessar?",
+      "scopes": {
+        "readHabits": "Ver hábitos",
+        "writeHabits": "Criar, editar e registrar hábitos",
+        "deleteHabits": "Apagar hábitos",
+        "readGoals": "Ver metas",
+        "writeGoals": "Criar e editar metas",
+        "deleteGoals": "Apagar metas",
+        "readTags": "Ver tags",
+        "writeTags": "Criar e editar tags",
+        "deleteTags": "Apagar tags",
+        "readProfile": "Ver seu perfil e suas preferências",
+        "readNotifications": "Ver notificações",
+        "readCalendar": "Ver os eventos importados da agenda"
+      },
       "setExpiry": "Definir validade?",
       "expiryQuestion": "Ela expira?",
       "expiryDayLabel": "Último dia em que funciona",
@@ -3291,7 +3305,7 @@
       "retry": "Tentar novamente",
       "createFailed": "O hábito não foi criado. Verifique a conexão e tente de novo.",
       "what": {
-        "title": "O que você quer transformar em hábito?",
+        "title": "Que hábito você quer manter?",
         "label": "Como você contaria para o Orbit?",
         "placeholder": "Caminhar toda segunda e quinta às 18:00",
         "marksLabel": "Palavras que o Orbit entendeu",
@@ -3393,22 +3407,22 @@
         "signedOutBody": "O hábito fica neste aparelho até você entrar na conta. É assim que o lembrete chega:",
         "notificationBody": "Em 15 minutos",
         "fine": "Ele chega 15 minutos antes do hábito. Se o hábito já estiver registrado, ele não é enviado.",
-        "noTimeTitle": "Lembretes precisam de horário",
+        "noTimeTitle": "Lembretes precisam de hora",
         "noTimeBody": "O hábito ficou sem hora marcada, então não há lembrete para enviar. Você pode voltar e definir uma, ou seguir sem lembretes.",
         "setTime": "Definir a hora",
-        "noDayTitle": "Lembretes precisam de um dia",
+        "noDayTitle": "Lembretes precisam de dia",
         "noDayBody": "O hábito ficou sem dia marcado, então não há lembrete para enviar. Você pode voltar e escolher os dias, ou seguir sem lembretes.",
         "setDays": "Escolher os dias",
-        "deniedTitle": "Os lembretes continuam desligados",
+        "deniedTitle": "Lembretes seguem desligados",
         "deniedBody": "O Orbit não recebeu permissão para enviar notificações. O hábito já está salvo.",
         "deniedSignedOutBody": "O Orbit não recebeu permissão para enviar notificações. O hábito fica neste aparelho até você entrar na conta.",
-        "refusedTitle": "Os lembretes estão desligados",
+        "refusedTitle": "Lembretes desligados",
         "refusedBody": "O aparelho está bloqueando as notificações do Orbit. Para receber lembretes, ligue as notificações do Orbit nas configurações do sistema. O hábito já está salvo.",
         "refusedSignedOutBody": "O aparelho está bloqueando as notificações do Orbit. Para receber lembretes, ligue as notificações do Orbit nas configurações do sistema. O hábito fica neste aparelho até você entrar na conta.",
-        "unsupportedTitle": "Os lembretes não estão disponíveis",
+        "unsupportedTitle": "Lembretes indisponíveis",
         "unsupportedBody": "Este aparelho não pode receber lembretes do Orbit. O hábito já está salvo.",
         "unsupportedSignedOutBody": "Este aparelho não pode receber lembretes do Orbit. O hábito fica neste aparelho até você entrar na conta.",
-        "failedTitle": "Os lembretes não foram ativados",
+        "failedTitle": "Lembretes não ativados",
         "failedBody": "Você deu a permissão, mas o registro deste aparelho falhou. O hábito já está salvo.",
         "failedSignedOutBody": "Você deu a permissão, mas o registro deste aparelho falhou. O hábito fica neste aparelho até você entrar na conta.",
         "allow": "Permitir lembretes",
@@ -3491,8 +3505,8 @@
           "time": "Que horas"
         },
         "remind": {
-          "question": "Quer que eu te lembre às {time}?",
-          "line": "Eu aviso 15 minutos antes, e só se você ainda não tiver marcado.",
+          "question": "Quer lembrete às {time}?",
+          "line": "Aviso 15 min antes, se ainda não marcou.",
           "allow": "Sim, quero",
           "pending": "Esperando a resposta do aparelho."
         },
@@ -3924,7 +3938,7 @@
     "create": "Criar meta",
     "reorderHint": "Segure para reordenar",
     "form": {
-      "habitsExplainer": "O progresso da meta vem dos hábitos que você vincula a ela.",
+      "habitsExplainer": "O progresso vem dos hábitos vinculados.",
       "habitsInvitation": "Comece com um hábito",
       "habitFormError": "Não foi possível abrir o formulário do hábito. Tente de novo.",
       "avoidedDays": "Nos hábitos que você quer evitar, cada dia sem praticar conta como progresso.",
@@ -3972,10 +3986,10 @@
     },
     "flow": {
       "what": {
-        "line": "Escreva do seu jeito, que depois eu pergunto quanto e até quando."
+        "line": "Depois pergunto quanto e até quando."
       },
       "track": {
-        "line": "No Progresso eu somo um número, e na Sequência conto dias seguidos."
+        "line": "Progresso soma um número. Sequência conta dias."
       },
       "amount": {
         "line": "Com um número eu mostro quanto falta.",

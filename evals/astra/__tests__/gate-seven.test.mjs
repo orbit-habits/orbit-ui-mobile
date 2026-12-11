@@ -51,8 +51,7 @@ it.each(['legacy-create-pt', 'legacy-moderation-pt', 'single-create-pt', 'compos
     })
     const { test } = await prepareAttempt({ test: scenario(id) })
     expect(test.vars.preconditionFailure).toBeUndefined()
-    const provider = new AstraHttpProvider({ config: { ...configuration.providers[0].config, url: `${process.env.ORBIT_EVAL_BASE_URL}/api/chat`, method: 'POST',
-      transformResponse: `file://${new URL('../response.mjs', import.meta.url).pathname}` } })
+    const provider = new AstraHttpProvider({ config: { ...configuration.providers[0].config, url: `${process.env.ORBIT_EVAL_BASE_URL}/api/chat`, method: 'POST' } })
     const response = await provider.callApi(test.vars.input, { vars: test.vars })
     expect(response.error).toBeUndefined()
     const legacy = id.startsWith('legacy-')

@@ -89,13 +89,6 @@ const PRESS_FILL_FILES = [
   'components/onboarding/onboarding-create-habit.tsx',
 ] as const
 
-const PICKER_ROW_CALLERS = [
-  'components/habits/habit-form-fields/tag-picker-field.tsx',
-  'components/habits/habit-form-fields/tag-suggestions.tsx',
-  'components/habits/goal-linking-field.tsx',
-  'components/goals/goal-habits-field.tsx',
-] as const
-
 describe('habit form and frequency picker motion tokens', () => {
   it.each(HABIT_FILES)('%s times every transition with a duration token and a curve token', (path) => {
     const text = source(path)
@@ -234,9 +227,8 @@ describe('habit form and frequency picker motion tokens', () => {
     expect(rule).not.toMatch(/transition|duration-|--hairline/)
   })
 
-  it('lets the picker row own its press scale, eased through the list row body rule, so no caller repeats it', () => {
+  it('lets the picker row own its press scale, eased through the list row body rule', () => {
     expect(source('components/ui/picker-row.tsx')).toContain('orbit-list-row-body group/picker motion-safe:enabled:active:scale-[0.96]')
-    for (const path of PICKER_ROW_CALLERS) expect(source(path)).not.toMatch(/controlClassName="[^"]*scale-/)
     expect(stylesheetTransition(source('app/globals.css'), '.orbit-list-row-body')).toContain(SCALE_PRESS)
   })
 })

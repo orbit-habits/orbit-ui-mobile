@@ -226,6 +226,11 @@ function tagsForRequest(req: IncomingMessage): unknown {
 
 function handleCatchAll(method: string, pathname: string, res: ServerResponse): void {
   log(`unmapped ${method} ${pathname}`)
+  if (method === 'POST' && /^\/api\/chat\/blocks\/[^/]+\/close$/.test(pathname)) {
+    res.writeHead(204)
+    res.end()
+    return
+  }
   if (method === 'POST' && pathname === '/api/auth/refresh') {
     const token = mintHermeticJwt()
     sendJson(res, 200, { token, refreshToken: token })

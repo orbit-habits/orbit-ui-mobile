@@ -24,6 +24,15 @@ export const cases = () => {
     LOCK_OPTIONS,
   ])
 
+  for (const label of ["design-system", "gate", "flag:approved"]) {
+    const locked = reportOf(`ui#31 cannot merge: it changes apps/web/a.tsx (needs the \`${label}\` label).`, "t1")
+    same(`${UNIT}: a lock for the ${label} label names it, asks the owner and offers Sim and Não`, [locked.lock?.labels, locked.question, optionsOf(locked)], [
+      [label],
+      `Add the \`${label}\` label to open ui#31 (apps/web/a.tsx)?`,
+      LOCK_OPTIONS,
+    ])
+  }
+
   for (const [label, body] of [
     ["a hands-on owner step", "No build can meet the Remaining line of the last merged pull request: Remaining: owner: pay the Apple Developer fee (only owner items are left)"],
     ["an HTTP 403 push failure", "The worker push failed with HTTP 403 on fix/ticket-7"],

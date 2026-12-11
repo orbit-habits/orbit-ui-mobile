@@ -143,22 +143,30 @@ async function updateServer(repository, output, shell, report) {
 async function inspectSurfaces(proxy, native, handle, output, report) {
   const dump = async (surface) => {
     // WebKit initializes remote AX children on demand: https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/mac/WebViewImpl.mm
-    const captured = await waitFor(async () => {
-      let tree
-      try {
-        tree = await native(handle.child.pid, 'dump')
-      } catch (error) {
-        await record(join(output, 'trees', `${surface}.json`), { denied: false, error: error.message, nodes: [] })
-        throw error
-      }
-      await record(join(output, 'trees', `${surface}.json`), tree)
-      try {
-        return { tree, verdict: assertAccessibleTree(tree, process.platform) }
-      } catch (error) {
-        if (error instanceof NativeTreePendingError) return false
-        throw error
-      }
-    }, `${surface} native web content`, 10000)
+    let pending = 'no tree captured'
+    let captured
+    try {
+      captured = await waitFor(async () => {
+        let tree
+        try {
+          tree = await native(handle.child.pid, 'dump')
+        } catch (error) {
+          await record(join(output, 'trees', `${surface}.json`), { denied: false, error: error.message, nodes: [] })
+          throw error
+        }
+        await record(join(output, 'trees', `${surface}.json`), tree)
+        try {
+          return { tree, verdict: assertAccessibleTree(tree, process.platform) }
+        } catch (error) {
+          if (error instanceof NativeTreePendingError) { pending = error.message; return false }
+          throw error
+        }
+      }, `${surface} native web content`, 10000)
+    } catch (error) {
+      // A stuck tree reports why it stayed pending, not a bare timeout.
+      if (error.message.startsWith('Timed out waiting for ')) error.message += `; last pending reason: ${pending}`
+      throw error
+    }
     report.accessibility[surface] = captured.verdict
     return captured.tree
   }

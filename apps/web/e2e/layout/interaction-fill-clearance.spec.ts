@@ -105,7 +105,8 @@ for (const width of [320, 412, 600, 1024, 1352]) {
           if (route === '/login') await context.clearCookies({ name: /^(auth_token|refresh_token)$/ })
           await page.goto(route)
           await page.evaluate(() => document.fonts.ready)
-          if (hasControls) await expect(page.locator('h1:visible').first()).toBeVisible()
+          if (route === '/auth-callback') await expect(page.locator('[data-callback-failure]')).toBeVisible()
+          else if (hasControls) await expect(page.locator('h1:visible').first()).toBeVisible()
           if (route === '/chat') await expect(page.getByRole('button', { name: words.common.closeConversation })).toBeVisible()
           if (route === '/habits/habit-1') {
             const detail = page.locator('[data-habit-detail-content]')

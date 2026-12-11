@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { NextIntlClientProvider } from 'next-intl'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import en from '@orbit/shared/i18n/en.json'
 import pt from '@orbit/shared/i18n/pt-BR.json'
 import { breakdownSubHabits, makeBulkCreateResponse } from '@orbit/shared/test-support/chat-fixtures'
@@ -43,6 +44,7 @@ it.each([320, 1352].flatMap(width => (['en', 'pt-BR'] as const).map(locale => ({
     expect(more).toHaveAttribute('aria-expanded', 'false')
     more.focus()
     await user.keyboard('{Enter}')
+    await waitForLazyContent()
     const menu = await screen.findByRole('menu', { name: messages.habits.actions.more })
     expect(menu.id).toBe(more.getAttribute('aria-controls'))
     const edit = within(menu).getByRole('menuitem', { name: messages.chat.preview.edit })

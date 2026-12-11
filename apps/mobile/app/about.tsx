@@ -131,7 +131,7 @@ export default function AboutScreen() {
           </View>
 
           <View testID="about-destinations" style={styles.destinations}>
-            <RowList style={styles.rowList}>
+            <RowList>
               {ABOUT_DESTINATIONS.map((destination) => (
                 <ListRow
                   key={destination.id}
@@ -193,7 +193,6 @@ const styles = StyleSheet.create({
     lineHeight: 24.8,
   },
   destinations: { minWidth: 0 },
-  rowList: { minWidth: 0 },
   facts: { minWidth: 0, gap: 8 },
   factRow: {
     minWidth: 0,

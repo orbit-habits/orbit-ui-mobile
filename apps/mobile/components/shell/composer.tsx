@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { INTERACTION_FILL_CLEARANCE, SPACING } from '@orbit/shared/theme'
 import { TypedTextInput } from '@/components/ui/typed-text-input'
 import { ShellSideInsetsContext, useShellContentStyle } from './shell-side-insets'
+import { VoiceWaveform } from './voice-waveform'
 import { PersonalText } from '@/components/ui/personal-text'
 import {
   type ComposerAttachWords,
@@ -142,6 +143,12 @@ function SuggestionStrip({
   )
 }
 
+function RecordingTimer({ color }: Readonly<{ color: string }>) {
+  const [elapsed, setElapsed] = useState('00:00')
+  useEffect(() => subscribeComposerRecordingTime(setElapsed), [])
+  return <Text accessibilityLiveRegion="none" style={[styles.recordingTime, { color }]}>{elapsed}</Text>
+}
+
 function VoiceStatus({
   state,
   words,
@@ -151,14 +158,10 @@ function VoiceStatus({
   words: ComposerVoiceWords
   tokens: AppTokensV2
 }>) {
-  const [elapsed, setElapsed] = useState('00:00')
-  useEffect(() => {
-    if (state !== 'recording') return
-    return subscribeComposerRecordingTime(setElapsed)
-  }, [state])
+  const recording = state === 'recording'
   return (
-    <View testID="composer-voice-row" accessibilityLabel={state === 'recording' ? words.recording : words.transcribing} style={styles.voiceStatus}>
-      {state === 'recording' ? <Text accessibilityLiveRegion="none" style={[styles.recordingTime, { color: tokens.fg2 }]}>{elapsed}</Text> : null}
+    <View testID="composer-voice-row" accessibilityLabel={recording ? words.recording : words.transcribing} style={[styles.voiceStatus, recording && styles.voiceRecording]}>
+      {recording ? <><VoiceWaveform color={tokens.fg2} /><RecordingTimer color={tokens.fg2} /></> : <Text testID="composer-voice-word" style={[styles.voiceWord, { color: tokens.fg2 }]}>{words.transcribing}</Text>}
     </View>
   )
 }
@@ -194,10 +197,7 @@ function ComposerStatus({ props, tokens, focusTarget }: Readonly<{ props: Compos
     )
   }
   if (props.state === 'recording' || props.state === 'transcribing') {
-    return <View style={styles.limitStatus} accessibilityLiveRegion="polite">
-      <Text style={[styles.statusText, { color: tokens.fg2 }]}>{props.state === 'recording' ? props.voiceWords.recording : props.voiceWords.transcribing}</Text>
-      {props.words.offlineReason ? <Text style={[styles.limitReason, { color: tokens.fg2 }]}>{props.words.offlineReason}</Text> : null}
-    </View>
+    return props.words.offlineReason ? <Text accessibilityLiveRegion="polite" style={[styles.limitReason, { color: tokens.fg2 }]}>{props.words.offlineReason}</Text> : null
   }
   if (props.state === 'sending' || props.suggestions.length === 0) return null
   return (
@@ -208,6 +208,17 @@ function ComposerStatus({ props, tokens, focusTarget }: Readonly<{ props: Compos
       focusTarget={focusTarget}
     />
   )
+}
+
+function useVoiceAnnouncement(props: ComposerProps) {
+  const covered = useUIStore(state => state.astraConversationOpen) && Boolean(props.onOpenConversation)
+  const word = props.state === 'recording' || props.state === 'transcribing' ? props.voiceWords[props.state] : null
+  const announced = useRef(word)
+  useEffect(() => {
+    if (announced.current === word) return
+    announced.current = word
+    if (word && !covered) AccessibilityInfo.announceForAccessibility(word)
+  }, [word, covered])
 }
 
 type MobileComposerProps = ComposerProps & {
@@ -515,7 +526,7 @@ function ComposerInputRow({ props, tokens, inputRef }: Readonly<{ props: MobileC
   return (
     <ConversationComposerMotion source={!!props.onOpenConversation} destination={!!props.autoFocus} testID="composer-field" onLayout={event => measureWidth('field', event)} style={[styles.field, { backgroundColor: tokens.bgField }]}>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fieldOutline, composerFieldStyle(tokens, focused, inputDisabled)]} />
-      <View testID="composer-leading-controls" style={styles.leadingControls}>
+      <View testID="composer-leading-controls" style={[styles.leadingControls, isRecording && styles.voiceLeadingControls]}>
       {props.onOpenConversation && props.conversationLabel ? (
           <OpenConversationControl props={props} tokens={tokens} onLayout={event => measureWidth('entry', event)} />
       ) : null}
@@ -597,6 +608,7 @@ export function Composer(props: Readonly<MobileComposerProps>) {
   const attachments = props.attachments ?? []
   const hasAttachments = attachments.length > 0
   const canRetry = props.onRetry !== undefined
+  useVoiceAnnouncement(props)
 
   const focusTarget = useRef<TextInput>(null)
   useEffect(() => registerComposerInput(focusTarget), [])
@@ -728,20 +740,26 @@ const styles = StyleSheet.create({
   voiceStatus: {
     minHeight: 48,
     minWidth: 0,
-    flex: 1,
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    paddingStart: SPACING.s8,
+    paddingEnd: SPACING.s4,
+  },
+  voiceRecording: {
+    flex: 1,
   },
   recordingTime: {
     fontFamily: 'GeistMono_400Regular',
     fontVariant: ['tabular-nums'],
     fontSize: 14,
   },
-  statusText: {
+  voiceWord: {
     flexShrink: 1,
-    fontFamily: 'Geist_500Medium',
+    fontFamily: 'Geist_400Regular',
     fontSize: 14,
+    lineHeight: 20,
   },
   usage: { fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 16.8, letterSpacing: 0.24, fontVariant: ['tabular-nums'] },
   allowanceText: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20 },
@@ -814,6 +832,9 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'flex-end',
+  },
+  voiceLeadingControls: {
+    flexBasis: 0,
   },
   textSlot: {
     flexGrow: 1,

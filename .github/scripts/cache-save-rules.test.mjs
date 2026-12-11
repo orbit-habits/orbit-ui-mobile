@@ -128,7 +128,7 @@ const npmActionRestore = (call) => ({ step: NPM_ACTION_RESTORE, calls: [{ uses: 
 const npmSaverRestore = (place) => npmActionRestore({ id: "npm-cache", with: { "restore-older-entry": NPM_SAVERS[place][1] } })
 const unitResultsRestore = (job) => ({
   step: {
-    if: `${job === "workspace" ? "needs.checks.outputs.workspace-unit-result" : `needs.${job}-tests.result`} == 'skipped'`,
+    if: `${job === "workspace" ? "needs.checks.outputs.workspace-unit-result" : `needs.${job}-tests.result`} == 'skipped'${job === "web" ? " && needs.plan.outputs.web-unit-hit == 'true'" : ""}`,
     uses: "actions/cache/restore@v6",
     with: { "fail-on-cache-miss": true, key: `\${{ needs.plan.outputs.${job}-unit-key }}`, path: `\${{ env.${job.toUpperCase().replaceAll("-", "_")}_UNIT_RESULTS }}` },
   },
@@ -973,7 +973,7 @@ const RULES = {
   },
   // docker/build-push-action at c3c9e263c25d99ce0380d002d59b67737d91b0dc (v7), action.yml: only cache-to exports a build cache.
   "no build cache export": { actions: ["docker/build-push-action"], check: ({ step, where }) => assertNoInputs(step, where, ["cache-to"]) },
-  // github/codeql-action at 1bd86f2fdb4b86187fa4059f16f31a3202acc9ea: src/caching-utils.ts getCachingKind gives no dependency
+  // github/codeql-action at 915412ff23e8b7659517e607487dbeae018f2934: src/caching-utils.ts getCachingKind gives no dependency
   // cache for an unset input, and src/trap-caching.ts uploadTrapCaches saves only from the default branch. Cache Budget
   // deletes each overlay base database that a newer one replaced, then the older main entries above 5 MB.
   "CodeQL saves only on main": {

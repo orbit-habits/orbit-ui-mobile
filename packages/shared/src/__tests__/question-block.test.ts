@@ -113,12 +113,73 @@ describe('question block contract and state', () => {
   })
 })
 
+describe('question block terminal focus', () => {
+  it.each([{ ok: true as const }, { ok: false as const, status: 409 }, { ok: false as const, status: 410 }])('takes focus after its own submit settles with %o', async result => {
+    const props = { block, interaction: { ...interaction(), send: vi.fn(async () => result) } }
+    const controller = new QuestionBlockController()
+    complete(controller)
+    const flags: boolean[] = []
+    controller.subscribe(() => { if (controller.getSnapshot().settled) flags.push(controller.focusWhenClosed) })
+    expect(controller.focusWhenClosed).toBe(false)
+    await controller.submit(props, words, 'en')
+    expect(flags[0]).toBe(true)
+  })
+  it.each([
+    { result: { ok: true as const }, moved: true, expected: false },
+    { result: { ok: false as const, status: 409 }, moved: true, expected: false },
+    { result: { ok: false as const, status: 410 }, moved: true, expected: false },
+    { result: { ok: true as const }, moved: false, expected: true },
+    { result: { ok: false as const, status: 409 }, moved: false, expected: true },
+    { result: { ok: false as const, status: 410 }, moved: false, expected: true },
+    { result: { ok: true as const }, moved: undefined, expected: true },
+    { result: { ok: false as const, status: 409 }, moved: undefined, expected: true },
+    { result: { ok: false as const, status: 410 }, moved: undefined, expected: true },
+  ])('sets focusWhenClosed to $expected when focus moved away is $moved and the submit settles with $result', async ({ result, moved, expected }) => {
+    const props = { block, interaction: { ...interaction(), send: vi.fn(async () => result) } }
+    const controller = new QuestionBlockController()
+    complete(controller)
+    const flags: boolean[] = []
+    controller.subscribe(() => { if (controller.getSnapshot().settled) flags.push(controller.focusWhenClosed) })
+    await controller.submit(props, words, 'en', moved === undefined ? undefined : () => moved)
+    expect(flags[0]).toBe(expected)
+  })
+  it('reads the focus predicate once, at settle, and not while the reply is still streaming', async () => {
+    let finish!: (value: { ok: true }) => void
+    const send = vi.fn(() => new Promise<{ ok: true }>(resolve => { finish = resolve }))
+    const composerHasFocus = vi.fn(() => false)
+    const controller = new QuestionBlockController()
+    complete(controller)
+    const pending = controller.submit({ block, interaction: { ...interaction(), send } }, words, 'en', composerHasFocus)
+    composerHasFocus.mockReturnValue(true)
+    expect(composerHasFocus).not.toHaveBeenCalled()
+    finish({ ok: true })
+    await pending
+    expect(composerHasFocus).toHaveBeenCalledTimes(1)
+    expect(controller.focusWhenClosed).toBe(false)
+  })
+  it.each([{ status: 500 }, { status: 400 }, { throws: true }, { status: 429, dailyBudgetReached: true as const }])('takes no focus after a submit that leaves the card open %o', async failure => {
+    const send = vi.fn(async () => { if ('throws' in failure) throw new Error('offline'); return { ok: false as const, ...failure } })
+    const props = { block, interaction: { ...interaction(), send } }
+    const controller = new QuestionBlockController()
+    complete(controller)
+    await controller.submit(props, words, 'en')
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(controller.focusWhenClosed).toBe(false)
+  })
+  it('takes no focus when the expired prop closes an open block', () => {
+    const props = { block, interaction: interaction() }
+    const controller = new QuestionBlockController()
+    expect(questionBlockStatus({ ...props, expired: true }, controller.getSnapshot(), words).closed).toBe('Closed')
+    expect(controller.focusWhenClosed).toBe(false)
+  })
+})
+
 describe('question block close', () => {
   const closing = (close: NonNullable<BlockAnswerInteraction['close']>) => ({ block, interaction: { ...interaction(), close } })
   it('settles the block closed at once and calls the request once with the block id', async () => {
     const close = vi.fn<NonNullable<BlockAnswerInteraction['close']>>(async () => ({ ok: true as const }))
     const props = closing(close)
-    const controller = new QuestionBlockController(props)
+    const controller = new QuestionBlockController()
     const pending = controller.close(props, words)
     expect(questionBlockStatus(props, controller.getSnapshot(), words).closed).toBe('Closed')
     expect(controller.focusWhenClosed).toBe(false)
@@ -132,28 +193,30 @@ describe('question block close', () => {
   it.each([{ status: 500 }, { status: null }, { throws: true }])('reopens with the answers kept and the error after %o', async failure => {
     const close = vi.fn(async () => { if ('throws' in failure) throw new Error('offline'); return { ok: false as const, status: failure.status ?? null } })
     const props = closing(close)
-    const controller = new QuestionBlockController(props)
+    const controller = new QuestionBlockController()
     complete(controller)
     await controller.close(props, words)
     const view = questionBlockStatus(props, controller.getSnapshot(), words)
     expect(view).toMatchObject({ closed: null, status: 'Error', statusError: true, completed: 5 })
     expect(Object.keys(controller.getSnapshot().answers)).toHaveLength(5)
-    expect(controller.focusWhenClosed).toBe(true)
+    expect(controller.focusWhenClosed).toBe(false)
   })
   it('settles an already answered block with its own line', async () => {
     const props = closing(async () => ({ ok: false as const, status: 409 }))
-    const controller = new QuestionBlockController(props)
+    const controller = new QuestionBlockController()
     await controller.close(props, words)
     expect(questionBlockStatus(props, controller.getSnapshot(), words).closed).toBe('Answered')
   })
-  it('renders a block closed on mount without terminal focus', () => {
-    const closed = { block: { ...block, closedAtUtc: '2026-11-27T10:00:00Z' }, interaction: interaction() }
-    expect(questionBlockStatus(closed, new QuestionBlockController(closed).getSnapshot(), words)).toMatchObject({ closed: 'Closed', closeDisabled: true })
-    expect(new QuestionBlockController(closed).focusWhenClosed).toBe(false)
-    expect(new QuestionBlockController({ block: { ...block, expiresAtUtc: '2020-01-01T00:00:00Z' }, interaction: interaction() }).focusWhenClosed).toBe(false)
-    expect(new QuestionBlockController({ block, expired: true, interaction: interaction() }).focusWhenClosed).toBe(false)
-    expect(new QuestionBlockController({ block, savedAnswer: { text: 'Saved', answered: true }, interaction: interaction() }).focusWhenClosed).toBe(false)
-    expect(new QuestionBlockController({ block, interaction: interaction() }).focusWhenClosed).toBe(true)
+  it.each([
+    { block: { ...block, closedAtUtc: '2026-11-27T10:00:00Z' } },
+    { block: { ...block, expiresAtUtc: '2020-01-01T00:00:00Z' } },
+    { block, expired: true },
+    { block, savedAnswer: { text: 'Saved', answered: true } },
+  ])('renders a block closed on mount without terminal focus', supplied => {
+    const props = { interaction: interaction(), ...supplied }
+    const controller = new QuestionBlockController()
+    expect(questionBlockStatus(props, controller.getSnapshot(), words)).toMatchObject({ closeDisabled: true, closed: supplied.savedAnswer?.text ?? 'Closed' })
+    expect(controller.focusWhenClosed).toBe(false)
   })
   it('disables the close offline, while acting, and without a close request', () => {
     const state = new QuestionBlockController().getSnapshot()

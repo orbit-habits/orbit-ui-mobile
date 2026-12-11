@@ -53,8 +53,8 @@ function openPicker(tree: TestTree) {
 const smileys = (props: Record<string, unknown>) => props.accessibilityRole === 'button' && props.accessibilityLabel === 'habits.form.emojiCategorySmileys'
 
 const controls: readonly { name: string; width: number; render: () => ReactElement; open?: (tree: TestTree) => void; control: (props: Record<string, unknown>) => boolean }[] = [
-  { name: 'non-period chip', width: 1, render: () => <Chip active>Chip</Chip>, control: selectedState },
-  { name: 'period chip', width: 1.5, render: () => <Chip variant="period" active>Chip</Chip>, control: selectedState },
+  { name: 'non-period chip', width: 1, render: () => <Chip active onPress={vi.fn()}>Chip</Chip>, control: selectedState },
+  { name: 'period chip', width: 1.5, render: () => <Chip variant="period" active onPress={vi.fn()}>Chip</Chip>, control: selectedState },
   { name: 'segment', width: 2, render: () => <SegmentedControl label="View" value="one" options={[{ value: 'one', label: 'One' }, { value: 'two', label: 'Two' }]} onChange={vi.fn()} />, control: selectedState },
   { name: 'time option', width: 2, render: () => <TimeField label="Time" value="09:00" hourCycle="h23" onChange={vi.fn()} />, open: openPicker, control: (props) => props.accessibilityRole === 'radio' && selectedState(props) },
   { name: 'emoji category tab', width: 1, render: () => <HabitEmojiSelector selectedEmoji="😀" tokens={tokens} styles={createStyles(tokens)} onSelect={vi.fn()} />,

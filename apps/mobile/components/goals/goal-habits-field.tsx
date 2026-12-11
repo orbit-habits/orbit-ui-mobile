@@ -31,10 +31,9 @@ export const goalHabitPicker = createGoalHabitPicker({
 const { CreateHabitModal, useGoalHabitCreation } = goalHabitPicker
 
 function GoalHabitRow({ habit, selectedIds, onChange, disabled }: Readonly<GoalHabitsFieldProps & { habit: NormalizedHabit }>) {
-  const tokens = useThemeTokens()
   const selected = selectedIds.includes(habit.id)
   const atLimit = selectedIds.length >= MAX_HABITS_PER_GOAL
-  return <PickerRow name={habit.title} selected={selected} disabled={disabled || (!selected && atLimit)} onToggle={() => onChange(toggleSelectedId(selectedIds, habit.id))} value={selected ? '✓' : ''} valueHidden valueStyle={{ flex: 1, color: tokens.fg2 }} />
+  return <PickerRow name={habit.title} selected={selected} disabled={disabled || (!selected && atLimit)} onToggle={() => onChange(toggleSelectedId(selectedIds, habit.id))} value={selected ? '✓' : ''} valueHidden />
 }
 
 function GoalHabitList({ items, selectedIds, onChange, disabled, onClose, onCreateHabit, openingHabitForm }: Readonly<GoalHabitsFieldProps & { items: NormalizedHabit[]; onClose: () => void; onCreateHabit: () => void; openingHabitForm: boolean }>) {

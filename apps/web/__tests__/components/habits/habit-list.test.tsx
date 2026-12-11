@@ -1629,7 +1629,7 @@ describe('HabitList', () => {
     const { container } = renderVisibleSiblingKeyboardList(surface, hiddenReason, ['first', 'hidden-one', 'hidden-two', 'second'])
     const bodies = container.querySelectorAll<HTMLButtonElement>('[data-habit-row-body]')
     expect(bodies).toHaveLength(surface === 'roots' ? 2 : 3)
-    bodies[bodies.length - 1]!.focus()
+    ;[...bodies].at(-1)!.focus()
     await user.keyboard('{Alt>}{ArrowUp}{/Alt}')
     expect(reorderHabitsMutate).toHaveBeenCalledExactlyOnceWith({ positions: [
       { habitId: 'second', position: 0 }, { habitId: 'first', position: 1 },
@@ -1647,7 +1647,7 @@ describe('HabitList', () => {
     await user.keyboard('{Alt>}{ArrowUp}{/Alt}')
     expect(reorderHabitsMutate).not.toHaveBeenCalled()
     expect(container).toHaveTextContent('first is already at position 1 of 2')
-    bodies[bodies.length - 1]!.focus()
+    ;[...bodies].at(-1)!.focus()
     await user.keyboard('{Alt>}{ArrowDown}{/Alt}')
     expect(reorderHabitsMutate).not.toHaveBeenCalled()
     expect(container).toHaveTextContent('second is already at position 2 of 2')

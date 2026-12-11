@@ -135,45 +135,71 @@ test('named page button passes and unnamed controls retain their complete diagno
   }
 })
 
-const runtimeCapture = JSON.parse(readFileSync(new URL('./__fixtures__/uia-runtime-root.json', import.meta.url), 'utf8')) as { nodes: (typeof button)[] }
-const runtimeRoot = runtimeCapture.nodes.at(-1)!
-const runtimeTree = () => ({ denied: false, error: null, nodes: [
-  ...structuredClone(runtimeCapture.nodes),
-  { ...button, id: `${runtimeRoot.id}/0`, role: 'Document', name: 'Today', interactive: false },
-  { ...button, id: `${runtimeRoot.id}/0/0` },
-] })
+function runtimeFixture(fixture: string) {
+  const runtimeCapture = JSON.parse(readFileSync(new URL(`./__fixtures__/${fixture}`, import.meta.url), 'utf8')) as { nodes: (typeof button)[] }
+  const runtimeRoot = runtimeCapture.nodes.at(-1)!
+  const runtimeTree = () => ({ denied: false, error: null, nodes: [
+    ...structuredClone(runtimeCapture.nodes),
+    { ...button, id: `${runtimeRoot.id}/0`, role: 'Document', name: 'Today', interactive: false },
+    { ...button, id: `${runtimeRoot.id}/0/0` },
+  ] })
+  return { runtimeCapture, runtimeRoot, runtimeTree }
+}
 
-test('only the captured WebView2 runtime root is excluded while its page controls stay required', () => {
-  assert.equal(assertAccessibleTree(runtimeTree(), 'win32').controls, 1)
-  const unnamedPage = runtimeTree()
-  unnamedPage.nodes.at(-1)!.name = ''
-  assert.throws(() => assertAccessibleTree(unnamedPage, 'win32'), /role and name/)
-  const pane = runtimeTree()
-  Object.assign(pane.nodes.at(-1)!, { role: 'Pane', ClassName: 'app-region', name: '' })
-  assert.throws(() => assertAccessibleTree(pane, 'win32'), /role and name/)
-  assert.throws(() => assertAccessibleTree({ ...runtimeTree(), nodes: runtimeCapture.nodes }, 'win32'), /no web content/)
-  const emptyPage = runtimeTree()
-  emptyPage.nodes.pop()
-  assert.throws(() => assertAccessibleTree(emptyPage, 'win32'), /no interactive controls/)
-})
+const { runtimeTree } = runtimeFixture('uia-runtime-root.json')
 
-test('runtime class and framework must match at every level of the native host ancestry', () => {
-  for (let index = 0; index < runtimeCapture.nodes.length; index++) {
-    for (const property of ['FrameworkId', 'ClassName', 'role'] as const) {
-      const snapshot = runtimeTree()
-      snapshot.nodes[index][property] = 'app-control'
-      assert.throws(() => assertAccessibleTree(snapshot, 'win32'), /role and name/, `${index}.${property}`)
+for (const [state, fixture] of [['steady', 'uia-runtime-root.json'], ['startup', 'uia-runtime-root-startup.json']]) {
+  const { runtimeCapture, runtimeRoot, runtimeTree: capturedTree } = runtimeFixture(fixture)
+
+  test(`${state}: only the captured WebView2 runtime root is excluded while its page controls stay required`, () => {
+    assert.equal(assertAccessibleTree(capturedTree(), 'win32').controls, 1)
+    const unnamedPage = capturedTree()
+    unnamedPage.nodes.at(-1)!.name = ''
+    assert.throws(() => assertAccessibleTree(unnamedPage, 'win32'), /role and name/)
+    const pane = capturedTree()
+    Object.assign(pane.nodes.at(-1)!, { role: 'Pane', ClassName: 'app-region', name: '' })
+    assert.throws(() => assertAccessibleTree(pane, 'win32'), /role and name/)
+    assert.throws(() => assertAccessibleTree({ ...capturedTree(), nodes: runtimeCapture.nodes }, 'win32'), /no web content/)
+    const emptyPage = capturedTree()
+    emptyPage.nodes.pop()
+    assert.throws(() => assertAccessibleTree(emptyPage, 'win32'), error =>
+      error instanceof acceptanceContract.NativeTreePendingError && /no interactive controls/.test(error.message))
+  })
+
+  test(`${state}: runtime class and framework must match at every level of the native host ancestry`, () => {
+    for (let index = 0; index < runtimeCapture.nodes.length; index++) {
+      for (const property of ['FrameworkId', 'ClassName', 'role'] as const) {
+        const snapshot = capturedTree()
+        snapshot.nodes[index][property] = 'app-control'
+        assert.throws(() => assertAccessibleTree(snapshot, 'win32'), /role and name/, `${index}.${property}`)
+      }
     }
-  }
-  const misplaced = runtimeTree()
-  misplaced.nodes[runtimeCapture.nodes.length - 1].id = `${runtimeRoot.id}/0/1`
-  assert.throws(() => assertAccessibleTree(misplaced, 'win32'), /role and name/)
-  const pageImpostor = runtimeTree()
-  Object.assign(pageImpostor.nodes.at(-1)!, { ...runtimeRoot, id: `${runtimeRoot.id}/0/0` })
-  assert.throws(() => assertAccessibleTree(pageImpostor, 'win32'), /role and name/)
-  const mac = runtimeTree()
-  mac.nodes[runtimeCapture.nodes.length].role = 'AXWebArea'
-  assert.throws(() => assertAccessibleTree(mac, 'darwin'), /role and name/)
+    const misplaced = capturedTree()
+    misplaced.nodes[runtimeCapture.nodes.length - 1].id = `${runtimeRoot.id}/0/1`
+    assert.throws(() => assertAccessibleTree(misplaced, 'win32'), /role and name/)
+    const pageImpostor = capturedTree()
+    Object.assign(pageImpostor.nodes.at(-1)!, { ...runtimeRoot, id: `${runtimeRoot.id}/0/0` })
+    assert.throws(() => assertAccessibleTree(pageImpostor, 'win32'), /role and name/)
+    const mac = capturedTree()
+    mac.nodes[runtimeCapture.nodes.length].role = 'AXWebArea'
+    assert.throws(() => assertAccessibleTree(mac, 'darwin'), /role and name/)
+  })
+
+  test(`${state}: the error of an invalid control names the id, framework, class and role of each ancestor`, () => {
+    const unnamedPage = capturedTree()
+    unnamedPage.nodes.at(-1)!.name = ''
+    const ancestors = unnamedPage.nodes.slice(0, -1).reverse().map(({ id, FrameworkId, ClassName, role }) => ({ id, FrameworkId, ClassName, role }))
+    assert.throws(() => assertAccessibleTree(unnamedPage, 'win32'), error =>
+      error instanceof Error && error.message.includes(`"ancestry":${JSON.stringify(ancestors)}`))
+  })
+}
+
+test('a root view class of the startup capture passes only at the root view level', () => {
+  const { runtimeCapture, runtimeTree: startupTree } = runtimeFixture('uia-runtime-root-startup.json')
+  const rootViewClass = runtimeCapture.nodes.find((node) => node.id.split('/').length === 5)!.ClassName
+  const snapshot = startupTree()
+  snapshot.nodes.find((node) => node.id.split('/').length === 6)!.ClassName = rootViewClass
+  assert.throws(() => assertAccessibleTree(snapshot, 'win32'), /role and name/)
 })
 
 for (const role of ['Button', 'Pane']) {
@@ -437,13 +463,14 @@ test('surface inspection primes and polls the native web content without accepti
 })
 
 test('native web readiness is bounded and keeps the final incomplete tree for diagnosis', async () => {
-  for (const snapshot of [
-    { denied: false, error: null, nodes: [{ ...button, id: '0', role: 'AXGroup', interactive: false }] },
-    { ...tree(), nodes: [{ ...button, id: '0', role: 'AXWebArea', interactive: false }] },
-  ]) {
+  for (const [snapshot, reason] of [
+    [{ denied: false, error: null, nodes: [{ ...button, id: '0', role: 'AXGroup', interactive: false }] }, 'Native tree contains no web content'],
+    [{ ...tree(), nodes: [{ ...button, id: '0', role: 'AXWebArea', interactive: false }] }, 'Native tree contains no interactive controls'],
+  ] as const) {
     const context = inspectionContext('darwin')
     const report = { accessibility: {} }
-    await assert.rejects(() => context.inspect({}, async () => snapshot, { child: { pid: 1 } }, 'output', report), /Timed out waiting for hoje native web content/)
+    await assert.rejects(() => context.inspect({}, async () => snapshot, { child: { pid: 1 } }, 'output', report),
+      (error: Error) => error.message === `Timed out waiting for hoje native web content; last pending reason: ${reason}`)
     assert.equal(context.elapsed(), 10000)
     assert.equal(context.records.length, 200)
     assert.equal(context.records.at(-1)?.value, snapshot)

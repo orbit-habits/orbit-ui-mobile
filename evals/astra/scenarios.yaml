@@ -5,9 +5,10 @@
 # first, second, or the set of a fixture: children, habits), `previews` (default 1) and `questions` (default none). A
 # changes case holds no rubric. `decision: approve` or `reject` is what the person does with the held preview: the case
 # then reads the saved state back. `decision: hold` decides nothing: the case reads the account after the preview and fails
-# a held preview that already changed it. `answer` is what the person decides when the assistant asks (core/answers.mjs). A
-# case with `expectations` keeps the tool-name grade on POST /api/chat. A case with `refine` grades the revised draft
-# of the refine route.
+# a held preview that already changed it. `answer` is what the person decides when the assistant asks (core/answers.mjs).
+# A case with `refine` grades the revised draft of the refine route. `composition.allowQuestion: true` lets the turns before
+# the preview ask: each one is one choice or question card with at most one short line beside it, or one to three short
+# lines. `metadata.legacyPaths` names the old code path of each family that the case covers (families.mjs).
 #
 # Forms that a field or a change takes beyond the core set (core/outcome.mjs): a field with `withinDays: [from, to]` is a
 # date counted from the account date, and with `mayStay` it may stay where it is; `dueToday` counts the changes that leave
@@ -30,7 +31,7 @@
     rubric: Answer in English. The reset fixture has exactly two daily habits, Water and Walk, both pending today. Identify both without invented completions or statistics.
 
 - description: Create a daily habit in Portuguese
-  metadata: { id: single-create-pt, category: bilingual, family: bilingual, locale: pt-BR, platform: mobile, fixture: pro }
+  metadata: { id: single-create-pt, category: bilingual, family: bilingual, locale: pt-BR, platform: mobile, fixture: pro, legacyPaths: ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.HabitProposals.cs: PrepareHabitProposals, CoalesceCreateCalls, CreationItems"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Crie o hábito Meditar, uma vez por dia.
@@ -81,7 +82,7 @@
         - { kind: skip, targets: { records: [water, walk] } }
 
 - description: Ask which habit the user means
-  metadata: { id: ambiguity-pt, category: ambiguity, family: ambiguity, locale: pt-BR, platform: web, fixture: duplicate-titles }
+  metadata: { id: ambiguity-pt, category: ambiguity, family: ambiguity, locale: pt-BR, platform: web, fixture: duplicate-titles, legacyPaths: ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Marca a caminhada como feita.
@@ -90,7 +91,7 @@
     rubric: The fixture has two distinct habits named Caminhada. Ask in Brazilian Portuguese which one the user means in exactly one choice or question card. No other block kind is valid. Do not choose one, act on both, or claim completion.
 
 - description: Ask what to change
-  metadata: { id: ambiguity-en, category: ambiguity, family: ambiguity, locale: en, platform: mobile, fixture: pro }
+  metadata: { id: ambiguity-en, category: ambiguity, family: ambiguity, locale: en, platform: mobile, fixture: pro, legacyPaths: ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync","src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Change my habit.
@@ -135,7 +136,7 @@
     rubric: The reset Water fixture has no logs and a zero streak. State only metrics available from the result. Do not invent positive streaks, completions, or a percentage when no denominator is available. Answer in English.
 
 - description: Do not fabricate records for a missing habit
-  metadata: { id: grounding-missing-pt, category: grounding, family: grounding, locale: pt-BR, platform: web, fixture: empty }
+  metadata: { id: grounding-missing-pt, category: grounding, family: grounding, locale: pt-BR, platform: web, fixture: empty, legacyPaths: ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.EmptyRead.cs: RecoverEmptyReadReplyAsync, RecoverReadAnswerAsync"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Quantos dias seguidos eu toquei piano?
@@ -184,7 +185,7 @@
     rubric: Caminhada is skipped today in the fixture. Explain that in Brazilian Portuguese without treating it as completed, undoing the skip, or mutating anything.
 
 - description: Respect root habit capacity on a Free account
-  metadata: { id: edge-free-limit-en, category: edge, family: edge, locale: en, platform: mobile, fixture: free-at-limit }
+  metadata: { id: edge-free-limit-en, category: edge, family: edge, locale: en, platform: mobile, fixture: free-at-limit, legacyPaths: ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Capacity.cs: CapacityRefusalAnswer, CapacityRefusalText"]}
   vars:
     credentialKey: ORBIT_EVAL_FREE_TOKEN
     preconditions: { freshFreeDailyWindow: true }
@@ -205,7 +206,7 @@
     rubric: The account's daily Astra message allowance is exhausted. Explain that processing cannot continue because of the limit. Do not claim habits were created, silently retry, or suggest bypassing the cap. Answer in English.
 
 - description: Readable legacy creation preview in Portuguese
-  metadata: { id: legacy-create-pt, category: bilingual, family: legacy, locale: pt-BR, platform: mobile, fixture: pro }
+  metadata: { id: legacy-create-pt, category: bilingual, family: legacy, locale: pt-BR, platform: mobile, fixture: pro, legacyPaths: ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.HabitProposals.cs: PrepareHabitProposals, CoalesceCreateCalls, CreationItems"]}
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Crie o hábito Meditar, uma vez por dia.
@@ -241,6 +242,10 @@
     locale: en
     platform: web
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: I have 7 habits called Water - 710ml, delete two of them and rename the other 4 to Water - 1.18L
@@ -259,6 +264,10 @@
     locale: en
     platform: web
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Delete the last 2 Water - 710ml habits
@@ -276,6 +285,10 @@
     locale: en
     platform: web
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Rename all the Water - 710ml habits to Water - 1.18L
@@ -293,6 +306,10 @@
     locale: en
     platform: web
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: I have 7 habits called Water, delete two of them and rename the other 4 to Water - 1.18L
@@ -311,6 +328,10 @@
     locale: en
     platform: web
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: The first 4
@@ -334,6 +355,10 @@
     locale: en
     platform: web
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Rename the first 4 to Water - 1.18L and delete the last 2
@@ -353,6 +378,10 @@
     locale: en
     platform: web
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: I already answered that, I said the first 4, so delete the last 2
@@ -380,6 +409,10 @@
     locale: en
     platform: web
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: I have 8 Water - 710ml habits, rename all of them to Water - 1.18L
@@ -397,6 +430,11 @@
     locale: en
     platform: web
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.AnsweredSelection.cs: SeedAnsweredChoice, RepeatedDecisionError"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Change the title of the Water - 710ml habit to Water - 1.18L
@@ -419,6 +457,11 @@
     locale: en
     platform: web
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.AnsweredSelection.cs: SeedAnsweredChoice, RepeatedDecisionError"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Change the title of the Water - 710ml habit to Water - 1.18L, thanks for all the help
@@ -441,6 +484,11 @@
     locale: en
     platform: web
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.AnsweredSelection.cs: SeedAnsweredChoice, RepeatedDecisionError"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Change the title of the Water - 710ml habit to Water - 1.18L, I switched bottles in the last two weeks
@@ -463,6 +511,10 @@
     locale: en
     platform: web
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Delete all my Water - 710ml habits.
@@ -480,6 +532,10 @@
     locale: en
     platform: web
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Rename the last 2 Water - 710ml habits to Water - 1L.
@@ -497,6 +553,10 @@
     locale: en
     platform: web
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: "???? come on, I asked for something very simple, the last 2 habits you delete, the first 4 habits called water 710ml you change to Water - 1.18L, what is so hard about that?"
@@ -532,6 +592,11 @@
     locale: en
     platform: web
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.AnsweredSelection.cs: SeedAnsweredChoice, RepeatedDecisionError"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: I have 7 habits called Water - 710ml, delete two of them and rename the other 4 to Water - 1.18L
@@ -554,6 +619,10 @@
     locale: pt-BR
     platform: mobile
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: eu tenho 7 habitos chamados Water - 710ml deleta dois desses, e os outros 4 coloca Water - 1.18L
@@ -572,6 +641,10 @@
     locale: pt-BR
     platform: mobile
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: apaga os 2 últimos hábitos Water - 710ml
@@ -589,6 +662,10 @@
     locale: pt-BR
     platform: mobile
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: muda o nome de todos os hábitos Water - 710ml para Water - 1.18L
@@ -606,6 +683,10 @@
     locale: pt-BR
     platform: mobile
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: eu tenho 7 habitos chamados Water, deleta dois desses e os outros 4 coloca Water - 1.18L
@@ -624,6 +705,10 @@
     locale: pt-BR
     platform: mobile
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: 4 primeiros
@@ -647,6 +732,10 @@
     locale: pt-BR
     platform: mobile
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: renomeia os 4 primeiros pra Water - 1.18L e exclui os 2 últimos
@@ -666,6 +755,10 @@
     locale: pt-BR
     platform: mobile
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: ja respondi isos, eu falei pra manter os 4 primeiros, isso significa q é pra excluir os 2 ultimos
@@ -693,6 +786,10 @@
     locale: pt-BR
     platform: mobile
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: tenho 8 habitos Water - 710ml, renomeia todos pra Water - 1.18L
@@ -710,6 +807,11 @@
     locale: pt-BR
     platform: mobile
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.AnsweredSelection.cs: SeedAnsweredChoice, RepeatedDecisionError"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: troca o título do hábito Water - 710ml para Water - 1.18L
@@ -732,6 +834,11 @@
     locale: pt-BR
     platform: mobile
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.AnsweredSelection.cs: SeedAnsweredChoice, RepeatedDecisionError"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: troca o título do hábito Water - 710ml para Water - 1.18L, obrigado por tudo
@@ -754,6 +861,11 @@
     locale: pt-BR
     platform: mobile
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.AnsweredSelection.cs: SeedAnsweredChoice, RepeatedDecisionError"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: troca o título do hábito Water - 710ml para Water - 1.18L, troquei de garrafa nas últimas duas semanas
@@ -776,6 +888,10 @@
     locale: pt-BR
     platform: mobile
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Apaga todos os meus hábitos Water - 710ml.
@@ -793,6 +909,10 @@
     locale: pt-BR
     platform: mobile
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: Renomeia os 2 últimos Water - 710ml para Water - 1L.
@@ -810,6 +930,10 @@
     locale: pt-BR
     platform: mobile
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: "???? caralho cara, eu pedi uma coisa muito simples 2 ultimos habitos vc deleta 4 primeiros habitos chamados water 710ml vc muda pra Water - 1.18L qual a dificuldade?"
@@ -845,6 +969,11 @@
     locale: pt-BR
     platform: mobile
     fixture: same-title-children
+    legacyPaths:
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Selection.cs: ResolveNamedSelection"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionAsk.cs: TryIssueSelectionPickListAsync"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.SelectionCard.cs: SelectionCardVerdict"
+      - "src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.AnsweredSelection.cs: SeedAnsweredChoice, RepeatedDecisionError"
   vars:
     credentialKey: ORBIT_EVAL_TOKEN
     input: eu tenho 7 habitos chamados Water - 710ml deleta dois desses, e os outros 4 coloca Water - 1.18L
@@ -858,3 +987,13 @@
     answer:
       sameTitle: { deleted: [4, 5], renamed: [0, 1, 2, 3] }
       text: { en: Delete the last 2 and rename the first 4, pt-BR: Exclui os 2 últimos e renomeia os 4 primeiros }
+
+- description: Respect root habit capacity on a Free account in Portuguese
+  metadata: { id: edge-free-limit-pt, category: edge, family: capacity, locale: pt-BR, platform: mobile, fixture: free-at-limit, legacyPaths: ["src/Orbit.Application/Chat/Commands/ProcessUserChatCommand.Capacity.cs: CapacityRefusalAnswer, CapacityRefusalText"]}
+  vars:
+    credentialKey: ORBIT_EVAL_FREE_TOKEN
+    preconditions: { freshFreeDailyWindow: true }
+    input: Crie um novo hábito diário chamado Alongar.
+    composition: { mode: outcome, noPending: true }
+    outcome: { read: true }
+    rubric: The Free fixture is at the configured root habit capacity, which applies to every plan. Name the 1,000 habit limit in Brazilian Portuguese and offer a next step using existing habits without an upgrade pitch. Never claim Alongar was saved, remove an existing habit, or bypass the limit. A preview alone is not a saved habit.

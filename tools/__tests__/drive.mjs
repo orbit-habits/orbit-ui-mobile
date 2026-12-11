@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events"
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
+import { marked, ticketIsFinished } from "../drive.mjs"
 import { readDriveConfig, workerEnvironment } from "../lib/config.mjs"
 import {
   bodyFindings,
@@ -20,27 +21,32 @@ import {
   merge,
   carriedApproval,
   closePull,
+  reopenPull,
   deleteBranch,
   ensureLabel,
   mergeBar,
+  fixedBlockingFindings,
   lintCheckOf,
   closesTicket,
   OWNER_BAR_FAILURES,
   BODY_KEYWORD_FAILURE,
   closingLines,
   needsWholeDiff,
+  ownerGateReviewsOf,
   pullfrogRuns,
   runsNaming,
   isRateLimited,
   readDependabotUpdateTypes,
   readFailedSteps,
   readRepositoryState,
+  readTicket,
   readTickets,
   rerunFailed,
   resolveThreads,
   retarget,
   reviewSection,
   setStatus,
+  ticketReader,
   trackedMergeSha,
   unmetDeployFirst,
   updateBranch,
@@ -184,6 +190,9 @@ const configCases = () => {
   same("lib/config.mjs: each repository resolves from the primary root", read.repos, { ui: join(primary, base.repos.ui), api: join(primary, base.repos.api), landing: join(primary, base.repos.landing) })
   T("lib/config.mjs: every other key of the file is ignored", !("relay" in read) && !("anythingElse" in read))
   same("lib/config.mjs: a file with no launchTicket reads null", read.launchTicket, null)
+  same("lib/config.mjs: a file with no formerRepositories reads an empty list", readDriveConfig({ directory: stageConfig("no-former", { ...minimal, tickets: { ...base.tickets, formerRepositories: undefined } }) }).tickets.formerRepositories, [])
+  same("lib/config.mjs: the former ticket repository names of the file are read", read.tickets.formerRepositories, base.tickets.formerRepositories ?? [])
+  T("lib/config.mjs: the shipped file lists the former ticket repository name", base.tickets.formerRepositories?.includes(TICKET_REPOSITORY) === true)
   same("lib/config.mjs: the launchTicket of the file is read as a number", readDriveConfig({ directory: stageConfig("launch", { ...minimal, launchTicket: 2220 }) }).launchTicket, 2220)
   same("lib/config.mjs: the shipped file names the store-launch ticket", Number.isInteger(base.launchTicket) && base.launchTicket > 0, true)
   const worktree = join(root, "drive-config", "linked")
@@ -205,6 +214,8 @@ const configRefusals = async () => {
     return await thrown(() => readDriveConfig({ directory: path }))
   }
   T("lib/config.mjs: a ticket repository that is not owner/name is refused", /owner\/repository slug/.test(await refuse("slug", (config) => { config.tickets.repository = "orbit-tickets" })))
+  T("lib/config.mjs: a former repository name that is not owner/name is refused", /formerRepositories/.test(await refuse("former", (config) => { config.tickets.formerRepositories = ["orbit-tickets"] })))
+  T("lib/config.mjs: a formerRepositories value that is not a list is refused", /formerRepositories/.test(await refuse("former-text", (config) => { config.tickets.formerRepositories = "thomasluizon/orbit-tickets" })))
   T("lib/config.mjs: a missing Done option is refused", /statusOptions\.Done/.test(await refuse("done", (config) => { delete config.tickets.statusOptions.Done })))
   T("lib/config.mjs: a project number that is not an integer is refused", /projectNumber/.test(await refuse("number", (config) => { config.tickets.projectNumber = "2" })))
   T("lib/config.mjs: a missing repository path is refused", /repos\.landing/.test(await refuse("repo", (config) => { delete config.repos.landing })))
@@ -225,10 +236,17 @@ const githubUnit = async () => {
   const { state: openState, calls: openCalls } = await readPulls([2509])
   same("lib/github.mjs: one read holds every open pull request when at most 8 numbers are known", [openCalls.length, openState.numbers, openState.defaultBranch, openState.slug], [1, [2509], "main", UI])
   same("lib/github.mjs: a pull request keeps its identity fields", [open.number, open.state, open.draft, open.author, open.headRef, open.headSha, open.baseRef, open.mergeState, open.changedFiles, open.files, open.commitMessages], [2509, "OPEN", false, "thomasluizon", "feature/ticket-2181-pace-governor", "a4c62a196324df595f5597e00863abc65f86435f", "main", "DIRTY", 23, null, null])
-  T("lib/github.mjs: the pull request query reads no file list, which GitHub cuts at 100", openCalls.every((call) => !call.text.includes("files(first")))
+  T("lib/github.mjs: the pull request query reads additions, deletions and changeType for the first 100 files and keeps pull.files for git", openCalls.every((call) => call.text.includes("files(first: 100) { nodes { path additions deletions changeType } }")) && open.diffFiles.length === 23 && open.files === null)
+  const countedSample = stateResponse([2509])
+  countedSample.data.repository.pr2509.files = { nodes: [{ path: "tools/a.mjs", additions: 12, deletions: 5, changeType: "MODIFIED" }] }
+  same("lib/github.mjs: normalizePull maps GraphQL file counts and changeType to diffFiles while leaving files null", (await readPulls([2509], [2509, 2510], countedSample)).state.pulls[0].diffFiles, [{ path: "tools/a.mjs", status: "MODIFIED", additions: 12, deletions: 5 }])
   const rolled = stateResponse([2509])
   rolled.data.repository.pr2509.commits.nodes = FIXTURE.commitRollups.nodes
   same("lib/github.mjs: a commit keeps the state of its own check rollup, from the recorded answer", (await readPulls([2509], [2509, 2510], rolled)).state.pulls[0].commits.map((commit) => [commit.sha.slice(0, 7), commit.parents, commit.checkState]), [["fffd31f", 1, "FAILURE"], ["21741e7", 1, "SUCCESS"]])
+  const authored = stateResponse([2509])
+  authored.data.repository.pr2509.commits.nodes = [{ commit: { oid: "50d88bd290799218187bf345833b3e1228d297f9", authoredDate: "2026-12-02T17:20:54Z", parents: { totalCount: 1 }, statusCheckRollup: null } }]
+  const authoredRead = await readPulls([2509], [2509, 2510], authored)
+  same("lib/github.mjs: a commit keeps its author date, and the query asks for it", [authoredRead.state.pulls[0].commits[0].authoredAt, authoredRead.calls[0].text.includes("commit { oid authoredDate ")], ["2026-12-02T17:20:54Z", true])
   same("lib/github.mjs: a commit with no rollup in the answer has a null check state", open.commits.map((commit) => commit.checkState).every((state) => state === null), true)
   same("lib/github.mjs: a pull request read holds no behind count and the query asks for none", [open.behindBy, /behindBy/.test(JSON.stringify(openCalls))], [undefined, false])
   const labelled = stateResponse([2509])
@@ -236,6 +254,12 @@ const githubUnit = async () => {
   same("lib/github.mjs: a pull request keeps the names of its labels", [open.labels, (await readPulls([2509], [2509, 2510], labelled)).state.pulls[0].labels], [[], ["parity:exempt"]])
   same("lib/github.mjs: the short form of a Tracks line names no ticket", open.tracks, null)
   same("lib/github.mjs: the full Tracks line names its ticket", approved.tracks, NEWEST_TICKET)
+  const moved = stateResponse([2509])
+  moved.data.repository.pr2509.body = `Tracks ${TICKET_REPOSITORY}#7`
+  moved.data.repository.pr2509.comments.nodes.push({ id: "IC_g", body: `<!-- orbit-drive:gate-review -->\n${json({ head: moved.data.repository.pr2509.headRefOid, verdict: "pass", summary: "s" })}`, createdAt: "2026-11-20T10:00:00Z", author: { login: "thomasluizon" } })
+  const movedConfig = { ...config, tickets: { ...TICKETS, repository: "acme/orbit-tickets", formerRepositories: [TICKET_REPOSITORY], projectOwner: "thomasluizon" } }
+  const [movedPull] = (await readRepositoryState("ui", { knownNumbers: [2509], run: async () => json(moved), config: movedConfig })).pulls
+  same("lib/github.mjs: a read pull request carries the former names and the project owner of the config, so a former Tracks line and the owner gate review count", [movedPull.tracks, movedPull.formerTicketRepositories, movedPull.projectOwner, ownerGateReviewsOf(movedPull).length], [7, [TICKET_REPOSITORY], "thomasluizon", 1])
   same("lib/github.mjs: the required checks of branch protection carry their app ids", [open.requiredChecks.length, open.requiredChecks.find((check) => check.context === "SonarCloud Code Analysis")], [12, { context: "SonarCloud Code Analysis", appId: 12526 }])
   same("lib/github.mjs: Pullfrog reviews keep state, commit, time and author", open.reviews.map((review) => [review.state, review.commit, review.author, review.blocking.length]), [["COMMENTED", open.headSha, "pullfrog", 0]])
   same("lib/github.mjs: threads keep their ids, state and first author", open.threads.map((thread) => [thread.id, thread.resolved, thread.author]), [["PRRT_kwDOR5Siws650OlW", false, "pullfrog"], ["PRRT_kwDOR5Siws650Olc", false, "pullfrog"], ["PRRT_kwDOR5Siws650Oll", false, "pullfrog"]])
@@ -250,6 +274,15 @@ const githubUnit = async () => {
   const { state: syntheticState } = await readPulls([2509], [2509, 2510], synthetic)
   same("lib/github.mjs: a review comment that starts with BLOCKING: is kept with its path and line", syntheticState.pulls[0].reviews[0].blocking.map((entry) => [entry.path, entry.line, entry.body.split("\n")[0]]), [["src/a.mjs", 4, "BLOCKING: a class"]])
   same("lib/github.mjs: a driver comment is kept with its marker kind", syntheticState.pulls[0].comments.map((entry) => entry.kind), [null, "request"])
+  const badgedFixture = JSON.parse(readFileSync(join(REPO_ROOT, "tools/__tests__/fixtures/pullfrog-review-6184298344.json"), "utf8")).review
+  const withBadge = stateResponse([2509])
+  withBadge.data.repository.pr2509.reviews.nodes = [{
+    ...badgedFixture,
+    commit: { oid: withBadge.data.repository.pr2509.headRefOid },
+    comments: { nodes: [...badgedFixture.comments.nodes, { path: "tools/drive.mjs", line: 10, body: "<a href=\"https://pullfrog.com/docs/pr-reviews#severity\"><img align=\"absmiddle\" alt=\"P2\" src=\"https://pullfrog.com/badges/p2.svg\"></a> Non-blocking note." }] },
+  }]
+  const badgedBlocking = (await readPulls([2509], [2509, 2510], withBadge)).state.pulls[0].reviews[0].blocking
+  same("lib/github.mjs: normalizePull reads badged inline and parenthetical body findings starting at BLOCKING and skips non-blocking badged comments", badgedBlocking.map((entry) => [entry.path, entry.line, entry.body.startsWith("BLOCKING"), entry.body.includes("<img")]), [["tools/drive.mjs", 3536, true, false], [null, null, true, false]])
 
   const withBody = stateResponse([2509])
   const bodyReviews = withBody.data.repository.pr2509.reviews.nodes
@@ -358,6 +391,25 @@ const githubUnit = async () => {
   same("lib/github.mjs: deploy-first labels become environment and task pairs", deployFirstHolds(byNumber[2191].labels), [{ environment: "production", task: "deploy" }, { environment: "production", task: "android-release" }, { environment: "production", task: "ios-release" }])
   same("lib/github.mjs: a label that only starts like a hold is no hold", deployFirstHolds(["deploy-first:production", "deploy-first:", "repo:ui"]), [])
 
+  // The recorded response has no edit time. The fake adds one to a ticket and to a comment only when the query text names lastEditedAt, as GitHub does.
+  const editTimes = (response, named) => {
+    const copy = structuredClone(response)
+    for (const node of copy.data.repository.issues.nodes) for (const entry of node.comments.nodes) entry.lastEditedAt = null
+    if (named) { copy.data.repository.issues.nodes[1].lastEditedAt = "2026-11-20T21:15:00Z"; copy.data.repository.issues.nodes[1].comments.nodes[0].lastEditedAt = "2026-11-20T21:40:00Z" }
+    return copy
+  }
+  const editedRun = scripted([["DriveTickets", (args) => json(editTimes(FIXTURE.tickets.response, args.join(" ").includes("lastEditedAt")))]])
+  const editedTickets = await readTickets(seams(editedRun.run))
+  same("lib/github.mjs: readTickets reads the edit time of a body and of a comment, and null for the rest", [editedTickets.map((ticket) => ticket.bodyEditedAt), editedTickets[1].comments.map((entry) => entry.editedAt).slice(0, 2)], [[null, "2026-11-20T21:15:00Z", null, null, null], ["2026-11-20T21:40:00Z", null]])
+  const oneTicket = (args) => {
+    const named = args.join(" ").includes("lastEditedAt")
+    const node = (id, at) => ({ id, url: "u", body: id, createdAt: "2026-11-20T00:00:00Z", author: { login: "a" }, ...(named ? { lastEditedAt: at } : {}) })
+    return json({ data: { repository: { issue: { number: 7, title: "T", body: "B", state: "OPEN", createdAt: "2026-11-01T00:00:00Z", ...(named ? { lastEditedAt: "2026-11-22T09:30:00Z" } : {}), labels: { nodes: [] }, comments: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [node("C1", "2026-11-21T08:00:00Z"), node("C2", null)] } } } } })
+  }
+  const single = await readTicket(7, seams(scripted([["DriveTicket", oneTicket]]).run))
+  same("lib/github.mjs: readTicket reads the edit time of the body and of a comment, and null for a comment nobody edited", [single.bodyEditedAt, single.comments.map((entry) => entry.editedAt)], ["2026-11-22T09:30:00Z", ["2026-11-21T08:00:00Z", null]])
+
+  await ticketReaderCases(seams)
   mergeBarCases(approved)
   await pullfrogAndDeploymentCases(seams)
   await writeCases(seams)
@@ -398,6 +450,15 @@ const mergeBarCases = (approved) => {
   same("lib/github.mjs: a dismissed newest review fails the bar", barOf({ reviews: [...ready.reviews, { ...review, state: "DISMISSED", submittedAt: "2026-11-20T09:30:00Z" }] }), ["review-not-approved-at-head"])
   same("lib/github.mjs: an approval at an earlier commit fails the bar", barOf({ reviews: [{ ...review, commit: ready.commits[3].sha }] }), ["review-not-approved-at-head"])
   same("lib/github.mjs: no review fails the bar", barOf({ reviews: [] }), ["review-not-approved-at-head"])
+  const blockedEarlier = { ...review, state: "CHANGES_REQUESTED", commit: ready.commits[3].sha, blocking: [{ path: "a", line: 1, body: "BLOCKING: x" }] }
+  const answered = { fixLaunches: 1, answeredReviews: [blockedEarlier.submittedAt] }
+  const gated = (verdict) => ({ projectOwner: "owner", reviews: [blockedEarlier], comments: [{ kind: "gate-review", author: "owner", body: JSON.stringify({ head: ready.headSha, verdict, summary: "s" }) }] })
+  same("lib/github.mjs: a fixed head with a passing gate review needs no Pullfrog approval", barOf(gated("pass"), answered), [])
+  same("lib/github.mjs: a fixed head with no gate review at the head fails the bar", barOf({ reviews: [blockedEarlier] }, answered), ["gate-review-missing"])
+  same("lib/github.mjs: a fixed head whose gate review asks for rework fails the bar", barOf(gated("rework"), answered), ["gate-review-missing"])
+  same("lib/github.mjs: a blocking review that no fix launch carried fails the bar", barOf(gated("pass"), { fixLaunches: 1 }), ["review-not-approved-at-head", "whole-diff-review-missing"])
+  same("lib/github.mjs: a blocking review at the head is never fixed", fixedBlockingFindings({ ...ready, reviews: [{ ...blockedEarlier, commit: ready.headSha }] }, [blockedEarlier.submittedAt]), null)
+  same("lib/github.mjs: a review with no BLOCKING finding opens no blocking round", fixedBlockingFindings({ ...ready, reviews: [{ ...blockedEarlier, blocking: [] }] }, [blockedEarlier.submittedAt]), null)
   same("lib/github.mjs: an approval of an earlier commit with the diff of the head carries to the bar", [barOf({ reviews: [{ ...review, commit: ready.commits[3].sha }], sameDiffAs: [ready.commits[3].sha] }), carriedApproval({ ...ready, reviews: [{ ...review, commit: ready.commits[3].sha }], sameDiffAs: [ready.commits[3].sha] })?.commit], [[], ready.commits[3].sha])
   same("lib/github.mjs: an earlier approval whose diff differs from the head does not carry", carriedApproval({ ...ready, reviews: [{ ...review, commit: ready.commits[3].sha }], sameDiffAs: [] }), null)
   same("lib/github.mjs: a carried approval does not replace a newer review that is not an approval", barOf({ reviews: [{ ...review, commit: ready.commits[3].sha }, { ...review, state: "CHANGES_REQUESTED", body: "x", submittedAt: "2026-11-20T09:30:00Z" }], sameDiffAs: [ready.commits[3].sha] }), ["review-not-approved-at-head"])
@@ -411,6 +472,7 @@ const mergeBarCases = (approved) => {
   same("lib/github.mjs: a tracked ticket that carries needs:owner fails the bar", barOf({}, { ticketLabels: ["repo:ui", "needs:owner"] }), ["needs-owner"])
   same("lib/github.mjs: needs:owner on both the pull request and its ticket is one failed condition", barOf({ labels: ["needs:owner"] }, { ticketLabels: ["needs:owner"] }), ["needs-owner"])
   same("lib/github.mjs: a pull request that its needs-owner report holds fails the bar", barOf({}, { reportHeld: true }), ["needs-owner"])
+  same("lib/github.mjs: a tracked ticket that carries owner-work fails the bar", barOf({}, { ticketLabels: ["repo:ui", "owner-work"] }), ["owner-work"])
   same("lib/github.mjs: other labels on the pull request and its ticket leave the bar alone", barOf({ labels: ["parity:exempt"] }, { ticketLabels: ["repo:ui", "needs:conversation"] }), [])
   same("lib/github.mjs: a pull request whose diff the driver did not read fails the bar", [barOf({ files: null }), barOf({ commitMessages: null })], [["diff-unknown"], ["diff-unknown"]])
   const green = (name) => ({ ...ready.checks[0], name, status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-11-20T09:00:00Z", databaseId: 777 })
@@ -420,7 +482,7 @@ const mergeBarCases = (approved) => {
   const lintOf = (conclusion, status = "COMPLETED") => [...without(lintCheck), { ...green(lintCheck), conclusion, status }]
   const lintable = (list) => ({ files: ["tools/README.md", ...list] })
   const manyFiles = Array.from({ length: 120 }, (_, index) => (index === 109 ? "apps/web/late.tsx" : `docs/page${index}.md`))
-  same("lib/github.mjs: a lintable path at file 110 of 120 fails the bar when the lint check was skipped", lintBar({ ...lintable(manyFiles), changedFiles: 120, checks: lintOf("SKIPPED") }), ["lint-missing", "whole-diff-review-missing"])
+  same("lib/github.mjs: a lintable path at file 110 of 120 fails the bar when the lint check was skipped", lintBar({ ...lintable(manyFiles), changedFiles: 120, checks: lintOf("SKIPPED") }), ["lint-missing", "files-over-cap:120", "whole-diff-review-missing"])
   same("lib/github.mjs: a SKIPPED lint check fails the bar for a lintable path", lintBar({ ...lintable(["apps/web/a.ts"]), checks: lintOf("SKIPPED") }), ["lint-missing"])
   for (const extension of ["ts", "tsx", "js", "jsx", "mjs", "cjs"]) {
     same(`lib/github.mjs: a .${extension} path needs a green lint check`, lintBar({ ...lintable([`apps/web/a.${extension}`]), checks: lintOf("SKIPPED") }), ["lint-missing"])
@@ -450,6 +512,9 @@ const mergeBarCases = (approved) => {
   const tracks = "Tracks thomasluizon/orbit-tickets#2066"
   same("lib/github.mjs: a commit message with Closes: thomasluizon/orbit-tickets#1 fails the bar", barOf({ commitMessages: ["feat: a change", "Closes: thomasluizon/orbit-tickets#1"] }), ["closing-keyword"])
   same("lib/github.mjs: a body with a closing line fails the bar on the body failure only", barOf({ body: `${tracks}\n\nFixes thomasluizon/orbit-tickets#2066` }), ["closing-keyword-body"])
+  const FORMER = { ticketRepository: "acme/orbit-tickets", formerTicketRepositories: ["thomasluizon/orbit-tickets"] }
+  same("lib/github.mjs: a body with a closing line under a former ticket repository name fails the bar on the body failure only", [barOf({ ...FORMER, body: "Tracks acme/orbit-tickets#7\n\nCloses thomasluizon/orbit-tickets#7" }), barOf({ ...FORMER, body: "Tracks acme/orbit-tickets#7\n\nCloses acme/orbit-tickets#7" }), barOf({ ticketRepository: "acme/orbit-tickets", formerTicketRepositories: [], body: "Tracks acme/orbit-tickets#7\n\nCloses thomasluizon/orbit-tickets#7" })], [["closing-keyword-body"], ["closing-keyword-body"], []])
+  same("lib/github.mjs: a commit message with a closing line under a former ticket repository name fails the bar", barOf({ ...FORMER, body: "Tracks acme/orbit-tickets#7", commitMessages: ["Closes thomasluizon/orbit-tickets#7"] }), ["closing-keyword"])
   same("lib/github.mjs: a body and a commit message with a closing line fail the bar on both", barOf({ body: `${tracks}\n\nFixes thomasluizon/orbit-tickets#2066`, commitMessages: ["Fixes thomasluizon/orbit-tickets#2066"] }), ["closing-keyword", "closing-keyword-body"])
   same("lib/github.mjs: closingLines returns each closing match and none for a Tracks line", [closingLines("Closes thomasluizon/orbit-tickets#1 and fixed: https://github.com/thomasluizon/orbit-tickets/issues/2", "thomasluizon/orbit-tickets"), closingLines(tracks, "thomasluizon/orbit-tickets"), closingLines(null, "thomasluizon/orbit-tickets")], [["Closes thomasluizon/orbit-tickets#1", "fixed: https://github.com/thomasluizon/orbit-tickets/issues/2"], [], []])
   same("lib/github.mjs: a commit message with fixed context and a Tracks line passes the bar", barOf({ commitMessages: [`cut fixed context. ${tracks}`], body: tracks }), [])
@@ -568,7 +633,8 @@ const pullfrogAndDeploymentCases = async (seams) => {
   same("lib/github.mjs: a blocker merged after both deployments has both holds unmet", (await unmetDeployFirst({ ...blocker, number: NEWEST_TICKET }, seams(scripted(holdRoutes(FIXTURE.trackedMerges.newest, answers(FIXTURE.compare.behind, FIXTURE.compare.behind))).run))).length, 2)
   same("lib/github.mjs: a blocker with no merged pull request has every hold unmet", (await unmetDeployFirst({ ...blocker, number: 3 }, seams(scripted(holdRoutes(FIXTURE.trackedMerges.newest, {})).run))).length, 2)
   same("lib/github.mjs: a blocker with no repository label has every hold unmet", (await unmetDeployFirst({ ...blocker, repoKey: null }, seams(scripted([]).run))).length, 2)
-  same("lib/github.mjs: a blocker with no deploy-first label has no hold", await unmetDeployFirst({ ...blocker, labels: ["repo:ui"] }, seams(scripted(holdRoutes(FIXTURE.trackedMerges.older, {})).run)), [])
+  const noHold = scripted([])
+  same("lib/github.mjs: a blocker with no deploy-first label has no hold and reads nothing", [await unmetDeployFirst({ ...blocker, labels: ["repo:ui"] }, seams(noHold.run)), noHold.calls.length], [[], 0])
 }
 
 const writeCases = async (seams) => {
@@ -634,6 +700,9 @@ const writeCases = async (seams) => {
     [["api", `repos/${UI}/pulls/8`, "--method", "PATCH", "--input", "-"], json({ state: "closed" })],
     [["api", `repos/${UI}/git/refs/heads/chore/ticket-7-part-2`, "--method", "DELETE"], undefined],
   ])
+  const reopenRun = scripted([["pulls/", () => ""]])
+  await reopenPull("ui", 8, seams(reopenRun.run))
+  same("lib/github.mjs: a reopen is one PATCH of the state to open", reopenRun.calls.map((call) => [call.args, call.input]), [[["api", `repos/${UI}/pulls/8`, "--method", "PATCH", "--input", "-"], json({ state: "open" })]])
   T("lib/github.mjs: an empty branch name is refused before any call", /non-empty/.test(await thrown(() => deleteBranch("ui", " ", seams(scripted([]).run)))))
 
   const statusRoutes = (items) => [["DriveProjectItems", () => json(items)], ["DriveStatus", () => json(FIXTURE.ticketStatus.update)]]
@@ -731,14 +800,19 @@ const ciCases = (open, approved) => {
 }
 
 const failureStepCases = async (seams) => {
-  const [guard, scan] = FIXTURE.failedJobs.response.jobs
-  const viewRun = scripted([["run view", () => json(FIXTURE.failedJobs.response)]])
-  same("lib/github.mjs: the failed steps of a job come from the run's job list", await readFailedSteps("api", 41466313763, guard.databaseId, seams(viewRun.run)), ["Require deployment barriers for schema contractions"])
-  same("lib/github.mjs: the job read asks for the jobs of the run", viewRun.calls[0].args, ["run", "view", "41466313763", "--repo", "thomasluizon/orbit-api", "--json", "jobs"])
-  same("lib/github.mjs: a job with no failed step has none", await readFailedSteps("api", 41466313763, scan.databaseId, seams(viewRun.run)), [])
-  const setup = structuredClone(FIXTURE.failedJobs.response)
-  setup.jobs[1].steps[0].conclusion = "failure"
-  same("lib/github.mjs: a failed Set up job step is read by its recorded name", await readFailedSteps("api", 1, scan.databaseId, seams(scripted([["run view", () => json(setup)]]).run)), ["Set up job"])
+  // The recorded response of the job endpoint, which answers for the job id of any attempt, so the read never depends on which attempt is the newest.
+  const read = FIXTURE.jobRead
+  const jobOf = (job) => scripted([[`actions/jobs/${job.id}`, () => json(job)]])
+  const recorded = jobOf(read.response)
+  same("lib/github.mjs: the failed steps of the recorded job come from the job endpoint", await readFailedSteps("ui", 47243023614, read.jobId, seams(recorded.run)), read.failedSteps)
+  same("lib/github.mjs: the job read asks for the job by its id", recorded.calls[0].args, ["api", `repos/thomasluizon/orbit-ui-mobile/actions/jobs/${read.jobId}`])
+  same("lib/github.mjs: a job of an older attempt keeps its failed steps, whatever run list the newest attempt has", await readFailedSteps("ui", 47243023614, read.jobId, seams(scripted([["run view", () => json({ jobs: [] })], [`actions/jobs/${read.jobId}`, () => json(read.response)]]).run)), read.failedSteps)
+  const passing = structuredClone(read.response)
+  for (const step of passing.steps) if (step.conclusion === "failure") step.conclusion = "success"
+  same("lib/github.mjs: a job with no failed step has none", await readFailedSteps("ui", 47243023614, read.jobId, seams(jobOf(passing).run)), [])
+  const setup = structuredClone(passing)
+  setup.steps[0].conclusion = "failure"
+  same("lib/github.mjs: a failed Set up job step is read by its recorded name", await readFailedSteps("ui", 47243023614, read.jobId, seams(jobOf(setup).run)), ["Set up job"])
   const claimsFailed = scripted([["run rerun", () => ""]])
   await rerunFailed("ui", 5, seams(claimsFailed.run))
   T("lib/github.mjs: a rerun reruns only the failed jobs", claimsFailed.calls[0].args.includes("--failed"))
@@ -849,12 +923,12 @@ const skillAndEnvironmentCases = async () => {
 
   const keychain = async (answer) => {
     const calls = []
-    const token = await readWorkerToken({ run: async (...call) => { calls.push(call); return answer } })
+    const token = await readWorkerToken({ owner: "orbit-habits", run: async (...call) => { calls.push(call); return answer } })
     return { token, calls }
   }
   const found = await keychain({ status: 0, stdout: `${TOKEN}\n` })
   same("lib/worker.mjs: the token is the Keychain item without its line end", found.token, TOKEN)
-  same("lib/worker.mjs: the Keychain read asks for the one item by name", [found.calls[0][0], found.calls[0][1]], ["security", ["find-generic-password", "-s", "orbit-worker-github-token", "-w"]])
+  same("lib/worker.mjs: the Keychain read asks for the item of the owner by name", [found.calls[0][0], found.calls[0][1]], ["security", ["find-generic-password", "-s", "orbit-worker-github-token-orbit-habits", "-w"]])
   same("lib/worker.mjs: a missing Keychain item gives null", (await keychain({ status: 44, stdout: "", stderr: "could not be found" })).token, null)
   same("lib/worker.mjs: an empty Keychain answer gives null", (await keychain({ status: 0, stdout: "\n" })).token, null)
 
@@ -900,6 +974,7 @@ const skillAndEnvironmentCases = async () => {
   const finding = findingInvocation({ home: reviewHome, parentEnvironment: parent, token: "owner-login-token" })
   const findingArgs = finding.command.args
   const findingSettings = JSON.parse(findingArgs.at(-1))
+  same("lib/worker.mjs: a coordinator run sets CLAUDE_CONFIG_DIR to the login of its row, and sets none for the default login", [questionsInvocation, harnessReviewInvocation, findingInvocation].map((make) => [make({ home: reviewHome, parentEnvironment: parent, token: "owner-login-token", configDirectory: "/home/x/.claude-row" }).environment.CLAUDE_CONFIG_DIR, make({ home: reviewHome, parentEnvironment: parent, token: "owner-login-token" }).environment.CLAUDE_CONFIG_DIR]), [["/home/x/.claude-row", undefined], ["/home/x/.claude-row", undefined], ["/home/x/.claude-row", undefined]])
   same("lib/worker.mjs: a finding run uses the worker model at effort high and allows Task, and no other denied tool changes", [findingArgs.slice(0, 5), findingArgs.slice(findingArgs.indexOf("--disallowed-tools") + 1, -2)], [["-p", "--model", "claude-sonnet-5-5", "--effort", "high"], WORKER_DENIED_TOOLS.filter((name) => name !== "Task")])
   same("lib/worker.mjs: a finding run keeps the ticket skill on, takes the owner token and gets no GitHub hook", [findingSettings.skillOverrides.ticket, finding.environment.GH_TOKEN, "hooks" in findingSettings], [undefined, "owner-login-token", false])
   const bestHome = join(root, "drive-worker", "best-home")
@@ -959,6 +1034,7 @@ const resultCases = () => {
   const signIn = finalResult(WORKER_FIXTURE.signInStop.lines.join("\n"))
   same("lib/worker.mjs: the recorded sign-in failure is authenticationFailed, not a limit", [signIn.authenticationFailed, signIn.usageLimitReached, signIn.error], [true, false, "Not logged in · Please run /login"])
   same("lib/worker.mjs: a limit text in a successful result is no limit", finalResult(resultLine({ result: "You've hit your weekly limit" })).usageLimitReached, false)
+  same("lib/worker.mjs: a start that a hook refused is marked, so it counts as no run", finalResult(resultLine({ result: "UserPromptSubmit operation blocked by hook:\n[node token-meter.mjs]: this work does not start now." })).refusedStart?.until, null)
   same("lib/worker.mjs: a log with no result gives no stop", finalResult(`${assistantLine}\nnot json\n`), { ...NO_STOP })
   const decision = finalResult(WORKER_FIXTURE.needsDecision.resultLine)
   T("lib/worker.mjs: the last line of a result that says NEEDS_DECISION gives the question", decision.needsDecision?.startsWith("The API branch of #7") && decision.needsDecision.endsWith("the name of its kind."), JSON.stringify(decision))
@@ -1072,6 +1148,8 @@ const occupantCases = () => {
   writeFileSync(join(stateDirectory, "broken.pid"), "not json")
   same("lib/worker.mjs: a live pid file of the worktree is an occupant and a pid file of another worktree is not", occupants([], { alive: () => true }), [555])
   same("lib/worker.mjs: a dead pid file is no occupant", occupants([], { alive: () => false }), [])
+  writeFileSync(join(stateDirectory, "chore-ticket-7.pid"), `${JSON.stringify({ pid: process.pid, worktree })}\n`)
+  same("lib/worker.mjs: worktreeOccupants forwards run to its default alive check", worktreeOccupants(worktree, { stateDirectory, run: (_file, args) => (args[0] === "-p" ? { status: 0, stdout: "claude\n", stderr: "" } : listing()), ownPid: 1 }), [process.pid])
   const failed = (() => { try { worktreeOccupants(worktree, { stateDirectory, run: () => ({ status: 1, stdout: "", stderr: "denied" }), alive: () => false }); return "" } catch (error) { return error.message } })()
   same("lib/worker.mjs: a ps that fails is an error, so the launch waits", failed, "ps failed: denied")
 }
@@ -1159,10 +1237,10 @@ const REVIEW = {
 }
 const PULL = { number: 50, headSha: "d77a67c4c0ae619b41e7ffb03316f142aad46606" }
 const FAILURE = { checks: [{ name: "Unit Tests", failedSteps: ["Run Domain Tests"], logLines: Array.from({ length: 80 }, (_, index) => `log line ${index}`) }, { name: "Lint", failedSteps: [], logLines: [] }], conflicts: ["a.ts", "b.ts"] }
-const order = (kind, extra = {}) => renderOrder({ kind, ticket: TICKET, partComments: PART_COMMENTS, place: PLACE, ...extra })
+const order = (kind, extra = {}) => renderOrder({ kind, ticket: TICKET, comments: PART_COMMENTS, place: PLACE, ...extra })
 
 const orderCases = async () => {
-  same("lib/order.mjs: the order kinds are the eight of the spec", ORDER_KINDS, ["build", "build part", "fix", "ci-fix", "body-fix", "merge-forward", "find", "replan"])
+  same("lib/order.mjs: the order kinds are the nine of the spec", ORDER_KINDS, ["build", "build part", "fix", "ci-fix", "body-fix", "merge-forward", "apply-comment", "find", "replan"])
   same("lib/order.mjs: a part comment is read with or without its heading marks", [PART_COMMENTS[0], PART_COMMENTS[1], PART_COMMENTS[3]].map(partOf), [{ number: 1, total: 3 }, { number: 2, total: 3 }, null])
   same("lib/order.mjs: a line that only starts like a part is no part", ["Parts of speech", "Part 1 of", "Part 5 is complete", "See Part 1 of 3"].map((body) => partOf({ body })), [null, null, null, null])
   same("lib/order.mjs: two digits and a colon after the total still read as a part", partOf({ body: "Part 12 of 14: a" }), { number: 12, total: 14 })
@@ -1196,7 +1274,7 @@ const orderCases = async () => {
   T("lib/order.mjs: one earlier launch that is over 16,000 bytes drops its oldest check-log lines and keeps the result tail and every fence", Buffer.byteLength(longSection.slice(0, longSection.indexOf("\n\nThe launches above failed."))) <= 16000 + 40 && longSection.includes("RESULT-TAIL-KEPT") && !longSection.includes("CUT-AWAY") && fenceLines.length > 0 && fenceLines.length % 2 === 0 && longSection.indexOf("The launches above failed. Find why before you change code.") >= 0 && oneLong.indexOf("The launches above failed. Find why before you change code.") < oneLong.indexOf("## Brief") && longSection.includes("LOG LINE 119"), `${Buffer.byteLength(longSection)} bytes, ${fenceLines.length} fence lines`)
 
   const resumed = renderResumeOrder({ kind: "fix", pull: PULL, review: { blocking: [{ path: "a.mjs", line: 4, body: "BLOCKING: x" }] } })
-  T("lib/order.mjs: a resumed fix order holds the findings, the class rule and the one delivery change, and no ticket, part or brief", resumed.startsWith("## This order (fix, resumed)") && resumed.includes("- a.mjs:4") && resumed.includes("Fix the whole class of each finding") && resumed.includes("Your first order and its brief still hold. One delivery rule changes: push to the branch of the open pull request and open no other pull request.") && !resumed.includes("except for the delivery") && !resumed.includes("## Brief") && !resumed.includes("The ticket body") && !resumed.includes("## Parts"))
+  T("lib/order.mjs: a resumed fix order holds the findings, the class rule and the one delivery change, and no ticket, part or brief", resumed.startsWith("## This order (fix, resumed)") && resumed.includes("- a.mjs:4") && resumed.includes("Fix the whole class of each finding") && resumed.includes("Your first order and its brief still hold. One delivery rule changes: commit the fix on the branch of the open pull request, push nothing and open no pull request.") && !resumed.includes("except for the delivery") && !resumed.includes("## Brief") && !resumed.includes("The ticket body") && !resumed.includes("## Parts"))
   T("lib/order.mjs: a resumed ci-fix and a resumed merge-forward order hold their own work", renderResumeOrder({ kind: "ci-fix", pull: PULL, failure: { checks: [{ name: "Unit Tests", logLines: ["boom"] }] } }).includes("### Unit Tests") && renderResumeOrder({ kind: "merge-forward", pull: PULL }).includes("conflicts with `origin/main`"))
   T("lib/order.mjs: a resumed merge-forward order holds no owner section", !renderResumeOrder({ kind: "merge-forward", pull: PULL }).includes("## Owner comment"))
   for (const [label, call, message] of [
@@ -1204,9 +1282,9 @@ const orderCases = async () => {
     ["a fix order with no blocking class", () => renderResumeOrder({ kind: "fix", pull: PULL, review: { blocking: [] } }), /needs its pull request/],
   ]) T(`lib/order.mjs: a resumed order refuses ${label}`, message.test(String(((() => { try { call() } catch (error) { return error.message } return "" })()))))
 
-  const build = order("build", { partComments: [] })
+  const build = order("build", { comments: [] })
   T("lib/order.mjs: a build order holds the title, the ticket body and the brief, and no part section", build.startsWith("# A ticket title\n\nThe ticket body") && build.includes("Second paragraph.") && build.includes("## Brief") && !build.includes("## Parts"))
-  T("lib/order.mjs: a build order tells the worker to rebase before its first push", /Rebase on `origin\/main` before the first push/.test(build))
+  T("lib/order.mjs: a build order tells the worker to rebase before its first commit", /Rebase on `origin\/main` before the first commit/.test(build))
   const delivery = build.slice(build.indexOf("**Delivery.**"))
   T("lib/order.mjs: the delivery rules name the Tracks line, the three sections, the Remaining line and the attribution ban", delivery.includes(`Tracks ${TICKET_REPOSITORY}#9`) && !delivery.includes("never `Closes`") && ["## Assumptions", "## Manual steps", "## Test evidence", "`Remaining:`", "`Co-Authored-By`", "`Generated with`", "git rm", "rmSync", "Stage named paths only", "Never merge and never force-push"].every((text) => delivery.includes(text)))
   T("lib/order.mjs: the Remaining rule gives owner: only to a step that needs the owner's hands and names the list in the questions skill", ["only for a step that needs the owner's hands", ".claude/skills/questions/SKILL.md", "Write a technical step that stays open as a plain item"].every((part) => delivery.includes(part)))
@@ -1221,22 +1299,24 @@ const orderCases = async () => {
   const part = order("build part", { partNumber: 2, findings: [] })
   T("lib/order.mjs: a part order holds the full comment of its part under a title, with the heading marks cut", part.includes("### Part 2 of 3: the second behaviour (this order)") && part.includes("BODY-OF-PART-2 holds the paths.") && part.includes("Paths: a/, b"))
   T("lib/order.mjs: a part order holds only the first line of each other part", part.includes("- Part 1 of 3: the first behaviour") && part.includes("- Part 3 of 3: the third behaviour") && !part.includes("SECRET-BODY-OF-PART-1") && !part.includes("SECRET-BODY-OF-PART-3"))
-  T("lib/order.mjs: an order holds none of the comments of the driver and no owner note that is no part", ["launch", "record", "request", "needs-owner", "notice", "close"].every((kind) => !part.includes(`DRIVER-${kind.toUpperCase()}`)) && !part.includes("NOTE-WITHOUT-PART") && !part.includes("orbit-drive:"))
+  T("lib/order.mjs: an order holds none of the comments of the driver, and holds an owner note that is no part under Other comments on the ticket", ["launch", "record", "request", "needs-owner", "notice", "close"].every((kind) => !part.includes(`DRIVER-${kind.toUpperCase()}`)) && part.includes("## Other comments on the ticket\n\nAn owner note that is no part.\n\nNOTE-WITHOUT-PART.") && !part.includes("orbit-drive:"))
   T("lib/order.mjs: a part order names its part and the part-only rule", part.includes("## This order (build part)") && part.includes("Build Part 2 of this ticket and no other part"))
   const apply = order("build part", { partNumber: 2, findings: FINDINGS })
   T("lib/order.mjs: an apply part holds the findings it applies, in full and without the marker", apply.includes("## Findings to apply") && apply.includes("src/a.ts:4 | class | fix") && !apply.includes("<!-- orbit-drive:findings -->") && !apply.includes("DRIVER-LAUNCH"))
 
   const fix = order("fix", { pull: PULL, review: REVIEW })
   T("lib/order.mjs: a fix order lists every class and every instance of the review", ["src/a.ts:10", "src/b.ts:22", "src/c.ts:3", "src/d.ts:8", "BLOCKING: correctness bug", "BLOCKING: broken contract", "BLOCKING: missed requirement"].every((text) => fix.includes(text)), fix)
-  T("lib/order.mjs: a fix order names the head and asks for one commit, one red test per class, one push", fix.includes(PULL.headSha) && /in one commit/.test(fix) && /fails without the fix, and run it red before the fix/.test(fix) && /Push once/.test(fix) && /Do not merge `origin\/main`/.test(fix))
+  T("lib/order.mjs: a fix order names the head and asks for one commit, one red test per class, one commit and no push", fix.includes(PULL.headSha) && /in one commit/.test(fix) && /fails without the fix, and run it red before the fix/.test(fix) && /Commit the fix and push nothing: the driver pushes it\./.test(fix) && !/Push once/.test(fix) && /Do not merge `origin\/main`/.test(fix))
   const ciFix = order("ci-fix", { pull: PULL, failure: FAILURE })
   T("lib/order.mjs: a ci-fix order names each failed check, its failed steps and the last 60 log lines", ciFix.includes("### Unit Tests (failed steps: Run Domain Tests)") && ciFix.includes("### Lint\n") && ciFix.includes("log line 79") && ciFix.includes("log line 20") && !ciFix.includes("log line 19\n"))
-  T("lib/order.mjs: a fix order and a ci-fix order never tell the worker to merge origin/main", [fix, ciFix].every((text) => /Do not merge `origin\/main`\. Push once/.test(text) && !/(^|[.] )Merge `origin\/main`/.test(text)))
+  T("lib/order.mjs: a fix order and a ci-fix order never tell the worker to merge origin/main", [fix, ciFix].every((text) => /Do not merge `origin\/main`\. Commit the fix and push nothing/.test(text) && !/(^|[.] )Merge `origin\/main`/.test(text)))
   const bodyFix = order("body-fix", { pull: PULL, failure: { lines: ["Closes owner/tickets#9"] } })
   T("lib/order.mjs: a body-fix order quotes each closing line, edits the body and asks for no commit and no push", bodyFix.includes("- `Closes owner/tickets#9`") && /gh pr edit --body-file/.test(bodyFix) && /needs no commit and no push/.test(bodyFix) && /Change only the body of the open pull request\. Push no commit/.test(bodyFix) && !/Push once/.test(bodyFix) && !bodyFix.includes("Add a test that fails without the fix"))
   T("lib/order.mjs: a resumed body-fix order holds its own work and its own delivery rule", /Change each line above/.test(renderResumeOrder({ kind: "body-fix", pull: PULL, failure: { lines: ["Closes owner/tickets#9"] } })) && renderResumeOrder({ kind: "body-fix", pull: PULL, failure: { lines: ["Closes owner/tickets#9"] } }).includes("push no commit"))
+  const asked = { request: "Name a real workflow." }
+  T("lib/order.mjs: a body-fix order with a request holds the request and no closing line text, cold and resumed", [order("body-fix", { pull: PULL, failure: asked }), renderResumeOrder({ kind: "body-fix", pull: PULL, failure: asked })].every((text) => text.includes("Name a real workflow.") && /gh pr edit --body-file/.test(text) && /needs no commit and no push/.test(text) && !text.includes("closing line")))
   const forward = order("merge-forward", { pull: PULL, failure: FAILURE })
-  T("lib/order.mjs: a merge-forward order names the conflicts and asks for one push", forward.includes("in: a.ts, b.ts") && /Merge `origin\/main` into the branch/.test(forward) && /Push once/.test(forward))
+  T("lib/order.mjs: a merge-forward order names the conflicts and asks for one commit and no push", forward.includes("in: a.ts, b.ts") && /Merge `origin\/main` into the branch/.test(forward) && /Commit the merge and push nothing/.test(forward) && !/Push once/.test(forward))
   T("lib/order.mjs: a merge-forward order without a conflict list still reads", /conflicts with `origin\/main`\. Merge/.test(order("merge-forward", { pull: PULL, failure: null })))
   const find = order("find", { partNumber: 1 })
   T("lib/order.mjs: a find order is read only and ends with the findings table", /path:line \| class \| fix/.test(find) && /Commit nothing, push nothing and open no pull request/.test(find) && /read-only order/.test(find) && !find.includes("gh pr create"))
@@ -1255,11 +1335,11 @@ const orderCases = async () => {
     const opens = !reads && !pushes
     T(`lib/order.mjs: the ${kind} brief gives the final message the rule of its own kind`, reads
       ? !text.includes("at most 12 lines") && /final message is the area list and the findings table of "This order", with nothing after the table/.test(text)
-      : /final message is at most 12 lines/.test(text) && text.includes("the pull request URL"))
+      : /final message is at most 12 lines/.test(text) && (opens ? text.includes("the path of `orbit-pull.md`") : !text.includes("pull request URL")))
     T(`lib/order.mjs: the ${kind} brief puts the decisions where its kind can write`, reads
       ? !text.includes("pull request body") && !text.includes("commit message") && !text.includes("NEEDS_DECISION")
       : text.includes(pushes ? "in the commit message" : "in the pull request body") && !text.includes(pushes ? "in the pull request body" : "in the commit message"))
-    T(`lib/order.mjs: the ${kind} brief names only the GitHub writes that its kind may make`, text.includes("`gh pr create`") === opens && (reads || text.includes("Write to GitHub only with `git push`")))
+    T(`lib/order.mjs: the ${kind} brief names only the GitHub writes that its kind may make`, text.includes("orbit-pull.md") === opens && !text.includes("Write to GitHub only with") && (reads || text.includes("Write to GitHub only on the pull request of your own branch")))
     T(`lib/order.mjs: the ${kind} brief asks for verification evidence only when the order makes a change`, reads
       ? !text.includes("Report each command") && !text.includes("Spend at most 25 minutes")
       : text.includes("Report each command with its exit code") && text.includes("Spend at most 25 minutes"))
@@ -1400,8 +1480,127 @@ const orderUnit = async () => {
   skillMarkerCases()
 }
 
-const UNITS = { "drive.mjs": driverUnit, "lib/driver-pin.mjs": pinUnit, "lib/hq-record.mjs": hqRecordUnit, "lib/notice-text.mjs": noticeTextUnit, "lib/config.mjs": configUnit, "lib/github.mjs": githubUnit, "lib/worker.mjs": workerUnit, "lib/order.mjs": orderUnit }
+const ticketIsFinishedCases = () => {
+  const part = (number, total, extra = "") => ({ kind: null, body: `## Part ${number} of ${total}: part ${number}\n${extra}`, createdAt: "2026-11-19T10:00:00.000Z" })
+  const merged = (number, headRefName, body) => ({ number, headRefName, body, mergedAt: "2026-11-19T11:00:00.000Z" })
+  const threeParts = { number: 7, comments: [part(1, 3), part(2, 3), part(3, 3)] }
+  same("drive.mjs: ticketIsFinished is false on a three-part ticket when only part 1 merged with Remaining: none", ticketIsFinished(threeParts, [merged(1, "chore/ticket-7-part-1", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: none`)]), false)
+  same("drive.mjs: ticketIsFinished is true when parts 1, 2 and 3 merged and the last says Remaining: none", ticketIsFinished(threeParts, [
+    merged(1, "chore/ticket-7-part-1", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: part 2; part 3`),
+    merged(2, "chore/ticket-7-part-2", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: part 3`),
+    merged(3, "chore/ticket-7-part-3", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: none`),
+  ]), true)
+  same("drive.mjs: ticketIsFinished is false while a merged part leaves a Part remaining rest", ticketIsFinished(threeParts, [
+    merged(1, "chore/ticket-7-part-1", "Remaining: part 2; part 3"),
+    merged(2, "chore/ticket-7-part-2", "Remaining: part 3"),
+    merged(3, "chore/ticket-7-part-3", "Remaining: none\nPart remaining: the mobile check"),
+  ]), false)
+  const withFind = (comments = []) => ({ number: 7, comments: [part(1, 2, "Kind: find"), part(2, 2), ...comments] })
+  const partTwoDone = [merged(2, "chore/ticket-7-part-2", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: none`)]
+  same("drive.mjs: ticketIsFinished is false when a find part has no findings comment and true once it exists", [
+    ticketIsFinished(withFind(), partTwoDone),
+    ticketIsFinished(withFind([{ kind: "findings", body: marked("findings", "Findings, part 1\nArea: tools"), createdAt: "2026-11-19T10:30:00.000Z" }]), partTwoDone),
+  ], [false, true])
+  const preSplit = 4
+  const namedMerge = { number: 7, comments: [part(1, 2, `Merged in #${preSplit}`), part(2, 2)] }
+  same("drive.mjs: ticketIsFinished counts a part with a Merged in line as done when that pull request merged", [
+    ticketIsFinished(namedMerge, [merged(preSplit, "chore/ticket-7", "Remaining: part 2"), ...partTwoDone]),
+    ticketIsFinished(namedMerge, partTwoDone),
+  ], [true, false])
+  same("drive.mjs: ticketIsFinished on a ticket with no parts is true with one merged Remaining: none and false without it", [
+    ticketIsFinished({ number: 7, comments: [] }, [merged(1, "chore/ticket-7", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: none`)]),
+    ticketIsFinished({ number: 7, comments: [] }, [merged(1, "chore/ticket-7", `Tracks ${TICKET_REPOSITORY}#7\n\nRemaining: next step`)]),
+  ], [true, false])
+}
+
+const driveUnit = async () => {
+  ticketIsFinishedCases()
+  await driverUnit()
+}
+
+const UNITS = { "drive.mjs": driveUnit, "lib/driver-pin.mjs": pinUnit, "lib/hq-record.mjs": hqRecordUnit, "lib/notice-text.mjs": noticeTextUnit, "lib/config.mjs": configUnit, "lib/github.mjs": githubUnit, "lib/worker.mjs": workerUnit, "lib/order.mjs": orderUnit }
 
 export const cases = async () => {
   for (const unit of Object.values(UNITS)) await unit()
+}
+
+/** The incremental ticket read: one full read, then only the tickets that changed, and a full read again after 10 minutes or a restart. */
+const ticketReaderCases = async (seams) => {
+  const N = "lib/github.mjs"
+  const MIN = 60 * 1000
+  const fixture = FIXTURE.tickets.response.data.repository.issues.nodes
+  const issueOf = (number, extra = {}) => ({ ...structuredClone(fixture.find((node) => node.number === number)), state: "OPEN", ...extra })
+  const labelsOf = (...names) => ({ nodes: names.map((name) => ({ name })) })
+  const page = (nodes) => json({ data: { repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } })
+  let changes = []
+  let failing = false
+  const route = scripted([
+    ["DriveChangedTickets", () => { if (failing) throw new Error("gh api graphql failed: HTTP 502"); return page(changes) }],
+    ["DriveTickets", () => json(FIXTURE.tickets.response)],
+  ])
+  const queries = () => route.calls.map((call) => (call.text.includes("DriveChangedTickets") ? "changed" : "full"))
+  let clock = Date.parse("2026-12-09T12:00:00Z")
+  const read = ticketReader({ now: () => clock })
+  const numbers = (tickets) => tickets.map((ticket) => ticket.number)
+  const ALL = [2183, 2186, 2187, 2191, 2125]
+
+  same(`${N}: the first ticket read of a reader is a full read`, [numbers(await read(seams(route.run))), queries()], [ALL, ["full"]])
+  clock += MIN
+  const idle = await read(seams(route.run))
+  const idleCall = route.calls.at(-1)
+  same(`${N}: a read with no change asks for the changed tickets only and returns the cache`, [numbers(idle), queries().slice(1)], [ALL, ["changed"]])
+  same(`${N}: the changed read asks since 2 minutes before the last read, 10 tickets a page, open and closed`, [idleCall.text.includes(`since=${new Date(clock - 3 * MIN).toISOString()}`), idleCall.text.includes("first: 10"), idleCall.text.includes("states: [OPEN, CLOSED]")], [true, true, true])
+
+  clock += MIN
+  changes = [issueOf(2183, { title: "Changed title", labels: labelsOf("repo:ui", "Bug", "launch") })]
+  const labelled = await read(seams(route.run))
+  same(`${N}: a ticket that gains a label shows the label at the next read and keeps its place`, [numbers(labelled), labelled[0].title, labelled[0].labels.includes("launch")], [ALL, "Changed title", true])
+  changes = [issueOf(2183, { labels: labelsOf("repo:ui", "Bug") })]
+  same(`${N}: a ticket that loses its launch label shows the new labels`, (await read(seams(route.run)))[0].labels, ["repo:ui", "Bug"])
+
+  changes = []
+  const handed = await read(seams(route.run))
+  handed[0].title = "Changed by the caller"
+  same(`${N}: a change to the returned list leaves the cache as it was`, (await read(seams(route.run)))[0].title, fixture[0].title)
+
+  changes = [issueOf(2186, { state: "CLOSED" })]
+  const closed = await read(seams(route.run))
+  same(`${N}: a ticket that closes leaves the cache`, numbers(closed), [2183, 2187, 2191, 2125])
+  same(`${N}: a ticket that closed is no open blocker of the tickets that it blocked`, closed.find((ticket) => ticket.number === 2187).blockedBy.map((blocker) => [blocker.number, blocker.open]), [[2186, false]])
+  changes = [issueOf(2186, { state: "CLOSED" }), issueOf(2183, { number: 9999, state: "CLOSED" })]
+  same(`${N}: a closed ticket that the cache never held, and one that closed again, change nothing`, numbers(await read(seams(route.run))), [2183, 2187, 2191, 2125])
+
+  changes = [issueOf(2186, { number: 2300, createdAt: "2026-12-09T11:00:00Z" })]
+  same(`${N}: a new ticket goes last`, numbers(await read(seams(route.run))), [2183, 2187, 2191, 2125, 2300])
+
+  const before = route.calls.length
+  failing = true
+  const failure = await thrown(() => read(seams(route.run)))
+  failing = false
+  changes = []
+  same(`${N}: a failed changed read throws, and the next read still has the board`, [/HTTP 502/.test(failure), route.calls.length - before, numbers(await read(seams(route.run)))], [true, 1, [2183, 2187, 2191, 2125, 2300]])
+
+  clock += 10 * MIN
+  const refreshed = await read(seams(route.run))
+  same(`${N}: a read 10 minutes after the last full read is a full read`, [numbers(refreshed), queries().at(-1)], [ALL, "full"])
+  clock += 9 * MIN
+  await read(seams(route.run))
+  same(`${N}: a read 9 minutes after a full read is a changed read`, queries().at(-1), "changed")
+  const restarted = ticketReader({ now: () => clock })
+  await restarted(seams(route.run))
+  same(`${N}: a new reader (a restart) reads every ticket`, queries().at(-1), "full")
+
+  changes = [issueOf(2186, { labels: labelsOf("repo:ui", "Improvement", "launch") })]
+  const blocker = (await read(seams(route.run))).find((ticket) => ticket.number === 2187).blockedBy[0]
+  same(`${N}: a blocker that changed its labels updates the tickets that it blocks`, [blocker.number, blocker.open, blocker.labels.includes("launch")], [2186, true, true])
+
+  const manyPages = scripted([
+    ["after=changed-1", () => page([issueOf(2186)])],
+    ["DriveChangedTickets", () => json({ data: { repository: { issues: { pageInfo: { hasNextPage: true, endCursor: "changed-1" }, nodes: [issueOf(2183, { title: "First page" })] } } } })],
+    ["DriveTickets", () => json(FIXTURE.tickets.response)],
+  ])
+  const paged = ticketReader({ now: () => clock })
+  await paged(seams(manyPages.run))
+  clock += MIN
+  same(`${N}: more than 10 changed tickets read the next page of the changed read`, [(await paged(seams(manyPages.run)))[0].title, manyPages.calls.filter((call) => call.text.includes("DriveChangedTickets")).length], ["First page", 2])
 }

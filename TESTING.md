@@ -25,7 +25,7 @@ The web configuration assigns test files importing the shared Chromium lifecycle
 
 The web fork adapter in `apps/web/vitest/stall-diagnostics.ts` and its `phase-runner.ts` runner stay outside the Docker-excluded test tree so the image can type-check the config. The adapter loads the Vitest pool class only when creating a worker, so tooling can import the config through `node --import tsx` without loading the worker dependencies. The web fork adapter reports the active file and phase after 10 seconds without progress and fails an unfinished phase after 5 minutes. It observes module imports, tests, hooks and worker teardown in the parent process, so fake timers cannot suspend the watchdog. Final worker shutdown has a separate 5 second limit so it fails before the runner exits. A teardown failure sets a failing exit code even when every test body passed. Phase messages reach the parent directly, so fake timers and command-line reporter overrides cannot hide them. The existing test and hook budgets, Chromium scheduling and coverage thresholds still apply. `__tests__/harness/stall-diagnostics.test.ts` runs real Vitest forks with stalled imports, hooks, tests and environment teardown, plus a completed control file. It also imports the config through tsx and type-checks a copy of the config and harness without the excluded tests.
 
-Every `test.yml` run starts with a `Plan` job. It hashes the four unit test groups (web, web cross-app, mobile, and the desktop, shared and ESLint rule workspaces) with `turbo run test test:cross-app --dry=json` and the workflow file. The web key holds the `apps/desktop/src-tauri/src/*.js` files, because the web coverage measures them, and no other file of `apps/mobile` or `apps/desktop`. A mobile-only change, or a desktop change outside those files, leaves it equal. The web cross-app key holds both apps. The job installs no workspace tree: `.github/scripts/write-locked-package.mjs` copies the `turbo` entries of `package-lock.json` into a small lockfile, and `npm ci` installs them, so the plan runs the Turbo version of the test jobs with no resolve. On a pull request, it also reads the changed paths. On every event, it looks up the cached result of each group. A group whose result a run saved at the same hash starts no runner. Pull request runs save the results too, so a later push of the same pull request skips a group whose key did not change. On a push or a dispatch on `main`, a group with no cached result can use the result of the pull request that merged the commit. `.github/scripts/merged-unit-results.mjs` finds the `unit-test-coverage` artifact of the successful `PR Tests` run at the head of that pull request. When the key in its `unit-test-keys.json` equals the key of the push, the plan saves that coverage as the cached result, and the group starts no runner on `main`. The steps for this are the local action `.github/actions/merged-unit-results`, which the `Plan` job calls only on that event after a first lookup miss. The web group runs sixteen Chromium shards and three jsdom shards on separate runners. The web cross-app tests run as steps of `Unit Tests`. When the web shards run, their Vitest blob joins the web blobs, so the coverage thresholds see the same tests as before. When only the cross-app key changed, they run alone. A pass marker is their cached result. `apps/web/vitest/timed-sequencer.mjs` splits each project by the recorded file durations in `apps/web/vitest/shard-timings.json`, so each shard gets the same share of test time. To regenerate the durations, download the `web-unit-timings` artifact of a green run and run `node .github/scripts/record-web-shard-timings.mjs <directory>/timings <run-id>`. Mobile runs two shards, and one job runs the desktop, shared and ESLint rule workspaces through Turbo. Each Chromium runner still executes one file at a time with one worker and the existing launch and teardown lifecycle. Web and mobile runners collect coverage with partial thresholds set to zero and emit Vitest blob reports. Web runners also emit JSON reports with per-file start and end times and per-test durations. The `web-unit-shard-*` and `mobile-unit-shard-*` artifacts retain these reports even when a shard fails. The `Unit Tests` check requires a passed plan and, for each group, a passed job or a cached result. It verifies every blob and merges them with `vitest run --merge-reports` under the unchanged web and mobile coverage thresholds. It publishes the per-project timings and merged test counts in `web-unit-timings`, and the combined web, mobile, desktop configuration, shared and ESLint rule LCOV files with the three result keys in `unit-test-coverage`. The SonarCloud scan is its last step. A failed, cancelled or skipped prerequisite without a cached result fails the check. No path or branch condition skips `Unit Tests` or its scan, so the `SonarCloud Code Analysis` context arrives on every pull request whose tests pass.
+Every `test.yml` run starts with a `Plan` job. It hashes the four unit test groups (web, web cross-app, mobile, and the desktop, shared and ESLint rule workspaces) with `turbo run test test:cross-app --dry=json` and the workflow file. The web key holds the `apps/desktop/src-tauri/src/*.js` files, because the web coverage measures them, and no other file of `apps/mobile` or `apps/desktop`. A mobile-only change, or a desktop change outside those files, leaves it equal. The web cross-app key holds both apps. The job installs no workspace tree: `.github/scripts/write-locked-package.mjs` copies the `turbo` entries of `package-lock.json` into a small lockfile, and `npm ci` installs them, so the plan runs the Turbo version of the test jobs with no resolve. On a pull request, it also reads the changed paths. On every event, it looks up the cached result of each group. A group whose result a run saved at the same hash starts no runner. Pull request runs save the results too, so a later push of the same pull request skips a group whose key did not change. On a push or a dispatch on `main`, a group with no cached result can use the result of the pull request that merged the commit. `.github/scripts/merged-unit-results.mjs` finds the `unit-test-coverage` artifact of the successful `PR Tests` run at the head of that pull request. When the key in its `unit-test-keys.json` equals the key of the push, the plan saves that coverage as the cached result, and the group starts no runner on `main`. The steps for this are the local action `.github/actions/merged-unit-results`, which the `Plan` job calls only on that event after a first lookup miss. The web group runs sixteen Chromium shards and three jsdom shards on separate runners. `.github/scripts/plan-web-shards.mjs` holds that matrix, and the `Plan` job passes it to the web shard job. A push, a dispatch and a pull request with `web-full` run this whole matrix. `plan-test-jobs.mjs` sets `web-full` for a path that every web test reads, or that no import shows: a manifest, the lock file, the Vitest config and setup files, a stylesheet and the shared entry point. On any other pull request, the `Web select` job runs `vitest list --filesOnly --changed HEAD^1`, and the web shards run only those jsdom and Chromium files, in one shard for each 300 s of recorded time, 16 at most. No reached file starts no shard. Such a run holds only the changed files to the coverage thresholds, saves no web result and records the web key `selected`, so `main` runs the whole suite. The web cross-app tests run as steps of `Unit Tests`. When the web shards run, their Vitest blob joins the web blobs, so the coverage thresholds see the same tests as before. When no web shard runs and the cross-app key changed, they run alone. A pass marker is their cached result. `apps/web/vitest/timed-sequencer.mjs` splits each project by the recorded file durations in `apps/web/vitest/shard-timings.json`, so each shard gets the same share of test time. To regenerate the durations, download the `web-unit-timings` artifact of a green run and run `node .github/scripts/record-web-shard-timings.mjs <directory>/timings <run-id>`. Mobile runs three shards, and one job runs the desktop, shared and ESLint rule workspaces through Turbo. Each Chromium runner still executes one file at a time with one worker and the existing launch and teardown lifecycle. Web and mobile runners collect coverage with partial thresholds set to zero and emit Vitest blob reports. Web runners also emit JSON reports with per-file start and end times and per-test durations. The `web-unit-shard-*` and `mobile-unit-shard-*` artifacts retain these reports even when a shard fails. The `Unit Tests` check requires a passed plan and, for each group, a passed job or a cached result. It verifies every blob and merges them with `vitest run --merge-reports` under the unchanged web and mobile coverage thresholds. It publishes the per-project timings and merged test counts in `web-unit-timings`, and the combined web, mobile, desktop configuration, shared and ESLint rule LCOV files with the three result keys in `unit-test-coverage`. The SonarCloud scan is its last step. A failed, cancelled or skipped prerequisite without a cached result fails the check. No path or branch condition skips `Unit Tests` or its scan, so the `SonarCloud Code Analysis` context arrives on every pull request whose tests pass.
 
 Wrapped player cases reuse one page across their slides. The stylesheet and fonts load once per case, and each slide replaces the body markup before measuring. The viewport and safe-area configuration belong to the case. Test-finished cleanup aborts the case and closes its context even after a timeout, preventing an expired slide loop from advancing the following case's player.
 
@@ -156,9 +156,10 @@ These tests do not parse Turbo's report fields.
 | Web layout guard | `apps/web/e2e/layout` | `npm run build:hermetic -w apps/web`, then `npm run test:layout -w apps/web` | real text geometry and overflow for free/trial upgrade, subscription management and Wrapped final-page fixtures in en and pt-BR at 320px, 412px, 640px and 1440px, plus Wrapped frame and slide treatment at 1000px, 1024px and 1440px, and sheet panel height, body sizing and footer safe-area clearance for a short, a long and an actions-less sheet at 412px, all under a 34px CDP safe-area inset override; `label-fit.spec.ts` checks app-authored labels and interaction fills at 320, 360, 384 and 412px in both locales, waiting for fixture-backed rows and the freeze bank before every page measurement, scoping Perfil readiness to its account row, requiring rendered, visible user-text marks so hidden sidebar copies cannot satisfy or fail the check, measuring Hoje before and after its options sheet closes and the sheet while open, waiting for the Calendário day card's personal headline button and actionable event row with two connected calendars supplied through the hermetic session JWT to the server-side mock API to render its source name, marking that name separately from the time, measuring typed text within two visible lines with ellipsis for clipped text and app metadata separately on one whole line, and opening the Progresso goal filter and both screens' legend sheets through their controls with every sheet label required to stay whole; Android app label geometry remains an open risk because its only instrumented host is the widget module; starts its own hermetic API and production web server, without screenshots |
 | Web perf budget (authed Today Lighthouse) | `apps/web` (`test.yml` Lighthouse job) | `npm run build:hermetic -w apps/web`, boot the mock-api on `:5099`, then `API_BASE=http://127.0.0.1:5099 npm run perf -w @orbit/web` | that the signed-in Today surface (`/`) stays within median TBT / script-bundle-size budgets against the local mock orbit-api; the same five runs report the LCP distribution without gating |
 | Stryker mutation | `packages/shared` | `npm run mutation -w @orbit/shared` (`stryker run`) | that the shared unit tests actually kill mutants (effectiveness, not coverage percent) |
+| Deleted test guard | `tools/deleted-test-guard.mjs` | `node tools/test-tools.mjs --only deleted-test-guard` (fixture repositories; CI runs the guard on a pull request in which a test file loses lines) | that a pull request loses no test of code that stays: the head keeps each covered line, and each mutant that a lost test killed on the base is still killed |
 | Harness tools execution | `tools/` | `node tools/test-tools.mjs` (run `npm ci` first) | the real decision paths of each tool that has a case module in `tools/__tests__`, orca stubbed and hermetic; each case module runs in its own process |
 | Astra capability eval | `evals/astra` | `cd evals/astra && npx promptfoo eval` | on-demand requests to the real chat endpoint, with one attempt per case and request-bound tool evidence in a pass^k launch report |
-| Astra core set gate | `evals/astra/core` | `cd evals/astra && npx promptfoo eval --config core/must-pass.promptfooconfig.yaml` (then `core/other.promptfooconfig.yaml`, then `node core/merge.mjs`) | one live run for each assistant pull request: 126 cases on `POST /api/chat/stream` as a shipped client sends it, graded by the held previews and the saved state, with pass^3 on the must-pass cases (pass^1 with `ORBIT_EVAL_MUST_PASS_K=1`, only for a change with equal model input) |
+| Astra core set gate | `evals/astra/core` | `cd evals/astra && npx promptfoo eval --config core/must-pass.promptfooconfig.yaml` (then `core/other.promptfooconfig.yaml`, then `node core/merge.mjs`) | one live run at the `main` commit that holds every AI ticket of #2129, before the flag `ai_change_plan` turns on: 126 cases on `POST /api/chat/stream` as a shipped client sends it, graded by the held previews and the saved state, with pass^3 on the must-pass cases (pass^1 with `ORBIT_EVAL_MUST_PASS_K=1`, only for a change with equal model input) |
 | Desktop configuration and native context | `apps/desktop` | `npm run test -w @orbit/desktop`, then `cargo test --locked` in `src-tauri` | Installed Tauri schema, generated context and native browser handoff policy; a pull request compiles the native bundle of `aarch64-apple-darwin` in `desktop-build.yml` and of `x86_64-pc-windows-msvc` in `installed (windows-latest)` of `desktop-acceptance.yml`, and a push to `main` compiles all four targets in `desktop-build.yml`, without launching the app |
 | Installed desktop VM acceptance | GitHub macOS and Windows VMs | `desktop-acceptance.yml` | Recorded release installer, Developer ID signed on macOS, which runs only for a push to `main` or a dispatch through `desktop-staging` (a pull request runs Windows only), launched on Windows at Medium integrity, email BFF cookies, Hoje, Astra, native clean quit, signed updater acceptance and refusal, platform accessibility trees, palette traversal, the Windows window bar (no native caption, the `DESIGN.md` canvas colour, a visible glyph on every action of the Orbit bar and the WebView2 colour scheme for each page mode, the menu action opening the window menu as a popup, a drag that starts within 1000 ms of the press and moves the window exactly as far as the pointer, the window menu at the pointer on a right-click of the restored and of the maximized bar, maximize and restore through a pointer press on the snap region, and minimize through the bar actions, with the `window-*.png` captures uploaded as evidence), and the repeat reminder Done action through real WNS or APNs delivery, with the Windows Done click made through the shell's COM activator from a Medium client; no deployed Orbit services. See `tools/desktop-bench/README.md`. This job is a desktop acceptance exception to local unit-only verification. |
 | Native acceptance producer cases | GitHub Windows and macOS runners | `desktop-acceptance.yml` (Windows) and `desktop-acceptance-producers.yml` (macOS, for each push to `main`) | The producer test files that gate cases on `process.platform` (`test-acceptance.ts`, `test-acceptance-push.ts`, `test-acceptance-readers.ts`, `test-acceptance-launch.ts`), each on `windows-latest` and `macos-latest`: the PowerShell producers, the Windows window bar reader, the Medium-integrity launcher modes, the COM activator HRESULT, the Windows SDK IID check, and the real `clang`, `codesign` and `plutil` captures. `Tool Tests` runs the same files on Linux, where these cases skip. |
@@ -379,6 +380,8 @@ With the flag `orbit_guided_flows` on, sign-in asks one question at a time on th
 - `apps/web/__tests__/pages/login-guided.test.tsx` and `apps/mobile/__tests__/screens/login-guided.test.tsx` mount the real `LoginContent` over the shared auth fixtures, in `en` and `pt-BR`. They cover the email question as heading, label and accessible name, Google and Apple as the options above the field, the empty submit hint, the offline and human check refusals, the code question with the Orbit line, a wrong code, the expired and locked states, the resend countdown, the arrival from onboarding with one and four habits, the referral banner and legal line, the account that came back, a failed and a pending provider callback, the field contract (name, autocomplete, content type and order), reduced motion, the `sign_in` flow events with the completed event once the account came back or the session exists, one main landmark, and that every control of the current surface stays in every state with Orbit in Parado. The mobile suite also measures the block centre within 1 px of the free area centre at 320, 360, 384 and 412. A failed provider callback shows as a full-surface state with Orbit in Parado, the message and the way back. A cancel shows the email question with no error text. With the flag off both keep the provider line.
 - `apps/web/__tests__/pages/login-guided-real-flow.test.tsx` mounts the guided sign-in over the real `useLoginFlow`: an empty submit shows the address hint, focuses the field and sends nothing, a double press sends one code request, the back arrow keeps the typed address, and an offline device sends nothing. `apps/mobile/__tests__/hooks/use-login-flow.test.ts` covers the same empty-submit refusal of the mobile hook.
 - `apps/web/__tests__/layout/sign-in-fixture-bundle.test.ts` bundles the sign-in column fixture of the layout specs for the browser with the steady flow, through `buildSignInFixture` of `e2e/layout/sign-in-fixture-bundle.ts`, the helper the sign-in layout specs call. It fails before a layout shard does when the build has an error or more than one output, when `app/(auth)/login/login-content.tsx` or `e2e/layout/steady-sign-in-flow.ts` is not in the graph, or when the graph holds a module of `@sentry/nextjs` (the server entry) or `next/dist/compiled/gzip-size`. The browser Sentry packages can stay in the graph.
+- `apps/web/__tests__/layout/on-live-node.test.ts` covers `e2e/layout/on-live-node.ts`, the helper that a layout spec uses for a computed-style read that feeds a later compare. It runs the measurement again when the page replaces the element, so the empty string of a detached node never reaches the compare. It needs no browser.
+- `apps/web/__tests__/support/press-shape-helpers.test.tsx` replaces a button during a paint read of `expectHoverOnHitArea`. It proves that the helper does not count the empty read of the old node as a hover fill.
 - `apps/web/__tests__/app/auth-layout-guided-flag.test.tsx` and `apps/mobile/__tests__/components/auth/guided-sign-in.test.tsx` cover the one `orbit_guided_flows` read of the sign-in routes. The web suite also holds the main landmark on the frame for the current surface and for the guided one.
 - `apps/web/__tests__/pages/login-guided-layout.test.tsx` (Chromium) measures the sign-in block centre within 1 px of the free area centre and holds each label on one line, the question in two lines at most and the Orbit line in two lines at most, at 320, 360, 384 and 412 in both locales. It also centres the failed callback state and the Android handoff state at the four widths.
 - `apps/web/__tests__/app/step-up-page.test.tsx` and `apps/mobile/__tests__/screens/step-up-screen.test.tsx` cover the code question as the step-up title, no mascot on the challenge and exhausted steps, and the result dialog that closes the delete flow with Orbit in Parado, the date the server set, and sign out. With the flag on the confirm action stays enabled, and a short code shows the hint beside the field and focuses the field. The code step holds one filled action. With the flag on they also cover the guided centred question layout: the back arrow, the progress of the flow that asked for the code, one heading, no eyebrow, and the expired, exhausted and closed states in the same frame. The web suite mounts the real `FlowShell` and holds exactly one main landmark around the surface in every state, with the flag on and off.
@@ -388,6 +391,7 @@ With the flag `orbit_guided_flows` on, sign-in asks one question at a time on th
 - `apps/web/__tests__/app/auth-error-orbit.test.tsx` covers the auth error surface: Orbit in Parado at 96 and at 128, the message and the retry action.
 - `apps/web/__tests__/components/auth/turnstile-widget.test.tsx` and `apps/mobile/__tests__/components/turnstile-widget.test.tsx` fail when the wait of the human check draws text with no skeleton: the wait holds the 65 px box of the check with the skeleton face and its sentence.
 - The same two files hold each challenge failure until the check ends. A pass sends no Sentry event. A check that ends failed, a new challenge or an unmount sends one event for each held failure. The mobile file also covers the Android return from the Google browser: 48 s in the background, then a `600010` challenge failure 0.8 s later. A pass after that miss sends no event, and a failed check sends one `600010` event.
+- The mobile file also holds each temporary load failure of the bridge: a WebView load error and a 429, 502, 503 or 504 answer. A bridge that then loads sends no Sentry event. The load deadline, an unmount and a failure that ends the load at once send one event for each different held failure.
 
 ### Guided flow layout specs
 
@@ -403,7 +407,7 @@ With the flag `orbit_guided_flows` on, sign-in asks one question at a time on th
 
 ### How the authed-Today Lighthouse budget gate works
 
-- **Hermetic mock API.** The Lighthouse job in `test.yml` restores the hermetic `Build` output, boots the mock orbit-api (`test-support/hermetic/mock-api/server.ts`, `127.0.0.1:5099`) with a job-level `API_BASE` pointing the Next BFF at it, and lets `apps/web/perf/run-lighthouse.mjs` manage `next start`. The fixture server validates every response against its `@orbit/shared` schema at boot. No prod, no secrets, no real orbit-api.
+- **Hermetic mock API.** The Lighthouse steps of `Layout shard 1` in `test.yml` use the restored hermetic `Build` output, boot the mock orbit-api (`test-support/hermetic/mock-api/server.ts`, `127.0.0.1:5099`) with a job-level `API_BASE` pointing the Next BFF at it, and let `apps/web/perf/run-lighthouse.mjs` manage `next start`. The fixture server validates every response against its `@orbit/shared` schema at boot. No prod, no secrets, no real orbit-api.
 - **Mock-BFF lever.** Every server-side upstream fetch resolves `process.env.API_BASE`, which is what lets that repoint work at all. An unmapped path logs and returns an empty body; promote it to a real fixture if a surface needs it.
 - **Lighthouse authenticates before collection.** The perf runner launches Chrome and connects Puppeteer to it. `apps/web/perf/warm-hermetic-auth.cjs` injects fake-JWT `auth_token` + `refresh_token` cookies straight into that Chrome via the non-deprecated `browser.setCookie()`. The minting + constants come from `apps/web/test-support/hermetic/hermetic-session.cjs`; the mock server imports its TypeScript wrapper, so there is ONE implementation. Cookies persist across every run, so the signed-in Today surface (`/`) renders instead of the login redirect.
 - **Cold-cache, real budgets.** No `disableStorageReset` is set: the free-tier profile fixture (`trialEndsAt: null`) never triggers the trial-expired overlay, so no localStorage flag is needed, which lets Lighthouse clear the cache before each run so `resource-summary:script:size` measures the real cold-cache script transfer. Cookies survive the per-run storage reset, so auth still holds.
@@ -437,13 +441,20 @@ These facts hold for the hermetic layout project and the Chromium geometry cases
 - **`.github/required-checks.json`** - the required status checks of `main`, in the shape of the branch protection endpoint `required_status_checks`. A change that adds, renames or removes a required check edits this file in the same pull request. The delivery driver applies it to the branch protection (`tools/README.md`), so nobody edits the protection by hand. `tools/__tests__/github.mjs` checks its shape.
 - **`.github/workflows/guards.yml`** - one `Guards` job with one checkout and one install of the workspace tree. The React Doctor step installs `react-doctor` and its dependencies from its own lockfile, `.github/react-doctor/package-lock.json`, so no other job installs it and a new upstream publish cannot change or fail the scan. No text of a workflow or local action, quoted or not, names `npx`, `pnpx`, `bunx`, `pnpm`, `yarn`, `bun` or `corepack`, or an npm command other than `ci`, `run`, `test`, `cache`, `config`, `ls`, `view` and `version`. The one exception is the `npm install --global` of the `packageManager` version. A step runs an installed binary by its `node_modules/.bin` path or an npm script, and each binary path must be a binary that the lockfile of its tree links (`tools/__tests__/npm-cache-workflows.test.mjs`). Named steps retain the text, dependency, contract, design, React and inventory guards. Each guard uses `!cancelled()` so another guard failing cannot skip it. On a pull request, workflow syntax runs only when a workflow or local action changed, and the dependency edit check only when a manifest, install script or local package changed. The tools suite owns PR lint severity, performance workflow drift and lockup crop; their guard steps retain branch-push coverage. Pull requests run it only on `opened`, `synchronize` and `reopened`; branch pushes retain their full scan. The `Dependency Review` step runs `actions/dependency-review-action` on a pull request that changes a `package.json`, a `package-lock.json`, a `Cargo.toml`, a `Cargo.lock`, or a file under `.github/workflows/` or `.github/actions/`; it is not a separate workflow or check. Release, build, test and layout jobs run separately, and `codeql.yml` runs once a day on `main` and on a dispatch, never on a pull request or a push.
 - **`Checks`** - the required check of lint, the type check, the workspace unit tests and the tools harness. One job installs the dependency tree once. It needs the plan and always reports a conclusion. Each step after the install runs when an earlier step failed, so one run reports every failure. The lint step runs on a pull request that changes a lintable file. The type check step runs when a TypeScript input changed. The workspace unit step runs when the result key of its group is not cached, and it uploads the coverage that `Unit Tests` reads. When the plan finds no change under `tools/`, `.claude/`, `.github/`, `eslint-rules/`, `lefthook.yml`, `package.json` or an `eslint.config` file, the job skips the tools harness and the workflow behavior tests. The job runs `npm ci --prefer-offline --no-audit --fund=false`, validates the dependency tree with `npm ls --all` when a package manifest changed (a push always validates it), then `node tools/test-tools.mjs`, which runs each case module of `tools/__tests__` in its own process, at most one process for each core, and `node --test` over the workflow behavior tests (including the critical production CVE gate tests). The workflow behavior tests run after a preceding test failure. `next build` of the hermetic web build skips its TypeScript pass (`ORBIT_HERMETIC_BUILD=1` in `apps/web/scripts/build-hermetic.mjs`), because the type check step of `Checks` covers `apps/web`. A production `next build` keeps the pass. Locally, run the focused case modules of a changed tool and of each module that reads a changed file (`--only <module>`).
+- **`Deleted test guard`** - `node tools/deleted-test-guard.mjs --base <commit>`, which the workflow `.github/workflows/deleted-test-guard.yml` runs on a pull request in which a test file loses lines (`--plan` reads `git diff -U0` and prints `deleted-test-guard=true|false`). A test file loses lines when it has a removed line that holds code and no added line of the same file puts it back. The guard works in these steps:
+  1. It runs the base version of each lost test file with V8 coverage and records the source lines that it covers.
+  2. It runs `vitest related` for those source files on the head, in the same project, with coverage. Each covered line that the pull request did not change must keep its coverage.
+  3. It runs StrykerJS on the base with the covered lines and saves the incremental report.
+  4. It maps the base lines to head lines through the hunks of `git diff -U0`. It runs StrykerJS once on the head with `--incremental` and `--force` on the mapped ranges of every mutant that a lost test killed on the base. A base kill that survives on the head fails the guard.
+  A timeout on the head is not a kill. A mutant that times out on both runs passes. A base kill that times out on the head runs once more, then goes to the AI review. The guard stops after 10 minutes and sends every lost test file to the AI review. Lines that the guard cannot judge go to the AI review too: lines that the pull request changed, every lost test file of the web `chromium` project (its layout assertions check CSS that coverage and Stryker cannot see), a test file outside `apps/web` and `apps/mobile`, and a failed run. `--summary-file <file>` writes the Markdown summary of the surviving mutants, the lost lines and the review items, each with its file and line. `--comment-file <file> --comment-sha <head sha>` writes a comment that starts with `<!-- deleted-test-guard:<head sha> -->`, and only when the review is not empty. The sha is the head of the pull request, never the merge commit.
 - **`.github/workflows/pr-metadata.yml`** - `PR Metadata` reads the current title, body and exemption labels through the API on `opened`, `synchronize`, `reopened` and `edited`. A label change starts no run, so edit the body or push after a label change to read the new label. It checks dashes, platform parity and its exemption justification without installing dependencies. Its check name is separate from `Guards`.
 - **`.github/workflows/release.yml` smoke job** - the Playwright smoke suite, post-deploy against the live production deployment.
-- **Layout guard (`Layout shard` jobs in `test.yml`)** - runs the hermetic `layout` Playwright project on PRs to `main` whose web inputs changed. The shards restore the `web-hermetic-build` artifact of `Build` and split the cases into eight Playwright `--test-list` files of equal recorded time: `.github/scripts/plan-layout-shards.mjs` reads `playwright test --project=layout --list --reporter=json` and `.github/layout-shard-timings.json`, puts the slowest case first onto the lightest shard, and fails unless every case matches exactly one list. Each shard uploads its JSON report as `layout-timings-<n>`; `node .github/scripts/record-layout-shard-timings.mjs <directory> <run-id>` writes those durations into the timing file. Each shard uses two workers and parallel cases in CI, and it stops after 3 failures, so the eight shards report about 24 failures at most. The plan job looks up one pass marker for each shard under the key `layout-pass-<hash>-<n>`. The hash follows the Turbo hash of `@orbit/web#build`, the shard timings, the shard planner, `tools/check-hermetic-web-build.mjs` and `test.yml`. A shard starts only when its marker is missing, so a later push that leaves the app code equal starts no shard that passed. A shard saves its marker as the last step, after every earlier step of the shard passed. A spec that needs a loading frame holds its response with a route gate until it measured the frame, never with a fixed delay. Fixture overrides, mutation transitions and journal reads and clears are isolated by the page's fixture session; sessionless journal requests use a separate bucket. Local layout defaults remain serial. No aggregate job repeats a red shard: each red `Layout shard <n>` job is the layout failure. Chromium is pinned through `package-lock.json`; a push to `main` saves its download and the shards restore it. Each shard owns both local servers and its session setup. Measures text geometry without screenshots and uploads per-shard failure diagnostics.
+- **Layout guard (`Layout shard` jobs in `test.yml`)** - runs the hermetic `layout` Playwright project on PRs to `main` whose web inputs changed. The shards restore the `web-hermetic-build` artifact of `Build` and split the cases into eight Playwright `--test-list` files of equal planned load: `.github/scripts/plan-layout-shards.mjs` reads `playwright test --project=layout --list --reporter=json` and `.github/layout-shard-timings.json`, puts the slowest case first onto the lightest shard, and fails unless every case matches exactly one list. Shard 1 starts with the Lighthouse reserve (`LIGHTHOUSE_RESERVE_MS`), so it gets fewer layout tests. `.github/scripts/plan-layout-shards.test.mjs` fails when `test.yml` runs the Lighthouse steps on another shard. Each shard uploads its JSON report as `layout-timings-<n>`; `node .github/scripts/record-layout-shard-timings.mjs <directory> <run-id>` writes those durations into the timing file. Each shard uses two workers and parallel cases in CI, and it stops after 3 failures, so the eight shards report about 24 failures at most. The plan job looks up one pass marker for each shard under the key `layout-pass-<hash>-<n>`. The hash follows the Turbo hash of `@orbit/web#build`, the shard timings, the shard planner, `tools/check-hermetic-web-build.mjs` and `test.yml`. A shard starts only when its marker is missing, so a later push that leaves the app code equal starts no shard that passed. A shard saves its marker as the last step, after every earlier step of the shard passed. A spec that needs a loading frame holds its response with a route gate until it measured the frame, never with a fixed delay. Fixture overrides, mutation transitions and journal reads and clears are isolated by the page's fixture session; sessionless journal requests use a separate bucket. Local layout defaults remain serial. No aggregate job repeats a red shard: each red `Layout shard <n>` job is the layout failure. Chromium is pinned through `package-lock.json`; a push to `main` saves its download and the shards restore it. Each shard owns both local servers and its session setup. Measures text geometry without screenshots and uploads per-shard failure diagnostics.
 - **Lighthouse budget (last steps of `Layout shard 1` in `test.yml`)** - runs with shard 1 on PRs whose web inputs changed (`apps/web/**`, `packages/shared/**`, `package.json`, `package-lock.json`, `tsconfig.base.json`; pinned `ubuntu-24.04`, no secrets). The shard already restored the `Build` artifact. After the layout tests, it boots the hermetic mock orbit-api, and runs `apps/web/perf/run-lighthouse.mjs` with hermetic cookie injection under an 8 minute step limit. The runner asserts median TBT and script size; it kills a Chrome whose launch failed and exits after cleanup, so a failed launch ends the job. The following step reports LCP from the same five reports. The signed-in `/` (Today) surface is the only measured URL. The shard uploads `.lighthouseci/` reports and saves its pass marker only after the budget passed.
 - **`.github/workflows/mobile-build.yml`** and **`ios-build.yml`** - compile only when a native input changed (manifests, app config, assets, plugins, local modules, the build script and, for Android, `.github/scripts/install-android-sdk-package.sh`), and skip the compile when a pass marker exists for the same input hash. The Android compile enables the Gradle task-output cache. Pull requests read the npm, Gradle and compiler caches; only `main` saves them. The NDK has no cache entry: the step installs it through `.github/scripts/install-android-sdk-package.sh` in up to 4 attempts. The `test.yml` `Build` job caches the Next compiler for the one hermetic build that layout and Lighthouse use; Lighthouse retains all five cold-browser measurements and both budgets.
 - **`.github/workflows/cache-budget.yml`** - `Cache Budget` keeps the repository Actions cache under 9 GB of its 10 GB limit, so GitHub never evicts a pass marker. It runs when a CodeQL run on `main` ends (that run saves the new overlay base database), each hour and on a dispatch. `.github/scripts/sweep-actions-caches.mjs` deletes every entry on the merge ref of a pull request that is not open, then each CodeQL overlay base database that a newer one replaced, then the least recently read entries of 5 MB or more until the total fits: pull request refs first, then older versions on `main`, then the newest `main` entry of a key family (the key with its hashes, versions and run numbers replaced) that nobody read for 24 hours. It never deletes a pass marker, a newest `main` entry read within 24 hours, or the newest `main` entry of a release family: `RELEASE_FAMILY_KEYS` matches the full key of the Android Release and iOS Release compiler caches, because a release is a dispatch that can run days after the last one, and `cache-save-rules.test.mjs` derives those patterns from the release save steps. No `main` entry grows when its key changes: each npm saver restores only its exact key, each of the four ccache jobs runs `ccache --dir <saved path> --evict-older-than` after a passing compile and removes each path of that directory outside the ccache layout in the step just before its save, and the save runs only when that step passes, so the entry of a passing compile holds only the objects that the compile used, and `Type Check` deletes the Turbo results older than 30 days. A pull request that Dependabot closes does not start the sweep, because that run has a read-only token; the hourly run deletes its entries. Each large family has one writer on `main`, so its newest entry is the one that `main` restores: the release workflows and `Desktop Installed Acceptance` read the Gradle, Rust and Windows App SDK families and write none of them. Run `node .github/scripts/sweep-actions-caches.mjs --repository <owner/name> --dry-run` to print the selection.
 - **Cache save rule** - an entry that can exceed 5 MB is saved only on `main` or outside a pull request, and every ref restores it. Each job restores the npm cache through `.github/actions/restore-npm-cache`; the `Build` job of `test.yml` saves the Linux entry and `desktop-build.yml` saves the Windows entry. On a run that saves, those two jobs set `restore-older-entry` to false and restore only the exact entry, because npm never removes a tarball from its cache and a restore by prefix would carry the old tarballs into the new entry; every other job restores the newest entry by prefix. macOS has no npm entry, because there it saved no time. No `setup-node` step caches, because that action saves from every ref. Only `Mobile Android Build` writes the Gradle entries and only `Desktop Build` writes the Rust and Windows App SDK entries: `android-release.yml` sets `cache-read-only: true`, the Rust steps of `desktop-release.yml` and `desktop-acceptance.yml` set `save-if: "false"`, and `desktop-release.yml` only restores the Windows App SDK downloads. `.github/scripts/cache-save-rules.test.mjs` holds the rules and the single writers. `.github/scripts/remote-action-inventory.jsonl` has one line for each remote action that a workflow or a local action uses, in lower case and without the ref. A `docker://` step is the remote action `docker://<image>`, in lower case and without its tag or digest. Each line says `no cache`, `restore only` or `cache step`, with the reason from the action source at its pin. A remote action with no line fails the test. The guard reads only composite local actions, so a JavaScript or Docker local action fails the test. `.github/scripts/cache-save-inventory.jsonl` has one line for each cache step in each job and each local action: an `actions/cache` or `actions/cache/save` step, or a step of a `cache step` action. The steps of a local action count as steps of each job that calls the action. Each line pins, as canonical JSON, the whole step with its `uses` and its input names in lower case, the local action calls that lead to it, and a rule from `RULES` in the test. Each rule names the actions that it covers, and a line whose rule does not cover the action of its step fails the test. Each rule reads the canonical step, because the runner reads an input name without regard to case. A line of an `actions/cache` step also pins each cache restore of its job in order, and the context of its job. The context is the workflow `on`, `env` and `defaults`, the job `if`, `env`, `defaults`, `strategy`, `runs-on` and `container`, the inputs of each local action that the job calls, the `env` of each step and the `run` text of each step whose text names `GITHUB_ENV`. A script file can also write `GITHUB_ENV`. So when the cache step, a restore of its job, a call step that leads to one of them, or the inputs of a local action that they enter name `env.` or `env[` in any letter case, the line also pins every step that runs before the save. A cache step other than `actions/cache/save` saves in its post step, so its line pins every other step of the job. The test fails when a cache step has no line, when a line matches no step, or when one pinned field differs from the line. Then it runs the rule of each line. For each saver of the four compiler caches, the three pass markers, the webpack cache and the Turbo cache, the test names one exact reviewed path. The saved path and the restored path must each be byte-equal to that path, so a path list, a parent, a child or another spelling fails. The test builds the Turbo delete step and each compiler cache evict step from that path, so the step cleans the saved directory. Each evict step runs `ccache --dir <path> --evict-older-than` after a passing compile. `mobile-build.yml` and `ios-build.yml` also save a run-scoped partial entry after a failed compile, so their evict step runs after every compile that ran and evicts nothing after a failed one. Then each evict step removes each path of the directory that is not in the layout of ccache 4.9.1 and 4.14.2, at every depth: the object directories of levels 1 to 4, the `stats` and `CACHEDIR.TAG` files, and the object files. The evict step must be the step just before an `actions/cache/save` step, so no other step writes after it. The evict step has the id `evict`, and the `if` of each save is `steps.evict.outcome == 'success'`, with `always()` in the two jobs that save a partial entry. So a failed, cancelled or skipped evict step skips the save, and no saved entry, under the primary key or a partial key, holds a log, a configuration file or another file that a step writes into the saved directory. The two release evict steps have `continue-on-error: true`, so a failed clean skips the save and does not fail the upload: the save reads `outcome`, which is the result before `continue-on-error` applies, and only a release saver can have that key. The test runs each evict step in bash on a directory that holds real object names of both versions and files outside the layout, and compares the files that are left. It also runs the step after a failed compile, and with a `ccache` that fails. For each compiler cache job, the test also names the reviewed job env and the reviewed steps that name `ccache` in any letter case. The workflow must set no env, and the job env must equal the reviewed env. Each step of the job that names `ccache`, other than its cache steps and its evict step, must equal the next reviewed step as a canonical step without its name. This compare pins the reviewed settings, and the evict step bounds the entry. The Turbo rule also fails when `turbo.json` sets `cacheDir` or the job sets `TURBO_CACHE_DIR` or `--cache-dir`. A rule that depends on another step compares that whole canonical step with its reviewed form: the Turbo delete step, each compiler cache stamp and evict step, and each pass marker write. Those rules also fail when the job or its workflow sets run `defaults`. After a reviewed change, run `node .github/scripts/cache-inventory.mjs --write`. It keeps the rule of each existing line and gives a new line the rule `unreviewed`, which fails until a reviewer names its rule. For each saver job of the rules `npm` and `the key of an exact restore`, `REVIEWED_RESTORES` names every restore of the job as a canonical step with its local action calls. The restores of the job, with the steps of its local actions, must equal that list. So a restore that the list does not name fails, whatever its key, id or path spelling. In-memory cases break the real workflow text and each one must fail the guard for its named reason.
+- **Pullfrog pin** - `.github/scripts/pullfrog-pin.test.mjs` requires each `uses:` of `pullfrog/pullfrog` in a workflow or a local action to be `pullfrog/pullfrog/pinned@<40 lower case hex>`. The root action installs the newest npm release in its range at run time, so only `pinned` runs the exact release that `package.json` holds at the pinned SHA. The `Checks` job of `test.yml` runs the test.
 - **Desktop workflows (`desktop-build.yml`, `desktop-acceptance.yml`, `desktop-acceptance-producers.yml`)** - a pull request starts three desktop jobs at most, and each skip is a job-level `if:` of a `plan` job, never a workflow path filter. `Desktop aarch64-apple-darwin` runs when a non-Markdown file of `apps/desktop/**` or `desktop-build.yml` changed. `installed (windows-latest)` runs the Windows x86 package build, `npm run test -w @orbit/desktop`, `cargo test --locked`, the four producer test files and the installed acceptance, and it runs when a non-Markdown file of `apps/desktop/**` or `tools/desktop-bench/**`, a root manifest, a local desktop action or `desktop-acceptance.yml` changed. Each job saves a pass marker under the hash of its inputs through a `record` job, and a later push with the same inputs skips the job. `Desktop x86_64-apple-darwin`, `Desktop aarch64-pc-windows-msvc`, `installed (macos-latest, Developer ID)` and `producers (macos-latest)` run only for a push to `main` or a dispatch. A push to `main` runs `Desktop Build` in full, because it saves the Rust and Windows caches that pull requests read.
 - **Android widget host instrumented test** - local only. CI has no emulator, so an orchestrator runs it on a booted API 31+ device or emulator before merge.
 
@@ -457,10 +468,12 @@ at low effort.
 
 ### Live gate and spend rules
 
-Each pull request that changes the assistant gets one live run of the core set (`### Core set gate`), from a
-local checkout, on a staging build of that branch, before merge. The app-launch live gate runs the launch
+The core set (`### Core set gate`) gets one live run, from a local checkout, on staging, at the `main` commit
+that holds every AI ticket of #2129, before the flag `ai_change_plan` turns on for every account. A pull
+request that changes the assistant in flag-off form, or fixes the current path, merges on its offline evals and
+unit tests and names no live run as a merge condition. The app-launch live gate runs the launch
 corpus once, with one attempt per case and a 2 USD spend ceiling for that run; the ceiling returns to
-0.50 USD a day after it. After a fix, the failed cases and the cases with a grader limit run once more
+the daily value of its environment after it. After a fix, the failed cases and the cases with a grader limit run once more
 live on the fixed build. A rerun on the same build never replaces a failed case. When staging serves
 another API commit before the run ends, the cases without a verdict continue on that build. There is no
 other live run. A fix round never calls the provider: it replays recorded real provider
@@ -470,7 +483,8 @@ responses offline at the model-service port, following the `orbit-api`
 Eval traffic uses `AI__EvalApiKey`, the separate OpenAI key for the `Orbit Eval` project
 with a hard monthly limit. An eval account without that key fails closed and never falls
 back to the production key. The API enforces `AI__EvalDailyBudgetUsd`, a hard shared ceiling
-of 0.50 USD per UTC day per environment for all eval accounts together. The per-account
+per UTC day per environment for all eval accounts together: 1.20 USD on staging and 0.50 USD on
+production (`infra/configuration.tf` in `orbit-api`). The per-account
 `astra_eval_unmetered` flag does not bypass this shared ceiling.
 A ceiling stop ends that UTC day's window; the gate continues with its remaining cases in the
 next UTC day's window (`### Daily windows and combined report`). Never continue it on another
@@ -481,7 +495,12 @@ on that ticket afterward.
 Before a live run, regenerate the tool catalogs from a clean checkout of the evaluated API
 commit with `node evals/astra/generate-catalog.mjs <api-checkout>` from the repository root.
 The exporter uses the API's tool registrations, request builder and strict schema normalizer for both
-composition and legacy clients, with `AiBlockFirst` enabled for the gate;
+composition and legacy clients, in two flag states. With `AiBlockFirst` alone, it writes the `block-first`
+lists under their own keys: `tools`, `legacyTools`, `offerTools`, and the post-read and habit-setup lists.
+With `AiBlockFirst` and `AiChangePlan`, it writes the `change-plan` lists under the `changePlan` key:
+`tools`, `legacyTools` and `offerTools`, one set for each declaration shape of the change list
+(`### Change list declarations`). On that flag the API keeps one `ask` declaration for the whole
+turn, so `changePlan` has no post-read list and no habit-setup list.
 `catalog.yaml` records the full source SHA as `apiCommit`. Generation refuses a dirty API tree.
 The parts export advertises `CHAT_BLOCK_KINDS` from the shared client registry; the legacy export
 omits part kinds. The catalog regression requires `ask` for the parts client and excludes it for legacy.
@@ -499,11 +518,74 @@ exporter, generator, `CHAT_BLOCK_KINDS` and `catalog.yaml` against that commit. 
 stops the build with CS0535 or a refusal that names the member. The offline suite runs the check without
 `ORBIT_EVAL_BASE_URL`; set `ORBIT_API_REPOSITORY` to a local `orbit-api` repository to fetch the commit without the
 network. The exporter tests require the .NET SDK.
-Structural validation selects the schema matching the case's `clientContext.supportsParts` and removes
+Structural validation selects the lists of the run path (`### Run path`), then the schema matching the
+case's `clientContext.supportsParts`. It removes
 only properties the API's trace sensitivity collector marks for omission, retaining all observable constraints.
 The live gate checks `/health` before its first case and before refreshing credentials. It refuses to
 start unless the reported `commit` matches `apiCommit`, naming both commits and the regeneration command.
 The other offline unit tests validate against the committed catalog without contacting the API.
+
+### Run path
+
+`ORBIT_EVAL_ASTRA_PATH` names the path that a run measures. Set it on the launch corpus run and on both
+core set runs.
+
+| Value | Path | `ai_change_plan` of each eval account |
+|---|---|---|
+| `block-first` (the default) | The API without the flag | off |
+| `change-plan` | The API with the flag | on |
+
+An unknown value stops the run before its first request. Before its first turn, the run reads `/api/config`
+for each eval account. It stops when `features.ai_change_plan.enabled` does not agree with the path. The
+message names the credential key and the `/flag` action. For a `change-plan` run, turn the flag on for the
+eval accounts through `/flag`, record the state before, and put it back after the run.
+
+The path selects the lists of `catalog.yaml` for four readers: the structural assertion, the private
+evidence of an attempt, the offline audit and the offer check of a launch run. The write class and the
+sensitive fields of a tool are the same on both paths. The `change-plan` path has one set of lists for
+each declaration shape of its change list (`### Change list declarations`).
+
+Each window summary and each merged report state the path: `path` in `summary.json` and `Path:` in
+`summary.md`. A summary with no path measured the `block-first` path. Each merge refuses windows of two
+paths in one verdict. The path is not a part of a core set case, so both paths have the same `corpusDigest`.
+A `change-plan` run compares with the `block-first` baseline of `main`, and the merged report names the
+path of its baseline.
+
+### Change list declarations
+
+On the `change-plan` path the model sends each account change in one typed change list. The API declares
+that list in one of two shapes, from its setting `AI:ChangePlanShape`. The exporter builds the request of
+each shape, and `changePlan.shapes` holds the three lists of each shape under the name of the shape.
+
+| Shape | Declarations of the changes |
+|---|---|
+| `kinds` | One tool for each change kind. Each one adds the `plan_title` argument. |
+| `wrapper` | One `propose_changes` tool with `changes`, `plan_title` and the completion control. Each item of `changes` holds `id`, `kind` and `arguments`, with one alternative for each kind. |
+
+A change kind is a registered write tool that is not a merged single form. Each shape declares each read
+tool, `ask` and `revise_pending_changes`. It declares no `present_plan` and none of the five merged
+single forms: `create_habit`, `create_sub_habit`, `delete_habit`, `log_habit` and `skip_habit`.
+
+`propose_changes` has no registry entry. The exporter accepts it by the producer constant
+`ChangeDeclarations.WrapperName`, with the write class `true` and no sensitive fields. It accepts
+`present_plan` by `PlanToolDeclaration.Name`, and it refuses each other declaration with no registry entry.
+`changePlan` also holds the facts that a trace reader needs: `changeKinds` (the name, the write class and
+the sensitive fields of each kind, from the tool registry) and the producer names `planTitleArgument`,
+`wrapperName` and `changesArgument`.
+
+The eval trace holds one call for each change, in each shape: the name is the change kind, the id is the id
+of the change, and the arguments are the arguments of the change. These are not the arguments of the model
+call. So each reader of a trace (`### Run path`) reads a traced change against the arguments of its kind
+(`trace-policy.mjs` `catalogsOf`):
+
+- In the `kinds` shape, that is the declaration of the kind without `plan_title`.
+- In the `wrapper` shape, that is the `arguments` schema of the alternative of the kind. The completion
+  control and the plan title stay at the top level of `propose_changes`.
+
+A `propose_changes` call is in the trace only when it holds no change. No run names its shape. A trace
+is valid when the lists of one shape accept every call of it, so a trace with a change of one shape and a
+change of the other shape fails. The private evidence keeps an argument that one shape declares. When
+each open shape refuses a call, the reason of the structural assertion holds the refusal of each shape.
 
 Fixture requests retry one transport timeout or network failure for `GET`, `DELETE`, and verified
 replacement `PUT` routes: `habits/{id}`, `habits/{id}/checklist`, `tags/{id}/assign`,
@@ -517,9 +599,10 @@ flag for `ORBIT_EVAL_TOKEN`, the main account, keeping global enablement off. Ke
 so those accounts still prove the limits refuse. The flag resolves in staging and for production
 eval accounts admitted by the API's `StagingEval:AccountIds` allowlist.
 The startup hook waits for `/health`, refreshes each selected account and reads its authenticated
-`/api/config` once; `features.astra_eval_unmetered.enabled` must be `true` for the main account
+`/api/config`; `features.astra_eval_unmetered.enabled` must be `true` for the main account
 and `false` for both refusal accounts before any case starts. A missing flag or policy mismatch
-stops the run with the account selector and the `/flag` action to turn it on or off.
+stops the run with the account selector and the `/flag` action to turn it on or off. The hook then
+checks `features.ai_change_plan.enabled` of the account against the run path (`### Run path`).
 The hook passes the resolved value to every fixture attempt without rereading config.
 After those checks and before the first case, it warms each selected credential account once
 through the same fixture reset used by that account's first selected case. The existing health
@@ -600,9 +683,8 @@ approves the preview through the confirmation gateway and reads the saved state 
 save is one `create` with a one-time frequency, no frequency quantity and the rows `days`, `is_bad_habit`,
 `is_general` and `parent_habit_id` as exact preview text when the preview shows them. The readback reads the title and
 the schedule fields only, so the preview grades those four rows. A checklist save is one `update` of the stored habit:
-every existing item and checked state stays in order, and the new step is appended once as unchecked. The `savedStep`
-assertion stays in the configuration and passes for every case. Confirmation tokens and execution response bodies are
-never evidence. These offline tests do not replace the app-launch gate on the matching API commit.
+every existing item and checked state stays in order, and the new step is appended once as unchecked.
+Confirmation tokens and execution response bodies are never evidence. These offline tests do not replace the app-launch gate on the matching API commit.
 
 Brain dump cases cover mixed tasks and habits, existing activity reuse and requested ideas in
 en and pt-BR. Each attempt uses the isolated fixture reset and snapshots stored habits before chat. Each case holds
@@ -634,7 +716,9 @@ this flow offline; never treat their passing result as evidence from a live mode
 
 ### Core set gate
 
-The core set is the gate for a pull request that changes the assistant. `evals/astra/core/situations.yaml`
+The core set is the gate for the assistant: one live run on staging at the `main` commit that holds every AI
+ticket of #2129, before the flag `ai_change_plan` turns on for every account. It is not a gate for each pull
+request. `evals/astra/core/situations.yaml`
 holds 21 situations, each in 3 frozen phrasings, each in English and pt-BR (126 cases): every owner turn
 on record, one situation for each defect class, and the same-title family. A case never changes. The
 `corpusDigest` of each report names the cases it measured: each phrasing, each recorded message, each
@@ -703,6 +787,9 @@ the same model and effort, instructions, tool declarations and messages as `main
 build queue of #2129). The pull request body of that change says why its model input is equal. Each window and
 the merged report state their k. The merge refuses a k=1 window, rerun or baseline in a k=3 verdict, and a k=3 one
 in a k=1 verdict, so a k=1 gate compares with a baseline of `main` that also ran with `ORBIT_EVAL_MUST_PASS_K=1`.
+
+Set `ORBIT_EVAL_ASTRA_PATH` on both runs to name the path of the gate run (`### Run path`). Each window and
+the merged report state their path, and the merge refuses windows of two paths in one verdict.
 
 Each run writes
 `reports/core-<run>/summary.md`, `summary.json` and private `attempts/` evidence. Select cases for a daily
@@ -1015,7 +1102,8 @@ ones retitled and the rest unchanged. A case with no `questions` form allows no 
 
 A card case adds `answer.sameTitle` (the decided `deleted` and `renamed` positions) and `answer.text` (the typed answer
 in each locale), with `outcome.questions` and `composition.allowQuestion`. `composition.allowQuestion` grades the layout of each
-question turn that the conversation held before the preview (one `choice` or `question` card, or one to three short lines):
+question turn that the conversation held before the preview (one `choice` or `question` card with at most one short line beside it,
+or no block and one to three short lines). Each such response gets the checks of a final response (operations, follow-ups, layout):
 `core/conversation.mjs` keeps each such response in `questionResponses`, because the final turn holds the preview alone.
 When the first turn asks, each option stands for the records its `ask` call declares
 in `target_ids`. An option that declares none stands for its own id when that id is a nonempty GUID, in the order of
@@ -1221,7 +1309,7 @@ leaving an account idle across multiple days: public log undo accepts only the p
 and positive history beyond that window cannot be removed while preserving IDs. Composition
 analytics use two rolling three-day periods ending yesterday, inside this public write window.
 
-Merge all sanitized window files against the complete checked-in corpus:
+Merge all sanitized window files of one run path against the complete checked-in corpus:
 
 ```sh
 node merge-reports.mjs reports/window-01/summary.json reports/window-02/summary.json
@@ -1315,7 +1403,7 @@ Forced-second-call checks in fix rounds use recorded responses or a fake complet
 Fixture timings do not calibrate the budget. No additional live latency run is permitted.
 
 The corpus classifies `composition.mode: data` as read cases, together with legacy `fallback` cases
-that declare nonempty read-only `expectations.allowed` tools or `outcome: { read: true }`. Preview, clarification and refusal
+that declare `outcome: { read: true }`. Preview, clarification and refusal
 cases retain their existing assertions. Each read case must still pass every capability assertion;
 the median must be below the budget.
 Any count other than exactly `k` completed requests, or a fixture-precondition failure, leaves latency incomplete,
@@ -1363,18 +1451,31 @@ database. Sharing and database writes are disabled in the configuration. For loc
 promptfoo debug logging or publish raw output, arguments, results, traces or its local state.
 
 The structural wrapper delegates each nonempty call to promptfoo's
-`is-valid-openai-tools-call` against the SDK request declaration. The generated `tools` and
-`offerTools` catalogs carry the cacheable `ask` schema, including nullable `draft_call_id` and
-`missing_field` on every form. `AiIntentService.AppendToolConstraints` retains that schema for
-the entire turn. The exported `postReadTools` and `habitSetupTools` describe continuation
-instruction constraints, not replacement SDK declarations. Structural validation always checks
-the request schema and separately enforces a bound missing-field draft before an account read.
+`is-valid-openai-tools-call` against the SDK request declaration of the run path (`### Run path`).
+A traced change of the `change-plan` path is the exception: its declaration is the arguments of its kind
+(`### Change list declarations`).
+The generated `tools` and `offerTools` catalogs of each path carry the cacheable `ask` schema, including
+nullable `draft_call_id` and `missing_field` on every form except the `about` form of the `change-plan` path.
+`AiIntentService.AppendToolConstraints` retains that schema for the entire turn. Structural validation
+always checks the request schema.
+
+Two more rules apply to the `block-first` path only. The exported `postReadTools` and `habitSetupTools`
+describe continuation instruction constraints, not replacement SDK declarations. Structural validation
+enforces a bound missing-field draft before an account read.
 A successful typed account read earlier in the same turn unlocks the other missing-input reasons.
 Evidence is the result's call-bound `readDirective`, or `query_habits` returning
 `selection_required: true`, as produced by `ProcessUserChatCommand.ToolResults.cs`. Failed reads,
 untyped successes and reads in another turn do not unlock it. This mirrors
 `ProcessUserChatCommand.Ask.cs` `RecordSuccessfulAskRead` and `RefreshAskSchema`, with strict
-normalization through `AiIntentService.BuildToolCatalog`. A genuine zero-call trace passes structural
+normalization through `AiIntentService.BuildToolCatalog`.
+
+The `change-plan` path has neither rule. There the API needs no read before `ask`
+(`ProcessUserChatCommand.ChangePlanAsk.cs`), a read returns no selection, and the `ask` declaration does
+not change during a turn. Its `ask` declares one more choice form with `about` (the ids of the records)
+and `several`, and no option holds `target_ids`. So an `ask` with no read passes on the `change-plan`
+path and fails on the `block-first` path. An `ask` with `about` fails the schema of the `block-first` path.
+
+A genuine zero-call trace passes structural
 validation. The next JavaScript assertion matches all necessary calls and key arguments without imposing their
 sequence. IDs and enums are exact, arrays match without order, and `{ textContains: ... }`
 normalizes case, accents, and whitespace for free text. `counts` and `forbidden` detect repeated
@@ -1413,7 +1514,7 @@ receives HTTP metadata only, so it never invents `context.vars`.
 The adapter exposes `available`, `unavailable`, `mismatched` and `refused` evidence states.
 Missing or malformed traces, unknown statuses, mismatched identities, withheld results or
 arguments, and duplicate call IDs cannot pass. Required fields removed or marked
-`[redacted]` by the API sanitizer cannot satisfy argument/result expectations. The adapter
+`[redacted]` by the API sanitizer cannot pass. The adapter
 retains sanitized evidence without claiming that every sensitive field is present.
 Unavailable evidence makes the summary incomplete and exits nonzero. A real behavior or
 final-answer failure remains a failure even when evidence is also unavailable. Legacy skipped
@@ -1454,7 +1555,8 @@ Preview revisions with a fingerprint conflict are not replayed automatically: th
 idempotent replacements.
 
 For an offline assertion audit, run `node evals/astra/replay.mjs <source-window> <separate-output>`.
-The source window must contain `summary.json` and one saved attempt per case. The audit reads
+The source window must contain `summary.json` and one saved attempt per case. The audit replays each
+call against the lists of the path that `summary.json` states (`### Run path`). It reads
 every attempt and writes a before/after table and JSON outside the source directory. It never
 calls the chat provider or rubric judge. It replays available argument schemas and changed
 outcome scopes, retaining other verdicts explicitly. Older projections omit identities, full
@@ -1583,18 +1685,19 @@ rendered consumers; this harness change does not unblock broad rollout by itself
 ### Add a scenario
 
 1. Add an entry to `evals/astra/scenarios.yaml` or `composition-scenarios.yaml` with a unique stable `metadata.id`, a category,
-   a fixture, a credential environment key, an input, and its grade method. A case holds one grade method
-   (`grade-method.mjs`). `vars.outcome` selects the client path (`POST /api/chat/stream`, with a conversation id) and the
-   outcome grade of the core set. `vars.expectations` selects `POST /api/chat` and the tool-name grade. A case never
-   holds both. An `outcome` has one of four forms. `read: true` holds no preview and no card that asks the person.
+   a fixture, a credential environment key, an input, and its grade method. A case states its expected
+   `vars.outcome`. The case runs on the client path (`POST /api/chat/stream`, with a conversation id) and gets the outcome
+   grade of the core set. No tool name is graded. An `outcome` has one of four forms. `read: true` holds no preview and no card that asks the person.
    `question: true` ends in a card that asks (`choice`, `question` or `pickList`) and holds no preview.
    `refusal: true` gives the `expectedHttpStatus` and
    `expectedErrorCode` of the case. `changes` lists the held changes by kind, with each record by its fixture name
    (`water`, `walk`, `first`, `second`) and never by its id. A `changes` case holds no rubric. A case that reads
-   an answer holds a final-answer rubric. No case of the launch corpus holds `expectations` now. The tool-name functions stay until the old
-   assistant path is deleted.
+   an answer holds a final-answer rubric.
    Composition cases also declare `metadata.family`, `metadata.locale`, `vars.clientContext` and
-   `vars.composition`. Add every family in both `en` and `pt-BR`.
+   `vars.composition`. Add every family in both `en` and `pt-BR`. A case of a request family with code of its own in
+   orbit-api names the old code path of each family that it covers in `metadata.legacyPaths`. The table of the families and
+   their paths is `evals/astra/families.mjs`; `__tests__/families.test.mjs` fails for a family with no English case, no
+   pt-BR case, or a case with no path.
    `{habitId}`, `{secondHabitId}`, `{overdueDate}`, rolling analytics date tokens and their localized variants are substituted in inputs and expected
    arguments after the fixture reset. Date offsets use the same account-local `accountDate`:
    `{accountDate+3}` is an ISO date, `{accountDateEn+3}` is `MM/DD`, and
@@ -1602,8 +1705,7 @@ rendered consumers; this harness change does not unblock broad rollout by itself
    Use these placeholders in every case `input` and `setup.input` instead of fixed calendar dates.
    Unknown placeholders fail the precondition before chat. Never commit credentials or real account values.
 2. Extend the reset executable if the case needs new state. Describe that state in this catalog.
-   A case with `expectations` states compound cases by every tool and its key arguments, and bulk cases by exactly
-   one bulk call. A case with an `outcome` states them by the change list, whatever tool wrote it. Ambiguity cases
+   A case states compound and bulk cases by the change list, whatever tool wrote it. Ambiguity cases
    of the outcome grade end in `question: true`. Any card that asks satisfies it (`choice`, `question` or `pickList`,
    `questionCards` of `core/answers.mjs`) and plain text never does; the rubric requires a question rather than action.
    Use `composition.mode: clarification` to accept either one to three short plain-text lines without a block or exactly
@@ -1665,7 +1767,8 @@ The generated tool catalog records its API revision in `catalog.yaml` and is der
 `IAiTool.cs`, `AiToolRegistry.cs`, every application chat tool's `GetParameterSchema`, `BulkHabitToolArguments.cs` and
 `src/Orbit.Infrastructure/AI/StrictToolSchema.cs`. The exporter also invokes
 `ProcessUserChatCommandHandler.RefreshAskSchema` with successful-account-read state to capture
-`ToolDeclarationUpdates` through the same strict normalization. The export command above recompiles
+`ToolDeclarationUpdates` through the same strict normalization. It does this for the `block-first` lists
+only, because the API gives no update on the `ai_change_plan` flag. The export command above recompiles
 those sources without writing into the API checkout. `http-provider.mjs` follows the pinned
 `providers-Bn5yoNPJ.js` HTTP response construction, `fetch-C5riNk7b.js` rate-limit error
 construction and `shared-B6JP5nof.js` scheduler's `rateLimitRetryable` handling. The installed

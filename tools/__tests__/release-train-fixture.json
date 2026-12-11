@@ -1,7 +1,8 @@
 {
   "provenance": {
     "runList": "The field names of one entry of `gh run list --json databaseId,headSha,createdAt,event,status,conclusion,url,displayTitle,headBranch`: the JSON FIELDS section of `gh run list --help`, read on 2026-11-25. The values are placeholders.",
-    "runStatus": "The fields status, conclusion, html_url and head_sha of `gh api repos/<owner>/<repo>/actions/runs/<id>`, as tools/wait-release.mjs reads them."
+    "runStatus": "The fields status, conclusion, html_url and head_sha of `gh api repos/<owner>/<repo>/actions/runs/<id>`, as tools/wait-release.mjs reads them.",
+    "lostRun": "The run 47135230135 of orbit-ui-mobile, read on 2026-12-03 with `gh api repos/<owner>/<repo>/actions/runs/<id>` and `.../jobs`: the run concludes failure, and its first job concludes cancelled with an empty runner_name and no steps."
   },
   "run": {
     "databaseId": 1,
@@ -13,5 +14,31 @@
     "url": "https://example.invalid/resource",
     "displayTitle": "<value>",
     "headBranch": "main"
+  },
+  "lostRun": {
+    "run": {
+      "status": "completed",
+      "conclusion": "failure"
+    },
+    "jobs": [
+      {
+        "name": "Archive and upload to internal TestFlight",
+        "conclusion": "cancelled",
+        "runner_name": "",
+        "steps": []
+      },
+      {
+        "name": "Record the iOS upload for the Android version check",
+        "conclusion": "skipped",
+        "runner_name": null,
+        "steps": []
+      },
+      {
+        "name": "Wait for TestFlight processing and give the internal tester access",
+        "conclusion": "skipped",
+        "runner_name": null,
+        "steps": []
+      }
+    ]
   }
 }

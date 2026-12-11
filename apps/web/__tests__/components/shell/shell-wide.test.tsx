@@ -1,5 +1,6 @@
 import { useState, useLayoutEffect, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Composer } from '@/components/shell/composer'
 import { AppToastHost } from '@/components/ui/app-toast-host'
@@ -126,6 +127,7 @@ describe('ShellWide', () => {
     fireEvent.change(input, { target: { value: 'Keep this draft' } })
     const trigger = screen.getByRole('button', { name: 'Attach' })
     fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+    await waitForLazyContent()
     const menu = await screen.findByRole('menu', { name: 'Attach' })
     const item = within(menu).getByRole('menuitem', { name: 'Document' })
     act(() => item.focus())

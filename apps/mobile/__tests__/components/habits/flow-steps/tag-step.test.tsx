@@ -237,7 +237,7 @@ describe('tag create, rename and delete on Android', () => {
 
 describe('tag suggestions in the step on Android', () => {
   const flowState = (root: Root) => hosts(root).find((node) => node.props.testID === 'question-flow-step-optional:tags')
-    ?.findAll((node) => node.props.state !== undefined && node.props.size === 96)[0]?.props.state
+    ?.findAll((node) => node.props.state !== undefined && node.props.size === 48)[0]?.props.state
 
   it('needs a title before it suggests and stops at the limit', () => {
     const root = mount(<TagStepHarness title=" " onContinue={vi.fn()} />)

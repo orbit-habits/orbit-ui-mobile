@@ -3,8 +3,15 @@
 
 @interface CapturedCenter : NSObject
 @property NSSet<UNNotificationCategory *> *categories;
+@property NSError *authorizationError;
 @end
 @implementation CapturedCenter
+- (NSInteger)authorizationStatus { return UNAuthorizationStatusNotDetermined; }
+- (void)getNotificationSettingsWithCompletionHandler:(void (^)(UNNotificationSettings *))handler { handler((id)self); }
+- (void)requestAuthorizationWithOptions:(UNAuthorizationOptions)options completionHandler:(void (^)(BOOL, NSError *))handler {
+    (void)options;
+    handler(NO, self.authorizationError);
+}
 - (void)setNotificationCategories:(NSSet<UNNotificationCategory *> *)categories { self.categories = categories; }
 @end
 
@@ -12,9 +19,11 @@ static CapturedCenter *captured;
 static id current_center(id receiver, SEL selector) { (void)receiver; (void)selector; return captured; }
 static int event_kind;
 static NSDictionary *event_payload;
+static NSString *event_raw;
 static void capture(int kind, const unsigned char *bytes, size_t length) {
     event_kind = kind;
     NSData *payload = [NSData dataWithBytes:bytes length:length];
+    event_raw = [[NSString alloc] initWithData:payload encoding:NSUTF8StringEncoding];
     event_payload = [NSJSONSerialization JSONObjectWithData:payload options:0 error:nil];
 }
 
@@ -67,6 +76,19 @@ int main(void) {
         orbit_push_category("Concluir");
         assert([captured.categories.anyObject.actions.firstObject.title isEqualToString:@"Concluir"]);
         callback = capture;
+        // WHY: The web app drops a registration failure that a later try ends and reports the others, so each FAILED send names its reason.
+        event_kind = 0;
+        failed(nil, NULL, nil, nil);
+        assert(event_kind == 7 && [event_raw isEqualToString:@"registration"]);
+        event_kind = 0;
+        installed = NO;
+        request_authorization(NO, NO);
+        assert(event_kind == 7 && [event_raw isEqualToString:@"internal"]);
+        event_kind = 0;
+        installed = YES;
+        captured.authorizationError = [NSError errorWithDomain:@"orbit-test" code:1 userInfo:nil];
+        request_authorization(YES, NO);
+        assert(event_kind == 7 && [event_raw isEqualToString:@"authorization"]);
         OrbitPushDelegate *delegate = [OrbitPushDelegate new];
         ResponseEnvelope *response = [ResponseEnvelope new];
         response.userInfo = @{ @"body": @{ @"doneToken": @"one-use-token", @"habitId": @"11111111-1111-4111-8111-111111111111", @"url": @"/" } };

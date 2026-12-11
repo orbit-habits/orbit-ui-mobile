@@ -89,7 +89,7 @@ export function withRepeat<Value>(value: Value, _count?: number, _reverse?: bool
 }
 
 export function withSequence<Value>(...values: Value[]) {
-  return values[values.length - 1] as Value
+  return values.at(-1) as Value
 }
 
 export const reanimatedTestState = { reducedMotion: false }

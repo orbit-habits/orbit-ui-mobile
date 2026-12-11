@@ -1,0 +1,22 @@
+[
+  {"repo":"*","path":"tools/check-owner-names.mjs","reason":"The sweep tool holds the name that it searches for."},
+  {"repo":"*","path":"tools/owner-names-kept.json","reason":"The kept list holds the name in each pattern and each reason."},
+  {"repo":"*","path":"tools/__tests__/**","reason":"A driver test file or fixture holds the old owner as input data, such as a recorded ticket comment, a run or a slug."},
+  {"repo":"*","path":"tools/__fixtures__/**","reason":"A driver fixture records real GitHub responses."},
+  {"repo":"*","path":"**/__tests__/**","pattern":"thomasluizon/[A-Za-z0-9._<>-]+","reason":"A test uses a repository slug as input data. GitHub redirects the old slug."},
+  {"repo":"*","path":"**/__fixtures__/**","pattern":"thomasluizon/[A-Za-z0-9._<>-]+","reason":"A fixture records a repository slug as data."},
+  {"repo":"*","path":"**/*.test.*","pattern":"thomasluizon/[A-Za-z0-9._<>-]+","reason":"A test uses a repository slug as input data. GitHub redirects the old slug."},
+  {"repo":"*","path":"**/*.provenance.json","pattern":"\"thomasluizon/[A-Za-z0-9._-]+\"","reason":"A provenance record names the repository where a fixture was recorded."},
+  {"repo":"*","path":"**","pattern":"https?://(?:api\\.)?github\\.com/(?:repos/)?thomasluizon/[A-Za-z0-9._-]+/(?:issues|pull|pulls|actions/runs|blob|tree|commit|security|releases)\\b","reason":"A link to an issue, a pull request, a run, a file, a commit, a code scanning alert or a release. GitHub redirects it after a transfer, and release downloads redirect too (the desktop update manifest and the download links)."},
+  {"repo":"*","path":"**","pattern":"thomasluizon/orbit-[a-z-]+#[0-9]+","reason":"A ticket or pull request reference with a number. The Tracks match accepts the old and the new owner, and GitHub redirects the old name."},
+  {"repo":"*","path":"**","pattern":"https://github\\.com/thomasluizon/[A-Za-z0-9._-]+\\.git\\b","reason":"A git URL. GitHub redirects git clone and fetch after a transfer."},
+  {"repo":"*","path":"**","pattern":"raw\\.githubusercontent\\.com/thomasluizon/orbit-api/","reason":"A raw file URL at a commit. GitHub redirects it after a transfer."},
+  {"repo":"*","path":"**/*.md","pattern":"(?<!ghcr\\.io/)thomasluizon/(?:orbit-[a-z-]+|<repo>)","reason":"Doc text names a repository. GitHub redirects it, and the command or the link still works. A GHCR image path is not kept, because GitHub does not redirect packages."},
+  {"repo":"*","path":".claude/**","pattern":"(?<!ghcr\\.io/)thomasluizon/(?:orbit-[a-z-]+|<repo>)","reason":"Skill text names a repository in a gh command. GitHub redirects it."},
+  {"repo":"orbit-ui-mobile","path":".claude/orchestrator.json","pattern":"\"thomasluizon(?:/orbit-tickets)?\"","reason":"tickets.repository, formerRepositories and projectOwner. GitHub redirects the old name, the Tracks match accepts both names, and the project board stays on the user account."},
+  {"repo":"orbit-ui-mobile","path":"apps/desktop/scripts/release.ts","pattern":"'thomasluizon/orbit-ui-mobile'","reason":"The repository of the desktop release URLs. A signed client accepts only the URL prefix that its binary holds, and GitHub redirects the release downloads."},
+  {"repo":"orbit-ui-mobile","path":"tools/desktop-bench/**","pattern":"/thomasluizon/orbit-ui-mobile/releases/download/","reason":"The request path of a local mock server for a download URL. It is not a call to GitHub."},
+  {"repo":"*","path":".github/workflows/test.yml","pattern":"\\|\\| 'thomasluizon(?:_orbit-[a-z-]+)?'","reason":"The SonarCloud fallback values of a run with no repository variable. SonarCloud keeps the old project until the runbook sets the variables."},
+  {"repo":"orbit-api","path":".github/migration-*.json","reason":"The migration evidence URLs of a deployment barrier file that no worker writes. GitHub redirects the links."},
+  {"repo":"*","path":"**","pattern":"https://thomasluizon\\.sentry\\.io/","reason":"The Sentry organization host of a link to a Sentry issue. A repository transfer does not change it."}
+]

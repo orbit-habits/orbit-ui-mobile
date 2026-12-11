@@ -65,6 +65,56 @@ describe('Chip (web)', () => {
     }
   })
 
+  it('renders a chip with no click as read-only text with no role, press style or focus stop', async () => {
+    const view = render(
+      <>
+        <Chip onClick={vi.fn()}>Before</Chip>
+        <Chip ariaLabel="Track, Weekly">Weekly</Chip>
+        <Chip>Daily</Chip>
+        <Chip onClick={vi.fn()}>After</Chip>
+      </>,
+    )
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Before', 'After'])
+    expect(screen.getByText('Weekly').parentElement).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByText('Daily')).not.toHaveAttribute('aria-hidden')
+    expect(screen.getByText('Daily')).not.toHaveAttribute('role')
+
+    const page = await browser.newPage({ viewport: { width: 320, height: 200 }, reducedMotion: 'no-preference' })
+    try {
+      await page.setContent(`<!DOCTYPE html><html class="dark"><style>${stylesheet}</style><body>${view.container.innerHTML}</body></html>`)
+      const namedTree = await page.locator('span.chip').first().ariaSnapshot()
+      expect(namedTree).toContain('Track, Weekly')
+      expect(namedTree.split('Weekly')).toHaveLength(2)
+      const nameBox = (await page.getByText('Track, Weekly').boundingBox())!
+      expect(nameBox.width).toBeLessThanOrEqual(1)
+      expect(nameBox.height).toBeLessThanOrEqual(1)
+      for (const readOnly of [page.locator('span.chip').first(), page.locator('span.chip').last()]) {
+        const read = () => readOnly.evaluate((element) => {
+          const style = getComputedStyle(element)
+          return { scale: style.scale, background: style.backgroundColor, cursor: style.cursor, hitLayer: getComputedStyle(element, '::before').display }
+        })
+        const resting = await read()
+        expect(resting).toMatchObject({ scale: 'none', cursor: 'default', hitLayer: 'none' })
+        const box = (await readOnly.boundingBox())!
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await page.mouse.down()
+        await page.waitForTimeout(200)
+        const pressed = await read()
+        await page.mouse.up()
+        expect(pressed).toEqual(resting)
+      }
+      await page.setContent(`<!DOCTYPE html><html class="dark"><style>${stylesheet}</style><body>${view.container.innerHTML}</body></html>`)
+      const stops: string[] = []
+      for (let press = 0; press < 2; press += 1) {
+        await page.keyboard.press('Tab')
+        stops.push(await page.evaluate(() => document.activeElement?.textContent ?? ''))
+      }
+      expect(stops).toEqual(['Before', 'After'])
+    } finally {
+      await page.close()
+    }
+  })
+
   it('keeps a whole chip label on one line with no ellipsis and grows the chip to hold its label', async () => {
     const view = render(
       <>
@@ -83,7 +133,8 @@ describe('Chip (web)', () => {
       const measured = await page.evaluate((weekdayName) => {
         function read(name: string) {
           const button = document.querySelector<HTMLElement>(`button[aria-label="${name}"]`)!
-          const textNode = [...button.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!
+          const fit = button.querySelector<HTMLElement>('[data-fit=label]')!
+          const textNode = [...fit.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!
           const range = document.createRange()
           range.selectNodeContents(textNode)
           const textRects = [...range.getClientRects()].filter((rect) => rect.width > 0)
@@ -91,6 +142,9 @@ describe('Chip (web)', () => {
           return {
             clientWidth: button.clientWidth,
             scrollWidth: button.scrollWidth,
+            labelClipped: fit.scrollWidth > fit.clientWidth,
+            labelFit: fit.dataset.fit,
+            labelWeight: getComputedStyle(fit).fontWeight,
             labelWidth: Math.ceil(textRects.reduce((sum, rect) => sum + rect.width, 0)),
             lines: new Set(textRects.map((rect) => Math.round(rect.top))).size,
             textOverflow: computed.textOverflow,
@@ -103,6 +157,8 @@ describe('Chip (web)', () => {
       expect(measured.whole.clientWidth).toBeGreaterThan(80)
       expect(measured.whole.scrollWidth).toBeLessThanOrEqual(measured.whole.clientWidth)
       expect(measured.whole.lines).toBe(1)
+      for (const read of [measured.base, measured.whole, measured.wrapped]) expect([read.labelFit, read.labelWeight]).toEqual(['label', '500'])
+      for (const read of [measured.whole, measured.wrapped]) expect(read.labelClipped).toBe(false)
       expect(measured.whole.textOverflow).toBe('clip')
       expect(measured.whole.whiteSpace).toBe('nowrap')
       expect(measured.wrapped.labelWidth).toBeGreaterThan(256)

@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
+import { createMockApiKeyCreateResponse } from '@orbit/shared/__tests__/factories'
 import type { ApiKeyCreateResponse } from '@orbit/shared/types'
 import { testI18n } from '@/__tests__/support/i18n'
 import { ApiKeyCreateFlow } from '@/components/profile/api-key-create-flow'
@@ -22,7 +23,7 @@ interface TestNode { type: unknown; props: Record<string, unknown>; children: un
 interface TestTree { root: TestNode }
 const TestRenderer: { create(element: React.ReactNode): TestTree; act(callback: () => void | Promise<void>): Promise<void> } = require('react-test-renderer')
 
-const createdKey = { id: 'key-1', name: 'Claude Desktop', keyPrefix: 'orb_', scopes: [], isReadOnly: true, expiresAtUtc: null, createdAtUtc: '2026-11-13T00:00:00Z', lastUsedAtUtc: null, isRevoked: false, key: 'orb_secret_value' } satisfies ApiKeyCreateResponse
+const createdKey = createMockApiKeyCreateResponse({ name: 'Claude Desktop', keyPrefix: 'orb_', isReadOnly: true, createdAtUtc: '2026-11-13T00:00:00Z', key: 'orb_secret_value' })
 
 function Harness({ scoped = false, draft = '', timeZone = 'America/Sao_Paulo', trackBusy = false, onCreate, onClose }: Readonly<{ scoped?: boolean; draft?: string; timeZone?: string; trackBusy?: boolean; onCreate: (...args: unknown[]) => Promise<ApiKeyCreateResponse | null>; onClose: () => void }>) {
   const [readOnly, setReadOnly] = useState(false)
@@ -54,6 +55,10 @@ function button(tree: TestTree, label: string) {
 }
 async function press(tree: TestTree, label: string) {
   await TestRenderer.act(async () => { (button(tree, label).props.onPress as () => void)(); await Promise.resolve(); await Promise.resolve() })
+}
+async function check(tree: TestTree, label: string) {
+  const row = tree.root.findAll((node) => node.props.label === label && typeof node.props.onChange === 'function' && 'checked' in node.props)[0]!
+  await TestRenderer.act(async () => { (row.props.onChange as (checked: boolean) => void)(true); await Promise.resolve() })
 }
 const datePicker = (tree: TestTree) => tree.root.findAll((node) => node.type === 'DateField')[0]!
 async function type(tree: TestTree, value: string) {
@@ -104,13 +109,15 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
     await press(tree, messages.common.continue)
     await press(tree, messages.orbitMcp.permReadWrite)
     expect(heading(tree)).toBe(messages.profile.apiKeys.scopeLabel)
-    await type(tree, 'habits:read')
+    expect((button(tree, messages.common.continue).props.accessibilityState as { disabled?: boolean }).disabled).toBe(true)
+    await check(tree, messages.profile.apiKeys.scopes.writeHabits)
+    await check(tree, messages.profile.apiKeys.scopes.readHabits)
     await press(tree, messages.common.continue)
     expect(datePicker(tree).props.minDate).toBe('2026-11-16')
     await TestRenderer.act(() => { (datePicker(tree).props.onChange as (day: string) => void)('2026-11-20') })
     expect(datePicker(tree).props.value).toBe('2026-11-20')
     await press(tree, messages.profile.apiKeys.scopeAction)
-    expect(onCreate).toHaveBeenCalledWith({ name: 'Script', scopes: ['habits:read'], expiresAtUtc: '2026-11-20T14:59:59.000Z' }, expect.any(Function))
+    expect(onCreate).toHaveBeenCalledWith({ name: 'Script', scopes: ['read_habits', 'write_habits'], expiresAtUtc: '2026-11-20T14:59:59.000Z' }, expect.any(Function))
   })
 
   it('hands the flow to the code question without reporting it as left', async () => {

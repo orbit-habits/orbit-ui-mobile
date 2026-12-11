@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { detailOf, errorClassOf, healthRecord, rateLimitResetOf, readHealth, writeHealth } from "../lib/driver-health.mjs"
+import { RATE_RESERVE, detailOf, errorClassOf, graphqlBudgetOf, healthRecord, rateLimitResetOf, readHealth, tickWaitMs, writeHealth } from "../lib/driver-health.mjs"
 
 import { readRepositoryState } from "../lib/github.mjs"
 
@@ -107,4 +107,42 @@ export const cases = async () => {
   same(`${UNIT}: the refill time is the latest reset of an empty core or graphql limit`, await rateLimitResetOf(async () => resources(0, 0)), reset * 1000)
   same(`${UNIT}: the refill time ignores a limit that the driver does not use`, await rateLimitResetOf(async () => resources(10, 10)), null)
   same(`${UNIT}: an unreadable rate_limit answer gives null`, [await rateLimitResetOf(async () => ""), await rateLimitResetOf(async () => { throw new Error("offline") })], [null, null])
+
+  // The spacing of the ticks. 60 s is the shortest wait. The reserve of 500 points is for the workers and the owner session.
+  const TICK = 60 * 1000
+  const SECOND = 1000
+  const wait = (remaining, toResetSeconds, lastTickCost) => tickWaitMs({ tickMs: TICK, remaining, reset: NOW + toResetSeconds * SECOND, now: NOW, lastTickCost })
+  same(`${UNIT}: 600 points left, a reset in 1800 s and a tick of 125 points wait for the reset, where the formula gives 2,250 s and the old code 60 s`, wait(600, 1800, 125), 1801 * SECOND)
+  same(`${UNIT}: 1,000 points left spread the 500 above the reserve: 1800 * 125 / 500 = 450 s`, wait(1000, 1800, 125), 450 * SECOND)
+  same(`${UNIT}: 4,000 points left and a reset in 600 s wait the shortest wait`, wait(4000, 600, 125), TICK)
+  same(`${UNIT}: a limit at or under the reserve waits for the reset`, [wait(500, 1200, 125), wait(120, 1200, 125), wait(0, 1200, 125)], [1201 * SECOND, 1201 * SECOND, 1201 * SECOND])
+  same(`${UNIT}: a reset in the past, or an unknown tick cost, waits the shortest wait`, [wait(0, -30, 125), wait(100, 0, 125), wait(600, 1800, 0)], [TICK, TICK, TICK])
+  same(`${UNIT}: the wait never passes the reset by more than one second`, wait(501, 3000, 125), 3001 * SECOND)
+
+  // Permanent fix: no tick starts with fewer points than its cost above the reserve while the reset is far.
+  // A tick that the limit cannot pay for waits for the refill, and a tick that it can pay for never waits past it.
+  const cost = 125
+  const far = 1800
+  const unsafe = []
+  for (let remaining = 0; remaining <= 5000; remaining += 5) {
+    const toStart = wait(remaining, far, cost)
+    const payable = remaining - RATE_RESERVE >= cost
+    if (!payable && toStart < far * SECOND) unsafe.push(`${remaining}: starts ${toStart / SECOND} s`)
+    if (payable && toStart < TICK) unsafe.push(`${remaining}: under the shortest wait`)
+    if (toStart > (far + 1) * SECOND) unsafe.push(`${remaining}: waits past the reset`)
+  }
+  same(`${UNIT}: no remaining count lets the next tick start with fewer points than the reserve plus its cost while the reset is far`, unsafe, [])
+
+  const body = (graphql) => JSON.stringify({ resources: { core: { limit: 5000, remaining: 4000, reset: 1, used: 1000 }, graphql } })
+  same(`${UNIT}: the GraphQL budget has its points left, its reset in milliseconds and its used points`, await graphqlBudgetOf(async () => body({ limit: 5000, remaining: 600, reset: 1800, used: 4400 })), { remaining: 600, reset: 1800000, used: 4400 })
+  const budgetErrors = []
+  same(`${UNIT}: an unreadable or incomplete GraphQL budget is null and reaches the error callback`, [await graphqlBudgetOf(async () => "", (error) => budgetErrors.push(error)), await graphqlBudgetOf(async () => { throw new Error("offline") }), await graphqlBudgetOf(async () => body({ remaining: 5 }), (error) => budgetErrors.push(error)), budgetErrors.length], [null, null, null, 2])
+
+  // The REST view can lag the GraphQL `rateLimit` figure. The read keeps the figure with the higher `used`.
+  const both = (rest, live) => async (args) => args[1] === "graphql" ? JSON.stringify({ data: { rateLimit: live } }) : body(rest)
+  const rest = { limit: 5000, remaining: 3176, reset: 1800, used: 1824 }
+  same(`${UNIT}: a GraphQL figure ahead of the REST view in the same window wins, with the REST reset`, await graphqlBudgetOf(both(rest, { remaining: 2905, used: 2095, resetAt: new Date(1804000).toISOString() })), { remaining: 2905, reset: 1800000, used: 2095 })
+  same(`${UNIT}: a GraphQL figure behind the REST view in the same window loses`, await graphqlBudgetOf(both(rest, { remaining: 3300, used: 1700, resetAt: new Date(1800000).toISOString() })), { remaining: 3176, reset: 1800000, used: 1824 })
+  same(`${UNIT}: a GraphQL figure of a later window wins`, await graphqlBudgetOf(both(rest, { remaining: 4990, used: 10, resetAt: new Date(5400000).toISOString() })), { remaining: 4990, reset: 5400000, used: 10 })
+  same(`${UNIT}: a failed GraphQL figure leaves the REST view`, await graphqlBudgetOf(async (args) => { if (args[1] === "graphql") throw new Error("RATE_LIMITED"); return body(rest) }), { remaining: 3176, reset: 1800000, used: 1824 })
 }

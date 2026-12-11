@@ -118,9 +118,10 @@ const capCases = () => {
   const many = (total) => Array.from({ length: total }, (_, index) => file(`file-${index}.ts`, 1))
   same("diff-size: 30 files pass", overCap(many(30)), [])
   same("diff-size: 31 files are over the cap", overCap(many(31)), ["files-over-cap:31"])
-  const generated = ["package-lock.json", "evals/astra/package-lock.json", ".github/layout-shard-timings.json", "apps/mobile/__tests__/__snapshots__/header.test.ts.snap"]
+  const generated = ["package-lock.json", "evals/astra/package-lock.json", "evals/astra/catalog.yaml", ".github/layout-shard-timings.json", "apps/mobile/__tests__/__snapshots__/header.test.ts.snap", "src/Orbit.Infrastructure/Migrations/20261120_AddHabit.Designer.cs", "src/Orbit.Infrastructure/Migrations/OrbitDbContextModelSnapshot.cs", "src/Orbit.Api/openapi_v1.json"]
   same("diff-size: each generated file counts 0", changedLines(generated.map((path) => file(path, 900))), 0)
-  same("diff-size: a file that only looks generated counts", changedLines([file("apps/web/package-lock.json.ts", 2), file("a/shard-timings.json", 3)]), 5)
+  same("diff-size: the exported catalog of the Orbit AI tools counts 0 lines and 0 files", [changedLines([file("evals/astra/catalog.yaml", 900, 40)]), changedFiles([file("evals/astra/catalog.yaml", 900, 40)])], [0, []])
+  same("diff-size: a file that only looks generated counts", changedLines([file("apps/web/package-lock.json.ts", 2), file("a/shard-timings.json", 3), file("evals/astra/catalog.yaml.bak", 4), file("evals/astra/other/catalog.yaml", 5)]), 14)
   const proved = new Set(["proved.ts"])
   const files = [file("proved.ts", 900), file("a.ts", 4)]
   same("diff-size: a proved path counts 0", [changedLines(files, { proved }), changedFiles(files, { proved }), overCap(files, { proved })], [4, ["a.ts"], []])
