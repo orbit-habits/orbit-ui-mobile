@@ -72,7 +72,7 @@ for (const width of [320, 412, 600, 844]) {
         const popup = page.getByRole('dialog')
         await expect(popup).toBeVisible()
         const header = popup.locator('[data-question-flow] header')
-        await expectSafeTop(header)
+        await expectSafeTop(header.locator('[data-flow-column]'))
         expect((await header.boundingBox())!.y).toBe(top)
         const primary = popup.locator('[data-flow-primary]')
         await expect(primary).toBeVisible()
