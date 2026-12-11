@@ -4114,6 +4114,28 @@ const reapOutcomeCases = async () => {
   }
   await outcome("a worker that ends with NEEDS_DECISION is not launched again by the tick that reaps it", { result: { result: { ...stopped, needsDecision: "Raise the price?" } } }, [1, 1, 1])
   await outcome("a worker whose push failed with HTTP 403 is not launched again by the tick that reaps it", { result: { exitCode: 1 }, gitRoutes: unpushed(), workerRuns: refusedPush }, [1, 1, 1])
+  // A `DONE: <url>` answer closes the ticket only for a clean build run with no commit, no open pull request and no other open part.
+  const EVIDENCE = "https://github.com/thomasluizon/orbit-tickets/issues/7#issuecomment-1"
+  const doneRun = async (label, { tickets = [ticket(7)], exitCode = 0, gitRoutes = [], routes = [], labelled = null }, expected) => {
+    const scene = scenario({ tickets, gitRoutes, routes })
+    keepWrites(scene, tickets)
+    scene.env.worker.launch = (options) => { scene.launched.push(options); return Promise.resolve({ ...clean, exitCode, result: { ...stopped, done: EVIDENCE } }) }
+    await scene.run()
+    const started = scene.launched.length
+    // The label of this case arrives while the worker runs, as the owner writes it.
+    if (labelled !== null) tickets[0].labels.push(labelled)
+    await scene.run()
+    const closing = commentsOf(scene.calls, 7).filter((text) => text.startsWith(marked("done", "")))
+    same(`drive: a DONE answer ${label}`, [started, only(scene.calls, "closeTicket").length, closing.length], [1, ...expected])
+    return { scene, closing }
+  }
+  const finished = await doneRun("of a clean build run with no commit closes the ticket with one marked comment", {}, [1, 1])
+  same("drive: the done comment holds the evidence URL and the branch, and the worktree and branch go", [finished.closing[0].includes(EVIDENCE), finished.closing[0].includes("chore/ticket-7"), only(finished.scene.calls, "git").map((entry) => entry.slice(1).join(" ")).some((text) => text.includes("branch -D chore/ticket-7"))], [true, true, true])
+  await doneRun("with a commit closes nothing", { gitRoutes: unpushed() }, [0, 0])
+  await doneRun("with an open pull request on the branch closes nothing", { routes: [["--head chore/ticket-7", "41\n"]] }, [0, 0])
+  await doneRun("with an open part closes nothing", { tickets: [ticket(7, { comments: [partComment(1, 2), partComment(2, 2)] })] }, [0, 0])
+  await doneRun("after a non-zero exit closes nothing", { exitCode: 1 }, [0, 0])
+  await doneRun("on a ticket with owner-work closes nothing", { labelled: "owner-work" }, [0, 0])
   const findTickets = [ticket(7, { comments: [partComment(1, 1, "Kind: find")] })]
   const finder = await outcome("a find worker whose findings the reap posts is not launched again by the tick that reaps it", { tickets: findTickets, log: resultLine("Area: tools\n\nsrc/a.mjs:3 | class | fix") }, [1, 0, 0])
   same("drive: the reap of a find worker posts one findings comment", commentsOf(finder.calls, 7).filter((text) => text.startsWith(marked("findings", "Findings, part 1"))).length, 1)
