@@ -18,6 +18,17 @@ async function expectRings(control: Locator, count: number) {
   await expect.poll(async () => (await inspectControlAccentRings(control)).length).toBe(count)
 }
 
+async function expectQuickOptionFocusRing(control: Locator) {
+  await expect.poll(() => control.evaluate((element) => {
+    const probe = document.createElement('span')
+    probe.style.color = getComputedStyle(element).getPropertyValue('--fg-1')
+    document.body.append(probe)
+    const foreground = getComputedStyle(probe).color
+    probe.remove()
+    return getComputedStyle(element).boxShadow.split(/,(?![^()]*\))/).filter((shadow) => shadow.includes(foreground) && shadow.includes('inset') && /\b2px\b/.test(shadow)).length
+  })).toBe(1)
+}
+
 async function keyboardFocus(page: Page, control: Locator) {
   await control.focus()
   await page.keyboard.press('Shift+Tab')
@@ -215,10 +226,12 @@ for (const width of [412, 1352]) {
           await starter.hover()
           await expectRings(starter, 0)
           await keyboardFocus(page, starter)
+          await expectQuickOptionFocusRing(starter)
           await starter.click()
           const mode = popup.getByRole('group', { name: words.onboarding.flow.when.scheduleMode, exact: true }).locator('[data-option-card]').first()
           await expectRings(mode, 0)
           await keyboardFocus(page, mode)
+          await expectQuickOptionFocusRing(mode)
           await mode.click()
           await checkToggle(page, popup.getByRole('button', { name: words.onboarding.flow.when.daysLong.monday, exact: true }))
         })
