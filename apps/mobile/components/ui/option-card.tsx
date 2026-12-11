@@ -46,7 +46,7 @@ function OptionCardLabel({ label, wide, personal, proposed }: Readonly<{ label: 
 }
 
 /** A quick option. A press answers. Selection takes the `--primary` ring and focus takes the `--fg-1` ring. A proposed option is Orbit's guess: it keeps its size and draws the dashed outline inside its own card, with the label in `--fg-3`. An app label renders through `Text fit="label"`: it holds one line at its natural width and never ends in an ellipsis. A personal option renders its label through `Text fit="user"` and ends in a tail ellipsis after two lines, or after one line when `wide` is set; its accessible name keeps the full label. An option that waits for its own request keeps its label over the skeleton face. */
-export function OptionCard({ label, selected = false, disabled = false, disabledReason, loading = false, wide = false, personal = false, proposed, onSelect, onHighlight }: Readonly<OptionCardProps>) {
+export function OptionCard({ label, selected = false, disabled = false, disabledReason, loading = false, wide = false, personal = false, proposed, leading, onSelect, onHighlight }: Readonly<OptionCardProps>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const control = useRef<View>(null)
@@ -69,7 +69,7 @@ export function OptionCard({ label, selected = false, disabled = false, disabled
         onPress={onSelect}
         onFocus={() => { lookAtControl(control); onHighlight?.(true) }}
         onBlur={() => { lookAway(); onHighlight?.(false) }}
-        style={({ pressed }) => [styles.card, flowWide ? styles.cardCompact : null, { backgroundColor: pressed ? tokens.bgHover : tokens.bgCard }, disabled && !loading ? styles.disabled : null]}
+        style={({ pressed }) => [styles.card, flowWide ? styles.cardCompact : null, leading ? styles.cardLeading : null, { backgroundColor: pressed ? tokens.bgHover : tokens.bgCard }, disabled && !loading ? styles.disabled : null]}
       >
         {loading ? <SkeletonFace tokens={tokens} /> : null}
         {proposed ? <View
@@ -79,6 +79,7 @@ export function OptionCard({ label, selected = false, disabled = false, disabled
           testID="option-card-proposed-outline"
           style={[styles.proposedOutline, { borderColor: tokens.hairlineStrong }]}
         /> : null}
+        {leading ? <View accessible={false} importantForAccessibility="no-hide-descendants" testID="option-card-leading">{leading}</View> : null}
         <OptionCardLabel label={label} wide={wide} personal={personal} proposed={Boolean(proposed)} />
       </MotionPressable>
       {reason && !inGroup ? <Text style={[styles.reason, { color: tokens.fg3 }]}>{reason}</Text> : null}
@@ -93,6 +94,8 @@ const styles = StyleSheet.create({
   wrapper: { width: '100%', gap: 4, minWidth: 0 },
   wrapperWide: { width: '48%' },
   card: { minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 20, overflow: 'hidden', paddingHorizontal: 16, paddingVertical: 12 },
+  // eslint-disable-next-line local/spacing-scale -- The icon to label gap of a quick option is 10 by the guided flow design.
+  cardLeading: { flexDirection: 'row', gap: 10 },
   cardCompact: { minHeight: SMALL_PILL_VISIBLE_MIN, paddingVertical: 8 },
   disabled: { opacity: 0.5 },
   proposedLabel: { position: 'absolute', width: 1, height: 1, overflow: 'hidden' },

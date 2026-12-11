@@ -1046,7 +1046,7 @@ describe('ProfilePage', () => {
     const apiKeys = within(screen.getByTestId('profile-api-keys'))
     const badges = apiKeys.getAllByText('common.proBadge')
     expect(badges).toHaveLength(2)
-    expect(badges.map((badge) => badge.dataset.variant)).toEqual(['solid', 'solid'])
+    expect(badges.map((badge) => (badge.closest('[data-variant]') as HTMLElement).dataset.variant)).toEqual(['solid', 'solid'])
     expect(apiKeys.queryByText('trial.proBadge')).not.toBeInTheDocument()
   })
 

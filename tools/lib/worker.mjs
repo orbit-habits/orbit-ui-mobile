@@ -11,6 +11,7 @@ import { workerEnvironment } from "./config.mjs"
 import { escapeRegex } from "./escape-regex.mjs"
 import { GATE_TIMEOUT_SECONDS } from "./gate-commands.mjs"
 import { GEMINI_WORKER_MARK, geminiAccountOf, geminiBlockLogFile, geminiCliLog, geminiCommand, geminiEnvironment, geminiFinalResult, geminiHomeDirectory, geminiLogEvent, geminiLogFinalResult, geminiOrder, geminiQuotaGroup, geminiUsageReading, writeGeminiHome } from "./gemini-runner.mjs"
+import { doneEvidenceOf } from "./order.mjs"
 
 /** The model of every worker launch, except the launch at a cap, which runs the coordinator model. */
 export const WORKER_MODEL = "claude-sonnet-5-5"
@@ -352,7 +353,7 @@ const refusedStartOf = (resultText) => {
 const NEEDS_DECISION_LINE = /^NEEDS_DECISION: (\S.*)$/
 
 /** The verdict for a run that did not stop at a limit or at sign-in. */
-export const NO_STOP = Object.freeze({ usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null })
+export const NO_STOP = Object.freeze({ usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null, done: null })
 
 /** The question of the last line of a result, when that line is `NEEDS_DECISION: <question>`. */
 const decisionOf = (resultText) => {
@@ -380,6 +381,7 @@ export const finalResult = (logText) => {
       authenticationFailed: failed && apiError === "authentication_failed",
       error: failed && typeof record.result === "string" ? record.result : null,
       needsDecision: failed ? null : decisionOf(record.result),
+      done: failed ? null : doneEvidenceOf(record.result),
       ...(typeof record.result === "string" && record.result.startsWith(REFUSED_START) && { refusedStart: refusedStartOf(record.result) }),
     }
     apiError = null

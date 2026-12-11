@@ -6,7 +6,9 @@ import type { HabitFormHelpers } from '@/hooks/use-habit-form'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useProfile } from '@/hooks/use-profile'
 import { useReminderPermission } from '@/hooks/use-reminder-permission'
+import { Bell, Clock, Repeat } from '@/components/ui/icons'
 import { OptionCard } from '@/components/ui/option-card'
+import { OptionIcon } from '@/components/ui/option-icon'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { changeHabitRepeatReminder, HabitFixedReminderEditors } from '../habit-form-fields/habit-timing-field'
@@ -51,9 +53,9 @@ export function useReminderKindView({ flow, formHelpers, fields }: Readonly<Remi
     question: t('habits.flow.reminderKind.question'),
     line: null,
     options: <>
-      {isGeneral ? null : <OptionCard label={t('habits.flow.reminderKind.scheduled')} selected={enabled && !repeat} onSelect={() => choose(false)} />}
-      <OptionCard label={t('habits.flow.reminderKind.repeat')} selected={enabled && Boolean(repeat)} onSelect={() => choose(true)} />
-      <OptionCard label={t('habits.flow.reminder.no')} selected={!enabled} onSelect={decline} />
+      {isGeneral ? null : <OptionCard label={t('habits.flow.reminderKind.scheduled')} leading={<OptionIcon icon={Clock} />} selected={enabled && !repeat} onSelect={() => choose(false)} />}
+      <OptionCard label={t('habits.flow.reminderKind.repeat')} leading={<OptionIcon icon={Repeat} />} selected={enabled && Boolean(repeat)} onSelect={() => choose(true)} />
+      <OptionCard label={t('habits.flow.reminder.no')} leading={<OptionIcon icon={Bell} />} selected={!enabled} onSelect={decline} />
     </>,
     free: enabled ? <><ReminderPermissionNotice visible={permission.showNotice} tokens={tokens} onPress={permission.openSettings} />{editor}</> : undefined,
     primary: { label: t('habits.flow.continue'), onPress: () => flow.advance() },

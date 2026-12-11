@@ -15,6 +15,7 @@ import type { AstraNextAction } from '../types/astra-offer'
 
 export interface PreviewItemTitleProps {
   meta?: string
+  detail?: string
   title: string
   icon?: string
   proposed?: boolean
@@ -86,6 +87,7 @@ interface PendingOperationFrameBase<Node> {
     id: string
     groupHeading?: string
     label: string | Node
+    detail?: string
     meta: string
     status: PendingOperationCardStatus
     irreversible: boolean
@@ -180,7 +182,7 @@ export interface PendingOperationCardActions {
 }
 
 type CardRevision = NonNullable<PendingOperationCardActions['revision']>
-type PreviewItem = Pick<PendingOperationItem, 'itemId' | 'entityId' | 'entityName' | 'entityEmoji' | 'habitType' | 'fields' | 'removesData' | 'fieldOptions' | 'placement'>
+type PreviewItem = Pick<PendingOperationItem, 'itemId' | 'entityId' | 'entityName' | 'entityDetail' | 'entityEmoji' | 'habitType' | 'fields' | 'removesData' | 'fieldOptions' | 'placement'>
 
 const NAVIGABLE_OPERATION_ACTIONS: Readonly<Record<string, string | null>> = {
   create_habit: 'CreateHabit', update_habit: 'UpdateHabit', create_sub_habit: 'CreateSubHabit',
@@ -355,6 +357,7 @@ function previewRows<Node>(
       id: item.itemId,
       groupHeading: groupIndex === 0 ? group.heading : undefined,
       label: item.fields.find((field) => ['title', 'name'].includes(field.field))?.newValue || item.entityName || labels.name,
+      detail: item.entityDetail || undefined,
       icon: item.fields.find((field) => field.field === 'emoji')?.newValue || item.entityEmoji || undefined,
       rename: revision?.canRevise && revision.renameItem && card.status == null && !revision.stale
         && item.fields.some((field) => field.field === 'title' && isPendingOperationEditableField(field))

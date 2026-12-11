@@ -433,11 +433,13 @@ export const measureOf = (body) => {
 /**
  * Words that say a ticket adds repeated or high-volume work: a poll, a fixed period, a tick, a loop, a schedule, a render path, or a query or call for each item.
  * Bare "subscription", "schedule" and "interval" stay out: they name a billing plan, a habit schedule and a recurrence.
+ * "hourly", "per hour" and "every day" stay out: they name a calendar row, a rate limit and a daily habit.
  */
 const REPEATED_WORK = new RegExp([
   String.raw`\bpoll(?:s|ed|ing)?\b`,
-  String.raw`\bevery \d+ ?(?:ms|milliseconds?|seconds?|secs?|minutes?|mins?|hours?)\b`,
-  String.raw`\bevery (?:second|minute|hour)\b`,
+  String.raw`\bevery \d+ ?(?:ms|milliseconds?|seconds?|secs?|s|minutes?|mins?|m|hours?|h)\b`,
+  String.raw`\bevery (?:few|two|three|four|five|ten|fifteen|twenty|thirty|sixty) (?:seconds|minutes|hours)\b`,
+  String.raw`\b(?:every|each|once an?) (?:second|minute|hour)\b`,
   String.raw`\b(?:each|every|per) (?:\w+ )?ticks?\b`,
   String.raw`\bsetInterval\b|\bcron\b|\bon a (?:fixed )?schedule\b|\bscheduled (?:job|task|run|workflow)s?\b`,
   String.raw`\b(?:render|retry|event|polling|tick) loops?\b|\b(?:a|the) loops?\b|\bloops? (?:over|through|across)\b`,
