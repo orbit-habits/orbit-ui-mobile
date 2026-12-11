@@ -26,7 +26,7 @@ const mocks = vi.hoisted(() => ({
   wide: false,
   searchPending: false,
   searchParams: new URLSearchParams(),
-  router: { prefetch: vi.fn(), replace: vi.fn(), push: vi.fn() },
+  router: { prefetch: vi.fn(), replace: vi.fn(), push: vi.fn(), refresh: vi.fn() },
   validateHabit: vi.fn(),
 }))
 function QueryAppLayout({ children }: { children: import('react').ReactNode }) {

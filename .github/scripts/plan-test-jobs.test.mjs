@@ -98,6 +98,7 @@ const caseModuleInputs = {
   github: [".github/required-checks.json"],
   "android-boot": ["apps/mobile/lib/api-base.ts", "packages/shared/src/i18n/en.json"],
   "check-native-module-copies and the node_modules readers": ["apps/mobile/app.json", "package-lock.json"],
+  "lockfile-floors": ["package-lock.json", "evals/astra/package-lock.json", ".github/react-doctor/package-lock.json"],
   "generate-brand-assets and build-ds-bundle": ["design/brand/orbit-lockup.svg", "design/brand/orbit-mark.svg", "design/canvas/example.svg"],
 }
 
@@ -184,4 +185,27 @@ test("a missing Turbo task fails and a pull request needs its changed paths", ()
   assert.equal(missingBuild.status, 1)
   assert.match(missingBuild.stderr, /@orbit\/web#build/)
   assert.equal(plan({ changedFile: false }).status, 2)
+})
+
+test("every event gets the matrix of the whole web suite", () => {
+  const legs = (project, total) => Array.from({ length: total }, (_, index) => ({ project, shard: index + 1, total }))
+  for (const options of [{ changed: ["apps/web/app/page.tsx"] }, { event: "push", changedFile: false }, { event: "workflow_dispatch", changedFile: false }]) {
+    const { status, outputs } = plan(options)
+    assert.equal(status, 0)
+    assert.deepEqual(JSON.parse(outputs["web-matrix"]), { include: [...legs("chromium", 16), ...legs("jsdom", 3)] })
+  }
+})
+
+test("web-full is true only for a pull request path that every web test reads or that the module graph does not show", () => {
+  const full = ["package.json", "package-lock.json", "apps/web/package.json", "packages/shared/package.json", "apps/web/vitest.config.ts",
+    "apps/web/vitest/timed-sequencer.mjs", "apps/web/__tests__/setup.ts", "apps/web/__tests__/support/reduced-motion-setup.ts",
+    "packages/shared/src/index.ts", "packages/shared/src/test-support/flag-state.ts", "apps/web/app/globals.css",
+    "packages/shared/src/theme/spacing.css", "apps/web/tailwind-hover-variant.mjs", ".github/workflows/test.yml"]
+  const selected = ["apps/web/components/chat/prompt-library.tsx", "apps/web/components/ui/pill-button.tsx",
+    "apps/web/__tests__/support/flow-layout.ts", "packages/shared/src/utils/index.ts", "tools/drive.mjs", "apps/mobile/package.json"]
+  for (const [paths, expected] of [[full, "true"], [selected, "false"]]) {
+    for (const path of paths) assert.equal(plan({ changed: [path] }).outputs["web-full"], expected, path)
+  }
+  assert.equal(plan({ changed: ["apps/web/app/page.tsx", "package.json"] }).outputs["web-full"], "true", "one path is enough")
+  for (const event of ["push", "workflow_dispatch"]) assert.equal(plan({ event, changedFile: false }).outputs["web-full"], "true", event)
 })

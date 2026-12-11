@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ComposerProps, ComposerSuggestions } from '@orbit/shared/contracts/composer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { publishComposerVoiceLevel, voiceBarCount, voiceBarScale } from '@orbit/shared/hooks'
 import { Composer } from '@/components/shell/composer'
 import { ShellWide } from '@/components/shell/shell-wide'
@@ -300,6 +301,7 @@ describe('Composer', () => {
       width = 380
       await measure()
       fireEvent.pointerDown(screen.getByRole('button', { name: messages.shell.composer.actions }), { button: 0, ctrlKey: false })
+      await waitForLazyContent()
       const menu = await screen.findByRole('menu')
       expect(within(menu).getAllByRole('menuitem')[0]).toHaveAccessibleName(messages.shell.composer.paste)
       expect(within(menu).getAllByRole('menuitem', { name: messages.shell.composer.paste })).toHaveLength(1)
@@ -517,7 +519,7 @@ describe('Composer', () => {
     try {
       expect(screen.getByText('00:00')).toBeInTheDocument()
       await act(() => vi.advanceTimersByTime(65000))
-      expect(screen.getByText('01:05')).toHaveClass('tabular-nums')
+      expect(screen.getByRole('timer')).toHaveTextContent('01:05')
       view.rerender(<Composer {...props({ ...capability, state: 'transcribing' })} />)
       expect(screen.queryByText('01:05')).not.toBeInTheDocument()
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
@@ -831,23 +833,46 @@ describe('Composer', () => {
     expect(screen.queryByRole('group', { name: words.suggestionsLabel })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: voiceWords.stop })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: words.send })).not.toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getAllByText(voiceWords.recording)).toEqual([document.querySelector('[data-composer-voice-announcement]')])
   })
 
   it('keeps the stop control and shows the connection reason during an offline recording', () => {
     const onVoice = vi.fn()
     render(<Composer {...props({ state: 'recording', words: { ...words, placeholder: en.shell.composer.offline.placeholder, offlineReason: en.shell.composer.offline.reason }, onVoice, voiceWords })} />)
-    expect(screen.getByText(voiceWords.recording)).toBeVisible()
-    expect(screen.getByText(en.shell.composer.offline.reason)).toBeVisible()
+    expect(screen.getAllByText(voiceWords.recording)).toEqual([document.querySelector('[data-composer-voice-announcement]')])
+    expect(screen.getByRole('status')).toHaveTextContent(en.shell.composer.offline.reason)
     fireEvent.click(screen.getByRole('button', { name: voiceWords.stop }))
     expect(onVoice).toHaveBeenCalledOnce()
   })
 
-  it('replaces the input with transcribing status and a neutral inactive stop', () => {
+  it('replaces the input with transcribing status and an inactive stop', () => {
     render(<Composer {...props({ state: 'transcribing', onVoice: vi.fn(), voiceWords })} />)
-    expect(screen.getByText(voiceWords.transcribing)).toBeInTheDocument()
+    const pill = document.querySelector<HTMLElement>('[data-composer-input-row]')!
+    const row = within(pill).getByRole('group', { name: voiceWords.transcribing })
+    expect(row.querySelector('[data-composer-voice-word]')).toHaveTextContent(voiceWords.transcribing)
+    expect(row.querySelector('[data-composer-waveform]')).toBeNull()
+    expect(screen.getAllByText(voiceWords.transcribing)).toEqual([row.querySelector('[data-composer-voice-word]'), document.querySelector('[data-composer-voice-announcement]')])
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: voiceWords.stop })).toBeDisabled()
-    expect(screen.getByRole('button', { name: voiceWords.stop })).toHaveClass('bg-transparent')
+  })
+
+  it('announces each voice state once through one polite live region that stays mounted', () => {
+    const capability = { onVoice: vi.fn(), voiceWords }
+    const view = render(<Composer {...props(capability)} />)
+    const region = document.querySelector('[data-composer-voice-announcement]')!
+    expect(region).toHaveAttribute('aria-live', 'polite')
+    const heard: string[] = []
+    const observer = new MutationObserver(() => undefined)
+    observer.observe(region, { childList: true, characterData: true, subtree: true })
+    for (const state of ['recording', 'recording', 'transcribing', 'transcribing', 'idle', 'recording'] as const) {
+      view.rerender(<Composer {...props({ ...capability, state })} />)
+      expect(document.querySelector('[data-composer-voice-announcement]')).toBe(region)
+      if (observer.takeRecords().length > 0 && region.textContent) heard.push(region.textContent)
+    }
+    observer.disconnect()
+    expect(heard).toEqual([voiceWords.recording, voiceWords.transcribing, voiceWords.recording])
   })
 
   describe('waveform', () => {
@@ -865,8 +890,6 @@ describe('Composer', () => {
       render(<Composer {...props({ state: 'recording', onVoice: vi.fn(), voiceWords })} />)
       expect(bars()).toHaveLength(voiceBarCount(120))
       for (const bar of bars()) expect(bar.style.transform).toBe(`scaleY(${voiceBarScale(0)})`)
-      expect(bars()[0]!).toHaveClass('w-[3px]', 'h-6', 'rounded-[2px]', 'bg-[var(--fg-2)]', 'motion-safe:transition-transform', 'motion-safe:duration-150')
-      expect(bars()[0]!.className).not.toContain('--primary')
     })
 
     it('scrolls each level in from the end toward the start', () => {

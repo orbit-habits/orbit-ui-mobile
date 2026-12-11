@@ -24,10 +24,13 @@ export function buildHabitRowMetaTokens(habit: NormalizedHabit, meta: HabitRowMe
   ]
 }
 
+export type HabitRowTitleSize = 'md' | 'sm'
+export type HabitRowTitleTone = 'fg1' | 'fg2' | 'meta'
+
 interface HabitRowContentProps {
   habit: NormalizedHabit
-  titleSize: number
-  titleColor: string
+  titleSize: HabitRowTitleSize
+  titleTone: HabitRowTitleTone
   expanded?: boolean
   descriptionId?: string
   largeText?: boolean
@@ -39,7 +42,7 @@ interface HabitRowContentProps {
 export function HabitRowContent({
   habit,
   titleSize,
-  titleColor,
+  titleTone,
   expanded = false,
   descriptionId,
   largeText = false,
@@ -50,7 +53,7 @@ export function HabitRowContent({
   const description = stripInlineMarkdown(habit.description ?? '')
   return (
     <div data-habit-row-title-block="" className="flex-1 min-w-0 flex flex-col" style={{ gap: 4 }}>
-      <TitleText expanded={expanded} title={habit.title} size={titleSize} color={titleColor} />
+      <TitleText expanded={expanded} title={habit.title} size={titleSize} tone={titleTone} />
       {description ? <span id={descriptionId} aria-hidden={descriptionId ? true : undefined} data-habit-row-description=""
         className={`habit-row-description min-w-0 overflow-hidden ${largeText ? 'line-clamp-2' : 'block whitespace-nowrap text-ellipsis'}`}
         style={{ fontFamily: 'var(--font-sans)', fontSize: '0.875rem', fontWeight: 400, lineHeight: 1.55, overflowWrap: 'anywhere' }}>
@@ -62,33 +65,16 @@ export function HabitRowContent({
   )
 }
 
-const TITLE_TEXT_STYLE_BASE = {
-  fontFamily: 'var(--font-sans)',
-  fontWeight: 500,
-  lineHeight: 1.25,
-  letterSpacing: '-0.005em',
-} as const
-
 interface TitleTextProps {
   expanded?: boolean
   title: string
-  size: number
-  color: string
+  size: HabitRowTitleSize
+  tone: HabitRowTitleTone
 }
 
-function TitleText({ title, size, color, expanded }: Readonly<TitleTextProps>) {
-  return (
-    <PersonalText expanded={expanded}
-      className="flex-shrink min-w-0"
-      style={{
-        ...TITLE_TEXT_STYLE_BASE,
-        fontSize: `${size / 16}rem`,
-        color,
-      }}
-    >
-      {title}
-    </PersonalText>
-  )
+function TitleText({ title, size, tone, expanded }: Readonly<TitleTextProps>) {
+  const text = <PersonalText expanded={expanded} size={size} weight={500} leading="readable" tone={tone === 'meta' ? undefined : tone}>{title}</PersonalText>
+  return tone === 'meta' ? <span className="min-w-0 text-[var(--habit-row-meta-color)]">{text}</span> : text
 }
 
 interface MetaStripProps {

@@ -8,6 +8,7 @@ import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import type axe from 'axe-core'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
+import { typeRoles } from '@orbit/shared/theme'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 
@@ -111,7 +112,7 @@ describe('expanded RadioRow personal text in Chromium', () => {
               const drill = { drillStack: ['parent'], currentParentId: 'parent', currentParent: createMockHabit({ title: label }), drillChildren: [], hasUnfilteredChildren: false, canRevealCompletedChildren: false, completedCount: 0, drillLoading: false, drillError: '', drillBack: () => document.getElementById('commits').textContent += 'back', getDrillChildren: () => [] };
               return <NextIntlClientProvider locale={language} messages={copy} timeZone="UTC"><div className="relative mx-auto w-full max-w-[740px]"><HabitDrill drill={drill} t={(key) => copy.common[key.split('.').pop()] || key} renderHabitCard={() => null} onAddSubHabit={() => {}} /></div></NextIntlClientProvider>;
             }
-            if (composition === 'pickerDetails') return <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC"><PickerRow name={label} selected disabled={false} onToggle={() => document.getElementById('commits').textContent += 'toggle'} value="3" valueClassName="" controlClassName="w-full min-w-0" actionsClassName="flex justify-between" /></NextIntlClientProvider>;
+            if (composition === 'pickerDetails') return <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC"><PickerRow name={label} selected disabled={false} onToggle={() => document.getElementById('commits').textContent += 'toggle'} value="3" /></NextIntlClientProvider>;
             if (composition === 'details') return <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC"><PersonalTextDetails>{label}</PersonalTextDetails></NextIntlClientProvider>;
             return <RadioGroup aria-label="Subjects" onCommit={() => document.getElementById('commits').textContent += 'commit'}>
               <RadioRow label={label} textMode="personal" selected={selected === 0} onSelect={() => select(0)} />
@@ -353,7 +354,7 @@ describe('expanded RadioRow personal text in Chromium', () => {
         await expect.poll(() => page.locator(`[data-slot="${slot}"]`).evaluate((element) => {
           const style = getComputedStyle(element)
           return parseFloat(style.lineHeight) / parseFloat(style.fontSize)
-        })).toBe(1.25)
+        })).toBeCloseTo(composition === 'expandedStack' && slot === 'list-row-title' ? typeRoles.row.lineHeight : 1.25, 5)
       }
     } finally { await page.close() }
   })

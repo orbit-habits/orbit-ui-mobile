@@ -11,6 +11,7 @@ import { workerEnvironment } from "./config.mjs"
 import { escapeRegex } from "./escape-regex.mjs"
 import { GATE_TIMEOUT_SECONDS } from "./gate-commands.mjs"
 import { GEMINI_WORKER_MARK, geminiAccountOf, geminiBlockLogFile, geminiCliLog, geminiCommand, geminiEnvironment, geminiFinalResult, geminiHomeDirectory, geminiLogEvent, geminiLogFinalResult, geminiOrder, geminiQuotaGroup, geminiUsageReading, writeGeminiHome } from "./gemini-runner.mjs"
+import { doneEvidenceOf } from "./order.mjs"
 
 /** The model of every worker launch, except the launch at a cap, which runs the coordinator model. */
 export const WORKER_MODEL = "claude-sonnet-5-5"
@@ -77,6 +78,8 @@ export const WORKER_SKILLS_OFF = Object.freeze([
 
 /** The GitHub writes that a code worker may never run, and the questions run and the harness review may. The `gh` hook blocks every other write of a code worker. */
 export const CODE_WORKER_DENY = Object.freeze([
+  "Bash(git push*)",
+  "Bash(gh pr create*)",
   "Bash(gh pr close*)",
   "Bash(gh issue close*)",
   "Bash(gh issue comment*)",
@@ -98,11 +101,10 @@ const gateArguments = ({ run = null, head = null }) => `${run === null ? "" : ` 
  * The hook entries of a code worker: the GitHub hook and the size hook before a tool call, the size hook after every tool call,
  * and the gate hook when the worker stops. A hook that cannot run exits with a code that lets the call pass, so `|| exit 2`
  * blocks it. The gate hook has no `|| exit 2`: it writes its own record, and a stop that it cannot judge ends the run.
- * `gate` is `{ run, head, state }` (the launch, its head and the driver state folder) or null for a run that writes no code.
- * The GitHub hook also reads `run` and `state`: after a push of this run it refuses a local test, a build and a wait loop.
+ * `gate` is `{ run, head }` (the launch and its head) or null for a run that writes no code.
  */
 const ghHooks = (own, gate) => {
-  const target = own === null ? "" : ` --worktree ${shellQuoted(own.worktree)} --branch ${shellQuoted(own.branch)}${gate?.run && gate.state ? ` --run ${shellQuoted(gate.run)} --state-dir ${shellQuoted(gate.state)}` : ""}`
+  const target = own === null ? "" : ` --worktree ${shellQuoted(own.worktree)} --branch ${shellQuoted(own.branch)}`
   const sizeHook = (event) => ({ type: "command", command: `node ${shellQuoted(SIZE_HOOK)} ${event} || exit 2`, timeout: 120 })
   return {
     PreToolUse: [
@@ -196,11 +198,18 @@ export const workerEnvironmentFor = (parentEnvironment, token) => {
   return environment
 }
 
-/** The worker token from the Keychain, or null when the item is missing. The token is never logged. */
-export const readWorkerToken = async ({ run = runBounded } = {}) => {
-  const result = await run("security", ["find-generic-password", "-s", KEYCHAIN_ITEM, "-w"], { timeoutMs: 15 * 1000 })
-  const token = typeof result.stdout === "string" ? result.stdout.trim() : ""
-  return result.status === 0 && token !== "" ? token : null
+/**
+ * The worker token of the repository owner from the Keychain: a fine-grained token reaches one resource owner only. The item of
+ * that owner wins, the plain item is the fallback, and null means that both are missing. The token is never logged.
+ */
+export const readWorkerToken = async ({ owner, run = runBounded } = {}) => {
+  if (!owner) throw new Error("a worker token needs the owner of its repository")
+  for (const item of [`${KEYCHAIN_ITEM}-${owner}`, KEYCHAIN_ITEM]) {
+    const result = await run("security", ["find-generic-password", "-s", item, "-w"], { timeoutMs: 15 * 1000 })
+    const token = typeof result.stdout === "string" ? result.stdout.trim() : ""
+    if (result.status === 0 && token !== "") return token
+  }
+  return null
 }
 
 /** The variables that make `gh auth token` print an environment token in place of the keyring login. */
@@ -246,7 +255,7 @@ export const geminiInvocation = ({ home, parentEnvironment, token, own = null, g
   if (typeof model !== "string" || model === "") throw new Error("a Gemini run needs a model: the code has no default Gemini model")
   const environment = { ...geminiEnvironment(workerEnvironmentFor(parentEnvironment, token)), [GEMINI_WORKER_MARK]: "1" }
   if (own !== null) Object.assign(environment, { ORBIT_WORKER_WORKTREE: own.worktree, ORBIT_WORKER_BRANCH: own.branch })
-  if (own !== null && gate !== null && gate !== undefined) Object.assign(environment, { ORBIT_WORKER_RUN: gate.run, ORBIT_WORKER_HEAD: gate.head, ...(gate.state ? { ORBIT_WORKER_STATE: gate.state } : {}) })
+  if (own !== null && gate !== null && gate !== undefined) Object.assign(environment, { ORBIT_WORKER_RUN: gate.run, ORBIT_WORKER_HEAD: gate.head })
   return { command: geminiCommand({ model }), environment, gemini: { home: geminiHomeDirectory(home), model, group: geminiQuotaGroup(model), cwd: own?.worktree ?? cwd } }
 }
 
@@ -280,7 +289,7 @@ export const HARNESS_REVIEW_SKILLS = Object.freeze(["g-best-implementation", "hu
  * The command and the environment of a run on the coordinator model: the worker's settings without the GitHub limits of a code
  * worker, because it writes ticket bodies, comments and labels. The token is the owner's login, never the worker token.
  */
-const coordinatorInvocation = ({ home, parentEnvironment, token }, keepSkills) => workerInvocation({ home, parentEnvironment, token, model: COORDINATOR_MODEL, keepSkills, codeWorker: false })
+const coordinatorInvocation = ({ home, parentEnvironment, token, configDirectory = null }, keepSkills) => workerInvocation({ home, parentEnvironment, token, configDirectory, model: COORDINATOR_MODEL, keepSkills, codeWorker: false })
 
 /** The questions run keeps the `questions` skill on. */
 export const questionsInvocation = (options) => coordinatorInvocation(options, QUESTIONS_SKILLS)
@@ -292,7 +301,7 @@ export const harnessReviewInvocation = (options) => coordinatorInvocation(option
  * The `/ticket --auto` run of one driver finding: the worker model at effort high, the owner's gh login, the `ticket` and `g-best-implementation` skills on and the
  * `Task` tool allowed for its `researcher` agents. It writes tickets and no code, so it has no GitHub limits of a code worker.
  */
-export const findingInvocation = ({ home, parentEnvironment, token }) => workerInvocation({ home, parentEnvironment, token, keepSkills: HARNESS_REVIEW_SKILLS, codeWorker: false, allowTask: true })
+export const findingInvocation = ({ home, parentEnvironment, token, configDirectory = null }) => workerInvocation({ home, parentEnvironment, token, configDirectory, keepSkills: HARNESS_REVIEW_SKILLS, codeWorker: false, allowTask: true })
 
 /**
  * The prefixes that the installed claude CLI (2.1.329) classifies as a reached usage limit. The CLI tags such a
@@ -316,10 +325,35 @@ const LIMIT_PATTERNS = [/^(?:Fable|Haiku|Mythos|Opus|Sonnet)(?: [^·\n]{1,40})? 
 
 export const isUsageLimitMessage = (text) => typeof text === "string" && (LIMIT_PREFIXES.some((prefix) => text.startsWith(prefix)) || LIMIT_PATTERNS.some((pattern) => pattern.test(text)))
 
+/** The CLI text for a prompt that a `UserPromptSubmit` hook refused, for example a usage budget hook of the machine. The run did no work. */
+const REFUSED_START = "UserPromptSubmit operation blocked by hook:"
+/** The line of a refusal that names the time at which the hook lets a start pass again. */
+const REFUSED_UNTIL = /^The next day of the window starts at (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) \(([\w+/-]+)\)\./m
+
+/** The epoch ms of the wall time `YYYY-MM-DD HH:MM` in an IANA zone, or null for a time or a zone that the runtime does not know. */
+const zonedTime = (wall, timeZone) => {
+  const utc = (text) => Date.parse(`${text.replace(" ", "T")}:00Z`)
+  try {
+    const format = new Intl.DateTimeFormat("sv-SE", { timeZone, dateStyle: "short", timeStyle: "short" })
+    const offsetAt = (instant) => utc(format.format(instant)) - instant
+    // The second pass reads the offset at the result, so a change of offset between the two instants does not move it.
+    return utc(wall) - offsetAt(utc(wall) - offsetAt(utc(wall)))
+  } catch {
+    return null
+  }
+}
+
+/** The refusal of a start and its end. The CLI quotes the order after the refusal, so only the text before that quote is read. */
+const refusedStartOf = (resultText) => {
+  const [message] = resultText.split("\n\nOriginal prompt:")
+  const next = REFUSED_UNTIL.exec(message)
+  return { message, until: next === null ? null : zonedTime(next[1], next[2]) }
+}
+
 const NEEDS_DECISION_LINE = /^NEEDS_DECISION: (\S.*)$/
 
 /** The verdict for a run that did not stop at a limit or at sign-in. */
-export const NO_STOP = Object.freeze({ usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null })
+export const NO_STOP = Object.freeze({ usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null, done: null })
 
 /** The question of the last line of a result, when that line is `NEEDS_DECISION: <question>`. */
 const decisionOf = (resultText) => {
@@ -347,6 +381,8 @@ export const finalResult = (logText) => {
       authenticationFailed: failed && apiError === "authentication_failed",
       error: failed && typeof record.result === "string" ? record.result : null,
       needsDecision: failed ? null : decisionOf(record.result),
+      done: failed ? null : doneEvidenceOf(record.result),
+      ...(typeof record.result === "string" && record.result.startsWith(REFUSED_START) && { refusedStart: refusedStartOf(record.result) }),
     }
     apiError = null
   }
@@ -571,7 +607,7 @@ export const isWorkerProcess = (pid, { run = spawnSync } = {}) => {
 }
 
 /** The process ids that hold a worktree: a live driver pid file, or a process whose command line names the path. */
-export const worktreeOccupants = (worktree, { stateDirectory, run = spawnSync, alive = isWorkerProcess, ownPid = process.pid }) => {
+export const worktreeOccupants = (worktree, { stateDirectory, run = spawnSync, alive = (pid) => isWorkerProcess(pid, { run }), ownPid = process.pid }) => {
   const path = resolve(worktree)
   const pids = new Set()
   for (const name of readdirSync(stateDirectory).filter((entry) => entry.endsWith(".pid"))) {

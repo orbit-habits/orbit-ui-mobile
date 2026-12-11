@@ -1,21 +1,31 @@
+import { readFileSync } from 'node:fs'
+
 export class NativeTreePendingError extends Error {}
 
+// Each level of the runtime ancestry lists the classes that real captures show; every level matches framework, class and role exactly.
+const { levels: runtimeAncestry } = JSON.parse(readFileSync(new URL('./uia-runtime-ancestry.json', import.meta.url), 'utf8'))
+
+function parentOf(node, byId) {
+  const cut = node.id.lastIndexOf('/')
+  return cut < 0 ? undefined : byId.get(node.id.slice(0, cut))
+}
+
 function isWebViewRuntimeRoot(node, byId) {
-  const ancestry = [
-    ['Chrome', 'EmbeddedBrowserTabRootView', 'Pane'],
-    ['Chrome', 'NonClientView', 'Pane'],
-    ['Chrome', 'BrowserRootView', 'Pane'],
-    ['Win32', 'Chrome_WidgetWin_1', 'Pane'],
-    ['Win32', 'Chrome_WidgetWin_0', 'Pane'],
-    ['Win32', 'WRY_WEBVIEW', 'Pane'],
-    ['Win32', 'Tauri Window', 'Window'],
-  ]
   let ancestor = node
-  return ancestry.every(([framework, className, role]) => {
-    if (ancestor?.FrameworkId !== framework || ancestor.ClassName !== className || ancestor.role !== role) return false
-    ancestor = byId.get(ancestor.id.slice(0, ancestor.id.lastIndexOf('/')))
+  return runtimeAncestry.every(({ framework, classes, role }) => {
+    if (ancestor?.FrameworkId !== framework || !classes.includes(ancestor.ClassName) || ancestor.role !== role) return false
+    ancestor = parentOf(ancestor, byId)
     return true
   })
+}
+
+// Name each ancestor of an invalid control, so the next transient state shows in the log at once.
+function ancestryOf(node, byId) {
+  const ancestry = []
+  for (let ancestor = parentOf(node, byId); ancestor; ancestor = parentOf(ancestor, byId)) {
+    ancestry.push({ id: ancestor.id, FrameworkId: ancestor.FrameworkId, ClassName: ancestor.ClassName, role: ancestor.role })
+  }
+  return ancestry
 }
 
 export function assertAccessibleTree(tree, platform) {
@@ -35,7 +45,10 @@ export function assertAccessibleTree(tree, platform) {
     (node.IsOffscreen === true || node.IsControlElement === false && node.IsContentElement === false || isWebViewRuntimeRoot(node, byId))))
   if (!controls.length) throw new NativeTreePendingError('Native tree contains no interactive controls')
   const invalid = controls.filter((node) => !node.name?.trim() || !node.role || ['Custom', 'AXUnknown'].includes(node.role))
-  if (invalid.length) throw new Error(`Interactive controls require role and name: ${JSON.stringify(invalid)}`)
+  if (invalid.length) {
+    const ancestry = invalid.map((node) => ({ id: node.id, ancestry: ancestryOf(node, byId) }))
+    throw new Error(`Interactive controls require role and name: ${JSON.stringify(invalid)}; ancestry of each: ${JSON.stringify(ancestry)}`)
+  }
   if (!controls.some((node) => documents.some((document) => node.id.startsWith(`${document.id}/`)))) {
     throw new NativeTreePendingError('Native web content contains no interactive controls')
   }

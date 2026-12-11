@@ -6,6 +6,7 @@ Android and iOS 17.4 or later client. It calls `orbit-api` directly, with no BFF
 
 - Android ships through Google Play. iPhone and iPad ship to internal TestFlight. Keep Android-only native modules behind platform guards.
 - `android/` and `ios/` are Expo prebuild output. Make a native fix in app config or a config plugin.
+- `patches/react-native-reanimated+4.7.1.patch` flushes a UI thread event at once only when a worklet waits for it, because a flush inside a fragment transaction crashes a screen change. The root `postinstall` applies it and `__tests__/reanimated-event-flush-patch.test.ts` guards it. Remove it only when an installed Reanimated release holds the [upstream fix](https://github.com/software-mansion/react-native-reanimated/pull/10895).
 - `ORBIT_APP_VARIANT=staging` selects the staging app `org.useorbit.app.staging`. The default is production `org.useorbit.app`. `app.config.js` derives both from `app.json`.
 - Only the access token enters the iOS widget Keychain group. The refresh token stays private to the app.
 - Play builds include the x86_64 emulator slice. The full local path is `/android-generate --emulator`.

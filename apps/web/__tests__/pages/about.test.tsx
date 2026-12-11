@@ -116,7 +116,8 @@ describe('AboutPage', () => {
       const value = screen.getByTestId(`about-fact-${fact}-value`)
       expect(row).toHaveClass('flex-wrap', 'min-w-0')
       expect(label).toHaveStyle({ minWidth: '0px', flexGrow: '1', flexShrink: '1' })
-      expect(value).toHaveStyle({ minWidth: '0px', overflowWrap: fact === 'account' ? 'normal' : 'anywhere' })
+      if (fact === 'account') expect(value).toHaveClass('min-w-0')
+      expect(value).toHaveStyle({ ...(fact === 'account' ? {} : { minWidth: '0px' }), overflowWrap: fact === 'account' ? 'normal' : 'anywhere' })
       if (fact === 'account') expect(row).toHaveAttribute('aria-expanded', 'false')
     }
   })
@@ -329,6 +330,7 @@ describe('About destination geometry in Chromium', () => {
       else expect(measured.height).toBe(height)
       expect(measured.bodyHeight).toBe(measured.height)
       expect(measured.overlap).toBe(false)
+      expect(measured.actionHeight !== undefined).toBe('action' in element.props)
       if (measured.actionHeight !== undefined) {
         expect(measured.actionHeight).toBe(48)
         expect(measured.actionWidth).toBe(48)

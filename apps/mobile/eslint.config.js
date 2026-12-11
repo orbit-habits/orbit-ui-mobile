@@ -24,6 +24,7 @@ const animatePresenceStableKey = require("../../eslint-rules/animate-presence-st
 const noArbitraryZindex = require("../../eslint-rules/no-arbitrary-zindex.cjs")
 const noDecorativeGlow = require("../../eslint-rules/no-decorative-glow.cjs")
 const noDoubleAssertion = require("../../eslint-rules/no-double-assertion.cjs")
+const noFeatureKeyAssertion = require("../../eslint-rules/no-feature-key-assertion.cjs")
 const noConstantEchoTest = require("../../eslint-rules/no-constant-echo-test.cjs")
 const noSourceTextTest = require("../../eslint-rules/no-source-text-test.cjs")
 const noDraggableOnscroll = require("../../eslint-rules/no-draggable-onscroll.cjs")
@@ -145,6 +146,7 @@ module.exports = defineConfig([
           "no-arbitrary-zindex": noArbitraryZindex,
           "no-decorative-glow": noDecorativeGlow,
           "no-double-assertion": noDoubleAssertion,
+          "no-feature-key-assertion": noFeatureKeyAssertion,
           "no-constant-echo-test": noConstantEchoTest,
           "no-source-text-test": noSourceTextTest,
           "no-draggable-onscroll": noDraggableOnscroll,
@@ -214,6 +216,7 @@ module.exports = defineConfig([
       "local/animate-presence-stable-key": "error",
       "local/no-arbitrary-zindex": "error",
       "local/no-double-assertion": "error",
+      "local/no-feature-key-assertion": "error",
       "local/no-draggable-onscroll": "error",
       "local/no-jsx-logical-and": "error",
       "local/no-dynamic-tailwind-class": "error",

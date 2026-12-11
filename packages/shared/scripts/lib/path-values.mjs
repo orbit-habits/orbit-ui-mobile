@@ -6,8 +6,9 @@ import { dirname, posix, resolve } from 'node:path'
 export const ts = createRequire(import.meta.url)('typescript')
 const pathModules = new Set(['node:path', 'path'])
 const urlModules = new Set(['node:url', 'url'])
+const moduleModules = new Set(['node:module', 'module'])
 const pathCalls = new Set(['resolve', 'join', 'dirname'])
-const moduleCalls = new Set(['require', 'vi.mock', 'vi.doMock', 'vi.importActual'])
+const moduleCalls = new Set(['require', 'require.resolve', 'vi.mock', 'vi.doMock', 'vi.importActual'])
 const runCall = /(?:^|\.)(?:exec|execFile|spawn|fork)(?:Sync)?$/
 const iterationMethods = new Set(['map', 'flatMap', 'forEach', 'filter', 'some', 'every', 'find', 'findIndex'])
 /**
@@ -66,6 +67,7 @@ const propertyKey = (name) => name && (ts.isIdentifier(name) || ts.isStringLiter
 function bind(context, from, local, imported) {
   if (pathModules.has(from)) context.pathFunctions.set(local, ['default', 'posix'].includes(imported) ? 'module' : imported)
   if (urlModules.has(from) && imported === 'fileURLToPath') context.urlFunctions.add(local)
+  if (moduleModules.has(from) && imported === 'createRequire') context.createRequires.add(local)
   if (/repository-root(?:\.ts)?$/.test(from) && imported === 'repositoryRoot') context.repositoryRoots.add(local)
 }
 
@@ -83,8 +85,12 @@ function bindImport(context, node) {
 
 function bindRequire(context, node) {
   const call = node.initializer
-  if (!call || !ts.isCallExpression(call) || dottedName(call.expression) !== 'require' ||
-    !call.arguments[0] || !ts.isStringLiteralLike(call.arguments[0])) return
+  if (!call || !ts.isCallExpression(call)) return
+  if (ts.isIdentifier(node.name) && ts.isIdentifier(call.expression) && context.createRequires.has(call.expression.text)) {
+    context.requireFunctions.add(node.name.text)
+    return
+  }
+  if (dottedName(call.expression) !== 'require' || !call.arguments[0] || !ts.isStringLiteralLike(call.arguments[0])) return
   const from = call.arguments[0].text
   if (ts.isIdentifier(node.name)) bind(context, from, node.name.text, 'default')
   if (!ts.isObjectBindingPattern(node.name)) return
@@ -117,6 +123,15 @@ function isRunArgument(node) {
   return false
 }
 
+function isModuleCallee(context, callee) {
+  const dotted = dottedName(callee)
+  if (moduleCalls.has(dotted) || (ts.isIdentifier(callee) && context.requireFunctions.has(callee.text))) return true
+  if (!ts.isPropertyAccessExpression(callee) || callee.name.text !== 'resolve') return false
+  const receiver = callee.expression
+  return (ts.isIdentifier(receiver) && context.requireFunctions.has(receiver.text)) ||
+    (ts.isCallExpression(receiver) && ts.isIdentifier(receiver.expression) && context.createRequires.has(receiver.expression.text))
+}
+
 /** Records a module reference. True when the node is only a reference, so its children need no visit. */
 function collectModuleReference(context, node) {
   if (ts.isImportDeclaration(node) && ts.isStringLiteralLike(node.moduleSpecifier)) {
@@ -128,7 +143,7 @@ function collectModuleReference(context, node) {
     return true
   }
   if (!ts.isCallExpression(node) || !node.arguments[0] || !ts.isStringLiteralLike(node.arguments[0])) return false
-  if (node.expression.kind !== ts.SyntaxKind.ImportKeyword && !moduleCalls.has(dottedName(node.expression))) return false
+  if (node.expression.kind !== ts.SyntaxKind.ImportKeyword && !isModuleCallee(context, node.expression)) return false
   context.imports.push(node.arguments[0].text)
   for (const argument of node.arguments.slice(1)) collect(context, argument)
   return true
@@ -430,7 +445,8 @@ function evaluate(context, node) {
 export function moduleFacts({ file, source = readFileSync(file, 'utf8'), workspaceRoot, repository }) {
   const context = { file, fileDirectory: dirname(file), workspaceRoot, repository,
     source: ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, scriptKind(file)),
-    pathFunctions: new Map(), urlFunctions: new Set(), repositoryRoots: new Set(), imports: [], candidates: [], expressions: [], calls: [],
+    pathFunctions: new Map(), urlFunctions: new Set(), createRequires: new Set(), requireFunctions: new Set(),
+    repositoryRoots: new Set(), imports: [], candidates: [], expressions: [], calls: [],
     values: { results: new Map(), active: new Set() }, items: { results: new Map(), active: new Set() }, cycle: false }
   collect(context, context.source)
   const expressions = context.expressions.concat(context.candidates.filter((node) =>

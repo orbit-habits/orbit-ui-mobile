@@ -203,13 +203,9 @@ function renderHabitRowPrimaryButton({ supportingMeta, bodyLayout, children, ...
   )
 }
 
-function resolveTitleColor(
-  child: boolean,
-  loggedParent: boolean,
-  tokens: ReturnType<typeof createTokensV2>,
-): string {
-  if (loggedParent) return tokens.fg3
-  return child ? tokens.fg2 : tokens.fg1
+function resolveTitleTone(child: boolean, loggedParent: boolean): 'fg1' | 'fg2' | 'fg3' {
+  if (loggedParent) return 'fg3'
+  return child ? 'fg2' : 'fg1'
 }
 
 function resolveBodyPressAction(
@@ -361,12 +357,12 @@ export const HabitRow = memo(function HabitRow({
   }
 
   const bodyLayout = habitRowBodyLayout(depth, supportingMeta)
-  const titleSize = isChild ? 14 : 17
+  const titleSize = isChild ? 'sm' : 'md'
   const emojiSize = isChild ? 16 : 22
   const wellSize = isChild ? 32 : 46
   const wellRadius = 12
 
-  const titleColor = resolveTitleColor(isChild, loggedParent, tokens)
+  const titleTone = resolveTitleTone(isChild, loggedParent)
   const rowStyle = buildRowStyle(isChild)
 
   const knownRowAccessibilityLabel = buildHabitRowAccessibilityLabel({
@@ -395,7 +391,7 @@ export const HabitRow = memo(function HabitRow({
         largeText={largeText}
         habit={habit}
         titleSize={titleSize}
-        titleColor={titleColor}
+        titleTone={titleTone}
         tintTitle={loggedParent}
         metaFeedback={bodyPressFeedback.metaFeedback}
         visibleMetaParts={visibleMetaParts}

@@ -22,6 +22,11 @@ const OPEN: i32 = 6;
 const FAILED: i32 = 7;
 const DONE: i32 = 8;
 
+// The web app reads the reason after the colon of `Native push request failed`. It drops `registration` and `timeout`,
+// which a later try ends, and it reports the others. A new reason joins this list and the web filter in
+// `apps/web/lib/sentry-scrub.ts`.
+const FAILURE_REASONS: [&str; 4] = ["registration", "timeout", "authorization", "internal"];
+
 struct RegistrationWaiter {
     sender: mpsc::SyncSender<(i32, String)>,
     token: bool,
@@ -546,10 +551,18 @@ fn wait_for_registration(
             GRANTED if !token => return Ok(("granted", None)),
             DENIED => return Ok(("denied", None)),
             REGISTRATION => return Ok(("granted", Some(payload))),
-            FAILED => return Err("Native push request failed".into()),
+            FAILED => return Err(failed_message(&payload)),
             _ => {}
         }
     }
+}
+
+fn failed_message(reason: &str) -> String {
+    let reason = FAILURE_REASONS
+        .into_iter()
+        .find(|known| *known == reason)
+        .unwrap_or("internal");
+    format!("Native push request failed: {reason}")
 }
 
 fn unsupported_diagnostic(reported: &AtomicBool, reason: &str) -> Option<String> {
@@ -587,7 +600,7 @@ fn native_request(_service: &PushService, prompt: bool, token: bool) -> Result<(
 extern "C" fn receive(kind: i32, bytes: *const u8, length: usize) {
     if length > isize::MAX as usize || (bytes.is_null() && length != 0) {
         eprintln!("Desktop push: dropped invalid native buffer");
-        receive_value(FAILED, String::new());
+        receive_value(FAILED, "internal".into());
         return;
     }
     let bytes = if length == 0 {
@@ -603,7 +616,7 @@ fn receive_payload(kind: i32, bytes: &[u8], dispatch: impl FnOnce(i32, String)) 
         Ok(payload) => dispatch(kind, payload.to_owned()),
         Err(_) => {
             eprintln!("Desktop push: dropped invalid UTF-8 payload");
-            dispatch(FAILED, String::new());
+            dispatch(FAILED, "internal".into());
         }
     }
 }
@@ -1150,9 +1163,51 @@ mod tests {
         });
         assert_eq!(
             wait_for_registration(&receiver, true),
-            Err("Native push request failed".into())
+            Err("Native push request failed: internal".into())
         );
         receive(REGISTRATION, std::ptr::null(), 1);
+    }
+
+    #[test]
+    fn each_failure_reason_reaches_the_web_text() {
+        for reason in ["registration", "authorization", "internal", "timeout"] {
+            let (sender, receiver) = mpsc::channel();
+            receive_payload(FAILED, reason.as_bytes(), |kind, payload| {
+                sender.send((kind, payload)).unwrap()
+            });
+            assert_eq!(
+                wait_for_registration(&receiver, true),
+                Err(format!("Native push request failed: {reason}"))
+            );
+        }
+    }
+
+    #[test]
+    fn unknown_or_empty_failure_reason_becomes_internal() {
+        for reason in ["", "network", "Registration"] {
+            let (sender, receiver) = mpsc::channel();
+            sender.send((FAILED, reason.to_owned())).unwrap();
+            assert_eq!(
+                wait_for_registration(&receiver, true),
+                Err("Native push request failed: internal".into())
+            );
+        }
+    }
+
+    #[test]
+    fn wait_that_ends_keeps_the_timed_out_text() {
+        // A closed sender ends the wait at once, so the test does not sit through the 310 second deadline.
+        let (sender, receiver) = mpsc::channel::<(i32, String)>();
+        drop(sender);
+        assert_eq!(
+            wait_for_registration(&receiver, true),
+            Err("Native push request timed out".into())
+        );
+    }
+
+    #[test]
+    fn failure_reasons_are_exactly_the_four_known_ones() {
+        assert_eq!(FAILURE_REASONS, ["registration", "timeout", "authorization", "internal"]);
     }
 
     #[test]

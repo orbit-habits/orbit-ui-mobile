@@ -41,7 +41,7 @@ function InFieldset({ disabled, children }: Readonly<{ disabled: boolean; childr
 }
 
 function ProposedPickerRow({ disabled }: Readonly<{ disabled: boolean }>) {
-  return <PickerRow proposed name="Reading" selected={false} disabled={disabled} onToggle={vi.fn()} value="" valueClassName="flex-1" controlClassName="orbit-list-row-body flex min-h-12 w-full items-center rounded-[12px] px-2 py-1 text-left disabled:opacity-40" actionsClassName="flex" />
+  return <PickerRow proposed name="Reading" selected={false} disabled={disabled} onToggle={vi.fn()} value="" />
 }
 
 function FormRadioRows() {
@@ -61,7 +61,7 @@ function RadioRowsWhile({ busy }: Readonly<{ busy: boolean }>) {
 }
 
 const DISABLED_PRESS_CONTROLS: ReadonlyArray<readonly [string, () => HTMLElement[]]> = [
-  ['a proposed picker row whose caller passes no press scale', () => {
+  ['a proposed picker row', () => {
     render(<ProposedPickerRow disabled />)
     return [screen.getByRole('button', { name: 'Reading' })]
   }],

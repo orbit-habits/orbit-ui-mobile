@@ -1,6 +1,7 @@
 #include "../src-tauri/native/windows/channel.h"
 #include <cassert>
 #include <memory>
+#include <stdexcept>
 #include <string>
 
 using Clock = std::chrono::system_clock;
@@ -35,4 +36,21 @@ int main() {
     now = channel.ExpirationTime() - std::chrono::hours(1);
     renew_channel(channel, now, create);
     assert(registrations == 3);
+
+    // WHY: The web app drops a registration failure that a later try ends and reports the others, so each FAILED send names its reason.
+    int failures = 0;
+    std::string reason;
+    auto emit = [&](int kind, std::string const& payload) { if (kind == 7) { failures++; reason = payload; } };
+    Channel none;
+    assert(!renew_or_fail(none, now, []() { return Channel{}; }, emit));
+    assert(failures == 1 && reason == "registration");
+    Channel fresh;
+    assert(renew_or_fail(fresh, now, [&]() { return Channel{"fresh", now + std::chrono::hours(24)}; }, emit));
+    assert(failures == 1);
+    run_request([]() { throw std::runtime_error("native"); }, emit);
+    assert(failures == 2 && reason == "internal");
+    run_request([&]() { Channel late; renew_or_fail(late, now, []() -> Channel { throw 1; }, emit); }, emit);
+    assert(failures == 3 && reason == "internal");
+    run_request([]() {}, emit);
+    assert(failures == 3);
 }

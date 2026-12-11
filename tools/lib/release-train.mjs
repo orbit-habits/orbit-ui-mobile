@@ -17,6 +17,8 @@ import { repositorySlugOf } from "./github.mjs"
 
 export const TRAIN_FILE = "release-train.json"
 export const CADENCE_MS = 4 * 60 * 60 * 1000
+/** A stopped train starts again at the same planned commits this long after its stop, so a cause outside the code never holds the release. */
+export const RETRY_MS = 60 * 60 * 1000
 const MINUTE = 60 * 1000
 const PLAN_EVERY_MS = 10 * MINUTE
 const RUN_FIND_MS = 10 * MINUTE
@@ -32,12 +34,14 @@ const MOBILE_PATHS = [/^apps\/mobile\//, /^packages\/shared\//]
 const REFUSAL = /requires a successful \S+\.yml push or workflow_dispatch run|missing or failing checks for|requires successful .+ \((?:test|guards)\.yml\) on [a-f0-9]{40}|No successful check runs for \S+\.yml on/
 
 export const SERVICES = {
-  api: { repoKey: "api", repo: "orbit-api", origins: { staging: "https://api-staging.useorbit.org", production: "https://api.useorbit.org" } },
-  web: { repoKey: "ui", repo: "orbit-ui-mobile", origins: { staging: "https://orbit-web-staging-eakn.onrender.com", production: "https://orbit-web-3qmv.onrender.com" } },
-  landing: { repoKey: "landing", repo: "orbit-landing-page", origins: { staging: "https://orbit-landing-staging.onrender.com", production: "https://useorbit.org" } },
+  api: { repoKey: "api", repo: "orbit-api", origins: { staging: "https://api-staging.useorbit.org", production: "https://api.useorbit.org" }, preDeployJobs: ["prepare"] },
+  web: { repoKey: "ui", repo: "orbit-ui-mobile", origins: { staging: "https://orbit-web-staging-eakn.onrender.com", production: "https://orbit-web-3qmv.onrender.com" }, preDeployJobs: ["Select the release commit", "build", "admission"] },
+  landing: { repoKey: "landing", repo: "orbit-landing-page", origins: { staging: "https://orbit-landing-staging.onrender.com", production: "https://useorbit.org" }, preDeployJobs: [] },
   android: { repoKey: "ui", repo: "orbit-ui-mobile" },
   ios: { repoKey: "ui", repo: "orbit-ui-mobile" },
 }
+/** True when no job of a run began work past the pre-deploy jobs of its service: no deploy, no test and no app publish. A job that the run skipped, or that never ran a step, never began. */
+const neverPastPreDeploy = (jobs, service) => jobs.every((job) => job.conclusion === "skipped" || (job.steps ?? []).length === 0 || SERVICES[service].preDeployJobs.includes(job.name))
 /** The health URL of a service in one environment. The landing page serves its build tag at the root. */
 export const healthUrl = (service, environment) => new URL({ api: "/health", web: "/api/health", landing: "/" }[service], SERVICES[service].origins[environment]).href
 /** The `owner/repository` slug of a service, read by the port from the git remote of its checkout. */
@@ -197,7 +201,13 @@ const fileOwed = async (ctx, state) => {
   }
   if (train.status === "stopped" && train.bug === null) {
     const step = train.steps.find((entry) => entry.id === train.stoppedAt)
-    const body = `The release train ${train.id} stopped at ${step.service} ${step.environment}.\n\nStep: ${step.id}\nPlanned SHA: ${step.plannedSha ?? "none"}\nRun: ${step.url ?? "no run"}\nError: ${step.reason}\n\nLater services did not start. The next train runs after a later merge.`
+    // A retry at the same planned commit that stops at the same step with the same error keeps the Bug ticket of the first stop. A train at a new commit files its own ticket, because the merge that changed the commit has closed the old one.
+    if (train.retryOf && train.retryOf.stoppedAt === step.id && train.retryOf.plannedSha === step.plannedSha && train.retryOf.error === step.reason) {
+      train.bug = train.retryOf.bug
+      save(ctx, state)
+      return ctx.log(`${iso(ctx.now())} release train ${train.id} stopped again at ${step.id} with the same error: the ticket #${train.bug} stays and the next retry starts at ${iso(train.endedAt + RETRY_MS)}`)
+    }
+    const body = `The release train ${train.id} stopped at ${step.service} ${step.environment}.\n\nStep: ${step.id}\nPlanned SHA: ${step.plannedSha ?? "none"}\nRun: ${step.url ?? "no run"}\nError: ${step.reason}\n\nLater services did not start. The driver starts the train again at the same planned commits ${RETRY_MS / MINUTE} minutes after the stop, and at once after a later merge changes a planned commit.`
     train.bug = await ctx.tickets.bug({ title: `Release train stopped at ${step.service} ${step.environment}: ${String(step.reason).slice(0, 80)}`, body, repoKey: SERVICES[step.service].repoKey })
     save(ctx, state)
   }
@@ -349,6 +359,16 @@ const verifyExtra = async (ctx, step) => {
   return null
 }
 
+/** A run that did not succeed and has no started step in any job ran no code and uploaded nothing, so its step dispatches again once. The run conclusion is no proxy: the lost run of an incident concludes failure while only its job concludes cancelled. */
+const redispatchLostRun = (ctx, state, step, reason) => {
+  step.previousRunId = step.runId
+  step.runId = null
+  step.reran = true
+  step.state = "pending"
+  save(ctx, state)
+  stepLine(ctx, step, `${reason}: the step dispatches again once`)
+}
+
 const checkStep = async (ctx, state, step) => {
   const { ports } = ctx
   if (step.state === "testing") return checkTests(ctx, state, step)
@@ -368,6 +388,9 @@ const checkStep = async (ctx, state, step) => {
     return
   }
   step.url = run.url
+  if (run.conclusion !== "success" && !step.reran && await ports.runStarted(repoKey, step.runId).catch(() => true) === false) return redispatchLostRun(ctx, state, step, "no job of the run started a step")
+  // A runner that never closes a job lets the job timeout end the run as cancelled though every step passed. A release is idempotent by commit and image digest, and only a run whose jobs show that no deploy, test or app publish began dispatches once more. A mobile build reserves a store version code, so it never does.
+  if (run.conclusion === "cancelled" && step.kind === "release" && !step.reran && await ports.runJobs(repoKey, step.runId).then((jobs) => neverPastPreDeploy(jobs, step.service)).catch(() => false)) return redispatchLostRun(ctx, state, step, "the run ended as cancelled before any deploy, test or app publish began")
   if (step.kind === "ios") {
     if (run.conclusion !== "success") return stopTrain(ctx, state, step, `the run ended as ${run.conclusion}`)
     step.state = "verified"
@@ -412,14 +435,18 @@ const startTrain = async (ctx, state, forced) => {
     return ctx.log(`${iso(ctx.now())} release train idle: ${notes.join("; ")}`)
   }
   const previous = state.train
-  if (previous?.status === "stopped" && !forced) {
-    const wanted = plannedShas(steps)
-    if (Object.entries(wanted).every(([service, sha]) => previous.planned?.[service] === sha)) {
-      return ctx.log(`${iso(ctx.now())} release train waits: the train ${previous.id} stopped at ${previous.stoppedAt} and no later merge changed a planned commit`)
+  let retryOf = null
+  if (previous?.status === "stopped") {
+    const stop = previous.steps.find((step) => step.id === previous.stoppedAt)
+    if (previous.bug != null && stop) retryOf = { bug: previous.bug, stoppedAt: stop.id, plannedSha: stop.plannedSha, error: stop.reason }
+    const retryAt = (previous.endedAt ?? state.lastEndedAt ?? 0) + RETRY_MS
+    // A merge that changes a planned commit starts a train now. With the same commits, the train starts again once the retry time passes.
+    if (!forced && Object.entries(plannedShas(steps)).every(([service, sha]) => previous.planned?.[service] === sha) && ctx.now() < retryAt) {
+      return ctx.log(`${iso(ctx.now())} release train waits: the train ${previous.id} stopped at ${previous.stoppedAt}, no later merge changed a planned commit, and the retry starts at ${iso(retryAt)}`)
     }
   }
   state.requested = false
-  state.train = { id: iso(ctx.now()), status: "running", startedAt: ctx.now(), endedAt: null, steps, mobile: null, bug: null, stoppedAt: null, planned: null }
+  state.train = { id: iso(ctx.now()), status: "running", startedAt: ctx.now(), endedAt: null, steps, mobile: null, bug: null, stoppedAt: null, planned: null, retryOf }
   save(ctx, state)
   ctx.log(`${iso(ctx.now())} release train ${state.train.id} start: ${steps.map((step) => `${step.id} ${step.state === "held" ? "held" : step.plannedSha.slice(0, 9)}`).join(", ")}${notes.length > 0 ? ` (${notes.join("; ")})` : ""}`)
   if (ctx.dryRun) for (const step of steps) stepLine(ctx, step, step.state === "held" ? `would hold: ${step.reason}` : "would dispatch")
@@ -449,11 +476,14 @@ export const releaseTick = async (ctx) => {
   const state = readTrainState(ctx.stateDir)
   if (state.train?.status === "running" || (state.train?.status === "stopped" && state.train.bug === null)) return advanceTrain(ctx, state)
   const forced = state.requested === true
-  if (!forced && state.lastEndedAt !== null && ctx.now() - state.lastEndedAt < CADENCE_MS) {
+  // The 4 hour cadence spaces the trains that ended with no stop. A stopped train has its own hourly retry, and a merge starts a train at once.
+  if (!forced && state.train?.status !== "stopped" && state.lastEndedAt !== null && ctx.now() - state.lastEndedAt < CADENCE_MS) {
     // Only a dry run prints this, so the loop writes no idle line each tick.
     return ctx.dryRun && ctx.log(`${iso(ctx.now())} release train idle: the previous train ended at ${iso(state.lastEndedAt)}, the next starts after ${iso(state.lastEndedAt + CADENCE_MS)}`)
   }
-  if (!forced && !ctx.dryRun && state.lastPlanAt !== null && ctx.now() - state.lastPlanAt < PLAN_EVERY_MS) return
+  // A plan read before the retry time does not count: the retry reads the plan on the first tick after the time.
+  const retryDue = state.train?.status === "stopped" && ctx.now() >= (state.train.endedAt ?? 0) + RETRY_MS && (state.lastPlanAt ?? 0) < (state.train.endedAt ?? 0) + RETRY_MS
+  if (!forced && !ctx.dryRun && !retryDue && state.lastPlanAt !== null && ctx.now() - state.lastPlanAt < PLAN_EVERY_MS) return
   return startTrain(ctx, state, forced)
 }
 
@@ -543,6 +573,8 @@ export const realPorts = ({ run, toolsDirectory, environment = process.env, appS
     listMainRuns: async (key, workflow) => parseJson("gh run list", await gh(["run", "list", "--repo", repoOf(key), "--workflow", workflow, "--branch", "main", "--limit", "100", "--json", "databaseId,headSha,createdAt,event,status,conclusion,url,displayTitle,headBranch"])),
     listRuns: async (key, workflow) => parseJson("gh run list", await gh(["run", "list", "--repo", repoOf(key), "--workflow", workflow, "--event", "workflow_dispatch", "--limit", "30", "--json", "databaseId,headSha,createdAt,event,status,conclusion,url,displayTitle,headBranch"])),
     runStatus: async (key, runId) => parseJson("gh api run", await gh(["api", `repos/${repoOf(key)}/actions/runs/${runId}`, "--jq", "{status,conclusion,url:.html_url,headSha:.head_sha}"])),
+    runStarted: async (key, runId) => parseJson("gh api jobs", await gh(["api", `repos/${repoOf(key)}/actions/runs/${runId}/jobs`, "--jq", "[.jobs[].steps[]? | select(.started_at != null)] | length"])) > 0,
+    runJobs: async (key, runId) => parseJson("gh run jobs", await gh(["run", "view", String(runId), "--repo", repoOf(key), "--json", "jobs", "--jq", ".jobs | map({name,conclusion,steps:(.steps | map({name,conclusion}))})"])),
     failedLog: async (key, runId) => (await gh(["run", "view", String(runId), "--repo", repoOf(key), "--log-failed"])).slice(-20000),
     waitRelease: async ({ repo, workflow, run: runId, sha, workflowSha, serviceUrl }) => {
       const args = ["--repo", repo, "--run", String(runId), "--sha", sha, "--workflow-sha", workflowSha, "--workflow", workflow, "--ceiling-minutes", "0.5", "--poll-seconds", "5", ...(serviceUrl ? ["--service-url", serviceUrl] : [])]

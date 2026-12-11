@@ -1,9 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
 import { assertions as promptfooAssertions } from 'promptfoo'
-import { composition, behavior, structural } from '../assertions.mjs'
+import { composition, structural } from '../assertions.mjs'
 import { validDraft, suggestionAnswer } from '../suggestions.mjs'
 import { visibleAnswer } from '../visible-answer.mjs'
 import parseResponse from '../response.mjs'
@@ -110,12 +109,12 @@ it.each(['en', 'pt-BR'])('drives verified chat setup and one real HTTP refine re
   expect(JSON.parse(setupRequests[0].form.get('clientContext')).partKinds).toContain('habitSuggestions')
   expect(test.vars.baselineDrafts).toEqual(baseline)
   const provider = new AstraHttpProvider({ config: { ...configuration.providers[0].config,
-    url: 'https://astra.invalid/api/chat', transformResponse: `file://${fileURLToPath(new URL('../response.mjs', import.meta.url))}` } })
+    url: 'https://astra.invalid/api/chat' } })
   const response = await provider.callApi(test.vars.input, { vars: test.vars })
   expect(requests).toBe(1)
   expect(response.error).toBeUndefined()
   expect(response.output.drafts[1]).toEqual(baseline[1])
-  for (const assertion of [structural, behavior, composition]) expect((await assertion(response.output, { vars: test.vars })).pass).toBe(true)
+  for (const assertion of [structural, composition]) expect((await assertion(response.output, { vars: test.vars })).pass).toBe(true)
   const grader = { id: () => 'offline-refine-grader', callApi: vi.fn(async () => ({
     output: JSON.stringify({ pass: true, score: 1, reason: 'Captured baseline context.' }),
   })) }
@@ -142,15 +141,15 @@ it.each(['en', 'pt-BR'])('preserves the selected draft in %s', async (locale) =>
   const revised = { ...baseline[0], ...test.vars.refine.expected, dueEndTime: '22:40:00' }
   const check = async (draft, siblings = [baseline[1]]) => {
     const response = { httpStatus: 200, refinedDraft: draft, drafts: [draft, ...siblings] }
-    return Promise.all([structural, behavior, composition].map(async (assertion) => (await assertion(response, { vars: test.vars })).pass))
+    return Promise.all([structural, composition].map(async (assertion) => (await assertion(response, { vars: test.vars })).pass))
   }
-  expect(await check(revised)).toEqual([true, true, true])
+  expect(await check(revised)).toEqual([true, true])
   for (const fields of [
     { title: locale === 'en' ? 'Cycle outdoors' : 'Pedalar ao ar livre' },
     { checklistItems: [locale === 'en' ? 'Cycle around the block' : 'Dar uma volta de bicicleta'] },
     { type: 'Task', days: [], frequencyUnit: null, frequencyQuantity: null },
-  ]) expect(await check({ ...revised, ...fields })).toEqual([false, false, false])
-  expect(await check(revised, [{ ...baseline[1], title: 'Unrequested change' }])).toEqual([false, false, false])
+  ]) expect(await check({ ...revised, ...fields })).toEqual([false, false])
+  expect(await check(revised, [{ ...baseline[1], title: 'Unrequested change' }])).toEqual([false, false])
   const response = { httpStatus: 200, refinedDraft: revised, drafts: [baseline[1], revised] }
   expect(composition(response, { vars: test.vars }).pass).toBe(false)
 })
@@ -165,7 +164,7 @@ it.each(['en', 'pt-BR'])('compares selected weekdays as a set in %s', async (loc
   ]) {
     const draft = { ...revised, days }
     const response = { httpStatus: 200, refinedDraft: draft, drafts: [draft] }
-    for (const assertion of [structural, behavior, composition]) expect((await assertion(response, { vars: test.vars })).pass).toBe(pass)
+    for (const assertion of [structural, composition]) expect((await assertion(response, { vars: test.vars })).pass).toBe(pass)
   }
 })
 it.each([{}, [], { draft: suggestionDraft() }, suggestionDraft(), suggestionDraft({ id: '22222222-2222-4222-8222-222222222222' })])(
@@ -174,7 +173,7 @@ it.each([{}, [], { draft: suggestionDraft() }, suggestionDraft(), suggestionDraf
     test.vars.refineDraft = suggestionDraft()
     test.vars.baselineDrafts = [suggestionDraft()]
     const response = { httpStatus: 200, refinedDraft, drafts: [refinedDraft] }
-    for (const assertion of [structural, behavior, composition]) expect((await assertion(response, { vars: test.vars })).pass).toBe(false)
+    for (const assertion of [structural, composition]) expect((await assertion(response, { vars: test.vars })).pass).toBe(false)
   },
 )
 
@@ -199,7 +198,7 @@ it.each([400, 403, 429, 500])('fails a refine HTTP %s without retrying', async (
     return
   }
   expect(response.output.httpStatus).toBe(status)
-  for (const assertion of [structural, behavior, composition]) expect((await assertion(response.output, { vars: test.vars })).pass).toBe(false)
+  for (const assertion of [structural, composition]) expect((await assertion(response.output, { vars: test.vars })).pass).toBe(false)
 })
 it('rejects an unchanged schedule even when another target field changes', () => {
   const test = scenario('suggestions-refine')

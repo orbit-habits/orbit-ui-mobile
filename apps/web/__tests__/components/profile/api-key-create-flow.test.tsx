@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
+import { createMockApiKeyCreateResponse } from '@orbit/shared/__tests__/factories'
 import type { ApiKeyCreateResponse } from '@orbit/shared/types'
 import { ApiKeyCreateFlow } from '@/components/profile/api-key-create-flow'
 import { captureGuidedFlowEvent } from '@/lib/posthog'
@@ -15,7 +16,7 @@ vi.mock('@/components/ui/date-field', () => ({
     <input aria-label={label} data-date-field="" type="date" min={minDate} value={value} onChange={(event) => onChange(event.target.value)} />,
 }))
 
-const createdKey = { id: 'key-1', name: 'Claude Desktop', keyPrefix: 'orb_', scopes: [], isReadOnly: true, expiresAtUtc: null, createdAtUtc: '2026-11-13T00:00:00Z', lastUsedAtUtc: null, isRevoked: false, key: 'orb_secret_value' } satisfies ApiKeyCreateResponse
+const createdKey = createMockApiKeyCreateResponse({ name: 'Claude Desktop', keyPrefix: 'orb_', isReadOnly: true, createdAtUtc: '2026-11-13T00:00:00Z', key: 'orb_secret_value' })
 
 function stubMedia(reducedMotion: boolean) {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: reducedMotion && query.includes('prefers-reduced-motion'), media: query, addEventListener: () => {}, removeEventListener: () => {} }))
@@ -89,7 +90,10 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     fireEvent.click(screen.getByRole('button', { name: messages.common.continue }))
     fireEvent.click(screen.getByRole('button', { name: messages.orbitMcp.permReadWrite }))
     expect(screen.getByRole('heading', { level: 1, name: messages.profile.apiKeys.scopeLabel })).toBeInTheDocument()
-    fireEvent.change(screen.getByRole('textbox', { name: messages.profile.apiKeys.scopeLabel }), { target: { value: 'habits:read' } })
+    expect(screen.getByRole('button', { name: messages.common.continue })).toBeDisabled()
+    expect(screen.getByRole('group', { name: messages.profile.apiKeys.scopeLabel })).toBeInstanceOf(HTMLFieldSetElement)
+    fireEvent.click(screen.getByRole('checkbox', { name: messages.profile.apiKeys.scopes.writeHabits }))
+    fireEvent.click(screen.getByRole('checkbox', { name: messages.profile.apiKeys.scopes.readHabits }))
     fireEvent.click(screen.getByRole('button', { name: messages.common.continue }))
     const picker = screen.getByLabelText(messages.profile.apiKeys.expiryDayLabel)
     expect(picker).toHaveAttribute('min', '2026-11-16')
@@ -97,7 +101,7 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     expect(picker).toHaveValue('2026-11-20')
     expect(screen.getByRole('button', { name: messages.common.never })).toHaveAttribute('aria-pressed', 'false')
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.profile.apiKeys.scopeAction })) })
-    expect(onCreate).toHaveBeenCalledWith({ name: 'Script', scopes: ['habits:read'], expiresAtUtc: '2026-11-20T14:59:59.000Z' }, expect.any(Function))
+    expect(onCreate).toHaveBeenCalledWith({ name: 'Script', scopes: ['read_habits', 'write_habits'], expiresAtUtc: '2026-11-20T14:59:59.000Z' }, expect.any(Function))
   })
 
   it('hands the flow to the code question without reporting it as left', async () => {

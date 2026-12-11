@@ -21,7 +21,7 @@ describe('initSentry deployment environment', () => {
       vi.stubEnv('EXPO_PUBLIC_SENTRY_ENVIRONMENT', environment)
       vi.stubEnv('EXPO_PUBLIC_SENTRY_DSN', 'https://public@example.com/1')
 
-      const { initSentry, scrubEvent } = await import('@/lib/sentry')
+      const { initSentry, beforeSendEvent } = await import('@/lib/sentry')
       initSentry()
 
       expect(Sentry.init).toHaveBeenCalledExactlyOnceWith({
@@ -30,7 +30,7 @@ describe('initSentry deployment environment', () => {
         environment: environment || 'production',
         sendDefaultPii: false,
         tracesSampler: expect.any(Function),
-        beforeSend: scrubEvent,
+        beforeSend: beforeSendEvent,
       })
     },
   )
@@ -47,4 +47,31 @@ describe('initSentry deployment environment', () => {
       enabled: false,
     }))
   })
+})
+
+describe('the Sentry beforeSend hook', () => {
+  function apiError(status: number, code?: string): Error {
+    return Object.assign(new Error(`Failed with status ${status}`), { name: 'ApiClientError', status, code })
+  }
+
+  async function send(originalException: unknown) {
+    const { initSentry } = await import('@/lib/sentry')
+    initSentry()
+    const beforeSend = vi.mocked(Sentry.init).mock.calls[0]?.[0]?.beforeSend
+    return beforeSend?.({ type: undefined, user: { id: 'opaque', email: 'a@example.com' } }, { originalException })
+  }
+
+  it.each([
+    [502, undefined], [503, undefined], [504, undefined], [520, undefined], [524, undefined],
+    [503, 'AI_UNAVAILABLE'], [409, 'CONCURRENT_UPDATE_CONFLICT'],
+  ])('drops status %i, code %s', async (status, code) => {
+    expect(await send(apiError(status, code))).toBeNull()
+  })
+
+  it.each([apiError(500), apiError(400), new Error('Failed with status 502')])(
+    'still sends %o after scrubbing',
+    async (error) => {
+      expect((await send(error))?.user).toEqual({ id: 'opaque' })
+    },
+  )
 })

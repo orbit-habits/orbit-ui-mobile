@@ -181,6 +181,8 @@ const gateReviewCases = () => {
     testResult: { ok: true, output: "ORBIT TOOLS GATE OK" },
   })
   T(`${N}: gateReviewInput carries locked paths, test output and whole diff`, input.includes("Locked gate paths: tools/drive.mjs") && input.includes("ORBIT TOOLS GATE OK") && input.includes("+const ok = true"))
+  const fixedInput = gateReviewInput({ item: "ui#1", pull: { headRef: "b", headSha: "h", baseSha: "m" }, diff: "", testResult: { ok: true, output: "" }, findings: [{ path: "a.mjs", line: 3, body: "BLOCKING: x" }] })
+  T(`${N}: gateReviewInput lists the BLOCKING findings that the fix must settle`, fixedInput.includes("- a.mjs:3: BLOCKING: x"))
 }
 
 const lockJudgeCases = () => {

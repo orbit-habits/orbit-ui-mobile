@@ -91,14 +91,7 @@ export function CalendarSyncEventRow({
         style={{ gap: 12, paddingBlock: SPACING.s12, '--calendar-event-fill': importIssue ? 'var(--bg-elev)' : selected ? 'rgba(var(--primary-rgb), 0.06)' : 'transparent' } as CSSProperties}
       >
         <span data-slot="list-row-content" id={`${titleId}-details`} data-calendar-event-disclosure="" className="flex-1 min-w-0 block">
-          <PersonalText id={titleId}
-            style={{
-              fontFamily: 'var(--font-sans)',
-              fontSize: 17,
-              fontWeight: 500,
-              color: importIssue ? 'var(--fg-3)' : 'var(--fg-1)',
-              paddingInline: SPACING.s0,
-            }}
+          <PersonalText id={titleId} size="md" weight={500} tone={importIssue ? 'fg3' : 'fg1'} flush
            expanded={expanded}>{event.title}</PersonalText>
           <span
             className="flex flex-wrap items-center"
@@ -149,14 +142,7 @@ export function CalendarSyncEventRow({
               </span>
             )}
             {event.calendarName && (
-              <PersonalText expanded={expanded} id={calendarNameId}
-                className="min-w-0"
-                style={{
-                  fontFamily: 'var(--font-sans)',
-                  paddingInline: SPACING.s0,
-                  fontSize: 12,
-                  color: 'var(--fg-2)',
-                }}
+              <PersonalText expanded={expanded} id={calendarNameId} size="xs" tone="fg2" flush
               >{event.calendarName}</PersonalText>
             )}
           </span>

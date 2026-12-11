@@ -5,7 +5,6 @@ import { ApiClientError } from '@orbit/shared'
 import { createTurnstileLoadFailureReporter } from '@orbit/shared/hooks/turnstile-token-core'
 import {
   beforeSendEvent,
-  isExpectedApiClientError,
   scrubEvent,
 } from '@/lib/sentry-scrub'
 
@@ -70,42 +69,14 @@ describe('scrubEvent', () => {
   })
 })
 
-describe('isExpectedApiClientError', () => {
-  it.each([502, 503, 504, 520, 521, 522, 523, 524])(
-    'treats transient gateway status %i as expected',
-    (status) => {
-      expect(isExpectedApiClientError(new ApiClientError(status, 'gateway'))).toBe(true)
-    },
-  )
-
-  it('treats the AI-unavailable code as expected', () => {
-    const error = new ApiClientError(503, 'AI service temporarily unavailable', {
-      code: 'AI_UNAVAILABLE',
-    })
-    expect(isExpectedApiClientError(error)).toBe(true)
-  })
-
-  it('treats the optimistic-concurrency conflict code as expected', () => {
-    const error = new ApiClientError(409, 'changed at the same time', {
-      code: 'CONCURRENT_UPDATE_CONFLICT',
-    })
-    expect(isExpectedApiClientError(error)).toBe(true)
-  })
-
-  it('does not treat a genuine 500 as expected', () => {
-    expect(isExpectedApiClientError(new ApiClientError(500, 'boom'))).toBe(false)
-  })
-
-  it('does not treat a validation 400 as expected', () => {
-    const error = new ApiClientError(400, 'bad', { code: 'VALIDATION_ERROR' })
-    expect(isExpectedApiClientError(error)).toBe(false)
-  })
-
-  it('ignores non-ApiClientError values', () => {
-    expect(isExpectedApiClientError(new Error('Failed with status 520'))).toBe(false)
-    expect(isExpectedApiClientError(undefined)).toBe(false)
-  })
-})
+function otherCopyError(status: number, code?: string): Error {
+  class ApiClientError extends Error {
+    override name = 'ApiClientError'
+    status = status
+    code = code
+  }
+  return new ApiClientError(`Failed with status ${status}`)
+}
 
 describe('beforeSendEvent', () => {
   function makeHint(originalException: unknown): EventHint {
@@ -116,6 +87,20 @@ describe('beforeSendEvent', () => {
     const hint = makeHint(new ApiClientError(520, 'Failed with status 520'))
     expect(beforeSendEvent(makeEvent(), hint)).toBeNull()
   })
+
+  it.each([
+    [502, undefined], [503, undefined], [504, undefined], [520, undefined], [524, undefined],
+    [503, 'AI_UNAVAILABLE'], [409, 'CONCURRENT_UPDATE_CONFLICT'],
+  ])('drops status %i, code %s thrown by another copy of the class', (status, code) => {
+    expect(beforeSendEvent(makeEvent(), makeHint(otherCopyError(status, code)))).toBeNull()
+  })
+
+  it.each([otherCopyError(500), otherCopyError(400), new Error('Failed with status 502')])(
+    'still sends %o after scrubbing',
+    (error) => {
+      expect(beforeSendEvent(makeEvent(), makeHint(error))?.user).toEqual({ id: 'opaque-guid' })
+    },
+  )
 
   it('scrubs and forwards unexpected errors', () => {
     const hint = makeHint(new ApiClientError(500, 'boom'))

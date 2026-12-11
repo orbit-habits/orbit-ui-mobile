@@ -1,10 +1,10 @@
-import { useCallback, useState, useSyncExternalStore } from 'react'
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AccessibilityInfo, findNodeHandle, Text, View } from 'react-native'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
-import { AnswerBlockController, answerUsesQuickOptions, getAnswerBlockView, type AnswerBlockProps, type AnswerBlockView, type AnswerBlockState } from '@orbit/shared/chat'
+import { AnswerBlockController, answerUsesQuickOptions, getAnswerBlockView, type AnswerBlockProps, type AnswerBlockView, type AnswerBlockState, type AnswerTranslator } from '@orbit/shared/chat'
 import { BlockFrame } from '@/components/ui/block-frame'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { RadioRow } from '@/components/ui/select-check'
@@ -17,6 +17,8 @@ import { Input } from '@/components/ui/input'
 import { OptionCard, useOptionGridStyle } from '@/components/ui/option-card'
 import { useFlag } from '@/hooks/use-flag'
 import { Check, Lock, ArrowUp } from '@/components/ui/icons'
+import { focusComposerInput } from '@/lib/composer-focus'
+import { focusMovedAwayFrom } from '@/lib/focus-moved-away'
 
 type AnswerContentProps = Readonly<{
   view: AnswerBlockView
@@ -78,16 +80,27 @@ function TerminalAnswer({ text, answered, focus }: Readonly<{ text: string; answ
   </View>
 }
 
+function closeHandler(closable: boolean, props: AnswerBlockProps, controller: AnswerBlockController, t: AnswerTranslator): (() => void) | undefined {
+  if (!closable) return undefined
+  return () => {
+    void controller.close(props, t)
+    focusComposerInput()
+    AccessibilityInfo.announceForAccessibility(t('closed'))
+  }
+}
+
 export function AnswerBlock(props: AnswerBlockProps) {
   const { t: translate, i18n } = useTranslation()
-  const t: import('@orbit/shared/chat').AnswerTranslator = (key, values) => translate(`chat.choice.${key}`, values)
+  const t: AnswerTranslator = (key, values) => translate(`chat.choice.${key}`, values)
   const [controller] = useState(() => new AnswerBlockController())
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const view = getAnswerBlockView(props, state, t)
-  const submit = () => controller.submit(props, t, i18n.language)
+  const root = useRef<View>(null)
+  const submit = () => controller.submit(props, t, i18n.language, focusMovedAwayFrom(root))
 
-  return <View style={{ minWidth: 0 }} testID={`answer-block-${props.definition.kind}`}>
+  return <View ref={root} style={{ minWidth: 0 }} testID={`answer-block-${props.definition.kind}`}>
     {view.closed ? <TerminalAnswer text={view.closed} answered={view.answered} focus={controller.focusWhenClosed} /> : <BlockFrame state={view.acting ? 'acting' : 'resting'} title={view.title} wrapTitle items={[]}
+      onClose={closeHandler(view.closable, props, controller, t)} closeDisabled={view.closeDisabled}
       body={<AnswerBody view={view} state={state} controller={controller} submit={submit} />}
       actions={<AnswerSubmit view={view} submit={submit} />} />}
   </View>

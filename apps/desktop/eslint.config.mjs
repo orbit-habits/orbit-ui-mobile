@@ -4,6 +4,7 @@ import noComments from "../../eslint-rules/no-comments.cjs"
 import noFullbleedButton from "../../eslint-rules/no-fullbleed-button.cjs"
 import noDecorativeGlow from "../../eslint-rules/no-decorative-glow.cjs"
 import noDoubleAssertion from "../../eslint-rules/no-double-assertion.cjs"
+import noFeatureKeyAssertion from "../../eslint-rules/no-feature-key-assertion.cjs"
 import noOvershootEasing from "../../eslint-rules/no-overshoot-easing.cjs"
 import noRawFontFeatureTag from "../../eslint-rules/no-raw-font-feature-tag.cjs"
 import noRawGradient from "../../eslint-rules/no-raw-gradient.cjs"
@@ -48,6 +49,7 @@ export default [
           "no-fullbleed-button": noFullbleedButton,
           "no-decorative-glow": noDecorativeGlow,
           "no-double-assertion": noDoubleAssertion,
+          "no-feature-key-assertion": noFeatureKeyAssertion,
           "no-overshoot-easing": noOvershootEasing,
           "no-raw-font-feature-tag": noRawFontFeatureTag,
           "no-raw-gradient": noRawGradient,
@@ -60,6 +62,7 @@ export default [
     rules: {
       "local/no-comments": "error",
       "local/no-double-assertion": "error",
+      "local/no-feature-key-assertion": "error",
       "local/spacing-scale": "error",
       "local/no-fullbleed-button": "error",
       "local/no-unjustified-disable": "error",

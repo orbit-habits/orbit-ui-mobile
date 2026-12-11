@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { apiKeyCreatePosition, apiKeyCreatePrimary, apiKeyTextStepIssue, readApiKeyCreateSubmission } from '../utils/api-key-create-flow'
+import { API_KEY_SCOPE_OPTIONS, apiKeyCreatePosition, apiKeyCreatePrimary, apiKeyTextStepIssue, readApiKeyCreateSubmission, toggleApiKeyScope } from '../utils/api-key-create-flow'
+import en from '../i18n/en.json'
 
 describe('API key create flow position', () => {
   it('asks for the scope only for a scoped key', () => {
@@ -27,33 +28,44 @@ describe('API key create flow position', () => {
 
 describe('API key text steps', () => {
   it('keeps the name step on an empty or too long name, and lets a good name go on', () => {
-    expect(apiKeyTextStepIssue('name', '  ', '')).toBe('name')
-    expect(apiKeyTextStepIssue('name', 'x'.repeat(500), '')).toBe('name')
-    expect(apiKeyTextStepIssue('name', 'Laptop', '')).toBeNull()
+    expect(apiKeyTextStepIssue('name', '  ', [])).toBe('name')
+    expect(apiKeyTextStepIssue('name', 'x'.repeat(500), [])).toBe('name')
+    expect(apiKeyTextStepIssue('name', 'Laptop', [])).toBeNull()
   })
 
-  it('keeps the scope step on an empty scope, and lets a scope go on', () => {
-    expect(apiKeyTextStepIssue('scope', 'Laptop', '   ')).toBe('scope')
-    expect(apiKeyTextStepIssue('scope', 'Laptop', 'habits:read')).toBeNull()
+  it('keeps the scope step with no scope picked, and lets one scope or more go on', () => {
+    expect(apiKeyTextStepIssue('scope', 'Laptop', [])).toBe('scope')
+    expect(apiKeyTextStepIssue('scope', 'Laptop', ['read_habits', 'write_habits'])).toBeNull()
+  })
+
+  it('offers the 12 scopes of habits, goals, tags, profile, notifications and calendar, each with a plain name', () => {
+    expect(API_KEY_SCOPE_OPTIONS).toHaveLength(12)
+    for (const { labelKey } of API_KEY_SCOPE_OPTIONS) expect(labelKey.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], en)).toEqual(expect.any(String))
+  })
+
+  it('adds and removes one scope and keeps the order of the list', () => {
+    const both = toggleApiKeyScope(toggleApiKeyScope([], 'write_habits', true), 'read_habits', true)
+    expect(both).toEqual(['read_habits', 'write_habits'])
+    expect(toggleApiKeyScope(both, 'read_habits', false)).toEqual(['write_habits'])
   })
 })
 
 describe('API key create submission', () => {
-  it('sends the trimmed name, the trimmed scope of a scoped key and no expiry for a key that never expires', () => {
-    expect(readApiKeyCreateSubmission({ name: ' Laptop ', scope: ' habits:read ', expiresAt: '', scoped: true }))
-      .toEqual({ kind: 'ready', request: { name: 'Laptop', scopes: ['habits:read'], expiresAtUtc: null } })
-    expect(readApiKeyCreateSubmission({ name: 'Laptop', scope: 'ignored', expiresAt: '', scoped: false }))
+  it('sends the trimmed name, every picked scope of a scoped key and no expiry for a key that never expires', () => {
+    expect(readApiKeyCreateSubmission({ name: ' Laptop ', scopes: ['read_habits', 'write_habits'], expiresAt: '', scoped: true }))
+      .toEqual({ kind: 'ready', request: { name: 'Laptop', scopes: ['read_habits', 'write_habits'], expiresAtUtc: null } })
+    expect(readApiKeyCreateSubmission({ name: 'Laptop', scopes: ['read_habits'], expiresAt: '', scoped: false }))
       .toEqual({ kind: 'ready', request: { name: 'Laptop', expiresAtUtc: null } })
   })
 
   it('sends a future expiry as UTC', () => {
-    const submission = readApiKeyCreateSubmission({ name: 'Laptop', scope: '', expiresAt: '2999-01-31T23:59:59', scoped: false })
+    const submission = readApiKeyCreateSubmission({ name: 'Laptop', scopes: [], expiresAt: '2999-01-31T23:59:59', scoped: false })
     expect(submission).toEqual({ kind: 'ready', request: { name: 'Laptop', expiresAtUtc: '2999-01-31T23:59:59.000Z' } })
   })
 
   it('goes back to the name for a bad name, and stays on the expiry for a passed expiry with a good name', () => {
-    expect(readApiKeyCreateSubmission({ name: '', scope: '', expiresAt: '2000-01-01T00:00:00', scoped: false })).toEqual({ kind: 'name' })
-    expect(readApiKeyCreateSubmission({ name: 'Laptop', scope: '', expiresAt: '2000-01-01T00:00:00', scoped: false })).toEqual({ kind: 'expiry' })
+    expect(readApiKeyCreateSubmission({ name: '', scopes: [], expiresAt: '2000-01-01T00:00:00', scoped: false })).toEqual({ kind: 'name' })
+    expect(readApiKeyCreateSubmission({ name: 'Laptop', scopes: [], expiresAt: '2000-01-01T00:00:00', scoped: false })).toEqual({ kind: 'expiry' })
   })
 })
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { holdAccount, recoverSameAccount, replaceAccountWith } from '@/__tests__/support/account-change'
@@ -38,6 +38,7 @@ return { useLogHabit: () => ({ mutate: mocks.logHabit, isPending: false }),
 
 import { CommandPalette } from '@/components/command/command-palette'
 import { useShellStore } from '@/stores/shell-store'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 
 const NavIcon = () => <svg data-testid="nav-icon" />
 const navItems = [{ id: 'hoje', label: 'Today', icon: NavIcon, onSelect: () => mocks.push('/') }] as const
@@ -54,7 +55,7 @@ let habitsQuery: { data?: ReturnType<typeof buildQueryData>; isPending: boolean;
 
 async function renderPalette() {
   const view = render(<CommandPalette navItems={navItems} onCreateHabit={vi.fn()} />)
-  await act(async () => { await vi.dynamicImportSettled() })
+  await waitForLazyContent()
   await screen.findByRole('combobox')
   return view
 }

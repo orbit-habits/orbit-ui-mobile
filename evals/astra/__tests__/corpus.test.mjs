@@ -10,9 +10,9 @@ const configuration = parse(readFileSync(new URL('../promptfooconfig.yaml', impo
 const scenarios = parse(readFileSync(new URL('../scenarios.yaml', import.meta.url), 'utf8'))
 const textOccurrenceCount = /\b(?:appear(?:s)?|occur(?:s)?|mention(?:ed)?|repeat(?:ed)?)\b[^.;]*\b(?:(?:exactly|only) once|once|one (?:time|occurrence)|twice)\b/i
 it('includes every scenario identity in the launch corpus', () => {
-  expect(corpus).toHaveLength(184)
-  expect(scenarios).toHaveLength(51)
-  expect(new Set([...corpus, ...scenarios].map((entry) => entry.metadata.id)).size).toBe(235)
+  expect(corpus).toHaveLength(194)
+  expect(scenarios).toHaveLength(52)
+  expect(new Set([...corpus, ...scenarios].map((entry) => entry.metadata.id)).size).toBe(246)
 })
 // The merge (merge-reports.mjs) and the reset (fixtures/reset.mjs) take the corpus from readCorpus, so a module that names a
 // corpus file by itself, in any quote and in any folder of the eval or of tools, is a second reader that can drift.
@@ -107,17 +107,26 @@ it.each(firstGroupIds)('grades %s by its outcome and by no tool name', (id) => {
 })
 it('counts the cases of each outcome form', () => {
   const forms = Object.groupBy(everyCase.filter((entry) => gradedByOutcome(entry.vars)), (entry) => outcomeForm(entry.vars)[0])
-  expect(Object.fromEntries(Object.entries(forms).map(([form, entries]) => [form, entries.length]))).toEqual({ read: 126, changes: 97, question: 6, refusal: 4 })
+  expect(Object.fromEntries(Object.entries(forms).map(([form, entries]) => [form, entries.length]))).toEqual({ read: 131, changes: 103, question: 6, refusal: 4 })
 })
-it('gives each case one grade method', () => {
+it('gives each case one grade method: an outcome, or the refine grade of a draft', () => {
   for (const { metadata, vars } of everyCase) {
-    // A refine case grades the revised draft that the refine route returns: it holds neither an outcome nor a tool name.
-    if (vars.refine) {
-      expect([gradedByOutcome(vars), vars.expectations !== undefined], metadata.id).toEqual([false, false])
-      continue
-    }
-    expect(gradedByOutcome(vars) !== (vars.expectations !== undefined), metadata.id).toBe(true)
+    expect(gradedByOutcome(vars) !== (vars.refine !== undefined), metadata.id).toBe(true)
   }
+  expect(everyCase.filter((entry) => !gradedByOutcome(entry.vars)).map((entry) => entry.metadata.id))
+    .toEqual(['composition-suggestions-refine-en', 'composition-suggestions-refine-pt-BR'])
+})
+it.each(everyCase.map((entry) => entry.metadata.id))('holds no tool-name key in the turn or the setup of %s', (id) => {
+  const { vars } = everyCase.find((entry) => entry.metadata.id === id)
+  expect(heldKeys(vars).filter((key) => key === 'expectations' || TOOL_NAME_KEYS.includes(key))).toEqual([])
+  expect(heldKeys(vars.setup).filter((key) => key === 'expectations' || TOOL_NAME_KEYS.includes(key))).toEqual([])
+})
+it('gives the refine cases the structure, composition and rubric assertions and no tool-name assertion', () => {
+  for (const id of ['composition-suggestions-refine-en', 'composition-suggestions-refine-pt-BR']) {
+    expect(corpusTests().find((test) => test.metadata.id === id).assert).toBeUndefined()
+  }
+  expect(configuration.defaultTest.assert.map((assertion) => assertion.metric))
+    .toEqual(['toolStructure', 'composition', 'proactiveOffers', 'finalAnswer'])
 })
 // The offers: each case states its expected outcome and holds no tool-name grade, in the file and from the run. The run
 // adds nothing to a case (configureOffers), so the 36 cases that hold no expectation in the file still hold none.

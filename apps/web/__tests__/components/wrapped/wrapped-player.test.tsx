@@ -2,6 +2,7 @@ import { referralCopyCases } from '@orbit/shared/__tests__/referral-copy-fixture
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import type { ReactNode } from 'react'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { createMockProfile, createMockRecap, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
@@ -258,6 +259,7 @@ describe('WrappedPlayer', () => {
     renderPlayer(vi.fn(), <AppToastHost />)
     act(() => { useAppToastStore.getState().showQueued('App updated', 'Reload', reload) })
 
+    await waitForLazyContent()
     await screen.findByText('App updated')
     const dialog = screen.getByRole('dialog', { name: 'wrapped.title' })
     const notice = dialog.querySelector('[data-shell-notice]')

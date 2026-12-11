@@ -1,8 +1,10 @@
 import React from 'react'
-import { View } from 'react-native'
+import { View, type StyleProp, type TextStyle } from 'react-native'
 import { act, create } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
+import { TOUCH_TARGET_MIN } from '@orbit/shared/theme'
+import { measureProfileRow, naturalTextWidth } from '@/__tests__/support/profile-row-geometry'
 import { measureSafeArea, type GeometryHost, type GeometryTree } from '@/__tests__/support/safe-area-geometry'
 import { __setWindowDimensions } from '@/test-mocks/react-native'
 import { testI18n } from '@/__tests__/support/i18n'
@@ -29,6 +31,10 @@ vi.mock('@/components/ui/flow-screen', async () => {
 
 const HEIGHT = 780
 const STEPS = ['what', 'track', 'amount', 'deadline', 'habits', 'summary'] as const
+const UNIT = 'páginas dos livros da minha mesa'
+const HABITS = ['Morning run', 'Read 20 pages', 'Meditate 10 minutes']
+const FROM_HABIT = 'Walk the dog around the lake before work and then stretch for ten minutes on the back porch with a cup of tea'
+const AUTHORED = [UNIT, FROM_HABIT, ...HABITS]
 let tree: GeometryTree | null = null
 afterEach(async () => { if (tree) await act(() => tree!.unmount()); tree = null })
 
@@ -60,11 +66,12 @@ async function reach(step: (typeof STEPS)[number]) {
   await tap(t('goals.form.typeStandard'))
   if (step === 'amount') return
   await type(t('goals.form.targetValueQuestion'), '12')
-  await type(t('goals.form.unitQuestion'), 'livros')
+  await type(t('goals.form.unitQuestion'), UNIT)
   await tap(t('habits.flow.continue'))
   if (step === 'deadline') return
   await tap(t('goals.flow.deadline.yearEnd'))
   if (step === 'habits') return
+  for (const habit of HABITS) await tap(habit)
   await tap(t('habits.flow.continue'))
 }
 
@@ -76,15 +83,42 @@ function expectCentred(width: number, stepKey: string) {
   expect(Math.abs((block.top + block.bottom) / 2 - (free.top + free.bottom) / 2)).toBeLessThanOrEqual(1)
 }
 
+async function expectChipsInCard(width: number) {
+  for (const node of tree!.root.findAll((item) => String(item.type) === 'Text' && typeof item.props.onLayout === 'function')) {
+    const measured = naturalTextWidth(String(node.props.children), node.props.style as StyleProp<TextStyle>)
+    await act(() => { (node.props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { x: 0, y: 0, width: measured, height: 20 } } }) })
+  }
+  const geometry = measureProfileRow(tree!.toJSON(), width, 1)
+  const card = geometry.boxes.find((box) => box.testID === 'summary-card')!
+  const title = geometry.controls.find((control) => control.top >= card.top && control.bottom <= card.bottom)!
+  const chips = geometry.texts.filter((text) => text.top >= title.bottom && text.bottom <= card.bottom)
+  expect(chips.length).toBeGreaterThanOrEqual(3)
+  for (const chip of chips) {
+    const authored = AUTHORED.some((value) => chip.label.includes(value))
+    expect([authored || chip.lines === 1, chip.clipped, chip.left >= card.left + 16, chip.right <= card.right - 16], chip.label).toEqual([true, false, true, true])
+  }
+  for (const control of geometry.controls.filter((item) => item.top >= title.bottom && item.bottom <= card.bottom)) expect(control.height).toBeGreaterThanOrEqual(TOUCH_TARGET_MIN)
+}
+
 describe.each([320, 360, 384, 412])('guided goal flow block at %i px', (width) => {
   describe.each(['pt-BR', 'en'])('in %s', (language) => {
     it.each(STEPS)('centres the %s block in the space between the header and the primary action', async (step) => {
       mocks.language = language
-      mocks.habits.data.habitsById = new Map([1, 2, 3].map((index) => [`h${index}`, createMockHabit({ id: `h${index}`, title: `Habit ${index}` })]))
+      mocks.habits.data.habitsById = new Map(HABITS.map((title, index) => [`h${index + 1}`, createMockHabit({ id: `h${index + 1}`, title })]))
       __setWindowDimensions({ width, height: HEIGHT, scale: 1, fontScale: 1 })
       await act(() => { tree = create(<View style={{ width, height: HEIGHT }}><CreateGoalSheet open onClose={vi.fn()} /></View>) as GeometryTree })
       await reach(step)
       expectCentred(width, step)
+      if (step === 'summary') await expectChipsInCard(width)
+    })
+
+    it('keeps a long habit title of a flow started from a habit inside the card', async () => {
+      mocks.language = language
+      __setWindowDimensions({ width, height: HEIGHT, scale: 1, fontScale: 1 })
+      await act(() => { tree = create(<View style={{ width, height: HEIGHT }}><CreateGoalSheet open onClose={vi.fn()} fromHabit={{ title: FROM_HABIT }} /></View>) as GeometryTree })
+      await reach('habits')
+      expectCentred(width, 'summary')
+      await expectChipsInCard(width)
     })
 
     it('centres the edit summary', async () => {
@@ -93,6 +127,7 @@ describe.each([320, 360, 384, 412])('guided goal flow block at %i px', (width) =
       const goal = { id: 'g1', title: 'Correr 100 km', targetValue: 100, unit: 'km', deadline: '2026-12-31', type: 'Standard' }
       await act(() => { tree = create(<View style={{ width, height: HEIGHT }}><EditGoalModal open onClose={vi.fn()} goal={goal} /></View>) as GeometryTree })
       expectCentred(width, 'summary')
+      await expectChipsInCard(width)
     })
 
     it('centres the result dialog panel', async () => {

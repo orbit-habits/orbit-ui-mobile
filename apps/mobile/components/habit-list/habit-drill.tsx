@@ -125,7 +125,7 @@ export function HabitDrill({
             <ArrowLeft size={20} color={tokens.fg1} strokeWidth={2} />
           </MotionPressable>
           <View style={styles.drillHeading}>
-            <PersonalText onClampedChange={setClamped} accessibilityRole="header" style={styles.drillTitle}>
+            <PersonalText onClampedChange={setClamped} accessibilityRole="header" role="h2">
               {drill.currentParent?.title ?? ''}
             </PersonalText>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
