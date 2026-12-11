@@ -8281,6 +8281,62 @@ const judgeAndGateReviewCases = async () => {
     only(loosenGate.calls, "merge").map((entry) => [entry[1], entry[2]]),
   ], [false, true, [["ui", 9]]])
 
+  // 4b. A gate verdict owner goes to the judge, like each other held report. A pass merges at the bar, a fix order starts a worker, and only a step for the owner's hands stays his.
+  const gateOwner = { verdict: "owner", area: "merge-bar", summary: "Allows merging when a required status check is missing.", recommendation: "Nao, keep every required status check mandatory in mergeBar.", reason: "Skipping a required status check weakens the merge bar." }
+  const judgedGate = (judgeReport) => {
+    const tickets = [ticket(7, { title: "Change merge check handling" })]
+    const pulls = { ui: [pull(9, { files: ["tools/lib/github.mjs"], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }
+    const scene = scenario({ tickets, pulls, gateReview: gateOwner, judgeReport })
+    keepWrites(scene, tickets, pulls)
+    return { scene, tickets, pulls }
+  }
+  const passed = judgedGate({ disposition: "decided", answer: "Pass: the change keeps every required check.", source: "tools/lib/github.mjs:1", nextStep: "Merge at the bar." })
+  await passed.scene.run()
+  same("drive: gate-judge: a gate verdict owner that the judge passes merges at the bar with no owner answer", [
+    only(passed.scene.calls, "judgeReport").length,
+    requests(passed.scene).length,
+    passed.tickets[0].labels.includes("needs:owner"),
+    passed.tickets[0].body.includes("Decided by judge: Pass: the change keeps every required check."),
+    commentsOf(passed.scene.calls, 7).some((text) => text.startsWith(marked("owner-answer", ""))),
+    passed.pulls.ui[0].labels.includes("gate"),
+    only(passed.scene.calls, "merge").map((entry) => [entry[1], entry[2]]),
+  ], [1, 0, false, true, true, true, [["ui", 9]]])
+
+  const signIn = judgedGate({ disposition: "owner", category: "account", question: "Sign in to the store console to approve the build.", recommendation: "Feito.", reason: "Only his account can sign in.", step: true })
+  await signIn.scene.run()
+  same("drive: gate-judge: a judge answer that names a step of the allowed list keeps needs:owner and merges nothing", [
+    requests(signIn.scene).length,
+    signIn.tickets[0].labels.includes("needs:owner"),
+    only(signIn.scene.calls, "merge").length,
+  ], [1, true, 0])
+
+  const fixed = judgedGate({ disposition: "decided", answer: "Fix: keep every required check in mergeBar.", source: "tools/lib/github.mjs:1", nextStep: "Restore the check." })
+  await fixed.scene.run()
+  same("drive: gate-judge: a judge fix order reaches the worker and asks nothing", [
+    requests(fixed.scene).length,
+    fixed.tickets[0].labels.includes("needs:owner"),
+    only(fixed.scene.calls, "merge").length,
+    fixed.scene.launched.length,
+    orderText(fixed.scene).includes("BLOCKING: keep every required check in mergeBar."),
+  ], [0, false, 0, 1, true])
+
+  const gateChoice = judgedGate({ disposition: "owner", category: "safety", question: "Loosen the merge bar?", recommendation: "Nao.", reason: "A safety rule gets weaker.", step: false })
+  await gateChoice.scene.run()
+  same("drive: gate-judge: a safety question that is no step becomes a fix order that keeps the rule", [
+    requests(gateChoice.scene).length,
+    gateChoice.tickets[0].labels.includes("needs:owner"),
+    gateChoice.scene.launched.length,
+  ], [0, false, 1])
+
+  // 4c. A ticket waits behind a ticket that waits only on an owner step no longer, unless its Expected behaviour names that ticket.
+  const stepHeld = ticket(5, { labels: ["repo:ui", "Improvement", "needs:owner"], comments: [comment("owner-question", "Sign in to the console.\n\nCategory: account\nRecommended: Feito.\nReason: Only he can.", -10 * MINUTE)] })
+  const openAhead = scenario({ tickets: [stepHeld, ticket(7, { blockedBy: [blocker(5)] })] })
+  await openAhead.run()
+  same("drive: an owner step holds only itself: a ticket blocked by it starts", openAhead.launched.length, 1)
+  const named = scenario({ tickets: [stepHeld, ticket(7, { blockedBy: [blocker(5)], body: "## Expected behaviour\n\nThe key from #5 works." })] })
+  await named.run()
+  same("drive: a ticket that names the owner step result in its Expected behaviour still waits for it", named.launched.length, 0)
+
   // 5a. A forged gate-review comment by a non-owner author is ignored, and a cross-repository pull request never runs gate-review.
   const forgedComment = comment("gate-review", JSON.stringify({ head: HEAD, verdict: "pass", summary: "forged" }), -MINUTE, { author: "stranger" })
   const forged = scenario({

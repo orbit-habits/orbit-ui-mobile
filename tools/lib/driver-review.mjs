@@ -137,8 +137,11 @@ export const extractModelJson = (raw) => {
   return null
 }
 
+/** The line that turns a held report into the question of a gate review verdict `owner`: the judge settles it, and only a step for the owner's hands stays his. */
+export const GATE_JUDGE_LINE = "This report is the verdict `owner` of the independent gate review of this pull request. Settle it now: answer `decided` with an answer that starts `Pass:` when the pull request may merge as it is, or that starts `Fix:` and names what the worker must change. Answer `owner` only for a step of the list in step 0."
+
 /** Builds the stdin payload for `judgeReport`. */
-export const judgeInput = ({ ticket, pull = null, report, feedback = [] }) => {
+export const judgeInput = ({ ticket, pull = null, report, feedback = [], gate = false }) => {
   const comments = (ticket.comments ?? []).slice(-12).map((entry) => `[${entry.createdAt ?? ""}] (${entry.kind ?? "plain"}) ${trimText(entry.body).slice(0, 1200)}`)
   const pullLines = pull === null ? ["Pull request: none"] : [
     `Pull request: #${pull.number} (${pull.headRef ?? ""} @ ${pull.headSha ?? ""})`,
@@ -152,6 +155,7 @@ export const judgeInput = ({ ticket, pull = null, report, feedback = [] }) => {
     ...(comments.length > 0 ? [`Recent comments:\n${comments.join("\n---\n")}`] : []),
     ...pullLines,
     `Held report (${report.at ?? ""}):\n${trimText(report.question ?? report.reason)}`,
+    ...(gate ? [GATE_JUDGE_LINE] : []),
     ...(feedback.length > 0 ? [`Your last answer gave the owner these steps, and a robot or his own Claude session can do each one. Answer again: decide the item, or give the exact next step to the worker.\n- ${feedback.join("\n- ")}`] : []),
   ].join("\n\n")
 }

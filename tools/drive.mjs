@@ -516,7 +516,8 @@ const rankPlaces = (env, tickets) => {
  * A draft, a parked or blocked ticket, a pull request with a worker on its branch and a pull request with no `Tracks` line never get a fix order.
  */
 const planCeiling = (env, tickets, states, running) => {
-  const fixable = (ticket) => !ticket.labels.includes(PARKED) && ticket.blockedBy.every((blocker) => !blocker.open) && states.some((state) => state.pulls.some((pull) => pull.tracks === ticket.number && !pull.draft && !pull.labels.includes(PARKED) && !running.branches.has(pull.headRef)))
+  const byNumber = new Map(tickets.map((entry) => [entry.number, entry]))
+  const fixable = (ticket) => !ticket.labels.includes(PARKED) && openBlockers(env, ticket, byNumber).length === 0 && states.some((state) => state.pulls.some((pull) => pull.tracks === ticket.number && !pull.draft && !pull.labels.includes(PARKED) && !running.branches.has(pull.headRef)))
   return queuedRank(env, tickets).find(fixable)?.number ?? null
 }
 
@@ -1021,6 +1022,27 @@ const heldReportOf = (env, ticket) => {
   return newest === null ? null : reportOf(bodyAfterMarker(newest), newest.createdAt, newest.kind)
 }
 
+/** True when an open ticket waits only on a step for the owner's hands: its newest unanswered held report is a judge question of the `account` category. */
+const waitsOnOwnerStep = (env, ticket) => {
+  const entry = heldReportEntryOf(env, ticket)
+  return entry?.kind === "owner-question" && parseOwnerQuestion(bodyAfterMarker(entry)).category === "account"
+}
+
+/**
+ * The numbers of the open tickets that block `ticket`. An owner step holds only itself, so a blocker whose only open items are owner steps
+ * does not count, unless the waiting ticket names that blocker in its `## Expected behaviour` as a result that it needs.
+ */
+export const openBlockers = (env, ticket, byNumber) => {
+  const expected = sectionOf(ticket.body ?? "", "## Expected behaviour") ?? ""
+  return ticket.blockedBy
+    .filter((blocker) => blocker.open)
+    .filter((blocker) => {
+      const blocking = byNumber.get(blocker.number)
+      return blocking === undefined || !waitsOnOwnerStep(env, blocking) || expected.includes(`#${blocker.number}`)
+    })
+    .map((blocker) => blocker.number)
+}
+
 /** Writes again, oldest first, each line that the record did not take. The first refusal ends the pass and moves that line to the back. */
 const sendPending = async (env) => {
   if (env.dryRun) return
@@ -1141,6 +1163,39 @@ const ownerWorkQuestion = (verdict) => ({
   reason: "The step is not in the allowed list of factory/owner-steps.json, so a robot can do it.",
 })
 
+/** The report of a gate verdict `owner`: the item, the head that the review read, then the question. */
+const GATE_REPORT = /^(\S+)#(\d+) gate review at ([0-9a-f]{7,64}): NEEDS_DECISION:/
+
+/** A gate question that is no step for the owner's hands is an engineering call, so it becomes a fix order that keeps the safety rule intact. */
+const gateFixVerdict = (verdict) => ({
+  disposition: "decided",
+  answer: `Fix: keep the safety rule intact. ${verdict.recommendation}`,
+  source: `the judge on the gate review: ${verdict.reason}`,
+  nextStep: "Change the pull request so that it loosens no safety rule, and apply the decision above.",
+})
+
+/**
+ * Writes the gate review that follows a judge decision: `Pass:` seals the pull request with `gate` and the bar decides, any other
+ * answer is a `rework` review whose finding is the order. A decision about an older head changes nothing: the new head has its own review.
+ */
+const settleGateVerdict = async (env, { pull, repoKey, head, verdict, stamp }) => {
+  if (pull.headSha !== head) return
+  const fix = /^fix:/i.test(verdict.answer)
+  const order = verdict.answer.replace(/^(?:fix|pass):\s*/i, "")
+  const review = fix
+    ? { verdict: "rework", summary: `The judge ordered a fix: ${oneLine(order)}`, findings: [`${oneLine(order)} ${oneLine(verdict.nextStep)}`] }
+    : { verdict: "pass", summary: `Decided by judge: ${oneLine(order)}` }
+  if (!fix && !pull.labels.includes(GATE_LABEL)) {
+    await env.github.ensureLabel(repoKey, GATE_LABEL_SPEC)
+    await env.github.editLabels(repoKey, pull.number, { add: [GATE_LABEL] })
+    pull.labels.push(GATE_LABEL)
+  }
+  const body = marked("gate-review", gateReviewComment({ head, review }))
+  await env.github.comment(repoKey, pull.number, body)
+  pull.comments.push({ kind: "gate-review", author: env.config.tickets.projectOwner, body, createdAt: stamp })
+  log(env, `${repoKey}#${pull.number}`, `gate-judge ${review.verdict}`, oneLine(order))
+}
+
 /**
  * Runs the `/questions` judge before any `needs-owner` report becomes an Ecliptic decision. When the item is not the owner's, it
  * writes the decision under `## Owner decisions`, posts the `orbit-decision` and `owner-answer` markers, removes `needs:owner` and
@@ -1149,9 +1204,11 @@ const ownerWorkQuestion = (verdict) => ({
 const judgeAndSettleReport = async (env, mem, { ticket, pull = null, repoKey = ticket.repoKey, report, lockLabel = null }) => {
   const retryKey = `${ticket.number}:${report.hash}`
   if ((mem.judgeRetryUntil.get(retryKey) ?? 0) > env.now()) return
+  // The report of a gate verdict `owner` names its head. The judge settles it as a pass or a fix order, and only a step for the owner's hands stays his.
+  const gate = lockLabel === GATE_LABEL && pull !== null ? GATE_REPORT.exec(report.reason) : null
   let verdict = null
   try {
-    verdict = parseJudgeVerdict(await env.judgeReport({ ticket, pull, repoKey, report, feedback: mem.judgeFeedback.get(retryKey) ?? [] }))
+    verdict = parseJudgeVerdict(await env.judgeReport({ ticket, pull, repoKey, report, feedback: mem.judgeFeedback.get(retryKey) ?? [], gate: gate !== null }))
   } catch (error) {
     log(env, `ticket#${ticket.number}`, "judge-error", error.message)
   }
@@ -1180,6 +1237,7 @@ const judgeAndSettleReport = async (env, mem, { ticket, pull = null, repoKey = t
       step: false,
     }
   }
+  if (gate !== null && verdict.disposition === "owner" && verdict.category !== "account") verdict = gateFixVerdict(verdict)
   // Only an `account` item is a step for the owner. A product, money, brand, legal or safety item is a choice that is his, and it always reaches him.
   if (verdict.disposition === "owner" && verdict.category === "account") {
     const outside = typeof env.ownerStepProblems === "function" ? await env.ownerStepProblems(`${verdict.question}\n${verdict.recommendation}`) : []
@@ -1203,6 +1261,7 @@ const judgeAndSettleReport = async (env, mem, { ticket, pull = null, repoKey = t
     mem.judgeFeedback.delete(retryKey)
     mem.judgeRefusals.delete(retryKey)
     await recordJudgeDecision(env, { ticket, pull, repoKey, verdict, stamp })
+    if (gate !== null) await settleGateVerdict(env, { pull, repoKey, head: gate[3], verdict, stamp })
     return
   }
   if (!ticket.labels.includes(OWNER)) {
@@ -1238,7 +1297,10 @@ const settleQuestions = async (env, mem, tickets, states = []) => {
       const shaped = { ...report, question: parsed.category === "account" && parsed.recommendation === null ? null : parsed.question, reason: parsed.question }
       await ask(env, { ticket, report: shaped, link: issueLink(env, ticket.number), recommendation: parsed.recommendation, reason: parsed.reason }).catch((error) => log(env, `ticket#${ticket.number}`, "ask-error", error.message))
     } else if (typeof env.judgeReport === "function" && canJudgeReport(report)) {
-      await judgeAndSettleReport(env, mem, { ticket, pull: trackedPull, repoKey: ticket.repoKey, report }).catch((error) => log(env, `ticket#${ticket.number}`, "judge-error", error.message))
+      // A gate report that the judge did not settle runs again on its own pull request, with the gate rule.
+      const held = GATE_REPORT.exec(report.reason)
+      const gatePull = held === null ? null : states.find((state) => state.repositoryKey === held[1])?.pulls.find((entry) => entry.number === Number(held[2])) ?? null
+      await judgeAndSettleReport(env, mem, gatePull === null ? { ticket, pull: trackedPull, repoKey: ticket.repoKey, report } : { ticket, pull: gatePull, repoKey: held[1], report, lockLabel: GATE_LABEL }).catch((error) => log(env, `ticket#${ticket.number}`, "judge-error", error.message))
     } else {
       await ask(env, { ticket, report, link: issueLink(env, ticket.number) }).catch((error) => log(env, `ticket#${ticket.number}`, "ask-error", error.message))
     }
@@ -2148,7 +2210,7 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
   if (pull.draft) return [{ type: "none", reason: "draft" }]
   if (pull.tracks === null && !dependabot) return [{ type: "none", reason: "untracked: no Tracks line" }]
   const ticket = pull.tracks === null ? null : ticketMap.get(pull.tracks) ?? null
-  const blockers = ticket?.blockedBy.filter((blocker) => blocker.open).map((blocker) => blocker.number) ?? []
+  const blockers = ticket === null ? [] : openBlockers(env, ticket, ticketMap)
   if (blockers.length > 0) return [{ type: "none", reason: `blocked by ${blockers.join(", ")}` }]
   if (pull.labels.includes(PARKED) || ticket?.labels.includes(PARKED)) return [{ type: "none", reason: PARKED }]
   const hasTicketComment = pull.comments.some((entry) => entry.kind === "ticket")
@@ -2267,7 +2329,8 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
       return [...actions, { type: "gate-review", lockedPaths, findings }]
     }
     if (reviewed.verdict === "pass") return null
-    if (reviewed.verdict === "owner") return [...actions, { type: "none", reason: "carries needs:owner" }]
+    // A verdict `owner` that no judge answered yet goes to the judge. A held ticket or pull request waits for its step.
+    if (reviewed.verdict === "owner") return typeof env.judgeReport === "function" && ticket !== null ? [...actions, { type: "gate-judge", lockedPaths, review: reviewed }] : [...actions, { type: "none", reason: "carries needs:owner" }]
     return orderOrWait({ type: "order", kind: "fix", repoKey, pull, ticket, review: { state: CHANGES_REQUESTED, commit: pull.headSha, blocking: gateBlockingFindings(reviewed) } })
   }
   if (gateLocked !== null) {
@@ -2952,6 +3015,21 @@ const runGateReview = async (env, mem, ctx, pull, { lockedPaths, findings }) => 
   }
   log(env, item, "gate-review owner", `${review.area}: ${oneLine(review.summary)}`)
   if (ticket === null) return
+  await holdGateVerdict(env, mem, { repoKey, pull, ticket, lockedPaths, review })
+}
+
+/**
+ * A gate verdict `owner` goes to the judge first. It answers with a pass, a fix order or a held step, and only a step of the owner-steps
+ * `allowed` list keeps `needs:owner`. Without a judge the question goes to the owner in Ecliptic, as before.
+ */
+const holdGateVerdict = async (env, mem, { repoKey, pull, ticket, lockedPaths, review }) => {
+  const item = `${repoKey}#${pull.number}`
+  const owner = env.config.tickets.projectOwner
+  const stamp = new Date(env.now()).toISOString()
+  if (typeof env.judgeReport === "function") {
+    const text = `${item} ${lockedPaths.length > 0 ? `changes driver gate paths (${lockedPaths.slice(0, 5).join(", ")})` : "fixed a blocking review"} and loosens ${review.area}: ${review.summary}`
+    return needsOwner(env, mem, { ticket, pull, repoKey, reason: `${item} gate review at ${pull.headSha}: NEEDS_DECISION: ${text}\nRecommendation: ${review.recommendation}\nReason: ${review.reason}`, lockLabel: GATE_LABEL })
+  }
   if (!ticket.labels.includes(OWNER)) {
     await env.github.editLabels("tickets", ticket.number, { add: [OWNER] })
     ticket.labels.push(OWNER)
@@ -3058,6 +3136,7 @@ const executeAction = async (env, mem, ctx, pull, action) => {
     case "wait-unreadable": return env.github.comment(repoKey, pull.number, marked("wait-unreadable", waitRequest(action)))
     case "measured-missing": return env.github.comment(repoKey, pull.number, marked("measured", MEASURED_REQUEST))
     case "gate-review": return runGateReview(env, mem, ctx, pull, action)
+    case "gate-judge": return holdGateVerdict(env, mem, { repoKey, pull, ticket, lockedPaths: action.lockedPaths, review: action.review })
     case "lock-review": return runLockReview(env, mem, ctx, pull, action)
     case "gate-seal":
       await env.github.ensureLabel(repoKey, GATE_LABEL_SPEC)
@@ -3179,7 +3258,7 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
             if (!env.dryRun) await executeAction(env, mem, ctx, pull, action)
           }
         }
-        const gateRan = plan.some((action) => action.type === "gate-review" || action.type === "gate-seal") && (pull.labels.includes(GATE_LABEL) || ["pass", "rework"].includes(gateReviewOf(pull)?.verdict))
+        const gateRan = plan.some((action) => action.type === "gate-review" || action.type === "gate-seal" || action.type === "gate-judge") && (pull.labels.includes(GATE_LABEL) || ["pass", "rework"].includes(gateReviewOf(pull)?.verdict))
         if (!env.dryRun && (gateRan || plan.some((action) => action.type === "lock-review"))) {
           finalPlan = firstRequestOnly(ctx.confirm, item, (await planAgain()).map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action) : action)))
           const nextWaits = finalPlan.filter((action) => action.type === "none").map((action) => action.reason)
@@ -4746,8 +4825,8 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   const repoLabels = labels.filter((label) => label.startsWith("repo:"))
   if (repoLabels.length !== 1) return stop("needs exactly one repo label")
   for (const label of [OWNER, PARKED, NOTICE, "needs:conversation", OWNER_WORK]) if (labels.includes(label)) return stop(`carries ${label}`)
-  const open = ticket.blockedBy.filter((blocker) => blocker.open)
-  if (open.length > 0) return stop(`blocked by ${open.map((blocker) => blocker.number).join(", ")}`)
+  const open = openBlockers(env, ticket, new Map(tickets.map((entry) => [entry.number, entry])))
+  if (open.length > 0) return stop(`blocked by ${open.join(", ")}`)
   const waiting = runsLastOpen(tickets, ticket)
   if (waiting > 0) return stop(`runs last (${waiting} open)`)
   for (const blocker of ticket.blockedBy) {
@@ -6042,13 +6121,13 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     rewriteNotice: async (text) => { const result = await askClaude(env, { label: "notice", args: rewriteArguments(), cwd: stateDir, input: text, timeoutMs: REWRITE_TIMEOUT_MS }).catch(() => null); return result?.status === 0 ? result.stdout : null },
     rewriteQuestion: async (text) => { const result = await askClaude(env, { label: "notice", args: questionArguments(), cwd: stateDir, input: text, timeoutMs: REWRITE_TIMEOUT_MS }).catch(() => null); return result?.status === 0 ? result.stdout : null },
     ownerStepProblems: (text) => ownerStepProblems(text, { cwd: stateDir }),
-    judgeReport: async ({ ticket, pull = null, report, feedback = [] }) => {
+    judgeReport: async ({ ticket, pull = null, report, feedback = [], gate = false }) => {
       const directories = [...Object.values(config.repos), join(home, "Developer", "brain")].filter((dir) => existsSync(dir))
       const result = await askClaude(env, {
         label: `ticket#${ticket.number} judge`,
         args: judgeArguments({ directories, rules: readOwnerSteps() }),
         cwd: stateDir,
-        input: judgeInput({ ticket, pull, report, feedback }),
+        input: judgeInput({ ticket, pull, report, feedback, gate }),
         timeoutMs: JUDGE_TIMEOUT_MS,
         maxBuffer: 16 * 1024 * 1024,
       })
