@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BackHandler } from '../../test-mocks/react-native'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import type { HabitDetail, HabitDetailChild, NormalizedHabit } from '@orbit/shared/types/habit'
+import { habitKeys } from '@orbit/shared/query'
+import { validateReminderSelection } from '@orbit/shared/validation'
 import type { HabitVisibilityView, HabitVisibilityOptions } from '@orbit/shared/utils/habit-visibility'
 import { useDrillNavigation, type DrillNavigationState } from '@/hooks/use-drill-navigation'
 
@@ -131,7 +133,7 @@ describe('mobile useDrillNavigation', () => {
   it('uses fresh enclosing children after undo and fresh direct parents after drilling again', async () => {
     const completed = makeChild({ id: 'branch', isCompleted: true, children: [makeChild({ id: 'leaf', isCompleted: true })] })
     const sibling = makeChild({ id: 'sibling' })
-    const parent = makeDetail({ children: [completed, sibling] })
+    const parent = makeDetail({ id: '00000000-0000-4000-8000-000000000001', children: [completed, sibling] })
     const branch = makeDetail({ id: completed.id, isCompleted: true, children: completed.children, parentId: parent.id })
     mocks.apiClient.mockResolvedValueOnce(parent).mockResolvedValueOnce(branch)
     const { holder } = renderDrill()
@@ -156,6 +158,16 @@ describe('mobile useDrillNavigation', () => {
     await actAsync(() => holder.current.refreshCurrent())
     expect(holder.current.settlementHabitsById.get(branch.id)?.isCompleted).toBe(true)
     expect(chain()).toEqual([parent.id])
+  })
+
+  it('caches a drilled parent with its stored reminder clock as HH:mm so the edit form accepts it', async () => {
+    mocks.apiClient.mockResolvedValue({ ...makeDetail(), dueTime: '09:30:00', reminderEnabled: true, scheduledReminders: [{ when: 'DayBefore', time: '18:00:00' }] })
+    const { holder } = renderDrill()
+    await actAsync(() => holder.current.drillInto('p1'))
+    const cached = clients.at(-1)?.getQueryData<HabitDetail>(habitKeys.detail('p1'))
+    expect(cached?.scheduledReminders).toEqual([{ when: 'day_before', time: '18:00' }])
+    expect(holder.current.currentParent?.scheduledReminders).toEqual([{ when: 'day_before', time: '18:00' }])
+    expect(validateReminderSelection(true, '09:30', [], cached?.scheduledReminders ?? [])).toBeNull()
   })
 
   it.each(['today', 'general'] as const)('leaves the all drill when changing to %s', async (view) => {

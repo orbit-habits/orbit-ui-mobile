@@ -21,7 +21,7 @@ import { extractBackendStatus, formatAPIDate, getFriendlyErrorMessage } from '@o
 import { fetchJson } from '@/lib/api-fetch'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { hasOpenOverlay } from '@/lib/overlay-stack'
-import type { NormalizedHabit, HabitDetail } from '@orbit/shared/types/habit'
+import { habitDetailSchema, type NormalizedHabit, type HabitDetail } from '@orbit/shared/types/habit'
 
 function isTextEntryTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
@@ -37,7 +37,7 @@ function isInsideOpenLayer(target: EventTarget | null): boolean {
 
 async function fetchHabitDetail(habitId: string): Promise<HabitDetail> {
   if (!onlineManager.isOnline()) throw new TypeError('Network request failed')
-  return fetchJson<HabitDetail>(API.habits.get(habitId))
+  return habitDetailSchema.parse(await fetchJson<unknown>(API.habits.get(habitId)))
 }
 
 export interface DrillNavigationState {
