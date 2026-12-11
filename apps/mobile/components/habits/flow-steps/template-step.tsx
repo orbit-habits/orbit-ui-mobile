@@ -9,7 +9,9 @@ import { applyChecklistTemplate } from '@orbit/shared/utils'
 import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
 import { MotionPressable } from '@/components/ui/motion-pressable'
+import { FileText } from '@/components/ui/icons'
 import { OptionCard } from '@/components/ui/option-card'
+import { OptionIcon } from '@/components/ui/option-icon'
 import { PillButton } from '@/components/ui/pill-button'
 import { PrimaryActionSlot } from '@/components/ui/primary-action-slot'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
@@ -82,13 +84,13 @@ export function useTemplateQuestionView({ showing, onLoad, onWrite }: Readonly<{
     question: t('habits.flow.templates.question'),
     line: empty ? t('habits.flow.templates.lineEmpty') : t('habits.flow.templates.line'),
     options: templates.length > 0
-      ? <>{templates.slice(0, QUICK_TEMPLATES).map((template) => <OptionCard key={template.id} personal label={label(template)} onSelect={() => load(template)} />)}</>
+      ? <>{templates.slice(0, QUICK_TEMPLATES).map((template) => <OptionCard key={template.id} personal label={label(template)} leading={<OptionIcon icon={FileText} />} onSelect={() => load(template)} />)}</>
       : undefined,
     free,
   }
 }
 
-/** The question "Que nome vai ter esse modelo?": one name field keeps the current list as a template. */
+/** The question "Qual o nome do modelo?": one name field keeps the current list as a template. */
 export function useSaveTemplateView({ items, onSaved }: Readonly<{ items: ChecklistItem[]; onSaved: () => void }>): FlowStepView {
   const { t } = useTranslation()
   const tokens = useThemeTokens()

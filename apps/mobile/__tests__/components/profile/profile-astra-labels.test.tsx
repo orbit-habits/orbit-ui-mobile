@@ -70,13 +70,17 @@ function applyStyle(node: YogaNode, style: ViewStyle) {
   if (typeof style.marginHorizontal === 'number') node.setMargin(Yoga.EDGE_HORIZONTAL, style.marginHorizontal)
 }
 
+function textContent(host: HostRow): string {
+  return (host.children ?? []).map((child) => typeof child === 'string' ? child : textContent(child)).join('')
+}
+
 function layoutHost(host: HostRow, texts: Map<string, { node: YogaNode; width: number; wordWidth: number }>, scale: number, controls: YogaNode[] = []): YogaNode {
   const node = Yoga.Node.create()
   const declared = host.props.style
   const style = StyleSheet.flatten(typeof declared === 'function' ? declared({ pressed: false }) : declared ?? {}) as TextStyle & ViewStyle
   applyStyle(node, style)
   if (host.props['data-slot'] === 'switch-track') controls.push(node)
-  const label = (host.children ?? []).filter((child): child is string => typeof child === 'string').join('')
+  const label = host.type === 'Text' ? textContent(host) : (host.children ?? []).filter((child): child is string => typeof child === 'string').join('')
   if (host.type === 'Text' && label) {
     const scaledStyle = { ...style, fontSize: Number(style.fontSize) * scale }
     const width = textWidth(label, scaledStyle)
