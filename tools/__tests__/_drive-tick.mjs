@@ -4123,7 +4123,7 @@ const reapOutcomeCases = async () => {
     await scene.run()
     const started = scene.launched.length
     // The change of this case arrives while the worker runs, as the owner writes it.
-    if (change !== null) change(tickets[0])
+    if (change !== null) change(tickets[0], scene)
     await scene.run()
     const closing = commentsOf(scene.calls, 7).filter((text) => text.startsWith(marked("done", "")))
     same(`drive: a DONE answer ${label}`, [started, only(scene.calls, "closeTicket").length, closing.length], [1, ...expected])
@@ -4134,6 +4134,11 @@ const reapOutcomeCases = async () => {
   await doneRun("with a commit closes nothing", { gitRoutes: unpushed() }, [0, 0])
   await doneRun("with an open pull request on the branch closes nothing", { routes: [["--head chore/ticket-7", "41\n"]] }, [0, 0])
   await doneRun("with an open part closes nothing", { tickets: [ticket(7, { comments: [partComment(1, 2), partComment(2, 2)] })] }, [0, 0])
+  // A commit of an earlier launch on the branch is no commit since headBefore, but main still lacks it: the close would delete it with the branch.
+  const earlier = await doneRun("with a commit that an earlier launch left and main lacks closes nothing and keeps the branch", { gitRoutes: [["origin/main..HEAD", "a1b2c3\n"]] }, [0, 0])
+  same("drive: the refused DONE of a branch that main lacks deletes no branch", only(earlier.scene.calls, "git").map((entry) => entry.slice(1).join(" ")).some((line) => line.includes("branch -D chore/ticket-7")), false)
+  const queued = await doneRun("on a branch with a gate-red entry in pushes.json closes nothing and keeps the branch", { change: (live, scene) => writeFileSync(join(scene.env.stateDir, "pushes.json"), JSON.stringify([{ repoKey: "ui", branch: "chore/ticket-7", ticketNumber: 7, partNumber: null, prNumber: null, head: NEXT_HEAD, finishedAt: iso(0), worktree: "/r/w", sessionId: null, shas: [], gate: "gate red" }])) }, [0, 0])
+  same("drive: the refused DONE of a queued branch deletes no branch and keeps its entry", [only(queued.scene.calls, "git").map((entry) => entry.slice(1).join(" ")).some((line) => line.includes("branch -D chore/ticket-7")), queuedPushes(queued.scene).length], [false, 1])
   await doneRun("after a non-zero exit closes nothing", { exitCode: 1 }, [0, 0])
   await doneRun("on a ticket with owner-work closes nothing", { change: (live) => live.labels.push("owner-work") }, [0, 0])
   // The close meets the bars of every other close: the Bug permanent fix rule, a real Measure line and a newer ticket change.

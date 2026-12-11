@@ -4217,11 +4217,11 @@ const applyTicketFile = async (env, ticket, { worktree, ticketBody }, result) =>
 
 /**
  * The refusal of a `DONE: <url>` answer, as `{ reason, owner }`, or null when it closes the ticket. The answer counts only for a clean build run
- * that left no commit and no open pull request, on a ticket with no other open part and no label that holds it for the owner. It then meets the bars
+ * that leaves no commit that main lacks, no queued push and no open pull request, on a ticket with no other open part and no label that holds it for the owner. It then meets the bars
  * of every other close: the Bug permanent fix rule (the failure goes to the owner), no real `Measure:` line and no newer ticket change.
  */
 const doneRefusal = async (env, mem, tickets, states, exit) => {
-  const { kind, repoKey, branch, partNumber, headBefore, worktree, result } = exit
+  const { kind, repoKey, branch, partNumber, worktree, result } = exit
   if (kind !== "build" && kind !== "build part") return { reason: `a ${kind} run` }
   if ((result.exitCode ?? 0) !== 0 || result.killReason) return { reason: "the run did not exit 0" }
   const ticket = tickets.find((entry) => entry.number === exit.ticketNumber)
@@ -4229,9 +4229,11 @@ const doneRefusal = async (env, mem, tickets, states, exit) => {
   if (env.dryRun) return { reason: "a dry run" }
   const held = [OWNER, OWNER_WORK].find((label) => ticket.labels.includes(label))
   if (held !== undefined) return { reason: `the ticket carries ${held}` }
-  const commits = await env.git(worktree, ["log", "--format=%H", `${headBefore}..HEAD`])
+  // The close deletes the branch, so every commit that main lacks counts, also one of an earlier launch, and so does a queued push of the branch.
+  const commits = await env.git(worktree, ["log", "--format=%H", `origin/${PROTECTED_BRANCH}..HEAD`])
   if (commits.status !== 0) return { reason: "the commits of the branch are unreadable" }
-  if (commits.stdout.trim() !== "") return { reason: "the branch has a commit" }
+  if (commits.stdout.trim() !== "") return { reason: "the branch has a commit that main lacks" }
+  if (readPushes(env).some((entry) => samePush(entry, { repoKey, branch }))) return { reason: "the branch has a queued push" }
   if (findPullByBranch(states, branch) !== undefined || await openPullNumber(env, repoKey, branch) !== null) return { reason: "a pull request is open on the branch" }
   const history = await mergedHistory(env, mem, ticket, { fresh: true })
   const open = partsOf(ticket).filter((entry) => entry.number !== partNumber && !partIsDone(ticket, entry, history))
