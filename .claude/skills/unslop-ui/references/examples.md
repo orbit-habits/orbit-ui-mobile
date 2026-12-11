@@ -19,7 +19,7 @@ Before:
 ```html
 <p class="text-xs uppercase tracking-widest text-indigo-500">Introducing Ledger</p>
 <h1>Finance. Simplified. Finally.</h1>
-<p>The all-in-one platform that helps modern teams seamlessly manage their money — without the hassle.</p>
+<p>The all-in-one platform that helps modern teams seamlessly manage their money, without the hassle.</p>
 ```
 
 After:

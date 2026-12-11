@@ -27,9 +27,12 @@ export function startActiveDeadline(ms: number, onDeadline: () => void): () => v
   return () => clearTimeout(timer)
 }
 
-/** The statuses a waking or overloaded bridge host answers. The app loads the bridge again after a backoff and reports the status only when the load deadline ends first. */
+/** The statuses a waking, overloaded or unreachable bridge host answers. The app loads the bridge again after a backoff and reports the status only when the load deadline ends first. */
 // WHY: Render answers 502, 503 or 504 while a service wakes or restarts https://render.com/docs/free
-export const TURNSTILE_BRIDGE_RETRY_STATUSES: ReadonlySet<number> = new Set([502, 503, 504])
+// WHY: Cloudflare answers 521 when the origin refuses its connection https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-521/
+// WHY: Cloudflare answers 522 when the origin times out on its connection https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-522/
+// WHY: Cloudflare answers 524 when the origin gives no response in time https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-524/
+export const TURNSTILE_BRIDGE_RETRY_STATUSES: ReadonlySet<number> = new Set([502, 503, 504, 521, 522, 524])
 const TURNSTILE_BRIDGE_BACKOFF_CAP_MS = 8000
 
 /** The wait before the next load of the bridge: 2, 4, 8 s, then 8 s again. `retry` is the count of loads that already answered a retry status without a sign. */

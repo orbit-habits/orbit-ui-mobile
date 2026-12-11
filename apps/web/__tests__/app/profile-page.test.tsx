@@ -13,7 +13,7 @@ import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { ShellWide } from '@/components/shell/shell-wide'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { createMockProfile } from '@orbit/shared/__tests__/factories'
+import { createMockApiKeyCreateResponse, createMockProfile } from '@orbit/shared/__tests__/factories'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import en from '@orbit/shared/i18n/en.json'
 import { useUIStore } from '@/stores/ui-store'
@@ -217,7 +217,7 @@ vi.mock('@/components/referral/referral-drawer', () => ({
     open ? <div data-testid="profile-referral-drawer" /> : null,
 }))
 
-import ProfilePage from '@/app/(app)/profile/page'
+import ProfilePage from '@/app/(app)/profile/(overview)/page'
 
 import ProfileAccountRoute from '@/app/(app)/profile/account/page'
 import ProfilePreferencesRoute from '@/app/(app)/profile/preferences/page'
@@ -263,7 +263,7 @@ describe('ProfilePage', () => {
     for (const [index, row] of rows.entries()) {
       const glyphs = row.querySelectorAll('svg')
       expect(glyphs, row.textContent!).toHaveLength(surface === 'account' ? 2 : 1)
-      const chevron = glyphs[glyphs.length - 1]!
+      const chevron = [...glyphs].at(-1)!
       expect(chevron.innerHTML).toBe(reference[2]!.innerHTML)
       expect(chevron).toHaveAttribute('width', '24')
       expect(chevron).toHaveAttribute('height', '24')
@@ -1185,11 +1185,7 @@ describe('ProfilePage', () => {
     }]
     mockCreateApiKey.mockResolvedValue({
       success: true,
-      response: {
-        ...mockApiKeys.current[0],
-        id: 'key-2',
-        key: 'orb_secret',
-      },
+      response: createMockApiKeyCreateResponse({ name: 'Work key', keyPrefix: 'orb_live_1234', createdAtUtc: '2026-09-14T12:00:00Z', id: 'key-2', key: 'orb_secret' }),
     })
     render(<ProfileSubscreen screen="astra" />)
 
@@ -1206,15 +1202,13 @@ describe('ProfilePage', () => {
     fireEvent.click(apiKeys.getByRole('switch', { name: 'orbitMcp.readOnlyKeyLabel' }))
     await chooseApiKeyCreation('profile.apiKeys.createScoped', 'profile.apiKeys.create')
     fireEvent.change(expiryField(), { target: { value: '2099-12-31T23:59' } })
-    fireEvent.change(screen.getByRole('textbox', { name: 'profile.apiKeys.scopeLabel' }), {
-      target: { value: 'habits:read' },
-    })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'profile.apiKeys.scopes.readHabits' }))
     nameAndCreateApiKey('  Home automation  ')
 
     await waitFor(() => {
       expect(mockCreateApiKey).toHaveBeenCalledWith({
         name: 'Home automation',
-        scopes: ['habits:read'],
+        scopes: ['read_habits'],
         isReadOnly: true,
         expiresAtUtc: '2099-12-31T23:59:00.000Z',
       }, 'account-a')
@@ -1229,7 +1223,7 @@ describe('ProfilePage', () => {
       profile: createMockProfile({ plan: 'pro', hasProAccess: true }), isLoading: false, error: null,
     }
     mockStepUpVerified.current = true
-    mockCreateApiKey.mockResolvedValue({ success: true, response: { id: 'key-2', key: 'orb_secret' } })
+    mockCreateApiKey.mockResolvedValue({ success: true, response: createMockApiKeyCreateResponse({ id: 'key-2', key: 'orb_secret' }) })
     render(<ProfileSubscreen screen="astra" />)
     await chooseApiKeyCreation('profile.apiKeys.create', 'profile.apiKeys.create')
     const field = expiryField()
@@ -1249,7 +1243,7 @@ describe('ProfilePage', () => {
     mockStepUpVerified.current = true
     render(<ProfileSubscreen screen="astra" />)
     await chooseApiKeyCreation(mode === 'simple' ? 'profile.apiKeys.create' : 'profile.apiKeys.createScoped', 'profile.apiKeys.create')
-    if (mode === 'scoped') fireEvent.change(screen.getByRole('textbox', { name: 'profile.apiKeys.scopeLabel' }), { target: { value: 'read_habits' } })
+    if (mode === 'scoped') fireEvent.click(screen.getByRole('checkbox', { name: 'profile.apiKeys.scopes.readHabits' }))
     const field = expiryField()
     fireEvent.change(field, { target: { value: expiry } })
     nameAndCreateApiKey('Personal key')
@@ -1270,7 +1264,7 @@ describe('ProfilePage', () => {
     await chooseApiKeyCreation('profile.apiKeys.createScoped', 'profile.apiKeys.create')
     const field = expiryField()
     fireEvent.change(field, { target: { value: '2099-12-31T23:59' } })
-    fireEvent.change(screen.getByRole('textbox', { name: 'profile.apiKeys.scopeLabel' }), { target: { value: 'habits:read' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'profile.apiKeys.scopes.readHabits' }))
     const clock = vi.spyOn(Date, 'now').mockReturnValue(new Date('2100-01-01T00:00:00Z').getTime())
     try {
       nameAndCreateApiKey('Personal key')
@@ -1316,15 +1310,13 @@ describe('ProfilePage', () => {
       .mockRejectedValueOnce(new Error('failed'))
       .mockResolvedValueOnce({
         success: true,
-        response: { id: 'key-2', key: 'orb_secret' },
+        response: createMockApiKeyCreateResponse({ id: 'key-2', key: 'orb_secret' }),
       })
     const firstView = render(<ProfileSubscreen screen="astra" />)
 
     const apiKeys = within(screen.getByTestId('profile-api-keys'))
     await chooseApiKeyCreation('profile.apiKeys.createScoped', 'profile.apiKeys.create')
-    fireEvent.change(screen.getByRole('textbox', { name: 'profile.apiKeys.scopeLabel' }), {
-      target: { value: 'stale:scope' },
-    })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'profile.apiKeys.scopes.readHabits' }))
     nameAndCreateApiKey('First key')
     expect(await screen.findByText('orbitMcp.createKeyError')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
@@ -1335,11 +1327,9 @@ describe('ProfilePage', () => {
 
     await chooseApiKeyCreation('profile.apiKeys.createScoped', 'profile.apiKeys.create')
     expect(screen.getByRole('textbox', { name: 'orbitMcp.keyName' })).toHaveValue('')
-    expect(screen.getByRole('textbox', { name: 'profile.apiKeys.scopeLabel' })).toHaveValue('')
+    expect(screen.getByRole('checkbox', { name: 'profile.apiKeys.scopes.readHabits' })).not.toBeChecked()
     expect(screen.queryByText('orbitMcp.createKeyError')).not.toBeInTheDocument()
-    fireEvent.change(screen.getByRole('textbox', { name: 'profile.apiKeys.scopeLabel' }), {
-      target: { value: 'fresh:scope' },
-    })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'profile.apiKeys.scopes.readHabits' }))
     nameAndCreateApiKey('Second key')
     expect(await screen.findByRole('dialog', { name: 'orbitMcp.revealHeading' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'orbitMcp.done' }))
@@ -1352,7 +1342,7 @@ describe('ProfilePage', () => {
     render(<ProfileSubscreen screen="astra" />)
     await chooseApiKeyCreation('profile.apiKeys.createScoped', 'profile.apiKeys.create')
     expect(screen.getByRole('textbox', { name: 'orbitMcp.keyName' })).toHaveValue('')
-    expect(screen.getByRole('textbox', { name: 'profile.apiKeys.scopeLabel' })).toHaveValue('')
+    expect(screen.getByRole('checkbox', { name: 'profile.apiKeys.scopes.readHabits' })).not.toBeChecked()
   })
 
   it.each(['simple', 'scoped'])('requires a fresh verified grant before creating a second key (%s)', async (mode) => {
@@ -1365,11 +1355,11 @@ describe('ProfilePage', () => {
     mockCreateApiKey
       .mockResolvedValueOnce({
         success: true,
-        response: { id: 'key-1', key: 'orb_first' },
+        response: createMockApiKeyCreateResponse({ id: 'key-1', key: 'orb_first' }),
       })
       .mockResolvedValueOnce({
         success: true,
-        response: { id: 'key-2', key: 'orb_second' },
+        response: createMockApiKeyCreateResponse({ id: 'key-2', key: 'orb_second' }),
       })
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -1398,7 +1388,7 @@ describe('ProfilePage', () => {
     mockCreateGrant.consumed = false
     render(<ProfileSubscreen screen="astra" />)
     await chooseApiKeyCreation(mode === 'simple' ? 'profile.apiKeys.create' : 'profile.apiKeys.createScoped', 'profile.apiKeys.create')
-    if (mode === 'scoped') fireEvent.change(screen.getByRole('textbox', { name: 'profile.apiKeys.scopeLabel' }), { target: { value: 'read_habits' } })
+    if (mode === 'scoped') fireEvent.click(screen.getByRole('checkbox', { name: 'profile.apiKeys.scopes.readHabits' }))
     expect(expiryField()).toHaveValue('2099-12-31T23:59')
     nameAndCreateApiKey('Second key')
     await screen.findByText('orb_second')
@@ -1417,11 +1407,11 @@ describe('ProfilePage', () => {
     }
     mockStepUpVerified.current = true
     mockCreateApiKey.mockResolvedValueOnce({ success: false, challengeRequired: true })
-      .mockResolvedValueOnce({ success: true, response: { id: 'key-2', key: 'orb_second' } })
+      .mockResolvedValueOnce({ success: true, response: createMockApiKeyCreateResponse({ id: 'key-2', key: 'orb_second' }) })
     const firstView = render(<ProfileSubscreen screen="astra" />)
     const open = async () => {
       await chooseApiKeyCreation(mode === 'simple' ? 'profile.apiKeys.create' : 'profile.apiKeys.createScoped', 'profile.apiKeys.create')
-      if (mode === 'scoped') fireEvent.change(screen.getByRole('textbox', { name: 'profile.apiKeys.scopeLabel' }), { target: { value: 'read_habits' } })
+      if (mode === 'scoped') fireEvent.click(screen.getByRole('checkbox', { name: 'profile.apiKeys.scopes.readHabits' }))
     }
     await open()
     fireEvent.change(expiryField(), { target: { value: '2099-12-31T23:59' } })
@@ -1454,7 +1444,7 @@ describe('ProfilePage', () => {
     await chooseApiKeyCreation(mode === 'simple' ? 'profile.apiKeys.create' : 'profile.apiKeys.createScoped', 'profile.apiKeys.create')
     fireEvent.change(expiryField(), { target: { value: '2099-12-31T23:59' } })
     if (mode === 'scoped') {
-      fireEvent.change(screen.getByRole('textbox', { name: 'profile.apiKeys.scopeLabel' }), { target: { value: 'read_habits' } })
+      fireEvent.click(screen.getByRole('checkbox', { name: 'profile.apiKeys.scopes.readHabits' }))
     }
     nameAndCreateApiKey('Personal key')
     expect(mockCreateApiKey).toHaveBeenCalledTimes(1)
@@ -1499,7 +1489,7 @@ describe('ProfilePage', () => {
       expect(field).toHaveFocus()
       expect(mockCreateApiKey).toHaveBeenCalledTimes(1)
       fireEvent.change(field, { target: { value: '' } })
-      mockCreateApiKey.mockResolvedValueOnce({ success: true, response: { id: 'key-1', key: 'orb_secret' } })
+      mockCreateApiKey.mockResolvedValueOnce({ success: true, response: createMockApiKeyCreateResponse({ id: 'key-1', key: 'orb_secret' }) })
       nameAndCreateApiKey('Personal key')
       await screen.findByText('orb_secret')
       expect(mockCreateApiKey).toHaveBeenCalledWith({ name: 'Personal key', isReadOnly: false, expiresAtUtc: null }, 'account-a')

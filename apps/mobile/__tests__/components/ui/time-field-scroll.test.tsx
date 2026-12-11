@@ -1,3 +1,4 @@
+import { sheetHeaderView } from '../../support/sheet-header'
 import React from 'react'
 import { StyleSheet } from 'react-native'
 import Yoga, { type Node as YogaNode } from 'yoga-layout'
@@ -112,7 +113,7 @@ async function mountPicker(hourCycle: 'h12' | 'h23', value: Time24 = '23:59') {
   })
   TestRenderer.act(() => {
     const sheet = tree.root.findByType(TrueSheet)
-    for (const element of [sheet.props.header, sheet.props.footer]) {
+    for (const element of [sheetHeaderView(sheet.props.header), sheet.props.footer]) {
       const host = findHost(tree.toJSON(), (host) => host.props.onLayout === element.props.onLayout)!
       const node = layoutHost(host, new Map())
       try {

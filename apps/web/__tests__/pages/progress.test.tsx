@@ -190,7 +190,7 @@ vi.mock('@/hooks/use-retrospective', () => ({
 vi.mock('@/hooks/use-is-desktop', () => ({
   useIsWideDesktop: () => false, useIsDesktop: () => mocks.isDesktop }))
 
-import ProgressPage from '@/app/(app)/progress/page'
+import ProgressPage from '@/app/(app)/progress/(overview)/page'
 import StreakPage from '@/app/(app)/progress/streak/page'
 import GoalsPage from '@/app/(app)/progress/goals/page'
 import AchievementsPage from '@/app/(app)/progress/achievements/page'

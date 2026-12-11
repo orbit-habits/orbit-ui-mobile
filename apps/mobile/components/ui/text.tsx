@@ -7,6 +7,9 @@ import { useAppTheme } from '@/lib/use-app-theme'
 /** How a text holds its line. `label` is app copy: one line at its natural width, never shrunk and never cut. `prose` wraps. `user` is text that a person typed: it ends in an ellipsis after `lines` lines. */
 export type TextFit = 'label' | 'prose' | 'user'
 
+/** The colour tokens a text takes: the three foreground tones and the text colour of a bad status (a danger or an error line). */
+export type TextTone = TypeRoleColor | 'statusBadText'
+
 const FACES: Record<TypeRole['family'], Record<TypeRole['weight'], string>> = {
   sans: { 400: 'Geist_400Regular', 500: 'Geist_500Medium', 600: 'Geist_600SemiBold', 700: 'Geist_600SemiBold' },
   display: { 400: 'SpaceGrotesk_500Medium', 500: 'SpaceGrotesk_500Medium', 600: 'SpaceGrotesk_600SemiBold', 700: 'SpaceGrotesk_600SemiBold' },
@@ -23,12 +26,12 @@ function roleStyle({ family, weight, size, lineHeight, letterSpacingEm, uppercas
 }
 
 /** The one text element for app text. It takes a type role, a colour token and a line fit, and no style, so no caller can break the line rules. */
-export function Text({ role, fit, tone, align = 'start', lines = 1, children }: Readonly<{ role: TypeRoleName; fit: TextFit; tone?: TypeRoleColor; align?: keyof typeof ALIGN; lines?: 1 | 2; children: ReactNode }>) {
+export function Text({ role, fit, tone, align = 'start', lines = 1, slot, children }: Readonly<{ slot?: string; role: TypeRoleName; fit: TextFit; tone?: TextTone; align?: keyof typeof ALIGN; lines?: 1 | 2; children: ReactNode }>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const declared: TypeRole = typeRoles[role]
   const user = fit === 'user'
   return (
-    <NativeText data-fit={fit} numberOfLines={user ? lines : undefined} ellipsizeMode={user ? 'tail' : undefined}
+    <NativeText data-fit={fit} data-slot={slot} numberOfLines={user ? lines : undefined} ellipsizeMode={user ? 'tail' : undefined}
       style={[roleStyle(declared), FIT_STYLE[fit], { color: createTokensV2(currentScheme, currentTheme)[tone ?? declared.colorToken], textAlign: ALIGN[align] }]}>
       {children}
     </NativeText>

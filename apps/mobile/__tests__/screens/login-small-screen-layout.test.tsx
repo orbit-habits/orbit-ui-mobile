@@ -67,7 +67,7 @@ type Box = ReturnType<typeof measureProfileRow>['boxes'][number]
 const rendered: { tree: Tree | null; device: Device } = { tree: null, device: IPHONE_SE }
 
 function isCheckRoot(host: GeometryHost) {
-  return (host.children ?? []).some((child) => typeof child !== 'string' && child.props.testID === 'turnstile-challenge')
+  return (host.children ?? []).some((child) => typeof child !== 'string' && child.props.testID === 'turnstile-content')
 }
 
 function forLayout(host: GeometryHost | string): GeometryHost | string {

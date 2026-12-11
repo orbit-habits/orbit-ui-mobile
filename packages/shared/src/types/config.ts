@@ -9,6 +9,7 @@ export const featureFlagSchema = z.object({
 export type FeatureFlag = z.infer<typeof featureFlagSchema>
 
 export type FeatureKey =
+  | 'analytics'
   | 'offline_mode'
   | 'ai_chat'
   | 'ai_summary'
@@ -61,9 +62,14 @@ const storedConfigLimitsSchema = z.object({
   referralRewardDays: limits.ReferralRewardDays,
 }))
 
+const featuresSchema: z.ZodType<
+  Partial<Record<FeatureKey, FeatureFlag>>,
+  Record<string, FeatureFlag> | undefined
+> = z.record(z.string(), featureFlagSchema).default({})
+
 export const appConfigSchema = z.object({
   limits: z.union([configLimitsSchema, storedConfigLimitsSchema]),
-  features: z.record(z.string(), featureFlagSchema).default({}),
+  features: featuresSchema,
   settings: z.object({
     syncIntervalSeconds: z.number(),
     syncMaxBatchSize: z.number(),
@@ -87,19 +93,8 @@ export const DEFAULT_CONFIG: AppConfig = {
     referralRewardDays: 10,
   },
   features: {
-    'analytics': { enabled: false, planRequirement: null },
-    'habits.create': { enabled: true, planRequirement: null },
-    'sub_habits': { enabled: true, planRequirement: null },
-    'habits.bulk': { enabled: true, planRequirement: null },
-    'goals': { enabled: true, planRequirement: null },
-    'chat': { enabled: true, planRequirement: null },
-    'summary': { enabled: true, planRequirement: 'Pro' },
-    'retrospective': { enabled: true, planRequirement: 'Pro' },
-    'gamification': { enabled: true, planRequirement: null },
-    'apiKeys': { enabled: true, planRequirement: 'Pro' },
-    'slipAlerts': { enabled: true, planRequirement: 'Pro' },
-    'calendarSync': { enabled: true, planRequirement: 'Pro' },
-    'checklistTemplates': { enabled: true, planRequirement: null },
+    analytics: { enabled: false, planRequirement: null },
+    sub_habits: { enabled: true, planRequirement: null },
   },
   settings: {
     syncIntervalSeconds: 300,

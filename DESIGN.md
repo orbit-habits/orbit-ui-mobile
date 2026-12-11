@@ -451,11 +451,17 @@ line at default text size. Every row is at least 48 high. Selection labels use `
 and `--fg-2` at rest; completed habit rows retain their completion colours. Acting, offline, limit
 and inline errors share one status line below the trailing action. Review prepares a preview.
 
+A block that waits for an answer has a close X at the end of its title row. A close ends the block
+with its closed line and never sends a message.
+
 Answers become the next user turn, with labels formatted by `Intl.ListFormat` in the person's
 locale and ids carried separately in `blockAnswer`. An answered block collapses to a glyph and one
 `--fg-3` line naming the selection. A later message other than the block's own answer or reply, or a 404 or 410, closes an unanswered block;
-409 says it was already answered; 400 retains the selection with an inline error. Terminal lines
-receive focus without a focus ring and announce through focus alone. Only the status line is a polite live region. Offline retains
+409 says it was already answered; 400 retains the selection with an inline error. A terminal line that
+the block's own Send settles receives focus without a focus ring and announces through focus alone,
+unless focus already moved elsewhere, such as into the composer, when the Send settles. A block
+that mounts closed, or that a later message, an expiry or a close ends, takes no focus for its
+terminal line. Only the status line is a polite live region. Offline retains
 selection and disables submission with a reason. The daily message limit disables choice Send
 with a reason; an identical retry of a failed or uncertain answer stays available. Recovery keeps
 the same block id, selected ids in the same order and free text, and refreshes profile usage from
@@ -1350,7 +1356,7 @@ Web in `apps/web/components/`, mobile mirror in `apps/mobile/components/`: same 
 | CheckRow | whole-row checkbox hit target, required label, error replaces description, trailing mono value | `ui/check-row.tsx` | `ui/check-row.tsx` |
 | TimeField | min-height 54, radius 12, 24-hour wire value with `h23` or `h12` presentation | `ui/time-field.tsx` | `ui/time-field.tsx` |
 | DateRow | formatted immutable date and optional reason, with no control role, focus or chevron | `ui/date-row.tsx` | `ui/date-row.tsx` |
-| Composer | The composer has no collapse control (#2108; owner: "remove this feature, remove that arrow, so the prompt suggestions look complete"), and shell clearance follows its actual height. A growing pill, minimum height 56 (`--touch-comfy`): a mark-only Orbit entry button at the leading edge inside (habit detail at every width), one input, an attach `+` icon button, and one filled upward send arrow at the trailing edge, available for queuing while a reply runs. Trailing controls have adjacent 48px targets with one equal gap of the shared fill clearance (`INTERACTION_FILL_CLEARANCE`). The field retains usable input width and the row wraps when its named controls need more room (#1607). Photo, document and voice open from the `+` Menu, which follows the Menu width rule. The input grows to 5 lines, then scrolls inside. Recording shows the timer and a visible stop; transcribing shows a one-line status; attachments show as a tray inside the container; at limit and offline show the reason and recovery above the pill; retry takes the send position. The top rule stays. State exposed without class hooks | `shell/composer.tsx` | `shell/composer.tsx` |
+| Composer | The composer has no collapse control (#2108; owner: "remove this feature, remove that arrow, so the prompt suggestions look complete"), and shell clearance follows its actual height. A growing pill, minimum height 56 (`--touch-comfy`): a mark-only Orbit entry button at the leading edge inside (habit detail at every width), one input, an attach `+` icon button, and one filled upward send arrow at the trailing edge, available for queuing while a reply runs. Trailing controls have adjacent 48px targets with one equal gap of the shared fill clearance (`INTERACTION_FILL_CLEARANCE`). The field retains usable input width and the row wraps when its named controls need more room (#1607). Photo, document and voice open from the `+` Menu, which follows the Menu width rule. The input grows to 5 lines, then scrolls inside. Recording shows one row: a live waveform of the voice level, the timer at the end and a visible stop; transcribing shows the status word inside the pill in one row; attachments show as a tray inside the container; at limit and offline show the reason and recovery above the pill; retry takes the send position. The top rule stays. State exposed without class hooks | `shell/composer.tsx` | `shell/composer.tsx` |
 | Overlay | see **Overlay** | `ui/sheet.tsx` | `ui/sheet.tsx` |
 | Toast | brief confirmation and undo only; stable live region; timed confirmation uses a 5000ms minimum; action toasts dismiss after the standard duration, manually, or on destination change; done uses `--status-done`; actionable errors and sync failures stay in a persistent surface | `ui/toast.tsx` | `ui/app-toast.tsx` |
 | Skeleton | one accessible busy unit shaped as habit row / settings row / stat tile / grid; opacity pulse only | `ui/skeleton.tsx` | same |
@@ -1751,9 +1757,12 @@ Motion preserves spatial consistency during navigation and prevents jarring over
 | tab change, route push | as today | `tab-switch`, `route-push` |
 | open and close | as today | `sheet`, `dialog`, `menu`, `toast` |
 | a value changed since the person last saw it | one sweep or one roll | `motionDurations.slow`, `motionEasings.standard` |
+| the person speaks while the composer records | each waveform bar changes height with the voice level, with `scaleY` and no spring | `motionDurations.press`, `motionEasings.standard` |
 | earned moment, first run | the delight budget, and Orbit's hop | `motionDurations.celebration` |
 
 The state changes first. Motion follows it, and motion never delays a press or a mutation.
+
+**The recording waveform** is feedback to the person's voice. The stop control ends it, so it meets the 5 second pause rule. Under reduced motion, each bar still follows the level with no tween, and the row does not scroll.
 
 ### Orbit's motion
 
@@ -2198,7 +2207,7 @@ Describe the rendered screen in one sentence as if narrating a film scene. If it
 
 The accent bytes and spacing scale are settled. The gate status table below records their enforcement.
 
-**A `local/*` rule ships at `error` with zero violations, or it does not ship.** There is no suppression baseline and no `warn` tier. A rule whose violation set is still open is not ready to land, and recording those violations rather than fixing them turns the gate into a backlog that a constant satisfies forever. The earlier design shipped each rule at `error` over a committed `eslint-suppressions.json` that only had to shrink, and it never did; both baselines and the ratchet that read them are deleted.
+**For `local/*`, a rule ships at `error` over the changed files; no PR raises a count.** There is no suppression baseline and no `warn` tier.
 
 ### Gate-backed
 

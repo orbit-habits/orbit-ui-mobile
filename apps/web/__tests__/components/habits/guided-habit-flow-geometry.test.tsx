@@ -2,19 +2,64 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { cleanup, render } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { NextIntlClientProvider } from 'next-intl'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
+import { GuidedHabitFlow, type GuidedHabitFields } from '@/components/habits/guided/guided-habit-flow'
 import { OptionCard } from '@/components/ui/option-card'
 import { QuestionFlow } from '@/components/ui/question-flow'
 import { QuestionRow } from '@/components/ui/question-row'
+import { useHabitForm } from '@/hooks/use-habit-form'
+import { useTagSelection } from '@/hooks/use-tag-selection'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
+import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
-vi.mock('@/lib/posthog', () => ({ captureGuidedFlowEvent: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { timeZone: 'UTC', uses24HourClock: true, weekStartDay: 0, aiMessagesUsed: 0, aiMessagesLimit: 5 } }), useHasProAccess: () => true }))
+vi.mock('@/hooks/use-habit-phrase-read', () => ({ useHabitPhraseRead: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
+vi.mock('@/hooks/use-date-interpretation', () => ({ useDateInterpretation: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
+vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: true }) }))
+vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() }) }))
+vi.mock('@/hooks/use-reminder-permission', () => ({ useReminderPermission: (_enabled: boolean, onToggle: () => void) => ({ toggleReminder: onToggle, showNotice: false }) }))
+vi.mock('@/lib/posthog', () => ({ captureGuidedFlowEvent: vi.fn(), captureGuidedFlowCompleted: vi.fn() }))
+vi.mock('@/hooks/use-checklist-templates', () => ({ useChecklistTemplates: () => ({ data: [], isLoading: false, isError: false, refetch: vi.fn() }), useCreateChecklistTemplate: () => ({ mutate: vi.fn(), isPending: false }), useDeleteChecklistTemplate: () => ({ mutate: vi.fn() }) }))
+vi.mock('@/components/habits/goal-linking-field', () => ({ useLinkableGoals: () => ({ data: [], isSuccess: true, isLoading: false, isError: false, refetch: vi.fn() }) }))
+vi.mock('@/components/goals/create-goal-sheet', () => ({ CreateGoalSheet: () => null }))
+vi.mock('@/hooks/use-tags', () => ({ useTags: () => ({ tags: [] }), useCreateTag: () => ({ isPending: false, mutateAsync: vi.fn() }), useUpdateTag: () => ({ isPending: false, mutateAsync: vi.fn() }), useDeleteTag: () => ({ isPending: false, mutateAsync: vi.fn() }), useSuggestTags: () => ({ isPending: false, mutateAsync: vi.fn() }) }))
+vi.mock('@/hooks/use-habit-queries', () => ({ useHabits: () => ({ data: undefined }) }))
+vi.mock('@/hooks/use-astra-allowance-copy', () => ({ useAstraAllowanceCopy: () => (key: string) => key }))
 
 const HEIGHT = 915
+const LONG_HABIT = 'Beber dois litros de água antes do almoço'
+const optionalQuestions = (flow: typeof ptBR.habits.flow) => [
+  flow.tags.manage,
+  ...(['description', 'checklist', 'subHabits', 'avoid', 'slipAlert', 'tags', 'goals', 'endDate', 'parent'] as const).map((id) => flow.optional[id]),
+]
+
+function SummaryInner({ messages, title, itemType }: Readonly<{ messages: typeof ptBR; title: string; itemType: 'task' | 'habit' }>) {
+  const task = itemType === 'task'
+  const formHelpers = useHabitForm({
+    initialData: {
+      title, itemType, frequencyUnit: task ? null : 'Day', frequencyQuantity: task ? null : 1,
+      dueDate: '2026-12-01', dueTime: '08:00', dueEndTime: task ? '' : '09:00', reminderEnabled: !task,
+    },
+  })
+  const tags = useTagSelection()
+  const fields: GuidedHabitFields = { tags, selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes: [0, 15], onReminderTimesChange: vi.fn() }
+  return (
+    <div style={{ height: HEIGHT, display: 'flex', flexDirection: 'column' }}>
+      <GuidedHabitFlow mode="edit" formHelpers={formHelpers} fields={fields} lockedGeneral={null} fromConversation={false} pending={false}
+        saveError={null} createLabel={messages.habits.flow.continue} onSubmit={vi.fn()} onClose={vi.fn()} />
+    </div>
+  )
+}
+
+function SummaryStep({ locale, messages, title, itemType }: Readonly<{ locale: 'pt-BR' | 'en'; messages: typeof ptBR; title: string; itemType: 'task' | 'habit' }>) {
+  return <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC"><SummaryInner messages={messages} title={title} itemType={itemType} /></NextIntlClientProvider>
+}
 
 function Step({ messages }: Readonly<{ messages: typeof ptBR }>) {
   const flow = messages.habits.flow
@@ -96,10 +141,9 @@ describe('the guided habit flow block in Chromium', () => {
 
   it.each([320, 360, 384, 412].flatMap((width) => [{ width, locale: 'pt-BR', messages: ptBR }, { width, locale: 'en', messages: en as typeof ptBR }]))(
     'keeps each question whole and a long list of chosen names on one line of its optional row at $width px in $locale', async ({ width, messages }) => {
-      const flow = messages.habits.flow
-      const questions = [flow.summary.title, flow.summary.type, flow.more, flow.tags.manage, ...(['description', 'checklist', 'subHabits', 'avoid', 'slipAlert', 'tags', 'goals', 'endDate', 'parent'] as const).map((id) => flow.optional[id])]
+      const questions = optionalQuestions(messages.habits.flow)
       const row = (question: string) => <QuestionRow key={question} question={question} value="Saúde, Trabalho, Casa, Estudos e Família" onPress={() => {}} />
-      const view = render(<div style={{ padding: 16 }}>{questions.map((question) => question === flow.summary.title ? <div key={question} className="flex min-w-0 items-center gap-3"><div style={{ width: 108, flexShrink: 0 }} /><div className="min-w-0 flex-1">{row(question)}</div></div> : row(question))}</div>)
+      const view = render(<div style={{ padding: 16 }}>{questions.map(row)}</div>)
       const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width, height: HEIGHT } })
       try {
         await page.setContent(`<!DOCTYPE html><html class="dark"><style>${stylesheet}</style><body style="margin:0">${view.container.innerHTML}</body></html>`)
@@ -117,10 +161,9 @@ describe('the guided habit flow block in Chromium', () => {
 
   it.each([{ locale: 'pt-BR', messages: ptBR }, { locale: 'en', messages: en as typeof ptBR }])(
     'scales QuestionRow text with the root font size and wraps long questions without running over the chevron at 200% text in $locale', async ({ messages }) => {
-      const flow = messages.habits.flow
-      const questions = [flow.summary.title, flow.summary.type, flow.more, flow.tags.manage, ...(['description', 'checklist', 'subHabits', 'avoid', 'slipAlert', 'tags', 'goals', 'endDate', 'parent'] as const).map((id) => flow.optional[id])]
+      const questions = optionalQuestions(messages.habits.flow)
       const row = (question: string) => <QuestionRow key={question} question={question} value="Saúde, Trabalho, Casa, Estudos e Família" onPress={() => {}} />
-      const view = render(<div style={{ padding: 16 }}>{questions.map((question) => question === flow.summary.title ? <div key={question} className="flex min-w-0 items-center gap-3"><div style={{ width: 108, flexShrink: 0 }} /><div className="min-w-0 flex-1">{row(question)}</div></div> : row(question))}</div>)
+      const view = render(<div style={{ padding: 16 }}>{questions.map(row)}</div>)
       const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 320, height: HEIGHT } })
       try {
         await page.setContent(`<!DOCTYPE html><html class="dark" style="font-size:32px"><style>${stylesheet}</style><body style="margin:0">${view.container.innerHTML}</body></html>`)
@@ -140,5 +183,92 @@ describe('the guided habit flow block in Chromium', () => {
         expect(rows.some((item) => item.lines > 1)).toBe(true)
         for (const item of rows) expect(item, JSON.stringify(item)).toMatchObject({ fontSize: 32, fits: true, clearsChevron: true, value: { lines: 1, fontSize: 28, overflow: 'ellipsis' } })
       } finally { await page.close(); view.unmount() }
+    })
+
+  it.each([320, 412, 1440].flatMap((width) => [{ width, locale: 'pt-BR' as const, messages: ptBR }, { width, locale: 'en' as const, messages: en as typeof ptBR }]))(
+    'keeps every summary icon chip on one line, zero mono values, short labels and a full-width title at $width px in $locale', async ({ width, locale, messages }) => {
+      const flow = messages.habits.flow
+      for (const label of [flow.summary.title, flow.summary.type, flow.summary.when, flow.summary.time, flow.summary.duration, flow.summary.reminder, flow.summary.emoji, flow.more]) {
+        expect(label.trim().split(/\s+/).length, label).toBeLessThanOrEqual(2)
+      }
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') || width >= Number(query.match(/min-width: (\d+)px/)?.[1] ?? Infinity), addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+      const theme = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
+      const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width, height: HEIGHT } })
+      try {
+        for (const [itemTitle, itemType] of [['t', 'task'], [LONG_HABIT, 'habit']] as const) {
+          const view = render(<SummaryStep locale={locale} messages={messages} title={itemTitle} itemType={itemType} />)
+          const markup = view.container.innerHTML
+          view.unmount()
+          await page.setContent(`<!DOCTYPE html><html class="dark" style="${theme}"><style>${stylesheet}</style><body style="margin:0">${markup}</body></html>`)
+          await loadAppFonts(page)
+          const summary = await page.evaluate(({ expectedTitleLabel, expectedTitle }) => {
+            const textLines = (element: Element) => {
+              const tops: number[] = []
+              const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+              for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                if (!node.textContent?.trim()) continue
+                const range = document.createRange()
+                range.selectNodeContents(node)
+                for (const rect of range.getClientRects()) if (rect.width > 0) tops.push(rect.top)
+              }
+              tops.sort((a, b) => a - b)
+              return tops.filter((top, index) => index === 0 || top - tops[index - 1]! > 4).length
+            }
+            const group = document.querySelector<HTMLElement>('[data-question-flow] fieldset')!
+            const card = group.querySelector<HTMLElement>('[data-summary-card]')
+            const legacyRows = group.querySelectorAll('[data-question-row], [data-slot^="list-row-"]').length
+            const monoFonts = [...group.querySelectorAll<HTMLElement>('*')].filter((node) => node.children.length === 0 && node.textContent.trim() && /mono/i.test(getComputedStyle(node).fontFamily)).map((node) => node.textContent.trim())
+            const appLabels = [...group.querySelectorAll<HTMLElement>('[data-fit="label"]'), ...[...group.querySelectorAll<HTMLElement>('button')].filter((button) => !card?.contains(button))]
+            const wrappedLabels = appLabels.filter((node) => textLines(node) > 1 || node.scrollWidth > node.clientWidth).map((node) => node.textContent.trim())
+            if (!card) return { hasCard: false, legacyRows, monoFonts, wrappedLabels, cardInnerWidth: 0, title: null, besideTitle: [], chips: [] }
+            const cardRect = card.getBoundingClientRect()
+            const cardStyle = getComputedStyle(card)
+            const innerLeft = cardRect.left + Number.parseFloat(cardStyle.paddingLeft)
+            const innerRight = cardRect.right - Number.parseFloat(cardStyle.paddingRight)
+            const buttons = [...card.querySelectorAll<HTMLButtonElement>('button')]
+            const titleButton = buttons.find((button) => button.getAttribute('aria-label') === `${expectedTitleLabel}, ${expectedTitle}`) ?? null
+            const titleRect = titleButton?.getBoundingClientRect() ?? null
+            const besideTitle = titleRect ? buttons.filter((button) => button !== titleButton).map((button) => button.getBoundingClientRect()).filter((rect) => rect.bottom > titleRect.top + 1 && rect.top < titleRect.bottom - 1).map((rect) => rect.width) : []
+            const chips = [...card.querySelectorAll<HTMLButtonElement>('button.chip')].map((chip) => {
+              const rect = chip.getBoundingClientRect()
+              const icon = chip.querySelector('svg')?.getBoundingClientRect()
+              const textRange = document.createRange()
+              const textNode = [...chip.childNodes].find((child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim())
+              if (textNode) textRange.selectNodeContents(textNode)
+              const textRect = textRange.getBoundingClientRect()
+              return {
+                ariaLabel: chip.getAttribute('aria-label') ?? '',
+                fits: chip.scrollWidth <= chip.clientWidth && rect.left >= innerLeft - 1 && rect.right <= innerRight + 1,
+                lines: textLines(chip),
+                iconInline: Boolean(icon && Math.round(icon.width) === 16 && icon.right <= textRect.left + 1 && Math.abs((icon.top + icon.bottom) / 2 - (textRect.top + textRect.bottom) / 2) <= 2),
+                overflow: getComputedStyle(chip).textOverflow,
+                fontFamily: getComputedStyle(chip).fontFamily,
+              }
+            })
+            return {
+              hasCard: true, legacyRows, monoFonts, wrappedLabels, cardInnerWidth: innerRight - innerLeft, besideTitle, chips,
+              title: titleButton && titleRect ? { width: titleRect.width, lines: textLines(titleButton), overflow: getComputedStyle(titleButton).textOverflow, text: titleButton.textContent } : null,
+            }
+          }, { expectedTitleLabel: flow.summary.title, expectedTitle: itemTitle })
+
+          expect(summary.hasCard).toBe(true)
+          expect(summary.legacyRows).toBe(0)
+          expect(summary.monoFonts).toEqual([])
+          expect(summary.wrappedLabels).toEqual([])
+          expect(summary.besideTitle).toEqual([])
+          expect(summary.title).not.toBeNull()
+          expect(Math.abs(summary.title!.width - summary.cardInnerWidth)).toBeLessThanOrEqual(1)
+          expect(summary.title!.overflow).not.toBe('ellipsis')
+          expect(summary.title!.text).toBe(itemTitle)
+          if (itemTitle === LONG_HABIT && width === 320) expect(summary.title!.lines).toBeGreaterThan(1)
+          expect(summary.chips).toHaveLength(5)
+          for (const chip of summary.chips) {
+            expect(chip.ariaLabel.split(', ')[0]!.trim().split(/\s+/).length, chip.ariaLabel).toBeLessThanOrEqual(2)
+            expect(chip, chip.ariaLabel).toMatchObject({ fits: true, lines: 1, iconInline: true })
+            expect(chip.overflow, chip.ariaLabel).not.toBe('ellipsis')
+            expect(chip.fontFamily, chip.ariaLabel).not.toMatch(/mono/i)
+          }
+        }
+      } finally { await page.close(); vi.unstubAllGlobals() }
     })
 })

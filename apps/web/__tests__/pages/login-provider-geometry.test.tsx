@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { authLocales, createLoginScreenFixture } from '@orbit/shared/__tests__/auth-screen-fixtures'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { SIGN_IN_BUTTON_HEIGHT } from '@orbit/shared/theme'
+import { SIGN_IN_BUTTON_HEIGHT, SIGN_IN_TITLE_SIZE } from '@orbit/shared/theme'
 import { LoginContent } from '@/app/(auth)/login/login-content'
 import { AuthPageFrame } from '@/components/auth/auth-page-frame'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
@@ -79,7 +79,10 @@ async function readSignIn(chrome: { browser: Browser; stylesheet: string }, mark
       const providers = [...document.querySelectorAll('button')].filter(button => button.querySelector('svg[data-asset="apple-sign-in-logo"], svg[data-asset="google-mark"]'))
       return { contentTop: bounds.top + Number.parseFloat(padding.paddingTop), contentBottom: bounds.bottom - Number.parseFloat(padding.paddingBottom),
         pageHeight: document.documentElement.scrollHeight, check: document.querySelector('[role="status"]:not(.sr-only)')?.textContent ?? '',
-        providerHeights: providers.map(button => button.getBoundingClientRect().height) }
+        providerHeights: providers.map(button => button.getBoundingClientRect().height),
+        providerWidths: providers.map(button => button.getBoundingClientRect().width),
+        providerFontSizes: providers.map(button => getComputedStyle(button).fontSize),
+        providerTitleFontSizes: providers.map(button => getComputedStyle(button.querySelector(':scope > span:not([aria-hidden])')!).fontSize) }
     })
     return { ...geometry, overflow: geometry.pageHeight - viewport.height, topGap: geometry.contentTop, bottomGap: geometry.pageHeight - geometry.contentBottom }
   } finally { await page.close() }
@@ -138,6 +141,17 @@ describe('Login provider geometry in Chromium', () => {
     else expect(overflow, 'only the drawn space can need a scroll').toBeLessThanOrEqual(2 * DRAWN_SPACE)
     if (overflow === 0) expect(Math.abs(topGap - bottomGap) / 2, JSON.stringify(geometry)).toBeLessThanOrEqual(0.5)
     if (step === 'email') expect(geometry.providerHeights).toEqual([SIGN_IN_BUTTON_HEIGHT, SIGN_IN_BUTTON_HEIGHT])
+  })
+
+  it.each([{ width: 320, height: 640 }, { width: 412, height: 915 }])('draws the Apple and Google titles at one size on pills of one height and width in the email step at $width x $height', async ({ width, height }) => {
+    vi.stubEnv('NEXT_PUBLIC_APPLE_CLIENT_ID', 'test-client')
+    const geometry = await readSignIn({ browser, stylesheet }, await renderSignIn('email', 'none'), { width, height })
+    const titleSize = `${SIGN_IN_TITLE_SIZE}px`
+    expect(geometry.providerFontSizes, 'both provider buttons compute the sign-in title size').toEqual([titleSize, titleSize])
+    expect(geometry.providerTitleFontSizes, 'both visible titles compute the sign-in title size').toEqual([titleSize, titleSize])
+    expect(geometry.providerWidths[0]).toBeGreaterThan(0)
+    expect(geometry.providerWidths[1], `both pills have one width: ${JSON.stringify(geometry.providerWidths)}`).toBeCloseTo(geometry.providerWidths[0]!, 1)
+    expect(geometry.providerHeights).toEqual([SIGN_IN_BUTTON_HEIGHT, SIGN_IN_BUTTON_HEIGHT])
   })
 
   const steadyScreens = [{ width: 320, height: 640 }, { width: 375, height: 667 }, { width: 412, height: 915 }, { width: 1280, height: 915 }]

@@ -75,7 +75,7 @@ vi.mock('next-intl', async (importOriginal) => ({
 }))
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mocks.routerPush, prefetch: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: mocks.routerPush, prefetch: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => mocks.pathname,
   useSearchParams: () => new URLSearchParams(mocks.searchParams),
 }))
@@ -170,6 +170,7 @@ vi.mock('@/hooks/use-speech-to-text', () => ({
 
 vi.mock('@/app/actions/chat', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/app/actions/chat')>()),
+  closeChatBlock: vi.fn(),
   getCurrentProactiveItem: vi.fn().mockResolvedValue(null),
   getProactiveItemStatus: vi.fn(),
   reportProactiveOpened: vi.fn(),
@@ -186,7 +187,7 @@ import { useChatSendRetry } from '@/hooks/use-chat-send-stream'
 import { useChatPendingBubbles } from '@/hooks/use-chat-pending-bubbles'
 import { agentExecuteOperationResponseSchema } from '@orbit/shared/types/ai'
 import { makeAgentOperationResult } from '@orbit/shared/test-support/chat-fixtures'
-import { useAuthStore } from '@/stores/auth-store'
+import { getHeldAccountId,useAuthStore } from '@/stores/auth-store'
 import { useChatStore } from '@/stores/chat-store'
 import { useUIStore } from '@/stores/ui-store'
 import { useThrottleStore } from '@/stores/throttle-store'
@@ -196,7 +197,7 @@ import AppLayout from '@/app/(app)/layout'
 import { ShellWide } from '@/components/shell/shell-wide'
 import { AstraConversation } from '@/components/chat/conversation'
 import { setApiFetchTranslate,translateApiFetchMessage } from '@/lib/api-fetch'
-import { confirmPendingOperation,executePendingOperation } from '@/app/actions/chat'
+import { closeChatBlock,confirmPendingOperation,executePendingOperation } from '@/app/actions/chat'
 
 function makeChatResponse(overrides: Partial<ChatResponse> = {}): ChatResponse {
   return {
@@ -1748,6 +1749,22 @@ describe('web useChatComposer streaming send', () => {
     await act(async () => { globalThis.dispatchEvent(new Event('offline')) })
     await act(async () => { expect(await result.current.blockAnswerInteraction.send({ ...request, kind: 'pickList' })).toEqual({ ok: false, status: null }) })
     expect(mocks.fetch).not.toHaveBeenCalled()
+  })
+
+  it('closes an open block through the server action and keeps a failure or account switch open', async () => {
+    useChatStore.setState({ messages: [makeHeldHabitMessage({ content: '', pendingOperations: [], parts: [{ type: 'block', kind: 'question', block: questionBlockFixture }] })] })
+    const { result } = renderHook(() => useChatComposer())
+    const id = questionBlockFixture.blockId
+    const close = async () => { let out; await act(async () => { out = await result.current.blockAnswerInteraction.close!(id) }); return out }
+    vi.mocked(closeChatBlock).mockResolvedValueOnce({ ok: false, error: 'Failed', status: 500, sessionRefreshFailed: false })
+    expect(await close()).toEqual({ ok: false, status: 500 })
+    vi.mocked(closeChatBlock).mockResolvedValueOnce({ ok: false, error: 'Account changed', status: 409, code: 'ACCOUNT_CHANGED', sessionRefreshFailed: false })
+    expect(await close()).toEqual({ ok: false, status: null })
+    expect(useChatStore.getState().messages[0]!.blockAnswers).toBeUndefined()
+    vi.mocked(closeChatBlock).mockResolvedValueOnce({ ok: true, data: undefined })
+    expect(await close()).toEqual({ ok: true })
+    expect(closeChatBlock).toHaveBeenLastCalledWith(id, getHeldAccountId())
+    expect(useChatStore.getState().messages[0]!.blockAnswers?.[id]).toEqual({ text: 'chat.choice.closed', answered: false })
   })
   it('reveals streaming text before coalesced final blocks can move the reply below the viewport', async () => {
     vi.useFakeTimers()

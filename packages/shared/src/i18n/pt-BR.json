@@ -1575,7 +1575,8 @@
       "progress": "{total, plural, =0 {{answered} de # perguntas respondidas} one {{answered} de # pergunta respondida} other {{answered} de # perguntas respondidas}}",
       "next": "Próxima pergunta",
       "previous": "Pergunta anterior",
-      "required": "Responda a esta pergunta."
+      "required": "Responda a esta pergunta.",
+      "close": "Fechar pergunta"
     },
     "choice": {
       "submit": "Enviar",
@@ -2768,6 +2769,20 @@
       "createScoped": "Criar chave com escopo",
       "scopeTitle": "Chave com escopo",
       "scopeLabel": "O que ela pode acessar?",
+      "scopes": {
+        "readHabits": "Ver hábitos",
+        "writeHabits": "Criar, editar e registrar hábitos",
+        "deleteHabits": "Apagar hábitos",
+        "readGoals": "Ver metas",
+        "writeGoals": "Criar e editar metas",
+        "deleteGoals": "Apagar metas",
+        "readTags": "Ver tags",
+        "writeTags": "Criar e editar tags",
+        "deleteTags": "Apagar tags",
+        "readProfile": "Ver seu perfil e suas preferências",
+        "readNotifications": "Ver notificações",
+        "readCalendar": "Ver os eventos importados da agenda"
+      },
       "setExpiry": "Definir validade?",
       "expiryQuestion": "Ela expira?",
       "expiryDayLabel": "Último dia em que funciona",

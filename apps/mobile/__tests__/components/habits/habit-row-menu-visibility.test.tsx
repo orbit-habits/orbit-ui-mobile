@@ -120,3 +120,25 @@ it.each(['backdrop', 'back'] as const)('dismisses the settled anchored row menu 
   expect(onEdit).not.toHaveBeenCalled()
   expect(onDelete).not.toHaveBeenCalled()
 })
+
+it.each([true, false])('keeps every row of the sheet menu for a clamped typed title, general habit %s', async (isGeneral) => {
+  const title = 'Comprar kit mesh Wi-Fi 6 com 3 unidades para a casa nova'
+  native.reduced = true
+  __setWindowDimensions({ width: 360, height: 800, scale: 3, fontScale: 1 })
+  const actions = { onAddSubHabit: vi.fn(), onMoveParent: vi.fn(), onEdit: vi.fn(), onDuplicate: vi.fn(), onEnterSelectMode: vi.fn(), onDelete: vi.fn() }
+  await act(() => { tree = create(<><PortalHost /><HabitRow habit={createMockHabit({ title, isGeneral })} actions={actions} /></>) })
+  const trigger = tree!.root.findAll(node => String(node.type) === 'Pressable' && node.props.accessibilityLabel === 'habits.actions.more')[0]!
+  await act(() => (trigger.props.onPress as () => void)())
+  const measurement = tree!.root.findAll(node => String(node.type) === 'Text' && node.props.children === title && node.props.accessibilityRole === 'header' && typeof node.props.onTextLayout === 'function')[0]!
+  await act(() => (measurement.props.onTextLayout as (event: unknown) => void)({ nativeEvent: { lines: [{ text: 'Comprar kit mesh Wi-Fi 6 ' }, { text: 'com 3 unidades para a ' }, { text: 'casa nova' }] } }))
+  await act(() => { vi.advanceTimersByTime(1000) })
+  const titleButton = tree!.root.findAll(node => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === title)[0]!
+  const strictLayoutBoundaries: unknown[] = []
+  for (let node: ReactTestInstance | null = titleButton; node; node = (node as ReactTestInstance & { parent: ReactTestInstance | null }).parent) {
+    if (String(node.type) === 'LayoutConformance') strictLayoutBoundaries.push(node.props.mode)
+  }
+  expect(strictLayoutBoundaries).toEqual(['strict'])
+  const items = menuHost().findAll(node => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'menuitem')
+  expect(items).toHaveLength(6)
+  expect(items.every(captureAndroidEnteringPaint(tree!))).toBe(true)
+})

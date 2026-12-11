@@ -1,6 +1,7 @@
 import React from 'react'
 import { AccessibilityInfo, Animated, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import { buildComposerChips } from '@orbit/shared/chat'
+import { publishComposerVoiceLevel, voiceBarCount, voiceBarScale } from '@orbit/shared/hooks'
 import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
 import { createMockHabit, createMockProfile } from '@orbit/shared/__tests__/factories'
 import { contrastOnSurface } from '@orbit/shared/__tests__/contrast'
@@ -11,8 +12,10 @@ import { ArrowUp, RefreshCw, Square } from '@/components/ui/icons'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { CapacityNotice } from '@/components/ui/capacity-notice'
 import { useAppToastStore } from '@/stores/app-toast-store'
+import { useUIStore } from '@/stores/ui-store'
 import { advanceAccountGeneration, advanceSessionEpoch } from '@/lib/session-epoch'
 import { Composer } from '@/components/shell/composer'
+import { sharedValues, withTimingCalls } from '@/test-mocks/react-native-reanimated'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { createTokensV2 } from '@/lib/theme'
 import en from '@orbit/shared/i18n/en.json'
@@ -1336,10 +1339,13 @@ describe('Composer (mobile)', () => {
     expect(onVoice).toHaveBeenCalledTimes(enabled ? 1 : 0)
   })
 
-  it('replaces suggestions with recording status and a stop control', async () => {
+  it('records in one row with a waveform, the timer and a stop', async () => {
     const onVoice = vi.fn()
     const tree = await renderComposer(props({ state: 'recording', onVoice, voiceWords }))
-    expect(textValues(tree.root)).toContain(voiceWords.recording)
+    const row = byLabel(tree.root, voiceWords.recording).find((node: { props: Record<string, unknown> }) => node.props.testID === 'composer-voice-row')
+    expect(row.findAllByProps({ testID: 'composer-waveform' }).length).toBeGreaterThan(0)
+    expect(textValues(row)).toEqual(['00:00'])
+    expect(textValues(tree.root)).not.toContain(voiceWords.recording)
     expect(byLabel(tree.root, words.suggestionsLabel)).toHaveLength(0)
     expect(byLabel(tree.root, voiceWords.stop)).toHaveLength(1)
     expect(StyleSheet.flatten(byLabel(tree.root, voiceWords.stop)[0].props.style)).toMatchObject({
@@ -1349,6 +1355,83 @@ describe('Composer (mobile)', () => {
     })
     pressControl(byLabel(tree.root, voiceWords.stop)[0])
     expect(onVoice).toHaveBeenCalledOnce()
+  })
+
+  it.each([320, 412].flatMap(width => [1, 2].flatMap(fontScale => [false, true].flatMap(withOpener =>
+    (['recording'] as const).map(state => ({ width, fontScale, withOpener, state }))))))(
+    'keeps the $state field in one row on the device layout at $width with text $fontScale and opener $withOpener', async ({ width, fontScale, withOpener, state }) => {
+      __setWindowDimensions({ width, height: 915, scale: 1, fontScale })
+      const tree = await renderComposer(props({ state, onAttachFile: vi.fn(), attachWords, onVoice: vi.fn(), voiceWords,
+        ...(withOpener ? { onOpenConversation: vi.fn(), conversationLabel: 'Open conversation' } : {}) }))
+      try {
+        const { boxes } = measureProfileRow(tree.toJSON(), width, fontScale, undefined, Yoga.ERRATA_ALL)
+        const box = (testID: string) => boxes.find(part => part.testID === testID)!
+        const field = box('composer-field')
+        const leading = box('composer-leading-controls')
+        const trailing = box('composer-trailing-controls')
+        const evidence = JSON.stringify({ field, leading, trailing })
+        expect(trailing.top, evidence).toBe(leading.top)
+        expect(leading.right, evidence).toBeLessThanOrEqual(trailing.left)
+        expect(trailing.right, evidence).toBeLessThanOrEqual(field.right - INTERACTION_FILL_CLEARANCE)
+        expect(field.height, evidence).toBe(Math.max(56, Math.max(leading.height, trailing.height) + 2 * INTERACTION_FILL_CLEARANCE))
+      } finally { TestRenderer.act(() => tree.unmount()); __setWindowDimensions({ width: 412, height: 892, scale: 1, fontScale: 1 }) }
+    },
+  )
+
+  it.each([320, 412].flatMap(width => [1, 2].flatMap(fontScale => [false, true].flatMap(withOpener =>
+    [en, ptBR].map(locale => ({ width, fontScale, withOpener, locale }))))))(
+    'keeps the transcribing word whole in the pill on the device layout at $width with text $fontScale and opener $withOpener', async ({ width, fontScale, withOpener, locale }) => {
+      __setWindowDimensions({ width, height: 915, scale: 1, fontScale })
+      const tree = await renderComposer(props({ state: 'transcribing', onAttachFile: vi.fn(), attachWords, onVoice: vi.fn(), voiceWords: locale.shell.composer.voice,
+        ...(withOpener ? { onOpenConversation: vi.fn(), conversationLabel: 'Open conversation' } : {}) }))
+      try {
+        const { boxes, texts } = measureProfileRow(tree.toJSON(), width, fontScale, undefined, Yoga.ERRATA_ALL)
+        const box = (testID: string) => boxes.find(part => part.testID === testID)!
+        const [field, leading, trailing] = [box('composer-field'), box('composer-leading-controls'), box('composer-trailing-controls')]
+        const word = texts.find(text => text.label === locale.shell.composer.voice.transcribing)!
+        const evidence = JSON.stringify({ field, leading, trailing, word })
+        expect(word.lines, evidence).toBe(1)
+        expect(word.top, evidence).toBeGreaterThanOrEqual(field.top + INTERACTION_FILL_CLEARANCE)
+        expect(word.right, evidence).toBeLessThanOrEqual(field.right - INTERACTION_FILL_CLEARANCE)
+        expect(trailing.right, evidence).toBeLessThanOrEqual(field.right - INTERACTION_FILL_CLEARANCE)
+        if (fontScale === 1 || trailing.top === leading.top) {
+          expect(trailing.top, evidence).toBe(leading.top)
+          expect(leading.right, evidence).toBeLessThanOrEqual(trailing.left)
+          expect(field.height, evidence).toBe(Math.max(56, Math.max(leading.height, trailing.height) + 2 * INTERACTION_FILL_CLEARANCE))
+        } else expect(trailing.top, evidence).toBeGreaterThanOrEqual(leading.bottom)
+      } finally { TestRenderer.act(() => tree.unmount()); __setWindowDimensions({ width: 412, height: 892, scale: 1, fontScale: 1 }) }
+    },
+  )
+
+  describe('voice announcement', () => {
+    const capability = { onVoice: vi.fn(), voiceWords }
+    const opener = { onOpenConversation: vi.fn(), conversationLabel: 'Open conversation' }
+    afterEach(() => { useUIStore.setState({ astraConversationOpen: false }) })
+    const settle = (change: () => void) => TestRenderer.act(() => { change(); return Promise.resolve() })
+
+    it('announces each voice state once when it changes', () => {
+      const announce = vi.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined)
+      const tree = renderComposer(props(capability))
+      try {
+        for (const state of ['recording', 'recording', 'transcribing', 'transcribing', 'idle', 'recording']) {
+          TestRenderer.act(() => tree.update(<Composer {...props({ ...capability, state })} />))
+        }
+        expect(announce.mock.calls).toEqual([[voiceWords.recording], [voiceWords.transcribing], [voiceWords.recording]])
+      } finally { TestRenderer.act(() => tree.unmount()); announce.mockRestore() }
+    })
+
+    it('announces once while the open conversation covers the pinned composer', async () => {
+      const announce = vi.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined)
+      const both = (state: string) => <><Composer {...props({ ...capability, ...opener, state })} /><Composer {...props({ ...capability, state })} /></>
+      let tree!: ReturnType<typeof TestRenderer.create>
+      await settle(() => { tree = TestRenderer.create(both('idle')) })
+      try {
+        await settle(() => useUIStore.setState({ astraConversationOpen: true }))
+        await settle(() => tree.update(both('recording')))
+        await settle(() => useUIStore.setState({ astraConversationOpen: false }))
+        expect(announce.mock.calls).toEqual([[voiceWords.recording]])
+      } finally { await settle(() => tree.unmount()); announce.mockRestore() }
+    })
   })
 
   it('clips every composer icon hit area to a circle', async () => {
@@ -1361,7 +1444,7 @@ describe('Composer (mobile)', () => {
   it('keeps the stop control and shows the connection reason during an offline recording', async () => {
     const onVoice = vi.fn()
     const tree = await renderComposer(props({ state: 'recording', words: { ...words, placeholder: en.shell.composer.offline.placeholder, offlineReason: en.shell.composer.offline.reason }, onVoice, voiceWords }))
-    expect(textValues(tree.root)).toContain(voiceWords.recording)
+    expect(textValues(tree.root)).not.toContain(voiceWords.recording)
     expect(textValues(tree.root)).toContain(en.shell.composer.offline.reason)
     pressControl(byLabel(tree.root, voiceWords.stop)[0])
     expect(onVoice).toHaveBeenCalledOnce()
@@ -1369,12 +1452,69 @@ describe('Composer (mobile)', () => {
 
   it('replaces the input with transcribing status and an inactive stop', async () => {
     const tree = await renderComposer(props({ state: 'transcribing', onVoice: vi.fn(), voiceWords }))
-    expect(textValues(tree.root)).toContain(voiceWords.transcribing)
+    const field = tree.root.findByProps({ testID: 'composer-field' })
+    expect(textValues(field)).toEqual([voiceWords.transcribing])
+    expect(textValues(tree.root)).toEqual([voiceWords.transcribing])
+    const word = field.findAllByType('Text')[0]
+    expect(StyleSheet.flatten(word.props.style)).toMatchObject({ fontSize: 14, color: createTokensV2('purple', 'dark').fg2 })
+    expect(tree.root.findAllByProps({ testID: 'composer-waveform' })).toHaveLength(0)
     expect(tree.root.findAllByType('TextInput')).toHaveLength(0)
     expect(byLabel(tree.root, voiceWords.stop)[0].props.disabled).toBe(true)
     const icon = byLabel(tree.root, voiceWords.stop)[0].findByType(Square)
     expect(icon.props.fill).toBe(createTokensV2('purple', 'dark').fg3)
     expect(icon.props.color).toBe(createTokensV2('purple', 'dark').fg3)
+  })
+
+  describe('voice waveform', () => {
+    const width = 120
+    const count = voiceBarCount(width)
+    function mount(ui: React.ReactElement) {
+      sharedValues.length = 0
+      let tree!: ReturnType<typeof TestRenderer.create>
+      TestRenderer.act(() => { tree = TestRenderer.create(ui) })
+      TestRenderer.act(() => tree.root.findByProps({ testID: 'composer-waveform' }).props.onLayout({ nativeEvent: { layout: { width } } }))
+      return tree
+    }
+    const recording = () => <Composer {...props({ state: 'recording', onVoice: vi.fn(), voiceWords })} />
+    const scales = () => sharedValues.slice(-count).map(shared => shared.value)
+    afterEach(() => { motionState.reducedMotion = false })
+
+    it('fills the measured width with thin bars at the floor height', () => {
+      const tree = mount(recording())
+      expect(scales()).toEqual(Array(count).fill(voiceBarScale(0)))
+      const bar = tree.root.findAll((node: { type: unknown; props: Record<string, unknown> }) => node.props.testID === 'composer-voice-bar' && typeof node.type === 'string')[0]
+      expect(StyleSheet.flatten(bar.props.style)).toMatchObject({ width: 3, height: 24, borderRadius: 2, backgroundColor: createTokensV2('purple', 'dark').fg2 })
+      TestRenderer.act(() => tree.unmount())
+    })
+
+    it('scrolls each level in from the end and tweens it over 150 ms', () => {
+      const tree = mount(recording())
+      withTimingCalls.length = 0
+      TestRenderer.act(() => { publishComposerVoiceLevel(1); publishComposerVoiceLevel(0.25) })
+      expect(scales().slice(-3)).toEqual([voiceBarScale(0), 1, voiceBarScale(0.25)])
+      expect(withTimingCalls.length).toBeGreaterThan(0)
+      expect(withTimingCalls.every(call => (call.config as { duration: number }).duration === 150)).toBe(true)
+      TestRenderer.act(() => tree.unmount())
+    })
+
+    it('updates every bar in place with no tween under reduced motion', () => {
+      motionState.reducedMotion = true
+      const tree = mount(recording())
+      withTimingCalls.length = 0
+      TestRenderer.act(() => publishComposerVoiceLevel(0.5))
+      expect(scales()).toEqual(Array(count).fill(voiceBarScale(0.5)))
+      expect(withTimingCalls).toHaveLength(0)
+      TestRenderer.act(() => tree.unmount())
+    })
+
+    it('renders neither the composer nor the waveform again on 20 level samples', () => {
+      const onRender = vi.fn()
+      const tree = mount(<React.Profiler id="composer" onRender={onRender}>{recording()}</React.Profiler>)
+      onRender.mockClear()
+      TestRenderer.act(() => { for (let sample = 0; sample < 20; sample += 1) publishComposerVoiceLevel(sample % 2 === 0 ? 0.9 : 0) })
+      expect(onRender).not.toHaveBeenCalled()
+      TestRenderer.act(() => tree.unmount())
+    })
   })
 
   it('renders attachment capability without an empty tray', async () => {

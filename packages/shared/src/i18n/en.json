@@ -1575,7 +1575,8 @@
       "progress": "{total, plural, one {{answered} of # question answered} other {{answered} of # questions answered}}",
       "next": "Next question",
       "previous": "Previous question",
-      "required": "Answer this question."
+      "required": "Answer this question.",
+      "close": "Close question"
     },
     "choice": {
       "submit": "Send",
@@ -2768,6 +2769,20 @@
       "createScoped": "Create a scoped key",
       "scopeTitle": "Scoped key",
       "scopeLabel": "What can it access?",
+      "scopes": {
+        "readHabits": "See habits",
+        "writeHabits": "Create, edit and log habits",
+        "deleteHabits": "Delete habits",
+        "readGoals": "See goals",
+        "writeGoals": "Create and edit goals",
+        "deleteGoals": "Delete goals",
+        "readTags": "See tags",
+        "writeTags": "Create and edit tags",
+        "deleteTags": "Delete tags",
+        "readProfile": "See your profile and preferences",
+        "readNotifications": "See notifications",
+        "readCalendar": "See imported calendar events"
+      },
       "setExpiry": "Set expiry?",
       "expiryQuestion": "Does it expire?",
       "expiryDayLabel": "Last day it works",

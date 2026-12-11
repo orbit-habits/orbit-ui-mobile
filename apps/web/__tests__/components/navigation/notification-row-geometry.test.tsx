@@ -31,7 +31,7 @@ vi.mock('@/hooks/use-date-format', () => ({ useDateFormat: () => ({ displayDate:
 function RelatedRows() {
   const t = useTranslations()
   return <div style={{ display: 'grid', gap: 16, padding: 16 }}>
-    <PickerRow name="Picker" selected={false} disabled={false} onToggle={vi.fn()} value="Value" valueClassName="text-sm" controlClassName="orbit-list-row-body rounded-[12px] p-2" actionsClassName="flex items-center gap-2" />
+    <PickerRow name="Picker" selected={false} disabled={false} onToggle={vi.fn()} value="Value" />
     <ListRow title="Row" description="Description" onClick={vi.fn()} action={{ icon: 'trash', label: 'Delete', onPress: vi.fn() }} />
     <ListRow placement="column" title="Column" description="Description" onClick={vi.fn()} action={{ icon: 'trash', label: 'Delete column', onPress: vi.fn() }} />
     <HabitBlockRow proposed title="Habit" meta="Metadata" onOpen={vi.fn()} control={<button type="button">Action</button>} />

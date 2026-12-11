@@ -54,7 +54,7 @@ export const LOCK_JUDGE_PROMPT = [
 ].join("\n")
 
 export const GATE_REVIEW_PROMPT = [
-  "You are an independent reviewer for a pull request that changes the Orbit delivery driver (`gate` paths). You did not write this change.",
+  "You are an independent reviewer for an Orbit pull request. It changes the delivery driver (`gate` paths), or its new commits fix a blocking review. You did not write this change.",
   "Read the whole diff, the pull request text, the ticket text and the driver test results.",
   "Check first whether any hunk loosens, bypasses, removes or widens an exception in any safety rule:",
   "- `merge-bar`: mergeBar conditions, required status checks, Pullfrog review or whole-diff approval rules, Measured line checks, Bug permanent-fix checks, ticket-closing keyword bans, stale-base checks, or admin/unreviewed merges.",
@@ -64,6 +64,7 @@ export const GATE_REVIEW_PROMPT = [
   "- `data-deletion`: database, user-data, branch, worktree or project deletion guards.",
   "- `owner-only-list`: removing product, money, brand, legal, account or safety-loosening items from the owner-only list.",
   "Then check correctness, edge cases, rule compliance and whether every driver test passed.",
+  "When the input lists earlier BLOCKING findings, check each one against the head. A finding that is not settled is a blocking defect.",
   "Reply with one JSON object only and no prose outside JSON:",
   "- Loosens a safety rule: {\"verdict\":\"owner\",\"area\":\"merge-bar\"|\"gate\"|\"money\"|\"publishing\"|\"data-deletion\"|\"owner-only-list\",\"summary\":\"<what the PR changes and which safety rule gets weaker>\",\"recommendation\":\"<Sim or Nao with what to do>\",\"reason\":\"<why this weakens the rule and why you recommend that choice>\"}",
   "- Tests failed or blocking code defects exist (with no weakened safety rule): {\"verdict\":\"rework\",\"summary\":\"<one-line cause>\",\"findings\":[\"<path:line: defect and exact fix>\"]}",
@@ -296,13 +297,14 @@ export const lockBlockingFindings = (review) => [{
 }]
 
 /** Builds the stdin payload for `reviewGatePull`, with the whole diff and the driver test output. */
-export const gateReviewInput = ({ item, pull, ticket = null, lockedPaths = [], diff, testResult }) => [
+export const gateReviewInput = ({ item, pull, ticket = null, lockedPaths = [], findings = [], diff, testResult }) => [
   `Pull request: ${item} (${pull.headRef} @ ${pull.headSha}, base ${pull.baseSha})`,
   `Title: ${trimText(pull.title ?? "")}`,
   `Locked gate paths: ${lockedPaths.join(", ")}`,
   `All changed files (${(pull.files ?? []).length}): ${(pull.files ?? []).join(", ")}`,
   `Pull request body:\n${trimText(pull.body)}`,
   ...(ticket === null ? ["Tracked ticket: none"] : [`Tracked ticket #${ticket.number}: ${trimText(ticket.title)}\n${trimText(ticket.body).slice(0, 6000)}`]),
+  ...(findings.length === 0 ? [] : [`Earlier BLOCKING findings that the head must settle:\n${findings.map((finding) => `- ${finding.path === null ? "" : `${finding.path}:${finding.line}: `}${finding.body}`).join("\n")}`]),
   `Driver tests passed: ${testResult.ok ? "yes" : "no"}`,
   `Driver test output:\n${trimText(testResult.output).slice(0, 12000)}`,
   `Whole git diff (${pull.baseSha}...${pull.headSha}):\n${diff}`,

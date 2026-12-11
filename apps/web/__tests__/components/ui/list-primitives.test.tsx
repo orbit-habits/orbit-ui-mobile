@@ -158,7 +158,7 @@ describe('list primitives on web', () => {
 
   it('filters non-row children and divides valid RowList entries', () => {
     const { container } = render(
-      <RowList style={{ borderRadius: 8 }}>
+      <RowList>
         ignored
         <span>First</span>
         {null}
@@ -166,12 +166,26 @@ describe('list primitives on web', () => {
       </RowList>,
     )
     const panel = container.firstElementChild
-    expect(panel).toHaveStyle({ borderRadius: '8px' })
+    expect(panel).toHaveStyle({ borderRadius: '20px' })
     expect(panel?.children).toHaveLength(2)
     expect(panel?.children[0]?.getAttribute('style')).toBeNull()
     expect(panel?.children[1]?.getAttribute('style')).toContain(
       'border-top: 1px solid var(--hairline)',
     )
+  })
+
+  it('ignores a style, a className and any other prop that an untyped caller passes to RowList', () => {
+    const escape = { style: { borderRadius: 8, padding: 24 }, className: 'caller-class', 'data-testid': 'caller-id' }
+    const { container } = render(
+      <RowList {...(escape as object)}>
+        <span>First</span>
+      </RowList>,
+    )
+    const panel = container.firstElementChild as HTMLElement
+    expect(panel.style.borderRadius).toBe('20px')
+    expect(panel.style.padding).toBe('')
+    expect(panel.className).not.toContain('caller-class')
+    expect(panel.hasAttribute('data-testid')).toBe(false)
   })
 
   it('renders static and actionable SettingsGroup entries with optional content', () => {

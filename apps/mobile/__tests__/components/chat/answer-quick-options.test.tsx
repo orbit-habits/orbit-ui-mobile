@@ -97,13 +97,13 @@ describe('the quick options of the Android conversation blocks', () => {
     expect(cardText('Caminhada no parque').props).toMatchObject({ 'data-fit': 'user', numberOfLines: 2, ellipsizeMode: 'tail' })
     await renderer.act(() => tree!.unmount())
     await mount('choice')
-    expect(cardText(plainChoice.options[0]!.label).props['data-fit']).toBeUndefined()
+    expect(cardText(plainChoice.options[0]!.label).props).toMatchObject({ 'data-fit': 'label', numberOfLines: undefined, ellipsizeMode: undefined })
     await renderer.act(() => tree!.unmount())
     const singleAndYesNo = { ...questionBlockFixture, questions: [questionBlockFixture.questions[0]!, questionBlockFixture.questions[4]!] }
     await renderer.act(() => { tree = renderer.create(<QuestionBlock block={singleAndYesNo} interaction={interaction()} />) })
     expect(cardText('Morning').props['data-fit']).toBe('user')
     await pressNode(cards().find(card => card.props.accessibilityLabel === 'Morning')!)
-    expect(cards()[0]!.findAll(node => String(node.type) === 'Text')[0]!.props['data-fit']).toBeUndefined()
+    expect(cards()[0]!.findAll(node => String(node.type) === 'Text')[0]!.props['data-fit']).toBe('label')
   })
 })
 

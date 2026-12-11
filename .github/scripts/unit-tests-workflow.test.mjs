@@ -1,23 +1,27 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
 import yaml from "js-yaml"
 import { TimedSequencer } from "../../apps/web/vitest/timed-sequencer.mjs"
+import { fullMatrix } from "./plan-web-shards.mjs"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 const workflow = yaml.load(readFileSync(resolve(root, ".github/workflows/test.yml"), "utf8"))
-const chromiumShardCount = workflow.jobs["web-tests"].strategy.matrix.total[0]
-const jsdomShards = workflow.jobs["web-tests"].strategy.matrix.include
+const webLegs = fullMatrix().include
+const jsdomShards = webLegs.filter(({ project }) => project === "jsdom")
+const chromiumShards = webLegs.filter(({ project }) => project === "chromium")
+const chromiumShardCount = chromiumShards.length
 const mobileShardCount = workflow.jobs["mobile-tests"].strategy.matrix.total[0]
 const workspaceDirectories = ["apps/desktop", "packages/shared", "eslint-rules"]
 const mergedAction = yaml.load(readFileSync(resolve(root, ".github/actions/merged-unit-results/action.yml"), "utf8"))
 const unitSteps = workflow.jobs["unit-tests"].steps
 const stepNamed = (steps, name) => steps.find((step) => step.name === name)
-const webLegs = [...jsdomShards, ...Array.from({ length: chromiumShardCount }, (_, index) => ({ project: "chromium", shard: index + 1, total: chromiumShardCount }))]
+const shardSelection = "${{ matrix.project == 'changed' && '--changed HEAD^1 --project=jsdom --project=chromium' || format('--project={0}', matrix.project) }}"
+const selectedCoverage = "${{ needs.web-select.result == 'success' && '--coverage.changed=HEAD^1' || '' }}"
 const mobileLegs = Array.from({ length: mobileShardCount }, (_, index) => ({ shard: index + 1, total: mobileShardCount }))
 const webReports = ({ project, shard }, label) => ({
   [`apps/web/.artifacts/unit-tests/blobs/${project}-${shard}.json`]: `${label} report`,
@@ -101,8 +105,8 @@ const selectAndVerify = (directory, artifacts) => {
 
 test("configured Chromium shards split recorded time evenly and leave room for growth and coverage", async () => {
   const web = workflow.jobs["web-tests"]
-  const { shard: indexes, total: [count] } = web.strategy.matrix
-  assert.deepEqual(indexes, Array.from({ length: count }, (_, index) => index + 1))
+  const count = chromiumShardCount
+  const indexes = chromiumShards.map(({ shard }) => shard)
   const step = stepNamed(web.steps, "Run web shard with coverage")
   assert.equal(step["timeout-minutes"], 16)
   const budgetCommand = stepNamed(unitSteps, "Enforce web test file budget").run.match(/^node \.github\/scripts\/check-web-test-budget\.mjs \S+ (\d+)$/)
@@ -162,13 +166,13 @@ test("Unit Tests passes only when the plan passed and each test group passed or 
   const gate = workflow.jobs["unit-tests"]
   assert.equal(gate.name, "Unit Tests")
   assert.equal(gate.if, "${{ !cancelled() }}")
-  assert.deepEqual(gate.needs, ["plan", "checks", "web-tests", "mobile-tests"])
+  assert.deepEqual(gate.needs, ["plan", "checks", "web-select", "web-tests", "mobile-tests"])
   const step = stepNamed(gate.steps, "Require every test job or its cached result")
   assert.equal(gate.steps.indexOf(step), 0)
   assert.deepEqual(step.env, {
     PLAN_RESULT: "${{ needs.plan.result }}",
     WEB_RESULT: "${{ needs.web-tests.result }}",
-    WEB_HIT: "${{ needs.plan.outputs.web-unit-hit }}",
+    WEB_HIT: "${{ needs.plan.outputs.web-unit-hit == 'true' || needs.web-select.result == 'success' && needs.web-select.outputs.count == '0' }}",
     MOBILE_RESULT: "${{ needs.mobile-tests.result }}",
     MOBILE_HIT: "${{ needs.plan.outputs.mobile-unit-hit }}",
     WORKSPACE_RESULT: "${{ needs.checks.outputs.workspace-unit-result }}",
@@ -189,11 +193,53 @@ test("Unit Tests passes only when the plan passed and each test group passed or 
   }
 })
 
+// https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators: a comparison of two types
+// casts both to a number, and null casts to 0. A skipped job has no outputs, so each output of it reads null.
+const evaluateGithub = (source, context) => {
+  const tokens = source.replace(/^\$\{\{|\}\}$/g, "").match(/&&|\|\||==|!=|!|\(|\)|'[^']*'|[\w.-]+/g)
+  const read = (path) => path.split(".").reduce((value, key) => value?.[key] ?? null, context)
+  const number = (value) => (value === null ? 0 : typeof value === "boolean" ? Number(value) : value === "" ? 0 : Number(value))
+  const equal = (left, right) => (typeof left === typeof right ? String(left).toLowerCase() === String(right).toLowerCase() : number(left) === number(right))
+  const truthy = (value) => ![false, 0, "", null].includes(value) && !Number.isNaN(value)
+  const primary = () => {
+    const token = tokens.shift()
+    if (token === "!") return !truthy(primary())
+    if (token === "(") return [or(), tokens.shift()][0]
+    return token.startsWith("'") ? token.slice(1, -1) : read(token)
+  }
+  const comparison = () => {
+    const left = primary()
+    if (tokens[0] !== "==" && tokens[0] !== "!=") return left
+    return (tokens.shift() === "==") === equal(left, primary())
+  }
+  const and = () => { let value = comparison(); while (tokens[0] === "&&") { tokens.shift(); const next = comparison(); value = truthy(value) ? next : value } return value }
+  const or = () => { let value = and(); while (tokens[0] === "||") { tokens.shift(); const next = and(); value = truthy(value) ? value : next } return value }
+  return truthy(or())
+}
+
+test("a cached web result reaches the coverage gate when Web select is skipped, and an empty reach restores nothing", () => {
+  const restore = stepNamed(unitSteps, "Restore cached web unit results")
+  const hit = stepNamed(unitSteps, "Require every test job or its cached result").env.WEB_HIT
+  const scenes = [
+    { name: "cache hit, Web select skipped", hit: "true", select: { result: "skipped", outputs: {} }, restores: true },
+    { name: "no reached web test", hit: "false", select: { result: "success", outputs: { count: "0" } }, restores: false },
+    { name: "Web select failed", hit: "false", select: { result: "failure", outputs: {} }, restores: false },
+  ]
+  for (const scene of scenes) {
+    const context = { needs: { plan: { outputs: { "web-unit-hit": scene.hit } }, "web-select": scene.select, "web-tests": { result: "skipped" } } }
+    assert.equal(evaluateGithub(restore.if, context), scene.restores, `${scene.name}: restore`)
+    assert.equal(evaluateGithub(hit, context), scene.name !== "Web select failed", `${scene.name}: WEB_HIT`)
+  }
+})
+
 test("each test group starts only without a cached result, and every event looks the result up", () => {
   const plan = workflow.jobs.plan
   for (const [job, group] of [["web-tests", "web-unit"], ["mobile-tests", "mobile-unit"], ["checks", "workspace-unit"]]) {
-    assert.equal(workflow.jobs[job].needs, "plan")
-    if (job === "checks") {
+    const web = job === "web-tests"
+    assert.deepEqual(workflow.jobs[job].needs, web ? ["plan", "web-select"] : "plan")
+    if (web) {
+      assert.equal(workflow.jobs[job].if, "${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.web-unit-hit != 'true' && (needs.web-select.result == 'skipped' || needs.web-select.result == 'success' && needs.web-select.outputs.count != '0') }}")
+    } else if (job === "checks") {
       assert.equal(stepNamed(workflow.jobs.checks.steps, "Run workspaces with coverage thresholds").if, "${{ !cancelled() && needs.plan.outputs.workspace-unit-hit != 'true' }}")
     } else {
       assert.equal(workflow.jobs[job].if, `needs.plan.outputs.${group}-hit != 'true'`)
@@ -210,9 +256,9 @@ test("each test group starts only without a cached result, and every event looks
     const restore = unitSteps.find((step) => step.uses?.startsWith("actions/cache/restore@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
     const save = unitSteps.find((step) => step.uses?.startsWith("actions/cache/save@") && step.with.key === `\${{ needs.plan.outputs.${group}-key }}`)
     for (const step of [lookup, restore, save]) assert.equal(step.with.path, variable, `${group}: the cache version includes the path, so every step names the same one`)
-    assert.equal(restore.if, `${result} == 'skipped'`)
+    assert.equal(restore.if, web ? `${result} == 'skipped' && needs.plan.outputs.web-unit-hit == 'true'` : `${result} == 'skipped'`, `${group}: an empty web reach has no cached result`)
     assert.equal(restore.with["fail-on-cache-miss"], true)
-    assert.equal(save.if, `${result} == 'success'`, `${group}: every event saves the result, so a later push of a pull request reuses it`)
+    assert.equal(save.if, web ? `${result} == 'success' && needs.web-select.result != 'success'` : `${result} == 'success'`, `${group}: every event saves the result, so a later push of a pull request reuses it`)
   }
   // The web cross-app group has no job of its own: Unit Tests runs its tests and a pass marker is its result.
   const cross = "web-cross-app-unit"
@@ -276,7 +322,7 @@ test("a push or a dispatch on main saves the unit results of the merged pull req
   const record = stepNamed(unitSteps, "Record the unit result keys")
   assert.equal(record.run, "node .github/scripts/merged-unit-results.mjs record > unit-test-keys.json")
   assert.deepEqual(record.env, {
-    WEB_UNIT_KEY: "${{ needs.plan.outputs.web-unit-key }}",
+    WEB_UNIT_KEY: "${{ needs.web-select.result == 'success' && 'selected' || needs.plan.outputs.web-unit-key }}",
     WEB_CROSS_APP_UNIT_KEY: "${{ needs.plan.outputs.web-cross-app-unit-key }}",
     MOBILE_UNIT_KEY: "${{ needs.plan.outputs.mobile-unit-key }}",
     WORKSPACE_UNIT_KEY: "${{ needs.plan.outputs.workspace-unit-key }}",
@@ -323,12 +369,12 @@ test("the Checks limit holds the longest measured lint with half as much again",
 test("every pull request distributes Chromium without increasing browser concurrency on a runner", () => {
   const web = workflow.jobs["web-tests"]
   assert.equal(web.strategy["fail-fast"], false)
-  assert.deepEqual(web.strategy.matrix.project, ["chromium"])
-  assert.deepEqual(web.strategy.matrix.shard, Array.from({ length: chromiumShardCount }, (_, index) => index + 1))
-  assert.deepEqual(web.strategy.matrix.total, [chromiumShardCount])
+  assert.equal(web.strategy.matrix, "${{ fromJSON(needs.web-select.outputs.matrix || needs.plan.outputs.web-matrix) }}")
+  assert.equal(workflow.jobs.plan.outputs["web-matrix"], "${{ steps.plan.outputs.web-matrix }}")
+  assert.deepEqual(chromiumShards, Array.from({ length: 16 }, (_, index) => ({ project: "chromium", shard: index + 1, total: 16 })))
   assert.deepEqual(jsdomShards, [1, 2, 3].map((shard) => ({ project: "jsdom", shard, total: 3 })))
   const run = stepNamed(web.steps, "Run web shard with coverage").run
-  assert.match(run, /--project=\$\{\{ matrix.project \}\}/)
+  assert.ok(run.includes(shardSelection), "a leg of the whole suite runs its project, and a selected leg runs the changed tests")
   assert.match(run, /--shard=\$\{\{ matrix.shard \}\}\/\$\{\{ matrix.total \}\}/)
   assert.match(run, /--reporter=blob/)
   assert.match(run, /--reporter=json/)
@@ -475,7 +521,7 @@ test("Unit Tests merges coverage under the unchanged thresholds and ends with th
   const download = stepNamed(unitSteps, "Download workspace coverage")
   assert.equal(download.with.pattern, "workspace-unit-coverage-*")
   assert.equal(download.with["merge-multiple"], true)
-  assert.equal(unitSteps.at(-1).uses, "SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4")
+  assert.equal(unitSteps.at(-1).uses, "SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16")
   assert.equal(unitSteps.at(-1).if, undefined)
   assert.equal(unitSteps.at(-2).name, "Merge Coverage Reports")
   assert.ok(unitSteps.indexOf(stepNamed(unitSteps, "Verify coverage reports")) < unitSteps.length - 2)
@@ -495,7 +541,7 @@ test("Sonar coverage merge normalizes desktop scripts measured by the web worksp
     mkdirSync(join(directory, "apps/web/coverage"), { recursive: true })
     for (const source of ["../desktop/src-tauri/src/palette.js", "..\\desktop\\src-tauri\\src\\palette.js", "apps/web/../desktop/src-tauri/src/palette.js"]) {
       writeFileSync(join(directory, "apps/web/coverage/lcov.info"), record(source))
-      const result = spawnSync("bash", ["-e", "-c", step.run], { cwd: directory, encoding: "utf8" })
+      const result = spawnSync("bash", ["-e", "-c", step.run.replace("node .github/scripts/merge-lcov.mjs", `node "${join(root, ".github/scripts/merge-lcov.mjs")}"`)], { cwd: directory, encoding: "utf8" })
       assert.equal(result.status, 0, result.stderr)
       assert.equal(readFileSync(join(directory, "coverage/lcov.info"), "utf8"), record(desktopPath))
     }
@@ -698,7 +744,7 @@ test("real Vitest reports combine project coverage and reject incomplete coverag
       projects: ["jsdom", "chromium"].map((name) => ({ extends: true, test: { name, include: [`${name}*.test.mjs`] } })),
     } })}`)
     for (const { project, shard, total } of [{ project: "jsdom", shard: 1, total: 2 }, { project: "jsdom", shard: 2, total: 2 }, { project: "chromium", shard: 1, total: 1 }]) {
-      run(shardCommand.replaceAll("${{ matrix.project }}", project).replaceAll("${{ matrix.shard }}", String(shard)).replaceAll("${{ matrix.total }}", String(total)), 0)
+      run(shardCommand.replace(shardSelection, `--project=${project}`).replaceAll("${{ matrix.project }}", project).replaceAll("${{ matrix.shard }}", String(shard)).replaceAll("${{ matrix.total }}", String(total)), 0)
       for (const kind of ["blobs", "timings"]) {
         assert.ok(readFileSync(join(directory, `.artifacts/unit-tests/${kind}/${project}-${shard}.json`), "utf8").length > 0)
       }
@@ -848,4 +894,79 @@ test("the web test key holds only the desktop files its coverage measures and th
   for (const app of ["mobile", "desktop"]) assert.ok(cross.some((input) => input.includes(`apps/${app}/`)), `the cross-app key holds apps/${app}`)
   assert.equal(JSON.parse(readFileSync(join(root, "apps/web/package.json"), "utf8")).scripts["test:cross-app"], "vitest run --project=cross-app")
   assert.equal(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts.test, "turbo run test test:cross-app")
+})
+
+test("a pull request lists the reached web tests, and Unit Tests expects one report for each selected shard", () => {
+  const select = workflow.jobs["web-select"]
+  assert.equal(select.if, "github.event_name == 'pull_request' && needs.plan.outputs.web-unit-hit != 'true' && needs.plan.outputs.web-full != 'true'")
+  assert.equal(workflow.jobs.plan.outputs["web-full"], "${{ steps.plan.outputs.web-full }}")
+  assert.deepEqual(select.outputs, { matrix: "${{ steps.shards.outputs.matrix }}", count: "${{ steps.shards.outputs.count }}" })
+  assert.match(stepNamed(select.steps, "List the web test files that the changed files reach").run, /vitest list --filesOnly --changed HEAD\^1[\s\S]*plan-web-shards\.mjs --list/)
+  for (const job of [select, workflow.jobs["web-tests"]]) assert.equal(job.steps[0].with["fetch-depth"], 2, "HEAD^1 is the base of the merge commit")
+  const verify = stepNamed(unitSteps, "Verify every web report arrived")
+  assert.equal(verify.env.CHANGED_SHARDS, "${{ needs.web-select.outputs.count }}")
+  const coverage = stepNamed(unitSteps, "Verify coverage reports")
+  const directory = mkdtempSync(join(tmpdir(), "web-select-reports-"))
+  try {
+    writeFiles(directory, Object.assign({}, ...[1, 2].map((shard) => webReports({ project: "changed", shard }, "selected"))))
+    assert.equal(runIn(directory, verify.run, { CHANGED_SHARDS: "2" }).status, 0, "every selected shard report arrived")
+    assert.notEqual(runIn(directory, verify.run, { CHANGED_SHARDS: "3" }).status, 0, "a missing selected shard report fails")
+    assert.notEqual(runIn(directory, verify.run, { CHANGED_SHARDS: "" }).status, 0, "the whole suite needs its 19 reports")
+    writeFiles(directory, { "apps/web/.artifacts/web-cross-app-passed": "passed", "apps/mobile/coverage/lcov.info": "TN:", ...workspaceReports("lcov") })
+    assert.equal(runIn(directory, coverage.run, { WEB_SELECT: "success" }).status, 0, "an empty reach writes no web coverage")
+    assert.notEqual(runIn(directory, coverage.run, { WEB_SELECT: "skipped" }).status, 0, "the whole suite needs the web coverage")
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test("real Vitest holds a selected run to the thresholds of the changed files only", { timeout: 180_000 }, () => {
+  const directory = mkdtempSync(join(tmpdir(), "web-select-coverage-"))
+  const web = join(directory, "apps/web")
+  const environment = Object.fromEntries(Object.entries({ ...process.env, CI: "true" }).filter(([name]) => !name.startsWith("GIT_")))
+  const run = (command, cwd = web) => spawnSync("bash", ["-e", "-c", command], { cwd, env: environment, encoding: "utf8", timeout: 30_000 })
+  const git = (command) => assert.equal(run(`git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false ${command}`, directory).status, 0, command)
+  const shard = stepNamed(workflow.jobs["web-tests"].steps, "Run web shard with coverage").run.replace(shardSelection, "--changed HEAD^1 --project=jsdom --project=chromium")
+    .replaceAll("${{ matrix.project }}", "changed").replaceAll("${{ matrix.shard }}", "1").replaceAll("${{ matrix.total }}", "1")
+  const crossApp = stepNamed(unitSteps, "Run web cross-app tests into the web blobs").run
+  assert.ok(crossApp.includes(selectedCoverage))
+  const merge = stepNamed(unitSteps, "Merge web reports and enforce coverage thresholds").run
+  const gate = (crossAppFlag) => {
+    rmSync(join(web, ".artifacts"), { recursive: true, force: true })
+    for (const command of [shard, crossApp.replace(selectedCoverage, crossAppFlag)]) {
+      const result = run(command)
+      assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`)
+    }
+    return run(merge)
+  }
+  const source = "export function one() {\n  return 1\n}\nexport function two() {\n  return 2\n}\n"
+  try {
+    writeFiles(directory, {
+      ".gitignore": "node_modules\ncoverage\n.artifacts\n",
+      "apps/web/vitest.config.mjs": `export default ${JSON.stringify({ test: {
+        coverage: { provider: "v8", include: ["src/**"], reporter: ["lcov"], thresholds: { statements: 80, branches: 71, functions: 75, lines: 82 } },
+        projects: ["jsdom", "chromium", "cross-app"].map((name) => ({ extends: true, test: { name, include: [`${name}.test.mjs`] } })),
+      } })}`,
+      "apps/web/src/covered.mjs": source,
+      "apps/web/src/half.mjs": source,
+      "apps/web/jsdom.test.mjs": 'import { test } from "vitest"\nimport { one, two } from "./src/covered.mjs"\ntest("covered", () => { one(); two() })\n',
+      "apps/web/chromium.test.mjs": 'import { test } from "vitest"\nimport { one } from "./src/half.mjs"\ntest("half", () => { one() })\n',
+      "apps/web/cross-app.test.mjs": 'import { test } from "vitest"\ntest("cross", () => {})\n',
+    })
+    symlinkSync(join(root, "node_modules"), join(directory, "node_modules"))
+    git("init -q")
+    git("add -A")
+    git("commit -qm base")
+    appendFileSync(join(web, "src/covered.mjs"), "\n")
+    git("commit -qam covered")
+    const passed = gate("--coverage.changed=HEAD^1")
+    assert.equal(passed.status, 0, passed.stderr)
+    assert.deepEqual(readFileSync(join(web, "coverage/lcov.info"), "utf8").match(/^SF:.*$/gm), ["SF:src/covered.mjs"])
+    assert.match(gate("").stderr, /does not meet global threshold/, "the merge keeps every file of an unfiltered blob")
+    appendFileSync(join(web, "src/half.mjs"), "\n")
+    git("commit -qam half")
+    assert.match(gate("--coverage.changed=HEAD^1").stderr, /does not meet global threshold/, "a changed file under the thresholds fails")
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
 })

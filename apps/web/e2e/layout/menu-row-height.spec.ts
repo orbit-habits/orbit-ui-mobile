@@ -12,6 +12,7 @@ import { createPaginatedSchema, habitScheduleItemSchema } from '@orbit/shared/ty
 import { resolveWebThemeVariables } from '../../lib/theme-dom'
 import { restPointerOutside } from './pointer-rest'
 import { test } from './upgrade-fixtures'
+import { onLiveNode } from './on-live-node'
 
 const habit = habitScheduleItemSchema.parse(makeHabitScheduleItem({
   title: 'Beber água',
@@ -66,9 +67,9 @@ for (const { width, mode } of [412, 1280].flatMap((width) =>
       await expect(destructive).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
       const icon = destructive.locator('svg')
       const label = destructive.locator('.orbit-menu-label')
-      const iconColour = await icon.evaluate((element) => getComputedStyle(element).color)
-      const labelColour = await label.evaluate((element) => getComputedStyle(element).color)
-      const restingFill = await destructive.evaluate((element) => getComputedStyle(element).backgroundColor)
+      const iconColour = await onLiveNode(icon, () => icon.evaluate((element) => getComputedStyle(element).color))
+      const labelColour = await onLiveNode(label, () => label.evaluate((element) => getComputedStyle(element).color))
+      const restingFill = await onLiveNode(destructive, () => destructive.evaluate((element) => getComputedStyle(element).backgroundColor))
       await destructive.hover()
       const hoverFill = resolveWebThemeVariables('orange', mode)['--bg-hover']!.replace(/\s*,\s*/g, ', ')
       await expect(destructive).toHaveCSS('background-color', hoverFill)

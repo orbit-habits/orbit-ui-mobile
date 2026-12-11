@@ -7,8 +7,8 @@
 
 import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
-import { pathToFileURL } from "node:url"
+import { dirname, join, relative, sep } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { escapeRegex } from "./escape-regex.mjs"
 import { GATE_SCRIPTS, readGate, recordFile } from "./gate-commands.mjs"
@@ -23,6 +23,10 @@ const WORKSPACE = /^((?:apps|packages)\/[^/]+|eslint-rules)\//
 const SOURCE = /\.[cm]?[jt]sx?$/
 const TOOLS_SOURCE = /^(?:tools|\.claude)\//
 const TOOLS_TESTS = "tools/__tests__"
+const WEB = "apps/web"
+const WEB_TIMINGS = "vitest/shard-timings.json"
+/** The most recorded `chromium` test time that the gate runs. That project runs one file at a time, so the budget is half a command limit. */
+const CHROMIUM_BUDGET_MS = COMMAND_TIMEOUT_MS / 2
 
 const git = (cwd, args) => {
   const result = spawnSync("git", args, { cwd, encoding: "utf8", windowsHide: true })
@@ -65,12 +69,36 @@ export const toolTests = (top, paths) => {
 }
 
 /**
+ * The `chromium` test files that `vitest related` selects. A failed list is empty, so the `chromium` command runs and shows the error.
+ * The helper path stays an inline `join` of quoted segments, so the lock graph and its check see the started script.
+ */
+const chromiumRelated = (directory, files, spawn) => {
+  const result = spawn(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "deleted-test-guard", "vitest-helper.mjs"), "related", "chromium", ...files], { cwd: directory, encoding: "utf8", windowsHide: true, timeout: COMMAND_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT_BYTES })
+  const match = /@@RESULT@@(.*)$/m.exec(result.stdout ?? "")
+  return match === null ? [] : JSON.parse(match[1]).map((path) => relative(realpathSync(directory), path).split(sep).join("/"))
+}
+
+/**
+ * The project filters of a workspace, one `vitest related` command for each. The web `chromium` tests run only when the durations
+ * that CI records for them fit the budget; a file with no record counts as the median, and an empty record counts as 0 so the `chromium` command runs. CI runs every `chromium` test.
+ */
+const projectFilters = (top, workspace, files, spawn) => {
+  const directory = join(top, workspace)
+  if (workspace !== WEB || !existsSync(join(directory, WEB_TIMINGS))) return [[]]
+  const recorded = JSON.parse(readFileSync(join(directory, WEB_TIMINGS), "utf8")).durationMsByFile.chromium
+  const ordered = Object.values(recorded).sort((left, right) => left - right)
+  const median = ordered[Math.floor(ordered.length / 2)] ?? 0
+  const needed = chromiumRelated(directory, files, spawn).reduce((sum, file) => sum + (recorded[file] ?? median), 0)
+  return [["--project=!chromium"], ...(needed <= CHROMIUM_BUDGET_MS ? [["--project=chromium"]] : [])]
+}
+
+/**
  * The gate commands for the changed paths: for each touched workspace its type check, its lint and `vitest related` on its changed
  * source files; for a diff in `tools/` or `.claude/` the tool tests of each changed module, or the whole suite for a path that no module covers; and the dash check of every changed file.
  * `paths` holds the paths of the diff, and `exists` tells which of them are still files. A deleted file is no input to a command.
  * A command runs only when the repository holds its script or its workspace manifest, so a sibling repository gets no command it cannot pass.
  */
-export const gateCommands = (top, paths, exists = (path) => existsSync(join(top, path))) => {
+export const gateCommands = (top, paths, exists = (path) => existsSync(join(top, path)), spawn = spawnSync) => {
   const present = paths.filter(exists)
   const commands = []
   const workspaces = [...new Set(paths.map((path) => WORKSPACE.exec(path)?.[1]).filter(Boolean))].filter((workspace) => existsSync(join(top, workspace, "package.json"))).sort()
@@ -81,7 +109,8 @@ export const gateCommands = (top, paths, exists = (path) => existsSync(join(top,
     }
     const related = present.filter((path) => path.startsWith(`${workspace}/`) && SOURCE.test(path)).map((path) => path.slice(workspace.length + 1))
     // `--passWithNoTests` keeps a change that no test reaches from turning the gate red.
-    if (related.length > 0) commands.push({ program: "npx", args: ["vitest", "related", "--run", "--passWithNoTests", ...related], directory: workspace })
+    const filters = related.length > 0 ? projectFilters(top, workspace, related, spawn) : []
+    for (const filter of filters) commands.push({ program: "npx", args: ["vitest", "related", "--run", "--passWithNoTests", ...filter, ...related], directory: workspace })
   }
   for (const args of toolTests(top, paths)) commands.push({ program: "node", args: ["tools/test-tools.mjs", ...args], directory: "" })
   if (present.length > 0 && existsSync(join(top, "tools", "check-dashes.mjs"))) commands.push({ program: "node", args: ["tools/check-dashes.mjs", "--files", ...present], directory: "" })
@@ -113,7 +142,7 @@ const untouched = (top, head, baseline, status) => (head === (baseline ?? git(to
 
 /** The block reason: each failed command with the last lines of its output. */
 export const blockReason = (failures) =>
-  `The gate failed. Fix each failure, commit the fix, push it and end the run.\n\n${failures.map(({ command, tail }) => `Failed command: ${command}\n${tail}`).join("\n\n")}`
+  `The gate failed. Fix each failure, commit the fix and end the run. The driver pushes the commit.\n\n${failures.map(({ command, tail }) => `Failed command: ${command}\n${tail}`).join("\n\n")}`
 
 /** The Stop output that blocks. `decision: "block"` and `reason` are the top-level fields of claude 2.1.332. */
 export const blockOutput = (reason) => ({ decision: "block", reason })
@@ -149,15 +178,14 @@ export const gate = ({ cwd, run: runName = null, baseline = null, now = new Date
 }
 
 /**
- * Reads the hook input on stdin. A run key comes from `--run`, or from the session of the input. `--worktree` names the worktree
- * when the call `cwd` names no worker. The hook exits 1 when it cannot run the gate, which lets the worker end:
- * the driver reads a missing record as a red gate.
+ * Reads the hook input on stdin. A run key comes from `--run`, or from the session of the input. The hook exits 1 when it
+ * cannot run the gate, which lets the worker end: the driver reads a missing record as a red gate.
  */
 const main = () => {
   try {
     const args = process.argv.slice(2)
     const input = JSON.parse(readFileSync(0, "utf8"))
-    const output = gate({ cwd: argumentOf(args, "--worktree") ?? input.cwd, run: argumentOf(args, "--run") ?? input.session_id ?? null, baseline: argumentOf(args, "--head") })
+    const output = gate({ cwd: input.cwd, run: argumentOf(args, "--run") ?? input.session_id ?? null, baseline: argumentOf(args, "--head") })
     if (output !== null) process.stdout.write(`${JSON.stringify(output)}\n`)
     return
   } catch (error) {

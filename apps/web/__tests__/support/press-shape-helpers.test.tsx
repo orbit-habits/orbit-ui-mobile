@@ -11,6 +11,8 @@ import { ListRow } from '@/components/ui/list-row'
 import { SettingsGroup } from '@/components/ui/settings-group'
 import { PillButton } from '@/components/ui/pill-button'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
+import type { Locator } from '@playwright/test'
+import { readControlPaint } from '@/e2e/layout/control-paint'
 import { expectFullTouchTarget, expectHoverOnHitArea } from '@/e2e/layout/press-shape-helpers'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from './chromium'
 
@@ -181,6 +183,26 @@ describe('press shape hover sampling in Chromium', () => {
     try {
       await expect(expectHoverOnHitArea(page.getByRole('button', { name: 'Cancel' }), 'pill'))
         .rejects.toThrow('the painted hit area responds to hover')
+    } finally {
+      await page.close()
+    }
+  })
+
+  it('does not count a hover read of a replaced pill as a hover fill', async () => {
+    const page = await renderPill('button:hover { background: transparent !important; }')
+    try {
+      const control = page.getByRole('button', { name: 'Cancel' })
+      const evaluate = control.evaluate.bind(control) as (read: unknown, argument?: unknown) => Promise<unknown>
+      let replaced = false
+      control.evaluate = (async (read: unknown, argument?: unknown) => {
+        if (replaced || read !== readControlPaint || !await page.locator('button:hover').count()) return evaluate(read, argument)
+        replaced = true
+        const stale = (await control.elementHandle())!
+        await page.evaluate(() => { const button = document.querySelector('button')!; button.replaceWith(button.cloneNode(true)) })
+        return stale.evaluate(readControlPaint)
+      }) as Locator['evaluate']
+      await expect(expectHoverOnHitArea(control, 'pill')).rejects.toThrow('the painted hit area responds to hover')
+      expect(replaced).toBe(true)
     } finally {
       await page.close()
     }

@@ -1,15 +1,4 @@
 {
   "analytics": { "enabled": false, "planRequirement": null },
-  "habits.create": { "enabled": true, "planRequirement": null },
-  "sub_habits": { "enabled": true, "planRequirement": null },
-  "habits.bulk": { "enabled": true, "planRequirement": null },
-  "goals": { "enabled": true, "planRequirement": null },
-  "chat": { "enabled": true, "planRequirement": null },
-  "summary": { "enabled": true, "planRequirement": "Pro" },
-  "retrospective": { "enabled": true, "planRequirement": "Pro" },
-  "gamification": { "enabled": true, "planRequirement": null },
-  "apiKeys": { "enabled": true, "planRequirement": "Pro" },
-  "slipAlerts": { "enabled": true, "planRequirement": "Pro" },
-  "calendarSync": { "enabled": true, "planRequirement": "Pro" },
-  "checklistTemplates": { "enabled": true, "planRequirement": null }
+  "sub_habits": { "enabled": true, "planRequirement": null }
 }

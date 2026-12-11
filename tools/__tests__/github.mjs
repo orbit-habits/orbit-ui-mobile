@@ -1,11 +1,12 @@
 /** Table tests of the required checks file: its shape, its reads, the protection write and the merge bar that follows it. */
 
 import { spawnSync } from "node:child_process"
-import { mkdirSync, readFileSync } from "node:fs"
-import { join } from "node:path"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
-import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, createTicket, editLabels, everyPlaceOf, gateSealHolds, launchLabelProblem, lockReport, measureOf, mergeBar, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
+import { bodyFindings, readRepositoryState, sentryCandidate, sentryLatestEvent } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, closesTicket, closingLines, createTicket, driverLockedLabels, editLabels, everyPlaceOf, gateSealHolds, isAncestor, isPartProblem, launchLabelProblem, lockReport, measureOf, mergeBar, ownerGateReviewsOf, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, trackedSearch, tracksOf, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -18,7 +19,7 @@ const green = (name, appId = ACTIONS, conclusion = "SUCCESS") => ({ __typename: 
 
 /** A pull request that holds the bar apart from its checks: protection requires `Checks`, and only `PR Tests` reports. */
 const pull = (extra = {}) => ({
-  number: 30, state: "OPEN", draft: false, author: "thomasluizon", labels: [], headSha: HEAD, tracks: 7, body: "Tracks thomasluizon/orbit-tickets#7", ticketRepository: "thomasluizon/orbit-tickets", mergeState: "BLOCKED", changedFiles: 1, files: [REQUIRED_CHECKS_FILE], commitMessages: ["ci: rename a required check"], commits: [{ sha: HEAD, parents: 1 }],
+  number: 30, state: "OPEN", draft: false, author: "thomasluizon", labels: [], headSha: HEAD, tracks: 7, body: "Tracks thomasluizon/orbit-tickets#7", ticketRepository: "thomasluizon/orbit-tickets", projectOwner: "thomasluizon", mergeState: "BLOCKED", changedFiles: 1, diffFiles: [], files: [REQUIRED_CHECKS_FILE], commitMessages: ["ci: rename a required check"], commits: [{ sha: HEAD, parents: 1 }],
   checks: [green("PR Tests")], checksComplete: true, requiredChecks: protectionOf("Checks"),
   reviews: [{ state: "APPROVED", commit: HEAD, submittedAt: "2026-11-20T10:00:00Z", body: "", author: "pullfrog", blocking: [] }], threads: [], threadsComplete: true,
   requiredChecksChange: { base: required("Checks"), head: required("PR Tests") }, ...extra,
@@ -157,6 +158,17 @@ const adapterCases = async () => {
   const cappedPullsSeam = seams(() => JSON.stringify(Array.from({ length: 1000 }, (_, index) => ({ number: index + 1, createdAt: "2026-11-29T18:00:00Z", mergedAt: "2026-11-29T19:00:00Z" }))))
   const cappedPullsError = await pullfrogWeek("ui", sinceIso, cappedPullsSeam).then(() => "resolved", (error) => error.message)
   T("lib/github.mjs: pullfrogWeek throws when the merged pull request search hits GitHub's 1,000-result cap", /1,?000/.test(cappedPullsError), cappedPullsError)
+
+  const slugCalls = []
+  const slugOnly = {
+    slugOf: (key) => `example/${key}`,
+    run: async (args) => (slugCalls.push(args.join(" ")), args.join(" ").includes("/compare/") ? "ahead\n" : args[0] === "pr" ? JSON.stringify([{ number: 4, body: "Tracks example/tickets#7", mergedAt: "2026-11-20T00:00:00Z", mergeCommit: { oid: HEAD } }]) : "[]"),
+  }
+  same("lib/github.mjs: slugOf seams resolve repository and ticket slugs without reading config or git remotes", [await isAncestor("missing", HEAD, "b".repeat(40), slugOnly), await trackedMergeSha("missing", 7, slugOnly), await readBoardFor({ number: 9, body: "Class: Clipped label" }, slugOnly), slugCalls], [
+    true, HEAD, [], [`api repos/example/missing/compare/${HEAD}...${"b".repeat(40)} --jq .status`, 'pr list --repo example/missing --state merged --search "Tracks example/tickets#7" in:body --json number,body,mergedAt,mergeCommit --limit 50', "pr list --repo example/missing --state merged --json number,body,mergedAt,mergeCommit --limit 100", 'issue list --repo example/tickets --state all --search "Class: Clipped label" in:body --limit 200 --json number,state,body,labels'],
+  ])
+  const bare = { ...slugOnly, run: async () => JSON.stringify([{ number: 4, body: "Tracks example/tickets#7", mergedAt: "2026-11-20T00:00:00Z" }]) }
+  same("lib/github.mjs: trackedMergeSha adds no fallback for a merged pull request with no merge commit", await trackedMergeSha("missing", 7, bare).catch((error) => error.name), "TypeError")
 }
 
 const FIX = "## Permanent fix\n\n"
@@ -215,6 +227,12 @@ const ticketCases = async () => {
   check("refuses a file of an app that is no primitive", bugTicket(bug(`${FIX}apps/web/components/habits/card.tsx`)), [], 1)
   check("accepts a ui folder file when no list exists", bugTicket(bug(`${FIX}apps/web/components/ui/text.tsx`)), [], 0)
   check("accepts a primitive that the list names", bugTicket(bug(`${FIX}apps/mobile/components/text.tsx`)), [], 0, { primitives: ["apps/mobile/components/text.tsx"] })
+  const criteria = (items) => ({ body: `Problem\n\n## Acceptance criteria\n\n${items.map((item) => `- [ ] ${item}`).join("\n")}\n\n## Test scenarios\n\n1. Over the next 5 driver commits, a scenario may count events.${SECTIONS}`, labels: ["Improvement"] })
+  check("refuses an acceptance criterion that counts later merges", criteria(["A tick test passes.", "Over the next 5 driver commits, each shows in `pin.json` within 5 minutes of its merge."]), [], 1)
+  check("refuses a criterion over the next days", criteria(["The error rate stays under 1% for the next 7 days."]), [], 1)
+  check("accepts criteria that a build proves at merge time, and a count outside the criteria", criteria(["A tick test passes.", "Each driver switch writes a stage sample with a 5 minute budget."]), [], 0)
+  check("accepts a time window that is product behavior", criteria(["The code screen shows \"You have 4 attempts remaining in the next 15 minutes.\" after one wrong code.", "The Upcoming list shows every habit due in the next 7 days.", "A weekly habit shows its due dates for the next 4 weeks."]), [], 0)
+  same(`${N}: a later-events refusal names the Measure line and is no first step problem`, checkTicket(criteria(["Over the next 5 driver commits, each shows in `pin.json` within 5 minutes of its merge."]), [], { primitives: null }).map((problem) => problem.includes("(a test, a stage budget or a CI gate)") && problem.includes("`Measure:`") && !FIRST_STEP_PROBLEMS.includes(problem)), [true])
   check("refuses a ui folder file that the list leaves out", bugTicket(bug(`${FIX}apps/web/components/ui/text.tsx`)), [], 1, { primitives: ["apps/mobile/components/text.tsx"] })
 
   const earlier = [{ number: 7, state: "CLOSED", body: bug(`${FIX}eslint-rules/label-fit.cjs`) }]
@@ -229,6 +247,7 @@ const ticketCases = async () => {
   for (const label of ["design-system", "gate", "flag:approved", "priority:first"]) check(`refuses a driver ticket with ${label}`, bugTicket(driver, ["Improvement", label]), [], 1)
   check("accepts a driver ticket with no lock label", bugTicket(driver, ["Improvement"]), [], 0)
   check("accepts a lock label on an owner ticket", bugTicket(`Problem${SECTIONS}`, ["Improvement", "gate"]), [], 0)
+  same(`${N}: driverLockedLabels lists lock labels only on non-notice driver tickets`, [driverLockedLabels(bugTicket(driver, ["Bug", "design-system", "gate"])), driverLockedLabels(bugTicket(`Problem${SECTIONS}`, ["Bug", "gate"])), driverLockedLabels(bugTicket(driver, ["Bug", "notice", "gate"]))], [["design-system", "gate"], [], []])
 
   const sound = { body: SECTIONS }
   check("accepts a strict part heading", { ...sound, comments: [part(1)] }, [], 0)
@@ -240,6 +259,15 @@ const ticketCases = async () => {
   check("accepts an edit that keeps the part number", edit("## Part 2 of 4: Build"), [], 0)
   check("refuses an edit that changes the part number", edit("## Part 3 of 3: Build"), [], 1)
   check("refuses an edit that removes the part heading", edit("Build"), [], 1)
+  same(`${N}: isPartProblem matches every part comment refusal and no body refusal`, [
+    ...[
+      checkTicket({ ...sound, comments: [{ url: "https://example.test/c/1", body: "## Part 1 of two: broken", createdAt: "2026-11-01T00:00:00Z" }] }),
+      checkTicket({ ...sound, comments: [part(1), { ...part(1), url: "https://example.test/c/9" }] }),
+      checkTicket({ ...sound, comments: [part(1, "# Part 1 of 2: Build it")] }),
+      checkTicket(edit("## Part 3 of 3: Build")),
+    ].flat().map(isPartProblem),
+    ...checkTicket(bugTicket("Problem"), [], { primitives: null }).map(isPartProblem),
+  ], [true, true, true, true, false, false, false, false])
 
   same(`${N}: classOf and permanentFixOf read the body`, [classOf("a\r\nClass:  Clipped label \nb"), classOf("none"), permanentFixOf("x"), permanentFixOf(`${FIX}none: web/mobile or tools/a.mjs`).paths, permanentFixOf(`${FIX}See \`tools/a.mjs:12\`, then eslint-rules/b.cjs.\n## Next\nc/d`)], ["Clipped label", null, null, [], { none: false, paths: ["tools/a.mjs", "eslint-rules/b.cjs"] }])
 
@@ -258,6 +286,20 @@ const ticketCases = async () => {
   same(`${N}: a missing Measure line is refused with a message that names the line`, problemsOf(BEST_LINES("Precedent: a https://example.test/a")).map((problem) => problem.includes("\`Measure:\`")), [true])
   same(`${N}: Measure none with no reason is refused`, problemsOf(BEST_LINES("Precedent: a https://example.test/a\nMeasure: none:")).length, 1)
   same(`${N}: a real Measure line passes`, problemsOf(BEST_LINES("Precedent: a https://example.test/a\nMeasure: frame time under 8 ms on a Pixel 6")), [])
+  const REPEATED = (scope, lines) => `Problem\n\n## Scope\n\n${scope}\n\n## Best approach\n\nPrecedent: a https://example.test/a\n${lines}\n\n## Every place\n\nSearch: x\n`
+  const COST = "Cost: board read: 4000 points per hour and 40000 at ten times the board: 5000 points per hour"
+  const NO_COST_TEXT = (problems) => problems.map((problem) => problem.includes("`Cost:`"))
+  same(`${N}: every 60 seconds in Scope with Measure none is refused for the Cost line and for the none`, [NO_COST_TEXT(problemsOf(REPEATED("Read the board every 60 seconds.", "Measure: none: no profile"))), problemsOf(REPEATED("Read the board every 60 seconds.", "Measure: none: no profile")).length], [[true, false], 2])
+  same(`${N}: a poll with a Cost line of the right shape and a real Measure passes`, problemsOf(REPEATED("Poll the board.", `${COST}\nMeasure: 125 points a tick, target under 4000 on the real board`)), [])
+  same(`${N}: a poll with a Cost line and Measure none is refused for the none only`, problemsOf(REPEATED("Poll the board.", `${COST}\nMeasure: none: no profile`)).map((problem) => problem.includes("cannot carry `Measure: none`")), [true])
+  same(`${N}: a poll with a real Measure and no Cost line is refused and names the line`, NO_COST_TEXT(problemsOf(REPEATED("Poll the board.", "Measure: 125 points on the real board"))), [true])
+  same(`${N}: a Cost line that lacks the two sizes or the limit is refused`, ["Cost: board read", "Cost: board read: 4000 per hour", "Cost: board read: 4000 per hour and 40000 at ten times"].map((cost) => problemsOf(REPEATED("Poll the board.", `${cost}\nMeasure: 3 ms on the real board`)).length), [1, 1, 1])
+  same(`${N}: the word in Technical details counts, and the word in Expected behaviour does not`, [problemsOf(`Problem\n\n## Technical details\n\nA query for each habit.\n\n## Best approach\n\nPrecedent: a https://example.test/a\nMeasure: 3 ms on the real board\n\n## Every place\n\nSearch: x\n`).length, problemsOf(`Problem\n\n## Expected behaviour\n\nPoll the board.\n\n## Best approach\n\nPrecedent: a https://example.test/a\nMeasure: 3 ms on the real board\n\n## Every place\n\nSearch: x\n`).length], [1, 0])
+  same(`${N}: a label change, a billing subscription and a habit schedule need no Cost line`, problemsOf(REPEATED("Rename the label. Show the subscription plan and the habit schedule. Render the card once.", "Measure: none: no cost to measure")), [])
+  const PLAIN_REPEATED = ["Add a loop that reads each pull request.", "Loop over every pull request and read its checks.", "Read the board on every driver tick.", "Call the model for each habit.", "Refresh every minute."]
+  same(`${N}: a plain loop, a tick, a period with no digit and a model call for each item are refused for the Cost line`, PLAIN_REPEATED.map((scope) => NO_COST_TEXT(problemsOf(REPEATED(scope, "Measure: none: no profile")))), PLAIN_REPEATED.map(() => [true, false]))
+  same(`${N}: a checkbox tick needs no Cost line`, problemsOf(REPEATED("Tick the checkbox.", "Measure: none: no cost to measure")), [])
+  same(`${N}: both repeated work refusals are first step problems`, problemsOf(REPEATED("Poll the board.", "Measure: none: x")).every((problem) => FIRST_STEP_PROBLEMS.includes(problem)), true)
   same(`${N}: an Every place section with no Search line is refused`, problemsOf("Problem\n\n## Best approach\n\nPrecedent: a https://example.test/a\nMeasure: none: no cost\n\n## Every place\n\n- tools/a.mjs\n"), ["The \`## Every place\` section needs a \`Search:\` line with the search command."])
   same(`${N}: a notice issue needs neither section`, checkTicket({ body: "Restarted.", labels: ["notice"] }), [])
   same(`${N}: every new refusal is a first step problem and each Bug refusal still is`, [problemsOf("Problem"), problemsOf(BEST_LINES("Precedent: x\nMeasure: y"))].flat().every((problem) => FIRST_STEP_PROBLEMS.includes(problem)), true)
@@ -266,9 +308,9 @@ const ticketCases = async () => {
 
   const slug = "thomasluizon/orbit-tickets"
   const calls = []
-  const seams = { config: { tickets: { repository: slug } }, run: async (args) => { calls.push(args.join(" ")); return JSON.stringify([{ number: 7, state: "CLOSED", body: "b" }, { number: 9, state: "OPEN", body: null }]) } }
+  const seams = { config: { tickets: { repository: slug } }, run: async (args) => { calls.push(args.join(" ")); return JSON.stringify([{ number: 7, state: "CLOSED", body: "b", labels: [{ name: "Bug" }] }, { number: 9, state: "OPEN", body: null, labels: [] }, { number: 11, state: "OPEN", body: "Class: Clipped label", labels: [{ name: "notice" }] }]) } }
   same(`${N}: a ticket with no class reads no board`, [await readBoardFor({ body: "Problem" }, seams), calls.length], [[], 0])
-  same(`${N}: the board read lists the tickets of the class and skips the ticket itself`, [await readBoardFor({ number: 9, body: "Class: Clipped label" }, seams), calls], [[{ number: 7, state: "CLOSED", body: "b" }], [`issue list --repo ${slug} --state all --search "Class: Clipped label" in:body --limit 200 --json number,state,body`]])
+  same(`${N}: the board read lists the tickets of the class and skips the ticket itself and each notice`, [await readBoardFor({ number: 9, body: "Class: Clipped label" }, seams), calls], [[{ number: 7, state: "CLOSED", body: "b" }], [`issue list --repo ${slug} --state all --search "Class: Clipped label" in:body --limit 200 --json number,state,body,labels`]])
 }
 
 /** The merge bar of the last pull request of a Bug ticket: the code of its class must change. */
@@ -302,6 +344,7 @@ const lockCases = () => {
   same(`${N}: a driver file needs the gate label and the design-system label does not open it`, [report(["tools/lib/worker.mjs"]), report(["tools/lib/worker.mjs"], { ticketLabels: ["design-system"] }), report(["tools/drive.mjs"], { ticketLabels: ["gate"] })], [[["lock:gate", ["tools/lib/worker.mjs"]]], [["lock:gate", ["tools/lib/worker.mjs"]]], []])
   same(`${N}: a pull request on both locks fails on each label`, report(["eslint-rules/x.cjs", "tools/drive.mjs"]).map(([failure]) => failure), ["lock:design-system", "lock:gate"])
   same(`${N}: a pull request with no file list reports nothing`, lockReport({}, {}), [])
+  same(`${N}: a flag file needs flag:approved in every repository and the ticket label opens it`, [report(["src/A.cs"], { pathLock: false, lock: { flag: ["src/A.cs"] } }), report(["src/A.cs"], { pathLock: false, lock: { flag: ["src/A.cs"] }, ticketLabels: ["flag:approved"] }), report([".github/workflows/test.yml"], { pathLock: false })], [[["lock:flag:approved", ["src/A.cs"]]], [], []])
   const bug = (files, fixPaths) => report(files, { ticketLabels: ["Bug", "design-system"], fixPaths })
   same(`${N}: a Bug ticket opens the locked rule file that its permanent fix names`, bug(["eslint-rules/x.cjs"], ["eslint-rules/x.cjs"]), [])
   same(`${N}: a Bug ticket does not open a locked path that its permanent fix leaves out`, bug(["eslint-rules/x.cjs", "eslint-rules/y.cjs"], ["eslint-rules/x.cjs"]), [["lock-unnamed:design-system", ["eslint-rules/y.cjs"]]])
@@ -314,18 +357,19 @@ const lockCases = () => {
   same(`${N}: the path lock applies to ui only`, ["ui", "api", "landing", "other"].map(pathLockOf), [true, false, false, false])
   same(`${N}: a repository with pathLock false reports no locked path, and no flag defaults to locked`, [report([".github/workflows/test.yml", "eslint-rules/x.cjs", "tools/drive.mjs"], { pathLock: pathLockOf("api") }), report([".github/workflows/test.yml"])], [[], [["lock:design-system", [".github/workflows/test.yml"]]]])
   const ticketRepository = "thomasluizon/orbit-tickets"
+  const projectOwner = "thomasluizon"
   const gateComment = (head, verdict, author = "thomasluizon") => ({ kind: "gate-review", author, body: `<!-- orbit-drive:gate-review -->\n${JSON.stringify({ head, verdict, summary: "s" })}\n\ndetail` })
   same(`${N}: gate on the pull request opens gate paths only with an owner-authored passing gate-review at head or sameDiffAs`, [
-    gateSealHolds({ ticketRepository, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
-    gateSealHolds({ ticketRepository, headSha: "b".repeat(40), sameDiffAs: [HEAD], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
-    gateSealHolds({ ticketRepository, headSha: "b".repeat(40), sameDiffAs: [], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
-    gateSealHolds({ ticketRepository, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "rework")] }),
-    gateSealHolds({ ticketRepository, headSha: HEAD, labels: [], comments: [gateComment(HEAD, "rework")] }, ["gate"]),
-    gateSealHolds({ ticketRepository, headSha: HEAD, labels: ["gate"], comments: [] }),
-    gateSealHolds({ ticketRepository, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "pass", "stranger")] }),
+    gateSealHolds({ ticketRepository, projectOwner, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
+    gateSealHolds({ ticketRepository, projectOwner, headSha: "b".repeat(40), sameDiffAs: [HEAD], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
+    gateSealHolds({ ticketRepository, projectOwner, headSha: "b".repeat(40), sameDiffAs: [], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
+    gateSealHolds({ ticketRepository, projectOwner, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "rework")] }),
+    gateSealHolds({ ticketRepository, projectOwner, headSha: HEAD, labels: [], comments: [gateComment(HEAD, "rework")] }, ["gate"]),
+    gateSealHolds({ ticketRepository, projectOwner, headSha: HEAD, labels: ["gate"], comments: [] }),
+    gateSealHolds({ ticketRepository, projectOwner, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "pass", "stranger")] }),
     gateSealHolds({ headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
-    lockReport({ ticketRepository, headSha: HEAD, files: ["tools/drive.mjs"], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }, {}),
-    lockReport({ ticketRepository, headSha: "b".repeat(40), files: ["tools/drive.mjs"], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }, {}).map((entry) => entry.failure),
+    lockReport({ ticketRepository, projectOwner, headSha: HEAD, files: ["tools/drive.mjs"], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }, {}),
+    lockReport({ ticketRepository, projectOwner, headSha: "b".repeat(40), files: ["tools/drive.mjs"], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }, {}).map((entry) => entry.failure),
   ], [true, true, false, false, false, false, false, false, [], ["lock:gate"]])
 }
 
@@ -377,18 +421,225 @@ const lockNameCases = () => {
   same(`${N}: a path that withPermanentFixPaths adds counts as named by permanentFixOf`, permanentFixOf(withPermanentFixPaths(body, ["b/support.ts"], "n")).paths, ["a/rule.cjs", "b/geometry.test.tsx", "b/support.ts"])
   same(`${N}: permanentFixKinds lists the kinds of the named paths`, [permanentFixKinds(body), permanentFixKinds("## Permanent fix\n\nnone: x\n"), permanentFixKinds("Text")], [["check"], [], []])
   const record = (head, verdict, author = "thomasluizon", extra = {}) => ({ kind: "lock-review", author, body: `<!-- orbit-drive:lock-review -->\n${JSON.stringify({ head, verdict, paths: ["a.ts"] })}\n\ntext`, ...extra })
-  const pull = (comments, extra = {}) => ({ ticketRepository: "thomasluizon/orbit-tickets", headSha: HEAD, comments, ...extra })
+  const pull = (comments, extra = {}) => ({ ticketRepository: "thomasluizon/orbit-tickets", projectOwner: "thomasluizon", headSha: HEAD, comments, ...extra })
   same(`${N}: ownerLockReviewsOf keeps the owner records at the head or at a commit with the same diff, and drops a forged record`, [
     ownerLockReviewsOf(pull([record(HEAD, "name"), record("b".repeat(40), "drop"), record(HEAD, "drop", "stranger")])).map((entry) => entry.verdict),
     ownerLockReviewsOf(pull([record("b".repeat(40), "drop")], { sameDiffAs: ["b".repeat(40)] })).map((entry) => entry.verdict),
     ownerLockReviewsOf({ headSha: HEAD, comments: [record(HEAD, "name")] }),
   ], [["name"], ["drop"], []])
+  same(`${N}: ownerLockReviewsOf reads the owner from projectOwner, so a ticket repository of another owner keeps the record`, [
+    ownerLockReviewsOf(pull([record(HEAD, "name")], { ticketRepository: "acme/orbit-tickets" })).map((entry) => entry.verdict),
+    ownerLockReviewsOf(pull([record(HEAD, "name", "acme")], { ticketRepository: "acme/orbit-tickets" })).length,
+  ], [["name"], 0])
+}
+
+/** A pull request body that names the ticket repository by its old or its new name tracks and closes by either name. */
+const formerNameCases = async () => {
+  const N = "lib/github.mjs: former ticket repository names"
+  const OLD = "thomasluizon/orbit-tickets"
+  const NEW = "acme/orbit-tickets"
+  same(`${N}: a body with the old name and a body with the new name both track 7 when the old name is former`, [tracksOf(`Tracks ${OLD}#7`, NEW, [OLD]), tracksOf(`Tracks ${NEW}#7`, NEW, [OLD])], [7, 7])
+  same(`${N}: with no former name the old name tracks nothing, and a longer number is no match`, [tracksOf(`Tracks ${OLD}#7`, NEW), tracksOf(`Tracks ${NEW}#7`, NEW), tracksOf(`Tracks ${OLD}#71`, NEW, [OLD])], [null, 7, 71])
+  same(`${N}: a name that only ends like the ticket repository tracks nothing`, tracksOf("Tracks other-acme/orbit-tickets#7", NEW, [OLD]), null)
+  same(`${N}: a closing word before either name closes, and Tracks closes nothing`, [closesTicket(`Closes ${OLD}#7`, NEW, [OLD]), closesTicket(`fixes https://github.com/${NEW}/issues/7`, NEW, [OLD]), closesTicket(`Tracks ${OLD}#7`, NEW, [OLD]), closesTicket(`Closes ${OLD}#7`, NEW)], [true, true, false, false])
+  same(`${N}: closingLines returns the closing line under the former name`, closingLines(`Resolves ${OLD}#9`, NEW, [OLD]), [`Resolves ${OLD}#9`])
+  const both = trackedSearch({ repository: NEW, formerRepositories: [OLD] }, 7)
+  same(`${N}: trackedSearch quotes one phrase for each name and keeps a body that names either`, [both.search, both.tracks(`Tracks ${OLD}#7`), both.tracks(`Tracks ${NEW}#7`), both.tracks(`Tracks ${NEW}#8`)], [`("Tracks ${NEW}#7" OR "Tracks ${OLD}#7") in:body`, true, true, false])
+  same(`${N}: trackedSearch with one name keeps the plain phrase`, trackedSearch({ repository: OLD }, 7).search, `"Tracks ${OLD}#7" in:body`)
+  same(`${N}: trackedSearch lists the ticket repository once when a former name repeats it`, trackedSearch({ repository: OLD, formerRepositories: [OLD] }, 7).search, `"Tracks ${OLD}#7" in:body`)
+  const calls = []
+  const moved = { ticketRepository: NEW, formerTicketRepositories: [OLD], projectOwner: "thomasluizon" }
+  const gateOf = (author) => ({ kind: "gate-review", author, body: `<!-- orbit-drive:gate-review -->\n${JSON.stringify({ head: "a".repeat(40), verdict: "pass", summary: "s" })}\n\ndetail` })
+  same(`${N}: gateSealHolds and ownerGateReviewsOf read the owner from projectOwner, so a ticket repository of another owner keeps the record`, [
+    gateSealHolds({ ...moved, headSha: "a".repeat(40), labels: ["gate"], comments: [gateOf("thomasluizon")] }),
+    gateSealHolds({ ...moved, headSha: "a".repeat(40), labels: ["gate"], comments: [gateOf("acme")] }),
+    ownerGateReviewsOf({ ...moved, comments: [gateOf("thomasluizon")] }).length,
+  ], [true, false, 1])
+  const merged = [{ number: 5, body: `Tracks ${OLD}#7`, mergedAt: "2026-11-01T00:00:00Z", mergeCommit: { oid: "a".repeat(40) } }, { number: 6, body: `Tracks ${NEW}#7`, mergedAt: "2026-11-02T00:00:00Z", mergeCommit: { oid: "b".repeat(40) } }, { number: 7, body: `Tracks ${NEW}#70`, mergedAt: "2026-11-03T00:00:00Z", mergeCommit: { oid: "c".repeat(40) } }]
+  const seams = { config: { tickets: { repository: NEW, formerRepositories: [OLD] } }, run: async (args) => { calls.push(args); return JSON.stringify(merged) } }
+  same(`${N}: trackedMergeSha searches both names and takes the newest merge that tracks the ticket`, [await trackedMergeSha("tickets", 7, seams), calls[0].includes(`("Tracks ${NEW}#7" OR "Tracks ${OLD}#7") in:body`)], ["b".repeat(40), true])
+}
+
+const capBarCases = () => {
+  const N = "lib/github.mjs"
+  const file = (path, additions, deletions = 0, status = "MODIFIED") => ({ path, status, additions, deletions })
+  const clean = (extra = {}) => pull({ mergeState: "CLEAN", requiredChecksChange: null, requiredChecks: [], files: ["apps/web/a.ts"], ...extra })
+  same(`${N}: 400 changed lines and 30 files pass the bar`, mergeBar(clean({ changedFiles: 30, diffFiles: Array.from({ length: 30 }, (_, index) => file(`apps/web/f${index}.ts`, index === 0 ? 371 : 1)) })), [])
+  same(`${N}: 401 changed lines fail the bar with size-over-cap:401`, mergeBar(clean({ diffFiles: [file("apps/web/a.ts", 250, 151)] })), ["size-over-cap:401"])
+  same(`${N}: 31 changed files fail the bar with files-over-cap:31`, mergeBar(clean({ changedFiles: 31, diffFiles: Array.from({ length: 31 }, (_, index) => file(`apps/web/f${index}.ts`, 1)) })), ["files-over-cap:31", "whole-diff-review-missing"])
+  same(`${N}: 101 files are over the cap even when the first 100 count 0`, [
+    mergeBar(clean({ changedFiles: 101, diffFiles: Array.from({ length: 100 }, (_, index) => file(`docs/old-${index}.md`, 0, 10, "DELETED")) })),
+    pullOverCap({ changedFiles: 101, diffFiles: [] }),
+  ], [["files-over-cap:101", "whole-diff-review-missing"], ["files-over-cap:101"]])
+  same(`${N}: deleted, pure-renamed, binary, generated and proved files count 0 in mergeBar`, mergeBar(clean({
+    changedFiles: 5,
+    diffFiles: [
+      file("apps/web/gone.ts", 0, 500, "DELETED"),
+      file("apps/web/moved.ts", 0, 0, "RENAMED"),
+      file("apps/web/icon.png", 0, 0, "ADDED"),
+      file("package-lock.json", 900, 900, "MODIFIED"),
+      file("apps/web/proved.ts", 600, 0, "ADDED"),
+    ],
+  }), { proved: new Set(["apps/web/proved.ts"]) }), [])
+  same(`${N}: a null diffFiles fails closed as diff-unknown`, mergeBar(clean({ diffFiles: null })), ["diff-unknown"])
+
+  const repo = join(root, "github-chromium-cap")
+  mkdirSync(repo, { recursive: true })
+  const runGit = (...args) => {
+    const res = spawnSync("git", ["-C", repo, "-c", "user.name=Gate", "-c", "user.email=gate@orbit.test", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" })
+    if (res.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${res.stderr}`)
+    return res.stdout.trim()
+  }
+  runGit("init", "-q", "--initial-branch=main")
+  const chromiumFiles = [1, 2, 3, 4].map((index) => `apps/web/__tests__/visual/c${index}.test.tsx`)
+  for (const path of chromiumFiles) {
+    mkdirSync(dirname(join(repo, path)), { recursive: true })
+    writeFileSync(join(repo, path), "import { launch } from '../support/chromium'\n")
+  }
+  runGit("add", "-A")
+  runGit("commit", "-q", "-m", "base")
+  const baseSha = runGit("rev-parse", "HEAD")
+  runGit("switch", "-q", "-c", "work")
+  runGit("rm", "-q", ...chromiumFiles)
+  runGit("commit", "-q", "-m", "drop")
+  const headSha = runGit("rev-parse", "HEAD")
+  const deletedNodes = chromiumFiles.map((path) => file(path, 0, 1, "DELETED"))
+  same(`${N}: 4 deleted chromium tests fail mergeBar with chromium-deletions-over-cap:4`, mergeBar(clean({ baseSha, headSha, reviews: [{ state: "APPROVED", commit: headSha, submittedAt: "2026-11-20T10:00:00Z", body: "", author: "pullfrog", blocking: [] }], commits: [{ sha: headSha, parents: 1 }], diffFiles: deletedNodes }), { cwd: repo }), ["chromium-deletions-over-cap:4"])
+}
+
+/** The real body of Pullfrog review 6160336979 (ui#2849): one finding, written as a list item under `## Spec`, with `- none` under `## Standards`. */
+const LISTED_REVIEW = readFileSync(join(REPO_ROOT, "tools/__tests__/fixtures/pullfrog-review-6160336979.md"), "utf8")
+/** The real Pullfrog review 6184298344 (ui#2910): one P1-badged inline finding and one `- BLOCKING (class 1, ...):` body finding. */
+const BADGED_REVIEW = JSON.parse(readFileSync(join(REPO_ROOT, "tools/__tests__/fixtures/pullfrog-review-6184298344.json"), "utf8")).review
+
+const P0_BADGE = "<a href=\"https://pullfrog.com/docs/pr-reviews#severity\"><img align=\"absmiddle\" alt=\"P0\" src=\"https://pullfrog.com/badges/p0.svg\"></a>"
+const P2_BADGE = "<a href=\"https://pullfrog.com/docs/pr-reviews#severity\"><img align=\"absmiddle\" alt=\"P2\" src=\"https://pullfrog.com/badges/p2.svg\"></a>"
+
+const readReviewBlocking = async (review) => {
+  const response = {
+    data: {
+      repository: {
+        defaultBranchRef: { name: "main" },
+        open: { pageInfo: { hasNextPage: false }, nodes: [{ number: 2910 }] },
+        pr2910: {
+          number: 2910, state: "OPEN", isDraft: false, headRefName: "chore/ticket-2439-part-1", headRefOid: review.commit.oid,
+          baseRefName: "main", baseRefOid: HEAD, mergeStateStatus: "BLOCKED", body: "", changedFiles: 2, statusCheckRollup: null,
+          reviews: { pageInfo: { hasPreviousPage: false }, nodes: [review] },
+        },
+      },
+    },
+  }
+  const state = await readRepositoryState("ui", {
+    knownNumbers: [2910],
+    slugOf: (key) => (key === "tickets" ? "thomasluizon/orbit-tickets" : "thomasluizon/orbit-ui-mobile"),
+    run: async () => JSON.stringify(response),
+  })
+  return state.pulls[0].reviews[0].blocking
+}
+
+const bodyFindingCases = async () => {
+  const N = "lib/github.mjs: bodyFindings"
+  const real = bodyFindings(LISTED_REVIEW)
+  same(`${N} reads the list item finding of the real review body, from BLOCKING: to the divider`, [real.length, real[0].path, real[0].line, real[0].body.startsWith("BLOCKING: Spec, class 6"), real[0].body.endsWith("at merge. That follows CLAUDE.md: \"A blocking-class bug outside the change goes to a ticket.\""), real[0].body.includes("PULLFROG")], [1, null, null, true, true, false])
+  same(`${N} reads one finding under each axis with only its own text`, bodyFindings("## Standards\n\n- BLOCKING: standards finding\n  more of standards\n\n## Spec\n\n* BLOCKING: spec finding\n").map((entry) => entry.body), ["BLOCKING: standards finding\n  more of standards", "BLOCKING: spec finding"])
+  same(`${N} reads each list marker and splits two findings of one list`, bodyFindings("+ BLOCKING: a\n1. BLOCKING: b\n9. BLOCKING: c").map((entry) => entry.body), ["BLOCKING: a", "BLOCKING: b", "BLOCKING: c"])
+  same(`${N} gives no finding for \`- none\` under each axis`, bodyFindings("## Standards\n\n- none\n\n## Spec\n\n- none\n").length, 0)
+  same(`${N} closes a list finding at a list item that is no finding, and keeps a nested item`, bodyFindings("- BLOCKING: a\n  - nested detail\n- none\n- note after").map((entry) => entry.body), ["BLOCKING: a\n  - nested detail"])
+  same(`${N} still reads the old form and keeps its list lines`, bodyFindings("BLOCKING: old form\n- detail line\n\n## Spec\n- none").map((entry) => entry.body), ["BLOCKING: old form\n- detail line"])
+  same(`${N} reads no finding in a line that holds the word inside a sentence, a bare dash or a marker with no space`, bodyFindings("- a BLOCKING: word\n-BLOCKING: no space\nSee BLOCKING: here").length, 0)
+
+  const badgedBody = bodyFindings(BADGED_REVIEW.body)
+  same(`${N} reads the parenthetical BLOCKING list item of review 6184298344 and starts at BLOCKING`, [
+    BADGED_REVIEW.comments.nodes[0].body.startsWith("BLOCKING:"),
+    badgedBody.length,
+    badgedBody[0]?.path,
+    badgedBody[0]?.line,
+    badgedBody[0]?.body.startsWith("BLOCKING (class 1, ticket: \"The sweep logs its seconds in total and for each phase (lsof, git, gh, find, removal)\"):"),
+    badgedBody[0]?.body.includes("PULLFROG_DIVIDER"),
+  ], [false, 1, null, null, true, false])
+  same(`${N} strips a leading anchor or img badge and reads one parenthetical before the colon`, bodyFindings([
+    `${P0_BADGE} BLOCKING: top-level p0`,
+    `- <img align="absmiddle" alt="P1" src="https://pullfrog.com/badges/p1.svg"> BLOCKING (Spec, class 1): badged list item`,
+    "  - nested detail",
+    "- none",
+  ].join("\n")).map((entry) => entry.body), ["BLOCKING: top-level p0", "BLOCKING (Spec, class 1): badged list item\n  - nested detail"])
+  same(`${N} reads no finding after a badge without BLOCKING, two badges, text past </a>, or malformed parentheticals`, bodyFindings([
+    `${P2_BADGE} Minor naming note.`,
+    `- ${P2_BADGE} Plain note that quotes BLOCKING: later.`,
+    "<img alt=\"P1\" src=\"a.svg\"><img alt=\"P1\" src=\"b.svg\"> BLOCKING: two badges",
+    "<a href=\"https://example.test\">note</a> plain text </a> BLOCKING: crossed anchor",
+    "- BLOCKING (): empty parens",
+    "- BLOCKING (first) (second): two parens",
+    "- BLOCKING (first) prose: words after parens",
+  ].join("\n")).length, 0)
+
+  const badgedAll = await readReviewBlocking(BADGED_REVIEW)
+  same("lib/github.mjs: review 6184298344 gives 2 findings (1 inline, 1 body), each starting at BLOCKING with no badge", [
+    badgedAll.map((entry) => [entry.path, entry.line, entry.body.startsWith("BLOCKING"), entry.body.includes("<img") || entry.body.includes("<a ")]),
+    badgedAll[0]?.body.startsWith("BLOCKING: Spec, class 1 (correctness bug)."),
+    badgedAll[0]?.body.endsWith("```"),
+  ], [[["tools/drive.mjs", 3536, true, false], [null, null, true, false]], true, true])
+  const p0AndPlain = await readReviewBlocking({
+    ...BADGED_REVIEW,
+    body: "",
+    comments: {
+      nodes: [
+        { path: "tools/a.mjs", line: 12, body: `${P0_BADGE} BLOCKING: data loss\n\nDetails.` },
+        { path: "tools/b.mjs", line: 18, body: "<img align=\"absmiddle\" alt=\"P1\" src=\"https://pullfrog.com/badges/p1.svg\"> BLOCKING: bare img" },
+        { path: "tools/c.mjs", line: 24, body: `${P2_BADGE} Plain suggestion with no blocking prefix.` },
+        { path: "tools/d.mjs", line: 30, body: `${P2_BADGE} Plain text that mentions BLOCKING: later.` },
+      ],
+    },
+  })
+  same("lib/github.mjs: a P0 badge and a bare img badge each give 1 finding starting at BLOCKING, and badged plain comments give 0", p0AndPlain, [
+    { path: "tools/a.mjs", line: 12, body: "BLOCKING: data loss\n\nDetails." },
+    { path: "tools/b.mjs", line: 18, body: "BLOCKING: bare img" },
+  ])
+}
+
+const SENTRY_EVENT = JSON.parse(readFileSync(new URL("../__fixtures__/sentry-latest-event.json", import.meta.url), "utf8"))
+
+const sentryEventCases = async () => {
+  const N = "lib/github.mjs: sentryCandidate"
+  const { issue, body: event } = SENTRY_EVENT
+  const body = sentryCandidate(issue, event).body
+  same(`${N} builds a body with the Event section, the tag reason and each extra key of the recorded event`, [body.includes("\n\n## Event\n"), body.includes("- reason: below_window"), ["footer_height", "window_height", "sheet_position", "footer_below_window"].every((key) => body.includes(`- ${key}: `))], [true, true, true])
+  same(`${N} names the release, the device model, the event count and the user count`, [body.includes("App release: org.useorbit.app@1.3.176+252."), body.includes("Device model: CPH2791."), body.includes("Events of the issue: 1. Users of the issue: 1.")], [true, true, true])
+  same(`${N} keeps the first three lines of the body and adds no section without an event`, [sentryCandidate(issue).body.includes("## Event"), body.split("\n").slice(0, 5).join("\n") === sentryCandidate(issue).body], [false, true])
+  same(`${N} keeps the user tag, the user id and each identifier of the recorded event out of the body`, [body.includes("0".repeat(32)), body.includes("- user:"), body.includes("- id:"), body.includes("<id>")], [false, false, false, false])
+  const dirty = {
+    ...event,
+    user: { id: "u-1234", email: "person@example.com", ip_address: "203.0.113.9" },
+    tags: [...event.tags, { key: "user", value: "email:person@example.com" }, { key: "contact", value: "write to person@example.com" }, { key: "client", value: "from 203.0.113.9 and 2001:db8:85a3:0:0:8a2e:370:7334" }],
+    context: { ...event.context, email: "person@example.com", ip_address: "203.0.113.9", note: "mail person@example.com", seen_from: "198.51.100.7", header: "Bearer abcdef0123456789abcdef", leaked: "ghp_abcdefghijklmnopqrstuvwx", dsn: "sntrys_abcdefghijklmnopqrstuvwxyz0123" },
+    contexts: { ...event.contexts, user: { id: "u-1234", email: "person@example.com" }, custom: { ip_address: "203.0.113.9", owner_email: "person@example.com", trace: "0cf46d3819484981a78d4cdebb400f2d" } },
+  }
+  const clean = sentryCandidate(issue, dirty).body
+  same(`${N} leaves no email, user id, IP address or token of the event in the body`, ["person@example.com", "u-1234", "203.0.113.9", "198.51.100.7", "2001:db8", "abcdef0123456789abcdef", "ghp_abcdef", "sntrys_", "0cf46d3819484981a78d4cdebb400f2d"].filter((value) => clean.includes(value)), [])
+  const named = sentryCandidate({ ...issue, title: "Error: no plan for person@example.com (3f2504e0-4f89-11d3-9a0c-0305e82c3301)" })
+  same(`${N} masks a personal value of the issue title in the ticket title and in the body`, [named.title, named.body.split("\n")[0]], ["Error: no plan for <email> (<id>) (Sentry ORBIT-MOBILE-18)", "Error: no plan for <email> (<id>)"])
+  const huge = sentryCandidate(issue, { ...event, context: Object.fromEntries(Array.from({ length: 400 }, (_, index) => [`key${index}`, "x".repeat(150)])) }).body
+  same(`${N} cuts a very large event far under the GitHub body limit`, [huge.length < 8000, huge.endsWith("(The rest of the event is cut.)")], [true, true])
+  const read = async (answer) => {
+    const calls = []
+    const result = await sentryLatestEvent(async (url, options) => { calls.push([url, options.headers.Authorization]); return { body: answer, link: null } }, "token-1", issue)
+    return [result === null, calls]
+  }
+  same("lib/github.mjs: sentryLatestEvent reads the latest event path of the issue with the bearer token and returns the recorded event", await read(event), [false, [["https://sentry.io/api/0/organizations/orbit-ai-habit-tracker/issues/7881309699/events/latest/", "Bearer token-1"]]])
+  same("lib/github.mjs: sentryLatestEvent returns null for a list, an empty object and no body", [(await read([event]))[0], (await read({}))[0], (await read(null))[0]], [true, true, true])
+  let failure = null
+  try { await sentryLatestEvent(async () => { throw new Error("HTTP 403") }, "token-1", issue) } catch (error) { failure = error.message }
+  same("lib/github.mjs: sentryLatestEvent lets a failed read throw so the caller can log it", failure, "HTTP 403")
 }
 
 export const cases = async () => {
+  await bodyFindingCases()
+  await sentryEventCases()
   await launchCases()
+  await formerNameCases()
   await ticketCases()
   barCases()
+  capBarCases()
   lockCases()
   lockBarCases()
   lockNameCases()

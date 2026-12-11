@@ -18,7 +18,9 @@ const RETRY_WAITS_MS = [1_000, 4_000, 16_000]
 
 // A GET changes nothing, so a server error or a rate limit answer is safe to send again. The API reference documents
 // no repeat-safe POST after a server error: the first POST can have created the resource. It does document that the
-// API rejects a request with a 429 (Identifying Rate Limits), so only that status sends a POST again.
+// API rejects a request with a 429 (Identifying Rate Limits), so only that status sends a POST again. A thrown error
+// (a failed connection, the request deadline or an unreadable answer) sends a GET again and never a POST, because the
+// POST can have arrived.
 const RETRY_STATUSES = { GET: new Set([429, 500, 502, 503, 504]), POST: new Set([429]) }
 
 const ADDRESS_PATTERN = /[^\s@"'<>]+@[^\s@"'<>]+/g
@@ -30,25 +32,39 @@ const errorSummary = async (response) => {
   return `: ${code} "${title}"`.replace(ADDRESS_PATTERN, "[address]")
 }
 
+/** The message of a thrown request error, with the system error code of its cause when Node gives one. */
+const thrownText = (error) => `${error?.message ?? String(error)}${typeof error?.cause?.code === "string" ? ` (${error.cause.code})` : ""}`.replace(ADDRESS_PATTERN, "[address]")
+
 /**
- * The one App Store Connect API transport: GET with pagination and JSON POST. Each attempt has a fresh bearer token
- * (a token lives 10 minutes) and a 30-second limit; a transient answer gets the next attempt after a wait. A pagination
+ * The one App Store Connect API transport: GET with pagination and JSON POST. The body of an answer is read inside the
+ * attempt, so the limit and the next attempt cover the whole answer. Each attempt has a fresh bearer token
+ * (a token lives 10 minutes) and a 30-second limit; a transient answer or a thrown GET gets the next attempt after a wait. A pagination
  * link must keep the API host and the first path, and is read once, so the token never goes to another host. A failure
  * names the method, path, status and the first error's code and title; the detail can hold a person's address.
  */
 export const apiClient = (createToken, request = fetch, wait = delay) => {
   const send = async (url, options) => {
     for (let attempt = 0; ; attempt += 1) {
-      const response = await request(url, {
-        ...options,
-        headers: { Authorization: `Bearer ${createToken()}`, ...(options.body ? { "Content-Type": "application/json" } : {}) },
-        signal: AbortSignal.timeout(30_000),
-      })
-      if (response.ok) return response
+      let response
+      try {
+        response = await request(url, {
+          ...options,
+          headers: { Authorization: `Bearer ${createToken()}`, ...(options.body ? { "Content-Type": "application/json" } : {}) },
+          signal: AbortSignal.timeout(30_000),
+        })
+        if (response.ok) return await response.json()
+      } catch (error) {
+        if (attempt === RETRY_WAITS_MS.length || options.method !== "GET") {
+          throw new Error(`App Store Connect ${options.method} ${new URL(url).pathname} failed: ${thrownText(error)}`, { cause: error })
+        }
+        await wait(RETRY_WAITS_MS[attempt])
+        continue
+      }
       if (attempt === RETRY_WAITS_MS.length || !RETRY_STATUSES[options.method].has(response.status)) {
         throw new Error(`App Store Connect ${options.method} ${new URL(url).pathname} failed (HTTP ${response.status})${await errorSummary(response)}`)
       }
-      await response.body?.cancel()
+      // A body that already failed (the deadline or a reset) rejects its cancel, and nothing is left to discard.
+      await response.body?.cancel().catch(() => {})
       await wait(RETRY_WAITS_MS[attempt])
     }
   }
@@ -60,13 +76,13 @@ export const apiClient = (createToken, request = fetch, wait = delay) => {
     for (let next = first; next; ) {
       if (next.origin !== API_ORIGIN || next.pathname !== first.pathname || visited.has(next.href)) throw new Error("Invalid App Store Connect pagination link")
       visited.add(next.href)
-      const page = await (await send(next, { method: "GET" })).json()
+      const page = await send(next, { method: "GET" })
       if (!Array.isArray(page.data)) throw new Error(`Invalid App Store Connect response for ${first.pathname}`)
       resources.push(...page.data)
       next = page.links?.next ? new URL(page.links.next, API_ORIGIN) : null
     }
     return resources
   }
-  const post = async (path, body) => (await send(new URL(path, API_ORIGIN), { method: "POST", body: JSON.stringify(body) })).json()
+  const post = (path, body) => send(new URL(path, API_ORIGIN), { method: "POST", body: JSON.stringify(body) })
   return { getAll, post }
 }

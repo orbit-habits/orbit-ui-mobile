@@ -131,7 +131,7 @@ it('moves focus to the new question after the previous and the next control, and
   const previous = screen.getByRole('button', { name: en.chat.question.previous })
   previous.focus()
   fireEvent.click(previous)
-  expect(question(block.questions[block.questions.length - 2]!.prompt)).toHaveFocus()
+  expect(question(block.questions.at(-2)!.prompt)).toHaveFocus()
 })
 
 it('leaves focus where it is while the flag is off and a single answer follows', () => {

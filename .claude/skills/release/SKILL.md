@@ -13,7 +13,7 @@ The driver releases every platform together on a steady cadence: the release tra
 
 The code of the train is `tools/lib/release-train.mjs`. It uses the tools and the rules of this skill: `tools/release-plan.mjs` for the plan and the planned SHA, the exact `dispatchCommand`, `tools/wait-release.mjs` for each run and the live commit, and the verifications below.
 
-- `/release` with no argument runs `node tools/drive.mjs --release-now`. The driver starts the train on its next tick, within 2 minutes. Cadence and the last stop do not hold it.
+- `/release` with no argument runs `node tools/drive.mjs --release-now`. The driver starts the train on its next tick. A throttled tick waits for the GraphQL limit. The `tick pace` line of the driver log names when the tick starts. Cadence and the last stop do not hold it.
 - `node tools/drive.mjs --release-status` prints the newest train: what it released and where it stopped.
 - `node tools/drive.mjs --dry-run` prints each step that the train would take.
 - Each tick makes at most one dispatch or one check. The state is the file `release-train.json` in the driver state directory. A restart resumes the train and never dispatches a step twice.

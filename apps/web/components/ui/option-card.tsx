@@ -37,11 +37,12 @@ export function moveFocusBetweenOptions(event: React.KeyboardEvent<HTMLButtonEle
 }
 
 function optionCardLabel(label: string, wide: boolean, personal: boolean, proposed: boolean): React.ReactNode {
-  if (personal) return <Text role="row" fit="user" lines={wide ? 1 : 2} align="center" tone={proposed ? 'fg3' : 'fg1'}>{label}</Text>
-  return wide ? <span className="min-w-0 truncate">{label}</span> : label
+  const tone = proposed ? 'fg3' : 'fg1'
+  if (personal) return <Text role="row" fit="user" lines={wide ? 1 : 2} align="center" tone={tone}>{label}</Text>
+  return <Text role="row" fit="label" align="center" tone={tone}>{label}</Text>
 }
 
-/** A quick option. A press answers. Selection takes the `--primary` ring and focus takes the `--fg-1` ring. A proposed option is Orbit's guess: it keeps its size and draws the dashed outline inside its own card, with the label in `--fg-3`. A personal option renders its label through `Text fit="user"` and ends in a tail ellipsis after two lines, or after one line when `wide` is set; its accessible name keeps the full label. An option that waits for its own request keeps its label over the skeleton face. */
+/** A quick option. A press answers. Selection takes the `--primary` ring and focus takes the `--fg-1` ring. A proposed option is Orbit's guess: it keeps its size and draws the dashed outline inside its own card, with the label in `--fg-3`. An app label renders through `Text fit="label"`: it holds one line at its natural width and never ends in an ellipsis. A personal option renders its label through `Text fit="user"` and ends in a tail ellipsis after two lines, or after one line when `wide` is set; its accessible name keeps the full label. An option that waits for its own request keeps its label over the skeleton face. */
 export function OptionCard({ label, selected = false, disabled = false, disabledReason, loading = false, wide = false, personal = false, proposed, onSelect, onHighlight }: Readonly<OptionCardProps>) {
   const reason = disabled && disabledReason ? disabledReason : null
   const inGroup = useReportedReason(useContext(OptionReasonContext), reason)

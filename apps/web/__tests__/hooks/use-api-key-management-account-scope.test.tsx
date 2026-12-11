@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { QueryClient } from '@tanstack/react-query'
 import { profileKeys } from '@orbit/shared/query'
+import { createMockApiKey, createMockApiKeyCreateResponse } from '@orbit/shared/__tests__/factories'
 import { useApiKeyManagement } from '@/hooks/use-api-key-management'
 import { clearStepUpState, hasApiKeyCreationGrant, markStepUpVerified } from '@/lib/step-up-storage'
 
@@ -84,7 +85,7 @@ it('does not return an old key or consume the next account grant', async () => {
   markStepUpVerified('keys')
   let returned: unknown
   await act(async () => {
-    releaseCreate({ success: true, response: { id: 'account-a-key', key: 'orbit_sk_account_a' } })
+    releaseCreate({ success: true, response: createMockApiKeyCreateResponse({ id: 'account-a-key', key: 'orbit_sk_account_a' }) })
     returned = await creation
   })
 
@@ -94,7 +95,7 @@ it('does not return an old key or consume the next account grant', async () => {
 
 it('refreshes the profile count after creating a key', async () => {
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
-  mocks.createApiKey.mockResolvedValue({ success: true, response: { id: 'new-key', key: 'orbit_sk_new' } })
+  mocks.createApiKey.mockResolvedValue({ success: true, response: createMockApiKeyCreateResponse({ id: 'new-key', key: 'orbit_sk_new' }) })
   const { result } = renderManagement()
 
   await act(async () => {
@@ -105,9 +106,21 @@ it('refreshes the profile count after creating a key', async () => {
 })
 
 it('uses the config cap to disable creation at three keys', () => {
-  mocks.keys = [{ id: 'one' }, { id: 'two' }, { id: 'three' }]
+  mocks.keys = ['one', 'two', 'three'].map((id) => createMockApiKey({ id }))
   mocks.limit = 3
   expect(renderManagement().result.current.canCreateKey).toBe(false)
   mocks.keys.pop()
   expect(renderManagement().result.current.canCreateKey).toBe(true)
+})
+
+it('leaves expired and revoked keys out of the list and the cap', () => {
+  mocks.limit = 2
+  mocks.keys = [
+    createMockApiKey({ id: 'live' }),
+    createMockApiKey({ id: 'expired', expiresAtUtc: '2020-01-01T00:00:00.000Z' }),
+    createMockApiKey({ id: 'revoked', isRevoked: true }),
+  ]
+  const { result } = renderManagement()
+  expect(result.current.apiKeys.map((key) => key.id)).toEqual(['live'])
+  expect(result.current.canCreateKey).toBe(true)
 })

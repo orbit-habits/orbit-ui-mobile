@@ -63,6 +63,11 @@ const world = ({ owner = OWNER, plan = planOf({}, owner), files = {}, manual = {
       const run = [...runs.values()].flat().find((entry) => entry.databaseId === runId)
       return { status: run.status, conclusion: run.conclusion, url: run.url, headSha: run.headSha }
     },
+    runStarted: async () => outcomes.started ?? true,
+    runJobs: async (key, runId) => {
+      if (outcomes.jobs instanceof Error) throw outcomes.jobs
+      return structuredClone(outcomes.jobs?.(key, runId) ?? [{ name: { api: "prepare", ui: "build", landing: "Release production landing" }[key], conclusion: "success", steps: [{ name: "Set up job", conclusion: "success" }] }])
+    },
     failedLog: async () => outcomes.failedLog ?? "step failed",
     waitRelease: async (options) => {
       events.push(`verify ${options.repo} ${options.workflow} ${options.serviceUrl ?? ""}`.trim())
@@ -445,6 +450,45 @@ const refusalCases = async () => {
   await twice.drain()
   same("release-train: a second refusal of the same step stops the train", [releaseDispatches(twice.events).length, twice.state().train.status, twice.tickets.bugs.length], [2, "stopped", 1])
 
+  /** A web train whose runs end as cancelled while `cancelled(url)` is true. The wait port answers a cancelled run with FAILED, as wait-release.mjs does. */
+  const cancelledRuns = async (cancelled, plan = { api: { needs: false }, landing: { needs: false }, android: { needs: false } }, files = { ui: ["apps/web/a.ts"] }, outcomes = {}) => {
+    const train = world({ plan: planOf(plan), files, outcomes })
+    train.ports().waitRelease = async (options) => {
+      train.events.push(`verify ${options.repo} ${options.workflow}`)
+      return cancelled(`https://github.com/run/${options.run}`) ? { code: 1, result: { reason: "FAILED" } } : { code: 0, result: { reason: "SUCCESS" } }
+    }
+    const read = train.ports().runStatus
+    train.ports().runStatus = async (key, runId) => { const status = await read(key, runId); return cancelled(status.url) ? { ...status, conclusion: "cancelled" } : status }
+    await train.drain()
+    return train
+  }
+  const cancelledOnce = await cancelledRuns((url) => url.endsWith("5001"))
+  same("release-train: a release run that ends as cancelled dispatches the same step once more and the train completes with no ticket",
+    [releaseDispatches(cancelledOnce.events), cancelledOnce.state().train.status, cancelledOnce.tickets.bugs.length],
+    [["orbit-ui-mobile staging", "orbit-ui-mobile staging", "orbit-ui-mobile production"], "complete", 0])
+  const cancelledTwice = await cancelledRuns((url) => url.endsWith("5001") || url.endsWith("5002"))
+  same("release-train: a second cancelled run of the same step stops the train with one ticket",
+    [releaseDispatches(cancelledTwice.events).length, cancelledTwice.state().train.status, cancelledTwice.tickets.bugs.length], [2, "stopped", 1])
+  // A job that ran a step past the pre-deploy jobs means a deploy, a test or an app publish began, so the delivery stops.
+  const job = (name, conclusion, steps = 1) => ({ name, conclusion, steps: Array.from({ length: steps }, () => ({ name: "step", conclusion })) })
+  const began = (name) => cancelledRuns((url) => url.endsWith("5001"), undefined, undefined, { jobs: () => [job("Select the release commit", "success"), job("build", "success"), job("admission", "success"), job(name, "cancelled")] })
+  for (const name of ["production", "staging", "Post-deploy smoke", "desktop-release / publish"]) {
+    const started = await began(name)
+    same(`release-train: a release run cancelled after its "${name}" job began stops the train and never dispatches the release again`,
+      [releaseDispatches(started.events).length, started.state().train.status, started.tickets.bugs.length], [1, "stopped", 1])
+  }
+  const skipped = await cancelledRuns((url) => url.endsWith("5001"), undefined, undefined, { jobs: () => [job("build", "success"), job("admission", "cancelled"), job("production", "skipped", 0), job("Post-deploy smoke", "cancelled", 0)] })
+  same("release-train: skipped jobs and jobs with no step never count as a begun deploy, so the cancelled run dispatches again", [releaseDispatches(skipped.events).length, skipped.state().train.status], [3, "complete"])
+  const unreadable = await cancelledRuns((url) => url.endsWith("5001"), undefined, undefined, { jobs: new Error("gh run view failed") })
+  same("release-train: a cancelled run whose jobs cannot be read stops the train and never dispatches again", [releaseDispatches(unreadable.events).length, unreadable.state().train.status], [1, "stopped"])
+  const pastApi = await cancelledRuns((url) => url.endsWith("5001"), { web: { needs: false }, landing: { needs: false }, android: { needs: false } }, { api: ["src/Orbit.Api/c.cs"] }, { jobs: () => [job("prepare", "success"), job("production", "cancelled")] })
+  same("release-train: an API run cancelled after its production job began stops the train", [releaseDispatches(pastApi.events).length, pastApi.state().train.status], [1, "stopped"])
+  const landing = await cancelledRuns((url) => url.endsWith("5001"), { api: { needs: false }, web: { needs: false }, android: { needs: false } }, { landing: ["src/a.ts"] })
+  same("release-train: a landing run is one job that deploys, so a cancelled landing run stops the train", [releaseDispatches(landing.events).length, landing.state().train.status], [1, "stopped"])
+  const cancelledMobile = await cancelledRuns(() => true, { api: { needs: false }, web: { needs: false }, landing: { needs: false } }, { ui: ["apps/mobile/a.ts"] })
+  same("release-train: a cancelled Android run stops the train and never dispatches again, because the build reserved a store version code",
+    [dispatchesOf(cancelledMobile.events).filter((event) => event.startsWith("dispatch android-release.yml")).length, cancelledMobile.state().train.status, cancelledMobile.tickets.bugs.length], [1, "stopped", 1])
+
   const moved = world({ plan: planOf({ api: { needs: false }, landing: { needs: false }, android: { needs: false } }), files: { ui: ["apps/web/a.ts"] }, outcomes: { failedLog: refusal } })
   moved.ports().waitRelease = async () => { moved.main.ui = sha("e"); return { code: 1, result: { reason: "FAILED" } } }
   const movedStatus = moved.ports().runStatus
@@ -502,6 +546,42 @@ const refusalCases = async () => {
   }
   const refusedTwice = await alreadyGreen(NEW.web, 2)
   same("release-train: a second refusal of a commit with green runs stops the train", [releaseDispatches(refusedTwice.events).length, refusedTwice.state().train.status, refusedTwice.tickets.bugs.length], [2, "stopped", 1])
+}
+
+/** A run whose jobs started no step ran no code, so its step dispatches again once. The recorded run of the incident concludes failure, and only its job concludes cancelled. */
+const lostRunCases = async () => {
+  const webOnly = { api: { needs: false }, landing: { needs: false }, android: { needs: false } }
+  /** The first `lost` runs of the train end with the recorded conclusion `conclusion`; `started` says whether a step of a job began. */
+  const cancelled = async ({ plan, files, lost, started, conclusion = FIXTURE.lostRun.run.conclusion }) => {
+    const train = world({ plan, files, outcomes: { started } })
+    const status = train.ports().runStatus
+    train.ports().runStatus = async (key, runId) => ({ ...(await status(key, runId)), conclusion: runId - 5001 < lost ? conclusion : "success" })
+    const verdict = async (options) => {
+      train.events.push(`verify ${options.repo} ${options.workflow}`)
+      return (await train.ports().runStatus("ui", options.run)).conclusion === "success" ? { code: 0, result: { reason: "SUCCESS" } } : { code: 1, result: { reason: "FAILED" } }
+    }
+    train.ports().waitRelease = verdict
+    await train.drain()
+    return train
+  }
+  const web = { plan: planOf(webOnly), files: { ui: ["apps/web/a.ts"] } }
+  const once = await cancelled({ ...web, lost: 1, started: false })
+  same("release-train: a run with no started step dispatches the step again and the train completes", [releaseDispatches(once.events), once.state().train.status, once.tickets.bugs.length], [["orbit-ui-mobile staging", "orbit-ui-mobile staging", "orbit-ui-mobile production"], "complete", 0])
+  T("release-train: the log names the run that dispatches again", once.lines.some((line) => line.includes("no job of the run started a step")), once.lines.join("\n"))
+  same("release-train: the fixture of the incident has a failed run and no started step in any job", [FIXTURE.lostRun.run.conclusion, FIXTURE.lostRun.jobs.flatMap((job) => job.steps).length], ["failure", 0])
+  const cancelledRun = await cancelled({ ...web, lost: 1, started: false, conclusion: "cancelled" })
+  same("release-train: a run that concludes cancelled with no started step dispatches again too", [releaseDispatches(cancelledRun.events).length, cancelledRun.state().train.status], [3, "complete"])
+  const twice = await cancelled({ ...web, lost: 2, started: false })
+  same("release-train: a second run with no started step stops the train", [releaseDispatches(twice.events).length, twice.state().train.status, twice.tickets.bugs.length], [2, "stopped", 1])
+  const ran = await cancelled({ ...web, lost: 1, started: true })
+  same("release-train: a failed run after a step started stops the train with no second dispatch", [releaseDispatches(ran.events).length, ran.state().train.status, ran.tickets.bugs.length], [1, "stopped", 1])
+  const mobilePlan = planOf({ api: { needs: false }, web: { needs: false }, landing: { needs: false } })
+  const ios = world({ plan: mobilePlan, files: { ui: ["apps/mobile/a.ts"] }, outcomes: { started: false } })
+  const iosStatus = ios.ports().runStatus
+  const firstIosProduction = () => [...ios.runs.values()].flat().filter((entry) => entry.displayTitle.startsWith("ios-release.yml production")).map((entry) => entry.databaseId).sort()[0]
+  ios.ports().runStatus = async (key, runId) => ({ ...(await iosStatus(key, runId)), conclusion: runId === firstIosProduction() ? FIXTURE.lostRun.run.conclusion : "success" })
+  await ios.drain()
+  same("release-train: the recorded iOS production run of the incident dispatches again and the train completes", [dispatchesOf(ios.events).filter((event) => event.includes("ios-release.yml") && event.includes("variant=production")).length, ios.state().train.status, ios.tickets.bugs.length], [2, "complete", 0])
 }
 
 const noGreenCases = async () => {
@@ -639,6 +719,7 @@ const portCases = async () => {
       const names = text.includes("pulls/22/") ? Array.from({ length: 3000 }, (_, index) => `src/f${index}.cs`) : ["infra/a.tf", "src/Orbit.Api/b.cs"]
       return { status: 0, stdout: `${names.join("\n")}\n`, stderr: "" }
     }
+    if (text.includes("/actions/runs/5/jobs")) return { status: 0, stdout: "3\n", stderr: "" }
     if (text.includes("/pulls/")) return { status: 0, stdout: JSON.stringify({ body: text.includes("pulls/20 ") ? "## Manual steps\nNone" : "## Manual steps\n- Run terraform apply" }), stderr: "" }
     return { status: 1, stdout: "", stderr: "unexpected" }
   }
@@ -651,6 +732,7 @@ const portCases = async () => {
   const files = await ports.changedFiles("web", OLD.web, NEW.web)
   same("release-train: the real port reads the compare files with one request on the first page", [files.length, calls.filter((entry) => entry.some((part) => part.includes?.("compare/"))).length], [120, 1])
   same("release-train: the real port returns null for a compare that lists 300 files, which is incomplete", await ports.changedFiles("web", OLD.web, "c".repeat(40)), null)
+  same("release-train: the real started-step read counts the started steps of every job of the run", [await ports.runStarted("ui", 5), calls.at(-1).slice(-3)], [true, ["repos/acme/orbit-ui-mobile/actions/runs/5/jobs", "--jq", "[.jobs[].steps[]? | select(.started_at != null)] | length"]])
   same("release-train: the real run list read returns the dispatched run behind 30 pull request runs", (await ports.listRuns("ui", "test.yml")).map((entry) => entry.databaseId), [7001, 7002])
   same("release-train: the real main run list read returns the push run of main behind 30 pull request runs", (await ports.listMainRuns("ui", "test.yml")).map((entry) => entry.databaseId), [8001])
   same("release-train: the real main run list read covers the 100 commits that the plan can pick from", calls.at(-1).slice(calls.at(-1).indexOf("--limit"), calls.at(-1).indexOf("--limit") + 2), ["--limit", "100"])
@@ -714,6 +796,7 @@ export const cases = async () => {
   await scopeCases()
   await holdCases()
   await refusalCases()
+  await lostRunCases()
   await noGreenCases()
   await stoppedCases()
   await mobileCases()

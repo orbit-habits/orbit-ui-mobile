@@ -4,7 +4,7 @@ import postcss, { type Rule } from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import { expect } from 'vitest'
 
-interface CompiledRule { state: string; order: number; media: string[]; declarations: Map<string, string> }
+interface CompiledRule { state: string; compound: string; order: number; media: string[]; declarations: Map<string, string> }
 
 export const FINE_POINTER_HOVER = '(hover: hover) and (pointer: fine)'
 export const MOTION_SAFE = '(prefers-reduced-motion: no-preference)'
@@ -21,6 +21,7 @@ export function classNamesIn(root: ParentNode) {
 /**
  * Compiles `app/globals.css` with Tailwind for `names` and indexes every rule that starts with one of
  * those classes by its state suffix, its media queries and its source order.
+ * A rule whose selector chains more classes onto the indexed one applies only to an element that carries them all.
  */
 export async function compileClassRules(names: Iterable<string>) {
   const unique = new Set(names)
@@ -41,12 +42,15 @@ export async function compileClassRules(names: Iterable<string>) {
       if (!rule.selector.startsWith(selector)) continue
       const state = rule.selector.slice(selector.length)
       if (state && !/^[:.[\s]/.test(state)) continue
-      rulesByClass.set(name, [...(rulesByClass.get(name) ?? []), { state, order, media, declarations }])
+      const compound = /^(?:\.(?:\\.|[\w-])+)*/.exec(state)?.[0] ?? ''
+      rulesByClass.set(name, [...(rulesByClass.get(name) ?? []), { state, compound, order, media, declarations }])
     }
   })
 
   function rulesFor(element: Element) {
-    return [...element.classList].flatMap((name) => rulesByClass.get(name) ?? []).sort((left, right) => left.order - right.order)
+    return [...element.classList].flatMap((name) => rulesByClass.get(name) ?? [])
+      .filter(({ compound }) => !compound || element.matches(`*${compound}`))
+      .sort((left, right) => left.order - right.order)
   }
 
   function declarationsIn(element: Element, state = '', media: readonly string[] = []) {
