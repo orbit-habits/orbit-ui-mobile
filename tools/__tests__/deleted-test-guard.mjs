@@ -4,9 +4,10 @@ import { dirname, join } from "node:path"
 import { mapLine, mapLines, parseDiff, toRanges } from "../lib/deleted-test-guard/diff.mjs"
 import { BudgetExceeded, budgetReason, SETTLE_MS, startBudget } from "../lib/deleted-test-guard/budget.mjs"
 import { judgeMutants, mutantKey, reportKey } from "../lib/deleted-test-guard/compare.mjs"
-import { CHANGED, checkCoverage } from "../lib/deleted-test-guard/coverage.mjs"
+import { CHANGED, CHROMIUM, checkCoverage } from "../lib/deleted-test-guard/coverage.mjs"
 import { headMutants } from "../lib/deleted-test-guard/head-mutants.mjs"
 import { coveredLines, mutationScope, parseLcov } from "../lib/deleted-test-guard/lcov.mjs"
+import { groupReview, guardMarker, renderComment, renderSummary, verdictOf } from "../lib/deleted-test-guard/report.mjs"
 import { findLostTests, isTestFile, planLostTests, workspaceOf } from "../lib/deleted-test-guard/lost-tests.mjs"
 import { globOf, isMutable, mutateEntries, readMutants, runStryker, strykerConfig } from "../lib/deleted-test-guard/stryker.mjs"
 import { projectsOf, writeGeneratedConfig } from "../lib/deleted-test-guard/vitest.mjs"
@@ -70,6 +71,8 @@ const GUARD_FILES = {
   "apps/web/__tests__/twice.test.ts": "import { twice } from '../lib/gate'\n\nit('doubles', () => {\n  expect(twice(2)).toBe(4)\n})\n",
   "apps/web/lib/stall.ts": "export const stall = (value: number) => value + 1\n",
   "apps/web/__tests__/stall.test.ts": "import { writeFileSync } from 'node:fs'\nimport { stall } from '../lib/stall'\n\nit('never ends', () => {\n  writeFileSync(process.env.GUARD_STALL_PID_FILE!, String(process.pid))\n  for (;;) { stall(1) }\n})\n",
+  "apps/web/__tests__/support/chromium.ts": "export const page = () => 1\n",
+  "apps/web/__tests__/frame.test.ts": "import { page } from './support/chromium'\n\nit('lays out', () => {\n  expect(page()).toBe(1)\n})\n",
   "apps/web/lib/boot.ts": "Object.assign(globalThis, { booted: true })\n",
   "apps/web/__tests__/other.test.ts": "it('runs', () => {\n  expect(1).toBe(1)\n})\n",
   "apps/web/__tests__/setup.ts": "import '../lib/boot'\n",
@@ -158,6 +161,16 @@ const pureCases = () => {
   const config = (project) => strykerConfig({ checkout: "/c", workspace: "apps/web", project, vitestConfig: "/c/apps/web/g.ts", mutate: new Map(), incrementalFile: "/w/i.json", reportFile: "/w/r.json" })
   T("a chromium run has concurrency 1 and a jsdom run keeps the default", config("chromium").concurrency === 1 && !("concurrency" in config("jsdom")))
   same("every run is in place with the forks pool, the generated config and the workspace folder", [config("jsdom").inPlace, config("chromium").inPlace, config("jsdom").vitest, config("jsdom").incremental, config("jsdom").incrementalFile], [true, true, { configFile: "/c/apps/web/g.ts", dir: "/c/apps/web", pool: "forks" }, true, "/w/i.json"])
+  const sample = { lost: [{ test: "t.test.ts", file: "a.ts", start: 3, end: 5 }], survived: [{ file: "b.ts", line: 7, mutator: "ArithmeticOperator", replacement: "a + b", tests: ["t.test.ts"] }], review: [{ test: "t.test.ts", reason: CHANGED, file: "a.ts", start: 1, end: 1 }, { test: "t.test.ts", reason: CHANGED, file: "a.ts", start: 9, end: 10 }, { test: "c.test.ts", reason: CHROMIUM }], killed: [] }
+  const text = renderSummary(sample)
+  T("the summary lists the survivors, the lost lines and the review items, each with its file and line", text.includes("`b.ts:7`") && text.includes("`a.ts:3-5`") && text.includes("`a.ts:1`, `a.ts:9-10`") && text.includes("(2 items)") && text.includes("`c.test.ts`: layout assertions") && text.includes("Verdict: **fail**"), text)
+  same("verdictOf is fail for a survivor or a lost line, review for review items alone, else pass", [verdictOf(sample), verdictOf({ lost: [], survived: [], review: [{ test: "x", reason: "y" }] }), verdictOf({ lost: [], survived: [], review: [] })], ["fail", "review", "pass"])
+  same("groupReview joins the items of one test and reason", groupReview(sample.review).map((group) => [group.test, group.count, group.places]), [["t.test.ts", 2, ["a.ts:1", "a.ts:9-10"]], ["c.test.ts", 1, []]])
+  // Every review item keeps its place: a cap on the places of a group would hide lines that the review must confirm.
+  const many = { lost: [], survived: [], killed: [], review: [1, 5, 9, 14, 20].map((line) => ({ test: "apps/web/__tests__/a.test.ts", reason: CHANGED, file: "apps/web/lib/a.ts", start: line, end: line })) }
+  const manyPlaces = [1, 5, 9, 14, 20].map((line) => `apps/web/lib/a.ts:${line}`)
+  same("groupReview, the summary and the comment keep the place of every item of a group", [groupReview(many.review)[0].places, manyPlaces.every((text) => renderSummary(many).includes(`\`${text}\``)), manyPlaces.every((text) => renderComment(many, "f".repeat(40)).includes(`\`${text}\``))], [manyPlaces, true, true])
+  same("renderComment starts with the marker and is empty with no review item", [renderComment(sample, "f".repeat(40)).startsWith(guardMarker("f".repeat(40)) + "\n"), renderComment({ ...sample, review: [] }, "f".repeat(40))], [true, ""])
   T("isTestFile matches only web, mobile and shared test files", isTestFile("apps/web/__tests__/a/b.test.tsx") && isTestFile("apps/web/e2e/layout/x.spec.ts") && isTestFile("apps/mobile/__tests__/a.test.ts") && isTestFile("packages/shared/src/__tests__/x.test.ts") && !isTestFile("apps/web/lib/a.ts") && !isTestFile("apps/desktop/__tests__/config.test.ts") && !isTestFile("tools/__tests__/ci-minutes.test.mjs") && !isTestFile(".github/scripts/check-pr-metadata.test.mjs"))
   same("workspaceOf names web and mobile and returns null for shared", [workspaceOf("apps/web/__tests__/a.test.ts"), workspaceOf("apps/mobile/__tests__/a.test.ts"), workspaceOf("packages/shared/src/__tests__/a.test.ts")], ["apps/web", "apps/mobile", null])
 }
@@ -184,6 +197,8 @@ const repoCases = (repository) => {
     "packages/shared/src/__tests__/clamp.test.ts": "it('clamps', () => {\n  expect(Math.max(0, -1)).toBe(0)\n  expect(Math.min(5, 3)).toBe(3)\n})\n",
     "apps/web/lib/add.ts": "export const add = (a: number, b: number) => a + b\n", "apps/web/lib/sub.ts": null, "apps/desktop/__tests__/config.test.ts": null,
   })
+  const noSha = (...extra) => { const run = cli("--base", "main", ...extra); return run.status === 2 && run.stderr.includes("--comment-file needs a 40 character --comment-sha") && run.stderr.includes("usage: deleted-test-guard.mjs") }
+  T("--comment-file without a 40 character --comment-sha exits 2 with the usage", noSha("--comment-file", "c.md") && noSha("--comment-file", "c.md", "--comment-sha", "abc") && noSha("--comment-file", "c.md", "--comment-sha", "A".repeat(40)) && noSha("--comment-file", "c.md", "--comment-sha", `${"a".repeat(39)}z`))
   const planFalse = cli("--plan", "--repo", repository, "--base", "main", "--head", "HEAD")
   T("--plan prints false when test files only gain lines, reorder lines or lose comments and source files change", planFalse.status === 0 && planFalse.stdout.trim() === "deleted-test-guard=false", planFalse.stdout)
   const empty = cli("--repo", repository, "--base", "main")
@@ -300,6 +315,20 @@ const coverageCases = async (repository) => {
   same("a lost test that the check cannot run goes to review", (await check()).review.map((entry) => [entry.test, entry.reason.split(":")[0]]), [
     ["apps/web/__tests__/broken.test.ts", "the base coverage run failed"], ["apps/web/scripts/stray.test.ts", "no Vitest project runs the test file at the base commit"], ["packages/shared/src/__tests__/solo.test.ts", "no workspace runs the test file"],
   ])
+
+  branch(repository, "guard-chromium", { "apps/web/__tests__/frame.test.ts": null })
+  const summaryFile = join(root, "chromium-summary.md")
+  const commentFile = join(root, "chromium-comment.md")
+  const headSha = git(repository, "rev-parse", "HEAD").trim()
+  const chromium = spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), "--repo", repository, "--base", "main", "--summary-file", summaryFile, "--comment-file", commentFile, "--comment-sha", headSha], { encoding: "utf8" })
+  same("a deleted test file of the chromium project goes to review with the layout reason", JSON.parse(chromium.stdout || "{}").review?.filter((entry) => entry.reason === CHROMIUM), [{ test: "apps/web/__tests__/frame.test.ts", reason: CHROMIUM }])
+  const comment = existsSync(commentFile) ? readFileSync(commentFile, "utf8") : ""
+  T("the comment starts with the marker and the given head sha, and lists the chromium file", comment.startsWith(`<!-- deleted-test-guard:${headSha} -->\n`) && comment.includes("### For the AI review") && comment.includes("apps/web/__tests__/frame.test.ts"), comment)
+  T("the summary file lists the chromium file under the review", existsSync(summaryFile) && readFileSync(summaryFile, "utf8").includes("`apps/web/__tests__/frame.test.ts`: layout assertions"))
+  rmSync(commentFile, { force: true })
+  branch(repository, "guard-empty-review", { "apps/web/__tests__/sub.test.ts": null, "apps/web/lib/sub.ts": null })
+  const quiet = spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), "--repo", repository, "--base", "main", "--summary-file", summaryFile, "--comment-file", commentFile, "--comment-sha", git(repository, "rev-parse", "HEAD").trim()], { encoding: "utf8" })
+  same("an empty review writes no comment file and the summary says pass", [quiet.status, existsSync(commentFile), readFileSync(summaryFile, "utf8").includes("Verdict: **pass**")], [0, false, true])
 
   branch(repository, "guard-head-failed", { "apps/web/__tests__/sub.test.ts": null, "apps/web/__tests__/bad.test.ts": "import { sub } from '../lib/sub'\nit('fails', () => { expect(sub(1, 1)).toBe(9) })\n" })
   same("a failed head run sends the lost test to review", (await check()).review.map((entry) => [entry.test, entry.reason.split(":")[0]]), [["apps/web/__tests__/sub.test.ts", "the head coverage run failed"]])

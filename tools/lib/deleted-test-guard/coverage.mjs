@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, join, relative } from "node:path"
+import { findProjectTests } from "../../../apps/web/vitest/project-tests.mjs"
 import { mapLine, parseDiff, toRanges } from "./diff.mjs"
 import { coveredLines, mutationScope, parseLcov } from "./lcov.mjs"
 import { findLostTests, gitDiff, isTestFile } from "./lost-tests.mjs"
@@ -13,6 +14,7 @@ import { baseMutants } from "./stryker.mjs"
 import { projectOf, relatedTests, runCoverage } from "./vitest.mjs"
 
 export const CHANGED = "changed by the pull request"
+export const CHROMIUM = "layout assertions: the review confirms each one is dead with its code or ported"
 const isSource = (path) => !path.startsWith("..") && !isTestFile(path) && !path.includes("node_modules/") && !path.endsWith(".d.ts") && !path.includes("/__tests__/") && !path.includes("/test-support/")
 const git = (cwd, ...args) => execFileSync("git", ["-c", "core.quotepath=false", ...args], { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 })
 const add = (map, key, line) => map.set(key, (map.get(key) ?? new Set()).add(line))
@@ -31,7 +33,7 @@ const prepareBase = (repo, base, directory) => {
 
 /**
  * Runs the check in the head checkout `repo`. Returns `{ lost, review, killed, survived }`: `lost` holds the head lines that no head test covers,
- * `review` the lines that the pull request changed and the lost tests that the check cannot run, `killed` the base mutants that the
+ * `review` the lines that the pull request changed, the lost tests that the check cannot run and every lost test file of the web `chromium` project (its layout assertions need the review), `killed` the base mutants that the
  * lost tests killed, `survived` the base kills that the head does not kill. A given `workDirectory` keeps the incremental reports of the base runs after the check.
  *
  * The budget counts from the start. Each run gets the time that remains and the guard checks the budget before each run. A run over the budget ends
@@ -77,6 +79,10 @@ export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = ()
   }
   try {
     prepareBase(repo, base, baseCheckout)
+    // The coverage and the mutants cannot see the CSS that a chromium test asserts, so the review reads each lost file of the project.
+    const webRoot = join(baseCheckout, "apps/web")
+    const chromium = lostTests.some((test) => test.workspace === "apps/web") && existsSync(join(webRoot, "__tests__")) ? new Set(findProjectTests(webRoot).chromiumTests.map((file) => `apps/web/${file}`)) : new Set()
+    for (const test of lostTests) if (chromium.has(test.file)) result.review.push({ test: test.file, reason: CHROMIUM })
     // `Map<"workspace|project", Map<"test|source", Set<base line>>>`.
     const groups = new Map()
     // The Stryker scope of each group: the covered lines and the lines with no code up to the next line with code.

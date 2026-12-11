@@ -432,23 +432,31 @@ export const measureOf = (body) => {
 
 /**
  * Words that say a ticket adds repeated or high-volume work: a poll, a fixed period, a tick, a loop, a schedule, a render path, or a query or call for each item.
- * Bare "subscription", "schedule", "interval" and "render" stay out: they name a billing plan, a habit schedule, a recurrence and a one-time draw.
+ * Bare "subscription", "schedule" and "interval" stay out: they name a billing plan, a habit schedule and a recurrence.
+ * "hourly", "per hour" and "every day" stay out: they name a calendar row, a rate limit and a daily habit.
  */
 const REPEATED_WORK = new RegExp([
   String.raw`\bpoll(?:s|ed|ing)?\b`,
-  String.raw`\bevery \d+ ?(?:ms|milliseconds?|seconds?|secs?|minutes?|mins?|hours?)\b`,
-  String.raw`\bevery (?:second|minute|hour)\b`,
+  String.raw`\bevery \d+ ?(?:ms|milliseconds?|seconds?|secs?|s|minutes?|mins?|m|hours?|h)\b`,
+  String.raw`\bevery (?:few|two|three|four|five|ten|fifteen|twenty|thirty|sixty) (?:seconds|minutes|hours)\b`,
+  String.raw`\b(?:every|each|once an?) (?:second|minute|hour)\b`,
   String.raw`\b(?:each|every|per) (?:\w+ )?ticks?\b`,
   String.raw`\bsetInterval\b|\bcron\b|\bon a (?:fixed )?schedule\b|\bscheduled (?:job|task|run|workflow)s?\b`,
   String.raw`\b(?:render|retry|event|polling|tick) loops?\b|\b(?:a|the) loops?\b|\bloops? (?:over|through|across)\b`,
-  String.raw`\brender paths?\b|\bre-?renders?\b|\brenders? (?:on )?(?:each|every)\b`,
+  String.raw`\brender paths?\b|\bre-?render(?:s|ed|ing)?\b`,
   String.raw`\b(?:realtime|real-time|websocket|live|push) subscriptions?\b`,
   String.raw`\b(?:call|quer(?:y|ie)|read|fetch(?:e)?)s? (?:the|a|an|one) \w+ (?:for|per) (?:each|every)\b`,
   String.raw`\bper-item\b|\b(?:for|per) (?:each|every) item\b|\b(?:quer(?:y|ies)|calls?|requests?|fetch(?:es)?|reads?) (?:for|per) (?:each|every) \w+`,
 ].join("|"), "i")
 
+/** The verb "render". It reads the case, because "Render" is also the host of the API. "Renders", "Rendered" and "Rendering" always count, because the host name never inflects. A bare capital "Render" counts only before the thing it draws: a determiner, a pronoun or a code name. A file name such as `render.yaml` stays out. */
+const RENDER_WORK = /\brender(?:s|ed|ing)?\b(?![./_-]\w)|\bRender(?:s|ed|ing)\b(?![./_-]\w)|\bRender (?:(?:only|just) )?(?:`|(?:the|a|an|all|any|both|each|every|one|some|its|our|their|your|this|that|these|those|it|them)\b)/
+
 /** True when the Scope or Technical details section of a ticket body says that the ticket adds repeated or high-volume work. */
-export const addsRepeatedWork = (body) => ["## Scope", "## Technical details"].some((heading) => REPEATED_WORK.test(sectionOf(body, heading) ?? ""))
+export const addsRepeatedWork = (body) => ["## Scope", "## Technical details"].some((heading) => {
+  const section = sectionOf(body, heading) ?? ""
+  return REPEATED_WORK.test(section) || RENDER_WORK.test(section)
+})
 
 /** The `Cost:` shape: a unit of work, a number at today's size and a number at ten times that size, then the limit. */
 const COST_SHAPE = /^[^:]*\S[^:]*:[^:]*\d[^:]*\band\b[^:]*(?:\d|\bten\b)[^:]*:[ \t]*\S/i

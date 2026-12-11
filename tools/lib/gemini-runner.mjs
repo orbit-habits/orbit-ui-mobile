@@ -8,6 +8,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, ren
 import { join } from "node:path"
 
 import { GATE_TIMEOUT_SECONDS } from "./gate-commands.mjs"
+import { doneEvidenceOf } from "./order.mjs"
 
 const NEEDS_DECISION_LINE = /^NEEDS_DECISION: (\S.*)$/
 const TAIL_BYTES = 2 * 1024 * 1024
@@ -110,11 +111,13 @@ export const geminiFinalResult = (logText) => {
   const result = resultOf(logText)
   const failure = result === null || result.status === "SUCCESS" ? null : String(result.error ?? result.status ?? "the run failed")
   const limit = isGeminiUsageLimit(failure)
+  const clean = result !== null && failure === null
   return {
     usageLimitReached: limit,
     authenticationFailed: failure !== null && !limit && SIGN_IN_TEXT.test(failure),
     error: failure,
-    needsDecision: result !== null && failure === null ? NEEDS_DECISION_LINE.exec(geminiResultText(logText).trimEnd().split("\n").at(-1))?.[1] ?? null : null,
+    needsDecision: clean ? NEEDS_DECISION_LINE.exec(geminiResultText(logText).trimEnd().split("\n").at(-1))?.[1] ?? null : null,
+    done: clean ? doneEvidenceOf(geminiResultText(logText)) : null,
   }
 }
 
