@@ -15,7 +15,8 @@ runs:
       run: |
         set -euo pipefail
         inputs='^(evals/astra/(catalog\.yaml|generate-catalog\.mjs|catalog-export\.cs|catalog-constructor\.cs)|packages/shared/src/chat/block-kinds\.ts)$'
-        if [ "$EVENT_NAME" = workflow_dispatch ] || git diff --name-only --no-renames HEAD^1 HEAD | grep -Eq "$inputs"; then
+        # WHY: grep reads to the end, so git diff never dies of SIGPIPE under pipefail and skips the check.
+        if [ "$EVENT_NAME" = workflow_dispatch ] || git diff --name-only --no-renames HEAD^1 HEAD | grep -E "$inputs" > /dev/null; then
           echo "changed=true" >> "$GITHUB_OUTPUT"
         else
           echo "changed=false" >> "$GITHUB_OUTPUT"
