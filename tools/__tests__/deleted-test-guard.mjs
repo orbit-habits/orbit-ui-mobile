@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { mapLine, mapLines, parseDiff, toRanges } from "../lib/deleted-test-guard/diff.mjs"
-import { BudgetExceeded, budgetReason, startBudget } from "../lib/deleted-test-guard/budget.mjs"
+import { BudgetExceeded, budgetReason, SETTLE_MS, startBudget } from "../lib/deleted-test-guard/budget.mjs"
 import { judgeMutants, mutantKey, reportKey } from "../lib/deleted-test-guard/compare.mjs"
 import { CHANGED, checkCoverage } from "../lib/deleted-test-guard/coverage.mjs"
 import { headMutants } from "../lib/deleted-test-guard/head-mutants.mjs"
@@ -147,6 +147,10 @@ const pureCases = () => {
   const before = budget.left()
   clock.now = 100
   same("the budget returns the time that remains and throws at the deadline", [before, (() => { try { budget.left(); return null } catch (error) { return error instanceof BudgetExceeded } })()], [1, true])
+  clock.now = 0
+  const settling = startBudget(100, () => clock.now)
+  clock.now = 100 - SETTLE_MS / 2
+  same("the budget reads a run that ends within the settle margin of the deadline as over the budget", [settling.left(), (() => { try { settling.left(SETTLE_MS); return null } catch (error) { return error instanceof BudgetExceeded } })()], [SETTLE_MS / 2, true])
   same("the budget reason names the minutes", [budgetReason(600_000), budgetReason(600)], ["over the 10 minute budget", "over the 0.01 minute budget"])
   same("judgeMutants lists a mutant on a changed line as changed, never as survived", (({ changed, survived }) => [changed.length, survived.length])(judge(base(), "Survived", null)), [1, 0])
   const reported = { file: "a.ts", location: { start: { line: 5, column: 4 }, end: { line: 5, column: 9 } }, mutatorName: "ArithmeticOperator", replacement: "a + b" }
@@ -247,7 +251,7 @@ const coverageCases = async (repository) => {
   const workerPid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0
   for (let wait = 0; wait < 40 && alive(workerPid); wait++) await new Promise((done) => setTimeout(done, 100))
   same("a budget that ends in the middle of a run kills the test worker and lists the lost test file for review", [workerPid > 0, alive(workerPid), stalled.lost, stalled.survived, stalled.review], [true, false, [], [], [{ test: "apps/web/__tests__/stall.test.ts", reason: budgetReason(stallBudgetMs) }]])
-  const tiny = spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), "--repo", repository, "--base", "main", "--budget-minutes", "0.01"], { encoding: "utf8" })
+  const tiny = spawnSync(process.execPath, [toolPath("deleted-test-guard.mjs"), "--repo", repository, "--base", "main", "--budget-minutes", "0.01"], { encoding: "utf8", env: { ...process.env, GUARD_STALL_PID_FILE: pidFile } })
   same("--budget-minutes 0.01 stops the runs and lists every lost test file for review", [tiny.status, JSON.parse(tiny.stdout || "null")], [0, { lost: [], review: [{ test: "apps/web/__tests__/stall.test.ts", reason: "over the 0.01 minute budget" }], killed: [], survived: [] }])
 
   const runCli = () => {

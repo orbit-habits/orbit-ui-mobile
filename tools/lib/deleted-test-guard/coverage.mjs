@@ -7,7 +7,7 @@ import { basename, join, relative } from "node:path"
 import { mapLine, parseDiff, toRanges } from "./diff.mjs"
 import { coveredLines, mutationScope, parseLcov } from "./lcov.mjs"
 import { findLostTests, gitDiff, isTestFile } from "./lost-tests.mjs"
-import { BudgetExceeded, budgetReason, DEFAULT_BUDGET_MINUTES, startBudget } from "./budget.mjs"
+import { BudgetExceeded, budgetReason, DEFAULT_BUDGET_MINUTES, SETTLE_MS, startBudget } from "./budget.mjs"
 import { headMutants } from "./head-mutants.mjs"
 import { baseMutants } from "./stryker.mjs"
 import { projectOf, relatedTests, runCoverage } from "./vitest.mjs"
@@ -42,8 +42,8 @@ export const checkCoverage = async ({ repo: given, base, head = "HEAD", log = ()
   /** Runs `run(timeoutMs)` with the time that remains. A run that the budget ended throws `BudgetExceeded`, whatever its own error. */
   const within = async (run) => {
     let value
-    try { value = await run(budget.left()) } catch (error) { budget.left(); throw error }
-    budget.left()
+    try { value = await run(budget.left()) } catch (error) { budget.left(SETTLE_MS); throw error }
+    budget.left(SETTLE_MS)
     return value
   }
   const repo = realpathSync(given)

@@ -2,6 +2,7 @@
 
 import { copyFileSync } from "node:fs"
 import { join } from "node:path"
+import { SETTLE_MS } from "./budget.mjs"
 import { judgeMutants, mutantKey, reportKey } from "./compare.mjs"
 import { mapLine, toRanges } from "./diff.mjs"
 import { readMutants, runStryker } from "./stryker.mjs"
@@ -17,7 +18,7 @@ import { readMutants, runStryker } from "./stryker.mjs"
  * So a head verdict comes only from a mutant inside those ranges. A run that fails puts the tests of its mutants in `review` with the failure.
  *
  * A base kill that times out on head runs once more, forced, on its own lines. A second timeout puts it in `review` with the reason `timeout on head`.
- * `remaining()` returns the milliseconds that the budget leaves, and throws when none remain. The guard calls it before and after each run.
+ * `remaining(slack)` returns the milliseconds that the budget leaves, and throws when `slack` or less remain. This code calls it before and after each run.
  */
 export const headMutants = async ({ checkout, workspace, project, killed, changed, lostTests, headTests, baseIncrementalFile, workDirectory, name, remaining, run: stryker = runStryker }) => {
   const live = killed.filter((mutant) => changed.get(mutant.file)?.newPath !== null)
@@ -40,8 +41,8 @@ export const headMutants = async ({ checkout, workspace, project, killed, change
   const runOf = async (mutate, incrementalFile, suffix) => {
     const timeoutMs = remaining()
     const run = await stryker({ checkout, workspace, project, tests: headTests, mutate, workDirectory, name: `${name}${suffix}`, incrementalFile, force: true, timeoutMs })
-    // A run that the budget killed ends after the deadline.
-    remaining()
+    // A run that the budget killed ends at the deadline.
+    remaining(SETTLE_MS)
     return run
   }
   const ranIn = (mutate) => ({ file, location }) => mutate.get(file)?.some(({ start, end }) => location.start.line >= start && location.end.line <= end)
