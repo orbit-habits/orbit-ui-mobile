@@ -6302,8 +6302,11 @@ const sweepCases = async () => {
   const changed = await changing.tick()
   same("drive: a worktree whose answer changed but whose commit and signal did not keeps its cached reason", [unchanged.reads, stillCached.reads, stillCached.removed], [0, 0, []])
   same("drive: a new commit makes the sweep read the worktree again, and it goes only when every check passes", [changed.reads, changed.removed], [1, [changing.pathOf("chore-a")]])
-  const signalled = cacheScene({ names: ["chore-a", "chore-b"], answerOf: (branch) => (branch === "chore/chore-a" ? [{ number: 7, state: "MERGED", headRefOid: MERGED_HEAD }] : []) })
+  // GitHub answers no merged pull request on the first tick, so only the merged history of the second tick can end the cached reason.
+  let mergedOnGitHub = false
+  const signalled = cacheScene({ names: ["chore-a", "chore-b"], answerOf: (branch) => (mergedOnGitHub && branch === "chore/chore-a" ? [{ number: 7, state: "MERGED", headRefOid: MERGED_HEAD }] : []) })
   await signalled.tick()
+  mergedOnGitHub = true
   signalled.scene.mem.merged.set(9, { at: 0, history: [{ number: 7, headRefName: "chore/chore-a" }] })
   const merged = await signalled.tick()
   same("drive: a newly merged pull request makes the sweep read the worktree again and remove it", [merged.reads, merged.removed], [1, [signalled.pathOf("chore-a")]])
