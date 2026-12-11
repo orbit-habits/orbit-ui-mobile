@@ -47,7 +47,6 @@ export function launchChrome(options?: Parameters<typeof chromium.launchServer>[
   // WHY: launchServer runs its launch without a deadline and ignores this timeout. https://github.com/thomasluizon/orbit-tickets/issues/315
   const serverLaunch = withinLaunchBudget(chromium.launchServer({
     ...options,
-    channel: 'chrome',
     host: '127.0.0.1',
     timeout: CHROME_LAUNCH_TIMEOUT_MS,
   }))
@@ -61,7 +60,7 @@ export function launchChrome(options?: Parameters<typeof chromium.launchServer>[
       throw cause
     }
   }).catch((cause: unknown) => {
-    throw new Error('Chrome launch failed for the installed chrome channel.', { cause })
+    throw new Error('Chrome launch failed.', { cause })
   })
   let shutdown: Promise<void> | undefined
   return Object.assign(browserLaunch, {
@@ -90,7 +89,7 @@ export async function warmChrome(): Promise<void> {
       reject(new Error(`Chrome warm start exceeded ${CHROME_WARM_START_TIMEOUT_MS}ms in the ${step} step.`))
     }, CHROME_WARM_START_TIMEOUT_MS)
   })
-  const browserLaunch = chromium.launch({ channel: 'chrome', timeout: CHROME_WARM_START_TIMEOUT_MS })
+  const browserLaunch = chromium.launch({ timeout: CHROME_WARM_START_TIMEOUT_MS })
   try {
     const browser = await Promise.race([browserLaunch, deadline])
     try {

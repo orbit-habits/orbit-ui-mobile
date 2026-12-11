@@ -78,6 +78,17 @@ describe('Chromium test lifecycle', () => {
     expect(chromeLaunchTimeout).toBeLessThan(effectiveChromiumHookTimeout)
   })
 
+  it('launches the Playwright browser and never a branded channel', async () => {
+    await closeChrome(launchChrome({ ignoreDefaultArgs: ['--hide-scrollbars'] }))
+
+    expect(mocks.launchServer).toHaveBeenCalledWith({
+      host: '127.0.0.1',
+      ignoreDefaultArgs: ['--hide-scrollbars'],
+      timeout: 30_000,
+    })
+    expect(mocks.launchServer.mock.calls[0]?.[0]).not.toHaveProperty('channel')
+  })
+
   it('names the Chrome launch when the browser is unavailable', async () => {
     mocks.launchServer.mockRejectedValueOnce(new Error('browser executable unavailable'))
     const browserLaunch = launchChrome()
@@ -115,7 +126,7 @@ describe('Chromium test lifecycle', () => {
       await vi.advanceTimersByTimeAsync(29_999)
       await expect(Promise.race([outcome, Promise.resolve('pending')])).resolves.toBe('pending')
       await vi.advanceTimersByTimeAsync(1)
-      await expect(outcome).resolves.toBe('Chrome launch failed for the installed chrome channel. Chrome server launch exceeded 30000ms.')
+      await expect(outcome).resolves.toBe('Chrome launch failed. Chrome server launch exceeded 30000ms.')
       await expect(closeChrome(browserLaunch)).resolves.toBeUndefined()
       expect(mocks.connect).not.toHaveBeenCalled()
     } finally {
@@ -158,7 +169,8 @@ describe('Chromium test lifecycle', () => {
     }
 
     expect(CHROME_WARM_START_TIMEOUT_MS).toBe(120_000)
-    expect(mocks.launch).toHaveBeenCalledWith({ channel: 'chrome', timeout: CHROME_WARM_START_TIMEOUT_MS })
+    expect(mocks.launch).toHaveBeenCalledWith({ timeout: CHROME_WARM_START_TIMEOUT_MS })
+    expect(mocks.launch.mock.calls[0]?.[0]).not.toHaveProperty('channel')
     expect(browser.newPage).toHaveBeenCalledOnce()
     expect(page.setContent).toHaveBeenCalledWith('<p>Orbit</p>', { timeout: CHROME_WARM_START_TIMEOUT_MS })
     expect(browser.close).toHaveBeenCalledOnce()
