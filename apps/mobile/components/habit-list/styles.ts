@@ -115,12 +115,6 @@ export function createStyles(tokens: AppTokens) {
       paddingHorizontal: PADDING.screenGutter,
       paddingVertical: SPACING.s32,
     },
-    drillTitle: {
-      fontFamily: 'Geist_500Medium',
-      fontSize: 20,
-      color: tokens.fg1,
-      letterSpacing: -0.2,
-    },
     drillProgress: {
       fontFamily: 'GeistMono_400Regular',
       fontSize: 12,

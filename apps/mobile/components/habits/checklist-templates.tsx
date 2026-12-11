@@ -244,7 +244,7 @@ function TemplateRow({ template, disabled, styles, tokens, clamped, onClampedCha
   return <View style={[styles.templateRow, { borderRadius: 12 }]}>
     <View pointerEvents="none" accessible={false} testID="template-row-feedback" style={[StyleSheet.absoluteFill, { borderRadius: 12, backgroundColor: highlighted ? tokens.bgHover : 'transparent', outlineWidth: bodyFeedback.focused ? 2 : 0, outlineStyle: 'solid', outlineColor: tokens.fg1, outlineOffset: -2 }]} />
     <Pressable disabled={disabled} accessibilityRole="button" accessibilityLabel={template.name} {...bodyFeedback.handlers} style={styles.templateLoad} onPress={onLoad}>
-      <PersonalText onClampedChange={onClampedChange} style={styles.templateName}>{template.name}</PersonalText>
+      <PersonalText onClampedChange={onClampedChange} role="row" leading="readable">{template.name}</PersonalText>
     </Pressable>
     <View style={styles.templateActions}>
       <Icon name="template" size={20} color={tokens.fg3} />
@@ -261,7 +261,6 @@ function createStyles(tokens: AppTokens) {
   return StyleSheet.create({
     templateRow: { minWidth: 0, gap: 4, paddingHorizontal: SPACING.s16, paddingVertical: SPACING.s8 },
     templateLoad: { overflow: 'hidden', minWidth: 0, minHeight: TOUCH_TARGET_MIN, width: '100%', borderRadius: 12, paddingHorizontal: SPACING.s8, paddingVertical: SPACING.s4, justifyContent: 'center' },
-    templateName: { fontFamily: 'Geist_400Regular', fontSize: 17, lineHeight: 23.8, color: tokens.fg1 },
     templateActions: { minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: SPACING.s8 },
     templateCount: { flex: 1, minWidth: 0, fontFamily: 'Geist_400Regular', fontSize: 14, color: tokens.fg3 },
     templateDelete: { overflow: 'hidden', width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
