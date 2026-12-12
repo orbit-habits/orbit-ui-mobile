@@ -3,15 +3,19 @@ package org.useorbit.app.widget
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import org.junit.Test
 
-fun main() {
-    val lock = Any()
-    val serial = Executors.newSingleThreadExecutor()
-    try {
-        verifyAccountOwnership(lock, WidgetPublisher(lock, serial))
-    } finally {
-        serial.shutdownNow()
-        check(serial.awaitTermination(2, TimeUnit.SECONDS))
+class WidgetAccountStateTest {
+    @Test
+    fun `account replacement clears the cache and waits for the render lock`() {
+        val lock = Any()
+        val serial = Executors.newSingleThreadExecutor()
+        try {
+            verifyAccountOwnership(lock, WidgetPublisher(lock, serial))
+        } finally {
+            serial.shutdownNow()
+            check(serial.awaitTermination(2, TimeUnit.SECONDS))
+        }
     }
 }
 
@@ -50,5 +54,4 @@ private fun verifyAccountOwnership(lock: Any, publisher: WidgetPublisher) {
     }
     worker.join(5_000L)
     check(!worker.isAlive && replaced.count == 0L && session == "C") { "Replacement never completed" }
-    println("PASS: cache ownership, token rotation and serialized account replacement")
 }
