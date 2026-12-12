@@ -150,6 +150,30 @@ describe('client navigation focus', () => {
     expect(screen.getByRole('heading', { name: 'Progress' })).toHaveFocus()
   })
 
+  it('moves focus from main to the heading that mounts after the first frames', async () => {
+    const rendered = render(view(<main><h1>Today</h1></main>))
+    navigation.pathname = '/calendar'
+    rendered.rerender(view(<main />))
+    finishNavigation()
+    expect(screen.getByRole('main')).toHaveFocus()
+    rendered.rerender(view(<main><h1>Calendar</h1></main>))
+    await act(async () => {})
+    finishNavigation()
+    expect(screen.getByRole('heading', { name: 'Calendar' })).toHaveFocus()
+  })
+
+  it('focuses the heading again when focus falls to the page while the heading is held', async () => {
+    const rendered = render(view(<main><h1>Today</h1></main>))
+    navigation.pathname = '/calendar'
+    rendered.rerender(view(<main><h1>Calendar</h1></main>))
+    finishNavigation()
+    expect(screen.getByRole('heading', { name: 'Calendar' })).toHaveFocus()
+    act(() => screen.getByRole('heading', { name: 'Calendar' }).blur())
+    expect(document.body).toHaveFocus()
+    finishNavigation()
+    expect(screen.getByRole('heading', { name: 'Calendar' })).toHaveFocus()
+  })
+
   it('preserves focus already placed by the owning shell or form', () => {
     const rendered = render(view(<main><h1>Today</h1></main>))
     navigation.pathname = '/habits/new'
