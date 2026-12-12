@@ -3226,7 +3226,7 @@ const holdGateVerdict = async (env, mem, { repoKey, pull, ticket, lockedPaths, r
   const owner = env.config.tickets.projectOwner
   const stamp = new Date(env.now()).toISOString()
   if (typeof env.judgeReport === "function") {
-    const text = `${item} ${lockedPaths.length > 0 ? `changes driver gate paths (${lockedPaths.slice(0, 5).join(", ")})` : "fixed a blocking review"} and loosens ${review.area}: ${review.summary}`
+    const text = `${item} ${lockedPaths.length > 0 ? `changes driver gate paths (${lockedPaths.join(", ")})` : "fixed a blocking review"} and loosens ${review.area}: ${review.summary}`
     return needsOwner(env, mem, { ticket, pull, repoKey, reason: `${item} gate review at ${pull.headSha}: NEEDS_DECISION: ${text}\nRecommendation: ${review.recommendation}\nReason: ${review.reason}`, lockLabel: GATE_LABEL })
   }
   if (!ticket.labels.includes(OWNER)) {
