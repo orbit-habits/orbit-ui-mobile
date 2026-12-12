@@ -60,7 +60,7 @@ export function HabitRowContent({
   const description = stripInlineMarkdown(habit.description ?? '')
   return (
     <View testID="habit-row-title-block" onLayout={(event) => onContentWidth?.(event.nativeEvent.layout.width)} style={styles.titleBlock}>
-      <PersonalText expanded={expanded} size={titleSize} weight={500} leading="readable" tone={titleTone} tintStyle={tintTitle ? metaFeedback.textStyle : undefined}>
+      <PersonalText expanded={expanded} size={titleSize} weight={500} leading="readable" tone={titleTone} pressTint={tintTitle ? metaFeedback.textStyle : undefined}>
         {habit.title}
       </PersonalText>
 

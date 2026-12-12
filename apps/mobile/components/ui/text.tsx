@@ -50,17 +50,17 @@ export function typeStyle({ role, size, weight, leading, emphasis }: Typography)
 }
 
 type TextHostProps = Omit<NativeTextProps, 'style' | 'children' | 'numberOfLines' | 'ellipsizeMode' | 'role'>
-type TextProps = Readonly<TextHostProps & Typography & { slot?: string; fit: TextFit; tone?: TextTone; align?: keyof typeof ALIGN; lines?: 1 | 2; underline?: boolean; legacyStyle?: StyleProp<TextStyle>; tintStyle?: AnimatedStyle<TextStyle>; children: ReactNode }>
+type TextProps = Readonly<TextHostProps & Typography & { slot?: string; fit: TextFit; tone?: TextTone; align?: keyof typeof ALIGN; lines?: 1 | 2; underline?: boolean; legacyStyle?: StyleProp<TextStyle>; pressTint?: AnimatedStyle<TextStyle>; children: ReactNode }>
 
 /** `Text` for a control that renders without the app theme, such as the error screen button: it takes its own tokens. */
-export function ThemedText({ tokens, themeMode, role, size, weight, leading, emphasis, fit, tone, align, lines = 1, underline = false, slot, legacyStyle, tintStyle, children, ...host }: Readonly<Omit<TextProps, 'tone'> & { tone?: ControlTextTone; tokens: AppTokensV2; themeMode: ThemeMode }>) {
+export function ThemedText({ tokens, themeMode, role, size, weight, leading, emphasis, fit, tone, align, lines = 1, underline = false, slot, legacyStyle, pressTint, children, ...host }: Readonly<Omit<TextProps, 'tone'> & { tone?: ControlTextTone; tokens: AppTokensV2; themeMode: ThemeMode }>) {
   const name = tone ?? (role ? typeRoles[role].colorToken : undefined)
   const user = fit === 'user'
   const color = name === 'appleInk' ? APPLE_SIGN_IN_BUTTON.colors[themeMode].ink : name ? tokens[name] : undefined
-  const Host = (tintStyle ? AnimatedNativeText : NativeText) as typeof AnimatedNativeText
+  const Host = (pressTint ? AnimatedNativeText : NativeText) as typeof AnimatedNativeText
   return (
     <Host {...host} {...(slot ? { 'data-slot': slot } : null)} data-fit={fit} numberOfLines={user ? lines : undefined} ellipsizeMode={user ? 'tail' : undefined}
-      style={[typeStyle({ role, size, weight, leading, emphasis }), FIT_STYLE[fit], color ? { color } : null, align || role ? { textAlign: ALIGN[align ?? 'start'] } : null, underline ? { textDecorationLine: 'underline' } : null, legacyStyle, tintStyle]}>
+      style={[typeStyle({ role, size, weight, leading, emphasis }), FIT_STYLE[fit], color ? { color } : null, align || role ? { textAlign: ALIGN[align ?? 'start'] } : null, underline ? { textDecorationLine: 'underline' } : null, legacyStyle, pressTint]}>
       {children}
     </Host>
   )
