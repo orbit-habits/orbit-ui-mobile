@@ -56,6 +56,7 @@ function surfaceOf(control: Locator) {
   return control.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " orbit-list-action-surface ") or contains(concat(" ", normalize-space(@class), " "), " orbit-notification-surface ")][1]')
 }
 
+const COUNT_WITH_LOADABLE_ROWS = 5
 const calendars = userCalendarsSchema.parse([
   { id: 'family', name: 'Family', accessRole: 'owner', primary: false, backgroundColor: null, isSynced: true },
 ])
@@ -88,16 +89,21 @@ for (const width of [412, 1352]) {
       })
 
       test('keeps the checklist template row at rest while delete is under the pointer', async ({ page, context }) => {
-        const templates = [checklistTemplateSchema.parse({ id: 'workout', name: 'Workout', items: ['Run', 'Stretch'] })]
+        const templates = Array.from({ length: COUNT_WITH_LOADABLE_ROWS }, (_, index) => checklistTemplateSchema.parse({ id: `template-${index}`, name: `Workout ${index}`, items: ['Run', 'Stretch'] }))
         await setLayoutFixtureSession(context, [{ path: API.profile.get, body: profile }, { path: API.checklistTemplates.list, body: templates }])
         await page.goto('/habits/new')
         const screen = page.locator('[data-habit-create-screen]')
-        await expect(screen).toBeVisible()
-        await screen.getByRole('button', { name: en.habits.form.moreDetails }).click()
-        await screen.locator('.habit-form-disclosure[data-open="true"]').getByRole('button', { name: en.habits.form.useTemplate }).click()
-        const sheet = page.getByRole('dialog', { name: en.habits.form.templates, exact: true })
-        const body = sheet.getByRole('button', { name: 'Workout', exact: true })
-        const remove = sheet.getByRole('button', { name: `${en.common.delete}: Workout`, exact: true })
+        const { flow } = en.habits
+        const button = (name: string) => screen.getByRole('button', { name, exact: true })
+        await screen.getByRole('textbox', { name: flow.what.label, exact: true }).fill('Walk')
+        await button(flow.continue).click()
+        await button(flow.when.noDate).click()
+        await button(flow.more).click()
+        await screen.locator('[data-question-row]').filter({ hasText: flow.optional.checklist }).click()
+        await button(flow.checklist.useTemplate).click()
+        const row = screen.locator('[data-template-row]').first()
+        const body = row.getByRole('button').first()
+        const remove = row.getByRole('button', { name: `${en.common.delete}: Workout 0`, exact: true })
         await expect(remove).toBeVisible()
         await expectInnermostFill(page, surfaceOf(body), body, remove)
       })

@@ -22,7 +22,7 @@ export function TrialExpiredDialog({ sheetRef, pausedFeatures, savingsPercent, o
   const primaryRef = useRef<HTMLButtonElement>(null)
   return (
     <Sheet ref={sheetRef} open centred accessibleTitle={t('trial.expired.heading')} accessibleDescription={t('trial.expired.subtitleQuiet')} initialFocus={primaryRef} onClose={onClose}>
-      <div data-trial-expired-dialog="" data-orbit-state="parado" className="flex flex-col items-center gap-6 px-6 pb-6 pt-2">
+      <div data-trial-expired-dialog="" data-orbit-state="parado" className="flex flex-col items-center gap-6 pb-6 pt-2">
         <span aria-hidden="true"><OrbitMascot size={96} state="parado" /></span>
         <div className="flex flex-col gap-2 text-center">
           <p aria-hidden="true" className="m-0 font-display text-[28px] leading-[1.18] text-[var(--fg-1)]">{t('trial.expired.heading')}</p>
@@ -34,7 +34,7 @@ export function TrialExpiredDialog({ sheetRef, pausedFeatures, savingsPercent, o
         <div className="w-full">
           <SettingsGroup>
             {pausedFeatures.map((featureKey) => (
-              <ListRow readOnly textMode="label" key={featureKey} title={t(featureKey)} description={t('trial.expired.paused')} />
+              <ListRow readOnly textMode="label" placement="column" key={featureKey} title={t(featureKey)} description={t('trial.expired.paused')} />
             ))}
           </SettingsGroup>
         </div>

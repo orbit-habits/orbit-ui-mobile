@@ -5,7 +5,7 @@ import { readControlPaint } from './control-paint'
 
 for (const width of [412, 1280] as const) {
   test.describe(`checklist templates row at ${width}px`, () => {
-    test.use({ viewport: { width, height: 915 } })
+    test.use({ viewport: { width, height: 915 }, guidedFlows: false })
 
     test('keeps its hover fill rounded, on the field column edge, and below the checklist input', async ({ page }) => {
       await page.goto('/habits/new')
