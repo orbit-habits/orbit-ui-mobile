@@ -450,9 +450,114 @@ const admissionCases = async () => {
   await blockedPull.run()
   same("drive: a pull request whose ticket has an open blocker gets no order and no merge", [only(blockedPull.calls, "merge").length, blockedPull.launched.length], [0, 0])
   await stackCases()
+  await parentSquashCases()
   const untracked = scenario({ tickets: [], pulls: { ui: [pull(30, { tracks: null, body: "No ticket line" })] } })
   await untracked.run()
   same("drive: an untracked pull request that is not Dependabot gets no action", only(untracked.calls, "merge").length + untracked.calls.filter((entry) => entry[0] === "comment").length, 0)
+}
+
+/**
+ * Class parent-lines-after-squash: no review request and no merge leaves at a head that lacks the squash commit of its merged parent.
+ * The rule is in planPull, which reads GitHub and git at every tick, so a new way to reach such a head meets it too.
+ */
+const parentSquashCases = async () => {
+  const SQUASH = "9".repeat(40)
+  const PARENT = "chore/ticket-5"
+  const BRANCH = "chore/ticket-7"
+  const parentKey = ["config --get-regexp", `branch.${BRANCH}.orbitparent ${PARENT}\n`]
+  const parentMerge = [`--head ${PARENT} --state merged`, JSON.stringify([{ number: 29, isCrossRepository: false, mergeCommit: { oid: SQUASH } }])]
+  // The head lacks the squash, and the update of the branch fails.
+  const withoutSquash = (scene) => {
+    const git = scene.env.git
+    scene.env.git = async (cwd, args) => (args[0] === "merge-base" && args.includes(SQUASH) ? { status: 1, stderr: "", stdout: "" } : git(cwd, args))
+    scene.env.github.updateBranch = async (...args) => { scene.calls.push(["updateBranch", ...args]); throw new Error("merge conflict") }
+    return scene
+  }
+  const child = (number, extra = {}) => pull(number, { headRef: BRANCH, reviews: [], comments: [comment("ticket", "T")], ...extra })
+  const childScene = (ui) => withoutSquash(scenario({ tickets: [ticket(7)], pulls: { ui }, routes: [parentMerge], gitRoutes: [parentKey] }))
+  const gitDir = join(root, "drive-parent-git-dir")
+  mkdirSync(gitDir, { recursive: true })
+  writeFileSync(join(gitDir, "orbit-pull.md"), "Build the child\n\nTracks thomasluizon/orbit-tickets#7\n\nRemaining: none\n")
+  // A build worker commits, and the next tick pushes. `open` puts the pull request of the branch on GitHub before that push.
+  const pushed = async ({ open }) => {
+    const ui = []
+    const scene = withoutSquash(scenario({ tickets: [ticket(7)], pulls: { ui }, routes: [parentMerge, ...(open ? [[`--head ${BRANCH} --json number`, "40\n"]] : [])], gitRoutes: unpushed(["--absolute-git-dir", gitDir], parentKey) }))
+    await scene.run()
+    if (open) ui.push(child(40, { headSha: NEXT_HEAD }))
+    await scene.run()
+    if (!open) ui.push(child(40, { headSha: NEXT_HEAD }))
+    return [scene, 40]
+  }
+  const retargeted = async () => {
+    const ui = [child(30, { baseRef: PARENT })]
+    const scene = childScene(ui)
+    await scene.run()
+    ui[0].baseRef = "main"
+    return [scene, 30]
+  }
+  const paths = [
+    ["the push step opens the pull request and the parent left the remote", () => pushed({ open: false })],
+    ["the pull request exists already when the push step retries", () => pushed({ open: true })],
+    ["the driver retargets the child and the update fails", retargeted],
+    ["GitHub retargets the child itself", async () => [childScene([child(30)]), 30]],
+    ["GitHub retargets an approved child itself", async () => [childScene([pull(30, { headRef: BRANCH })]), 30]],
+  ]
+  for (const [label, path] of paths) {
+    const [scene, number] = await path()
+    const before = only(scene.calls, "updateBranch").length
+    await scene.run()
+    same(`drive: parent squash path, ${label}: no review request and no merge at a head without the squash, and the next tick asks for the update`, [commentsOf(scene.calls, number).filter((body) => body.includes("@pullfrog review")).length, only(scene.calls, "merge").length, only(scene.calls, "updateBranch").slice(before).map((call) => call[2])], [0, 0, [number]])
+  }
+  const conflicted = childScene([child(30, { mergeState: "DIRTY" })])
+  await conflicted.run()
+  same("drive: a child without the squash that conflicts with main gets a merge-forward order, no update and no request", [conflicted.launched.map((entry) => /## This order \(merge-forward\)/.test(entry.order)), only(conflicted.calls, "updateBranch").length, commentsOf(conflicted.calls, 30).length], [[true], 0, 0])
+
+  const scene = childScene([])
+  const actual = []
+  const expected = []
+  const checksOf = { green: [check("Unit Tests")], red: [check("Unit Tests", "FAILURE")], running: [check("Unit Tests", null, { status: "IN_PROGRESS" })] }
+  const reviewsOf = { none: [], approved: [review("APPROVED")], blocking: [review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: one" }] })] }
+  for (const mergeState of ["CLEAN", "DIRTY", "BEHIND"]) for (const reviewed of Object.keys(reviewsOf)) for (const checked of Object.keys(checksOf)) for (const worker of [false, true]) for (const overCap of [false, true]) for (const ownerWork of [false, true]) {
+    const item = child(30, { mergeState, reviews: reviewsOf[reviewed], checks: checksOf[checked], ...(overCap ? { diffFiles: [{ path: "apps/web/a.ts", status: "MODIFIED", additions: 500, deletions: 0 }] } : {}) })
+    const tracked = ticket(7, ownerWork ? { labels: ["repo:ui", "Improvement", "owner-work"] } : {})
+    scene.env.reads = new Map()
+    const running = { workers: [], branches: new Set(worker ? [BRANCH] : []) }
+    const plan = await planPull(scene.env, scene.mem, { repoKey: "ui", state: { repositoryKey: "ui", defaultBranch: "main", pulls: [item] }, ticketMap: new Map([[7, tracked]]), now: NOW, runs: [], running, mergedPulls: new Set() }, item)
+    const name = [mergeState, reviewed, checked, worker, overCap, ownerWork].join(" ")
+    actual.push([name, ...plan.map((action) => (action.type === "order" ? action.kind : action.type))])
+    expected.push([name, worker || ownerWork ? "none" : mergeState === "DIRTY" ? "merge-forward" : "update"])
+  }
+  same("drive: parent squash states: a child without the squash only takes main or waits, in each of 216 states", actual, expected)
+
+  // Real git holds the key read and the ancestor test: the same child is updated before it takes main and gets its request after.
+  const repo = stageRepo("parent-squash")
+  const git = (...args) => repo.git(args).stdout.trim()
+  git("checkout", "-q", "-b", BRANCH)
+  git("commit", "-q", "--allow-empty", "-m", "child")
+  git("checkout", "-q", "main")
+  git("commit", "-q", "--allow-empty", "-m", "the squash of the parent")
+  const squash = git("rev-parse", "HEAD")
+  git("push", "-q", "origin", "main")
+  await writeBaseKey(async (cwd, args) => repo.git(args, cwd), repo.path, BRANCH, PARENT, `branch.${BRANCH}.orbitParent`)
+  const planOnGit = async () => {
+    git("push", "-q", "-f", "origin", `${BRANCH}:refs/pull/30/head`)
+    const head = git("rev-parse", BRANCH)
+    const item = child(30, { headSha: head, commits: [{ sha: head, parents: 1 }] })
+    const real = scenario({ tickets: [ticket(7)], pulls: { ui: [item] }, routes: [[`--head ${PARENT} --state merged`, JSON.stringify([{ number: 29, isCrossRepository: false, mergeCommit: { oid: squash } }])]] })
+    real.env.config.repos.ui = repo.path
+    real.env.git = async (cwd, args) => repo.git(args, cwd)
+    real.env.reads = new Map()
+    const plan = await planPull(real.env, real.mem, { repoKey: "ui", state: { repositoryKey: "ui", defaultBranch: "main", pulls: [item] }, ticketMap: new Map([[7, ticket(7)]]), now: NOW, runs: [], running: { workers: [], branches: new Set() }, mergedPulls: new Set() }, item)
+    return plan.map((action) => action.type)
+  }
+  const lacking = await planOnGit()
+  git("checkout", "-q", BRANCH)
+  git("merge", "-q", "--no-edit", "main")
+  same("drive: parent squash control on real git: the child takes main, and the head that holds the squash gets its review request", [lacking, await planOnGit()], [["update"], ["request"]])
+
+  const source = readFileSync(new URL("../drive.mjs", import.meta.url), "utf8")
+  const count = (pattern) => source.match(pattern)?.length ?? 0
+  same("drive: parent-lines-after-squash rule: each review request and each merge of the driver takes its action from planPull, which holds a child that lacks the squash of its merged parent. A new request, merge or gh pr create must keep that rule", [count(/github\.comment\([^\n]*marked\("request"/g), count(/github\.merge\(/g), count(/"pr", "create"/g)], [2, 1, 1])
 }
 
 /** A ticket whose blocker holds an open pull request builds on the branch of that pull request, and a stacked child merges only after its parent merged. */
@@ -583,22 +688,24 @@ const stackCases = async () => {
   same("drive: a commit of main that changes no code path of a stacked child never stops the stack", await sharedStack({ files: { 31: ["tools/x.mjs", "tools/z.mjs"] }, main: [{ sha: "1".repeat(40), at: -3 * 60 * MINUTE, files: ["tools/other.mjs"] }] }), [[30, 31, 32], [31, 32], []])
   same("drive: a merge of this tick outside the stack that changes a code path of a stacked child updates it, though the read of main is cached", await sharedStack({ files: { 31: ["tools/x.mjs", "tools/y.mjs"] }, stale: true, before: [pull(29, { tracks: 9, headRef: "chore/ticket-9", headSha: "d".repeat(40), commits: [{ sha: "d".repeat(40), parents: 1 }], reviews: [review("APPROVED", "d".repeat(40))], body: `Tracks ${REPOSITORY}#9\n\nRemaining: none`, files: ["tools/y.mjs"], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })] }), [[29, 30], [31], [31]])
   // A build whose first launch left a worktree and no pull request launches again on that worktree: the base of this launch replaces the one of the last.
-  const relaunch = async (options) => {
+  const relaunch = async (options, key = "orbitBase") => {
     const scene = scenario({ gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]], ...options })
     await scene.run()
-    return [scene.launched.length, only(scene.calls, "git").map((call) => call.join(" ")).filter((text) => text.includes("orbitBase"))]
+    return [scene.launched.length, only(scene.calls, "git").map((call) => call.join(" ")).filter((text) => text.includes(key))]
   }
   same("drive: a build that reuses its worktree after its parent merged unsets the stale base of its branch", await relaunch({ tickets: [ticket(7)] }), [1, ["git config --unset-all branch.chore/ticket-7.orbitBase"]])
   same("drive: a build that reuses its worktree while its parent pull request is open writes the parent as the base of its branch", await relaunch({ tickets: [ticket(7, { blockedBy: [blocker(5)] })], pulls: { ui: [lower()] } }), [1, ["git config --replace-all branch.chore/ticket-7.orbitBase chore/ticket-5"]])
   // A worker starts only when git set the base key: exit 0, or exit 5 of a removal, which means that no key exists.
-  const failedWrite = async (options, status) => {
+  const parentWrites = async (options) => (await relaunch(options), (await relaunch(options, ".orbitParent"))[1])
+  same("drive: a launch on a parent records it as the parent of the branch, and a launch on main writes no parent key", [await parentWrites({ tickets: [ticket(7, { blockedBy: [blocker(5)] })], pulls: { ui: [lower()] } }), await parentWrites({ tickets: [ticket(7)] })], [["git config --replace-all branch.chore/ticket-7.orbitParent chore/ticket-5"], []])
+  const failedWrite = async (options, status, key = "orbitBase") => {
     const tickets = structuredClone(options.tickets)
     const scene = scenario({ ...options, tickets })
     keepWrites(scene, tickets)
     let at = NOW
     scene.env.now = () => at
     const git = scene.env.git
-    scene.env.git = async (cwd, args) => (args[0] === "config" && args.includes("branch.chore/ticket-7.orbitBase") ? { status, stdout: "", stderr: "error: could not lock config file .git/config: File exists" } : git(cwd, args))
+    scene.env.git = async (cwd, args) => (args[0] === "config" && args.includes(`branch.chore/ticket-7.${key}`) ? { status, stdout: "", stderr: "error: could not lock config file .git/config: File exists" } : git(cwd, args))
     await scene.run()
     at = NOW + 10 * MINUTE
     if (scene.launched.length === 0) await scene.run()
@@ -610,6 +717,7 @@ const stackCases = async () => {
     ["main", { tickets: [ticket(7)] }, { 0: STARTS, 5: STARTS, 255: HELD }],
     ["a parent", { tickets: [ticket(7, { blockedBy: [blocker(5)] })], pulls: { ui: [lower()] } }, { 0: STARTS, 5: HELD, 255: HELD }],
   ]) for (const status of [0, 5, 255]) same(`drive: a build on ${base} whose base key write exits ${status} starts its worker only when git set the key, else it records no launch and tells the owner once in two ticks`, await failedWrite(options, status), expected[status])
+  same("drive: a build on a parent whose parent key write fails starts no worker", await failedWrite({ tickets: [ticket(7, { blockedBy: [blocker(5)] })], pulls: { ui: [lower()] } }, 255, "orbitParent"), HELD)
   const blockingReview = (sha) => review(CHANGES_REQUESTED, sha, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: one" }] })
   const stackedFix = scenario({ tickets: [ticket(5), ticket(6, { blockedBy: [blocker(5)] })], pulls: { ui: [level(30, 5, "chore/ticket-5", "main", HEAD, { checks: running }), level(31, 6, "chore/ticket-6", "chore/ticket-5", second, { reviews: [blockingReview(second)] })] } })
   await stackedFix.run()
@@ -1298,9 +1406,19 @@ const pushCases = async () => {
 
   // A branch that the driver stacked on its parent opens its pull request into the parent while the remote holds it, and into main once the parent merged.
   const stackedPush = async (parentOnRemote) => {
-    const scene = scenario({ tickets: [ticket(7)], routes: [labels], gitRoutes: unpushed(pullText, ["config --get", "chore/ticket-5\n"], ...(parentOnRemote ? [["ls-remote --heads origin chore/ticket-5", `${HEAD}\trefs/heads/chore/ticket-5\n`]] : [])), workerRuns: () => ({ status: 0, stdout: "https://github.com/orbit-habits/orbit-ui-mobile/pull/40\n", stderr: "" }) })
+    const ui = []
+    const parent = parentOnRemote ? [] : [["config --get-regexp", "branch.chore/ticket-7.orbitparent chore/ticket-5\n"]]
+    const merged = ["--head chore/ticket-5 --state merged", JSON.stringify(parentOnRemote ? [] : [{ number: 29, isCrossRepository: false, mergeCommit: { oid: "9".repeat(40) } }])]
+    const scene = scenario({ tickets: [ticket(7)], pulls: { ui }, routes: [labels, merged], gitRoutes: unpushed(pullText, ...parent, ["config --get", "chore/ticket-5\n"], ...(parentOnRemote ? [["ls-remote --heads origin chore/ticket-5", `${HEAD}\trefs/heads/chore/ticket-5\n`]] : [])), workerRuns: () => ({ status: 0, stdout: "https://github.com/orbit-habits/orbit-ui-mobile/pull/40\n", stderr: "" }) })
+    const git = scene.env.git
+    scene.env.git = async (cwd, args) => (args[0] === "merge-base" && args.includes("9".repeat(40)) ? { status: 1, stderr: "", stdout: "" } : git(cwd, args))
     await scene.run()
     await scene.run()
+    scene.updatesAtPush = only(scene.calls, "updateBranch").length
+    if (!parentOnRemote) {
+      ui.push(pull(40, { headRef: "chore/ticket-7", headSha: NEXT_HEAD, reviews: [], comments: [comment("ticket", "T")] }))
+      await scene.run()
+    }
     return scene
   }
   const onParent = await stackedPush(true)
@@ -1308,7 +1426,7 @@ const pushCases = async () => {
   const baseOfCreate = (scene) => createsOf(scene).map((args) => args[args.indexOf("--base") + 1])
   const diffsOf = (scene) => only(scene.calls, "git").map((call) => call.join(" ")).filter((text) => text.includes("diff --name-only"))
   same("drive: a stacked branch whose parent is on the remote opens its pull request into the parent and reads its review diff against the parent", [baseOfCreate(onParent), diffsOf(onParent).every((text) => text.includes("origin/chore/ticket-5...")), diffsOf(onParent).length > 0, only(onParent.calls, "updateBranch").length], [["chore/ticket-5"], true, true, 0])
-  same("drive: a stacked branch whose parent left the remote opens its pull request into main, takes the update of main before its first review, and asks for no review at the old head", [baseOfCreate(afterParent), only(afterParent.calls, "updateBranch").map((call) => call[2]), commentsOf(afterParent.calls, 40).some((body) => body.includes("request"))], [["main"], [40], false])
+  same("drive: a stacked branch whose parent left the remote opens its pull request into main, takes the update of main from the plan of the next tick, and asks for no review at the old head", [baseOfCreate(afterParent), afterParent.updatesAtPush, only(afterParent.calls, "updateBranch").map((call) => call[2]), commentsOf(afterParent.calls, 40).some((body) => body.includes("@pullfrog review"))], [["main"], 0, [40], false])
 
   // A fix worker on pull 30 commits and exits. Its reap queues the commits with the number of that pull request, and the same tick pushes them.
   const blocking = review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: one" }] })

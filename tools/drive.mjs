@@ -92,6 +92,8 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   ticket closes only after that run. A re-plan hides no edit of a part, and the parts that a split posts are no change.
   A stacked pull request whose parent closed unmerged is counted against main before its retarget. Over the size cap, it goes
   to the re-plan run.
+  A stacked pull request into main whose parent merged, and whose head lacks that squash commit, only takes main: an update, or a
+  merge-forward order on a conflict. It gets no review request, no size verdict and no merge before that. Each tick reads this again.
   A pull request that conflicts with main gets 2 merge-forward rounds, which the launch cap does not count. At the third
   conflict it goes to the re-plan run.
   While an open ticket or pull request carries parked, the driver starts one headless harness review by itself, 24 hours after
@@ -787,7 +789,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), sweepCache: new Map(), sweepCursor: [], red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), parentMerges: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), sweepCache: new Map(), sweepCursor: [], red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -2392,6 +2394,40 @@ const overCapOnMain = async (env, { repoKey, state, mergedPulls }, pull) => {
   return (env.branchOverCap ?? branchOverCap)(repoPath, `origin/${state.defaultBranch}`, pull.headSha)
 }
 
+/** The recorded parent of each stacked branch of a checkout, read once for each repository in a tick. git prints the variable name in lower case. */
+const parentsOf = (env, repoKey) => readOnce(env, `parents ${repoKey}`, async () => {
+  const read = await env.git(env.config.repos[repoKey], ["config", "--get-regexp", "^branch\\..*\\.orbitparent$"])
+  // git exits 1 when no key matches.
+  if (read.status > 1) throw new Error(`git config of ${repoKey} failed: ${read.stderr.trim()}`)
+  return new Map(read.stdout.split("\n").filter(Boolean).map((line) => {
+    const [key, parent] = line.split(" ")
+    return [key.slice("branch.".length, -".orbitparent".length), parent]
+  }))
+})
+
+/**
+ * True when a pull request into the default branch lacks the squash commit of its merged parent, so its diff still holds merged code.
+ * The answer comes from GitHub and git at every tick, so no missed event and no failed step leaves such a head unseen.
+ */
+const lacksParentSquash = async (env, mem, { repoKey, state, mergedPulls }, pull) => {
+  if (pull.crossRepository || pull.baseRef !== state.defaultBranch) return false
+  const parent = (await parentsOf(env, repoKey)).get(pull.headRef)
+  if (parent === undefined) return false
+  const key = `${repoKey} ${parent}`
+  if (!mem.parentMerges.has(key)) {
+    const listed = await env.gh(["pr", "list", "--repo", env.slugOf(repoKey), "--head", parent, "--state", "merged", "--base", state.defaultBranch, "--json", "number,isCrossRepository,mergeCommit"])
+    const merged = JSON.parse(listed).find((entry) => !entry.isCrossRepository)
+    if (merged === undefined) return false
+    mem.parentMerges.set(key, { number: merged.number, squash: merged.mergeCommit.oid })
+  }
+  const { number, squash } = mem.parentMerges.get(key)
+  // The list of a tick can still hold the merged pull request as open.
+  if (state.pulls.some((other) => !other.crossRepository && other.headRef === parent && other.number !== number && !mergedPulls.has(other))) return false
+  const repoPath = env.config.repos[repoKey]
+  await fetchPull(env, repoPath, pull, state.defaultBranch)
+  return (await env.git(repoPath, ["merge-base", "--is-ancestor", squash, pull.headSha])).status !== 0
+}
+
 /** The ordered actions for one pull request. The plan writes nothing. */
 export const planPull = async (env, mem, tickContext, pull) => {
   const { repoKey, state, ticketMap, now, runs, running, mergedPulls, states, limits = reviewLimits(env, mem, mem.limitedRuns, now) } = tickContext
@@ -2427,11 +2463,13 @@ export const planPull = async (env, mem, tickContext, pull) => {
   // A re-plan record names the branch that it left. A pull request that is still open on it closes, unless it waits on the owner.
   const replanned = ticket === null || waitingOnOwner ? undefined : replansOf(ticket).findLast((record) => record.branch === pull.headRef && record.plan !== SIZE_PLAN)
   const needsRetarget = pull.baseRef !== state.defaultBranch && !state.pulls.some((other) => !other.crossRepository && other.headRef === pull.baseRef && !mergedPulls.has(other))
+  // The same tick stack merge proves that the child holds the merged head of its parent.
+  const waitsForMain = tickContext.stackBelow === undefined && await lacksParentSquash(env, mem, tickContext, pull)
   // While a worker runs on the branch, only the first Pullfrog request goes out. Every other action waits for the worker to exit.
-  // A lock, a re-plan record, a retarget or the size cap holds that request too. A fork can name its head like a worker branch, so it is never held here.
+  // A lock, a re-plan record, a retarget, a missing parent squash or the size cap holds that request too. A fork can name its head like a worker branch, so it is never held here.
   if (!pull.crossRepository && running.branches.has(pull.headRef)) {
     const requested = requestsOf(pull).length > 0 || pull.comments.some((entry) => entry.kind === null && /@pullfrog review/.test(entry.body))
-    const first = !requested && !runBusy && passesOf(pull).length === 0 && locked.length === 0 && replanned === undefined && !needsRetarget && pullOverCap(pull, capContext).length === 0
+    const first = !waitsForMain && !requested && !runBusy && passesOf(pull).length === 0 && locked.length === 0 && replanned === undefined && !needsRetarget && pullOverCap(pull, capContext).length === 0
     return [first ? request(reviewNeed({ pull, ticket, now, runs, limits }).request) : { type: "none", reason: "a worker runs on the branch" }]
   }
   if (locked.length > 0 && ticket === null) return waitingOnOwner ? [...actions, { type: "none", reason: "carries needs:owner" }] : park(`${item} changes a locked path and no open ticket tracks it`)
@@ -2475,6 +2513,12 @@ export const planPull = async (env, mem, tickContext, pull) => {
     if (!counted.some(ranOpus)) return [...actions, { ...order, model: workerApi.COORDINATOR_MODEL, history: failureHistory(env, launches) }]
     const part = partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
     return [...actions, ladderEnd(env, { ticket, repoKey, pull, part, branch: pull.headRef, running, launches, pulls: state.pulls })]
+  }
+  // Nothing reads or merges the head before it takes main. A park and a lock report came before this.
+  if (waitsForMain) {
+    if (ticket?.labels.includes(OWNER_WORK)) return [...actions, { type: "none", reason: `the ticket carries ${OWNER_WORK}` }]
+    if (pull.mergeState === "DIRTY") return orderOrWait({ type: "order", kind: "merge-forward", repoKey, pull, ticket, failure: {} })
+    return [...actions, { type: "update" }]
   }
   if (unnamedOnly) {
     const unnamed = nonGateLocked.flatMap((entry) => entry.paths)
@@ -3730,13 +3774,16 @@ const worktreePathOf = async (env, repoKey, branch) => {
 /** The git config key that holds the base branch of a stacked branch. The driver rewrites it from the open pull request at every launch, and a worker hook reads it with `baseRefOf` of `lib/diff-size.mjs`. */
 const baseKeyOf = (branch) => diffSize.baseConfigKey(branch)
 
+/** The git config key that holds the parent of a stacked branch. Unlike the base key, it stays when the pull request targets main. */
+const parentKeyOf = (branch) => `branch.${branch}.orbitParent`
+
 /**
  * Writes the base key of `branch`, or removes it for a branch on main, and throws when git did not set it: a worker on a kept old value counts
  * its size against the wrong base. `--replace-all` and `--unset-all` also take a key with several values. A removal exits 5 when no key exists.
  */
-export const writeBaseKey = async (git, repoPath, branch, base) => {
+export const writeBaseKey = async (git, repoPath, branch, base, key = baseKeyOf(branch)) => {
   const remove = base === PROTECTED_BRANCH
-  const args = remove ? ["config", "--unset-all", baseKeyOf(branch)] : ["config", "--replace-all", baseKeyOf(branch), base]
+  const args = remove ? ["config", "--unset-all", key] : ["config", "--replace-all", key, base]
   const result = await git(repoPath, args)
   if (result.status !== 0 && !(remove && result.status === 5)) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.trim()}`)
 }
@@ -3971,6 +4018,8 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   // The remote ref of a merged parent stays after its branch leaves GitHub, because no fetch prunes. The size hook and the push step read the base of this launch here, at every launch: a worktree that a launch without a pull request left behind holds the base of that launch.
   try {
     await writeBaseKey(env.git, env.config.repos[repoKey], branch, base)
+    // A launch on main keeps the parent key: the branch can still lack the squash of that parent.
+    if (base !== PROTECTED_BRANCH) await writeBaseKey(env.git, env.config.repos[repoKey], branch, base, parentKeyOf(branch))
   } catch (error) {
     return holdUnprepared(env, mem, order, error)
   }
@@ -4104,12 +4153,12 @@ const openPullNumber = async (env, repoKey, branch) => {
   return Number.isInteger(number) && number > 0 ? number : null
 }
 
-/** The base of a new pull request: the branch that the worker stacked on while the remote still holds it (a parent that merged is gone), else main. `gone` is true when the stacked base left the remote. */
+/** The base of a new pull request: the branch that the worker stacked on while the remote still holds it (a parent that merged is gone), else main. */
 const pullBaseOf = async (env, worktree, branch) => {
   const read = await env.git(worktree, ["config", "--get", baseKeyOf(branch)])
   const configured = read.status === 0 ? read.stdout.trim() : ""
   const held = configured !== "" && (await env.git(worktree, ["ls-remote", "--heads", "origin", configured])).stdout.trim() !== ""
-  return { base: held ? configured : PROTECTED_BRANCH, gone: configured !== "" && configured !== PROTECTED_BRANCH && !held }
+  return held ? configured : PROTECTED_BRANCH
 }
 
 /**
@@ -4146,7 +4195,7 @@ const openPull = async (env, mem, ticket, { repoKey, branch, worktree, ticketNum
   const labels = await knownLabels(env, mem, repoKey, branch, labelLine?.[1].split(",").map((label) => label.trim()).filter(Boolean) ?? [])
   const bodyFile = join(env.stateDir, "pull-body.md")
   writeFileSync(bodyFile, `${(labelLine ? rest.slice(first + 1) : rest).join("\n").trim()}\n`)
-  const created = await env.workerRun(worktree, "gh", ["pr", "create", "--base", (await pullBaseOf(env, worktree, branch)).base, "--head", branch, "--title", title.trim(), "--body-file", bodyFile, ...labels.flatMap((label) => ["--label", label])])
+  const created = await env.workerRun(worktree, "gh", ["pr", "create", "--base", await pullBaseOf(env, worktree, branch), "--head", branch, "--title", title.trim(), "--body-file", bodyFile, ...labels.flatMap((label) => ["--label", label])])
   rmSync(bodyFile, { force: true })
   if (created.status !== 0) throw new Error(`gh pr create failed: ${oneLine(created.stderr)}`)
   return Number(/\/pull\/(\d+)/.exec(created.stdout)?.[1]) || null
@@ -4209,7 +4258,7 @@ const requestAtPush = async (env, mem, ticket, entry, number, { tickets, states,
     return markPush(env, entry, { requested: entry.head })
   }
   if (existing !== null && unansweredRequests(existing, runs).length > 0) return entry
-  const base = existing?.baseRef ?? (await pullBaseOf(env, entry.worktree, entry.branch)).base
+  const base = existing?.baseRef ?? await pullBaseOf(env, entry.worktree, entry.branch)
   const diff = await branchDiffOf(env, entry.worktree, base, entry.head)
   if (diff === null) return entry
   const sameDiffAs = existing === null ? [] : await sameDiffOf(env, entry.worktree, { ...existing, headSha: entry.head }, base, { fetch: false })
@@ -4260,20 +4309,10 @@ const pushOne = async (env, mem, ticket, entry, context) => {
     }
   }
   const open = entry.prNumber ?? await openPullNumber(env, repoKey, branch)
-  // The parent merged while the worker ran: the new pull request targets main, and its branch still holds the commits of the parent from before the squash.
-  // Its diff on GitHub and its review would count merged code, so the branch takes main first. The review waits for the next plan, which reads the updated head.
-  const orphaned = open === null && (await pullBaseOf(env, worktree, branch)).gone
   const number = open ?? await openPull(env, mem, ticket, entry)
-  if (orphaned && number !== null) {
-    try {
-      await updateBranch(env, repoKey, { number, headSha: head })
-    } catch (error) {
-      log(env, `ticket#${entry.ticketNumber}`, "update-failed", `${branch} (#${number}) did not take main after its parent merged: ${oneLine(error.message)}`)
-    }
-  }
   // Before the request, so its plan sees the change as applied.
   if (number !== null && entry.applies && ticket) await recordApplied(env, ticket, { branch, prNumber: number, through: entry.applies })
-  if (number !== null && !orphaned) await requestAtPush(env, mem, ticket, entry, number, context)
+  if (number !== null) await requestAtPush(env, mem, ticket, entry, number, context)
   if (number !== null && sessionId) await recordCommits(env, repoKey, number, sessionId, shas)
   return "pushed"
 }
