@@ -8143,6 +8143,17 @@ const lockCases = async () => {
   const unlabelled = await judged({ verdict: "name", paths: [SUPPORT], reason: "x", source: "y" }, [NAMED_TEST, SUPPORT], { labels: ["Bug"] })
   same("drive: lock judge: a missing design-system label goes to the owner and never reaches the judge", [only(unlabelled.entry.calls, "judgeLock").length, unlabelled.tickets[0].labels.includes("needs:owner"), only(unlabelled.entry.calls, "merge").length], [0, true, 0])
 
+  const manyRules = Array.from({ length: 6 }, (_, index) => `eslint-rules/unnamed-${index}.cjs`)
+  const exhausted = await judged({ verdict: "owner", question: "Name it?", recommendation: "Sim", reason: "Unsure." }, ["eslint-rules/y.cjs", ...manyRules], { runs: 0, body: "Broken.\n\nClass: clipped\n\n## Permanent fix\n\nLint rule `eslint-rules/y.cjs` holds the class.\n" })
+  for (let tick = 0; tick < 5; tick++) {
+    exhausted.entry.env.now = () => NOW + tick * HOUR
+    await exhausted.entry.run()
+  }
+  const namesEvery = (lines, start, paths) => lines.some((line) => line.includes(start) && paths.every((path) => line.includes(path)))
+  same("drive: the lock-review line and the park reason of the lock judge name all 6 unnamed paths", [
+    namesEvery(exhausted.entry.messages, "lock-review (", manyRules),
+    namesEvery(exhausted.entry.messages, "the lock judge gave no valid verdict", manyRules),
+  ], [true, true])
   const apiPull = scenario({ tickets: [ticket(7, { labels: ["repo:api", "Improvement"], repoKey: "api" })], pulls: { ui: [], api: [pull(30, { files: [".github/workflows/test.yml"] })], landing: [] } })
   await apiPull.run()
   same("drive: an api pull request that changes .github/workflows/test.yml merges with no owner label", [only(apiPull.calls, "merge").map((call) => [call[1], call[2]]), reports(apiPull).length, labelled(apiPull)], [[["api", 30]], 0, []])
@@ -8813,6 +8824,17 @@ const judgeAndGateReviewCases = async () => {
     loosenPulls.ui[0].labels.includes("gate"),
     only(loosenGate.calls, "merge").map((entry) => [entry[1], entry[2]]),
   ], [false, true, [["ui", 9]]])
+
+  const manyGate = ["drive.mjs", "lib/github.mjs", "lib/order.mjs", "lib/worker.mjs", "lib/config.mjs", "lib/notice-text.mjs"].map((name) => `tools/${name}`)
+  const manyGateTickets = [ticket(7)]
+  const manyGatePulls = { ui: [pull(9, { files: manyGate, checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }
+  const manyGateScene = scenario({ tickets: manyGateTickets, pulls: manyGatePulls, gateReview: { verdict: "owner", area: "merge-bar", summary: "Weakens a rule.", recommendation: "Nao.", reason: "It is the merge bar." } })
+  keepWrites(manyGateScene, manyGateTickets, manyGatePulls)
+  await manyGateScene.run()
+  same("drive: the gate-review line and the owner question name all 6 gate paths", [
+    manyGateScene.messages.some((line) => line.includes("gate-review (") && manyGate.every((path) => line.includes(path))),
+    commentsOf(manyGateScene.calls, 7).some((text) => text.startsWith(marked("owner-question", "")) && manyGate.every((path) => text.includes(path))),
+  ], [true, true])
 
   // 5a. A forged gate-review comment by a non-owner author is ignored, and a cross-repository pull request never runs gate-review.
   const forgedComment = comment("gate-review", JSON.stringify({ head: HEAD, verdict: "pass", summary: "forged" }), -MINUTE, { author: "stranger" })
