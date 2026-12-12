@@ -30,7 +30,6 @@ export const getDemoAccounts = () => [
     email: "demo-en@useorbit.org",
     code: "111111",
     name: "Alex",
-    allLabel: "All",
     createTitle: "Stretch for 10 min every morning",
     habits: [
       history("Morning reset", "Slow start before opening messages", "🌅", "08:00:00", { completedToday: true, checklistItems: list(["Drink a full glass of water", true], ["5-minute mobility stretch", true], ["No phone before coffee", false]) }),
@@ -70,7 +69,6 @@ export const getDemoAccounts = () => [
     email: "demo-pt@useorbit.org",
     code: "222222",
     name: "Lucas",
-    allLabel: "Todos",
     createTitle: "Alongar 10 min toda manhã",
     habits: [
       history("Começo da manhã", "Sem pressa antes de abrir mensagens", "🌅", "08:00:00", { completedToday: true, checklistItems: list(["Beber um copo cheio d'água", true], ["Alongar por 5 minutos", true], ["Sem celular antes do café", false]) }),
