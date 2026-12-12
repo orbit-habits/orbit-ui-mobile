@@ -1178,6 +1178,8 @@ Do not paste real credentials into a command line, a report, a pull request or t
 }
 ```
 
+The core Astra eval runs its attempts together on an account pool. The pool keys are `ORBIT_EVAL_TOKEN` and `ORBIT_EVAL_TOKEN_2` to `ORBIT_EVAL_TOKEN_8` in the private credentials file. `ORBIT_EVAL_POOL_SIZE` (1 to 8) picks how many of them a run uses. Each attempt leases one account for its whole run and returns it after its answer is graded. Each pool account must be in the staging setting `StagingEval__AccountIds` and have the eval flags. With one account the run stays serial.
+
 These keys are account selectors in `vars.credentialKey`, not preconfigured bearer variables.
 Before every attempt, the hook sends `POST /api/auth/refresh` with `api-version: 2.0`, atomically
 replaces that account's `refreshToken` in the same mode-600 file, then sets `process.env[credentialKey]`.

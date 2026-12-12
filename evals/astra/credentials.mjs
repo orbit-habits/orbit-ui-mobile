@@ -2,6 +2,12 @@ import { constants, closeSync, existsSync, fstatSync, openSync, readFileSync, re
 import { randomUUID } from 'node:crypto'
 
 export const credentialKeys = ['ORBIT_EVAL_TOKEN', 'ORBIT_EVAL_FREE_TOKEN', 'ORBIT_EVAL_BUDGET_TOKEN']
+// The account pool of the core set (core/account-pool.mjs) holds each Pro account of the file whose key is ORBIT_EVAL_TOKEN or
+// ORBIT_EVAL_TOKEN_<n>, with n from 2 to POOL_MAX. Each has the astra_eval_unmetered flag, and an attempt holds one alone.
+export const POOL_MAX = 8
+export const isPoolKey = (key) => /^ORBIT_EVAL_TOKEN(?:_[2-8])?$/u.test(key)
+const isKnownKey = (key) => credentialKeys.includes(key) || isPoolKey(key)
+let updates = Promise.resolve()
 const readiness = new Map()
 const credentialHistory = new Set()
 const refreshes = new Map()
@@ -79,7 +85,7 @@ export function readCredentials() {
 }
 
 export function redactCredentials(text) {
-  const secrets = credentialKeys.map((key) => process.env[key])
+  const secrets = Object.keys(process.env).filter(isKnownKey).map((key) => process.env[key])
   secrets.push(process.env.OPENAI_API_KEY)
   secrets.push(process.env.ORBIT_EVAL_CREDENTIALS_FILE)
   try { secrets.push(...Object.values(readCredentials()).flatMap((account) => Object.values(account))) } catch {
@@ -97,7 +103,14 @@ export function safeFailureMessage(error) {
   return redactCredentials(error instanceof Error ? error.message : 'Unknown precondition failure.').replace(/[\r\n]/g, ' ')
 }
 
-export async function updateCredentials(update) {
+// One update at a time in this process: the attempts of the pool run together, and the lock file below rejects a second writer.
+export function updateCredentials(update) {
+  const queued = updates.then(() => writeCredentials(update))
+  updates = queued.catch(() => {})
+  return queued
+}
+
+async function writeCredentials(update) {
   const path = process.env.ORBIT_EVAL_CREDENTIALS_FILE
   readCredentials()
   let lock
@@ -119,7 +132,7 @@ export async function updateCredentials(update) {
 }
 
 export async function refreshCredential(key) {
-  if (!credentialKeys.includes(key)) throw new Error('Unknown eval credential key.')
+  if (!isKnownKey(key)) throw new Error('Unknown eval credential key.')
   const path = process.env.ORBIT_EVAL_CREDENTIALS_FILE
   const accountKey = `${path}:${key}`
   let pending = refreshes.get(accountKey)
