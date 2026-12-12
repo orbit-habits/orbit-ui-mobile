@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
 import { join } from "node:path"
 import yaml from "js-yaml"
-import { fatalLogcat, firstScreenRendered, notRespondingWaitControl } from "../android-boot.mjs"
+import { fatalLogcat, firstScreenRendered, notRespondingWaitControl, startupLabels } from "../android-boot.mjs"
 import { BASH, REPO_ROOT, root, stage, T, toolPath } from "./_harness.mjs"
 
 const packageName = "org.useorbit.app"
@@ -81,10 +81,15 @@ function replayBoot(name, screens, logcat = "I ReactNativeJS: Running applicatio
 
 function checkRecordedStartup() {
   const screen = (name) => readFileSync(join(REPO_ROOT, "tools/__tests__/fixtures", `android-startup-${name}.xml`), "utf8")
-  const onboarding = screen("onboarding")
+  // Recorded dump of a cold start after clearing storage: the app opens the first intro screen, not the first question.
+  const onboarding = screen("intro")
+  const question = screen("onboarding")
   const blocked = screen("update-required")
   const ready = replayBoot("ready", [onboarding])
-  T("android-boot: recorded onboarding survives despite the keyboard-clipped heading", ready.status === 0 && ready.verdict.trim() === "passed", ready.stderr)
+  T("android-boot: the recorded intro screen is the first screen", firstScreenRendered(onboarding, packageName, startupLabels().firstScreen) && ready.status === 0 && ready.verdict.trim() === "passed", ready.verdict + ready.stderr)
+  T("android-boot: the recorded intro screen holds none of the first question copy", !firstScreenRendered(onboarding, packageName, [...titles, ...labels]))
+  const asked = replayBoot("ready-question", [question])
+  T("android-boot: recorded first question still counts as the first screen", asked.status === 0 && asked.verdict.trim() === "passed", asked.verdict + asked.stderr)
   // Android AAB first screen run 42598912752: the autofocused input opened the keyboard, which clipped the input label and kept the title visible.
   const keyboard = screen("onboarding-keyboard")
   T("android-boot: the recorded keyboard dump shows the title and clips the input label", firstScreenRendered(keyboard, packageName, titles) && !firstScreenRendered(keyboard, packageName, labels))
@@ -97,16 +102,8 @@ function checkRecordedStartup() {
   }
   const fatal = replayBoot("fatal", [onboarding], "E ReactNativeJS: Invariant Violation: Tried to register two views with the same name RNCSafeAreaProvider")
   T("android-boot: duplicate provider still fails before accepting onboarding", fatal.status === 1 && fatal.verdict.includes("fatal startup error") && fatal.launches === 1, fatal.stderr)
-  checkGuidedIntro(screen("intro"))
   checkApplicationNotResponding(onboarding)
   checkFailedCapture(onboarding)
-}
-
-function checkGuidedIntro(recorded) {
-  const intro = recorded.replaceAll(`package="${packageName}.staging"`, `package="${packageName}"`)
-  T("android-boot: the recorded intro screen holds none of the first question copy", !firstScreenRendered(intro, packageName, [...titles, ...labels]))
-  const introduced = replayBoot("ready-intro", [intro])
-  T("android-boot: a new install that opens on the guided intro passes", introduced.status === 0 && introduced.verdict.trim() === "passed", introduced.verdict + introduced.stderr)
 }
 
 // Android AAB first screen run 42579171293: uiautomator dump wrote no file, so adb exec-out cat returned this text with status 0.

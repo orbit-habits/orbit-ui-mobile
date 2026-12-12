@@ -106,7 +106,7 @@ async function infrastructure(args) {
   }
 }
 
-function startupLabels() {
+export function startupLabels() {
   const translations = ["en", "pt-BR"].map((locale) => JSON.parse(readFileSync(join(ROOT, "packages/shared/src/i18n", `${locale}.json`), "utf8")))
   return {
     // With the flag `orbit_guided_flows` off the onboarding draws no QuestionFlow frame. Its autofocused input opens the
