@@ -91,7 +91,6 @@ export const agyDecision = ({ event, input, environment, blockLog = null, checks
   const hookInput = hookInputOf(input)
   if (hookInput === null) return event === "PostToolUse" ? {} : ALLOW
   if (event === "PostToolUse") {
-    if (hookInput.tool_name === "Read") return {}
     // `agy` reads no decision after a call, so the record of the count is all that this event writes.
     if (worktree !== null) {
       try { checks.record(worktree) } catch (error) { process.stderr.write(`The size hook could not record this call. ${error.message}\n`) }
