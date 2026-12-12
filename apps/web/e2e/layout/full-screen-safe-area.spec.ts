@@ -9,6 +9,7 @@ import { habitDetailSchema, habitMetricsSchema } from '@orbit/shared/types/habit
 import { recapResponseSchema } from '@orbit/shared/types/gamification'
 import { buildRecapRequestUrl } from '@orbit/shared/utils'
 import { test } from './upgrade-fixtures'
+import { seedGuidedDeviceFlags } from './layout-test'
 import { LAYOUT_ORIGIN } from '../support/env'
 
 test.use({ appLocale: 'en' })
@@ -68,6 +69,7 @@ for (const width of [320, 412, 600, 844]) {
       test('the onboarding popup keeps its header and actions inside the safe viewport', async ({ page, context }) => {
         await context.clearCookies()
         await context.addCookies([{ name: 'i18n_locale', value: 'en', url: LAYOUT_ORIGIN }])
+        await seedGuidedDeviceFlags(page)
         await page.goto('/onboarding')
         const popup = page.getByRole('dialog')
         await expect(popup).toBeVisible()

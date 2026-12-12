@@ -12,6 +12,16 @@ export async function advanceLayoutClock(page: Page, milliseconds: number): Prom
   await page.clock.setFixedTime(new Date(Date.parse(LAYOUT_FIXED_TIME) + milliseconds))
 }
 
+/** Stores the flags in the cache that the app reads before its config loads, on each document of the page. */
+export async function seedDeviceFlags(page: Pick<Page, 'addInitScript'>, flags: LastKnownFlags): Promise<void> {
+  await page.addInitScript({ content: `try { localStorage.setItem(${JSON.stringify(FLAGS_STORAGE_KEY)}, ${JSON.stringify(JSON.stringify(flags))}) } catch { }` })
+}
+
+/** Stores the flags that production serves, for a page with no session, where no config ever loads. */
+export async function seedGuidedDeviceFlags(page: Pick<Page, 'addInitScript'>): Promise<void> {
+  await seedDeviceFlags(page, lastKnownFlagsOf(guidedFlowsConfig))
+}
+
 function isLayoutAppDocument(page: Page): boolean {
   return new URL(page.url()).origin === LAYOUT_ORIGIN
 }
@@ -36,9 +46,7 @@ export const test = base.extend<{ layoutHydrationGuard: void; deviceFlags: LastK
   }, { auto: true }],
   page: async ({ page, context, javaScriptEnabled, deviceFlags, guidedFlows }, runTest) => {
     if (guidedFlows) await seedGuidedFlows(context)
-    await page.addInitScript(({ key, value }) => {
-      try { localStorage.setItem(key, value) } catch { return }
-    }, { key: FLAGS_STORAGE_KEY, value: JSON.stringify(guidedFlows ? lastKnownFlagsOf(guidedFlowsConfig) : deviceFlags) })
+    await seedDeviceFlags(page, guidedFlows ? lastKnownFlagsOf(guidedFlowsConfig) : deviceFlags)
     await advanceLayoutClock(page, 0)
     await page.addInitScript({ content: hydrationProbeScript })
     const navigate = page.goto.bind(page)

@@ -10,6 +10,7 @@ import { inspectControlAccentRings } from './focus-indicators'
 import { completeInstallOnboarding } from './install-onboarding'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { test } from './upgrade-fixtures'
+import { seedGuidedDeviceFlags } from './layout-test'
 
 const FOCUSED_SELECTED_RINGS = 2
 
@@ -215,6 +216,7 @@ for (const width of [412, 1352]) {
           await context.clearCookies()
           await context.addCookies([{ name: 'i18n_locale', value: locale, url: LAYOUT_ORIGIN }, { name: 'orbit_theme_mode', value: theme, url: LAYOUT_ORIGIN }])
           await page.emulateMedia({ colorScheme: theme })
+          await seedGuidedDeviceFlags(page)
           await page.goto('/onboarding')
           await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`))
           const popup = page.getByRole('dialog')
