@@ -6,8 +6,6 @@ import { calendarAutoSyncStateSchema, calendarEventsResponseSchema } from '@orbi
 import { profileSchema } from '@orbit/shared/types/profile'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { DEFAULT_CONFIG } from '@orbit/shared/types/config'
-import { lastKnownFlagsOf } from '@orbit/shared/utils'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { test } from './upgrade-fixtures'
@@ -16,7 +14,6 @@ import { LAYOUT_FIXED_TIME } from './clock.mjs'
 import { setLayoutFixtureSession } from './profile-session'
 
 const selectedDate = LAYOUT_FIXED_TIME.slice(0, 10)
-const guidedOrbitLineConfig = { ...DEFAULT_CONFIG, features: { ...DEFAULT_CONFIG.features, orbit_guided_flows: { enabled: true, planRequirement: null } } }
 const profile = profileSchema.parse({ ...profileFixture, language: 'pt-BR', weekStartDay: 1, hasProAccess: true, hasGoogleConnection: true, uses24HourClock: true })
 
 const classicCases = [412, 1352].flatMap((width) => [1, 2, 4].flatMap((count) => ['en', 'pt-BR'].flatMap((locale) => [false, true].map((slow) => ({ width, slow, count, locale, guided: false }))))).concat([320, 840].flatMap((width) => [false, true].map((slow) => ({ width, slow, count: 1, locale: 'pt-BR', guided: false }))))
@@ -30,7 +27,7 @@ for (const { width, slow, count, locale, guided } of [...classicCases, ...guided
     logs: {},
   })
   test.describe(`Calendar month loading ${count} habits in ${locale} at ${width}px${slow ? ' with slow CPU and delayed events' : ''}${guided ? ' with the guided Orbit line' : ''}`, () => {
-    test.use({ appLocale: locale === 'en' ? 'en' : 'pt-BR', viewport: { width, height: 915 }, layoutProfile: localizedProfile, subscriptionState: 'trial', layoutCalendars: [], ...(guided ? { deviceFlags: lastKnownFlagsOf(guidedOrbitLineConfig) } : {}) })
+    test.use({ appLocale: locale === 'en' ? 'en' : 'pt-BR', viewport: { width, height: 915 }, layoutProfile: localizedProfile, subscriptionState: 'trial', layoutCalendars: [], guidedFlows: guided })
 
     test('keeps the grid, first element below it and figures stationary when the month lands', async ({ page, context }) => {
       let releaseMonth = () => {}
@@ -59,7 +56,7 @@ for (const { width, slow, count, locale, guided } of [...classicCases, ...guided
           await route.fulfill({ json: response })
         })
       }
-      await setLayoutFixtureSession(context, [...(guided ? [{ path: API.config.get, body: guidedOrbitLineConfig }] : []), { path: API.habits.list, body: createPaginatedSchema(habitScheduleItemSchema).parse({ items: month.habits, page: 1, pageSize: 50, totalCount: month.habits.length, totalPages: 1 }) }])
+      await setLayoutFixtureSession(context, [{ path: API.habits.list, body: createPaginatedSchema(habitScheduleItemSchema).parse({ items: month.habits, page: 1, pageSize: 50, totalCount: month.habits.length, totalPages: 1 }) }])
       const measure = () => measureCalendarMonth(page, messages.calendar.dayDetail.noEventsToImport)
       try {
         const eventsResponse = page.waitForResponse((response) => new URL(response.url()).pathname === API.calendar.events)
