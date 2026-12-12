@@ -1,16 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { pendingOperationExecutionPatch } from '../chat/pending-operation-message-state'
 import { getCreatedApiKeySecret, getPendingOperationExecutionCanRetry, getPendingOperationExecutionStatus, getPendingOperationItemResults, getPendingOperationPartialMutation } from '../hooks/pending-operation-card-core'
 import { CREATED_API_KEY_SECRET, makeBulkCreateExecutionResponse, makeBulkUpdateExecutionResponse, makeCreateApiKeyExecutionResponse } from '../test-support/pending-operation-preview-fixtures'
 import { COMPACT_FAILED_INDEXES, makeCompactBulkCreateExecution, PARTIAL_BULK_LOG_PAYLOAD, UNCHANGED_BULK_LOG_EXECUTION } from '../test-support/conversation-fixtures'
 import { bulkCreateResponseSchema } from '../types/habit'
-import * as factories from './factories'
 import { agentOperationResultSchema } from '../types/ai'
-
-vi.mock('./factories', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./factories')>()
-  return { ...actual, createMockApiKeyCreateResponse: vi.fn(actual.createMockApiKeyCreateResponse) }
-})
+import { apiKeyCreateResponseSchema } from '../types/api-key'
 
 describe('producer batch outcomes', () => {
   it('retains retry for a rolled-back creation in the message state', () => {
@@ -96,10 +91,8 @@ describe('partial bulk mutations', () => {
 describe('created API key secret handling', () => {
   const operation = makeCreateApiKeyExecutionResponse().operation
 
-  it('builds the created key payload through the ApiKeyCreateResponse factory so a schema change reaches it', () => {
-    const payload = makeCreateApiKeyExecutionResponse().operation.payload
-    expect(factories.createMockApiKeyCreateResponse).toHaveBeenCalledWith(expect.objectContaining({ key: CREATED_API_KEY_SECRET }))
-    expect(payload).toEqual(vi.mocked(factories.createMockApiKeyCreateResponse).mock.results.at(-1)?.value)
+  it('carries a created key payload that matches the ApiKeyCreateResponse schema', () => {
+    expect(apiKeyCreateResponseSchema.parse(operation.payload)).toEqual(operation.payload)
   })
 
   it('extracts the secret only from a succeeded manage_api_keys creation payload', () => {
