@@ -140,6 +140,7 @@ export interface PendingOperationCardActions {
   closingStepUp: PreparedPendingOperationStepUp | undefined
   status: PendingOperationCardStatus
   completedOperation?: AgentOperationResult
+  completedNextAction?: AstraNextAction | null
   canRetry?: boolean
   focusTitleOnMount?: boolean
   openableCapability?: boolean
@@ -481,8 +482,9 @@ function targetCount(operation: PendingAgentOperation): number {
 
 function frameBody<Node>(operation: PendingAgentOperation, card: PendingOperationCardActions, labels: PendingOperationCardLabels, render: PendingOperationCardRenderers<Node>): Node | undefined {
   if (card.revision?.stale) return undefined
-  return render.fragment(previewBody(card, labels, render), operation.nextAction && card.status == null
-    ? render.offer?.(operation.nextAction, card.busy || card.revision?.busy === true) : undefined)
+  const offer = card.status === 'done' ? card.completedNextAction : card.status == null ? operation.nextAction : undefined
+  return render.fragment(previewBody(card, labels, render), offer
+    ? render.offer?.(offer, card.busy || card.revision?.busy === true) : undefined)
 }
 
 function previewFrame<Node>(

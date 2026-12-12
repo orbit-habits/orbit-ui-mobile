@@ -646,6 +646,7 @@ export const chatMessageSchema = z.object({
     recordedOutcome: z.enum(['approved', 'edited', 'expired']).optional(),
     status: z.enum(['done', 'failed']).optional(),
     completedOperation: agentOperationResultSchema.optional(),
+    completedNextAction: astraNextActionSchema.nullish().catch(null),
     canRetry: z.boolean().optional(),
     dismissed: z.boolean().optional(),
     rejected: z.boolean().optional(),
