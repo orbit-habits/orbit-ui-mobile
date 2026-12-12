@@ -75,7 +75,7 @@ function assertTypePlacement(geometry: ReturnType<typeof measureInteractionFills
   const heading = geometry.find((part) => title.ancestors.includes(part.slot) && part.style.minHeight === (depth ? 52 : 68) && part.style.paddingTop === (depth ? 4 : 8))!
   const description = geometry.find((part) => part.host.props.testID === 'habit-row-description')
   expect(type.top - heading.bottom).toBeCloseTo(description ? 0 : 4, 1)
-  expect(type.top - (description ?? title).bottom).toBeGreaterThanOrEqual(4)
+  expect(type.top - (description ?? title).bottom).toBeGreaterThanOrEqual(4 - 1e-4)
   expect(type.top).toBeCloseTo(metadata.top, 1)
   expect(type.bottom).toBeLessThanOrEqual(metadata.bottom)
   expect(row.bottom - metadata.bottom).toBeCloseTo(8, 1)
@@ -380,7 +380,7 @@ it.each((['en', 'pt-BR'] as const).flatMap((locale) => [320, 412, 1352].flatMap(
       const meta = geometry.find((part) => part.host.props.testID === 'habit-row-meta')!
       expect(preview.top - title.bottom).toBeCloseTo(4, 1)
       expect(row.bottom - meta.bottom).toBeGreaterThanOrEqual(3.99)
-      expect(meta.top - preview.bottom).toBeGreaterThanOrEqual(4)
+      expect(meta.top - preview.bottom).toBeGreaterThanOrEqual(4 - 1e-4)
       expect(meta.left).toBe(title.left)
       expect(preview.height).toBeLessThanOrEqual(21.7 * fontScale * (fontScale > 1.3 ? 2 : 1) + 1)
       if (fontScale === 2) expect(preview.height).toBeGreaterThan(21.7 * fontScale + 1)

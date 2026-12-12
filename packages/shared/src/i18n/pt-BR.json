@@ -19,8 +19,8 @@
     "cancelled": "Movimento de {name} cancelado."
   },
   "meta": {
-    "title": "Orbit - Acompanhe seus hábitos",
-    "description": "Crie hábitos melhores com acompanhamento e insights por IA."
+    "title": "Orbit - Perdeu o fio da rotina? Recomece com uma frase",
+    "description": "Perdeu o fio da rotina? Conte ao Orbit o que você fez, e ele registra seus hábitos. Nada muda sem a sua aprovação."
   },
   "blockFrame": {
     "status": {
