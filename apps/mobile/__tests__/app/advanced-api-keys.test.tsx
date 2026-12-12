@@ -73,6 +73,7 @@ function renderApiKeys(
       hasProAccess: options.hasProAccess ?? true,
       isOnline: options.isOnline ?? true,
       queryClient,
+      onRevokeGrantRequired: () => Promise.resolve(),
       t: translate,
     })
     return null

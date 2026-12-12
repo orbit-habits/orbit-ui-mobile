@@ -33,7 +33,7 @@ let queryClient: QueryClient
 
 function renderManagement() {
   return renderHook(() =>
-    useApiKeyManagement({ hasProAccess: true, queryClient, t: (key: string) => key }),
+    useApiKeyManagement({ hasProAccess: true, queryClient, onRevokeGrantRequired: async () => {}, t: (key: string) => key }),
   )
 }
 
