@@ -1,4 +1,6 @@
 import { agentExecuteOperationResponseSchema, pendingAgentOperationSchema, type AgentExecuteOperationResponse, type PendingAgentOperation } from '../types/ai'
+import { createMockApiKeyCreateResponse } from '../__tests__/factories'
+import { makePendingAgentOperation } from './chat-fixtures'
 
 const emptyId = '00000000-0000-0000-0000-000000000000'
 
@@ -541,6 +543,32 @@ export function makeBulkUpdateExecutionResponse(appliedCount: number, totalMatch
       policyReason: null, pendingOperationId: null,
       payload: { applied_count: appliedCount, total_matched: totalMatched, skipped_count: skippedCount, partial,
         ...(sourceName === 'bulk_update_habit_emojis' ? { updated_count: appliedCount } : {}) },
+    },
+    pendingOperation: null, policyDenial: null,
+  })
+}
+
+export const CREATED_API_KEY_SECRET = 'orb_bridge_secret'
+const createdApiKeyName = 'thomas-hq actions bridge'
+
+/** A held `manage_api_keys` creation, as the chat proposes it before the step-up. */
+export function makeCreateApiKeyPreview(): PendingAgentOperation {
+  const field = (name: string, newValue: string) => ({ entityId: '', entityName: createdApiKeyName, field: name, oldValue: null, newValue, valueType: 'string' })
+  return pendingAgentOperationSchema.parse(makePendingAgentOperation({
+    capabilityId: 'api-keys.manage', actionKey: 'createApiKey', riskClass: 'High', confirmationRequirement: 'StepUp', changeTargetCount: 1,
+    items: [{ itemId: '0', entityId: null, entityName: createdApiKeyName, stateFingerprint: 'key-state-1',
+      fields: [field('name', createdApiKeyName), field('scopes', 'read_habits, write_habits')] }],
+  }))
+}
+
+/** The executed creation: `payload` is the `CreateApiKeyResponse` of orbit-api, with the secret in `key`. */
+export function makeCreateApiKeyExecutionResponse(): AgentExecuteOperationResponse {
+  return agentExecuteOperationResponseSchema.parse({
+    operation: {
+      operationId: 'manage_api_keys', sourceName: 'manage_api_keys', riskClass: 'High', confirmationRequirement: 'StepUp',
+      status: 'Succeeded', targetId: 'key-1', targetName: createdApiKeyName,
+      payload: createMockApiKeyCreateResponse({ name: createdApiKeyName, key: CREATED_API_KEY_SECRET, keyPrefix: 'orb_bridge', scopes: ['read_habits', 'write_habits'],
+        expiresAtUtc: '2027-12-07T00:00:00Z', createdAtUtc: '2026-12-07T00:00:00Z' }),
     },
     pendingOperation: null, policyDenial: null,
   })
