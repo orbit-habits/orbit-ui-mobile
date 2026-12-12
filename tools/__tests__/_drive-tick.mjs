@@ -1585,6 +1585,18 @@ const unpreparedCases = async () => {
   await buildSlot.run()
   await buildSlot.run()
   same("drive: a build order whose preparation failed counts no launch and leaves the only slot to the next ticket", [launchesOf(buildTickets[0]).length, buildSlot.launched.map((entry) => entry.invocation.own.branch)], [0, ["chore/ticket-9"]])
+  // A merge during a tick deletes the branch after the read, so the fetch finds no remote ref.
+  const goneAfterRead = async (label, state, { remote = true } = {}) => {
+    const repo = stageRepo(label)
+    if (!remote) T(`drive: ${label} fixture, a remote that cannot be read`, repo.git(["remote", "set-url", "origin", join(root, "repos", "missing.git")]).status === 0)
+    const scene = realRepositoryScene(repo, { tickets: [ticket(7)], pulls: pulls(), routes: [["pr view 30 --repo thomasluizon/ui --json state", state]] })
+    await scene.run()
+    return [only(scene.calls, "notify").length, scene.messages.filter((line) => line.includes("ticket#7 worktree-")).map((line) => /worktree-[a-z]+/.exec(line)[0]), scene.launched.length]
+  }
+  same("drive: a missing remote ref of a merged pull request sends no notice and logs one line", await goneAfterRead("unprepared-merged", "MERGED\n"), [0, ["worktree-gone"], 0])
+  same("drive: a missing remote ref of an open pull request sends the notice", await goneAfterRead("unprepared-open", "OPEN\n"), [1, ["worktree-failed"], 0])
+  same("drive: another git error of a merged pull request sends the notice", await goneAfterRead("unprepared-error", "MERGED\n", { remote: false }), [1, ["worktree-failed"], 0])
+  same("drive: a missing remote ref with a failed state read sends the notice", await goneAfterRead("unprepared-unread", () => { throw new Error("gh pr view failed: HTTP 502") }), [1, ["worktree-failed"], 0])
 }
 
 /** The usage line of one assistant record: the context holds 100000 tokens. */
