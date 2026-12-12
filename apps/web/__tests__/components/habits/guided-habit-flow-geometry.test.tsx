@@ -39,7 +39,7 @@ const optionalQuestions = (flow: typeof ptBR.habits.flow) => [
   ...(['description', 'checklist', 'subHabits', 'avoid', 'slipAlert', 'tags', 'goals', 'endDate', 'parent'] as const).map((id) => flow.optional[id]),
 ]
 
-function SummaryInner({ messages, title, itemType }: Readonly<{ messages: typeof ptBR; title: string; itemType: 'task' | 'habit' }>) {
+function SummaryInner({ messages, title, itemType, height = HEIGHT, mode = 'edit' }: Readonly<{ messages: typeof ptBR; title: string; itemType: 'task' | 'habit'; height?: number; mode?: 'create' | 'edit' }>) {
   const task = itemType === 'task'
   const formHelpers = useHabitForm({
     initialData: {
@@ -50,15 +50,15 @@ function SummaryInner({ messages, title, itemType }: Readonly<{ messages: typeof
   const tags = useTagSelection()
   const fields: GuidedHabitFields = { tags, selectedGoalIds: [], atGoalLimit: false, onToggleGoal: vi.fn(), reminderTimes: [0, 15], onReminderTimesChange: vi.fn() }
   return (
-    <div style={{ height: HEIGHT, display: 'flex', flexDirection: 'column' }}>
-      <GuidedHabitFlow mode="edit" formHelpers={formHelpers} fields={fields} lockedGeneral={null} fromConversation={false} pending={false}
+    <div style={{ height, display: 'flex', flexDirection: 'column' }}>
+      <GuidedHabitFlow mode={mode} formHelpers={formHelpers} fields={fields} lockedGeneral={null} fromConversation={false} pending={false}
         saveError={null} createLabel={messages.habits.flow.continue} onSubmit={vi.fn()} onClose={vi.fn()} />
     </div>
   )
 }
 
-function SummaryStep({ locale, messages, title, itemType }: Readonly<{ locale: 'pt-BR' | 'en'; messages: typeof ptBR; title: string; itemType: 'task' | 'habit' }>) {
-  return <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC"><SummaryInner messages={messages} title={title} itemType={itemType} /></NextIntlClientProvider>
+function SummaryStep({ locale, messages, title, itemType, height, mode }: Readonly<{ locale: 'pt-BR' | 'en'; messages: typeof ptBR; title: string; itemType: 'task' | 'habit'; height?: number; mode?: 'create' | 'edit' }>) {
+  return <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC"><SummaryInner messages={messages} title={title} itemType={itemType} height={height} mode={mode} /></NextIntlClientProvider>
 }
 
 function Step({ messages }: Readonly<{ messages: typeof ptBR }>) {
@@ -273,4 +273,35 @@ describe('the guided habit flow block in Chromium', () => {
         }
       } finally { await page.close(); vi.unstubAllGlobals() }
     })
+
+  it.each([{ width: 360, height: 780 }, { width: 375, height: 667 }, { width: 412, height: 915 }].flatMap((phone) => [{ ...phone, locale: 'pt-BR' as const, messages: ptBR }, { ...phone, locale: 'en' as const, messages: en as typeof ptBR }]))(
+    'fits the guided create step and the summary of a task and a long habit with no vertical scroll, one mascot line and one question line at $width by $height in $locale', async ({ width, height, locale, messages }) => {
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce'), addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+      const theme = Object.entries(resolveWebThemeVariables('orange', 'dark')).map(([key, value]) => `${key}:${value}`).join(';')
+      const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width, height } })
+      const measured: string[] = []
+      try {
+        for (const [name, title, itemType, mode] of [['create', '', 'habit', 'create'], ['task summary', 't', 'task', 'edit'], ['habit summary', LONG_HABIT, 'habit', 'edit']] as const) {
+          const view = render(<SummaryStep locale={locale} messages={messages} title={title} itemType={itemType} height={height} mode={mode} />)
+          const markup = view.container.innerHTML
+          view.unmount()
+          await page.setContent(`<!DOCTYPE html><html class="dark" style="${theme}"><style>${stylesheet}</style><body style="margin:0">${markup}</body></html>`)
+          await loadAppFonts(page)
+          const result = await page.evaluate(() => {
+            const lines = (element: Element) => { const tops = new Set<number>(); const range = document.createRange(); range.selectNodeContents(element); for (const rect of range.getClientRects()) tops.add(Math.round(rect.top / 4)); return tops.size }
+            const flow = document.querySelector('[data-question-flow]')!
+            const scroll = flow.querySelector('[data-flow-scroll]')!
+            const line = flow.querySelector('[data-flow-orbit-group] p')
+            return { overflow: scroll.scrollHeight - scroll.clientHeight, title: lines(flow.querySelector('h1')!), line: line ? lines(line) : 0, mascots: [...flow.querySelectorAll('[data-flow-orbit-group] svg')].map((svg) => Math.round(svg.getBoundingClientRect().width)), iconless: [...flow.querySelectorAll('[data-option-card]')].filter((card) => !card.querySelector('svg')).length }
+          })
+          measured.push(`${name}: overflow ${result.overflow} px, title ${result.title} line, Orbit line ${result.line} line`)
+          expect(result.overflow, `${name} scrolls`).toBeLessThanOrEqual(0)
+          expect(result.title, `${name} title lines`).toBeLessThanOrEqual(1)
+          expect(result.line, `${name} Orbit line lines`).toBeLessThanOrEqual(1)
+          expect(result.mascots, `${name} mascots`).toEqual([48])
+          expect(result.iconless, `${name} options without an icon`).toBe(0)
+        }
+      } finally { await page.close(); vi.unstubAllGlobals() }
+      if (process.env.MEASURE) process.stdout.write(`Measured guided habit ${locale} ${width}x${height}:\n${measured.join('\n')}\n`)
+    }, 60_000)
 })

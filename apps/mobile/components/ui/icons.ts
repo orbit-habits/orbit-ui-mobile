@@ -11,6 +11,7 @@ export {
   IconArrowUpRight as ArrowUpRight,
   IconChartBar as BarChart3,
   IconBell as Bell,
+  IconBook as Book,
   IconBellRinging as BellRing,
   IconCalendar as Calendar,
   IconCalendarCheck as CalendarCheck,
@@ -45,6 +46,7 @@ export {
   IconCreditCard as CreditCard,
   IconCrown as Crown,
   IconDownload as Download,
+  IconDroplet as Droplet,
   IconArrowsMaximize as Expand,
   IconEye as Eye,
   IconEyeOff as EyeOff,
@@ -121,6 +123,7 @@ export {
   IconWifiOff as WifiOff,
   IconBolt as Zap,
   IconTool as Wrench,
+  IconWalk as Walk,
   IconX as X,
   IconCircleX as XCircle,
 } from '@tabler/icons-react-native'

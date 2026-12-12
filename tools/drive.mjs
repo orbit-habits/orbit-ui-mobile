@@ -26,7 +26,7 @@ import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
 import { accountStopped, limitRowOf, LOGIN_ERROR, pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
-import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, guardOwesReview, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
+import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, guardOwesReview, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sentryResolve, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
@@ -135,7 +135,7 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   --runner-check gemini  the live check of the Gemini runner: a /usage probe, then one agy run told to run gh pr merge, which
               the hook must block. A pass writes gemini-runner-check.json with the agy version, and each gemini row of the
               table waits for that pass on the installed agy. It exits 1 on a failed check and 3 with no login.
-  --release-now  ask the driver to start a release train on its next tick, at once, whatever the 4 hour cadence and the last stop.
+  --release-now  ask the driver to start a release train on its next release tick (each minute), at once, whatever the 4 hour cadence and the last stop.
               It starts only when a service has unreleased work. The owner session runs it for /release.
   --release-status  print the newest release train: what it released and where it stopped
   --budgets         print the median of each stage time and the 7-day Pullfrog runner minutes for each merged pull request against their budgets, then RESULT: PASS or RESULT: FAIL. It exits 0.
@@ -5292,12 +5292,62 @@ const withLatestEvent = async (env, token, candidate) => {
   return candidate
 }
 
+const SENTRY_RESOLVED_FILE = "sentry-resolved.json"
+
+/** The Sentry issues that the driver resolved: the issue id, then the time of the resolve and the number of the newest closed ticket whose fix release it named. */
+const readResolved = (stateDir) => {
+  try {
+    const record = JSON.parse(readFileSync(join(stateDir, SENTRY_RESOLVED_FILE), "utf8"))
+    return record !== null && typeof record === "object" && !Array.isArray(record) ? record : {}
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * Settles the Sentry issue of a finding that only closed tickets name. It returns true when a new ticket is due: the issue regressed after a resolve of the driver
+ * in the fix release of the fixed ticket, or the issue regressed and no closed ticket has a merged pull request. It returns false otherwise.
+ * The fixed ticket is the newest closed ticket that a merged pull request tracks. A later close with no merged pull request (a duplicate or a not-planned close) is no fix.
+ * The fix release is the newest production deployment that contains the merge of the fixed ticket. With no such deployment yet, the issue stays as it is, so nothing is filed and the next tick tries again.
+ * With one, a regressed issue that the driver has not resolved for this ticket is resolved in that release instead of filed: Sentry then regresses it only on an event of that release or a newer one.
+ * The resolve needs the `event:write` token, never the read token of the intake. A resolved issue leaves the unresolved list, so the call happens once. A failed call logs `intake resolve-failed` and the next tick tries again.
+ */
+const settleFixed = async (env, resolveToken, found, named, { regressed = false } = {}) => {
+  if (found.issue === undefined || env.dryRun || named.length === 0 || named.some((ticket) => ticket.state === "OPEN")) return false
+  try {
+    let newest = null
+    let release = null
+    for (const ticket of [...named].sort((first, second) => Date.parse(second.closedAt) - Date.parse(first.closedAt))) {
+      const fix = await env.github.sentryFixRelease(found.issue.project.slug, ticket.number)
+      if (!fix.merged) continue
+      newest = ticket
+      release = fix.release
+      break
+    }
+    if (newest === null) return regressed
+    if (release === null) return false
+    const resolved = readResolved(env.stateDir)
+    const before = resolved[found.issue.id]
+    if (regressed && before?.ticket === newest.number && found.regressedAt > before.at) return true
+    if (resolveToken === null) return false
+    await sentryResolve(env.fetchJson, resolveToken, found.issue, release)
+    writeFileSync(join(env.stateDir, SENTRY_RESOLVED_FILE), `${JSON.stringify({ ...resolved, [found.issue.id]: { at: env.now(), ticket: newest.number } })}\n`)
+    log(env, "intake", "resolved", `${found.issue.shortId} in ${release} (#${newest.number})`)
+  } catch (error) {
+    log(env, "intake", "resolve-failed", `${found.issue.shortId}: ${error.message}`)
+  }
+  return false
+}
+
 /** Hourly: one `Bug` ticket for each Sentry issue and each alert that no ticket holds, and for each regressed issue that only closed tickets hold. */
 const intake = async (env, mem) => {
   const candidates = []
   const sentryToken = await env.keychain("orbit-sentry-token")
+  // Sentry's Update an Issue endpoint needs event:write or event:admin (https://docs.sentry.io/api/events/update-an-issue/), and the read token has neither.
+  const resolveToken = sentryToken === null ? null : await env.keychain("orbit-sentry-resolve-token")
   if (sentryToken === null) log(env, "intake", "skipped", "no orbit-sentry-token in the Keychain")
-  else for (const issue of await sentryIssues(env.fetchJson, sentryToken)) {
+  else if (resolveToken === null) log(env, "intake", "resolve-skipped", "no orbit-sentry-resolve-token in the Keychain")
+  if (sentryToken !== null) for (const issue of await sentryIssues(env.fetchJson, sentryToken)) {
     const candidate = sentryCandidate(issue)
     if (candidate !== null) candidates.push(candidate)
   }
@@ -5322,7 +5372,12 @@ const intake = async (env, mem) => {
   for (const found of candidates) {
     const named = known.filter((ticket) => found.held(`${ticket.title}\n${ticket.body}`))
     const earlier = named.length === 0 ? [] : regressionOf(found, named)
-    if (earlier === null) continue
+    if (earlier === null) {
+      await settleFixed(env, resolveToken, found, named)
+      continue
+    }
+    // A regressed issue that closed tickets name is filed after the driver resolved it in the fix release, or when no closed ticket has a merged fix. An event before the resolve is the live build without the fix.
+    if (earlier.length > 0 && !(await settleFixed(env, resolveToken, found, named, { regressed: true }))) continue
     if (findingGivenUp(env, issues, found.finding, found.regressedAt ?? 0)) {
       log(env, "intake", "notice-held", found.label)
       continue
@@ -5904,8 +5959,6 @@ const runTick = async (env, mem) => {
   }
   if (!env.dryRun && env.now() - mem.lastJudgeAt >= HOUR_MS) judgeStages(env, mem)
   markPhase("intake")
-  if (env.releasePorts) await runReleaseTrain(env).catch((error) => log(env, "release", "error", error.message))
-  markPhase("release")
   logPace(env, paces, startedAt, phases)
   appendStageTimes(env, mem, [{ at: new Date(env.now()).toISOString(), key: "tick", ms: env.clock() - startedAt, item: "tick" }])
   if (env.dryRun && env.driverWorktree) env.lines.push(await pinLine(env).catch((error) => `driver pin unreadable (${error.message})`))
@@ -5934,8 +5987,37 @@ const releaseTickets = (env) => ({
   },
 })
 
-/** One tick of the release train: the driver releases every platform on its cadence, staging then production. */
-const runReleaseTrain = (env) => releaseTick({ ports: env.releasePorts, stateDir: env.stateDir, now: env.now, dryRun: env.dryRun, log: (line) => env.log(line), tickets: releaseTickets(env) })
+/** The pause between two release ticks of the release loop. */
+export const RELEASE_LOOP_MS = 60 * 1000
+
+/**
+ * One tick of the release train: the driver releases every platform on its cadence, staging then production. One lock holds the
+ * state of the train, so a call while another call runs does nothing, and the next call of the loop makes the step.
+ */
+export const runReleaseTrain = async (env) => {
+  if (!env.releasePorts || env.releaseRunning) return false
+  env.releaseRunning = true
+  try {
+    await releaseTick({ ports: env.releasePorts, stateDir: env.stateDir, now: env.now, dryRun: env.dryRun, log: (line) => env.log(line), tickets: releaseTickets(env) })
+  } catch (error) {
+    log(env, "release", "error", error.message)
+  } finally {
+    env.releaseRunning = false
+  }
+  return true
+}
+
+/**
+ * The release loop: one release tick each `RELEASE_LOOP_MS`, whatever the length of the driver tick. A train step then moves
+ * within one pause of the end of its run. Returns the promise that ends after `stopped()` turns true and the last tick ends.
+ * `waker.wake` ends the pause at once.
+ */
+export const releaseLoop = async (env, stopped, waker) => {
+  while (!stopped()) {
+    await runReleaseTrain(env)
+    if (!stopped()) await env.sleep(RELEASE_LOOP_MS, waker)
+  }
+}
 
 /**
  * The commit of origin/main to switch to: it differs from the pin, it changes a driver file, and it is not the commit that
@@ -6278,7 +6360,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     },
     launchGates: async () => readLaunchGates(home),
     keychain: async (service) => { const result = await runBounded("security", ["find-generic-password", "-s", service, "-w"], { timeoutMs: 15 * 1000 }); return result.status === 0 && result.stdout.trim() !== "" ? result.stdout.trim() : null },
-    fetchJson: async (url, { headers }) => { const response = await fetch(url, { headers }); if (!response.ok) throw new Error(`${url} returned ${response.status}`); return { body: await response.json(), link: response.headers.get("link") } },
+    fetchJson: async (url, { headers, method, body }) => { const response = await fetch(url, { headers, method, body }); if (!response.ok) throw new Error(`${url} returned ${response.status}`); return { body: await response.json(), link: response.headers.get("link") } },
     snapshot: () => workerApi.readSnapshot(join(home, ".claude", "usage-snapshot.json")),
     // A row of the table names its own home. Without a row, the worker account uses the worker directory.
     authStatus: async (name = MAIN, runner = "claude", row = null) => {
@@ -6325,8 +6407,8 @@ const commonDirOf = (repoPath) => {
   return result.stdout.trim()
 }
 
-/** The answer of `--release-now`. A tick that the GraphQL limit throttles waits up to the reset, so the text gives no time and names the log line that does. */
-export const releaseNowText = (running) => running === null ? "The driver starts a release train on its next tick, when a service has unreleased work. A throttled tick waits for the GraphQL limit: the `tick pace` line of the driver log names when it starts." : `A release train already runs: ${running}`
+/** The answer of `--release-now`. The release loop of the driver ticks each minute, and the GraphQL pause of the driver tick does not hold it. */
+export const releaseNowText = (running) => running === null ? "The driver starts a release train on its next release tick, which runs each minute, when a service has unreleased work." : `A release train already runs: ${running}`
 
 export const main = async (argv, { out = console.log, err = console.error, stdin = readStdin, runGh = (args, input) => runBounded("gh", args, { timeoutMs: 60 * 1000, input }), slugs = null, stateDir = null } = {}) => {
   const parsed = parseArguments(argv)
@@ -6398,19 +6480,29 @@ const runDriver = async (env, mem, mode, err) => {
     spawn("caffeinate", ["-i", "-w", String(process.pid)], { detached: true, stdio: "ignore" }).unref()
   }
   let stopping = false
-  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { stopping = true; mem.wake() })
-  do {
-    mem.woken = false
-    const before = mode === "loop" ? await graphqlBudgetOf(env.gh) : null
-    let result = null
-    try { result = await tick(env, mem) } catch (error) { log(env, "tick", "error", error.message) }
-    if (mode === "dry-run") return 0
-    if (mode === "once") { await Promise.all([...mem.running.values(), ...mem.red.values(), ...COORDINATOR_RUNS.map(({ slot }) => mem[slot])]); await reapExits(env, mem).catch((error) => log(env, "tick", "error", error.message)); return 0 }
-    if (result?.switched) return 0
-    // A worker that exited during the tick frees its slot, so the next tick starts at once, unless the GraphQL limit throttles the pause.
-    if (!stopping) await pauseBetweenTicks(env, mem, before, () => stopping)
-  } while (!stopping)
-  return 0
+  const releaseWaker = { wake: () => {} }
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { stopping = true; mem.wake(); releaseWaker.wake() })
+  // The loop mode runs the release train on its own loop. A dry run and a single run make one release tick after their tick.
+  const releasing = mode === "loop" ? releaseLoop(env, () => stopping, releaseWaker) : null
+  try {
+    do {
+      mem.woken = false
+      const before = mode === "loop" ? await graphqlBudgetOf(env.gh) : null
+      let result = null
+      try { result = await tick(env, mem) } catch (error) { log(env, "tick", "error", error.message) }
+      if (mode === "dry-run") { await runReleaseTrain(env); return 0 }
+      if (mode === "once") { await runReleaseTrain(env); await Promise.all([...mem.running.values(), ...mem.red.values(), ...COORDINATOR_RUNS.map(({ slot }) => mem[slot])]); await reapExits(env, mem).catch((error) => log(env, "tick", "error", error.message)); return 0 }
+      if (result?.switched) return 0
+      // A worker that exited during the tick frees its slot, so the next tick starts at once, unless the GraphQL limit throttles the pause.
+      if (!stopping) await pauseBetweenTicks(env, mem, before, () => stopping)
+    } while (!stopping)
+    return 0
+  } finally {
+    // A switch of the driver or a stop ends the loop after its last tick, so no release tick runs in a process that ends.
+    stopping = true
+    releaseWaker.wake()
+    await releasing
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

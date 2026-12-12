@@ -8,7 +8,7 @@ const dir =join(root, "gate-hook")
 const git = (...args) => spawnSync("git", ["-c", "user.email=g@o.test", "-c", "user.name=G", "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8" }).stdout.trim()
 const write = (path, body) => { mkdirSync(dirname(join(dir, path)), { recursive: true }); writeFileSync(join(dir, path), body) }
 const text = ({ program, args }) => [program, ...args].join(" ")
-/** The driver checkout has no node_modules, so a copy of the helper outside every install must load the Vitest of its workspace. */
+/** The driver checkout has no node_modules, so a copy of the helper outside every install must load the Vitest of its workspace. The checks prove the load, not the size of a set, so they name a source file with one related chromium test: a large graph passed the spawn limit on a loaded machine. */
 const helperCases = () => {
   const copy = join(root, "gate-hook-driver", "vitest-helper.mjs")
   mkdirSync(dirname(copy), { recursive: true })
@@ -16,7 +16,7 @@ const helperCases = () => {
   const start = (cwd, ...args) => spawnSync(process.execPath, [copy, ...args], { cwd, encoding: "utf8", windowsHide: true, timeout: 5 * 60 * 1000 })
   const resultOf = ({ stdout }) => JSON.parse(/@@RESULT@@(.*)$/m.exec(stdout)?.[1] ?? "null")
   const web = join(REPO_ROOT, "apps/web")
-  const related = start(web, "related", "chromium", "components/ui/text.tsx")
+  const related = start(web, "related", "chromium", "components/calendar/calendar-load-error.tsx")
   T("worker-gate-hook: a helper in a folder with no node_modules lists the related chromium files with the Vitest of the workspace", related.status === 0 && resultOf(related)?.length > 0, related.stderr)
   const projectOf = start(web, "project-of", "__tests__/lib/app-version.test.ts")
   same("worker-gate-hook: the same helper copy names the project of a web test file", [projectOf.status, resultOf(projectOf)], [0, "jsdom"])
