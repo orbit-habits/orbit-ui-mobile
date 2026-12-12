@@ -39,6 +39,7 @@ import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { buildUpgradeHref } from '@/lib/upgrade-route'
 import { beginStepUpChallenge, clearPendingApiKeyPermission, readPendingApiKeyPermission, rememberApiKeyCreationPermission, readApiKeyExpiryDraft, retainApiKeyExpiryDraft } from '@/lib/step-up-storage'
+import { setPendingApiKeyRevoke } from '@/lib/pending-api-key-revoke'
 import { useAuthStore } from '@/stores/auth-store'
 import { getAccountGeneration } from '@/lib/session-epoch'
 
@@ -339,7 +340,7 @@ function useApiKeyStepUp(isReadOnly: boolean, expiresAt: string) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
 
-  async function start() {
+  async function begin(revokeKeyId: string | null) {
     if (busy) return
     const startingAccountGeneration = getAccountGeneration()
     const ownsAccount = () => getAccountGeneration() === startingAccountGeneration
@@ -355,8 +356,10 @@ function useApiKeyStepUp(isReadOnly: boolean, expiresAt: string) {
       await beginStepUpChallenge('keys', accountId)
       if (!ownsAccount()) return
       rememberApiKeyCreationPermission(isReadOnly)
+      setPendingApiKeyRevoke(revokeKeyId === null || accountId === null ? null : { keyId: revokeKeyId, accountId })
       retainApiKeyExpiryDraft(expiresAt)
       router.push('/step-up?operation=keys')
+      setBusy(false)
     } catch {
       if (!ownsAccount()) return
       setError(true)
@@ -364,7 +367,7 @@ function useApiKeyStepUp(isReadOnly: boolean, expiresAt: string) {
     }
   }
 
-  return { busy, error, start }
+  return { busy, error, start: () => begin(null), startRevoke: (keyId: string) => begin(keyId) }
 }
 
 export function ProfileApiKeys({ profile, unlocked, guided = false }: Readonly<ProfileApiKeysProps>) {
@@ -387,6 +390,7 @@ export function ProfileApiKeys({ profile, unlocked, guided = false }: Readonly<P
     hasProAccess: hasProAccess && unlocked,
     isOnline,
     queryClient,
+    onRevokeGrantRequired: stepUp.startRevoke,
     t,
   })
 
