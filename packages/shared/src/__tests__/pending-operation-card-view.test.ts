@@ -1501,9 +1501,9 @@ it('keeps the execute response offer on the card state of a done execution only'
   const response = agentExecuteOperationResponseSchema.parse({ operation, nextAction: astraOfferFixture })
   expect(response.nextAction).toEqual(astraOfferFixture)
   expect(pendingOperationExecutionPatch({ ok: true, response }).completedNextAction).toEqual(astraOfferFixture)
-  expect(pendingOperationExecutionPatch({ ok: true, response: { ...response, nextAction: undefined } }).completedNextAction).toBeNull()
-  expect(pendingOperationExecutionPatch({ ok: true, response: { ...response, nextAction: { kind: 'invented' } as never } }).completedNextAction).toBeNull()
-  expect(pendingOperationExecutionPatch({ ok: true, response: { ...response, operation: { ...response.operation, status: 'Denied' } } }).completedNextAction).toBeNull()
+  expect(pendingOperationExecutionPatch({ ok: true, response: { ...response, nextAction: undefined } }).completedNextAction).toBeUndefined()
+  expect(pendingOperationExecutionPatch({ ok: true, response: { ...response, nextAction: { kind: 'invented' } as never } }).completedNextAction).toBeUndefined()
+  expect(pendingOperationExecutionPatch({ ok: true, response: { ...response, operation: { ...response.operation, status: 'Denied' } } }).completedNextAction).toBeUndefined()
 })
 
 it('revises placement through the displayed preview choice without executing it', () => {

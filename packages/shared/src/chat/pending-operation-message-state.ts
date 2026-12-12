@@ -22,7 +22,7 @@ export function pendingOperationExecutionPatch(result: PendingOperationExecution
   return {
     status: getPendingOperationExecutionStatus(result),
     completedOperation: redactCompletedOperationSecret(result.response?.operation),
-    completedNextAction: getPendingOperationExecutionNextAction(result),
+    completedNextAction: getPendingOperationExecutionNextAction(result) ?? undefined,
     canRetry: getPendingOperationExecutionCanRetry(result),
   }
 }
