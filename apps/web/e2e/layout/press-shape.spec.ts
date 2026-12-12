@@ -19,6 +19,8 @@ import { expectDayCircleHover } from './calendar-day-circle-helpers'
 import { expectInteractionFill } from './label-interaction-fill'
 import { onLiveNode } from './on-live-node'
 
+test.use({ guidedFlows: true })
+
 const habit = habitScheduleItemSchema.parse(makeHabitScheduleItem({
   title: 'Beber água',
   dueDate: '2026-09-04',
@@ -96,15 +98,13 @@ for (const width of [412, 1280] as const) {
       await context.route(`${LAYOUT_ORIGIN}${buildRecapRequestUrl('week')}`,
         (route) => route.fulfill({ json: recapResponseSchema.parse(createMockRecap()) }))
       await page.goto('/wrapped')
-      const restingChip = page.locator('.chip:not(.chip-active)').first()
-      const activeChip = page.locator('.chip.chip-active').first()
-      await expectHoverOnHitArea(restingChip, 'pill', '--bg-hover')
-      await expectHoverOnHitArea(activeChip, 'pill', '--bg-hover')
-      for (const chip of [restingChip, activeChip]) {
-        const chipBox = await chip.boundingBox()
-        expect(chipBox!.height, 'a chip paints its whole 48px hit area').toBeGreaterThanOrEqual(48)
-        const chipPseudo = await chip.evaluate((element) => getComputedStyle(element, '::after').content)
-        expect(chipPseudo, 'a chip carries no hit area the fill cannot reach').toBe('none')
+      const restingOption = page.locator('[data-wrapped-cover] .orbit-option-card:not([data-selected])').first()
+      const activeOption = page.locator('[data-wrapped-cover] .orbit-option-card[data-selected]').first()
+      await expectHoverOnHitArea(restingOption, 20, '--bg-hover')
+      await expectHoverOnHitArea(activeOption, 20, '--bg-hover')
+      for (const option of [restingOption, activeOption]) {
+        const optionBox = await option.boundingBox()
+        expect(optionBox!.height, 'a period option paints its whole 48px hit area').toBeGreaterThanOrEqual(48)
       }
       await page.getByRole('button', { name: ptBr.wrapped.start, exact: true }).click()
       await expectFullTouchTarget(page.getByRole('button', { name: ptBr.wrapped.close, exact: true }), 'pill', '--bg-hover')
@@ -157,7 +157,7 @@ for (const width of [412, 1280] as const) {
       await expectFullTouchTarget(monthTitle, 12, '--bg-hover')
       await expectHoverOnHitArea(page.getByRole('radiogroup').getByRole('radio', { checked: false }).first(), 8)
       await monthTitle.click()
-      const monthPicker = page.getByRole('dialog', { name: ptBr.calendar.monthPicker, exact: true })
+      const monthPicker = page.getByRole('dialog', { name: ptBr.calendar.monthPickerQuestion, exact: true })
       const yearTitle = monthPicker.getByRole('button', { name: new RegExp(`, ${ptBr.common.selectYear}$`) })
       await expectFullTouchTarget(yearTitle, 12, '--bg-hover')
       await yearTitle.click()
@@ -168,46 +168,49 @@ for (const width of [412, 1280] as const) {
       await expectDayCircleHover(page.locator('button[data-testid^="calendar-day-select-"]').first())
     })
 
-    test('fills checklist, reminder, and date-picker targets', async ({ page }) => {
-      await page.goto('/habits/new')
-      const screen = page.locator('[data-habit-create-screen]')
-      await expect(screen).toBeVisible()
-      const recurringTitleThatShowsEndDate = 'Beber água todo dia'
-      const habitType = screen.getByRole('radio', { name: new RegExp(ptBr.habits.form.typeHabit) })
-      await habitType.click()
-      await expect(habitType).toBeChecked()
-      await screen.getByRole('textbox', { name: ptBr.habits.form.describe, exact: true }).fill(recurringTitleThatShowsEndDate)
-      await screen.getByRole('button', { name: ptBr.habits.form.moreDetails }).click()
-      const disclosure = screen.locator('.habit-form-disclosure[data-open="true"]')
-      await disclosure.getByPlaceholder(ptBr.habits.form.checklistPlaceholder).fill('Beber água')
-      await disclosure.getByPlaceholder(ptBr.habits.form.checklistPlaceholder).press('Enter')
-      const step = disclosure.locator('.checklist-drag-handle').locator('xpath=..')
-      await step.hover()
-      await expectFullTouchTarget(step.locator('.checklist-drag-handle'), 'pill')
-      for (const label of [ptBr.habits.form.duplicateChecklistItem, ptBr.habits.form.removeChecklistItem]) {
+    test.describe('classic create form', () => {
+      test.use({ guidedFlows: false })
+      test('fills checklist, reminder, and date-picker targets', async ({ page }) => {
+        await page.goto('/habits/new')
+        const screen = page.locator('[data-habit-create-screen]')
+        await expect(screen).toBeVisible()
+        const recurringTitleThatShowsEndDate = 'Beber água todo dia'
+        const habitType = screen.getByRole('radio', { name: new RegExp(ptBr.habits.form.typeHabit) })
+        await habitType.click()
+        await expect(habitType).toBeChecked()
+        await screen.getByRole('textbox', { name: ptBr.habits.form.describe, exact: true }).fill(recurringTitleThatShowsEndDate)
+        await screen.getByRole('button', { name: ptBr.habits.form.moreDetails }).click()
+        const disclosure = screen.locator('.habit-form-disclosure[data-open="true"]')
+        await disclosure.getByPlaceholder(ptBr.habits.form.checklistPlaceholder).fill('Beber água')
+        await disclosure.getByPlaceholder(ptBr.habits.form.checklistPlaceholder).press('Enter')
+        const step = disclosure.locator('.checklist-drag-handle').locator('xpath=..')
         await step.hover()
-        await expectFullTouchTarget(step.getByRole('button', { name: label }), 'pill')
-      }
-      await expectFullTouchTarget(disclosure.getByRole('button', { name: ptBr.habits.form.clearChecklist, exact: true }), 'pill')
-      await screen.getByRole('button', { name: new RegExp(ptBr.habits.form.timingAndReminder) }).click()
-      const timing = page.getByRole('dialog', { name: ptBr.habits.form.timingAndReminder, exact: true })
-      const time = timing.getByRole('textbox', { name: ptBr.habits.form.exactTime })
-      await time.fill('08:00')
-      await time.press('Tab')
-      const reminders = timing.getByRole('switch', { name: ptBr.habits.form.reminder, exact: true })
-      if (await reminders.getAttribute('aria-checked') !== 'true') await reminders.click()
-      await timing.getByRole('button', { name: ptBr.habits.form.reminderAdd }).click()
-      await timing.getByRole('button', { name: ptBr.habits.form.reminderCustom, exact: true }).click()
-      await timing.getByRole('spinbutton', { name: ptBr.habits.form.reminderCustomLabel }).fill('45')
-      const customReminder = timing.getByRole('spinbutton', { name: ptBr.habits.form.reminderCustomLabel }).locator('..').locator('..')
-      const addCustomReminder = customReminder.getByRole('button', { name: ptBr.common.add, exact: true })
-      await expectFullTouchTarget(addCustomReminder, 'pill')
-      await addCustomReminder.click()
-      await expect(timing.getByText(`45 ${ptBr.habits.form.reminderMinutes}`, { exact: true })).toBeVisible()
-      await timing.getByRole('button', { name: ptBr.common.done, exact: true }).click()
-      await disclosure.getByRole('button', { name: ptBr.habits.form.addEndDate, exact: true }).click()
-      await disclosure.getByRole('button', { name: `${ptBr.habits.form.endDateQuestion}, ${ptBr.common.selectDate}`, exact: true }).click()
-      await expectFullTouchTarget(page.getByRole('dialog').last().getByRole('button', { name: ptBr.common.selectYear }), 8)
+        await expectFullTouchTarget(step.locator('.checklist-drag-handle'), 'pill')
+        for (const label of [ptBr.habits.form.duplicateChecklistItem, ptBr.habits.form.removeChecklistItem]) {
+          await step.hover()
+          await expectFullTouchTarget(step.getByRole('button', { name: label }), 'pill')
+        }
+        await expectFullTouchTarget(disclosure.getByRole('button', { name: ptBr.habits.form.clearChecklist, exact: true }), 'pill')
+        await screen.getByRole('button', { name: new RegExp(ptBr.habits.form.timingAndReminder) }).click()
+        const timing = page.getByRole('dialog', { name: ptBr.habits.form.timingAndReminder, exact: true })
+        const time = timing.getByRole('textbox', { name: ptBr.habits.form.exactTime })
+        await time.fill('08:00')
+        await time.press('Tab')
+        const reminders = timing.getByRole('switch', { name: ptBr.habits.form.reminder, exact: true })
+        if (await reminders.getAttribute('aria-checked') !== 'true') await reminders.click()
+        await timing.getByRole('button', { name: ptBr.habits.form.reminderAdd }).click()
+        await timing.getByRole('button', { name: ptBr.habits.form.reminderCustom, exact: true }).click()
+        await timing.getByRole('spinbutton', { name: ptBr.habits.form.reminderCustomLabel }).fill('45')
+        const customReminder = timing.getByRole('spinbutton', { name: ptBr.habits.form.reminderCustomLabel }).locator('..').locator('..')
+        const addCustomReminder = customReminder.getByRole('button', { name: ptBr.common.add, exact: true })
+        await expectFullTouchTarget(addCustomReminder, 'pill')
+        await addCustomReminder.click()
+        await expect(timing.getByText(`45 ${ptBr.habits.form.reminderMinutes}`, { exact: true })).toBeVisible()
+        await timing.getByRole('button', { name: ptBr.common.done, exact: true }).click()
+        await disclosure.getByRole('button', { name: ptBr.habits.form.addEndDate, exact: true }).click()
+        await disclosure.getByRole('button', { name: `${ptBr.habits.form.endDateQuestion}, ${ptBr.common.selectDate}`, exact: true }).click()
+        await expectFullTouchTarget(page.getByRole('dialog').last().getByRole('button', { name: ptBr.common.selectYear }), 8)
+      })
     })
 
     test('fills calendar week navigation and all-day overflow targets', async ({ page, context }) => {
