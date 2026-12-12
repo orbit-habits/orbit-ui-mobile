@@ -58,7 +58,7 @@ export function TrialExpiredDialog({ pausedFeatures, savingsPercent, onSeePlans,
             <View style={styles.fullWidth}>
               <SettingsGroup>
                 {pausedFeatures.map((featureKey) => (
-                  <ListRow readOnly textMode="label" key={featureKey} title={t(featureKey)} description={t('trial.expired.paused')} />
+                  <ListRow readOnly textMode="label" placement="column" key={featureKey} title={t(featureKey)} description={t('trial.expired.paused')} />
                 ))}
               </SettingsGroup>
             </View>
