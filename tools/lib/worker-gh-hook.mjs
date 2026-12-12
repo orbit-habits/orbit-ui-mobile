@@ -7,6 +7,7 @@
  * Claude and `agy` workers both run this hook, so the one rule holds for each of them.
  * It reads the command text, so it does not see a `gh` call that a script or a `bash -c` string makes.
  * It copies no flag table of `env`, `sudo`, `timeout` or `xargs`: it blocks a `gh`, `git`, `sleep` or `watch` word behind their flags.
+ * No list of wrappers is complete, so it fails closed: a `gh` or `git` word behind another program is denied, unless that program runs none.
  */
 
 import { spawnSync } from "node:child_process"
@@ -17,10 +18,13 @@ import { parseArgs } from "node:util"
 
 /** Words that can stand before a program, so the program is a later word of the command. */
 const PREFIX_WORDS = new Set(["!", "{", "builtin", "command", "do", "elif", "else", "env", "exec", "if", "nice", "nohup", "sudo", "then", "time", "timeout", "until", "while", "xargs"])
-const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/
+const ASSIGNMENT = /^[A-Za-z_]\w*(?:\[.*\])?\+?=/
 const DURATION = /^(?:\d+(?:\.\d*)?|\.\d+)[smhd]?$/
 /** The programs that this hook rules on, so a flag of a prefix word may not stand before one. */
 const GUARDED_PROGRAMS = new Set(["gh", "git", "sleep", "watch"])
+const CALL_PROGRAMS = new Set(["gh", "git"])
+/** Programs that start no other program from their arguments, so a `gh` or `git` word after one of them is data. */
+const NON_RUNNING_PROGRAMS = new Set(["cat", "chmod", "cp", "echo", "egrep", "fgrep", "file", "grep", "head", "ls", "printf", "stat", "strings", "tail", "type", "wc", "whereis", "which"])
 
 /** The `gh` commands that a code worker may run in each group: the reads and the local checkout. */
 const GH_ALLOWED = Object.freeze({
@@ -182,24 +186,34 @@ const prefixOf = (words) => {
 }
 
 /**
+ * The place of the program in the words of one command. `flag` is the prefix flag that hides a `gh`, `git`, `sleep` or `watch`
+ * word, or null. That word is then read as the program, so a push and a CI wait keep their own reason. `xargs` says that `xargs`
+ * stood in the prefix: it appends the words of its stdin to the call, and the hook cannot read stdin. `lookup` says that the command
+ * is `command -v` or `command -V`, which runs nothing.
+ */
+const programOf = (words) => {
+  const { at, flag, lookup, xargs } = prefixOf(words)
+  const hidden = flag === -1 ? -1 : words.findIndex((word, index) => index > flag && GUARDED_PROGRAMS.has(nameOf(word)))
+  return hidden === -1 ? { at, flag: null, lookup: lookup && flag === -1, xargs } : { at: hidden, flag: words[flag], lookup: false, xargs }
+}
+
+/** The places of the `gh` and `git` words behind a program that can run them: a wrapper that no list names. */
+const wrappedCalls = (words) => {
+  const { at, lookup } = programOf(words)
+  const program = nameOf(words[at] ?? "")
+  if (lookup || CALL_PROGRAMS.has(program) || NON_RUNNING_PROGRAMS.has(program)) return []
+  return words.flatMap((word, index) => (index > at && CALL_PROGRAMS.has(nameOf(word)) ? [index] : []))
+}
+
+/**
  * The places where the program of one command can start. A flag of a prefix word can take the next word as its value, and the
- * hook copies no flag table, so after such a flag each later word can be the program.
+ * hook copies no flag table, so after such a flag each later word can be the program. So can each wrapped `gh` or `git` word.
  */
 export const programStarts = (words) => {
   const { at, flag, lookup } = prefixOf(words)
   if (lookup && flag === -1) return []
-  return flag === -1 ? [at] : words.map((_, index) => index).slice(flag + 1)
-}
-
-/**
- * The place of the program in the words of one command. `flag` is the prefix flag that hides a `gh`, `git`, `sleep` or `watch`
- * word, or null. That word is then read as the program, so a push and a CI wait keep their own reason. `xargs` says that `xargs`
- * stood in the prefix: it appends the words of its stdin to the call, and the hook cannot read stdin.
- */
-const programOf = (words) => {
-  const { at, flag, xargs } = prefixOf(words)
-  const hidden = flag === -1 ? -1 : words.findIndex((word, index) => index > flag && GUARDED_PROGRAMS.has(nameOf(word)))
-  return hidden === -1 ? { at, flag: null, xargs } : { at: hidden, flag: words[flag], xargs }
+  const starts = flag === -1 ? [at] : words.map((_, index) => index).slice(flag + 1)
+  return [...new Set([...starts, ...wrappedCalls(words)])]
 }
 
 /** The arguments of the `gh` call of one command and the place of `gh` in it, or null when the command runs another program. */
@@ -396,6 +410,7 @@ const xargsDenial = (words, call) => {
   return null
 }
 
+const wrappedReason = (program, word) => `\`${program}\` can run the \`${word}\` word after it, so the hook cannot read the call. Start the call with \`gh\` or \`git\` and write the whole call, as in \`gh pr view 50\``
 const PUSH_REASON = "the driver pushes your commits. Commit your work and end your run"
 const PULL_REASON = "the driver opens the pull request. Write its title and body to `orbit-pull.md` in your git directory (`git rev-parse --absolute-git-dir`), commit your work and end your run"
 
@@ -426,6 +441,8 @@ export const ghDenial = ({ command, cwd, own, read = SYSTEM_READ }) => {
     if (gitVerb(words) === "push") return PUSH_REASON
     const { flag } = programOf(words)
     if (flag !== null) return `\`${flag}\` follows a prefix word, so the hook cannot tell which word is the program. Write the program first, as in \`gh pr view\`, with no prefix flag before it`
+    const [wrapped] = wrappedCalls(words)
+    if (wrapped !== undefined) return wrappedReason(words[programOf(words).at], nameOf(words[wrapped]))
     const call = ghCallOf(words)
     if (programOf(words).xargs) {
       const open = xargsDenial(words, call)
