@@ -1212,6 +1212,27 @@ const ownerWorkQuestion = (verdict) => ({
 /** The report of a gate verdict `owner`: the item, the head that the review read, then the question. */
 const GATE_REPORT = /^(\S+)#(\d+) gate review at ([0-9a-f]{7,64}): NEEDS_DECISION:/
 
+/** The report of a lock review verdict `owner`: the item, the head that the lock judge read and the unnamed paths as JSON, then the question. */
+const LOCK_REPORT = /^(\S+)#(\d+) lock review at ([0-9a-f]{7,64}) \(paths: (\[.*?\])\): NEEDS_DECISION:/
+
+/** The lock report that a held ticket carries, or null: the item, the pull request number, the head and the paths. */
+const lockReportOf = (reason) => {
+  const held = LOCK_REPORT.exec(reason)
+  if (held === null) return null
+  try {
+    const paths = JSON.parse(held[4])
+    return Array.isArray(paths) && paths.length > 0 ? { repoKey: held[1], number: Number(held[2]), head: held[3], paths } : null
+  } catch { return null }
+}
+
+/** A lock question that is no step for the owner's hands is an engineering call, so the worker drops the change, as the lock judge `drop` verdict orders. */
+const lockDropVerdict = (verdict) => ({
+  disposition: "decided",
+  answer: `Drop: the worker removes the change to the locked paths. ${verdict.recommendation}`,
+  source: `the judge on the lock review: ${verdict.reason}`,
+  nextStep: "Remove the change to the locked paths from the pull request and apply the decision above.",
+})
+
 /** A gate question that is no step for the owner's hands is an engineering call, so it becomes a fix order that keeps the safety rule intact. */
 const gateFixVerdict = (verdict) => ({
   disposition: "decided",
@@ -1243,6 +1264,21 @@ const settleGateVerdict = async (env, { pull, repoKey, head, verdict, stamp }) =
 }
 
 /**
+ * Applies a judge decision on a lock review verdict `owner`. Only an explicit `Name:` answer names the paths in the `## Permanent fix`
+ * section, so the lock opens and the bar decides. Any other answer leaves the standing `owner` verdict with no hold, so the next plan orders the worker to drop the change.
+ * A decision about an older head changes nothing: the new head has its own lock review.
+ */
+const settleLockVerdict = async (env, { ticket, pull, repoKey, lock, verdict }) => {
+  if (pull.headSha !== lock.head || !/^name:/i.test(verdict.answer)) return
+  const day = new Date(env.now()).toISOString().slice(0, 10)
+  const named = withPermanentFixPaths(ticket.body ?? "", lock.paths, `named by the judge ${day}`)
+  if (named === null) throw new Error(`the ticket of ${repoKey}#${pull.number} has no Permanent fix section to name ${lock.paths.join(", ")} in`)
+  await env.github.updateBody(ticket.number, named)
+  ticket.body = named
+  log(env, `${repoKey}#${pull.number}`, "lock-judge name", lock.paths.join(", "))
+}
+
+/**
  * Runs the `/questions` judge before any `needs-owner` report becomes an Ecliptic decision. When the item is not the owner's, it
  * writes the decision under `## Owner decisions`, posts the `orbit-decision` and `owner-answer` markers, removes `needs:owner` and
  * creates no Ecliptic decision. Only an owner-only item goes to Ecliptic, with the judge's recommendation and reason.
@@ -1252,9 +1288,10 @@ const judgeAndSettleReport = async (env, mem, { ticket, pull = null, repoKey = t
   if ((mem.judgeRetryUntil.get(retryKey) ?? 0) > env.now()) return
   // The report of a gate verdict `owner` names its head. The judge settles it as a pass or a fix order, and only a step for the owner's hands stays his.
   const gate = lockLabel === GATE_LABEL && pull !== null ? GATE_REPORT.exec(report.reason) : null
+  const lock = lockLabel === DESIGN_LABEL && pull !== null ? lockReportOf(report.reason) : null
   let verdict = null
   try {
-    verdict = parseJudgeVerdict(await env.judgeReport({ ticket, pull, repoKey, report, feedback: mem.judgeFeedback.get(retryKey) ?? [], gate: gate !== null }))
+    verdict = parseJudgeVerdict(await env.judgeReport({ ticket, pull, repoKey, report, feedback: mem.judgeFeedback.get(retryKey) ?? [], gate: gate !== null, lock: lock !== null }))
   } catch (error) {
     log(env, `ticket#${ticket.number}`, "judge-error", error.message)
   }
@@ -1284,6 +1321,7 @@ const judgeAndSettleReport = async (env, mem, { ticket, pull = null, repoKey = t
     }
   }
   if (gate !== null && verdict.disposition === "owner" && verdict.category !== "account") verdict = gateFixVerdict(verdict)
+  if (lock !== null && verdict.disposition === "owner" && verdict.category !== "account") verdict = lockDropVerdict(verdict)
   // Only an `account` item is a step for the owner. A product, money, brand, legal or safety item is a choice that is his, and it always reaches him.
   if (verdict.disposition === "owner" && verdict.category === "account") {
     const outside = typeof env.ownerStepProblems === "function" ? await env.ownerStepProblems(`${verdict.question}\n${verdict.recommendation}`) : []
@@ -1308,6 +1346,7 @@ const judgeAndSettleReport = async (env, mem, { ticket, pull = null, repoKey = t
     mem.judgeRefusals.delete(retryKey)
     await recordJudgeDecision(env, { ticket, pull, repoKey, verdict, stamp })
     if (gate !== null) await settleGateVerdict(env, { pull, repoKey, head: gate[3], verdict, stamp })
+    if (lock !== null) await settleLockVerdict(env, { ticket, pull, repoKey, lock, verdict })
     return
   }
   if (!ticket.labels.includes(OWNER)) {
@@ -1319,7 +1358,7 @@ const judgeAndSettleReport = async (env, mem, { ticket, pull = null, repoKey = t
   await env.github.comment("tickets", ticket.number, ownerMarked)
   ticket.comments.push({ kind: "owner-question", author: owner, body: ownerMarked, createdAt: stamp })
   const ownerReport = { ...reportOf(ownerBody, stamp, "owner-question"), question: verdict.step ? null : verdict.question, reason: verdict.question }
-  await ask(env, { ticket, report: ownerReport, link: issueLink(env, ticket.number), recommendation: verdict.recommendation, reason: verdict.reason, lockLabel, repoKey, prNumber: pull?.number ?? null, headSha: pull?.headSha ?? null })
+  await ask(env, { ticket, report: ownerReport, link: issueLink(env, ticket.number), recommendation: verdict.recommendation, reason: verdict.reason, lockLabel, repoKey, prNumber: pull?.number ?? null, headSha: pull?.headSha ?? null, namePaths: lock?.paths ?? null })
   log(env, `ticket#${ticket.number}`, "judge-owner", `${verdict.category}: ${oneLine(verdict.question)}`)
 }
 
@@ -1344,9 +1383,10 @@ const settleQuestions = async (env, mem, tickets, states = []) => {
       await ask(env, { ticket, report: shaped, link: issueLink(env, ticket.number), recommendation: parsed.recommendation, reason: parsed.reason }).catch((error) => log(env, `ticket#${ticket.number}`, "ask-error", error.message))
     } else if (typeof env.judgeReport === "function" && canJudgeReport(report)) {
       // A gate report that the judge did not settle runs again on its own pull request, with the gate rule.
-      const held = GATE_REPORT.exec(report.reason)
-      const gatePull = held === null ? null : states.find((state) => state.repositoryKey === held[1])?.pulls.find((entry) => entry.number === Number(held[2])) ?? null
-      await judgeAndSettleReport(env, mem, gatePull === null ? { ticket, pull: trackedPull, repoKey: ticket.repoKey, report } : { ticket, pull: gatePull, repoKey: held[1], report, lockLabel: GATE_LABEL }).catch((error) => log(env, `ticket#${ticket.number}`, "judge-error", error.message))
+      const held = GATE_REPORT.exec(report.reason) ?? LOCK_REPORT.exec(report.reason)
+      const heldPull = held === null ? null : states.find((state) => state.repositoryKey === held[1])?.pulls.find((entry) => entry.number === Number(held[2])) ?? null
+      const heldLabel = GATE_REPORT.test(report.reason) ? GATE_LABEL : DESIGN_LABEL
+      await judgeAndSettleReport(env, mem, heldPull === null ? { ticket, pull: trackedPull, repoKey: ticket.repoKey, report } : { ticket, pull: heldPull, repoKey: held[1], report, lockLabel: heldLabel }).catch((error) => log(env, `ticket#${ticket.number}`, "judge-error", error.message))
     } else {
       await ask(env, { ticket, report, link: issueLink(env, ticket.number) }).catch((error) => log(env, `ticket#${ticket.number}`, "ask-error", error.message))
     }
@@ -3299,6 +3339,11 @@ const runLockReview = async (env, mem, ctx, pull, { unnamed }) => {
   pull.comments.push({ kind: LOCK_REVIEW_KIND, author: owner, body: reviewBody, createdAt: stamp })
   log(env, item, `lock-review ${verdict.verdict}`, oneLine(verdict.reason))
   if (verdict.verdict !== "owner") return
+  // A lock verdict `owner` goes to the judge first, like each other held report. It names the paths or drops them, and only a step for the owner's hands stays his.
+  if (typeof env.judgeReport === "function") {
+    const text = `${item} changes locked paths that the Permanent fix does not name (${unnamed.join(", ")}): ${verdict.question}`
+    return needsOwner(env, mem, { ticket, pull, repoKey, reason: `${item} lock review at ${pull.headSha} (paths: ${JSON.stringify(unnamed)}): NEEDS_DECISION: ${text}\nRecommendation: ${verdict.recommendation}\nReason: ${verdict.reason}`, lockLabel: DESIGN_LABEL })
+  }
   if (!ticket.labels.includes(OWNER)) {
     await env.github.editLabels("tickets", ticket.number, { add: [OWNER] })
     ticket.labels.push(OWNER)
