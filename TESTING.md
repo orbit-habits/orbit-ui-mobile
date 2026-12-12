@@ -82,8 +82,10 @@ install and for the runner. The image is a 1.74 GB download and has no cache ent
 the two install steps against a stand-in SDK manager.
 
 `tools/android-boot.mjs` clears storage, cold starts once and waits up to 90 seconds for the
-signed-out onboarding title or input label from either locale in a visible, enabled
-accessibility node owned by the app. The keyboard can clip either one, so either label passes. It then waits
+signed-out first screen: the `question-flow` resource id of the shared question frame in a visible,
+enabled accessibility node owned by the app. The onboarding with `orbit_guided_flows` off has no such
+frame, so its title or input label from either locale also passes. The first-run mobile test of the
+guided onboarding imports the id from the gate. It then waits
 15 seconds for deferred startup work and requires the same process and first screen to survive.
 The forced-update dialog fails immediately with a build-below-server-minimum verdict, including
 when it appears during settling over the first screen. The gate taps the Wait control of an

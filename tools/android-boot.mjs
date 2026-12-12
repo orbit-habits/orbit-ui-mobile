@@ -8,6 +8,9 @@ import { setTimeout } from "node:timers/promises"
 import { SaxesParser } from "saxes"
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..")
+// React Native writes a testID to the Android resource-id. The shared QuestionFlow frame draws the guided intro and every
+// question, so this id does not change with the copy, the locale or the order of the steps.
+export const QUESTION_FLOW_ID = "question-flow"
 const UPDATE_REQUIRED_FAILURE = "build version is below the server minimum (update-required dialog rendered)"
 const NOT_RESPONDING_FAILURE = "app is not responding before its first screen"
 const SETTLED_NOT_RESPONDING_FAILURE = "app is not responding after its first screen"
@@ -16,9 +19,9 @@ const USAGE = `usage: android-boot.mjs --apk <universal.apk> --package <applicat
   Install an AAB-derived APK on the connected, already booted CI emulator.
   Clear app storage and cold start once. Require the signed-out first screen,
   a surviving process after a settle period and no app-UID fatal logcat entries.
-  The first screen counts as rendered when the title of the first intro screen,
-  its skip control or its screen label is visible, or when the first question
-  shows its title or its input label (the keyboard can clip either one).
+  The first screen counts as rendered when the ${QUESTION_FLOW_ID} resource id is
+  visible. The onboarding without that frame counts when its title or its input
+  label is visible, because the keyboard can clip either one.
   Dismiss another process's Application Not Responding dialog with its Wait
   control inside the startup deadline and a 30 second settle deadline; the
   app's own dialog fails the boot. A screen capture without a hierarchy root
@@ -53,10 +56,10 @@ function visibleNodes(xml, packageName, accept) {
   parser.write(xml).close()
 }
 
-export function firstScreenRendered(xml, packageName, labels) {
+export function firstScreenRendered(xml, packageName, markers) {
   let found = false
   visibleNodes(xml, packageName, (attributes) => {
-    if (labels.includes(attributes.text) || labels.includes(attributes["content-desc"])) found = true
+    if ([attributes.text, attributes["content-desc"], attributes["resource-id"]].some((value) => markers.includes(value))) found = true
   })
   return found
 }
@@ -103,22 +106,12 @@ async function infrastructure(args) {
   }
 }
 
-// The first intro screen of the guided onboarding, read from the same list that the app renders, so a reordered intro moves this proof with it.
-export function firstIntroScreen() {
-  const source = readFileSync(join(ROOT, "packages/shared/src/utils/onboarding-guided.ts"), "utf8")
-  const screen = /ONBOARDING_INTRO_SCREENS\s*=\s*\[\s*'([a-z]+)'/.exec(source)?.[1]
-  if (!screen) throw new Error("packages/shared/src/utils/onboarding-guided.ts no longer lists ONBOARDING_INTRO_SCREENS")
-  return screen
-}
-
 export function startupLabels() {
   const translations = ["en", "pt-BR"].map((locale) => JSON.parse(readFileSync(join(ROOT, "packages/shared/src/i18n", `${locale}.json`), "utf8")))
-  const intro = firstIntroScreen()
   return {
-    // A signed-out cold start with cleared storage opens the first intro screen. Its title, skip control and screen label are stable text.
-    // The first question stays accepted for an install that already skipped the intro; its autofocused input opens the keyboard,
-    // which can clip either the title or the input label on the CI emulator.
-    firstScreen: translations.flatMap(({ onboarding: { flow } }) => [flow.guided.intro[intro].title, flow.guided.intro.skip, flow.guided.screenLabel, flow.what.title, flow.what.label]),
+    // With the flag `orbit_guided_flows` off the onboarding draws no QuestionFlow frame. Its autofocused input opens the
+    // keyboard, which can clip either the title or the input label on the CI emulator.
+    firstScreen: [QUESTION_FLOW_ID, ...translations.flatMap((locale) => [locale.onboarding.flow.what.title, locale.onboarding.flow.what.label])],
     updateRequired: translations.map((locale) => locale.forceUpdate.title),
   }
 }

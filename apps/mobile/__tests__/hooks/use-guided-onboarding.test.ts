@@ -1,11 +1,10 @@
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
+import { useGuidedOnboarding } from '@/hooks/use-guided-onboarding'
 
 const state = vi.hoisted(() => ({ resolvedConfig: undefined as { features: Record<string, { enabled: boolean; planRequirement: null }> } | undefined }))
 vi.mock('@/hooks/use-config', () => ({ useConfig: () => ({ resolvedConfig: state.resolvedConfig }) }))
-
-import { useGuidedOnboarding } from '@/hooks/use-guided-onboarding'
 
 async function read(): Promise<boolean> {
   let value: boolean | undefined
