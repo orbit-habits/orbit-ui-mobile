@@ -2694,12 +2694,13 @@ const closeCases = async () => {
   await heldFor("a Remaining line of owner items only launches no build and sets needs:owner", [merged(30, `Tracks ${REPOSITORY}#7\n\nRemaining: owner: set the listing URL`, "chore/ticket-7")], "owner: set the listing URL")
   await heldFor("a Remaining line that blocks on another ticket launches no build and sets needs:owner", [merged(30, `Tracks ${REPOSITORY}#7\n\nRemaining: owner: set the listing URL; blocked by #9`, "chore/ticket-7")], "blocked by #9")
   const ownerLast = [merged(30, `Tracks ${REPOSITORY}#7\n\nRemaining: owner: add the repository secret`, "chore/ticket-7")]
-  const decidedAfter = scenario({ tickets: [ticket(7, { comments: [launchRecord, comment("owner-answer", "The secret exists. Build the step.", -1800 * 1000)] })], routes: listed(ownerLast) })
+  const decidedAfter = scenario({ tickets: [ticket(7, { comments: [launchRecord, comment("needs-owner", "Add the secret.", -2400 * 1000), comment("owner-answer", "The secret exists. Build the step.", -1800 * 1000)] })], routes: listed(ownerLast) })
   await decidedAfter.run()
-  same("drive: an owner-answer comment after a merge that left only owner items launches one build and no needs-owner action", [decidedAfter.launched.length, only(decidedAfter.calls, "editLabels").length, needsOwnerComments(decidedAfter.calls, 7).length], [1, 0, 0])
+  same("drive: an owner-answer to a needs-owner report raised after a merge that left only owner items launches one build and no needs-owner action", [decidedAfter.launched.length, only(decidedAfter.calls, "editLabels").length, needsOwnerComments(decidedAfter.calls, 7).length], [1, 0, 0])
   const decidedBefore = scenario({ tickets: [ticket(7, { comments: [launchRecord, comment("owner-answer", "Old answer.", -7200 * 1000)] })], routes: listed(ownerLast) })
   await decidedBefore.run()
   same("drive: an owner-answer comment before the merge that left only owner items still gets needs-owner", [decidedBefore.launched.length, only(decidedBefore.calls, "editLabels").map((entry) => entry[3]), needsOwnerComments(decidedBefore.calls, 7).length], [0, [{ add: [OWNER_LABEL] }], 1])
+  await staleGrantCases(listed([merged(30, `Tracks ${REPOSITORY}#7\n\nRemaining: owner-work: run the Android emulator check`, "chore/ticket-7")]), launchRecord)
   const mixed = scenario({ tickets: [ticket(7, { comments: [launchRecord] })], routes: listed([merged(30, `Tracks ${REPOSITORY}#7\n\nRemaining: owner: set the listing URL; the settings screen`, "chore/ticket-7")]) })
   await mixed.run()
   T("drive: a Remaining line with one item that a worker can do launches one build", mixed.launched.length === 1 && only(mixed.calls, "editLabels").length === 0 && /the settings screen/.test(orderText(mixed)))
@@ -4705,6 +4706,26 @@ export const leftBehind = (scene, extra = {}, logText = "", stem = "chore-ticket
   return path
 }
 
+/** A grant lifts the Remaining stop of the last merge only when it answers a question raised after that merge, at -3600 s here. */
+const staleGrantCases = async (routes, launchRecord) => {
+  const ran = async (records) => {
+    const scene = scenario({ tickets: [ticket(7, { comments: [launchRecord, ...records] })], routes })
+    await scene.run()
+    return [scene.launched.length, only(scene.calls, "editLabels").flatMap((entry) => entry[3].add ?? [])]
+  }
+  const asked = (kind, offset) => comment(kind, "A question.", offset * 1000)
+  const answered = (offset) => comment("owner-answer", "No decision is left on this ticket.", offset * 1000)
+  const noted = comment(null, "<!-- orbit-decision -->\nKeep it.", -1800 * 1000)
+  const stopped = [0, ["owner-work"]]
+  same("drive: an owner-answer after the merge to a needs-owner report from before it keeps owner-work and builds nothing", await ran([asked("needs-owner", -7200), answered(-1800)]), stopped)
+  same("drive: an orbit-decision note after the merge with no question after it keeps owner-work and builds nothing", await ran([noted]), stopped)
+  same("drive: an owner-answer older than the newest question after the merge keeps owner-work and builds nothing", await ran([answered(-2400), asked("needs-owner", -1800)]), stopped)
+  // Ticket 2679: the question came 3412 s before the merge of ui#3194, and its answer 385 s after that merge.
+  same("drive: the replay of the ticket 2679 record keeps owner-work and builds nothing", await ran([asked("needs-owner", -3600 - 3412), answered(-3600 + 385)]), stopped)
+  same("drive: an owner-answer to an owner-question raised after the merge builds", await ran([asked("owner-question", -2400), answered(-1800)]), [1, []])
+  same("drive: an owner-answer in the same second as its question builds", await ran([asked("needs-owner", -1800), answered(-1800)]), [1, []])
+}
+
 const gatedReportCases = async () => {
   const gated = { labels: ["repo:ui", "Improvement", OWNER_LABEL] }
   const decisionTickets = [ticket(7, gated)]
@@ -4968,9 +4989,9 @@ const formerNameCases = async () => {
     await scene.run()
     same(`drive: ${label}`, scene.launched[0]?.invocation.model, model)
   }
-  const noted = scenario({ tickets: [ticket(7, { comments: [launchRecord, comment(null, "<!-- orbit-decision -->\nUse CSV.", -30 * MINUTE)] })], routes: [["--state merged", JSON.stringify([merged(7, "Remaining: owner: pick the export format", "chore/ticket-7")])]], ...MOVED })
+  const noted = scenario({ tickets: [ticket(7, { comments: [launchRecord, comment("needs-owner", "Pick the export format.", -40 * MINUTE), comment(null, "<!-- orbit-decision -->\nUse CSV.", -30 * MINUTE)] })], routes: [["--state merged", JSON.stringify([merged(7, "Remaining: owner: pick the export format", "chore/ticket-7")])]], ...MOVED })
   await noted.run()
-  same("drive: an orbit-decision note after the last merge ends the stop on its Remaining line", [noted.launched.length, needsOwnerComments(noted.calls, 7).length], [1, 0])
+  same("drive: an orbit-decision note that answers a question raised after the last merge ends the stop on its Remaining line", [noted.launched.length, needsOwnerComments(noted.calls, 7).length], [1, 0])
   const judgedTickets = [ticket(7, { comments: [launchRecord] })]
   const judged =scenario({ tickets: judgedTickets, routes: [["--state merged", JSON.stringify([merged(7, "Remaining: owner: pick the export format", "chore/ticket-7")])]], judgeReport: { disposition: "decided", answer: "Use CSV.", source: "FEATURES.md:1", nextStep: "Build the export." }, ...MOVED })
   keepWrites(judged, judgedTickets)
