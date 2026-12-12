@@ -94,6 +94,11 @@ export const cases = async () => {
   same("store-capture: a simulator without a signed-in account exits 1", await run(iosArgs, ENV, signedOut), 1)
   T("store-capture: it names the stored view and still shuts the simulator down", signedOut.errors.some((line) => line.includes("no stored view of an account")) && signedOut.log.at(-1) === "simctl shutdown PHONE", signedOut.errors.join("\n"))
 
+  const truncated = manifest(true).slice(0, 40)
+  const broken = stage(MANIFEST, truncated)
+  same("store-capture: a manifest that does not parse exits 1", await run(iosArgs, ENV, fakeSeams("")), 1)
+  same("store-capture: it keeps the manifest that does not parse", readFileSync(broken, "utf8"), truncated)
+
   const refused = fakeSeams("")
   for (const [name, bad] of [
     ["no --raw", ["--apk", apk]],

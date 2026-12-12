@@ -1,6 +1,6 @@
 // The device adapters of the store capture: adb on the dedicated emulator and simctl on an iOS simulator.
 // `exec` and `sleep` are the seams. An adapter has name, prepare, reset, open, screenshot, showAll and close.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
 export const APP_ID = "org.useorbit.app"
@@ -97,10 +97,8 @@ const storeAllView = (file) => {
  * "Would Like to Send You Notifications" never opens over a screen. simctl has no tap and no notification grant.
  */
 const storeNotificationsAsked = (file) => {
-  let manifest = {}
-  try {
-    manifest = JSON.parse(readFileSync(file, "utf8"))
-  } catch {}
+  // WHY: a fresh install has no manifest until the app stores its first value.
+  const manifest = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {}
   manifest["orbit:push-permission-asked"] = "1"
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, JSON.stringify(manifest))
