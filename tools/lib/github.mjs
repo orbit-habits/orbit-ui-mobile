@@ -554,7 +554,7 @@ export const checkTicket = (ticket, board = [], { primitives = primitiveList() }
     const earlier = board.filter((other) => other.number !== ticket.number && classOf(other.body)?.toLowerCase() === name.toLowerCase())
       .map((other) => ({ number: other.number, paths: permanentFixOf(other.body)?.paths ?? [] })).filter((other) => other.paths.length > 0)
     if (earlier.length > 0 && !earlier.some((other) => other.paths.some((path) => fix.paths.some((own) => samePath(own, path))))) {
-      problems.push(`The class "${name}" repeats ${earlier.map((other) => `#${other.number}`).join(", ")}. Name the code of that ticket in the \`## Permanent fix\` section: ${earlier.flatMap((other) => other.paths).slice(0, 6).join(", ")}.`)
+      problems.push(`The class "${name}" repeats ${earlier.map((other) => `#${other.number}`).join(", ")}. Name the code of that ticket in the \`## Permanent fix\` section: ${earlier.flatMap((other) => other.paths).join(", ")}.`)
     }
   }
   for (const text of laterEventCriteria(ticket.body ?? "")) {

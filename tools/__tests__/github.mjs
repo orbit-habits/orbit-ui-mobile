@@ -241,6 +241,8 @@ const ticketCases = async () => {
   check("ignores an earlier ticket of another class", bugTicket(bug(`${FIX}eslint-rules/other.cjs`, "Other class")), earlier, 0)
   check("ignores an earlier ticket with no paths", bugTicket(bug(`${FIX}eslint-rules/other.cjs`)), [{ number: 8, body: bug(`${FIX}none: no home`) }], 0)
   check("ignores an earlier none section whose reason holds a slash word", bugTicket(bug(`${FIX}eslint-rules/new.cjs`)), [{ number: 3, body: bug(`${FIX}none: an iOS/Android store setting`) }], 0)
+  const manyPaths = Array.from({ length: 9 }, (_, index) => `eslint-rules/earlier-${index}.cjs`)
+  same(`${N}: the repeat refusal names every path of the earlier ticket`, manyPaths.map((path) => checkTicket(bugTicket(bug(`${FIX}eslint-rules/other.cjs`)), [{ number: 7, state: "CLOSED", body: bug(`${FIX}${manyPaths.map((own) => `\`${own}\``).join(", ")}`) }], { primitives: null }).some((problem) => problem.includes(path))), manyPaths.map(() => true))
   check("refuses a repeat whose own none reason holds the earlier path", bugTicket(bug(`${FIX}none: see eslint-rules/label-fit.cjs`)), earlier, 1)
 
   const driver = `Problem\n\nFiled by: driver${SECTIONS}`
