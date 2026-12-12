@@ -202,7 +202,8 @@ export const noteSections = (comments) => {
 const findingsSection = (findings) =>
   findings.length === 0 ? "" : `\n\n## Findings to apply\n\n${findings.map((comment) => trimmed(comment.body.replace(/^<!-- orbit-drive:[a-z-]+ -->\n?/, ""))).join("\n\n")}`
 
-const instanceList = (review) =>
+/** The findings of a review, each with its place and its text. */
+const findingList = (review) =>
   review.blocking.map((finding) => `- ${finding.path === null ? "the review body" : `${finding.path}:${finding.line}`}\n\n${trimmed(finding.body).split("\n").map((line) => `  ${line}`).join("\n")}`).join("\n\n")
 
 const checkSection = (check, lineLimit = LOG_LINES_PER_CHECK) => {
@@ -211,8 +212,11 @@ const checkSection = (check, lineLimit = LOG_LINES_PER_CHECK) => {
   return `### ${check.name}${steps}${lines.length === 0 ? "" : `\n\n\`\`\`\n${lines.join("\n")}\n\`\`\``}`
 }
 
-/** The instruction of every fix order: the review or the check names one instance, and the worker fixes the class. */
-export const CLASS_RULE = "Fix the whole class of each finding in this round. Name the class. Search the whole tree for every instance of the class. Fix each instance. List each path in the commit message. Add a test that fails without the fix, and run it red before the fix."
+/** The instruction of a fix order: the worker fixes only the findings of the review. The class of each finding has its own ticket. */
+export const FINDINGS_RULE = "Fix only the findings below. Change no line that they do not need. Search the tree for no other instance: the class of each finding has its own ticket. For a finding about behaviour, add a test that fails without the fix, and run it red before the fix."
+
+/** The instruction of a ci-fix order: the worker fixes only what the failed checks name. */
+export const CHECKS_RULE = "Fix what the failed checks name. Run each failed check red before the fix and green after it. Search the tree for no other failure."
 
 const baseMergeSection = (baseMerge) => `The head is a clean merge of \`origin/main\`. The branch was green at \`${baseMerge.before}\` before the merge. The merge brought in these base commits:\n\n${baseMerge.commits.map((line) => `- ${line}`).join("\n")}\n\nThe cause is one of these commits and how it meets this branch. Find it and fix it.\n\n`
 
@@ -246,9 +250,9 @@ const kindSection = ({ kind, pull, review, failure, partNumber, partTotal, repla
     case "build part":
       return `Build Part ${partNumber} of this ticket and no other part. Rebase on \`origin/main\` before the first commit. End the pull request title with "(Part ${partNumber} of ${partTotal})".\n\n${DONE_RULE}\n\n${PROOF_STEP}`
     case "fix":
-      return `The pull request ${pull.number} has the head \`${pull.headSha}\`. Its latest review blocks the merge with the classes below. Each finding names one instance of a class. The class can have more instances.\n\n${instanceList(review)}\n\n${CLASS_RULE} Fix every class in one commit. Change no line that the classes do not need. Run the focused tests, the type check and the lint. Do not merge \`origin/main\`. Commit the fix and push nothing: the driver pushes it.`
+      return `The pull request ${pull.number} has the head \`${pull.headSha}\`. Its latest review blocks the merge with the findings below.\n\n${findingList(review)}\n\n${FINDINGS_RULE} Fix every finding in one commit. Change no line that the findings do not need. Run the focused tests, the type check and the lint. Do not merge \`origin/main\`. Commit the fix and push nothing: the driver pushes it.`
     case "ci-fix":
-      return `The pull request ${pull.number} has the head \`${pull.headSha}\`. These checks failed.\n\n${failure.baseMerge ? baseMergeSection(failure.baseMerge) : ""}${failure.checks.map((check) => checkSection(check)).join("\n\n")}\n\n${CLASS_RULE} Do not merge \`origin/main\`. Commit the fix and push nothing: the driver pushes it.`
+      return `The pull request ${pull.number} has the head \`${pull.headSha}\`. These checks failed.\n\n${failure.baseMerge ? baseMergeSection(failure.baseMerge) : ""}${failure.checks.map((check) => checkSection(check)).join("\n\n")}\n\n${CHECKS_RULE} Do not merge \`origin/main\`. Commit the fix and push nothing: the driver pushes it.`
     case "body-fix":
       if (failure.request) return `The pull request ${pull.number} has the head \`${pull.headSha}\`. The merge bar refuses its body.\n\n${failure.request}\n\nRead the body with \`gh pr view ${pull.number} --json body\`. Write the body again with \`gh pr edit --body-file\`. Keep every other line and the \`Tracks\` line. This order needs no commit and no push.`
       return `The pull request ${pull.number} has the head \`${pull.headSha}\`. Its body holds a closing line for the ticket, so the merge bar refuses it. Only the driver closes a ticket.\n\n${failure.lines.map((line) => `- \`${line}\``).join("\n")}\n\nRead the body with \`gh pr view ${pull.number} --json body\`. Write the body again with \`gh pr edit --body-file\`. Keep every other line and the \`Tracks\` line. Change each line above so that no close, fix or resolve word stands before the ticket reference: write the reference after a word such as \`for\` or in the \`Tracks\` line. Read the body again and check that no closing line is left. This order needs no commit and no push.`
