@@ -112,6 +112,12 @@ jobs:
         name: "Dash Ban: Baseline only shrinks"
         run: node tools/check-dashes.mjs --check-baseline
         if: ${{ !cancelled() }}
+      - id: test-mocks__1
+        name: "Test Mock Guard: Changed tests assert on no mock of repository code"
+        if: ${{ !cancelled() && (github.event_name == 'pull_request') }}
+        run: |
+          grep -zE '\.test\.tsx?$' "$RUNNER_TEMP/changed-paths-present.nul" \
+            | xargs -0 --no-run-if-empty node tools/check-test-mocks.mjs --files
       - id: mobile-fonts__1
         name: "Mobile Font Guard: Ban Rubik under apps/mobile"
         run: |
