@@ -16,7 +16,6 @@
   "__tests__/hooks/use-habits.test.ts": { "local/no-cache-or-translator-spy": { "count": 30 } },
   "__tests__/hooks/use-notifications.test.ts": { "local/no-cache-or-translator-spy": { "count": 7 } },
   "__tests__/hooks/use-report-event.test.tsx": { "local/no-cache-or-translator-spy": { "count": 1 } },
-  "__tests__/hooks/use-stripe-checkout-return.test.tsx": { "local/no-cache-or-translator-spy": { "count": 23 } },
   "__tests__/hooks/use-tags.test.ts": { "local/no-cache-or-translator-spy": { "count": 2 } },
   "__tests__/hooks/use-timezone-auto-sync.test.tsx": { "local/no-cache-or-translator-spy": { "count": 2 } },
   "__tests__/lib/account-event-connection.test.tsx": { "local/no-cache-or-translator-spy": { "count": 3 } },
