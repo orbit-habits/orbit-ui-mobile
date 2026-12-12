@@ -1,7 +1,7 @@
 /**
  * The size hooks of a code worker. `pre` is the PreToolUse hook: it denies a new file at the soft cap and every change at the
  * hard cap. `post` is the PostToolUse hook: it records the count and blocks a call that added a new file at the soft cap.
- * Both measure the worktree against `origin/main` with the one count of `diff-size.mjs`.
+ * Both measure the worktree against `origin/main` (the base of a stacked branch, `baseRefOf`) with the one count of `diff-size.mjs`.
  * The hook measures the worktree that holds the `cwd` of the call.
  */
 
@@ -11,11 +11,10 @@ import { tmpdir } from "node:os"
 import { dirname, isAbsolute, join, relative, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
-import { MAX_CHANGED_FILES, MAX_CHANGED_LINES, SOFT_CHANGED_LINES, changedFiles, changedLines, gitFiles, provedPaths } from "./diff-size.mjs"
+import { MAX_CHANGED_FILES, MAX_CHANGED_LINES, SOFT_CHANGED_LINES, baseRefOf, changedFiles, changedLines, gitFiles, provedPaths } from "./diff-size.mjs"
 import { CHECK_SCRIPT, GATE_PROGRAMS, GATE_SCRIPTS } from "./gate-commands.mjs"
 import { shellCommands } from "./worker-gh-hook.mjs"
 
-const BASE = "origin/main"
 const FILE_TOOLS = new Set(["Edit", "Write"])
 const SHELL_TOOLS = new Set(["Bash", "Monitor"])
 const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/
@@ -35,13 +34,15 @@ const git = (cwd, args) => {
  */
 export const measure = (cwd) => {
   const top = realpathSync(git(cwd, ["rev-parse", "--show-toplevel"]))
+  const base = baseRefOf(top)
   const gitDir = git(top, ["rev-parse", "--absolute-git-dir"])
   const merge = existsSync(join(gitDir, "MERGE_HEAD")) ? readFileSync(join(gitDir, "MERGE_HEAD"), "utf8").trim() : null
-  const files = gitFiles({ cwd: top, base: BASE })
-  const options = { proved: provedPaths({ cwd: top, base: BASE }) }
+  const files = gitFiles({ cwd: top, base })
+  const options = { proved: provedPaths({ cwd: top, base }) }
   const counted = changedFiles(files, options)
   return {
     top,
+    base,
     gitDir,
     lines: changedLines(files, options),
     additions: changedLines(files.map((file) => ({ ...file, deletions: 0 })), options),
@@ -75,9 +76,9 @@ const growthText = ({ lines, files }) =>
   `The diff is at ${lines} lines and ${files} files. ${MERGE_RULE} Resolve each conflict with the lines of either side or both sides and remove its markers in one edit.`
 
 /** The lines that one file text adds over the base of the merge in progress. Dropping a side's lines adds nothing. */
-const fileCount = (top, path, text) => {
-  const base = git(top, ["merge-base", BASE, "HEAD", "MERGE_HEAD"])
-  const shown = spawnSync("git", ["show", `${base}:${path}`], { cwd: top, encoding: "utf8", windowsHide: true })
+const fileCount = (top, base, path, text) => {
+  const mergeBase = git(top, ["merge-base", base, "HEAD", "MERGE_HEAD"])
+  const shown = spawnSync("git", ["show", `${mergeBase}:${path}`], { cwd: top, encoding: "utf8", windowsHide: true })
   const scratch = mkdtempSync(join(tmpdir(), "orbit-size-"))
   try {
     writeFileSync(join(scratch, "base"), shown.status === 0 ? shown.stdout : "")
@@ -95,13 +96,13 @@ const fileCount = (top, path, text) => {
  * True when an Edit or a Write of `path` raises its additions over the merge base, and null when the call names no text to
  * measure (an `agy` call names only the path). An Edit whose `old_string` is not in the file changes nothing, because the tool fails.
  */
-const addsLines = (input, top, path) => {
+const addsLines = (input, top, base, path) => {
   const full = join(top, path)
   const before = existsSync(full) ? readFileSync(full, "utf8") : ""
   const { content, old_string: from, new_string: to, replace_all: all } = input.tool_input
   if (input.tool_name === "Write" ? typeof content !== "string" : typeof from !== "string" || typeof to !== "string" || from === "") return null
   const after = input.tool_name === "Write" ? content : all === true ? before.split(from).join(to) : before.replace(from, () => to)
-  return fileCount(top, path, after) > fileCount(top, path, before)
+  return fileCount(top, base, path, after) > fileCount(top, base, path, before)
 }
 
 /** The words of a command with its leading variable assignments removed. */
@@ -164,7 +165,7 @@ export const preDenial = (input, counted) => {
     const merging = counted.merge !== null
     if (!atSoftCap && !merging) return null
     const inside = [worktreePath(counted.top, input.cwd, String(input.tool_input.file_path))].filter((path) => path !== null)
-    const growth = merging ? inside.map((path) => addsLines(input, counted.top, path)) : []
+    const growth = merging ? inside.map((path) => addsLines(input, counted.top, counted.base, path)) : []
     if (growth.includes(true)) return growthText(counted)
     if (!atSoftCap) return null
     if (growth.length > 0 && growth.every((adds) => adds === false) && inside.every((path) => counted.unmerged.includes(path))) return null

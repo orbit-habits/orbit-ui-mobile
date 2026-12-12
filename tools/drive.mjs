@@ -733,6 +733,29 @@ export const resultText = (logText) => {
 /** The branch of a part of a ticket, as the driver names it, with or without a rotation suffix. */
 const partBranch = (ticketNumber, partNumber) => new RegExp(`ticket-${ticketNumber}-part-${partNumber}(-r\\d+)?$`)
 
+/** The pull requests under `pull`, bottom first: each one's head is the base of the next. A pull request that merged in this tick still counts. */
+const pullsBelow = (pulls, pull) => {
+  const below = []
+  for (let next = pulls.find((other) => !other.crossRepository && other.headRef === pull.baseRef); next !== undefined && !below.includes(next) && next !== pull; next = pulls.find((other) => !other.crossRepository && other.headRef === next.baseRef)) below.unshift(next)
+  return below
+}
+
+/**
+ * The head branch that a ticket with open blockers builds on, or null when it waits. Each open blocker needs one open pull request
+ * of its own repository on a worker branch (precedent: stacked pull requests, https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/merging-stacked-pull-requests).
+ * With more than one blocker the pull requests must form one stack, and the build starts on the head of its top.
+ */
+export const stackBaseOf = (state, ticket) => {
+  const tops = []
+  for (const blocker of ticket.blockedBy.filter((entry) => entry.open)) {
+    if (blocker.repoKey !== ticket.repoKey || [PARKED, OWNER].some((label) => (blocker.labels ?? []).includes(label))) return null
+    const own = state.pulls.filter((pull) => pull.tracks === blocker.number && pull.state === "OPEN" && !pull.draft && !pull.crossRepository && ![PARKED, OWNER].some((label) => pull.labels.includes(label)) && new RegExp(`^(feature|fix|chore)/ticket-${blocker.number}(-|$)`).test(pull.headRef))
+    if (own.length !== 1) return null
+    tops.push(own[0])
+  }
+  return tops.find((top) => tops.every((other) => other === top || pullsBelow(state.pulls, top).includes(other)))?.headRef ?? null
+}
+
 /** The first branch of a ticket that no merged pull request used. An open pull request keeps its order on the same branch. */
 const branchName = (ticket, part, used) => {
   const type = BRANCH_TYPE[ticket.labels.find((label) => BRANCH_TYPE[label])] ?? "chore"
@@ -2233,7 +2256,10 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
   if (pull.draft) return [{ type: "none", reason: "draft" }]
   if (pull.tracks === null && !dependabot) return [{ type: "none", reason: "untracked: no Tracks line" }]
   const ticket = pull.tracks === null ? null : ticketMap.get(pull.tracks) ?? null
-  const blockers = ticket?.blockedBy.filter((blocker) => blocker.open).map((blocker) => blocker.number) ?? []
+  // An open blocker whose pull request sits under this one is a stack, not a wait: the pull request is built, reviewed and fixed as any other, and it merges after its parent.
+  const below = pullsBelow(state.pulls, pull)
+  const blockers = ticket?.blockedBy.filter((blocker) => blocker.open && !below.some((other) => other.tracks === blocker.number)).map((blocker) => blocker.number) ?? []
+  const viaStack = ticket !== null && blockers.length === 0 && ticket.blockedBy.some((blocker) => blocker.open)
   if (blockers.length > 0) return [{ type: "none", reason: `blocked by ${blockers.join(", ")}` }]
   if (pull.labels.includes(PARKED) || ticket?.labels.includes(PARKED)) return [{ type: "none", reason: PARKED }]
   const hasTicketComment = pull.comments.some((entry) => entry.kind === "ticket")
@@ -2436,6 +2462,8 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
         return applyChange(newer)
       }
     }
+    // A stacked pull request merges after its parent, in the same tick: it never merges into the branch of its parent.
+    if (viaStack && pull.baseRef !== state.defaultBranch) return [...actions, { type: "none", reason: "waits for the pull request below it in the stack" }]
     return [...actions, { type: "merge" }]
   }
   // The bar text holds `behind:N`, which changes at each commit to main, and the `needs-owner` token: a stable reason keeps the log to one line.
@@ -3436,8 +3464,11 @@ const worktreePathOf = async (env, repoKey, branch) => {
   return { listed: listed !== undefined, path: listed?.path ?? join(dirname(repoPath), "orbit-worktrees", repoKey, branch.replaceAll("/", "-")) }
 }
 
-/** The worktree of an order: a build order adds one from `origin/main`, the rest reuse the pull request's. */
-const prepareWorktree = async (env, repoKey, branch, fresh, place) => {
+/** The git config key that holds the base branch of a stacked branch. The driver rewrites it from the open pull request at every launch, and a worker hook reads it with `baseRefOf` of `lib/diff-size.mjs`. */
+const baseKeyOf = (branch) => diffSize.baseConfigKey(branch)
+
+/** The worktree of an order: a build order adds one from `origin/<base>` (main unless it stacks), the rest reuse the pull request's. */
+const prepareWorktree = async (env, repoKey, branch, fresh, place, base = PROTECTED_BRANCH) => {
   const repoPath = env.config.repos[repoKey]
   const { listed, path } = place
   if (listed) {
@@ -3446,12 +3477,12 @@ const prepareWorktree = async (env, repoKey, branch, fresh, place) => {
       await gitText(env, path, ["merge", "--ff-only", `origin/${branch}`])
     }
   } else if (fresh) {
-    await gitText(env, repoPath, ["fetch", "origin", "main"])
+    await gitText(env, repoPath, ["fetch", "origin", base])
     // `-b` refuses a branch that exists, and `-B` would reset one that holds commits. The branch decides: commits are reused, an empty local branch is deleted.
     const local = (await env.git(repoPath, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])).status === 0
     let reuse = false
     if (local) {
-      const ahead = Number(await gitText(env, repoPath, ["rev-list", "--count", `origin/main..${branch}`]))
+      const ahead = Number(await gitText(env, repoPath, ["rev-list", "--count", `origin/${base}..${branch}`]))
       const onRemote = (await gitText(env, repoPath, ["ls-remote", "--heads", "origin", branch])) !== ""
       reuse = ahead > 0 || onRemote
       if (!reuse) {
@@ -3459,7 +3490,9 @@ const prepareWorktree = async (env, repoKey, branch, fresh, place) => {
         log(env, repoKey, "branch-reset", `${repoKey} ${branch}: 0 commits ahead, deleted`)
       }
     }
-    await gitText(env, repoPath, reuse ? ["worktree", "add", path, branch] : ["worktree", "add", "-b", branch, path, "origin/main"])
+    await gitText(env, repoPath, reuse ? ["worktree", "add", path, branch] : ["worktree", "add", "-b", branch, path, `origin/${base}`])
+    // The size hook, the gate hook and the push step read the base of a stacked branch here, and a branch on main has none.
+    await env.git(repoPath, base === PROTECTED_BRANCH ? ["config", "--unset", baseKeyOf(branch)] : ["config", baseKeyOf(branch), base])
   } else {
     await gitText(env, repoPath, ["fetch", "origin", branch])
     const local = (await env.git(repoPath, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])).status === 0
@@ -3628,9 +3661,11 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const stem = branch.replaceAll("/", "-")
   // The log name goes into the launch record, so the next order at a cap finds the facts and the log of this launch.
   const logName = `${stem}-${startedIso.replace(/[:.]/g, "-")}`
+  // The base of an open pull request is the base that GitHub holds: a retarget moves it to main when its parent merged.
+  const base = order.base ?? pull?.baseRef ?? PROTECTED_BRANCH
   let worktree
   try {
-    worktree = await prepareWorktree(env, repoKey, branch, pull === null, location)
+    worktree = await prepareWorktree(env, repoKey, branch, pull === null, location, base)
   } catch (error) {
     return holdUnprepared(env, mem, order, error)
   }
@@ -3638,7 +3673,9 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   forget(env, preparationKey(repoKey, branch))
   if (!location.listed) await provisionDependencies(env, repoKey, ticket, worktree)
   const headBefore = await gitText(env, worktree, ["rev-parse", "HEAD"])
-  const place = { repoKey, repoPath: env.config.repos[repoKey], worktree, branch, base: "main" }
+  // The remote ref of a merged parent stays after its branch leaves GitHub, because no fetch prunes. The size hook and the push step read the base of the open pull request here at every launch.
+  if (pull !== null) await env.git(env.config.repos[repoKey], base === PROTECTED_BRANCH ? ["config", "--unset", baseKeyOf(branch)] : ["config", baseKeyOf(branch), base])
+  const place = { repoKey, repoPath: env.config.repos[repoKey], worktree, branch, base }
   const logFile = join(env.stateDir, "logs", `${logName}.log`)
   // The GitHub hook of the worker lets it edit only the pull request of this branch, from this worktree.
   // A `find` or `replan` run writes no code, so it gets no gate hook. Every other run gates its stop on the head it started from.
@@ -3668,7 +3705,7 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const invocation = session === null ? baseInvocation : workerApi.resumeInvocation(baseInvocation, session)
   const text = session === null
     ? renderOrder({ kind, ticket: ticketForOrder(env, ticket, extra), comments: ticket.comments, findings: kind === "build part" ? ticket.comments.filter((entry) => entry.kind === "findings") : [], pull, review: order.review, failure: order.failure, history: order.history ?? [], place, partNumber: kind === "replan" ? null : part?.number ?? null, replan, wait: order.wait ?? null, runner, classStep })
-    : renderResumeOrder({ kind, pull, review: order.review, failure: order.failure })
+    : renderResumeOrder({ kind, pull, review: order.review, failure: order.failure, base })
   // A class step edits the ticket body in its git directory, because the worker token cannot read the ticket repository. Any other launch leaves no such file.
   const ticketFile = join(await gitText(env, worktree, ["rev-parse", "--absolute-git-dir"]), TICKET_FILE)
   if (classStep) writeFileSync(ticketFile, `${ticket.body.trim()}\n`)
@@ -3753,6 +3790,13 @@ const openPullNumber = async (env, repoKey, branch) => {
   return Number.isInteger(number) && number > 0 ? number : null
 }
 
+/** The base of a new pull request: the branch that the worker stacked on while the remote still holds it (a parent that merged is gone), else main. */
+const pullBaseOf = async (env, worktree, branch) => {
+  const read = await env.git(worktree, ["config", "--get", baseKeyOf(branch)])
+  const base = read.status === 0 ? read.stdout.trim() : ""
+  return base !== "" && (await env.git(worktree, ["ls-remote", "--heads", "origin", base])).stdout.trim() !== "" ? base : PROTECTED_BRANCH
+}
+
 /**
  * The labels among `wanted` that the new pull request gets. The driver runs `gh pr create` outside the worker hook, so it
  * keeps the lock of `PROTECTED_PULL_LABELS` itself. `gh pr create` fails on an unknown label. Each dropped label is logged once.
@@ -3787,14 +3831,14 @@ const openPull = async (env, mem, ticket, { repoKey, branch, worktree, ticketNum
   const labels = await knownLabels(env, mem, repoKey, branch, labelLine?.[1].split(",").map((label) => label.trim()).filter(Boolean) ?? [])
   const bodyFile = join(env.stateDir, "pull-body.md")
   writeFileSync(bodyFile, `${(labelLine ? rest.slice(first + 1) : rest).join("\n").trim()}\n`)
-  const created = await env.workerRun(worktree, "gh", ["pr", "create", "--base", "main", "--head", branch, "--title", title.trim(), "--body-file", bodyFile, ...labels.flatMap((label) => ["--label", label])])
+  const created = await env.workerRun(worktree, "gh", ["pr", "create", "--base", await pullBaseOf(env, worktree, branch), "--head", branch, "--title", title.trim(), "--body-file", bodyFile, ...labels.flatMap((label) => ["--label", label])])
   rmSync(bodyFile, { force: true })
   if (created.status !== 0) throw new Error(`gh pr create failed: ${oneLine(created.stderr)}`)
   return Number(/\/pull\/(\d+)/.exec(created.stdout)?.[1]) || null
 }
 
 /** The size of the branch in `worktree` against `base`, by the one count of `lib/diff-size.mjs`: why it is over the cap, or an empty list. */
-export const branchOverCap = (worktree, base = "origin/main") => {
+export const branchOverCap = (worktree, base = diffSize.baseRefOf(worktree)) => {
   const files = diffSize.gitFiles({ cwd: worktree, base })
   return diffSize.overCap(files, { proved: diffSize.provedPaths({ cwd: worktree, base }), cwd: worktree, base })
 }
@@ -3846,7 +3890,7 @@ const requestAtPush = async (env, mem, ticket, entry, number, { tickets, states,
     return markPush(env, entry, { requested: entry.head })
   }
   if (existing !== null && unansweredRequests(existing, runs).length > 0) return entry
-  const base = existing?.baseRef ?? state.defaultBranch
+  const base = existing?.baseRef ?? await pullBaseOf(env, entry.worktree, entry.branch)
   const diff = await branchDiffOf(env, entry.worktree, base, entry.head)
   if (diff === null) return entry
   const sameDiffAs = existing === null ? [] : await sameDiffOf(env, entry.worktree, { ...existing, headSha: entry.head }, base, { fetch: false })
@@ -4993,7 +5037,7 @@ const refusedVerdict = (refusal, busy) => {
 }
 
 /** What admission does with one ticket: an order, or the reason it waits. A part whose worker runs counts as an open part, so it blocks another part whose `Paths:` overlap and never starts twice. */
-const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null, running }) => {
+const admissionVerdict = async (env, mem, states, tickets, ticket, { settled = null, running, stack }) => {
   const labels = ticket.labels
   const stop = (reason) => ({ reason })
   if (env.stateDir && isQueuePaused(readWorkQueue(env.stateDir), ticket.number)) return stop("paused in the work queue")
@@ -5001,7 +5045,7 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   if (repoLabels.length !== 1) return stop("needs exactly one repo label")
   for (const label of [OWNER, PARKED, NOTICE, "needs:conversation", OWNER_WORK]) if (labels.includes(label)) return stop(`carries ${label}`)
   const open = ticket.blockedBy.filter((blocker) => blocker.open)
-  if (open.length > 0) return stop(`blocked by ${open.map((blocker) => blocker.number).join(", ")}`)
+  if (open.length > 0 && stack === null) return stop(`blocked by ${open.map((blocker) => blocker.number).join(", ")}`)
   const waiting = runsLastOpen(tickets, ticket)
   if (waiting > 0) return stop(`runs last (${waiting} open)`)
   for (const blocker of ticket.blockedBy) {
@@ -5098,6 +5142,20 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   if (afterParts?.kind === "wait") return waitVerdict(env, mem, ticket, afterParts)
   if (afterParts !== null && afterParts.kind !== "repeat") return remainingVerdict(afterParts)
   return stop("no part is left to run")
+}
+
+/**
+ * A ticket whose open blockers each hold an open pull request builds on the head of the top one, in the same tick (a stacked pull request).
+ * Only a build or a part build stacks: any other order of such a ticket waits for its blockers, as before.
+ */
+const ticketVerdict = async (env, mem, states, tickets, ticket, options) => {
+  const open = ticket.blockedBy.filter((blocker) => blocker.open)
+  const state = states.find((entry) => entry.repositoryKey === ticket.repoKey)
+  const stack = open.length === 0 || state === undefined ? null : stackBaseOf(state, ticket)
+  const verdict = await admissionVerdict(env, mem, states, tickets, ticket, { ...options, stack })
+  if (stack === null || verdict.order === undefined) return verdict
+  if (!["build", "build part"].includes(verdict.order.kind)) return { reason: `blocked by ${open.map((blocker) => blocker.number).join(", ")}` }
+  return { ...verdict, order: { ...verdict.order, base: stack } }
 }
 
 /** Closes a ticket after its last merge: the comment, the close, the board Status and the worktrees. A ticket that holds its wait close comment gets no second comment. */

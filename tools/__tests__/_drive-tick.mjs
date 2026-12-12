@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { askClaude, OWNER_ITEM, pauseBetweenTicks, releaseLoop, releaseNowText, runReleaseTrain, RELEASE_LOOP_MS, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
+import { askClaude, OWNER_ITEM, pauseBetweenTicks, releaseLoop, releaseNowText, runReleaseTrain, RELEASE_LOOP_MS, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, stackBaseOf, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { findRepositories } from "../lib/git-worktrees.mjs"
 import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readRepositoryState, runsNaming } from "../lib/github.mjs"
@@ -416,9 +416,48 @@ const admissionCases = async () => {
   const blockedPull = scenario({ tickets: [ticket(7, { blockedBy: [blocker(5)] })], pulls: { ui: [pull(30)] } })
   await blockedPull.run()
   same("drive: a pull request whose ticket has an open blocker gets no order and no merge", [only(blockedPull.calls, "merge").length, blockedPull.launched.length], [0, 0])
+  await stackCases()
   const untracked = scenario({ tickets: [], pulls: { ui: [pull(30, { tracks: null, body: "No ticket line" })] } })
   await untracked.run()
   same("drive: an untracked pull request that is not Dependabot gets no action", only(untracked.calls, "merge").length + untracked.calls.filter((entry) => entry[0] === "comment").length, 0)
+}
+
+/** A ticket whose blocker holds an open pull request builds on the branch of that pull request, and a stacked child merges only after its parent merged. */
+const stackCases = async () => {
+  const running = [check("Unit Tests", null, { status: "IN_PROGRESS" })]
+  const lower = (extra = {}) => pull(30, { tracks: 5, headRef: "chore/ticket-5", body: `Tracks ${REPOSITORY}#5\n\nRemaining: none`, checks: running, ...extra })
+  const builds = async (pulls) => {
+    const scene = scenario({ tickets: [ticket(7, { blockedBy: [blocker(5)] })], pulls: { ui: pulls } })
+    await scene.run()
+    return scene
+  }
+  const stacked = await builds([lower()])
+  same("drive: a ticket whose blocker has an open pull request launches in the same tick on the head branch of that pull request", [stacked.launched.length, only(stacked.calls, "git").some((call) => call.join(" ").includes("worktree add -b chore/ticket-7 /r/orbit-worktrees/ui/chore-ticket-7 origin/chore/ticket-5")), only(stacked.calls, "git").some((call) => call.join(" ") === "git config branch.chore/ticket-7.orbitBase chore/ticket-5"), /Base branch `chore\/ticket-5`/.test(orderText(stacked))], [1, true, true, true])
+  const plain = await builds([])
+  same("drive: a ticket whose blocker has no pull request waits and starts no branch", [plain.launched.length, only(plain.calls, "git").some((call) => call.includes("worktree") && call.includes("add"))], [0, false])
+  for (const [label, extra] of [["parked", { labels: ["parked"] }], ["a draft", { draft: true }], ["of another ticket", { tracks: 9 }], ["on a branch that no worker made", { headRef: "dependabot/npm/x" }], ["cross-repository", { crossRepository: true }]]) same(`drive: a blocker whose pull request is ${label} gives no stack`, (await builds([lower(extra)])).launched.length, 0)
+  const noPaths = (names) => stackBaseOf({ pulls: [lower(), pull(31, { tracks: 6, headRef: "chore/ticket-6", baseRef: "chore/ticket-5" }), ...names] }, ticket(8, { blockedBy: [blocker(5), blocker(6)] }))
+  same("drive: two blockers whose pull requests form one stack build on the top one", noPaths([]), "chore/ticket-6")
+  same("drive: two blockers whose pull requests do not form one stack wait", stackBaseOf({ pulls: [lower(), pull(31, { tracks: 6, headRef: "chore/ticket-6" })] }, ticket(8, { blockedBy: [blocker(5), blocker(6)] })), null)
+  same("drive: a blocker of another repository gives no stack", stackBaseOf({ pulls: [lower()] }, ticket(8, { blockedBy: [{ ...blocker(5), repoKey: "api" }] })), null)
+  const second = "e".repeat(40)
+  const level = (number, ticketNumber, headRef, baseRef, sha, extra = {}) => pull(number, { tracks: ticketNumber, headRef, baseRef, headSha: sha, commits: [{ sha, parents: 1 }], reviews: [review("APPROVED", sha)], body: `Tracks ${REPOSITORY}#${ticketNumber}\n\nRemaining: none`, ...extra })
+  const tickets = [ticket(5), ticket(6, { blockedBy: [blocker(5)] })]
+  const open = scenario({ tickets, pulls: { ui: [level(30, 5, "chore/ticket-5", "main", HEAD, { checks: running }), level(31, 6, "chore/ticket-6", "chore/ticket-5", second)] } })
+  await open.run()
+  same("drive: a stacked child never merges into the branch of its open parent", [only(open.calls, "merge").length, only(open.calls, "retarget").length], [0, 0])
+  // The parent merges in this tick. The child takes the plain path of a child whose base merged: retarget, update, then the review request.
+  const merged = scenario({ tickets, pulls: { ui: [level(30, 5, "chore/ticket-5", "main", HEAD), level(31, 6, "chore/ticket-6", "chore/ticket-5", second, { reviews: [], comments: [comment("ticket", "T")] })] }, routes: [["--json headRefOid", `${NEXT_HEAD}\n`]] })
+  await merged.run()
+  same("drive: a stacked child whose parent merged is retargeted to main, updated, and asked for a review, and it does not merge in that tick", [only(merged.calls, "merge").map((call) => call[2]), only(merged.calls, "retarget"), only(merged.calls, "updateBranch"), commentsOf(merged.calls, 31)], [[30], [["retarget", "ui", 31, "main"]], [["updateBranch", "ui", 31]], [marked("record", `driver update-branch -> ${NEXT_HEAD}`), marked("request", PLAIN)]])
+  same("drive: the order of the calls on a stacked child after its parent merged is merge, retarget, update, request", merged.calls.map((call) => call[0]).filter((name) => ["merge", "retarget", "updateBranch", "comment"].includes(name)), ["merge", "retarget", "updateBranch", "comment", "comment"])
+  const blockingReview = (sha) => review(CHANGES_REQUESTED, sha, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: one" }] })
+  const stackedFix = scenario({ tickets: [ticket(5), ticket(6, { blockedBy: [blocker(5)] })], pulls: { ui: [level(30, 5, "chore/ticket-5", "main", HEAD, { checks: running }), level(31, 6, "chore/ticket-6", "chore/ticket-5", second, { reviews: [blockingReview(second)] })] } })
+  await stackedFix.run()
+  same("drive: a fix order on a stacked pull request names its parent branch as the base and keeps it in the git config", [stackedFix.launched.length, /Base branch `chore\/ticket-5`/.test(orderText(stackedFix)), only(stackedFix.calls, "git").some((call) => call.join(" ").endsWith("config branch.chore/ticket-6.orbitBase chore/ticket-5"))], [1, true, true])
+  const plainFix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [blockingReview(HEAD)] })] } })
+  await plainFix.run()
+  same("drive: a fix order on a pull request into main unsets the stale base of its branch", [plainFix.launched.length, /Base branch `main`/.test(orderText(plainFix)), only(plainFix.calls, "git").some((call) => call.join(" ").endsWith("config --unset branch.chore/ticket-7-30.orbitBase"))], [1, true, true])
 }
 
 /** The driver checks a ticket before a build, a part build and a find. */
