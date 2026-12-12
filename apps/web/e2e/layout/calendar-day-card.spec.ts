@@ -32,7 +32,7 @@ const profile = profileSchema.parse({ ...profileFixture, language: 'pt-BR', hasP
 
 for (const width of [320, 412, 1280]) {
   test.describe(`Calendar day card at ${width}px`, () => {
-    test.use({ viewport: { width, height: 915 }, appLocale: 'pt-BR', colorScheme: 'dark', subscriptionState: 'trial', layoutProfile: profile, layoutCalendars: calendars })
+    test.use({ viewport: { width, height: 915 }, appLocale: 'pt-BR', colorScheme: 'dark', subscriptionState: 'trial', layoutProfile: profile, layoutCalendars: calendars, guidedFlows: true })
     test.beforeEach(async ({ context }) => {
       await setLayoutProfileSession(context, profile, calendars)
       const responses: ReadonlyArray<readonly [string, unknown]> = [
@@ -125,7 +125,7 @@ for (const width of [412, 1352]) {
   for (const { locale, messages } of [{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR }] as const) {
     const freeProfile = profileSchema.parse({ ...profileFixture, language: locale, hasProAccess: false, hasGoogleConnection: false, themePreference: 'dark' })
     test.describe(`Free calendar day card at ${width}px in ${locale}`, () => {
-      test.use({ viewport: { width, height: 915 }, appLocale: locale, colorScheme: 'dark', subscriptionState: 'free', layoutProfile: freeProfile })
+      test.use({ viewport: { width, height: 915 }, appLocale: locale, colorScheme: 'dark', subscriptionState: 'free', layoutProfile: freeProfile, guidedFlows: true })
       test.beforeEach(async ({ context }) => {
         const responses: ReadonlyArray<readonly [string, unknown]> = [[API.profile.get, freeProfile], [API.habits.calendarMonth, month]]
         for (const [path, response] of responses) {

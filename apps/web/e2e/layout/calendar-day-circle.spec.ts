@@ -53,10 +53,11 @@ async function expectKeyboardDayRing(page: Page, day: Locator) {
 for (const width of [320, 412, 600, 1352]) {
   for (const [locale, words] of [['pt-BR', ptBR], ['en', en]] as const) {
     test.describe(`${locale} calendar day circle at ${width}px`, () => {
-      test.use({ appLocale: locale, viewport: { width, height: 915 }, layoutProfile: { timeZone: 'UTC', weekStartDay: 1 } })
+      test.use({ appLocale: locale, viewport: { width, height: 915 }, layoutProfile: { timeZone: 'UTC', weekStartDay: 1 }, guidedFlows: true })
       test('keeps month, period and habit history paint inside their circles', async ({ page, context }) => {
         await context.route((url) => url.origin === LAYOUT_ORIGIN && url.pathname === API.habits.calendarMonth, (route) => route.fulfill({ json: calendarMonth }))
         await page.goto('/calendar')
+        await expect(page.getByTestId('calendar-orbit-line')).toBeVisible()
         const grid = page.locator('.orbit-calendar-grid-card [data-testid="month-grid-days"]')
         const current = grid.locator(`[data-calendar-date="${today}"]`)
         await expect(current.getByRole('button')).toHaveAttribute('aria-pressed', 'true')
