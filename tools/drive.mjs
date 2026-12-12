@@ -26,7 +26,7 @@ import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
 import { accountStopped, limitRowOf, LOGIN_ERROR, pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
-import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
+import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sentryResolve, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
@@ -4287,6 +4287,62 @@ const applyTicketFile = async (env, ticket, { worktree, ticketBody }, result) =>
   log(env, item, "ticket-body", "the driver wrote the body of the class step")
 }
 
+/**
+ * The refusal of a `DONE: <url>` answer, as `{ reason, owner }`, or null when it closes the ticket. The answer counts only for a clean build run
+ * that leaves no commit that main lacks, no queued push and no open pull request, on a ticket with no other open part and no label that holds it for the owner. It then meets the bars
+ * of every other close: the Bug permanent fix rule (the failure goes to the owner), no real `Measure:` line and no newer ticket change.
+ */
+const doneRefusal = async (env, mem, tickets, states, exit) => {
+  const { kind, repoKey, branch, partNumber, worktree, result } = exit
+  if (kind !== "build" && kind !== "build part") return { reason: `a ${kind} run` }
+  if ((result.exitCode ?? 0) !== 0 || result.killReason) return { reason: "the run did not exit 0" }
+  const ticket = tickets.find((entry) => entry.number === exit.ticketNumber)
+  if (ticket === undefined) return { reason: "the ticket is not open" }
+  if (env.dryRun) return { reason: "a dry run" }
+  const held = [OWNER, OWNER_WORK].find((label) => ticket.labels.includes(label))
+  if (held !== undefined) return { reason: `the ticket carries ${held}` }
+  // The close deletes the branch, so every commit that main lacks counts, also one of an earlier launch, and so does a queued push of the branch.
+  const commits = await env.git(worktree, ["log", "--format=%H", `origin/${PROTECTED_BRANCH}..HEAD`])
+  if (commits.status !== 0) return { reason: "the commits of the branch are unreadable" }
+  if (commits.stdout.trim() !== "") return { reason: "the branch has a commit that main lacks" }
+  if (readPushes(env).some((entry) => samePush(entry, { repoKey, branch }))) return { reason: "the branch has a queued push" }
+  if (findPullByBranch(states, branch) !== undefined || await openPullNumber(env, repoKey, branch) !== null) return { reason: "a pull request is open on the branch" }
+  const history = await mergedHistory(env, mem, ticket, { fresh: true })
+  const open = partsOf(ticket).filter((entry) => entry.number !== partNumber && !partIsDone(ticket, entry, history))
+  const tracked = states.some((state) => state.pulls.some((pull) => !pull.crossRepository && pull.tracks === ticket.number))
+  const working = runningWorkers(env, mem).workers.some(({ record }) => record.ticketNumber === ticket.number && record.branch !== branch)
+  if (open.length > 0 || tracked || working) return { reason: "the ticket has an open part" }
+  if (measureOf(ticket.body)?.real === true) return { reason: "the ticket has a real Measure line and a worker's word is no measured number" }
+  // The close ends the ticket as a `Remaining: none` merge would, so the permanent fix rule of the merge bar holds here too.
+  const ending = { number: 0, body: "Remaining: none" }
+  const fix = await permanentFixOfTicket(env, ticket.repoKey, ending, ticket)
+  const failures = fixFailures(ending, fix)
+  if (failures.length > 0) return { reason: `the permanent fix rule fails on ${failures.join(", ")}`, owner: fixReason(`ticket#${ticket.number}`, failures, fix, "close on a DONE answer") }
+  if (finishedChangeOf(ticket, history) !== null) return { reason: "a newer ticket change is not in a merged pull request" }
+  return null
+}
+
+/** Closes the ticket that a clean build run proved done: one `done` comment with the evidence and the branch, the close, and the worktree. Returns true when it closed. */
+const closeDoneTicket = async (env, mem, tickets, states, exit) => {
+  const { repoKey, branch, result } = exit
+  const item = `ticket#${exit.ticketNumber}`
+  const refusal = await doneRefusal(env, mem, tickets, states, exit)
+  if (refusal !== null) {
+    log(env, item, "done-refused", refusal.reason)
+    if (refusal.owner === undefined) return false
+    await needsOwner(env, mem, { ticket: tickets.find((entry) => entry.number === exit.ticketNumber), reason: refusal.owner })
+    return true
+  }
+  const ticket = tickets.find((entry) => entry.number === exit.ticketNumber)
+  log(env, item, "close", `the build run on ${branch} found the work done: ${result.result.done}`)
+  await env.github.comment("tickets", ticket.number, marked("done", `Done, found by the build run on \`${branch}\`: ${result.result.done}`))
+  await env.github.closeTicket(ticket.number)
+  await say(env, { key: `ticket#${ticket.number} finished`, lines: [`✅ O Orbit terminou: ${cut(ticket.title, TITLE_LIMIT)}`, "O trabalho já estava pronto."], link: issueLink(env, ticket.number) })
+  mem.merged.delete(ticket.number)
+  await removeWorktrees(env, repoKey, [branch])
+  return true
+}
+
 /** What a worker's exit leaves to do: records, a pause, a question, or a findings comment. */
 const reapExit = async (env, mem, tickets, states, exit) => {
   const { kind, repoKey, branch, partNumber, prNumber, headBefore, worktree, logFile, account, startedAt, result } = exit
@@ -4326,6 +4382,7 @@ const reapExit = async (env, mem, tickets, states, exit) => {
   if (kind !== "find" && result.sessionId && exitRunner === "claude") await recordSession(env, ticket, exit, result.sessionId).catch((error) => log(env, item, "error", `the session is not recorded: ${error.message}`))
   if (result.result.needsDecision && isSizeCapQuestion(result.result.needsDecision)) return settleSizeCapQuestion(env, { ticket, branch, question: result.result.needsDecision })
   if (result.result.needsDecision) return needsOwner(env, mem, { ticket, reason: `${branch}: NEEDS_DECISION: ${result.result.needsDecision}` })
+  if (result.result.done && await closeDoneTicket(env, mem, tickets, states, exit)) return
   if (kind === "replan") {
     await applyReplan(env, mem, states, exit, ticket, textOf(tail))
     return removeWorktrees(env, repoKey, [branch])
@@ -5229,12 +5286,62 @@ const withLatestEvent = async (env, token, candidate) => {
   return candidate
 }
 
+const SENTRY_RESOLVED_FILE = "sentry-resolved.json"
+
+/** The Sentry issues that the driver resolved: the issue id, then the time of the resolve and the number of the newest closed ticket whose fix release it named. */
+const readResolved = (stateDir) => {
+  try {
+    const record = JSON.parse(readFileSync(join(stateDir, SENTRY_RESOLVED_FILE), "utf8"))
+    return record !== null && typeof record === "object" && !Array.isArray(record) ? record : {}
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * Settles the Sentry issue of a finding that only closed tickets name. It returns true when a new ticket is due: the issue regressed after a resolve of the driver
+ * in the fix release of the fixed ticket, or the issue regressed and no closed ticket has a merged pull request. It returns false otherwise.
+ * The fixed ticket is the newest closed ticket that a merged pull request tracks. A later close with no merged pull request (a duplicate or a not-planned close) is no fix.
+ * The fix release is the newest production deployment that contains the merge of the fixed ticket. With no such deployment yet, the issue stays as it is, so nothing is filed and the next tick tries again.
+ * With one, a regressed issue that the driver has not resolved for this ticket is resolved in that release instead of filed: Sentry then regresses it only on an event of that release or a newer one.
+ * The resolve needs the `event:write` token, never the read token of the intake. A resolved issue leaves the unresolved list, so the call happens once. A failed call logs `intake resolve-failed` and the next tick tries again.
+ */
+const settleFixed = async (env, resolveToken, found, named, { regressed = false } = {}) => {
+  if (found.issue === undefined || env.dryRun || named.length === 0 || named.some((ticket) => ticket.state === "OPEN")) return false
+  try {
+    let newest = null
+    let release = null
+    for (const ticket of [...named].sort((first, second) => Date.parse(second.closedAt) - Date.parse(first.closedAt))) {
+      const fix = await env.github.sentryFixRelease(found.issue.project.slug, ticket.number)
+      if (!fix.merged) continue
+      newest = ticket
+      release = fix.release
+      break
+    }
+    if (newest === null) return regressed
+    if (release === null) return false
+    const resolved = readResolved(env.stateDir)
+    const before = resolved[found.issue.id]
+    if (regressed && before?.ticket === newest.number && found.regressedAt > before.at) return true
+    if (resolveToken === null) return false
+    await sentryResolve(env.fetchJson, resolveToken, found.issue, release)
+    writeFileSync(join(env.stateDir, SENTRY_RESOLVED_FILE), `${JSON.stringify({ ...resolved, [found.issue.id]: { at: env.now(), ticket: newest.number } })}\n`)
+    log(env, "intake", "resolved", `${found.issue.shortId} in ${release} (#${newest.number})`)
+  } catch (error) {
+    log(env, "intake", "resolve-failed", `${found.issue.shortId}: ${error.message}`)
+  }
+  return false
+}
+
 /** Hourly: one `Bug` ticket for each Sentry issue and each alert that no ticket holds, and for each regressed issue that only closed tickets hold. */
 const intake = async (env, mem) => {
   const candidates = []
   const sentryToken = await env.keychain("orbit-sentry-token")
+  // Sentry's Update an Issue endpoint needs event:write or event:admin (https://docs.sentry.io/api/events/update-an-issue/), and the read token has neither.
+  const resolveToken = sentryToken === null ? null : await env.keychain("orbit-sentry-resolve-token")
   if (sentryToken === null) log(env, "intake", "skipped", "no orbit-sentry-token in the Keychain")
-  else for (const issue of await sentryIssues(env.fetchJson, sentryToken)) {
+  else if (resolveToken === null) log(env, "intake", "resolve-skipped", "no orbit-sentry-resolve-token in the Keychain")
+  if (sentryToken !== null) for (const issue of await sentryIssues(env.fetchJson, sentryToken)) {
     const candidate = sentryCandidate(issue)
     if (candidate !== null) candidates.push(candidate)
   }
@@ -5259,7 +5366,12 @@ const intake = async (env, mem) => {
   for (const found of candidates) {
     const named = known.filter((ticket) => found.held(`${ticket.title}\n${ticket.body}`))
     const earlier = named.length === 0 ? [] : regressionOf(found, named)
-    if (earlier === null) continue
+    if (earlier === null) {
+      await settleFixed(env, resolveToken, found, named)
+      continue
+    }
+    // A regressed issue that closed tickets name is filed after the driver resolved it in the fix release, or when no closed ticket has a merged fix. An event before the resolve is the live build without the fix.
+    if (earlier.length > 0 && !(await settleFixed(env, resolveToken, found, named, { regressed: true }))) continue
     if (findingGivenUp(env, issues, found.finding, found.regressedAt ?? 0)) {
       log(env, "intake", "notice-held", found.label)
       continue
@@ -6215,7 +6327,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     },
     launchGates: async () => readLaunchGates(home),
     keychain: async (service) => { const result = await runBounded("security", ["find-generic-password", "-s", service, "-w"], { timeoutMs: 15 * 1000 }); return result.status === 0 && result.stdout.trim() !== "" ? result.stdout.trim() : null },
-    fetchJson: async (url, { headers }) => { const response = await fetch(url, { headers }); if (!response.ok) throw new Error(`${url} returned ${response.status}`); return { body: await response.json(), link: response.headers.get("link") } },
+    fetchJson: async (url, { headers, method, body }) => { const response = await fetch(url, { headers, method, body }); if (!response.ok) throw new Error(`${url} returned ${response.status}`); return { body: await response.json(), link: response.headers.get("link") } },
     snapshot: () => workerApi.readSnapshot(join(home, ".claude", "usage-snapshot.json")),
     // A row of the table names its own home. Without a row, the worker account uses the worker directory.
     authStatus: async (name = MAIN, runner = "claude", row = null) => {

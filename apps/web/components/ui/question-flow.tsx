@@ -146,7 +146,7 @@ export function QuestionFlow(props: Readonly<QuestionFlowProps>) {
           onBlurCapture={lookAway}
           onPointerOver={(event) => lookTowards(hoveredOption(event.target))}
           onPointerLeave={lookAway}
-          className="my-auto flex w-full max-w-[592px] flex-col items-center gap-4 py-4 text-center"
+          className="my-auto flex w-full max-w-[592px] flex-col items-center gap-4 py-4 text-center short:gap-2 short:py-2"
         >
           <FlowOrbitGroup props={props} lineId={lineId} reducedMotion={reducedMotion} mascotRef={mascotRef} lookAt={lookAt} />
           <h1 ref={headingRef} tabIndex={-1} aria-describedby={line ? lineId : undefined} className="orbit-flow-question text-balance font-display text-[22px] leading-7 text-[var(--fg-1)]">{question}</h1>
