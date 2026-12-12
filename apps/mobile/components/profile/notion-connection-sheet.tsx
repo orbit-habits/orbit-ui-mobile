@@ -32,7 +32,7 @@ function NotionConnectionDetails({ controller, reconnect, hasConnection }: Reado
   const { connection } = controller
   const current = connection.data
   return <>{connection.isLoading ? <NotionDetailsSkeleton label={t('common.loading')} /> : hasConnection ? <>
-          {current?.workspaceName ? <PersonalTextDetails textStyle={styles.workspace}>{current.workspaceName}</PersonalTextDetails> : null}
+          {current?.workspaceName ? <PersonalTextDetails typography={{ role: 'body' }}>{current.workspaceName}</PersonalTextDetails> : null}
           <Text style={[styles.body, { color: tokens.fg2 }]} >{t('profile.connections.description')}</Text>
           {current?.lastPollAtUtc ? <Text style={[styles.body, { color: tokens.fg2 }]} >{t('profile.connections.lastSync', { time: new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(current.lastPollAtUtc)) })}</Text> : <Text style={[styles.body, { color: tokens.fg2 }]} >{t('profile.connections.awaitingSync')}</Text>}
           {reconnect ? <Text style={[styles.body, { color: tokens.fg2 }]} >{t('profile.connections.renew')}</Text> : null}
@@ -83,6 +83,5 @@ export function NotionConnectionSheet({ callbackFailed, controller, onClose, onA
 
 const styles = StyleSheet.create({
   body: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20 },
-  workspace: { fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 24 },
   detailsSkeleton: { gap: 16 }, workspaceSkeleton: { width: '50%', height: 24 }, syncSkeleton: { width: '66%', height: 20 },
 })

@@ -19,8 +19,8 @@
     "cancelled": "Moving {name} cancelled."
   },
   "meta": {
-    "title": "Orbit - Personal Habit Tracker",
-    "description": "Build better habits with AI-powered tracking and insights."
+    "title": "Orbit - Fell off your routine? Start again in one sentence",
+    "description": "Fell off your routine? Tell Orbit what you did, and it logs your habits. Nothing changes until you approve it."
   },
   "blockFrame": {
     "status": {
@@ -545,7 +545,7 @@
     "flow": {
       "what": {
         "question": "What do you want to do?",
-        "lineEmpty": "Write it your way, even with the day and time, and I'll understand.",
+        "lineEmpty": "Add day and time if you want.",
         "lineTyped": "Got it, so I only need the details now.",
         "lineUnderstood": "Got it: {parts}.",
         "label": "What do you want to do?",
@@ -573,14 +573,14 @@
         "freeLabel": "A different time"
       },
       "reminder": {
-        "question": "Want me to remind you at {time}?",
-        "line": "I'll let you know 15 minutes before and again at the time.",
+        "question": "Remind you at {time}?",
+        "line": "15 minutes before, and at the time.",
         "yes": "Yes, please",
         "no": "Not now"
       },
       "confirm": {
         "question": "Is this right?",
-        "line": "Check it with me and pick anything you want to change."
+        "line": "Tap any item to change it."
       },
       "summary": {
         "noDate": "no date",
@@ -599,7 +599,7 @@
       },
       "type": {
         "question": "Is it a task or a habit?",
-        "line": "I save what repeats as a habit and the rest as a task.",
+        "line": "A repeat is a habit, the rest a task.",
         "taskHint": "Happens once, on a day or with no date",
         "habitHint": "Repeats, and you track your streak"
       },
@@ -614,7 +614,7 @@
         "none": "No end time"
       },
       "reminderKind": {
-        "question": "When do you want a reminder?",
+        "question": "When to remind you?",
         "scheduled": "At set times",
         "repeat": "Several times"
       },
@@ -656,26 +656,26 @@
         "noWithItems": "Clear the list to go on with no steps."
       },
       "templates": {
-        "question": "Which template do you want to use?",
-        "line": "A template is a list of steps I saved for you to use again.",
-        "lineEmpty": "I have no templates of yours yet, so write the steps and I'll save them.",
+        "question": "Which template?",
+        "line": "A saved list of steps to reuse.",
+        "lineEmpty": "No templates yet. Write the steps.",
         "option": "{name}, {count, plural, one {# item} other {# items}}",
         "write": "Write steps",
-        "saveQuestion": "What do you want to call this template?",
-        "saveLine": "I keep these steps so you can use them on another habit.",
+        "saveQuestion": "Name this template",
+        "saveLine": "I keep these steps for other habits.",
         "loadError": "Could not load your templates. Try again.",
         "nameHint": "Write a name for the template."
       },
       "goals": {
         "line": "I add up the progress of the habits linked to a goal.",
-        "lineEmpty": "You have no goals yet, so create one and I'll add up its progress.",
+        "lineEmpty": "No goals yet. Create one.",
         "limit": "Choose up to 10 goals",
         "searchMiss": "No goal with that name.",
         "option": "{title}, {percent}%",
         "loadError": "Could not load your goals. Try again."
       },
       "orbit": {
-        "offline": "I am offline, so I read it on this device and you can go on the same way."
+        "offline": "I am offline, so I read it on this device."
       }
     },
     "nextReminder": "Next at {time}",
@@ -3305,7 +3305,7 @@
       "retry": "Retry",
       "createFailed": "The habit was not created. Check the connection and try again.",
       "what": {
-        "title": "What do you want to keep doing?",
+        "title": "What do you want to keep up?",
         "label": "How would you tell Orbit?",
         "placeholder": "Walk every Monday and Thursday at 18:00",
         "marksLabel": "Words Orbit understood",
@@ -3470,7 +3470,7 @@
           "skip": "Skip intro"
         },
         "what": {
-          "question": "What habit do you want to build?"
+          "question": "Which habit do you want?"
         },
         "mode": {
           "fixed": "Set days",
@@ -3505,8 +3505,8 @@
           "time": "What time"
         },
         "remind": {
-          "question": "Want me to remind you at {time}?",
-          "line": "I'll let you know 15 minutes before, only if you haven't logged it yet.",
+          "question": "Remind you at {time}?",
+          "line": "15 minutes before, if not logged yet.",
           "allow": "Yes, please",
           "pending": "Waiting for the device to answer."
         },
@@ -3986,17 +3986,17 @@
     },
     "flow": {
       "what": {
-        "line": "Write it your way, and then I'll ask how much and by when."
+        "line": "Then I'll ask how much and by when."
       },
       "track": {
-        "line": "For progress I add up a number, and for a streak I count days in a row."
+        "line": "Progress adds a number. Streak counts days."
       },
       "amount": {
         "line": "With a number I can show how much is left.",
         "streakLine": "I count each day in a row until you get there."
       },
       "deadline": {
-        "line": "With a deadline I work out how much to do each day.",
+        "line": "A deadline lets me plan each day.",
         "none": "No deadline",
         "monthEnd": "This month",
         "yearEnd": "This year"

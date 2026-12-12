@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
 import type { ChecklistItem } from '@orbit/shared/types/habit'
 import { HabitChecklist } from '@/components/habits/habit-checklist'
+import { FileText, X } from '@/components/ui/icons'
 import { OptionCard } from '@/components/ui/option-card'
+import { OptionIcon } from '@/components/ui/option-icon'
 import { useSaveTemplateView, useTemplateQuestionView } from './template-step'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 
@@ -34,8 +36,8 @@ export function useChecklistStepView(props: Readonly<ChecklistStepProps>): FlowS
     question: t('habits.flow.optional.checklist'),
     line: t('habits.flow.checklist.line'),
     options: <>
-      <OptionCard label={t('habits.flow.optional.no')} disabled={hasItems} disabledReason={t('habits.flow.checklist.noWithItems')} onSelect={onContinue} />
-      <OptionCard label={t('habits.flow.checklist.useTemplate')} onSelect={() => setQuestion('templates')} />
+      <OptionCard label={t('habits.flow.optional.no')} leading={<OptionIcon icon={X} />} disabled={hasItems} disabledReason={t('habits.flow.checklist.noWithItems')} onSelect={onContinue} />
+      <OptionCard label={t('habits.flow.checklist.useTemplate')} leading={<OptionIcon icon={FileText} />} onSelect={() => setQuestion('templates')} />
     </>,
     free: (
       <HabitChecklist editable flow items={items} proposedItemCount={props.proposedItemCount} onItemsChange={onItemsChange}

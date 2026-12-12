@@ -7,10 +7,12 @@ import { same } from "./_harness.mjs"
 
 const { issue, body: event } = JSON.parse(readFileSync(new URL("../__fixtures__/sentry-latest-event.json", import.meta.url), "utf8"))
 
+const thrown = JSON.parse(readFileSync(new URL("../__fixtures__/sentry-latest-event-exception.json", import.meta.url), "utf8"))
+
 export const cases = async () => {
   const N = "lib/sentry-event.mjs: sentryEventSection"
   const section = sentryEventSection(issue, event)
-  same(`${N} starts with the Event heading and the facts of the recorded event`, section.split("\n").slice(0, 5), ["## Event", "", "Events of the issue: 1. Users of the issue: 1.", "App release: org.useorbit.app@1.3.176+252.", "Device model: CPH2791."])
+  same(`${N} starts with the Event heading and the facts of the recorded event`, section.split("\n").slice(0, 6), ["## Event", "", "Events of the issue: 1. Users of the issue: 1.", "App release: org.useorbit.app@1.3.176+252.", "Environment: production.", "Device model: CPH2791."])
   same(`${N} lists the tags, the extra and the contexts of the recorded event`, [section.includes("### Tags"), section.includes("- reason: below_window"), section.includes("### Extra"), section.includes("- footer_height: 92"), section.includes("### Contexts"), section.includes("- device: ")], [true, true, true, true, true, true])
   same(`${N} keeps an app release that holds an at sign and a number out of the email mask`, [section.includes("<email>"), section.includes("- release: org.useorbit.app@1.3.176+252")], [false, true])
   same(`${N} drops the user tag and each identifier key of the recorded event`, [section.includes("- user:"), section.includes("session_id"), section.includes("trace_id"), section.includes("0".repeat(32))], [false, false, false, false])
@@ -27,4 +29,18 @@ export const cases = async () => {
   const device = sentryEventSection(issue, { tags: [{ key: "app.device", value: hash }, { key: "url", value: "https://app.useorbit.org/verify?email=jane%40example.com" }], contexts: { app: { device_app_hash: hash, app_build: "261" } } })
   same(`${N} leaves out the device hash of an app and masks an email that a URL encodes`, [device.includes(hash), device.includes("example.com"), device.includes("?email=<email>"), device.includes("- app: app_build=261")], [false, false, true, true])
   same(`${N} keeps a key that only contains the letters of a private word`, [sentryEventSection(issue, { tags: [{ key: "Valid", value: "yes" }, { key: "IdentifierKind", value: "k" }] }).includes("- Valid: yes"), sentryEventSection(issue, { tags: [{ key: "Valid", value: "yes" }, { key: "IdentifierKind", value: "k" }] }).includes("- IdentifierKind: k")], [true, true])
+  const withException = sentryEventSection(thrown.issue, thrown.body).split("\n")
+  same(`${N} writes the facts of the recorded exception event: release, environment, culprit, first and last seen and the counts`, withException.slice(0, 7), ["## Event", "", "Events of the issue: 47. Users of the issue: 3.", "App release: Orbit.Api@aab18735d69018b108c0aedac3afbfff40749b84.", "Environment: production.", "Culprit: POST /mcp/.", "First seen: 2026-12-01T16:14:00Z. Last seen: 2026-12-09T16:12:22Z."])
+  same(`${N} lists the exception type and message, then only the in-app frames with file and line, the newest call first`, withException.slice(withException.indexOf("### Exception") + 2, withException.indexOf("### Tags") - 1).map((line) => line.replace(/ in .*/, "")), ["- System.ArgumentException: The arguments dictionary is missing a value for the required parameter 'dateFrom'. (Parameter 'arguments')", "  - AIFunctionMcpServerTool.cs:315", "  - Mcp/FeatureFlagToolAccess.cs:33", "  - McpServerImpl.cs:1692"])
+  const noisy = { ...thrown.body, entries: [
+    ...thrown.body.entries,
+    { type: "request", data: { url: "https://api.useorbit.org/mcp", data: { email: "jane@example.com" }, headers: [["X-Forwarded-For", "203.0.113.9"]], env: { REMOTE_ADDR: "203.0.113.9" } } },
+    { type: "breadcrumbs", data: { values: [{ message: "user jane@example.com" }] } },
+  ], user: { email: "jane@example.com", ip_address: "203.0.113.9" } }
+  const text = sentryEventSection(thrown.issue, noisy)
+  same(`${N} never reads the request, breadcrumb or user of an event`, [/jane|example\.com|203\.0\.113/.test(text), text.includes("### Exception")], [false, true])
+  const personal = sentryEventSection(thrown.issue, { ...thrown.body, entries: [{ type: "exception", data: { values: [{ type: "System.InvalidOperationException", value: "No habit for jane@example.com from 203.0.113.9", stacktrace: { frames: [{ filename: "Habits/Reader.cs", lineNo: 7, function: "Read", inApp: true }] } }] } }] })
+  same(`${N} masks an email and an address in the exception message`, [personal.includes("No habit for <email> from <ip>"), /jane|203\.0/.test(personal)], [true, false])
+  same(`${N} writes no Exception list for an event with no exception entry, and keeps the frames of a frame with no line`, [sentryEventSection(issue, event).includes("### Exception"), sentryEventSection(thrown.issue, { ...thrown.body, entries: [{ type: "exception", data: { values: [{ type: "E", value: "m", stacktrace: { frames: [{ filename: "a.cs", inApp: true }, { filename: "b.cs", lineNo: 2, inApp: false }] } }] } }] }).split("\n").filter((line) => line.startsWith("  - ")).join("|")], [false, "  - a.cs"])
+  same(`${N} keeps at most 8 frames`, sentryEventSection(thrown.issue, { ...thrown.body, entries: [{ type: "exception", data: { values: [{ type: "E", value: "m", stacktrace: { frames: Array.from({ length: 12 }, (_, index) => ({ filename: `f${index}.cs`, lineNo: index + 1, inApp: true })) } }] } }] }).split("\n").filter((line) => line.startsWith("  - ")).length, 8)
 }

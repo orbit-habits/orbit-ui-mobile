@@ -243,7 +243,7 @@ describe('web habit prompts as one question', () => {
     render(dialogs(handlers(), { t, parentPrompt: promptOf([badParent, badRoot]) }))
     const chainDialog = screen.getByRole('dialog', { name: slipTitle })
     expect(answers().map((answer) => answer.textContent)).toEqual([messages.common.notNow, messages.chat.pendingOp.action.applyChanges])
-    expect([...chainDialog.querySelectorAll('[data-slot="sheet-body"] span.text-sm')].map((node) => node.textContent)).toEqual(['Late snack', slipConfirm, 'Sugar', slipConfirm])
+    expect([...chainDialog.querySelectorAll('[data-slot="sheet-body"] [data-personal-text], [data-slot="sheet-body"] span.text-sm')].map((node) => node.textContent)).toEqual(['Late snack', slipConfirm, 'Sugar', slipConfirm])
     expect(dialogCopySnapshot(chainDialog)).not.toMatch(/\bcomplete\b|concluíd/i)
     expect(dialogCopySnapshot(chainDialog)).not.toContain(messages.habits.autoLogParentConfirm)
   })
@@ -256,7 +256,7 @@ describe('web habit prompts as one question', () => {
     render(dialogs(handlers(), { t, parentPrompt: promptOf([badParent, root]) }))
     const dialog = screen.getByRole('dialog', { name: slipTitle })
     expect(screen.getAllByRole('checkbox').map((box) => box.getAttribute('aria-label'))).toEqual([badAsk, goodAsk])
-    expect([...dialog.querySelectorAll('[data-slot="sheet-body"] span.text-sm')].map((node) => node.textContent)).toEqual([...rowTexts])
+    expect([...dialog.querySelectorAll('[data-slot="sheet-body"] [data-personal-text], [data-slot="sheet-body"] span.text-sm')].map((node) => node.textContent)).toEqual([...rowTexts])
   })
 
   it('keeps the skip copy when all children of a bad parent were skipped', () => {
