@@ -8,7 +8,7 @@ import { join } from "node:path"
 import { askClaude, OWNER_ITEM, pauseBetweenTicks, releaseLoop, releaseNowText, runReleaseTrain, RELEASE_LOOP_MS, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, stackBaseOf, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { emptyTrash, findRepositories, moveToTrash } from "../lib/git-worktrees.mjs"
-import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readRepositoryState, runsNaming } from "../lib/github.mjs"
+import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readPull, readRepositoryState, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
 import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
 import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
@@ -96,7 +96,7 @@ export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] 
   const config = { tickets: { repository: ticketRepository, formerRepositories, projectOwner }, repos: { ui: "/r/ui", api: "/r/api", landing: "/r/landing" } }
   const secretSlugs = ["thomasluizon/orbit-ui-mobile", "thomasluizon/orbit-api", "thomasluizon/orbit-landing-page"]
   const env = {
-    config, dryRun, now: () => NOW, stateDir, lines: [], home: "/home/x", rows: twoRows(),
+    config, dryRun, now: () => NOW, sleep: async () => {}, stateDir, lines: [], home: "/home/x", rows: twoRows(),
     reviewerSecret: reviewerSecretStore({ dir: stateDir, slugs: secretSlugs, runGh: async (args, input) => { calls.push(["reviewerSecret", args, input]); return { status: 0, stdout: "", stderr: "" } } }),
     // The first read of the tickets moves the clock, so a plain tick has a duration above zero.
     clock: () => elapsed,
@@ -108,6 +108,8 @@ export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] 
         for (const entry of states[key].pulls) pullCommentsInSeam(entry.comments ?? [], `scenario readRepositoryState ${key} pull #${entry.number}`)
         return structuredClone(states[key])
       },
+      // The read of one pull request after a retarget answers with the pull request of the state, whose checks a case replaces to model the run of the `edited` event.
+      readPull: async (key, number) => structuredClone(states[key].pulls.find((entry) => entry.number === number)),
       readFailedSteps: async (key, runId, jobId) => (typeof failedSteps === "function" ? failedSteps(jobId) : failedSteps),
       pullfrogRuns: async (key) => { calls.push(["pullfrogRuns", key]); return runs },
       // The scenarios give one run list for every pull request, so the title filter keeps it whole.
@@ -476,6 +478,50 @@ const stackCases = async () => {
   same("drive: a stack merges in one tick only when each child holds the head that its parent merged at", ancestry, [`git merge-base --is-ancestor ${HEAD} ${second}`, `git merge-base --is-ancestor ${second} ${third}`])
   const diverged = await stack({}, { diverged: true })
   same("drive: a child that does not hold the head of its merged parent takes the plain retarget, update and request path and merges on main later", [only(diverged.calls, "merge").map((call) => call[2]), only(diverged.calls, "retarget").map((call) => call[2]), only(diverged.calls, "updateBranch").map((call) => call[2])], [[30], [31], [31]])
+  // GitHub sends `pull_request` `edited` when the base changes, and `PR Metadata`, a required check, runs at the head again. The merge must not go out while that run is pending.
+  const metadata = (status, conclusion = null, at = 0) => check("PR Metadata", conclusion, { status, databaseId: 77, startedAt: iso(at * MINUTE) })
+  const edited = async (reads, extra = {}) => {
+    const required = [{ context: "Unit Tests", appId: 15368 }, { context: "PR Metadata", appId: 15368 }]
+    const checks = [check("Unit Tests"), metadata("COMPLETED", "SUCCESS", -60)]
+    const scene = scenario({ tickets: chain.slice(0, 2), pulls: { ui: [...(extra.before ?? []), level(30, 5, "chore/ticket-5", "main", HEAD), level(31, 6, "chore/ticket-6", "chore/ticket-5", second, { requiredChecks: required, checks })] }, routes: [["--json headRefOid", `${NEXT_HEAD}\n`]], ...extra.scene })
+    if (extra.move) scene.mem.reviewerMove = extra.move
+    let clock = NOW
+    const slept = []
+    const seen = []
+    scene.env.now = () => clock
+    scene.env.sleep = async (ms) => { slept.push(ms); clock += ms }
+    const read = scene.env.github.readPull
+    scene.env.github.readPull = async (key, number) => {
+      const answer = reads(seen.length)
+      seen.push([key, number])
+      return { ...(await read(key, number)), checks: [check("Unit Tests"), ...answer] }
+    }
+    await scene.run()
+    const asked = commentsOf(scene.calls, 31).some((entry) => entry.includes("@pullfrog review"))
+    return { scene, slept, seen, asked, order: scene.calls.filter((call) => ["merge", "retarget", "updateBranch"].includes(call[0])).map((call) => call.slice(0, 3).join(" ")) }
+  }
+  const finished = await edited((read) => (read < 2 ? [metadata("IN_PROGRESS", null, 0)] : [metadata("COMPLETED", "SUCCESS", 0)]))
+  same("drive: a retargeted child merges only after the run of PR Metadata that its retarget started finished green", [finished.order, finished.seen.length, finished.slept.length, finished.asked], [["merge ui 30", "retarget ui 31", "merge ui 31"], 3, 3, false])
+  const unmerged = ["merge ui 30", "retarget ui 31", "updateBranch ui 31"]
+  const stuck = await edited(() => [metadata("QUEUED", null, 0)])
+  same("drive: a retargeted child whose PR Metadata run stays pending for 3 minutes is not merged and takes the update and the review request", [stuck.order, stuck.asked], [unmerged, true])
+  const failedRun = await edited(() => [metadata("COMPLETED", "FAILURE", 0)])
+  same("drive: a retargeted child whose PR Metadata run failed is not merged, and the wait ends at the first read", [failedRun.order, failedRun.seen.length], [unmerged, 1])
+  // The fallback is a set of top level actions, so every hold of a Pullfrog request reads it as it reads any other request.
+  const stuckStopped = await edited(() => [metadata("QUEUED", null, 0)], { scene: { reading: { utilization: 0.9, resetsAt: RESETS_AT, at: NOW - MINUTE } } })
+  same("drive: under the weekly usage stop a retargeted child whose PR Metadata run stays pending gets the update and no Pullfrog request", [stuckStopped.order, stuckStopped.asked], [unmerged, false])
+  const holder = pull(29, { tracks: 9, headRef: "chore/ticket-9", reviews: [], comments: [comment("ticket", "T")] })
+  const slotTaken = await edited(() => [metadata("QUEUED", null, 0)], { before: [holder], scene: { tickets: [...chain.slice(0, 2), ticket(9)] }, move: { from: "worker", to: "main", at: NOW - 5 * MINUTE, confirmed: false } })
+  same("drive: while another pull request holds the slot of an unconfirmed reviewer move, a retargeted child whose wait ends without green gets the update and no Pullfrog request", [slotTaken.order, slotTaken.asked, commentsOf(slotTaken.scene.calls, 29).some((entry) => entry.includes("@pullfrog review"))], [unmerged, false, true])
+  const queries = []
+  const readOne = await readPull("ui", 31, {
+    slugOf: (key) => (key === "tickets" ? REPOSITORY : "thomasluizon/orbit-ui-mobile"),
+    run: async (args) => {
+      queries.push(args.join(" "))
+      return JSON.stringify({ data: { repository: { defaultBranchRef: { name: "main" }, open: { pageInfo: { hasNextPage: false }, nodes: [{ number: 31 }] }, pr31: { number: 31, state: "OPEN", isDraft: false, headRefName: "chore/ticket-6", headRefOid: second, baseRefName: "main", baseRefOid: "c".repeat(40), mergeStateStatus: "CLEAN", body: "", changedFiles: 1, statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: [check("PR Metadata", null, { status: "IN_PROGRESS" })] } } } } } })
+    },
+  })
+  same("drive: the read of one pull request asks GitHub for that number with the checks of its head and returns the normalized pull request", [queries.length, queries[0].includes("pr31: pullRequest(number: 31)"), readOne.headSha, readOne.baseRef, readOne.checks.map((node) => node.status), readOne.checksComplete], [1, true, second, "main", ["IN_PROGRESS"], true])
   // Real git lists, for a child head, the squash commit of each parent that merged in this tick: it is newer than the CI of the child and no ancestor of its head.
   // `main` holds other commits of main (`at` is an offset from NOW), and `stale` answers as a cached fetch of main from before the merges of the tick. The route honours --since as git does.
   const sharedStack = async ({ files = {}, main = [], stale = false, before = [] } = {}) => {

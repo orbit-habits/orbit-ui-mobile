@@ -2028,6 +2028,15 @@ const afterMergesOfTick = (ctx, pull, action, plan) => {
   return shared.length === 0 ? action : { type: "update", reason: staleReason(shared) }
 }
 
+/**
+ * The plan with each merge checked against the merges of the tick. A merge that became an update leaves the marked update that follows it, because the merge never goes out and the update is already there.
+ * The marked request stays: it is the plain path's request.
+ */
+const afterMerges = (ctx, pull, plan) => {
+  const mapped = plan.map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action, plan) : action))
+  return mapped.some((action) => action.type === "merge") ? mapped : mapped.filter((action) => !(action.type === "update" && action.unlessMerged))
+}
+
 /** The own diff of a commit: its change against the base, with the context lines that anchor each hunk and the content of a binary file, and with the blob ids and the line numbers left out. An empty string means the diff is unknown. */
 const ownDiff = async (env, repoPath, base, sha) => {
   const shown = await env.git(repoPath, ["diff", "--no-color", "--no-ext-diff", "--binary", `origin/${base}...${sha}`])
@@ -2457,6 +2466,8 @@ export const planPull = async (env, mem, tickContext, pull) => {
     const overMain = await overCapOnMain(env, tickContext, pull)
     if (overMain.length > 0) return splitOverCap(overMain)
     const plain = [{ type: "retarget", base: state.defaultBranch }, { type: "update" }, request(PLAIN_REQUEST)]
+    // The retarget fires `pull_request` `edited`, which runs `PR Metadata`, a required check of main, at the head again. The merge waits for that run (`settle`).
+    // A wait that ends without green takes the rest of the plain path: the update and the request follow the merge as top level actions, marked `unlessMerged`, so every hold of a request reads them.
     // A stacked pull request whose parent merged in this tick lands in the same tick when it holds the merged head of its parent and meets the bar on main, with the required checks of main. Otherwise it takes the plain retarget path.
     if (!viaStack || !mergedPulls.has(below.at(-1)) || below[0].baseRef !== state.defaultBranch) return plain
     // The child must hold the head that its parent merged at. A review fix of the parent after the child launched leaves the old copy in the child, and its diff against the parent hides that. The squash merge of the child would restore the lines that the fix removed.
@@ -2465,7 +2476,8 @@ export const planPull = async (env, mem, tickContext, pull) => {
     await Promise.all([fetchPull(env, repoPath, pull, state.defaultBranch), fetchPull(env, repoPath, parent)])
     if ((await env.git(repoPath, ["merge-base", "--is-ancestor", parent.headSha, pull.headSha])).status !== 0) return plain
     const onMain = await planPull(env, mem, { ...tickContext, stackBelow: below }, { ...pull, baseRef: state.defaultBranch, requiredChecks: below[0].requiredChecks })
-    return onMain.some((action) => action.type === "merge") ? [{ type: "retarget", base: state.defaultBranch }, ...onMain] : plain
+    const [, update, asking] = plain
+    return onMain.some((action) => action.type === "merge") ? [{ type: "retarget", base: state.defaultBranch }, ...onMain.flatMap((action) => (action.type === "merge" ? [{ ...action, settle: true }, { ...update, unlessMerged: true }, { ...asking, unlessMerged: true }] : [action]))] : plain
   }
   // A newer ticket change comes before every review, order and merge of the head, so the pull request never merges an older ticket.
   const applyChange = (change) => {
@@ -3076,6 +3088,29 @@ const mergePull = async (env, mem, repoKey, pull) => {
   await applyRequiredChecks(env, repoKey, { before }).catch((error) => requiredChecksError(env, mem, repoKey, error))
 }
 
+/** The wait for the checks of a head after a retarget: the job of `PR Metadata` stops after 3 minutes (`timeout-minutes` of .github/workflows/pr-metadata.yml). The first read comes one poll later, because the run of the `edited` event queues a moment after the base changes. */
+const SETTLE_MS = 3 * 60 * 1000
+const SETTLE_POLL_MS = 10 * 1000
+
+/** True while a check of a head has not finished. */
+const checkPending = (node) => (node.__typename === "CheckRun" ? node.status !== "COMPLETED" : node.state === "PENDING" || node.state === "EXPECTED")
+
+/**
+ * True when every required check of the head of a retargeted pull request is green at its newest run, read again from GitHub. It waits while a check
+ * runs, and it ends false when a check failed, when the head moved, or when SETTLE_MS pass. The pull request keeps no stale copy of the checks that it read before the retarget.
+ */
+const settledAfterRetarget = async (env, repoKey, pull) => {
+  const until = env.now() + SETTLE_MS
+  // The wait takes its own timer: a wake of the tick must not end it.
+  for (;;) {
+    await env.sleep(SETTLE_POLL_MS, {})
+    const fresh = await env.github.readPull(repoKey, pull.number)
+    if (fresh.headSha !== pull.headSha) return false
+    if (checksGreen(fresh)) return true
+    if (!fresh.checks.some(checkPending) || env.now() >= until) return false
+  }
+}
+
 /** The squash commit of a merged pull request, or null when GitHub does not name it. The merge went through, so a failed read never fails it. */
 const squashOf = async (env, repoKey, pull) => {
   const oid = (await env.gh(["pr", "view", String(pull.number), "--repo", env.slugOf(repoKey), "--json", "mergeCommit", "--jq", ".mergeCommit.oid"]).catch(() => "")).trim()
@@ -3318,6 +3353,8 @@ const executeAction = async (env, mem, ctx, pull, action) => {
   const { repoKey, ticketMap } = ctx
   const ticket = pull.tracks === null ? null : ticketMap.get(pull.tracks) ?? null
   const part = ticket === null ? null : partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
+  // The update and the request that follow a merge after a retarget run only when that merge did not go out.
+  if (action.unlessMerged && pull.state === "MERGED") return undefined
   switch (action.type) {
     case "retarget":
       await env.github.retarget(repoKey, pull.number, action.base)
@@ -3360,6 +3397,10 @@ const executeAction = async (env, mem, ctx, pull, action) => {
     // and a merge candidate whose changed code path main gained after the CI started needs a new CI on the new base.
     case "update": return updateBranch(env, repoKey, pull)
     case "merge":
+      if (action.settle && !await settledAfterRetarget(env, repoKey, pull)) {
+        log(env, `${repoKey}#${pull.number}`, "wait", "the checks of the retargeted head are not green: no merge, the update and the request follow")
+        return undefined
+      }
       // A child that stacks on this pull request and merges in this tick holds this squash commit's content, so its check of unseen paths drops it.
       await mergePull(env, mem, repoKey, pull)
       pull.mergeCommit = await squashOf(env, repoKey, pull)
@@ -3451,7 +3492,7 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
       // The plan ran before any action, so a child whose base pull request merged in this tick planned against an open base. It plans again and takes the retarget path.
       const baseMerged = pull.baseRef !== ctx.state.defaultBranch && ctx.state.pulls.some((other) => other.headRef === pull.baseRef && ctx.mergedPulls.has(other))
       const replanned = labelled || baseMerged ? [...planned1.filter((action) => action.type === "resolve-threads"), ...await planAgain()] : planned1
-      const plan = firstRequestOnly(ctx.confirm, item, replanned.map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action, replanned) : action)))
+      const plan = firstRequestOnly(ctx.confirm, item, afterMerges(ctx, pull, replanned))
       checked = true
       env.lines.push(`pull ${item}: ${plan.map(describe).join("; ")}${limit.found ? (limit.found.login ? " (the Pullfrog login failed)" : " (Pullfrog hit a usage limit)") : ""}`)
       const waits = plan.filter((action) => action.type === "none").map((action) => action.reason)
@@ -3468,7 +3509,7 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
         const gateRan = plan.some((action) => action.type === "gate-review" || action.type === "gate-seal" || action.type === "gate-judge") && (pull.labels.includes(GATE_LABEL) || ["pass", "rework"].includes(gateReviewOf(pull)?.verdict))
         if (!env.dryRun && (gateRan || plan.some((action) => action.type === "lock-review"))) {
           const again = await planAgain()
-          finalPlan = firstRequestOnly(ctx.confirm, item, again.map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action, again) : action)))
+          finalPlan = firstRequestOnly(ctx.confirm, item, afterMerges(ctx, pull, again))
           const nextWaits = finalPlan.filter((action) => action.type === "none").map((action) => action.reason)
           if (nextWaits.length > 0) logChange(env, mem, { scope: `wait ${item}`, signature: nextWaits.join("; "), item, action: "wait", reason: nextWaits.join("; ") })
           for (const action of finalPlan) {
@@ -3481,7 +3522,7 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
         }
       } finally {
         // A merge action means that the pull request meets the bar. It stays unmerged when no merge of this tick took it.
-        if (finalPlan.some((action) => action.type === "merge") && !ctx.mergedPulls.has(pull)) mem.health.green.push({ key: item, approvedAt: approvalTime(pull) })
+        if (finalPlan.some((action) => action.type === "merge" && !action.settle) && !ctx.mergedPulls.has(pull)) mem.health.green.push({ key: item, approvedAt: approvalTime(pull) })
       }
     } catch (failure) {
       log(env, item, "error", failure.message)
