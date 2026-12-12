@@ -15,6 +15,7 @@ import {
   judgeDecisionLine,
   judgeDecisionNote,
   judgeInput,
+  judgeRequest,
   GATE_JUDGE_LINE,
   LOCK_JUDGE_LINE,
   LOCK_JUDGE_PROMPT,
@@ -132,6 +133,9 @@ const judgeCases = () => {
   T(`${N}: judgeInput includes ticket, pull request files and held report`, input.includes("Ticket #7: Title") && input.includes("Pull request files: tools/drive.mjs") && input.includes("Which retry window?"))
   const lockInput = judgeInput({ ticket: { number: 7, title: "Title", labels: ["repo:ui"], body: "Body", comments: [] }, report: { at: "2026-11-30T00:00:00Z", question: "Name it?", reason: "raw" }, lock: true })
   T(`${N}: judgeInput asks a lock verdict owner for a Name: or Drop: answer, and a plain report for neither`, lockInput.includes(LOCK_JUDGE_LINE) && lockInput.includes("starts `Name:`") && !input.includes(LOCK_JUDGE_LINE) && !input.includes(GATE_JUDGE_LINE))
+  // The real judge wrapper builds its request here, so a lock report must reach the model with the lock line.
+  const request = judgeRequest({ ticket: { number: 7, title: "Title", labels: [], body: "Body", comments: [] }, report: { at: "2026-11-30T00:00:00Z", question: "Name it?", reason: "raw" }, lock: true }, { directories: [], rules: null })
+  T(`${N}: judgeRequest carries the lock line of a lock report to the judge stdin, and the gate line of a gate report`, request.input.includes(LOCK_JUDGE_LINE) && !request.input.includes(GATE_JUDGE_LINE) && judgeRequest({ ticket: { number: 7, title: "T", labels: [], body: "B", comments: [] }, report: { reason: "r" }, gate: true }, {}).input.includes(GATE_JUDGE_LINE))
   same(`${N}: extractModelJson extracts a brace block from surrounding text`, extractModelJson("Note:\n{\"a\":1}\nDone."), { a: 1 })
 }
 

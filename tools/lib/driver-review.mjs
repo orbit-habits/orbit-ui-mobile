@@ -187,6 +187,9 @@ export const judgeInput = ({ ticket, pull = null, report, feedback = [], gate = 
   ].join("\n\n")
 }
 
+/** The `claude` arguments and the stdin of one judge call: every field of the input reaches `judgeInput`, so the `gate` and `lock` lines reach the model. */
+export const judgeRequest = (input, { directories = [], rules = null } = {}) => ({ args: judgeArguments({ directories, rules }), input: judgeInput(input) })
+
 /** Validates the structured verdict of the `/questions` judge, or returns null when invalid. */
 export const parseJudgeVerdict = (raw) => {
   const parsed = extractModelJson(raw)

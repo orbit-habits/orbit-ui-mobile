@@ -19,7 +19,7 @@ import { readDriveConfig, workerEnvironment } from "./lib/config.mjs"
 import { addedLines, ownerStepProblems, readOwnerSteps } from "./lib/owner-steps.mjs"
 import { detailOf, errorClassOf, fresherBudget, graphqlBudgetOf, healthRecord, rateLimitResetOf, readHealth, tickWaitMs, writeHealth } from "./lib/driver-health.mjs"
 import { changesDriver, collectCrash, crashesOfSwitch, endRun, endedWithSwitch, lastLine, markSwitch, readPin, rolledBackFrom, startedAfterSwitch, startRun, writePin } from "./lib/driver-pin.mjs"
-import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, LOCK_JUDGE_ATTEMPTS, LOCK_JUDGE_TIMEOUT_MS, LOCK_REVIEW_KIND, evaluateGateVerdict, formatOwnerQuestion, gateBlockingFindings, gateReviewArguments, gateReviewComment, gateReviewInput, judgeArguments, judgeDecisionLine, judgeDecisionNote, judgeInput, lockBlockingFindings, lockJudgeArguments, lockJudgeInput, lockOwnerVerdict, lockReviewComment, parseGateReview, parseJudgeVerdict, parseLockVerdict, parseOwnerQuestion, ticketBodyWithin } from "./lib/driver-review.mjs"
+import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, LOCK_JUDGE_ATTEMPTS, LOCK_JUDGE_TIMEOUT_MS, LOCK_REVIEW_KIND, evaluateGateVerdict, formatOwnerQuestion, gateBlockingFindings, gateReviewArguments, gateReviewComment, gateReviewInput, judgeDecisionLine, judgeDecisionNote, judgeRequest, lockBlockingFindings, lockJudgeArguments, lockJudgeInput, lockOwnerVerdict, lockReviewComment, parseGateReview, parseJudgeVerdict, parseLockVerdict, parseOwnerQuestion, ticketBodyWithin } from "./lib/driver-review.mjs"
 import { readGate } from "./lib/gate-commands.mjs"
 import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, emptyTrash, findRepositories, hiddenChangesOf, installDependencies, moveToTrash, parseWorktreeList } from "./lib/git-worktrees.mjs"
 import { repositorySlug } from "./lib/github-auth.mjs"
@@ -6722,13 +6722,14 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     rewriteNotice: async (text) => { const result = await askClaude(env, { label: "notice", args: rewriteArguments(), cwd: stateDir, input: text, timeoutMs: REWRITE_TIMEOUT_MS }).catch(() => null); return result?.status === 0 ? result.stdout : null },
     rewriteQuestion: async (text) => { const result = await askClaude(env, { label: "notice", args: questionArguments(), cwd: stateDir, input: text, timeoutMs: REWRITE_TIMEOUT_MS }).catch(() => null); return result?.status === 0 ? result.stdout : null },
     ownerStepProblems: (text) => ownerStepProblems(text, { cwd: stateDir }),
-    judgeReport: async ({ ticket, pull = null, report, feedback = [], gate = false }) => {
+    judgeReport: async (given) => {
       const directories = [...Object.values(config.repos), join(home, "Developer", "brain")].filter((dir) => existsSync(dir))
+      const request = judgeRequest(given, { directories, rules: readOwnerSteps() })
       const result = await askClaude(env, {
-        label: `ticket#${ticket.number} judge`,
-        args: judgeArguments({ directories, rules: readOwnerSteps() }),
+        label: `ticket#${given.ticket.number} judge`,
+        args: request.args,
         cwd: stateDir,
-        input: judgeInput({ ticket, pull, report, feedback, gate }),
+        input: request.input,
         timeoutMs: JUDGE_TIMEOUT_MS,
         maxBuffer: 16 * 1024 * 1024,
       })

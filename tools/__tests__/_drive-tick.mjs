@@ -8328,6 +8328,25 @@ const lockCases = async () => {
     commentsOf(widenNamed.entry.calls, 7).some((text) => text.startsWith(marked("owner-answer", ""))),
     only(widenNamed.entry.calls, "merge").map((call) => [call[1], call[2]]),
   ], [1, true, 0, false, true, true, true, [["ui", 30]]])
+  // The first judge call returns no valid verdict, so the ticket waits on needs:owner. The retry on a later tick judges the report with the lock rule, so its Name: answer names the path and the pull request merges.
+  let judgeCalls = 0
+  const widenRetried = await judged(widenLock, [NAMED_TEST, RULE], { runs: 0, report: () => (judgeCalls += 1) === 1 ? "no verdict" : { disposition: "decided", answer: "Name: the ticket asks for the rule.", source: "Technical details", nextStep: "Merge at the bar." } })
+  await widenRetried.entry.run()
+  same("drive: lock-judge: a first judge call with no valid verdict holds the ticket on needs:owner and names nothing", [
+    only(widenRetried.entry.calls, "judgeReport").length,
+    widenRetried.tickets[0].labels.includes("needs:owner"),
+    widenRetried.tickets[0].body.includes("(named by"),
+    only(widenRetried.entry.calls, "merge").length,
+  ], [1, true, false, 0])
+  widenRetried.entry.env.now = () => NOW + HOUR
+  await widenRetried.entry.run()
+  same("drive: lock-judge: the retry of a lock report after a failed judge call names the path, drops needs:owner and merges", [
+    only(widenRetried.entry.calls, "judgeReport").length,
+    widenRetried.tickets[0].labels.includes("needs:owner"),
+    widenRetried.tickets[0].body.includes(`- \`${RULE}\` (named by the judge`),
+    askedOf(widenRetried.entry).length,
+    only(widenRetried.entry.calls, "merge").map((call) => [call[1], call[2]]),
+  ], [2, false, true, 0, [["ui", 30]]])
   const widenDropped = await judged(widenLock, [NAMED_TEST, RULE], { report: { disposition: "decided", answer: "Drop: the ticket does not ask for the rule.", source: "Technical details", nextStep: "Remove it." } })
   same("drive: lock-judge: a lock verdict owner that the judge drops orders the worker to remove the change and asks nothing", [
     askedOf(widenDropped.entry).length,
