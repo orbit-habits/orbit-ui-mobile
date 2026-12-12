@@ -17,6 +17,7 @@ import { requireCatalogCommit, runPathOf, CHANGE_PLAN_PATH } from './trace-polic
 import { requireGrader } from './grader-preflight.mjs'
 import { gradedByOutcome } from './grade-method.mjs'
 import { fixtureRecords } from './core/hooks.mjs'
+import { holdApiRelease, releaseApiHold } from './eval-hold.mjs'
 
 const { buildChatClientContext } = await tsImport('../../packages/shared/src/chat/client-context.ts', import.meta.url)
 
@@ -55,11 +56,13 @@ export async function beforeAll({ suite }) {
     && offerLists.some((list) => !list?.length)) {
     throw new Error('Regenerate the proactive tool catalogs from the evaluated API before running offer cases.')
   }
-  requireCatalogCommit((await healthyApi({ fresh: true })).commit)
+  const health = await healthyApi({ fresh: true })
+  requireCatalogCommit(health.commit)
   readCredentials()
   await requireGrader(new URL('.', import.meta.url))
   await requireAccountPolicies(suite.tests)
   await warmUpAccounts(suite.tests)
+  holdApiRelease({ name: 'astra', commit: health.commit })
 }
 
 async function warmUpAccounts(tests) {
@@ -167,6 +170,7 @@ export function afterEach({ result }) {
 }
 
 export function afterAll({ results, suite }) {
+  releaseApiHold()
   const { summary, markdown } = persistResults(results, suite.tests.map(describeCase))
   process.stdout.write(`${markdown}\n`)
   if (summary.status !== 'pass') process.exitCode = 1

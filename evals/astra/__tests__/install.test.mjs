@@ -57,7 +57,7 @@ it('the documented clean install loads the harness and runs promptfoo past befor
       NODE_OPTIONS: `--import=${pathToFileURL(join(evaluation, '__tests__/fixtures/auth-preload.mjs')).href}`,
       ORBIT_EVAL_BASE_URL: 'https://orbit-api-staging-uqu2.onrender.com',
       ORBIT_EVAL_CREDENTIALS_FILE: credentials, ORBIT_EVAL_GRADER: 'file://__tests__/fixtures/grader.mjs',
-      PROMPTFOO_CONFIG_DIR: join(directory, '.promptfoo'),
+      PROMPTFOO_CONFIG_DIR: join(directory, '.promptfoo'), ORBIT_EVAL_HOLD_DIR: join(directory, 'hold'),
       PROMPTFOO_DISABLE_TELEMETRY: '1', PROMPTFOO_DISABLE_SHARING: '1',
     })
     const summary = JSON.parse(readFileSync(join(evaluation, 'reports/summary.json'), 'utf8'))

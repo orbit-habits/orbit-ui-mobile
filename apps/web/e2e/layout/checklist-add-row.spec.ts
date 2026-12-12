@@ -1,4 +1,4 @@
-import { expect, type Locator } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { API } from '@orbit/shared/api'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
@@ -12,52 +12,58 @@ async function expectAddGeometry(scope: Locator, messages: typeof en | typeof pt
   const add = scope.getByRole('button', { name: messages.common.add, exact: true })
   await expect(input).toBeVisible()
   await expect(add).toBeVisible()
+  await expect(add).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(add).toHaveCSS('box-shadow', /inset/)
+  await expect(add).toHaveCSS('border-radius', '16px')
   const field = await input.evaluate((element) => {
     const perimeter = element.closest('[data-focus-perimeter]')!
     const bounds = perimeter.getBoundingClientRect()
     const style = getComputedStyle(perimeter)
-    return { right: bounds.right, center: bounds.y + bounds.height / 2, radii: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius] }
+    return { right: bounds.right, height: bounds.height, center: bounds.y + bounds.height / 2, radii: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius] }
   })
-  const pill = await add.evaluate((element) => {
-    const bounds = element.getBoundingClientRect()
-    const style = getComputedStyle(element)
-    return { left: bounds.left, center: bounds.y + bounds.height / 2, width: bounds.width, height: bounds.height, radius: Number.parseFloat(style.borderTopLeftRadius), fill: style.backgroundColor }
-  })
-  expect(pill.left - field.right).toBe(8)
-  expect(field.radii).toEqual(['12px', '12px', '12px', '12px'])
-  expect(pill.width).toBe(44)
-  expect(pill.height).toBe(44)
-  expect(pill.center).toBe(field.center)
-  expect(pill.radius).toBeGreaterThanOrEqual(22)
-  expect(pill.fill).toBe('rgba(0, 0, 0, 0)')
-  await expect(add).toHaveAttribute('data-variant', 'ghost')
-  await expect(add).toHaveAttribute('data-size', 'sm')
+  const button = (await add.boundingBox())!
+  expect(button.x - field.right).toBeCloseTo(12, 1)
+  expect(field.radii).toEqual(['16px', '16px', '16px', '16px'])
+  expect(field.height).toBeCloseTo(56, 1)
+  expect(button.width).toBeCloseTo(56, 1)
+  expect(button.height).toBeCloseTo(56, 1)
+  expect(button.y + button.height / 2).toBeCloseTo(field.center, 1)
+}
+
+async function openChecklistStep(page: Page, scope: Locator, messages: typeof en | typeof ptBR) {
+  const question = messages.habits.flow.optional.checklist.replace('?', '\\?')
+  await scope.getByRole('button', { name: messages.habits.flow.more, exact: true }).click()
+  await scope.getByRole('button', { name: new RegExp(`^${question}`) }).click()
+  await expect(page.locator('[data-question-flow]')).toHaveAttribute('data-step', 'optional:checklist')
+  await page.mouse.move(0, 0)
 }
 
 for (const width of [320, 412, 1352]) {
   for (const locale of ['en', 'pt-BR'] as const) {
     for (const mode of ['dark', 'light'] as const) {
       test.describe(`checklist add row at ${width}px in ${locale} ${mode}`, () => {
-        test.use({ viewport: { width, height: 915 }, appLocale: locale, layoutProfile: { themePreference: mode } })
+        test.use({ viewport: { width, height: 915 }, appLocale: locale, layoutProfile: { themePreference: mode }, guidedFlows: true })
         const messages = locale === 'en' ? en : ptBR
 
         test('keeps the create field separate before and after keyboard additions', async ({ page }) => {
           await page.goto('/habits/new')
-          const screen = page.locator('[data-habit-create-screen]')
-          await screen.getByRole('button', { name: messages.habits.form.moreDetails }).click()
-          const disclosure = screen.locator('.habit-form-disclosure[data-open="true"]')
-          const input = disclosure.getByPlaceholder(messages.habits.form.checklistPlaceholder)
-          const add = disclosure.getByRole('button', { name: messages.common.add, exact: true })
+          await page.getByRole('textbox', { name: messages.habits.flow.what.label, exact: true }).fill('Pack the bag')
+          await page.getByRole('button', { name: messages.habits.flow.continue, exact: true }).click()
+          await page.getByRole('button', { name: messages.habits.flow.when.noDate, exact: true }).click()
+          const flow = page.locator('[data-question-flow]')
+          await openChecklistStep(page, flow, messages)
+          const input = flow.getByPlaceholder(messages.habits.form.checklistPlaceholder)
+          const add = flow.getByRole('button', { name: messages.common.add, exact: true })
           await expect(add).toBeDisabled()
-          await expectAddGeometry(disclosure, messages)
+          await expectAddGeometry(flow, messages)
           await input.fill('Prepare coffee')
           await expect(add).toBeEnabled()
-          await expectAddGeometry(disclosure, messages)
+          await expectAddGeometry(flow, messages)
           await input.press('Enter')
-          await expect(disclosure.getByRole('textbox', { name: messages.habits.form.checklistItemLabel.replace('{n}', '1'), exact: true })).toHaveValue('Prepare coffee')
+          await expect(flow.getByRole('textbox', { name: messages.habits.form.checklistItemLabel.replace('{n}', '1'), exact: true })).toHaveValue('Prepare coffee')
           await expect(input).toHaveValue('')
           await expect(add).toBeDisabled()
-          await expectAddGeometry(disclosure, messages)
+          await expectAddGeometry(flow, messages)
         })
 
         test('keeps the populated detail field separate with disabled and enabled add states', async ({ page, context }) => {
@@ -70,16 +76,17 @@ for (const width of [320, 412, 1352]) {
           )
           await page.goto(`/habits/${habit.id}`)
           await page.getByRole('button', { name: messages.habits.editHabit }).click()
-          const disclosure = page.getByRole('dialog', { name: messages.habits.editHabit, exact: true })
-          const input = disclosure.getByPlaceholder(messages.habits.form.checklistPlaceholder)
-          const add = disclosure.getByRole('button', { name: messages.common.add, exact: true })
-          await expect(disclosure.getByRole('textbox', { name: messages.habits.form.checklistItemLabel.replace('{n}', '1'), exact: true })).toHaveValue('Prepare coffee')
-          await expect(disclosure.getByRole('textbox', { name: messages.habits.form.checklistItemLabel.replace('{n}', '2'), exact: true })).toHaveValue('Wash cup')
+          const dialog = page.getByRole('dialog', { name: messages.habits.editHabit, exact: true })
+          await openChecklistStep(page, dialog, messages)
+          const input = dialog.getByPlaceholder(messages.habits.form.checklistPlaceholder)
+          const add = dialog.getByRole('button', { name: messages.common.add, exact: true })
+          await expect(dialog.getByRole('textbox', { name: messages.habits.form.checklistItemLabel.replace('{n}', '1'), exact: true })).toHaveValue('Prepare coffee')
+          await expect(dialog.getByRole('textbox', { name: messages.habits.form.checklistItemLabel.replace('{n}', '2'), exact: true })).toHaveValue('Wash cup')
           await expect(add).toBeDisabled()
-          await expectAddGeometry(disclosure, messages)
+          await expectAddGeometry(dialog, messages)
           await input.fill('Next step')
           await expect(add).toBeEnabled()
-          await expectAddGeometry(disclosure, messages)
+          await expectAddGeometry(dialog, messages)
         })
       })
     }

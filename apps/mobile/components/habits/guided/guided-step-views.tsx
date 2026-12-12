@@ -154,9 +154,10 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
     setIssue(undefined)
     setPreview(flow.previewWhenWords(value))
   }
+  const dropWords = () => { setText(null); setIssue(undefined); setPreview(null) }
   const proposedLabel = t('habits.detail.proposed')
   const quick = (choice: HabitWhenChoice, label: string) => (
-    <OptionCard key={choice} label={label} leading={<OptionIcon icon={WHEN_ICONS[choice]} />} selected={guess === choice} proposed={guess === choice ? { label: proposedLabel } : undefined} onSelect={() => { setPreview(null); flow.answerWhen(choice) }} />
+    <OptionCard key={choice} label={label} leading={<OptionIcon icon={WHEN_ICONS[choice]} />} selected={guess === choice} proposed={guess === choice ? { label: proposedLabel } : undefined} onSelect={() => { dropWords(); flow.answerWhen(choice) }} />
   )
   return {
     question: t('habits.flow.when.question'),
@@ -171,7 +172,7 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
       <Proposed proposed={keeping && guess === null} scope="field" label={proposedLabel}>
         <Input label={t('habits.flow.when.freeLabel')} value={shownText} placeholder={t('habits.flow.when.freePlaceholder')} error={issue} hint={issue ? undefined : repeatWords} trailing={flow.interpretingDate ? <View accessible accessibilityLabel={t('habits.form.dateInterpreting')} accessibilityState={{ busy: true }}><OrbitMascot size={16} color={tokens.fg3} reading /></View> : undefined} onChange={typeText} onSubmit={submitText} />
       </Proposed>
-      <DateField label={t('habits.flow.when.calendar')} value={shownDate} minDate={flow.mode === 'create' ? flow.today : undefined} onChange={(date) => { if (date) { setPreview(null); flow.chooseDate(date) } }} />
+      <DateField label={t('habits.flow.when.calendar')} value={shownDate} minDate={flow.mode === 'create' ? flow.today : undefined} onChange={(date) => { if (date) { dropWords(); flow.chooseDate(date) } }} />
       {proposed ? null : <PrimaryActionSlot><PillButton variant="ghost" onClick={submitText}>{t('habits.flow.continue')}</PillButton></PrimaryActionSlot>}
     </>,
     ...(proposed ? { primary: { label: t('habits.flow.continue'), onPress: submitText } } : {}),

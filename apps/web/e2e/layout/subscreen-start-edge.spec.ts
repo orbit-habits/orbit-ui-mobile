@@ -4,6 +4,8 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { test } from './upgrade-fixtures'
 import { completeInstallOnboarding } from './install-onboarding'
 
+test.use({ guidedFlows: true })
+
 async function assertStartEdge(body: Locator, back: Locator) {
   await expect(body).toBeVisible()
   await expect(back).toBeVisible()
@@ -53,24 +55,33 @@ for (const locale of ['en', 'pt-BR'] as const) {
           await assertContentWidth(page.getByTestId('about-facts'), back, width, 620)
 
           await page.goto('/support')
-          const form = page.locator('form')
-          const control = form.getByRole('radio').first()
+          const subjects = page.locator('[data-question-flow]').getByRole('group', { name: words.profile.support.subject, exact: true })
+          const control = subjects.getByRole('button').first()
           await expect(control).toBeVisible()
           await page.evaluate(() => document.fonts.ready)
-          await assertStartEdge(control, back)
-          await assertCap(form, 520)
+          await assertCap(subjects, 592)
+          const bounds = (await control.boundingBox())!
+          expect(bounds.x).toBeGreaterThanOrEqual(0)
+          expect(bounds.x + bounds.width).toBeLessThanOrEqual(width)
 
           await page.goto('/upgrade')
           const upgrade = page.locator('[data-upgrade-screen]')
           await expect(upgrade).toHaveAttribute('data-state', subscriptionState)
           await expect(upgrade).toHaveAttribute('aria-busy', 'false')
-          const body = subscriptionState === 'free'
-            ? upgrade.getByRole('heading', { name: words.upgrade.convert.freeHeading })
-            : upgrade.locator('section').first()
+          if (subscriptionState === 'free') {
+            const question = upgrade.getByRole('heading', { level: 1, name: words.upgrade.question, exact: true })
+            await expect(question).toBeVisible()
+            await page.evaluate(() => document.fonts.ready)
+            const [frame, text] = await Promise.all([upgrade.boundingBox(), question.boundingBox()])
+            expect(Math.abs(text!.x + text!.width / 2 - (frame!.x + frame!.width / 2))).toBeLessThanOrEqual(1)
+            expect(text!.width).toBeLessThanOrEqual(592)
+            return
+          }
+          const body = upgrade.locator('section').first()
           await expect(body).toBeVisible()
           await page.evaluate(() => document.fonts.ready)
           await assertStartEdge(body, back)
-          await assertContentWidth(body, back, width, subscriptionState === 'free' ? 620 : 560)
+          await assertContentWidth(body, back, width, 560)
         })
       }
     })

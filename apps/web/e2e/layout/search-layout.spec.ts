@@ -26,7 +26,7 @@ const habits = createPaginatedSchema(habitScheduleItemSchema).parse({
 for (const width of [412, 840, 1440]) {
   for (const [locale, messages] of [['en', en], ['pt-BR', ptBR]] as const) {
     test.describe(`Habit search at ${width}px in ${locale}`, () => {
-      test.use({ viewport: { width, height: 915 } })
+      test.use({ viewport: { width, height: 915 }, guidedFlows: true })
 
       test('keeps results on the page and the wide palette in an overlay', async ({ page, context }) => {
         const profile = profileSchema.parse({ ...profileFixture, language: locale })
@@ -36,6 +36,7 @@ for (const width of [412, 840, 1440]) {
         await setLayoutFixtureSession(context, [{ path: API.habits.list, body: habits }])
         await page.goto('/search')
         const surface = page.locator('#orbit-main')
+        await expect(surface.getByRole('heading', { level: 1, name: messages.habits.search.question })).toBeVisible()
         const input = surface.getByRole('combobox', { name: messages.habits.search.question })
         await expect(input).toHaveAttribute('placeholder', messages.habits.search.title)
         await expect(surface.locator('[data-command-group]')).toHaveCount(0)
