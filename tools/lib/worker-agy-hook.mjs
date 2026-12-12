@@ -15,7 +15,7 @@ import { pathToFileURL } from "node:url"
 import { GEMINI_READ_TOOLS, GEMINI_STANDARDS_VARIABLE, GEMINI_WORKER_MARK } from "./gemini-runner.mjs"
 import { STANDARDS_FILE, WORKER_DENY } from "./worker.mjs"
 import { gate } from "./worker-gate-hook.mjs"
-import { ghDenial, shellCommands } from "./worker-gh-hook.mjs"
+import { ghDenial, programStarts, shellCommands } from "./worker-gh-hook.mjs"
 import { argumentOf, measure, preReasonOf, recordCount } from "./worker-size-hook.mjs"
 
 /** The `agy` tool of a shell command, and the tools that write a file with the tool name that the size hook reads for each. */
@@ -24,7 +24,6 @@ const FILE_TOOLS = Object.freeze({ write_to_file: "Write", replace_file_content:
 const ALLOW = Object.freeze({ decision: "allow" })
 const EVENTS = new Set(["PreToolUse", "PostToolUse", "Stop"])
 const READ_TOOL = GEMINI_READ_TOOLS
-const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/
 
 /** The plain command prefixes of a deny list of `Bash(<words> *)` patterns: lower-case words only, so a flag, a variable or a wildcard inside the prefix drops the rule. */
 export const plainPrefixes = (denyPatterns) => denyPatterns.flatMap((pattern) => {
@@ -52,14 +51,15 @@ export const hookInputOf = (input) => {
   return null
 }
 
-/** Why `WORKER_DENY` refuses the call, or null: a shell command that starts with a plain prefix of the list, or a file that the list names. */
+/** Why `WORKER_DENY` refuses the call, or null: a shell command whose program starts a plain prefix of the list, or a file that the list names. */
 export const denyListReason = (hookInput, environment = {}) => {
   if (hookInput.tool_name === "Read") {
     const read = hookInput.tool_input.file_path
     return (read === STANDARDS_FILE || read.endsWith(`/${STANDARDS_FILE}`)) && environment.ORBIT_WORKER_WORKTREE && environment[GEMINI_STANDARDS_VARIABLE] !== "1" ? `a code worker never reads ${STANDARDS_FILE}` : null
   }
+
   if (hookInput.tool_name === "Bash") {
-    const programs = shellCommands(hookInput.tool_input.command).map((words) => words.slice(Math.max(0, words.findIndex((word) => !ASSIGNMENT.test(word)))))
+    const programs = shellCommands(hookInput.tool_input.command).flatMap((words) => programStarts(words).map((start) => words.slice(start)))
     const hit = programs.find((words) => DENIED_PREFIXES.some((prefix) => prefix.every((word, index) => words[index] === word)))
     return hit === undefined ? null : `\`${hit.slice(0, 3).join(" ")}\` is not allowed for a worker`
   }
