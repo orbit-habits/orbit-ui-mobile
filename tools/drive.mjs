@@ -4586,14 +4586,11 @@ const trashOf = (env) => join(dirname(env.config.repos.ui), "orbit-worktrees", "
  * Moves a worktree to the trash and prunes its registry entry. Resolves why the tree stays, or null. The clean check runs
  * immediately before the move. A later `env.emptyTrash` deletes the files, so no tick waits for them.
  */
-const trashWorktree = async (env, repoPath, { path, prunable }) => {
-  // A tree that git calls prunable and that is gone has nothing to check or to move.
-  if (!prunable || env.exists(path)) {
-    const status = await env.git(path, CLEAN_STATUS_ARGUMENTS)
-    if (status.status !== 0) return status.stderr.trim()
-    if (status.stdout.trim() !== "") return "the tree has a change"
-    try { env.moveToTrash(trashOf(env), path) } catch (error) { return error.message }
-  }
+const trashWorktree = async (env, repoPath, path) => {
+  const status = await env.git(path, CLEAN_STATUS_ARGUMENTS)
+  if (status.status !== 0) return status.stderr.trim()
+  if (status.stdout.trim() !== "") return "the tree has a change"
+  try { env.moveToTrash(trashOf(env), path) } catch (error) { return error.message }
   const pruned = await env.git(repoPath, ["worktree", "prune"])
   return pruned.status === 0 ? null : pruned.stderr.trim()
 }
@@ -4611,7 +4608,7 @@ const removeWorktrees = async (env, repoKey, branches) => {
       if (holders.length > 0) { log(env, repoKey, "worktree-kept", `${entry.path}: a process holds it: pid ${holders.join(", ")}`); continue }
       const nested = nestedRepositoryReason(env, entry.path, registered)
       if (nested !== null) { log(env, repoKey, "worktree-kept", `${entry.path}: ${nested}`); continue }
-      const kept = await trashWorktree(env, repoPath, entry)
+      const kept = await trashWorktree(env, repoPath, entry.path)
       if (kept !== null) { log(env, repoKey, "worktree-kept", `${entry.path}: ${kept}`); continue }
     }
     await deleteLocalBranch(env, repoKey, branch)
@@ -4772,7 +4769,7 @@ const sweepWorktrees = async (env, mem, states = []) => {
       if (mem.keptWorktrees.get(entry.path) !== reason) { mem.keptWorktrees.set(entry.path, reason); log(env, repoKey, "worktree-stays", `${entry.path}: ${reason}`) }
       continue
     }
-    const kept = await timed("removal", () => trashWorktree(env, repoPath, entry))
+    const kept = await timed("removal", () => trashWorktree(env, repoPath, entry.path))
     if (kept !== null) {
       const failure = `removal refused: ${kept}`
       if (mem.keptWorktrees.get(entry.path) !== failure) { mem.keptWorktrees.set(entry.path, failure); log(env, repoKey, "worktree-stays", `${entry.path}: ${failure}`) }
