@@ -5594,7 +5594,7 @@ const closeFinishedTickets = async (env, mem, tickets, states) => {
   const gate = createGate(PLAN_PARALLEL)
   const histories = new Map(closable.map((ticket) => {
     const read = gate(() => mergedHistory(env, mem, ticket))
-    read.catch(() => {})
+    read.catch(() => { /* The loop below awaits this read and logs its failure at its own ticket. */ })
     return [ticket.number, read]
   }))
   for (const ticket of closable) {
@@ -6484,7 +6484,7 @@ const runTick = async (env, mem) => {
     return waits
   }
   const planning = pullActions(env, mem, states, tickets, { running, stopped: reviewerStopped, confirm: confirmGate(env, mem, states, reviewer), limitSeen })
-  planning.catch(() => {})
+  planning.catch(() => { /* The `await planning` below throws this failure. This handler only covers the wait before that await. */ })
   // No ticket below another one in rank order takes a slot while the higher one can start. While the plan is slow, the driver cannot tell which
   // open pull request needs a fix order, so a free slot takes an admitted build order only for a ticket that ranks above every such pull request.
   const admitted = { chosen: [], decisions: new Map() }

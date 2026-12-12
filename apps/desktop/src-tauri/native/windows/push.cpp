@@ -106,8 +106,8 @@ extern "C" int orbit_wns_initialize(wchar_t const* bootstrap, char const* object
         initialized = true;
         return 0;
     } catch (...) {
-        try { if (manager) manager.PushReceived(received); } catch (...) {}
-        try { if (notifications) notifications.NotificationInvoked(invoked); } catch (...) {}
+        try { if (manager) manager.PushReceived(received); } catch (...) { /* The initialization already failed and returns 1. A handler that stays registered does not change that result. */ }
+        try { if (notifications) notifications.NotificationInvoked(invoked); } catch (...) { /* The initialization already failed and returns 1. A handler that stays registered does not change that result. */ }
         notifications = nullptr;
         manager = nullptr;
         return 1;

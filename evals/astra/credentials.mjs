@@ -106,7 +106,7 @@ export function safeFailureMessage(error) {
 // One update at a time in this process: the attempts of the pool run together, and the lock file below rejects a second writer.
 export function updateCredentials(update) {
   const queued = updates.then(() => writeCredentials(update))
-  updates = queued.catch(() => {})
+  updates = queued.catch(() => { /* The caller gets this failure from `queued`. The queue only waits, so one failed write does not stop the next one. */ })
   return queued
 }
 

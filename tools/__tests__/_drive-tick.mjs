@@ -4379,8 +4379,8 @@ const planSpeedCases = async () => {
     await post(key, number, body)
     if (key === "ui" && body === marked("request", PLAIN)) unrequested.comments.push(comment("request", PLAIN, 0))
   }
-  // The loop starts the next tick when this tick ends, whether it ends well or not.
-  const firstTick = failedEarly.run().catch(() => {})
+  // A rejection of this tick fails the module: a failed early admission never ends the tick.
+  const firstTick = failedEarly.run()
   const secondTick = firstTick.then(() => failedEarly.run())
   await until(() => failedReads === 1)
   await new Promise((resolve) => setTimeout(resolve, 100))
@@ -7705,8 +7705,9 @@ const noticeCases = async () => {
 
   const unopened = phone({ tickets: [ticket(7)], auth: { ...AUTH, loggedIn: false } })
   unopened.env.github.createTicket = async () => { throw new Error("HTTP 502") }
-  for (let round = 0; round < 2; round++) await unopened.run().catch(() => {})
-  same("drive: a problem whose issue cannot be opened is still told once, with no link", lines(unopened, "notice").map((line) => [line.title, line.text]), [["⚠️ O Orbit parou: o Claude está deslogado…", "⚠️ O Orbit parou: o Claude está deslogado no Mac.\nPara voltar, rode claude auth login no Mac."]])
+  const unopenedFailures = []
+  for (let round = 0; round < 2; round++) await unopened.run().catch((error) => unopenedFailures.push(error.message))
+  same("drive: a problem whose issue cannot be opened is still told once, with no link", [unopenedFailures, lines(unopened, "notice").map((line) => [line.title, line.text])], [["HTTP 502", "HTTP 502"], [["⚠️ O Orbit parou: o Claude está deslogado…", "⚠️ O Orbit parou: o Claude está deslogado no Mac.\nPara voltar, rode claude auth login no Mac."]]])
 
   const dry = phone({ tickets: capped(), dryRun: true })
   writeFileSync(join(dry.env.stateDir, "notices.json"), JSON.stringify({ sent: [], pending: [{ kind: "notice", title: "Waiting notice" }], asked: [] }))
