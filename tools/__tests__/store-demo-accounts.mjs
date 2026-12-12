@@ -1,4 +1,5 @@
 import { createDecipheriv } from "node:crypto"
+import { isDeepStrictEqual } from "node:util"
 
 import { addDays, buildChat, encryptField, getDemoAccounts, habitDates, sqlLit } from "../lib/store-demo-accounts.mjs"
 import { EM_DASH, T, same } from "./_harness.mjs"
@@ -55,5 +56,5 @@ export const cases = () => {
   same("store-demo-accounts: each pending operation counts its targets and keeps its id", [log.changeTargetCount, move.changeTargetCount, log.id, move.id, response.conversationId], [1, 2, "op-1", "op-2", "conv"])
   same("store-demo-accounts: the log is approved and the move is pending", outcomes.map((o) => [o.PendingOperationId, o.Outcome]), [["op-1", "approved"], ["op-2", "pending"]])
   T("store-demo-accounts: the log outcome names the walk", outcomes[0].Execution.targetId === "habit-1" && outcomes[0].Execution.summary === en.chat.logSummary)
-  same("store-demo-accounts: the response is plain JSON", JSON.parse(JSON.stringify(response)), response)
+  T("store-demo-accounts: the response is plain JSON", isDeepStrictEqual(JSON.parse(JSON.stringify(response)), response))
 }
