@@ -129,6 +129,9 @@ function offlinePool() {
 const attempt = (id) => ({ metadata: { id, mustPass: true, fixture: 'pro', locale: 'en', platform: 'web' },
   vars: { credentialKey: 'ORBIT_EVAL_TOKEN', rubric: '', core: { expected: {} } } })
 
+// promptfoo runs the attempt on the test object that beforeEach returns.
+const prepare = async (test) => (await beforeAttempt({ test })).test
+
 it('checks each pool account once before a run, and runs each attempt in an account of its own', async () => {
   const refreshed = offlinePool()
   const attempts = Array.from({ length: 12 }, (_, index) => attempt(`case-${index}`))
@@ -145,8 +148,8 @@ it('checks each pool account once before a run, and runs each attempt in an acco
     used.add(key)
     test.vars.fixtureEvidence = { habits: [{ id: `habit-${key}` }] }
   })
-  const results = await Promise.all(attempts.map(async (test) => {
-    await beforeAttempt({ test })
+  const results = await Promise.all(attempts.map(async (planned) => {
+    const test = await prepare(planned)
     expect(test.vars.preconditionFailure).toBeUndefined()
     expect(test.vars.core.records.water).toBe(`water-${test.vars.credentialKey}`)
     expect(test.vars.core.baseline).toEqual([{ id: `habit-${test.vars.credentialKey}` }])
@@ -164,11 +167,27 @@ it('gives each repeat of a case its own copy of the case state', async () => {
   const shared = attempt('case')
   await beforeRun({ suite: { tests: [shared] } })
   resetFixture.mockImplementation(async (test) => { test.vars.fixtureEvidence = { habits: [{ id: `habit-${test.vars.credentialKey}` }] } })
-  const repeats = [0, 1, 2].map(() => ({ ...shared, vars: { ...shared.vars } }))
-  for (const test of repeats) await beforeAttempt({ test })
+  const repeats = []
+  for (const planned of [0, 1, 2].map(() => ({ ...shared, vars: { ...shared.vars } }))) repeats.push(await prepare(planned))
   expect(repeats.map((test) => test.vars.core.baseline[0].id).toSorted()).toEqual(poolKeys.map((key) => `habit-${key}`))
   expect(shared.vars.core).toEqual({ expected: {} })
   for (const test of repeats) afterEachAttempt({ test, result: {} })
+})
+
+it('leases a different account to each repeat of one case when promptfoo gives the repeats one test object', async () => {
+  offlinePool()
+  const shared = attempt('case')
+  await beforeRun({ suite: { tests: [shared] } })
+  resetFixture.mockImplementation(async (test) => { test.vars.fixtureEvidence = { habits: [{ id: `habit-${test.vars.credentialKey}` }] } })
+  const repeats = await Promise.all([0, 1, 2].map(() => prepare(shared)))
+  expect(repeats.map((test) => test.vars.credentialKey).toSorted()).toEqual(poolKeys)
+  expect(repeats.map((test) => test.vars.core.baseline[0].id).toSorted()).toEqual(poolKeys.map((key) => `habit-${key}`))
+  expect(shared.vars.credentialKey).toBe('ORBIT_EVAL_TOKEN')
+  expect(shared.vars.fixtureEvidence).toBeUndefined()
+  for (const test of repeats) afterEachAttempt({ test, result: {} })
+  const next = await prepare(shared)
+  expect(poolKeys).toContain(next.vars.credentialKey)
+  afterEachAttempt({ test: next, result: {} })
 })
 
 it('releases the account of an attempt whose reset fails', async () => {
@@ -177,13 +196,11 @@ it('releases the account of an attempt whose reset fails', async () => {
   const test = attempt('case')
   await beforeRun({ suite: { tests: [test] } })
   resetFixture.mockRejectedValueOnce(new Error('reset unavailable'))
-  const failed = attempt('failing')
-  await beforeAttempt({ test: failed })
+  const failed = await prepare(attempt('failing'))
   expect(failed.vars.preconditionFailure).toBe('reset unavailable')
   afterEachAttempt({ test: failed, result: {} })
   resetFixture.mockImplementationOnce(async (next) => { next.vars.fixtureEvidence = { habits: [] } })
-  const next = attempt('next')
-  await beforeAttempt({ test: next })
+  const next = await prepare(attempt('next'))
   expect(next.vars.preconditionFailure).toBeUndefined()
   expect(next.vars.credentialKey).toBe('ORBIT_EVAL_TOKEN')
   afterEachAttempt({ test: next, result: {} })

@@ -69,7 +69,9 @@ export function fixtureRecords(vars, account) {
 
 // An attempt leases one account until its afterEach. The `vars` of each attempt is its own object, but its nested objects
 // belong to the case and its repeats, so the attempt copies `core` before it writes to it.
-export async function beforeEach({ test }) {
+export async function beforeEach({ test: shared }) {
+  // promptfoo gives the repeats of a case one vars object, so a lease on it would overwrite the lease of a parallel repeat.
+  const test = { ...shared, vars: { ...shared.vars } }
   const vars = test.vars
   delete vars.preconditionFailure
   delete vars.fixtureEvidence
