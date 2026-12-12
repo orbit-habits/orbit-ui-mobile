@@ -24,6 +24,13 @@ async function withConfigServer<T>(run: (server: Awaited<ReturnType<typeof creat
   }
 }
 
+async function reach(server: Awaited<ReturnType<typeof createServer>>, testFile: string): Promise<string[]> {
+  const test = await server.environments.ssr.transformRequest(testFile)
+  const graphs = (test?.deps ?? []).filter((dep) => dep.startsWith('/vitest/source-reach'))
+  const results = await Promise.all(graphs.map((dep) => server.environments.ssr.transformRequest(dep)))
+  return results.flatMap((result) => result?.dynamicDeps ?? [])
+}
+
 describe('source reach for tests that read source files from disk', () => {
   it('gives the guard an import edge to a component file, so vitest --changed selects it', async () => {
     await withConfigServer(async (server) => {
@@ -46,6 +53,20 @@ describe('source reach for tests that read source files from disk', () => {
       const test = await server.environments.ssr.transformRequest('/__tests__/perf/run-lighthouse.test.ts')
       expect(test?.deps).toBeDefined()
       expect(test?.deps).not.toContain(graph)
+    })
+  })
+
+  it('gives the layout hydration guard an edge to every layout spec it reads', async () => {
+    await withConfigServer(async (server) => {
+      expect(await reach(server, '/__tests__/layout/hydration-guard.test.ts')).toContain('/e2e/layout/action-rows.spec.ts')
+    })
+  })
+
+  it('gives the view transition sweep an edge to the whole web tree and the shared source it reads', async () => {
+    await withConfigServer(async (server) => {
+      const files = await reach(server, '/__tests__/components/motion/tab-view-transition.test.tsx')
+      expect(files).toEqual(expect.arrayContaining(['/i18n/request.ts', '/components/ui/pill-button.tsx']))
+      expect(files.some((file) => file.endsWith('packages/shared/src/theme/motion.ts'))).toBe(true)
     })
   })
 })
