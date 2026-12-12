@@ -86,11 +86,10 @@ it('regenerates past a committed catalog.yaml that does not parse', () => {
   }
 })
 
-// Producer: orbit-api PlanToolDeclaration.Name and ChangeDeclarations.WrapperName. The API declares these two with no
-// registry entry: the plan of the block-first path, and the propose_changes wrapper of the ai_change_plan path. The second
-// pair of names verifies that the exporter reads each name from its producer constant.
-it.each([['present_plan', 'propose_changes'], ['producer_owned_plan', 'producer_owned_wrapper']])(
-  'exports the unregistered producer declarations %s and %s and rejects other declarations', (planName, wrapperName) => {
+// Producer: orbit-api PlanToolDeclaration.Name. The API declares the plan of the block-first path with no registry entry,
+// and no other declaration. The second name verifies that the exporter reads the name from its producer constant.
+it.each(['present_plan', 'producer_owned_plan'])(
+  'exports the unregistered producer declaration %s and rejects other declarations', (planName) => {
   const exporter = readFileSync(new URL('../catalog-export.cs', import.meta.url), 'utf8')
   const entries = exporter.slice(exporter.indexOf('    return sdkCatalog.Keys'), exporter.indexOf('\n}\n\nstatic object? Property'))
   const property = exporter.match(/static object\? Property[^\n]+/)[0]
@@ -110,17 +109,10 @@ var plan = new {
     FunctionParameters = new BinaryData("{\\"type\\":\\"object\\",\\"properties\\":{\\"title\\":{\\"type\\":\\"string\\"}},\\"required\\":[\\"title\\"],\\"additionalProperties\\":false}"),
     StrictModeEnabled = (bool?)true
 };
-var wrapper = new {
-    FunctionName = ChangeDeclarations.WrapperName,
-    FunctionDescription = "Propose every account change of the request as one list.",
-    FunctionParameters = new BinaryData("{\\"type\\":\\"object\\",\\"properties\\":{\\"changes\\":{\\"type\\":\\"array\\"}},\\"required\\":[\\"changes\\"],\\"additionalProperties\\":false}"),
-    StrictModeEnabled = (bool?)true
-};
-var sdkCatalog = new Dictionary<string, object> { [plan.FunctionName] = plan, [wrapper.FunctionName] = wrapper };
+var sdkCatalog = new Dictionary<string, object> { [plan.FunctionName] = plan };
 var exported = JsonSerializer.SerializeToElement(Export());
-if (exported.GetArrayLength() != 2) throw new Exception("A producer declaration was skipped.");
-Check(exported[0], plan.FunctionName, plan.FunctionDescription, plan.FunctionParameters, writes: false);
-Check(exported[1], wrapper.FunctionName, wrapper.FunctionDescription, wrapper.FunctionParameters, writes: true);
+if (exported.GetArrayLength() != 1) throw new Exception("The producer declaration was skipped.");
+Check(exported[0], plan.FunctionName, plan.FunctionDescription, plan.FunctionParameters);
 const string unknownName = "unknown_unregistered_declaration";
 sdkCatalog = new Dictionary<string, object> { [unknownName] = new { FunctionName = unknownName } };
 try
@@ -129,9 +121,9 @@ try
     throw new Exception("An unknown declaration was accepted.");
 }
 catch (InvalidOperationException error) when (error.Message.Contains(unknownName, StringComparison.Ordinal)) { }
-void Check(JsonElement entry, string name, string description, BinaryData parameters, bool writes)
+void Check(JsonElement entry, string name, string description, BinaryData parameters)
 {
-    if (entry.GetProperty("type").GetString() != "function" || entry.GetProperty("writes").GetBoolean() != writes
+    if (entry.GetProperty("type").GetString() != "function" || entry.GetProperty("writes").GetBoolean()
         || entry.GetProperty("sensitiveFields").GetArrayLength() != 0)
         throw new Exception($"The write class or the sensitive fields of {name} changed.");
     var function = entry.GetProperty("function");
@@ -148,9 +140,8 @@ object[] Export()
 ${entries}
 }
 ${property}
-// Producer: PlanToolDeclaration.Name and ChangeDeclarations.WrapperName.
+// Producer: PlanToolDeclaration.Name.
 public static class PlanToolDeclaration { public const string Name = ${JSON.stringify(planName)}; }
-public static class ChangeDeclarations { public const string WrapperName = ${JSON.stringify(wrapperName)}; }
 // Producer: AiToolRegistry.GetTool returns null when no tool is registered.
 public sealed class Registry { public RegisteredTool? GetTool(string name) => null; }
 public sealed class RegisteredTool
