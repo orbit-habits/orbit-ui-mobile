@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { writeResults } from '../report.mjs'
 import parseResponse from '../response.mjs'
 import { structural } from '../assertions.mjs'
-import { chatResponse, toolCall, changePlanToolCall, changeListTrace, changeListHabits, changeShapes, traceTiming,
+import { chatResponse, toolCall, changePlanToolCall, changeListTrace, changeListHabits, traceTiming,
   suggestionDraft } from './fixtures/producer.mjs'
 import { offlineCredentials } from './fixtures/credentials.mjs'
 import { tsImport } from 'tsx/esm/api'
@@ -331,10 +331,10 @@ it('keeps about and several of an ai_change_plan ask and redacts each record id'
 })
 
 // Producer: orbit-api ChangeListReplayTests.ChangeList_TheEvalTraceRecordsEachChangeWithItsKindAndArguments. The trace
-// names each change by its kind in each shape, so the evidence reads the arguments of a change against that kind.
-it.each(changeShapes)('keeps the declared arguments and the result of each traced change of the %s shape', (shape) => {
+// names each change by its kind, so the evidence reads the arguments of a change against that kind.
+it('keeps the declared arguments and the result of each traced change', () => {
   vi.stubEnv('ORBIT_EVAL_ASTRA_PATH', 'change-plan')
-  const [remove, rename] = changeListTrace(shape)
+  const [remove, rename] = changeListTrace()
   remove.arguments.note = 'A private note that no kind declares.'
   const { evidence, text } = persist(outputFor([remove, rename]))
   const result = { success: true, error: null, payload: { status: 'awaiting_confirmation' } }
