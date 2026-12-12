@@ -1,5 +1,8 @@
-import type { ComponentProps, CSSProperties, ReactNode } from 'react'
+'use client'
+
+import { useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { emphasisWeight, typeRoles, type TypeRole, type TypeRoleColor, type TypeRoleName } from '@orbit/shared/theme'
+import { OrbitNameText } from '@/components/ui/orbit-name-text'
 
 /** How a text holds its line. `label` is app copy: one line at its natural width, never shrunk and never cut. It wraps between words only when large root text leaves no room. `prose` wraps. `user` is text that a person typed: it ends in an ellipsis after `lines` lines. */
 export type TextFit = 'label' | 'prose' | 'user'
@@ -14,11 +17,12 @@ const FIT_CLASS = { label: 'block max-w-full shrink-0', prose: 'block min-w-0 ma
 /** The type sizes of the `--fs-*` scale in `DESIGN.md` that a text takes in place of the size of its role. */
 export type TextSize = 'xs' | 'sm' | 'base' | 'md' | 'xl' | '2xl'
 
-/** `readable` is the line height of 1.4 that `DESIGN.md` sets for a text that wraps. */
-export type TextLeading = 'readable'
+/** `readable` is the line height of 1.4 that `DESIGN.md` sets for a text that wraps. `row` is the line of a list row, so a text beside a row title takes the same box as the title. */
+export type TextLeading = 'readable' | 'row'
 
 const SIZE: Record<TextSize, string> = { xs: '0.75rem', sm: '0.875rem', base: '1rem', md: '1.0625rem', xl: '1.375rem', '2xl': '1.75rem' }
 const READABLE_LEADING = 1.4
+const ROW_LEADING = 'var(--orbit-row-text-line, 1.4875rem)'
 
 interface Typography { role?: TypeRoleName; size?: TextSize; weight?: TypeRole['weight']; leading?: TextLeading; emphasis?: boolean }
 
@@ -27,22 +31,46 @@ function typeStyle({ role, size, weight, leading, emphasis }: Typography): CSSPr
   const drawnWeight = weight ?? declared?.weight
   return {
     fontFamily: declared ? FAMILY[declared.family] : undefined, fontWeight: emphasis && drawnWeight ? emphasisWeight(drawnWeight) : drawnWeight,
-    fontSize: size ? SIZE[size] : declared?.size ? `${declared.size / 16}rem` : undefined, lineHeight: leading ? READABLE_LEADING : declared?.lineHeight,
+    fontSize: size ? SIZE[size] : declared?.size ? `${declared.size / 16}rem` : undefined, lineHeight: leading === 'row' ? ROW_LEADING : leading ? READABLE_LEADING : declared?.lineHeight,
     letterSpacing: declared?.letterSpacingEm ? `${declared.letterSpacingEm}em` : undefined,
     textTransform: declared?.uppercase ? 'uppercase' : undefined, fontVariantNumeric: declared?.tabularNums ? 'tabular-nums' : undefined,
   }
 }
 
+/** The line height that a text takes once it wraps to 2 lines or more: 1.4 at least, or the declared one when it is larger. */
+export function useReadableLineHeight(ref: RefObject<HTMLSpanElement | null>, text: string, style: CSSProperties | undefined, enabled = true) {
+  const [long, setLong] = useState(false)
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (!element || !enabled) return
+    const measure = () => {
+      const computed = getComputedStyle(element)
+      const height = element.getBoundingClientRect().height - parseFloat(computed.paddingTop) - parseFloat(computed.paddingBottom)
+      setLong(height > parseFloat(computed.lineHeight) + 0.5)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [text, enabled, ref])
+  return enabled && long ? 'max(1.4em, ' + (typeof style?.lineHeight === 'number' ? `${style.lineHeight}em` : style?.lineHeight ?? '1.4em') + ')' : style?.lineHeight
+}
+
 type TextHostProps = Omit<ComponentProps<'span'>, 'style' | 'className' | 'children' | 'role' | 'color'>
 
-/** The one text element for app text. It takes a type role, a size, a weight, an emphasis, a leading, a colour token and a line fit, and no style or class, so no caller can break the line rules. `fill` takes the full width of the line. `inset` keeps 4px of room at each side. */
-export function Text({ role, size, weight, leading, emphasis, fit, tone, align, lines = 1, fill = false, inset = false, legacyClassName = '', legacyStyle, children, ...host }: Readonly<TextHostProps & Typography & { fit: TextFit; tone?: TextTone; align?: 'start' | 'center' | 'end'; lines?: 1 | 2; fill?: boolean; inset?: boolean; legacyClassName?: string; legacyStyle?: CSSProperties; children: ReactNode }>) {
+/** The one text element for app text. It takes a type role, a size, a weight, an emphasis, a leading, a colour token and a line fit, and no style or class, so no caller can break the line rules. `fill` takes the full width of the line. `inset` keeps 4px of room at each side. A `label` or `prose` text that takes 2 lines or more gets the readable line height and `data-row-multiline`. A string without `translate="no"` keeps each name Orbit untranslated. */
+export function Text({ role, size, weight, leading, emphasis, fit, tone, align, lines = 1, fill = false, inset = false, legacyClassName = '', legacyStyle, children, ref, ...host }: Readonly<TextHostProps & Typography & { fit: TextFit; tone?: TextTone; align?: 'start' | 'center' | 'end'; lines?: 1 | 2; fill?: boolean; inset?: boolean; legacyClassName?: string; legacyStyle?: CSSProperties; children: ReactNode }>) {
   const name = tone ?? (role ? typeRoles[role].colorToken : undefined)
   const shape = fit === 'user' ? FIT_CLASS.user[lines] : FIT_CLASS[fit]
+  const own = useRef<HTMLSpanElement>(null)
+  const drawn = typeStyle({ role, size, weight, leading, emphasis })
+  const readableLineHeight = useReadableLineHeight(own, typeof children === 'string' ? children : '', drawn, fit !== 'user')
+  const multiline = readableLineHeight !== drawn.lineHeight
+  const keepsBrand = typeof children === 'string' && host.translate !== 'no'
   return (
-    <span {...host} data-fit={fit} className={`${shape} ${fill ? 'w-full' : ''} ${inset ? 'px-1' : ''} ${legacyClassName}`}
-      style={{ ...typeStyle({ role, size, weight, leading, emphasis }), color: name ? TONE[name] : undefined, textAlign: align ?? (role ? 'start' : undefined), ...legacyStyle }}>
-      {children}
+    <span {...host} ref={(node) => { own.current = node; if (typeof ref === 'function') ref(node); else if (ref) ref.current = node }} data-fit={fit} data-row-multiline={multiline ? '' : undefined} className={`${shape} ${fill ? 'w-full' : ''} ${inset ? 'px-1' : ''} ${legacyClassName}`}
+      style={{ ...drawn, lineHeight: readableLineHeight, color: name ? TONE[name] : undefined, textAlign: align ?? (role ? 'start' : undefined), ...legacyStyle }}>
+      {keepsBrand ? <OrbitNameText text={children} /> : children}
     </span>
   )
 }

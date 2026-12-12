@@ -9,10 +9,15 @@ interface RowsInput {
   labels: string[]
   habitName?: string
   checkRows?: { description: string; value: string; placement: 'inset' | 'column' }
+  listRows?: { description: string; value: string; placement: 'inset' | 'column' }
 }
 
 function checkRowElements({ labels, checkRows }: Required<Pick<RowsInput, 'checkRows'>> & Pick<RowsInput, 'labels'>) {
   return labels.map((label, index) => createElement(CheckRow, { key: label, label, description: checkRows.description, value: checkRows.value, placement: checkRows.placement, checked: index % 2 === 0, onChange: () => {} }))
+}
+
+function listRowFitElements({ labels, listRows }: Required<Pick<RowsInput, 'listRows'>> & Pick<RowsInput, 'labels'>) {
+  return labels.map((title) => createElement(ListRow, { key: title, title, description: listRows.description, value: listRows.value, placement: listRows.placement === 'column' ? 'column' : undefined, chevron: false, textMode: 'label' }))
 }
 
 function listRowElements({ labels, habitName }: Pick<RowsInput, 'labels' | 'habitName'>) {
@@ -31,8 +36,8 @@ function listRowElements({ labels, habitName }: Pick<RowsInput, 'labels' | 'habi
   ]
 }
 
-const { labels, habitName, checkRows } = JSON.parse(readFileSync(0, 'utf8')) as RowsInput
+const { labels, habitName, checkRows, listRows } = JSON.parse(readFileSync(0, 'utf8')) as RowsInput
 
-const rows = checkRows ? checkRowElements({ labels, checkRows }) : listRowElements({ labels, habitName })
+const rows = listRows ? listRowFitElements({ labels, listRows }) : checkRows ? checkRowElements({ labels, checkRows }) : listRowElements({ labels, habitName })
 
 process.stdout.write(renderToStaticMarkup(createElement('main', null, ...rows)))

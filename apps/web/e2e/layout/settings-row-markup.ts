@@ -7,7 +7,7 @@ export interface CheckRowMarkupOptions {
   placement: 'inset' | 'column'
 }
 
-function renderRows(input: { labels: readonly string[]; habitName?: string; checkRows?: CheckRowMarkupOptions }): string {
+function renderRows(input: { labels: readonly string[]; habitName?: string; checkRows?: CheckRowMarkupOptions; listRows?: CheckRowMarkupOptions }): string {
   return execFileSync(process.execPath, ['--import', 'tsx', resolve('e2e/layout/render-settings-rows.tsx')], {
     input: JSON.stringify(input),
     encoding: 'utf8',
@@ -21,4 +21,8 @@ export function renderSettingsRowMarkup(labels: readonly string[], habitName?: s
 
 export function renderCheckRowMarkup(labels: readonly string[], options: CheckRowMarkupOptions): string {
   return renderRows({ labels, checkRows: options })
+}
+
+export function renderListRowMarkup(labels: readonly string[], options: CheckRowMarkupOptions): string {
+  return renderRows({ labels, listRows: options })
 }

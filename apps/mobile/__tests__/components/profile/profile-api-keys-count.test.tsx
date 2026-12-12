@@ -135,9 +135,9 @@ it.each([0, 1, 3])('uses the meta role for %i active keys', (count) => {
   })
   const row = tree.root.findByType(ListRow)
   const value = row.findAllByType(Text).find((node: { props: { label?: string; children: string } }) => node.props.children === row.props.value)!
-  expect(StyleSheet.flatten(value.props.style)).toMatchObject({
-    fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 16.8, letterSpacing: 0.24, fontVariant: ['tabular-nums'],
-  })
+  const style = StyleSheet.flatten(value.props.style)
+  expect(style).toMatchObject({ fontFamily: 'GeistMono_400Regular', fontSize: 12, letterSpacing: 0.24, fontVariant: ['tabular-nums'] })
+  expect(style.lineHeight).toBeCloseTo(16.8, 5)
   expect(value.props.numberOfLines).toBeUndefined()
   TestRenderer.act(() => tree.unmount())
 })
