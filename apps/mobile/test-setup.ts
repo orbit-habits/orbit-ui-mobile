@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import { afterEach, beforeEach, vi } from 'vitest'
 import { resetTestFlags } from '@orbit/shared/test-support/flag-state'
 import React from 'react'
@@ -9,9 +10,33 @@ vi.mock('@/hooks/use-flag', async () => ({ useFlag: (await import('@orbit/shared
 
 afterEach(resetTestFlags)
 
+// WHY: react-test-renderer has no automatic unmount, so a tree left mounted keeps its timers and listeners into later tests https://testing-library.com/docs/react-testing-library/api/#cleanup
+const testRenderer = createRequire(import.meta.url)('react-test-renderer') as typeof import('react-test-renderer')
+const mountedTrees = new Set<import('react-test-renderer').ReactTestRenderer>()
+const createTree = testRenderer.create
+
+testRenderer.create = (...args) => {
+  const tree = createTree(...args)
+  mountedTrees.add(tree)
+  return tree
+}
+
+afterEach(() => {
+  void testRenderer.act(() => {
+    for (const tree of mountedTrees) tree.unmount()
+  })
+  mountedTrees.clear()
+})
+
+const requestFrame = (callback: (timestamp: number) => void) => setTimeout(() => callback(performance.now()), 0)
+const cancelFrame = (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle)
+
+// WHY: the unmount above runs after the afterEach hooks of a test file, so vi.unstubAllGlobals there must restore a frame API that an effect cleanup can still call https://vitest.dev/api/vi.html#vi-unstuballglobals
+Object.assign(globalThis, { requestAnimationFrame: requestFrame, cancelAnimationFrame: cancelFrame })
+
 beforeEach(() => {
-  vi.stubGlobal('requestAnimationFrame', (callback: (timestamp: number) => void) => setTimeout(() => callback(performance.now()), 0))
-  vi.stubGlobal('cancelAnimationFrame', clearTimeout)
+  vi.stubGlobal('requestAnimationFrame', requestFrame)
+  vi.stubGlobal('cancelAnimationFrame', cancelFrame)
 })
 
 vi.mock('@/components/ui/icons', async (importOriginal) => {
