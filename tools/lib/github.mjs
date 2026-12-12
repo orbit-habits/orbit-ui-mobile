@@ -686,6 +686,16 @@ export const readRepositoryState = async (repositoryKey, { knownNumbers = [], ..
   return { repositoryKey, slug, defaultBranch: first.defaultBranchRef.name, numbers: open, pulls }
 }
 
+/** One pull request, read again with the fields of the state read: the checks of its head as they are now. */
+export const readPull = async (repositoryKey, number, seams = {}) => {
+  if (!Number.isInteger(number) || number <= 0) throw new Error("number must be a positive integer")
+  const api = bind(seams)
+  const { owner, name } = splitSlug(api.slugOf(repositoryKey))
+  const raw = (await graphql(api, stateQuery([number]), { owner, name })).repository
+  const tickets = api.tickets()
+  return normalizePull(raw[`pr${number}`], tickets.repository, tickets.formerRepositories, tickets.projectOwner)
+}
+
 const readMoreComments = async (api, number, after) => {
   const { owner, name } = splitSlug(api.slugOf("tickets"))
   const comments = []
