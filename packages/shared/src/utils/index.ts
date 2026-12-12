@@ -3,6 +3,7 @@ export { ASTRA_BUTTON_GAP, ASTRA_STACK_CLEARANCE } from './astra-button'
 export { getSegmentedControlLayout } from './segmented-control'
 export { achievementEmoji } from './achievement-emoji'
 export { createStepUpSessionState, type StepUpSessionState } from './step-up-session'
+export { createPendingApiKeyRevoke, type PendingApiKeyRevoke, type PendingApiKeyRevokeStore } from './pending-api-key-revoke'
 export { activeApiKeys, prependCreatedApiKey, submitApiKeyCreation, openApiKeyScopeOrStartStepUp, type ApiKeyCreationAdapter } from './api-key-creation'
 export { API_KEY_CREATE_QUESTION_KEYS, API_KEY_SCOPE_OPTIONS, toggleApiKeyScope, apiKeyCreatePosition, apiKeyCreatePrimary, apiKeyTextStepIssue, readApiKeyCreateSubmission } from './api-key-create-flow'
 export type { ApiKeyCreatePosition, ApiKeyCreateStep, ApiKeyCreateSubmission, ApiKeyQuestionStep } from './api-key-create-flow'
@@ -120,6 +121,7 @@ export {
   extractBackendRequestId,
   extractBackendStatus,
   isPayGateError,
+  isApiKeyCreationChallengeRequired,
   getErrorMessage,
   getFriendlyErrorKey,
   getFriendlyErrorMessage,

@@ -8,6 +8,7 @@ import {
   extractBackendErrorCode,
   extractBackendStatus,
   extractStepUpAttemptsRemaining,
+  isApiKeyCreationChallengeRequired,
   validateApiResponse,
 } from '@orbit/shared/utils'
 import { serverAuthMutate } from '@/lib/server-fetch'
@@ -38,10 +39,7 @@ export async function createApiKey(
       }, intendedAccountId)
       return { success: true, response }
     } catch (caught: unknown) {
-      if (
-        extractBackendStatus(caught) === 428
-        && extractBackendErrorCode(caught) === 'API_KEY_CREATION_CHALLENGE_REQUIRED'
-      ) {
+      if (isApiKeyCreationChallengeRequired(caught)) {
         return { success: false, challengeRequired: true }
       }
       throw caught

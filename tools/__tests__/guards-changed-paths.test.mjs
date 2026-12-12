@@ -14,6 +14,8 @@ const testWorkflow = yaml.load(readFileSync(join(repositoryRoot, ".github/workfl
 const cases = [
   ["copy", "Changed copy stays inside the register", "apps/web/app/page.tsx"],
   ["i18n-usage", "Changed translation usage resolves", "apps/mobile/app/page.tsx"],
+  ["self-comparison", "No test compares an expression with itself", "packages/shared/src/__tests__/a.ts"],
+  ["self-comparison", "No test compares an expression with itself", "apps/web/app/page.test.tsx"],
 ]
 
 function git(directory, ...arguments_) {

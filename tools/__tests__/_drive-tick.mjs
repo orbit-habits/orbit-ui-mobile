@@ -1282,6 +1282,16 @@ const pushCases = async () => {
   await requested.run()
   await requested.run()
   same("drive: a new pull request gets one @pullfrog review in the push step while its checks are pending", commentsOf(requested.calls, 40).filter((body) => body.split("\n")[1] === PLAIN).length, 1)
+  // A ticket that starts behind an owner step still gets its push step: the push plan reads the repositories of the tick for the blocker check.
+  const stepBlocker = ticket(5, { labels: ["repo:ui", "Improvement", "needs:owner"], comments: [comment("owner-question", "Sign in to the console.\n\nCategory: account\nRecommended: Feito.\nReason: Only he can.", -10 * MINUTE)] })
+  const { scene: behindStep } = openAtPush({ tracked: [ticket(7, { blockedBy: [blocker(5)] }), stepBlocker] })
+  await behindStep.run()
+  await behindStep.run()
+  same("drive: a ticket that started behind an owner step gets one @pullfrog review in the push step and no failed push", [
+    behindStep.launched.length,
+    commentsOf(behindStep.calls, 40).filter((body) => body.split("\n")[1] === PLAIN).length,
+    behindStep.messages.some((line) => line.includes("push-failed")),
+  ], [1, 1, false])
   const retried = scenario({ tickets: requestedTickets, pulls: requestedPulls, stateDirectory: requested.env.stateDir, routes: [labels], gitRoutes: [pullText, ["ls-remote", `${NEXT_HEAD}\trefs/heads/chore/ticket-7\n`]] })
   writeFileSync(join(retried.env.stateDir, "pushes.json"), JSON.stringify([{ repoKey: "ui", branch: "chore/ticket-7", ticketNumber: 7, partNumber: null, prNumber: 40, head: NEXT_HEAD, finishedAt: iso(0), worktree: "/r/w", sessionId: null, shas: [], gate: "gate green" }]))
   await retried.run()
@@ -4073,6 +4083,32 @@ const planSpeedCases = async () => {
   same("drive: a free slot starts no build order of a ticket below an open pull request while the plan still runs", [early, launchedBeforePlan], [true, []])
   same("drive: the fix order of the higher ticket takes the first free slot when the plan ends, and the build order of the ticket below it the next one", launchesIn(slow), ["7 ci-fix", "8 build"])
   T("drive: the tick lines keep the decision of the build order of the ticket below the open pull request", result.lines.some((line) => line.startsWith(`ticket ${REPOSITORY}#8: admit build`)))
+
+  // A ticket behind a ticket that waits only on an owner step is no blocked ticket: its pull request is the first one that can need a fix, so no ticket below it takes a slot early.
+  const heldStep = ticket(5, { labels: ["repo:ui", "Improvement", "needs:owner"], comments: [comment("owner-question", "Sign in to the console.\n\nCategory: account\nRecommended: Feito.\nReason: Only he can.", -10 * MINUTE)] })
+  const behind = scenario({ tickets: [heldStep, ticket(7, { blockedBy: [blocker(5)] }), ticket(8)], reading: { utilization: 0.35, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
+  behind.env.planWindowMs = 20
+  const releaseBehind = holdPlan(behind)
+  const behindRunning = behind.run()
+  await until(() => behind.messages.some((line) => line.includes("early-launch")))
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  const behindBeforePlan = launchesIn(behind)
+  releaseBehind()
+  await behindRunning
+  same("drive: a ticket behind an owner-step ticket holds the early launch back, and its fix order takes the first slot when the plan ends", [behindBeforePlan, launchesIn(behind)], [[], ["7 ci-fix", "8 build"]])
+  // A held ticket with an open pull request still blocks, so the pull request of the ticket behind it gets no fix order and holds no early launch back.
+  const openHeld = scenario({ tickets: [heldStep, ticket(7, { blockedBy: [blocker(5)] }), ticket(8)], reading: { utilization: 0.35, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, pulls: { ui: [pull(9, { tracks: 5, draft: true, headRef: "chore/ticket-5-9" }), failing(30)] }, ...FAILED_LOG })
+  openHeld.env.planWindowMs = 20
+  const releaseOpenHeld = holdPlan(openHeld)
+  const openHeldRunning = openHeld.run()
+  await until(() => openHeld.launched.length === 1)
+  const openHeldBeforePlan = launchesIn(openHeld)
+  releaseOpenHeld()
+  await openHeldRunning
+  same("drive: a ticket behind a held ticket with an open pull request holds no early launch back", [openHeldBeforePlan, launchesIn(openHeld)], [["8 build"], ["8 build"]])
+  const mergeable = scenario({ tickets: [heldStep, ticket(7, { blockedBy: [blocker(5)] })], pulls: { ui: [pull(30)] } })
+  await mergeable.run()
+  same("drive: the pull request of a ticket behind an owner-step ticket with no pull request merges at the bar", only(mergeable.calls, "merge").map((entry) => [entry[1], entry[2]]), [["ui", 30]])
 
   // A ticket above every open pull request still takes a free slot early, and each ticket below it waits for the plan.
   const wideSlots = scenario({ tickets: [ticket(6), ticket(7), ticket(8), ticket(9)], reading: { utilization: 0, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, pulls: { ui: [failing(30)] }, ...FAILED_LOG })
@@ -8972,6 +9008,135 @@ const judgeAndGateReviewCases = async () => {
     loosenPulls.ui[0].labels.includes("gate"),
     only(loosenGate.calls, "merge").map((entry) => [entry[1], entry[2]]),
   ], [false, true, [["ui", 9]]])
+
+  // 4b. A gate verdict owner goes to the judge, like each other held report. A pass merges at the bar, a fix order starts a worker, and only a step for the owner's hands stays his.
+  const gateOwner = { verdict: "owner", area: "merge-bar", summary: "Allows merging when a required status check is missing.", recommendation: "Nao, keep every required status check mandatory in mergeBar.", reason: "Skipping a required status check weakens the merge bar." }
+  const judgedGate = (judgeReport) => {
+    const tickets = [ticket(7, { title: "Change merge check handling" })]
+    const pulls = { ui: [pull(9, { files: ["tools/lib/github.mjs"], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] }
+    const scene = scenario({ tickets, pulls, gateReview: gateOwner, judgeReport })
+    keepWrites(scene, tickets, pulls)
+    return { scene, tickets, pulls }
+  }
+  const passed = judgedGate({ disposition: "decided", answer: "Pass: the change keeps every required check.", source: "tools/lib/github.mjs:1", nextStep: "Merge at the bar." })
+  await passed.scene.run()
+  same("drive: gate-judge: a gate verdict owner that the judge passes merges at the bar with no owner answer", [
+    only(passed.scene.calls, "judgeReport").length,
+    requests(passed.scene).length,
+    passed.tickets[0].labels.includes("needs:owner"),
+    passed.tickets[0].body.includes("Decided by judge: Pass: the change keeps every required check."),
+    commentsOf(passed.scene.calls, 7).some((text) => text.startsWith(marked("owner-answer", ""))),
+    passed.pulls.ui[0].labels.includes("gate"),
+    only(passed.scene.calls, "merge").map((entry) => [entry[1], entry[2]]),
+  ], [1, 0, false, true, true, true, [["ui", 9]]])
+
+  const signIn = judgedGate({ disposition: "owner", category: "account", question: "Sign in to the store console to approve the build.", recommendation: "Feito.", reason: "Only his account can sign in.", step: true })
+  await signIn.scene.run()
+  same("drive: gate-judge: a judge answer that names a step of the allowed list keeps needs:owner and merges nothing", [
+    requests(signIn.scene).length,
+    signIn.tickets[0].labels.includes("needs:owner"),
+    only(signIn.scene.calls, "merge").length,
+  ], [1, true, 0])
+  // The owner taps Feito on the step. The pull request goes back to the judge with the step done, and no fix worker starts for a defect that is not there.
+  signIn.scene.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id: requests(signIn.scene)[0].id, decision: "done", note: null, via: "ecliptic" })
+  await signIn.scene.run()
+  same("drive: gate-judge: Feito on a gate step orders no fix worker and sends the pull request back to the judge", [
+    signIn.scene.launched.length,
+    commentsOf(signIn.scene.calls, 9).filter((text) => text.includes("Owner answered done")).length,
+    only(signIn.scene.calls, "judgeReport").length,
+  ], [0, 0, 2])
+
+  const fixed = judgedGate({ disposition: "decided", answer: "Fix: keep every required check in mergeBar.", source: "tools/lib/github.mjs:1", nextStep: "Restore the check." })
+  await fixed.scene.run()
+  same("drive: gate-judge: a judge fix order reaches the worker and asks nothing", [
+    requests(fixed.scene).length,
+    fixed.tickets[0].labels.includes("needs:owner"),
+    only(fixed.scene.calls, "merge").length,
+    fixed.scene.launched.length,
+    orderText(fixed.scene).includes("BLOCKING: keep every required check in mergeBar."),
+  ], [0, false, 0, 1, true])
+
+  const unprefixed = judgedGate({ disposition: "decided", answer: "Keep every required check in mergeBar.", source: "tools/lib/github.mjs:1", nextStep: "Restore the check." })
+  await unprefixed.scene.run()
+  same("drive: gate-judge: a judge answer with no Pass: prefix is no pass, so it seals and merges nothing and orders a fix", [
+    unprefixed.pulls.ui[0].labels.includes("gate"),
+    only(unprefixed.scene.calls, "merge").length,
+    unprefixed.scene.launched.length,
+  ], [false, 0, 1])
+
+  // A judge that returns no valid verdict is retried on the next tick with the gate rule, so a pass then merges.
+  let judged = 0
+  const retried = judgedGate(() => (++judged === 1 ? "not json" : { disposition: "decided", answer: "Pass: the change keeps every required check.", source: "tools/lib/github.mjs:1", nextStep: "Merge at the bar." }))
+  await retried.scene.run()
+  const heldAfterFailure = [only(retried.scene.calls, "merge").length, retried.tickets[0].labels.includes("needs:owner"), requests(retried.scene).length]
+  retried.scene.env.now = () => NOW + 11 * MINUTE
+  await retried.scene.run()
+  same("drive: gate-judge: a judge that fails once is retried with the gate rule and its pass merges", [
+    heldAfterFailure,
+    only(retried.scene.calls, "merge").map((entry) => [entry[1], entry[2]]),
+    requests(retried.scene).length,
+  ], [[0, true, 0], [["ui", 9]], 0])
+
+  // A standing verdict owner with no needs:owner label plans the judge again, with no new gate review.
+  const standingTickets = [ticket(7, { title: "Change merge check handling" })]
+  const standingReview = comment("gate-review", JSON.stringify({ head: HEAD, verdict: "owner", area: "merge-bar", summary: "Allows merging when a required status check is missing.", recommendation: "Nao.", reason: "A safety rule gets weaker." }), -MINUTE)
+  const standingPulls = { ui: [pull(9, { files: ["tools/lib/github.mjs"], checks: [check("Unit Tests"), ...lint], comments: [comment("ticket", "Ticket"), comment("request", PLAIN, -20 * MINUTE), standingReview] })], api: [], landing: [] }
+  const standing = scenario({ tickets: standingTickets, pulls: standingPulls, judgeReport: { disposition: "decided", answer: "Pass: ok.", source: "tools/lib/github.mjs:1", nextStep: "Merge." } })
+  keepWrites(standing, standingTickets, standingPulls)
+  await standing.run()
+  same("drive: gate-judge: a standing gate verdict owner with no needs:owner goes to the judge with no new gate review", [
+    only(standing.calls, "reviewGatePull").length,
+    only(standing.calls, "judgeReport").length,
+    only(standing.calls, "merge").length,
+  ], [0, 1, 1])
+
+  const gateChoice = judgedGate({ disposition: "owner", category: "safety", question: "Loosen the merge bar?", recommendation: "Nao.", reason: "A safety rule gets weaker.", step: false })
+  await gateChoice.scene.run()
+  same("drive: gate-judge: a safety question that is no step becomes a fix order that keeps the rule", [
+    requests(gateChoice.scene).length,
+    gateChoice.tickets[0].labels.includes("needs:owner"),
+    gateChoice.scene.launched.length,
+  ], [0, false, 1])
+
+  // 4c. A ticket waits behind a ticket that waits only on an owner step no longer, unless its Expected behaviour names that ticket.
+  const stepHeld = ticket(5, { labels: ["repo:ui", "Improvement", "needs:owner"], comments: [comment("owner-question", "Sign in to the console.\n\nCategory: account\nRecommended: Feito.\nReason: Only he can.", -10 * MINUTE)] })
+  const openAhead = scenario({ tickets: [stepHeld, ticket(7, { blockedBy: [blocker(5)] })] })
+  await openAhead.run()
+  same("drive: an owner step holds only itself: a ticket blocked by it starts", openAhead.launched.length, 1)
+  const named = scenario({ tickets: [stepHeld, ticket(7, { blockedBy: [blocker(5)], body: "## Expected behaviour\n\nThe key from #5 works." })] })
+  await named.run()
+  same("drive: a ticket that names the owner step result in its Expected behaviour still waits for it", named.launched.length, 0)
+
+  // A blocker whose pull request is still open is no owner step alone: the ticket behind it waits for the merge.
+  const openWork = pull(9, { tracks: 5, comments: [comment("ticket", "T")] })
+  const behindOpen = scenario({ tickets: [stepHeld, ticket(7, { blockedBy: [blocker(5)] })], pulls: { ui: [openWork], api: [], landing: [] } })
+  await behindOpen.run()
+  same("drive: a ticket behind a held ticket whose pull request is still open waits and launches nothing", behindOpen.launched.length, 0)
+  const crossOpen = scenario({ tickets: [{ ...stepHeld, repoKey: "api", labels: ["repo:api", "Improvement", "needs:owner"] }, ticket(7, { blockedBy: [{ ...blocker(5), repoKey: "api" }] })], pulls: { ui: [], api: [pull(4, { tracks: 5 })], landing: [] } })
+  await crossOpen.run()
+  same("drive: a UI ticket behind an API ticket with an open pull request waits", crossOpen.launched.length, 0)
+  // An unread repository tells nothing of what is still open on its ticket, so its held ticket still blocks.
+  const apiHeld = { ...stepHeld, repoKey: "api", labels: ["repo:api", "Improvement", "needs:owner"] }
+  const crossUnread = scenario({ tickets: [apiHeld, ticket(7, { blockedBy: [{ ...blocker(5), repoKey: "api" }] })], pulls: { ui: [], api: [pull(4, { tracks: 5 })], landing: [] } })
+  failRepository(crossUnread, "api")
+  await crossUnread.run()
+  same("drive: a UI ticket behind a held API ticket whose repository the tick could not read waits", crossUnread.launched.length, 0)
+  const crossPulls = () => ({ ui: [pull(30, { tracks: 7 })], api: [pull(4, { tracks: 5 })], landing: [] })
+  const crossMerge = scenario({ tickets: [apiHeld, ticket(7, { blockedBy: [{ ...blocker(5), repoKey: "api" }] })], pulls: crossPulls() })
+  await crossMerge.run()
+  same("drive: the UI pull request of a ticket behind a held API ticket with an open pull request merges nothing", only(crossMerge.calls, "merge").filter((entry) => entry[1] === "ui" && entry[2] === 30).length, 0)
+  const crossFree = scenario({ tickets: [apiHeld, ticket(7, { blockedBy: [{ ...blocker(5), repoKey: "api" }] })], pulls: { ...crossPulls(), api: [] } })
+  await crossFree.run()
+  same("drive: the UI pull request of a ticket behind a held API ticket with no open pull request merges at the bar", only(crossFree.calls, "merge").map((entry) => [entry[1], entry[2]]), [["ui", 30]])
+  const crossMergeUnread = scenario({ tickets: [apiHeld, ticket(7, { blockedBy: [{ ...blocker(5), repoKey: "api" }] })], pulls: crossPulls() })
+  failRepository(crossMergeUnread, "api")
+  await crossMergeUnread.run()
+  same("drive: the UI pull request of a ticket behind a held API ticket whose repository the tick could not read merges nothing", only(crossMergeUnread.calls, "merge").filter((entry) => entry[1] === "ui" && entry[2] === 30).length, 0)
+  // The pull request of the dependent ticket plans no merge while its blocker still has an open pull request.
+  const dependentPull = pull(30, { tracks: 7 })
+  const dependent = scenario({ tickets: [stepHeld, ticket(7, { blockedBy: [blocker(5)] })], pulls: { ui: [openWork, dependentPull], api: [], landing: [] } })
+  await dependent.run()
+  same("drive: the pull request of a ticket behind an open owner-step ticket merges nothing", only(dependent.calls, "merge").filter((entry) => entry[2] === 30).length, 0)
 
   const manyGate = ["drive.mjs", "lib/github.mjs", "lib/order.mjs", "lib/worker.mjs", "lib/config.mjs", "lib/notice-text.mjs"].map((name) => `tools/${name}`)
   const manyGateTickets = [ticket(7)]

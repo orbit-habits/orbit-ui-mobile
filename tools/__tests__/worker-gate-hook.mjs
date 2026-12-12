@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process"
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
 import { workerSettings } from "../lib/worker.mjs"
-import { gate, gateCommands, tailOf } from "../lib/worker-gate-hook.mjs"
+import { MOBILE_COMMAND_FILES, VITEST_BUDGET_MS, gate, gateCommands, tailOf } from "../lib/worker-gate-hook.mjs"
 import { REPO_ROOT, T, root, same, toolPath } from "./_harness.mjs"
 const dir =join(root, "gate-hook")
 const git = (...args) => spawnSync("git", ["-c", "user.email=g@o.test", "-c", "user.name=G", "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8" }).stdout.trim()
@@ -106,7 +106,17 @@ export const cases = () => {
   const empty = join(root, "gate-hook-empty")
   for (const path of ["apps/web/package.json", "apps/web/vitest/shard-timings.json"]) { mkdirSync(dirname(join(empty, path)), { recursive: true }); writeFileSync(join(empty, path), path.endsWith("package.json") ? "{}" : JSON.stringify({ durationMsByFile: { chromium: {} } })) }
   same("worker-gate-hook: an empty recorded chromium map still runs the chromium command", related(empty, "apps/web/a.tsx", files("__tests__/new.test.tsx")), [rest, browser])
-  same("worker-gate-hook: a mobile change gets one related command", related(split, "apps/mobile/a.tsx", files()), ["npx vitest related --run --passWithNoTests a.tsx"])
+  const single = "npx vitest related --run --passWithNoTests a.tsx"
+  const mobileNames = (count) => Array.from({ length: count }, (_, index) => `__tests__/m${index}.test.tsx`)
+  const mobile = (names) => related(split, "apps/mobile/a.tsx", () => ({ status: 0, stdout: `@@RESULT@@${JSON.stringify({ mobile: names.map((name) => join(realpathSync(join(split, "apps/mobile")), name)) })}\n` }))
+  same("worker-gate-hook: a mobile change gets one related command", [mobile([]), mobile(mobileNames(MOBILE_COMMAND_FILES))], [[single], [single]])
+  const three = mobileNames(MOBILE_COMMAND_FILES * 2 + 1)
+  const mobileShard = (index, count, names) => `npx vitest run --passWithNoTests --shard=${index}/${count} ${names.join(" ")}`
+  same("worker-gate-hook: a mobile related list past one command becomes shards of the listed files", mobile(mobileNames(MOBILE_COMMAND_FILES + 1)), [1, 2].map((index) => mobileShard(index, 2, mobileNames(MOBILE_COMMAND_FILES + 1))))
+  // A shard holds at most `MOBILE_COMMAND_FILES`, which the budget counts as half a command limit, so the kept shards fit the test budget.
+  same("worker-gate-hook: a mobile list of three shards keeps only the two that fit VITEST_BUDGET_MS", [mobile(three), mobile(three).length * 5 * 60 * 1000 <= VITEST_BUDGET_MS], [[mobileShard(1, 3, three), mobileShard(2, 3, three)], true])
+  const [unlisted, unlistedLog] = quiet(() => related(split, "apps/mobile/a.tsx", () => ({ status: 1, stdout: "", stderr: "boom" })))
+  same("worker-gate-hook: a failed mobile list keeps the single related command and logs the error", [unlisted, unlistedLog.length, unlistedLog[0].includes("boom")], [[single], 1, true])
   // The hook stops at the limit before it writes the record, so a command that would start past the limit is red and the record is written.
   const started = []
   let time = 0

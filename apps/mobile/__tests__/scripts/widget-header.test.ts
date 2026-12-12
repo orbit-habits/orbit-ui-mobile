@@ -1078,15 +1078,12 @@ describe('Android widget header', () => {
       const chainWrites = chains.filter(chain => chain.includes('putString("habits_json"')).length
       const fileWrites = source.split('putString("habits_json"').length - 1
 
-      expect({ name, fileWrites }).toEqual({ name, fileWrites: chainWrites })
+      expect(fileWrites, name).toBe(chainWrites)
 
       for (const chain of chains) {
         if (!chain.includes('putString("habits_json"')) continue
         writers.push(name)
-        expect({ name, tagged: chain.includes('putString("habits_session"') }).toEqual({
-          name,
-          tagged: true,
-        })
+        expect(chain.includes('putString("habits_session"'), name).toBe(true)
       }
     }
 

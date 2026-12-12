@@ -9,7 +9,7 @@ import { makeAccessToken } from '@/__tests__/helpers/auth-token'
 import { holdAccount, resetAuthStore } from '@/__tests__/support/account-change'
 import { chooseApiKeyCreation } from '@/__tests__/support/api-key-creation'
 import { ProfileApiKeys } from '@/components/profile/profile-api-keys'
-import { bindStepUpStateToAccount, clearStepUpState } from '@/lib/step-up-storage'
+import { bindStepUpStateToAccount, clearStepUpState, markStepUpVerified } from '@/lib/step-up-storage'
 
 const { mockCookieStore, router } = vi.hoisted(() => ({ mockCookieStore: { get: vi.fn(), set: vi.fn() }, router: { push: vi.fn(), replace: vi.fn() } }))
 vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: () => Promise.resolve(mockCookieStore) }))
@@ -25,8 +25,12 @@ let queryClient: QueryClient
 let keys: ReturnType<typeof createMockApiKey>[]
 let revokeStatus: number
 let createPosts: number
+let revokeDeletes: number
+let challengeStatus: number
 
 function revokeResponse(): Response {
+  revokeDeletes += 1
+  if (revokeStatus === 428) return Response.json({ error: 'Challenge required', errorCode: 'API_KEY_CREATION_CHALLENGE_REQUIRED' }, { status: 428 })
   if (revokeStatus !== 200) return Response.json({ error: 'Revoke failed' }, { status: revokeStatus })
   keys = keys.filter((key) => key.id !== doomed.id)
   return new Response(null, { status: 204 })
@@ -42,7 +46,7 @@ function stubApi() {
     [`GET ${API.apiKeys.list}`]: () => Response.json(keys, { status: 200 }),
     [`DELETE ${API.apiKeys.delete(doomed.id)}`]: revokeResponse,
     [`POST ${API.apiKeys.create}`]: createResponse,
-    [`POST ${API.apiKeys.requestCreationChallenge}`]: () => Response.json({ message: 'Code sent' }, { status: 200 }),
+    [`POST ${API.apiKeys.requestCreationChallenge}`]: () => Response.json(challengeStatus === 200 ? { message: 'Code sent' } : { error: 'Challenge failed' }, { status: challengeStatus }),
     [`GET ${API.profile.get}`]: () => Response.json(createMockProfile({ hasProAccess: true }), { status: 200 }),
     [`GET ${API.config.get}`]: () => Response.json(createMockConfigResponse(), { status: 200 }),
   }
@@ -75,6 +79,8 @@ beforeEach(() => {
   keys = [keep, doomed]
   revokeStatus = 200
   createPosts = 0
+  revokeDeletes = 0
+  challengeStatus = 200
   router.push.mockReset()
   mockCookieStore.get.mockImplementation((name: string) => (name === 'auth_token' ? { value: makeAccessToken('user-1') } : undefined))
   stubApi()
@@ -122,4 +128,44 @@ it('opens the e-mail code step instead of the key form when no creation grant is
   await waitFor(() => expect(router.push).toHaveBeenCalledWith('/step-up?operation=keys'))
   expect(screen.queryByRole('textbox', { name: ptBR.orbitMcp.keyName })).not.toBeInTheDocument()
   expect(createPosts).toBe(0)
+})
+
+it('opens the e-mail code step when a revoke answers the challenge error, with no dead-end error', async () => {
+  revokeStatus = 428
+  renderSection()
+  await revoke('Doomed key')
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith('/step-up?operation=keys'))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Doomed key, orb_doom…' })).toBeInTheDocument()
+})
+
+it('revokes the same key after the correct code and drops it from the list', async () => {
+  revokeStatus = 428
+  const first = renderSection()
+  await revoke('Doomed key')
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith('/step-up?operation=keys'))
+  first.unmount()
+
+  revokeStatus = 200
+  markStepUpVerified('keys')
+  renderSection()
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Doomed key, orb_doom…' })).not.toBeInTheDocument())
+  expect(revokeDeletes).toBe(2)
+  expect(screen.getByRole('button', { name: 'Keep key, orb_keep…' })).toBeInTheDocument()
+})
+
+it('revokes nothing on a later verification when the code request of a revoke failed', async () => {
+  revokeStatus = 428
+  challengeStatus = 500
+  const first = renderSection()
+  await revoke('Doomed key')
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  expect(router.push).not.toHaveBeenCalled()
+  first.unmount()
+
+  revokeStatus = 200
+  markStepUpVerified('keys')
+  renderSection()
+  expect(await screen.findByRole('button', { name: 'Doomed key, orb_doom…' })).toBeInTheDocument()
+  expect(revokeDeletes).toBe(1)
 })
