@@ -1,5 +1,6 @@
 import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
 import { apiKeyKeys, profileKeys } from '@orbit/shared/query'
 import type {
@@ -21,27 +22,10 @@ interface QueryResult {
 }
 
 const mocks = vi.hoisted(() => {
-  const store = new Map<string, unknown>()
-  const queryClient = {
-    cancelQueries: vi.fn(async () => {}),
-    invalidateQueries: vi.fn(async () => {}),
-    getQueryData: vi.fn((key: readonly unknown[]) => store.get(JSON.stringify(key))),
-    setQueryData: vi.fn((key: readonly unknown[], updater: unknown) => {
-      const serialized = JSON.stringify(key)
-      const next =
-        typeof updater === 'function'
-          ? (updater as (old: unknown) => unknown)(store.get(serialized))
-          : updater
-      store.set(serialized, next)
-      return next
-    }),
-  }
   const queryConfigs: { queryKey: readonly unknown[]; queryFn: () => unknown }[] = []
   const apiKeysResult: QueryResult = { data: [] }
   return {
     limit: 5,
-    store,
-    queryClient,
     queryConfigs,
     apiKeysResult,
     fetch: vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(),
@@ -70,6 +54,8 @@ function sentRequests(): { method: string; path: string; body: unknown }[] {
 
 type ApiKeyManagement = ReturnType<typeof useApiKeyManagement>
 
+let queryClient: QueryClient
+
 function apiKey(id: string): ApiKey {
   return createMockApiKey({ id })
 }
@@ -86,7 +72,7 @@ function renderApiKeys(
     ref.current = useApiKeyManagement({
       hasProAccess: options.hasProAccess ?? true,
       isOnline: options.isOnline ?? true,
-      queryClient: mocks.queryClient as never,
+      queryClient,
       t: translate,
     })
     return null
@@ -99,7 +85,7 @@ function renderApiKeys(
 }
 
 function currentKeys(): ApiKey[] {
-  return (mocks.store.get(JSON.stringify(apiKeyKeys.lists())) as ApiKey[] | undefined) ?? []
+  return queryClient.getQueryData<ApiKey[]>(apiKeyKeys.lists()) ?? []
 }
 
 interface CapturedMutation {
@@ -123,13 +109,9 @@ describe('useApiKeyManagement', () => {
     clearStepUpState()
     markStepUpVerified('keys')
     mocks.limit = 5
-    mocks.store.clear()
+    queryClient = new QueryClient()
     mocks.queryConfigs = []
     mocks.apiKeysResult = { data: [] }
-    mocks.queryClient.cancelQueries.mockClear()
-    mocks.queryClient.invalidateQueries.mockClear()
-    mocks.queryClient.getQueryData.mockClear()
-    mocks.queryClient.setQueryData.mockClear()
     mocks.fetch.mockReset()
     vi.stubGlobal('fetch', mocks.fetch)
   })
@@ -207,7 +189,8 @@ describe('useApiKeyManagement', () => {
   })
 
   it('creates a key online, prepends the key to the cache, and returns the response', async () => {
-    mocks.store.set(JSON.stringify(apiKeyKeys.lists()), [apiKey('existing')])
+    queryClient.setQueryData(apiKeyKeys.lists(), [apiKey('existing')])
+    queryClient.setQueryData(profileKeys.all, {})
     const created = createMockApiKeyCreateResponse({ id: 'k-1', name: 'CI key', key: 'sk-live', keyPrefix: 'orb_ci', scopes: ['read_habits'] })
     mocks.fetch.mockImplementation(() => Promise.resolve(Response.json(created)))
     const hook = renderApiKeys({ isOnline: true })
@@ -220,18 +203,16 @@ describe('useApiKeyManagement', () => {
 
     expect(result).toEqual(created)
     expect(sentRequests()).toEqual([{ method: 'POST', path: API.apiKeys.create, body: JSON.stringify(request) }])
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: profileKeys.all,
-    })
+    expect(queryClient.getQueryState(profileKeys.all)?.isInvalidated).toBe(true)
     expect(currentKeys().map((entry) => entry.id)).toEqual(['k-1', 'existing'])
     expect('key' in currentKeys()[0]!).toBe(false)
     expect(hook.current.createKeyError).toBeNull()
   })
 
   it('returns null, keeps the grant and leaves the list as it was when the account changes while the list queries cancel', async () => {
-    mocks.store.set(JSON.stringify(apiKeyKeys.lists()), [apiKey('existing')])
+    queryClient.setQueryData(apiKeyKeys.lists(), [apiKey('existing')])
     mocks.fetch.mockImplementation(() => Promise.resolve(Response.json(createMockApiKeyCreateResponse({ id: 'k-1', key: 'sk-live' }))))
-    mocks.queryClient.cancelQueries.mockImplementationOnce(() => { advanceAccountGeneration(); markStepUpVerified('keys'); return Promise.resolve() })
+    vi.spyOn(queryClient, 'cancelQueries').mockImplementationOnce(() => { advanceAccountGeneration(); markStepUpVerified('keys'); return Promise.resolve() })
     const hook = renderApiKeys({ isOnline: true })
 
     let result: unknown = 'unset'
@@ -262,7 +243,7 @@ describe('useApiKeyManagement', () => {
   })
 
   it('optimistically revokes a key and rolls back on error', async () => {
-    mocks.store.set(JSON.stringify(apiKeyKeys.lists()), [apiKey('a'), apiKey('b')])
+    queryClient.setQueryData(apiKeyKeys.lists(), [apiKey('a'), apiKey('b')])
     const hook = renderApiKeys()
 
     const revokeKeyMutation = asMutation(hook.current.revokeKeyMutation)
@@ -279,7 +260,7 @@ describe('useApiKeyManagement', () => {
   })
 
   it('writes no key and no error when a revoke fails after the account changes', async () => {
-    mocks.store.set(JSON.stringify(apiKeyKeys.lists()), [apiKey('a'), apiKey('b')])
+    queryClient.setQueryData(apiKeyKeys.lists(), [apiKey('a'), apiKey('b')])
     const hook = renderApiKeys()
 
     let context: unknown
@@ -287,7 +268,7 @@ describe('useApiKeyManagement', () => {
       context = await asMutation(hook.current.revokeKeyMutation).onMutate?.('a')
     })
     TestRenderer.act(() => { advanceAccountGeneration() })
-    mocks.store.clear()
+    queryClient.clear()
     TestRenderer.act(() => {
       asMutation(hook.current.revokeKeyMutation).onError?.(new Error('boom'), 'a', context)
     })
@@ -297,6 +278,8 @@ describe('useApiKeyManagement', () => {
   })
 
   it('clears the revoking id and invalidates on settle when online', () => {
+    queryClient.setQueryData(apiKeyKeys.lists(), [apiKey('a')])
+    queryClient.setQueryData(profileKeys.all, {})
     const hook = renderApiKeys({ isOnline: true })
 
     TestRenderer.act(() => {
@@ -309,12 +292,8 @@ describe('useApiKeyManagement', () => {
     })
 
     expect(hook.current.revokingKeyId).toBeNull()
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: apiKeyKeys.all,
-    })
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: profileKeys.all,
-    })
+    expect(queryClient.getQueryState(apiKeyKeys.lists())?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(profileKeys.all)?.isInvalidated).toBe(true)
   })
 })
 
