@@ -140,6 +140,16 @@ export const cases = async () => {
   const commands = (udid) => ios.log.filter((line) => line.includes(` ${udid}`))
   same("store-capture: the simulator run exits 0", await run(iosArgs, ENV, ios), 0)
   same("store-capture: each simulator takes the conversation at its start with no keyboard", [ios.shots[4], ios.shots[10]].map((shot) => [shot?.chat, shot?.keyboard, shot?.end]), [[true, false, false], [true, false, false]])
+  for (const device of ["iphone", "ipad"]) same(`store-capture: the ${device} screens land under device and locale`, readdirSync(join(iosRaw, device, "en-US")).length, 6)
+  same("store-capture: each simulator run stores the asked notification flag before its sign-in", asked, ["1", "1"])
+  const views = Object.values(JSON.parse(readFileSync(stored, "utf8"))).filter((value) => value.startsWith("{")).map((value) => JSON.parse(value).state.activeView)
+  same("store-capture: the All view is stored for the account and not for the signed-out state", views, ["all", "today"])
+  const step = (part) => commands("PHONE").findIndex((line) => line.includes(part))
+  T("store-capture: the keychain is cleared between the uninstall and the install", step("simctl uninstall") >= 0 && step("simctl uninstall") < step("simctl keychain") && step("simctl keychain") < step("simctl install"), commands("PHONE").join("\n"))
+  T("store-capture: each simulator is dark at the default text size", ["PHONE", "PAD"].every((udid) => commands(udid).includes(`simctl ui ${udid} content_size large`) && commands(udid).includes(`simctl ui ${udid} appearance dark`)))
+  T("store-capture: only the iPad gets full screen apps, and a smaller iPhone is not used", commands("PAD").some((line) => line.includes("FlexibleWindowing")) && !commands("PHONE").some((line) => line.includes("FlexibleWindowing")) && commands("SMALL").length === 0)
+  T("store-capture: each simulator shuts down after its capture", ["PHONE", "PAD"].every((udid) => commands(udid).at(-1) === `simctl shutdown ${udid}`))
+
   for (const [name, faults, reason] of [
     ["a keyboard that stays open on the simulator", { stuckKeyboard: true }, "the keyboard is open"],
     ["a thread that stays at its end", { stuckThread: true }, `"${chat.userPrompt}" is not in view`],
@@ -150,17 +160,6 @@ export const cases = async () => {
     same(`store-capture: ${name} exits 1`, await run(iosArgs, ENV, stale), 1)
     T(`store-capture: ${name} is named and the simulator shuts down`, stale.errors.some((line) => line.includes(`01-conversation: ${reason}`)) && stale.log.at(-1) === "simctl shutdown PHONE", stale.errors.join("\n"))
   }
-  stage(MANIFEST, manifest(true))
-  await run(iosArgs, ENV, fakeSeams({}, undefined, (line) => line.startsWith("simctl install") && writeFileSync(stored, manifest(true))))
-  for (const device of ["iphone", "ipad"]) same(`store-capture: the ${device} screens land under device and locale`, readdirSync(join(iosRaw, device, "en-US")).length, 6)
-  same("store-capture: each simulator run stores the asked notification flag before its sign-in", asked, ["1", "1"])
-  const views = Object.values(JSON.parse(readFileSync(stored, "utf8"))).filter((value) => value.startsWith("{")).map((value) => JSON.parse(value).state.activeView)
-  same("store-capture: the All view is stored for the account and not for the signed-out state", views, ["all", "today"])
-  const step = (part) => commands("PHONE").findIndex((line) => line.includes(part))
-  T("store-capture: the keychain is cleared between the uninstall and the install", step("simctl uninstall") >= 0 && step("simctl uninstall") < step("simctl keychain") && step("simctl keychain") < step("simctl install"), commands("PHONE").join("\n"))
-  T("store-capture: each simulator is dark at the default text size", ["PHONE", "PAD"].every((udid) => commands(udid).includes(`simctl ui ${udid} content_size large`) && commands(udid).includes(`simctl ui ${udid} appearance dark`)))
-  T("store-capture: only the iPad gets full screen apps, and a smaller iPhone is not used", commands("PAD").some((line) => line.includes("FlexibleWindowing")) && !commands("PHONE").some((line) => line.includes("FlexibleWindowing")) && commands("SMALL").length === 0)
-  T("store-capture: each simulator shuts down after its capture", ["PHONE", "PAD"].every((udid) => commands(udid).at(-1) === `simctl shutdown ${udid}`))
 
   stage(MANIFEST, manifest(false))
   const signedOut = fakeSeams()
