@@ -142,7 +142,7 @@ for (const width of [412, 1352]) {
               const main = page.locator('#orbit-main')
               const column = page.locator('[data-shell-column]')
               if (route === '/progress/streak') await page.getByRole('button', { name: t('progressScreen.streak.freezesCount', { banked: streak.streakFreezesAccumulated, ceiling: streak.maxStreakFreezesAccumulated }), exact: true }).click()
-              if (route === '/support') await page.locator('[data-flow-screen]').getByRole('button', { name: messages.profile.support.subjects.problem.label, exact: true }).click()
+              if (route === '/support') await page.locator('[data-flow-screen]').getByRole('button', { name: messages.profile.support.subjects.problem.option, exact: true }).click()
             if (route === '/support') await expect(page.locator(readySelectors[route]!).first()).toBeVisible()
             else if (route !== `/habits/${habitId}`) await expect(column.locator(readySelectors[route]!).first()).toBeVisible()
               await expect(main.locator('[aria-busy="true"], .skeleton-pulse')).toHaveCount(0)

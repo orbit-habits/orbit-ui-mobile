@@ -82,7 +82,7 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
         test.use({ guidedFlows: true })
         test('measures every visible field on /support', async ({ page }) => {
           await page.goto('/support')
-          await page.getByRole('button', { name: messages.profile.support.subjects.problem.label, exact: true }).click()
+          await page.getByRole('button', { name: messages.profile.support.subjects.problem.option, exact: true }).click()
           await expect(page.getByLabel(messages.profile.support.message, { exact: true })).toBeVisible()
           await expectVisibleFieldInsets(page, messages)
         })

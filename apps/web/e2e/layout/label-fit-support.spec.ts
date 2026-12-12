@@ -19,8 +19,8 @@ for (const width of [320, 360, 384, 412]) {
         const flow = page.locator('[data-question-flow]')
         const subjects = flow.getByRole('group', { name: words.subject, exact: true })
         await expect(subjects.getByRole('button')).toHaveCount(4)
-        for (const option of Object.values(words.subjects)) {
-          await markRequiredLabels(subjects.getByRole('button', { name: option.label, exact: true }))
+        for (const subject of Object.values(words.subjects)) {
+          await markRequiredLabels(subjects.getByRole('button', { name: subject.option, exact: true }))
         }
         await markRequiredLabels(flow.getByRole('heading', { name: words.subject, exact: true }))
         await expectLabelsFit(page, flow)
