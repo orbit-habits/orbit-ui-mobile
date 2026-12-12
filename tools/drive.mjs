@@ -19,7 +19,7 @@ import { readDriveConfig, workerEnvironment } from "./lib/config.mjs"
 import { addedLines, ownerStepProblems, readOwnerSteps } from "./lib/owner-steps.mjs"
 import { detailOf, errorClassOf, fresherBudget, graphqlBudgetOf, healthRecord, rateLimitResetOf, readHealth, tickWaitMs, writeHealth } from "./lib/driver-health.mjs"
 import { changesDriver, collectCrash, crashesOfSwitch, endRun, endedWithSwitch, lastLine, markSwitch, readPin, rolledBackFrom, startedAfterSwitch, startRun, writePin } from "./lib/driver-pin.mjs"
-import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, LOCK_JUDGE_ATTEMPTS, LOCK_JUDGE_TIMEOUT_MS, LOCK_REVIEW_KIND, evaluateGateVerdict, formatOwnerQuestion, gateBlockingFindings, gateReviewArguments, gateReviewComment, gateReviewInput, judgeArguments, judgeDecisionLine, judgeDecisionNote, judgeInput, lockBlockingFindings, lockJudgeArguments, lockJudgeInput, lockOwnerVerdict, lockReviewComment, parseGateReview, parseJudgeVerdict, parseLockVerdict, parseOwnerQuestion } from "./lib/driver-review.mjs"
+import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, LOCK_JUDGE_ATTEMPTS, LOCK_JUDGE_TIMEOUT_MS, LOCK_REVIEW_KIND, evaluateGateVerdict, formatOwnerQuestion, gateBlockingFindings, gateReviewArguments, gateReviewComment, gateReviewInput, judgeArguments, judgeDecisionLine, judgeDecisionNote, judgeInput, lockBlockingFindings, lockJudgeArguments, lockJudgeInput, lockOwnerVerdict, lockReviewComment, parseGateReview, parseJudgeVerdict, parseLockVerdict, parseOwnerQuestion, ticketBodyWithin } from "./lib/driver-review.mjs"
 import { readGate } from "./lib/gate-commands.mjs"
 import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUMENTS, findRepositories, hiddenChangesOf, installDependencies, parseWorktreeList } from "./lib/git-worktrees.mjs"
 import { repositorySlug } from "./lib/github-auth.mjs"
@@ -141,7 +141,8 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   --release-status  print the newest release train: what it released and where it stopped
   --budgets         print the median of each stage time and the 7-day Pullfrog runner minutes for each merged pull request against their budgets, then RESULT: PASS or RESULT: FAIL. It exits 0.
   --reviewer-token [--row <name>]  read a Claude OAuth token on stdin and set CLAUDE_CODE_OAUTH_TOKEN in the three repositories and
-              clear the recorded holder of the secret; print each repository's result and never the token. With --row, the driver only
+              clear the recorded holder of the secret; print each repository's result and never the token. A set that fails in any repository exits 3
+              and records that the secrets are mixed: the driver then sets all three repositories to the token of the chosen row, once for each 10 minutes. With --row, the driver only
               saves the token as the Pullfrog token of that table row: it sets no secret, makes no gh call and records no holder, so
               the driver can swap the secret to that row on a move. Save the token of each claude row, the Reviewer row too, so the
               secret can swap back. Mint the token of a row with claude setup-token under the home of the row.
@@ -580,6 +581,8 @@ const probedFree = async (env, mem, tickets, name) => {
  * No row of an account that `accountStopped` closes takes or keeps the role while another account has room.
  * A row whose login a Pullfrog run found bad (`mem.badLogins`) never holds the role. A move goes only to a row that a probe reads as not
  * limited in this call. A weekly pace stop alone never moves it. A dry run, a missing saved token or a failed swap keeps the holder and logs why once.
+ * While the store records mixed secrets (a swap or a plain `--reviewer-token` failed partway), the holder name proves nothing: the settle sets all
+ * repositories to the token of the chosen row, at most once for each `LOGIN_RETRY_MS`, and a repair of the holder row records no move.
  */
 const settleReviewer = async (env, mem, { declared, paces, tickets = [] }) => {
   const holder = holderOf(env, mem)
@@ -593,6 +596,8 @@ const settleReviewer = async (env, mem, { declared, paces, tickets = [] }) => {
     const holderOpen = holder !== declared && rowOf(mem, holder)?.runner === "claude" && (rowOf(mem, holder)?.workers ?? 0) > 0 && paces[holder]?.stopped === false && !closed(holder)
     return !paces[declared].stopped && !closed(declared) ? declared : holderOpen ? holder : reviewerTarget({ rows: mem.rows, paces, known: knownAccounts(mem), declared, holder, bad: unfit }) ?? holder
   }
+  const mixed = store.mixed()
+  if (mixed && env.now() - (mem.reviewerRepairAt ?? 0) < LOGIN_RETRY_MS) return holder
   const skip = []
   let want = choose(skip)
   // The probe comes first: a row that it reads as limited never takes the login.
@@ -601,17 +606,22 @@ const settleReviewer = async (env, mem, { declared, paces, tickets = [] }) => {
     skip.push(want)
     want = choose(skip)
   }
-  if (want === holder) return holder
-  const limited = limitRowOf(paces, holder) ?? limitRowOf(paces, declared)
-  const reason = bad.includes(holder) ? `the Pullfrog login of ${tableOf(holder)} was rejected` : want === declared ? `the stop of ${tableOf(declared)} ended` : `${paces[limited].signInStop ? "sign-in failure" : "usage limit"} of ${tableOf(limited)} until ${new Date(paces[limited].limitedUntil).toISOString()}`
+  if (want === holder && !mixed) return holder
+  if (mixed) mem.reviewerRepairAt = env.now()
   const swapped = env.dryRun ? { ok: false, reason: "a dry run changes no secret" } : await store.swap(tableOf(want))
+  if (swapped.ok && want === holder) {
+    log(env, "reviewer", "repair", `the secrets of the three repositories were mixed and now hold the token of ${tableOf(want)}`)
+    return want
+  }
   if (swapped.ok) {
+    const limited = limitRowOf(paces, holder) ?? limitRowOf(paces, declared)
+    const reason = bad.includes(holder) ? `the Pullfrog login of ${tableOf(holder)} was rejected` : want === declared ? `the stop of ${tableOf(declared)} ended` : `${paces[limited].signInStop ? "sign-in failure" : "usage limit"} of ${tableOf(limited)} until ${new Date(paces[limited].limitedUntil).toISOString()}`
     log(env, "reviewer", "move", `the Pullfrog login moves from ${tableOf(holder)} to ${tableOf(want)} (${reason})`)
     mem.reviewerMove = { from: holder, to: want, at: env.now(), confirmed: false }
     store.setMove({ from: tableOf(holder), to: tableOf(want), at: mem.reviewerMove.at })
     return want
   }
-  logChange(env, mem, { scope: "reviewer-swap", signature: `${tableOf(want)} ${swapped.reason}`, item: "reviewer", action: "hold", reason: `the Pullfrog login stays on ${tableOf(holder)}: ${swapped.reason}` })
+  logChange(env, mem, { scope: "reviewer-swap", signature: `${tableOf(want)} ${swapped.reason}`, item: "reviewer", action: "hold", reason: `the Pullfrog login stays on ${tableOf(holder)}: ${mixed ? "the secrets are mixed: " : ""}${swapped.reason}` })
   return holder
 }
 
@@ -740,11 +750,8 @@ export const ticketComment = ({ repository, ticket, part }) => {
   const allNotes = noteSections(ticket.comments ?? [])
   const notes = allNotes.length <= TICKET_NOTES_LIMIT ? allNotes : `${allNotes.slice(0, TICKET_NOTES_LIMIT)}\n\nNotes cut here: they had ${allNotes.length} characters.`
   const tail = `## The part this pull request builds\n\n${part === null ? "No parts: the ticket body is the whole order." : part.comment.body.trim()}${notes}`
-  const assemble = (body, cut) => `${marked("ticket", head)}\n<details><summary>Ticket body</summary>\n\n${body}\n\n${cut}</details>\n\n${tail}`
-  const whole = assemble(ticket.body.trim(), "")
-  if (whole.length <= TICKET_COMMENT_LIMIT) return whole
-  const room = TICKET_COMMENT_LIMIT - assemble("", "Ticket body cut here: it had 000000 characters.\n").length
-  return assemble(ticket.body.trim().slice(0, Math.max(0, room)), `Ticket body cut here: it had ${ticket.body.trim().length} characters.\n`)
+  const assemble = (body) => `${marked("ticket", head)}\n<details><summary>Ticket body</summary>\n\n${body}\n\n</details>\n\n${tail}`
+  return assemble(ticketBodyWithin(ticket.body, TICKET_COMMENT_LIMIT - assemble("").length))
 }
 
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
@@ -2607,9 +2614,36 @@ const stopForRun = async (env, mem, row, result, name) => {
   await stopAccount(env, mem, row, limited ? limitEnd(env, mem, row) : env.now() + HOUR_MS, limited ? `${name} hit a usage limit` : `${name} sign-in failed`, { signIn: !limited })
 }
 
+const ALERT_FINDING = /^alert https:\/\/github\.com\/([^/\s]+\/[^/\s]+)\/security\/(dependabot|code-scanning|secret-scanning)\/(\d+)$/
+
+/**
+ * The live `state` of the GitHub alert that a finding key names, or null for a finding that is no alert.
+ * A failed read, or an alert with no state, logs `finding unread` and gives "unread".
+ */
+const alertState = async (env, key) => {
+  const alert = ALERT_FINDING.exec(key)
+  if (alert === null) return null
+  const [, slug, type, number] = alert
+  try {
+    const state = (await env.gh(["api", `repos/${slug}/${type}/alerts/${number}`, "--jq", ".state // empty"])).trim()
+    if (state === "") throw new Error("the alert has no state")
+    return state
+  } catch (error) {
+    log(env, "finding", "unread", `${key}: ${error.message}`)
+    return "unread"
+  }
+}
+
+/** Drops a finding whose alert is no longer open: nothing is left to file and nobody has to hear of it. */
+const dropStaleFinding = (env, key, state) => {
+  dropFinding(env, key)
+  log(env, "finding", "none", `${key}: the alert is ${state}`)
+}
+
 /**
  * After a finding run: a ticket with the key ends the finding. No ticket keeps it for the retry, and the second miss opens a `needs:owner` notice.
  * A run that ends on a usage limit or a sign-in failure is no miss: it gives its try back, stops its account (as `stopAndRefund` does) and opens no notice.
+ * An alert that is no longer open ends the finding with no notice. An unread alert stays queued.
  */
 const endFinding = async (env, mem, row, finding, result) => {
   let filed
@@ -2628,19 +2662,26 @@ const endFinding = async (env, mem, row, finding, result) => {
   const tries = readFindings(env.stateDir).find((entry) => entry.key === finding.key)?.tries ?? FINDING_TRIES
   const cause = result.killReason ?? (result.exitCode === 0 ? "the run filed no ticket" : `exit ${result.exitCode ?? result.spawnError ?? "none"}`)
   if (tries < FINDING_TRIES) return log(env, "finding", "retry", `${finding.key}: ${cause}`)
+  const state = await alertState(env, finding.key)
+  if (state === "unread") return
+  if (state !== null && state !== "open") return dropStaleFinding(env, finding.key, state)
   dropFinding(env, finding.key)
   await openProblem(env, { title: findingNoticeTitle(finding.key), body: `Two \`/ticket --auto\` runs filed no ticket for ${findingLine(finding.key)}. Last cause: ${cause}.\n\nTitle: ${finding.title}\n\n${finding.body}`, notice: { key: `finding ${finding.key}`, lines: ["⚠️ O driver do Orbit não conseguiu abrir o ticket de um achado.", cut(finding.key, DETAIL_LIMIT)] } })
 }
 
 /**
  * Starts the `/ticket --auto` run of the first queued finding when no finding run is live, a slot of the first claude row with room is free.
- * The run is a detached child with a timeout and holds the slot until it ends. An open ticket with the key ends the finding first.
+ * The run is a detached child with a timeout and holds the slot until it ends. An open ticket with the key ends the finding first,
+ * and so does an alert that is no longer open. An unread alert moves to the back of the queue, so it never holds up the other findings.
  */
 const startFinding = async (env, mem, { blocked, free, row }) => {
   if (!env.driverWorktree || blocked !== null || row === null || (free[row] ?? 0) <= 0 || runLive(env, mem, FINDING_RUN)) return
   const [next] = readFindings(env.stateDir)
   if (next === undefined) return
   if (await filedFinding(env, next) !== null) return dropFinding(env, next.key)
+  const state = await alertState(env, next.key)
+  if (state === "unread") return writeFindings(env.stateDir, [...readFindings(env.stateDir).filter((entry) => entry.key !== next.key), next])
+  if (state !== null && state !== "open") return dropStaleFinding(env, next.key, state)
   writeFindings(env.stateDir, readFindings(env.stateDir).map((entry) => (entry.key === next.key ? { ...entry, tries: entry.tries + 1 } : entry)))
   free[row] -= 1
   mem.findingRow = row
@@ -4682,6 +4723,21 @@ const remainingItems = (line) => line.replace(/^Remaining:/, "").split(";").map(
 
 const waitBranch = (ticket, pullNumber) => `chore/ticket-${ticket.number}-wait-${pullNumber}`
 const waitCloseLine = (pullNumber) => `Closed by the driver: #${pullNumber} wait met.`
+/** The record that the owner session writes after its `owner-work:` step passed: a `owner-work-done` comment whose first line names the last merged pull request. On a ticket with a real `Measure:` line, the record also holds a `Measured: <value> on <where>` line, as every other close does. */
+const ownerWorkPassLine = (pullNumber) => `Owner work passed for #${pullNumber}`
+const ownerWorkRecord = (ticket, last) => last === undefined ? undefined : ticket.comments.find((entry) => entry.kind === "owner-work-done" && firstLine(bodyAfterMarker(entry)) === ownerWorkPassLine(last.number) && (measureOf(ticket.body)?.real !== true || MEASURED_LINE.test(bodyAfterMarker(entry))))
+const ownerWorkPassed = (ticket, last) => ownerWorkRecord(ticket, last) !== undefined
+/** True when the driver wrote the `wait-done` record for the last merged pull request: its `wait:` items are met. */
+const waitMetFor = (ticket, last) => last !== undefined && ticket.comments.some((entry) => entry.kind === "wait-done" && firstLine(bodyAfterMarker(entry)) === `Wait met for #${last.number}`)
+/** True when the session recorded the pass of the `owner-work:` items of the last merged Remaining line and every other item is a met `wait:`. Every item is met, so the ticket is finished. */
+const ownerWorkEnded = (ticket, history) => {
+  const last = history.at(-1)
+  const line = last === undefined ? null : remainingLineOf(last)
+  if (line === null || !ownerWorkPassed(ticket, last)) return false
+  const items = remainingItems(line)
+  const met = (item) => /^owner-work:/i.test(item) || (/^wait:/i.test(item) && waitMetFor(ticket, last))
+  return items.length > 0 && items.every(met) && partsOf(ticket).every((entry) => partIsDone(ticket, entry, history))
+}
 const waitClosed = (ticket, last) => last !== undefined && ticket.comments.some((entry) => entry.kind === "close" && firstLine(bodyAfterMarker(entry)) === waitCloseLine(last.number))
 
 const waitRepoKey = (env, token) => {
@@ -4843,18 +4899,22 @@ const applyWaitFind = async (env, mem, tickets, states, exit, ticket, text) => {
  * - `wait`: every item is `wait:`, `owner:`, `owner-work:` or `blocked by`, and one item is `wait:`. The ticket waits for the workflow runs, then runs one read-only `find` order for each new run. A park of the wait find does not end the wait: when the ticket loses `parked`, the wait resumes.
  * - `owner`: every item is `owner:`, `owner-work:` or `blocked by`, and one item is `owner:`. The ticket gets `needs:owner`.
  * - `owner-work`: every item is `owner-work:` or `blocked by`, and one item is `owner-work:`. The ticket gets `owner-work`.
+ *   An `owner-work-done` comment after the last merge, `Owner work passed for #<merged pull request>`, meets every `owner-work:` item of that merge. The stop then ends, and a Remaining line of only `owner-work:` items closes the ticket.
  * - `blocked`: every item is `blocked by`. The ticket parks. A `parked` comment after the last merge lifts the stop.
  * - `repeat`: two merges in a row left the same line. The ticket goes to the re-plan. A `replan` record after the last merge lifts the stop.
  * An owner decision after the last merge lifts every stop: the owner decided what the next build does.
  */
-const rebuildStop = (history, { decidedAt = 0, replannedAt = 0, parkedAt = 0, waitDone = false, waitParked = false } = {}) => {
+const rebuildStop = (history, { decidedAt = 0, replannedAt = 0, parkedAt = 0, waitDone = false, waitParked = false, ownerWorkDone = false } = {}) => {
   const last = history.at(-1)
   const line = last === undefined ? null : remainingLineOf(last)
   if (line === null) return null
   const mergedAt = Date.parse(last.mergedAt)
   if (decidedAt > mergedAt) return null
   const allItems = remainingItems(line)
-  const items = waitDone ? allItems.filter((item) => !/^wait:/i.test(item)) : allItems
+  const withoutWait = waitDone ? allItems.filter((item) => !/^wait:/i.test(item)) : allItems
+  // A pass that the owner session recorded after this merge meets every `owner-work:` item, so the same body asks for it no more.
+  const items = ownerWorkDone ? withoutWait.filter((item) => !/^owner-work:/i.test(item)) : withoutWait
+  if (ownerWorkDone && items.length === 0) return null
   if (items.length > 0 && items.every((item) => OWNER_ITEM.test(item))) {
     const waits = items.filter((item) => /^wait:/i.test(item))
     if (waits.length > 0) return parkedAt > mergedAt && !waitParked ? null : { kind: "wait", waits, hasOtherItems: waits.length < items.length, last }
@@ -4947,10 +5007,10 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   const history = await mergedHistory(env, mem, ticket, { fresh: true })
   const lastMerge = history.at(-1)
   const remainingNone = ticketIsFinished(ticket, history)
-  if (tracking.length === 0 && (remainingNone || waitClosed(ticket, lastMerge))) {
+  if (tracking.length === 0 && (remainingNone || waitClosed(ticket, lastMerge) || ownerWorkEnded(ticket, history))) {
     // A change that no merged pull request holds gets one apply-comment order on main, never a build. The ticket closes after its applied record.
     const change = finishedChangeOf(ticket, history)
-    if (change === null || working.length > 0) return stop(working.length > 0 ? "a worker runs on its branch" : remainingNone ? "a merged pull request says Remaining: none" : "closed after the wait run")
+    if (change === null || working.length > 0) return stop(working.length > 0 ? "a worker runs on its branch" : remainingNone ? "a merged pull request says Remaining: none" : ownerWorkEnded(ticket, history) ? "the owner session passed the last owner-work step" : "closed after the wait run")
     const used = new Set([...history.map((pull) => pull.headRefName), ...leftBranches(ticket)])
     return { order: { kind: "apply-comment", repoKey: ticket.repoKey, ticket, branch: applyBranchName(ticket, used), change, failure: { changes: change.items } } }
   }
@@ -4962,9 +5022,10 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   const held = (branch) => { const pull = untracked(branch); return pull === undefined ? null : { reason: `${ticket.repoKey}#${pull.number} is open on ${branch} with no Tracks line for this ticket`, park: `Pull request ${ticket.repoKey}#${pull.number} is open on ${branch} with no \`Tracks ${env.config.tickets.repository}#${ticket.number}\` line. Add the line or close it.` } }
   const stopOfHistory = () => {
     const parkedAt = newestOf(ticket.comments, PARKED)
-    const waitDone = lastMerge !== undefined && ticket.comments.some((entry) => entry.kind === "wait-done" && firstLine(bodyAfterMarker(entry)) === `Wait met for #${lastMerge.number}`)
+    const ownerWorkDone = ownerWorkPassed(ticket, lastMerge)
+    const waitDone = waitMetFor(ticket, lastMerge)
     const waitParked = lastMerge !== undefined && ticket.comments.some((entry) => entry.kind === PARKED && entry.body.includes(`\`${waitBranch(ticket, lastMerge.number)}\``))
-    return rebuildStop(history, { decidedAt: grantAt(env, ticket), replannedAt: newestOf(ticket.comments, "replan"), parkedAt, waitDone, waitParked })
+    return rebuildStop(history, { decidedAt: grantAt(env, ticket), replannedAt: newestOf(ticket.comments, "replan"), parkedAt, waitDone, waitParked, ownerWorkDone })
   }
   if (parts.length === 0) {
     const branch = ownBranch(null)
@@ -5012,9 +5073,11 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
 /** Closes a ticket after its last merge: the comment, the close, the board Status and the worktrees. A ticket that holds its wait close comment gets no second comment. */
 const closeFinished = async (env, mem, ticket, merged) => {
   const recorded = waitClosed(ticket, merged.at(-1))
-  log(env, `ticket#${ticket.number}`, "close", recorded ? "the wait close comment is on the ticket" : "a merged pull request says Remaining: none")
+  const passed = !recorded && !ticketIsFinished(ticket, merged)
+  log(env, `ticket#${ticket.number}`, "close", recorded ? "the wait close comment is on the ticket" : passed ? "the owner session passed the last owner-work step" : "a merged pull request says Remaining: none")
   if (env.dryRun) return
-  if (!recorded) await env.github.comment("tickets", ticket.number, marked("close", `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} merged with Remaining: none.`))
+  const measured = passed ? bodyAfterMarker(ownerWorkRecord(ticket, merged.at(-1))).split("\n").find((line) => MEASURED_LINE.test(line)) : undefined
+  if (!recorded) await env.github.comment("tickets", ticket.number, marked("close", passed ? `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} merged, and the owner session passed the owner-work step.${measured === undefined ? "" : `\n\n${measured}`}` : `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} merged with Remaining: none.`))
   await env.github.closeTicket(ticket.number)
   await say(env, { key: `ticket#${ticket.number} finished`, lines: [`✅ O Orbit terminou: ${cut(ticket.title, TITLE_LIMIT)}`, "O último pull request foi mergeado."], link: issueLink(env, ticket.number) })
   mem.merged.delete(ticket.number)
@@ -5038,12 +5101,19 @@ const closeFinishedTickets = async (env, mem, tickets, states) => {
   }))
   for (const ticket of closable) {
     try {
-      const finishedIn = (history) => waitClosed(ticket, history.at(-1)) || ticketIsFinished(ticket, history)
+      const finishedIn = (history) => waitClosed(ticket, history.at(-1)) || ticketIsFinished(ticket, history) || ownerWorkEnded(ticket, history)
       if (!finishedIn(await histories.get(ticket.number))) continue
       const merged = mem.mergedReadThisTick.has(ticket.number) ? mem.merged.get(ticket.number).history : await mergedHistory(env, mem, ticket, { fresh: true })
       if (!finishedIn(merged)) continue
       // A change that no merged pull request holds keeps the ticket open: its apply-comment order runs first.
       if (finishedChangeOf(ticket, merged) !== null) { logChange(env, mem, { scope: `close-held ticket#${ticket.number}`, signature: "change", item: `ticket#${ticket.number}`, action: "close-held", reason: "a newer ticket change is not in a merged pull request" }); continue }
+      // The pass of an owner-work step ends the ticket as a `Remaining: none` merge would, so the permanent fix rule holds here too.
+      if (!ticketIsFinished(ticket, merged) && !waitClosed(ticket, merged.at(-1))) {
+        const ending = { number: merged.at(-1).number, body: "Remaining: none" }
+        const fix = await permanentFixOfTicket(env, ticket.repoKey, ending, ticket)
+        const failures = fixFailures(ending, fix)
+        if (failures.length > 0) { await needsOwner(env, mem, { ticket, reason: fixReason(`${ticket.repoKey}#${ending.number}`, failures, fix, "close after the owner session passed") }); continue }
+      }
       await closeFinished(env, mem, ticket, merged)
       closed.add(ticket.number)
     } catch (error) {
@@ -6470,6 +6540,8 @@ export const main = async (argv, { out = console.log, err = console.error, stdin
     if (parsed.row !== undefined) { store.save(parsed.row, token); out(`saved the Pullfrog token of the row ${parsed.row}; the secret and its holder did not change`); return 0 }
     const code = await setReviewerToken({ token, slugs: repositories, runGh, out })
     store.clearHolder() // a set that failed in one repository leaves the secrets mixed, so the holder is unknown whatever the result
+    if (code === 0) store.clearMixed()
+    else store.markMixed()
     return code
   }
   const missing = missingTools()

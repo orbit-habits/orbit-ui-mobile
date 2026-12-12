@@ -2,7 +2,7 @@ import { refineResult } from './suggestions.mjs'
 import { composition } from './composition.mjs'
 export { composition }
 export { proactiveOffers } from './proactive-offers.mjs'
-import { validateToolArguments, validateTraceCall } from './tool-validation.mjs'
+import { validateToolArguments } from './tool-validation.mjs'
 import { habitSetupBinding, toolWrites, toolSensitiveFields, observableSchema, catalogsOf, runPathOf,
   RUN_PATHS, CHANGE_PLAN_PATH } from './trace-policy.mjs'
 import { resolveSchema } from './tool-schema.mjs'
@@ -11,9 +11,9 @@ const traceCatalog = (catalog) => catalog.map((tool) => ({ ...tool, function: { 
   description: tool.function.description ?? undefined,
   parameters: observableSchema(tool.function.parameters, new Set(tool.sensitiveFields)),
 } }))
-// The observable lists of each path of a run, one set for each declaration shape of the path (trace-policy.mjs catalogsOf).
-const traceCatalogs = Object.fromEntries(RUN_PATHS.map((path) => [path, catalogsOf(path).map((lists) => Object.fromEntries(
-  Object.entries(lists).map(([key, list]) => [key, traceCatalog(list)])))]))
+// The observable lists of each path of a run (trace-policy.mjs catalogsOf).
+const traceCatalogs = Object.fromEntries(RUN_PATHS.map((path) => [path, Object.fromEntries(
+  Object.entries(catalogsOf(path)).map(([key, list]) => [key, traceCatalog(list)]))]))
 const mergeCatalog = (initial, updates) => [...new Map([...initial, ...updates].map((tool) => [tool.function.name, tool])).values()]
 
 const result = (pass, reason, metadata = {}) => ({ pass, score: pass ? 1 : 0, reason, metadata })
@@ -103,11 +103,9 @@ export async function structural(output, context) {
   const supportsParts = context.vars.clientContext?.supportsParts === true
   const offers = context.vars.clientContext?.supportsProactiveOffers === true
   const path = runPathOf()
-  const shapes = traceCatalogs[path]
-  // One list for each declaration shape of the path. A trace is valid when the list of one shape accepts every call of it.
-  const catalogs = shapes.map((lists) => offers ? lists.offerTools : supportsParts ? lists.tools : lists.legacyTools)
-  let open = catalogs
-  if (offers && catalogs.some((catalog) => !catalog.length)) return result(false, 'Missing producer-exported proactive tool catalog; regenerate against the evaluated API.', { unavailable: true })
+  const lists = traceCatalogs[path]
+  const catalog = offers ? lists.offerTools : supportsParts ? lists.tools : lists.legacyTools
+  if (offers && !catalog.length) return result(false, 'Missing producer-exported proactive tool catalog; regenerate against the evaluated API.', { unavailable: true })
   // The read before ask, with its selection_required clause, is a rule of the block-first path. On the ai_change_plan
   // path ProcessUserChatCommand.ChangePlanAsk.cs needs no read, a read returns no selection, and the ask declaration
   // never changes during a turn.
@@ -121,12 +119,10 @@ export async function structural(output, context) {
       return result(false, 'ask requires a typed account read or a bound missing-field draft.')
     }
     // AiIntentService.AppendToolConstraints retains the initial SDK schema throughout the turn.
-    const checked = await validateTraceCall(call, open, context)
-    verdict = checked.verdict
+    verdict = await validateToolArguments(call, catalog, context)
     if (!verdict.pass) return verdict
-    open = checked.open
     if (readBeforeAsk && call.name === 'ask' && !hasSuccessfulAccountRead) {
-      verdict = await validateToolArguments(call, shapes.map((lists) => boundHabitSetupCatalog(drafts, lists, offers)), context)
+      verdict = await validateToolArguments(call, boundHabitSetupCatalog(drafts, lists, offers), context)
       if (!verdict.pass) return verdict
     }
     // ProcessUserChatCommand.Ask.cs and ToolResults.cs bind prerequisites to typed results in this turn.

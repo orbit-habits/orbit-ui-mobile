@@ -985,7 +985,7 @@ describe('HabitList', () => {
     rendered.rerenderWithProviders(<HabitList ref={ref} view="all" selectedDate={new Date(TOMORROW)}
       filters={{ search: 'replacement', tagIds: ['other'], page: 4 }} isSelectMode
       selectedHabitIds={new Set(['replacement'])} onBulkMove={onBulkMove} />)
-    release()
+    act(() => { release() })
     await waitForLazyContent(moveModuleLoad.pending ?? undefined)
     fireEvent.click(await screen.findByRole('radio', { name: /^target/ }))
     fireEvent.click(screen.getByRole('button', { name: 'habits.moveParent.confirm' }))
@@ -1006,7 +1006,7 @@ describe('HabitList', () => {
     else if (boundary === 'account') act(() => { advanceAccountGeneration() })
     else rendered.unmount()
     if (boundary !== 'unmount') expect(onSurfaceOpenChange).toHaveBeenLastCalledWith(false)
-    release()
+    act(() => { release() })
     await waitForLazyContent(moveModuleLoad.pending ?? undefined)
     await waitFor(() => expect(moveModuleLoad.ready).toHaveBeenCalledOnce())
     expect(moveControllerOwner.initialize).not.toHaveBeenCalled()

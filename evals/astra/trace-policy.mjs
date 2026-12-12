@@ -27,10 +27,10 @@ export function runPathOf(environment = process.env) {
 export const pathOf = (summary) => summary.path ?? BLOCK_FIRST_PATH
 
 const { tools, legacyTools, postReadTools, habitSetupTools, offerTools = [], offerPostReadTools = [], offerHabitSetupTools = [] } = catalog
-const { changeKinds, planTitleArgument, wrapperName, changesArgument, shapes } = catalog.changePlan
-const kindOf = new Map(changeKinds.map((kind) => [kind.name, kind]))
+const { changeKinds, planTitleArgument, shapes } = catalog.changePlan
+const kindNames = new Set(changeKinds.map((kind) => kind.name))
 
-// A kind call of the kinds shape without its plan title, which is an argument of the model call only.
+// A kind tool without its plan title, which is an argument of the model call only.
 function withoutPlanTitle(tool) {
   const { properties, required } = tool.function.parameters
   return { ...tool, function: { ...tool.function, parameters: { ...tool.function.parameters,
@@ -38,43 +38,24 @@ function withoutPlanTitle(tool) {
     required: required.filter((name) => name !== planTitleArgument) } } }
 }
 
-// One declaration for each alternative of the wrapper: the kind of the alternative, with the arguments of that kind. The
-// registry facts of the kind come from changeKinds, because the wrapper itself has no registry entry.
-function wrappedKinds(wrapper) {
-  const root = wrapper.function.parameters
-  return root.properties[changesArgument].items.anyOf.map((change) => {
-    const { name, writes, sensitiveFields } = kindOf.get(change.properties.kind.enum[0])
-    return { type: wrapper.type, writes, sensitiveFields, function: { name, description: change.description,
-      strict: wrapper.function.strict, parameters: { ...change.properties.arguments, $defs: root.$defs } } }
-  })
-}
-
 // The declarations that a traced call of the change-plan path is read against. The eval trace records each change of a
-// change list as one call with the name of its kind and the arguments of the change, in each shape (orbit-api
-// ChangeDeclarations.Read). So a traced change is no model call: the kinds shape removes the plan title, and the wrapper
-// shape holds each change as one item of its list. The wrapper stays, because a wrapper call with no change is a traced call.
-function traceList(list) {
-  const wrapper = list.find((tool) => tool.function.name === wrapperName)
-  return [...list.map((tool) => kindOf.has(tool.function.name) ? withoutPlanTitle(tool) : tool),
-    ...(wrapper ? wrappedKinds(wrapper) : [])]
-}
+// change list as one call with the name of its kind and the arguments of the change (orbit-api ChangeDeclarations.Read),
+// so a traced change holds no plan title.
+const traceList = (list) => list.map((tool) => kindNames.has(tool.function.name) ? withoutPlanTitle(tool) : tool)
 
-// The lists of one path, which a reader takes only through catalogsOf, one set for each declaration shape that the catalog
-// holds for it. The change-plan path keeps one ask declaration for the whole turn (orbit-api RefreshAskSchema returns no
-// update there), so it has no post-read list and no habit-setup list. It has one set for each shape of its change list
-// (orbit-api AI:ChangePlanShape). No run names its shape, so a traced call of that path is valid when the lists of one
-// shape accept it.
+// The lists of one path, which a reader takes only through catalogsOf. The change-plan path keeps one ask declaration for
+// the whole turn (orbit-api RefreshAskSchema returns no update there), so it has no post-read list and no habit-setup list.
 const pathLists = {
-  [BLOCK_FIRST_PATH]: [{ tools, legacyTools, postReadTools, habitSetupTools, offerTools, offerPostReadTools, offerHabitSetupTools }],
-  [CHANGE_PLAN_PATH]: Object.values(shapes).map((lists) => ({
-    ...Object.fromEntries(Object.entries(lists).map(([key, list]) => [key, traceList(list)])),
-    postReadTools: [], habitSetupTools: [], offerPostReadTools: [], offerHabitSetupTools: [] })),
+  [BLOCK_FIRST_PATH]: { tools, legacyTools, postReadTools, habitSetupTools, offerTools, offerPostReadTools, offerHabitSetupTools },
+  [CHANGE_PLAN_PATH]: {
+    ...Object.fromEntries(Object.entries(shapes.kinds).map(([key, list]) => [key, traceList(list)])),
+    postReadTools: [], habitSetupTools: [], offerPostReadTools: [], offerHabitSetupTools: [] },
 }
 export const catalogsOf = (path) => pathLists[path]
 
 // The exporter takes the write class and the sensitive fields of a tool from its registry entry, which no flag changes,
 // so one map of each classifies the calls of both paths.
-const allTools = RUN_PATHS.flatMap((path) => pathLists[path].flatMap((lists) => Object.values(lists).flat()))
+const allTools = RUN_PATHS.flatMap((path) => Object.values(pathLists[path]).flat())
 export const toolWrites = new Map(allTools.map((tool) => [tool.function.name, tool.writes]))
 export const normalizeField = (name) => name.replaceAll('_', '').replaceAll('-', '').toLowerCase()
 export const toolSensitiveFields = new Map(allTools.map((tool) => [tool.function.name, new Set(tool.sensitiveFields)]))

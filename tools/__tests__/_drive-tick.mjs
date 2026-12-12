@@ -78,7 +78,7 @@ const gitDirOf = (stateDir) => {
   return dir
 }
 
-const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], fixRelease = null, auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], workerRuns = null, judgeReport = null, judgeLock = null, ownerStepProblems = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." }, ticketRepository = REPOSITORY, formerRepositories = [], projectOwner = "thomasluizon", localBranches = [] } = {}) => {
+export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], fixRelease = null, auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], workerRuns = null, judgeReport = null, judgeLock = null, ownerStepProblems = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." }, ticketRepository = REPOSITORY, formerRepositories = [], projectOwner = "thomasluizon", localBranches = [] } = {}) => {
   const calls = []
   const messages = []
   let elapsed = 0
@@ -249,7 +249,7 @@ const keepWrites = (scene, tickets, pulls = null) => {
   }
 }
 
-const only = (calls, name) => calls.filter((entry) => entry[0] === name)
+export const only = (calls, name) => calls.filter((entry) => entry[0] === name)
 /** What a park writes for one number: the labels added, the `parked` comments, the `needs-owner` comments and the notifications. */
 const parkWrites = (scene, number = 7) => {
   const texts = scene.calls.filter((entry) => entry[0] === "comment" && entry[2] === number).map((entry) => entry[3])
@@ -539,7 +539,7 @@ const BUG_LABELS = ["repo:ui", "Bug", "harness"]
 const NOTICE_OWNER = [OWNER_LABEL, "notice"]
 const NOTICE_BUG = [...BUG_LABELS, "notice"]
 /** The findings that the driver queued for a `/ticket --auto` run: the `{ key, title, labels, body }` that a `createTicket` call held before. */
-const queued = (scene) => { try { return JSON.parse(readFileSync(join(scene.env.stateDir, "findings.json"), "utf8")) } catch { return [] } }
+export const queued = (scene) => { try { return JSON.parse(readFileSync(join(scene.env.stateDir, "findings.json"), "utf8")) } catch { return [] } }
 
 const STOP_ISSUE_TITLE = "Driver stopped: weekly usage reached 90%"
 const pending = () => new Promise(() => {})
@@ -1712,6 +1712,9 @@ const reviewCases = async () => {
   const huge = ticket(7, { body: "x".repeat(70000) })
   const cut = ticketComment({ repository: REPOSITORY, ticket: huge, part: { comment: partComment(1, 1, "Keep this part whole.") } })
   T("drive: a ticket body that would pass 65,000 characters is cut with a line that says so, and the part stays whole", cut.length <= 65000 && cut.includes("Ticket body cut here: it had 70000 characters.") && cut.includes("Keep this part whole."))
+
+  const decided = ticketComment({ repository: REPOSITORY, ticket: ticket(7, { body: `${"x".repeat(70000)}\n\n## Owner decisions\n- LAST-DECISION-LINE` }), part: null })
+  T("drive: a ticket comment with a cut body keeps the whole Owner decisions section", decided.length <= 65000 && decided.includes("## Owner decisions\n- LAST-DECISION-LINE") && decided.includes("Ticket body cut here"))
 
   const notedTicket = ticket(7, { body: "Whole ticket", comments: [{ kind: null, body: "<!-- orbit-owner -->\nOWNER-ORDER-TEXT", createdAt: "2026-11-20T10:00:00Z" }, { kind: null, body: "<!-- orbit-decision -->\nDECISION-TEXT", createdAt: "2026-11-20T10:01:00Z" }, { kind: null, body: "Plain remark REMARK-TEXT", createdAt: "2026-11-20T10:02:00Z" }, { kind: "launch", body: marked("launch", "LAUNCH-TEXT"), createdAt: "2026-11-20T10:03:00Z" }] })
   const noted = ticketComment({ repository: REPOSITORY, ticket: notedTicket, part: null })
@@ -4497,6 +4500,44 @@ const branchKeyCases = async () => {
   await unsplit.run()
   same("drive: a ticket with no parts whose last Remaining line holds only owner-work and blocked by items gets owner-work and no launch", [unsplit.launched.length, addedLabels(unsplit)], [0, ["owner-work"]])
 
+  const passedFor = (number, extra = "") => comment("owner-work-done", `Owner work passed for #${number}${extra}`, -30 * 1000)
+  const passScene = (remaining, records, labels = ["repo:ui"], { body = "Do the work.", gitRoutes = [] } = {}) => scenario({ tickets: [ticket(7, { labels, body, comments: records })], routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7", remaining)])], gitRoutes })
+  const sessionStep = "Remaining: owner-work: run the Android emulator check"
+  const lastNumber = mergedPull(7, "", "").number
+  const passed = passScene(sessionStep, [passedFor(lastNumber)])
+  await passed.run()
+  same("drive: a recorded pass of the only owner-work item adds no owner-work label, sends no notice, starts no launch and closes the ticket", [addedLabels(passed), only(passed.calls, "notify").filter((entry) => !/terminou/.test(JSON.stringify(entry))).length, passed.launched.length, only(passed.calls, "closeTicket").length], [[], 0, 0, 1])
+  const unrecorded = passScene(sessionStep, [])
+  await unrecorded.run()
+  same("drive: an owner-work item with no recorded pass gets the owner-work label and no close", [addedLabels(unrecorded), only(unrecorded.calls, "closeTicket").length], [["owner-work"], 0])
+  const otherPass = passScene(sessionStep, [passedFor(lastNumber + 1)])
+  await otherPass.run()
+  same("drive: a pass recorded for another pull request leaves the owner-work label in force", [addedLabels(otherPass), only(otherPass.calls, "closeTicket").length], [["owner-work"], 0])
+  const waitMetFor = (number) => comment("wait-done", `Wait met for #${number}`, -40 * 1000)
+  const waitAndSession = passScene("Remaining: wait: orbit-api Release API staging smoke: read it; owner-work: run the Android emulator check", [waitMetFor(lastNumber), passedFor(lastNumber)])
+  await waitAndSession.run()
+  same("drive: a met wait item and a recorded owner-work pass leave no item, so the ticket closes with no launch and no owner-work label", [addedLabels(waitAndSession), waitAndSession.launched.length, only(waitAndSession.calls, "closeTicket").length], [[], 0, 1])
+  const waitOnlyMet = passScene("Remaining: wait: orbit-api Release API staging smoke: read it; owner-work: run the Android emulator check", [waitMetFor(lastNumber)])
+  await waitOnlyMet.run()
+  same("drive: a met wait item with no owner-work pass still gets owner-work and no close", [addedLabels(waitOnlyMet), only(waitOnlyMet.calls, "closeTicket").length], [["owner-work"], 0])
+  const passedBlocked = passScene(`${sessionStep}; blocked by #9`, [passedFor(lastNumber)])
+  await passedBlocked.run()
+  same("drive: a recorded pass keeps the blocked by item, so the ticket parks and neither closes nor gets owner-work", [addedLabels(passedBlocked).includes("owner-work"), only(passedBlocked.calls, "closeTicket").length, parkWrites(passedBlocked)], [false, 0, PARKED_ONCE])
+  const passedOwner = passScene(`Remaining: owner: pay the Apple Developer fee; ${sessionStep.slice("Remaining: ".length)}`, [passedFor(lastNumber)])
+  await passedOwner.run()
+  same("drive: a recorded pass keeps an owner item, so the ticket gets needs:owner and no close", [addedLabels(passedOwner).includes(OWNER_LABEL), only(passedOwner.calls, "closeTicket").length], [true, 0])
+  const realMeasure = { body: "Do the work.\n\n## Best approach\n\nMeasure: cold start under 2 s on the Pixel 7\n" }
+  const passMeasured = "Measured: 1.6 s cold start on the Pixel 7"
+  const measuredPass = passScene(sessionStep, [passedFor(lastNumber, `\n\n${passMeasured}`)], ["repo:ui"], realMeasure)
+  await measuredPass.run()
+  same("drive: a recorded pass with a Measured line on a ticket with a real Measure closes the ticket and copies the line into the close comment", [addedLabels(measuredPass), only(measuredPass.calls, "closeTicket").length, commentsOf(measuredPass.calls, 7).some((entry) => entry.startsWith(marked("close", "")) && entry.includes(passMeasured))], [[], 1, true])
+  const unmeasuredPass = passScene(sessionStep, [passedFor(lastNumber)], ["repo:ui"], realMeasure)
+  await unmeasuredPass.run()
+  same("drive: a recorded pass with no Measured line on a ticket with a real Measure gets the owner-work label again and no close", [addedLabels(unmeasuredPass), only(unmeasuredPass.calls, "closeTicket").length], [["owner-work"], 0])
+  const unfixedPass = passScene(sessionStep, [passedFor(lastNumber)], ["repo:ui", "Bug"], { body: "Do the work.\n\n## Permanent fix\n\n`tools/x.mjs` holds the class.\n", gitRoutes: [["--since=", ""]] })
+  await unfixedPass.run()
+  same("drive: a recorded pass on a Bug ticket whose Permanent fix path never changed goes to needs:owner and does not close", [addedLabels(unfixedPass).includes(OWNER_LABEL), only(unfixedPass.calls, "closeTicket").length], [true, 0])
+
   const headed = (number, total, offset) => comment(null, `## Part ${number} of ${total}: part ${number}\nPaths: apps/web/p${number}.ts`, offset)
   const twoSets = scenario({ tickets: [ticket(7, { comments: [partComment(1, 2, "Paths: apps/web/old.ts"), headed(1, 13, -3600 * 1000), headed(2, 13, -3500 * 1000)] })] })
   await twoSets.run()
@@ -5179,7 +5220,7 @@ const finderCases = async () => {
   await deep.run()
   same("drive: finder: a fix on a closed ticket behind 500 newer closed tickets still ends the finding with no run", [findingRuns(deep).length, queued(deep).length], [0, 0])
 
-  const alert = finder({ routes: [["repos/thomasluizon/ui/dependabot/alerts", JSON.stringify([{ html_url: "https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/9", security_advisory: { summary: "Bad" }, dependency: { package: { name: "pkg" } } }])]] })
+  const alert = finder({ routes: [["repos/thomasluizon/orbit-ui-mobile/dependabot/alerts/9", "open\n"],["repos/thomasluizon/ui/dependabot/alerts",JSON.stringify([{ html_url: "https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/9", security_advisory: { summary: "Bad" }, dependency: { package: { name: "pkg" } } }])]] })
   await alert.run()
   same("drive: finder: with a green main the alert rung runs the intake now and queues each alert", queued(alert).map((entry) => entry.key), ["alert https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/9"])
 
@@ -5231,10 +5272,10 @@ const finderCases = async () => {
   same("drive: finder: a slow look for work is named as its own phase of the tick", slow.messages.some((line) => line.includes("; slowest finder 150s;")), true)
 }
 
-const FINDING = { key: "flake ui Tool Tests", title: "Flaky check: Tool Tests", labels: ["repo:ui", "Bug"], body: "The check failed.", tries: 0 }
+export const FINDING = { key: "flake ui Tool Tests", title: "Flaky check: Tool Tests", labels: ["repo:ui", "Bug"], body: "The check failed.", tries: 0 }
 const FINDING_ORDER = "/ticket --auto\n\nThis run has no owner and no approval gate. Ask nothing and decide each choice with your recommendation. Write the lines `Filed by: driver` and `Finding: flake ui Tool Tests` in each ticket body.\n\nFinding: flake ui Tool Tests\nTitle: Flaky check: Tool Tests\nLabels: repo:ui, Bug\n\nThe check failed."
-const findingRuns = (scene) => scene.launched.filter((entry) => entry.order.startsWith("/ticket --auto\n"))
-const writeQueue = (scene, list) => writeFileSync(join(scene.env.stateDir, "findings.json"), `${JSON.stringify(list)}\n`)
+export const findingRuns = (scene) => scene.launched.filter((entry) => entry.order.startsWith("/ticket --auto\n"))
+export const writeQueue = (scene, list) => writeFileSync(join(scene.env.stateDir, "findings.json"), `${JSON.stringify(list)}\n`)
 
 /** The driver files a finding only through a `/ticket --auto` run: it queues the finding, runs it outside the tick, and ends it on a ticket with the key. */
 const findingCases = async () => {
@@ -6131,6 +6172,70 @@ const twoAccountCases = async () => {
   await failedSwap.run()
   await failedSwap.run()
   same("drive: a failed secret swap rolls back, keeps the hold and logs the reason once", [failedSwap.env.reviewerSecret.holder(), moveLines(failedSwap).length, requested(failedSwap), failedSwap.env.lines.filter((line) => line.includes(holdText)).length, swapHoldLines(failedSwap).map((line) => line.slice(line.indexOf("reviewer hold")))], ["main", 0, [], 3, ["reviewer hold (the Pullfrog login stays on main: the secret did not change in thomasluizon/orbit-api; the rollback to the row main worked)"]])
+
+  // A first move that fails in orbit-api with no holder recorded leaves the repositories mixed: the tick after the stop ends sets all three to the declared row.
+  const mixedSlugs = ["thomasluizon/orbit-ui-mobile", "thomasluizon/orbit-api", "thomasluizon/orbit-landing-page"]
+  const mixedScene = swapScene()
+  const mixedSecrets = {}
+  let mixedFailing = "t-worker"
+  mixedScene.env.reviewerSecret = reviewerSecretStore({
+    dir: mixedScene.env.stateDir,
+    slugs: mixedSlugs,
+    runGh: async (args, input) => {
+      mixedScene.calls.push(["reviewerSecret", args, input])
+      const slug = args[args.indexOf("--repo") + 1]
+      if (slug === "thomasluizon/orbit-api" && input === mixedFailing) return { status: 1, stdout: "", stderr: "" }
+      mixedSecrets[slug] = input
+      return { status: 0, stdout: "", stderr: "" }
+    },
+  })
+  const differing = (want) => mixedSlugs.filter((slug) => mixedSecrets[slug] !== want).length
+  await mixedScene.run()
+  same("drive: a first move that fails in orbit-api with no holder leaves the secrets mixed and records it", [mixedScene.env.reviewerSecret.mixed(), mixedScene.env.reviewerSecret.holder(), mixedSecrets, moveLines(mixedScene).length], [true, null, { "thomasluizon/orbit-ui-mobile": "t-worker" }, 0])
+  mixedScene.mem.stoppedUntil = null
+  const mixedCalls = () => only(mixedScene.calls, "reviewerSecret").length
+  const beforeRepair = mixedCalls()
+  mixedFailing = "t-main"
+  mixedScene.env.now = () => NOW + 2 * MINUTE
+  await mixedScene.run()
+  same("drive: a first repair try that fails in orbit-api keeps the mixed state and logs the reason with the mixed prefix once", [mixedCalls() - beforeRepair, mixedScene.env.reviewerSecret.mixed(), swapHoldLines(mixedScene).filter((line) => line.includes("the secrets are mixed: ")).length], [2, true, 1])
+  const afterTry = mixedCalls()
+  mixedFailing = null
+  mixedScene.env.now = () => NOW + 6 * MINUTE
+  await mixedScene.run()
+  same("drive: a second repair try inside 10 minutes of the first try makes no gh call", [mixedCalls() - afterTry, mixedScene.env.reviewerSecret.mixed()], [0, true])
+  mixedScene.env.now = () => NOW + 13 * MINUTE
+  await mixedScene.run()
+  same("drive: the tick after the stop of the declared row ended sets all three repositories to its token, names it the holder and clears the mixed state", [differing("t-main"), mixedScene.env.reviewerSecret.holder(), mixedScene.env.reviewerSecret.mixed()], [0, "main", false])
+  same("drive: a repair of the holder row logs once, writes no move line and sets no move", [mixedScene.messages.filter((line) => line.includes(" reviewer repair (")).map((line) => line.slice(line.indexOf("reviewer repair"))), moveLines(mixedScene).length, mixedScene.env.reviewerSecret.move(), mixedScene.mem.reviewerMove ?? null], [["reviewer repair (the secrets of the three repositories were mixed and now hold the token of main)"], 0, null, null])
+  const afterRepair = mixedCalls()
+  mixedScene.env.now = () => NOW + 40 * MINUTE
+  await mixedScene.run()
+  same("drive: a tick with no mixed state makes no gh call", mixedCalls() - afterRepair, 0)
+  const stuckScene = swapScene({ tokens: { main: "t-main", worker: "t-worker" } })
+  stuckScene.env.reviewerSecret.markMixed()
+  stuckScene.env.reviewerSecret.save("worker", "t-worker")
+  stuckScene.mem.stoppedUntil = null
+  stuckScene.env.reviewerSecret.setHolder("main")
+  await stuckScene.run()
+  same("drive: a mixed state with the holder row recorded repairs to the holder row token", [secretTokens(stuckScene), stuckScene.env.reviewerSecret.mixed(), moveLines(stuckScene).length], [["t-main", "t-main", "t-main"], false, 0])
+  // The declared row waits on a weekly pace stop with no limit, so the login stays on the holder `worker`, and the mixed secrets are repaired to its token.
+  const workerRepair = swapScene({ limited: false, reading: stoppedReading })
+  workerRepair.env.reviewerSecret.setHolder("worker")
+  workerRepair.env.reviewerSecret.markMixed()
+  await workerRepair.run()
+  same("drive: a mixed state on a holder that is not the declared row, with the declared row on a weekly stop only, repairs to the holder token with one repair line and no move", [secretTokens(workerRepair), workerRepair.env.reviewerSecret.mixed(), workerRepair.env.reviewerSecret.holder(), workerRepair.messages.filter((line) => line.includes(" reviewer repair (")).map((line) => line.slice(line.indexOf("reviewer repair"))), moveLines(workerRepair).length], [["t-worker", "t-worker", "t-worker"], false, "worker", ["reviewer repair (the secrets of the three repositories were mixed and now hold the token of worker)"], 0])
+  const noToken = swapScene({ tokens: { worker: "t-worker" } })
+  noToken.env.reviewerSecret.markMixed()
+  noToken.mem.stoppedUntil = null
+  await noToken.run()
+  await noToken.run()
+  same("drive: a repair with no saved token for the chosen row holds and logs that the secrets are mixed once", [secretTokens(noToken), noToken.env.reviewerSecret.mixed(), swapHoldLines(noToken).map((line) => line.slice(line.indexOf("reviewer hold")))], [[], true, ["reviewer hold (the Pullfrog login stays on main: the secrets are mixed: no saved Pullfrog token for the row main)"]])
+  const dryRepair = swapScene({ dryRun: true })
+  dryRepair.env.reviewerSecret.markMixed()
+  dryRepair.mem.stoppedUntil = null
+  await dryRepair.run()
+  same("drive: a dry run never repairs the mixed secrets", [secretTokens(dryRepair), dryRepair.env.reviewerSecret.mixed()], [[], true])
 
   const dryMove = swapScene({ dryRun: true })
   await dryMove.run()

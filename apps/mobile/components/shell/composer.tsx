@@ -524,7 +524,7 @@ function ComposerInputRow({ props, tokens, inputRef }: Readonly<{ props: MobileC
   function clearMessage() { props.onChangeValue(''); inputRef.current?.focus() }
 
   return (
-    <ConversationComposerMotion source={!!props.onOpenConversation} destination={!!props.autoFocus} testID="composer-field" onLayout={event => measureWidth('field', event)} style={[styles.field, { backgroundColor: tokens.bgField }]}>
+    <ConversationComposerMotion source={!!props.onOpenConversation} destination={!!props.autoFocus} testID="composer-field" onLayout={event => measureWidth('field', event)} style={[styles.field, isRecording && styles.voiceField, { backgroundColor: tokens.bgField }]}>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fieldOutline, composerFieldStyle(tokens, focused, inputDisabled)]} />
       <View testID="composer-leading-controls" style={[styles.leadingControls, isRecording && styles.voiceLeadingControls]}>
       {props.onOpenConversation && props.conversationLabel ? (
@@ -787,6 +787,9 @@ const styles = StyleSheet.create({
     padding: INTERACTION_FILL_CLEARANCE,
     borderRadius: 28,
   },
+  voiceField: {
+    flexWrap: 'nowrap',
+  },
   fieldOutline: {
     borderRadius: 28,
   },
@@ -822,8 +825,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
   },
+  // WHY: no new flexBasis here, because Yoga keeps the idle basis of a mounted view. https://github.com/react/yoga/issues/2019
   voiceLeadingControls: {
-    flexBasis: 0,
+    flexShrink: 1,
   },
   textSlot: {
     flexGrow: 1,

@@ -69,18 +69,25 @@ export const toolTests = (top, paths) => {
 }
 
 /**
- * The `chromium` test files that `vitest related` selects. A failed list is empty, so the `chromium` command runs and shows the error.
+ * The `chromium` test files that `vitest related` selects, or null when the list failed. A failed list is no empty list: it stays
+ * null so the caller skips the `chromium` command and CI runs it, and the error goes to stderr. The helper starts from the
+ * worktree under check (`top`), where `node_modules/vitest` exists; the helper of the driver checkout cannot import vitest.
  * The helper path stays an inline `join` of quoted segments, so the lock graph and its check see the started script.
  */
-const chromiumRelated = (directory, files, spawn) => {
-  const result = spawn(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "deleted-test-guard", "vitest-helper.mjs"), "related", "chromium", ...files], { cwd: directory, encoding: "utf8", windowsHide: true, timeout: COMMAND_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT_BYTES })
+const chromiumRelated = (top, directory, files, spawn) => {
+  const result = spawn(process.execPath, [join(top, "tools", "lib", "deleted-test-guard", "vitest-helper.mjs"), "related", "chromium", ...files], { cwd: directory, encoding: "utf8", windowsHide: true, timeout: COMMAND_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT_BYTES })
   const match = /@@RESULT@@(.*)$/m.exec(result.stdout ?? "")
-  return match === null ? [] : JSON.parse(match[1]).map((path) => relative(realpathSync(directory), path).split(sep).join("/"))
+  if (result.status !== 0 || result.error || match === null) {
+    const reason = result.error?.message ?? tailOf(String(result.stderr || result.stdout || `exit ${result.status}`))
+    console.error(`The gate hook could not list the chromium tests, so CI runs them. ${reason}`)
+    return null
+  }
+  return JSON.parse(match[1]).map((path) => relative(realpathSync(directory), path).split(sep).join("/"))
 }
 
 /**
  * The project filters of a workspace, one `vitest related` command for each. The web `chromium` tests run only when the durations
- * that CI records for them fit the budget; a file with no record counts as the median, and an empty record counts as 0 so the `chromium` command runs. CI runs every `chromium` test.
+ * that CI records for them fit the budget; a file with no record counts as the median, and an empty record counts as 0 so the `chromium` command runs. A failed list skips the `chromium` command. CI runs every `chromium` test.
  */
 const projectFilters = (top, workspace, files, spawn) => {
   const directory = join(top, workspace)
@@ -88,7 +95,8 @@ const projectFilters = (top, workspace, files, spawn) => {
   const recorded = JSON.parse(readFileSync(join(directory, WEB_TIMINGS), "utf8")).durationMsByFile.chromium
   const ordered = Object.values(recorded).sort((left, right) => left - right)
   const median = ordered[Math.floor(ordered.length / 2)] ?? 0
-  const needed = chromiumRelated(directory, files, spawn).reduce((sum, file) => sum + (recorded[file] ?? median), 0)
+  const listed = chromiumRelated(top, directory, files, spawn)
+  const needed = listed === null ? Infinity : listed.reduce((sum, file) => sum + (recorded[file] ?? median), 0)
   return [["--project=!chromium"], ...(needed <= CHROMIUM_BUDGET_MS ? [["--project=chromium"]] : [])]
 }
 

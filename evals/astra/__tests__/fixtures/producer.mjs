@@ -3,12 +3,9 @@ import { parse } from 'yaml'
 import { nullableSchema, resolveSchema, schemaVariants } from '../../tool-schema.mjs'
 
 const exported = parse(readFileSync(new URL('../../catalog.yaml', import.meta.url), 'utf8'))
-const { changeKinds, planTitleArgument, wrapperName, changesArgument, shapes } = exported.changePlan
-// The declaration shapes of the change list that the catalog holds (orbit-api ChangeDeclarationShape).
-export const changeShapes = Object.keys(shapes)
-// The ai_change_plan path has no post-read declaration (catalog-export.cs). Each shape declares the same read tools and
-// the same ask, so a read or an ask of this path takes the lists of the first shape.
-const changePlanLists = { ...shapes[changeShapes[0]], postReadTools: [], offerPostReadTools: [] }
+const { changeKinds, planTitleArgument, shapes } = exported.changePlan
+// The ai_change_plan path has no post-read declaration (catalog-export.cs).
+const changePlanLists = { ...shapes.kinds, postReadTools: [], offerPostReadTools: [] }
 const completionControls = (schema) => ['orbit_read_complete', 'orbit_write_complete']
   .filter((name) => Object.hasOwn(resolveSchema(schema)?.properties ?? {}, name))
 const normalizeField = (name) => name.replaceAll('_', '').replaceAll('-', '').toLowerCase()
@@ -88,16 +85,13 @@ export const changeList = [
     arguments: { filter: { habit_ids: changeListHabits.slice(0, 4) }, updates: { title: 'Water - 1.18L' } } },
 ]
 
-// The eval trace of a change list in one shape. Producer: ChangeDeclarations.Read gives each change one traced call with
-// the name of its kind, the id of the change and the arguments of the change, each with the status PendingConfirmation.
-// A kind call of the kinds shape loses its plan title. A change of the wrapper shape is one item of the list, and the
-// wrapper holds the completion control and the plan title at its top level.
-export function changeListTrace(shape, clientContext = { supportsParts: true }, changes = changeList) {
-  const { tools, legacyTools, offerTools } = shapes[shape]
+// The eval trace of a change list. Producer: ChangeDeclarations.Read gives each change one traced call with the name of
+// its kind, the id of the change and the arguments of the change, each with the status PendingConfirmation. The plan
+// title of the model call is no argument of a change.
+export function changeListTrace(clientContext = { supportsParts: true }, changes = changeList) {
+  const { tools, legacyTools, offerTools } = shapes.kinds
   const list = clientContext.supportsProactiveOffers === true ? offerTools : clientContext.supportsParts === true ? tools : legacyTools
-  const wrapper = list.find((entry) => entry.function.name === wrapperName)?.function.parameters
-  return changes.map((change) => tracedCall(change.kind, change.id,
-    wrapper ? wrappedArguments(wrapper, change) : kindArguments(list, change), 'PendingConfirmation',
+  return changes.map((change) => tracedCall(change.kind, change.id, kindArguments(list, change), 'PendingConfirmation',
     new Set(changeKinds.find((entry) => entry.name === change.kind).sensitiveFields)))
 }
 
@@ -105,11 +99,6 @@ function kindArguments(list, change) {
   const schema = list.find((entry) => entry.function.name === change.kind).function.parameters
   const sent = strictArguments(schema, change.arguments, schema, true)
   return Object.fromEntries(Object.entries(sent).filter(([name]) => name !== planTitleArgument))
-}
-
-function wrappedArguments(wrapper, change) {
-  const item = wrapper.properties[changesArgument].items.anyOf.find((entry) => entry.properties.kind.enum.includes(change.kind))
-  return strictArguments(item.properties.arguments, change.arguments, wrapper)
 }
 
 // Producer: ProcessUserChatCommand.ToolResults.cs:60-84 and HabitListCard.cs:9-16.
