@@ -1,6 +1,6 @@
 import type { AgentOperationResult, PendingAgentOperation } from '../types/ai'
 import type { ChatMessage } from '../types/chat'
-import { getPendingOperationExecutionCanRetry, getPendingOperationExecutionStatus, type PendingOperationExecutionResult } from '../hooks/pending-operation-card-core'
+import { getPendingOperationExecutionCanRetry, getPendingOperationExecutionStatus, redactCompletedOperationSecret, type PendingOperationExecutionResult } from '../hooks/pending-operation-card-core'
 
 export interface PendingOperationMessageState {
   recordedOutcome?: 'approved' | 'edited' | 'expired'
@@ -19,7 +19,7 @@ export interface PendingOperationMessageState {
 export function pendingOperationExecutionPatch(result: PendingOperationExecutionResult): PendingOperationMessageState {
   return {
     status: getPendingOperationExecutionStatus(result),
-    completedOperation: result.response?.operation,
+    completedOperation: redactCompletedOperationSecret(result.response?.operation),
     canRetry: getPendingOperationExecutionCanRetry(result),
   }
 }

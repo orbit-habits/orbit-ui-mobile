@@ -1,3 +1,4 @@
+import { CREATED_API_KEY_SECRET, makeCreateApiKeyExecutionResponse } from '../test-support/pending-operation-preview-fixtures'
 import { restoreConversationPage } from '../chat/conversation-restore'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createStore } from 'zustand/vanilla'
@@ -121,6 +122,19 @@ describe('conversation restoration', () => {
   it.each([['partialUpdate', 'failed'], ['partialEmojis', 'failed'], ['completeUpdate', 'done']] as const)('restores a %s bulk execution as %s', (execution, status) => {
     const state = restoreConversationPage(makeExecutedConversationPage(execution))[1]!.pendingOperationStates?.[storedOperationId]
     expect(state).toMatchObject({ status, canRetry: false })
+  })
+  it('strips a created API key secret when restoring an approved manage_api_keys execution', () => {
+    const page = makeExecutedConversationPage('proposedOnly', false)
+    const outcomes = JSON.parse(page.turns[1]!.previewOutcomesJson)
+    outcomes[0].Execution = { ...makeCreateApiKeyExecutionResponse().operation, pendingOperationId: storedOperationId }
+    page.turns[1]!.previewOutcomesJson = JSON.stringify(outcomes)
+    const state = restoreConversationPage(page)[1]!.pendingOperationStates?.[storedOperationId]
+    expect(state).toMatchObject({
+      status: 'done',
+      canRetry: false,
+      completedOperation: { sourceName: 'manage_api_keys', status: 'Succeeded' },
+    })
+    expect(JSON.stringify(state)).not.toContain(CREATED_API_KEY_SECRET)
   })
   it('deduplicates simultaneous reads and pins earlier pages to their thread', async () => {
     await Promise.all([history.latest(), history.latest()])
