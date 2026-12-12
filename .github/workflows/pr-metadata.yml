@@ -2,7 +2,7 @@ name: PR Metadata
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "feature/**", "fix/**", "chore/**"]
     types: [opened, synchronize, reopened, edited]
 
 # Every metadata event must finish its required check. A shared concurrency group
