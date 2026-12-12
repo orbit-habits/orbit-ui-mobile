@@ -517,7 +517,7 @@ const rankPlaces = (env, tickets) => {
  */
 const planCeiling = (env, tickets, states, running) => {
   const byNumber = new Map(tickets.map((entry) => [entry.number, entry]))
-  const fixable = (ticket) => !ticket.labels.includes(PARKED) && openBlockers(env, ticket, byNumber, states.flatMap((state) => state.pulls)).length === 0 && states.some((state) => state.pulls.some((pull) => pull.tracks === ticket.number && !pull.draft && !pull.labels.includes(PARKED) && !running.branches.has(pull.headRef)))
+  const fixable = (ticket) => !ticket.labels.includes(PARKED) && openBlockers(env, ticket, byNumber, states).length === 0 && states.some((state) => state.pulls.some((pull) => pull.tracks === ticket.number && !pull.draft && !pull.labels.includes(PARKED) && !running.branches.has(pull.headRef)))
   return queuedRank(env, tickets).find(fixable)?.number ?? null
 }
 
@@ -1030,16 +1030,17 @@ const waitsOnOwnerStep = (env, ticket) => {
 
 /**
  * The numbers of the open tickets that block `ticket`. An owner step holds only itself, so a blocker whose only open items are owner steps
- * does not count: it waits on an owner step and no open pull request of any repository tracks it. A blocker with an open pull request still
- * counts, and so does one that the waiting ticket names in its `## Expected behaviour` as a result that it needs.
+ * does not count: it waits on an owner step, the tick read its repository in `states`, and no open pull request there tracks it. A blocker
+ * with an open pull request or an unread repository still counts, and so does one that the waiting ticket names in its `## Expected behaviour`.
  */
-export const openBlockers = (env, ticket, byNumber, openPulls) => {
+export const openBlockers = (env, ticket, byNumber, states) => {
   const expected = sectionOf(ticket.body ?? "", "## Expected behaviour") ?? ""
   return ticket.blockedBy
     .filter((blocker) => blocker.open)
     .filter((blocker) => {
       const blocking = byNumber.get(blocker.number)
-      return blocking === undefined || !waitsOnOwnerStep(env, blocking) || openPulls.some((entry) => entry.tracks === blocker.number) || expected.includes(`#${blocker.number}`)
+      const state = blocking === undefined ? undefined : states.find((entry) => entry.repositoryKey === blocking.repoKey)
+      return state === undefined || !waitsOnOwnerStep(env, blocking) || state.pulls.some((entry) => entry.tracks === blocker.number) || expected.includes(`#${blocker.number}`)
     })
     .map((blocker) => blocker.number)
 }
@@ -2205,13 +2206,13 @@ export const failureHistory = (env, launches) => [...launches].reverse().map((en
 })
 
 /** The ordered actions for one pull request. The plan writes nothing. */
-export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, running, mergedPulls, openPulls = state.pulls, limits = reviewLimits(env, mem, mem.limitedRuns, now) }, pull) => {
+export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, running, mergedPulls, states, limits = reviewLimits(env, mem, mem.limitedRuns, now) }, pull) => {
   const dependabot = pull.author === "dependabot"
   const item = `${repoKey}#${pull.number}`
   if (pull.draft) return [{ type: "none", reason: "draft" }]
   if (pull.tracks === null && !dependabot) return [{ type: "none", reason: "untracked: no Tracks line" }]
   const ticket = pull.tracks === null ? null : ticketMap.get(pull.tracks) ?? null
-  const blockers = ticket === null ? [] : openBlockers(env, ticket, ticketMap, openPulls)
+  const blockers = ticket === null ? [] : openBlockers(env, ticket, ticketMap, states)
   if (blockers.length > 0) return [{ type: "none", reason: `blocked by ${blockers.join(", ")}` }]
   if (pull.labels.includes(PARKED) || ticket?.labels.includes(PARKED)) return [{ type: "none", reason: PARKED }]
   const hasTicketComment = pull.comments.some((entry) => entry.kind === "ticket")
@@ -3187,9 +3188,9 @@ const planOrder = (state) => [...state.pulls].sort((left, right) => left.number 
  * repository's Pullfrog runs come from one list for all its pull requests. Returns one entry for each pull request, in
  * number order: its plan and whether its failed Pullfrog runs name a usage limit, or the error that the plan met.
  */
-const planPullRequests = (env, mem, repoKey, state, tickets, { running, stopped, confirm, gate, limitSeen, openPulls }) => {
+const planPullRequests = (env, mem, repoKey, state, tickets, { running, stopped, confirm, gate, limitSeen, states }) => {
   const ticketMap = new Map(tickets.map((ticket) => [ticket.number, ticket]))
-  const ctx = { repoKey, state, ticketMap, tickets, openPulls, mergedPulls: new Set(), now: env.now(), running, confirm }
+  const ctx = { repoKey, state, ticketMap, tickets, states, mergedPulls: new Set(), now: env.now(), running, confirm }
   const repoPath = env.config.repos[repoKey]
   const planOne = async (pull) => {
     const item = `${repoKey}#${pull.number}`
@@ -3292,7 +3293,7 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
 /** Plans the pull requests of every repository at the same time, then runs their actions one repository after another. Never rejects. */
 const pullActions = async (env, mem, states, tickets, { running, stopped, confirm, limitSeen }) => {
   const gate = createGate(PLAN_PARALLEL)
-  const plans = states.map((state) => ({ ...planPullRequests(env, mem, state.repositoryKey, state, tickets, { running, stopped, confirm, gate, limitSeen, openPulls: states.flatMap((entry) => entry.pulls) }), tickets }))
+  const plans = states.map((state) => ({ ...planPullRequests(env, mem, state.repositoryKey, state, tickets, { running, stopped, confirm, gate, limitSeen, states }), tickets }))
   const orders = []
   for (const plan of plans) orders.push(...await actOnPlans(env, mem, { ...plan, planned: await plan.planned }))
   return orders
@@ -3815,7 +3816,7 @@ const requestAtPush = async (env, mem, ticket, entry, number, { tickets, states,
   if (pathLockOf(entry.repoKey) && diff.files.length > 0) pullAtHead.lock = await readLock(env, env.config.repos[entry.repoKey], pullAtHead, entry.worktree)
   if (carriedApproval(pullAtHead) !== null) return entry
   const ticketMap = new Map(tickets.map((candidate) => [candidate.number, candidate]))
-  const planned = await planPull({ ...env, log: () => {} }, mem, { repoKey: entry.repoKey, state, ticketMap, now: env.now(), runs, running, mergedPulls: new Set() }, pullAtHead)
+  const planned = await planPull({ ...env, log: () => {} }, mem, { repoKey: entry.repoKey, state, ticketMap, now: env.now(), runs, running, mergedPulls: new Set(), states }, pullAtHead)
   if (planned.some((action) => action.type === "retarget")) return entry
   const action = firstRequestOnly(confirm(), `${entry.repoKey}#${number}`, planned).find((candidate) => candidate.type === "request")
   if (!action) return entry
@@ -4826,7 +4827,7 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   const repoLabels = labels.filter((label) => label.startsWith("repo:"))
   if (repoLabels.length !== 1) return stop("needs exactly one repo label")
   for (const label of [OWNER, PARKED, NOTICE, "needs:conversation", OWNER_WORK]) if (labels.includes(label)) return stop(`carries ${label}`)
-  const open = openBlockers(env, ticket, new Map(tickets.map((entry) => [entry.number, entry])), states.flatMap((state) => state.pulls))
+  const open = openBlockers(env, ticket, new Map(tickets.map((entry) => [entry.number, entry])), states)
   if (open.length > 0) return stop(`blocked by ${open.join(", ")}`)
   const waiting = runsLastOpen(tickets, ticket)
   if (waiting > 0) return stop(`runs last (${waiting} open)`)

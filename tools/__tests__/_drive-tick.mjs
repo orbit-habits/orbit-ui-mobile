@@ -3834,6 +3834,16 @@ const planSpeedCases = async () => {
   releaseBehind()
   await behindRunning
   same("drive: a ticket behind an owner-step ticket holds the early launch back, and its fix order takes the first slot when the plan ends", [behindBeforePlan, launchesIn(behind)], [[], ["7 ci-fix", "8 build"]])
+  // A held ticket with an open pull request still blocks, so the pull request of the ticket behind it gets no fix order and holds no early launch back.
+  const openHeld = scenario({ tickets: [heldStep, ticket(7, { blockedBy: [blocker(5)] }), ticket(8)], reading: { utilization: 0.35, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, pulls: { ui: [pull(9, { tracks: 5, draft: true, headRef: "chore/ticket-5-9" }), failing(30)] }, ...FAILED_LOG })
+  openHeld.env.planWindowMs = 20
+  const releaseOpenHeld = holdPlan(openHeld)
+  const openHeldRunning = openHeld.run()
+  await until(() => openHeld.launched.length === 1)
+  const openHeldBeforePlan = launchesIn(openHeld)
+  releaseOpenHeld()
+  await openHeldRunning
+  same("drive: a ticket behind a held ticket with an open pull request holds no early launch back", [openHeldBeforePlan, launchesIn(openHeld)], [["8 build"], ["8 build"]])
   const mergeable = scenario({ tickets: [heldStep, ticket(7, { blockedBy: [blocker(5)] })], pulls: { ui: [pull(30)] } })
   await mergeable.run()
   same("drive: the pull request of a ticket behind an owner-step ticket with no pull request merges at the bar", only(mergeable.calls, "merge").map((entry) => [entry[1], entry[2]]), [["ui", 30]])
@@ -8403,6 +8413,23 @@ const judgeAndGateReviewCases = async () => {
   const crossOpen = scenario({ tickets: [{ ...stepHeld, repoKey: "api", labels: ["repo:api", "Improvement", "needs:owner"] }, ticket(7, { blockedBy: [{ ...blocker(5), repoKey: "api" }] })], pulls: { ui: [], api: [pull(4, { tracks: 5 })], landing: [] } })
   await crossOpen.run()
   same("drive: a UI ticket behind an API ticket with an open pull request waits", crossOpen.launched.length, 0)
+  // An unread repository tells nothing of what is still open on its ticket, so its held ticket still blocks.
+  const apiHeld = { ...stepHeld, repoKey: "api", labels: ["repo:api", "Improvement", "needs:owner"] }
+  const crossUnread = scenario({ tickets: [apiHeld, ticket(7, { blockedBy: [{ ...blocker(5), repoKey: "api" }] })], pulls: { ui: [], api: [pull(4, { tracks: 5 })], landing: [] } })
+  failRepository(crossUnread, "api")
+  await crossUnread.run()
+  same("drive: a UI ticket behind a held API ticket whose repository the tick could not read waits", crossUnread.launched.length, 0)
+  const crossPulls = () => ({ ui: [pull(30, { tracks: 7 })], api: [pull(4, { tracks: 5 })], landing: [] })
+  const crossMerge = scenario({ tickets: [apiHeld, ticket(7, { blockedBy: [{ ...blocker(5), repoKey: "api" }] })], pulls: crossPulls() })
+  await crossMerge.run()
+  same("drive: the UI pull request of a ticket behind a held API ticket with an open pull request merges nothing", only(crossMerge.calls, "merge").filter((entry) => entry[1] === "ui" && entry[2] === 30).length, 0)
+  const crossFree = scenario({ tickets: [apiHeld, ticket(7, { blockedBy: [{ ...blocker(5), repoKey: "api" }] })], pulls: { ...crossPulls(), api: [] } })
+  await crossFree.run()
+  same("drive: the UI pull request of a ticket behind a held API ticket with no open pull request merges at the bar", only(crossFree.calls, "merge").map((entry) => [entry[1], entry[2]]), [["ui", 30]])
+  const crossMergeUnread = scenario({ tickets: [apiHeld, ticket(7, { blockedBy: [{ ...blocker(5), repoKey: "api" }] })], pulls: crossPulls() })
+  failRepository(crossMergeUnread, "api")
+  await crossMergeUnread.run()
+  same("drive: the UI pull request of a ticket behind a held API ticket whose repository the tick could not read merges nothing", only(crossMergeUnread.calls, "merge").filter((entry) => entry[1] === "ui" && entry[2] === 30).length, 0)
   // The pull request of the dependent ticket plans no merge while its blocker still has an open pull request.
   const dependentPull = pull(30, { tracks: 7 })
   const dependent = scenario({ tickets: [stepHeld, ticket(7, { blockedBy: [blocker(5)] })], pulls: { ui: [openWork, dependentPull], api: [], landing: [] } })
