@@ -9,6 +9,8 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { test } from './upgrade-fixtures'
 
+test.use({ guidedFlows: true })
+
 const streak = streakInfoSchema.parse({
   currentStreak: 7, longestStreak: 21, lastActiveDate: '2026-09-04',
   freezesUsedThisMonth: 1, freezesAvailable: 2, maxFreezesPerMonth: 3,
@@ -72,7 +74,7 @@ for (const locale of ['pt-BR', 'en'] as const) {
         )
         try {
           await page.goto('/progress')
-          const windowSection = page.getByRole('region', { name: words.progressScreen.sections.window })
+          const windowSection = page.getByRole('region', { name: words.progressScreen.sections.windowQuestion })
           const loadingTiles = windowSection.locator('[data-state="loading"]')
           await expect(loadingTiles).toHaveCount(3)
           await page.evaluate(() => document.fonts.ready)
