@@ -18,6 +18,13 @@ const unwrap = (node) => {
   return isMocked && node.arguments[0] ? unwrap(node.arguments[0]) : node
 }
 
+const spiesOnQueryClient = (init) => {
+  for (let node = init; node.type === "CallExpression" && node.callee.type === "MemberExpression"; node = node.callee.object) {
+    if (node.callee.property.name === "spyOn") return QUERY_CLIENT_METHODS.has(node.arguments[1]?.value)
+  }
+  return false
+}
+
 const findVariable = (scope, name) => {
   for (let current = scope; current; current = current.upper) {
     const variable = current.set.get(name)
@@ -43,23 +50,20 @@ module.exports = {
   create(context) {
     const sourceCode = context.sourceCode
     const aliases = new Set()
+    const spyBindings = new Set()
     const subjects = []
 
     const isQueryClientSpyOn = (identifier) => {
       const variable = findVariable(sourceCode.getScope(identifier), identifier.name)
       const init = variable?.defs[0]?.node.init
-      if (!init) return false
-      for (let node = init; node.type === "CallExpression" && node.callee.type === "MemberExpression"; node = node.callee.object) {
-        if (node.callee.property.name === "spyOn") return QUERY_CLIENT_METHODS.has(node.arguments[1]?.value)
-      }
-      return false
+      return Boolean(init) && spiesOnQueryClient(init)
     }
 
     const report = ({ node, spy }) => {
       const name = nameOf(spy)
       const text = sourceCode.getText(spy)
       if (TRANSLATORS.has(name)) context.report({ node, messageId: "translatorSpy", data: { name: text } })
-      else if (QUERY_CLIENT_METHODS.has(name) || aliases.has(text) || (spy.type === "Identifier" && isQueryClientSpyOn(spy))) {
+      else if (QUERY_CLIENT_METHODS.has(name) || aliases.has(text) || (spy.type === "Identifier" && spyBindings.has(spy.name)) || (spy.type === "Identifier" && isQueryClientSpyOn(spy))) {
         context.report({ node, messageId: "cacheSpy", data: { name: text } })
       }
     }
@@ -68,6 +72,9 @@ module.exports = {
       Property(node) {
         if (node.key.type !== "Identifier" || !QUERY_CLIENT_METHODS.has(node.key.name)) return
         if (node.value.type === "Identifier" || node.value.type === "MemberExpression") aliases.add(sourceCode.getText(node.value))
+      },
+      VariableDeclarator(node) {
+        if (node.id.type === "Identifier" && node.init && spiesOnQueryClient(node.init)) spyBindings.add(node.id.name)
       },
       "MemberExpression[object.property.name='mock']"(node) {
         if (!CALL_RECORDS.has(node.property.name)) return
