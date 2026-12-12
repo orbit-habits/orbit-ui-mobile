@@ -30,7 +30,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
 
         await createSmokeHabit(page, 'Smoke first habit')
 
-        await expect(page.getByRole('textbox', { name: messages.habits.form.taskDescribe, exact: true })).toBeHidden()
+        await expect(page.locator('[data-question-flow]')).toHaveCount(0)
       })
     })
   }

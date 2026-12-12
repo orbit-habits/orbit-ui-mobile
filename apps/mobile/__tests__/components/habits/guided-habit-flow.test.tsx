@@ -232,7 +232,7 @@ describe.each([
     await submitField(tree, flowCopy().when.freeLabel)
     await tap(tree, flowCopy().when.tomorrow)
     await tap(tree, flowCopy().back)
-    expect(tree.hosts().find((node) => (node.props as { onChangeText?: unknown }).onChangeText && node.props.accessibilityLabel === flowCopy().when.freeLabel)?.props.value).toBe('')
+    expect((tree.hosts().find((node) => (node.props as { onChangeText?: unknown }).onChangeText && node.props.accessibilityLabel === flowCopy().when.freeLabel)?.props as { value?: string }).value).toBe('')
     expect(tree.hosts().some((node) => String((node.props as { accessibilityHint?: string }).accessibilityHint ?? '').includes(flowCopy().when.unresolved))).toBe(false)
     tree.unmount()
   })
