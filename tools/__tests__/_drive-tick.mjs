@@ -1144,13 +1144,13 @@ const pushCases = async () => {
   same("drive: a finished branch that is over the cap and has gate red goes to the replan run", [pushesOf(both), both.launched.some((entry) => entry.order.includes("files-over-cap:31"))], [[], true])
 
   // The review request goes with the push, once for each head, with the exact text and holds of reviewNeed and planPull.
-  const openAtPush = ({ tracked = [ticket(7)], branchFiles = [] } = {}) => {
+  const openAtPush = ({ tracked = [ticket(7)], branchFiles = [], repoKey = "ui", routesAtHead = [] } = {}) => {
     const pulls = { ui: [], api: [], landing: [] }
     const diffOut = branchFiles.map((path) => `${path}\0`).join("")
     const scene = scenario({
-      tickets: tracked, pulls, routes: [labels], gitRoutes: [...unpushed(pullText), ["diff", diffOut]],
+      tickets: tracked, pulls, routes: [labels], gitRoutes: [...routesAtHead, ...unpushed(pullText), ["diff", diffOut]],
       workerRuns: (file) => {
-        if (file === "gh") pulls.ui.push(pull(40, { headRef: tracked[0].labels.includes("Bug") ? `fix/ticket-${tracked[0].number}` : `chore/ticket-${tracked[0].number}`, headSha: NEXT_HEAD, files: branchFiles, changedFiles: branchFiles.length, reviews: [], comments: [], checks: [check("Unit Tests", null, { status: "IN_PROGRESS" })], checksComplete: false }))
+        if (file === "gh") pulls[repoKey].push(pull(40, { headRef: tracked[0].labels.includes("Bug") ? `fix/ticket-${tracked[0].number}` : `chore/ticket-${tracked[0].number}`, headSha: NEXT_HEAD, files: branchFiles, changedFiles: branchFiles.length, reviews: [], comments: [], checks: [check("Unit Tests", null, { status: "IN_PROGRESS" })], checksComplete: false }))
       },
     })
     const writeComment = scene.env.github.comment
@@ -1182,6 +1182,13 @@ const pushCases = async () => {
   await lockedPush.run()
   await lockedPush.run()
   same("drive: a new pull request that changes an unlocked design-system path posts no Pullfrog request in the push step", [createsOf(lockedPush).length, commentsOf(lockedPush.calls, 40).filter((body) => body.includes("@pullfrog"))], [1, []])
+  const { scene: flagPush } = openAtPush({
+    tracked: [ticket(7, { labels: ["repo:api", "Improvement"], repoKey: "api" })], repoKey: "api", branchFiles: ["src/Orbit.Api/A.cs"],
+    routesAtHead: [[`show ${NEXT_HEAD}:src/Orbit.Api/A.cs`, "var on = FeatureFlagKeys.OrbitGuidedFlows;"], [`show ${NEXT_HEAD}:src/Orbit.Application/Common/FeatureFlagKeys.cs`, 'const string OrbitGuidedFlows = "orbit_guided_flows";']],
+  })
+  await flagPush.run()
+  await flagPush.run()
+  same("drive: a new api pull request that adds a flag reference posts no Pullfrog request in the push step", [createsOf(flagPush).length, commentsOf(flagPush.calls, 40).filter((body) => body.includes("@pullfrog"))], [1, []])
   const { scene: moveHeld, pulls: movePulls } = openAtPush()
   movePulls.ui.push(pull(30, { tracks: 99, reviews: [], comments: [comment("ticket", "T"), comment("request", PLAIN, -MINUTE)] }))
   moveHeld.mem.reviewerMove = { from: "worker", to: "main", at: NOW - 5 * MINUTE, confirmed: false }
@@ -8011,6 +8018,20 @@ const lockCases = async () => {
   same("drive: a driver file with a passing independent review gets the gate label on its pull request and merges", [only(driver.calls, "reviewGatePull").length, labelled(driver), only(driver.calls, "merge").length, reports(driver).length], [1, ["gate"], 1, 0])
   const gate = await settled(["gate"], ["tools/lib/worker.mjs"])
   same("drive: the gate label on the ticket lets a driver file merge without running a gate review", [only(gate.calls, "reviewGatePull").length, only(gate.calls, "merge").length, reports(gate).length], [0, 1, 0])
+  const apiKeys = 'public static class FeatureFlagKeys\n{\n    public const string OrbitGuidedFlows = "orbit_guided_flows";\n}\n'
+  const flagPull = async (repoKey, path, head, { section = `diff --git a/${path} b/${path}\n@@ -0,0 +1 @@\n+${head}\n`, base = "", keys = "" } = {}) => {
+    const keyFile = repoKey === "api" ? [[`show ${HEAD}:src/Orbit.Application/Common/FeatureFlagKeys.cs`, keys || apiKeys]] : []
+    const entry = scenario({ tickets: [ticket(7, { labels: [`repo:${repoKey}`, "Improvement"], repoKey })], gitRoutes: [["diff -U0", section], [`show ${BASE}:${path}`, base], [`show ${HEAD}:${path}`, head], ...keyFile], pulls: { ui: [], api: [], landing: [], [repoKey]: [pull(30, { files: [path], checks: [check("Unit Tests"), ...lint] })] } })
+    await entry.run()
+    const flagDiffs = entry.calls.filter((call) => call[0] === "git" && call[1] === "diff" && call[2] === "-U0")
+    return [only(entry.calls, "merge").length, reports(entry).some((text) => text.includes(path) && text.includes("`flag:approved`")), flagDiffs.every((call) => call.includes("--no-color") && call.includes("--no-ext-diff") && call.includes("--no-renames"))]
+  }
+  same("drive: a ui pull request that adds useFlag('orbit_guided_flows') does not merge and asks for flag:approved", await flagPull("ui", "apps/web/a.tsx", "const guided = useFlag('orbit_guided_flows')"), [0, true, true])
+  same("drive: an api pull request that adds a FeatureFlagKeys.OrbitGuidedFlows reference does not merge and asks for flag:approved", await flagPull("api", "src/Orbit.Api/A.cs", "var on = FeatureFlagKeys.OrbitGuidedFlows;"), [0, true, true])
+  same("drive: a flag diff with no parsed section for the changed file still locks it", await flagPull("ui", "apps/web/a.tsx", "useFlag('orbit_guided_flows')", { section: "diff --git apps/web/a.tsx apps/web/a.tsx\n\u001b[32m+useFlag('orbit_guided_flows')\u001b[m\n" }), [0, true, true])
+  const call = "const guided = useFlag('orbit_guided_flows')"
+  same("drive: a pull request that only removes the block comment around a flag call asks for flag:approved", await flagPull("ui", "apps/web/a.tsx", `${call}\n`, { base: `/*\n${call}\n*/\n`, section: "diff --git a/apps/web/a.tsx b/apps/web/a.tsx\n@@ -1 +0,0 @@\n-/*\n@@ -3 +1,0 @@\n-*/\n" }), [0, true, true])
+  same("drive: an api pull request that adds only a migration designer file with seed rows merges with no flag report", await flagPull("api", "src/Orbit.Infrastructure/Migrations/X.Designer.cs", 'b.HasData(new { Key = "orbit_guided_flows" });'), [1, false, true])
   const orphan = scenario({ tickets: [], pulls: { ui: [pull(30, { author: "dependabot", tracks: null, body: "Bumps x", files: ["eslint-rules/x.cjs"], checks: [check("Unit Tests"), ...lint] })], api: [], landing: [] } })
   await orphan.run()
   same("drive: a locked path with no open ticket parks the pull request with no merge and no order", [only(orphan.calls, "merge").length, orphan.launched.length, commentsOf(orphan.calls, 30).some((text) => text.includes("changes a locked path and no open ticket tracks it"))], [0, 0, true])
