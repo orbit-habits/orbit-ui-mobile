@@ -3565,7 +3565,9 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   // The GitHub hook of the worker lets it edit only the pull request of this branch, from this worktree.
   // A `find` or `replan` run writes no code, so it gets no gate hook. Every other run gates its stop on the head it started from.
   const gate = kind === "find" || kind === "replan" ? null : { run: logName, head: headBefore }
-  const baseInvocation = await env.invocation(token, accountName, { worktree, branch }, model, runner, gate, row)
+  // A class ticket orders an edit of the coding standards, and each later order of its pull request works on the same edit.
+  const namesStandards = [ticket.body, ...ticket.comments.filter((entry) => (entry.kind ?? null) === null).map((entry) => entry.body)].some((text) => text.includes(workerApi.STANDARDS_FILE))
+  const baseInvocation = await env.invocation(token, accountName, { worktree, branch, ...(namesStandards ? { standards: true } : {}) }, model, runner, gate, row)
   const account = stateOf(mem, accountName).account?.key ?? null
   const runnerMark = runner === "claude" ? {} : { runner }
   // Each launch names the Name cell of its row, so the owner finds the row of a worker in its record and its log line.

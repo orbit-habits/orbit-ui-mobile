@@ -76,6 +76,10 @@ export const WORKER_SKILLS_OFF = Object.freeze([
   "android-release", "audit-security", "dev-server", "driver", "flag", "investigate", "ios-release", "morning", "over-limit", "progress", "questions", "release", "ticket",
 ])
 
+/** The file that only the review loads. A code worker reads it only when the text of its ticket names it, because the work then edits it. */
+export const STANDARDS_FILE = "CODING_STANDARDS.md"
+const STANDARDS_DENY = `Read(**/${STANDARDS_FILE})`
+
 /** The GitHub writes that a code worker may never run, and the questions run and the harness review may, and the read of the coding standards, which only the review loads. The `gh` hook blocks every other write of a code worker. */
 export const CODE_WORKER_DENY = Object.freeze([
   "Bash(git push*)",
@@ -84,7 +88,7 @@ export const CODE_WORKER_DENY = Object.freeze([
   "Bash(gh issue close*)",
   "Bash(gh issue comment*)",
   "Bash(gh issue edit*)",
-  "Read(**/CODING_STANDARDS.md)",
+  STANDARDS_DENY,
 ])
 
 const GH_HOOK = fileURLToPath(new URL("./worker-gh-hook.mjs", import.meta.url))
@@ -138,7 +142,7 @@ export const listSkillNames = (skillsRoot) => {
 /**
  * The `--settings` JSON. `skillOverrides` takes the values "on", "name-only", "user-invocable-only" and "off"
  * in claude 2.1.329 (its settings schema), and "off" hides a skill from the model and from its slash name.
- * A `codeWorker` gets the GitHub limits. `own` is its `{ worktree, branch }`: with null it may edit no pull request.
+ * A `codeWorker` gets the GitHub limits. `own` is its `{ worktree, branch }`: with null it may edit no pull request. `own.standards` drops the read deny of `STANDARDS_FILE`, because a Claude Code `Read` deny also blocks the edit.
  * A `codeWorker` also gets the gate hook of the `Stop` event. `gate` is `{ run, head }`, or null for a `find` or `replan` run.
  */
 export const workerSettings = ({ hotPath, skillNames, keepSkills = [SKILL_KEPT_ON], codeWorker = true, own = null, gate = {} }) => ({
@@ -146,7 +150,7 @@ export const workerSettings = ({ hotPath, skillNames, keepSkills = [SKILL_KEPT_O
   autoMemoryEnabled: false,
   outputStyle: "default",
   skillOverrides: Object.fromEntries([...new Set([...skillNames, ...WORKER_SKILLS_OFF])].filter((name) => !keepSkills.includes(name)).map((name) => [name, "off"])),
-  permissions: { deny: [...WORKER_DENY, ...(codeWorker ? CODE_WORKER_DENY : [])] },
+  permissions: { deny: [...WORKER_DENY, ...(codeWorker ? CODE_WORKER_DENY.filter((rule) => !(own?.standards && rule === STANDARDS_DENY)) : [])] },
   ...(codeWorker ? { hooks: ghHooks(own, gate) } : {}),
 })
 

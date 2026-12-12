@@ -3425,6 +3425,17 @@ const classCases = async () => {
   const red = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Unit Tests", "FAILURE")], comments: [comment("ticket", "T"), RERAN] })] } })
   await red.run()
   T("drive: the ci-fix order for one failed check holds the checks rule and no class rule", red.launched.length === 1 && CHECKS_WORDS.every((words) => words.test(orderText(red))) && !OLD_WORDS.test(orderText(red)))
+  const NAMED = "When a rule of `CODING_STANDARDS.md` names the class, add the name of the check to that rule."
+  for (const [label, options, named] of [
+    ["a build of a ticket whose body names CODING_STANDARDS.md", { tickets: [ticket(7, { body: NAMED })] }, true],
+    ["a build of a ticket whose part comment names CODING_STANDARDS.md", { tickets: [ticket(7, { comments: [partComment(1, 2, NAMED), partComment(2, 2)] })] }, true],
+    ["a fix of a ticket that names CODING_STANDARDS.md", { tickets: [ticket(7, { body: NAMED })], pulls: { ui: [pull(30, { reviews: [finding] })] } }, true],
+    ["a build of a ticket that does not name CODING_STANDARDS.md", { tickets: [ticket(7)] }, false],
+  ]) {
+    const scene = scenario(options)
+    await scene.run()
+    T(`drive: ${label} ${named ? "lets" : "does not let"} its worker read the coding standards`, scene.launched.length === 1 && (scene.launched[0].invocation.own.standards === true) === named)
+  }
 }
 
 /** Heads whose only new commit is a clean merge of the base, from the recorded pull requests: landing#150 and ui#2528. */
