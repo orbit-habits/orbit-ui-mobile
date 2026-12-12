@@ -741,8 +741,7 @@ const readAllTickets = async (api) => {
   for (let after = null; ;) {
     const page = (await graphql(api, TICKETS_QUERY, after === null ? { owner, name } : { owner, name, after })).repository.issues
     const tickets = Promise.all(page.nodes.map((issue) => ticketOf(api, issue)))
-    // The next page reads before this batch is awaited, so a failed batch needs a handler now. The await below still throws it.
-    tickets.catch(() => {})
+    tickets.catch(() => { /* The next page reads before this batch is awaited, so a failed batch needs a handler now. The await below still throws it. */ })
     pages.push(tickets)
     if (!page.pageInfo.hasNextPage) return (await Promise.all(pages)).flat()
     after = page.pageInfo.endCursor

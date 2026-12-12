@@ -209,7 +209,7 @@ export async function launchUnelevated(executable, output, name, host = { execut
     }
     if (child.exitCode !== 0) throw new Error(`${executable} exited ${child.exitCode === -1 ? 'without a recorded exit code' : child.exitCode}; see ${log}`)
   })()
-  done.catch(() => {})
+  done.catch(() => { /* The handle keeps this failure for the code that awaits done. This only stops an unhandled rejection before that await. */ })
   // The shell inherits the launcher's token, so the launcher's context judges a shell that exited before its token was read.
   const shell = launched.shell ?? launched.context
   const handle = { child, done, log, context: { ...shell, source: launched.shell ? 'shell' : 'launcher', launcher: launched.context,
@@ -391,7 +391,7 @@ export async function startRecording(output) {
   if (!windows) {
     const devicesLog = join(output, 'capture-devices.log')
     const devices = start('ffmpeg', ['-hide_banner', '-f', 'avfoundation', '-list_devices', 'true', '-i', ''], { log: devicesLog })
-    await devices.done.catch(() => {})
+    await devices.done.catch(() => { /* ffmpeg exits with an error after it lists the devices, because the input is empty. The log holds the list. */ })
     const listing = await readFile(devicesLog, 'utf8')
     const screen = /\[(\d+)\] Capture screen \d+/.exec(listing)
     if (!screen) throw new Error(`No AVFoundation screen device; see ${devicesLog}`)

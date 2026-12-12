@@ -81,7 +81,7 @@ try {
   console.error(error.message)
   process.exitCode = 2
 } finally {
-  await git(repository, ["worktree", "remove", "--force", join(temporary, "tree")], RED_CLEANUP_MS).catch(() => {})
+  await git(repository, ["worktree", "remove", "--force", join(temporary, "tree")], RED_CLEANUP_MS).catch(() => { /* No tree exists when the check failed before it added one. The next two lines remove what is left. */ })
   rmSync(temporary, { recursive: true, force: true })
-  await git(repository, ["worktree", "prune"], RED_CLEANUP_MS).catch(() => {})
+  await git(repository, ["worktree", "prune"], RED_CLEANUP_MS).catch(() => { /* A failed prune leaves only a stale entry that git gc removes later. It must not replace the result of the check. */ })
 }

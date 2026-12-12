@@ -83,14 +83,15 @@ it('holds at most one attempt on each account while many attempts run together',
   const pool = createAccountPool(['a', 'b', 'c'])
   const running = new Map()
   let peak = 0
-  await Promise.all(Array.from({ length: 30 }, (_, index) => pool.lease(async (key) => {
+  const attempts = await Promise.allSettled(Array.from({ length: 30 }, (_, index) => pool.lease(async (key) => {
     running.set(key, (running.get(key) ?? 0) + 1)
     peak = Math.max(peak, [...running.values()].reduce((sum, count) => sum + count, 0))
     expect(running.get(key)).toBe(1)
     await new Promise((resolve) => setTimeout(resolve, index % 3))
     if (index % 7 === 0) { running.set(key, 0); throw new Error('attempt failed') }
     running.set(key, 0)
-  }).catch(() => {})))
+  })))
+  expect(attempts.filter((attempt) => attempt.status === 'rejected').map((attempt) => attempt.reason.message)).toEqual(Array(5).fill('attempt failed'))
   expect(peak).toBe(3)
 })
 

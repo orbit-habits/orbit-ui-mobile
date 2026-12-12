@@ -8,7 +8,9 @@ export const APP_ID = "org.useorbit.app"
 const attempt = (action) => {
   try {
     action()
-  } catch {}
+  } catch {
+    // Each caller runs an optional device step. The comment at the caller says why a failure of that step is safe to ignore.
+  }
 }
 
 export const androidDevice = ({ adbPath, serial, apk, apiPort, exec, sleep }) => {
@@ -147,6 +149,7 @@ export const iosDevice = ({ name, app, exec, sleep }) => {
       simctl("install", udid, app)
       // Approves the orbit scheme, or each openurl stops at a system dialog.
       spawn("defaults", "write", "com.apple.launchservices.schemeapproval", "com.apple.CoreSimulator.CoreSimulatorBridge-->orbit", "-string", APP_ID)
+      // WHY: without this restart the orbit scheme can stay unapproved. Then showAll fails, because the login link signed no account in.
       attempt(() => spawn("launchctl", "kickstart", "-k", "system/com.apple.lsd"))
       await sleep(2500)
       await launch()
@@ -166,6 +169,7 @@ export const iosDevice = ({ name, app, exec, sleep }) => {
       await launch()
       await sleep(4500)
     },
+    // WHY: a simulator that is already shut down rejects shutdown, and this cleanup must not hide the error of the capture.
     close: () => attempt(() => simctl("shutdown", udid)),
   }
 }
