@@ -470,6 +470,8 @@ const stackCases = async () => {
   const green = await stack()
   same("drive: a green stack of 3 pull requests merges in one tick, bottom first, each child retargeted to main before its merge", green.calls.filter((call) => ["merge", "retarget"].includes(call[0])).map((call) => call.slice(0, 3).join(" ")), ["merge ui 30", "retarget ui 31", "merge ui 31", "retarget ui 32", "merge ui 32"])
   same("drive: a stacked child that merges is retargeted and not updated", only(green.calls, "updateBranch"), [])
+  const red = await stack({ 31: { checks: [check("Unit Tests", "FAILURE")] } })
+  same("drive: in a stack of 3 whose middle child has a red check, the bottom merges, the middle child takes the plain retarget, update and request path, and the top waits", [red.calls.filter((call) => ["merge", "retarget", "updateBranch"].includes(call[0])).map((call) => call.slice(0, 3).join(" ")), commentsOf(red.calls, 31).includes(marked("request", PLAIN)), commentsOf(red.calls, 32), red.launched.length], [["merge ui 30", "retarget ui 31", "updateBranch ui 31"], true, [], 0])
   const waiting = await stack({ 30: { checks: running } })
   same("drive: a green child never merges into the branch of its open parent", [only(waiting.calls, "merge").length, only(waiting.calls, "retarget").length], [0, 0])
   const unchecked = await stack({ 31: { checks: [], requiredChecks: [] }, 32: { checks: [], requiredChecks: [] } })
