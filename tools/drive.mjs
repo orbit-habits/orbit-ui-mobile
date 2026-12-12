@@ -3730,6 +3730,17 @@ const worktreePathOf = async (env, repoKey, branch) => {
 /** The git config key that holds the base branch of a stacked branch. The driver rewrites it from the open pull request at every launch, and a worker hook reads it with `baseRefOf` of `lib/diff-size.mjs`. */
 const baseKeyOf = (branch) => diffSize.baseConfigKey(branch)
 
+/**
+ * Writes the base key of `branch`, or removes it for a branch on main, and throws when git did not set it: a worker on a kept old value counts
+ * its size against the wrong base. `--replace-all` and `--unset-all` also take a key with several values. A removal exits 5 when no key exists.
+ */
+export const writeBaseKey = async (git, repoPath, branch, base) => {
+  const remove = base === PROTECTED_BRANCH
+  const args = remove ? ["config", "--unset-all", baseKeyOf(branch)] : ["config", "--replace-all", baseKeyOf(branch), base]
+  const result = await git(repoPath, args)
+  if (result.status !== 0 && !(remove && result.status === 5)) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.trim()}`)
+}
+
 /** The worktree of an order: a build order adds one from `origin/<base>` (main unless it stacks), the rest reuse the pull request's. */
 const prepareWorktree = async (env, repoKey, branch, fresh, place, base = PROTECTED_BRANCH) => {
   const repoPath = env.config.repos[repoKey]
@@ -3955,12 +3966,17 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   } catch (error) {
     return holdUnprepared(env, mem, order, error)
   }
-  mem.unprepared.delete(preparationKey(repoKey, branch))
-  forget(env, preparationKey(repoKey, branch))
   if (!location.listed) await provisionDependencies(env, repoKey, ticket, worktree)
   const headBefore = await gitText(env, worktree, ["rev-parse", "HEAD"])
   // The remote ref of a merged parent stays after its branch leaves GitHub, because no fetch prunes. The size hook and the push step read the base of this launch here, at every launch: a worktree that a launch without a pull request left behind holds the base of that launch.
-  await env.git(env.config.repos[repoKey], base === PROTECTED_BRANCH ? ["config", "--unset", baseKeyOf(branch)] : ["config", baseKeyOf(branch), base])
+  try {
+    await writeBaseKey(env.git, env.config.repos[repoKey], branch, base)
+  } catch (error) {
+    return holdUnprepared(env, mem, order, error)
+  }
+  // Forgotten only now, so a base key that stays unset tells the owner once, not at every retry.
+  mem.unprepared.delete(preparationKey(repoKey, branch))
+  forget(env, preparationKey(repoKey, branch))
   const place = { repoKey, repoPath: env.config.repos[repoKey], worktree, branch, base }
   const logFile = join(env.stateDir, "logs", `${logName}.log`)
   // The GitHub hook of the worker lets it edit only the pull request of this branch, from this worktree.

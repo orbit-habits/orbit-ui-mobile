@@ -5,7 +5,8 @@ import { EventEmitter } from "node:events"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { askClaude, OWNER_ITEM, pauseBetweenTicks, releaseLoop, releaseNowText, runReleaseTrain, RELEASE_LOOP_MS, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, stackBaseOf, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
+import { askClaude, OWNER_ITEM, pauseBetweenTicks, releaseLoop, releaseNowText, runReleaseTrain, RELEASE_LOOP_MS, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, writeBaseKey, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, stackBaseOf, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
+import { baseConfigKey } from "../lib/diff-size.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { emptyTrash, findRepositories, moveToTrash } from "../lib/git-worktrees.mjs"
 import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readPull, readRepositoryState, runsNaming } from "../lib/github.mjs"
@@ -70,6 +71,32 @@ let scenarios = 0
 const sweepBranchesOf = (args) => (args[0] === "api" && args[1] === "graphql" ? [...args.join(" ").matchAll(/b\d+: pullRequests\(headRefName: ("(?:[^"\\]|\\.)*")/g)].map((match) => JSON.parse(match[1])) : null)
 /** The answer of the sweep read: `nodesOf(branch)` gives the pull requests of each branch. */
 const sweepAnswer = (args, nodesOf = () => []) => JSON.stringify({ data: { repository: Object.fromEntries(sweepBranchesOf(args).map((branch, index) => [`b${index}`, { nodes: nodesOf(branch) }])) } })
+
+/**
+ * Holds the base key rule on every launch of a scene, also when a case replaces `git` or `worker.launch`: the worker runs in a detached
+ * worktree, or git accepted a write or a removal of the base key of its branch since the launch before. So each branch starts with a stale value.
+ */
+const holdBaseKeyRule = (env) => {
+  const rewritten = new Set()
+  const detached = new Set()
+  const checked = new WeakSet()
+  let git = env.git
+  let launch = env.worker.launch
+  Object.defineProperty(env, "git", { enumerable: true, set: (next) => { git = next }, get: () => { const inner = git; return async (cwd, args) => {
+    const result = await inner(cwd, args)
+    if (args.includes("--detach")) detached.add(args[0] === "checkout" ? cwd : args[3])
+    const key = args[0] === "config" && !args.includes("--get") ? args.find((word) => word.endsWith(".orbitBase")) : undefined
+    if (key !== undefined) rewritten[result.status === 0 || (result.status === 5 && args.includes("--unset-all")) ? "add" : "delete"](key)
+    return result
+  } } })
+  Object.defineProperty(env.worker, "launch", { enumerable: true, set: (next) => { launch = next }, get: () => { const inner = launch; return (options) => {
+    const branch = options.invocation.own?.branch
+    // A case that wraps the launch it replaces calls this twice with one launch.
+    if (!checked.has(options) && !detached.has(options.worktree) && !rewritten.delete(baseConfigKey(branch))) T("drive: a worker starts in a detached worktree, or after its launch wrote or removed the base key of its branch", false, `branch ${branch}, worktree ${options.worktree}`)
+    checked.add(options)
+    return inner(options)
+  } } })
+}
 
 /** A driver environment whose every seam is a recorder. `routes` answer `gh` calls by text; `git` answers by its first words. */
 /** The git directory of every worktree of a scenario: a real directory, as on the Mac, so a class step can write its ticket file. */
@@ -200,6 +227,7 @@ export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] 
   if (gateReview !== null) env.reviewGatePull = async (input) => { calls.push(["reviewGatePull", input.item, input.lockedPaths]); return typeof gateReview === "function" ? gateReview(input) : gateReview }
   if (releasePorts !== null) env.releasePorts = releasePorts
   if (driver !== null) Object.assign(env, { driverWorktree: "/r/driver", selfUpdate: driver.update ?? false, smoke: async () => driver.smoke ?? true })
+  holdBaseKeyRule(env)
   const mem = createMemory()
   mem.reading = reading === null ? null : { account: ACCOUNT.key, ...reading }
   if (workerReading !== null) mem.worker.reading = { account: WORKER_ACCOUNT.key, ...workerReading }
@@ -437,7 +465,7 @@ const stackCases = async () => {
     return scene
   }
   const stacked = await builds([lower()])
-  same("drive: a ticket whose blocker has an open pull request launches in the same tick on the head branch of that pull request", [stacked.launched.length, only(stacked.calls, "git").some((call) => call.join(" ").includes("worktree add -b chore/ticket-7 /r/orbit-worktrees/ui/chore-ticket-7 origin/chore/ticket-5")), only(stacked.calls, "git").some((call) => call.join(" ") === "git config branch.chore/ticket-7.orbitBase chore/ticket-5"), /Base branch `chore\/ticket-5`/.test(orderText(stacked))], [1, true, true, true])
+  same("drive: a ticket whose blocker has an open pull request launches in the same tick on the head branch of that pull request", [stacked.launched.length, only(stacked.calls, "git").some((call) => call.join(" ").includes("worktree add -b chore/ticket-7 /r/orbit-worktrees/ui/chore-ticket-7 origin/chore/ticket-5")), only(stacked.calls, "git").some((call) => call.join(" ") === "git config --replace-all branch.chore/ticket-7.orbitBase chore/ticket-5"), /Base branch `chore\/ticket-5`/.test(orderText(stacked))], [1, true, true, true])
   const plain = await builds([])
   same("drive: a ticket whose blocker has no pull request waits and starts no branch", [plain.launched.length, only(plain.calls, "git").some((call) => call.includes("worktree") && call.includes("add"))], [0, false])
   for (const [label, extra] of [["parked", { labels: ["parked"] }], ["a draft", { draft: true }], ["of another ticket", { tracks: 9 }], ["on a branch that no worker made", { headRef: "dependabot/npm/x" }], ["cross-repository", { crossRepository: true }]]) same(`drive: a blocker whose pull request is ${label} gives no stack`, (await builds([lower(extra)])).launched.length, 0)
@@ -560,15 +588,35 @@ const stackCases = async () => {
     await scene.run()
     return [scene.launched.length, only(scene.calls, "git").map((call) => call.join(" ")).filter((text) => text.includes("orbitBase"))]
   }
-  same("drive: a build that reuses its worktree after its parent merged unsets the stale base of its branch", await relaunch({ tickets: [ticket(7)] }), [1, ["git config --unset branch.chore/ticket-7.orbitBase"]])
-  same("drive: a build that reuses its worktree while its parent pull request is open writes the parent as the base of its branch", await relaunch({ tickets: [ticket(7, { blockedBy: [blocker(5)] })], pulls: { ui: [lower()] } }), [1, ["git config branch.chore/ticket-7.orbitBase chore/ticket-5"]])
+  same("drive: a build that reuses its worktree after its parent merged unsets the stale base of its branch", await relaunch({ tickets: [ticket(7)] }), [1, ["git config --unset-all branch.chore/ticket-7.orbitBase"]])
+  same("drive: a build that reuses its worktree while its parent pull request is open writes the parent as the base of its branch", await relaunch({ tickets: [ticket(7, { blockedBy: [blocker(5)] })], pulls: { ui: [lower()] } }), [1, ["git config --replace-all branch.chore/ticket-7.orbitBase chore/ticket-5"]])
+  // A worker starts only when git set the base key: exit 0, or exit 5 of a removal, which means that no key exists.
+  const failedWrite = async (options, status) => {
+    const tickets = structuredClone(options.tickets)
+    const scene = scenario({ ...options, tickets })
+    keepWrites(scene, tickets)
+    let at = NOW
+    scene.env.now = () => at
+    const git = scene.env.git
+    scene.env.git = async (cwd, args) => (args[0] === "config" && args.includes("branch.chore/ticket-7.orbitBase") ? { status, stdout: "", stderr: "error: could not lock config file .git/config: File exists" } : git(cwd, args))
+    await scene.run()
+    at = NOW + 10 * MINUTE
+    if (scene.launched.length === 0) await scene.run()
+    return [scene.launched.length, launchesOf(tickets[0]).length, only(scene.calls, "notify").length, scene.messages.some((line) => line.includes("ticket#7 worktree-failed") && line.includes("could not lock config file"))]
+  }
+  const STARTS = [1, 1, 0, false]
+  const HELD = [0, 0, 1, true]
+  for (const [base, options, expected] of [
+    ["main", { tickets: [ticket(7)] }, { 0: STARTS, 5: STARTS, 255: HELD }],
+    ["a parent", { tickets: [ticket(7, { blockedBy: [blocker(5)] })], pulls: { ui: [lower()] } }, { 0: STARTS, 5: HELD, 255: HELD }],
+  ]) for (const status of [0, 5, 255]) same(`drive: a build on ${base} whose base key write exits ${status} starts its worker only when git set the key, else it records no launch and tells the owner once in two ticks`, await failedWrite(options, status), expected[status])
   const blockingReview = (sha) => review(CHANGES_REQUESTED, sha, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: one" }] })
   const stackedFix = scenario({ tickets: [ticket(5), ticket(6, { blockedBy: [blocker(5)] })], pulls: { ui: [level(30, 5, "chore/ticket-5", "main", HEAD, { checks: running }), level(31, 6, "chore/ticket-6", "chore/ticket-5", second, { reviews: [blockingReview(second)] })] } })
   await stackedFix.run()
-  same("drive: a fix order on a stacked pull request names its parent branch as the base and keeps it in the git config", [stackedFix.launched.length, /Base branch `chore\/ticket-5`/.test(orderText(stackedFix)), only(stackedFix.calls, "git").some((call) => call.join(" ").endsWith("config branch.chore/ticket-6.orbitBase chore/ticket-5"))], [1, true, true])
+  same("drive: a fix order on a stacked pull request names its parent branch as the base and keeps it in the git config", [stackedFix.launched.length, /Base branch `chore\/ticket-5`/.test(orderText(stackedFix)), only(stackedFix.calls, "git").some((call) => call.join(" ").endsWith("config --replace-all branch.chore/ticket-6.orbitBase chore/ticket-5"))], [1, true, true])
   const plainFix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [blockingReview(HEAD)] })] } })
   await plainFix.run()
-  same("drive: a fix order on a pull request into main unsets the stale base of its branch", [plainFix.launched.length, /Base branch `main`/.test(orderText(plainFix)), only(plainFix.calls, "git").some((call) => call.join(" ").endsWith("config --unset branch.chore/ticket-7-30.orbitBase"))], [1, true, true])
+  same("drive: a fix order on a pull request into main unsets the stale base of its branch", [plainFix.launched.length, /Base branch `main`/.test(orderText(plainFix)), only(plainFix.calls, "git").some((call) => call.join(" ").endsWith("config --unset-all branch.chore/ticket-7-30.orbitBase"))], [1, true, true])
 }
 
 /** The driver checks a ticket before a build, a part build and a find. */
@@ -1653,6 +1701,31 @@ const unpreparedCases = async () => {
   same("drive: a missing remote ref of an open pull request sends the notice", await goneAfterRead("unprepared-open", "OPEN\n"), [1, ["worktree-failed"], 0])
   same("drive: another git error of a merged pull request sends the notice", await goneAfterRead("unprepared-error", "MERGED\n", { remote: false }), [1, ["worktree-failed"], 0])
   same("drive: a missing remote ref with a failed state read sends the notice", await goneAfterRead("unprepared-unread", () => { throw new Error("gh pr view failed: HTTP 502") }), [1, ["worktree-failed"], 0])
+}
+
+/** The base key write against real git, which holds the exit codes of the fake, and the inventory of the launch paths. */
+const baseKeyCases = async () => {
+  const repo = stageRepo("base-key")
+  const key = baseConfigKey("chore/ticket-7")
+  const git = async (cwd, args) => spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" })
+  const stored = () => repo.git(["config", "--get-all", key]).stdout.split("\n").filter(Boolean)
+  const written = async (base) => { try { await writeBaseKey(git, repo.path, "chore/ticket-7", base); return "set" } catch (error) { return /could not lock config file/.test(error.message) ? "locked" : error.message } }
+  const twoValues = () => { for (const value of ["old-one", "old-two"]) repo.git(["config", "--add", key, value]) }
+  same("drive: the removal of an absent base key passes, and git exits 5 for it", [await written("main"), repo.git(["config", "--unset-all", key]).status], ["set", 5])
+  twoValues()
+  same("drive: git exits 5 on a plain write and a plain removal of a key with two values, and keeps both", [repo.git(["config", key, "parent"]).status, repo.git(["config", "--unset", key]).status, stored()], [5, 5, ["old-one", "old-two"]])
+  same("drive: the base key write replaces two old values", [await written("parent"), stored()], ["set", ["parent"]])
+  twoValues()
+  same("drive: the base key removal removes every old value", [await written("main"), stored()], ["set", []])
+  repo.git(["config", key, "old-one"])
+  const lock = join(repo.path, ".git", "config.lock")
+  writeFileSync(lock, "")
+  same("drive: a held config lock makes the write and the removal throw with exit 255, and the old value stays", [await written("parent"), await written("main"), repo.git(["config", "--replace-all", key, "parent"]).status, stored()], ["locked", "locked", 255, ["old-one"]])
+  rmSync(lock)
+
+  const source = readFileSync(new URL("../drive.mjs", import.meta.url), "utf8")
+  const launchers = [...source.matchAll(/env\.worker\.launch\(/g)].map((match) => [...source.slice(0, match.index).matchAll(/^(?:export )?const (\w+) = /gm)].at(-1)?.[1])
+  same("drive: base key rule: a launch path on a branch writes the base key with writeBaseKey before env.worker.launch, and only startWorker (a branch) and startRunOf (a detached worktree) launch a worker", launchers, ["startWorker", "startRunOf"])
 }
 
 /** The usage line of one assistant record: the context holds 100000 tokens. */
@@ -8938,6 +9011,7 @@ export const driverUnit = async () => {
   await worktreeOccupantCases()
   await staleBranchCases()
   await unpreparedCases()
+  await baseKeyCases()
   await reviewCases()
   await reviewOnceCases()
   await ownerAndBodyCases()
