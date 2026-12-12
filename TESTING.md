@@ -279,7 +279,7 @@ The widget's test-only dependencies and instrumentation runner are supplied by
 for widget JVM tests and instrumentation compilation as well. The library build file stays identical
 across design bundles so testing configuration does not change the pinned native union.
 
-**Open Android risk:** React Native Vitest does not measure rendered text. The only instrumented Android host is `apps/mobile/modules/orbit-widget/android/src/androidTest`; it tests widget headers and rows, not app screens. `apps/mobile/__tests__/scripts/widget-row.test.ts` fails in Vitest when a row of a narrow widget can show a badge. There is no native screen label or interaction-fill geometry gate, and a passing web guard does not close that gap. This label guard also does not prove the separate 200% text requirement.
+**Open Android risk:** React Native Vitest does not measure rendered text. The only instrumented Android host is `apps/mobile/modules/orbit-widget/android/src/androidTest`; it tests widget headers and rows, not app screens. There is no native screen label or interaction-fill geometry gate, and a passing web guard does not close that gap. This label guard also does not prove the separate 200% text requirement.
 
 Workers compile these specs and run the repository's Vitest suites, including their permitted isolated Chromium cases. They do not run Playwright or start app servers for this work order. The PR layout workflow is the only runner for the new guard and the source of its observed red or green geometry evidence. Expected failures on an unfixed tree must not be described as observed failures before that workflow runs.
 

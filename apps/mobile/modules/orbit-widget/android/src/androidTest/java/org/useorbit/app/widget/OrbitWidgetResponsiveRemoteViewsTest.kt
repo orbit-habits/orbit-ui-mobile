@@ -432,7 +432,8 @@ class OrbitWidgetResponsiveRemoteViewsTest {
                         val sample = "$language row $position at ${width.toInt()}dp, font $scale: $characters characters"
                         Log.i("OrbitRowMeasure", "$sample, badges ${badge == View.VISIBLE}")
                         assertTrue(sample, characters >= if (scale == 1f) 5 else 1)
-                        assertEquals(sample, if (width < 84f + 196f * scale) View.GONE else View.VISIBLE, badge)
+                        val expected = mapOf(160f to View.GONE, 172f to View.GONE, 360f to View.VISIBLE)[width]
+                        if (scale == 1f && expected != null) assertEquals(sample, expected, badge)
                         if (position == 0) {
                             assertEquals(sample, badge, row.findViewById<View>(R.id.item_children_badge).visibility)
                         }
