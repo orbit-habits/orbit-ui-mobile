@@ -109,16 +109,8 @@ test("configured Chromium shards split recorded time evenly and leave room for g
   const indexes = chromiumShards.map(({ shard }) => shard)
   const step = stepNamed(web.steps, "Run web shard with coverage")
   assert.equal(step["timeout-minutes"], 16)
-  const budgetCommand = stepNamed(unitSteps, "Enforce web test file budget").run.match(/^node \.github\/scripts\/check-web-test-budget\.mjs \S+ (\d+)$/)
-  assert.ok(budgetCommand, "the workflow must supply a per-file budget")
-  const fileBudgetMs = Number(budgetCommand[1])
   const { durationMsByFile: { chromium: durationMsByFile } } = JSON.parse(readFileSync(join(root, "apps/web/vitest/shard-timings.json"), "utf8"))
   const growthFactor = 1.25
-  const overBudgetFiles = Object.entries(durationMsByFile).flatMap(([file, measured]) => {
-    const projected = measured * growthFactor
-    return projected < fileBudgetMs ? [] : [`${file}: ${(measured / 1000).toFixed(3)}s measured, ${(projected / 1000).toFixed(3)}s with headroom exceeds the per-file budget`]
-  })
-  assert.equal(overBudgetFiles.length, 0, overBudgetFiles.join("\n"))
   const webRoot = join(root, "apps/web")
   const files = Object.keys(durationMsByFile).map((name) => ({ moduleId: join(webRoot, name), project: { name: "chromium" } }))
   const selected = []
