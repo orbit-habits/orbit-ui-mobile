@@ -6,6 +6,7 @@
  * or `gh run view`. The driver watches CI, so a worker ends its run after its last commit.
  * Claude and `agy` workers both run this hook, so the one rule holds for each of them.
  * It reads the command text, so it does not see a `gh` call that a script or a `bash -c` string makes.
+ * It copies no flag table of `env`, `sudo`, `timeout` or `xargs`: it blocks a `gh`, `git`, `sleep` or `watch` word behind their flags.
  */
 
 import { spawnSync } from "node:child_process"
@@ -17,6 +18,9 @@ import { parseArgs } from "node:util"
 /** Words that can stand before a program, so the program is a later word of the command. */
 const PREFIX_WORDS = new Set(["!", "{", "builtin", "command", "do", "elif", "else", "env", "exec", "if", "nice", "nohup", "sudo", "then", "time", "timeout", "until", "while", "xargs"])
 const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/
+const DURATION = /^(?:\d+(?:\.\d*)?|\.\d+)[smhd]?$/
+/** The programs that this hook rules on, so a flag of a prefix word may not stand before one. */
+const GUARDED_PROGRAMS = new Set(["gh", "git", "sleep", "watch"])
 
 /** The `gh` commands that a code worker may run in each group: the reads and the local checkout. */
 const GH_ALLOWED = Object.freeze({
@@ -148,20 +152,51 @@ export const shellCommands = (text) => {
   return commands
 }
 
-/** The place of the program in the words of one command, after the prefix words, the assignments and the flags of a prefix. */
-const programAt = (words) => {
+const nameOf = (word) => word.slice(word.lastIndexOf("/") + 1)
+
+/**
+ * The prefix of one command: the prefix words, the assignments, and the flags and numbers after a prefix word. `at` is the first word
+ * after it, and `flag` is the place of the first flag in it, or -1. `command -v` and `command -V` are a `lookup`: they run nothing.
+ */
+const prefixOf = (words) => {
   let prefixed = false
-  let index = 0
-  for (; index < words.length; index++) {
-    if (PREFIX_WORDS.has(words[index])) prefixed = true
-    else if (!ASSIGNMENT.test(words[index]) && !(prefixed && /^(?:-.*|\d+[smhd]?)$/.test(words[index]))) break
+  let flag = -1
+  let lookup = false
+  let at = 0
+  for (; at < words.length; at++) {
+    const word = words[at]
+    if (PREFIX_WORDS.has(nameOf(word))) prefixed = true
+    else if (prefixed && word.startsWith("-")) {
+      if (flag === -1 && /^-[vV]$/.test(word) && nameOf(words[at - 1]) === "command") lookup = true
+      else if (flag === -1) flag = at
+    } else if (!ASSIGNMENT.test(word) && !(prefixed && DURATION.test(word))) break
   }
-  return index
+  return { at, flag, lookup }
+}
+
+/**
+ * The places where the program of one command can start. A flag of a prefix word can take the next word as its value, and the
+ * hook copies no flag table, so after such a flag each later word can be the program.
+ */
+export const programStarts = (words) => {
+  const { at, flag, lookup } = prefixOf(words)
+  if (lookup && flag === -1) return []
+  return flag === -1 ? [at] : words.map((_, index) => index).slice(flag + 1)
+}
+
+/**
+ * The place of the program in the words of one command. `flag` is the prefix flag that hides a `gh`, `git`, `sleep` or `watch`
+ * word, or null. That word is then read as the program, so a push and a CI wait keep their own reason.
+ */
+const programOf = (words) => {
+  const { at, flag } = prefixOf(words)
+  const hidden = flag === -1 ? -1 : words.findIndex((word, index) => index > flag && GUARDED_PROGRAMS.has(nameOf(word)))
+  return hidden === -1 ? { at, flag: null } : { at: hidden, flag: words[flag] }
 }
 
 /** The arguments of the `gh` call of one command and the place of `gh` in it, or null when the command runs another program. */
 const ghCallOf = (words) => {
-  const index = programAt(words)
+  const { at: index } = programOf(words)
   return /(?:^|\/)gh$/.test(words[index] ?? "") ? { at: index, args: words.slice(index + 1) } : null
 }
 
@@ -278,7 +313,7 @@ const labelDenial = (value) => {
 }
 
 /** True for the program `name` in the words of one command. */
-const runs = (words, name) => new RegExp(`(?:^|/)${name}$`).test(words[programAt(words)] ?? "")
+const runs = (words, name) => new RegExp(`(?:^|/)${name}$`).test(words[programOf(words).at] ?? "")
 
 /** Why the call waits on CI, or null: `gh pr checks --watch`, `gh run watch`, `watch` over `gh`, or a loop of `sleep` with `gh pr checks` or `gh run view`. */
 const waitDenial = (commands) => {
@@ -328,7 +363,7 @@ const ownPullDenial = ({ verb, args, cwd, own, read }) => {
 
 /** The verb of a `git` call: the first word that is no flag, after `-C <path>` and `-c <name=value>`. */
 const gitVerb = (words) => {
-  const at = programAt(words)
+  const { at } = programOf(words)
   if (!/(?:^|\/)git$/.test(words[at] ?? "")) return null
   for (let index = at + 1; index < words.length; index++) {
     if (words[index] === "-C" || words[index] === "-c") index++
@@ -365,6 +400,8 @@ export const ghDenial = ({ command, cwd, own, read = SYSTEM_READ }) => {
   if (waiting !== null) return waiting
   for (const words of commands) {
     if (gitVerb(words) === "push") return PUSH_REASON
+    const { flag } = programOf(words)
+    if (flag !== null) return `\`${flag}\` follows a prefix word, so the hook cannot tell which word is the program. Write the program first, as in \`gh pr view\`, with no prefix flag before it`
     const call = ghCallOf(words)
     const [group, verb] = call === null ? [] : commandWords(call.args).words
     if (call !== null && group === "pr" && Object.hasOwn(OWN_PULL_FLAGS, verb ?? "") && !isHelp(call.args)) {
