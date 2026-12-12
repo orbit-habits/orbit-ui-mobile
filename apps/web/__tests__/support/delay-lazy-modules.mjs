@@ -2,7 +2,8 @@ export const LAZY_IMPORT_DELAY_MS = 1500
 
 /**
  * Component modules that product code loads with `dynamic(`, `lazy(` or `import(`, relative to `components/`.
- * A module that product code also imports statically stays out, because it loads at collection time and not inside a test wait.
+ * A module that product code also imports statically stays in when a test can still load it lazily.
+ * `lazy-module-delay-coverage.test.ts` names each lazy module that stays out, with its reason.
  */
 export const LAZY_COMPONENT_MODULES = [
   'ui/dropdown-menu-content',
