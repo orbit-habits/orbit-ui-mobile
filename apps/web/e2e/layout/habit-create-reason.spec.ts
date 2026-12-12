@@ -7,7 +7,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
   const messages = locale === 'en' ? en : ptBr
   for (const width of [412, 1352] as const) {
     test.describe(`habit create reason in ${locale} at ${width}px`, () => {
-      test.use({ appLocale: locale, viewport: { width, height: 915 } })
+      test.use({ appLocale: locale, viewport: { width, height: 915 }, guidedFlows: false })
 
       test('keeps the empty reason beneath and aligned with its submit', async ({ page }) => {
         await page.goto('/habits/new')
