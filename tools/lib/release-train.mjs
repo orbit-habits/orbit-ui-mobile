@@ -121,13 +121,13 @@ const namesTerraform = (text) => text.split("\n").some((line) => /terraform/i.te
  */
 export const needsTerraformFirst = (entry) => namesTerraform(entry.text) && (!Array.isArray(entry.files) || touches(entry.files, API_RELEASE_PATHS))
 
-/** The reason that the API step holds, or null: an unreleased API pull request with a Terraform step for a path that the release carries. */
+/** The reason that the API step holds, or null. It names every unreleased API pull request with a Terraform step for a path that the release carries. */
 const apiHoldReason = async (plan, ports) => {
   if (plan.deployedSha === null) return null
   const steps = await ports.manualSteps("api", plan.commits ?? [])
-  const terraform = steps.find(needsTerraformFirst)
-  if (terraform) return `the unreleased API pull request #${terraform.number} lists a Terraform step under Manual steps and changes a path that the API release carries`
-  return null
+  const numbers = steps.filter(needsTerraformFirst).map((entry) => entry.number).sort((left, right) => left - right)
+  if (numbers.length === 0) return null
+  return `unreleased API pull requests ${numbers.map((number) => `#${number}`).join(", ")}: a Terraform step under Manual steps and a changed path that the API release carries`
 }
 
 /** The steps of a new train from the production plan. Each decision of a skipped service has its own log reason. */
@@ -195,7 +195,8 @@ const fileOwed = async (ctx, state) => {
     const sibling = train.steps.find((other) => other !== step && other.group === step.group && other.ticket !== undefined)
     const where = step.group === "api" ? "API" : "iOS"
     step.noted = true
-    step.ticket = sibling ? sibling.ticket : await ctx.tickets.hold({ title: `Release train holds the ${where} step`, repoKey: SERVICES[step.service].repoKey, reason: `The release train holds the ${where} step (${step.id}): ${step.reason}.` })
+    // The driver keeps an open hold ticket with the same title, so the title names the cause. GitHub takes at most 256 characters.
+    step.ticket = sibling ? sibling.ticket : await ctx.tickets.hold({ title: `Release train holds the ${where} step: ${step.reason}`.slice(0, 256), repoKey: SERVICES[step.service].repoKey, reason: `The release train holds the ${where} step (${step.id}): ${step.reason}.` })
     stepLine(ctx, step, `held: ${step.reason}`)
     save(ctx, state)
   }
