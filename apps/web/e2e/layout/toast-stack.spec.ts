@@ -9,6 +9,8 @@ import { setLayoutFixtureSession } from './profile-session'
 import { measureToastStack } from './toast-stack-geometry'
 import { test } from './upgrade-fixtures'
 
+test.use({ guidedFlows: true })
+
 const notifications = notificationsResponseSchema.parse({
   items: Array.from({ length: 3 }, (_, index) => createMockNotification({
     id: `toast-stack-${index}`, title: `Notification ${index + 1}`,
@@ -45,6 +47,7 @@ for (const width of [412, 1352]) {
         }
         await toasts.getByRole('button', { name: words.notifications.deleteUndo, exact: true }).click()
         await expect(toasts).toHaveCount(0)
+        await page.clock.resume()
         const [first, second, third] = notifications.items
         await expect(page.getByText(third!.title, { exact: true })).toBeVisible()
         await expect(page.getByText(first!.title, { exact: true })).toHaveCount(0)

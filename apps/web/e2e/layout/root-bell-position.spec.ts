@@ -8,7 +8,7 @@ import { test } from './upgrade-fixtures'
 import { measureScrollbarGutter } from './scrollbar-geometry'
 import { readExpandedControlGeometry } from './expanded-control-geometry'
 
-test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] }, guidedFlows: true })
 
 const calendarMonth = calendarMonthResponseSchema.parse({ habits: [], logs: {} })
 async function waitForRoot(page: Page, root: string) {
@@ -66,7 +66,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
 
       for (const content of width < 1024 ? ['short', 'long'] as const : ['short'] as const) {
         test(`aligns every root to Hoje with ${content} content and opens Avisos`, async ({ page }) => {
-          await page.setViewportSize({ width, height: content === 'long' ? 480 : 915 })
+          await page.setViewportSize({ width, height: content === 'long' ? 480 : 1400 })
           let today: Awaited<ReturnType<typeof measureBell>> | undefined
           const rootOverflow = new Map<string, boolean>()
           for (const root of ['/', '/calendar', '/progress', '/profile']) {

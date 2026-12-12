@@ -23,15 +23,13 @@ function computedCssColor(value: string): string {
   return value.replace(/\s*,\s*/g, ', ')
 }
 
-const selectedBackground = computedCssColor(themeVariables['--primary-dim']!)
-const unselectedBackground = computedCssColor(themeVariables['--bg-well']!)
-const selectedRing = `${computedCssColor(themeVariables['--primary']!)} 0px 0px 0px 1.5px inset`
-const unselectedRing = `${computedCssColor(themeVariables['--hairline']!)} 0px 0px 0px 1px inset`
+const optionBackground = computedCssColor(themeVariables['--bg-card']!)
+const selectedRing = `${computedCssColor(themeVariables['--primary']!)} 0px 0px 0px 2px inset`
 
 for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
   for (const [width, height] of [[320, 1400], [412, 1400], [640, 1400], [1440, 1400], [412, 700], [500, 706]] as const) {
     test.describe(`${locale} Wrapped final page at ${width} by ${height}`, () => {
-      test.use({ viewport: { width, height } })
+      test.use({ viewport: { width, height }, guidedFlows: true })
 
       test('keeps the Pager actions visible without horizontal overflow', async ({ page, context }) => {
         await context.addCookies([{ name: 'i18n_locale', value: locale, url: LAYOUT_ORIGIN }])
@@ -47,17 +45,15 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
           (route) => route.fulfill({ json: recap }))
 
         await page.goto('/wrapped')
-        const periodGroup = page.getByRole('group', { name: messages.wrapped.periodGroup })
+        const periodGroup = page.getByRole('group', { name: messages.wrapped.periodQuestion })
         await expect(periodGroup.getByRole('button')).toHaveCount(3)
         const chipStyles = await periodGroup.getByRole('button').evaluateAll((buttons) => {
-          const expectedFontSize = getComputedStyle(document.documentElement).getPropertyValue('--fs-sm').trim()
           return buttons.map((button) => {
             const selected = button.getAttribute('aria-pressed') === 'true'
             const style = getComputedStyle(button)
             return {
               selected,
               fontSize: style.fontSize,
-              expectedFontSize,
               background: style.backgroundColor,
               ring: style.boxShadow,
               height: button.getBoundingClientRect().height,
@@ -66,10 +62,10 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
         })
         expect(chipStyles.filter((chip) => chip.selected)).toHaveLength(1)
         for (const chip of chipStyles) {
-          expect(chip.fontSize).toBe(chip.expectedFontSize)
-          expect(chip.background).toBe(chip.selected ? selectedBackground : unselectedBackground)
-          expect(chip.ring).toBe(chip.selected ? selectedRing : unselectedRing)
-          expect(chip.height).toBeGreaterThanOrEqual(44)
+          expect(chip.fontSize).toBe('17px')
+          expect(chip.background).toBe(optionBackground)
+          expect(chip.ring).toBe(chip.selected ? selectedRing : 'none')
+          expect(chip.height).toBeGreaterThanOrEqual(48)
         }
         await page.getByRole('button', { name: messages.wrapped.start, exact: true }).click()
         for (const id of ['wrapped-previous-zone', 'wrapped-next-zone']) {
@@ -160,7 +156,7 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
 
   for (const width of [1000, 1024, 1440] as const) {
     test.describe(`${locale} Wrapped frame at ${width}px`, () => {
-      test.use({ viewport: { width, height: 900 } })
+      test.use({ viewport: { width, height: 900 }, guidedFlows: true })
 
       test('centres the cover and player with the wide slide treatment at the breakpoint', async ({ page, context }) => {
         await context.addCookies([{ name: 'i18n_locale', value: locale, url: LAYOUT_ORIGIN }])
@@ -171,15 +167,15 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
 
         await page.goto('/wrapped')
         await page.evaluate(() => document.fonts.ready)
-        const mark = await page.locator('main svg[data-asset="orbit-mascot"]').boundingBox()
+        const mark = await page.locator('[data-wrapped-cover-block] svg[data-asset="orbit-mascot"]').boundingBox()
         const coverTitle = await page.locator('main h1').boundingBox()
         const back = await page.getByRole('button', { name: messages.common.backToProfile }).boundingBox()
         const frameLeft = (width - 900) / 2
         expect(mark).not.toBeNull()
         expect(coverTitle).not.toBeNull()
         expect(back).not.toBeNull()
-        expect(Math.abs(mark!.x - (frameLeft + 24))).toBeLessThanOrEqual(1)
-        expect(Math.abs(coverTitle!.x - mark!.x)).toBeLessThanOrEqual(1)
+        expect(Math.abs(mark!.x + mark!.width / 2 - width / 2)).toBeLessThanOrEqual(1)
+        expect(Math.abs(coverTitle!.x + coverTitle!.width / 2 - width / 2)).toBeLessThanOrEqual(1)
         expect(back!.x).toBeGreaterThanOrEqual(frameLeft)
 
         await page.getByRole('button', { name: messages.wrapped.start, exact: true }).click()
