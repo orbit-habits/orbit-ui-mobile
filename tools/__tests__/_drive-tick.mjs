@@ -6170,6 +6170,12 @@ const twoAccountCases = async () => {
   stuckScene.env.reviewerSecret.setHolder("main")
   await stuckScene.run()
   same("drive: a mixed state with the holder row recorded repairs to the holder row token", [secretTokens(stuckScene), stuckScene.env.reviewerSecret.mixed(), moveLines(stuckScene).length], [["t-main", "t-main", "t-main"], false, 0])
+  // The declared row waits on a weekly pace stop with no limit, so the login stays on the holder `worker`, and the mixed secrets are repaired to its token.
+  const workerRepair = swapScene({ limited: false, reading: stoppedReading })
+  workerRepair.env.reviewerSecret.setHolder("worker")
+  workerRepair.env.reviewerSecret.markMixed()
+  await workerRepair.run()
+  same("drive: a mixed state on a holder that is not the declared row, with the declared row on a weekly stop only, repairs to the holder token with one repair line and no move", [secretTokens(workerRepair), workerRepair.env.reviewerSecret.mixed(), workerRepair.env.reviewerSecret.holder(), workerRepair.messages.filter((line) => line.includes(" reviewer repair (")).map((line) => line.slice(line.indexOf("reviewer repair"))), moveLines(workerRepair).length], [["t-worker", "t-worker", "t-worker"], false, "worker", ["reviewer repair (the secrets of the three repositories were mixed and now hold the token of worker)"], 0])
   const noToken = swapScene({ tokens: { worker: "t-worker" } })
   noToken.env.reviewerSecret.markMixed()
   noToken.mem.stoppedUntil = null

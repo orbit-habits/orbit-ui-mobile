@@ -607,8 +607,6 @@ const settleReviewer = async (env, mem, { declared, paces, tickets = [] }) => {
     want = choose(skip)
   }
   if (want === holder && !mixed) return holder
-  const limited = limitRowOf(paces, holder) ?? limitRowOf(paces, declared)
-  const reason = bad.includes(holder) ? `the Pullfrog login of ${tableOf(holder)} was rejected` : want === declared ? `the stop of ${tableOf(declared)} ended` : `${paces[limited].signInStop ? "sign-in failure" : "usage limit"} of ${tableOf(limited)} until ${new Date(paces[limited].limitedUntil).toISOString()}`
   if (mixed) mem.reviewerRepairAt = env.now()
   const swapped = env.dryRun ? { ok: false, reason: "a dry run changes no secret" } : await store.swap(tableOf(want))
   if (swapped.ok && want === holder) {
@@ -616,6 +614,8 @@ const settleReviewer = async (env, mem, { declared, paces, tickets = [] }) => {
     return want
   }
   if (swapped.ok) {
+    const limited = limitRowOf(paces, holder) ?? limitRowOf(paces, declared)
+    const reason = bad.includes(holder) ? `the Pullfrog login of ${tableOf(holder)} was rejected` : want === declared ? `the stop of ${tableOf(declared)} ended` : `${paces[limited].signInStop ? "sign-in failure" : "usage limit"} of ${tableOf(limited)} until ${new Date(paces[limited].limitedUntil).toISOString()}`
     log(env, "reviewer", "move", `the Pullfrog login moves from ${tableOf(holder)} to ${tableOf(want)} (${reason})`)
     mem.reviewerMove = { from: holder, to: want, at: env.now(), confirmed: false }
     store.setMove({ from: tableOf(holder), to: tableOf(want), at: mem.reviewerMove.at })
