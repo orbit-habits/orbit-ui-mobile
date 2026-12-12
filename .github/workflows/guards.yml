@@ -186,6 +186,16 @@ jobs:
             echo "Gradient guard skipped: no owned path changed."
           fi
         if: ${{ !cancelled() && (github.event_name == 'pull_request') }}
+      - id: self-comparison__1
+        name: "Self Comparison Guard: No test compares an expression with itself"
+        run: |
+          if [ '${{ github.event_name }}' != 'pull_request' ] || \
+             grep -Eq '(^|/)(__tests__|e2e|test-support|test-mocks)/.*\.[cm]?[jt]sx?$|\.(test|spec)\.([^/]*\.)?[cm]?[jt]sx?$|^tools/check-self-comparison\.mjs$' "$RUNNER_TEMP/changed-paths.txt"; then
+            node tools/check-self-comparison.mjs
+          else
+            echo "Self comparison guard skipped: no owned path changed."
+          fi
+        if: ${{ !cancelled() }}
       - id: dependency-audit__3
         name: "Dependency Audit: Require one copy of each native module"
         if: ${{ !cancelled() }}
