@@ -248,7 +248,6 @@ const PART_REMAINING_LINE = /^Part remaining:(.*)$/m
 const MEASURED_LINE = /^Measured:[ \t]*\S.*\bon[ \t]+\S/m
 /** The Measure bar of each close: the ticket names no real measure, or a text of the close evidence holds a `Measured:` line. */
 const holdsMeasureBar = (ticket, evidence = []) => measureOf(ticket.body)?.real !== true || evidence.some((text) => MEASURED_LINE.test(text))
-const WAIT_REQUEST = "Name a real workflow, or write the step as a plain item or as `owner-work:`."
 const SPLIT_REQUEST = "If it is part of the step before, join it with a comma. If a build must do it, put it before the owner items."
 const MEASURED_REQUEST = "This pull request ends the ticket, and the `Measure:` line of the ticket names a real measure. Add a line `Measured: <value> on <where>` to the body. The driver does not merge it without that line. Write only a value that you read on the real target. When no read can give it now, replace `Remaining: none` with an `owner-work:` item that keeps the measure open."
 /** A Remaining item that only the owner, the owner's own Claude session, another ticket or an external workflow run can meet starts with `owner:`, `owner-work:`, `blocked by #<n>` or `wait:`. */
@@ -2614,10 +2613,10 @@ export const planPull = async (env, mem, tickContext, pull) => {
       return bodyFix({ request: splitRequest(split) })
     }
     // A `wait:` item that no run can meet stops the merge before it, not after.
-    const unreadable = await unreadableWaitOf(env, pull)
-    if (unreadable !== null) {
-      if (!pull.comments.some((entry) => entry.kind === "wait-unreadable" && entry.body.includes(unreadable.item))) actions.push({ type: "wait-unreadable", ...unreadable })
-      return bodyFix({ request: waitRequest(unreadable) })
+    // The text change is one string replacement, so it takes no worker and spends no launch: the item becomes an `owner-work:` item and the merge goes on.
+    const unreadable = await unreadableWaitsOf(env, pull)
+    if (unreadable.length > 0) {
+      actions.push({ type: "wait-unreadable", items: unreadable, body: ownerWorkBody(pull.body, unreadable) })
     }
     // The last pull request of a ticket with a real measure carries the measured number. The comment comes once.
     if (missesMeasured(pull, ticket)) {
@@ -2707,7 +2706,7 @@ const startRed = (env, mem, repoKey, pull, { failures }) => {
 /** True when a pull request that says `Remaining: none` tracks a ticket with a real `Measure:` line and its body has no `Measured: <value> on <where>` line. */
 const missesMeasured = (pull, ticket) => ticket !== null && REMAINING_NONE.test(pull.body) && measureOf(ticket.body)?.real === true && !MEASURED_LINE.test(pull.body)
 
-const waitRequest = ({ item, reason }) => `The Remaining line of this pull request has the item \`${item}\`. No run can meet it: ${reason}. ${WAIT_REQUEST}`
+const waitNote = ({ items }) => `The Remaining line of this pull request had ${items.length === 1 ? "an item" : "items"} that no run can meet. The driver rewrote ${items.length === 1 ? "it" : "each"} as an \`owner-work:\` item with the same text, so the owner session runs the step:\n\n${items.map(({ item, reason }) => `- \`${item}\`: ${reason}`).join("\n")}`
 
 const splitRequest = ({ item, before }) => `The Remaining line of this pull request has the plain item \`${item}\` after the owner item \`${before}\`. A plain item is build work. ${SPLIT_REQUEST}`
 
@@ -2720,17 +2719,27 @@ const plainAfterOwnerOf = (pull) => {
   return at < 0 ? null : { item: items[at], before: items[at - 1] }
 }
 
-/** The first `wait:` item of the Remaining line of a pull request that no workflow run can meet, as `{ item, reason }`, or null. A failed read throws, so the pull request waits for the next tick. */
-const unreadableWaitOf = async (env, pull) => {
+/** Every `wait:` item of the Remaining line of a pull request that no workflow run can meet, as `{ item, reason }`. A failed read throws, so the pull request waits for the next tick. */
+const unreadableWaitsOf = async (env, pull) => {
   const line = remainingLineOf(pull)
-  if (line === null) return null
+  if (line === null) return []
+  const found = []
   for (const item of remainingItems(line).filter((entry) => /^wait:/i.test(entry))) {
     const parsed = parseWaitItem(env, item)
-    if (parsed === null) return { item, reason: "it names no repository, workflow and check" }
+    if (parsed === null) { found.push({ item, reason: "it names no repository, workflow and check" }); continue }
     const file = await workflowFileOf(env, parsed.repoKey, parsed.workflow)
-    if (!(await workflowFilesOf(env, parsed.repoKey)).includes(file)) return { item, reason: `${env.slugOf(parsed.repoKey)} has no workflow "${parsed.workflow}"` }
+    if (!(await workflowFilesOf(env, parsed.repoKey)).includes(file)) found.push({ item, reason: `${env.slugOf(parsed.repoKey)} has no workflow "${parsed.workflow}"` })
   }
-  return null
+  return found
+}
+
+/** The body with each unreadable `wait:` item of its Remaining line written as an `owner-work:` item of the same text. */
+const ownerWorkBody = (body, unreadable) => {
+  const line = REMAINING_LINE.exec(body)?.[0]
+  if (line === undefined) return body
+  const items = new Set(unreadable.map(({ item }) => item))
+  const rewritten = line.replace(/^Remaining:/, "").split(";").map((part) => (items.has(part.trim()) ? part.replace(/wait:/i, "owner-work:") : part)).join(";")
+  return body.replace(line, () => `Remaining:${rewritten}`)
 }
 
 /**
@@ -3443,7 +3452,11 @@ const executeAction = async (env, mem, ctx, pull, action) => {
       return undefined
     case "file-flake": return fileFlake(env, ctx, pull, action)
     case "red-start": return startRed(env, mem, repoKey, pull, action)
-    case "wait-unreadable": return env.github.comment(repoKey, pull.number, marked("wait-unreadable", waitRequest(action)))
+    case "wait-unreadable":
+      // The body goes first: a failed edit throws before the comment, so the next tick tries both again.
+      await env.github.updatePullBody(repoKey, pull.number, action.body)
+      pull.body = action.body
+      return env.github.comment(repoKey, pull.number, marked("wait-unreadable", waitNote(action)))
     case "remaining-split": return env.github.comment(repoKey, pull.number, marked("remaining-split", splitRequest(action)))
     case "measured-missing": return env.github.comment(repoKey, pull.number, marked("measured", MEASURED_REQUEST))
     case "gate-review": return runGateReview(env, mem, ctx, pull, action)

@@ -6,7 +6,7 @@ import { dirname, join } from "node:path"
 
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
 import { bodyFindings, readRepositoryState, sentryCandidate, sentryLatestEvent } from "../lib/github.mjs"
-import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, closesTicket, closingLines, createTicket, driverLockedLabels, editLabels, everyPlaceOf, gateSealHolds, isAncestor, isPartProblem, launchLabelProblem, lockReport, measureOf, mergeBar, ownerGateReviewsOf, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, trackedSearch, tracksOf, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
+import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, closesTicket, closingLines, createTicket, driverLockedLabels, editLabels, everyPlaceOf, gateSealHolds, isAncestor, isPartProblem, launchLabelProblem, lockReport, measureOf, mergeBar, ownerGateReviewsOf, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, trackedSearch, tracksOf, updateBody, updatePullBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
 import { REPO_ROOT, T, pullComments, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
@@ -114,6 +114,11 @@ const adapterCases = async () => {
   same("lib/github.mjs: updateBody sends the body on stdin to gh issue edit", [edited.calls.map((call) => [call.text, call.input])], [[[`issue edit 7 --repo thomasluizon/orbit-tickets --body-file -`, "New body"]]])
   const blank = await updateBody(7, " ", edited).catch((error) => error.message)
   T("lib/github.mjs: updateBody refuses an empty body", /non-empty/.test(String(blank)) && edited.calls.length === 1, String(blank))
+  const pullEdited = seams(() => "")
+  await updatePullBody("ui", 30, "New pull body", pullEdited)
+  same("lib/github.mjs: updatePullBody sends the body on stdin to gh pr edit", pullEdited.calls.map((call) => [call.text, call.input]), [["pr edit 30 --repo thomasluizon/orbit-ui-mobile --body-file -", "New pull body"]])
+  const blankPull = await updatePullBody("ui", 30, " ", pullEdited).catch((error) => error.message)
+  T("lib/github.mjs: updatePullBody refuses an empty body", /non-empty/.test(String(blankPull)) && pullEdited.calls.length === 1, String(blankPull))
 
   const sinceIso = "2026-11-22T12:00:00Z"
   const emptyWeek = seams(() => JSON.stringify([{ number: 2700, createdAt: "2026-11-21T08:00:00Z", mergedAt: "2026-11-22T09:00:00Z" }]))

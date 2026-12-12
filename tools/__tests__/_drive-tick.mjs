@@ -122,7 +122,7 @@ export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] 
       sentryFixRelease: async (project, number) => { calls.push(["sentryFixRelease", project, number]); return typeof fixRelease === "function" ? fixRelease(number) : { merged: true, release: fixRelease } },
       createTicket: async (input) => { calls.push(["createTicket", input]); return { number: 99 } },
       readBoardFor: async (input) => { calls.push(["readBoardFor", input.number]); return board },
-      comment: record("comment"), updateBody: record("updateBody"), editLabels: record("editLabels"), merge: record("merge"), resolveThreads: record("resolveThreads"), updateBranch: record("updateBranch"), retarget: record("retarget"), rerunFailed: record("rerunFailed"), closeTicket: record("closeTicket"), closePull: record("closePull"), deleteBranch: record("deleteBranch"), ensureLabel: record("ensureLabel"),
+      comment: record("comment"), updateBody: record("updateBody"), updatePullBody: record("updatePullBody"), editLabels: record("editLabels"), merge: record("merge"), resolveThreads: record("resolveThreads"), updateBranch: record("updateBranch"), retarget: record("retarget"), rerunFailed: record("rerunFailed"), closeTicket: record("closeTicket"), closePull: record("closePull"), deleteBranch: record("deleteBranch"), ensureLabel: record("ensureLabel"),
     },
     worker: {
       readWorkerToken: async () => token,
@@ -292,7 +292,7 @@ const admissionCases = async () => {
   await shared.run()
   same("drive: a tick reads the deploy-first holds of a blocker that two tickets share once, through admission and the next-ticket line", asked, [5])
   // Every `gh` call and `env.github` read of one tick of a fixed fixture, sorted because reads run together. A new read anywhere in the tick changes the list.
-  const writes = ["writeProtectionChecks", "createTicket", "comment", "updateBody", "editLabels", "merge", "resolveThreads", "updateBranch", "retarget", "rerunFailed", "closeTicket", "closePull", "deleteBranch", "ensureLabel"]
+  const writes = ["writeProtectionChecks", "createTicket", "comment", "updateBody", "updatePullBody", "editLabels", "merge", "resolveThreads", "updateBranch", "retarget", "rerunFailed", "closeTicket", "closePull", "deleteBranch", "ensureLabel"]
   const readsOfOneTick = async (dryRun) => {
     const listing = "worktree /r/ui\nHEAD abc\nbranch refs/heads/main\n\nworktree /r/orbit-worktrees/ui/chore-ticket-7-30\nHEAD abc\nbranch refs/heads/chore/ticket-7-30\n\nworktree /r/orbit-worktrees/ui/chore-other\nHEAD abc\nbranch refs/heads/chore/other\n"
     const scene = scenario({ tickets: [ticket(7, { blockedBy: [sharedBlocker] }), ticket(8, { blockedBy: [sharedBlocker] })], pulls: { ui: [pull(30, { checks: [check("Unit Tests", null, { status: "IN_PROGRESS" })] })] }, unmet: [{ environment: "production", task: "deploy" }], gitRoutes: [["worktree list", listing]], dryRun })
@@ -8312,36 +8312,48 @@ const measuredCases = async () => {
   same("drive: measured: a pull request that is not the last one merges with no comment", [only(earlier.calls, "merge").length, notes(earlier).length], [1, 0])
 }
 
-/** A `wait:` item of the Remaining line that names no workflow of the repository stops the merge and gets one request comment; an item that names a real workflow merges. */
+/** A `wait:` item of the Remaining line that no run can meet is rewritten as an `owner-work:` item with the same text, once, and the pull request goes on to the merge. It never takes a worker launch and never parks; an item that names a real workflow merges as it is. */
 const waitRemainingCases = async () => {
   const workflows = (...files) => JSON.stringify({ workflows: files.map((file) => ({ name: file, path: `.github/workflows/${file}` })) })
-  const settled = async (remaining, { comments = [], listed = workflows("release.yml", "test.yml"), routes = [["actions/workflows", listed]] } = {}) => {
-    const entry = scenario({ tickets: [ticket(7)], routes, pulls: { ui: [pull(30, { body: `Tracks thomasluizon/orbit-tickets#7\n\nRemaining: ${remaining}`, comments: [comment("ticket", "Ticket"), comment("request", PLAIN, -20 * MINUTE), ...comments] })], api: [], landing: [] } })
+  const BODY = (remaining) => `Tracks thomasluizon/orbit-tickets#7\n\nRemaining: ${remaining}`
+  const settled = async (remaining, { comments = [], reviews = [review("APPROVED")], ticketComments = [], listed = workflows("release.yml", "test.yml"), routes = [["actions/workflows", listed]] } = {}) => {
+    const entry = scenario({ tickets: [ticket(7, { comments: ticketComments })], routes, pulls: { ui: [pull(30, { body: BODY(remaining), reviews, comments: [comment("ticket", "Ticket"), comment("request", PLAIN, -20 * MINUTE), ...comments] })], api: [], landing: [] } })
     await entry.run()
     return entry
   }
   const notes = (entry) => commentsOf(entry.calls, 30).filter((text) => text.startsWith(marked("wait-unreadable", "")))
+  const bodies = (entry) => only(entry.calls, "updatePullBody").map((call) => call[3])
   const REAL = "wait: orbit-ui-mobile driver tick: count finding notices with Last cause exit 1 from a usage limit over 14 days after the merge"
+  const OWNED = REAL.replace("wait:", "owner-work:")
   const missing = await settled(REAL)
-  same("drive: wait item: a workflow that the repository lacks gets no merge", only(missing.calls, "merge").length, 0)
-  same("drive: wait item: the one comment names the item, the reason and the fix", [notes(missing).length, notes(missing)[0]?.includes(REAL), notes(missing)[0]?.includes("has no workflow \"driver tick\""), notes(missing)[0]?.includes("Name a real workflow, or write the step as a plain item or as `owner-work:`.")], [1, true, true, true])
-  same("drive: wait item: the hold starts one body-fix order that names the item", [missing.launched.length, /## This order \(body-fix\)/.test(orderText(missing)), orderText(missing).includes(REAL), orderText(missing).includes("Name a real workflow")], [1, true, true, true])
-  const again = await settled(REAL, { comments: [comment("wait-unreadable", `The Remaining line of this pull request has the item \`${REAL}\`.`)] })
-  same("drive: wait item: a second tick posts no second comment, still does not merge and still orders the fix", [notes(again).length, only(again.calls, "merge").length, again.launched.length], [0, 0, 1])
+  same("drive: wait item: a workflow that the repository lacks is rewritten as an owner-work item and the pull request merges", [bodies(missing), only(missing.calls, "merge").length], [[BODY(OWNED)], 1])
+  same("drive: wait item: the one comment names the item and the reason", [notes(missing).length, notes(missing)[0]?.includes(REAL), notes(missing)[0]?.includes("has no workflow \"driver tick\""), notes(missing)[0]?.includes("`owner-work:` item with the same text")], [1, true, true, true])
+  same("drive: wait item: the rewrite takes no worker launch and no park", [missing.launched.length, only(missing.calls, "closePull").length], [0, 0])
+  same("drive: wait item: the body is rewritten before the merge", missing.calls.map((call) => call[0]).filter((name) => ["updatePullBody", "comment", "merge"].includes(name)), ["updatePullBody", "comment", "merge"])
+  // The finding: orbit-api#1283 had Pullfrog APPROVE and green checks, and its ticket had used all its launches, so the old order parked it.
+  const branch = "chore/ticket-7-30"
+  const wholeDiff = { comments: [comment("request", `${PLAIN} whole diff`, -8 * MINUTE)], reviews: [review("APPROVED", HEAD, -10 * MINUTE), review("APPROVED", HEAD, -5 * MINUTE, { body: "> quote\n\nWhole diff: no blocking finding" })] }
+  const replanned = comment("replan", JSON.stringify({ plan: "fresh", branch: "chore/ticket-7-old", pr: null, part: null, count: 1, at: iso(-60 * MINUTE) }), -60 * MINUTE)
+  const spent = await settled("wait: orbit-ui-mobile ai-eval: run the eval", { ...wholeDiff, ticketComments: [launchComment("fix", branch, -90 * MINUTE), launchComment("fix", branch, -80 * MINUTE, null, { model: "claude-opus-5-5" }), launchComment("replan", "chore/ticket-7-replan", -70 * MINUTE, null, { model: "claude-opus-5-5" }), replanned] })
+  same("drive: wait item: a green approved pull request of a ticket that used all its launches merges with the item rewritten, holds no order and no park", [bodies(spent), only(spent.calls, "merge").length, spent.launched.length, only(spent.calls, "closePull").length, only(spent.calls, "editLabels").length], [[BODY("owner-work: orbit-ui-mobile ai-eval: run the eval")], 1, 0, 0, 0])
+  const other = await settled(`part 2; ${REAL}; wait: orbit-ui-mobile release.yml: read the smoke result; wait: read the release later`)
+  same("drive: wait item: only the unreadable items change, the others keep their text and order", bodies(other), [BODY(`part 2; ${OWNED}; wait: orbit-ui-mobile release.yml: read the smoke result; owner-work: read the release later`)])
+  const again = await settled(OWNED, { comments: [comment("wait-unreadable", "The Remaining line of this pull request had an item that no run can meet.")] })
+  same("drive: wait item: a rewritten body gets no second edit and no second comment and merges", [bodies(again).length, notes(again).length, only(again.calls, "merge").length], [0, 0, 1])
   const crossed = await settled("wait: orbit-api release.yml: read the smoke result", { routes: [["repos/thomasluizon/api/actions/workflows", workflows("release.yml")], ["repos/thomasluizon/ui/actions/workflows", workflows("test.yml")]] })
-  same("drive: wait item: a workflow of another repository is read from that repository and merges", [only(crossed.calls, "merge").length, notes(crossed).length, crossed.launched.length], [1, 0, 0])
+  same("drive: wait item: a workflow of another repository is read from that repository and merges", [only(crossed.calls, "merge").length, notes(crossed).length, bodies(crossed).length, crossed.launched.length], [1, 0, 0, 0])
   const named = await settled("wait: thomasluizon/orbit-ui-mobile release.yml: read the smoke result")
-  same("drive: wait item: a workflow file of the repository merges with no comment", [only(named.calls, "merge").length, notes(named).length], [1, 0])
+  same("drive: wait item: a workflow file of the repository merges with no comment", [only(named.calls, "merge").length, notes(named).length, bodies(named).length], [1, 0, 0])
   const typed = await settled("wait: orbit-ui-mobile release.yml: read the smoke result")
-  same("drive: wait item: a workflow file named in the item merges with no comment", [only(typed.calls, "merge").length, notes(typed).length], [1, 0])
+  same("drive: wait item: a workflow file named in the item merges with no comment", [only(typed.calls, "merge").length, notes(typed).length, bodies(typed).length], [1, 0, 0])
   const absent = await settled("wait: orbit-ui-mobile deploy.yml: read the smoke result")
-  same("drive: wait item: a workflow file that the repository lacks gets the comment and no merge", [only(absent.calls, "merge").length, notes(absent).length], [0, 1])
+  same("drive: wait item: a workflow file that the repository lacks is rewritten and merges", [only(absent.calls, "merge").length, notes(absent).length, bodies(absent)], [1, 1, [BODY("owner-work: orbit-ui-mobile deploy.yml: read the smoke result")]])
   const byName = await settled("wait: orbit-ui-mobile Release: read the smoke result", { listed: JSON.stringify({ workflows: [{ name: "Release", path: ".github/workflows/release.yml" }] }) })
-  same("drive: wait item: a workflow named by its title merges with no comment", [only(byName.calls, "merge").length, notes(byName).length], [1, 0])
+  same("drive: wait item: a workflow named by its title merges with no comment", [only(byName.calls, "merge").length, notes(byName).length, bodies(byName).length], [1, 0, 0])
   const unparsed = await settled("wait: read the release later")
-  same("drive: wait item: an item that names no repository, workflow and check gets the comment and no merge", [only(unparsed.calls, "merge").length, notes(unparsed).length], [0, 1])
+  same("drive: wait item: an item that names no repository, workflow and check is rewritten and merges", [only(unparsed.calls, "merge").length, notes(unparsed).length, bodies(unparsed)], [1, 1, [BODY("owner-work: read the release later")]])
   const plain = await settled("read the log; owner-work: check the emulator")
-  same("drive: wait item: a Remaining line with no wait item merges with no comment", [only(plain.calls, "merge").length, notes(plain).length], [1, 0])
+  same("drive: wait item: a Remaining line with no wait item merges with no comment", [only(plain.calls, "merge").length, notes(plain).length, bodies(plain).length], [1, 0, 0])
 
   // A `;` inside an owner step makes the rest of it a plain item, which is build work. The line holds the merge and asks for the body fix once.
   const splits = (entry) => commentsOf(entry.calls, 30).filter((text) => text.startsWith(marked("remaining-split", "")))
