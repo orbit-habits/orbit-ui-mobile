@@ -17,7 +17,7 @@ async function reach(testFile: string): Promise<string[]> {
   })
   try {
     const test = await server.environments.ssr.transformRequest(testFile)
-    return test?.dynamicDeps ?? []
+    return (test?.dynamicDeps ?? []).map((dep) => dep.replace(/\?raw$/, ''))
   } finally {
     await server.close()
   }
