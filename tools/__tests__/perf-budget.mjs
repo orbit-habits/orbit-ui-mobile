@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process"
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { REPO_ROOT, T, root, same } from "./_harness.mjs"
@@ -28,15 +28,14 @@ export const budgetRises = (before, after) => {
   return found
 }
 
-/** The rises between `HEAD^1` and `HEAD` of a repository. A repository with no parent or no earlier config has none. */
+/** The rises between `HEAD^1` and `HEAD` of a repository. A repository with no parent or no earlier config has none. A config that is missing at `HEAD` has no budgets, so each earlier budget went away. */
 export const headRises = (cwd) => {
   const before = budgetsAt(cwd, "HEAD^1")
-  const after = budgetsAt(cwd, "HEAD")
-  if (!before || !after) return []
-  return budgetRises(before, after)
+  if (!before) return []
+  return budgetRises(before, budgetsAt(cwd, "HEAD") ?? {})
 }
 
-const fixture = (name, beforeBudgets, afterBudgets) => {
+const fixture = (name, beforeBudgets, afterBudgets, afterFiles = null) => {
   const directory = join(root, "perf-budget", name)
   mkdirSync(join(directory, "apps/web/perf"), { recursive: true })
   git(directory, "init", "-q")
@@ -47,6 +46,11 @@ const fixture = (name, beforeBudgets, afterBudgets) => {
   }
   commit(beforeBudgets)
   if (afterBudgets) commit(afterBudgets)
+  if (afterFiles) {
+    afterFiles(directory)
+    git(directory, "add", "-A")
+    git(directory, "commit", "-q", "-m", "move")
+  }
   return directory
 }
 
@@ -57,6 +61,21 @@ export const cases = () => {
   same("a budget that stays passes", headRises(fixture("same", base, { ...base })), [])
   same("a budget that goes down passes", headRises(fixture("down", base, { ...base, "resource-summary:script:size": 800000 })), [])
   same("a new budget key passes", headRises(fixture("new", base, { ...base, "cumulative-layout-shift": 1 })), [])
+  same("a commit that deletes the config fails for each budget", headRises(fixture("deleted", base, null, (directory) => rmSync(join(directory, CONFIG)))), [
+    "total-blocking-time was removed (was 1200)",
+    "resource-summary:script:size was removed (was 820000)",
+  ])
+  same("a commit that moves the config and raises a budget fails for each budget", headRises(fixture("moved", base, null, (directory) => {
+    rmSync(join(directory, CONFIG))
+    writeFileSync(join(directory, "apps/web/perf/lighthouse.json"), JSON.stringify({ budgets: { ...base, "total-blocking-time": 5000 } }))
+  })), [
+    "total-blocking-time was removed (was 1200)",
+    "resource-summary:script:size was removed (was 820000)",
+  ])
+  same("a commit that drops the budgets object fails for each budget", headRises(fixture("no-budgets", base, null, (directory) => writeFileSync(join(directory, CONFIG), "{}"))), [
+    "total-blocking-time was removed (was 1200)",
+    "resource-summary:script:size was removed (was 820000)",
+  ])
   same("a commit with no parent passes", headRises(fixture("root", base, null)), [])
   same("a directory that is not a repository passes", headRises(join(root, "perf-budget")), [])
   const rises = headRises(REPO_ROOT)
