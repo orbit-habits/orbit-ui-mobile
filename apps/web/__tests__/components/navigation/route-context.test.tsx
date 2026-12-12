@@ -31,6 +31,8 @@ function messageAt(messages: typeof en, key: string): string {
   return message as string
 }
 
+const TWO_FAKE_ANIMATION_FRAMES_WITH_SLACK_MS = 100
+
 beforeEach(() => {
   navigation.pathname = '/'
   document.title = en.meta.title
@@ -105,7 +107,7 @@ describe('client navigation focus', () => {
   }
 
   function finishNavigation() {
-    void act(() => vi.advanceTimersByTime(40))
+    void act(() => vi.advanceTimersByTime(TWO_FAKE_ANIMATION_FRAMES_WITH_SLACK_MS))
   }
 
   it('leaves focus alone on direct load and focuses the new heading after navigation', () => {
