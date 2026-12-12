@@ -4790,6 +4790,10 @@ const branchKeyCases = async () => {
   const unsplit = scenario({ tickets: [ticket(7)], routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7", "Remaining: owner-work: run the Android emulator check; blocked by #9")])] })
   await unsplit.run()
   same("drive: a ticket with no parts whose last Remaining line holds only owner-work and blocked by items gets owner-work and no launch", [unsplit.launched.length, addedLabels(unsplit)], [0, ["owner-work"]])
+  // A `;` inside a code span is text of the item, as CommonMark reads it, so it splits no owner step into a plain build item.
+  const spanned = scenario({ tickets: [ticket(7)], routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7", "Remaining: owner-work: split each Remaining line on `;`, count the plain items, and record ``Measured: a;b``")])] })
+  await spanned.run()
+  same("drive: a semicolon inside a code span of an owner-work item splits no item, so the ticket gets owner-work and no launch", [spanned.launched.length, addedLabels(spanned)], [0, ["owner-work"]])
 
   const passedFor = (number, extra = "") => comment("owner-work-done", `Owner work passed for #${number}${extra}`, -30 * 1000)
   const passScene = (remaining, records, labels = ["repo:ui"], { body = "Do the work.", gitRoutes = [] } = {}) => scenario({ tickets: [ticket(7, { labels, body, comments: records })], routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7", remaining)])], gitRoutes })
@@ -8377,6 +8381,10 @@ const waitRemainingCases = async () => {
   same("drive: remaining split: only owner items merge with no comment", [only(owners.calls, "merge").length, splits(owners).length], [1, 0])
   const afterWait = await settled("blocked by #9; scroll to the end")
   same("drive: remaining split: a plain item after a blocked by item gets the comment and no merge", [only(afterWait.calls, "merge").length, splits(afterWait).length], [0, 1])
+  const spanned = await settled("owner-work: split each line on `;`, count the plain items")
+  same("drive: remaining split: a semicolon inside a code span merges with no comment", [only(spanned.calls, "merge").length, splits(spanned).length], [1, 0])
+  const unclosed = await settled("owner-work: split on `; then write the value")
+  same("drive: remaining split: a backtick with no closing backtick protects no semicolon", [only(unclosed.calls, "merge").length, splits(unclosed).length], [0, 1])
 }
 
 /** A locked path merges only when the ticket carries the owner's label. A missing label goes to the owner before any order, and a worker never gets a fix for it. */
