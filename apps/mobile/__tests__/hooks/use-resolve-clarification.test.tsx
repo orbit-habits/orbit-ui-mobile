@@ -4,12 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API, MAX_CLARIFICATION_VALUE_LENGTH } from '@orbit/shared/api'
 import { habitKeys } from '@orbit/shared/query'
 import type { AgentExecuteOperationResponse } from '@orbit/shared/types'
-import { apiClient } from '@/lib/api-client'
 import { useResolveClarification } from '@/hooks/use-resolve-clarification'
 
 const TestRenderer = require('react-test-renderer')
 
-vi.mock('@/lib/api-client', () => ({ apiClient: vi.fn() }))
+const fetchMock = vi.fn()
+vi.stubGlobal('fetch', fetchMock)
 
 const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } })
 const refreshedKeys = [
@@ -43,35 +43,36 @@ function renderResolver() {
     await TestRenderer.act(async () => await mutation.mutateAsync({ operationId, value }))
 }
 
-function buildResponse(status: string): AgentExecuteOperationResponse {
-  return {
+function respondWith(status: AgentExecuteOperationResponse['operation']['status']) {
+  const body: AgentExecuteOperationResponse = {
     operation: {
       operationId: 'op-1',
       sourceName: 'update_habit',
       riskClass: 'Low',
       confirmationRequirement: 'None',
-      status: status as AgentExecuteOperationResponse['operation']['status'],
+      status,
     },
   }
+  fetchMock.mockImplementation(() => Promise.resolve(Response.json(body)))
 }
 
 describe('mobile useResolveClarification', () => {
   beforeEach(() => {
-    vi.mocked(apiClient).mockReset()
+    fetchMock.mockReset()
     for (const key of [...refreshedKeys, habitKeys.detail('habit-1')]) client.setQueryData(key, [])
   })
 
   afterEach(() => client.clear())
 
   it('POSTs the trimmed value to the clarification-resolve endpoint for a valid input', async () => {
-    vi.mocked(apiClient).mockResolvedValue(buildResponse('Succeeded'))
+    respondWith('Succeeded')
 
     await renderResolver()('op-42', 'the gym')
 
-    expect(apiClient).toHaveBeenCalledWith(API.ai.clarificationResolve('op-42'), {
-      method: 'POST',
-      body: JSON.stringify({ value: 'the gym' }),
-    })
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining(API.ai.clarificationResolve('op-42')),
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ value: 'the gym' }) }),
+    )
   })
 
   it.each([
@@ -83,27 +84,27 @@ describe('mobile useResolveClarification', () => {
       status: 400,
     })
 
-    expect(apiClient).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('accepts a value exactly at the max length', async () => {
-    vi.mocked(apiClient).mockResolvedValue(buildResponse('Succeeded'))
+    respondWith('Succeeded')
 
     await renderResolver()('op-1', 'x'.repeat(MAX_CLARIFICATION_VALUE_LENGTH))
 
-    expect(apiClient).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('invalidates the habit list, search, count, and summary caches when the operation Succeeded', async () => {
-    vi.mocked(apiClient).mockResolvedValue(buildResponse('Succeeded'))
+    respondWith('Succeeded')
 
     await renderResolver()('op-1', 'the gym')
 
     expect(invalidatedKeys()).toEqual(refreshedKeys)
   })
 
-  it.each(['Failed', 'PendingConfirmation'])('does not invalidate any cache when the operation is %s', async (status) => {
-    vi.mocked(apiClient).mockResolvedValue(buildResponse(status))
+  it.each(['Failed', 'PendingConfirmation'] as const)('does not invalidate any cache when the operation is %s', async (status) => {
+    respondWith(status)
 
     await renderResolver()('op-1', 'the gym')
 

@@ -10,6 +10,7 @@
   "__tests__/hooks/use-checklist-templates.test.ts": { "local/no-cache-or-translator-spy": { "count": 2 } },
   "__tests__/hooks/use-correct-habit-dose.test.tsx": { "local/no-cache-or-translator-spy": { "count": 1 } },
   "__tests__/hooks/use-date-interpretation.test.tsx": { "local/no-cache-or-translator-spy": { "count": 6 } },
+  "__tests__/hooks/use-goals.test.ts": { "local/no-cache-or-translator-spy": { "count": 1 } },
   "__tests__/hooks/use-habit-suggestion-actions.test.tsx": { "local/no-cache-or-translator-spy": { "count": 4 } },
   "__tests__/hooks/use-habit-suggestion.test.ts": { "local/no-cache-or-translator-spy": { "count": 2 } },
   "__tests__/hooks/use-habits.test.ts": { "local/no-cache-or-translator-spy": { "count": 30 } },
