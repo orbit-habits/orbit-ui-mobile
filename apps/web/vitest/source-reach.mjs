@@ -51,7 +51,10 @@ export function sourceReach(webRoot) {
     name: 'orbit:source-reach',
     enforce: 'pre',
     transform(code, id) {
-      if (!id.includes('?') && !id.includes('node_modules') && !loadableFile.test(id) && id.startsWith(repoRoot + path.sep)) return { code: 'export default \'\'', map: null }
+      const reachedFile = !id.includes('?') && !id.includes('node_modules') && id.startsWith(repoRoot + path.sep)
+      if (reachedFile && !loadableFile.test(id)) return { code: 'export default \'\'', map: null }
+      // A shebang line breaks the import helper that Vite prepends to a script with a dynamic import. The comment keeps each line number.
+      if (reachedFile && code.startsWith('#!')) return { code: `//${code.slice(2)}`, map: null }
       const file = id.split('?')[0]
       if (!testSupportFile.test(file) || !file.startsWith(path.join(webRoot, '__tests__') + path.sep) || !readsDisk.test(code)) return null
       const targets = readsWebRoot(code) ? [webRoot, ...pathsReadBy(code, file, webRoot)] : pathsReadBy(code, file, webRoot)
