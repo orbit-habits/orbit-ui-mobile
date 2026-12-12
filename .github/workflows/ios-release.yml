@@ -183,9 +183,14 @@ jobs:
           printf '%s' "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$profiles/Orbit.mobileprovision"
           printf '%s' "$IOS_WIDGET_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$profiles/OrbitWidget.mobileprovision"
           printf '%s' "$APP_STORE_CONNECT_API_PRIVATE_KEY" > "$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8"
+      # expo prebuild exits 0 when its own pod install fails, so pod install runs here and its exit code fails the step.
+      # The waits outlast a short DNS or CDN failure of the runner.
       - name: Generate the iOS project and install pods
         working-directory: apps/mobile
-        run: ../../node_modules/.bin/expo prebuild --platform ios
+        run: |
+          ../../node_modules/.bin/expo prebuild --platform ios --no-install
+          cd ios
+          pod install || { sleep 60; pod install --repo-update; } || { sleep 180; pod install --repo-update; }
       - name: Archive the embedded app
         id: archive
         working-directory: apps/mobile

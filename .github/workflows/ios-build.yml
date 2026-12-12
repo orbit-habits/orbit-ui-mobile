@@ -134,9 +134,14 @@ jobs:
       - name: Test the compiled widget state and session adapter
         working-directory: apps/mobile
         run: ../../node_modules/.bin/vitest run __tests__/lib/ios-widget-native.test.ts __tests__/lib/ios-widget-render.test.ts
+      # expo prebuild exits 0 when its own pod install fails, so pod install runs here and its exit code fails the step.
+      # The waits outlast a short DNS or CDN failure of the runner.
       - name: Generate the iOS project and install pods
         working-directory: apps/mobile
-        run: ../../node_modules/.bin/expo prebuild --platform ios
+        run: |
+          ../../node_modules/.bin/expo prebuild --platform ios --no-install
+          cd ios
+          pod install || { sleep 60; pod install --repo-update; } || { sleep 180; pod install --repo-update; }
       - name: Compile without signing or launching a simulator
         id: compile
         working-directory: apps/mobile
