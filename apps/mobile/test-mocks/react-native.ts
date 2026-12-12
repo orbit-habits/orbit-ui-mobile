@@ -27,6 +27,9 @@ const DEFAULT_MEASURE_IN_WINDOW: MeasureInWindowImpl = (callback) =>
   callback(0, 0, 32, 32)
 
 let measureInWindowImpl: MeasureInWindowImpl = DEFAULT_MEASURE_IN_WINDOW
+// WHY: React Native returns an empty rect for a view with no layout https://github.com/facebook/react-native/blob/v0.88.1/packages/react-native/src/private/webapis/dom/nodes/ReadOnlyElement.js
+const EMPTY_RECT = { x: 0, y: 0, width: 0, height: 0 }
+let boundingClientRect = EMPTY_RECT
 let scrollToImpl: ScrollToImpl = () => {}
 let focusImpl: FocusImpl = () => {}
 let hostRefsNull = false
@@ -46,6 +49,10 @@ const textInputHandles = new Map<number, unknown>()
 let touchMode = true
 const DEFAULT_WINDOW_DIMENSIONS = { width: 412, height: 892, scale: 1, fontScale: 1 }
 let windowDimensions = DEFAULT_WINDOW_DIMENSIONS
+
+export function __setBoundingClientRect(rect: Readonly<typeof EMPTY_RECT>) {
+  boundingClientRect = rect
+}
 
 export function __setMeasureInWindowImpl(impl: MeasureInWindowImpl) {
   measureInWindowImpl = impl
@@ -122,6 +129,7 @@ const keyboardListeners = new Map<string, Set<(payload: unknown) => void>>()
 
 export function __resetTestHostConfig() {
   measureInWindowImpl = DEFAULT_MEASURE_IN_WINDOW
+  boundingClientRect = EMPTY_RECT
   scrollToImpl = () => {}
   focusImpl = () => {}
   hostRefsNull = false
@@ -166,6 +174,7 @@ function createHostComponent(name: string) {
         measureInWindow: (callback?: MeasureInWindowCallback) => {
           if (callback) measureInWindowImpl(callback, props, name)
         },
+        getBoundingClientRect: () => boundingClientRect,
         setNativeProps: (updates: HostProps) => {
           const host = nativeHosts.get(nativeTag)
           if (!host) return

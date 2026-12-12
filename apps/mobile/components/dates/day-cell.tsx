@@ -1,5 +1,6 @@
 import { DayFocusReport, MovingDaySelection } from './month-selection'
 import { DayColumnContent } from './day-column-content'
+import { DAY_NUMERAL_FONT_SIZE, useDayCircle } from './day-circle-size'
 import { MONTH_GRID_TARGET_MIN, motionDurations, motionEasings } from '@orbit/shared/theme'
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DayCellProps, DayOutcome } from '@orbit/shared/contracts/dates'
@@ -44,13 +45,13 @@ function PartialArc({ size, stroke, fraction, color }: Readonly<{ size: number; 
     strokeLinecap="round" strokeWidth={stroke} rotation={-90} origin={`${size / 2}, ${size / 2}`} />
 }
 
-type ContentsProps = Readonly<{ props: DayCellProps; outcome: DayOutcome; size: number; tokens: Tokens; pressed: boolean }>
+type ContentsProps = Readonly<{ props: DayCellProps; outcome: DayOutcome; size: number; numeralScaleLimit: number; tokens: Tokens; pressed: boolean }>
 
 function PressFill({ size, tokens }: Readonly<{ size: number; tokens: Tokens }>) {
   return <View pointerEvents="none" testID="day-press-fill" style={[styles.pressFill, { borderRadius: size / 2, backgroundColor: tokens.bgHover }]} />
 }
 
-function DayCellContents({ props, outcome, size, tokens, pressed }: ContentsProps) {
+function DayCellContents({ props, outcome, size, numeralScaleLimit, tokens, pressed }: ContentsProps) {
   const stroke = 2
   const radius = (size - stroke) / 2
   const fraction = props.scheduled && props.done !== undefined ? Math.max(0, Math.min(1, props.done / props.scheduled)) : 0.5
@@ -64,15 +65,15 @@ function DayCellContents({ props, outcome, size, tokens, pressed }: ContentsProp
       {outcome === 'partial' ? (
         <Svg width="100%" height="100%" viewBox={`0 0 ${size} ${size}`} style={styles.arc}>
           <Circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={tokens.statusEmpty} strokeWidth={stroke} />
-          <PartialArc size={size} stroke={stroke} fraction={fraction} color={tokens.primary} />
+          <PartialArc key={size} size={size} stroke={stroke} fraction={fraction} color={tokens.primary} />
         </Svg>
       ) : null}
-      <Text style={[styles.numeral, { color: textColor, fontWeight: props.today ? '500' : '400' }]}>{props.day}</Text>
+      <Text maxFontSizeMultiplier={numeralScaleLimit} style={[styles.numeral, { color: textColor, fontWeight: props.today ? '500' : '400' }]}>{props.day}</Text>
     </View>
   )
 }
 
-function HabitHistoryContents({ props, outcome, size, tokens, pressed }: ContentsProps) {
+function HabitHistoryContents({ props, outcome, size, numeralScaleLimit, tokens, pressed }: ContentsProps) {
   const missed = outcome === 'none' || outcome === 'partial'
   const dimmed = outcome === 'not-scheduled'
   let textColor = tokens.fg2
@@ -81,7 +82,7 @@ function HabitHistoryContents({ props, outcome, size, tokens, pressed }: Content
   return (
     <View testID="day-disc" style={[styles.disc, { width: size, height: size, borderRadius: size / 2, backgroundColor: outcome === 'full' ? tokens.fg1 : 'transparent', opacity: dimmed ? 0.4 : 1 }]}>
       {pressed && outcome === 'full' ? <PressFill size={size} tokens={tokens} /> : null}
-      <Text style={[styles.numeral, { color: textColor, fontWeight: props.today ? '500' : '400' }]}>{props.day}</Text>
+      <Text maxFontSizeMultiplier={numeralScaleLimit} style={[styles.numeral, { color: textColor, fontWeight: props.today ? '500' : '400' }]}>{props.day}</Text>
       {missed ? <View style={[styles.missedDot, { backgroundColor: tokens.statusEmpty }]} /> : null}
     </View>
   )
@@ -108,16 +109,17 @@ type MobileDayCellProps = DayCellProps & {
   accessibilityState?: AccessibilityState
 }
 
-function DayCellBody({ props, outcome, tokens, pressed }: Readonly<{ props: DayCellProps; outcome: DayOutcome; tokens: Tokens; pressed: boolean }>) {
-  if (props.future) return <Text testID="day-future-numeral" style={[styles.numeral, { color: tokens.fg2 }]}>{props.day}</Text>
-  if (props.habitHistory) return <HabitHistoryContents props={props} outcome={outcome} size={34} tokens={tokens} pressed={pressed} />
-  return <DayCellContents props={props} outcome={outcome} size={34} tokens={tokens} pressed={pressed} />
+function DayCellBody({ props, outcome, size, numeralScaleLimit, tokens, pressed }: ContentsProps) {
+  if (props.future) return <Text testID="day-future-numeral" maxFontSizeMultiplier={numeralScaleLimit} style={[styles.numeral, { color: tokens.fg2 }]}>{props.day}</Text>
+  if (props.habitHistory) return <HabitHistoryContents props={props} outcome={outcome} size={size} numeralScaleLimit={numeralScaleLimit} tokens={tokens} pressed={pressed} />
+  return <DayCellContents props={props} outcome={outcome} size={size} numeralScaleLimit={numeralScaleLimit} tokens={tokens} pressed={pressed} />
 }
 
-function DayCellCircle({ props, size, tokens, pressed, focused }: Readonly<{ props: DayCellProps; size: number; tokens: Tokens; pressed: boolean; focused: boolean }>) {
+function DayCellCircle({ props, tokens, pressed, focused }: Readonly<{ props: DayCellProps; tokens: Tokens; pressed: boolean; focused: boolean }>) {
+  const { size, numeralScaleLimit } = useDayCircle()
   const moving = useContext(MovingDaySelection)
   const outcome = resolveDayCellOutcome(props)
-  const contents = <DayCellBody props={props} outcome={outcome} tokens={tokens} pressed={pressed} />
+  const contents = <DayCellBody props={props} outcome={outcome} size={size} numeralScaleLimit={numeralScaleLimit} tokens={tokens} pressed={pressed} />
   const restingFill = props.loggable || props.raised ? tokens.bgWell : 'transparent'
   const backgroundColor = props.selected ? tokens.selectionBg : pressed ? 'transparent' : restingFill
   const focusVisible = focused || Boolean(props.focused)
@@ -147,7 +149,7 @@ export function DayCell(props: Readonly<MobileDayCellProps>) {
   const state = { ...props.accessibilityState, selected: props.selected, disabled: !props.loggable }
   const testID = `day-cell-${outcome}${props.outsideMonth ? '-outside-month' : ''}`
   const interacting = pressed || hovered || Boolean(props.pressed)
-  const circle = <DayCellCircle props={props} size={34} tokens={tokens} pressed={interacting} focused={focused} />
+  const circle = <DayCellCircle props={props} tokens={tokens} pressed={interacting} focused={focused} />
 
   if (interactive) {
     return <Pressable accessibilityRole="button" accessibilityLabel={buildDayCellAccessibleName(props, outcome)} accessibilityState={state}
@@ -164,7 +166,7 @@ const styles = StyleSheet.create({
   pressFill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   disc: { alignItems: 'center', justifyContent: 'center' },
   arc: { position: 'absolute', top: 0, left: 0 },
-  numeral: { fontFamily: 'GeistMono_400Regular', fontSize: 14, fontVariant: ['tabular-nums'] },
+  numeral: { fontFamily: 'GeistMono_400Regular', fontSize: DAY_NUMERAL_FONT_SIZE, fontVariant: ['tabular-nums'] },
   outsideMonth: { opacity: 0 },
   missedDot: { position: 'absolute', width: 3, height: 3, borderRadius: 2, bottom: 4 },
 })
