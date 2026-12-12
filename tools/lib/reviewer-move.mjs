@@ -100,12 +100,15 @@ export const validRowName = (name) => typeof name === "string" && TABLE_NAME.tes
  * `<dir>/reviewer-tokens/<table name>` holds the OAuth token of one row (mode 0600). `<dir>/reviewer-holder` names the row whose token
  * the secret holds now. `<dir>/reviewer-move` holds the last move of the role as JSON (`from`, `to` and `at`, with `at` in epoch milliseconds), so a restart keeps it. `swap` sets the secret of every repository to the token of a row, all or nothing: when one repository fails,
  * it sets the repositories that already changed back to the token of the old holder. It records the holder only when every set passed.
+ * `<dir>/reviewer-mixed` records that the repositories may hold different tokens: `swap` writes it when a set failed after another repository changed and the rollback was not possible or did not fully work, and a plain `--reviewer-token` that failed in any repository writes it too. A swap that passed and a plain `--reviewer-token` that passed remove it. While it exists, the driver sets all repositories to the token of the chosen row again, whatever the holder says.
+ * Precedent: Terraform marks an object tainted when a multi step create fails partway, and the next apply replaces it (https://developer.hashicorp.com/terraform/cli/v1.9.x/state/taint).
  * Nothing here prints or returns a token.
  */
 export const reviewerSecretStore = ({ dir, slugs, runGh }) => {
   const tokenFile = (name) => join(dir, "reviewer-tokens", name)
   const holderFile = join(dir, "reviewer-holder")
   const moveFile = join(dir, "reviewer-move")
+  const mixedFile = join(dir, "reviewer-mixed")
   const store = {
     holder: () => {
       try { return readFileSync(holderFile, "utf8").trim() || null } catch { return null }
@@ -118,6 +121,9 @@ export const reviewerSecretStore = ({ dir, slugs, runGh }) => {
     },
     setHolder: (name) => { mkdirSync(dir, { recursive: true }); writeFileSync(holderFile, `${name}\n`) },
     clearHolder: () => { rmSync(holderFile, { force: true }); rmSync(moveFile, { force: true }) },
+    mixed: () => existsSync(mixedFile),
+    markMixed: () => { mkdirSync(dir, { recursive: true }); writeFileSync(mixedFile, "\n") },
+    clearMixed: () => { rmSync(mixedFile, { force: true }) },
     move: () => {
       try {
         const { from, to, at } = JSON.parse(readFileSync(moveFile, "utf8"))
@@ -134,11 +140,16 @@ export const reviewerSecretStore = ({ dir, slugs, runGh }) => {
         const old = store.holder()
         const failed = `the secret did not change in ${slug}`
         if (changed.length === 0) return { ok: false, reason: failed }
-        if (old === null || !store.has(old)) return { ok: false, reason: `${failed}; the rollback of ${changed.join(", ")} is not possible: ${old === null ? "no holder is recorded" : `no saved Pullfrog token for the row ${old}`}` }
+        if (old === null || !store.has(old)) {
+          store.markMixed()
+          return { ok: false, reason: `${failed}; the rollback of ${changed.join(", ")} is not possible: ${old === null ? "no holder is recorded" : `no saved Pullfrog token for the row ${old}`}` }
+        }
         const stuck = []
         for (const done of changed) if (await setOne(done, old) !== 0) stuck.push(done)
+        if (stuck.length > 0) store.markMixed()
         return { ok: false, reason: stuck.length === 0 ? `${failed}; the rollback to the row ${old} worked` : `${failed}; the rollback to the row ${old} failed in ${stuck.join(", ")}` }
       }
+      store.clearMixed()
       store.setHolder(name)
       return { ok: true }
     },
