@@ -6132,6 +6132,70 @@ const twoAccountCases = async () => {
   await failedSwap.run()
   same("drive: a failed secret swap rolls back, keeps the hold and logs the reason once", [failedSwap.env.reviewerSecret.holder(), moveLines(failedSwap).length, requested(failedSwap), failedSwap.env.lines.filter((line) => line.includes(holdText)).length, swapHoldLines(failedSwap).map((line) => line.slice(line.indexOf("reviewer hold")))], ["main", 0, [], 3, ["reviewer hold (the Pullfrog login stays on main: the secret did not change in thomasluizon/orbit-api; the rollback to the row main worked)"]])
 
+  // A first move that fails in orbit-api with no holder recorded leaves the repositories mixed: the tick after the stop ends sets all three to the declared row.
+  const mixedSlugs = ["thomasluizon/orbit-ui-mobile", "thomasluizon/orbit-api", "thomasluizon/orbit-landing-page"]
+  const mixedScene = swapScene()
+  const mixedSecrets = {}
+  let mixedFailing = "t-worker"
+  mixedScene.env.reviewerSecret = reviewerSecretStore({
+    dir: mixedScene.env.stateDir,
+    slugs: mixedSlugs,
+    runGh: async (args, input) => {
+      mixedScene.calls.push(["reviewerSecret", args, input])
+      const slug = args[args.indexOf("--repo") + 1]
+      if (slug === "thomasluizon/orbit-api" && input === mixedFailing) return { status: 1, stdout: "", stderr: "" }
+      mixedSecrets[slug] = input
+      return { status: 0, stdout: "", stderr: "" }
+    },
+  })
+  const differing = (want) => mixedSlugs.filter((slug) => mixedSecrets[slug] !== want).length
+  await mixedScene.run()
+  same("drive: a first move that fails in orbit-api with no holder leaves the secrets mixed and records it", [mixedScene.env.reviewerSecret.mixed(), mixedScene.env.reviewerSecret.holder(), mixedSecrets, moveLines(mixedScene).length], [true, null, { "thomasluizon/orbit-ui-mobile": "t-worker" }, 0])
+  mixedScene.mem.stoppedUntil = null
+  const mixedCalls = () => only(mixedScene.calls, "reviewerSecret").length
+  const beforeRepair = mixedCalls()
+  mixedFailing = "t-main"
+  mixedScene.env.now = () => NOW + 2 * MINUTE
+  await mixedScene.run()
+  same("drive: a first repair try that fails in orbit-api keeps the mixed state and logs the reason with the mixed prefix once", [mixedCalls() - beforeRepair, mixedScene.env.reviewerSecret.mixed(), swapHoldLines(mixedScene).filter((line) => line.includes("the secrets are mixed: ")).length], [2, true, 1])
+  const afterTry = mixedCalls()
+  mixedFailing = null
+  mixedScene.env.now = () => NOW + 6 * MINUTE
+  await mixedScene.run()
+  same("drive: a second repair try inside 10 minutes of the first try makes no gh call", [mixedCalls() - afterTry, mixedScene.env.reviewerSecret.mixed()], [0, true])
+  mixedScene.env.now = () => NOW + 13 * MINUTE
+  await mixedScene.run()
+  same("drive: the tick after the stop of the declared row ended sets all three repositories to its token, names it the holder and clears the mixed state", [differing("t-main"), mixedScene.env.reviewerSecret.holder(), mixedScene.env.reviewerSecret.mixed()], [0, "main", false])
+  same("drive: a repair of the holder row logs once, writes no move line and sets no move", [mixedScene.messages.filter((line) => line.includes(" reviewer repair (")).map((line) => line.slice(line.indexOf("reviewer repair"))), moveLines(mixedScene).length, mixedScene.env.reviewerSecret.move(), mixedScene.mem.reviewerMove ?? null], [["reviewer repair (the secrets of the three repositories were mixed and now hold the token of main)"], 0, null, null])
+  const afterRepair = mixedCalls()
+  mixedScene.env.now = () => NOW + 40 * MINUTE
+  await mixedScene.run()
+  same("drive: a tick with no mixed state makes no gh call", mixedCalls() - afterRepair, 0)
+  const stuckScene = swapScene({ tokens: { main: "t-main", worker: "t-worker" } })
+  stuckScene.env.reviewerSecret.markMixed()
+  stuckScene.env.reviewerSecret.save("worker", "t-worker")
+  stuckScene.mem.stoppedUntil = null
+  stuckScene.env.reviewerSecret.setHolder("main")
+  await stuckScene.run()
+  same("drive: a mixed state with the holder row recorded repairs to the holder row token", [secretTokens(stuckScene), stuckScene.env.reviewerSecret.mixed(), moveLines(stuckScene).length], [["t-main", "t-main", "t-main"], false, 0])
+  // The declared row waits on a weekly pace stop with no limit, so the login stays on the holder `worker`, and the mixed secrets are repaired to its token.
+  const workerRepair = swapScene({ limited: false, reading: stoppedReading })
+  workerRepair.env.reviewerSecret.setHolder("worker")
+  workerRepair.env.reviewerSecret.markMixed()
+  await workerRepair.run()
+  same("drive: a mixed state on a holder that is not the declared row, with the declared row on a weekly stop only, repairs to the holder token with one repair line and no move", [secretTokens(workerRepair), workerRepair.env.reviewerSecret.mixed(), workerRepair.env.reviewerSecret.holder(), workerRepair.messages.filter((line) => line.includes(" reviewer repair (")).map((line) => line.slice(line.indexOf("reviewer repair"))), moveLines(workerRepair).length], [["t-worker", "t-worker", "t-worker"], false, "worker", ["reviewer repair (the secrets of the three repositories were mixed and now hold the token of worker)"], 0])
+  const noToken = swapScene({ tokens: { worker: "t-worker" } })
+  noToken.env.reviewerSecret.markMixed()
+  noToken.mem.stoppedUntil = null
+  await noToken.run()
+  await noToken.run()
+  same("drive: a repair with no saved token for the chosen row holds and logs that the secrets are mixed once", [secretTokens(noToken), noToken.env.reviewerSecret.mixed(), swapHoldLines(noToken).map((line) => line.slice(line.indexOf("reviewer hold")))], [[], true, ["reviewer hold (the Pullfrog login stays on main: the secrets are mixed: no saved Pullfrog token for the row main)"]])
+  const dryRepair = swapScene({ dryRun: true })
+  dryRepair.env.reviewerSecret.markMixed()
+  dryRepair.mem.stoppedUntil = null
+  await dryRepair.run()
+  same("drive: a dry run never repairs the mixed secrets", [secretTokens(dryRepair), dryRepair.env.reviewerSecret.mixed()], [[], true])
+
   const dryMove = swapScene({ dryRun: true })
   await dryMove.run()
   same("drive: a dry run swaps no secret, keeps the hold and logs why once", [secretTokens(dryMove), dryMove.env.reviewerSecret.holder(), moveLines(dryMove).length, swapHoldLines(dryMove).map((line) => line.slice(line.indexOf("reviewer hold"))), dryMove.env.lines.filter((line) => line.includes(holdText)).length], [[], null, 0, ["reviewer hold (the Pullfrog login stays on main: a dry run changes no secret)"], 3])
