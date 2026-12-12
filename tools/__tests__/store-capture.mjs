@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
+import { androidDevice } from "../lib/store-capture-devices.mjs"
 import { getDemoAccounts } from "../lib/store-demo-accounts.mjs"
 import { run } from "../store-capture.mjs"
 import { T, check, root, same, stage } from "./_harness.mjs"
@@ -38,8 +39,10 @@ const fakeApp = (faults) => {
     const thread = { type: "ScrollArea", box: [0, 289, 1080, 1982], children: [message, card] }
     return [tab, { id: "shell-conversation", box: [0, 0, 1080, 2424], children: [thread] }]
   }
-  const xml = ({ id = "", label = "", type, box: [left, top, right, bottom], children = [] }) =>
-    `<node resource-id="${id}" text="${label.replaceAll("'", "&apos;")}" class="${type ? "android.widget.ScrollView" : "android.view.View"}" bounds="[${left},${top}][${right},${bottom}]">${children.map(xml).join("")}</node>`
+  const xml = ({ id = "", label = "", type, box: [left, top, right, bottom], children = [] }) => {
+    const attributes = `resource-id="${id}" text="${label.replaceAll("'", "&apos;")}" class="${type ? "android.widget.ScrollView" : "android.view.View"}" bounds="[${left},${top}][${right},${bottom}]"`
+    return children.length ? `<node ${attributes}>${children.map(xml).join("")}</node>` : `<node ${attributes} />`
+  }
   const tree = ({ id, label, type, box: [left, top, right, bottom], children = [] }) => ({ AXUniqueId: id, AXLabel: label, type: type ?? "Group", frame: { x: left, y: top, width: right - left, height: bottom - top }, children: children.map(tree) })
   return {
     state,
@@ -119,6 +122,10 @@ export const cases = async () => {
     same(`store-capture: ${name} exits 1`, await run(args, ENV, stale), 1)
     T(`store-capture: ${name} is named, its screen is not taken and the emulator stops`, stale.errors.some((line) => line.includes(`${slug}: ${reason}`)) && stale.shots.length === (slug === "06-routine" ? 5 : 4) && stale.log.at(-1).endsWith("emu kill"), stale.errors.join("\n"))
   }
+
+  const dump = `<node class="android.widget.ScrollView" bounds="[0,0][9,9]"><node text="in" bounds="[0,0][9,5]" /></node><node text="after" bounds="[0,9][9,18]" />`
+  const { nodes } = await androidDevice({ exec: (command, list) => (list.at(-1).startsWith("cat") ? dump : "") }).read()
+  same("store-capture: a node after a scroll view is in no scroll view", nodes.map((node) => Boolean(node.scroll)), [false, true, false])
 
   const slow = fakeSeams({ slow: 3 })
   same("store-capture: a chat and a tab that are drawn late are waited for", await run(args, ENV, slow), 0)
