@@ -18,7 +18,7 @@ const USAGE = `usage: store-capture.mjs --raw <dir> [--apk <file>] [--app <dir>]
   --raw <dir>       output directory (required)
   --apk <file>      production APK: captures android-phone on the emulator Orbit_Store_API_35
   --app <dir>       production Orbit.app of the simulator: captures iphone (a Pro Max) and ipad (a 13 inch iPad Pro).
-                    Needs Xcode. DEVELOPER_DIR selects it. Each simulator shuts down after its capture.
+                    Needs Xcode and AXe. DEVELOPER_DIR selects Xcode. Each simulator shuts down after its capture.
   --help, -h        print this usage and exit 0
   The other options and STORE_SEED_ENCRYPTION_KEY are those of store-demo-seed.mjs.
 
@@ -37,10 +37,29 @@ const BEFORE_CHAT = [
   ["03-create", ({ account }) => `orbit:///habits/new?title=${encodeURIComponent(account.createTitle)}`, 3500],
 ]
 
+/** Why the screen is not the conversation with the message of the person and its habit cards, or null. */
+const conversationProblem = ({ keyboard, nodes }, { chat, habits }) => {
+  if (keyboard) return "the keyboard is open"
+  const thread = nodes.find((node) => node.scroll && node.label === chat.userPrompt)?.scroll
+  // WHY: Android cuts the box of a part that is half hidden to the box of its scroll view, so an equal edge is hidden.
+  const shown = new Set(nodes.filter((node) => thread && node.scroll === thread && node.top > thread.top && node.bottom < thread.bottom).map((node) => node.label))
+  const titles = [chat.walkIndex, chat.readIndex, chat.journalIndex].map((index) => habits[index].title)
+  const hidden = [chat.userPrompt, ...titles].find((label) => !shown.has(label))
+  return hidden ? `"${hidden}" is not in view` : null
+}
+
+/** Why the screen is not the All tab of Today, or null. */
+const allProblem = ({ nodes }) => {
+  if (nodes.some((node) => node.id === "shell-conversation")) return "the chat is open"
+  return nodes.some((node) => node.id.startsWith("segment-all-selected")) ? null : "the All tab is not selected"
+}
+
 /** Signs a seeded account in on a prepared device and captures its screens into `outDir`. Returns the slugs. */
 export const captureAccount = async (device, account, userId, { psql, api, today, outDir, sleep }) => {
   const taken = []
-  const shoot = async (slug) => {
+  const shoot = async (slug, problemOf) => {
+    const problem = problemOf && problemOf(await device.read(), account)
+    if (problem) throw new Error(`${device.name} ${account.locale} ${slug}: ${problem}`)
     await device.screenshot(join(outDir, `${slug}.png`))
     taken.push(slug)
   }
@@ -59,9 +78,10 @@ export const captureAccount = async (device, account, userId, { psql, api, today
   psql(`UPDATE "ProactiveItems" SET "EndedAtUtc" = NOW(), "OpenedAtUtc" = NOW() WHERE "UserId" = ${sqlLit(userId)};`)
   await device.open("orbit:///chat")
   await sleep(4500)
-  await shoot("01-conversation")
-  await device.showAll(account)
-  await shoot("06-routine")
+  await device.showConversation(account.chat.userPrompt)
+  await shoot("01-conversation", conversationProblem)
+  await device.showAll()
+  await shoot("06-routine", allProblem)
   return taken
 }
 

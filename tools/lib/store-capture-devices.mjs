@@ -1,5 +1,6 @@
 // The device adapters of the store capture: adb on the dedicated emulator and simctl on an iOS simulator.
-// `exec` and `sleep` are the seams. An adapter has name, prepare, reset, open, screenshot, showAll and close.
+// `exec` and `sleep` are the seams. An adapter has name, prepare, reset, open, read, screenshot, showConversation,
+// showAll and close. `read` returns { keyboard, nodes }: each node has id, label, its box and the box of its scroll view.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
@@ -10,6 +11,39 @@ const attempt = (action) => {
     action()
   } catch {}
 }
+
+const ENTITIES = { quot: '"', apos: "'", lt: "<", gt: ">", amp: "&" }
+const decode = (value) => value.replace(/&(?:#(\d+)|(\w+));/g, (entity, code, name) => (code ? String.fromCodePoint(Number(code)) : (ENTITIES[name] ?? entity)))
+
+/** The nodes of a uiautomator dump. */
+const dumpNodes = (xml) => {
+  const scrolls = [undefined]
+  const nodes = []
+  for (const [tag, closing, attributes] of xml.matchAll(/<(\/)?node\b([^>]*)>/g)) {
+    if (closing) {
+      scrolls.pop()
+      continue
+    }
+    const at = (name) => decode(attributes.match(new RegExp(` ${name}="([^"]*)"`))?.[1] ?? "")
+    const [left, top, right, bottom] = (at("bounds").match(/\d+/g) ?? []).map(Number)
+    nodes.push({ id: at("resource-id"), label: at("text") || at("content-desc"), left, top, right, bottom, scroll: scrolls.at(-1) })
+    if (!tag.endsWith("/>")) scrolls.push(at("class").endsWith("ScrollView") ? { left, top, right, bottom } : scrolls.at(-1))
+  }
+  return nodes
+}
+
+/** The nodes of the accessibility tree of `axe describe-ui`. */
+const treeNodes = (json) => {
+  const walk = (node, scroll) => {
+    const { x, y, width, height } = node.frame
+    const box = { left: x, top: y, right: x + width, bottom: y + height }
+    const inner = node.type === "ScrollArea" ? box : scroll
+    return [{ id: node.AXUniqueId ?? "", label: node.AXLabel ?? "", ...box, scroll }, ...(node.children ?? []).flatMap((child) => walk(child, inner))]
+  }
+  return JSON.parse(json).flatMap((node) => walk(node))
+}
+
+const center = ({ left, top, right, bottom }) => [Math.round((left + right) / 2), Math.round((top + bottom) / 2)]
 
 export const androidDevice = ({ adbPath, serial, apk, apiPort, exec, sleep }) => {
   const adb = (...args) => exec(adbPath, ["-s", serial, ...args])
@@ -24,13 +58,17 @@ export const androidDevice = ({ adbPath, serial, apk, apiPort, exec, sleep }) =>
     for (const command of ["enter", "clock -e hhmm 0941", "battery -e level 100 -e plugged false", "network -e wifi show -e level 4", "network -e mobile hide", "notifications -e visible false"]) demo(command)
   }
   const open = (url) => shell(`am start -W -a android.intent.action.VIEW -d '${url}' ${APP_ID}`)
-  const tapText = (label) => {
+  const read = async () => {
+    // WHY: a dump that fails must not leave the file of an earlier screen.
+    shell("rm -f /sdcard/window_dump.xml")
     shell("uiautomator dump /sdcard/window_dump.xml")
-    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-    const match = shell("cat /sdcard/window_dump.xml").match(new RegExp(`(?:text|content-desc)="${escaped}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`))
-    if (!match) throw new Error(`no "${label}" in the Android UI dump`)
-    const [left, top, right, bottom] = match.slice(1).map(Number)
-    shell(`input tap ${Math.round((left + right) / 2)} ${Math.round((top + bottom) / 2)}`)
+    const nodes = dumpNodes(shell("cat /sdcard/window_dump.xml"))
+    return { keyboard: shell("dumpsys input_method").includes("mInputShown=true"), nodes }
+  }
+  // WHY: hide-ime fails when no keyboard is open.
+  const hideKeyboard = async () => {
+    attempt(() => shell("cmd input_method hide-ime"))
+    await sleep(500)
   }
   return {
     name: "android-phone",
@@ -49,16 +87,20 @@ export const androidDevice = ({ adbPath, serial, apk, apiPort, exec, sleep }) =>
       await sleep(4500)
       statusBar()
     },
+    read,
+    showConversation: hideKeyboard,
     screenshot: async (file) => {
-      // WHY: hide-ime fails when no keyboard is open.
-      attempt(() => shell("cmd input_method hide-ime"))
-      await sleep(500)
+      await hideKeyboard()
       writeFileSync(file, exec(adbPath, ["-s", serial, "exec-out", "screencap", "-p"], { encoding: "buffer" }))
     },
-    showAll: async (account) => {
+    showAll: async () => {
+      // WHY: a link to Today leaves an open chat on top, and a new start of the app does not.
+      shell(`am force-stop ${APP_ID}`)
       open("orbit:///")
-      await sleep(3500)
-      tapText(account.allLabel)
+      await sleep(4500)
+      const tab = (await read()).nodes.find((node) => node.id.startsWith("segment-all-"))
+      if (!tab) throw new Error("no All tab in the Android UI dump")
+      shell(`input tap ${center(tab).join(" ")}`)
       await sleep(3000)
     },
     // WHY: the emulator may have already stopped, and kill then fails.
@@ -106,13 +148,20 @@ const storeNotificationsAsked = (file) => {
 
 export const iosDevice = ({ name, app, exec, sleep }) => {
   const developerDir = process.env.DEVELOPER_DIR || "/Applications/Xcode.app/Contents/Developer"
-  const simctl = (...args) => exec("xcrun", ["simctl", ...args], { env: { ...process.env, DEVELOPER_DIR: developerDir } })
+  const env = { ...process.env, DEVELOPER_DIR: developerDir }
+  const simctl = (...args) => exec("xcrun", ["simctl", ...args], { env })
   const found = Object.values(JSON.parse(simctl("list", "devices", "available", "-j")).devices)
     .flat()
     .filter((device) => SIMULATORS[name].test(device.name))
   const udid = (found.find((device) => device.state === "Booted") ?? found[0])?.udid
   if (!udid) throw new Error(`no available simulator matches ${SIMULATORS[name]}`)
   const spawn = (...args) => simctl("spawn", udid, ...args)
+  // AXe (brew install cameroncooke/axe/axe) reads the screen and touches it, which simctl cannot do.
+  const axe = (...args) => exec("axe", [...args, "--udid", udid], { env })
+  const read = async () => {
+    const nodes = treeNodes(axe("describe-ui"))
+    return { keyboard: nodes.some((node) => node.id.startsWith("UIKeyboard")), nodes }
+  }
   const manifestFile = () => join(simctl("get_app_container", udid, APP_ID, "data").trim(), "Library", "Application Support", APP_ID, "RCTAsyncLocalStorage_V1", "manifest.json")
   const launch = async () => {
     // WHY: the first launch after an install can fail while the simulator registers the app.
@@ -158,7 +207,24 @@ export const iosDevice = ({ name, app, exec, sleep }) => {
       await launch()
       await sleep(3500)
     },
+    read,
     screenshot: async (file) => simctl("io", udid, "screenshot", file),
+    // The composer takes the focus, and the keyboard then moves the thread to its end. So scroll up to the message
+    // of the person, then tap it: a tap on a part that takes no touch closes the keyboard.
+    showConversation: async (prompt) => {
+      const message = async () => (await read()).nodes.find((node) => node.scroll && node.label === prompt)
+      let found = await message()
+      for (let swipes = 0; swipes < 3 && found && found.top <= found.scroll.top; swipes++) {
+        const [x] = center(found.scroll)
+        axe("swipe", "--start-x", String(x), "--start-y", String(Math.round(found.scroll.top) + 40), "--end-x", String(x), "--end-y", String(Math.round(found.scroll.bottom) - 20), "--duration", "0.5")
+        await sleep(1500)
+        found = await message()
+      }
+      if (!found || !(await read()).keyboard) return
+      const [x, y] = center(found)
+      axe("tap", "-x", String(x), "-y", String(y))
+      await sleep(1500)
+    },
     showAll: async () => {
       simctl("terminate", udid, APP_ID)
       await sleep(800)

@@ -61,7 +61,7 @@ Run the tests with `node tools/test-tools.mjs [--only <module>]`. Read `tools/CO
 - `check-owner-names.mjs`: after a repository transfer, runs `git grep` for the old owner name in each repository path and fails for each hit that `owner-names-kept.json` does not keep. Each entry has `repo`, `path` (a glob), an optional `pattern` and a `reason`.
 - `testflight-access.mjs`, `lib/app-store-connect.mjs`: App Store Connect access for TestFlight.
 - `android-boot.mjs`, `android-emulator.mjs`, `ios-simulator.mjs`: start and drive the local devices.
-- `store-demo-seed.mjs`, `store-build.mjs`, `store-capture.mjs`, `store-images.mjs`: seed the demo accounts, build the production simulator app and APK in capture mode from a detached worktree of `origin/main`, capture the raw store screens and render the store images.
+- `store-demo-seed.mjs`, `store-build.mjs`, `store-capture.mjs`, `store-images.mjs`: seed the demo accounts, build the production simulator app and APK in capture mode from a detached worktree of `origin/main`, capture the raw store screens and render the store images. The capture of the iPhone and the iPad needs AXe (`brew install cameroncooke/axe/axe`).
 - `store-capture-api.mjs`: run a command, such as `store-capture.mjs`, against an orbit-api build on the isolated `orbit_store_capture` database, and drop the database when the command ends or on SIGINT and SIGTERM.
 - `store-contact-sheet.mjs`: draw the four contact sheets (each store and locale) of the listing text and the store images in headless Chromium, for the owner to approve before an upload.
 - `generate-brand-assets.mjs`: builds the brand images.
