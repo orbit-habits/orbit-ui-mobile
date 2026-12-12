@@ -8364,6 +8364,9 @@ const waitRemainingCases = async () => {
   same("drive: wait item: a workflow named by its title merges with no comment", [only(byName.calls, "merge").length, notes(byName).length, bodies(byName).length], [1, 0, 0])
   const unparsed = await settled("wait: read the release later")
   same("drive: wait item: an item that names no repository, workflow and check is rewritten and merges", [only(unparsed.calls, "merge").length, notes(unparsed).length, bodies(unparsed)], [1, 1, [BODY("owner-work: read the release later")]])
+  // A `;` inside a code span is text of the item, so the rewrite reads the item whole, as the check of the item does.
+  const spannedWait = await settled("wait: no such workflow `a;b` check")
+  same("drive: wait item: an unreadable item with a semicolon in a code span is rewritten whole, with one comment, and merges", [bodies(spannedWait), notes(spannedWait).length, only(spannedWait.calls, "merge").length], [[BODY("owner-work: no such workflow `a;b` check")], 1, 1])
   const plain = await settled("read the log; owner-work: check the emulator")
   same("drive: wait item: a Remaining line with no wait item merges with no comment", [only(plain.calls, "merge").length, notes(plain).length, bodies(plain).length], [1, 0, 0])
 

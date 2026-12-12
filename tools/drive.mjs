@@ -2738,7 +2738,7 @@ const ownerWorkBody = (body, unreadable) => {
   const line = REMAINING_LINE.exec(body)?.[0]
   if (line === undefined) return body
   const items = new Set(unreadable.map(({ item }) => item))
-  const rewritten = line.replace(/^Remaining:/, "").split(";").map((part) => (items.has(part.trim()) ? part.replace(/wait:/i, "owner-work:") : part)).join(";")
+  const rewritten = remainingParts(line.replace(/^Remaining:/, "")).map((part) => (items.has(part.trim()) ? part.replace(/wait:/i, "owner-work:") : part)).join(";")
   return body.replace(line, () => `Remaining:${rewritten}`)
 }
 
@@ -5129,16 +5129,15 @@ const runsLastOpen = (tickets, ticket) => {
 const remainingLineOf = (pull) => REMAINING_LINE.exec(pull.body)?.[0].trim() ?? null
 
 /**
- * The items of a Remaining line, trimmed. A `;` separates two items, except inside a code span: as in CommonMark, a run of backticks opens a span
- * that the next run of the same length closes, and a run with no closing run is plain text.
+ * The untrimmed segments of Remaining text between its `;` separators. A `;` separates two segments, except inside a code span: as in CommonMark, a run of
+ * backticks opens a span that the next run of the same length closes, and a run with no closing run is plain text.
  */
-const remainingItems = (line) => {
-  const text = line.replace(/^Remaining:/, "")
-  const items = []
+const remainingParts = (text) => {
+  const parts = []
   let start = 0
   for (let index = 0; index < text.length; ) {
     if (text[index] === ";") {
-      items.push(text.slice(start, index))
+      parts.push(text.slice(start, index))
       start = ++index
       continue
     }
@@ -5150,9 +5149,12 @@ const remainingItems = (line) => {
     const close = new RegExp(`(?<!\`)${run}(?!\`)`).exec(text.slice(index + run.length))
     index += run.length + (close === null ? 0 : close.index + run.length)
   }
-  items.push(text.slice(start))
-  return items.map((item) => item.trim()).filter(Boolean)
+  parts.push(text.slice(start))
+  return parts
 }
+
+/** The items of a Remaining line, trimmed. */
+const remainingItems = (line) => remainingParts(line.replace(/^Remaining:/, "")).map((item) => item.trim()).filter(Boolean)
 
 const waitBranch = (ticket, pullNumber) => `chore/ticket-${ticket.number}-wait-${pullNumber}`
 const waitCloseLine = (pullNumber) => `Closed by the driver: #${pullNumber} wait met.`
