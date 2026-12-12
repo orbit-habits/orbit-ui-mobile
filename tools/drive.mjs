@@ -1897,14 +1897,21 @@ const ciSeenUntil = (pull) => {
  * is a change that the CI never tested together with the pull request. A commit that the head holds is tested, so it never counts: this ends
  * the loop that an update would start. A read that git cannot answer throws, so no merge goes out on a base that the driver did not see.
  */
-const sharedUnseenPaths = async (env, repoPath, pull, base) => {
+const sharedUnseenPaths = async (env, repoPath, pull, base, held = new Set()) => {
   const seenUntil = ciSeenUntil(pull)
   const own = new Set(pull.files.filter((path) => CODE_PATH.test(path)))
   if (seenUntil === null || own.size === 0) return []
   await fetchPull(env, repoPath, pull, base)
-  const unseen = await env.git(repoPath, ["log", `--since=${new Date(seenUntil).toISOString()}`, "--format=", "--name-only", "--no-renames", "-z", `origin/${base}`, `^${pull.headSha}`])
+  // Each commit comes as \x01<sha>, then its paths. `held` names the squash commits whose content the head holds: only those commits are dropped, so a commit of main that landed before them still counts.
+  const unseen = await env.git(repoPath, ["log", `--since=${new Date(seenUntil).toISOString()}`, "--format=%x01%H", "--name-only", "--no-renames", "-z", `origin/${base}`, `^${pull.headSha}`])
   if (unseen.status !== 0) throw new Error(`git log of origin/${base} for ${pull.number} failed: ${unseen.stderr.trim()}`)
-  return [...new Set(unseen.stdout.split(/[\0\n]/).filter((path) => own.has(path)))].sort()
+  const paths = new Set()
+  let commit = null
+  for (const entry of unseen.stdout.split(/[\0\n]/)) {
+    if (entry.startsWith("\x01")) commit = entry.slice(1)
+    else if (own.has(entry) && !held.has(commit)) paths.add(entry)
+  }
+  return [...paths].sort()
 }
 
 /** The log reason of an update for shared paths: the paths, or the first 5 and the count of the rest. */
@@ -1914,9 +1921,12 @@ const staleReason = (shared) => `main changed ${shared.length > 5 ? `${shared.sl
  * Every plan of a repository ends before its first merge runs, so a merge of this tick is a commit that no plan read from main.
  * A planned merge into the default branch becomes an update when a pull request that merged earlier in the tick changed a code path that this one also changes.
  */
-const afterMergesOfTick = (ctx, pull, action) => {
-  if (pull.baseRef !== ctx.state.defaultBranch) return action
-  const landed = new Set([...ctx.mergedPulls].filter((other) => other.baseRef === ctx.state.defaultBranch).flatMap((other) => other.files ?? []))
+const afterMergesOfTick = (ctx, pull, action, plan) => {
+  // A stacked child that the plan retargets merges into the default branch too. Its head holds the pull requests below it, so their merges never count.
+  const retargeted = plan.some((entry) => entry.type === "retarget" && entry.base === ctx.state.defaultBranch)
+  if (pull.baseRef !== ctx.state.defaultBranch && !retargeted) return action
+  const below = retargeted ? pullsBelow(ctx.state.pulls, pull) : []
+  const landed = new Set([...ctx.mergedPulls].filter((other) => (other.retargetedTo ?? other.baseRef) === ctx.state.defaultBranch && !below.includes(other)).flatMap((other) => other.files ?? []))
   const shared = [...new Set((pull.files ?? []).filter((path) => CODE_PATH.test(path) && landed.has(path)))].sort()
   return shared.length === 0 ? action : { type: "update", reason: staleReason(shared) }
 }
@@ -2421,7 +2431,9 @@ export const planPull = async (env, mem, tickContext, pull) => {
   if (dependabot && bar.includes("dependabot-major")) return park(`Dependabot pull request ${item} is a major update`)
   if (bar.length === 0) {
     // A stacked pull request merges into its parent branch, so only a merge into the default branch can meet a base that the CI did not see.
-    const shared = pull.baseRef === state.defaultBranch ? await sharedUnseenPaths(env, env.config.repos[repoKey], pull, state.defaultBranch) : []
+    // The squash commits of the pull requests below that merged in this tick hold content that the head holds: the retarget path proved that the head holds its parent's head.
+    const held = new Set(below.filter((other) => mergedPulls.has(other)).map((other) => other.mergeCommit).filter(Boolean))
+    const shared = pull.baseRef === state.defaultBranch ? await sharedUnseenPaths(env, env.config.repos[repoKey], pull, state.defaultBranch, held) : []
     // Being behind the base branch alone never updates a branch. A code path that the base gained after the CI started, and that this pull request also changes, does.
     // A re-run never helps: it runs on the old test merge commit, and only a push builds a new one.
     if (shared.length > 0) return [...actions, { type: "update", reason: staleReason(shared) }]
@@ -2948,6 +2960,12 @@ const mergePull = async (env, mem, repoKey, pull) => {
   await applyRequiredChecks(env, repoKey, { before }).catch((error) => requiredChecksError(env, mem, repoKey, error))
 }
 
+/** The squash commit of a merged pull request, or null when GitHub does not name it. The merge went through, so a failed read never fails it. */
+const squashOf = async (env, repoKey, pull) => {
+  const oid = (await env.gh(["pr", "view", String(pull.number), "--repo", env.slugOf(repoKey), "--json", "mergeCommit", "--jq", ".mergeCommit.oid"]).catch(() => "")).trim()
+  return /^[0-9a-f]{40}$/.test(oid) ? oid : null
+}
+
 const STAGE_TIMES_FILE = "stage-times.jsonl"
 
 const readStageTimes = (env) => {
@@ -3170,7 +3188,11 @@ const executeAction = async (env, mem, ctx, pull, action) => {
   const ticket = pull.tracks === null ? null : ticketMap.get(pull.tracks) ?? null
   const part = ticket === null ? null : partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
   switch (action.type) {
-    case "retarget": return env.github.retarget(repoKey, pull.number, action.base)
+    case "retarget":
+      await env.github.retarget(repoKey, pull.number, action.base)
+      // The list keeps the old base for the plans of this tick. The tick-merge guard of a later pull request reads the new base here.
+      pull.retargetedTo = action.base
+      return undefined
     case "resolve-threads": return env.github.resolveThreads(action.ids)
     case "request":
       if (action.ticketComment) await env.github.comment(repoKey, pull.number, ticketComment({ repository: env.config.tickets.repository, ticket, part }))
@@ -3206,7 +3228,9 @@ const executeAction = async (env, mem, ctx, pull, action) => {
     // and a merge candidate whose changed code path main gained after the CI started needs a new CI on the new base.
     case "update": return updateBranch(env, repoKey, pull)
     case "merge":
+      // A child that stacks on this pull request and merges in this tick holds this squash commit's content, so its check of unseen paths drops it.
       await mergePull(env, mem, repoKey, pull)
+      pull.mergeCommit = await squashOf(env, repoKey, pull)
       // The list of the repository keeps the pull request for this tick, so its state says that it left OPEN.
       pull.state = "MERGED"
       mem.health.merged = true
@@ -3295,7 +3319,7 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
       // The plan ran before any action, so a child whose base pull request merged in this tick planned against an open base. It plans again and takes the retarget path.
       const baseMerged = pull.baseRef !== ctx.state.defaultBranch && ctx.state.pulls.some((other) => other.headRef === pull.baseRef && ctx.mergedPulls.has(other))
       const replanned = labelled || baseMerged ? [...planned1.filter((action) => action.type === "resolve-threads"), ...await planAgain()] : planned1
-      const plan = firstRequestOnly(ctx.confirm, item, replanned.map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action) : action)))
+      const plan = firstRequestOnly(ctx.confirm, item, replanned.map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action, replanned) : action)))
       checked = true
       env.lines.push(`pull ${item}: ${plan.map(describe).join("; ")}${limit.found ? (limit.found.login ? " (the Pullfrog login failed)" : " (Pullfrog hit a usage limit)") : ""}`)
       const waits = plan.filter((action) => action.type === "none").map((action) => action.reason)
@@ -3311,7 +3335,8 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
         }
         const gateRan = plan.some((action) => action.type === "gate-review" || action.type === "gate-seal") && (pull.labels.includes(GATE_LABEL) || ["pass", "rework"].includes(gateReviewOf(pull)?.verdict))
         if (!env.dryRun && (gateRan || plan.some((action) => action.type === "lock-review"))) {
-          finalPlan = firstRequestOnly(ctx.confirm, item, (await planAgain()).map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action) : action)))
+          const again = await planAgain()
+          finalPlan = firstRequestOnly(ctx.confirm, item, again.map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action, again) : action)))
           const nextWaits = finalPlan.filter((action) => action.type === "none").map((action) => action.reason)
           if (nextWaits.length > 0) logChange(env, mem, { scope: `wait ${item}`, signature: nextWaits.join("; "), item, action: "wait", reason: nextWaits.join("; ") })
           for (const action of finalPlan) {

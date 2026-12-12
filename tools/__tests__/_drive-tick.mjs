@@ -468,6 +468,29 @@ const stackCases = async () => {
   same("drive: each workflow of a required check of main runs for a pull request into a worker branch, so a stacked head holds its checks before its parent merges", triggers.map(([path, branches]) => [path, ["main", "feature/**", "fix/**", "chore/**"].every((name) => branches.includes(name))]), triggers.map(([path]) => [path, true]))
   const diverged = await stack({}, { diverged: true })
   same("drive: a child that does not hold the head of its merged parent takes the plain retarget, update and request path and merges on main later", [only(diverged.calls, "merge").map((call) => call[2]), only(diverged.calls, "retarget").map((call) => call[2]), only(diverged.calls, "updateBranch").map((call) => call[2])], [[30], [31], [31]])
+  // Real git lists, for a child head, the squash commit of each parent that merged in this tick: it is newer than the CI of the child and no ancestor of its head.
+  // `main` holds other commits of main after the CI started, and `stale` answers as a cached fetch of main from before the merges of the tick.
+  const sharedStack = async ({ files = {}, main = [], stale = false, before = [] } = {}) => {
+    // The squash commit of a pull request exists once its merge went through, whether the driver reads it or not.
+    const squashOf = (number) => String(number).padStart(40, "a")
+    const merged = (number) => only(scene.calls, "merge").some((call) => call[2] === number)
+    const filesOf = (number) => files[number] ?? ["tools/x.mjs"]
+    const listed = (format, sha, paths) => `${format === "" ? "" : `${format.replace("%x01", "\x01").replace("%H", sha)}\0\n`}${paths.map((path) => `${path}\0`).join("")}`
+    const unseen = ["log --since=", (args) => {
+      if (stale) return ""
+      const format = args.find((text) => text.startsWith("--format=")).slice("--format=".length)
+      const below = { [second]: [30], [third]: [30, 31] }[args.find((text) => text.startsWith("^")).slice(1)] ?? []
+      return [...main.map((commit) => listed(format, commit.sha, commit.files)), ...below.filter(merged).map((number) => listed(format, squashOf(number), filesOf(number)))].join("")
+    }]
+    const at = (number) => ({ files: filesOf(number), checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })
+    let scene = null
+    scene = scenario({ tickets: [...tickets, ticket(9)], pulls: { ui: [...before, level(30, 5, "chore/ticket-5", "main", HEAD, at(30)), level(31, 6, "chore/ticket-6", "chore/ticket-5", second, at(31)), level(32, 7, "chore/ticket-7", "chore/ticket-6", third, at(32))] }, gitRoutes: [unseen], routes: [["--json headRefOid", `${NEXT_HEAD}\n`], ["--json mergeCommit --jq .mergeCommit.oid", (args) => `${merged(Number(args[2])) ? squashOf(Number(args[2])) : ""}\n`]] })
+    await scene.run()
+    return [only(scene.calls, "merge").map((call) => call[2]), only(scene.calls, "retarget").map((call) => call[2]), only(scene.calls, "updateBranch").map((call) => call[2])]
+  }
+  same("drive: a green stack whose levels change one code path merges in one tick, because the squash commits of the parents merged in this tick never count as unseen", await sharedStack(), [[30, 31, 32], [31, 32], []])
+  same("drive: a commit of main after the CI started that changes a code path of a stacked child still updates it in the same-tick path", await sharedStack({ files: { 31: ["tools/x.mjs", "tools/z.mjs"] }, main: [{ sha: "1".repeat(40), files: ["tools/z.mjs"] }] }), [[30], [31], [31]])
+  same("drive: a merge of this tick outside the stack that changes a code path of a stacked child updates it, though the read of main is cached", await sharedStack({ files: { 31: ["tools/x.mjs", "tools/y.mjs"] }, stale: true, before: [pull(29, { tracks: 9, headRef: "chore/ticket-9", headSha: "d".repeat(40), commits: [{ sha: "d".repeat(40), parents: 1 }], reviews: [review("APPROVED", "d".repeat(40))], body: `Tracks ${REPOSITORY}#9\n\nRemaining: none`, files: ["tools/y.mjs"], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })] }), [[29, 30], [31], [31]])
   const blockingReview = (sha) => review(CHANGES_REQUESTED, sha, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: one" }] })
   const stackedFix = scenario({ tickets: [ticket(5), ticket(6, { blockedBy: [blocker(5)] })], pulls: { ui: [level(30, 5, "chore/ticket-5", "main", HEAD, { checks: running }), level(31, 6, "chore/ticket-6", "chore/ticket-5", second, { reviews: [blockingReview(second)] })] } })
   await stackedFix.run()
