@@ -62,7 +62,8 @@ import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { ChecklistCompletePrompt, LogDatePrompt } from '@/components/habits/habit-detail-prompts'
 import { HabitDetailLoadError } from '@/components/habits/habit-detail-load-error'
 import { DayCell } from '@/components/dates/day-cell'
-import { DayColumnContent } from '@/components/dates/day-column-content'
+import { DayCircleSkeleton, DayColumnContent } from '@/components/dates/day-column-content'
+import { DAY_NUMERAL_FONT_SIZE, useDayCircle } from '@/components/dates/day-circle-size'
 import { DayStrip } from '@/components/dates/day-strip'
 import { ListRow } from '@/components/ui/list-row'
 import { HabitDetailOrbitLine, HabitDetailReviewRow } from '@/components/habits/habit-detail-orbit-line'
@@ -228,10 +229,15 @@ function Header({ habit, summary, completed, logged, overdue, progress, tokens, 
   )
 }
 
+function HistoryNumeral({ day, color }: Readonly<{ day: number; color: string }>) {
+  const { size, numeralScaleLimit } = useDayCircle()
+  return <DayColumnContent><View testID="day-history-numeral" style={{ width: size, height: size, flexShrink: 0, alignItems: 'center', justifyContent: 'center' }}><Text maxFontSizeMultiplier={numeralScaleLimit} style={{ color, fontFamily: 'GeistMono_400Regular', fontSize: DAY_NUMERAL_FONT_SIZE, fontVariant: ['tabular-nums'] }}>{day}</Text></View></DayColumnContent>
+}
+
 function HistoryLoading() {
   const { t, i18n } = useTranslation()
   return <MonthGrid weekdayLabels={formatWeekdayLabels(i18n.language, 1)} gap={4} loadingLabel={t('habits.detail.loading')}>
-    {Array.from({ length: 42 }, (_, index) => <View key={index} style={{ width: '100%', minHeight: MONTH_GRID_TARGET_MIN, alignItems: 'center' }}><DayColumnContent><View style={{ width: 34, flexShrink: 0 }}><Skeleton variant="grid" circular rows={1} cols={1} cell={34} gap={0} grouped /></View></DayColumnContent></View>)}
+    {Array.from({ length: 42 }, (_, index) => <View key={index} style={{ width: '100%', minHeight: MONTH_GRID_TARGET_MIN, alignItems: 'center' }}><DayCircleSkeleton /></View>)}
   </MonthGrid>
 }
 
@@ -269,7 +275,7 @@ function History({ habit, logs, today, locale, weekStartsOn, tokens }: Readonly<
               accessibilityLabel={day.outsideMonth ? undefined : `${cellLabel}, ${outcomeWord}, ${t('habits.detail.readOnlyWord')}`}
               style={{ width: '100%', minHeight: MONTH_GRID_TARGET_MIN, alignItems: 'center', justifyContent: 'center', opacity: day.outsideMonth ? 0 : 1 }}
             >
-              <DayColumnContent><View testID="day-history-numeral" style={{ width: 34, height: 34, flexShrink: 0, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: tokens.fg3, fontFamily: 'GeistMono_400Regular', fontSize: 14, fontVariant: ['tabular-nums'] }}>{day.day}</Text></View></DayColumnContent>
+              <HistoryNumeral day={day.day} color={tokens.fg3} />
             </View>
           )
         }

@@ -1,4 +1,5 @@
 import { DayColumnPosition, DayFocusReport, MovingDaySelection, useMonthSelection } from './month-selection'
+import { DayColumnWidth } from './day-circle-size'
 import { SelectionIndicator } from '@/components/ui/selection-indicator'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { Children, useState } from 'react'
@@ -31,7 +32,7 @@ export function MonthGrid({
     : []
 
   return (
-    <MovingDaySelection.Provider value={Boolean(selection.bounds) && !reduced}><DayFocusReport.Provider value={setSelectionFocused}><View accessibilityRole="summary" accessibilityLabel={label} testID={`month-grid-${columns}-columns`} style={{ rowGap: 8 }}>
+    <DayColumnWidth.Provider value={selection.columnWidth}><MovingDaySelection.Provider value={Boolean(selection.bounds) && !reduced}><DayFocusReport.Provider value={setSelectionFocused}><View accessibilityRole="summary" accessibilityLabel={label} testID={`month-grid-${columns}-columns`} style={{ rowGap: 8 }}>
       {columns > 0 ? (
         <View testID="month-grid-header" accessibilityElementsHidden={Boolean(loadingLabel)} importantForAccessibility={loadingLabel ? "no-hide-descendants" : "auto"} style={[styles.row, { columnGap: numericGap, opacity: loadingLabel ? 0 : undefined }]}>
           {weekdayLabels.map((weekday, index) => (
@@ -60,7 +61,7 @@ export function MonthGrid({
         </View>
         <SelectionIndicator bounds={reduced ? undefined : selection.bounds} color="transparent" borderColor={selectionFocused ? undefined : tokens.primary} radius={999} />
       </View>
-    </View></DayFocusReport.Provider></MovingDaySelection.Provider>
+    </View></DayFocusReport.Provider></MovingDaySelection.Provider></DayColumnWidth.Provider>
   )
 }
 
