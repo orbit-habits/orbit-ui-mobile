@@ -10,6 +10,7 @@ import ts from "typescript"
 const USAGE = `usage: check-self-comparison.mjs [--root <directory>]
 
   Fails when a git tracked test file compares an expression with itself (CODING_STANDARDS.md LIE-1).
+  A same() check that compares an expression with its own JSON round trip counts too, because same() compares JSON text.
   --root <directory>  scan this repository instead of the script's repository
   --help, -h          print this usage and exit 0
 exit codes: 0 no self comparison, 1 self comparison found, 2 usage or read error`
@@ -71,6 +72,39 @@ function isSelfComparison(left, right, sourceFile) {
   return tokens(left, sourceFile).join("\0") === tokens(right, sourceFile).join("\0") && !canDiffer(left)
 }
 
+const isJson = (node, method) =>
+  ts.isPropertyAccessExpression(node) && isNamed(node.expression, "JSON") && node.name.text === method
+
+/** The call of `JSON.<method>`, or null. */
+function jsonCall(node, method) {
+  while (ts.isParenthesizedExpression(node)) node = node.expression
+  return ts.isCallExpression(node) && isJson(node.expression, method) ? node : null
+}
+
+/** A replacer array or function drops or rewrites values, so only an absent, `null` or `undefined` replacer keeps the value. */
+const keepsValue = (replacer) =>
+  replacer === undefined || replacer.kind === ts.SyntaxKind.NullKeyword || isNamed(replacer, "undefined")
+
+/**
+ * E of `JSON.parse(JSON.stringify(E))`, with or without a space argument, or null.
+ * `JSON.stringify(JSON.parse(E))` is no round trip of E: it compacts the text of E, so same() can fail.
+ */
+function unwrapRoundTrip(node) {
+  const parse = jsonCall(node, "parse")
+  const stringified = parse?.arguments.length === 1 ? jsonCall(parse.arguments[0], "stringify") : null
+  return stringified?.arguments.length > 0 && keepsValue(stringified.arguments[1]) ? stringified.arguments[0] : null
+}
+
+/** The side without its JSON round trips, and whether it had any. */
+function stripRoundTrips(node) {
+  let stripped = false
+  for (let inner = unwrapRoundTrip(node); inner; inner = unwrapRoundTrip(node)) {
+    node = inner
+    stripped = true
+  }
+  return { node, stripped }
+}
+
 /** Only the elements before the first spread have a known position. */
 function elementPairs(left, right) {
   const pairs = []
@@ -94,9 +128,19 @@ function properties(literal, sourceFile) {
   return values
 }
 
-/** The identical expressions of two compared sides: the sides themselves, or the pairs inside two literals. */
-function selfComparisons(left, right, sourceFile) {
-  if (isSelfComparison(left, right, sourceFile)) return [left]
+/**
+ * The identical expressions of two compared sides: the sides themselves, or the pairs inside two literals.
+ * `jsonText` is true for a check that compares JSON text, where a round trip of one side cannot change the result.
+ */
+function selfComparisons(left, right, sourceFile, jsonText) {
+  if (isSelfComparison(left, right, sourceFile)) return [{ node: left, roundTrip: false }]
+  if (jsonText) {
+    const first = stripRoundTrips(left)
+    const second = stripRoundTrips(right)
+    if ((first.stripped || second.stripped) && isSelfComparison(first.node, second.node, sourceFile)) {
+      return [{ node: first.node, roundTrip: true }]
+    }
+  }
   let pairs = []
   if (ts.isArrayLiteralExpression(left) && ts.isArrayLiteralExpression(right)) {
     pairs = elementPairs(left, right)
@@ -104,7 +148,7 @@ function selfComparisons(left, right, sourceFile) {
     const others = properties(right, sourceFile)
     pairs = [...properties(left, sourceFile)].filter(([key]) => others.has(key)).map(([key, value]) => [value, others.get(key)])
   }
-  return pairs.flatMap(([first, second]) => selfComparisons(first, second, sourceFile))
+  return pairs.flatMap(([first, second]) => selfComparisons(first, second, sourceFile, jsonText))
 }
 
 const isNamed = (node, name) => ts.isIdentifier(node) && node.text === name
@@ -114,7 +158,7 @@ const isExpectCall = (node) =>
   (isNamed(node.expression, "expect") ||
     (ts.isPropertyAccessExpression(node.expression) && isNamed(node.expression.expression, "expect") && node.expression.name.text === "soft"))
 
-/** The two sides that a node compares, with the name of the form, or null. */
+/** The two sides that a node compares, with the name of the form, or null. `jsonText` marks a form that compares JSON text. */
 function comparison(node) {
   if (ts.isBinaryExpression(node)) {
     const { kind } = node.operatorToken
@@ -123,7 +167,7 @@ function comparison(node) {
   }
   if (!ts.isCallExpression(node)) return null
   const callee = node.expression
-  if (isNamed(callee, "same")) return { form: "same()", left: node.arguments[1], right: node.arguments[2] }
+  if (isNamed(callee, "same")) return { form: "same()", left: node.arguments[1], right: node.arguments[2], jsonText: true }
   if (!ts.isPropertyAccessExpression(callee)) return null
   const method = callee.name.text
   if (isNamed(callee.expression, "assert") && ASSERT_METHODS.has(method)) {
@@ -144,9 +188,10 @@ function inspect(path, content) {
   const visit = (node) => {
     const compared = comparison(node)
     if (compared?.left && compared.right) {
-      for (const hit of selfComparisons(compared.left, compared.right, sourceFile)) {
+      for (const { node: hit, roundTrip } of selfComparisons(compared.left, compared.right, sourceFile, compared.jsonText)) {
         const line = sourceFile.getLineAndCharacterOfPosition(hit.getStart(sourceFile)).line + 1
-        violations.push(`${path}:${line}: ${compared.form} compares \`${hit.getText(sourceFile)}\` with itself`)
+        const partner = roundTrip ? "its own JSON round trip" : "itself"
+        violations.push(`${path}:${line}: ${compared.form} compares \`${hit.getText(sourceFile)}\` with ${partner}`)
       }
     }
     ts.forEachChild(node, visit)
