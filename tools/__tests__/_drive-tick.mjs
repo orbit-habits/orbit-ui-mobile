@@ -8271,8 +8271,23 @@ const waitRemainingCases = async () => {
   same("drive: wait item: a workflow named by its title merges with no comment", [only(byName.calls, "merge").length, notes(byName).length], [1, 0])
   const unparsed = await settled("wait: read the release later")
   same("drive: wait item: an item that names no repository, workflow and check gets the comment and no merge", [only(unparsed.calls, "merge").length, notes(unparsed).length], [0, 1])
-  const plain = await settled("owner-work: check the emulator; read the log")
+  const plain = await settled("read the log; owner-work: check the emulator")
   same("drive: wait item: a Remaining line with no wait item merges with no comment", [only(plain.calls, "merge").length, notes(plain).length], [1, 0])
+
+  // A `;` inside an owner step makes the rest of it a plain item, which is build work. The line holds the merge and asks for the body fix once.
+  const splits = (entry) => commentsOf(entry.calls, 30).filter((text) => text.startsWith(marked("remaining-split", "")))
+  const cut = await settled("owner-work: step one; then write the value")
+  same("drive: remaining split: a plain item after an owner item gets no merge", only(cut.calls, "merge").length, 0)
+  same("drive: remaining split: the one comment names the plain item, the owner item and the fix", [splits(cut).length, splits(cut)[0]?.includes("plain item `then write the value`"), splits(cut)[0]?.includes("owner item `owner-work: step one`"), splits(cut)[0]?.includes("join it with a comma")], [1, true, true, true])
+  same("drive: remaining split: the hold starts one body-fix order that names the item", [cut.launched.length, /## This order \(body-fix\)/.test(orderText(cut)), orderText(cut).includes("then write the value"), orderText(cut).includes("put it before the owner items")], [1, true, true, true])
+  const cutAgain = await settled("owner-work: step one; then write the value", { comments: [comment("remaining-split", "The Remaining line of this pull request has the plain item `then write the value` after the owner item.")] })
+  same("drive: remaining split: a second tick posts no second comment, still does not merge and still orders the fix", [splits(cutAgain).length, only(cutAgain.calls, "merge").length, cutAgain.launched.length], [0, 0, 1])
+  const ordered = await settled("fix the parser; owner-work: run the check")
+  same("drive: remaining split: a plain item before the owner items merges with no comment", [only(ordered.calls, "merge").length, splits(ordered).length, ordered.launched.length], [1, 0, 0])
+  const owners = await settled("owner-work: run the check; blocked by #9; wait: orbit-ui-mobile release.yml: read the smoke result")
+  same("drive: remaining split: only owner items merge with no comment", [only(owners.calls, "merge").length, splits(owners).length], [1, 0])
+  const afterWait = await settled("blocked by #9; scroll to the end")
+  same("drive: remaining split: a plain item after a blocked by item gets the comment and no merge", [only(afterWait.calls, "merge").length, splits(afterWait).length], [0, 1])
 }
 
 /** A locked path merges only when the ticket carries the owner's label. A missing label goes to the owner before any order, and a worker never gets a fix for it. */

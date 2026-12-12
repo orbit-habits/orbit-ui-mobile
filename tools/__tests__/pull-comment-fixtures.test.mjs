@@ -24,7 +24,7 @@ const marked = (kind, text = "x") => `<!-- orbit-drive:${kind} -->\n${text}`
 const PULL_KEY = /\b(headSha|headRef|projectOwner|ticketRepository)\b|reviews:/
 const HAND_WRITTEN = /comments: \[\{ ?kind:/
 /** A kind that the driver writes only on a pull request, or the head of a Deleted test guard comment. A line that writes such a comment by hand is a pull request fixture, also inside a helper. */
-const PULL_ONLY = /kind: "(gate-review|lock-review|request|record|ticket|measured|wait-unreadable)"|\bguardHead: /
+const PULL_ONLY = /kind: "(gate-review|lock-review|request|record|ticket|measured|wait-unreadable|remaining-split)"|\bguardHead: /
 
 export const cases = () => {
   // Red: the gate review of drive.mjs as it stood. Its body has no marker line, so the real read drops it.
