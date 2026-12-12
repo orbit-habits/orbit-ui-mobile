@@ -2555,6 +2555,26 @@ const closeCases = async () => {
   const done = scenario({ tickets: [ticket(7, { comments: [launchRecord] })], routes: listed([merged(30, `Tracks ${REPOSITORY}#7\n\nRemaining: none`, "chore/ticket-7")]), gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n\n"]] })
   await done.run()
   same("drive: a merged pull request with Remaining: none closes the ticket and removes its worktree and branch", [only(done.calls, "closeTicket"), done.launched.length, done.calls.filter((entry) => entry[0] === "git" || entry[0] === "trash").map((entry) => entry.join(" ")).filter((text) => /^trash |worktree prune|branch -D/.test(text))], [[["closeTicket", 7]], 0, ["trash /r/orbit-worktrees/ui/chore-ticket-7", "git worktree prune", "git branch -D chore/ticket-7"]])
+  const measuring = async (measure, line = "") => {
+    const tickets = [ticket(7, { body: `Do the work.\n\n## Best approach\n\nMeasure: ${measure}\n`, comments: [launchRecord] })]
+    const scene = scenario({ tickets, routes: listed([merged(30, `Tracks ${REPOSITORY}#7\n\n${line}Remaining: none`, "chore/ticket-7")]) })
+    keepWrites(scene, tickets)
+    await scene.run()
+    return { scene, live: tickets[0] }
+  }
+  const heldState = (scene) => [only(scene.calls, "closeTicket").length, only(scene.calls, "editLabels").flatMap((entry) => entry[3].add ?? []), commentsOf(scene.calls, 7).length, scene.launched.length]
+  const unmeasured = await measuring("cold start under 2 s on the Pixel 7")
+  same("drive: Remaining: none with a real Measure and no Measured line holds the close and gives the ticket to the owner session with one comment", [heldState(unmeasured.scene), commentsOf(unmeasured.scene.calls, 7)[0]?.includes("Measured: <value> on <where>")], [[0, ["owner-work"], 1, 0], true])
+  await unmeasured.scene.run()
+  same("drive: the next tick of a held close writes no second comment", heldState(unmeasured.scene), [0, ["owner-work"], 1, 0])
+  unmeasured.live.labels.splice(unmeasured.live.labels.indexOf("owner-work"), 1)
+  unmeasured.live.comments.push(comment("owner-work-done", `Owner work passed for #${30}\nMeasured: 1.6 s on the Pixel 7`, -30 * 1000))
+  await unmeasured.scene.run()
+  same("drive: the owner-work record with a Measured line closes the held ticket and the close comment holds the line", [only(unmeasured.scene.calls, "closeTicket"), commentsOf(unmeasured.scene.calls, 7).at(-1).includes("Measured: 1.6 s on the Pixel 7")], [[["closeTicket", 7]], true])
+  const measuredBody = await measuring("cold start under 2 s on the Pixel 7", "Measured: 3 of 3 on run 1\n\n")
+  same("drive: Remaining: none with a Measured line in the pull request body closes a real Measure ticket", only(measuredBody.scene.calls, "closeTicket"), [["closeTicket", 7]])
+  const noMeasure = await measuring("none: the check decides it")
+  same("drive: Remaining: none closes a ticket whose Measure is none with a reason", only(noMeasure.scene.calls, "closeTicket"), [["closeTicket", 7]])
   const open = scenario({ tickets: [ticket(7, { comments: [launchRecord, partComment(1, 2), partComment(2, 2)] })], pulls: { ui: [pull(31, { headRef: "chore/ticket-7-part-2" })] }, routes: listed([merged(30, `Tracks ${REPOSITORY}#7\n\nRemaining: none`, "chore/ticket-7-part-1")]) })
   await open.run()
   same("drive: Remaining: none with another open part pull request does not close the ticket", only(open.calls, "closeTicket").length, 0)
@@ -2704,6 +2724,7 @@ const waitItemCases = async () => {
     return Object.assign([scene.launched.length, only(scene.calls, "closeTicket").length, parkWrites(scene, 7)], { kinds: scene.launched.map((entry) => /## This order \((\S+?)[,)]/.exec(entry.order)?.[1]) })
   }
   same("drive: a wait find answer whose Measured line names no on <where> parks the ticket and does not close it", await closeWith({ body: "Do the work.\n\n## Best approach\n\nMeasure: the smoke flag\n" }, "Measured: smoke passed"), [1, 0, PARKED_ONCE])
+  same("drive: a wait find answer whose line is no MEASURED_LINE does not close a real Measure ticket", (await closeWith({ body: "Do the work.\n\n## Best approach\n\nMeasure: the smoke flag\n" }, "measured: passed on run 1"))[1], 0)
   const heldWait = await closeWith({}, measuredLine, comment(null, "<!-- orbit-decision -->\nUse CSV.", 0, { createdAt: "2026-11-30T05:00:00Z" }))
   same("drive: a decision note written during the wait find does not let its answer close the ticket, and the apply-comment order runs", [heldWait[1], heldWait.kinds], [0, ["find", "apply-comment"]])
   same("drive: a wait close of a Bug ticket whose Permanent fix path never changed on main goes to needs:owner and does not close", await closeWith({ labels: ["repo:api", "Bug"], body: "Do the work.\n\n## Permanent fix\n\n`tools/x.mjs` holds the class.\n" }, measuredLine), [1, 0, [["needs:owner"], 0, 1, 1]])

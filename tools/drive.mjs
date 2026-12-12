@@ -245,6 +245,8 @@ const REMAINING_LINE = /^Remaining:.*$/m
 const PART_REMAINING_LINE = /^Part remaining:(.*)$/m
 /** The line that the last pull request of a ticket with a real `Measure:` carries: `Measured: <value> on <where>`. */
 const MEASURED_LINE = /^Measured:[ \t]*\S.*\bon[ \t]+\S/m
+/** The Measure bar of each close: the ticket names no real measure, or a text of the close evidence holds a `Measured:` line. */
+const holdsMeasureBar = (ticket, evidence = []) => measureOf(ticket.body)?.real !== true || evidence.some((text) => MEASURED_LINE.test(text))
 const WAIT_REQUEST = "Name a real workflow, or write the step as a plain item or as `owner-work:`."
 const MEASURED_REQUEST = "This pull request ends the ticket, and the `Measure:` line of the ticket names a real measure. Add a line `Measured: <value> on <where>` to the body. The driver does not merge it without that line. Write only a value that you read on the real target. When no read can give it now, replace `Remaining: none` with an `owner-work:` item that keeps the measure open."
 /** A Remaining item that only the owner, the owner's own Claude session, another ticket or an external workflow run can meet starts with `owner:`, `owner-work:`, `blocked by #<n>` or `wait:`. */
@@ -4502,7 +4504,7 @@ const applyTicketFile = async (env, ticket, { worktree, ticketBody }, result) =>
  * that leaves no commit that main lacks, no queued push and no open pull request, on a ticket with no other open part and no label that holds it for the owner. It then meets the bars
  * of every other close: the Bug permanent fix rule (the failure goes to the owner), no real `Measure:` line and no newer ticket change.
  */
-const doneRefusal = async (env, mem, tickets, states, exit) => {
+const doneRefusal = async (env, mem, tickets, states, exit, measureHeld) => {
   const { kind, repoKey, branch, partNumber, worktree, result } = exit
   if (kind !== "build" && kind !== "build part") return { reason: `a ${kind} run` }
   if ((result.exitCode ?? 0) !== 0 || result.killReason) return { reason: "the run did not exit 0" }
@@ -4522,7 +4524,7 @@ const doneRefusal = async (env, mem, tickets, states, exit) => {
   const tracked = states.some((state) => state.pulls.some((pull) => !pull.crossRepository && pull.tracks === ticket.number))
   const working = runningWorkers(env, mem).workers.some(({ record }) => record.ticketNumber === ticket.number && record.branch !== branch)
   if (open.length > 0 || tracked || working) return { reason: "the ticket has an open part" }
-  if (measureOf(ticket.body)?.real === true) return { reason: "the ticket has a real Measure line and a worker's word is no measured number" }
+  if (!measureHeld) return { reason: "the ticket has a real Measure line and a worker's word is no measured number" }
   // The close ends the ticket as a `Remaining: none` merge would, so the permanent fix rule of the merge bar holds here too.
   const ending = { number: 0, body: "Remaining: none" }
   const fix = await permanentFixOfTicket(env, ticket.repoKey, ending, ticket)
@@ -4536,14 +4538,15 @@ const doneRefusal = async (env, mem, tickets, states, exit) => {
 const closeDoneTicket = async (env, mem, tickets, states, exit) => {
   const { repoKey, branch, result } = exit
   const item = `ticket#${exit.ticketNumber}`
-  const refusal = await doneRefusal(env, mem, tickets, states, exit)
+  const ticket = tickets.find((entry) => entry.number === exit.ticketNumber)
+  // A worker's `DONE:` answer is no close evidence, so only a ticket with no real Measure holds the bar.
+  const refusal = await doneRefusal(env, mem, tickets, states, exit, ticket !== undefined && holdsMeasureBar(ticket))
   if (refusal !== null) {
     log(env, item, "done-refused", refusal.reason)
     if (refusal.owner === undefined) return false
-    await needsOwner(env, mem, { ticket: tickets.find((entry) => entry.number === exit.ticketNumber), reason: refusal.owner })
+    await needsOwner(env, mem, { ticket, reason: refusal.owner })
     return true
   }
-  const ticket = tickets.find((entry) => entry.number === exit.ticketNumber)
   log(env, item, "close", `the build run on ${branch} found the work done: ${result.result.done}`)
   await env.github.comment("tickets", ticket.number, marked("done", `Done, found by the build run on \`${branch}\`: ${result.result.done}`))
   await env.github.closeTicket(ticket.number)
@@ -4905,7 +4908,7 @@ const waitBranch = (ticket, pullNumber) => `chore/ticket-${ticket.number}-wait-$
 const waitCloseLine = (pullNumber) => `Closed by the driver: #${pullNumber} wait met.`
 /** The record that the owner session writes after its `owner-work:` step passed: a `owner-work-done` comment whose first line names the last merged pull request. On a ticket with a real `Measure:` line, the record also holds a `Measured: <value> on <where>` line, as every other close does. */
 const ownerWorkPassLine = (pullNumber) => `Owner work passed for #${pullNumber}`
-const ownerWorkRecord = (ticket, last) => last === undefined ? undefined : ticket.comments.find((entry) => entry.kind === "owner-work-done" && firstLine(bodyAfterMarker(entry)) === ownerWorkPassLine(last.number) && (measureOf(ticket.body)?.real !== true || MEASURED_LINE.test(bodyAfterMarker(entry))))
+const ownerWorkRecord = (ticket, last) => last === undefined ? undefined : ticket.comments.find((entry) => entry.kind === "owner-work-done" && firstLine(bodyAfterMarker(entry)) === ownerWorkPassLine(last.number) && holdsMeasureBar(ticket, [bodyAfterMarker(entry)]))
 const ownerWorkPassed = (ticket, last) => ownerWorkRecord(ticket, last) !== undefined
 /** True when the driver wrote the `wait-done` record for the last merged pull request: its `wait:` items are met. */
 const waitMetFor = (ticket, last) => last !== undefined && ticket.comments.some((entry) => entry.kind === "wait-done" && firstLine(bodyAfterMarker(entry)) === `Wait met for #${last.number}`)
@@ -4918,7 +4921,8 @@ const ownerWorkEnded = (ticket, history) => {
   const met = (item) => /^owner-work:/i.test(item) || (/^wait:/i.test(item) && waitMetFor(ticket, last))
   return items.length > 0 && items.every(met) && partsOf(ticket).every((entry) => partIsDone(ticket, entry, history))
 }
-const waitClosed = (ticket, last) => last !== undefined && ticket.comments.some((entry) => entry.kind === "close" && firstLine(bodyAfterMarker(entry)) === waitCloseLine(last.number))
+const waitCloseRecord = (ticket, last) => last === undefined ? undefined : ticket.comments.find((entry) => entry.kind === "close" && firstLine(bodyAfterMarker(entry)) === waitCloseLine(last.number))
+const waitClosed = (ticket, last) => waitCloseRecord(ticket, last) !== undefined
 
 const waitRepoKey = (env, token) => {
   const lower = token.replace(/^[`"']+|[`"']+$/g, "").toLowerCase()
@@ -5063,6 +5067,7 @@ const applyWaitFind = async (env, mem, tickets, states, exit, ticket, text) => {
   const fix = await permanentFixOfTicket(env, ticket.repoKey, ending, ticket)
   const failures = fixFailures(ending, fix)
   if (failures.length > 0) return needsOwner(env, mem, { ticket, reason: fixReason(`${ticket.repoKey}#${exit.wait.pullNumber}`, failures, fix, "close its ticket") })
+  if (!holdsMeasureBar(ticket, [answer.line])) return log(env, item, "close-held", `the wait answer holds no Measured line: ${oneLine(answer.line)}`)
   log(env, item, "close", `wait met: ${oneLine(answer.line)}`)
   const body = marked("close", `${waitCloseLine(exit.wait.pullNumber)}\n\n${answer.line}`)
   await env.github.comment("tickets", ticket.number, body)
@@ -5264,18 +5269,48 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, options) => {
   return { ...verdict, order: { ...verdict.order, base: stack } }
 }
 
-/** Closes a ticket after its last merge: the comment, the close, the board Status and the worktrees. A ticket that holds its wait close comment gets no second comment. */
+/** Gives a ticket to the owner session: the `owner-work` label stops each build and merge of it. */
+const addOwnerWork = async (env, ticket, reason) => {
+  log(env, `ticket#${ticket.number}`, OWNER_WORK, reason)
+  await env.github.editLabels("tickets", ticket.number, { add: [OWNER_WORK] })
+  ticket.labels.push(OWNER_WORK)
+}
+
+/** The notice of an `owner-work` ticket: its comment and the message to the owner. */
+const noticeOwnerWork = async (env, ticket, body) => {
+  await env.github.comment("tickets", ticket.number, body)
+  await say(env, { key: `ticket#${ticket.number} ready`, lines: [`⚠️ Tem trabalho pronto para uma sessão sua: ${cut(ticket.title, TITLE_LIMIT)}`], link: issueLink(env, ticket.number) })
+}
+
+/** Holds a close that fails the Measure bar: one comment that names the missing line, then the ticket goes to the owner session. Returns false. */
+const holdClose = async (env, ticket, last) => {
+  const reason = "the ticket names a real measure and no Measured line proves it"
+  log(env, `ticket#${ticket.number}`, "close-held", reason)
+  if (env.dryRun) return false
+  const body = marked("notice", `The driver holds the close of this ticket. The \`Measure:\` line names a real measure, but no \`Measured: <value> on <where>\` line proves it.\n\nThe owner session reads the value on the real target. The owner session adds a ticket comment with these three lines. Then the owner session removes the \`${OWNER_WORK}\` label.\n\n\`\`\`\n${marked("owner-work-done", ownerWorkPassLine(last.number))}\nMeasured: <value> on <where>\n\`\`\``)
+  if (!ticket.comments.some((entry) => entry.body === body)) await noticeOwnerWork(env, ticket, body)
+  await addOwnerWork(env, ticket, reason)
+  return false
+}
+
+/** Closes a ticket after its last merge: the comment, the close, the board Status and the worktrees. A ticket that holds its wait close comment gets no second comment. Returns false when the Measure bar holds the close. */
 const closeFinished = async (env, mem, ticket, merged) => {
-  const recorded = waitClosed(ticket, merged.at(-1))
+  const last = merged.at(-1)
+  const waitRecord = waitCloseRecord(ticket, last)
+  const sessionRecord = ownerWorkRecord(ticket, last)
+  const evidence = [...merged.filter((pull) => REMAINING_NONE.test(pull.body)).map((pull) => pull.body), ...[waitRecord, sessionRecord].filter(Boolean).map(bodyAfterMarker)]
+  if (!holdsMeasureBar(ticket, evidence)) return holdClose(env, ticket, last)
+  const recorded = waitRecord !== undefined
   const passed = !recorded && !ticketIsFinished(ticket, merged)
   log(env, `ticket#${ticket.number}`, "close", recorded ? "the wait close comment is on the ticket" : passed ? "the owner session passed the last owner-work step" : "a merged pull request says Remaining: none")
-  if (env.dryRun) return
-  const measured = passed ? bodyAfterMarker(ownerWorkRecord(ticket, merged.at(-1))).split("\n").find((line) => MEASURED_LINE.test(line)) : undefined
-  if (!recorded) await env.github.comment("tickets", ticket.number, marked("close", passed ? `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} merged, and the owner session passed the owner-work step.${measured === undefined ? "" : `\n\n${measured}`}` : `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} merged with Remaining: none.`))
+  if (env.dryRun) return true
+  const measured = sessionRecord === undefined ? undefined : bodyAfterMarker(sessionRecord).split("\n").find((line) => MEASURED_LINE.test(line))
+  if (!recorded) await env.github.comment("tickets", ticket.number, marked("close", `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} ${passed ? "merged, and the owner session passed the owner-work step." : "merged with Remaining: none."}${measured === undefined ? "" : `\n\n${measured}`}`))
   await env.github.closeTicket(ticket.number)
   await say(env, { key: `ticket#${ticket.number} finished`, lines: [`✅ O Orbit terminou: ${cut(ticket.title, TITLE_LIMIT)}`, "O último pull request foi mergeado."], link: issueLink(env, ticket.number) })
   mem.merged.delete(ticket.number)
   await removeWorktrees(env, ticket.repoKey, merged.map((pull) => pull.headRefName))
+  return true
 }
 
 /** Closes every ticket whose merged pull request says `Remaining: none` while no open pull request tracks it. It runs on every tick, paused or not, and before admission. */
@@ -5308,8 +5343,7 @@ const closeFinishedTickets = async (env, mem, tickets, states) => {
         const failures = fixFailures(ending, fix)
         if (failures.length > 0) { await needsOwner(env, mem, { ticket, reason: fixReason(`${ticket.repoKey}#${ending.number}`, failures, fix, "close after the owner session passed") }); continue }
       }
-      await closeFinished(env, mem, ticket, merged)
-      closed.add(ticket.number)
+      if (await closeFinished(env, mem, ticket, merged)) closed.add(ticket.number)
     } catch (error) {
       log(env, `ticket#${ticket.number}`, "error", error.message)
     }
@@ -5329,8 +5363,7 @@ const ownerWorkNotices = async (env, mem, tickets) => {
   for (const ticket of tickets.filter((entry) => entry.labels.includes(OWNER_WORK) && entry.blockedBy.every((blocker) => !blocker.open) && !entry.comments.some((comment) => comment.kind === "notice"))) {
     log(env, `ticket#${ticket.number}`, "notice", "owner-work with every blocker closed")
     if (env.dryRun) continue
-    await env.github.comment("tickets", ticket.number, marked("notice", "Every blocker of this owner-work ticket is closed. It is ready for your session."))
-    await say(env, { key: `ticket#${ticket.number} ready`, lines: [`⚠️ Tem trabalho pronto para uma sessão sua: ${cut(ticket.title, TITLE_LIMIT)}`], link: issueLink(env, ticket.number) })
+    await noticeOwnerWork(env, ticket, marked("notice", "Every blocker of this owner-work ticket is closed. It is ready for your session."))
   }
 }
 
@@ -5366,11 +5399,7 @@ const admit = async (env, mem, tickets, states, { running, room, full, skip = ne
     }
     if (verdict.reason) {
       decisions.set(ticket.number, verdict.owner ? `needs:owner: ${verdict.reason}` : verdict.park ? `parked: ${verdict.reason}` : verdict.ownerWork ? `${OWNER_WORK}: ${verdict.reason}` : `wait: ${verdict.reason}`)
-      if (verdict.ownerWork && !env.dryRun) {
-        log(env, `ticket#${ticket.number}`, OWNER_WORK, verdict.ownerWork)
-        await env.github.editLabels("tickets", ticket.number, { add: [OWNER_WORK] })
-        ticket.labels.push(OWNER_WORK)
-      }
+      if (verdict.ownerWork && !env.dryRun) await addOwnerWork(env, ticket, verdict.ownerWork)
       if (verdict.park) await parkTicket(env, tickets, (states.find((entry) => entry.repositoryKey === ticket.repoKey)?.pulls ?? []).filter((entry) => entry.tracks === ticket.number), { ticket, repoKey: ticket.repoKey, reason: verdict.park })
       continue
     }
