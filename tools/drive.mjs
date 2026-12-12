@@ -517,7 +517,7 @@ const rankPlaces = (env, tickets) => {
  */
 const planCeiling = (env, tickets, states, running) => {
   const byNumber = new Map(tickets.map((entry) => [entry.number, entry]))
-  const fixable = (ticket) => !ticket.labels.includes(PARKED) && openBlockers(env, ticket, byNumber).length === 0 && states.some((state) => state.pulls.some((pull) => pull.tracks === ticket.number && !pull.draft && !pull.labels.includes(PARKED) && !running.branches.has(pull.headRef)))
+  const fixable = (ticket) => !ticket.labels.includes(PARKED) && openBlockers(env, ticket, byNumber, states.flatMap((state) => state.pulls)).length === 0 && states.some((state) => state.pulls.some((pull) => pull.tracks === ticket.number && !pull.draft && !pull.labels.includes(PARKED) && !running.branches.has(pull.headRef)))
   return queuedRank(env, tickets).find(fixable)?.number ?? null
 }
 
@@ -1030,15 +1030,16 @@ const waitsOnOwnerStep = (env, ticket) => {
 
 /**
  * The numbers of the open tickets that block `ticket`. An owner step holds only itself, so a blocker whose only open items are owner steps
- * does not count, unless the waiting ticket names that blocker in its `## Expected behaviour` as a result that it needs.
+ * does not count: it waits on an owner step and no open pull request of any repository tracks it. A blocker with an open pull request still
+ * counts, and so does one that the waiting ticket names in its `## Expected behaviour` as a result that it needs.
  */
-export const openBlockers = (env, ticket, byNumber) => {
+export const openBlockers = (env, ticket, byNumber, openPulls) => {
   const expected = sectionOf(ticket.body ?? "", "## Expected behaviour") ?? ""
   return ticket.blockedBy
     .filter((blocker) => blocker.open)
     .filter((blocker) => {
       const blocking = byNumber.get(blocker.number)
-      return blocking === undefined || !waitsOnOwnerStep(env, blocking) || expected.includes(`#${blocker.number}`)
+      return blocking === undefined || !waitsOnOwnerStep(env, blocking) || openPulls.some((entry) => entry.tracks === blocker.number) || expected.includes(`#${blocker.number}`)
     })
     .map((blocker) => blocker.number)
 }
@@ -1133,7 +1134,7 @@ const applyAnswer = async (env, ticket, waiting, answer, states = []) => {
       const passBody = marked("gate-review", gateReviewComment({ head, review: { verdict: "pass", summary: "Approved by the owner in Ecliptic." } }))
       await env.github.comment(waiting.repoKey, waiting.prNumber, passBody)
       pull?.comments.push({ kind: "gate-review", author: owner, body: passBody, createdAt: answerAt })
-    } else if (head) {
+    } else if (head && answer.decision !== "done") {
       const noteText = answer.note === null ? "" : ` (${oneLine(answer.note)})`
       const reworkBody = marked("gate-review", gateReviewComment({ head, review: { verdict: "rework", summary: `Owner answered ${answer.decision}${noteText} in Ecliptic.`, findings: [`Keep the safety rule intact and apply the owner decision in ## Owner decisions: ${answer.decision}${noteText}.`] } }))
       await env.github.comment(waiting.repoKey, waiting.prNumber, reworkBody)
@@ -1175,17 +1176,17 @@ const gateFixVerdict = (verdict) => ({
 })
 
 /**
- * Writes the gate review that follows a judge decision: `Pass:` seals the pull request with `gate` and the bar decides, any other
- * answer is a `rework` review whose finding is the order. A decision about an older head changes nothing: the new head has its own review.
+ * Writes the gate review that follows a judge decision: only an explicit `Pass:` seals the pull request with `gate` so that the bar decides,
+ * and any other answer is a `rework` review whose finding is the order. A decision about an older head changes nothing: the new head has its own review.
  */
 const settleGateVerdict = async (env, { pull, repoKey, head, verdict, stamp }) => {
   if (pull.headSha !== head) return
-  const fix = /^fix:/i.test(verdict.answer)
+  const pass = /^pass:/i.test(verdict.answer)
   const order = verdict.answer.replace(/^(?:fix|pass):\s*/i, "")
-  const review = fix
-    ? { verdict: "rework", summary: `The judge ordered a fix: ${oneLine(order)}`, findings: [`${oneLine(order)} ${oneLine(verdict.nextStep)}`] }
-    : { verdict: "pass", summary: `Decided by judge: ${oneLine(order)}` }
-  if (!fix && !pull.labels.includes(GATE_LABEL)) {
+  const review = pass
+    ? { verdict: "pass", summary: `Decided by judge: ${oneLine(order)}` }
+    : { verdict: "rework", summary: `The judge ordered a fix: ${oneLine(order)}`, findings: [`${oneLine(order)} ${oneLine(verdict.nextStep)}`] }
+  if (pass && !pull.labels.includes(GATE_LABEL)) {
     await env.github.ensureLabel(repoKey, GATE_LABEL_SPEC)
     await env.github.editLabels(repoKey, pull.number, { add: [GATE_LABEL] })
     pull.labels.push(GATE_LABEL)
@@ -2204,13 +2205,13 @@ export const failureHistory = (env, launches) => [...launches].reverse().map((en
 })
 
 /** The ordered actions for one pull request. The plan writes nothing. */
-export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, running, mergedPulls, limits = reviewLimits(env, mem, mem.limitedRuns, now) }, pull) => {
+export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, running, mergedPulls, openPulls = state.pulls, limits = reviewLimits(env, mem, mem.limitedRuns, now) }, pull) => {
   const dependabot = pull.author === "dependabot"
   const item = `${repoKey}#${pull.number}`
   if (pull.draft) return [{ type: "none", reason: "draft" }]
   if (pull.tracks === null && !dependabot) return [{ type: "none", reason: "untracked: no Tracks line" }]
   const ticket = pull.tracks === null ? null : ticketMap.get(pull.tracks) ?? null
-  const blockers = ticket === null ? [] : openBlockers(env, ticket, ticketMap)
+  const blockers = ticket === null ? [] : openBlockers(env, ticket, ticketMap, openPulls)
   if (blockers.length > 0) return [{ type: "none", reason: `blocked by ${blockers.join(", ")}` }]
   if (pull.labels.includes(PARKED) || ticket?.labels.includes(PARKED)) return [{ type: "none", reason: PARKED }]
   const hasTicketComment = pull.comments.some((entry) => entry.kind === "ticket")
@@ -3186,9 +3187,9 @@ const planOrder = (state) => [...state.pulls].sort((left, right) => left.number 
  * repository's Pullfrog runs come from one list for all its pull requests. Returns one entry for each pull request, in
  * number order: its plan and whether its failed Pullfrog runs name a usage limit, or the error that the plan met.
  */
-const planPullRequests = (env, mem, repoKey, state, tickets, { running, stopped, confirm, gate, limitSeen }) => {
+const planPullRequests = (env, mem, repoKey, state, tickets, { running, stopped, confirm, gate, limitSeen, openPulls }) => {
   const ticketMap = new Map(tickets.map((ticket) => [ticket.number, ticket]))
-  const ctx = { repoKey, state, ticketMap, tickets, mergedPulls: new Set(), now: env.now(), running, confirm }
+  const ctx = { repoKey, state, ticketMap, tickets, openPulls, mergedPulls: new Set(), now: env.now(), running, confirm }
   const repoPath = env.config.repos[repoKey]
   const planOne = async (pull) => {
     const item = `${repoKey}#${pull.number}`
@@ -3291,7 +3292,7 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
 /** Plans the pull requests of every repository at the same time, then runs their actions one repository after another. Never rejects. */
 const pullActions = async (env, mem, states, tickets, { running, stopped, confirm, limitSeen }) => {
   const gate = createGate(PLAN_PARALLEL)
-  const plans = states.map((state) => ({ ...planPullRequests(env, mem, state.repositoryKey, state, tickets, { running, stopped, confirm, gate, limitSeen }), tickets }))
+  const plans = states.map((state) => ({ ...planPullRequests(env, mem, state.repositoryKey, state, tickets, { running, stopped, confirm, gate, limitSeen, openPulls: states.flatMap((entry) => entry.pulls) }), tickets }))
   const orders = []
   for (const plan of plans) orders.push(...await actOnPlans(env, mem, { ...plan, planned: await plan.planned }))
   return orders
@@ -4825,7 +4826,7 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   const repoLabels = labels.filter((label) => label.startsWith("repo:"))
   if (repoLabels.length !== 1) return stop("needs exactly one repo label")
   for (const label of [OWNER, PARKED, NOTICE, "needs:conversation", OWNER_WORK]) if (labels.includes(label)) return stop(`carries ${label}`)
-  const open = openBlockers(env, ticket, new Map(tickets.map((entry) => [entry.number, entry])))
+  const open = openBlockers(env, ticket, new Map(tickets.map((entry) => [entry.number, entry])), states.flatMap((state) => state.pulls))
   if (open.length > 0) return stop(`blocked by ${open.join(", ")}`)
   const waiting = runsLastOpen(tickets, ticket)
   if (waiting > 0) return stop(`runs last (${waiting} open)`)
