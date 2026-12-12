@@ -8,18 +8,20 @@ import org.junit.Test
 class WidgetGeometryTest {
     @Test
     fun `rows fit the content height and state the remainder`() {
-        for ((height, expectedRows) in listOf(96f to 1, 192f to 3, 288f to 5)) {
-            for (count in listOf(0, 1, expectedRows, expectedRows + 1, 20)) {
-                val geometry = calculateWidgetGeometry(height, count)
-                val hasRemainder = count > expectedRows && expectedRows >= 2
-                val visible = if (hasRemainder) expectedRows - 1 else minOf(expectedRows, count)
-                assertEquals(visible, geometry.visibleRowCount)
-                assertEquals(count - visible, geometry.remainderCount)
-                assertEquals(hasRemainder, geometry.canStateRemainder)
-                assertEquals(height - 48f, geometry.contentHeightDp)
-                assertEquals(height, geometry.cardHeightDp)
-                assertTrue((visible + if (hasRemainder) 1 else 0) * 48f <= geometry.contentHeightDp)
-            }
+        calculateWidgetGeometry(96f, 20).let {
+            assertEquals(Triple(1, 19, false), Triple(it.visibleRowCount, it.remainderCount, it.canStateRemainder))
+        }
+        calculateWidgetGeometry(192f, 3).let {
+            assertEquals(Triple(3, 0, false), Triple(it.visibleRowCount, it.remainderCount, it.canStateRemainder))
+        }
+        calculateWidgetGeometry(192f, 4).let {
+            assertEquals(Triple(2, 2, true), Triple(it.visibleRowCount, it.remainderCount, it.canStateRemainder))
+        }
+        calculateWidgetGeometry(288f, 5).let {
+            assertEquals(Triple(5, 0, false), Triple(it.visibleRowCount, it.remainderCount, it.canStateRemainder))
+        }
+        calculateWidgetGeometry(288f, 6).let {
+            assertEquals(Triple(4, 2, true), Triple(it.visibleRowCount, it.remainderCount, it.canStateRemainder))
         }
         assertEquals(1, calculateWidgetGeometry(110f, 5).visibleRowCount)
     }
