@@ -1,0 +1,38 @@
+name: Web Image Build
+
+# WHY: An image build applies .dockerignore. The PR Tests build sees the whole checkout and ignores type errors, so only this
+# build finds an image-only failure before a release. https://github.com/thomasluizon/orbit-tickets/issues/2627
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "package.json"
+      - "package-lock.json"
+      - "turbo.json"
+      - "tsconfig.base.json"
+      - "apps/web/**"
+      - "packages/shared/**"
+      - ".github/workflows/web-image-build.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: web-image-build-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Web image build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build the release image without a push
+        run: docker build .

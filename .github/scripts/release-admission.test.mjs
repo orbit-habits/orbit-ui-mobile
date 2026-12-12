@@ -109,6 +109,18 @@ test("CI runs automatically on main and supports dispatch without overriding the
   }
 })
 
+// WHY: An image build applies .dockerignore, so this pull request build finds an image-only failure before a release.
+test("a pull request that changes an image input builds the image that the release builds", () => {
+  const releaseBuilds = web.jobs.build.steps.filter((step) => step.uses?.startsWith("docker/build-push-action@"))
+  assert.deepEqual(releaseBuilds.map((step) => [step.with.context, step.with.file]), [[".", "Dockerfile"], [".", "Dockerfile"]])
+  const { on, jobs } = load("web-image-build")
+  for (const input of ["Dockerfile", ".dockerignore", "package.json", "package-lock.json", "turbo.json", "tsconfig.base.json", "apps/web/**", "packages/shared/**"]) {
+    assert.ok(on.pull_request.paths.includes(input), input)
+  }
+  assert.ok(jobs.image.steps.some((step) => step.run === "docker build ."))
+  assert.equal(jobs.image.if, undefined)
+})
+
 test("web release requires both successful workflows and their actual checks before building", () => {
   const step = stepNamed(web.jobs.select, "Require successful release CI")
   const android = stepNamed(load("android-release").jobs["release-android"], "Require successful release CI")
