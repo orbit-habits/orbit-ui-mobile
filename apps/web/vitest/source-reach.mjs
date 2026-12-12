@@ -1,6 +1,3 @@
-import { fileURLToPath } from 'node:url'
-
-const graphFile = fileURLToPath(new URL('./source-reach-graph.mjs', import.meta.url))
 const testFile = /[\\/]__tests__[\\/].*\.test\.tsx?$/
 
 /**
@@ -13,9 +10,10 @@ export function readsWebSource(source) {
 
 /**
  * Appends an import of the source graph to each test that readsWebSource, so `vitest --changed` selects the test when any
- * web source file changes. The import is appended, so no line of the test moves.
+ * web source file changes. The import is appended, so no line of the test moves. graphFile is the absolute path of
+ * source-reach-graph.mjs; the caller passes it because the config is also imported by a test, where import.meta.url is no file URL.
  */
-export function sourceReach() {
+export function sourceReach(graphFile) {
   return {
     name: 'orbit:source-reach',
     enforce: 'pre',

@@ -18,7 +18,7 @@ const delayPaletteDialog = () => (import(delayPaletteDialogUrl) as Promise<{ del
   .then((module) => module.delayPaletteDialog())
 
 export default defineConfig({
-  plugins: [react(), sourceReach()],
+  plugins: [react(), sourceReach(path.resolve(__dirname, 'vitest/source-reach-graph.mjs'))],
   test: {
     environment: 'jsdom',
     ...stallDiagnostics,

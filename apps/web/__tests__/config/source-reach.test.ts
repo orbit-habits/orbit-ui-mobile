@@ -18,7 +18,7 @@ describe('source reach for tests that read source files from disk', () => {
   })
 
   it('gives the guard an import edge to a component file, so vitest --changed selects it', async () => {
-    const server = await createServer({ root: webRoot, configFile: false, logLevel: 'silent', plugins: [sourceReach()], server: { middlewareMode: true, hmr: false, watch: null } })
+    const server = await createServer({ root: webRoot, configFile: false, logLevel: 'silent', plugins: [sourceReach(path.join(webRoot, 'vitest/source-reach-graph.mjs'))], server: { middlewareMode: true, hmr: false, watch: null } })
     try {
       const test = await server.environments.ssr.transformRequest(`/${guard}`)
       expect(test?.deps).toContain('/vitest/source-reach-graph.mjs')
@@ -30,7 +30,7 @@ describe('source reach for tests that read source files from disk', () => {
   })
 
   it('leaves a test that reads no web source directory without the graph', async () => {
-    const server = await createServer({ root: webRoot, configFile: false, logLevel: 'silent', plugins: [sourceReach()], server: { middlewareMode: true, hmr: false, watch: null } })
+    const server = await createServer({ root: webRoot, configFile: false, logLevel: 'silent', plugins: [sourceReach(path.join(webRoot, 'vitest/source-reach-graph.mjs'))], server: { middlewareMode: true, hmr: false, watch: null } })
     try {
       const test = await server.environments.ssr.transformRequest('/__tests__/perf/run-lighthouse.test.ts')
       expect(test?.deps).not.toContain('/vitest/source-reach-graph.mjs')
