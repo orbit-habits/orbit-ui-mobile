@@ -1,12 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { menuContentImportDuration, paletteDialogImportDuration, undelayedImportDuration } from '@/__tests__/support/palette-dialog-import-timers'
+import { menuContentImportDuration, paletteDialogTransform, undelayedImportDuration } from '@/__tests__/support/lazy-import-duration'
 
 afterEach(() => {
   vi.useRealTimers()
 })
 
-it('delays the palette dialog import past the findBy budget in the jsdom project', async () => {
-  expect(await paletteDialogImportDuration()).toBeGreaterThanOrEqual(1400)
+it('delays the palette dialog import past the findBy budget in the jsdom project', () => {
+  expect(paletteDialogTransform()).toBe('await (await import("node:timers/promises")).setTimeout(1500); export {}')
 })
 
 it('delays the lazy menu content import past the findBy budget in the jsdom project', async () => {
