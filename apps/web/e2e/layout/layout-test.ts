@@ -3,7 +3,9 @@ import { LAYOUT_FIXED_TIME } from './clock.mjs'
 import { assertNoHydrationErrors, hydrationProbeScript, waitForFullHydration } from './hydration-guard'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { waitForStreamedDocument } from '../../test-support/streamed-document'
-import { seedClassicFlows } from './profile-session'
+import { configFixture } from '../../test-support/hermetic/mock-api/fixtures/config'
+import { FLAGS_STORAGE_KEY } from '../../lib/flags-storage-key'
+import { lastKnownFlagsOf, type LastKnownFlags } from '@orbit/shared/utils'
 
 export async function advanceLayoutClock(page: Page, milliseconds: number): Promise<void> {
   await page.clock.setFixedTime(new Date(Date.parse(LAYOUT_FIXED_TIME) + milliseconds))
@@ -13,8 +15,9 @@ function isLayoutAppDocument(page: Page): boolean {
   return new URL(page.url()).origin === LAYOUT_ORIGIN
 }
 
-export const test = base.extend<{ layoutHydrationGuard: void; classicFlows: boolean }>({
-  classicFlows: [false, { option: true }],
+/** The device holds the flags that the hermetic config serves, as it does after any earlier launch, so the first frame is the screen that the loaded config shows and no context flips after load. A spec that serves another config through the session override sets the flags of that config here. */
+export const test = base.extend<{ layoutHydrationGuard: void; deviceFlags: LastKnownFlags }>({
+  deviceFlags: [lastKnownFlagsOf(configFixture), { option: true }],
   layoutHydrationGuard: [async ({ context }, runTest) => {
     const messages: string[] = []
     const onConsole = (message: ConsoleMessage) => messages.push(message.text())
@@ -29,8 +32,10 @@ export const test = base.extend<{ layoutHydrationGuard: void; classicFlows: bool
       assertNoHydrationErrors(messages)
     }
   }, { auto: true }],
-  page: async ({ page, context, javaScriptEnabled, classicFlows }, runTest) => {
-    if (classicFlows) await seedClassicFlows(context)
+  page: async ({ page, javaScriptEnabled, deviceFlags }, runTest) => {
+    await page.addInitScript(({ key, value }) => {
+      try { localStorage.setItem(key, value) } catch { return }
+    }, { key: FLAGS_STORAGE_KEY, value: JSON.stringify(deviceFlags) })
     await advanceLayoutClock(page, 0)
     await page.addInitScript({ content: hydrationProbeScript })
     const navigate = page.goto.bind(page)

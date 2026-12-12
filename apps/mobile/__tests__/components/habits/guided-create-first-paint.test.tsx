@@ -48,11 +48,11 @@ vi.mock('@/hooks/use-checklist-templates', () => ({
 }))
 vi.mock('@/lib/posthog', () => ({ captureGuidedFlowEvent: vi.fn(), captureGuidedFlowCompleted: state.completed }))
 
-const config = vi.hoisted(() => ({ resolved: undefined as AppConfig | undefined }))
+const config = vi.hoisted(() => ({ resolved: undefined as AppConfig | undefined, flags: undefined as Record<string, boolean> | undefined }))
 vi.mock('@/hooks/use-flag', async (importOriginal) => importOriginal())
 vi.mock('@/hooks/use-config', async () => {
   const { DEFAULT_CONFIG: fallback } = await import('@orbit/shared/types/config')
-  return { useConfig: () => ({ resolvedConfig: config.resolved, config: config.resolved ?? fallback }) }
+  return { useConfig: () => ({ resolvedConfig: config.resolved, lastKnownFlags: config.flags, config: config.resolved ?? fallback }) }
 })
 
 type Tree = ReturnType<typeof renderNavigation>
@@ -64,6 +64,7 @@ const modal = () => <QueryClientProvider client={new QueryClient()}><CreateHabit
 beforeEach(async () => {
   await i18n.changeLanguage('pt-BR')
   config.resolved = undefined
+  config.flags = undefined
 })
 
 describe('the create habit entry before the config has loaded', () => {
@@ -88,6 +89,29 @@ describe('the create habit entry before the config has loaded', () => {
     config.resolved = loaded(false)
     const tree = renderNavigation(modal())
     expect(guidedInput(tree)).toBeUndefined()
+    tree.unmount()
+  })
+})
+
+describe('the create habit entry with the last known flags of the device', () => {
+  it('opens on the classic form from the first paint when the device last saw the flag off, and keeps it when the config arrives off', () => {
+    config.flags = { orbit_guided_flows: false }
+    const tree = renderNavigation(modal())
+    expect(guidedInput(tree)).toBeUndefined()
+    config.resolved = loaded(false)
+    tree.update(modal())
+    expect(guidedInput(tree)).toBeUndefined()
+    tree.unmount()
+  })
+
+  it('opens on the guided question from the first paint when the device last saw the flag on, and keeps it when the config arrives on', () => {
+    config.flags = { orbit_guided_flows: true }
+    const tree = renderNavigation(modal())
+    const before = guidedInput(tree)
+    expect(before).toBeDefined()
+    config.resolved = loaded(true)
+    tree.update(modal())
+    expect(guidedInput(tree)).toBe(before)
     tree.unmount()
   })
 })

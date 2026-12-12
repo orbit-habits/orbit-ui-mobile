@@ -13,7 +13,7 @@ import { emptyGoalsPageFixture } from '../../test-support/hermetic/mock-api/fixt
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { measureFieldInset } from './field-inset-geometry'
-import { pinClassicFlows, setLayoutProfileSession } from './profile-session'
+import { setLayoutProfileSession } from './profile-session'
 
 type Messages = typeof en | typeof ptBr
 
@@ -67,8 +67,7 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
   for (const width of [320, 412, 1352]) {
     test.describe(`${locale} field inventory at ${width}px`, () => {
       test.use({ viewport: { width, height: 915 } })
-      test.beforeEach(async ({ context }, testInfo) => {
-        if (!testInfo.title.endsWith('/search')) pinClassicFlows(context)
+      test.beforeEach(async ({ context }) => {
         await context.addCookies([{ name: 'i18n_locale', value: locale, url: LAYOUT_ORIGIN }])
         await setLayoutProfileSession(context, profileSchema.parse({ ...profileFixture, language: locale }))
       })

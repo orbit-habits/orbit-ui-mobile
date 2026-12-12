@@ -9,7 +9,6 @@ import { habitDetailSchema, habitMetricsSchema } from '@orbit/shared/types/habit
 import { recapResponseSchema } from '@orbit/shared/types/gamification'
 import { buildRecapRequestUrl } from '@orbit/shared/utils'
 import { test } from './upgrade-fixtures'
-import { classicFlowsFixture, setLayoutFixtureSession } from './profile-session'
 import { LAYOUT_ORIGIN } from '../support/env'
 
 test.use({ appLocale: 'en' })
@@ -125,7 +124,6 @@ for (const width of [320, 412, 600, 844]) {
             await route.fulfill(state === 'failed' ? { status: 500, json: { message: 'Recap unavailable' } }
               : { json: state === 'empty' ? emptyRecap : readyRecap })
           })
-          if (state === 'failed') await setLayoutFixtureSession(context, [classicFlowsFixture])
           try {
             await page.goto('/wrapped?period=month')
             const cover = page.locator(`main [data-state="${state}"]`)

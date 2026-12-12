@@ -34,5 +34,6 @@ export function useConfig() {
     ...query,
     config: scope.config ?? DEFAULT_CONFIG,
     resolvedConfig: scope.config,
+    lastKnownFlags: scope.flags,
   }
 }

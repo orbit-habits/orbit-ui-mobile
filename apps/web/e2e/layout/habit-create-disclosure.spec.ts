@@ -9,8 +9,6 @@ import { test } from './upgrade-fixtures'
 import { setLayoutFixtureSession } from './profile-session'
 import { LAYOUT_FIXED_TIME } from './clock.mjs'
 
-test.use({ classicFlows: true })
-
 async function assertInlineGlyph(phrase: Locator, glyph: Locator, date: Locator) {
   const mark = glyph.locator('[data-asset="orbit-mascot"]')
   await expect(mark).toHaveCount(1)

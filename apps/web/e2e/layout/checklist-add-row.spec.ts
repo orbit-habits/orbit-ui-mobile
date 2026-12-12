@@ -7,8 +7,6 @@ import { habitDetailSchema } from '@orbit/shared/types/habit'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { test } from './upgrade-fixtures'
 
-test.use({ classicFlows: true })
-
 async function expectAddGeometry(scope: Locator, messages: typeof en | typeof ptBR) {
   const input = scope.getByRole('textbox', { name: messages.habits.form.checklistPlaceholder, exact: true })
   const add = scope.getByRole('button', { name: messages.common.add, exact: true })

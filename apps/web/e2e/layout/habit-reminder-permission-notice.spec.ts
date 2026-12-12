@@ -8,8 +8,6 @@ import { LAYOUT_ORIGIN } from '../support/env'
 import { test } from './upgrade-fixtures'
 import { expectInteractionFill } from './label-interaction-fill'
 
-test.use({ classicFlows: true })
-
 for (const locale of ['en', 'pt-BR'] as const) {
   test.describe(`habit reminder permission notice in ${locale}`, () => {
     test.use({ appLocale: locale })

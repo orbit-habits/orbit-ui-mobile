@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { BrowserContext } from '@playwright/test'
 import { API } from '@orbit/shared/api'
-import { DEFAULT_CONFIG } from '@orbit/shared/types/config'
 import type { UserCalendar } from '@orbit/shared/types/calendar'
 import { profileSchema, type Profile } from '@orbit/shared/types/profile'
 import type { HabitTag } from '@orbit/shared/types/habit'
@@ -16,17 +15,6 @@ interface LayoutSession {
 }
 
 const sessions = new WeakMap<BrowserContext, LayoutSession>()
-const classicContexts = new WeakSet<BrowserContext>()
-
-export const classicFlowsFixture: SessionFixture = {
-  path: API.config.get,
-  body: { ...DEFAULT_CONFIG, features: { ...DEFAULT_CONFIG.features, orbit_guided_flows: { enabled: false, planRequirement: null } } },
-}
-
-/** The hermetic API serves the config of production, where the guided flows are on. A spec that covers the classic path on purpose pins its context to the flag off. */
-export function pinClassicFlows(context: BrowserContext): void {
-  classicContexts.add(context)
-}
 
 async function writeLayoutSession(context: BrowserContext, token: string, profile?: Profile): Promise<void> {
   await context.addCookies(['auth_token', 'refresh_token'].map((name) => ({
@@ -48,9 +36,8 @@ async function seedLayoutFixtures(session: string, fixtures: readonly SessionFix
 }
 
 export async function setLayoutProfileSession(context: BrowserContext, profile: Profile, calendars?: UserCalendar[], tags?: HabitTag[]): Promise<void> {
-  const classic = classicContexts.has(context)
-  const fixtureSession = sessions.get(context)?.fixtureSession ?? (classic ? randomUUID() : undefined)
-  if (fixtureSession) await seedLayoutFixtures(fixtureSession, [...(classic ? [classicFlowsFixture] : []), { path: API.profile.get, body: profile }])
+  const fixtureSession = sessions.get(context)?.fixtureSession
+  if (fixtureSession) await seedLayoutFixtures(fixtureSession, [{ path: API.profile.get, body: profile }])
   await writeLayoutSession(context, mintHermeticJwt(profile, calendars, tags, fixtureSession), profile)
   sessions.set(context, { profile, calendars, tags, fixtureSession })
 }
@@ -60,15 +47,9 @@ export async function setLayoutFixtureSession(context: BrowserContext, fixtures:
   const profileFixture = [...fixtures].reverse().find((fixture) => fixture.path === API.profile.get)
   const profile = profileFixture ? profileSchema.parse(profileFixture.body) : current.profile
   const session = current.fixtureSession ?? randomUUID()
-  await seedLayoutFixtures(session, classicContexts.has(context) ? [classicFlowsFixture, ...fixtures] : fixtures)
+  await seedLayoutFixtures(session, fixtures)
   const token = mintHermeticJwt(profile, current.calendars, current.tags, session)
   await writeLayoutSession(context, token, profile)
   sessions.set(context, { ...current, profile, fixtureSession: session })
   return token
-}
-
-/** Pins the context to the flag off and seeds its session, for a spec that has no profile session of its own. */
-export async function seedClassicFlows(context: BrowserContext): Promise<void> {
-  pinClassicFlows(context)
-  await setLayoutFixtureSession(context, [])
 }

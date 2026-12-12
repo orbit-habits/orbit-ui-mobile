@@ -60,11 +60,11 @@ vi.mock('@/hooks/use-checklist-templates', () => ({
 }))
 vi.mock('@/lib/posthog', () => ({ captureGuidedFlowEvent: vi.fn(), captureGuidedFlowCompleted: state.completed }))
 
-const config = vi.hoisted(() => ({ resolved: undefined as unknown }))
+const config = vi.hoisted(() => ({ resolved: undefined as unknown, flags: undefined as Record<string, boolean> | undefined }))
 vi.mock('@/hooks/use-flag', async (importOriginal) => importOriginal())
 vi.mock('@/hooks/use-config', async () => {
   const { DEFAULT_CONFIG: fallback } = await import('@orbit/shared/types/config')
-  return { useConfig: () => ({ resolvedConfig: config.resolved, config: config.resolved ?? fallback }) }
+  return { useConfig: () => ({ resolvedConfig: config.resolved, lastKnownFlags: config.flags, config: config.resolved ?? fallback }) }
 })
 
 const guidedFlow = () => document.querySelector('[data-flow-screen] [data-question-flow]')
@@ -76,6 +76,7 @@ beforeEach(() => {
   state.locale = 'pt-BR'
   state.online = true
   config.resolved = undefined
+  config.flags = undefined
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }))
 })
 afterEach(() => { vi.unstubAllGlobals() })
@@ -105,5 +106,31 @@ describe('the create habit entry before the config has loaded', () => {
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
     expect(guidedFlow()).toBeNull()
     expect(classicCreate()).toBeInTheDocument()
+  })
+})
+
+describe('the create habit entry with the last known flags of the device', () => {
+  it('opens on the classic form from the first paint when the device last saw the flag off, and keeps it when the config arrives off', async () => {
+    config.flags = { orbit_guided_flows: false }
+    const { rerender } = render(modal())
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument())
+    expect(guidedFlow()).toBeNull()
+    const before = classicCreate()
+    expect(before).toBeInTheDocument()
+    config.resolved = loaded(false)
+    rerender(modal())
+    expect(guidedFlow()).toBeNull()
+    expect(classicCreate()).toBe(before)
+  })
+
+  it('opens on the guided question from the first paint when the device last saw the flag on, and keeps it when the config arrives on', async () => {
+    config.flags = { orbit_guided_flows: true }
+    const { rerender } = render(modal())
+    await waitFor(() => expect(guidedFlow()).not.toBeNull())
+    const before = guidedFlow()
+    config.resolved = loaded(true)
+    rerender(modal())
+    expect(guidedFlow()).toBe(before)
+    expect(classicCreate()).toBeNull()
   })
 })

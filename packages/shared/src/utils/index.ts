@@ -127,7 +127,8 @@ export {
   validateApiResponse,
   validateApiRequest,
 } from './error-utils'
-export { isFeatureEnabled, resolveFlag } from './config'
+export { isFeatureEnabled, lastKnownFlagsOf, resolveFlag } from './config'
+export type { LastKnownFlags } from './config'
 export { getMarkdownImageLabel, stripInlineMarkdown } from './markdown'
 export { splitDescriptionLinks } from './description-links'
 export {

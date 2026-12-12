@@ -4,7 +4,7 @@ import { test } from './layout-test'
 import messages from '@orbit/shared/i18n/en.json'
 import { profileSchema } from '@orbit/shared/types/profile'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
-import { setLayoutProfileSession, seedClassicFlows } from './profile-session'
+import { setLayoutProfileSession } from './profile-session'
 import { getShellConversationEntry } from './shell-conversation-entry'
 import { expectOneFieldIndicator, inspectFocusedControlRings as inspectFocusedRing } from './focus-indicators'
 
@@ -58,7 +58,6 @@ async function openCreateForm(page: Page) {
 for (const width of [412, 1280] as const) {
   test.describe(`focus rings at ${width}px`, () => {
     test.use({ viewport: { width, height: 915 } })
-    test.beforeEach(async ({ context }, testInfo) => { if (testInfo.title.startsWith('Suporte ') || /form|subtask|sub-habit|forced colors/.test(testInfo.title)) await seedClassicFlows(context) })
 
     for (const [surface, path, targetSelector] of [
       ['Hoje', '/', '[data-shell-conversation] [data-composer-input]'],

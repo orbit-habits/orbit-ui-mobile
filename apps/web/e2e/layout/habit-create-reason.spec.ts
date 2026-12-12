@@ -3,8 +3,6 @@ import { test } from './upgrade-fixtures'
 import en from '@orbit/shared/i18n/en.json'
 import ptBr from '@orbit/shared/i18n/pt-BR.json'
 
-test.use({ classicFlows: true })
-
 for (const locale of ['en', 'pt-BR'] as const) {
   const messages = locale === 'en' ? en : ptBr
   for (const width of [412, 1352] as const) {

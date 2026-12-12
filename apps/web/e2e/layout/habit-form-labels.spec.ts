@@ -10,8 +10,6 @@ import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/pr
 import { LAYOUT_ORIGIN } from '../support/env'
 import { onLiveNode } from './on-live-node'
 
-test.use({ classicFlows: true })
-
 async function assertFieldEdges(disclosure: Locator, descriptionOwner: Locator) {
   const fieldLabel = disclosure.getByRole('heading', { name: messages.habits.form.endDateQuestion, exact: true })
   const descriptionLabel = descriptionOwner.locator('label').filter({ hasText: messages.habits.form.descriptionQuestion })
