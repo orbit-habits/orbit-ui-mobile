@@ -4124,6 +4124,41 @@ const reapOutcomeCases = async () => {
   }
   await outcome("a worker that ends with NEEDS_DECISION is not launched again by the tick that reaps it", { result: { result: { ...stopped, needsDecision: "Raise the price?" } } }, [1, 1, 1])
   await outcome("a worker whose push failed with HTTP 403 is not launched again by the tick that reaps it", { result: { exitCode: 1 }, gitRoutes: unpushed(), workerRuns: refusedPush }, [1, 1, 1])
+  // A `DONE: <url>` answer closes the ticket only for a clean build run with no commit, no open pull request and no other open part.
+  const EVIDENCE = "https://github.com/thomasluizon/orbit-tickets/issues/7#issuecomment-1"
+  const doneRun = async (label, { tickets = [ticket(7)], exitCode = 0, gitRoutes = [], routes = [], change = null }, expected) => {
+    const scene = scenario({ tickets, gitRoutes, routes })
+    keepWrites(scene, tickets)
+    scene.env.worker.launch = (options) => { scene.launched.push(options); return Promise.resolve({ ...clean, exitCode, result: { ...stopped, done: EVIDENCE } }) }
+    await scene.run()
+    const started = scene.launched.length
+    // The change of this case arrives while the worker runs, as the owner writes it.
+    if (change !== null) change(tickets[0], scene)
+    await scene.run()
+    const closing = commentsOf(scene.calls, 7).filter((text) => text.startsWith(marked("done", "")))
+    same(`drive: a DONE answer ${label}`, [started, only(scene.calls, "closeTicket").length, closing.length], [1, ...expected])
+    return { scene, closing }
+  }
+  const finished = await doneRun("of a clean build run with no commit closes the ticket with one marked comment", {}, [1, 1])
+  same("drive: the done comment holds the evidence URL and the branch, and the worktree and branch go", [finished.closing[0].includes(EVIDENCE), finished.closing[0].includes("chore/ticket-7"), only(finished.scene.calls, "git").map((entry) => entry.slice(1).join(" ")).some((text) => text.includes("branch -D chore/ticket-7"))], [true, true, true])
+  await doneRun("with a commit closes nothing", { gitRoutes: unpushed() }, [0, 0])
+  await doneRun("with an open pull request on the branch closes nothing", { routes: [["--head chore/ticket-7", "41\n"]] }, [0, 0])
+  await doneRun("with an open part closes nothing", { tickets: [ticket(7, { comments: [partComment(1, 2), partComment(2, 2)] })] }, [0, 0])
+  // A commit of an earlier launch on the branch is no commit since headBefore, but main still lacks it: the close would delete it with the branch.
+  const earlier = await doneRun("with a commit that an earlier launch left and main lacks closes nothing and keeps the branch", { gitRoutes: [["origin/main..HEAD", "a1b2c3\n"]] }, [0, 0])
+  same("drive: the refused DONE of a branch that main lacks deletes no branch", only(earlier.scene.calls, "git").map((entry) => entry.slice(1).join(" ")).some((line) => line.includes("branch -D chore/ticket-7")), false)
+  const queued = await doneRun("on a branch with a gate-red entry in pushes.json closes nothing and keeps the branch", { change: (live, scene) => writeFileSync(join(scene.env.stateDir, "pushes.json"), JSON.stringify([{ repoKey: "ui", branch: "chore/ticket-7", ticketNumber: 7, partNumber: null, prNumber: null, head: NEXT_HEAD, finishedAt: iso(0), worktree: "/r/w", sessionId: null, shas: [], gate: "gate red" }])) }, [0, 0])
+  same("drive: the refused DONE of a queued branch deletes no branch and keeps its entry", [only(queued.scene.calls, "git").map((entry) => entry.slice(1).join(" ")).some((line) => line.includes("branch -D chore/ticket-7")), queuedPushes(queued.scene).length], [false, 1])
+  await doneRun("after a non-zero exit closes nothing", { exitCode: 1 }, [0, 0])
+  await doneRun("on a ticket with owner-work closes nothing", { change: (live) => live.labels.push("owner-work") }, [0, 0])
+  // The close meets the bars of every other close: the Bug permanent fix rule, a real Measure line and a newer ticket change.
+  const bugBody = (section) => `Do the work.\n\n## Permanent fix\n\n${section}\n`
+  const bug = (section) => [ticket(7, { labels: ["repo:ui", "Bug"], body: bugBody(section), createdAt: "2026-11-29T00:00:00Z" })]
+  const unfixed = await doneRun("on a Bug ticket whose Permanent fix path never changed closes nothing and goes to needs:owner", { tickets: bug("`tools/x.mjs` holds the class.") }, [0, 0])
+  same("drive: the refused DONE of a Bug ticket sends one needs-owner report", parkWrites(unfixed.scene), [["needs:owner"], 0, 1, 1])
+  await doneRun("on a Bug ticket with a Permanent fix of none: <reason> closes the ticket", { tickets: bug("none: no code can hold the class") }, [1, 1])
+  await doneRun("on a ticket with a real Measure line closes nothing", { tickets: [ticket(7, { body: "Do the work.\n\n## Best approach\n\nMeasure: the smoke flag\n" })] }, [0, 0])
+  await doneRun("on a ticket whose body changed after the launch closes nothing", { change: (live) => Object.assign(live, { bodyEditedAt: new Date(NOW + 6 * 60 * MINUTE).toISOString() }) }, [0, 0])
   const findTickets = [ticket(7, { comments: [partComment(1, 1, "Kind: find")] })]
   const finder = await outcome("a find worker whose findings the reap posts is not launched again by the tick that reaps it", { tickets: findTickets, log: resultLine("Area: tools\n\nsrc/a.mjs:3 | class | fix") }, [1, 0, 0])
   same("drive: the reap of a find worker posts one findings comment", commentsOf(finder.calls, 7).filter((text) => text.startsWith(marked("findings", "Findings, part 1"))).length, 1)
