@@ -5,7 +5,7 @@ import {
   useLiveOnboardingActions,
 } from './onboarding-actions-context'
 import { useAccountGeneration } from '@/hooks/use-session-reset'
-import { useFlag } from '@/hooks/use-flag'
+import { useGuidedOnboarding } from '@/hooks/use-guided-onboarding'
 import dynamic from 'next/dynamic'
 
 const OnboardingFlow = dynamic(
@@ -17,7 +17,7 @@ const OnboardingFlow = dynamic(
 export function RetainedOnboardingOverlay({ finalStepOnly = false, onExit }: Readonly<{ finalStepOnly?: boolean; onExit?: () => void }>) {
   const actions = useLiveOnboardingActions()
   const accountGeneration = useAccountGeneration()
-  const guided = useFlag('orbit_guided_flows')
+  const guided = useGuidedOnboarding()
 
   return (
     <OnboardingActionsProvider actions={actions} isLive>

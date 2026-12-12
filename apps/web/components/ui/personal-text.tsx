@@ -2,7 +2,7 @@
 
 import { Fragment, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type RefObject } from 'react'
 import { typeRoles, type TypeRole } from '@orbit/shared/theme'
-import { Text } from '@/components/ui/text'
+import { Text, useReadableLineHeight } from '@/components/ui/text'
 
 export type PersonalTextTypography = Pick<ComponentProps<typeof Text>, 'role' | 'size' | 'weight' | 'tone' | 'leading'>
 
@@ -14,24 +14,6 @@ type PersonalTextProps = Omit<ComponentProps<'span'>, 'children' | 'role' | 'col
   flush?: boolean
   fill?: boolean
   onClampedChange?: (clamped: boolean) => void
-}
-
-export function useReadableLineHeight(ref: RefObject<HTMLSpanElement | null>, text: string, style: CSSProperties | undefined, enabled = true) {
-  const [long, setLong] = useState(false)
-  useLayoutEffect(() => {
-    const element = ref.current
-    if (!element || !enabled) return
-    const measure = () => {
-      const computed = getComputedStyle(element)
-      const height = element.getBoundingClientRect().height - parseFloat(computed.paddingTop) - parseFloat(computed.paddingBottom)
-      setLong(height > parseFloat(computed.lineHeight) + 0.5)
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [text, enabled, ref])
-  return enabled && long ? 'max(1.4em, ' + (typeof style?.lineHeight === 'number' ? `${style.lineHeight}em` : style?.lineHeight ?? '1.4em') + ')' : style?.lineHeight
 }
 
 function useClampedText(ref: RefObject<HTMLSpanElement | null>, text: string, lines: number, expanded: boolean, onClampedChange?: (clamped: boolean) => void) {

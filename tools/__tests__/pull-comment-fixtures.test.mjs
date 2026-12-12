@@ -23,8 +23,8 @@ const marked = (kind, text = "x") => `<!-- orbit-drive:${kind} -->\n${text}`
 /** A line that writes a pull request comment list by hand, beside a key that only a pull request fixture has. */
 const PULL_KEY = /\b(headSha|headRef|projectOwner|ticketRepository)\b|reviews:/
 const HAND_WRITTEN = /comments: \[\{ ?kind:/
-/** A kind that the driver writes only on a pull request. A line that writes such a comment by hand is a pull request fixture, also inside a helper. */
-const PULL_KIND = /kind: "(gate-review|lock-review|request|record|ticket|measured|wait-unreadable)"/
+/** A kind that the driver writes only on a pull request, or the head of a Deleted test guard comment. A line that writes such a comment by hand is a pull request fixture, also inside a helper. */
+const PULL_ONLY = /kind: "(gate-review|lock-review|request|record|ticket|measured|wait-unreadable)"|\bguardHead: /
 
 export const cases = () => {
   // Red: the gate review of drive.mjs as it stood. Its body has no marker line, so the real read drops it.
@@ -40,6 +40,9 @@ export const cases = () => {
   same(`${PLACE}: a comment of the pullfrog login passes with kind null`, throwsWith([{ kind: null, author: "pullfrog", body: "Reviewing" }]), null)
   same(`${PLACE}: a comment of the pullfrog[bot] login passes with kind null`, throwsWith([{ kind: null, author: "pullfrog[bot]", body: "Reviewing" }]), null)
   same(`${PLACE}: a kind of undefined counts as null`, throwsWith([{ author: "pullfrog", body: "Reviewing" }]), null)
+  const guard = { kind: null, author: "github-actions", body: `<!-- deleted-test-guard:${"a".repeat(40)} -->\nitems` }
+  same(`${PLACE}: a Deleted test guard comment with the guard head of its marker passes`, throwsWith([{ ...guard, guardHead: "a".repeat(40) }]), null)
+  same(`${PLACE}: a guard head that the marker does not give throws, and so does a missing one`, [{ ...guard, guardHead: "b".repeat(40) }, guard].map((entry) => throwsWith([entry])?.includes("has the guard head")), [true, true])
   const list = [{ kind: "request", author: "owner", body: marked("request") }]
   same(`${PLACE}: pullComments returns the same list`, pullComments(list, PLACE) === list, true)
 
@@ -64,6 +67,6 @@ export const cases = () => {
   const directory = join(REPO_ROOT, "tools", "__tests__")
   const hits = readdirSync(directory)
     .filter((file) => file.endsWith(".mjs") && file !== "pull-comment-fixtures.test.mjs")
-    .flatMap((file) => readFileSync(join(directory, file), "utf8").split("\n").flatMap((line, index) => (((HAND_WRITTEN.test(line) && PULL_KEY.test(line)) || (PULL_KIND.test(line) && /\bbody\b/.test(line))) && !line.includes("pullComments(") ? [`tools/__tests__/${file}:${index + 1}`] : [])))
+    .flatMap((file) => readFileSync(join(directory, file), "utf8").split("\n").flatMap((line, index) => (((HAND_WRITTEN.test(line) && PULL_KEY.test(line)) || (PULL_ONLY.test(line) && /\bbody\b/.test(line))) && !line.includes("pullComments(") ? [`tools/__tests__/${file}:${index + 1}`] : [])))
   same(`${PLACE}: no fixture of tools/__tests__ writes a pull request comment or comment list by hand without pullComments`, hits, [])
 }

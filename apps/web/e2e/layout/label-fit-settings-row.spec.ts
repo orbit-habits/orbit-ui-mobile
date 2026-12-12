@@ -8,7 +8,7 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { expectLabelsFit, markRequiredLabels, markUserText } from './label-fit-contract'
 import { expectInteractionFill } from './label-interaction-fill'
 import { test } from './upgrade-fixtures'
-import { renderCheckRowMarkup, renderSettingsRowMarkup } from './settings-row-markup'
+import { renderCheckRowMarkup, renderListRowMarkup, renderSettingsRowMarkup } from './settings-row-markup'
 import { loadAppFonts } from '../../__tests__/support/app-fonts'
 import { resolveWebThemeVariables } from '../../lib/theme-dom'
 
@@ -108,6 +108,26 @@ for (const width of [320, 360, 384, 412]) {
           expect(measured.length).toBe(labels.length * 2)
           expect(measured.filter((item) => item.overflows || item.lines !== 1), `${locale} ${placement} CheckRow labels whole on one line`).toEqual([])
         }
+      })
+
+      test('keeps each ListRow title and value whole on one line', async ({ page }) => {
+        const labels = [words.profile.analytics.title, words.profile.marketingEmails.title, words.trial.expired.calendarSync]
+        for (const placement of ['inset', 'column'] as const) {
+          await page.setContent(settingsPage(renderListRowMarkup(labels, { description: 'Daily', value: '12', placement }), 'main{padding-inline:16px}'))
+          await loadAppFonts(page)
+          const measured = await measureFitLabels(page)
+          expect(measured.map((item) => item.label), `${locale} ${placement} fit labels`).toEqual(expect.arrayContaining([...labels, '12']))
+          expect(measured.length).toBe(labels.length * 2)
+          expect(measured.filter((item) => item.overflows || item.lines !== 1), `${locale} ${placement} ListRow labels whole on one line`).toEqual([])
+        }
+      })
+
+      test('flags a ListRow whose title wraps', async ({ page }) => {
+        const title = `${words.trial.expired.calendarSync} ${words.trial.expired.proactiveAstra} ${words.trial.expired.calendarSync}`
+        await page.setContent(settingsPage(`<div style="width:140px">${renderListRowMarkup([title], { description: 'Daily', value: '12', placement: 'inset' })}</div>`))
+        await loadAppFonts(page)
+        const measured = await measureFitLabels(page)
+        expect(measured.find((item) => item.label === title)!.lines).toBeGreaterThan(1)
       })
 
       test('flags a CheckRow whose label wraps', async ({ page }) => {

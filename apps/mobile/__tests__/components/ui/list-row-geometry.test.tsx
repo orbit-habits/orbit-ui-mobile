@@ -98,11 +98,10 @@ describe('personal account row geometry', () => {
       } finally { await act(() => tree.update(<></>)) }
     }
     const plainHeight = rows[2]!
-    const roleRowExtra = (17 * 1.3 - 17 * 1.25 + 14 * 1.3 - 14 * 1.25) * fontScale
     expect(plainHeight).toBeGreaterThanOrEqual(68)
     for (const height of rows.slice(0, 2)) {
       if (fontScale === 1) expect(height).toBeCloseTo(68.3, 4)
-      else expect(height).toBeCloseTo(plainHeight + roleRowExtra, 4)
+      else expect(height).toBeCloseTo(plainHeight, 4)
     }
   })
 })

@@ -177,6 +177,25 @@ describe('canonical row geometry in Yoga', () => {
     } finally { await act(() => tree.update(<></>)) }
   })
 
+  it.each([{ locale: 'en', words: en }, { locale: 'pt-BR', words: ptBR }] as const)('keeps each ListRow title, description and value whole on one line at 320 in $locale', async ({ words }) => {
+    __setWindowDimensions({ width: 320, height: 915, scale: 1, fontScale: 1 })
+    const titles = [words.profile.analytics.title, words.profile.marketingEmails.title, words.trial.expired.calendarSync]
+    for (const placement of [undefined, 'column'] as const) {
+      for (const title of titles) {
+        const tree = await mount(<ListRow textMode="label" title={title} description="Daily" value="12" placement={placement} onClick={vi.fn()} />)
+        try {
+          const shown = measureProfileRow(tree.toJSON(), 320, 1).texts
+          for (const label of [title, 'Daily', '12']) {
+            const text = shown.find((item) => item.label === label)!
+            expect(text.lines, `${placement ?? 'inset'} ${label}`).toBe(1)
+            expect(text.clipped, `${placement ?? 'inset'} ${label}`).toBe(false)
+            expect(text.right, `${placement ?? 'inset'} ${label}`).toBeLessThanOrEqual(320)
+          }
+        } finally { await act(() => tree.update(<></>)) }
+      }
+    }
+  })
+
   it('measures canonical title and value geometry without instrumentation', async () => {
     for (const props of [{ title: 'Tags', value: '3' }]) {
       const tree = await mount(<ListRow {...props} onClick={vi.fn()} />)

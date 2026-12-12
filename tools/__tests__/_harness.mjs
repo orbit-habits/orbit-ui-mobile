@@ -19,8 +19,8 @@ export const toolPath = (file) => join(TOOLS_DIR, file)
 
 /**
  * The pull request comments of a fixture, checked against the real read. Each entry becomes a raw GraphQL node and goes through
- * `normalizePullComments`. The entry fails when the read drops it, when its `kind` is not the kind that its body marker gives, or
- * when its body is not a string. Returns the comments unchanged, so a fixture wraps its list in place.
+ * `normalizePullComments`. The entry fails when the read drops it, when its `kind` or `guardHead` is not what its body marker
+ * gives, or when its body is not a string. Returns the comments unchanged, so a fixture wraps its list in place.
  */
 export const pullComments = (comments, where) => {
   comments.forEach((comment, index) => {
@@ -28,8 +28,9 @@ export const pullComments = (comments, where) => {
     if (typeof comment.body !== "string") throw new Error(`${name} has no string body, so the real read cannot produce it`)
     const node = { id: comment.id, url: comment.url, body: comment.body, createdAt: comment.createdAt, lastEditedAt: comment.editedAt ?? null, author: comment.author === undefined || comment.author === null ? null : { login: comment.author } }
     const [read] = normalizePullComments([node])
-    if (read === undefined) throw new Error(`${name} is dropped by the real read: it has no \`<!-- orbit-drive:<kind> -->\` first line, no \`@pullfrog review\` and no \`pullfrog\` author`)
+    if (read === undefined) throw new Error(`${name} is dropped by the real read: it has no \`<!-- orbit-drive:<kind> -->\` or \`<!-- deleted-test-guard:<sha> -->\` first line, no \`@pullfrog review\` and no \`pullfrog\` author`)
     if ((comment.kind ?? null) !== read.kind) throw new Error(`${name} has the kind ${JSON.stringify(comment.kind ?? null)}, and the real read gives ${JSON.stringify(read.kind)}`)
+    if ((comment.guardHead ?? null) !== read.guardHead) throw new Error(`${name} has the guard head ${JSON.stringify(comment.guardHead ?? null)}, and the real read gives ${JSON.stringify(read.guardHead)}`)
   })
   return comments
 }
