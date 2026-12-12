@@ -372,6 +372,11 @@ export const createHabitRequestSchema = z.object({
 
 export type CreateHabitRequest = z.infer<typeof createHabitRequestSchema>
 
+/** The answer of the create endpoint: the id of the stored habit, which the result dialog reads back. */
+export const createHabitResponseSchema = z.object({ id: z.string().min(1) })
+
+export type CreateHabitResponse = z.infer<typeof createHabitResponseSchema>
+
 export const habitSetupSuggestionRequestSchema = z.object({
   title: z.string(),
   language: z.string().optional(),
