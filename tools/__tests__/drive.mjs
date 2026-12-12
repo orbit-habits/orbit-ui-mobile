@@ -92,7 +92,7 @@ import {
   directoryHolders,
 } from "../lib/worker.mjs"
 import { driverUnit, pinUnit } from "./_drive-tick.mjs"
-import { REPO_ROOT, T, realOrchestratorConfig, root, same, toolPath } from "./_harness.mjs"
+import { REPO_ROOT, T, pullComments, realOrchestratorConfig, root, same, toolPath } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
 const TICKETS = realOrchestratorConfig().tickets
@@ -460,7 +460,7 @@ const mergeBarCases = (approved) => {
   same("lib/github.mjs: no review fails the bar", barOf({ reviews: [] }), ["review-not-approved-at-head"])
   const blockedEarlier = { ...review, state: "CHANGES_REQUESTED", commit: ready.commits[3].sha, blocking: [{ path: "a", line: 1, body: "BLOCKING: x" }] }
   const answered = { fixLaunches: 1, answeredReviews: [blockedEarlier.submittedAt] }
-  const gated = (verdict) => ({ projectOwner: "owner", reviews: [blockedEarlier], comments: [{ kind: "gate-review", author: "owner", body: JSON.stringify({ head: ready.headSha, verdict, summary: "s" }) }] })
+  const gated = (verdict) => ({ projectOwner: "owner", reviews: [blockedEarlier], comments: pullComments([{ kind: "gate-review", author: "owner", body: `<!-- orbit-drive:gate-review -->\n${JSON.stringify({ head: ready.headSha, verdict, summary: "s" })}` }], "drive.mjs gated") })
   same("lib/github.mjs: a fixed head with a passing gate review needs no Pullfrog approval", barOf(gated("pass"), answered), [])
   same("lib/github.mjs: a fixed head with no gate review at the head fails the bar", barOf({ reviews: [blockedEarlier] }, answered), ["gate-review-missing"])
   same("lib/github.mjs: a fixed head whose gate review asks for rework fails the bar", barOf(gated("rework"), answered), ["gate-review-missing"])
@@ -567,15 +567,15 @@ const mergeBarCases = (approved) => {
   same("lib/github.mjs: a fix-launch pull request with no whole-diff review fails the bar", barOf({}, { fixLaunches: 1 }), ["whole-diff-review-missing"])
   same("lib/github.mjs: a fix-launch pull request with a whole-diff approval at its head passes the bar", barOf({ reviews: [wholeDiffReview("> Whole diff: ok")] }, { fixLaunches: 1, wholeDiffRequests: requests }), [])
 
-  const guardComment = (changes = {}) => ({ id: "IC_guard", url: "https://example.test/guard", author: "github-actions", body: `<!-- deleted-test-guard:${ready.headSha} -->\nreview items`, createdAt: "2026-11-20T08:50:00Z", kind: null, guardHead: ready.headSha, ...changes })
+  const guardComment = ({ head = ready.headSha, ...changes } = {}) => pullComments([{ id: "IC_guard", url: "https://example.test/guard", author: "github-actions", body: `<!-- deleted-test-guard:${head} -->\nreview items`, createdAt: "2026-11-20T08:50:00Z", kind: null, guardHead: head, ...changes }], "drive.mjs guardComment")[0]
   T("lib/github.mjs: a guard comment by github-actions at the head needs the whole-diff pass", needsWholeDiff({ ...ready, comments: [guardComment()] }))
-  T("lib/github.mjs: a guard comment at an older head does not", !needsWholeDiff({ ...ready, comments: [guardComment({ guardHead: "a".repeat(40) })] }))
+  T("lib/github.mjs: a guard comment at an older head does not", !needsWholeDiff({ ...ready, comments: [guardComment({ head: "a".repeat(40) })] }))
   T("lib/github.mjs: a guard comment by another author does not", !needsWholeDiff({ ...ready, comments: [guardComment({ author: "someone" })] }))
   same("lib/github.mjs: a guard comment at the head with no whole-diff review fails the bar", barOf({ comments: [guardComment()] }), ["whole-diff-review-missing"])
   const gatedGuard = { ...gated("pass"), comments: [...gated("pass").comments, guardComment()] }
   same("lib/github.mjs: a fixed head with a passing gate review and a guard comment at the head fails the bar", barOf(gatedGuard, answered), ["whole-diff-review-missing"])
   same("lib/github.mjs: a fixed head with a guard comment at the head and a whole-diff approval passes the bar", barOf({ ...gatedGuard, reviews: [blockedEarlier, wholeDiffReview("> Whole diff: ok")] }, { ...answered, wholeDiffRequests: requests }), [])
-  same("lib/github.mjs: a fixed head with a guard comment at an older head leaves the bar as it was", barOf({ ...gated("pass"), comments: [...gated("pass").comments, guardComment({ guardHead: "a".repeat(40) })] }, answered), [])
+  same("lib/github.mjs: a fixed head with a guard comment at an older head leaves the bar as it was", barOf({ ...gated("pass"), comments: [...gated("pass").comments, guardComment({ head: "a".repeat(40) })] }, answered), [])
   same("lib/github.mjs: a guard comment at the head with a whole-diff approval after the request passes the bar", barOf({ comments: [guardComment()], reviews: [wholeDiffReview("> Whole diff: ok")] }, { wholeDiffRequests: requests }), [])
 
   const [first, second, last] = [ready.commits.at(-3), ready.commits.at(-2), ready.commits.at(-1)]
