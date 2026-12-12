@@ -13,6 +13,7 @@ import { pathToFileURL } from "node:url"
 
 import { GATE_WORKFLOWS, NO_GREEN_COMMIT } from "../release-plan.mjs"
 import { apiClient, appStoreToken } from "./app-store-connect.mjs"
+import { holdReason, liveHold } from "./eval-hold.mjs"
 import { repositorySlugOf } from "./github.mjs"
 
 export const TRAIN_FILE = "release-train.json"
@@ -128,6 +129,28 @@ const apiHoldReason = async (plan, ports) => {
   const numbers = steps.filter(needsTerraformFirst).map((entry) => entry.number).sort((left, right) => left - right)
   if (numbers.length === 0) return null
   return `unreleased API pull requests ${numbers.map((number) => `#${number}`).join(", ")}: a Terraform step under Manual steps and a changed path that the API release carries`
+}
+
+/**
+ * Holds each pending API step while an eval run against staging is live, so a release never lands in the middle of a run.
+ * Returns the steps that it held. The step is held, not failed: it files no ticket, and the train that follows the end of the run plans the API again.
+ */
+const holdApiForEval = (ctx, steps) => {
+  const record = liveHold(ctx.stateDir, ctx.now())
+  if (record === null) return []
+  const held = steps.filter((step) => step.service === "api" && step.state === "pending")
+  for (const step of held) Object.assign(step, { state: "held", group: "api", reason: holdReason(record), noted: true, evalHold: true })
+  return held
+}
+
+/** True when the hold of an earlier train ended: its held API steps are cleared, and the next tick plans a new train at once. */
+const resumeAfterEvalHold = (ctx, state) => {
+  const held = state.train?.steps.filter((step) => step.evalHold === true && step.state === "held") ?? []
+  if (held.length === 0 || liveHold(ctx.stateDir, ctx.now()) !== null) return false
+  for (const step of held) step.evalHold = false
+  state.requested = true
+  save(ctx, state)
+  return true
 }
 
 /** The steps of a new train from the production plan. Each decision of a skipped service has its own log reason. */
@@ -430,6 +453,7 @@ const startTrain = async (ctx, state, forced) => {
   if (unreadable.length > 0) return ctx.log(`${iso(ctx.now())} release plan unreadable: ${unreadable.map((service) => `${service.name} ${service.baselineError}`).join("; ")}`)
   const notes = []
   const steps = await decideSteps(plan, ports, notes)
+  holdApiForEval(ctx, steps)
   if (steps.length === 0) {
     state.requested = false
     save(ctx, state)
@@ -456,6 +480,11 @@ const startTrain = async (ctx, state, forced) => {
 
 const advanceTrain = async (ctx, state) => {
   const train = state.train
+  const heldNow = holdApiForEval(ctx, train.steps)
+  if (heldNow.length > 0) {
+    save(ctx, state)
+    for (const step of heldNow) stepLine(ctx, step, `held: ${step.reason}`)
+  }
   await fileOwed(ctx, state)
   if (train.status === "stopped") return
   const action = nextAction(train)
@@ -476,6 +505,7 @@ export const releaseTick = async (ctx) => {
   if (typeof ctx.ports?.slug !== "function") throw new Error("the release ports have no slug port: give slug(repoKey), which returns the owner/repository of ui, api or landing")
   const state = readTrainState(ctx.stateDir)
   if (state.train?.status === "running" || (state.train?.status === "stopped" && state.train.bug === null)) return advanceTrain(ctx, state)
+  resumeAfterEvalHold(ctx, state)
   const forced = state.requested === true
   // The 4 hour cadence spaces the trains that ended with no stop. A stopped train has its own hourly retry, and a merge starts a train at once.
   if (!forced && state.train?.status !== "stopped" && state.lastEndedAt !== null && ctx.now() - state.lastEndedAt < CADENCE_MS) {
