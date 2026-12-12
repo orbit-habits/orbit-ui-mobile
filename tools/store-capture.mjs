@@ -1,26 +1,28 @@
 #!/usr/bin/env node
-// The capture of the raw Play phone screens: it seeds the demo accounts, then drives the emulator through the store screens.
+// The capture of the raw store screens: it seeds the demo accounts, then drives each device through the store screens.
 import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { setTimeout } from "node:timers/promises"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
-import { androidDevice } from "./lib/store-capture-devices.mjs"
+import { androidDevice, iosDevice } from "./lib/store-capture-devices.mjs"
 import { addDays, getDemoAccounts, sqlLit } from "./lib/store-demo-accounts.mjs"
 import { dockerPsql, httpApi, parseArgs as parseSeedArgs, proactiveSql, seedAccount } from "./store-demo-seed.mjs"
 
-const USAGE = `usage: store-capture.mjs --raw <dir> --apk <file> [--api <url>] [--today <YYYY-MM-DD>] [--time-zone <zone>] [--locale <locale>]
+const USAGE = `usage: store-capture.mjs --raw <dir> [--apk <file>] [--app <dir>] [--api <url>] [--today <YYYY-MM-DD>] [--time-zone <zone>] [--locale <locale>]
 
-  Seeds the demo accounts (as store-demo-seed.mjs does), then captures the raw phone screens of each account on
-  the emulator Orbit_Store_API_35 to <raw>/android-phone/<locale>/<slug>.png, the input of store-images.mjs.
+  Seeds the demo accounts (as store-demo-seed.mjs does), then captures the raw screens of each account to
+  <raw>/<android-phone|iphone|ipad>/<locale>/<slug>.png, the input of store-images.mjs. It needs --apk, --app or both.
 
   --raw <dir>       output directory (required)
-  --apk <file>      production APK (required)
+  --apk <file>      production APK: captures android-phone on the emulator Orbit_Store_API_35
+  --app <dir>       production Orbit.app of the simulator: captures iphone (a Pro Max) and ipad (a 13 inch iPad Pro).
+                    Needs Xcode. DEVELOPER_DIR selects it. Each simulator shuts down after its capture.
   --help, -h        print this usage and exit 0
   The other options and STORE_SEED_ENCRYPTION_KEY are those of store-demo-seed.mjs.
 
-  Before the run: the APK is built with EXPO_PUBLIC_API_BASE equal to --api, and an API runs there on the
+  Before the run: each build has EXPO_PUBLIC_API_BASE equal to --api, and an API runs there on the
   orbit_store_capture database with the demo accounts in TEST_ACCOUNTS and bot protection off.
 
 exit codes: 0 captured, 1 the seed or a capture failed, 2 usage error`
@@ -66,14 +68,20 @@ export const captureAccount = async (device, account, userId, { psql, api, today
 const runCommand = (command, args, options) => execFileSync(command, args, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024, ...options })
 
 /** Boots the emulator of the store and returns its adapter. */
-export const openDevice = ({ apk, apiPort, exec, sleep }) => {
+const openEmulator = ({ apk, apiPort, exec, sleep }) => {
   const boot = join(dirname(fileURLToPath(import.meta.url)), "android-emulator.mjs")
   const { serial, sdk } = JSON.parse(exec(process.execPath, [boot, "--avd", "Orbit_Store_API_35", "--port", "5562", "--json"]))
   return androidDevice({ adbPath: join(sdk, "platform-tools", "adb"), serial, apk, apiPort, exec, sleep })
 }
 
+/** One function for each device of the given builds. Each call opens its device. */
+const deviceOpeners = ({ apk, app, api, exec, sleep }) => [
+  ...(apk ? [() => openEmulator({ apk, apiPort: new URL(api).port || "80", exec, sleep })] : []),
+  ...(app ? ["iphone", "ipad"].map((name) => () => iosDevice({ name, app, exec, sleep })) : []),
+]
+
 export const parseArgs = (argv, env = {}) => {
-  const own = { "--raw": "raw", "--apk": "apk" }
+  const own = { "--raw": "raw", "--apk": "apk", "--app": "app" }
   const paths = {}
   const rest = []
   for (let i = 0; i < argv.length; i++) {
@@ -85,8 +93,9 @@ export const parseArgs = (argv, env = {}) => {
   const seed = parseSeedArgs(rest, env)
   if (seed.error) return seed
   if (!paths.raw) return { error: "--raw is required" }
-  if (!paths.apk) return { error: "--apk is required" }
-  if (!existsSync(paths.apk)) return { error: `no APK at ${paths.apk}` }
+  if (!paths.apk && !paths.app) return { error: "--apk or --app is required" }
+  if (paths.apk && !existsSync(paths.apk)) return { error: `no APK at ${paths.apk}` }
+  if (paths.app && !existsSync(paths.app)) return { error: `no app at ${paths.app}` }
   return { options: { ...seed.options, ...paths }, key: seed.key }
 }
 
@@ -113,14 +122,18 @@ export const run = async (argv, env, seams = {}) => {
       psql(CHALLENGE_RESET)
       seeded.push([account, await seedAccount(account, { psql, api, key, today, timeZone })])
     }
-    device = openDevice({ ...options, apiPort: new URL(options.api).port || "80", exec, sleep })
-    await device.prepare()
     let count = 0
-    for (const [account, userId] of seeded) {
-      err(`store-capture: ${device.name} ${account.locale}`)
-      const outDir = join(options.raw, device.name, account.locale)
-      mkdirSync(outDir, { recursive: true })
-      count += (await captureAccount(device, account, userId, { psql, api, today, outDir, sleep })).length
+    for (const open of deviceOpeners({ ...options, exec, sleep })) {
+      device = open()
+      await device.prepare()
+      for (const [account, userId] of seeded) {
+        err(`store-capture: ${device.name} ${account.locale}`)
+        const outDir = join(options.raw, device.name, account.locale)
+        mkdirSync(outDir, { recursive: true })
+        count += (await captureAccount(device, account, userId, { psql, api, today, outDir, sleep })).length
+      }
+      device.close()
+      device = undefined
     }
     out(`store-capture: ${count} screens in ${options.raw}`)
     return 0
