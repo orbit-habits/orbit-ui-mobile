@@ -249,6 +249,7 @@ const MEASURED_LINE = /^Measured:[ \t]*\S.*\bon[ \t]+\S/m
 /** The Measure bar of each close: the ticket names no real measure, or a text of the close evidence holds a `Measured:` line. */
 const holdsMeasureBar = (ticket, evidence = []) => measureOf(ticket.body)?.real !== true || evidence.some((text) => MEASURED_LINE.test(text))
 const WAIT_REQUEST = "Name a real workflow, or write the step as a plain item or as `owner-work:`."
+const SPLIT_REQUEST = "If it is part of the step before, join it with a comma. If a build must do it, put it before the owner items."
 const MEASURED_REQUEST = "This pull request ends the ticket, and the `Measure:` line of the ticket names a real measure. Add a line `Measured: <value> on <where>` to the body. The driver does not merge it without that line. Write only a value that you read on the real target. When no read can give it now, replace `Remaining: none` with an `owner-work:` item that keeps the measure open."
 /** A Remaining item that only the owner, the owner's own Claude session, another ticket or an external workflow run can meet starts with `owner:`, `owner-work:`, `blocked by #<n>` or `wait:`. */
 export const OWNER_ITEM = /^(owner:|owner-work:|blocked by\s+(#\d+|ORB-\d+)|wait:\s*\S)/i
@@ -2554,6 +2555,12 @@ export const planPull = async (env, mem, tickContext, pull) => {
     // Being behind the base branch alone never updates a branch. A code path that the base gained after the CI started, and that this pull request also changes, does.
     // A re-run never helps: it runs on the old test merge commit, and only a push builds a new one.
     if (shared.length > 0) return [...actions, { type: "update", reason: staleReason(shared) }]
+    // A plain item after an owner item is build work that the line cut off the step before it. The merge waits for the body fix.
+    const split = plainAfterOwnerOf(pull)
+    if (split !== null) {
+      if (!pull.comments.some((entry) => entry.kind === "remaining-split" && entry.body.includes(split.item))) actions.push({ type: "remaining-split", ...split })
+      return bodyFix({ request: splitRequest(split) })
+    }
     // A `wait:` item that no run can meet stops the merge before it, not after.
     const unreadable = await unreadableWaitOf(env, pull)
     if (unreadable !== null) {
@@ -2649,6 +2656,17 @@ const startRed = (env, mem, repoKey, pull, { failures }) => {
 const missesMeasured = (pull, ticket) => ticket !== null && REMAINING_NONE.test(pull.body) && measureOf(ticket.body)?.real === true && !MEASURED_LINE.test(pull.body)
 
 const waitRequest = ({ item, reason }) => `The Remaining line of this pull request has the item \`${item}\`. No run can meet it: ${reason}. ${WAIT_REQUEST}`
+
+const splitRequest = ({ item, before }) => `The Remaining line of this pull request has the plain item \`${item}\` after the owner item \`${before}\`. A plain item is build work. ${SPLIT_REQUEST}`
+
+/** The first plain item of the Remaining line that comes right after an owner-session item, as `{ item, before }`, or null. The line splits on `;`, so a `;` inside an owner step makes the rest of it a build item. */
+const plainAfterOwnerOf = (pull) => {
+  const line = remainingLineOf(pull)
+  if (line === null) return null
+  const items = remainingItems(line)
+  const at = items.findIndex((item, index) => index > 0 && OWNER_ITEM.test(items[index - 1]) && !OWNER_ITEM.test(item))
+  return at < 0 ? null : { item: items[at], before: items[at - 1] }
+}
 
 /** The first `wait:` item of the Remaining line of a pull request that no workflow run can meet, as `{ item, reason }`, or null. A failed read throws, so the pull request waits for the next tick. */
 const unreadableWaitOf = async (env, pull) => {
@@ -3344,6 +3362,7 @@ const executeAction = async (env, mem, ctx, pull, action) => {
     case "file-flake": return fileFlake(env, ctx, pull, action)
     case "red-start": return startRed(env, mem, repoKey, pull, action)
     case "wait-unreadable": return env.github.comment(repoKey, pull.number, marked("wait-unreadable", waitRequest(action)))
+    case "remaining-split": return env.github.comment(repoKey, pull.number, marked("remaining-split", splitRequest(action)))
     case "measured-missing": return env.github.comment(repoKey, pull.number, marked("measured", MEASURED_REQUEST))
     case "gate-review": return runGateReview(env, mem, ctx, pull, action)
     case "gate-judge": return holdGateVerdict(env, mem, { repoKey, pull, ticket, lockedPaths: action.lockedPaths, review: action.review })
