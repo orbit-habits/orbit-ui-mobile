@@ -101,7 +101,7 @@ async function expectLeftCreateRoute(page: Page): Promise<void> {
   await expect(page).not.toHaveURL(/\/habits\/new(?:[?#]|$)/)
 }
 
-async function createGuidedHabit(page: Page, title: string, itemType: SmokeItemType, titleInput: Locator): Promise<void> {
+export async function createGuidedHabit(page: Page, title: string, itemType: SmokeItemType, titleInput: Locator): Promise<void> {
   await titleInput.fill(title)
   await localizedRole(page, 'button', en.habits.flow.continue, ptBR.habits.flow.continue).click()
   const submit = createLabel(page, itemType)
