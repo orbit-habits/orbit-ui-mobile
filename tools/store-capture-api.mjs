@@ -176,9 +176,13 @@ const realSeams = {
   err: console.error,
 }
 
-/** Waits until /health of the upstream API answers, or the API process exits. */
-const waitForApi = async (api, upstreamPort, { fetchImpl, sleep, tailLog, log, timeoutMs = 120000 }) => {
+const SIGNALS = ["SIGINT", "SIGTERM"]
+const INTERRUPTED = Symbol("interrupted")
+
+/** Waits until /health of the upstream API answers, the API process exits, or a signal stops the run. */
+const waitForApi = async (api, upstreamPort, { fetchImpl, sleep, tailLog, log, stopped, timeoutMs = 120000 }) => {
   for (let waited = 0; waited < timeoutMs; waited += 1000) {
+    if (stopped()) throw INTERRUPTED
     if (api.exitCode !== null) throw new Error(`Orbit.Api exited early with code ${api.exitCode}:\n${tailLog(log)}`)
     try {
       const response = await fetchImpl(`http://127.0.0.1:${upstreamPort}/health`)
@@ -215,6 +219,15 @@ export const run = async (argv, env = process.env, overrides = {}) => {
   let log
   let server
   let created = false
+  let stopped = false
+  let wake
+  const interrupted = new Promise((done) => (wake = done))
+  const onSignal = () => {
+    stopped = true
+    wake(130)
+  }
+  // The handlers stand from the start, so a signal during the build, the database or the API start still reaches the cleanup.
+  for (const signal of SIGNALS) s.signals.on(signal, onSignal)
   try {
     git("fetch", "-q", "origin")
     const sha = s.exec("git", ["-C", options.apiDir, "rev-parse", options.ref], { stdio: ["ignore", "pipe", "inherit"] }).trim()
@@ -236,18 +249,21 @@ export const run = async (argv, env = process.env, overrides = {}) => {
       env: { ...env, ...apiEnv({ upstreamPort: options.upstreamPort, password, encryptionKey: key.toString("base64"), jwtKey: fakeBytes(48).toString("base64"), fake }) },
       stdio: ["ignore", log, log],
     })
-    await waitForApi(api, options.upstreamPort, { fetchImpl: s.fetch, sleep: s.sleep, tailLog: s.tailLog, log: options.log })
+    await waitForApi(api, options.upstreamPort, { fetchImpl: s.fetch, sleep: s.sleep, tailLog: s.tailLog, log: options.log, stopped: () => stopped })
+    if (stopped) throw INTERRUPTED
     s.psql(flagsSql, STORE_DB)
     server = await s.listen(bridge(`http://127.0.0.1:${options.upstreamPort}`, s.fetch), options.port)
+    if (stopped) throw INTERRUPTED
 
-    const interrupted = new Promise((done) => {
-      for (const signal of ["SIGINT", "SIGTERM"]) s.signals.once(signal, () => done(130))
-    })
     code = await Promise.race([s.runChild(command[0], command.slice(1), { ...env, STORE_SEED_ENCRYPTION_KEY: key.toString("base64") }), interrupted])
   } catch (error) {
-    s.err(`store-capture-api: ${error.message}`)
-    code = 1
+    if (error === INTERRUPTED) code = 130
+    else {
+      s.err(`store-capture-api: ${error.message}`)
+      code = 1
+    }
   } finally {
+    for (const signal of SIGNALS) s.signals.off(signal, onSignal)
     server?.close()
     api?.kill("SIGTERM")
     if (log !== undefined) s.closeLog(log)
