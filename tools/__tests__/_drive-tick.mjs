@@ -4672,6 +4672,8 @@ const staleGrantCases = async (routes, launchRecord) => {
   same("drive: an owner-answer after the merge to a needs-owner report from before it keeps owner-work and builds nothing", await ran([asked("needs-owner", -7200), answered(-1800)]), stopped)
   same("drive: an orbit-decision note after the merge with no question after it keeps owner-work and builds nothing", await ran([noted]), stopped)
   same("drive: an owner-answer older than the newest question after the merge keeps owner-work and builds nothing", await ran([answered(-2400), asked("needs-owner", -1800)]), stopped)
+  // Ticket 2679: the question came 3412 s before the merge of ui#3194, and its answer 385 s after that merge.
+  same("drive: the replay of the ticket 2679 record keeps owner-work and builds nothing", await ran([asked("needs-owner", -3600 - 3412), answered(-3600 + 385)]), stopped)
   same("drive: an owner-answer to an owner-question raised after the merge builds", await ran([asked("owner-question", -2400), answered(-1800)]), [1, []])
   same("drive: an owner-answer in the same second as its question builds", await ran([asked("needs-owner", -1800), answered(-1800)]), [1, []])
 }
