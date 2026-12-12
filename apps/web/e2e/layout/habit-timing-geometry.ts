@@ -19,7 +19,7 @@ export function readReminderChipGeometry(element: Element) {
       clipRight = Math.min(clipRight, bounds.right)
     }
   }
-  const frame = element.closest('fieldset')!.getBoundingClientRect()
+  const frame = element.closest('[data-flow-scroll] > [role="presentation"]')!.getBoundingClientRect()
   return {
     left: target.left - chip.left,
     right: chip.right - target.right,

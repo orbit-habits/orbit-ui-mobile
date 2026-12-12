@@ -8,8 +8,10 @@ import { setLayoutFixtureSession, setLayoutProfileSession } from './profile-sess
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { emptyHabitsPageFixture } from '../../test-support/hermetic/mock-api/fixtures/collections'
 
+test.use({ guidedFlows: true })
+
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {
-  test(`bulk skip retains departing rows and releases the scrolled viewport afterward with ${reducedMotion}`, async ({ page, context }) => {
+  test(`bulk skip removes its rows together and releases the scrolled viewport afterward with ${reducedMotion}`, async ({ page, context }) => {
     await page.setViewportSize({ width: 412, height: 915 })
     await page.emulateMedia({ reducedMotion })
     const date = '2026-09-04'
@@ -32,22 +34,24 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     const scroller = page.locator('[data-shell-scroller]')
     await scroller.evaluate((element) => { element.scrollTop = 650 })
     await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(650)
-    const observations = scroller.evaluate((element) => new Promise<{ departures: number; offsets: { offset: number; departing: boolean }[] }>((resolve) => {
-      const offsets: { offset: number; departing: boolean }[] = []
-      let departures = 0
+    const settle = page.locator('[data-list-bulk-settle]')
+    await expect(settle).toHaveAttribute('data-list-bulk-settle', '0')
+    const observations = scroller.evaluate((element) => new Promise<{ count: number; offset: number }[]>((resolve) => {
+      const samples: { count: number; offset: number }[] = []
       const sample = () => {
-        offsets.push({ offset: element.scrollTop, departing: element.querySelector('[data-list-motion][inert]') !== null })
-        departures = Math.max(departures, element.querySelectorAll('[data-list-motion][inert] [data-testid="habit-row"]').length)
-        if (departures > 0 && element.querySelectorAll('[data-testid="habit-row"]').length === 0) resolve({ departures, offsets })
+        const count = element.querySelectorAll('[data-testid="habit-row"]').length
+        samples.push({ count, offset: element.scrollTop })
+        if (count === 0) resolve(samples)
         else requestAnimationFrame(sample)
       }
       requestAnimationFrame(sample)
     }))
     await page.getByRole('button', { name: en.habits.bulkBar.skip, exact: true }).click()
     const observed = await observations
-    expect(observed.departures).toBe(items.length)
-    expect(observed.offsets.filter(sample => sample.departing).every(sample => Math.abs(sample.offset - 650) < 1), JSON.stringify(observed)).toBe(true)
-    expect(observed.offsets.at(-1)!.offset).toBe(0)
+    expect(observed.every(sample => sample.count === 0 || sample.count === items.length), JSON.stringify(observed)).toBe(true)
+    expect(observed.filter(sample => sample.count > 0).every(sample => Math.abs(sample.offset - 650) < 1), JSON.stringify(observed)).toBe(true)
+    expect(observed.at(-1)!.offset).toBe(0)
+    await expect(settle).toHaveAttribute('data-list-bulk-settle', '1')
     await expect(rows).toHaveCount(0)
   })
 }
