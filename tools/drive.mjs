@@ -89,6 +89,8 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   change. Its open pull request gets an apply-comment order and does not merge until the commits of that run reach it.
   A change that no merged pull request holds, after the last merge, gets one apply-comment order on main and never a build. The
   ticket closes only after that run. A re-plan hides no edit of a part, and the parts that a split posts are no change.
+  A stacked pull request whose parent closed unmerged is counted against main before its retarget. Over the size cap, it goes
+  to the re-plan run.
   A pull request that conflicts with main gets 2 merge-forward rounds, which the launch cap does not count. At the third
   conflict it goes to the re-plan run.
   While an open ticket or pull request carries parked, the driver starts one headless harness review by itself, 24 hours after
@@ -2261,6 +2263,19 @@ export const failureHistory = (env, launches) => [...launches].reverse().map((en
   return { kind: entry.kind, model: entry.model ?? workerApi.WORKER_MODEL, at: entry.at ?? null, exitCode: facts.exitCode ?? null, killReason: facts.killReason ?? null, headBefore: facts.headBefore ?? null, headAfter: facts.headAfter ?? null, gate: facts.gate ?? null, blocking: facts.blocking ?? [], checks: facts.checks ?? [], result: logFile === null ? "" : (facts.runner === "gemini" ? geminiResultText : resultText)(tailOf(logFile)) }
 })
 
+/**
+ * The cap reasons of a stacked pull request against main before its retarget. A parent that closed unmerged left its lines out of
+ * main, so the retarget adds them to the child. A merged parent gives none: its squash is on main, so `main...head` would count it again.
+ */
+const overCapOnMain = async (env, { repoKey, state, mergedPulls }, pull) => {
+  if (state.pulls.some((other) => !other.crossRepository && other.headRef === pull.baseRef && mergedPulls.has(other))) return []
+  const merged = JSON.parse(await env.gh(["pr", "list", "--repo", env.slugOf(repoKey), "--head", pull.baseRef, "--state", "merged", "--json", "isCrossRepository"]))
+  if (merged.some((entry) => !entry.isCrossRepository)) return []
+  const repoPath = env.config.repos[repoKey]
+  await fetchPull(env, repoPath, pull, state.defaultBranch)
+  return (env.branchOverCap ?? branchOverCap)(repoPath, `origin/${state.defaultBranch}`, pull.headSha)
+}
+
 /** The ordered actions for one pull request. The plan writes nothing. */
 export const planPull = async (env, mem, tickContext, pull) => {
   const { repoKey, state, ticketMap, now, runs, running, mergedPulls, limits = reviewLimits(env, mem, mem.limitedRuns, now) } = tickContext
@@ -2361,15 +2376,18 @@ export const planPull = async (env, mem, tickContext, pull) => {
     }
   }
   if (replanned !== undefined) return [{ type: "close-stuck", plan: replanned.plan, count: replanned.count }]
-  if (cap.length > 0) {
+  const splitOverCap = (overCap) => {
     if (waitingOnOwner) return [...actions, { type: "none", reason: "carries needs:owner" }]
-    if (ticket === null) return park(`${item} is over the size cap (${cap.join(", ")}) and no open ticket tracks it`)
+    if (ticket === null) return park(`${item} is over the size cap (${overCap.join(", ")}) and no open ticket tracks it`)
     const part = partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
     const branchLaunches = launchesOf(ticket).filter((entry) => entry.branch === pull.headRef)
-    return [...actions, ladderEnd(env, { ticket, repoKey, pull, part, branch: pull.headRef, running, launches: branchLaunches, pulls: state.pulls, overCap: cap })]
+    return [...actions, ladderEnd(env, { ticket, repoKey, pull, part, branch: pull.headRef, running, launches: branchLaunches, pulls: state.pulls, overCap })]
   }
+  if (cap.length > 0) return splitOverCap(cap)
   // A retarget updates the branch, so it waits while the ticket carries `owner-work`. The pull request keeps its base, so its diff stays its own.
   if (needsRetarget && !ticket?.labels.includes(OWNER_WORK)) {
+    const overMain = await overCapOnMain(env, tickContext, pull)
+    if (overMain.length > 0) return splitOverCap(overMain)
     const plain = [{ type: "retarget", base: state.defaultBranch }, { type: "update" }, request(PLAIN_REQUEST)]
     // A stacked pull request whose parent merged in this tick lands in the same tick when it holds the merged head of its parent and meets the bar on main, with the required checks of main. Otherwise it takes the plain retarget path.
     if (!viaStack || !mergedPulls.has(below.at(-1)) || below[0].baseRef !== state.defaultBranch) return plain
@@ -3873,10 +3891,14 @@ const openPull = async (env, mem, ticket, { repoKey, branch, worktree, ticketNum
   return Number(/\/pull\/(\d+)/.exec(created.stdout)?.[1]) || null
 }
 
-/** The size of the branch in `worktree` against `base`, by the one count of `lib/diff-size.mjs`: why it is over the cap, or an empty list. */
-export const branchOverCap = (worktree, base = diffSize.baseRefOf(worktree)) => {
-  const files = diffSize.gitFiles({ cwd: worktree, base })
-  return diffSize.overCap(files, { proved: diffSize.provedPaths({ cwd: worktree, base }), cwd: worktree, base })
+/**
+ * The size of the branch in `worktree` against `base`, by the one count of `lib/diff-size.mjs`: why it is over the cap, or an empty list.
+ * With `head`, the size of that commit against `base`, with no proved path, as the cap of an open pull request counts it.
+ */
+export const branchOverCap = (worktree, base = diffSize.baseRefOf(worktree), head) => {
+  const files = diffSize.gitFiles({ cwd: worktree, base, head })
+  const proved = head === undefined ? { proved: diffSize.provedPaths({ cwd: worktree, base }) } : {}
+  return diffSize.overCap(files, { ...proved, cwd: worktree, base, head })
 }
 
 /** Rewrites the queue entry of `entry` with `patch`, so a step that finished is not repeated after a failure. Returns the new entry. */

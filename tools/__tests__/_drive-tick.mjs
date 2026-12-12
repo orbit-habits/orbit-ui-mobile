@@ -43,7 +43,7 @@ const check = (name, conclusion = "SUCCESS", extra = {}) => ({ __typename: "Chec
 
 const review = (state, commit = HEAD, offset = -10 * MINUTE, extra = {}) => ({ state, commit, submittedAt: iso(offset), body: "", author: "pullfrog", blocking: [], ...extra })
 
-const pull = (number, extra = {}) => withReadableComments(`pull(${number})`, {
+export const pull = (number, extra = {}) => withReadableComments(`pull(${number})`, {
   number, state: "OPEN", draft: false, author: "thomasluizon", labels: [], headRef: `chore/ticket-7-${number}`, headSha: HEAD, baseRef: "main", baseSha: "c".repeat(40), mergeState: "CLEAN", behindBy: 0,
   body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", tracks: 7, ticketRepository: REPOSITORY, projectOwner: "thomasluizon", changedFiles: 3, diffFiles: [], files: ["tools/README.md"], commitMessages: ["fix(tools): a change"], commits: [{ sha: HEAD, parents: 1 }], mergeCommit: null,
   checks: [check("Unit Tests")], checksComplete: true, requiredChecks: [{ context: "Unit Tests", appId: 15368 }], reviews: [review("APPROVED")], threads: [], threadsComplete: true,
@@ -59,7 +59,7 @@ const INCREMENTAL = "@pullfrog review the new commits since your last review"
 /** The record of the one rerun that comes before a launch. The run of `check` is 9001. */
 const RERAN = comment("record", "driver rerun 9001")
 
-const ticket = (number, extra = {}) => ({ number, title: `Ticket ${number}`, body: "Do the work.", labels: ["repo:ui", "Improvement"], repoKey: "ui", blockedBy: [], comments: [], ...extra })
+export const ticket = (number, extra = {}) => ({ number, title: `Ticket ${number}`, body: "Do the work.", labels: ["repo:ui", "Improvement"], repoKey: "ui", blockedBy: [], comments: [], ...extra })
 const blocker = (number, open = true, labels = []) => ({ number, open, labels, repoKey: "ui" })
 const partComment = (number, total, extra = "") => comment(null, `## Part ${number} of ${total}: part ${number}\n${extra}`, -7200 * 1000)
 

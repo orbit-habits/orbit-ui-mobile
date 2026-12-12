@@ -128,19 +128,20 @@ const untrackedFile = (top, path) => {
 /**
  * One `{ path, status, additions, deletions, binary }` for each path of the worktree at `cwd` that differs from the merge
  * base with `base` (committed, staged or not), then one for each untracked file. On a clean worktree this is the diff of
- * `<base>...HEAD`.
+ * `<base>...HEAD`. With `head`, only the commits of `<base>...<head>`: no worktree file counts, so the checkout can be on any branch.
  */
-export const gitFiles = ({ cwd, base }) => {
+export const gitFiles = ({ cwd, base, head }) => {
   const top = topLevel(cwd)
-  const from = mergeBaseOf(top, base)
-  const statuses = statusOf(git(top, ["diff", "-M", "--name-status", "-z", from, "--"]))
-  const counts = countsOf(git(top, ["diff", "-M", "--numstat", "-z", from, "--"]))
+  const from = mergeBaseOf(top, base, head)
+  const range = head === undefined ? [from] : [from, head]
+  const statuses = statusOf(git(top, ["diff", "-M", "--name-status", "-z", ...range, "--"]))
+  const counts = countsOf(git(top, ["diff", "-M", "--numstat", "-z", ...range, "--"]))
   const tracked = [...statuses].map(([path, status]) => {
     const count = counts.get(path)
     if (count === undefined) throw new Error(`git gave a status for ${path} and no count`)
     return { path, status, ...count }
   })
-  return [...tracked, ...untrackedPaths(top).map((path) => untrackedFile(top, path))]
+  return head === undefined ? [...tracked, ...untrackedPaths(top).map((path) => untrackedFile(top, path))] : tracked
 }
 
 const fileLines = ({ path, status, additions, deletions, binary }, proved) =>
