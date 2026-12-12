@@ -95,7 +95,7 @@ Each tick reads the `## Driver accounts` table of the vault note `2 Areas/Curren
 - A build part is done when its newest merged pull request has no line `Part remaining: <text>`. With that line, the driver builds that rest in the next pull request of the part. A `Merged in #<number>` line on the part comment also marks the part done.
 - While an open item carries `parked`, the driver runs the harness review (`/ticket --auto --parked`) by itself. It waits 24 hours after a review with exit 0. After any other end, it starts a review again on the next free tick. No owner run starts it.
 - Starts a release at once with `/release`. The driver itself runs the release train every 4 hours.
-- Runs each `owner-work` ticket. The driver merges and retargets no pull request of such a ticket, and it still sends its review requests and fix orders. Remove `owner-work` after the step of the session passes. The driver then merges at the bar.
+- Runs each `owner-work` ticket. The driver merges and retargets no pull request of such a ticket, and it still sends its review requests and fix orders. After the step of the session passes, step 6 of the run writes the record `<!-- orbit-drive:owner-work-done -->` and the line `Owner work passed for #<number of the last merged pull request>` as a ticket comment, then removes `owner-work`. The driver reads that record and asks for the step no more: it closes the ticket when only `owner-work:` items were left, and otherwise it builds or waits on the other items. Without the record, the next tick adds the label again. The driver then merges at the bar.
 
 ## Rules
 

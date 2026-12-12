@@ -4497,6 +4497,26 @@ const branchKeyCases = async () => {
   await unsplit.run()
   same("drive: a ticket with no parts whose last Remaining line holds only owner-work and blocked by items gets owner-work and no launch", [unsplit.launched.length, addedLabels(unsplit)], [0, ["owner-work"]])
 
+  const passedFor = (number) => comment("owner-work-done", `Owner work passed for #${number}`, -30 * 1000)
+  const passScene = (remaining, records, labels = ["repo:ui"]) => scenario({ tickets: [ticket(7, { labels, comments: records })], routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7", remaining)])] })
+  const sessionStep = "Remaining: owner-work: run the Android emulator check"
+  const lastNumber = mergedPull(7, "", "").number
+  const passed = passScene(sessionStep, [passedFor(lastNumber)])
+  await passed.run()
+  same("drive: a recorded pass of the only owner-work item adds no owner-work label, sends no notice, starts no launch and closes the ticket", [addedLabels(passed), only(passed.calls, "notify").filter((entry) => !/terminou/.test(JSON.stringify(entry))).length, passed.launched.length, only(passed.calls, "closeTicket").length], [[], 0, 0, 1])
+  const unrecorded = passScene(sessionStep, [])
+  await unrecorded.run()
+  same("drive: an owner-work item with no recorded pass gets the owner-work label and no close", [addedLabels(unrecorded), only(unrecorded.calls, "closeTicket").length], [["owner-work"], 0])
+  const otherPass = passScene(sessionStep, [passedFor(lastNumber + 1)])
+  await otherPass.run()
+  same("drive: a pass recorded for another pull request leaves the owner-work label in force", [addedLabels(otherPass), only(otherPass.calls, "closeTicket").length], [["owner-work"], 0])
+  const passedBlocked = passScene(`${sessionStep}; blocked by #9`, [passedFor(lastNumber)])
+  await passedBlocked.run()
+  same("drive: a recorded pass keeps the blocked by item, so the ticket parks and neither closes nor gets owner-work", [addedLabels(passedBlocked).includes("owner-work"), only(passedBlocked.calls, "closeTicket").length, parkWrites(passedBlocked)], [false, 0, PARKED_ONCE])
+  const passedOwner = passScene(`Remaining: owner: pay the Apple Developer fee; ${sessionStep.slice("Remaining: ".length)}`, [passedFor(lastNumber)])
+  await passedOwner.run()
+  same("drive: a recorded pass keeps an owner item, so the ticket gets needs:owner and no close", [addedLabels(passedOwner).includes(OWNER_LABEL), only(passedOwner.calls, "closeTicket").length], [true, 0])
+
   const headed = (number, total, offset) => comment(null, `## Part ${number} of ${total}: part ${number}\nPaths: apps/web/p${number}.ts`, offset)
   const twoSets = scenario({ tickets: [ticket(7, { comments: [partComment(1, 2, "Paths: apps/web/old.ts"), headed(1, 13, -3600 * 1000), headed(2, 13, -3500 * 1000)] })] })
   await twoSets.run()
