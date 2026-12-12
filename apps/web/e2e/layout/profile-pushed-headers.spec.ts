@@ -8,6 +8,8 @@ import { profileSchema } from '@orbit/shared/types/profile'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { test } from './upgrade-fixtures'
 
+test.use({ guidedFlows: true })
+
 async function openProfile(page: Page) {
   await page.goto('/profile')
   await expect(page.getByTestId('profile-settings-groups')).toBeVisible()
