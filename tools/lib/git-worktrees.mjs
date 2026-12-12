@@ -1,13 +1,14 @@
 /**
  * What a worktree removal can take: the registered worktrees, from the one reader of `git worktree list --porcelain`,
  * and every repository or worktree with a `.git` entry under a directory; a bare repository is not found.
- * `git worktree remove` deletes each path that a `.gitignore` ignores, with all it holds. Also the git arguments of a
- * clean check and of a removal, and the listing of each change that `git status` cannot show.
+ * A removal deletes each path that a `.gitignore` ignores, with all it holds. Also the git arguments of a clean check,
+ * the listing of each change that `git status` cannot show, and the trash that takes a removed worktree.
  */
 
-import { spawnSync } from "node:child_process"
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { spawn, spawnSync } from "node:child_process"
+import { randomUUID } from "node:crypto"
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs"
+import { basename, dirname, join } from "node:path"
 
 import { runBounded } from "./bounded-process.mjs"
 
@@ -39,12 +40,30 @@ export const HIDDEN_CHANGE_ARGUMENTS = ["ls-files", "-v", "--cached", "--others"
 export const hiddenChangesOf = (listing) => listing.split("\n").filter((line) => /^(?:[a-z]|S|\?) /.test(line))
 
 /**
- * `git worktree remove` refuses a changed tree through its own `git status`, which reads the same settings. A `-c` setting
- * reaches that child git and wins over every config file, so the refusal sees each change that `CLEAN_STATUS_ARGUMENTS`
- * sees. It never sees a change that an index flag hides or a file that only `info/exclude` ignores: no setting turns those
- * off, so the caller checks them first.
+ * Renames a linked worktree into `trash`, so its removal does not wait for its files. Throws, and moves nothing, for a path
+ * whose `.git` is not a link file (a primary checkout or a clone) and for a trash on another volume. The caller makes the
+ * clean check immediately before, and prunes the registry after.
  */
-export const WORKTREE_REMOVE_ARGUMENTS = ["-c", "status.showUntrackedFiles=all", "-c", "core.excludesFile=", "-c", "core.fsmonitor=false", "worktree", "remove"]
+export const moveToTrash = (trash, path) => {
+  if (!lstatSync(join(path, ".git")).isFile()) throw new Error(`${path} is not a linked worktree`)
+  mkdirSync(trash, { recursive: true })
+  renameSync(path, join(trash, `${basename(path)}-${randomUUID()}`))
+}
+
+const deleting = new Set()
+
+/**
+ * Starts one detached `rm -rf` for the entries of `trash` that no deletion of this process holds, and does not wait for it.
+ * The child outlives the driver. A deletion that fails or stops leaves its entry, and a later call starts it again.
+ */
+export const emptyTrash = (trash, { start = spawn } = {}) => {
+  if (!existsSync(trash)) return
+  const paths = readdirSync(trash).map((name) => join(trash, name)).filter((path) => !deleting.has(path))
+  if (paths.length === 0) return
+  for (const path of paths) deleting.add(path)
+  const release = () => { for (const path of paths) deleting.delete(path) }
+  start("rm", ["-rf", "--", ...paths], { detached: true, stdio: "ignore" }).on("error", release).on("exit", release).unref()
+}
 
 /**
  * `{ path, branch, locked, prunable }` for each record of `git worktree list --porcelain`, the primary checkout first.

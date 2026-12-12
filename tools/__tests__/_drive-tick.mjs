@@ -1,12 +1,13 @@
 /** Table tests of the delivery driver's tick: the fake seams, the scenarios and their exact writes. */
 
 import { spawnSync } from "node:child_process"
+import { EventEmitter } from "node:events"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { askClaude, OWNER_ITEM, pauseBetweenTicks, releaseLoop, releaseNowText, runReleaseTrain, RELEASE_LOOP_MS, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, stackBaseOf, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
-import { findRepositories } from "../lib/git-worktrees.mjs"
+import { emptyTrash, findRepositories, moveToTrash } from "../lib/git-worktrees.mjs"
 import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readRepositoryState, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
 import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
@@ -174,6 +175,8 @@ export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] 
     writeQuestionsResult: async (entry) => { hq.runs.push(structuredClone(entry)) },
     findRepositories: (path) => [path],
     exists: () => true,
+    moveToTrash: (_trash, path) => { calls.push(["trash", path]) },
+    emptyTrash: () => {},
     // The size and the gate of a finished branch need a real worktree. A scene reads a branch of 10 lines with a green gate, unless it sets these two.
     branchOverCap: () => [],
     gateResultOf: async () => "gate green",
@@ -451,6 +454,58 @@ const stackCases = async () => {
   await merged.run()
   same("drive: a stacked child whose parent merged is retargeted to main, updated, and asked for a review, and it does not merge in that tick", [only(merged.calls, "merge").map((call) => call[2]), only(merged.calls, "retarget"), only(merged.calls, "updateBranch"), commentsOf(merged.calls, 31)], [[30], [["retarget", "ui", 31, "main"]], [["updateBranch", "ui", 31]], [marked("record", `driver update-branch -> ${NEXT_HEAD}`), marked("request", PLAIN)]])
   same("drive: the order of the calls on a stacked child after its parent merged is merge, retarget, update, request", merged.calls.map((call) => call[0]).filter((name) => ["merge", "retarget", "updateBranch", "comment"].includes(name)), ["merge", "retarget", "updateBranch", "comment", "comment"])
+  const third = "f".repeat(40)
+  const chain = [ticket(5), ticket(6, { blockedBy: [blocker(5)] }), ticket(7, { blockedBy: [blocker(6)] })]
+  const stack = async (overrides = {}, { diverged = false } = {}) => {
+    const scene = scenario({ tickets: chain, pulls: { ui: [level(30, 5, "chore/ticket-5", "main", HEAD, overrides[30]), level(31, 6, "chore/ticket-6", "chore/ticket-5", second, overrides[31]), level(32, 7, "chore/ticket-7", "chore/ticket-6", third, overrides[32])] }, routes: [["--json headRefOid", `${NEXT_HEAD}\n`]] })
+    if (diverged) {
+      const git = scene.env.git
+      scene.env.git = async (cwd, args) => (args[0] === "merge-base" && args[1] === "--is-ancestor" ? (scene.calls.push(["git", ...args]), { status: 1, stderr: "", stdout: "" }) : git(cwd, args))
+    }
+    await scene.run()
+    return scene
+  }
+  const green = await stack()
+  same("drive: a green stack of 3 pull requests merges in one tick, bottom first, each child retargeted to main before its merge", green.calls.filter((call) => ["merge", "retarget"].includes(call[0])).map((call) => call.slice(0, 3).join(" ")), ["merge ui 30", "retarget ui 31", "merge ui 31", "retarget ui 32", "merge ui 32"])
+  same("drive: a stacked child that merges is retargeted and not updated", only(green.calls, "updateBranch"), [])
+  const waiting = await stack({ 30: { checks: running } })
+  same("drive: a green child never merges into the branch of its open parent", [only(waiting.calls, "merge").length, only(waiting.calls, "retarget").length], [0, 0])
+  const unchecked = await stack({ 31: { checks: [], requiredChecks: [] }, 32: { checks: [], requiredChecks: [] } })
+  same("drive: a stacked child with no required check of main on its head is retargeted and updated, and not merged", [only(unchecked.calls, "merge").map((call) => call[2]), only(unchecked.calls, "retarget").map((call) => call[2]), only(unchecked.calls, "updateBranch").map((call) => call[2])], [[30], [31], [31]])
+  const ancestry = only(green.calls, "git").map((call) => call.join(" ")).filter((line) => line.includes("merge-base --is-ancestor"))
+  same("drive: a stack merges in one tick only when each child holds the head that its parent merged at", ancestry, [`git merge-base --is-ancestor ${HEAD} ${second}`, `git merge-base --is-ancestor ${second} ${third}`])
+  const diverged = await stack({}, { diverged: true })
+  same("drive: a child that does not hold the head of its merged parent takes the plain retarget, update and request path and merges on main later", [only(diverged.calls, "merge").map((call) => call[2]), only(diverged.calls, "retarget").map((call) => call[2]), only(diverged.calls, "updateBranch").map((call) => call[2])], [[30], [31], [31]])
+  // Real git lists, for a child head, the squash commit of each parent that merged in this tick: it is newer than the CI of the child and no ancestor of its head.
+  // `main` holds other commits of main (`at` is an offset from NOW), and `stale` answers as a cached fetch of main from before the merges of the tick. The route honours --since as git does.
+  const sharedStack = async ({ files = {}, main = [], stale = false, before = [] } = {}) => {
+    const squashOf = (number) => String(number).padStart(40, "a")
+    const merged = (number) => only(scene.calls, "merge").some((call) => call[2] === number)
+    const filesOf = (number) => files[number] ?? ["tools/x.mjs"]
+    const listed = (sha, paths) => `\x01${sha}\0\n${paths.map((path) => `${path}\0`).join("")}`
+    const unseen = ["log --since=", (args) => {
+      if (stale) return ""
+      const since = Date.parse(args.find((entry) => entry.startsWith("--since=")).slice("--since=".length))
+      const below = { [second]: [30], [third]: [30, 31] }[args.find((entry) => entry.startsWith("^")).slice(1)] ?? []
+      return [...main.filter((commit) => NOW + commit.at >= since).map((commit) => listed(commit.sha, commit.files)), ...below.filter(merged).map((number) => listed(squashOf(number), filesOf(number)))].join("")
+    }]
+    // A stacked child reads main with no --since window: the same route answers that read with every commit of main that the head lacks.
+    const everything = ["log --format=%x01%H", (args) => {
+      if (stale || args.some((entry) => entry.startsWith("--since="))) return ""
+      const below = { [second]: [30], [third]: [30, 31] }[args.find((entry) => entry.startsWith("^")).slice(1)] ?? []
+      return [...main.map((commit) => listed(commit.sha, commit.files)), ...below.filter(merged).map((number) => listed(squashOf(number), filesOf(number)))].join("")
+    }]
+    const at = (number) => ({ files: filesOf(number), checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })
+    let scene = null
+    scene = scenario({ tickets: [...chain, ticket(9)], pulls: { ui: [...before, level(30, 5, "chore/ticket-5", "main", HEAD, at(30)), level(31, 6, "chore/ticket-6", "chore/ticket-5", second, at(31)), level(32, 7, "chore/ticket-7", "chore/ticket-6", third, at(32))] }, gitRoutes: [unseen, everything], routes: [["--json headRefOid", `${NEXT_HEAD}\n`], ["--json mergeCommit --jq .mergeCommit.oid", (args) => `${merged(Number(args[2])) ? squashOf(Number(args[2])) : ""}\n`]] })
+    await scene.run()
+    return [only(scene.calls, "merge").map((call) => call[2]), only(scene.calls, "retarget").map((call) => call[2]), only(scene.calls, "updateBranch").map((call) => call[2])]
+  }
+  same("drive: a green stack whose levels change one code path merges in one tick, because the squash commits of the parents merged in this tick never count as unseen", await sharedStack(), [[30, 31, 32], [31, 32], []])
+  same("drive: a commit of main after the CI started that changes a code path of a stacked child still updates it in the same-tick path", await sharedStack({ files: { 31: ["tools/x.mjs", "tools/z.mjs"] }, main: [{ sha: "1".repeat(40), at: -30 * MINUTE, files: ["tools/z.mjs"] }] }), [[30], [31], [31]])
+  same("drive: a commit of main from before the CI of a stacked child started, which that CI never saw because it ran on the parent branch, changes a code path of the child and updates it", await sharedStack({ files: { 31: ["tools/x.mjs", "tools/z.mjs"] }, main: [{ sha: "1".repeat(40), at: -3 * 60 * MINUTE, files: ["tools/z.mjs"] }] }), [[30], [31], [31]])
+  same("drive: a commit of main that changes no code path of a stacked child never stops the stack", await sharedStack({ files: { 31: ["tools/x.mjs", "tools/z.mjs"] }, main: [{ sha: "1".repeat(40), at: -3 * 60 * MINUTE, files: ["tools/other.mjs"] }] }), [[30, 31, 32], [31, 32], []])
+  same("drive: a merge of this tick outside the stack that changes a code path of a stacked child updates it, though the read of main is cached", await sharedStack({ files: { 31: ["tools/x.mjs", "tools/y.mjs"] }, stale: true, before: [pull(29, { tracks: 9, headRef: "chore/ticket-9", headSha: "d".repeat(40), commits: [{ sha: "d".repeat(40), parents: 1 }], reviews: [review("APPROVED", "d".repeat(40))], body: `Tracks ${REPOSITORY}#9\n\nRemaining: none`, files: ["tools/y.mjs"], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })] }), [[29, 30], [31], [31]])
   // A build whose first launch left a worktree and no pull request launches again on that worktree: the base of this launch replaces the one of the last.
   const relaunch = async (options) => {
     const scene = scenario({ gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]], ...options })
@@ -2499,7 +2554,7 @@ const closeCases = async () => {
   const launchRecord = comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }))
   const done = scenario({ tickets: [ticket(7, { comments: [launchRecord] })], routes: listed([merged(30, `Tracks ${REPOSITORY}#7\n\nRemaining: none`, "chore/ticket-7")]), gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n\n"]] })
   await done.run()
-  same("drive: a merged pull request with Remaining: none closes the ticket and removes its worktree and branch", [only(done.calls, "closeTicket"), done.launched.length, only(done.calls, "git").map((entry) => entry.slice(1).join(" ")).filter((text) => /worktree remove|branch -D/.test(text)).map((text) => text.replace(/^.*(worktree remove|branch -D)/, "$1"))], [[["closeTicket", 7]], 0, ["worktree remove /r/orbit-worktrees/ui/chore-ticket-7", "branch -D chore/ticket-7"]])
+  same("drive: a merged pull request with Remaining: none closes the ticket and removes its worktree and branch", [only(done.calls, "closeTicket"), done.launched.length, done.calls.filter((entry) => entry[0] === "git" || entry[0] === "trash").map((entry) => entry.join(" ")).filter((text) => /^trash |worktree prune|branch -D/.test(text))], [[["closeTicket", 7]], 0, ["trash /r/orbit-worktrees/ui/chore-ticket-7", "git worktree prune", "git branch -D chore/ticket-7"]])
   const open = scenario({ tickets: [ticket(7, { comments: [launchRecord, partComment(1, 2), partComment(2, 2)] })], pulls: { ui: [pull(31, { headRef: "chore/ticket-7-part-2" })] }, routes: listed([merged(30, `Tracks ${REPOSITORY}#7\n\nRemaining: none`, "chore/ticket-7-part-1")]) })
   await open.run()
   same("drive: Remaining: none with another open part pull request does not close the ticket", only(open.calls, "closeTicket").length, 0)
@@ -4672,7 +4727,7 @@ const restartCases = async () => {
     leftBehind(scene, { kind: "find", partNumber: 1, branch: "chore/ticket-7-part-1", worktree: "/r/orbit-worktrees/ui/chore-ticket-7-part-1" }, resultLine("Area: tools\n\nsrc/a.mjs:3 | class | fix"))
     await scene.run()
     const git = scene.calls.filter((entry) => entry[0] === "git").map((entry) => entry.slice(1).join(" "))
-    same(`drive: the reap of a find worker keeps its worktree and branch when ${label}`, [git.some((text) => /worktree remove/.test(text)), git.some((text) => /branch -D/.test(text)), scene.messages.some((line) => line.includes("worktree-kept") && line.includes(reason))], [false, false, true])
+    same(`drive: the reap of a find worker keeps its worktree and branch when ${label}`, [scene.calls.some((entry) => entry[0] === "trash"), git.some((text) => /branch -D/.test(text)), scene.messages.some((line) => line.includes("worktree-kept") && line.includes(reason))], [false, false, true])
   }
   await findKept("a process holds the worktree by its cwd", (scene) => { scene.env.worker.processDirectories = () => [{ pid: 5151, path: "/r/orbit-worktrees/ui/chore-ticket-7-part-1" }] }, "a process holds it: pid 5151")
   await findKept("the worktree holds another worktree", (scene) => { scene.env.findRepositories = (path) => [path, join(path, ".claude/worktrees/agent-1")] }, "it holds a repository or worktree")
@@ -6596,7 +6651,7 @@ const sweepCases = async () => {
     { name: "driver worktree", branch: "chore/driver", pulls: [{ number: 12, state: "MERGED", headRefOid: MERGED_HEAD }], driver: true },
     { name: "nested worktree", branch: "chore/nested", nested: ["/r/orbit-worktrees/ui/chore-nested/.claude/worktrees/agent-1"], pulls: [{ number: 14, state: "MERGED", headRefOid: MERGED_HEAD }], reason: /it holds a repository or worktree: \/r\/orbit-worktrees\/ui\/chore-nested\/\.claude\/worktrees\/agent-1/ },
     { name: "unreadable walk", branch: "chore/walk", nested: null, pulls: [{ number: 15, state: "MERGED", headRefOid: MERGED_HEAD }], reason: /the repositories inside it are unreadable/ },
-    { name: "refused by git", branch: "chore/refused", pulls: [{ number: 13, state: "MERGED", headRefOid: MERGED_HEAD }], refuse: true, reason: /removal refused: fatal: contains modified/ },
+    { name: "changed after the check", branch: "chore/late", pulls: [{ number: 13, state: "MERGED", headRefOid: MERGED_HEAD }], changesLater: true, reason: /removal refused: the tree has a change/ },
   ]
   const pathOf = (row) => `/r/orbit-worktrees/ui/${row.branch.replace("/", "-")}`
   const byPath = new Map(rows.map((row) => [pathOf(row), row]))
@@ -6613,20 +6668,18 @@ const sweepCases = async () => {
     const row = byPath.get(cwd)
     const ok = (stdout = "") => ({ status: 0, stderr: "", stdout })
     if (cwd === "/r/ui" && args[0] === "worktree" && args[1] === "list") return ok(listing)
-    if (args.includes("worktree") && args.includes("remove")) return byPath.get(args.at(-1))?.refuse ? { status: 1, stderr: "fatal: contains modified or untracked files\n", stdout: "" } : ok()
     if (!row) return ok()
-    if (args.includes("status")) return ok(row.status ?? "")
+    if (args.includes("status")) return ok(row.changesLater && (row.statusReads = (row.statusReads ?? 0) + 1) > 1 ? " M tools/a.mjs" : row.status ?? "")
     if (args[0] === "ls-files") return ok(row.hidden ?? "")
     if (text === "rev-parse HEAD") return ok(row.head ?? MERGED_HEAD)
     if (args[0] === "branch" && args.includes("--remotes")) return ok(row.remotes ?? "")
     return ok()
   }
   await scene.run()
-  const removals = scene.calls.filter((entry) => entry[0] === "git" && entry.includes("worktree") && entry.includes("remove"))
   const deleted = scene.calls.filter((entry) => entry[0] === "git" && entry[2] === "branch" && entry[3] === "-D").map((entry) => entry[4])
-  const tried = removals.map((entry) => entry.at(-1))
+  const tried = scene.calls.filter((entry) => entry[0] === "trash").map((entry) => entry[1])
   same("drive: the sweep removes a worktree that is merged, clean and pushed and deletes its branch", [tried.includes(pathOf(rows[0])), deleted.includes("chore/done"), tried.includes(pathOf(rows[9])), deleted.includes("chore/remote")], [true, true, true, true])
-  same("drive: the sweep removes only the rows that pass every check, and never with a force flag", [tried.sort(), removals.some((entry) => entry.includes("--force") || entry.includes("-f"))], [[...rows.filter((row) => row.removed || row.refuse).map(pathOf)].sort(), false])
+  same("drive: the sweep removes only the rows that pass every check, and never runs git worktree remove", [tried.sort(), scene.calls.some((entry) => entry[0] === "git" && entry.includes("remove"))], [rows.filter((row) => row.removed).map(pathOf).sort(), false])
   same("drive: the sweep deletes the branch only of a removed worktree", deleted.sort(), rows.filter((row) => row.removed).map((row) => row.branch).sort())
   for (const row of rows.filter((candidate) => candidate.reason)) T(`drive: the sweep keeps the worktree of ${row.name} and logs its path and reason`, scene.messages.some((line) => line.includes(pathOf(row)) && row.reason.test(line)), scene.messages.filter((line) => line.includes(pathOf(row))).join("\n"))
   T("drive: the sweep never reads or logs the driver worktree and the primary checkout", !scene.calls.some((entry) => entry[0] === "git" && entry[1] === pathOf(rows.find((row) => row.driver))) && !scene.messages.some((line) => line.includes("worktree-stays") && line.includes(" /r/ui:")))
@@ -6636,20 +6689,23 @@ const sweepCases = async () => {
   const stateOpen = scenario({ pulls: { ui: [pull(40, { headRef: "chore/open-state", draft: true })] }, gitRoutes: [["worktree list", stateListing]] })
   await stateOpen.run()
   same("drive: the sweep answers a branch whose pull request the state read found open with no gh read", [stateOpen.calls.some((entry) => entry[0] === "gh" && entry[1].includes("chore/open-state") && entry[1].includes("pullRequests") && entry[1].endsWith("name=ui")), stateOpen.messages.some((line) => line.includes("chore-open-state: a pull request is open on the branch"))], [false, true])
-  same("drive: a worktree that stays is logged once for each reason", scene.messages.filter((line) => line.includes("worktree-stays") && line.includes(pathOf(rows[1]))).length, 1)
+  same("drive: a worktree that stays is logged once for each reason", [rows[1], rows[5]].map((row) => scene.messages.filter((line) => line.includes("worktree-stays") && line.includes(pathOf(row))).length), [1, 1])
+  const locked = scenario({ tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }))] })], routes: [["--state merged", JSON.stringify([{ number: 30, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: "chore/ticket-7" }])]], gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\nlocked\n"]] })
+  await locked.run()
+  same("drive: closing a ticket never moves a locked worktree", [locked.calls.some((entry) => entry[0] === "trash"), locked.messages.some((line) => line.includes("worktree-kept") && line.includes("it is locked"))], [false, true])
   const closing = scenario({ tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }))] })], routes: [["--state merged", JSON.stringify([{ number: 30, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: "chore/ticket-7" }])]], gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]] })
   closing.env.findRepositories = (path) => [path, join(path, ".claude/worktrees/agent-1")]
   await closing.run()
   const closingGit = closing.calls.filter((entry) => entry[0] === "git").map((entry) => entry.slice(1).join(" "))
-  same("drive: closing a ticket keeps a worktree that holds another worktree, with its branch", [closingGit.some((text) => /worktree remove/.test(text)), closingGit.some((text) => /branch -D/.test(text)), closing.messages.some((line) => line.includes("worktree-kept") && line.includes("it holds a repository or worktree"))], [false, false, true])
+  same("drive: closing a ticket keeps a worktree that holds another worktree, with its branch", [closing.calls.some((entry) => entry[0] === "trash"), closingGit.some((text) => /branch -D/.test(text)), closing.messages.some((line) => line.includes("worktree-kept") && line.includes("it holds a repository or worktree"))], [false, false, true])
   const holder = scenario({ tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }))] })], directories: [{ pid: 5151, path: "/r/orbit-worktrees/ui/chore-ticket-7" }], routes: [["--state merged", JSON.stringify([{ number: 30, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: "chore/ticket-7" }])]], gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]] })
   await holder.run()
   const holderGit = holder.calls.filter((entry) => entry[0] === "git").map((entry) => entry.slice(1).join(" "))
-  same("drive: closing a ticket keeps a worktree that a process holds by its cwd, with its branch", [holderGit.some((text) => /worktree remove/.test(text)), holderGit.some((text) => /branch -D/.test(text)), holder.messages.some((line) => line.includes("worktree-kept") && line.includes("a process holds it: pid 5151"))], [false, false, true])
+  same("drive: closing a ticket keeps a worktree that a process holds by its cwd, with its branch", [holder.calls.some((entry) => entry[0] === "trash"), holderGit.some((text) => /branch -D/.test(text)), holder.messages.some((line) => line.includes("worktree-kept") && line.includes("a process holds it: pid 5151"))], [false, false, true])
   const unreadable = scenario({ tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }))] })], routes: [["--state merged", JSON.stringify([{ number: 30, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: "chore/ticket-7" }])]], gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]] })
   unreadable.env.worker.processDirectories = () => { throw new Error("lsof failed: denied") }
   await unreadable.run()
-  same("drive: closing a ticket keeps a worktree when the cwd of the processes is unreadable", [unreadable.calls.some((entry) => entry[0] === "git" && entry.includes("remove")), unreadable.messages.some((line) => line.includes("worktree-kept") && line.includes("lsof failed: denied"))], [false, true])
+  same("drive: closing a ticket keeps a worktree when the cwd of the processes is unreadable", [unreadable.calls.some((entry) => entry[0] === "trash"), unreadable.messages.some((line) => line.includes("worktree-kept") && line.includes("lsof failed: denied"))], [false, true])
   const failApiList = (target) => { const git = target.env.git; target.env.git = async (cwd, args) => (cwd === "/r/api" && args[0] === "worktree" && args[1] === "list" ? (target.calls.push(["git", cwd, ...args]), { status: 1, stderr: "fatal: not a git repository\n", stdout: "" }) : git(cwd, args)) }
   const blindClose = scenario({ tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }))] })], routes: [["--state merged", JSON.stringify([{ number: 30, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: "chore/ticket-7" }])]], gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]] })
   failApiList(blindClose)
@@ -6657,8 +6713,8 @@ const sweepCases = async () => {
   const sweptBefore = scene.calls.length
   failApiList(scene)
   await scene.run()
-  same("drive: closing a ticket keeps a worktree when a registry of worktrees is unreadable, since it can name a copy in node_modules", [blindClose.calls.some((entry) => entry[0] === "git" && entry.includes("remove")), blindClose.messages.some((line) => line.includes("worktree-kept") && line.includes("unreadable: git worktree list --porcelain failed"))], [false, true])
-  same("drive: the sweep keeps a merged, clean and pushed worktree when a registry of worktrees is unreadable", [scene.calls.slice(sweptBefore).some((entry) => entry[0] === "git" && entry.includes("remove")), scene.messages.some((line) => line.includes(`${pathOf(rows[0])}: the registered worktrees are unreadable`))], [false, true])
+  same("drive: closing a ticket keeps a worktree when a registry of worktrees is unreadable, since it can name a copy in node_modules", [blindClose.calls.some((entry) => entry[0] === "trash"), blindClose.messages.some((line) => line.includes("worktree-kept") && line.includes("unreadable: git worktree list --porcelain failed"))], [false, true])
+  same("drive: the sweep keeps a merged, clean and pushed worktree when a registry of worktrees is unreadable", [scene.calls.slice(sweptBefore).some((entry) => entry[0] === "trash"), scene.messages.some((line) => line.includes(`${pathOf(rows[0])}: the registered worktrees are unreadable`))], [false, true])
   same("drive: one sweep reads the process directories once", reads, 1)
   const sweepLine = async ({ delayOf, walkOf, pullsOf = () => true, dirty = null, lsof = { occupants: 0, directories: 0 }, ghFails = () => false, lsofFails = false }) => {
     const paths = ["a", "b"].map((name) => `/r/orbit-worktrees/ui/chore-${name}`)
@@ -6690,10 +6746,10 @@ const sweepCases = async () => {
     return timed.messages.filter((line) => line.includes(" worktrees sweep ")).map((line) => line.slice(line.indexOf("(") + 1, -1))
   }
   const [first, other] = ["/r/orbit-worktrees/ui/chore-a", "/r/orbit-worktrees/ui/chore-b"]
-  same("drive: two removable worktrees log each phase of the sweep with its own seconds", await sweepLine({ delayOf: (_where, call) => (call === "gh" ? 2000 : 1000), walkOf: () => 5000, lsof: { occupants: 1000, directories: 3000 } }), ["total 27s, lsof 5s, git 6s, gh 2s, find 10s, removal 4s"])
+  same("drive: two removable worktrees log each phase of the sweep with its own seconds", await sweepLine({ delayOf: (_where, call) => (call === "gh" ? 2000 : 1000), walkOf: () => 5000, lsof: { occupants: 1000, directories: 3000 } }), ["total 29s, lsof 5s, git 6s, gh 2s, find 10s, removal 6s"])
   const open = [
     ["git", { delayOf: (where, call) => (where === other && call.includes("status") ? 2 : 0), walkOf: () => 3000, dirty: other }],
-    ["removal", { delayOf: (where, call) => (where === "chore/b" ? 1 : call.endsWith(`worktree remove ${first}`) ? 2 : 0), walkOf: (path) => (path === other ? 3000 : 0) }],
+    ["removal", { delayOf: (where, call) => (where === "chore/b" ? 1 : call === "worktree prune" ? 2 : 0), walkOf: (path) => (path === other ? 3000 : 0) }],
   ]
   // The gh phase has no such case: one read serves the repository and ends before any check of it walks a tree.
   for (const [phase, options] of open) same(`drive: a 2 ms ${phase} call that is open during a 3 s walk of a parallel check logs none of the walk`, await sweepLine(options), ["total 3s, lsof 0s, git 0s, gh 0s, find 3s, removal 0s"])
@@ -6711,20 +6767,44 @@ const sweepCases = async () => {
   const copy = join(registry, "node_modules", "copy")
   gitIn(repos.api, ["worktree", "add", "-q", "-b", "chore/copy", copy])
   rmSync(join(copy, ".git")) // Only the registry of the api repository names the copy now.
+  const trash = join(real, "orbit-worktrees", ".trash")
+  const halted = join(trash, "stopped-deletion")
+  mkdirSync(join(halted, "node_modules"), { recursive: true })
   const head = gitIn(repos.ui, ["rev-parse", "HEAD"]).stdout.trim()
   const closed = ["handmade", "registry"].map((name, index) => ({ number: 30 + index, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: `chore/${name}` }))
   const guarded = scenario({ driver: {}, tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/handmade" }))] })], routes: [["--state merged", JSON.stringify(closed)], ["pullRequests(headRefName", (args) => sweepAnswer(args, () => [{ number: 30, state: "MERGED", headRefOid: head }])]] })
   const scripted = guarded.env.git
   Object.assign(guarded.env.config, { repos })
-  Object.assign(guarded.env, { findRepositories, git: async (cwd, args) => (cwd.startsWith(real) ? gitIn(cwd, args) : scripted(cwd, args)) })
+  Object.assign(guarded.env, { findRepositories, moveToTrash, emptyTrash, git: async (cwd, args) => (cwd.startsWith(real) ? gitIn(cwd, args) : scripted(cwd, args)) })
   await guarded.run()
   const keptBy = (action) => guarded.messages.filter((line) => line.includes(action) && line.includes("it holds a repository or worktree")).length
   same("drive: no removal path deletes a clone or a registered worktree inside node_modules, and a plain tree still goes", [existsSync(join(clone, ".git")), existsSync(join(copy, ".gitignore")), existsSync(plain), keptBy("worktree-kept"), keptBy("worktree-stays")], [true, true, false, 2, 2])
+  const emptied = async () => {
+    for (let waits = 0; waits < 500 && readdirSync(trash).length > 0; waits += 1) await new Promise((resolve) => setTimeout(resolve, 20))
+    return readdirSync(trash)
+  }
+  same("drive: the sweep prunes the moved worktree, deletes its branch and deletes the trash, a leftover of a stopped deletion included", [gitIn(repos.ui, ["worktree", "list", "--porcelain"]).stdout.includes("chore/plain"), gitIn(repos.ui, ["branch", "--list", "chore/plain"]).stdout, await emptied()], [false, "", []])
+  let refused = null
+  try { moveToTrash(trash, repos.ui) } catch (error) { refused = error.message }
+  T("drive: a primary checkout never moves to the trash", existsSync(join(repos.ui, ".git")) && /not a linked worktree/.test(refused ?? ""), refused)
+  const unitTrash = join(real, "unit-trash")
+  const entry = join(unitTrash, "stopped-deletion")
+  mkdirSync(entry, { recursive: true })
+  const deletions = []
+  const start = (file, args, options) => { const child = Object.assign(new EventEmitter(), { unref: () => {} }); deletions.push({ file, args, detached: options.detached, child }); return child }
+  emptyTrash(unitTrash, { start })
+  emptyTrash(unitTrash, { start })
+  const whileRunning = deletions.length
+  deletions[0].child.emit("exit", 1)
+  emptyTrash(unitTrash, { start })
+  deletions[1].child.emit("error", new Error("spawn rm ENOENT"))
+  same("drive: one detached deletion runs for a trash entry, and a failed one starts again on the next call", [whileRunning, deletions.map((entry) => [entry.file, entry.args.at(-1), entry.detached])], [1, [["rm", entry, true], ["rm", entry, true]]])
   // 60 worktrees: 20 in each repository, each merged and clean, so every check needs the pull request read.
   const REPO_PATHS = { ui: "/r/ui", api: "/r/api", landing: "/r/landing" }
   const sixty = async ({ readFails = false } = {}) => {
     const clock = virtualClock()
     const removed = new Set()
+    const checked = new Set()
     const listOf = (key) => [`worktree ${REPO_PATHS[key]}\nHEAD abc\nbranch refs/heads/main`, ...Array.from({ length: 20 }, (_, index) => [`/r/orbit-worktrees/${key}/chore-${index}`, `chore/${key}-${index}`]).filter(([path]) => !removed.has(path)).map(([path, branch]) => `worktree ${path}\nHEAD abc\nbranch refs/heads/${branch}`)].join("\n\n") + "\n"
     const cost = (ms) => (readFails ? 0 : ms)
     const big = scenario({ driver: {}, routes: [["pullRequests(headRefName", async (args) => { await clock.after(cost(20000)); if (readFails) throw new Error("gh api graphql failed: HTTP 502"); return sweepAnswer(args, () => [{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }]) }], ["--head chore/", async () => { await clock.after(20000); return JSON.stringify([{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }]) }]] })
@@ -6733,30 +6813,32 @@ const sweepCases = async () => {
     big.env.worker.worktreeOccupants = () => []
     big.env.worker.processDirectories = () => []
     big.env.findRepositories = (path) => [path]
+    big.env.moveToTrash = (_trash, path) => { removed.add(path) }
     const { git } = big.env
     big.env.git = async (cwd, args) => {
       const result = await git(cwd, args)
       const key = Object.keys(REPO_PATHS).find((candidate) => REPO_PATHS[candidate] === cwd)
       if (key && args[0] === "worktree" && args[1] === "list") return clock.after(cost(1000), { ...result, stdout: listOf(key) })
       if (args.join(" ") === "rev-parse HEAD") return clock.after(cost(1000), { ...result, stdout: MERGED_HEAD })
-      // A removal costs no fake time: the test measures the reads of the sweep.
-      if (args.includes("remove")) removed.add(args.at(-1))
-      if (args.includes("remove") || args[0] === "branch") return result
+      // A removal costs no fake time, its second clean check included: the test measures the reads of the sweep.
+      if (args.includes("status") && checked.has(cwd)) return result
+      if (args.includes("status")) checked.add(cwd)
+      if (args.join(" ") === "worktree prune" || args[0] === "branch") return result
       return clock.after(cost(1000), result)
     }
     await big.run()
     const reads = big.calls.filter((entry) => entry[0] === "gh" && (entry[1].includes("pullRequests(headRefName") || (entry[1].includes("--head") && entry[1].includes("--state all"))))
-    return { big, removed, reads, pace: big.messages.filter((line) => line.includes(" pace ")).map((line) => /; sweep (\d+)s.*; tick (\d+)s\)$/.exec(line)?.slice(1).map(Number)) }
+    return { big, removed, checked, reads, pace: big.messages.filter((line) => line.includes(" pace ")).map((line) => /; sweep (\d+)s.*; tick (\d+)s\)$/.exec(line)?.slice(1).map(Number)) }
   }
   const budget = await sixty()
   same("drive: a sweep of 60 worktrees across the three repositories makes at most 3 gh calls, one GraphQL read for each repository", [budget.reads.length <= 3, budget.reads.every((entry) => entry[1].startsWith("api graphql"))], [true, true])
   T("drive: a tick of 60 worktrees takes at most 120 seconds on the fake clock", budget.pace[0][1] <= 120, JSON.stringify(budget.pace))
   let ticks = 1
-  while (budget.removed.size < 60 && ticks < 6) { await budget.big.run(); ticks += 1 }
+  while (budget.removed.size < 60 && ticks < 6) { budget.checked.clear(); await budget.big.run(); ticks += 1 }
   const sweepReads = budget.big.calls.filter((entry) => entry[0] === "gh" && entry[1].includes("pullRequests(headRefName")).length
   same("drive: the sweeps of 60 worktrees remove each of them, with at most 3 gh calls for each tick", [budget.removed.size, ticks > 1, sweepReads <= 3 * ticks], [60, true, true])
   const failed = await sixty({ readFails: true })
-  same("drive: a sweep whose GitHub read throws makes one read for each repository, keeps all 60 worktrees and runs no worktree remove", [failed.reads.length, failed.big.calls.some((entry) => entry[0] === "git" && entry.includes("remove")), failed.big.messages.filter((line) => line.includes("worktree-stays") && line.includes("unreadable: gh api graphql failed: HTTP 502")).length], [3, false, 60])
+  same("drive: a sweep whose GitHub read throws makes one read for each repository, keeps all 60 worktrees and runs no worktree remove", [failed.reads.length, failed.removed.size > 0, failed.big.messages.filter((line) => line.includes("worktree-stays") && line.includes("unreadable: gh api graphql failed: HTTP 502")).length], [3, false, 60])
   // The cache of a sweep: a worktree whose reason cost a GitHub read or a walk keeps it while nothing it was read from changes.
   const cacheScene = ({ names, answerOf, nestedOf = () => [], headOf = () => MERGED_HEAD, listingOf = () => names, remotesOf = () => "", openPulls = [] }) => {
     const pathOf = (name) => `/r/orbit-worktrees/ui/${name}`
@@ -6775,7 +6857,7 @@ const sweepCases = async () => {
       if (args[0] === "branch" && args.includes("--remotes")) return { status: 0, stderr: "", stdout: remotesOf() }
       return git(cwd, args)
     }
-    const counts = () => ({ reads: scene.calls.filter((entry) => entry[0] === "gh" && entry[1].includes("pullRequests(headRefName")).length, walks: walks.length, removed: scene.calls.filter((entry) => entry[0] === "git" && entry.includes("remove")).map((entry) => entry.at(-1)) })
+    const counts = () => ({ reads: scene.calls.filter((entry) => entry[0] === "gh" && entry[1].includes("pullRequests(headRefName")).length, walks: walks.length, removed: scene.calls.filter((entry) => entry[0] === "trash").map((entry) => entry[1]) })
     return { scene, present, pathOf, walks, tick: async () => { const before = counts(); await scene.run(); const after = counts(); return { reads: after.reads - before.reads, walks: after.walks - before.walks, removed: after.removed.slice(before.removed.length) } } }
   }
   const sixtyNames = Array.from({ length: 60 }, (_, index) => `chore-${index}`)
@@ -6859,10 +6941,11 @@ const sweepCases = async () => {
     scene.env.findRepositories = (path) => (seen.walked.push(path), seen.at += cost.walk ?? 0, [path])
     const { launch } = scene.env.worker
     scene.env.worker.launch = (options) => (seen.launched.push([options.order.split("\n")[0], seen.at]), launch(options))
+    scene.env.moveToTrash = (_trash, path) => { seen.removed.push(path); seen.at += cost.move ?? 0 }
     const { git } = scene.env
     scene.env.git = async (cwd, args) => {
       if (args.includes("status") && seen.listed.includes(cwd)) { seen.checked.push(cwd); seen.at += cost.status ?? 0 }
-      if (args.includes("remove")) { seen.removed.push(args.at(-1)); seen.at += cost.removal ?? 0 }
+      if (args.includes("remove")) { seen.removed.push(args.at(-1)); seen.at += cost.deletion ?? 0 }
       const result = await git(cwd, args)
       if (args[0] === "worktree" && args[1] === "list") return { ...result, stdout: cwd === "/r/ui" ? ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...seen.listed.map((path) => `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/${path.split("-").pop()}`)].join("\n\n") + "\n" : "" }
       // Only the head read: a launch also reads the git directory with rev-parse.
@@ -6888,7 +6971,11 @@ const sweepCases = async () => {
   const walking = budgetScene({ pulls: merged30, cost: { walk: 20000 } })
   const walks = [await walking.tick(), await walking.tick()]
   same("drive: checks that run at once start no walk past the budget, and the first worktree of each sweep finishes", walks.map((tick) => [tick.walked, tick.removed]), [0, 1].map((index) => [[slow[index], slow[index]], [slow[index]]]))
-  const removing = budgetScene({ pulls: merged30, cost: { removal: 20000 } })
+  const deleting = budgetScene({ pulls: merged30, cost: { deletion: 60000 } })
+  const slowDeletion = await deleting.tick()
+  const [deletingSeconds] = deleting.scene.messages.filter((line) => line.includes(" worktrees sweep ")).map((line) => Number(/total (\d+)s/.exec(line)[1]))
+  T("drive: a sweep does not wait for a file deletion of 60 seconds, and removes every finished worktree in at most 30 seconds", deletingSeconds <= 30 && slowDeletion.removed.length === slow.length, JSON.stringify([deletingSeconds, slowDeletion.removed.length]))
+  const removing = budgetScene({ pulls: merged30, cost: { move: 20000 } })
   same("drive: a sweep starts no removal past the budget, and the next sweep checks that tree again and removes it", [(await removing.tick()).removed, (await removing.tick()).removed], [slow.slice(0, 2), slow.slice(2, 4)])
   const dry = scenario({ dryRun: true })
   await dry.run()

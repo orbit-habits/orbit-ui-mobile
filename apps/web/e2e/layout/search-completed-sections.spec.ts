@@ -24,7 +24,7 @@ const habits = createPaginatedSchema(habitScheduleItemSchema).parse({
 for (const width of [320, 360, 384, 412, 1440]) {
   for (const [locale, messages] of [['en', en], ['pt-BR', ptBR]] as const) {
     test.describe(`Completed search sections at ${width}px in ${locale}`, () => {
-      test.use({ viewport: { width, height: 915 } })
+      test.use({ viewport: { width, height: 915 }, guidedFlows: true })
 
       test('keeps the section title whole and the completed result openable', async ({ page, context }) => {
         const profile = profileSchema.parse({ ...profileFixture, language: locale })
@@ -46,7 +46,7 @@ for (const width of [320, 360, 384, 412, 1440]) {
           await expect(section.locator('[data-habit-row-meta-token]')).toHaveCount(2)
           const heading = surface.locator('[cmdk-group-heading]').filter({ hasText: messages.charts.bar.completed })
           await heading.evaluate((element) => element.setAttribute('data-layout-label', ''))
-          await expectLabelsFit(page, surface)
+          await expectLabelsFit(page, surface.getByRole('listbox'))
           const geometry = await heading.evaluate((element) => {
             const range = document.createRange()
             range.selectNodeContents(element)

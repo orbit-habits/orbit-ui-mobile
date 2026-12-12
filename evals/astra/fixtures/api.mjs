@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { apiOrigin, safeFailureMessage } from '../credentials.mjs'
+import { apiOrigin, isPoolKey, safeFailureMessage } from '../credentials.mjs'
 import { CHANGE_PLAN_FLAG, CHANGE_PLAN_PATH, RUN_PATH_VARIABLE } from '../trace-policy.mjs'
 
 // The eval's one GUID rule. orbit-api constrains every route parameter to a GUID ({id:guid}), so a GUID segment is the
@@ -109,7 +109,7 @@ export async function accountFeatures(credentialKey) {
 const flagFailure = (procedure, credentialKey, cause) => new Error(`Eval preflight failed: ${procedure} for ${credentialKey} through /flag on staging, then verify /api/config and retry. ${cause}`)
 
 export function requireEvalAccess(credentialKey, features) {
-  const expected = credentialKey === 'ORBIT_EVAL_TOKEN'
+  const expected = isPoolKey(credentialKey)
   const enabled = features?.astra_eval_unmetered?.enabled
   if (enabled !== expected) throw flagFailure(`turn ${expected ? 'on' : 'off'} astra_eval_unmetered`, credentialKey, 'Eval allowance policy is unavailable.')
   return enabled

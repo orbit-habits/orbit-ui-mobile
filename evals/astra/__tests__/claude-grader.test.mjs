@@ -212,7 +212,7 @@ it('removes every credential override that the worker launch removes', () => {
   const environment = { ...overrides, PATH: '/bin', CLAUDE_CONFIG_DIR: join(directory, 'main-account'), ORBIT_EVAL_TOKEN: 'PRIVATE_SENTINEL' }
   const { ORBIT_EVAL_TOKEN: _evalSecret, ...launchEnvironment } = workerEnvironment(environment)
   expect(launchEnvironment).not.toHaveProperty('CLAUDE_CONFIG_DIR')
-  expect(graderEnvironment(environment)).toEqual({ ...launchEnvironment, CLAUDE_CODE_DISABLE_ATTACHMENTS: '1' })
+  expect(graderEnvironment(environment)).toEqual({ ...launchEnvironment, CLAUDE_CODE_DISABLE_ATTACHMENTS: '1', CLAUDE_CODE_PROMPT_CACHE_TTL: '5m' })
 })
 
 // The rubric prompt holds Astra's answer, untrusted model output, and the CLI expands an @/path mention in a -p prompt

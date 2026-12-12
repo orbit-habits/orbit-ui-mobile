@@ -1,8 +1,9 @@
 /** Table tests of the release train: a simulated GitHub, the exact dispatches and the saved state. No network. */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join, relative } from "node:path"
 
+import { HOLD_FILE } from "../lib/eval-hold.mjs"
 import { appStoreBuildNumber, CADENCE_MS, dispatchArguments, healthUrl, manualStepsOf, nextAction, readTrainState, realPorts, releaseTick, requestTrain, RETRY_MS, needsTerraformFirst, trainSummary, TRAIN_FILE } from "../lib/release-train.mjs"
 import { scenario } from "./_drive-tick.mjs"
 import { T, root, same } from "./_harness.mjs"
@@ -301,6 +302,51 @@ const scopeCases = async () => {
   const fresh = world({ plan: planOf({ web: { deployed: null }, api: { needs: false }, landing: { needs: false }, android: { needs: false } }), files: { ui: [] } })
   await fresh.drain()
   same("release-train: a service with no baseline always releases", releaseDispatches(fresh.events).length, 2)
+}
+
+/** An eval run against staging holds both API steps through the existing hold path, and only the API. */
+const evalHoldCases = async () => {
+  const hold = (w, { expiresInMs = HOUR, target = "staging" } = {}) => writeFileSync(join(w.stateDir, HOLD_FILE), `${JSON.stringify({ startedAt: new Date(w.clock.now).toISOString(), expiresAt: new Date(w.clock.now + expiresInMs).toISOString(), target, commit: NEW.api, run: "core-must-pass-1a2b3c4d" })}\n`)
+  const heldIds = (w) => w.state().train.steps.filter((step) => step.state === "held").map((step) => step.id)
+  const dispatched = (w) => dispatchesOf(w.events).map((event) => event.match(/orbit-[a-z-]+/)?.[0] ?? event.split(" ")[1])
+
+  const live = world()
+  hold(live)
+  await live.drain()
+  const reason = live.state().train.steps[0].reason
+  same("release-train: a live eval hold holds both API steps with a reason that names the run and the expiry, files no ticket and dispatches no API release",
+    [heldIds(live), reason.includes("core-must-pass-1a2b3c4d"), reason.includes(new Date(START + HOUR).toISOString()), live.tickets.holds.length, releaseDispatches(live.events).some((entry) => entry.startsWith("orbit-api"))], [["api-staging", "api-production"], true, true, 0, false])
+  same("release-train: a live eval hold holds no web, landing or mobile step", [live.state().train.steps.filter((step) => step.service !== "api").every((step) => step.state === "verified"), live.state().train.status], [true, "complete"])
+
+  const expired = world()
+  hold(expired, { expiresInMs: -1000 })
+  await expired.drain()
+  same("release-train: an expired eval hold holds nothing", [heldIds(expired), releaseDispatches(expired.events).filter((entry) => entry.startsWith("orbit-api"))], [[], ["orbit-api staging", "orbit-api production"]])
+
+  const other = world()
+  hold(other, { target: "production" })
+  await other.drain()
+  same("release-train: a hold record for another target holds nothing", heldIds(other), [])
+
+  const none = world()
+  await none.drain()
+  same("release-train: with no eval hold the train releases the API as before", [heldIds(none), releaseDispatches(none.events).filter((entry) => entry.startsWith("orbit-api")).length], [[], 2])
+
+  const midway = world()
+  await midway.tick()
+  hold(midway)
+  await midway.drain()
+  same("release-train: a hold that starts after the API staging dispatch lets that run finish and holds the API production step",
+    [midway.state().train.steps.filter((step) => step.service === "api").map((step) => `${step.id} ${step.state}`), releaseDispatches(midway.events).filter((entry) => entry.startsWith("orbit-api"))], [["api-staging verified", "api-production held"], ["orbit-api staging"]])
+
+  const ended = world()
+  hold(ended, { expiresInMs: 3 * HOUR })
+  await ended.drain()
+  const first = ended.state().train.id
+  ended.clock.now += 4 * HOUR
+  await ended.drain()
+  same("release-train: after the hold ends the next train plans the API again at once, inside the cadence",
+    [ended.state().train.id !== first, releaseDispatches(ended.events).filter((entry) => entry.startsWith("orbit-api"))], [true, ["orbit-api staging", "orbit-api production"]])
 }
 
 const holdCases = async () => {
@@ -957,6 +1003,7 @@ export const cases = async () => {
   await restartCases()
   await scopeCases()
   await holdCases()
+  await evalHoldCases()
   await refusalCases()
   await lostRunCases()
   await noGreenCases()

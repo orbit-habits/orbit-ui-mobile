@@ -168,7 +168,7 @@ test("every diff reader lists the old path of a moved file", () => {
 
 test("each diff reader resolves paths before using them", () => {
   const readers = ["mobile-styles", "dashes", "mobile-fonts", "copy", "i18n-usage",
-    "expo-pin"]
+    "expo-pin", "test-mocks"]
   for (const jobId of readers) {
     const steps = guardGroups(workflow)[jobId].steps
     const preparation = steps.findIndex((step) => step.name === "Resolve pull request changed paths")
@@ -178,6 +178,36 @@ test("each diff reader resolves paths before using them", () => {
       `${jobId} must read the prepared list`)
   }
   assert.doesNotMatch(readFileSync(join(repositoryRoot, ".github/workflows/guards.yml"), "utf8"), /git diff --name-only/)
+})
+
+test("test-mocks: a changed test file that asserts on a repository mock fails the step", () => {
+  const { steps } = workflow.jobs.guards
+  const gate = steps.find((step) => step.id === "test-mocks__1")
+  // guardGroups puts the preparation first in each group, so only the workflow itself shows the order.
+  assert.ok(steps.indexOf(gate) > steps.findIndex((step) => step.name === "Resolve pull request changed paths"),
+    "the step must run after the changed paths resolve")
+  const directory = mkdtempSync(join(tmpdir(), "test-mock-step-"))
+  const run = (name) => {
+    const fixture = join(directory, name)
+    writeFileSync(fixture, [
+      "const mocks = vi.hoisted(() => ({ apiClient: vi.fn() }))",
+      "vi.mock('@/lib/api-client', () => ({ apiClient: mocks.apiClient }))",
+      "it('lists the keys', () => { expect(mocks.apiClient).toHaveBeenCalledWith('/api/api-keys') })",
+    ].join("\n"))
+    writeFileSync(join(directory, "changed-paths-present.nul"), `${fixture}\0`)
+    return spawnSync("bash", ["-e", "-c", gate.run], { cwd: repositoryRoot, env: { ...process.env, RUNNER_TEMP: directory }, encoding: "utf8" })
+  }
+  try {
+    for (const name of ["advanced-api-keys.test.ts", "advanced-api-keys.test.tsx"]) {
+      const failed = run(name)
+      assert.notEqual(failed.status, 0, `${name} must fail the step`)
+      assert.match(failed.stderr, /expect\(mocks\./)
+    }
+    const skipped = run("advanced-api-keys.spec.tsx")
+    assert.equal(skipped.status, 0, skipped.stderr)
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
 })
 
 test("CodeQL runs once a day on main and on a dispatch, and never on a pull request or a push", () => {

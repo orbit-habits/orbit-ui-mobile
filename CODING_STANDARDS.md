@@ -41,7 +41,7 @@ The reviewer reads this file: Pullfrog and the local review. Workers do not load
 - TEST-5 **Exercise the path that broke.** Advance timers through automatic replays, enter the affected mode, prove accepted destinations as well as rejection, and mount the owning composition when ownership is the behavior. A child-only test cannot prove that its parent avoids duplicate subscriptions.
 - TEST-6 **Parity.** A behavior that lands on both platforms gets a test on both platforms in the same change (the cross-platform parity rule).
 - TEST-7 **Property tests** for pure shared logic (`@fast-check/vitest`) when a value range matters more than a single example.
-- TEST-8 **What to avoid.** Happy-path-only; rubber-stamp / assertion-free; "asserts a mock was called" tautologies; over-mocked tests that exercise the mock instead of the code; implementation-coupled tests (call-order or private state); snapshot-as-crutch.
+- TEST-8 **What to avoid.** Happy-path-only; rubber-stamp / assertion-free; "asserts a mock was called" tautologies; over-mocked tests that exercise the mock instead of the code; implementation-coupled tests (call-order or private state); snapshot-as-crutch. Check for an assertion on the calls of a `QueryClient` method or of the translator `t`: `local/no-cache-or-translator-spy`. Each `eslint-suppressions.json` holds the count of the instances that are not yet fixed. A count only goes down.
 
 ## Tests that lie
 
@@ -49,7 +49,7 @@ A green check does not prove that the code is right. These tests pass while the 
 
 - LIE-1 Tautological test. The expected value restates the code: a constant asserted equal to the value it holds, or an expected value computed the way the code computes it. Example: `expect(X_POST_CHARACTER_LIMIT).toBe(280)`. Take the expected value from an independent source: the ticket, a worked example, a recorded response. Check: `local/no-constant-echo-test`.
 - LIE-2 Structure-sensitive test. The test reads a source file as text, or parses it, and checks its layout, order or names. It breaks on a safe refactor and passes when the behaviour is wrong. Render the component, call the function, or read the built output. A repository-wide guard test (a ban that scans every file) lives in `__tests__/guards/`. Check: `local/no-source-text-test`.
-- LIE-3 A test that cannot fail. A mock or a stub replaces the code under test or hides its real failure modes. Example: `vi.stubGlobal("AudioContext", ...)` that never throws. Mock only at a system boundary: the network, the clock, randomness, storage, the device, and platform modules such as `next/navigation` and Expo native modules. Never mock a module of this repository (a hook, a component, a Server Action, a `lib/` function) in a test that a pull request adds or changes. When a module is hard to test without that mock, change its interface.
+- LIE-3 A test that cannot fail. A mock or a stub replaces the code under test or hides its real failure modes. Example: `vi.stubGlobal("AudioContext", ...)` that never throws. Mock only at a system boundary: the network, the clock, randomness, storage, the device, and platform modules such as `next/navigation` and Expo native modules. Never mock a module of this repository (a hook, a component, a Server Action, a `lib/` function) in a test that a pull request adds or changes. When a module is hard to test without that mock, change its interface. Check: `tools/check-test-mocks.mjs`.
 - LIE-4 A test that passes on the code before the fix does not prove the fix. Run it red before the fix.
 
 ## Smells

@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events"
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
-import { marked, ticketIsFinished } from "../drive.mjs"
+import { marked, planPull, ticketIsFinished } from "../drive.mjs"
 import { readDriveConfig, workerEnvironment } from "../lib/config.mjs"
 import {
   bodyFindings,
@@ -91,7 +91,7 @@ import {
   processDirectories,
   directoryHolders,
 } from "../lib/worker.mjs"
-import { FINDING, driverUnit, findingRuns, only, pinUnit, queued, scenario, writeQueue } from "./_drive-tick.mjs"
+import { FINDING, driverUnit, findingRuns, only, pinUnit, pull, queued, scenario, ticket, writeQueue } from "./_drive-tick.mjs"
 import { REPO_ROOT, T, pullComments, realOrchestratorConfig, root, same, toolPath } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
@@ -953,7 +953,7 @@ const skillAndEnvironmentCases = async () => {
   const parent = { PATH: "/usr/bin", HOME, CLAUDE_CONFIG_DIR: "/other", ANTHROPIC_API_KEY: "key", CLAUDE_CODE_OAUTH_TOKEN: "oauth", CLAUDE_CODE_TMPDIR: "/scratch/claude", GH_TOKEN: "owner-token" }
   const environment = workerEnvironmentFor(parent, TOKEN)
   same("lib/worker.mjs: the worker environment holds no account override and the worker token", sortedKeys(environment), sortedKeys({
-    PATH: "/usr/bin", HOME, CLAUDE_CODE_TMPDIR: "/scratch/claude", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: "1", BRAIN_SESSION_CAPTURE: "1", GH_TOKEN: TOKEN,
+    PATH: "/usr/bin", HOME, CLAUDE_CODE_TMPDIR: "/scratch/claude", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: "1", BRAIN_SESSION_CAPTURE: "1", CLAUDE_CODE_PROMPT_CACHE_TTL: "1h", GH_TOKEN: TOKEN,
   }))
   T("lib/worker.mjs: the parent environment stays unchanged", parent.GH_TOKEN === "owner-token" && parent.ANTHROPIC_API_KEY === "key")
   T("lib/worker.mjs: a parent with no temporary directory gives the worker none", !("CLAUDE_CODE_TMPDIR" in workerEnvironmentFor({ PATH: "/usr/bin" }, TOKEN)))
@@ -1608,7 +1608,42 @@ const alertFindingCases = async () => {
   same("drive: finding: a failed read before the notice opens none, keeps the finding and logs it unread", [...outcome(unreadAtEnd), findingLines(unreadAtEnd, "unread").length], [2, 1, 0, 1])
 }
 
+/** The plan of a stacked child on a real repository, where the parent branch stays on the remote and main holds none of its lines. */
+const retargetSizeCases = async () => {
+  const planChild = async (name, parentLines, childLines, routes = []) => {
+    const repo = join(root, name)
+    mkdirSync(repo, { recursive: true })
+    const git = (...args) => spawnSync("git", ["-c", "user.email=g@o.test", "-c", "user.name=G", "-c", "commit.gpgsign=false", ...args], { cwd: repo, encoding: "utf8" }).stdout.trim()
+    const commit = (file, count) => {
+      writeFileSync(join(repo, file), "line\n".repeat(count))
+      git("add", file)
+      git("commit", "-q", "-m", file)
+      return git("rev-parse", "HEAD")
+    }
+    for (const args of [["init", "-q", "--initial-branch=main"], ["commit", "-q", "--allow-empty", "-m", "base"], ["update-ref", "refs/remotes/origin/main", "HEAD"], ["checkout", "-q", "-b", "chore/ticket-7-part-1"]]) git(...args)
+    const parent = commit("parent.txt", parentLines)
+    git("checkout", "-q", "-b", "chore/ticket-7-part-2")
+    const head = commit("child.txt", childLines)
+    git("checkout", "-q", "main")
+    const child = pull(30, { headRef: "chore/ticket-7-part-2", baseRef: "chore/ticket-7-part-1", headSha: head, baseSha: parent, commits: [{ sha: head, parents: 1 }], diffFiles: [{ path: "child.txt", status: "ADDED", additions: childLines, deletions: 0 }], reviews: [], comments: [] })
+    const scene = scenario({ tickets: [ticket(7)], pulls: { ui: [child] }, routes })
+    scene.env.config.repos.ui = repo
+    scene.env.reads = new Map()
+    delete scene.env.branchOverCap
+    const state = { repositoryKey: "ui", defaultBranch: "main", pulls: [child] }
+    return planPull(scene.env, scene.mem, { repoKey: "ui", state, ticketMap: new Map([[7, ticket(7)]]), now: scene.env.now(), runs: [], running: { workers: [], branches: new Set() }, mergedPulls: new Set() }, child)
+  }
+  const retarget = ["retarget", "update", "request"]
+  const over = await planChild("drive-retarget-over", 300, 200)
+  same("drive: a child of a parent that closed unmerged, at 500 lines against main, goes to the re-plan and is not retargeted", over.map((action) => [action.type, action.kind, action.overCap, action.closeOverCap]), [["order", "replan", ["size-over-cap:500"], true]])
+  const within = await planChild("drive-retarget-within", 50, 50)
+  same("drive: a child of a parent that closed unmerged, at 100 lines against main, is retargeted", within.map((action) => action.type), retarget)
+  const landed = await planChild("drive-retarget-merged", 300, 200, [["--head chore/ticket-7-part-1 --state merged", JSON.stringify([{ isCrossRepository: false }])]])
+  same("drive: a child of a merged parent is retargeted, though its commits still hold the lines of the parent", landed.map((action) => action.type), retarget)
+}
+
 const driveUnit = async () => {
+  await retargetSizeCases()
   ticketIsFinishedCases()
   await driverUnit()
   await alertFindingCases()
