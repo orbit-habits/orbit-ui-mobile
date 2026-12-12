@@ -14,6 +14,7 @@ const files = [
   'components/habits/flow-steps/checklist-step.tsx',
   'components/goals/guided/goal-flow-steps.tsx',
   'components/goals/guided/goal-habits-step.tsx',
+  'components/onboarding/guided-onboarding-flow.tsx',
 ]
 
 function optionCardTags(source: string): { text: string; line: number }[] {

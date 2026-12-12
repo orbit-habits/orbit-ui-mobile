@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { appConfigSchema, DEFAULT_CONFIG } from '../types/config'
-import { isFeatureEnabled, resolveFlag } from '../utils/config'
+import { isFeatureEnabled, resolveFlag, resolveGuidedOnboarding } from '../utils/config'
 import expectedFlags from './default-config-flags.json'
 import { createMockConfigResponse } from './factories'
 
@@ -81,4 +81,18 @@ it('reads the configured API key cap and defaults when its row is absent', () =>
   expect(configured.limits).toHaveProperty('maxActiveApiKeys', 3)
   const legacy = appConfigSchema.parse(createMockConfigResponse())
   expect(legacy.limits).toHaveProperty('maxActiveApiKeys', 5)
+})
+
+describe('guided onboarding resolution', () => {
+  it('is on before any config has loaded, so the first frame never shows the legacy screen', () => {
+    expect(resolveGuidedOnboarding(undefined)).toBe(true)
+  })
+
+  it('follows the flag once a config has loaded', () => {
+    const on = appConfigSchema.parse(createMockConfigResponse({ orbit_guided_flows: { enabled: true, planRequirement: null } }))
+    const off = appConfigSchema.parse(createMockConfigResponse({ orbit_guided_flows: { enabled: false, planRequirement: null } }))
+    expect(resolveGuidedOnboarding(on)).toBe(true)
+    expect(resolveGuidedOnboarding(off)).toBe(false)
+    expect(resolveGuidedOnboarding(appConfigSchema.parse(createMockConfigResponse()))).toBe(false)
+  })
 })

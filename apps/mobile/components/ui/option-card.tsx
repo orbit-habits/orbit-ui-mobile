@@ -3,7 +3,7 @@ import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { PROPOSED_RADIUS } from '@orbit/shared/contracts/blocks'
 import type { OptionCardProps } from '@orbit/shared/contracts/flow'
 import { createOptionReasons, type ReportOptionReason } from '@orbit/shared/hooks'
-import { SMALL_PILL_VISIBLE_MIN, WIDE_DESKTOP_BREAKPOINT } from '@orbit/shared/theme'
+import { SHORT_PHONE_HEIGHT, SMALL_PILL_VISIBLE_MIN, WIDE_DESKTOP_BREAKPOINT } from '@orbit/shared/theme'
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { SkeletonFace } from '@/components/ui/skeleton'
 import { useFlowLook } from '@/components/ui/flow-look'
@@ -18,9 +18,16 @@ function useWideOptionGrid() {
   return useWindowDimensions().width >= WIDE_DESKTOP_BREAKPOINT
 }
 
+function useShortPhone() {
+  const { width, height } = useWindowDimensions()
+  return width < WIDE_DESKTOP_BREAKPOINT && height <= SHORT_PHONE_HEIGHT
+}
+
 /** The style of every grid that holds quick options: one full-width column below 1024, and a 2 column grid at 1024 and above. */
 export function useOptionGridStyle() {
-  return useWideOptionGrid() ? styles.gridWide : styles.gridColumn
+  const short = useShortPhone()
+  if (useWideOptionGrid()) return styles.gridWide
+  return short ? [styles.gridColumn, styles.gridColumnShort] : styles.gridColumn
 }
 
 /** The quick options of one question: one full-width column below 1024, and a 2 column grid at 1024 and above. A disabled option reports its reason here, and the group shows each different reason once, centred, 8 under the grid. */
@@ -52,6 +59,7 @@ export function OptionCard({ label, selected = false, disabled = false, disabled
   const control = useRef<View>(null)
   const { lookAtControl, lookAway, wide: flowWide } = useFlowLook()
   const wideGrid = useWideOptionGrid()
+  const short = useShortPhone()
   const reason = disabled && disabledReason ? disabledReason : null
   const inGroup = useReportedReason(useContext(OptionReasonContext), reason)
   return (
@@ -69,7 +77,7 @@ export function OptionCard({ label, selected = false, disabled = false, disabled
         onPress={onSelect}
         onFocus={() => { lookAtControl(control); onHighlight?.(true) }}
         onBlur={() => { lookAway(); onHighlight?.(false) }}
-        style={({ pressed }) => [styles.card, flowWide ? styles.cardCompact : null, leading ? styles.cardLeading : null, { backgroundColor: pressed ? tokens.bgHover : tokens.bgCard }, disabled && !loading ? styles.disabled : null]}
+        style={({ pressed }) => [styles.card, flowWide ? styles.cardCompact : null, short ? styles.cardShort : null, leading ? styles.cardLeading : null, { backgroundColor: pressed ? tokens.bgHover : tokens.bgCard }, disabled && !loading ? styles.disabled : null]}
       >
         {loading ? <SkeletonFace tokens={tokens} /> : null}
         {proposed ? <View
@@ -90,6 +98,7 @@ export function OptionCard({ label, selected = false, disabled = false, disabled
 const styles = StyleSheet.create({
   group: { width: '100%', gap: 8 },
   gridColumn: { width: '100%', flexDirection: 'column', gap: 12 },
+  gridColumnShort: { gap: 8 },
   gridWide: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
   wrapper: { width: '100%', gap: 4, minWidth: 0 },
   wrapperWide: { width: '48%' },
@@ -97,6 +106,7 @@ const styles = StyleSheet.create({
   // eslint-disable-next-line local/spacing-scale -- The icon to label gap of a quick option is 10 by the guided flow design.
   cardLeading: { flexDirection: 'row', gap: 10 },
   cardCompact: { minHeight: SMALL_PILL_VISIBLE_MIN, paddingVertical: 8 },
+  cardShort: { minHeight: 48 },
   disabled: { opacity: 0.5 },
   proposedLabel: { position: 'absolute', width: 1, height: 1, overflow: 'hidden' },
   proposedOutline: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: PROPOSED_RADIUS.block, borderStyle: 'dashed', borderWidth: 1 },
