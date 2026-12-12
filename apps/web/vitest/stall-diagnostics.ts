@@ -11,6 +11,7 @@ function createPoolWorker(options: PoolOptions, timeoutMs: number) {
     readonly name = 'bounded-forks'
     private files: string[] = []
     private phase = 'worker startup'
+    private phaseStartedAt = performance.now()
     private readonly timers = new Set<ReturnType<typeof setTimeout>>()
     private heartbeat?: ReturnType<typeof setInterval>
     private blockedMs = 0
@@ -38,7 +39,11 @@ function createPoolWorker(options: PoolOptions, timeoutMs: number) {
         if (typeof message === 'object' && message !== null && 'orbitPhase' in message
           && typeof message.orbitPhase === 'string') this.update(message.orbitPhase)
         else if (typeof message === 'object' && message !== null && '__vitest_worker_response__' in message && 'type' in message
-          && (message.type === 'testfileFinished' || message.type === 'stopped')) this.clearTimers()
+          && (message.type === 'testfileFinished' || message.type === 'stopped')) {
+          // WHY: a stop that passes prints no other line, and Chromium runs one file at a time, so this adds one line for each file. https://github.com/thomasluizon/orbit-tickets/issues/2634
+          if (message.type === 'stopped' && this.options.project.name === 'chromium') this.options.project.vitest.logger.log(this.describe('stopped'))
+          this.clearTimers()
+        }
       })
     }
 
@@ -67,10 +72,11 @@ function createPoolWorker(options: PoolOptions, timeoutMs: number) {
       if (this.failed) return
       this.clearTimers()
       this.phase = phase
+      this.phaseStartedAt = performance.now()
       this.expire(Math.min(10_000, this.timeoutMs / 2), () => {
         this.options.project.vitest.logger.error(this.describe('still running'))
       })
-      const timeoutMs = this.stopping ? Math.min(this.timeoutMs, 5000) : this.timeoutMs
+      const timeoutMs = this.stopping ? this.options.project.config.teardownTimeout : this.timeoutMs
       this.expire(timeoutMs, () => this.fail(timeoutMs))
     }
 
@@ -90,7 +96,8 @@ function createPoolWorker(options: PoolOptions, timeoutMs: number) {
     }
 
     private describe(status: string): string {
-      return `[vitest phase] ${status}: [${this.options.project.name}] ${this.files.join(', ')} > ${this.phase}`
+      const elapsedMs = Math.round(performance.now() - this.phaseStartedAt)
+      return `[vitest phase] ${status}: [${this.options.project.name}] ${this.files.join(', ')} > ${this.phase} (${elapsedMs}ms elapsed)`
     }
 
     private fail(timeoutMs: number): void {
