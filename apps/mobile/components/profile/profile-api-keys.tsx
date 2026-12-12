@@ -387,6 +387,7 @@ export function ProfileApiKeys({ profile, unlocked, guided = false }: Readonly<P
     hasProAccess: hasProAccess && unlocked,
     isOnline,
     queryClient,
+    onRevokeGrantRequired: stepUp.start,
     t,
   })
 

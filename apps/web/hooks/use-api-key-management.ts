@@ -1,8 +1,9 @@
 import { fetchWithThrottle } from '@/lib/throttle-fetch'
+import { useEffect } from 'react'
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 
 import { API } from '@orbit/shared/api'
-import { ApiClientError, activeApiKeys, getFriendlyErrorMessage, prependCreatedApiKey } from '@orbit/shared/utils'
+import { ApiClientError, activeApiKeys, extractBackendErrorCode, extractBackendStatus, getFriendlyErrorMessage, prependCreatedApiKey } from '@orbit/shared/utils'
 import type { ApiKey, ApiKeyCreateRequest, ApiKeyCreateResponse } from '@orbit/shared/types'
 import { apiKeyKeys, profileKeys } from '@orbit/shared/query'
 import { createApiKey, revokeApiKey } from '@/lib/actions/api-keys'
@@ -15,6 +16,8 @@ import {
   clearApiKeyCreationGrant,
   consumeApiKeyCreationGrant,
   hasApiKeyCreationGrant,
+  rememberPendingApiKeyRevoke,
+  takePendingApiKeyRevoke,
 } from '@/lib/step-up-storage'
 
 import { useConfig } from '@/hooks/use-config'
@@ -32,6 +35,7 @@ async function fetchApiKeys(queryClient: QueryClient): Promise<ApiKey[]> {
 interface UseApiKeyManagementParams {
   hasProAccess: boolean
   queryClient: QueryClient
+  onRevokeGrantRequired: () => Promise<void>
   t: (key: string, params?: Record<string, string | number | Date>) => string
 }
 
@@ -39,6 +43,7 @@ interface UseApiKeyManagementParams {
 export function useApiKeyManagement({
   hasProAccess,
   queryClient,
+  onRevokeGrantRequired,
   t,
 }: Readonly<UseApiKeyManagementParams>) {
   const apiKeysQuery = useQuery({
@@ -66,10 +71,23 @@ export function useApiKeyManagement({
       void queryClient.invalidateQueries({ queryKey: apiKeyKeys.all })
       void queryClient.invalidateQueries({ queryKey: profileKeys.all })
     },
-    onError: (error) => {
+    onError: (error, keyId) => {
+      if (extractBackendStatus(error) === 428 && extractBackendErrorCode(error) === 'API_KEY_CREATION_CHALLENGE_REQUIRED') {
+        clearApiKeyCreationGrant()
+        setCreateGrantAvailable(false)
+        rememberPendingApiKeyRevoke(keyId)
+        void onRevokeGrantRequired()
+        return
+      }
       setRevokeKeyError(getFriendlyErrorMessage(error, t, 'orbitMcp.apiKeysError'))
     },
   })
+
+  useEffect(() => {
+    const pendingKeyId = takePendingApiKeyRevoke()
+    if (pendingKeyId !== null && hasApiKeyCreationGrant()) revokeKeyMutation.mutate(pendingKeyId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once on return from the code step
+  }, [])
 
   async function handleCreateKey(
     request: ApiKeyCreateRequest,

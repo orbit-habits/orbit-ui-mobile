@@ -9,6 +9,8 @@ export interface StepUpSessionState {
   rememberApiKeyCreationPermission: (isReadOnly: boolean) => void
   readPendingApiKeyPermission: () => boolean
   clearPendingApiKeyPermission: () => void
+  rememberPendingApiKeyRevoke: (keyId: string) => void
+  takePendingApiKeyRevoke: () => string | null
   markStepUpVerified: (operation: StepUpOperation) => void
   isStepUpVerified: (operation: StepUpOperation) => boolean
   hasApiKeyCreationGrant: () => boolean
@@ -21,6 +23,7 @@ export function createStepUpSessionState(): StepUpSessionState {
   let apiKeyCreationGrantAvailable = false
   let apiKeyExpiryDraft = API_KEY_EXPIRY_DEFAULT
   let pendingApiKeyReadOnly: boolean | null = null
+  let pendingApiKeyRevokeId: string | null = null
   let accountId: string | null = null
 
   function clearStepUpState(): void {
@@ -28,6 +31,7 @@ export function createStepUpSessionState(): StepUpSessionState {
     apiKeyCreationGrantAvailable = false
     apiKeyExpiryDraft = API_KEY_EXPIRY_DEFAULT
     pendingApiKeyReadOnly = null
+    pendingApiKeyRevokeId = null
     accountId = null
   }
 
@@ -51,6 +55,14 @@ export function createStepUpSessionState(): StepUpSessionState {
     },
     readPendingApiKeyPermission: () => apiKeyCreationGrantAvailable && pendingApiKeyReadOnly === true,
     clearPendingApiKeyPermission: () => { pendingApiKeyReadOnly = null },
+    rememberPendingApiKeyRevoke: (keyId) => {
+      pendingApiKeyRevokeId = keyId
+    },
+    takePendingApiKeyRevoke: () => {
+      const keyId = pendingApiKeyRevokeId
+      pendingApiKeyRevokeId = null
+      return keyId
+    },
     markStepUpVerified: (operation) => {
       visibleManagementOperations.add(operation)
       if (operation === 'keys') apiKeyCreationGrantAvailable = true

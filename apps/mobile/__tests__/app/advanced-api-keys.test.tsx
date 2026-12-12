@@ -9,8 +9,9 @@ import type {
 
 import { useApiKeyManagement } from '@/app/advanced-api-keys'
 import { createMockApiKey, createMockApiKeyCreateResponse } from '@orbit/shared/__tests__/factories'
+import { createApiClientError } from '@orbit/shared/utils'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
-import { clearStepUpState, hasApiKeyCreationGrant, markStepUpVerified } from '@/lib/step-up-storage'
+import { clearStepUpState, clearApiKeyCreationGrant, hasApiKeyCreationGrant, markStepUpVerified, rememberPendingApiKeyRevoke } from '@/lib/step-up-storage'
 
 const TestRenderer = require('react-test-renderer')
 
@@ -45,6 +46,7 @@ const mocks = vi.hoisted(() => {
     queryConfigs,
     apiKeysResult,
     apiClient: vi.fn(),
+    mutate: vi.fn(),
     performQueuedApiMutation: vi.fn(() => Promise.resolve(undefined)),
   }
 })
@@ -55,7 +57,7 @@ vi.mock('@tanstack/react-query', () => ({
     if (config.queryKey.includes('apiKeys')) return mocks.apiKeysResult
     return { data: undefined }
   }),
-  useMutation: vi.fn((config: unknown) => config),
+  useMutation: vi.fn((config: object) => ({ ...config, mutate: mocks.mutate })),
 }))
 
 vi.mock('@/hooks/use-config', () => ({ useConfig: () => ({ config: { limits: { maxActiveApiKeys: mocks.limit } } }) }))
@@ -79,7 +81,7 @@ function translate(key: string): string {
 }
 
 function renderApiKeys(
-  options: { hasProAccess?: boolean; isOnline?: boolean } = {},
+  options: { hasProAccess?: boolean; isOnline?: boolean; onRevokeGrantRequired?: () => Promise<void> } = {},
 ): { current: ApiKeyManagement } {
   const ref: { current: ApiKeyManagement | null } = { current: null }
   function Harness() {
@@ -87,6 +89,7 @@ function renderApiKeys(
       hasProAccess: options.hasProAccess ?? true,
       isOnline: options.isOnline ?? true,
       queryClient: mocks.queryClient as never,
+      onRevokeGrantRequired: options.onRevokeGrantRequired ?? (() => Promise.resolve()),
       t: translate,
     })
     return null
@@ -105,6 +108,7 @@ function currentKeys(): ApiKey[] {
 interface CapturedMutation {
   mutationFn: (variables: unknown) => Promise<unknown>
   onMutate?: (variables: unknown) => unknown
+  mutate?: (variables: unknown) => void
   onError?: (error: unknown, variables: unknown, context: unknown) => void
   onSettled?: (
     data: unknown,
@@ -131,6 +135,7 @@ describe('useApiKeyManagement', () => {
     mocks.queryClient.getQueryData.mockClear()
     mocks.queryClient.setQueryData.mockClear()
     mocks.apiClient.mockReset()
+    mocks.mutate.mockClear()
     mocks.performQueuedApiMutation.mockClear()
   })
 
@@ -294,6 +299,40 @@ describe('useApiKeyManagement', () => {
 
     expect(currentKeys()).toEqual([])
     expect(hook.current.revokeKeyError).toBeNull()
+  })
+
+  it('opens the e-mail code step and keeps the key when a revoke answers the challenge error', async () => {
+    const openCodeStep = vi.fn(() => Promise.resolve())
+    mocks.store.set(JSON.stringify(apiKeyKeys.lists()), [apiKey('a'), apiKey('b')])
+    const hook = renderApiKeys({ isOnline: true, onRevokeGrantRequired: openCodeStep })
+    const mutation = asMutation(hook.current.revokeKeyMutation)
+    let context: unknown
+    await TestRenderer.act(async () => { context = await mutation.onMutate?.('a') })
+    expect(currentKeys().map((entry) => entry.id)).toEqual(['b'])
+
+    TestRenderer.act(() => {
+      mutation.onError?.(createApiClientError(428, { errorCode: 'API_KEY_CREATION_CHALLENGE_REQUIRED' }, 'Challenge required'), 'a', context)
+    })
+
+    expect(openCodeStep).toHaveBeenCalledTimes(1)
+    expect(hook.current.revokeKeyError).toBeNull()
+    expect(hasApiKeyCreationGrant()).toBe(false)
+    expect(currentKeys().map((entry) => entry.id)).toEqual(['a', 'b'])
+  })
+
+  it('revokes the key that waited on the code once the grant is back', () => {
+    rememberPendingApiKeyRevoke('a')
+    renderApiKeys({ isOnline: true })
+    expect(mocks.mutate).toHaveBeenCalledWith('a')
+  })
+
+  it('drops a pending revoke when the person returns without a grant', () => {
+    rememberPendingApiKeyRevoke('a')
+    clearApiKeyCreationGrant()
+    renderApiKeys({ isOnline: true })
+    markStepUpVerified('keys')
+    renderApiKeys({ isOnline: true })
+    expect(mocks.mutate).not.toHaveBeenCalled()
   })
 
   it('clears the revoking id and invalidates on settle when online', () => {

@@ -15,6 +15,8 @@ export const {
   rememberApiKeyCreationPermission,
   readPendingApiKeyPermission,
   clearPendingApiKeyPermission,
+  rememberPendingApiKeyRevoke,
+  takePendingApiKeyRevoke,
   markStepUpVerified,
   isStepUpVerified,
   hasApiKeyCreationGrant,

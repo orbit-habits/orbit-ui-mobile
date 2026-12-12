@@ -128,4 +128,14 @@ describe('account-bound step up session', () => {
     session.rememberApiKeyCreationPermission(false)
     expect(session.readPendingApiKeyPermission()).toBe(false)
   })
+
+  it('hands a pending revoke over once and forgets it on sign out', () => {
+    session.bindStepUpStateToAccount(ACCOUNT)
+    session.rememberPendingApiKeyRevoke('key-1')
+    expect(session.takePendingApiKeyRevoke()).toBe('key-1')
+    expect(session.takePendingApiKeyRevoke()).toBeNull()
+    session.rememberPendingApiKeyRevoke('key-2')
+    session.clearStepUpState()
+    expect(session.takePendingApiKeyRevoke()).toBeNull()
+  })
 })

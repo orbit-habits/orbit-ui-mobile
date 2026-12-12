@@ -374,6 +374,7 @@ export function ProfileApiKeys({ profile, unlocked, guided = false }: Readonly<P
   const management = useApiKeyManagement({
     hasProAccess: hasProAccess && unlocked,
     queryClient,
+    onRevokeGrantRequired: stepUp.start,
     t,
   })
 
