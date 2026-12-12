@@ -31,7 +31,7 @@ export function pathsReadBy(source, file, webRoot) {
   return [...found]
 }
 
-function globsFor(target, file, webRoot) {
+function globsFor(target, file) {
   const relative = path.relative(path.dirname(file), target).split(path.sep).join('/')
   const pattern = relative.startsWith('.') ? relative : `./${relative}`
   return fs.statSync(target).isDirectory() ? [`${pattern}/**/*`] : [pattern]
@@ -39,7 +39,7 @@ function globsFor(target, file, webRoot) {
 
 /**
  * Appends one lazy import.meta.glob to each `__tests__` file that reads files from disk, with an edge to each file or directory
- * tree the file names, so `vitest --changed` selects the test when one of them changes. The glob is appended, so no line of the
+ * tree the file names, so `vitest --changed` selects the test when one of them changes. The glob loads files as raw text, so a markdown or YAML file never goes through the JS parser. The glob is appended, so no line of the
  * test moves, and it is never called. webRoot is the absolute path of apps/web; the caller passes it because the config is also
  * imported by a test, where import.meta.url is no file URL.
  */
@@ -52,8 +52,8 @@ export function sourceReach(webRoot) {
       if (!testSupportFile.test(file) || !file.startsWith(path.join(webRoot, '__tests__') + path.sep) || !readsDisk.test(code)) return null
       const targets = readsWebRoot(code) ? [webRoot, ...pathsReadBy(code, file, webRoot)] : pathsReadBy(code, file, webRoot)
       if (targets.length === 0) return null
-      const patterns = [...new Set(targets.flatMap((target) => globsFor(target, file, webRoot))), ...skippedTrees.map((tree) => `!${tree}`)]
-      return { code: `${code}\nconst __orbitSourceReach = import.meta.glob(${JSON.stringify(patterns)})\n`, map: null }
+      const patterns = [...new Set(targets.flatMap((target) => globsFor(target, file))), ...skippedTrees.map((tree) => `!${tree}`)]
+      return { code: `${code}\nconst __orbitSourceReach = import.meta.glob(${JSON.stringify(patterns)}, { query: '?raw' })\n`, map: null }
     },
   }
 }
