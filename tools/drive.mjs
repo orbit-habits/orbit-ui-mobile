@@ -5196,14 +5196,16 @@ const applyWaitFind = async (env, mem, tickets, states, exit, ticket, text) => {
  *   An `owner-work-done` comment after the last merge, `Owner work passed for #<merged pull request>`, meets every `owner-work:` item of that merge. The stop then ends, and a Remaining line of only `owner-work:` items closes the ticket.
  * - `blocked`: every item is `blocked by`. The ticket parks. A `parked` comment after the last merge lifts the stop.
  * - `repeat`: two merges in a row left the same line. The ticket goes to the re-plan. A `replan` record after the last merge lifts the stop.
- * An owner decision after the last merge lifts every stop: the owner decided what the next build does.
+ * A grant lifts every stop only when it answers a question that the driver raised after the last merge: a `needs-owner` or
+ * `owner-question` record at `askedAt`. An answer to an older question decides nothing about the code that merged.
  */
-const rebuildStop = (history, { decidedAt = 0, replannedAt = 0, parkedAt = 0, waitDone = false, waitParked = false, ownerWorkDone = false } = {}) => {
+const rebuildStop = (history, { decidedAt = 0, askedAt = 0, replannedAt = 0, parkedAt = 0, waitDone = false, waitParked = false, ownerWorkDone = false } = {}) => {
   const last = history.at(-1)
   const line = last === undefined ? null : remainingLineOf(last)
   if (line === null) return null
   const mergedAt = Date.parse(last.mergedAt)
-  if (decidedAt > mergedAt) return null
+  // GitHub stamps whole seconds, so an answer in the second of its question answers it.
+  if (askedAt > mergedAt && decidedAt >= askedAt) return null
   const allItems = remainingItems(line)
   const withoutWait = waitDone ? allItems.filter((item) => !/^wait:/i.test(item)) : allItems
   // A pass that the owner session recorded after this merge meets every `owner-work:` item, so the same body asks for it no more.
@@ -5319,7 +5321,8 @@ const admissionVerdict = async (env, mem, states, tickets, ticket, { settled = n
     const ownerWorkDone = ownerWorkPassed(ticket, lastMerge)
     const waitDone = waitMetFor(ticket, lastMerge)
     const waitParked = lastMerge !== undefined && ticket.comments.some((entry) => entry.kind === PARKED && entry.body.includes(`\`${waitBranch(ticket, lastMerge.number)}\``))
-    return rebuildStop(history, { decidedAt: grantAt(env, ticket), replannedAt: newestOf(ticket.comments, "replan"), parkedAt, waitDone, waitParked, ownerWorkDone })
+    const askedAt = Math.max(newestOf(ticket.comments, "needs-owner"), newestOf(ticket.comments, "owner-question"))
+    return rebuildStop(history, { decidedAt: grantAt(env, ticket), askedAt, replannedAt: newestOf(ticket.comments, "replan"), parkedAt, waitDone, waitParked, ownerWorkDone })
   }
   if (parts.length === 0) {
     const branch = ownBranch(null)
