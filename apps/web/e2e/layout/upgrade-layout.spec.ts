@@ -31,6 +31,8 @@ function singleLineLabels(locale: string, messages: typeof en, trial: boolean): 
   ]
 }
 
+const GUIDED_QUESTION_SIZE_BREAKPOINT = 1024
+
 async function assertSingleLineHeading(heading: Locator, context: string, width: number): Promise<void> {
   await expect(heading, `${context}: heading was not found or is not visible`).toBeVisible({ timeout: 5000 })
   const metrics = await heading.evaluate((element) => {
@@ -46,7 +48,7 @@ async function assertSingleLineHeading(heading: Locator, context: string, width:
   expect(metrics.lines, `${context} heading stays on one rendered line`).toBe(1)
   const leading = metrics.lineHeight / metrics.fontSize
   process.stdout.write(`${context} heading: lines=${metrics.lines}, font-size=${metrics.fontSize}px, line-height=${metrics.lineHeight}px, leading=${leading}\n`)
-  expect(metrics.fontSize, `${context} heading keeps the drawn type size`).toBe(width < 640 ? 28 : 34)
+  expect(metrics.fontSize, `${context} heading keeps the drawn type size`).toBe(width < GUIDED_QUESTION_SIZE_BREAKPOINT ? 28 : 34)
 }
 
 async function renderedLineCounts(page: Page, label: string): Promise<number[]> {
@@ -89,14 +91,12 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
   for (const subscriptionState of ['free', 'trial'] as const) {
     for (const width of [320, 412, 640, 1440] as const) {
       test.describe(`${locale} ${subscriptionState} at ${width}px`, () => {
-        test.use({ appLocale: locale, subscriptionState, viewport: { width, height: 1400 } })
+        test.use({ appLocale: locale, subscriptionState, viewport: { width, height: 1400 }, guidedFlows: true })
 
         test('keeps copy and actions inside the layout', async ({ page }) => {
           await page.goto('/upgrade')
           const upgradeScreen = page.locator('[data-upgrade-screen]')
-          const heading = subscriptionState === 'trial'
-            ? messages.upgrade.convert.trialHeading : messages.upgrade.convert.freeHeading
-          const pitchHeading = upgradeScreen.getByRole('heading', { level: 2, name: heading, exact: true })
+          const pitchHeading = upgradeScreen.getByRole('heading', { level: 1, name: messages.upgrade.question, exact: true })
           await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
           await expect(pitchHeading, `${locale} ${subscriptionState}: pitch heading was not found`).toBeVisible({ timeout: 5000 })
           await expect(upgradeScreen.getByText(messages.upgrade.convert.stayFree, { exact: true })).toBeVisible()
@@ -171,7 +171,7 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
   for (const subscriptionState of ['stripe', 'play', 'playCanceled', 'lifetime', 'canceled', 'pastDue', 'lapsed', 'loading', 'loadFailed', 'offline', 'portalOpening', 'portalFailed'] as const) {
     for (const width of [320, 412, 640] as const) {
       test.describe(`${locale} ${subscriptionState} at ${width}px`, () => {
-        test.use({ appLocale: locale, subscriptionState, viewport: { width, height: 1400 } })
+        test.use({ appLocale: locale, subscriptionState, viewport: { width, height: 1400 }, guidedFlows: true })
 
         test('keeps subscription management copy inside its box', async ({ page }) => {
           await page.goto('/upgrade')
@@ -179,7 +179,7 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
           if (subscriptionState === 'loading') {
             await expect(upgradeScreen.locator('[aria-busy="true"]').first()).toBeVisible()
           } else if (subscriptionState === 'loadFailed') {
-            await expect(upgradeScreen.getByText(messages.upgrade.billing.error, { exact: true })).toBeVisible({ timeout: 15000 })
+            await expect(upgradeScreen.getByText(messages.upgrade.orbitLine.billingError, { exact: true })).toBeVisible({ timeout: 15000 })
           } else {
             await assertSubscriptionOutcome(upgradeScreen, subscriptionState, messages)
             await page.evaluate(() => document.fonts.ready)
