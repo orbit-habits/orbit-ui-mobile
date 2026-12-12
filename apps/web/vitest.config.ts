@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { createStallDiagnostics } from './vitest/stall-diagnostics'
 import { findProjectTests } from './vitest/project-tests.mjs'
 import { TimedSequencer } from './vitest/timed-sequencer.mjs'
+import { sourceReach } from './vitest/source-reach.mjs'
 
 const { chromiumTests, crossAppTests } = findProjectTests(__dirname)
 
@@ -17,7 +18,7 @@ const delayPaletteDialog = () => (import(delayPaletteDialogUrl) as Promise<{ del
   .then((module) => module.delayPaletteDialog())
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), sourceReach(__dirname)],
   test: {
     environment: 'jsdom',
     ...stallDiagnostics,
