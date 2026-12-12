@@ -421,6 +421,50 @@ describe('Android widget header', () => {
 
 
 
+  it('never aligns a child to the bottom of a wrap_content RelativeLayout', () => {
+    const layoutDirectory = resolve(widgetRoot, 'layout')
+    const offenders: string[] = []
+
+    for (const name of readdirSync(layoutDirectory).filter(file => file.endsWith('.xml'))) {
+      const parents: { wrapsHeight: boolean, isRelative: boolean }[] = []
+      const parser = new SaxesParser()
+      parser.on('opentag', tag => {
+        const parent = parents.at(-1)
+        if (
+          parent?.isRelative
+          && parent.wrapsHeight
+          && tag.attributes['android:layout_alignParentBottom'] === 'true'
+        ) {
+          offenders.push(`${name}: ${String(tag.attributes['android:id'] ?? tag.name)}`)
+        }
+        parents.push({
+          isRelative: tag.name === 'RelativeLayout',
+          wrapsHeight: tag.attributes['android:layout_height'] === 'wrap_content',
+        })
+      })
+      parser.on('closetag', () => { parents.pop() })
+      parser.write(readFileSync(resolve(layoutDirectory, name), 'utf8')).close()
+    }
+
+    expect(offenders).toEqual([])
+  })
+
+  it('keeps the header divider below the header content in both header layouts', () => {
+    for (const name of ['widget_header.xml', 'widget_header_stacked.xml']) {
+      const views = layoutViews(`layout/${name}`)
+      expect(views.get('widget_header_container'), name).toMatchObject({
+        'android:layout_height': 'wrap_content',
+        'android:orientation': 'vertical',
+      })
+      expect(views.get('widget_header_content'), name).toMatchObject({
+        'android:layout_height': 'wrap_content',
+      })
+      expect(views.get('widget_header_divider')?.['android:layout_alignParentBottom'], name)
+        .toBeUndefined()
+      expect(rootAttributes(`layout/${name}`)['android:layout_height'], name).toBe('wrap_content')
+    }
+  })
+
   it('builds every widget layout from RemoteViews-inflatable classes only', () => {
     const inflatable = new Set([
       'AdapterViewFlipper', 'AnalogClock', 'Button', 'Chronometer', 'FrameLayout', 'GridLayout',
