@@ -58,6 +58,9 @@ export function createConfigCache(reportError: (error: unknown) => void, storage
     storageQueue = result.then(() => {}, reportError)
     return result
   }
+  const ignoreReported = (result: Promise<unknown>) => result.catch(() => {
+    // WHY: enqueue already passes this error to reportError, so a second report duplicates it: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/then
+  })
   const isCurrent = (scope: ConfigSnapshot) => scope.accountId === snapshot.accountId
     && scope.generation === snapshot.generation
 
@@ -71,7 +74,7 @@ export function createConfigCache(reportError: (error: unknown) => void, storage
       else await enqueue(storage.clear)
     } catch (error) {
       reportError(error)
-      if (isCurrent(scope)) await enqueue(storage.clear).catch(() => {})
+      if (isCurrent(scope)) await ignoreReported(enqueue(storage.clear))
     }
   }
 
@@ -84,12 +87,12 @@ export function createConfigCache(reportError: (error: unknown) => void, storage
     },
     setAccount: (accountId: string | null) => {
       if (snapshot.accountId === accountId) {
-        if (storage && accountId === null) void enqueue(storage.clear).catch(() => {})
+        if (storage && accountId === null) void ignoreReported(enqueue(storage.clear))
         return
       }
       const previousAccountId = snapshot.accountId
       publish({ accountId, generation: snapshot.generation + 1, config: undefined, flags: previousAccountId === null ? snapshot.flags : undefined })
-      if (storage && previousAccountId !== null) void enqueue(storage.clear).catch(() => {})
+      if (storage && previousAccountId !== null) void ignoreReported(enqueue(storage.clear))
     },
     fetch: async (scope: ConfigSnapshot, request: () => Promise<unknown>, signal?: AbortSignal): Promise<AppConfig> => {
       if (!scope.accountId || !isCurrent(scope) || signal?.aborted) return DEFAULT_CONFIG
@@ -107,9 +110,9 @@ export function createConfigCache(reportError: (error: unknown) => void, storage
         reportError(error)
       }
       if (storage) {
-        void enqueue(async () => {
+        void ignoreReported(enqueue(async () => {
           if (canCommit()) await storage.write(JSON.stringify({ accountId: scope.accountId, config }))
-        }).catch(() => {})
+        }))
       }
       return config
     },
