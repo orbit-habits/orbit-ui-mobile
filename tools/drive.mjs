@@ -23,6 +23,7 @@ import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, LOCK_JUDGE_ATTEMPTS, LOCK_JUD
 import { readGate } from "./lib/gate-commands.mjs"
 import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUMENTS, findRepositories, hiddenChangesOf, installDependencies, parseWorktreeList } from "./lib/git-worktrees.mjs"
 import { repositorySlug } from "./lib/github-auth.mjs"
+import { sentryEventSection } from "./lib/sentry-event.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
 import { accountStopped, limitRowOf, LOGIN_ERROR, pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
@@ -5333,6 +5334,44 @@ const settleFixed = async (env, resolveToken, found, named, { regressed = false 
   return false
 }
 
+const SENTRY_EVIDENCE_FILE = "sentry-evidence.json"
+
+/** The Sentry issues whose event the driver already put in an open ticket as a comment: the issue id, then the ticket number. */
+const readEvidence = (stateDir) => {
+  try {
+    const record = JSON.parse(readFileSync(join(stateDir, SENTRY_EVIDENCE_FILE), "utf8"))
+    return record !== null && typeof record === "object" && !Array.isArray(record) ? record : {}
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * Puts the latest event of a Sentry issue in an open ticket that names the issue and holds no `## Event` section: a ticket filed before the intake read events, such as a finding of the old title-and-link form.
+ * The worker of such a ticket has no Sentry access (--strict-mcp-config), so it builds from a title. One comment per issue and ticket, recorded in sentry-evidence.json of the state directory.
+ * A failed read logs `intake event-unread` and a failed comment logs `intake evidence-failed`. The next tick tries again.
+ */
+const backfillEvidence = async (env, token, found, openNamed) => {
+  if (found.issue === undefined || env.dryRun || token === null || openNamed.length === 0 || openNamed.some((ticket) => (ticket.body ?? "").includes("## Event"))) return
+  const ticket = openNamed.reduce((newest, other) => (other.number > newest.number ? other : newest))
+  const done = readEvidence(env.stateDir)
+  if (done[found.issue.id] === ticket.number) return
+  let event = null
+  let why = "no event"
+  try { event = await sentryLatestEvent(env.fetchJson, token, found.issue) } catch (error) { why = error.message }
+  if (event === null) {
+    log(env, "intake", "event-unread", `${found.issue.shortId}: ${why}`)
+    return
+  }
+  try {
+    await env.github.comment("tickets", ticket.number, `The latest event of Sentry ${found.issue.shortId}, read by the driver. The ticket body was filed without it.\n\n${sentryEventSection(found.issue, event)}`)
+    writeFileSync(join(env.stateDir, SENTRY_EVIDENCE_FILE), `${JSON.stringify({ ...done, [found.issue.id]: ticket.number })}\n`)
+    log(env, "intake", "evidence", `${found.issue.shortId} in #${ticket.number}`)
+  } catch (error) {
+    log(env, "intake", "evidence-failed", `${found.issue.shortId}: ${error.message}`)
+  }
+}
+
 /** Hourly: one `Bug` ticket for each Sentry issue and each alert that no ticket holds, and for each regressed issue that only closed tickets hold. */
 const intake = async (env, mem) => {
   const candidates = []
@@ -5365,6 +5404,7 @@ const intake = async (env, mem) => {
   const open = known.filter((ticket) => ticket.state === "OPEN")
   for (const found of candidates) {
     const named = known.filter((ticket) => found.held(`${ticket.title}\n${ticket.body}`))
+    await backfillEvidence(env, sentryToken, found, named.filter((ticket) => ticket.state === "OPEN"))
     const earlier = named.length === 0 ? [] : regressionOf(found, named)
     if (earlier === null) {
       await settleFixed(env, resolveToken, found, named)

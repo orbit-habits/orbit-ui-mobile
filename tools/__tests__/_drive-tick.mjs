@@ -2771,7 +2771,7 @@ const intakeCases = async () => {
   const created = queued(scene)
   const sentry = created.filter((entry) => / \(Sentry [A-Z0-9-]+\)$/.test(entry.title))
   same("drive: intake reads the first page, then the one next page that the recorded Link header names", urls.filter((url) => !url.includes("/events/latest/")), ["https://sentry.io/api/0/organizations/orbit-ai-habit-tracker/issues/?query=is:unresolved", nextUrl])
-  same("drive: intake reads the latest event only of the two issues that it files", urls.filter((url) => url.includes("/events/latest/")).map((url) => url.split("/issues/")[1].split("/")[0]), ["7811297239", "7811290003"])
+  same("drive: intake reads the latest event of the two issues that it files and of the two that open tickets hold with no Event section, and of no issue that a closed ticket holds", urls.filter((url) => url.includes("/events/latest/")).map((url) => url.split("/issues/")[1].split("/")[0]), ["7811298321", "7811297239", "7811290002", "7811290003"])
   same("drive: intake opens a Bug ticket only for an issue that no title, short id, permalink or path holds", sentry.map((entry) => [entry.labels, entry.title.endsWith(" (Sentry ORBIT-API-1K)"), entry.title.endsWith(" (Sentry ORBIT-WEB-2)")]), [[["repo:api", "Bug"], true, false], [["repo:ui", "Bug"], false, true]])
   same("drive: the ticket of a Sentry issue holds its permalink and a title of at most 120 characters", [sentry[0].body.split("\n")[2], sentry.every((entry) => entry.title.length <= 120), sentry[1].body.split("\n")[2]], [recorded.body[1].permalink, true, sentryUrl("7811290003")])
   const alerts = created.filter((entry) => !sentry.includes(entry))
@@ -2897,6 +2897,32 @@ const intakeCases = async () => {
   same("drive: the resolve never sends the read token: with no resolve token an unresolved issue is not resolved", readOnly.puts, [])
   const refused = await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], issue: { substatus: "ongoing" }, failPut: true })
   same("drive: a refused resolve logs resolve-failed with the short id and the intake goes on", [refused.messages.filter((line) => line.includes(" intake resolve-failed (ORBIT-API-29: HTTP 403)")).length, refused.puts.length], [1, 1])
+
+  // An open ticket filed before the intake read events holds the title and the link only. The driver adds the latest event as one comment, once.
+  const bare = { number: 2467, state: "OPEN", closedAt: null, createdAt: "2026-12-01T00:00:00Z", title: "Fix ORBIT-API-29", body: `Trace: ${SENTRY_EXCEPTION.issue.permalink}` }
+  const evidence = async (tickets, { failComment = false, unread = false } = {}) => {
+    const scene = scenario({ tickets: [], routes: [["issue list", JSON.stringify(tickets)]] })
+    scene.mem.lastIntakeAt = 0
+    scene.env.keychain = async (service) => (service === "orbit-sentry-token" ? "sentry-token" : null)
+    scene.env.fetchJson = async (url) => {
+      if (url.includes("/events/latest/") && unread) throw new Error("HTTP 403")
+      return { body: url.includes("/events/latest/") ? { ...SENTRY_EXCEPTION.body, user: { email: "jane@example.com", ip_address: "203.0.113.9" } } : [{ ...SENTRY_EXCEPTION.issue, substatus: "ongoing" }], link: null }
+    }
+    if (failComment) scene.env.github.comment = async () => { throw new Error("HTTP 502") }
+    await scene.run()
+    scene.mem.lastIntakeAt = 0
+    await scene.run()
+    return scene
+  }
+  const backfilled = await evidence([bare])
+  const [, , number, text] = only(backfilled.calls, "comment")[0] ?? []
+  same("drive: an open ticket that names a Sentry issue and holds no Event section gets the latest event as one comment, once, with no personal value", [only(backfilled.calls, "comment").length, number, text?.includes("## Event"), text?.includes("Events of the issue: 47."), /jane@example|203\.0\.113/.test(text ?? ""), queued(backfilled).length], [1, 2467, true, true, false, 0])
+  same("drive: an open ticket that already holds the Event section gets no comment", only((await evidence([{ ...bare, body: `${bare.body}\n\n## Event\n\nEvents of the issue: 47.` }])).calls, "comment").length, 0)
+  same("drive: a closed ticket that names the issue gets no evidence comment", only((await evidence([{ ...bare, state: "CLOSED", closedAt: "2026-12-02T00:00:00Z" }])).calls, "comment").length, 0)
+  const unreadScene = await evidence([bare], { unread: true })
+  same("drive: an unread event adds no comment, logs event-unread each intake, and the next intake tries again", [only(unreadScene.calls, "comment").length, unreadScene.messages.filter((line) => line.includes(" intake event-unread (ORBIT-API-29: HTTP 403)")).length], [0, 2])
+  const failedScene = await evidence([bare], { failComment: true })
+  same("drive: a refused comment logs evidence-failed and is tried again on the next intake", failedScene.messages.filter((line) => line.includes(" intake evidence-failed (ORBIT-API-29: HTTP 502)")).length, 2)
   // #5 has a live fix. #6 names the same issue and closed later with no merged pull request: a duplicate or a not-planned close.
   const duplicateLater = [closed(5, "2026-12-02T00:00:00Z"), closed(6, "2026-12-04T00:00:00Z")]
   const fixOn5 = (number) => (number === 5 ? { merged: true, release: "Orbit.Api@aab18735d69018b108c0aedac3afbfff40749b84" } : { merged: false, release: null })
