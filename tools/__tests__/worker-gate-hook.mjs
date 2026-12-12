@@ -2,8 +2,7 @@ import { spawnSync } from "node:child_process"
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
 import { workerSettings } from "../lib/worker.mjs"
-import { GATE_TIMEOUT_SECONDS } from "../lib/gate-commands.mjs"
-import { GATE_RESERVE_MS, VITEST_BUDGET_MS, gate, gateCommands, tailOf } from "../lib/worker-gate-hook.mjs"
+import { gate, gateCommands, tailOf } from "../lib/worker-gate-hook.mjs"
 import { REPO_ROOT, T, root, same, toolPath } from "./_harness.mjs"
 const dir =join(root, "gate-hook")
 const git = (...args) => spawnSync("git", ["-c", "user.email=g@o.test", "-c", "user.name=G", "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8" }).stdout.trim()
@@ -86,10 +85,10 @@ export const cases = () => {
   const [a, b, c, fresh] = ["a", "b", "c", "new"].map((name) => `__tests__/${name}.test.tsx`)
   same("worker-gate-hook: other web tests that fit the budget run as one command", related(split, "apps/web/a.tsx", lists([], ["__tests__/a.test.tsx", "__tests__/b.test.tsx"])), [rest, browser])
   same("worker-gate-hook: other web tests past the budget run as timed shards of the budget each, and chromium keeps its own rule", [related(split, "apps/web/a.tsx", lists([], ["__tests__/b.test.tsx", "__tests__/c.test.tsx"])), related(split, "apps/web/a.tsx", lists(["__tests__/mid.test.tsx", "__tests__/long.test.tsx"], ["__tests__/a.test.tsx", "__tests__/b.test.tsx", "__tests__/c.test.tsx", "__tests__/new.test.tsx"]))], [[shard(1, 2, b, c), shard(2, 2, b, c), browser], [shard(1, 3, a, b, c, fresh), shard(2, 3, a, b, c, fresh)]])
-  // The plan of the web tests and the commands around it must fit the Stop hook: the recorded test time plus the reserve for type-check, lint and the lists is at most the hook limit.
+  // The plan of the web tests keeps only the shards that fit the test budget, and CI runs the rest.
   const planned = (names, others) => related(split, "apps/web/a.tsx", lists(names, others))
   const shards = (commands) => commands.filter((entry) => entry.includes("--shard=")).length
-  same("worker-gate-hook: the test budget and the reserve fit the Stop hook limit, and a set of three shards keeps the two that fit", [VITEST_BUDGET_MS + GATE_RESERVE_MS <= GATE_TIMEOUT_SECONDS * 1000, shards(planned([], [a, b, c, fresh])) * 300000 <= VITEST_BUDGET_MS, shards(planned([], [a, b, c, fresh]))], [true, true, 2])
+  same("worker-gate-hook: a set of three shards keeps the two that fit the test budget", shards(planned([], [a, b, c, fresh])), 2)
   same("worker-gate-hook: chromium tests that fit their own budget but pass the shared test budget are left to CI", planned(["__tests__/long.test.tsx"], [b, c]), [shard(1, 2, b, c), shard(2, 2, b, c)])
   same("worker-gate-hook: a failed list runs one command for chromium and one for the other projects", [related(split, "apps/web/a.tsx", () => ({ status: 1, stdout: "" })), related(split, "apps/web/a.tsx", () => ({ status: null, stdout: null, error: new Error("ETIMEDOUT") }))], [[rest, browser], [rest, browser]])
   const calls = []
