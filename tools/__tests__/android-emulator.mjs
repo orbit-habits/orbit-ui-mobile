@@ -125,6 +125,23 @@ export const cases = () => {
     statusOf(stopped).parsed?.booted === false && statusOf(stopped).parsed?.created === false,
   )
 
+  const creating = stageSdk("creating", { devices: [], avds: [] })
+  const commandLineTools = join(creating, "cmdline-tools", "latest", "bin")
+  const createLog = join(creating, "create-args.log")
+  mkdirSync(commandLineTools, { recursive: true })
+  for (const [name, status] of [["sdkmanager", 0], ["avdmanager", 1]]) {
+    writeFileSync(join(commandLineTools, name), `#!/bin/sh\necho "$@" >> "${createLog}"\nexit ${status}\n`)
+    chmodSync(join(commandLineTools, name), 0o755)
+  }
+  const create = run("android-emulator.mjs", [], { env: sdkEnv(creating) })
+  const image = `system-images;android-35;google_apis_playstore;${process.arch === "arm64" ? "arm64-v8a" : "x86_64"}`
+  const createCalls = existsSync(createLog) ? readFileSync(createLog, "utf8") : ""
+  T(
+    "android-emulator.mjs: a new AVD uses the image of the host CPU",
+    create.status === 4 && createCalls.startsWith(`${image}\n`) && createCalls.includes(`-k ${image}`),
+    `status=${create.status} ${create.stderr} calls=${createCalls}`,
+  )
+
   const reusable = stageSdk("reusable", {
     devices: ["emulator-5554\tdevice"],
     avdName: "Orbit_Pixel_9_API_35",

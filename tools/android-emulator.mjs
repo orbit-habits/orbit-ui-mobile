@@ -6,7 +6,9 @@ import { homedir, tmpdir } from "node:os"
 import path from "node:path"
 
 const AVD_NAME = "Orbit_Pixel_9_API_35"
-const SYSTEM_IMAGE = "system-images;android-35;google_apis_playstore;x86_64"
+// An arm64 host cannot run an x86_64 image.
+const IMAGE_ABI = process.arch === "arm64" ? "arm64-v8a" : "x86_64"
+const SYSTEM_IMAGE = `system-images;android-35;google_apis_playstore;${IMAGE_ABI}`
 const DEVICE_PROFILE = "pixel_9"
 const DNS_SERVERS = "8.8.8.8,1.1.1.1"
 const BOOT_TIMEOUT_SECONDS = 420
@@ -198,7 +200,7 @@ function createAvd(sdkPath, avd) {
 
   const sdkEnv = { ANDROID_HOME: sdkPath, ANDROID_SDK_ROOT: sdkPath }
   const sdkmanager = executable(sdkPath, "cmdline-tools", "latest", "bin", "sdkmanager")
-  const imageDir = path.join(sdkPath, "system-images", "android-35", "google_apis_playstore", "x86_64")
+  const imageDir = path.join(sdkPath, "system-images", "android-35", "google_apis_playstore", IMAGE_ABI)
   if (!existsSync(path.join(imageDir, "system.img"))) {
     process.stderr.write(`android-emulator: installing ${SYSTEM_IMAGE} (large download)\n`)
     const installed = run(sdkmanager, [SYSTEM_IMAGE], { input: "y\n", env: sdkEnv })
