@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
 
 import { appStoreBuildNumber, CADENCE_MS, dispatchArguments, healthUrl, manualStepsOf, nextAction, readTrainState, realPorts, releaseTick, requestTrain, RETRY_MS, needsTerraformFirst, trainSummary, TRAIN_FILE } from "../lib/release-train.mjs"
+import { scenario } from "./_drive-tick.mjs"
 import { T, root, same } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("./release-train-fixture.json", import.meta.url), "utf8"))
@@ -708,6 +709,75 @@ const stoppedCases = async () => {
   same("release-train: a stopped train reads the plan inside the 4 hour cadence, so a merge starts a train at once", idle.events.filter((event) => event === "plan").length, plansBefore + 1)
 }
 
+/** A world whose train files its tickets through the ticket port of the driver, on a GitHub that keeps each ticket open. */
+const drivenWorld = (options) => {
+  const w = world(options)
+  const open = []
+  const { env, release } = scenario({ releasePorts: w.ports(), routes: [["issue list", () => JSON.stringify(open)]] })
+  env.now = () => w.clock.now
+  env.github.createTicket = async ({ title }) => {
+    open.push({ number: 901 + open.length, title })
+    return { number: open.at(-1).number }
+  }
+  /** Releases until the next train ends. Returns the step where it stopped or held, and the ticket that it names. */
+  const nextTrain = async () => {
+    const previous = readTrainState(env.stateDir).train?.id
+    w.clock.now += CADENCE_MS
+    for (let count = 0; count < 10; count++) {
+      await release()
+      w.clock.now += TICK
+      const { train } = readTrainState(env.stateDir)
+      if (train.id !== previous && (train.status === "complete" || train.bug !== null)) {
+        const step = train.steps.find((entry) => entry.id === train.stoppedAt || entry.ticket !== undefined)
+        return [step.id, train.bug ?? step.ticket]
+      }
+    }
+    return null
+  }
+  return { ports: w.ports(), nextTrain }
+}
+
+const moveCommits = (plan, letter) => {
+  for (const service of plan.services) {
+    service.dispatchCommand = service.dispatchCommand?.replace(service.plannedSha, sha(letter))
+    service.plannedSha = sha(letter)
+  }
+}
+
+/** The plan in which only `name` has a release to make. */
+const planOnly = (name) => planOf(Object.fromEntries(["api", "web", "landing", "android"].filter((other) => other !== name).map((other) => [other, { needs: false }])))
+
+/** A release ticket stays only while it names the cause. The cause of a stop is unknown, so a new planned commit is a new cause. */
+const ticketReuseCases = async () => {
+  for (const [service, planned, workflow] of [["api", "api", "release.yml"], ["web", "web", "release.yml"], ["landing", "landing", "release.yml"], ["android", "android", "android-release.yml"], ["ios", "android", "ios-release.yml"]]) {
+    const plan = planOnly(planned)
+    const driven = drivenWorld({ plan })
+    const { dispatch } = driven.ports
+    driven.ports.dispatch = async (args) => {
+      if (args[2] === workflow) throw new Error("HTTP 422")
+      return dispatch(args)
+    }
+    const first = await driven.nextTrain()
+    moveCommits(plan, "e")
+    const atNewCommit = await driven.nextTrain()
+    const retry = await driven.nextTrain()
+    same(`release-train: a stop of ${service} at a new planned commit files its own Bug ticket, and a retry at that commit keeps it`,
+      [first, atNewCommit, retry], [[`${service}-staging`, 901], [`${service}-staging`, 902], [`${service}-staging`, 902]])
+  }
+
+  const terraform = (number) => ({ number, text: "- Run terraform apply for the Render service" })
+  const plan = planOnly("api")
+  const manual = {}
+  const driven = drivenWorld({ plan, manual })
+  const held = []
+  for (const [letter, numbers] of [["a", [11]], ["e", [11]], ["f", [12, 11]], ["0", [12]]]) {
+    moveCommits(plan, letter)
+    manual.api = numbers.map(terraform)
+    held.push((await driven.nextTrain())?.[1])
+  }
+  same("release-train: a hold at a new planned commit keeps its ticket for the same pull requests and files its own for other pull requests", held, [901, 901, 902, 903])
+}
+
 const mobileCases = async () => {
   let moves = 0
   const moved = world()
@@ -891,6 +961,7 @@ export const cases = async () => {
   await lostRunCases()
   await noGreenCases()
   await stoppedCases()
+  await ticketReuseCases()
   await mobileCases()
   await noMergeHoldCases()
   await requestCases()
