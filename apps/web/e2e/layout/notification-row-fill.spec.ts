@@ -10,7 +10,7 @@ import { onLiveNode } from './on-live-node'
 for (const mode of ['light', 'dark'] as const) {
   for (const width of [320, 412, 1352]) {
     test.describe(`Notification row feedback at ${width}px in ${mode}`, () => {
-      test.use({ viewport: { width, height: 915 }, appLocale: 'pt-BR', colorScheme: mode, layoutProfile: { themePreference: mode } })
+      test.use({ viewport: { width, height: 915 }, appLocale: 'pt-BR', colorScheme: mode, layoutProfile: { themePreference: mode }, guidedFlows: true })
       test('fills read and unread rows from the body and keeps them at rest under delete', async ({ page, context }) => {
         const notifications = notificationsResponseSchema.parse({
           items: [false, true].map((isRead) => createMockNotification({ id: `fill-${isRead}`, isRead })),
@@ -18,7 +18,7 @@ for (const mode of ['light', 'dark'] as const) {
         })
         await setLayoutFixtureSession(context, [{ path: API.notifications.list, body: notifications }])
         await page.goto('/notifications')
-        const rows = page.locator('li[data-read]')
+        const rows = page.locator('[data-read]')
         await expect(rows).toHaveCount(2)
         for (const row of await rows.all()) {
           const controls = await row.getByRole('button').all()
