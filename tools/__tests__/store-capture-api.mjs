@@ -1,8 +1,94 @@
-import { T, same } from "./_harness.mjs"
-import { apiEnv, bridge, createSql, dropSql, flagsSql, parseArgs, retrospectiveBody } from "../store-capture-api.mjs"
+import { EventEmitter } from "node:events"
+import { join } from "node:path"
+
+import { T, check, root, same, stage } from "./_harness.mjs"
+import { apiEnv, bridge, createSql, dropSql, flagsSql, parseArgs, retrospectiveBody, run } from "../store-capture-api.mjs"
 
 const recap = { period: "week", metrics: { completed: 12 }, dateFrom: "2026-11-01", dateTo: "2026-11-07", insights: ["dropped"] }
 const reply = (text) => ({ ok: true, status: 200, text: async () => text, headers: { get: () => "text/plain" }, arrayBuffer: async () => new TextEncoder().encode(text).buffer })
+
+const KEY = Buffer.alloc(32, 1).toString("base64")
+const SQL = createSql(Buffer.alloc(16, 1).toString("hex"))
+const CLEANUP = ["kill SIGTERM", "close log", "sleep 1000", "drop"]
+
+/** One run with every seam as a recorder, so no case reaches git, dotnet, docker or a port. `log` holds each step in its order. */
+const runWith = async ({ fails, exitCode = null, health = [200], child = () => 0, worktree = join(root, "api", "new") } = {}) => {
+  const log = []
+  const seen = {}
+  const errors = []
+  const signals = new EventEmitter()
+  const step = (line) => {
+    log.push(line)
+    if (line === fails) throw new Error(`failed: ${line}`)
+  }
+  let probes = 0
+  const code = await run(["--worktree", worktree, "--", "node", "seed.mjs"], {}, {
+    randomBytes: (size) => Buffer.alloc(size, 1),
+    exec: (command, args) => (step(`${command} ${(args[0] === "-C" ? args.slice(2) : args).join(" ")}`), "abc123\n"),
+    psql: (sql, db) => step(sql === dropSql ? "drop" : sql === SQL.reset ? "reset" : sql === SQL.create ? "create" : sql === flagsSql ? `flags ${db}` : `sql ${sql}`),
+    spawnApi: (args, options) => {
+      step("spawn api")
+      Object.assign(seen, { args, options })
+      return { exitCode, kill: (signal) => step(`kill ${signal}`) }
+    },
+    openLog: () => (step("open log"), 7),
+    closeLog: () => step("close log"),
+    tailLog: () => "the log tail",
+    listen: async (_handle, port) => (step(`listen ${port}`), { close: () => step("close bridge") }),
+    fetch: async () => {
+      const status = health[Math.min(probes++, health.length - 1)]
+      if (!status) throw new Error("ECONNREFUSED")
+      return { ok: status < 300, status }
+    },
+    sleep: async (ms) => step(`sleep ${ms}`),
+    runChild: async (command, args, env) => {
+      step(`child ${command} ${args.join(" ")}`)
+      seen.childKey = env.STORE_SEED_ENCRYPTION_KEY
+      return child(signals)
+    },
+    signals,
+    out: () => {},
+    err: (line) => errors.push(line),
+  })
+  return { code, log, probes, ...seen, errors: errors.join("\n") }
+}
+
+const lifecycle = async () => {
+  const worktree = join(root, "api", "new")
+  const ok = await runWith()
+  same("run builds, creates the database, starts the API, runs the command, then cleans up", [ok.code, ok.log], [0, ["git fetch -q origin", "git rev-parse origin/main", "git worktree prune", `git worktree add --detach ${worktree} abc123`, "dotnet build src/Orbit.Api -v q", "reset", "create", "open log", "spawn api", "flags orbit_store_capture", "listen 5055", "child node seed.mjs", "close bridge", ...CLEANUP]])
+  same("run gives the API and the command the same seal key", [ok.options.env.Encryption__Key, ok.childKey], [KEY, KEY])
+  same("run starts the built API in the worktree on the upstream port", [ok.options.cwd, ok.args.includes("--no-build"), ok.args.at(-1)], [worktree, true, "http://127.0.0.1:5057"])
+
+  const kept = join(stage("api/kept/.git", "gitdir"), "..")
+  const reused = await runWith({ worktree: kept })
+  same("run checks out the ref in a worktree that exists and adds none", reused.log.slice(2, 4), ["git checkout -f --detach abc123", "dotnet build src/Orbit.Api -v q"])
+
+  const failed = await runWith({ child: () => 3 })
+  same("run returns the exit code of a failed command and still drops the database", [failed.code, failed.log.slice(-5)], [3, ["close bridge", ...CLEANUP]])
+  const unbuilt = await runWith({ fails: "dotnet build src/Orbit.Api -v q" })
+  same("run exits 1 on a failed build and touches no database", [unbuilt.code, unbuilt.log.at(-1)], [1, "dotnet build src/Orbit.Api -v q"])
+  const uncreated = await runWith({ fails: "create" })
+  same("run drops the role when the create of the database fails", [uncreated.code, uncreated.log.slice(-3)], [1, ["reset", "create", "drop"]])
+  const undropped = await runWith({ fails: "drop" })
+  T("run exits 1 and names the database when the drop fails", undropped.code === 1 && undropped.errors.includes("the database orbit_store_capture was not dropped: failed: drop"), undropped.errors)
+
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    const stopped = await runWith({ child: (signals) => (signals.emit(signal), new Promise(() => {})) })
+    same(`run exits 130 on ${signal} during the command and cleans up`, [stopped.code, stopped.log.slice(-5)], [130, ["close bridge", ...CLEANUP]])
+  }
+}
+
+const readiness = async () => {
+  const slow = await runWith({ health: [0, 500, 404] })
+  same("run waits through a refused call and a 500, and takes a 404 as ready", [slow.code, slow.probes, slow.log.slice(slow.log.indexOf("spawn api") + 1, slow.log.indexOf("listen 5055"))], [0, 3, ["sleep 1000", "sleep 1000", "flags orbit_store_capture"]])
+  const exited = await runWith({ exitCode: 134 })
+  T("run reports an API that exits early with its log", exited.errors.includes("Orbit.Api exited early with code 134:\nthe log tail"), exited.errors)
+  same("run starts no command after an early API exit and cleans up", [exited.code, exited.probes, exited.log.slice(-5)], [1, 0, ["spawn api", ...CLEANUP]])
+  const dead = await runWith({ health: [0] })
+  T("run stops the wait for the API after 120 seconds", dead.probes === 120 && dead.errors.includes("did not become ready within 120000ms"), dead.errors)
+  same("run drops the database of an API that never gets ready", [dead.code, dead.log.slice(-4)], [1, CLEANUP])
+}
 
 export const cases = async () => {
   const parsed = parseArgs(["--port", "6000", "--ref", "abc", "--", "node", "seed.mjs"])
@@ -25,4 +111,7 @@ export const cases = async () => {
   same("bridge forwards every other call with the app version and the body", [calls[1].url, calls[1].method, calls[1].headers, String(calls[1].body), post.status, post.type, String(post.body)], ["http://api/api/habits?x=1", "POST", { "x-app-version": "9.9.9", "Content-Type": "application/json" }, "{}", 200, "text/plain", "ok"])
   await handle({ method: "GET", url: "/api/habits", body: Buffer.from("{}") })
   same("bridge sends no body on a GET", calls[2].body, undefined)
+  await lifecycle()
+  await readiness()
+  check("store-capture-api.mjs", "prints usage on --help", ["--help"], { status: 0, stdout: /usage: store-capture-api\.mjs/ })
 }
