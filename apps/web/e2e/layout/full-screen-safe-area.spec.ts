@@ -12,7 +12,7 @@ import { test } from './upgrade-fixtures'
 import { seedGuidedDeviceFlags } from './layout-test'
 import { LAYOUT_ORIGIN } from '../support/env'
 
-test.use({ appLocale: 'en' })
+test.use({ appLocale: 'en', guidedFlows: true })
 
 for (const width of [320, 412, 600, 844]) {
   const height = width === 844 ? 390 : 915

@@ -26,6 +26,7 @@ vi.mock('@/app/(app)/wrapped/_components/wrapped-player', () => ({
 }))
 
 import WrappedPage from '@/app/(app)/wrapped/page'
+import { useAppToastStore } from '@/stores/app-toast-store'
 
 function renderPage() {
   return render(<NextIntlClientProvider locale="pt-BR" messages={ptBR}><WrappedPage /></NextIntlClientProvider>)
@@ -35,6 +36,7 @@ beforeEach(() => {
   mocks.searchParams = new URLSearchParams()
   mocks.useWrapped.mockClear()
   mocks.refetch.mockClear()
+  useAppToastStore.setState({ currentToast: null, queue: [] })
   mocks.wrapped = { recap: createMockRecap(), slides: [{ id: 'intro' }], isEmpty: false, isLoading: false, isError: false }
 })
 
@@ -86,6 +88,18 @@ describe('the guided Wrapped route on web', () => {
     expect(container.querySelector('[data-wrapped-cover]')).toBeNull()
     expect(container.querySelectorAll('svg[data-asset="orbit-mascot"][data-orbit-loop="running"]')).toHaveLength(1)
     expect(within(screen.getByTestId('player')).getByText((_, element) => element?.getAttribute('data-asset') === 'orbit-mascot')).toBeInTheDocument()
+  })
+
+  it('gives a toast its own slot above the start action, so it does not cover it', async () => {
+    enableTestFlags('orbit_guided_flows')
+    const { container } = renderPage()
+
+    act(() => { useAppToastStore.getState().showError('Recap unavailable') })
+    const toast = await screen.findByRole('group', { name: 'Recap unavailable' })
+
+    const start = screen.getByRole('button', { name: ptBR.wrapped.start })
+    expect(toast.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(container.querySelector('[data-toast-page-host]')).toBeNull()
   })
 
   it('keeps the current page frame with the flag off', () => {
