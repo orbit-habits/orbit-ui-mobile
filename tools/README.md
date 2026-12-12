@@ -45,6 +45,7 @@ Run the tests with `node tools/test-tools.mjs [--only <module>]`. Read `tools/CO
 - `update-ticket.mjs`: writes an owner order or a decision comment on a ticket, with the marker that names the note. Its `body` and `part` modes replace a ticket body or one part comment after `checkTicket` accepts the write.
 - `work-queue.mjs`, `lib/work-queue.mjs`: reads and writes `queue.json` in the driver state directory so the owner can prioritize (`now`, only at or above `#2220`), move back (`later`), reorder (`move`), pause or resume tickets in the admission loop.
 - `mark-legacy-notes.mjs`: a one-time deploy step that marks the old review and run notes of the open tickets as legacy.
+- `__tests__/close-bar-mutants.mjs`: replaces the condition of each `if` statement in a close function of `drive.mjs` with `false`, one at a time, and runs the `drive` case module on each mutant through the module hook `__tests__/_close-bar-mutant-hook.mjs`. It fails for a survivor with no reason in its `KEPT` list, and for a function that calls `closeTicket` or `closeIssue` and is not in its owner list.
 
 ## Product gates
 

@@ -945,6 +945,14 @@ const stopCases = async () => {
   const notice = `⏸️ O Orbit não começa trabalho novo na conta principal: ela usou 90% da semana.\nAs revisões esperam até ${brt} BRT (${new Date(RESETS_AT * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC). Para seguir agora, rode /over-limit.\nhttps://github.com/${REPOSITORY}/issues/99`
   same("drive: at 0.90 the driver sends one notification with the issue link and opens one needs:owner issue with the stop text", [only(stopped.calls, "notify").map((entry) => entry[1]), stopIssue?.title, stopIssue?.labels, stopIssue?.body], [[notice], STOP_ISSUE_TITLE, NOTICE_OWNER, message])
   same("drive: at 0.90 the ticket lines and the pull request lines say the stop holds", [stopped.env.lines.filter((line) => line.startsWith(`ticket ${REPOSITORY}#9:`)), stopped.env.lines.find((line) => line.startsWith("pull ui#30"))], [[`ticket ${REPOSITORY}#9: wait: the weekly usage stop holds every worker`], "pull ui#30: wait: the weekly usage stop holds Pullfrog requests"])
+  // No ticket, so no worker writes a newer reading over the one that each tick gets.
+  const again = scenario({ reading: { utilization: 0.9, resetsAt: RESETS_AT, at: NOW - MINUTE } })
+  await again.run()
+  for (const utilization of [0.1, 0.9]) {
+    again.mem.reading = { ...again.mem.reading, utilization }
+    await again.run()
+  }
+  same("drive: a weekly stop that begins again after it ended sends its notification again", only(again.calls, "notify").filter((entry) => entry[1].startsWith("⏸️")).length, 2)
   const claudeWeeklyAfterHour = stopScene({ reading: { utilization: 0.9, resetsAt: RESETS_AT, at: NOW - 2 * HOUR } })
   claudeWeeklyAfterHour.mem.lastProbeAt = NOW - 2 * HOUR
   await claudeWeeklyAfterHour.run()
