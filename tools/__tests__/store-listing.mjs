@@ -17,17 +17,9 @@ export const cases = async () => {
   const storeDir = join(REPO_ROOT, "apps/mobile/store")
   const playEntries = loadPlaySource(storeDir)
   const ascEntries = loadAppStoreSource(storeDir, true)
-  const dimsOk = playEntries.every(({ images }) =>
-    pngHeader(images.icon[0]).width === 512 &&
-    pngHeader(images.featureGraphic[0]).width === 1024 && pngHeader(images.featureGraphic[0]).height === 500 && pngHeader(images.featureGraphic[0]).colorType === 2 &&
-    images.phoneScreenshots.every((f) => pngHeader(f).width === 1080 && pngHeader(f).height === 1920 && pngHeader(f).colorType === 2) &&
-    images.sevenInchScreenshots.every((f) => pngHeader(f).width === 1920 && pngHeader(f).height === 1080 && pngHeader(f).colorType === 2) &&
-    images.tenInchScreenshots.every((f) => pngHeader(f).width === 2560 && pngHeader(f).height === 1440 && pngHeader(f).colorType === 2),
-  ) && ascEntries.every(({ sets }) =>
-    sets.APP_IPHONE_67.every((f) => pngHeader(f).width === 1320 && pngHeader(f).height === 2868 && pngHeader(f).colorType === 2) &&
-    sets.APP_IPHONE_65.every((f) => pngHeader(f).width === 1242 && pngHeader(f).height === 2688 && pngHeader(f).colorType === 2) &&
-    sets.APP_IPAD_PRO_3GEN_129.every((f) => pngHeader(f).width === 2064 && pngHeader(f).height === 2752 && pngHeader(f).colorType === 2),
-  )
+  const fits = (files, width, height) => files.every((f) => { const p = pngHeader(f); return p.width === width && p.height === height && p.colorType === 2 })
+  const dimsOk = playEntries.every(({ images: i }) => pngHeader(i.icon[0]).width === 512 && fits(i.featureGraphic, 1024, 500) && fits(i.phoneScreenshots, 1080, 1920) && fits(i.sevenInchScreenshots, 1920, 1080) && fits(i.tenInchScreenshots, 2560, 1440)) &&
+    ascEntries.every(({ sets: s }) => fits(s.APP_IPHONE_67, 1320, 2868) && fits(s.APP_IPHONE_65, 1242, 2688) && fits(s.APP_IPAD_PRO_3GEN_129, 2064, 2752))
   T("store-listing: every store image matches exact pixel dimensions and opaque RGB format", dimsOk)
   const rejects = async (run, re) => { try { await run() } catch (e) { return re.test(e.message) } return false }; const bad = (i, over) => dirname(["en-US", "pt-BR"].map((l) => stage(`bad-${i}/${l}.json`, JSON.stringify({ ...JSON.parse(readFileSync(join(storeDir, `${l}.json`), "utf8")), ...over })))[0])
   T("store-listing: validators reject a 31 character name, a wrong-store term and missing images", await rejects(() => loadPlaySource(bad(0, { name: "x".repeat(31) })), /exceeds limit/) && await rejects(() => loadAppStoreSource(bad(1, { name: "x".repeat(31) })), /exceeds limit/) && await rejects(() => loadPlaySource(bad(2, { fullDescription: "On the App Store." })), /Apple platform/) &&
@@ -41,22 +33,24 @@ export const cases = async () => {
     if (init.method === "POST" && u.pathname.endsWith(":commit")) { playState.committed.push(u.pathname); return Response.json({}) }
     if (init.method === "DELETE" && /\/edits\/edit-\d+$/.test(u.pathname)) { playState.deleted.push(u.pathname); return new Response(null, { status: 204 }) }
     const listMatch = /\/listings\/([^/]+)$/.exec(u.pathname)
-    if (init.method === "PUT" && listMatch) { playState.listings.set(listMatch[1], JSON.parse(init.body)); return Response.json(JSON.parse(init.body)) }
+    if (init.method === "PUT" && listMatch) { playState.listings.set(listMatch[1], { ...JSON.parse(init.body), ...playState.over }); return Response.json(JSON.parse(init.body)) }
     if (init.method === "GET" && u.pathname.endsWith("/listings")) return Response.json({ listings: [...playState.listings.values()] })
     const imgMatch = /\/listings\/([^/]+)\/([^/]+)$/.exec(u.pathname)
     if (imgMatch && init.method === "DELETE") { playState.images.set(`${imgMatch[1]}:${imgMatch[2]}`, []); return Response.json({}) }
-    if (imgMatch && init.method === "POST") { const k = `${imgMatch[1]}:${imgMatch[2]}`; playState.images.get(k).push({ id: "img" }); return Response.json({ image: { id: "img" } }) }
+    if (imgMatch && init.method === "POST") { const k = `${imgMatch[1]}:${imgMatch[2]}`; if (!playState.drop) playState.images.get(k).push({ id: "img" }); return Response.json({ image: { id: "img" } }) }
     if (imgMatch && init.method === "GET") return Response.json({ images: playState.images.get(`${imgMatch[1]}:${imgMatch[2]}`) ?? [] })
     throw new Error(`unexpected Play call ${init.method} ${u.pathname}`)
   }
   await pushGooglePlayListing({ storeDir, token: "tok", send: playSend })
   T("google-play-listing: commits edit, reads back, deletes verify edit, and never touches tracks or countries",
-    playState.committed.length === 1 && playState.deleted.length === 1 && playState.calls.every((c) => !/track|bundle|apk|country/i.test(c)))
+    playState.committed.length === 1 && playState.deleted.length === 1 && playState.calls.every((c) => !/track|bundle|apk|country/i.test(c))); playState.over = { title: "Stale" }
+  T("google-play-listing: a read-back with other text rejects", await rejects(() => pushGooglePlayListing({ storeDir, token: "tok", send: playSend }), /read-back text mismatch/)); playState.over = {}; playState.drop = true
+  T("google-play-listing: a read-back that misses an uploaded image rejects", await rejects(() => pushGooglePlayListing({ storeDir, token: "tok", send: playSend }), /count mismatch/))
 
   const ascState = { infoLocs: new Map(), verLocs: new Map(), sets: new Map(), shots: new Map(), puts: 0, seq: 0, deleted: [], patched: 0 }
   const ascSend = async (url, init) => {
     const u = new URL(url)
-    if (u.hostname === "upload.example.test") { ascState.puts++; return new Response("", { status: 200 }) }
+    if (u.hostname === "upload.example.test") { ascState.puts++; return new Response("", { status: init.method === "PUT" ? 200 : 405 }) }
     const b = init.body ? JSON.parse(init.body) : null
     if (u.pathname === "/v1/apps/6831372835/appStoreVersions") return Response.json({ data: [{ id: "ver-1", attributes: { versionString: "1.3.164", appStoreState: "PREPARE_FOR_SUBMISSION" } }] })
     if (u.pathname === "/v1/apps/6831372835/appInfos") return Response.json({ data: [{ id: "info-1", attributes: { appStoreState: "PREPARE_FOR_SUBMISSION" } }] })
@@ -75,8 +69,8 @@ export const cases = async () => {
       ascState.shots.set(setId, [...(ascState.shots.get(setId) ?? []), s])
       return Response.json({ data: s }, { status: 201 })
     }
-    if (init.method === "PATCH" && /^\/v1\/app(?:Info|StoreVersion)Localizations\/[^/]+$/.test(u.pathname)) { const r = [...ascState.infoLocs.values(), ...ascState.verLocs.values()].find((x) => u.pathname.endsWith(`/${x.id}`)); Object.assign(r.attributes, b.data.attributes); ascState.patched++; return Response.json({ data: r }) }
-    if (init.method === "DELETE" && u.pathname.startsWith("/v1/appScreenshots/")) { const id = u.pathname.split("/").pop(); ascState.deleted.push(id); for (const [k, v] of ascState.shots) ascState.shots.set(k, v.filter((x) => x.id !== id)); return new Response(null, { status: 204 }) }
+    if (init.method === "PATCH" && /^\/v1\/app(?:Info|StoreVersion)Localizations\/[^/]+$/.test(u.pathname)) { const r = [...ascState.infoLocs.values(), ...ascState.verLocs.values()].find((x) => u.pathname.endsWith(`/${x.id}`)); Object.assign(r.attributes, b.data.attributes, ascState.over); ascState.patched++; return Response.json({ data: r }) }
+    if (init.method === "DELETE" && u.pathname.startsWith("/v1/appScreenshots/")) { const id = u.pathname.split("/").pop(); ascState.deleted.push(id); if (!ascState.keep) for (const [k, v] of ascState.shots) ascState.shots.set(k, v.filter((x) => x.id !== id)); return new Response(null, { status: 204 }) }
     if (u.pathname.startsWith("/v1/appScreenshots/") && init.method === "PATCH") return Response.json({ data: { id: b.data.id, attributes: b.data.attributes } })
     throw new Error(`unexpected ASC call ${init.method} ${u.pathname}`)
   }
@@ -86,4 +80,9 @@ export const cases = async () => {
   await pushAppStoreListing({ createToken: () => "jwt", storeDir, send: ascSend })
   T("app-store-listing: a second push patches the 4 existing localizations and deletes the 24 old screenshots", ascState.patched === 4 && ascState.deleted.length === 24 && ascState.puts === 48); ascState.reserve = {}
   T("app-store-listing: a reservation without uploadOperations fails and is not reported as verified", await rejects(() => pushAppStoreListing({ createToken: () => "jwt", storeDir, send: ascSend }), /not iterable/))
+  const op = { method: "PUT", url: "https://upload.example.test/part", offset: 0, length: 1, requestHeaders: [] }; const asc = () => pushAppStoreListing({ createToken: () => "jwt", storeDir, send: ascSend })
+  ascState.reserve = { uploadOperations: [{ ...op, requestHeaders: undefined }] }; const noHeaders = await rejects(asc, /reading 'map'/); ascState.reserve = { uploadOperations: [{ ...op, method: undefined }] }
+  T("app-store-listing: an upload operation without requestHeaders or method fails", noHeaders && await rejects(asc, /slice upload failed/)); ascState.reserve = undefined; ascState.over = { description: "Stale" }
+  T("app-store-listing: a read-back with other text rejects", await rejects(asc, /App Store read-back mismatch/)); ascState.over = undefined; ascState.keep = true
+  T("app-store-listing: a read-back with extra screenshots rejects", await rejects(asc, /count mismatch/))
 }
