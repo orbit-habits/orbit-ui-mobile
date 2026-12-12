@@ -57,7 +57,7 @@ Run the tests with `node tools/test-tools.mjs [--only <module>]`. Read `tools/CO
 - `check-owner-names.mjs`: after a repository transfer, runs `git grep` for the old owner name in each repository path and fails for each hit that `owner-names-kept.json` does not keep. Each entry has `repo`, `path` (a glob), an optional `pattern` and a `reason`.
 - `testflight-access.mjs`, `lib/app-store-connect.mjs`: App Store Connect access for TestFlight.
 - `android-boot.mjs`, `android-emulator.mjs`, `ios-simulator.mjs`: start and drive the local devices.
-- `store-demo-seed.mjs`, `store-capture.mjs`, `store-images.mjs`: seed the demo accounts, capture the raw store screens and render the store images.
+- `store-demo-seed.mjs`, `store-build.mjs`, `store-capture.mjs`, `store-images.mjs`: seed the demo accounts, build the production simulator app and APK in capture mode from a detached worktree of `origin/main`, capture the raw store screens and render the store images.
 - `generate-brand-assets.mjs`: builds the brand images.
 - `select-artifact-attempts.mjs`: picks the artifact of a build attempt.
 - `orca-web-port.mjs`: derives the web port of a worktree.
