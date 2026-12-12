@@ -2057,6 +2057,15 @@ describe('mobile useChatComposer', () => {
     expect(mocks.fetch).toHaveBeenLastCalledWith(`${API_BASE}${API.chat.closeBlock(id)}`, expect.objectContaining({ method: 'POST', silent: true }))
     expect(useChatStore.getState().messages[0]!.blockAnswers?.[id]).toEqual({ text: 'chat.choice.closed', answered: false })
   })
+  it('drops a block close that an account change overtakes', async () => {
+    useChatStore.setState({ messages: [makeHeldHabitMessage({ content: '', pendingOperations: [], parts: [{ type: 'block', kind: 'question', block: questionBlockFixture }] })] })
+    const composer = await renderComposer()
+    let out
+    await TestRenderer.act(async () => { const pending = composer.current.blockAnswerInteraction.close(questionBlockFixture.blockId); advanceAccountGeneration(); out = await pending })
+    expect(out).toEqual({ ok: false, status: null })
+    expect(mocks.fetch).not.toHaveBeenCalled()
+  })
+
   it.each([true, false])('scrolls sent messages with reduced motion %s', async (reducedMotion) => {
     vi.useFakeTimers()
     const listeners = new Set<(enabled: boolean) => void>()
@@ -2660,17 +2669,14 @@ describe('mobile useChatComposer', () => {
   it('keeps the authoritative allowance when a reply refreshes completed writes', async () => {
     mocks.state.profile = createMockProfile({ aiMessagesUsed: 4 })
     queryClient.setQueryData(profileKeys.detail(), mocks.state.profile)
-    watchReads(profileKeys.all).mockImplementation(() => {
-      mocks.state.profile = createMockProfile({ aiMessagesUsed: 5 })
-      return Promise.resolve()
-    })
+    onTestFinished(new QueryObserver(queryClient, { queryKey: profileKeys.detail(), queryFn: () => Promise.resolve(createMockProfile({ aiMessagesUsed: 5 })), staleTime: Infinity }).subscribe(() => {}))
     const reply = makeChatResponse({ operations: [{
       operationId: 'operation-1', sourceName: 'CreateHabit', riskClass: 'Low', confirmationRequirement: 'None', status: 'Succeeded',
     }] })
     mocks.openChatStream.mockResolvedValueOnce(sseStreamResponse(finalFrame(reply)))
     const composer = await renderComposer()
     await TestRenderer.act(async () => { await composer.current.sendMessage('log water') })
-    expect(mocks.state.profile.aiMessagesUsed).toBe(5)
+    expect(messagesUsed()).toBe(5)
   })
 
   it('keeps a same-valued newer edit while a successful retry finishes invalidating', async () => {
