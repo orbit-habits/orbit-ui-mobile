@@ -23,6 +23,8 @@ const marked = (kind, text = "x") => `<!-- orbit-drive:${kind} -->\n${text}`
 /** A line that writes a pull request comment list by hand, beside a key that only a pull request fixture has. */
 const PULL_KEY = /\b(headSha|headRef|projectOwner|ticketRepository)\b|reviews:/
 const HAND_WRITTEN = /comments: \[\{ ?kind:/
+/** A kind that the driver writes only on a pull request. A line that writes such a comment by hand is a pull request fixture, also inside a helper. */
+const PULL_KIND = /kind: "(gate-review|lock-review|request|record|ticket|measured|wait-unreadable)"/
 
 export const cases = () => {
   // Red: the gate review of drive.mjs as it stood. Its body has no marker line, so the real read drops it.
@@ -62,6 +64,6 @@ export const cases = () => {
   const directory = join(REPO_ROOT, "tools", "__tests__")
   const hits = readdirSync(directory)
     .filter((file) => file.endsWith(".mjs") && file !== "pull-comment-fixtures.test.mjs")
-    .flatMap((file) => readFileSync(join(directory, file), "utf8").split("\n").flatMap((line, index) => (HAND_WRITTEN.test(line) && PULL_KEY.test(line) && !line.includes("pullComments(") ? [`tools/__tests__/${file}:${index + 1}`] : [])))
-  same(`${PLACE}: no fixture of tools/__tests__ writes a pull request comment list by hand without pullComments`, hits, [])
+    .flatMap((file) => readFileSync(join(directory, file), "utf8").split("\n").flatMap((line, index) => (((HAND_WRITTEN.test(line) && PULL_KEY.test(line)) || (PULL_KIND.test(line) && /\bbody\b/.test(line))) && !line.includes("pullComments(") ? [`tools/__tests__/${file}:${index + 1}`] : [])))
+  same(`${PLACE}: no fixture of tools/__tests__ writes a pull request comment or comment list by hand without pullComments`, hits, [])
 }
