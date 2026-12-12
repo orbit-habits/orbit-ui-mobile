@@ -6694,12 +6694,16 @@ const sweepCases = async () => {
   await locked.run()
   same("drive: closing a ticket never moves a locked worktree", [locked.calls.some((entry) => entry[0] === "trash"), locked.messages.some((line) => line.includes("worktree-kept") && line.includes("it is locked"))], [false, true])
   const closing = scenario({ tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }))] })], routes: [["--state merged", JSON.stringify([{ number: 30, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: "chore/ticket-7" }])]], gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]] })
-  const closingWalks = []
-  closing.env.findRepositories = (path, options) => (closingWalks.push(options?.skipDependencies), [path, join(path, ".claude/worktrees/agent-1")])
+  closing.env.findRepositories = (path) => [path, join(path, ".claude/worktrees/agent-1")]
   await closing.run()
   const closingGit = closing.calls.filter((entry) => entry[0] === "git").map((entry) => entry.slice(1).join(" "))
   same("drive: closing a ticket keeps a worktree that holds another worktree, with its branch", [closing.calls.some((entry) => entry[0] === "trash"), closingGit.some((text) => /branch -D/.test(text)), closing.messages.some((line) => line.includes("worktree-kept") && line.includes("it holds a repository or worktree"))], [false, false, true])
-  same("drive: the removal of a finished worktree runs only the walk that skips node_modules", [closingWalks.length > 0, closingWalks.every((skip) => skip === true)], [true, true])
+  // The fast walk finds nothing here, so a removal that goes on to the full walk shows a walk with skipDependencies false.
+  const finished = scenario({ tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }))] })], routes: [["--state merged", JSON.stringify([{ number: 30, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: "chore/ticket-7" }])]], gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]] })
+  const finishedWalks = []
+  finished.env.findRepositories = (path, options) => (finishedWalks.push(options?.skipDependencies), [path])
+  await finished.run()
+  same("drive: the removal of a finished worktree runs only the walk that skips node_modules", [finished.calls.some((entry) => entry[0] === "trash"), finishedWalks.length > 0 && finishedWalks.every((skip) => skip === true)], [true, true])
   const holder = scenario({ tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }))] })], directories: [{ pid: 5151, path: "/r/orbit-worktrees/ui/chore-ticket-7" }], routes: [["--state merged", JSON.stringify([{ number: 30, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: "chore/ticket-7" }])]], gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]] })
   await holder.run()
   const holderGit = holder.calls.filter((entry) => entry[0] === "git").map((entry) => entry.slice(1).join(" "))
