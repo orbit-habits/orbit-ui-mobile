@@ -5,9 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { profileKeys, subscriptionKeys } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
-import type { Profile } from '@orbit/shared/types/profile'
+import { subscriptionStatusSchema, type Profile } from '@orbit/shared/types/profile'
 import { holdAccount, replaceAccountWith } from '@/__tests__/support/account-change'
 import { useStripeCheckoutReturn } from '@/hooks/use-stripe-checkout-return'
+import { useSubscriptionStatus } from '@/hooks/use-subscription-status'
 import { fetchJson } from '@/lib/api-fetch'
 import { useAppToastStore } from '@/stores/app-toast-store'
 
@@ -23,15 +24,22 @@ const settledProfile = createMockProfile({ plan: 'pro', hasProAccess: true, isTr
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const profileResponses = vi.fn<() => Promise<Profile>>().mockResolvedValue(settledProfile)
-  vi.mocked(globalThis.fetch).mockImplementation(async (input) => (input === API.profile.get ? Response.json(await profileResponses()) : Response.json({})))
-  const profileReads = () => vi.mocked(globalThis.fetch).mock.calls.filter(([input]) => input === API.profile.get)
-  const subscriptionReads = vi.fn(async () => ({ status: 'active' }))
+  const subscriptionStatus = subscriptionStatusSchema.parse({ ...settledProfile, source: null })
+  client.setQueryData(subscriptionKeys.status(), subscriptionStatus)
+  const subscriptionResponses = vi.fn<() => Response>(() => Response.json(subscriptionStatus))
+  vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
+    if (input === API.profile.get) return Response.json(await profileResponses())
+    return input === API.subscription.status ? subscriptionResponses() : Response.json({})
+  })
+  const reads = (url: string) => vi.mocked(globalThis.fetch).mock.calls.filter(([input]) => input === url)
+  const profileReads = () => reads(API.profile.get)
+  const subscriptionReads = () => reads(API.subscription.status)
   function SubscriptionObserver() {
-    useQuery({ queryKey: subscriptionKeys.status(), queryFn: subscriptionReads, initialData: { status: 'free' }, staleTime: Infinity })
+    useSubscriptionStatus()
     return null
   }
   const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}><SubscriptionObserver />{children}</QueryClientProvider>
-  return { client, profileResponses, profileReads, subscriptionReads, wrapper }
+  return { client, profileResponses, profileReads, subscriptionResponses, subscriptionReads, wrapper }
 }
 describe('Stripe return', () => {
   it.each(['/upgrade', '/profile/ai'])('preserves an offline return on %s until the resumed entitlement read succeeds, then settles once', async (route) => {
@@ -68,7 +76,7 @@ describe('Stripe return', () => {
     const { client, subscriptionReads, wrapper } = mount()
     const view = renderHook(() => useStripeCheckoutReturn(), { wrapper })
     await waitFor(() => expect(toasts()).toEqual(['upgrade.purchaseSuccess']))
-    expect(subscriptionReads).toHaveBeenCalledOnce()
+    expect(subscriptionReads()).toHaveLength(1)
     expect(client.getQueryData(profileKeys.detail())).toEqual(settledProfile)
     expect(location.search).toBe('?keep=1')
     view.unmount(); renderHook(() => useStripeCheckoutReturn(), { wrapper })
@@ -88,8 +96,8 @@ describe('Stripe return', () => {
     expect(location.search).toBe('?subscription=success&keep=1')
   })
   it('keeps the return and does not toast when the subscription read fails', async () => {
-    const { subscriptionReads, wrapper } = mount()
-    subscriptionReads.mockRejectedValue(new Error('Subscription refresh failed'))
+    const { subscriptionResponses, wrapper } = mount()
+    subscriptionResponses.mockImplementation(() => new Response(null, { status: 500 }))
     const { result } = renderHook(() => useStripeCheckoutReturn(), { wrapper })
     await waitFor(() => expect(result.current.hasReturnError).toBe(true))
     expect(toasts()).toEqual([])
@@ -142,7 +150,7 @@ describe('Stripe webhook settlement window', () => {
     expect(location.search).toBe('?keep=1')
     await advanceSettlement(15000)
     expect(profileReads()).toHaveLength(1)
-    expect(subscriptionReads).toHaveBeenCalledOnce()
+    expect(subscriptionReads()).toHaveLength(1)
     expect(toasts()).toEqual(['upgrade.purchaseSuccess'])
   })
 
@@ -163,7 +171,7 @@ describe('Stripe webhook settlement window', () => {
     expect(profileReads()).toHaveLength(2)
     await advanceSettlement(1)
     expect(profileReads()).toHaveLength(3)
-    expect(subscriptionReads).toHaveBeenCalledTimes(3)
+    expect(subscriptionReads()).toHaveLength(3)
     expect(result.current).toMatchObject({ hasReturnError: false, isSettling: false })
     expect(toasts()).toEqual(['upgrade.purchaseSuccess'])
     expect(location.search).toBe('?keep=1')
@@ -184,7 +192,7 @@ describe('Stripe webhook settlement window', () => {
       await advanceSettlement(1)
       expect(profileReads()).toHaveLength(index + 2)
     }
-    expect(subscriptionReads).toHaveBeenCalledTimes(5)
+    expect(subscriptionReads()).toHaveLength(5)
     expect(result.current).toMatchObject({ hasReturnError: true, isSettling: false })
     expect(toasts()).toEqual([])
     expect(location.search).toBe('?subscription=success&keep=1')
@@ -265,7 +273,7 @@ describe('Stripe webhook settlement window', () => {
     await replaceAccountWith('account-2')
     await advanceSettlement(15000)
     expect(profileReads()).toHaveLength(1)
-    expect(subscriptionReads).toHaveBeenCalledOnce()
+    expect(subscriptionReads()).toHaveLength(1)
     expect(toasts()).toEqual([])
     expect(result.current).toMatchObject({ hasReturnError: false, isSettling: false })
     expect(location.search).toBe('?subscription=success&keep=1')
@@ -281,7 +289,7 @@ describe('Stripe webhook settlement window', () => {
     view.unmount()
     await advanceSettlement(15000)
     expect(profileReads()).toHaveLength(1)
-    expect(subscriptionReads).toHaveBeenCalledOnce()
+    expect(subscriptionReads()).toHaveLength(1)
     expect(toasts()).toEqual([])
     expect(location.search).toBe('?subscription=success&keep=1')
   })
