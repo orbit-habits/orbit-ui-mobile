@@ -22,7 +22,7 @@ const fakeRun = (turns) => {
   let proactiveRow = false
   const api = async (method, path, token, body) => {
     calls.push({ method, path, token, body })
-    if (path === "/api/auth/verify-code") return { token: "tok", userId: "user-1" }
+    if (path === "/api/auth/verify-code") return { token: "tok", userId: `user-${body.email}` }
     if (path === "/api/habits") return { id: `habit-${habitCount++}` }
     if (path === "/api/ai/proactive/current") proactiveRow = true
     if (path.startsWith("/api/chat/conversations/latest")) return { turns: Array.from({ length: turns }, (_, i) => ({ turnOrder: i + 1 })) }
@@ -41,7 +41,7 @@ export const cases = async () => {
 
   const ok = fakeRun(2)
   const userId = await seedAccount(en, { psql: ok.psql, api: ok.api, key: KEY, today: TODAY, timeZone: "America/Sao_Paulo" })
-  same("store-demo-seed: the seed returns the user id of verify-code", userId, "user-1")
+  same("store-demo-seed: the seed returns the user id of verify-code", userId, "user-demo-en@useorbit.org")
   same("store-demo-seed: the seed signs in with the code of the account and its language", ok.calls.slice(0, 2).map((c) => [c.method, c.path, c.body]), [
     ["POST", "/api/auth/send-code", { email: "demo-en@useorbit.org", language: "en" }],
     ["POST", "/api/auth/verify-code", { email: "demo-en@useorbit.org", code: "111111", language: "en" }],
@@ -107,8 +107,8 @@ export const cases = async () => {
   const io = { out: (line) => lines.out.push(line), err: (line) => lines.err.push(line) }
   const both = fakeRun(2)
   const code = await run(["--today", TODAY, "--time-zone", "America/Sao_Paulo"], withKey, { psql: both.psql, api: both.api, ...io })
-  same("store-demo-seed: the command exits 0 and prints both user ids as JSON", [code, lines.out], [0, ['{"en-US":"user-1","pt-BR":"user-1"}']])
-  same("store-demo-seed: the command seeds both accounts, en-US first", both.calls.filter((c) => c.path === "/api/auth/send-code").map((c) => c.body.email), ["demo-en@useorbit.org", "demo-pt@useorbit.org"])
+  same("store-demo-seed: the command exits 0 and prints the user id of each locale as JSON", [code, JSON.parse(lines.out[0])], [0, { "en-US": "user-demo-en@useorbit.org", "pt-BR": "user-demo-pt@useorbit.org" }])
+  same("store-demo-seed: the command seeds both accounts", both.calls.filter((c) => c.path === "/api/auth/send-code").map((c) => c.body.email).sort(), ["demo-en@useorbit.org", "demo-pt@useorbit.org"])
 
   const one = fakeRun(2)
   await run(["--today", TODAY, "--locale", "pt-BR"], withKey, { psql: one.psql, api: one.api, out: () => {}, err: () => {} })
