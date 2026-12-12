@@ -132,9 +132,12 @@ export const build = (options, { exec, log = () => {}, cxxDir = join(tmpdir(), "
   }
   if (wanted.app) {
     step("expo prebuild ios", "npx", ["expo", "prebuild", "--platform", "ios", "--clean"])
+    // WHY: expo prebuild exits 0 when its pod install fails, and only pod install writes the workspace.
+    const workspace = join(mobile, "ios", "Orbit.xcworkspace")
+    if (!existsSync(workspace)) throw new Error(`expo prebuild left no ${workspace}: pod install failed`)
     allowCleartextIos(exec, join(mobile, "ios", "Orbit", "Info.plist"))
     step("xcodebuild Release for the simulator", "xcodebuild", [
-      "-workspace", join(mobile, "ios", "Orbit.xcworkspace"), "-scheme", "Orbit", "-configuration", "Release", "-sdk", "iphonesimulator",
+      "-workspace", workspace, "-scheme", "Orbit", "-configuration", "Release", "-sdk", "iphonesimulator",
       "-destination", `platform=iOS Simulator,id=${iphoneUdid(exec)}`, "-derivedDataPath", join(worktree, ".ios-derived"),
       "ONLY_ACTIVE_ARCH=YES", "CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_IDENTITY=-", "-quiet", "build",
     ])
