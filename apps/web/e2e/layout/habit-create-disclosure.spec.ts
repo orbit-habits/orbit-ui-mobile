@@ -49,7 +49,7 @@ async function openWhenQuestion(page: Page, messages: typeof en) {
 for (const locale of ['pt-BR', 'en'] as const) {
   for (const width of [412, 1280]) {
     test.describe(`habit create disclosure in ${locale} at ${width}px`, () => {
-      test.use({ appLocale: locale, viewport: { width, height: 915 } })
+      test.use({ appLocale: locale, viewport: { width, height: 915 }, guidedFlows: false })
 
       test('announces its state and reveals the Steps group', async ({ page }) => {
         await page.goto('/habits/new')
@@ -78,7 +78,7 @@ for (const locale of ['pt-BR', 'en'] as const) {
     for (const mode of ['dark', 'light'] as const) {
       for (const scale of [1, 2]) {
         test.describe(`restored habit form ${locale} ${mode} ${width}px ${scale}x`, () => {
-          test.use({ appLocale: locale, layoutProfile: { themePreference: mode, aiMessagesUsed: 0, aiMessagesLimit: 5 }, viewport: { width, height: 1000 } })
+          test.use({ appLocale: locale, guidedFlows: false, layoutProfile: { themePreference: mode, aiMessagesUsed: 0, aiMessagesLimit: 5 }, viewport: { width, height: 1000 } })
           test('keeps required type, local date, recovery and automatic interpretation distinct', async ({ page, context }) => {
             const interpretedDate = '2026-09-27'
             const interpreted = dateInterpretationSchema.parse({ date: interpretedDate, referenceDate: LAYOUT_FIXED_TIME.slice(0, 10) })
@@ -207,7 +207,7 @@ for (const locale of ['pt-BR', 'en'] as const) {
 
 for (const locale of ['en', 'pt-BR'] as const) {
   test.describe(`habit date before profile loading in ${locale}`, () => {
-    test.use({ appLocale: locale, layoutProfile: { themePreference: 'light' }, viewport: { width: 384, height: 1000 } })
+    test.use({ appLocale: locale, guidedFlows: false, layoutProfile: { themePreference: 'light' }, viewport: { width: 384, height: 1000 } })
     test('applies the typed date after the profile response is released', async ({ page }) => {
       let releaseProfile!: () => void
       const profileReady = new Promise<void>((resolve) => { releaseProfile = resolve })

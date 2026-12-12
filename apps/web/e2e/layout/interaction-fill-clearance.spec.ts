@@ -14,7 +14,7 @@ for (const width of [320, 360, 384, 412, 600, 1024, 1352]) {
   for (const locale of ['en', 'pt-BR'] as const) {
     for (const mode of ['light', 'dark'] as const) {
       optionTest.describe(`option row clearance at ${width}px in ${locale} and ${mode}`, () => {
-        optionTest.use({ appLocale: locale, layoutProfile: { themePreference: mode }, viewport: { width, height: 1000 }, contextOptions: { reducedMotion: 'reduce' } })
+        optionTest.use({ appLocale: locale, guidedFlows: false, layoutProfile: { themePreference: mode }, viewport: { width, height: 1000 }, contextOptions: { reducedMotion: 'reduce' } })
         optionTest('keeps hovered, pressed and focused options clear of selected neighbours', async ({ page }) => {
           const words = (locale === 'en' ? en : ptBR).habits.form
           await page.goto('/habits/new')
