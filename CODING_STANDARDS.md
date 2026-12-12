@@ -41,7 +41,7 @@ The reviewer reads this file: Pullfrog and the local review. Workers do not load
 - TEST-5 **Exercise the path that broke.** Advance timers through automatic replays, enter the affected mode, prove accepted destinations as well as rejection, and mount the owning composition when ownership is the behavior. A child-only test cannot prove that its parent avoids duplicate subscriptions.
 - TEST-6 **Parity.** A behavior that lands on both platforms gets a test on both platforms in the same change (the cross-platform parity rule).
 - TEST-7 **Property tests** for pure shared logic (`@fast-check/vitest`) when a value range matters more than a single example.
-- TEST-8 **What to avoid.** Happy-path-only; rubber-stamp / assertion-free; "asserts a mock was called" tautologies; over-mocked tests that exercise the mock instead of the code; implementation-coupled tests (call-order or private state); snapshot-as-crutch.
+- TEST-8 **What to avoid.** Happy-path-only; rubber-stamp / assertion-free; "asserts a mock was called" tautologies; over-mocked tests that exercise the mock instead of the code; implementation-coupled tests (call-order or private state); snapshot-as-crutch. Check for an assertion on the calls of a `QueryClient` method or of the translator `t`: `local/no-cache-or-translator-spy`. Each `eslint-suppressions.json` holds the count of the instances that are not yet fixed. A count only goes down.
 
 ## Tests that lie
 
