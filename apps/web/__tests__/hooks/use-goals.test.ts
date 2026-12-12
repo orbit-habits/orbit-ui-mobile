@@ -1,4 +1,7 @@
 import { useAuthStore } from '@/stores/auth-store'
+import { useAppToastStore } from '@/stores/app-toast-store'
+import { useUIStore } from '@/stores/ui-store'
+import { makeAccessToken } from '@/__tests__/helpers/auth-token'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -23,49 +26,33 @@ import { createMockGoal } from '@orbit/shared/__tests__/factories'
 const mockFetch = vi.fn()
 vi.stubGlobal('fetch', mockFetch)
 
-const mockShowQueued = vi.fn()
-const mockShowSuccess = vi.fn()
-const mockShowError = vi.fn()
-const mockSetGoalCompleted = vi.hoisted(() => vi.fn())
+const { mockCookieStore } = vi.hoisted(() => ({ mockCookieStore: { get: vi.fn(), set: vi.fn() } }))
+vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: () => Promise.resolve(mockCookieStore) }))
 
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => key,
 }))
 
-vi.mock('@/hooks/use-app-toast', () => ({
-  useAppToast: () => ({
-    showError: mockShowError,
-    showSuccess: mockShowSuccess,
-    showInfo: vi.fn(),
-    showToast: vi.fn(),
-    showQueued: mockShowQueued,
-    dismissToast: vi.fn(),
-  }),
-}))
+function apiCalls(method: string, path: string) {
+  return mockFetch.mock.calls.filter(([url, init]) => {
+    const sent = (init as RequestInit | undefined)?.method ?? 'GET'
+    return sent === method && new URL(String(url), 'http://localhost').pathname === path
+  })
+}
 
-vi.mock('@/lib/actions/goals', () => ({
-  createGoal: vi.fn(),
-  updateGoal: vi.fn(),
-  deleteGoal: vi.fn(),
-  restoreGoal: vi.fn(),
-  updateGoalProgress: vi.fn(),
-  updateGoalStatus: vi.fn(),
-  reorderGoals: vi.fn(),
-}))
+function sentBody(method: string, path: string): unknown {
+  return JSON.parse((apiCalls(method, path).at(-1)![1] as { body: string }).body) as unknown
+}
 
-vi.mock('@/stores/ui-store', () => ({
-  setUIAccountScope: vi.fn(),
-  useUIStore: Object.assign(
-    () => ({
-      setGoalCompletedCelebration: mockSetGoalCompleted,
-    }),
-    {
-      getState: () => ({
-        setGoalCompletedCelebration: mockSetGoalCompleted,
-      }),
-    },
-  ),
-}))
+function answerWrites(status = 204, body: unknown = null) {
+  mockFetch.mockImplementation(() => Promise.resolve(
+    status === 204 ? new Response(null, { status }) : Response.json(body, { status }),
+  ))
+}
+
+function toastMessage() {
+  return useAppToastStore.getState().currentToast?.toast.message
+}
 
 function makePaginatedGoalResponse(items: Goal[]): PaginatedGoalResponse {
   return {
@@ -94,6 +81,9 @@ function createWrapper(queryClient = new QueryClient({
 
 beforeEach(() => {
   useAuthStore.getState().setAuth({ userId: 'account-a', name: 'Alex', email: 'alex@example.com' })
+  mockCookieStore.get.mockImplementation((name: string) => (name === 'auth_token' ? { value: makeAccessToken('account-a') } : undefined))
+  useAppToastStore.getState().dismissAllToasts()
+  useUIStore.setState(useUIStore.getInitialState())
 })
 
 describe('useGoals', () => {
@@ -205,16 +195,17 @@ describe('useCreateGoal', () => {
   })
 
   it('resolves creation only after the active Metas list includes the saved goal', async () => {
-    const { createGoal } = await import('@/lib/actions/goals')
     const created = createMockGoal({ id: 'created-goal', title: 'Read every day' })
-    vi.mocked(createGoal).mockResolvedValue({ id: created.id })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     const detail = { ...makeEnrichedHabitDetail(), id: 'habit-reading' }
     client.setQueryData(habitKeys.detail(detail.id), detail)
     client.setQueryData(goalKeys.list({}), [])
     const wrapper = ({ children }: { children: React.ReactNode }) => React.createElement(QueryClientProvider, { client }, children)
     let finishRefresh!: (response: Response) => void
-    mockFetch.mockReturnValueOnce(new Promise<Response>((resolve) => { finishRefresh = resolve }))
+    const refresh = new Promise<Response>((resolve) => { finishRefresh = resolve })
+    mockFetch.mockImplementation((url: string, init?: RequestInit) => (
+      init?.method === 'POST' ? Promise.resolve(Response.json({ id: created.id })) : refresh
+    ))
     const { result } = renderHook(() => ({ goals: useGoals(), create: useCreateGoal() }), { wrapper })
     expect(result.current.goals.data?.allGoals).toEqual([])
     let finished = false
@@ -223,7 +214,7 @@ describe('useCreateGoal', () => {
       saving = result.current.create.mutateAsync({ title: created.title, targetValue: 12, unit: 'books', habitIds: ['habit-reading'] }).then(() => { finished = true })
       await Promise.resolve()
     })
-    await waitFor(() => expect(mockFetch).toHaveBeenCalled())
+    await waitFor(() => expect(apiCalls('GET', '/api/goals').length).toBeGreaterThan(0))
     expect(finished).toBe(false)
     await act(async () => {
       finishRefresh(new Response(JSON.stringify(makePaginatedGoalResponse([created])), { status: 200, headers: { 'Content-Type': 'application/json' } }))
@@ -235,27 +226,23 @@ describe('useCreateGoal', () => {
     client.clear()
   })
 
-  it('calls createGoal action', async () => {
-    const { createGoal } = await import('@/lib/actions/goals')
-    const mockedCreateGoal = vi.mocked(createGoal)
-    mockedCreateGoal.mockResolvedValue({ id: 'new-goal' } as any)
+  it('posts the new goal to the API', async () => {
+    answerWrites(200, { id: 'new-goal' })
 
-    const wrapper = createWrapper()
-    const { result } = renderHook(() => useCreateGoal(), { wrapper })
+    const { result } = renderHook(() => useCreateGoal(), { wrapper: createWrapper() })
 
+    let created: unknown
     await act(async () => {
-      await result.current.mutateAsync({
+      created = await result.current.mutateAsync({
         title: 'New Goal',
         targetValue: 10,
         unit: 'items',
       })
     })
 
-    expect(mockedCreateGoal).toHaveBeenCalledWith({
-      title: 'New Goal',
-      targetValue: 10,
-      unit: 'items',
-    }, 'account-a')
+    expect(created).toEqual({ id: 'new-goal' })
+    expect(apiCalls('POST', '/api/goals')).toHaveLength(1)
+    expect(sentBody('POST', '/api/goals')).toEqual({ title: 'New Goal', targetValue: 10, unit: 'items' })
   })
 })
 
@@ -264,13 +251,10 @@ describe('useUpdateGoal', () => {
     mockFetch.mockReset()
   })
 
-  it('calls updateGoal action with goalId and data', async () => {
-    const { updateGoal } = await import('@/lib/actions/goals')
-    const mockedUpdateGoal = vi.mocked(updateGoal)
-    mockedUpdateGoal.mockResolvedValue(undefined as any)
+  it('puts the goal data to the API under the goal id', async () => {
+    answerWrites()
 
-    const wrapper = createWrapper()
-    const { result } = renderHook(() => useUpdateGoal(), { wrapper })
+    const { result } = renderHook(() => useUpdateGoal(), { wrapper: createWrapper() })
 
     await act(async () => {
       await result.current.mutateAsync({
@@ -279,11 +263,8 @@ describe('useUpdateGoal', () => {
       })
     })
 
-    expect(mockedUpdateGoal).toHaveBeenCalledWith('g-1', {
-      title: 'Updated',
-      targetValue: 20,
-      unit: 'books',
-    }, 'account-a')
+    expect(apiCalls('PUT', '/api/goals/g-1')).toHaveLength(1)
+    expect(sentBody('PUT', '/api/goals/g-1')).toEqual({ title: 'Updated', targetValue: 20, unit: 'books' })
   })
 })
 
@@ -292,26 +273,8 @@ describe('useDeleteGoal', () => {
     mockFetch.mockReset()
   })
 
-  it('calls deleteGoal action', async () => {
-    const { deleteGoal } = await import('@/lib/actions/goals')
-    const mockedDeleteGoal = vi.mocked(deleteGoal)
-    mockedDeleteGoal.mockResolvedValue(undefined as any)
-
-    const wrapper = createWrapper()
-    const { result } = renderHook(() => useDeleteGoal(), { wrapper })
-
-    await act(async () => {
-      await result.current.mutateAsync('g-1')
-    })
-
-    expect(mockedDeleteGoal).toHaveBeenCalledWith('g-1', 'account-a')
-  })
-
-  it('shows an undo snackbar on successful delete and restores when undone', async () => {
-    mockShowQueued.mockReset()
-    const { deleteGoal, restoreGoal } = await import('@/lib/actions/goals')
-    vi.mocked(deleteGoal).mockResolvedValue(undefined as never)
-    vi.mocked(restoreGoal).mockResolvedValue(undefined as never)
+  it('deletes the goal through the API', async () => {
+    answerWrites()
 
     const { result } = renderHook(() => useDeleteGoal(), { wrapper: createWrapper() })
 
@@ -319,53 +282,56 @@ describe('useDeleteGoal', () => {
       await result.current.mutateAsync('g-1')
     })
 
-    expect(mockShowQueued).toHaveBeenCalledWith(
-      'undo.goalDeleted',
-      'undo.action',
-      expect.any(Function),
-      expect.any(Function),
-    )
+    expect(apiCalls('DELETE', '/api/goals/g-1')).toHaveLength(1)
+  })
 
-    const performUndo = mockShowQueued.mock.calls.at(-1)![2] as () => void
+  it('shows an undo snackbar on successful delete and restores when undone', async () => {
+    answerWrites()
+
+    const { result } = renderHook(() => useDeleteGoal(), { wrapper: createWrapper() })
+
     await act(async () => {
-      performUndo()
+      await result.current.mutateAsync('g-1')
     })
 
-    await waitFor(() => expect(vi.mocked(restoreGoal)).toHaveBeenCalledWith('g-1', 'account-a'))
+    const shown = useAppToastStore.getState().currentToast?.toast
+    expect(shown).toMatchObject({ message: 'undo.goalDeleted', actionLabel: 'undo.action' })
+    expect(apiCalls('POST', '/api/goals/g-1/restore')).toHaveLength(0)
+
+    await act(async () => {
+      useAppToastStore.getState().triggerAction()
+    })
+
+    await waitFor(() => expect(apiCalls('POST', '/api/goals/g-1/restore')).toHaveLength(1))
   })
 
   it('hands the same undo to the caller instead of the snackbar when the result dialog offers it', async () => {
-    mockShowQueued.mockReset()
-    const { deleteGoal, restoreGoal } = await import('@/lib/actions/goals')
-    vi.mocked(deleteGoal).mockResolvedValue(undefined as never)
-    vi.mocked(restoreGoal).mockReset().mockResolvedValue(undefined as never)
-    const onDeleted = vi.fn()
+    answerWrites()
+    let undo: (() => void) | undefined
 
-    const { result } = renderHook(() => useDeleteGoal({ onDeleted }), { wrapper: createWrapper() })
+    const { result } = renderHook(() => useDeleteGoal({ onDeleted: (offered) => { undo = offered } }), { wrapper: createWrapper() })
     await act(async () => { await result.current.mutateAsync('g-1') })
 
-    expect(mockShowQueued).not.toHaveBeenCalled()
-    expect(onDeleted).toHaveBeenCalledOnce()
-    await act(async () => { (onDeleted.mock.calls[0]![0] as () => void)() })
-    await waitFor(() => expect(vi.mocked(restoreGoal)).toHaveBeenCalledWith('g-1', 'account-a'))
+    expect(useAppToastStore.getState().currentToast).toBeNull()
+    expect(apiCalls('POST', '/api/goals/g-1/restore')).toHaveLength(0)
+    await act(async () => { undo!() })
+    await waitFor(() => expect(apiCalls('POST', '/api/goals/g-1/restore')).toHaveLength(1))
   })
 })
 
 describe('useRestoreGoal', () => {
   beforeEach(() => {
     mockFetch.mockReset()
-    mockShowSuccess.mockReset()
-    mockShowError.mockReset()
   })
 
-  it('calls restoreGoal action, invalidates goal lists, and confirms', async () => {
-    const { restoreGoal } = await import('@/lib/actions/goals')
-    vi.mocked(restoreGoal).mockResolvedValue(undefined as never)
+  it('restores the goal, marks the goal lists stale, and confirms', async () => {
+    answerWrites()
 
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     })
-    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+    queryClient.setQueryData(goalKeys.list({}), [])
+    expect(queryClient.getQueryState(goalKeys.list({}))?.isInvalidated).toBe(false)
     const wrapper = ({ children }: { children: React.ReactNode }) =>
       React.createElement(QueryClientProvider, { client: queryClient }, children)
 
@@ -375,14 +341,13 @@ describe('useRestoreGoal', () => {
       await result.current.mutateAsync('g-1')
     })
 
-    expect(vi.mocked(restoreGoal)).toHaveBeenCalledWith('g-1', 'account-a')
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: goalKeys.lists() })
-    expect(mockShowSuccess).toHaveBeenCalledWith('undo.restored')
+    expect(apiCalls('POST', '/api/goals/g-1/restore')).toHaveLength(1)
+    expect(queryClient.getQueryState(goalKeys.list({}))?.isInvalidated).toBe(true)
+    expect(toastMessage()).toBe('undo.restored')
   })
 
   it('surfaces an error toast when restore fails', async () => {
-    const { restoreGoal } = await import('@/lib/actions/goals')
-    vi.mocked(restoreGoal).mockRejectedValue(new Error('nope'))
+    answerWrites(400, { error: 'nope' })
 
     const { result } = renderHook(() => useRestoreGoal(), { wrapper: createWrapper() })
 
@@ -393,23 +358,20 @@ describe('useRestoreGoal', () => {
       }
     })
 
-    expect(mockShowError).toHaveBeenCalledWith('undo.restoreFailed')
+    expect(apiCalls('POST', '/api/goals/g-1/restore')).toHaveLength(1)
+    expect(toastMessage()).toBe('undo.restoreFailed')
   })
 })
 
 describe('useUpdateGoalProgress', () => {
   beforeEach(() => {
     mockFetch.mockReset()
-    mockSetGoalCompleted.mockReset()
   })
 
-  it('calls the progress action and enqueues one target completion', async () => {
-    const { updateGoalProgress } = await import('@/lib/actions/goals')
-    const mockedUpdateProgress = vi.mocked(updateGoalProgress)
-    mockedUpdateProgress.mockResolvedValue(undefined as any)
+  it('puts the progress to the API and enqueues one target completion', async () => {
+    answerWrites()
 
-    const wrapper = createWrapper()
-    const { result } = renderHook(() => useUpdateGoalProgress(), { wrapper })
+    const { result } = renderHook(() => useUpdateGoalProgress(), { wrapper: createWrapper() })
 
     await act(async () => {
       await result.current.mutateAsync({
@@ -421,21 +383,18 @@ describe('useUpdateGoalProgress', () => {
       })
     })
 
-    expect(mockedUpdateProgress).toHaveBeenCalledWith('g-1', {
-      currentValue: 5,
-      note: 'Halfway',
-    }, 'account-a')
-    expect(mockSetGoalCompleted).toHaveBeenCalledWith({
+    expect(apiCalls('PUT', '/api/goals/g-1/progress')).toHaveLength(1)
+    expect(sentBody('PUT', '/api/goals/g-1/progress')).toEqual({ currentValue: 5, note: 'Halfway' })
+    expect(useUIStore.getState().queuedCelebrations).toHaveLength(0)
+    expect(useUIStore.getState().goalCompletedCelebration).toEqual({
       name: 'Ship Orbit',
       count: 5,
       unit: 'releases',
     })
-    expect(mockSetGoalCompleted).toHaveBeenCalledTimes(1)
   })
 
   it('optimistically completes a manual goal when progress reaches its target', async () => {
-    const { updateGoalProgress } = await import('@/lib/actions/goals')
-    vi.mocked(updateGoalProgress).mockResolvedValue(undefined as never)
+    answerWrites()
     const goal = createMockGoal({
       id: 'g-1',
       currentValue: 11,
@@ -473,23 +432,19 @@ describe('useUpdateGoalProgress', () => {
 
     expect(queryClient.getQueryData<Goal[]>(goalKeys.lists())?.[0]?.status).toBe('Completed')
     expect(queryClient.getQueryData<GoalDetailWithMetrics>(goalKeys.detail('g-1'))?.goal.status).toBe('Completed')
-    expect(mockSetGoalCompleted).not.toHaveBeenCalled()
+    expect(useUIStore.getState().goalCompletedCelebration).toBeNull()
   })
 })
 
 describe('useUpdateGoalStatus', () => {
   beforeEach(() => {
     mockFetch.mockReset()
-    mockSetGoalCompleted.mockReset()
   })
 
-  it('calls updateGoalStatus action', async () => {
-    const { updateGoalStatus } = await import('@/lib/actions/goals')
-    const mockedUpdateStatus = vi.mocked(updateGoalStatus)
-    mockedUpdateStatus.mockResolvedValue(undefined as any)
+  it('puts the status to the API and enqueues one completion celebration', async () => {
+    answerWrites()
 
-    const wrapper = createWrapper()
-    const { result } = renderHook(() => useUpdateGoalStatus(), { wrapper })
+    const { result } = renderHook(() => useUpdateGoalStatus(), { wrapper: createWrapper() })
 
     await act(async () => {
       await result.current.mutateAsync({
@@ -501,13 +456,14 @@ describe('useUpdateGoalStatus', () => {
       })
     })
 
-    expect(mockedUpdateStatus).toHaveBeenCalledWith('g-1', { status: 'Completed' }, 'account-a')
-    expect(mockSetGoalCompleted).toHaveBeenCalledWith({
+    expect(apiCalls('PUT', '/api/goals/g-1/status')).toHaveLength(1)
+    expect(sentBody('PUT', '/api/goals/g-1/status')).toEqual({ status: 'Completed' })
+    expect(useUIStore.getState().queuedCelebrations).toHaveLength(0)
+    expect(useUIStore.getState().goalCompletedCelebration).toEqual({
       name: 'Ship Orbit',
       count: 12,
       unit: 'releases',
     })
-    expect(mockSetGoalCompleted).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -583,13 +539,10 @@ describe('useReorderGoals', () => {
     mockFetch.mockReset()
   })
 
-  it('calls reorderGoals action', async () => {
-    const { reorderGoals } = await import('@/lib/actions/goals')
-    const mockedReorder = vi.mocked(reorderGoals)
-    mockedReorder.mockResolvedValue(undefined as any)
+  it('puts the new positions to the API', async () => {
+    answerWrites()
 
-    const wrapper = createWrapper()
-    const { result } = renderHook(() => useReorderGoals(), { wrapper })
+    const { result } = renderHook(() => useReorderGoals(), { wrapper: createWrapper() })
 
     const positions = [
       { id: 'g-1', position: 0 },
@@ -600,15 +553,18 @@ describe('useReorderGoals', () => {
       await result.current.mutateAsync(positions)
     })
 
-    expect(mockedReorder).toHaveBeenCalledWith(positions, 'account-a')
+    expect(apiCalls('PUT', '/api/goals/reorder')).toHaveLength(1)
+    expect(sentBody('PUT', '/api/goals/reorder')).toEqual({ positions })
   })
 
   it('rolls back on error', async () => {
-    const { reorderGoals } = await import('@/lib/actions/goals')
-    const mockedReorder = vi.mocked(reorderGoals)
-    mockedReorder.mockRejectedValue(new Error('Server error'))
-
-    const wrapper = createWrapper()
+    answerWrites(500, { error: 'Server error' })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const first = createMockGoal({ id: 'g-1', position: 0 })
+    const second = createMockGoal({ id: 'g-2', position: 1 })
+    queryClient.setQueryData(goalKeys.lists(), [first, second])
+    const wrapper = ({ children }: { children: React.ReactNode }) =>
+      React.createElement(QueryClientProvider, { client: queryClient }, children)
     const { result } = renderHook(() => useReorderGoals(), { wrapper })
 
     const positions = [
@@ -621,5 +577,6 @@ describe('useReorderGoals', () => {
     })
 
     await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(queryClient.getQueryData<Goal[]>(goalKeys.lists())?.map((goal) => [goal.id, goal.position])).toEqual([['g-1', 0], ['g-2', 1]])
   })
 })
