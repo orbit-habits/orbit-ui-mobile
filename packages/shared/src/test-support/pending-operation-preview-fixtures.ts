@@ -1,4 +1,5 @@
 import { agentExecuteOperationResponseSchema, pendingAgentOperationSchema, type AgentExecuteOperationResponse, type PendingAgentOperation } from '../types/ai'
+import { createMockApiKeyCreateResponse } from '../__tests__/factories'
 import { makePendingAgentOperation } from './chat-fixtures'
 
 const emptyId = '00000000-0000-0000-0000-000000000000'
@@ -566,8 +567,8 @@ export function makeCreateApiKeyExecutionResponse(): AgentExecuteOperationRespon
     operation: {
       operationId: 'manage_api_keys', sourceName: 'manage_api_keys', riskClass: 'High', confirmationRequirement: 'StepUp',
       status: 'Succeeded', targetId: 'key-1', targetName: createdApiKeyName,
-      payload: { id: 'key-1', name: createdApiKeyName, key: CREATED_API_KEY_SECRET, keyPrefix: 'orb_bridge', scopes: ['read_habits', 'write_habits'],
-        isReadOnly: false, expiresAtUtc: '2027-12-07T00:00:00Z', createdAtUtc: '2026-12-07T00:00:00Z' },
+      payload: createMockApiKeyCreateResponse({ name: createdApiKeyName, key: CREATED_API_KEY_SECRET, keyPrefix: 'orb_bridge', scopes: ['read_habits', 'write_habits'],
+        expiresAtUtc: '2027-12-07T00:00:00Z', createdAtUtc: '2026-12-07T00:00:00Z' }),
     },
     pendingOperation: null, policyDenial: null,
   })
