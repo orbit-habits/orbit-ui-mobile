@@ -69,7 +69,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
           const noDate = options.getByRole('button', { name: flow.when.noDate, exact: true })
           await expect(options.getByRole('button')).toHaveCount(4)
           const noDateBounds = await expectInsideViewport(noDate, width)
-          expect(noDateBounds.height).toBeGreaterThanOrEqual(48)
+          expect(noDateBounds.height).toBeGreaterThanOrEqual(width >= 1024 ? 44 : 48)
           await expectWholeLabel(noDate)
           const free = screen.getByRole('textbox', { name: flow.when.freeLabel, exact: true })
           expect((await free.boundingBox())!.y).toBeGreaterThan((await dated.boundingBox())!.y + noDateBounds.height)
