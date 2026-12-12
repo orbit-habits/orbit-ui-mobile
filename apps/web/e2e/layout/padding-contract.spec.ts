@@ -13,6 +13,8 @@ import { completeInstallOnboarding } from './install-onboarding'
 import { setLayoutFixtureSession, setLayoutProfileSession } from './profile-session'
 import { openTodayListOptions } from './hydration-guard'
 
+test.use({ guidedFlows: true })
+
 async function padding(surface: Locator) {
   return surface.evaluate((element) => {
     const style = getComputedStyle(element)
@@ -67,7 +69,7 @@ for (const width of [412, 840, 1352]) {
       expect(await padding(daySlot)).toEqual({ inline: 16, block: 24 })
 
       await page.goto('/progress')
-      const window = page.getByRole('region', { name: words.progressScreen.sections.window })
+      const window = page.getByRole('region', { name: words.progressScreen.sections.windowQuestion })
       await expect(window).toBeVisible()
       expect(await gutter(window)).toBeCloseTo(16, 1)
       await expect(window).toHaveCSS('row-gap', '12px')
