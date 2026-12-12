@@ -4,11 +4,14 @@ import { spawn, spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import path from "node:path"
+import { fileURLToPath } from "node:url"
 
 const AVD_NAME = "Orbit_Pixel_9_API_35"
-// An arm64 host cannot run an x86_64 image.
-const IMAGE_ABI = process.arch === "arm64" ? "arm64-v8a" : "x86_64"
-const SYSTEM_IMAGE = `system-images;android-35;google_apis_playstore;${IMAGE_ABI}`
+// An arm64 host cannot run an x86_64 image. `arch` is a Node process.arch value.
+const imageAbi = (arch) => (arch === "arm64" ? "arm64-v8a" : "x86_64")
+export const systemImage = (arch) => `system-images;android-35;google_apis_playstore;${imageAbi(arch)}`
+const IMAGE_ABI = imageAbi(process.arch)
+const SYSTEM_IMAGE = systemImage(process.arch)
 const DEVICE_PROFILE = "pixel_9"
 const DNS_SERVERS = "8.8.8.8,1.1.1.1"
 const BOOT_TIMEOUT_SECONDS = 420
@@ -332,4 +335,4 @@ async function main() {
   })
 }
 
-await main()
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main()

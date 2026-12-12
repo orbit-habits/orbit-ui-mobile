@@ -1,7 +1,7 @@
 // The device adapters of the store capture: adb on the dedicated emulator and simctl on an iOS simulator.
 // `exec` and `sleep` are the seams. An adapter has name, prepare, reset, open, screenshot, showAll and close.
-import { readFileSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 
 export const APP_ID = "org.useorbit.app"
 
@@ -92,6 +92,20 @@ const storeAllView = (file) => {
   writeFileSync(file, JSON.stringify(manifest))
 }
 
+/**
+ * Stores the asked flag of the first use notification prompt in the AsyncStorage manifest of the app, so the system alert
+ * "Would Like to Send You Notifications" never opens over a screen. simctl has no tap and no notification grant.
+ */
+const storeNotificationsAsked = (file) => {
+  let manifest = {}
+  try {
+    manifest = JSON.parse(readFileSync(file, "utf8"))
+  } catch {}
+  manifest["orbit:push-permission-asked"] = "1"
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, JSON.stringify(manifest))
+}
+
 export const iosDevice = ({ name, app, exec, sleep }) => {
   const developerDir = process.env.DEVELOPER_DIR || "/Applications/Xcode.app/Contents/Developer"
   const simctl = (...args) => exec("xcrun", ["simctl", ...args], { env: { ...process.env, DEVELOPER_DIR: developerDir } })
@@ -101,6 +115,7 @@ export const iosDevice = ({ name, app, exec, sleep }) => {
   const udid = (found.find((device) => device.state === "Booted") ?? found[0])?.udid
   if (!udid) throw new Error(`no available simulator matches ${SIMULATORS[name]}`)
   const spawn = (...args) => simctl("spawn", udid, ...args)
+  const manifestFile = () => join(simctl("get_app_container", udid, APP_ID, "data").trim(), "Library", "Application Support", APP_ID, "RCTAsyncLocalStorage_V1", "manifest.json")
   const launch = async () => {
     // WHY: the first launch after an install can fail while the simulator registers the app.
     for (let tries = 1; ; tries++) {
@@ -138,13 +153,18 @@ export const iosDevice = ({ name, app, exec, sleep }) => {
       await sleep(2500)
       await launch()
       await sleep(3500)
+      // The Today screen asks for the permission on its first focus after the sign-in, so the flag is stored before it.
+      simctl("terminate", udid, APP_ID)
+      await sleep(800)
+      storeNotificationsAsked(manifestFile())
+      await launch()
+      await sleep(3500)
     },
     screenshot: async (file) => simctl("io", udid, "screenshot", file),
     showAll: async () => {
       simctl("terminate", udid, APP_ID)
       await sleep(800)
-      const data = simctl("get_app_container", udid, APP_ID, "data").trim()
-      storeAllView(join(data, "Library", "Application Support", APP_ID, "RCTAsyncLocalStorage_V1", "manifest.json"))
+      storeAllView(manifestFile())
       await launch()
       await sleep(4500)
     },

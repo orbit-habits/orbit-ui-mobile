@@ -17,12 +17,13 @@ const manifest = (account) => JSON.stringify({ ...(account && { "orbit-ui-store:
 const MANIFEST = "capture/data/Library/Application Support/org.useorbit.app/RCTAsyncLocalStorage_V1/manifest.json"
 
 /** The devices, the database and the API as one recorder: `log` holds each command and SQL text in its order. */
-const fakeSeams = (dump, failing) => {
+const fakeSeams = (dump, failing, onLine) => {
   const log = []
   let habits = 0
   const exec = (command, args) => {
     const line = args.join(" ")
     log.push(line)
+    onLine?.(line)
     if (failing && line.includes(failing)) throw new Error(`adb failed: ${line}`)
     if (line.includes("android-emulator.mjs")) return JSON.stringify({ serial: "emulator-5562", sdk: "/sdk" })
     if (line.includes("shell cat")) return dump
@@ -70,11 +71,17 @@ export const cases = async () => {
   const iosRaw = join(root, "capture", "ios-raw")
   const iosArgs = [...args.slice(0, -4), "--raw", iosRaw, "--app", app]
   const stored = stage(MANIFEST, manifest(true))
-  const ios = fakeSeams("")
+  // A fresh install holds the manifest of the first launch only. The run reads it when it signs in.
+  const asked = []
+  const ios = fakeSeams("", undefined, (line) => {
+    if (line.startsWith("simctl install")) writeFileSync(stored, manifest(true))
+    if (line.includes("openurl") && line.includes("orbit:///login")) asked.push(JSON.parse(readFileSync(stored, "utf8"))["orbit:push-permission-asked"])
+  })
   const commands = (udid) => ios.log.filter((line) => line.includes(` ${udid}`))
   same("store-capture: the simulator run exits 0", await run(iosArgs, ENV, ios), 0)
   for (const device of ["iphone", "ipad"]) same(`store-capture: the ${device} screens land under device and locale`, readdirSync(join(iosRaw, device, "en-US")).length, 6)
-  const views = Object.values(JSON.parse(readFileSync(stored, "utf8"))).map((value) => JSON.parse(value).state.activeView)
+  same("store-capture: each simulator run stores the asked notification flag before its sign-in", asked, ["1", "1"])
+  const views = Object.values(JSON.parse(readFileSync(stored, "utf8"))).filter((value) => value.startsWith("{")).map((value) => JSON.parse(value).state.activeView)
   same("store-capture: the All view is stored for the account and not for the signed-out state", views, ["all", "today"])
   const step = (part) => commands("PHONE").findIndex((line) => line.includes(part))
   T("store-capture: the keychain is cleared between the uninstall and the install", step("simctl uninstall") >= 0 && step("simctl uninstall") < step("simctl keychain") && step("simctl keychain") < step("simctl install"), commands("PHONE").join("\n"))
