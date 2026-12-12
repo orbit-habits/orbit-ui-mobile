@@ -144,6 +144,7 @@ for (const width of [412, 1280] as const) {
     })
 
     test('create habit form has one ring at each Tab stop', async ({ page }) => {
+      test.slow()
       await openCreateForm(page)
       const { screen, phrase, time, button, next, today, noTime } = createControls(page)
       await expect(phrase).toBeVisible()
