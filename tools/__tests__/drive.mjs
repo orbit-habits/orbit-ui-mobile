@@ -91,7 +91,7 @@ import {
   processDirectories,
   directoryHolders,
 } from "../lib/worker.mjs"
-import { driverUnit, pinUnit } from "./_drive-tick.mjs"
+import { FINDING, driverUnit, findingRuns, only, pinUnit, queued, scenario, writeQueue } from "./_drive-tick.mjs"
 import { REPO_ROOT, T, realOrchestratorConfig, root, same, toolPath } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
@@ -1552,9 +1552,60 @@ const ticketIsFinishedCases = () => {
   ], [true, false])
 }
 
+/** A queued alert finding reads the live state of its alert, so an alert that is not open starts no run and opens no notice. */
+const alertFindingCases = async () => {
+  const alertOf = (type, number) => ({ path: `repos/${UI}/${type}/alerts/${number}`, finding: { ...FINDING, key: `alert https://github.com/${UI}/security/${type}/${number}` } })
+  const dependabot = alertOf("dependabot", 197)
+  /** `states` answers the reads of the state in order, and its last entry answers every later read. An Error entry fails the read. */
+  const alertScene = (alert, states, queue = [alert.finding]) => {
+    const left = [...states]
+    const scene = scenario({ driver: {}, routes: [[`api ${alert.path}`, () => {
+      const state = left.length > 1 ? left.shift() : left[0]
+      if (state instanceof Error) throw state
+      return state === "" ? "" : `${state}\n`
+    }]] })
+    writeQueue(scene, queue)
+    scene.env.worker.launch = (options) => { scene.launched.push(options); return Promise.resolve({ exitCode: 0 }) }
+    return scene
+  }
+  const ticks = async (scene, count) => {
+    for (let index = 0; index < count; index += 1) {
+      await scene.run()
+      await scene.mem.finding
+    }
+  }
+  const findingLines = (scene, action) => scene.messages.filter((line) => line.includes(` finding ${action} (`)).map((line) => line.slice(line.indexOf(" finding ") + 1))
+  const notices = (scene) => only(scene.calls, "createTicket").length
+  const outcome = (scene) => [findingRuns(scene).length, queued(scene).length, notices(scene)]
+
+  for (const [type, state] of [["dependabot", "fixed"], ["dependabot", "dismissed"], ["dependabot", "auto_dismissed"], ["code-scanning", "fixed"], ["secret-scanning", "resolved"]]) {
+    const alert = alertOf(type, 197)
+    const scene = alertScene(alert, [state], [{ ...alert.finding, tries: 2 }])
+    await ticks(scene, 1)
+    same(`drive: finding: a ${type} alert with the state ${state} starts no run, opens no notice, leaves the queue and logs the state`, [...outcome(scene), findingLines(scene, "none")], [0, 0, 0, [`finding none (${alert.finding.key}: the alert is ${state})`]])
+  }
+  const open = alertScene(dependabot, ["open"])
+  await ticks(open, 3)
+  same("drive: finding: an open alert with two missed runs still opens one notice", [...outcome(open), findingLines(open, "none")], [2, 0, 1, []])
+  const fixedMeanwhile = alertScene(dependabot, ["open", "open", "fixed"])
+  await ticks(fixedMeanwhile, 2)
+  same("drive: finding: an alert that was fixed during its second run opens no notice", [...outcome(fixedMeanwhile), findingLines(fixedMeanwhile, "none").length], [2, 0, 0, 1])
+  for (const [label, answer] of [["a failed read", new Error("HTTP 502")], ["an alert with no state", ""]]) {
+    const unread = alertScene(dependabot, [answer], [dependabot.finding, FINDING])
+    await ticks(unread, 1)
+    same(`drive: finding: ${label} starts no run, spends no try, keeps the finding behind the next one and logs it unread`, [findingRuns(unread).length, queued(unread).map((entry) => [entry.key, entry.tries]), notices(unread), findingLines(unread, "unread").length], [0, [[FINDING.key, 0], [dependabot.finding.key, 0]], 0, 1])
+    await ticks(unread, 1)
+    same(`drive: finding: after ${label} the next finding of the queue runs`, findingRuns(unread).map((entry) => entry.order.includes(`Finding: ${FINDING.key}`)), [true])
+  }
+  const unreadAtEnd = alertScene(dependabot, ["open", "open", new Error("HTTP 502")])
+  await ticks(unreadAtEnd, 2)
+  same("drive: finding: a failed read before the notice opens none, keeps the finding and logs it unread", [...outcome(unreadAtEnd), findingLines(unreadAtEnd, "unread").length], [2, 1, 0, 1])
+}
+
 const driveUnit = async () => {
   ticketIsFinishedCases()
   await driverUnit()
+  await alertFindingCases()
 }
 
 const UNITS = { "drive.mjs": driveUnit, "lib/driver-pin.mjs": pinUnit, "lib/hq-record.mjs": hqRecordUnit, "lib/notice-text.mjs": noticeTextUnit, "lib/config.mjs": configUnit, "lib/github.mjs": githubUnit, "lib/worker.mjs": workerUnit, "lib/order.mjs": orderUnit }
