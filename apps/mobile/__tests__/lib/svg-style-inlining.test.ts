@@ -34,9 +34,13 @@ function loadInlineStyles(): (document: TestNode) => TestNode {
 }
 
 describe('react-native-svg style inlining with css-what 8.1.0', () => {
-  it('loads css-what 8.1.0 through css-select', () => {
-    const { version } = nodeRequire('css-what/package.json') as { version: string }
-    expect(version).toBe('8.1.0')
+  it('rejects the advisory selectors through the css-what that css-select loads', () => {
+    const { parse, stringify } = createRequire(nodeRequire.resolve('css-select'))('css-what') as {
+      parse: (selector: string) => unknown
+      stringify: (selector: unknown) => string
+    }
+    expect(stringify(parse('.scope\\{\\} body'))).toBe('.scope\\{\\} body')
+    expect(() => parse('.scope }body{color:red}x')).toThrow('Unmatched selector: }body{color:red}x')
   })
 
   it('applies a <style> rule to the matching element only', () => {
