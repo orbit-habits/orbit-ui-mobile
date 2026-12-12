@@ -4682,9 +4682,10 @@ const remainingItems = (line) => line.replace(/^Remaining:/, "").split(";").map(
 
 const waitBranch = (ticket, pullNumber) => `chore/ticket-${ticket.number}-wait-${pullNumber}`
 const waitCloseLine = (pullNumber) => `Closed by the driver: #${pullNumber} wait met.`
-/** The record that the owner session writes after its `owner-work:` step passed: a `owner-work-done` comment whose first line names the last merged pull request. */
+/** The record that the owner session writes after its `owner-work:` step passed: a `owner-work-done` comment whose first line names the last merged pull request. On a ticket with a real `Measure:` line, the record also holds a `Measured: <value> on <where>` line, as every other close does. */
 const ownerWorkPassLine = (pullNumber) => `Owner work passed for #${pullNumber}`
-const ownerWorkPassed = (ticket, last) => last !== undefined && ticket.comments.some((entry) => entry.kind === "owner-work-done" && firstLine(bodyAfterMarker(entry)) === ownerWorkPassLine(last.number))
+const ownerWorkRecord = (ticket, last) => last === undefined ? undefined : ticket.comments.find((entry) => entry.kind === "owner-work-done" && firstLine(bodyAfterMarker(entry)) === ownerWorkPassLine(last.number) && (measureOf(ticket.body)?.real !== true || MEASURED_LINE.test(bodyAfterMarker(entry))))
+const ownerWorkPassed = (ticket, last) => ownerWorkRecord(ticket, last) !== undefined
 /** True when the driver wrote the `wait-done` record for the last merged pull request: its `wait:` items are met. */
 const waitMetFor = (ticket, last) => last !== undefined && ticket.comments.some((entry) => entry.kind === "wait-done" && firstLine(bodyAfterMarker(entry)) === `Wait met for #${last.number}`)
 /** True when the session recorded the pass of the `owner-work:` items of the last merged Remaining line and every other item is a met `wait:`. Every item is met, so the ticket is finished. */
@@ -5034,7 +5035,8 @@ const closeFinished = async (env, mem, ticket, merged) => {
   const passed = !recorded && !ticketIsFinished(ticket, merged)
   log(env, `ticket#${ticket.number}`, "close", recorded ? "the wait close comment is on the ticket" : passed ? "the owner session passed the last owner-work step" : "a merged pull request says Remaining: none")
   if (env.dryRun) return
-  if (!recorded) await env.github.comment("tickets", ticket.number, marked("close", passed ? `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} merged, and the owner session passed the owner-work step.` : `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} merged with Remaining: none.`))
+  const measured = passed ? bodyAfterMarker(ownerWorkRecord(ticket, merged.at(-1))).split("\n").find((line) => MEASURED_LINE.test(line)) : undefined
+  if (!recorded) await env.github.comment("tickets", ticket.number, marked("close", passed ? `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} merged, and the owner session passed the owner-work step.${measured === undefined ? "" : `\n\n${measured}`}` : `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} merged with Remaining: none.`))
   await env.github.closeTicket(ticket.number)
   await say(env, { key: `ticket#${ticket.number} finished`, lines: [`✅ O Orbit terminou: ${cut(ticket.title, TITLE_LIMIT)}`, "O último pull request foi mergeado."], link: issueLink(env, ticket.number) })
   mem.merged.delete(ticket.number)

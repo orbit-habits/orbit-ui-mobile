@@ -4497,8 +4497,8 @@ const branchKeyCases = async () => {
   await unsplit.run()
   same("drive: a ticket with no parts whose last Remaining line holds only owner-work and blocked by items gets owner-work and no launch", [unsplit.launched.length, addedLabels(unsplit)], [0, ["owner-work"]])
 
-  const passedFor = (number) => comment("owner-work-done", `Owner work passed for #${number}`, -30 * 1000)
-  const passScene = (remaining, records, labels = ["repo:ui"]) => scenario({ tickets: [ticket(7, { labels, comments: records })], routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7", remaining)])] })
+  const passedFor = (number, extra = "") => comment("owner-work-done", `Owner work passed for #${number}${extra}`, -30 * 1000)
+  const passScene = (remaining, records, labels = ["repo:ui"], { body = "Do the work.", gitRoutes = [] } = {}) => scenario({ tickets: [ticket(7, { labels, body, comments: records })], routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7", remaining)])], gitRoutes })
   const sessionStep = "Remaining: owner-work: run the Android emulator check"
   const lastNumber = mergedPull(7, "", "").number
   const passed = passScene(sessionStep, [passedFor(lastNumber)])
@@ -4523,6 +4523,17 @@ const branchKeyCases = async () => {
   const passedOwner = passScene(`Remaining: owner: pay the Apple Developer fee; ${sessionStep.slice("Remaining: ".length)}`, [passedFor(lastNumber)])
   await passedOwner.run()
   same("drive: a recorded pass keeps an owner item, so the ticket gets needs:owner and no close", [addedLabels(passedOwner).includes(OWNER_LABEL), only(passedOwner.calls, "closeTicket").length], [true, 0])
+  const realMeasure = { body: "Do the work.\n\n## Best approach\n\nMeasure: cold start under 2 s on the Pixel 7\n" }
+  const passMeasured = "Measured: 1.6 s cold start on the Pixel 7"
+  const measuredPass = passScene(sessionStep, [passedFor(lastNumber, `\n\n${passMeasured}`)], ["repo:ui"], realMeasure)
+  await measuredPass.run()
+  same("drive: a recorded pass with a Measured line on a ticket with a real Measure closes the ticket and copies the line into the close comment", [addedLabels(measuredPass), only(measuredPass.calls, "closeTicket").length, commentsOf(measuredPass.calls, 7).some((entry) => entry.startsWith(marked("close", "")) && entry.includes(passMeasured))], [[], 1, true])
+  const unmeasuredPass = passScene(sessionStep, [passedFor(lastNumber)], ["repo:ui"], realMeasure)
+  await unmeasuredPass.run()
+  same("drive: a recorded pass with no Measured line on a ticket with a real Measure gets the owner-work label again and no close", [addedLabels(unmeasuredPass), only(unmeasuredPass.calls, "closeTicket").length], [["owner-work"], 0])
+  const unfixedPass = passScene(sessionStep, [passedFor(lastNumber)], ["repo:ui", "Bug"], { body: "Do the work.\n\n## Permanent fix\n\n`tools/x.mjs` holds the class.\n", gitRoutes: [["--since=", ""]] })
+  await unfixedPass.run()
+  same("drive: a recorded pass on a Bug ticket whose Permanent fix path never changed goes to needs:owner and does not close", [addedLabels(unfixedPass).includes(OWNER_LABEL), only(unfixedPass.calls, "closeTicket").length], [true, 0])
 
   const headed = (number, total, offset) => comment(null, `## Part ${number} of ${total}: part ${number}\nPaths: apps/web/p${number}.ts`, offset)
   const twoSets = scenario({ tickets: [ticket(7, { comments: [partComment(1, 2, "Paths: apps/web/old.ts"), headed(1, 13, -3600 * 1000), headed(2, 13, -3500 * 1000)] })] })
