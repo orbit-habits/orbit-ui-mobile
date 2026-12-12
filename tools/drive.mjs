@@ -4729,15 +4729,15 @@ const reapExit = async (env, mem, tickets, states, exit) => {
  * The reason a worktree cannot go: it holds a repository or a linked worktree in an ignored directory. `git worktree remove`
  * deletes an ignored path with all it holds, and neither status check shows a change inside it. Null when the tree holds none.
  * `registered` holds the path of each registered worktree of each driven repository, or null when a registry was unreadable.
- * A registered worktree under the tree needs no walk. Then the fast walk skips `node_modules`, and only a tree that passes it
- * gets the full walk, which reads `node_modules` and finds a hand-made clone.
+ * A registered worktree under the tree needs no walk. Then the fast walk skips `node_modules`. No sweep and no removal reads
+ * `node_modules`: the full walk, which finds a hand-made clone there, runs in the detached process of `env.emptyTrash`, on the
+ * trash entry and before its deletion, and that process keeps an entry that holds a repository.
  */
 const nestedRepositories = (env, path, registered) => {
   if (registered === null) return { reason: "the registered worktrees are unreadable", nested: [] }
   let nested = registered.filter((other) => resolve(other).startsWith(`${resolve(path)}${sep}`))
-  for (const skipDependencies of [true, false]) {
-    if (nested.length > 0) break
-    const found = env.findRepositories(path, { skipDependencies })
+  if (nested.length === 0) {
+    const found = env.findRepositories(path, { skipDependencies: true })
     if (found === null) return { reason: "the repositories inside it are unreadable", nested: [] }
     nested = found.filter((directory) => resolve(directory) !== resolve(path))
   }
@@ -4754,7 +4754,7 @@ const trashOf = (env) => join(dirname(env.config.repos.ui), "orbit-worktrees", "
 
 /**
  * Moves a worktree to the trash and prunes its registry entry. Resolves why the tree stays, or null. The clean check runs
- * immediately before the move. A later `env.emptyTrash` deletes the files, so no tick waits for them.
+ * immediately before the move. A later `env.emptyTrash` walks the entry and deletes the files, so no tick waits for either.
  */
 const trashWorktree = async (env, repoPath, path) => {
   const status = await env.git(path, CLEAN_STATUS_ARGUMENTS)
@@ -4873,6 +4873,7 @@ const sweepTimer = (env) => {
 /**
  * Removes each finished worktree of the ui, api and landing repositories, except the primary checkout and the driver's own worktree.
  * A removal moves a clean tree to the trash, and the sweep ends with the start of its deletion, which it does not wait for.
+ * That process also runs the full walk of each entry, which reads `node_modules`, and keeps an entry that holds a repository.
  * A worktree that stays is logged once for each reason.
  * The checks of up to `SWEEP_PARALLEL` worktrees run at once, and the removals run one after the other in list order.
  * After the first worktree, no check, walk or removal starts past `SWEEP_BUDGET_MS`. `mem.sweepCursor` holds the worktrees that this
@@ -4958,8 +4959,8 @@ const sweepWorktrees = async (env, mem, states = []) => {
   const seconds = (ms) => `${Math.round(ms / 1000)}s`
   const stop = stoppedAt === null ? [] : [`stopped after ${stoppedAt} of ${ordered.length} worktrees`]
   log(env, "worktrees", "sweep", [`total ${seconds(env.clock() - startedAt)}`, ...Object.entries(phases).map(([phase, ms]) => `${phase} ${seconds(ms)}`), ...stop].join(", "))
-  // Each sweep also starts again the deletion of what an earlier one left.
-  env.emptyTrash(trashOf(env))
+  // Each sweep also starts again the walk and deletion of what an earlier one left, and logs each entry that the process kept.
+  env.emptyTrash(trashOf(env), { onKept: (path, reason) => log(env, "worktrees", "trash-kept", `${path}: ${reason}`) })
 }
 
 const MERGED_FIELDS = "number,body,mergedAt,headRefName,mergeCommit"

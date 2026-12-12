@@ -6792,6 +6792,12 @@ const sweepCases = async () => {
   await closing.run()
   const closingGit = closing.calls.filter((entry) => entry[0] === "git").map((entry) => entry.slice(1).join(" "))
   same("drive: closing a ticket keeps a worktree that holds another worktree, with its branch", [closing.calls.some((entry) => entry[0] === "trash"), closingGit.some((text) => /branch -D/.test(text)), closing.messages.some((line) => line.includes("worktree-kept") && line.includes("it holds a repository or worktree"))], [false, false, true])
+  // The fast walk finds nothing here, so a removal that goes on to the full walk shows a walk with skipDependencies false.
+  const finished = scenario({ tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }))] })], routes: [["--state merged", JSON.stringify([{ number: 30, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: "chore/ticket-7" }])]], gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]] })
+  const finishedWalks = []
+  finished.env.findRepositories = (path, options) => (finishedWalks.push(options?.skipDependencies), [path])
+  await finished.run()
+  same("drive: the removal of a finished worktree runs only the walk that skips node_modules", [finished.calls.some((entry) => entry[0] === "trash"), finishedWalks.length > 0 && finishedWalks.every((skip) => skip === true)], [true, true])
   const holder = scenario({ tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }))] })], directories: [{ pid: 5151, path: "/r/orbit-worktrees/ui/chore-ticket-7" }], routes: [["--state merged", JSON.stringify([{ number: 30, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: "chore/ticket-7" }])]], gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]] })
   await holder.run()
   const holderGit = holder.calls.filter((entry) => entry[0] === "git").map((entry) => entry.slice(1).join(" "))
@@ -6835,7 +6841,7 @@ const sweepCases = async () => {
       if (lsofFails) throw new Error("lsof failed: denied")
       return []
     }
-    timed.env.findRepositories = (path, { skipDependencies = false } = {}) => spend(skipDependencies ? 0 : walkOf(path), [path])
+    timed.env.findRepositories = (path, { skipDependencies = false } = {}) => spend(skipDependencies ? walkOf(path) : 0, [path])
     await timed.run()
     return timed.messages.filter((line) => line.includes(" worktrees sweep ")).map((line) => line.slice(line.indexOf("(") + 1, -1))
   }
@@ -6872,12 +6878,21 @@ const sweepCases = async () => {
   Object.assign(guarded.env, { findRepositories, moveToTrash, emptyTrash, git: async (cwd, args) => (cwd.startsWith(real) ? gitIn(cwd, args) : scripted(cwd, args)) })
   await guarded.run()
   const keptBy = (action) => guarded.messages.filter((line) => line.includes(action) && line.includes("it holds a repository or worktree")).length
-  same("drive: no removal path deletes a clone or a registered worktree inside node_modules, and a plain tree still goes", [existsSync(join(clone, ".git")), existsSync(join(copy, ".gitignore")), existsSync(plain), keptBy("worktree-kept"), keptBy("worktree-stays")], [true, true, false, 2, 2])
+  const keptDirectory = join(trash, ".kept")
   const emptied = async () => {
-    for (let waits = 0; waits < 500 && readdirSync(trash).length > 0; waits += 1) await new Promise((resolve) => setTimeout(resolve, 20))
-    return readdirSync(trash)
+    const waiting = () => readdirSync(trash).some((name) => !name.startsWith(".")) || !(existsSync(keptDirectory) && readdirSync(keptDirectory).some((name) => name.endsWith(".reason")))
+    for (let waits = 0; waits < 500 && waiting(); waits += 1) await new Promise((resolve) => setTimeout(resolve, 20))
+    return readdirSync(trash).filter((name) => !name.startsWith("."))
   }
-  same("drive: the sweep prunes the moved worktree, deletes its branch and deletes the trash, a leftover of a stopped deletion included", [gitIn(repos.ui, ["worktree", "list", "--porcelain"]).stdout.includes("chore/plain"), gitIn(repos.ui, ["branch", "--list", "chore/plain"]).stdout, await emptied()], [false, "", []])
+  const settled = await emptied()
+  const keptTree = existsSync(keptDirectory) ? readdirSync(keptDirectory).filter((name) => name.startsWith("handmade-") && !name.includes(".")) : []
+  same("drive: a registered worktree inside node_modules keeps its tree in the sweep, the detached process keeps the hand-made clone in the trash, and a plain tree goes", [existsSync(join(copy, ".gitignore")), existsSync(plain), keptBy("worktree-kept"), keptBy("worktree-stays"), keptTree.length, keptTree.length === 1 && existsSync(join(keptDirectory, keptTree[0], "node_modules", "package", "clone", ".git"))], [true, false, 1, 1, 1, true])
+  same("drive: the sweep prunes the moved worktree, deletes its branch and deletes the trash, a leftover of a stopped deletion included", [gitIn(repos.ui, ["worktree", "list", "--porcelain"]).stdout.includes("chore/plain"), gitIn(repos.ui, ["branch", "--list", "chore/plain"]).stdout, settled], [false, "", []])
+  const reported = []
+  const noStart = () => { throw new Error("a kept entry started a process") }
+  emptyTrash(trash, { start: noStart, onKept: (path, reason) => reported.push([path.startsWith(keptDirectory), /it holds a repository or worktree: .*clone$/.test(reason)]) })
+  emptyTrash(trash, { start: noStart, onKept: (path) => reported.push(path) })
+  same("drive: a kept trash entry is reported once, and it never starts a deletion again", reported, [[true, true]])
   let refused = null
   try { moveToTrash(trash, repos.ui) } catch (error) { refused = error.message }
   T("drive: a primary checkout never moves to the trash", existsSync(join(repos.ui, ".git")) && /not a linked worktree/.test(refused ?? ""), refused)
@@ -6886,13 +6901,14 @@ const sweepCases = async () => {
   mkdirSync(entry, { recursive: true })
   const deletions = []
   const start = (file, args, options) => { const child = Object.assign(new EventEmitter(), { unref: () => {} }); deletions.push({ file, args, detached: options.detached, child }); return child }
+  mkdirSync(join(unitTrash, ".kept", "held-entry"), { recursive: true })
   emptyTrash(unitTrash, { start })
   emptyTrash(unitTrash, { start })
   const whileRunning = deletions.length
   deletions[0].child.emit("exit", 1)
   emptyTrash(unitTrash, { start })
   deletions[1].child.emit("error", new Error("spawn rm ENOENT"))
-  same("drive: one detached deletion runs for a trash entry, and a failed one starts again on the next call", [whileRunning, deletions.map((entry) => [entry.file, entry.args.at(-1), entry.detached])], [1, [["rm", entry, true], ["rm", entry, true]]])
+  same("drive: one detached process runs for a trash entry, never one for a kept entry, and a failed one starts again on the next call", [whileRunning, deletions.map((entry) => [entry.file, entry.args.at(-1), entry.detached])], [1, [[process.execPath, entry, true], [process.execPath, entry, true]]])
   // 60 worktrees: 20 in each repository, each merged and clean, so every check needs the pull request read.
   const REPO_PATHS = { ui: "/r/ui", api: "/r/api", landing: "/r/landing" }
   const sixty = async ({ readFails = false } = {}) => {
@@ -7013,7 +7029,7 @@ const sweepCases = async () => {
   await gone.tick()
   gone.present.delete(nestedPath(gone.pathOf("chore-a")))
   const missing = await gone.tick()
-  same("drive: a cached nested path that no longer exists makes the entry a miss, and the tree is walked again and removed", [missing.reads, missing.walks, missing.removed], [1, 2, [gone.pathOf("chore-a")]])
+  same("drive: a cached nested path that no longer exists makes the entry a miss, and the tree is walked again and removed", [missing.reads, missing.walks, missing.removed], [1, 1, [gone.pathOf("chore-a")]])
   // A parent that holds a registered agent worktree stays. After the child leaves the listing, the next tick removes the parent.
   const child = nestedPath("/r/orbit-worktrees/ui/chore-parent")
   let listed = ["chore-parent", "chore-parent/.claude/worktrees/agent-1"]
@@ -7029,10 +7045,10 @@ const sweepCases = async () => {
   const slow = Array.from({ length: 10 }, (_, index) => `/r/orbit-worktrees/ui/chore-${index}`)
   const budgetScene = ({ pulls = [], cost, tickets = [] }) => {
     const scene = scenario({ driver: {}, tickets, routes: [["pullRequests(headRefName", (args) => sweepAnswer(args, () => pulls)]] })
-    const seen = { at: 0, listed: slow, checked: [], walked: [], removed: [], launched: [] }
+    const seen = { at: 0, listed: slow, checked: [], walked: [], fullWalks: [], removed: [], launched: [] }
     scene.env.clock = () => seen.at
     scene.env.worker.worktreeOccupants = () => []
-    scene.env.findRepositories = (path) => (seen.walked.push(path), seen.at += cost.walk ?? 0, [path])
+    scene.env.findRepositories = (path, { skipDependencies = false } = {}) => (seen.walked.push(path), !skipDependencies && seen.fullWalks.push(path), seen.at += skipDependencies ? cost.walk ?? 0 : cost.fullWalk ?? 0, [path])
     const { launch } = scene.env.worker
     scene.env.worker.launch = (options) => (seen.launched.push([options.order.split("\n")[0], seen.at]), launch(options))
     scene.env.moveToTrash = (_trash, path) => { seen.removed.push(path); seen.at += cost.move ?? 0 }
@@ -7046,9 +7062,9 @@ const sweepCases = async () => {
       return args.join(" ") === "rev-parse HEAD" ? { ...result, stdout: MERGED_HEAD } : result
     }
     const tick = async () => {
-      for (const list of [seen.checked, seen.walked, seen.removed]) list.length = 0
+      for (const list of [seen.checked, seen.walked, seen.fullWalks, seen.removed]) list.length = 0
       await scene.run()
-      return { checked: [...seen.checked], walked: [...seen.walked], removed: [...seen.removed] }
+      return { checked: [...seen.checked], walked: [...seen.walked], fullWalks: [...seen.fullWalks], removed: [...seen.removed] }
     }
     return { scene, seen, tick }
   }
@@ -7064,11 +7080,19 @@ const sweepCases = async () => {
   const merged30 = [{ number: 60, state: "MERGED", headRefOid: MERGED_HEAD }]
   const walking = budgetScene({ pulls: merged30, cost: { walk: 20000 } })
   const walks = [await walking.tick(), await walking.tick()]
-  same("drive: checks that run at once start no walk past the budget, and the first worktree of each sweep finishes", walks.map((tick) => [tick.walked, tick.removed]), [0, 1].map((index) => [[slow[index], slow[index]], [slow[index]]]))
+  same("drive: checks that run at once start no walk past the budget, and the first worktree of each sweep finishes", walks.map((tick) => [tick.walked, tick.removed]), [0, 1].map((index) => [[slow[index], slow[index + 1]], [slow[index]]]))
   const deleting = budgetScene({ pulls: merged30, cost: { deletion: 60000 } })
   const slowDeletion = await deleting.tick()
   const [deletingSeconds] = deleting.scene.messages.filter((line) => line.includes(" worktrees sweep ")).map((line) => Number(/total (\d+)s/.exec(line)[1]))
   T("drive: a sweep does not wait for a file deletion of 60 seconds, and removes every finished worktree in at most 30 seconds", deletingSeconds <= 30 && slowDeletion.removed.length === slow.length, JSON.stringify([deletingSeconds, slowDeletion.removed.length]))
+  const reading = budgetScene({ pulls: merged30, cost: { fullWalk: 40000 } })
+  const readingTick = await reading.tick()
+  const [readingSeconds] = reading.scene.messages.filter((line) => line.includes(" worktrees sweep ")).map((line) => Number(/total (\d+)s/.exec(line)[1]))
+  T("drive: a sweep never runs the walk that reads node_modules, so a full walk of 40 seconds never delays it past 30 seconds", readingSeconds <= 30 && readingTick.removed.length === slow.length && readingTick.fullWalks.length === 0, JSON.stringify([readingSeconds, readingTick.removed.length, readingTick.fullWalks.length]))
+  const sweeping = budgetScene({ pulls: merged30, cost: {} })
+  sweeping.scene.env.emptyTrash = (_trash, options) => { options.onKept("/r/orbit-worktrees/.trash/.kept/chore-0-1", "it holds a repository or worktree: /r/orbit-worktrees/.trash/.kept/chore-0-1/node_modules/clone") }
+  await sweeping.tick()
+  same("drive: the sweep logs a kept trash entry with its path and reason", sweeping.scene.messages.filter((line) => line.includes("trash-kept")).map((line) => /trash-kept \((.*)\)$/.exec(line)?.[1]), ["/r/orbit-worktrees/.trash/.kept/chore-0-1: it holds a repository or worktree: /r/orbit-worktrees/.trash/.kept/chore-0-1/node_modules/clone"])
   const removing = budgetScene({ pulls: merged30, cost: { move: 20000 } })
   same("drive: a sweep starts no removal past the budget, and the next sweep checks that tree again and removes it", [(await removing.tick()).removed, (await removing.tick()).removed], [slow.slice(0, 2), slow.slice(2, 4)])
   const dry = scenario({ dryRun: true })
