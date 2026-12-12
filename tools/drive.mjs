@@ -21,7 +21,7 @@ import { detailOf, errorClassOf, fresherBudget, graphqlBudgetOf, healthRecord, r
 import { changesDriver, collectCrash, crashesOfSwitch, endRun, endedWithSwitch, lastLine, markSwitch, readPin, rolledBackFrom, startedAfterSwitch, startRun, writePin } from "./lib/driver-pin.mjs"
 import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, LOCK_JUDGE_ATTEMPTS, LOCK_JUDGE_TIMEOUT_MS, LOCK_REVIEW_KIND, evaluateGateVerdict, formatOwnerQuestion, gateBlockingFindings, gateReviewArguments, gateReviewComment, gateReviewInput, judgeArguments, judgeDecisionLine, judgeDecisionNote, judgeInput, lockBlockingFindings, lockJudgeArguments, lockJudgeInput, lockOwnerVerdict, lockReviewComment, parseGateReview, parseJudgeVerdict, parseLockVerdict, parseOwnerQuestion, ticketBodyWithin } from "./lib/driver-review.mjs"
 import { readGate } from "./lib/gate-commands.mjs"
-import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUMENTS, findRepositories, hiddenChangesOf, installDependencies, parseWorktreeList } from "./lib/git-worktrees.mjs"
+import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, emptyTrash, findRepositories, hiddenChangesOf, installDependencies, moveToTrash, parseWorktreeList } from "./lib/git-worktrees.mjs"
 import { repositorySlug } from "./lib/github-auth.mjs"
 import { sentryEventSection } from "./lib/sentry-event.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
@@ -4579,20 +4579,37 @@ const nestedRepositoryReason = (env, path, registered) => nestedRepositories(env
 /** The path of each registered worktree of each driven repository. Throws when one registry is unreadable. */
 const registeredWorktrees = async (env) => (await Promise.all(REPOSITORY_KEYS.map(async (key) => parseWorktreeList(await gitText(env, env.config.repos[key], ["worktree", "list", "--porcelain"]))))).flat().map((entry) => entry.path)
 
+/** The trash of the removed worktrees: beside them, so on their volume, and inside no worktree. */
+const trashOf = (env) => join(dirname(env.config.repos.ui), "orbit-worktrees", ".trash")
+
+/**
+ * Moves a worktree to the trash and prunes its registry entry. Resolves why the tree stays, or null. The clean check runs
+ * immediately before the move. A later `env.emptyTrash` deletes the files, so no tick waits for them.
+ */
+const trashWorktree = async (env, repoPath, path) => {
+  const status = await env.git(path, CLEAN_STATUS_ARGUMENTS)
+  if (status.status !== 0) return status.stderr.trim()
+  if (status.stdout.trim() !== "") return "the tree has a change"
+  try { env.moveToTrash(trashOf(env), path) } catch (error) { return error.message }
+  const pruned = await env.git(repoPath, ["worktree", "prune"])
+  return pruned.status === 0 ? null : pruned.stderr.trim()
+}
+
 const removeWorktrees = async (env, repoKey, branches) => {
   const repoPath = env.config.repos[repoKey]
   const listed = parseWorktreeList(await gitText(env, repoPath, ["worktree", "list", "--porcelain"]))
   for (const branch of branches) {
     const entry = listed.find((candidate) => candidate.branch === branch)
     if (entry) {
-      // `git worktree remove` deletes the directory under a shell or a session whose cwd is in it.
+      if (entry.locked) { log(env, repoKey, "worktree-kept", `${entry.path}: it is locked`); continue }
+      // A removal takes the directory from under a shell or a session whose cwd is in it.
       let holders, registered
       try { holders = env.worker.directoryHolders(env.worker.processDirectories(), entry.path); registered = await registeredWorktrees(env) } catch (error) { log(env, repoKey, "worktree-kept", `${entry.path}: unreadable: ${error.message}`); continue }
       if (holders.length > 0) { log(env, repoKey, "worktree-kept", `${entry.path}: a process holds it: pid ${holders.join(", ")}`); continue }
       const nested = nestedRepositoryReason(env, entry.path, registered)
       if (nested !== null) { log(env, repoKey, "worktree-kept", `${entry.path}: ${nested}`); continue }
-      const removed = await env.git(repoPath, [...WORKTREE_REMOVE_ARGUMENTS, entry.path])
-      if (removed.status !== 0) { log(env, repoKey, "worktree-kept", removed.stderr.trim()); continue }
+      const kept = await trashWorktree(env, repoPath, entry.path)
+      if (kept !== null) { log(env, repoKey, "worktree-kept", `${entry.path}: ${kept}`); continue }
     }
     await deleteLocalBranch(env, repoKey, branch)
   }
@@ -4685,7 +4702,8 @@ const sweepTimer = (env) => {
 
 /**
  * Removes each finished worktree of the ui, api and landing repositories, except the primary checkout and the driver's own worktree.
- * A removal never forces: git refuses a changed tree. A worktree that stays is logged once for each reason.
+ * A removal moves a clean tree to the trash, and the sweep ends with the start of its deletion, which it does not wait for.
+ * A worktree that stays is logged once for each reason.
  * The checks of up to `SWEEP_PARALLEL` worktrees run at once, and the removals run one after the other in list order.
  * After the first worktree, no check, walk or removal starts past `SWEEP_BUDGET_MS`. `mem.sweepCursor` holds the worktrees that this
  * sweep did not reach, and the next sweep starts at the first of them that still exists.
@@ -4751,9 +4769,9 @@ const sweepWorktrees = async (env, mem, states = []) => {
       if (mem.keptWorktrees.get(entry.path) !== reason) { mem.keptWorktrees.set(entry.path, reason); log(env, repoKey, "worktree-stays", `${entry.path}: ${reason}`) }
       continue
     }
-    const removed = await timed("removal", () => env.git(repoPath, [...WORKTREE_REMOVE_ARGUMENTS, entry.path]))
-    if (removed.status !== 0) {
-      const failure = `removal refused: ${removed.stderr.trim()}`
+    const kept = await timed("removal", () => trashWorktree(env, repoPath, entry.path))
+    if (kept !== null) {
+      const failure = `removal refused: ${kept}`
       if (mem.keptWorktrees.get(entry.path) !== failure) { mem.keptWorktrees.set(entry.path, failure); log(env, repoKey, "worktree-stays", `${entry.path}: ${failure}`) }
       continue
     }
@@ -4770,6 +4788,8 @@ const sweepWorktrees = async (env, mem, states = []) => {
   const seconds = (ms) => `${Math.round(ms / 1000)}s`
   const stop = stoppedAt === null ? [] : [`stopped after ${stoppedAt} of ${ordered.length} worktrees`]
   log(env, "worktrees", "sweep", [`total ${seconds(env.clock() - startedAt)}`, ...Object.entries(phases).map(([phase, ms]) => `${phase} ${seconds(ms)}`), ...stop].join(", "))
+  // Each sweep also starts again the deletion of what an earlier one left.
+  env.emptyTrash(trashOf(env))
 }
 
 const MERGED_FIELDS = "number,body,mergedAt,headRefName,mergeCommit"
@@ -6502,6 +6522,8 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     workerRun: workerRunWith(),
     findRepositories,
     exists: existsSync,
+    moveToTrash,
+    emptyTrash,
     dependencies: installDependencies,
     // The red test check runs in its own process group with a hard bound. Its last stdout line is the JSON outcome.
     redCheck: (repoPath, base, head, worktree) => runBounded(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "red-check.mjs"), repoPath, base, head, ...(worktree === null ? [] : [worktree])], { timeoutMs: RED_TIMEOUT_MS }),
