@@ -451,6 +451,14 @@ const stackCases = async () => {
   await merged.run()
   same("drive: a stacked child whose parent merged is retargeted to main, updated, and asked for a review, and it does not merge in that tick", [only(merged.calls, "merge").map((call) => call[2]), only(merged.calls, "retarget"), only(merged.calls, "updateBranch"), commentsOf(merged.calls, 31)], [[30], [["retarget", "ui", 31, "main"]], [["updateBranch", "ui", 31]], [marked("record", `driver update-branch -> ${NEXT_HEAD}`), marked("request", PLAIN)]])
   same("drive: the order of the calls on a stacked child after its parent merged is merge, retarget, update, request", merged.calls.map((call) => call[0]).filter((name) => ["merge", "retarget", "updateBranch", "comment"].includes(name)), ["merge", "retarget", "updateBranch", "comment", "comment"])
+  // A build whose first launch left a worktree and no pull request launches again on that worktree: the base of this launch replaces the one of the last.
+  const relaunch = async (options) => {
+    const scene = scenario({ gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]], ...options })
+    await scene.run()
+    return [scene.launched.length, only(scene.calls, "git").map((call) => call.join(" ")).filter((text) => text.includes("orbitBase"))]
+  }
+  same("drive: a build that reuses its worktree after its parent merged unsets the stale base of its branch", await relaunch({ tickets: [ticket(7)] }), [1, ["git config --unset branch.chore/ticket-7.orbitBase"]])
+  same("drive: a build that reuses its worktree while its parent pull request is open writes the parent as the base of its branch", await relaunch({ tickets: [ticket(7, { blockedBy: [blocker(5)] })], pulls: { ui: [lower()] } }), [1, ["git config branch.chore/ticket-7.orbitBase chore/ticket-5"]])
   const blockingReview = (sha) => review(CHANGES_REQUESTED, sha, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: one" }] })
   const stackedFix = scenario({ tickets: [ticket(5), ticket(6, { blockedBy: [blocker(5)] })], pulls: { ui: [level(30, 5, "chore/ticket-5", "main", HEAD, { checks: running }), level(31, 6, "chore/ticket-6", "chore/ticket-5", second, { reviews: [blockingReview(second)] })] } })
   await stackedFix.run()
@@ -1128,6 +1136,20 @@ const pushCases = async () => {
   same("drive: the push of the driver writes the ticket comment, one review request and the record comments on the new pull request and empties the queue", [commentsOf(build.calls, 40).map((body) => body.split("\n")[1]), queuedPushes(build)], [["Ticket thomasluizon/orbit-tickets#7: Ticket 7", PLAIN, `worker s1 -> ${NEXT_HEAD}`], []])
   same("drive: an unknown label is logged once", build.messages.filter((line) => line.includes("label-unknown")).length, 1)
   same("drive: each protected label of orbit-pull.md is dropped and logged once", build.messages.filter((line) => line.includes("label-protected")).map((line) => line.split("\"")[1]), ["GATE", "parked", "flag:approved", "needs:owner", "design-system"])
+
+  // A branch that the driver stacked on its parent opens its pull request into the parent while the remote holds it, and into main once the parent merged.
+  const stackedPush = async (parentOnRemote) => {
+    const scene = scenario({ tickets: [ticket(7)], routes: [labels], gitRoutes: unpushed(pullText, ["config --get", "chore/ticket-5\n"], ...(parentOnRemote ? [["ls-remote --heads origin chore/ticket-5", `${HEAD}\trefs/heads/chore/ticket-5\n`]] : [])), workerRuns: () => ({ status: 0, stdout: "https://github.com/orbit-habits/orbit-ui-mobile/pull/40\n", stderr: "" }) })
+    await scene.run()
+    await scene.run()
+    return scene
+  }
+  const onParent = await stackedPush(true)
+  const afterParent = await stackedPush(false)
+  const baseOfCreate = (scene) => createsOf(scene).map((args) => args[args.indexOf("--base") + 1])
+  const diffsOf = (scene) => only(scene.calls, "git").map((call) => call.join(" ")).filter((text) => text.includes("diff --name-only"))
+  same("drive: a stacked branch whose parent is on the remote opens its pull request into the parent and reads its review diff against the parent", [baseOfCreate(onParent), diffsOf(onParent).every((text) => text.includes("origin/chore/ticket-5...")), diffsOf(onParent).length > 0, only(onParent.calls, "updateBranch").length], [["chore/ticket-5"], true, true, 0])
+  same("drive: a stacked branch whose parent left the remote opens its pull request into main, takes the update of main before its first review, and asks for no review at the old head", [baseOfCreate(afterParent), only(afterParent.calls, "updateBranch").map((call) => call[2]), commentsOf(afterParent.calls, 40).some((body) => body.includes("request"))], [["main"], [40], false])
 
   // A fix worker on pull 30 commits and exits. Its reap queues the commits with the number of that pull request, and the same tick pushes them.
   const blocking = review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: one" }] })

@@ -3491,8 +3491,6 @@ const prepareWorktree = async (env, repoKey, branch, fresh, place, base = PROTEC
       }
     }
     await gitText(env, repoPath, reuse ? ["worktree", "add", path, branch] : ["worktree", "add", "-b", branch, path, `origin/${base}`])
-    // The size hook, the gate hook and the push step read the base of a stacked branch here, and a branch on main has none.
-    await env.git(repoPath, base === PROTECTED_BRANCH ? ["config", "--unset", baseKeyOf(branch)] : ["config", baseKeyOf(branch), base])
   } else {
     await gitText(env, repoPath, ["fetch", "origin", branch])
     const local = (await env.git(repoPath, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])).status === 0
@@ -3673,8 +3671,8 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   forget(env, preparationKey(repoKey, branch))
   if (!location.listed) await provisionDependencies(env, repoKey, ticket, worktree)
   const headBefore = await gitText(env, worktree, ["rev-parse", "HEAD"])
-  // The remote ref of a merged parent stays after its branch leaves GitHub, because no fetch prunes. The size hook and the push step read the base of the open pull request here at every launch.
-  if (pull !== null) await env.git(env.config.repos[repoKey], base === PROTECTED_BRANCH ? ["config", "--unset", baseKeyOf(branch)] : ["config", baseKeyOf(branch), base])
+  // The remote ref of a merged parent stays after its branch leaves GitHub, because no fetch prunes. The size hook and the push step read the base of this launch here, at every launch: a worktree that a launch without a pull request left behind holds the base of that launch.
+  await env.git(env.config.repos[repoKey], base === PROTECTED_BRANCH ? ["config", "--unset", baseKeyOf(branch)] : ["config", baseKeyOf(branch), base])
   const place = { repoKey, repoPath: env.config.repos[repoKey], worktree, branch, base }
   const logFile = join(env.stateDir, "logs", `${logName}.log`)
   // The GitHub hook of the worker lets it edit only the pull request of this branch, from this worktree.
@@ -3790,11 +3788,12 @@ const openPullNumber = async (env, repoKey, branch) => {
   return Number.isInteger(number) && number > 0 ? number : null
 }
 
-/** The base of a new pull request: the branch that the worker stacked on while the remote still holds it (a parent that merged is gone), else main. */
+/** The base of a new pull request: the branch that the worker stacked on while the remote still holds it (a parent that merged is gone), else main. `gone` is true when the stacked base left the remote. */
 const pullBaseOf = async (env, worktree, branch) => {
   const read = await env.git(worktree, ["config", "--get", baseKeyOf(branch)])
-  const base = read.status === 0 ? read.stdout.trim() : ""
-  return base !== "" && (await env.git(worktree, ["ls-remote", "--heads", "origin", base])).stdout.trim() !== "" ? base : PROTECTED_BRANCH
+  const configured = read.status === 0 ? read.stdout.trim() : ""
+  const held = configured !== "" && (await env.git(worktree, ["ls-remote", "--heads", "origin", configured])).stdout.trim() !== ""
+  return { base: held ? configured : PROTECTED_BRANCH, gone: configured !== "" && configured !== PROTECTED_BRANCH && !held }
 }
 
 /**
@@ -3831,7 +3830,7 @@ const openPull = async (env, mem, ticket, { repoKey, branch, worktree, ticketNum
   const labels = await knownLabels(env, mem, repoKey, branch, labelLine?.[1].split(",").map((label) => label.trim()).filter(Boolean) ?? [])
   const bodyFile = join(env.stateDir, "pull-body.md")
   writeFileSync(bodyFile, `${(labelLine ? rest.slice(first + 1) : rest).join("\n").trim()}\n`)
-  const created = await env.workerRun(worktree, "gh", ["pr", "create", "--base", await pullBaseOf(env, worktree, branch), "--head", branch, "--title", title.trim(), "--body-file", bodyFile, ...labels.flatMap((label) => ["--label", label])])
+  const created = await env.workerRun(worktree, "gh", ["pr", "create", "--base", (await pullBaseOf(env, worktree, branch)).base, "--head", branch, "--title", title.trim(), "--body-file", bodyFile, ...labels.flatMap((label) => ["--label", label])])
   rmSync(bodyFile, { force: true })
   if (created.status !== 0) throw new Error(`gh pr create failed: ${oneLine(created.stderr)}`)
   return Number(/\/pull\/(\d+)/.exec(created.stdout)?.[1]) || null
@@ -3890,7 +3889,7 @@ const requestAtPush = async (env, mem, ticket, entry, number, { tickets, states,
     return markPush(env, entry, { requested: entry.head })
   }
   if (existing !== null && unansweredRequests(existing, runs).length > 0) return entry
-  const base = existing?.baseRef ?? await pullBaseOf(env, entry.worktree, entry.branch)
+  const base = existing?.baseRef ?? (await pullBaseOf(env, entry.worktree, entry.branch)).base
   const diff = await branchDiffOf(env, entry.worktree, base, entry.head)
   if (diff === null) return entry
   const sameDiffAs = existing === null ? [] : await sameDiffOf(env, entry.worktree, { ...existing, headSha: entry.head }, base, { fetch: false })
@@ -3940,10 +3939,21 @@ const pushOne = async (env, mem, ticket, entry, context) => {
       throw new Error(`git push failed: ${oneLine(pushed.stderr)}`)
     }
   }
-  const number = entry.prNumber ?? await openPullNumber(env, repoKey, branch) ?? await openPull(env, mem, ticket, entry)
+  const open = entry.prNumber ?? await openPullNumber(env, repoKey, branch)
+  // The parent merged while the worker ran: the new pull request targets main, and its branch still holds the commits of the parent from before the squash.
+  // Its diff on GitHub and its review would count merged code, so the branch takes main first. The review waits for the next plan, which reads the updated head.
+  const orphaned = open === null && (await pullBaseOf(env, worktree, branch)).gone
+  const number = open ?? await openPull(env, mem, ticket, entry)
+  if (orphaned && number !== null) {
+    try {
+      await updateBranch(env, repoKey, { number, headSha: head })
+    } catch (error) {
+      log(env, `ticket#${entry.ticketNumber}`, "update-failed", `${branch} (#${number}) did not take main after its parent merged: ${oneLine(error.message)}`)
+    }
+  }
   // Before the request, so its plan sees the change as applied.
   if (number !== null && entry.applies && ticket) await recordApplied(env, ticket, { branch, prNumber: number, through: entry.applies })
-  if (number !== null) await requestAtPush(env, mem, ticket, entry, number, context)
+  if (number !== null && !orphaned) await requestAtPush(env, mem, ticket, entry, number, context)
   if (number !== null && sessionId) await recordCommits(env, repoKey, number, sessionId, shas)
   return "pushed"
 }
