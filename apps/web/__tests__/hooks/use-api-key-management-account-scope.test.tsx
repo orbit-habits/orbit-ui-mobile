@@ -33,7 +33,7 @@ let queryClient: QueryClient
 
 function renderManagement() {
   return renderHook(() =>
-    useApiKeyManagement({ hasProAccess: true, queryClient, t: (key: string) => key }),
+    useApiKeyManagement({ hasProAccess: true, queryClient, onRevokeGrantRequired: async () => {}, t: (key: string) => key }),
   )
 }
 
@@ -94,12 +94,12 @@ it('does not return an old key or consume the next account grant', async () => {
 })
 
 it('refreshes the profile count and updates the cached key list', async () => {
-  const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+  queryClient.setQueryData(profileKeys.all, {})
   queryClient.setQueryData(apiKeyKeys.lists(), [createMockApiKey({ id: 'existing-key', name: 'Existing' })])
   mocks.createApiKey.mockResolvedValue({ success: true, response: createMockApiKeyCreateResponse({ id: 'new-key', name: 'Scoped key', key: 'orbit_sk_new' }) })
   const { result } = renderManagement()
   await act(async () => { await result.current.handleCreateKey({ name: 'Scoped key', scopes: ['read_habits'] }, async () => {}) })
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: profileKeys.all })
+  expect(queryClient.getQueryState(profileKeys.all)?.isInvalidated).toBe(true)
   const cached = queryClient.getQueryData<{ id: string; key?: string }[]>(apiKeyKeys.lists())
   expect(cached?.map((entry) => entry.id)).toEqual(['new-key', 'existing-key'])
   expect(cached?.[0]).not.toHaveProperty('key')

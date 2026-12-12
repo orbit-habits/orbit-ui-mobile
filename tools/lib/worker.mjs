@@ -200,6 +200,8 @@ export const workerEnvironmentFor = (parentEnvironment, token) => {
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
     CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: "1",
     BRAIN_SESSION_CAPTURE: "1",
+    // A worker run waits on long tool calls between turns, so it keeps the long cache TTL that a short print run does not need.
+    CLAUDE_CODE_PROMPT_CACHE_TTL: "1h",
     GH_TOKEN: token,
   }
   if (parentEnvironment.CLAUDE_CODE_TMPDIR) environment.CLAUDE_CODE_TMPDIR = parentEnvironment.CLAUDE_CODE_TMPDIR

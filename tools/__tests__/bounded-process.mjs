@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, symlinkSync } from "node:fs"
 import { join } from "node:path"
 
-import { runBounded } from "../lib/bounded-process.mjs"
+import { childEnvironment, runBounded } from "../lib/bounded-process.mjs"
 import { processIsRunning, root, T, stage } from "./_harness.mjs"
 
 // A shell would expand, split or redirect these. The child must receive each one unchanged.
@@ -60,6 +60,13 @@ export const cases = async () => {
   T("bounded-process.mjs: caller-supplied stdin stays bounded and is never inherited", piped.status === 0 && piped.stdout === "bounded-input", JSON.stringify(piped))
 
   await literalProgramAndArguments()
+
+  const parent = { PATH: "/usr/bin" }
+  T("bounded-process.mjs: a claude -p child gets the short cache TTL", childEnvironment("claude", ["-p", "x"], parent)?.CLAUDE_CODE_PROMPT_CACHE_TTL === "5m" && !("CLAUDE_CODE_PROMPT_CACHE_TTL" in parent))
+  T("bounded-process.mjs: a claude path with an .exe suffix gets the short cache TTL", childEnvironment("C:/bin/claude.exe", ["-p"], parent)?.CLAUDE_CODE_PROMPT_CACHE_TTL === "5m")
+  T("bounded-process.mjs: a cache TTL that the caller sets wins", childEnvironment("claude", ["-p"], { ...parent, CLAUDE_CODE_PROMPT_CACHE_TTL: "1h" }).CLAUDE_CODE_PROMPT_CACHE_TTL === "1h")
+  T("bounded-process.mjs: a claude call without -p keeps its environment", childEnvironment("claude", ["auth", "status"], parent) === parent)
+  T("bounded-process.mjs: another program keeps its environment", childEnvironment("git", ["-p"], parent) === parent && childEnvironment("node", ["-p"], undefined) === undefined)
 
   const pidFile = stage("bounded-process/descendant.pid", "")
   const script = stage(

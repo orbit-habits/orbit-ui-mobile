@@ -762,6 +762,15 @@ export const PostApiAiPendingOperationsIdExecuteResponse = zod.object({
   "toolCallId": zod.string().nullish(),
   "pendingOperationId": zod.uuid().nullish()
 }))
+})]).optional(),
+  "nextAction": zod.union([zod.null(),zod.object({
+  "offerKey": zod.string(),
+  "kind": zod.string(),
+  "label": zod.string(),
+  "surface": zod.string().nullish(),
+  "prompt": zod.string().nullish(),
+  "entityId": zod.uuid().nullish(),
+  "date": zod.iso.date().nullish()
 })]).optional()
 })
 
@@ -930,6 +939,15 @@ export const PostApiAiClarificationsOperationIdResolveResponse = zod.object({
   "toolCallId": zod.string().nullish(),
   "pendingOperationId": zod.uuid().nullish()
 }))
+})]).optional(),
+  "nextAction": zod.union([zod.null(),zod.object({
+  "offerKey": zod.string(),
+  "kind": zod.string(),
+  "label": zod.string(),
+  "surface": zod.string().nullish(),
+  "prompt": zod.string().nullish(),
+  "entityId": zod.uuid().nullish(),
+  "date": zod.iso.date().nullish()
 })]).optional()
 })
 
@@ -2313,6 +2331,17 @@ export const PostApiChatReadsRefreshResponse = zod.object({
 })]).optional()
 })
 })
+
+
+export const PostApiChatBlocksBlockIdCloseParams = zod.object({
+  "blockId": zod.uuid()
+})
+
+export const PostApiChatBlocksBlockIdCloseHeader = zod.object({
+  "api-version": zod.string().optional()
+})
+
+export const PostApiChatBlocksBlockIdCloseResponse = zod.void()
 
 
 export const GetApiChatRecordsKindParams = zod.object({
@@ -5218,6 +5247,15 @@ export const PostApiChatHabitSuggestionsPreviewResponse = zod.object({
   "toolCallId": zod.string().nullish(),
   "pendingOperationId": zod.uuid().nullish()
 }))
+})]).optional(),
+  "nextAction": zod.union([zod.null(),zod.object({
+  "offerKey": zod.string(),
+  "kind": zod.string(),
+  "label": zod.string(),
+  "surface": zod.string().nullish(),
+  "prompt": zod.string().nullish(),
+  "entityId": zod.uuid().nullish(),
+  "date": zod.iso.date().nullish()
 })]).optional()
 })
 
@@ -5408,6 +5446,15 @@ export const PostApiChatHabitSuggestionsPreviewAllResponse = zod.object({
   "toolCallId": zod.string().nullish(),
   "pendingOperationId": zod.uuid().nullish()
 }))
+})]).optional(),
+  "nextAction": zod.union([zod.null(),zod.object({
+  "offerKey": zod.string(),
+  "kind": zod.string(),
+  "label": zod.string(),
+  "surface": zod.string().nullish(),
+  "prompt": zod.string().nullish(),
+  "entityId": zod.uuid().nullish(),
+  "date": zod.iso.date().nullish()
 })]).optional()
 })
 
@@ -7894,6 +7941,10 @@ export const getApiAiProactiveCurrentResponseFactsTwoTimedMinutesRegExpTwo = new
 export const getApiAiProactiveCurrentResponseFactsTwoTotalCompletionsRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const getApiAiProactiveCurrentResponseFactsTwoTotalScheduledRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const getApiAiProactiveCurrentResponseFactsTwoBadHabitSlipsRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const getApiAiProactiveCurrentResponseFactsTwoPreviousCompletionsRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const getApiAiProactiveCurrentResponseFactsTwoWeekHabitsItemDoneRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const getApiAiProactiveCurrentResponseFactsTwoWeekHabitsItemScheduledRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const getApiAiProactiveCurrentResponseFactsTwoWeekHabitsItemPreviousDoneRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 
 
 export const GetApiAiProactiveCurrentResponse = zod.object({
@@ -7924,7 +7975,13 @@ export const GetApiAiProactiveCurrentResponse = zod.object({
   "badHabitSlips": zod.union([zod.int(),zod.stringFormat('int32', getApiAiProactiveCurrentResponseFactsTwoBadHabitSlipsRegExpTwo)]).nullish(),
   "hadScheduledHabitsYesterday": zod.boolean().nullish(),
   "hadPositiveLogsYesterday": zod.boolean().nullish(),
-  "hadRecentActivity": zod.boolean().nullish()
+  "hadRecentActivity": zod.boolean().nullish(),
+  "previousCompletions": zod.union([zod.int(),zod.stringFormat('int32', getApiAiProactiveCurrentResponseFactsTwoPreviousCompletionsRegExpTwo)]).nullish(),
+  "weekHabits": zod.array(zod.object({
+  "done": zod.union([zod.int(),zod.stringFormat('int32', getApiAiProactiveCurrentResponseFactsTwoWeekHabitsItemDoneRegExpTwo)]),
+  "scheduled": zod.union([zod.int(),zod.stringFormat('int32', getApiAiProactiveCurrentResponseFactsTwoWeekHabitsItemScheduledRegExpTwo)]),
+  "previousDone": zod.union([zod.int(),zod.stringFormat('int32', getApiAiProactiveCurrentResponseFactsTwoWeekHabitsItemPreviousDoneRegExpTwo)])
+})).nullish()
 })]),
   "parts": zod.array(zod.union([zod.object({
   "type": zod.enum(['text']),

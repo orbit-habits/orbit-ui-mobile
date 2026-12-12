@@ -43,7 +43,7 @@ it('runs the must-pass cases at k=3 and the other cases at k=1, as two runs', ()
   // Producer: promptfoo 0.125.1 appendRunEvalOptionsForTestCase repeats a test `testCase.options.repeat` times, and a
   // global repeat only where a test names none. No config holds a global repeat that could disagree with the k of a case.
   for (const [name, tests] of [['must-pass', 'file://tests.mjs:mustPass'], ['other', 'file://tests.mjs:other']]) {
-    expect(configuration(name)).toMatchObject({ tests, evaluateOptions: { maxConcurrency: 1 } })
+    expect(configuration(name)).toMatchObject({ tests, evaluateOptions: { maxConcurrency: 4 } })
     expect(configuration(name).evaluateOptions).not.toHaveProperty('repeat')
   }
   expect(mustPass().map(({ options }) => options.repeat)).toEqual(Array(90).fill(MUST_PASS_ATTEMPTS))

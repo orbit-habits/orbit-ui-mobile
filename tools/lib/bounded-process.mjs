@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process"
+import { basename } from "node:path"
 
 const killTree = (pid) => {
   if (!Number.isInteger(pid) || pid <= 0) return
@@ -17,6 +18,17 @@ const killTree = (pid) => {
 export const MAX_OUTPUT_BYTES = 32 * 1024 * 1024
 
 /**
+ * The environment of the child. A `claude -p` run gets the short cache TTL, because on a subscription the CLI writes the
+ * cache of a print run with the long TTL at the higher write price, and a short run never comes back to it after five minutes.
+ * A value that the caller sets wins, so a long agentic run can keep the long TTL.
+ */
+export const childEnvironment = (file, args, env) => {
+  if (basename(String(file)).replace(/\.(exe|cmd)$/i, "") !== "claude" || args?.[0] !== "-p") return env
+  const base = env ?? process.env
+  return base.CLAUDE_CODE_PROMPT_CACHE_TTL ? base : { ...base, CLAUDE_CODE_PROMPT_CACHE_TTL: "5m" }
+}
+
+/**
  * Run one child with a hard wall-clock bound. Each child leads a process group that the kill reaches,
  * so a timeout or cancellation cannot leave grandchildren running.
  * Always resolves, never rejects: a child that cannot start is reported through `error`.
@@ -30,7 +42,7 @@ export const runBounded = (file, args, { cwd, env, timeoutMs, maxBuffer = MAX_OU
       signal?.throwIfAborted()
       child = spawn(file, args, {
         cwd,
-        env,
+        env: childEnvironment(file, args, env),
         detached: true,
         stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
         windowsHide: true,

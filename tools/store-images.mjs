@@ -34,7 +34,8 @@ const CANVAS = "#09090B"
 const FG = "#F4F4F6"
 const BEZEL = "#131315"
 const PRIMARY = "#C4530F"
-const MASCOT_BY_SLUG = {
+export const DEFAULT_MASCOT = "orbit-mascot.svg"
+export const MASCOT_BY_SLUG = {
   "01-conversation": "orbit-mascot-pensando.svg",
   "03-create": "orbit-mascot-pensando.svg",
   "05-progress": "orbit-mascot-feliz.svg",
@@ -143,7 +144,7 @@ export const run = async ({ root, raw, out, slot, slug, locale }) => {
       for (const job of jobs) {
         const shot = join(raw, spec.raw, loc, `${job.slug}.png`)
         const size = await sharp(shot).metadata()
-        const mascotName = MASCOT_BY_SLUG[job.slug] ?? "orbit-mascot.svg"
+        const mascotName = MASCOT_BY_SLUG[job.slug] ?? DEFAULT_MASCOT
         const png = await renderFrame({
           spec, headline: job.headline, note: job.note, mascotMarkup: brand.mascot(mascotName), wordmarkMarkup: brand.wordmark, shot, size, fonts: brand.fonts,
         })

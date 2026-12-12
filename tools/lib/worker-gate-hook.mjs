@@ -25,6 +25,9 @@ const TOOLS_SOURCE = /^(?:tools|\.claude)\//
 const TOOLS_TESTS = "tools/__tests__"
 const WEB = "apps/web"
 const WEB_TIMINGS = "vitest/shard-timings.json"
+const MOBILE = "apps/mobile"
+/** The most mobile test files of one gate command. Mobile has no recorded test times, so this budget is a count. Measured 2026-12-12 on an 18-core Mac at the local `maxWorkers: "25%"` with a load average of 10 to 26: one `--shard` of 236 of 707 listed files took 128 to 190 s, inside `SHARD_BUDGET_MS`. */
+export const MOBILE_COMMAND_FILES = 240
 /** The most recorded `chromium` test time that the gate runs. That project runs one file at a time, so the budget is half a command limit. */
 const CHROMIUM_BUDGET_MS = COMMAND_TIMEOUT_MS / 2
 /** The most recorded test time of the other web projects in one command. A larger set runs as more `--shard` commands, each with its own limit. */
@@ -88,7 +91,7 @@ const relatedTests = (top, directory, files, spawn) => {
   const match = /@@RESULT@@(.*)$/m.exec(result.stdout ?? "")
   if (result.status !== 0 || result.error || match === null) {
     const reason = result.error?.message ?? tailOf(String(result.stderr || result.stdout || `exit ${result.status}`))
-    console.error(`The gate hook could not list the related tests, so CI runs the chromium tests. ${reason}`)
+    console.error(`The gate hook could not list the related tests, so CI runs what the gate leaves out. ${reason}`)
     return null
   }
   const inWorkspace = (path) => relative(realpathSync(directory), path).split(sep).join("/")
@@ -102,6 +105,22 @@ const recordedMs = (recorded = {}, files) => {
   return files.reduce((sum, file) => sum + (recorded[file] ?? median), 0)
 }
 
+/** The one `vitest related` command on the changed files. */
+const relatedRun = (files, ...options) => ["related", "--run", "--passWithNoTests", ...options, ...files]
+
+/** The first shards of `count` that fit `VITEST_BUDGET_MS` together, each a `vitest run` of the listed test files. CI runs the others. */
+const shardRuns = (count, tests, ...options) => Array.from({ length: Math.min(count, Math.floor(VITEST_BUDGET_MS / SHARD_BUDGET_MS)) }, (_, index) => ["run", "--passWithNoTests", ...options, `--shard=${index + 1}/${count}`, ...tests])
+
+/**
+ * The mobile runs: one command for a related list of at most `MOBILE_COMMAND_FILES`, else shards of that list. A change to a setup
+ * file relates every mobile test. A failed list keeps the one command.
+ */
+const mobileRuns = (top, files, spawn) => {
+  const tests = Object.values(relatedTests(top, join(top, MOBILE), files, spawn) ?? {}).flat()
+  const shards = Math.ceil(tests.length / MOBILE_COMMAND_FILES)
+  return shards > 1 ? shardRuns(shards, tests) : [relatedRun(files)]
+}
+
 /**
  * The `vitest` arguments of a workspace before its changed files, one command for each. The web `chromium` tests run only when the
  * durations that CI records for them fit the budget. CI runs every `chromium` test. The other web projects run as one command up to
@@ -112,18 +131,18 @@ const recordedMs = (recorded = {}, files) => {
  */
 const vitestRuns = (top, workspace, files, spawn) => {
   const directory = join(top, workspace)
-  if (workspace !== WEB || !existsSync(join(directory, WEB_TIMINGS))) return [["related", "--run", "--passWithNoTests", ...files]]
+  if (workspace === MOBILE) return mobileRuns(top, files, spawn)
+  if (workspace !== WEB || !existsSync(join(directory, WEB_TIMINGS))) return [relatedRun(files)]
   const { chromium, jsdom } = JSON.parse(readFileSync(join(directory, WEB_TIMINGS), "utf8")).durationMsByFile
   const listed = relatedTests(top, directory, files, spawn)
-  if (listed === null) return [["related", "--run", "--passWithNoTests", "--project=!chromium", ...files]]
+  if (listed === null) return [relatedRun(files, "--project=!chromium")]
   const { chromium: browserTests = [], ...otherProjects } = listed
   const others = Object.values(otherProjects).flat()
   const otherMs = recordedMs(jsdom, others)
   const shards = Math.ceil(otherMs / SHARD_BUDGET_MS)
-  const kept = Math.min(shards, Math.floor(VITEST_BUDGET_MS / SHARD_BUDGET_MS))
-  const rest = shards <= 1 ? [["related", "--run", "--passWithNoTests", "--project=!chromium", ...files]] : Array.from({ length: kept }, (_, index) => ["run", "--passWithNoTests", "--project=!chromium", `--shard=${index + 1}/${shards}`, ...others])
+  const rest = shards <= 1 ? [relatedRun(files, "--project=!chromium")] : shardRuns(shards, others, "--project=!chromium")
   const chromiumMs = recordedMs(chromium, browserTests)
-  const browser = chromiumMs <= CHROMIUM_BUDGET_MS && Math.min(otherMs, kept * SHARD_BUDGET_MS) + chromiumMs <= VITEST_BUDGET_MS ? [["related", "--run", "--passWithNoTests", "--project=chromium", ...files]] : []
+  const browser = chromiumMs <= CHROMIUM_BUDGET_MS && Math.min(otherMs, rest.length * SHARD_BUDGET_MS) + chromiumMs <= VITEST_BUDGET_MS ? [relatedRun(files, "--project=chromium")] : []
   return [...rest, ...browser]
 }
 

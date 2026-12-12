@@ -37,7 +37,7 @@ class GradeFailure extends Error {}
 // that removes a runner value.
 export function graderEnvironment(environment = process.env) {
   const kept = Object.entries(environment).filter(([key]) => !key.startsWith('ORBIT_EVAL_') && !accountOverride.test(key) && key !== 'CLAUDE_CONFIG_DIR')
-  return { ...Object.fromEntries(kept), CLAUDE_CODE_DISABLE_ATTACHMENTS: '1' }
+  return { ...Object.fromEntries(kept), CLAUDE_CODE_DISABLE_ATTACHMENTS: '1', CLAUDE_CODE_PROMPT_CACHE_TTL: '5m' }
 }
 
 function runCli(prompt, schema, environment, directory, signal) {
