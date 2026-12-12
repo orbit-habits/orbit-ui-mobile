@@ -51,10 +51,10 @@ gh workflow run release.yml --repo <owner>/<repo> --ref main -f environment=<pro
 
 Production needs staging to serve the same commit with healthy status. Web and Android also need green PR Tests and Guards at the selected SHA. The train never bypasses staging admission. Add `-f force_unstaged=true -f override_reason="<reason>"` to a hand dispatch only when the owner asks for it.
 
-`gh workflow run` returns no run id. Record the dispatch time and the `main` SHA. List the recent runs and select the unique new run with that `main` SHA. If no unique run matches, stop.
+`gh workflow run` prints the URL of the run that it created. Take the run id from that URL. If it prints no URL, stop. Use the `headSha` of that run as the workflow SHA, because `main` can move before the run starts.
 
 ```text
-gh run list --repo <owner>/<repo> --workflow release.yml --branch main --limit 10 --json databaseId,headSha,createdAt,event,status,conclusion,url,displayTitle,headBranch
+gh run view <databaseId> --repo <owner>/<repo> --json headSha,status,conclusion,url
 node tools/wait-release.mjs --repo <owner>/<repo> --run <databaseId> --sha <planned SHA> --workflow-sha <main workflow SHA> --service-url <selected service origin>
 ```
 

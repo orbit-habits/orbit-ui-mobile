@@ -240,19 +240,17 @@ const fileOwed = async (ctx, state) => {
 const dispatchRelease = async (ctx, state, step) => {
   const args = dispatchArguments(step.command, step.environment, step.plannedSha, ctx.ports.slug)
   if (args === null) return stopTrain(ctx, state, step, "the pinned dispatch command has an unexpected shape")
-  await dispatchWith(ctx, state, step, args, SERVICES[step.service].repoKey)
+  await dispatchWith(ctx, state, step, args)
 }
 
 /** Writes the step as dispatching before the dispatch, so a restart never dispatches it twice. */
-const dispatchWith = async (ctx, state, step, args, repoKey) => {
-  try {
-    step.mainSha = await ctx.ports.mainHead(repoKey)
-  } catch (error) { return stopTrain(ctx, state, step, `main head unreadable: ${error.message}`) }
+const dispatchWith = async (ctx, state, step, args) => {
   step.dispatchedAt = ctx.now()
+  step.dispatchedRunId = null
   step.state = "dispatching"
   save(ctx, state)
   try {
-    await ctx.ports.dispatch(args)
+    step.dispatchedRunId = await ctx.ports.dispatch(args) ?? null
   } catch (error) { return stopTrain(ctx, state, step, `dispatch failed: ${error.message}`) }
   step.state = "dispatched"
   save(ctx, state)
@@ -282,7 +280,7 @@ const dispatchAndroid = async (ctx, state, step) => {
   step.plannedSha = train.mobile.sha
   step.version = train.mobile.appVersion
   step.code = code
-  await dispatchWith(ctx, state, step, ["workflow", "run", "android-release.yml", "--repo", slugOf(ctx, "android"), "--ref", "main", "-f", `app_version=${train.mobile.appVersion}`, "-f", `android_version_code=${code}`, "-f", `track=${TRACKS[step.environment]}`, "-f", `source_sha=${train.mobile.sha}`, "-f", `message=release train ${train.id}`], "ui")
+  await dispatchWith(ctx, state, step, ["workflow", "run", "android-release.yml", "--repo", slugOf(ctx, "android"), "--ref", "main", "-f", `app_version=${train.mobile.appVersion}`, "-f", `android_version_code=${code}`, "-f", `track=${TRACKS[step.environment]}`, "-f", `source_sha=${train.mobile.sha}`, "-f", `message=release train ${train.id}`])
 }
 
 const dispatchIos = async (ctx, state, step) => {
@@ -298,7 +296,7 @@ const dispatchIos = async (ctx, state, step) => {
   step.plannedSha = train.mobile.sha
   step.version = train.mobile.appVersion
   step.build = build
-  await dispatchWith(ctx, state, step, ["workflow", "run", "ios-release.yml", "--repo", slugOf(ctx, "ios"), "--ref", "main", "-f", `variant=${step.environment}`, "-f", `app_version=${train.mobile.appVersion}`, "-f", `build_number=${build}`, "-f", `source_sha=${train.mobile.sha}`], "ui")
+  await dispatchWith(ctx, state, step, ["workflow", "run", "ios-release.yml", "--repo", slugOf(ctx, "ios"), "--ref", "main", "-f", `variant=${step.environment}`, "-f", `app_version=${train.mobile.appVersion}`, "-f", `build_number=${build}`, "-f", `source_sha=${train.mobile.sha}`])
 }
 
 const dispatchStep = async (ctx, state, step) => {
@@ -309,13 +307,18 @@ const dispatchStep = async (ctx, state, step) => {
 
 const WORKFLOW_FILES = { release: "release.yml", android: "android-release.yml", ios: "ios-release.yml" }
 
-/** The one new run of a dispatched step, null while it is not listed yet, or an error text. */
+/**
+ * The run of a dispatched step, null while it is not listed yet, or an error text. The id that the dispatch printed names the run.
+ * With no id (a restart in the middle of a dispatch), the one new dispatch run is the run of the step. Its head commit proves
+ * nothing, because `main` can move between a dispatch and its run.
+ */
 const resolveRun = async (ctx, step) => {
   const runs = await ctx.ports.listRuns(SERVICES[step.service].repoKey, WORKFLOW_FILES[step.kind])
   const title = step.kind === "android" ? `Android Release ${step.version} (${step.code}) to ${TRACKS[step.environment]} on ` : null
-  const matches = runs.filter((run) => run.event === "workflow_dispatch" && run.headBranch === "main" && run.headSha === step.mainSha &&
-    Date.parse(run.createdAt) >= step.dispatchedAt - CLOCK_SKEW_MS && run.databaseId !== step.previousRunId &&
-    (title === null || run.displayTitle?.startsWith(title)))
+  const id = step.dispatchedRunId ?? null
+  const isNew = (run) => run.event === "workflow_dispatch" && run.headBranch === "main" &&
+    Date.parse(run.createdAt) >= step.dispatchedAt - CLOCK_SKEW_MS && run.databaseId !== step.previousRunId
+  const matches = runs.filter((run) => (id === null ? isNew(run) : run.databaseId === id) && (title === null || run.displayTitle?.startsWith(title)))
   if (matches.length === 1) return { run: matches[0] }
   if (matches.length > 1) return { error: `${matches.length} new runs match the dispatch, so no run is unique` }
   return ctx.now() - step.dispatchedAt > RUN_FIND_MS ? { error: "no unique new run appeared for the dispatch" } : { run: null }
@@ -332,19 +335,23 @@ const passed = (run) => run?.status === "completed" && run.conclusion === "succe
 const startTests = async (ctx, state, step) => {
   const green = (await runsAtPlanned(step, ctx.ports.listMainRuns)).every(passed)
   const head = await ctx.ports.mainHead(SERVICES[step.service].repoKey).catch(() => null)
-  const dispatch = !green && head === step.plannedSha
-  if (dispatch) {
+  let dispatched = !green && head === step.plannedSha
+  if (dispatched) {
+    const ids = []
     try {
-      for (const workflow of GATE_WORKFLOWS) await ctx.ports.dispatch(["workflow", "run", workflow, "--repo", slugOf(ctx, step.service), "--ref", "main"])
+      for (const workflow of GATE_WORKFLOWS) ids.push(await ctx.ports.dispatch(["workflow", "run", workflow, "--repo", slugOf(ctx, step.service), "--ref", "main"]))
     } catch (error) { return stopTrain(ctx, state, step, `the Tests and Guards dispatch failed: ${error.message}`) }
+    // `main` can move between the head read and a dispatch. A run of a later commit tests nothing here, so the step then reads the runs of `main` at the planned commit.
+    const heads = await Promise.all(ids.filter(Boolean).map((id) => ctx.ports.runStatus(SERVICES[step.service].repoKey, id).then((run) => run.headSha, () => step.plannedSha)))
+    dispatched = heads.every((sha) => sha === step.plannedSha)
   }
   step.state = "testing"
   step.previousRunId = step.runId
   step.runId = null
-  step.tests = { dispatchedAt: ctx.now(), ran: {}, readRunningAt: {}, dispatched: dispatch }
+  step.tests = { dispatchedAt: ctx.now(), ran: {}, readRunningAt: {}, dispatched }
   step.retried = true
   save(ctx, state)
-  const next = dispatch ? "dispatched test.yml and guards.yml" : green ? "the planned SHA has green runs, so the release dispatches again" : "main moved, so the step waits for the runs at the planned SHA"
+  const next = dispatched ? "dispatched test.yml and guards.yml" : green ? "the planned SHA has green runs, so the release dispatches again" : "main moved, so the step waits for the runs at the planned SHA"
   stepLine(ctx, step, `refused for a missing green Tests or Guards run: ${next}`)
 }
 
@@ -403,6 +410,7 @@ const checkStep = async (ctx, state, step) => {
     if (resolved.run === null) return
     step.runId = resolved.run.databaseId
     step.url = resolved.run.url
+    step.mainSha = resolved.run.headSha
     save(ctx, state)
     stepLine(ctx, step, "run found")
   }
@@ -600,7 +608,11 @@ export const realPorts = ({ run, toolsDirectory, environment = process.env, appS
       }
       return found
     },
-    dispatch: async (args) => { await gh(args) },
+    // `gh workflow run` prints the URL of the run that it created. An older gh prints none, and the id is then null.
+    dispatch: async (args) => {
+      const id = /\/actions\/runs\/(\d+)/.exec(await gh(args))?.[1]
+      return id === undefined ? null : Number(id)
+    },
     listMainRuns: async (key, workflow) => parseJson("gh run list", await gh(["run", "list", "--repo", repoOf(key), "--workflow", workflow, "--branch", "main", "--limit", "100", "--json", "databaseId,headSha,createdAt,event,status,conclusion,url,displayTitle,headBranch"])),
     listRuns: async (key, workflow) => parseJson("gh run list", await gh(["run", "list", "--repo", repoOf(key), "--workflow", workflow, "--event", "workflow_dispatch", "--limit", "30", "--json", "databaseId,headSha,createdAt,event,status,conclusion,url,displayTitle,headBranch"])),
     runStatus: async (key, runId) => parseJson("gh api run", await gh(["api", `repos/${repoOf(key)}/actions/runs/${runId}`, "--jq", "{status,conclusion,url:.html_url,headSha:.head_sha}"])),
