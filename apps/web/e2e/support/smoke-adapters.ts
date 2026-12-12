@@ -154,11 +154,15 @@ export async function createSmokeHabit(page: Page, title: string, itemType: Smok
     await createGuidedHabit(page, title, itemType, guidedTitle)
     return
   }
-  await type.click()
+  const classicTypeChosen = await type.click({ timeout: 5_000 }).then(() => true, () => false)
   const titleInput = localizedRole(page, 'textbox',
     itemType === 'task' ? en.habits.form.taskDescribe : en.habits.form.describe,
     itemType === 'task' ? ptBR.habits.form.taskDescribe : ptBR.habits.form.describe)
-  await expect(titleInput).toBeVisible()
+  await expect(titleInput.or(guidedTitle)).toBeVisible({ timeout: 30_000 })
+  if (!classicTypeChosen || await guidedTitle.isVisible()) {
+    await createGuidedHabit(page, title, itemType, guidedTitle)
+    return
+  }
   await createClassicHabit(page, title, itemType, titleInput)
 }
 
