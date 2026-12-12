@@ -278,6 +278,24 @@ describe('useApiKeyManagement', () => {
     expect(currentKeys().map((key) => key.id)).toEqual(['a', 'b'])
   })
 
+  it('writes no key and no error when a revoke fails after the account changes', async () => {
+    mocks.store.set(JSON.stringify(apiKeyKeys.lists()), [apiKey('a'), apiKey('b')])
+    const hook = renderApiKeys()
+
+    let context: unknown
+    await TestRenderer.act(async () => {
+      context = await asMutation(hook.current.revokeKeyMutation).onMutate?.('a')
+    })
+    TestRenderer.act(() => { advanceAccountGeneration() })
+    mocks.store.clear()
+    TestRenderer.act(() => {
+      asMutation(hook.current.revokeKeyMutation).onError?.(new Error('boom'), 'a', context)
+    })
+
+    expect(currentKeys()).toEqual([])
+    expect(hook.current.revokeKeyError).toBeNull()
+  })
+
   it('clears the revoking id and invalidates on settle when online', () => {
     const hook = renderApiKeys({ isOnline: true })
 
