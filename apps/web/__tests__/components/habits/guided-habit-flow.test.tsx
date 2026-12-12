@@ -186,6 +186,17 @@ describe.each([
     expect(helpers().form.getValues('dueDate')).toBe('2026-11-20')
   })
 
+  it('scenario 6b: drops the unreadable words and their line once the person answers with a control', async () => {
+    render(<Harness />)
+    await phrase(locale === 'en' ? 'call the bank' : 'ligar para o banco')
+    await type(messages().when.freeLabel, 'quando der vontade')
+    await press(messages().continue)
+    await press(messages().when.tomorrow)
+    await press(messages().back)
+    expect(screen.getByLabelText(messages().when.freeLabel)).toHaveValue('')
+    expect(screen.queryByText(messages().when.unresolved)).not.toBeInTheDocument()
+  })
+
   it('scenario 6c: asks Orbit for a day the device cannot read and answers the question with it', async () => {
     state.interpret.mockResolvedValue({ date: '2026-11-25', referenceDate: '2026-11-13' })
     render(<Harness />)
