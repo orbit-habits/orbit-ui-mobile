@@ -1,53 +1,47 @@
 import React from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API, MAX_CLARIFICATION_VALUE_LENGTH } from '@orbit/shared/api'
 import { habitKeys } from '@orbit/shared/query'
 import type { AgentExecuteOperationResponse } from '@orbit/shared/types'
+import { apiClient } from '@/lib/api-client'
 import { useResolveClarification } from '@/hooks/use-resolve-clarification'
 
 const TestRenderer = require('react-test-renderer')
 
-const mocks = vi.hoisted(() => {
-  const captured = {
-    mutationArgs: null as Record<string, unknown> | null,
-  }
-  const queryClient = {
-    invalidateQueries: vi.fn(),
-  }
-  return {
-    captured,
-    queryClient,
-    useMutation: vi.fn((args: Record<string, unknown>) => {
-      captured.mutationArgs = args
-      return { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }
-    }),
-    useQueryClient: vi.fn(() => queryClient),
-    apiClient: vi.fn(),
-  }
-})
+vi.mock('@/lib/api-client', () => ({ apiClient: vi.fn() }))
 
-vi.mock('@tanstack/react-query', () => ({
-  useMutation: mocks.useMutation,
-  useQueryClient: mocks.useQueryClient,
-}))
+const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } })
+const refreshedKeys = [
+  habitKeys.list({}),
+  habitKeys.search({}),
+  habitKeys.count(),
+  habitKeys.summary('2099-01-01', '2099-01-07'),
+]
 
-vi.mock('@/lib/api-client', () => ({
-  apiClient: mocks.apiClient,
-}))
-
-function renderHook(hook: () => unknown) {
-  function Harness() {
-    hook()
-    return null
-  }
-  return TestRenderer.act(() => {
-    TestRenderer.create(<Harness />)
-    return Promise.resolve()
-  })
+function invalidatedKeys() {
+  return client
+    .getQueryCache()
+    .findAll({ predicate: (query) => query.state.isInvalidated })
+    .map((query) => query.queryKey)
 }
 
-type MutationFn = (input: { operationId: string; value: string }) => Promise<AgentExecuteOperationResponse>
-type OnSuccess = (response: AgentExecuteOperationResponse) => void
+function renderResolver() {
+  let mutation!: ReturnType<typeof useResolveClarification>
+  function Harness() {
+    mutation = useResolveClarification()
+    return null
+  }
+  TestRenderer.act(() => {
+    TestRenderer.create(
+      <QueryClientProvider client={client}>
+        <Harness />
+      </QueryClientProvider>,
+    )
+  })
+  return async (operationId: string, value: string) =>
+    await TestRenderer.act(async () => await mutation.mutateAsync({ operationId, value }))
+}
 
 function buildResponse(status: string): AgentExecuteOperationResponse {
   return {
@@ -63,99 +57,56 @@ function buildResponse(status: string): AgentExecuteOperationResponse {
 
 describe('mobile useResolveClarification', () => {
   beforeEach(() => {
-    mocks.captured.mutationArgs = null
-    mocks.useMutation.mockClear()
-    mocks.useQueryClient.mockClear()
-    mocks.apiClient.mockReset()
-    mocks.queryClient.invalidateQueries.mockClear()
+    vi.mocked(apiClient).mockReset()
+    for (const key of [...refreshedKeys, habitKeys.detail('habit-1')]) client.setQueryData(key, [])
   })
 
+  afterEach(() => client.clear())
+
   it('POSTs the trimmed value to the clarification-resolve endpoint for a valid input', async () => {
-    await renderHook(() => useResolveClarification())
-    const mutationFn = mocks.captured.mutationArgs?.mutationFn as MutationFn
+    vi.mocked(apiClient).mockResolvedValue(buildResponse('Succeeded'))
 
-    mocks.apiClient.mockResolvedValue(buildResponse('Succeeded'))
-    await mutationFn({ operationId: 'op-42', value: 'the gym' })
+    await renderResolver()('op-42', 'the gym')
 
-    expect(mocks.apiClient).toHaveBeenCalledWith(API.ai.clarificationResolve('op-42'), {
+    expect(apiClient).toHaveBeenCalledWith(API.ai.clarificationResolve('op-42'), {
       method: 'POST',
       body: JSON.stringify({ value: 'the gym' }),
     })
   })
 
-  it('throws a 400 without calling the API when the value is empty or whitespace', async () => {
-    await renderHook(() => useResolveClarification())
-    const mutationFn = mocks.captured.mutationArgs?.mutationFn as MutationFn
+  it.each([
+    ['empty or whitespace', '   '],
+    ['over the max length', 'x'.repeat(MAX_CLARIFICATION_VALUE_LENGTH + 1)],
+  ])('throws a 400 without calling the API when the value is %s', async (_case, value) => {
+    await expect(renderResolver()('op-1', value)).rejects.toMatchObject({
+      message: 'Invalid value',
+      status: 400,
+    })
 
-    let thrown: unknown
-    try {
-      await mutationFn({ operationId: 'op-1', value: '   ' })
-    } catch (error: unknown) {
-      thrown = error
-    }
-
-    expect(thrown).toBeInstanceOf(Error)
-    expect((thrown as { status?: number }).status).toBe(400)
-    expect(mocks.apiClient).not.toHaveBeenCalled()
-  })
-
-  it('throws a 400 without calling the API when the value exceeds the max length', async () => {
-    await renderHook(() => useResolveClarification())
-    const mutationFn = mocks.captured.mutationArgs?.mutationFn as MutationFn
-
-    const oversized = 'x'.repeat(MAX_CLARIFICATION_VALUE_LENGTH + 1)
-    let thrown: unknown
-    try {
-      await mutationFn({ operationId: 'op-1', value: oversized })
-    } catch (error: unknown) {
-      thrown = error
-    }
-
-    expect((thrown as { status?: number }).status).toBe(400)
-    expect(mocks.apiClient).not.toHaveBeenCalled()
+    expect(apiClient).not.toHaveBeenCalled()
   })
 
   it('accepts a value exactly at the max length', async () => {
-    await renderHook(() => useResolveClarification())
-    const mutationFn = mocks.captured.mutationArgs?.mutationFn as MutationFn
+    vi.mocked(apiClient).mockResolvedValue(buildResponse('Succeeded'))
 
-    mocks.apiClient.mockResolvedValue(buildResponse('Succeeded'))
-    const atLimit = 'x'.repeat(MAX_CLARIFICATION_VALUE_LENGTH)
-    await mutationFn({ operationId: 'op-1', value: atLimit })
+    await renderResolver()('op-1', 'x'.repeat(MAX_CLARIFICATION_VALUE_LENGTH))
 
-    expect(mocks.apiClient).toHaveBeenCalledTimes(1)
+    expect(apiClient).toHaveBeenCalledTimes(1)
   })
 
-  it('invalidates the habit list, count, and summary caches only when the operation Succeeded', async () => {
-    await renderHook(() => useResolveClarification())
-    const onSuccess = mocks.captured.mutationArgs?.onSuccess as OnSuccess
+  it('invalidates the habit list, search, count, and summary caches when the operation Succeeded', async () => {
+    vi.mocked(apiClient).mockResolvedValue(buildResponse('Succeeded'))
 
-    onSuccess(buildResponse('Succeeded'))
+    await renderResolver()('op-1', 'the gym')
 
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.searches() })
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledTimes(4)
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.lists() })
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.count() })
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: habitKeys.summaryPrefix(),
-    })
+    expect(invalidatedKeys()).toEqual(refreshedKeys)
   })
 
-  it('does not invalidate any cache when the operation Failed', async () => {
-    await renderHook(() => useResolveClarification())
-    const onSuccess = mocks.captured.mutationArgs?.onSuccess as OnSuccess
+  it.each(['Failed', 'PendingConfirmation'])('does not invalidate any cache when the operation is %s', async (status) => {
+    vi.mocked(apiClient).mockResolvedValue(buildResponse(status))
 
-    onSuccess(buildResponse('Failed'))
+    await renderResolver()('op-1', 'the gym')
 
-    expect(mocks.queryClient.invalidateQueries).not.toHaveBeenCalled()
-  })
-
-  it('does not invalidate when the operation is PendingConfirmation', async () => {
-    await renderHook(() => useResolveClarification())
-    const onSuccess = mocks.captured.mutationArgs?.onSuccess as OnSuccess
-
-    onSuccess(buildResponse('PendingConfirmation'))
-
-    expect(mocks.queryClient.invalidateQueries).not.toHaveBeenCalled()
+    expect(invalidatedKeys()).toEqual([])
   })
 })

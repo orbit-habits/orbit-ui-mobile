@@ -29,9 +29,9 @@ describe('shared goal cache mutations', () => {
     let finishCancellation!: () => void
     const cancellation = new Promise<void>((resolve) => { finishCancellation = resolve })
     const cancel = vi.spyOn(client, 'cancelQueries').mockReturnValue(cancellation)
-    const setLists = vi.spyOn(client, 'setQueriesData')
+    const listWrites = () => client.getQueryState(goalKeys.list({}))?.dataUpdateCount
     const prepare = vi.fn(() => {
-      expect(setLists).not.toHaveBeenCalled()
+      expect(listWrites()).toBe(1)
       expect(goals()).toEqual([first, second])
     })
     try {
@@ -41,11 +41,11 @@ describe('shared goal cache mutations', () => {
           ? reorderGoalCache(client, [{ id: first.id, position: 3 }], prepare)
           : updateGoalCache(client, first.id, { type: 'progress', currentValue: 6 }, false, prepare)
       expect(prepare).not.toHaveBeenCalled()
-      expect(setLists).not.toHaveBeenCalled()
+      expect(listWrites()).toBe(1)
       finishCancellation()
       const snapshot = await update
       expect(prepare).toHaveBeenCalledOnce()
-      expect(setLists).toHaveBeenCalledOnce()
+      expect(listWrites()).toBe(2)
       expect(goals()).not.toEqual([first, second])
       const prepareRollback = vi.fn(() => expect(goals()).not.toEqual([first, second]))
       goalListRollback(client, prepareRollback)(new Error('Save failed'), first.id, snapshot)
@@ -53,7 +53,6 @@ describe('shared goal cache mutations', () => {
       expect(goals()).toEqual([first, second])
     } finally {
       cancel.mockRestore()
-      setLists.mockRestore()
     }
   })
 

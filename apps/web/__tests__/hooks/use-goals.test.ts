@@ -365,7 +365,8 @@ describe('useRestoreGoal', () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     })
-    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+    queryClient.setQueryData(goalKeys.list({}), [])
+    queryClient.setQueryData(goalKeys.detail('g-1'), {})
     const wrapper = ({ children }: { children: React.ReactNode }) =>
       React.createElement(QueryClientProvider, { client: queryClient }, children)
 
@@ -376,7 +377,8 @@ describe('useRestoreGoal', () => {
     })
 
     expect(vi.mocked(restoreGoal)).toHaveBeenCalledWith('g-1', 'account-a')
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: goalKeys.lists() })
+    expect(queryClient.getQueryState(goalKeys.list({}))?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(goalKeys.detail('g-1'))?.isInvalidated).toBe(false)
     expect(mockShowSuccess).toHaveBeenCalledWith('undo.restored')
   })
 
