@@ -4504,10 +4504,10 @@ const unreadLogCases = async () => {
 const launchComment = (kind, branch, offset = -3600 * 1000, part = null, extra = {}) => comment("launch", JSON.stringify({ kind, part, branch, ...extra }), offset)
 const mergedPull = (number, branch, remaining) => ({ number: 40, body: `Tracks ${REPOSITORY}#${number}\n\n${remaining}`, mergedAt: iso(-60 * 1000), headRefName: branch })
 const mergedRoute = (number, history) => ["--state merged", (args) => (args.join(" ").includes(`#${number}"`) ? JSON.stringify(history) : "[]")]
-const blockingChanges = () => review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: a class" }] })
+export const blockingChanges = () => review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: a class" }] })
 const needsOwnerComments = (calls, number) => commentsOf(calls, number).filter((text) => text.startsWith(marked("needs-owner", "")))
 /** Writes the record that an earlier driver process left beside its pid file. */
-const leftBehind = (scene, extra = {}, logText = "", stem = "chore-ticket-7") => {
+export const leftBehind = (scene, extra = {}, logText = "", stem = "chore-ticket-7") => {
   const logFile = join(scene.env.stateDir, "logs", `${stem}-left.log`)
   writeFileSync(logFile, logText)
   const path = join(scene.env.stateDir, `${stem}.launch.json`)

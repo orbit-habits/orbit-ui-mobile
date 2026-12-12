@@ -3486,8 +3486,13 @@ const prepareWorktree = async (env, repoKey, branch, fresh, place, base = PROTEC
       const onRemote = (await gitText(env, repoPath, ["ls-remote", "--heads", "origin", branch])) !== ""
       reuse = ahead > 0 || onRemote
       if (!reuse) {
-        await gitText(env, repoPath, ["branch", "-D", branch])
-        log(env, repoKey, "branch-reset", `${repoKey} ${branch}: 0 commits ahead, deleted`)
+        const deleted = await deleteLocalBranch(env, repoKey, branch)
+        // A kept branch still exists, so the worktree takes it as it is: `-b` refuses it.
+        reuse = deleted === null
+        if (!reuse) {
+          if (deleted.status !== 0) throw new Error(`git branch -D ${branch} failed: ${deleted.stderr.trim()}`)
+          log(env, repoKey, "branch-reset", `${repoKey} ${branch}: 0 commits ahead, deleted`)
+        }
       }
     }
     await gitText(env, repoPath, reuse ? ["worktree", "add", path, branch] : ["worktree", "add", "-b", branch, path, `origin/${base}`])
@@ -3745,6 +3750,18 @@ const writePushes = (env, list) => {
 const samePush = (left, right) => left.repoKey === right.repoKey && left.branch === right.branch
 
 const dropPush = (env, entry) => writePushes(env, readPushes(env).filter((other) => !samePush(other, entry)))
+
+/**
+ * The only code of the driver that deletes a local branch. A branch that `pushes.json` names stays, because its queued commits
+ * can have no other ref. The queue is read at the moment of the deletion. Returns the git result, or null when the branch stays.
+ */
+export const deleteLocalBranch = async (env, repoKey, branch) => {
+  if (readPushes(env).some((entry) => samePush(entry, { repoKey, branch }))) {
+    log(env, repoKey, "branch-kept", `${branch}: a queued push holds it`)
+    return null
+  }
+  return env.git(env.config.repos[repoKey], ["branch", "-D", branch])
+}
 
 /** True when the remote branch holds `head`. It throws when the remote cannot be read. */
 const remoteHolds = async (env, worktree, branch, head) => {
@@ -4577,7 +4594,7 @@ const removeWorktrees = async (env, repoKey, branches) => {
       const removed = await env.git(repoPath, [...WORKTREE_REMOVE_ARGUMENTS, entry.path])
       if (removed.status !== 0) { log(env, repoKey, "worktree-kept", removed.stderr.trim()); continue }
     }
-    await env.git(repoPath, ["branch", "-D", branch])
+    await deleteLocalBranch(env, repoKey, branch)
   }
 }
 
@@ -4742,7 +4759,7 @@ const sweepWorktrees = async (env, mem, states = []) => {
     }
     mem.keptWorktrees.delete(entry.path)
     mem.sweepCache.delete(entry.path)
-    await timed("removal", () => env.git(repoPath, ["branch", "-D", entry.branch]))
+    await timed("removal", () => deleteLocalBranch(env, repoKey, entry.branch))
     log(env, repoKey, "worktree-removed", `${entry.path}, branch ${entry.branch}`)
   }
   // A check that started before the stop ends before the sweep returns.
