@@ -1,6 +1,8 @@
-// The seed of the store demo accounts: the SQL builders, the seed of one account and the argument reader.
-// The command (docker psql, the HTTP seam, main and the usage text) is the next pull request.
+// The seed of the store demo accounts: the SQL builders, the seed of one account, the argument reader and the command.
+import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
+import { resolve } from "node:path"
+import { pathToFileURL } from "node:url"
 
 import { addDays, buildChat, encryptField, getDemoAccounts, habitDates, sqlLit } from "./lib/store-demo-accounts.mjs"
 
@@ -176,3 +178,76 @@ export const parseArgs = (argv, env = {}) => {
   if (key.length !== 32) return { error: "STORE_SEED_ENCRYPTION_KEY must hold a base64 key of 32 bytes" }
   return { options, key }
 }
+
+const USAGE = `usage: store-demo-seed.mjs [--api <url>] [--today <YYYY-MM-DD>] [--time-zone <zone>] [--locale <locale>]
+
+  Seeds the disposable demo accounts of the store images into the isolated orbit_store_capture database:
+  it signs in through the real API, creates the habits and goals, writes the profile, the history, the XP,
+  the streak freeze, the proactive banner and the sealed conversation with psql in the orbit-postgres
+  container, then reads the conversation back from the API (at least 2 turns).
+
+  --api <url>        API under capture, a loopback URL (default http://127.0.0.1:5055)
+  --today <date>     the day the history ends on (default today in --time-zone)
+  --time-zone <zone> IANA zone of the accounts (default the zone of this Mac)
+  --locale <loc>     seed one account, en-US or pt-BR (default both)
+  --help, -h         print this usage and exit 0
+
+  STORE_SEED_ENCRYPTION_KEY (environment) is the base64 key of 32 bytes that the API under capture seals
+  conversations with. It never comes from the arguments.
+
+  stdout is one JSON line, {"en-US": "<user id>", "pt-BR": "<user id>"}. Progress goes to stderr.
+
+exit codes: 0 seeded, 1 a seed or a read back failed, 2 usage error`
+
+const STORE_DB = "orbit_store_capture"
+
+/** The real psql seam: the SQL goes in on stdin of psql in the orbit-postgres container, never into the isolated database of another run. */
+export const dockerPsql = (sql) =>
+  execFileSync("docker", ["exec", "-i", "orbit-postgres", "psql", "-U", "postgres", "-d", STORE_DB, "-v", "ON_ERROR_STOP=1"], {
+    input: sql,
+    encoding: "utf8",
+    stdio: ["pipe", "pipe", "pipe"],
+  })
+
+/** The real HTTP seam: one JSON call to the API under capture. A status outside 2xx throws with the body. */
+export const httpApi = (base, fetchImpl = fetch) => async (method, path, token, body) => {
+  const response = await fetchImpl(`${base}${path}`, {
+    method,
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  const text = await response.text()
+  if (!response.ok) throw new Error(`${method} ${path} failed (${response.status}): ${text}`)
+  return text ? JSON.parse(text) : null
+}
+
+/** The command with its seams injected. Returns the exit code. */
+export const run = async (argv, env, { psql, api, out = console.log, err = console.error } = {}) => {
+  if (argv.includes("--help") || argv.includes("-h")) {
+    out(USAGE)
+    return 0
+  }
+  const parsed = parseArgs(argv, env)
+  if (parsed.error) {
+    err(`store-demo-seed: ${parsed.error}`)
+    return 2
+  }
+  const { options, key } = parsed
+  const timeZone = options.timeZone ?? (Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Sao_Paulo")
+  const today = options.today ?? new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date())
+  const accounts = getDemoAccounts().filter((account) => options.locale === null || account.locale === options.locale)
+  const userIds = {}
+  try {
+    for (const account of accounts) {
+      userIds[account.locale] = await seedAccount(account, { psql: psql ?? dockerPsql, api: api ?? httpApi(options.api), key, today, timeZone })
+      err(`store-demo-seed: seeded ${account.email} (${account.locale}) as ${userIds[account.locale]}`)
+    }
+  } catch (error) {
+    err(`store-demo-seed: ${error.message}`)
+    return 1
+  }
+  out(JSON.stringify(userIds))
+  return 0
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) process.exit(await run(process.argv.slice(2), process.env))

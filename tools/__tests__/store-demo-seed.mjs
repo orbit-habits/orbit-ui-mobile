@@ -1,8 +1,8 @@
 import { createDecipheriv } from "node:crypto"
 
 import { getDemoAccounts } from "../lib/store-demo-accounts.mjs"
-import { conversationSql, historySql, parseArgs, proactiveSql, profileSql, seedAccount } from "../store-demo-seed.mjs"
-import { T, same } from "./_harness.mjs"
+import { conversationSql, historySql, httpApi, parseArgs, proactiveSql, profileSql, run, seedAccount } from "../store-demo-seed.mjs"
+import { T, check, same } from "./_harness.mjs"
 
 const TODAY = "2026-12-12"
 const KEY = Buffer.alloc(32, 9)
@@ -22,7 +22,7 @@ const fakeRun = (turns) => {
   let proactiveRow = false
   const api = async (method, path, token, body) => {
     calls.push({ method, path, token, body })
-    if (path === "/api/auth/verify-code") return { token: "tok", userId: "user-1" }
+    if (path === "/api/auth/verify-code") return { token: "tok", userId: `user-${body.email}` }
     if (path === "/api/habits") return { id: `habit-${habitCount++}` }
     if (path === "/api/ai/proactive/current") proactiveRow = true
     if (path.startsWith("/api/chat/conversations/latest")) return { turns: Array.from({ length: turns }, (_, i) => ({ turnOrder: i + 1 })) }
@@ -41,7 +41,7 @@ export const cases = async () => {
 
   const ok = fakeRun(2)
   const userId = await seedAccount(en, { psql: ok.psql, api: ok.api, key: KEY, today: TODAY, timeZone: "America/Sao_Paulo" })
-  same("store-demo-seed: the seed returns the user id of verify-code", userId, "user-1")
+  same("store-demo-seed: the seed returns the user id of verify-code", userId, "user-demo-en@useorbit.org")
   same("store-demo-seed: the seed signs in with the code of the account and its language", ok.calls.slice(0, 2).map((c) => [c.method, c.path, c.body]), [
     ["POST", "/api/auth/send-code", { email: "demo-en@useorbit.org", language: "en" }],
     ["POST", "/api/auth/verify-code", { email: "demo-en@useorbit.org", code: "111111", language: "en" }],
@@ -101,4 +101,42 @@ export const cases = async () => {
     ["no key", [], {}],
     ["a short key", [], { STORE_SEED_ENCRYPTION_KEY: "AAAA" }],
   ]) T(`store-demo-seed: ${name} is refused`, typeof parseArgs(args, env).error === "string", JSON.stringify(parseArgs(args, env)))
+
+  // The command: the seams are the recorder above, the exit codes are the contract.
+  const lines = { out: [], err: [] }
+  const io = { out: (line) => lines.out.push(line), err: (line) => lines.err.push(line) }
+  const both = fakeRun(2)
+  const code = await run(["--today", TODAY, "--time-zone", "America/Sao_Paulo"], withKey, { psql: both.psql, api: both.api, ...io })
+  same("store-demo-seed: the command exits 0 and prints the user id of each locale as JSON", [code, JSON.parse(lines.out[0])], [0, { "en-US": "user-demo-en@useorbit.org", "pt-BR": "user-demo-pt@useorbit.org" }])
+  same("store-demo-seed: the command seeds both accounts", both.calls.filter((c) => c.path === "/api/auth/send-code").map((c) => c.body.email).sort(), ["demo-en@useorbit.org", "demo-pt@useorbit.org"])
+
+  const one = fakeRun(2)
+  await run(["--today", TODAY, "--locale", "pt-BR"], withKey, { psql: one.psql, api: one.api, out: () => {}, err: () => {} })
+  same("store-demo-seed: --locale seeds one account", one.calls.filter((c) => c.path === "/api/auth/send-code").map((c) => c.body.email), ["demo-pt@useorbit.org"])
+
+  const short = fakeRun(1)
+  lines.err.length = 0
+  same("store-demo-seed: a read back with 1 turn exits 1", await run(["--today", TODAY], withKey, { psql: short.psql, api: short.api, ...io }), 1)
+  T("store-demo-seed: the failure names the account on stderr", lines.err.some((line) => line.includes("at least 2 conversation turns") && line.includes("demo-en@useorbit.org")), lines.err.join("\n"))
+
+  lines.err.length = 0
+  same("store-demo-seed: a remote API exits 2 before any call", await run(["--api", "https://api.useorbit.org"], withKey, { psql: both.psql, api: both.api, ...io }), 2)
+  const helped = []
+  same("store-demo-seed: --help exits 0 with the usage", [await run(["--help"], {}, { out: (line) => helped.push(line) }), /usage: store-demo-seed\.mjs/.test(helped[0])], [0, true])
+
+  const sent = []
+  const reply = (status, body) => async (url, init) => (sent.push({ url, init }), { ok: status < 300, status, text: async () => body })
+  same("store-demo-seed: the HTTP seam sends the bearer token and the JSON body, and parses the reply", await httpApi("http://127.0.0.1:5055", reply(200, '{"id":"h1"}'))("POST", "/api/habits", "tok", { title: "x" }), { id: "h1" })
+  same("store-demo-seed: the HTTP seam request", [sent[0].url, sent[0].init.method, sent[0].init.headers, sent[0].init.body], ["http://127.0.0.1:5055/api/habits", "POST", { Authorization: "Bearer tok", "Content-Type": "application/json" }, '{"title":"x"}'])
+  same("store-demo-seed: the HTTP seam reads an empty reply as null", await httpApi("http://127.0.0.1:5055", reply(204, ""))("GET", "/x", null), null)
+  let failure = ""
+  try {
+    await httpApi("http://127.0.0.1:5055", reply(500, "boom"))("GET", "/x", null)
+  } catch (error) {
+    failure = error.message
+  }
+  same("store-demo-seed: the HTTP seam throws the status and the body", failure, "GET /x failed (500): boom")
+
+  check("store-demo-seed.mjs", "prints usage on --help", ["--help"], { status: 0, stdout: /usage: store-demo-seed\.mjs/ })
+  check("store-demo-seed.mjs", "refuses a remote API with exit 2", ["--api", "https://api.useorbit.org"], { status: 2, stderr: /loopback/ })
 }
