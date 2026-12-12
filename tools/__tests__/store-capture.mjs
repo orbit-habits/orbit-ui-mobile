@@ -43,7 +43,7 @@ const fakeApp = (faults) => {
     xml: () => parts().map(xml).join(""),
     tree: () => JSON.stringify([...parts(), ...(state.keyboard ? [{ id: "UIKeyboardLayoutStar Preview", box: [0, 653, 440, 898] }] : [])].map(tree)),
     act: (line) => {
-      if (line.includes("orbit:///chat")) Object.assign(state, { chat: true, keyboard: Boolean(faults.androidKeyboard) || line.startsWith("simctl"), end: line.startsWith("simctl") })
+      if (/orbit:\/\/\/chat/.test(line)) Object.assign(state, { chat: true, keyboard: Boolean(faults.androidKeyboard) || line.startsWith("simctl"), end: line.startsWith("simctl") })
       if (/pm clear|simctl uninstall/.test(line)) start()
       if (/am force-stop|simctl terminate/.test(line) && !faults.stuckChat) start()
       if (line.startsWith("simctl terminate")) state.all = true
