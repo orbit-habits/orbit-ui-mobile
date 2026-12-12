@@ -3,7 +3,7 @@ import { expect, vi } from 'vitest'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
-import { createMockConfigResponse, createMockProfile } from '@orbit/shared/__tests__/factories'
+import { createMockConfigResponse, createMockProfile, createMockRescheduleSuggestion } from '@orbit/shared/__tests__/factories'
 import { makeHabitDetail, makeHabitScheduleItem } from '@orbit/shared/test-support/habit-detail-fixtures'
 import type { HabitLog } from '@orbit/shared/types/calendar'
 import type { HabitDetail, HabitScheduleItem } from '@orbit/shared/types/habit'
@@ -90,7 +90,7 @@ function respond(method: string, url: URL): Response | null {
     [API.habits.get(id)]: () => server.detail,
     [`${API.habits.get(id)}/logs`]: () => server.logs,
     [API.habits.metrics(id)]: () => server.metrics,
-    [API.habits.rescheduleSuggestion(id)]: () => ({ suggestion: null }),
+    [API.habits.rescheduleSuggestion(id)]: () => ({ suggestion: createMockRescheduleSuggestion(), fromCache: false }),
     [API.profile.get]: () => server.profile,
     [API.config.get]: () => createMockConfigResponse(),
     [API.tags.list]: () => [],
