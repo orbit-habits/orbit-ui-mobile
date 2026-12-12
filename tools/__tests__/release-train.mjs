@@ -314,6 +314,23 @@ const movedHeadCases = async () => {
   await beside.tick()
   await beside.tick()
   same("release-train: a second new run beside the dispatched one never hides it, because the printed id names the run", [beside.state().train.steps[0].state, beside.state().train.steps[0].runId], ["verified", 5001])
+
+  // The recorded Android staging step, saved as dispatched with no run id, past the wait for its run.
+  const { dispatchedAt, mainAtDispatch, step, run } = FIXTURE.movedHead
+  const recorded = world()
+  const saved = {
+    ...step, id: "android-staging", service: "android", environment: "staging", kind: "android", state: "dispatched",
+    dispatchedAt: Date.parse(dispatchedAt), mainSha: mainAtDispatch, runId: null, previousRunId: null, checks: 0,
+  }
+  writeFileSync(join(recorded.stateDir, TRAIN_FILE), JSON.stringify({ train: { id: "recorded", status: "running", steps: [saved], mobile: null, bug: null } }))
+  const checked = []
+  recorded.ports().listRuns = async () => [run]
+  recorded.ports().runStatus = async () => ({ status: run.status, conclusion: run.conclusion, url: run.url, headSha: run.headSha })
+  recorded.ports().waitRelease = async (options) => { checked.push([options.run, options.sha, options.workflowSha]); return { code: 0, result: { reason: "SUCCESS" } } }
+  recorded.clock.now = Date.parse(dispatchedAt) + 11 * 60 * 1000
+  await recorded.tick()
+  same("release-train: the recorded Android staging run, whose head merged after the dispatch read, is found and verified",
+    [recorded.state().train.steps[0].state, checked, recorded.tickets.bugs.length], ["verified", [[run.databaseId, step.plannedSha, run.headSha]], 0])
 }
 
 const scopeCases = async () => {
