@@ -4685,13 +4685,16 @@ const waitCloseLine = (pullNumber) => `Closed by the driver: #${pullNumber} wait
 /** The record that the owner session writes after its `owner-work:` step passed: a `owner-work-done` comment whose first line names the last merged pull request. */
 const ownerWorkPassLine = (pullNumber) => `Owner work passed for #${pullNumber}`
 const ownerWorkPassed = (ticket, last) => last !== undefined && ticket.comments.some((entry) => entry.kind === "owner-work-done" && firstLine(bodyAfterMarker(entry)) === ownerWorkPassLine(last.number))
-/** True when the last merged Remaining line holds only `owner-work:` items and the session recorded their pass after that merge. Every item is met, so the ticket is finished. */
+/** True when the driver wrote the `wait-done` record for the last merged pull request: its `wait:` items are met. */
+const waitMetFor = (ticket, last) => last !== undefined && ticket.comments.some((entry) => entry.kind === "wait-done" && firstLine(bodyAfterMarker(entry)) === `Wait met for #${last.number}`)
+/** True when the session recorded the pass of the `owner-work:` items of the last merged Remaining line and every other item is a met `wait:`. Every item is met, so the ticket is finished. */
 const ownerWorkEnded = (ticket, history) => {
   const last = history.at(-1)
   const line = last === undefined ? null : remainingLineOf(last)
   if (line === null || !ownerWorkPassed(ticket, last)) return false
   const items = remainingItems(line)
-  return items.length > 0 && items.every((item) => /^owner-work:/i.test(item)) && partsOf(ticket).every((entry) => partIsDone(ticket, entry, history))
+  const met = (item) => /^owner-work:/i.test(item) || (/^wait:/i.test(item) && waitMetFor(ticket, last))
+  return items.length > 0 && items.every(met) && partsOf(ticket).every((entry) => partIsDone(ticket, entry, history))
 }
 const waitClosed = (ticket, last) => last !== undefined && ticket.comments.some((entry) => entry.kind === "close" && firstLine(bodyAfterMarker(entry)) === waitCloseLine(last.number))
 
@@ -4978,7 +4981,7 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   const stopOfHistory = () => {
     const parkedAt = newestOf(ticket.comments, PARKED)
     const ownerWorkDone = ownerWorkPassed(ticket, lastMerge)
-    const waitDone = lastMerge !== undefined && ticket.comments.some((entry) => entry.kind === "wait-done" && firstLine(bodyAfterMarker(entry)) === `Wait met for #${lastMerge.number}`)
+    const waitDone = waitMetFor(ticket, lastMerge)
     const waitParked = lastMerge !== undefined && ticket.comments.some((entry) => entry.kind === PARKED && entry.body.includes(`\`${waitBranch(ticket, lastMerge.number)}\``))
     return rebuildStop(history, { decidedAt: grantAt(env, ticket), replannedAt: newestOf(ticket.comments, "replan"), parkedAt, waitDone, waitParked, ownerWorkDone })
   }
