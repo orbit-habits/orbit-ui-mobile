@@ -17,11 +17,12 @@ const FIT_CLASS = { label: 'block max-w-full shrink-0', prose: 'block min-w-0 ma
 /** The type sizes of the `--fs-*` scale in `DESIGN.md` that a text takes in place of the size of its role. */
 export type TextSize = 'xs' | 'sm' | 'base' | 'md' | 'xl' | '2xl'
 
-/** `readable` is the line height of 1.4 that `DESIGN.md` sets for a text that wraps. */
-export type TextLeading = 'readable'
+/** `readable` is the line height of 1.4 that `DESIGN.md` sets for a text that wraps. `row` is the line of a list row, so a text beside a row title takes the same box as the title. */
+export type TextLeading = 'readable' | 'row'
 
 const SIZE: Record<TextSize, string> = { xs: '0.75rem', sm: '0.875rem', base: '1rem', md: '1.0625rem', xl: '1.375rem', '2xl': '1.75rem' }
 const READABLE_LEADING = 1.4
+const ROW_LEADING = 'var(--orbit-row-text-line, 1.4875rem)'
 
 interface Typography { role?: TypeRoleName; size?: TextSize; weight?: TypeRole['weight']; leading?: TextLeading; emphasis?: boolean }
 
@@ -30,7 +31,7 @@ function typeStyle({ role, size, weight, leading, emphasis }: Typography): CSSPr
   const drawnWeight = weight ?? declared?.weight
   return {
     fontFamily: declared ? FAMILY[declared.family] : undefined, fontWeight: emphasis && drawnWeight ? emphasisWeight(drawnWeight) : drawnWeight,
-    fontSize: size ? SIZE[size] : declared?.size ? `${declared.size / 16}rem` : undefined, lineHeight: leading ? READABLE_LEADING : declared?.lineHeight,
+    fontSize: size ? SIZE[size] : declared?.size ? `${declared.size / 16}rem` : undefined, lineHeight: leading === 'row' ? ROW_LEADING : leading ? READABLE_LEADING : declared?.lineHeight,
     letterSpacing: declared?.letterSpacingEm ? `${declared.letterSpacingEm}em` : undefined,
     textTransform: declared?.uppercase ? 'uppercase' : undefined, fontVariantNumeric: declared?.tabularNums ? 'tabular-nums' : undefined,
   }

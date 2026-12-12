@@ -54,7 +54,7 @@ function RowTitle({ textMode, title, translate, wrapTitle, hasDescription, hasVa
 
 function RowDescription({ textMode, description, expanded, flush }: Readonly<{ textMode: WebListRowProps['textMode']; description: string; expanded: boolean | undefined; flush: boolean }>) {
   if (textMode === 'personal') return <span className="block min-w-0 text-[var(--orbit-list-row-secondary,var(--fg-3))]" style={{ lineHeight: 1.25 }}><PersonalText expanded={expanded} data-slot="list-row-description" flush={flush} size="sm" weight={400}>{description}</PersonalText></span>
-  return <span data-slot="list-row-description" className="flex min-w-0 flex-col text-[var(--orbit-list-row-secondary,var(--fg-3))]" style={{ lineHeight: 1.25 }}><Text fit="prose" size="sm" weight={400} tone="inherit" leading={textMode === 'label' ? 'readable' : undefined}>{description}</Text></span>
+  return <span className="flex min-w-0 flex-col text-[var(--orbit-list-row-secondary,var(--fg-3))]" style={{ lineHeight: 1.25 }}><Text data-slot="list-row-description" fit="prose" size="sm" weight={400} tone="inherit" leading={textMode === 'label' ? 'readable' : undefined}>{description}</Text></span>
 }
 
 function RowText({ title, textMode, titleTranslate, wrapTitle, description, wrapValue, danger, trailing, value, readOnly, toggle, personalExpanded, personalTextInsetStart }: Readonly<Pick<WebListRowProps, 'title' | 'textMode' | 'titleTranslate' | 'wrapTitle' | 'description' | 'wrapValue' | 'danger' | 'trailing' | 'compact' | 'value' | 'readOnly' | 'toggle' | 'personalExpanded' | 'personalTextInsetStart'>>) {
@@ -73,7 +73,7 @@ function RowValue({ value, valueHidden, textMode, wrapValue, valueTextMode, pers
   if (typeof value !== 'string') return <span aria-hidden={valueHidden || undefined} style={{ visibility }} className="orbit-list-row-value-line flex min-w-0 max-w-full items-center" data-slot="list-row-value">{value}</span>
   if (valueTextMode === 'personal') return <span className="t-meta block min-w-0" style={{ visibility, color: 'var(--orbit-list-row-secondary, var(--fg-3))' }}><PersonalText aria-hidden={valueHidden || undefined} expanded={personalExpanded} data-slot="list-row-value" size="xs" weight={400} leading="readable">{value}</PersonalText></span>
   const label = textMode === 'label' || wrapValue
-  const text = <span className={label ? 'block min-w-0 max-w-full break-words' : 'block min-w-0 shrink-0'} style={{ visibility, color: 'var(--orbit-list-row-secondary, var(--fg-3))', maxWidth: label ? undefined : '50%' }}><Text aria-hidden={valueHidden || undefined} data-slot="list-row-value" fit={label ? 'label' : 'user'} role="meta" tone="inherit" leading="readable">{value}</Text></span>
+  const text = <span className={label ? 'block min-w-0 max-w-full break-words' : 'block min-w-0 shrink-0'} style={{ visibility, color: 'var(--orbit-list-row-secondary, var(--fg-3))', maxWidth: label ? undefined : '50%' }}><Text aria-hidden={valueHidden || undefined} data-slot="list-row-value" fit={label ? 'label' : 'user'} role="meta" tone="inherit" leading={textMode === 'label' ? 'row' : 'readable'}>{value}</Text></span>
   return textMode === 'label' ? <span className="orbit-list-row-value-line flex min-w-0 max-w-full items-center">{text}</span> : text
 }
 
