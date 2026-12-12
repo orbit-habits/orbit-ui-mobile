@@ -839,6 +839,12 @@ export const updateBody = async (number, body, seams = {}) => {
   await api.run(["issue", "edit", String(number), "--repo", api.slugOf("tickets"), "--body-file", "-"], { input: nonEmpty(body, "ticket body") })
 }
 
+/** Replaces the body of one pull request. The body goes on stdin, because a body can be long. */
+export const updatePullBody = async (repositoryKey, number, body, seams = {}) => {
+  const api = bind(seams)
+  await api.run(["pr", "edit", String(number), "--repo", api.slugOf(repositoryKey), "--body-file", "-"], { input: nonEmpty(body, "pull request body") })
+}
+
 /** The `deploy-first:<environment>/<task>` holds a ticket label list carries. */
 export const deployFirstHolds = (labels) => labels.flatMap((label) => {
   const match = /^deploy-first:([^/]+)\/(.+)$/.exec(label)
