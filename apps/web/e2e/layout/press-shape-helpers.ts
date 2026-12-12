@@ -81,7 +81,7 @@ export async function expectHoverOnHitArea(control: Locator, radius: 'pill' | 8 
     const hovered = await onLiveNode(control, () => readTargetGeometry(control))
     return hovered.background !== resting.background || hovered.opacity !== resting.opacity
   }, { message: 'the painted hit area responds to hover' }).toBe(true)
-  const geometry = await readTargetGeometry(control)
+  const geometry = await onLiveNode(control, () => readTargetGeometry(control))
   if (fillToken) expect(geometry.background, `the interaction uses ${fillToken}`).toBe(fillToken === '--bg-hover-opaque' ? geometry.opaqueHoverFill : geometry.hoverFill)
   for (const edge of ['left', 'top', 'right', 'bottom'] as const) {
     const reserved = edge === 'left' || edge === 'right' ? geometry.reserveInline : geometry.reserveBlock
@@ -94,7 +94,7 @@ export async function expectHoverOnHitArea(control: Locator, radius: 'pill' | 8 
 
 export async function expectFullTouchTarget(control: Locator, radius: 'pill' | 8 | 12, fillToken?: '--bg-hover' | '--bg-hover-opaque') {
   await expectHoverOnHitArea(control, radius, fillToken)
-  const geometry = await readTargetGeometry(control)
+  const geometry = await onLiveNode(control, () => readTargetGeometry(control))
   expect(geometry.hit.right - geometry.hit.left).toBeGreaterThanOrEqual(48)
   expect(geometry.hit.bottom - geometry.hit.top).toBeGreaterThanOrEqual(48)
 }
