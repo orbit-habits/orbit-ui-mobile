@@ -1282,6 +1282,16 @@ const pushCases = async () => {
   await requested.run()
   await requested.run()
   same("drive: a new pull request gets one @pullfrog review in the push step while its checks are pending", commentsOf(requested.calls, 40).filter((body) => body.split("\n")[1] === PLAIN).length, 1)
+  // A ticket that starts behind an owner step still gets its push step: the push plan reads the repositories of the tick for the blocker check.
+  const stepBlocker = ticket(5, { labels: ["repo:ui", "Improvement", "needs:owner"], comments: [comment("owner-question", "Sign in to the console.\n\nCategory: account\nRecommended: Feito.\nReason: Only he can.", -10 * MINUTE)] })
+  const { scene: behindStep } = openAtPush({ tracked: [ticket(7, { blockedBy: [blocker(5)] }), stepBlocker] })
+  await behindStep.run()
+  await behindStep.run()
+  same("drive: a ticket that started behind an owner step gets one @pullfrog review in the push step and no failed push", [
+    behindStep.launched.length,
+    commentsOf(behindStep.calls, 40).filter((body) => body.split("\n")[1] === PLAIN).length,
+    behindStep.messages.some((line) => line.includes("push-failed")),
+  ], [1, 1, false])
   const retried = scenario({ tickets: requestedTickets, pulls: requestedPulls, stateDirectory: requested.env.stateDir, routes: [labels], gitRoutes: [pullText, ["ls-remote", `${NEXT_HEAD}\trefs/heads/chore/ticket-7\n`]] })
   writeFileSync(join(retried.env.stateDir, "pushes.json"), JSON.stringify([{ repoKey: "ui", branch: "chore/ticket-7", ticketNumber: 7, partNumber: null, prNumber: 40, head: NEXT_HEAD, finishedAt: iso(0), worktree: "/r/w", sessionId: null, shas: [], gate: "gate green" }]))
   await retried.run()
