@@ -36,10 +36,12 @@ export const cases = async () => {
       const images = [...html.matchAll(/<img src="file:\/\/([^"]+)"/g)].map((m) => m[1])
       const hero = store === "google-play" ? 3 : 0
       same(`${store} ${locale} sheet shows ${hero + 18} images from the images directory`, [images.length, images.every((src) => src.startsWith(IMAGES))], [hero + 18, true])
-      T(`${store} ${locale} sheet names the store and the locale and escapes the listing text`, html.includes(`${store === "google-play" ? "Google Play" : "Apple App Store"} · ${locale}`) && !/<div class="val">[^<]*<[a-z]/.test(html))
+      T(`${store} ${locale} sheet names the store and the locale`, html.includes(`${store === "google-play" ? "Google Play" : "Apple App Store"} · ${locale}`))
       T(`${store} ${locale} sheet paints no gradient and no glow`, !/gradient|box-shadow|text-shadow|blur\(/.test(html))
     }
   }
+  const escaped = contactSheetHtml({ store: "google-play", data, imagesDir: IMAGES, lockupSvg: "", fontCss: "" })
+  T("contactSheetHtml escapes the listing text", escaped.includes('<div class="val">a&lt;b</div>') && !escaped.includes("a<b"))
   check("store-contact-sheet.mjs", "prints usage on --help", ["--help"], { status: 0, stdout: /usage: store-contact-sheet\.mjs/ })
   check("store-contact-sheet.mjs", "refuses an unknown option", ["--x", "1"], { status: 2, stderr: /bad argument: --x/ })
 }
