@@ -32,7 +32,7 @@ exit codes: 0 images rendered, 1 render failed, 2 usage error`
 const LOCALES = ["en-US", "pt-BR"]
 const CANVAS = "#09090B"
 const FG = "#F4F4F6"
-const BEZEL = "#121216"
+const BEZEL = "#131315"
 const PRIMARY = "#C4530F"
 const MASCOT_BY_SLUG = {
   "01-conversation": "orbit-mascot-pensando.svg",
@@ -106,7 +106,7 @@ export const frameSvg = ({ spec, headline, note, mascotMarkup, wordmarkMarkup, s
     .map((line, i) => `<text x="${x}" y="${num(headTop + i * lineH + lineH / 2 + 0.36 * fs)}" text-anchor="${anchor}" font-family="Space Grotesk" font-size="${fs}" letter-spacing="${num(tracking)}" fill="${FG}" stroke="${FG}" stroke-width="${num(fs * HEADLINE_STROKE_EM)}" stroke-linejoin="round">${escapeXml(line)}</text>`)
     .join("")
   const noteText = note
-    ? `<text x="${x}" y="${num(headTop + 2 * lineH + spec.noteGap + spec.note)}" font-family="Geist" font-size="${spec.note}" fill="#D4D4D8" stroke="#D4D4D8" stroke-width="0.3">${escapeXml(note)}</text>`
+    ? `<text x="${x}" y="${num(headTop + 2 * lineH + spec.noteGap + spec.note)}" font-family="Geist" font-size="${spec.note}" fill="#C9C9CC" stroke="#C9C9CC" stroke-width="0.3">${escapeXml(note)}</text>`
     : ""
   const mascotX = landscape ? spec.left - 10 : (w - spec.mascot) / 2
   const wordmarkH = spec.wordmark ?? 0
@@ -118,7 +118,7 @@ export const frameSvg = ({ spec, headline, note, mascotMarkup, wordmarkMarkup, s
 <defs><clipPath id="screen"><rect x="${num(imgX)}" y="${num(imgY)}" width="${num(imgW)}" height="${num(imgH)}" rx="${radius - pad}"/></clipPath></defs>
 <rect width="${w}" height="${h}" fill="${CANVAS}"/>
 ${place(mascotMarkup, mascotX, mascotY, spec.mascot, mh, "-210 -150 420 300")}${wordmarkSvg}${lines}${noteText}
-<rect x="${num(devX + 0.75)}" y="${num(spec.devTop + 0.75)}" width="${devW - 1.5}" height="${num(imgH + 2 * pad + 1.5)}" rx="${radius}" fill="${BEZEL}" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1.5"/>
+<rect x="${num(devX + 0.75)}" y="${num(spec.devTop + 0.75)}" width="${devW - 1.5}" height="${num(imgH + 2 * pad + 1.5)}" rx="${radius}" fill="${BEZEL}" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.5"/>
 <image x="${num(imgX)}" y="${num(imgY)}" width="${num(imgW)}" height="${num(imgH)}" xlink:href="${data}" clip-path="url(#screen)"/>
 </svg>`
 }

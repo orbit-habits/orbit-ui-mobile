@@ -3,7 +3,7 @@ import { join } from "node:path"
 
 import sharp from "sharp"
 
-import { REPO_ROOT, T, check, root } from "./_harness.mjs"
+import { REPO_ROOT, T, check, root, same } from "./_harness.mjs"
 
 const SLUG = "01-conversation"
 
@@ -55,6 +55,10 @@ export const cases = async () => {
   }
   T("store-images.mjs: the mascot moon is drawn in the primary fill", moon > 200, `${moon} primary pixels`)
 
+  // DESIGN.md dark tokens: the device bezel is --bg-card (#131315). The pixel sits in the bezel band, left of the screen.
+  const bezelAt = (1000 * info.width + 216) * 3
+  same("store-images.mjs: the device bezel is the --bg-card token", [...data.subarray(bezelAt, bezelAt + 3)], [0x13, 0x13, 0x15])
+
   const second = await fixture("second", ["A different headline.", "Read from the listing."])
   render(second, "play-phone")
   const other = await pixels(join(second, "out", "play-phone", "en-US", `${SLUG}.png`))
@@ -62,5 +66,20 @@ export const cases = async () => {
 
   render(first, "feature-graphic")
   const graphic = await sharp(join(first, "out", "feature-graphic", "en-US.png")).metadata()
+  // The supporting line is --fg-2 (#C9C9CC). Its brightest pixel is a fully covered one.
+  const noteImage = await pixels(join(first, "out", "feature-graphic", "en-US.png"))
+  let brightest = [0, 0, 0]
+  for (let y = 370; y < 410; y += 1) {
+    for (let x = 40; x < 600; x += 1) {
+      const at = (y * noteImage.info.width + x) * 3
+      if (noteImage.data[at] > brightest[0]) brightest = [...noteImage.data.subarray(at, at + 3)]
+    }
+  }
+  // Antialiasing of the stroke and the fill can land one step off, so each channel may differ by 2. #D4D4D8 is 11 off.
+  T(
+    "store-images.mjs: the supporting line of the feature graphic is the --fg-2 token",
+    brightest.every((channel, index) => Math.abs(channel - [0xc9, 0xc9, 0xcc][index]) <= 2),
+    `got ${JSON.stringify(brightest)}, want about [201,201,204]`,
+  )
   T("store-images.mjs: the feature graphic is 1024 x 500", graphic.width === 1024 && graphic.height === 500 && graphic.channels === 3, JSON.stringify(graphic))
 }
