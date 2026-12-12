@@ -17,6 +17,7 @@ import { REPO_ROOT, T, root, same, stageRepo } from "./_harness.mjs"
 const FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
 const READS = FIXTURE.driverReads
 const SENTRY_EVENT = JSON.parse(readFileSync(new URL("../__fixtures__/sentry-latest-event.json", import.meta.url), "utf8"))
+const SENTRY_EXCEPTION = JSON.parse(readFileSync(new URL("../__fixtures__/sentry-latest-event-exception.json", import.meta.url), "utf8"))
 const RECORDED_CHANGES_REQUESTED = FIXTURE.changesRequestedReview.node
 const CHANGES_REQUESTED = RECORDED_CHANGES_REQUESTED.state
 const AUTH = READS.claudeAuthStatus.output
@@ -72,7 +73,7 @@ const gitDirOf = (stateDir) => {
   return dir
 }
 
-const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], workerRuns = null, judgeReport = null, judgeLock = null, ownerStepProblems = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." }, ticketRepository = REPOSITORY, formerRepositories = [], projectOwner = "thomasluizon", localBranches = [] } = {}) => {
+const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], fixRelease = null, auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], workerRuns = null, judgeReport = null, judgeLock = null, ownerStepProblems = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." }, ticketRepository = REPOSITORY, formerRepositories = [], projectOwner = "thomasluizon", localBranches = [] } = {}) => {
   const calls = []
   const messages = []
   let elapsed = 0
@@ -107,6 +108,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
       readProtectionChecks: async () => ({ strict: false, checks: [] }),
       writeProtectionChecks: record("writeProtectionChecks"),
       unmetDeployFirst: async () => unmet,
+      sentryFixRelease: async (project, number) => { calls.push(["sentryFixRelease", project, number]); return typeof fixRelease === "function" ? fixRelease(number) : { merged: true, release: fixRelease } },
       createTicket: async (input) => { calls.push(["createTicket", input]); return { number: 99 } },
       readBoardFor: async (input) => { calls.push(["readBoardFor", input.number]); return board },
       comment: record("comment"), updateBody: record("updateBody"), editLabels: record("editLabels"), merge: record("merge"), resolveThreads: record("resolveThreads"), updateBranch: record("updateBranch"), retarget: record("retarget"), rerunFailed: record("rerunFailed"), closeTicket: record("closeTicket"), closePull: record("closePull"), deleteBranch: record("deleteBranch"), ensureLabel: record("ensureLabel"),
@@ -2774,18 +2776,21 @@ const intakeCases = async () => {
   same("drive: the ticket of a Sentry issue holds its permalink and a title of at most 120 characters", [sentry[0].body.split("\n")[2], sentry.every((entry) => entry.title.length <= 120), sentry[1].body.split("\n")[2]], [recorded.body[1].permalink, true, sentryUrl("7811290003")])
   const alerts = created.filter((entry) => !sentry.includes(entry))
   same("drive: intake opens one Bug ticket for each kind of alert, a longer alert number holds none, and no secret is copied", [alerts.map((entry) => entry.labels).sort(), alerts.length, created.some((entry) => JSON.stringify(entry).includes("NEVER-COPY"))], [[["repo:api", "Bug"], ["repo:landing", "Bug"], ["repo:ui", "Bug"]], 3, false])
-  const regression = async (issue, tickets) => {
-    const regressed = scenario({ tickets: [], routes: [["issue list", JSON.stringify(tickets)]] })
+  // A regressed issue is filed only when its fix is live and the driver resolved it for the newest closed ticket before the last event: `resolvedFor` is that ticket.
+  const regression = async (issue, tickets, resolvedFor = null) => {
+    const regressed = scenario({ tickets: [], fixRelease: resolvedFor === null ? null : "Orbit.Api@live", routes: [["issue list", JSON.stringify(tickets)]] })
     regressed.mem.lastIntakeAt = 0
     regressed.env.keychain = async () => "sentry-token"
-    regressed.env.fetchJson = async () => ({ body: [{ ...recorded.body[0], ...issue }], link: null })
+    const served = { ...recorded.body[0], ...issue }
+    if (resolvedFor !== null) writeFileSync(join(regressed.env.stateDir, "sentry-resolved.json"), JSON.stringify({ [served.id]: { at: Date.parse(served.lastSeen) - MINUTE, ticket: resolvedFor } }))
+    regressed.env.fetchJson = async () => ({ body: [served], link: null })
     await regressed.run()
     return queued(regressed).filter((entry) => entry.title.endsWith(" (Sentry ORBIT-API-1Q)")).map((entry) => [entry.labels, entry.body.split("\n").at(-1)])
   }
   const closedTicket = (number, closedAt) => ({ number, state: "CLOSED", closedAt, title: "Triage", body: "Fixed ORBIT-API-1Q." })
   const openTicket = (number) => ({ number, state: "OPEN", closedAt: "0001-01-01T00:00:00Z", title: "Triage again", body: "Names ORBIT-API-1Q." })
   const regressedAfterClose = [closedTicket(3, "2026-11-10T00:00:00Z"), closedTicket(4, "2026-11-12T00:00:00Z")]
-  same("drive: a regressed issue that only closed tickets name gets one Bug ticket that links them", await regression({}, regressedAfterClose), [[["repo:api", "Bug"], "The issue regressed after the fix of #3, #4."]])
+  same("drive: a regressed issue that only closed tickets name gets one Bug ticket that links them", await regression({}, regressedAfterClose, 4), [[["repo:api", "Bug"], "The issue regressed after the fix of #3, #4."]])
   same("drive: a regressed issue that an open ticket names gets no ticket", await regression({}, [...regressedAfterClose, openTicket(5)]), [])
   same("drive: an unresolved issue that is not regressed and that a closed ticket names gets no ticket", await regression({ substatus: "ongoing" }, regressedAfterClose), [])
   const DAY = 24 * 60 * MINUTE
@@ -2846,6 +2851,66 @@ const intakeCases = async () => {
     await unread.run()
     same(`drive: ${name} files the Sentry ticket without the Event section and logs event-unread with the short id`, [queued(unread).length, queued(unread).some((entry) => entry.body.includes("## Event")), unread.messages.filter((line) => line.includes(" intake event-unread (ORBIT-MOBILE-18: ")).length], [1, false, 1])
   }
+
+  const exceptionScene = scenario({ tickets: [], routes: [["issue list", "[]"]] })
+  exceptionScene.mem.lastIntakeAt = 0
+  exceptionScene.env.keychain = async () => "sentry-token"
+  exceptionScene.env.fetchJson = async (url) => ({ body: url.includes("/events/latest/") ? { ...SENTRY_EXCEPTION.body, user: { email: "jane@example.com", ip_address: "203.0.113.9" }, entries: [...SENTRY_EXCEPTION.body.entries, { type: "request", data: { data: { email: "jane@example.com" } } }] } : [SENTRY_EXCEPTION.issue], link: null })
+  await exceptionScene.run()
+  const [exceptionTicket] = queued(exceptionScene)
+  same("drive: the finding of a Sentry issue holds the exception, the in-app frames with file and line, the release, the counts and no personal value of the recorded event", [exceptionTicket.labels, ["### Exception", "- System.ArgumentException: The arguments dictionary is missing a value", "  - Mcp/FeatureFlagToolAccess.cs:33 in ", "App release: Orbit.Api@aab18735d69018b108c0aedac3afbfff40749b84.", "Events of the issue: 47. Users of the issue: 3.", "Culprit: POST /mcp/.", "First seen: 2026-12-01T16:14:00Z. Last seen: 2026-12-09T16:12:22Z."].filter((text) => !exceptionTicket.body.includes(text)), /jane|example\.com|203\.0\.113/.test(exceptionTicket.body)], [["repo:api", "Bug"], [], false])
+
+  const closed = (number, closedAt) => ({ number, state: "CLOSED", closedAt, createdAt: "2026-11-01T00:00:00Z", title: "Fix ORBIT-API-29", body: `Trace: ${SENTRY_EXCEPTION.issue.permalink}` })
+  const resolving = async ({ tickets, release = "Orbit.Api@aab18735d69018b108c0aedac3afbfff40749b84", issue = {}, failPut = false, dryRun = false, writeToken = "sentry-write-token", resolvedBefore = null }) => {
+    const resolveScene = scenario({ tickets: [], dryRun, fixRelease: release, routes: [["issue list", JSON.stringify(tickets)]] })
+    resolveScene.mem.lastIntakeAt = 0
+    // The read token is read only. Sentry's Update an Issue endpoint needs event:write, so the resolve reads its own Keychain service.
+    resolveScene.env.keychain = async (service) => (service === "orbit-sentry-resolve-token" ? writeToken : service === "orbit-sentry-token" ? "sentry-token" : null)
+    if (resolvedBefore !== null) writeFileSync(join(resolveScene.env.stateDir, "sentry-resolved.json"), JSON.stringify({ [SENTRY_EXCEPTION.issue.id]: resolvedBefore }))
+    resolveScene.puts = []
+    resolveScene.env.fetchJson = async (url, options = {}) => {
+      if (options.method === "PUT") { resolveScene.puts.push([url, options.headers.Authorization, JSON.parse(options.body)]); if (failPut) throw new Error("HTTP 403"); return { body: {}, link: null } }
+      return { body: url.includes("/events/latest/") ? SENTRY_EXCEPTION.body : [{ ...SENTRY_EXCEPTION.issue, ...issue }], link: null }
+    }
+    await resolveScene.run()
+    return resolveScene
+  }
+  const fix = await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z"), closed(6, "2026-12-04T00:00:00Z")], issue: { substatus: "ongoing" } })
+  same("drive: an unresolved issue that only closed tickets name is resolved in the release that carries the fix of the newest closed ticket, once", [fix.puts, fix.calls.filter((entry) => entry[0] === "sentryFixRelease"), queued(fix).length, fix.messages.filter((line) => line.includes(" intake resolved (ORBIT-API-29 in Orbit.Api@aab18735d69018b108c0aedac3afbfff40749b84 (#6))")).length], [[["https://sentry.io/api/0/organizations/orbit-ai-habit-tracker/issues/7881309699/".replace("7881309699", SENTRY_EXCEPTION.issue.id), "Bearer sentry-write-token", { status: "resolved", statusDetails: { inRelease: "Orbit.Api@aab18735d69018b108c0aedac3afbfff40749b84" } }]], [["sentryFixRelease", "orbit-api", 6]], 0, 1])
+  same("drive: a fix that no production release carries yet resolves nothing", (await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], release: null, issue: { substatus: "ongoing" } })).puts, [])
+  same("drive: an issue that an open ticket also names is not resolved", (await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z"), { ...closed(7, "0001-01-01T00:00:00Z"), state: "OPEN" }], issue: { substatus: "ongoing" } })).puts, [])
+  const lastEvent = Date.parse(SENTRY_EXCEPTION.issue.lastSeen)
+  const regressed = { substatus: "regressed" }
+  const notLive = await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], issue: regressed, release: null })
+  same("drive: a regressed issue whose fix no production release carries yet files nothing and resolves nothing", [notLive.puts, queued(notLive).length], [[], 0])
+  const live = await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], issue: regressed })
+  same("drive: a regressed issue with a live fix that the driver has not resolved in is resolved in that release instead of filed", [live.puts.map(([, , body]) => body.statusDetails.inRelease), queued(live).length, JSON.parse(readFileSync(join(live.env.stateDir, "sentry-resolved.json"), "utf8"))[SENTRY_EXCEPTION.issue.id]], [["Orbit.Api@aab18735d69018b108c0aedac3afbfff40749b84"], 0, { at: NOW, ticket: 5 }])
+  const again = await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], issue: regressed, resolvedBefore: { at: lastEvent - MINUTE, ticket: 5 } })
+  same("drive: a regressed issue with an event after the driver resolved it in the fix release of the newest closed ticket is filed again and not resolved", [again.puts, queued(again).length], [[], 1])
+  const olderFix = await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z"), closed(6, "2026-12-05T00:00:00Z")], issue: regressed, resolvedBefore: { at: lastEvent - MINUTE, ticket: 5 } })
+  same("drive: a regressed issue that the driver resolved for an older ticket is resolved in the release of the newest closed ticket, not filed", [olderFix.puts.length, queued(olderFix).length], [1, 0])
+  const staleEvent = await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], issue: regressed, resolvedBefore: { at: lastEvent + MINUTE, ticket: 5 } })
+  same("drive: a regressed issue whose last event came before the resolve is resolved again, not filed", [staleEvent.puts.length, queued(staleEvent).length], [1, 0])
+  const noWrite = await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], issue: regressed, writeToken: null })
+  same("drive: with no resolve token in the Keychain nothing is resolved or filed, and the intake logs resolve-skipped once", [noWrite.puts, queued(noWrite).length, noWrite.messages.filter((line) => line.includes(" intake resolve-skipped (no orbit-sentry-resolve-token in the Keychain)")).length], [[], 0, 1])
+  const readOnly = await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], issue: { substatus: "ongoing" }, writeToken: null })
+  same("drive: the resolve never sends the read token: with no resolve token an unresolved issue is not resolved", readOnly.puts, [])
+  const refused = await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], issue: { substatus: "ongoing" }, failPut: true })
+  same("drive: a refused resolve logs resolve-failed with the short id and the intake goes on", [refused.messages.filter((line) => line.includes(" intake resolve-failed (ORBIT-API-29: HTTP 403)")).length, refused.puts.length], [1, 1])
+  // #5 has a live fix. #6 names the same issue and closed later with no merged pull request: a duplicate or a not-planned close.
+  const duplicateLater = [closed(5, "2026-12-02T00:00:00Z"), closed(6, "2026-12-04T00:00:00Z")]
+  const fixOn5 = (number) => (number === 5 ? { merged: true, release: "Orbit.Api@aab18735d69018b108c0aedac3afbfff40749b84" } : { merged: false, release: null })
+  const skipped = await resolving({ tickets: duplicateLater, issue: { substatus: "ongoing" }, release: fixOn5 })
+  same("drive: an unresolved issue is resolved in the live fix release of the newest closed ticket that a merged pull request tracks, past a later close with none", [skipped.puts.map(([, , body]) => body.statusDetails.inRelease), skipped.calls.filter((entry) => entry[0] === "sentryFixRelease").map((entry) => entry[2]), queued(skipped).length], [["Orbit.Api@aab18735d69018b108c0aedac3afbfff40749b84"], [6, 5], 0])
+  const regressedPast = await resolving({ tickets: duplicateLater, issue: regressed, release: fixOn5, resolvedBefore: { at: lastEvent - MINUTE, ticket: 5 } })
+  same("drive: a regressed issue with an event after the driver resolved it in the fix of an earlier ticket is filed again past a later close with no merged pull request", [regressedPast.puts, queued(regressedPast).length], [[], 1])
+  const regressedFresh = await resolving({ tickets: duplicateLater, issue: regressed, release: fixOn5 })
+  same("drive: a regressed issue that the driver never resolved is resolved in the live fix of an earlier ticket past a later close with no merged pull request", [regressedFresh.puts.length, queued(regressedFresh).length], [1, 0])
+  const noFix = await resolving({ tickets: duplicateLater, issue: regressed, release: () => ({ merged: false, release: null }) })
+  same("drive: a regressed issue whose closed tickets have no merged pull request is filed again and not resolved", [noFix.puts, queued(noFix).length], [[], 1])
+  const noFixOngoing = await resolving({ tickets: duplicateLater, issue: { substatus: "ongoing" }, release: () => ({ merged: false, release: null }) })
+  same("drive: an unresolved issue whose closed tickets have no merged pull request is not filed and not resolved", [noFixOngoing.puts, queued(noFixOngoing).length], [[], 0])
+  same("drive: a dry run resolves nothing and reads no release", [(await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], issue: { substatus: "ongoing" }, dryRun: true })).puts], [[]])
 }
 
 const accountCases = async () => {

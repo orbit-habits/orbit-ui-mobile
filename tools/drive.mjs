@@ -26,7 +26,7 @@ import { repositorySlug } from "./lib/github-auth.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
 import { accountStopped, limitRowOf, LOGIN_ERROR, pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
-import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
+import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sentryResolve, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
@@ -5286,12 +5286,62 @@ const withLatestEvent = async (env, token, candidate) => {
   return candidate
 }
 
+const SENTRY_RESOLVED_FILE = "sentry-resolved.json"
+
+/** The Sentry issues that the driver resolved: the issue id, then the time of the resolve and the number of the newest closed ticket whose fix release it named. */
+const readResolved = (stateDir) => {
+  try {
+    const record = JSON.parse(readFileSync(join(stateDir, SENTRY_RESOLVED_FILE), "utf8"))
+    return record !== null && typeof record === "object" && !Array.isArray(record) ? record : {}
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * Settles the Sentry issue of a finding that only closed tickets name. It returns true when a new ticket is due: the issue regressed after a resolve of the driver
+ * in the fix release of the fixed ticket, or the issue regressed and no closed ticket has a merged pull request. It returns false otherwise.
+ * The fixed ticket is the newest closed ticket that a merged pull request tracks. A later close with no merged pull request (a duplicate or a not-planned close) is no fix.
+ * The fix release is the newest production deployment that contains the merge of the fixed ticket. With no such deployment yet, the issue stays as it is, so nothing is filed and the next tick tries again.
+ * With one, a regressed issue that the driver has not resolved for this ticket is resolved in that release instead of filed: Sentry then regresses it only on an event of that release or a newer one.
+ * The resolve needs the `event:write` token, never the read token of the intake. A resolved issue leaves the unresolved list, so the call happens once. A failed call logs `intake resolve-failed` and the next tick tries again.
+ */
+const settleFixed = async (env, resolveToken, found, named, { regressed = false } = {}) => {
+  if (found.issue === undefined || env.dryRun || named.length === 0 || named.some((ticket) => ticket.state === "OPEN")) return false
+  try {
+    let newest = null
+    let release = null
+    for (const ticket of [...named].sort((first, second) => Date.parse(second.closedAt) - Date.parse(first.closedAt))) {
+      const fix = await env.github.sentryFixRelease(found.issue.project.slug, ticket.number)
+      if (!fix.merged) continue
+      newest = ticket
+      release = fix.release
+      break
+    }
+    if (newest === null) return regressed
+    if (release === null) return false
+    const resolved = readResolved(env.stateDir)
+    const before = resolved[found.issue.id]
+    if (regressed && before?.ticket === newest.number && found.regressedAt > before.at) return true
+    if (resolveToken === null) return false
+    await sentryResolve(env.fetchJson, resolveToken, found.issue, release)
+    writeFileSync(join(env.stateDir, SENTRY_RESOLVED_FILE), `${JSON.stringify({ ...resolved, [found.issue.id]: { at: env.now(), ticket: newest.number } })}\n`)
+    log(env, "intake", "resolved", `${found.issue.shortId} in ${release} (#${newest.number})`)
+  } catch (error) {
+    log(env, "intake", "resolve-failed", `${found.issue.shortId}: ${error.message}`)
+  }
+  return false
+}
+
 /** Hourly: one `Bug` ticket for each Sentry issue and each alert that no ticket holds, and for each regressed issue that only closed tickets hold. */
 const intake = async (env, mem) => {
   const candidates = []
   const sentryToken = await env.keychain("orbit-sentry-token")
+  // Sentry's Update an Issue endpoint needs event:write or event:admin (https://docs.sentry.io/api/events/update-an-issue/), and the read token has neither.
+  const resolveToken = sentryToken === null ? null : await env.keychain("orbit-sentry-resolve-token")
   if (sentryToken === null) log(env, "intake", "skipped", "no orbit-sentry-token in the Keychain")
-  else for (const issue of await sentryIssues(env.fetchJson, sentryToken)) {
+  else if (resolveToken === null) log(env, "intake", "resolve-skipped", "no orbit-sentry-resolve-token in the Keychain")
+  if (sentryToken !== null) for (const issue of await sentryIssues(env.fetchJson, sentryToken)) {
     const candidate = sentryCandidate(issue)
     if (candidate !== null) candidates.push(candidate)
   }
@@ -5316,7 +5366,12 @@ const intake = async (env, mem) => {
   for (const found of candidates) {
     const named = known.filter((ticket) => found.held(`${ticket.title}\n${ticket.body}`))
     const earlier = named.length === 0 ? [] : regressionOf(found, named)
-    if (earlier === null) continue
+    if (earlier === null) {
+      await settleFixed(env, resolveToken, found, named)
+      continue
+    }
+    // A regressed issue that closed tickets name is filed after the driver resolved it in the fix release, or when no closed ticket has a merged fix. An event before the resolve is the live build without the fix.
+    if (earlier.length > 0 && !(await settleFixed(env, resolveToken, found, named, { regressed: true }))) continue
     if (findingGivenUp(env, issues, found.finding, found.regressedAt ?? 0)) {
       log(env, "intake", "notice-held", found.label)
       continue
@@ -6272,7 +6327,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     },
     launchGates: async () => readLaunchGates(home),
     keychain: async (service) => { const result = await runBounded("security", ["find-generic-password", "-s", service, "-w"], { timeoutMs: 15 * 1000 }); return result.status === 0 && result.stdout.trim() !== "" ? result.stdout.trim() : null },
-    fetchJson: async (url, { headers }) => { const response = await fetch(url, { headers }); if (!response.ok) throw new Error(`${url} returned ${response.status}`); return { body: await response.json(), link: response.headers.get("link") } },
+    fetchJson: async (url, { headers, method, body }) => { const response = await fetch(url, { headers, method, body }); if (!response.ok) throw new Error(`${url} returned ${response.status}`); return { body: await response.json(), link: response.headers.get("link") } },
     snapshot: () => workerApi.readSnapshot(join(home, ".claude", "usage-snapshot.json")),
     // A row of the table names its own home. Without a row, the worker account uses the worker directory.
     authStatus: async (name = MAIN, runner = "claude", row = null) => {
