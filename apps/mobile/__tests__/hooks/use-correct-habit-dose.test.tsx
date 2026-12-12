@@ -1,14 +1,24 @@
 import React from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { habitKeys } from '@orbit/shared/query'
-import { apiClient } from '@/lib/api-client'
+import { clearAllTokens, setToken } from '@/lib/secure-store'
 import { useCorrectHabitDose } from '@/hooks/use-correct-habit-dose'
 const TestRenderer = require('react-test-renderer')
-vi.mock('@/lib/api-client', () => ({ apiClient: vi.fn() }))
-beforeEach(() => vi.mocked(apiClient).mockReset())
+const requests: { method: string; path: string; body: unknown }[] = []
+async function stubUpstream(respond: (path: string) => Response | Promise<Response> = () => new Response(null, { status: 204 })) {
+  requests.length = 0
+  await setToken('access-token')
+  vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+    const path = new URL(input, 'http://localhost').pathname
+    requests.push({ method: init?.method ?? 'GET', path, body: typeof init?.body === 'string' ? JSON.parse(init.body) as unknown : null })
+    return Promise.resolve(respond(path))
+  })
+}
+const releaseUpstream = async () => { vi.unstubAllGlobals(); await clearAllTokens() }
+afterEach(releaseUpstream)
 it('corrects one dose and refreshes authoritative habit reads', async () => {
-  vi.mocked(apiClient).mockResolvedValue(undefined)
+  await stubUpstream()
   const client = new QueryClient()
   client.setQueryData(habitKeys.lists(), [])
   let mutation: ReturnType<typeof useCorrectHabitDose>
@@ -17,7 +27,7 @@ it('corrects one dose and refreshes authoritative habit reads', async () => {
   TestRenderer.act(() => { tree = TestRenderer.create(<QueryClientProvider client={client}><Harness /></QueryClientProvider>) })
   const input = { logId: 'log', takenAtUtc: '2026-10-29T02:00:30.125Z' }
   await TestRenderer.act(async () => { await mutation.mutateAsync(input) })
-  expect(apiClient).toHaveBeenCalledExactlyOnceWith('/api/habits/habit/logs/log/dose', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ takenAtUtc: input.takenAtUtc }), isCurrent: expect.any(Function) }))
+  expect(requests).toEqual([{ method: 'PATCH', path: '/api/habits/habit/logs/log/dose', body: { takenAtUtc: input.takenAtUtc } }])
   expect(client.getQueryState(habitKeys.lists())?.isInvalidated).toBe(true)
   TestRenderer.act(() => tree.unmount())
   client.clear()

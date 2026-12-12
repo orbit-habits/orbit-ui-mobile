@@ -1,20 +1,18 @@
 import allowanceRefusals from '@orbit/shared/test-support/astra-allowance-refusals.fixture.json'
 import { profileKeys, subscriptionKeys } from '@orbit/shared/query'
 import { useAuthStore } from '@/stores/auth-store'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { API } from '@orbit/shared/api'
+import { stubUpstream } from '@/__tests__/support/server-api'
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 import { useHabitSuggestion } from '@/hooks/use-habit-suggestion'
-import { createApiClientError } from '@orbit/shared'
 import { extractBackendErrorCode } from '@orbit/shared/utils'
 import type { HabitSetupSuggestion } from '@orbit/shared/types/habit'
 
-const mockSuggestHabitSetup = vi.fn()
-vi.mock('@/lib/actions/habits', () => ({
-  suggestHabitSetup: (data: unknown) => mockSuggestHabitSetup(data),
-}))
+vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => (await import('@/__tests__/support/server-api')).signedInCookies('account-a') }))
 
 function createClient() {
   return new QueryClient({
@@ -52,11 +50,12 @@ beforeEach(() => {
 
 describe('useHabitSuggestion', () => {
   beforeEach(() => {
-    mockSuggestHabitSetup.mockReset()
   })
 
+  afterEach(() => vi.unstubAllGlobals())
+
   it('returns the parsed suggestion and refreshes allowance queries on success', async () => {
-    mockSuggestHabitSetup.mockResolvedValue(makeSuggestion())
+    const requests = stubUpstream(() => Response.json(makeSuggestion()))
     const queryClient = createClient()
     queryClient.setQueryData(subscriptionKeys.status(), {})
     queryClient.setQueryData(profileKeys.detail(), {})
@@ -67,7 +66,7 @@ describe('useHabitSuggestion', () => {
 
     const suggestion = await result.current.mutateAsync({ title: 'Run', language: 'en' })
 
-    expect(mockSuggestHabitSetup).toHaveBeenCalledWith({ title: 'Run', language: 'en' })
+    expect(requests).toEqual([{ method: 'POST', path: API.habits.suggestSetup, body: { title: 'Run', language: 'en' } }])
     expect(suggestion.emoji).toBe('🏃')
     expect(suggestion.frequencyUnit).toBe('Day')
     await waitFor(() => {
@@ -77,9 +76,7 @@ describe('useHabitSuggestion', () => {
   })
 
   it.each(allowanceRefusals)('refreshes the $period allowance after a producer refusal in $locale for habits and onboarding', async ({ body }) => {
-    mockSuggestHabitSetup.mockRejectedValue(
-      createApiClientError(403, body, 'limit'),
-    )
+    stubUpstream(() => Response.json(body, { status: 403 }))
     const queryClient = createClient()
     queryClient.setQueryData(profileKeys.detail(), { aiMessagesUsed: 0 })
 
@@ -100,7 +97,7 @@ describe('useHabitSuggestion', () => {
   })
 
   it('rejects when the response fails schema validation', async () => {
-    mockSuggestHabitSetup.mockResolvedValue({ emoji: 123 })
+    stubUpstream(() => Response.json({ emoji: 123 }))
     const queryClient = createClient()
 
     const { result } = renderHook(() => useHabitSuggestion(), {

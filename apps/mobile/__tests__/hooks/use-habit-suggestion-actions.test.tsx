@@ -4,15 +4,15 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
 import { profileKeys, subscriptionKeys } from '@orbit/shared/query'
-import { ApiClientError } from '@orbit/shared/utils'
-import { habitSuggestionDraftSchema } from '@orbit/shared/types'
 import { habitSuggestionDraftFixture as draft, makeHabitSuggestionMessage, makeHabitSuggestionPreview, makeHabitSuggestionBatchPreview } from '@orbit/shared/test-support/chat-fixtures'
+import { clearAllTokens, setToken } from '@/lib/secure-store'
 import { useHabitSuggestionActions } from '@/hooks/use-habit-suggestion-actions'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
 import { useChatStore } from '@/stores/chat-store'
 
-const mocks = vi.hoisted(() => ({ api: vi.fn() }))
-vi.mock('@/lib/api-client', () => ({ apiClient: mocks.api }))
+const requests: { method: string; path: string; body: unknown }[] = []
+let answer: (path: string) => Response | Promise<Response>
+const refined = { ...draft, title: 'Read a page' }
 let tree: ReactTestRenderer & { unmount: () => void }
 
 async function mount() {
@@ -26,40 +26,37 @@ async function mount() {
   return { actions, allowanceInvalidated }
 }
 
-beforeEach(() => {
-  mocks.api.mockReset()
+beforeEach(async () => {
+  requests.length = 0
+  answer = path => Response.json(path === API.chat.refineHabitSuggestion ? refined : makeHabitSuggestionPreview())
+  await setToken('access-token')
+  vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+    const path = new URL(input, 'http://localhost').pathname
+    requests.push({ method: init?.method ?? 'GET', path, body: typeof init?.body === 'string' ? JSON.parse(init.body) as unknown : null })
+    return Promise.resolve(answer(path))
+  })
   useChatStore.setState({ messages: [makeHabitSuggestionMessage()] })
 })
-afterEach(async () => { await act(() => tree.unmount()) })
+afterEach(async () => { await act(() => tree.unmount()); vi.unstubAllGlobals(); await clearAllTokens() })
 
 describe('mobile habit suggestion action adapter', () => {
   it('sends the refinement with boundary validation and refreshes allowance', async () => {
-    const refined = { ...draft, title: 'Read a page' }
-    mocks.api.mockResolvedValueOnce(refined)
     const { actions, allowanceInvalidated } = await mount()
     expect(await actions.refine(draft, 'one page')).toEqual(refined)
-    expect(mocks.api).toHaveBeenCalledExactlyOnceWith(API.chat.refineHabitSuggestion, {
-      method: 'POST', isCurrent: actions.isCurrent,
-      body: JSON.stringify({ draft, instruction: 'one page', language: 'pt-BR' }),
-    }, habitSuggestionDraftSchema)
+    expect(requests).toEqual([{ method: 'POST', path: API.chat.refineHabitSuggestion, body: { draft, instruction: 'one page', language: 'pt-BR' } }])
     expect(allowanceInvalidated()).toEqual([true, true])
   })
 
   it.each([false, true])('returns a validated preview for all=%s', async all => {
     const response = all ? makeHabitSuggestionBatchPreview() : makeHabitSuggestionPreview()
-    mocks.api.mockResolvedValueOnce(response)
+    answer = () => Response.json(response)
     const { actions } = await mount()
     expect(await actions.preview([draft], all)).toEqual({ response })
-    expect(mocks.api).toHaveBeenCalledExactlyOnceWith(all ? API.chat.previewAllHabitSuggestions : API.chat.previewHabitSuggestion, {
-      method: 'POST', isCurrent: actions.isCurrent,
-      body: JSON.stringify(all ? { drafts: [draft], language: 'pt-BR' } : { draft, language: 'pt-BR' }),
-    })
+    expect(requests).toEqual([{ method: 'POST', path: all ? API.chat.previewAllHabitSuggestions : API.chat.previewHabitSuggestion, body: all ? { drafts: [draft], language: 'pt-BR' } : { draft, language: 'pt-BR' } }])
   })
 
   it('returns the unavailable draft index for a batch conflict', async () => {
-    mocks.api.mockRejectedValueOnce(new ApiClientError(400, 'Unavailable', { data: {
-      error: 'Unavailable', errorCode: 'HABIT_SUGGESTION_UNAVAILABLE', draftIndex: 1,
-    } }))
+    answer = () => Response.json({ error: 'Unavailable', errorCode: 'HABIT_SUGGESTION_UNAVAILABLE', draftIndex: 1 }, { status: 400 })
     const { actions } = await mount()
     expect(await actions.preview([draft], true)).toEqual({ conflictIndex: 1 })
   })
@@ -69,21 +66,20 @@ describe('mobile habit suggestion action adapter', () => {
     { error: 'Unavailable', errorCode: 'HABIT_SUGGESTION_UNAVAILABLE', draftIndex: -1 },
     null,
   ])('rejects an unrecognized conflict payload %j', async payload => {
-    const failure = new ApiClientError(400, 'Unavailable', { data: payload })
-    mocks.api.mockRejectedValueOnce(failure)
+    answer = () => Response.json(payload, { status: 400 })
     const { actions } = await mount()
-    await expect(actions.preview([draft], true)).rejects.toBe(failure)
+    await expect(actions.preview([draft], true)).rejects.toMatchObject({ status: 400 })
   })
 
   it('rejects a malformed preview instead of reporting success', async () => {
-    mocks.api.mockResolvedValueOnce({ operation: {} })
+    answer = () => Response.json({ operation: {} })
     const { actions } = await mount()
     await expect(actions.preview([draft], false)).rejects.toThrow()
   })
 
   it.each(['refine', 'preview'] as const)('propagates an unexpected %s failure', async operation => {
     const failure = new Error('Offline')
-    mocks.api.mockRejectedValueOnce(failure)
+    answer = () => Promise.reject(failure)
     const { actions, allowanceInvalidated } = await mount()
     const request = operation === 'refine' ? actions.refine(draft, 'one page') : actions.preview([draft], false)
     await expect(request).rejects.toBe(failure)
@@ -91,14 +87,15 @@ describe('mobile habit suggestion action adapter', () => {
   })
 
   it('does not refresh the next account after an in-flight refinement', async () => {
-    let finish!: (value: unknown) => void
-    mocks.api.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    let finish!: () => void
+    answer = () => new Promise(resolve => { finish = () => resolve(Response.json(refined)) })
     const { actions, allowanceInvalidated } = await mount()
     expect(actions.isCurrent()).toBe(true)
     const request = actions.refine(draft, 'one page')
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
     advanceAccountGeneration()
-    finish(draft)
-    expect(await request).toEqual(draft)
+    finish()
+    expect(await request).toEqual(refined)
     expect(actions.isCurrent()).toBe(false)
     expect(allowanceInvalidated()).toEqual([false, false])
   })

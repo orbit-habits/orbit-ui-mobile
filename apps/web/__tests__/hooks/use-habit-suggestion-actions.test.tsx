@@ -1,17 +1,21 @@
 import React from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { API } from '@orbit/shared/api'
 import { profileKeys, subscriptionKeys } from '@orbit/shared/query'
 import { habitSuggestionDraftFixture as draft, makeHabitSuggestionMessage, makeHabitSuggestionPreview } from '@orbit/shared/test-support/chat-fixtures'
+import { stubUpstream, type UpstreamRequest } from '@/__tests__/support/server-api'
 import { useHabitSuggestionActions } from '@/hooks/use-habit-suggestion-actions'
-import { accountIntentWithOrigin } from '@/lib/client-action'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
 import { useAuthStore } from '@/stores/auth-store'
 import { useChatStore } from '@/stores/chat-store'
 
-const mocks = vi.hoisted(() => ({ refine: vi.fn(), preview: vi.fn() }))
-vi.mock('@/app/actions/habit-suggestions', () => ({ refineHabitSuggestion: mocks.refine, previewHabitSuggestions: mocks.preview }))
+vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => (await import('@/__tests__/support/server-api')).signedInCookies('account-a') }))
+
+let requests: UpstreamRequest[]
+let answer: (request: UpstreamRequest) => Response | Promise<Response | undefined> | undefined
+const refined = { ...draft, title: 'Read a page' }
 
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -23,35 +27,36 @@ function mount() {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks()
   useAuthStore.getState().setAuth({ userId: 'account-a', name: 'Person', email: 'person@example.com' })
   useChatStore.setState({ messages: [makeHabitSuggestionMessage()] })
-  mocks.refine.mockResolvedValue({ ok: true, data: { ...draft, title: 'Read a page' } })
-  mocks.preview.mockResolvedValue({ ok: true, data: { response: makeHabitSuggestionPreview() } })
+  answer = ({ path }) => Response.json(path === API.chat.refineHabitSuggestion ? refined : makeHabitSuggestionPreview())
+  requests = stubUpstream((request) => answer(request))
 })
+
+afterEach(() => vi.unstubAllGlobals())
 
 describe('web habit suggestion action adapter', () => {
   it('returns the refinement and refreshes allowance for the intended account', async () => {
     const { result, allowanceInvalidated } = mount()
-    expect(await result.current.refine(draft, 'one page')).toEqual({ ...draft, title: 'Read a page' })
-    expect(mocks.refine).toHaveBeenCalledExactlyOnceWith(draft, 'one page', 'pt-BR', accountIntentWithOrigin('account-a'))
+    expect(await result.current.refine(draft, 'one page')).toEqual(refined)
+    expect(requests).toEqual([{ method: 'POST', path: API.chat.refineHabitSuggestion, body: { draft, instruction: 'one page', language: 'pt-BR' } }])
     expect(allowanceInvalidated()).toEqual([true, true])
   })
 
   it.each([false, true])('returns the preview with all=%s and preserves the account intent', async all => {
     const { result } = mount()
     expect(await result.current.preview([draft], all)).toEqual({ response: makeHabitSuggestionPreview() })
-    expect(mocks.preview).toHaveBeenCalledExactlyOnceWith([draft], all, 'pt-BR', accountIntentWithOrigin('account-a'))
+    expect(requests).toEqual([{ method: 'POST', path: all ? API.chat.previewAllHabitSuggestions : API.chat.previewHabitSuggestion, body: all ? { drafts: [draft], language: 'pt-BR' } : { draft, language: 'pt-BR' } }])
   })
 
   it('returns a conflict for the caller to mark the unavailable card', async () => {
-    mocks.preview.mockResolvedValueOnce({ ok: true, data: { conflictIndex: 0 } })
+    answer = () => Response.json({ error: 'Unavailable', errorCode: 'HABIT_SUGGESTION_UNAVAILABLE', draftIndex: 0 }, { status: 400 })
     const { result } = mount()
     expect(await result.current.preview([draft], true)).toEqual({ conflictIndex: 0 })
   })
 
   it.each(['refine', 'preview'] as const)('rejects a failed %s action', async operation => {
-    mocks[operation].mockResolvedValueOnce({ ok: false, status: 503, error: 'Unavailable', sessionRefreshFailed: false })
+    answer = () => Response.json({ error: 'Unavailable' }, { status: 503 })
     const { result, allowanceInvalidated } = mount()
     const request = operation === 'refine' ? result.current.refine(draft, 'one page') : result.current.preview([draft], false)
     await expect(request).rejects.toThrow('Unavailable')
@@ -59,13 +64,14 @@ describe('web habit suggestion action adapter', () => {
   })
 
   it('does not refresh the next account when an in-flight refinement completes', async () => {
-    let finish!: (value: unknown) => void
-    mocks.refine.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    let finish!: () => void
+    answer = () => new Promise(resolve => { finish = () => resolve(Response.json(refined)) })
     const { result, allowanceInvalidated } = mount()
     const request = result.current.refine(draft, 'one page')
     advanceAccountGeneration()
-    finish({ ok: true, data: draft })
-    expect(await request).toEqual(draft)
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
+    finish()
+    expect(await request).toEqual(refined)
     expect(result.current.isCurrent()).toBe(false)
     expect(allowanceInvalidated()).toEqual([false, false])
   })
