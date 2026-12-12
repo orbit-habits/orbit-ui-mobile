@@ -2750,6 +2750,14 @@ const waitItemCases = async () => {
   const heldWait = await closeWith({}, measuredLine, comment(null, "<!-- orbit-decision -->\nUse CSV.", 0, { createdAt: "2026-11-30T05:00:00Z" }))
   same("drive: a decision note written during the wait find does not let its answer close the ticket, and the apply-comment order runs", [heldWait[1], heldWait.kinds], [0, ["find", "apply-comment"]])
   same("drive: a wait close of a Bug ticket whose Permanent fix path never changed on main goes to needs:owner and does not close", await closeWith({ labels: ["repo:api", "Bug"], body: "Do the work.\n\n## Permanent fix\n\n`tools/x.mjs` holds the class.\n" }, measuredLine), [1, 0, [["needs:owner"], 0, 1, 1]])
+  const goneLive = [releaseTicket()]
+  const goneWait = scenario({ tickets: goneLive, routes: [["--state merged", JSON.stringify([releaseMerge])], ["actions/workflows", apiWorkflows], ["--workflow release.yml", JSON.stringify(releaseRuns)], ["repos/thomasluizon/api/compare/", FIXTURE.compare.ahead]] })
+  keepWrites(goneWait, goneLive)
+  goneWait.env.worker.launch = (options) => { goneWait.launched.push(options); writeFileSync(options.logFile, resultLine(measuredLine)); return Promise.resolve(clean) }
+  await goneWait.run()
+  goneLive.splice(0)
+  await goneWait.run()
+  same("drive: a wait find answer for a closed ticket logs wait-skipped and writes nothing", [goneWait.launched.length, goneWait.messages.some((line) => line.includes("wait-skipped (the ticket is closed)")), only(goneWait.calls, "closeTicket"), commentsOf(goneWait.calls, 7).filter((text) => text.startsWith(marked("close", "")))], [1, true, [], []])
 
   const failedPlanRuns = [{ databaseId: 46292731212, attempt: 1, status: "completed", conclusion: "failure", headSha: "ced31c2b55950b31245e37e2f7c3a7741a0e0ef4", createdAt: "2026-11-29T18:00:23Z" }, { databaseId: 46292731300, attempt: 1, status: "completed", conclusion: "success", headSha: "ced31c2b55950b31245e37e2f7c3a7741a0e0ef4", createdAt: "2026-11-29T18:30:00Z" }, { databaseId: 46292731299, attempt: 1, status: "completed", conclusion: "failure", headSha: "ced31c2b55950b31245e37e2f7c3a7741a0e0ef4", createdAt: "2026-11-29T18:20:00Z" }, ...preMergePlanRun]
   const livePlan = [planTicket()]
@@ -4458,6 +4466,7 @@ const reapOutcomeCases = async () => {
   // A commit of an earlier launch on the branch is no commit since headBefore, but main still lacks it: the close would delete it with the branch.
   const earlier = await doneRun("with a commit that an earlier launch left and main lacks closes nothing and keeps the branch", { gitRoutes: [["origin/main..HEAD", "a1b2c3\n"]] }, [0, 0])
   same("drive: the refused DONE of a branch that main lacks deletes no branch", only(earlier.scene.calls, "git").map((entry) => entry.slice(1).join(" ")).some((line) => line.includes("branch -D chore/ticket-7")), false)
+  same("drive: a DONE refusal with no owner text writes no needs-owner report and throws no error", [parkWrites(earlier.scene), earlier.scene.messages.filter((line) => line.includes(" error ("))], [[[], 0, 0, 0], []])
   const queued = await doneRun("on a branch with a gate-red entry in pushes.json closes nothing and keeps the branch", { change: (live, scene) => writeFileSync(join(scene.env.stateDir, "pushes.json"), JSON.stringify([{ repoKey: "ui", branch: "chore/ticket-7", ticketNumber: 7, partNumber: null, prNumber: null, head: NEXT_HEAD, finishedAt: iso(0), worktree: "/r/w", sessionId: null, shas: [], gate: "gate red" }])) }, [0, 0])
   same("drive: the refused DONE of a queued branch deletes no branch and keeps its entry", [only(queued.scene.calls, "git").map((entry) => entry.slice(1).join(" ")).some((line) => line.includes("branch -D chore/ticket-7")), queuedPushes(queued.scene).length], [false, 1])
   await doneRun("after a non-zero exit closes nothing", { exitCode: 1 }, [0, 0])
@@ -4470,6 +4479,15 @@ const reapOutcomeCases = async () => {
   await doneRun("on a Bug ticket with a Permanent fix of none: <reason> closes the ticket", { tickets: bug("none: no code can hold the class") }, [1, 1])
   await doneRun("on a ticket with a real Measure line closes nothing", { tickets: [ticket(7, { body: "Do the work.\n\n## Best approach\n\nMeasure: the smoke flag\n" })] }, [0, 0])
   await doneRun("on a ticket whose body changed after the launch closes nothing", { change: (live) => Object.assign(live, { bodyEditedAt: new Date(NOW + 6 * 60 * MINUTE).toISOString() }) }, [0, 0])
+  const findDone = await doneRun("of a find run closes nothing", { tickets: [ticket(7, { comments: [partComment(1, 1, "Kind: find")] })] }, [0, 0])
+  same("drive: the refused DONE came from a find run", findDone.scene.launched[0].order.includes("## This order (find)"), true)
+  const gone = await doneRun("for a ticket that is no longer open closes nothing", { change: (live, scene) => { scene.env.github.readTickets = async () => [] } }, [0, 0])
+  same("drive: the refused DONE of a ticket that is no longer open logs its reason and throws no error", [gone.scene.messages.some((line) => line.includes("done-refused (the ticket is not open)")), gone.scene.messages.filter((line) => line.includes(" error ("))], [true, []])
+  const unreadable = (live, scene) => {
+    const { git } = scene.env
+    scene.env.git = async (cwd, args) => (args.includes("origin/main..HEAD") ? { status: 128, stdout: "", stderr: "fatal: bad revision" } : git(cwd, args))
+  }
+  await doneRun("on a branch whose commits git cannot read closes nothing", { change: unreadable }, [0, 0])
   const findTickets = [ticket(7, { comments: [partComment(1, 1, "Kind: find")] })]
   const finder = await outcome("a find worker whose findings the reap posts is not launched again by the tick that reaps it", { tickets: findTickets, log: resultLine("Area: tools\n\nsrc/a.mjs:3 | class | fix") }, [1, 0, 0])
   same("drive: the reap of a find worker posts one findings comment", commentsOf(finder.calls, 7).filter((text) => text.startsWith(marked("findings", "Findings, part 1"))).length, 1)
@@ -4733,6 +4751,13 @@ const branchKeyCases = async () => {
   const unfixedPass = passScene(sessionStep, [passedFor(lastNumber)], ["repo:ui", "Bug"], { body: "Do the work.\n\n## Permanent fix\n\n`tools/x.mjs` holds the class.\n", gitRoutes: [["--since=", ""]] })
   await unfixedPass.run()
   same("drive: a recorded pass on a Bug ticket whose Permanent fix path never changed goes to needs:owner and does not close", [addedLabels(unfixedPass).includes(OWNER_LABEL), only(unfixedPass.calls, "closeTicket").length], [true, 0])
+  const dryFinished = scenario({ tickets: [ticket(7)], routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7", "Remaining: none")])], dryRun: true })
+  await dryFinished.run()
+  same("drive: a dry run with a finished ticket makes no closeTicket call, comment or notice", ["closeTicket", "comment", "notify"].map((name) => only(dryFinished.calls, name).length), [0, 0, 0])
+  const reopened = passScene(sessionStep, [])
+  reopened.mem.merged.set(7, { at: NOW, history: [mergedPull(7, "chore/ticket-7", "Remaining: none")] })
+  await reopened.run()
+  same("drive: a cached history that says finished closes nothing when the fresh read says not finished", [only(reopened.calls, "closeTicket").length, commentsOf(reopened.calls, 7).filter((text) => text.startsWith(marked("close", "")))], [0, []])
 
   const headed = (number, total, offset) => comment(null, `## Part ${number} of ${total}: part ${number}\nPaths: apps/web/p${number}.ts`, offset)
   const twoSets = scenario({ tickets: [ticket(7, { comments: [partComment(1, 2, "Paths: apps/web/old.ts"), headed(1, 13, -3600 * 1000), headed(2, 13, -3500 * 1000)] })] })
