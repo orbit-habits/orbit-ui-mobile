@@ -86,6 +86,14 @@ describe('mobile habit suggestion action adapter', () => {
     expect(allowanceInvalidated()).toEqual([false, false])
   })
 
+  it.each(['refine', 'preview'] as const)('rejects %s without a request once the account changes', async operation => {
+    const { actions } = await mount()
+    const request = operation === 'refine' ? actions.refine(draft, 'one page') : actions.preview([draft], false)
+    advanceAccountGeneration()
+    await expect(request).rejects.toThrow('Account changed')
+    expect(requests).toEqual([])
+  })
+
   it('does not refresh the next account after an in-flight refinement', async () => {
     let finish!: () => void
     answer = () => new Promise(resolve => { finish = () => resolve(Response.json(refined)) })

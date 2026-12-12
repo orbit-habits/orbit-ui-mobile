@@ -49,6 +49,13 @@ describe('web habit suggestion action adapter', () => {
     expect(requests).toEqual([{ method: 'POST', path: all ? API.chat.previewAllHabitSuggestions : API.chat.previewHabitSuggestion, body: all ? { drafts: [draft], language: 'pt-BR' } : { draft, language: 'pt-BR' } }])
   })
 
+  it.each(['refine', 'preview'] as const)('rejects %s without a request when the cookie holds another account', async operation => {
+    useAuthStore.getState().setAuth({ userId: 'account-b', name: 'Person', email: 'person@example.com' })
+    const { result } = mount()
+    await expect(operation === 'refine' ? result.current.refine(draft, 'one page') : result.current.preview([draft], false)).rejects.toMatchObject({ status: 409 })
+    expect(requests).toEqual([])
+  })
+
   it('returns a conflict for the caller to mark the unavailable card', async () => {
     answer = () => Response.json({ error: 'Unavailable', errorCode: 'HABIT_SUGGESTION_UNAVAILABLE', draftIndex: 0 }, { status: 400 })
     const { result } = mount()

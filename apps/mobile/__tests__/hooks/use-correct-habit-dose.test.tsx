@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { habitKeys } from '@orbit/shared/query'
 import { clearAllTokens, setToken } from '@/lib/secure-store'
 import { useCorrectHabitDose } from '@/hooks/use-correct-habit-dose'
+import { advanceSessionEpoch } from '@/lib/session-epoch'
 const TestRenderer = require('react-test-renderer')
 const requests: { method: string; path: string; body: unknown }[] = []
 async function stubUpstream(respond: (path: string) => Response | Promise<Response> = () => new Response(null, { status: 204 })) {
@@ -29,6 +30,10 @@ it('corrects one dose and refreshes authoritative habit reads', async () => {
   await TestRenderer.act(async () => { await mutation.mutateAsync(input) })
   expect(requests).toEqual([{ method: 'PATCH', path: '/api/habits/habit/logs/log/dose', body: { takenAtUtc: input.takenAtUtc } }])
   expect(client.getQueryState(habitKeys.lists())?.isInvalidated).toBe(true)
+  client.setQueryData(habitKeys.lists(), [])
+  await TestRenderer.act(async () => { requests.length = 0; const stale = mutation.mutateAsync(input); advanceSessionEpoch(); await expect(stale).rejects.toThrow('Account changed') })
+  expect(requests).toEqual([])
+  expect(client.getQueryState(habitKeys.lists())?.isInvalidated).toBe(false)
   TestRenderer.act(() => tree.unmount())
   client.clear()
 })
