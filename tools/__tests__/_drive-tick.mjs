@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { askClaude, OWNER_ITEM, pauseBetweenTicks, releaseNowText, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
+import { askClaude, OWNER_ITEM, pauseBetweenTicks, releaseLoop, releaseNowText, runReleaseTrain, RELEASE_LOOP_MS, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { findRepositories } from "../lib/git-worktrees.mjs"
 import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readRepositoryState, runsNaming } from "../lib/github.mjs"
@@ -193,7 +193,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
   if (allowance !== null) writeFileSync(join(stateDir, "over-limit.json"), `${JSON.stringify(allowance)}\n`)
   mem.lastIntakeAt = NOW
   mem.lastFindAt = NOW
-  return { env, mem, calls, messages, launched, hq, probed, authRunners, watched, run: async () => { const result = await tick(env, mem); await Promise.all(mem.running.values()); if (process.env.DEBUG_DRIVE_TICK) console.error(messages.splice(0).join("\n")); return result } }
+  return { env, mem, calls, messages, launched, hq, probed, authRunners, watched, release: () => runReleaseTrain(env), run: async () => { const result = await tick(env, mem); await Promise.all(mem.running.values()); if (process.env.DEBUG_DRIVE_TICK) console.error(messages.splice(0).join("\n")); return result } }
 }
 
 const FORBIDDEN_OUTPUT = "remote: Permission to thomasluizon/orbit-ui-mobile.git denied to x.\nfatal: unable to access: The requested URL returned error: 403"
@@ -6678,12 +6678,13 @@ const releaseCases = async () => {
 
   const none = scenario({ tickets: [] })
   await none.run()
+  await none.release()
   same("drive: a tick with no release ports makes no release read", none.messages.filter((line) => line.includes(" release ")), [])
 
   const dry = scenario({ dryRun: true, releasePorts: fakePorts([]) })
   const printed = []
   dry.env.log = (line) => printed.push(line)
-  await dry.run()
+  await dry.release()
   const steps = printed.filter((line) => / release (api|web|landing|android|ios) (staging|production) /.test(line))
   T("drive: a dry run prints the release step of each service that the plan says needs a release", ["api", "web", "landing", "android", "ios"].every((service) => steps.some((line) => line.includes(` release ${service} staging `) && line.endsWith("would dispatch"))), printed.join("\n"))
   same("drive: a dry run dispatches no release and writes no train file", [existsSync(join(dry.env.stateDir, "release-train.json"))], [false])
@@ -6691,32 +6692,58 @@ const releaseCases = async () => {
   const events = []
   const real = scenario({ releasePorts: fakePorts(events) })
   await real.run()
+  same("drive: a tick makes no release call", events, [])
+  await real.release()
   const dispatched = events.filter((event) => event.startsWith("dispatch"))
-  same("drive: a real tick starts the train and makes its first dispatch, API staging", [dispatched.length, dispatched[0].includes("orbit-api") && dispatched[0].includes("environment=staging")], [1, true])
+  same("drive: a release tick starts the train and makes its first dispatch, API staging", [dispatched.length, dispatched[0].includes("orbit-api") && dispatched[0].includes("environment=staging")], [1, true])
   same("drive: the train state sits beside the pace file", existsSync(join(real.env.stateDir, "release-train.json")), true)
-  await real.run()
-  same("drive: the next tick checks the run and dispatches nothing new while no run is listed", events.filter((event) => event.startsWith("dispatch")).length, 1)
+  await real.release()
+  same("drive: the next release tick checks the run and dispatches nothing new while no run is listed", events.filter((event) => event.startsWith("dispatch")).length, 1)
 
   const broken = scenario({ releasePorts: { ...fakePorts([]), plan: async () => { throw new Error("plan failed") } } })
-  await broken.run()
+  await broken.release()
   T("drive: a release error is one log line and does not end the tick", broken.messages.some((line) => line.includes(" release error (plan failed)")), broken.messages.join("\n"))
 
   const migratedEvents = []
   const migrated = scenario({ releasePorts: fakePorts(migratedEvents, { migration: true }) })
-  await migrated.run()
+  await migrated.release()
   same("drive: an API migration dispatches API staging and files no hold ticket", [migratedEvents.some((event) => event.startsWith("dispatch") && event.includes("orbit-api") && event.includes("environment=staging")), only(migrated.calls, "createTicket").length], [true, 0])
 
   const held = scenario({ releasePorts: fakePorts([], { terraform: true }) })
-  await held.run()
+  await held.release()
   const created = only(held.calls, "createTicket")
   same("drive: a held API step files one harness Bug ticket that names the step, with no needs:owner comment and no needs:owner label", [created.length, created[0]?.[1].labels, created[0]?.[1].body.includes("api-staging"), only(held.calls, "comment").length], [1, BUG_LABELS, true, 0])
   same("drive: a held release step looks for an open ticket by the harness label", only(held.calls, "gh").filter((entry) => entry[1].startsWith("issue list")).map((entry) => entry[1].includes("--label harness") && !entry[1].includes(OWNER_LABEL)), [true])
-  await held.run()
-  same("drive: the next tick of a train with a held step files no second ticket", only(held.calls, "createTicket").length, 1)
+  await held.release()
+  same("drive: the next release tick of a train with a held step files no second ticket", only(held.calls, "createTicket").length, 1)
+
+  // One lock holds the train state: a call while another call runs makes no release tick.
+  let open = null
+  const gated = new Promise((resolve) => { open = resolve })
+  const gateEvents = []
+  const locked = scenario({ releasePorts: { ...fakePorts(gateEvents), plan: async () => { gateEvents.push("plan"); await gated; return { services: [entry("api")] } } } })
+  const first = locked.release()
+  const overlap = await locked.release()
+  open()
+  await first
+  const reopened = await locked.release()
+  same("drive: a release call while another release call runs makes no release tick, and the lock opens after the call", [overlap, gateEvents.filter((event) => event === "plan").length, reopened], [false, 1, true])
+  // The loop runs the release tick each RELEASE_LOOP_MS with no driver tick, and it ends at the stop signal.
+  const loopEvents = []
+  const looped = scenario({ releasePorts: fakePorts(loopEvents) })
+  const pauses = []
+  let stopped = false
+  looped.env.sleep = async (ms) => { pauses.push(ms); if (pauses.length === 3) stopped = true }
+  await releaseLoop(looped.env, () => stopped, { wake: () => {} })
+  same("drive: the release loop makes one release tick for each pause of 60 seconds and calls no driver tick", [RELEASE_LOOP_MS, pauses, loopEvents.filter((event) => event.startsWith("dispatch")).length, looped.calls.length], [60 * 1000, [60000, 60000, 60000], 1, 0])
+  const early = scenario({ releasePorts: fakePorts([]) })
+  let sleeps = 0
+  early.env.sleep = async () => { sleeps += 1 }
+  await releaseLoop(early.env, () => true, { wake: () => {} })
+  same("drive: the release loop makes no tick and no pause once it is stopped", [sleeps, early.calls.length], [0, 0])
 
   same("drive: --release-now and --release-status are modes", [parseArguments(["--release-now"]).mode, parseArguments(["--release-status"]).mode, parseArguments(["--release-now", "--once"]).error !== undefined], ["release-now", "release-status", true])
-  const promise = /within \d+ minutes?/
-  same("drive: --release-now promises no time, because a throttled tick waits for the GraphQL limit, and points to the tick pace line", [promise.test(releaseNowText(null)), releaseNowText(null).includes("tick pace"), releaseNowText("train 3 running")], [false, true, "A release train already runs: train 3 running"])
+  same("drive: --release-now names the release tick of each minute and no GraphQL pause", [releaseNowText(null).includes("each minute"), releaseNowText(null).includes("GraphQL"), releaseNowText("train 3 running")], [true, false, "A release train already runs: train 3 running"])
   const usage = await usageText()
   T("drive: the usage names the release train and both flags", /release train/.test(usage) && /--release-now/.test(usage) && /--release-status/.test(usage), usage)
 }
