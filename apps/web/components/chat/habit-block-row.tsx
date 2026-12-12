@@ -22,7 +22,7 @@ export function HabitBlockRow({ title, emoji, meta, reason, error, label, onOpen
   const open = onOpen ?? (() => setDisclosed(!disclosed))
   const shownExpanded = onOpen ? expanded : disclosed
   const content = <><HabitRowLeading title={title} emoji={emoji ?? null} emojiSize={22} wellSize={46} wellRadius={16} />
-    <span className="flex min-w-0 flex-1 flex-col gap-1"><PersonalText id={textId} expanded={shownExpanded} className={`text-base font-medium ${proposed ? 'text-[var(--orbit-list-row-secondary,var(--fg-3))]' : 'text-[var(--fg-1)]'}`}>{title}</PersonalText>
+    <span className="flex min-w-0 flex-1 flex-col gap-1"><span className={`block min-w-0 ${proposed ? 'text-[var(--orbit-list-row-secondary,var(--fg-3))]' : 'text-[var(--fg-1)]'}`}><PersonalText id={textId} expanded={shownExpanded} size="base" weight={500}>{title}</PersonalText></span>
     {error ? <span role="alert" className="text-xs text-[var(--status-bad-text)]">{error}</span> : null}
     {meta ? <span data-habit-block-meta="" className="text-xs leading-[1.5] text-[var(--fg-2)]">{meta}</span> : null}
     {reason ? <span title={reason} className="truncate text-xs text-[var(--fg-2)]">{reason}</span> : null}</span></>

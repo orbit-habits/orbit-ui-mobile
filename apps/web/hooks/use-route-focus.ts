@@ -5,19 +5,26 @@ import { getShellHeading } from '@/components/shell/shell-header'
 
 const REPLACED_HEADING_HOLD_MS = 3000
 
-type FocusResult = { done: false } | { done: true, target: HTMLElement | null }
+type FocusResult = { done: false } | { done: true, target: HTMLElement | null, provisional?: boolean }
 
-function focusNewView(): FocusResult {
+function findHeading(): HTMLElement | null {
+  return getShellHeading(document) ?? document.querySelector<HTMLElement>('main h1')
+}
+
+function focusNewView(provisionalFocus: HTMLElement | null): FocusResult {
   if (document.querySelector('[data-menu-trigger][aria-expanded="true"]')) return { done: true, target: null }
   const main = document.querySelector<HTMLElement>('main')
   const header = document.querySelector<HTMLElement>('[data-shell-header]')
-  const target = getShellHeading(document) ?? main?.querySelector<HTMLElement>('h1') ?? main
+  const heading = findHeading()
+  const target = heading ?? main
   if (!target || target.closest('[data-route-loading]')) return { done: false }
-  if (document.activeElement === target) return { done: true, target }
-  if (main?.contains(document.activeElement) || header?.contains(document.activeElement)) return { done: true, target: null }
+  const provisional = heading === null
+  if (document.activeElement === target) return { done: true, target, provisional }
+  const active = document.activeElement
+  if (active !== provisionalFocus && (main?.contains(active) || header?.contains(active))) return { done: true, target: null }
   target.tabIndex = -1
   target.focus({ preventScroll: true })
-  return { done: true, target }
+  return { done: true, target, provisional }
 }
 
 function focusIsIdle(): boolean {
@@ -31,37 +38,57 @@ export function useRouteFocus(pathname: string) {
     previousPathname.current = pathname
     let frame: number
     let held: HTMLElement | null = null
+    let heldProvisional = false
+    let provisionalFocus: HTMLElement | null = null
     let holdTimer: ReturnType<typeof setTimeout> | undefined
     const observer = new MutationObserver(onMutation)
     function release() {
       held = null
+      heldProvisional = false
       clearTimeout(holdTimer)
       observer.disconnect()
+      document.removeEventListener('focusout', onFocusOut, true)
       document.removeEventListener('pointerdown', release, true)
       document.removeEventListener('keydown', release, true)
     }
-    function hold(target: HTMLElement) {
+    function hold(target: HTMLElement, provisional: boolean) {
       held = target
+      heldProvisional = provisional
       if (holdTimer === undefined) {
         holdTimer = setTimeout(release, REPLACED_HEADING_HOLD_MS)
+        document.addEventListener('focusout', onFocusOut, true)
         document.addEventListener('pointerdown', release, true)
         document.addEventListener('keydown', release, true)
       }
     }
     function onMutation() {
       if (held) {
-        if (held.isConnected || !focusIsIdle()) return
+        const arrived = heldProvisional && document.activeElement === held ? findHeading() : null
+        const headingArrived = arrived !== null && !arrived.closest('[data-route-loading]')
+        if (!headingArrived && (held.isConnected || !focusIsIdle())) return
+        provisionalFocus = headingArrived ? held : null
         held = null
+        heldProvisional = false
       }
       scheduleFocus()
+    }
+    function onFocusOut(event: FocusEvent) {
+      if (!held || event.target !== held || event.relatedTarget !== null) return
+      requestAnimationFrame(() => {
+        if (!held || !focusIsIdle()) return
+        held = null
+        heldProvisional = false
+        scheduleFocus()
+      })
     }
     function scheduleFocus() {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
         frame = requestAnimationFrame(() => {
-          const result = focusNewView()
+          const result = focusNewView(provisionalFocus)
+          provisionalFocus = null
           if (!result.done) return
-          if (result.target) hold(result.target)
+          if (result.target) hold(result.target, result.provisional === true)
           else release()
         })
       })

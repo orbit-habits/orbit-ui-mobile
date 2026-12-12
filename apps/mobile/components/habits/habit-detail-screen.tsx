@@ -62,7 +62,8 @@ import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { ChecklistCompletePrompt, LogDatePrompt } from '@/components/habits/habit-detail-prompts'
 import { HabitDetailLoadError } from '@/components/habits/habit-detail-load-error'
 import { DayCell } from '@/components/dates/day-cell'
-import { DayColumnContent } from '@/components/dates/day-column-content'
+import { DayCircleSkeleton, DayColumnContent } from '@/components/dates/day-column-content'
+import { DAY_NUMERAL_FONT_SIZE, useDayCircle } from '@/components/dates/day-circle-size'
 import { DayStrip } from '@/components/dates/day-strip'
 import { ListRow } from '@/components/ui/list-row'
 import { HabitDetailOrbitLine, HabitDetailReviewRow } from '@/components/habits/habit-detail-orbit-line'
@@ -222,16 +223,21 @@ function Header({ habit, summary, completed, logged, overdue, progress, tokens, 
           {summary ? <Text numberOfLines={1} style={[styles.summary, { color: tokens.fg3 }]}>{summary}</Text> : null}
         </View>
       </View>
-      {habit.tags.length > 0 ? <View testID="habit-detail-tags" style={styles.headerMetadata}><View style={styles.tags}>{habit.tags.map((tag) => <View key={tag.id} style={[styles.tag, { borderColor: tokens.hairlineStrong }]}><PersonalTextDetails lines={1} textStyle={{ ...styles.tagText, color: tokens.fg2 }}>{tag.name}</PersonalTextDetails></View>)}</View></View> : null}
+      {habit.tags.length > 0 ? <View testID="habit-detail-tags" style={styles.headerMetadata}><View style={styles.tags}>{habit.tags.map((tag) => <View key={tag.id} style={[styles.tag, { borderColor: tokens.hairlineStrong }]}><PersonalTextDetails lines={1} typography={{ role: 'meta', weight: 500, leading: 'readable', tone: 'fg2' }}>{tag.name}</PersonalTextDetails></View>)}</View></View> : null}
       {habit.description ? <HabitDescription key={`${habit.id}:${habit.description}`} description={habit.description} tokens={tokens} /> : null}
     </>
   )
 }
 
+function HistoryNumeral({ day, color }: Readonly<{ day: number; color: string }>) {
+  const { size, numeralScaleLimit } = useDayCircle()
+  return <DayColumnContent><View testID="day-history-numeral" style={{ width: size, height: size, flexShrink: 0, alignItems: 'center', justifyContent: 'center' }}><Text maxFontSizeMultiplier={numeralScaleLimit} style={{ color, fontFamily: 'GeistMono_400Regular', fontSize: DAY_NUMERAL_FONT_SIZE, fontVariant: ['tabular-nums'] }}>{day}</Text></View></DayColumnContent>
+}
+
 function HistoryLoading() {
   const { t, i18n } = useTranslation()
   return <MonthGrid weekdayLabels={formatWeekdayLabels(i18n.language, 1)} gap={4} loadingLabel={t('habits.detail.loading')}>
-    {Array.from({ length: 42 }, (_, index) => <View key={index} style={{ width: '100%', minHeight: MONTH_GRID_TARGET_MIN, alignItems: 'center' }}><DayColumnContent><View style={{ width: 34, flexShrink: 0 }}><Skeleton variant="grid" circular rows={1} cols={1} cell={34} gap={0} grouped /></View></DayColumnContent></View>)}
+    {Array.from({ length: 42 }, (_, index) => <View key={index} style={{ width: '100%', minHeight: MONTH_GRID_TARGET_MIN, alignItems: 'center' }}><DayCircleSkeleton /></View>)}
   </MonthGrid>
 }
 
@@ -269,7 +275,7 @@ function History({ habit, logs, today, locale, weekStartsOn, tokens }: Readonly<
               accessibilityLabel={day.outsideMonth ? undefined : `${cellLabel}, ${outcomeWord}, ${t('habits.detail.readOnlyWord')}`}
               style={{ width: '100%', minHeight: MONTH_GRID_TARGET_MIN, alignItems: 'center', justifyContent: 'center', opacity: day.outsideMonth ? 0 : 1 }}
             >
-              <DayColumnContent><View testID="day-history-numeral" style={{ width: 34, height: 34, flexShrink: 0, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: tokens.fg3, fontFamily: 'GeistMono_400Regular', fontSize: 14, fontVariant: ['tabular-nums'] }}>{day.day}</Text></View></DayColumnContent>
+              <HistoryNumeral day={day.day} color={tokens.fg3} />
             </View>
           )
         }
@@ -686,7 +692,6 @@ const styles = StyleSheet.create({
   headerMetadata: { paddingTop: SPACING.s12 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tag: { minWidth: 0, maxWidth: '100%', borderWidth: 1, borderRadius: 8 },
-  tagText: { fontFamily: 'GeistMono_500Medium', fontSize: 12, letterSpacing: 0.7 },
   rescueCard: { gap: 12, padding: SPACING.s24, borderRadius: radius.xl, ...insetHairlineRing },
   rescueContent: { gap: 12 },
   rescueWait: { gap: 12 },

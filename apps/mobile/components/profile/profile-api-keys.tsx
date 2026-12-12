@@ -30,6 +30,7 @@ import { RowList } from '@/components/ui/row-list'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
 import { StepUp } from '@/components/ui/step-up'
 import { Switch } from '@/components/ui/switch'
+import { Text as AppText } from '@/components/ui/text'
 import { useOffline } from '@/hooks/use-offline'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { apiClient } from '@/lib/api-client'
@@ -457,6 +458,9 @@ export function ProfileApiKeys({ profile, unlocked, guided = false }: Readonly<P
           {management.createKeyError && !creationMode ? (
             <Text accessibilityRole="alert" style={[styles.message, { color: tokens.statusBadText }]}>{management.createKeyError}</Text>
           ) : null}
+          {management.revokeKeyError ? (
+            <AppText accessibilityRole="alert" fit="prose" size="sm" tone="statusBadText">{management.revokeKeyError}</AppText>
+          ) : null}
           {stepUp.error ? <Text accessibilityRole="alert" style={[styles.message, { color: tokens.statusBadText }]}>{t('stepUp.requestError')}</Text> : null}
           <McpCodeClient endpoint={getMcpEndpointUrl(API_BASE)} />
         </>
@@ -512,6 +516,7 @@ export function ProfileApiKeys({ profile, unlocked, guided = false }: Readonly<P
         onCancel={() => management.setRevokingKeyId(null)}
         onConfirm={() => {
           if (revokingKey) {
+            management.clearRevokeKeyError()
             management.revokeKeyMutation.mutate(revokingKey.id)
             management.setRevokingKeyId(null)
           }

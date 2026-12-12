@@ -32,12 +32,12 @@ async function sendCardWithHeldReply(page: Page, context: BrowserContext, { kind
   const conversation = page.locator('[data-shell-conversation="overlay"]')
   const card = conversation.locator(`[data-answer-block="${kind}"]`)
   const send = card.getByRole('button', { name: en.chat.choice.submit, exact: true })
-  await card.getByRole('radio').first().click()
+  await (kind === 'question' ? card.locator('[data-option-card]') : card.getByRole('radio')).first().click()
   await Promise.all([page.waitForRequest(`${LAYOUT_ORIGIN}${API.chat.stream}`), send.click()])
   return { composer: conversation.locator('[data-composer-input]'), closedLine: card.locator('p[tabindex="-1"]'), release }
 }
 
-test.use({ appLocale: 'en', layoutProfile: { aiMessagesUsed: 0 } })
+test.use({ appLocale: 'en', layoutProfile: { aiMessagesUsed: 0 }, guidedFlows: true })
 
 for (const card of cards) {
   test.describe(`focus after the ${card.kind} card reply ends`, () => {

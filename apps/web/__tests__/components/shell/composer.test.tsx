@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ComposerProps, ComposerSuggestions } from '@orbit/shared/contracts/composer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { publishComposerVoiceLevel, voiceBarCount, voiceBarScale } from '@orbit/shared/hooks'
 import { Composer } from '@/components/shell/composer'
 import { ShellWide } from '@/components/shell/shell-wide'
@@ -300,6 +301,7 @@ describe('Composer', () => {
       width = 380
       await measure()
       fireEvent.pointerDown(screen.getByRole('button', { name: messages.shell.composer.actions }), { button: 0, ctrlKey: false })
+      await waitForLazyContent()
       const menu = await screen.findByRole('menu')
       expect(within(menu).getAllByRole('menuitem')[0]).toHaveAccessibleName(messages.shell.composer.paste)
       expect(within(menu).getAllByRole('menuitem', { name: messages.shell.composer.paste })).toHaveLength(1)

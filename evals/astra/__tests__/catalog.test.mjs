@@ -8,14 +8,136 @@ import { parse } from 'yaml'
 import { beforeAll } from '../hooks.mjs'
 import { beforeAll as beforeCoreRun } from '../core/hooks.mjs'
 import { structural } from '../assertions.mjs'
+import * as policy from '../trace-policy.mjs'
 import parseResponse from '../response.mjs'
 import { offlineCredentials } from './fixtures/credentials.mjs'
 import { offlineGrader } from './fixtures/grader.mjs'
-import { chatResponse, toolCall } from './fixtures/producer.mjs'
+import { chatResponse, toolCall, changeListTrace } from './fixtures/producer.mjs'
 
+const { RUN_PATHS, catalogsOf, toolSensitiveFields, toolWrites } = policy
 const { apiCommit } = parse(readFileSync(new URL('../catalog.yaml', import.meta.url), 'utf8'))
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+const exported = parse(readFileSync(new URL('../catalog.yaml', import.meta.url), 'utf8'))
+const namesOf = (list) => list.map((tool) => tool.function.name)
+const askForms = (list) => list.find((tool) => tool.function.name === 'ask').function.parameters.properties.input.anyOf
+
+const { changeKinds, planTitleArgument, ...changeLists } = exported.changePlan
+const listKeys = ['tools', 'legacyTools', 'offerTools']
+const kindNames = changeKinds.map((kind) => kind.name)
+// Producer: orbit-api ChangeKinds.MergedForms. The single form of each of these writes is one kind with its bulk form.
+const mergedSingleForms = ['create_habit', 'create_sub_habit', 'delete_habit', 'log_habit', 'skip_habit']
+
+// Producer: catalog-export.cs exports each client shape in two flag states. The ai_change_plan path keeps one ask
+// declaration for the whole turn (orbit-api RefreshAskSchema returns at once there), so it has three lists only.
+it('keeps each flag-off key and holds the three flag-on lists under changePlan', () => {
+  expect(Object.keys(exported)).toEqual(['apiCommit', 'offerTools', 'offerPostReadTools', 'offerHabitSetupTools', 'tools',
+    'legacyTools', 'postReadTools', 'habitSetupBinding', 'habitSetupTools', 'changePlan'])
+  expect(Object.keys(exported.changePlan)).toEqual(['changeKinds', 'planTitleArgument', ...listKeys])
+  // Producer: orbit-api ChangeDeclarations.PlanTitleArgument.
+  expect(planTitleArgument).toBe('plan_title')
+  for (const key of ['postReadTools', 'habitSetupTools', 'offerPostReadTools', 'offerHabitSetupTools']) {
+    expect(namesOf(exported[key])).toEqual(['ask'])
+  }
+})
+
+// Producer: orbit-api ChangeKinds.IsKind. A change kind is a registered write tool that is no merged single form.
+it('names each change kind with the write class and the sensitive fields of its registry entry', () => {
+  const blockFirstWrites = exported.tools.filter((tool) => tool.writes)
+  expect(kindNames).toEqual(namesOf(blockFirstWrites).filter((name) => !mergedSingleForms.includes(name)))
+  for (const kind of changeKinds) {
+    const { writes, sensitiveFields } = blockFirstWrites.find((tool) => tool.function.name === kind.name)
+    expect(kind, kind.name).toEqual({ name: kind.name, writes, sensitiveFields })
+  }
+})
+
+// Producer: orbit-api ProcessUserChatCommandHandler.ChangeListDeclarations. The change-plan path declares each read tool,
+// ask and revise_pending_changes of the block-first list, and it declares no plan and no merged single form.
+it.each(listKeys)('declares each read tool, no present_plan and no merged single form in the change-plan %s', (key) => {
+  const names = namesOf(changeLists[key])
+  const reads = changeLists[key].filter((tool) => !tool.writes)
+  expect(namesOf(reads).toSorted())
+    .toEqual(namesOf(exported[key].filter((tool) => !tool.writes && tool.function.name !== 'present_plan')).toSorted())
+  expect(names).toContain('revise_pending_changes')
+  expect(names.includes('ask')).toBe(key !== 'legacyTools')
+  for (const name of ['present_plan', ...mergedSingleForms]) expect(names, name).not.toContain(name)
+})
+
+// Producer: orbit-api ChangeDeclarations.WithPlanTitle. The change list is one tool for each change kind, and each of
+// them requires the plan title.
+it.each(listKeys)('declares one tool with a plan title for each change kind in the change-plan %s', (key) => {
+  const writes = changeLists[key].filter((tool) => tool.writes)
+  expect(namesOf(writes)).toEqual(kindNames)
+  expect(namesOf(writes)).toContain('bulk_delete_habits')
+  for (const { function: { name, parameters } } of writes) {
+    expect(parameters.properties[planTitleArgument], name).toMatchObject({ type: ['string', 'null'] })
+    expect(parameters.required, name).toContain(planTitleArgument)
+  }
+})
+
+// A list that the module exports by its name holds the declarations of the block-first path only, so a reader that
+// imports it grades a change-plan run with the lists of the other path.
+it('gives the lists of a path only through catalogsOf', () => {
+  for (const list of Object.keys(catalogsOf('block-first'))) expect(policy, list).not.toHaveProperty(list)
+  expect(Object.keys(catalogsOf('block-first')).toSorted()).toEqual(['habitSetupTools', 'legacyTools', 'offerHabitSetupTools',
+    'offerPostReadTools', 'offerTools', 'postReadTools', 'tools'])
+})
+
+// One map of each kind classifies the calls of both paths: the exporter takes the write class and the sensitive fields
+// from the registry entry of a tool, and the flag-on schema keeps the completion arguments of each tool.
+it('gives each tool one write class, one set of sensitive fields and one set of completion controls on both paths', () => {
+  expect(RUN_PATHS).toEqual(['block-first', 'change-plan'])
+  const lists = catalogsOf('change-plan')
+  expect(Object.keys(lists).toSorted()).toEqual(Object.keys(catalogsOf('block-first')).toSorted())
+  expect(lists).toMatchObject({ postReadTools: [], habitSetupTools: [], offerPostReadTools: [], offerHabitSetupTools: [] })
+  const declared = RUN_PATHS.flatMap((path) => Object.values(catalogsOf(path)).flat())
+  expect(declared.length).toBeGreaterThan(400)
+  for (const tool of declared) {
+    expect(toolWrites.get(tool.function.name), tool.function.name).toBe(tool.writes)
+    expect([...toolSensitiveFields.get(tool.function.name)], tool.function.name).toEqual(tool.sensitiveFields)
+  }
+})
+
+// The eval trace names a change by its kind (orbit-api ChangeDeclarations.Read). The mutation scope check needs a write
+// class for each traced name.
+it('gives each change kind the write class true', () => {
+  for (const name of kindNames) expect(toolWrites.get(name), name).toBe(true)
+})
+
+// A traced change holds the arguments of the change, so its declaration in a trace list is no declaration of a model
+// call: it loses the plan title.
+it.each(listKeys)('reads a traced change against the arguments of its kind in the change-plan %s', (key) => {
+  const list = catalogsOf('change-plan')[key]
+  const declared = changeLists[key]
+  for (const kind of changeKinds) {
+    const traced = list.filter((tool) => tool.function.name === kind.name)
+    expect(traced, kind.name).toHaveLength(1)
+    expect(traced[0], kind.name).toMatchObject({ type: 'function', writes: true, sensitiveFields: kind.sensitiveFields })
+    const { parameters, strict, description } = traced[0].function
+    expect(strict, kind.name).toBe(true)
+    expect(Object.keys(parameters.properties), kind.name).not.toContain(planTitleArgument)
+    expect(parameters.required, kind.name).not.toContain(planTitleArgument)
+    const own = declared.find((tool) => tool.function.name === kind.name)
+    expect(description).toBe(own.function.description)
+    expect({ ...parameters.properties, [planTitleArgument]: own.function.parameters.properties[planTitleArgument] })
+      .toEqual(own.function.parameters.properties)
+    expect(parameters.required).toEqual(own.function.parameters.required.filter((name) => name !== planTitleArgument))
+  }
+  expect(list.filter((tool) => !kindNames.includes(tool.function.name)))
+    .toEqual(declared.filter((tool) => !kindNames.includes(tool.function.name)))
+})
+
+// Producer: orbit-api AskTool.GetChangePlanParameterSchema adds one choice form with `about` and `several`, and removes
+// `target_ids` from each option.
+it.each(listKeys.filter((key) => key !== 'legacyTools'))('declares the choice about records only in the flag-on ask of %s', (key) => {
+  const about = askForms(changeLists[key]).filter((form) => Object.hasOwn(form.properties, 'about'))
+  expect(about).toHaveLength(1)
+  expect(Object.keys(about[0].properties)).toEqual(['form', 'missing_input', 'question', 'about', 'several', 'allowFreeText'])
+  expect(JSON.stringify(changeLists[key])).not.toContain('target_ids')
+  expect(askForms(exported[key]).some((form) => Object.hasOwn(form.properties, 'about'))).toBe(false)
+  expect(JSON.stringify(askForms(exported[key]))).toContain('target_ids')
+})
 
 // Producer: orbit-api src/Orbit.Application/Chat/Tools/Implementations/QueryHabitsTool.cs:26-45,
 // src/Orbit.Application/Chat/RelativeReadPeriod.cs:37-43 and Chat/TerminalReadDirective.cs:19-33.
@@ -126,10 +248,65 @@ it.each([relativeRead, completedRead, placedHabit, habitMonth])('accepts the pro
   expect(result.pass, result.reason).toBe(true)
 })
 
+async function validateCalls(calls, clientContext) {
+  const output = parseResponse(chatResponse('catalog', calls), '', {
+    response: { status: 200, headers: { 'x-orbit-request-id': 'catalog' } },
+  })
+  return structural(output, { vars: { evalRequestId: 'catalog', clientContext }, test: { vars: {} } })
+}
+const clients = [['parts', { supportsParts: true }], ['legacy', {}], ['offer', { supportsParts: true, supportsProactiveOffers: true }]]
+
+// Producer: orbit-api ChangeListReplayTests.ChangeList_TheEvalTraceRecordsEachChangeWithItsKindAndArguments. The trace
+// holds one call for each change, with the name of its kind.
+it.each(clients)('validates each traced change against the arguments of its kind (%s client)', async (_, clientContext) => {
+  vi.stubEnv('ORBIT_EVAL_ASTRA_PATH', 'change-plan')
+  const calls = changeListTrace(clientContext)
+  expect(calls.map(({ id, name, status }) => [id, name, status])).toEqual([
+    ['delete', 'bulk_delete_habits', 'PendingConfirmation'], ['rename', 'bulk_update_habits', 'PendingConfirmation']])
+  for (const call of calls) expect(call.arguments).not.toHaveProperty(planTitleArgument)
+  const valid = await validateCalls(calls, clientContext)
+  expect(valid.pass, valid.reason).toBe(true)
+  const [remove, rename] = calls
+  const undeclared = await validateCalls([{ ...remove, arguments: { ...remove.arguments, note: 'not declared' } }, rename], clientContext)
+  expect(undeclared.pass).toBe(false)
+  expect(undeclared.reason).toContain('bulk_delete_habits')
+  expect(undeclared.reason).toContain('"additionalProperty":"note"')
+  const invalidUpdate = structuredClone(rename)
+  invalidUpdate.arguments.updates.title = 7
+  const mistyped = await validateCalls([remove, invalidUpdate], clientContext)
+  expect(mistyped.pass).toBe(false)
+  expect(mistyped.reason).toContain('bulk_update_habits')
+  // The plan title is an argument of the model call, never of a change (ChangeDeclarations.Read).
+  const titled = await validateCalls([{ ...remove, arguments: { ...remove.arguments, [planTitleArgument]: null } }, rename], clientContext)
+  expect(titled.pass).toBe(false)
+})
+
+// Producer: orbit-api ProcessUserChatCommandHandler.TurnDeclarations. The block-first path declares the plan and each
+// single write form; the ai_change_plan path declares neither, so a call of one of them is no valid call there.
+it('validates a trace with present_plan and delete_habit on the block-first path only', async () => {
+  const clientContext = { supportsParts: true }
+  const plan = toolCall('present_plan', { title: 'Delete two habits', steps: [
+    { text: 'Delete Water', tool: 'delete_habit', phase: 'approval' },
+    { text: 'Delete Walk', tool: 'delete_habit', phase: 'approval' }] }, 'Succeeded', 'plan', clientContext)
+  const remove = toolCall('delete_habit', { habit_id: '11111111-1111-4111-8111-111111111111' }, 'PendingConfirmation', 'delete', clientContext, true)
+  for (const select of [() => vi.unstubAllEnvs(), () => vi.stubEnv('ORBIT_EVAL_ASTRA_PATH', 'block-first')]) {
+    select()
+    const valid = await validateCalls([plan, remove], clientContext)
+    expect(valid.pass, valid.reason).toBe(true)
+  }
+  vi.stubEnv('ORBIT_EVAL_ASTRA_PATH', 'change-plan')
+  for (const call of [plan, remove]) {
+    const refused = await validateCalls([call], clientContext)
+    expect(refused.pass, call.name).toBe(false)
+    expect(refused.reason, call.name).toContain(call.name)
+  }
+})
+
 it.each([['different commit', 'a'.repeat(40)], ['missing commit', null], ['matching commit', apiCommit]])(
   'checks the catalog before the first live case: %s', async (_, servedCommit) => {
     offlineCredentials()
     vi.stubEnv('ORBIT_EVAL_GRADER', offlineGrader)
+    vi.stubEnv('ORBIT_EVAL_HOLD_DIR', mkdtempSync(join(tmpdir(), 'astra-hold-')))
     // Producer: orbit-api src/Orbit.Api/Extensions/WebApplicationExtensions.cs:103-125.
     const request = vi.fn(async () => Response.json({ status: 'Healthy', commit: servedCommit, checks: [] }))
     vi.stubGlobal('fetch', request)

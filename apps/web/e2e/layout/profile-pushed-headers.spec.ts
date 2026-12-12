@@ -8,6 +8,8 @@ import { profileSchema } from '@orbit/shared/types/profile'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { test } from './upgrade-fixtures'
 
+test.use({ guidedFlows: true })
+
 async function openProfile(page: Page) {
   await page.goto('/profile')
   await expect(page.getByTestId('profile-settings-groups')).toBeVisible()
@@ -61,7 +63,6 @@ for (const width of [320, 412, 600, 1280, 1352]) {
       }
 
       for (const [path, label, title] of [
-        ['/support', messages.profile.support.rowTitle, messages.profile.support.title],
         ['/about', messages.profile.aboutRow, messages.about.title],
         ['/profile/account', null, messages.profile.submenus.account],
         ['/profile/preferences', messages.profile.submenus.preferences, messages.profile.submenus.preferences],
@@ -80,6 +81,19 @@ for (const width of [320, 412, 600, 1280, 1352]) {
           await assertPushedHeader(page, title, messages.common.backToProfile)
         })
       }
+
+      test('/support opens as a guided flow screen that closes back to the profile', async ({ page }) => {
+        await openProfile(page)
+        await page.getByRole('link', { name: messages.profile.support.rowTitle, exact: true }).click()
+        await expect(page).toHaveURL(/\/support$/)
+        const flow = page.getByRole('dialog', { name: messages.profile.support.title, exact: true })
+        await expect(flow.getByRole('heading', { level: 1, name: messages.profile.support.subject, exact: true })).toBeVisible()
+        await expect(page.locator('html')).toHaveAttribute('data-navigation-session', 'profile')
+        await flow.getByRole('button', { name: messages.common.close, exact: true }).click()
+        await expect(page).toHaveURL(/\/profile$/)
+        await expect(page.getByTestId('profile-settings-groups')).toBeVisible()
+        await expect(page.locator('html')).toHaveAttribute('data-navigation-session', 'profile')
+      })
 
       test('notification inbox retains its header after a client push', async ({ page }) => {
         await openProfile(page)

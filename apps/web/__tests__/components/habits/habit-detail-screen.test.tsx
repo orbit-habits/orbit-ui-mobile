@@ -354,6 +354,8 @@ function openRescueGate() {
 
 beforeEach(() => measureClampedPersonalText())
 
+const TWO_FAKE_ANIMATION_FRAMES_WITH_SLACK_MS = 100
+
 describe('HabitDetailScreen', () => {
   beforeEach(() => {
     mocks.realEditorPencil = false
@@ -596,11 +598,11 @@ describe('HabitDetailScreen', () => {
   it.each([false, true])('leaves focus on the document after a direct load with delayed data=%s', async (delayed) => {
     mocks.detailLoading = delayed
     const view = render(<RouteContext><HabitDetailScreen habitId="habit-1" /></RouteContext>)
-    await act(async () => { vi.advanceTimersByTime(40) })
+    await act(async () => { vi.advanceTimersByTime(TWO_FAKE_ANIMATION_FRAMES_WITH_SLACK_MS) })
     expect(document.body).toHaveFocus()
     mocks.detailLoading = false
     view.rerender(<RouteContext><HabitDetailScreen habitId="habit-1" /></RouteContext>)
-    await act(async () => { vi.advanceTimersByTime(40) })
+    await act(async () => { vi.advanceTimersByTime(TWO_FAKE_ANIMATION_FRAMES_WITH_SLACK_MS) })
     expect(screen.getByRole('heading', { level: 1, name: mocks.detail!.title })).not.toHaveFocus()
     expect(document.body).toHaveFocus()
   })
@@ -612,11 +614,11 @@ describe('HabitDetailScreen', () => {
     mocks.pathname = '/habits/habit-1'
     mocks.detailLoading = delayed
     view.rerender(<RouteContext><DestinationShell onCreate={() => {}}><HabitDetailScreen habitId="habit-1" fromToday /></DestinationShell></RouteContext>)
-    await act(async () => { vi.advanceTimersByTime(40) })
+    await act(async () => { vi.advanceTimersByTime(TWO_FAKE_ANIMATION_FRAMES_WITH_SLACK_MS) })
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
     mocks.detailLoading = false
     view.rerender(<RouteContext><DestinationShell onCreate={() => {}}><HabitDetailScreen habitId="habit-1" fromToday /></DestinationShell></RouteContext>)
-    await act(async () => { vi.advanceTimersByTime(40) })
+    await act(async () => { vi.advanceTimersByTime(TWO_FAKE_ANIMATION_FRAMES_WITH_SLACK_MS) })
     expect(screen.getByRole('heading', { level: 1, name: mocks.detail!.title })).toHaveFocus()
   })
   it.each([
@@ -1927,7 +1929,7 @@ describe('HabitDetailScreen', () => {
     const title = row.querySelector<HTMLElement>('[data-habit-row-title-block] > :first-child')!
     const label = within(row).getByText(hasSubHabits ? 'habits.schedule.nextDueTomorrow' : 'habits.schedule.dueTomorrow')
     expect({
-      titleColor: title.style.color,
+      titleColor: title.classList.contains('text-[var(--habit-row-meta-color)]') ? 'var(--habit-row-meta-color)' : title.style.color,
       labelVisible: label.closest('.sr-only') === null && label.closest('[data-habit-row-meta]') !== null,
       check: row.querySelector('[data-status="done"]') !== null,
     }).toEqual({ titleColor: hasSubHabits ? 'var(--habit-row-meta-color)' : 'var(--fg-2)', labelVisible: hasSubHabits, check: true })

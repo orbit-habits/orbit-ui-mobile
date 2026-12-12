@@ -23,7 +23,7 @@ export function PickerRow({ name, selected, proposed = false, disabled, onToggle
   return (
     <div data-picker-row="" className="orbit-list-action-surface flex flex-col rounded-[12px] px-3 py-2" style={{ minHeight: 'max(120px, calc(2.8em + 72px))' }}>
       <Primitive.Root pressed={selected} aria-label={name} disabled={disabled} className="press-hit-layer flex min-h-12 w-full min-w-0 items-center rounded-[12px] px-2 py-1 text-left disabled:opacity-40 orbit-list-row-body group/picker motion-safe:enabled:active:scale-[0.96]" onPressedChange={onToggle}>
-        <PersonalText onClampedChange={setClamped} className={`w-full leading-[1.4]${proposed ? ' text-[var(--fg-3)] group-enabled/picker:group-hover/picker:text-[var(--fg-2)] group-enabled/picker:group-active/picker:text-[var(--fg-2)]' : ''}`}>{name}</PersonalText>
+        <span className={`block w-full min-w-0${proposed ? ' text-[var(--fg-3)] group-enabled/picker:group-hover/picker:text-[var(--fg-2)] group-enabled/picker:group-active/picker:text-[var(--fg-2)]' : ''}`}><PersonalText onClampedChange={setClamped} fill leading="readable">{name}</PersonalText></span>
       </Primitive.Root>
       <div className="flex items-center justify-between gap-2">
         <span aria-hidden={valueHidden || undefined} className="min-w-0 flex-1"><Text role="meta" tone="fg2" fit="label">{value}</Text></span>

@@ -41,35 +41,40 @@ for (const width of [320, 1352]) {
         const child = habitScheduleItemSchema.parse(makeHabitScheduleItem({ id: 'child-habit', title: 'Read', children: [], hasSubHabits: false, dueDate: day, scheduledDates: [day] }))
         const parent = habitScheduleItemSchema.parse(makeHabitScheduleItem({ id: 'parent-habit', title: name, children: [child], hasSubHabits: true, dueDate: day, scheduledDates: [day] }))
         const habits = createPaginatedSchema(habitScheduleItemSchema).parse({ ...emptyHabitsPageFixture, items: [parent], totalCount: 1 })
-        test.use({ appLocale: locale, layoutProfile: profile, layoutTags: [tags, { scope: 'test' }], viewport: { width, height: 915 } })
+        test.use({ appLocale: locale, layoutProfile: profile, layoutTags: [tags, { scope: 'test' }], viewport: { width, height: 915 }, guidedFlows: true })
         test.beforeEach(async ({ context }) => {
           await context.route((url) => url.pathname === API.goals.list, (route) => route.fulfill({ json: goals }))
           await setLayoutFixtureSession(context, [{ path: API.habits.list, body: habits }])
           await context.route((url) => url.pathname === API.habits.get(parent.id), (route) => route.fulfill({ json: habitDetailSchema.parse({ ...makeHabitDetail(), id: parent.id, title: name, children: [{ ...makeHabitDetailChild(), id: child.id, title: child.title, dueDate: day }] }) }))
         })
 
-        test('fits and discloses picker names without toggling them', async ({ page }) => {
-          await page.goto('/habits/new')
-          const form = page.locator('[data-habit-create-screen]')
-          await form.getByRole('button', { name: words.habits.form.moreDetails }).click()
-          for (const label of [words.habits.form.goals, words.habits.form.tags]) {
-            await form.getByRole('button').filter({ has: page.getByText(label, { exact: true }) }).click()
-            const picker = page.getByRole('dialog', { name: label, exact: true })
-            await checkTypedHeadline(page, picker, name, clipped)
-            const toggle = picker.locator('button[aria-pressed]').filter({ hasText: name })
-            await expect(toggle).toHaveCount(1)
-            await expect(toggle).toHaveAccessibleName(name)
-            await expect(toggle).toHaveAttribute('aria-pressed', 'false')
-            const disclose = picker.getByRole('button', { name: words.common.showFullText.replace('{name}', name), expanded: false, exact: true })
-            if (clipped) {
-              await disclose.click()
-              const full = page.getByRole('dialog', { name, exact: true })
-              await expect(full.locator('[data-personal-text-expanded]').last()).toHaveText(name)
-              await full.getByRole('button', { name: words.common.close, exact: true }).click()
-            } else await expect(disclose).toHaveCount(0)
-            await expect(toggle).toHaveAttribute('aria-pressed', 'false')
-            await picker.getByRole('button', { name: words.common.close, exact: true }).click()
-          }
+        test.describe('classic form pickers', () => {
+          // WHY: The guided create flow answers tags and goals with its own steps, so only the flag-off form holds these picker dialogs. https://playwright.dev/docs/test-parameterize
+          test.use({ guidedFlows: false })
+
+          test('fits and discloses picker names without toggling them', async ({ page }) => {
+            await page.goto('/habits/new')
+            const form = page.locator('[data-habit-create-screen]')
+            await form.getByRole('button', { name: words.habits.form.moreDetails }).click()
+            for (const label of [words.habits.form.goals, words.habits.form.tags]) {
+              await form.getByRole('button').filter({ has: page.getByText(label, { exact: true }) }).click()
+              const picker = page.getByRole('dialog', { name: label, exact: true })
+              await checkTypedHeadline(page, picker, name, clipped)
+              const toggle = picker.locator('button[aria-pressed]').filter({ hasText: name })
+              await expect(toggle).toHaveCount(1)
+              await expect(toggle).toHaveAccessibleName(name)
+              await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+              const disclose = picker.getByRole('button', { name: words.common.showFullText.replace('{name}', name), expanded: false, exact: true })
+              if (clipped) {
+                await disclose.click()
+                const full = page.getByRole('dialog', { name, exact: true })
+                await expect(full.locator('[data-personal-text-expanded]').last()).toHaveText(name)
+                await full.getByRole('button', { name: words.common.close, exact: true }).click()
+              } else await expect(disclose).toHaveCount(0)
+              await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+              await picker.getByRole('button', { name: words.common.close, exact: true }).click()
+            }
+          })
         })
 
         test('fits and discloses the drill heading while preserving back', async ({ page }) => {

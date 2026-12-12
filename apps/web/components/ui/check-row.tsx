@@ -158,7 +158,7 @@ function PersonalCheckRow({ leading, label, selection = false, placement, varian
       <PersonalTextAction label={label} className="flex-1" contentClassName={personalContentClassName(leading)} contentStyle={personalLabelContentStyle(calendarDay)} controlDecoration={<span aria-hidden="true" data-press-fill="" className="orbit-check-row-fill" />} control={<button type="button" disabled={disabled} data-variant={variant} onClick={onOpenLabel} aria-label={label} aria-expanded={labelExpanded} aria-controls={labelControls} style={{ gap: 4 }} className="orbit-check-row-label orbit-hover-text flex min-w-0 flex-1 flex-col justify-center rounded-[12px] border-0 bg-transparent text-start transition-[background-color] duration-[var(--dur-hover)] ease-[var(--ease-standard)]">
         {leading}
         <span className="flex min-w-0 flex-1 flex-col" style={{ gap: 4 }}>
-        <PersonalText id={labelControls} expanded={(selection || placement === 'column') && labelExpanded} style={{ paddingInline: placement === 'column' ? SPACING.s0 : undefined, lineHeight: selection ? 1.4 : undefined }} className={`text-base ${calendarDay ? 'font-normal' : 'font-medium'} ${checkRowLabelClass(selection, false, checked, true)}`}>{label}</PersonalText>
+        <PersonalText id={labelControls} expanded={(selection || placement === 'column') && labelExpanded} flush={placement === 'column'} size="base" weight={calendarDay ? 400 : 500} tone={selection && !checked ? 'fg2' : 'fg1'} leading={selection ? 'readable' : undefined}>{label}</PersonalText>
         {error || description ? <span data-slot="check-row-description"><Text role="secondary" tone={error ? 'statusBadText' : 'fg2'} fit="prose">{error ?? description}</Text></span> : null}
         {value !== undefined ? <Text role="meta" tone="fg2" fit="label">{value}</Text> : null}
         </span>
@@ -193,8 +193,7 @@ function checkRowLabelTone(selection: boolean, proposed: boolean, checked: boole
   return proposed || checked ? 'fg3' : 'fg1'
 }
 
-function checkRowLabelClass(selection: boolean, proposed: boolean, checked: boolean, personal = false) {
-  if (personal && !selection) return 'text-[var(--fg-1)]'
+function checkRowLabelClass(selection: boolean, proposed: boolean, checked: boolean) {
   if (selection) return checked ? 'text-[var(--fg-1)]' : 'text-[var(--fg-2)]'
   return proposed || checked ? 'text-[var(--fg-3)] group-hover/check-row:text-[var(--fg-2)] group-active/check-row:text-[var(--fg-2)]' : 'text-[var(--fg-1)]'
 }

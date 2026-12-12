@@ -25,7 +25,7 @@ const metrics = habitMetricsSchema.parse({
 
 for (const width of [412, 1280]) {
   test.describe(`habit detail exact time at ${width}px`, () => {
-    test.use({ viewport: { width, height: 915 }, timezoneId: 'UTC' })
+    test.use({ viewport: { width, height: 915 }, timezoneId: 'UTC', guidedFlows: true })
 
     test('shows minutes and opens the picker at the stored time', async ({ page, context }) => {
       await setLayoutProfileSession(context, profile)
@@ -44,10 +44,9 @@ for (const width of [412, 1280]) {
       expect(hit.edgeHits).toEqual([true, true, true, true])
       await page.getByRole('button', { name: ptBr.habits.editHabit, exact: true }).click()
       const editor = page.getByRole('dialog', { name: ptBr.habits.editHabit, exact: true })
-      await editor.getByRole('button', { name: new RegExp(ptBr.habits.form.timingAndReminder) }).click()
-      const timing = page.getByRole('dialog', { name: ptBr.habits.form.timingAndReminder, exact: true })
-      await expect(timing.getByRole('textbox', { name: ptBr.habits.form.exactTime, exact: true })).toHaveValue('21:00')
-      await timing.getByRole('button', { name: `${ptBr.habits.form.exactTime}: ${ptBr.common.selectTime}`, exact: true }).click()
+      await editor.getByRole('button', { name: `${ptBr.habits.flow.summary.time}, 21:00`, exact: true }).click()
+      await expect(editor.getByRole('textbox', { name: ptBr.habits.flow.time.freeLabel, exact: true })).toHaveValue('21:00')
+      await editor.getByRole('button', { name: `${ptBr.habits.flow.time.freeLabel}: ${ptBr.common.selectTime}`, exact: true }).click()
       const picker = page.getByRole('dialog', { name: ptBr.common.selectTime })
       await expect(picker.getByRole('radiogroup', { name: ptBr.common.hours }).getByRole('radio', { name: '21', exact: true })).toHaveAttribute('aria-checked', 'true')
       await expect(picker.getByRole('radiogroup', { name: ptBr.common.minutes }).getByRole('radio', { name: '00', exact: true })).toHaveAttribute('aria-checked', 'true')

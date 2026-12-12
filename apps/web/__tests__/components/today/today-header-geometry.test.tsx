@@ -32,6 +32,7 @@ import { useUIStore } from '@/stores/ui-store'
 import { useShellStore } from '@/stores/shell-store'
 import { measureSplitSegmentWords, mountMeasuredSegmentedControls } from '@/__tests__/support/segmented-control-geometry'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/', useParams: () => ({}), useRouter: () => ({ push: vi.fn() }) }))
@@ -733,6 +734,7 @@ describe('Hoje header geometry', () => {
     render(<NextIntlClientProvider locale="en" messages={en}><Menu.Root open={true}><Menu.Trigger asChild><button type="button" aria-label="Menu trigger" /></Menu.Trigger><Menu.Content {...menuPresentation} title="Actions" items={[
       { id: 'edit', label: 'Edit', icon: 'edit' }, { id: 'delete', label: 'Delete', icon: 'trash', destructive: true },
     ]}  /></Menu.Root></NextIntlClientProvider>)
+    await waitForLazyContent()
     await screen.findByRole('menu', { name: 'Actions' })
     const page = await browser.newPage({ viewport: { width: presentation === 'sheet' ? 412 : 1280, height: 915 } })
     try {

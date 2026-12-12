@@ -75,6 +75,29 @@ const nonEmpty = (value) => typeof value === "string" && value.trim() !== ""
 const trimText = (value) => String(value ?? "").trim()
 const singleLine = (value) => trimText(value).replace(/\s+/g, " ")
 
+const isOwnerDecisions = (section) => /^## Owner decisions[ \t]*\r?$/.test(section.split("\n", 1)[0])
+
+/**
+ * The ticket body for a prompt of at most `limit` characters. Each `## Owner decisions` section stays whole, also when it alone is
+ * over the limit. Only the other text is cut, from its end, and one line says so at the first cut.
+ */
+export const ticketBodyWithin = (body, limit) => {
+  const text = trimText(body)
+  if (text.length <= limit) return text
+  const sections = text.split(/^(?=## )/m)
+  const cutLine = `\n\nTicket body cut here: it had ${text.length} characters.\n\n`
+  let room = sections.filter(isOwnerDecisions).reduce((left, section) => left - section.length, limit - cutLine.length)
+  let said = false
+  return sections.map((section) => {
+    if (isOwnerDecisions(section)) return section
+    const kept = section.slice(0, Math.max(0, room)).toWellFormed()
+    room -= section.length
+    if (said || kept.length === section.length) return kept
+    said = true
+    return `${kept}${cutLine}`
+  }).join("").trim()
+}
+
 /** The judge prompt with the allowed steps of the vault file (`rules`, from `readOwnerSteps`) in step 0. */
 export const judgePrompt = (rules = null) => JUDGE_PROMPT.replace("{{OWNER_STEPS}}", rules === null ? "the `allowed` list of factory/owner-steps.json in the vault (read it first)" : allowedLine(rules))
 
@@ -151,7 +174,7 @@ export const judgeInput = ({ ticket, pull = null, report, feedback = [], gate = 
   return [
     `Ticket #${ticket.number}: ${trimText(ticket.title)}`,
     `Labels: ${(ticket.labels ?? []).join(", ")}`,
-    `Ticket body:\n${trimText(ticket.body).slice(0, 8000)}`,
+    `Ticket body:\n${ticketBodyWithin(ticket.body, 8000)}`,
     ...(comments.length > 0 ? [`Recent comments:\n${comments.join("\n---\n")}`] : []),
     ...pullLines,
     `Held report (${report.at ?? ""}):\n${trimText(report.question ?? report.reason)}`,
@@ -218,7 +241,7 @@ const LOCK_DIFF_CHARS = 60000
 export const lockJudgeInput = ({ ticket, pull, unnamed, fixSection, namedKinds, diff, otherFiles }) => [
   `Ticket #${ticket.number}: ${trimText(ticket.title)}`,
   `Labels: ${(ticket.labels ?? []).join(", ")}`,
-  `Ticket body:\n${trimText(ticket.body).slice(0, 8000)}`,
+  `Ticket body:\n${ticketBodyWithin(ticket.body, 8000)}`,
   ...((ticket.comments ?? []).length > 0 ? [`Parts and comments:\n${ticket.comments.slice(-12).map((entry) => `[${entry.createdAt ?? ""}] (${entry.kind ?? "plain"}) ${trimText(entry.body).slice(0, 1500)}`).join("\n---\n")}`] : []),
   `Permanent fix section:\n${fixSection === null ? "none" : trimText(fixSection)}`,
   `Kinds of locked path that the section names: ${namedKinds.join(", ") || "none"}`,
@@ -307,7 +330,7 @@ export const gateReviewInput = ({ item, pull, ticket = null, lockedPaths = [], f
   `Locked gate paths: ${lockedPaths.join(", ")}`,
   `All changed files (${(pull.files ?? []).length}): ${(pull.files ?? []).join(", ")}`,
   `Pull request body:\n${trimText(pull.body)}`,
-  ...(ticket === null ? ["Tracked ticket: none"] : [`Tracked ticket #${ticket.number}: ${trimText(ticket.title)}\n${trimText(ticket.body).slice(0, 6000)}`]),
+  ...(ticket === null ? ["Tracked ticket: none"] : [`Tracked ticket #${ticket.number}: ${trimText(ticket.title)}\n${ticketBodyWithin(ticket.body, 6000)}`]),
   ...(findings.length === 0 ? [] : [`Earlier BLOCKING findings that the head must settle:\n${findings.map((finding) => `- ${finding.path === null ? "" : `${finding.path}:${finding.line}: `}${finding.body}`).join("\n")}`]),
   `Driver tests passed: ${testResult.ok ? "yes" : "no"}`,
   `Driver test output:\n${trimText(testResult.output).slice(0, 12000)}`,

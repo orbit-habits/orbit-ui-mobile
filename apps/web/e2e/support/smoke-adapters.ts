@@ -101,7 +101,7 @@ async function expectLeftCreateRoute(page: Page): Promise<void> {
   await expect(page).not.toHaveURL(/\/habits\/new(?:[?#]|$)/)
 }
 
-async function createGuidedHabit(page: Page, title: string, itemType: SmokeItemType, titleInput: Locator): Promise<void> {
+export async function createGuidedHabit(page: Page, title: string, itemType: SmokeItemType, titleInput: Locator): Promise<void> {
   await titleInput.fill(title)
   await localizedRole(page, 'button', en.habits.flow.continue, ptBR.habits.flow.continue).click()
   const submit = createLabel(page, itemType)
@@ -129,37 +129,16 @@ async function createGuidedHabit(page: Page, title: string, itemType: SmokeItemT
   await expectLeftCreateRoute(page)
 }
 
-async function createClassicHabit(page: Page, title: string, itemType: SmokeItemType, titleInput: Locator): Promise<void> {
-  await titleInput.fill(title)
-  const submit = localizedRole(page, 'button',
-    itemType === 'task' ? en.habits.createTask : en.habits.createHabit,
-    itemType === 'task' ? ptBR.habits.createTask : ptBR.habits.createHabit)
-  await expect(submit).toBeEnabled()
-  await submit.click()
-  await expect(titleInput).toBeHidden()
-  await expectLeftCreateRoute(page)
-}
-
-/** Creates one habit through the create flow the account sees. The page tells the flow: the guided flow asks for the words first, the classic form asks for the type first. */
+/** Creates one habit through the guided create flow, the only flow a person sees: it asks for the words first, then each open question, then the summary. */
 export async function createSmokeHabit(page: Page, title: string, itemType: SmokeItemType = 'task'): Promise<void> {
   await handleSmokePrompts(page)
   const create = localizedRole(page, 'button', en.nav.createHabit, ptBR.nav.createHabit)
   const emptyCreate = localizedRole(page, 'button', en.habits.createManually, ptBR.habits.createManually)
   await expect(page.locator('[data-habit-list]')).toBeVisible({ timeout: 30_000 })
   await create.or(emptyCreate).first().click()
-  const type = typeRadio(page, itemType)
   const guidedTitle = localizedRole(page, 'textbox', en.habits.flow.what.label, ptBR.habits.flow.what.label)
-  await expect(type.or(guidedTitle)).toBeVisible({ timeout: 30_000 })
-  if (await guidedTitle.isVisible()) {
-    await createGuidedHabit(page, title, itemType, guidedTitle)
-    return
-  }
-  await type.click()
-  const titleInput = localizedRole(page, 'textbox',
-    itemType === 'task' ? en.habits.form.taskDescribe : en.habits.form.describe,
-    itemType === 'task' ? ptBR.habits.form.taskDescribe : ptBR.habits.form.describe)
-  await expect(titleInput).toBeVisible()
-  await createClassicHabit(page, title, itemType, titleInput)
+  await expect(guidedTitle).toBeVisible({ timeout: 30_000 })
+  await createGuidedHabit(page, title, itemType, guidedTitle)
 }
 
 export async function logSmokeHabit(page: Page, title: string): Promise<void> {

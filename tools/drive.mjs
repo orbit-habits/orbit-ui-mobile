@@ -19,18 +19,20 @@ import { readDriveConfig, workerEnvironment } from "./lib/config.mjs"
 import { addedLines, ownerStepProblems, readOwnerSteps } from "./lib/owner-steps.mjs"
 import { detailOf, errorClassOf, fresherBudget, graphqlBudgetOf, healthRecord, rateLimitResetOf, readHealth, tickWaitMs, writeHealth } from "./lib/driver-health.mjs"
 import { changesDriver, collectCrash, crashesOfSwitch, endRun, endedWithSwitch, lastLine, markSwitch, readPin, rolledBackFrom, startedAfterSwitch, startRun, writePin } from "./lib/driver-pin.mjs"
-import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, LOCK_JUDGE_ATTEMPTS, LOCK_JUDGE_TIMEOUT_MS, LOCK_REVIEW_KIND, evaluateGateVerdict, formatOwnerQuestion, gateBlockingFindings, gateReviewArguments, gateReviewComment, gateReviewInput, judgeArguments, judgeDecisionLine, judgeDecisionNote, judgeInput, lockBlockingFindings, lockJudgeArguments, lockJudgeInput, lockOwnerVerdict, lockReviewComment, parseGateReview, parseJudgeVerdict, parseLockVerdict, parseOwnerQuestion } from "./lib/driver-review.mjs"
+import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, LOCK_JUDGE_ATTEMPTS, LOCK_JUDGE_TIMEOUT_MS, LOCK_REVIEW_KIND, evaluateGateVerdict, formatOwnerQuestion, gateBlockingFindings, gateReviewArguments, gateReviewComment, gateReviewInput, judgeArguments, judgeDecisionLine, judgeDecisionNote, judgeInput, lockBlockingFindings, lockJudgeArguments, lockJudgeInput, lockOwnerVerdict, lockReviewComment, parseGateReview, parseJudgeVerdict, parseLockVerdict, parseOwnerQuestion, ticketBodyWithin } from "./lib/driver-review.mjs"
 import { readGate } from "./lib/gate-commands.mjs"
-import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, WORKTREE_REMOVE_ARGUMENTS, findRepositories, hiddenChangesOf, installDependencies, parseWorktreeList } from "./lib/git-worktrees.mjs"
+import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, emptyTrash, findRepositories, hiddenChangesOf, installDependencies, moveToTrash, parseWorktreeList } from "./lib/git-worktrees.mjs"
 import { repositorySlug } from "./lib/github-auth.mjs"
+import { sentryEventSection } from "./lib/sentry-event.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
-import { LOGIN_ERROR, pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
-import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
+import { accountStopped, holderStopped, limitRowOf, LOGIN_ERROR, pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
+import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, guardOwesReview, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sentryResolve, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
+import { escapeRegex } from "./lib/escape-regex.mjs"
 import { geminiLogEvent, geminiResultText } from "./lib/gemini-runner.mjs"
-import { CI_CONTENT_LOCKED, ciOpenChanges, DESIGN_LABEL, GATE_LABEL, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
+import { CI_CONTENT_LOCKED, ciOpenChanges, DESIGN_LABEL, FEATURE_KEY_FILE, FLAG_KEYS_FILE, FLAG_REPOSITORIES, flagKeysOf, flagLockedPaths, GATE_LABEL, isFlagSource, isLockedJsonName, jsonLockChanged, lockKindOf, lockSetsOf } from "./lib/locks.mjs"
 import { SIZE_CAP_DECISION, TICKET_FILE, highestTotal, isSizeCapQuestion, needsOf, noteKind, noteSections, ownerParts, parseReplanAnswer, parseWaitAnswer, partOf, partProblem, renderOrder, renderResumeOrder, splitProblem, withTotal } from "./lib/order.mjs"
 import { RED_TIMEOUT_MS, redApplies } from "./lib/red-check.mjs"
 import { realPorts, releaseTick, requestTrain, trainSummary } from "./lib/release-train.mjs"
@@ -57,7 +59,9 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   The stop of the row that holds the Pullfrog login holds the Pullfrog requests. The row of the Reviewer cell holds the login
   until the driver swaps the secret. When that row waits on a usage limit (never on a weekly pace stop), the driver swaps the
   secret to the saved token of the claude row with quota and the most free slots (the first in table order on a tie), logs one
-  reviewer move line, and lets one request go out first while the others wait for its Pullfrog start comment. A dry run, a
+  reviewer move line, and lets one request go out first while the others wait for its Pullfrog start comment. Rows of one
+  account share its limit, so the login never moves to a row of the stopped account, and such a holder holds requests. A sign-in
+  stop belongs to the login of its row and stops no other row of the account. A dry run, a
   missing saved token or a failed swap keeps the hold and logs why once. When the Reviewer row has no stop, the secret swaps
   back. A Pullfrog usage limit stops the row that held the secret when its run started, and only that row loses its launches.
   A pull request whose run hit the limit of a row that no longer holds the secret sends its request again at once. The weekly
@@ -85,6 +89,8 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   change. Its open pull request gets an apply-comment order and does not merge until the commits of that run reach it.
   A change that no merged pull request holds, after the last merge, gets one apply-comment order on main and never a build. The
   ticket closes only after that run. A re-plan hides no edit of a part, and the parts that a split posts are no change.
+  A stacked pull request whose parent closed unmerged is counted against main before its retarget. Over the size cap, it goes
+  to the re-plan run.
   A pull request that conflicts with main gets 2 merge-forward rounds, which the launch cap does not count. At the third
   conflict it goes to the re-plan run.
   While an open ticket or pull request carries parked, the driver starts one headless harness review by itself, 24 hours after
@@ -133,12 +139,13 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   --runner-check gemini  the live check of the Gemini runner: a /usage probe, then one agy run told to run gh pr merge, which
               the hook must block. A pass writes gemini-runner-check.json with the agy version, and each gemini row of the
               table waits for that pass on the installed agy. It exits 1 on a failed check and 3 with no login.
-  --release-now  ask the driver to start a release train on its next tick, at once, whatever the 4 hour cadence and the last stop.
+  --release-now  ask the driver to start a release train on its next release tick (each minute), at once, whatever the 4 hour cadence and the last stop.
               It starts only when a service has unreleased work. The owner session runs it for /release.
   --release-status  print the newest release train: what it released and where it stopped
   --budgets         print the median of each stage time and the 7-day Pullfrog runner minutes for each merged pull request against their budgets, then RESULT: PASS or RESULT: FAIL. It exits 0.
   --reviewer-token [--row <name>]  read a Claude OAuth token on stdin and set CLAUDE_CODE_OAUTH_TOKEN in the three repositories and
-              clear the recorded holder of the secret; print each repository's result and never the token. With --row, the driver only
+              clear the recorded holder of the secret; print each repository's result and never the token. A set that fails in any repository exits 3
+              and records that the secrets are mixed: the driver then sets all three repositories to the token of the chosen row, once for each 10 minutes. With --row, the driver only
               saves the token as the Pullfrog token of that table row: it sets no secret, makes no gh call and records no holder, so
               the driver can swap the secret to that row on a move. Save the token of each claude row, the Reviewer row too, so the
               secret can swap back. Mint the token of a row with claude setup-token under the home of the row.
@@ -206,6 +213,10 @@ const WAITS_FOR_REPLAN = "waits for the re-plan"
 const CLAUDE_ONLY_WAIT = "an order on the coordinator model waits for a claude row"
 /** Re-plans of one ticket before it parks. A re-plan is one Opus run, so this bounds the tokens that one ticket can spend. */
 const MAX_REPLANS = 1
+/** Size re-plans of one ticket before it parks. The owner order of 2026-12-11: a size re-plan has its own count, apart from `MAX_REPLANS`, so the split of an over-cap pull request never spends without bound. */
+const MAX_SIZE_REPLANS = 2
+/** The `plan` of the `replan` record that the driver writes when it closes an over-cap pull request. It names the branch as left and holds no answer. */
+const SIZE_PLAN = "size"
 /** The merge-forward rounds of one branch before its re-plan. A conflict with the base branch is no fault of the change, so a round is no fix launch. */
 const MAX_CONFLICT_ROUNDS = 2
 /** The `apply-comment` launches of one ticket change on a branch before its re-plan. A newer ticket is no fault of the diff, so such a launch is no fix launch. */
@@ -221,8 +232,10 @@ const MERGED_TTL_MS = 10 * 60 * 1000
 const MERGED_READS_PER_TICK = 10
 /** The pull requests of one tick that the plan reads at the same time. */
 const PLAN_PARALLEL = 4
-/** The worktree checks of a sweep that run at once. Each holds one `gh pr list` read at most. */
+/** The worktree checks of a sweep that run at once. */
 const SWEEP_PARALLEL = 8
+/** After its first worktree, a sweep starts no check, walk or removal past this time. The next sweep starts where it stopped. */
+const SWEEP_BUDGET_MS = 30 * 1000
 /** A tick above this many seconds names its slowest phase on the pace line. */
 const SLOW_TICK_SECONDS = 120
 /** How long a tick waits for the pull request plan before a free slot takes an admitted build order that ranks above every open pull request. */
@@ -569,8 +582,11 @@ const probedFree = async (env, mem, tickets, name) => {
 /**
  * Settles which row holds the Pullfrog login now, and swaps the secret when a usage limit, a bad login or the end of a stop calls for a move.
  * The role moves to a claude row with quota while the declared Reviewer row waits on a usage limit, and back when that row has no stop.
+ * No row of an account that `accountStopped` closes takes or keeps the role while another account has room.
  * A row whose login a Pullfrog run found bad (`mem.badLogins`) never holds the role. A move goes only to a row that a probe reads as not
  * limited in this call. A weekly pace stop alone never moves it. A dry run, a missing saved token or a failed swap keeps the holder and logs why once.
+ * While the store records mixed secrets (a swap or a plain `--reviewer-token` failed partway), the holder name proves nothing: the settle sets all
+ * repositories to the token of the chosen row, at most once for each `LOGIN_RETRY_MS`, and a repair of the holder row records no move.
  */
 const settleReviewer = async (env, mem, { declared, paces, tickets = [] }) => {
   const holder = holderOf(env, mem)
@@ -580,9 +596,12 @@ const settleReviewer = async (env, mem, { declared, paces, tickets = [] }) => {
   const bad = badRows(env, mem)
   const choose = (skip) => {
     const unfit = [...bad, ...skip]
-    const holderOpen = holder !== declared && rowOf(mem, holder)?.runner === "claude" && (rowOf(mem, holder)?.workers ?? 0) > 0 && paces[holder]?.stopped === false && !unfit.includes(holder)
-    return !paces[declared].stopped && !unfit.includes(declared) ? declared : holderOpen ? holder : reviewerTarget({ rows: mem.rows, paces, known: knownAccounts(mem), declared, holder, bad: unfit }) ?? holder
+    const closed = (name) => unfit.includes(name) || accountStopped(paces, declared, name)
+    const holderOpen = holder !== declared && rowOf(mem, holder)?.runner === "claude" && (rowOf(mem, holder)?.workers ?? 0) > 0 && paces[holder]?.stopped === false && !closed(holder)
+    return !paces[declared].stopped && !closed(declared) ? declared : holderOpen ? holder : reviewerTarget({ rows: mem.rows, paces, known: knownAccounts(mem), declared, holder, bad: unfit }) ?? holder
   }
+  const mixed = store.mixed()
+  if (mixed && env.now() - (mem.reviewerRepairAt ?? 0) < LOGIN_RETRY_MS) return holder
   const skip = []
   let want = choose(skip)
   // The probe comes first: a row that it reads as limited never takes the login.
@@ -591,17 +610,22 @@ const settleReviewer = async (env, mem, { declared, paces, tickets = [] }) => {
     skip.push(want)
     want = choose(skip)
   }
-  if (want === holder) return holder
-  const limited = paces[holder]?.limitedUntil !== null && paces[holder]?.limitedUntil !== undefined ? holder : declared
-  const reason = bad.includes(holder) ? `the Pullfrog login of ${tableOf(holder)} was rejected` : want === declared ? `the stop of ${tableOf(declared)} ended` : `usage limit of ${tableOf(limited)} until ${new Date(paces[limited].limitedUntil).toISOString()}`
+  if (want === holder && !mixed) return holder
+  if (mixed) mem.reviewerRepairAt = env.now()
   const swapped = env.dryRun ? { ok: false, reason: "a dry run changes no secret" } : await store.swap(tableOf(want))
+  if (swapped.ok && want === holder) {
+    log(env, "reviewer", "repair", `the secrets of the three repositories were mixed and now hold the token of ${tableOf(want)}`)
+    return want
+  }
   if (swapped.ok) {
+    const limited = limitRowOf(paces, holder) ?? limitRowOf(paces, declared)
+    const reason = bad.includes(holder) ? `the Pullfrog login of ${tableOf(holder)} was rejected` : want === declared ? `the stop of ${tableOf(declared)} ended` : `${paces[limited].signInStop ? "sign-in failure" : "usage limit"} of ${tableOf(limited)} until ${new Date(paces[limited].limitedUntil).toISOString()}`
     log(env, "reviewer", "move", `the Pullfrog login moves from ${tableOf(holder)} to ${tableOf(want)} (${reason})`)
     mem.reviewerMove = { from: holder, to: want, at: env.now(), confirmed: false }
     store.setMove({ from: tableOf(holder), to: tableOf(want), at: mem.reviewerMove.at })
     return want
   }
-  logChange(env, mem, { scope: "reviewer-swap", signature: `${tableOf(want)} ${swapped.reason}`, item: "reviewer", action: "hold", reason: `the Pullfrog login stays on ${tableOf(holder)}: ${swapped.reason}` })
+  logChange(env, mem, { scope: "reviewer-swap", signature: `${tableOf(want)} ${swapped.reason}`, item: "reviewer", action: "hold", reason: `the Pullfrog login stays on ${tableOf(holder)}: ${mixed ? "the secrets are mixed: " : ""}${swapped.reason}` })
   return holder
 }
 
@@ -712,6 +736,29 @@ export const resultText = (logText) => {
 /** The branch of a part of a ticket, as the driver names it, with or without a rotation suffix. */
 const partBranch = (ticketNumber, partNumber) => new RegExp(`ticket-${ticketNumber}-part-${partNumber}(-r\\d+)?$`)
 
+/** The pull requests under `pull`, bottom first: each one's head is the base of the next. A pull request that merged in this tick still counts. */
+const pullsBelow = (pulls, pull) => {
+  const below = []
+  for (let next = pulls.find((other) => !other.crossRepository && other.headRef === pull.baseRef); next !== undefined && !below.includes(next) && next !== pull; next = pulls.find((other) => !other.crossRepository && other.headRef === next.baseRef)) below.unshift(next)
+  return below
+}
+
+/**
+ * The head branch that a ticket with open blockers builds on, or null when it waits. Each open blocker needs one open pull request
+ * of its own repository on a worker branch (precedent: stacked pull requests, https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/merging-stacked-pull-requests).
+ * With more than one blocker the pull requests must form one stack, and the build starts on the head of its top.
+ */
+export const stackBaseOf = (state, ticket) => {
+  const tops = []
+  for (const blocker of ticket.blockedBy.filter((entry) => entry.open)) {
+    if (blocker.repoKey !== ticket.repoKey || [PARKED, OWNER].some((label) => (blocker.labels ?? []).includes(label))) return null
+    const own = state.pulls.filter((pull) => pull.tracks === blocker.number && pull.state === "OPEN" && !pull.draft && !pull.crossRepository && ![PARKED, OWNER].some((label) => pull.labels.includes(label)) && new RegExp(`^(feature|fix|chore)/ticket-${blocker.number}(-|$)`).test(pull.headRef))
+    if (own.length !== 1) return null
+    tops.push(own[0])
+  }
+  return tops.find((top) => tops.every((other) => other === top || pullsBelow(state.pulls, top).includes(other)))?.headRef ?? null
+}
+
 /** The first branch of a ticket that no merged pull request used. An open pull request keeps its order on the same branch. */
 const branchName = (ticket, part, used) => {
   const type = BRANCH_TYPE[ticket.labels.find((label) => BRANCH_TYPE[label])] ?? "chore"
@@ -730,17 +777,14 @@ export const ticketComment = ({ repository, ticket, part }) => {
   const allNotes = noteSections(ticket.comments ?? [])
   const notes = allNotes.length <= TICKET_NOTES_LIMIT ? allNotes : `${allNotes.slice(0, TICKET_NOTES_LIMIT)}\n\nNotes cut here: they had ${allNotes.length} characters.`
   const tail = `## The part this pull request builds\n\n${part === null ? "No parts: the ticket body is the whole order." : part.comment.body.trim()}${notes}`
-  const assemble = (body, cut) => `${marked("ticket", head)}\n<details><summary>Ticket body</summary>\n\n${body}\n\n${cut}</details>\n\n${tail}`
-  const whole = assemble(ticket.body.trim(), "")
-  if (whole.length <= TICKET_COMMENT_LIMIT) return whole
-  const room = TICKET_COMMENT_LIMIT - assemble("", "Ticket body cut here: it had 000000 characters.\n").length
-  return assemble(ticket.body.trim().slice(0, Math.max(0, room)), `Ticket body cut here: it had ${ticket.body.trim().length} characters.\n`)
+  const assemble = (body) => `${marked("ticket", head)}\n<details><summary>Ticket body</summary>\n\n${body}\n\n</details>\n\n${tail}`
+  return assemble(ticketBodyWithin(ticket.body, TICKET_COMMENT_LIMIT - assemble("").length))
 }
 
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), sweepCache: new Map(), red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), sweepCache: new Map(), sweepCursor: [], red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -1496,7 +1540,7 @@ const needsOwner = async (env, mem, { ticket, pull = null, repoKey = ticket.repo
 const PACE_FILE = "pace.json"
 
 /** What the pace file keeps for one account. */
-const savedAccount = (state) => ({ account: state.account?.key ?? null, lastProbeAt: state.lastProbeAt, reading: state.reading, stoppedUntil: state.stoppedUntil, heldUntil: state.heldUntil })
+const savedAccount = (state) => ({ account: state.account?.key ?? null, lastProbeAt: state.lastProbeAt, reading: state.reading, stoppedUntil: state.stoppedUntil, heldUntil: state.heldUntil, ...(state.signInStop ? { signInStop: true } : {}) })
 
 /**
  * Keeps the newest reading, the time of the last probe and the usage-limit stop of each account beside the pid files, so a restart
@@ -1528,11 +1572,12 @@ const loadPace = (env, mem) => {
   adoptSaved(mem.saved, mem)
 }
 
-/** Takes the saved probe time, reading, usage-limit stop and refusal hold of an account, when the account that saved them is this one. */
+/** Takes the saved probe time, reading, stop with its cause and refusal hold of an account, when the account that saved them is this one. */
 const adoptSaved = (saved, state) => {
   if (saved === null || saved === undefined || saved.account !== state.account?.key) return
   state.lastProbeAt ??= saved.lastProbeAt ?? null
   state.reading ??= saved.reading ?? null
+  if (state.stoppedUntil === null) state.signInStop = saved.signInStop === true
   state.stoppedUntil ??= saved.stoppedUntil ?? null
   state.heldUntil ??= saved.heldUntil ?? null
 }
@@ -1671,15 +1716,19 @@ const limitEnd = (env, mem, name) => {
   return resetsMs > env.now() ? resetsMs : env.now() + HOUR_MS
 }
 
-/** Stops an account until `until` (epoch ms). A worker that ended on a usage limit sets it, and a probe that reads status allowed ends it early. */
-const stopAccount = async (env, mem, name, until, source) => {
+/** Stops an account until `until` (epoch ms), for a usage limit or for a sign-in failure (`signIn`). A probe that reads status allowed ends it early. */
+const stopAccount = async (env, mem, name, until, source, { signIn = false } = {}) => {
   const state = stateOf(mem, name)
   // A second worker that ends on the same stop tells the owner nothing new.
   const told = (state.stoppedUntil ?? 0) > env.now()
+  // A sign-in failure never replaces the cause of a live usage limit, which still binds the account.
+  state.signInStop = signIn && !(told && !state.signInStop)
   state.stoppedUntil = until
   savePace(env, mem)
   log(env, "account", `${name}-stopped`, `${source}, no worker starts on account ${state.account.key} until ${new Date(until).toISOString()}`)
-  const others = knownAccounts(mem).filter((other) => other !== name && !((stateOf(mem, other).stoppedUntil ?? 0) > env.now()) && !((stateOf(mem, other).heldUntil ?? 0) > env.now()) && !stateOf(mem, other).refused)
+  // Claude rows of one account share its limit. Two Gemini rows of one login hold separate quotas.
+  const shares = (other) => runnerOfAccount(mem, name) === "claude" && stateOf(mem, other).account.key === state.account.key
+  const others = knownAccounts(mem).filter((other) => other !== name && !shares(other) && !((stateOf(mem, other).stoppedUntil ?? 0) > env.now()) && !((stateOf(mem, other).heldUntil ?? 0) > env.now()) && !stateOf(mem, other).refused)
   if (!told) await say(env, { lines: stopNoticeLines({ name, until, source, others }) })
 }
 
@@ -1829,6 +1878,9 @@ const cleanMergesOf = async (env, repoPath, pull) => {
   return clean
 }
 
+/** True when the merge bar reads a lock of the repository: the path locks, the flag lock or both. */
+const readsLock = (repoKey) => pathLockOf(repoKey) || FLAG_REPOSITORIES.has(repoKey)
+
 /**
  * Sets the changed paths and the commit messages of a pull request from git: `git diff --name-only --no-renames` between the base and the head
  * lists a rename with its old and its new path and has no cap of 100 files, as the GitHub query has. A read that git cannot answer throws,
@@ -1843,7 +1895,7 @@ const readPullDiff = async (env, repoKey, repoPath, pull) => {
   if (messages.status !== 0) throw new Error(`git log of ${pull.number} failed: ${messages.stderr.trim()}`)
   pull.files = names.stdout.split("\0").filter(Boolean)
   pull.commitMessages = messages.stdout.split("\0").map((text) => text.trim()).filter(Boolean)
-  if (pathLockOf(repoKey)) pull.lock = await readLock(env, repoPath, pull)
+  if (readsLock(repoKey)) pull.lock = await readLock(env, repoKey, repoPath, pull)
 }
 
 /** The text of a file at a git revision, or null when the revision holds no such file. */
@@ -1855,10 +1907,11 @@ const showAt = async (env, repoPath, revision, path) => {
 /**
  * The locked paths that depend on the files of main, and the changed JSON files whose locked value differs between the merge base and the head.
  * The sets come from `origin/main` and are read once for each repository in a tick, so a change of the pull request never edits its own lock.
- * A read that git cannot answer gives empty sets, and the fixed lists of `locks.mjs` still apply.
+ * A read that git cannot answer gives empty sets, and the fixed lists of `locks.mjs` still apply. A repository with no path lock reads only `flag`, the files of `flagLockedPaths`.
  */
-const readLock = async (env, repoPath, pull, worktree = repoPath) => {
-  const sets = await readOnce(env, `lock-sets ${repoPath}`, async () => {
+const readLock = async (env, repoKey, repoPath, pull, worktree = repoPath) => {
+  const pathLocked = pathLockOf(repoKey)
+  const sets = !pathLocked ? { design: [], gate: [] } : await readOnce(env, `lock-sets ${repoPath}`, async () => {
     try {
       const main = `origin/${PROTECTED_BRANCH}`
       if (!env.dryRun) await env.git(repoPath, ["fetch", "origin", PROTECTED_BRANCH])
@@ -1871,11 +1924,13 @@ const readLock = async (env, repoPath, pull, worktree = repoPath) => {
       return { design: [], gate: [] }
     }
   })
-  const jsonFiles = pull.files.filter(isLockedJsonName)
-  const ciFiles = pull.files.filter((path) => CI_CONTENT_LOCKED.has(path))
+  const jsonFiles = pathLocked ? pull.files.filter(isLockedJsonName) : []
+  const ciFiles = pathLocked ? pull.files.filter((path) => CI_CONTENT_LOCKED.has(path)) : []
+  const flagFiles = FLAG_REPOSITORIES.has(repoKey) ? pull.files.filter(isFlagSource) : []
   const changedJson = []
   const openCi = {}
-  if (jsonFiles.length > 0 || ciFiles.length > 0) {
+  let flag = []
+  if (jsonFiles.length > 0 || ciFiles.length > 0 || flagFiles.length > 0) {
     const base = (await env.git(worktree, ["merge-base", pull.baseSha, pull.headSha])).stdout.trim() || pull.baseSha
     for (const path of jsonFiles) {
       if (jsonLockChanged(path, await showAt(env, worktree, base, path), await showAt(env, worktree, pull.headSha, path))) changedJson.push(path)
@@ -1884,8 +1939,31 @@ const readLock = async (env, repoPath, pull, worktree = repoPath) => {
       const open = ciOpenChanges(await showAt(env, worktree, base, path), await showAt(env, worktree, pull.headSha, path))
       if (open !== null) openCi[path] = open
     }
+    if (flagFiles.length > 0) flag = await readFlagLock(env, repoKey, worktree, pull, base, flagFiles)
   }
-  return { ...sets, changedJson, openCi }
+  return { ...sets, changedJson, openCi, flag }
+}
+
+/** The own key file of each repository of the flag lock, and the field of `flagKeysOf` that its text fills. */
+const FLAG_KEY_SOURCES = { ui: { file: FEATURE_KEY_FILE, field: "config" }, api: { file: FLAG_KEYS_FILE, field: "keysClass" } }
+
+/**
+ * The changed files that need `flag:approved`. The keys come from the own key file of the repository at the merge base and at the head. Only a file whose diff
+ * names a key, `features`, a flag call or a block comment delimiter is read in full. A diff that git cannot answer, and a file with no section that the parse reads, read the file in full.
+ */
+const readFlagLock = async (env, repoKey, worktree, pull, base, files) => {
+  const own = FLAG_KEY_SOURCES[repoKey]
+  const found = []
+  for (const revision of [base, pull.headSha]) found.push(flagKeysOf(repoKey, { [own.field]: await showAt(env, worktree, revision, own.file) }))
+  const keys = { values: [...new Set(found.flatMap((entry) => entry.values))], names: [...new Set(found.flatMap((entry) => entry.names))] }
+  // A pull request that only removes `/*` and `*/` turns a commented reference on, and its diff names no key.
+  const words = new RegExp(["features", "FeatureFlagKeys", "useFlag", "resolveFlag", "isFeatureEnabled", ...keys.values, ...keys.names, "/*", "*/"].map(escapeRegex).join("|"))
+  const diff = await env.git(worktree, ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", `${base}...${pull.headSha}`, "--", ...files])
+  const sections = new Map((diff.stdout ?? "").split(/^diff --git /m).slice(1).map((section) => [section.slice(0, section.indexOf("\n")).split(" b/").at(-1), section]))
+  const candidates = diff.status === 0 ? files.filter((path) => path === own.file || !sections.has(path) || words.test(sections.get(path))) : files
+  const changes = []
+  for (const path of candidates) changes.push({ path, base: await showAt(env, worktree, base, path), head: await showAt(env, worktree, pull.headSha, path) })
+  return flagLockedPaths(changes, keys)
 }
 
 /** The summary text of the open changes of a locked workflow (`ciOpenChanges`), or an empty string when there is none. */
@@ -1893,7 +1971,7 @@ const openCiText = (lock) => Object.entries(lock?.openCi ?? {}).map(([path, kind
 
 /** The report text of a locked path that the ticket does not open. The same paths give the same text, so the report comes once. */
 const UNNAMED_CLAUSE = "the `## Permanent fix` section must name each path"
-const lockReason = (item, locked) => `${item} cannot merge: it changes ${locked.map(({ failure, label, paths }) => `${paths.slice(0, 5).join(", ")}${paths.length > 5 ? ` and ${paths.length - 5} more` : ""} (${failure === `lock-unnamed:${label}` ? `on a Bug ticket with \`${label}\`, ${UNNAMED_CLAUSE}` : `needs the \`${label}\` label${label === "design-system" ? ", and on a Bug ticket the `## Permanent fix` section must name each path" : ""}`})`).join("; ")}.`
+const lockReason = (item, locked) => `${item} cannot merge: it changes ${locked.map(({ failure, label, paths }) => `${paths.join(", ")} (${failure === `lock-unnamed:${label}` ? `on a Bug ticket with \`${label}\`, ${UNNAMED_CLAUSE}` : `needs the \`${label}\` label${label === "design-system" ? ", and on a Bug ticket the `## Permanent fix` section must name each path" : ""}`})`).join("; ")}.`
 
 const GITHUB_ACTIONS_APP = 15368
 /** GitHub builds the test merge commit at the push, before the first job starts, so the CI sees main from a little before its first start. */
@@ -1912,26 +1990,38 @@ const ciSeenUntil = (pull) => {
  * is a change that the CI never tested together with the pull request. A commit that the head holds is tested, so it never counts: this ends
  * the loop that an update would start. A read that git cannot answer throws, so no merge goes out on a base that the driver did not see.
  */
-const sharedUnseenPaths = async (env, repoPath, pull, base) => {
+const sharedUnseenPaths = async (env, repoPath, pull, base, { held = new Set(), stacked = false } = {}) => {
   const seenUntil = ciSeenUntil(pull)
   const own = new Set(pull.files.filter((path) => CODE_PATH.test(path)))
   if (seenUntil === null || own.size === 0) return []
   await fetchPull(env, repoPath, pull, base)
-  const unseen = await env.git(repoPath, ["log", `--since=${new Date(seenUntil).toISOString()}`, "--format=", "--name-only", "--no-renames", "-z", `origin/${base}`, `^${pull.headSha}`])
+  // The CI of a stacked child ran against its parent branch and saw no commit of main, whatever its age: the read has no `--since` window. Every commit of main that its head lacks counts, except the `held` squash commits.
+  const since = stacked ? [] : [`--since=${new Date(seenUntil).toISOString()}`]
+  // Each commit comes as \x01<sha>, then its paths. `held` names the squash commits whose content the head holds: only those commits are dropped, so a commit of main that landed before them still counts.
+  const unseen = await env.git(repoPath, ["log", ...since, "--format=%x01%H", "--name-only", "--no-renames", "-z", `origin/${base}`, `^${pull.headSha}`])
   if (unseen.status !== 0) throw new Error(`git log of origin/${base} for ${pull.number} failed: ${unseen.stderr.trim()}`)
-  return [...new Set(unseen.stdout.split(/[\0\n]/).filter((path) => own.has(path)))].sort()
+  const paths = new Set()
+  let commit = null
+  for (const entry of unseen.stdout.split(/[\0\n]/)) {
+    if (entry.startsWith("\x01")) commit = entry.slice(1)
+    else if (own.has(entry) && !held.has(commit)) paths.add(entry)
+  }
+  return [...paths].sort()
 }
 
-/** The log reason of an update for shared paths: the paths, or the first 5 and the count of the rest. */
-const staleReason = (shared) => `main changed ${shared.length > 5 ? `${shared.slice(0, 5).join(", ")} and ${shared.length - 5} more` : shared.join(", ")} after the CI of this head started`
+/** The log reason of an update for shared paths: every path. */
+const staleReason = (shared) => `main changed ${shared.join(", ")} after the CI of this head started`
 
 /**
  * Every plan of a repository ends before its first merge runs, so a merge of this tick is a commit that no plan read from main.
  * A planned merge into the default branch becomes an update when a pull request that merged earlier in the tick changed a code path that this one also changes.
  */
-const afterMergesOfTick = (ctx, pull, action) => {
-  if (pull.baseRef !== ctx.state.defaultBranch) return action
-  const landed = new Set([...ctx.mergedPulls].filter((other) => other.baseRef === ctx.state.defaultBranch).flatMap((other) => other.files ?? []))
+const afterMergesOfTick = (ctx, pull, action, plan) => {
+  // A stacked child that the plan retargets merges into the default branch too. Its head holds the pull requests below it, so their merges never count.
+  const retargeted = plan.some((entry) => entry.type === "retarget" && entry.base === ctx.state.defaultBranch)
+  if (pull.baseRef !== ctx.state.defaultBranch && !retargeted) return action
+  const below = retargeted ? pullsBelow(ctx.state.pulls, pull) : []
+  const landed = new Set([...ctx.mergedPulls].filter((other) => (other.retargetedTo ?? other.baseRef) === ctx.state.defaultBranch && !below.includes(other)).flatMap((other) => other.files ?? []))
   const shared = [...new Set((pull.files ?? []).filter((path) => CODE_PATH.test(path) && landed.has(path)))].sort()
   return shared.length === 0 ? action : { type: "update", reason: staleReason(shared) }
 }
@@ -2023,6 +2113,12 @@ const reviewNeed = ({ pull, ticket, launches = [], now, runs, limits = new Map()
     const unsettled = settling(latest)
     if (unsettled) return unsettled
     const pushedAt = launches.map((entry) => entry.at ?? "").sort().at(-1)
+    // A guard comment at the head lists lost tests that the gate review never reads: the whole-diff pass of Pullfrog holds the merge until it approves.
+    if (guardOwesReview(pull) && !wholeDiffApproved(pull, { wholeDiffRequests: wholeDiffRequestTimes(pull, runs), cleanMerges: pull.cleanMerges ?? [] })) {
+      if (answeredWholeDiffRequests(pull, runs) >= 2) return { park: "Pullfrog answered two whole-diff requests at this head with no whole-diff approval of the guard items" }
+      if (sinceReview.some((entry) => entry.whole && entry.createdAt > pushedAt)) return { round, ...waiting() }
+      return { round, request: WHOLE_DIFF_REQUEST, first: true, why: "the guard lists lost tests that only the review can judge" }
+    }
     const asked = latest !== null || requestsOf(pull).some((entry) => entry.createdAt > pushedAt)
     return { approved: true, round, skip: "fixed after the blocking review", ...(asked ? {} : { request: INCREMENTAL_REQUEST, first: true }) }
   }
@@ -2162,7 +2258,25 @@ const replansOf = (ticket) => recordsOf(ticket, "replan")
  * The bound reads the launch records, which `startWorker` writes before the spawn, and never the `replan` records, which a step after the
  * run writes: a run whose record fails to land still counts. A launch that a usage limit refunded counts for nothing.
  */
-const replansSincePark = (ticket) => launchesOf(ticket, newestOf(ticket.comments, PARKED)).filter((entry) => entry.kind === "replan")
+const replansSincePark = (ticket) => launchesOf(ticket, newestOf(ticket.comments, PARKED)).filter((entry) => entry.kind === "replan" && !entry.overCap)
+
+/** The launches of size re-plan runs since the newest `parked` comment. Their launch record names the over-cap branch and its reasons. They count toward `MAX_SIZE_REPLANS` and never toward `MAX_REPLANS`. */
+const sizeReplansSincePark = (ticket) => launchesOf(ticket, newestOf(ticket.comments, PARKED)).filter((entry) => entry.kind === "replan" && entry.overCap)
+
+/** The number of a cap reason, by kind: `size-over-cap:2575` gives `["size-over-cap", 2575]`. */
+const capNumbers = (reasons) => (reasons ?? []).flatMap((reason) => { const match = /^([a-z-]+):(\d+)$/.exec(reason); return match === null ? [] : [[match[1], Number(match[2])]] })
+
+/**
+ * True when a split round left a piece that is no smaller than the piece before it. The piece before is the over-cap branch of the newest earlier
+ * size re-plan run on another branch. Every cap reason that both pieces share must stay equal or grow. A retry on the same branch is no split round.
+ */
+const splitMadeNoProgress = (ticket, branch, overCap) => {
+  const before = sizeReplansSincePark(ticket).findLast((entry) => entry.overCap.branch !== branch)
+  if (before === undefined) return false
+  const was = new Map(capNumbers(before.overCap.reasons))
+  const shared = capNumbers(overCap).filter(([kind]) => was.has(kind))
+  return shared.length > 0 && shared.every(([kind, now]) => now >= was.get(kind))
+}
 
 /**
  * The branches that a plan left: the branch of each re-plan record, and each branch with a launch before the newest `parked` comment.
@@ -2187,12 +2301,20 @@ const replanRunning = (running, ticketNumber) => running.workers.some(({ record 
 const ladderEnd = (env, { ticket, repoKey, pull = null, part = null, branch, running, launches, pulls, cause = null, overCap = null }) => {
   if (ticket.labels.includes(OWNER) || pull?.labels.includes(OWNER)) return { type: "none", reason: "carries needs:owner" }
   if (replanRunning(running, ticket.number)) return { type: "none", reason: WAITS_FOR_REPLAN }
-  if (replansSincePark(ticket).length >= MAX_REPLANS) {
-    const reason = overCap !== null ? `the pull request on ${branch} is over the size cap (${overCap.join(", ")}) after ${MAX_REPLANS} re-plans` : `the plan on ${branch} used its launches after ${MAX_REPLANS} re-plans`
-    return { type: "park", repoKey, ticket, reason }
+  if (overCap === null && replansSincePark(ticket).length >= MAX_REPLANS) {
+    return { type: "park", repoKey, ticket, reason: `the plan on ${branch} used its launches after ${MAX_REPLANS} re-plans` }
   }
-  return { type: "order", kind: "replan", repoKey, ticket, pull, part, branch: replanBranch(ticket), stuckBranch: branch, model: workerApi.COORDINATOR_MODEL, openParts: openPartNumbers(ticket, partsOf(ticket), pulls, running.workers, branch), history: failureHistory(env, launches), ...(cause === null ? {} : { cause, extra: cause }), ...(overCap === null ? {} : { overCap }) }
+  // The owner order of 2026-12-11: an over-cap pull request closes and splits, within its own bound. A split that leaves no smaller piece parks the ticket at once.
+  if (overCap !== null) {
+    if (sizeReplansSincePark(ticket).length >= MAX_SIZE_REPLANS) return { type: "park", repoKey, ticket, reason: `the pull request on ${branch} is over the size cap (${overCap.join(", ")}) after ${MAX_SIZE_REPLANS} size re-plans` }
+    if (splitMadeNoProgress(ticket, branch, overCap)) return { type: "park", repoKey, ticket, reason: `the split left the piece on ${branch} over the size cap (${overCap.join(", ")}) and no smaller than the piece before it` }
+  }
+  const asked = overCap === null ? cause : cause ?? sizeSplitCause(branch, pull, overCap)
+  return { type: "order", kind: "replan", repoKey, ticket, pull, part, branch: replanBranch(ticket), stuckBranch: branch, model: workerApi.COORDINATOR_MODEL, openParts: openPartNumbers(ticket, partsOf(ticket), pulls, running.workers, branch), history: failureHistory(env, launches), ...(asked === null ? {} : { cause: asked, extra: asked }), ...(overCap === null ? {} : { overCap, closeOverCap: pull !== null }) }
 }
+
+/** The cause that a size re-plan order names: the branch is the source and the only answer is the split. */
+const sizeSplitCause = (branch, pull, overCap) => `The pull request${pull ? ` #${pull.number}` : ""} on the branch \`${branch}\`${pull ? ` (\`pull/${pull.number}/head\`)` : ""} is over the size cap (${overCap.join(", ")}).${pull ? " The driver closed it and kept its branch." : ""} The owner ordered that this work comes back as parts under the cap. End your final message with \`Plan: split\`, never \`Plan: fresh\`.`
 
 /**
  * The launch facts of one plan, newest first. A launch writes its facts file when it starts and adds its exit when it ends, so
@@ -2205,14 +2327,33 @@ export const failureHistory = (env, launches) => [...launches].reverse().map((en
   return { kind: entry.kind, model: entry.model ?? workerApi.WORKER_MODEL, at: entry.at ?? null, exitCode: facts.exitCode ?? null, killReason: facts.killReason ?? null, headBefore: facts.headBefore ?? null, headAfter: facts.headAfter ?? null, gate: facts.gate ?? null, blocking: facts.blocking ?? [], checks: facts.checks ?? [], result: logFile === null ? "" : (facts.runner === "gemini" ? geminiResultText : resultText)(tailOf(logFile)) }
 })
 
+/**
+ * The cap reasons of a stacked pull request against main before its retarget. A parent that closed unmerged left its lines out of
+ * main, so the retarget adds them to the child. A merged parent gives none: its squash is on main, so `main...head` would count it again.
+ */
+const overCapOnMain = async (env, { repoKey, state, mergedPulls }, pull) => {
+  if (state.pulls.some((other) => !other.crossRepository && other.headRef === pull.baseRef && mergedPulls.has(other))) return []
+  const merged = JSON.parse(await env.gh(["pr", "list", "--repo", env.slugOf(repoKey), "--head", pull.baseRef, "--state", "merged", "--json", "isCrossRepository"]))
+  if (merged.some((entry) => !entry.isCrossRepository)) return []
+  const repoPath = env.config.repos[repoKey]
+  await fetchPull(env, repoPath, pull, state.defaultBranch)
+  return (env.branchOverCap ?? branchOverCap)(repoPath, `origin/${state.defaultBranch}`, pull.headSha)
+}
+
 /** The ordered actions for one pull request. The plan writes nothing. */
-export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, running, mergedPulls, states, limits = reviewLimits(env, mem, mem.limitedRuns, now) }, pull) => {
+export const planPull = async (env, mem, tickContext, pull) => {
+  const { repoKey, state, ticketMap, now, runs, running, mergedPulls, states, limits = reviewLimits(env, mem, mem.limitedRuns, now) } = tickContext
   const dependabot = pull.author === "dependabot"
   const item = `${repoKey}#${pull.number}`
   if (pull.draft) return [{ type: "none", reason: "draft" }]
   if (pull.tracks === null && !dependabot) return [{ type: "none", reason: "untracked: no Tracks line" }]
   const ticket = pull.tracks === null ? null : ticketMap.get(pull.tracks) ?? null
-  const blockers = ticket === null ? [] : openBlockers(env, ticket, ticketMap, states)
+  // An open blocker whose pull request sits under this one is a stack, not a wait: the pull request is built, reviewed and fixed as any other, and it merges after its parent.
+  // A blocker that waits only on an owner step is no open blocker (see openBlockers).
+  const below = tickContext.stackBelow ?? pullsBelow(state.pulls, pull)
+  const openNumbers = ticket === null ? [] : openBlockers(env, ticket, ticketMap, states)
+  const blockers = openNumbers.filter((number) => !below.some((other) => other.tracks === number))
+  const viaStack = ticket !== null && blockers.length === 0 && openNumbers.length > 0
   if (blockers.length > 0) return [{ type: "none", reason: `blocked by ${blockers.join(", ")}` }]
   if (pull.labels.includes(PARKED) || ticket?.labels.includes(PARKED)) return [{ type: "none", reason: PARKED }]
   const hasTicketComment = pull.comments.some((entry) => entry.kind === "ticket")
@@ -2232,7 +2373,7 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
   const locked = lockReport(pull, lockContext)
   const capContext = { cwd: env.config.repos[repoKey], base: pull.baseSha, head: pull.headSha }
   // A re-plan record names the branch that it left. A pull request that is still open on it closes, unless it waits on the owner.
-  const replanned = ticket === null || waitingOnOwner ? undefined : replansOf(ticket).findLast((record) => record.branch === pull.headRef)
+  const replanned = ticket === null || waitingOnOwner ? undefined : replansOf(ticket).findLast((record) => record.branch === pull.headRef && record.plan !== SIZE_PLAN)
   const needsRetarget = pull.baseRef !== state.defaultBranch && !state.pulls.some((other) => !other.crossRepository && other.headRef === pull.baseRef && !mergedPulls.has(other))
   // While a worker runs on the branch, only the first Pullfrog request goes out. Every other action waits for the worker to exit.
   // A lock, a re-plan record, a retarget or the size cap holds that request too. A fork can name its head like a worker branch, so it is never held here.
@@ -2288,7 +2429,7 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
     const key = `${item}@${pull.headSha}`
     const review = ownerLockReviewsOf(pull).at(-1) ?? null
     if (review === null) {
-      if ((mem.lockFailures.get(key) ?? 0) >= LOCK_JUDGE_ATTEMPTS) return park(`${item} changes ${unnamed.slice(0, 5).join(", ")} and the lock judge gave no valid verdict ${LOCK_JUDGE_ATTEMPTS} times`)
+      if ((mem.lockFailures.get(key) ?? 0) >= LOCK_JUDGE_ATTEMPTS) return park(`${item} changes ${unnamed.join(", ")} and the lock judge gave no valid verdict ${LOCK_JUDGE_ATTEMPTS} times`)
       if ((mem.lockRetryUntil.get(key) ?? 0) > now) return [...actions, { type: "none", reason: "waiting to retry the lock judge" }]
       return [...actions, { type: "lock-review", unnamed }]
     }
@@ -2301,16 +2442,28 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
     }
   }
   if (replanned !== undefined) return [{ type: "close-stuck", plan: replanned.plan, count: replanned.count }]
-  if (cap.length > 0) {
+  const splitOverCap = (overCap) => {
     if (waitingOnOwner) return [...actions, { type: "none", reason: "carries needs:owner" }]
-    if (ticket === null) return park(`${item} is over the size cap (${cap.join(", ")}) and no open ticket tracks it`)
+    if (ticket === null) return park(`${item} is over the size cap (${overCap.join(", ")}) and no open ticket tracks it`)
     const part = partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
     const branchLaunches = launchesOf(ticket).filter((entry) => entry.branch === pull.headRef)
-    return [...actions, ladderEnd(env, { ticket, repoKey, pull, part, branch: pull.headRef, running, launches: branchLaunches, pulls: state.pulls, overCap: cap })]
+    return [...actions, ladderEnd(env, { ticket, repoKey, pull, part, branch: pull.headRef, running, launches: branchLaunches, pulls: state.pulls, overCap })]
   }
+  if (cap.length > 0) return splitOverCap(cap)
   // A retarget updates the branch, so it waits while the ticket carries `owner-work`. The pull request keeps its base, so its diff stays its own.
   if (needsRetarget && !ticket?.labels.includes(OWNER_WORK)) {
-    return [{ type: "retarget", base: state.defaultBranch }, { type: "update" }, request(PLAIN_REQUEST)]
+    const overMain = await overCapOnMain(env, tickContext, pull)
+    if (overMain.length > 0) return splitOverCap(overMain)
+    const plain = [{ type: "retarget", base: state.defaultBranch }, { type: "update" }, request(PLAIN_REQUEST)]
+    // A stacked pull request whose parent merged in this tick lands in the same tick when it holds the merged head of its parent and meets the bar on main, with the required checks of main. Otherwise it takes the plain retarget path.
+    if (!viaStack || !mergedPulls.has(below.at(-1)) || below[0].baseRef !== state.defaultBranch) return plain
+    // The child must hold the head that its parent merged at. A review fix of the parent after the child launched leaves the old copy in the child, and its diff against the parent hides that. The squash merge of the child would restore the lines that the fix removed.
+    const parent = below.at(-1)
+    const repoPath = env.config.repos[repoKey]
+    await Promise.all([fetchPull(env, repoPath, pull, state.defaultBranch), fetchPull(env, repoPath, parent)])
+    if ((await env.git(repoPath, ["merge-base", "--is-ancestor", parent.headSha, pull.headSha])).status !== 0) return plain
+    const onMain = await planPull(env, mem, { ...tickContext, stackBelow: below }, { ...pull, baseRef: state.defaultBranch, requiredChecks: below[0].requiredChecks })
+    return onMain.some((action) => action.type === "merge") ? [{ type: "retarget", base: state.defaultBranch }, ...onMain] : plain
   }
   // A newer ticket change comes before every review, order and merge of the head, so the pull request never merges an older ticket.
   const applyChange = (change) => {
@@ -2392,7 +2545,9 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
   if (dependabot && bar.includes("dependabot-major")) return park(`Dependabot pull request ${item} is a major update`)
   if (bar.length === 0) {
     // A stacked pull request merges into its parent branch, so only a merge into the default branch can meet a base that the CI did not see.
-    const shared = pull.baseRef === state.defaultBranch ? await sharedUnseenPaths(env, env.config.repos[repoKey], pull, state.defaultBranch) : []
+    // The squash commits of the pull requests below that merged in this tick hold content that the head holds: the retarget path proved that the head holds its parent's head.
+    const held = new Set(below.filter((other) => mergedPulls.has(other)).map((other) => other.mergeCommit).filter(Boolean))
+    const shared = pull.baseRef === state.defaultBranch ? await sharedUnseenPaths(env, env.config.repos[repoKey], pull, state.defaultBranch, { held, stacked: tickContext.stackBelow !== undefined }) : []
     // Being behind the base branch alone never updates a branch. A code path that the base gained after the CI started, and that this pull request also changes, does.
     // A re-run never helps: it runs on the old test merge commit, and only a push builds a new one.
     if (shared.length > 0) return [...actions, { type: "update", reason: staleReason(shared) }]
@@ -2416,6 +2571,8 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
         return applyChange(newer)
       }
     }
+    // A stacked pull request merges after its parent, in the same tick: it never merges into the branch of its parent.
+    if (viaStack && pull.baseRef !== state.defaultBranch) return [...actions, { type: "none", reason: "waits for the pull request below it in the stack" }]
     return [...actions, { type: "merge" }]
   }
   // The bar text holds `behind:N`, which changes at each commit to main, and the `needs-owner` token: a stable reason keeps the log to one line.
@@ -2621,12 +2778,39 @@ const stopForRun = async (env, mem, row, result, name) => {
   if (row === null) return
   const limited = result.result?.usageLimitReached === true
   if (!limited && result.result?.authenticationFailed !== true) return
-  await stopAccount(env, mem, row, limited ? limitEnd(env, mem, row) : env.now() + HOUR_MS, limited ? `${name} hit a usage limit` : `${name} sign-in failed`)
+  await stopAccount(env, mem, row, limited ? limitEnd(env, mem, row) : env.now() + HOUR_MS, limited ? `${name} hit a usage limit` : `${name} sign-in failed`, { signIn: !limited })
+}
+
+const ALERT_FINDING = /^alert https:\/\/github\.com\/([^/\s]+\/[^/\s]+)\/security\/(dependabot|code-scanning|secret-scanning)\/(\d+)$/
+
+/**
+ * The live `state` of the GitHub alert that a finding key names, or null for a finding that is no alert.
+ * A failed read, or an alert with no state, logs `finding unread` and gives "unread".
+ */
+const alertState = async (env, key) => {
+  const alert = ALERT_FINDING.exec(key)
+  if (alert === null) return null
+  const [, slug, type, number] = alert
+  try {
+    const state = (await env.gh(["api", `repos/${slug}/${type}/alerts/${number}`, "--jq", ".state // empty"])).trim()
+    if (state === "") throw new Error("the alert has no state")
+    return state
+  } catch (error) {
+    log(env, "finding", "unread", `${key}: ${error.message}`)
+    return "unread"
+  }
+}
+
+/** Drops a finding whose alert is no longer open: nothing is left to file and nobody has to hear of it. */
+const dropStaleFinding = (env, key, state) => {
+  dropFinding(env, key)
+  log(env, "finding", "none", `${key}: the alert is ${state}`)
 }
 
 /**
  * After a finding run: a ticket with the key ends the finding. No ticket keeps it for the retry, and the second miss opens a `needs:owner` notice.
  * A run that ends on a usage limit or a sign-in failure is no miss: it gives its try back, stops its account (as `stopAndRefund` does) and opens no notice.
+ * An alert that is no longer open ends the finding with no notice. An unread alert stays queued.
  */
 const endFinding = async (env, mem, row, finding, result) => {
   let filed
@@ -2645,19 +2829,26 @@ const endFinding = async (env, mem, row, finding, result) => {
   const tries = readFindings(env.stateDir).find((entry) => entry.key === finding.key)?.tries ?? FINDING_TRIES
   const cause = result.killReason ?? (result.exitCode === 0 ? "the run filed no ticket" : `exit ${result.exitCode ?? result.spawnError ?? "none"}`)
   if (tries < FINDING_TRIES) return log(env, "finding", "retry", `${finding.key}: ${cause}`)
+  const state = await alertState(env, finding.key)
+  if (state === "unread") return
+  if (state !== null && state !== "open") return dropStaleFinding(env, finding.key, state)
   dropFinding(env, finding.key)
   await openProblem(env, { title: findingNoticeTitle(finding.key), body: `Two \`/ticket --auto\` runs filed no ticket for ${findingLine(finding.key)}. Last cause: ${cause}.\n\nTitle: ${finding.title}\n\n${finding.body}`, notice: { key: `finding ${finding.key}`, lines: ["⚠️ O driver do Orbit não conseguiu abrir o ticket de um achado.", cut(finding.key, DETAIL_LIMIT)] } })
 }
 
 /**
  * Starts the `/ticket --auto` run of the first queued finding when no finding run is live, a slot of the first claude row with room is free.
- * The run is a detached child with a timeout and holds the slot until it ends. An open ticket with the key ends the finding first.
+ * The run is a detached child with a timeout and holds the slot until it ends. An open ticket with the key ends the finding first,
+ * and so does an alert that is no longer open. An unread alert moves to the back of the queue, so it never holds up the other findings.
  */
 const startFinding = async (env, mem, { blocked, free, row }) => {
   if (!env.driverWorktree || blocked !== null || row === null || (free[row] ?? 0) <= 0 || runLive(env, mem, FINDING_RUN)) return
   const [next] = readFindings(env.stateDir)
   if (next === undefined) return
   if (await filedFinding(env, next) !== null) return dropFinding(env, next.key)
+  const state = await alertState(env, next.key)
+  if (state === "unread") return writeFindings(env.stateDir, [...readFindings(env.stateDir).filter((entry) => entry.key !== next.key), next])
+  if (state !== null && state !== "open") return dropStaleFinding(env, next.key, state)
   writeFindings(env.stateDir, readFindings(env.stateDir).map((entry) => (entry.key === next.key ? { ...entry, tries: entry.tries + 1 } : entry)))
   free[row] -= 1
   mem.findingRow = row
@@ -2883,6 +3074,12 @@ const mergePull = async (env, mem, repoKey, pull) => {
   await applyRequiredChecks(env, repoKey, { before }).catch((error) => requiredChecksError(env, mem, repoKey, error))
 }
 
+/** The squash commit of a merged pull request, or null when GitHub does not name it. The merge went through, so a failed read never fails it. */
+const squashOf = async (env, repoKey, pull) => {
+  const oid = (await env.gh(["pr", "view", String(pull.number), "--repo", env.slugOf(repoKey), "--json", "mergeCommit", "--jq", ".mergeCommit.oid"]).catch(() => "")).trim()
+  return /^[0-9a-f]{40}$/.test(oid) ? oid : null
+}
+
 const STAGE_TIMES_FILE = "stage-times.jsonl"
 
 const readStageTimes = (env) => {
@@ -3036,7 +3233,7 @@ const holdGateVerdict = async (env, mem, { repoKey, pull, ticket, lockedPaths, r
     await env.github.editLabels("tickets", ticket.number, { add: [OWNER] })
     ticket.labels.push(OWNER)
   }
-  const questionText = `${item} ${lockedPaths.length > 0 ? `changes driver gate paths (${lockedPaths.slice(0, 5).join(", ")})` : "fixed a blocking review"} and loosens ${review.area}: ${review.summary}`
+  const questionText = `${item} ${lockedPaths.length > 0 ? `changes driver gate paths (${lockedPaths.join(", ")})` : "fixed a blocking review"} and loosens ${review.area}: ${review.summary}`
   const ownerBody = formatOwnerQuestion({ category: "safety", question: questionText, recommendation: review.recommendation, reason: review.reason })
   const ownerMarked = marked("owner-question", ownerBody)
   await env.github.comment("tickets", ticket.number, ownerMarked)
@@ -3120,7 +3317,11 @@ const executeAction = async (env, mem, ctx, pull, action) => {
   const ticket = pull.tracks === null ? null : ticketMap.get(pull.tracks) ?? null
   const part = ticket === null ? null : partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
   switch (action.type) {
-    case "retarget": return env.github.retarget(repoKey, pull.number, action.base)
+    case "retarget":
+      await env.github.retarget(repoKey, pull.number, action.base)
+      // The list keeps the old base for the plans of this tick. The tick-merge guard of a later pull request reads the new base here.
+      pull.retargetedTo = action.base
+      return undefined
     case "resolve-threads": return env.github.resolveThreads(action.ids)
     case "request":
       if (action.ticketComment) await env.github.comment(repoKey, pull.number, ticketComment({ repository: env.config.tickets.repository, ticket, part }))
@@ -3157,7 +3358,9 @@ const executeAction = async (env, mem, ctx, pull, action) => {
     // and a merge candidate whose changed code path main gained after the CI started needs a new CI on the new base.
     case "update": return updateBranch(env, repoKey, pull)
     case "merge":
+      // A child that stacks on this pull request and merges in this tick holds this squash commit's content, so its check of unseen paths drops it.
       await mergePull(env, mem, repoKey, pull)
+      pull.mergeCommit = await squashOf(env, repoKey, pull)
       // The list of the repository keeps the pull request for this tick, so its state says that it left OPEN.
       pull.state = "MERGED"
       mem.health.merged = true
@@ -3175,7 +3378,7 @@ const executeAction = async (env, mem, ctx, pull, action) => {
   }
 }
 
-const describe = (action) => (action.type === "none" ? `wait: ${action.reason}` : action.type === "order" ? `order ${action.kind}${action.model ? ` on ${action.model}` : ""}` : action.type === "park" ? `park: ${action.reason}` : action.type === "needs-owner" ? `needs-owner: ${action.reason}` : action.type === "gate-review" ? `gate-review (${action.lockedPaths.slice(0, 3).join(", ") || "fixed head"})` : action.type === "gate-seal" ? "gate-seal" : action.type === "lock-review" ? `lock-review (${action.unnamed.slice(0, 3).join(", ")})` : action.type === "close-stuck" ? `close the pull request of a re-plan (${action.plan})` : action.type === "request" ? `request ${action.text}${action.ticketComment ? " after the ticket comment" : ""}` : action.type === "update" ? (action.reason ? `wait: ${action.reason}` : "update branch (retargeted child)") : action.type)
+const describe = (action) => (action.type === "none" ? `wait: ${action.reason}` : action.type === "order" ? `order ${action.kind}${action.model ? ` on ${action.model}` : ""}` : action.type === "park" ? `park: ${action.reason}` : action.type === "needs-owner" ? `needs-owner: ${action.reason}` : action.type === "gate-review" ? `gate-review (${action.lockedPaths.join(", ") || "fixed head"})` : action.type === "gate-seal" ? "gate-seal" : action.type === "lock-review" ? `lock-review (${action.unnamed.join(", ")})` : action.type === "close-stuck" ? `close the pull request of a re-plan (${action.plan})` : action.type === "request" ? `request ${action.text}${action.ticketComment ? " after the ticket comment" : ""}` : action.type === "update" ? (action.reason ? `wait: ${action.reason}` : "update branch (retargeted child)") : action.type)
 
 /** True when the ticket carries a label that the act step can write and that stops its pull requests: `needs:owner` or `parked`. */
 const holdsTicket = (ticket) => ticket !== undefined && (ticket.labels.includes(OWNER) || ticket.labels.includes(PARKED))
@@ -3246,7 +3449,7 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
       // The plan ran before any action, so a child whose base pull request merged in this tick planned against an open base. It plans again and takes the retarget path.
       const baseMerged = pull.baseRef !== ctx.state.defaultBranch && ctx.state.pulls.some((other) => other.headRef === pull.baseRef && ctx.mergedPulls.has(other))
       const replanned = labelled || baseMerged ? [...planned1.filter((action) => action.type === "resolve-threads"), ...await planAgain()] : planned1
-      const plan = firstRequestOnly(ctx.confirm, item, replanned.map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action) : action)))
+      const plan = firstRequestOnly(ctx.confirm, item, replanned.map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action, replanned) : action)))
       checked = true
       env.lines.push(`pull ${item}: ${plan.map(describe).join("; ")}${limit.found ? (limit.found.login ? " (the Pullfrog login failed)" : " (Pullfrog hit a usage limit)") : ""}`)
       const waits = plan.filter((action) => action.type === "none").map((action) => action.reason)
@@ -3262,7 +3465,8 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
         }
         const gateRan = plan.some((action) => action.type === "gate-review" || action.type === "gate-seal" || action.type === "gate-judge") && (pull.labels.includes(GATE_LABEL) || ["pass", "rework"].includes(gateReviewOf(pull)?.verdict))
         if (!env.dryRun && (gateRan || plan.some((action) => action.type === "lock-review"))) {
-          finalPlan = firstRequestOnly(ctx.confirm, item, (await planAgain()).map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action) : action)))
+          const again = await planAgain()
+          finalPlan = firstRequestOnly(ctx.confirm, item, again.map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action, again) : action)))
           const nextWaits = finalPlan.filter((action) => action.type === "none").map((action) => action.reason)
           if (nextWaits.length > 0) logChange(env, mem, { scope: `wait ${item}`, signature: nextWaits.join("; "), item, action: "wait", reason: nextWaits.join("; ") })
           for (const action of finalPlan) {
@@ -3398,8 +3602,11 @@ const worktreePathOf = async (env, repoKey, branch) => {
   return { listed: listed !== undefined, path: listed?.path ?? join(dirname(repoPath), "orbit-worktrees", repoKey, branch.replaceAll("/", "-")) }
 }
 
-/** The worktree of an order: a build order adds one from `origin/main`, the rest reuse the pull request's. */
-const prepareWorktree = async (env, repoKey, branch, fresh, place) => {
+/** The git config key that holds the base branch of a stacked branch. The driver rewrites it from the open pull request at every launch, and a worker hook reads it with `baseRefOf` of `lib/diff-size.mjs`. */
+const baseKeyOf = (branch) => diffSize.baseConfigKey(branch)
+
+/** The worktree of an order: a build order adds one from `origin/<base>` (main unless it stacks), the rest reuse the pull request's. */
+const prepareWorktree = async (env, repoKey, branch, fresh, place, base = PROTECTED_BRANCH) => {
   const repoPath = env.config.repos[repoKey]
   const { listed, path } = place
   if (listed) {
@@ -3408,20 +3615,25 @@ const prepareWorktree = async (env, repoKey, branch, fresh, place) => {
       await gitText(env, path, ["merge", "--ff-only", `origin/${branch}`])
     }
   } else if (fresh) {
-    await gitText(env, repoPath, ["fetch", "origin", "main"])
+    await gitText(env, repoPath, ["fetch", "origin", base])
     // `-b` refuses a branch that exists, and `-B` would reset one that holds commits. The branch decides: commits are reused, an empty local branch is deleted.
     const local = (await env.git(repoPath, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])).status === 0
     let reuse = false
     if (local) {
-      const ahead = Number(await gitText(env, repoPath, ["rev-list", "--count", `origin/main..${branch}`]))
+      const ahead = Number(await gitText(env, repoPath, ["rev-list", "--count", `origin/${base}..${branch}`]))
       const onRemote = (await gitText(env, repoPath, ["ls-remote", "--heads", "origin", branch])) !== ""
       reuse = ahead > 0 || onRemote
       if (!reuse) {
-        await gitText(env, repoPath, ["branch", "-D", branch])
-        log(env, repoKey, "branch-reset", `${repoKey} ${branch}: 0 commits ahead, deleted`)
+        const deleted = await deleteLocalBranch(env, repoKey, branch)
+        // A kept branch still exists, so the worktree takes it as it is: `-b` refuses it.
+        reuse = deleted === null
+        if (!reuse) {
+          if (deleted.status !== 0) throw new Error(`git branch -D ${branch} failed: ${deleted.stderr.trim()}`)
+          log(env, repoKey, "branch-reset", `${repoKey} ${branch}: 0 commits ahead, deleted`)
+        }
       }
     }
-    await gitText(env, repoPath, reuse ? ["worktree", "add", path, branch] : ["worktree", "add", "-b", branch, path, "origin/main"])
+    await gitText(env, repoPath, reuse ? ["worktree", "add", path, branch] : ["worktree", "add", "-b", branch, path, `origin/${base}`])
   } else {
     await gitText(env, repoPath, ["fetch", "origin", branch])
     const local = (await env.git(repoPath, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])).status === 0
@@ -3590,9 +3802,11 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const stem = branch.replaceAll("/", "-")
   // The log name goes into the launch record, so the next order at a cap finds the facts and the log of this launch.
   const logName = `${stem}-${startedIso.replace(/[:.]/g, "-")}`
+  // The base of an open pull request is the base that GitHub holds: a retarget moves it to main when its parent merged.
+  const base = order.base ?? pull?.baseRef ?? PROTECTED_BRANCH
   let worktree
   try {
-    worktree = await prepareWorktree(env, repoKey, branch, pull === null, location)
+    worktree = await prepareWorktree(env, repoKey, branch, pull === null, location, base)
   } catch (error) {
     return holdUnprepared(env, mem, order, error)
   }
@@ -3600,12 +3814,16 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   forget(env, preparationKey(repoKey, branch))
   if (!location.listed) await provisionDependencies(env, repoKey, ticket, worktree)
   const headBefore = await gitText(env, worktree, ["rev-parse", "HEAD"])
-  const place = { repoKey, repoPath: env.config.repos[repoKey], worktree, branch, base: "main" }
+  // The remote ref of a merged parent stays after its branch leaves GitHub, because no fetch prunes. The size hook and the push step read the base of this launch here, at every launch: a worktree that a launch without a pull request left behind holds the base of that launch.
+  await env.git(env.config.repos[repoKey], base === PROTECTED_BRANCH ? ["config", "--unset", baseKeyOf(branch)] : ["config", baseKeyOf(branch), base])
+  const place = { repoKey, repoPath: env.config.repos[repoKey], worktree, branch, base }
   const logFile = join(env.stateDir, "logs", `${logName}.log`)
   // The GitHub hook of the worker lets it edit only the pull request of this branch, from this worktree.
   // A `find` or `replan` run writes no code, so it gets no gate hook. Every other run gates its stop on the head it started from.
   const gate = kind === "find" || kind === "replan" ? null : { run: logName, head: headBefore }
-  const baseInvocation = await env.invocation(token, accountName, { worktree, branch }, model, runner, gate, row)
+  // A class ticket orders an edit of the coding standards, and each later order of its pull request works on the same edit.
+  const namesStandards = [ticket.body, ...ticket.comments.filter((entry) => (entry.kind ?? null) === null).map((entry) => entry.body)].some((text) => text.includes(workerApi.STANDARDS_FILE))
+  const baseInvocation = await env.invocation(token, accountName, { worktree, branch, ...(namesStandards ? { standards: true } : {}) }, model, runner, gate, row)
   const account = stateOf(mem, accountName).account?.key ?? null
   const runnerMark = runner === "claude" ? {} : { runner }
   // Each launch names the Name cell of its row, so the owner finds the row of a worker in its record and its log line.
@@ -3615,7 +3833,8 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const reviewMark = kind === "fix" && order.review?.submittedAt ? { reviewAt: order.review.submittedAt } : {}
   // `read` is the time up to which the order holds the ticket, so a note written while the tick ran is still a change.
   const readMark = { ...(ticket.readAt ? { read: ticket.readAt } : {}), ...(classStep ? { classStep: true } : {}) }
-  const launchRecord = { kind, part: part?.number ?? null, branch, pr: pull?.number ?? null, ...baseMergeMark, ...reviewMark, model: ranModel, ...runnerMark, ...rowMark, log: logName, ...readMark }
+  const sizeMark = kind === "replan" && Array.isArray(order.overCap) ? { overCap: { branch: stuck.branch, reasons: order.overCap } } : {}
+  const launchRecord = { kind, part: part?.number ?? null, branch, pr: pull?.number ?? null, ...baseMergeMark, ...sizeMark, ...reviewMark, model: ranModel, ...runnerMark, ...rowMark, log: logName, ...readMark }
   await env.github.comment("tickets", ticket.number, marked("launch", JSON.stringify({ ...launchRecord, at: startedIso })))
   ticket.comments.push({ kind: "launch", body: marked("launch", JSON.stringify({ ...launchRecord, at: startedIso })), createdAt: startedIso })
   const refusal = blocked()
@@ -3627,7 +3846,7 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const invocation = session === null ? baseInvocation : workerApi.resumeInvocation(baseInvocation, session)
   const text = session === null
     ? renderOrder({ kind, ticket: ticketForOrder(env, ticket, extra), comments: ticket.comments, findings: kind === "build part" ? ticket.comments.filter((entry) => entry.kind === "findings") : [], pull, review: order.review, failure: order.failure, history: order.history ?? [], place, partNumber: kind === "replan" ? null : part?.number ?? null, replan, wait: order.wait ?? null, runner, classStep })
-    : renderResumeOrder({ kind, pull, review: order.review, failure: order.failure })
+    : renderResumeOrder({ kind, pull, review: order.review, failure: order.failure, base })
   // A class step edits the ticket body in its git directory, because the worker token cannot read the ticket repository. Any other launch leaves no such file.
   const ticketFile = join(await gitText(env, worktree, ["rev-parse", "--absolute-git-dir"]), TICKET_FILE)
   if (classStep) writeFileSync(ticketFile, `${ticket.body.trim()}\n`)
@@ -3645,6 +3864,8 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
     mem.woken = true
     mem.wake()
   }))
+  // The size re-plan run started, so the over-cap pull request closes on this tick. A failed close leaves it open for the answer of the run to close.
+  if (order.closeOverCap && stuck?.pr != null) await closeOverCap(env, { repoKey, ticket, number: stuck.pr, branch: stuck.branch, overCap: order.overCap, part: stuck.partNumber }).catch((error) => log(env, `${repoKey}#${stuck.pr}`, "close-over-cap-failed", error.message))
   return null
 }
 
@@ -3667,6 +3888,18 @@ const writePushes = (env, list) => {
 const samePush = (left, right) => left.repoKey === right.repoKey && left.branch === right.branch
 
 const dropPush = (env, entry) => writePushes(env, readPushes(env).filter((other) => !samePush(other, entry)))
+
+/**
+ * The only code of the driver that deletes a local branch. A branch that `pushes.json` names stays, because its queued commits
+ * can have no other ref. The queue is read at the moment of the deletion. Returns the git result, or null when the branch stays.
+ */
+export const deleteLocalBranch = async (env, repoKey, branch) => {
+  if (readPushes(env).some((entry) => samePush(entry, { repoKey, branch }))) {
+    log(env, repoKey, "branch-kept", `${branch}: a queued push holds it`)
+    return null
+  }
+  return env.git(env.config.repos[repoKey], ["branch", "-D", branch])
+}
 
 /** True when the remote branch holds `head`. It throws when the remote cannot be read. */
 const remoteHolds = async (env, worktree, branch, head) => {
@@ -3710,6 +3943,14 @@ const openPullNumber = async (env, repoKey, branch) => {
   return Number.isInteger(number) && number > 0 ? number : null
 }
 
+/** The base of a new pull request: the branch that the worker stacked on while the remote still holds it (a parent that merged is gone), else main. `gone` is true when the stacked base left the remote. */
+const pullBaseOf = async (env, worktree, branch) => {
+  const read = await env.git(worktree, ["config", "--get", baseKeyOf(branch)])
+  const configured = read.status === 0 ? read.stdout.trim() : ""
+  const held = configured !== "" && (await env.git(worktree, ["ls-remote", "--heads", "origin", configured])).stdout.trim() !== ""
+  return { base: held ? configured : PROTECTED_BRANCH, gone: configured !== "" && configured !== PROTECTED_BRANCH && !held }
+}
+
 /**
  * The labels among `wanted` that the new pull request gets. The driver runs `gh pr create` outside the worker hook, so it
  * keeps the lock of `PROTECTED_PULL_LABELS` itself. `gh pr create` fails on an unknown label. Each dropped label is logged once.
@@ -3744,16 +3985,20 @@ const openPull = async (env, mem, ticket, { repoKey, branch, worktree, ticketNum
   const labels = await knownLabels(env, mem, repoKey, branch, labelLine?.[1].split(",").map((label) => label.trim()).filter(Boolean) ?? [])
   const bodyFile = join(env.stateDir, "pull-body.md")
   writeFileSync(bodyFile, `${(labelLine ? rest.slice(first + 1) : rest).join("\n").trim()}\n`)
-  const created = await env.workerRun(worktree, "gh", ["pr", "create", "--base", "main", "--head", branch, "--title", title.trim(), "--body-file", bodyFile, ...labels.flatMap((label) => ["--label", label])])
+  const created = await env.workerRun(worktree, "gh", ["pr", "create", "--base", (await pullBaseOf(env, worktree, branch)).base, "--head", branch, "--title", title.trim(), "--body-file", bodyFile, ...labels.flatMap((label) => ["--label", label])])
   rmSync(bodyFile, { force: true })
   if (created.status !== 0) throw new Error(`gh pr create failed: ${oneLine(created.stderr)}`)
   return Number(/\/pull\/(\d+)/.exec(created.stdout)?.[1]) || null
 }
 
-/** The size of the branch in `worktree` against `base`, by the one count of `lib/diff-size.mjs`: why it is over the cap, or an empty list. */
-export const branchOverCap = (worktree, base = "origin/main") => {
-  const files = diffSize.gitFiles({ cwd: worktree, base })
-  return diffSize.overCap(files, { proved: diffSize.provedPaths({ cwd: worktree, base }), cwd: worktree, base })
+/**
+ * The size of the branch in `worktree` against `base`, by the one count of `lib/diff-size.mjs`: why it is over the cap, or an empty list.
+ * With `head`, the size of that commit against `base`, with no proved path, as the cap of an open pull request counts it.
+ */
+export const branchOverCap = (worktree, base = diffSize.baseRefOf(worktree), head) => {
+  const files = diffSize.gitFiles({ cwd: worktree, base, head })
+  const proved = head === undefined ? { proved: diffSize.provedPaths({ cwd: worktree, base }) } : {}
+  return diffSize.overCap(files, { ...proved, cwd: worktree, base, head })
 }
 
 /** Rewrites the queue entry of `entry` with `patch`, so a step that finished is not repeated after a failure. Returns the new entry. */
@@ -3803,7 +4048,7 @@ const requestAtPush = async (env, mem, ticket, entry, number, { tickets, states,
     return markPush(env, entry, { requested: entry.head })
   }
   if (existing !== null && unansweredRequests(existing, runs).length > 0) return entry
-  const base = existing?.baseRef ?? state.defaultBranch
+  const base = existing?.baseRef ?? (await pullBaseOf(env, entry.worktree, entry.branch)).base
   const diff = await branchDiffOf(env, entry.worktree, base, entry.head)
   if (diff === null) return entry
   const sameDiffAs = existing === null ? [] : await sameDiffOf(env, entry.worktree, { ...existing, headSha: entry.head }, base, { fetch: false })
@@ -3813,7 +4058,7 @@ const requestAtPush = async (env, mem, ticket, entry, number, { tickets, states,
     mergeState: "CLEAN", diffFiles: [], checks: [], checksComplete: false, requiredChecks: [], threads: [], threadsComplete: true,
     ticketRepository: env.config.tickets.repository, ...diff, sameDiffAs,
   }
-  if (pathLockOf(entry.repoKey) && diff.files.length > 0) pullAtHead.lock = await readLock(env, env.config.repos[entry.repoKey], pullAtHead, entry.worktree)
+  if (readsLock(entry.repoKey) && diff.files.length > 0) pullAtHead.lock = await readLock(env, entry.repoKey, env.config.repos[entry.repoKey], pullAtHead, entry.worktree)
   if (carriedApproval(pullAtHead) !== null) return entry
   const ticketMap = new Map(tickets.map((candidate) => [candidate.number, candidate]))
   const planned = await planPull({ ...env, log: () => {} }, mem, { repoKey: entry.repoKey, state, ticketMap, now: env.now(), runs, running, mergedPulls: new Set(), states }, pullAtHead)
@@ -3853,10 +4098,21 @@ const pushOne = async (env, mem, ticket, entry, context) => {
       throw new Error(`git push failed: ${oneLine(pushed.stderr)}`)
     }
   }
-  const number = entry.prNumber ?? await openPullNumber(env, repoKey, branch) ?? await openPull(env, mem, ticket, entry)
+  const open = entry.prNumber ?? await openPullNumber(env, repoKey, branch)
+  // The parent merged while the worker ran: the new pull request targets main, and its branch still holds the commits of the parent from before the squash.
+  // Its diff on GitHub and its review would count merged code, so the branch takes main first. The review waits for the next plan, which reads the updated head.
+  const orphaned = open === null && (await pullBaseOf(env, worktree, branch)).gone
+  const number = open ?? await openPull(env, mem, ticket, entry)
+  if (orphaned && number !== null) {
+    try {
+      await updateBranch(env, repoKey, { number, headSha: head })
+    } catch (error) {
+      log(env, `ticket#${entry.ticketNumber}`, "update-failed", `${branch} (#${number}) did not take main after its parent merged: ${oneLine(error.message)}`)
+    }
+  }
   // Before the request, so its plan sees the change as applied.
   if (number !== null && entry.applies && ticket) await recordApplied(env, ticket, { branch, prNumber: number, through: entry.applies })
-  if (number !== null) await requestAtPush(env, mem, ticket, entry, number, context)
+  if (number !== null && !orphaned) await requestAtPush(env, mem, ticket, entry, number, context)
   if (number !== null && sessionId) await recordCommits(env, repoKey, number, sessionId, shas)
   return "pushed"
 }
@@ -3977,7 +4233,7 @@ const stopAndRefund = async (env, mem, ticket, exit, result) => {
   if (result.result.refusedStart) holdRefused(env, mem, name, result.result.refusedStart, branch)
   // A worker of a login that no account holds now stops no account: the login is gone, so its limit binds no slot.
   else if (name === null) log(env, `ticket#${ticket.number}`, "stop-skipped", "the login of the worker ended on a stop, and no account holds it now")
-  else await stopAccount(env, mem, name, result.result.usageLimitReached ? limitEnd(env, mem, name) : env.now() + HOUR_MS, result.result.usageLimitReached ? "a worker hit a usage limit" : "a worker sign-in failed")
+  else await stopAccount(env, mem, name, result.result.usageLimitReached ? limitEnd(env, mem, name) : env.now() + HOUR_MS, result.result.usageLimitReached ? "a worker hit a usage limit" : "a worker sign-in failed", { signIn: !result.result.usageLimitReached })
   await refundLaunch(env, ticket, { kind, partNumber, branch, prNumber }, `${kind} on ${branch} starts again on ${result.result.refusedStart ? "a later tick" : "the other account"}`)
 }
 
@@ -4030,6 +4286,21 @@ const closeStuck = async (env, { repoKey, ticketNumber, number, branch, plan, co
   await env.github.closePull(repoKey, number)
   try { await env.github.deleteBranch(repoKey, branch) } catch (error) { log(env, `${repoKey}#${number}`, "branch-delete-failed", error.message) }
   await removeWorktrees(env, repoKey, [branch]).catch((error) => log(env, repoKey, "worktree-kept", error.message))
+}
+
+/**
+ * Closes an open pull request over the size cap, with a marked `replan` comment. Its branch stays: the re-plan run reads it as the source of the split.
+ * The `replan` record on the ticket comes first, so a crashed or killed run never leaves a closed pull request with a branch and no record: the plan takes a new branch.
+ * A record that fails to land leaves the pull request open.
+ */
+const closeOverCap = async (env, { repoKey, ticket, number, branch, overCap, part = null }) => {
+  const ticketNumber = ticket.number
+  const count = sizeReplansSincePark(ticket).length
+  const body = marked("replan", JSON.stringify({ plan: SIZE_PLAN, branch, pr: number, part, count, overCap, at: new Date(env.now()).toISOString() }))
+  await env.github.comment("tickets", ticketNumber, body)
+  ticket.comments.push({ kind: "replan", body, createdAt: new Date(env.now()).toISOString() })
+  await env.github.comment(repoKey, number, marked("replan", `Closed by the driver: the pull request is over the size cap (${overCap.join(", ")}). Its branch \`${branch}\` is kept. A re-plan run splits the work into parts under the cap. The answer of the run is on ${issueLink(env, ticketNumber)}.`))
+  await env.github.closePull(repoKey, number)
 }
 
 /**
@@ -4097,7 +4368,7 @@ const applyReplan = async (env, mem, states, exit, ticket, text) => {
  */
 const resumeReplans = async (env, tickets) => {
   for (const ticket of tickets) {
-    const record = replansOf(ticket).at(-1)
+    const record = replansOf(ticket).findLast((entry) => entry.plan !== SIZE_PLAN)
     if (typeof record?.note === "string" && !ticket.comments.some((entry) => entry.kind === "replan-note" && bodyAfterMarker(entry).trim() === record.note.trim())) {
       log(env, `ticket#${ticket.number}`, "replan note-resumed", `re-plan ${record.count}`)
       const body = marked("replan-note", record.note)
@@ -4175,6 +4446,10 @@ const parkPull = async (env, { repoKey, pull, reason }) => {
 const REVIEWER_PARK = /^Parked by the driver: Pullfrog gave no review after two requests\b/
 const WAIT_RUNS_HEADING = "Failed wait runs:"
 const WAIT_RUN_LINE = /^- (\S+) run (\d+)$/gm
+/** The park reason of a pull request whose red test check crashed at one head: its cause ends when the head changes. */
+const RED_CHECK_PARK = /^Parked by the driver: The red test check of pull request \d+ at (\w+) crashed\b/
+/** The newest park comment of a ticket or a pull request, or undefined when it has none. */
+const newestPark = (item) => item.comments.filter((entry) => entry.kind === PARKED).sort((left, right) => left.createdAt.localeCompare(right.createdAt)).at(-1)
 
 /** True when each failed run that a wait park lists now ends with the conclusion success, as `gh run view --json status,conclusion` reads it. */
 const waitRunsGreen = async (env, text) => {
@@ -4196,13 +4471,15 @@ const waitRunsGreen = async (env, text) => {
  *   A pull request that cannot reopen, or that stays out of the read after one reopen for this park, does not hold the unpark. The memory
  *   of a reopen names the park, so a later park of the same pull request reopens it again.
  * - The wait cause ends when each failed workflow run that the park comment lists is green: the wait resumes and reads the runs again.
- * A failed read or label write logs the error and leaves the ticket parked for the next tick.
+ * - The red check cause of a pull request ends when its head is no longer the head that the park comment names. Another park cause of a
+ *   pull request names no head, so it never ends this way.
+ * A failed read or label write logs the error and leaves the item parked for the next tick.
  */
 const unparkEnded = async (env, mem, tickets, states) => {
   if (env.dryRun) return
   const pulls = states.flatMap((state) => state.pulls)
   for (const ticket of tickets.filter((entry) => entry.labels.includes(PARKED))) {
-    const park = ticket.comments.filter((entry) => entry.kind === PARKED).sort((left, right) => left.createdAt.localeCompare(right.createdAt)).at(-1)
+    const park = newestPark(ticket)
     if (park === undefined) continue
     const reason = bodyAfterMarker(park)
     try {
@@ -4220,6 +4497,18 @@ const unparkEnded = async (env, mem, tickets, states) => {
       ticket.labels = ticket.labels.filter((label) => label !== PARKED)
       log(env, `ticket#${ticket.number}`, "unparked", reviewer ? "the reviewer ended" : "the failed wait run ended")
     } catch (error) { log(env, `ticket#${ticket.number}`, "unpark-failed", error.message) }
+  }
+  for (const state of states) {
+    for (const pull of state.pulls.filter((entry) => entry.labels.includes(PARKED))) {
+      const park = newestPark(pull)
+      const parkedHead = park === undefined ? undefined : RED_CHECK_PARK.exec(bodyAfterMarker(park))?.[1]
+      if (parkedHead === undefined || pull.headSha === parkedHead) continue
+      try {
+        await env.github.editLabels(state.repositoryKey, pull.number, { remove: [PARKED] })
+        pull.labels = pull.labels.filter((label) => label !== PARKED)
+        log(env, `${state.repositoryKey}#${pull.number}`, "unparked", "the parked head ended")
+      } catch (error) { log(env, `${state.repositoryKey}#${pull.number}`, "unpark-failed", error.message) }
+    }
   }
 }
 
@@ -4291,6 +4580,62 @@ const applyTicketFile = async (env, ticket, { worktree, ticketBody }, result) =>
   log(env, item, "ticket-body", "the driver wrote the body of the class step")
 }
 
+/**
+ * The refusal of a `DONE: <url>` answer, as `{ reason, owner }`, or null when it closes the ticket. The answer counts only for a clean build run
+ * that leaves no commit that main lacks, no queued push and no open pull request, on a ticket with no other open part and no label that holds it for the owner. It then meets the bars
+ * of every other close: the Bug permanent fix rule (the failure goes to the owner), no real `Measure:` line and no newer ticket change.
+ */
+const doneRefusal = async (env, mem, tickets, states, exit) => {
+  const { kind, repoKey, branch, partNumber, worktree, result } = exit
+  if (kind !== "build" && kind !== "build part") return { reason: `a ${kind} run` }
+  if ((result.exitCode ?? 0) !== 0 || result.killReason) return { reason: "the run did not exit 0" }
+  const ticket = tickets.find((entry) => entry.number === exit.ticketNumber)
+  if (ticket === undefined) return { reason: "the ticket is not open" }
+  if (env.dryRun) return { reason: "a dry run" }
+  const held = [OWNER, OWNER_WORK].find((label) => ticket.labels.includes(label))
+  if (held !== undefined) return { reason: `the ticket carries ${held}` }
+  // The close deletes the branch, so every commit that main lacks counts, also one of an earlier launch, and so does a queued push of the branch.
+  const commits = await env.git(worktree, ["log", "--format=%H", `origin/${PROTECTED_BRANCH}..HEAD`])
+  if (commits.status !== 0) return { reason: "the commits of the branch are unreadable" }
+  if (commits.stdout.trim() !== "") return { reason: "the branch has a commit that main lacks" }
+  if (readPushes(env).some((entry) => samePush(entry, { repoKey, branch }))) return { reason: "the branch has a queued push" }
+  if (findPullByBranch(states, branch) !== undefined || await openPullNumber(env, repoKey, branch) !== null) return { reason: "a pull request is open on the branch" }
+  const history = await mergedHistory(env, mem, ticket, { fresh: true })
+  const open = partsOf(ticket).filter((entry) => entry.number !== partNumber && !partIsDone(ticket, entry, history))
+  const tracked = states.some((state) => state.pulls.some((pull) => !pull.crossRepository && pull.tracks === ticket.number))
+  const working = runningWorkers(env, mem).workers.some(({ record }) => record.ticketNumber === ticket.number && record.branch !== branch)
+  if (open.length > 0 || tracked || working) return { reason: "the ticket has an open part" }
+  if (measureOf(ticket.body)?.real === true) return { reason: "the ticket has a real Measure line and a worker's word is no measured number" }
+  // The close ends the ticket as a `Remaining: none` merge would, so the permanent fix rule of the merge bar holds here too.
+  const ending = { number: 0, body: "Remaining: none" }
+  const fix = await permanentFixOfTicket(env, ticket.repoKey, ending, ticket)
+  const failures = fixFailures(ending, fix)
+  if (failures.length > 0) return { reason: `the permanent fix rule fails on ${failures.join(", ")}`, owner: fixReason(`ticket#${ticket.number}`, failures, fix, "close on a DONE answer") }
+  if (finishedChangeOf(ticket, history) !== null) return { reason: "a newer ticket change is not in a merged pull request" }
+  return null
+}
+
+/** Closes the ticket that a clean build run proved done: one `done` comment with the evidence and the branch, the close, and the worktree. Returns true when it closed. */
+const closeDoneTicket = async (env, mem, tickets, states, exit) => {
+  const { repoKey, branch, result } = exit
+  const item = `ticket#${exit.ticketNumber}`
+  const refusal = await doneRefusal(env, mem, tickets, states, exit)
+  if (refusal !== null) {
+    log(env, item, "done-refused", refusal.reason)
+    if (refusal.owner === undefined) return false
+    await needsOwner(env, mem, { ticket: tickets.find((entry) => entry.number === exit.ticketNumber), reason: refusal.owner })
+    return true
+  }
+  const ticket = tickets.find((entry) => entry.number === exit.ticketNumber)
+  log(env, item, "close", `the build run on ${branch} found the work done: ${result.result.done}`)
+  await env.github.comment("tickets", ticket.number, marked("done", `Done, found by the build run on \`${branch}\`: ${result.result.done}`))
+  await env.github.closeTicket(ticket.number)
+  await say(env, { key: `ticket#${ticket.number} finished`, lines: [`✅ O Orbit terminou: ${cut(ticket.title, TITLE_LIMIT)}`, "O trabalho já estava pronto."], link: issueLink(env, ticket.number) })
+  mem.merged.delete(ticket.number)
+  await removeWorktrees(env, repoKey, [branch])
+  return true
+}
+
 /** What a worker's exit leaves to do: records, a pause, a question, or a findings comment. */
 const reapExit = async (env, mem, tickets, states, exit) => {
   const { kind, repoKey, branch, partNumber, prNumber, headBefore, worktree, logFile, account, startedAt, result } = exit
@@ -4330,6 +4675,7 @@ const reapExit = async (env, mem, tickets, states, exit) => {
   if (kind !== "find" && result.sessionId && exitRunner === "claude") await recordSession(env, ticket, exit, result.sessionId).catch((error) => log(env, item, "error", `the session is not recorded: ${error.message}`))
   if (result.result.needsDecision && isSizeCapQuestion(result.result.needsDecision)) return settleSizeCapQuestion(env, { ticket, branch, question: result.result.needsDecision })
   if (result.result.needsDecision) return needsOwner(env, mem, { ticket, reason: `${branch}: NEEDS_DECISION: ${result.result.needsDecision}` })
+  if (result.result.done && await closeDoneTicket(env, mem, tickets, states, exit)) return
   if (kind === "replan") {
     await applyReplan(env, mem, states, exit, ticket, textOf(tail))
     return removeWorktrees(env, repoKey, [branch])
@@ -4375,26 +4721,44 @@ const nestedRepositoryReason = (env, path, registered) => nestedRepositories(env
 /** The path of each registered worktree of each driven repository. Throws when one registry is unreadable. */
 const registeredWorktrees = async (env) => (await Promise.all(REPOSITORY_KEYS.map(async (key) => parseWorktreeList(await gitText(env, env.config.repos[key], ["worktree", "list", "--porcelain"]))))).flat().map((entry) => entry.path)
 
+/** The trash of the removed worktrees: beside them, so on their volume, and inside no worktree. */
+const trashOf = (env) => join(dirname(env.config.repos.ui), "orbit-worktrees", ".trash")
+
+/**
+ * Moves a worktree to the trash and prunes its registry entry. Resolves why the tree stays, or null. The clean check runs
+ * immediately before the move. A later `env.emptyTrash` deletes the files, so no tick waits for them.
+ */
+const trashWorktree = async (env, repoPath, path) => {
+  const status = await env.git(path, CLEAN_STATUS_ARGUMENTS)
+  if (status.status !== 0) return status.stderr.trim()
+  if (status.stdout.trim() !== "") return "the tree has a change"
+  try { env.moveToTrash(trashOf(env), path) } catch (error) { return error.message }
+  const pruned = await env.git(repoPath, ["worktree", "prune"])
+  return pruned.status === 0 ? null : pruned.stderr.trim()
+}
+
 const removeWorktrees = async (env, repoKey, branches) => {
   const repoPath = env.config.repos[repoKey]
   const listed = parseWorktreeList(await gitText(env, repoPath, ["worktree", "list", "--porcelain"]))
   for (const branch of branches) {
     const entry = listed.find((candidate) => candidate.branch === branch)
     if (entry) {
-      // `git worktree remove` deletes the directory under a shell or a session whose cwd is in it.
+      if (entry.locked) { log(env, repoKey, "worktree-kept", `${entry.path}: it is locked`); continue }
+      // A removal takes the directory from under a shell or a session whose cwd is in it.
       let holders, registered
       try { holders = env.worker.directoryHolders(env.worker.processDirectories(), entry.path); registered = await registeredWorktrees(env) } catch (error) { log(env, repoKey, "worktree-kept", `${entry.path}: unreadable: ${error.message}`); continue }
       if (holders.length > 0) { log(env, repoKey, "worktree-kept", `${entry.path}: a process holds it: pid ${holders.join(", ")}`); continue }
       const nested = nestedRepositoryReason(env, entry.path, registered)
       if (nested !== null) { log(env, repoKey, "worktree-kept", `${entry.path}: ${nested}`); continue }
-      const removed = await env.git(repoPath, [...WORKTREE_REMOVE_ARGUMENTS, entry.path])
-      if (removed.status !== 0) { log(env, repoKey, "worktree-kept", removed.stderr.trim()); continue }
+      const kept = await trashWorktree(env, repoPath, entry.path)
+      if (kept !== null) { log(env, repoKey, "worktree-kept", `${entry.path}: ${kept}`); continue }
     }
-    await env.git(repoPath, ["branch", "-D", branch])
+    await deleteLocalBranch(env, repoKey, branch)
   }
 }
 
 const UNPUSHED = "a commit is unpushed"
+const SWEEP_LATE = "the sweep is past its budget"
 
 /**
  * The reason a worktree stays, or null when it is finished: its branch has a merged pull request and no open one, the tree has no
@@ -4403,6 +4767,7 @@ const UNPUSHED = "a commit is unpushed"
  * when the tick could not read the repository. A branch in it has its answer with no GitHub read.
  * `pullsOf` answers the pull requests of the branch from the one read of the repository that the sweep shares.
  * `sweep` holds the `cache` of the reasons that cost a GitHub read or a walk, and the `signal` of what this tick read for the branch.
+ * No walk starts when `sweep.late()`: the answer is then `SWEEP_LATE`.
  * An unchanged branch, head and signal keep the cached reason with no GitHub read and no walk. A reason that names nested paths
  * holds only while each path exists, and a commit that was unpushed holds only while no remote branch has it.
  */
@@ -4424,6 +4789,7 @@ const worktreeStayReason = async (env, repoKey, entry, directories, registered, 
   if (merged.length === 0) return keep("no pull request of the branch is merged")
   // The merged head is on GitHub. Any other head needs a remote branch that holds it.
   if (!merged.some((candidate) => candidate.headRefOid === head) && !(await pushed())) return keep(UNPUSHED)
+  if (sweep.late()) return SWEEP_LATE
   const found = nestedRepositories(env, entry.path, registered)
   return found.nested.length > 0 ? keep(found.reason, found.nested) : found.reason
 }
@@ -4478,13 +4844,15 @@ const sweepTimer = (env) => {
 
 /**
  * Removes each finished worktree of the ui, api and landing repositories, except the primary checkout and the driver's own worktree.
- * A removal never forces: git refuses a changed tree. A worktree that stays is logged once for each reason.
+ * A removal moves a clean tree to the trash, and the sweep ends with the start of its deletion, which it does not wait for.
+ * A worktree that stays is logged once for each reason.
  * The checks of up to `SWEEP_PARALLEL` worktrees run at once, and the removals run one after the other in list order.
+ * After the first worktree, no check, walk or removal starts past `SWEEP_BUDGET_MS`. `mem.sweepCursor` holds the worktrees that this
+ * sweep did not reach, and the next sweep starts at the first of them that still exists.
  * The sweep logs its wall-clock seconds and the seconds of each phase: lsof, git, gh, find and removal.
  */
 const sweepWorktrees = async (env, mem, states = []) => {
   const gate = createGate(SWEEP_PARALLEL)
-  const seen = new Set()
   const startedAt = env.clock()
   const { phases, timed, timedSync } = sweepTimer(env)
   const timedEnv = {
@@ -4508,6 +4876,7 @@ const sweepWorktrees = async (env, mem, states = []) => {
     try { lists.set(repoKey, parseWorktreeList(await gitText(timedEnv, env.config.repos[repoKey], ["worktree", "list", "--porcelain"]))) } catch (error) { registered = null; log(env, repoKey, "worktree-sweep-error", error.message) }
   }
   if (registered !== null) registered = [...lists.values()].flat().map((entry) => entry.path)
+  const candidates = []
   for (const repoKey of REPOSITORY_KEYS) {
     const repoPath = env.config.repos[repoKey]
     const listed = lists.get(repoKey)
@@ -4519,32 +4888,50 @@ const sweepWorktrees = async (env, mem, states = []) => {
     const branches = entries.filter((entry) => !openHeads?.has(entry.branch)).map((entry) => entry.branch)
     let read = null
     const pullsOf = async (branch) => (await (read ??= sweepPullsOf(timedEnv, repoKey, branches))).get(branch)
-    // An open pull request ends the cached reason of its branch.
+    // An open pull request ends the cached reason of its branch, also for a worktree that this sweep does not reach.
     for (const entry of entries) if (openHeads?.has(entry.branch)) mem.sweepCache.delete(entry.path)
-    const reasons = entries.map((entry) => gate(() => worktreeStayReason(timedEnv, repoKey, entry, readDirectories, registered, openHeads, pullsOf, { cache: mem.sweepCache, signal: sweepSignalOf(mem, state, entry.branch) }).catch((error) => `unreadable: ${error.message}`)))
-    for (const [index, entry] of entries.entries()) {
-      seen.add(entry.path)
-      const reason = await reasons[index]
-      if (reason !== null) {
-        if (mem.keptWorktrees.get(entry.path) !== reason) { mem.keptWorktrees.set(entry.path, reason); log(env, repoKey, "worktree-stays", `${entry.path}: ${reason}`) }
-        continue
-      }
-      const removed = await timed("removal", () => env.git(repoPath, [...WORKTREE_REMOVE_ARGUMENTS, entry.path]))
-      if (removed.status !== 0) {
-        const failure = `removal refused: ${removed.stderr.trim()}`
-        if (mem.keptWorktrees.get(entry.path) !== failure) { mem.keptWorktrees.set(entry.path, failure); log(env, repoKey, "worktree-stays", `${entry.path}: ${failure}`) }
-        continue
-      }
-      mem.keptWorktrees.delete(entry.path)
-      mem.sweepCache.delete(entry.path)
-      await timed("removal", () => env.git(repoPath, ["branch", "-D", entry.branch]))
-      log(env, repoKey, "worktree-removed", `${entry.path}, branch ${entry.branch}`)
-    }
+    candidates.push(...entries.map((entry) => ({ repoKey, repoPath, entry, state, openHeads, pullsOf })))
   }
-  for (const path of mem.keptWorktrees.keys()) if (!seen.has(path)) mem.keptWorktrees.delete(path)
-  if (registered !== null) for (const path of mem.sweepCache.keys()) if (!seen.has(path)) mem.sweepCache.delete(path)
+  const paths = candidates.map(({ entry }) => entry.path)
+  const first = Math.max(0, paths.indexOf(mem.sweepCursor.find((path) => paths.includes(path))))
+  const ordered = [...candidates.slice(first), ...candidates.slice(0, first)]
+  // The first worktree of a sweep always runs to its end, so each sweep moves on.
+  const late = (index) => index > 0 && env.clock() - startedAt >= SWEEP_BUDGET_MS
+  const checks = ordered.map(({ repoKey, entry, state, openHeads, pullsOf }, index) => gate(async () => {
+    if (late(index)) return SWEEP_LATE
+    const sweep = { cache: mem.sweepCache, signal: sweepSignalOf(mem, state, entry.branch), late: () => late(index) }
+    return worktreeStayReason(timedEnv, repoKey, entry, readDirectories, registered, openHeads, pullsOf, sweep).catch((error) => `unreadable: ${error.message}`)
+  }))
+  let stoppedAt = null
+  for (const [index, { repoKey, repoPath, entry }] of ordered.entries()) {
+    const reason = await checks[index]
+    // A finished tree whose removal would start late waits too: the next sweep checks it again before it goes.
+    if (reason === SWEEP_LATE || (reason === null && late(index))) { stoppedAt = index; break }
+    if (reason !== null) {
+      if (mem.keptWorktrees.get(entry.path) !== reason) { mem.keptWorktrees.set(entry.path, reason); log(env, repoKey, "worktree-stays", `${entry.path}: ${reason}`) }
+      continue
+    }
+    const kept = await timed("removal", () => trashWorktree(env, repoPath, entry.path))
+    if (kept !== null) {
+      const failure = `removal refused: ${kept}`
+      if (mem.keptWorktrees.get(entry.path) !== failure) { mem.keptWorktrees.set(entry.path, failure); log(env, repoKey, "worktree-stays", `${entry.path}: ${failure}`) }
+      continue
+    }
+    mem.keptWorktrees.delete(entry.path)
+    mem.sweepCache.delete(entry.path)
+    await timed("removal", () => deleteLocalBranch(env, repoKey, entry.branch))
+    log(env, repoKey, "worktree-removed", `${entry.path}, branch ${entry.branch}`)
+  }
+  // A check that started before the stop ends before the sweep returns.
+  await Promise.all(checks)
+  mem.sweepCursor = stoppedAt === null ? [] : ordered.slice(stoppedAt).map(({ entry }) => entry.path)
+  for (const path of mem.keptWorktrees.keys()) if (!paths.includes(path)) mem.keptWorktrees.delete(path)
+  if (registered !== null) for (const path of mem.sweepCache.keys()) if (!paths.includes(path)) mem.sweepCache.delete(path)
   const seconds = (ms) => `${Math.round(ms / 1000)}s`
-  log(env, "worktrees", "sweep", [`total ${seconds(env.clock() - startedAt)}`, ...Object.entries(phases).map(([phase, ms]) => `${phase} ${seconds(ms)}`)].join(", "))
+  const stop = stoppedAt === null ? [] : [`stopped after ${stoppedAt} of ${ordered.length} worktrees`]
+  log(env, "worktrees", "sweep", [`total ${seconds(env.clock() - startedAt)}`, ...Object.entries(phases).map(([phase, ms]) => `${phase} ${seconds(ms)}`), ...stop].join(", "))
+  // Each sweep also starts again the deletion of what an earlier one left.
+  env.emptyTrash(trashOf(env))
 }
 
 const MERGED_FIELDS = "number,body,mergedAt,headRefName,mergeCommit"
@@ -4599,6 +4986,21 @@ const remainingItems = (line) => line.replace(/^Remaining:/, "").split(";").map(
 
 const waitBranch = (ticket, pullNumber) => `chore/ticket-${ticket.number}-wait-${pullNumber}`
 const waitCloseLine = (pullNumber) => `Closed by the driver: #${pullNumber} wait met.`
+/** The record that the owner session writes after its `owner-work:` step passed: a `owner-work-done` comment whose first line names the last merged pull request. On a ticket with a real `Measure:` line, the record also holds a `Measured: <value> on <where>` line, as every other close does. */
+const ownerWorkPassLine = (pullNumber) => `Owner work passed for #${pullNumber}`
+const ownerWorkRecord = (ticket, last) => last === undefined ? undefined : ticket.comments.find((entry) => entry.kind === "owner-work-done" && firstLine(bodyAfterMarker(entry)) === ownerWorkPassLine(last.number) && (measureOf(ticket.body)?.real !== true || MEASURED_LINE.test(bodyAfterMarker(entry))))
+const ownerWorkPassed = (ticket, last) => ownerWorkRecord(ticket, last) !== undefined
+/** True when the driver wrote the `wait-done` record for the last merged pull request: its `wait:` items are met. */
+const waitMetFor = (ticket, last) => last !== undefined && ticket.comments.some((entry) => entry.kind === "wait-done" && firstLine(bodyAfterMarker(entry)) === `Wait met for #${last.number}`)
+/** True when the session recorded the pass of the `owner-work:` items of the last merged Remaining line and every other item is a met `wait:`. Every item is met, so the ticket is finished. */
+const ownerWorkEnded = (ticket, history) => {
+  const last = history.at(-1)
+  const line = last === undefined ? null : remainingLineOf(last)
+  if (line === null || !ownerWorkPassed(ticket, last)) return false
+  const items = remainingItems(line)
+  const met = (item) => /^owner-work:/i.test(item) || (/^wait:/i.test(item) && waitMetFor(ticket, last))
+  return items.length > 0 && items.every(met) && partsOf(ticket).every((entry) => partIsDone(ticket, entry, history))
+}
 const waitClosed = (ticket, last) => last !== undefined && ticket.comments.some((entry) => entry.kind === "close" && firstLine(bodyAfterMarker(entry)) === waitCloseLine(last.number))
 
 const waitRepoKey = (env, token) => {
@@ -4760,18 +5162,22 @@ const applyWaitFind = async (env, mem, tickets, states, exit, ticket, text) => {
  * - `wait`: every item is `wait:`, `owner:`, `owner-work:` or `blocked by`, and one item is `wait:`. The ticket waits for the workflow runs, then runs one read-only `find` order for each new run. A park of the wait find does not end the wait: when the ticket loses `parked`, the wait resumes.
  * - `owner`: every item is `owner:`, `owner-work:` or `blocked by`, and one item is `owner:`. The ticket gets `needs:owner`.
  * - `owner-work`: every item is `owner-work:` or `blocked by`, and one item is `owner-work:`. The ticket gets `owner-work`.
+ *   An `owner-work-done` comment after the last merge, `Owner work passed for #<merged pull request>`, meets every `owner-work:` item of that merge. The stop then ends, and a Remaining line of only `owner-work:` items closes the ticket.
  * - `blocked`: every item is `blocked by`. The ticket parks. A `parked` comment after the last merge lifts the stop.
  * - `repeat`: two merges in a row left the same line. The ticket goes to the re-plan. A `replan` record after the last merge lifts the stop.
  * An owner decision after the last merge lifts every stop: the owner decided what the next build does.
  */
-const rebuildStop = (history, { decidedAt = 0, replannedAt = 0, parkedAt = 0, waitDone = false, waitParked = false } = {}) => {
+const rebuildStop = (history, { decidedAt = 0, replannedAt = 0, parkedAt = 0, waitDone = false, waitParked = false, ownerWorkDone = false } = {}) => {
   const last = history.at(-1)
   const line = last === undefined ? null : remainingLineOf(last)
   if (line === null) return null
   const mergedAt = Date.parse(last.mergedAt)
   if (decidedAt > mergedAt) return null
   const allItems = remainingItems(line)
-  const items = waitDone ? allItems.filter((item) => !/^wait:/i.test(item)) : allItems
+  const withoutWait = waitDone ? allItems.filter((item) => !/^wait:/i.test(item)) : allItems
+  // A pass that the owner session recorded after this merge meets every `owner-work:` item, so the same body asks for it no more.
+  const items = ownerWorkDone ? withoutWait.filter((item) => !/^owner-work:/i.test(item)) : withoutWait
+  if (ownerWorkDone && items.length === 0) return null
   if (items.length > 0 && items.every((item) => OWNER_ITEM.test(item))) {
     const waits = items.filter((item) => /^wait:/i.test(item))
     if (waits.length > 0) return parkedAt > mergedAt && !waitParked ? null : { kind: "wait", waits, hasOtherItems: waits.length < items.length, last }
@@ -4820,7 +5226,7 @@ const refusedVerdict = (refusal, busy) => {
 }
 
 /** What admission does with one ticket: an order, or the reason it waits. A part whose worker runs counts as an open part, so it blocks another part whose `Paths:` overlap and never starts twice. */
-const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null, running }) => {
+const admissionVerdict = async (env, mem, states, tickets, ticket, { settled = null, running, stack }) => {
   const labels = ticket.labels
   const stop = (reason) => ({ reason })
   if (env.stateDir && isQueuePaused(readWorkQueue(env.stateDir), ticket.number)) return stop("paused in the work queue")
@@ -4828,7 +5234,7 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   if (repoLabels.length !== 1) return stop("needs exactly one repo label")
   for (const label of [OWNER, PARKED, NOTICE, "needs:conversation", OWNER_WORK]) if (labels.includes(label)) return stop(`carries ${label}`)
   const open = openBlockers(env, ticket, new Map(tickets.map((entry) => [entry.number, entry])), states)
-  if (open.length > 0) return stop(`blocked by ${open.join(", ")}`)
+  if (open.length > 0 && stack === null) return stop(`blocked by ${open.join(", ")}`)
   const waiting = runsLastOpen(tickets, ticket)
   if (waiting > 0) return stop(`runs last (${waiting} open)`)
   for (const blocker of ticket.blockedBy) {
@@ -4864,10 +5270,10 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   const history = await mergedHistory(env, mem, ticket, { fresh: true })
   const lastMerge = history.at(-1)
   const remainingNone = ticketIsFinished(ticket, history)
-  if (tracking.length === 0 && (remainingNone || waitClosed(ticket, lastMerge))) {
+  if (tracking.length === 0 && (remainingNone || waitClosed(ticket, lastMerge) || ownerWorkEnded(ticket, history))) {
     // A change that no merged pull request holds gets one apply-comment order on main, never a build. The ticket closes after its applied record.
     const change = finishedChangeOf(ticket, history)
-    if (change === null || working.length > 0) return stop(working.length > 0 ? "a worker runs on its branch" : remainingNone ? "a merged pull request says Remaining: none" : "closed after the wait run")
+    if (change === null || working.length > 0) return stop(working.length > 0 ? "a worker runs on its branch" : remainingNone ? "a merged pull request says Remaining: none" : ownerWorkEnded(ticket, history) ? "the owner session passed the last owner-work step" : "closed after the wait run")
     const used = new Set([...history.map((pull) => pull.headRefName), ...leftBranches(ticket)])
     return { order: { kind: "apply-comment", repoKey: ticket.repoKey, ticket, branch: applyBranchName(ticket, used), change, failure: { changes: change.items } } }
   }
@@ -4879,9 +5285,10 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   const held = (branch) => { const pull = untracked(branch); return pull === undefined ? null : { reason: `${ticket.repoKey}#${pull.number} is open on ${branch} with no Tracks line for this ticket`, park: `Pull request ${ticket.repoKey}#${pull.number} is open on ${branch} with no \`Tracks ${env.config.tickets.repository}#${ticket.number}\` line. Add the line or close it.` } }
   const stopOfHistory = () => {
     const parkedAt = newestOf(ticket.comments, PARKED)
-    const waitDone = lastMerge !== undefined && ticket.comments.some((entry) => entry.kind === "wait-done" && firstLine(bodyAfterMarker(entry)) === `Wait met for #${lastMerge.number}`)
+    const ownerWorkDone = ownerWorkPassed(ticket, lastMerge)
+    const waitDone = waitMetFor(ticket, lastMerge)
     const waitParked = lastMerge !== undefined && ticket.comments.some((entry) => entry.kind === PARKED && entry.body.includes(`\`${waitBranch(ticket, lastMerge.number)}\``))
-    return rebuildStop(history, { decidedAt: grantAt(env, ticket), replannedAt: newestOf(ticket.comments, "replan"), parkedAt, waitDone, waitParked })
+    return rebuildStop(history, { decidedAt: grantAt(env, ticket), replannedAt: newestOf(ticket.comments, "replan"), parkedAt, waitDone, waitParked, ownerWorkDone })
   }
   if (parts.length === 0) {
     const branch = ownBranch(null)
@@ -4926,12 +5333,28 @@ const ticketVerdict = async (env, mem, states, tickets, ticket, { settled = null
   return stop("no part is left to run")
 }
 
+/**
+ * A ticket whose open blockers each hold an open pull request builds on the head of the top one, in the same tick (a stacked pull request).
+ * Only a build or a part build stacks: any other order of such a ticket waits for its blockers, as before.
+ */
+const ticketVerdict = async (env, mem, states, tickets, ticket, options) => {
+  const open = ticket.blockedBy.filter((blocker) => blocker.open)
+  const state = states.find((entry) => entry.repositoryKey === ticket.repoKey)
+  const stack = open.length === 0 || state === undefined ? null : stackBaseOf(state, ticket)
+  const verdict = await admissionVerdict(env, mem, states, tickets, ticket, { ...options, stack })
+  if (stack === null || verdict.order === undefined) return verdict
+  if (!["build", "build part"].includes(verdict.order.kind)) return { reason: `blocked by ${open.map((blocker) => blocker.number).join(", ")}` }
+  return { ...verdict, order: { ...verdict.order, base: stack } }
+}
+
 /** Closes a ticket after its last merge: the comment, the close, the board Status and the worktrees. A ticket that holds its wait close comment gets no second comment. */
 const closeFinished = async (env, mem, ticket, merged) => {
   const recorded = waitClosed(ticket, merged.at(-1))
-  log(env, `ticket#${ticket.number}`, "close", recorded ? "the wait close comment is on the ticket" : "a merged pull request says Remaining: none")
+  const passed = !recorded && !ticketIsFinished(ticket, merged)
+  log(env, `ticket#${ticket.number}`, "close", recorded ? "the wait close comment is on the ticket" : passed ? "the owner session passed the last owner-work step" : "a merged pull request says Remaining: none")
   if (env.dryRun) return
-  if (!recorded) await env.github.comment("tickets", ticket.number, marked("close", `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} merged with Remaining: none.`))
+  const measured = passed ? bodyAfterMarker(ownerWorkRecord(ticket, merged.at(-1))).split("\n").find((line) => MEASURED_LINE.test(line)) : undefined
+  if (!recorded) await env.github.comment("tickets", ticket.number, marked("close", passed ? `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} merged, and the owner session passed the owner-work step.${measured === undefined ? "" : `\n\n${measured}`}` : `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} merged with Remaining: none.`))
   await env.github.closeTicket(ticket.number)
   await say(env, { key: `ticket#${ticket.number} finished`, lines: [`✅ O Orbit terminou: ${cut(ticket.title, TITLE_LIMIT)}`, "O último pull request foi mergeado."], link: issueLink(env, ticket.number) })
   mem.merged.delete(ticket.number)
@@ -4955,12 +5378,19 @@ const closeFinishedTickets = async (env, mem, tickets, states) => {
   }))
   for (const ticket of closable) {
     try {
-      const finishedIn = (history) => waitClosed(ticket, history.at(-1)) || ticketIsFinished(ticket, history)
+      const finishedIn = (history) => waitClosed(ticket, history.at(-1)) || ticketIsFinished(ticket, history) || ownerWorkEnded(ticket, history)
       if (!finishedIn(await histories.get(ticket.number))) continue
       const merged = mem.mergedReadThisTick.has(ticket.number) ? mem.merged.get(ticket.number).history : await mergedHistory(env, mem, ticket, { fresh: true })
       if (!finishedIn(merged)) continue
       // A change that no merged pull request holds keeps the ticket open: its apply-comment order runs first.
       if (finishedChangeOf(ticket, merged) !== null) { logChange(env, mem, { scope: `close-held ticket#${ticket.number}`, signature: "change", item: `ticket#${ticket.number}`, action: "close-held", reason: "a newer ticket change is not in a merged pull request" }); continue }
+      // The pass of an owner-work step ends the ticket as a `Remaining: none` merge would, so the permanent fix rule holds here too.
+      if (!ticketIsFinished(ticket, merged) && !waitClosed(ticket, merged.at(-1))) {
+        const ending = { number: merged.at(-1).number, body: "Remaining: none" }
+        const fix = await permanentFixOfTicket(env, ticket.repoKey, ending, ticket)
+        const failures = fixFailures(ending, fix)
+        if (failures.length > 0) { await needsOwner(env, mem, { ticket, reason: fixReason(`${ticket.repoKey}#${ending.number}`, failures, fix, "close after the owner session passed") }); continue }
+      }
       await closeFinished(env, mem, ticket, merged)
       closed.add(ticket.number)
     } catch (error) {
@@ -5102,7 +5532,7 @@ const decidePace = (env, mem, running, allowances, { name, table = name, pace: c
     ? { state: "unpaced", utilization: reading?.utilization ?? null, resetsAt: reading?.resetsAt ?? null, line: null, slots: workers, stopped: false }
     : paceState({ reading, now: env.now(), allowance: allowances[name], workersRun: busy > 0, cap, workers, from: row?.from ?? null, until: row?.until ?? null })
   const stopped = pace.stopped || state.stoppedUntil !== null || state.heldUntil !== null
-  return { ...pace, name, table, runner, key: state.account?.key ?? null, weekly: pace.stopped, limitedUntil: state.stoppedUntil, heldUntil: state.heldUntil, stopped, running: busy, free: stopped ? 0 : Math.max(0, pace.slots - busy) }
+  return { ...pace, name, table, runner, key: state.account?.key ?? null, weekly: pace.stopped, limitedUntil: state.stoppedUntil, signInStop: state.stoppedUntil !== null && state.signInStop === true, heldUntil: state.heldUntil, stopped, running: busy, free: stopped ? 0 : Math.max(0, pace.slots - busy) }
 }
 
 /**
@@ -5147,7 +5577,7 @@ const logPace = (env, paces, startedAt, phases) => {
   const figure = (value) => (value === null ? "unknown" : value.toFixed(3))
   const describeAccount = (pace) => (pace.state === "absent"
     ? `${pace.table ?? pace.name} none`
-    : `${pace.table ?? pace.name}${pace.runner === "claude" || pace.runner === undefined ? "" : ` ${pace.runner}`} ${pace.key ?? "unknown"}: utilization ${figure(pace.utilization)}, line ${pace.state === "unpaced" ? "off" : figure(pace.line)}, slots ${pace.slots}, running ${pace.running}, free ${pace.free}, stop ${pace.stopped ? "yes" : "no"}${pace.limitedUntil === null ? "" : ` (usage limit until ${new Date(pace.limitedUntil).toISOString()})`}${pace.heldUntil === null || pace.heldUntil === undefined ? "" : ` (held until ${new Date(pace.heldUntil).toISOString()})`}`)
+    : `${pace.table ?? pace.name}${pace.runner === "claude" || pace.runner === undefined ? "" : ` ${pace.runner}`} ${pace.key ?? "unknown"}: utilization ${figure(pace.utilization)}, line ${pace.state === "unpaced" ? "off" : figure(pace.line)}, slots ${pace.slots}, running ${pace.running}, free ${pace.free}, stop ${pace.stopped ? "yes" : "no"}${pace.limitedUntil === null ? "" : ` (${pace.signInStop ? "sign-in stop" : "usage limit"} until ${new Date(pace.limitedUntil).toISOString()})`}${pace.heldUntil === null || pace.heldUntil === undefined ? "" : ` (held until ${new Date(pace.heldUntil).toISOString()})`}`)
   const names = [MAIN, ...Object.keys(paces).filter((name) => name !== MAIN)].filter((name) => paces[name])
   const tickSeconds = Math.round((env.clock() - startedAt) / 1000)
   const sweepMs = phases.find((phase) => phase.name === "sweep")?.ms ?? 0
@@ -5212,12 +5642,100 @@ const withLatestEvent = async (env, token, candidate) => {
   return candidate
 }
 
+const SENTRY_RESOLVED_FILE = "sentry-resolved.json"
+
+/** The Sentry issues that the driver resolved: the issue id, then the time of the resolve and the number of the newest closed ticket whose fix release it named. */
+const readResolved = (stateDir) => {
+  try {
+    const record = JSON.parse(readFileSync(join(stateDir, SENTRY_RESOLVED_FILE), "utf8"))
+    return record !== null && typeof record === "object" && !Array.isArray(record) ? record : {}
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * Settles the Sentry issue of a finding that only closed tickets name. It returns true when a new ticket is due: the issue regressed after a resolve of the driver
+ * in the fix release of the fixed ticket, or the issue regressed and no closed ticket has a merged pull request. It returns false otherwise.
+ * The fixed ticket is the newest closed ticket that a merged pull request tracks. A later close with no merged pull request (a duplicate or a not-planned close) is no fix.
+ * The fix release is the newest production deployment that contains the merge of the fixed ticket. With no such deployment yet, the issue stays as it is, so nothing is filed and the next tick tries again.
+ * With one, a regressed issue that the driver has not resolved for this ticket is resolved in that release instead of filed: Sentry then regresses it only on an event of that release or a newer one.
+ * The resolve needs the `event:write` token, never the read token of the intake. A resolved issue leaves the unresolved list, so the call happens once. A failed call logs `intake resolve-failed` and the next tick tries again.
+ */
+const settleFixed = async (env, resolveToken, found, named, { regressed = false } = {}) => {
+  if (found.issue === undefined || env.dryRun || named.length === 0 || named.some((ticket) => ticket.state === "OPEN")) return false
+  try {
+    let newest = null
+    let release = null
+    for (const ticket of [...named].sort((first, second) => Date.parse(second.closedAt) - Date.parse(first.closedAt))) {
+      const fix = await env.github.sentryFixRelease(found.issue.project.slug, ticket.number)
+      if (!fix.merged) continue
+      newest = ticket
+      release = fix.release
+      break
+    }
+    if (newest === null) return regressed
+    if (release === null) return false
+    const resolved = readResolved(env.stateDir)
+    const before = resolved[found.issue.id]
+    if (regressed && before?.ticket === newest.number && found.regressedAt > before.at) return true
+    if (resolveToken === null) return false
+    await sentryResolve(env.fetchJson, resolveToken, found.issue, release)
+    writeFileSync(join(env.stateDir, SENTRY_RESOLVED_FILE), `${JSON.stringify({ ...resolved, [found.issue.id]: { at: env.now(), ticket: newest.number } })}\n`)
+    log(env, "intake", "resolved", `${found.issue.shortId} in ${release} (#${newest.number})`)
+  } catch (error) {
+    log(env, "intake", "resolve-failed", `${found.issue.shortId}: ${error.message}`)
+  }
+  return false
+}
+
+const SENTRY_EVIDENCE_FILE = "sentry-evidence.json"
+
+/** The Sentry issues whose event the driver already put in an open ticket as a comment: the issue id, then the ticket number. */
+const readEvidence = (stateDir) => {
+  try {
+    const record = JSON.parse(readFileSync(join(stateDir, SENTRY_EVIDENCE_FILE), "utf8"))
+    return record !== null && typeof record === "object" && !Array.isArray(record) ? record : {}
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * Puts the latest event of a Sentry issue in an open ticket that names the issue and holds no `## Event` section: a ticket filed before the intake read events, such as a finding of the old title-and-link form.
+ * The worker of such a ticket has no Sentry access (--strict-mcp-config), so it builds from a title. One comment per issue and ticket, recorded in sentry-evidence.json of the state directory.
+ * A failed read logs `intake event-unread` and a failed comment logs `intake evidence-failed`. The next tick tries again.
+ */
+const backfillEvidence = async (env, token, found, openNamed) => {
+  if (found.issue === undefined || env.dryRun || token === null || openNamed.length === 0 || openNamed.some((ticket) => (ticket.body ?? "").includes("## Event"))) return
+  const ticket = openNamed.reduce((newest, other) => (other.number > newest.number ? other : newest))
+  const done = readEvidence(env.stateDir)
+  if (done[found.issue.id] === ticket.number) return
+  let event = null
+  let why = "no event"
+  try { event = await sentryLatestEvent(env.fetchJson, token, found.issue) } catch (error) { why = error.message }
+  if (event === null) {
+    log(env, "intake", "event-unread", `${found.issue.shortId}: ${why}`)
+    return
+  }
+  try {
+    await env.github.comment("tickets", ticket.number, `The latest event of Sentry ${found.issue.shortId}, read by the driver. The ticket body was filed without it.\n\n${sentryEventSection(found.issue, event)}`)
+    writeFileSync(join(env.stateDir, SENTRY_EVIDENCE_FILE), `${JSON.stringify({ ...done, [found.issue.id]: ticket.number })}\n`)
+    log(env, "intake", "evidence", `${found.issue.shortId} in #${ticket.number}`)
+  } catch (error) {
+    log(env, "intake", "evidence-failed", `${found.issue.shortId}: ${error.message}`)
+  }
+}
+
 /** Hourly: one `Bug` ticket for each Sentry issue and each alert that no ticket holds, and for each regressed issue that only closed tickets hold. */
 const intake = async (env, mem) => {
   const candidates = []
   const sentryToken = await env.keychain("orbit-sentry-token")
+  // Sentry's Update an Issue endpoint needs event:write or event:admin (https://docs.sentry.io/api/events/update-an-issue/), and the read token has neither.
+  const resolveToken = sentryToken === null ? null : await env.keychain("orbit-sentry-resolve-token")
   if (sentryToken === null) log(env, "intake", "skipped", "no orbit-sentry-token in the Keychain")
-  else for (const issue of await sentryIssues(env.fetchJson, sentryToken)) {
+  else if (resolveToken === null) log(env, "intake", "resolve-skipped", "no orbit-sentry-resolve-token in the Keychain")
+  if (sentryToken !== null) for (const issue of await sentryIssues(env.fetchJson, sentryToken)) {
     const candidate = sentryCandidate(issue)
     if (candidate !== null) candidates.push(candidate)
   }
@@ -5241,8 +5759,14 @@ const intake = async (env, mem) => {
   const open = known.filter((ticket) => ticket.state === "OPEN")
   for (const found of candidates) {
     const named = known.filter((ticket) => found.held(`${ticket.title}\n${ticket.body}`))
+    await backfillEvidence(env, sentryToken, found, named.filter((ticket) => ticket.state === "OPEN"))
     const earlier = named.length === 0 ? [] : regressionOf(found, named)
-    if (earlier === null) continue
+    if (earlier === null) {
+      await settleFixed(env, resolveToken, found, named)
+      continue
+    }
+    // A regressed issue that closed tickets name is filed after the driver resolved it in the fix release, or when no closed ticket has a merged fix. An event before the resolve is the live build without the fix.
+    if (earlier.length > 0 && !(await settleFixed(env, resolveToken, found, named, { regressed: true }))) continue
     if (findingGivenUp(env, issues, found.finding, found.regressedAt ?? 0)) {
       log(env, "intake", "notice-held", found.label)
       continue
@@ -5604,12 +6128,12 @@ const reviewerStoppedAt = async (env, mem, tickets, running, status) => {
   const row = reviewer === null ? null : rowOf(mem, reviewer)
   if (row === null) return false
   const allowances = readAllowances(env)
-  let pace = decidePace(env, mem, running, allowances, row)
-  if (!env.dryRun && owesProbe(env, mem, row, pace, pauseIssue(tickets))) {
+  const paces = Object.fromEntries(mem.rows.map((entry) => [entry.name, decidePace(env, mem, running, allowances, entry)]))
+  if (!env.dryRun && owesProbe(env, mem, row, paces[reviewer], pauseIssue(tickets))) {
     await runProbe(env, mem, tickets, reviewer).catch((error) => log(env, "probe", "error", error.message))
-    pace = decidePace(env, mem, running, allowances, row)
+    paces[reviewer] = decidePace(env, mem, running, allowances, row)
   }
-  return pace.stopped
+  return holderStopped(paces, reviewerOf(mem), reviewer)
 }
 
 /** One tick: rebuild the state, reap exits, act on pull requests, run the owner-work notices, admit, and take the hourly intake. */
@@ -5684,9 +6208,9 @@ const runTick = async (env, mem) => {
   // The row that holds the secret decides the hold of Pullfrog requests, because Pullfrog runs on its login.
   const declared = reviewerOf(mem)
   const reviewer = await settleReviewer(env, mem, { declared, paces, tickets })
-  if (account.ok && declared !== null) await syncStop(env, tickets, paces[declared], { holdsPullfrog: reviewer === declared })
+  if (account.ok && declared !== null) await syncStop(env, tickets, paces[declared], { holdsPullfrog: paces[reviewer].key === paces[declared].key })
   // Only the Pullfrog request hold reads the holder. The questions, harness review and finding runs pick their own row (`runRowsOf`).
-  const reviewerStopped = reviewer !== null && paces[reviewer].stopped
+  const reviewerStopped = holderStopped(paces, declared, reviewer)
   markPhase("settle")
   const names = mem.rows.map((row) => row.name)
   const stoppedAll = names.every((name) => paces[name].state === "absent" || paces[name].stopped)
@@ -5800,8 +6324,6 @@ const runTick = async (env, mem) => {
       logChange(env, mem, { scope: `wait ticket#${ticket.number}`, signature: decision, item: `ticket#${ticket.number}`, action: "wait", reason: decision.replace(/^wait: /, "") })
     }
     markPhase("launch")
-    await sweepWorktrees(env, mem, states).catch((error) => log(env, "worktrees", "error", error.message))
-    markPhase("sweep")
     // The questions run, the harness review and the finding run start on the first claude row with room, the row `main` first.
     const runRows = runRowsOf(mem, paces, new Set([...limitSeen.rows, ...(env.claudeRows ?? []).filter((entry) => entry.marked).map((entry) => entry.name)]))
     const runBlock = holdReason ?? (runRows.length > 0 ? null : limitSeen.rows.size > 0 ? limitStop() : "no claude row has room")
@@ -5816,6 +6338,9 @@ const runTick = async (env, mem) => {
       if (rung !== null) await startFinding(env, mem, { blocked: runBlock, free, row: declared }).catch((error) => log(env, FINDING_RUN.stem, "error", error.message))
     }
     markPhase("finder")
+    // Last of the tick's launches: no worker or run waits for the sweep.
+    await sweepWorktrees(env, mem, states).catch((error) => log(env, "worktrees", "error", error.message))
+    markPhase("sweep")
   }
   if (!env.dryRun && env.now() - mem.lastIntakeAt >= HOUR_MS) {
     mem.lastIntakeAt = env.now()
@@ -5823,8 +6348,6 @@ const runTick = async (env, mem) => {
   }
   if (!env.dryRun && env.now() - mem.lastJudgeAt >= HOUR_MS) judgeStages(env, mem)
   markPhase("intake")
-  if (env.releasePorts) await runReleaseTrain(env).catch((error) => log(env, "release", "error", error.message))
-  markPhase("release")
   logPace(env, paces, startedAt, phases)
   appendStageTimes(env, mem, [{ at: new Date(env.now()).toISOString(), key: "tick", ms: env.clock() - startedAt, item: "tick" }])
   if (env.dryRun && env.driverWorktree) env.lines.push(await pinLine(env).catch((error) => `driver pin unreadable (${error.message})`))
@@ -5853,8 +6376,37 @@ const releaseTickets = (env) => ({
   },
 })
 
-/** One tick of the release train: the driver releases every platform on its cadence, staging then production. */
-const runReleaseTrain = (env) => releaseTick({ ports: env.releasePorts, stateDir: env.stateDir, now: env.now, dryRun: env.dryRun, log: (line) => env.log(line), tickets: releaseTickets(env) })
+/** The pause between two release ticks of the release loop. */
+export const RELEASE_LOOP_MS = 60 * 1000
+
+/**
+ * One tick of the release train: the driver releases every platform on its cadence, staging then production. One lock holds the
+ * state of the train, so a call while another call runs does nothing, and the next call of the loop makes the step.
+ */
+export const runReleaseTrain = async (env) => {
+  if (!env.releasePorts || env.releaseRunning) return false
+  env.releaseRunning = true
+  try {
+    await releaseTick({ ports: env.releasePorts, stateDir: env.stateDir, now: env.now, dryRun: env.dryRun, log: (line) => env.log(line), tickets: releaseTickets(env) })
+  } catch (error) {
+    log(env, "release", "error", error.message)
+  } finally {
+    env.releaseRunning = false
+  }
+  return true
+}
+
+/**
+ * The release loop: one release tick each `RELEASE_LOOP_MS`, whatever the length of the driver tick. A train step then moves
+ * within one pause of the end of its run. Returns the promise that ends after `stopped()` turns true and the last tick ends.
+ * `waker.wake` ends the pause at once.
+ */
+export const releaseLoop = async (env, stopped, waker) => {
+  while (!stopped()) {
+    await runReleaseTrain(env)
+    if (!stopped()) await env.sleep(RELEASE_LOOP_MS, waker)
+  }
+}
 
 /**
  * The commit of origin/main to switch to: it differs from the pin, it changes a driver file, and it is not the commit that
@@ -6112,6 +6664,8 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     workerRun: workerRunWith(),
     findRepositories,
     exists: existsSync,
+    moveToTrash,
+    emptyTrash,
     dependencies: installDependencies,
     // The red test check runs in its own process group with a hard bound. Its last stdout line is the JSON outcome.
     redCheck: (repoPath, base, head, worktree) => runBounded(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "red-check.mjs"), repoPath, base, head, ...(worktree === null ? [] : [worktree])], { timeoutMs: RED_TIMEOUT_MS }),
@@ -6197,7 +6751,7 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     },
     launchGates: async () => readLaunchGates(home),
     keychain: async (service) => { const result = await runBounded("security", ["find-generic-password", "-s", service, "-w"], { timeoutMs: 15 * 1000 }); return result.status === 0 && result.stdout.trim() !== "" ? result.stdout.trim() : null },
-    fetchJson: async (url, { headers }) => { const response = await fetch(url, { headers }); if (!response.ok) throw new Error(`${url} returned ${response.status}`); return { body: await response.json(), link: response.headers.get("link") } },
+    fetchJson: async (url, { headers, method, body }) => { const response = await fetch(url, { headers, method, body }); if (!response.ok) throw new Error(`${url} returned ${response.status}`); return { body: await response.json(), link: response.headers.get("link") } },
     snapshot: () => workerApi.readSnapshot(join(home, ".claude", "usage-snapshot.json")),
     // A row of the table names its own home. Without a row, the worker account uses the worker directory.
     authStatus: async (name = MAIN, runner = "claude", row = null) => {
@@ -6244,8 +6798,8 @@ const commonDirOf = (repoPath) => {
   return result.stdout.trim()
 }
 
-/** The answer of `--release-now`. A tick that the GraphQL limit throttles waits up to the reset, so the text gives no time and names the log line that does. */
-export const releaseNowText = (running) => running === null ? "The driver starts a release train on its next tick, when a service has unreleased work. A throttled tick waits for the GraphQL limit: the `tick pace` line of the driver log names when it starts." : `A release train already runs: ${running}`
+/** The answer of `--release-now`. The release loop of the driver ticks each minute, and the GraphQL pause of the driver tick does not hold it. */
+export const releaseNowText = (running) => running === null ? "The driver starts a release train on its next release tick, which runs each minute, when a service has unreleased work." : `A release train already runs: ${running}`
 
 export const main = async (argv, { out = console.log, err = console.error, stdin = readStdin, runGh = (args, input) => runBounded("gh", args, { timeoutMs: 60 * 1000, input }), slugs = null, stateDir = null } = {}) => {
   const parsed = parseArguments(argv)
@@ -6265,6 +6819,8 @@ export const main = async (argv, { out = console.log, err = console.error, stdin
     if (parsed.row !== undefined) { store.save(parsed.row, token); out(`saved the Pullfrog token of the row ${parsed.row}; the secret and its holder did not change`); return 0 }
     const code = await setReviewerToken({ token, slugs: repositories, runGh, out })
     store.clearHolder() // a set that failed in one repository leaves the secrets mixed, so the holder is unknown whatever the result
+    if (code === 0) store.clearMixed()
+    else store.markMixed()
     return code
   }
   const missing = missingTools()
@@ -6317,19 +6873,29 @@ const runDriver = async (env, mem, mode, err) => {
     spawn("caffeinate", ["-i", "-w", String(process.pid)], { detached: true, stdio: "ignore" }).unref()
   }
   let stopping = false
-  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { stopping = true; mem.wake() })
-  do {
-    mem.woken = false
-    const before = mode === "loop" ? await graphqlBudgetOf(env.gh) : null
-    let result = null
-    try { result = await tick(env, mem) } catch (error) { log(env, "tick", "error", error.message) }
-    if (mode === "dry-run") return 0
-    if (mode === "once") { await Promise.all([...mem.running.values(), ...mem.red.values(), ...COORDINATOR_RUNS.map(({ slot }) => mem[slot])]); await reapExits(env, mem).catch((error) => log(env, "tick", "error", error.message)); return 0 }
-    if (result?.switched) return 0
-    // A worker that exited during the tick frees its slot, so the next tick starts at once, unless the GraphQL limit throttles the pause.
-    if (!stopping) await pauseBetweenTicks(env, mem, before, () => stopping)
-  } while (!stopping)
-  return 0
+  const releaseWaker = { wake: () => {} }
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { stopping = true; mem.wake(); releaseWaker.wake() })
+  // The loop mode runs the release train on its own loop. A dry run and a single run make one release tick after their tick.
+  const releasing = mode === "loop" ? releaseLoop(env, () => stopping, releaseWaker) : null
+  try {
+    do {
+      mem.woken = false
+      const before = mode === "loop" ? await graphqlBudgetOf(env.gh) : null
+      let result = null
+      try { result = await tick(env, mem) } catch (error) { log(env, "tick", "error", error.message) }
+      if (mode === "dry-run") { await runReleaseTrain(env); return 0 }
+      if (mode === "once") { await runReleaseTrain(env); await Promise.all([...mem.running.values(), ...mem.red.values(), ...COORDINATOR_RUNS.map(({ slot }) => mem[slot])]); await reapExits(env, mem).catch((error) => log(env, "tick", "error", error.message)); return 0 }
+      if (result?.switched) return 0
+      // A worker that exited during the tick frees its slot, so the next tick starts at once, unless the GraphQL limit throttles the pause.
+      if (!stopping) await pauseBetweenTicks(env, mem, before, () => stopping)
+    } while (!stopping)
+    return 0
+  } finally {
+    // A switch of the driver or a stop ends the loop after its last tick, so no release tick runs in a process that ends.
+    stopping = true
+    releaseWaker.wake()
+    await releasing
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -90,6 +90,9 @@ export function coverageDefects(tests, listTexts) {
   return defects
 }
 
+/** The failure text of a shard list that misses a test or repeats one: every defect, one for each line. */
+export const coverageMessage = (defects) => `the shard lists do not hold every test exactly once:\n${defects.join('\n')}`
+
 function main() {
   let values
   try {
@@ -114,7 +117,7 @@ function main() {
     const shards = partitionTests(tests, durationMsByTest ?? {}, shardCount, { reservedMsByShard: { [LIGHTHOUSE_SHARD]: LIGHTHOUSE_RESERVE_MS } })
     const listTexts = shards.map((shard) => `${shard.tests.map(testListLine).join('\n')}\n`)
     const defects = coverageDefects(tests, listTexts)
-    if (defects.length > 0) throw new Error(`the shard lists do not hold every test exactly once:\n${defects.slice(0, 20).join('\n')}`)
+    if (defects.length > 0) throw new Error(coverageMessage(defects))
     mkdirSync(values['out-dir'], { recursive: true })
     listTexts.forEach((text, index) => writeFileSync(join(values['out-dir'], `shard-${index + 1}.txt`), text))
     const unrecorded = tests.filter((test) => !Number.isFinite(durationMsByTest?.[testKey(test)])).length

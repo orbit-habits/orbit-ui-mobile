@@ -52,5 +52,5 @@ test("the guard fails on the root action, a tag, a branch and a short SHA", () =
 })
 
 test("the Checks job of test.yml runs the pin test", () => {
-  assert.ok(read(".github/workflows/test.yml").includes(".github/scripts/pullfrog-pin.test.mjs"))
+  assert.ok(read(".github/workflows/test.yml").includes('".github/scripts/*.test.mjs"'))
 })

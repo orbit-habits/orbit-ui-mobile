@@ -1,6 +1,6 @@
 export function measureOnboardingProStep(root: HTMLElement) {
   const visible = (element: Element) => element.checkVisibility({ visibilityProperty: true })
-  const wrappedActions = Array.from(root.querySelectorAll('a,button')).filter(visible).filter((element) => {
+  const wrappedActions = Array.from(root.querySelectorAll('a,button:not([data-option-card])')).filter(visible).filter((element) => {
     const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
     const lines = new Set<number>()
     let node = text.nextNode()

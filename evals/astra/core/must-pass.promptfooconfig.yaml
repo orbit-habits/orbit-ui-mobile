@@ -14,8 +14,11 @@ defaultTest:
 tests: file://tests.mjs:mustPass
 # Each test carries its own repeat, the k of its case (core/corpus.mjs). ORBIT_EVAL_MUST_PASS_K names the k of the
 # must-pass cases: 3 when unset, 1 only for a change whose model input equals the model input of main.
+# Each attempt leases one account of the pool (core/account-pool.mjs), so attempts run together up to the size of the pool. The
+# run names the size with ORBIT_EVAL_POOL_SIZE and passes the same number as --max-concurrency. A pool of one account runs one
+# attempt at a time, and the other attempts wait for it.
 evaluateOptions:
-  maxConcurrency: 1
+  maxConcurrency: 4
   cache: false
 commandLineOptions:
   cache: false

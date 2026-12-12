@@ -12,6 +12,8 @@ import { LAYOUT_ORIGIN } from '../support/env'
 import { setLayoutProfileSession, setLayoutFixtureSession } from './profile-session'
 import { test } from './upgrade-fixtures'
 
+test.use({ guidedFlows: true })
+
 const goals = paginatedGoalResponseSchema.parse({
   items: [createMockGoal()], page: 1, pageSize: 100, totalCount: 1, totalPages: 1,
 })
@@ -44,12 +46,16 @@ for (const locale of ['en', 'pt-BR'] as const) {
           (route) => route.fulfill({ json: retrospective }),
         )
         await page.goto('/progress/streak')
+        const repairCard = page.locator('[data-streak-repair]')
+        await expect(repairCard.getByRole('button', { name: new RegExp(words.progressScreen.streak.repairAction.split('{')[0]!) })).toBeVisible()
+        expect(await repairCard.evaluate((element) => ({
+          followsSummary: element.previousElementSibling!.hasAttribute('data-progress-streak-summary'),
+          gap: element.getBoundingClientRect().top - element.previousElementSibling!.getBoundingClientRect().bottom,
+        }))).toEqual({ followsSummary: true, gap: 32 })
         await page.getByRole('button', { name: t('progressScreen.streak.freezesCount', { banked: streak.streakFreezesAccumulated, ceiling: streak.maxStreakFreezesAccumulated }), exact: true }).click()
         const details = page.getByRole('dialog', { name: words.progressScreen.streak.freezes, exact: true })
         const bank = details.locator('[data-component="freeze-bank"]')
         await expect(bank).toHaveAttribute('data-protected-state', 'protected')
-        const gapCard = details.getByRole('button', { name: new RegExp(words.progressScreen.streak.repairAction.split('{')[0]!) }).locator('..')
-        await expect(gapCard).toBeVisible()
         await page.evaluate(() => document.fonts.ready)
         expect(await bank.evaluate((element) => {
           const groups = Array.from(element.children)
@@ -59,11 +65,11 @@ for (const locale of ['en', 'pt-BR'] as const) {
             groupGaps: bounds.slice(1).map((current, index) => current.top - bounds[index]!.bottom),
             tileGap: tiles[1]!.top >= tiles[0]!.bottom
               ? tiles[1]!.top - tiles[0]!.bottom : tiles[1]!.left - tiles[0]!.right,
-            gapCardGap: element.nextElementSibling!.getBoundingClientRect().top - bounds[3]!.bottom,
+            summaryGap: bounds[0]!.top - element.parentElement!.querySelector('[data-freeze-summary]')!.getBoundingClientRect().bottom,
           }
-        })).toEqual({ groupGaps: [16, 16, 16], tileGap: 16, gapCardGap: 16 })
+        })).toEqual({ groupGaps: [16, 16, 16], tileGap: 16, summaryGap: 16 })
         await page.goto('/progress')
-        const windowSection = page.getByRole('region', { name: words.progressScreen.sections.window })
+        const windowSection = page.getByRole('region', { name: words.progressScreen.sections.windowQuestion })
         const tiles = windowSection.locator('[data-state="default"]')
         await expect(tiles).toHaveCount(3)
         expect(await tiles.evaluateAll((elements) => {
@@ -98,7 +104,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
           (route) => route.fulfill({ json: response }),
         )
         await page.goto('/progress')
-        const windowSection = page.getByRole('region', { name: words.progressScreen.sections.window })
+        const windowSection = page.getByRole('region', { name: words.progressScreen.sections.windowQuestion })
         const values = windowSection.locator('[data-state="default"] > span[title]')
         await expect(values).toHaveText(['38%', '2', words.dates.daysAbbreviated.monday])
         const habitRow = windowSection.locator('[data-personal-text-action]').filter({ has: page.getByTestId('progress-top-habit') })

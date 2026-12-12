@@ -12,6 +12,8 @@ import { subscriptionPlansFixtures } from '../../test-support/hermetic/mock-api/
 import { LAYOUT_ORIGIN } from '../support/env'
 import { setLayoutProfileSession, setLayoutFixtureSession } from './profile-session'
 
+test.use({ guidedFlows: true })
+
 for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
   for (const branch of ['trial', 'paywall'] as const) {
     for (const width of [412, 1280]) {
@@ -30,20 +32,15 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
         await expect(step).toBeVisible()
         if (branch === 'paywall') {
           await expect(step.locator('[data-tier-reservation]')).toHaveCount(0)
-          const cards = step.locator('[data-tier-content]')
-          await expect(cards).toHaveCount(2)
+          await expect(step.locator('[data-option-card]')).toHaveCount(2)
           for (const interval of ['yearly', 'monthly'] as const) {
-            await expect(step.locator(`[data-tier="${interval}"]`)).toBeVisible()
+            await expect(step.locator(`[data-option-card][data-tier="${interval}"]`)).toBeVisible()
           }
-          await expect(step.getByRole('list', { name: messages.upgrade.outcomes.label, exact: true })).toHaveCount(2)
-          for (const interval of ['yearly', 'monthly'] as const) {
-            const card = cards.filter({ has: page.getByRole('heading', { name: messages.upgrade.plans[interval].name, exact: true }) })
-            await expect(card).toHaveAttribute('data-tier-content', interval)
-            const outcomes = card.getByRole('list', { name: messages.upgrade.outcomes.label, exact: true })
-            await expect(outcomes.getByRole('listitem')).toHaveCount(4)
-            for (const key of ['astra', 'calendar', 'retrospective', 'noticing'] as const) {
-              await expect(outcomes.getByText(messages.upgrade.outcomes[key], { exact: true })).toBeVisible()
-            }
+          const outcomes = step.getByRole('list', { name: messages.upgrade.included, exact: true })
+          await expect(outcomes).toHaveCount(1)
+          await expect(outcomes.getByRole('listitem')).toHaveCount(4)
+          for (const key of ['astra', 'calendar', 'retrospective', 'noticing'] as const) {
+            await expect(outcomes.getByText(messages.upgrade.outcomes[key], { exact: true })).toBeVisible()
           }
         }
         await page.evaluate(() => document.fonts.ready)
@@ -60,12 +57,8 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
           expect(geometry.tiers).toEqual([])
         } else {
           await expect(step.getByRole('link', { name: messages.upgrade.convert.stayFree })).toBeVisible()
-          await expect(step.locator('[data-tier-content]')).toHaveCount(2)
-          expect(geometry.tiers.map((tier) => tier.interval)).toEqual(['yearly', 'monthly'])
-          for (const tier of geometry.tiers) {
-            expect(tier.height).toBeCloseTo(tier.contentHeight, 0)
-            expect(tier.belowButton).toBeCloseTo(tier.padding, 0)
-          }
+          await expect(step.locator('[data-tier-content]')).toHaveCount(0)
+          expect(geometry.tiers).toEqual([])
         }
       })
     }

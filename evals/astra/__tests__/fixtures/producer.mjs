@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs'
 import { parse } from 'yaml'
 import { nullableSchema, resolveSchema, schemaVariants } from '../../tool-schema.mjs'
 
-const { tools, legacyTools, postReadTools, offerTools, offerPostReadTools } = parse(readFileSync(new URL('../../catalog.yaml', import.meta.url), 'utf8'))
+const exported = parse(readFileSync(new URL('../../catalog.yaml', import.meta.url), 'utf8'))
+const { changeKinds, planTitleArgument, ...changeLists } = exported.changePlan
+// The ai_change_plan path has no post-read declaration (catalog-export.cs).
+const changePlanLists = { ...changeLists, postReadTools: [], offerPostReadTools: [] }
 const completionControls = (schema) => ['orbit_read_complete', 'orbit_write_complete']
   .filter((name) => Object.hasOwn(resolveSchema(schema)?.properties ?? {}, name))
 const normalizeField = (name) => name.replaceAll('_', '').replaceAll('-', '').toLowerCase()
@@ -11,7 +14,9 @@ const normalizeField = (name) => name.replaceAll('_', '').replaceAll('-', '').to
 function strictArguments(schema, supplied, root = schema, complete = false) {
   if (!supplied || typeof supplied !== 'object') return supplied
   const variants = schemaVariants(schema, root).filter((variant) => variant.type !== 'null')
-  const selected = variants.find((variant) => resolveSchema(variant.properties?.form, root)?.enum?.includes(supplied.form))
+  // The flag-on ask declares two choice forms, so a form that declares each supplied field wins over the first of its name.
+  const forms = variants.filter((variant) => resolveSchema(variant.properties?.form, root)?.enum?.includes(supplied.form))
+  const selected = forms.find((variant) => Object.keys(supplied).every((name) => Object.hasOwn(variant.properties, name))) ?? forms[0]
   const resolved = selected ?? (variants.length === 1 ? variants[0] : resolveSchema(schema, root))
   if (Array.isArray(supplied)) return supplied.map((entry) => strictArguments(resolved?.items, entry, root))
   const properties = resolved?.properties ?? {}
@@ -33,7 +38,11 @@ function omitSensitiveFields(value, sensitiveFields) {
 }
 
 // Contract: orbit-api 5e376417, ChatResponse, ChatEvalTrace and AiToolCallResult.
-export function toolCall(name, arguments_, status = 'Succeeded', id = 'call-1', clientContext = {}, complete = false) {
+export const toolCall = (...call) => declaredCall(exported, ...call)
+// The same call against the declarations of the ai_change_plan path.
+export const changePlanToolCall = (...call) => declaredCall(changePlanLists, ...call)
+
+function declaredCall({ tools, legacyTools, postReadTools, offerTools, offerPostReadTools }, name, arguments_, status = 'Succeeded', id = 'call-1', clientContext = {}, complete = false) {
   const catalog = clientContext.supportsProactiveOffers === true ? [...offerTools, ...offerPostReadTools]
     : clientContext.supportsParts === true ? [...tools, ...postReadTools] : legacyTools
   const tool = catalog.find((entry) => entry.function.name === name)
@@ -43,9 +52,13 @@ export function toolCall(name, arguments_, status = 'Succeeded', id = 'call-1', 
     ...(schema?.properties?.orbit_offer_intent ? { orbit_offer_intent: 'none' } : {}),
     ...(schema?.properties?.orbit_dismissed_offer_keys ? { orbit_dismissed_offer_keys: [] } : {}),
   }
-  const sensitiveFields = new Set(tool?.sensitiveFields)
+  return tracedCall(name, id, strictArguments(schema, { ...controls, ...arguments_ }, schema, complete), status,
+    new Set(tool?.sensitiveFields))
+}
+
+function tracedCall(name, id, arguments_, status, sensitiveFields) {
   return {
-    id, name, arguments: omitSensitiveFields(strictArguments(schema, { ...controls, ...arguments_ }, schema, complete), sensitiveFields), status,
+    id, name, arguments: omitSensitiveFields(arguments_, sensitiveFields), status,
     result: omitSensitiveFields({
       name, id, success: status === 'Succeeded' || status === 'PendingConfirmation',
       entityId: null,
@@ -59,6 +72,33 @@ export function toolCall(name, arguments_, status = 'Succeeded', id = 'call-1', 
       } : null,
     }, sensitiveFields),
   }
+}
+
+// Producer: orbit-api ChangeListReplayTests.ChangeList_TheEvalTraceRecordsEachChangeWithItsKindAndArguments. The model
+// sends one list with a delete change of two habits and a rename change of four habits, and it states completion.
+export const changeListHabits = ['44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555',
+  '66666666-6666-4666-8666-666666666666', '77777777-7777-4777-8777-777777777777',
+  '88888888-8888-4888-8888-888888888888', '99999999-9999-4999-8999-999999999999']
+export const changeList = [
+  { id: 'delete', kind: 'bulk_delete_habits', arguments: { habit_ids: changeListHabits.slice(4) } },
+  { id: 'rename', kind: 'bulk_update_habits',
+    arguments: { filter: { habit_ids: changeListHabits.slice(0, 4) }, updates: { title: 'Water - 1.18L' } } },
+]
+
+// The eval trace of a change list. Producer: ChangeDeclarations.Read gives each change one traced call with the name of
+// its kind, the id of the change and the arguments of the change, each with the status PendingConfirmation. The plan
+// title of the model call is no argument of a change.
+export function changeListTrace(clientContext = { supportsParts: true }, changes = changeList) {
+  const { tools, legacyTools, offerTools } = changeLists
+  const list = clientContext.supportsProactiveOffers === true ? offerTools : clientContext.supportsParts === true ? tools : legacyTools
+  return changes.map((change) => tracedCall(change.kind, change.id, kindArguments(list, change), 'PendingConfirmation',
+    new Set(changeKinds.find((entry) => entry.name === change.kind).sensitiveFields)))
+}
+
+function kindArguments(list, change) {
+  const schema = list.find((entry) => entry.function.name === change.kind).function.parameters
+  const sent = strictArguments(schema, change.arguments, schema, true)
+  return Object.fromEntries(Object.entries(sent).filter(([name]) => name !== planTitleArgument))
 }
 
 // Producer: ProcessUserChatCommand.ToolResults.cs:60-84 and HabitListCard.cs:9-16.

@@ -1,0 +1,148 @@
+#!/usr/bin/env node
+// The capture of the raw store screens: it seeds the demo accounts, then drives each device through the store screens.
+import { execFileSync } from "node:child_process"
+import { existsSync, mkdirSync } from "node:fs"
+import { dirname, join, resolve } from "node:path"
+import { setTimeout } from "node:timers/promises"
+import { fileURLToPath, pathToFileURL } from "node:url"
+
+import { androidDevice, iosDevice } from "./lib/store-capture-devices.mjs"
+import { addDays, getDemoAccounts, sqlLit } from "./lib/store-demo-accounts.mjs"
+import { dockerPsql, httpApi, parseArgs as parseSeedArgs, proactiveSql, seedAccount } from "./store-demo-seed.mjs"
+
+const USAGE = `usage: store-capture.mjs --raw <dir> [--apk <file>] [--app <dir>] [--api <url>] [--today <YYYY-MM-DD>] [--time-zone <zone>] [--locale <locale>]
+
+  Seeds the demo accounts (as store-demo-seed.mjs does), then captures the raw screens of each account to
+  <raw>/<android-phone|iphone|ipad>/<locale>/<slug>.png, the input of store-images.mjs. It needs --apk, --app or both.
+
+  --raw <dir>       output directory (required)
+  --apk <file>      production APK: captures android-phone on the emulator Orbit_Store_API_35
+  --app <dir>       production Orbit.app of the simulator: captures iphone (a Pro Max) and ipad (a 13 inch iPad Pro).
+                    Needs Xcode. DEVELOPER_DIR selects it. Each simulator shuts down after its capture.
+  --help, -h        print this usage and exit 0
+  The other options and STORE_SEED_ENCRYPTION_KEY are those of store-demo-seed.mjs.
+
+  Before the run: each build has EXPO_PUBLIC_API_BASE equal to --api, and an API runs there on the
+  orbit_store_capture database with the demo accounts in TEST_ACCOUNTS and bot protection off.
+
+exit codes: 0 captured, 1 the seed or a capture failed, 2 usage error`
+
+const CHALLENGE_RESET = `DELETE FROM "EmailChallenges"; DELETE FROM "DistributedRateLimitBuckets"; DELETE FROM "Notifications";`
+
+// [slug, link, milliseconds until the screen is still]
+const BEFORE_CHAT = [
+  ["02-today", () => "orbit:///", 3500],
+  ["04-calendar", ({ today }) => `orbit:///calendar?date=${addDays(today, -3)}`, 4000],
+  ["05-progress", () => "orbit:///progress", 4500],
+  ["03-create", ({ account }) => `orbit:///habits/new?title=${encodeURIComponent(account.createTitle)}`, 3500],
+]
+
+/** Signs a seeded account in on a prepared device and captures its screens into `outDir`. Returns the slugs. */
+export const captureAccount = async (device, account, userId, { psql, api, today, outDir, sleep }) => {
+  const taken = []
+  const shoot = async (slug) => {
+    await device.screenshot(join(outDir, `${slug}.png`))
+    taken.push(slug)
+  }
+  await device.reset()
+  psql(CHALLENGE_RESET)
+  await api("POST", "/api/auth/send-code", null, { email: account.email, language: account.apiLang })
+  await device.open(`orbit:///login?email=${encodeURIComponent(account.email)}&code=${account.code}`)
+  await sleep(7500)
+  psql(proactiveSql(userId, today, account.proactive))
+  for (const [slug, link, wait] of BEFORE_CHAT) {
+    await device.open(link({ account, today }))
+    await sleep(wait)
+    await shoot(slug)
+  }
+  // The banner of the day ends before the chat, so the conversation is the whole screen.
+  psql(`UPDATE "ProactiveItems" SET "EndedAtUtc" = NOW(), "OpenedAtUtc" = NOW() WHERE "UserId" = ${sqlLit(userId)};`)
+  await device.open("orbit:///chat")
+  await sleep(4500)
+  await shoot("01-conversation")
+  await device.showAll(account)
+  await shoot("06-routine")
+  return taken
+}
+
+const runCommand = (command, args, options) => execFileSync(command, args, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024, ...options })
+
+/** Boots the emulator of the store and returns its adapter. */
+const openEmulator = ({ apk, apiPort, exec, sleep }) => {
+  const boot = join(dirname(fileURLToPath(import.meta.url)), "android-emulator.mjs")
+  const { serial, sdk } = JSON.parse(exec(process.execPath, [boot, "--avd", "Orbit_Store_API_35", "--port", "5562", "--json"]))
+  return androidDevice({ adbPath: join(sdk, "platform-tools", "adb"), serial, apk, apiPort, exec, sleep })
+}
+
+/** One function for each device of the given builds. Each call opens its device. */
+const deviceOpeners = ({ apk, app, api, exec, sleep }) => [
+  ...(apk ? [() => openEmulator({ apk, apiPort: new URL(api).port || "80", exec, sleep })] : []),
+  ...(app ? ["iphone", "ipad"].map((name) => () => iosDevice({ name, app, exec, sleep })) : []),
+]
+
+export const parseArgs = (argv, env = {}) => {
+  const own = { "--raw": "raw", "--apk": "apk", "--app": "app" }
+  const paths = {}
+  const rest = []
+  for (let i = 0; i < argv.length; i++) {
+    const key = own[argv[i]]
+    if (!key) rest.push(argv[i])
+    else if (argv[i + 1] === undefined) return { error: `${argv[i]} needs a value` }
+    else paths[key] = resolve(argv[++i])
+  }
+  const seed = parseSeedArgs(rest, env)
+  if (seed.error) return seed
+  if (!paths.raw) return { error: "--raw is required" }
+  if (!paths.apk && !paths.app) return { error: "--apk or --app is required" }
+  if (paths.apk && !existsSync(paths.apk)) return { error: `no APK at ${paths.apk}` }
+  if (paths.app && !existsSync(paths.app)) return { error: `no app at ${paths.app}` }
+  return { options: { ...seed.options, ...paths }, key: seed.key }
+}
+
+/** The command with its seams injected. Returns the exit code. */
+export const run = async (argv, env, seams = {}) => {
+  const { psql = dockerPsql, exec = runCommand, sleep = setTimeout, out = console.log, err = console.error } = seams
+  if (argv.includes("--help") || argv.includes("-h")) {
+    out(USAGE)
+    return 0
+  }
+  const parsed = parseArgs(argv, env)
+  if (parsed.error) {
+    err(`store-capture: ${parsed.error}`)
+    return 2
+  }
+  const { options, key } = parsed
+  const timeZone = options.timeZone ?? (Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Sao_Paulo")
+  const today = options.today ?? new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date())
+  const api = seams.api ?? httpApi(options.api)
+  let device
+  try {
+    const seeded = []
+    for (const account of getDemoAccounts().filter((a) => options.locale === null || a.locale === options.locale)) {
+      psql(CHALLENGE_RESET)
+      seeded.push([account, await seedAccount(account, { psql, api, key, today, timeZone })])
+    }
+    let count = 0
+    for (const open of deviceOpeners({ ...options, exec, sleep })) {
+      device = open()
+      await device.prepare()
+      for (const [account, userId] of seeded) {
+        err(`store-capture: ${device.name} ${account.locale}`)
+        const outDir = join(options.raw, device.name, account.locale)
+        mkdirSync(outDir, { recursive: true })
+        count += (await captureAccount(device, account, userId, { psql, api, today, outDir, sleep })).length
+      }
+      device.close()
+      device = undefined
+    }
+    out(`store-capture: ${count} screens in ${options.raw}`)
+    return 0
+  } catch (error) {
+    err(`store-capture: ${error.message}`)
+    return 1
+  } finally {
+    device?.close()
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) process.exit(await run(process.argv.slice(2), process.env))

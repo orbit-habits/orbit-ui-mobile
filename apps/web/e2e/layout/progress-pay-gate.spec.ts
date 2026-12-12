@@ -7,6 +7,8 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { test } from './upgrade-fixtures'
 
+test.use({ guidedFlows: true })
+
 const goals = paginatedGoalResponseSchema.parse({
   items: [createMockGoal()], page: 1, pageSize: 100, totalCount: 1, totalPages: 1,
 })
@@ -30,7 +32,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
         const firstResponse = page.waitForResponse(retrospectiveRoute).then(() => performance.now())
         await page.goto('/progress', { waitUntil: 'commit' })
         const respondedAt = await firstResponse
-        const section = page.getByRole('region', { name: words.progressScreen.sections.window })
+        const section = page.getByRole('region', { name: words.progressScreen.sections.windowQuestion })
         const lockedCard = section.getByTestId('progress-locked-card')
         await expect(lockedCard).toBeVisible({ timeout: Math.max(1, 1000 - (performance.now() - respondedAt)) })
         expect(performance.now() - respondedAt).toBeLessThanOrEqual(1000)

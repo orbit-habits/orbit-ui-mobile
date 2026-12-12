@@ -1,7 +1,7 @@
 /**
  * The release train of the delivery driver. One train releases every service that has unreleased work, staging first and
  * then production, in the order API, web, landing, mobile (Android, then iOS). The train state is one file in the driver
- * state directory. Each tick advances the train by at most one dispatch or one check, and a step is written before it is
+ * state directory. Each tick of the release loop of the driver (each 60 seconds) advances the train by at most one dispatch or one check, and a step is written before it is
  * dispatched, so a restart resumes the train and never dispatches a step twice.
  *
  * Every outward read and write goes through `ports`, so a test runs the whole train with no network.
@@ -13,6 +13,7 @@ import { pathToFileURL } from "node:url"
 
 import { GATE_WORKFLOWS, NO_GREEN_COMMIT } from "../release-plan.mjs"
 import { apiClient, appStoreToken } from "./app-store-connect.mjs"
+import { holdReason, liveHold } from "./eval-hold.mjs"
 import { repositorySlugOf } from "./github.mjs"
 
 export const TRAIN_FILE = "release-train.json"
@@ -121,13 +122,35 @@ const namesTerraform = (text) => text.split("\n").some((line) => /terraform/i.te
  */
 export const needsTerraformFirst = (entry) => namesTerraform(entry.text) && (!Array.isArray(entry.files) || touches(entry.files, API_RELEASE_PATHS))
 
-/** The reason that the API step holds, or null: an unreleased API pull request with a Terraform step for a path that the release carries. */
+/** The reason that the API step holds, or null. It names every unreleased API pull request with a Terraform step for a path that the release carries. */
 const apiHoldReason = async (plan, ports) => {
   if (plan.deployedSha === null) return null
   const steps = await ports.manualSteps("api", plan.commits ?? [])
-  const terraform = steps.find(needsTerraformFirst)
-  if (terraform) return `the unreleased API pull request #${terraform.number} lists a Terraform step under Manual steps and changes a path that the API release carries`
-  return null
+  const numbers = steps.filter(needsTerraformFirst).map((entry) => entry.number).sort((left, right) => left - right)
+  if (numbers.length === 0) return null
+  return `unreleased API pull requests ${numbers.map((number) => `#${number}`).join(", ")}: a Terraform step under Manual steps and a changed path that the API release carries`
+}
+
+/**
+ * Holds each pending API step while an eval run against staging is live, so a release never lands in the middle of a run.
+ * Returns the steps that it held. The step is held, not failed: it files no ticket, and the train that follows the end of the run plans the API again.
+ */
+const holdApiForEval = (ctx, steps) => {
+  const record = liveHold(ctx.stateDir, ctx.now())
+  if (record === null) return []
+  const held = steps.filter((step) => step.service === "api" && step.state === "pending")
+  for (const step of held) Object.assign(step, { state: "held", group: "api", reason: holdReason(record), noted: true, evalHold: true })
+  return held
+}
+
+/** True when the hold of an earlier train ended: its held API steps are cleared, and the next tick plans a new train at once. */
+const resumeAfterEvalHold = (ctx, state) => {
+  const held = state.train?.steps.filter((step) => step.evalHold === true && step.state === "held") ?? []
+  if (held.length === 0 || liveHold(ctx.stateDir, ctx.now()) !== null) return false
+  for (const step of held) step.evalHold = false
+  state.requested = true
+  save(ctx, state)
+  return true
 }
 
 /** The steps of a new train from the production plan. Each decision of a skipped service has its own log reason. */
@@ -195,7 +218,8 @@ const fileOwed = async (ctx, state) => {
     const sibling = train.steps.find((other) => other !== step && other.group === step.group && other.ticket !== undefined)
     const where = step.group === "api" ? "API" : "iOS"
     step.noted = true
-    step.ticket = sibling ? sibling.ticket : await ctx.tickets.hold({ title: `Release train holds the ${where} step`, repoKey: SERVICES[step.service].repoKey, reason: `The release train holds the ${where} step (${step.id}): ${step.reason}.` })
+    // The driver keeps an open hold ticket with the same title, so the title names the cause. GitHub takes at most 256 characters.
+    step.ticket = sibling ? sibling.ticket : await ctx.tickets.hold({ title: `Release train holds the ${where} step: ${step.reason}`.slice(0, 256), repoKey: SERVICES[step.service].repoKey, reason: `The release train holds the ${where} step (${step.id}): ${step.reason}.` })
     stepLine(ctx, step, `held: ${step.reason}`)
     save(ctx, state)
   }
@@ -429,6 +453,7 @@ const startTrain = async (ctx, state, forced) => {
   if (unreadable.length > 0) return ctx.log(`${iso(ctx.now())} release plan unreadable: ${unreadable.map((service) => `${service.name} ${service.baselineError}`).join("; ")}`)
   const notes = []
   const steps = await decideSteps(plan, ports, notes)
+  holdApiForEval(ctx, steps)
   if (steps.length === 0) {
     state.requested = false
     save(ctx, state)
@@ -455,6 +480,11 @@ const startTrain = async (ctx, state, forced) => {
 
 const advanceTrain = async (ctx, state) => {
   const train = state.train
+  const heldNow = holdApiForEval(ctx, train.steps)
+  if (heldNow.length > 0) {
+    save(ctx, state)
+    for (const step of heldNow) stepLine(ctx, step, `held: ${step.reason}`)
+  }
   await fileOwed(ctx, state)
   if (train.status === "stopped") return
   const action = nextAction(train)
@@ -475,6 +505,7 @@ export const releaseTick = async (ctx) => {
   if (typeof ctx.ports?.slug !== "function") throw new Error("the release ports have no slug port: give slug(repoKey), which returns the owner/repository of ui, api or landing")
   const state = readTrainState(ctx.stateDir)
   if (state.train?.status === "running" || (state.train?.status === "stopped" && state.train.bug === null)) return advanceTrain(ctx, state)
+  resumeAfterEvalHold(ctx, state)
   const forced = state.requested === true
   // The 4 hour cadence spaces the trains that ended with no stop. A stopped train has its own hourly retry, and a merge starts a train at once.
   if (!forced && state.train?.status !== "stopped" && state.lastEndedAt !== null && ctx.now() - state.lastEndedAt < CADENCE_MS) {
@@ -488,7 +519,7 @@ export const releaseTick = async (ctx) => {
 }
 
 /**
- * `/release`: asks the driver to start a train on its next tick, whatever the cadence and the last stop. Returns the summary
+ * `/release`: asks the driver to start a train on its next release tick, whatever the cadence and the last stop. Returns the summary
  * of a train that already runs, or null after it wrote the request.
  */
 export const requestTrain = (stateDir) => {

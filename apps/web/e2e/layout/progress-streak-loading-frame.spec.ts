@@ -11,6 +11,8 @@ import {
   progressGoalsEmptyGamification, progressGoalsEmptyProfile,
 } from './progress-goals-empty-fixtures'
 
+test.use({ guidedFlows: true })
+
 for (const locale of ['en', 'pt-BR'] as const) {
   for (const width of [412, 1352]) {
     test.describe(`Streak loading frame in ${locale} at ${width}`, () => {

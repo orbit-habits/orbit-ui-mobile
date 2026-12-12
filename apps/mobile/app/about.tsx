@@ -27,11 +27,11 @@ interface AboutFactProps {
   label: string
   value: string
   labelColor: string
-  valueColor: string
+  valueColor?: string
 }
 
 function AboutFact({ id, label, value, labelColor, valueColor }: Readonly<AboutFactProps>) {
-  if (id === 'account') return <AboutAccountFact label={label} value={value} labelColor={labelColor} valueColor={valueColor} />
+  if (id === 'account') return <AboutAccountFact label={label} value={value} labelColor={labelColor} />
   return (
     <View testID={`about-fact-${id}`} style={styles.factRow}>
       <Text testID={`about-fact-${id}-label`} style={[styles.factLabel, { color: labelColor }]}>
@@ -44,7 +44,7 @@ function AboutFact({ id, label, value, labelColor, valueColor }: Readonly<AboutF
   )
 }
 
-function AboutAccountFact({ label, value, labelColor, valueColor }: Readonly<Omit<AboutFactProps, 'id'>>) {
+function AboutAccountFact({ label, value, labelColor }: Readonly<Omit<AboutFactProps, 'id' | 'valueColor'>>) {
   const [expanded, setExpanded] = useState(false)
   const [pressed, setPressed] = useState(false)
   const [focused, setFocused] = useState(false)
@@ -63,7 +63,7 @@ function AboutAccountFact({ label, value, labelColor, valueColor }: Readonly<Omi
       style={[styles.accountFill, { backgroundColor: highlighted ? tokens.bgHover : 'transparent', outlineWidth: focused ? 2 : 0, outlineColor: tokens.fg1, outlineOffset: -2, outlineStyle: 'solid' }]} />
     <Text testID="about-fact-account-label" style={[styles.factLabel, { flexShrink: 0, maxWidth: '100%', color: highlighted ? tokens.fg2 : labelColor }]}>{label}</Text>
     <View style={styles.accountValue}>
-      <View style={styles.accountText}><PersonalText expanded={expanded} testID="about-fact-account-value" style={[styles.factValue, { color: valueColor }]}>{value}</PersonalText></View>
+      <View style={styles.accountText}><PersonalText expanded={expanded} testID="about-fact-account-value" role="meta" tone="fg2">{value}</PersonalText></View>
       <View testID="about-account-chevron" style={{ width: 20, flexShrink: 0 }}><ChevronDown size={20} strokeWidth={1.5} color={highlighted ? tokens.fg2 : labelColor} accessible={false} style={expanded ? { transform: [{ rotate: '180deg' }] } : undefined} /></View>
     </View>
   </Pressable>
@@ -72,8 +72,7 @@ function AboutAccountFact({ label, value, labelColor, valueColor }: Readonly<Omi
 function ProfileAccountFact({
   label,
   labelColor,
-  valueColor,
-}: Readonly<Pick<AboutFactProps, 'label' | 'labelColor' | 'valueColor'>>) {
+}: Readonly<Pick<AboutFactProps, 'label' | 'labelColor'>>) {
   const { profile } = useProfile()
 
   return (
@@ -82,7 +81,6 @@ function ProfileAccountFact({
       label={label}
       labelColor={labelColor}
       value={profile?.email ?? ''}
-      valueColor={valueColor}
     />
   )
 }
@@ -159,7 +157,6 @@ export default function AboutScreen() {
               <ProfileAccountFact
                 label={t('about.accountLabel')}
                 labelColor={tokens.fg3}
-                valueColor={tokens.fg2}
               />
             ) : null}
           </View>

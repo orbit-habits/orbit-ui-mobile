@@ -22,9 +22,12 @@ const doomed = createMockApiKey({ id: 'key-doomed', name: 'Doomed key', keyPrefi
 let queryClient: QueryClient
 let keys: ReturnType<typeof createMockApiKey>[]
 let revokeStatus: number
+let revokeGate: Promise<void>
 let createPosts: number
 
 const treeText = (tree: ReactTestRenderer) => tree.root.findAllByType(Text).map((node) => node.props.children).flat().join(' ')
+const alertTexts = (tree: ReactTestRenderer) =>
+  tree.root.findAllByType(Text).filter((node) => node.props.accessibilityRole === 'alert').map((node) => node.props.children)
 const buttonByLabel = (tree: ReactTestRenderer, label: string) =>
   tree.root.findAllByType(PillButton).find((button) => (button.props.label ?? button.props.children) === label)
 
@@ -40,9 +43,9 @@ function createResponse(): Response {
 }
 
 function stubApi() {
-  const routes: Record<string, () => Response> = {
+  const routes: Record<string, () => Response | Promise<Response>> = {
     [`GET ${API.apiKeys.list}`]: () => Response.json(keys, { status: 200 }),
-    [`DELETE ${API.apiKeys.delete(doomed.id)}`]: revokeResponse,
+    [`DELETE ${API.apiKeys.delete(doomed.id)}`]: () => revokeGate.then(revokeResponse),
     [`POST ${API.apiKeys.create}`]: createResponse,
     [`POST ${API.apiKeys.requestCreationChallenge}`]: () => Response.json({ message: 'Code sent' }, { status: 200 }),
     [`GET ${API.profile.get}`]: () => Response.json(createMockProfile({ hasProAccess: true }), { status: 200 }),
@@ -76,6 +79,7 @@ beforeEach(async () => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   keys = [keep, doomed]
   revokeStatus = 200
+  revokeGate = Promise.resolve()
   createPosts = 0
   router.push.mockReset()
   stubApi()
@@ -99,17 +103,26 @@ it('removes a revoked key from the list', async () => {
   await revoke(tree, 'Doomed key')
   await vi.waitFor(() => expect(treeText(tree)).not.toContain('Doomed key'))
   expect(treeText(tree)).toContain('Keep key')
+  expect(alertTexts(tree)).toEqual([])
   await act(() => { tree.unmount() })
 })
 
-it('keeps a key in the list when its revoke fails, and shows no error text because mobile has none', async () => {
+it('shows the revoke error on a failed revoke and hides it when the next revoke is confirmed', async () => {
   revokeStatus = 500
   const tree = await renderSection()
   await revoke(tree, 'Doomed key')
-  await vi.waitFor(() => expect(buttonByLabel(tree, 'orbitMcp.revoke')).toBeUndefined())
+  await vi.waitFor(() => expect(alertTexts(tree)).toEqual(['toast.errors.server']))
   expect(treeText(tree)).toContain('Doomed key')
   expect(treeText(tree)).toContain('Keep key')
-  expect(treeText(tree)).not.toContain('toast.errors.server')
+
+  let release!: () => void
+  revokeGate = new Promise((resolve) => { release = resolve })
+  revokeStatus = 200
+  await revoke(tree, 'Doomed key')
+  expect(alertTexts(tree)).toEqual([])
+  await act(() => { release() })
+  await vi.waitFor(() => expect(treeText(tree)).not.toContain('Doomed key'))
+  expect(alertTexts(tree)).toEqual([])
   await act(() => { tree.unmount() })
 })
 

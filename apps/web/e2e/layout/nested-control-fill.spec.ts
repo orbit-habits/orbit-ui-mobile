@@ -69,19 +69,22 @@ for (const width of [412, 1352]) {
       const profile = profileSchema.parse({ ...profileFixture, language: 'en', plan: 'pro', hasProAccess: true, hasGoogleConnection: true, themePreference: colorScheme })
       test.use({ viewport: { width, height: 915 }, colorScheme, appLocale: 'en', subscriptionState: 'trial', layoutProfile: profile, layoutCalendars: calendars })
 
-      test('keeps the Avisos row at rest while delete is under the pointer', async ({ page, context }) => {
-        const notifications = notificationsResponseSchema.parse({
-          items: [false, true].map((isRead) => createMockNotification({ id: `nested-${isRead}`, isRead })),
-          unreadCount: 1,
+      test.describe('Avisos', () => {
+        test.use({ guidedFlows: true })
+        test('keeps the Avisos row at rest while delete is under the pointer', async ({ page, context }) => {
+          const notifications = notificationsResponseSchema.parse({
+            items: [false, true].map((isRead) => createMockNotification({ id: `nested-${isRead}`, isRead })),
+            unreadCount: 1,
+          })
+          await setLayoutFixtureSession(context, [{ path: API.profile.get, body: profile }, { path: API.notifications.list, body: notifications }])
+          await page.goto('/notifications')
+          const rows = page.locator('[data-read]')
+          await expect(rows).toHaveCount(2)
+          for (const row of await rows.all()) {
+            const [body, remove] = [row.getByRole('button').first(), row.getByRole('button').last()]
+            await expectInnermostFill(page, surfaceOf(body), body, remove)
+          }
         })
-        await setLayoutFixtureSession(context, [{ path: API.profile.get, body: profile }, { path: API.notifications.list, body: notifications }])
-        await page.goto('/notifications')
-        const rows = page.locator('li[data-read]')
-        await expect(rows).toHaveCount(2)
-        for (const row of await rows.all()) {
-          const [body, remove] = [row.getByRole('button').first(), row.getByRole('button').last()]
-          await expectInnermostFill(page, surfaceOf(body), body, remove)
-        }
       })
 
       test('keeps the checklist template row at rest while delete is under the pointer', async ({ page, context }) => {

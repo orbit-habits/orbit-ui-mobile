@@ -9,6 +9,7 @@ import { habitDetailSchema, habitMetricsSchema } from '@orbit/shared/types/habit
 import { recapResponseSchema } from '@orbit/shared/types/gamification'
 import { buildRecapRequestUrl } from '@orbit/shared/utils'
 import { test } from './upgrade-fixtures'
+import { seedGuidedDeviceFlags } from './layout-test'
 import { LAYOUT_ORIGIN } from '../support/env'
 
 test.use({ appLocale: 'en' })
@@ -68,24 +69,28 @@ for (const width of [320, 412, 600, 844]) {
       test('the onboarding popup keeps its header and actions inside the safe viewport', async ({ page, context }) => {
         await context.clearCookies()
         await context.addCookies([{ name: 'i18n_locale', value: 'en', url: LAYOUT_ORIGIN }])
+        await seedGuidedDeviceFlags(page)
         await page.goto('/onboarding')
         const popup = page.getByRole('dialog')
         await expect(popup).toBeVisible()
-        await expectSafeTop(popup.locator('[data-shell-header]'))
-        expect((await popup.locator('[data-shell-header]').boundingBox())!.y).toBe(top)
-        const actions = popup.locator('[data-shell-bottom] button')
-        for (const action of await actions.all()) {
+        const header = popup.locator('[data-question-flow] header')
+        await expectSafeTop(header.locator('[data-flow-column]'))
+        expect((await header.boundingBox())!.y).toBe(top)
+        const primary = popup.locator('[data-flow-primary]')
+        await expect(primary).toBeVisible()
+        await primary.scrollIntoViewIfNeeded()
+        for (const action of await primary.getByRole('button').all()) {
           const box = (await action.boundingBox())!
           expect(box.y + box.height).toBeLessThanOrEqual(height - bottom)
         }
         const geometry = await popup.evaluate((element) => {
-          const shell = element.querySelector('[data-shell="wide"]')!
-          const actions = element.querySelector('[data-shell-bottom]')!
-          return { shellTop: shell.getBoundingClientRect().top, shellBottom: shell.getBoundingClientRect().bottom, actionsBottom: actions.getBoundingClientRect().bottom }
+          const screen = element.getBoundingClientRect()
+          const actions = element.querySelector('[data-flow-primary]')!.getBoundingClientRect()
+          return { screenTop: screen.top, screenBottom: screen.bottom, actionsBottom: actions.bottom }
         })
-        expect(geometry.shellTop).toBe(0)
-        expect(geometry.shellBottom).toBe(height)
-        expect(geometry.actionsBottom).toBeLessThanOrEqual(height)
+        expect(geometry.screenTop).toBe(0)
+        expect(geometry.screenBottom).toBe(height)
+        expect(geometry.actionsBottom).toBeLessThanOrEqual(height - bottom)
       })
 
       test('the Wrapped player keeps the header below the inset', async ({ page, context }) => {

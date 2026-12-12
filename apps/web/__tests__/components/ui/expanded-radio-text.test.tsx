@@ -8,6 +8,7 @@ import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import type axe from 'axe-core'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
+import { typeRoles } from '@orbit/shared/theme'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 
@@ -127,6 +128,7 @@ describe('expanded RadioRow personal text in Chromium', () => {
         bundler.onLoad({ filter: /.*/, namespace: 'editor-sentry' }, () => ({ contents: "export * from '@sentry/browser';", loader: 'js', resolveDir: process.cwd() }))
         bundler.onLoad({ filter: /hooks\/use-time-format\.ts$/ }, () => ({ contents: "export function useTimeFormat() { return { displayTime: (time) => time }; }", loader: 'js' }))
         bundler.onLoad({ filter: /hooks\/use-profile\.ts$/ }, () => ({ contents: "export const useHasProAccess = () => true; export const useProfile = () => ({ profile: { hasProAccess: true, uses24HourClock: true, timeZone: 'UTC', weekStartDay: 1, language: 'en' } });", loader: 'js' }))
+        bundler.onLoad({ filter: /hooks\/use-flag\.ts$/ }, () => ({ contents: "export const useFlag = () => false;", loader: 'js' }))
         bundler.onLoad({ filter: /hooks\/use-config\.ts$/ }, () => ({ contents: "import { DEFAULT_CONFIG } from '@orbit/shared/types/config'; export const useConfig = () => ({ config: DEFAULT_CONFIG });", loader: 'js', resolveDir: process.cwd() }))
         bundler.onLoad({ filter: /hooks\/use-reminder-permission\.ts$/ }, () => ({ contents: "export const useReminderPermission = () => ({ requestPermission: () => {}, toggleReminder: () => {}, showNotice: false });", loader: 'js' }))
         bundler.onLoad({ filter: /lib\/server-fetch\.ts$/ }, () => ({ contents: "export { readEditorParentFixture as serverAuthFetch } from './__tests__/support/editor-parent-owner'; export async function serverAuthMutate() { throw new Error('Unexpected geometry fixture write'); }", loader: 'js', resolveDir: process.cwd() }))
@@ -324,7 +326,7 @@ describe('expanded RadioRow personal text in Chromium', () => {
       await page.addStyleTag({ content: ':root { font-size: 32px; }' })
       await loadAppFonts(page)
       for (const slot of ['list-row-title', 'list-row-description']) {
-        const text = page.locator(`[data-slot="${slot}"]`)
+        const text = page.locator(`[data-slot="${slot}"][data-fit], [data-slot="${slot}"] > [data-fit]`)
         await expect.poll(() => text.evaluate((element) => {
           const style = getComputedStyle(element)
           return parseFloat(style.lineHeight) / parseFloat(style.fontSize)
@@ -341,7 +343,7 @@ describe('expanded RadioRow personal text in Chromium', () => {
     const page = await mount(label, 'light', composition)
     try {
       for (const slot of ['list-row-title', 'list-row-description']) {
-        const text = page.locator(`[data-slot="${slot}"]`)
+        const text = page.locator(`[data-slot="${slot}"][data-fit], [data-slot="${slot}"] > [data-fit]`)
         await expect.poll(() => text.evaluate((element) => {
           const style = getComputedStyle(element)
           return parseFloat(style.lineHeight) / parseFloat(style.fontSize)
@@ -350,10 +352,10 @@ describe('expanded RadioRow personal text in Chromium', () => {
       }
       await page.setViewportSize({ width: 2000, height: 915 })
       for (const slot of ['list-row-title', 'list-row-description']) {
-        await expect.poll(() => page.locator(`[data-slot="${slot}"]`).evaluate((element) => {
+        await expect.poll(() => page.locator(`[data-slot="${slot}"][data-fit], [data-slot="${slot}"] > [data-fit]`).evaluate((element) => {
           const style = getComputedStyle(element)
           return parseFloat(style.lineHeight) / parseFloat(style.fontSize)
-        })).toBe(1.25)
+        })).toBeCloseTo(composition === 'expandedStack' && slot === 'list-row-title' ? typeRoles.row.lineHeight : 1.25, 5)
       }
     } finally { await page.close() }
   })

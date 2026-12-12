@@ -5,6 +5,9 @@
    (pointer: fine) too, so a touch tap cannot latch a hover state. */
 @plugin "../tailwind-hover-variant.mjs";
 
+/* A phone as short as an iPhone SE (667 px) or shorter: the guided flow tightens its gaps so one question fits with no scroll. */
+@custom-variant short (@media (max-height: 700px));
+
 input[aria-hidden="true"],
 select[aria-hidden="true"] {
   display: none;
@@ -634,12 +637,6 @@ select[aria-hidden="true"] {
 .orbit-sheet-full-title {
   margin: var(--orbit-space-0);
   padding-bottom: var(--orbit-space-16);
-  font-family: var(--font-sans);
-  font-size: 1.0625rem;
-  line-height: 1.55;
-  color: var(--fg-1);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .orbit-sheet-close {
@@ -963,6 +960,13 @@ select[aria-hidden="true"] {
   [data-question-flow] .orbit-option-card {
     min-height: var(--pill-visible-min);
     padding-block: var(--orbit-space-8);
+  }
+}
+
+/* On a phone as short as an iPhone SE the one-question flow draws its option cards at the 48 touch target, so a question with four options and the empty-submit hint still fits with no scroll. */
+@media (max-height: 700px) and (max-width: 1023px) {
+  [data-question-flow] .orbit-option-card {
+    min-height: 48px;
   }
 }
 
@@ -1899,6 +1903,20 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   overflow-wrap: anywhere;
   max-width: 65ch;
   text-wrap: pretty;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.today-astra-line[data-orbit-line] .today-astra-sentence {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 2lh;
+}
+
+.today-astra-line[data-orbit-line] .today-astra-sentence > span:not([data-summary-skeleton], .sr-only) {
+  display: -webkit-box;
+  overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }

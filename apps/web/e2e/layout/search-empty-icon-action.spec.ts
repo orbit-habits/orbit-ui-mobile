@@ -20,9 +20,10 @@ async function measureEmptyState(page: Page, column: Locator, actionName: string
       return { left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom }
     }
     const button = element.querySelector(`button[aria-label="${name}"]`)!
-    const [title, body] = [...element.querySelectorAll(':scope > p')]
+    const paragraphs = [...element.querySelectorAll(':scope > p')]
+    const [title, body] = paragraphs.length > 1 ? paragraphs : [undefined, paragraphs[0]]
     return {
-      title: box(title!),
+      title: title ? box(title) : null,
       body: box(body!),
       paint: box(button),
       glyph: box(button.querySelector('svg')!),
@@ -41,14 +42,14 @@ function expectStartEdgeAction(geometry: Awaited<ReturnType<typeof measureEmptyS
   expect(geometry.paint.right - geometry.paint.left - 2 * geometry.hitExtension, detail).toBe(48)
   expect(Math.abs(centre(geometry.glyph).x - centre(geometry.paint).x), detail).toBeLessThanOrEqual(0.5)
   expect(Math.abs(centre(geometry.glyph).y - centre(geometry.paint).y), detail).toBeLessThanOrEqual(0.5)
-  expect(Math.abs(geometry.body.left - geometry.title.left), detail).toBeLessThanOrEqual(0.5)
-  expect(Math.abs(geometry.glyph.left - geometry.title.left), detail).toBeLessThanOrEqual(0.5)
+  expect(Math.abs(geometry.glyph.left - geometry.body.left), detail).toBeLessThanOrEqual(0.5)
+  if (geometry.title) expect(Math.abs(geometry.body.left - geometry.title.left), detail).toBeLessThanOrEqual(0.5)
 }
 
 for (const width of [412, 1280]) {
   for (const [locale, words] of [['en', en], ['pt-BR', ptBr]] as const) {
     test.describe(`habit search empty state icon action at ${width}px in ${locale}`, () => {
-      test.use({ appLocale: locale, viewport: { width, height: 915 } })
+      test.use({ appLocale: locale, viewport: { width, height: 915 }, guidedFlows: true })
 
       test('starts the Hoje clear glyph on the empty text column', async ({ page, context }) => {
         await setLayoutFixtureSession(context, [
@@ -72,6 +73,7 @@ for (const width of [412, 1280]) {
         ])
         await page.goto('/search')
         await page.locator('#orbit-main').getByRole('combobox', { name: words.habits.search.question }).fill(query)
+        await expect(page.locator('#orbit-main').locator('[data-search-line="miss"]')).toBeVisible()
         const column = page.locator('#orbit-main').getByText(words.habits.search.emptyBody, { exact: true }).locator('..')
         expectStartEdgeAction(await measureEmptyState(page, column, words.habits.search.create))
       })

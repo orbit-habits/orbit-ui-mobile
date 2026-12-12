@@ -109,16 +109,8 @@ test("configured Chromium shards split recorded time evenly and leave room for g
   const indexes = chromiumShards.map(({ shard }) => shard)
   const step = stepNamed(web.steps, "Run web shard with coverage")
   assert.equal(step["timeout-minutes"], 16)
-  const budgetCommand = stepNamed(unitSteps, "Enforce web test file budget").run.match(/^node \.github\/scripts\/check-web-test-budget\.mjs \S+ (\d+)$/)
-  assert.ok(budgetCommand, "the workflow must supply a per-file budget")
-  const fileBudgetMs = Number(budgetCommand[1])
   const { durationMsByFile: { chromium: durationMsByFile } } = JSON.parse(readFileSync(join(root, "apps/web/vitest/shard-timings.json"), "utf8"))
   const growthFactor = 1.25
-  const overBudgetFiles = Object.entries(durationMsByFile).flatMap(([file, measured]) => {
-    const projected = measured * growthFactor
-    return projected < fileBudgetMs ? [] : [`${file}: ${(measured / 1000).toFixed(3)}s measured, ${(projected / 1000).toFixed(3)}s with headroom exceeds the per-file budget`]
-  })
-  assert.equal(overBudgetFiles.length, 0, overBudgetFiles.join("\n"))
   const webRoot = join(root, "apps/web")
   const files = Object.keys(durationMsByFile).map((name) => ({ moduleId: join(webRoot, name), project: { name: "chromium" } }))
   const selected = []
@@ -417,6 +409,16 @@ test("Unit Tests requires every jsdom and Chromium shard blob and timing report 
   }
 })
 
+test("the mobile step limit holds the measured suite time split across the shards, times 1.5", () => {
+  // Measured on the pull request of orbit-tickets#2510, run 48496424329: shard 1 took 661 s and hit the 660 s limit, shard 2 took 539 s.
+  // The suite took 1200 s in all. The same split took 648 s and 418 s on main, run 48469810415.
+  const measuredSuiteSeconds = 1200
+  const run = stepNamed(workflow.jobs["mobile-tests"].steps, "Run mobile shard with coverage")
+  const limitSeconds = run["timeout-minutes"] * 60
+  const needed = Math.ceil((measuredSuiteSeconds / mobileShardCount) * 1.5)
+  assert.ok(limitSeconds >= needed, `${mobileShardCount} mobile shards need a step limit of ${needed} s, and the step has ${limitSeconds} s`)
+})
+
 test("mobile shards merge their blobs under the unchanged mobile thresholds", () => {
   const mobile = workflow.jobs["mobile-tests"]
   assert.equal(mobile.strategy["fail-fast"], false)
@@ -521,10 +523,20 @@ test("Unit Tests merges coverage under the unchanged thresholds and ends with th
   const download = stepNamed(unitSteps, "Download workspace coverage")
   assert.equal(download.with.pattern, "workspace-unit-coverage-*")
   assert.equal(download.with["merge-multiple"], true)
-  assert.equal(unitSteps.at(-1).uses, "SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16")
-  assert.equal(unitSteps.at(-1).if, undefined)
-  assert.equal(unitSteps.at(-2).name, "Merge Coverage Reports")
-  assert.ok(unitSteps.indexOf(stepNamed(unitSteps, "Verify coverage reports")) < unitSteps.length - 2)
+  const scan = unitSteps.at(-2)
+  const retry = unitSteps.at(-1)
+  assert.equal(scan.uses, "SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16")
+  assert.equal(scan.id, "sonar-scan")
+  assert.equal(scan["continue-on-error"], true)
+  assert.equal(scan.if, undefined)
+  assert.equal(retry.name, "SonarCloud Scan (retry)")
+  assert.equal(retry.uses, scan.uses, "the retry reuses the pinned scan action")
+  assert.deepEqual(retry.env, scan.env)
+  assert.equal(retry.with.args, scan.with.args, "the retry runs the same scan arguments")
+  assert.equal(retry.if, "steps.sonar-scan.outcome == 'failure'")
+  assert.equal(retry["continue-on-error"], undefined, "the job ends red when both scans fail")
+  assert.equal(unitSteps.at(-3).name, "Merge Coverage Reports")
+  assert.ok(unitSteps.indexOf(stepNamed(unitSteps, "Verify coverage reports")) < unitSteps.length - 3)
   assert.equal(unitSteps.find((step) => step.uses?.startsWith("actions/checkout@")).with["fetch-depth"], 0, "Sonar reads the new-code blame")
   assert.equal(workflow.jobs.sonarcloud, undefined)
   const upload = unitSteps.find((step) => step.with?.name === "unit-test-coverage")

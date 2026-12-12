@@ -1,0 +1,59 @@
+/**
+ * The hold record of an eval run. A run against the shared target writes `eval-hold.json` in the driver state directory
+ * when it starts and removes it when it ends. While the record is live, the release train releases no API commit, because a
+ * release in the middle of a run would mix two builds in one run. The run renews the record on a timer, so a run that dies
+ * without a clean exit stops holding after `HOLD_TTL_MS`.
+ */
+
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { join } from "node:path"
+
+export const HOLD_FILE = "eval-hold.json"
+export const HOLD_TTL_MS = 30 * 60 * 1000
+export const HOLD_RENEW_MS = 5 * 60 * 1000
+
+/** The `orbit-drive` directory in the git common directory of a checkout. Every worktree of the repository shares it, so the train and a run in another worktree read the same file. */
+export const driveStateDir = (checkout) => {
+  const result = spawnSync("git", ["-C", checkout, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" })
+  if (result.status !== 0) throw new Error(`git could not name the common directory of ${checkout}: ${result.stderr.trim()}`)
+  return join(result.stdout.trim(), "orbit-drive")
+}
+
+const holdFile = (stateDir) => join(stateDir, HOLD_FILE)
+
+/** The record of a live hold, or null when there is none, it expired, or the file is unreadable. */
+export const liveHold = (stateDir, now) => {
+  try {
+    const record = JSON.parse(readFileSync(holdFile(stateDir), "utf8"))
+    return record?.target === "staging" && Date.parse(record.expiresAt) > now ? record : null
+  } catch {
+    return null
+  }
+}
+
+/** The text that the train gives as the reason of a held step. */
+export const holdReason = (record) => `an eval run against ${record.target} holds the API release: run ${record.run} at ${String(record.commit).slice(0, 9)} since ${record.startedAt} until ${record.expiresAt}`
+
+/** Writes the hold of one run and renews it on a timer. `stop()` removes the file when it still names this run. Call it once at the start of the run. */
+export const startEvalHold = ({ stateDir, run, commit, now = Date.now }) => {
+  mkdirSync(stateDir, { recursive: true })
+  const startedAt = new Date(now()).toISOString()
+  const write = () => writeFileSync(holdFile(stateDir), `${JSON.stringify({ startedAt, expiresAt: new Date(now() + HOLD_TTL_MS).toISOString(), target: "staging", commit, run })}\n`)
+  write()
+  const timer = setInterval(() => { try { write() } catch { /* the next renewal tries again */ } }, HOLD_RENEW_MS)
+  timer.unref()
+  let stopped = false
+  const stop = () => {
+    if (stopped) return
+    stopped = true
+    clearInterval(timer)
+    try {
+      if (JSON.parse(readFileSync(holdFile(stateDir), "utf8")).run === run) rmSync(holdFile(stateDir), { force: true })
+    } catch { /* no record, or a record of another run: nothing to remove */ }
+  }
+  process.once("exit", stop)
+  // A signal with no other listener ends the process without an exit event, so stop first and raise the signal again.
+  for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => { stop(); process.kill(process.pid, signal) })
+  return { stop }
+}

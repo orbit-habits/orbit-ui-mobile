@@ -20,12 +20,13 @@ export const MAX_DELETED_CHROMIUM_TESTS = 3
 
 /**
  * The files that a tool writes, so no reviewer reads them. Each entry matches a whole path: lockfiles, snapshots and shard
- * timings in `ui`, plus EF Core migration designer files, the model snapshot and generated OpenAPI documents in `api`.
+ * timings in `ui`, the exported catalog of the Orbit AI tools (`generate-catalog.mjs --check` reproduces it), plus EF Core migration designer files, the model snapshot and generated OpenAPI documents in `api`.
  */
 export const GENERATED = Object.freeze([
   /^apps\/web\/vitest\/shard-timings\.json$/,
   /^\.github\/layout-shard-timings\.json$/,
   /(?:^|\/)package-lock\.json$/,
+  /^evals\/astra\/catalog\.yaml$/,
   /(?:^|\/)__snapshots__\/[^/]*\.snap$/,
   /(?:^|\/)Migrations\/[^/]+\.Designer\.cs$/,
   /(?:^|\/)Migrations\/[^/]+ModelSnapshot\.cs$/,
@@ -50,6 +51,24 @@ const git = (cwd, args, encoding = "utf8") => {
 }
 
 const topLevel = (cwd) => git(cwd, ["rev-parse", "--show-toplevel"]).trim()
+
+/** The git config key that holds the base branch of a stacked branch. The driver writes it, and a worker hook and the push step read it. */
+export const baseConfigKey = (branch) => `branch.${branch}.orbitBase`
+
+/**
+ * The base ref of the branch checked out at `cwd`: `origin/<base>` of a stacked branch, else `origin/main`. The driver writes the key from the
+ * base of the open pull request at every launch and unsets it once the pull request targets main, so a merged parent never stays the base.
+ * No fetch prunes, so the remote ref of a merged parent outlives its branch and proves nothing about the base.
+ */
+export const baseRefOf = (cwd) => {
+  try {
+    const base = git(cwd, ["config", "--get", baseConfigKey(git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]).trim())]).trim()
+    git(cwd, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${base}`])
+    return `origin/${base}`
+  } catch {
+    return "origin/main"
+  }
+}
 
 /**
  * The commit that a change starts from. During a merge, the merged commit counts as a head too, so the lines that arrive
@@ -109,19 +128,20 @@ const untrackedFile = (top, path) => {
 /**
  * One `{ path, status, additions, deletions, binary }` for each path of the worktree at `cwd` that differs from the merge
  * base with `base` (committed, staged or not), then one for each untracked file. On a clean worktree this is the diff of
- * `<base>...HEAD`.
+ * `<base>...HEAD`. With `head`, only the commits of `<base>...<head>`: no worktree file counts, so the checkout can be on any branch.
  */
-export const gitFiles = ({ cwd, base }) => {
+export const gitFiles = ({ cwd, base, head }) => {
   const top = topLevel(cwd)
-  const from = mergeBaseOf(top, base)
-  const statuses = statusOf(git(top, ["diff", "-M", "--name-status", "-z", from, "--"]))
-  const counts = countsOf(git(top, ["diff", "-M", "--numstat", "-z", from, "--"]))
+  const from = mergeBaseOf(top, base, head)
+  const range = head === undefined ? [from] : [from, head]
+  const statuses = statusOf(git(top, ["diff", "-M", "--name-status", "-z", ...range, "--"]))
+  const counts = countsOf(git(top, ["diff", "-M", "--numstat", "-z", ...range, "--"]))
   const tracked = [...statuses].map(([path, status]) => {
     const count = counts.get(path)
     if (count === undefined) throw new Error(`git gave a status for ${path} and no count`)
     return { path, status, ...count }
   })
-  return [...tracked, ...untrackedPaths(top).map((path) => untrackedFile(top, path))]
+  return head === undefined ? [...tracked, ...untrackedPaths(top).map((path) => untrackedFile(top, path))] : tracked
 }
 
 const fileLines = ({ path, status, additions, deletions, binary }, proved) =>

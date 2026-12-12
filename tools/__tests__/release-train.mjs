@@ -1,9 +1,11 @@
 /** Table tests of the release train: a simulated GitHub, the exact dispatches and the saved state. No network. */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join, relative } from "node:path"
 
+import { HOLD_FILE } from "../lib/eval-hold.mjs"
 import { appStoreBuildNumber, CADENCE_MS, dispatchArguments, healthUrl, manualStepsOf, nextAction, readTrainState, realPorts, releaseTick, requestTrain, RETRY_MS, needsTerraformFirst, trainSummary, TRAIN_FILE } from "../lib/release-train.mjs"
+import { scenario } from "./_drive-tick.mjs"
 import { T, root, same } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("./release-train-fixture.json", import.meta.url), "utf8"))
@@ -167,6 +169,16 @@ const fullTrainCases = async () => {
   T("release-train: the summary names the newest train", trainSummary(w.stateDir).includes("complete") && trainSummary(w.stateDir).includes("ios-production verified"), trainSummary(w.stateDir))
 }
 
+/** The release loop of the driver ticks each 60 seconds: a step whose run ended moves to verified on the next tick, whatever else the driver does. */
+const loopCases = async () => {
+  const w = world()
+  await releaseTick(w.context(w.ports()))
+  const dispatched = w.state().train.steps[0].state
+  w.clock.now += 60 * 1000
+  await releaseTick(w.context(w.ports()))
+  same("release-train: a step whose run ended is verified on the release tick 60 seconds after its dispatch", [dispatched, w.state().train.steps[0].state], ["dispatched", "verified"])
+}
+
 const cadenceCases = async () => {
   const w = world()
   await w.drain()
@@ -290,6 +302,51 @@ const scopeCases = async () => {
   const fresh = world({ plan: planOf({ web: { deployed: null }, api: { needs: false }, landing: { needs: false }, android: { needs: false } }), files: { ui: [] } })
   await fresh.drain()
   same("release-train: a service with no baseline always releases", releaseDispatches(fresh.events).length, 2)
+}
+
+/** An eval run against staging holds both API steps through the existing hold path, and only the API. */
+const evalHoldCases = async () => {
+  const hold = (w, { expiresInMs = HOUR, target = "staging" } = {}) => writeFileSync(join(w.stateDir, HOLD_FILE), `${JSON.stringify({ startedAt: new Date(w.clock.now).toISOString(), expiresAt: new Date(w.clock.now + expiresInMs).toISOString(), target, commit: NEW.api, run: "core-must-pass-1a2b3c4d" })}\n`)
+  const heldIds = (w) => w.state().train.steps.filter((step) => step.state === "held").map((step) => step.id)
+  const dispatched = (w) => dispatchesOf(w.events).map((event) => event.match(/orbit-[a-z-]+/)?.[0] ?? event.split(" ")[1])
+
+  const live = world()
+  hold(live)
+  await live.drain()
+  const reason = live.state().train.steps[0].reason
+  same("release-train: a live eval hold holds both API steps with a reason that names the run and the expiry, files no ticket and dispatches no API release",
+    [heldIds(live), reason.includes("core-must-pass-1a2b3c4d"), reason.includes(new Date(START + HOUR).toISOString()), live.tickets.holds.length, releaseDispatches(live.events).some((entry) => entry.startsWith("orbit-api"))], [["api-staging", "api-production"], true, true, 0, false])
+  same("release-train: a live eval hold holds no web, landing or mobile step", [live.state().train.steps.filter((step) => step.service !== "api").every((step) => step.state === "verified"), live.state().train.status], [true, "complete"])
+
+  const expired = world()
+  hold(expired, { expiresInMs: -1000 })
+  await expired.drain()
+  same("release-train: an expired eval hold holds nothing", [heldIds(expired), releaseDispatches(expired.events).filter((entry) => entry.startsWith("orbit-api"))], [[], ["orbit-api staging", "orbit-api production"]])
+
+  const other = world()
+  hold(other, { target: "production" })
+  await other.drain()
+  same("release-train: a hold record for another target holds nothing", heldIds(other), [])
+
+  const none = world()
+  await none.drain()
+  same("release-train: with no eval hold the train releases the API as before", [heldIds(none), releaseDispatches(none.events).filter((entry) => entry.startsWith("orbit-api")).length], [[], 2])
+
+  const midway = world()
+  await midway.tick()
+  hold(midway)
+  await midway.drain()
+  same("release-train: a hold that starts after the API staging dispatch lets that run finish and holds the API production step",
+    [midway.state().train.steps.filter((step) => step.service === "api").map((step) => `${step.id} ${step.state}`), releaseDispatches(midway.events).filter((entry) => entry.startsWith("orbit-api"))], [["api-staging verified", "api-production held"], ["orbit-api staging"]])
+
+  const ended = world()
+  hold(ended, { expiresInMs: 3 * HOUR })
+  await ended.drain()
+  const first = ended.state().train.id
+  ended.clock.now += 4 * HOUR
+  await ended.drain()
+  same("release-train: after the hold ends the next train plans the API again at once, inside the cadence",
+    [ended.state().train.id !== first, releaseDispatches(ended.events).filter((entry) => entry.startsWith("orbit-api"))], [true, ["orbit-api staging", "orbit-api production"]])
 }
 
 const holdCases = async () => {
@@ -698,6 +755,75 @@ const stoppedCases = async () => {
   same("release-train: a stopped train reads the plan inside the 4 hour cadence, so a merge starts a train at once", idle.events.filter((event) => event === "plan").length, plansBefore + 1)
 }
 
+/** A world whose train files its tickets through the ticket port of the driver, on a GitHub that keeps each ticket open. */
+const drivenWorld = (options) => {
+  const w = world(options)
+  const open = []
+  const { env, release } = scenario({ releasePorts: w.ports(), routes: [["issue list", () => JSON.stringify(open)]] })
+  env.now = () => w.clock.now
+  env.github.createTicket = async ({ title }) => {
+    open.push({ number: 901 + open.length, title })
+    return { number: open.at(-1).number }
+  }
+  /** Releases until the next train ends. Returns the step where it stopped or held, and the ticket that it names. */
+  const nextTrain = async () => {
+    const previous = readTrainState(env.stateDir).train?.id
+    w.clock.now += CADENCE_MS
+    for (let count = 0; count < 10; count++) {
+      await release()
+      w.clock.now += TICK
+      const { train } = readTrainState(env.stateDir)
+      if (train.id !== previous && (train.status === "complete" || train.bug !== null)) {
+        const step = train.steps.find((entry) => entry.id === train.stoppedAt || entry.ticket !== undefined)
+        return [step.id, train.bug ?? step.ticket]
+      }
+    }
+    return null
+  }
+  return { ports: w.ports(), nextTrain }
+}
+
+const moveCommits = (plan, letter) => {
+  for (const service of plan.services) {
+    service.dispatchCommand = service.dispatchCommand?.replace(service.plannedSha, sha(letter))
+    service.plannedSha = sha(letter)
+  }
+}
+
+/** The plan in which only `name` has a release to make. */
+const planOnly = (name) => planOf(Object.fromEntries(["api", "web", "landing", "android"].filter((other) => other !== name).map((other) => [other, { needs: false }])))
+
+/** A release ticket stays only while it names the cause. The cause of a stop is unknown, so a new planned commit is a new cause. */
+const ticketReuseCases = async () => {
+  for (const [service, planned, workflow] of [["api", "api", "release.yml"], ["web", "web", "release.yml"], ["landing", "landing", "release.yml"], ["android", "android", "android-release.yml"], ["ios", "android", "ios-release.yml"]]) {
+    const plan = planOnly(planned)
+    const driven = drivenWorld({ plan })
+    const { dispatch } = driven.ports
+    driven.ports.dispatch = async (args) => {
+      if (args[2] === workflow) throw new Error("HTTP 422")
+      return dispatch(args)
+    }
+    const first = await driven.nextTrain()
+    moveCommits(plan, "e")
+    const atNewCommit = await driven.nextTrain()
+    const retry = await driven.nextTrain()
+    same(`release-train: a stop of ${service} at a new planned commit files its own Bug ticket, and a retry at that commit keeps it`,
+      [first, atNewCommit, retry], [[`${service}-staging`, 901], [`${service}-staging`, 902], [`${service}-staging`, 902]])
+  }
+
+  const terraform = (number) => ({ number, text: "- Run terraform apply for the Render service" })
+  const plan = planOnly("api")
+  const manual = {}
+  const driven = drivenWorld({ plan, manual })
+  const held = []
+  for (const [letter, numbers] of [["a", [11]], ["e", [11]], ["f", [12, 11]], ["0", [12]]]) {
+    moveCommits(plan, letter)
+    manual.api = numbers.map(terraform)
+    held.push((await driven.nextTrain())?.[1])
+  }
+  same("release-train: a hold at a new planned commit keeps its ticket for the same pull requests and files its own for other pull requests", held, [901, 901, 902, 903])
+}
+
 const mobileCases = async () => {
   let moves = 0
   const moved = world()
@@ -871,15 +997,18 @@ const noMergeHoldCases = async () => {
 export const cases = async () => {
   await fullTrainCases()
   await ownerCases()
+  await loopCases()
   await cadenceCases()
   await failureCases()
   await restartCases()
   await scopeCases()
   await holdCases()
+  await evalHoldCases()
   await refusalCases()
   await lostRunCases()
   await noGreenCases()
   await stoppedCases()
+  await ticketReuseCases()
   await mobileCases()
   await noMergeHoldCases()
   await requestCases()

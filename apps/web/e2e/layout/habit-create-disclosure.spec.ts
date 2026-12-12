@@ -1,4 +1,4 @@
-import { expect, type Locator } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { API } from '@orbit/shared/api'
 import { orbitMascotHeight } from '@orbit/shared/contracts/brand'
 import { dateInterpretationSchema } from '@orbit/shared/types/habit'
@@ -31,6 +31,19 @@ async function assertInlineGlyph(phrase: Locator, glyph: Locator, date: Locator)
   expect(dateBounds.y).toBeGreaterThanOrEqual(fieldBounds.y + fieldBounds.height)
   expect(dateBounds.width).toBeGreaterThanOrEqual(48)
   expect(dateBounds.height).toBeGreaterThanOrEqual(48)
+}
+
+async function openWhenQuestion(page: Page, messages: typeof en) {
+  await page.goto('/habits/new')
+  await page.getByRole('textbox', { name: messages.habits.flow.what.label, exact: true }).fill('Read a book')
+  await page.getByRole('button', { name: messages.habits.flow.continue, exact: true }).click()
+  await expect(page.getByRole('group', { name: messages.habits.flow.when.question, exact: true })).toBeVisible()
+  return {
+    words: page.getByRole('textbox', { name: messages.habits.flow.when.freeLabel, exact: true }),
+    date: page.getByRole('button', { name: new RegExp(`^${messages.habits.flow.when.calendar},`) }),
+    time: page.getByRole('group', { name: messages.habits.flow.time.question, exact: true }),
+    back: page.locator('[data-question-flow]').getByRole('button', { name: messages.habits.flow.back, exact: true }),
+  }
 }
 
 for (const locale of ['pt-BR', 'en'] as const) {
@@ -140,6 +153,58 @@ for (const locale of ['pt-BR', 'en'] as const) {
   }
 }
 
+for (const locale of ['pt-BR', 'en'] as const) {
+  for (const width of [320, 360, 384, 412, 1352]) {
+    for (const mode of ['dark', 'light'] as const) {
+      for (const scale of [1, 2]) {
+        test.describe(`guided habit date question ${locale} ${mode} ${width}px ${scale}x`, () => {
+          test.use({ appLocale: locale, guidedFlows: true, layoutProfile: { themePreference: mode, aiMessagesUsed: 0, aiMessagesLimit: 5 }, viewport: { width, height: 1000 } })
+          test('keeps the local date, the Orbit read in the field and every answer in reach', async ({ page, context }) => {
+            const interpretedDate = '2026-09-27'
+            const interpreted = dateInterpretationSchema.parse({ date: interpretedDate, referenceDate: LAYOUT_FIXED_TIME.slice(0, 10) })
+            await setLayoutFixtureSession(context, [{ method: 'POST', path: API.habits.interpretDate, body: interpreted, delayMs: 3000 }])
+            const messages = locale === 'en' ? en : ptBr
+            const { words, date, time, back } = await openWhenQuestion(page, messages)
+            if (scale === 2) await page.addStyleTag({ content: ':root{font-size:32px!important}' })
+            await page.evaluate(() => document.fonts.ready)
+            const geometry = await page.locator('[data-question-flow]').evaluate((element) => ({
+              scroll: document.documentElement.scrollWidth,
+              viewport: innerWidth,
+              controls: Array.from(element.querySelectorAll('[data-option-card], button[aria-haspopup="dialog"]')).map((control) => {
+                const bounds = control.getBoundingClientRect()
+                return { width: bounds.width, height: bounds.height, left: bounds.left, right: bounds.right }
+              }),
+            }))
+            expect(geometry.scroll).toBeLessThanOrEqual(geometry.viewport + 1)
+            expect(geometry.controls).toHaveLength(5)
+            const compactOptionHeight = 44
+            const minimumHeight = width >= 1024 ? compactOptionHeight : 48
+            for (const control of geometry.controls) {
+              expect(control.width).toBeGreaterThanOrEqual(48)
+              expect(control.height).toBeGreaterThanOrEqual(minimumHeight)
+              expect(control.left).toBeGreaterThanOrEqual(0)
+              expect(control.right).toBeLessThanOrEqual(width)
+            }
+            await words.fill(locale === 'en' ? 'on the 26th' : 'dia 26')
+            await expect(date).toHaveText(formatLocaleDate('2026-09-26', locale))
+            const phrase = locale === 'en' ? 'after vacation' : 'depois das férias'
+            await words.fill(phrase)
+            await words.press('Enter')
+            const pending = page.getByRole('status', { name: messages.habits.form.dateInterpreting, exact: true })
+            await expect(pending).toBeVisible()
+            await assertInlineGlyph(words, pending, date)
+            await expect(time).toBeVisible()
+            await back.click()
+            await expect(date).toHaveText(formatLocaleDate(interpretedDate, locale))
+            await expect(words).toHaveValue(phrase)
+            await expect(words).not.toHaveAttribute('aria-invalid', 'true')
+          })
+        })
+      }
+    }
+  }
+}
+
 for (const locale of ['en', 'pt-BR'] as const) {
   test.describe(`habit date before profile loading in ${locale}`, () => {
     test.use({ appLocale: locale, layoutProfile: { themePreference: 'light' }, viewport: { width: 384, height: 1000 } })
@@ -176,34 +241,33 @@ for (const locale of ['en', 'pt-BR'] as const) {
 for (const locale of ['pt-BR', 'en'] as const) {
   for (const unavailable of ['offline', 'allowance'] as const) {
     test.describe(`automatic habit date recovery in ${locale} when ${unavailable}`, () => {
-      test.use({ appLocale: locale, viewport: { width: 320, height: 1000 }, layoutProfile: { aiMessagesUsed: unavailable === 'allowance' ? 5 : 0, aiMessagesLimit: 5 } })
+      test.use({ appLocale: locale, guidedFlows: true, viewport: { width: 320, height: 1000 }, layoutProfile: { aiMessagesUsed: unavailable === 'allowance' ? 5 : 0, aiMessagesLimit: 5 } })
       test('keeps local parsing and manual selection without calling Astra', async ({ page, context }) => {
         const messages = locale === 'en' ? en : ptBr
-        await page.goto('/habits/new')
-        const screen = page.locator('[data-habit-create-screen]')
-        await screen.getByRole('radio', { name: new RegExp(messages.habits.form.typeTask) }).click()
-        const phrase = screen.getByRole('textbox', { name: messages.habits.form.datePhrase, exact: true })
-        const date = screen.getByRole('button', { name: new RegExp(messages.habits.form.taskDate) })
+        const { words, date, time, back } = await openWhenQuestion(page, messages)
         const consultations: string[] = []
         page.on('request', (request) => {
           if (request.method() === 'POST' && new URL(request.url()).pathname === '/habits/new') consultations.push(request.url())
         })
         if (unavailable === 'offline') await context.setOffline(true)
-        await phrase.fill(locale === 'en' ? 'tomorrow' : 'amanhã')
+        await words.fill(locale === 'en' ? 'tomorrow' : 'amanhã')
         await expect(date).toHaveText(formatLocaleDate('2026-09-05', locale))
-        await phrase.fill(locale === 'en' ? 'on the 3rd' : 'dia 3')
+        await words.fill(locale === 'en' ? 'on the 3rd' : 'dia 3')
         await expect(date).toHaveText(formatLocaleDate('2026-10-03', locale))
-        await phrase.fill(locale === 'en' ? 'after vacation' : 'depois das férias')
-        await expect(phrase).toHaveAttribute('aria-invalid', 'true')
-        await expect(screen.getByText(messages.habits.form.datePhraseUnresolved, { exact: true })).toBeVisible()
+        await words.fill(locale === 'en' ? 'after vacation' : 'depois das férias')
+        await words.press('Enter')
+        await expect(words).toHaveAttribute('aria-invalid', 'true')
+        await expect(page.getByText(messages.habits.flow.when.unresolved, { exact: true })).toBeVisible()
         await page.waitForTimeout(1000)
         expect(consultations).toEqual([])
-        await expect(screen.getByRole('status', { name: /Astra/ })).toHaveCount(0)
+        await expect(page.getByRole('status', { name: messages.habits.form.dateInterpreting, exact: true })).toHaveCount(0)
         await expect(date).toBeEnabled()
         await date.click()
         await page.locator('button[data-day="2026-10-03"]').click()
-        await expect(phrase).toHaveValue('')
-        await expect(phrase).not.toHaveAttribute('aria-invalid', 'true')
+        await expect(time).toBeVisible()
+        await back.click()
+        await expect(words).toHaveValue('')
+        await expect(words).not.toHaveAttribute('aria-invalid', 'true')
         await expect(date).toHaveText(formatLocaleDate('2026-10-03', locale))
         if (unavailable === 'offline') await context.setOffline(false)
       })

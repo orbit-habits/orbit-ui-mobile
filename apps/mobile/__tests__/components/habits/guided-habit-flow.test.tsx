@@ -225,6 +225,23 @@ describe.each([
     tree.unmount()
   })
 
+  it.each(['an option', 'the calendar'])('scenario 6b: drops the unreadable words and their line once the person answers with %s', async (control) => {
+    const tree = renderNavigation(<Harness />)
+    await phrase(tree, locale === 'en' ? 'call the bank' : 'ligar para o banco')
+    await type(tree, flowCopy().when.freeLabel, 'quando der vontade')
+    await submitField(tree, flowCopy().when.freeLabel)
+    if (control === 'an option') await tap(tree, flowCopy().when.tomorrow)
+    else {
+      const picker = tree.hosts().find((node) => node.props.testID === 'date-picker')!
+      await act(async () => { (picker.props as unknown as { onChangeText: (value: string) => void }).onChangeText('2026-11-20'); await Promise.resolve() })
+      expect(helpers().form.getValues('dueDate')).toBe('2026-11-20')
+    }
+    await tap(tree, flowCopy().back)
+    expect((tree.hosts().find((node) => (node.props as { onChangeText?: unknown }).onChangeText && node.props.accessibilityLabel === flowCopy().when.freeLabel)?.props as { value?: string }).value).toBe('')
+    expect(tree.hosts().some((node) => String((node.props as { accessibilityHint?: string }).accessibilityHint ?? '').includes(flowCopy().when.unresolved))).toBe(false)
+    tree.unmount()
+  })
+
   it('scenario 6d: keeps the question open with the unresolved line when Orbit finds no day, and asks nothing while it cannot read', async () => {
     const unresolved = (tree: Tree) => tree.hosts().some((node) => String((node.props as { accessibilityHint?: string }).accessibilityHint ?? '').includes(flowCopy().when.unresolved))
     for (const cannotRead of [() => { state.online = false }, () => { state.messagesUsed = 5 }]) {

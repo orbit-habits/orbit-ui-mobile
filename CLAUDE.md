@@ -6,16 +6,13 @@ Personal habit tracker. Turborepo monorepo: `apps/web`, `apps/mobile` (Android, 
 
 - Tickets live in `thomasluizon/orbit-tickets`. Exactly one label (`repo:ui`, `repo:api` or `repo:landing`) routes each ticket. Cross-repository work uses an API ticket that blocks a UI ticket.
 - One ticket is one repository. It ships as one or more independently mergeable PRs of one behavior. Each PR body says `Tracks thomasluizon/orbit-tickets#<N>`, never `Closes`. The last PR says `Remaining: none`.
-- The delivery driver (`tools/drive.mjs`, `/driver`) launches a headless worker for every code change and merges at the bar. The owner session writes no code for a ticket. Nobody uses an admin merge.
+- The delivery driver (`tools/drive.mjs`, `/driver`) launches a headless worker for every code change and merges at the bar. The owner session writes no code for a ticket.
 - Build every change the proven best way. Ask the question "which real product already solved this, and with what?" and write the links. The candidate set holds the precedent's approach and the ready tool. The number on the real target decides. "Defer until a profile shows a cost" is not allowed. An objection counts only with a precedent link or a measured number. Without one, it falls, and the loop ends.
 - Fix the ticket and everything the change breaks. A blocking-class bug outside the change goes to a ticket.
 - Never remove features. A change never drops a production capability (a view, tab, action, setting or shortcut) unless the owner removed it explicitly. A missing feature is a defect to restore with production's behavior.
-- Models: the driver account table and `/driver` set the worker models. Only the owner's words change a model or an effort. A usage limit never does.
 - The Pullfrog prompt lives in its console. It changes only by an owner decision.
-- Copy every identifier you pass to a tool (PR number, SHA, run id, node id) from this run's output, never from memory.
 - A URL slug, an anchor id, a primary nav label, or a form field's `name` or order changes only with the owner's approval.
 - When something is wrong, fix the instance and its cause, then report. A new guard (hook, gate or lint rule) enters only with evidence: the owner's words or a measured failure. Never ask when the answer is obvious.
-- In a cleanup, assume each file is stale. It stays only with a written reason to exist.
 - After a verified migration, delete the old project and cancel the old subscription. Never do it before the migration is verified.
 - Every PR targets `main` in orbit-ui-mobile and orbit-api. Never ask which branch.
 - The owner is the only active user. "No device runs build X" means the owner has not updated the phone yet.
@@ -39,7 +36,7 @@ The web cookie is httpOnly, sameSite strict and secure. Mobile tokens live in Se
 
 ## Git and tests
 
-- Branch prefixes: `feature/`, `fix/`, `chore/`. `main` is protected. Squash only. Never use `--no-verify` or `--no-gpg-sign`. Never reuse a squash-merged branch.
+- Branch prefixes: `feature/`, `fix/`, `chore/`. Never reuse a squash-merged branch.
 - An API change that the UI needs gets a paired, cross-linked `orbit-api` PR in the same task.
 - Tests are Vitest. Locally run only focused tests (`vitest related`). `main` CI runs all tests. After a change to `tools/`, run `node tools/test-tools.mjs --only <module>`.
 

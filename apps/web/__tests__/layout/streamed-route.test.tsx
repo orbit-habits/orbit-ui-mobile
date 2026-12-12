@@ -15,7 +15,7 @@ type DocumentPage = {
   waitForFunction: () => Promise<void>
 }
 type PageFixture = (
-  input: { page: DocumentPage, javaScriptEnabled?: boolean },
+  input: { page: DocumentPage, javaScriptEnabled?: boolean, deviceFlags?: Record<string, boolean> },
   runTest: (page: DocumentPage) => Promise<void>,
 ) => Promise<void>
 const registered = vi.hoisted(() => ({ page: undefined as PageFixture | undefined }))
@@ -70,7 +70,7 @@ function recordedNavigation(documentUrl: string) {
   const steps: string[] = []
   const page: DocumentPage = {
     ...pageForDocument('<main>Ready route</main>'),
-    addInitScript: async ({ content }) => { steps.push(content.includes('__REACT_DEVTOOLS_GLOBAL_HOOK__') ? 'probe' : 'script') },
+    addInitScript: async ({ content }) => { steps.push(content.includes('__REACT_DEVTOOLS_GLOBAL_HOOK__') ? 'probe' : content.includes('localStorage') ? 'flags' : 'script') },
     goto: async () => { steps.push('goto'); document.body.innerHTML = '<main>Ready route</main>'; return null },
     url: () => documentUrl,
     waitForFunction: async () => { steps.push('hydration') },
@@ -169,19 +169,19 @@ describe('layout streamed route navigation', () => {
 
   it('installs the hydration probe before navigation and waits for full hydration on an app document only', async () => {
     const appDocument = recordedNavigation(`${LAYOUT_ORIGIN}/`)
-    await registered.page!({ page: appDocument.page, javaScriptEnabled: true }, async (page) => { await page.goto('/') })
-    expect(appDocument.steps).toEqual(['probe', 'goto', 'hydration'])
+    await registered.page!({ page: appDocument.page, javaScriptEnabled: true, deviceFlags: { orbit_guided_flows: false } }, async (page) => { await page.goto('/') })
+    expect(appDocument.steps).toEqual(['flags', 'probe', 'goto', 'hydration'])
 
     const staticFixture = recordedNavigation('http://orbit-layout.test/sign-in-gap-fixture')
     await registered.page!({ page: staticFixture.page, javaScriptEnabled: true }, async (page) => {
       await page.goto('http://orbit-layout.test/sign-in-gap-fixture')
     })
-    expect(staticFixture.steps).toEqual(['probe', 'goto'])
+    expect(staticFixture.steps).toEqual(['flags', 'probe', 'goto'])
 
     const withoutJavaScript = recordedNavigation(`${LAYOUT_ORIGIN}/`)
     withoutJavaScript.page.goto = async () => { withoutJavaScript.steps.push('goto'); document.body.innerHTML = streamedMarkup; return null }
     await registered.page!({ page: withoutJavaScript.page, javaScriptEnabled: false }, async (page) => { await page.goto('/') })
-    expect(withoutJavaScript.steps).toEqual(['probe', 'goto'])
+    expect(withoutJavaScript.steps).toEqual(['flags', 'probe', 'goto'])
   })
 
   it('preserves a navigation failure', async () => {

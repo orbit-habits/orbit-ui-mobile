@@ -1,4 +1,6 @@
 import { agentExecuteOperationResponseSchema, pendingAgentOperationSchema, type AgentExecuteOperationResponse, type PendingAgentOperation } from '../types/ai'
+import { createMockApiKeyCreateResponse } from '../__tests__/factories'
+import { makePendingAgentOperation } from './chat-fixtures'
 
 const emptyId = '00000000-0000-0000-0000-000000000000'
 
@@ -126,6 +128,27 @@ export function makeDeleteHabitsPreview(count = 3): PendingAgentOperation {
     confirmationRequirement: 'FreshConfirmation', expiresAtUtc: '2026-10-01T12:00:00Z',
     actionKey: 'deleteHabits', changes: items.slice(0, 10).flatMap((item) => item.fields),
     changeTargetCount: count, previewFingerprint: 'delete-preview', items,
+  })
+}
+
+export function makeSameTitlePreview(): PendingAgentOperation {
+  const rows = [
+    { entityId: '00000000-0000-4000-8000-000000000061', entityName: 'Water', entityDetail: 'Morning, 5 of 6', rename: 'Agua' },
+    { entityId: '00000000-0000-4000-8000-000000000062', entityName: 'Water', entityDetail: 'Evening, 6 of 6', rename: undefined },
+    { entityId: '00000000-0000-4000-8000-000000000063', entityName: 'Stretch', entityDetail: undefined, rename: undefined },
+  ]
+  const items = rows.map(({ entityId, entityName, entityDetail, rename }, index) => ({
+    itemId: String(index), entityId, entityName, entityDetail, stateFingerprint: `same-title-state-${index}`,
+    removesData: !rename,
+    fields: [rename
+      ? { entityId, entityName, field: 'title', oldValue: entityName, newValue: rename, valueType: 'string', proposedValue: rename, isEditable: false }
+      : { entityId, entityName, field: 'delete', oldValue: null, newValue: null, valueType: 'action', proposedValue: null, isEditable: false }],
+  }))
+  return pendingAgentOperationSchema.parse({
+    id: '00000000-0000-4000-8000-000000000008', capabilityId: 'chat.changes', actionKey: 'applyAccountChanges',
+    displayName: 'Account changes', summary: 'Account changes', riskClass: 'Destructive',
+    confirmationRequirement: 'FreshConfirmation', expiresAtUtc: '2026-10-01T12:00:00Z',
+    changes: items.flatMap((item) => item.fields), changeTargetCount: items.length, previewFingerprint: 'same-title-preview', items,
   })
 }
 
@@ -520,6 +543,32 @@ export function makeBulkUpdateExecutionResponse(appliedCount: number, totalMatch
       policyReason: null, pendingOperationId: null,
       payload: { applied_count: appliedCount, total_matched: totalMatched, skipped_count: skippedCount, partial,
         ...(sourceName === 'bulk_update_habit_emojis' ? { updated_count: appliedCount } : {}) },
+    },
+    pendingOperation: null, policyDenial: null,
+  })
+}
+
+export const CREATED_API_KEY_SECRET = 'orb_bridge_secret'
+const createdApiKeyName = 'thomas-hq actions bridge'
+
+/** A held `manage_api_keys` creation, as the chat proposes it before the step-up. */
+export function makeCreateApiKeyPreview(): PendingAgentOperation {
+  const field = (name: string, newValue: string) => ({ entityId: '', entityName: createdApiKeyName, field: name, oldValue: null, newValue, valueType: 'string' })
+  return pendingAgentOperationSchema.parse(makePendingAgentOperation({
+    capabilityId: 'api-keys.manage', actionKey: 'createApiKey', riskClass: 'High', confirmationRequirement: 'StepUp', changeTargetCount: 1,
+    items: [{ itemId: '0', entityId: null, entityName: createdApiKeyName, stateFingerprint: 'key-state-1',
+      fields: [field('name', createdApiKeyName), field('scopes', 'read_habits, write_habits')] }],
+  }))
+}
+
+/** The executed creation: `payload` is the `CreateApiKeyResponse` of orbit-api, with the secret in `key`. */
+export function makeCreateApiKeyExecutionResponse(): AgentExecuteOperationResponse {
+  return agentExecuteOperationResponseSchema.parse({
+    operation: {
+      operationId: 'manage_api_keys', sourceName: 'manage_api_keys', riskClass: 'High', confirmationRequirement: 'StepUp',
+      status: 'Succeeded', targetId: 'key-1', targetName: createdApiKeyName,
+      payload: createMockApiKeyCreateResponse({ name: createdApiKeyName, key: CREATED_API_KEY_SECRET, keyPrefix: 'orb_bridge', scopes: ['read_habits', 'write_habits'],
+        expiresAtUtc: '2027-12-07T00:00:00Z', createdAtUtc: '2026-12-07T00:00:00Z' }),
     },
     pendingOperation: null, policyDenial: null,
   })

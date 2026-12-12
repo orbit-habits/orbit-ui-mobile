@@ -1648,10 +1648,8 @@ test("each commit SHA that the cache inventory text names for a remote action is
   }
 })
 
-test("the cache tests run in the Checks job, and the restore action exists for every caller", () => {
+test("the Checks job runs every .github/scripts test by pattern, and the restore action exists for every caller", () => {
   const run = load(".github/workflows/test.yml").jobs.checks.steps.map((step) => step.run ?? "").join("\n")
-  for (const file of ["cache-save-rules.test.mjs", "sweep-actions-caches.test.mjs", "android-boot-action.test.mjs"]) {
-    assert.ok(run.includes(`.github/scripts/${file}`), file)
-  }
+  assert.match(run, /^node --test .*"\.github\/scripts\/\*\.test\.mjs"$/m)
   assert.ok(existsSync(join(root, ".github/actions/restore-npm-cache/action.yml")))
 })

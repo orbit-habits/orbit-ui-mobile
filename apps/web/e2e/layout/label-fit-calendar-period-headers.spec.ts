@@ -32,7 +32,7 @@ for (const width of [320, 360, 384, 412, 600, 840]) {
   for (const [locale, words] of [['en', en], ['pt-BR', ptBR]] as const) {
     test.describe(`${locale} calendar period headers at ${width}px`, () => {
       const profile = profileSchema.parse({ ...profileFixture, language: locale, weekStartDay: 1 })
-      test.use({ appLocale: locale, viewport: { width, height: 915 }, layoutProfile: profile })
+      test.use({ appLocale: locale, viewport: { width, height: 915 }, layoutProfile: profile, guidedFlows: true })
       test.beforeEach(async ({ context }) => {
         await setLayoutProfileSession(context, profile)
         await context.route((url) => url.origin === LAYOUT_ORIGIN && url.pathname === API.habits.calendarMonth,
@@ -81,7 +81,7 @@ for (const width of [320, 360, 384, 412, 600, 840]) {
           await page.getByRole('menu', { name: words.calendar.options, exact: true })
             .getByRole('menuitem', { name: words.calendar.legendTitle, exact: true }).click()
         }
-        const legend = page.getByRole('dialog', { name: words.calendar.legendTitle, exact: true })
+        const legend = page.getByRole('dialog', { name: words.calendar.legendQuestion, exact: true })
         await expectLegendFits(legend, [words.calendar.legend.full, words.calendar.legend.partial, words.calendar.legend.none, words.calendar.legend.loggable])
       })
 

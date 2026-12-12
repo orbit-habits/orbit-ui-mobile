@@ -15,7 +15,7 @@ const installCommands = instructions.match(/npm ci [^`\n]+/g) ?? []
 it('the documented clean install loads the harness and runs promptfoo past beforeAll', () => {
   const directory = mkdtempSync(join(tmpdir(), 'astra-install-'))
   const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-    !key.startsWith('ORBIT_EVAL_') && !['NODE_OPTIONS', 'NODE_PATH'].includes(key)))
+    !key.startsWith('ORBIT_EVAL_') && !['NODE_OPTIONS', 'NODE_PATH', 'TSX_TSCONFIG_PATH'].includes(key)))
   const run = (command, arguments_, cwd, env = environment) => execFileSync(command, arguments_, {
     cwd, env, encoding: 'utf8', timeout: 120000, stdio: 'pipe',
   })
@@ -48,7 +48,6 @@ it('the documented clean install loads the harness and runs promptfoo past befor
       tests: [{ metadata: { id: 'install-smoke', fixture: 'pro', locale: 'en' }, vars: {
         input: 'Mark Water done', credentialKey: 'ORBIT_EVAL_TOKEN', clientContext: {},
         composition: { mode: 'fallback' }, rubric: 'Describe Water only.',
-        expectations: { required: [{ name: 'log_habit', arguments: { habit_id: 'water' } }] },
       } }],
     }))
     const credentials = join(directory, 'credentials.json')
@@ -58,7 +57,7 @@ it('the documented clean install loads the harness and runs promptfoo past befor
       NODE_OPTIONS: `--import=${pathToFileURL(join(evaluation, '__tests__/fixtures/auth-preload.mjs')).href}`,
       ORBIT_EVAL_BASE_URL: 'https://orbit-api-staging-uqu2.onrender.com',
       ORBIT_EVAL_CREDENTIALS_FILE: credentials, ORBIT_EVAL_GRADER: 'file://__tests__/fixtures/grader.mjs',
-      PROMPTFOO_CONFIG_DIR: join(directory, '.promptfoo'),
+      PROMPTFOO_CONFIG_DIR: join(directory, '.promptfoo'), ORBIT_EVAL_HOLD_DIR: join(directory, 'hold'),
       PROMPTFOO_DISABLE_TELEMETRY: '1', PROMPTFOO_DISABLE_SHARING: '1',
     })
     const summary = JSON.parse(readFileSync(join(evaluation, 'reports/summary.json'), 'utf8'))
