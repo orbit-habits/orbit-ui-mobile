@@ -1,5 +1,4 @@
-import { spawnSync } from "node:child_process"
-import { readdirSync } from "node:fs"
+import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { join } from "node:path"
 
@@ -8,7 +7,7 @@ import { escapeRegex } from "../lib/escape-regex.mjs"
 import { ORDER_KINDS, renderOrder, renderResumeOrder } from "../lib/order.mjs"
 import { ciFinding, gapFinding, stalePullFinding } from "../lib/work-finder.mjs"
 import { CODE_WORKER_DENY, WORKER_DENY, ticketLiftsStandards, workerSettings } from "../lib/worker.mjs"
-import { REPO_ROOT, T, same, stage, toolPath } from "./_harness.mjs"
+import { EM_DASH, REPO_ROOT, T, check, root, same, stage, stageRepo, toolPath } from "./_harness.mjs"
 
 const requireModule = createRequire(import.meta.url)
 
@@ -38,7 +37,7 @@ const verdictOf = (sentence, path) => {
   const named = new RegExp(escapeRegex(path), "i")
   if (!named.test(sentence)) return "none"
   if (!named.test(withoutCitation(sentence, path))) return "citation"
-  return new RegExp(`\\b(?:never|do not|no)\\b[^]*${escapeRegex(path)}`, "i").test(sentence) ? "prohibition" : "instruction"
+  return new RegExp(`(?<![\\w-])(?:never|do not|no)(?![\\w-])[^]*${escapeRegex(path)}`, "i").test(sentence) ? "prohibition" : "instruction"
 }
 
 /**
@@ -94,22 +93,81 @@ const templateTexts = () => [
   templateOf("gapFinding", gapFinding({ gates: "## Launch gates\n\n- A gate", date: "2026-11-01" }).body),
 ]
 
-/** The text that a gate prints to a worker: the real failure message of `check-test-mocks.mjs` and the real messages of each lint rule. */
+/** One failing run of a gate on a staged input. The harness asserts the exit code, so a gate that stops failing here fails the module. */
+const failingGate = (file, argv, options = {}) => textOf(`${file} failure message`, check(file, "fails on its staged input, so its message is read", argv, { status: 1 }, options).stderr)
+
+const stagedCopyRepository = () => {
+  const repository = stageRepo("order-denied-paths-copy")
+  mkdirSync(join(repository.path, "tools"))
+  mkdirSync(join(repository.path, "packages/shared/src/i18n"), { recursive: true })
+  cpSync(toolPath("check-copy.mjs"), join(repository.path, "tools/check-copy.mjs"))
+  writeFileSync(join(repository.path, "tools/copy-baseline.json"), "[]")
+  writeFileSync(join(repository.path, "packages/shared/src/i18n/en.json"), JSON.stringify({ greeting: "Oops" }))
+  return join(repository.path, "tools/check-copy.mjs")
+}
+
+const stagedGradientRepository = () => {
+  const repository = join(root, "order-denied-paths", "gradient")
+  mkdirSync(join(repository, "apps", "web"), { recursive: true })
+  mkdirSync(join(repository, "apps", "mobile"), { recursive: true })
+  writeFileSync(join(repository, "apps", "web", "page.tsx"), "export const wash = 'linear-gradient(red, transparent)'\n")
+  return repository
+}
+
+const stagedNativeCopyRepository = () => {
+  const lock = JSON.parse(readFileSync(join(REPO_ROOT, "package-lock.json"), "utf8"))
+  const entry = lock.packages["node_modules/react-native-safe-area-context"]
+  const repository = join(root, "order-denied-paths", "native-copies")
+  const packages = { "node_modules/react-native-safe-area-context": entry, "apps/mobile/node_modules/react-native-safe-area-context": entry }
+  mkdirSync(repository, { recursive: true })
+  writeFileSync(join(repository, "package-lock.json"), JSON.stringify({ lockfileVersion: lock.lockfileVersion, packages }))
+  for (const path of Object.keys(packages)) {
+    mkdirSync(join(repository, path, "android"), { recursive: true })
+    writeFileSync(join(repository, path, "package.json"), JSON.stringify({ version: entry.version }))
+  }
+  return repository
+}
+
+const stagedBundleArguments = () => {
+  const { fromRawMappings } = requireModule("metro-source-map")
+  const packagePath = "node_modules/react-native-safe-area-context"
+  const manifest = readFileSync(join(REPO_ROOT, packagePath, "package.json"), "utf8")
+  const provider = readFileSync(join(REPO_ROOT, packagePath, "src/specs/NativeSafeAreaProvider.ts"), "utf8")
+  const project = join(root, "order-denied-paths", "android-bundle")
+  const modules = [packagePath, `apps/mobile/${packagePath}`].map((base) => {
+    mkdirSync(join(project, base, "src/specs"), { recursive: true })
+    mkdirSync(join(project, base, "android"), { recursive: true })
+    writeFileSync(join(project, base, "src/specs/NativeSafeAreaProvider.ts"), provider)
+    writeFileSync(join(project, base, "package.json"), manifest)
+    return { code: provider, source: provider, path: `${base}/src/specs/NativeSafeAreaProvider.ts`, map: [[1, 0, 1, 0]] }
+  })
+  const map = join(project, "index.map")
+  writeFileSync(map, JSON.stringify(fromRawMappings(modules).toMap()))
+  return ["--map", map, "--project", project]
+}
+
+/** The text that a gate prints to a worker: the real failure output of each `tools/check-*.mjs` gate that the Stop gate or CI runs, and the real messages of each lint rule. */
 const gateTexts = () => {
   const file = stage(join("order-denied-paths", "mock-assertion.test.tsx"), [
     "const mocks = vi.hoisted(() => ({ apiClient: vi.fn() }))",
     "vi.mock('@/lib/api-client', () => ({ apiClient: mocks.apiClient }))",
     "it('lists', () => { expect(mocks.apiClient).toHaveBeenCalledWith(1) })",
   ].join("\n"))
-  const run = spawnSync(process.execPath, [toolPath("check-test-mocks.mjs"), "--files", file], { encoding: "utf8" })
-  const texts = [textOf("check-test-mocks failure message", run.stderr)]
+  const texts = [
+    failingGate("check-test-mocks.mjs", ["--files", file]),
+    failingGate("check-dashes.mjs", ["--text", `a${EM_DASH}b`]),
+    failingGate("check-copy.mjs", ["--check"], { path: stagedCopyRepository() }),
+    failingGate("check-gradients.mjs", ["--root", stagedGradientRepository()]),
+    failingGate("check-native-module-copies.mjs", ["--root", stagedNativeCopyRepository()]),
+    failingGate("check-android-bundle.mjs", stagedBundleArguments(), { cwd: root }),
+  ]
   const rulesDirectory = join(REPO_ROOT, "eslint-rules")
   for (const name of readdirSync(rulesDirectory).filter((entry) => entry.endsWith(".cjs") && !entry.startsWith("_"))) {
     const rule = requireModule(join(rulesDirectory, name))
     const lines = [rule.meta?.docs?.description, ...Object.values(rule.meta?.messages ?? {})].filter((line) => typeof line === "string")
     texts.push(textOf(`eslint-rules/${name}`, lines.join("\n")))
   }
-  return { texts, run }
+  return texts
 }
 
 const realDenied = () => {
@@ -130,6 +188,8 @@ const PROHIBITION_TABLE = [
   ["Never write a barrier: `.github/migration-contracts.json` and `.github/migration-locks.json`.", ".github/migration-locks.json", "prohibition"],
   ["Edit `.github/migration-contracts.json` and `.github/migration-locks.json`.", ".github/migration-locks.json", "instruction"],
   ["Notes: edit `.github/migration-locks.json`.", ".github/migration-locks.json", "instruction"],
+  ["Add `local/no-source-text-test` to the LIE-2 rule of `CODING_STANDARDS.md`.", "CODING_STANDARDS.md", "instruction"],
+  ["Edit the no-op line of `.github/migration-locks.json`.", ".github/migration-locks.json", "instruction"],
   ["Open no browser.", "CODING_STANDARDS.md", "none"],
   ["Assert the behaviour that the constant drives (CODING_STANDARDS.md LIE-1).", "CODING_STANDARDS.md", "citation"],
   ["See (CODING_STANDARDS.md LIE-1) and edit CODING_STANDARDS.md.", "CODING_STANDARDS.md", "instruction"],
@@ -145,6 +205,8 @@ const deniedCases = () => {
   same("order-denied-paths: the lifted path is the Read rule that the standards lift removes", denied.lifted, ["CODING_STANDARDS.md"])
   const fileRules = [...WORKER_DENY, ...CODE_WORKER_DENY].filter((rule) => FILE_RULE.test(rule))
   same("order-denied-paths: every file rule of the real lists is read, and no Bash rule", [...denied.hard, ...denied.lifted].sort(), [...pathsOf(fileRules)].sort())
+  const copy = [...WORKER_DENY, ...CODE_WORKER_DENY.filter((rule) => rule !== "Read(**/CODING_STANDARDS.md)")]
+  same("order-denied-paths: a copy of the lists without the standards rule has an empty lifted set and keeps the hard paths", deniedPaths({ without: copy, lifted: copy }), { hard: [".github/migration-contracts.json", ".github/migration-locks.json"], lifted: [] })
   const added = deniedPaths({ without: [...CODE_WORKER_DENY, "Edit(**/docs/lock.md)"], lifted: [...CODE_WORKER_DENY.filter((rule) => rule !== "Read(**/CODING_STANDARDS.md)"), "Edit(**/docs/lock.md)"] })
   same("order-denied-paths: a rule added to a copy of the list is read at once and fails a text that names its path", instancesOf({ texts: [textOf("order", "Edit `docs/lock.md` to add the lock.")], denied: added }).map(({ path }) => path), ["docs/lock.md"])
 }
@@ -168,10 +230,8 @@ const fixtureCases = () => {
 
 const realCases = () => {
   const denied = realDenied()
-  const gate = gateTexts()
-  same("order-denied-paths: the failure message of check-test-mocks is read from a real run that exits 1", gate.run.status, 1)
-  const texts = [...orderTexts(), ...templateTexts(), ...gate.texts]
-  T(`order-denied-paths: ${texts.length} real texts are read: every order kind and runner, each template, the gate message and each lint message`, texts.length >= ORDER_KINDS.length * 2 + 6 + 2 && texts.every(({ text }) => text.length > 0))
+  const texts = [...orderTexts(), ...templateTexts(), ...gateTexts()]
+  T(`order-denied-paths: ${texts.length} real texts are read: every order kind and runner, each template, the gate message and each lint message`, texts.length >= ORDER_KINDS.length * 2 + 6 + 6 && texts.every(({ text }) => text.length > 0))
   const found = instancesOf({ texts, denied })
   T("order-denied-paths: no real order, template or gate message tells a worker to touch a denied file", found.length === 0, `${found.length} instance(s):\n     ${report(found)}`)
   const naming = texts.filter(({ text }) => sentencesOf(text).some((sentence) => [...denied.hard, ...denied.lifted].some((path) => verdictOf(sentence, path) !== "none"))).map(({ name }) => name)

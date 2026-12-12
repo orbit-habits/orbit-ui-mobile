@@ -81,7 +81,7 @@ export const STANDARDS_FILE = "CODING_STANDARDS.md"
 const STANDARDS_DENY = `Read(**/${STANDARDS_FILE})`
 
 /** True when the body of the ticket, or a plain comment of it, names `STANDARDS_FILE`: the work then edits it, so the run drops the read deny. */
-export const ticketLiftsStandards = (ticket) => [ticket.body, ...(ticket.comments ?? []).filter((entry) => (entry.kind ?? null) === null).map((entry) => entry.body)].some((text) => String(text ?? "").includes(STANDARDS_FILE))
+export const ticketLiftsStandards = (ticket) => [ticket.body, ...ticket.comments.filter((entry) => (entry.kind ?? null) === null).map((entry) => entry.body)].some((text) => text.includes(STANDARDS_FILE))
 
 /** The GitHub writes that a code worker may never run, and the questions run and the harness review may, and the read of the coding standards, which only the review loads. The `gh` hook blocks every other write of a code worker. */
 export const CODE_WORKER_DENY = Object.freeze([
