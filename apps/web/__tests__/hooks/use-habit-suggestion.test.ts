@@ -1,5 +1,5 @@
 import allowanceRefusals from '@orbit/shared/test-support/astra-allowance-refusals.fixture.json'
-import { profileKeys } from '@orbit/shared/query'
+import { profileKeys, subscriptionKeys } from '@orbit/shared/query'
 import { useAuthStore } from '@/stores/auth-store'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
@@ -58,7 +58,8 @@ describe('useHabitSuggestion', () => {
   it('returns the parsed suggestion and refreshes allowance queries on success', async () => {
     mockSuggestHabitSetup.mockResolvedValue(makeSuggestion())
     const queryClient = createClient()
-    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+    queryClient.setQueryData(subscriptionKeys.status(), {})
+    queryClient.setQueryData(profileKeys.detail(), {})
 
     const { result } = renderHook(() => useHabitSuggestion(), {
       wrapper: createWrapper(queryClient),
@@ -70,8 +71,8 @@ describe('useHabitSuggestion', () => {
     expect(suggestion.emoji).toBe('🏃')
     expect(suggestion.frequencyUnit).toBe('Day')
     await waitFor(() => {
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['subscriptions', 'status'] })
-      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['profile', 'detail'] })
+      expect(queryClient.getQueryState(subscriptionKeys.status())?.isInvalidated).toBe(true)
+      expect(queryClient.getQueryState(profileKeys.detail())?.isInvalidated).toBe(true)
     })
   })
 

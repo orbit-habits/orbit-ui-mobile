@@ -17,11 +17,13 @@ let tree: ReactTestRenderer & { unmount: () => void }
 
 async function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const invalidate = vi.spyOn(client, 'invalidateQueries')
+  client.setQueryData(subscriptionKeys.status(), {})
+  client.setQueryData(profileKeys.detail(), {})
+  const allowanceInvalidated = () => [subscriptionKeys.status(), profileKeys.detail()].map(key => client.getQueryState(key)?.isInvalidated)
   let actions!: ReturnType<typeof useHabitSuggestionActions>
   function Harness() { actions = useHabitSuggestionActions('suggestions', 'pt-BR'); return null }
   await act(() => { tree = create(<QueryClientProvider client={client}><Harness /></QueryClientProvider>) })
-  return { actions, invalidate }
+  return { actions, allowanceInvalidated }
 }
 
 beforeEach(() => {
@@ -34,14 +36,13 @@ describe('mobile habit suggestion action adapter', () => {
   it('sends the refinement with boundary validation and refreshes allowance', async () => {
     const refined = { ...draft, title: 'Read a page' }
     mocks.api.mockResolvedValueOnce(refined)
-    const { actions, invalidate } = await mount()
+    const { actions, allowanceInvalidated } = await mount()
     expect(await actions.refine(draft, 'one page')).toEqual(refined)
     expect(mocks.api).toHaveBeenCalledExactlyOnceWith(API.chat.refineHabitSuggestion, {
       method: 'POST', isCurrent: actions.isCurrent,
       body: JSON.stringify({ draft, instruction: 'one page', language: 'pt-BR' }),
     }, habitSuggestionDraftSchema)
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: subscriptionKeys.status() })
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: profileKeys.detail() })
+    expect(allowanceInvalidated()).toEqual([true, true])
   })
 
   it.each([false, true])('returns a validated preview for all=%s', async all => {
@@ -83,23 +84,23 @@ describe('mobile habit suggestion action adapter', () => {
   it.each(['refine', 'preview'] as const)('propagates an unexpected %s failure', async operation => {
     const failure = new Error('Offline')
     mocks.api.mockRejectedValueOnce(failure)
-    const { actions, invalidate } = await mount()
+    const { actions, allowanceInvalidated } = await mount()
     const request = operation === 'refine' ? actions.refine(draft, 'one page') : actions.preview([draft], false)
     await expect(request).rejects.toBe(failure)
-    expect(invalidate).not.toHaveBeenCalled()
+    expect(allowanceInvalidated()).toEqual([false, false])
   })
 
   it('does not refresh the next account after an in-flight refinement', async () => {
     let finish!: (value: unknown) => void
     mocks.api.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
-    const { actions, invalidate } = await mount()
+    const { actions, allowanceInvalidated } = await mount()
     expect(actions.isCurrent()).toBe(true)
     const request = actions.refine(draft, 'one page')
     advanceAccountGeneration()
     finish(draft)
     expect(await request).toEqual(draft)
     expect(actions.isCurrent()).toBe(false)
-    expect(invalidate).not.toHaveBeenCalled()
+    expect(allowanceInvalidated()).toEqual([false, false])
   })
 
   it('transitions only the owning message', async () => {

@@ -15,9 +15,11 @@ vi.mock('@/app/actions/habit-suggestions', () => ({ refineHabitSuggestion: mocks
 
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const invalidate = vi.spyOn(client, 'invalidateQueries')
+  client.setQueryData(subscriptionKeys.status(), {})
+  client.setQueryData(profileKeys.detail(), {})
+  const allowanceInvalidated = () => [subscriptionKeys.status(), profileKeys.detail()].map(key => client.getQueryState(key)?.isInvalidated)
   const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  return { ...renderHook(() => useHabitSuggestionActions('suggestions', 'pt-BR'), { wrapper }), invalidate }
+  return { ...renderHook(() => useHabitSuggestionActions('suggestions', 'pt-BR'), { wrapper }), allowanceInvalidated }
 }
 
 beforeEach(() => {
@@ -30,11 +32,10 @@ beforeEach(() => {
 
 describe('web habit suggestion action adapter', () => {
   it('returns the refinement and refreshes allowance for the intended account', async () => {
-    const { result, invalidate } = mount()
+    const { result, allowanceInvalidated } = mount()
     expect(await result.current.refine(draft, 'one page')).toEqual({ ...draft, title: 'Read a page' })
     expect(mocks.refine).toHaveBeenCalledExactlyOnceWith(draft, 'one page', 'pt-BR', accountIntentWithOrigin('account-a'))
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: subscriptionKeys.status() })
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: profileKeys.detail() })
+    expect(allowanceInvalidated()).toEqual([true, true])
   })
 
   it.each([false, true])('returns the preview with all=%s and preserves the account intent', async all => {
@@ -51,22 +52,22 @@ describe('web habit suggestion action adapter', () => {
 
   it.each(['refine', 'preview'] as const)('rejects a failed %s action', async operation => {
     mocks[operation].mockResolvedValueOnce({ ok: false, status: 503, error: 'Unavailable', sessionRefreshFailed: false })
-    const { result, invalidate } = mount()
+    const { result, allowanceInvalidated } = mount()
     const request = operation === 'refine' ? result.current.refine(draft, 'one page') : result.current.preview([draft], false)
     await expect(request).rejects.toThrow('Unavailable')
-    expect(invalidate).not.toHaveBeenCalled()
+    expect(allowanceInvalidated()).toEqual([false, false])
   })
 
   it('does not refresh the next account when an in-flight refinement completes', async () => {
     let finish!: (value: unknown) => void
     mocks.refine.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
-    const { result, invalidate } = mount()
+    const { result, allowanceInvalidated } = mount()
     const request = result.current.refine(draft, 'one page')
     advanceAccountGeneration()
     finish({ ok: true, data: draft })
     expect(await request).toEqual(draft)
     expect(result.current.isCurrent()).toBe(false)
-    expect(invalidate).not.toHaveBeenCalled()
+    expect(allowanceInvalidated()).toEqual([false, false])
   })
 
   it('recognizes an account identity change', () => {

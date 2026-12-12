@@ -1,49 +1,36 @@
 import React from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
 import { profileKeys, subscriptionKeys } from '@orbit/shared/query'
 import { habitSetupSuggestionSchema } from '@orbit/shared/types/habit'
 import { useHabitSuggestion } from '@/hooks/use-habit-suggestion'
 
-const TestRenderer = require('react-test-renderer')
+const TestRenderer = require('react-test-renderer') as typeof import('react-test-renderer')
 
-const mocks = vi.hoisted(() => {
-  const captured = {
-    mutationArgs: null as Record<string, unknown> | null,
-  }
-  const queryClient = {
-    invalidateQueries: vi.fn(async () => {}),
-  }
-  return {
-    captured,
-    queryClient,
-    useMutation: vi.fn((args: Record<string, unknown>) => {
-      captured.mutationArgs = args
-      return { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }
-    }),
-    useQueryClient: vi.fn(() => queryClient),
-    apiClient: vi.fn(),
-  }
-})
-
-vi.mock('@tanstack/react-query', () => ({
-  useMutation: mocks.useMutation,
-  useQueryClient: mocks.useQueryClient,
-}))
+const mocks = vi.hoisted(() => ({ apiClient: vi.fn() }))
 
 vi.mock('@/lib/api-client', () => ({
   apiClient: mocks.apiClient,
 }))
 
-function renderHook(hook: () => unknown) {
+let client: QueryClient
+let tree: ReturnType<typeof TestRenderer.create>
+
+async function mount() {
+  let suggestion!: ReturnType<typeof useHabitSuggestion>
   function Harness() {
-    hook()
+    suggestion = useHabitSuggestion()
     return null
   }
-  return TestRenderer.act(() => {
-    TestRenderer.create(<Harness />)
-    return Promise.resolve()
+  await TestRenderer.act(() => {
+    tree = TestRenderer.create(<QueryClientProvider client={client}><Harness /></QueryClientProvider>)
   })
+  return suggestion
+}
+
+function allowanceInvalidated() {
+  return [subscriptionKeys.status(), profileKeys.detail()].map((key) => client.getQueryState(key)?.isInvalidated)
 }
 
 const validSuggestion = {
@@ -60,21 +47,24 @@ const validSuggestion = {
 
 describe('mobile useHabitSuggestion', () => {
   beforeEach(() => {
-    mocks.captured.mutationArgs = null
-    mocks.useMutation.mockClear()
-    mocks.useQueryClient.mockClear()
     mocks.apiClient.mockReset()
-    mocks.queryClient.invalidateQueries.mockClear()
+    client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    client.setQueryData(subscriptionKeys.status(), {})
+    client.setQueryData(profileKeys.detail(), {})
   })
 
-  it('mutationFn POSTs to the suggest-setup endpoint and forwards the response schema for boundary validation', async () => {
-    await renderHook(() => useHabitSuggestion())
-    const mutationFn = mocks.captured.mutationArgs?.mutationFn as (
-      data: { title: string; language?: string },
-    ) => Promise<typeof validSuggestion>
+  afterEach(async () => {
+    await TestRenderer.act(() => tree.update(<></>))
+    client.clear()
+  })
 
+  it('POSTs to the suggest-setup endpoint and forwards the response schema for boundary validation', async () => {
     mocks.apiClient.mockResolvedValue(validSuggestion)
-    const result = await mutationFn({ title: 'Run', language: 'en' })
+    const suggestion = await mount()
+
+    await TestRenderer.act(async () => {
+      await expect(suggestion.mutateAsync({ title: 'Run', language: 'en' })).resolves.toEqual(validSuggestion)
+    })
 
     expect(mocks.apiClient).toHaveBeenCalledWith(
       API.habits.suggestSetup,
@@ -84,32 +74,27 @@ describe('mobile useHabitSuggestion', () => {
       },
       habitSetupSuggestionSchema,
     )
-    expect(result.emoji).toBe('🏃')
-    expect(result.frequencyUnit).toBe('Day')
   })
 
   it('invalidates the allowance queries on success', async () => {
-    await renderHook(() => useHabitSuggestion())
-    const onSuccess = mocks.captured.mutationArgs?.onSuccess as () => void
+    mocks.apiClient.mockResolvedValue(validSuggestion)
+    const suggestion = await mount()
 
-    onSuccess()
+    await TestRenderer.act(async () => {
+      await suggestion.mutateAsync({ title: 'Run', language: 'en' })
+    })
 
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: subscriptionKeys.status(),
-    })
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: profileKeys.detail(),
-    })
+    expect(allowanceInvalidated()).toEqual([true, true])
   })
 
-  it('mutationFn propagates an apiClient error (e.g. a pay-gate rejection)', async () => {
-    await renderHook(() => useHabitSuggestion())
-    const mutationFn = mocks.captured.mutationArgs?.mutationFn as (
-      data: { title: string },
-    ) => Promise<unknown>
-
+  it('propagates an apiClient error and keeps the allowance queries', async () => {
     mocks.apiClient.mockRejectedValue(new Error('limit reached'))
+    const suggestion = await mount()
 
-    await expect(mutationFn({ title: 'Run' })).rejects.toThrow('limit reached')
+    await TestRenderer.act(async () => {
+      await expect(suggestion.mutateAsync({ title: 'Run', language: 'en' })).rejects.toThrow('limit reached')
+    })
+
+    expect(allowanceInvalidated()).toEqual([false, false])
   })
 })

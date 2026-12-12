@@ -9,13 +9,13 @@ vi.mock('@/app/actions/repeat-reminders', () => ({ correctHabitDose: vi.fn(() =>
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 it('corrects one dose and refreshes authoritative habit reads', async () => {
   const client = new QueryClient()
-  const invalidate = vi.spyOn(client, 'invalidateQueries')
+  client.setQueryData(habitKeys.lists(), [])
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
   const { result, unmount } = renderHook(() => useCorrectHabitDose('habit'), { wrapper })
   const input = { logId: 'log', takenAtUtc: '2026-10-29T02:00:30.125Z' }
   await act(async () => { await result.current.mutateAsync(input) })
   expect(correctHabitDose).toHaveBeenCalledExactlyOnceWith('habit', 'log', input.takenAtUtc, null)
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: habitKeys.all })
+  expect(client.getQueryState(habitKeys.lists())?.isInvalidated).toBe(true)
   unmount()
   client.clear()
 })

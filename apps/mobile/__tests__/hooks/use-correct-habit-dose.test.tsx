@@ -10,7 +10,7 @@ beforeEach(() => vi.mocked(apiClient).mockReset())
 it('corrects one dose and refreshes authoritative habit reads', async () => {
   vi.mocked(apiClient).mockResolvedValue(undefined)
   const client = new QueryClient()
-  const invalidate = vi.spyOn(client, 'invalidateQueries')
+  client.setQueryData(habitKeys.lists(), [])
   let mutation: ReturnType<typeof useCorrectHabitDose>
   function Harness() { mutation = useCorrectHabitDose('habit'); return null }
   let tree: ReturnType<typeof TestRenderer.create>
@@ -18,7 +18,7 @@ it('corrects one dose and refreshes authoritative habit reads', async () => {
   const input = { logId: 'log', takenAtUtc: '2026-10-29T02:00:30.125Z' }
   await TestRenderer.act(async () => { await mutation.mutateAsync(input) })
   expect(apiClient).toHaveBeenCalledExactlyOnceWith('/api/habits/habit/logs/log/dose', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ takenAtUtc: input.takenAtUtc }), isCurrent: expect.any(Function) }))
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: habitKeys.all })
+  expect(client.getQueryState(habitKeys.lists())?.isInvalidated).toBe(true)
   TestRenderer.act(() => tree.unmount())
   client.clear()
 })
