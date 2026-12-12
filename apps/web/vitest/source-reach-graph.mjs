@@ -1,0 +1,2 @@
+// WHY: `vitest --changed` selects a test through its import graph only. A test that reads source files from disk imports none of them, so a pull request that breaks it passes `PR Tests` and fails on `main`. The source-reach plugin imports this file into each such test; the lazy glob below is never called, it only gives the graph an edge to every source file. https://github.com/thomasluizon/orbit-tickets/issues/2654
+export const webSourceReach = import.meta.glob('../{app,components,hooks,lib,stores}/**/*.{ts,tsx}')
