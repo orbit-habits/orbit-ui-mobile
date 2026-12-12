@@ -16,8 +16,9 @@ const USAGE = `usage: android-boot.mjs --apk <universal.apk> --package <applicat
   Install an AAB-derived APK on the connected, already booted CI emulator.
   Clear app storage and cold start once. Require the signed-out first screen,
   a surviving process after a settle period and no app-UID fatal logcat entries.
-  The first screen counts as rendered when its title or its input label is
-  visible, because the keyboard can clip either one.
+  The first screen counts as rendered when the title of the first intro screen,
+  its skip control or its screen label is visible, or when the first question
+  shows its title or its input label (the keyboard can clip either one).
   Dismiss another process's Application Not Responding dialog with its Wait
   control inside the startup deadline and a 30 second settle deadline; the
   app's own dialog fails the boot. A screen capture without a hierarchy root
@@ -102,11 +103,22 @@ async function infrastructure(args) {
   }
 }
 
-function startupLabels() {
+// The first intro screen of the guided onboarding, read from the same list that the app renders, so a reordered intro moves this proof with it.
+export function firstIntroScreen() {
+  const source = readFileSync(join(ROOT, "packages/shared/src/utils/onboarding-guided.ts"), "utf8")
+  const screen = /ONBOARDING_INTRO_SCREENS\s*=\s*\[\s*'([a-z]+)'/.exec(source)?.[1]
+  if (!screen) throw new Error("packages/shared/src/utils/onboarding-guided.ts no longer lists ONBOARDING_INTRO_SCREENS")
+  return screen
+}
+
+export function startupLabels() {
   const translations = ["en", "pt-BR"].map((locale) => JSON.parse(readFileSync(join(ROOT, "packages/shared/src/i18n", `${locale}.json`), "utf8")))
+  const intro = firstIntroScreen()
   return {
-    // The autofocused input opens the keyboard, which can clip either the title or the input label on the CI emulator.
-    firstScreen: translations.flatMap((locale) => [locale.onboarding.flow.what.title, locale.onboarding.flow.what.label]),
+    // A signed-out cold start with cleared storage opens the first intro screen. Its title, skip control and screen label are stable text.
+    // The first question stays accepted for an install that already skipped the intro; its autofocused input opens the keyboard,
+    // which can clip either the title or the input label on the CI emulator.
+    firstScreen: translations.flatMap(({ onboarding: { flow } }) => [flow.guided.intro[intro].title, flow.guided.intro.skip, flow.guided.screenLabel, flow.what.title, flow.what.label]),
     updateRequired: translations.map((locale) => locale.forceUpdate.title),
   }
 }

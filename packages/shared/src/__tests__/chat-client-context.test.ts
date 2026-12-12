@@ -28,6 +28,11 @@ describe('buildChatClientContext', () => {
     })
   })
 
+  it.each(['web', 'mobile'] as const)('asks for the same-title detail on %s, with and without a conversation', (platform) => {
+    expect(buildChatClientContext({ platform, locale: 'en' }).supportsPendingOperationEntityDetail).toBe(true)
+    expect(buildChatClientContext({ platform, locale: 'pt-BR', conversationId: '00000000-0000-4000-8000-000000000001' }).supportsPendingOperationEntityDetail).toBe(true)
+  })
+
   it('uses the locale default until the profile resolves and omits absent optional hints', () => {
     const context = buildChatClientContext({ platform: 'mobile', locale: 'en' })
     expect(context.timeFormat).toBe('12h')

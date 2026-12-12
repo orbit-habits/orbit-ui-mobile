@@ -473,7 +473,7 @@ that holds every AI ticket of #2129, before the flag `ai_change_plan` turns on f
 request that changes the assistant in flag-off form, or fixes the current path, merges on its offline evals and
 unit tests and names no live run as a merge condition. The app-launch live gate runs the launch
 corpus once, with one attempt per case and a 2 USD spend ceiling for that run; the ceiling returns to
-0.50 USD a day after it. After a fix, the failed cases and the cases with a grader limit run once more
+the daily value of its environment after it. After a fix, the failed cases and the cases with a grader limit run once more
 live on the fixed build. A rerun on the same build never replaces a failed case. When staging serves
 another API commit before the run ends, the cases without a verdict continue on that build. There is no
 other live run. A fix round never calls the provider: it replays recorded real provider
@@ -483,7 +483,8 @@ responses offline at the model-service port, following the `orbit-api`
 Eval traffic uses `AI__EvalApiKey`, the separate OpenAI key for the `Orbit Eval` project
 with a hard monthly limit. An eval account without that key fails closed and never falls
 back to the production key. The API enforces `AI__EvalDailyBudgetUsd`, a hard shared ceiling
-of 0.50 USD per UTC day per environment for all eval accounts together. The per-account
+per UTC day per environment for all eval accounts together: 1.20 USD on staging and 0.50 USD on
+production (`infra/configuration.tf` in `orbit-api`). The per-account
 `astra_eval_unmetered` flag does not bypass this shared ceiling.
 A ceiling stop ends that UTC day's window; the gate continues with its remaining cases in the
 next UTC day's window (`### Daily windows and combined report`). Never continue it on another
@@ -494,7 +495,12 @@ on that ticket afterward.
 Before a live run, regenerate the tool catalogs from a clean checkout of the evaluated API
 commit with `node evals/astra/generate-catalog.mjs <api-checkout>` from the repository root.
 The exporter uses the API's tool registrations, request builder and strict schema normalizer for both
-composition and legacy clients, with `AiBlockFirst` enabled for the gate;
+composition and legacy clients, in two flag states. With `AiBlockFirst` alone, it writes the `block-first`
+lists under their own keys: `tools`, `legacyTools`, `offerTools`, and the post-read and habit-setup lists.
+With `AiBlockFirst` and `AiChangePlan`, it writes the `change-plan` lists under the `changePlan` key:
+`tools`, `legacyTools` and `offerTools`, one set for each declaration shape of the change list
+(`### Change list declarations`). On that flag the API keeps one `ask` declaration for the whole
+turn, so `changePlan` has no post-read list and no habit-setup list.
 `catalog.yaml` records the full source SHA as `apiCommit`. Generation refuses a dirty API tree.
 The parts export advertises `CHAT_BLOCK_KINDS` from the shared client registry; the legacy export
 omits part kinds. The catalog regression requires `ask` for the parts client and excludes it for legacy.
@@ -512,11 +518,74 @@ exporter, generator, `CHAT_BLOCK_KINDS` and `catalog.yaml` against that commit. 
 stops the build with CS0535 or a refusal that names the member. The offline suite runs the check without
 `ORBIT_EVAL_BASE_URL`; set `ORBIT_API_REPOSITORY` to a local `orbit-api` repository to fetch the commit without the
 network. The exporter tests require the .NET SDK.
-Structural validation selects the schema matching the case's `clientContext.supportsParts` and removes
+Structural validation selects the lists of the run path (`### Run path`), then the schema matching the
+case's `clientContext.supportsParts`. It removes
 only properties the API's trace sensitivity collector marks for omission, retaining all observable constraints.
 The live gate checks `/health` before its first case and before refreshing credentials. It refuses to
 start unless the reported `commit` matches `apiCommit`, naming both commits and the regeneration command.
 The other offline unit tests validate against the committed catalog without contacting the API.
+
+### Run path
+
+`ORBIT_EVAL_ASTRA_PATH` names the path that a run measures. Set it on the launch corpus run and on both
+core set runs.
+
+| Value | Path | `ai_change_plan` of each eval account |
+|---|---|---|
+| `block-first` (the default) | The API without the flag | off |
+| `change-plan` | The API with the flag | on |
+
+An unknown value stops the run before its first request. Before its first turn, the run reads `/api/config`
+for each eval account. It stops when `features.ai_change_plan.enabled` does not agree with the path. The
+message names the credential key and the `/flag` action. For a `change-plan` run, turn the flag on for the
+eval accounts through `/flag`, record the state before, and put it back after the run.
+
+The path selects the lists of `catalog.yaml` for four readers: the structural assertion, the private
+evidence of an attempt, the offline audit and the offer check of a launch run. The write class and the
+sensitive fields of a tool are the same on both paths. The `change-plan` path has one set of lists for
+each declaration shape of its change list (`### Change list declarations`).
+
+Each window summary and each merged report state the path: `path` in `summary.json` and `Path:` in
+`summary.md`. A summary with no path measured the `block-first` path. Each merge refuses windows of two
+paths in one verdict. The path is not a part of a core set case, so both paths have the same `corpusDigest`.
+A `change-plan` run compares with the `block-first` baseline of `main`, and the merged report names the
+path of its baseline.
+
+### Change list declarations
+
+On the `change-plan` path the model sends each account change in one typed change list. The API declares
+that list in one of two shapes, from its setting `AI:ChangePlanShape`. The exporter builds the request of
+each shape, and `changePlan.shapes` holds the three lists of each shape under the name of the shape.
+
+| Shape | Declarations of the changes |
+|---|---|
+| `kinds` | One tool for each change kind. Each one adds the `plan_title` argument. |
+| `wrapper` | One `propose_changes` tool with `changes`, `plan_title` and the completion control. Each item of `changes` holds `id`, `kind` and `arguments`, with one alternative for each kind. |
+
+A change kind is a registered write tool that is not a merged single form. Each shape declares each read
+tool, `ask` and `revise_pending_changes`. It declares no `present_plan` and none of the five merged
+single forms: `create_habit`, `create_sub_habit`, `delete_habit`, `log_habit` and `skip_habit`.
+
+`propose_changes` has no registry entry. The exporter accepts it by the producer constant
+`ChangeDeclarations.WrapperName`, with the write class `true` and no sensitive fields. It accepts
+`present_plan` by `PlanToolDeclaration.Name`, and it refuses each other declaration with no registry entry.
+`changePlan` also holds the facts that a trace reader needs: `changeKinds` (the name, the write class and
+the sensitive fields of each kind, from the tool registry) and the producer names `planTitleArgument`,
+`wrapperName` and `changesArgument`.
+
+The eval trace holds one call for each change, in each shape: the name is the change kind, the id is the id
+of the change, and the arguments are the arguments of the change. These are not the arguments of the model
+call. So each reader of a trace (`### Run path`) reads a traced change against the arguments of its kind
+(`trace-policy.mjs` `catalogsOf`):
+
+- In the `kinds` shape, that is the declaration of the kind without `plan_title`.
+- In the `wrapper` shape, that is the `arguments` schema of the alternative of the kind. The completion
+  control and the plan title stay at the top level of `propose_changes`.
+
+A `propose_changes` call is in the trace only when it holds no change. No run names its shape. A trace
+is valid when the lists of one shape accept every call of it, so a trace with a change of one shape and a
+change of the other shape fails. The private evidence keeps an argument that one shape declares. When
+each open shape refuses a call, the reason of the structural assertion holds the refusal of each shape.
 
 Fixture requests retry one transport timeout or network failure for `GET`, `DELETE`, and verified
 replacement `PUT` routes: `habits/{id}`, `habits/{id}/checklist`, `tags/{id}/assign`,
@@ -530,9 +599,10 @@ flag for `ORBIT_EVAL_TOKEN`, the main account, keeping global enablement off. Ke
 so those accounts still prove the limits refuse. The flag resolves in staging and for production
 eval accounts admitted by the API's `StagingEval:AccountIds` allowlist.
 The startup hook waits for `/health`, refreshes each selected account and reads its authenticated
-`/api/config` once; `features.astra_eval_unmetered.enabled` must be `true` for the main account
+`/api/config`; `features.astra_eval_unmetered.enabled` must be `true` for the main account
 and `false` for both refusal accounts before any case starts. A missing flag or policy mismatch
-stops the run with the account selector and the `/flag` action to turn it on or off.
+stops the run with the account selector and the `/flag` action to turn it on or off. The hook then
+checks `features.ai_change_plan.enabled` of the account against the run path (`### Run path`).
 The hook passes the resolved value to every fixture attempt without rereading config.
 After those checks and before the first case, it warms each selected credential account once
 through the same fixture reset used by that account's first selected case. The existing health
@@ -613,9 +683,8 @@ approves the preview through the confirmation gateway and reads the saved state 
 save is one `create` with a one-time frequency, no frequency quantity and the rows `days`, `is_bad_habit`,
 `is_general` and `parent_habit_id` as exact preview text when the preview shows them. The readback reads the title and
 the schedule fields only, so the preview grades those four rows. A checklist save is one `update` of the stored habit:
-every existing item and checked state stays in order, and the new step is appended once as unchecked. The `savedStep`
-assertion stays in the configuration and passes for every case. Confirmation tokens and execution response bodies are
-never evidence. These offline tests do not replace the app-launch gate on the matching API commit.
+every existing item and checked state stays in order, and the new step is appended once as unchecked.
+Confirmation tokens and execution response bodies are never evidence. These offline tests do not replace the app-launch gate on the matching API commit.
 
 Brain dump cases cover mixed tasks and habits, existing activity reuse and requested ideas in
 en and pt-BR. Each attempt uses the isolated fixture reset and snapshots stored habits before chat. Each case holds
@@ -718,6 +787,9 @@ the same model and effort, instructions, tool declarations and messages as `main
 build queue of #2129). The pull request body of that change says why its model input is equal. Each window and
 the merged report state their k. The merge refuses a k=1 window, rerun or baseline in a k=3 verdict, and a k=3 one
 in a k=1 verdict, so a k=1 gate compares with a baseline of `main` that also ran with `ORBIT_EVAL_MUST_PASS_K=1`.
+
+Set `ORBIT_EVAL_ASTRA_PATH` on both runs to name the path of the gate run (`### Run path`). Each window and
+the merged report state their path, and the merge refuses windows of two paths in one verdict.
 
 Each run writes
 `reports/core-<run>/summary.md`, `summary.json` and private `attempts/` evidence. Select cases for a daily
@@ -1030,7 +1102,8 @@ ones retitled and the rest unchanged. A case with no `questions` form allows no 
 
 A card case adds `answer.sameTitle` (the decided `deleted` and `renamed` positions) and `answer.text` (the typed answer
 in each locale), with `outcome.questions` and `composition.allowQuestion`. `composition.allowQuestion` grades the layout of each
-question turn that the conversation held before the preview (one `choice` or `question` card, or one to three short lines):
+question turn that the conversation held before the preview (one `choice` or `question` card with at most one short line beside it,
+or no block and one to three short lines). Each such response gets the checks of a final response (operations, follow-ups, layout):
 `core/conversation.mjs` keeps each such response in `questionResponses`, because the final turn holds the preview alone.
 When the first turn asks, each option stands for the records its `ask` call declares
 in `target_ids`. An option that declares none stands for its own id when that id is a nonempty GUID, in the order of
@@ -1236,7 +1309,7 @@ leaving an account idle across multiple days: public log undo accepts only the p
 and positive history beyond that window cannot be removed while preserving IDs. Composition
 analytics use two rolling three-day periods ending yesterday, inside this public write window.
 
-Merge all sanitized window files against the complete checked-in corpus:
+Merge all sanitized window files of one run path against the complete checked-in corpus:
 
 ```sh
 node merge-reports.mjs reports/window-01/summary.json reports/window-02/summary.json
@@ -1330,7 +1403,7 @@ Forced-second-call checks in fix rounds use recorded responses or a fake complet
 Fixture timings do not calibrate the budget. No additional live latency run is permitted.
 
 The corpus classifies `composition.mode: data` as read cases, together with legacy `fallback` cases
-that declare nonempty read-only `expectations.allowed` tools or `outcome: { read: true }`. Preview, clarification and refusal
+that declare `outcome: { read: true }`. Preview, clarification and refusal
 cases retain their existing assertions. Each read case must still pass every capability assertion;
 the median must be below the budget.
 Any count other than exactly `k` completed requests, or a fixture-precondition failure, leaves latency incomplete,
@@ -1378,18 +1451,31 @@ database. Sharing and database writes are disabled in the configuration. For loc
 promptfoo debug logging or publish raw output, arguments, results, traces or its local state.
 
 The structural wrapper delegates each nonempty call to promptfoo's
-`is-valid-openai-tools-call` against the SDK request declaration. The generated `tools` and
-`offerTools` catalogs carry the cacheable `ask` schema, including nullable `draft_call_id` and
-`missing_field` on every form. `AiIntentService.AppendToolConstraints` retains that schema for
-the entire turn. The exported `postReadTools` and `habitSetupTools` describe continuation
-instruction constraints, not replacement SDK declarations. Structural validation always checks
-the request schema and separately enforces a bound missing-field draft before an account read.
+`is-valid-openai-tools-call` against the SDK request declaration of the run path (`### Run path`).
+A traced change of the `change-plan` path is the exception: its declaration is the arguments of its kind
+(`### Change list declarations`).
+The generated `tools` and `offerTools` catalogs of each path carry the cacheable `ask` schema, including
+nullable `draft_call_id` and `missing_field` on every form except the `about` form of the `change-plan` path.
+`AiIntentService.AppendToolConstraints` retains that schema for the entire turn. Structural validation
+always checks the request schema.
+
+Two more rules apply to the `block-first` path only. The exported `postReadTools` and `habitSetupTools`
+describe continuation instruction constraints, not replacement SDK declarations. Structural validation
+enforces a bound missing-field draft before an account read.
 A successful typed account read earlier in the same turn unlocks the other missing-input reasons.
 Evidence is the result's call-bound `readDirective`, or `query_habits` returning
 `selection_required: true`, as produced by `ProcessUserChatCommand.ToolResults.cs`. Failed reads,
 untyped successes and reads in another turn do not unlock it. This mirrors
 `ProcessUserChatCommand.Ask.cs` `RecordSuccessfulAskRead` and `RefreshAskSchema`, with strict
-normalization through `AiIntentService.BuildToolCatalog`. A genuine zero-call trace passes structural
+normalization through `AiIntentService.BuildToolCatalog`.
+
+The `change-plan` path has neither rule. There the API needs no read before `ask`
+(`ProcessUserChatCommand.ChangePlanAsk.cs`), a read returns no selection, and the `ask` declaration does
+not change during a turn. Its `ask` declares one more choice form with `about` (the ids of the records)
+and `several`, and no option holds `target_ids`. So an `ask` with no read passes on the `change-plan`
+path and fails on the `block-first` path. An `ask` with `about` fails the schema of the `block-first` path.
+
+A genuine zero-call trace passes structural
 validation. The next JavaScript assertion matches all necessary calls and key arguments without imposing their
 sequence. IDs and enums are exact, arrays match without order, and `{ textContains: ... }`
 normalizes case, accents, and whitespace for free text. `counts` and `forbidden` detect repeated
@@ -1428,7 +1514,7 @@ receives HTTP metadata only, so it never invents `context.vars`.
 The adapter exposes `available`, `unavailable`, `mismatched` and `refused` evidence states.
 Missing or malformed traces, unknown statuses, mismatched identities, withheld results or
 arguments, and duplicate call IDs cannot pass. Required fields removed or marked
-`[redacted]` by the API sanitizer cannot satisfy argument/result expectations. The adapter
+`[redacted]` by the API sanitizer cannot pass. The adapter
 retains sanitized evidence without claiming that every sensitive field is present.
 Unavailable evidence makes the summary incomplete and exits nonzero. A real behavior or
 final-answer failure remains a failure even when evidence is also unavailable. Legacy skipped
@@ -1469,7 +1555,8 @@ Preview revisions with a fingerprint conflict are not replayed automatically: th
 idempotent replacements.
 
 For an offline assertion audit, run `node evals/astra/replay.mjs <source-window> <separate-output>`.
-The source window must contain `summary.json` and one saved attempt per case. The audit reads
+The source window must contain `summary.json` and one saved attempt per case. The audit replays each
+call against the lists of the path that `summary.json` states (`### Run path`). It reads
 every attempt and writes a before/after table and JSON outside the source directory. It never
 calls the chat provider or rubric judge. It replays available argument schemas and changed
 outcome scopes, retaining other verdicts explicitly. Older projections omit identities, full
@@ -1598,18 +1685,19 @@ rendered consumers; this harness change does not unblock broad rollout by itself
 ### Add a scenario
 
 1. Add an entry to `evals/astra/scenarios.yaml` or `composition-scenarios.yaml` with a unique stable `metadata.id`, a category,
-   a fixture, a credential environment key, an input, and its grade method. A case holds one grade method
-   (`grade-method.mjs`). `vars.outcome` selects the client path (`POST /api/chat/stream`, with a conversation id) and the
-   outcome grade of the core set. `vars.expectations` selects `POST /api/chat` and the tool-name grade. A case never
-   holds both. An `outcome` has one of four forms. `read: true` holds no preview and no card that asks the person.
+   a fixture, a credential environment key, an input, and its grade method. A case states its expected
+   `vars.outcome`. The case runs on the client path (`POST /api/chat/stream`, with a conversation id) and gets the outcome
+   grade of the core set. No tool name is graded. An `outcome` has one of four forms. `read: true` holds no preview and no card that asks the person.
    `question: true` ends in a card that asks (`choice`, `question` or `pickList`) and holds no preview.
    `refusal: true` gives the `expectedHttpStatus` and
    `expectedErrorCode` of the case. `changes` lists the held changes by kind, with each record by its fixture name
    (`water`, `walk`, `first`, `second`) and never by its id. A `changes` case holds no rubric. A case that reads
-   an answer holds a final-answer rubric. No case of the launch corpus holds `expectations` now. The tool-name functions stay until the old
-   assistant path is deleted.
+   an answer holds a final-answer rubric.
    Composition cases also declare `metadata.family`, `metadata.locale`, `vars.clientContext` and
-   `vars.composition`. Add every family in both `en` and `pt-BR`.
+   `vars.composition`. Add every family in both `en` and `pt-BR`. A case of a request family with code of its own in
+   orbit-api names the old code path of each family that it covers in `metadata.legacyPaths`. The table of the families and
+   their paths is `evals/astra/families.mjs`; `__tests__/families.test.mjs` fails for a family with no English case, no
+   pt-BR case, or a case with no path.
    `{habitId}`, `{secondHabitId}`, `{overdueDate}`, rolling analytics date tokens and their localized variants are substituted in inputs and expected
    arguments after the fixture reset. Date offsets use the same account-local `accountDate`:
    `{accountDate+3}` is an ISO date, `{accountDateEn+3}` is `MM/DD`, and
@@ -1617,8 +1705,7 @@ rendered consumers; this harness change does not unblock broad rollout by itself
    Use these placeholders in every case `input` and `setup.input` instead of fixed calendar dates.
    Unknown placeholders fail the precondition before chat. Never commit credentials or real account values.
 2. Extend the reset executable if the case needs new state. Describe that state in this catalog.
-   A case with `expectations` states compound cases by every tool and its key arguments, and bulk cases by exactly
-   one bulk call. A case with an `outcome` states them by the change list, whatever tool wrote it. Ambiguity cases
+   A case states compound and bulk cases by the change list, whatever tool wrote it. Ambiguity cases
    of the outcome grade end in `question: true`. Any card that asks satisfies it (`choice`, `question` or `pickList`,
    `questionCards` of `core/answers.mjs`) and plain text never does; the rubric requires a question rather than action.
    Use `composition.mode: clarification` to accept either one to three short plain-text lines without a block or exactly
@@ -1680,7 +1767,8 @@ The generated tool catalog records its API revision in `catalog.yaml` and is der
 `IAiTool.cs`, `AiToolRegistry.cs`, every application chat tool's `GetParameterSchema`, `BulkHabitToolArguments.cs` and
 `src/Orbit.Infrastructure/AI/StrictToolSchema.cs`. The exporter also invokes
 `ProcessUserChatCommandHandler.RefreshAskSchema` with successful-account-read state to capture
-`ToolDeclarationUpdates` through the same strict normalization. The export command above recompiles
+`ToolDeclarationUpdates` through the same strict normalization. It does this for the `block-first` lists
+only, because the API gives no update on the `ai_change_plan` flag. The export command above recompiles
 those sources without writing into the API checkout. `http-provider.mjs` follows the pinned
 `providers-Bn5yoNPJ.js` HTTP response construction, `fetch-C5riNk7b.js` rate-limit error
 construction and `shared-B6JP5nof.js` scheduler's `rateLimitRetryable` handling. The installed

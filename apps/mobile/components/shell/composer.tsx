@@ -66,7 +66,7 @@ function AttachmentTray({
           <AttachmentIcon kind={attachment.kind} color={tokens.fg2} />
           <InsetFocusPressable accessibilityRole="button" accessibilityLabel={attachment.name} onPress={() => setSelectedName(attachment.name)}
             style={({ pressed }) => [styles.attachmentNameControl, pressed ? { backgroundColor: tokens.bgHover } : null]}>
-            <PersonalText style={[styles.attachmentName, { color: tokens.fg2 }]}>{attachment.name}</PersonalText>
+            <PersonalText role="secondary">{attachment.name}</PersonalText>
           </InsetFocusPressable>
           <InsetFocusPressable
             accessibilityRole="button"
@@ -83,7 +83,7 @@ function AttachmentTray({
       ))}
     </View>
     {selectedName ? <Sheet title={words.trayLabel} onClose={() => setSelectedName(null)}>
-      <PersonalText expanded style={[styles.fullAttachmentName, { color: tokens.fg1 }]}>{selectedName}</PersonalText>
+      <PersonalText expanded role="body">{selectedName}</PersonalText>
     </Sheet> : null}
   </>
 }
@@ -524,7 +524,7 @@ function ComposerInputRow({ props, tokens, inputRef }: Readonly<{ props: MobileC
   function clearMessage() { props.onChangeValue(''); inputRef.current?.focus() }
 
   return (
-    <ConversationComposerMotion source={!!props.onOpenConversation} destination={!!props.autoFocus} testID="composer-field" onLayout={event => measureWidth('field', event)} style={[styles.field, { backgroundColor: tokens.bgField }]}>
+    <ConversationComposerMotion source={!!props.onOpenConversation} destination={!!props.autoFocus} testID="composer-field" onLayout={event => measureWidth('field', event)} style={[styles.field, isRecording && styles.voiceField, { backgroundColor: tokens.bgField }]}>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fieldOutline, composerFieldStyle(tokens, focused, inputDisabled)]} />
       <View testID="composer-leading-controls" style={[styles.leadingControls, isRecording && styles.voiceLeadingControls]}>
       {props.onOpenConversation && props.conversationLabel ? (
@@ -563,7 +563,7 @@ function PromptQueue({ props, tokens }: Readonly<{ props: ComposerProps; tokens:
       {props.queue?.items.length ? <View accessibilityLabel={props.queue.label} style={styles.tray}>
         {props.queue.items.map(prompt => <View key={prompt.id} style={[styles.attachmentRow, { backgroundColor: tokens.bgWell, borderColor: tokens.hairline }]}>
           <InsetFocusPressable accessibilityRole="button" accessibilityLabel={prompt.content} onPress={() => setSelectedPrompt(prompt.content)}
-            style={({ pressed }) => [styles.attachmentNameControl, pressed ? { backgroundColor: tokens.bgHover } : null]}><PersonalText style={[styles.attachmentName, { color: tokens.fg2 }]}>{prompt.content}</PersonalText></InsetFocusPressable>
+            style={({ pressed }) => [styles.attachmentNameControl, pressed ? { backgroundColor: tokens.bgHover } : null]}><PersonalText role="secondary">{prompt.content}</PersonalText></InsetFocusPressable>
           {props.queue?.canSend ? <InsetFocusPressable accessibilityRole="button" accessibilityLabel={props.queue.sendLabel(prompt.content)} onPress={() => props.queue?.onSend(prompt.id)}
             style={({ pressed }) => [styles.iconButton, { backgroundColor: pressed ? tokens.bgHover : 'transparent' }]}><ArrowUp size={20} color={tokens.fg2} /></InsetFocusPressable> : null}
           <InsetFocusPressable accessibilityRole="button" accessibilityLabel={props.queue?.removeLabel(prompt.content)} onPress={() => props.queue?.onRemove(prompt.id)}
@@ -573,7 +573,7 @@ function PromptQueue({ props, tokens }: Readonly<{ props: ComposerProps; tokens:
       {props.queue?.pausedReason ? <Text accessibilityLiveRegion="polite" style={[styles.allowanceText, { color: tokens.fg2 }]}>{props.queue.pausedReason}</Text> : null}
       {props.replyControl ? <InsetFocusPressable accessibilityRole="button" accessibilityLabel={props.replyControl.label} onPress={props.replyControl.onStop}
         style={({ pressed }) => [styles.retry, { backgroundColor: pressed ? tokens.bgHover : 'transparent' }]}><Square size={20} color={tokens.fg2} /><Text style={[styles.retryText, { color: tokens.fg2 }]}>{props.replyControl.label}</Text></InsetFocusPressable> : null}
-    {selectedPrompt && props.queue ? <Sheet title={props.queue.label} onClose={() => setSelectedPrompt(null)}><PersonalText expanded style={[styles.fullAttachmentName, { color: tokens.fg1 }]}>{selectedPrompt}</PersonalText></Sheet> : null}
+    {selectedPrompt && props.queue ? <Sheet title={props.queue.label} onClose={() => setSelectedPrompt(null)}><PersonalText expanded role="body">{selectedPrompt}</PersonalText></Sheet> : null}
   </>
 }
 
@@ -692,17 +692,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     overflow: 'hidden',
   },
-  fullAttachmentName: {
-    fontFamily: 'Geist_400Regular',
-    fontSize: 16,
-    lineHeight: 24,
-  },
-  attachmentName: {
-    minWidth: 0,
-    fontFamily: 'Geist_400Regular',
-    fontSize: 14,
-    lineHeight: 20,
-  },
   suggestions: {
     gap: COMPOSER_CHIP_GAP,
     alignItems: 'flex-start',
@@ -798,6 +787,9 @@ const styles = StyleSheet.create({
     padding: INTERACTION_FILL_CLEARANCE,
     borderRadius: 28,
   },
+  voiceField: {
+    flexWrap: 'nowrap',
+  },
   fieldOutline: {
     borderRadius: 28,
   },
@@ -833,8 +825,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
   },
+  // WHY: no new flexBasis here, because Yoga keeps the idle basis of a mounted view. https://github.com/react/yoga/issues/2019
   voiceLeadingControls: {
-    flexBasis: 0,
+    flexShrink: 1,
   },
   textSlot: {
     flexGrow: 1,

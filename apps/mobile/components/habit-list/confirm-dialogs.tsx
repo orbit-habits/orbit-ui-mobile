@@ -84,7 +84,7 @@ function ParentPromptConfirmation({ t, parentPrompt, onSelectParentAncestor, onC
             <View key={habit.id} style={styles.ancestor}>
               <Checkbox disabled={!open} checked={index < sheetPrompt.selectedCount} onChange={(checked) => onSelectParentAncestor(index, checked)} label={parentPromptMessage(t, mode, habit.isBadHabit, habit.title)} />
               <View style={styles.ancestorLabel}>
-                <PersonalText unclamped style={[styles.name, { color: tokens.fg1 }]}>{habit.title}</PersonalText>
+                <PersonalText unclamped size="sm" tone="fg1">{habit.title}</PersonalText>
                 <Text style={[styles.action, { color: tokens.fg2 }]}>{parentPromptRowLabel(t, mode, habit.isBadHabit)}</Text>
               </View>
             </View>
@@ -151,6 +151,5 @@ const styles = StyleSheet.create({
   ancestors: { gap: 8 },
   ancestor: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   ancestorLabel: { flex: 1, minWidth: 0, gap: 4, paddingVertical: 8 },
-  name: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20 },
   action: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20 },
 })

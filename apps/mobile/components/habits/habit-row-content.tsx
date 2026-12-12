@@ -19,8 +19,8 @@ export type HabitRowMetaPart =
 
 interface HabitRowContentProps {
   habit: NormalizedHabit
-  titleSize: number
-  titleColor: string
+  titleSize: 'md' | 'sm'
+  titleTone: 'fg1' | 'fg2' | 'fg3'
   expanded?: boolean
   largeText?: boolean
   metaColor: string
@@ -34,7 +34,7 @@ interface HabitRowContentProps {
 export function HabitRowContent({
   habit,
   titleSize,
-  titleColor,
+  titleTone,
   expanded = false,
   largeText = false,
   metaColor,
@@ -47,15 +47,7 @@ export function HabitRowContent({
   const description = stripInlineMarkdown(habit.description ?? '')
   return (
     <View testID="habit-row-title-block" onLayout={(event) => onContentWidth?.(event.nativeEvent.layout.width)} style={styles.titleBlock}>
-      <PersonalText expanded={expanded}
-        style={[
-          styles.title,
-          {
-            fontSize: titleSize,
-            color: titleColor,
-          },
-        ]}
-      >
+      <PersonalText expanded={expanded} size={titleSize} weight={500} leading="readable" tone={titleTone}>
         {habit.title}
       </PersonalText>
 

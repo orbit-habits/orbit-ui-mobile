@@ -167,6 +167,16 @@ const fullTrainCases = async () => {
   T("release-train: the summary names the newest train", trainSummary(w.stateDir).includes("complete") && trainSummary(w.stateDir).includes("ios-production verified"), trainSummary(w.stateDir))
 }
 
+/** The release loop of the driver ticks each 60 seconds: a step whose run ended moves to verified on the next tick, whatever else the driver does. */
+const loopCases = async () => {
+  const w = world()
+  await releaseTick(w.context(w.ports()))
+  const dispatched = w.state().train.steps[0].state
+  w.clock.now += 60 * 1000
+  await releaseTick(w.context(w.ports()))
+  same("release-train: a step whose run ended is verified on the release tick 60 seconds after its dispatch", [dispatched, w.state().train.steps[0].state], ["dispatched", "verified"])
+}
+
 const cadenceCases = async () => {
   const w = world()
   await w.drain()
@@ -871,6 +881,7 @@ const noMergeHoldCases = async () => {
 export const cases = async () => {
   await fullTrainCases()
   await ownerCases()
+  await loopCases()
   await cadenceCases()
   await failureCases()
   await restartCases()

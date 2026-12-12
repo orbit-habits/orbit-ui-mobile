@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { writeResults } from '../report.mjs'
 import parseResponse from '../response.mjs'
-import { behavior } from '../assertions.mjs'
-import { chatResponse, toolCall, traceTiming, suggestionDraft } from './fixtures/producer.mjs'
+import { structural } from '../assertions.mjs'
+import { chatResponse, toolCall, changePlanToolCall, changeListTrace, changeListHabits, changeShapes, traceTiming,
+  suggestionDraft } from './fixtures/producer.mjs'
 import { offlineCredentials } from './fixtures/credentials.mjs'
 import { tsImport } from 'tsx/esm/api'
 
@@ -35,15 +36,6 @@ function outputFor(calls = []) {
   } })
 }
 
-it('preserves independent saved-step readback in the private attempt artifact', () => {
-  const savedStep = { approved: true, unchangedBeforeApproval: true, action: 'saveTask', title: 'Open the book',
-    frequencyUnit: null, frequencyQuantity: null, checklistItems: [] }
-  const { evidence } = persist(outputFor(), { gradingResult: { componentResults: [
-    { assertion: { metric: 'savedStep' }, pass: true, metadata: { savedStep } },
-  ] } })
-  expect(evidence.savedStep).toEqual(savedStep)
-})
-
 it('persists sanitized HTTP 400 diagnostics and the response identity without accepting the answer', () => {
   offlineCredentials()
   const requestId = '1a7acddb-c482-4acb-8adc-6539308afdb4'
@@ -65,21 +57,18 @@ it('records the corpus requested aim as typed offer evidence', () => {
   expect(evidence.requestedAim).toBe('Read twelve books')
 })
 
-it.each(['action-lifecycle', undefined])('persists issued offer binding and mutation scope on a failed %s turn', (offerFamily) => {
+it.each(['action-lifecycle', undefined])('persists issued offer binding on a failed %s turn', (offerFamily) => {
   offlineCredentials()
   const issuedOffer = { kind: 'daySummary', action: { offerKey: 'smallStep:account:2031-06-10',
     kind: 'continueChat', label: 'One step', prompt: 'Help person@example.invalid take offline-refresh one step.',
     surface: null, entityId: null, date: '2031-06-10' },
   read: { queryId: '33333333-3333-4333-8333-333333333333', queryFamily: 'get_daily_summary',
     scope: {}, completeness: 'complete', revision: 'private-revision', refreshToken: 'private-offer-refresh' } }
-  const expectations = { required: [{ name: 'suggest_breakdown',
-    arguments: { one_small_step: true, language: 'pt-BR' }, resultStatus: 'Succeeded' }],
-  permittedMutations: [{ name: 'update_habit', arguments: { habit_id: '22222222-2222-4222-8222-222222222222' } }] }
   const output = outputFor()
   output.offerReadback = { pass: false, turns: [], reason: 'Lifecycle failed.' }
   output.answer = 'private-revision private-offer-refresh'
   const { evidence, text } = persist(output, { testCase: { metadata: { id: 'evidence' }, vars: {
-    offerFamily, issuedOffer, expectations,
+    offerFamily, issuedOffer,
     clientContext: { supportsParts: true, selectedOfferKey: issuedOffer.action.offerKey },
   } } })
   expect(evidence.pass).toBe(false)
@@ -87,8 +76,6 @@ it.each(['action-lifecycle', undefined])('persists issued offer binding and muta
     prompt: 'Help [redacted] take [redacted] one step.' },
   read: { queryFamily: 'get_daily_summary', revision: '[redacted]', refreshToken: '[redacted]' } })
   expect(evidence.selectedOfferKey).toBe(evidence.issuedOffer.action.offerKey)
-  expect(evidence.mutationScope).toEqual({ required: expectations.required,
-    permittedMutations: [{ name: 'update_habit', arguments: { habit_id: '[redacted]' } }] })
   expect(evidence.answer).toBe('[redacted] [redacted]')
   expect(text).not.toMatch(/private-revision|private-offer-refresh|person@example.invalid|offline-refresh|33333333|22222222/)
   expect(issuedOffer.read.refreshToken).toBe('private-offer-refresh')
@@ -99,7 +86,6 @@ it('records absent offer setup explicitly without adding offer context to ordina
   const { evidence } = persist(outputFor(), entry)
   expect(evidence.issuedOffer).toBeNull()
   expect(evidence.selectedOfferKey).toBeNull()
-  expect(evidence.mutationScope).toEqual({ required: [], permittedMutations: [] })
   expect(persist(outputFor()).evidence).not.toHaveProperty('issuedOffer')
 })
 
@@ -316,13 +302,49 @@ it('records unknown tools without unverified arguments and supports missing timi
     .toMatchObject({ httpStatus: 429, answer: null, toolCalls: [], timing: null, reason: 'Astra returned HTTP 429.' })
 })
 
-it('retains diagnostic calls from a mismatched trace without accepting it as grading evidence', () => {
+it('retains diagnostic calls from a mismatched trace without accepting it as grading evidence', async () => {
   const output = parseResponse(chatResponse('wrong-request', [toolCall('query_habits', { date: 'today' })]), '', {
     response: { status: 200, headers: { 'x-orbit-request-id': 'expected-request' } },
   })
-  expect(behavior(output, { vars: { evalRequestId: 'expected-request', expectations: {} } }).pass).toBe(false)
+  expect((await structural(output, { vars: { evalRequestId: 'expected-request' } })).pass).toBe(false)
   const { evidence } = persist(output)
   expect(evidence.toolCalls).toMatchObject([{ name: 'query_habits', arguments: { date: 'today' } }])
   expect(evidence.timing).toEqual(traceTiming)
 })
 
+// Producer: orbit-api AskTool.GetChangePlanParameterSchema declares `about` and `several` only on the ai_change_plan
+// path, so only a run of that path reads them as declared arguments. A record id never reaches the evidence.
+it('keeps about and several of an ai_change_plan ask and redacts each record id', () => {
+  const records = ['22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333']
+  const question = 'Which Water - 710ml do you mean?'
+  const call = changePlanToolCall('ask', { input: { form: 'choice', missing_input: 'record_selection', question,
+    about: records, several: true, allowFreeText: false } }, 'Succeeded', 'ask', { supportsParts: true })
+  vi.stubEnv('ORBIT_EVAL_ASTRA_PATH', 'change-plan')
+  const changePlan = persist(outputFor([call]))
+  expect(changePlan.evidence.toolCalls[0]).toMatchObject({ name: 'ask', resultStatus: 'Succeeded', arguments: { orbit_read_complete: false,
+    input: { form: 'choice', missing_input: 'record_selection', question, about: ['[redacted]', '[redacted]'], several: true, allowFreeText: false } } })
+  for (const id of records) expect(changePlan.text).not.toContain(id)
+  vi.stubEnv('ORBIT_EVAL_ASTRA_PATH', 'block-first')
+  const blockFirst = persist(outputFor([call]))
+  expect(blockFirst.evidence.toolCalls[0].arguments.input).toEqual({ form: 'choice', missing_input: 'record_selection', question, allowFreeText: false })
+  for (const id of records) expect(blockFirst.text).not.toContain(id)
+})
+
+// Producer: orbit-api ChangeListReplayTests.ChangeList_TheEvalTraceRecordsEachChangeWithItsKindAndArguments. The trace
+// names each change by its kind in each shape, so the evidence reads the arguments of a change against that kind.
+it.each(changeShapes)('keeps the declared arguments and the result of each traced change of the %s shape', (shape) => {
+  vi.stubEnv('ORBIT_EVAL_ASTRA_PATH', 'change-plan')
+  const [remove, rename] = changeListTrace(shape)
+  remove.arguments.note = 'A private note that no kind declares.'
+  const { evidence, text } = persist(outputFor([remove, rename]))
+  const result = { success: true, error: null, payload: { status: 'awaiting_confirmation' } }
+  expect(evidence.toolCalls).toMatchObject([
+    { name: 'bulk_delete_habits', resultStatus: 'PendingConfirmation', result,
+      arguments: { filter: null, habit_ids: ['[redacted]', '[redacted]'] } },
+    { name: 'bulk_update_habits', resultStatus: 'PendingConfirmation', result,
+      arguments: { filter: { habit_ids: Array(4).fill('[redacted]') }, updates: { title: 'Water - 1.18L' } } },
+  ])
+  expect(evidence.toolCalls[0].arguments).not.toHaveProperty('note')
+  expect(text).not.toContain('A private note that no kind declares.')
+  for (const id of changeListHabits) expect(text).not.toContain(id)
+})

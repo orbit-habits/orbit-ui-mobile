@@ -95,10 +95,6 @@ export function createStyles() {
       minWidth: 0,
       gap: 4,
     },
-    eventTitle: {
-      fontFamily: 'Geist_500Medium',
-      fontSize: 17,
-    },
     eventMeta: {
       fontFamily: 'GeistMono_400Regular',
       fontSize: 12,
@@ -180,11 +176,6 @@ export function createStyles() {
       fontFamily: 'GeistMono_400Regular',
       fontSize: 12,
       fontVariant: ['tabular-nums'],
-    },
-    eventTagText: {
-      flexShrink: 1,
-      fontFamily: 'Geist_400Regular',
-      fontSize: 12,
     },
     errorActions: {
       flexDirection: 'row',

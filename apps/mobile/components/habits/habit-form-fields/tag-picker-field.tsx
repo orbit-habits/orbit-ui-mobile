@@ -37,7 +37,7 @@ interface TagPickerFieldProps {
 
 function TagPreview({ tags, moreLabel, styles }: Readonly<{ tags: HabitTag[]; moreLabel: string; styles: ReturnType<typeof createStyles> }>) {
   if (tags.length === 0) return null
-  return <View style={styles.chips}>{tags.slice(0, 3).map((tag) => <View key={tag.id} style={styles.chip}><PersonalTextDetails lines={1} textStyle={styles.chipText}>{tag.name}</PersonalTextDetails></View>)}{tags.length > 3 ? <View style={[styles.chip, { paddingHorizontal: SPACING.s8, paddingVertical: SPACING.s8 }]}><Text style={styles.chipText}>{moreLabel}</Text></View> : null}</View>
+  return <View style={styles.chips}>{tags.slice(0, 3).map((tag) => <View key={tag.id} style={styles.chip}><PersonalTextDetails lines={1} typography={{ size: 'sm', weight: 500, leading: 'readable', tone: 'fg2' }}>{tag.name}</PersonalTextDetails></View>)}{tags.length > 3 ? <View style={[styles.chip, { paddingHorizontal: SPACING.s8, paddingVertical: SPACING.s8 }]}><Text style={styles.chipText}>{moreLabel}</Text></View> : null}</View>
 }
 
 /** One tag: a press toggles it, and its own controls rename and delete it. */

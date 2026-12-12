@@ -20,12 +20,13 @@ export const MAX_DELETED_CHROMIUM_TESTS = 3
 
 /**
  * The files that a tool writes, so no reviewer reads them. Each entry matches a whole path: lockfiles, snapshots and shard
- * timings in `ui`, plus EF Core migration designer files, the model snapshot and generated OpenAPI documents in `api`.
+ * timings in `ui`, the exported catalog of the Orbit AI tools (`generate-catalog.mjs --check` reproduces it), plus EF Core migration designer files, the model snapshot and generated OpenAPI documents in `api`.
  */
 export const GENERATED = Object.freeze([
   /^apps\/web\/vitest\/shard-timings\.json$/,
   /^\.github\/layout-shard-timings\.json$/,
   /(?:^|\/)package-lock\.json$/,
+  /^evals\/astra\/catalog\.yaml$/,
   /(?:^|\/)__snapshots__\/[^/]*\.snap$/,
   /(?:^|\/)Migrations\/[^/]+\.Designer\.cs$/,
   /(?:^|\/)Migrations\/[^/]+ModelSnapshot\.cs$/,

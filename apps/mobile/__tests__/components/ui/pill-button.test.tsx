@@ -164,7 +164,7 @@ describe('PillButton (mobile)', () => {
   it('renders its label', () => {
     const tree = renderPill(<PillButton onClick={() => {}}>Continue</PillButton>)
     expect(textContents(tree)).toContain('Continue')
-    expect(tree.root.findByType('Text').props.numberOfLines).toBe(1)
+    expect(tree.root.findByType('Text').props['data-fit']).toBe('label')
   })
 
   it('keeps a leading glyph decorative and tightens its side of the pill', () => {

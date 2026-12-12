@@ -27,6 +27,9 @@ const WHOLE_DIFF_FILES = 30
 const WHOLE_DIFF_WINDOW_BYTES = 200
 const MANIFEST_FILE = /(?:^|\/)(?:package\.json|package-lock\.json|Cargo\.toml|Cargo\.lock|Directory\.Packages\.props|packages\.lock\.json|[^/]+\.csproj)$/
 const MARKER = /^<!-- orbit-drive:([a-z-]+) -->/
+/** The comment of the Deleted test guard job. It holds the head sha of the pull request and lists the lost tests that only the review can judge. */
+const GUARD_MARKER = /^<!-- deleted-test-guard:([0-9a-f]{40}) -->/
+const GUARD_AUTHOR = "github-actions"
 const SHA = /^[0-9a-f]{40}$/
 const BARRIER_CHECK = "Guard Migrations"
 const BARRIER_STEP = "Require deployment barriers for schema contractions"
@@ -572,7 +575,14 @@ const normalizeComment = (comment) => ({
   createdAt: comment.createdAt,
   editedAt: comment.lastEditedAt ?? null,
   kind: MARKER.exec(comment.body)?.[1] ?? null,
+  guardHead: GUARD_MARKER.exec(comment.body)?.[1] ?? null,
 })
+
+/** The comments of a pull request that the driver reads: a driver marker, a Deleted test guard marker, a `@pullfrog review` request or a comment of the `pullfrog` login. Takes the raw nodes of the `comments` connection. */
+export const normalizePullComments = (rawNodes) =>
+  rawNodes
+    .filter((comment) => MARKER.test(comment.body) || GUARD_MARKER.test(comment.body) || /@pullfrog review/.test(comment.body) || botLogin(comment.author) === "pullfrog")
+    .map(normalizeComment)
 
 const normalizePull = (raw, ticketRepository, former = [], projectOwner = null) => {
   const protection = raw.baseRef?.branchProtectionRule
@@ -622,7 +632,7 @@ const normalizePull = (raw, ticketRepository, former = [], projectOwner = null) 
     })),
     threads: nodes(raw.reviewThreads).map((thread) => ({ id: thread.id, resolved: thread.isResolved, author: botLogin(thread.comments?.nodes?.[0]?.author) })),
     threadsComplete: raw.reviewThreads?.pageInfo?.hasNextPage === false,
-    comments: nodes(raw.comments).filter((comment) => MARKER.test(comment.body) || /@pullfrog review/.test(comment.body) || botLogin(comment.author) === "pullfrog").map(normalizeComment),
+    comments: normalizePullComments(nodes(raw.comments)),
   }
 }
 
@@ -903,9 +913,15 @@ const blockedByRemovedCheck = (pull) => {
 
 const inWholeDiffWindow = (body) => Buffer.from(body).subarray(0, WHOLE_DIFF_WINDOW_BYTES).toString().includes("Whole diff:")
 
-/** True when the pull request needs an approval-head whole-diff pass: a fix launch, over 30 changed files, or a dependency manifest. */
+/** True when the Deleted test guard commented on the head: a lost test that only the review can judge. */
+export const guardOwesReview = (pull) => (pull.comments ?? []).some((comment) => comment.guardHead === pull.headSha && comment.author === GUARD_AUTHOR)
+
+/**
+ * True when the pull request needs an approval-head whole-diff pass: a fix launch, over 30 changed files, a dependency manifest,
+ * or a lost test that the Deleted test guard cannot judge. The review reads the comment of the guard in that pass.
+ */
 export const needsWholeDiff = (pull, { fixLaunches = 0 } = {}) =>
-  fixLaunches > 0 || pull.changedFiles > WHOLE_DIFF_FILES || (pull.files ?? []).some((file) => MANIFEST_FILE.test(file))
+  fixLaunches > 0 || pull.changedFiles > WHOLE_DIFF_FILES || (pull.files ?? []).some((file) => MANIFEST_FILE.test(file)) || guardOwesReview(pull)
 
 /**
  * An APPROVED whole-diff review submitted after the driver's request for its own commit. It covers the head at that
@@ -1145,6 +1161,8 @@ export const mergeBar = (pull, context = {}) => {
   // A head after a complete blocking round needs the driver's own gate review of the new commits, not a second Pullfrog verdict.
   if (fixedBlockingFindings(pull, context.answeredReviews) !== null) {
     if (gateReviewOf(pull)?.verdict !== "pass") failed.push("gate-review-missing")
+    // The gate review reads no guard comment: the lost tests that only the review can judge need a whole-diff approval at this head too.
+    if (guardOwesReview(pull) && !wholeDiffApproved(pull, context)) failed.push("whole-diff-review-missing")
   } else {
     const review = newestReview(pull)
     if (review === null || (review.commit !== pull.headSha && carriedApproval(pull) === null) || review.state !== "APPROVED") failed.push("review-not-approved-at-head")
@@ -1259,7 +1277,7 @@ export const pullfrogWeek = async (repositoryKey, sinceIso, seams = {}) => {
   return { pulls: pulls.length, minutes }
 }
 
-/** The newest deployment of an environment and task whose latest status is `success`, or null. */
+/** The newest deployment of an environment and task whose latest status is `success`, or null. It holds the `payload` that the release workflow wrote. */
 export const deployedAt = async (repositoryKey, environment, task, seams = {}) => {
   const api = bind(seams)
   const slug = api.slugOf(repositoryKey)
@@ -1267,7 +1285,7 @@ export const deployedAt = async (repositoryKey, environment, task, seams = {}) =
   const deployments = parseJson("gh api deployments", await api.run(["api", `repos/${slug}/deployments?${query}`]))
   for (const deployment of [...deployments].sort((first, second) => second.created_at.localeCompare(first.created_at))) {
     const latest = parseJson("gh api deployment statuses", await api.run(["api", `repos/${slug}/deployments/${deployment.id}/statuses?per_page=1`]))[0]
-    if (latest?.state === "success") return { id: deployment.id, sha: deployment.sha, createdAt: deployment.created_at }
+    if (latest?.state === "success") return { id: deployment.id, sha: deployment.sha, createdAt: deployment.created_at, payload: deployment.payload ?? {} }
   }
   return null
 }
@@ -1512,6 +1530,31 @@ export const sentryIssues = async (fetchJson, token) => {
 export const sentryLatestEvent = async (fetchJson, token, issue) => {
   const { body } = await fetchJson(`https://sentry.io/api/0/organizations/${SENTRY_ORGANIZATION}/issues/${issue.id}/events/latest/`, { headers: { Authorization: `Bearer ${token}` } })
   return body !== null && typeof body === "object" && !Array.isArray(body) && Array.isArray(body.tags) && body.tags.length > 0 ? body : null
+}
+
+/** Where each Sentry project ships: the repository, the production deployment task, and the Sentry release name that the deployment gives. Each name was read from the releases of the project on 2026-12-11. */
+const SENTRY_RELEASES = {
+  "orbit-api": { repoKey: "api", task: "deploy", name: ({ sha }) => `Orbit.Api@${sha}` },
+  "orbit-web": { repoKey: "ui", task: "deploy", name: ({ sha }) => sha },
+  "orbit-mobile": { repoKey: "ui", task: "android-release", name: ({ payload }) => `org.useorbit.app@${payload.app_version}+${payload.android_version_code}` },
+}
+
+/**
+ * The fix of a ticket in a Sentry project. `merged` is true when a merged pull request tracks the ticket. `release` is the Sentry release name of the production deployment that carries that merge, or null while no production deployment carries it.
+ * A ticket that closed with no merged pull request (a duplicate or a not-planned close) has no fix, and a project with no repository has none.
+ */
+export const sentryFixRelease = async (projectSlug, ticketNumber, seams = {}) => {
+  const target = SENTRY_RELEASES[projectSlug]
+  if (target === undefined) return { merged: false, release: null }
+  const mergeSha = await trackedMergeSha(target.repoKey, ticketNumber, seams)
+  if (mergeSha === null) return { merged: false, release: null }
+  const deployment = await deployedAt(target.repoKey, "production", target.task, seams)
+  return { merged: true, release: deployment !== null && (await isAncestor(target.repoKey, mergeSha, deployment.sha, seams)) ? target.name(deployment) : null }
+}
+
+/** Resolves a Sentry issue in a release: an event of an older release is no regression, and an event of a newer one reopens the issue. https://docs.sentry.io/api/events/update-an-issue/ */
+export const sentryResolve = async (fetchJson, token, issue, release) => {
+  await fetchJson(`https://sentry.io/api/0/organizations/${SENTRY_ORGANIZATION}/issues/${issue.id}/`, { method: "PUT", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ status: "resolved", statusDetails: { inRelease: release } }) })
 }
 
 /** True when `text` holds `needle` and the next character does not continue a word or a number (an alert url ends in its number). */

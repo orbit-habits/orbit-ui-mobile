@@ -3,6 +3,8 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, re
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 
+import { normalizePullComments } from "../lib/github.mjs"
+
 /** Injected by the runner. These are live bindings: configure() runs before any case module is imported. */
 export let TOOLS_DIR = ""
 export let REPO_ROOT = ""
@@ -14,6 +16,38 @@ export const configure = ({ toolsDir }) => {
 
 /** The one path helper case modules use, so injection failure surfaces as a wrong path. */
 export const toolPath = (file) => join(TOOLS_DIR, file)
+
+/**
+ * The pull request comments of a fixture, checked against the real read. Each entry becomes a raw GraphQL node and goes through
+ * `normalizePullComments`. The entry fails when the read drops it, when its `kind` or `guardHead` is not what its body marker
+ * gives, or when its body is not a string. Returns the comments unchanged, so a fixture wraps its list in place.
+ */
+export const pullComments = (comments, where) => {
+  comments.forEach((comment, index) => {
+    const name = `${where}: pull request comment ${index} (${JSON.stringify({ kind: comment.kind ?? null, author: comment.author ?? null, body: comment.body })})`
+    if (typeof comment.body !== "string") throw new Error(`${name} has no string body, so the real read cannot produce it`)
+    const node = { id: comment.id, url: comment.url, body: comment.body, createdAt: comment.createdAt, lastEditedAt: comment.editedAt ?? null, author: comment.author === undefined || comment.author === null ? null : { login: comment.author } }
+    const [read] = normalizePullComments([node])
+    if (read === undefined) throw new Error(`${name} is dropped by the real read: it has no \`<!-- orbit-drive:<kind> -->\` or \`<!-- deleted-test-guard:<sha> -->\` first line, no \`@pullfrog review\` and no \`pullfrog\` author`)
+    if ((comment.kind ?? null) !== read.kind) throw new Error(`${name} has the kind ${JSON.stringify(comment.kind ?? null)}, and the real read gives ${JSON.stringify(read.kind)}`)
+    if ((comment.guardHead ?? null) !== read.guardHead) throw new Error(`${name} has the guard head ${JSON.stringify(comment.guardHead ?? null)}, and the real read gives ${JSON.stringify(read.guardHead)}`)
+  })
+  return comments
+}
+
+/**
+ * `pullComments` for a fake that the driver calls. The driver catches every error of a repository read and logs a blind read, so a
+ * throw there never fails the scene. This records the failure as an assertion first, where the driver cannot catch it, and throws
+ * after it, so the read still fails as it would in production. `report` is the assertion; a test of this helper swaps it.
+ */
+export const pullCommentsInSeam = (comments, where, report = T) => {
+  try {
+    return pullComments(comments, where)
+  } catch (error) {
+    report(error.message, false)
+    throw error
+  }
+}
 
 export const EM_DASH = String.fromCharCode(0x2014)
 
