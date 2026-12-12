@@ -134,12 +134,10 @@ it('stops an offer run before HTTP when the committed catalog lacks producer var
 // The offer check reads the offer lists of the path of the run. The ai_change_plan path has one offer list; the
 // block-first path has three.
 const offerCase = () => ({ suite: { tests: [structuredClone(corpus.find((entry) => entry.metadata.id === 'offers-empty-en'))] } })
-const withShapes = (catalog, shapes) => ({ ...catalog, changePlan: { ...catalog.changePlan, shapes } })
-const withoutOfferList = (catalog) => withShapes(catalog, { ...catalog.changePlan.shapes,
-  kinds: { ...catalog.changePlan.shapes.kinds, offerTools: [] } })
+const withoutOfferList = (catalog) => ({ ...catalog, changePlan: { ...catalog.changePlan, offerTools: [] } })
 it.each([
   ['change-plan', withoutOfferList, true],
-  ['change-plan', (catalog) => withShapes(catalog, {}), true],
+  ['change-plan', (catalog) => ({ ...catalog, changePlan: undefined }), true],
   ['change-plan', (catalog) => ({ ...catalog, offerPostReadTools: [], offerHabitSetupTools: [] }), false],
   ['block-first', (catalog) => ({ ...catalog, offerPostReadTools: [] }), true],
   ['block-first', withoutOfferList, false],

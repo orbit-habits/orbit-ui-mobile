@@ -49,7 +49,7 @@ export async function beforeAll({ suite }) {
   requireEvalOrigin()
   if (process.env.ORBIT_EVAL_OVERDUE_DATE && !/^\d{4}-\d{2}-\d{2}$/.test(process.env.ORBIT_EVAL_OVERDUE_DATE)) throw new Error('ORBIT_EVAL_OVERDUE_DATE must be an ISO calendar date.')
   const catalog = parse(readFileSync(new URL('./catalog.yaml', import.meta.url), 'utf8'))
-  const offerLists = runPath === CHANGE_PLAN_PATH ? [catalog.changePlan?.shapes?.kinds?.offerTools]
+  const offerLists = runPath === CHANGE_PLAN_PATH ? [catalog.changePlan?.offerTools]
     : [catalog.offerTools, catalog.offerPostReadTools, catalog.offerHabitSetupTools]
   if (suite.tests.some((test) => test.metadata?.family?.startsWith('offers-'))
     && offerLists.some((list) => !list?.length)) {

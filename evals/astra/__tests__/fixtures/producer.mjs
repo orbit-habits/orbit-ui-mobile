@@ -3,9 +3,9 @@ import { parse } from 'yaml'
 import { nullableSchema, resolveSchema, schemaVariants } from '../../tool-schema.mjs'
 
 const exported = parse(readFileSync(new URL('../../catalog.yaml', import.meta.url), 'utf8'))
-const { changeKinds, planTitleArgument, shapes } = exported.changePlan
+const { changeKinds, planTitleArgument, ...changeLists } = exported.changePlan
 // The ai_change_plan path has no post-read declaration (catalog-export.cs).
-const changePlanLists = { ...shapes.kinds, postReadTools: [], offerPostReadTools: [] }
+const changePlanLists = { ...changeLists, postReadTools: [], offerPostReadTools: [] }
 const completionControls = (schema) => ['orbit_read_complete', 'orbit_write_complete']
   .filter((name) => Object.hasOwn(resolveSchema(schema)?.properties ?? {}, name))
 const normalizeField = (name) => name.replaceAll('_', '').replaceAll('-', '').toLowerCase()
@@ -89,7 +89,7 @@ export const changeList = [
 // its kind, the id of the change and the arguments of the change, each with the status PendingConfirmation. The plan
 // title of the model call is no argument of a change.
 export function changeListTrace(clientContext = { supportsParts: true }, changes = changeList) {
-  const { tools, legacyTools, offerTools } = shapes.kinds
+  const { tools, legacyTools, offerTools } = changeLists
   const list = clientContext.supportsProactiveOffers === true ? offerTools : clientContext.supportsParts === true ? tools : legacyTools
   return changes.map((change) => tracedCall(change.kind, change.id, kindArguments(list, change), 'PendingConfirmation',
     new Set(changeKinds.find((entry) => entry.name === change.kind).sensitiveFields)))

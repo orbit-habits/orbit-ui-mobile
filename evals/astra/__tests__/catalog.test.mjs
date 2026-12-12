@@ -23,23 +23,20 @@ const exported = parse(readFileSync(new URL('../catalog.yaml', import.meta.url),
 const namesOf = (list) => list.map((tool) => tool.function.name)
 const askForms = (list) => list.find((tool) => tool.function.name === 'ask').function.parameters.properties.input.anyOf
 
-const { changeKinds, planTitleArgument, wrapperName, changesArgument, shapes } = exported.changePlan
+const { changeKinds, planTitleArgument, ...changeLists } = exported.changePlan
 const listKeys = ['tools', 'legacyTools', 'offerTools']
 const kindNames = changeKinds.map((kind) => kind.name)
 // Producer: orbit-api ChangeKinds.MergedForms. The single form of each of these writes is one kind with its bulk form.
 const mergedSingleForms = ['create_habit', 'create_sub_habit', 'delete_habit', 'log_habit', 'skip_habit']
 
 // Producer: catalog-export.cs exports each client shape in two flag states. The ai_change_plan path keeps one ask
-// declaration for the whole turn (orbit-api RefreshAskSchema returns at once there), so it has three lists only. It has
-// them one time for each declaration shape of the change list (orbit-api ChangeDeclarationShape).
-it('keeps each flag-off key and holds the three flag-on lists of each shape under changePlan', () => {
+// declaration for the whole turn (orbit-api RefreshAskSchema returns at once there), so it has three lists only.
+it('keeps each flag-off key and holds the three flag-on lists under changePlan', () => {
   expect(Object.keys(exported)).toEqual(['apiCommit', 'offerTools', 'offerPostReadTools', 'offerHabitSetupTools', 'tools',
     'legacyTools', 'postReadTools', 'habitSetupBinding', 'habitSetupTools', 'changePlan'])
-  expect(Object.keys(exported.changePlan)).toEqual(['changeKinds', 'planTitleArgument', 'wrapperName', 'changesArgument', 'shapes'])
-  // Producer: orbit-api ChangeDeclarations.PlanTitleArgument, WrapperName and ChangesArgument.
-  expect(exported.changePlan).toMatchObject({ planTitleArgument: 'plan_title', wrapperName: 'propose_changes', changesArgument: 'changes' })
-  expect(Object.keys(shapes)).toEqual(['kinds', 'wrapper'])
-  for (const lists of Object.values(shapes)) expect(Object.keys(lists)).toEqual(listKeys)
+  expect(Object.keys(exported.changePlan)).toEqual(['changeKinds', 'planTitleArgument', ...listKeys])
+  // Producer: orbit-api ChangeDeclarations.PlanTitleArgument.
+  expect(planTitleArgument).toBe('plan_title')
   for (const key of ['postReadTools', 'habitSetupTools', 'offerPostReadTools', 'offerHabitSetupTools']) {
     expect(namesOf(exported[key])).toEqual(['ask'])
   }
@@ -58,8 +55,8 @@ it('names each change kind with the write class and the sensitive fields of its 
 // Producer: orbit-api ProcessUserChatCommandHandler.ChangeListDeclarations. The change-plan path declares each read tool,
 // ask and revise_pending_changes of the block-first list, and it declares no plan and no merged single form.
 it.each(listKeys)('declares each read tool, no present_plan and no merged single form in the change-plan %s', (key) => {
-  const names = namesOf(shapes.kinds[key])
-  const reads = shapes.kinds[key].filter((tool) => !tool.writes)
+  const names = namesOf(changeLists[key])
+  const reads = changeLists[key].filter((tool) => !tool.writes)
   expect(namesOf(reads).toSorted())
     .toEqual(namesOf(exported[key].filter((tool) => !tool.writes && tool.function.name !== 'present_plan')).toSorted())
   expect(names).toContain('revise_pending_changes')
@@ -67,13 +64,12 @@ it.each(listKeys)('declares each read tool, no present_plan and no merged single
   for (const name of ['present_plan', ...mergedSingleForms]) expect(names, name).not.toContain(name)
 })
 
-// Producer: orbit-api ChangeDeclarations.WithPlanTitle. The kinds shape declares one tool for each change kind, and each
-// of them requires the plan title.
-it.each(listKeys)('declares one tool with a plan title for each change kind in the kinds shape of %s', (key) => {
-  const writes = shapes.kinds[key].filter((tool) => tool.writes)
+// Producer: orbit-api ChangeDeclarations.WithPlanTitle. The change list is one tool for each change kind, and each of
+// them requires the plan title.
+it.each(listKeys)('declares one tool with a plan title for each change kind in the change-plan %s', (key) => {
+  const writes = changeLists[key].filter((tool) => tool.writes)
   expect(namesOf(writes)).toEqual(kindNames)
   expect(namesOf(writes)).toContain('bulk_delete_habits')
-  expect(namesOf(shapes.kinds[key])).not.toContain(wrapperName)
   for (const { function: { name, parameters } } of writes) {
     expect(parameters.properties[planTitleArgument], name).toMatchObject({ type: ['string', 'null'] })
     expect(parameters.required, name).toContain(planTitleArgument)
@@ -113,7 +109,7 @@ it('gives each change kind the write class true', () => {
 // call: it loses the plan title.
 it.each(listKeys)('reads a traced change against the arguments of its kind in the change-plan %s', (key) => {
   const list = catalogsOf('change-plan')[key]
-  const declared = shapes.kinds[key]
+  const declared = changeLists[key]
   for (const kind of changeKinds) {
     const traced = list.filter((tool) => tool.function.name === kind.name)
     expect(traced, kind.name).toHaveLength(1)
@@ -135,10 +131,10 @@ it.each(listKeys)('reads a traced change against the arguments of its kind in th
 // Producer: orbit-api AskTool.GetChangePlanParameterSchema adds one choice form with `about` and `several`, and removes
 // `target_ids` from each option.
 it.each(listKeys.filter((key) => key !== 'legacyTools'))('declares the choice about records only in the flag-on ask of %s', (key) => {
-  const about = askForms(shapes.kinds[key]).filter((form) => Object.hasOwn(form.properties, 'about'))
+  const about = askForms(changeLists[key]).filter((form) => Object.hasOwn(form.properties, 'about'))
   expect(about).toHaveLength(1)
   expect(Object.keys(about[0].properties)).toEqual(['form', 'missing_input', 'question', 'about', 'several', 'allowFreeText'])
-  expect(JSON.stringify(shapes.kinds[key])).not.toContain('target_ids')
+  expect(JSON.stringify(changeLists[key])).not.toContain('target_ids')
   expect(askForms(exported[key]).some((form) => Object.hasOwn(form.properties, 'about'))).toBe(false)
   expect(JSON.stringify(askForms(exported[key]))).toContain('target_ids')
 })

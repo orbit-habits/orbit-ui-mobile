@@ -27,7 +27,7 @@ export function runPathOf(environment = process.env) {
 export const pathOf = (summary) => summary.path ?? BLOCK_FIRST_PATH
 
 const { tools, legacyTools, postReadTools, habitSetupTools, offerTools = [], offerPostReadTools = [], offerHabitSetupTools = [] } = catalog
-const { changeKinds, planTitleArgument, shapes } = catalog.changePlan
+const { changeKinds, planTitleArgument, ...changeLists } = catalog.changePlan
 const kindNames = new Set(changeKinds.map((kind) => kind.name))
 
 // A kind tool without its plan title, which is an argument of the model call only.
@@ -48,7 +48,7 @@ const traceList = (list) => list.map((tool) => kindNames.has(tool.function.name)
 const pathLists = {
   [BLOCK_FIRST_PATH]: { tools, legacyTools, postReadTools, habitSetupTools, offerTools, offerPostReadTools, offerHabitSetupTools },
   [CHANGE_PLAN_PATH]: {
-    ...Object.fromEntries(Object.entries(shapes.kinds).map(([key, list]) => [key, traceList(list)])),
+    ...Object.fromEntries(Object.entries(changeLists).map(([key, list]) => [key, traceList(list)])),
     postReadTools: [], habitSetupTools: [], offerPostReadTools: [], offerHabitSetupTools: [] },
 }
 export const catalogsOf = (path) => pathLists[path]
