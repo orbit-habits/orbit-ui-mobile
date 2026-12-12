@@ -58,6 +58,7 @@ const world = ({ owner = OWNER, plan = planOf({}, owner), files = {}, manual = {
       list.push(run)
       runs.set(`${key}:${workflow}`, list)
       if (mainMoves[workflow]) main[key] = sha("f")
+      return run.databaseId
     },
     listRuns: async (key, workflow) => structuredClone(runs.get(`${key}:${workflow}`) ?? (workflow === "android-release.yml" ? [{ ...FIXTURE.run, headSha: OLD.android, createdAt: "2026-11-01T00:00:00Z", displayTitle: `Android Release 1.4.0 (${codes}) to open on main` }] : [])),
     listMainRuns: async () => [],
@@ -272,12 +273,64 @@ const restartCases = async () => {
   const crash = world()
   await crash.tick()
   const state = crash.state()
-  state.train.steps[0].state = "dispatching"
+  Object.assign(state.train.steps[0], { state: "dispatching", dispatchedRunId: null })
   const { writeFileSync } = await import("node:fs")
   writeFileSync(join(crash.stateDir, TRAIN_FILE), `${JSON.stringify(state)}\n`)
   crash.restart()
   await crash.tick()
   same("release-train: a restart in the middle of a dispatch never dispatches the step again", [dispatchesOf(crash.events).length, crash.state().train.steps[0].runId !== null], [1, true])
+}
+
+/** A merge can land between a dispatch and its run, so the run has a later head commit than every earlier read of `main`. */
+const movedHeadCases = async () => {
+  const raced = () => {
+    const w = world()
+    const ports = w.ports()
+    const dispatch = ports.dispatch
+    let merges = 0
+    ports.dispatch = async (args) => {
+      const key = ["orbit-api", "orbit-landing-page"].findIndex((name) => args.some((item) => item.endsWith(`/${name}`)))
+      w.main[["api", "landing"][key] ?? "ui"] = `${++merges}`.padStart(40, "e")
+      return dispatch(args)
+    }
+    return { w, ports, dispatch }
+  }
+  const headOf = (w, runId) => [...w.runs.values()].flat().find((run) => run.databaseId === runId)?.headSha
+  const merged = raced()
+  await merged.w.drain()
+  const { train } = merged.w.state()
+  same("release-train: a merge before each run starts still matches every run, and each step records the head of its run",
+    [train.status, train.steps.filter((step) => step.mainSha === headOf(merged.w, step.runId)).length, merged.w.tickets.bugs.length], ["complete", 10, 0])
+
+  const silent = raced()
+  const printed = silent.ports.dispatch
+  silent.ports.dispatch = async (args) => { await printed(args); return null }
+  await silent.w.drain()
+  same("release-train: a dispatch that prints no run id matches the one new run, whatever its head commit", [silent.w.state().train.status, silent.w.tickets.bugs.length], ["complete", 0])
+
+  const beside = world()
+  const own = beside.ports().dispatch
+  beside.ports().dispatch = async (args) => { const id = await own(args); await own(args); return id }
+  await beside.tick()
+  await beside.tick()
+  same("release-train: a second new run beside the dispatched one never hides it, because the printed id names the run", [beside.state().train.steps[0].state, beside.state().train.steps[0].runId], ["verified", 5001])
+
+  // The recorded Android staging step, saved as dispatched with no run id, past the wait for its run.
+  const { dispatchedAt, mainAtDispatch, step, run } = FIXTURE.movedHead
+  const recorded = world()
+  const saved = {
+    ...step, id: "android-staging", service: "android", environment: "staging", kind: "android", state: "dispatched",
+    dispatchedAt: Date.parse(dispatchedAt), mainSha: mainAtDispatch, runId: null, previousRunId: null, checks: 0,
+  }
+  writeFileSync(join(recorded.stateDir, TRAIN_FILE), JSON.stringify({ train: { id: "recorded", status: "running", steps: [saved], mobile: null, bug: null } }))
+  const checked = []
+  recorded.ports().listRuns = async () => [run]
+  recorded.ports().runStatus = async () => ({ status: run.status, conclusion: run.conclusion, url: run.url, headSha: run.headSha })
+  recorded.ports().waitRelease = async (options) => { checked.push([options.run, options.sha, options.workflowSha]); return { code: 0, result: { reason: "SUCCESS" } } }
+  recorded.clock.now = Date.parse(dispatchedAt) + 11 * 60 * 1000
+  await recorded.tick()
+  same("release-train: the recorded Android staging run, whose head merged after the dispatch read, is found and verified",
+    [recorded.state().train.steps[0].state, checked, recorded.tickets.bugs.length], ["verified", [[run.databaseId, step.plannedSha, run.headSha]], 0])
 }
 
 const scopeCases = async () => {
@@ -560,6 +613,18 @@ const refusalCases = async () => {
   same("release-train: a refusal while main moved past the planned SHA dispatches no tests and stops the train at the wait ceiling when no run exists at the planned SHA",
     [dispatchesOf(moved.events).filter((event) => event.startsWith("dispatch test.yml")).length, moved.state().train.status, moved.state().train.steps.find((step) => step.state === "failed")?.reason],
     [0, "stopped", "the Tests and Guards runs did not finish before the wait ceiling of 360 minutes"])
+
+  const late = world({ plan: planOf({ api: { needs: false }, landing: { needs: false }, android: { needs: false } }), files: { ui: ["apps/web/a.ts"] }, outcomes: { failedLog: refusal } })
+  const lateDispatch = late.ports().dispatch
+  late.ports().dispatch = async (args) => { if (args[2] !== "release.yml") late.main.ui = sha("e"); return lateDispatch(args) }
+  late.ports().waitRelease = async () => ({ code: 1, result: { reason: "FAILED" } })
+  const lateStatus = late.ports().runStatus
+  late.ports().runStatus = async (key, runId) => ({ ...(await lateStatus(key, runId)), conclusion: "failure" })
+  late.ports().listMainRuns = async () => [{ ...FIXTURE.run, event: "push", headSha: NEW.web, status: "completed", conclusion: "failure" }]
+  await late.drain()
+  same("release-train: a main that moves before the dispatched Tests and Guards runs start makes the step read the runs of main at the planned SHA",
+    [dispatchesOf(late.events).filter((event) => /^dispatch (test|guards)\.yml/.test(event)).length, late.state().train.steps.find((step) => step.state === "failed")?.reason],
+    [2, "the Tests or Guards run at the planned SHA failed"])
 
   /** A mobile train whose Android staging run is refused while main moves. The push runs at the recorded commit have the status that `pushAt` gives for the minutes since the refusal. */
   const pushed = async (pushAt) => {
@@ -911,7 +976,7 @@ const portCases = async () => {
     }
     if (args[0]?.endsWith("wait-release.mjs")) return { status: 0, stdout: `${JSON.stringify({ reason: "SUCCESS" })}\n`, stderr: "" }
     if (args[0]?.endsWith("release-plan.mjs")) return { status: 0, stdout: JSON.stringify(planOf()), stderr: "" }
-    if (text.includes("workflow run")) return { status: 0, stdout: "", stderr: "" }
+    if (text.includes("workflow run")) return { status: 0, stdout: text.includes("release.yml") ? "https://github.com/acme/orbit-api/actions/runs/6001\n" : "", stderr: "" }
     if (text.includes("run list")) {
       // The newest 30 runs of test.yml are pull request runs. Only the `--event workflow_dispatch` filter reaches the dispatched runs behind them.
       const dispatched = args[args.indexOf("--event") + 1] === "workflow_dispatch"
@@ -944,7 +1009,8 @@ const portCases = async () => {
   same("release-train: the real main run list read returns the push run of main behind 30 pull request runs", (await ports.listMainRuns("ui", "test.yml")).map((entry) => entry.databaseId), [8001])
   same("release-train: the real main run list read covers the 100 commits that the plan can pick from", calls.at(-1).slice(calls.at(-1).indexOf("--limit"), calls.at(-1).indexOf("--limit") + 2), ["--limit", "100"])
   same("release-train: the newest Android code is the highest code of the run titles", await ports.newestAndroidCode(), 815)
-  await ports.dispatch(["workflow", "run", "release.yml", "--repo", "thomasluizon/orbit-api"])
+  same("release-train: the real dispatch returns the run id of the URL that gh prints, and null for no URL",
+    [await ports.dispatch(["workflow", "run", "release.yml", "--repo", "thomasluizon/orbit-api"]), await ports.dispatch(["workflow", "run", "test.yml", "--repo", "thomasluizon/orbit-api"])], [6001, null])
   await ports.waitRelease({ repo: "acme/orbit-api", workflow: "release", run: 5, sha: NEW.api, workflowSha: NEW.api, serviceUrl: "https://api.useorbit.org" })
   const wait = calls.find((entry) => entry[0] === process.execPath && entry[1].endsWith("wait-release.mjs"))
   same("release-train: the real wait-release call carries the run, the planned SHA, the workflow SHA, the origin and a short ceiling", [wait.slice(2, 14), wait.includes("--ceiling-minutes")], [["--repo", "acme/orbit-api", "--run", "5", "--sha", NEW.api, "--workflow-sha", NEW.api, "--workflow", "release", "--ceiling-minutes", "0.5"], true])
@@ -1001,6 +1067,7 @@ export const cases = async () => {
   await cadenceCases()
   await failureCases()
   await restartCases()
+  await movedHeadCases()
   await scopeCases()
   await holdCases()
   await evalHoldCases()

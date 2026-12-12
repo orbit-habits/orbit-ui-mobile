@@ -51,10 +51,10 @@ gh workflow run release.yml --repo <owner>/<repo> --ref main -f environment=<pro
 
 Production needs staging to serve the same commit with healthy status. Web and Android also need green PR Tests and Guards at the selected SHA. The train never bypasses staging admission. Add `-f force_unstaged=true -f override_reason="<reason>"` to a hand dispatch only when the owner asks for it.
 
-`gh workflow run` returns no run id. Record the dispatch time and the `main` SHA. List the recent runs and select the unique new run with that `main` SHA. If no unique run matches, stop.
+`gh workflow run` prints the URL of the run that it created. Take the run id from that URL. If it prints no URL, stop. Use the `headSha` of that run as the workflow SHA, because `main` can move before the run starts.
 
 ```text
-gh run list --repo <owner>/<repo> --workflow release.yml --branch main --limit 10 --json databaseId,headSha,createdAt,event,status,conclusion,url,displayTitle,headBranch
+gh run view <databaseId> --repo <owner>/<repo> --json headSha,status,conclusion,url
 node tools/wait-release.mjs --repo <owner>/<repo> --run <databaseId> --sha <planned SHA> --workflow-sha <main workflow SHA> --service-url <selected service origin>
 ```
 
@@ -82,12 +82,12 @@ Each hand Android dispatch builds the planned Android SHA. The selected branch s
 
 | Selected branch | `--ref` | `source_sha` | Workflow SHA |
 |---|---|---|---|
-| `main` | `main` | planned Android SHA | head of `main` at the dispatch |
+| `main` | `main` | planned Android SHA | `headSha` of the dispatched run |
 | another branch (staging) | that branch | empty | planned Android SHA |
 
 The workflow accepts only a commit of `main` as `source_sha`. For another branch, dispatch only while the branch head is the planned Android SHA. If the head moved, plan again.
 
-Record the dispatch time and the workflow SHA. Select the unique new run with that workflow SHA. If no unique run matches, stop. Then run the waiter:
+Take the run id from the URL that `gh workflow run` prints. If it prints no URL, stop. Pass the `headSha` of that run as `--workflow-sha`. For another branch, stop if `headSha` differs from the planned Android SHA. Then run the waiter:
 
 ```text
 node tools/wait-release.mjs --repo <owner>/orbit-ui-mobile --workflow android --run <databaseId> --sha <planned Android SHA> --workflow-sha <workflow SHA>

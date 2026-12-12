@@ -117,7 +117,7 @@ The last two SHAs must be equal. A mismatch is a stop.
 - Remote ahead of local: `--ref` names the branch, so someone else's later commit ships under the version you confirmed.
 - No upstream is also a stop. The workflow builds from the remote.
 
-That head is the build commit and the workflow SHA. With a reviewed plan, it must equal the planned Android SHA. If it differs, plan again. An internal release can use a confirmed exact tag when its branch moves.
+That head is the build commit. For a ref other than `main`, it is also the workflow SHA. With a reviewed plan, it must equal the planned Android SHA. If it differs, plan again. An internal release can use a confirmed exact tag when its branch moves.
 
 ### Confirm
 
@@ -138,11 +138,10 @@ gh workflow run android-release.yml \
   -f source_sha=<build commit for main, empty for another ref>
 ```
 
-`gh workflow run` prints no run id. Record the dispatch time before you dispatch. List the runs again for the same ref. Select the unique new run whose `headSha` is the workflow SHA and whose `displayTitle` matches the dispatch. If no unique run matches, stop. Copy the id from this output.
+`gh workflow run` prints the URL of the run that it created. Take the run id from that URL. If it prints no URL, stop. The `headSha` of the run is the workflow SHA. `main` can move before the run starts, and `source_sha` still sets the build commit. For another ref, stop if `headSha` differs from the build commit.
 
 ```bash
-gh run list --workflow android-release.yml --branch <confirmed ref> --limit 5 \
-  --json databaseId,displayTitle,status,headBranch,headSha,createdAt,event
+gh run view <databaseId> --json displayTitle,status,headBranch,headSha,url
 gh run watch <databaseId>
 ```
 
