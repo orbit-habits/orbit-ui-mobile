@@ -68,4 +68,9 @@ describe('source reach for tests that read source files from disk', () => {
     const result = await transform(`/@fs${path.resolve(webRoot, '../../DESIGN.md')}`)
     expect(result?.code).toMatch(/default/)
   })
+
+  it('transforms a script that starts with a shebang line, so the graph walk does not fail on it', async () => {
+    const result = await transform(`/@fs${path.resolve(webRoot, '../../tools/test-tools.mjs')}`)
+    expect(result?.code).toBeDefined()
+  })
 })
