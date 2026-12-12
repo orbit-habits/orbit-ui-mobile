@@ -141,7 +141,8 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   --release-status  print the newest release train: what it released and where it stopped
   --budgets         print the median of each stage time and the 7-day Pullfrog runner minutes for each merged pull request against their budgets, then RESULT: PASS or RESULT: FAIL. It exits 0.
   --reviewer-token [--row <name>]  read a Claude OAuth token on stdin and set CLAUDE_CODE_OAUTH_TOKEN in the three repositories and
-              clear the recorded holder of the secret; print each repository's result and never the token. With --row, the driver only
+              clear the recorded holder of the secret; print each repository's result and never the token. A set that fails in any repository exits 3
+              and records that the secrets are mixed: the driver then sets all three repositories to the token of the chosen row, once for each 10 minutes. With --row, the driver only
               saves the token as the Pullfrog token of that table row: it sets no secret, makes no gh call and records no holder, so
               the driver can swap the secret to that row on a move. Save the token of each claude row, the Reviewer row too, so the
               secret can swap back. Mint the token of a row with claude setup-token under the home of the row.
@@ -580,6 +581,8 @@ const probedFree = async (env, mem, tickets, name) => {
  * No row of an account that `accountStopped` closes takes or keeps the role while another account has room.
  * A row whose login a Pullfrog run found bad (`mem.badLogins`) never holds the role. A move goes only to a row that a probe reads as not
  * limited in this call. A weekly pace stop alone never moves it. A dry run, a missing saved token or a failed swap keeps the holder and logs why once.
+ * While the store records mixed secrets (a swap or a plain `--reviewer-token` failed partway), the holder name proves nothing: the settle sets all
+ * repositories to the token of the chosen row, at most once for each `LOGIN_RETRY_MS`, and a repair of the holder row records no move.
  */
 const settleReviewer = async (env, mem, { declared, paces, tickets = [] }) => {
   const holder = holderOf(env, mem)
@@ -593,6 +596,8 @@ const settleReviewer = async (env, mem, { declared, paces, tickets = [] }) => {
     const holderOpen = holder !== declared && rowOf(mem, holder)?.runner === "claude" && (rowOf(mem, holder)?.workers ?? 0) > 0 && paces[holder]?.stopped === false && !closed(holder)
     return !paces[declared].stopped && !closed(declared) ? declared : holderOpen ? holder : reviewerTarget({ rows: mem.rows, paces, known: knownAccounts(mem), declared, holder, bad: unfit }) ?? holder
   }
+  const mixed = store.mixed()
+  if (mixed && env.now() - (mem.reviewerRepairAt ?? 0) < LOGIN_RETRY_MS) return holder
   const skip = []
   let want = choose(skip)
   // The probe comes first: a row that it reads as limited never takes the login.
@@ -601,17 +606,22 @@ const settleReviewer = async (env, mem, { declared, paces, tickets = [] }) => {
     skip.push(want)
     want = choose(skip)
   }
-  if (want === holder) return holder
-  const limited = limitRowOf(paces, holder) ?? limitRowOf(paces, declared)
-  const reason = bad.includes(holder) ? `the Pullfrog login of ${tableOf(holder)} was rejected` : want === declared ? `the stop of ${tableOf(declared)} ended` : `${paces[limited].signInStop ? "sign-in failure" : "usage limit"} of ${tableOf(limited)} until ${new Date(paces[limited].limitedUntil).toISOString()}`
+  if (want === holder && !mixed) return holder
+  if (mixed) mem.reviewerRepairAt = env.now()
   const swapped = env.dryRun ? { ok: false, reason: "a dry run changes no secret" } : await store.swap(tableOf(want))
+  if (swapped.ok && want === holder) {
+    log(env, "reviewer", "repair", `the secrets of the three repositories were mixed and now hold the token of ${tableOf(want)}`)
+    return want
+  }
   if (swapped.ok) {
+    const limited = limitRowOf(paces, holder) ?? limitRowOf(paces, declared)
+    const reason = bad.includes(holder) ? `the Pullfrog login of ${tableOf(holder)} was rejected` : want === declared ? `the stop of ${tableOf(declared)} ended` : `${paces[limited].signInStop ? "sign-in failure" : "usage limit"} of ${tableOf(limited)} until ${new Date(paces[limited].limitedUntil).toISOString()}`
     log(env, "reviewer", "move", `the Pullfrog login moves from ${tableOf(holder)} to ${tableOf(want)} (${reason})`)
     mem.reviewerMove = { from: holder, to: want, at: env.now(), confirmed: false }
     store.setMove({ from: tableOf(holder), to: tableOf(want), at: mem.reviewerMove.at })
     return want
   }
-  logChange(env, mem, { scope: "reviewer-swap", signature: `${tableOf(want)} ${swapped.reason}`, item: "reviewer", action: "hold", reason: `the Pullfrog login stays on ${tableOf(holder)}: ${swapped.reason}` })
+  logChange(env, mem, { scope: "reviewer-swap", signature: `${tableOf(want)} ${swapped.reason}`, item: "reviewer", action: "hold", reason: `the Pullfrog login stays on ${tableOf(holder)}: ${mixed ? "the secrets are mixed: " : ""}${swapped.reason}` })
   return holder
 }
 
@@ -6504,6 +6514,8 @@ export const main = async (argv, { out = console.log, err = console.error, stdin
     if (parsed.row !== undefined) { store.save(parsed.row, token); out(`saved the Pullfrog token of the row ${parsed.row}; the secret and its holder did not change`); return 0 }
     const code = await setReviewerToken({ token, slugs: repositories, runGh, out })
     store.clearHolder() // a set that failed in one repository leaves the secrets mixed, so the holder is unknown whatever the result
+    if (code === 0) store.clearMixed()
+    else store.markMixed()
     return code
   }
   const missing = missingTools()
