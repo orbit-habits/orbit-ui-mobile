@@ -82,12 +82,12 @@ Each hand Android dispatch builds the planned Android SHA. The selected branch s
 
 | Selected branch | `--ref` | `source_sha` | Workflow SHA |
 |---|---|---|---|
-| `main` | `main` | planned Android SHA | head of `main` at the dispatch |
+| `main` | `main` | planned Android SHA | `headSha` of the dispatched run |
 | another branch (staging) | that branch | empty | planned Android SHA |
 
 The workflow accepts only a commit of `main` as `source_sha`. For another branch, dispatch only while the branch head is the planned Android SHA. If the head moved, plan again.
 
-Record the dispatch time and the workflow SHA. Select the unique new run with that workflow SHA. If no unique run matches, stop. Then run the waiter:
+Take the run id from the URL that `gh workflow run` prints. If it prints no URL, stop. Pass the `headSha` of that run as `--workflow-sha`. For another branch, stop if `headSha` differs from the planned Android SHA. Then run the waiter:
 
 ```text
 node tools/wait-release.mjs --repo <owner>/orbit-ui-mobile --workflow android --run <databaseId> --sha <planned Android SHA> --workflow-sha <workflow SHA>

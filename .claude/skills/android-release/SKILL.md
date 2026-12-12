@@ -117,7 +117,7 @@ The last two SHAs must be equal. A mismatch is a stop.
 - Remote ahead of local: `--ref` names the branch, so someone else's later commit ships under the version you confirmed.
 - No upstream is also a stop. The workflow builds from the remote.
 
-That head is the build commit and the workflow SHA. With a reviewed plan, it must equal the planned Android SHA. If it differs, plan again. An internal release can use a confirmed exact tag when its branch moves.
+That head is the build commit. For a ref other than `main`, it is also the workflow SHA. With a reviewed plan, it must equal the planned Android SHA. If it differs, plan again. An internal release can use a confirmed exact tag when its branch moves.
 
 ### Confirm
 
