@@ -29,7 +29,7 @@ const WEB_TIMINGS = "vitest/shard-timings.json"
 const CHROMIUM_BUDGET_MS = COMMAND_TIMEOUT_MS / 2
 /** The most recorded test time of the other web projects in one command. A larger set runs as more `--shard` commands, each with its own limit. */
 const SHARD_BUDGET_MS = COMMAND_TIMEOUT_MS / 2
-/** The time of one gate run that the commands before and around the web tests may take: `type-check` 87 s, `lint` 322 s and the two test lists 90 s measured on `apps/web`, with room for a second workspace and a loaded machine. */
+/** The time of one gate run that the commands before and around the web tests may take: `type-check` 87 s, `lint` 322 s and the related test list 263 s measured on `apps/web`, with room for a second workspace and a loaded machine. */
 export const GATE_RESERVE_MS = 900 * 1000
 /** The most recorded web test time that the plan of one gate run holds, so the run ends inside the `Stop` hook limit. CI runs every test that the plan leaves out. */
 export const VITEST_BUDGET_MS = GATE_TIMEOUT_SECONDS * 1000 - GATE_RESERVE_MS
@@ -77,14 +77,15 @@ export const toolTests = (top, paths) => {
 }
 
 /**
- * The test files of `project` (a name, or `!chromium` for the others) that `vitest related` selects. A failed list is empty, so
- * the `chromium` command runs and the other projects run as one command, and each shows the error.
+ * The test files that `vitest related` selects, by project name, from one helper call and so from one related graph. A failed
+ * list is empty, so the `chromium` command runs and the other projects run as one command, and each shows the error.
  * The helper path stays an inline `join` of quoted segments, so the lock graph and its check see the started script.
  */
-const relatedTests = (directory, project, files, spawn) => {
-  const result = spawn(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "deleted-test-guard", "vitest-helper.mjs"), "related", project, ...files], { cwd: directory, encoding: "utf8", windowsHide: true, timeout: COMMAND_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT_BYTES })
+const relatedTests = (directory, files, spawn) => {
+  const result = spawn(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "deleted-test-guard", "vitest-helper.mjs"), "related-by-project", ...files], { cwd: directory, encoding: "utf8", windowsHide: true, timeout: COMMAND_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT_BYTES })
   const match = /@@RESULT@@(.*)$/m.exec(result.stdout ?? "")
-  return match === null ? [] : JSON.parse(match[1]).map((path) => relative(realpathSync(directory), path).split(sep).join("/"))
+  const inWorkspace = (path) => relative(realpathSync(directory), path).split(sep).join("/")
+  return match === null ? {} : Object.fromEntries(Object.entries(JSON.parse(match[1])).map(([project, paths]) => [project, paths.map(inWorkspace)]))
 }
 
 /** The recorded CI time of the files. A file with no record counts as the median of the project, and an empty record as 0. */
@@ -105,12 +106,13 @@ const vitestRuns = (top, workspace, files, spawn) => {
   const directory = join(top, workspace)
   if (workspace !== WEB || !existsSync(join(directory, WEB_TIMINGS))) return [["related", "--run", "--passWithNoTests", ...files]]
   const { chromium, jsdom } = JSON.parse(readFileSync(join(directory, WEB_TIMINGS), "utf8")).durationMsByFile
-  const others = relatedTests(directory, "!chromium", files, spawn)
+  const { chromium: browserTests = [], ...otherProjects } = relatedTests(directory, files, spawn)
+  const others = Object.values(otherProjects).flat()
   const otherMs = recordedMs(jsdom, others)
   const shards = Math.ceil(otherMs / SHARD_BUDGET_MS)
   const kept = Math.min(shards, Math.floor(VITEST_BUDGET_MS / SHARD_BUDGET_MS))
   const rest = shards <= 1 ? [["related", "--run", "--passWithNoTests", "--project=!chromium", ...files]] : Array.from({ length: kept }, (_, index) => ["run", "--passWithNoTests", "--project=!chromium", `--shard=${index + 1}/${shards}`, ...others])
-  const chromiumMs = recordedMs(chromium, relatedTests(directory, "chromium", files, spawn))
+  const chromiumMs = recordedMs(chromium, browserTests)
   const browser = chromiumMs <= CHROMIUM_BUDGET_MS && Math.min(otherMs, kept * SHARD_BUDGET_MS) + chromiumMs <= VITEST_BUDGET_MS ? [["related", "--run", "--passWithNoTests", "--project=chromium", ...files]] : []
   return [...rest, ...browser]
 }
