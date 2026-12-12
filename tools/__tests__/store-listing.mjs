@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { loadAppStoreSource, pushAppStoreListing } from "../app-store-listing.mjs"
 import { loadPlaySource, pushGooglePlayListing } from "../google-play-listing.mjs"
-import { check, REPO_ROOT, T } from "./_harness.mjs"
+import { check, REPO_ROOT, stage, T } from "./_harness.mjs"
 
 const pngHeader = (file) => { const b = readFileSync(file); return { width: b.readUInt32BE(16), height: b.readUInt32BE(20), colorType: b[25] } }
 
@@ -29,6 +29,9 @@ export const cases = async () => {
     sets.APP_IPAD_PRO_3GEN_129.every((f) => pngHeader(f).width === 2064 && pngHeader(f).height === 2752 && pngHeader(f).colorType === 2),
   )
   T("store-listing: every store image matches exact pixel dimensions and opaque RGB format", dimsOk)
+  const rejects = async (run, re) => { try { await run() } catch (e) { return re.test(e.message) } return false }; const bad = (i, over) => dirname(["en-US", "pt-BR"].map((l) => stage(`bad-${i}/${l}.json`, JSON.stringify({ ...JSON.parse(readFileSync(join(storeDir, `${l}.json`), "utf8")), ...over })))[0])
+  T("store-listing: validators reject a 31 character name, a wrong-store term and missing images", await rejects(() => loadPlaySource(bad(0, { name: "x".repeat(31) })), /exceeds limit/) && await rejects(() => loadAppStoreSource(bad(1, { name: "x".repeat(31) })), /exceeds limit/) && await rejects(() => loadPlaySource(bad(2, { fullDescription: "On the App Store." })), /Apple platform/) &&
+    await rejects(() => loadAppStoreSource(bad(3, { fullDescription: "On Google Play." })), /non-Apple/) && await rejects(() => loadPlaySource(bad(4, {})), /missing image/) && await rejects(() => loadAppStoreSource(bad(5, {})), /missing image/))
 
   const playState = { listings: new Map(), images: new Map(), calls: [], edits: 0, committed: [], deleted: [] }
   const playSend = async (url, init) => {
@@ -50,7 +53,7 @@ export const cases = async () => {
   T("google-play-listing: commits edit, reads back, deletes verify edit, and never touches tracks or countries",
     playState.committed.length === 1 && playState.deleted.length === 1 && playState.calls.every((c) => !/track|bundle|apk|country/i.test(c)))
 
-  const ascState = { infoLocs: new Map(), verLocs: new Map(), sets: new Map(), shots: new Map(), puts: 0, seq: 0 }
+  const ascState = { infoLocs: new Map(), verLocs: new Map(), sets: new Map(), shots: new Map(), puts: 0, seq: 0, deleted: [], patched: 0 }
   const ascSend = async (url, init) => {
     const u = new URL(url)
     if (u.hostname === "upload.example.test") { ascState.puts++; return new Response("", { status: 200 }) }
@@ -68,14 +71,19 @@ export const cases = async () => {
     if (shotList) return Response.json({ data: ascState.shots.get(shotList[1]) ?? [] })
     if (u.pathname === "/v1/appScreenshots" && init.method === "POST") {
       const setId = b.data.relationships.appScreenshotSet.data.id
-      const s = { id: `shot-${++ascState.seq}`, setId, attributes: { uploadOperations: [{ method: "PUT", url: "https://upload.example.test/part", offset: 0, length: b.data.attributes.fileSize, requestHeaders: [{ name: "Content-Type", value: "image/png" }] }] } }
+      const s = { id: `shot-${++ascState.seq}`, setId, attributes: ascState.reserve ?? { uploadOperations: [{ method: "PUT", url: "https://upload.example.test/part", offset: 0, length: b.data.attributes.fileSize, requestHeaders: [{ name: "Content-Type", value: "image/png" }] }] } }
       ascState.shots.set(setId, [...(ascState.shots.get(setId) ?? []), s])
       return Response.json({ data: s }, { status: 201 })
     }
+    if (init.method === "PATCH" && /^\/v1\/app(?:Info|StoreVersion)Localizations\/[^/]+$/.test(u.pathname)) { const r = [...ascState.infoLocs.values(), ...ascState.verLocs.values()].find((x) => u.pathname.endsWith(`/${x.id}`)); Object.assign(r.attributes, b.data.attributes); ascState.patched++; return Response.json({ data: r }) }
+    if (init.method === "DELETE" && u.pathname.startsWith("/v1/appScreenshots/")) { const id = u.pathname.split("/").pop(); ascState.deleted.push(id); for (const [k, v] of ascState.shots) ascState.shots.set(k, v.filter((x) => x.id !== id)); return new Response(null, { status: 204 }) }
     if (u.pathname.startsWith("/v1/appScreenshots/") && init.method === "PATCH") return Response.json({ data: { id: b.data.id, attributes: b.data.attributes } })
     throw new Error(`unexpected ASC call ${init.method} ${u.pathname}`)
   }
   await pushAppStoreListing({ createToken: () => "jwt", storeDir, send: ascSend })
   T("app-store-listing: writes info + version localizations with footer, omits whatsNew on first launch, and uploads 24 screenshots",
     ascState.puts === 24 && ascState.verLocs.get("en-US").attributes.whatsNew === undefined && ascState.verLocs.get("en-US").attributes.description.includes("Apple Account"))
+  await pushAppStoreListing({ createToken: () => "jwt", storeDir, send: ascSend })
+  T("app-store-listing: a second push patches the 4 existing localizations and deletes the 24 old screenshots", ascState.patched === 4 && ascState.deleted.length === 24 && ascState.puts === 48); ascState.reserve = {}
+  T("app-store-listing: a reservation without uploadOperations fails and is not reported as verified", await rejects(() => pushAppStoreListing({ createToken: () => "jwt", storeDir, send: ascSend }), /not iterable/))
 }

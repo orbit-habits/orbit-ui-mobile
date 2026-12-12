@@ -85,9 +85,9 @@ export const pushAppStoreListing = async ({ createToken, appId = "6831372835", v
         const reserved = (await client.post("/v1/appScreenshots", {
           data: { type: "appScreenshots", attributes: { fileName: basename(file), fileSize: buf.length }, relationships: { appScreenshotSet: { data: { type: "appScreenshotSets", id: set.id } } } },
         })).data
-        for (const op of reserved.attributes?.uploadOperations ?? []) {
-          const headers = Object.fromEntries((op.requestHeaders ?? []).map((h) => [h.name, h.value]))
-          const put = await send(op.url, { method: op.method || "PUT", headers, body: buf.subarray(op.offset, op.offset + op.length) })
+        for (const op of reserved.attributes.uploadOperations) {
+          const headers = Object.fromEntries(op.requestHeaders.map((h) => [h.name, h.value]))
+          const put = await send(op.url, { method: op.method, headers, body: buf.subarray(op.offset, op.offset + op.length) })
           if (!put.ok) throw new Error(`screenshot slice upload failed (HTTP ${put.status})`)
         }
         const md5 = createHash("md5").update(buf).digest("hex")
