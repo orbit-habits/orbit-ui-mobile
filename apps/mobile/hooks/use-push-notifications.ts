@@ -207,6 +207,10 @@ function isPhysicalDevice(): boolean {
   return Reflect.get(defaultExport, 'isDevice') === true
 }
 
+function canReceiveNativePush(): boolean {
+  return Platform.OS === 'ios' || isPhysicalDevice()
+}
+
 function isGrantedStatus(status: string): status is 'granted' {
   return status === 'granted'
 }
@@ -265,7 +269,7 @@ async function delay(ms: number): Promise<void> {
 }
 
 async function getCurrentPushToken(): Promise<string | null> {
-  if (!notificationsModule || !isPhysicalDevice() || (Platform.OS !== 'android' && Platform.OS !== 'ios')) return null
+  if (!notificationsModule || !canReceiveNativePush() || (Platform.OS !== 'android' && Platform.OS !== 'ios')) return null
 
   await ensureAndroidChannel()
   let lastError: unknown = null
@@ -370,7 +374,7 @@ function usePushNotificationsController(): UsePushNotificationsReturn {
   useEffect(() => { pushTokenRef.current = expoPushToken }, [expoPushToken])
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const userId = useAuthStore((s) => s.user?.userId ?? null)
-  const isSupported = !!notificationsModule && isPhysicalDevice()
+  const isSupported = !!notificationsModule && canReceiveNativePush()
   const disabledStorageKey = getPushDisabledStorageKey(userId)
 
   const readDisabledPreference = useCallback(async (): Promise<boolean> => {

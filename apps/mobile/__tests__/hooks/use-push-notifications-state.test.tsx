@@ -95,7 +95,7 @@ vi.mock('expo-constants', () => ({
 vi.mock('expo-device', () => ({
   __esModule: true,
   default: mocks.device,
-  isDevice: mocks.device.isDevice,
+  get isDevice() { return mocks.device.isDevice },
 }))
 
 vi.mock('expo-router', () => ({
@@ -225,6 +225,7 @@ describe('usePushNotifications', () => {
     mocks.auth.user = { userId: 'user-1' }
     mocks.expoGo = false
     mocks.platform = 'android'
+    mocks.device.isDevice = true
     mocks.constants.executionEnvironment = 'standalone'
     notificationsModule = await import('expo-notifications')
     vi.mocked(notificationsModule.setNotificationHandler).mockClear()
@@ -298,6 +299,49 @@ describe('usePushNotifications', () => {
     await TestRenderer.act(async () => { await latestResult?.disablePushNotifications() })
     expect(mocks.apiClient).toHaveBeenCalledWith(API.notifications.unsubscribe, expect.objectContaining({ body: payload }))
     await TestRenderer.act(() => renderer.update(<></>))
+  })
+
+  it('registers an iOS simulator with its APNs token', async () => {
+    mocks.platform = 'ios'
+    mocks.device.isDevice = false
+    vi.mocked(notificationsModule.getPermissionsAsync).mockResolvedValue(createPermissionResponse('granted'))
+
+    await renderHarness()
+    await flush()
+
+    expect(latestResult?.isSupported).toBe(true)
+    expect(latestResult?.registrationStatus).toBe('registered')
+    expect(mocks.apiClient).toHaveBeenCalledWith(API.notifications.subscribe, expect.objectContaining({
+      body: JSON.stringify({ endpoint: 'native-token', p256dh: 'apns', auth: 'install-push-secret' }),
+    }))
+  })
+
+  it('reports a missing token when an iOS simulator cannot get one', async () => {
+    mocks.platform = 'ios'
+    mocks.device.isDevice = false
+    vi.mocked(notificationsModule.getPermissionsAsync).mockResolvedValue(createPermissionResponse('granted'))
+    vi.mocked(notificationsModule.getDevicePushTokenAsync).mockRejectedValue(new Error('no APNs on this Mac'))
+
+    await renderHarness()
+
+    await vi.waitFor(() => expect(latestResult?.registrationStatus).toBe('token-missing'), { timeout: 2000 })
+    expect(latestResult?.error).toBe('no APNs on this Mac')
+    expect(mocks.apiClient).not.toHaveBeenCalled()
+  })
+
+  it('does not subscribe on an Android emulator', async () => {
+    mocks.device.isDevice = false
+    vi.mocked(notificationsModule.getPermissionsAsync).mockResolvedValue(createPermissionResponse('granted'))
+
+    await renderHarness()
+    await flush()
+    await TestRenderer.act(async () => { await latestResult!.requestPermission() })
+    await pushNotificationsModule.unsubscribePushToken()
+
+    expect(latestResult?.isSupported).toBe(false)
+    expect(latestResult?.registrationStatus).toBe('unsupported')
+    expect(notificationsModule.getDevicePushTokenAsync).not.toHaveBeenCalled()
+    expect(mocks.apiClient).not.toHaveBeenCalled()
   })
 
   it('registers a rotated APNs token without requesting another native token', async () => {
