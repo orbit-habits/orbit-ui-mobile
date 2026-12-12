@@ -3264,6 +3264,7 @@
     "calendar": {
       "imported": "{count, plural, one {# habit was created from your calendar.} other {# habits were created from your calendar.}}"
     },
+    "savedUnread": "Saved. Open Today to see it.",
     "seeToday": "View today's habits",
     "account": {
       "freshStart": "Everything you tracked was deleted. Your account, plan and preferences stay.",

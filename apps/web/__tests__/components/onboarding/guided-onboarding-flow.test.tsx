@@ -32,7 +32,6 @@ vi.mock('@/lib/actions/profile', () => ({ updateTimezone: vi.fn() }))
 vi.mock('@/lib/posthog', async (importOriginal) => ({ ...await importOriginal<typeof import('@/lib/posthog')>(), captureGuidedFlowCompleted: mocks.completed, captureGuidedFlowEvent: mocks.event }))
 vi.mock('@/components/onboarding/onboarding-pro-step', () => ({ OnboardingProStep: () => <p data-testid="pro-step">pro</p> }))
 vi.mock('@/hooks/use-flag', () => ({ useFlag: () => mocks.flag }))
-vi.mock('@/hooks/use-guided-onboarding', () => ({ useGuidedOnboarding: () => mocks.flag }))
 vi.mock('@/hooks/use-habit-queries', async (importOriginal) => ({ ...await importOriginal<typeof import('@/hooks/use-habit-queries')>(), useHabitDetail: (id: string | null) => ({ data: id ? mocks.saved : undefined }) }))
 vi.mock('@/components/onboarding/onboarding-actions-context', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/components/onboarding/onboarding-actions-context')>(),

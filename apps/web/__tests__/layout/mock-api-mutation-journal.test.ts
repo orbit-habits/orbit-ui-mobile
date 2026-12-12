@@ -4,7 +4,7 @@ import { Readable } from 'node:stream'
 import type { BrowserContext } from '@playwright/test'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
-import { bulkCreateRequestSchema, dateInterpretationSchema, reorderHabitsRequestSchema } from '@orbit/shared/types/habit'
+import { bulkCreateRequestSchema, createHabitRequestSchema, createHabitResponseSchema, habitDetailSchema, dateInterpretationSchema, reorderHabitsRequestSchema } from '@orbit/shared/types/habit'
 import { mintHermeticJwt } from '../../test-support/hermetic/hermetic-session'
 import { handleRequest } from '../../test-support/hermetic/mock-api/request-handler'
 import { setLayoutFixtureSession } from '../../e2e/layout/profile-session'
@@ -30,6 +30,7 @@ const mutationCases = [
   { method: 'POST', path: API.habits.bulk, body: bulkCreateRequestSchema.parse({ habits: [{ title: 'Read' }] }), status: 200 },
   { method: 'PUT', path: API.habits.reorder, body: reorderHabitsRequestSchema.parse({ positions: [{ habitId: 'first', position: 0 }] }), status: 204 },
   { method: 'POST', path: API.habits.log('first'), body: { date: '2026-09-04' }, status: 200 },
+  { method: 'POST', path: API.habits.create, body: createHabitRequestSchema.parse({ title: 'Smoke first habit', dueDate: '2026-09-04', isGeneral: false }), status: 200 },
 ] as const
 
 describe('mock API mutation journal isolation', () => {
@@ -116,5 +117,19 @@ describe('mock API mutation journal isolation', () => {
       fixtures: [{ method: 'POST', path: API.habits.interpretDate, body: { date: 27 } }],
     })).status).toBe(400)
     expect((await request('POST', API.habits.interpretDate, token)).body).toEqual(body)
+  })
+})
+
+describe('mock API habit create', () => {
+  it('answers a schema-valid id and reads the created habit back from the request words', async () => {
+    const token = tokenFor('create-read-back')
+    const body = createHabitRequestSchema.parse({ title: 'Smoke first habit', dueDate: '2026-09-04', isGeneral: false })
+    const created = await request('POST', API.habits.create, token, body)
+    expect(created.status).toBe(200)
+    const { id } = createHabitResponseSchema.parse(created.body)
+    const detail = habitDetailSchema.parse((await request('GET', API.habits.get(id), token)).body)
+    expect(detail).toMatchObject({ id, title: 'Smoke first habit', dueDate: '2026-09-04', frequencyUnit: null })
+    expect((await request('GET', API.habits.get(id), tokenFor('create-read-back-other'))).body).toEqual({})
+    expect((await request('POST', API.habits.create, token, { title: 7 })).status).toBe(400)
   })
 })

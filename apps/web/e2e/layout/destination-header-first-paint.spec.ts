@@ -8,7 +8,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
   for (const width of [320, 412, 1352]) {
     for (const destination of ['today', 'calendar'] as const) {
       test.describe(`${destination} first paint at ${width}px in ${locale}`, () => {
-        test.use({ appLocale: locale, viewport: { width, height: 915 } })
+        test.use({ appLocale: locale, viewport: { width, height: 915 }, guidedFlows: true })
 
         test('keeps the selector in place when the header becomes pinned', async ({ page }) => {
           let releaseScripts = () => {}

@@ -36,7 +36,7 @@ Global enablement and account targeting are additive. Removing one account while
 
 ## Client flags and a new flag
 
-Both platforms call `useFlag('key')` and read the flag that the API resolved. A flag selects a code path inside one build. It never selects an API version. Unknown keys and cold starts resolve off. Keep the same key and behavior on web and Android.
+Both platforms call `useFlag('key')` and read the flag that the API resolved. A flag selects a code path inside one build. It never selects an API version. Unknown keys resolve off. Before the config loads, a flag resolves off unless it is on for everyone: `FLAGS_ON_BEFORE_CONFIG_LOADS` in `packages/shared/src/utils/config.ts` lists those flags, so a person never sees the other path first. Add a flag there in the same change that turns it on for everyone. Keep the same key and behavior on web and Android.
 
 To add a flag:
 

@@ -46,6 +46,8 @@ vi.mock('expo-secure-store', () => {
     getItemAsync: (key: string) => Promise.resolve(entries.get(key) ?? null),
     setItemAsync: (key: string, value: string) => { entries.set(key, value); return Promise.resolve() },
     deleteItemAsync: (key: string) => { entries.delete(key); return Promise.resolve() },
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, value: string) => { entries.set(key, value) },
   }
 })
 

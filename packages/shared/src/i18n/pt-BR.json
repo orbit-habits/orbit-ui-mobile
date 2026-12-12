@@ -3264,6 +3264,7 @@
     "calendar": {
       "imported": "{count, plural, =0 {# hábitos foram criados a partir da sua agenda.} one {# hábito foi criado a partir da sua agenda.} other {# hábitos foram criados a partir da sua agenda.}}"
     },
+    "savedUnread": "Salvo. Abra Hoje para ver.",
     "seeToday": "Ver hábitos de hoje",
     "account": {
       "freshStart": "Tudo o que você acompanhava foi apagado. Sua conta, seu plano e suas preferências continuam.",
