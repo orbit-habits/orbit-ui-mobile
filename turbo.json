@@ -123,6 +123,7 @@
         "$TURBO_ROOT$/design/brand/png/orbit-platform-icon-512.png",
         "$TURBO_ROOT$/tools/arch-map.mjs",
         "$TURBO_ROOT$/tools/lib/escape-regex.mjs",
+        "$TURBO_ROOT$/tools/test-tools.mjs",
         "$TURBO_ROOT$/apps/mobile/**/*.{ts,tsx,js,jsx}",
         "$TURBO_ROOT$/apps/desktop/**/*.{ts,tsx}",
         "$TURBO_ROOT$/apps/desktop/locales/*.json",
