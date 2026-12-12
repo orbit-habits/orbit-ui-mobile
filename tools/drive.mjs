@@ -71,6 +71,7 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   record name the row. The driver still merges a pull request that meets the bar.
   When git cannot prepare the worktree of an order, no launch counts toward a cap. The driver logs the error, tells the owner
   once and tries that branch again after 10 minutes. Other orders use the slot meanwhile.
+  A branch that left the remote because its pull request merged during the tick only logs, and the owner is not told.
   Before a build or a find launch the driver checks the ticket. It removes any lock label from a ticket that it filed itself.
   A ticket refused only for body lines still starts, and its order fixes those lines first. Only a broken part comment gets
   needs:owner, after its open pull request and its worker end. A ticket whose check cannot read the board waits for the next tick.
@@ -3753,10 +3754,30 @@ const preparationKey = (repoKey, branch) => `worktree ${repoKey} ${branch}`
 
 const preparationHeld = (env, mem, repoKey, branch) => (mem.unprepared.get(preparationKey(repoKey, branch))?.until ?? 0) > env.now()
 
-/** A worktree that git cannot prepare starts no worker: the log names the git error, the owner is told once, and the branch waits. Returns the reason. */
-const holdUnprepared = async (env, mem, { repoKey, ticket, branch }, error) => {
+/**
+ * True when the pull request of an order merged after the read of this tick and its branch left the remote. `ls-remote
+ * --exit-code` exits 2 only for a ref that the remote does not hold. A read that fails is no proof of a merge.
+ */
+const mergedAfterRead = async (env, { repoKey, branch, pull }) => {
+  if (!pull) return false
+  const remote = await env.git(env.config.repos[repoKey], ["ls-remote", "--exit-code", "--heads", "origin", `refs/heads/${branch}`])
+  if (remote.status !== 2) return false
+  const state = await env.gh(["pr", "view", String(pull.number), "--repo", env.slugOf(repoKey), "--json", "state", "--jq", ".state"]).catch(() => "")
+  return state.trim() === "MERGED"
+}
+
+/**
+ * A worktree that git cannot prepare starts no worker: the log names the git error, the owner is told once, and the branch waits.
+ * A branch that a merge removed is no fault, so it only logs and the next tick plans from a new read. Returns the reason.
+ */
+const holdUnprepared = async (env, mem, order, error) => {
+  const { repoKey, ticket, branch } = order
   const key = preparationKey(repoKey, branch)
   const reason = `the worktree of ${branch} was not prepared: ${oneLine(error.message)}`
+  if (await mergedAfterRead(env, order)) {
+    log(env, `ticket#${ticket.number}`, "worktree-gone", `the pull request of ${branch} merged after the read of this tick`)
+    return reason
+  }
   mem.unprepared.set(key, { until: env.now() + PREPARE_RETRY_MS })
   log(env, `ticket#${ticket.number}`, "worktree-failed", reason)
   await say(env, { key, lines: [`⚠️ O Orbit não consegue começar: ${cut(ticket.title, TITLE_LIMIT)}`, `O Git não preparou a worktree de ${branch}. O driver tenta de novo em ${PREPARE_RETRY_MS / 60000} minutos.`, cut(error.message, DETAIL_LIMIT)], link: issueLink(env, ticket.number) })
