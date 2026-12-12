@@ -8,6 +8,7 @@ import { requireCatalogCommit, runPathOf } from '../trace-policy.mjs'
 import { requireGrader } from '../grader-preflight.mjs'
 import { mustPassKOf } from './corpus.mjs'
 import { summarize, writeReport, writeResults } from './report.mjs'
+import { holdApiRelease, releaseApiHold } from '../eval-hold.mjs'
 
 const { buildChatClientContext } = await tsImport('../../../packages/shared/src/chat/client-context.ts', import.meta.url)
 
@@ -48,6 +49,7 @@ export async function beforeAll({ suite }) {
   }
   run = { name, directory: `reports/core-${name}`, descriptors, k: mustPassKOf(), path, apiCommit: health.commit, unmetered, results: [] }
   persist(run.results)
+  holdApiRelease({ name: `core-${name}`, commit: health.commit })
 }
 
 // The records a case names, from the fixture the reset left in the account.
@@ -87,6 +89,7 @@ export function afterEach({ result }) {
 }
 
 export function afterAll({ results }) {
+  releaseApiHold()
   const { summary, markdown } = persist(results)
   process.stdout.write(`${markdown}\n`)
   if (summary.status !== 'pass') process.exitCode = 1

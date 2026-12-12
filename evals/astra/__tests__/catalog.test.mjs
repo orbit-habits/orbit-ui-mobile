@@ -306,6 +306,7 @@ it.each([['different commit', 'a'.repeat(40)], ['missing commit', null], ['match
   'checks the catalog before the first live case: %s', async (_, servedCommit) => {
     offlineCredentials()
     vi.stubEnv('ORBIT_EVAL_GRADER', offlineGrader)
+    vi.stubEnv('ORBIT_EVAL_HOLD_DIR', mkdtempSync(join(tmpdir(), 'astra-hold-')))
     // Producer: orbit-api src/Orbit.Api/Extensions/WebApplicationExtensions.cs:103-125.
     const request = vi.fn(async () => Response.json({ status: 'Healthy', commit: servedCommit, checks: [] }))
     vi.stubGlobal('fetch', request)
