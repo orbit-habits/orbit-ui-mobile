@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { askClaude, OWNER_ITEM, pauseBetweenTicks, releaseNowText, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
+import { askClaude, OWNER_ITEM, pauseBetweenTicks, releaseLoop, releaseNowText, runReleaseTrain, RELEASE_LOOP_MS, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { findRepositories } from "../lib/git-worktrees.mjs"
 import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readRepositoryState, runsNaming } from "../lib/github.mjs"
@@ -12,11 +12,12 @@ import { questionId, reportOf } from "../lib/hq-record.mjs"
 import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
 import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
 import { directoryHolders, isUsageLimitMessage, finalResult, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, readWorkerToken, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
-import { REPO_ROOT, T, root, same, stageRepo } from "./_harness.mjs"
+import { REPO_ROOT, T, pullComments, pullCommentsInSeam, root, same, stageRepo } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
 const READS = FIXTURE.driverReads
 const SENTRY_EVENT = JSON.parse(readFileSync(new URL("../__fixtures__/sentry-latest-event.json", import.meta.url), "utf8"))
+const SENTRY_EXCEPTION = JSON.parse(readFileSync(new URL("../__fixtures__/sentry-latest-event-exception.json", import.meta.url), "utf8"))
 const RECORDED_CHANGES_REQUESTED = FIXTURE.changesRequestedReview.node
 const CHANGES_REQUESTED = RECORDED_CHANGES_REQUESTED.state
 const AUTH = READS.claudeAuthStatus.output
@@ -42,12 +43,17 @@ const check = (name, conclusion = "SUCCESS", extra = {}) => ({ __typename: "Chec
 
 const review = (state, commit = HEAD, offset = -10 * MINUTE, extra = {}) => ({ state, commit, submittedAt: iso(offset), body: "", author: "pullfrog", blocking: [], ...extra })
 
-const pull = (number, extra = {}) => ({
+const pull = (number, extra = {}) => withReadableComments(`pull(${number})`, {
   number, state: "OPEN", draft: false, author: "thomasluizon", labels: [], headRef: `chore/ticket-7-${number}`, headSha: HEAD, baseRef: "main", baseSha: "c".repeat(40), mergeState: "CLEAN", behindBy: 0,
   body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", tracks: 7, ticketRepository: REPOSITORY, projectOwner: "thomasluizon", changedFiles: 3, diffFiles: [], files: ["tools/README.md"], commitMessages: ["fix(tools): a change"], commits: [{ sha: HEAD, parents: 1 }], mergeCommit: null,
   checks: [check("Unit Tests")], checksComplete: true, requiredChecks: [{ context: "Unit Tests", appId: 15368 }], reviews: [review("APPROVED")], threads: [], threadsComplete: true,
   comments: [comment("ticket", "Ticket"), comment("request", PLAIN, -20 * MINUTE)], ...extra,
 })
+/** The pull request comments of a state, held to the real read: one that `normalizePullComments` drops or re-kinds fails the scene. */
+function withReadableComments(where, entry) {
+  pullComments(entry.comments ?? [], where)
+  return entry
+}
 const PLAIN = "@pullfrog review"
 const INCREMENTAL = "@pullfrog review the new commits since your last review"
 /** The record of the one rerun that comes before a launch. The run of `check` is 9001. */
@@ -72,7 +78,7 @@ const gitDirOf = (stateDir) => {
   return dir
 }
 
-const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], workerRuns = null, judgeReport = null, judgeLock = null, ownerStepProblems = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." }, ticketRepository = REPOSITORY, formerRepositories = [], projectOwner = "thomasluizon", localBranches = [] } = {}) => {
+export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], fixRelease = null, auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], workerRuns = null, judgeReport = null, judgeLock = null, ownerStepProblems = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." }, ticketRepository = REPOSITORY, formerRepositories = [], projectOwner = "thomasluizon", localBranches = [] } = {}) => {
   const calls = []
   const messages = []
   let elapsed = 0
@@ -97,7 +103,10 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
     github: {
       readTickets: async () => { if (elapsed === 0) elapsed = 12300; return structuredClone(tickets) },
       readTicket: async (number) => structuredClone(tickets.find((entry) => entry.number === number)),
-      readRepositoryState: async (key) => structuredClone(states[key]),
+      readRepositoryState: async (key) => {
+        for (const entry of states[key].pulls) pullCommentsInSeam(entry.comments ?? [], `scenario readRepositoryState ${key} pull #${entry.number}`)
+        return structuredClone(states[key])
+      },
       readFailedSteps: async (key, runId, jobId) => (typeof failedSteps === "function" ? failedSteps(jobId) : failedSteps),
       pullfrogRuns: async (key) => { calls.push(["pullfrogRuns", key]); return runs },
       // The scenarios give one run list for every pull request, so the title filter keeps it whole.
@@ -107,6 +116,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
       readProtectionChecks: async () => ({ strict: false, checks: [] }),
       writeProtectionChecks: record("writeProtectionChecks"),
       unmetDeployFirst: async () => unmet,
+      sentryFixRelease: async (project, number) => { calls.push(["sentryFixRelease", project, number]); return typeof fixRelease === "function" ? fixRelease(number) : { merged: true, release: fixRelease } },
       createTicket: async (input) => { calls.push(["createTicket", input]); return { number: 99 } },
       readBoardFor: async (input) => { calls.push(["readBoardFor", input.number]); return board },
       comment: record("comment"), updateBody: record("updateBody"), editLabels: record("editLabels"), merge: record("merge"), resolveThreads: record("resolveThreads"), updateBranch: record("updateBranch"), retarget: record("retarget"), rerunFailed: record("rerunFailed"), closeTicket: record("closeTicket"), closePull: record("closePull"), deleteBranch: record("deleteBranch"), ensureLabel: record("ensureLabel"),
@@ -191,7 +201,7 @@ const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, rout
   if (allowance !== null) writeFileSync(join(stateDir, "over-limit.json"), `${JSON.stringify(allowance)}\n`)
   mem.lastIntakeAt = NOW
   mem.lastFindAt = NOW
-  return { env, mem, calls, messages, launched, hq, probed, authRunners, watched, run: async () => { const result = await tick(env, mem); await Promise.all(mem.running.values()); if (process.env.DEBUG_DRIVE_TICK) console.error(messages.splice(0).join("\n")); return result } }
+  return { env, mem, calls, messages, launched, hq, probed, authRunners, watched, release: () => runReleaseTrain(env), run: async () => { const result = await tick(env, mem); await Promise.all(mem.running.values()); if (process.env.DEBUG_DRIVE_TICK) console.error(messages.splice(0).join("\n")); return result } }
 }
 
 const FORBIDDEN_OUTPUT = "remote: Permission to thomasluizon/orbit-ui-mobile.git denied to x.\nfatal: unable to access: The requested URL returned error: 403"
@@ -239,7 +249,7 @@ const keepWrites = (scene, tickets, pulls = null) => {
   }
 }
 
-const only = (calls, name) => calls.filter((entry) => entry[0] === name)
+export const only = (calls, name) => calls.filter((entry) => entry[0] === name)
 /** What a park writes for one number: the labels added, the `parked` comments, the `needs-owner` comments and the notifications. */
 const parkWrites = (scene, number = 7) => {
   const texts = scene.calls.filter((entry) => entry[0] === "comment" && entry[2] === number).map((entry) => entry[3])
@@ -529,7 +539,7 @@ const BUG_LABELS = ["repo:ui", "Bug", "harness"]
 const NOTICE_OWNER = [OWNER_LABEL, "notice"]
 const NOTICE_BUG = [...BUG_LABELS, "notice"]
 /** The findings that the driver queued for a `/ticket --auto` run: the `{ key, title, labels, body }` that a `createTicket` call held before. */
-const queued = (scene) => { try { return JSON.parse(readFileSync(join(scene.env.stateDir, "findings.json"), "utf8")) } catch { return [] } }
+export const queued = (scene) => { try { return JSON.parse(readFileSync(join(scene.env.stateDir, "findings.json"), "utf8")) } catch { return [] } }
 
 const STOP_ISSUE_TITLE = "Driver stopped: weekly usage reached 90%"
 const pending = () => new Promise(() => {})
@@ -1703,6 +1713,9 @@ const reviewCases = async () => {
   const cut = ticketComment({ repository: REPOSITORY, ticket: huge, part: { comment: partComment(1, 1, "Keep this part whole.") } })
   T("drive: a ticket body that would pass 65,000 characters is cut with a line that says so, and the part stays whole", cut.length <= 65000 && cut.includes("Ticket body cut here: it had 70000 characters.") && cut.includes("Keep this part whole."))
 
+  const decided = ticketComment({ repository: REPOSITORY, ticket: ticket(7, { body: `${"x".repeat(70000)}\n\n## Owner decisions\n- LAST-DECISION-LINE` }), part: null })
+  T("drive: a ticket comment with a cut body keeps the whole Owner decisions section", decided.length <= 65000 && decided.includes("## Owner decisions\n- LAST-DECISION-LINE") && decided.includes("Ticket body cut here"))
+
   const notedTicket = ticket(7, { body: "Whole ticket", comments: [{ kind: null, body: "<!-- orbit-owner -->\nOWNER-ORDER-TEXT", createdAt: "2026-11-20T10:00:00Z" }, { kind: null, body: "<!-- orbit-decision -->\nDECISION-TEXT", createdAt: "2026-11-20T10:01:00Z" }, { kind: null, body: "Plain remark REMARK-TEXT", createdAt: "2026-11-20T10:02:00Z" }, { kind: "launch", body: marked("launch", "LAUNCH-TEXT"), createdAt: "2026-11-20T10:03:00Z" }] })
   const noted = ticketComment({ repository: REPOSITORY, ticket: notedTicket, part: null })
   T("drive: the ticket comment carries the owner orders, the decisions and the other comments, and no note of the driver", ["## Owner orders\n\nOWNER-ORDER-TEXT", "## Decisions of the owner session\n\nDECISION-TEXT", "## Other comments on the ticket\n\nPlain remark REMARK-TEXT"].every((part) => noted.includes(part)) && !noted.includes("LAUNCH-TEXT"))
@@ -1833,6 +1846,16 @@ const reviewOnceCases = async () => {
   same("drive: a clean second review after the fix merges with no whole-diff request", await outcome(fixPush(second("APPROVED"))), [[], 1, 1, 0])
   same("drive: a second review that only repeats the first finding at a moved line merges", await outcome(fixPush(second(CHANGES_REQUESTED, { blocking: [{ path: "a", line: 9, body: "BLOCKING:  x" }] }))), [[], 1, 1, 0])
   same("drive: a second review that names a new BLOCKING finding gets a fix order and does not merge", await outcome(fixPush(second(CHANGES_REQUESTED, { blocking: [{ path: "a", line: 2, body: "BLOCKING: y" }] }))), [[], 0, 0, 1])
+  const guardAt = (sha) => comment(null, `<!-- deleted-test-guard:${sha} -->\nFor the AI review`, -4 * MINUTE, { author: "github-actions", guardHead: sha })
+  const guardOutcome = async (extra) => { const scene = fixPush(extra); const result = await outcome(scene); return [result, scene.launched.length] }
+  const guarded = await guardOutcome({ comments: [comment("ticket", "T"), guardAt(HEAD)] })
+  same("drive: a fixed head with a guard comment at the head asks the whole-diff pass and does not merge", guarded[0].slice(0, 3), [[`${PLAIN} whole diff`], 1, 0])
+  const guardAsked = await guardOutcome({ comments: [comment("ticket", "T"), guardAt(HEAD), comment("request", `${PLAIN} whole diff`, -3 * MINUTE)] })
+  same("drive: a whole-diff request that no review answered gets no second request, runs no gate review yet and holds the merge", guardAsked[0].slice(0, 3), [[], 0, 0])
+  const guardApproved = await guardOutcome({ comments: [comment("ticket", "T"), guardAt(HEAD), comment("request", `${PLAIN} whole diff`, -10 * MINUTE)], reviews: [blockingBefore, review("APPROVED", HEAD, -6 * MINUTE, { body: "> Whole diff: clean" })] })
+  same("drive: a whole-diff approval of the guard items at the fixed head lets the merge go", guardApproved[0].slice(0, 3), [[], 1, 1])
+  const guardOld = await guardOutcome({ comments: [comment("ticket", "T"), guardAt(OLD_HEAD)] })
+  same("drive: a guard comment at an older head leaves the fixed head as it was", guardOld[0].slice(0, 3), [[INCREMENTAL], 1, 1])
   const driverPaths = { files: ["tools/drive.mjs"], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] }
   let askedBeforeGate = null
   const driverFix = fixPush({ ...driverPaths, gate: () => { askedBeforeGate = commentsOf(driverFix.calls, 30).some((text) => text.includes(INCREMENTAL)); return gatePass } })
@@ -2769,23 +2792,26 @@ const intakeCases = async () => {
   const created = queued(scene)
   const sentry = created.filter((entry) => / \(Sentry [A-Z0-9-]+\)$/.test(entry.title))
   same("drive: intake reads the first page, then the one next page that the recorded Link header names", urls.filter((url) => !url.includes("/events/latest/")), ["https://sentry.io/api/0/organizations/orbit-ai-habit-tracker/issues/?query=is:unresolved", nextUrl])
-  same("drive: intake reads the latest event only of the two issues that it files", urls.filter((url) => url.includes("/events/latest/")).map((url) => url.split("/issues/")[1].split("/")[0]), ["7811297239", "7811290003"])
+  same("drive: intake reads the latest event of the two issues that it files and of the two that open tickets hold with no Event section, and of no issue that a closed ticket holds", urls.filter((url) => url.includes("/events/latest/")).map((url) => url.split("/issues/")[1].split("/")[0]), ["7811298321", "7811297239", "7811290002", "7811290003"])
   same("drive: intake opens a Bug ticket only for an issue that no title, short id, permalink or path holds", sentry.map((entry) => [entry.labels, entry.title.endsWith(" (Sentry ORBIT-API-1K)"), entry.title.endsWith(" (Sentry ORBIT-WEB-2)")]), [[["repo:api", "Bug"], true, false], [["repo:ui", "Bug"], false, true]])
   same("drive: the ticket of a Sentry issue holds its permalink and a title of at most 120 characters", [sentry[0].body.split("\n")[2], sentry.every((entry) => entry.title.length <= 120), sentry[1].body.split("\n")[2]], [recorded.body[1].permalink, true, sentryUrl("7811290003")])
   const alerts = created.filter((entry) => !sentry.includes(entry))
   same("drive: intake opens one Bug ticket for each kind of alert, a longer alert number holds none, and no secret is copied", [alerts.map((entry) => entry.labels).sort(), alerts.length, created.some((entry) => JSON.stringify(entry).includes("NEVER-COPY"))], [[["repo:api", "Bug"], ["repo:landing", "Bug"], ["repo:ui", "Bug"]], 3, false])
-  const regression = async (issue, tickets) => {
-    const regressed = scenario({ tickets: [], routes: [["issue list", JSON.stringify(tickets)]] })
+  // A regressed issue is filed only when its fix is live and the driver resolved it for the newest closed ticket before the last event: `resolvedFor` is that ticket.
+  const regression = async (issue, tickets, resolvedFor = null) => {
+    const regressed = scenario({ tickets: [], fixRelease: resolvedFor === null ? null : "Orbit.Api@live", routes: [["issue list", JSON.stringify(tickets)]] })
     regressed.mem.lastIntakeAt = 0
     regressed.env.keychain = async () => "sentry-token"
-    regressed.env.fetchJson = async () => ({ body: [{ ...recorded.body[0], ...issue }], link: null })
+    const served = { ...recorded.body[0], ...issue }
+    if (resolvedFor !== null) writeFileSync(join(regressed.env.stateDir, "sentry-resolved.json"), JSON.stringify({ [served.id]: { at: Date.parse(served.lastSeen) - MINUTE, ticket: resolvedFor } }))
+    regressed.env.fetchJson = async () => ({ body: [served], link: null })
     await regressed.run()
     return queued(regressed).filter((entry) => entry.title.endsWith(" (Sentry ORBIT-API-1Q)")).map((entry) => [entry.labels, entry.body.split("\n").at(-1)])
   }
   const closedTicket = (number, closedAt) => ({ number, state: "CLOSED", closedAt, title: "Triage", body: "Fixed ORBIT-API-1Q." })
   const openTicket = (number) => ({ number, state: "OPEN", closedAt: "0001-01-01T00:00:00Z", title: "Triage again", body: "Names ORBIT-API-1Q." })
   const regressedAfterClose = [closedTicket(3, "2026-11-10T00:00:00Z"), closedTicket(4, "2026-11-12T00:00:00Z")]
-  same("drive: a regressed issue that only closed tickets name gets one Bug ticket that links them", await regression({}, regressedAfterClose), [[["repo:api", "Bug"], "The issue regressed after the fix of #3, #4."]])
+  same("drive: a regressed issue that only closed tickets name gets one Bug ticket that links them", await regression({}, regressedAfterClose, 4), [[["repo:api", "Bug"], "The issue regressed after the fix of #3, #4."]])
   same("drive: a regressed issue that an open ticket names gets no ticket", await regression({}, [...regressedAfterClose, openTicket(5)]), [])
   same("drive: an unresolved issue that is not regressed and that a closed ticket names gets no ticket", await regression({ substatus: "ongoing" }, regressedAfterClose), [])
   const DAY = 24 * 60 * MINUTE
@@ -2846,6 +2872,92 @@ const intakeCases = async () => {
     await unread.run()
     same(`drive: ${name} files the Sentry ticket without the Event section and logs event-unread with the short id`, [queued(unread).length, queued(unread).some((entry) => entry.body.includes("## Event")), unread.messages.filter((line) => line.includes(" intake event-unread (ORBIT-MOBILE-18: ")).length], [1, false, 1])
   }
+
+  const exceptionScene = scenario({ tickets: [], routes: [["issue list", "[]"]] })
+  exceptionScene.mem.lastIntakeAt = 0
+  exceptionScene.env.keychain = async () => "sentry-token"
+  exceptionScene.env.fetchJson = async (url) => ({ body: url.includes("/events/latest/") ? { ...SENTRY_EXCEPTION.body, user: { email: "jane@example.com", ip_address: "203.0.113.9" }, entries: [...SENTRY_EXCEPTION.body.entries, { type: "request", data: { data: { email: "jane@example.com" } } }] } : [SENTRY_EXCEPTION.issue], link: null })
+  await exceptionScene.run()
+  const [exceptionTicket] = queued(exceptionScene)
+  same("drive: the finding of a Sentry issue holds the exception, the in-app frames with file and line, the release, the counts and no personal value of the recorded event", [exceptionTicket.labels, ["### Exception", "- System.ArgumentException: The arguments dictionary is missing a value", "  - Mcp/FeatureFlagToolAccess.cs:33 in ", "App release: Orbit.Api@aab18735d69018b108c0aedac3afbfff40749b84.", "Events of the issue: 47. Users of the issue: 3.", "Culprit: POST /mcp/.", "First seen: 2026-12-01T16:14:00Z. Last seen: 2026-12-09T16:12:22Z."].filter((text) => !exceptionTicket.body.includes(text)), /jane|example\.com|203\.0\.113/.test(exceptionTicket.body)], [["repo:api", "Bug"], [], false])
+
+  const closed = (number, closedAt) => ({ number, state: "CLOSED", closedAt, createdAt: "2026-11-01T00:00:00Z", title: "Fix ORBIT-API-29", body: `Trace: ${SENTRY_EXCEPTION.issue.permalink}` })
+  const resolving = async ({ tickets, release = "Orbit.Api@aab18735d69018b108c0aedac3afbfff40749b84", issue = {}, failPut = false, dryRun = false, writeToken = "sentry-write-token", resolvedBefore = null }) => {
+    const resolveScene = scenario({ tickets: [], dryRun, fixRelease: release, routes: [["issue list", JSON.stringify(tickets)]] })
+    resolveScene.mem.lastIntakeAt = 0
+    // The read token is read only. Sentry's Update an Issue endpoint needs event:write, so the resolve reads its own Keychain service.
+    resolveScene.env.keychain = async (service) => (service === "orbit-sentry-resolve-token" ? writeToken : service === "orbit-sentry-token" ? "sentry-token" : null)
+    if (resolvedBefore !== null) writeFileSync(join(resolveScene.env.stateDir, "sentry-resolved.json"), JSON.stringify({ [SENTRY_EXCEPTION.issue.id]: resolvedBefore }))
+    resolveScene.puts = []
+    resolveScene.env.fetchJson = async (url, options = {}) => {
+      if (options.method === "PUT") { resolveScene.puts.push([url, options.headers.Authorization, JSON.parse(options.body)]); if (failPut) throw new Error("HTTP 403"); return { body: {}, link: null } }
+      return { body: url.includes("/events/latest/") ? SENTRY_EXCEPTION.body : [{ ...SENTRY_EXCEPTION.issue, ...issue }], link: null }
+    }
+    await resolveScene.run()
+    return resolveScene
+  }
+  const fix = await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z"), closed(6, "2026-12-04T00:00:00Z")], issue: { substatus: "ongoing" } })
+  same("drive: an unresolved issue that only closed tickets name is resolved in the release that carries the fix of the newest closed ticket, once", [fix.puts, fix.calls.filter((entry) => entry[0] === "sentryFixRelease"), queued(fix).length, fix.messages.filter((line) => line.includes(" intake resolved (ORBIT-API-29 in Orbit.Api@aab18735d69018b108c0aedac3afbfff40749b84 (#6))")).length], [[["https://sentry.io/api/0/organizations/orbit-ai-habit-tracker/issues/7881309699/".replace("7881309699", SENTRY_EXCEPTION.issue.id), "Bearer sentry-write-token", { status: "resolved", statusDetails: { inRelease: "Orbit.Api@aab18735d69018b108c0aedac3afbfff40749b84" } }]], [["sentryFixRelease", "orbit-api", 6]], 0, 1])
+  same("drive: a fix that no production release carries yet resolves nothing", (await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], release: null, issue: { substatus: "ongoing" } })).puts, [])
+  same("drive: an issue that an open ticket also names is not resolved", (await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z"), { ...closed(7, "0001-01-01T00:00:00Z"), state: "OPEN" }], issue: { substatus: "ongoing" } })).puts, [])
+  const lastEvent = Date.parse(SENTRY_EXCEPTION.issue.lastSeen)
+  const regressed = { substatus: "regressed" }
+  const notLive = await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], issue: regressed, release: null })
+  same("drive: a regressed issue whose fix no production release carries yet files nothing and resolves nothing", [notLive.puts, queued(notLive).length], [[], 0])
+  const live = await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], issue: regressed })
+  same("drive: a regressed issue with a live fix that the driver has not resolved in is resolved in that release instead of filed", [live.puts.map(([, , body]) => body.statusDetails.inRelease), queued(live).length, JSON.parse(readFileSync(join(live.env.stateDir, "sentry-resolved.json"), "utf8"))[SENTRY_EXCEPTION.issue.id]], [["Orbit.Api@aab18735d69018b108c0aedac3afbfff40749b84"], 0, { at: NOW, ticket: 5 }])
+  const again = await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], issue: regressed, resolvedBefore: { at: lastEvent - MINUTE, ticket: 5 } })
+  same("drive: a regressed issue with an event after the driver resolved it in the fix release of the newest closed ticket is filed again and not resolved", [again.puts, queued(again).length], [[], 1])
+  const olderFix = await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z"), closed(6, "2026-12-05T00:00:00Z")], issue: regressed, resolvedBefore: { at: lastEvent - MINUTE, ticket: 5 } })
+  same("drive: a regressed issue that the driver resolved for an older ticket is resolved in the release of the newest closed ticket, not filed", [olderFix.puts.length, queued(olderFix).length], [1, 0])
+  const staleEvent = await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], issue: regressed, resolvedBefore: { at: lastEvent + MINUTE, ticket: 5 } })
+  same("drive: a regressed issue whose last event came before the resolve is resolved again, not filed", [staleEvent.puts.length, queued(staleEvent).length], [1, 0])
+  const noWrite = await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], issue: regressed, writeToken: null })
+  same("drive: with no resolve token in the Keychain nothing is resolved or filed, and the intake logs resolve-skipped once", [noWrite.puts, queued(noWrite).length, noWrite.messages.filter((line) => line.includes(" intake resolve-skipped (no orbit-sentry-resolve-token in the Keychain)")).length], [[], 0, 1])
+  const readOnly = await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], issue: { substatus: "ongoing" }, writeToken: null })
+  same("drive: the resolve never sends the read token: with no resolve token an unresolved issue is not resolved", readOnly.puts, [])
+  const refused = await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], issue: { substatus: "ongoing" }, failPut: true })
+  same("drive: a refused resolve logs resolve-failed with the short id and the intake goes on", [refused.messages.filter((line) => line.includes(" intake resolve-failed (ORBIT-API-29: HTTP 403)")).length, refused.puts.length], [1, 1])
+
+  // An open ticket filed before the intake read events holds the title and the link only. The driver adds the latest event as one comment, once.
+  const bare = { number: 2467, state: "OPEN", closedAt: null, createdAt: "2026-12-01T00:00:00Z", title: "Fix ORBIT-API-29", body: `Trace: ${SENTRY_EXCEPTION.issue.permalink}` }
+  const evidence = async (tickets, { failComment = false, unread = false } = {}) => {
+    const scene = scenario({ tickets: [], routes: [["issue list", JSON.stringify(tickets)]] })
+    scene.mem.lastIntakeAt = 0
+    scene.env.keychain = async (service) => (service === "orbit-sentry-token" ? "sentry-token" : null)
+    scene.env.fetchJson = async (url) => {
+      if (url.includes("/events/latest/") && unread) throw new Error("HTTP 403")
+      return { body: url.includes("/events/latest/") ? { ...SENTRY_EXCEPTION.body, user: { email: "jane@example.com", ip_address: "203.0.113.9" } } : [{ ...SENTRY_EXCEPTION.issue, substatus: "ongoing" }], link: null }
+    }
+    if (failComment) scene.env.github.comment = async () => { throw new Error("HTTP 502") }
+    await scene.run()
+    scene.mem.lastIntakeAt = 0
+    await scene.run()
+    return scene
+  }
+  const backfilled = await evidence([bare])
+  const [, , number, text] = only(backfilled.calls, "comment")[0] ?? []
+  same("drive: an open ticket that names a Sentry issue and holds no Event section gets the latest event as one comment, once, with no personal value", [only(backfilled.calls, "comment").length, number, text?.includes("## Event"), text?.includes("Events of the issue: 47."), /jane@example|203\.0\.113/.test(text ?? ""), queued(backfilled).length], [1, 2467, true, true, false, 0])
+  same("drive: an open ticket that already holds the Event section gets no comment", only((await evidence([{ ...bare, body: `${bare.body}\n\n## Event\n\nEvents of the issue: 47.` }])).calls, "comment").length, 0)
+  same("drive: a closed ticket that names the issue gets no evidence comment", only((await evidence([{ ...bare, state: "CLOSED", closedAt: "2026-12-02T00:00:00Z" }])).calls, "comment").length, 0)
+  const unreadScene = await evidence([bare], { unread: true })
+  same("drive: an unread event adds no comment, logs event-unread each intake, and the next intake tries again", [only(unreadScene.calls, "comment").length, unreadScene.messages.filter((line) => line.includes(" intake event-unread (ORBIT-API-29: HTTP 403)")).length], [0, 2])
+  const failedScene = await evidence([bare], { failComment: true })
+  same("drive: a refused comment logs evidence-failed and is tried again on the next intake", failedScene.messages.filter((line) => line.includes(" intake evidence-failed (ORBIT-API-29: HTTP 502)")).length, 2)
+  // #5 has a live fix. #6 names the same issue and closed later with no merged pull request: a duplicate or a not-planned close.
+  const duplicateLater = [closed(5, "2026-12-02T00:00:00Z"), closed(6, "2026-12-04T00:00:00Z")]
+  const fixOn5 = (number) => (number === 5 ? { merged: true, release: "Orbit.Api@aab18735d69018b108c0aedac3afbfff40749b84" } : { merged: false, release: null })
+  const skipped = await resolving({ tickets: duplicateLater, issue: { substatus: "ongoing" }, release: fixOn5 })
+  same("drive: an unresolved issue is resolved in the live fix release of the newest closed ticket that a merged pull request tracks, past a later close with none", [skipped.puts.map(([, , body]) => body.statusDetails.inRelease), skipped.calls.filter((entry) => entry[0] === "sentryFixRelease").map((entry) => entry[2]), queued(skipped).length], [["Orbit.Api@aab18735d69018b108c0aedac3afbfff40749b84"], [6, 5], 0])
+  const regressedPast = await resolving({ tickets: duplicateLater, issue: regressed, release: fixOn5, resolvedBefore: { at: lastEvent - MINUTE, ticket: 5 } })
+  same("drive: a regressed issue with an event after the driver resolved it in the fix of an earlier ticket is filed again past a later close with no merged pull request", [regressedPast.puts, queued(regressedPast).length], [[], 1])
+  const regressedFresh = await resolving({ tickets: duplicateLater, issue: regressed, release: fixOn5 })
+  same("drive: a regressed issue that the driver never resolved is resolved in the live fix of an earlier ticket past a later close with no merged pull request", [regressedFresh.puts.length, queued(regressedFresh).length], [1, 0])
+  const noFix = await resolving({ tickets: duplicateLater, issue: regressed, release: () => ({ merged: false, release: null }) })
+  same("drive: a regressed issue whose closed tickets have no merged pull request is filed again and not resolved", [noFix.puts, queued(noFix).length], [[], 1])
+  const noFixOngoing = await resolving({ tickets: duplicateLater, issue: { substatus: "ongoing" }, release: () => ({ merged: false, release: null }) })
+  same("drive: an unresolved issue whose closed tickets have no merged pull request is not filed and not resolved", [noFixOngoing.puts, queued(noFixOngoing).length], [[], 0])
+  same("drive: a dry run resolves nothing and reads no release", [(await resolving({ tickets: [closed(5, "2026-12-02T00:00:00Z")], issue: { substatus: "ongoing" }, dryRun: true })).puts], [[]])
 }
 
 const accountCases = async () => {
@@ -3347,17 +3459,30 @@ const cliCases = async () => {
   T("drive: the state directory of the tick tests exists only inside the test root", !existsSync(join(root, "drive-tick-state-missing")))
 }
 
-/** The class rule that every fix order and ci-fix order holds, in the words of the owner answers that cleared each cap. */
-const CLASS_WORDS = [/Fix the whole class of each finding in this round/, /Search the whole tree for every instance of the class/, /Fix each instance/, /List each path in the commit message/, /Add a test that fails without the fix/]
+/** The words of the fix order and of the ci-fix order: the worker fixes only what the review or the checks named. */
+const FINDINGS_WORDS = [/Fix only the findings below/, /Change no line that they do not need/, /the class of each finding has its own ticket/, /add a test that fails without the fix/]
+const CHECKS_WORDS = [/Fix what the failed checks name/, /Run each failed check red before the fix and green after it/, /Search the tree for no other failure/]
+const OLD_WORDS = /whole tree|whole class|Fix each instance|List each path/
 
 const classCases = async () => {
   const finding = review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: the scope list lacks tools" }] })
   const fix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [finding] })] } })
   await fix.run()
-  T("drive: the fix order for one finding tells the worker to fix the whole class, search the tree, list each path and add a failing test", fix.launched.length === 1 && CLASS_WORDS.every((words) => words.test(orderText(fix))))
+  T("drive: the fix order for one finding tells the worker to fix only the findings and add a failing test, and asks for no search of the tree", fix.launched.length === 1 && FINDINGS_WORDS.every((words) => words.test(orderText(fix))) && !OLD_WORDS.test(orderText(fix)))
   const red = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Unit Tests", "FAILURE")], comments: [comment("ticket", "T"), RERAN] })] } })
   await red.run()
-  T("drive: the ci-fix order for one failed check holds the same class rule", red.launched.length === 1 && CLASS_WORDS.every((words) => words.test(orderText(red))))
+  T("drive: the ci-fix order for one failed check holds the checks rule and no class rule", red.launched.length === 1 && CHECKS_WORDS.every((words) => words.test(orderText(red))) && !OLD_WORDS.test(orderText(red)))
+  const NAMED = "When a rule of `CODING_STANDARDS.md` names the class, add the name of the check to that rule."
+  for (const [label, options, named] of [
+    ["a build of a ticket whose body names CODING_STANDARDS.md", { tickets: [ticket(7, { body: NAMED })] }, true],
+    ["a build of a ticket whose part comment names CODING_STANDARDS.md", { tickets: [ticket(7, { comments: [partComment(1, 2, NAMED), partComment(2, 2)] })] }, true],
+    ["a fix of a ticket that names CODING_STANDARDS.md", { tickets: [ticket(7, { body: NAMED })], pulls: { ui: [pull(30, { reviews: [finding] })] } }, true],
+    ["a build of a ticket that does not name CODING_STANDARDS.md", { tickets: [ticket(7)] }, false],
+  ]) {
+    const scene = scenario(options)
+    await scene.run()
+    T(`drive: ${label} ${named ? "lets" : "does not let"} its worker read the coding standards`, scene.launched.length === 1 && (scene.launched[0].invocation.own.standards === true) === named)
+  }
 }
 
 /** Heads whose only new commit is a clean merge of the base, from the recorded pull requests: landing#150 and ui#2528. */
@@ -4114,6 +4239,41 @@ const reapOutcomeCases = async () => {
   }
   await outcome("a worker that ends with NEEDS_DECISION is not launched again by the tick that reaps it", { result: { result: { ...stopped, needsDecision: "Raise the price?" } } }, [1, 1, 1])
   await outcome("a worker whose push failed with HTTP 403 is not launched again by the tick that reaps it", { result: { exitCode: 1 }, gitRoutes: unpushed(), workerRuns: refusedPush }, [1, 1, 1])
+  // A `DONE: <url>` answer closes the ticket only for a clean build run with no commit, no open pull request and no other open part.
+  const EVIDENCE = "https://github.com/thomasluizon/orbit-tickets/issues/7#issuecomment-1"
+  const doneRun = async (label, { tickets = [ticket(7)], exitCode = 0, gitRoutes = [], routes = [], change = null }, expected) => {
+    const scene = scenario({ tickets, gitRoutes, routes })
+    keepWrites(scene, tickets)
+    scene.env.worker.launch = (options) => { scene.launched.push(options); return Promise.resolve({ ...clean, exitCode, result: { ...stopped, done: EVIDENCE } }) }
+    await scene.run()
+    const started = scene.launched.length
+    // The change of this case arrives while the worker runs, as the owner writes it.
+    if (change !== null) change(tickets[0], scene)
+    await scene.run()
+    const closing = commentsOf(scene.calls, 7).filter((text) => text.startsWith(marked("done", "")))
+    same(`drive: a DONE answer ${label}`, [started, only(scene.calls, "closeTicket").length, closing.length], [1, ...expected])
+    return { scene, closing }
+  }
+  const finished = await doneRun("of a clean build run with no commit closes the ticket with one marked comment", {}, [1, 1])
+  same("drive: the done comment holds the evidence URL and the branch, and the worktree and branch go", [finished.closing[0].includes(EVIDENCE), finished.closing[0].includes("chore/ticket-7"), only(finished.scene.calls, "git").map((entry) => entry.slice(1).join(" ")).some((text) => text.includes("branch -D chore/ticket-7"))], [true, true, true])
+  await doneRun("with a commit closes nothing", { gitRoutes: unpushed() }, [0, 0])
+  await doneRun("with an open pull request on the branch closes nothing", { routes: [["--head chore/ticket-7", "41\n"]] }, [0, 0])
+  await doneRun("with an open part closes nothing", { tickets: [ticket(7, { comments: [partComment(1, 2), partComment(2, 2)] })] }, [0, 0])
+  // A commit of an earlier launch on the branch is no commit since headBefore, but main still lacks it: the close would delete it with the branch.
+  const earlier = await doneRun("with a commit that an earlier launch left and main lacks closes nothing and keeps the branch", { gitRoutes: [["origin/main..HEAD", "a1b2c3\n"]] }, [0, 0])
+  same("drive: the refused DONE of a branch that main lacks deletes no branch", only(earlier.scene.calls, "git").map((entry) => entry.slice(1).join(" ")).some((line) => line.includes("branch -D chore/ticket-7")), false)
+  const queued = await doneRun("on a branch with a gate-red entry in pushes.json closes nothing and keeps the branch", { change: (live, scene) => writeFileSync(join(scene.env.stateDir, "pushes.json"), JSON.stringify([{ repoKey: "ui", branch: "chore/ticket-7", ticketNumber: 7, partNumber: null, prNumber: null, head: NEXT_HEAD, finishedAt: iso(0), worktree: "/r/w", sessionId: null, shas: [], gate: "gate red" }])) }, [0, 0])
+  same("drive: the refused DONE of a queued branch deletes no branch and keeps its entry", [only(queued.scene.calls, "git").map((entry) => entry.slice(1).join(" ")).some((line) => line.includes("branch -D chore/ticket-7")), queuedPushes(queued.scene).length], [false, 1])
+  await doneRun("after a non-zero exit closes nothing", { exitCode: 1 }, [0, 0])
+  await doneRun("on a ticket with owner-work closes nothing", { change: (live) => live.labels.push("owner-work") }, [0, 0])
+  // The close meets the bars of every other close: the Bug permanent fix rule, a real Measure line and a newer ticket change.
+  const bugBody = (section) => `Do the work.\n\n## Permanent fix\n\n${section}\n`
+  const bug = (section) => [ticket(7, { labels: ["repo:ui", "Bug"], body: bugBody(section), createdAt: "2026-11-29T00:00:00Z" })]
+  const unfixed = await doneRun("on a Bug ticket whose Permanent fix path never changed closes nothing and goes to needs:owner", { tickets: bug("`tools/x.mjs` holds the class.") }, [0, 0])
+  same("drive: the refused DONE of a Bug ticket sends one needs-owner report", parkWrites(unfixed.scene), [["needs:owner"], 0, 1, 1])
+  await doneRun("on a Bug ticket with a Permanent fix of none: <reason> closes the ticket", { tickets: bug("none: no code can hold the class") }, [1, 1])
+  await doneRun("on a ticket with a real Measure line closes nothing", { tickets: [ticket(7, { body: "Do the work.\n\n## Best approach\n\nMeasure: the smoke flag\n" })] }, [0, 0])
+  await doneRun("on a ticket whose body changed after the launch closes nothing", { change: (live) => Object.assign(live, { bodyEditedAt: new Date(NOW + 6 * 60 * MINUTE).toISOString() }) }, [0, 0])
   const findTickets = [ticket(7, { comments: [partComment(1, 1, "Kind: find")] })]
   const finder = await outcome("a find worker whose findings the reap posts is not launched again by the tick that reaps it", { tickets: findTickets, log: resultLine("Area: tools\n\nsrc/a.mjs:3 | class | fix") }, [1, 0, 0])
   same("drive: the reap of a find worker posts one findings comment", commentsOf(finder.calls, 7).filter((text) => text.startsWith(marked("findings", "Findings, part 1"))).length, 1)
@@ -4339,6 +4499,44 @@ const branchKeyCases = async () => {
   const unsplit = scenario({ tickets: [ticket(7)], routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7", "Remaining: owner-work: run the Android emulator check; blocked by #9")])] })
   await unsplit.run()
   same("drive: a ticket with no parts whose last Remaining line holds only owner-work and blocked by items gets owner-work and no launch", [unsplit.launched.length, addedLabels(unsplit)], [0, ["owner-work"]])
+
+  const passedFor = (number, extra = "") => comment("owner-work-done", `Owner work passed for #${number}${extra}`, -30 * 1000)
+  const passScene = (remaining, records, labels = ["repo:ui"], { body = "Do the work.", gitRoutes = [] } = {}) => scenario({ tickets: [ticket(7, { labels, body, comments: records })], routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7", remaining)])], gitRoutes })
+  const sessionStep = "Remaining: owner-work: run the Android emulator check"
+  const lastNumber = mergedPull(7, "", "").number
+  const passed = passScene(sessionStep, [passedFor(lastNumber)])
+  await passed.run()
+  same("drive: a recorded pass of the only owner-work item adds no owner-work label, sends no notice, starts no launch and closes the ticket", [addedLabels(passed), only(passed.calls, "notify").filter((entry) => !/terminou/.test(JSON.stringify(entry))).length, passed.launched.length, only(passed.calls, "closeTicket").length], [[], 0, 0, 1])
+  const unrecorded = passScene(sessionStep, [])
+  await unrecorded.run()
+  same("drive: an owner-work item with no recorded pass gets the owner-work label and no close", [addedLabels(unrecorded), only(unrecorded.calls, "closeTicket").length], [["owner-work"], 0])
+  const otherPass = passScene(sessionStep, [passedFor(lastNumber + 1)])
+  await otherPass.run()
+  same("drive: a pass recorded for another pull request leaves the owner-work label in force", [addedLabels(otherPass), only(otherPass.calls, "closeTicket").length], [["owner-work"], 0])
+  const waitMetFor = (number) => comment("wait-done", `Wait met for #${number}`, -40 * 1000)
+  const waitAndSession = passScene("Remaining: wait: orbit-api Release API staging smoke: read it; owner-work: run the Android emulator check", [waitMetFor(lastNumber), passedFor(lastNumber)])
+  await waitAndSession.run()
+  same("drive: a met wait item and a recorded owner-work pass leave no item, so the ticket closes with no launch and no owner-work label", [addedLabels(waitAndSession), waitAndSession.launched.length, only(waitAndSession.calls, "closeTicket").length], [[], 0, 1])
+  const waitOnlyMet = passScene("Remaining: wait: orbit-api Release API staging smoke: read it; owner-work: run the Android emulator check", [waitMetFor(lastNumber)])
+  await waitOnlyMet.run()
+  same("drive: a met wait item with no owner-work pass still gets owner-work and no close", [addedLabels(waitOnlyMet), only(waitOnlyMet.calls, "closeTicket").length], [["owner-work"], 0])
+  const passedBlocked = passScene(`${sessionStep}; blocked by #9`, [passedFor(lastNumber)])
+  await passedBlocked.run()
+  same("drive: a recorded pass keeps the blocked by item, so the ticket parks and neither closes nor gets owner-work", [addedLabels(passedBlocked).includes("owner-work"), only(passedBlocked.calls, "closeTicket").length, parkWrites(passedBlocked)], [false, 0, PARKED_ONCE])
+  const passedOwner = passScene(`Remaining: owner: pay the Apple Developer fee; ${sessionStep.slice("Remaining: ".length)}`, [passedFor(lastNumber)])
+  await passedOwner.run()
+  same("drive: a recorded pass keeps an owner item, so the ticket gets needs:owner and no close", [addedLabels(passedOwner).includes(OWNER_LABEL), only(passedOwner.calls, "closeTicket").length], [true, 0])
+  const realMeasure = { body: "Do the work.\n\n## Best approach\n\nMeasure: cold start under 2 s on the Pixel 7\n" }
+  const passMeasured = "Measured: 1.6 s cold start on the Pixel 7"
+  const measuredPass = passScene(sessionStep, [passedFor(lastNumber, `\n\n${passMeasured}`)], ["repo:ui"], realMeasure)
+  await measuredPass.run()
+  same("drive: a recorded pass with a Measured line on a ticket with a real Measure closes the ticket and copies the line into the close comment", [addedLabels(measuredPass), only(measuredPass.calls, "closeTicket").length, commentsOf(measuredPass.calls, 7).some((entry) => entry.startsWith(marked("close", "")) && entry.includes(passMeasured))], [[], 1, true])
+  const unmeasuredPass = passScene(sessionStep, [passedFor(lastNumber)], ["repo:ui"], realMeasure)
+  await unmeasuredPass.run()
+  same("drive: a recorded pass with no Measured line on a ticket with a real Measure gets the owner-work label again and no close", [addedLabels(unmeasuredPass), only(unmeasuredPass.calls, "closeTicket").length], [["owner-work"], 0])
+  const unfixedPass = passScene(sessionStep, [passedFor(lastNumber)], ["repo:ui", "Bug"], { body: "Do the work.\n\n## Permanent fix\n\n`tools/x.mjs` holds the class.\n", gitRoutes: [["--since=", ""]] })
+  await unfixedPass.run()
+  same("drive: a recorded pass on a Bug ticket whose Permanent fix path never changed goes to needs:owner and does not close", [addedLabels(unfixedPass).includes(OWNER_LABEL), only(unfixedPass.calls, "closeTicket").length], [true, 0])
 
   const headed = (number, total, offset) => comment(null, `## Part ${number} of ${total}: part ${number}\nPaths: apps/web/p${number}.ts`, offset)
   const twoSets = scenario({ tickets: [ticket(7, { comments: [partComment(1, 2, "Paths: apps/web/old.ts"), headed(1, 13, -3600 * 1000), headed(2, 13, -3500 * 1000)] })] })
@@ -5022,7 +5220,7 @@ const finderCases = async () => {
   await deep.run()
   same("drive: finder: a fix on a closed ticket behind 500 newer closed tickets still ends the finding with no run", [findingRuns(deep).length, queued(deep).length], [0, 0])
 
-  const alert = finder({ routes: [["repos/thomasluizon/ui/dependabot/alerts", JSON.stringify([{ html_url: "https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/9", security_advisory: { summary: "Bad" }, dependency: { package: { name: "pkg" } } }])]] })
+  const alert = finder({ routes: [["repos/thomasluizon/orbit-ui-mobile/dependabot/alerts/9", "open\n"],["repos/thomasluizon/ui/dependabot/alerts",JSON.stringify([{ html_url: "https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/9", security_advisory: { summary: "Bad" }, dependency: { package: { name: "pkg" } } }])]] })
   await alert.run()
   same("drive: finder: with a green main the alert rung runs the intake now and queues each alert", queued(alert).map((entry) => entry.key), ["alert https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/9"])
 
@@ -5074,10 +5272,10 @@ const finderCases = async () => {
   same("drive: finder: a slow look for work is named as its own phase of the tick", slow.messages.some((line) => line.includes("; slowest finder 150s;")), true)
 }
 
-const FINDING = { key: "flake ui Tool Tests", title: "Flaky check: Tool Tests", labels: ["repo:ui", "Bug"], body: "The check failed.", tries: 0 }
+export const FINDING = { key: "flake ui Tool Tests", title: "Flaky check: Tool Tests", labels: ["repo:ui", "Bug"], body: "The check failed.", tries: 0 }
 const FINDING_ORDER = "/ticket --auto\n\nThis run has no owner and no approval gate. Ask nothing and decide each choice with your recommendation. Write the lines `Filed by: driver` and `Finding: flake ui Tool Tests` in each ticket body.\n\nFinding: flake ui Tool Tests\nTitle: Flaky check: Tool Tests\nLabels: repo:ui, Bug\n\nThe check failed."
-const findingRuns = (scene) => scene.launched.filter((entry) => entry.order.startsWith("/ticket --auto\n"))
-const writeQueue = (scene, list) => writeFileSync(join(scene.env.stateDir, "findings.json"), `${JSON.stringify(list)}\n`)
+export const findingRuns = (scene) => scene.launched.filter((entry) => entry.order.startsWith("/ticket --auto\n"))
+export const writeQueue = (scene, list) => writeFileSync(join(scene.env.stateDir, "findings.json"), `${JSON.stringify(list)}\n`)
 
 /** The driver files a finding only through a `/ticket --auto` run: it queues the finding, runs it outside the tick, and ends it on a ticket with the key. */
 const findingCases = async () => {
@@ -5975,6 +6173,70 @@ const twoAccountCases = async () => {
   await failedSwap.run()
   same("drive: a failed secret swap rolls back, keeps the hold and logs the reason once", [failedSwap.env.reviewerSecret.holder(), moveLines(failedSwap).length, requested(failedSwap), failedSwap.env.lines.filter((line) => line.includes(holdText)).length, swapHoldLines(failedSwap).map((line) => line.slice(line.indexOf("reviewer hold")))], ["main", 0, [], 3, ["reviewer hold (the Pullfrog login stays on main: the secret did not change in thomasluizon/orbit-api; the rollback to the row main worked)"]])
 
+  // A first move that fails in orbit-api with no holder recorded leaves the repositories mixed: the tick after the stop ends sets all three to the declared row.
+  const mixedSlugs = ["thomasluizon/orbit-ui-mobile", "thomasluizon/orbit-api", "thomasluizon/orbit-landing-page"]
+  const mixedScene = swapScene()
+  const mixedSecrets = {}
+  let mixedFailing = "t-worker"
+  mixedScene.env.reviewerSecret = reviewerSecretStore({
+    dir: mixedScene.env.stateDir,
+    slugs: mixedSlugs,
+    runGh: async (args, input) => {
+      mixedScene.calls.push(["reviewerSecret", args, input])
+      const slug = args[args.indexOf("--repo") + 1]
+      if (slug === "thomasluizon/orbit-api" && input === mixedFailing) return { status: 1, stdout: "", stderr: "" }
+      mixedSecrets[slug] = input
+      return { status: 0, stdout: "", stderr: "" }
+    },
+  })
+  const differing = (want) => mixedSlugs.filter((slug) => mixedSecrets[slug] !== want).length
+  await mixedScene.run()
+  same("drive: a first move that fails in orbit-api with no holder leaves the secrets mixed and records it", [mixedScene.env.reviewerSecret.mixed(), mixedScene.env.reviewerSecret.holder(), mixedSecrets, moveLines(mixedScene).length], [true, null, { "thomasluizon/orbit-ui-mobile": "t-worker" }, 0])
+  mixedScene.mem.stoppedUntil = null
+  const mixedCalls = () => only(mixedScene.calls, "reviewerSecret").length
+  const beforeRepair = mixedCalls()
+  mixedFailing = "t-main"
+  mixedScene.env.now = () => NOW + 2 * MINUTE
+  await mixedScene.run()
+  same("drive: a first repair try that fails in orbit-api keeps the mixed state and logs the reason with the mixed prefix once", [mixedCalls() - beforeRepair, mixedScene.env.reviewerSecret.mixed(), swapHoldLines(mixedScene).filter((line) => line.includes("the secrets are mixed: ")).length], [2, true, 1])
+  const afterTry = mixedCalls()
+  mixedFailing = null
+  mixedScene.env.now = () => NOW + 6 * MINUTE
+  await mixedScene.run()
+  same("drive: a second repair try inside 10 minutes of the first try makes no gh call", [mixedCalls() - afterTry, mixedScene.env.reviewerSecret.mixed()], [0, true])
+  mixedScene.env.now = () => NOW + 13 * MINUTE
+  await mixedScene.run()
+  same("drive: the tick after the stop of the declared row ended sets all three repositories to its token, names it the holder and clears the mixed state", [differing("t-main"), mixedScene.env.reviewerSecret.holder(), mixedScene.env.reviewerSecret.mixed()], [0, "main", false])
+  same("drive: a repair of the holder row logs once, writes no move line and sets no move", [mixedScene.messages.filter((line) => line.includes(" reviewer repair (")).map((line) => line.slice(line.indexOf("reviewer repair"))), moveLines(mixedScene).length, mixedScene.env.reviewerSecret.move(), mixedScene.mem.reviewerMove ?? null], [["reviewer repair (the secrets of the three repositories were mixed and now hold the token of main)"], 0, null, null])
+  const afterRepair = mixedCalls()
+  mixedScene.env.now = () => NOW + 40 * MINUTE
+  await mixedScene.run()
+  same("drive: a tick with no mixed state makes no gh call", mixedCalls() - afterRepair, 0)
+  const stuckScene = swapScene({ tokens: { main: "t-main", worker: "t-worker" } })
+  stuckScene.env.reviewerSecret.markMixed()
+  stuckScene.env.reviewerSecret.save("worker", "t-worker")
+  stuckScene.mem.stoppedUntil = null
+  stuckScene.env.reviewerSecret.setHolder("main")
+  await stuckScene.run()
+  same("drive: a mixed state with the holder row recorded repairs to the holder row token", [secretTokens(stuckScene), stuckScene.env.reviewerSecret.mixed(), moveLines(stuckScene).length], [["t-main", "t-main", "t-main"], false, 0])
+  // The declared row waits on a weekly pace stop with no limit, so the login stays on the holder `worker`, and the mixed secrets are repaired to its token.
+  const workerRepair = swapScene({ limited: false, reading: stoppedReading })
+  workerRepair.env.reviewerSecret.setHolder("worker")
+  workerRepair.env.reviewerSecret.markMixed()
+  await workerRepair.run()
+  same("drive: a mixed state on a holder that is not the declared row, with the declared row on a weekly stop only, repairs to the holder token with one repair line and no move", [secretTokens(workerRepair), workerRepair.env.reviewerSecret.mixed(), workerRepair.env.reviewerSecret.holder(), workerRepair.messages.filter((line) => line.includes(" reviewer repair (")).map((line) => line.slice(line.indexOf("reviewer repair"))), moveLines(workerRepair).length], [["t-worker", "t-worker", "t-worker"], false, "worker", ["reviewer repair (the secrets of the three repositories were mixed and now hold the token of worker)"], 0])
+  const noToken = swapScene({ tokens: { worker: "t-worker" } })
+  noToken.env.reviewerSecret.markMixed()
+  noToken.mem.stoppedUntil = null
+  await noToken.run()
+  await noToken.run()
+  same("drive: a repair with no saved token for the chosen row holds and logs that the secrets are mixed once", [secretTokens(noToken), noToken.env.reviewerSecret.mixed(), swapHoldLines(noToken).map((line) => line.slice(line.indexOf("reviewer hold")))], [[], true, ["reviewer hold (the Pullfrog login stays on main: the secrets are mixed: no saved Pullfrog token for the row main)"]])
+  const dryRepair = swapScene({ dryRun: true })
+  dryRepair.env.reviewerSecret.markMixed()
+  dryRepair.mem.stoppedUntil = null
+  await dryRepair.run()
+  same("drive: a dry run never repairs the mixed secrets", [secretTokens(dryRepair), dryRepair.env.reviewerSecret.mixed()], [[], true])
+
   const dryMove = swapScene({ dryRun: true })
   await dryMove.run()
   same("drive: a dry run swaps no secret, keeps the hold and logs why once", [secretTokens(dryMove), dryMove.env.reviewerSecret.holder(), moveLines(dryMove).length, swapHoldLines(dryMove).map((line) => line.slice(line.indexOf("reviewer hold"))), dryMove.env.lines.filter((line) => line.includes(holdText)).length], [[], null, 0, ["reviewer hold (the Pullfrog login stays on main: a dry run changes no secret)"], 3])
@@ -6000,6 +6262,47 @@ const twoAccountCases = async () => {
   threeRows.env.worker.probe = async (options) => (options?.invocation?.environment?.CLAUDE_CONFIG_DIR === WORKER_DIRECTORY ? rejected : { utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" })
   await threeRows.run()
   same("drive: when the moved holder itself hits a usage limit the secret moves to the next open claude row", [threeRows.env.reviewerSecret.holder(), moveLines(threeRows).at(-1)?.slice(moveLines(threeRows).at(-1).indexOf("reviewer move"))], ["backup", `reviewer move (the Pullfrog login moves from old-max to backup (usage limit of old-max until ${new Date(RESETS_AT * 1000 + HOUR).toISOString()}))`])
+  // A sign-in failure and a usage limit on rows of one account: the scenes below put two rows on the account of the Reviewer row.
+  const signInScene = ({ holder = null, other = true, ...extra } = {}) => {
+    const scene = swapScene({ tokens: { main: "t-main", lr: "t-lr", dev: "t-dev" }, ...extra })
+    const tableRow = (name, home, account, workers, reviewer = false) => ({ name, account, runner: "claude", home, workers, pace: 0.9, model: null, from: null, until: null, reviewer })
+    scene.env.accountTable = () => ({ status: "ok", rows: [tableRow("main", "/home/x/.claude", AUTH.email, 3, true), tableRow("lr", "/home/x/.claude-lr", AUTH.email, 8), ...(other ? [tableRow("dev", WORKER_DIRECTORY, WORKER_AUTH.email, 2)] : [])], errors: [] })
+    const auth = scene.env.authStatus
+    // The Home of lr holds no login, so lr runs on the profile of the Reviewer row: one account on two rows, as the incident had it.
+    scene.env.authStatus = async (name, runner) => (name === "lr" ? { loggedIn: false } : auth(name, runner))
+    // Every probe reads allowed and none is owed, so only the account decides.
+    scene.env.worker.probe = async () => ({ utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" })
+    scene.mem.lastProbeAt = NOW
+    scene.mem.extra.lr = { account: ACCOUNT, reading: { account: ACCOUNT.key, ...below }, lastProbeAt: NOW, probeOwed: false, stoppedUntil: null, heldUntil: null, adopted: false, runner: "claude", via: null }
+    if (holder !== null) scene.env.reviewerSecret.setHolder(holder)
+    return scene
+  }
+  const signInResult = (scene) => [scene.env.reviewerSecret.holder(), moveLines(scene).map((line) => line.slice(line.indexOf("reviewer move"))), requested(scene), scene.env.lines.filter((line) => line.includes(holdText)).length]
+  const movedToDev = (from, row = "main", end = RESETS_AT * 1000) => [`reviewer move (the Pullfrog login moves from ${from} to dev (usage limit of ${row} until ${new Date(end).toISOString()}))`]
+  // A sign-in failure belongs to the login of its row, so it stops no other row of the account and no line calls it a usage limit.
+  const signInLog = `${JSON.stringify({ type: "assistant", is_api_error_message: true, error: "authentication_failed" })}\n${JSON.stringify({ type: "result", is_error: true, result: "Please run /login" })}\n`
+  const signInOn = (row, extra) => {
+    const scene = signInScene({ limited: false, ...extra })
+    leftBehind(scene, { row }, signInLog)
+    return scene
+  }
+  for (const other of [true, false]) {
+    const signedOut = signInOn("lr", { other })
+    await signedOut.run()
+    same(`drive: a sign-in stop on a row of the Reviewer account moves no role and holds no request (other account: ${other})`, signInResult(signedOut), [null, [], [30, 31, 32], 0])
+    signedOut.mem.paceLoaded = false
+    delete signedOut.mem.extra.lr
+    await signedOut.run()
+    same(`drive: a restart keeps the cause of a sign-in stop, so it still moves no role (other account: ${other})`, signInResult(signedOut), [null, [], [30, 31, 32], 0])
+  }
+  const signInReviewer = signInOn("main")
+  await signInReviewer.run()
+  const hourLater = new Date(NOW + HOUR).toISOString()
+  same("drive: a sign-in stop of the Reviewer row moves the role with its own cause in the move line and the pace line", [moveLines(signInReviewer).map((line) => line.slice(line.indexOf("reviewer move"))), signInReviewer.messages.findLast((line) => line.includes(" pace ")).includes(`(sign-in stop until ${hourLater})`)], [[`reviewer move (the Pullfrog login moves from main to lr (sign-in failure of main until ${hourLater}))`], true])
+  const limitThenSignIn = signInOn("lr")
+  limitThenSignIn.mem.extra.lr.stoppedUntil = RESETS_AT * 1000
+  await limitThenSignIn.run()
+  same("drive: a sign-in failure on a row at a usage limit keeps the limit on its account", signInResult(limitThenSignIn), ["dev", movedToDev("main", "lr", NOW + HOUR), [30], 0])
   // A Pullfrog run that fails to log in marks the holder row bad: the role moves in the same tick to a row that a probe reads as free, the next tick sends the request, and no ticket parks.
   const loginLine = `${READS.failedRunLog.line.replace(/Z .*$/, "Z ")}Your Claude subscription was rejected by its provider.`
   const loginRoute = { pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", loginLine]] }
@@ -6015,6 +6318,47 @@ const twoAccountCases = async () => {
   loginProbe.env.worker.probe = async () => rejected
   await loginProbe.run()
   same("drive: a failed login never moves to a row that the probe reads as limited", [loginProbe.env.reviewerSecret.holder(), moveLines(loginProbe).length, secretTokens(loginProbe).length], [null, 0, 0])
+
+  // Two rows of one account share its usage limit: old-max has no login of its own, so it runs on the profile of the row main.
+  const sharedScene = ({ holder = null, backup = true, ...extra } = {}) => {
+    const scene = swapScene({ limited: false, tokens: { main: "t-main", "old-max": "t-old-max", backup: "t-backup" }, ...extra })
+    const row = (name, account, home, rest = {}) => ({ name, account, runner: "claude", home, workers: 3, pace: 0.9, model: null, from: null, until: null, reviewer: false, ...rest })
+    scene.env.accountTable = () => ({ status: "ok", rows: [row("main", AUTH.email, "/home/x/.claude", { reviewer: true }), row("old-max", AUTH.email, WORKER_DIRECTORY, { pace: "off" }), ...(backup ? [row("backup", backupAuth.email, "/home/x/.claude-backup", { workers: 2 })] : [])], errors: [] })
+    const auth = scene.env.authStatus
+    scene.env.authStatus = async (name, runner) => (name === "worker" ? { loggedIn: false } : name === "backup" ? structuredClone(backupAuth) : auth(name, runner))
+    scene.env.worker.probe = async () => ({ utilization: 0.1, resetsAt: RESETS_AT, status: "allowed" })
+    scene.mem.extra.backup = { account: accountFrom(backupAuth), reading: { account: backupKey, utilization: 0.1, resetsAt: RESETS_AT, at: NOW - MINUTE }, lastProbeAt: NOW, probeOwed: false, stoppedUntil: null, heldUntil: null, adopted: false, runner: "claude", via: null }
+    if (holder !== null) scene.env.reviewerSecret.setHolder(holder)
+    return scene
+  }
+  const holdsOf = (scene) => scene.env.lines.filter((line) => line.includes(holdText)).length
+  const movesOf = (scene) => moveLines(scene).map((line) => line.slice(line.indexOf("reviewer move")))
+  const limitIso = new Date(RESETS_AT * 1000).toISOString()
+  for (const holder of ["main", "old-max"]) {
+    const other = sharedScene({ holder })
+    other.mem.stoppedUntil = RESETS_AT * 1000
+    await other.run()
+    same(`drive: with the login on ${holder} and its account at a usage limit, the role moves to the row of another account with 0 weekly usage-stop holds`, [movesOf(other), holdsOf(other), requested(other)], [[`reviewer move (the Pullfrog login moves from ${holder} to backup (usage limit of main until ${limitIso}))`], 0, [30]])
+    const alone = sharedScene({ holder, backup: false })
+    alone.mem.stoppedUntil = RESETS_AT * 1000
+    await alone.run()
+    same(`drive: with the login on ${holder} and no other account, the role never moves to a row of the stopped account and the requests hold`, [movesOf(alone), secretTokens(alone), requested(alone), holdsOf(alone)], [[], [], [], 3])
+  }
+  const siblingLimited = sharedScene()
+  Object.assign(siblingLimited.mem.worker, { stoppedUntil: RESETS_AT * 1000, lastProbeAt: NOW })
+  await siblingLimited.run()
+  same("drive: a usage limit on a row that shares the account of the Reviewer row moves the role to another account", movesOf(siblingLimited), [`reviewer move (the Pullfrog login moves from main to backup (usage limit of old-max until ${limitIso}))`])
+  const sharedWeekly = sharedScene({ holder: "old-max", backup: false, reading: stoppedReading })
+  await sharedWeekly.run()
+  same("drive: the weekly stop of the Reviewer row holds the requests of an unpaced holder of the same account, and the stop issue says so", [requested(sharedWeekly), holdsOf(sharedWeekly), only(sharedWeekly.calls, "createTicket").map((entry) => entry[1].body.includes("Pullfrog posts no request"))], [[], 3, [true]])
+  const sharedPush = sharedScene({ holder: "old-max", backup: false, gitRoutes: [["ls-remote", `${NEXT_HEAD}\trefs/heads/chore/ticket-7-30\n`]] })
+  sharedPush.mem.stoppedUntil = RESETS_AT * 1000
+  writeFileSync(join(sharedPush.env.stateDir, "pushes.json"), JSON.stringify([{ repoKey: "ui", branch: "chore/ticket-7-30", ticketNumber: 7, partNumber: null, prNumber: 30, head: NEXT_HEAD, finishedAt: iso(0), worktree: "/r/w", sessionId: null, shas: [], gate: "gate green" }]))
+  await sharedPush.run()
+  same("drive: the push step posts no request on a holder of the stopped account", [requested(sharedPush), queuedPushes(sharedPush)], [[], []])
+  const sharedNotice = sharedScene({ holder: "old-max", backup: false, pulls: { ui: [pull(30, { reviews: [] })] }, runs: [failedRun], routes: [["--log-failed", limitLine]] })
+  await sharedNotice.run()
+  same("drive: the stop notice of a row names no row of the same account as free", only(sharedNotice.calls, "notify").map((entry) => entry[1]).filter((text) => text.includes("para até")).map((text) => text.includes("Nenhuma outra conta está livre agora")), [true])
 
   // Unpark by cause: a ticket parked for a reviewer with no review gets its label back when Pullfrog starts a review after the park, and a ticket parked for another cause stays parked.
   // The state is what `parkTicket` writes: the park comment of the ticket that lists the closed pull requests, and on each closed pull request a `parked` comment, no label and the state CLOSED.
@@ -6254,7 +6598,7 @@ const sweepCases = async () => {
     timed.env.clock = now
     timed.env.git = async (cwd, args) => {
       const result = await git(cwd, args)
-      const stdout = args[1] === "list" ? (cwd === "/r/ui" ? listed : "") : args.includes("status") && cwd === dirty ? " M a" : args[0] === "rev-parse" ? MERGED_HEAD : result.stdout
+      const stdout = args[1] === "list" ? (cwd === "/r/ui" ? listed : "") : args.includes("status") && cwd === dirty ? " M a" : args.join(" ") === "rev-parse HEAD" ? MERGED_HEAD : result.stdout
       return after(delayOf(cwd, args.join(" ")), { ...result, stdout })
     }
     timed.env.gh = async (args) => {
@@ -6308,8 +6652,10 @@ const sweepCases = async () => {
   const REPO_PATHS = { ui: "/r/ui", api: "/r/api", landing: "/r/landing" }
   const sixty = async ({ readFails = false } = {}) => {
     const clock = virtualClock()
-    const listOf = (key) => [`worktree ${REPO_PATHS[key]}\nHEAD abc\nbranch refs/heads/main`, ...Array.from({ length: 20 }, (_, index) => `worktree /r/orbit-worktrees/${key}/chore-${index}\nHEAD abc\nbranch refs/heads/chore/${key}-${index}`)].join("\n\n") + "\n"
-    const big = scenario({ driver: {}, routes: [["pullRequests(headRefName", async (args) => { await clock.after(20000); if (readFails) throw new Error("gh api graphql failed: HTTP 502"); return sweepAnswer(args, () => [{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }]) }], ["--head chore/", async () => { await clock.after(20000); return JSON.stringify([{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }]) }]] })
+    const removed = new Set()
+    const listOf = (key) => [`worktree ${REPO_PATHS[key]}\nHEAD abc\nbranch refs/heads/main`, ...Array.from({ length: 20 }, (_, index) => [`/r/orbit-worktrees/${key}/chore-${index}`, `chore/${key}-${index}`]).filter(([path]) => !removed.has(path)).map(([path, branch]) => `worktree ${path}\nHEAD abc\nbranch refs/heads/${branch}`)].join("\n\n") + "\n"
+    const cost = (ms) => (readFails ? 0 : ms)
+    const big = scenario({ driver: {}, routes: [["pullRequests(headRefName", async (args) => { await clock.after(cost(20000)); if (readFails) throw new Error("gh api graphql failed: HTTP 502"); return sweepAnswer(args, () => [{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }]) }], ["--head chore/", async () => { await clock.after(20000); return JSON.stringify([{ number: 1, state: "MERGED", headRefOid: MERGED_HEAD }]) }]] })
     big.env.clock = clock.now
     Object.assign(big.env.config.repos, REPO_PATHS)
     big.env.worker.worktreeOccupants = () => []
@@ -6319,20 +6665,24 @@ const sweepCases = async () => {
     big.env.git = async (cwd, args) => {
       const result = await git(cwd, args)
       const key = Object.keys(REPO_PATHS).find((candidate) => REPO_PATHS[candidate] === cwd)
-      if (key && args[0] === "worktree" && args[1] === "list") return clock.after(1000, { ...result, stdout: listOf(key) })
-      if (args[0] === "rev-parse") return clock.after(1000, { ...result, stdout: MERGED_HEAD })
+      if (key && args[0] === "worktree" && args[1] === "list") return clock.after(cost(1000), { ...result, stdout: listOf(key) })
+      if (args.join(" ") === "rev-parse HEAD") return clock.after(cost(1000), { ...result, stdout: MERGED_HEAD })
       // A removal costs no fake time: the test measures the reads of the sweep.
+      if (args.includes("remove")) removed.add(args.at(-1))
       if (args.includes("remove") || args[0] === "branch") return result
-      return clock.after(1000, result)
+      return clock.after(cost(1000), result)
     }
     await big.run()
     const reads = big.calls.filter((entry) => entry[0] === "gh" && (entry[1].includes("pullRequests(headRefName") || (entry[1].includes("--head") && entry[1].includes("--state all"))))
-    return { big, reads, pace: big.messages.filter((line) => line.includes(" pace ")).map((line) => /; sweep (\d+)s.*; tick (\d+)s\)$/.exec(line)?.slice(1).map(Number)) }
+    return { big, removed, reads, pace: big.messages.filter((line) => line.includes(" pace ")).map((line) => /; sweep (\d+)s.*; tick (\d+)s\)$/.exec(line)?.slice(1).map(Number)) }
   }
   const budget = await sixty()
   same("drive: a sweep of 60 worktrees across the three repositories makes at most 3 gh calls, one GraphQL read for each repository", [budget.reads.length <= 3, budget.reads.every((entry) => entry[1].startsWith("api graphql"))], [true, true])
   T("drive: a tick of 60 worktrees takes at most 120 seconds on the fake clock", budget.pace[0][1] <= 120, JSON.stringify(budget.pace))
-  same("drive: a sweep of 60 worktrees removes each of them", budget.big.calls.filter((entry) => entry[0] === "git" && entry.includes("remove")).length, 60)
+  let ticks = 1
+  while (budget.removed.size < 60 && ticks < 6) { await budget.big.run(); ticks += 1 }
+  const sweepReads = budget.big.calls.filter((entry) => entry[0] === "gh" && entry[1].includes("pullRequests(headRefName")).length
+  same("drive: the sweeps of 60 worktrees remove each of them, with at most 3 gh calls for each tick", [budget.removed.size, ticks > 1, sweepReads <= 3 * ticks], [60, true, true])
   const failed = await sixty({ readFails: true })
   same("drive: a sweep whose GitHub read throws makes one read for each repository, keeps all 60 worktrees and runs no worktree remove", [failed.reads.length, failed.big.calls.some((entry) => entry[0] === "git" && entry.includes("remove")), failed.big.messages.filter((line) => line.includes("worktree-stays") && line.includes("unreadable: gh api graphql failed: HTTP 502")).length], [3, false, 60])
   // The cache of a sweep: a worktree whose reason cost a GitHub read or a walk keeps it while nothing it was read from changes.
@@ -6349,7 +6699,7 @@ const sweepCases = async () => {
     const { git } = scene.env
     scene.env.git = async (cwd, args) => {
       if (cwd === "/r/ui" && args[0] === "worktree" && args[1] === "list") { scene.calls.push(["git", cwd, ...args]); return { status: 0, stderr: "", stdout: ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...listingOf().map((name) => `worktree ${pathOf(name)}\nHEAD abc\nbranch refs/heads/${branchOf(pathOf(name))}`)].join("\n\n") + "\n" } }
-      if (args[0] === "rev-parse") { scene.calls.push(["git", cwd, ...args]); return { status: 0, stderr: "", stdout: headOf(cwd) } }
+      if (args.join(" ") === "rev-parse HEAD") { scene.calls.push(["git", cwd, ...args]); return { status: 0, stderr: "", stdout: headOf(cwd) } }
       if (args[0] === "branch" && args.includes("--remotes")) return { status: 0, stderr: "", stdout: remotesOf() }
       return git(cwd, args)
     }
@@ -6427,9 +6777,50 @@ const sweepCases = async () => {
   parent.present.delete(child)
   const parentThird = await parent.tick()
   same("drive: a parent that holds a registered agent worktree stays with no walk, and goes the tick after the child leaves", [parentFirst.walks, parentFirst.removed, parentSecond.reads, parentSecond.walks, parentSecond.removed, parentThird.removed], [0, [], 0, 0, [], [parent.pathOf("chore-parent")]])
+  // The budget of a sweep: past 30 s it stops, and the next tick starts at the first worktree that it did not check.
+  const slow = Array.from({ length: 10 }, (_, index) => `/r/orbit-worktrees/ui/chore-${index}`)
+  const budgetScene = ({ pulls = [], cost, tickets = [] }) => {
+    const scene = scenario({ driver: {}, tickets, routes: [["pullRequests(headRefName", (args) => sweepAnswer(args, () => pulls)]] })
+    const seen = { at: 0, listed: slow, checked: [], walked: [], removed: [], launched: [] }
+    scene.env.clock = () => seen.at
+    scene.env.worker.worktreeOccupants = () => []
+    scene.env.findRepositories = (path) => (seen.walked.push(path), seen.at += cost.walk ?? 0, [path])
+    const { launch } = scene.env.worker
+    scene.env.worker.launch = (options) => (seen.launched.push([options.order.split("\n")[0], seen.at]), launch(options))
+    const { git } = scene.env
+    scene.env.git = async (cwd, args) => {
+      if (args.includes("status") && seen.listed.includes(cwd)) { seen.checked.push(cwd); seen.at += cost.status ?? 0 }
+      if (args.includes("remove")) { seen.removed.push(args.at(-1)); seen.at += cost.removal ?? 0 }
+      const result = await git(cwd, args)
+      if (args[0] === "worktree" && args[1] === "list") return { ...result, stdout: cwd === "/r/ui" ? ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...seen.listed.map((path) => `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/${path.split("-").pop()}`)].join("\n\n") + "\n" : "" }
+      // Only the head read: a launch also reads the git directory with rev-parse.
+      return args.join(" ") === "rev-parse HEAD" ? { ...result, stdout: MERGED_HEAD } : result
+    }
+    const tick = async () => {
+      for (const list of [seen.checked, seen.walked, seen.removed]) list.length = 0
+      await scene.run()
+      return { checked: [...seen.checked], walked: [...seen.walked], removed: [...seen.removed] }
+    }
+    return { scene, seen, tick }
+  }
+  const stopping = budgetScene({ cost: { status: 8000 }, tickets: [ticket(7, { labels: ["needs:owner"], comments: [comment("needs-owner", "Raise the price?", -MINUTE)] }), ticket(8)] })
+  writeQueue(stopping.scene, [FINDING])
+  const stopped = await stopping.tick()
+  same("drive: no worker launch, questions run or finding run waits for the sweep", [stopping.seen.launched.length, stopping.seen.launched.every(([, at]) => at === 0), [QUESTIONS_ORDER, "/ticket --auto"].filter((order) => stopping.seen.launched.some(([first]) => first === order))], [3, true, [QUESTIONS_ORDER, "/ticket --auto"]])
+  stopping.seen.listed = slow.filter((path) => path !== slow[4])
+  const resumed = await stopping.tick()
+  const wrapped = await stopping.tick()
+  same("drive: a sweep past 30 seconds stops, and each next tick starts at the first worktree that was not checked and still exists", [stopped.checked, resumed.checked, wrapped.checked], [slow.slice(0, 4), slow.slice(5, 9), [slow[9], ...slow.slice(0, 3)]])
+  same("drive: a stopped sweep logs how many worktrees it reached", stopping.scene.messages.filter((line) => line.includes(" worktrees sweep ")).map((line) => /stopped after \d+ of \d+/.exec(line)?.[0]), ["stopped after 4 of 10", "stopped after 4 of 9", "stopped after 4 of 9"])
+  const merged30 = [{ number: 60, state: "MERGED", headRefOid: MERGED_HEAD }]
+  const walking = budgetScene({ pulls: merged30, cost: { walk: 20000 } })
+  const walks = [await walking.tick(), await walking.tick()]
+  same("drive: checks that run at once start no walk past the budget, and the first worktree of each sweep finishes", walks.map((tick) => [tick.walked, tick.removed]), [0, 1].map((index) => [[slow[index], slow[index]], [slow[index]]]))
+  const removing = budgetScene({ pulls: merged30, cost: { removal: 20000 } })
+  same("drive: a sweep starts no removal past the budget, and the next sweep checks that tree again and removes it", [(await removing.tick()).removed, (await removing.tick()).removed], [slow.slice(0, 2), slow.slice(2, 4)])
   const dry = scenario({ dryRun: true })
   await dry.run()
-  same("drive: a dry run sweeps no worktree", dry.calls.filter((entry) => entry[0] === "git" && entry.includes("worktree")).length, 0)
+  same("drive: a dry run sweeps no worktree",dry.calls.filter((entry) => entry[0] === "git" && entry.includes("worktree")).length, 0)
 }
 
 /** The release train inside the tick: its ports, its dry-run lines and its ticket writes. */
@@ -6449,12 +6840,13 @@ const releaseCases = async () => {
 
   const none = scenario({ tickets: [] })
   await none.run()
+  await none.release()
   same("drive: a tick with no release ports makes no release read", none.messages.filter((line) => line.includes(" release ")), [])
 
   const dry = scenario({ dryRun: true, releasePorts: fakePorts([]) })
   const printed = []
   dry.env.log = (line) => printed.push(line)
-  await dry.run()
+  await dry.release()
   const steps = printed.filter((line) => / release (api|web|landing|android|ios) (staging|production) /.test(line))
   T("drive: a dry run prints the release step of each service that the plan says needs a release", ["api", "web", "landing", "android", "ios"].every((service) => steps.some((line) => line.includes(` release ${service} staging `) && line.endsWith("would dispatch"))), printed.join("\n"))
   same("drive: a dry run dispatches no release and writes no train file", [existsSync(join(dry.env.stateDir, "release-train.json"))], [false])
@@ -6462,32 +6854,58 @@ const releaseCases = async () => {
   const events = []
   const real = scenario({ releasePorts: fakePorts(events) })
   await real.run()
+  same("drive: a tick makes no release call", events, [])
+  await real.release()
   const dispatched = events.filter((event) => event.startsWith("dispatch"))
-  same("drive: a real tick starts the train and makes its first dispatch, API staging", [dispatched.length, dispatched[0].includes("orbit-api") && dispatched[0].includes("environment=staging")], [1, true])
+  same("drive: a release tick starts the train and makes its first dispatch, API staging", [dispatched.length, dispatched[0].includes("orbit-api") && dispatched[0].includes("environment=staging")], [1, true])
   same("drive: the train state sits beside the pace file", existsSync(join(real.env.stateDir, "release-train.json")), true)
-  await real.run()
-  same("drive: the next tick checks the run and dispatches nothing new while no run is listed", events.filter((event) => event.startsWith("dispatch")).length, 1)
+  await real.release()
+  same("drive: the next release tick checks the run and dispatches nothing new while no run is listed", events.filter((event) => event.startsWith("dispatch")).length, 1)
 
   const broken = scenario({ releasePorts: { ...fakePorts([]), plan: async () => { throw new Error("plan failed") } } })
-  await broken.run()
+  await broken.release()
   T("drive: a release error is one log line and does not end the tick", broken.messages.some((line) => line.includes(" release error (plan failed)")), broken.messages.join("\n"))
 
   const migratedEvents = []
   const migrated = scenario({ releasePorts: fakePorts(migratedEvents, { migration: true }) })
-  await migrated.run()
+  await migrated.release()
   same("drive: an API migration dispatches API staging and files no hold ticket", [migratedEvents.some((event) => event.startsWith("dispatch") && event.includes("orbit-api") && event.includes("environment=staging")), only(migrated.calls, "createTicket").length], [true, 0])
 
   const held = scenario({ releasePorts: fakePorts([], { terraform: true }) })
-  await held.run()
+  await held.release()
   const created = only(held.calls, "createTicket")
   same("drive: a held API step files one harness Bug ticket that names the step, with no needs:owner comment and no needs:owner label", [created.length, created[0]?.[1].labels, created[0]?.[1].body.includes("api-staging"), only(held.calls, "comment").length], [1, BUG_LABELS, true, 0])
   same("drive: a held release step looks for an open ticket by the harness label", only(held.calls, "gh").filter((entry) => entry[1].startsWith("issue list")).map((entry) => entry[1].includes("--label harness") && !entry[1].includes(OWNER_LABEL)), [true])
-  await held.run()
-  same("drive: the next tick of a train with a held step files no second ticket", only(held.calls, "createTicket").length, 1)
+  await held.release()
+  same("drive: the next release tick of a train with a held step files no second ticket", only(held.calls, "createTicket").length, 1)
+
+  // One lock holds the train state: a call while another call runs makes no release tick.
+  let open = null
+  const gated = new Promise((resolve) => { open = resolve })
+  const gateEvents = []
+  const locked = scenario({ releasePorts: { ...fakePorts(gateEvents), plan: async () => { gateEvents.push("plan"); await gated; return { services: [entry("api")] } } } })
+  const first = locked.release()
+  const overlap = await locked.release()
+  open()
+  await first
+  const reopened = await locked.release()
+  same("drive: a release call while another release call runs makes no release tick, and the lock opens after the call", [overlap, gateEvents.filter((event) => event === "plan").length, reopened], [false, 1, true])
+  // The loop runs the release tick each RELEASE_LOOP_MS with no driver tick, and it ends at the stop signal.
+  const loopEvents = []
+  const looped = scenario({ releasePorts: fakePorts(loopEvents) })
+  const pauses = []
+  let stopped = false
+  looped.env.sleep = async (ms) => { pauses.push(ms); if (pauses.length === 3) stopped = true }
+  await releaseLoop(looped.env, () => stopped, { wake: () => {} })
+  same("drive: the release loop makes one release tick for each pause of 60 seconds and calls no driver tick", [RELEASE_LOOP_MS, pauses, loopEvents.filter((event) => event.startsWith("dispatch")).length, looped.calls.length], [60 * 1000, [60000, 60000, 60000], 1, 0])
+  const early = scenario({ releasePorts: fakePorts([]) })
+  let sleeps = 0
+  early.env.sleep = async () => { sleeps += 1 }
+  await releaseLoop(early.env, () => true, { wake: () => {} })
+  same("drive: the release loop makes no tick and no pause once it is stopped", [sleeps, early.calls.length], [0, 0])
 
   same("drive: --release-now and --release-status are modes", [parseArguments(["--release-now"]).mode, parseArguments(["--release-status"]).mode, parseArguments(["--release-now", "--once"]).error !== undefined], ["release-now", "release-status", true])
-  const promise = /within \d+ minutes?/
-  same("drive: --release-now promises no time, because a throttled tick waits for the GraphQL limit, and points to the tick pace line", [promise.test(releaseNowText(null)), releaseNowText(null).includes("tick pace"), releaseNowText("train 3 running")], [false, true, "A release train already runs: train 3 running"])
+  same("drive: --release-now names the release tick of each minute and no GraphQL pause", [releaseNowText(null).includes("each minute"), releaseNowText(null).includes("GraphQL"), releaseNowText("train 3 running")], [true, false, "A release train already runs: train 3 running"])
   const usage = await usageText()
   T("drive: the usage names the release train and both flags", /release train/.test(usage) && /--release-now/.test(usage) && /--release-status/.test(usage), usage)
 }
@@ -7167,10 +7585,18 @@ const replanCases = async () => {
     oversized.launched[0]?.invocation.model,
     JSON.parse(recordsOn(oversized, "launch")[0] ?? "{}").kind,
     existsSync(replanFile) ? JSON.parse(readFileSync(replanFile, "utf8")).stuck : null,
-    requestsOf(oversized.calls, 30).length,
+    requestsOf(oversized.calls, 30).filter((text) => !text.startsWith(marked("replan", ""))).length,
     only(oversized.calls, "merge").length,
     noNotice(oversized),
   ], [1, OPUS, "replan", { branch, pr: 30, partNumber: null }, 0, 0, [0, 0, 0]])
+  // The owner order of 2026-12-11: the tick closes the pull request, keeps its branch, and orders the split on the same tick.
+  same("drive: a 59,000 line pull request closes on the tick that starts its re-plan run, keeps its branch and orders only the split answer", [
+    only(oversized.calls, "closePull").map((entry) => entry.slice(1)),
+    only(oversized.calls, "deleteBranch").length,
+    commentsOf(oversized.calls, 30).filter((text) => text.startsWith(marked("replan", ""))).length,
+    oversizedOrder.includes("`Plan: split`, never `Plan: fresh`"),
+    commentsOf(oversized.calls, 30).some((text) => text.includes(`Its branch \`${branch}\` is kept`)),
+  ], [[["ui", 30]], 0, 1, true, true])
   T("drive: the over-cap replan order names the cap reason, the branch as the source and the 400-line split rules",
     oversizedOrder.includes("size-over-cap:59000")
     && oversizedOrder.includes(`the branch \`${branch}\` (\`pull/30/head\`) as the source`)
@@ -7185,7 +7611,7 @@ const replanCases = async () => {
   same("drive: a 59,000 line pull request with blocking findings, red checks and conflicts gets one replan run and no fix, ci-fix or merge-forward", [
     hugeRed.launched.length,
     JSON.parse(recordsOn(hugeRed, "launch")[0] ?? "{}").kind,
-    requestsOf(hugeRed.calls, 30).length,
+    requestsOf(hugeRed.calls, 30).filter((text) => !text.startsWith(marked("replan", ""))).length,
   ], [1, "replan", 0])
 
   const overHundred = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { changedFiles: 101 })] } })
@@ -7217,7 +7643,62 @@ const replanCases = async () => {
 
   const spentOverCap = scenario({ tickets: [ticket(7, { comments: [replanLaunch(-90 * MINUTE), replanRecord(1, "chore/ticket-7-old")] })], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 500)] })] } })
   await spentOverCap.run()
-  same("drive: an over-cap pull request after MAX_REPLANS parks the ticket and closes the pull request", [spentOverCap.launched.length, only(spentOverCap.calls, "closePull").map((entry) => entry.slice(1)), recordsOn(spentOverCap, "parked")[0]?.includes("size-over-cap:500")], [0, [["ui", 30]], true])
+  same("drive: an over-cap pull request after MAX_REPLANS is closed and split again, never parked", [spentOverCap.launched.length, only(spentOverCap.calls, "closePull").map((entry) => entry.slice(1)), recordsOn(spentOverCap, "parked").length, only(spentOverCap.calls, "deleteBranch").length], [1, [["ui", 30]], 0, 0])
+
+  // api#1121 at 2,575 lines closes and splits; a 380-line pull request changes nothing.
+  const api1121 = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [], comments: [], diffFiles: [diffFile("apps/web/a.ts", 2575)] })] } })
+  await api1121.run()
+  const at380 = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { diffFiles: [diffFile("apps/web/a.ts", 380)], checks: [check("Unit Tests"), check("Checks")] })] } })
+  await at380.run()
+  same("drive: a 2,575-line pull request is closed and gets a split re-plan, and a 380-line pull request is neither closed nor re-planned", [
+    only(api1121.calls, "closePull").length, api1121.launched.map((entry) => entry.order.includes("## This order (replan)") && entry.order.includes("`Plan: split`")),
+    only(at380.calls, "closePull").length, at380.launched.length, recordsOn(at380, "replan").length,
+  ], [1, [true], 0, 0, 0])
+
+  // The owner decision of 2026-12-11: the size re-plan has its own count, a record at the close and a park when a split leaves no smaller piece.
+  const sizeLaunch = (offset, from, reasons) => launchComment("replan", "chore/ticket-7-replan", offset, null, { model: OPUS, overCap: { branch: from, reasons } })
+  const sizeRecord = (from, offset = -30 * MINUTE) => comment("replan", JSON.stringify({ plan: "size", branch: from, pr: 30, part: null, count: 1, overCap: ["size-over-cap:500"], at: iso(offset) }), offset)
+  const bigPull = (lines = 500) => ({ ui: [pull(30, { reviews: [], comments: [], diffFiles: [diffFile("apps/web/a.ts", lines)] })] })
+  const closeOrder = (scene) => scene.calls.findIndex((entry) => entry[0] === "closePull")
+  const recordOrder = (scene) => scene.calls.findIndex((entry) => entry[0] === "comment" && entry[2] === 7 && entry[3].startsWith(marked("replan", "")))
+  const closed = JSON.parse(recordsOn(oversized, "replan")[0] ?? "{}")
+  same("drive: the tick writes the replan record on the ticket before it closes the pull request, so a crash after the close leaves a record", [
+    recordOrder(oversized) >= 0 && recordOrder(oversized) < closeOrder(oversized),
+    [closed.plan, closed.branch, closed.pr, closed.overCap],
+    JSON.parse(recordsOn(oversized, "launch")[0] ?? "{}").overCap?.reasons,
+  ], [true, ["size", branch, 30, ["size-over-cap:59000"]], ["size-over-cap:59000"]])
+
+  const sizeCrashed = scenario({ tickets: [ticket(7, { comments: [launchComment("build", "chore/ticket-7", -300 * MINUTE), sizeRecord("chore/ticket-7")] })] })
+  await sizeCrashed.run()
+  const noSizeRecord = scenario({ tickets: [ticket(7, { comments: [launchComment("build", "chore/ticket-7", -300 * MINUTE)] })] })
+  await noSizeRecord.run()
+  same("drive: a branch that its size record names as left gets a new branch for the next build, and a branch with no record keeps its name", [
+    sizeCrashed.launched.map((entry) => entry.worktree.split("/").at(-1)), noSizeRecord.launched.map((entry) => entry.worktree.split("/").at(-1)),
+  ], [["chore-ticket-7-r2"], ["chore-ticket-7"]])
+
+  const sizeSpent = scenario({ tickets: [ticket(7, { comments: [sizeLaunch(-120 * MINUTE, "chore/ticket-7-a", ["size-over-cap:9000"]), sizeLaunch(-60 * MINUTE, "chore/ticket-7-b", ["size-over-cap:3000"])] })], pulls: bigPull() })
+  await sizeSpent.run()
+  same("drive: an over-cap pull request after MAX_SIZE_REPLANS size re-plans parks the ticket and starts no run", [sizeSpent.launched.length, recordsOn(sizeSpent, "parked")[0]?.includes("after 2 size re-plans")], [0, true])
+
+  const stalled = scenario({ tickets: [ticket(7, { comments: [sizeLaunch(-60 * MINUTE, "chore/ticket-7-old", ["size-over-cap:450"])] })], pulls: bigPull() })
+  await stalled.run()
+  const shrunk = scenario({ tickets: [ticket(7, { comments: [sizeLaunch(-60 * MINUTE, "chore/ticket-7-old", ["size-over-cap:3000"])] })], pulls: bigPull() })
+  await shrunk.run()
+  const retried = scenario({ tickets: [ticket(7, { comments: [sizeLaunch(-60 * MINUTE, branch, ["size-over-cap:500"])] })], pulls: bigPull() })
+  await retried.run()
+  same("drive: a split that leaves a piece no smaller than the piece before it parks the ticket, a smaller piece or a retry on the same branch gets its re-plan", [
+    [stalled.launched.length, recordsOn(stalled, "parked")[0]?.includes("no smaller than the piece before it")],
+    [shrunk.launched.length, recordsOn(shrunk, "parked").length],
+    [retried.launched.length, recordsOn(retried, "parked").length],
+  ], [[0, true], [1, 0], [1, 0]])
+
+  const apart = scenario({ tickets: [ticket(7, { comments: [...ladder("chore/ticket-7", "build"), sizeLaunch(-90 * MINUTE, "chore/ticket-7-old", ["size-over-cap:9000"])] })] })
+  await apart.run()
+  same("drive: a size re-plan launch never counts toward MAX_REPLANS, so a ladder end still gets its re-plan run", [apart.launched.length, recordsOn(apart, "parked").length], [1, 0])
+
+  const keptRecord = scenario({ tickets: [ticket(7, { comments: [sizeLaunch(-60 * MINUTE, branch, ["size-over-cap:59000"]), sizeRecord(branch)] })], pulls: bigPull(59000) })
+  await keptRecord.run()
+  same("drive: a size record never closes the pull request as a stuck plan and never deletes its branch", [only(keptRecord.calls, "deleteBranch").length, keptRecord.launched.length], [0, 1])
 
   const noReplanOrClose = (scene) => [
     scene.launched.length,
@@ -7419,6 +7900,22 @@ const redCases = async () => {
   same("drive: red check: a result that is not red gives one fix order with the fact and no merge", [notRed.launched.length, orderText(notRed).includes(fact), only(notRed.calls, "merge").length], [1, true, 0])
   const twice = await settle({ red: { status: null, stdout: "", stderr: "", timedOut: true }, ticks: 3 })
   same("drive: red check: a timeout retries once, and the second one parks only the pull request with the log", [children(twice).length, parkWrites(twice, 30), commentsOf(twice.calls, 30).some((text) => text.includes("Log: timeout")), commentsOf(twice.calls, 7), twice.launched.length], [2, PARKED_ONCE, true, [], 0])
+  // Unpark by cause: the park that the second crash wrote names its head, and a tick that finds another head takes the park back.
+  // A second pull request that no open ticket tracks is parked by its own producer for another cause: its head changes too and its label stays.
+  const liveRed = [fix(30), fix(31, { headRef: "chore/other-31", tracks: 99, crossRepository: true, comments: [comment("ticket", "T")] })]
+  const parkedRed = scenario({ tickets: [bug], pulls: { ui: liveRed, api: [], landing: [] } })
+  keepWrites(parkedRed, [bug], { ui: liveRed })
+  parkedRed.env.redCheck = async () => ({ status: null, stdout: "", stderr: "", timedOut: true })
+  for (let count = 0; count < 3; count += 1) { await parkedRed.run(); await Promise.all(parkedRed.mem.red.values()) }
+  const redLines = (scene) => scene.messages.filter((line) => line.includes(" unparked (")).map((line) => line.slice(line.indexOf("ui#")))
+  const redUnlabelled = (scene) => only(scene.calls, "editLabels").filter((entry) => (entry[3].remove ?? []).includes("parked")).map((entry) => [entry[1], entry[2]])
+  const parkLabels = () => liveRed.map((entry) => [entry.number, entry.labels])
+  same("drive: red check: each pull request has the park of its own producer, the red check park with its head and the park of no open ticket", [parkLabels(), parkWrites(parkedRed, 30), commentsOf(parkedRed.calls, 30).some((entry) => entry.includes(`at ${HEAD} crashed`)), commentsOf(parkedRed.calls, 31).some((entry) => entry.includes("no open ticket tracks it"))], [[[30, ["parked"]], [31, ["parked"]]], PARKED_ONCE, true, true])
+  await parkedRed.run()
+  same("drive: red check: a pull request parked for the crashes keeps its label at the parked head", [parkLabels(), redUnlabelled(parkedRed), redLines(parkedRed)], [[[30, ["parked"]], [31, ["parked"]]], [], []])
+  for (const entry of liveRed) entry.headSha = NEXT_HEAD
+  await parkedRed.run()
+  same("drive: red check: a pull request parked for the crashes is unparked on a new head with one log line, and a pull request parked for another cause keeps its label on a new head", [parkLabels(), redUnlabelled(parkedRed), redLines(parkedRed)], [[[30, []], [31, ["parked"]]], [["ui", 30]], ["ui#30 unparked (the parked head ended)"]])
   const taken = await settle({ stateDirectory: twice.env.stateDir, pulls: [fix(30, { comments: [comment("ticket", "T"), comment("parked", "Parked", MINUTE)] })], ticks: 1 })
   same("drive: red check: a pull request that comes back from a park gets the check again", children(taken).length, 1)
   const heads = ["1", "2", "3"].map((digit) => digit.repeat(40))
@@ -7448,6 +7945,8 @@ const measuredCases = async () => {
   same("drive: measured: a second tick posts no second comment and still does not merge", [notes(again).length, only(again.calls, "merge").length], [0, 0])
   const given = await settled({ pullBody: `Tracks thomasluizon/orbit-tickets#7\n\n${LINE}\n\nRemaining: none` })
   same("drive: measured: a Measured line merges with no comment", [only(given.calls, "merge").length, notes(given).length], [1, 0])
+  const kept = await settled({ pullBody: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: owner-work: count the open pull requests of the list after the first ticks, target 0, and record Measured: <n> on orbit-api" })
+  same("drive: measured: an owner-work Remaining item that keeps the measure open merges with no Measured request", [only(kept.calls, "merge").length, notes(kept).length, kept.launched.length], [1, 0, 0])
   const bare = await settled({ pullBody: "Tracks thomasluizon/orbit-tickets#7\n\nMeasured: 6.1 ms\n\nRemaining: none" })
   same("drive: measured: a Measured line with no where does not merge", [only(bare.calls, "merge").length, notes(bare).length], [0, 1])
   const none = await settled({ body: best("none: no cost to measure") })

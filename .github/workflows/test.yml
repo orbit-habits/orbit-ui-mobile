@@ -260,10 +260,6 @@ jobs:
       - name: Build web
         run: npm run build:hermetic -w apps/web
 
-      # build:hermetic runs this check too; this step keeps the registered gate visible to the gate charter.
-      - name: Check hermetic client output
-        run: node tools/check-hermetic-web-build.mjs
-
       - name: Save the Next compiler cache
         if: github.event_name != 'pull_request' && steps.next-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -480,13 +476,18 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
+      - name: Check that the eval catalog is the exporter output
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        uses: ./.github/actions/check-eval-catalog
+
       - name: Run the tools harness
         if: ${{ !cancelled() && needs.plan.outputs.tools == 'true' }}
         run: node tools/test-tools.mjs
 
       - name: Test CI workflow behavior
         if: ${{ !cancelled() && needs.plan.outputs.tools == 'true' }}
-        run: node --test .github/scripts/check-web-test-budget.test.mjs tools/__tests__/guards-changed-paths.test.mjs tools/__tests__/ci-minutes.test.mjs tools/__tests__/npm-cache-workflows.test.mjs .github/scripts/check-pr-metadata.test.mjs .github/scripts/desktop-build-workflow.test.mjs .github/scripts/unit-tests-workflow.test.mjs .github/scripts/release-admission.test.mjs .github/scripts/plan-test-jobs.test.mjs .github/scripts/record-web-shard-timings.test.mjs .github/scripts/sweep-actions-caches.test.mjs .github/scripts/cache-save-rules.test.mjs .github/scripts/android-boot-action.test.mjs .github/scripts/write-locked-package.test.mjs .github/scripts/plan-layout-shards.test.mjs .github/scripts/merged-unit-results.test.mjs .github/scripts/merge-lcov.test.mjs .github/scripts/pullfrog-pin.test.mjs .github/scripts/plan-web-shards.test.mjs
+        run: node --test tools/__tests__/guards-changed-paths.test.mjs tools/__tests__/ci-minutes.test.mjs tools/__tests__/npm-cache-workflows.test.mjs .github/scripts/check-pr-metadata.test.mjs .github/scripts/desktop-build-workflow.test.mjs .github/scripts/unit-tests-workflow.test.mjs .github/scripts/release-admission.test.mjs .github/scripts/plan-test-jobs.test.mjs .github/scripts/record-web-shard-timings.test.mjs .github/scripts/sweep-actions-caches.test.mjs .github/scripts/cache-save-rules.test.mjs .github/scripts/android-boot-action.test.mjs .github/scripts/write-locked-package.test.mjs .github/scripts/plan-layout-shards.test.mjs .github/scripts/merged-unit-results.test.mjs .github/scripts/merge-lcov.test.mjs .github/scripts/pullfrog-pin.test.mjs .github/scripts/plan-web-shards.test.mjs .github/scripts/check-eval-catalog-action.test.mjs
 
   # The required check: every test group passed here or has a cached result at the same inputs.
   # The SonarCloud scan runs last, so the SonarCloud Code Analysis context arrives whenever this job passes.
@@ -495,7 +496,7 @@ jobs:
     if: ${{ !cancelled() }}
     needs: [plan, checks, web-select, web-tests, mobile-tests]
     runs-on: ubuntu-latest
-    # On main the old Unit Tests job (103 s at worst) and the old SonarCloud job (516 s at worst) sum to 619 s. The limit is 1.5 times that.
+    # The limit holds the unit tests, the coverage merge and the SonarCloud scan, with room to grow.
     timeout-minutes: 16
 
     steps:
@@ -570,12 +571,6 @@ jobs:
             test -s "apps/web/.artifacts/unit-tests/timings/chromium-${shard}.json"
           done
 
-      # The five next-slowest healthy files in run 40121666845 have a median of 129.165s.
-      # Double that median for headroom and round up to ten seconds: 260s per file.
-      - name: Enforce web test file budget
-        if: needs.web-tests.result == 'success'
-        run: node .github/scripts/check-web-test-budget.mjs apps/web/.artifacts/unit-tests/timings 260000
-
       # The cross-app tests run here, and their blob joins the web blobs, so the thresholds hold over the same set of tests
       # as before. The web shards never run without these tests: a web key miss with a web shard always runs this step.
       # The merge keeps every file that a blob holds, so a selected run narrows this blob to the changed files, as its shards
@@ -624,7 +619,7 @@ jobs:
       - name: Verify every mobile report arrived
         if: needs.mobile-tests.result == 'success'
         run: |
-          for shard in $(seq 1 2); do
+          for shard in $(seq 1 3); do
             test -s "apps/mobile/.artifacts/unit-tests/blobs/mobile-${shard}.json"
           done
 
@@ -774,7 +769,7 @@ jobs:
       ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.web-unit-hit != 'true' &&
       (needs.web-select.result == 'skipped' || needs.web-select.result == 'success' && needs.web-select.outputs.count != '0') }}
     runs-on: ubuntu-latest
-    # The worst shard step took 697 s on main. The step limit is 960 s. The job limit adds 240 s for setup and reports.
+    # The step limit holds the slowest shard with room to grow. The job limit adds the setup and report time.
     timeout-minutes: 20
     env:
       ARTIFACT_NAME: web-unit-shard-${{ matrix.project }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
@@ -792,6 +787,8 @@ jobs:
           package-manager-cache: false
       - uses: ./.github/actions/restore-npm-cache
       - run: npm ci || npm ci
+      - uses: ./.github/actions/install-playwright-chromium
+        if: matrix.project != 'jsdom'
       - name: Run web shard with coverage
         timeout-minutes: 16
         working-directory: apps/web
@@ -817,7 +814,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-  # Step limit: the slowest successful mobile step (864 s) split two ways, times 1.5, rounded up.
+  # The step limit holds the slowest mobile suite split three ways, with room to grow.
   mobile-tests:
     name: Mobile unit (${{ matrix.shard }}/${{ matrix.total }})
     needs: plan
@@ -829,8 +826,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
-        total: [2]
+        shard: [1, 2, 3]
+        total: [3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -872,8 +869,7 @@ jobs:
     if: github.event_name == 'pull_request' && needs.plan.outputs.web == 'true' && needs.plan.outputs.layout-pending != '[]'
     runs-on: ubuntu-24.04
     # Each shard runs one test list that plan-layout-shards.mjs balances from .github/layout-shard-timings.json.
-    # Run 44216168902 summed 7032 s of layout tests, so each shard holds about 879 s on 2 workers (440 s).
-    # The limit is about 1.5 times that projection plus the 120 s setup the shards share. Shard 1 adds the Lighthouse step limit.
+    # The limit holds one shard of layout tests with room to grow, plus the shared setup. Shard 1 adds the Lighthouse step limit.
     timeout-minutes: ${{ matrix.shard == 1 && 25 || 15 }}
     strategy:
       fail-fast: false

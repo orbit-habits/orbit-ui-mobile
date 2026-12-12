@@ -70,7 +70,7 @@ export function CheckRow({
         <PressScale pressed={pressed} disabled={disabled || loading}><Checkbox checked={checked} onChange={onChange} error={Boolean(error)} loading={loading} as="span" /></PressScale>
       </View>
       <PressScale pressed={pressed} disabled={disabled || loading} style={styles.copy}>
-        <CheckRowLabel personal={textMode === 'personal'} tone={colors.label} tokens={tokens} wrap={wrapLabel}>{label}</CheckRowLabel>
+        <CheckRowLabel personal={textMode === 'personal'} tone={colors.label} wrap={wrapLabel}>{label}</CheckRowLabel>
         {error || description ? <Text slot="check-row-description" role="secondary" tone={colors.description} fit="prose">{error ?? description}</Text> : null}
       </PressScale>
       {value !== undefined ? (
@@ -95,8 +95,6 @@ const styles = StyleSheet.create({
   personalControl: { height: 56, width: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 12, },
   row: { width: '100%', minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACING.s16, paddingVertical: SPACING.s12, borderRadius: 12, overflow: 'hidden' },
   copy: { minWidth: 0, flex: 1, gap: 4 },
-  label: { fontFamily: 'Geist_500Medium', fontSize: 16 },
-  calendarDayLabel: { fontFamily: 'Geist_400Regular', lineHeight: 22.4 },
   disabled: { opacity: 0.6 },
   columnIndicator: { width: 16, height: 16, borderRadius: radius.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   calendarDayCircle: { width: 24, height: 24, borderRadius: radius.full, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
@@ -169,12 +167,12 @@ function CalendarDayCircle({ checked, loading, color }: Readonly<{ checked: bool
   </View>
 }
 
-function PersonalCheckRowContent({ label, selection, checked, placement, variant, labelExpanded, error, description, value, tokens }: Readonly<Pick<CheckRowProps, 'selection' | 'checked' | 'label' | 'placement' | 'variant' | 'labelExpanded' | 'error' | 'description' | 'value'> & { tokens: ReturnType<typeof createTokensV2> }>) {
+function PersonalCheckRowContent({ label, selection, checked, placement, variant, labelExpanded, error, description, value }: Readonly<Pick<CheckRowProps, 'selection' | 'checked' | 'label' | 'placement' | 'variant' | 'labelExpanded' | 'error' | 'description' | 'value'>>) {
   const calendarDay = variant === 'calendar-day'
-  const { expanded, labelColor } = personalLabelPresentation(selection, placement, labelExpanded, checked, tokens)
+  const { expanded, labelTone } = personalLabelPresentation(selection, placement, labelExpanded, checked)
   return (
       <View pointerEvents={expanded ? "box-none" : "none"} importantForAccessibility={expanded ? "auto" : "no-hide-descendants"} style={{ gap: 4 }}>
-        <PersonalText expanded={expanded} style={[styles.label, calendarDay ? styles.calendarDayLabel : null, { color: labelColor }, selection ? { lineHeight: 22.4 } : null]}>{label}</PersonalText>
+        <PersonalText expanded={expanded} size="base" weight={calendarDay ? 400 : 500} tone={labelTone} leading={calendarDay || selection ? 'readable' : undefined}>{label}</PersonalText>
         {error || description || value !== undefined ? <View pointerEvents="none" style={{ gap: 4 }}>
           {error || description ? <Text slot="check-row-description" role="secondary" tone={error ? 'statusBadText' : 'fg2'} fit="prose">{error ?? description}</Text> : null}
           {value !== undefined ? <Text role="meta" tone="fg2" fit="label">{value}</Text> : null}
@@ -194,7 +192,7 @@ function PersonalCheckRow({ leading, label, selection, placement, variant, onOpe
       <View style={[styles.personalCopy, calendarDay ? styles.calendarDayCopy : null]}>
       <PersonalControl disabled={disabled} focusable={!disabled} tokens={tokens} fillStyle={getPersonalLabelFill(calendarDay)} hitSlop={{ left: 12 }} onPress={onOpenLabel} accessibilityRole="button" accessibilityLabel={label} accessibilityState={labelExpanded === undefined ? undefined : { expanded: labelExpanded }} style={styles.personalAction} />
       <PersonalLeading leading={leading}>
-      <PersonalCheckRowContent selection={selection} checked={checked} label={label} placement={placement} variant={variant} labelExpanded={labelExpanded} error={error} description={description} value={value} tokens={tokens} />
+      <PersonalCheckRowContent selection={selection} checked={checked} label={label} placement={placement} variant={variant} labelExpanded={labelExpanded} error={error} description={description} value={value} />
       </PersonalLeading>
       </View>
       {control}
@@ -231,10 +229,10 @@ function checkRowTextColors(proposed: boolean, checked: boolean, pressed: boolea
   }
 }
 
-function CheckRowLabel({ personal, tone, tokens, wrap, children }: Readonly<{ personal: boolean; tone: TextTone; tokens: ReturnType<typeof createTokensV2>; wrap: boolean; children: string }>) {
-  return personal ? <PersonalText style={[styles.label, { color: tokens[tone] }, wrap ? { lineHeight: 22.4 } : null]}>{children}</PersonalText> : <Text role="body" tone={tone} fit={wrap ? 'prose' : 'label'}>{children}</Text>
+function CheckRowLabel({ personal, tone, wrap, children }: Readonly<{ personal: boolean; tone: TextTone; wrap: boolean; children: string }>) {
+  return personal ? <PersonalText size="base" weight={500} tone={tone} leading={wrap ? 'readable' : undefined}>{children}</PersonalText> : <Text role="body" tone={tone} fit={wrap ? 'prose' : 'label'}>{children}</Text>
 }
 
-function personalLabelPresentation(selection: boolean | undefined, placement: CheckRowProps['placement'], labelExpanded: boolean | undefined, checked: boolean, tokens: ReturnType<typeof createTokensV2>) {
-  return { expanded: (selection || placement === 'column') && labelExpanded, labelColor: selection && !checked ? tokens.fg2 : tokens.fg1 }
+function personalLabelPresentation(selection: boolean | undefined, placement: CheckRowProps['placement'], labelExpanded: boolean | undefined, checked: boolean) {
+  return { expanded: (selection || placement === 'column') && labelExpanded, labelTone: selection && !checked ? 'fg2' as const : 'fg1' as const }
 }

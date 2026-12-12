@@ -165,7 +165,10 @@ vi.mock('@tanstack/react-query', () => ({
     isError: false,
   }),
   useQueryClient: () => ({
+    cancelQueries: vi.fn(() => Promise.resolve()),
+    getQueryData: vi.fn(),
     invalidateQueries: vi.fn(),
+    setQueryData: vi.fn(),
   }),
   useMutation: (options: { mutationFn?: (value: boolean) => unknown }) => ({
     mutate: (value: boolean) => options.mutationFn?.(value),
@@ -221,6 +224,7 @@ import ProfilePage from '@/app/(app)/profile/(overview)/page'
 
 import ProfileAccountRoute from '@/app/(app)/profile/account/page'
 import ProfilePreferencesRoute from '@/app/(app)/profile/preferences/page'
+import { typeRoles } from '@orbit/shared/theme'
 import ProfileAiRoute from '@/app/(app)/profile/ai/page'
 import ProfileNotificationsRoute from '@/app/(app)/profile/notifications/page'
 import { ProfileSubscreen } from '@/app/(app)/profile/_components/profile-subscreen'
@@ -534,7 +538,7 @@ describe('ProfilePage', () => {
         expect(geometry.clamped).toBe('none')
         expect(geometry.overflow).toBe(false)
         expect(geometry.nameLines).toBeLessThanOrEqual(2.1)
-        expect(geometry.lineHeightRatio).toBe(1.25)
+        expect(geometry.lineHeightRatio).toBeCloseTo(typeRoles.row.lineHeight, 5)
       } finally { await page.close() }
     })
 
@@ -1043,7 +1047,7 @@ describe('ProfilePage', () => {
     const apiKeys = within(screen.getByTestId('profile-api-keys'))
     const badges = apiKeys.getAllByText('common.proBadge')
     expect(badges).toHaveLength(2)
-    expect(badges.map((badge) => badge.dataset.variant)).toEqual(['solid', 'solid'])
+    expect(badges.map((badge) => (badge.closest('[data-variant]') as HTMLElement).dataset.variant)).toEqual(['solid', 'solid'])
     expect(apiKeys.queryByText('trial.proBadge')).not.toBeInTheDocument()
   })
 

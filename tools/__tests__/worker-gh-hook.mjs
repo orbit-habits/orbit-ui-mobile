@@ -69,6 +69,11 @@ const ALLOWED = [
   "echo gh pr merge 1",
   "cat > note.md <<'EOF'\ngh pr merge 1\nEOF",
   "ls tools # gh pr merge 1",
+  "timeout 60 gh pr view 50",
+  "env GH_PAGER=cat gh pr view 50",
+  "command -V gh",
+  "timeout -s KILL 60 npx vitest related x.ts",
+  "xargs -I {} echo {}",
 ]
 
 const DENIED = [
@@ -209,6 +214,28 @@ const DENIED = [
   "gh -h api repo create x --private",
   "gh -h status repo edit --enable-issues=false",
   "gh pr --version view merge 50",
+  "env -u FOO gh pr merge 50 --squash",
+  "timeout -s KILL 60 gh pr merge 50",
+  "sudo -u root gh pr merge 50",
+  "xargs -I {} gh pr merge {}",
+  "env -u FOO git push",
+  "timeout -s KILL 60 gh run watch 1",
+  "env gh pr merge 50",
+  "nice -n 5 gh pr merge 50",
+  "xargs -I {} /opt/homebrew/bin/gh pr merge {}",
+  "env -u FOO timeout 60 gh pr merge 50",
+  "command -p gh pr merge 50",
+  "sudo -u command -v gh pr merge 50",
+  "timeout 1.5 gh pr merge 50",
+  "timeout .5m gh pr merge 50",
+  "timeout 1e3 gh pr merge 50 --squash",
+  "timeout inf gh pr merge 50",
+  "timeout 1e3 gh run watch 1",
+  "timeout 0x10 git push",
+  "timeout inf git push",
+  "timeout +5 gh pr merge 50",
+  "/usr/bin/env gh pr merge 50",
+  "/usr/bin/timeout -s KILL 60 gh pr merge 50",
 ]
 
 const lexerCases = () => {
@@ -242,6 +269,11 @@ const policyCases = () => {
   same("lib/worker-gh-hook.mjs: a CI wait is blocked with no branch of its own too", denial("gh run watch 5", { own: null }), denial("gh pr checks --watch"))
 
   T("lib/worker-gh-hook.mjs: a push gets the reason that the driver pushes, and a pull request gets the orbit-pull.md file", /driver pushes your commits/.test(denial("git -C . push")) && /orbit-pull\.md/.test(denial("gh pr create --fill")) && denial("git commit -m 'git push'") === null && denial("gh pr create --help") === null)
+
+  const prefixFlag = (flag) => `\`${flag}\` follows a prefix word, so the hook cannot tell which word is the program. Write the program first, as in \`gh pr view\`, with no prefix flag before it`
+  same("lib/worker-gh-hook.mjs: a gh, git or sleep call behind a prefix flag gets the reason that names the fix", ["nice -n 5 gh pr view 50", "env -i git status", "xargs -I {} sleep {}"].map((command) => denial(command)), ["-n", "-i", "-I"].map(prefixFlag))
+  same("lib/worker-gh-hook.mjs: a push and a CI wait behind a prefix flag keep their own reason", [denial("env -u FOO git push"), denial("timeout -s KILL 60 gh run watch 1"), denial("env -u FOO watch -n 10 gh pr checks")], [denial("git push"), denial("gh run watch 1"), denial("gh run watch 1")])
+  T("lib/worker-gh-hook.mjs: a loop of a sleep and a check behind prefix flags is a CI wait", /watches CI/.test(denial("while true; do timeout -s KILL 9 gh pr checks; env -u X sleep 20; done")))
 
   const write = "gh pr edit --add-label parity:exempt"
   T("lib/worker-gh-hook.mjs: a run with no branch of its own edits no pull request and still reads", /no branch of its own/.test(denial(write, { own: null })) && denial("gh pr view 50", { own: null }) === null)

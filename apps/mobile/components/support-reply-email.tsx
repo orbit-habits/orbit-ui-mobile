@@ -32,11 +32,7 @@ export function SupportReplyEmail({ email }: Readonly<{ email: string }>) {
           <Text style={[styles.label, { color: tokens.fg2 }]}>{t('profile.support.email')}</Text>
           {email ? <ChevronDown size={20} strokeWidth={1.5} color={tokens.fg2} accessible={false} style={expanded ? { transform: [{ rotate: '180deg' }] } : undefined} /> : null}
         </View>
-        <PersonalText
-          expanded={expanded}
-          style={[styles.email, { color: tokens.fg1 }]}
-          ellipsizeMode="tail"
-        >
+        <PersonalText expanded={expanded} role="body">
           {email}
         </PersonalText>
       </InsetFocusPressable>
@@ -50,6 +46,5 @@ const styles = StyleSheet.create({
   control: { minHeight: 48, width: '100%', paddingHorizontal: SPACING.s16, paddingVertical: SPACING.s12, gap: 8, borderRadius: radius.md, overflow: 'hidden' },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   label: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21, flexShrink: 1 },
-  email: { fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 24, width: '100%' },
   hint: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21 },
 })

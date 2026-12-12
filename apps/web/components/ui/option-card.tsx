@@ -17,7 +17,7 @@ export function OptionGroup({ label, children }: Readonly<{ label: string; child
   return (
     <div data-option-block="" className="flex w-full flex-col gap-2">
       <OptionReasonContext value={report}>
-        <fieldset aria-label={label} data-option-group="" className="m-0 grid w-full min-w-0 grid-cols-1 lg:grid-cols-2 gap-3 border-0 p-0">{children}</fieldset>
+        <fieldset aria-label={label} data-option-group="" className="m-0 grid w-full min-w-0 grid-cols-1 lg:grid-cols-2 gap-3 short:gap-2 border-0 p-0">{children}</fieldset>
       </OptionReasonContext>
       {shown.map((reason) => <p key={reason} data-option-reason="" className="text-center text-xs text-[var(--fg-3)]">{reason}</p>)}
     </div>
@@ -43,7 +43,7 @@ function optionCardLabel(label: string, wide: boolean, personal: boolean, propos
 }
 
 /** A quick option. A press answers. Selection takes the `--primary` ring and focus takes the `--fg-1` ring. A proposed option is Orbit's guess: it keeps its size and draws the dashed outline inside its own card, with the label in `--fg-3`. An app label renders through `Text fit="label"`: it holds one line at its natural width and never ends in an ellipsis. A personal option renders its label through `Text fit="user"` and ends in a tail ellipsis after two lines, or after one line when `wide` is set; its accessible name keeps the full label. An option that waits for its own request keeps its label over the skeleton face. */
-export function OptionCard({ label, selected = false, disabled = false, disabledReason, loading = false, wide = false, personal = false, proposed, onSelect, onHighlight }: Readonly<OptionCardProps>) {
+export function OptionCard({ label, selected = false, disabled = false, disabledReason, loading = false, wide = false, personal = false, proposed, leading, onSelect, onHighlight }: Readonly<OptionCardProps>) {
   const reason = disabled && disabledReason ? disabledReason : null
   const inGroup = useReportedReason(useContext(OptionReasonContext), reason)
   const content = (
@@ -62,9 +62,11 @@ export function OptionCard({ label, selected = false, disabled = false, disabled
         onBlur={() => onHighlight?.(false)}
         onPointerEnter={(event) => { if (event.pointerType === 'mouse') onHighlight?.(true) }}
         onPointerLeave={(event) => { if (event.pointerType === 'mouse') onHighlight?.(false) }}
-        className="orbit-option-card press-hit-layer isolate"
+        // eslint-disable-next-line local/spacing-scale -- The icon to label gap of a quick option is 10 by the guided flow design.
+        className={`orbit-option-card press-hit-layer isolate${leading ? ' gap-2.5' : ''}`}
       >
         {loading ? <SkeletonFace /> : null}
+        {leading ? <span aria-hidden="true" className="inline-flex shrink-0">{leading}</span> : null}
         {optionCardLabel(label, wide, personal, Boolean(proposed))}
       </button>
       {reason && !inGroup ? <span className="text-center text-xs text-[var(--fg-3)]">{reason}</span> : null}

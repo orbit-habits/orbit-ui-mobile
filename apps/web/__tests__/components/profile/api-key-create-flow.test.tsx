@@ -91,6 +91,7 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     fireEvent.click(screen.getByRole('button', { name: messages.orbitMcp.permReadWrite }))
     expect(screen.getByRole('heading', { level: 1, name: messages.profile.apiKeys.scopeLabel })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: messages.common.continue })).toBeDisabled()
+    expect(screen.getByRole('group', { name: messages.profile.apiKeys.scopeLabel })).toBeInstanceOf(HTMLFieldSetElement)
     fireEvent.click(screen.getByRole('checkbox', { name: messages.profile.apiKeys.scopes.writeHabits }))
     fireEvent.click(screen.getByRole('checkbox', { name: messages.profile.apiKeys.scopes.readHabits }))
     fireEvent.click(screen.getByRole('button', { name: messages.common.continue }))

@@ -1,14 +1,30 @@
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { workerSettings } from "../lib/worker.mjs"
 import { gate, gateCommands, tailOf } from "../lib/worker-gate-hook.mjs"
-import { T, root, same } from "./_harness.mjs"
+import { REPO_ROOT, T, root, same, toolPath } from "./_harness.mjs"
 const dir =join(root, "gate-hook")
 const git = (...args) => spawnSync("git", ["-c", "user.email=g@o.test", "-c", "user.name=G", "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8" }).stdout.trim()
 const write = (path, body) => { mkdirSync(dirname(join(dir, path)), { recursive: true }); writeFileSync(join(dir, path), body) }
 const text = ({ program, args }) => [program, ...args].join(" ")
+/** The driver checkout has no node_modules, so a copy of the helper outside every install must load the Vitest of its workspace. The checks prove the load, not the size of a set, so they name a source file with one related chromium test: a large graph passed the spawn limit on a loaded machine. */
+const helperCases = () => {
+  const copy = join(root, "gate-hook-driver", "vitest-helper.mjs")
+  mkdirSync(dirname(copy), { recursive: true })
+  copyFileSync(toolPath("lib/deleted-test-guard/vitest-helper.mjs"), copy)
+  const start = (cwd, ...args) => spawnSync(process.execPath, [copy, ...args], { cwd, encoding: "utf8", windowsHide: true, timeout: 5 * 60 * 1000 })
+  const resultOf = ({ stdout }) => JSON.parse(/@@RESULT@@(.*)$/m.exec(stdout)?.[1] ?? "null")
+  const web = join(REPO_ROOT, "apps/web")
+  const related = start(web, "related", "chromium", "components/calendar/calendar-load-error.tsx")
+  T("worker-gate-hook: a helper in a folder with no node_modules lists the related chromium files with the Vitest of the workspace", related.status === 0 && resultOf(related)?.length > 0, related.stderr)
+  const projectOf = start(web, "project-of", "__tests__/lib/app-version.test.ts")
+  same("worker-gate-hook: the same helper copy names the project of a web test file", [projectOf.status, resultOf(projectOf)], [0, "jsdom"])
+  const bare = start(dirname(copy), "project-of", "a.test.ts")
+  T("worker-gate-hook: a workspace with no Vitest above it makes the helper fail with the resolve error", bare.status !== 0 && bare.stderr.includes("Cannot find module 'vitest/node'"), bare.stderr)
+}
 export const cases = () => {
+  helperCases()
   write("apps/web/package.json", JSON.stringify({ scripts: { "type-check": "x", lint: "x" } }))
   for (const path of ["tools/lib/alpha.mjs", "tools/__tests__/alpha.mjs", "tools/test-tools.mjs", "tools/check-dashes.mjs", "eslint-rules/package.json"]) write(path, "")
   write("tools/__tests__/skills.mjs", 'export const named = ["SKILL.md", "../replay-scripts.json"]\n')
@@ -55,11 +71,19 @@ export const cases = () => {
   same("worker-gate-hook: a web change whose chromium tests fit the budget gets one command for chromium and one for the other projects", related(split, "apps/web/a.tsx", files("__tests__/short.test.tsx", "__tests__/long.test.tsx")), [rest, browser])
   same("worker-gate-hook: a web change whose chromium tests pass the budget leaves them to CI", related(split, "apps/web/a.tsx", files("__tests__/mid.test.tsx", "__tests__/long.test.tsx")), [rest])
   same("worker-gate-hook: a chromium file with no recorded duration counts as the median", [related(split, "apps/web/a.tsx", files("__tests__/new.test.tsx")), related(split, "apps/web/a.tsx", files("__tests__/new.test.tsx", "__tests__/mid.test.tsx"))], [[rest, browser], [rest]])
-  same("worker-gate-hook: a failed chromium list runs the chromium command", [related(split, "apps/web/a.tsx", () => ({ status: 1, stdout: "" })), related(split, "apps/web/a.tsx", () => ({ status: null, stdout: null, error: new Error("ETIMEDOUT") }))], [[rest, browser], [rest, browser]])
+  const quiet = (run) => { const keep = console.error; const logged = []; console.error = (message) => logged.push(message); try { return [run(), logged] } finally { console.error = keep } }
+  const [missing, missingLog] = quiet(() => related(split, "apps/web/a.tsx", () => ({ status: 1, stdout: "", stderr: "Error: Cannot find package 'vitest'" })))
+  same("worker-gate-hook: a list that exits 1 with a missing vitest skips chromium and logs the error", [missing, missingLog.length, missingLog[0].includes("Cannot find package 'vitest'")], [[rest], 1, true])
+  const [lost, lostLog] = quiet(() => related(split, "apps/web/a.tsx", () => ({ status: null, stdout: null, error: new Error("ETIMEDOUT") })))
+  same("worker-gate-hook: a list that times out skips chromium and logs the error", [lost, lostLog.length, lostLog[0].includes("ETIMEDOUT")], [[rest], 1, true])
+  same("worker-gate-hook: a list that exits 0 with no result skips chromium", quiet(() => related(split, "apps/web/a.tsx", () => ({ status: 0, stdout: "noise" })))[0], [rest])
+  const many = Array.from({ length: 234 }, (_, index) => `__tests__/n${index}.test.tsx`)
+  same("worker-gate-hook: a change that reaches 234 chromium files with no record leaves them to CI", related(split, "apps/web/a.tsx", files(...many)), [rest])
+  same("worker-gate-hook: a list of 3 short recorded files runs chromium", related(split, "apps/web/a.tsx", files("__tests__/short.test.tsx", "__tests__/short.test.tsx", "__tests__/short.test.tsx")), [rest, browser])
   const calls = []
   related(split, "apps/web/a.tsx", (...call) => { calls.push(call); return helper(split) })
   same("worker-gate-hook: the chromium list runs the helper for the chromium project and the changed files in the workspace", [calls.length, calls[0][1].slice(1), calls[0][2].cwd], [1, ["related", "chromium", "a.tsx"], join(split, "apps/web")])
-  same("worker-gate-hook: the chromium list starts the real vitest-helper.mjs with node", [calls[0][0], calls[0][1][0].split("\\").join("/").endsWith("tools/lib/deleted-test-guard/vitest-helper.mjs"), existsSync(calls[0][1][0])], [process.execPath, true, true])
+  same("worker-gate-hook: the chromium list starts the vitest-helper.mjs of the checked worktree with node", [calls[0][0], calls[0][1][0]], [process.execPath, join(split, "tools", "lib", "deleted-test-guard", "vitest-helper.mjs")])
   const empty = join(root, "gate-hook-empty")
   for (const path of ["apps/web/package.json", "apps/web/vitest/shard-timings.json"]) { mkdirSync(dirname(join(empty, path)), { recursive: true }); writeFileSync(join(empty, path), path.endsWith("package.json") ? "{}" : JSON.stringify({ durationMsByFile: { chromium: {} } })) }
   same("worker-gate-hook: an empty recorded chromium map still runs the chromium command", related(empty, "apps/web/a.tsx", files("__tests__/new.test.tsx")), [rest, browser])

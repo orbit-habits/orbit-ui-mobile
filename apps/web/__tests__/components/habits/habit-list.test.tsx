@@ -8,6 +8,7 @@ import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { personalText } from '@/__tests__/support/personal-text'
 import { makeMonthlyChildDaySchedule } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { render, screen, fireEvent, act, within, waitFor } from '@testing-library/react'
 import React from 'react'
 import { createTranslator } from 'next-intl'
@@ -567,6 +568,7 @@ function getSortableDescriptions(container: HTMLElement): string[] {
 }
 
 async function confirmVisibleSheet(title: string, confirmLabel: string) {
+  await waitForLazyContent()
   const confirmation = await screen.findByRole('dialog', { name: title })
   await act(async () => {
     fireEvent.click(within(confirmation).getByRole('button', { name: confirmLabel }))
@@ -677,7 +679,7 @@ describe('HabitList', () => {
     expect(moveControllerOwner.loaded).not.toHaveBeenCalled()
     expect(moveModuleLoad.requested).not.toHaveBeenCalled()
     fireEvent.click(screen.getByTestId('move-source'))
-    await act(async () => { await vi.dynamicImportSettled() })
+    await waitForLazyContent(moveModuleLoad.pending ?? undefined)
     expect(await screen.findByRole('radio', { name: /^target/ })).toBeInTheDocument()
     expect(moveControllerOwner.initialize).toHaveBeenCalled()
     expect(moveControllerOwner.loaded).toHaveBeenCalledOnce()
@@ -983,7 +985,8 @@ describe('HabitList', () => {
     rendered.rerenderWithProviders(<HabitList ref={ref} view="all" selectedDate={new Date(TOMORROW)}
       filters={{ search: 'replacement', tagIds: ['other'], page: 4 }} isSelectMode
       selectedHabitIds={new Set(['replacement'])} onBulkMove={onBulkMove} />)
-    await act(async () => { release(); await vi.dynamicImportSettled() })
+    act(() => { release() })
+    await waitForLazyContent(moveModuleLoad.pending ?? undefined)
     fireEvent.click(await screen.findByRole('radio', { name: /^target/ }))
     fireEvent.click(screen.getByRole('button', { name: 'habits.moveParent.confirm' }))
     if (entry === 'bulk') expect(onBulkMove).toHaveBeenCalledExactlyOnceWith(['source'], 'target')
@@ -1003,7 +1006,8 @@ describe('HabitList', () => {
     else if (boundary === 'account') act(() => { advanceAccountGeneration() })
     else rendered.unmount()
     if (boundary !== 'unmount') expect(onSurfaceOpenChange).toHaveBeenLastCalledWith(false)
-    await act(async () => { release(); await vi.dynamicImportSettled() })
+    act(() => { release() })
+    await waitForLazyContent(moveModuleLoad.pending ?? undefined)
     await waitFor(() => expect(moveModuleLoad.ready).toHaveBeenCalledOnce())
     expect(moveControllerOwner.initialize).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -1508,6 +1512,7 @@ describe('HabitList', () => {
     expect(logHabitMutateAsync).toHaveBeenCalledWith(expect.objectContaining({ habitId: 'first' }))
     within(rows[1]!).getByRole('button', { name: ptBR.habits.actions.more }).focus()
     await user.keyboard(key)
+    await waitForLazyContent()
     expect(await screen.findByRole('menuitem', { name: ptBR.common.edit })).toBeVisible()
     await user.keyboard('{Escape}')
     rows[1]!.querySelector<HTMLButtonElement>('[data-habit-row-body]')!.focus()

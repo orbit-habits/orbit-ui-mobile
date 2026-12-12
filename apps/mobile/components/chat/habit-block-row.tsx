@@ -28,10 +28,10 @@ export function HabitBlockRow({ title, emoji, meta, reason, error, label, onOpen
   const [disclosed, setDisclosed] = useState(false)
   const open = onOpen ?? (() => setDisclosed(!disclosed))
   const shownExpanded = onOpen ? expanded : disclosed
-  let titleColor = tokens.fg1
-  if (proposed) titleColor = highlighted ? tokens.fg2 : tokens.fg3
+  let titleTone: 'fg1' | 'fg2' | 'fg3' = 'fg1'
+  if (proposed) titleTone = highlighted ? 'fg2' : 'fg3'
   const content = <><HabitRowLeading habitTitle={title} emoji={emoji ?? null} emojiSize={22} wellSize={46} wellRadius={16} tokens={tokens} monogramColor={tokens.fg3} />
-    <View style={{ flex: 1, minWidth: 0, gap: 4 }}><PersonalText expanded={shownExpanded} style={{ fontSize: 16, fontFamily: 'Geist_500Medium', color: titleColor }}>{title}</PersonalText>
+    <View style={{ flex: 1, minWidth: 0, gap: 4 }}><PersonalText expanded={shownExpanded} size="base" weight={500} tone={titleTone}>{title}</PersonalText>
     {error ? <Text accessibilityRole="alert" style={{ fontSize: 12, color: tokens.statusBadText }}>{error}</Text> : null}
     {meta ? <Text style={{ fontSize: 12, lineHeight: 18, color: tokens.fg2 }}>{meta}</Text> : null}
     {reason ? <Text numberOfLines={1} accessibilityLabel={reason} style={{ fontSize: 12, lineHeight: 18, color: tokens.fg2 }}>{reason}</Text> : null}</View></>

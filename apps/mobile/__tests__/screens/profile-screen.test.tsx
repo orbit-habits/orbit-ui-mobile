@@ -202,6 +202,9 @@ vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({
     invalidateQueries: vi.fn(),
     clear: vi.fn(),
+    cancelQueries: vi.fn(() => Promise.resolve()),
+    getQueryData: vi.fn(),
+    setQueryData: vi.fn(),
   }),
   useMutation: (options: { mutationFn?: (value: boolean) => unknown }) => ({
     mutate: (value: boolean) => options.mutationFn?.(value),
@@ -891,9 +894,9 @@ describe('ProfileScreen', () => {
         const declared = body.props.style
         expect(StyleSheet.flatten(typeof declared === 'function' ? declared({ pressed: false }) : declared)).toMatchObject({ minHeight: 68, paddingVertical: 12, paddingHorizontal: 16 })
         const description = rowTree.root.find((node: { type: unknown; props: { children?: unknown } }) => node.type === 'Text' && node.props.children === email)
-        expect(StyleSheet.flatten(description.props.style)).toMatchObject({ fontSize: 14, lineHeight: 17.5 })
+        expect(StyleSheet.flatten(description.props.style)).toMatchObject({ fontSize: 14, lineHeight: 14 * 1.3 })
         const geometry = measureProfileRow(rowTree.toJSON(), 288, textScale)
-        if (textScale === 1) expect(geometry.height).toBe(68)
+        if (textScale === 1) expect(geometry.height).toBeCloseTo(68.3, 4)
         else expect(geometry.height).toBeGreaterThan(68)
       } finally { TestRenderer.act(() => rowTree.unmount()) }
     } finally { TestRenderer.act(() => screen.unmount()) }
@@ -917,7 +920,7 @@ describe('ProfileScreen', () => {
         const geometry = measureProfileRow(rowTree.toJSON(), 288, textScale)
         const description = geometry.texts.find(({ label }) => label === email)!
         expect(geometry.texts[0]!.lines).toBeLessThanOrEqual(2)
-        expect(geometry.texts[0]!.lineHeightRatio).toBe(1.25)
+        expect(geometry.texts[0]!.lineHeightRatio).toBeCloseTo(1.3, 4)
         expect(description.clipped).toBe(true)
         expect(description.lines).toBe(1)
         expect(description.right).toBeLessThanOrEqual(288)

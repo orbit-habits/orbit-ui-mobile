@@ -2,6 +2,7 @@ import React from 'react'
 import { act, fireEvent, within, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import en from '@orbit/shared/i18n/en.json'
 import ptBr from '@orbit/shared/i18n/pt-BR.json'
 import {
@@ -263,6 +264,7 @@ describe('Hoje date control', () => {
     render(<NextIntlClientProvider locale={locale} messages={messages}><TodayDateControl {...baseProps} /></NextIntlClientProvider>)
     const openFrequencies = async () => {
       fireEvent.pointerDown(screen.getByRole('button', { name: baseProps.moreLabel }), { button: 0, ctrlKey: false })
+      await waitForLazyContent()
       fireEvent.click(await screen.findByRole('menuitem', { name: messages.habits.frequencyFilter }))
     }
     for (const [unit, label] of [

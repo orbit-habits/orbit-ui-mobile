@@ -157,7 +157,7 @@ const BAD_TEXT_SOURCE_SITES = [
   {
     name: 'mobile list row title',
     path: 'apps/mobile/components/ui/list-row.tsx',
-    pattern: /const titleColor = danger \? tokens\.statusBadText/,
+    pattern: /titleTone=\{danger \? 'statusBadText'/,
   },
   {
     name: 'mobile streak repair error',
@@ -177,7 +177,7 @@ const BAD_TEXT_SOURCE_SITES = [
   {
     name: 'mobile settings row title',
     path: 'apps/mobile/components/ui/list-row.tsx',
-    pattern: /const titleColor = danger \? tokens\.statusBadText/,
+    pattern: /titleTone=\{danger \? 'statusBadText'/,
   },
 ] as const
 

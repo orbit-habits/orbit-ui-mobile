@@ -10,7 +10,8 @@ import { runBounded } from "./bounded-process.mjs"
 import { workerEnvironment } from "./config.mjs"
 import { escapeRegex } from "./escape-regex.mjs"
 import { GATE_TIMEOUT_SECONDS } from "./gate-commands.mjs"
-import { GEMINI_WORKER_MARK, geminiAccountOf, geminiBlockLogFile, geminiCliLog, geminiCommand, geminiEnvironment, geminiFinalResult, geminiHomeDirectory, geminiLogEvent, geminiLogFinalResult, geminiOrder, geminiQuotaGroup, geminiUsageReading, writeGeminiHome } from "./gemini-runner.mjs"
+import { GEMINI_STANDARDS_VARIABLE, GEMINI_WORKER_MARK, geminiAccountOf, geminiBlockLogFile, geminiCliLog, geminiCommand, geminiEnvironment, geminiFinalResult, geminiHomeDirectory, geminiLogEvent, geminiLogFinalResult, geminiOrder, geminiQuotaGroup, geminiUsageReading, writeGeminiHome } from "./gemini-runner.mjs"
+import { doneEvidenceOf } from "./order.mjs"
 
 /** The model of every worker launch, except the launch at a cap, which runs the coordinator model. */
 export const WORKER_MODEL = "claude-sonnet-5-5"
@@ -75,7 +76,11 @@ export const WORKER_SKILLS_OFF = Object.freeze([
   "android-release", "audit-security", "dev-server", "driver", "flag", "investigate", "ios-release", "morning", "over-limit", "progress", "questions", "release", "ticket",
 ])
 
-/** The GitHub writes that a code worker may never run, and the questions run and the harness review may. The `gh` hook blocks every other write of a code worker. */
+/** The file that only the review loads. A code worker reads it only when the text of its ticket names it, because the work then edits it. */
+export const STANDARDS_FILE = "CODING_STANDARDS.md"
+const STANDARDS_DENY = `Read(**/${STANDARDS_FILE})`
+
+/** The GitHub writes that a code worker may never run, and the questions run and the harness review may, and the read of the coding standards, which only the review loads. The `gh` hook blocks every other write of a code worker. */
 export const CODE_WORKER_DENY = Object.freeze([
   "Bash(git push*)",
   "Bash(gh pr create*)",
@@ -83,6 +88,7 @@ export const CODE_WORKER_DENY = Object.freeze([
   "Bash(gh issue close*)",
   "Bash(gh issue comment*)",
   "Bash(gh issue edit*)",
+  STANDARDS_DENY,
 ])
 
 const GH_HOOK = fileURLToPath(new URL("./worker-gh-hook.mjs", import.meta.url))
@@ -136,7 +142,7 @@ export const listSkillNames = (skillsRoot) => {
 /**
  * The `--settings` JSON. `skillOverrides` takes the values "on", "name-only", "user-invocable-only" and "off"
  * in claude 2.1.329 (its settings schema), and "off" hides a skill from the model and from its slash name.
- * A `codeWorker` gets the GitHub limits. `own` is its `{ worktree, branch }`: with null it may edit no pull request.
+ * A `codeWorker` gets the GitHub limits. `own` is its `{ worktree, branch }`: with null it may edit no pull request. `own.standards` drops the read deny of `STANDARDS_FILE`, because a Claude Code `Read` deny also blocks the edit.
  * A `codeWorker` also gets the gate hook of the `Stop` event. `gate` is `{ run, head }`, or null for a `find` or `replan` run.
  */
 export const workerSettings = ({ hotPath, skillNames, keepSkills = [SKILL_KEPT_ON], codeWorker = true, own = null, gate = {} }) => ({
@@ -144,7 +150,7 @@ export const workerSettings = ({ hotPath, skillNames, keepSkills = [SKILL_KEPT_O
   autoMemoryEnabled: false,
   outputStyle: "default",
   skillOverrides: Object.fromEntries([...new Set([...skillNames, ...WORKER_SKILLS_OFF])].filter((name) => !keepSkills.includes(name)).map((name) => [name, "off"])),
-  permissions: { deny: [...WORKER_DENY, ...(codeWorker ? CODE_WORKER_DENY : [])] },
+  permissions: { deny: [...WORKER_DENY, ...(codeWorker ? CODE_WORKER_DENY.filter((rule) => !(own?.standards && rule === STANDARDS_DENY)) : [])] },
   ...(codeWorker ? { hooks: ghHooks(own, gate) } : {}),
 })
 
@@ -254,6 +260,7 @@ export const geminiInvocation = ({ home, parentEnvironment, token, own = null, g
   if (typeof model !== "string" || model === "") throw new Error("a Gemini run needs a model: the code has no default Gemini model")
   const environment = { ...geminiEnvironment(workerEnvironmentFor(parentEnvironment, token)), [GEMINI_WORKER_MARK]: "1" }
   if (own !== null) Object.assign(environment, { ORBIT_WORKER_WORKTREE: own.worktree, ORBIT_WORKER_BRANCH: own.branch })
+  if (own?.standards) environment[GEMINI_STANDARDS_VARIABLE] = "1"
   if (own !== null && gate !== null && gate !== undefined) Object.assign(environment, { ORBIT_WORKER_RUN: gate.run, ORBIT_WORKER_HEAD: gate.head })
   return { command: geminiCommand({ model }), environment, gemini: { home: geminiHomeDirectory(home), model, group: geminiQuotaGroup(model), cwd: own?.worktree ?? cwd } }
 }
@@ -352,7 +359,7 @@ const refusedStartOf = (resultText) => {
 const NEEDS_DECISION_LINE = /^NEEDS_DECISION: (\S.*)$/
 
 /** The verdict for a run that did not stop at a limit or at sign-in. */
-export const NO_STOP = Object.freeze({ usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null })
+export const NO_STOP = Object.freeze({ usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null, done: null })
 
 /** The question of the last line of a result, when that line is `NEEDS_DECISION: <question>`. */
 const decisionOf = (resultText) => {
@@ -380,6 +387,7 @@ export const finalResult = (logText) => {
       authenticationFailed: failed && apiError === "authentication_failed",
       error: failed && typeof record.result === "string" ? record.result : null,
       needsDecision: failed ? null : decisionOf(record.result),
+      done: failed ? null : doneEvidenceOf(record.result),
       ...(typeof record.result === "string" && record.result.startsWith(REFUSED_START) && { refusedStart: refusedStartOf(record.result) }),
     }
     apiError = null
