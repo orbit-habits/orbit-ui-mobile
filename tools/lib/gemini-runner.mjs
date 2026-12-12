@@ -147,8 +147,12 @@ export const geminiLogFinalResult = (logFile) => geminiFinalResult(readTail(logF
 export const GEMINI_HOOK_GROUP = "orbit-worker"
 /** The variable that marks a process as a driver run. The owner's own `agy` reads the same hooks file and has no such variable. */
 export const GEMINI_WORKER_MARK = "ORBIT_WORKER_AGY"
+/** The variable that lets a Gemini run read the coding standards, because the ticket of the run names the file and the work edits it. */
+export const GEMINI_STANDARDS_VARIABLE = "ORBIT_WORKER_STANDARDS"
 /** The tools of `agy` that run a shell command or write a file. A matcher is a regular expression on the tool name. */
 export const GEMINI_GUARDED_TOOLS = "run_command|write_to_file|replace_file_content|multi_replace_file_content"
+/** The tool of `agy` that reads a file (`AbsolutePath` is its argument). Only the `PreToolUse` hook sees it, to deny the read of the coding standards. */
+export const GEMINI_READ_TOOLS = "view_file"
 /** The time that a size measure may take, in seconds. */
 const SIZE_HOOK_TIMEOUT_SECONDS = 120
 
@@ -170,7 +174,7 @@ const plainPath = (path) => {
 export const geminiHooksGroup = ({ adapterPath, blockLogPath }) => {
   const command = (event) => `node ${plainPath(adapterPath)} ${event} --block-log ${plainPath(blockLogPath)}`
   return {
-    PreToolUse: [{ matcher: GEMINI_GUARDED_TOOLS, hooks: [{ type: "command", command: command("PreToolUse"), timeout: SIZE_HOOK_TIMEOUT_SECONDS }] }],
+    PreToolUse: [{ matcher: `${GEMINI_GUARDED_TOOLS}|${GEMINI_READ_TOOLS}`, hooks: [{ type: "command", command: command("PreToolUse"), timeout: SIZE_HOOK_TIMEOUT_SECONDS }] }],
     PostToolUse: [{ matcher: GEMINI_GUARDED_TOOLS, hooks: [{ type: "command", command: command("PostToolUse"), timeout: SIZE_HOOK_TIMEOUT_SECONDS }] }],
     Stop: [{ type: "command", command: command("Stop"), timeout: GATE_TIMEOUT_SECONDS }],
   }
