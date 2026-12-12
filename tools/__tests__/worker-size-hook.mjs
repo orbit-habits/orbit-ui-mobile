@@ -347,18 +347,40 @@ const settingsCases = () => {
   T("worker-size-hook: a record file name stays inside the git directory", !existsSync(join(directory, "orbit-size.json")))
 }
 
-/** A branch that the driver stacked on another branch counts only its own lines, and a base that left the remote counts against main. */
+/**
+ * A branch that the driver stacked on another branch counts only its own lines. The case runs on a real bare origin the way
+ * production does: the parent squash merges and its branch leaves the origin, and the driver's fetches name their refs and never prune.
+ */
 const stackedCases = () => {
   const { directory, git, write, pre } = worktree("stacked")
+  const origin = join(root, "size-hook", "stacked-origin.git")
+  const commit = (message) => (git("add", "-A"), git("commit", "-q", "-m", message))
+  git("init", "-q", "--bare", origin)
+  git("remote", "add", "origin", origin)
+  git("push", "-q", "origin", "main:main")
   write("parent.ts", lines(350))
-  git("add", "-A")
-  git("commit", "-q", "-m", "parent")
-  git("update-ref", "refs/remotes/origin/parent", "HEAD")
+  commit("parent")
+  git("push", "-q", "origin", "work:parent")
+  git("fetch", "-q", "origin", "parent", "main")
   git("config", "branch.work.orbitBase", "parent")
   write("own.ts", lines(50))
   T("worker-size-hook: a stacked branch counts the lines above its base branch, so a new file is allowed", denied(pre("Write", { file_path: join(directory, "new.ts"), content: "x" })) === null)
-  git("update-ref", "-d", "refs/remotes/origin/parent")
-  same("worker-size-hook: a stacked branch whose base left the remote counts against main", denied(pre("Write", { file_path: join(directory, "new.ts"), content: "x" })), capText(400, 2))
+  commit("own")
+  // The parent squash merges and its branch is deleted, and main takes 450 more lines.
+  git("switch", "-q", "main")
+  write("parent.ts", lines(350))
+  commit("squash of the parent")
+  write("later.ts", lines(450))
+  commit("later work on main")
+  git("push", "-q", "origin", "main:main")
+  git("--git-dir", origin, "update-ref", "-d", "refs/heads/parent")
+  git("switch", "-q", "work")
+  git("fetch", "-q", "origin", "main")
+  git("merge", "-q", "--no-edit", "origin/main")
+  T("worker-size-hook: a fetch of named refs leaves the ref of a merged parent in the clone", git("rev-parse", "--verify", "--quiet", "refs/remotes/origin/parent").trim() !== "")
+  // The driver writes the base of the open pull request at every launch: main after the retarget.
+  git("config", "--unset", "branch.work.orbitBase")
+  T("worker-size-hook: a retargeted child counts its own lines against main and not the lines that main brought in", denied(pre("Write", { file_path: join(directory, "new.ts"), content: "x" })) === null)
 }
 
 export const cases = async () => {

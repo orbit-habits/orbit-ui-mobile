@@ -2332,8 +2332,13 @@ export const planPull = async (env, mem, tickContext, pull) => {
   // A retarget updates the branch, so it waits while the ticket carries `owner-work`. The pull request keeps its base, so its diff stays its own.
   if (needsRetarget && !ticket?.labels.includes(OWNER_WORK)) {
     const plain = [{ type: "retarget", base: state.defaultBranch }, { type: "update" }, request(PLAIN_REQUEST)]
-    // A stacked pull request whose parent merged in this tick lands in the same tick when it meets the bar on main, with the required checks of main. Otherwise it takes the plain retarget path.
+    // A stacked pull request whose parent merged in this tick lands in the same tick when it holds the merged head of its parent and meets the bar on main, with the required checks of main. Otherwise it takes the plain retarget path.
     if (!viaStack || !mergedPulls.has(below.at(-1)) || below[0].baseRef !== state.defaultBranch) return plain
+    // The child must hold the head that its parent merged at. A review fix of the parent after the child launched leaves the old copy in the child, and its diff against the parent hides that. The squash merge of the child would restore the lines that the fix removed.
+    const parent = below.at(-1)
+    const repoPath = env.config.repos[repoKey]
+    await Promise.all([fetchPull(env, repoPath, pull, state.defaultBranch), fetchPull(env, repoPath, parent)])
+    if ((await env.git(repoPath, ["merge-base", "--is-ancestor", parent.headSha, pull.headSha])).status !== 0) return plain
     const onMain = await planPull(env, mem, { ...tickContext, stackBelow: below }, { ...pull, baseRef: state.defaultBranch, requiredChecks: below[0].requiredChecks })
     return onMain.some((action) => action.type === "merge") ? [{ type: "retarget", base: state.defaultBranch }, ...onMain] : plain
   }
@@ -3442,7 +3447,7 @@ const worktreePathOf = async (env, repoKey, branch) => {
   return { listed: listed !== undefined, path: listed?.path ?? join(dirname(repoPath), "orbit-worktrees", repoKey, branch.replaceAll("/", "-")) }
 }
 
-/** The git config key that holds the base branch of a stacked branch. A worker hook reads it with `baseRefOf` of `lib/diff-size.mjs`. */
+/** The git config key that holds the base branch of a stacked branch. The driver rewrites it from the open pull request at every launch, and a worker hook reads it with `baseRefOf` of `lib/diff-size.mjs`. */
 const baseKeyOf = (branch) => diffSize.baseConfigKey(branch)
 
 /** The worktree of an order: a build order adds one from `origin/<base>` (main unless it stacks), the rest reuse the pull request's. */
@@ -3639,9 +3644,11 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const stem = branch.replaceAll("/", "-")
   // The log name goes into the launch record, so the next order at a cap finds the facts and the log of this launch.
   const logName = `${stem}-${startedIso.replace(/[:.]/g, "-")}`
+  // The base of an open pull request is the base that GitHub holds: a retarget moves it to main when its parent merged.
+  const base = order.base ?? pull?.baseRef ?? PROTECTED_BRANCH
   let worktree
   try {
-    worktree = await prepareWorktree(env, repoKey, branch, pull === null, location, order.base ?? PROTECTED_BRANCH)
+    worktree = await prepareWorktree(env, repoKey, branch, pull === null, location, base)
   } catch (error) {
     return holdUnprepared(env, mem, order, error)
   }
@@ -3649,7 +3656,9 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   forget(env, preparationKey(repoKey, branch))
   if (!location.listed) await provisionDependencies(env, repoKey, ticket, worktree)
   const headBefore = await gitText(env, worktree, ["rev-parse", "HEAD"])
-  const place = { repoKey, repoPath: env.config.repos[repoKey], worktree, branch, base: order.base ?? PROTECTED_BRANCH }
+  // The remote ref of a merged parent stays after its branch leaves GitHub, because no fetch prunes. The size hook and the push step read the base of the open pull request here at every launch.
+  if (pull !== null) await env.git(env.config.repos[repoKey], base === PROTECTED_BRANCH ? ["config", "--unset", baseKeyOf(branch)] : ["config", baseKeyOf(branch), base])
+  const place = { repoKey, repoPath: env.config.repos[repoKey], worktree, branch, base }
   const logFile = join(env.stateDir, "logs", `${logName}.log`)
   // The GitHub hook of the worker lets it edit only the pull request of this branch, from this worktree.
   // A `find` or `replan` run writes no code, so it gets no gate hook. Every other run gates its stop on the head it started from.
@@ -3679,7 +3688,7 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const invocation = session === null ? baseInvocation : workerApi.resumeInvocation(baseInvocation, session)
   const text = session === null
     ? renderOrder({ kind, ticket: ticketForOrder(env, ticket, extra), comments: ticket.comments, findings: kind === "build part" ? ticket.comments.filter((entry) => entry.kind === "findings") : [], pull, review: order.review, failure: order.failure, history: order.history ?? [], place, partNumber: kind === "replan" ? null : part?.number ?? null, replan, wait: order.wait ?? null, runner, classStep })
-    : renderResumeOrder({ kind, pull, review: order.review, failure: order.failure })
+    : renderResumeOrder({ kind, pull, review: order.review, failure: order.failure, base })
   // A class step edits the ticket body in its git directory, because the worker token cannot read the ticket repository. Any other launch leaves no such file.
   const ticketFile = join(await gitText(env, worktree, ["rev-parse", "--absolute-git-dir"]), TICKET_FILE)
   if (classStep) writeFileSync(ticketFile, `${ticket.body.trim()}\n`)

@@ -5,6 +5,9 @@ name: Guards
   pull_request:
     branches:
       - main
+      - feature/**
+      - fix/**
+      - chore/**
     types:
       - opened
       - synchronize

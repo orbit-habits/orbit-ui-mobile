@@ -12,9 +12,9 @@ const workflow = yaml.load(readFileSync(resolve(root, '.github/workflows/deleted
 const { plan, guard } = workflow.jobs
 const runStep = (job, name) => job.steps.find((step) => step.name === name)
 
-test('the workflow runs on a pull request to main and cancels the older run of the same pull request', () => {
+test('the workflow runs on a pull request to main or to a worker branch and cancels the older run of the same pull request', () => {
   assert.equal(workflow.name, 'Deleted Test Guard')
-  assert.deepEqual(workflow.on.pull_request.branches, ['main'])
+  assert.deepEqual(workflow.on.pull_request.branches, ['main', 'feature/**', 'fix/**', 'chore/**'])
   assert.deepEqual(Object.keys(workflow.on), ['pull_request'])
   assert.equal(workflow.concurrency.group, '${{ github.workflow }}-${{ github.ref }}')
   assert.equal(workflow.concurrency['cancel-in-progress'], true)

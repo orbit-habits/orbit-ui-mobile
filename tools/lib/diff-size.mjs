@@ -55,7 +55,11 @@ const topLevel = (cwd) => git(cwd, ["rev-parse", "--show-toplevel"]).trim()
 /** The git config key that holds the base branch of a stacked branch. The driver writes it, and a worker hook and the push step read it. */
 export const baseConfigKey = (branch) => `branch.${branch}.orbitBase`
 
-/** The base ref of the branch checked out at `cwd`: `origin/<base>` of a stacked branch while that remote branch exists (a merged parent leaves none), else `origin/main`. */
+/**
+ * The base ref of the branch checked out at `cwd`: `origin/<base>` of a stacked branch, else `origin/main`. The driver writes the key from the
+ * base of the open pull request at every launch and unsets it once the pull request targets main, so a merged parent never stays the base.
+ * No fetch prunes, so the remote ref of a merged parent outlives its branch and proves nothing about the base.
+ */
 export const baseRefOf = (cwd) => {
   try {
     const base = git(cwd, ["config", "--get", baseConfigKey(git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]).trim())]).trim()

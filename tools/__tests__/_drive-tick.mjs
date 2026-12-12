@@ -4,6 +4,8 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
+import yaml from "js-yaml"
+
 import { askClaude, OWNER_ITEM, pauseBetweenTicks, releaseLoop, releaseNowText, runReleaseTrain, RELEASE_LOOP_MS, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, stackBaseOf, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { findRepositories } from "../lib/git-worktrees.mjs"
@@ -444,8 +446,12 @@ const stackCases = async () => {
   const third = "f".repeat(40)
   const level = (number, ticketNumber, headRef, baseRef, sha, extra = {}) => pull(number, { tracks: ticketNumber, headRef, baseRef, headSha: sha, commits: [{ sha, parents: 1 }], reviews: [review("APPROVED", sha)], body: `Tracks ${REPOSITORY}#${ticketNumber}\n\nRemaining: none`, ...extra })
   const tickets = [ticket(5), ticket(6, { blockedBy: [blocker(5)] }), ticket(7, { blockedBy: [blocker(6)] })]
-  const stack = async (overrides = {}) => {
+  const stack = async (overrides = {}, { diverged = false } = {}) => {
     const scene = scenario({ tickets, pulls: { ui: [level(30, 5, "chore/ticket-5", "main", HEAD, overrides[30]), level(31, 6, "chore/ticket-6", "chore/ticket-5", second, overrides[31]), level(32, 7, "chore/ticket-7", "chore/ticket-6", third, overrides[32])] }, routes: [["--json headRefOid", `${NEXT_HEAD}\n`]] })
+    if (diverged) {
+      const git = scene.env.git
+      scene.env.git = async (cwd, args) => (args[0] === "merge-base" && args[1] === "--is-ancestor" ? (scene.calls.push(["git", ...args]), { status: 1, stderr: "", stdout: "" }) : git(cwd, args))
+    }
     await scene.run()
     return scene
   }
@@ -456,6 +462,19 @@ const stackCases = async () => {
   same("drive: a green child never merges into the branch of its open parent", [only(open.calls, "merge").length, only(open.calls, "retarget").length], [0, 0])
   const unchecked = await stack({ 31: { checks: [], requiredChecks: [] }, 32: { checks: [], requiredChecks: [] } })
   same("drive: a stacked child with no required check of main on its head is retargeted and updated, and not merged", [only(unchecked.calls, "merge").map((call) => call[2]), only(unchecked.calls, "retarget").map((call) => call[2]), only(unchecked.calls, "updateBranch").map((call) => call[2])], [[30], [31], [31]])
+  const ancestry = only(green.calls, "git").map((call) => call.join(" ")).filter((text) => text.includes("merge-base --is-ancestor"))
+  same("drive: a stack merges in one tick only when each child holds the head that its parent merged at", ancestry, [`git merge-base --is-ancestor ${HEAD} ${second}`, `git merge-base --is-ancestor ${second} ${third}`])
+  const triggers = [".github/workflows/test.yml", ".github/workflows/guards.yml", ".github/workflows/deleted-test-guard.yml", ".github/workflows/pr-metadata.yml"].map((path) => [path, yaml.load(readFileSync(join(REPO_ROOT, path), "utf8")).on.pull_request.branches])
+  same("drive: each workflow of a required check of main runs for a pull request into a worker branch, so a stacked head holds its checks before its parent merges", triggers.map(([path, branches]) => [path, ["main", "feature/**", "fix/**", "chore/**"].every((name) => branches.includes(name))]), triggers.map(([path]) => [path, true]))
+  const diverged = await stack({}, { diverged: true })
+  same("drive: a child that does not hold the head of its merged parent takes the plain retarget, update and request path and merges on main later", [only(diverged.calls, "merge").map((call) => call[2]), only(diverged.calls, "retarget").map((call) => call[2]), only(diverged.calls, "updateBranch").map((call) => call[2])], [[30], [31], [31]])
+  const blockingReview = (sha) => review(CHANGES_REQUESTED, sha, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: one" }] })
+  const stackedFix = scenario({ tickets: [ticket(5), ticket(6, { blockedBy: [blocker(5)] })], pulls: { ui: [level(30, 5, "chore/ticket-5", "main", HEAD, { checks: running }), level(31, 6, "chore/ticket-6", "chore/ticket-5", second, { reviews: [blockingReview(second)] })] } })
+  await stackedFix.run()
+  same("drive: a fix order on a stacked pull request names its parent branch as the base and keeps it in the git config", [stackedFix.launched.length, /Base branch `chore\/ticket-5`/.test(orderText(stackedFix)), only(stackedFix.calls, "git").some((call) => call.join(" ").endsWith("config branch.chore/ticket-6.orbitBase chore/ticket-5"))], [1, true, true])
+  const plainFix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [blockingReview(HEAD)] })] } })
+  await plainFix.run()
+  same("drive: a fix order on a pull request into main unsets the stale base of its branch", [plainFix.launched.length, /Base branch `main`/.test(orderText(plainFix)), only(plainFix.calls, "git").some((call) => call.join(" ").endsWith("config --unset branch.chore/ticket-7-30.orbitBase"))], [1, true, true])
 }
 
 /** The driver checks a ticket before a build, a part build and a find. */

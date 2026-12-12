@@ -243,12 +243,12 @@ const DONE_LINE = /^DONE: (https:\/\/\S+)$/
 export const doneEvidenceOf = (resultText) => (typeof resultText === "string" ? DONE_LINE.exec(resultText.trimEnd().split("\n").at(-1))?.[1] ?? null : null)
 
 /** The part of the order that belongs to one kind: what to do first and what to fix. */
-const kindSection = ({ kind, pull, review, failure, partNumber, partTotal, replan, wait }) => {
+const kindSection = ({ kind, pull, review, failure, partNumber, partTotal, replan, wait, base = "main" }) => {
   switch (kind) {
     case "build":
-      return `Build the ticket. Rebase on \`origin/main\` before the first commit.\n\n${DONE_RULE}\n\n${PROOF_STEP}`
+      return `Build the ticket. Rebase on \`origin/${base}\` before the first commit.\n\n${DONE_RULE}\n\n${PROOF_STEP}`
     case "build part":
-      return `Build Part ${partNumber} of this ticket and no other part. Rebase on \`origin/main\` before the first commit. End the pull request title with "(Part ${partNumber} of ${partTotal})".\n\n${DONE_RULE}\n\n${PROOF_STEP}`
+      return `Build Part ${partNumber} of this ticket and no other part. Rebase on \`origin/${base}\` before the first commit. End the pull request title with "(Part ${partNumber} of ${partTotal})".\n\n${DONE_RULE}\n\n${PROOF_STEP}`
     case "fix":
       return `The pull request ${pull.number} has the head \`${pull.headSha}\`. Its latest review blocks the merge with the findings below.\n\n${findingList(review)}\n\n${FINDINGS_RULE} Fix every finding in one commit. Change no line that the findings do not need. Run the focused tests, the type check and the lint. Do not merge \`origin/main\`. Commit the fix and push nothing: the driver pushes it.`
     case "ci-fix":
@@ -257,7 +257,7 @@ const kindSection = ({ kind, pull, review, failure, partNumber, partTotal, repla
       if (failure.request) return `The pull request ${pull.number} has the head \`${pull.headSha}\`. The merge bar refuses its body.\n\n${failure.request}\n\nRead the body with \`gh pr view ${pull.number} --json body\`. Write the body again with \`gh pr edit --body-file\`. Keep every other line and the \`Tracks\` line. This order needs no commit and no push.`
       return `The pull request ${pull.number} has the head \`${pull.headSha}\`. Its body holds a closing line for the ticket, so the merge bar refuses it. Only the driver closes a ticket.\n\n${failure.lines.map((line) => `- \`${line}\``).join("\n")}\n\nRead the body with \`gh pr view ${pull.number} --json body\`. Write the body again with \`gh pr edit --body-file\`. Keep every other line and the \`Tracks\` line. Change each line above so that no close, fix or resolve word stands before the ticket reference: write the reference after a word such as \`for\` or in the \`Tracks\` line. Read the body again and check that no closing line is left. This order needs no commit and no push.`
     case "merge-forward":
-      return `The pull request ${pull.number} has the head \`${pull.headSha}\`. It conflicts with \`origin/main\`${failure?.conflicts?.length > 0 ? ` in: ${failure.conflicts.join(", ")}` : ""}. Merge \`origin/main\` into the branch and resolve the conflicts. Run the focused checks. Commit the merge and push nothing: the driver pushes it.`
+      return `The pull request ${pull.number} has the head \`${pull.headSha}\`. It conflicts with \`origin/${base}\`${failure?.conflicts?.length > 0 ? ` in: ${failure.conflicts.join(", ")}` : ""}. Merge \`origin/${base}\` into the branch and resolve the conflicts. Run the focused checks. Commit the merge and push nothing: the driver pushes it.`
     case "apply-comment":
       if (pull === null) return `Every pull request of this ticket merged, and the ticket changed after the last launch: ${failure.changes.join(", ")}. The ticket above is current. Compare it with the code on \`origin/main\`, which is checked out. Add what the change asks for and remove what it withdraws. Never build the ticket again: change no line that the change does not need. When the code already meets the ticket, commit nothing and say so. Run the focused tests, the type check and the lint. End the pull request text with the line \`Remaining: none\`.`
       return `The pull request ${pull.number} has the head \`${pull.headSha}\`. The ticket changed after the last launch on this branch: ${failure.changes.join(", ")}. The ticket above is current. Compare it with the diff of the pull request. Add what the change asks for and remove what it withdraws. Change no line that the change does not need. When the pull request already meets the ticket, commit nothing and say so. Run the focused tests, the type check and the lint. Do not merge \`origin/main\`. Commit the change and push nothing: the driver pushes it.`
@@ -437,11 +437,11 @@ const assertFixInputs = ({ kind, pull, review, failure }) => {
  * so the text holds only the new findings. The first order and its brief still hold. One delivery rule changes: the worker commits
  * to the branch of the open pull request, and the driver pushes. Every other rule of the brief holds.
  */
-export const renderResumeOrder = ({ kind, pull, review = null, failure = null }) => {
+export const renderResumeOrder = ({ kind, pull, review = null, failure = null, base = "main" }) => {
   if (kind !== "fix" && kind !== "ci-fix" && kind !== "body-fix" && kind !== "merge-forward") throw new Error(`a ${kind} order does not resume a session`)
   assertFixInputs({ kind, pull, review, failure })
   const delivery = kind === "body-fix" ? "One delivery rule changes: change only the body of the open pull request, push no commit and open no other pull request. Write the choice and its evidence in the final message." : `One delivery rule changes: commit the fix on the branch of the open pull request, push nothing and open no pull request. Write the choice and its evidence in the commit message. ${OPEN_BODY_RULE}`
-  return `## This order (${kind}, resumed)\n\n${kindSection({ kind, pull, review, failure })}\n\nYour first order and its brief still hold. ${delivery}\n\n**End.** ${END_RULE}\n`
+  return `## This order (${kind}, resumed)\n\n${kindSection({ kind, pull, review, failure, base })}\n\nYour first order and its brief still hold. ${delivery}\n\n**End.** ${END_RULE}\n`
 }
 
 /**
@@ -462,5 +462,5 @@ export const renderOrder = ({ kind, ticket, comments = [], findings = [], pull =
   const parts = kind === "build" || (kind === "find" && wait !== null) ? "" : kind === "replan" ? wholePartSection(comments) : partSection(comments, partNumber)
   const steps = Array.isArray(classStep) ? classStep : []
   const partTotal = kind === "build part" ? partOf(ownerParts(comments).findLast((comment) => partOf(comment).number === partNumber)).total : null
-  return `# ${ticket.title}\n\n${trimmed(ticket.body)}${parts}${noteSections(comments)}${findingsSection(findings)}\n\n---\n\n## This order (${kind})\n\n${steps.length > 0 ? classStepSection(steps) : ""}${kindSection({ kind, pull, review, failure, partNumber, partTotal, replan, wait })}${earlierLaunchesSection(history)}\n\n${renderBrief({ kind, place, ticket, runner, classStep: steps.length > 0, wait: wait !== null, pull })}`
+  return `# ${ticket.title}\n\n${trimmed(ticket.body)}${parts}${noteSections(comments)}${findingsSection(findings)}\n\n---\n\n## This order (${kind})\n\n${steps.length > 0 ? classStepSection(steps) : ""}${kindSection({ kind, pull, review, failure, partNumber, partTotal, replan, wait, base: place.base })}${earlierLaunchesSection(history)}\n\n${renderBrief({ kind, place, ticket, runner, classStep: steps.length > 0, wait: wait !== null, pull })}`
 }
