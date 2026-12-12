@@ -154,11 +154,10 @@ function offerContextEvidence(vars, withheld) {
 
 export function attemptEvidence(entry, attempt) {
   const output = entry.response?.output
-  // The declarations of the path of the run, in each shape that the catalog holds for it: an argument that only the
-  // other path declares is dropped as undeclared.
+  // The declarations of the path of the run: an argument that only the other path declares is dropped as undeclared.
   const supportsParts = entry.testCase.vars?.clientContext?.supportsParts === true
-  const catalog = catalogsOf(runPathOf()).flatMap(({ legacyTools, ...partLists }) =>
-    supportsParts ? Object.values(partLists).flat() : legacyTools)
+  const { legacyTools, ...partLists } = catalogsOf(runPathOf())
+  const catalog = supportsParts ? Object.values(partLists).flat() : legacyTools
   const withheld = new Set()
   const toolCalls = (output?.trace?.calls ?? []).map((call) => {
     const declarations = catalog.filter((candidate) => candidate.function.name === call.name)
