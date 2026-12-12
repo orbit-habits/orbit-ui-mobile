@@ -88,8 +88,10 @@ require("node:child_process").spawnSync = (command, args, options) => {
     if (configured.status !== 0) return configured
     const config = JSON.parse(configured.stdout)
     nativeVersion = config.version
-    if (joined.includes("prebuild") && !scenario.noWorkspace) {
-      require("node:fs").mkdirSync(require("node:path").join(options.cwd, "ios", "OrbitStaging.xcworkspace"), { recursive: true })
+    // Like expo prebuild without --clean: pod install, and so the workspace, only runs when ios was absent.
+    const iosDirectory = require("node:path").join(options.cwd, "ios")
+    if (joined.includes("prebuild") && !scenario.noWorkspace && !require("node:fs").existsSync(iosDirectory)) {
+      require("node:fs").mkdirSync(require("node:path").join(iosDirectory, "OrbitStaging.xcworkspace"), { recursive: true })
     }
     const phase = joined.includes("prebuild") ? "prebuild" : "native-build"
     appendFileSync(${JSON.stringify(callsPath)}, JSON.stringify({ phase, version: config.version }) + "\\n")

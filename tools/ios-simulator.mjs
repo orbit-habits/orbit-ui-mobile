@@ -202,8 +202,8 @@ function compile(device) {
   ]) {
     const logPath = join(artifacts, `${name}.log`)
     process.stderr.write(`ios-simulator: ${name}; log: ${logPath}\n`)
-    // A workspace from an earlier run must not hide a failed pod install.
-    if (name === "prebuild") rmSync(workspace, { recursive: true, force: true })
+    // expo prebuild runs pod install only when it copies a missing ios directory, so replace the generated directory.
+    if (name === "prebuild") rmSync(join(mobile, "ios"), { recursive: true, force: true })
     const descriptor = openSync(logPath, "w")
     try {
       const result = spawnSync(command, argumentsList, {
