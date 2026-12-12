@@ -27,6 +27,7 @@ vi.mock('@/app/(app)/wrapped/_components/wrapped-player', () => ({
 
 import WrappedPage from '@/app/(app)/wrapped/page'
 import { useAppToastStore } from '@/stores/app-toast-store'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 
 function renderPage() {
   return render(<NextIntlClientProvider locale="pt-BR" messages={ptBR}><WrappedPage /></NextIntlClientProvider>)
@@ -95,7 +96,8 @@ describe('the guided Wrapped route on web', () => {
     const { container } = renderPage()
 
     act(() => { useAppToastStore.getState().showError('Recap unavailable') })
-    const toast = await screen.findByRole('group', { name: 'Recap unavailable' })
+    await waitForLazyContent()
+    const toast = screen.getByRole('group', { name: 'Recap unavailable' })
 
     const start = screen.getByRole('button', { name: ptBR.wrapped.start })
     expect(toast.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
