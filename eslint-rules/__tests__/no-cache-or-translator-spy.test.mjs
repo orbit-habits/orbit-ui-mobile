@@ -21,6 +21,7 @@ ruleTester.run('no-cache-or-translator-spy', require('../no-cache-or-translator-
     'expect(fetchSpy.mock.calls).toHaveLength(2)',
     'const spy = vi.spyOn(storage, "setItem"); expect(spy).toHaveBeenCalled()',
     'vi.spyOn(queryClient, "cancelQueries").mockImplementationOnce(run)',
+    "function mount() { const open = vi.spyOn(window, 'open'); return { open } }\nconst { open } = mount()\nexpect(open).toHaveBeenCalledWith(url)",
   ],
   invalid: [
     cache('expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: apiKeyKeys.lists() })'),
@@ -29,6 +30,8 @@ ruleTester.run('no-cache-or-translator-spy', require('../no-cache-or-translator-
     cache('const spy = vi.spyOn(queryClient, "refetchQueries").mockResolvedValue(); expect(spy).toHaveBeenCalled()'),
     cache('expect(invalidate).toHaveBeenCalled(); const client = { invalidateQueries: invalidate }'),
     cache('expect(queryClient.setQueryData.mock.calls[0]?.[1]).toEqual([])'),
+    cache("function mount() { const invalidate = vi.spyOn(client, 'invalidateQueries'); return { invalidate } }\nconst { invalidate } = mount()\nexpect(invalidate).toHaveBeenCalledWith({ queryKey: k })"),
+    cache("function mount() { const fetch = vi.spyOn(client, 'fetchQuery'); return { fetch } }\nconst { fetch } = mount()\nexpect(fetch).toHaveBeenCalledTimes(2)"),
     translator("expect(t).toHaveBeenCalledWith('errors.api.accountChanged')"),
     translator('expect(inputs.t).toHaveBeenLastCalledWith(key)'),
   ],
