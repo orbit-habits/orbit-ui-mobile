@@ -58,7 +58,8 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   until the driver swaps the secret. When that row waits on a usage limit (never on a weekly pace stop), the driver swaps the
   secret to the saved token of the claude row with quota and the most free slots (the first in table order on a tie), logs one
   reviewer move line, and lets one request go out first while the others wait for its Pullfrog start comment. Rows of one
-  account share its limit, so the login never moves to a row of the stopped account, and such a holder holds requests. A dry run, a
+  account share its limit, so the login never moves to a row of the stopped account, and such a holder holds requests. A sign-in
+  stop belongs to the login of its row and stops no other row of the account. A dry run, a
   missing saved token or a failed swap keeps the hold and logs why once. When the Reviewer row has no stop, the secret swaps
   back. A Pullfrog usage limit stops the row that held the secret when its run started, and only that row loses its launches.
   A pull request whose run hit the limit of a row that no longer holds the secret sends its request again at once. The weekly
@@ -207,6 +208,10 @@ const WAITS_FOR_REPLAN = "waits for the re-plan"
 const CLAUDE_ONLY_WAIT = "an order on the coordinator model waits for a claude row"
 /** Re-plans of one ticket before it parks. A re-plan is one Opus run, so this bounds the tokens that one ticket can spend. */
 const MAX_REPLANS = 1
+/** Size re-plans of one ticket before it parks. The owner order of 2026-12-11: a size re-plan has its own count, apart from `MAX_REPLANS`, so the split of an over-cap pull request never spends without bound. */
+const MAX_SIZE_REPLANS = 2
+/** The `plan` of the `replan` record that the driver writes when it closes an over-cap pull request. It names the branch as left and holds no answer. */
+const SIZE_PLAN = "size"
 /** The merge-forward rounds of one branch before its re-plan. A conflict with the base branch is no fault of the change, so a round is no fix launch. */
 const MAX_CONFLICT_ROUNDS = 2
 /** The `apply-comment` launches of one ticket change on a branch before its re-plan. A newer ticket is no fault of the diff, so such a launch is no fix launch. */
@@ -222,8 +227,10 @@ const MERGED_TTL_MS = 10 * 60 * 1000
 const MERGED_READS_PER_TICK = 10
 /** The pull requests of one tick that the plan reads at the same time. */
 const PLAN_PARALLEL = 4
-/** The worktree checks of a sweep that run at once. Each holds one `gh pr list` read at most. */
+/** The worktree checks of a sweep that run at once. */
 const SWEEP_PARALLEL = 8
+/** After its first worktree, a sweep starts no check, walk or removal past this time. The next sweep starts where it stopped. */
+const SWEEP_BUDGET_MS = 30 * 1000
 /** A tick above this many seconds names its slowest phase on the pace line. */
 const SLOW_TICK_SECONDS = 120
 /** How long a tick waits for the pull request plan before a free slot takes an admitted build order that ranks above every open pull request. */
@@ -595,7 +602,7 @@ const settleReviewer = async (env, mem, { declared, paces, tickets = [] }) => {
   }
   if (want === holder) return holder
   const limited = limitRowOf(paces, holder) ?? limitRowOf(paces, declared)
-  const reason = bad.includes(holder) ? `the Pullfrog login of ${tableOf(holder)} was rejected` : want === declared ? `the stop of ${tableOf(declared)} ended` : `usage limit of ${tableOf(limited)} until ${new Date(paces[limited].limitedUntil).toISOString()}`
+  const reason = bad.includes(holder) ? `the Pullfrog login of ${tableOf(holder)} was rejected` : want === declared ? `the stop of ${tableOf(declared)} ended` : `${paces[limited].signInStop ? "sign-in failure" : "usage limit"} of ${tableOf(limited)} until ${new Date(paces[limited].limitedUntil).toISOString()}`
   const swapped = env.dryRun ? { ok: false, reason: "a dry run changes no secret" } : await store.swap(tableOf(want))
   if (swapped.ok) {
     log(env, "reviewer", "move", `the Pullfrog login moves from ${tableOf(holder)} to ${tableOf(want)} (${reason})`)
@@ -742,7 +749,7 @@ export const ticketComment = ({ repository, ticket, part }) => {
 /** What one tick tells `health.json`: its good read, the pull requests at the bar, a merge, each blind part, its first error, a hold and the rate limit reset. */
 const newHealth = () => ({ read: null, green: [], merged: false, blind: [], failure: null, held: false, resetAt: null })
 
-export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), sweepCache: new Map(), red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
+export const createMemory = () => ({ running: new Map(), results: new Map(), lastProbeAt: null, reading: null, logged: new Map(), loggedSeen: new Set(), lastIntakeAt: 0, lastFindAt: 0, lastJudgeAt: 0, slow: null, stageTimesFailed: false, known: {}, wake: () => {}, woken: false, checkedRuns: new Set(), limitedRuns: new Map(), updateTypes: new Map(), merged: new Map(), mergedReadsLeft: 0, mergedReadThisTick: new Set(), unprepared: new Map(), judgeRetryUntil: new Map(), judgeFeedback: new Map(), judgeRefusals: new Map(), gateRetryUntil: new Map(), lockRetryUntil: new Map(), lockFailures: new Map(), health: newHealth(), rows: [], reviewerMove: null, badLogins: new Map(), reopened: new Set(), probeDenied: new Map(), account: null, probeOwed: false, stoppedUntil: null, heldUntil: null, worker: createWorkerAccount(), extra: {}, runner: "claude", orphans: new Map(), paceLoaded: false, geminiCheckAt: null, saved: null, questions: null, harnessReview: null, finding: null, keptWorktrees: new Map(), sweepCache: new Map(), sweepCursor: [], red: new Map(), readErrors: [], failedTicks: 0, holdUntil: 0, lastTickCost: 0 })
 
 const log = (env, item, action, reason = "") => env.log(`${new Date(env.now()).toISOString()} ${item} ${action}${reason === "" ? "" : ` (${reason})`}`)
 
@@ -1435,7 +1442,7 @@ const needsOwner = async (env, mem, { ticket, pull = null, repoKey = ticket.repo
 const PACE_FILE = "pace.json"
 
 /** What the pace file keeps for one account. */
-const savedAccount = (state) => ({ account: state.account?.key ?? null, lastProbeAt: state.lastProbeAt, reading: state.reading, stoppedUntil: state.stoppedUntil, heldUntil: state.heldUntil })
+const savedAccount = (state) => ({ account: state.account?.key ?? null, lastProbeAt: state.lastProbeAt, reading: state.reading, stoppedUntil: state.stoppedUntil, heldUntil: state.heldUntil, ...(state.signInStop ? { signInStop: true } : {}) })
 
 /**
  * Keeps the newest reading, the time of the last probe and the usage-limit stop of each account beside the pid files, so a restart
@@ -1467,11 +1474,12 @@ const loadPace = (env, mem) => {
   adoptSaved(mem.saved, mem)
 }
 
-/** Takes the saved probe time, reading, usage-limit stop and refusal hold of an account, when the account that saved them is this one. */
+/** Takes the saved probe time, reading, stop with its cause and refusal hold of an account, when the account that saved them is this one. */
 const adoptSaved = (saved, state) => {
   if (saved === null || saved === undefined || saved.account !== state.account?.key) return
   state.lastProbeAt ??= saved.lastProbeAt ?? null
   state.reading ??= saved.reading ?? null
+  if (state.stoppedUntil === null) state.signInStop = saved.signInStop === true
   state.stoppedUntil ??= saved.stoppedUntil ?? null
   state.heldUntil ??= saved.heldUntil ?? null
 }
@@ -1610,11 +1618,13 @@ const limitEnd = (env, mem, name) => {
   return resetsMs > env.now() ? resetsMs : env.now() + HOUR_MS
 }
 
-/** Stops an account until `until` (epoch ms). A worker that ended on a usage limit sets it, and a probe that reads status allowed ends it early. */
-const stopAccount = async (env, mem, name, until, source) => {
+/** Stops an account until `until` (epoch ms), for a usage limit or for a sign-in failure (`signIn`). A probe that reads status allowed ends it early. */
+const stopAccount = async (env, mem, name, until, source, { signIn = false } = {}) => {
   const state = stateOf(mem, name)
   // A second worker that ends on the same stop tells the owner nothing new.
   const told = (state.stoppedUntil ?? 0) > env.now()
+  // A sign-in failure never replaces the cause of a live usage limit, which still binds the account.
+  state.signInStop = signIn && !(told && !state.signInStop)
   state.stoppedUntil = until
   savePace(env, mem)
   log(env, "account", `${name}-stopped`, `${source}, no worker starts on account ${state.account.key} until ${new Date(until).toISOString()}`)
@@ -2103,7 +2113,25 @@ const replansOf = (ticket) => recordsOf(ticket, "replan")
  * The bound reads the launch records, which `startWorker` writes before the spawn, and never the `replan` records, which a step after the
  * run writes: a run whose record fails to land still counts. A launch that a usage limit refunded counts for nothing.
  */
-const replansSincePark = (ticket) => launchesOf(ticket, newestOf(ticket.comments, PARKED)).filter((entry) => entry.kind === "replan")
+const replansSincePark = (ticket) => launchesOf(ticket, newestOf(ticket.comments, PARKED)).filter((entry) => entry.kind === "replan" && !entry.overCap)
+
+/** The launches of size re-plan runs since the newest `parked` comment. Their launch record names the over-cap branch and its reasons. They count toward `MAX_SIZE_REPLANS` and never toward `MAX_REPLANS`. */
+const sizeReplansSincePark = (ticket) => launchesOf(ticket, newestOf(ticket.comments, PARKED)).filter((entry) => entry.kind === "replan" && entry.overCap)
+
+/** The number of a cap reason, by kind: `size-over-cap:2575` gives `["size-over-cap", 2575]`. */
+const capNumbers = (reasons) => (reasons ?? []).flatMap((reason) => { const match = /^([a-z-]+):(\d+)$/.exec(reason); return match === null ? [] : [[match[1], Number(match[2])]] })
+
+/**
+ * True when a split round left a piece that is no smaller than the piece before it. The piece before is the over-cap branch of the newest earlier
+ * size re-plan run on another branch. Every cap reason that both pieces share must stay equal or grow. A retry on the same branch is no split round.
+ */
+const splitMadeNoProgress = (ticket, branch, overCap) => {
+  const before = sizeReplansSincePark(ticket).findLast((entry) => entry.overCap.branch !== branch)
+  if (before === undefined) return false
+  const was = new Map(capNumbers(before.overCap.reasons))
+  const shared = capNumbers(overCap).filter(([kind]) => was.has(kind))
+  return shared.length > 0 && shared.every(([kind, now]) => now >= was.get(kind))
+}
 
 /**
  * The branches that a plan left: the branch of each re-plan record, and each branch with a launch before the newest `parked` comment.
@@ -2128,12 +2156,20 @@ const replanRunning = (running, ticketNumber) => running.workers.some(({ record 
 const ladderEnd = (env, { ticket, repoKey, pull = null, part = null, branch, running, launches, pulls, cause = null, overCap = null }) => {
   if (ticket.labels.includes(OWNER) || pull?.labels.includes(OWNER)) return { type: "none", reason: "carries needs:owner" }
   if (replanRunning(running, ticket.number)) return { type: "none", reason: WAITS_FOR_REPLAN }
-  if (replansSincePark(ticket).length >= MAX_REPLANS) {
-    const reason = overCap !== null ? `the pull request on ${branch} is over the size cap (${overCap.join(", ")}) after ${MAX_REPLANS} re-plans` : `the plan on ${branch} used its launches after ${MAX_REPLANS} re-plans`
-    return { type: "park", repoKey, ticket, reason }
+  if (overCap === null && replansSincePark(ticket).length >= MAX_REPLANS) {
+    return { type: "park", repoKey, ticket, reason: `the plan on ${branch} used its launches after ${MAX_REPLANS} re-plans` }
   }
-  return { type: "order", kind: "replan", repoKey, ticket, pull, part, branch: replanBranch(ticket), stuckBranch: branch, model: workerApi.COORDINATOR_MODEL, openParts: openPartNumbers(ticket, partsOf(ticket), pulls, running.workers, branch), history: failureHistory(env, launches), ...(cause === null ? {} : { cause, extra: cause }), ...(overCap === null ? {} : { overCap }) }
+  // The owner order of 2026-12-11: an over-cap pull request closes and splits, within its own bound. A split that leaves no smaller piece parks the ticket at once.
+  if (overCap !== null) {
+    if (sizeReplansSincePark(ticket).length >= MAX_SIZE_REPLANS) return { type: "park", repoKey, ticket, reason: `the pull request on ${branch} is over the size cap (${overCap.join(", ")}) after ${MAX_SIZE_REPLANS} size re-plans` }
+    if (splitMadeNoProgress(ticket, branch, overCap)) return { type: "park", repoKey, ticket, reason: `the split left the piece on ${branch} over the size cap (${overCap.join(", ")}) and no smaller than the piece before it` }
+  }
+  const asked = overCap === null ? cause : cause ?? sizeSplitCause(branch, pull, overCap)
+  return { type: "order", kind: "replan", repoKey, ticket, pull, part, branch: replanBranch(ticket), stuckBranch: branch, model: workerApi.COORDINATOR_MODEL, openParts: openPartNumbers(ticket, partsOf(ticket), pulls, running.workers, branch), history: failureHistory(env, launches), ...(asked === null ? {} : { cause: asked, extra: asked }), ...(overCap === null ? {} : { overCap, closeOverCap: pull !== null }) }
 }
+
+/** The cause that a size re-plan order names: the branch is the source and the only answer is the split. */
+const sizeSplitCause = (branch, pull, overCap) => `The pull request${pull ? ` #${pull.number}` : ""} on the branch \`${branch}\`${pull ? ` (\`pull/${pull.number}/head\`)` : ""} is over the size cap (${overCap.join(", ")}).${pull ? " The driver closed it and kept its branch." : ""} The owner ordered that this work comes back as parts under the cap. End your final message with \`Plan: split\`, never \`Plan: fresh\`.`
 
 /**
  * The launch facts of one plan, newest first. A launch writes its facts file when it starts and adds its exit when it ends, so
@@ -2173,7 +2209,7 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
   const locked = lockReport(pull, lockContext)
   const capContext = { cwd: env.config.repos[repoKey], base: pull.baseSha, head: pull.headSha }
   // A re-plan record names the branch that it left. A pull request that is still open on it closes, unless it waits on the owner.
-  const replanned = ticket === null || waitingOnOwner ? undefined : replansOf(ticket).findLast((record) => record.branch === pull.headRef)
+  const replanned = ticket === null || waitingOnOwner ? undefined : replansOf(ticket).findLast((record) => record.branch === pull.headRef && record.plan !== SIZE_PLAN)
   const needsRetarget = pull.baseRef !== state.defaultBranch && !state.pulls.some((other) => !other.crossRepository && other.headRef === pull.baseRef && !mergedPulls.has(other))
   // While a worker runs on the branch, only the first Pullfrog request goes out. Every other action waits for the worker to exit.
   // A lock, a re-plan record, a retarget or the size cap holds that request too. A fork can name its head like a worker branch, so it is never held here.
@@ -2561,7 +2597,7 @@ const stopForRun = async (env, mem, row, result, name) => {
   if (row === null) return
   const limited = result.result?.usageLimitReached === true
   if (!limited && result.result?.authenticationFailed !== true) return
-  await stopAccount(env, mem, row, limited ? limitEnd(env, mem, row) : env.now() + HOUR_MS, limited ? `${name} hit a usage limit` : `${name} sign-in failed`)
+  await stopAccount(env, mem, row, limited ? limitEnd(env, mem, row) : env.now() + HOUR_MS, limited ? `${name} hit a usage limit` : `${name} sign-in failed`, { signIn: !limited })
 }
 
 /**
@@ -3539,7 +3575,8 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   const reviewMark = kind === "fix" && order.review?.submittedAt ? { reviewAt: order.review.submittedAt } : {}
   // `read` is the time up to which the order holds the ticket, so a note written while the tick ran is still a change.
   const readMark = { ...(ticket.readAt ? { read: ticket.readAt } : {}), ...(classStep ? { classStep: true } : {}) }
-  const launchRecord = { kind, part: part?.number ?? null, branch, pr: pull?.number ?? null, ...baseMergeMark, ...reviewMark, model: ranModel, ...runnerMark, ...rowMark, log: logName, ...readMark }
+  const sizeMark = kind === "replan" && Array.isArray(order.overCap) ? { overCap: { branch: stuck.branch, reasons: order.overCap } } : {}
+  const launchRecord = { kind, part: part?.number ?? null, branch, pr: pull?.number ?? null, ...baseMergeMark, ...sizeMark, ...reviewMark, model: ranModel, ...runnerMark, ...rowMark, log: logName, ...readMark }
   await env.github.comment("tickets", ticket.number, marked("launch", JSON.stringify({ ...launchRecord, at: startedIso })))
   ticket.comments.push({ kind: "launch", body: marked("launch", JSON.stringify({ ...launchRecord, at: startedIso })), createdAt: startedIso })
   const refusal = blocked()
@@ -3569,6 +3606,8 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
     mem.woken = true
     mem.wake()
   }))
+  // The size re-plan run started, so the over-cap pull request closes on this tick. A failed close leaves it open for the answer of the run to close.
+  if (order.closeOverCap && stuck?.pr != null) await closeOverCap(env, { repoKey, ticket, number: stuck.pr, branch: stuck.branch, overCap: order.overCap, part: stuck.partNumber }).catch((error) => log(env, `${repoKey}#${stuck.pr}`, "close-over-cap-failed", error.message))
   return null
 }
 
@@ -3901,7 +3940,7 @@ const stopAndRefund = async (env, mem, ticket, exit, result) => {
   if (result.result.refusedStart) holdRefused(env, mem, name, result.result.refusedStart, branch)
   // A worker of a login that no account holds now stops no account: the login is gone, so its limit binds no slot.
   else if (name === null) log(env, `ticket#${ticket.number}`, "stop-skipped", "the login of the worker ended on a stop, and no account holds it now")
-  else await stopAccount(env, mem, name, result.result.usageLimitReached ? limitEnd(env, mem, name) : env.now() + HOUR_MS, result.result.usageLimitReached ? "a worker hit a usage limit" : "a worker sign-in failed")
+  else await stopAccount(env, mem, name, result.result.usageLimitReached ? limitEnd(env, mem, name) : env.now() + HOUR_MS, result.result.usageLimitReached ? "a worker hit a usage limit" : "a worker sign-in failed", { signIn: !result.result.usageLimitReached })
   await refundLaunch(env, ticket, { kind, partNumber, branch, prNumber }, `${kind} on ${branch} starts again on ${result.result.refusedStart ? "a later tick" : "the other account"}`)
 }
 
@@ -3954,6 +3993,21 @@ const closeStuck = async (env, { repoKey, ticketNumber, number, branch, plan, co
   await env.github.closePull(repoKey, number)
   try { await env.github.deleteBranch(repoKey, branch) } catch (error) { log(env, `${repoKey}#${number}`, "branch-delete-failed", error.message) }
   await removeWorktrees(env, repoKey, [branch]).catch((error) => log(env, repoKey, "worktree-kept", error.message))
+}
+
+/**
+ * Closes an open pull request over the size cap, with a marked `replan` comment. Its branch stays: the re-plan run reads it as the source of the split.
+ * The `replan` record on the ticket comes first, so a crashed or killed run never leaves a closed pull request with a branch and no record: the plan takes a new branch.
+ * A record that fails to land leaves the pull request open.
+ */
+const closeOverCap = async (env, { repoKey, ticket, number, branch, overCap, part = null }) => {
+  const ticketNumber = ticket.number
+  const count = sizeReplansSincePark(ticket).length
+  const body = marked("replan", JSON.stringify({ plan: SIZE_PLAN, branch, pr: number, part, count, overCap, at: new Date(env.now()).toISOString() }))
+  await env.github.comment("tickets", ticketNumber, body)
+  ticket.comments.push({ kind: "replan", body, createdAt: new Date(env.now()).toISOString() })
+  await env.github.comment(repoKey, number, marked("replan", `Closed by the driver: the pull request is over the size cap (${overCap.join(", ")}). Its branch \`${branch}\` is kept. A re-plan run splits the work into parts under the cap. The answer of the run is on ${issueLink(env, ticketNumber)}.`))
+  await env.github.closePull(repoKey, number)
 }
 
 /**
@@ -4021,7 +4075,7 @@ const applyReplan = async (env, mem, states, exit, ticket, text) => {
  */
 const resumeReplans = async (env, tickets) => {
   for (const ticket of tickets) {
-    const record = replansOf(ticket).at(-1)
+    const record = replansOf(ticket).findLast((entry) => entry.plan !== SIZE_PLAN)
     if (typeof record?.note === "string" && !ticket.comments.some((entry) => entry.kind === "replan-note" && bodyAfterMarker(entry).trim() === record.note.trim())) {
       log(env, `ticket#${ticket.number}`, "replan note-resumed", `re-plan ${record.count}`)
       const body = marked("replan-note", record.note)
@@ -4233,6 +4287,62 @@ const applyTicketFile = async (env, ticket, { worktree, ticketBody }, result) =>
   log(env, item, "ticket-body", "the driver wrote the body of the class step")
 }
 
+/**
+ * The refusal of a `DONE: <url>` answer, as `{ reason, owner }`, or null when it closes the ticket. The answer counts only for a clean build run
+ * that leaves no commit that main lacks, no queued push and no open pull request, on a ticket with no other open part and no label that holds it for the owner. It then meets the bars
+ * of every other close: the Bug permanent fix rule (the failure goes to the owner), no real `Measure:` line and no newer ticket change.
+ */
+const doneRefusal = async (env, mem, tickets, states, exit) => {
+  const { kind, repoKey, branch, partNumber, worktree, result } = exit
+  if (kind !== "build" && kind !== "build part") return { reason: `a ${kind} run` }
+  if ((result.exitCode ?? 0) !== 0 || result.killReason) return { reason: "the run did not exit 0" }
+  const ticket = tickets.find((entry) => entry.number === exit.ticketNumber)
+  if (ticket === undefined) return { reason: "the ticket is not open" }
+  if (env.dryRun) return { reason: "a dry run" }
+  const held = [OWNER, OWNER_WORK].find((label) => ticket.labels.includes(label))
+  if (held !== undefined) return { reason: `the ticket carries ${held}` }
+  // The close deletes the branch, so every commit that main lacks counts, also one of an earlier launch, and so does a queued push of the branch.
+  const commits = await env.git(worktree, ["log", "--format=%H", `origin/${PROTECTED_BRANCH}..HEAD`])
+  if (commits.status !== 0) return { reason: "the commits of the branch are unreadable" }
+  if (commits.stdout.trim() !== "") return { reason: "the branch has a commit that main lacks" }
+  if (readPushes(env).some((entry) => samePush(entry, { repoKey, branch }))) return { reason: "the branch has a queued push" }
+  if (findPullByBranch(states, branch) !== undefined || await openPullNumber(env, repoKey, branch) !== null) return { reason: "a pull request is open on the branch" }
+  const history = await mergedHistory(env, mem, ticket, { fresh: true })
+  const open = partsOf(ticket).filter((entry) => entry.number !== partNumber && !partIsDone(ticket, entry, history))
+  const tracked = states.some((state) => state.pulls.some((pull) => !pull.crossRepository && pull.tracks === ticket.number))
+  const working = runningWorkers(env, mem).workers.some(({ record }) => record.ticketNumber === ticket.number && record.branch !== branch)
+  if (open.length > 0 || tracked || working) return { reason: "the ticket has an open part" }
+  if (measureOf(ticket.body)?.real === true) return { reason: "the ticket has a real Measure line and a worker's word is no measured number" }
+  // The close ends the ticket as a `Remaining: none` merge would, so the permanent fix rule of the merge bar holds here too.
+  const ending = { number: 0, body: "Remaining: none" }
+  const fix = await permanentFixOfTicket(env, ticket.repoKey, ending, ticket)
+  const failures = fixFailures(ending, fix)
+  if (failures.length > 0) return { reason: `the permanent fix rule fails on ${failures.join(", ")}`, owner: fixReason(`ticket#${ticket.number}`, failures, fix, "close on a DONE answer") }
+  if (finishedChangeOf(ticket, history) !== null) return { reason: "a newer ticket change is not in a merged pull request" }
+  return null
+}
+
+/** Closes the ticket that a clean build run proved done: one `done` comment with the evidence and the branch, the close, and the worktree. Returns true when it closed. */
+const closeDoneTicket = async (env, mem, tickets, states, exit) => {
+  const { repoKey, branch, result } = exit
+  const item = `ticket#${exit.ticketNumber}`
+  const refusal = await doneRefusal(env, mem, tickets, states, exit)
+  if (refusal !== null) {
+    log(env, item, "done-refused", refusal.reason)
+    if (refusal.owner === undefined) return false
+    await needsOwner(env, mem, { ticket: tickets.find((entry) => entry.number === exit.ticketNumber), reason: refusal.owner })
+    return true
+  }
+  const ticket = tickets.find((entry) => entry.number === exit.ticketNumber)
+  log(env, item, "close", `the build run on ${branch} found the work done: ${result.result.done}`)
+  await env.github.comment("tickets", ticket.number, marked("done", `Done, found by the build run on \`${branch}\`: ${result.result.done}`))
+  await env.github.closeTicket(ticket.number)
+  await say(env, { key: `ticket#${ticket.number} finished`, lines: [`✅ O Orbit terminou: ${cut(ticket.title, TITLE_LIMIT)}`, "O trabalho já estava pronto."], link: issueLink(env, ticket.number) })
+  mem.merged.delete(ticket.number)
+  await removeWorktrees(env, repoKey, [branch])
+  return true
+}
+
 /** What a worker's exit leaves to do: records, a pause, a question, or a findings comment. */
 const reapExit = async (env, mem, tickets, states, exit) => {
   const { kind, repoKey, branch, partNumber, prNumber, headBefore, worktree, logFile, account, startedAt, result } = exit
@@ -4272,6 +4382,7 @@ const reapExit = async (env, mem, tickets, states, exit) => {
   if (kind !== "find" && result.sessionId && exitRunner === "claude") await recordSession(env, ticket, exit, result.sessionId).catch((error) => log(env, item, "error", `the session is not recorded: ${error.message}`))
   if (result.result.needsDecision && isSizeCapQuestion(result.result.needsDecision)) return settleSizeCapQuestion(env, { ticket, branch, question: result.result.needsDecision })
   if (result.result.needsDecision) return needsOwner(env, mem, { ticket, reason: `${branch}: NEEDS_DECISION: ${result.result.needsDecision}` })
+  if (result.result.done && await closeDoneTicket(env, mem, tickets, states, exit)) return
   if (kind === "replan") {
     await applyReplan(env, mem, states, exit, ticket, textOf(tail))
     return removeWorktrees(env, repoKey, [branch])
@@ -4337,6 +4448,7 @@ const removeWorktrees = async (env, repoKey, branches) => {
 }
 
 const UNPUSHED = "a commit is unpushed"
+const SWEEP_LATE = "the sweep is past its budget"
 
 /**
  * The reason a worktree stays, or null when it is finished: its branch has a merged pull request and no open one, the tree has no
@@ -4345,6 +4457,7 @@ const UNPUSHED = "a commit is unpushed"
  * when the tick could not read the repository. A branch in it has its answer with no GitHub read.
  * `pullsOf` answers the pull requests of the branch from the one read of the repository that the sweep shares.
  * `sweep` holds the `cache` of the reasons that cost a GitHub read or a walk, and the `signal` of what this tick read for the branch.
+ * No walk starts when `sweep.late()`: the answer is then `SWEEP_LATE`.
  * An unchanged branch, head and signal keep the cached reason with no GitHub read and no walk. A reason that names nested paths
  * holds only while each path exists, and a commit that was unpushed holds only while no remote branch has it.
  */
@@ -4366,6 +4479,7 @@ const worktreeStayReason = async (env, repoKey, entry, directories, registered, 
   if (merged.length === 0) return keep("no pull request of the branch is merged")
   // The merged head is on GitHub. Any other head needs a remote branch that holds it.
   if (!merged.some((candidate) => candidate.headRefOid === head) && !(await pushed())) return keep(UNPUSHED)
+  if (sweep.late()) return SWEEP_LATE
   const found = nestedRepositories(env, entry.path, registered)
   return found.nested.length > 0 ? keep(found.reason, found.nested) : found.reason
 }
@@ -4422,11 +4536,12 @@ const sweepTimer = (env) => {
  * Removes each finished worktree of the ui, api and landing repositories, except the primary checkout and the driver's own worktree.
  * A removal never forces: git refuses a changed tree. A worktree that stays is logged once for each reason.
  * The checks of up to `SWEEP_PARALLEL` worktrees run at once, and the removals run one after the other in list order.
+ * After the first worktree, no check, walk or removal starts past `SWEEP_BUDGET_MS`. `mem.sweepCursor` holds the worktrees that this
+ * sweep did not reach, and the next sweep starts at the first of them that still exists.
  * The sweep logs its wall-clock seconds and the seconds of each phase: lsof, git, gh, find and removal.
  */
 const sweepWorktrees = async (env, mem, states = []) => {
   const gate = createGate(SWEEP_PARALLEL)
-  const seen = new Set()
   const startedAt = env.clock()
   const { phases, timed, timedSync } = sweepTimer(env)
   const timedEnv = {
@@ -4450,6 +4565,7 @@ const sweepWorktrees = async (env, mem, states = []) => {
     try { lists.set(repoKey, parseWorktreeList(await gitText(timedEnv, env.config.repos[repoKey], ["worktree", "list", "--porcelain"]))) } catch (error) { registered = null; log(env, repoKey, "worktree-sweep-error", error.message) }
   }
   if (registered !== null) registered = [...lists.values()].flat().map((entry) => entry.path)
+  const candidates = []
   for (const repoKey of REPOSITORY_KEYS) {
     const repoPath = env.config.repos[repoKey]
     const listed = lists.get(repoKey)
@@ -4461,32 +4577,48 @@ const sweepWorktrees = async (env, mem, states = []) => {
     const branches = entries.filter((entry) => !openHeads?.has(entry.branch)).map((entry) => entry.branch)
     let read = null
     const pullsOf = async (branch) => (await (read ??= sweepPullsOf(timedEnv, repoKey, branches))).get(branch)
-    // An open pull request ends the cached reason of its branch.
+    // An open pull request ends the cached reason of its branch, also for a worktree that this sweep does not reach.
     for (const entry of entries) if (openHeads?.has(entry.branch)) mem.sweepCache.delete(entry.path)
-    const reasons = entries.map((entry) => gate(() => worktreeStayReason(timedEnv, repoKey, entry, readDirectories, registered, openHeads, pullsOf, { cache: mem.sweepCache, signal: sweepSignalOf(mem, state, entry.branch) }).catch((error) => `unreadable: ${error.message}`)))
-    for (const [index, entry] of entries.entries()) {
-      seen.add(entry.path)
-      const reason = await reasons[index]
-      if (reason !== null) {
-        if (mem.keptWorktrees.get(entry.path) !== reason) { mem.keptWorktrees.set(entry.path, reason); log(env, repoKey, "worktree-stays", `${entry.path}: ${reason}`) }
-        continue
-      }
-      const removed = await timed("removal", () => env.git(repoPath, [...WORKTREE_REMOVE_ARGUMENTS, entry.path]))
-      if (removed.status !== 0) {
-        const failure = `removal refused: ${removed.stderr.trim()}`
-        if (mem.keptWorktrees.get(entry.path) !== failure) { mem.keptWorktrees.set(entry.path, failure); log(env, repoKey, "worktree-stays", `${entry.path}: ${failure}`) }
-        continue
-      }
-      mem.keptWorktrees.delete(entry.path)
-      mem.sweepCache.delete(entry.path)
-      await timed("removal", () => env.git(repoPath, ["branch", "-D", entry.branch]))
-      log(env, repoKey, "worktree-removed", `${entry.path}, branch ${entry.branch}`)
-    }
+    candidates.push(...entries.map((entry) => ({ repoKey, repoPath, entry, state, openHeads, pullsOf })))
   }
-  for (const path of mem.keptWorktrees.keys()) if (!seen.has(path)) mem.keptWorktrees.delete(path)
-  if (registered !== null) for (const path of mem.sweepCache.keys()) if (!seen.has(path)) mem.sweepCache.delete(path)
+  const paths = candidates.map(({ entry }) => entry.path)
+  const first = Math.max(0, paths.indexOf(mem.sweepCursor.find((path) => paths.includes(path))))
+  const ordered = [...candidates.slice(first), ...candidates.slice(0, first)]
+  // The first worktree of a sweep always runs to its end, so each sweep moves on.
+  const late = (index) => index > 0 && env.clock() - startedAt >= SWEEP_BUDGET_MS
+  const checks = ordered.map(({ repoKey, entry, state, openHeads, pullsOf }, index) => gate(async () => {
+    if (late(index)) return SWEEP_LATE
+    const sweep = { cache: mem.sweepCache, signal: sweepSignalOf(mem, state, entry.branch), late: () => late(index) }
+    return worktreeStayReason(timedEnv, repoKey, entry, readDirectories, registered, openHeads, pullsOf, sweep).catch((error) => `unreadable: ${error.message}`)
+  }))
+  let stoppedAt = null
+  for (const [index, { repoKey, repoPath, entry }] of ordered.entries()) {
+    const reason = await checks[index]
+    // A finished tree whose removal would start late waits too: the next sweep checks it again before it goes.
+    if (reason === SWEEP_LATE || (reason === null && late(index))) { stoppedAt = index; break }
+    if (reason !== null) {
+      if (mem.keptWorktrees.get(entry.path) !== reason) { mem.keptWorktrees.set(entry.path, reason); log(env, repoKey, "worktree-stays", `${entry.path}: ${reason}`) }
+      continue
+    }
+    const removed = await timed("removal", () => env.git(repoPath, [...WORKTREE_REMOVE_ARGUMENTS, entry.path]))
+    if (removed.status !== 0) {
+      const failure = `removal refused: ${removed.stderr.trim()}`
+      if (mem.keptWorktrees.get(entry.path) !== failure) { mem.keptWorktrees.set(entry.path, failure); log(env, repoKey, "worktree-stays", `${entry.path}: ${failure}`) }
+      continue
+    }
+    mem.keptWorktrees.delete(entry.path)
+    mem.sweepCache.delete(entry.path)
+    await timed("removal", () => env.git(repoPath, ["branch", "-D", entry.branch]))
+    log(env, repoKey, "worktree-removed", `${entry.path}, branch ${entry.branch}`)
+  }
+  // A check that started before the stop ends before the sweep returns.
+  await Promise.all(checks)
+  mem.sweepCursor = stoppedAt === null ? [] : ordered.slice(stoppedAt).map(({ entry }) => entry.path)
+  for (const path of mem.keptWorktrees.keys()) if (!paths.includes(path)) mem.keptWorktrees.delete(path)
+  if (registered !== null) for (const path of mem.sweepCache.keys()) if (!paths.includes(path)) mem.sweepCache.delete(path)
   const seconds = (ms) => `${Math.round(ms / 1000)}s`
-  log(env, "worktrees", "sweep", [`total ${seconds(env.clock() - startedAt)}`, ...Object.entries(phases).map(([phase, ms]) => `${phase} ${seconds(ms)}`)].join(", "))
+  const stop = stoppedAt === null ? [] : [`stopped after ${stoppedAt} of ${ordered.length} worktrees`]
+  log(env, "worktrees", "sweep", [`total ${seconds(env.clock() - startedAt)}`, ...Object.entries(phases).map(([phase, ms]) => `${phase} ${seconds(ms)}`), ...stop].join(", "))
 }
 
 const MERGED_FIELDS = "number,body,mergedAt,headRefName,mergeCommit"
@@ -5044,7 +5176,7 @@ const decidePace = (env, mem, running, allowances, { name, table = name, pace: c
     ? { state: "unpaced", utilization: reading?.utilization ?? null, resetsAt: reading?.resetsAt ?? null, line: null, slots: workers, stopped: false }
     : paceState({ reading, now: env.now(), allowance: allowances[name], workersRun: busy > 0, cap, workers, from: row?.from ?? null, until: row?.until ?? null })
   const stopped = pace.stopped || state.stoppedUntil !== null || state.heldUntil !== null
-  return { ...pace, name, table, runner, key: state.account?.key ?? null, weekly: pace.stopped, limitedUntil: state.stoppedUntil, heldUntil: state.heldUntil, stopped, running: busy, free: stopped ? 0 : Math.max(0, pace.slots - busy) }
+  return { ...pace, name, table, runner, key: state.account?.key ?? null, weekly: pace.stopped, limitedUntil: state.stoppedUntil, signInStop: state.stoppedUntil !== null && state.signInStop === true, heldUntil: state.heldUntil, stopped, running: busy, free: stopped ? 0 : Math.max(0, pace.slots - busy) }
 }
 
 /**
@@ -5089,7 +5221,7 @@ const logPace = (env, paces, startedAt, phases) => {
   const figure = (value) => (value === null ? "unknown" : value.toFixed(3))
   const describeAccount = (pace) => (pace.state === "absent"
     ? `${pace.table ?? pace.name} none`
-    : `${pace.table ?? pace.name}${pace.runner === "claude" || pace.runner === undefined ? "" : ` ${pace.runner}`} ${pace.key ?? "unknown"}: utilization ${figure(pace.utilization)}, line ${pace.state === "unpaced" ? "off" : figure(pace.line)}, slots ${pace.slots}, running ${pace.running}, free ${pace.free}, stop ${pace.stopped ? "yes" : "no"}${pace.limitedUntil === null ? "" : ` (usage limit until ${new Date(pace.limitedUntil).toISOString()})`}${pace.heldUntil === null || pace.heldUntil === undefined ? "" : ` (held until ${new Date(pace.heldUntil).toISOString()})`}`)
+    : `${pace.table ?? pace.name}${pace.runner === "claude" || pace.runner === undefined ? "" : ` ${pace.runner}`} ${pace.key ?? "unknown"}: utilization ${figure(pace.utilization)}, line ${pace.state === "unpaced" ? "off" : figure(pace.line)}, slots ${pace.slots}, running ${pace.running}, free ${pace.free}, stop ${pace.stopped ? "yes" : "no"}${pace.limitedUntil === null ? "" : ` (${pace.signInStop ? "sign-in stop" : "usage limit"} until ${new Date(pace.limitedUntil).toISOString()})`}${pace.heldUntil === null || pace.heldUntil === undefined ? "" : ` (held until ${new Date(pace.heldUntil).toISOString()})`}`)
   const names = [MAIN, ...Object.keys(paces).filter((name) => name !== MAIN)].filter((name) => paces[name])
   const tickSeconds = Math.round((env.clock() - startedAt) / 1000)
   const sweepMs = phases.find((phase) => phase.name === "sweep")?.ms ?? 0
@@ -5742,8 +5874,6 @@ const runTick = async (env, mem) => {
       logChange(env, mem, { scope: `wait ticket#${ticket.number}`, signature: decision, item: `ticket#${ticket.number}`, action: "wait", reason: decision.replace(/^wait: /, "") })
     }
     markPhase("launch")
-    await sweepWorktrees(env, mem, states).catch((error) => log(env, "worktrees", "error", error.message))
-    markPhase("sweep")
     // The questions run, the harness review and the finding run start on the first claude row with room, the row `main` first.
     const runRows = runRowsOf(mem, paces, new Set([...limitSeen.rows, ...(env.claudeRows ?? []).filter((entry) => entry.marked).map((entry) => entry.name)]))
     const runBlock = holdReason ?? (runRows.length > 0 ? null : limitSeen.rows.size > 0 ? limitStop() : "no claude row has room")
@@ -5758,6 +5888,9 @@ const runTick = async (env, mem) => {
       if (rung !== null) await startFinding(env, mem, { blocked: runBlock, free, row: declared }).catch((error) => log(env, FINDING_RUN.stem, "error", error.message))
     }
     markPhase("finder")
+    // Last of the tick's launches: no worker or run waits for the sweep.
+    await sweepWorktrees(env, mem, states).catch((error) => log(env, "worktrees", "error", error.message))
+    markPhase("sweep")
   }
   if (!env.dryRun && env.now() - mem.lastIntakeAt >= HOUR_MS) {
     mem.lastIntakeAt = env.now()

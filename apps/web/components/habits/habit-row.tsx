@@ -202,7 +202,7 @@ function HabitRowView({
   const { rowRef, narrow } = useHabitRowMetadataFit(JSON.stringify([habit.id, meta, selectMode, selected, structuralColumn, hasChildren, menuItems.length > 0, child, depth, depthSupportingMeta]), largeText, measureRef, loggedParent)
   const supportingMeta = depthSupportingMeta || narrow
   const isChild = child || depth > 0
-  const titleSize = isChild ? 14 : 17
+  const titleSize = isChild ? 'sm' : 'md'
   const emojiSize = isChild ? 16 : 22
   const wellSize = isChild ? 32 : 46
   const wellRadius = 12
@@ -220,9 +220,9 @@ function HabitRowView({
     else onLog?.()
   }
 
-  function getTitleColor(): string {
-    if (loggedParent) return 'var(--habit-row-meta-color)'
-    return isChild ? 'var(--fg-2)' : 'var(--fg-1)'
+  function getTitleTone() {
+    if (loggedParent) return 'meta'
+    return isChild ? 'fg2' : 'fg1'
   }
 
   const primaryContent = (
@@ -241,7 +241,7 @@ function HabitRowView({
         largeText={largeText}
         habit={habit}
         titleSize={titleSize}
-        titleColor={getTitleColor()}
+        titleTone={getTitleTone()}
         visibleMeta={visibleMeta}
         hiddenNextDueLabel={hiddenNextDue?.label}
       />

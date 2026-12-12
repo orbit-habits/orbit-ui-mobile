@@ -300,10 +300,11 @@ describe('AboutScreen', () => {
         flexShrink: fact === 'account' ? 0 : 1,
         minWidth: 0,
       })
-      expect(flattenedStyle(tree.root.findAll((node) => node.props.testID === `about-fact-${fact}-value`)[0]!)).toMatchObject({
+      const value = tree.root.findAll((node) => node.type === 'Text' && node.props.testID === `about-fact-${fact}-value` && flattenedStyle(node).opacity !== 0)[0]!
+      expect(flattenedStyle(value)).toMatchObject({
         flexShrink: 1,
         minWidth: 0,
-        maxWidth: '100%',
+        ...(fact === 'version' ? { maxWidth: '100%' } : {}),
       })
     }
   })

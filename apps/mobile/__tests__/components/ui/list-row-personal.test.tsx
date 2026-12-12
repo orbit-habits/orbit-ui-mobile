@@ -30,14 +30,14 @@ describe('personal account row', () => {
       })
       return tree.root.findAll((node) => String(node.type) === 'Text' && node.props.importantForAccessibility !== 'no-hide-descendants').map((node) => StyleSheet.flatten(node.props.style) as { lineHeight: number; fontSize: number })
     }
-    for (const style of await measure(['Pessoa com nome completo e descrição longa'])) expect(style.lineHeight / style.fontSize).toBe(1.25)
+    for (const style of await measure(['Pessoa com nome completo e descrição longa'])) expect(style.lineHeight / style.fontSize).toBeCloseTo(1.3, 6)
     const twoLineStyles = await measure(['Pessoa com nome ', 'completo e descrição longa'])
     expect(twoLineStyles).toHaveLength(4)
     for (const style of twoLineStyles) expect(style.lineHeight / style.fontSize).toBeGreaterThanOrEqual(1.4)
     const longStyles = await measure(['Pessoa com nome ', 'completo e descrição ', 'longa'])
     expect(longStyles).toHaveLength(expanded ? 6 : 4)
     for (const style of longStyles) expect(style.lineHeight / style.fontSize).toBeGreaterThanOrEqual(1.4)
-    for (const style of await measure(['Pessoa com nome completo e descrição longa'])) expect(style.lineHeight / style.fontSize).toBe(1.25)
+    for (const style of await measure(['Pessoa com nome completo e descrição longa'])) expect(style.lineHeight / style.fontSize).toBeCloseTo(1.3, 6)
     await act(() => tree.update(<></>))
   })
 

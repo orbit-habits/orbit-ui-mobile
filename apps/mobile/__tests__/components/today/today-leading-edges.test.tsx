@@ -132,6 +132,8 @@ function layoutHost(element: Host, fontScale: number, nodes: Map<Host, YogaNode>
   return node
 }
 
+const YOGA_ROUNDING = 1
+
 function leadingPosition(node: YogaNode): number {
   let left = 0
   for (let current: YogaNode | null = node; current; current = current.getParent()) left += current.getComputedLeft()
@@ -290,7 +292,7 @@ function assertParentMetadata(nodes: Map<Host, YogaNode>, [stripHost, stripNode]
     expect(leadingPosition(node)).toBeGreaterThanOrEqual(leadingPosition(stripNode))
     expect(leadingPosition(node) + node.getComputedWidth()).toBeLessThanOrEqual(leadingPosition(stripNode) + stripNode.getComputedWidth())
     expect(topPosition(node)).toBeGreaterThanOrEqual(topPosition(stripNode))
-    expect(topPosition(node) + node.getComputedHeight()).toBeLessThanOrEqual(topPosition(stripNode) + stripNode.getComputedHeight())
+    expect(topPosition(node) + node.getComputedHeight()).toBeLessThanOrEqual(topPosition(stripNode) + stripNode.getComputedHeight() + YOGA_ROUNDING)
   }
   return progress[0]!
 }

@@ -12,8 +12,10 @@ import { PillButton, PillLink } from '@/components/ui/pill-button'
 import { ProBadge } from '@/components/ui/pro-badge'
 import { PickerRow } from '@/components/ui/picker-row'
 import { SettingsGroup } from '@/components/ui/settings-group'
+import { PersonalText } from '@/components/ui/personal-text'
 import { QuestionFlow } from '@/components/ui/question-flow'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
+import { measurePersonalTextFit } from '@/__tests__/support/personal-text'
 import { FLOW_HEIGHT, FLOW_LOCALES, FLOW_WIDTHS, centreOffset, compileAppStylesheet, measureFlowMarkup, stubViewportMedia } from '@/__tests__/support/flow-layout'
 
 vi.mock('@/lib/posthog', () => ({ captureGuidedFlowEvent: vi.fn() }))
@@ -172,6 +174,23 @@ describe('guided flow label fit in Chromium', () => {
     view.unmount()
     const layout = await measureFlowMarkup(browser, stylesheet, width, markup)
     expect(layout.fitLabels).toEqual(values.map((label) => ({ label, clipped: false })))
+  }, 60_000)
+
+  it.each(FLOW_WIDTHS)('draws each typed name through Text fit user on two lines at most, inside the column, at %s px', async (width) => {
+    stubViewportMedia(width)
+    const names = ['Beber água antes do café da manhã e depois do treino', 'Saúde, Trabalho, Casa, Estudos e Família', 'Ler', 'nome.muito.longo.sem.espacos@example.com']
+    const view = render(<>{names.flatMap((name) => [1, 2].map((lines) => <PersonalText key={`${name}${lines}`} lines={lines as 1 | 2} role="body" tone="fg1">{name}</PersonalText>))}</>)
+    const markup = view.container.innerHTML
+    view.unmount()
+    const fits = await measurePersonalTextFit(browser, stylesheet, width, markup)
+    expect(fits).toHaveLength(names.length * 2)
+    fits.forEach((fit, index) => {
+      const lines = index % 2 === 0 ? 1 : 2
+      expect(fit.fit, `${names[Math.floor(index / 2)]}`).toBe('user')
+      expect(fit.lines, `${names[Math.floor(index / 2)]} at ${width}`).toBeLessThanOrEqual(lines)
+      expect(fit.right, `${names[Math.floor(index / 2)]} at ${width}`).toBeLessThanOrEqual(fit.columnRight + 0.5)
+      expect(fit.left).toBeGreaterThanOrEqual(fit.columnLeft - 0.5)
+    })
   }, 60_000)
 
   it.each(FLOW_WIDTHS)('draws each Chip label as one whole app label that no box clips, at %s px', async (width) => {

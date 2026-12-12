@@ -634,12 +634,6 @@ select[aria-hidden="true"] {
 .orbit-sheet-full-title {
   margin: var(--orbit-space-0);
   padding-bottom: var(--orbit-space-16);
-  font-family: var(--font-sans);
-  font-size: 1.0625rem;
-  line-height: 1.55;
-  color: var(--fg-1);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .orbit-sheet-close {
