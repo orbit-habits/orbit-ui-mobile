@@ -2617,9 +2617,36 @@ const stopForRun = async (env, mem, row, result, name) => {
   await stopAccount(env, mem, row, limited ? limitEnd(env, mem, row) : env.now() + HOUR_MS, limited ? `${name} hit a usage limit` : `${name} sign-in failed`, { signIn: !limited })
 }
 
+const ALERT_FINDING = /^alert https:\/\/github\.com\/([^/\s]+\/[^/\s]+)\/security\/(dependabot|code-scanning|secret-scanning)\/(\d+)$/
+
+/**
+ * The live `state` of the GitHub alert that a finding key names, or null for a finding that is no alert.
+ * A failed read, or an alert with no state, logs `finding unread` and gives "unread".
+ */
+const alertState = async (env, key) => {
+  const alert = ALERT_FINDING.exec(key)
+  if (alert === null) return null
+  const [, slug, type, number] = alert
+  try {
+    const state = (await env.gh(["api", `repos/${slug}/${type}/alerts/${number}`, "--jq", ".state // empty"])).trim()
+    if (state === "") throw new Error("the alert has no state")
+    return state
+  } catch (error) {
+    log(env, "finding", "unread", `${key}: ${error.message}`)
+    return "unread"
+  }
+}
+
+/** Drops a finding whose alert is no longer open: nothing is left to file and nobody has to hear of it. */
+const dropStaleFinding = (env, key, state) => {
+  dropFinding(env, key)
+  log(env, "finding", "none", `${key}: the alert is ${state}`)
+}
+
 /**
  * After a finding run: a ticket with the key ends the finding. No ticket keeps it for the retry, and the second miss opens a `needs:owner` notice.
  * A run that ends on a usage limit or a sign-in failure is no miss: it gives its try back, stops its account (as `stopAndRefund` does) and opens no notice.
+ * An alert that is no longer open ends the finding with no notice. An unread alert stays queued.
  */
 const endFinding = async (env, mem, row, finding, result) => {
   let filed
@@ -2638,19 +2665,26 @@ const endFinding = async (env, mem, row, finding, result) => {
   const tries = readFindings(env.stateDir).find((entry) => entry.key === finding.key)?.tries ?? FINDING_TRIES
   const cause = result.killReason ?? (result.exitCode === 0 ? "the run filed no ticket" : `exit ${result.exitCode ?? result.spawnError ?? "none"}`)
   if (tries < FINDING_TRIES) return log(env, "finding", "retry", `${finding.key}: ${cause}`)
+  const state = await alertState(env, finding.key)
+  if (state === "unread") return
+  if (state !== null && state !== "open") return dropStaleFinding(env, finding.key, state)
   dropFinding(env, finding.key)
   await openProblem(env, { title: findingNoticeTitle(finding.key), body: `Two \`/ticket --auto\` runs filed no ticket for ${findingLine(finding.key)}. Last cause: ${cause}.\n\nTitle: ${finding.title}\n\n${finding.body}`, notice: { key: `finding ${finding.key}`, lines: ["⚠️ O driver do Orbit não conseguiu abrir o ticket de um achado.", cut(finding.key, DETAIL_LIMIT)] } })
 }
 
 /**
  * Starts the `/ticket --auto` run of the first queued finding when no finding run is live, a slot of the first claude row with room is free.
- * The run is a detached child with a timeout and holds the slot until it ends. An open ticket with the key ends the finding first.
+ * The run is a detached child with a timeout and holds the slot until it ends. An open ticket with the key ends the finding first,
+ * and so does an alert that is no longer open. An unread alert moves to the back of the queue, so it never holds up the other findings.
  */
 const startFinding = async (env, mem, { blocked, free, row }) => {
   if (!env.driverWorktree || blocked !== null || row === null || (free[row] ?? 0) <= 0 || runLive(env, mem, FINDING_RUN)) return
   const [next] = readFindings(env.stateDir)
   if (next === undefined) return
   if (await filedFinding(env, next) !== null) return dropFinding(env, next.key)
+  const state = await alertState(env, next.key)
+  if (state === "unread") return writeFindings(env.stateDir, [...readFindings(env.stateDir).filter((entry) => entry.key !== next.key), next])
+  if (state !== null && state !== "open") return dropStaleFinding(env, next.key, state)
   writeFindings(env.stateDir, readFindings(env.stateDir).map((entry) => (entry.key === next.key ? { ...entry, tries: entry.tries + 1 } : entry)))
   free[row] -= 1
   mem.findingRow = row

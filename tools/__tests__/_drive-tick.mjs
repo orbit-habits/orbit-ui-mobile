@@ -78,7 +78,7 @@ const gitDirOf = (stateDir) => {
   return dir
 }
 
-const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], fixRelease = null, auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], workerRuns = null, judgeReport = null, judgeLock = null, ownerStepProblems = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." }, ticketRepository = REPOSITORY, formerRepositories = [], projectOwner = "thomasluizon", localBranches = [] } = {}) => {
+export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] }, routes = [], gitRoutes = [], reading = { utilization: 0.1, resetsAt: RESETS_AT, at: NOW - 5 * MINUTE }, token = "token", ownerToken = "owner-token", dryRun = false, runs = [], failedSteps = [], limit = null, probeReading = undefined, unmet = [], fixRelease = null, auth = AUTH, stateDirectory = null, allowance = null, occupants = [], directories = [], driver = null, workerAuth = null, workerReading = null, workerProbeReading = undefined, releasePorts = null, dependencies = { action: "clone", ms: 40, directories: ["", "apps/web"], reason: null }, sessions = true, board = [], workerRuns = null, judgeReport = null, judgeLock = null, ownerStepProblems = null, gateReview = { verdict: "pass", summary: "Driver tests pass and no safety rule gets weaker." }, ticketRepository = REPOSITORY, formerRepositories = [], projectOwner = "thomasluizon", localBranches = [] } = {}) => {
   const calls = []
   const messages = []
   let elapsed = 0
@@ -249,7 +249,7 @@ const keepWrites = (scene, tickets, pulls = null) => {
   }
 }
 
-const only = (calls, name) => calls.filter((entry) => entry[0] === name)
+export const only = (calls, name) => calls.filter((entry) => entry[0] === name)
 /** What a park writes for one number: the labels added, the `parked` comments, the `needs-owner` comments and the notifications. */
 const parkWrites = (scene, number = 7) => {
   const texts = scene.calls.filter((entry) => entry[0] === "comment" && entry[2] === number).map((entry) => entry[3])
@@ -539,7 +539,7 @@ const BUG_LABELS = ["repo:ui", "Bug", "harness"]
 const NOTICE_OWNER = [OWNER_LABEL, "notice"]
 const NOTICE_BUG = [...BUG_LABELS, "notice"]
 /** The findings that the driver queued for a `/ticket --auto` run: the `{ key, title, labels, body }` that a `createTicket` call held before. */
-const queued = (scene) => { try { return JSON.parse(readFileSync(join(scene.env.stateDir, "findings.json"), "utf8")) } catch { return [] } }
+export const queued = (scene) => { try { return JSON.parse(readFileSync(join(scene.env.stateDir, "findings.json"), "utf8")) } catch { return [] } }
 
 const STOP_ISSUE_TITLE = "Driver stopped: weekly usage reached 90%"
 const pending = () => new Promise(() => {})
@@ -5179,7 +5179,7 @@ const finderCases = async () => {
   await deep.run()
   same("drive: finder: a fix on a closed ticket behind 500 newer closed tickets still ends the finding with no run", [findingRuns(deep).length, queued(deep).length], [0, 0])
 
-  const alert = finder({ routes: [["repos/thomasluizon/ui/dependabot/alerts", JSON.stringify([{ html_url: "https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/9", security_advisory: { summary: "Bad" }, dependency: { package: { name: "pkg" } } }])]] })
+  const alert = finder({ routes: [["repos/thomasluizon/orbit-ui-mobile/dependabot/alerts/9", "open\n"],["repos/thomasluizon/ui/dependabot/alerts",JSON.stringify([{ html_url: "https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/9", security_advisory: { summary: "Bad" }, dependency: { package: { name: "pkg" } } }])]] })
   await alert.run()
   same("drive: finder: with a green main the alert rung runs the intake now and queues each alert", queued(alert).map((entry) => entry.key), ["alert https://github.com/thomasluizon/orbit-ui-mobile/security/dependabot/9"])
 
@@ -5231,10 +5231,10 @@ const finderCases = async () => {
   same("drive: finder: a slow look for work is named as its own phase of the tick", slow.messages.some((line) => line.includes("; slowest finder 150s;")), true)
 }
 
-const FINDING = { key: "flake ui Tool Tests", title: "Flaky check: Tool Tests", labels: ["repo:ui", "Bug"], body: "The check failed.", tries: 0 }
+export const FINDING = { key: "flake ui Tool Tests", title: "Flaky check: Tool Tests", labels: ["repo:ui", "Bug"], body: "The check failed.", tries: 0 }
 const FINDING_ORDER = "/ticket --auto\n\nThis run has no owner and no approval gate. Ask nothing and decide each choice with your recommendation. Write the lines `Filed by: driver` and `Finding: flake ui Tool Tests` in each ticket body.\n\nFinding: flake ui Tool Tests\nTitle: Flaky check: Tool Tests\nLabels: repo:ui, Bug\n\nThe check failed."
-const findingRuns = (scene) => scene.launched.filter((entry) => entry.order.startsWith("/ticket --auto\n"))
-const writeQueue = (scene, list) => writeFileSync(join(scene.env.stateDir, "findings.json"), `${JSON.stringify(list)}\n`)
+export const findingRuns = (scene) => scene.launched.filter((entry) => entry.order.startsWith("/ticket --auto\n"))
+export const writeQueue = (scene, list) => writeFileSync(join(scene.env.stateDir, "findings.json"), `${JSON.stringify(list)}\n`)
 
 /** The driver files a finding only through a `/ticket --auto` run: it queues the finding, runs it outside the tick, and ends it on a ticket with the key. */
 const findingCases = async () => {
