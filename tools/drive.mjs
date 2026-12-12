@@ -658,7 +658,13 @@ const confirmGate = (env, mem, states, holder) => {
  * After a move of the Pullfrog login, one request goes out first. The act step calls this in its fixed order (repository, then pull request
  * number) and only for a plan with a request, so the slot goes to the lowest pull request that sends a request, the same one every tick.
  */
-const firstRequestOnly = (confirm, item, plan) => (!confirm || !plan.some((action) => action.type === "request") || confirm.allows(item) ? plan : plan.map((action) => (action.type === "request" ? { type: "none", reason: confirm.reason } : action)))
+const firstRequestOnly = (confirm, item, plan) => (!confirm || !hasRequest(plan) || confirm.allows(item) ? plan : holdRequests(plan, confirm.reason))
+
+/** True when the plan holds a request, also one that a merge action keeps in `settles` for a wait after a retarget that ends without green. */
+const hasRequest = (plan) => plan.some((action) => action.type === "request" || (action.settles !== undefined && hasRequest(action.settles)))
+
+/** The plan with each request, also one in the `settles` of a merge action, held with the reason. */
+const holdRequests = (plan, reason) => plan.map((action) => (action.type === "request" ? { type: "none", reason } : action.settles !== undefined ? { ...action, settles: holdRequests(action.settles, reason) } : action))
 
 /** The row of this tick with the name, or null. */
 const rowOf = (mem, name) => (mem.rows ?? []).find((row) => row.name === name) ?? null
@@ -3340,7 +3346,7 @@ const planPullRequests = (env, mem, repoKey, state, tickets, { running, stopped,
       const limits = reviewLimits(env, mem, limit.found ? new Map([...mem.limitedRuns, [limit.found.runId, limit.found]]) : mem.limitedRuns, ctx.now)
       const planAgain = async () => {
         const planned = await planPull(env, mem, { ...ctx, runs, limits }, pull)
-        return stopped ? planned.map((action) => (action.type === "request" ? { type: "none", reason: "the weekly usage stop holds Pullfrog requests" } : action)) : planned
+        return stopped ? holdRequests(planned, "the weekly usage stop holds Pullfrog requests") : planned
       }
       const plan = await planAgain()
       // The act step applies the limit only after every plan ends. This flag tells the early launch at once.

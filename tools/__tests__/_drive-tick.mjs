@@ -477,10 +477,10 @@ const stackCases = async () => {
   same("drive: a child that does not hold the head of its merged parent takes the plain retarget, update and request path and merges on main later", [only(diverged.calls, "merge").map((call) => call[2]), only(diverged.calls, "retarget").map((call) => call[2]), only(diverged.calls, "updateBranch").map((call) => call[2])], [[30], [31], [31]])
   // GitHub sends `pull_request` `edited` when the base changes, and `PR Metadata`, a required check, runs at the head again. The merge must not go out while that run is pending.
   const metadata = (status, conclusion = null, at = 0) => check("PR Metadata", conclusion, { status, databaseId: 77, startedAt: iso(at * MINUTE) })
-  const edited = async (reads) => {
+  const edited = async (reads, extra = {}) => {
     const required = [{ context: "Unit Tests", appId: 15368 }, { context: "PR Metadata", appId: 15368 }]
     const checks = [check("Unit Tests"), metadata("COMPLETED", "SUCCESS", -60)]
-    const scene = scenario({ tickets: chain.slice(0, 2), pulls: { ui: [level(30, 5, "chore/ticket-5", "main", HEAD), level(31, 6, "chore/ticket-6", "chore/ticket-5", second, { requiredChecks: required, checks })] }, routes: [["--json headRefOid", `${NEXT_HEAD}\n`]] })
+    const scene = scenario({ tickets: chain.slice(0, 2), pulls: { ui: [level(30, 5, "chore/ticket-5", "main", HEAD), level(31, 6, "chore/ticket-6", "chore/ticket-5", second, { requiredChecks: required, checks })] }, routes: [["--json headRefOid", `${NEXT_HEAD}\n`]], ...extra })
     let clock = NOW
     const slept = []
     const seen = []
@@ -499,6 +499,8 @@ const stackCases = async () => {
   same("drive: a retargeted child merges only after the run of PR Metadata that its retarget started finished green", [finished.order, finished.seen.length, finished.slept.length], [["merge ui 30", "retarget ui 31", "merge ui 31"], 3, 3])
   const stuck = await edited(() => [metadata("QUEUED", null, 0)])
   same("drive: a retargeted child whose PR Metadata run stays pending for 3 minutes is not merged and takes the update and the review request", [stuck.order, commentsOf(stuck.scene.calls, 31).some((entry) => entry.includes("@pullfrog review"))], [["merge ui 30", "retarget ui 31", "updateBranch ui 31"], true])
+  const stuckStopped = await edited(() => [metadata("QUEUED", null, 0)], { reading: { utilization: 0.9, resetsAt: RESETS_AT, at: NOW - MINUTE } })
+  same("drive: under the weekly usage stop a retargeted child whose PR Metadata run stays pending gets the update and no Pullfrog request", [stuckStopped.order, commentsOf(stuckStopped.scene.calls, 31).some((entry) => entry.includes("@pullfrog review"))], [["merge ui 30", "retarget ui 31", "updateBranch ui 31"], false])
   const failedRun = await edited(() => [metadata("COMPLETED", "FAILURE", 0)])
   same("drive: a retargeted child whose PR Metadata run failed is not merged, and the wait ends at the first read", [failedRun.order, failedRun.seen.length], [["merge ui 30", "retarget ui 31", "updateBranch ui 31"], 1])
   const queries = []
