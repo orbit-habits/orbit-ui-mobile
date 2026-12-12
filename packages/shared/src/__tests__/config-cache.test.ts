@@ -174,7 +174,8 @@ describe('account config cache', () => {
 
   it('fetches valid config even when both persistent reads and deletion fail', async () => {
     const storage = createStorage()
-    storage.read.mockRejectedValue(new Error('storage unavailable'))
+    const readFailure = new Error('storage unavailable')
+    storage.read.mockRejectedValue(readFailure)
     const clearFailure = new Error('storage locked')
     storage.clear.mockRejectedValue(clearFailure)
     const report = vi.fn()
@@ -182,7 +183,7 @@ describe('account config cache', () => {
     cache.setAccount('account-a')
     await cache.fetch(cache.getSnapshot(), async () => enabledResponse())
     expect(resolveFlag(cache.getSnapshot().config, 'offline_mode')).toBe(true)
-    expect(report.mock.calls.filter(([error]) => error === clearFailure)).toHaveLength(1)
+    expect(report.mock.calls).toEqual([[readFailure], [clearFailure]])
   })
 
   it('reports each failed deletion of the stored config once when the account signs out', async () => {
