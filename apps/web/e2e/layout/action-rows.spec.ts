@@ -123,71 +123,77 @@ for (const width of [412, 1352]) {
         '/profile/notifications': '[role="switch"]',
         '/habits/new': '[data-habit-create-screen] form',
         '/upgrade': '.orbit-pill-action',
-        '/notifications': 'ul[aria-busy="false"] > li[data-read]',
+        '/notifications': 'ul[aria-busy="false"] [data-read]',
         '/about': '[data-testid="about-content"]',
-        '/support': 'form .orbit-pill-action',
+        '/support': '[data-flow-screen] .orbit-pill-action',
       }
 
+      const guidedRoutes = new Set(['/notifications', '/support'])
       for (const route of ['/', '/progress', '/progress/goals', '/progress/streak', '/progress/achievements', '/profile/account', '/profile/preferences', '/profile/ai', '/profile/notifications', '/habits/new', `/habits/${habitId}`, '/upgrade', '/notifications', '/about', '/support']) {
-        test(`${route} keeps adjacent pills in one size with sufficient clearance`, async ({ page }) => {
-          if (route === '/progress/streak') {
-            await page.addLocatorHandler(page.getByRole('dialog', { name: messages.marketingConsent.prompt.title }), async (dialog) => {
-              await dialog.getByRole('button', { name: messages.common.close, exact: true }).click()
-            })
-          }
-          const inspectActions = async () => {
-            const main = page.locator('#orbit-main')
-            const column = page.locator('[data-shell-column]')
-            if (route === '/progress/streak') await page.getByRole('button', { name: t('progressScreen.streak.freezesCount', { banked: streak.streakFreezesAccumulated, ceiling: streak.maxStreakFreezesAccumulated }), exact: true }).click()
-            if (route !== `/habits/${habitId}`) await expect(column.locator(readySelectors[route]!).first()).toBeVisible()
-            await expect(main.locator('[aria-busy="true"], .skeleton-pulse')).toHaveCount(0)
-            if (route === '/habits/new') {
-              const submit = column.locator('[data-shell-pinned-slot] [data-habit-create-action] .orbit-pill-action')
-              await expect(submit).toBeVisible()
-              await expect(submit).toBeEnabled()
-              await expect(submit).toHaveAccessibleDescription(messages.habits.form.taskCreateWhy)
-              await expect(page.getByRole('radio', { name: new RegExp(messages.habits.form.typeTask) })).toBeChecked()
-              await expect(page.getByRole('radio', { name: new RegExp(messages.habits.form.typeHabit) })).not.toBeChecked()
-              await expect(submit).toHaveAttribute('data-size', 'md')
+        test.describe(route, () => {
+          test.use({ guidedFlows: guidedRoutes.has(route) })
+          test(`${route} keeps adjacent pills in one size with sufficient clearance`, async ({ page }) => {
+            if (route === '/progress/streak') {
+              await page.addLocatorHandler(page.getByRole('dialog', { name: messages.marketingConsent.prompt.title }), async (dialog) => {
+                await dialog.getByRole('button', { name: messages.common.close, exact: true }).click()
+              })
             }
-            if (route === '/upgrade') await expect(page.getByRole('button', { name: messages.upgrade.billing.payment.change, exact: true })).toBeVisible()
-            if (route === '/progress/goals') await expect(page.locator('[data-goal-id]')).toHaveCount(2)
-            if (route === '/notifications') {
+            const inspectActions = async () => {
+              const main = page.locator('#orbit-main')
+              const column = page.locator('[data-shell-column]')
+              if (route === '/progress/streak') await page.getByRole('button', { name: t('progressScreen.streak.freezesCount', { banked: streak.streakFreezesAccumulated, ceiling: streak.maxStreakFreezesAccumulated }), exact: true }).click()
+              if (route === '/support') await page.locator('[data-flow-screen]').getByRole('button', { name: messages.profile.support.subjects.problem.label, exact: true }).click()
+            if (route === '/support') await expect(page.locator(readySelectors[route]!).first()).toBeVisible()
+            else if (route !== `/habits/${habitId}`) await expect(column.locator(readySelectors[route]!).first()).toBeVisible()
+              await expect(main.locator('[aria-busy="true"], .skeleton-pulse')).toHaveCount(0)
+              if (route === '/habits/new') {
+                const submit = column.locator('[data-shell-pinned-slot] [data-habit-create-action] .orbit-pill-action')
+                await expect(submit).toBeVisible()
+                await expect(submit).toBeEnabled()
+                await expect(submit).toHaveAccessibleDescription(messages.habits.form.taskCreateWhy)
+                await expect(page.getByRole('radio', { name: new RegExp(messages.habits.form.typeTask) })).toBeChecked()
+                await expect(page.getByRole('radio', { name: new RegExp(messages.habits.form.typeHabit) })).not.toBeChecked()
+                await expect(submit).toHaveAttribute('data-size', 'md')
+              }
+              if (route === '/upgrade') await expect(page.getByRole('button', { name: messages.upgrade.billing.payment.change, exact: true })).toBeVisible()
+              if (route === '/progress/goals') await expect(page.locator('[data-goal-id]')).toHaveCount(2)
+              if (route === '/notifications') {
+                const consent = page.getByRole('dialog', { name: messages.marketingConsent.prompt.title })
+                await expect(consent).toBeVisible()
+                await consent.getByRole('button', { name: messages.common.close, exact: true }).click()
+                await expect(consent).toHaveCount(0)
+                const header = column.locator('[data-shell-header]')
+                await expect(header.getByRole('button', { name: messages.notifications.options, exact: true })).toBeVisible()
+                await expect(main.getByText(notifications.items[0]!.title, { exact: true })).toBeVisible()
+                await expect(main.getByText(notifications.items[1]!.title, { exact: true })).toBeVisible()
+                await header.getByRole('button', { name: messages.notifications.options, exact: true }).click()
+                const menu = page.getByRole('menu', { name: messages.notifications.options, exact: true })
+                await expect(menu.getByRole('menuitem', { name: messages.notifications.markAllReadMenu, exact: true })).toBeVisible()
+                await menu.getByRole('menuitem', { name: messages.notifications.deleteAll, exact: true }).click()
+                const confirmation = page.getByRole('dialog', { name: messages.notifications.deleteAllAction, exact: true })
+                await expect(confirmation).toBeVisible()
+                const actions = confirmation.locator('[data-slot="action-row"]')
+                await expect(actions.locator('.orbit-pill-action')).toHaveCount(2)
+                await expect(actions.getByRole('button', { name: messages.common.cancel, exact: true })).toHaveAttribute('data-size', 'sm')
+                await expect(actions.getByRole('button', { name: messages.notifications.deleteAllAction, exact: true })).toHaveAttribute('data-size', 'sm')
+                await expect(actions).toHaveCSS('justify-content', 'flex-end')
+                await expect(actions).toHaveCSS('gap', '12px')
+                await assertActionGeometry(page, confirmation)
+              }
+              await assertActionGeometry(page, route === '/progress/streak' ? page.getByRole('dialog', { name: messages.progressScreen.streak.freezes, exact: true }) : route === '/support' ? page.locator('[data-flow-screen]') : undefined)
+            }
+            if (route === `/habits/${habitId}`) await inspectDestinationHeading(page, route, habit.title, inspectActions, async () => {
+              await page.goto(route)
               const consent = page.getByRole('dialog', { name: messages.marketingConsent.prompt.title })
               await expect(consent).toBeVisible()
               await consent.getByRole('button', { name: messages.common.close, exact: true }).click()
               await expect(consent).toHaveCount(0)
-              const header = column.locator('[data-shell-header]')
-              await expect(header.getByRole('button', { name: messages.notifications.options, exact: true })).toBeVisible()
-              await expect(main.getByText(notifications.items[0]!.title, { exact: true })).toBeVisible()
-              await expect(main.getByText(notifications.items[1]!.title, { exact: true })).toBeVisible()
-              await header.getByRole('button', { name: messages.notifications.options, exact: true }).click()
-              const menu = page.getByRole('menu', { name: messages.notifications.options, exact: true })
-              await expect(menu.getByRole('menuitem', { name: messages.notifications.markAllReadMenu, exact: true })).toBeVisible()
-              await menu.getByRole('menuitem', { name: messages.notifications.deleteAll, exact: true }).click()
-              const confirmation = page.getByRole('dialog', { name: messages.notifications.deleteAllAction, exact: true })
-              await expect(confirmation).toBeVisible()
-              const actions = confirmation.locator('[data-slot="action-row"]')
-              await expect(actions.locator('.orbit-pill-action')).toHaveCount(2)
-              await expect(actions.getByRole('button', { name: messages.common.cancel, exact: true })).toHaveAttribute('data-size', 'sm')
-              await expect(actions.getByRole('button', { name: messages.notifications.deleteAllAction, exact: true })).toHaveAttribute('data-size', 'sm')
-              await expect(actions).toHaveCSS('justify-content', 'flex-end')
-              await expect(actions).toHaveCSS('gap', '12px')
-              await assertActionGeometry(page, confirmation)
+            })
+            else {
+              await page.goto(route)
+              await inspectActions()
             }
-            await assertActionGeometry(page, route === '/progress/streak' ? page.getByRole('dialog', { name: messages.progressScreen.streak.freezes, exact: true }) : undefined)
-          }
-          if (route === `/habits/${habitId}`) await inspectDestinationHeading(page, route, habit.title, inspectActions, async () => {
-            await page.goto(route)
-            const consent = page.getByRole('dialog', { name: messages.marketingConsent.prompt.title })
-            await expect(consent).toBeVisible()
-            await consent.getByRole('button', { name: messages.common.close, exact: true }).click()
-            await expect(consent).toHaveCount(0)
           })
-          else {
-            await page.goto(route)
-            await inspectActions()
-          }
         })
       }
 

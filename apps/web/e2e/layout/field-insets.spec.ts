@@ -72,14 +72,21 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
         await setLayoutProfileSession(context, profileSchema.parse({ ...profileFixture, language: locale }))
       })
 
-      for (const path of ['/search', '/support']) {
-        test(`measures every visible field on ${path}`, async ({ page }) => {
-          await page.goto(path)
-          if (path === '/support') await page.getByRole('radio', { name: messages.profile.support.subjects.problem.label, exact: true }).click()
-          await expect(path === '/search' ? page.locator('[cmdk-input]') : page.getByLabel(messages.profile.support.message, { exact: true })).toBeVisible()
+      test('measures every visible field on /search', async ({ page }) => {
+        await page.goto('/search')
+        await expect(page.locator('[cmdk-input]')).toBeVisible()
+        await expectVisibleFieldInsets(page, messages)
+      })
+
+      test.describe('/support', () => {
+        test.use({ guidedFlows: true })
+        test('measures every visible field on /support', async ({ page }) => {
+          await page.goto('/support')
+          await page.getByRole('button', { name: messages.profile.support.subjects.problem.label, exact: true }).click()
+          await expect(page.getByLabel(messages.profile.support.message, { exact: true })).toBeVisible()
           await expectVisibleFieldInsets(page, messages)
         })
-      }
+      })
 
       test('measures the habit detail composer and full editor fields', async ({ page, context }) => {
         const habit = habitDetailSchema.parse({ ...makeHabitDetail(), title: 'Routine', children: [] })
