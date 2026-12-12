@@ -3,6 +3,8 @@ import { test } from './layout-test'
 import messages from '@orbit/shared/i18n/en.json'
 import { readControlPaint } from './control-paint'
 
+test.use({ classicFlows: true })
+
 for (const width of [412, 1280] as const) {
   test.describe(`checklist templates row at ${width}px`, () => {
     test.use({ viewport: { width, height: 915 } })

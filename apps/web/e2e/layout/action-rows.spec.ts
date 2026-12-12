@@ -1,5 +1,5 @@
 import { createTranslator } from 'next-intl'
-import { setLayoutFixtureSession } from './profile-session'
+import { pinClassicFlows, setLayoutFixtureSession } from './profile-session'
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { API } from '@orbit/shared/api'
 import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
@@ -109,7 +109,10 @@ for (const width of [412, 1352]) {
     test.describe(`Action rows at ${width}px in ${locale}`, () => {
       const profile = profileSchema.parse({ ...profileFixture, plan: 'pro', hasProAccess: true, language: locale, googleCalendarAutoSyncEnabled: true, canViewGamification: true, marketingEmailConsent: null })
       test.use({ viewport: { width, height: 915 }, appLocale: locale, subscriptionState: 'stripe', layoutProfile: profile })
-      test.beforeEach(async ({ context }) => { await installActionFixtures(context, profile) })
+      test.beforeEach(async ({ context }, testInfo) => {
+        if (testInfo.title.startsWith('/habits/new ') || testInfo.title.startsWith('/support ')) pinClassicFlows(context)
+        await installActionFixtures(context, profile)
+      })
 
       const readySelectors: Readonly<Record<string, string>> = {
         '/': '[data-testid="habit-row"]',
@@ -123,9 +126,9 @@ for (const width of [412, 1352]) {
         '/profile/notifications': '[role="switch"]',
         '/habits/new': '[data-habit-create-screen] form',
         '/upgrade': '.orbit-pill-action',
-        '/notifications': 'ul[aria-busy="false"] > li[data-read]',
+        '/notifications': 'ul[aria-busy="false"] [data-read]',
         '/about': '[data-testid="about-content"]',
-        '/support': 'form .orbit-pill-action',
+        '/support': '.orbit-pill-action',
       }
 
       for (const route of ['/', '/progress', '/progress/goals', '/progress/streak', '/progress/achievements', '/profile/account', '/profile/preferences', '/profile/ai', '/profile/notifications', '/habits/new', `/habits/${habitId}`, '/upgrade', '/notifications', '/about', '/support']) {

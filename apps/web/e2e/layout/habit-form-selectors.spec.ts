@@ -6,6 +6,8 @@ import { test } from './upgrade-fixtures'
 import { setLayoutFixtureSession } from './profile-session'
 import { emptyHabitsPageFixture } from '../../test-support/hermetic/mock-api/fixtures/collections'
 
+test.use({ classicFlows: true })
+
 for (const locale of ['en', 'pt-BR'] as const) {
   for (const width of [320, 360, 384, 412, 1280]) {
     for (const theme of ['light', 'dark'] as const) {

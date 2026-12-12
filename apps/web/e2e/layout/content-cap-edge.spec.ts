@@ -9,7 +9,7 @@ import { notificationsFixture } from '../../test-support/hermetic/mock-api/fixtu
 import { LAYOUT_ORIGIN } from '../support/env'
 import { agendaCalendarMonth } from './calendar-agenda-fixtures'
 import { completeInstallOnboarding } from './install-onboarding'
-import { setLayoutFixtureSession } from './profile-session'
+import { classicFlowsFixture, setLayoutFixtureSession } from './profile-session'
 import { test } from './upgrade-fixtures'
 
 const calendarMonth = calendarMonthResponseSchema.parse({
@@ -87,6 +87,7 @@ for (const [locale, words] of [['en', en], ['pt-BR', ptBR]] as const) {
           await expect(notifications).toHaveCount(items.length)
           await expectContentEdges(notifications, reference, width)
 
+          await setLayoutFixtureSession(context, [classicFlowsFixture])
           await page.goto('/upgrade')
           const upgrade = page.locator('[data-upgrade-screen]')
           await expect(upgrade).toHaveAttribute('aria-busy', 'false')

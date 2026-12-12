@@ -10,6 +10,8 @@ import { LAYOUT_ORIGIN } from '../support/env'
 import { test } from './upgrade-fixtures'
 import { readReminderChipGeometry } from './habit-timing-geometry'
 
+test.use({ classicFlows: true })
+
 async function expectWholeCaption(control: Locator) {
   const fits = await control.locator('[data-slot="list-row-title"]').evaluate(element => {
     const bounds = element.getBoundingClientRect()

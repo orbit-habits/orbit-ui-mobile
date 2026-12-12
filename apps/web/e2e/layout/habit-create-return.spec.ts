@@ -11,6 +11,8 @@ import { LAYOUT_ORIGIN } from '../support/env'
 import { test } from './upgrade-fixtures'
 import { goBackDuringSheetExit } from '../../test-support/sheet-exit'
 
+test.use({ classicFlows: true })
+
 async function waitForCreationGuard(page: Page) {
   await page.waitForFunction(() => Reflect.get(Object(history.state), 'orbitHabitCreateSentinel') === true)
 }
