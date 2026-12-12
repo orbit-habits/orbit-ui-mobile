@@ -74,6 +74,11 @@ const ALLOWED = [
   "command -V gh",
   "timeout -s KILL 60 npx vitest related x.ts",
   "xargs -I {} echo {}",
+  "xargs git rm -q --ignore-unmatch -- < /tmp/list.txt",
+  "xargs git checkout HEAD -- < /tmp/list.txt",
+  "echo 1 | xargs git log",
+  "echo 1 | xargs gh pr view",
+  "echo 1 | xargs gh status",
 ]
 
 const DENIED = [
@@ -236,6 +241,22 @@ const DENIED = [
   "timeout +5 gh pr merge 50",
   "/usr/bin/env gh pr merge 50",
   "/usr/bin/timeout -s KILL 60 gh pr merge 50",
+  "echo 'merge 50 --squash' | xargs gh pr",
+  "echo push | xargs git",
+  "echo 'pr merge 50' | xargs gh",
+  "echo 'run watch 1' | xargs gh",
+  "echo watch | xargs gh run",
+  "echo '--watch' | xargs gh pr checks",
+  "echo '-X DELETE /repos/a/b' | xargs gh api",
+  "echo create | xargs gh pr",
+  "echo '-C . push' | xargs git",
+  "echo 5 | xargs gh run view",
+  "echo 5 | xargs gh api repos/owner/code",
+  "echo push | env xargs git",
+  "echo push | /usr/bin/xargs git -C .",
+  "echo push | xargs git --no-pager",
+  "echo 1 | xargs gh pr -R owner/code",
+  "xargs -r git",
 ]
 
 const lexerCases = () => {
@@ -274,6 +295,9 @@ const policyCases = () => {
   same("lib/worker-gh-hook.mjs: a gh, git or sleep call behind a prefix flag gets the reason that names the fix", ["nice -n 5 gh pr view 50", "env -i git status", "xargs -I {} sleep {}"].map((command) => denial(command)), ["-n", "-i", "-I"].map(prefixFlag))
   same("lib/worker-gh-hook.mjs: a push and a CI wait behind a prefix flag keep their own reason", [denial("env -u FOO git push"), denial("timeout -s KILL 60 gh run watch 1"), denial("env -u FOO watch -n 10 gh pr checks")], [denial("git push"), denial("gh run watch 1"), denial("gh run watch 1")])
   T("lib/worker-gh-hook.mjs: a loop of a sleep and a check behind prefix flags is a CI wait", /watches CI/.test(denial("while true; do timeout -s KILL 9 gh pr checks; env -u X sleep 20; done")))
+
+  same("lib/worker-gh-hook.mjs: a gh or git call that xargs completes gets the reason that names the fix", [denial("echo push | xargs git"), denial("echo create | xargs gh pr"), denial("echo x | xargs gh api")].map((reason) => /^`xargs` appends its stdin words to `(?:git|gh)/.test(reason) && reason.endsWith("never let `xargs` complete a `gh` or `git` call")), [true, true, true])
+  same("lib/worker-gh-hook.mjs: a gh pr checks call behind xargs names the call", /`gh pr checks`/.test(denial("echo 1 | xargs gh pr checks")), true)
 
   const write = "gh pr edit --add-label parity:exempt"
   T("lib/worker-gh-hook.mjs: a run with no branch of its own edits no pull request and still reads", /no branch of its own/.test(denial(write, { own: null })) && denial("gh pr view 50", { own: null }) === null)
