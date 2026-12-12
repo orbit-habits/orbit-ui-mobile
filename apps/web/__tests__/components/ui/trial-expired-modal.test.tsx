@@ -138,7 +138,7 @@ describe('TrialExpiredModal', () => {
     expect(pausedStatuses).toHaveLength(4)
     for (const [index, feature] of ['astraCeiling', 'calendarSync', 'retrospective', 'proactiveAstra'].entries()) {
       const label = screen.getByText(`trial.expired.${feature}`)
-      const line = pausedStatuses[index]?.closest('[data-slot="list-row-description"]')
+      const line = pausedStatuses[index]?.closest('[data-slot="list-row-description"]')?.parentElement
       expect(line?.parentElement).toBe(label.parentElement)
       expect(label.nextElementSibling).toBe(line)
     }
