@@ -161,23 +161,34 @@ async function assertColumnRows(surface: Locator) {
   }
 }
 
-for (const width of [412, 1352]) for (const locale of ['en', 'pt-BR'] as const) for (const pro of [false, true]) {
-  test.describe(`row geometry at ${width}px in ${locale}, Pro ${pro}`, () => {
-    const words = locale === 'en' ? en : ptBR
-    const profile = profileSchema.parse({ ...profileFixture, language: locale, themePreference: 'dark', plan: pro ? 'pro' : 'free', hasProAccess: pro, isTrialActive: false, hasGoogleConnection: true, marketingEmailConsent: true })
-    test.use({ viewport: { width, height: 915 }, appLocale: locale, subscriptionState: pro ? 'stripe' : 'free', layoutProfile: profile, layoutCalendars: calendars })
-    test.beforeEach(async ({ context }) => {
-      await setLayoutProfileSession(context, profile, calendars)
-      const responses: ReadonlyArray<readonly [string, unknown]> = [
-        [API.profile.get, profile], [API.habits.get(habit.id), habit], [API.habits.logs(habit.id), []], [API.habits.metrics(habit.id), metrics],
-        [API.calendar.events, events],
-        [API.calendar.autoSyncState, calendarAutoSyncStateSchema.parse({ enabled: false, status: 'Idle', lastSyncedAt: null, hasGoogleConnection: true })],
-        [API.habits.calendarMonth, calendarMonthResponseSchema.parse({ habits: [schedule], logs: {} })],
-      ]
-      for (const [path, response] of responses) await context.route((url) => url.origin === LAYOUT_ORIGIN && url.pathname === path, (route) => route.fulfill({ json: response }))
-    })
+async function readLeadingX(disclosure: Locator) {
+  return disclosure.locator('[data-slot="list-row-icon"]').evaluate((icon) => icon.getBoundingClientRect().left - icon.closest('.orbit-list-row-shell')!.getBoundingClientRect().left)
+}
 
-    test('owns geometry across forms, details, Perfil and calendar surfaces', async ({ page }) => {
+function setRowSession(width: number, locale: 'en' | 'pt-BR', pro: boolean) {
+  const profile = profileSchema.parse({ ...profileFixture, language: locale, themePreference: 'dark', plan: pro ? 'pro' : 'free', hasProAccess: pro, isTrialActive: false, hasGoogleConnection: true, marketingEmailConsent: true })
+  test.use({ viewport: { width, height: 915 }, appLocale: locale, subscriptionState: pro ? 'stripe' : 'free', layoutProfile: profile, layoutCalendars: calendars })
+  test.beforeEach(async ({ context }) => {
+    await setLayoutProfileSession(context, profile, calendars)
+    const responses: ReadonlyArray<readonly [string, unknown]> = [
+      [API.profile.get, profile], [API.habits.get(habit.id), habit], [API.habits.logs(habit.id), []], [API.habits.metrics(habit.id), metrics],
+      [API.calendar.events, events],
+      [API.calendar.autoSyncState, calendarAutoSyncStateSchema.parse({ enabled: false, status: 'Idle', lastSyncedAt: null, hasGoogleConnection: true })],
+      [API.habits.calendarMonth, calendarMonthResponseSchema.parse({ habits: [schedule], logs: {} })],
+    ]
+    for (const [path, response] of responses) await context.route((url) => url.origin === LAYOUT_ORIGIN && url.pathname === path, (route) => route.fulfill({ json: response }))
+  })
+}
+
+for (const width of [412, 1352]) for (const locale of ['en', 'pt-BR'] as const) for (const pro of [false, true]) {
+  const words = locale === 'en' ? en : ptBR
+
+  // WHY: The guided create flow asks one question at a time and a guided import closes into a result, so these list rows exist only with the flags off. https://github.com/thomasluizon/orbit-tickets/issues/2640
+  test.describe(`flag-off row geometry at ${width}px in ${locale}, Pro ${pro}`, () => {
+    setRowSession(width, locale, pro)
+    test.use({ guidedFlows: false })
+
+    test('owns geometry across the create form and the imported events', async ({ page }) => {
       await page.goto('/habits/new')
       const form = page.locator('[data-habit-create-screen]')
       const createDisclosure = form.getByRole('button', { name: words.habits.form.moreDetails, exact: true })
@@ -186,8 +197,35 @@ for (const width of [412, 1352]) for (const locale of ['en', 'pt-BR'] as const) 
       await expect(form.getByRole('switch', { name: words.habits.form.habitTypeAvoid, exact: true })).toBeChecked()
       await assertRows(form)
       await assertColumnRows(form)
-      const leadingX = await createDisclosure.locator('[data-slot="list-row-icon"]').evaluate((icon) => icon.getBoundingClientRect().left - icon.closest('.orbit-list-row-shell')!.getBoundingClientRect().left)
+      const leadingX = await readLeadingX(createDisclosure)
 
+      await page.goto(`/habits/${habit.id}`)
+      const detailDisclosure = page.locator('[data-habit-detail-content]').getByRole('button', { name: words.habits.detail.moreDetails, exact: true })
+      await detailDisclosure.click()
+      expect(Math.abs(await readLeadingX(detailDisclosure) - leadingX)).toBeLessThanOrEqual(0.5)
+      if (!pro) return
+
+      await page.goto('/calendar?import=1')
+      const sheet = page.getByRole('dialog', { name: words.calendar.calendars.title, exact: true })
+      await expect(sheet.locator('[data-slot="sheet-actions"]')).toBeVisible()
+      const importText = createTranslator({ locale, messages: words })('calendar.importButton', { count: 2 })
+      await sheet.getByRole('button', { name: importText, exact: true }).click()
+      await expect(sheet.getByText(words.calendar.importDone, { exact: true })).toBeVisible()
+      await assertRows(sheet)
+      const imported = sheet.getByRole('button', { name: 'Walk', exact: true })
+      const separators = await imported.evaluate((control) => {
+        const group = control.closest('.orbit-list-row-shell')!.parentElement!.parentElement!
+        return [...group.querySelectorAll<HTMLElement>('[aria-hidden="true"]')].filter((node) => node.style.height === '1px').length
+      })
+      expect(separators).toBe(1)
+    })
+  })
+
+  test.describe(`row geometry at ${width}px in ${locale}, Pro ${pro}`, () => {
+    setRowSession(width, locale, pro)
+    test.use({ guidedFlows: true })
+
+    test('owns geometry across details, Perfil and calendar surfaces', async ({ page }) => {
       await page.goto(`/habits/${habit.id}`)
       const detail = page.locator('[data-habit-detail-content]')
       const disclosure = detail.getByRole('button', { name: words.habits.detail.moreDetails, exact: true })
@@ -199,8 +237,6 @@ for (const width of [412, 1352]) for (const locale of ['en', 'pt-BR'] as const) 
       await expect(disclosure.locator('[data-slot="list-row-title"]')).toHaveCSS('font-weight', '400')
       const glyph = disclosure.locator('[data-slot="list-row-icon"] svg')
       await expect(glyph).toHaveAttribute('width', '24')
-      const detailX = await disclosure.locator('[data-slot="list-row-icon"]').evaluate((icon) => icon.getBoundingClientRect().left - icon.closest('.orbit-list-row-shell')!.getBoundingClientRect().left)
-      expect(Math.abs(detailX - leadingX)).toBeLessThanOrEqual(0.5)
       const gap = await detail.locator('#habit-detail-fields').evaluate((fields) => fields.getBoundingClientRect().top - fields.previousElementSibling!.getBoundingClientRect().bottom)
       expect(Math.abs(gap - 12)).toBeLessThanOrEqual(0.5)
       await assertRows(detail)
@@ -243,16 +279,6 @@ for (const width of [412, 1352]) for (const locale of ['en', 'pt-BR'] as const) 
         await expect(sheet.locator('[data-slot="sheet-actions"]')).toBeVisible()
         await expectInteractionFill(checkbox)
         await expectInteractionFill(label)
-        const importText = createTranslator({ locale, messages: words })('calendar.importButton', { count: 2 })
-        await sheet.getByRole('button', { name: importText, exact: true }).click()
-        await expect(sheet.getByText(words.calendar.importDone, { exact: true })).toBeVisible()
-        await assertRows(sheet)
-        const imported = sheet.getByRole('button', { name: 'Walk', exact: true })
-        const separators = await imported.evaluate((control) => {
-          const group = control.closest('.orbit-list-row-shell')!.parentElement!.parentElement!
-          return [...group.querySelectorAll<HTMLElement>('[aria-hidden="true"]')].filter((node) => node.style.height === '1px').length
-        })
-        expect(separators).toBe(1)
       } else {
         await expect(page).toHaveURL(/\/calendar/)
         const proGate = sheet.getByRole('status').filter({ hasText: words.calendar.autoSync.proRequired })

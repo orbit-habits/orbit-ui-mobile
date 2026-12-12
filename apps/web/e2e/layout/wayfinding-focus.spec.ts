@@ -69,7 +69,7 @@ async function expectWayfindingFocus(page: Page, target: Locator) {
 }
 
 async function expectHabitCreateControls(page: Page, forcedColors = false) {
-  await page.getByRole('heading', { name: ptBR.habits.form.newTask, exact: true }).focus()
+  await page.getByRole('heading', { name: ptBR.habits.flow.what.question, exact: true }).focus()
   const visited = new Set<number>()
   for (let index = 0; index < 100; index += 1) {
     await page.keyboard.press('Tab')
@@ -89,12 +89,12 @@ async function expectHabitCreateControls(page: Page, forcedColors = false) {
     }
     expect(await page.evaluate(() => document.activeElement?.matches('h1, [data-habit-create-screen]'))).toBe(false)
   }
-  expect(visited.size).toBeGreaterThan(3)
+  expect(visited.size).toBeGreaterThanOrEqual(3)
 }
 
 async function inspectTitles(page: Page) {
   for (const [path, title, entry] of [
-    ['/habits/new?from=%2F', ptBR.habits.form.newTask, '/'],
+    ['/habits/new?from=%2F', ptBR.habits.flow.what.question, '/'],
     ['/profile/account', ptBR.profile.submenus.account, '/profile'],
   ] as const) {
     await inspectDestinationHeading(page, path, title, async (heading) => {
@@ -109,7 +109,8 @@ async function inspectTitles(page: Page) {
     })
     await inspectDestinationHeading(page, entry, entry === '/' ? ptBR.nav.today : ptBR.nav.profile, async () => {})
     await inspectDestinationHeading(page, path, title, async (heading) => {
-      await expect(heading).toBeFocused()
+      // WHY: The guided create flow opens on its words field, so route focus leaves the question heading alone. https://github.com/thomasluizon/orbit-tickets/issues/2640
+      await expect(path.startsWith('/habits') ? page.getByRole('textbox', { name: ptBR.habits.flow.what.label, exact: true }) : heading).toBeFocused()
       await expectWayfindingFocus(page, heading)
     }, async () => {
       if (entry === '/') await page.getByRole('button', { name: ptBR.nav.createHabit, exact: true }).click()
@@ -166,7 +167,7 @@ async function inspectConversation(page: Page, width: number) {
 for (const width of [600, 1352]) {
   for (const mode of ['dark', 'light'] as const) {
     test.describe(`wayfinding focus at ${width}px in ${mode}`, () => {
-      test.use({ appLocale: 'pt-BR', layoutProfile: { themePreference: mode }, viewport: { width, height: 915 } })
+      test.use({ appLocale: 'pt-BR', guidedFlows: true, layoutProfile: { themePreference: mode }, viewport: { width, height: 915 } })
       test('keeps every owning focus surface quiet and control rings visible', async ({ page, context }) => {
         test.setTimeout(120_000)
         await installCollections(context)
