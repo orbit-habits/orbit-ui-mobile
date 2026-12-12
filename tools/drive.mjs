@@ -2923,14 +2923,16 @@ const findOwnWork = async (env, mem) => {
   return null
 }
 
+export const outsideBody = ({ slug, number, sections }) => `Pullfrog reported blocking-class defects outside ${slug}#${number}:\n\n${sections.map((text) => `> ${text.split("\n").join("\n> ")}`).join("\n\n")}`
+
 const outsideTicket = async (env, ctx, pull) => {
   const sections = sectionsOutside(pull.reviews)
   if (sections.length === 0) return
   const slug = env.slugOf(ctx.repoKey)
-  fileFinding(env, ctx.tickets, { key: `outside ${slug}#${pull.number}`, title: `Outside this change: ${slug}#${pull.number}`, labels: [`repo:${ctx.repoKey}`, "Bug"], body: `Pullfrog reported blocking-class defects outside ${slug}#${pull.number}:\n\n${sections.map((text) => `> ${text.split("\n").join("\n> ")}`).join("\n\n")}` })
+  fileFinding(env, ctx.tickets, { key: `outside ${slug}#${pull.number}`, title: `Outside this change: ${slug}#${pull.number}`, labels: [`repo:${ctx.repoKey}`, "Bug"], body: outsideBody({ slug, number: pull.number, sections }) })
 }
 
-const classBody = ({ key, repoKey, check, at, sentence, slug, number, closed }) => {
+export const classBody = ({ key, repoKey, check, at, sentence, slug, number, closed }) => {
   const earlier = closed.length === 0 ? "none" : closed.map((ticket) => `#${ticket.number} ${ticket.title}`).join("\n")
   const said = sentence.replace(/[.!?]+$/, "")
   return `Class: ${key}
@@ -2978,6 +2980,8 @@ const updateBranch = async (env, repoKey, pull) => {
   if (head !== pull.headSha) await env.github.comment(repoKey, pull.number, marked("record", `driver update-branch -> ${head}`))
 }
 
+export const flakeBody = ({ name, slug, number, headSha, runId, lines }) => `The check "${name}" failed on ${slug}#${number} at the head \`${headSha}\` and passed on a rerun of the run ${runId} at the same head. The test is flaky.\n\nFailed lines:\n\n\`\`\`\n${lines}\n\`\`\`\n\nFind the test that failed. Remove the timing or the shared state that makes it fail.`
+
 /** Queues one Bug finding for a check that failed and then passed on a rerun at the same head, unless the queue or an open ticket holds it. */
 const fileFlake = async (env, ctx, pull, action) => {
   // A flake is a test that both fails and passes on the same code: a suspect with no failed line names no test, so it files nothing.
@@ -2987,7 +2991,7 @@ const fileFlake = async (env, ctx, pull, action) => {
   }
   const title = `Flaky check: ${action.name}`
   const slug = env.slugOf(ctx.repoKey)
-  const body = `The check "${action.name}" failed on ${slug}#${pull.number} at the head \`${pull.headSha}\` and passed on a rerun of the run ${action.runId} at the same head. The test is flaky.\n\nFailed lines:\n\n\`\`\`\n${action.lines}\n\`\`\`\n\nFind the test that failed. Remove the timing or the shared state that makes it fail.`
+  const body = flakeBody({ name: action.name, slug, number: pull.number, headSha: pull.headSha, runId: action.runId, lines: action.lines })
   fileFinding(env, ctx.tickets, { key: `flake ${ctx.repoKey} ${action.name}`, title, body, labels: [`repo:${ctx.repoKey}`, "Bug"] })
   await env.github.comment(ctx.repoKey, pull.number, marked("record", `driver flake-filed ${flakeKey(action.runId, action.name)}`))
 }
@@ -3824,7 +3828,7 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   // A `find` or `replan` run writes no code, so it gets no gate hook. Every other run gates its stop on the head it started from.
   const gate = kind === "find" || kind === "replan" ? null : { run: logName, head: headBefore }
   // A class ticket orders an edit of the coding standards, and each later order of its pull request works on the same edit.
-  const namesStandards = [ticket.body, ...ticket.comments.filter((entry) => (entry.kind ?? null) === null).map((entry) => entry.body)].some((text) => text.includes(workerApi.STANDARDS_FILE))
+  const namesStandards = workerApi.ticketLiftsStandards(ticket)
   const baseInvocation = await env.invocation(token, accountName, { worktree, branch, ...(namesStandards ? { standards: true } : {}) }, model, runner, gate, row)
   const account = stateOf(mem, accountName).account?.key ?? null
   const runnerMark = runner === "claude" ? {} : { runner }
