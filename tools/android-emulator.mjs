@@ -4,9 +4,14 @@ import { spawn, spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import path from "node:path"
+import { fileURLToPath } from "node:url"
 
 const AVD_NAME = "Orbit_Pixel_9_API_35"
-const SYSTEM_IMAGE = "system-images;android-35;google_apis_playstore;x86_64"
+// An arm64 host cannot run an x86_64 image. `arch` is a Node process.arch value.
+const imageAbi = (arch) => (arch === "arm64" ? "arm64-v8a" : "x86_64")
+export const systemImage = (arch) => `system-images;android-35;google_apis_playstore;${imageAbi(arch)}`
+const IMAGE_ABI = imageAbi(process.arch)
+const SYSTEM_IMAGE = systemImage(process.arch)
 const DEVICE_PROFILE = "pixel_9"
 const DNS_SERVERS = "8.8.8.8,1.1.1.1"
 const BOOT_TIMEOUT_SECONDS = 420
@@ -198,7 +203,7 @@ function createAvd(sdkPath, avd) {
 
   const sdkEnv = { ANDROID_HOME: sdkPath, ANDROID_SDK_ROOT: sdkPath }
   const sdkmanager = executable(sdkPath, "cmdline-tools", "latest", "bin", "sdkmanager")
-  const imageDir = path.join(sdkPath, "system-images", "android-35", "google_apis_playstore", "x86_64")
+  const imageDir = path.join(sdkPath, "system-images", "android-35", "google_apis_playstore", IMAGE_ABI)
   if (!existsSync(path.join(imageDir, "system.img"))) {
     process.stderr.write(`android-emulator: installing ${SYSTEM_IMAGE} (large download)\n`)
     const installed = run(sdkmanager, [SYSTEM_IMAGE], { input: "y\n", env: sdkEnv })
@@ -330,4 +335,4 @@ async function main() {
   })
 }
 
-await main()
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main()

@@ -1,7 +1,11 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
+import { systemImage } from "../android-emulator.mjs"
 import { T, check, root, run } from "./_harness.mjs"
+
+// The Android ABI list: an arm64 host runs arm64-v8a and an x64 host runs x86_64. https://developer.android.com/ndk/guides/abis
+const ABI = { arm64: "arm64-v8a", x64: "x86_64" }
 
 /**
  * Stages a fake Android SDK whose adb and emulator are Node shims, so the tool's lifecycle decisions
@@ -123,6 +127,25 @@ export const cases = () => {
   T(
     "android-emulator.mjs: --status never launches anything",
     statusOf(stopped).parsed?.booted === false && statusOf(stopped).parsed?.created === false,
+  )
+
+  const creating = stageSdk("creating", { devices: [], avds: [] })
+  const commandLineTools = join(creating, "cmdline-tools", "latest", "bin")
+  const createLog = join(creating, "create-args.log")
+  mkdirSync(commandLineTools, { recursive: true })
+  for (const [name, status] of [["sdkmanager", 0], ["avdmanager", 1]]) {
+    writeFileSync(join(commandLineTools, name), `#!/bin/sh\necho "$@" >> "${createLog}"\nexit ${status}\n`)
+    chmodSync(join(commandLineTools, name), 0o755)
+  }
+  const create = run("android-emulator.mjs", [], { env: sdkEnv(creating) })
+  T("android-emulator.mjs: an arm64 host gets the arm64-v8a image", systemImage("arm64").endsWith(";arm64-v8a"), systemImage("arm64"))
+  T("android-emulator.mjs: an x64 host gets the x86_64 image", systemImage("x64").endsWith(";x86_64"), systemImage("x64"))
+  const image = `system-images;android-35;google_apis_playstore;${ABI[process.arch] ?? ABI.x64}`
+  const createCalls = existsSync(createLog) ? readFileSync(createLog, "utf8") : ""
+  T(
+    "android-emulator.mjs: a new AVD uses the image of the host CPU",
+    create.status === 4 && createCalls.startsWith(`${image}\n`) && createCalls.includes(`-k ${image}`),
+    `status=${create.status} ${create.stderr} calls=${createCalls}`,
   )
 
   const reusable = stageSdk("reusable", {
