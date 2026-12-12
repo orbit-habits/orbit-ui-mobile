@@ -43,18 +43,35 @@ function chainSegments(expression) {
 
 const prefixes = (segments) => segments.map((_, index) => segments.slice(0, index + 1).join("."))
 
+function declaredInside(factory) {
+  const declared = new Set()
+  walk(factory, (node) => {
+    const declaration = ts.isParameter(node) || ts.isVariableDeclaration(node) || ts.isBindingElement(node)
+    if (declaration) bindingNames(node.name).forEach((name) => declared.add(name))
+    if ((ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isClassDeclaration(node)) && node.name) declared.add(node.name.text)
+  })
+  return declared
+}
+
+function insideType(node) {
+  for (let current = node.parent; current; current = current.parent) if (ts.isTypeNode(current)) return true
+  return false
+}
+
 function factoryReferences(factory) {
   const references = new Set()
+  const local = declaredInside(factory)
   walk(factory, (node) => {
+    if (insideType(node)) return
     if (ts.isIdentifier(node)) {
       const parent = node.parent
       const isMemberName = ts.isPropertyAccessExpression(parent) && parent.name === node
       const isKey = ts.isPropertyAssignment(parent) && parent.name === node
       const isChainRoot = ts.isPropertyAccessExpression(parent) && parent.expression === node
-      if (!isMemberName && !isKey && !isChainRoot) references.add(node.text)
+      if (!isMemberName && !isKey && !isChainRoot && !local.has(node.text)) references.add(node.text)
     } else if (ts.isPropertyAccessExpression(node) && !ts.isPropertyAccessExpression(node.parent)) {
       const segments = chainSegments(node)
-      if (segments) prefixes(segments).slice(1).forEach((prefix) => references.add(prefix))
+      if (segments && !local.has(segments[0])) prefixes(segments).slice(1).forEach((prefix) => references.add(prefix))
     }
   })
   return references
