@@ -23,6 +23,7 @@ import java.text.DateFormatSymbols
 
 class OrbitWidgetService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
+        val widthDp = intent.getFloatExtra(OrbitWidgetProvider.EXTRA_WIDGET_WIDTH_DP, 336f)
         return OrbitWidgetFactory(
             applicationContext,
             intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID),
@@ -30,7 +31,8 @@ class OrbitWidgetService : RemoteViewsService() {
                 OrbitWidgetProvider.EXTRA_WIDGET_HEIGHT_DP,
                 OrbitWidgetProvider.FOUR_BY_TWO_HEIGHT_DP
             ),
-            intent.getFloatExtra(OrbitWidgetProvider.EXTRA_WIDGET_WIDTH_DP, 336f)
+            widthDp,
+            intent.getFloatExtra(OrbitWidgetProvider.EXTRA_ROW_WIDTH_DP, widthDp)
         )
     }
 }
@@ -229,7 +231,8 @@ class OrbitWidgetFactory(
     private val context: Context,
     appWidgetId: Int,
     private val widgetHeightDp: Float,
-    private val widgetWidthDp: Float
+    private val widgetWidthDp: Float,
+    private val rowWidthDp: Float = widgetWidthDp
 ) : RemoteViewsService.RemoteViewsFactory {
 
     private val renderSessionKey = OrbitWidgetProvider.renderSessionKey(appWidgetId, widgetHeightDp)
@@ -735,7 +738,8 @@ class OrbitWidgetFactory(
     }
 
     private fun applyBadges(views: RemoteViews, habit: HabitItem) {
-        if (habit.hasChildren) {
+        val showsExtras = widgetRowShowsExtras(rowWidthDp, context.resources.configuration.fontScale)
+        if (showsExtras && habit.hasChildren) {
             views.setTextViewText(
                 R.id.item_children_badge,
                 "${habit.childrenDone}/${habit.childrenTotal}"
@@ -749,7 +753,7 @@ class OrbitWidgetFactory(
         } else {
             views.setViewVisibility(R.id.item_children_badge, android.view.View.GONE)
         }
-        if (habit.checklistTotal > 0) {
+        if (showsExtras && habit.checklistTotal > 0) {
             val checklistProgress = "${habit.checklistChecked}/${habit.checklistTotal}"
             views.setTextViewText(
                 R.id.item_checklist_badge,
@@ -761,7 +765,7 @@ class OrbitWidgetFactory(
             views.setViewVisibility(R.id.item_checklist_badge, android.view.View.GONE)
         }
 
-        if (habit.deeperCount > 0) {
+        if (showsExtras && habit.deeperCount > 0) {
             views.setTextViewText(
                 R.id.item_deeper_count,
                 tr(context, lang, WidgetString.DEEPER_COUNT, habit.deeperCount)

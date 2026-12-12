@@ -38,6 +38,7 @@ class OrbitWidgetProvider : AppWidgetProvider() {
         internal const val TWO_BY_TWO_HEIGHT_DP = 192f
         internal const val EXTRA_WIDGET_WIDTH_DP = "widget_width_dp"
         internal const val EXTRA_WIDGET_HEIGHT_DP = "widget_height_dp"
+        internal const val EXTRA_ROW_WIDTH_DP = "widget_row_width_dp"
         // The widget's own minResizeWidth. A compact key sitting on the breakpoint would
         // win the nearest-distance tie just above it and hide the unit there.
         private const val COMPACT_IDEAL_WIDTH_DP = 110f
@@ -317,10 +318,14 @@ class OrbitWidgetProvider : AppWidgetProvider() {
             signedOut: Boolean,
             streakUnitVisibility: Int,
             widgetHeightDp: Float,
-            widgetWidthDp: Float = if (streakUnitVisibility == View.GONE) NARROW_WIDTH_DP else STREAK_UNIT_BREAKPOINT_DP + 1f
+            hostWidthDp: Float? = null
         ): RemoteViews {
             val colorModes = OrbitWidgetFactory.getThemeColorModes(context)
             val density = context.resources.displayMetrics.density
+            val widgetWidthDp = hostWidthDp
+                ?: if (streakUnitVisibility == View.GONE) NARROW_WIDTH_DP else STREAK_UNIT_BREAKPOINT_DP + 1f
+            // WHY: a wide size key states only a lower bound, so its rows take the host maximum width.
+            val rowWidthDp = hostWidthDp ?: if (streakUnitVisibility == View.GONE) NARROW_WIDTH_DP else bgWidth / density
 
             // Read cached header from SharedPreferences
             val prefs = context.getSharedPreferences("orbit_widget_cache", Context.MODE_PRIVATE)
@@ -428,6 +433,7 @@ class OrbitWidgetProvider : AppWidgetProvider() {
             // Set up the RemoteViews adapter for the list
             val serviceIntent = Intent(context, OrbitWidgetService::class.java).apply {
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                putExtra(EXTRA_ROW_WIDTH_DP, rowWidthDp)
                 putExtra(EXTRA_WIDGET_HEIGHT_DP, widgetHeightDp)
                 putExtra(EXTRA_WIDGET_WIDTH_DP, widgetWidthDp)
                 data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
