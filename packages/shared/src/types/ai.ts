@@ -226,5 +226,6 @@ export const agentExecuteOperationResponseSchema = z.object({
   operation: agentOperationResultSchema,
   pendingOperation: pendingAgentOperationSchema.nullable().optional(),
   policyDenial: agentPolicyDenialSchema.nullable().optional(),
+  nextAction: astraNextActionSchema.nullish().catch(null),
 })
 export type AgentExecuteOperationResponse = z.infer<typeof agentExecuteOperationResponseSchema>

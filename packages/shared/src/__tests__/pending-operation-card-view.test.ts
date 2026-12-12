@@ -19,7 +19,7 @@ import { buildPendingOperationCardLabels, formatPreviewMeta, type PendingOperati
 import { HABIT_CREATE_ACTION_KEYS } from '../chat/pending-operation-item-summary'
 import { pendingOperationSubHabits } from '../chat/pending-operation-sub-habits'
 import { pendingOperationExecutionPatch } from '../chat/pending-operation-message-state'
-import { agentOperationResultSchema, pendingAgentOperationSchema } from '../types/ai'
+import { agentExecuteOperationResponseSchema, agentOperationResultSchema, pendingAgentOperationSchema } from '../types/ai'
 import en from '../i18n/en.json'
 import ptBR from '../i18n/pt-BR.json'
 
@@ -1466,13 +1466,44 @@ it.each([false, true])('passes the preview offer through the frame with busy=%s'
   expect(record.frame?.body).toBe('preview-offer')
 })
 
-it.each(['done', 'failed'] as const)('withholds offers and offered field controls after a %s outcome', status => {
+it('withholds the preview offer and offered field controls after a failed outcome', () => {
   const operation = { ...makeOfferedPreview(), nextAction: astraOfferFixture }
   const { record, render } = createRenderers()
   const offer = vi.fn(() => 'preview-offer')
-  renderPendingOperationCard({ card: { ...createCard(), status }, labels, render: { ...render, offer }, onVerifyStepUp: vi.fn(), pendingOperation: operation })
+  renderPendingOperationCard({ card: { ...createCard(), status: 'failed', completedNextAction: astraOfferFixture }, labels, render: { ...render, offer }, onVerifyStepUp: vi.fn(), pendingOperation: operation })
   expect(offer).not.toHaveBeenCalled()
   expect(record.frame?.items.some(item => item.id.includes(':offer:'))).toBe(false)
+})
+
+it.each([false, true])('shows the execute response offer under a completed card with busy=%s', busy => {
+  const operation = { ...makeOfferedPreview(), nextAction: { ...astraOfferFixture, offerKey: 'preview-offer-key' } }
+  const { record, render } = createRenderers()
+  const offer = vi.fn(() => 'completed-offer')
+  renderPendingOperationCard({ card: { ...createCard(), busy, status: 'done', completedNextAction: astraOfferFixture }, labels, render: { ...render, offer }, onVerifyStepUp: vi.fn(), pendingOperation: operation })
+  expect(offer).toHaveBeenCalledExactlyOnceWith(astraOfferFixture, busy)
+  expect(record.frame?.body).toBe('completed-offer')
+  expect(record.frame?.items.some(item => item.id.includes(':offer:'))).toBe(false)
+})
+
+it.each([null, undefined])('shows no offer on a completed card whose execute response has nextAction %s', completedNextAction => {
+  const operation = { ...makeOfferedPreview(), nextAction: astraOfferFixture }
+  const { record, render } = createRenderers()
+  const offer = vi.fn(() => 'preview-offer')
+  renderPendingOperationCard({ card: { ...createCard(), status: 'done', completedNextAction }, labels, render: { ...render, offer }, onVerifyStepUp: vi.fn(), pendingOperation: operation })
+  expect(offer).not.toHaveBeenCalled()
+  expect(record.frame?.body).toBe('')
+})
+
+it('keeps the execute response offer on the card state of a done execution only', () => {
+  const operation = { operationId: 'operation-1', sourceName: 'CreateHabit', riskClass: 'Low', confirmationRequirement: 'None', status: 'Succeeded' }
+  expect(agentExecuteOperationResponseSchema.parse({ operation }).nextAction).toBeUndefined()
+  expect(agentExecuteOperationResponseSchema.parse({ operation, nextAction: { kind: 'invented' } }).nextAction).toBeNull()
+  const response = agentExecuteOperationResponseSchema.parse({ operation, nextAction: astraOfferFixture })
+  expect(response.nextAction).toEqual(astraOfferFixture)
+  expect(pendingOperationExecutionPatch({ ok: true, response }).completedNextAction).toEqual(astraOfferFixture)
+  expect(pendingOperationExecutionPatch({ ok: true, response: { ...response, nextAction: undefined } }).completedNextAction).toBeNull()
+  expect(pendingOperationExecutionPatch({ ok: true, response: { ...response, nextAction: { kind: 'invented' } as never } }).completedNextAction).toBeNull()
+  expect(pendingOperationExecutionPatch({ ok: true, response: { ...response, operation: { ...response.operation, status: 'Denied' } } }).completedNextAction).toBeNull()
 })
 
 it('revises placement through the displayed preview choice without executing it', () => {
