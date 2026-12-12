@@ -1,0 +1,196 @@
+#!/usr/bin/env node
+
+import { execFileSync } from "node:child_process"
+import { existsSync, readFileSync, realpathSync } from "node:fs"
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+import ts from "typescript"
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..")
+const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/
+const SKIPPED = /(^|\/)(node_modules|\.next|\.expo|dist|coverage)\//
+const MOCK_CALLS = new Set(["vi.mock", "vi.doMock"])
+const CALL_MATCHER = /^(toHaveBeenCalled|toBeCalled|toHaveBeenCalledTimes|toBeCalledTimes|toHaveBeenCalledWith|toBeCalledWith|toHaveBeenLastCalledWith|toHaveLastCalledWith|toHaveBeenNthCalledWith|toHaveNthCalledWith|toHaveBeenCalledOnce|toHaveBeenCalledExactlyOnceWith|toHaveReturned|toHaveReturnedTimes|toHaveReturnedWith|toHaveLastReturnedWith|toHaveNthReturnedWith|toHaveResolved|toHaveResolvedTimes|toHaveResolvedWith|toHaveLastResolvedWith|toHaveNthResolvedWith)$/
+
+const isOwnModule = (specifier) => specifier.startsWith("@/") || specifier.startsWith(".") || specifier.startsWith("@orbit/")
+
+function walk(node, visit) {
+  visit(node)
+  ts.forEachChild(node, (child) => walk(child, visit))
+}
+
+function chainSegments(expression) {
+  const segments = []
+  let current = expression
+  while (current) {
+    if (ts.isPropertyAccessExpression(current)) {
+      segments.unshift(current.name.text)
+      current = current.expression
+    } else if (ts.isElementAccessExpression(current)) {
+      segments.unshift("[]")
+      current = current.expression
+    } else if (ts.isNonNullExpression(current) || ts.isParenthesizedExpression(current)) {
+      current = current.expression
+    } else if (ts.isCallExpression(current) && current.arguments.length === 1 && current.expression.getText() === "vi.mocked") {
+      current = current.arguments[0]
+    } else if (ts.isIdentifier(current)) {
+      segments.unshift(current.text)
+      return segments
+    } else return null
+  }
+  return null
+}
+
+const prefixes = (segments) => segments.map((_, index) => segments.slice(0, index + 1).join("."))
+
+function factoryReferences(factory) {
+  const references = new Set()
+  walk(factory, (node) => {
+    if (ts.isIdentifier(node)) {
+      const parent = node.parent
+      const isMemberName = ts.isPropertyAccessExpression(parent) && parent.name === node
+      const isKey = ts.isPropertyAssignment(parent) && parent.name === node
+      const isChainRoot = ts.isPropertyAccessExpression(parent) && parent.expression === node
+      if (!isMemberName && !isKey && !isChainRoot) references.add(node.text)
+    } else if (ts.isPropertyAccessExpression(node) && !ts.isPropertyAccessExpression(node.parent)) {
+      const segments = chainSegments(node)
+      if (segments) prefixes(segments).slice(1).forEach((prefix) => references.add(prefix))
+    }
+  })
+  return references
+}
+
+function importedNames(importClause) {
+  if (!importClause || importClause.isTypeOnly) return []
+  const names = importClause.name ? [importClause.name.text] : []
+  const bindings = importClause.namedBindings
+  if (bindings && ts.isNamespaceImport(bindings)) names.push(bindings.name.text)
+  if (bindings && ts.isNamedImports(bindings)) {
+    for (const element of bindings.elements) if (!element.isTypeOnly) names.push(element.name.text)
+  }
+  return names
+}
+
+function dynamicImportSpecifier(initializer) {
+  const call = initializer && ts.isAwaitExpression(initializer) ? initializer.expression : null
+  const argument = call && ts.isCallExpression(call) && call.expression.kind === ts.SyntaxKind.ImportKeyword ? call.arguments[0] : null
+  return argument && ts.isStringLiteralLike(argument) ? argument.text : null
+}
+
+function bindingNames(name) {
+  if (ts.isIdentifier(name)) return [name.text]
+  return name.elements.flatMap((element) => (ts.isOmittedExpression(element) ? [] : bindingNames(element.name)))
+}
+
+function matcherNames(expectCall) {
+  const names = []
+  let current = expectCall
+  while (ts.isPropertyAccessExpression(current.parent) && current.parent.expression === current) {
+    names.push(current.parent.name.text)
+    current = current.parent
+    if (ts.isCallExpression(current.parent) && current.parent.expression === current) current = current.parent
+  }
+  return names
+}
+
+export function mockAssertions(source, fileName = "subject.test.tsx") {
+  const kind = fileName.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, kind)
+  const mockedModules = new Set()
+  const ownImports = new Set()
+  for (const statement of file.statements) {
+    if (ts.isImportDeclaration(statement) && isOwnModule(statement.moduleSpecifier.text)) {
+      importedNames(statement.importClause).forEach((name) => ownImports.add(`${name}\u0000${statement.moduleSpecifier.text}`))
+    }
+  }
+  walk(file, (node) => {
+    if (!ts.isCallExpression(node) || !MOCK_CALLS.has(node.expression.getText(file))) return
+    const [specifier] = node.arguments
+    if (specifier && ts.isStringLiteralLike(specifier) && isOwnModule(specifier.text)) mockedModules.add(specifier.text)
+  })
+
+  const mockRoots = new Set()
+  const references = new Set()
+  for (const entry of ownImports) {
+    const [name, specifier] = entry.split("\u0000")
+    if (mockedModules.has(specifier)) mockRoots.add(name)
+  }
+  walk(file, (node) => {
+    if (ts.isCallExpression(node) && MOCK_CALLS.has(node.expression.getText(file))) {
+      const [specifier, factory] = node.arguments
+      if (factory && ts.isStringLiteralLike(specifier) && isOwnModule(specifier.text)) {
+        factoryReferences(factory).forEach((reference) => references.add(reference))
+      }
+    }
+    if (ts.isVariableDeclaration(node) && node.initializer) {
+      const specifier = dynamicImportSpecifier(node.initializer)
+      if (specifier && mockedModules.has(specifier)) bindingNames(node.name).forEach((name) => mockRoots.add(name))
+      const spy = ts.isCallExpression(node.initializer) && node.initializer.expression.getText(file) === "vi.spyOn" ? node.initializer.arguments[0] : null
+      const target = spy ? chainSegments(spy) : null
+      if (target && [...ownImports].some((entry) => entry.split("\u0000")[0] === target[0]) && ts.isIdentifier(node.name)) {
+        references.add(node.name.text)
+      }
+    }
+  })
+
+  const findings = []
+  walk(file, (node) => {
+    if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression) || node.expression.text !== "expect") return
+    const subject = node.arguments[0]
+    const segments = subject ? chainSegments(subject) : null
+    if (!segments) return
+    const callsAreChecked = segments.includes("mock") || matcherNames(node).some((name) => CALL_MATCHER.test(name))
+    const isMock = mockRoots.has(segments[0]) || prefixes(segments).some((prefix) => references.has(prefix))
+    if (callsAreChecked && isMock) {
+      findings.push({ line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1, subject: segments.join(".") })
+    }
+  })
+  return findings
+}
+
+const HOW_TO_FIX =
+  "\nA test that a pull request adds or changes never asserts on a mock of this repository's own code (CODING_STANDARDS.md LIE-3).\nStub the system boundary instead (fetch, the clock, storage, a native module) and assert on what crosses it or on the rendered result.\nExample: apps/mobile/__tests__/components/profile/profile-api-keys-revoke.test.tsx stubs fetch and keeps the real apiClient."
+
+const USAGE = `usage: check-test-mocks.mjs --files <path>... | --all
+
+  --files <path>...  check these test files (exit 1 on a call assertion against a mock of a module of this repository)
+  --all              check every tracked test file (a report of the instances that remain)
+  --help, -h         print this usage and exit 0
+
+exit codes: 0 clean, 1 an assertion on a mock of repository code, 2 usage error`
+
+function report(files) {
+  const offending = []
+  for (const name of files.map((file) => file.replaceAll("\\", "/"))) {
+    if (!TEST_FILE.test(name) || SKIPPED.test(name)) continue
+    const absolute = resolve(REPO_ROOT, name)
+    if (!existsSync(absolute)) continue
+    for (const finding of mockAssertions(readFileSync(absolute, "utf8"), name)) offending.push(`${name}:${finding.line} expect(${finding.subject})`)
+  }
+  return offending
+}
+
+const isMain = process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
+
+if (isMain) {
+  const [mode, ...paths] = process.argv.slice(2)
+  if (mode === "--help" || mode === "-h") {
+    console.log(USAGE)
+    process.exit(0)
+  }
+  let files
+  if (mode === "--files" && paths.length > 0) files = paths
+  else if (mode === "--all" && paths.length === 0) {
+    files = execFileSync("git", ["ls-files", "-z"], { cwd: REPO_ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\0").filter(Boolean)
+  } else {
+    console.error(USAGE)
+    process.exit(2)
+  }
+  const offending = report(files)
+  if (offending.length) {
+    console.error(`${offending.length} assertion(s) on a mock of this repository's own code:`)
+    offending.forEach((line) => console.error(`  ${line}`))
+    console.error(HOW_TO_FIX)
+    process.exit(1)
+  }
+}
