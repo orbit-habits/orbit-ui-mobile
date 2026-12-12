@@ -55,14 +55,37 @@ async function openCreateForm(page: Page) {
   await expect(page.locator('[data-habit-create-screen]')).toBeVisible()
 }
 
+function createControls(page: Page) {
+  const screen = page.locator('[data-habit-create-screen]')
+  const button = (name: string | RegExp) => screen.getByRole('button', { name, exact: true })
+  return {
+    screen,
+    phrase: screen.getByRole('textbox', { name: messages.habits.flow.what.label, exact: true }),
+    time: screen.getByRole('textbox', { name: messages.habits.flow.time.freeLabel, exact: true }),
+    button,
+    next: button(messages.habits.flow.continue),
+    today: button(messages.habits.flow.when.today),
+    noTime: button(messages.habits.flow.time.none),
+  }
+}
+
+async function openTimeStep(page: Page) {
+  const create = createControls(page)
+  await create.phrase.fill('Walk')
+  await create.next.click()
+  await create.today.click()
+  await expect(create.time).toBeVisible()
+  return create
+}
+
 for (const width of [412, 1280] as const) {
   test.describe(`focus rings at ${width}px`, () => {
-    test.use({ viewport: { width, height: 915 } })
+    test.use({ viewport: { width, height: 915 }, guidedFlows: true })
 
     for (const [surface, path, targetSelector] of [
       ['Hoje', '/', '[data-shell-conversation] [data-composer-input]'],
       ['Busca', '/search', '[cmdk-input]'],
-      ['Suporte', '/support', 'form textarea'],
+      ['Suporte', '/support', '[data-question-flow] textarea'],
       ['Perfil', '/profile', null],
       ['Calendário', '/calendar', null],
       ['Progresso', '/progress', 'main a[href="/progress/goals"]'],
@@ -70,15 +93,21 @@ for (const width of [412, 1280] as const) {
     ] as const) {
       test(`${surface} has one ring at each Tab stop`, async ({ page }) => {
         await page.goto(path)
-        await expect(page.getByRole('navigation', { name: messages.nav.mainNavigation })).toBeVisible()
+        const landmark = surface === 'Suporte'
+          ? page.getByRole('dialog', { name: messages.profile.support.title, exact: true })
+          : page.getByRole('navigation', { name: messages.nav.mainNavigation })
+        await expect(landmark).toBeVisible()
         await inspectTabStops(page, `${surface} ${width}px`)
         if (targetSelector === null) return
         const conversation = page.locator('[data-shell-conversation]')
-        if (surface !== 'Hoje' && await conversation.isVisible()) {
+        if (surface !== 'Hoje' && surface !== 'Suporte' && await conversation.isVisible()) {
           await conversation.getByRole('button', { name: messages.common.closeConversation }).click()
           await expect(conversation).toBeHidden()
         }
-        if (surface === 'Suporte') await page.getByRole('radio', { name: messages.profile.support.subjects.problem.label, exact: true }).click()
+        if (surface === 'Suporte') {
+          await page.getByRole('button', { name: messages.profile.support.subjects.problem.option, exact: true }).click()
+          await inspectTabStops(page, `support message step ${width}px`)
+        }
         const target = surface === 'Hoje'
           ? await focusConversationComposer(page, width)
           : page.locator(targetSelector).first()
@@ -115,26 +144,23 @@ for (const width of [412, 1280] as const) {
     })
 
     test('create habit form has one ring at each Tab stop', async ({ page }) => {
+      test.slow()
       await openCreateForm(page)
-      const phrase = page.locator('[data-habit-phrase-field] textarea')
+      const { screen, phrase, time, button, next, today, noTime } = createControls(page)
       await expect(phrase).toBeVisible()
       await phrase.focus()
       await page.keyboard.press('Shift+Tab')
       await page.keyboard.press('Tab')
       await expect(phrase).toBeFocused()
       await expectOneRing(page, `create phrase ${width}px`, 0)
-      await expectOneFieldIndicator(page, phrase, '[data-habit-phrase-field]', `create phrase ${width}px`, { includeDescendants: true })
-      await inspectTabStops(page, `create form ${width}px`)
-      await phrase.fill('Caminhar toda segunda')
+      await expectOneFieldIndicator(page, phrase, '[data-input-root]', `create phrase ${width}px`, { includeDescendants: true })
+      await inspectTabStops(page, `create phrase step ${width}px`)
+      await phrase.fill('Walk')
       await inspectTabStops(page, `create form with phrase ${width}px`)
-      await page.getByRole('button', { name: messages.habits.form.moreDetails }).click()
-      const disclosure = page.locator('.habit-form-disclosure[data-open="true"]')
-      await expect(disclosure).toBeVisible()
-      await inspectTabStops(page, `create expanded form ${width}px`)
-      await page.getByRole('button', { name: new RegExp(messages.habits.form.timingAndReminder) }).click()
-      const timing = page.getByRole('dialog', { name: messages.habits.form.timingAndReminder, exact: true })
-      await expect(timing).toBeVisible()
-      const time = timing.getByRole('textbox', { name: messages.habits.form.exactTime, exact: true })
+      await next.click()
+      await expect(today).toBeVisible()
+      await inspectTabStops(page, `create when step ${width}px`)
+      await today.click()
       await expect(time).toBeVisible()
       await time.focus()
       await page.keyboard.press('Shift+Tab')
@@ -142,7 +168,16 @@ for (const width of [412, 1280] as const) {
       await expect(time).toBeFocused()
       await expectOneRing(page, `create exact time ${width}px`, 0)
       await expectOneFieldIndicator(page, time, 'input[data-hour-cycle]', `create time ${width}px`)
-      await inspectTabStops(page, `create timing sheet ${width}px`)
+      await inspectTabStops(page, `create time step ${width}px`)
+      await noTime.click()
+      const reminder = screen.getByRole('button', { name: new RegExp(`^${messages.habits.flow.summary.reminder}, `) })
+      await expect(reminder).toBeVisible()
+      await inspectTabStops(page, `create summary ${width}px`)
+      await reminder.click()
+      await inspectTabStops(page, `create reminder step ${width}px`)
+      await button(messages.habits.flow.back).click()
+      await button(messages.habits.flow.more).click()
+      await inspectTabStops(page, `create more step ${width}px`)
     })
 
     for (const itemType of ['task', 'habit'] as const) {
@@ -156,16 +191,16 @@ for (const width of [412, 1280] as const) {
         })
         await setLayoutProfileSession(context, profile)
         await openCreateForm(page)
-        await expect(page.locator('[data-habit-phrase-field] textarea')).toBeVisible()
-        const screen = page.locator('[data-habit-create-screen]')
-        const typeLabel = itemType === 'task' ? messages.habits.form.typeTask : messages.habits.form.typeHabit
-        const type = screen.getByRole('radiogroup', { name: messages.habits.form.itemType, exact: true }).getByRole('radio', { name: new RegExp(typeLabel) })
-        if (itemType === 'habit') await type.click()
-        await expect(type).toBeChecked()
-        await page.getByRole('button', { name: messages.habits.form.moreDetails }).click()
-        const disclosure = page.locator('.habit-form-disclosure[data-open="true"]')
-        await expect(disclosure).toBeVisible()
-        const steps = disclosure.getByRole('heading', { name: messages.habits.form.steps, exact: true }).locator('..')
+        const { screen: steps, button, noTime } = await openTimeStep(page)
+        await noTime.click()
+        const typeChip = (value: string) => button(`${messages.habits.flow.summary.type}, ${value}`)
+        if (itemType === 'habit') {
+          await typeChip(messages.habits.form.typeTask).click()
+          await steps.getByRole('radio', { name: new RegExp(messages.habits.form.typeHabit) }).click()
+        }
+        await expect(typeChip(itemType === 'task' ? messages.habits.form.typeTask : messages.habits.form.typeHabit)).toBeVisible()
+        await button(messages.habits.flow.more).click()
+        await steps.getByRole('button', { name: messages.habits.flow.optional.subHabits }).click()
         const addLabel = itemType === 'task' ? messages.habits.form.addSubTask : messages.habits.form.addSubHabit
         const inputLabel = itemType === 'task' ? messages.habits.form.subTaskInputLabel : messages.habits.form.subHabitInputLabel
         const removeLabel = itemType === 'task' ? messages.habits.form.removeSubTask : messages.habits.form.removeSubHabit
@@ -198,18 +233,15 @@ for (const width of [412, 1280] as const) {
       await expectOneFieldIndicator(page, search, 'div.relative', `search forced colors ${width}px`, { forcedColors: true, includeDescendants: true })
 
       await page.goto('/support')
-      await page.getByRole('radio', { name: messages.profile.support.subjects.problem.label, exact: true }).click()
-      const message = page.locator('form textarea').first()
+      await page.getByRole('button', { name: messages.profile.support.subjects.problem.option, exact: true }).click()
+      const message = page.locator('[data-question-flow] textarea')
       await expectOneFieldIndicator(page, message, '[data-input-root]', `support forced colors ${width}px`, { forcedColors: true })
 
       await openCreateForm(page)
-      const phrase = page.locator('[data-habit-phrase-field] textarea')
+      const { phrase } = createControls(page)
       await expect(phrase).toBeVisible()
-      await expectOneFieldIndicator(page, phrase, '[data-habit-phrase-field]', `create phrase forced colors ${width}px`, { forcedColors: true, includeDescendants: true })
-      await page.getByRole('button', { name: new RegExp(messages.habits.form.timingAndReminder) }).click()
-      const timing = page.getByRole('dialog', { name: messages.habits.form.timingAndReminder, exact: true })
-      await expect(timing).toBeVisible()
-      const time = timing.getByRole('textbox', { name: messages.habits.form.exactTime, exact: true })
+      await expectOneFieldIndicator(page, phrase, '[data-input-root]', `create phrase forced colors ${width}px`, { forcedColors: true, includeDescendants: true })
+      const { time } = await openTimeStep(page)
       await expectOneFieldIndicator(page, time, 'input[data-hour-cycle]', `create time forced colors ${width}px`, { forcedColors: true })
     })
   })
