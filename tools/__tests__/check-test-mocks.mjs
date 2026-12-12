@@ -52,6 +52,11 @@ export const cases = () => {
     "  expect(spy).toHaveBeenCalledTimes(1)",
     "})",
   ], "spy")
+  fails("an assertion on an alias of vi.mocked", ["import { createGoal } from '@/app/actions/goals'", "vi.mock('@/app/actions/goals')", "const mockedCreateGoal = vi.mocked(createGoal)", "it('creates', () => { expect(mockedCreateGoal).toHaveBeenCalledOnce() })"], "mockedCreateGoal")
+  fails("an assertion on a chained spy", ["import { useDraftStore } from '@/stores/draft'", "it('loads', () => { const rehydrate = vi.spyOn(useDraftStore.persist, 'rehydrate').mockResolvedValue(undefined); expect(rehydrate).toHaveBeenCalled() })"], "rehydrate")
+  fails("an assertion on a spy that beforeEach assigns", ["import * as storage from '@/lib/step-up-storage'", "let spy", "beforeEach(() => { spy = vi.spyOn(storage, 'save') })", "it('stores', () => { expect(spy).toHaveBeenCalledTimes(1) })"], "spy")
+  fails("an assertion on the member that a bare spy replaces", ["import * as storage from '@/lib/step-up-storage'", "it('stores', () => { vi.spyOn(storage, 'save'); expect(storage.save).toHaveBeenCalledAfter(fetchMock) })"], "storage\\.save")
+  fails("toHaveBeenCalledBefore on a mock", ["import { apiClient } from '@/lib/api-client'", "vi.mock('@/lib/api-client')", "it('lists', () => { expect(apiClient).toHaveBeenCalledBefore(fetchMock) })"], "apiClient")
 
   passes("an assertion on a stubbed fetch", [
     "const fetchMock = vi.fn()",
@@ -105,6 +110,9 @@ export const cases = () => {
     "  expect(onSelect).toHaveBeenCalled()",
     "})",
   ])
+  passes("a callback prop that shares its name with a JSX attribute of a factory", ["vi.mock('@/components/button', () => ({ Button: (props) => <Pressable onPress={props.onPress} /> }))", "it('presses', () => { const onPress = vi.fn(); render(<Row onPress={onPress} />); expect(onPress).toHaveBeenCalled() })"])
+  passes("a callback prop that shares its name with a renamed binding of a factory", ["vi.mock('@/components/sheet', () => ({ Sheet: ({ onClose: close }) => close }))", "it('closes', () => { const onClose = vi.fn(); render(<Row onClose={onClose} />); expect(onClose).toHaveBeenCalled() })"])
+  passes("a callback prop that shares its name with a method of a factory", ["vi.mock('@/components/flow', () => ({ flow: { onDone() {} } }))", "it('ends', () => { const onDone = vi.fn(); render(<Row onDone={onDone} />); expect(onDone).toHaveBeenCalled() })"])
 
   check("check-test-mocks.mjs", "a file that is not a test is left alone", ["--files", stage("test-mocks/not-a-test.tsx", "vi.mock('@/lib/x', () => ({ x: mocks.x }))\nexpect(mocks.x).toHaveBeenCalled()")], { status: 0 })
   check("check-test-mocks.mjs", "the test that Pullfrog named stands on the network boundary", ["--files", join(REPO_ROOT, "apps/mobile/__tests__/app/advanced-api-keys.test.tsx")], { status: 0 })

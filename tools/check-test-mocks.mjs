@@ -10,7 +10,7 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/
 const SKIPPED = /(^|\/)(node_modules|\.next|\.expo|dist|coverage)\//
 const MOCK_CALLS = new Set(["vi.mock", "vi.doMock"])
-const CALL_MATCHER = /^(toHaveBeenCalled|toBeCalled|toHaveBeenCalledTimes|toBeCalledTimes|toHaveBeenCalledWith|toBeCalledWith|toHaveBeenLastCalledWith|toHaveLastCalledWith|toHaveBeenNthCalledWith|toHaveNthCalledWith|toHaveBeenCalledOnce|toHaveBeenCalledExactlyOnceWith|toHaveReturned|toHaveReturnedTimes|toHaveReturnedWith|toHaveLastReturnedWith|toHaveNthReturnedWith|toHaveResolved|toHaveResolvedTimes|toHaveResolvedWith|toHaveLastResolvedWith|toHaveNthResolvedWith)$/
+const CALL_MATCHER = /^(toHaveBeenCalled|toBeCalled|toHaveBeenCalledTimes|toBeCalledTimes|toHaveBeenCalledWith|toBeCalledWith|toHaveBeenLastCalledWith|toHaveLastCalledWith|toHaveBeenNthCalledWith|toHaveNthCalledWith|toHaveBeenCalledOnce|toHaveBeenCalledBefore|toHaveBeenCalledAfter|toHaveBeenCalledExactlyOnceWith|toHaveReturned|toHaveReturnedTimes|toHaveReturnedWith|toHaveLastReturnedWith|toHaveNthReturnedWith|toHaveResolved|toHaveResolvedTimes|toHaveResolvedWith|toHaveLastResolvedWith|toHaveNthResolvedWith)$/
 
 const isOwnModule = (specifier) => specifier.startsWith("@/") || specifier.startsWith(".") || specifier.startsWith("@orbit/")
 
@@ -41,6 +41,7 @@ function chainSegments(expression) {
   return null
 }
 
+const innerCall = (node) => (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && ts.isCallExpression(node.expression.expression) ? innerCall(node.expression.expression) : node)
 const prefixes = (segments) => segments.map((_, index) => segments.slice(0, index + 1).join("."))
 
 function declaredInside(factory) {
@@ -68,7 +69,8 @@ function factoryReferences(factory) {
       const isMemberName = ts.isPropertyAccessExpression(parent) && parent.name === node
       const isKey = ts.isPropertyAssignment(parent) && parent.name === node
       const isChainRoot = ts.isPropertyAccessExpression(parent) && parent.expression === node
-      if (!isMemberName && !isKey && !isChainRoot && !local.has(node.text)) references.add(node.text)
+      const isDeclaredName = ts.isJsxAttribute(parent) || (ts.isBindingElement(parent) && parent.propertyName === node) || ((ts.isMethodDeclaration(parent) || ts.isPropertyDeclaration(parent) || ts.isAccessor(parent)) && parent.name === node)
+      if (!isMemberName && !isKey && !isChainRoot && !isDeclaredName && !local.has(node.text)) references.add(node.text)
     } else if (ts.isPropertyAccessExpression(node) && !ts.isPropertyAccessExpression(node.parent)) {
       const segments = chainSegments(node)
       if (segments && !local.has(segments[0])) prefixes(segments).slice(1).forEach((prefix) => references.add(prefix))
@@ -128,6 +130,14 @@ export function mockAssertions(source, fileName = "subject.test.tsx") {
 
   const mockRoots = new Set()
   const references = new Set()
+  const aliases = []
+  const ownNames = new Set([...ownImports].map((entry) => entry.split("\u0000")[0]))
+  const isMock = (segments) => segments !== null && (mockRoots.has(segments[0]) || prefixes(segments).some((prefix) => references.has(prefix)))
+  const spyTarget = (node) => (ts.isCallExpression(node) && node.expression.getText(file) === "vi.spyOn" && node.arguments[0] ? chainSegments(node.arguments[0]) : null)
+  const ownSpy = (node) => {
+    const target = spyTarget(node)
+    return target && ownNames.has(target[0]) ? [...target, ts.isStringLiteralLike(node.arguments[1]) ? node.arguments[1].text : "[]"].join(".") : null
+  }
   for (const entry of ownImports) {
     const [name, specifier] = entry.split("\u0000")
     if (mockedModules.has(specifier)) mockRoots.add(name)
@@ -142,13 +152,15 @@ export function mockAssertions(source, fileName = "subject.test.tsx") {
     if (ts.isVariableDeclaration(node) && node.initializer) {
       const specifier = dynamicImportSpecifier(node.initializer)
       if (specifier && mockedModules.has(specifier)) bindingNames(node.name).forEach((name) => mockRoots.add(name))
-      const spy = ts.isCallExpression(node.initializer) && node.initializer.expression.getText(file) === "vi.spyOn" ? node.initializer.arguments[0] : null
-      const target = spy ? chainSegments(spy) : null
-      if (target && [...ownImports].some((entry) => entry.split("\u0000")[0] === target[0]) && ts.isIdentifier(node.name)) {
-        references.add(node.name.text)
-      }
     }
+    if (ownSpy(node)) references.add(ownSpy(node))
+    const isAssignment = ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+    const [name, value] = ts.isVariableDeclaration(node) ? [node.name, node.initializer] : isAssignment ? [node.left, node.right] : []
+    const inner = value && ts.isIdentifier(name) ? innerCall(value) : null
+    if (inner && ownSpy(inner)) references.add(name.text)
+    else if (inner && ts.isCallExpression(inner) && inner.expression.getText(file) === "vi.mocked" && inner.arguments[0]) aliases.push([name.text, inner.arguments[0]])
   })
+  for (const [name, target] of aliases) if (isMock(chainSegments(target))) references.add(name)
 
   const findings = []
   walk(file, (node) => {
@@ -157,8 +169,7 @@ export function mockAssertions(source, fileName = "subject.test.tsx") {
     const segments = subject ? chainSegments(subject) : null
     if (!segments) return
     const callsAreChecked = segments.includes("mock") || matcherNames(node).some((name) => CALL_MATCHER.test(name))
-    const isMock = mockRoots.has(segments[0]) || prefixes(segments).some((prefix) => references.has(prefix))
-    if (callsAreChecked && isMock) {
+    if (callsAreChecked && isMock(segments)) {
       findings.push({ line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1, subject: segments.join(".") })
     }
   })
