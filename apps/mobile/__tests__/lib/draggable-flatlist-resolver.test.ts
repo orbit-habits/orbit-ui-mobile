@@ -8,25 +8,27 @@ const config = loadConfig('../../metro.config.js')
 const component = loadConfig.resolve('react-native-draggable-flatlist/src/components/DraggableFlatList.tsx')
 const adapter = path.resolve(import.meta.dirname, '../../lib/draggable-flatlist-native.ts')
 
-it.each(['src', 'lib/module', 'lib/commonjs'].flatMap((tree) => [
+it.each(['android', 'ios'].flatMap((platform) => ['src', 'lib/module', 'lib/commonjs'].flatMap((tree) => [
   `${tree}/components/DraggableFlatList.${tree === 'src' ? 'tsx' : 'js'}`,
   `${tree}/components/NestableDraggableFlatList.${tree === 'src' ? 'tsx' : 'js'}`,
   `${tree}/components/CellRendererComponent.${tree === 'src' ? 'tsx' : 'js'}`,
   `${tree}/constants.${tree === 'src' ? 'ts' : 'js'}`,
   `${tree}/types.${tree === 'src' ? 'ts' : 'js'}`,
-]))(
-  'routes package React Native imports through the Android adapter: %s', (entry) => {
+].map((entry) => ({ platform, entry })))))(
+  'routes package React Native imports through the native adapter: $platform, $entry', ({ platform, entry }) => {
     const origin = component.replace('src/components/DraggableFlatList.tsx', entry)
     for (const originModulePath of [origin, origin.replace(/\//g, '\\')]) {
       const context = { originModulePath, resolveRequest: vi.fn() }
-      expect(config.resolver.resolveRequest(context, 'react-native', 'android')).toEqual({ type: 'sourceFile', filePath: adapter })
+      expect(config.resolver.resolveRequest(context, 'react-native', platform)).toEqual({ type: 'sourceFile', filePath: adapter })
       expect(context.resolveRequest).not.toHaveBeenCalled()
     }
   },
 )
 
 it.each([
-  { platform: 'ios', moduleName: 'react-native', origin: component },
+  { platform: 'ios', moduleName: 'react-native', origin: adapter },
+  { platform: 'ios', moduleName: 'react-native-reanimated', origin: component },
+  { platform: 'ios', moduleName: 'react-native', origin: component.replace('react-native-draggable-flatlist', 'another-package') },
   { platform: 'web', moduleName: 'react-native', origin: component },
   { platform: null, moduleName: 'react-native', origin: component },
   { platform: 'android', moduleName: 'react-native-reanimated', origin: component },
