@@ -10,6 +10,7 @@ import { LAYOUT_ORIGIN } from '../support/env'
 import { agendaCalendarMonth } from './calendar-agenda-fixtures'
 import { completeInstallOnboarding } from './install-onboarding'
 import { classicFlowsFixture, setLayoutFixtureSession } from './profile-session'
+import { configFixture } from '../../test-support/hermetic/mock-api/fixtures/config'
 import { test } from './upgrade-fixtures'
 
 const calendarMonth = calendarMonthResponseSchema.parse({
@@ -94,6 +95,7 @@ for (const [locale, words] of [['en', en], ['pt-BR', ptBR]] as const) {
           await expect(upgrade.getByRole('heading', { level: 2 }).first()).toBeVisible()
           await expectContentEdges(upgrade.locator(':scope > div > div > *'), reference, width, subscriptionState === 'free' ? 620 : 560)
 
+          await setLayoutFixtureSession(context, [{ path: API.config.get, body: configFixture }])
           await page.goto('/about')
           const about = page.getByTestId('about-content')
           await expectContentEdges(about.locator(':scope > *'), reference, width, 620)
