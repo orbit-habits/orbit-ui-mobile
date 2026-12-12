@@ -11,7 +11,7 @@ const CREATE = createSql("").create
 const CLEANUP = ["kill SIGTERM", "close log", "sleep 1000", "drop"]
 
 /** One run with every seam as a recorder, so no case reaches git, dotnet, docker or a port. `log` holds each step in its order. */
-const runWith = async ({ fails, exitCode = null, health = [200], child = () => 0, worktree = join(root, "api", "new") } = {}) => {
+const runWith = async ({ fails, exitCode = null, health = [200], child = () => 0, signalOnProbe, worktree = join(root, "api", "new") } = {}) => {
   const log = []
   const seen = {}
   const errors = []
@@ -36,6 +36,7 @@ const runWith = async ({ fails, exitCode = null, health = [200], child = () => 0
     tailLog: () => "the log tail",
     listen: async (_handle, port) => (step(`listen ${port}`), { close: () => step("close bridge") }),
     fetch: async () => {
+      if (signalOnProbe && probes === 0) signals.emit(signalOnProbe)
       const status = health[Math.min(probes++, health.length - 1)]
       if (!status) throw new Error("ECONNREFUSED")
       return { ok: status < 300, status }
@@ -80,6 +81,13 @@ const lifecycle = async () => {
 }
 
 const readiness = async () => {
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    const waiting = await runWith({ health: [0], signalOnProbe: signal })
+    same(`run exits 130 on ${signal} while it waits for the API, starts no command and drops the database`, [waiting.code, waiting.probes, waiting.log.slice(waiting.log.indexOf("spawn api")), waiting.errors.includes("exited early")], [130, 1, ["spawn api", "sleep 1000", ...CLEANUP], false])
+    const ready = await runWith({ health: [200], signalOnProbe: signal })
+    same(`run exits 130 on ${signal} in the probe that finds the API ready, with no flags, bridge or command`, [ready.code, ready.log.slice(-5)], [130, ["spawn api", ...CLEANUP]])
+  }
+
   const slow = await runWith({ health: [0, 500, 404] })
   same("run waits through a refused call and a 500, and takes a 404 as ready", [slow.code, slow.probes, slow.log.slice(slow.log.indexOf("spawn api") + 1, slow.log.indexOf("listen 5055"))], [0, 3, ["sleep 1000", "sleep 1000", "flags orbit_store_capture"]])
   const exited = await runWith({ exitCode: 134 })
