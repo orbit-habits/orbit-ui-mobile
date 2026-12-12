@@ -1,5 +1,5 @@
 import { setLayoutFixtureSession } from './profile-session'
-import { expect, type Locator } from '@playwright/test'
+import { expect, type BrowserContext, type Locator } from '@playwright/test'
 import { test } from './layout-test'
 import { API } from '@orbit/shared/api'
 import messages from '@orbit/shared/i18n/pt-BR.json'
@@ -8,64 +8,69 @@ import { habitDetailSchema, habitMetricsSchema } from '@orbit/shared/types/habit
 import { profileSchema } from '@orbit/shared/types/profile'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { LAYOUT_ORIGIN } from '../support/env'
-import { onLiveNode } from './on-live-node'
 
-async function assertFieldEdges(disclosure: Locator, descriptionOwner: Locator) {
-  const fieldLabel = disclosure.getByRole('heading', { name: messages.habits.form.endDateQuestion, exact: true })
-  const descriptionLabel = descriptionOwner.locator('label').filter({ hasText: messages.habits.form.descriptionQuestion })
-  await expect(fieldLabel).toBeVisible()
-  await expect(descriptionLabel).toHaveCount(1)
-  await expect(descriptionLabel).toBeVisible()
-  const edge = await fieldLabel.evaluate((element) => element.getBoundingClientRect().left)
-  const color = await onLiveNode(fieldLabel, () => fieldLabel.evaluate((element) => getComputedStyle(element).color))
-  const labels = [descriptionLabel, ...await disclosure.getByRole('heading', { level: 2 }).all()]
-  expect(labels.length).toBeGreaterThanOrEqual(3)
-  for (const label of labels) {
-    await expect(label).toBeVisible()
-    await expect(label).toHaveCSS('font-size', '14px')
-    await expect(label).toHaveCSS('font-weight', '500')
-    await expect(label).toHaveCSS('color', color)
+const { flow, form } = messages.habits
+type OptionalId = keyof typeof flow.optional
+const MORE_ROWS: readonly OptionalId[] = ['description', 'checklist', 'subHabits', 'avoid', 'parent', 'tags', 'goals', 'endDate']
+
+const startsWith = (text: string) => new RegExp(`^${text.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)
+const left = (control: Locator) => control.evaluate((element) => element.getBoundingClientRect().left)
+
+async function assertMoreRows(scope: Locator, required: readonly OptionalId[]) {
+  const list = scope.getByRole('list', { name: flow.more, exact: true })
+  await expect(list).toBeVisible()
+  const rows = list.locator('[data-question-row]')
+  const present: OptionalId[] = []
+  for (const id of MORE_ROWS) {
+    const match = rows.filter({ hasText: startsWith(flow.optional[id]) })
+    expect(await match.count(), id).toBeLessThanOrEqual(1)
+    if (await match.count() === 1) present.push(id)
   }
-  expect(await descriptionLabel.evaluate((element) => element.getBoundingClientRect().left))
-    .toBeCloseTo(await descriptionOwner.evaluate((element) => element.getBoundingClientRect().left), 1)
-  for (const label of labels.slice(1)) {
-    expect(await label.evaluate((element) => element.getBoundingClientRect().left)).toBeCloseTo(edge, 1)
+  for (const id of required) expect(present, id).toContain(id)
+  await expect(rows).toHaveCount(present.length)
+  const edge = await left(rows.first())
+  const right = await rows.first().evaluate((element) => element.getBoundingClientRect().right)
+  let previousBottom = -Infinity
+  let style: { size: string; weight: string; color: string; inset: number } | null = null
+  for (const id of present) {
+    const row = rows.filter({ hasText: startsWith(flow.optional[id]) })
+    await expect(row).toBeVisible()
+    const bounds = (await row.boundingBox())!
+    expect(bounds.x, id).toBeCloseTo(edge, 1)
+    expect(bounds.x + bounds.width, id).toBeCloseTo(right, 1)
+    expect(bounds.y, id).toBeGreaterThanOrEqual(previousBottom - 1)
+    previousBottom = bounds.y + bounds.height
+    const read = await row.evaluate((element, question) => {
+      const text = [...element.querySelectorAll('*')].find((node) => node.children.length === 0 && node.textContent === question)!
+      const computed = getComputedStyle(text)
+      return { size: computed.fontSize, weight: computed.fontWeight, color: computed.color, inset: text.getBoundingClientRect().left - element.getBoundingClientRect().left }
+    }, flow.optional[id])
+    style ??= read
+    expect(read.size, id).toBe(style.size)
+    expect(read.weight, id).toBe(style.weight)
+    expect(read.color, id).toBe(style.color)
+    expect(read.inset, id).toBeCloseTo(style.inset, 1)
   }
-  const controls = await disclosure.getByRole('heading', { level: 2 }).evaluateAll((headings) =>
-    headings.map((heading) => ({
-      label: heading.textContent,
-      start: heading.nextElementSibling?.getBoundingClientRect().left,
-    })))
-  for (const control of controls) {
-    expect(control.start, control.label).toBeDefined()
-    expect(control.start, control.label).toBeCloseTo(edge, 1)
-  }
-  const rows = await disclosure.locator('.orbit-list-row-shell').evaluateAll((elements) =>
-    elements.map((element) => element.firstElementChild!.getBoundingClientRect().left))
-  for (const start of rows) expect(start).toBeCloseTo(edge, 1)
+  return { edge, present }
 }
 
-async function assertDescriptionOrder(screen: Locator) {
-  const description = screen.getByRole('textbox', { name: messages.habits.form.descriptionQuestion, exact: true })
+async function assertFieldColumn(scope: Locator, edge: number) {
+  const back = scope.getByRole('button', { name: flow.back, exact: true })
+  const rows = scope.getByRole('list', { name: flow.more, exact: true }).locator('[data-question-row]')
+  await rows.filter({ hasText: startsWith(flow.optional.description) }).click()
+  const description = scope.getByRole('textbox', { name: flow.optional.description, exact: true })
   await expect(description).toHaveCount(1)
   await expect(description).toBeVisible()
   await expect(description).toHaveAttribute('maxlength', '10000')
-  const descriptionOwner = description.locator('xpath=ancestor::div[@data-input-root]')
-  await expect(descriptionOwner).toHaveCount(1)
-  const name = screen.locator('[data-habit-phrase-field] textarea')
-  expect(await descriptionOwner.evaluate((element) => element.getBoundingClientRect().left))
-    .toBeCloseTo(await name.evaluate((element) => element.getBoundingClientRect().left), 1)
-  expect(await descriptionOwner.evaluate((element, moreDetails) => {
-    const fields = element.parentElement!.parentElement!
-    const title = fields.querySelector('[data-habit-phrase-field]')!
-    const date = fields.querySelector('[data-habit-date-field]')!
-    const disclosure = [...fields.querySelectorAll('button')].find((button) => button.textContent.trim() === moreDetails)!
-    return element.previousElementSibling?.contains(title)
-      && Boolean(element.compareDocumentPosition(date) & Node.DOCUMENT_POSITION_FOLLOWING)
-      && Boolean(date.compareDocumentPosition(disclosure) & Node.DOCUMENT_POSITION_FOLLOWING)
-      && !disclosure.contains(element)
-  }, messages.habits.form.moreDetails)).toBe(true)
-  return descriptionOwner
+  expect(await left(description.locator('xpath=ancestor::div[@data-input-root]'))).toBeCloseTo(edge, 1)
+  await back.click()
+  await expect(rows.first()).toBeVisible()
+  const endDateRow = rows.filter({ hasText: startsWith(flow.optional.endDate) })
+  if (await endDateRow.count() === 0) return
+  await endDateRow.click()
+  expect(await left(scope.getByRole('button', { name: startsWith(`${form.endDateQuestion},`) }))).toBeCloseTo(edge, 1)
+  await back.click()
+  await expect(rows.first()).toBeVisible()
 }
 
 const metrics = habitMetricsSchema.parse({
@@ -73,38 +78,41 @@ const metrics = habitMetricsSchema.parse({
   monthlyCompletionRate: 100, totalCompletions: 1, lastCompletedDate: null,
 })
 
+async function signIn(context: BrowserContext) {
+  await context.addCookies([{ name: 'i18n_locale', value: 'pt-BR', url: LAYOUT_ORIGIN }])
+  await setLayoutFixtureSession(context, [{ path: API.profile.get, body: profileSchema.parse({ ...profileFixture, language: 'pt-BR', hasProAccess: true }) }])
+}
+
 for (const width of [412, 1352]) {
-  test.describe(`habit disclosure field labels at ${width}px`, () => {
-    test.use({ viewport: { width, height: 915 } })
+  test.describe(`habit More list in the guided flow at ${width}px`, () => {
+    test.use({ viewport: { width, height: 915 }, guidedFlows: true })
 
-    test.beforeEach(async ({ context }) => {
-      await context.addCookies([{ name: 'i18n_locale', value: 'pt-BR', url: LAYOUT_ORIGIN }])
-      await setLayoutFixtureSession(context, [{ path: API.profile.get, body: profileSchema.parse({ ...profileFixture, language: 'pt-BR', hasProAccess: true }) }])
-    })
-
-    test('aligns create labels and controls with and without an exact time', async ({ page }) => {
+    test('aligns the create rows and their fields after a habit repeat', async ({ page, context }) => {
+      await signIn(context)
       await page.goto('/habits/new')
       const screen = page.locator('[data-habit-create-screen]')
-      const descriptionOwner = await assertDescriptionOrder(screen)
-      await screen.getByRole('radio', { name: new RegExp(messages.habits.form.typeHabit) }).click()
-      await screen.getByRole('button', { name: messages.habits.form.moreDetails }).click()
-      const disclosure = screen.locator('.habit-form-disclosure[data-open="true"]')
-      await disclosure.getByRole('switch', { name: messages.habits.form.habitTypeAvoid }).click()
+      const button = (name: string) => screen.getByRole('button', { name, exact: true })
+      const summaryChip = (label: string) => screen.getByRole('button', { name: startsWith(`${label}, `) })
+      await screen.getByRole('textbox', { name: flow.what.label, exact: true }).fill('Ler um livro')
+      await button(flow.continue).click()
+      await screen.getByRole('group', { name: flow.when.question, exact: true }).getByRole('button', { name: flow.when.noDate, exact: true }).click()
+      await summaryChip(flow.summary.when).click()
+      await screen.getByRole('group', { name: flow.when.question, exact: true }).getByRole('button', { name: flow.when.today, exact: true }).click()
+      await summaryChip(flow.summary.type).click()
+      await screen.getByRole('radiogroup', { name: form.itemType, exact: true }).getByRole('radio', { name: new RegExp(form.typeHabit) }).click()
+      await summaryChip(flow.summary.when).click()
+      await button(flow.continue).click()
+      await button(flow.more).click()
       await page.evaluate(() => document.fonts.ready)
-      await expect(disclosure.getByRole('heading', { name: messages.habits.form.slipAlertQuestion })).toBeVisible()
-      await expect(disclosure.getByRole('heading', { name: messages.habits.form.subHabitsQuestion })).toBeVisible()
-      await disclosure.getByRole('button', { name: messages.habits.form.addEndDate, exact: true }).click()
-      await assertFieldEdges(disclosure, descriptionOwner)
-      await assertDescriptionOrder(screen)
-      await screen.getByRole('button', { name: new RegExp(messages.habits.form.timingAndReminder) }).click()
-      const timing = page.getByRole('dialog', { name: messages.habits.form.timingAndReminder, exact: true })
-      await timing.getByRole('textbox', { name: messages.habits.form.exactTime, exact: true }).fill('08:00')
-      await timing.getByRole('button', { name: messages.common.done, exact: true }).click()
-      await assertFieldEdges(disclosure, descriptionOwner)
+      await expect(screen.getByRole('heading', { name: flow.more, exact: true })).toHaveCSS('font-size', '22px')
+      const { edge } = await assertMoreRows(screen, ['description', 'checklist', 'subHabits', 'avoid', 'tags', 'goals', 'endDate'])
+      await assertFieldColumn(screen, edge)
+      await assertMoreRows(screen, ['description', 'endDate'])
     })
 
     for (const dueTime of [null, '08:00:00']) {
-      test(`aligns habit detail labels and editors with time ${dueTime ?? 'unset'}`, async ({ page, context }) => {
+      test(`aligns the editor rows, fields and labels with time ${dueTime ?? 'unset'}`, async ({ page, context }) => {
+        await signIn(context)
         const habit = habitDetailSchema.parse({
           ...makeHabitDetail(), dueTime,
           checklistItems: [{ text: 'Preparar a água', isChecked: false }],
@@ -113,15 +121,27 @@ for (const width of [412, 1352]) {
         await context.route(`${LAYOUT_ORIGIN}${API.habits.logs(habit.id)}`, (route) => route.fulfill({ json: [] }))
         await context.route(`${LAYOUT_ORIGIN}${API.habits.metrics(habit.id)}`, (route) => route.fulfill({ json: metrics }))
         await page.goto(`/habits/${habit.id}`)
-        await page.getByRole('button', { name: messages.habits.editHabit }).click()
+        await page.getByRole('button', { name: messages.habits.editHabit, exact: true }).click()
         const editor = page.getByRole('dialog', { name: messages.habits.editHabit, exact: true })
-        await expect(editor.getByRole('heading', { name: messages.habits.editHabit, exact: true })).toHaveCSS('font-size', '22px')
-        const disclosure = editor.locator('form .habit-form-disclosure[data-open="true"]')
+        const durationChip = editor.getByRole('button', { name: startsWith(`${flow.summary.duration}, `) })
+        if (dueTime) {
+          await durationChip.click()
+          const label = editor.locator('label').filter({ hasText: form.dueEndTime })
+          const input = editor.getByRole('textbox', { name: form.dueEndTime, exact: true })
+          await expect(label).toHaveCount(1)
+          await expect(label).toHaveCSS('font-size', '14px')
+          await expect(label).toHaveCSS('font-weight', '500')
+          expect(await left(label)).toBeCloseTo(await left(input), 1)
+          await editor.getByRole('button', { name: flow.continue, exact: true }).click()
+        } else {
+          await expect(editor.getByRole('button', { name: startsWith(`${flow.summary.time}, `) })).toBeVisible()
+          await expect(durationChip).toHaveCount(0)
+        }
+        await editor.getByRole('button', { name: flow.more, exact: true }).click()
         await page.evaluate(() => document.fonts.ready)
-        const descriptionOwner = await assertDescriptionOrder(editor)
-        const endDate = disclosure.getByRole('button', { name: messages.habits.form.addEndDate, exact: true })
-        if (await endDate.getAttribute('aria-expanded') !== 'true') await endDate.click()
-        await assertFieldEdges(disclosure, descriptionOwner)
+        const { edge } = await assertMoreRows(editor, ['description', 'checklist', 'tags', 'goals'])
+        await assertFieldColumn(editor, edge)
+        await assertMoreRows(editor, ['description', 'checklist', 'tags', 'goals'])
       })
     }
   })
