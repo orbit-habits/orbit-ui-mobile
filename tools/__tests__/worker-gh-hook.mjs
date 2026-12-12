@@ -228,6 +228,12 @@ const DENIED = [
   "sudo -u command -v gh pr merge 50",
   "timeout 1.5 gh pr merge 50",
   "timeout .5m gh pr merge 50",
+  "timeout 1e3 gh pr merge 50 --squash",
+  "timeout inf gh pr merge 50",
+  "timeout 1e3 gh run watch 1",
+  "timeout 0x10 git push",
+  "timeout inf git push",
+  "timeout +5 gh pr merge 50",
   "/usr/bin/env gh pr merge 50",
   "/usr/bin/timeout -s KILL 60 gh pr merge 50",
 ]

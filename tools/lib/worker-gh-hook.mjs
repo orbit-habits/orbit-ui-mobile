@@ -169,6 +169,9 @@ const prefixOf = (words) => {
     else if (prefixed && word.startsWith("-")) {
       if (flag === -1 && /^-[vV]$/.test(word) && nameOf(words[at - 1]) === "command") lookup = true
       else if (flag === -1) flag = at
+    } else if (prefixed && nameOf(words[at - 1] ?? "") === "timeout" && !ASSIGNMENT.test(word) && !DURATION.test(word)) {
+      // `timeout` reads its duration with strtod (`1e3`, `inf`, `0x10`), so a word that is no plain duration can still be one.
+      if (flag === -1) flag = at
     } else if (!ASSIGNMENT.test(word) && !(prefixed && DURATION.test(word))) break
   }
   return { at, flag, lookup }
