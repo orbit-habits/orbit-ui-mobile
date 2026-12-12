@@ -31,7 +31,7 @@ afterEach(() => {
 const requestFrame = (callback: (timestamp: number) => void) => setTimeout(() => callback(performance.now()), 0)
 const cancelFrame = (handle: ReturnType<typeof setTimeout>) => clearTimeout(handle)
 
-// WHY: the unmount below runs after the afterEach hooks of a test file, so vi.unstubAllGlobals there must restore a frame API that an effect cleanup can still call https://vitest.dev/api/vi.html#vi-unstuballglobals
+// WHY: the unmount above runs after the afterEach hooks of a test file, so vi.unstubAllGlobals there must restore a frame API that an effect cleanup can still call https://vitest.dev/api/vi.html#vi-unstuballglobals
 Object.assign(globalThis, { requestAnimationFrame: requestFrame, cancelAnimationFrame: cancelFrame })
 
 beforeEach(() => {
