@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { QueryClient } from '@tanstack/react-query'
+import { QueryClient } from '@tanstack/react-query'
+import { goalKeys, habitKeys } from '@orbit/shared/query'
 import type { Goal, GoalDetailWithMetrics } from '@orbit/shared/types/goal'
 import {
   buildTempGoal,
@@ -157,20 +158,26 @@ describe('goal mutation helpers', () => {
   })
 
   it('restores list snapshots and invalidates dependent queries', async () => {
-    const setQueryData = vi.fn()
-    const invalidateQueries = vi.fn(async () => {})
-    const queryClient = {
-      setQueryData,
-      invalidateQueries,
-    } as unknown as QueryClient
+    const queryClient = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } })
+    const completed = goalKeys.list({ status: 'Completed' })
+    const completedGoals = [makeGoal({ id: 'goal-done', status: 'Completed' })]
+    const dependentKeys = [
+      goalKeys.lists(),
+      goalKeys.detail('goal-1'),
+      goalKeys.metrics('goal-1'),
+      habitKeys.list({}),
+      habitKeys.detail('habit-1'),
+    ]
+    for (const key of [...dependentKeys, goalKeys.detail('goal-2')]) queryClient.setQueryData(key, [])
+    queryClient.setQueryData(completed, completedGoals)
 
     restoreGoalLists(queryClient, [
-      [['goals', 'list'], [makeGoal()]],
-      [['goals', 'list', { status: 'Completed' }], undefined],
+      [goalKeys.lists(), [makeGoal()]],
+      [completed, undefined],
     ])
 
-    expect(setQueryData).toHaveBeenCalledTimes(1)
-    expect(setQueryData).toHaveBeenCalledWith(['goals', 'list'], [expect.objectContaining({ id: 'goal-1' })])
+    expect(queryClient.getQueryData(goalKeys.lists())).toEqual([makeGoal()])
+    expect(queryClient.getQueryData(completed)).toEqual(completedGoals)
 
     await invalidateGoalQueries(queryClient, {
       goalId: 'goal-1',
@@ -178,10 +185,10 @@ describe('goal mutation helpers', () => {
       includeHabits: true,
     })
 
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['goals', 'list'] })
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['goals', 'detail', 'goal-1'] })
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['goals', 'metrics', 'goal-1'] })
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['habits', 'list'] })
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['habits', 'detail'] })
+    for (const key of [...dependentKeys, completed]) {
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true)
+    }
+    expect(queryClient.getQueryState(goalKeys.detail('goal-2'))?.isInvalidated).toBe(false)
+    queryClient.clear()
   })
 })

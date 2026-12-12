@@ -8,7 +8,7 @@ import { join } from "node:path"
 import { askClaude, OWNER_ITEM, pauseBetweenTicks, releaseLoop, releaseNowText, runReleaseTrain, RELEASE_LOOP_MS, accountFrom, accountOfHome, allowOverLimit, branchOverCap, claudeHomeOf, geminiRunnerCheck, rowActive, tableRows, readRunnerCheck, createMemory, guardStart, pullfrogLimitIn, pullfrogLoginErrorIn, launchBlocked, launchesOf, main, marked, missingTools, pathsOverlap, paceState, parseArguments, planPull, rankTickets, stackBaseOf, recordStart, resultText, smokeArguments, tick, ticketComment, workerRunWith } from "../drive.mjs"
 import { changesDriver, endRun, lastLine, markSwitch, readPin } from "../lib/driver-pin.mjs"
 import { emptyTrash, findRepositories, moveToTrash } from "../lib/git-worktrees.mjs"
-import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readRepositoryState, runsNaming } from "../lib/github.mjs"
+import { FINDING_HEAD, bodyFindings, ownerLockReviewsOf, readPull, readRepositoryState, runsNaming } from "../lib/github.mjs"
 import { questionId, reportOf } from "../lib/hq-record.mjs"
 import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
 import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
@@ -96,7 +96,7 @@ export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] 
   const config = { tickets: { repository: ticketRepository, formerRepositories, projectOwner }, repos: { ui: "/r/ui", api: "/r/api", landing: "/r/landing" } }
   const secretSlugs = ["thomasluizon/orbit-ui-mobile", "thomasluizon/orbit-api", "thomasluizon/orbit-landing-page"]
   const env = {
-    config, dryRun, now: () => NOW, stateDir, lines: [], home: "/home/x", rows: twoRows(),
+    config, dryRun, now: () => NOW, sleep: async () => {}, stateDir, lines: [], home: "/home/x", rows: twoRows(),
     reviewerSecret: reviewerSecretStore({ dir: stateDir, slugs: secretSlugs, runGh: async (args, input) => { calls.push(["reviewerSecret", args, input]); return { status: 0, stdout: "", stderr: "" } } }),
     // The first read of the tickets moves the clock, so a plain tick has a duration above zero.
     clock: () => elapsed,
@@ -108,6 +108,8 @@ export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] 
         for (const entry of states[key].pulls) pullCommentsInSeam(entry.comments ?? [], `scenario readRepositoryState ${key} pull #${entry.number}`)
         return structuredClone(states[key])
       },
+      // The read of one pull request after a retarget answers with the pull request of the state, whose checks a case replaces to model the run of the `edited` event.
+      readPull: async (key, number) => structuredClone(states[key].pulls.find((entry) => entry.number === number)),
       readFailedSteps: async (key, runId, jobId) => (typeof failedSteps === "function" ? failedSteps(jobId) : failedSteps),
       pullfrogRuns: async (key) => { calls.push(["pullfrogRuns", key]); return runs },
       // The scenarios give one run list for every pull request, so the title filter keeps it whole.
@@ -476,6 +478,50 @@ const stackCases = async () => {
   same("drive: a stack merges in one tick only when each child holds the head that its parent merged at", ancestry, [`git merge-base --is-ancestor ${HEAD} ${second}`, `git merge-base --is-ancestor ${second} ${third}`])
   const diverged = await stack({}, { diverged: true })
   same("drive: a child that does not hold the head of its merged parent takes the plain retarget, update and request path and merges on main later", [only(diverged.calls, "merge").map((call) => call[2]), only(diverged.calls, "retarget").map((call) => call[2]), only(diverged.calls, "updateBranch").map((call) => call[2])], [[30], [31], [31]])
+  // GitHub sends `pull_request` `edited` when the base changes, and `PR Metadata`, a required check, runs at the head again. The merge must not go out while that run is pending.
+  const metadata = (status, conclusion = null, at = 0) => check("PR Metadata", conclusion, { status, databaseId: 77, startedAt: iso(at * MINUTE) })
+  const edited = async (reads, extra = {}) => {
+    const required = [{ context: "Unit Tests", appId: 15368 }, { context: "PR Metadata", appId: 15368 }]
+    const checks = [check("Unit Tests"), metadata("COMPLETED", "SUCCESS", -60)]
+    const scene = scenario({ tickets: chain.slice(0, 2), pulls: { ui: [...(extra.before ?? []), level(30, 5, "chore/ticket-5", "main", HEAD), level(31, 6, "chore/ticket-6", "chore/ticket-5", second, { requiredChecks: required, checks })] }, routes: [["--json headRefOid", `${NEXT_HEAD}\n`]], ...extra.scene })
+    if (extra.move) scene.mem.reviewerMove = extra.move
+    let clock = NOW
+    const slept = []
+    const seen = []
+    scene.env.now = () => clock
+    scene.env.sleep = async (ms) => { slept.push(ms); clock += ms }
+    const read = scene.env.github.readPull
+    scene.env.github.readPull = async (key, number) => {
+      const answer = reads(seen.length)
+      seen.push([key, number])
+      return { ...(await read(key, number)), checks: [check("Unit Tests"), ...answer] }
+    }
+    await scene.run()
+    const asked = commentsOf(scene.calls, 31).some((entry) => entry.includes("@pullfrog review"))
+    return { scene, slept, seen, asked, order: scene.calls.filter((call) => ["merge", "retarget", "updateBranch"].includes(call[0])).map((call) => call.slice(0, 3).join(" ")) }
+  }
+  const finished = await edited((read) => (read < 2 ? [metadata("IN_PROGRESS", null, 0)] : [metadata("COMPLETED", "SUCCESS", 0)]))
+  same("drive: a retargeted child merges only after the run of PR Metadata that its retarget started finished green", [finished.order, finished.seen.length, finished.slept.length, finished.asked], [["merge ui 30", "retarget ui 31", "merge ui 31"], 3, 3, false])
+  const unmerged = ["merge ui 30", "retarget ui 31", "updateBranch ui 31"]
+  const stuck = await edited(() => [metadata("QUEUED", null, 0)])
+  same("drive: a retargeted child whose PR Metadata run stays pending for 3 minutes is not merged and takes the update and the review request", [stuck.order, stuck.asked], [unmerged, true])
+  const failedRun = await edited(() => [metadata("COMPLETED", "FAILURE", 0)])
+  same("drive: a retargeted child whose PR Metadata run failed is not merged, and the wait ends at the first read", [failedRun.order, failedRun.seen.length], [unmerged, 1])
+  // The fallback is a set of top level actions, so every hold of a Pullfrog request reads it as it reads any other request.
+  const stuckStopped = await edited(() => [metadata("QUEUED", null, 0)], { scene: { reading: { utilization: 0.9, resetsAt: RESETS_AT, at: NOW - MINUTE } } })
+  same("drive: under the weekly usage stop a retargeted child whose PR Metadata run stays pending gets the update and no Pullfrog request", [stuckStopped.order, stuckStopped.asked], [unmerged, false])
+  const holder = pull(29, { tracks: 9, headRef: "chore/ticket-9", reviews: [], comments: [comment("ticket", "T")] })
+  const slotTaken = await edited(() => [metadata("QUEUED", null, 0)], { before: [holder], scene: { tickets: [...chain.slice(0, 2), ticket(9)] }, move: { from: "worker", to: "main", at: NOW - 5 * MINUTE, confirmed: false } })
+  same("drive: while another pull request holds the slot of an unconfirmed reviewer move, a retargeted child whose wait ends without green gets the update and no Pullfrog request", [slotTaken.order, slotTaken.asked, commentsOf(slotTaken.scene.calls, 29).some((entry) => entry.includes("@pullfrog review"))], [unmerged, false, true])
+  const queries = []
+  const readOne = await readPull("ui", 31, {
+    slugOf: (key) => (key === "tickets" ? REPOSITORY : "thomasluizon/orbit-ui-mobile"),
+    run: async (args) => {
+      queries.push(args.join(" "))
+      return JSON.stringify({ data: { repository: { defaultBranchRef: { name: "main" }, open: { pageInfo: { hasNextPage: false }, nodes: [{ number: 31 }] }, pr31: { number: 31, state: "OPEN", isDraft: false, headRefName: "chore/ticket-6", headRefOid: second, baseRefName: "main", baseRefOid: "c".repeat(40), mergeStateStatus: "CLEAN", body: "", changedFiles: 1, statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: [check("PR Metadata", null, { status: "IN_PROGRESS" })] } } } } } })
+    },
+  })
+  same("drive: the read of one pull request asks GitHub for that number with the checks of its head and returns the normalized pull request", [queries.length, queries[0].includes("pr31: pullRequest(number: 31)"), readOne.headSha, readOne.baseRef, readOne.checks.map((node) => node.status), readOne.checksComplete], [1, true, second, "main", ["IN_PROGRESS"], true])
   // Real git lists, for a child head, the squash commit of each parent that merged in this tick: it is newer than the CI of the child and no ancestor of its head.
   // `main` holds other commits of main (`at` is an offset from NOW), and `stale` answers as a cached fetch of main from before the merges of the tick. The route honours --since as git does.
   const sharedStack = async ({ files = {}, main = [], stale = false, before = [] } = {}) => {
@@ -1585,6 +1631,18 @@ const unpreparedCases = async () => {
   await buildSlot.run()
   await buildSlot.run()
   same("drive: a build order whose preparation failed counts no launch and leaves the only slot to the next ticket", [launchesOf(buildTickets[0]).length, buildSlot.launched.map((entry) => entry.invocation.own.branch)], [0, ["chore/ticket-9"]])
+  // A merge during a tick deletes the branch after the read, so the fetch finds no remote ref.
+  const goneAfterRead = async (label, state, { remote = true } = {}) => {
+    const repo = stageRepo(label)
+    if (!remote) T(`drive: ${label} fixture, a remote that cannot be read`, repo.git(["remote", "set-url", "origin", join(root, "repos", "missing.git")]).status === 0)
+    const scene = realRepositoryScene(repo, { tickets: [ticket(7)], pulls: pulls(), routes: [["pr view 30 --repo thomasluizon/ui --json state", state]] })
+    await scene.run()
+    return [only(scene.calls, "notify").length, scene.messages.filter((line) => line.includes("ticket#7 worktree-")).map((line) => /worktree-[a-z]+/.exec(line)[0]), scene.launched.length]
+  }
+  same("drive: a missing remote ref of a merged pull request sends no notice and logs one line", await goneAfterRead("unprepared-merged", "MERGED\n"), [0, ["worktree-gone"], 0])
+  same("drive: a missing remote ref of an open pull request sends the notice", await goneAfterRead("unprepared-open", "OPEN\n"), [1, ["worktree-failed"], 0])
+  same("drive: another git error of a merged pull request sends the notice", await goneAfterRead("unprepared-error", "MERGED\n", { remote: false }), [1, ["worktree-failed"], 0])
+  same("drive: a missing remote ref with a failed state read sends the notice", await goneAfterRead("unprepared-unread", () => { throw new Error("gh pr view failed: HTTP 502") }), [1, ["worktree-failed"], 0])
 }
 
 /** The usage line of one assistant record: the context holds 100000 tokens. */
@@ -2738,6 +2796,14 @@ const waitItemCases = async () => {
   const heldWait = await closeWith({}, measuredLine, comment(null, "<!-- orbit-decision -->\nUse CSV.", 0, { createdAt: "2026-11-30T05:00:00Z" }))
   same("drive: a decision note written during the wait find does not let its answer close the ticket, and the apply-comment order runs", [heldWait[1], heldWait.kinds], [0, ["find", "apply-comment"]])
   same("drive: a wait close of a Bug ticket whose Permanent fix path never changed on main goes to needs:owner and does not close", await closeWith({ labels: ["repo:api", "Bug"], body: "Do the work.\n\n## Permanent fix\n\n`tools/x.mjs` holds the class.\n" }, measuredLine), [1, 0, [["needs:owner"], 0, 1, 1]])
+  const goneLive = [releaseTicket()]
+  const goneWait = scenario({ tickets: goneLive, routes: [["--state merged", JSON.stringify([releaseMerge])], ["actions/workflows", apiWorkflows], ["--workflow release.yml", JSON.stringify(releaseRuns)], ["repos/thomasluizon/api/compare/", FIXTURE.compare.ahead]] })
+  keepWrites(goneWait, goneLive)
+  goneWait.env.worker.launch = (options) => { goneWait.launched.push(options); writeFileSync(options.logFile, resultLine(measuredLine)); return Promise.resolve(clean) }
+  await goneWait.run()
+  goneLive.splice(0)
+  await goneWait.run()
+  same("drive: a wait find answer for a closed ticket logs wait-skipped and writes nothing", [goneWait.launched.length, goneWait.messages.some((line) => line.includes("wait-skipped (the ticket is closed)")), only(goneWait.calls, "closeTicket"), commentsOf(goneWait.calls, 7).filter((text) => text.startsWith(marked("close", "")))], [1, true, [], []])
 
   const failedPlanRuns = [{ databaseId: 46292731212, attempt: 1, status: "completed", conclusion: "failure", headSha: "ced31c2b55950b31245e37e2f7c3a7741a0e0ef4", createdAt: "2026-11-29T18:00:23Z" }, { databaseId: 46292731300, attempt: 1, status: "completed", conclusion: "success", headSha: "ced31c2b55950b31245e37e2f7c3a7741a0e0ef4", createdAt: "2026-11-29T18:30:00Z" }, { databaseId: 46292731299, attempt: 1, status: "completed", conclusion: "failure", headSha: "ced31c2b55950b31245e37e2f7c3a7741a0e0ef4", createdAt: "2026-11-29T18:20:00Z" }, ...preMergePlanRun]
   const livePlan = [planTicket()]
@@ -4446,6 +4512,7 @@ const reapOutcomeCases = async () => {
   // A commit of an earlier launch on the branch is no commit since headBefore, but main still lacks it: the close would delete it with the branch.
   const earlier = await doneRun("with a commit that an earlier launch left and main lacks closes nothing and keeps the branch", { gitRoutes: [["origin/main..HEAD", "a1b2c3\n"]] }, [0, 0])
   same("drive: the refused DONE of a branch that main lacks deletes no branch", only(earlier.scene.calls, "git").map((entry) => entry.slice(1).join(" ")).some((line) => line.includes("branch -D chore/ticket-7")), false)
+  same("drive: a DONE refusal with no owner text writes no needs-owner report and throws no error", [parkWrites(earlier.scene), earlier.scene.messages.filter((line) => line.includes(" error ("))], [[[], 0, 0, 0], []])
   const queued = await doneRun("on a branch with a gate-red entry in pushes.json closes nothing and keeps the branch", { change: (live, scene) => writeFileSync(join(scene.env.stateDir, "pushes.json"), JSON.stringify([{ repoKey: "ui", branch: "chore/ticket-7", ticketNumber: 7, partNumber: null, prNumber: null, head: NEXT_HEAD, finishedAt: iso(0), worktree: "/r/w", sessionId: null, shas: [], gate: "gate red" }])) }, [0, 0])
   same("drive: the refused DONE of a queued branch deletes no branch and keeps its entry", [only(queued.scene.calls, "git").map((entry) => entry.slice(1).join(" ")).some((line) => line.includes("branch -D chore/ticket-7")), queuedPushes(queued.scene).length], [false, 1])
   await doneRun("after a non-zero exit closes nothing", { exitCode: 1 }, [0, 0])
@@ -4458,6 +4525,15 @@ const reapOutcomeCases = async () => {
   await doneRun("on a Bug ticket with a Permanent fix of none: <reason> closes the ticket", { tickets: bug("none: no code can hold the class") }, [1, 1])
   await doneRun("on a ticket with a real Measure line closes nothing", { tickets: [ticket(7, { body: "Do the work.\n\n## Best approach\n\nMeasure: the smoke flag\n" })] }, [0, 0])
   await doneRun("on a ticket whose body changed after the launch closes nothing", { change: (live) => Object.assign(live, { bodyEditedAt: new Date(NOW + 6 * 60 * MINUTE).toISOString() }) }, [0, 0])
+  const findDone = await doneRun("of a find run closes nothing", { tickets: [ticket(7, { comments: [partComment(1, 1, "Kind: find")] })] }, [0, 0])
+  same("drive: the refused DONE came from a find run", findDone.scene.launched[0].order.includes("## This order (find)"), true)
+  const gone = await doneRun("for a ticket that is no longer open closes nothing", { change: (live, scene) => { scene.env.github.readTickets = async () => [] } }, [0, 0])
+  same("drive: the refused DONE of a ticket that is no longer open logs its reason and throws no error", [gone.scene.messages.some((line) => line.includes("done-refused (the ticket is not open)")), gone.scene.messages.filter((line) => line.includes(" error ("))], [true, []])
+  const unreadable = (live, scene) => {
+    const { git } = scene.env
+    scene.env.git = async (cwd, args) => (args.includes("origin/main..HEAD") ? { status: 128, stdout: "", stderr: "fatal: bad revision" } : git(cwd, args))
+  }
+  await doneRun("on a branch whose commits git cannot read closes nothing", { change: unreadable }, [0, 0])
   const findTickets = [ticket(7, { comments: [partComment(1, 1, "Kind: find")] })]
   const finder = await outcome("a find worker whose findings the reap posts is not launched again by the tick that reaps it", { tickets: findTickets, log: resultLine("Area: tools\n\nsrc/a.mjs:3 | class | fix") }, [1, 0, 0])
   same("drive: the reap of a find worker posts one findings comment", commentsOf(finder.calls, 7).filter((text) => text.startsWith(marked("findings", "Findings, part 1"))).length, 1)
@@ -4721,6 +4797,13 @@ const branchKeyCases = async () => {
   const unfixedPass = passScene(sessionStep, [passedFor(lastNumber)], ["repo:ui", "Bug"], { body: "Do the work.\n\n## Permanent fix\n\n`tools/x.mjs` holds the class.\n", gitRoutes: [["--since=", ""]] })
   await unfixedPass.run()
   same("drive: a recorded pass on a Bug ticket whose Permanent fix path never changed goes to needs:owner and does not close", [addedLabels(unfixedPass).includes(OWNER_LABEL), only(unfixedPass.calls, "closeTicket").length], [true, 0])
+  const dryFinished = scenario({ tickets: [ticket(7)], routes: [mergedRoute(7, [mergedPull(7, "chore/ticket-7", "Remaining: none")])], dryRun: true })
+  await dryFinished.run()
+  same("drive: a dry run with a finished ticket makes no closeTicket call, comment or notice", ["closeTicket", "comment", "notify"].map((name) => only(dryFinished.calls, name).length), [0, 0, 0])
+  const reopened = passScene(sessionStep, [])
+  reopened.mem.merged.set(7, { at: NOW, history: [mergedPull(7, "chore/ticket-7", "Remaining: none")] })
+  await reopened.run()
+  same("drive: a cached history that says finished closes nothing when the fresh read says not finished", [only(reopened.calls, "closeTicket").length, commentsOf(reopened.calls, 7).filter((text) => text.startsWith(marked("close", "")))], [0, []])
 
   const headed = (number, total, offset) => comment(null, `## Part ${number} of ${total}: part ${number}\nPaths: apps/web/p${number}.ts`, offset)
   const twoSets = scenario({ tickets: [ticket(7, { comments: [partComment(1, 2, "Paths: apps/web/old.ts"), headed(1, 13, -3600 * 1000), headed(2, 13, -3500 * 1000)] })] })
@@ -6755,6 +6838,12 @@ const sweepCases = async () => {
   await closing.run()
   const closingGit = closing.calls.filter((entry) => entry[0] === "git").map((entry) => entry.slice(1).join(" "))
   same("drive: closing a ticket keeps a worktree that holds another worktree, with its branch", [closing.calls.some((entry) => entry[0] === "trash"), closingGit.some((text) => /branch -D/.test(text)), closing.messages.some((line) => line.includes("worktree-kept") && line.includes("it holds a repository or worktree"))], [false, false, true])
+  // The fast walk finds nothing here, so a removal that goes on to the full walk shows a walk with skipDependencies false.
+  const finished = scenario({ tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }))] })], routes: [["--state merged", JSON.stringify([{ number: 30, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: "chore/ticket-7" }])]], gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]] })
+  const finishedWalks = []
+  finished.env.findRepositories = (path, options) => (finishedWalks.push(options?.skipDependencies), [path])
+  await finished.run()
+  same("drive: the removal of a finished worktree runs only the walk that skips node_modules", [finished.calls.some((entry) => entry[0] === "trash"), finishedWalks.length > 0 && finishedWalks.every((skip) => skip === true)], [true, true])
   const holder = scenario({ tickets: [ticket(7, { comments: [comment("launch", JSON.stringify({ kind: "build", part: null, branch: "chore/ticket-7" }))] })], directories: [{ pid: 5151, path: "/r/orbit-worktrees/ui/chore-ticket-7" }], routes: [["--state merged", JSON.stringify([{ number: 30, body: `Tracks ${REPOSITORY}#7\n\nRemaining: none`, mergedAt: iso(-3600 * 1000), headRefName: "chore/ticket-7" }])]], gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]] })
   await holder.run()
   const holderGit = holder.calls.filter((entry) => entry[0] === "git").map((entry) => entry.slice(1).join(" "))
@@ -6798,7 +6887,7 @@ const sweepCases = async () => {
       if (lsofFails) throw new Error("lsof failed: denied")
       return []
     }
-    timed.env.findRepositories = (path, { skipDependencies = false } = {}) => spend(skipDependencies ? 0 : walkOf(path), [path])
+    timed.env.findRepositories = (path, { skipDependencies = false } = {}) => spend(skipDependencies ? walkOf(path) : 0, [path])
     await timed.run()
     return timed.messages.filter((line) => line.includes(" worktrees sweep ")).map((line) => line.slice(line.indexOf("(") + 1, -1))
   }
@@ -6835,12 +6924,21 @@ const sweepCases = async () => {
   Object.assign(guarded.env, { findRepositories, moveToTrash, emptyTrash, git: async (cwd, args) => (cwd.startsWith(real) ? gitIn(cwd, args) : scripted(cwd, args)) })
   await guarded.run()
   const keptBy = (action) => guarded.messages.filter((line) => line.includes(action) && line.includes("it holds a repository or worktree")).length
-  same("drive: no removal path deletes a clone or a registered worktree inside node_modules, and a plain tree still goes", [existsSync(join(clone, ".git")), existsSync(join(copy, ".gitignore")), existsSync(plain), keptBy("worktree-kept"), keptBy("worktree-stays")], [true, true, false, 2, 2])
+  const keptDirectory = join(trash, ".kept")
   const emptied = async () => {
-    for (let waits = 0; waits < 500 && readdirSync(trash).length > 0; waits += 1) await new Promise((resolve) => setTimeout(resolve, 20))
-    return readdirSync(trash)
+    const waiting = () => readdirSync(trash).some((name) => !name.startsWith(".")) || !(existsSync(keptDirectory) && readdirSync(keptDirectory).some((name) => name.endsWith(".reason")))
+    for (let waits = 0; waits < 500 && waiting(); waits += 1) await new Promise((resolve) => setTimeout(resolve, 20))
+    return readdirSync(trash).filter((name) => !name.startsWith("."))
   }
-  same("drive: the sweep prunes the moved worktree, deletes its branch and deletes the trash, a leftover of a stopped deletion included", [gitIn(repos.ui, ["worktree", "list", "--porcelain"]).stdout.includes("chore/plain"), gitIn(repos.ui, ["branch", "--list", "chore/plain"]).stdout, await emptied()], [false, "", []])
+  const settled = await emptied()
+  const keptTree = existsSync(keptDirectory) ? readdirSync(keptDirectory).filter((name) => name.startsWith("handmade-") && !name.includes(".")) : []
+  same("drive: a registered worktree inside node_modules keeps its tree in the sweep, the detached process keeps the hand-made clone in the trash, and a plain tree goes", [existsSync(join(copy, ".gitignore")), existsSync(plain), keptBy("worktree-kept"), keptBy("worktree-stays"), keptTree.length, keptTree.length === 1 && existsSync(join(keptDirectory, keptTree[0], "node_modules", "package", "clone", ".git"))], [true, false, 1, 1, 1, true])
+  same("drive: the sweep prunes the moved worktree, deletes its branch and deletes the trash, a leftover of a stopped deletion included", [gitIn(repos.ui, ["worktree", "list", "--porcelain"]).stdout.includes("chore/plain"), gitIn(repos.ui, ["branch", "--list", "chore/plain"]).stdout, settled], [false, "", []])
+  const reported = []
+  const noStart = () => { throw new Error("a kept entry started a process") }
+  emptyTrash(trash, { start: noStart, onKept: (path, reason) => reported.push([path.startsWith(keptDirectory), /it holds a repository or worktree: .*clone$/.test(reason)]) })
+  emptyTrash(trash, { start: noStart, onKept: (path) => reported.push(path) })
+  same("drive: a kept trash entry is reported once, and it never starts a deletion again", reported, [[true, true]])
   let refused = null
   try { moveToTrash(trash, repos.ui) } catch (error) { refused = error.message }
   T("drive: a primary checkout never moves to the trash", existsSync(join(repos.ui, ".git")) && /not a linked worktree/.test(refused ?? ""), refused)
@@ -6849,13 +6947,14 @@ const sweepCases = async () => {
   mkdirSync(entry, { recursive: true })
   const deletions = []
   const start = (file, args, options) => { const child = Object.assign(new EventEmitter(), { unref: () => {} }); deletions.push({ file, args, detached: options.detached, child }); return child }
+  mkdirSync(join(unitTrash, ".kept", "held-entry"), { recursive: true })
   emptyTrash(unitTrash, { start })
   emptyTrash(unitTrash, { start })
   const whileRunning = deletions.length
   deletions[0].child.emit("exit", 1)
   emptyTrash(unitTrash, { start })
   deletions[1].child.emit("error", new Error("spawn rm ENOENT"))
-  same("drive: one detached deletion runs for a trash entry, and a failed one starts again on the next call", [whileRunning, deletions.map((entry) => [entry.file, entry.args.at(-1), entry.detached])], [1, [["rm", entry, true], ["rm", entry, true]]])
+  same("drive: one detached process runs for a trash entry, never one for a kept entry, and a failed one starts again on the next call", [whileRunning, deletions.map((entry) => [entry.file, entry.args.at(-1), entry.detached])], [1, [[process.execPath, entry, true], [process.execPath, entry, true]]])
   // 60 worktrees: 20 in each repository, each merged and clean, so every check needs the pull request read.
   const REPO_PATHS = { ui: "/r/ui", api: "/r/api", landing: "/r/landing" }
   const sixty = async ({ readFails = false } = {}) => {
@@ -6976,7 +7075,7 @@ const sweepCases = async () => {
   await gone.tick()
   gone.present.delete(nestedPath(gone.pathOf("chore-a")))
   const missing = await gone.tick()
-  same("drive: a cached nested path that no longer exists makes the entry a miss, and the tree is walked again and removed", [missing.reads, missing.walks, missing.removed], [1, 2, [gone.pathOf("chore-a")]])
+  same("drive: a cached nested path that no longer exists makes the entry a miss, and the tree is walked again and removed", [missing.reads, missing.walks, missing.removed], [1, 1, [gone.pathOf("chore-a")]])
   // A parent that holds a registered agent worktree stays. After the child leaves the listing, the next tick removes the parent.
   const child = nestedPath("/r/orbit-worktrees/ui/chore-parent")
   let listed = ["chore-parent", "chore-parent/.claude/worktrees/agent-1"]
@@ -6992,10 +7091,10 @@ const sweepCases = async () => {
   const slow = Array.from({ length: 10 }, (_, index) => `/r/orbit-worktrees/ui/chore-${index}`)
   const budgetScene = ({ pulls = [], cost, tickets = [] }) => {
     const scene = scenario({ driver: {}, tickets, routes: [["pullRequests(headRefName", (args) => sweepAnswer(args, () => pulls)]] })
-    const seen = { at: 0, listed: slow, checked: [], walked: [], removed: [], launched: [] }
+    const seen = { at: 0, listed: slow, checked: [], walked: [], fullWalks: [], removed: [], launched: [] }
     scene.env.clock = () => seen.at
     scene.env.worker.worktreeOccupants = () => []
-    scene.env.findRepositories = (path) => (seen.walked.push(path), seen.at += cost.walk ?? 0, [path])
+    scene.env.findRepositories = (path, { skipDependencies = false } = {}) => (seen.walked.push(path), !skipDependencies && seen.fullWalks.push(path), seen.at += skipDependencies ? cost.walk ?? 0 : cost.fullWalk ?? 0, [path])
     const { launch } = scene.env.worker
     scene.env.worker.launch = (options) => (seen.launched.push([options.order.split("\n")[0], seen.at]), launch(options))
     scene.env.moveToTrash = (_trash, path) => { seen.removed.push(path); seen.at += cost.move ?? 0 }
@@ -7009,9 +7108,9 @@ const sweepCases = async () => {
       return args.join(" ") === "rev-parse HEAD" ? { ...result, stdout: MERGED_HEAD } : result
     }
     const tick = async () => {
-      for (const list of [seen.checked, seen.walked, seen.removed]) list.length = 0
+      for (const list of [seen.checked, seen.walked, seen.fullWalks, seen.removed]) list.length = 0
       await scene.run()
-      return { checked: [...seen.checked], walked: [...seen.walked], removed: [...seen.removed] }
+      return { checked: [...seen.checked], walked: [...seen.walked], fullWalks: [...seen.fullWalks], removed: [...seen.removed] }
     }
     return { scene, seen, tick }
   }
@@ -7027,11 +7126,19 @@ const sweepCases = async () => {
   const merged30 = [{ number: 60, state: "MERGED", headRefOid: MERGED_HEAD }]
   const walking = budgetScene({ pulls: merged30, cost: { walk: 20000 } })
   const walks = [await walking.tick(), await walking.tick()]
-  same("drive: checks that run at once start no walk past the budget, and the first worktree of each sweep finishes", walks.map((tick) => [tick.walked, tick.removed]), [0, 1].map((index) => [[slow[index], slow[index]], [slow[index]]]))
+  same("drive: checks that run at once start no walk past the budget, and the first worktree of each sweep finishes", walks.map((tick) => [tick.walked, tick.removed]), [0, 1].map((index) => [[slow[index], slow[index + 1]], [slow[index]]]))
   const deleting = budgetScene({ pulls: merged30, cost: { deletion: 60000 } })
   const slowDeletion = await deleting.tick()
   const [deletingSeconds] = deleting.scene.messages.filter((line) => line.includes(" worktrees sweep ")).map((line) => Number(/total (\d+)s/.exec(line)[1]))
   T("drive: a sweep does not wait for a file deletion of 60 seconds, and removes every finished worktree in at most 30 seconds", deletingSeconds <= 30 && slowDeletion.removed.length === slow.length, JSON.stringify([deletingSeconds, slowDeletion.removed.length]))
+  const reading = budgetScene({ pulls: merged30, cost: { fullWalk: 40000 } })
+  const readingTick = await reading.tick()
+  const [readingSeconds] = reading.scene.messages.filter((line) => line.includes(" worktrees sweep ")).map((line) => Number(/total (\d+)s/.exec(line)[1]))
+  T("drive: a sweep never runs the walk that reads node_modules, so a full walk of 40 seconds never delays it past 30 seconds", readingSeconds <= 30 && readingTick.removed.length === slow.length && readingTick.fullWalks.length === 0, JSON.stringify([readingSeconds, readingTick.removed.length, readingTick.fullWalks.length]))
+  const sweeping = budgetScene({ pulls: merged30, cost: {} })
+  sweeping.scene.env.emptyTrash = (_trash, options) => { options.onKept("/r/orbit-worktrees/.trash/.kept/chore-0-1", "it holds a repository or worktree: /r/orbit-worktrees/.trash/.kept/chore-0-1/node_modules/clone") }
+  await sweeping.tick()
+  same("drive: the sweep logs a kept trash entry with its path and reason", sweeping.scene.messages.filter((line) => line.includes("trash-kept")).map((line) => /trash-kept \((.*)\)$/.exec(line)?.[1]), ["/r/orbit-worktrees/.trash/.kept/chore-0-1: it holds a repository or worktree: /r/orbit-worktrees/.trash/.kept/chore-0-1/node_modules/clone"])
   const removing = budgetScene({ pulls: merged30, cost: { move: 20000 } })
   same("drive: a sweep starts no removal past the budget, and the next sweep checks that tree again and removes it", [(await removing.tick()).removed, (await removing.tick()).removed], [slow.slice(0, 2), slow.slice(2, 4)])
   const dry = scenario({ dryRun: true })
@@ -8222,8 +8329,23 @@ const waitRemainingCases = async () => {
   same("drive: wait item: a workflow named by its title merges with no comment", [only(byName.calls, "merge").length, notes(byName).length, bodies(byName).length], [1, 0, 0])
   const unparsed = await settled("wait: read the release later")
   same("drive: wait item: an item that names no repository, workflow and check is rewritten and merges", [only(unparsed.calls, "merge").length, notes(unparsed).length, bodies(unparsed)], [1, 1, [BODY("owner-work: read the release later")]])
-  const plain = await settled("owner-work: check the emulator; read the log")
+  const plain = await settled("read the log; owner-work: check the emulator")
   same("drive: wait item: a Remaining line with no wait item merges with no comment", [only(plain.calls, "merge").length, notes(plain).length, bodies(plain).length], [1, 0, 0])
+
+  // A `;` inside an owner step makes the rest of it a plain item, which is build work. The line holds the merge and asks for the body fix once.
+  const splits = (entry) => commentsOf(entry.calls, 30).filter((text) => text.startsWith(marked("remaining-split", "")))
+  const cut = await settled("owner-work: step one; then write the value")
+  same("drive: remaining split: a plain item after an owner item gets no merge", only(cut.calls, "merge").length, 0)
+  same("drive: remaining split: the one comment names the plain item, the owner item and the fix", [splits(cut).length, splits(cut)[0]?.includes("plain item `then write the value`"), splits(cut)[0]?.includes("owner item `owner-work: step one`"), splits(cut)[0]?.includes("join it with a comma")], [1, true, true, true])
+  same("drive: remaining split: the hold starts one body-fix order that names the item", [cut.launched.length, /## This order \(body-fix\)/.test(orderText(cut)), orderText(cut).includes("then write the value"), orderText(cut).includes("put it before the owner items")], [1, true, true, true])
+  const cutAgain = await settled("owner-work: step one; then write the value", { comments: [comment("remaining-split", "The Remaining line of this pull request has the plain item `then write the value` after the owner item.")] })
+  same("drive: remaining split: a second tick posts no second comment, still does not merge and still orders the fix", [splits(cutAgain).length, only(cutAgain.calls, "merge").length, cutAgain.launched.length], [0, 0, 1])
+  const ordered = await settled("fix the parser; owner-work: run the check")
+  same("drive: remaining split: a plain item before the owner items merges with no comment", [only(ordered.calls, "merge").length, splits(ordered).length, ordered.launched.length], [1, 0, 0])
+  const owners = await settled("owner-work: run the check; blocked by #9; wait: orbit-ui-mobile release.yml: read the smoke result")
+  same("drive: remaining split: only owner items merge with no comment", [only(owners.calls, "merge").length, splits(owners).length], [1, 0])
+  const afterWait = await settled("blocked by #9; scroll to the end")
+  same("drive: remaining split: a plain item after a blocked by item gets the comment and no merge", [only(afterWait.calls, "merge").length, splits(afterWait).length], [0, 1])
 }
 
 /** A locked path merges only when the ticket carries the owner's label. A missing label goes to the owner before any order, and a worker never gets a fix for it. */
@@ -8288,10 +8410,10 @@ const lockCases = async () => {
   const NAMED_TEST = "apps/mobile/__tests__/components/ui/row-geometry.test.tsx"
   const SUPPORT = "apps/web/e2e/layout/text-overflow-geometry.ts"
   const fixBody = `Broken label.\n\nClass: clipped label\n\n## Permanent fix\n\n- \`${NAMED_TEST}\`\n\n## Technical details\n\nThe support file measures the labels.\n`
-  const judged = async (judgeLock, files, { labels = ["design-system", "Bug"], body = fixBody, runs = 1, more = [] } = {}) => {
+  const judged = async (judgeLock, files, { labels = ["design-system", "Bug"], body = fixBody, runs = 1, more = [], report = null } = {}) => {
     const tickets = [ticket(7, { labels: ["repo:ui", ...labels], body, createdAt: "2026-11-01T00:00:00.000Z" })]
     const pulls = { ui: [pull(30, { files, checks: [check("Unit Tests"), ...lint] }), ...more], api: [], landing: [] }
-    const entry = scenario({ tickets, pulls, judgeLock })
+    const entry = scenario({ tickets, pulls, judgeLock, judgeReport: report })
     keepWrites(entry, tickets, pulls)
     mkdirSync(join(entry.env.stateDir, "red"), { recursive: true })
     writeFileSync(join(entry.env.stateDir, "red", `${HEAD}.json`), `{"verdict":"red"}`)
@@ -8347,6 +8469,62 @@ const lockCases = async () => {
     only(wider.entry.calls, "judgeLock").length,
     only(wider.entry.calls, "merge").map((call) => [call[1], call[2]]),
   ], [true, false, 1, [["ui", 30]]])
+  // A lock verdict owner goes to the judge, like each other held report. Only an explicit `Name:` names the paths, and only a step for the owner's hands stays his.
+  const widenLock = { verdict: "name", paths: [RULE], reason: "The rule belongs to the class.", source: "Technical details" }
+  const heard = []
+  const widenNamed = await judged(widenLock, [NAMED_TEST, RULE], { report: (input) => (heard.push(input.report.reason), { disposition: "decided", answer: "Name: the ticket asks for the rule.", source: "Technical details", nextStep: "Merge at the bar." }) })
+  same("drive: lock-judge: a lock verdict owner that the judge names opens the lock and merges with no owner answer", [
+    only(widenNamed.entry.calls, "judgeReport").length,
+    heard[0]?.includes(`ui#30 lock review at ${HEAD} (paths: ["${RULE}"]): NEEDS_DECISION:`),
+    askedOf(widenNamed.entry).length,
+    widenNamed.tickets[0].labels.includes("needs:owner"),
+    widenNamed.tickets[0].body.includes(`- \`${RULE}\` (named by the judge`),
+    widenNamed.tickets[0].body.includes("Decided by judge: Name: the ticket asks for the rule."),
+    commentsOf(widenNamed.entry.calls, 7).some((text) => text.startsWith(marked("owner-answer", ""))),
+    only(widenNamed.entry.calls, "merge").map((call) => [call[1], call[2]]),
+  ], [1, true, 0, false, true, true, true, [["ui", 30]]])
+  // The first judge call returns no valid verdict, so the ticket waits on needs:owner. The retry on a later tick judges the report with the lock rule, so its Name: answer names the path and the pull request merges.
+  let judgeCalls = 0
+  const widenRetried = await judged(widenLock, [NAMED_TEST, RULE], { runs: 0, report: () => (judgeCalls += 1) === 1 ? "no verdict" : { disposition: "decided", answer: "Name: the ticket asks for the rule.", source: "Technical details", nextStep: "Merge at the bar." } })
+  await widenRetried.entry.run()
+  same("drive: lock-judge: a first judge call with no valid verdict holds the ticket on needs:owner and names nothing", [
+    only(widenRetried.entry.calls, "judgeReport").length,
+    widenRetried.tickets[0].labels.includes("needs:owner"),
+    widenRetried.tickets[0].body.includes("(named by"),
+    only(widenRetried.entry.calls, "merge").length,
+  ], [1, true, false, 0])
+  widenRetried.entry.env.now = () => NOW + HOUR
+  await widenRetried.entry.run()
+  same("drive: lock-judge: the retry of a lock report after a failed judge call names the path, drops needs:owner and merges", [
+    only(widenRetried.entry.calls, "judgeReport").length,
+    widenRetried.tickets[0].labels.includes("needs:owner"),
+    widenRetried.tickets[0].body.includes(`- \`${RULE}\` (named by the judge`),
+    askedOf(widenRetried.entry).length,
+    only(widenRetried.entry.calls, "merge").map((call) => [call[1], call[2]]),
+  ], [2, false, true, 0, [["ui", 30]]])
+  const widenDropped = await judged(widenLock, [NAMED_TEST, RULE], { report: { disposition: "decided", answer: "Drop: the ticket does not ask for the rule.", source: "Technical details", nextStep: "Remove it." } })
+  same("drive: lock-judge: a lock verdict owner that the judge drops orders the worker to remove the change and asks nothing", [
+    askedOf(widenDropped.entry).length,
+    widenDropped.tickets[0].labels.includes("needs:owner"),
+    widenDropped.tickets[0].body.includes(`(named by`),
+    widenDropped.entry.launched.length,
+    orderText(widenDropped.entry).includes(`BLOCKING: Remove the change to ${RULE} from this pull request.`),
+    only(widenDropped.entry.calls, "merge").length,
+  ], [0, false, false, 1, true, 0])
+  const widenSafety = await judged(widenLock, [NAMED_TEST, RULE], { report: { disposition: "owner", category: "safety", question: "Name the rule?", recommendation: "Nao, drop it.", reason: "A lock gets wider.", step: false } })
+  same("drive: lock-judge: a lock question that is no step for the owner becomes a drop order", [
+    askedOf(widenSafety.entry).length,
+    widenSafety.tickets[0].labels.includes("needs:owner"),
+    widenSafety.entry.launched.length,
+    only(widenSafety.entry.calls, "merge").length,
+  ], [0, false, 1, 0])
+  const widenStep = await judged(widenLock, [NAMED_TEST, RULE], { report: { disposition: "owner", category: "account", question: "Sign in to the console to approve the paths.", recommendation: "Feito.", reason: "Only his account can sign in.", step: true } })
+  same("drive: lock-judge: a judge answer that names a step of the allowed list keeps needs:owner and merges nothing", [
+    askedOf(widenStep.entry).length,
+    widenStep.tickets[0].labels.includes("needs:owner"),
+    widenStep.entry.launched.length,
+    only(widenStep.entry.calls, "merge").length,
+  ], [1, true, 0, 0])
   const noFix = await judged({ verdict: "name", paths: [NAMED_TEST, SUPPORT], reason: "It serves the class.", source: "Technical details" }, [NAMED_TEST, SUPPORT], { body: "Broken label.\n\nClass: clipped label\n\n## Permanent fix\n\nnone: no code can hold the class\n" })
   same("drive: lock judge: a Permanent fix with no named kind sends every unnamed path to the owner", [askedOf(noFix.entry).length, only(noFix.entry.calls, "merge").length], [1, 0])
   const useless = await judged({ verdict: "owner", question: "Name it?", recommendation: "Sim", reason: "Unsure." }, [NAMED_TEST, SUPPORT])

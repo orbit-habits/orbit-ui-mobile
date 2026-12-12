@@ -163,8 +163,11 @@ export const extractModelJson = (raw) => {
 /** The line that turns a held report into the question of a gate review verdict `owner`: the judge settles it, and only a step for the owner's hands stays his. */
 export const GATE_JUDGE_LINE = "This report is the verdict `owner` of the independent gate review of this pull request. Settle it now: answer `decided` with an answer that starts `Pass:` when the pull request may merge as it is, or that starts `Fix:` and names what the worker must change. Answer `owner` only for a step of the list in step 0."
 
+/** The line that turns a held report into the question of a lock review verdict `owner`: the judge names the paths or drops them, and only a step for the owner's hands stays his. */
+export const LOCK_JUDGE_LINE = "This report is the verdict `owner` of the lock judge: the pull request changes locked paths of a kind that the `## Permanent fix` section of the ticket does not name. Settle it now: answer `decided` with an answer that starts `Name:` only when the ticket itself asks for that change, or that starts `Drop:` and says the worker removes the change. Answer `owner` only for a step of the list in step 0."
+
 /** Builds the stdin payload for `judgeReport`. */
-export const judgeInput = ({ ticket, pull = null, report, feedback = [], gate = false }) => {
+export const judgeInput = ({ ticket, pull = null, report, feedback = [], gate = false, lock = false }) => {
   const comments = (ticket.comments ?? []).slice(-12).map((entry) => `[${entry.createdAt ?? ""}] (${entry.kind ?? "plain"}) ${trimText(entry.body).slice(0, 1200)}`)
   const pullLines = pull === null ? ["Pull request: none"] : [
     `Pull request: #${pull.number} (${pull.headRef ?? ""} @ ${pull.headSha ?? ""})`,
@@ -179,9 +182,13 @@ export const judgeInput = ({ ticket, pull = null, report, feedback = [], gate = 
     ...pullLines,
     `Held report (${report.at ?? ""}):\n${trimText(report.question ?? report.reason)}`,
     ...(gate ? [GATE_JUDGE_LINE] : []),
+    ...(lock ? [LOCK_JUDGE_LINE] : []),
     ...(feedback.length > 0 ? [`Your last answer gave the owner these steps, and a robot or his own Claude session can do each one. Answer again: decide the item, or give the exact next step to the worker.\n- ${feedback.join("\n- ")}`] : []),
   ].join("\n\n")
 }
+
+/** The `claude` arguments and the stdin of one judge call: every field of the input reaches `judgeInput`, so the `gate` and `lock` lines reach the model. */
+export const judgeRequest = (input, { directories = [], rules = null } = {}) => ({ args: judgeArguments({ directories, rules }), input: judgeInput(input) })
 
 /** Validates the structured verdict of the `/questions` judge, or returns null when invalid. */
 export const parseJudgeVerdict = (raw) => {

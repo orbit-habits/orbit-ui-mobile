@@ -1,8 +1,8 @@
-import { spawnSync } from "node:child_process"
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs"
+import { spawn, spawnSync } from "node:child_process"
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, findRepositories, hiddenChangesOf, installDependencies, parseWorktreeList, workspaceDirectories } from "../lib/git-worktrees.mjs"
+import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, emptyTrash, findRepositories, hiddenChangesOf, installDependencies, parseWorktreeList, settleTrashEntry, workspaceDirectories } from "../lib/git-worktrees.mjs"
 import { T, root, same } from "./_harness.mjs"
 
 /** A repository with one linked worktree of each kind that `git worktree list --porcelain` prints. */
@@ -33,6 +33,45 @@ const walkCases = () => {
     findRepositories(base, { skipDependencies: true })?.sort(), [join(base, "linked"), join(base, "repository")])
   same("git-worktrees: the full walk finds a repository inside node_modules", findRepositories(base)?.sort(), [join(base, "linked"), join(base, "plain", "node_modules", "pkg"), join(base, "repository")])
   same("git-worktrees: a walk of a missing path is null, never an empty list", findRepositories(join(base, "missing")), null)
+}
+
+/** A moved worktree has a `.git` link file at its root, as a linked worktree does. */
+const trashEntry = (trash, name, nested = null) => {
+  const entry = join(trash, name)
+  mkdirSync(join(entry, "node_modules", "package"), { recursive: true })
+  writeFileSync(join(entry, ".git"), "gitdir: /elsewhere\n")
+  writeFileSync(join(entry, "node_modules", "package", "index.js"), "module.exports = 1\n")
+  if (nested !== null) mkdirSync(join(entry, nested, ".git"), { recursive: true })
+  return entry
+}
+
+/** The detached process walks each trash entry with the full walk, then deletes it, or keeps it when the walk finds a repository or fails. */
+const trashCases = async () => {
+  const trash = join(root, "git-worktrees-trash")
+  const clean = trashEntry(trash, "clean-1")
+  const cloned = trashEntry(trash, "cloned-1", join("node_modules", "package", "clone"))
+  const inner = trashEntry(trash, "inner-1", join("apps", "agent"))
+  const reported = []
+  let child = null
+  const start = (file, args, options) => { child = spawn(file, args, options); return child }
+  emptyTrash(trash, { start, onKept: (path, reason) => reported.push([path, reason]) })
+  const alive = setInterval(() => {}, 50)
+  await new Promise((resolve) => child.on("exit", resolve))
+  clearInterval(alive)
+  const kept = join(trash, ".kept")
+  same("git-worktrees: the detached process deletes a trash entry with no nested repository", existsSync(clean), false)
+  same("git-worktrees: it keeps a trash entry with a repository inside node_modules, with all it holds", [existsSync(join(cloned)), existsSync(join(kept, "cloned-1", "node_modules", "package", "clone", ".git")), existsSync(join(kept, "cloned-1", "node_modules", "package", "index.js"))], [false, true, true])
+  same("git-worktrees: it keeps a trash entry with a repository outside node_modules", [existsSync(inner), existsSync(join(kept, "inner-1", "apps", "agent", ".git"))], [false, true])
+  same("git-worktrees: a kept entry leaves the trash listing, and its reason names the repository", [readdirSync(trash).filter((name) => !name.startsWith(".")), readFileSync(join(kept, "cloned-1.reason"), "utf8").trim()],
+    [[], `it holds a repository or worktree: ${join(cloned, "node_modules", "package", "clone")}`])
+  emptyTrash(trash, { start: () => { throw new Error("a kept entry started a process") }, onKept: (path, reason) => reported.push([path, reason]) })
+  emptyTrash(trash, { start: () => { throw new Error("a kept entry started a process") }, onKept: (path, reason) => reported.push([path, reason]) })
+  same("git-worktrees: each kept entry is reported once, with its path in the kept directory", reported.map(([path]) => path).sort(), [join(kept, "cloned-1"), join(kept, "inner-1")])
+  same("git-worktrees: a walk that fails keeps the entry, and a deletion that fails stays in the trash", [
+    settleTrashEntry(trashEntry(trash, "unreadable-1"), { walk: () => null }), readFileSync(join(kept, "unreadable-1.reason"), "utf8").trim(),
+    settleTrashEntry(trashEntry(trash, "stuck-1"), { walk: () => [], remove: () => false }), existsSync(join(trash, "stuck-1")),
+    settleTrashEntry(join(trash, "gone-1")),
+  ], ["kept", "the repositories inside it are unreadable", "stays", true, "gone"])
 }
 
 /**
@@ -174,6 +213,7 @@ const dependencyCases = async () => {
 export const cases = async () => {
   await dependencyCases()
   walkCases()
+  await trashCases()
   hiddenChangeCases()
   fsmonitorCases()
   const staged = stageRepository()

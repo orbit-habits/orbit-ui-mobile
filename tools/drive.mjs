@@ -19,7 +19,7 @@ import { readDriveConfig, workerEnvironment } from "./lib/config.mjs"
 import { addedLines, ownerStepProblems, readOwnerSteps } from "./lib/owner-steps.mjs"
 import { detailOf, errorClassOf, fresherBudget, graphqlBudgetOf, healthRecord, rateLimitResetOf, readHealth, tickWaitMs, writeHealth } from "./lib/driver-health.mjs"
 import { changesDriver, collectCrash, crashesOfSwitch, endRun, endedWithSwitch, lastLine, markSwitch, readPin, rolledBackFrom, startedAfterSwitch, startRun, writePin } from "./lib/driver-pin.mjs"
-import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, LOCK_JUDGE_ATTEMPTS, LOCK_JUDGE_TIMEOUT_MS, LOCK_REVIEW_KIND, evaluateGateVerdict, formatOwnerQuestion, gateBlockingFindings, gateReviewArguments, gateReviewComment, gateReviewInput, judgeArguments, judgeDecisionLine, judgeDecisionNote, judgeInput, lockBlockingFindings, lockJudgeArguments, lockJudgeInput, lockOwnerVerdict, lockReviewComment, parseGateReview, parseJudgeVerdict, parseLockVerdict, parseOwnerQuestion, ticketBodyWithin } from "./lib/driver-review.mjs"
+import { GATE_REVIEW_TIMEOUT_MS, JUDGE_TIMEOUT_MS, LOCK_JUDGE_ATTEMPTS, LOCK_JUDGE_TIMEOUT_MS, LOCK_REVIEW_KIND, evaluateGateVerdict, formatOwnerQuestion, gateBlockingFindings, gateReviewArguments, gateReviewComment, gateReviewInput, judgeDecisionLine, judgeDecisionNote, judgeRequest, lockBlockingFindings, lockJudgeArguments, lockJudgeInput, lockOwnerVerdict, lockReviewComment, parseGateReview, parseJudgeVerdict, parseLockVerdict, parseOwnerQuestion, ticketBodyWithin } from "./lib/driver-review.mjs"
 import { readGate } from "./lib/gate-commands.mjs"
 import { CLEAN_STATUS_ARGUMENTS, HIDDEN_CHANGE_ARGUMENTS, emptyTrash, findRepositories, hiddenChangesOf, installDependencies, moveToTrash, parseWorktreeList } from "./lib/git-worktrees.mjs"
 import { repositorySlug } from "./lib/github-auth.mjs"
@@ -71,6 +71,7 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   record name the row. The driver still merges a pull request that meets the bar.
   When git cannot prepare the worktree of an order, no launch counts toward a cap. The driver logs the error, tells the owner
   once and tries that branch again after 10 minutes. Other orders use the slot meanwhile.
+  A branch that left the remote because its pull request merged during the tick only logs, and the owner is not told.
   Before a build or a find launch the driver checks the ticket. It removes any lock label from a ticket that it filed itself.
   A ticket refused only for body lines still starts, and its order fixes those lines first. Only a broken part comment gets
   needs:owner, after its open pull request and its worker end. A ticket whose check cannot read the board waits for the next tick.
@@ -247,6 +248,7 @@ const PART_REMAINING_LINE = /^Part remaining:(.*)$/m
 const MEASURED_LINE = /^Measured:[ \t]*\S.*\bon[ \t]+\S/m
 /** The Measure bar of each close: the ticket names no real measure, or a text of the close evidence holds a `Measured:` line. */
 const holdsMeasureBar = (ticket, evidence = []) => measureOf(ticket.body)?.real !== true || evidence.some((text) => MEASURED_LINE.test(text))
+const SPLIT_REQUEST = "If it is part of the step before, join it with a comma. If a build must do it, put it before the owner items."
 const MEASURED_REQUEST = "This pull request ends the ticket, and the `Measure:` line of the ticket names a real measure. Add a line `Measured: <value> on <where>` to the body. The driver does not merge it without that line. Write only a value that you read on the real target. When no read can give it now, replace `Remaining: none` with an `owner-work:` item that keeps the measure open."
 /** A Remaining item that only the owner, the owner's own Claude session, another ticket or an external workflow run can meet starts with `owner:`, `owner-work:`, `blocked by #<n>` or `wait:`. */
 export const OWNER_ITEM = /^(owner:|owner-work:|blocked by\s+(#\d+|ORB-\d+)|wait:\s*\S)/i
@@ -1213,6 +1215,27 @@ const ownerWorkQuestion = (verdict) => ({
 /** The report of a gate verdict `owner`: the item, the head that the review read, then the question. */
 const GATE_REPORT = /^(\S+)#(\d+) gate review at ([0-9a-f]{7,64}): NEEDS_DECISION:/
 
+/** The report of a lock review verdict `owner`: the item, the head that the lock judge read and the unnamed paths as JSON, then the question. */
+const LOCK_REPORT = /^(\S+)#(\d+) lock review at ([0-9a-f]{7,64}) \(paths: (\[.*?\])\): NEEDS_DECISION:/
+
+/** The lock report that a held ticket carries, or null: the item, the pull request number, the head and the paths. */
+const lockReportOf = (reason) => {
+  const held = LOCK_REPORT.exec(reason)
+  if (held === null) return null
+  try {
+    const paths = JSON.parse(held[4])
+    return Array.isArray(paths) && paths.length > 0 ? { repoKey: held[1], number: Number(held[2]), head: held[3], paths } : null
+  } catch { return null }
+}
+
+/** A lock question that is no step for the owner's hands is an engineering call, so the worker drops the change, as the lock judge `drop` verdict orders. */
+const lockDropVerdict = (verdict) => ({
+  disposition: "decided",
+  answer: `Drop: the worker removes the change to the locked paths. ${verdict.recommendation}`,
+  source: `the judge on the lock review: ${verdict.reason}`,
+  nextStep: "Remove the change to the locked paths from the pull request and apply the decision above.",
+})
+
 /** A gate question that is no step for the owner's hands is an engineering call, so it becomes a fix order that keeps the safety rule intact. */
 const gateFixVerdict = (verdict) => ({
   disposition: "decided",
@@ -1244,6 +1267,21 @@ const settleGateVerdict = async (env, { pull, repoKey, head, verdict, stamp }) =
 }
 
 /**
+ * Applies a judge decision on a lock review verdict `owner`. Only an explicit `Name:` answer names the paths in the `## Permanent fix`
+ * section, so the lock opens and the bar decides. Any other answer leaves the standing `owner` verdict with no hold, so the next plan orders the worker to drop the change.
+ * A decision about an older head changes nothing: the new head has its own lock review.
+ */
+const settleLockVerdict = async (env, { ticket, pull, repoKey, lock, verdict }) => {
+  if (pull.headSha !== lock.head || !/^name:/i.test(verdict.answer)) return
+  const day = new Date(env.now()).toISOString().slice(0, 10)
+  const named = withPermanentFixPaths(ticket.body ?? "", lock.paths, `named by the judge ${day}`)
+  if (named === null) throw new Error(`the ticket of ${repoKey}#${pull.number} has no Permanent fix section to name ${lock.paths.join(", ")} in`)
+  await env.github.updateBody(ticket.number, named)
+  ticket.body = named
+  log(env, `${repoKey}#${pull.number}`, "lock-judge name", lock.paths.join(", "))
+}
+
+/**
  * Runs the `/questions` judge before any `needs-owner` report becomes an Ecliptic decision. When the item is not the owner's, it
  * writes the decision under `## Owner decisions`, posts the `orbit-decision` and `owner-answer` markers, removes `needs:owner` and
  * creates no Ecliptic decision. Only an owner-only item goes to Ecliptic, with the judge's recommendation and reason.
@@ -1253,9 +1291,10 @@ const judgeAndSettleReport = async (env, mem, { ticket, pull = null, repoKey = t
   if ((mem.judgeRetryUntil.get(retryKey) ?? 0) > env.now()) return
   // The report of a gate verdict `owner` names its head. The judge settles it as a pass or a fix order, and only a step for the owner's hands stays his.
   const gate = lockLabel === GATE_LABEL && pull !== null ? GATE_REPORT.exec(report.reason) : null
+  const lock = lockLabel === DESIGN_LABEL && pull !== null ? lockReportOf(report.reason) : null
   let verdict = null
   try {
-    verdict = parseJudgeVerdict(await env.judgeReport({ ticket, pull, repoKey, report, feedback: mem.judgeFeedback.get(retryKey) ?? [], gate: gate !== null }))
+    verdict = parseJudgeVerdict(await env.judgeReport({ ticket, pull, repoKey, report, feedback: mem.judgeFeedback.get(retryKey) ?? [], gate: gate !== null, lock: lock !== null }))
   } catch (error) {
     log(env, `ticket#${ticket.number}`, "judge-error", error.message)
   }
@@ -1285,6 +1324,7 @@ const judgeAndSettleReport = async (env, mem, { ticket, pull = null, repoKey = t
     }
   }
   if (gate !== null && verdict.disposition === "owner" && verdict.category !== "account") verdict = gateFixVerdict(verdict)
+  if (lock !== null && verdict.disposition === "owner" && verdict.category !== "account") verdict = lockDropVerdict(verdict)
   // Only an `account` item is a step for the owner. A product, money, brand, legal or safety item is a choice that is his, and it always reaches him.
   if (verdict.disposition === "owner" && verdict.category === "account") {
     const outside = typeof env.ownerStepProblems === "function" ? await env.ownerStepProblems(`${verdict.question}\n${verdict.recommendation}`) : []
@@ -1309,6 +1349,7 @@ const judgeAndSettleReport = async (env, mem, { ticket, pull = null, repoKey = t
     mem.judgeRefusals.delete(retryKey)
     await recordJudgeDecision(env, { ticket, pull, repoKey, verdict, stamp })
     if (gate !== null) await settleGateVerdict(env, { pull, repoKey, head: gate[3], verdict, stamp })
+    if (lock !== null) await settleLockVerdict(env, { ticket, pull, repoKey, lock, verdict })
     return
   }
   if (!ticket.labels.includes(OWNER)) {
@@ -1320,7 +1361,7 @@ const judgeAndSettleReport = async (env, mem, { ticket, pull = null, repoKey = t
   await env.github.comment("tickets", ticket.number, ownerMarked)
   ticket.comments.push({ kind: "owner-question", author: owner, body: ownerMarked, createdAt: stamp })
   const ownerReport = { ...reportOf(ownerBody, stamp, "owner-question"), question: verdict.step ? null : verdict.question, reason: verdict.question }
-  await ask(env, { ticket, report: ownerReport, link: issueLink(env, ticket.number), recommendation: verdict.recommendation, reason: verdict.reason, lockLabel, repoKey, prNumber: pull?.number ?? null, headSha: pull?.headSha ?? null })
+  await ask(env, { ticket, report: ownerReport, link: issueLink(env, ticket.number), recommendation: verdict.recommendation, reason: verdict.reason, lockLabel, repoKey, prNumber: pull?.number ?? null, headSha: pull?.headSha ?? null, namePaths: lock?.paths ?? null })
   log(env, `ticket#${ticket.number}`, "judge-owner", `${verdict.category}: ${oneLine(verdict.question)}`)
 }
 
@@ -1345,9 +1386,10 @@ const settleQuestions = async (env, mem, tickets, states = []) => {
       await ask(env, { ticket, report: shaped, link: issueLink(env, ticket.number), recommendation: parsed.recommendation, reason: parsed.reason }).catch((error) => log(env, `ticket#${ticket.number}`, "ask-error", error.message))
     } else if (typeof env.judgeReport === "function" && canJudgeReport(report)) {
       // A gate report that the judge did not settle runs again on its own pull request, with the gate rule.
-      const held = GATE_REPORT.exec(report.reason)
-      const gatePull = held === null ? null : states.find((state) => state.repositoryKey === held[1])?.pulls.find((entry) => entry.number === Number(held[2])) ?? null
-      await judgeAndSettleReport(env, mem, gatePull === null ? { ticket, pull: trackedPull, repoKey: ticket.repoKey, report } : { ticket, pull: gatePull, repoKey: held[1], report, lockLabel: GATE_LABEL }).catch((error) => log(env, `ticket#${ticket.number}`, "judge-error", error.message))
+      const held = GATE_REPORT.exec(report.reason) ?? LOCK_REPORT.exec(report.reason)
+      const heldPull = held === null ? null : states.find((state) => state.repositoryKey === held[1])?.pulls.find((entry) => entry.number === Number(held[2])) ?? null
+      const heldLabel = GATE_REPORT.test(report.reason) ? GATE_LABEL : DESIGN_LABEL
+      await judgeAndSettleReport(env, mem, heldPull === null ? { ticket, pull: trackedPull, repoKey: ticket.repoKey, report } : { ticket, pull: heldPull, repoKey: held[1], report, lockLabel: heldLabel }).catch((error) => log(env, `ticket#${ticket.number}`, "judge-error", error.message))
     } else {
       await ask(env, { ticket, report, link: issueLink(env, ticket.number) }).catch((error) => log(env, `ticket#${ticket.number}`, "ask-error", error.message))
     }
@@ -2027,6 +2069,15 @@ const afterMergesOfTick = (ctx, pull, action, plan) => {
   return shared.length === 0 ? action : { type: "update", reason: staleReason(shared) }
 }
 
+/**
+ * The plan with each merge checked against the merges of the tick. A merge that became an update leaves the marked update that follows it, because the merge never goes out and the update is already there.
+ * The marked request stays: it is the plain path's request.
+ */
+const afterMerges = (ctx, pull, plan) => {
+  const mapped = plan.map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action, plan) : action))
+  return mapped.some((action) => action.type === "merge") ? mapped : mapped.filter((action) => !(action.type === "update" && action.unlessMerged))
+}
+
 /** The own diff of a commit: its change against the base, with the context lines that anchor each hunk and the content of a binary file, and with the blob ids and the line numbers left out. An empty string means the diff is unknown. */
 const ownDiff = async (env, repoPath, base, sha) => {
   const shown = await env.git(repoPath, ["diff", "--no-color", "--no-ext-diff", "--binary", `origin/${base}...${sha}`])
@@ -2456,6 +2507,8 @@ export const planPull = async (env, mem, tickContext, pull) => {
     const overMain = await overCapOnMain(env, tickContext, pull)
     if (overMain.length > 0) return splitOverCap(overMain)
     const plain = [{ type: "retarget", base: state.defaultBranch }, { type: "update" }, request(PLAIN_REQUEST)]
+    // The retarget fires `pull_request` `edited`, which runs `PR Metadata`, a required check of main, at the head again. The merge waits for that run (`settle`).
+    // A wait that ends without green takes the rest of the plain path: the update and the request follow the merge as top level actions, marked `unlessMerged`, so every hold of a request reads them.
     // A stacked pull request whose parent merged in this tick lands in the same tick when it holds the merged head of its parent and meets the bar on main, with the required checks of main. Otherwise it takes the plain retarget path.
     if (!viaStack || !mergedPulls.has(below.at(-1)) || below[0].baseRef !== state.defaultBranch) return plain
     // The child must hold the head that its parent merged at. A review fix of the parent after the child launched leaves the old copy in the child, and its diff against the parent hides that. The squash merge of the child would restore the lines that the fix removed.
@@ -2464,7 +2517,8 @@ export const planPull = async (env, mem, tickContext, pull) => {
     await Promise.all([fetchPull(env, repoPath, pull, state.defaultBranch), fetchPull(env, repoPath, parent)])
     if ((await env.git(repoPath, ["merge-base", "--is-ancestor", parent.headSha, pull.headSha])).status !== 0) return plain
     const onMain = await planPull(env, mem, { ...tickContext, stackBelow: below }, { ...pull, baseRef: state.defaultBranch, requiredChecks: below[0].requiredChecks })
-    return onMain.some((action) => action.type === "merge") ? [{ type: "retarget", base: state.defaultBranch }, ...onMain] : plain
+    const [, update, asking] = plain
+    return onMain.some((action) => action.type === "merge") ? [{ type: "retarget", base: state.defaultBranch }, ...onMain.flatMap((action) => (action.type === "merge" ? [{ ...action, settle: true }, { ...update, unlessMerged: true }, { ...asking, unlessMerged: true }] : [action]))] : plain
   }
   // A newer ticket change comes before every review, order and merge of the head, so the pull request never merges an older ticket.
   const applyChange = (change) => {
@@ -2552,6 +2606,12 @@ export const planPull = async (env, mem, tickContext, pull) => {
     // Being behind the base branch alone never updates a branch. A code path that the base gained after the CI started, and that this pull request also changes, does.
     // A re-run never helps: it runs on the old test merge commit, and only a push builds a new one.
     if (shared.length > 0) return [...actions, { type: "update", reason: staleReason(shared) }]
+    // A plain item after an owner item is build work that the line cut off the step before it. The merge waits for the body fix.
+    const split = plainAfterOwnerOf(pull)
+    if (split !== null) {
+      if (!pull.comments.some((entry) => entry.kind === "remaining-split" && entry.body.includes(split.item))) actions.push({ type: "remaining-split", ...split })
+      return bodyFix({ request: splitRequest(split) })
+    }
     // A `wait:` item that no run can meet stops the merge before it, not after.
     // The text change is one string replacement, so it takes no worker and spends no launch: the item becomes an `owner-work:` item and the merge goes on.
     const unreadable = await unreadableWaitsOf(env, pull)
@@ -2647,6 +2707,17 @@ const startRed = (env, mem, repoKey, pull, { failures }) => {
 const missesMeasured = (pull, ticket) => ticket !== null && REMAINING_NONE.test(pull.body) && measureOf(ticket.body)?.real === true && !MEASURED_LINE.test(pull.body)
 
 const waitNote = ({ items }) => `The Remaining line of this pull request had ${items.length === 1 ? "an item" : "items"} that no run can meet. The driver rewrote ${items.length === 1 ? "it" : "each"} as an \`owner-work:\` item with the same text, so the owner session runs the step:\n\n${items.map(({ item, reason }) => `- \`${item}\`: ${reason}`).join("\n")}`
+
+const splitRequest = ({ item, before }) => `The Remaining line of this pull request has the plain item \`${item}\` after the owner item \`${before}\`. A plain item is build work. ${SPLIT_REQUEST}`
+
+/** The first plain item of the Remaining line that comes right after an owner-session item, as `{ item, before }`, or null. The line splits on `;`, so a `;` inside an owner step makes the rest of it a build item. */
+const plainAfterOwnerOf = (pull) => {
+  const line = remainingLineOf(pull)
+  if (line === null) return null
+  const items = remainingItems(line)
+  const at = items.findIndex((item, index) => index > 0 && OWNER_ITEM.test(items[index - 1]) && !OWNER_ITEM.test(item))
+  return at < 0 ? null : { item: items[at], before: items[at - 1] }
+}
 
 /** Every `wait:` item of the Remaining line of a pull request that no workflow run can meet, as `{ item, reason }`. A failed read throws, so the pull request waits for the next tick. */
 const unreadableWaitsOf = async (env, pull) => {
@@ -2932,14 +3003,16 @@ const findOwnWork = async (env, mem) => {
   return null
 }
 
+export const outsideBody = ({ slug, number, sections }) => `Pullfrog reported blocking-class defects outside ${slug}#${number}:\n\n${sections.map((text) => `> ${text.split("\n").join("\n> ")}`).join("\n\n")}`
+
 const outsideTicket = async (env, ctx, pull) => {
   const sections = sectionsOutside(pull.reviews)
   if (sections.length === 0) return
   const slug = env.slugOf(ctx.repoKey)
-  fileFinding(env, ctx.tickets, { key: `outside ${slug}#${pull.number}`, title: `Outside this change: ${slug}#${pull.number}`, labels: [`repo:${ctx.repoKey}`, "Bug"], body: `Pullfrog reported blocking-class defects outside ${slug}#${pull.number}:\n\n${sections.map((text) => `> ${text.split("\n").join("\n> ")}`).join("\n\n")}` })
+  fileFinding(env, ctx.tickets, { key: `outside ${slug}#${pull.number}`, title: `Outside this change: ${slug}#${pull.number}`, labels: [`repo:${ctx.repoKey}`, "Bug"], body: outsideBody({ slug, number: pull.number, sections }) })
 }
 
-const classBody = ({ key, repoKey, check, at, sentence, slug, number, closed }) => {
+export const classBody = ({ key, repoKey, check, at, sentence, slug, number, closed }) => {
   const earlier = closed.length === 0 ? "none" : closed.map((ticket) => `#${ticket.number} ${ticket.title}`).join("\n")
   const said = sentence.replace(/[.!?]+$/, "")
   return `Class: ${key}
@@ -2987,6 +3060,8 @@ const updateBranch = async (env, repoKey, pull) => {
   if (head !== pull.headSha) await env.github.comment(repoKey, pull.number, marked("record", `driver update-branch -> ${head}`))
 }
 
+export const flakeBody = ({ name, slug, number, headSha, runId, lines }) => `The check "${name}" failed on ${slug}#${number} at the head \`${headSha}\` and passed on a rerun of the run ${runId} at the same head. The test is flaky.\n\nFailed lines:\n\n\`\`\`\n${lines}\n\`\`\`\n\nFind the test that failed. Remove the timing or the shared state that makes it fail.`
+
 /** Queues one Bug finding for a check that failed and then passed on a rerun at the same head, unless the queue or an open ticket holds it. */
 const fileFlake = async (env, ctx, pull, action) => {
   // A flake is a test that both fails and passes on the same code: a suspect with no failed line names no test, so it files nothing.
@@ -2996,7 +3071,7 @@ const fileFlake = async (env, ctx, pull, action) => {
   }
   const title = `Flaky check: ${action.name}`
   const slug = env.slugOf(ctx.repoKey)
-  const body = `The check "${action.name}" failed on ${slug}#${pull.number} at the head \`${pull.headSha}\` and passed on a rerun of the run ${action.runId} at the same head. The test is flaky.\n\nFailed lines:\n\n\`\`\`\n${action.lines}\n\`\`\`\n\nFind the test that failed. Remove the timing or the shared state that makes it fail.`
+  const body = flakeBody({ name: action.name, slug, number: pull.number, headSha: pull.headSha, runId: action.runId, lines: action.lines })
   fileFinding(env, ctx.tickets, { key: `flake ${ctx.repoKey} ${action.name}`, title, body, labels: [`repo:${ctx.repoKey}`, "Bug"] })
   await env.github.comment(ctx.repoKey, pull.number, marked("record", `driver flake-filed ${flakeKey(action.runId, action.name)}`))
 }
@@ -3083,6 +3158,29 @@ const mergePull = async (env, mem, repoKey, pull) => {
   }
   // The pull request is merged, so a failure here never fails the merge action: the drift check of the next tick applies the file.
   await applyRequiredChecks(env, repoKey, { before }).catch((error) => requiredChecksError(env, mem, repoKey, error))
+}
+
+/** The wait for the checks of a head after a retarget: the job of `PR Metadata` stops after 3 minutes (`timeout-minutes` of .github/workflows/pr-metadata.yml). The first read comes one poll later, because the run of the `edited` event queues a moment after the base changes. */
+const SETTLE_MS = 3 * 60 * 1000
+const SETTLE_POLL_MS = 10 * 1000
+
+/** True while a check of a head has not finished. */
+const checkPending = (node) => (node.__typename === "CheckRun" ? node.status !== "COMPLETED" : node.state === "PENDING" || node.state === "EXPECTED")
+
+/**
+ * True when every required check of the head of a retargeted pull request is green at its newest run, read again from GitHub. It waits while a check
+ * runs, and it ends false when a check failed, when the head moved, or when SETTLE_MS pass. The pull request keeps no stale copy of the checks that it read before the retarget.
+ */
+const settledAfterRetarget = async (env, repoKey, pull) => {
+  const until = env.now() + SETTLE_MS
+  // The wait takes its own timer: a wake of the tick must not end it.
+  for (;;) {
+    await env.sleep(SETTLE_POLL_MS, {})
+    const fresh = await env.github.readPull(repoKey, pull.number)
+    if (fresh.headSha !== pull.headSha) return false
+    if (checksGreen(fresh)) return true
+    if (!fresh.checks.some(checkPending) || env.now() >= until) return false
+  }
 }
 
 /** The squash commit of a merged pull request, or null when GitHub does not name it. The merge went through, so a failed read never fails it. */
@@ -3310,6 +3408,11 @@ const runLockReview = async (env, mem, ctx, pull, { unnamed }) => {
   pull.comments.push({ kind: LOCK_REVIEW_KIND, author: owner, body: reviewBody, createdAt: stamp })
   log(env, item, `lock-review ${verdict.verdict}`, oneLine(verdict.reason))
   if (verdict.verdict !== "owner") return
+  // A lock verdict `owner` goes to the judge first, like each other held report. It names the paths or drops them, and only a step for the owner's hands stays his.
+  if (typeof env.judgeReport === "function") {
+    const text = `${item} changes locked paths that the Permanent fix does not name (${unnamed.join(", ")}): ${verdict.question}`
+    return needsOwner(env, mem, { ticket, pull, repoKey, reason: `${item} lock review at ${pull.headSha} (paths: ${JSON.stringify(unnamed)}): NEEDS_DECISION: ${text}\nRecommendation: ${verdict.recommendation}\nReason: ${verdict.reason}`, lockLabel: DESIGN_LABEL })
+  }
   if (!ticket.labels.includes(OWNER)) {
     await env.github.editLabels("tickets", ticket.number, { add: [OWNER] })
     ticket.labels.push(OWNER)
@@ -3327,6 +3430,8 @@ const executeAction = async (env, mem, ctx, pull, action) => {
   const { repoKey, ticketMap } = ctx
   const ticket = pull.tracks === null ? null : ticketMap.get(pull.tracks) ?? null
   const part = ticket === null ? null : partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
+  // The update and the request that follow a merge after a retarget run only when that merge did not go out.
+  if (action.unlessMerged && pull.state === "MERGED") return undefined
   switch (action.type) {
     case "retarget":
       await env.github.retarget(repoKey, pull.number, action.base)
@@ -3352,6 +3457,7 @@ const executeAction = async (env, mem, ctx, pull, action) => {
       await env.github.updatePullBody(repoKey, pull.number, action.body)
       pull.body = action.body
       return env.github.comment(repoKey, pull.number, marked("wait-unreadable", waitNote(action)))
+    case "remaining-split": return env.github.comment(repoKey, pull.number, marked("remaining-split", splitRequest(action)))
     case "measured-missing": return env.github.comment(repoKey, pull.number, marked("measured", MEASURED_REQUEST))
     case "gate-review": return runGateReview(env, mem, ctx, pull, action)
     case "gate-judge": return holdGateVerdict(env, mem, { repoKey, pull, ticket, lockedPaths: action.lockedPaths, review: action.review })
@@ -3373,6 +3479,10 @@ const executeAction = async (env, mem, ctx, pull, action) => {
     // and a merge candidate whose changed code path main gained after the CI started needs a new CI on the new base.
     case "update": return updateBranch(env, repoKey, pull)
     case "merge":
+      if (action.settle && !await settledAfterRetarget(env, repoKey, pull)) {
+        log(env, `${repoKey}#${pull.number}`, "wait", "the checks of the retargeted head are not green: no merge, the update and the request follow")
+        return undefined
+      }
       // A child that stacks on this pull request and merges in this tick holds this squash commit's content, so its check of unseen paths drops it.
       await mergePull(env, mem, repoKey, pull)
       pull.mergeCommit = await squashOf(env, repoKey, pull)
@@ -3464,7 +3574,7 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
       // The plan ran before any action, so a child whose base pull request merged in this tick planned against an open base. It plans again and takes the retarget path.
       const baseMerged = pull.baseRef !== ctx.state.defaultBranch && ctx.state.pulls.some((other) => other.headRef === pull.baseRef && ctx.mergedPulls.has(other))
       const replanned = labelled || baseMerged ? [...planned1.filter((action) => action.type === "resolve-threads"), ...await planAgain()] : planned1
-      const plan = firstRequestOnly(ctx.confirm, item, replanned.map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action, replanned) : action)))
+      const plan = firstRequestOnly(ctx.confirm, item, afterMerges(ctx, pull, replanned))
       checked = true
       env.lines.push(`pull ${item}: ${plan.map(describe).join("; ")}${limit.found ? (limit.found.login ? " (the Pullfrog login failed)" : " (Pullfrog hit a usage limit)") : ""}`)
       const waits = plan.filter((action) => action.type === "none").map((action) => action.reason)
@@ -3481,7 +3591,7 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
         const gateRan = plan.some((action) => action.type === "gate-review" || action.type === "gate-seal" || action.type === "gate-judge") && (pull.labels.includes(GATE_LABEL) || ["pass", "rework"].includes(gateReviewOf(pull)?.verdict))
         if (!env.dryRun && (gateRan || plan.some((action) => action.type === "lock-review"))) {
           const again = await planAgain()
-          finalPlan = firstRequestOnly(ctx.confirm, item, again.map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action, again) : action)))
+          finalPlan = firstRequestOnly(ctx.confirm, item, afterMerges(ctx, pull, again))
           const nextWaits = finalPlan.filter((action) => action.type === "none").map((action) => action.reason)
           if (nextWaits.length > 0) logChange(env, mem, { scope: `wait ${item}`, signature: nextWaits.join("; "), item, action: "wait", reason: nextWaits.join("; ") })
           for (const action of finalPlan) {
@@ -3494,7 +3604,7 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
         }
       } finally {
         // A merge action means that the pull request meets the bar. It stays unmerged when no merge of this tick took it.
-        if (finalPlan.some((action) => action.type === "merge") && !ctx.mergedPulls.has(pull)) mem.health.green.push({ key: item, approvedAt: approvalTime(pull) })
+        if (finalPlan.some((action) => action.type === "merge" && !action.settle) && !ctx.mergedPulls.has(pull)) mem.health.green.push({ key: item, approvedAt: approvalTime(pull) })
       }
     } catch (failure) {
       log(env, item, "error", failure.message)
@@ -3766,10 +3876,30 @@ const preparationKey = (repoKey, branch) => `worktree ${repoKey} ${branch}`
 
 const preparationHeld = (env, mem, repoKey, branch) => (mem.unprepared.get(preparationKey(repoKey, branch))?.until ?? 0) > env.now()
 
-/** A worktree that git cannot prepare starts no worker: the log names the git error, the owner is told once, and the branch waits. Returns the reason. */
-const holdUnprepared = async (env, mem, { repoKey, ticket, branch }, error) => {
+/**
+ * True when the pull request of an order merged after the read of this tick and its branch left the remote. `ls-remote
+ * --exit-code` exits 2 only for a ref that the remote does not hold. A read that fails is no proof of a merge.
+ */
+const mergedAfterRead = async (env, { repoKey, branch, pull }) => {
+  if (!pull) return false
+  const remote = await env.git(env.config.repos[repoKey], ["ls-remote", "--exit-code", "--heads", "origin", `refs/heads/${branch}`])
+  if (remote.status !== 2) return false
+  const state = await env.gh(["pr", "view", String(pull.number), "--repo", env.slugOf(repoKey), "--json", "state", "--jq", ".state"]).catch(() => "")
+  return state.trim() === "MERGED"
+}
+
+/**
+ * A worktree that git cannot prepare starts no worker: the log names the git error, the owner is told once, and the branch waits.
+ * A branch that a merge removed is no fault, so it only logs and the next tick plans from a new read. Returns the reason.
+ */
+const holdUnprepared = async (env, mem, order, error) => {
+  const { repoKey, ticket, branch } = order
   const key = preparationKey(repoKey, branch)
   const reason = `the worktree of ${branch} was not prepared: ${oneLine(error.message)}`
+  if (await mergedAfterRead(env, order)) {
+    log(env, `ticket#${ticket.number}`, "worktree-gone", `the pull request of ${branch} merged after the read of this tick`)
+    return reason
+  }
   mem.unprepared.set(key, { until: env.now() + PREPARE_RETRY_MS })
   log(env, `ticket#${ticket.number}`, "worktree-failed", reason)
   await say(env, { key, lines: [`⚠️ O Orbit não consegue começar: ${cut(ticket.title, TITLE_LIMIT)}`, `O Git não preparou a worktree de ${branch}. O driver tenta de novo em ${PREPARE_RETRY_MS / 60000} minutos.`, cut(error.message, DETAIL_LIMIT)], link: issueLink(env, ticket.number) })
@@ -3837,7 +3967,7 @@ const startWorker = async (env, mem, candidate, accountName = MAIN, blocked = ()
   // A `find` or `replan` run writes no code, so it gets no gate hook. Every other run gates its stop on the head it started from.
   const gate = kind === "find" || kind === "replan" ? null : { run: logName, head: headBefore }
   // A class ticket orders an edit of the coding standards, and each later order of its pull request works on the same edit.
-  const namesStandards = [ticket.body, ...ticket.comments.filter((entry) => (entry.kind ?? null) === null).map((entry) => entry.body)].some((text) => text.includes(workerApi.STANDARDS_FILE))
+  const namesStandards = workerApi.ticketLiftsStandards(ticket)
   const baseInvocation = await env.invocation(token, accountName, { worktree, branch, ...(namesStandards ? { standards: true } : {}) }, model, runner, gate, row)
   const account = stateOf(mem, accountName).account?.key ?? null
   const runnerMark = runner === "claude" ? {} : { runner }
@@ -4717,15 +4847,15 @@ const reapExit = async (env, mem, tickets, states, exit) => {
  * The reason a worktree cannot go: it holds a repository or a linked worktree in an ignored directory. `git worktree remove`
  * deletes an ignored path with all it holds, and neither status check shows a change inside it. Null when the tree holds none.
  * `registered` holds the path of each registered worktree of each driven repository, or null when a registry was unreadable.
- * A registered worktree under the tree needs no walk. Then the fast walk skips `node_modules`, and only a tree that passes it
- * gets the full walk, which reads `node_modules` and finds a hand-made clone.
+ * A registered worktree under the tree needs no walk. Then the fast walk skips `node_modules`. No sweep and no removal reads
+ * `node_modules`: the full walk, which finds a hand-made clone there, runs in the detached process of `env.emptyTrash`, on the
+ * trash entry and before its deletion, and that process keeps an entry that holds a repository.
  */
 const nestedRepositories = (env, path, registered) => {
   if (registered === null) return { reason: "the registered worktrees are unreadable", nested: [] }
   let nested = registered.filter((other) => resolve(other).startsWith(`${resolve(path)}${sep}`))
-  for (const skipDependencies of [true, false]) {
-    if (nested.length > 0) break
-    const found = env.findRepositories(path, { skipDependencies })
+  if (nested.length === 0) {
+    const found = env.findRepositories(path, { skipDependencies: true })
     if (found === null) return { reason: "the repositories inside it are unreadable", nested: [] }
     nested = found.filter((directory) => resolve(directory) !== resolve(path))
   }
@@ -4742,7 +4872,7 @@ const trashOf = (env) => join(dirname(env.config.repos.ui), "orbit-worktrees", "
 
 /**
  * Moves a worktree to the trash and prunes its registry entry. Resolves why the tree stays, or null. The clean check runs
- * immediately before the move. A later `env.emptyTrash` deletes the files, so no tick waits for them.
+ * immediately before the move. A later `env.emptyTrash` walks the entry and deletes the files, so no tick waits for either.
  */
 const trashWorktree = async (env, repoPath, path) => {
   const status = await env.git(path, CLEAN_STATUS_ARGUMENTS)
@@ -4861,6 +4991,7 @@ const sweepTimer = (env) => {
 /**
  * Removes each finished worktree of the ui, api and landing repositories, except the primary checkout and the driver's own worktree.
  * A removal moves a clean tree to the trash, and the sweep ends with the start of its deletion, which it does not wait for.
+ * That process also runs the full walk of each entry, which reads `node_modules`, and keeps an entry that holds a repository.
  * A worktree that stays is logged once for each reason.
  * The checks of up to `SWEEP_PARALLEL` worktrees run at once, and the removals run one after the other in list order.
  * After the first worktree, no check, walk or removal starts past `SWEEP_BUDGET_MS`. `mem.sweepCursor` holds the worktrees that this
@@ -4946,8 +5077,8 @@ const sweepWorktrees = async (env, mem, states = []) => {
   const seconds = (ms) => `${Math.round(ms / 1000)}s`
   const stop = stoppedAt === null ? [] : [`stopped after ${stoppedAt} of ${ordered.length} worktrees`]
   log(env, "worktrees", "sweep", [`total ${seconds(env.clock() - startedAt)}`, ...Object.entries(phases).map(([phase, ms]) => `${phase} ${seconds(ms)}`), ...stop].join(", "))
-  // Each sweep also starts again the deletion of what an earlier one left.
-  env.emptyTrash(trashOf(env))
+  // Each sweep also starts again the walk and deletion of what an earlier one left, and logs each entry that the process kept.
+  env.emptyTrash(trashOf(env), { onKept: (path, reason) => log(env, "worktrees", "trash-kept", `${path}: ${reason}`) })
 }
 
 const MERGED_FIELDS = "number,body,mergedAt,headRefName,mergeCommit"
@@ -6719,13 +6850,14 @@ const realEnvironment = ({ dryRun = false } = {}) => {
     rewriteNotice: async (text) => { const result = await askClaude(env, { label: "notice", args: rewriteArguments(), cwd: stateDir, input: text, timeoutMs: REWRITE_TIMEOUT_MS }).catch(() => null); return result?.status === 0 ? result.stdout : null },
     rewriteQuestion: async (text) => { const result = await askClaude(env, { label: "notice", args: questionArguments(), cwd: stateDir, input: text, timeoutMs: REWRITE_TIMEOUT_MS }).catch(() => null); return result?.status === 0 ? result.stdout : null },
     ownerStepProblems: (text) => ownerStepProblems(text, { cwd: stateDir }),
-    judgeReport: async ({ ticket, pull = null, report, feedback = [], gate = false }) => {
+    judgeReport: async (given) => {
       const directories = [...Object.values(config.repos), join(home, "Developer", "brain")].filter((dir) => existsSync(dir))
+      const request = judgeRequest(given, { directories, rules: readOwnerSteps() })
       const result = await askClaude(env, {
-        label: `ticket#${ticket.number} judge`,
-        args: judgeArguments({ directories, rules: readOwnerSteps() }),
+        label: `ticket#${given.ticket.number} judge`,
+        args: request.args,
         cwd: stateDir,
-        input: judgeInput({ ticket, pull, report, feedback, gate }),
+        input: request.input,
         timeoutMs: JUDGE_TIMEOUT_MS,
         maxBuffer: 16 * 1024 * 1024,
       })

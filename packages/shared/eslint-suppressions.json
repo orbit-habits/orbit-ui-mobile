@@ -1,7 +1,6 @@
 {
   "src/__tests__/account-events.test.ts": { "local/no-cache-or-translator-spy": { "count": 2 } },
   "src/__tests__/chat-composer-state-core.test.ts": { "local/no-cache-or-translator-spy": { "count": 2 } },
-  "src/__tests__/goal-cache.test.ts": { "local/no-cache-or-translator-spy": { "count": 3 } },
   "src/__tests__/habit-cache.test.ts": { "local/no-cache-or-translator-spy": { "count": 5 } },
   "src/__tests__/notification-cache.test.ts": { "local/no-cache-or-translator-spy": { "count": 2 } },
   "src/__tests__/notification-polling.test.ts": { "local/no-cache-or-translator-spy": { "count": 13 } },
