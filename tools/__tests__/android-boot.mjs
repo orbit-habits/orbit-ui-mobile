@@ -97,8 +97,16 @@ function checkRecordedStartup() {
   }
   const fatal = replayBoot("fatal", [onboarding], "E ReactNativeJS: Invariant Violation: Tried to register two views with the same name RNCSafeAreaProvider")
   T("android-boot: duplicate provider still fails before accepting onboarding", fatal.status === 1 && fatal.verdict.includes("fatal startup error") && fatal.launches === 1, fatal.stderr)
+  checkGuidedIntro(screen("intro"))
   checkApplicationNotResponding(onboarding)
   checkFailedCapture(onboarding)
+}
+
+function checkGuidedIntro(recorded) {
+  const intro = recorded.replaceAll(`package="${packageName}.staging"`, `package="${packageName}"`)
+  T("android-boot: the recorded intro screen holds none of the first question copy", !firstScreenRendered(intro, packageName, [...titles, ...labels]))
+  const introduced = replayBoot("ready-intro", [intro])
+  T("android-boot: a new install that opens on the guided intro passes", introduced.status === 0 && introduced.verdict.trim() === "passed", introduced.verdict + introduced.stderr)
 }
 
 // Android AAB first screen run 42579171293: uiautomator dump wrote no file, so adb exec-out cat returned this text with status 0.
