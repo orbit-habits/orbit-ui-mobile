@@ -101,5 +101,6 @@ Each tick reads the `## Driver accounts` table of the vault note `2 Areas/Curren
 
 - The owner session writes no code for a ticket. A worker writes it.
 - Only the driver merges, at the bar. Nobody uses an admin merge.
+- Each close holds the Measure bar, and the driver gives a held close to the owner session with `owner-work`.
 - Never edit the worktree `$HOME/orca/workspaces/orbit-ui-mobile/orbit-drive` by hand.
 - Copy every ticket number, pull request number and sha from this run's output.
