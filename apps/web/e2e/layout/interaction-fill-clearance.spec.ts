@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
 import { completeInstallOnboarding } from './install-onboarding'
 import { test } from './layout-test'
@@ -9,6 +9,21 @@ import { layoutRouteInventory } from './layout-route-inventory'
 import { installInteractionFillFixtures } from './interaction-fill-fixtures'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
+
+async function expectClearOfNeighbour(page: Page, row: Locator, neighbour: Locator, context: string) {
+  await expect(neighbour).toHaveAttribute('aria-checked', 'true')
+  await inspectControls(page, row, context, INTERACTION_FILL_CLEARANCE)
+  await expect(page.locator('[data-interaction-fill-probe]')).toHaveCount(0)
+  const bounds = (await row.boundingBox())!
+  const next = (await neighbour.boundingBox())!
+  expect(next.y - bounds.y - bounds.height).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
+  expect(next.x).toBe(bounds.x)
+  expect(next.width).toBe(bounds.width)
+  const titleFits = await row.locator('[data-slot="list-row-title"]').evaluate(element =>
+    element.scrollWidth <= element.clientWidth && element.getBoundingClientRect().height <= parseFloat(getComputedStyle(element).lineHeight) + 1)
+  expect(titleFits).toBe(true)
+  await expect(neighbour).toHaveAttribute('aria-checked', 'true')
+}
 
 for (const width of [320, 360, 384, 412, 600, 1024, 1352]) {
   for (const locale of ['en', 'pt-BR'] as const) {
@@ -34,19 +49,28 @@ for (const width of [320, 360, 384, 412, 600, 1024, 1352]) {
             [async () => { await task.click(); await noDate.click() }, dates.getByRole('radio', { name: words.taskDate, exact: true }), noDate],
           ] as const) {
             await select()
-            await expect(neighbour).toHaveAttribute('aria-checked', 'true')
-            await inspectControls(page, row, `option rows, ${width}px, ${locale}, ${mode}`, INTERACTION_FILL_CLEARANCE)
-            await expect(page.locator('[data-interaction-fill-probe]')).toHaveCount(0)
-            const bounds = (await row.boundingBox())!
-            const next = (await neighbour.boundingBox())!
-            expect(next.y - bounds.y - bounds.height).toBeGreaterThanOrEqual(INTERACTION_FILL_CLEARANCE)
-            expect(next.x).toBe(bounds.x)
-            expect(next.width).toBe(bounds.width)
-            const titleFits = await row.locator('[data-slot="list-row-title"]').evaluate(element =>
-              element.scrollWidth <= element.clientWidth && element.getBoundingClientRect().height <= parseFloat(getComputedStyle(element).lineHeight) + 1)
-            expect(titleFits).toBe(true)
-            await expect(neighbour).toHaveAttribute('aria-checked', 'true')
+            await expectClearOfNeighbour(page, row, neighbour, `option rows, ${width}px, ${locale}, ${mode}`)
           }
+        })
+      })
+
+      optionTest.describe(`guided type step clearance at ${width}px in ${locale} and ${mode}`, () => {
+        optionTest.use({ appLocale: locale, layoutProfile: { themePreference: mode }, viewport: { width, height: 1000 }, contextOptions: { reducedMotion: 'reduce' } })
+        optionTest('keeps the type options clear of the selected neighbour', async ({ page }) => {
+          const { flow, form } = (locale === 'en' ? en : ptBR).habits
+          await page.goto('/habits/new')
+          const screen = page.locator('[data-habit-create-screen]')
+          const button = (name: string) => screen.getByRole('button', { name, exact: true })
+          await screen.getByRole('textbox', { name: flow.what.label, exact: true }).fill('Walk')
+          await button(flow.continue).click()
+          await button(flow.when.noDate).click()
+          await button(`${flow.summary.type}, ${form.typeTask}`).click()
+          const type = screen.getByRole('radiogroup', { name: form.itemType, exact: true })
+          const habit = type.getByRole('radio', { name: new RegExp(form.typeHabit) })
+          await habit.click()
+          await button(`${flow.summary.type}, ${form.typeHabit}`).click()
+          await page.evaluate(() => document.fonts.ready)
+          await expectClearOfNeighbour(page, type.getByRole('radio', { name: new RegExp(form.typeTask) }), habit, `guided type rows, ${width}px, ${locale}, ${mode}`)
         })
       })
     }
