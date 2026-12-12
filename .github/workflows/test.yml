@@ -490,7 +490,7 @@ jobs:
         run: node --test tools/__tests__/guards-changed-paths.test.mjs tools/__tests__/ci-minutes.test.mjs tools/__tests__/npm-cache-workflows.test.mjs ".github/scripts/*.test.mjs"
 
   # The required check: every test group passed here or has a cached result at the same inputs.
-  # The SonarCloud scan runs last, so the SonarCloud Code Analysis context arrives whenever this job passes.
+  # The SonarCloud scan runs last and once more when a dropped connection fails it, so the SonarCloud Code Analysis context arrives whenever this job passes.
   unit-tests:
     name: Unit Tests
     if: ${{ !cancelled() }}
@@ -751,14 +751,23 @@ jobs:
         run: node .github/scripts/merge-lcov.mjs
 
       - name: SonarCloud Scan
+        id: sonar-scan
+        continue-on-error: true
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
           # WHY: The repository variables follow a transfer and a SonarCloud project import with no code change. The fallback values are the keys before the transfer.
-          args: >
-            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION || 'thomasluizon' }}
-            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY || 'thomasluizon_orbit-ui-mobile' }}
+          args: -Dsonar.organization=${{ vars.SONAR_ORGANIZATION || 'thomasluizon' }} -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY || 'thomasluizon_orbit-ui-mobile' }}
+
+      - name: SonarCloud Scan (retry)
+        if: steps.sonar-scan.outcome == 'failure'
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          # WHY: The repository variables follow a transfer and a SonarCloud project import with no code change. The fallback values are the keys before the transfer.
+          args: -Dsonar.organization=${{ vars.SONAR_ORGANIZATION || 'thomasluizon' }} -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY || 'thomasluizon_orbit-ui-mobile' }}
 
   # Shards split files by the recorded durations in apps/web/vitest/shard-timings.json (TimedSequencer).
   # Partial runs collect coverage; Unit Tests applies the unchanged gate to their union.
