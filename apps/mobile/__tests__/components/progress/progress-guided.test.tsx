@@ -367,6 +367,22 @@ describe('Sequência with orbit_guided_flows on (Android)', () => {
     pressable(root, /Repair/)
   })
 
+  it('puts the repair block after the summary, so the loaded streak moves none of it', async () => {
+    setStreak('repair available')
+    const root = await renderIn('en', 'streak')
+    const summary = byTestId(root, 'progress-streak-section')[0]!
+    expect(summary.findAll((node) => node.props.testID === 'streak-repair')).toHaveLength(0)
+    const order = hosts(root).map((node) => node.props.testID as string | undefined)
+    expect(order.indexOf('streak-repair')).toBeGreaterThan(order.indexOf('progress-streak-section'))
+  })
+
+  it('says why a gap has no date to repair and draws no repair block', async () => {
+    setStreak('repair unavailable')
+    const root = await renderIn('en', 'streak')
+    expect(renderedText(byTestId(root, 'streak-orbit-line')[0]!.props.children)).toBe(en.progressScreen.streak.gapUnavailable)
+    expect(byTestId(root, 'streak-repair')).toHaveLength(0)
+  })
+
   it.each([
     ['empty repair bank', en.progressScreen.streak.repairEmpty],
     ['partial repair bank', 'It needs 2 freezes, but only 1 is banked'],
