@@ -1,9 +1,13 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import React from 'react'
 import type { ReactTestRenderer } from 'react-test-renderer'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as SecureStore from 'expo-secure-store'
 import { API } from '@orbit/shared/api'
 import { createApiClientError } from '@orbit/shared'
+import { iosDevice } from '../../../../tools/lib/store-capture-devices.mjs'
 
 const TestRenderer = require('react-test-renderer')
 const mocks = vi.hoisted(() => {
@@ -798,6 +802,30 @@ describe('usePushNotifications', () => {
     mocks.auth.user = null
     await TestRenderer.act(async () => { await latestResult!.requestFirstUsePermission() })
     expect(notificationsModule.requestPermissionsAsync).not.toHaveBeenCalled()
+  })
+
+  it('does not ask on first use after the iOS store capture adapter prepared the app', async () => {
+    const data = mkdtempSync(join(tmpdir(), 'orbit-capture-'))
+    onTestFinished(() => rmSync(data, { recursive: true, force: true }))
+    const simulators = JSON.stringify({ devices: { 'iOS-27-0': [{ udid: 'PHONE', name: 'iPhone 18 Pro Max', state: 'Booted' }] } })
+    const exec = (_command: string, args: string[]) => {
+      if (args.includes('list')) return simulators
+      return args.includes('get_app_container') ? `${data}\n` : ''
+    }
+    await iosDevice({ name: 'iphone', app: 'Orbit.app', exec, sleep: () => Promise.resolve() }).reset()
+    const file = join(data, 'Library/Application Support/org.useorbit.app/RCTAsyncLocalStorage_V1/manifest.json')
+    const entries = Object.entries(JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>)
+    for (const [key, value] of entries) mocks.storage.set(key, value)
+    mocks.platform = 'ios'
+
+    await renderHarness()
+    await flush()
+    await TestRenderer.act(async () => { await latestResult!.requestFirstUsePermission() })
+    expect(notificationsModule.requestPermissionsAsync).not.toHaveBeenCalled()
+
+    for (const [key] of entries) mocks.storage.delete(key)
+    await TestRenderer.act(async () => { await latestResult!.requestFirstUsePermission() })
+    expect(notificationsModule.requestPermissionsAsync).toHaveBeenCalledOnce()
   })
 
   it('prompts for permission and registers once the user grants it', async () => {
