@@ -168,13 +168,9 @@ function assertPrimaryFill(renderer: ReturnType<typeof create>, nodes: Map<Host,
   const rowStyle = StyleSheet.flatten(rowHost.props.style as StyleProp<ViewStyle>)
   expect(primaryNode.getComputedWidth()).toBe(rowNode.getComputedWidth() - (rowStyle.borderLeftWidth ?? 0) - (rowStyle.borderRightWidth ?? 0))
   expect(primaryNode.getComputedHeight()).toBe(rowNode.getComputedHeight() - (rowStyle.borderTopWidth ?? 0) - (rowStyle.borderBottomWidth ?? 0))
-  const pressedStyle = primaryLayer[0].props.style
-  expect(typeof pressedStyle).toBe('function')
-  if (typeof pressedStyle !== 'function') throw new Error('Primary target has no press feedback')
-  expect(StyleSheet.flatten(pressedStyle({ pressed: true }))).toMatchObject({
-    borderRadius: 20, overflow: 'hidden',
-  })
-  expect(StyleSheet.flatten(pressedStyle({ pressed: true })).backgroundColor).toBeUndefined()
+  const targetStyle = StyleSheet.flatten(primaryLayer[0].props.style as StyleProp<ViewStyle>)
+  expect(targetStyle).toMatchObject({ borderRadius: 20, overflow: 'hidden' })
+  expect(targetStyle.backgroundColor).toBeUndefined()
   const primary = renderer.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'button' &&
     typeof node.props.accessibilityLabel === 'string' && node.props.accessibilityLabel.startsWith('Parent habit'))[0]!
   const parentRow = renderer.root.findAll((node) => String(node.type) === 'View' && node.props.testID === 'habit-row')
@@ -205,8 +201,7 @@ function assertPaddedBody(nodes: Map<Host, YogaNode>, rowHost: Host) {
     return style.borderRadius === 12 && (style.width === 32 || style.width === 46)
   })!
   expect(leadingPosition(wellNode) - leadingPosition(bodyNode)).toBe(SPACING.s8)
-  if (typeof body.props.style !== 'function') throw new Error('Body target has no press feedback')
-  for (const pressed of [false, true]) expect(StyleSheet.flatten(body.props.style({ pressed })).paddingLeft).toBe(SPACING.s8)
+  expect(StyleSheet.flatten(body.props.style as StyleProp<ViewStyle>).paddingLeft).toBe(SPACING.s8)
 }
 
 function pressAt(element: Host, nodes: Map<Host, YogaNode>, x: number, y: number): boolean {

@@ -99,6 +99,6 @@ describe('InsetFocusPressable', () => {
     const event = { nativeEvent: { target: 2 }, target: {}, currentTarget: {} }
     TestRenderer.act(() => host().props.onFocus(event))
     expect(onFocus).toHaveBeenCalledWith(event)
-    expect(StyleSheet.flatten(host().props.style({ pressed: false })).outlineWidth ?? 0).toBe(0)
+    expect(StyleSheet.flatten(host().props.style).outlineWidth ?? 0).toBe(0)
   })
 })
