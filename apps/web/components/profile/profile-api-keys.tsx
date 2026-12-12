@@ -35,6 +35,7 @@ import { useApiKeyManagement } from '@/hooks/use-api-key-management'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { beginStepUpChallenge, clearPendingApiKeyPermission, readPendingApiKeyPermission, rememberApiKeyCreationPermission, readApiKeyExpiryDraft, retainApiKeyExpiryDraft } from '@/lib/step-up-storage'
+import { setPendingApiKeyRevoke } from '@/lib/pending-api-key-revoke'
 import { accountEventApiBase } from '@/lib/account-event-api-base'
 import { getHeldAccountId, useHeldAccountId } from '@/stores/auth-store'
 
@@ -329,7 +330,7 @@ function useApiKeyStepUp(isReadOnly: boolean, expiresAt: string) {
   const [busy, setBusy] = useAccountScopedState(false)
   const [error, setError] = useAccountScopedState<string | null>(null)
 
-  async function start() {
+  async function begin(revokeKeyId: string | null) {
     if (busy || accountId === null) return
     const intendedAccountId = getHeldAccountId()
     const accountGeneration = getAccountGeneration()
@@ -345,6 +346,7 @@ function useApiKeyStepUp(isReadOnly: boolean, expiresAt: string) {
       }
       beginStepUpChallenge('keys', accountId)
       rememberApiKeyCreationPermission(isReadOnly)
+      setPendingApiKeyRevoke(revokeKeyId === null ? null : { keyId: revokeKeyId, accountId })
       retainApiKeyExpiryDraft(expiresAt)
       router.push('/step-up?operation=keys')
     } catch (error) {
@@ -354,7 +356,7 @@ function useApiKeyStepUp(isReadOnly: boolean, expiresAt: string) {
     }
   }
 
-  return { busy, error, start, accountReady: accountId !== null }
+  return { busy, error, start: () => begin(null), startRevoke: (keyId: string) => begin(keyId), accountReady: accountId !== null }
 }
 
 export function ProfileApiKeys({ profile, unlocked, guided = false }: Readonly<ProfileApiKeysProps>) {
@@ -374,6 +376,7 @@ export function ProfileApiKeys({ profile, unlocked, guided = false }: Readonly<P
   const management = useApiKeyManagement({
     hasProAccess: hasProAccess && unlocked,
     queryClient,
+    onRevokeGrantRequired: stepUp.startRevoke,
     t,
   })
 

@@ -10,7 +10,7 @@ import { ProfileApiKeys } from '@/components/profile/profile-api-keys'
 import { Input } from '@/components/ui/input'
 import { PillButton } from '@/components/ui/pill-button'
 import { clearAllTokens, setToken } from '@/lib/secure-store'
-import { bindStepUpStateToAccount, clearStepUpState } from '@/lib/step-up-storage'
+import { bindStepUpStateToAccount, clearStepUpState, markStepUpVerified } from '@/lib/step-up-storage'
 import { useAuthStore } from '@/stores/auth-store'
 
 const { router } = vi.hoisted(() => ({ router: { push: vi.fn(), replace: vi.fn() } }))
@@ -24,6 +24,8 @@ let keys: ReturnType<typeof createMockApiKey>[]
 let revokeStatus: number
 let revokeGate: Promise<void>
 let createPosts: number
+let revokeDeletes: number
+let challengeStatus: number
 
 const treeText = (tree: ReactTestRenderer) => tree.root.findAllByType(Text).map((node) => node.props.children).flat().join(' ')
 const alertTexts = (tree: ReactTestRenderer) =>
@@ -32,6 +34,8 @@ const buttonByLabel = (tree: ReactTestRenderer, label: string) =>
   tree.root.findAllByType(PillButton).find((button) => (button.props.label ?? button.props.children) === label)
 
 function revokeResponse(): Response {
+  revokeDeletes += 1
+  if (revokeStatus === 428) return Response.json({ error: 'Challenge required', errorCode: 'API_KEY_CREATION_CHALLENGE_REQUIRED' }, { status: 428 })
   if (revokeStatus !== 200) return Response.json({ error: 'Revoke failed' }, { status: revokeStatus })
   keys = keys.filter((key) => key.id !== doomed.id)
   return new Response(null, { status: 204 })
@@ -47,7 +51,7 @@ function stubApi() {
     [`GET ${API.apiKeys.list}`]: () => Response.json(keys, { status: 200 }),
     [`DELETE ${API.apiKeys.delete(doomed.id)}`]: () => revokeGate.then(revokeResponse),
     [`POST ${API.apiKeys.create}`]: createResponse,
-    [`POST ${API.apiKeys.requestCreationChallenge}`]: () => Response.json({ message: 'Code sent' }, { status: 200 }),
+    [`POST ${API.apiKeys.requestCreationChallenge}`]: () => Response.json(challengeStatus === 200 ? { message: 'Code sent' } : { error: 'Challenge failed' }, { status: challengeStatus }),
     [`GET ${API.profile.get}`]: () => Response.json(createMockProfile({ hasProAccess: true }), { status: 200 }),
     [`GET ${API.config.get}`]: () => Response.json(createMockConfigResponse(), { status: 200 }),
   }
@@ -81,6 +85,8 @@ beforeEach(async () => {
   revokeStatus = 200
   revokeGate = Promise.resolve()
   createPosts = 0
+  revokeDeletes = 0
+  challengeStatus = 200
   router.push.mockReset()
   stubApi()
   await setToken('access-token')
@@ -132,5 +138,67 @@ it('opens the e-mail code step instead of the key form when no creation grant is
   await vi.waitFor(() => expect(router.push).toHaveBeenCalledWith('/step-up?operation=keys'))
   expect(tree.root.findAllByType(Input).find((input) => input.props.label === 'orbitMcp.keyName')).toBeUndefined()
   expect(createPosts).toBe(0)
+  await act(() => { tree.unmount() })
+})
+
+it('opens the e-mail code step when a revoke answers the challenge error, with no dead-end error', async () => {
+  revokeStatus = 428
+  const tree = await renderSection()
+  await revoke(tree, 'Doomed key')
+  await vi.waitFor(() => expect(router.push).toHaveBeenCalledWith('/step-up?operation=keys'))
+  expect(alertTexts(tree)).toEqual([])
+  expect(treeText(tree)).toContain('Doomed key')
+  await act(() => { tree.unmount() })
+})
+
+it('revokes the same key after the correct code and drops it from the list', async () => {
+  revokeStatus = 428
+  const first = await renderSection()
+  await revoke(first, 'Doomed key')
+  await vi.waitFor(() => expect(router.push).toHaveBeenCalledWith('/step-up?operation=keys'))
+  await act(() => { first.unmount() })
+
+  revokeStatus = 200
+  markStepUpVerified('keys')
+  const tree = await renderSection()
+  await vi.waitFor(() => expect(treeText(tree)).not.toContain('Doomed key'))
+  expect(revokeDeletes).toBe(2)
+  expect(treeText(tree)).toContain('Keep key')
+  await act(() => { tree.unmount() })
+})
+
+it('revokes nothing on a later verification when the code request of a revoke failed', async () => {
+  revokeStatus = 428
+  challengeStatus = 500
+  const first = await renderSection()
+  await revoke(first, 'Doomed key')
+  await vi.waitFor(() => expect(alertTexts(first).length).toBeGreaterThan(0))
+  expect(router.push).not.toHaveBeenCalled()
+  await act(() => { first.unmount() })
+
+  revokeStatus = 200
+  markStepUpVerified('keys')
+  const tree = await renderSection()
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+  expect(treeText(tree)).toContain('Doomed key')
+  expect(revokeDeletes).toBe(1)
+  await act(() => { tree.unmount() })
+})
+
+it('revokes nothing when the person leaves the code step and verifies later for a new key', async () => {
+  revokeStatus = 428
+  const first = await renderSection()
+  await revoke(first, 'Doomed key')
+  await vi.waitFor(() => expect(router.push).toHaveBeenCalledTimes(1))
+  await chooseApiKeyCreation(first, 'profile.apiKeys.createScoped')
+  await vi.waitFor(() => expect(router.push).toHaveBeenCalledTimes(2))
+  await act(() => { first.unmount() })
+
+  revokeStatus = 200
+  markStepUpVerified('keys')
+  const tree = await renderSection()
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+  expect(treeText(tree)).toContain('Doomed key')
+  expect(revokeDeletes).toBe(1)
   await act(() => { tree.unmount() })
 })
