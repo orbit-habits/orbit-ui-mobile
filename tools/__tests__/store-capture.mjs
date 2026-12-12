@@ -7,12 +7,13 @@ import { T, check, root, same, stage } from "./_harness.mjs"
 const ENV = { STORE_SEED_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString("base64") }
 
 /** The emulator, the database and the API as one recorder: `log` holds each command and SQL text in its order. */
-const fakeSeams = (dump) => {
+const fakeSeams = (dump, failing) => {
   const log = []
   let habits = 0
   const exec = (command, args) => {
     const line = args.join(" ")
     log.push(line)
+    if (failing && line.includes(failing)) throw new Error(`adb failed: ${line}`)
     if (line.includes("android-emulator.mjs")) return JSON.stringify({ serial: "emulator-5562", sdk: "/sdk" })
     if (line.includes("shell cat")) return dump
     return line.includes("screencap") ? Buffer.from("png") : ""
@@ -47,6 +48,10 @@ export const cases = async () => {
   const stale = fakeSeams("<node />")
   same("store-capture: a screen without the All view exits 1", await run(args, ENV, stale), 1)
   T("store-capture: it names the missing view and still stops the emulator", stale.errors.some((line) => line.includes(`no "All"`)) && stale.log.at(-1).endsWith("emu kill"), stale.errors.join("\n"))
+
+  const denied = fakeSeams(`<node text="All" class="x" bounds="[100,200][300,260]" />`, "pm grant")
+  same("store-capture: a failed notification permission grant exits 1", await run(args, ENV, denied), 1)
+  T("store-capture: it names the failed grant and still stops the emulator", denied.errors.some((line) => line.includes("pm grant")) && denied.log.at(-1).endsWith("emu kill"), denied.errors.join("\n"))
 
   const refused = fakeSeams("")
   for (const [name, bad] of [

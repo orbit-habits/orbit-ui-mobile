@@ -18,6 +18,7 @@ export const androidDevice = ({ adbPath, serial, apk, apiPort, exec, sleep }) =>
     shell("cmd uimode night yes")
     shell("settings put global sysui_demo_allowed 1")
     shell("settings put secure show_ime_with_hard_keyboard 0")
+    // WHY: an image without the Google keyboard has nothing to disable.
     attempt(() => shell("ime disable com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME"))
     for (const command of ["enter", "clock -e hhmm 0941", "battery -e level 100 -e plugged false", "network -e wifi show -e level 4", "network -e mobile hide", "notifications -e visible false"]) demo(command)
   }
@@ -34,6 +35,7 @@ export const androidDevice = ({ adbPath, serial, apk, apiPort, exec, sleep }) =>
     name: "android-phone",
     open,
     prepare: async () => {
+      // WHY: the app is not installed on a fresh AVD, and uninstall then fails.
       attempt(() => adb("uninstall", APP_ID))
       adb("install", "-r", apk)
       adb("reverse", `tcp:${apiPort}`, `tcp:${apiPort}`)
@@ -41,12 +43,13 @@ export const androidDevice = ({ adbPath, serial, apk, apiPort, exec, sleep }) =>
     },
     reset: async () => {
       shell(`pm clear ${APP_ID}`)
-      attempt(() => shell(`pm grant ${APP_ID} android.permission.POST_NOTIFICATIONS`))
+      shell(`pm grant ${APP_ID} android.permission.POST_NOTIFICATIONS`)
       shell(`am start -W -n ${APP_ID}/.MainActivity`)
       await sleep(4500)
       statusBar()
     },
     screenshot: async (file) => {
+      // WHY: hide-ime fails when no keyboard is open.
       attempt(() => shell("cmd input_method hide-ime"))
       await sleep(500)
       writeFileSync(file, exec(adbPath, ["-s", serial, "exec-out", "screencap", "-p"], { encoding: "buffer" }))
@@ -57,6 +60,7 @@ export const androidDevice = ({ adbPath, serial, apk, apiPort, exec, sleep }) =>
       tapText(account.allLabel)
       await sleep(3000)
     },
+    // WHY: the emulator may have already stopped, and kill then fails.
     close: () => attempt(() => adb("emu", "kill")),
   }
 }
