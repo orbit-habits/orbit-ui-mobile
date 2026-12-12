@@ -8337,10 +8337,10 @@ const lockCases = async () => {
   const NAMED_TEST = "apps/mobile/__tests__/components/ui/row-geometry.test.tsx"
   const SUPPORT = "apps/web/e2e/layout/text-overflow-geometry.ts"
   const fixBody = `Broken label.\n\nClass: clipped label\n\n## Permanent fix\n\n- \`${NAMED_TEST}\`\n\n## Technical details\n\nThe support file measures the labels.\n`
-  const judged = async (judgeLock, files, { labels = ["design-system", "Bug"], body = fixBody, runs = 1, more = [] } = {}) => {
+  const judged = async (judgeLock, files, { labels = ["design-system", "Bug"], body = fixBody, runs = 1, more = [], report = null } = {}) => {
     const tickets = [ticket(7, { labels: ["repo:ui", ...labels], body, createdAt: "2026-11-01T00:00:00.000Z" })]
     const pulls = { ui: [pull(30, { files, checks: [check("Unit Tests"), ...lint] }), ...more], api: [], landing: [] }
-    const entry = scenario({ tickets, pulls, judgeLock })
+    const entry = scenario({ tickets, pulls, judgeLock, judgeReport: report })
     keepWrites(entry, tickets, pulls)
     mkdirSync(join(entry.env.stateDir, "red"), { recursive: true })
     writeFileSync(join(entry.env.stateDir, "red", `${HEAD}.json`), `{"verdict":"red"}`)
@@ -8396,6 +8396,62 @@ const lockCases = async () => {
     only(wider.entry.calls, "judgeLock").length,
     only(wider.entry.calls, "merge").map((call) => [call[1], call[2]]),
   ], [true, false, 1, [["ui", 30]]])
+  // A lock verdict owner goes to the judge, like each other held report. Only an explicit `Name:` names the paths, and only a step for the owner's hands stays his.
+  const widenLock = { verdict: "name", paths: [RULE], reason: "The rule belongs to the class.", source: "Technical details" }
+  const heard = []
+  const widenNamed = await judged(widenLock, [NAMED_TEST, RULE], { report: (input) => (heard.push(input.report.reason), { disposition: "decided", answer: "Name: the ticket asks for the rule.", source: "Technical details", nextStep: "Merge at the bar." }) })
+  same("drive: lock-judge: a lock verdict owner that the judge names opens the lock and merges with no owner answer", [
+    only(widenNamed.entry.calls, "judgeReport").length,
+    heard[0]?.includes(`ui#30 lock review at ${HEAD} (paths: ["${RULE}"]): NEEDS_DECISION:`),
+    askedOf(widenNamed.entry).length,
+    widenNamed.tickets[0].labels.includes("needs:owner"),
+    widenNamed.tickets[0].body.includes(`- \`${RULE}\` (named by the judge`),
+    widenNamed.tickets[0].body.includes("Decided by judge: Name: the ticket asks for the rule."),
+    commentsOf(widenNamed.entry.calls, 7).some((text) => text.startsWith(marked("owner-answer", ""))),
+    only(widenNamed.entry.calls, "merge").map((call) => [call[1], call[2]]),
+  ], [1, true, 0, false, true, true, true, [["ui", 30]]])
+  // The first judge call returns no valid verdict, so the ticket waits on needs:owner. The retry on a later tick judges the report with the lock rule, so its Name: answer names the path and the pull request merges.
+  let judgeCalls = 0
+  const widenRetried = await judged(widenLock, [NAMED_TEST, RULE], { runs: 0, report: () => (judgeCalls += 1) === 1 ? "no verdict" : { disposition: "decided", answer: "Name: the ticket asks for the rule.", source: "Technical details", nextStep: "Merge at the bar." } })
+  await widenRetried.entry.run()
+  same("drive: lock-judge: a first judge call with no valid verdict holds the ticket on needs:owner and names nothing", [
+    only(widenRetried.entry.calls, "judgeReport").length,
+    widenRetried.tickets[0].labels.includes("needs:owner"),
+    widenRetried.tickets[0].body.includes("(named by"),
+    only(widenRetried.entry.calls, "merge").length,
+  ], [1, true, false, 0])
+  widenRetried.entry.env.now = () => NOW + HOUR
+  await widenRetried.entry.run()
+  same("drive: lock-judge: the retry of a lock report after a failed judge call names the path, drops needs:owner and merges", [
+    only(widenRetried.entry.calls, "judgeReport").length,
+    widenRetried.tickets[0].labels.includes("needs:owner"),
+    widenRetried.tickets[0].body.includes(`- \`${RULE}\` (named by the judge`),
+    askedOf(widenRetried.entry).length,
+    only(widenRetried.entry.calls, "merge").map((call) => [call[1], call[2]]),
+  ], [2, false, true, 0, [["ui", 30]]])
+  const widenDropped = await judged(widenLock, [NAMED_TEST, RULE], { report: { disposition: "decided", answer: "Drop: the ticket does not ask for the rule.", source: "Technical details", nextStep: "Remove it." } })
+  same("drive: lock-judge: a lock verdict owner that the judge drops orders the worker to remove the change and asks nothing", [
+    askedOf(widenDropped.entry).length,
+    widenDropped.tickets[0].labels.includes("needs:owner"),
+    widenDropped.tickets[0].body.includes(`(named by`),
+    widenDropped.entry.launched.length,
+    orderText(widenDropped.entry).includes(`BLOCKING: Remove the change to ${RULE} from this pull request.`),
+    only(widenDropped.entry.calls, "merge").length,
+  ], [0, false, false, 1, true, 0])
+  const widenSafety = await judged(widenLock, [NAMED_TEST, RULE], { report: { disposition: "owner", category: "safety", question: "Name the rule?", recommendation: "Nao, drop it.", reason: "A lock gets wider.", step: false } })
+  same("drive: lock-judge: a lock question that is no step for the owner becomes a drop order", [
+    askedOf(widenSafety.entry).length,
+    widenSafety.tickets[0].labels.includes("needs:owner"),
+    widenSafety.entry.launched.length,
+    only(widenSafety.entry.calls, "merge").length,
+  ], [0, false, 1, 0])
+  const widenStep = await judged(widenLock, [NAMED_TEST, RULE], { report: { disposition: "owner", category: "account", question: "Sign in to the console to approve the paths.", recommendation: "Feito.", reason: "Only his account can sign in.", step: true } })
+  same("drive: lock-judge: a judge answer that names a step of the allowed list keeps needs:owner and merges nothing", [
+    askedOf(widenStep.entry).length,
+    widenStep.tickets[0].labels.includes("needs:owner"),
+    widenStep.entry.launched.length,
+    only(widenStep.entry.calls, "merge").length,
+  ], [1, true, 0, 0])
   const noFix = await judged({ verdict: "name", paths: [NAMED_TEST, SUPPORT], reason: "It serves the class.", source: "Technical details" }, [NAMED_TEST, SUPPORT], { body: "Broken label.\n\nClass: clipped label\n\n## Permanent fix\n\nnone: no code can hold the class\n" })
   same("drive: lock judge: a Permanent fix with no named kind sends every unnamed path to the owner", [askedOf(noFix.entry).length, only(noFix.entry.calls, "merge").length], [1, 0])
   const useless = await judged({ verdict: "owner", question: "Name it?", recommendation: "Sim", reason: "Unsure." }, [NAMED_TEST, SUPPORT])
