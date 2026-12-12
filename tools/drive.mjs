@@ -5128,8 +5128,31 @@ const runsLastOpen = (tickets, ticket) => {
 /** The Remaining line of a merged pull request, or `null` when its body has none. */
 const remainingLineOf = (pull) => REMAINING_LINE.exec(pull.body)?.[0].trim() ?? null
 
-/** The items of a Remaining line, trimmed. */
-const remainingItems = (line) => line.replace(/^Remaining:/, "").split(";").map((item) => item.trim()).filter(Boolean)
+/**
+ * The items of a Remaining line, trimmed. A `;` separates two items, except inside a code span: as in CommonMark, a run of backticks opens a span
+ * that the next run of the same length closes, and a run with no closing run is plain text.
+ */
+const remainingItems = (line) => {
+  const text = line.replace(/^Remaining:/, "")
+  const items = []
+  let start = 0
+  for (let index = 0; index < text.length; ) {
+    if (text[index] === ";") {
+      items.push(text.slice(start, index))
+      start = ++index
+      continue
+    }
+    const run = /^`+/.exec(text.slice(index))?.[0]
+    if (run === undefined) {
+      index += 1
+      continue
+    }
+    const close = new RegExp(`(?<!\`)${run}(?!\`)`).exec(text.slice(index + run.length))
+    index += run.length + (close === null ? 0 : close.index + run.length)
+  }
+  items.push(text.slice(start))
+  return items.map((item) => item.trim()).filter(Boolean)
+}
 
 const waitBranch = (ticket, pullNumber) => `chore/ticket-${ticket.number}-wait-${pullNumber}`
 const waitCloseLine = (pullNumber) => `Closed by the driver: #${pullNumber} wait met.`
