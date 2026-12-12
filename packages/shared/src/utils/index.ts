@@ -127,7 +127,7 @@ export {
   validateApiResponse,
   validateApiRequest,
 } from './error-utils'
-export { isFeatureEnabled, resolveFlag, resolveGuidedOnboarding } from './config'
+export { isFeatureEnabled, resolveFlag } from './config'
 export { getMarkdownImageLabel, stripInlineMarkdown } from './markdown'
 export { splitDescriptionLinks } from './description-links'
 export {

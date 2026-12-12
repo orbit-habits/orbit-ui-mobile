@@ -42,7 +42,6 @@ vi.mock('@/components/motion/route-transition-shell', () => ({ RouteTransitionSh
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: mocks.profile, patchProfile: mocks.patchProfile }) }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: true }) }))
 vi.mock('@/hooks/use-flag', () => ({ useFlag: () => mocks.guidedFlows }))
-vi.mock('@/hooks/use-guided-onboarding', () => ({ useGuidedOnboarding: () => mocks.guidedFlows }))
 vi.mock('@/hooks/use-is-desktop', () => ({ useIsWideDesktop: () => false }))
 vi.mock('@/hooks/use-timezone-auto-sync', () => ({ useTimezoneAutoSync: () => {} }))
 vi.mock('@/hooks/use-onboarding-flush', () => ({ useOnboardingFlush: () => {} }))

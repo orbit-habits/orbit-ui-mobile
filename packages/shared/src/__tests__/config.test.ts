@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { appConfigSchema, DEFAULT_CONFIG } from '../types/config'
-import { isFeatureEnabled, resolveFlag, resolveGuidedOnboarding } from '../utils/config'
+import { isFeatureEnabled, resolveFlag } from '../utils/config'
 import expectedFlags from './default-config-flags.json'
 import { createMockConfigResponse } from './factories'
 
@@ -83,16 +83,22 @@ it('reads the configured API key cap and defaults when its row is absent', () =>
   expect(legacy.limits).toHaveProperty('maxActiveApiKeys', 5)
 })
 
-describe('guided onboarding resolution', () => {
-  it('is on before any config has loaded, so the first frame never shows the legacy screen', () => {
-    expect(resolveGuidedOnboarding(undefined)).toBe(true)
+describe('flag resolution before and after the config loads', () => {
+  const flagOn = { enabled: true, planRequirement: null }
+  const flagOff = { enabled: false, planRequirement: null }
+
+  it('is on for orbit_guided_flows before any config has loaded, so the first frame is the final flow', () => {
+    expect(resolveFlag(undefined, 'orbit_guided_flows')).toBe(true)
   })
 
-  it('follows the flag once a config has loaded', () => {
-    const on = appConfigSchema.parse(createMockConfigResponse({ orbit_guided_flows: { enabled: true, planRequirement: null } }))
-    const off = appConfigSchema.parse(createMockConfigResponse({ orbit_guided_flows: { enabled: false, planRequirement: null } }))
-    expect(resolveGuidedOnboarding(on)).toBe(true)
-    expect(resolveGuidedOnboarding(off)).toBe(false)
-    expect(resolveGuidedOnboarding(appConfigSchema.parse(createMockConfigResponse()))).toBe(false)
+  it('follows the loaded config for orbit_guided_flows, and a loaded config without the flag turns it off', () => {
+    expect(resolveFlag(appConfigSchema.parse(createMockConfigResponse({ orbit_guided_flows: flagOn })), 'orbit_guided_flows')).toBe(true)
+    expect(resolveFlag(appConfigSchema.parse(createMockConfigResponse({ orbit_guided_flows: flagOff })), 'orbit_guided_flows')).toBe(false)
+    expect(resolveFlag(appConfigSchema.parse(createMockConfigResponse()), 'orbit_guided_flows')).toBe(false)
+  })
+
+  it('keeps every other flag off before the config loads', () => {
+    expect(resolveFlag(undefined, 'offline_mode')).toBe(false)
+    expect(resolveFlag(undefined, 'ai_chat')).toBe(false)
   })
 })

@@ -1,5 +1,5 @@
 import { OnboardingFlow } from '@/components/onboarding/onboarding-flow'
-import { useGuidedOnboarding } from '@/hooks/use-guided-onboarding'
+import { useFlag } from '@/hooks/use-flag'
 import {
   OnboardingActionsProvider,
   type OnboardingActions,
@@ -24,7 +24,7 @@ export interface OverlayLayerProps {
 }
 
 function RetainedOnboarding({ finalStepOnly }: Readonly<{ finalStepOnly: boolean }>) {
-  const guided = useGuidedOnboarding()
+  const guided = useFlag('orbit_guided_flows')
   return <OnboardingFlow finalStepOnly={finalStepOnly} guided={guided} />
 }
 

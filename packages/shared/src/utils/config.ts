@@ -18,13 +18,14 @@ export function isFeatureEnabled(
   return userPlan === 'pro'
 }
 
-export function resolveFlag(config: AppConfig | undefined, key: FeatureKey): boolean {
-  return config !== undefined
-    && Object.hasOwn(config.features, key)
-    && config.features[key]?.enabled === true
-}
+const FLAGS_ON_BEFORE_CONFIG_LOADS: ReadonlySet<FeatureKey> = new Set<FeatureKey>(['orbit_guided_flows'])
 
-/** The guided onboarding shows from the first frame: before any config has loaded it is on, and a loaded config turns it off only with the flag `orbit_guided_flows` off. */
-export function resolveGuidedOnboarding(config: AppConfig | undefined): boolean {
-  return config === undefined || resolveFlag(config, 'orbit_guided_flows')
+/** A flag that is on for every account (`FLAGS_ON_BEFORE_CONFIG_LOADS`) shows from the first frame, before any config has loaded, so a person never sees the other path first. A loaded config decides from then on, and a flag that it omits is off. Every other flag is off until a config loads. */
+export function resolveFlag(config: AppConfig | undefined, key: FeatureKey): boolean {
+  if (config === undefined) {
+    return FLAGS_ON_BEFORE_CONFIG_LOADS.has(key)
+  }
+
+  return Object.hasOwn(config.features, key)
+    && config.features[key]?.enabled === true
 }
