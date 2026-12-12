@@ -73,10 +73,14 @@ const artifacts = join(mobile, ".artifacts", "ios-simulator")
 const developerDirectory = process.env.DEVELOPER_DIR || join("/Applications", "Xcode.app", "Contents", "Developer")
 const simulatorApplication = join(developerDirectory, "..", "Applications", "DeviceHub.app")
 const expo = join(repository, "node_modules", "expo", "bin", "cli")
+const workspace = join(mobile, "ios", "OrbitStaging.xcworkspace")
 const bundleIdentifier = "org.useorbit.app.staging"
 const environment = {
   ...process.env,
   DEVELOPER_DIR: developerDirectory,
+  // CocoaPods stops with Encoding::CompatibilityError when the caller sets no UTF-8 locale.
+  LANG: "en_US.UTF-8",
+  LC_ALL: "en_US.UTF-8",
   ORBIT_APP_VARIANT: "staging",
   EXPO_PUBLIC_SENTRY_ENVIRONMENT: "staging",
   EXPO_PUBLIC_API_BASE: "https://api-staging.useorbit.org",
@@ -198,12 +202,15 @@ function compile(device) {
   ]) {
     const logPath = join(artifacts, `${name}.log`)
     process.stderr.write(`ios-simulator: ${name}; log: ${logPath}\n`)
+    // A workspace from an earlier run must not hide a failed pod install.
+    if (name === "prebuild") rmSync(workspace, { recursive: true, force: true })
     const descriptor = openSync(logPath, "w")
     try {
       const result = spawnSync(command, argumentsList, {
         cwd: mobile, env: environment, stdio: ["ignore", descriptor, descriptor], timeout: 45 * 60 * 1000,
       })
       if (result.error || result.status !== 0) fail(`${name} failed (${result.status ?? result.error?.message}); see ${logPath}`)
+      if (name === "prebuild" && !existsSync(workspace)) fail(`prebuild left no ${workspace}; the pod install probably failed, see ${logPath}`)
     } finally {
       closeSync(descriptor)
     }

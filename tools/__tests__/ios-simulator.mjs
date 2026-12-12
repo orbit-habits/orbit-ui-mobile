@@ -68,7 +68,7 @@ process.kill = () => { if (scenario.dead) throw new Error("No such process"); re
 require("node:timers/promises").setTimeout = async () => {}
 require("node:child_process").spawnSync = (command, args, options) => {
   appendFileSync(${JSON.stringify(callsPath)}, JSON.stringify({ command, args, cwd: options.cwd,
-    environment: Object.fromEntries(["DEVELOPER_DIR", "ORBIT_APP_VARIANT", "EXPO_PUBLIC_SENTRY_ENVIRONMENT", "EXPO_PUBLIC_API_BASE", "SENTRY_DISABLE_AUTO_UPLOAD", "CI", "ORBIT_APPLE_TEAM_ID", ...${JSON.stringify(buildVariableNames)}].map(key => [key, options.env[key]])) }) + "\\n")
+    environment: Object.fromEntries(["DEVELOPER_DIR", "ORBIT_APP_VARIANT", "EXPO_PUBLIC_SENTRY_ENVIRONMENT", "EXPO_PUBLIC_API_BASE", "SENTRY_DISABLE_AUTO_UPLOAD", "CI", "LANG", "LC_ALL", "ORBIT_APPLE_TEAM_ID", ...${JSON.stringify(buildVariableNames)}].map(key => [key, options.env[key]])) }) + "\\n")
   const joined = args.join(" ")
   if (command === "gh" && args[0] === "variable") {
     if (scenario.variablesFail) return { status: 1, stdout: "", stderr: "HTTP 404: Not Found" }
@@ -88,6 +88,9 @@ require("node:child_process").spawnSync = (command, args, options) => {
     if (configured.status !== 0) return configured
     const config = JSON.parse(configured.stdout)
     nativeVersion = config.version
+    if (joined.includes("prebuild") && !scenario.noWorkspace) {
+      require("node:fs").mkdirSync(require("node:path").join(options.cwd, "ios", "OrbitStaging.xcworkspace"), { recursive: true })
+    }
     const phase = joined.includes("prebuild") ? "prebuild" : "native-build"
     appendFileSync(${JSON.stringify(callsPath)}, JSON.stringify({ phase, version: config.version }) + "\\n")
     if (scenario.cancelPhase === phase) {
@@ -110,7 +113,7 @@ syncBuiltinESMExports()
   const result = spawnSync(process.execPath, ["--require", preload, join(checkout, "tools", "ios-simulator.mjs"), ...argumentsList], {
     cwd: root, encoding: "utf8", timeout: 20000,
     env: {
-      ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !buildVariableNames.includes(key) && key !== "ORBIT_APPLE_TEAM_ID")),
+      ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !buildVariableNames.includes(key) && key !== "ORBIT_APPLE_TEAM_ID" && key !== "LANG" && !key.startsWith("LC_"))),
       DEVELOPER_DIR: join(checkout, "Xcode", "Developer"), ORBIT_APP_VARIANT: "production", EXPO_PUBLIC_API_BASE: "https://invalid.example",
       ...callerEnvironment,
     },
@@ -155,6 +158,11 @@ export function cases() {
     call.environment.EXPO_PUBLIC_API_BASE === "https://api-staging.useorbit.org" &&
     call.environment.DEVELOPER_DIR === join(successful.checkout, "Xcode", "Developer") &&
     call.environment.SENTRY_DISABLE_AUTO_UPLOAD === "true" && call.environment.CI === "1"))
+  T("ios-simulator: gives every command a UTF-8 locale when the caller sets none", successful.calls.length > 0 &&
+    successful.calls.every((call) => call.environment.LANG === "en_US.UTF-8" && call.environment.LC_ALL === "en_US.UTF-8"))
+  const noWorkspace = exercise("no-workspace", { noWorkspace: true })
+  T("ios-simulator: a prebuild that leaves no workspace exits 1 naming prebuild.log before xcodebuild",
+    noWorkspace.status === 1 && /prebuild\.log/.test(noWorkspace.stderr) && !noWorkspace.calls.some((call) => call.args.includes("-workspace")), noWorkspace.stderr)
   const prebuild = successful.calls.find((call) => call.args.includes("prebuild"))
   const build = successful.calls.find((call) => call.args.includes("-workspace"))
   T("ios-simulator: regenerates iOS and builds Release with checkout-local DerivedData",
