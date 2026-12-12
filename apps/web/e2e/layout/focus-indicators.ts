@@ -212,17 +212,22 @@ async function inspectControlRings(target: Locator, focusedControl: boolean) {
       const rect = parent.getBoundingClientRect()
       if (focusedControl ? level < 6 : (['top', 'right', 'bottom', 'left'] as const).every((side) => Math.abs(rect[side] - bounds[side]) <= 8)) ancestors.push(parent)
     }
-    const primary = getComputedStyle(control).getPropertyValue('--primary').trim()
-    const probe = document.createElement('span')
-    probe.style.color = primary
-    probe.style.setProperty('forced-color-adjust', 'none')
-    document.body.appendChild(probe)
-    const channels = getComputedStyle(probe).color.match(/[\d.]+/g)?.slice(0, 3).map(Number)
-    probe.remove()
-    const accent = (color: string) => {
+    const tokenChannels = (token: string) => {
+      const probe = document.createElement('span')
+      probe.style.color = getComputedStyle(control).getPropertyValue(token).trim()
+      probe.style.setProperty('forced-color-adjust', 'none')
+      document.body.appendChild(probe)
+      const channels = getComputedStyle(probe).color.match(/[\d.]+/g)?.slice(0, 3).map(Number)
+      probe.remove()
+      return channels
+    }
+    const paints = (color: string, channels: number[] | undefined) => {
       const values = color.match(/[\d.]+/g)?.map(Number)
       return channels && values && channels.every((channel, index) => channel === values[index]) && (values[3] ?? 1) > 0
     }
+    const primary = tokenChannels('--primary')
+    const accent = (color: string) => paints(color, primary)
+    const optionRing = focusedControl && control.matches('.orbit-option-card') ? tokenChannels('--fg-1') : undefined
     const visible = (element: Element) => {
       for (let owner: Element | null = element; owner; owner = owner.parentElement) {
         const style = getComputedStyle(owner)
@@ -230,7 +235,12 @@ async function inspectControlRings(target: Locator, focusedControl: boolean) {
       }
       return true
     }
-    const selectedRingOwner = (element: Element) => element.matches(':is(.orbit-selection-ring[data-selected], .orbit-selection-ring[aria-checked="true"], .orbit-selection-ring[aria-pressed="true"], .orbit-selection-ring[aria-selected="true"], .chip-active)')
+    const selectedRingOwner = (element: Element) => element.matches(':is(.orbit-selection-ring[data-selected], .orbit-selection-ring[aria-checked="true"], .orbit-selection-ring[aria-pressed="true"], .orbit-selection-ring[aria-selected="true"], .chip-active, .orbit-option-card[data-selected])')
+    const shadowRing = (element: Element, pseudo: string | null, color: string, lengths: number[]) => {
+      if (lengths.length < 4 || lengths[3] === 0) return undefined
+      if (lengths[2] === 0 && accent(color)) return focusedControl && !pseudo && selectedRingOwner(element) ? 'selection' : 'shadow'
+      return element === control && !pseudo && lengths[3] === 2 && paints(color, optionRing) ? 'focus-shadow' : undefined
+    }
     return [control, ...control.querySelectorAll('*'), ...ancestors].flatMap((element) => {
       if (!visible(element)) return []
       return [null, '::before', '::after'].flatMap((pseudo) => {
@@ -243,7 +253,8 @@ async function inspectControlRings(target: Locator, focusedControl: boolean) {
         for (const shadow of style.boxShadow.split(/,(?![^()]*\))/)) {
           const color = shadow.match(/rgba?\([^)]*\)/)?.[0]
           const lengths = shadow.replace(/rgba?\([^)]*\)/g, '').match(/-?[\d.]+px/g)?.map(Number.parseFloat)
-          if (color && accent(color) && lengths && lengths.length >= 4 && lengths[2] === 0 && lengths[3] !== 0) rings.push(`${label}:${focusedControl && !pseudo && selectedRingOwner(element) ? 'selection' : 'shadow'}`)
+          const ring = color && lengths ? shadowRing(element, pseudo, color, lengths) : undefined
+          if (ring) rings.push(`${label}:${ring}`)
         }
         if (['Top', 'Right', 'Bottom', 'Left'].some((side) => Number.parseFloat(style.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0 && !['none', 'hidden'].includes(style.getPropertyValue(`border-${side.toLowerCase()}-style`)) && accent(style.getPropertyValue(`border-${side.toLowerCase()}-color`)))) rings.push(`${label}:border`)
         return rings
