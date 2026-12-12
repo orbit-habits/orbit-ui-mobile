@@ -75,7 +75,7 @@ export const cases = async () => {
   const asked = []
   const ios = fakeSeams("", undefined, (line) => {
     if (line.startsWith("simctl install")) writeFileSync(stored, manifest(true))
-    if (line.includes("openurl") && line.includes("orbit:///login")) asked.push(JSON.parse(readFileSync(stored, "utf8"))["orbit:push-permission-asked"])
+    if (/^simctl openurl \S+ orbit:\/\/\/login/.test(line)) asked.push(JSON.parse(readFileSync(stored, "utf8"))["orbit:push-permission-asked"])
   })
   const commands = (udid) => ios.log.filter((line) => line.includes(` ${udid}`))
   same("store-capture: the simulator run exits 0", await run(iosArgs, ENV, ios), 0)
