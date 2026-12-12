@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { allowCleartextAndroid, parseArgs, run } from "../store-build.mjs"
@@ -11,7 +11,7 @@ const SIMULATORS = JSON.stringify({ devices: { "iOS-27-0": [
 ] } })
 
 /** git, npx, xcodebuild, gradle and PlistBuddy as one recorder: `log` holds each command line in its order. */
-const fakeSeams = (worktree, { failing, plist = "missing", lock = "a" } = {}) => {
+const fakeSeams = (worktree, { failing, plist = "missing", lock = "a", podsFail = false } = {}) => {
   const log = []
   const envs = []
   const errors = []
@@ -30,6 +30,12 @@ const fakeSeams = (worktree, { failing, plist = "missing", lock = "a" } = {}) =>
     if (line.includes("Print :NSAppTransportSecurity:NSAllowsLocalNetworking")) {
       if (plist === "missing") throw new Error("Does Not Exist")
       return "false\n"
+    }
+    if (line.includes("expo prebuild --platform ios")) {
+      // Like expo prebuild --clean: a new ios directory, with a workspace only when pod install passed, and exit 0 in both cases.
+      const ios = join(worktree, "apps", "mobile", "ios")
+      rmSync(ios, { recursive: true, force: true })
+      if (!podsFail) mkdirSync(join(ios, "Orbit.xcworkspace"), { recursive: true })
     }
     if (line.includes("expo prebuild --platform android")) {
       const manifest = join(worktree, "apps", "mobile", "android", "app", "src", "main")
@@ -90,6 +96,10 @@ export const cases = async () => {
   const broken = fakeSeams(worktree, { failing: "gradlew" })
   same("store-build: a failed Gradle build exits 1", run([...args, "--rebuild"], {}, broken), 1)
   T("store-build: it names the failed command", broken.errors.some((line) => line.includes("gradlew")), broken.errors.join("\n"))
+
+  const podless = fakeSeams(worktree, { plist: "present", podsFail: true })
+  same("store-build: a prebuild whose pod install failed exits 1", run([...args, "--rebuild", "--only", "app"], {}, podless), 1)
+  T("store-build: it names pod install and starts no compile", podless.errors.some((line) => line.includes("pod install failed")) && !podless.log.some((line) => line.startsWith("xcodebuild")), podless.errors.join("\n"))
 
   same("store-build: a manifest without the attribute gets it", allowCleartextAndroid("<application a>"), `<application android:usesCleartextTraffic="true" a>`)
   same("store-build: a manifest with true stays as it is", allowCleartextAndroid(`<application android:usesCleartextTraffic="true">`), `<application android:usesCleartextTraffic="true">`)
