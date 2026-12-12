@@ -205,6 +205,30 @@ describe('mobile query client', () => {
     expect(removeItemMock).toHaveBeenCalledWith('@orbit/query-cache:user-1')
   })
 
+  it.each([3, 4])('discards a version %i snapshot whose habit detail holds a reminder time with seconds', async (version) => {
+    await setQueryCacheScope('user-1')
+    const detailKey = habitKeys.detail('habit-1')
+    getItemMock.mockResolvedValue(
+      JSON.stringify({
+        version,
+        entries: [
+          {
+            queryKey: detailKey,
+            state: {
+              data: { id: 'habit-1', scheduledReminders: [{ when: 'day_before', time: '18:00:00' }] },
+              dataUpdatedAt: 1,
+            },
+          },
+        ],
+      }),
+    )
+
+    await restoreQueryCache()
+
+    expect(queryClient.getQueryData(detailKey)).toBeUndefined()
+    expect(removeItemMock).toHaveBeenCalledWith('@orbit/query-cache:user-1')
+  })
+
   it('discards the legacy unversioned array cache format', async () => {
     await setQueryCacheScope('user-1')
     getItemMock.mockResolvedValue(

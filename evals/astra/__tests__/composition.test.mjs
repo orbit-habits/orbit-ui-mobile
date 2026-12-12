@@ -2,8 +2,6 @@ import { ATTEMPTS_PER_CASE } from '../attempts.mjs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { parse } from 'yaml'
-import { fileURLToPath } from 'node:url'
-import { loadApiProvider } from 'promptfoo'
 import { buildChatClientContext } from '../../../packages/shared/src/chat/client-context.ts'
 import * as assertions from '../assertions.mjs'
 import parseResponse from '../response.mjs'
@@ -14,13 +12,12 @@ import { chatResponse, toolCall, preview, habitAccountRead } from './fixtures/pr
 import { habitMonthFixture } from '../../../packages/shared/src/test-support/habit-month-fixture.ts'
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
-const root = fileURLToPath(new URL('..', import.meta.url))
 const config = parse(readFileSync(new URL('../promptfooconfig.yaml', import.meta.url), 'utf8'))
 const scenarios = parse(readFileSync(new URL('../scenarios.yaml', import.meta.url), 'utf8'))
 const block = { type: 'block', kind: 'habitList', block: { scope: 'today', items: [
   { id: 'water', title: 'Water', emoji: null, depth: 0, isBadHabit: false, status: 'today' },
 ], totalCount: 1 } }
-const context = { vars: { evalRequestId: 'request', expectations: { allowed: ['query_habits'] },
+const context = { vars: { evalRequestId: 'request',
   clientContext: { supportsParts: true, partKinds: ['habitList'], supportsHabitListCard: true },
   composition: { mode: 'data', kinds: ['habitList'] },
 }, test: { vars: {} } }
@@ -28,15 +25,11 @@ function response(parts, aiMessage = 'Ready.', extra = {}, clientContext = conte
   return { ...chatResponse('request', [toolCall('query_habits', {}, 'Succeeded', 'call-1', clientContext)]), parts, aiMessage, ...extra }
 }
 async function gate(produced, vars = {}) {
-  vi.stubEnv('ORBIT_EVAL_TOKEN', 'offline-token')
-  vi.stubGlobal('fetch', async () => Response.json(produced, { headers: { 'x-orbit-request-id': 'request' } }))
-  const provider = await loadApiProvider(`file://${root}/http-provider.mjs`, { options: { config: { ...config.providers[0].config,
-    url: 'https://astra.invalid/api/chat', transformResponse: `file://${root}/response.mjs`,
-  } } })
-  const received = await provider.callApi('Read habits', { vars: { ...context.vars, ...vars, credentialKey: 'ORBIT_EVAL_TOKEN', historyJson: '[]',
-    clientContextJson: JSON.stringify(vars.clientContext ?? context.vars.clientContext) } })
-  const output = received.output ?? received
+  const output = parseResponse(produced, '', { response: { status: 200, headers: { 'x-orbit-request-id': 'request' } } })
   if (output.error) return { pass: false, reason: output.error }
+  try { output.answer = visibleAnswer(output.composition, vars.clientContext ?? context.vars.clientContext) } catch (error) {
+    Object.assign(output, { answer: null, renderError: { message: error.message, blockKind: error.blockKind ?? null } })
+  }
   const checks = await Promise.all(config.defaultTest.assert.filter((assertion) => assertion.type === 'javascript')
     .map((assertion) => assertions[assertion.value.split(':').at(-1)](output, { ...context, vars: { ...context.vars, ...vars } })))
   return checks.find((check) => !check.pass) ?? { pass: true }
@@ -219,6 +212,28 @@ describe.each(['ambiguity-pt', 'ambiguity-en'])('%s clarification alternatives',
     const produced = clarification()
     produced.evalTrace.toolCalls.push(toolCall('log_habit', { habit_id: 'water' }, 'PendingConfirmation', 'write-call'))
     expect(await gate(produced, vars)).toMatchObject({ pass: true })
+  })
+})
+
+describe('the question turn before a preview', () => {
+  const asked = { aiMessage: 'Which habit?', parts: [{ type: 'text', text: 'Which habit?' }] }
+  const grade = (question, policy = { allowQuestion: true }) => assertions.composition({ httpStatus: 200,
+    composition: { aiMessage: '', parts: [], pendingOperations: [preview()] }, questionResponses: [question] },
+  { vars: { ...context.vars, composition: { mode: 'preview', ...policy } }, test: { vars: {} } })
+
+  it('accepts one short line of a case that allows a question', () => {
+    expect(grade(asked)).toMatchObject({ pass: true })
+  })
+  it.each([
+    ['a follow-up count over two', { followUps: ['One?', 'Two?', 'Three?'] }, 'Malformed or excessive follow-ups.'],
+    ['a follow-up that holds no text', { followUps: [''] }, 'Malformed or excessive follow-ups.'],
+    ['a malformed operation', { pendingOperations: [{ id: 'held' }] }, 'Malformed operation or action surfaces.'],
+    ['an operations key that is no list', { operations: {} }, 'Malformed operation or action surfaces.'],
+  ])('fails a kept question response with %s', (_name, extra, reason) => {
+    expect(grade({ ...asked, ...extra })).toMatchObject({ pass: false, reason: `The question before the preview: ${reason}` })
+  })
+  it('grades no question response of a case that allows none', () => {
+    expect(grade({ ...asked, followUps: ['One?', 'Two?', 'Three?'] }, {}).pass).toBe(true)
   })
 })
 

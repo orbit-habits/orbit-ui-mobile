@@ -1,31 +1,19 @@
 'use client'
 
 import { Fragment, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type RefObject } from 'react'
+import { typeRoles, type TypeRole } from '@orbit/shared/theme'
+import { Text, useReadableLineHeight } from '@/components/ui/text'
 
-type PersonalTextProps = Omit<ComponentProps<'span'>, 'children'> & {
+export type PersonalTextTypography = Pick<ComponentProps<typeof Text>, 'role' | 'size' | 'weight' | 'tone' | 'leading'>
+
+type PersonalTextProps = Omit<ComponentProps<'span'>, 'children' | 'role' | 'color' | 'style' | 'className'> & PersonalTextTypography & {
   children: string
   lines?: 1 | 2
   expanded?: boolean
   unclamped?: boolean
+  flush?: boolean
+  fill?: boolean
   onClampedChange?: (clamped: boolean) => void
-}
-
-export function useReadableLineHeight(ref: RefObject<HTMLSpanElement | null>, text: string, style: CSSProperties | undefined, enabled = true) {
-  const [long, setLong] = useState(false)
-  useLayoutEffect(() => {
-    const element = ref.current
-    if (!element || !enabled) return
-    const measure = () => {
-      const computed = getComputedStyle(element)
-      const height = element.getBoundingClientRect().height - parseFloat(computed.paddingTop) - parseFloat(computed.paddingBottom)
-      setLong(height > parseFloat(computed.lineHeight) + 0.5)
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [text, enabled, ref])
-  return enabled && long ? 'max(1.4em, ' + (typeof style?.lineHeight === 'number' ? `${style.lineHeight}em` : style?.lineHeight ?? '1.4em') + ')' : style?.lineHeight
 }
 
 function useClampedText(ref: RefObject<HTMLSpanElement | null>, text: string, lines: number, expanded: boolean, onClampedChange?: (clamped: boolean) => void) {
@@ -51,7 +39,7 @@ function useClampedText(ref: RefObject<HTMLSpanElement | null>, text: string, li
   }, [ref, text, lines, expanded, onClampedChange])
 }
 
-function ScrollableToken({ children, accessibleName, className = '', ...props }: Readonly<Omit<PersonalTextProps, 'expanded' | 'unclamped'> & { accessibleName: string }>) {
+function ScrollableToken({ children, accessibleName, className = '', ...props }: Readonly<ComponentProps<'span'> & { accessibleName: string }>) {
   const [overflowing, setOverflowing] = useState(false)
   const scrollerRef = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
@@ -67,21 +55,35 @@ function ScrollableToken({ children, accessibleName, className = '', ...props }:
   return <span {...props} ref={scrollerRef} tabIndex={overflowing ? 0 : undefined} role={overflowing ? 'region' : undefined} aria-label={accessibleName} className={`overflow-x-auto ${overflowing ? 'pointer-events-auto' : ''} ${className}`}><span className="inline-block">{children}</span></span>
 }
 
-export function PersonalText({ children, lines: lineLimit = 2, expanded = false, unclamped = false, onClampedChange, className = '', style, ...props }: Readonly<PersonalTextProps>) {
+function PersonalTokens({ parts, expanded, accessibleName, lineHeight }: Readonly<{ parts: string[]; expanded: boolean; accessibleName: string; lineHeight: CSSProperties['lineHeight'] }>) {
+  return parts.map((part, index) => /^\s+$/u.test(part)
+    ? <Fragment key={index}>{part}</Fragment>
+    : expanded ? <ScrollableToken key={index} accessibleName={accessibleName} className="inline-block max-w-full align-bottom whitespace-nowrap" style={{ lineHeight }}>{part}</ScrollableToken>
+    : <span key={index} className="inline-block max-w-full align-bottom whitespace-nowrap overflow-hidden text-ellipsis">{part}</span>)
+}
+
+function drawnLeading(typography: PersonalTextTypography, readable: boolean): PersonalTextTypography['leading'] {
+  if (typography.leading) return typography.leading
+  const roleLeading = typography.role ? (typeRoles[typography.role] as TypeRole).lineHeight : undefined
+  return readable && (roleLeading === undefined || roleLeading < 1.4) ? 'readable' : undefined
+}
+
+export function PersonalText({ children, lines: lineLimit = 2, expanded = false, unclamped = false, flush = false, fill = false, onClampedChange, role, size, weight, tone, leading, ...props }: Readonly<PersonalTextProps>) {
   const parts = children.split(/(\s+)/u)
   const singleToken = parts.filter((part) => part.trim()).length <= 1
   const singleLine = singleToken || lineLimit === 1 && !expanded
-  const textStyle = { ...style, whiteSpace: singleLine ? 'nowrap' : 'normal', overflowWrap: 'normal', wordBreak: 'normal', hyphens: 'none' } as const
+  const declared = [role, size, weight, leading].some((value) => value !== undefined)
   const textRef = useRef<HTMLSpanElement>(null)
   useClampedText(textRef, children, lineLimit, expanded, onClampedChange)
-  const readableLineHeight = useReadableLineHeight(textRef, children, style, !singleToken)
-  if (expanded && singleToken) return <span className={`block min-w-0 max-w-full px-1 ${className}`} style={{ ...textStyle, lineHeight: readableLineHeight ?? 1.4 }}>
+  const readableLineHeight = useReadableLineHeight(textRef, children, undefined, !singleToken)
+  const typography = { role, size, weight, tone, leading: declared ? drawnLeading({ role, leading }, readableLineHeight !== undefined) : undefined }
+  const lineHeight = declared ? undefined : readableLineHeight ?? (expanded ? 1.4 : undefined)
+  const legacyStyle = { whiteSpace: singleLine ? 'nowrap' : 'normal', overflowWrap: 'normal', wordBreak: 'normal', hyphens: 'none', ...(lineHeight === undefined ? {} : { lineHeight }) } as const
+  if (expanded && singleToken) return <Text {...typography} fit="prose" inset={!flush} legacyStyle={legacyStyle}>
     <ScrollableToken {...props} data-personal-text="" data-personal-text-expanded="" accessibleName={children} className="block min-w-0 max-w-full">{children}</ScrollableToken>
-  </span>
-  return <span ref={textRef} aria-label={children} {...props} data-personal-text="" data-personal-text-unclamped={unclamped ? '' : undefined} data-personal-text-expanded={expanded ? '' : undefined} className={`${expanded ? 'block px-1' : singleLine ? 'block truncate' : unclamped ? 'block' : 'line-clamp-2'} min-w-0 max-w-full ${className}`} style={{ ...textStyle, lineHeight: readableLineHeight ?? (expanded ? 1.4 : undefined) }}>
-    {singleLine ? children : parts.map((part, index) => /^\s+$/u.test(part)
-      ? <Fragment key={index}>{part}</Fragment>
-      : expanded ? <ScrollableToken key={index} accessibleName={children} className="inline-block max-w-full align-bottom whitespace-nowrap" style={{ lineHeight: readableLineHeight ?? 1.4 }}>{part}</ScrollableToken>
-      : <span key={index} className="inline-block max-w-full align-bottom whitespace-nowrap overflow-hidden text-ellipsis">{part}</span>)}
-  </span>
+  </Text>
+  return <Text {...typography} ref={textRef} aria-label={children} {...props} data-personal-text="" data-personal-text-unclamped={unclamped ? '' : undefined} data-personal-text-expanded={expanded ? '' : undefined}
+    fit={!singleLine && (expanded || unclamped) ? 'prose' : 'user'} lines={singleLine ? 1 : 2} fill={fill} inset={expanded && !flush} legacyStyle={legacyStyle}>
+    {singleLine ? children : <PersonalTokens parts={parts} expanded={expanded} accessibleName={children} lineHeight={lineHeight} />}
+  </Text>
 }

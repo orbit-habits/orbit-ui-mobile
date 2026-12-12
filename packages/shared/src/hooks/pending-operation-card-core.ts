@@ -77,6 +77,20 @@ export function getPendingOperationPartialMutation(operation?: AgentOperationRes
   return parsed.success ? parsed.data : undefined
 }
 
+export function getCreatedApiKeySecret(operation?: AgentOperationResult): string | undefined {
+  if (operation?.sourceName !== 'manage_api_keys' || operation.status !== 'Succeeded') return undefined
+  const payload = operation.payload
+  if (typeof payload !== 'object' || payload === null || !('key' in payload)) return undefined
+  return typeof payload.key === 'string' && payload.key.length > 0 ? payload.key : undefined
+}
+
+export function redactCompletedOperationSecret(operation?: AgentOperationResult): AgentOperationResult | undefined {
+  if (!operation || !getCreatedApiKeySecret(operation)) return operation
+  const payload = { ...(operation.payload as Record<string, unknown>) }
+  delete payload.key
+  return { ...operation, payload }
+}
+
 export function reportsPendingOperationItemResults(operation?: AgentOperationResult): operation is AgentOperationResult {
   return operation?.sourceName === 'bulk_create_habits'
 }

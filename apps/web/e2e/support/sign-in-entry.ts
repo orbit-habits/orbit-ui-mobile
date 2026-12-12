@@ -8,6 +8,11 @@ export async function openSignIn(page: Page): Promise<void> {
   const email = page.locator('input[name="email"]')
   const accountAction = page.getByRole('button', { name: en.onboarding.flow.what.haveAccount, exact: true })
     .or(page.getByRole('button', { name: ptBR.onboarding.flow.what.haveAccount, exact: true }))
+  const skipIntro = page.getByRole('button', { name: en.onboarding.flow.guided.intro.skip, exact: true })
+    .or(page.getByRole('button', { name: ptBR.onboarding.flow.guided.intro.skip, exact: true }))
+  await expect(email.or(accountAction).or(skipIntro)).toBeVisible()
+
+  if (await skipIntro.isVisible()) await skipIntro.click()
   await expect(email.or(accountAction)).toBeVisible()
 
   if (await accountAction.isVisible()) {

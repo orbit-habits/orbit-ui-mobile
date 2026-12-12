@@ -7,7 +7,7 @@ import { dirname, join } from "node:path"
 import { REQUIRED_CHECKS_FILE, requiredChecksOf } from "../lib/github-read.mjs"
 import { bodyFindings, readRepositoryState, sentryCandidate, sentryLatestEvent } from "../lib/github.mjs"
 import { FIRST_STEP_PROBLEMS, LAUNCH_LABEL, PRIORITY_LABEL, bestApproachOf, checkTicket, classOf, closesTicket, closingLines, createTicket, driverLockedLabels, editLabels, everyPlaceOf, gateSealHolds, isAncestor, isPartProblem, launchLabelProblem, lockReport, measureOf, mergeBar, ownerGateReviewsOf, ownerLockReviewsOf, pathLockOf, permanentFixKinds, permanentFixOf, priorityLabelProblem, protectionForMerge, pullOverCap, pullfrogWeek, readBoardFor, readProtectionChecks, readRequiredChecksFile, readTicket, readTickets, sameRequiredChecks, trackedMergeSha, trackedSearch, tracksOf, updateBody, withPermanentFixPaths, writeProtectionChecks } from "../lib/github.mjs"
-import { REPO_ROOT, T, root, same } from "./_harness.mjs"
+import { REPO_ROOT, T, pullComments, root, same } from "./_harness.mjs"
 
 const HEAD = "a".repeat(40)
 const ACTIONS = 15368
@@ -295,9 +295,15 @@ const ticketCases = async () => {
   same(`${N}: a poll with a real Measure and no Cost line is refused and names the line`, NO_COST_TEXT(problemsOf(REPEATED("Poll the board.", "Measure: 125 points on the real board"))), [true])
   same(`${N}: a Cost line that lacks the two sizes or the limit is refused`, ["Cost: board read", "Cost: board read: 4000 per hour", "Cost: board read: 4000 per hour and 40000 at ten times"].map((cost) => problemsOf(REPEATED("Poll the board.", `${cost}\nMeasure: 3 ms on the real board`)).length), [1, 1, 1])
   same(`${N}: the word in Technical details counts, and the word in Expected behaviour does not`, [problemsOf(`Problem\n\n## Technical details\n\nA query for each habit.\n\n## Best approach\n\nPrecedent: a https://example.test/a\nMeasure: 3 ms on the real board\n\n## Every place\n\nSearch: x\n`).length, problemsOf(`Problem\n\n## Expected behaviour\n\nPoll the board.\n\n## Best approach\n\nPrecedent: a https://example.test/a\nMeasure: 3 ms on the real board\n\n## Every place\n\nSearch: x\n`).length], [1, 0])
-  same(`${N}: a label change, a billing subscription and a habit schedule need no Cost line`, problemsOf(REPEATED("Rename the label. Show the subscription plan and the habit schedule. Render the card once.", "Measure: none: no cost to measure")), [])
+  same(`${N}: a label change, a billing subscription and a habit schedule need no Cost line`, problemsOf(REPEATED("Rename the label. Show the subscription plan and the habit schedule.", "Measure: none: no cost to measure")), [])
+  const RENDERS = ["Render the card once.", "The list renders each habit.", "Stop the rendering of the hidden tab.", "Rendering the habit list draws one card per habit.", "Rendered rows show the streak.", "Renders the chart on scroll.", "Render all habits in one list.", "Render its children inside a FlatList.", "Render them on scroll.", "Render those rows.", "Render one card per habit.", "Render only the visible rows.", "Render `HabitCard` in the list."]
+  same(`${N}: render as a verb is refused for the Cost line`, RENDERS.map((scope) => NO_COST_TEXT(problemsOf(REPEATED(scope, "Measure: none: no profile")))), RENDERS.map(() => [true, false]))
+  same(`${N}: the Render host and a render file name need no Cost line`, problemsOf(REPEATED("Read the Render deploy of the API. Edit render.yaml and the renderer name. Deploy the API on Render. Render deploys the API on push. Render's dashboard shows the logs.", "Measure: none: no cost to measure")), [])
   const PLAIN_REPEATED = ["Add a loop that reads each pull request.", "Loop over every pull request and read its checks.", "Read the board on every driver tick.", "Call the model for each habit.", "Refresh every minute."]
   same(`${N}: a plain loop, a tick, a period with no digit and a model call for each item are refused for the Cost line`, PLAIN_REPEATED.map((scope) => NO_COST_TEXT(problemsOf(REPEATED(scope, "Measure: none: no profile")))), PLAIN_REPEATED.map(() => [true, false]))
+  const PERIODS = ["Load the bridge again every 2 s.", "Refetch the list every 30s.", "Sync every 5m.", "Probe the usage each hour.", "Start the train again once an hour.", "Read the queue every five minutes.", "Refresh every few seconds."]
+  same(`${N}: a period with a short unit, a word number or each and once is refused for the Cost line`, PERIODS.map((scope) => NO_COST_TEXT(problemsOf(REPEATED(scope, "Measure: none: no profile")))), PERIODS.map(() => [true, false]))
+  same(`${N}: hourly rows, a rate per hour, a daily habit and a span of months need no Cost line`, problemsOf(REPEATED("Show hourly rows in the calendar. The limit is 5000 points per hour. Do the habit every day. Keep it every 3 months.", "Measure: none: no cost to measure")), [])
   same(`${N}: a checkbox tick needs no Cost line`, problemsOf(REPEATED("Tick the checkbox.", "Measure: none: no cost to measure")), [])
   same(`${N}: both repeated work refusals are first step problems`, problemsOf(REPEATED("Poll the board.", "Measure: none: x")).every((problem) => FIRST_STEP_PROBLEMS.includes(problem)), true)
   same(`${N}: an Every place section with no Search line is refused`, problemsOf("Problem\n\n## Best approach\n\nPrecedent: a https://example.test/a\nMeasure: none: no cost\n\n## Every place\n\n- tools/a.mjs\n"), ["The \`## Every place\` section needs a \`Search:\` line with the search command."])
@@ -358,7 +364,7 @@ const lockCases = () => {
   same(`${N}: a repository with pathLock false reports no locked path, and no flag defaults to locked`, [report([".github/workflows/test.yml", "eslint-rules/x.cjs", "tools/drive.mjs"], { pathLock: pathLockOf("api") }), report([".github/workflows/test.yml"])], [[], [["lock:design-system", [".github/workflows/test.yml"]]]])
   const ticketRepository = "thomasluizon/orbit-tickets"
   const projectOwner = "thomasluizon"
-  const gateComment = (head, verdict, author = "thomasluizon") => ({ kind: "gate-review", author, body: `<!-- orbit-drive:gate-review -->\n${JSON.stringify({ head, verdict, summary: "s" })}\n\ndetail` })
+  const gateComment = (head, verdict, author = "thomasluizon") => pullComments([{ kind: "gate-review", author, body: `<!-- orbit-drive:gate-review -->\n${JSON.stringify({ head, verdict, summary: "s" })}\n\ndetail` }], "github.mjs gateComment")[0]
   same(`${N}: gate on the pull request opens gate paths only with an owner-authored passing gate-review at head or sameDiffAs`, [
     gateSealHolds({ ticketRepository, projectOwner, headSha: HEAD, labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
     gateSealHolds({ ticketRepository, projectOwner, headSha: "b".repeat(40), sameDiffAs: [HEAD], labels: ["gate"], comments: [gateComment(HEAD, "pass")] }),
@@ -420,7 +426,7 @@ const lockNameCases = () => {
   same(`${N}: withPermanentFixPaths names nothing in a none section or a body with no section`, [withPermanentFixPaths("## Permanent fix\n\nnone: no code holds it\n", ["a.ts"], "n"), withPermanentFixPaths("Text", ["a.ts"], "n")], [null, null])
   same(`${N}: a path that withPermanentFixPaths adds counts as named by permanentFixOf`, permanentFixOf(withPermanentFixPaths(body, ["b/support.ts"], "n")).paths, ["a/rule.cjs", "b/geometry.test.tsx", "b/support.ts"])
   same(`${N}: permanentFixKinds lists the kinds of the named paths`, [permanentFixKinds(body), permanentFixKinds("## Permanent fix\n\nnone: x\n"), permanentFixKinds("Text")], [["check"], [], []])
-  const record = (head, verdict, author = "thomasluizon", extra = {}) => ({ kind: "lock-review", author, body: `<!-- orbit-drive:lock-review -->\n${JSON.stringify({ head, verdict, paths: ["a.ts"] })}\n\ntext`, ...extra })
+  const record = (head, verdict, author = "thomasluizon", extra = {}) => pullComments([{ kind: "lock-review", author, body: `<!-- orbit-drive:lock-review -->\n${JSON.stringify({ head, verdict, paths: ["a.ts"] })}\n\ntext`, ...extra }], "github.mjs record")[0]
   const pull = (comments, extra = {}) => ({ ticketRepository: "thomasluizon/orbit-tickets", projectOwner: "thomasluizon", headSha: HEAD, comments, ...extra })
   same(`${N}: ownerLockReviewsOf keeps the owner records at the head or at a commit with the same diff, and drops a forged record`, [
     ownerLockReviewsOf(pull([record(HEAD, "name"), record("b".repeat(40), "drop"), record(HEAD, "drop", "stranger")])).map((entry) => entry.verdict),
@@ -449,7 +455,7 @@ const formerNameCases = async () => {
   same(`${N}: trackedSearch lists the ticket repository once when a former name repeats it`, trackedSearch({ repository: OLD, formerRepositories: [OLD] }, 7).search, `"Tracks ${OLD}#7" in:body`)
   const calls = []
   const moved = { ticketRepository: NEW, formerTicketRepositories: [OLD], projectOwner: "thomasluizon" }
-  const gateOf = (author) => ({ kind: "gate-review", author, body: `<!-- orbit-drive:gate-review -->\n${JSON.stringify({ head: "a".repeat(40), verdict: "pass", summary: "s" })}\n\ndetail` })
+  const gateOf = (author) => pullComments([{ kind: "gate-review", author, body: `<!-- orbit-drive:gate-review -->\n${JSON.stringify({ head: "a".repeat(40), verdict: "pass", summary: "s" })}\n\ndetail` }], "github.mjs gateOf")[0]
   same(`${N}: gateSealHolds and ownerGateReviewsOf read the owner from projectOwner, so a ticket repository of another owner keeps the record`, [
     gateSealHolds({ ...moved, headSha: "a".repeat(40), labels: ["gate"], comments: [gateOf("thomasluizon")] }),
     gateSealHolds({ ...moved, headSha: "a".repeat(40), labels: ["gate"], comments: [gateOf("acme")] }),

@@ -10,7 +10,7 @@ import { join } from "node:path"
  * (`core/engine/finder.mjs`) uses the same ladder.
  *
  * The ladder, first hit first:
- * 1. failing-ci: the newest finished run of a workflow on main of a repository failed, and no open ticket holds that workflow.
+ * 1. failing-ci: the newest run of a workflow on main of a repository (a push or schedule run, never a manual dispatch run) failed, and no open ticket holds that workflow.
  * 2. alert: a Sentry issue or a security alert that no ticket holds (the hourly intake of the driver, run now).
  * 3. stale-pr: an open pull request with no update for 3 days, with no hold label on it or on its ticket.
  * 4. gap: once a day, an audit of the launch gates of the vault note `Orbit State.md` against the live state.
@@ -34,13 +34,19 @@ const GATE_SECTIONS = new Set(["Launch stage", "Launch gates"])
 /** The path of the vault note that holds the launch gates, under the owner's home. */
 export const orbitStatePath = (home = homedir()) => join(home, "Developer", "brain", "2 Areas", "10-19 Orbit Business", "Orbit State.md")
 
-/** The workflow runs that fail on main: the newest finished run of each workflow, when its conclusion is a failure. */
+/**
+ * The workflow runs that fail on main: the newest run of each workflow, when it has finished and its conclusion is a failure.
+ * A manual dispatch run is no main CI: the reviewer bot (`pullfrog.yml`) and the release train (`release.yml`, `android-release.yml`,
+ * `ios-release.yml`) run on main by dispatch, and the train tickets its own failure. A dispatch run never hides the push or schedule run.
+ */
 export const failingRuns = (runs) => {
   const seen = new Set()
   const failing = []
-  for (const run of [...runs].sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))) {
-    if (run.status !== "completed" || seen.has(run.workflowName)) continue
+  for (const run of [...runs].filter((entry) => entry.event !== "workflow_dispatch").sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))) {
+    if (seen.has(run.workflowName)) continue
     seen.add(run.workflowName)
+    // The newest run decides: while it has not finished, an older failing run is no new work.
+    if (run.status !== "completed") continue
     if (FAILED.has(run.conclusion)) failing.push({ workflow: run.workflowName, id: run.databaseId, url: run.url, sha: run.headSha })
   }
   return failing

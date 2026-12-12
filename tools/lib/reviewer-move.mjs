@@ -13,18 +13,44 @@ import { isUsageLimitMessage } from "./worker.mjs"
  */
 
 /**
- * The row that takes the Pullfrog login while the Reviewer row (or the moved `holder`) waits on a usage limit, or null: the claude row
- * with the most free slots among the rows that have a known login, run workers in their window and have no stop. A tie goes to the first
- * row in table order. A weekly pace stop alone never moves the role, because the login still has quota.
+ * The row whose stop holds the account of the row `name`, or null: the row itself when it waits on a usage limit or a sign-in stop, else
+ * the first row of the same account (the `key` of its pace) that waits on a usage limit. A usage limit counts for the account, never for
+ * the row name (https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work). A sign-in stop (`signInStop`)
+ * belongs to the login of its row, so it stops no other row of the account.
  */
-export const reviewerTarget = ({ rows, paces, known, declared, holder = declared }) => {
-  const limited = paces[declared]?.limitedUntil ?? paces[holder]?.limitedUntil ?? null
-  if (declared === null || limited === null) return null
-  const open = rows.filter((row) => row.name !== declared && row.runner === "claude" && row.workers > 0 && known.includes(row.name) && paces[row.name]?.stopped === false)
+export const limitRowOf = (paces, name) => {
+  const key = paces[name]?.key ?? null
+  const rows = key === null ? [name] : [name, ...Object.keys(paces).filter((other) => paces[other].key === key)]
+  return rows.find((row) => (paces[row]?.limitedUntil ?? null) !== null && (row === name || paces[row].signInStop !== true)) ?? null
+}
+
+/**
+ * True when the account of the row `name` cannot serve the role: it waits on a usage limit, the row has a sign-in stop of its own, or it
+ * is the account of the stopped declared row. A sign-in stop of the declared row stops no other row of its account.
+ */
+export const accountStopped = (paces, declared, name) =>
+  limitRowOf(paces, name) !== null || (paces[declared]?.stopped === true && paces[declared].signInStop !== true && (paces[declared].key ?? null) !== null && paces[name]?.key === paces[declared].key)
+
+/**
+ * The row that takes the Pullfrog login while the Reviewer row (or the moved `holder`) waits on a usage limit or holds a login that a
+ * Pullfrog run found bad (`bad` names such rows), or null: the claude row with the most free slots among the rows that have a known login,
+ * run workers in their window and have no stop, on an account that `accountStopped` leaves open. A row in `bad` never takes the role. A tie goes to the first row in table order.
+ * A weekly pace stop alone never moves the role, because the login still has quota.
+ */
+export const reviewerTarget = ({ rows, paces, known, declared, holder = declared, bad = [] }) => {
+  const limited = limitRowOf(paces, declared) ?? limitRowOf(paces, holder)
+  if (declared === null || (limited === null && !bad.includes(holder))) return null
+  const open = rows.filter((row) => row.name !== declared && row.name !== holder && row.runner === "claude" && row.workers > 0 && known.includes(row.name) && !bad.includes(row.name) && paces[row.name]?.stopped === false && !accountStopped(paces, declared, row.name))
   let best = null
   for (const row of open) if (best === null || paces[row.name].free > paces[best.name].free) best = row
   return best?.name ?? null
 }
+
+/**
+ * A login error in the end of a failed Pullfrog log: the provider rejected the subscription, answered 401 or refused the sign-in.
+ * Precedent: `gh run view --log-failed` prints the log of each failed step (https://cli.github.com/manual/gh_run_view).
+ */
+export const LOGIN_ERROR = /subscription was rejected|\b401\b|authentication/i
 
 /** The logins that Pullfrog comments with: GraphQL names the bot `pullfrog`, REST names it `pullfrog[bot]`. */
 const PULLFROG_LOGINS = ["pullfrog", "pullfrog[bot]"]
@@ -74,12 +100,15 @@ export const validRowName = (name) => typeof name === "string" && TABLE_NAME.tes
  * `<dir>/reviewer-tokens/<table name>` holds the OAuth token of one row (mode 0600). `<dir>/reviewer-holder` names the row whose token
  * the secret holds now. `<dir>/reviewer-move` holds the last move of the role as JSON (`from`, `to` and `at`, with `at` in epoch milliseconds), so a restart keeps it. `swap` sets the secret of every repository to the token of a row, all or nothing: when one repository fails,
  * it sets the repositories that already changed back to the token of the old holder. It records the holder only when every set passed.
+ * `<dir>/reviewer-mixed` records that the repositories may hold different tokens: `swap` writes it when a set failed after another repository changed and the rollback was not possible or did not fully work, and a plain `--reviewer-token` that failed in any repository writes it too. A swap that passed and a plain `--reviewer-token` that passed remove it. While it exists, the driver sets all repositories to the token of the chosen row again, whatever the holder says.
+ * Precedent: Terraform marks an object tainted when a multi step create fails partway, and the next apply replaces it (https://developer.hashicorp.com/terraform/cli/v1.9.x/state/taint).
  * Nothing here prints or returns a token.
  */
 export const reviewerSecretStore = ({ dir, slugs, runGh }) => {
   const tokenFile = (name) => join(dir, "reviewer-tokens", name)
   const holderFile = join(dir, "reviewer-holder")
   const moveFile = join(dir, "reviewer-move")
+  const mixedFile = join(dir, "reviewer-mixed")
   const store = {
     holder: () => {
       try { return readFileSync(holderFile, "utf8").trim() || null } catch { return null }
@@ -92,6 +121,9 @@ export const reviewerSecretStore = ({ dir, slugs, runGh }) => {
     },
     setHolder: (name) => { mkdirSync(dir, { recursive: true }); writeFileSync(holderFile, `${name}\n`) },
     clearHolder: () => { rmSync(holderFile, { force: true }); rmSync(moveFile, { force: true }) },
+    mixed: () => existsSync(mixedFile),
+    markMixed: () => { mkdirSync(dir, { recursive: true }); writeFileSync(mixedFile, "\n") },
+    clearMixed: () => { rmSync(mixedFile, { force: true }) },
     move: () => {
       try {
         const { from, to, at } = JSON.parse(readFileSync(moveFile, "utf8"))
@@ -108,11 +140,16 @@ export const reviewerSecretStore = ({ dir, slugs, runGh }) => {
         const old = store.holder()
         const failed = `the secret did not change in ${slug}`
         if (changed.length === 0) return { ok: false, reason: failed }
-        if (old === null || !store.has(old)) return { ok: false, reason: `${failed}; the rollback of ${changed.join(", ")} is not possible: ${old === null ? "no holder is recorded" : `no saved Pullfrog token for the row ${old}`}` }
+        if (old === null || !store.has(old)) {
+          store.markMixed()
+          return { ok: false, reason: `${failed}; the rollback of ${changed.join(", ")} is not possible: ${old === null ? "no holder is recorded" : `no saved Pullfrog token for the row ${old}`}` }
+        }
         const stuck = []
         for (const done of changed) if (await setOne(done, old) !== 0) stuck.push(done)
+        if (stuck.length > 0) store.markMixed()
         return { ok: false, reason: stuck.length === 0 ? `${failed}; the rollback to the row ${old} worked` : `${failed}; the rollback to the row ${old} failed in ${stuck.join(", ")}` }
       }
+      store.clearMixed()
       store.setHolder(name)
       return { ok: true }
     },

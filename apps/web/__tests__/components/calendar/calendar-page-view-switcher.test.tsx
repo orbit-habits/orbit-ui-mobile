@@ -1,4 +1,5 @@
 import { afterEach, describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
 import React from 'react'
 import { pressRadioKey } from '@/__tests__/support/radio-key'
@@ -1301,6 +1302,7 @@ describe('CalendarPage view switcher', () => {
     rerender(<CalendarPage />)
     expect(screen.getByRole('button', { name: 'notifications.bell' })).toBe(bell)
     expect(screen.getByRole('button', { name: 'calendar.options' })).toHaveAttribute('aria-expanded', 'true')
+    await waitForLazyContent()
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'calendar.showRecurring' }))
     expect(useUIStore.getState().calendarShowRecurring).toBe(false)
     expect(screen.getByRole('radio', { name: 'calendar.view.week' })).toHaveAttribute('aria-checked', 'true')

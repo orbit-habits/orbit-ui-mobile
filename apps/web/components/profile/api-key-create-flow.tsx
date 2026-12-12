@@ -36,7 +36,7 @@ export interface ApiKeyCreateFlowProps {
 }
 
 /** The key, shown once, with its copy control. The reveal sheet and the last step of the create flow both hold it. */
-export function ApiKeyReveal({ createdKey }: Readonly<{ createdKey: ApiKeyCreateResponse }>) {
+export function ApiKeyReveal({ createdKey }: Readonly<{ createdKey: Pick<ApiKeyCreateResponse, 'key'> }>) {
   const t = useTranslations()
   const [copied, setCopied] = useAccountScopedState(false)
   async function copyKey() {
@@ -63,11 +63,11 @@ export function ApiKeyScopeList({ scopes, onChange, disabled, showQuestion }: Re
   const questionId = useId()
   const question = t('profile.apiKeys.scopeLabel')
   const list = (
-    <div role="group" aria-label={showQuestion ? undefined : question} aria-labelledby={showQuestion ? questionId : undefined} className="flex flex-col">
+    <fieldset aria-label={showQuestion ? undefined : question} aria-labelledby={showQuestion ? questionId : undefined} className="flex min-w-0 flex-col">
       {API_KEY_SCOPE_OPTIONS.map(({ scope, labelKey }) => (
         <CheckRow key={scope} selection label={t(labelKey)} checked={scopes.includes(scope)} disabled={disabled} onChange={(checked) => onChange(toggleApiKeyScope(scopes, scope, checked))} />
       ))}
-    </div>
+    </fieldset>
   )
   if (!showQuestion) return list
   return (

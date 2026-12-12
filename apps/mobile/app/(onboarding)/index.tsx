@@ -3,11 +3,11 @@ import {
   useBufferOnboardingActions,
 } from '@/components/onboarding/onboarding-actions-context'
 import { OnboardingFlow } from '@/components/onboarding/onboarding-flow'
-import { useFlag } from '@/hooks/use-flag'
+import { useGuidedOnboarding } from '@/hooks/use-guided-onboarding'
 
 export default function OnboardingScreen() {
   const actions = useBufferOnboardingActions()
-  const guided = useFlag('orbit_guided_flows')
+  const guided = useGuidedOnboarding()
 
   return (
     <OnboardingActionsProvider actions={actions} isLive={false}>

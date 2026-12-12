@@ -68,11 +68,11 @@ The workflows push to `ghcr.io/<owner>/`, so the image paths change with the rep
 
 After a transfer, do these steps before the next release:
 
-1. Give each web service a GHCR registry credential that can pull the packages of the new owner.
+1. Make the `orbit-web` package of the new owner public (package settings, Danger Zone, Change visibility), or give each web service a GHCR registry credential that can pull it. GitHub has no API for package visibility. A new package under an organization starts private.
 2. Set the image of each service with [`PATCH /v1/services/{serviceId}`](https://api-docs.render.com/reference/update-service). Send `image.ownerId`, `image.imagePath` and `image.registryCredentialId`.
 3. Do the same for the API services, and set the `GHCR_OWNER` repository variable in `orbit-api`.
 
-The image must exist under the new path before step 2. The build job runs beside the check, so a release that stops there still pushes the image.
+The image must exist under the new path before step 2. Render fetches the image when it takes the PATCH. A private package with no credential gets HTTP 400 `unable to fetch image with provided input`, and the service keeps the old path. The build job runs beside the check, so a release that stops there still pushes the image.
 
 ## Streaming shutdown
 

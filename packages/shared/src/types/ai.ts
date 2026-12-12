@@ -116,6 +116,7 @@ export const pendingOperationItemSchema = z.object({
   itemId: z.string(),
   entityId: z.string().nullable(),
   entityName: z.string(),
+  entityDetail: z.string().nullish(),
   entityEmoji: z.string().nullish(),
   habitType: z.string().nullish(),
   fields: z.array(pendingOperationChangeSchema),

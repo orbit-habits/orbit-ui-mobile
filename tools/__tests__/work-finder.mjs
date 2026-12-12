@@ -10,6 +10,9 @@ const run = (workflowName, conclusion, minutesAgo, extra = {}) => ({ databaseId:
 const ciCases = () => {
   same("lib/work-finder.mjs: the newest finished run of a workflow decides, so a fixed workflow is no failure", failingRuns([run("Test", "failure", 30), run("Test", "success", 5), run("Lint", "failure", 10)]).map((entry) => entry.workflow), ["Lint"])
   same("lib/work-finder.mjs: a run that is not finished, cancelled or skipped is no failure", failingRuns([run("A", "", 1, { status: "in_progress" }), run("A", "cancelled", 2), run("B", "skipped", 1), run("C", "timed_out", 1)]).map((entry) => entry.workflow), ["C"])
+  same("lib/work-finder.mjs: a failed manual dispatch run is no red main, and a failed push or schedule run is", failingRuns([run("Pullfrog", "failure", 1, { event: "workflow_dispatch" }), run("Desktop Build", "failure", 2, { event: "push" }), run("Codeql", "failure", 3, { event: "schedule" })]).map((entry) => entry.workflow), ["Desktop Build", "Codeql"])
+  same("lib/work-finder.mjs: a newer dispatch run does not hide the push run of the same workflow", [failingRuns([run("Test", "success", 1, { event: "workflow_dispatch" }), run("Test", "failure", 5, { event: "push" })]).length, failingRuns([run("Test", "failure", 1, { event: "workflow_dispatch" }), run("Test", "success", 5, { event: "push" })]).length], [1, 0])
+  same("lib/work-finder.mjs: an unfinished newest run keeps an older failing run of the workflow from being new work", failingRuns([run("A", "", 1, { status: "in_progress" }), run("A", "failure", 9)]).length, 0)
   const finding = ciFinding({ repoKey: "ui", slug: "o/r", run: failingRuns([run("Test", "failure", 3)])[0] })
   same("lib/work-finder.mjs: a failing run is a Bug finding keyed by its run id, so a new failing run is a new finding", [finding.key, finding.labels, finding.title], ["ci ui Test 997", ["repo:ui", "Bug"], "Main is red: Test in o/r"])
 }
