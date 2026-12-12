@@ -7,8 +7,7 @@ import { apiEnv, bridge, createSql, dropSql, flagsSql, parseArgs, retrospectiveB
 const recap = { period: "week", metrics: { completed: 12 }, dateFrom: "2026-11-01", dateTo: "2026-11-07", insights: ["dropped"] }
 const reply = (text) => ({ ok: true, status: 200, text: async () => text, headers: { get: () => "text/plain" }, arrayBuffer: async () => new TextEncoder().encode(text).buffer })
 
-const KEY = Buffer.alloc(32, 1).toString("base64")
-const SQL = createSql(Buffer.alloc(16, 1).toString("hex"))
+const CREATE = createSql("").create
 const CLEANUP = ["kill SIGTERM", "close log", "sleep 1000", "drop"]
 
 /** One run with every seam as a recorder, so no case reaches git, dotnet, docker or a port. `log` holds each step in its order. */
@@ -22,10 +21,11 @@ const runWith = async ({ fails, exitCode = null, health = [200], child = () => 0
     if (line === fails) throw new Error(`failed: ${line}`)
   }
   let probes = 0
+  let draws = 0
   const code = await run(["--worktree", worktree, "--", "node", "seed.mjs"], {}, {
-    randomBytes: (size) => Buffer.alloc(size, 1),
+    randomBytes: (size) => Buffer.alloc(size, ++draws),
     exec: (command, args) => (step(`${command} ${(args[0] === "-C" ? args.slice(2) : args).join(" ")}`), "abc123\n"),
-    psql: (sql, db) => step(sql === dropSql ? "drop" : sql === SQL.reset ? "reset" : sql === SQL.create ? "create" : sql === flagsSql ? `flags ${db}` : `sql ${sql}`),
+    psql: (sql, db) => step(sql === dropSql ? "drop" : sql.includes("CREATE ROLE") ? "reset" : sql === CREATE ? "create" : sql === flagsSql ? `flags ${db}` : `sql ${sql}`),
     spawnApi: (args, options) => {
       step("spawn api")
       Object.assign(seen, { args, options })
@@ -57,7 +57,7 @@ const lifecycle = async () => {
   const worktree = join(root, "api", "new")
   const ok = await runWith()
   same("run builds, creates the database, starts the API, runs the command, then cleans up", [ok.code, ok.log], [0, ["git fetch -q origin", "git rev-parse origin/main", "git worktree prune", `git worktree add --detach ${worktree} abc123`, "dotnet build src/Orbit.Api -v q", "reset", "create", "open log", "spawn api", "flags orbit_store_capture", "listen 5055", "child node seed.mjs", "close bridge", ...CLEANUP]])
-  same("run gives the API and the command the same seal key", [ok.options.env.Encryption__Key, ok.childKey], [KEY, KEY])
+  T("run gives the API and the command the same seal key", Buffer.from(ok.childKey, "base64").length === 32 && ok.options.env.Encryption__Key === ok.childKey, `API ${ok.options.env.Encryption__Key}, command ${ok.childKey}`)
   same("run starts the built API in the worktree on the upstream port", [ok.options.cwd, ok.args.includes("--no-build"), ok.args.at(-1)], [worktree, true, "http://127.0.0.1:5057"])
 
   const kept = join(stage("api/kept/.git", "gitdir"), "..")
