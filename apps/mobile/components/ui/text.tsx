@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import Animated, { type AnimatedStyle } from 'react-native-reanimated'
 import { Text as NativeText, type StyleProp, type TextProps as NativeTextProps, type TextStyle } from 'react-native'
 import { APPLE_SIGN_IN_BUTTON, emphasisWeight, typeRoles, type TypeRole, type TypeRoleColor, type TypeRoleName } from '@orbit/shared/theme'
 import type { ThemeMode } from '@orbit/shared/types/profile'
@@ -13,6 +14,8 @@ export type TextTone = TypeRoleColor | 'statusBadText'
 
 /** The colour tokens of a control label: a `TextTone`, the `on` tones that are the ink on a filled pill, and `appleInk`, the Sign in with Apple ink for the theme. */
 export type ControlTextTone = TextTone | 'fgOnPrimary' | 'bg' | 'fgOnBad' | 'fgOnOverdue' | 'appleInk'
+
+const AnimatedNativeText = Animated.createAnimatedComponent(NativeText)
 
 const FACES: Record<TypeRole['family'], Record<TypeRole['weight'], string>> = {
   sans: { 400: 'Geist_400Regular', 500: 'Geist_500Medium', 600: 'Geist_600SemiBold', 700: 'Geist_600SemiBold' },
@@ -50,7 +53,7 @@ export function typeStyle({ role, size, weight, leading, emphasis }: Typography)
 export interface TextLines { count: number; firstLineHeight: number }
 
 type TextHostProps = Omit<NativeTextProps, 'style' | 'children' | 'numberOfLines' | 'ellipsizeMode' | 'role'>
-type TextProps = Readonly<TextHostProps & Typography & { slot?: string; fit: TextFit; onLines?: (lines: TextLines) => void; tone?: TextTone; align?: keyof typeof ALIGN; lines?: 1 | 2; underline?: boolean; legacyStyle?: StyleProp<TextStyle>; children: ReactNode }>
+type TextProps = Readonly<TextHostProps & Typography & { slot?: string; fit: TextFit; onLines?: (lines: TextLines) => void; tone?: TextTone; align?: keyof typeof ALIGN; lines?: 1 | 2; underline?: boolean; legacyStyle?: StyleProp<TextStyle>; pressTint?: AnimatedStyle<TextStyle>; children: ReactNode }>
 
 function useLineReport(user: boolean, onLines: ((lines: TextLines) => void) | undefined, onTextLayout: NativeTextProps['onTextLayout']) {
   const [taken, setTaken] = useState(1)
@@ -64,19 +67,20 @@ function useLineReport(user: boolean, onLines: ((lines: TextLines) => void) | un
 }
 
 /** `Text` for a control that renders without the app theme, such as the error screen button: it takes its own tokens. */
-export function ThemedText({ tokens, themeMode, role, size, weight, leading, emphasis, fit, tone, align, lines = 1, underline = false, slot, legacyStyle, onLines, onTextLayout, children, ...host }: Readonly<Omit<TextProps, 'tone'> & { tone?: ControlTextTone; tokens: AppTokensV2; themeMode: ThemeMode }>) {
+export function ThemedText({ tokens, themeMode, role, size, weight, leading, emphasis, fit, tone, align, lines = 1, underline = false, slot, legacyStyle, pressTint, onLines, onTextLayout, children, ...host }: Readonly<Omit<TextProps, 'tone'> & { tone?: ControlTextTone; tokens: AppTokensV2; themeMode: ThemeMode }>) {
   const name = tone ?? (role ? typeRoles[role].colorToken : undefined)
   const user = fit === 'user'
   const color = name === 'appleInk' ? APPLE_SIGN_IN_BUTTON.colors[themeMode].ink : name ? tokens[name] : undefined
   const { taken, report } = useLineReport(user, onLines, onTextLayout)
   const drawn = typeStyle({ role, size, weight, leading, emphasis })
   const readable = !user && taken >= 2 ? { lineHeight: Math.max(drawn.lineHeight ?? 0, (drawn.fontSize ?? 14) * READABLE_LEADING) } : null
+  const Host = (pressTint ? AnimatedNativeText : NativeText) as typeof AnimatedNativeText
   return (
-    <NativeText {...host} {...(slot ? { 'data-slot': slot } : null)} data-fit={fit} numberOfLines={user ? lines : undefined} ellipsizeMode={user ? 'tail' : undefined}
+    <Host {...host} {...(slot ? { 'data-slot': slot } : null)} data-fit={fit} numberOfLines={user ? lines : undefined} ellipsizeMode={user ? 'tail' : undefined}
       onTextLayout={report}
-      style={[drawn, readable, FIT_STYLE[fit], color ? { color } : null, align || role ? { textAlign: ALIGN[align ?? 'start'] } : null, underline ? { textDecorationLine: 'underline' } : null, legacyStyle]}>
+      style={[drawn, readable, FIT_STYLE[fit], color ? { color } : null, align || role ? { textAlign: ALIGN[align ?? 'start'] } : null, underline ? { textDecorationLine: 'underline' } : null, legacyStyle, pressTint]}>
       {children}
-    </NativeText>
+    </Host>
   )
 }
 

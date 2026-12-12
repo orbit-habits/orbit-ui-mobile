@@ -1,5 +1,6 @@
 import { useState, type ComponentProps, type Ref } from 'react'
 import { ScrollView, StyleSheet, Text as NativeText, View, type TextProps, type TextStyle } from 'react-native'
+import type { AnimatedStyle } from 'react-native-reanimated'
 import { Text, typeStyle } from '@/components/ui/text'
 
 export type PersonalTextTypography = Pick<ComponentProps<typeof Text>, 'role' | 'size' | 'weight' | 'tone' | 'leading' | 'underline'>
@@ -11,6 +12,7 @@ type PersonalTextProps = Omit<TextProps, 'children' | 'numberOfLines' | 'ellipsi
   unclamped?: boolean
   onClampedChange?: (clamped: boolean) => void
   accessibilityRef?: Ref<View>
+  pressTint?: AnimatedStyle<TextStyle>
 }
 
 function wordLines(text: string, measuredLines: readonly string[]) {
@@ -39,7 +41,7 @@ function lineShape(drawn: TextStyle, declared: boolean, leading: PersonalTextTyp
   return { leading, style: { lineHeight: grows ? Math.max(drawn.lineHeight ?? 0, minimumLineHeight) : drawn.lineHeight ?? minimumLineHeight } }
 }
 
-export function PersonalText({ children, lines: lineLimit = 2, expanded = false, unclamped = false, onClampedChange, accessibilityRef, role, size, weight, tone, leading, underline, ...props }: Readonly<PersonalTextProps>) {
+export function PersonalText({ children, lines: lineLimit = 2, expanded = false, unclamped = false, onClampedChange, accessibilityRef, pressTint, role, size, weight, tone, leading, underline, ...props }: Readonly<PersonalTextProps>) {
   const [measurement, setMeasurement] = useState<{ text: string; lines: string[] }>()
   const typography = { role, size, weight, tone, leading, underline }
   const declared = [role, size, weight, leading].some((value) => value !== undefined)
@@ -62,14 +64,14 @@ export function PersonalText({ children, lines: lineLimit = 2, expanded = false,
   const measuringStyle = [declared ? typeStyle(typography) : null, styles.measurement]
   if ((singleToken || lineLimit === 1) && !expanded && onClampedChange) return <View ref={accessibilityRef} accessible accessibilityRole={props.accessibilityRole} accessibilityLabel={props.accessibilityLabel ?? children} style={styles.container}>
     <NativeText accessible={false} importantForAccessibility="no-hide-descendants" style={measuringStyle} onTextLayout={measure} textBreakStrategy="simple" android_hyphenationFrequency="none">{children}</NativeText>
-    <Text {...typography} fit="user" accessibilityLabel={children} {...props} accessible={false}>{children}</Text>
+    <Text {...typography} pressTint={pressTint} fit="user" accessibilityLabel={children} {...props} accessible={false}>{children}</Text>
   </View>
-  if ((singleToken || lineLimit === 1) && !expanded) return <Text {...typography} fit="user" accessibilityLabel={children} {...props}>{children}</Text>
+  if ((singleToken || lineLimit === 1) && !expanded) return <Text {...typography} pressTint={pressTint} fit="user" accessibilityLabel={children} {...props}>{children}</Text>
   return <View ref={accessibilityRef} testID={props.testID} style={styles.container} accessible accessibilityRole={props.accessibilityRole} accessibilityLanguage={props.accessibilityLanguage} accessibilityHint={props.accessibilityHint} accessibilityLabel={props.accessibilityLabel ?? children}>
     {!singleToken ? <NativeText {...props} accessible={false} importantForAccessibility="no-hide-descendants" style={measuringStyle} numberOfLines={undefined} ellipsizeMode="clip" textBreakStrategy="simple" android_hyphenationFrequency="none" onTextLayout={measure}>{children}</NativeText> : null}
     {visibleLines.map((line, index) => expanded
-      ? <ScrollView key={index} horizontal><Text {...typography} leading={visible.leading} fit="user" {...props} accessible={false} legacyStyle={visible.style}>{line}</Text></ScrollView>
-      : <Text {...typography} leading={visible.leading} fit="user" {...props} key={index} accessible={false} legacyStyle={visible.style}>{line}</Text>)}
+      ? <ScrollView key={index} horizontal><Text {...typography} pressTint={pressTint} leading={visible.leading} fit="user" {...props} accessible={false} legacyStyle={visible.style}>{line}</Text></ScrollView>
+      : <Text {...typography} pressTint={pressTint} leading={visible.leading} fit="user" {...props} key={index} accessible={false} legacyStyle={visible.style}>{line}</Text>)}
   </View>
 }
 

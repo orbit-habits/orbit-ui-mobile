@@ -1,9 +1,17 @@
 import React from 'react'
 import { StyleSheet, type StyleProp, type TextStyle } from 'react-native'
 import { describe, expect, it, vi } from 'vitest'
+import { PersonalText } from '@/components/ui/personal-text'
 import { Text } from '@/components/ui/text'
 
 const TestRenderer = require('react-test-renderer')
+
+vi.mock('react-native-reanimated', async (importOriginal) => {
+  const actual = await importOriginal<{ default: object }>()
+  const { createElement } = await import('react')
+  const createAnimatedComponent = (component: React.ElementType) => (props: object) => createElement('AnimatedHost', null, createElement(component, props))
+  return { ...actual, default: { ...actual.default, createAnimatedComponent } }
+})
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 
@@ -15,7 +23,7 @@ function render(element: React.ReactElement) {
   const host = () => tree.root.findAll((node) => node.type === 'Text')[0]!
   const lay = (lines: { text: string; height: number }[]) => TestRenderer.act(() => { (host().props.onTextLayout as (event: unknown) => void)({ nativeEvent: { lines } }) })
   const lineHeight = () => StyleSheet.flatten(host().props.style as StyleProp<TextStyle>).lineHeight
-  return { host, lay, lineHeight }
+  return { tree, host, lay, lineHeight }
 }
 
 describe('Text lines (mobile)', () => {
@@ -51,5 +59,38 @@ describe('Text lines (mobile)', () => {
   it('leaves a person-typed text without a layout handler and a line height change', () => {
     const { host } = render(<Text fit="user" role="row">Typed by a person</Text>)
     expect(host().props.onTextLayout).toBeUndefined()
+  })
+})
+
+describe('Text press tint (mobile)', () => {
+  const pressTint = { color: '#123456' }
+  const texts = (element: React.ReactElement) => {
+    const { root } = render(element).tree
+    const hosts = root.findAll((node) => node.type === 'Text' && node.props['data-fit'] !== undefined)
+    const animated = root.findAll((node) => node.type === 'AnimatedHost')
+    return { hosts, animated, colors: hosts.map((node) => StyleSheet.flatten(node.props.style as StyleProp<TextStyle>).color) }
+  }
+
+  it('renders the animated host and puts the tint over the tone', () => {
+    const { animated, colors } = texts(<Text fit="label" tone="fg1" pressTint={pressTint}>Read</Text>)
+    expect(animated).toHaveLength(1)
+    expect(colors).toEqual(['#123456'])
+  })
+
+  it('renders the plain host when it has no tint', () => {
+    const { hosts, animated } = texts(<Text fit="label" tone="fg1">Read</Text>)
+    expect(animated).toHaveLength(0)
+    expect(hosts).toHaveLength(1)
+  })
+
+  it.each([
+    ['one word', <PersonalText key="word" pressTint={pressTint}>Read</PersonalText>, 1],
+    ['a measured one-word name', <PersonalText key="measured" pressTint={pressTint} onClampedChange={() => {}}>Read</PersonalText>, 1],
+    ['two lines', <PersonalText key="lines" pressTint={pressTint}>Read every day</PersonalText>, 1],
+    ['expanded lines', <PersonalText key="expanded" pressTint={pressTint} expanded>Read every day</PersonalText>, 1],
+  ])('tints the personal text of %s', (_name, element, count) => {
+    const { animated, colors } = texts(element)
+    expect(animated).toHaveLength(count)
+    expect(colors).toEqual(Array(count).fill('#123456'))
   })
 })
