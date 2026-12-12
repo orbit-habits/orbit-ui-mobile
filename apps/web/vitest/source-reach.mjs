@@ -5,6 +5,8 @@ const testSupportFile = /[\\/]__tests__[\\/].*\.[cm]?[jt]sx?$/
 const readsDisk = /\b(?:readdirSync|readFileSync|execFileSync|spawnSync|execSync)\(/
 const quoted = /(['"`])([^'"`\n$\\]{2,200})\1/g
 const extensions = ['', '.ts', '.tsx', '.mjs']
+// Vite parses these or loads them as assets. Any other file a glob reaches (Markdown, Rust, Kotlin, XML) gets an empty module, because Vitest transforms each edge to build the graph and the JS parser rejects them.
+const loadableFile = /\.(?:[cm]?[jt]sx?|json|css|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf)$/
 const skippedTrees = ['**/node_modules/**', '**/__tests__/**']
 
 /** Whether a test lists the web root itself (`const root = process.cwd()`), as a root of its own or as a member of a root list. */
@@ -39,21 +41,23 @@ function globsFor(target, file) {
 
 /**
  * Appends one lazy import.meta.glob to each `__tests__` file that reads files from disk, with an edge to each file or directory
- * tree the file names, so `vitest --changed` selects the test when one of them changes. The glob loads files as raw text, so a markdown or YAML file never goes through the JS parser. The glob is appended, so no line of the
+ * tree the file names, so `vitest --changed` selects the test when one of them changes. The glob is appended, so no line of the
  * test moves, and it is never called. webRoot is the absolute path of apps/web; the caller passes it because the config is also
  * imported by a test, where import.meta.url is no file URL.
  */
 export function sourceReach(webRoot) {
+  const repoRoot = path.resolve(webRoot, '../..')
   return {
     name: 'orbit:source-reach',
     enforce: 'pre',
     transform(code, id) {
+      if (!id.includes('?') && !id.includes('node_modules') && !loadableFile.test(id) && id.startsWith(repoRoot + path.sep)) return { code: 'export default \'\'', map: null }
       const file = id.split('?')[0]
       if (!testSupportFile.test(file) || !file.startsWith(path.join(webRoot, '__tests__') + path.sep) || !readsDisk.test(code)) return null
       const targets = readsWebRoot(code) ? [webRoot, ...pathsReadBy(code, file, webRoot)] : pathsReadBy(code, file, webRoot)
       if (targets.length === 0) return null
       const patterns = [...new Set(targets.flatMap((target) => globsFor(target, file))), ...skippedTrees.map((tree) => `!${tree}`)]
-      return { code: `${code}\nconst __orbitSourceReach = import.meta.glob(${JSON.stringify(patterns)}, { query: '?raw' })\n`, map: null }
+      return { code: `${code}\nconst __orbitSourceReach = import.meta.glob(${JSON.stringify(patterns)})\n`, map: null }
     },
   }
 }

@@ -7,6 +7,21 @@ import vitestConfig from '../../vitest.config'
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
+async function transform(url: string) {
+  const server = await createServer({
+    root: webRoot,
+    configFile: false,
+    logLevel: 'silent',
+    plugins: vitestConfig.plugins,
+    server: { middlewareMode: true, hmr: false, watch: null },
+  })
+  try {
+    return await server.environments.ssr.transformRequest(url)
+  } finally {
+    await server.close()
+  }
+}
+
 async function reach(testFile: string): Promise<string[]> {
   const server = await createServer({
     root: webRoot,
@@ -17,7 +32,7 @@ async function reach(testFile: string): Promise<string[]> {
   })
   try {
     const test = await server.environments.ssr.transformRequest(testFile)
-    return (test?.dynamicDeps ?? []).map((dep) => dep.replace(/\?raw$/, ''))
+    return test?.dynamicDeps ?? []
   } finally {
     await server.close()
   }
@@ -47,5 +62,10 @@ describe('source reach for tests that read source files from disk', () => {
 
   it('leaves a test that reads no file from disk without an edge', async () => {
     expect(await reach('/__tests__/config/layout-env.test.ts')).not.toContain('/components/ui/pill-button.tsx')
+  })
+
+  it('transforms a Markdown file that a test reads, so the graph walk does not fail on it', async () => {
+    const result = await transform(`/@fs${path.resolve(webRoot, '../../DESIGN.md')}`)
+    expect(result?.code).toMatch(/default/)
   })
 })
