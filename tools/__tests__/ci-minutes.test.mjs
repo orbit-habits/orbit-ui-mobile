@@ -32,5 +32,5 @@ test("no aggregate layout job repeats a red layout shard, and a shard runs only 
   assert.match(shards.if, /needs\.plan\.outputs\.layout-pending != '\[\]'/)
   assert.deepEqual(shards.needs, ["plan", "build"])
   assert.equal(shards.steps.some((step) => step.run?.includes("build:hermetic")), false)
-  assert.ok(shards.steps.some((step) => step.run?.includes('--test-list "$RUNNER_TEMP/layout-shards/shard-${{ matrix.shard }}.txt" --max-failures=3')))
+  assert.ok(shards.steps.some((step) => step.run?.includes('--test-list "$RUNNER_TEMP/layout-shards/shard-${{ matrix.shard }}.txt" --max-failures=15')))
 })
