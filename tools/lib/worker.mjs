@@ -76,7 +76,7 @@ export const WORKER_SKILLS_OFF = Object.freeze([
   "android-release", "audit-security", "dev-server", "driver", "flag", "investigate", "ios-release", "morning", "over-limit", "progress", "questions", "release", "ticket",
 ])
 
-/** The GitHub writes that a code worker may never run, and the questions run and the harness review may. The `gh` hook blocks every other write of a code worker. */
+/** The GitHub writes that a code worker may never run, and the questions run and the harness review may, and the read of the coding standards, which only the review loads. The `gh` hook blocks every other write of a code worker. */
 export const CODE_WORKER_DENY = Object.freeze([
   "Bash(git push*)",
   "Bash(gh pr create*)",
@@ -84,6 +84,7 @@ export const CODE_WORKER_DENY = Object.freeze([
   "Bash(gh issue close*)",
   "Bash(gh issue comment*)",
   "Bash(gh issue edit*)",
+  "Read(**/CODING_STANDARDS.md)",
 ])
 
 const GH_HOOK = fileURLToPath(new URL("./worker-gh-hook.mjs", import.meta.url))

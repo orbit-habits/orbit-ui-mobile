@@ -3412,17 +3412,19 @@ const cliCases = async () => {
   T("drive: the state directory of the tick tests exists only inside the test root", !existsSync(join(root, "drive-tick-state-missing")))
 }
 
-/** The class rule that every fix order and ci-fix order holds, in the words of the owner answers that cleared each cap. */
-const CLASS_WORDS = [/Fix the whole class of each finding in this round/, /Search the whole tree for every instance of the class/, /Fix each instance/, /List each path in the commit message/, /Add a test that fails without the fix/]
+/** The words of the fix order and of the ci-fix order: the worker fixes only what the review or the checks named. */
+const FINDINGS_WORDS = [/Fix only the findings below/, /Change no line that they do not need/, /the class of each finding has its own ticket/, /add a test that fails without the fix/]
+const CHECKS_WORDS = [/Fix what the failed checks name/, /Run each failed check red before the fix and green after it/, /Search the tree for no other failure/]
+const OLD_WORDS = /whole tree|whole class|Fix each instance|List each path/
 
 const classCases = async () => {
   const finding = review(CHANGES_REQUESTED, HEAD, -5 * MINUTE, { blocking: [{ path: "tools/a.mjs", line: 3, body: "BLOCKING: the scope list lacks tools" }] })
   const fix = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { reviews: [finding] })] } })
   await fix.run()
-  T("drive: the fix order for one finding tells the worker to fix the whole class, search the tree, list each path and add a failing test", fix.launched.length === 1 && CLASS_WORDS.every((words) => words.test(orderText(fix))))
+  T("drive: the fix order for one finding tells the worker to fix only the findings and add a failing test, and asks for no search of the tree", fix.launched.length === 1 && FINDINGS_WORDS.every((words) => words.test(orderText(fix))) && !OLD_WORDS.test(orderText(fix)))
   const red = scenario({ tickets: [ticket(7)], pulls: { ui: [pull(30, { checks: [check("Unit Tests", "FAILURE")], comments: [comment("ticket", "T"), RERAN] })] } })
   await red.run()
-  T("drive: the ci-fix order for one failed check holds the same class rule", red.launched.length === 1 && CLASS_WORDS.every((words) => words.test(orderText(red))))
+  T("drive: the ci-fix order for one failed check holds the checks rule and no class rule", red.launched.length === 1 && CHECKS_WORDS.every((words) => words.test(orderText(red))) && !OLD_WORDS.test(orderText(red)))
 }
 
 /** Heads whose only new commit is a clean merge of the base, from the recorded pull requests: landing#150 and ui#2528. */
