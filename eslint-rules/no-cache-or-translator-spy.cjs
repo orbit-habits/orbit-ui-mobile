@@ -63,7 +63,7 @@ module.exports = {
       const name = nameOf(spy)
       const text = sourceCode.getText(spy)
       if (TRANSLATORS.has(name)) context.report({ node, messageId: "translatorSpy", data: { name: text } })
-      else if (QUERY_CLIENT_METHODS.has(name) || aliases.has(text) || (spy.type === "Identifier" && spyBindings.has(spy.name)) || (spy.type === "Identifier" && isQueryClientSpyOn(spy))) {
+      else if (QUERY_CLIENT_METHODS.has(name) || aliases.has(text) || spyBindings.has(name) || (spy.type === "Identifier" && isQueryClientSpyOn(spy))) {
         context.report({ node, messageId: "cacheSpy", data: { name: text } })
       }
     }

@@ -32,6 +32,7 @@ ruleTester.run('no-cache-or-translator-spy', require('../no-cache-or-translator-
     cache('expect(queryClient.setQueryData.mock.calls[0]?.[1]).toEqual([])'),
     cache("function mount() { const invalidate = vi.spyOn(client, 'invalidateQueries'); return { invalidate } }\nconst { invalidate } = mount()\nexpect(invalidate).toHaveBeenCalledWith({ queryKey: k })"),
     cache("function mount() { const fetch = vi.spyOn(client, 'fetchQuery'); return { fetch } }\nconst { fetch } = mount()\nexpect(fetch).toHaveBeenCalledTimes(2)"),
+    cache("function mount() { const invalidate = vi.spyOn(client, 'invalidateQueries'); return { invalidate } }\nconst harness = mount()\nexpect(harness.invalidate).toHaveBeenCalledWith({ queryKey: k })"),
     translator("expect(t).toHaveBeenCalledWith('errors.api.accountChanged')"),
     translator('expect(inputs.t).toHaveBeenLastCalledWith(key)'),
   ],
