@@ -2371,6 +2371,7 @@ export const planPull = async (env, mem, tickContext, pull) => {
   // A retarget updates the branch, so it waits while the ticket carries `owner-work`. The pull request keeps its base, so its diff stays its own.
   if (needsRetarget && !ticket?.labels.includes(OWNER_WORK)) {
     const plain = [{ type: "retarget", base: state.defaultBranch }, { type: "update" }, request(PLAIN_REQUEST)]
+    // The retarget fires `pull_request` `edited`, which runs `PR Metadata`, a required check of main, at the head again. The merge waits for that run (`settles`), and a wait that ends without green takes the rest of the plain path.
     // A stacked pull request whose parent merged in this tick lands in the same tick when it holds the merged head of its parent and meets the bar on main, with the required checks of main. Otherwise it takes the plain retarget path.
     if (!viaStack || !mergedPulls.has(below.at(-1)) || below[0].baseRef !== state.defaultBranch) return plain
     // The child must hold the head that its parent merged at. A review fix of the parent after the child launched leaves the old copy in the child, and its diff against the parent hides that. The squash merge of the child would restore the lines that the fix removed.
@@ -2379,7 +2380,7 @@ export const planPull = async (env, mem, tickContext, pull) => {
     await Promise.all([fetchPull(env, repoPath, pull, state.defaultBranch), fetchPull(env, repoPath, parent)])
     if ((await env.git(repoPath, ["merge-base", "--is-ancestor", parent.headSha, pull.headSha])).status !== 0) return plain
     const onMain = await planPull(env, mem, { ...tickContext, stackBelow: below }, { ...pull, baseRef: state.defaultBranch, requiredChecks: below[0].requiredChecks })
-    return onMain.some((action) => action.type === "merge") ? [{ type: "retarget", base: state.defaultBranch }, ...onMain] : plain
+    return onMain.some((action) => action.type === "merge") ? [{ type: "retarget", base: state.defaultBranch }, ...onMain.map((action) => (action.type === "merge" ? { ...action, settles: plain.slice(1) } : action))] : plain
   }
   // A newer ticket change comes before every review, order and merge of the head, so the pull request never merges an older ticket.
   const applyChange = (change) => {
@@ -2989,6 +2990,29 @@ const mergePull = async (env, mem, repoKey, pull) => {
   await applyRequiredChecks(env, repoKey, { before }).catch((error) => requiredChecksError(env, mem, repoKey, error))
 }
 
+/** The wait for the checks of a head after a retarget: the job of `PR Metadata` stops after 3 minutes (`timeout-minutes` of .github/workflows/pr-metadata.yml). The first read comes one poll later, because the run of the `edited` event queues a moment after the base changes. */
+const SETTLE_MS = 3 * 60 * 1000
+const SETTLE_POLL_MS = 10 * 1000
+
+/** True while a check of a head has not finished. */
+const checkPending = (node) => (node.__typename === "CheckRun" ? node.status !== "COMPLETED" : node.state === "PENDING" || node.state === "EXPECTED")
+
+/**
+ * True when every required check of the head of a retargeted pull request is green at its newest run, read again from GitHub. It waits while a check
+ * runs, and it ends false when a check failed, when the head moved, or when SETTLE_MS pass. The pull request keeps no stale copy of the checks that it read before the retarget.
+ */
+const settledAfterRetarget = async (env, repoKey, pull) => {
+  const until = env.now() + SETTLE_MS
+  // The wait takes its own timer: a wake of the tick must not end it.
+  for (;;) {
+    await env.sleep(SETTLE_POLL_MS, {})
+    const fresh = await env.github.readPull(repoKey, pull.number)
+    if (fresh.headSha !== pull.headSha) return false
+    if (checksGreen(fresh)) return true
+    if (!fresh.checks.some(checkPending) || env.now() >= until) return false
+  }
+}
+
 /** The squash commit of a merged pull request, or null when GitHub does not name it. The merge went through, so a failed read never fails it. */
 const squashOf = async (env, repoKey, pull) => {
   const oid = (await env.gh(["pr", "view", String(pull.number), "--repo", env.slugOf(repoKey), "--json", "mergeCommit", "--jq", ".mergeCommit.oid"]).catch(() => "")).trim()
@@ -3257,6 +3281,11 @@ const executeAction = async (env, mem, ctx, pull, action) => {
     // and a merge candidate whose changed code path main gained after the CI started needs a new CI on the new base.
     case "update": return updateBranch(env, repoKey, pull)
     case "merge":
+      if (action.settles && !await settledAfterRetarget(env, repoKey, pull)) {
+        log(env, `${repoKey}#${pull.number}`, "wait", "the checks of the retargeted head are not green: update and request, no merge")
+        for (const next of action.settles) if (next.type !== "none") await executeAction(env, mem, ctx, pull, next)
+        return undefined
+      }
       // A child that stacks on this pull request and merges in this tick holds this squash commit's content, so its check of unseen paths drops it.
       await mergePull(env, mem, repoKey, pull)
       pull.mergeCommit = await squashOf(env, repoKey, pull)
