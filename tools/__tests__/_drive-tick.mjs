@@ -451,6 +451,58 @@ const stackCases = async () => {
   await merged.run()
   same("drive: a stacked child whose parent merged is retargeted to main, updated, and asked for a review, and it does not merge in that tick", [only(merged.calls, "merge").map((call) => call[2]), only(merged.calls, "retarget"), only(merged.calls, "updateBranch"), commentsOf(merged.calls, 31)], [[30], [["retarget", "ui", 31, "main"]], [["updateBranch", "ui", 31]], [marked("record", `driver update-branch -> ${NEXT_HEAD}`), marked("request", PLAIN)]])
   same("drive: the order of the calls on a stacked child after its parent merged is merge, retarget, update, request", merged.calls.map((call) => call[0]).filter((name) => ["merge", "retarget", "updateBranch", "comment"].includes(name)), ["merge", "retarget", "updateBranch", "comment", "comment"])
+  const third = "f".repeat(40)
+  const chain = [ticket(5), ticket(6, { blockedBy: [blocker(5)] }), ticket(7, { blockedBy: [blocker(6)] })]
+  const stack = async (overrides = {}, { diverged = false } = {}) => {
+    const scene = scenario({ tickets: chain, pulls: { ui: [level(30, 5, "chore/ticket-5", "main", HEAD, overrides[30]), level(31, 6, "chore/ticket-6", "chore/ticket-5", second, overrides[31]), level(32, 7, "chore/ticket-7", "chore/ticket-6", third, overrides[32])] }, routes: [["--json headRefOid", `${NEXT_HEAD}\n`]] })
+    if (diverged) {
+      const git = scene.env.git
+      scene.env.git = async (cwd, args) => (args[0] === "merge-base" && args[1] === "--is-ancestor" ? (scene.calls.push(["git", ...args]), { status: 1, stderr: "", stdout: "" }) : git(cwd, args))
+    }
+    await scene.run()
+    return scene
+  }
+  const green = await stack()
+  same("drive: a green stack of 3 pull requests merges in one tick, bottom first, each child retargeted to main before its merge", green.calls.filter((call) => ["merge", "retarget"].includes(call[0])).map((call) => call.slice(0, 3).join(" ")), ["merge ui 30", "retarget ui 31", "merge ui 31", "retarget ui 32", "merge ui 32"])
+  same("drive: a stacked child that merges is retargeted and not updated", only(green.calls, "updateBranch"), [])
+  const waiting = await stack({ 30: { checks: running } })
+  same("drive: a green child never merges into the branch of its open parent", [only(waiting.calls, "merge").length, only(waiting.calls, "retarget").length], [0, 0])
+  const unchecked = await stack({ 31: { checks: [], requiredChecks: [] }, 32: { checks: [], requiredChecks: [] } })
+  same("drive: a stacked child with no required check of main on its head is retargeted and updated, and not merged", [only(unchecked.calls, "merge").map((call) => call[2]), only(unchecked.calls, "retarget").map((call) => call[2]), only(unchecked.calls, "updateBranch").map((call) => call[2])], [[30], [31], [31]])
+  const ancestry = only(green.calls, "git").map((call) => call.join(" ")).filter((line) => line.includes("merge-base --is-ancestor"))
+  same("drive: a stack merges in one tick only when each child holds the head that its parent merged at", ancestry, [`git merge-base --is-ancestor ${HEAD} ${second}`, `git merge-base --is-ancestor ${second} ${third}`])
+  const diverged = await stack({}, { diverged: true })
+  same("drive: a child that does not hold the head of its merged parent takes the plain retarget, update and request path and merges on main later", [only(diverged.calls, "merge").map((call) => call[2]), only(diverged.calls, "retarget").map((call) => call[2]), only(diverged.calls, "updateBranch").map((call) => call[2])], [[30], [31], [31]])
+  // Real git lists, for a child head, the squash commit of each parent that merged in this tick: it is newer than the CI of the child and no ancestor of its head.
+  // `main` holds other commits of main (`at` is an offset from NOW), and `stale` answers as a cached fetch of main from before the merges of the tick. The route honours --since as git does.
+  const sharedStack = async ({ files = {}, main = [], stale = false, before = [] } = {}) => {
+    const squashOf = (number) => String(number).padStart(40, "a")
+    const merged = (number) => only(scene.calls, "merge").some((call) => call[2] === number)
+    const filesOf = (number) => files[number] ?? ["tools/x.mjs"]
+    const listed = (sha, paths) => `\x01${sha}\0\n${paths.map((path) => `${path}\0`).join("")}`
+    const unseen = ["log --since=", (args) => {
+      if (stale) return ""
+      const since = Date.parse(args.find((entry) => entry.startsWith("--since=")).slice("--since=".length))
+      const below = { [second]: [30], [third]: [30, 31] }[args.find((entry) => entry.startsWith("^")).slice(1)] ?? []
+      return [...main.filter((commit) => NOW + commit.at >= since).map((commit) => listed(commit.sha, commit.files)), ...below.filter(merged).map((number) => listed(squashOf(number), filesOf(number)))].join("")
+    }]
+    // A stacked child reads main with no --since window: the same route answers that read with every commit of main that the head lacks.
+    const everything = ["log --format=%x01%H", (args) => {
+      if (stale || args.some((entry) => entry.startsWith("--since="))) return ""
+      const below = { [second]: [30], [third]: [30, 31] }[args.find((entry) => entry.startsWith("^")).slice(1)] ?? []
+      return [...main.map((commit) => listed(commit.sha, commit.files)), ...below.filter(merged).map((number) => listed(squashOf(number), filesOf(number)))].join("")
+    }]
+    const at = (number) => ({ files: filesOf(number), checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })
+    let scene = null
+    scene = scenario({ tickets: [...chain, ticket(9)], pulls: { ui: [...before, level(30, 5, "chore/ticket-5", "main", HEAD, at(30)), level(31, 6, "chore/ticket-6", "chore/ticket-5", second, at(31)), level(32, 7, "chore/ticket-7", "chore/ticket-6", third, at(32))] }, gitRoutes: [unseen, everything], routes: [["--json headRefOid", `${NEXT_HEAD}\n`], ["--json mergeCommit --jq .mergeCommit.oid", (args) => `${merged(Number(args[2])) ? squashOf(Number(args[2])) : ""}\n`]] })
+    await scene.run()
+    return [only(scene.calls, "merge").map((call) => call[2]), only(scene.calls, "retarget").map((call) => call[2]), only(scene.calls, "updateBranch").map((call) => call[2])]
+  }
+  same("drive: a green stack whose levels change one code path merges in one tick, because the squash commits of the parents merged in this tick never count as unseen", await sharedStack(), [[30, 31, 32], [31, 32], []])
+  same("drive: a commit of main after the CI started that changes a code path of a stacked child still updates it in the same-tick path", await sharedStack({ files: { 31: ["tools/x.mjs", "tools/z.mjs"] }, main: [{ sha: "1".repeat(40), at: -30 * MINUTE, files: ["tools/z.mjs"] }] }), [[30], [31], [31]])
+  same("drive: a commit of main from before the CI of a stacked child started, which that CI never saw because it ran on the parent branch, changes a code path of the child and updates it", await sharedStack({ files: { 31: ["tools/x.mjs", "tools/z.mjs"] }, main: [{ sha: "1".repeat(40), at: -3 * 60 * MINUTE, files: ["tools/z.mjs"] }] }), [[30], [31], [31]])
+  same("drive: a commit of main that changes no code path of a stacked child never stops the stack", await sharedStack({ files: { 31: ["tools/x.mjs", "tools/z.mjs"] }, main: [{ sha: "1".repeat(40), at: -3 * 60 * MINUTE, files: ["tools/other.mjs"] }] }), [[30, 31, 32], [31, 32], []])
+  same("drive: a merge of this tick outside the stack that changes a code path of a stacked child updates it, though the read of main is cached", await sharedStack({ files: { 31: ["tools/x.mjs", "tools/y.mjs"] }, stale: true, before: [pull(29, { tracks: 9, headRef: "chore/ticket-9", headSha: "d".repeat(40), commits: [{ sha: "d".repeat(40), parents: 1 }], reviews: [review("APPROVED", "d".repeat(40))], body: `Tracks ${REPOSITORY}#9\n\nRemaining: none`, files: ["tools/y.mjs"], checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })] }), [[29, 30], [31], [31]])
   // A build whose first launch left a worktree and no pull request launches again on that worktree: the base of this launch replaces the one of the last.
   const relaunch = async (options) => {
     const scene = scenario({ gitRoutes: [["worktree list", "worktree /r/orbit-worktrees/ui/chore-ticket-7\nHEAD abc\nbranch refs/heads/chore/ticket-7\n"]], ...options })
