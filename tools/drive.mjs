@@ -26,7 +26,7 @@ import { repositorySlug } from "./lib/github-auth.mjs"
 import { sentryEventSection } from "./lib/sentry-event.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
-import { accountStopped, limitRowOf, LOGIN_ERROR, pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
+import { accountStopped, holderStopped, limitRowOf, LOGIN_ERROR, pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
 import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, guardOwesReview, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sentryResolve, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
@@ -5954,7 +5954,7 @@ const reviewerStoppedAt = async (env, mem, tickets, running, status) => {
     await runProbe(env, mem, tickets, reviewer).catch((error) => log(env, "probe", "error", error.message))
     paces[reviewer] = decidePace(env, mem, running, allowances, row)
   }
-  return paces[reviewer].stopped || accountStopped(paces, reviewerOf(mem), reviewer)
+  return holderStopped(paces, reviewerOf(mem), reviewer)
 }
 
 /** One tick: rebuild the state, reap exits, act on pull requests, run the owner-work notices, admit, and take the hourly intake. */
@@ -6031,7 +6031,7 @@ const runTick = async (env, mem) => {
   const reviewer = await settleReviewer(env, mem, { declared, paces, tickets })
   if (account.ok && declared !== null) await syncStop(env, tickets, paces[declared], { holdsPullfrog: paces[reviewer].key === paces[declared].key })
   // Only the Pullfrog request hold reads the holder. The questions, harness review and finding runs pick their own row (`runRowsOf`).
-  const reviewerStopped = reviewer !== null && (paces[reviewer].stopped || accountStopped(paces, declared, reviewer))
+  const reviewerStopped = holderStopped(paces, declared, reviewer)
   markPhase("settle")
   const names = mem.rows.map((row) => row.name)
   const stoppedAll = names.every((name) => paces[name].state === "absent" || paces[name].stopped)

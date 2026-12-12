@@ -32,6 +32,12 @@ export const accountStopped = (paces, declared, name) =>
   limitRowOf(paces, name) !== null || (paces[declared]?.stopped === true && paces[declared].signInStop !== true && (paces[declared].key ?? null) !== null && paces[name]?.key === paces[declared].key)
 
 /**
+ * True when the Pullfrog requests wait on the row `holder` that holds the secret: its own pace stops it, or `accountStopped` closes its
+ * account. No holder means no stop. This is the only copy of the rule, so the push step and the tick plan cannot disagree.
+ */
+export const holderStopped = (paces, declared, holder) => holder !== null && (paces[holder].stopped || accountStopped(paces, declared, holder))
+
+/**
  * The row that takes the Pullfrog login while the Reviewer row (or the moved `holder`) waits on a usage limit or holds a login that a
  * Pullfrog run found bad (`bad` names such rows), or null: the claude row with the most free slots among the rows that have a known login,
  * run workers in their window and have no stop, on an account that `accountStopped` leaves open. A row in `bad` never takes the role. A tie goes to the first row in table order.
