@@ -128,6 +128,18 @@ const stagedNativeCopyRepository = () => {
   return repository
 }
 
+const stagedI18nRepository = () => {
+  const repository = join(root, "order-denied-paths", "i18n-usage")
+  for (const locale of ["en", "pt-BR"]) stage(join("order-denied-paths", "i18n-usage", `packages/shared/src/i18n/${locale}.json`), JSON.stringify({ common: { save: "Save" } }))
+  stage(join("order-denied-paths", "i18n-usage", "apps/web/page.tsx"), "import { useTranslations } from 'next-intl'\nfunction Page() { const t = useTranslations('common'); return t('missing') }\n")
+  return repository
+}
+
+const stagedWebBuild = () => {
+  stage(join("order-denied-paths", "web-build", "static/chunks/app.js"), 'fetch("https://api.useorbit.org/health")')
+  return join(root, "order-denied-paths", "web-build")
+}
+
 const stagedBundleArguments = () => {
   const { fromRawMappings } = requireModule("metro-source-map")
   const packagePath = "node_modules/react-native-safe-area-context"
@@ -160,6 +172,8 @@ const gateTexts = () => {
     failingGate("check-gradients.mjs", ["--root", stagedGradientRepository()]),
     failingGate("check-native-module-copies.mjs", ["--root", stagedNativeCopyRepository()]),
     failingGate("check-android-bundle.mjs", stagedBundleArguments(), { cwd: root }),
+    failingGate("check-i18n-usage.mjs", ["--root", stagedI18nRepository()]),
+    failingGate("check-hermetic-web-build.mjs", ["--build-dir", stagedWebBuild()]),
   ]
   const rulesDirectory = join(REPO_ROOT, "eslint-rules")
   for (const name of readdirSync(rulesDirectory).filter((entry) => entry.endsWith(".cjs") && !entry.startsWith("_"))) {
@@ -232,6 +246,8 @@ const realCases = () => {
   const denied = realDenied()
   const texts = [...orderTexts(), ...templateTexts(), ...gateTexts()]
   T(`order-denied-paths: ${texts.length} real texts are read: every order kind and runner, each template, the gate message and each lint message`, texts.length >= ORDER_KINDS.length * 2 + 6 + 6 && texts.every(({ text }) => text.length > 0))
+  const gates = ["check-i18n-usage.mjs", "check-hermetic-web-build.mjs"].map((file) => `${file} failure message`)
+  T("order-denied-paths: the failure message of each CI gate is read, the Guards i18n gate and the hermetic web build gate included", gates.every((name) => texts.some((text) => text.name === name)), gates.join(", "))
   const found = instancesOf({ texts, denied })
   T("order-denied-paths: no real order, template or gate message tells a worker to touch a denied file", found.length === 0, `${found.length} instance(s):\n     ${report(found)}`)
   const naming = texts.filter(({ text }) => sentencesOf(text).some((sentence) => [...denied.hard, ...denied.lifted].some((path) => verdictOf(sentence, path) !== "none"))).map(({ name }) => name)
