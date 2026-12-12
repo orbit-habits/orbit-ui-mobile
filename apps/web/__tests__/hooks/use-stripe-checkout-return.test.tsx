@@ -75,12 +75,25 @@ describe('Stripe return', () => {
     expect(toasts()).toEqual(['upgrade.purchaseSuccess'])
   })
   it('does not toast a checkout from an account replaced during refresh', async () => {
-    const { profileResponses, wrapper } = mount()
+    const { client, profileResponses, profileReads, wrapper } = mount()
     let release!: () => void
     profileResponses.mockReturnValue(new Promise<Profile>((resolve) => { release = () => resolve(settledProfile) }))
     renderHook(() => useStripeCheckoutReturn(), { wrapper })
-    await act(async () => { await replaceAccountWith('account-2'); release() })
+    await waitFor(() => expect(profileReads()).toHaveLength(1))
+    await replaceAccountWith('account-2')
+    await act(async () => { release() })
+    await waitFor(() => expect(client.getQueryData(profileKeys.detail())).toEqual(settledProfile))
+    await act(async () => {})
     expect(toasts()).toEqual([])
+    expect(location.search).toBe('?subscription=success&keep=1')
+  })
+  it('keeps the return and does not toast when the subscription read fails', async () => {
+    const { subscriptionReads, wrapper } = mount()
+    subscriptionReads.mockRejectedValue(new Error('Subscription refresh failed'))
+    const { result } = renderHook(() => useStripeCheckoutReturn(), { wrapper })
+    await waitFor(() => expect(result.current.hasReturnError).toBe(true))
+    expect(toasts()).toEqual([])
+    expect(location.search).toBe('?subscription=success&keep=1')
   })
   it('retains a failed return for recovery and toasts only after a failed profile refresh is retried with Pro access', async () => {
     const { client, profileResponses, wrapper } = mount()
