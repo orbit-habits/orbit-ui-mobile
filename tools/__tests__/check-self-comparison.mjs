@@ -56,7 +56,7 @@ export const cases = () => {
     ["a json round trip in an array", 'same("n", [JSON.parse(JSON.stringify(a)), b], [a, c])', /same\(\) compares `a` with its own JSON round trip/],
     ["a json round trip with a replacer", 'same("n", JSON.parse(JSON.stringify(r, null, 2)), r)', /same\(\) compares `r` with its own JSON round trip/],
     ["a json round trip in an object", 'same("n", { k: JSON.parse(JSON.stringify(r.x)) }, { k: r.x })', /same\(\) compares `r\.x` with its own JSON round trip/],
-    ["a stringify of a parse", 'same("n", JSON.stringify(JSON.parse(text)), text)', /same\(\) compares `text` with its own JSON round trip/],
+    ["a json round trip with an undefined replacer", 'same("n", JSON.parse(JSON.stringify(r, undefined, 2)), r)', /same\(\) compares `r` with its own JSON round trip/],
     ["a doubled json round trip", 'same("n", JSON.parse(JSON.stringify(JSON.parse(JSON.stringify(r)))), r)', /same\(\) compares `r` with its own JSON round trip/],
   ]) {
     const repository = stageRepository(label, { "tools/__tests__/a.mjs": `${source}\n` })
@@ -90,6 +90,9 @@ export const cases = () => {
     ["a json round trip in assert.deepEqual", "assert.deepEqual(JSON.parse(JSON.stringify(r)), r)"],
     ["a json round trip in isDeepStrictEqual", 'T("n", isDeepStrictEqual(JSON.parse(JSON.stringify(r)), r))'],
     ["a json round trip in expect().toEqual", "expect(JSON.parse(JSON.stringify(r))).toEqual(r)"],
+    ["a stringify of a parse", 'same("n", JSON.stringify(JSON.parse(text)), text)'],
+    ["a json round trip with an array replacer", 'same("n", JSON.parse(JSON.stringify(user, PUBLIC_FIELDS)), user)'],
+    ["a json round trip with a function replacer", 'same("n", JSON.parse(JSON.stringify(user, (key, value) => value)), user)'],
     ["a json parse with a reviver", 'same("n", JSON.parse(JSON.stringify(r), reviver), r)'],
   ]) {
     const repository = stageRepository(label, { "tools/__tests__/a.mjs": `${source}\n` })

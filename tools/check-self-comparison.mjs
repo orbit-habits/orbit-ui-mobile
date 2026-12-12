@@ -75,22 +75,24 @@ function isSelfComparison(left, right, sourceFile) {
 const isJson = (node, method) =>
   ts.isPropertyAccessExpression(node) && isNamed(node.expression, "JSON") && node.name.text === method
 
-/** The call of `JSON.<method>` with an argument that has the right count, or null. */
-function jsonCall(node, method, exactArguments) {
+/** The call of `JSON.<method>`, or null. */
+function jsonCall(node, method) {
   while (ts.isParenthesizedExpression(node)) node = node.expression
-  if (!ts.isCallExpression(node) || !isJson(node.expression, method)) return null
-  const count = node.arguments.length
-  return count === 0 || (exactArguments && count !== 1) ? null : node
+  return ts.isCallExpression(node) && isJson(node.expression, method) ? node : null
 }
 
-/** E of `JSON.parse(JSON.stringify(E, ...))` or `JSON.stringify(JSON.parse(E))`, or null. */
+/** A replacer array or function drops or rewrites values, so only an absent, `null` or `undefined` replacer keeps the value. */
+const keepsValue = (replacer) =>
+  replacer === undefined || replacer.kind === ts.SyntaxKind.NullKeyword || isNamed(replacer, "undefined")
+
+/**
+ * E of `JSON.parse(JSON.stringify(E))`, with or without a space argument, or null.
+ * `JSON.stringify(JSON.parse(E))` is no round trip of E: it compacts the text of E, so same() can fail.
+ */
 function unwrapRoundTrip(node) {
-  const parse = jsonCall(node, "parse", true)
-  const stringified = parse && jsonCall(parse.arguments[0], "stringify", false)
-  if (stringified) return stringified.arguments[0]
-  const stringify = jsonCall(node, "stringify", true)
-  const parsed = stringify && jsonCall(stringify.arguments[0], "parse", true)
-  return parsed ? parsed.arguments[0] : null
+  const parse = jsonCall(node, "parse")
+  const stringified = parse?.arguments.length === 1 ? jsonCall(parse.arguments[0], "stringify") : null
+  return stringified?.arguments.length > 0 && keepsValue(stringified.arguments[1]) ? stringified.arguments[0] : null
 }
 
 /** The side without its JSON round trips, and whether it had any. */
