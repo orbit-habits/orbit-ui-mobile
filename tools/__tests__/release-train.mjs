@@ -295,7 +295,7 @@ const movedHeadCases = async () => {
     }
     return { w, ports, dispatch }
   }
-  const headOf = (w, runId) => [...w.runs.values()].flat().find((run) => run.databaseId === runId).headSha
+  const headOf = (w, runId) => [...w.runs.values()].flat().find((run) => run.databaseId === runId)?.headSha
   const merged = raced()
   await merged.w.drain()
   const { train } = merged.w.state()
