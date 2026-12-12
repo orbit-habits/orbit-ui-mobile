@@ -88,6 +88,9 @@ for (const locale of ['en', 'pt-BR'] as const) {
           await summaryChip(flow.summary.type).click()
           await screen.getByRole('radiogroup', { name: form.itemType, exact: true }).getByRole('radio', { name: new RegExp(form.typeHabit) }).click()
           await expect(button(`${flow.summary.type}, ${form.typeHabit}`)).toBeVisible()
+          await summaryChip(flow.summary.when).click()
+          await expect(screen.getByRole('group', { name: flow.repeat.question, exact: true }).getByRole('button')).toHaveCount(2)
+          await button(flow.continue).click()
 
           const timeChip = summaryChip(flow.summary.time)
           const whenChip = summaryChip(flow.summary.when)
@@ -113,7 +116,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
           expect(scroll.scrollWidth).toBeLessThanOrEqual(width)
           await button(flow.continue).click()
           await button(flow.more).click()
-          for (const id of ['description', 'checklist', 'subHabits', 'avoid', 'tags', 'goals'] as const) {
+          for (const id of ['description', 'checklist', 'subHabits', 'avoid', 'tags', 'goals', 'endDate'] as const) {
             await expect(screen.getByRole('button', { name: flow.optional[id] })).toBeVisible()
           }
         })
