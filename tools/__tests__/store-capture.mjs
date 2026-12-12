@@ -25,14 +25,17 @@ const { chat, habits: seededHabits } = getDemoAccounts()[0]
  */
 const fakeApp = (faults) => {
   const state = {}
-  const start = () => Object.assign(state, { chat: false, all: false, keyboard: false, end: false })
+  const start = () => Object.assign(state, { chat: false, all: false, keyboard: false, end: false, unread: 0 })
   start()
   const parts = () => {
     const tab = { id: `segment-all-${state.all ? "selected" : "unselected"}-enabled`, label: "All", box: [376, 342, 670, 468] }
     if (!state.chat) return [tab]
     const y = state.end ? -1000 : 0
     const labels = [chat.userPrompt, ...[chat.walkIndex, chat.readIndex, chat.journalIndex].map((index) => seededHabits[index].title)]
-    const thread = { type: "ScrollArea", box: [0, 289, 1080, 1982], children: labels.map((label, i) => ({ label, box: [42, y + 363 + i * 200, 996, y + 500 + i * 200] })) }
+    const [message, ...titles] = labels.map((label, i) => ({ label, box: [42, y + 363 + i * 200, 996, y + 500 + i * 200] }))
+    // WHY: the body of each card of the app is a scroll view of its own, inside the scroll view of the thread.
+    const card = { type: "ScrollArea", box: [42, y + 563, 996, y + 1100], children: titles }
+    const thread = { type: "ScrollArea", box: [0, 289, 1080, 1982], children: [message, card] }
     return [tab, { id: "shell-conversation", box: [0, 0, 1080, 2424], children: [thread] }]
   }
   const xml = ({ id = "", label = "", type, box: [left, top, right, bottom], children = [] }) =>
@@ -40,12 +43,14 @@ const fakeApp = (faults) => {
   const tree = ({ id, label, type, box: [left, top, right, bottom], children = [] }) => ({ AXUniqueId: id, AXLabel: label, type: type ?? "Group", frame: { x: left, y: top, width: right - left, height: bottom - top }, children: children.map(tree) })
   return {
     state,
-    xml: () => parts().map(xml).join(""),
+    // WHY: a busy Mac draws a screen some reads after the command that opens it.
+    xml: () => (state.unread-- > 0 ? "" : parts().map(xml).join("")),
     tree: () => JSON.stringify([...parts(), ...(state.keyboard ? [{ id: "UIKeyboardLayoutStar Preview", box: [0, 653, 440, 898] }] : [])].map(tree)),
     act: (line) => {
-      if (/orbit:\/\/\/chat/.test(line)) Object.assign(state, { chat: true, keyboard: Boolean(faults.androidKeyboard) || line.startsWith("simctl"), end: line.startsWith("simctl") })
+      if (/orbit:\/\/\/chat/.test(line)) Object.assign(state, { chat: true, keyboard: Boolean(faults.androidKeyboard) || line.startsWith("simctl"), end: line.startsWith("simctl"), unread: faults.slow ?? 0 })
       if (/pm clear|simctl uninstall/.test(line)) start()
       if (/am force-stop|simctl terminate/.test(line) && !faults.stuckChat) start()
+      if (line.includes("am force-stop")) state.unread = faults.slow ?? 0
       if (line.startsWith("simctl terminate")) state.all = true
       if (line.includes("input tap") && !faults.stuckTab) state.all = true
       if (line.startsWith("swipe") && !faults.stuckThread) state.end = false
@@ -114,6 +119,9 @@ export const cases = async () => {
     same(`store-capture: ${name} exits 1`, await run(args, ENV, stale), 1)
     T(`store-capture: ${name} is named, its screen is not taken and the emulator stops`, stale.errors.some((line) => line.includes(`${slug}: ${reason}`)) && stale.shots.length === (slug === "06-routine" ? 5 : 4) && stale.log.at(-1).endsWith("emu kill"), stale.errors.join("\n"))
   }
+
+  const slow = fakeSeams({ slow: 3 })
+  same("store-capture: a chat and a tab that are drawn late are waited for", await run(args, ENV, slow), 0)
 
   const denied = fakeSeams({}, "pm grant")
   same("store-capture: a failed notification permission grant exits 1", await run(args, ENV, denied), 1)

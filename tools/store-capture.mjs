@@ -57,11 +57,19 @@ const allProblem = ({ nodes }) => {
 /** Signs a seeded account in on a prepared device and captures its screens into `outDir`. Returns the slugs. */
 export const captureAccount = async (device, account, userId, { psql, api, today, outDir, sleep }) => {
   const taken = []
-  const shoot = async (slug, problemOf) => {
-    const problem = problemOf && problemOf(await device.read(), account)
-    if (problem) throw new Error(`${device.name} ${account.locale} ${slug}: ${problem}`)
+  const shoot = async (slug) => {
     await device.screenshot(join(outDir, `${slug}.png`))
     taken.push(slug)
+  }
+  // WHY: a busy Mac draws a screen after a fixed wait, so each checked state is waited for, as a UI test does.
+  const waitFor = async (slug, problemOf, settle) => {
+    for (let tries = 1; ; tries++) {
+      await settle?.()
+      const problem = problemOf(await device.read(), account)
+      if (!problem) return
+      if (tries === 10) throw new Error(`${device.name} ${account.locale} ${slug}: ${problem}`)
+      await sleep(3000)
+    }
   }
   await device.reset()
   psql(CHALLENGE_RESET)
@@ -78,10 +86,11 @@ export const captureAccount = async (device, account, userId, { psql, api, today
   psql(`UPDATE "ProactiveItems" SET "EndedAtUtc" = NOW(), "OpenedAtUtc" = NOW() WHERE "UserId" = ${sqlLit(userId)};`)
   await device.open("orbit:///chat")
   await sleep(4500)
-  await device.showConversation(account.chat.userPrompt)
-  await shoot("01-conversation", conversationProblem)
+  await waitFor("01-conversation", conversationProblem, () => device.showConversation(account.chat.userPrompt))
+  await shoot("01-conversation")
   await device.showAll()
-  await shoot("06-routine", allProblem)
+  await waitFor("06-routine", allProblem)
+  await shoot("06-routine")
   return taken
 }
 

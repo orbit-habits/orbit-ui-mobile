@@ -1,6 +1,6 @@
 // The device adapters of the store capture: adb on the dedicated emulator and simctl on an iOS simulator.
 // `exec` and `sleep` are the seams. An adapter has name, prepare, reset, open, read, screenshot, showConversation,
-// showAll and close. `read` returns { keyboard, nodes }: each node has id, label, its box and the box of its scroll view.
+// showAll and close. `read` returns { keyboard, nodes }: each node has id, label, its box and the box of its outermost scroll view.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
@@ -27,7 +27,8 @@ const dumpNodes = (xml) => {
     const at = (name) => decode(attributes.match(new RegExp(` ${name}="([^"]*)"`))?.[1] ?? "")
     const [left, top, right, bottom] = (at("bounds").match(/\d+/g) ?? []).map(Number)
     nodes.push({ id: at("resource-id"), label: at("text") || at("content-desc"), left, top, right, bottom, scroll: scrolls.at(-1) })
-    if (!tag.endsWith("/>")) scrolls.push(at("class").endsWith("ScrollView") ? { left, top, right, bottom } : scrolls.at(-1))
+    // WHY: the body of each chat card is a scroll view too, and the thread is the one around all of them.
+    if (!tag.endsWith("/>")) scrolls.push(scrolls.at(-1) ?? (at("class").endsWith("ScrollView") ? { left, top, right, bottom } : undefined))
   }
   return nodes
 }
@@ -37,7 +38,7 @@ const treeNodes = (json) => {
   const walk = (node, scroll) => {
     const { x, y, width, height } = node.frame
     const box = { left: x, top: y, right: x + width, bottom: y + height }
-    const inner = node.type === "ScrollArea" ? box : scroll
+    const inner = scroll ?? (node.type === "ScrollArea" ? box : undefined)
     return [{ id: node.AXUniqueId ?? "", label: node.AXLabel ?? "", ...box, scroll }, ...(node.children ?? []).flatMap((child) => walk(child, inner))]
   }
   return JSON.parse(json).flatMap((node) => walk(node))
@@ -97,8 +98,11 @@ export const androidDevice = ({ adbPath, serial, apk, apiPort, exec, sleep }) =>
       // WHY: a link to Today leaves an open chat on top, and a new start of the app does not.
       shell(`am force-stop ${APP_ID}`)
       open("orbit:///")
-      await sleep(4500)
-      const tab = (await read()).nodes.find((node) => node.id.startsWith("segment-all-"))
+      let tab
+      for (let tries = 0; !tab && tries < 10; tries++) {
+        await sleep(3000)
+        tab = (await read()).nodes.find((node) => node.id.startsWith("segment-all-"))
+      }
       if (!tab) throw new Error("no All tab in the Android UI dump")
       shell(`input tap ${center(tab).join(" ")}`)
       await sleep(3000)
