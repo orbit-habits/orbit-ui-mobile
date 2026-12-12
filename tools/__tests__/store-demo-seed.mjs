@@ -14,19 +14,25 @@ const decrypt = (value) => {
   return Buffer.concat([decipher.update(bytes.subarray(12, bytes.length - 16)), decipher.final()]).toString("utf8")
 }
 
-/** The API under capture, as a recorder: habits get ids habit-0, habit-1, ... and the latest conversation holds `turns` turns. */
+/** The API under capture, as a recorder: habits get ids habit-0, habit-1, ..., the latest conversation holds `turns` turns, and the proactive row exists only after GET /api/ai/proactive/current. */
 const fakeRun = (turns) => {
   const calls = []
   const sql = []
   let habitCount = 0
+  let proactiveRow = false
   const api = async (method, path, token, body) => {
     calls.push({ method, path, token, body })
     if (path === "/api/auth/verify-code") return { token: "tok", userId: "user-1" }
     if (path === "/api/habits") return { id: `habit-${habitCount++}` }
+    if (path === "/api/ai/proactive/current") proactiveRow = true
     if (path.startsWith("/api/chat/conversations/latest")) return { turns: Array.from({ length: turns }, (_, i) => ({ turnOrder: i + 1 })) }
     return null
   }
-  return { calls, sql, api, psql: (text) => sql.push(text) }
+  const psql = (text) => {
+    if (text.includes(`UPDATE "ProactiveItems"`) && !proactiveRow) throw new Error("the banner UPDATE ran before GET /api/ai/proactive/current created the row")
+    sql.push(text)
+  }
+  return { calls, sql, api, psql }
 }
 
 
@@ -46,7 +52,6 @@ export const cases = async () => {
   same("store-demo-seed: the weekly habit keeps its week frequency", habitCalls[10].body.frequencyUnit, "Week")
   const goalCalls = ok.calls.filter((c) => c.path === "/api/goals")
   same("store-demo-seed: two goals carry a deadline after today and their habit ids", goalCalls.map((c) => [c.body.deadline, c.body.habitIds]), [["2026-12-31", ["habit-4"]], ["2026-12-24", ["habit-1"]]])
-  same("store-demo-seed: the proactive row is created before the banner text is written", ok.calls.findIndex((c) => c.path === "/api/ai/proactive/current") < ok.calls.findIndex((c) => c.path.startsWith("/api/chat/")), true)
   same("store-demo-seed: the seed ends by reading the conversation back", ok.calls.at(-1).path, "/api/chat/conversations/latest?pageSize=40")
   T("store-demo-seed: the first SQL deletes the old user of the email", ok.sql[0].includes(`DELETE FROM "Users" WHERE "Email" = 'demo-en@useorbit.org'`), ok.sql[0])
 
