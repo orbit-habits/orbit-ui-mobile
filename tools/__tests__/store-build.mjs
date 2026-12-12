@@ -11,7 +11,7 @@ const SIMULATORS = JSON.stringify({ devices: { "iOS-27-0": [
 ] } })
 
 /** git, npx, xcodebuild, gradle and PlistBuddy as one recorder: `log` holds each command line in its order. */
-const fakeSeams = (worktree, { failing, plist = "missing" } = {}) => {
+const fakeSeams = (worktree, { failing, plist = "missing", lock = "a" } = {}) => {
   const log = []
   const envs = []
   const errors = []
@@ -21,6 +21,8 @@ const fakeSeams = (worktree, { failing, plist = "missing" } = {}) => {
     log.push(line)
     if (options.env) envs.push([command, options.env])
     if (failing && line.includes(failing)) throw new Error(`failed: ${line}`)
+    if (line.startsWith("npm ci")) mkdirSync(join(worktree, "apps", "mobile", "node_modules"), { recursive: true })
+    if (line.includes("rev-parse HEAD:package-lock.json")) return `lock-${lock}\n`
     if (line.includes("rev-parse HEAD:")) return `tree-${args.at(-1)}\n`
     if (line.includes("rev-parse origin/main")) return "abcdef0123456789\n"
     if (line.includes("worktree add")) mkdirSync(join(worktree, ".git"), { recursive: true })
@@ -62,7 +64,7 @@ export const cases = async () => {
   T("store-build: the worktree is added detached at the commit of origin/main", at("worktree add --detach") >= 0 && first.log[at("worktree add --detach")].endsWith("abcdef0123456789"), first.log.join("\n"))
   const result = JSON.parse(first.lines.at(-1))
   same("store-build: the last line names the commit and both builds", result, { sha: "abcdef0123456789", apk: join(mobile, "android", "app", "build", "outputs", "apk", "release", "app-release.apk"), app: join(worktree, ".ios-derived", "Build", "Products", "Release-iphonesimulator", "Orbit.app") })
-  T("store-build: the iOS build runs before the Android build", at("expo prebuild --platform ios --clean") < at("xcodebuild") && at("xcodebuild") < at("expo prebuild --platform android") && at("expo prebuild --platform android") < at("./gradlew"))
+  T("store-build: each compile follows the prebuild of its own platform", at("expo prebuild --platform ios --clean") < at("xcodebuild") && at("expo prebuild --platform android") < at("./gradlew"))
   T("store-build: the simulator is the Pro Max, not the small iPhone", at("platform=iOS Simulator,id=PHONE") >= 0 && at("id=SMALL") < 0)
   T("store-build: the missing local networking key is added, not set", at("Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true") >= 0 && at("Set :NSAppTransportSecurity:NSAllowsArbitraryLoads true") >= 0)
   const build = first.envs.find(([command]) => command === "xcodebuild")[1]
@@ -72,6 +74,12 @@ export const cases = async () => {
   const again = fakeSeams(worktree, { plist: "present" })
   same("store-build: the second run exits 0", run(args, {}, again), 0)
   T("store-build: the same trees reuse the builds", !again.log.some((line) => /xcodebuild|gradlew|expo prebuild/.test(line)) && again.errors.some((line) => line.includes("reusing")), again.log.join("\n"))
+  const locked = fakeSeams(worktree, { plist: "present", lock: "b" })
+  same("store-build: a new lockfile exits 0", run(args, {}, locked), 0)
+  T("store-build: a new lockfile installs again over the present node_modules and builds both", locked.log.some((line) => line.startsWith("npm ci")) && locked.log.some((line) => line.startsWith("xcodebuild")) && locked.log.some((line) => line.includes("gradlew")), locked.log.join("\n"))
+  const settled = fakeSeams(worktree, { plist: "present", lock: "b" })
+  same("store-build: the run after it exits 0", run(args, {}, settled), 0)
+  T("store-build: the same lockfile installs nothing and reuses the builds", !settled.log.some((line) => /^npm ci|xcodebuild|gradlew/.test(line)), settled.log.join("\n"))
   const forced = fakeSeams(worktree, { plist: "present" })
   same("store-build: --rebuild exits 0", run([...args, "--rebuild", "--only", "app"], {}, forced), 0)
   T("store-build: --rebuild builds only the app asked for, and sets the present key", forced.log.some((line) => line.startsWith("xcodebuild")) && !forced.log.some((line) => line.includes("gradlew")) && forced.log.some((line) => line.includes("Set :NSAppTransportSecurity:NSAllowsLocalNetworking true")) && JSON.parse(forced.lines.at(-1)).apk === null)

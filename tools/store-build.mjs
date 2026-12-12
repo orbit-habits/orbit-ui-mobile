@@ -91,7 +91,7 @@ export const build = (options, { exec, log = () => {}, cxxDir = join(tmpdir(), "
     exec("git", ["-C", options.repo, "worktree", "add", "--detach", worktree, sha])
   }
   const tree = (path) => exec("git", ["-C", worktree, "rev-parse", `HEAD:${path}`]).trim()
-  const key = `${tree("apps/mobile")}:${tree("packages/shared")}:${options.api}`
+  const key = [tree("apps/mobile"), tree("packages/shared"), tree("package-lock.json"), tree("patches"), options.api].join(":")
   const mobile = join(worktree, "apps", "mobile")
   const app = join(worktree, ".ios-derived", "Build", "Products", "Release-iphonesimulator", "Orbit.app")
   const apk = join(mobile, "android", "app", "build", "outputs", "apk", "release", "app-release.apk")
@@ -105,10 +105,9 @@ export const build = (options, { exec, log = () => {}, cxxDir = join(tmpdir(), "
     log(`store-build: reusing the cached build of ${sha.slice(0, 10)}`)
     return result
   }
-  if (!existsSync(join(mobile, "node_modules"))) {
-    log("store-build: npm ci")
-    exec("npm", ["ci", "--prefer-offline", "--no-audit", "--no-fund"], { cwd: worktree, stdio: "inherit" })
-  }
+  // WHY: the worktree persists, so the node_modules of an earlier run lack the lockfile and the patches of this commit.
+  log("store-build: npm ci")
+  exec("npm", ["ci", "--prefer-offline", "--no-audit", "--no-fund"], { cwd: worktree, stdio: "inherit" })
   const env = {
     ...process.env,
     LANG: "en_US.UTF-8",
