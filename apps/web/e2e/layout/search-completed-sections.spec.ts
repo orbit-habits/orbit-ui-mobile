@@ -24,7 +24,7 @@ const habits = createPaginatedSchema(habitScheduleItemSchema).parse({
 for (const width of [320, 360, 384, 412, 1440]) {
   for (const [locale, messages] of [['en', en], ['pt-BR', ptBR]] as const) {
     test.describe(`Completed search sections at ${width}px in ${locale}`, () => {
-      test.use({ viewport: { width, height: 915 } })
+      test.use({ viewport: { width, height: 915 }, guidedFlows: true })
 
       test('keeps the section title whole and the completed result openable', async ({ page, context }) => {
         const profile = profileSchema.parse({ ...profileFixture, language: locale })
