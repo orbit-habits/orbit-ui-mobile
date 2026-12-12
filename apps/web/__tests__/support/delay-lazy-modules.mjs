@@ -1,0 +1,44 @@
+export const LAZY_IMPORT_DELAY_MS = 1500
+
+/**
+ * Component modules that product code loads with `dynamic(`, `lazy(` or `import(`, relative to `components/`.
+ * A module that product code also imports statically stays out, because it loads at collection time and not inside a test wait.
+ */
+export const LAZY_COMPONENT_MODULES = [
+  'ui/dropdown-menu-content',
+  'habits/selection-tray',
+  'ui/confirm-sheet',
+  'ui/toast',
+  'chat/prompt-library',
+  'chat/habit-suggestion-editor',
+  'referral/referral-drawer',
+  'habits/create-habit-modal',
+  'habits/edit-habit-modal',
+  'habits/reschedule-sheet',
+  'habits/habit-list/move-parent-controller',
+  'habits/habit-list/confirm-dialogs',
+  'onboarding/onboarding-flow',
+  'chat/conversation',
+  'desktop-release-shell',
+  'command/command-palette-dialog',
+]
+
+const LAZY_SUFFIXES = LAZY_COMPONENT_MODULES.map((name) => `/components/${name}.tsx`)
+
+/**
+ * Makes the import of each lazy component module cost more than the 1000 ms default findBy budget, so a test that finds
+ * lazy content without `waitForLazyContent` fails on every run and not only on a slow runner.
+ * The delay shares the first source line, so line numbers and coverage stay the same.
+ * It uses `node:timers/promises`, because a delay on the global `setTimeout` is frozen by `vi.useFakeTimers()`.
+ */
+export function delayLazyModules() {
+  return {
+    name: 'delay-lazy-modules',
+    enforce: 'pre',
+    transform(source, moduleId) {
+      const path = moduleId.split('?')[0].replaceAll('\\', '/')
+      if (!LAZY_SUFFIXES.some((suffix) => path.endsWith(suffix))) return
+      return `await (await import("node:timers/promises")).setTimeout(${LAZY_IMPORT_DELAY_MS}); ${source}`
+    },
+  }
+}
