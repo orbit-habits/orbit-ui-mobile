@@ -2,13 +2,15 @@
  * What a worktree removal can take: the registered worktrees, from the one reader of `git worktree list --porcelain`,
  * and every repository or worktree with a `.git` entry under a directory; a bare repository is not found.
  * A removal deletes each path that a `.gitignore` ignores, with all it holds. Also the git arguments of a clean check,
- * the listing of each change that `git status` cannot show, and the trash that takes a removed worktree.
+ * the listing of each change that `git status` cannot show, and the trash that takes a removed worktree. The full walk, which
+ * reads `node_modules`, runs only in the detached process that empties the trash, never in a sweep.
  */
 
 import { spawn, spawnSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs"
-import { basename, dirname, join } from "node:path"
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { basename, dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 
 import { runBounded } from "./bounded-process.mjs"
 
@@ -52,17 +54,60 @@ export const moveToTrash = (trash, path) => {
 
 const deleting = new Set()
 
+/** Holds a trash entry that the settle process kept, with a `<name>.reason` file beside it. */
+const KEPT_DIRECTORY = ".kept"
+const LIBRARY_DIRECTORY = dirname(fileURLToPath(import.meta.url))
+
+const exists = (path) => { try { lstatSync(path); return true } catch { return false } }
+
 /**
- * Starts one detached `rm -rf` for the entries of `trash` that no deletion of this process holds, and does not wait for it.
- * The child outlives the driver. A deletion that fails or stops leaves its entry, and a later call starts it again.
+ * Settles one trash entry, in the detached process: the full walk of the entry reads `node_modules`, and it runs here so no
+ * sweep waits for it. A `.git` entry below the entry, or a walk that fails, moves the entry to `.kept` in its trash and writes
+ * the reason beside it: the entry is not deleted, and no later call walks or deletes it again. Any other entry is deleted.
+ * An entry that is gone (another process settled it) needs nothing. Returns `"deleted"`, `"stays"` (the deletion failed), `"kept"` or `"gone"`.
  */
-export const emptyTrash = (trash, { start = spawn } = {}) => {
+export const settleTrashEntry = (entry, { walk = findRepositories, remove = (path) => spawnSync("rm", ["-rf", "--", path]).status === 0 } = {}) => {
+  if (!exists(entry)) return "gone"
+  const found = walk(entry)
+  const nested = found === null ? null : found.filter((directory) => resolve(directory) !== resolve(entry))
+  if (nested !== null && nested.length === 0) return remove(entry) ? "deleted" : "stays"
+  if (!exists(entry)) return "gone"
+  const reason = nested === null ? "the repositories inside it are unreadable" : `it holds a repository or worktree: ${nested.join(", ")}`
+  const kept = join(dirname(entry), KEPT_DIRECTORY)
+  mkdirSync(kept, { recursive: true })
+  const target = join(kept, basename(entry))
+  renameSync(entry, target)
+  writeFileSync(`${target}.reason`, `${reason}\n`)
+  return "kept"
+}
+
+/** Calls `onKept(path, reason)` once for each entry that the settle process kept, and marks its reason file as reported. */
+const reportKept = (trash, onKept) => {
+  const kept = join(trash, KEPT_DIRECTORY)
+  if (!existsSync(kept)) return
+  for (const name of readdirSync(kept).filter((candidate) => candidate.endsWith(".reason"))) {
+    const file = join(kept, name)
+    try {
+      onKept(join(kept, name.slice(0, -".reason".length)), readFileSync(file, "utf8").trim())
+      renameSync(file, `${file.slice(0, -".reason".length)}.reported`)
+    } catch { /* A reason that stays unreported is reported by the next call. */ }
+  }
+}
+
+/**
+ * Starts one detached process for the entries of `trash` that no process of this driver holds, and does not wait for it. The
+ * process walks each entry with the full walk, then deletes it (`settleTrashEntry`). The child outlives the driver. A process
+ * that fails or stops leaves its entries, and a later call starts it again. An entry that the process kept sits in `.kept`,
+ * which no call reads again, and `onKept(path, reason)` runs once for it.
+ */
+export const emptyTrash = (trash, { start = spawn, onKept = () => {} } = {}) => {
   if (!existsSync(trash)) return
-  const paths = readdirSync(trash).map((name) => join(trash, name)).filter((path) => !deleting.has(path))
+  reportKept(trash, onKept)
+  const paths = readdirSync(trash).filter((name) => !name.startsWith(".")).map((name) => join(trash, name)).filter((path) => !deleting.has(path))
   if (paths.length === 0) return
   for (const path of paths) deleting.add(path)
   const release = () => { for (const path of paths) deleting.delete(path) }
-  start("rm", ["-rf", "--", ...paths], { detached: true, stdio: "ignore" }).on("error", release).on("exit", release).unref()
+  start(process.execPath, [join(LIBRARY_DIRECTORY, "settle-trash.mjs"), ...paths], { detached: true, stdio: "ignore" }).on("error", release).on("exit", release).unref()
 }
 
 /**
