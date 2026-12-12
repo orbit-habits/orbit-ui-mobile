@@ -803,29 +803,29 @@ describe('HabitDetailScreen', () => {
     expect(StyleSheet.flatten(group.props.style ?? {})).not.toHaveProperty('backgroundColor')
     expect(StyleSheet.flatten(group.props.style ?? {})).not.toHaveProperty('borderWidth')
     const body = () => row.findAll((node: TestNode) => node.type === 'Pressable' && typeof node.props.onPressIn === 'function')[0]!
-    const measure = (pressed: boolean) => {
+    const measure = () => {
       const monogram = row.findAll((node: TestNode) => node.type === 'Text' && node.props.children === 'R')[0]!
       const well = row.findAll((node: TestNode) => node.type === 'View' && node.props.accessibilityElementsHidden === true)[0]!
-      const style = body().props.style as (state: { pressed: boolean }) => ViewStyle[]
+      const bodyStyle = body().props.style as ViewStyle[]
       return {
         color: StyleSheet.flatten(monogram.props.style as TextStyle).color as string,
         layers: [
           StyleSheet.flatten(tree.root.findAllByType('View')[0]!.props.style).backgroundColor,
           StyleSheet.flatten(group.props.style ?? {}).backgroundColor,
           StyleSheet.flatten(row.props.style as ViewStyle).backgroundColor,
-          StyleSheet.flatten(style({ pressed })).backgroundColor ?? 'transparent',
+          StyleSheet.flatten(bodyStyle).backgroundColor ?? 'transparent',
           StyleSheet.flatten(well.props.style as ViewStyle).backgroundColor,
         ].filter((color): color is string => typeof color === 'string' && color !== 'transparent'),
       }
     }
-    const resting = measure(false)
+    const resting = measure()
     expect(contrastOnSurface(resting.color, resting.layers)).toBeGreaterThanOrEqual(4.5)
     TestRenderer.act(() => { (body().props.onPressIn as () => void)() })
-    const pressed = measure(true)
+    const pressed = measure()
     expect(contrastOnSurface(pressed.color, pressed.layers)).toBeGreaterThanOrEqual(4.5)
     expect(pressed.color).toBe(tokens.fg2)
     TestRenderer.act(() => { (body().props.onPressOut as () => void)() })
-    expect(measure(false)).toEqual(resting)
+    expect(measure()).toEqual(resting)
     TestRenderer.act(() => { tree.update(<></>) })
   })
 

@@ -2,6 +2,7 @@ import { SPACING } from '@orbit/shared/theme'
 import { InsetFocusPressable as Pressable, type InsetFocusPressableProps } from '@/components/ui/inset-focus-pressable'
 import { memo, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle, type LayoutChangeEvent } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, type AnimatedStyle } from 'react-native-reanimated'
 import { useTranslation } from 'react-i18next'
 import {
   buildHabitRowDateModel,
@@ -25,7 +26,7 @@ import { useAppTheme } from '@/lib/use-app-theme'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { ChevronDown } from '@/components/ui/icons'
 import { Checkbox } from '@/components/ui/checkbox'
-import { habitRowMetaPartKey, HabitRowContent, HabitRowMetaStrip, type HabitRowMetaPart } from './habit-row-content'
+import { habitRowMetaPartKey, HabitRowContent, HabitRowMetaStrip, type HabitRowMetaFeedback, type HabitRowMetaPart } from './habit-row-content'
 import { HabitRowLeading } from './habit-row-leading'
 import { HabitRowTrailing } from './habit-row-trailing'
 import {
@@ -57,6 +58,8 @@ export interface HabitRowActions {
   onEnterSelectMode?: () => void
   onLongPressCard?: () => void
 }
+
+const AnimatedView = Animated.createAnimatedComponent(View)
 
 const EMPTY_HABIT_ROW_ACTIONS: HabitRowActions = {}
 function buildMenuItems(
@@ -190,7 +193,7 @@ function renderHabitRowPrimaryButton({ supportingMeta, bodyLayout, children, ...
   bodyLayout: ViewStyle
 }>) {
   return (
-    <Pressable {...props} style={() => [
+    <Pressable {...props} style={[
       styles.bodyButton,
       bodyLayout,
       supportingMeta ? StyleSheet.absoluteFill : null,
@@ -200,8 +203,8 @@ function renderHabitRowPrimaryButton({ supportingMeta, bodyLayout, children, ...
   )
 }
 
-function resolveTitleTone(child: boolean, loggedParent: boolean, active: boolean): 'fg1' | 'fg2' | 'fg3' {
-  if (loggedParent) return active ? 'fg2' : 'fg3'
+function resolveTitleTone(child: boolean, loggedParent: boolean): 'fg1' | 'fg2' | 'fg3' {
+  if (loggedParent) return 'fg3'
   return child ? 'fg2' : 'fg1'
 }
 
@@ -212,41 +215,30 @@ function resolveBodyPressAction(
   return selectMode ? actions.onToggleSelection : actions.onDetail
 }
 
-function useBodyPressFeedback(
-  tokens: ReturnType<typeof createTokensV2>,
-) {
-  const [pressed, setPressed] = useState(false)
-  const [hovered, setHovered] = useState(false)
-  const active = pressed || hovered
-  return {
-    active,
-    metaColor: active ? tokens.fg2 : tokens.fg3,
-    outlineColor: active ? tokens.hairlineStrong : tokens.hairline,
-    onPressIn: () => setPressed(true),
-    onPressOut: () => setPressed(false),
-    onHoverIn: () => setHovered(true),
-    onHoverOut: () => setHovered(false),
-  }
+function buildRowStyle(child: boolean): ViewStyle {
+  return { minHeight: child ? 52 : 68, borderRadius: 20 }
 }
 
-function buildRowStyle({
-  child,
-  selected,
-  active,
-  tokens,
-}: Readonly<{
-  child: boolean
-  selected: boolean
-  active: boolean
-  tokens: ReturnType<typeof createTokensV2>
-}>): ViewStyle {
-  let backgroundColor = tokens.bgCard
-  if (active) backgroundColor = tokens.bgHover
-  else if (selected) backgroundColor = tokens.selectionBg
+function useBodyPressFeedback(
+  tokens: ReturnType<typeof createTokensV2>,
+  selected: boolean,
+) {
+  const pressed = useSharedValue(false)
+  const [hovered, setHovered] = useState(false)
+  const { bgHover, fg2, fg3, hairline, hairlineStrong } = tokens
+  const restFill = selected ? tokens.selectionBg : tokens.bgCard
+  const fillStyle = useAnimatedStyle(() => ({ backgroundColor: pressed.value || hovered ? bgHover : restFill }))
+  const outlineStyle = useAnimatedStyle(() => ({ borderColor: pressed.value || hovered ? hairlineStrong : hairline }))
+  const textStyle = useAnimatedStyle(() => ({ color: pressed.value || hovered ? fg2 : fg3 }))
+  const metaFeedback: HabitRowMetaFeedback = { pressed, hovered, textStyle }
   return {
-    minHeight: child ? 52 : 68,
-    backgroundColor,
-    borderRadius: 20,
+    fillStyle,
+    outlineStyle,
+    metaFeedback,
+    onPressIn: () => { pressed.value = true },
+    onPressOut: () => { pressed.value = false },
+    onHoverIn: () => setHovered(true),
+    onHoverOut: () => setHovered(false),
   }
 }
 
@@ -358,7 +350,7 @@ export const HabitRow = memo(function HabitRow({
 
   const handlePress = resolveBodyPressAction(isSelectMode, actions)
   const activation = useHabitRowActivation(handlePress, isSelectMode ? undefined : actions.onLongPressCard)
-  const bodyPressFeedback = useBodyPressFeedback(tokens)
+  const bodyPressFeedback = useBodyPressFeedback(tokens, isSelected)
   const toggleStatusAction = isDoneForRange ? actions.onUnlog : actions.onLog
   const handleToggleStatus = () => {
     if (!completionReadOnly) toggleStatusAction?.()
@@ -370,13 +362,8 @@ export const HabitRow = memo(function HabitRow({
   const wellSize = isChild ? 32 : 46
   const wellRadius = 12
 
-  const titleTone = resolveTitleTone(isChild, loggedParent, bodyPressFeedback.active)
-  const rowStyle = buildRowStyle({
-    child: isChild,
-    selected: isSelected,
-    active: bodyPressFeedback.active,
-    tokens,
-  })
+  const titleTone = resolveTitleTone(isChild, loggedParent)
+  const rowStyle = buildRowStyle(isChild)
 
   const knownRowAccessibilityLabel = buildHabitRowAccessibilityLabel({
     title: habit.title,
@@ -394,7 +381,8 @@ export const HabitRow = memo(function HabitRow({
         emojiSize={emojiSize}
         wellSize={wellSize}
         wellRadius={wellRadius}
-        monogramColor={bodyPressFeedback.metaColor}
+        monogramColor={tokens.fg3}
+        monogramStyle={bodyPressFeedback.metaFeedback.textStyle}
         tokens={tokens}
       />
 
@@ -404,7 +392,8 @@ export const HabitRow = memo(function HabitRow({
         habit={habit}
         titleSize={titleSize}
         titleTone={titleTone}
-        metaColor={bodyPressFeedback.metaColor}
+        tintTitle={loggedParent}
+        metaFeedback={bodyPressFeedback.metaFeedback}
         visibleMetaParts={visibleMetaParts}
         metaOnSupportingLine={supportingMeta}
         tokens={tokens}
@@ -469,8 +458,8 @@ export const HabitRow = memo(function HabitRow({
   return (
     <Menu.Root open={menuVisible} onOpenChange={setMenuVisible}><View onLayout={measureRow} style={habitRowSpacing(depth, panelEnd)}>
       <HabitRowLayout habitTitle={habit.title} depth={depth} descriptionPresent={Boolean(description)} isChild={isChild} supportingMeta={supportingMeta}
-        rowStyle={[rowStyle, style]} outlineColor={bodyPressFeedback.outlineColor} primaryButton={primaryButton} primaryContent={primaryContent} visibleMetaParts={visibleMetaParts}
-        metaColor={bodyPressFeedback.metaColor} largeText={largeText} onTokenWidth={onTokenWidth} tokens={tokens}>
+        rowStyle={[rowStyle, bodyPressFeedback.fillStyle, style]} outlineStyle={bodyPressFeedback.outlineStyle} primaryButton={primaryButton} primaryContent={primaryContent} visibleMetaParts={visibleMetaParts}
+        metaFeedback={bodyPressFeedback.metaFeedback} largeText={largeText} onTokenWidth={onTokenWidth} tokens={tokens}>
         {rowContents}
       </HabitRowLayout>
 
@@ -490,25 +479,25 @@ function rowMenuTitleMode(title: string | null | undefined) {
   return title ? 'typed' : 'label'
 }
 
-function HabitRowLayout({ habitTitle, depth, descriptionPresent, isChild, supportingMeta, rowStyle, outlineColor, primaryButton, primaryContent, visibleMetaParts, metaColor, largeText, onTokenWidth, tokens, children }: Readonly<{
+function HabitRowLayout({ habitTitle, depth, descriptionPresent, isChild, supportingMeta, rowStyle, outlineStyle, primaryButton, primaryContent, visibleMetaParts, metaFeedback, largeText, onTokenWidth, tokens, children }: Readonly<{
   habitTitle: string
   depth: number
   descriptionPresent: boolean
   isChild: boolean
   supportingMeta: boolean
-  rowStyle: StyleProp<ViewStyle>
-  outlineColor: string
+  rowStyle: StyleProp<AnimatedStyle<ViewStyle>>
+  outlineStyle: AnimatedStyle<ViewStyle>
   primaryButton: ReactNode
   primaryContent: ReactNode
   visibleMetaParts: HabitRowMetaPart[]
-  metaColor: string
+  metaFeedback: HabitRowMetaFeedback
   largeText: boolean
   onTokenWidth: (key: string, width: number) => void
   tokens: ReturnType<typeof createTokensV2>
   children: ReactNode
 }>) {
   return (
-    <View testID="habit-row" role="group" accessibilityLabel={habitTitle} style={[supportingMeta ? null : [styles.row, { gap: SPACING.s0 }], rowStyle]}>
+    <AnimatedView testID="habit-row" role="group" accessibilityLabel={habitTitle} style={[supportingMeta ? null : [styles.row, { gap: SPACING.s0 }], rowStyle]}>
       {supportingMeta ? primaryButton : null}
       {supportingMeta ? (
         <View pointerEvents="box-none" style={[styles.row, { minHeight: isChild ? 52 : 68, alignItems: 'flex-start', paddingTop: isChild ? SPACING.s4 : SPACING.s8, paddingBottom: descriptionPresent ? SPACING.s4 : undefined }]}>
@@ -524,13 +513,13 @@ function HabitRowLayout({ habitTitle, depth, descriptionPresent, isChild, suppor
           style={{ flexDirection: 'row', gap: 12, paddingLeft: SPACING.s8, paddingRight: SPACING.s8, paddingTop: descriptionPresent ? SPACING.s0 : SPACING.s4, paddingBottom: SPACING.s8 }}>
           <View style={{ width: 48, flexShrink: 0 }} />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <HabitRowMetaStrip visibleMetaParts={visibleMetaParts} metaColor={metaColor} tokens={tokens} largeText={largeText} onTokenWidth={onTokenWidth} />
+            <HabitRowMetaStrip visibleMetaParts={visibleMetaParts} metaFeedback={metaFeedback} tokens={tokens} largeText={largeText} onTokenWidth={onTokenWidth} />
           </View>
         </View>
       ) : null}
-      <View testID="habit-row-outline" pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
-        style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderWidth: 1, borderRadius: 20, borderColor: outlineColor }} />
-    </View>
+      <AnimatedView testID="habit-row-outline" pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
+        style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderWidth: 1, borderRadius: 20 }, outlineStyle]} />
+    </AnimatedView>
   )
 }
 
