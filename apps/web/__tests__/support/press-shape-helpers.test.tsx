@@ -11,10 +11,12 @@ import { ListRow } from '@/components/ui/list-row'
 import { SettingsGroup } from '@/components/ui/settings-group'
 import { PillButton } from '@/components/ui/pill-button'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
-import type { Locator } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { readControlPaint } from '@/e2e/layout/control-paint'
 import { expectFullTouchTarget, expectHoverOnHitArea } from '@/e2e/layout/press-shape-helpers'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from './chromium'
+
+type Evaluate = (read: unknown, argument?: unknown) => Promise<unknown>
 
 describe('press shape hover sampling in Chromium', () => {
   let browserLaunch: BrowserLaunch | undefined
@@ -45,6 +47,25 @@ describe('press shape hover sampling in Chromium', () => {
       ${styles}
     </style>${markup}`)
     return page
+  }
+
+  function replaceAtHoveredRead(page: Page, control: Locator, hoveredRead: number, staleEvaluations: number) {
+    const evaluate = control.evaluate.bind(control) as Evaluate
+    const state = { hoveredReads: 0, staleLeft: 0, replaced: false }
+    let stale: Awaited<ReturnType<Locator['elementHandle']>>
+    control.evaluate = (async (read: unknown, argument?: unknown) => {
+      if (!state.replaced && read === readControlPaint && await page.locator('button:hover').count()
+        && ++state.hoveredReads === hoveredRead) {
+        state.replaced = true
+        state.staleLeft = staleEvaluations
+        stale = await control.elementHandle()
+        await page.evaluate(() => { const button = document.querySelector('button')!; button.replaceWith(button.cloneNode(true)) })
+      }
+      if (state.staleLeft === 0) return evaluate(read, argument)
+      state.staleLeft -= 1
+      return (stale!.evaluate.bind(stale) as Evaluate)(read, argument)
+    }) as Locator['evaluate']
+    return state
   }
 
   it('waits for the previous hover fill to leave before reading the resting state', async () => {
@@ -192,17 +213,33 @@ describe('press shape hover sampling in Chromium', () => {
     const page = await renderPill('button:hover { background: transparent !important; }')
     try {
       const control = page.getByRole('button', { name: 'Cancel' })
-      const evaluate = control.evaluate.bind(control) as (read: unknown, argument?: unknown) => Promise<unknown>
-      let replaced = false
-      control.evaluate = (async (read: unknown, argument?: unknown) => {
-        if (replaced || read !== readControlPaint || !await page.locator('button:hover').count()) return evaluate(read, argument)
-        replaced = true
-        const stale = (await control.elementHandle())!
-        await page.evaluate(() => { const button = document.querySelector('button')!; button.replaceWith(button.cloneNode(true)) })
-        return stale.evaluate(readControlPaint)
-      }) as Locator['evaluate']
+      const state = replaceAtHoveredRead(page, control, 1, 1)
       await expect(expectHoverOnHitArea(control, 'pill')).rejects.toThrow('the painted hit area responds to hover')
-      expect(replaced).toBe(true)
+      expect(state.replaced).toBe(true)
+    } finally {
+      await page.close()
+    }
+  })
+
+  it('does not pass the fill token check on a last read of a replaced pill', async () => {
+    const page = await renderPill('button:hover { background: rgb(255, 0, 0) !important; }')
+    try {
+      const control = page.getByRole('button', { name: 'Cancel' })
+      const state = replaceAtHoveredRead(page, control, 2, 3)
+      await expect(expectHoverOnHitArea(control, 'pill', '--bg-hover')).rejects.toThrow('the interaction uses --bg-hover')
+      expect(state.replaced).toBe(true)
+    } finally {
+      await page.close()
+    }
+  })
+
+  it('reads the touch target again when the pill is replaced at its size read', async () => {
+    const page = await renderPill()
+    try {
+      const control = page.getByRole('button', { name: 'Cancel' })
+      const state = replaceAtHoveredRead(page, control, 3, 3)
+      await expectFullTouchTarget(control, 'pill', '--bg-hover')
+      expect(state.replaced).toBe(true)
     } finally {
       await page.close()
     }
