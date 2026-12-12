@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 import type { PoolOptions, PoolRunnerInitializer, WorkerRequest, WorkerResponse } from 'vitest/node'
 
 const requireVitest = createRequire(import.meta.url)
+const HEARTBEAT_MS = 100
 
 function createPoolWorker(options: PoolOptions, timeoutMs: number) {
   const { ForksPoolWorker } = requireVitest('vitest/node') as typeof import('vitest/node')
@@ -10,10 +11,13 @@ function createPoolWorker(options: PoolOptions, timeoutMs: number) {
     readonly name = 'bounded-forks'
     private files: string[] = []
     private phase = 'worker startup'
-    private warningTimer?: ReturnType<typeof setTimeout>
-    private failureTimer?: ReturnType<typeof setTimeout>
+    private phaseStartedAt = performance.now()
+    private readonly timers = new Set<ReturnType<typeof setTimeout>>()
+    private heartbeat?: ReturnType<typeof setInterval>
+    private blockedMs = 0
     private stopping = false
     private failed = false
+    private generation = 0
     private readonly listeners = {
       error: new Set<(message: unknown) => void>(),
       message: new Set<(message: unknown) => void>(),
@@ -25,9 +29,21 @@ function createPoolWorker(options: PoolOptions, timeoutMs: number) {
 
     override async start(): Promise<void> {
       await super.start()
+      let beat = performance.now()
+      this.heartbeat = setInterval(() => {
+        const now = performance.now()
+        if (now - beat > 2 * HEARTBEAT_MS) this.blockedMs += now - beat - HEARTBEAT_MS
+        beat = now
+      }, HEARTBEAT_MS).unref()
       super.on('message', (message: unknown) => {
         if (typeof message === 'object' && message !== null && 'orbitPhase' in message
           && typeof message.orbitPhase === 'string') this.update(message.orbitPhase)
+        else if (typeof message === 'object' && message !== null && '__vitest_worker_response__' in message && 'type' in message
+          && (message.type === 'testfileFinished' || message.type === 'stopped')) {
+          // WHY: a stop that passes prints no other line, and Chromium runs one file at a time, so this adds one line for each file. https://github.com/thomasluizon/orbit-tickets/issues/2634
+          if (message.type === 'stopped' && this.options.project.name === 'chromium') this.options.project.vitest.logger.log(this.describe('stopped'))
+          this.clearTimers()
+        }
       })
     }
 
@@ -56,15 +72,32 @@ function createPoolWorker(options: PoolOptions, timeoutMs: number) {
       if (this.failed) return
       this.clearTimers()
       this.phase = phase
-      this.warningTimer = setTimeout(() => {
+      this.phaseStartedAt = performance.now()
+      this.expire(Math.min(10_000, this.timeoutMs / 2), () => {
         this.options.project.vitest.logger.error(this.describe('still running'))
-      }, Math.min(10_000, this.timeoutMs / 2)).unref()
-      const timeoutMs = this.stopping ? Math.min(this.timeoutMs, 5000) : this.timeoutMs
-      this.failureTimer = setTimeout(() => this.fail(timeoutMs), timeoutMs).unref()
+      })
+      const timeoutMs = this.stopping ? this.options.project.config.teardownTimeout : this.timeoutMs
+      this.expire(timeoutMs, () => this.fail(timeoutMs))
+    }
+
+    // WHY: an expired timer runs before the poll phase reads a queued worker reply, so blocked main-thread time is not worker time. https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick
+    private expire(delayMs: number, callback: () => void, generation = this.generation): void {
+      const blockedAtArm = this.blockedMs
+      const timer = setTimeout(() => {
+        this.timers.delete(timer)
+        setImmediate(() => {
+          if (generation !== this.generation || this.failed) return
+          const blockedMs = this.blockedMs - blockedAtArm
+          if (blockedMs > 0) this.expire(blockedMs, callback, generation)
+          else callback()
+        })
+      }, delayMs).unref()
+      this.timers.add(timer)
     }
 
     private describe(status: string): string {
-      return `[vitest phase] ${status}: [${this.options.project.name}] ${this.files.join(', ')} > ${this.phase}`
+      const elapsedMs = Math.round(performance.now() - this.phaseStartedAt)
+      return `[vitest phase] ${status}: [${this.options.project.name}] ${this.files.join(', ')} > ${this.phase} (${elapsedMs}ms elapsed)`
     }
 
     private fail(timeoutMs: number): void {
@@ -82,8 +115,9 @@ function createPoolWorker(options: PoolOptions, timeoutMs: number) {
     }
 
     private clearTimers(): void {
-      clearTimeout(this.warningTimer)
-      clearTimeout(this.failureTimer)
+      this.generation += 1
+      for (const timer of this.timers) clearTimeout(timer)
+      this.timers.clear()
     }
 
     override async stop(): Promise<void> {
@@ -91,6 +125,7 @@ function createPoolWorker(options: PoolOptions, timeoutMs: number) {
         await super.stop()
       } finally {
         this.clearTimers()
+        clearInterval(this.heartbeat)
       }
     }
   }

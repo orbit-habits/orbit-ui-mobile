@@ -264,7 +264,7 @@ describe('label and interaction fill guards in Chromium', () => {
       const page = await browser.newPage({ viewport: { width: 320, height: 915 } })
       const title = 'Caminhar pelo bairro depois do trabalho e conversar com os amigos'
       const content = renderToStaticMarkup(cloneElement(createElement(NextIntlClientProvider), { locale, messages: words, timeZone: 'UTC' }, createElement(HabitRowContent, {
-        habit: createMockHabit({ title }), titleSize: 17, titleColor: 'var(--fg-1)',
+        habit: createMockHabit({ title }), titleSize: 'md', titleTone: 'fg1',
         visibleMeta: [{ kind: 'overdue', label: words.habits.overdue }, '08:00',
           words.habits.rowProgress.replace('{done}', '1').replace('{total}', '2')],
       })))
@@ -347,7 +347,7 @@ describe('label and interaction fill guards in Chromium', () => {
         await markUserText(page, [title])
         await expect(expectLabelsFit(page, page, [title])).rejects.toThrow('user text must stay within two visible lines')
         await page.locator('[data-layout-text-origin="user"]').evaluate((element) => {
-          element.classList.add('line-clamp-2')
+          element.setAttribute('class', 'min-w-0 line-clamp-2')
         })
         await expectLabelsFit(page, page, [title])
       } finally {

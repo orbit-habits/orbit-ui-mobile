@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { BrowserContext } from '@playwright/test'
 import { API } from '@orbit/shared/api'
+import { DEFAULT_CONFIG, type AppConfig } from '@orbit/shared/types/config'
 import type { UserCalendar } from '@orbit/shared/types/calendar'
 import { profileSchema, type Profile } from '@orbit/shared/types/profile'
 import type { HabitTag } from '@orbit/shared/types/habit'
@@ -15,6 +16,15 @@ interface LayoutSession {
 }
 
 const sessions = new WeakMap<BrowserContext, LayoutSession>()
+const guidedContexts = new WeakSet<BrowserContext>()
+
+export const guidedFlowsConfig: AppConfig = { ...DEFAULT_CONFIG, features: { ...DEFAULT_CONFIG.features, orbit_guided_flows: { enabled: true, planRequirement: null } } }
+const guidedFlowsFixture: SessionFixture = { path: API.config.get, body: guidedFlowsConfig }
+
+/** Serves the config of production, where the guided flows are on, to the sessions of this context. */
+export function pinGuidedFlows(context: BrowserContext): void {
+  guidedContexts.add(context)
+}
 
 async function writeLayoutSession(context: BrowserContext, token: string, profile?: Profile): Promise<void> {
   await context.addCookies(['auth_token', 'refresh_token'].map((name) => ({
@@ -36,8 +46,9 @@ async function seedLayoutFixtures(session: string, fixtures: readonly SessionFix
 }
 
 export async function setLayoutProfileSession(context: BrowserContext, profile: Profile, calendars?: UserCalendar[], tags?: HabitTag[]): Promise<void> {
-  const fixtureSession = sessions.get(context)?.fixtureSession
-  if (fixtureSession) await seedLayoutFixtures(fixtureSession, [{ path: API.profile.get, body: profile }])
+  const guided = guidedContexts.has(context)
+  const fixtureSession = sessions.get(context)?.fixtureSession ?? (guided ? randomUUID() : undefined)
+  if (fixtureSession) await seedLayoutFixtures(fixtureSession, [...(guided ? [guidedFlowsFixture] : []), { path: API.profile.get, body: profile }])
   await writeLayoutSession(context, mintHermeticJwt(profile, calendars, tags, fixtureSession), profile)
   sessions.set(context, { profile, calendars, tags, fixtureSession })
 }
@@ -47,9 +58,15 @@ export async function setLayoutFixtureSession(context: BrowserContext, fixtures:
   const profileFixture = [...fixtures].reverse().find((fixture) => fixture.path === API.profile.get)
   const profile = profileFixture ? profileSchema.parse(profileFixture.body) : current.profile
   const session = current.fixtureSession ?? randomUUID()
-  await seedLayoutFixtures(session, fixtures)
+  await seedLayoutFixtures(session, guidedContexts.has(context) ? [guidedFlowsFixture, ...fixtures] : fixtures)
   const token = mintHermeticJwt(profile, current.calendars, current.tags, session)
   await writeLayoutSession(context, token, profile)
   sessions.set(context, { ...current, profile, fixtureSession: session })
   return token
+}
+
+/** Pins the context to the guided flows and seeds its session, for a spec that has no profile session of its own. */
+export async function seedGuidedFlows(context: BrowserContext): Promise<void> {
+  pinGuidedFlows(context)
+  await setLayoutFixtureSession(context, [])
 }

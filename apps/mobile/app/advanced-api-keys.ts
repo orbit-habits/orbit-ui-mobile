@@ -3,6 +3,7 @@ import { useMutation, useQuery, type QueryClient } from '@tanstack/react-query'
 import { API } from '@orbit/shared/api'
 import type { ApiKey, ApiKeyCreateRequest, ApiKeyCreateResponse } from '@orbit/shared/types'
 import { apiKeyKeys, profileKeys } from '@orbit/shared/query'
+import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { apiClient } from '@/lib/api-client'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
@@ -11,7 +12,7 @@ import {
   consumeApiKeyCreationGrant,
   hasApiKeyCreationGrant,
 } from '@/lib/step-up-storage'
-import { extractBackendErrorCode, extractBackendStatus } from '@orbit/shared/utils'
+import { activeApiKeys, extractBackendErrorCode, extractBackendStatus, getFriendlyErrorMessage, prependCreatedApiKey } from '@orbit/shared/utils'
 
 import { useConfig } from '@/hooks/use-config'
 
@@ -31,17 +32,22 @@ export function useApiKeyManagement({
 }: Readonly<UseApiKeyManagementParams>) {
   const apiKeysQuery = useQuery({
     queryKey: apiKeyKeys.lists(),
-    queryFn: () => apiClient<ApiKey[]>(API.apiKeys.list),
-    enabled: hasProAccess,
+    queryFn: async () => {
+      const cached = queryClient.getQueryData<ApiKey[]>(apiKeyKeys.lists())
+      if (cached !== undefined && !hasApiKeyCreationGrant()) return cached
+      return apiClient<ApiKey[]>(API.apiKeys.list)
+    },
+    enabled: hasProAccess && (hasApiKeyCreationGrant() || queryClient.getQueryData(apiKeyKeys.lists()) === undefined),
     staleTime: 5 * 60 * 1000,
   })
 
-  const apiKeys = apiKeysQuery.data ?? []
+  const apiKeys = activeApiKeys(apiKeysQuery.data ?? [])
   const { config } = useConfig()
   const canCreateKey = apiKeys.length < config.limits.maxActiveApiKeys
   const [createKeyError, setCreateKeyError] = useState<string | null>(null)
   const [createGrantAvailable, setCreateGrantAvailable] = useState(hasApiKeyCreationGrant)
   const [revokingKeyId, setRevokingKeyId] = useState<string | null>(null)
+  const [revokeKeyError, setRevokeKeyError] = useAccountScopedState<string | null>(null)
 
   const revokeKeyMutation = useMutation({
     mutationFn: (id: string) =>
@@ -55,17 +61,21 @@ export function useApiKeyManagement({
         dedupeKey: `api-key-delete-${id}`,
       }),
     onMutate: async (id) => {
+      const accountGeneration = getAccountGeneration()
       await queryClient.cancelQueries({ queryKey: apiKeyKeys.all })
       const previous = queryClient.getQueryData<ApiKey[]>(apiKeyKeys.lists())
       queryClient.setQueryData<ApiKey[]>(apiKeyKeys.lists(), (old) =>
         old ? old.filter((key) => key.id !== id) : old,
       )
-      return { previous }
+      return { previous, accountGeneration }
     },
-    onError: (_err, _id, context: { previous?: ApiKey[] } | undefined) => {
+    onSuccess: () => setRevokeKeyError(null),
+    onError: (error, _id, context: { previous?: ApiKey[]; accountGeneration: number } | undefined) => {
+      if (context && context.accountGeneration !== getAccountGeneration()) return
       if (context?.previous) {
         queryClient.setQueryData(apiKeyKeys.lists(), context.previous)
       }
+      setRevokeKeyError(getFriendlyErrorMessage(error, t, 'orbitMcp.apiKeysError'))
     },
     onSettled: () => {
       setRevokingKeyId(null)
@@ -96,9 +106,15 @@ export function useApiKeyManagement({
         body: JSON.stringify(request),
       })
       if (getAccountGeneration() !== accountGeneration) return null
+      await queryClient.cancelQueries({ queryKey: apiKeyKeys.all })
+      if (getAccountGeneration() !== accountGeneration) {
+        setCreateKeyError(t('errors.api.accountChanged'))
+        return null
+      }
       consumeApiKeyCreationGrant()
       setCreateGrantAvailable(false)
-      await queryClient.invalidateQueries({ queryKey: apiKeyKeys.all })
+      const listed = queryClient.setQueryData<ApiKey[]>(apiKeyKeys.lists(), (previous) => prependCreatedApiKey(previous, result))
+      if (listed === undefined) void queryClient.invalidateQueries({ queryKey: apiKeyKeys.lists() })
       await queryClient.invalidateQueries({ queryKey: profileKeys.all })
       return result
     } catch (caught: unknown) {
@@ -125,6 +141,8 @@ export function useApiKeyManagement({
     createKeyError,
     clearCreateKeyError: () => setCreateKeyError(null),
     revokingKeyId,
+    revokeKeyError,
+    clearRevokeKeyError: () => setRevokeKeyError(null),
     setRevokingKeyId,
     revokeKeyMutation,
     handleCreateKey,

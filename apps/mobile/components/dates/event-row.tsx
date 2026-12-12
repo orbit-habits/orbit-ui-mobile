@@ -12,11 +12,11 @@ export function EventRow(props: Readonly<EventRowProps>) {
   const timeLabel = props.time ?? props.allDayLabel
   const accessibleLabel = [timeLabel, props.title, props.source].filter(Boolean).join(', ')
   const content = <>
-    <PersonalText style={[styles.title, { color: tokens.fg1 }]}>{props.title}</PersonalText>
+    <PersonalText size="base" leading="readable" tone="fg1">{props.title}</PersonalText>
     <View style={{ flexDirection: 'row', minWidth: 0, alignItems: 'flex-start', gap: 12 }}>
       <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
         <Text style={[styles.support, { color: props.onClick ? tokens.fg2 : tokens.fg3 }]}>{timeLabel}</Text>
-        {props.source ? <PersonalText style={[styles.support, { color: props.onClick ? tokens.fg2 : tokens.fg3 }]}>{props.source}</PersonalText> : null}
+        {props.source ? <PersonalText role="meta" leading="readable" tone={props.onClick ? 'fg2' : 'fg3'}>{props.source}</PersonalText> : null}
       </View>
       {props.action}
     </View>
@@ -33,6 +33,5 @@ export function EventRow(props: Readonly<EventRowProps>) {
 const styles = StyleSheet.create({
   row: { minHeight: 68, minWidth: 0, justifyContent: 'center', gap: 4, paddingVertical: SPACING.s12, borderRadius: 12, overflow: 'hidden' },
   interactive: { paddingHorizontal: SPACING.s16, },
-  title: { fontFamily: 'Geist_400Regular', fontSize: 16, lineHeight: 22.4 },
   support: { fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 16.8, fontVariant: ['tabular-nums'] },
 })

@@ -18,12 +18,19 @@ export const TARGET_CHANGED_LINES = 200
 export const MAX_CHANGED_FILES = 30
 export const MAX_DELETED_CHROMIUM_TESTS = 3
 
-/** The files that a tool writes, so no reviewer reads them. Each entry matches a whole path. */
+/**
+ * The files that a tool writes, so no reviewer reads them. Each entry matches a whole path: lockfiles, snapshots and shard
+ * timings in `ui`, the exported catalog of the Orbit AI tools (`generate-catalog.mjs --check` reproduces it), plus EF Core migration designer files, the model snapshot and generated OpenAPI documents in `api`.
+ */
 export const GENERATED = Object.freeze([
   /^apps\/web\/vitest\/shard-timings\.json$/,
   /^\.github\/layout-shard-timings\.json$/,
   /(?:^|\/)package-lock\.json$/,
+  /^evals\/astra\/catalog\.yaml$/,
   /(?:^|\/)__snapshots__\/[^/]*\.snap$/,
+  /(?:^|\/)Migrations\/[^/]+\.Designer\.cs$/,
+  /(?:^|\/)Migrations\/[^/]+ModelSnapshot\.cs$/,
+  /^src\/Orbit\.Api\/openapi(?:_v\d+)?(?:-r\d+)?\.json$/,
 ])
 
 /** A deleted file: the git letter, the GitHub REST `status` and the GitHub GraphQL `changeType`. */
@@ -44,6 +51,24 @@ const git = (cwd, args, encoding = "utf8") => {
 }
 
 const topLevel = (cwd) => git(cwd, ["rev-parse", "--show-toplevel"]).trim()
+
+/** The git config key that holds the base branch of a stacked branch. The driver writes it, and a worker hook and the push step read it. */
+export const baseConfigKey = (branch) => `branch.${branch}.orbitBase`
+
+/**
+ * The base ref of the branch checked out at `cwd`: `origin/<base>` of a stacked branch, else `origin/main`. The driver writes the key from the
+ * base of the open pull request at every launch and unsets it once the pull request targets main, so a merged parent never stays the base.
+ * No fetch prunes, so the remote ref of a merged parent outlives its branch and proves nothing about the base.
+ */
+export const baseRefOf = (cwd) => {
+  try {
+    const base = git(cwd, ["config", "--get", baseConfigKey(git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]).trim())]).trim()
+    git(cwd, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${base}`])
+    return `origin/${base}`
+  } catch {
+    return "origin/main"
+  }
+}
 
 /**
  * The commit that a change starts from. During a merge, the merged commit counts as a head too, so the lines that arrive

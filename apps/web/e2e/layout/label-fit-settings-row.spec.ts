@@ -8,13 +8,31 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { expectLabelsFit, markRequiredLabels, markUserText } from './label-fit-contract'
 import { expectInteractionFill } from './label-interaction-fill'
 import { test } from './upgrade-fixtures'
-import { renderSettingsRowMarkup } from './settings-row-markup'
+import { renderCheckRowMarkup, renderListRowMarkup, renderSettingsRowMarkup } from './settings-row-markup'
 import { loadAppFonts } from '../../__tests__/support/app-fonts'
 import { resolveWebThemeVariables } from '../../lib/theme-dom'
 
 async function doubleTextSize(page: Page) {
   await page.addStyleTag({ content: 'html { font-size: 32px !important; }' })
   await expect(page.locator('html')).toHaveCSS('font-size', '32px')
+}
+
+const CHECK_ROW_LABEL_KEYS = ['settings.weekStartDay.monday', 'settings.weekStartDay.sunday', 'settings.clock.hour24', 'settings.clock.hour12', 'habits.flow.optional.yes', 'habits.flow.optional.no', 'habits.flow.reminderKind.scheduled', 'habits.flow.reminderKind.repeat', 'habits.flow.repeat.everyN', 'habits.flow.when.noDate', ...['problem', 'billing', 'account', 'other'].map((id) => `profile.support.subjects.${id}.option`)]
+
+function messageAt(words: object, key: string): string {
+  const value = key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], words)
+  if (typeof value !== 'string') throw new Error(`No message at ${key}`)
+  return value
+}
+
+async function measureFitLabels(page: Page) {
+  await page.evaluate(() => document.fonts.ready)
+  return page.locator('[data-fit="label"]').evaluateAll((elements) => elements.map((element) => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    const tops = new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top)))
+    return { label: element.textContent.trim(), overflows: element.scrollWidth > element.clientWidth, lines: tops.size }
+  }))
 }
 
 let stylesheet: string
@@ -78,6 +96,46 @@ for (const width of [320, 360, 384, 412]) {
         expect(enlargedTyped.clamp).toBe('2')
         expect(enlargedTyped.height).toBeLessThanOrEqual(2 * enlargedTyped.lineHeight + 1)
         expect(enlargedTyped.scrollHeight).toBeGreaterThan(enlargedTyped.height)
+      })
+
+      test('keeps each CheckRow label and value whole on one line', async ({ page }) => {
+        const labels = CHECK_ROW_LABEL_KEYS.map((key) => messageAt(words, key))
+        for (const placement of ['inset', 'column'] as const) {
+          await page.setContent(settingsPage(renderCheckRowMarkup(labels, { description: 'Daily', value: '12', placement }), 'main{padding-inline:16px}'))
+          await loadAppFonts(page)
+          const measured = await measureFitLabels(page)
+          expect(measured.map((item) => item.label), `${locale} ${placement} fit labels`).toEqual(expect.arrayContaining([...labels, '12']))
+          expect(measured.length).toBe(labels.length * 2)
+          expect(measured.filter((item) => item.overflows || item.lines !== 1), `${locale} ${placement} CheckRow labels whole on one line`).toEqual([])
+        }
+      })
+
+      test('keeps each ListRow title and value whole on one line', async ({ page }) => {
+        const labels = [words.profile.analytics.title, words.profile.marketingEmails.title, words.trial.expired.calendarSync]
+        for (const placement of ['inset', 'column'] as const) {
+          await page.setContent(settingsPage(renderListRowMarkup(labels, { description: 'Daily', value: '12', placement }), 'main{padding-inline:16px}'))
+          await loadAppFonts(page)
+          const measured = await measureFitLabels(page)
+          expect(measured.map((item) => item.label), `${locale} ${placement} fit labels`).toEqual(expect.arrayContaining([...labels, '12']))
+          expect(measured.length).toBe(labels.length * 2)
+          expect(measured.filter((item) => item.overflows || item.lines !== 1), `${locale} ${placement} ListRow labels whole on one line`).toEqual([])
+        }
+      })
+
+      test('flags a ListRow whose title wraps', async ({ page }) => {
+        const title = `${words.trial.expired.calendarSync} ${words.trial.expired.proactiveAstra} ${words.trial.expired.calendarSync}`
+        await page.setContent(settingsPage(`<div style="width:140px">${renderListRowMarkup([title], { description: 'Daily', value: '12', placement: 'inset' })}</div>`))
+        await loadAppFonts(page)
+        const measured = await measureFitLabels(page)
+        expect(measured.find((item) => item.label === title)!.lines).toBeGreaterThan(1)
+      })
+
+      test('flags a CheckRow whose label wraps', async ({ page }) => {
+        const label = `${words.trial.expired.calendarSync} ${words.trial.expired.proactiveAstra} ${words.trial.expired.calendarSync}`
+        await page.setContent(settingsPage(`<div style="width:140px">${renderCheckRowMarkup([label], { description: 'Daily', value: '12', placement: 'inset' })}</div>`))
+        await loadAppFonts(page)
+        const measured = await measureFitLabels(page)
+        expect(measured.find((item) => item.label === label)!.lines).toBeGreaterThan(1)
       })
 
       test('keeps the account label whole beside its live switch at doubled text size', async ({ page }) => {

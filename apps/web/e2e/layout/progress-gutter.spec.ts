@@ -15,6 +15,8 @@ import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/pr
 import { LAYOUT_ORIGIN } from '../support/env'
 import { setLayoutProfileSession, setLayoutFixtureSession } from './profile-session'
 
+test.use({ guidedFlows: true })
+
 const habits = createPaginatedSchema(habitScheduleItemSchema).parse({
   ...emptyHabitsPageFixture,
   items: [
@@ -76,7 +78,7 @@ for (const width of [1352, 1100, 840, 412]) {
 
           await page.goto(panelOpen ? '/progress?astra=open' : '/progress')
           await expect(page.locator('[data-shell-pinned-slot]')).toHaveCount(0)
-          const overview = page.getByRole('region', { name: messages.progressScreen.sections.window, includeHidden: true })
+          const overview = page.getByRole('region', { name: messages.progressScreen.sections.windowQuestion, includeHidden: true })
           if (panelOpen) {
             await expect(page.locator('[data-shell-conversation="overlay"]')).toBeVisible()
             await expect(page.locator('[data-shell-scroller]')).toBeHidden()

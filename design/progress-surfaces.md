@@ -5,7 +5,7 @@ and Android. The Progresso amendment in `DESIGN.md` and `design/canvas/README.md
 
 | Surface | Web owner | Android owner | Retained content and actions |
 |---|---|---|---|
-| Overview, `/progress` | `apps/web/app/(app)/progress/page.tsx` | `apps/mobile/app/(tabs)/progress.tsx` | One neutral completion chart, completion rate, active days, best weekday, most consistent habit and its destination or full-name disclosure; three sub-menu rows; Avisos |
+| Overview, `/progress` | `apps/web/app/(app)/progress/(overview)/page.tsx` | `apps/mobile/app/(tabs)/progress.tsx` | One neutral completion chart, completion rate, active days, best weekday, most consistent habit and its destination or full-name disclosure; three sub-menu rows; Avisos |
 | Sequência, `/progress/streak` | `apps/web/app/(app)/progress/streak/page.tsx` | `apps/mobile/app/progress/streak.tsx` | Current and longest streak, fourteen days, tier, frozen and covered-day notices, named legend, freeze bank and ceiling, monthly usage, next-freeze bar, protected dates, gap and repair confirmation, repair failures and capacity notice |
 | Metas, `/progress/goals` | `apps/web/app/(app)/progress/goals/page.tsx` | `apps/mobile/app/progress/goals.tsx` | Create sheet, status filter, clear filter, drag and accessible reordering, goal status and progress, inline detail, linked habits, history, editing, manual progress, completion, reopening, abandonment and deletion |
 | Conquistas, `/progress/achievements` | `apps/web/app/(app)/progress/achievements/page.tsx` | `apps/mobile/app/progress/achievements.tsx` | Level, title, XP and next-level bar, visible achievement categories, earned states and individual progress; social categories remain hidden |
@@ -133,8 +133,10 @@ the last visit on this device rolls once on the slow duration. The UI store keep
 figures, and a first visit rolls nothing. Reduced motion keeps each of these still.
 
 Sequência draws Orbit at 48 beside one fact: the streak and the days to the next freeze, only the
-streak at a full bank, or the gap sentence in a gap. The repair action and the unavailable,
-partial and capped cases stay on the screen. The Freezes sheet keeps every figure, the legend and
+streak at a full bank, or the gap sentence in a gap. The repair action and the unaffordable,
+partial and capped cases stay on the screen, below the summary. The summary is the Orbit line, the
+streak figure, the day strip and the Freezes row, so the repair block moves none of them when the
+history loads. A gap with no date to repair shows its sentence and no repair block. The Freezes sheet keeps every figure, the legend and
 the bank-full notice, and it opens on one sentence about what a freeze does. The repair is a one-question flow with the `streak_repair` flow id. It sends
 the same request as the confirm, keeps each error inside the flow, and closes with the result
 dialog that states the count the server returned.

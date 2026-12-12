@@ -2,11 +2,18 @@
  * The locked paths of the merge bar. A pull request that changes a `design-system` path merges only when its ticket carries the
  * owner's label. A pull request that changes a `gate` path merges only with the `gate` seal from the independent driver review
  * pass (or the owner when a safety rule gets weaker).
- * Pure: the caller passes the changed files, and the text of a JSON file at base and at head.
+ * Pure: the caller passes the changed files, and the text of a JSON file or of `test.yml` at base and at head.
  *
  * `design-system`: the design rules and the checks that enforce them. `gate`: the code of the driver and its checks.
  */
-import { posix } from "node:path"
+import { createRequire } from "node:module"
+import { dirname, join, posix } from "node:path"
+import { fileURLToPath } from "node:url"
+import { isDeepStrictEqual } from "node:util"
+
+import { primaryRoot } from "./config.mjs"
+import { GENERATED } from "./diff-size.mjs"
+import { escapeRegex } from "./escape-regex.mjs"
 
 export const DESIGN_LABEL = "design-system"
 export const GATE_LABEL = "gate"
@@ -16,11 +23,11 @@ const ROW_GEOMETRY_TEST = "apps/mobile/__tests__/components/ui/row-geometry.test
 const DRIVER_ENTRY = "tools/drive.mjs"
 const FIT_SPEC_PATTERN = "data-fit=[\"']?label"
 
-const DESIGN_EXACT = new Set(["tools/lint-changed.mjs", "apps/mobile/__tests__/components/ui/row-geometry.test.tsx", "apps/web/e2e/layout/text-overflow-geometry.ts", ".github/workflows/test.yml", ".github/scripts/plan-test-jobs.mjs", ".github/scripts/changed-paths.sh"])
+const DESIGN_EXACT = new Set(["tools/lint-changed.mjs", "apps/mobile/__tests__/components/ui/row-geometry.test.tsx", "apps/web/e2e/layout/text-overflow-geometry.ts", ".github/workflows/test.yml", ".github/scripts/plan-test-jobs.mjs", ".github/scripts/plan-web-shards.mjs", ".github/scripts/changed-paths.sh"])
 const DESIGN_PATTERN = /^eslint-rules\/|(?:^|\/)eslint\.config\.[^/]+$/
 
 /** The `tools/lib` files that `tools/drive.mjs` imports on main, and the lock file itself. */
-const DRIVER_LIBRARIES = ["accounts", "bounded-process", "codex-runner", "config", "driver-health", "driver-pin", "driver-review", "escape-regex", "gate-commands", "gemini-runner", "git-worktrees", "github-auth", "github-read", "github", "hq-record", "locks", "notice-text", "order", "owner-steps", "release-train", "stage-budgets", "worker-gate-hook", "worker"]
+const DRIVER_LIBRARIES = ["accounts", "bounded-process", "config", "driver-health", "driver-pin", "driver-review", "escape-regex", "gate-commands", "gemini-runner", "git-worktrees", "github-auth", "github-read", "github", "hq-record", "locks", "notice-text", "order", "owner-steps", "release-train", "stage-budgets", "work-finder", "worker-gate-hook", "worker"]
 const GATE_EXACT = new Set(["tools/drive.mjs", ...DRIVER_LIBRARIES.map((name) => `tools/lib/${name}.mjs`), ".claude/orchestrator.json", ".github/scripts/check-pr-metadata.mjs", ".github/scripts/check-pr-metadata.test.mjs", ".github/workflows/pr-metadata.yml"])
 /** The support helpers of the tools cases start with an underscore. */
 const GATE_PATTERN = /^tools\/__tests__\/_[^/]+\.mjs$/
@@ -139,14 +146,17 @@ export const lockSetsOf = async ({ read, grep }) => {
 /**
  * The changed files that each owner label covers, as `{ "design-system": [...], gate: [...] }`. A label with no file is absent.
  * `files`: the paths of `git diff --name-only --no-renames`. `sets`: `{ design, gate, changedJson }`, paths that add to the fixed lists.
- * `changedJson` lists the changed JSON files whose locked value differs (`jsonLockChanged`).
+ * `changedJson` lists the changed JSON files whose locked value differs (`jsonLockChanged`). `flag` lists the files of `flagLockedPaths`.
+ * `openCi` maps a path of `CI_CONTENT_LOCKED` to the open changes of `ciOpenChanges`, and that path leaves the `design-system` lock.
  */
 export const lockedPathsOf = (files, sets = {}) => {
-  const design = new Set([...DESIGN_EXACT, ...(sets.design ?? []), ...(sets.changedJson ?? [])])
+  const open = Object.keys(sets.openCi ?? {}).filter((path) => CI_CONTENT_LOCKED.has(path))
+  const design = new Set([...DESIGN_EXACT, ...(sets.design ?? []), ...(sets.changedJson ?? [])].filter((path) => !open.includes(path)))
   const gate = new Set([...GATE_EXACT, ...(sets.gate ?? [])])
   const covered = {
     [DESIGN_LABEL]: files.filter((file) => design.has(file) || DESIGN_PATTERN.test(file)),
     [GATE_LABEL]: files.filter((file) => gate.has(file) || GATE_PATTERN.test(file)),
+    [FLAG_LABEL]: files.filter((file) => (sets.flag ?? []).includes(file)),
   }
   return Object.fromEntries(Object.entries(covered).filter(([, paths]) => paths.length > 0))
 }
@@ -198,3 +208,169 @@ const lockedValueOf = (path, text) => {
 
 /** True when the `scripts.lint` of a `package.json` or the `include` or `exclude` of a `tsconfig*.json` differs between base and head. A text of `null` is a missing file. A file that does not parse counts as a change when its text differs. */
 export const jsonLockChanged = (path, base, head) => JSON.stringify(lockedValueOf(path, base)) !== JSON.stringify(lockedValueOf(path, head))
+
+/** The workflow files that the lock reads by content. A change of open kinds only (`ciOpenChanges`) needs no `design-system` label. */
+export const CI_CONTENT_LOCKED = new Set([".github/workflows/test.yml"])
+
+/** Loads the `yaml` package from this worktree, or from the primary git checkout when a detached driver worktree has no `node_modules`. */
+export const loadYamlPackage = (directory = dirname(fileURLToPath(import.meta.url))) => {
+  try {
+    return createRequire(join(directory, "package.json"))("yaml")
+  } catch (error) {
+    if (error?.code !== "MODULE_NOT_FOUND") throw error
+    return createRequire(join(primaryRoot(directory), "package.json"))("yaml")
+  }
+}
+
+const { parse: parseYaml } = loadYamlPackage()
+const SHA_PIN = /^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*)@([0-9a-f]{40})$/
+const isPlain = (value) => value !== null && typeof value === "object" && !Array.isArray(value)
+const sameKeys = (left, right) => isDeepStrictEqual(Object.keys(left).sort(), Object.keys(right).sort())
+
+const collectAll = (items, compare) => {
+  const changes = []
+  for (const item of items) {
+    const found = compare(item)
+    if (found === null) return null
+    changes.push(...found)
+  }
+  return changes
+}
+
+const pinChange = (where, base, head) => {
+  if (isDeepStrictEqual(base, head)) return []
+  const [before, after] = [base, head].map((value) => (typeof value === "string" ? SHA_PIN.exec(value) : null))
+  return before && after && before[1] === after[1] ? [`pin ${after[1]} at ${where}`] : null
+}
+
+const timeoutChange = (where, base, head) => {
+  if (isDeepStrictEqual(base, head)) return []
+  return typeof base === "number" && typeof head === "number" && Number.isFinite(base) && Number.isFinite(head) && head > base
+    ? [`timeout-minutes ${base} to ${head} at ${where}`]
+    : null
+}
+
+/** The open change of a `strategy.matrix`, or null: `shard` grows from `1..n` to `1..m` and `total` (when present) updates from `[n]` to `[m]`. */
+const matrixChanges = (where, base, head) => {
+  if (isDeepStrictEqual(base, head)) return []
+  if (!isPlain(base) || !isPlain(head) || !sameKeys(base, head)) return null
+  const { shard: before, total: beforeTotal, ...baseRest } = base
+  const { shard: after, total: afterTotal, ...headRest } = head
+  const counts = (list) => Array.isArray(list) && list.length > 0 && list.every((value, index) => value === index + 1)
+  if (!isDeepStrictEqual(baseRest, headRest) || !counts(before) || !counts(after) || after.length <= before.length) return null
+  if (beforeTotal === undefined ? afterTotal !== undefined : !isDeepStrictEqual(beforeTotal, [before.length]) || !isDeepStrictEqual(afterTotal, [after.length])) return null
+  return [`shard ${before.length} to ${after.length} at ${where}`]
+}
+
+const stepChanges = (where, base, head) => {
+  if (!isPlain(base) || !isPlain(head) || !sameKeys(base, head)) return null
+  return collectAll(Object.keys(base), (key) => {
+    const path = `${where}.${key}`
+    if (key === "uses") return pinChange(path, base[key], head[key])
+    if (key === "timeout-minutes") return timeoutChange(path, base[key], head[key])
+    return isDeepStrictEqual(base[key], head[key]) ? [] : null
+  })
+}
+
+const strategyChanges = (where, base, head) => {
+  if (isDeepStrictEqual(base, head)) return []
+  if (!isPlain(base) || !isPlain(head) || !sameKeys(base, head)) return null
+  return collectAll(Object.keys(base), (key) => (key === "matrix" ? matrixChanges(`${where}.matrix`, base.matrix, head.matrix) : isDeepStrictEqual(base[key], head[key]) ? [] : null))
+}
+
+const jobChanges = (where, base, head) => {
+  if (!isPlain(base) || !isPlain(head) || !sameKeys(base, head)) return null
+  return collectAll(Object.keys(base), (key) => {
+    const path = `${where}.${key}`
+    if (key === "uses") return pinChange(path, base[key], head[key])
+    if (key === "timeout-minutes") return timeoutChange(path, base[key], head[key])
+    if (key === "strategy") return strategyChanges(path, base[key], head[key])
+    if (key === "steps") {
+      if (!Array.isArray(base.steps) || !Array.isArray(head.steps) || base.steps.length !== head.steps.length) return null
+      return collectAll(base.steps.map((_, index) => index), (index) => stepChanges(`${path}[${index}]`, base.steps[index], head.steps[index]))
+    }
+    return isDeepStrictEqual(base[key], head[key]) ? [] : null
+  })
+}
+
+const workflowChanges = (base, head) => {
+  if (!isPlain(base) || !isPlain(head) || !sameKeys(base, head) || !isPlain(base.jobs) || !isPlain(head.jobs) || !sameKeys(base.jobs, head.jobs)) return null
+  return collectAll(Object.keys(base), (key) => {
+    if (key !== "jobs") return isDeepStrictEqual(base[key], head[key]) ? [] : null
+    return collectAll(Object.keys(base.jobs), (jobId) => jobChanges(`jobs.${jobId}`, base.jobs[jobId], head.jobs[jobId]))
+  })
+}
+
+/**
+ * The open changes of a workflow text from base to head, as a list of kinds, or null when the lock holds. Open kinds: a new commit SHA of an existing `uses:` pin of the
+ * same action, a higher numeric `timeout-minutes`, and a `strategy.matrix.shard` list that grows. Any other change, a missing or unparsed text, or no open change keeps the lock.
+ */
+export const ciOpenChanges = (base, head) => {
+  if (typeof base !== "string" || typeof head !== "string") return null
+  let parsed
+  try { parsed = [parseYaml(base, { logLevel: "error" }), parseYaml(head, { logLevel: "error" })] } catch { return null }
+  const changes = workflowChanges(...parsed)
+  return changes !== null && changes.length > 0 ? changes : null
+}
+
+/** The owner's label for a new feature flag. Each repository counts its own keys: the `FeatureKey` union in `ui`, the `FeatureFlagKeys` class in `api`. */
+export const FLAG_LABEL = "flag:approved"
+export const FEATURE_KEY_FILE = "packages/shared/src/types/config.ts"
+export const FLAG_KEYS_FILE = "src/Orbit.Application/Common/FeatureFlagKeys.cs"
+/** The repositories whose source the flag lock reads. */
+export const FLAG_REPOSITORIES = new Set(["ui", "api"])
+
+const UNION = /\bexport\s+type\s+FeatureKey\s*=((?:\s*\|?\s*(["'])[^"'\n]+\2)+)/
+const CS_KEY = /\bconst\s+string\s+(\w+)\s*=\s*"([^"\n]+)"/g
+const FLAG_SOURCE = /\.(?:[cm]?[jt]sx?|cs)$/
+const TEST_SOURCE = /(?:^|\/)(?:__tests__|e2e|tests?|[^/]*\.Tests)\/|\.(?:test|spec|type-test)\.[cm]?[jt]sx?$|Tests?\.cs$/
+const CALLS = /\b(useFlag|resolveFlag|isFeatureEnabled)\s*\(/g
+
+/** True for a hand-written, non-test source file of either repository, where the lock counts flag references. A generated file (`GENERATED` of `diff-size.mjs`) is no source. */
+export const isFlagSource = (path) => FLAG_SOURCE.test(path) && !TEST_SOURCE.test(path) && !GENERATED.some((pattern) => pattern.test(path))
+
+/** The sorted keys of the `FeatureKey` union in the text of the shared config, or null when the text holds no union. */
+export const featureKeysOf = (text) => {
+  const union = UNION.exec(withoutComments(text ?? ""))?.[1]
+  return union === undefined ? null : [...union.matchAll(/(["'])([^"'\n]+)\1/g)].map((match) => match[2]).sort()
+}
+
+/**
+ * The keys that the lock counts in `repository`, as `{ values, names }`. `ui` counts the `FeatureKey` union of `texts.config`. `api` counts the values and the member
+ * names of the class in `texts.keysClass`. A key of the other repository never counts: a union key such as `sub_habits` is a plain JSON field name in `api`.
+ */
+export const flagKeysOf = (repository, { config = null, keysClass = null } = {}) => {
+  if (repository === "ui") return { values: featureKeysOf(config) ?? [], names: [] }
+  if (repository !== "api") throw new Error(`flagKeysOf reads the repositories ${[...FLAG_REPOSITORIES].join(" and ")}, not ${repository}`)
+  const members = [...withoutComments(keysClass ?? "").matchAll(CS_KEY)]
+  return { values: [...new Set(members.map((match) => match[2]))].sort(), names: [...new Set(members.map((match) => match[1]))].sort() }
+}
+
+/** The count of each flag reference in a source text, by `<kind> <key>`. A bare word such as `analytics.track()` is no reference. */
+export const flagReferencesOf = (source, { values = [], names = [] }) => {
+  const text = withoutComments(source ?? "")
+  const counts = new Map()
+  const add = (reference, count) => { if (count > 0) counts.set(reference, (counts.get(reference) ?? 0) + count) }
+  const patterns = text.match(/\{[^{}]*\}\s*=[^;\n]*\bfeatures\b/g) ?? []
+  for (const value of values) {
+    const key = escapeRegex(value)
+    add(`literal ${value}`, text.match(new RegExp(`(["'\`])${key}\\1`, "g"))?.length ?? 0)
+    add(`property ${value}`, text.match(new RegExp(`\\bfeatures\\??\\.${key}\\b`, "g"))?.length ?? 0)
+    add(`pattern ${value}`, patterns.reduce((sum, pattern) => sum + (pattern.slice(0, pattern.indexOf("}")).match(new RegExp(`(?<![\\w.$])${key}(?![\\w$])`, "g"))?.length ?? 0), 0))
+  }
+  for (const match of text.matchAll(/\bFeatureFlagKeys\.(\w+)/g)) if (names.includes(match[1])) add(`member ${match[1]}`, 1)
+  for (const match of text.matchAll(CALLS)) add(`call ${match[1]}`, 1)
+  return counts
+}
+
+/**
+ * The changed files that need `flag:approved`: `FeatureFlagKeys.cs` when its text differs, the shared config when its `FeatureKey` union differs,
+ * and a non-test source file where a flag reference counts more at head than at base. `changes`: `[{ path, base, head }]`, a text of `null` is a missing file.
+ */
+export const flagLockedPaths = (changes, keys) => changes.filter(({ path, base, head }) => {
+  if (path === FLAG_KEYS_FILE) return (base ?? "") !== (head ?? "")
+  if (path === FEATURE_KEY_FILE && JSON.stringify(featureKeysOf(base)) !== JSON.stringify(featureKeysOf(head))) return true
+  if (!isFlagSource(path)) return false
+  const before = flagReferencesOf(base, keys)
+  return [...flagReferencesOf(head, keys)].some(([reference, count]) => count > (before.get(reference) ?? 0))
+}).map(({ path }) => path).sort()

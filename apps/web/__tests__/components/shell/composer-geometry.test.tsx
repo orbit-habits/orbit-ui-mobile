@@ -2,6 +2,7 @@ import { geometryProps, type GeometryScenario, compileComposerGeometry } from '@
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { createRef } from 'react'
 import { INTERACTION_FILL_CLEARANCE, motionDurations } from '@orbit/shared/theme'
@@ -25,6 +26,60 @@ interface PillGeometry {
   controls: { name: string; left: number; right: number; top: number; bottom: number; width: number; height: number }[]
   menuItems: { id: string; label: string }[]
   clipboardAvailable: boolean
+  voice: { row: Box; word: (Box & { label: string | null; lines: number }) | null; waveform: boolean; above: string; paint: Record<string, unknown> } | null
+}
+
+type Box = { left: number; right: number; top: number; bottom: number; height: number }
+
+async function assertBarTweenUnderReducedMotion(page: Awaited<ReturnType<Browser['newPage']>>, evidence: string) {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  try {
+    const tween = await page.evaluate(() => {
+      const style = getComputedStyle(document.querySelector<HTMLElement>('[data-composer-voice-row] [data-voice-bar]')!)
+      return style.transitionProperty.includes('transform') ? style.transitionDuration : 'none'
+    })
+    expect(tween, evidence).toBe('none')
+  } finally { await page.emulateMedia({ reducedMotion: 'no-preference' }) }
+}
+
+function assertVoiceWordCentre(measured: PillGeometry, word: Box & { lines: number }, { fontScale, messages }: { fontScale: number; messages: typeof en }, evidence: string) {
+  const row = measured.voice!.row
+  const stop = measured.controls.find(control => control.name === messages.shell.composer.voice.stop)!
+  const centre = (box: { top: number; bottom: number }) => (box.top + box.bottom) / 2
+  const stopOnRow = stop.top < row.bottom && stop.bottom > row.top
+  expect(word.lines, evidence).toBe(1)
+  expect(Math.abs(centre(word) - centre(row)), evidence).toBeLessThanOrEqual(1)
+  if (fontScale === 1) expect(stopOnRow, evidence).toBe(true)
+  if (stopOnRow) expect(Math.abs(centre(word) - centre(stop)), evidence).toBeLessThanOrEqual(1)
+}
+
+function assertVoiceRow(measured: PillGeometry, { fontScale, scenario, messages }: { fontScale: number; scenario: GeometryScenario; messages: typeof en }, evidence: string) {
+  const voice = measured.voice
+  const recording = scenario === 'recording'
+  expect(measured.input === null, evidence).toBe(recording || scenario === 'transcribing')
+  if (!recording && scenario !== 'transcribing') return expect(voice, evidence).toBeNull()
+  expect(voice, evidence).not.toBeNull()
+  expect(voice!.paint, evidence).toEqual({
+    announcementHidden: true,
+    word: recording ? null : { fontSize: `${14 * fontScale}px`, colour: 'fg-2' },
+    timerNumerals: recording ? 'tabular-nums' : null,
+    bar: recording ? { width: 3, height: 24, radius: '2px', fill: 'fg-2', tween: '0.15s' } : null,
+    stopFill: recording ? expect.any(String) : 'rgba(0, 0, 0, 0)',
+  })
+  expect(voice!.above, evidence).toBe('')
+  expect(voice!.waveform, evidence).toBe(recording)
+  expect(voice!.word?.label ?? null, evidence).toBe(scenario === 'transcribing' ? messages.shell.composer.voice.transcribing : null)
+  for (const part of [voice!.row, ...voice!.word ? [voice!.word] : []]) {
+    expect(part.left, evidence).toBeGreaterThanOrEqual(measured.pill.left + INTERACTION_FILL_CLEARANCE)
+    expect(part.right, evidence).toBeLessThanOrEqual(measured.pill.right - INTERACTION_FILL_CLEARANCE)
+    expect(part.top, evidence).toBeGreaterThanOrEqual(measured.pill.top + INTERACTION_FILL_CLEARANCE)
+  }
+  if (voice!.word) assertVoiceWordCentre(measured, voice!.word, { fontScale, messages }, evidence)
+  const wrapped = measured.controls.filter(control => control.top >= voice!.row.bottom || control.bottom <= voice!.row.top)
+  if (fontScale === 1 || wrapped.length === 0) {
+    expect(wrapped, evidence).toEqual([])
+    expect(measured.pill.height, evidence).toBe(Math.max(56, Math.max(voice!.row.height, ...measured.controls.map(control => control.height)) + 2 * INTERACTION_FILL_CLEARANCE))
+  } else for (const control of wrapped) expect(control.top, evidence).toBeGreaterThanOrEqual(voice!.row.bottom)
 }
 
 function assertPillActions(measured: PillGeometry, { withOpener, scenario, messages }: { withOpener: boolean; scenario: GeometryScenario; messages: typeof en }, evidence: string) {
@@ -57,6 +112,7 @@ function assertPillGeometry(measured: PillGeometry, context: { width: number; fo
   const evidence = JSON.stringify({ width, fontScale, withOpener, scenario, measured })
   expect(measured.documentWidth, evidence).toBe(width)
   assertPillActions(measured, context, evidence)
+  assertVoiceRow(measured, context, evidence)
   for (const [index, control] of measured.controls.entries()) {
     expect(control.width, evidence).toBeGreaterThanOrEqual(48)
     expect(control.height, evidence).toBeGreaterThanOrEqual(48)
@@ -144,6 +200,7 @@ describe('Composer compact geometry in Chromium', () => {
           }
         }
         fireEvent.pointerDown(screen.getByRole('button', { name: en.shell.composer.actions }), { button: 0, ctrlKey: false })
+        await waitForLazyContent()
         const menu = await screen.findByRole('menu')
         const markup = width < 900 ? menu.closest('[role="dialog"]')!.outerHTML : menu.outerHTML
         await page.setContent(`<style>${stylesheet}</style>${markup}`)
@@ -163,6 +220,7 @@ describe('Composer compact geometry in Chromium', () => {
     'keeps disabled attachment menu fills at rest on hover at $width in $mode', async ({ width, mode }) => {
       const view = render(<Composer {...geometryProps('atLimit', en, false)} />)
       fireEvent.pointerDown(screen.getByRole('button', { name: en.shell.composer.actions }), { button: 0, ctrlKey: false })
+      await waitForLazyContent()
       const menu = await screen.findByRole('menu')
       const markup = width < 900 ? menu.closest('[role="dialog"]')!.outerHTML : menu.outerHTML
       const theme = Object.entries(resolveWebThemeVariables('orange', mode)).map(([key, value]) => `${key}:${value}`).join(';')
@@ -194,6 +252,7 @@ describe('Composer compact geometry in Chromium', () => {
         { id: 'file', label: en.shell.composer.attach.file, icon: 'file' },
         { id: 'delete', label: 'Delete', icon: 'trash', destructive: true },
       ]} /></Menu.Root>)
+      await waitForLazyContent()
       const menu = await screen.findByRole('menu')
       const markup = width < 900 ? menu.closest('[role="dialog"]')!.outerHTML : menu.outerHTML
       const page = await browser.newPage({ viewport: { width, height: 915 } })
@@ -259,6 +318,7 @@ describe('Composer compact geometry in Chromium', () => {
         const trigger = screen.getByRole('button', { name: surface === 'actions' ? messages.shell.composer.actions : props.attachments![0]!.name })
         if (surface === 'actions') fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false })
         else fireEvent.click(trigger)
+        await waitForLazyContent()
         const dialog = await screen.findByRole('dialog')
         const markup = dialog.outerHTML
         view.unmount()
@@ -316,10 +376,38 @@ describe('Composer compact geometry in Chromium', () => {
           const bounds = pill.getBoundingClientRect()
           const input = pill.querySelector<HTMLTextAreaElement>('textarea')
           const canvas = document.createElement('canvas').getContext('2d')!
+          const box = (element: Element) => { const rectangle = element.getBoundingClientRect(); return { left: rectangle.left, right: rectangle.right, top: rectangle.top, bottom: rectangle.bottom, height: rectangle.height } }
+          const voiceRow = pill.querySelector('[data-composer-voice-row]')
+          const voiceWord = voiceRow?.querySelector<HTMLElement>('[data-composer-voice-word]')
+          const content = [...pill.closest('[data-composer-content]')!.children]
+          const probe = pill.appendChild(document.createElement('span'))
+          probe.style.color = 'var(--fg-2)'
+          const secondary = getComputedStyle(probe).color
+          probe.remove()
+          const token = (colour: string) => colour === secondary ? 'fg-2' : colour
+          const paintVoice = () => {
+            const announcement = document.querySelector('[data-composer-voice-announcement]')!.getBoundingClientRect()
+            const timer = voiceRow!.querySelector('[role="timer"]')
+            const bar = voiceRow!.querySelector<HTMLElement>('[data-voice-bar]')
+            const barStyle = bar ? getComputedStyle(bar) : null
+            return {
+              announcementHidden: announcement.width <= 1 && announcement.height <= 1,
+              word: voiceWord ? { fontSize: getComputedStyle(voiceWord).fontSize, colour: token(getComputedStyle(voiceWord).color) } : null,
+              timerNumerals: timer ? getComputedStyle(timer).fontVariantNumeric : null,
+              bar: bar && barStyle ? { width: bar.offsetWidth, height: bar.offsetHeight, radius: barStyle.borderRadius, fill: token(barStyle.backgroundColor),
+                tween: barStyle.transitionProperty.includes('transform') ? barStyle.transitionDuration : 'none' } : null,
+              stopFill: getComputedStyle(pill.querySelector('[data-composer-trailing-controls] > button')!).backgroundColor,
+            }
+          }
           if (input) { canvas.font = getComputedStyle(input).font; canvas.letterSpacing = getComputedStyle(input).letterSpacing }
           return {
             pill: { left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom, height: bounds.height },
             documentWidth: document.documentElement.scrollWidth,
+            voice: voiceRow ? {
+              row: box(voiceRow), paint: paintVoice(), waveform: voiceRow.querySelector('[data-composer-waveform]') !== null,
+              word: voiceWord ? { ...box(voiceWord), label: voiceWord.textContent, lines: Math.round(voiceWord.getBoundingClientRect().height / parseFloat(getComputedStyle(voiceWord).lineHeight)) } : null,
+              above: content.slice(0, content.findIndex(child => child.contains(pill))).map(child => child.textContent).join(''),
+            } : null,
             clipboardAvailable: 'clipboard' in navigator && typeof navigator.clipboard.readText === 'function',
             menuItems: JSON.parse(pill.querySelector('[data-composer-menu-items]')?.getAttribute('data-composer-menu-items') ?? '[]'),
             input: input ? { width: input.clientWidth, height: input.clientHeight, scrollHeight: input.scrollHeight,
@@ -334,7 +422,7 @@ describe('Composer compact geometry in Chromium', () => {
           }
         })
         assertPillGeometry(measured, { width, fontScale, withOpener, scenario, messages })
-
+        if (scenario === 'recording') await assertBarTweenUnderReducedMotion(page, JSON.stringify({ width, fontScale, withOpener, scenario }))
       }
     } finally { await page.close() }
   }, 30_000)

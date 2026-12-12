@@ -1,7 +1,7 @@
 import { restoreConversationPage } from '@orbit/shared/chat/conversation-restore'
 import { COMPACT_FAILED_INDEXES, makeExecutedConversationPage, makeRevisedConversationPage, PROPOSED_HABIT_TITLE, REVISED_HABIT_ID, REVISED_HABIT_TITLE, storedOperationId, type StoredExecution } from '@orbit/shared/test-support/conversation-fixtures'
 import { makeOfferedPreview, makeOfferedTaskPreview, makeOfferedChildPreview } from '@orbit/shared/test-support/astra-offer-fixtures'
-import { makeDatedTaskPreview, makeRestartPlanPreview, makeTypedHabitsPreview, makeReminderHabitPreview, makeExistingHabitPreview, makeSuggestionBatchPreview, makePlacementPreview, makeCreateWithReusedChildPreview, reusedChildIconCases, childSchedulePreviewCases, makeChildSchedulePreview, makeEveningRoutinePreview, resolveParentChoicePreview, makeParentChoicePreview, makeBulkCreateExecutionResponse, makeCreateHabitsPreview, makeMixedHabitsPreview, makeDeleteHabitsPreview, makeBulkUpdateHabitsPreview, makeBulkUpdateExecutionResponse, TICKET_TASK_DESCRIPTION, TICKET_TASK_TITLE } from '@orbit/shared/test-support/pending-operation-preview-fixtures'
+import { makeDatedTaskPreview, makeRestartPlanPreview, makeTypedHabitsPreview, makeReminderHabitPreview, makeExistingHabitPreview, makeSuggestionBatchPreview, makePlacementPreview, makeCreateWithReusedChildPreview, reusedChildIconCases, childSchedulePreviewCases, makeChildSchedulePreview, makeEveningRoutinePreview, resolveParentChoicePreview, makeParentChoicePreview, makeBulkCreateExecutionResponse, makeCreateHabitsPreview, makeMixedHabitsPreview, makeDeleteHabitsPreview, makeSameTitlePreview, makeBulkUpdateHabitsPreview, makeBulkUpdateExecutionResponse, makeCreateApiKeyPreview, makeCreateApiKeyExecutionResponse, CREATED_API_KEY_SECRET, TICKET_TASK_DESCRIPTION, TICKET_TASK_TITLE } from '@orbit/shared/test-support/pending-operation-preview-fixtures'
 import { formatLocaleDate, habitInitial } from '@orbit/shared/utils'
 import { IntlMessageFormat } from 'intl-messageformat'
 import { personalText } from '@/__tests__/support/personal-text'
@@ -219,6 +219,16 @@ describe('PendingOperationCard', () => {
     expect(screen.queryByText(messages.blockFrame.status.done)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: messages.chat.action.open })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: messages.common.retry })).not.toBeInTheDocument()
+  })
+
+  it('shows the same-title detail under a rename row and a delete row and no detail for a unique title', () => {
+    visibleLocale.actual = true
+    render(<PendingOperationCard pendingOperation={makeSameTitlePreview()} onRevise={revise} onConfirmExecute={confirm} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
+    const details = Array.from(document.querySelectorAll('[data-preview-item-detail]')).map(node => node.textContent)
+    expect(details).toEqual(['Morning, 5 of 6', 'Evening, 6 of 6'])
+    expect(screen.getByRole('button', { name: 'Agua' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Water' })).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Stretch' }).querySelector('[data-preview-item-detail]')).toBeNull()
   })
 
   it('still shows a complete bulk update as done on the live card and after a restart', async () => {
@@ -1616,7 +1626,7 @@ it('edits an offered parent in Full Edit before saving the preview', async () =>
   render(<PendingOperationCard pendingOperation={operation} onRevise={onRevise} onConfirmExecute={confirm} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
   fireEvent.click(screen.getByRole('button', { name: 'chat.operation.edit' }))
   const groups = screen.getAllByRole('radiogroup')
-  fireEvent.click(within(groups[groups.length - 1]!).getByRole('radio', { name: 'habits.moveParent.toRoot' }))
+  fireEvent.click(within(groups.at(-1)!).getByRole('radio', { name: 'habits.moveParent.toRoot' }))
   expect(onRevise).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
   await waitFor(() => expect(onRevise).toHaveBeenCalledWith(operation.id, { previewFingerprint: operation.previewFingerprint, items: [{ itemId: '0', edits: { parent_habit_id: null } }] }))
@@ -1948,5 +1958,32 @@ describe('offered preview fields', () => {
     expect(onRevise).toHaveBeenCalledExactlyOnceWith(operation.id, { previewFingerprint: 'preview-one', items: [{ itemId: '0', removeSuggestedFields: ['reminder_enabled', 'repeat_reminder'] }] })
     expect(screen.getByText('Water')).toBeVisible()
     expect(execute).not.toHaveBeenCalled()
+  })
+})
+
+describe('created API key', () => {
+  beforeEach(() => { visibleLocale.actual = false; visibleLocale.language = 'en' })
+  it('shows the secret once with copy and never from the saved state', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    prepareStepUp.mockResolvedValue({ ok: true, challengeId: 'challenge-1', confirmationToken: 'confirmation-1' })
+    verifyStepUp.mockResolvedValue({ ok: true, response: makeCreateApiKeyExecutionResponse() })
+    const onStateChange = vi.fn()
+    const handlers = { onConfirmExecute: confirm, onPrepareStepUp: prepareStepUp, onVerifyStepUp: verifyStepUp }
+    const view = render(<PendingOperationCard pendingOperation={makeCreateApiKeyPreview()} onStateChange={onStateChange} {...handlers} />)
+    fireEvent.click(screen.getByRole('button', { name: 'chat.operation.stepUpAction' }))
+    fireEvent.change(await screen.findByRole('textbox', { name: 'stepUp.codeLabel' }), { target: { value: '123456' } })
+    fireEvent.click(screen.getByRole('button', { name: 'stepUp.confirm' }))
+
+    expect(await screen.findByText(CREATED_API_KEY_SECRET)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'orbitMcp.copy' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(CREATED_API_KEY_SECRET))
+    const savedState = onStateChange.mock.calls.at(-1)?.[0]
+    expect(JSON.stringify(savedState)).not.toContain(CREATED_API_KEY_SECRET)
+
+    view.unmount()
+    render(<PendingOperationCard pendingOperation={makeCreateApiKeyPreview()} savedState={savedState} {...handlers} />)
+    expect(screen.getByText('status.done')).toBeInTheDocument()
+    expect(screen.queryByText(CREATED_API_KEY_SECRET)).not.toBeInTheDocument()
   })
 })

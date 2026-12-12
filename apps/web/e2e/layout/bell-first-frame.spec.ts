@@ -13,7 +13,7 @@ const notifications = notificationsResponseSchema.parse({
 })
 
 test.describe('header bell first frame at 600px', () => {
-  test.use({ appLocale: 'pt-BR', viewport: { width: 600, height: 915 } })
+  test.use({ appLocale: 'pt-BR', viewport: { width: 600, height: 915 }, guidedFlows: true })
 
   for (const [path, controlName] of [['/', ptBR.habits.search.title], ['/calendar', ptBR.calendar.options]] as const) {
     test(`keeps ${path === '/' ? 'Hoje search' : 'Calendário options'} in place when delayed notifications arrive`, async ({ page, context }) => {

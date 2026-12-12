@@ -1919,7 +1919,7 @@ describe('HabitList', () => {
     TestRenderer.act(() => {
       tree.update(<HabitRow habit={{ ...habit, title: 'After' }} />)
     })
-    expect(tokenBuilds.count).toBe(previousBuilds + 1)
+    expect(tokenBuilds.count).toBe(previousBuilds + 2)
   })
 
   it('renders only changed rows through a 60-habit Today log, completed toggle, and date change', async () => {

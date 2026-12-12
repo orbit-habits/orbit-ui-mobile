@@ -19,6 +19,7 @@ import { subscribeComposerRecordingTime } from '@orbit/shared/hooks'
 import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
 import { isComposerEditable, buildComposerPrimaryControl, buildComposerControls, selectComposerAction, submitComposerFromKeyboard, COMPOSER_CHIP_GAP, COMPOSER_CHIP_PEEK, resolveComposerStripLayout } from '@orbit/shared/chat'
 import { ArrowUp, Clipboard, FileText, Image as ImageIcon, Mic, Plus, RefreshCw, Square, X } from '@/components/ui/icons'
+import { VoiceWaveform } from './voice-waveform'
 import { IconButton } from '@/components/ui/icon-button'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { Sheet } from '@/components/ui/sheet'
@@ -79,7 +80,7 @@ function AttachmentTray({
       ))}
     </div>
     {selectedName ? <Sheet title={words.trayLabel} onClose={() => setSelectedName(null)}>
-      <PersonalText expanded className="m-0 text-base text-[var(--fg-1)]">{selectedName}</PersonalText>
+      <PersonalText expanded size="base" tone="fg1">{selectedName}</PersonalText>
     </Sheet> : null}
   </>
 }
@@ -136,15 +137,17 @@ function SuggestionStrip({ suggestions, label }: Readonly<Pick<ComposerProps, 's
   )
 }
 
-function VoiceStatus({ state, words }: Readonly<{ state: 'recording' | 'transcribing'; words: ComposerVoiceWords }>) {
+function RecordingTimer() {
   const [elapsed, setElapsed] = useState('00:00')
-  useEffect(() => {
-    if (state !== 'recording') return
-    return subscribeComposerRecordingTime(setElapsed)
-  }, [state])
+  useEffect(() => subscribeComposerRecordingTime(setElapsed), [])
+  return <span role="timer" aria-live="off" className="shrink-0 font-[var(--font-mono)] text-sm font-medium tabular-nums text-[var(--fg-2)]">{elapsed}</span>
+}
+
+function VoiceStatus({ state, words }: Readonly<{ state: 'recording' | 'transcribing'; words: ComposerVoiceWords }>) {
+  const recording = state === 'recording'
   return (
-    <div data-composer-voice-row aria-label={state === 'recording' ? words.recording : words.transcribing} className="flex min-h-[48px] min-w-0 flex-1 items-center text-sm font-medium text-[var(--fg-2)]">
-      {state === 'recording' ? <span role="timer" aria-live="off" className="font-[var(--font-mono)] tabular-nums">{elapsed}</span> : null}
+    <div data-composer-voice-row role="group" aria-label={recording ? words.recording : words.transcribing} className="flex min-h-[48px] min-w-0 flex-1 items-center gap-3 ps-2 pe-1">
+      {recording ? <><VoiceWaveform /><RecordingTimer /></> : <span data-composer-voice-word className="min-w-0 text-sm text-[var(--fg-2)]">{words.transcribing}</span>}
     </div>
   )
 }
@@ -165,13 +168,15 @@ function ComposerStatus({ props }: Readonly<{ props: WebComposerProps }>) {
     )
   }
   if (props.state === 'recording' || props.state === 'transcribing') {
-    return <div className="flex flex-col gap-2" role="status">
-      <span className="whitespace-nowrap text-sm text-[var(--fg-2)]">{props.state === 'recording' ? props.voiceWords.recording : props.voiceWords.transcribing}</span>
-      {props.words.offlineReason ? <p className="m-0 text-sm leading-5 text-[var(--fg-2)]">{props.words.offlineReason}</p> : null}
-    </div>
+    return props.words.offlineReason ? <p role="status" className="m-0 text-sm leading-5 text-[var(--fg-2)]">{props.words.offlineReason}</p> : null
   }
   if (props.state === 'sending' || props.suggestions.length === 0) return null
   return <SuggestionStrip suggestions={props.suggestions} label={props.words.suggestionsLabel} />
+}
+
+function VoiceAnnouncement({ props }: Readonly<{ props: ComposerProps }>) {
+  const word = props.state === 'recording' || props.state === 'transcribing' ? props.voiceWords[props.state] : ''
+  return <span data-composer-voice-announcement aria-live="polite" aria-atomic="true" className="sr-only">{word}</span>
 }
 
 function AllowanceStatus({ props }: Readonly<{ props: ComposerProps }>) {
@@ -504,6 +509,7 @@ export function Composer(props: Readonly<WebComposerProps>) {
       <div data-composer-content="" className="mx-auto flex w-full max-w-[740px] flex-col gap-3 px-4">
         <ComposerContent props={props} />
       </div>
+      <VoiceAnnouncement props={props} />
     </fieldset>
   )
 }

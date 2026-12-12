@@ -234,7 +234,8 @@ describe('list primitives on mobile', () => {
     expect(leadingIcon?.props.strokeWidth).toBe(1.5)
     const valueText = bodyTexts.find((node) => node.props.children === 'Ready for a deliberately long reminder summary')
     expect(valueText?.props.numberOfLines).toBe(1)
-    expect(StyleSheet.flatten(valueText?.props.style)).toMatchObject({ flexShrink: 1, maxWidth: '50%' })
+    expect(StyleSheet.flatten(valueText?.props.style)).toMatchObject({ flexShrink: 1 })
+    expect(bodyControl.findAll((node) => node.props.maxWidth === undefined && (StyleSheet.flatten(node.props.style) as { maxWidth?: string } | undefined)?.maxWidth === '50%').length).toBeGreaterThan(0)
     press(bodyControl)
     press(actionControl)
     void act(() => { (bodyControl.props.onPressIn as () => void)(); (actionControl.props.onPressIn as () => void)() })
@@ -325,9 +326,25 @@ describe('list primitives on mobile', () => {
     }
   })
 
+  it('ignores a style, a className and any other prop that an untyped caller passes to RowList', () => {
+    const escape = { style: { borderRadius: 8, padding: 24 }, className: 'caller-class', testID: 'caller-id' }
+    const tree = render(
+      <RowList {...(escape as object)}>
+        <Text>First</Text>
+      </RowList>,
+    )
+    const panel = tree.root.findAllByType(View)[0]
+    if (!panel) throw new Error('RowList structure did not render')
+    const flat = StyleSheet.flatten(panel.props.style) as { borderRadius?: number; padding?: number }
+    expect(flat.borderRadius).toBe(20)
+    expect(flat.padding).toBeUndefined()
+    expect(panel.props.className).toBeUndefined()
+    expect(panel.props.testID).toBeUndefined()
+  })
+
   it('filters non-row children and divides valid RowList entries', () => {
     const tree = render(
-      <RowList style={{ borderRadius: 8 }}>
+      <RowList>
         ignored
         <Text>First</Text>
         {null}
@@ -339,7 +356,7 @@ describe('list primitives on mobile', () => {
     expect(tree.root.findAllByType(View)).toHaveLength(3)
     expect(panel.props.children).toHaveLength(2)
     expect(panel.props.style).toEqual(
-      expect.arrayContaining([expect.objectContaining({ borderRadius: 8 })]),
+      expect.arrayContaining([expect.objectContaining({ borderRadius: 20 })]),
     )
     expect(firstRow.props.style).toBeUndefined()
     expect(secondRow.props.style).toEqual({

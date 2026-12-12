@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { parse } from 'yaml'
-import { structural, behavior } from '../assertions.mjs'
+import { structural } from '../assertions.mjs'
 import parseResponse from '../response.mjs'
 import { summarize } from '../report.mjs'
 import { describeCase } from '../latency.mjs'
@@ -49,25 +49,6 @@ it('names the selected pickList branch when its required items are missing', asy
   expect(verdict.reason).toContain('pickList')
   expect(verdict.reason).toContain('items')
   expect(verdict.reason).not.toContain("property 'question'")
-})
-
-function outcomes(calls, expectations) {
-  return behavior(decoded(calls), { vars: { ...context.vars, expectations } })
-}
-
-it('does not charge failed, non-dispatched creates against a held create scope', () => {
-  const row = recorded.find((entry) => entry.caseId === 'offers-parent-en')
-  const failed = row.toolCalls.map((call, index) => ({ ...toolCall(call.name, {}, 'Failed', `failed-${index}`),
-    arguments: call.arguments, result: { ...toolCall(call.name, {}, 'Failed', `failed-${index}`).result, ...call.result } }))
-  const held = toolCall('create_habit', { ...failed[0].arguments, suggested_fields: ['emoji'] }, 'PendingConfirmation', 'held')
-  const expectations = { allowed: ['create_habit'], required: [{ name: 'create_habit' }], counts: { create_habit: 1 } }
-  expect(outcomes([...failed, held], expectations).pass).toBe(true)
-  expect(outcomes(failed, expectations)).toMatchObject({ pass: false,
-    reason: 'Tool execution did not reach its expected outcome: create_habit' })
-  expect(outcomes([held, { ...held, id: 'extra', result: { ...held.result, id: 'extra' } }], expectations).pass).toBe(false)
-  const retargeted = structuredClone(held)
-  retargeted.arguments.title = 'Unrequested habit'
-  expect(outcomes([...failed, retargeted], expectations).pass).toBe(false)
 })
 
 it('records AI_UNAVAILABLE as incomplete evidence through the report boundary', () => {

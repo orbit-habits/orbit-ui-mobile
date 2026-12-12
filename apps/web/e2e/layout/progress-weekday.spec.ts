@@ -11,6 +11,9 @@ import { buildRetrospectiveRequestUrl } from '@orbit/shared/utils/retrospective'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { LAYOUT_ORIGIN } from '../support/env'
 import { setLayoutProfileSession, setLayoutFixtureSession } from './profile-session'
+import { onLiveNode } from './on-live-node'
+
+test.use({ guidedFlows: true })
 
 const goals = paginatedGoalResponseSchema.parse({
   items: [createMockGoal()], page: 1, pageSize: 100, totalCount: 1, totalPages: 1,
@@ -22,6 +25,8 @@ for (const width of [320, 344, 360, 411, 412]) {
       test.use({ viewport: { width, height: 900 } })
 
       test('keeps the longest weekday complete inside its tile', async ({ page, context }) => {
+        // WHY: The guided figure rolls in when it changes between the two visits, and reduced motion keeps it at rest for the measurement. https://playwright.dev/docs/api/class-page#page-emulate-media
+        await page.emulateMedia({ reducedMotion: 'reduce' })
         await context.addCookies([{ name: 'i18n_locale', value: locale, url: LAYOUT_ORIGIN }])
         const profile = profileSchema.parse({
           ...profileFixture, language: locale, hasProAccess: true, canViewGamification: true,
@@ -42,7 +47,7 @@ for (const width of [320, 344, 360, 411, 412]) {
 
         await page.goto('/progress')
         const tile = page.getByText(messages.progressScreen.window.bestWeekday, { exact: true }).locator('..')
-        const value = tile.locator('span').first()
+        const value = tile.locator('span[title]')
         await expect(value).toHaveText(messages.dates.daysAbbreviated.monday)
         await page.evaluate(() => document.fonts.ready)
         const weekdays = Object.values(messages.dates.daysAbbreviated)
@@ -65,12 +70,14 @@ for (const width of [320, 344, 360, 411, 412]) {
         const siblingSizes = await Promise.all([
           messages.progressScreen.window.completionRate,
           messages.progressScreen.window.activeDays,
-        ].map((label) => page.getByText(label, { exact: true }).locator('..').locator('span').first()
-          .evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize))))
+        ].map((label) => {
+          const sibling = page.getByText(label, { exact: true }).locator('..').locator('span[title]')
+          return onLiveNode(sibling, () => sibling.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize)))
+        }))
 
         const geometry = await value.evaluate((element) => {
           const valueBounds = element.getBoundingClientRect()
-          const tileBounds = element.parentElement!.getBoundingClientRect()
+          const tileBounds = element.closest('[data-state]')!.getBoundingClientRect()
           const style = getComputedStyle(element)
           const unwrapped = element.cloneNode(true) as HTMLElement
           Object.assign(unwrapped.style, {

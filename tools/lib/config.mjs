@@ -52,13 +52,13 @@ export const workerEnvironment = (environment) => {
 }
 
 /** The primary checkout, so the driver finds the one configuration from any worktree of the repository. */
-const primaryRoot = (directory) => {
+export const primaryRoot = (directory) => {
   const result = spawnSync("git", ["-C", directory, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8", windowsHide: true })
   if (result.error || result.status !== 0) throw new Error(`git could not name the primary checkout of ${directory}: ${(result.stderr ?? "").trim()}`)
   return dirname(result.stdout.trim())
 }
 
-/** Reads only the keys the driver needs; every other key of the file is ignored. `launchTicket` is the number of the store-launch ticket, or null. */
+/** Reads only the keys the driver needs; every other key of the file is ignored. `tickets.formerRepositories` is the list of earlier `owner/repository` names of the ticket repository, empty by default. `launchTicket` is the number of the store-launch ticket, or null. */
 export const readDriveConfig = ({ directory = dirname(fileURLToPath(import.meta.url)) } = {}) => {
   const root = primaryRoot(directory)
   const path = resolve(root, ".claude", "orchestrator.json")
@@ -73,6 +73,10 @@ export const readDriveConfig = ({ directory = dirname(fileURLToPath(import.meta.
   if (!/^[^/\s]+\/[^/\s]+$/.test(requireText(tickets.repository, "tickets.repository"))) {
     throw new Error(".claude/orchestrator.json tickets.repository must be an owner/repository slug")
   }
+  const former = tickets.formerRepositories ?? []
+  if (!Array.isArray(former) || former.some((name) => typeof name !== "string" || !/^[^/\s]+\/[^/\s]+$/.test(name))) {
+    throw new Error(".claude/orchestrator.json tickets.formerRepositories must be a list of owner/repository slugs")
+  }
   for (const name of ["projectOwner", "projectId", "statusFieldId"]) requireText(tickets[name], `tickets.${name}`)
   if (!Number.isInteger(tickets.projectNumber) || tickets.projectNumber <= 0) throw new Error(".claude/orchestrator.json tickets.projectNumber must be a positive integer")
   if (!isRecord(tickets.statusOptions)) throw new Error(".claude/orchestrator.json tickets.statusOptions must be an object")
@@ -80,5 +84,5 @@ export const readDriveConfig = ({ directory = dirname(fileURLToPath(import.meta.
   if (launchTicket !== null && !(Number.isInteger(launchTicket) && launchTicket > 0)) throw new Error(".claude/orchestrator.json launchTicket must be a positive integer")
   if (!isRecord(repos)) throw new Error(".claude/orchestrator.json must declare a repos object")
   const resolved = Object.fromEntries(REPOSITORY_KEYS.map((key) => [key, resolve(root, requireText(repos[key], `repos.${key}`))]))
-  return { tickets, repos: resolved, launchTicket }
+  return { tickets: { ...tickets, formerRepositories: former }, repos: resolved, launchTicket }
 }

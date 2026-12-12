@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lastKnownFlagsOf, type LastKnownFlags } from '../utils/config'
 import { appConfigSchema, DEFAULT_CONFIG, type AppConfig } from '../types/config'
 
 interface ConfigStorage {
@@ -7,10 +8,19 @@ interface ConfigStorage {
   clear: () => Promise<void>
 }
 
+export type { LastKnownFlags }
+
+/** A synchronous store of the last known flags, so the first frame of a launch reads them before any request ends. */
+export interface FlagStorage {
+  read: () => string | null
+  write: (value: string) => void
+}
+
 export interface ConfigSnapshot {
   accountId: string | null
   generation: number
   config: AppConfig | undefined
+  flags: LastKnownFlags | undefined
 }
 
 export interface ConfigCache {
@@ -22,13 +32,23 @@ export interface ConfigCache {
 }
 
 const storedConfigSchema = z.object({ accountId: z.string(), config: appConfigSchema })
-const initialSnapshot: ConfigSnapshot = { accountId: null, generation: 0, config: undefined }
+const storedFlagsSchema = z.record(z.string(), z.boolean())
+const initialSnapshot: ConfigSnapshot = { accountId: null, generation: 0, config: undefined, flags: undefined }
 
-export function createConfigCache(reportError: (error: unknown) => void, storage?: ConfigStorage): ConfigCache {
-  let snapshot = initialSnapshot
+export function createConfigCache(reportError: (error: unknown) => void, storage?: ConfigStorage, flagStorage?: FlagStorage): ConfigCache {
+  let snapshot = { ...initialSnapshot, flags: readFlags() }
   let requestSequence = 0
   let storageQueue = Promise.resolve()
   const listeners = new Set<() => void>()
+  function readFlags(): LastKnownFlags | undefined {
+    try {
+      const raw = flagStorage?.read()
+      return raw ? storedFlagsSchema.parse(JSON.parse(raw)) : undefined
+    } catch (error) {
+      reportError(error)
+      return undefined
+    }
+  }
   const publish = (next: ConfigSnapshot) => {
     snapshot = next
     for (const listener of listeners) listener()
@@ -47,7 +67,7 @@ export function createConfigCache(reportError: (error: unknown) => void, storage
       const raw = await enqueue(storage.read)
       if (!raw || !isCurrent(scope)) return
       const stored = storedConfigSchema.parse(JSON.parse(raw))
-      if (stored.accountId === scope.accountId) publish({ ...snapshot, config: stored.config })
+      if (stored.accountId === scope.accountId) publish({ ...snapshot, config: stored.config, flags: lastKnownFlagsOf(stored.config) })
       else await enqueue(storage.clear)
     } catch (error) {
       reportError(error)
@@ -68,7 +88,7 @@ export function createConfigCache(reportError: (error: unknown) => void, storage
         return
       }
       const previousAccountId = snapshot.accountId
-      publish({ accountId, generation: snapshot.generation + 1, config: undefined })
+      publish({ accountId, generation: snapshot.generation + 1, config: undefined, flags: previousAccountId === null ? snapshot.flags : undefined })
       if (storage && previousAccountId !== null) void enqueue(storage.clear).catch(() => {})
     },
     fetch: async (scope: ConfigSnapshot, request: () => Promise<unknown>, signal?: AbortSignal): Promise<AppConfig> => {
@@ -79,7 +99,13 @@ export function createConfigCache(reportError: (error: unknown) => void, storage
       if (!canCommit()) return DEFAULT_CONFIG
       const config = appConfigSchema.parse(await request())
       if (!canCommit()) return DEFAULT_CONFIG
-      publish({ ...snapshot, config })
+      const flags = lastKnownFlagsOf(config)
+      publish({ ...snapshot, config, flags })
+      try {
+        flagStorage?.write(JSON.stringify(flags))
+      } catch (error) {
+        reportError(error)
+      }
       if (storage) {
         void enqueue(async () => {
           if (canCommit()) await storage.write(JSON.stringify({ accountId: scope.accountId, config }))

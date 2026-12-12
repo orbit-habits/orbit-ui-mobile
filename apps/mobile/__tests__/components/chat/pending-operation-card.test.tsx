@@ -1,8 +1,9 @@
+import * as Clipboard from 'expo-clipboard'
 import { controlStyle } from '@/__tests__/support/press-feedback'
 import { restoreConversationPage } from '@orbit/shared/chat/conversation-restore'
 import { COMPACT_FAILED_INDEXES, makeExecutedConversationPage, makeRevisedConversationPage, PROPOSED_HABIT_TITLE, REVISED_HABIT_ID, REVISED_HABIT_TITLE, storedOperationId, type StoredExecution } from '@orbit/shared/test-support/conversation-fixtures'
 import { makeOfferedPreview, makeOfferedTaskPreview, makeOfferedChildPreview } from '@orbit/shared/test-support/astra-offer-fixtures'
-import { makeDatedTaskPreview, makeRestartPlanPreview, makeTypedHabitsPreview, makeReminderHabitPreview, makeExistingHabitPreview, makeSuggestionBatchPreview, makePlacementPreview, makeCreateWithReusedChildPreview, reusedChildIconCases, childSchedulePreviewCases, makeChildSchedulePreview, makeEveningRoutinePreview, resolveParentChoicePreview, makeParentChoicePreview, makeBulkCreateExecutionResponse, makeCreateHabitsPreview, makeMixedHabitsPreview, makeDeleteHabitsPreview, makeBulkUpdateHabitsPreview, makeBulkUpdateExecutionResponse, TICKET_TASK_DESCRIPTION, TICKET_TASK_TITLE } from '@orbit/shared/test-support/pending-operation-preview-fixtures'
+import { makeDatedTaskPreview, makeRestartPlanPreview, makeTypedHabitsPreview, makeReminderHabitPreview, makeExistingHabitPreview, makeSuggestionBatchPreview, makePlacementPreview, makeCreateWithReusedChildPreview, reusedChildIconCases, childSchedulePreviewCases, makeChildSchedulePreview, makeEveningRoutinePreview, resolveParentChoicePreview, makeParentChoicePreview, makeBulkCreateExecutionResponse, makeCreateHabitsPreview, makeMixedHabitsPreview, makeDeleteHabitsPreview, makeSameTitlePreview, makeBulkUpdateHabitsPreview, makeBulkUpdateExecutionResponse, makeCreateApiKeyPreview, makeCreateApiKeyExecutionResponse, CREATED_API_KEY_SECRET, TICKET_TASK_DESCRIPTION, TICKET_TASK_TITLE } from '@orbit/shared/test-support/pending-operation-preview-fixtures'
 import { formatLocaleDate, habitInitial } from '@orbit/shared/utils'
 import { IntlMessageFormat } from 'intl-messageformat'
 import en from '@orbit/shared/i18n/en.json'
@@ -268,6 +269,16 @@ describe('PendingOperationCard (mobile)', () => {
     expect(text).not.toContain(messages.blockFrame.status.done)
     expect(press(tree, messages.chat.action.open)).toBeUndefined()
     expect(press(tree, messages.common.retry)).toBeUndefined()
+  })
+
+  it('shows the same-title detail under a rename row and a delete row and no detail for a unique title', () => {
+    visibleLocale.actual = true
+    const { tree } = renderCard(makeSameTitlePreview())
+    const details = tree.root.findAllByProps({ 'data-slot': 'preview-item-detail' }).filter((node: ReactTestInstance) => typeof node.type === 'string')
+    expect(details.map((node: ReactTestInstance) => renderedText(node.props.children))).toEqual(['Morning, 5 of 6', 'Evening, 6 of 6'])
+    expect(press(tree, 'Agua')).toBeDefined()
+    expect(press(tree, 'Water')).toBeDefined()
+    expect(press(tree, 'Stretch')).toBeDefined()
   })
 
   it('still shows a complete bulk update as done on the live card and after a restart', async () => {
@@ -1725,7 +1736,7 @@ it('edits an offered parent in Full Edit before saving the preview', async () =>
   const { tree } = renderCard(operation, onRevise)
   TestRenderer.act(() => { press(tree, 'chat.operation.edit').props.onPress() })
   const choices = tree.root.findAll((node: ReactTestInstance) => node.type === ('Pressable' as unknown) && node.props.accessibilityRole === 'radio')
-  TestRenderer.act(() => { (choices[choices.length - 1]!.props.onPress as () => void)() })
+  TestRenderer.act(() => { (choices.at(-1)!.props.onPress as () => void)() })
   expect(onRevise).not.toHaveBeenCalled()
   await TestRenderer.act(async () => { press(tree, 'common.save').props.onPress(); await Promise.resolve() })
   expect(onRevise).toHaveBeenCalledWith(operation.id, { previewFingerprint: operation.previewFingerprint, items: [{ itemId: '0', edits: { parent_habit_id: null } }] })
@@ -2064,6 +2075,31 @@ describe('offered preview fields on Android', () => {
     expect(renderedText(tree.toJSON())).not.toContain('Every 2 hours')
     expect(renderedText(tree.toJSON())).toContain('Water')
     expect(handlers.onConfirmExecute).not.toHaveBeenCalled()
+    await TestRenderer.act(() => tree.unmount())
+  })
+})
+
+describe('created API key', () => {
+  it('shows the secret once with copy and never from the saved state', async () => {
+    const onStateChange = vi.fn()
+    const handlers = { onConfirmExecute: vi.fn(), onPrepareStepUp: vi.fn(), onVerifyStepUp: vi.fn() }
+    handlers.onPrepareStepUp.mockResolvedValue({ ok: true, challengeId: 'challenge-1', confirmationToken: 'confirmation-1' })
+    handlers.onVerifyStepUp.mockResolvedValue({ ok: true, response: makeCreateApiKeyExecutionResponse() })
+    let tree: any
+    TestRenderer.act(() => { tree = TestRenderer.create(<PendingOperationCard pendingOperation={makeCreateApiKeyPreview()} onStateChange={onStateChange} {...handlers} />) })
+    await TestRenderer.act(async () => { press(tree, 'chat.operation.stepUpAction').props.onPress(); await Promise.resolve() })
+    TestRenderer.act(() => tree.root.findByProps({ accessibilityLabel: 'stepUp.codeLabel' }).props.onChangeText('123456'))
+    await TestRenderer.act(async () => { press(tree, 'stepUp.confirm').props.onPress(); await Promise.resolve() })
+
+    expect(renderedText(tree.toJSON())).toContain(CREATED_API_KEY_SECRET)
+    await TestRenderer.act(async () => { press(tree, 'orbitMcp.copy').props.onPress(); await Promise.resolve() })
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(CREATED_API_KEY_SECRET)
+    const savedState = onStateChange.mock.calls.at(-1)?.[0]
+    expect(JSON.stringify(savedState)).not.toContain(CREATED_API_KEY_SECRET)
+
+    TestRenderer.act(() => tree.update(<PendingOperationCard key="restored" pendingOperation={makeCreateApiKeyPreview()} savedState={savedState} {...handlers} />))
+    expect(renderedText(tree.toJSON())).toContain('status.done')
+    expect(renderedText(tree.toJSON())).not.toContain(CREATED_API_KEY_SECRET)
     await TestRenderer.act(() => tree.unmount())
   })
 })

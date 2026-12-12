@@ -14,6 +14,7 @@ import type { CheckRowProps } from '@orbit/shared/contracts/forms'
 import { Checkbox } from './checkbox'
 import { Check, CheckCircle, Circle } from './icons'
 import { SkeletonFace } from './skeleton'
+import { Text, type TextTone } from './text'
 
 export function CheckRow({
   leading,
@@ -56,24 +57,26 @@ export function CheckRow({
       <span aria-hidden="true" className="flex shrink-0 items-center" style={wrapStyles.control}>
         <Checkbox checked={checked} onChange={onChange} error={Boolean(error)} loading={loading} as="span" />
       </span>
-      <span className="flex min-w-0 flex-1 flex-col" style={{ gap: 4 }}>
-        <span data-slot="check-row-label"
-          style={wrapStyles.label}
-          className={`text-base font-medium ${checkRowLabelClass(selection, proposed, checked)}`}
-        >
-          {textMode === 'personal' ? <PersonalText>{label}</PersonalText> : label}
-        </span>
-        {error || description ? (
-          <span data-slot="check-row-description" className={`text-sm ${error ? 'text-[var(--status-bad-text)]' : proposed ? 'text-[var(--fg-3)] group-hover/check-row:text-[var(--fg-2)] group-active/check-row:text-[var(--fg-2)]' : 'text-[var(--fg-2)]'}`}>
-            {error ?? description}
-          </span>
-        ) : null}
-      </span>
-      {value !== undefined ? (
-        <span className="shrink-0 font-mono text-sm tabular-nums text-[var(--fg-2)]">{value}</span>
-      ) : null}
+      <CheckRowCopy label={label} personal={textMode === 'personal'} selection={selection} proposed={proposed} checked={checked} wrapLabel={wrapLabel} error={error} description={description} />
+      {value !== undefined ? <span className="shrink-0"><Text role="meta" tone="fg2" fit="label">{value}</Text></span> : null}
     </button>
   )
+}
+
+function CheckRowLabelText({ label, personal, selection, proposed, checked, wrapLabel }: Readonly<Pick<CheckRowProps, 'label' | 'selection' | 'proposed' | 'checked' | 'wrapLabel'> & { personal: boolean }>) {
+  if (personal) return <span data-slot="check-row-label" className={`text-base font-medium ${checkRowLabelClass(Boolean(selection), Boolean(proposed), checked)}`} style={checkRowWrapStyles(Boolean(wrapLabel)).label}><PersonalText>{label}</PersonalText></span>
+  const lifted = !selection && (proposed || checked)
+  return <span data-slot="check-row-label" className={`min-w-0${lifted ? ' group-hover/check-row:[--fg-3:var(--fg-2)] group-active/check-row:[--fg-3:var(--fg-2)]' : ''}`}>
+    <Text role="body" tone={checkRowLabelTone(Boolean(selection), Boolean(proposed), checked)} fit={wrapLabel ? 'prose' : 'label'}>{label}</Text>
+  </span>
+}
+
+function CheckRowCopy({ error, description, proposed, ...label }: Readonly<Pick<CheckRowProps, 'label' | 'selection' | 'proposed' | 'checked' | 'wrapLabel' | 'error' | 'description'> & { personal: boolean }>) {
+  const lifted = proposed && !error ? 'group-hover/check-row:[--fg-3:var(--fg-2)] group-active/check-row:[--fg-3:var(--fg-2)]' : undefined
+  return <span className="flex min-w-0 flex-1 flex-col" style={{ gap: 4 }}>
+    <CheckRowLabelText {...label} proposed={proposed} />
+    {error || description ? <span data-slot="check-row-description" className={lifted}><Text role="secondary" tone={error ? 'statusBadText' : proposed ? 'fg3' : 'fg2'} fit="prose">{error ?? description}</Text></span> : null}
+  </span>
 }
 
 function ColumnCheckRow({ label, checked, onChange, description, error, value, disabled, loading }: Readonly<CheckRowProps>) {
@@ -81,11 +84,11 @@ function ColumnCheckRow({ label, checked, onChange, description, error, value, d
     <button type="button" role="checkbox" aria-label={label} aria-checked={checked} aria-busy={loading || undefined} {...waitingControlProps(disabled, loading, () => onChange(!checked))} data-loading={loading ? '' : undefined} data-error={error ? '' : undefined} className={`orbit-list-row-body orbit-hover-text relative flex w-full items-center rounded-[12px] border-0 bg-transparent text-left ${dimWhenDisabled(loading)}`} style={{ minHeight: error || description ? 68 : 52, paddingInline: SPACING.s0, paddingBlock: SPACING.s12, gap: 8 }}>
       <span aria-hidden="true" data-slot="list-row-body" data-press-fill="" className="orbit-list-row-outset" />
       <span data-slot="list-row-content" className="flex min-w-0 flex-1 flex-col" style={{ gap: 4 }}>
-        <span className="text-[var(--fg-1)]" style={{ fontSize: '1.0625rem', fontWeight: 400, lineHeight: 1.4 }}>{label}</span>
-        {error || description ? <span data-slot="check-row-description" className={`text-sm ${error ? 'text-[var(--status-bad-text)]' : 'text-[var(--fg-2)]'}`}>{error ?? description}</span> : null}
+        <Text role="row" tone="fg1" fit="label">{label}</Text>
+        {error || description ? <span data-slot="check-row-description"><Text role="secondary" tone={error ? 'statusBadText' : 'fg2'} fit="prose">{error ?? description}</Text></span> : null}
       </span>
-      {value !== undefined ? <span className="relative shrink-0 font-mono text-sm tabular-nums text-[var(--fg-2)]">{value}</span> : null}
-      <span aria-hidden="true" style={{ minHeight: 'max(28px, 1.4875rem)', alignSelf: 'flex-start' }} className="relative flex w-4 shrink-0 items-center justify-center text-[var(--fg-1)]">
+      {value !== undefined ? <span className="relative shrink-0"><Text role="meta" tone="fg2" fit="label">{value}</Text></span> : null}
+      <span aria-hidden="true" style={{ minHeight: 'max(28px, 1.38125rem)', alignSelf: 'flex-start' }} className="relative flex w-4 shrink-0 items-center justify-center text-[var(--fg-1)]">
         <span data-slot="check-row-indicator" className="relative isolate grid size-4 place-items-center rounded-[var(--r-well)]">
           {loading ? <SkeletonFace /> : null}
           {checked ? <Check size={16} strokeWidth={1.5} /> : null}
@@ -155,9 +158,9 @@ function PersonalCheckRow({ leading, label, selection = false, placement, varian
       <PersonalTextAction label={label} className="flex-1" contentClassName={personalContentClassName(leading)} contentStyle={personalLabelContentStyle(calendarDay)} controlDecoration={<span aria-hidden="true" data-press-fill="" className="orbit-check-row-fill" />} control={<button type="button" disabled={disabled} data-variant={variant} onClick={onOpenLabel} aria-label={label} aria-expanded={labelExpanded} aria-controls={labelControls} style={{ gap: 4 }} className="orbit-check-row-label orbit-hover-text flex min-w-0 flex-1 flex-col justify-center rounded-[12px] border-0 bg-transparent text-start transition-[background-color] duration-[var(--dur-hover)] ease-[var(--ease-standard)]">
         {leading}
         <span className="flex min-w-0 flex-1 flex-col" style={{ gap: 4 }}>
-        <PersonalText id={labelControls} expanded={(selection || placement === 'column') && labelExpanded} style={{ paddingInline: placement === 'column' ? SPACING.s0 : undefined, lineHeight: selection ? 1.4 : undefined }} className={`text-base ${calendarDay ? 'font-normal' : 'font-medium'} ${checkRowLabelClass(selection, false, checked, true)}`}>{label}</PersonalText>
-        {error || description ? <span data-slot="check-row-description" className={`text-sm ${error ? 'text-[var(--status-bad-text)]' : 'text-[var(--fg-2)]'}`}>{error ?? description}</span> : null}
-        {value !== undefined ? <span className={`font-mono ${calendarDay ? 'text-xs' : 'text-sm'} tabular-nums text-[var(--fg-2)]`}>{value}</span> : null}
+        <PersonalText id={labelControls} expanded={(selection || placement === 'column') && labelExpanded} flush={placement === 'column'} size="base" weight={calendarDay ? 400 : 500} tone={selection && !checked ? 'fg2' : 'fg1'} leading={selection ? 'readable' : undefined}>{label}</PersonalText>
+        {error || description ? <span data-slot="check-row-description"><Text role="secondary" tone={error ? 'statusBadText' : 'fg2'} fit="prose">{error ?? description}</Text></span> : null}
+        {value !== undefined ? <Text role="meta" tone="fg2" fit="label">{value}</Text> : null}
         </span>
       </button>} />
       <button type="button" role="checkbox" style={personalControlStyle(selection)} data-variant={variant} aria-label={label} aria-checked={checked} aria-busy={loading || undefined} {...waitingControlProps(disabled, loading, () => onChange(!checked))} data-loading={loading ? '' : undefined} className={`orbit-check-row-control orbit-press-content relative grid ${calendarDay ? 'size-6' : 'size-[56px]'} shrink-0 place-items-center rounded-[12px] border-0 bg-transparent transition-[background-color] duration-[var(--dur-hover-control)] ease-[var(--ease-standard)] ${dimWhenDisabled(loading)}`}>
@@ -180,13 +183,17 @@ function dimWhenDisabled(loading: boolean | undefined): string {
 function checkRowWrapStyles(wrapLabel: boolean) {
   return {
     row: { alignItems: wrapLabel ? 'flex-start' as const : undefined },
-    control: { minHeight: wrapLabel ? 'calc(var(--fs-base) * 1.4)' : undefined },
+    control: { minHeight: wrapLabel ? 'calc(var(--fs-base) * 1.55)' : undefined },
     label: { lineHeight: wrapLabel ? 1.4 : undefined },
   }
 }
 
-function checkRowLabelClass(selection: boolean, proposed: boolean, checked: boolean, personal = false) {
-  if (personal && !selection) return 'text-[var(--fg-1)]'
+function checkRowLabelTone(selection: boolean, proposed: boolean, checked: boolean): TextTone {
+  if (selection) return checked ? 'fg1' : 'fg2'
+  return proposed || checked ? 'fg3' : 'fg1'
+}
+
+function checkRowLabelClass(selection: boolean, proposed: boolean, checked: boolean) {
   if (selection) return checked ? 'text-[var(--fg-1)]' : 'text-[var(--fg-2)]'
   return proposed || checked ? 'text-[var(--fg-3)] group-hover/check-row:text-[var(--fg-2)] group-active/check-row:text-[var(--fg-2)]' : 'text-[var(--fg-1)]'
 }

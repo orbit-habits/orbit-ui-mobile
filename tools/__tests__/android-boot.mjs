@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
 import { join } from "node:path"
 import yaml from "js-yaml"
-import { fatalLogcat, firstScreenRendered, notRespondingWaitControl } from "../android-boot.mjs"
+import { fatalLogcat, firstScreenRendered, notRespondingWaitControl, startupLabels } from "../android-boot.mjs"
 import { BASH, REPO_ROOT, root, stage, T, toolPath } from "./_harness.mjs"
 
 const packageName = "org.useorbit.app"
@@ -81,10 +81,15 @@ function replayBoot(name, screens, logcat = "I ReactNativeJS: Running applicatio
 
 function checkRecordedStartup() {
   const screen = (name) => readFileSync(join(REPO_ROOT, "tools/__tests__/fixtures", `android-startup-${name}.xml`), "utf8")
-  const onboarding = screen("onboarding")
+  // Recorded dump of a cold start after clearing storage: the app opens the first intro screen, not the first question.
+  const onboarding = screen("intro")
+  const question = screen("onboarding")
   const blocked = screen("update-required")
   const ready = replayBoot("ready", [onboarding])
-  T("android-boot: recorded onboarding survives despite the keyboard-clipped heading", ready.status === 0 && ready.verdict.trim() === "passed", ready.stderr)
+  T("android-boot: the recorded intro screen is the first screen", firstScreenRendered(onboarding, packageName, startupLabels().firstScreen) && ready.status === 0 && ready.verdict.trim() === "passed", ready.verdict + ready.stderr)
+  T("android-boot: the recorded intro screen holds none of the first question copy", !firstScreenRendered(onboarding, packageName, [...titles, ...labels]))
+  const asked = replayBoot("ready-question", [question])
+  T("android-boot: recorded first question still counts as the first screen", asked.status === 0 && asked.verdict.trim() === "passed", asked.verdict + asked.stderr)
   // Android AAB first screen run 42598912752: the autofocused input opened the keyboard, which clipped the input label and kept the title visible.
   const keyboard = screen("onboarding-keyboard")
   T("android-boot: the recorded keyboard dump shows the title and clips the input label", firstScreenRendered(keyboard, packageName, titles) && !firstScreenRendered(keyboard, packageName, labels))
@@ -184,6 +189,9 @@ export const cases = () => {
     'W unknown:BridgelessReact: ReactHost{0}.handleHostException(message = "Error: top-level module failed")',
     "F ReactNativeJS: fatal JavaScript runtime error",
     "F libc: Fatal signal 11 (SIGSEGV)",
+    '12-04 04:23:30.567 W/unknown:BridgelessReact( 3955): ReactHost{0}.handleHostException(message = "addViewAt: failed to insert view [2696] into parent [56] at index 3")',
+    "12-04 04:23:30.567 F/ReactNativeJS( 3955): fatal JavaScript runtime error",
+    'ReactHost{0}.handleHostException(message = "addViewAt: failed to insert view [2696] into parent [56] at index 3")',
   ]) T(`android-boot: rejects ${failure}`, fatalLogcat(failure))
   T("android-boot: accepts normal startup logs", !fatalLogcat("I ReactNativeJS: Running application\nI ReactNative: Application context initialized"))
   T("android-boot: accepts the recorded handled console error after a surviving first screen", !fatalLogcat(readFileSync(join(REPO_ROOT, "tools/__tests__/fixtures/android-startup-console-error.txt"), "utf8")))

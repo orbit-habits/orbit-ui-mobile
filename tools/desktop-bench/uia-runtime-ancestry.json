@@ -1,0 +1,12 @@
+{
+  "comment": "UIA ancestry of the WebView2 runtime root, from the focusable pane up to the Tauri window. Each level lists every class that the real captures show. The root view reports RootView while WebView2 starts and BrowserRootView once it runs (__fixtures__/uia-runtime-root-startup.json and __fixtures__/uia-runtime-root.json).",
+  "levels": [
+    { "framework": "Chrome", "classes": ["EmbeddedBrowserTabRootView"], "role": "Pane" },
+    { "framework": "Chrome", "classes": ["NonClientView"], "role": "Pane" },
+    { "framework": "Chrome", "classes": ["RootView", "BrowserRootView"], "role": "Pane" },
+    { "framework": "Win32", "classes": ["Chrome_WidgetWin_1"], "role": "Pane" },
+    { "framework": "Win32", "classes": ["Chrome_WidgetWin_0"], "role": "Pane" },
+    { "framework": "Win32", "classes": ["WRY_WEBVIEW"], "role": "Pane" },
+    { "framework": "Win32", "classes": ["Tauri Window"], "role": "Window" }
+  ]
+}

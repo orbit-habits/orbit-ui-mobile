@@ -64,7 +64,8 @@ jobs:
           fi
           echo 'matrix=["aarch64-apple-darwin"]' >> "$GITHUB_OUTPUT"
           git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/desktop-paths.txt"
-          if grep -E '^apps/desktop/|^\.github/workflows/desktop-build\.yml$' "$RUNNER_TEMP/desktop-paths.txt" | grep -Ev '\.md$' > /dev/null && [ "${PASS_HIT:-}" != true ]; then
+          # WHY: one awk reads the whole file. A grep pipe into a grep that stops at its first match dies of SIGPIPE under pipefail.
+          if awk '/^apps\/desktop\/|^\.github\/workflows\/desktop-build\.yml$/ && !/\.md$/ { found = 1 } END { exit !found }' "$RUNNER_TEMP/desktop-paths.txt" && [ "${PASS_HIT:-}" != true ]; then
             echo 'run=true' >> "$GITHUB_OUTPUT"
           else
             echo 'run=false' >> "$GITHUB_OUTPUT"

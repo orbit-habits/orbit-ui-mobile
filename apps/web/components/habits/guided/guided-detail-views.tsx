@@ -22,9 +22,10 @@ import { useHasProAccess } from '@/hooks/use-profile'
 import { useTags } from '@/hooks/use-tags'
 import { useLinkableGoals } from '@/components/habits/goal-linking-field'
 import { DateField } from '@/components/ui/date-field'
-import { X } from '@/components/ui/icons'
+import { CalendarDays, Check, Shuffle, X } from '@/components/ui/icons'
 import { Input } from '@/components/ui/input'
 import { OptionCard } from '@/components/ui/option-card'
+import { OptionIcon } from '@/components/ui/option-icon'
 import { PillButton } from '@/components/ui/pill-button'
 import { QuestionRow } from '@/components/ui/question-row'
 import { TimeField } from '@/components/ui/time-field'
@@ -81,8 +82,8 @@ function useRepeatView(input: DetailInput): FlowStepView {
     question: t('habits.flow.repeat.question'),
     line: t('habits.flow.repeat.line'),
     options: <>
-      <OptionCard label={t('habits.flow.repeat.everyN')} selected={!flexible} onSelect={() => input.flow.controller.setScheduleMode(false)} />
-      <OptionCard label={t('habits.flow.repeat.timesIn')} selected={flexible} onSelect={() => input.flow.controller.setScheduleMode(true)} />
+      <OptionCard label={t('habits.flow.repeat.everyN')} leading={<OptionIcon icon={CalendarDays} />} selected={!flexible} onSelect={() => input.flow.controller.setScheduleMode(false)} />
+      <OptionCard label={t('habits.flow.repeat.timesIn')} leading={<OptionIcon icon={Shuffle} />} selected={flexible} onSelect={() => input.flow.controller.setScheduleMode(true)} />
     </>,
     free: <RepeatFree {...input} />,
     primary: useContinue(input.flow),
@@ -99,7 +100,7 @@ function useDurationView({ flow, formHelpers }: Readonly<DetailInput>): FlowStep
   return {
     question: t('habits.flow.duration.question'),
     line: null,
-    options: <OptionCard label={t('habits.flow.duration.none')} selected={dueEndTime === ''} onSelect={() => { setEnd(''); flow.advance() }} />,
+    options: <OptionCard label={t('habits.flow.duration.none')} leading={<OptionIcon icon={X} />} selected={dueEndTime === ''} onSelect={() => { setEnd(''); flow.advance() }} />,
     free: <TimeField label={t('habits.form.dueEndTime')} value={toTime24(dueEndTime)} error={error ? t(error) : undefined} onChange={setEnd} onClear={() => setEnd('')} />,
     primary: { label: t('habits.flow.continue'), onPress: () => { if (!error) flow.advance() } },
   }
@@ -150,8 +151,8 @@ function useAvoidView({ flow, formHelpers }: Readonly<DetailInput>): FlowStepVie
     question: t('habits.flow.optional.avoid'),
     line: null,
     options: <>
-      <OptionCard label={t('habits.flow.optional.yes')} selected={avoid} onSelect={() => { form.setValue('isBadHabit', true, { shouldDirty: true }); flow.replace('slipAlert') }} />
-      <OptionCard label={t('habits.flow.optional.no')} selected={!avoid} onSelect={() => { form.setValue('isBadHabit', false, { shouldDirty: true }); flow.advance() }} />
+      <OptionCard label={t('habits.flow.optional.yes')} leading={<OptionIcon icon={Check} />} selected={avoid} onSelect={() => { form.setValue('isBadHabit', true, { shouldDirty: true }); flow.replace('slipAlert') }} />
+      <OptionCard label={t('habits.flow.optional.no')} leading={<OptionIcon icon={X} />} selected={!avoid} onSelect={() => { form.setValue('isBadHabit', false, { shouldDirty: true }); flow.advance() }} />
     </>,
   }
 }
@@ -176,7 +177,7 @@ function useEndDateView({ flow, formHelpers }: Readonly<DetailInput>): FlowStepV
   return {
     question: t('habits.flow.optional.endDate'),
     line: null,
-    options: <OptionCard label={t('habits.flow.optional.none')} selected={endDate === ''} onSelect={() => { setEnd(''); flow.advance() }} />,
+    options: <OptionCard label={t('habits.flow.optional.none')} leading={<OptionIcon icon={X} />} selected={endDate === ''} onSelect={() => { setEnd(''); flow.advance() }} />,
     free: <div data-end-date-row="" className="flex min-w-0 items-end gap-3">
       <div className="min-w-0 flex-1"><DateField label={t('habits.form.endDateQuestion')} value={endDate} placeholder={t('habits.form.endDatePlaceholder')} onChange={setEnd} /></div>
       {endDate ? <PillButton variant="ghost" iconOnly label={t('habits.flow.optional.removeEndDate')} onClick={() => setEnd('')}><X size={20} aria-hidden="true" /></PillButton> : null}

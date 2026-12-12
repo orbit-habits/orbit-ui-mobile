@@ -1,6 +1,7 @@
 vi.mock('@/hooks/use-color-scheme', () => ({ useColorScheme: () => ({ currentTheme: 'dark', toggleTheme: vi.fn() }) }))
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { render } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { NextIntlClientProvider } from 'next-intl'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -73,7 +74,7 @@ describe('Hoje group spacing', () => {
     const variables = Object.entries(resolveWebThemeVariables('orange', mode)).map(([key, value]) => `${key}:${value};`).join('')
     const markup = () => <LazyMotion features={domAnimation}><NextIntlClientProvider locale={locale} messages={messages}>
       <DestinationShell onCreate={() => {}} composer={<div style={{ height: 56 }} />}>
-        <TodayPageClient initialToday="2026-09-04" initialHabits={null} />
+        <QueryClientProvider client={new QueryClient()}><TodayPageClient initialToday="2026-09-04" initialHabits={null} /></QueryClientProvider>
       </DestinationShell>
     </NextIntlClientProvider></LazyMotion>
     const load = async () => {

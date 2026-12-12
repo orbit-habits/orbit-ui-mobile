@@ -7,7 +7,7 @@ import type { SheetProps } from '@orbit/shared/contracts/overlay'
 import { PADDING, SPACING, SHEET_BODY_INSETS, SHELL_CONTENT_MAX_WIDTH } from '@orbit/shared/theme'
 import { getPrefersReducedMotion, usePrefersReducedMotion } from '@/lib/motion'
 import { TrueSheet, type DidPresentEvent } from '@lodev09/react-native-true-sheet'
-import { AccessibilityInfo, Platform, Pressable as NativePressable, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent, type ScrollView, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native'
+import { AccessibilityInfo, Platform, Pressable as NativePressable, StyleSheet, Text, View, experimental_LayoutConformance as LayoutConformance, useWindowDimensions, type LayoutChangeEvent, type ScrollView, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native'
 import { useOverlayFocus } from './focus-provenance-view'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -203,7 +203,7 @@ export function Sheet({
   const header = renderSheetHeader({ title, titleMode, accessibleTitle, headerAccessory, onClose, onAttemptDismiss,
     styles, titleClamped, titleExpanded, titleFocused, onTitleFocusChange, onClampedChange, t, closeButton, onToggleTitle: toggleTitle,
     onLayout: (event) => setHeaderHeight(event.nativeEvent.layout.height) })
-  const expandedTitle = title && titleExpanded && titleMode === 'typed' ? <PersonalText expanded selectable style={styles.fullTitle}>{title}</PersonalText> : null
+  const expandedTitle = title && titleExpanded && titleMode === 'typed' ? <View style={styles.fullTitle}><PersonalText expanded selectable role="body" size="md">{title}</PersonalText></View> : null
 
   const showSheetError = topOverlayId === sheetId && modalError !== undefined
   const footer = renderSheetFooter(actions, showSheetError, sheetId, styles, setFooterHeight, footerProbe)
@@ -317,7 +317,9 @@ function renderSheetHeader({ title, titleMode, accessibleTitle, headerAccessory,
   onToggleTitle: () => void
   onLayout: NonNullable<import('react-native').ViewProps['onLayout']>
 }) {
+  // WHY: TrueSheet gives the header the container height, and the default Yoga errata lets a flexGrow child (the MotionPressable face) fill it. Strict layout sizes the header by content. https://github.com/facebook/react-native/blob/v0.88.1/packages/react-native/ReactCommon/yoga/yoga/algorithm/CalculateLayout.cpp#L2031-L2046
   return title || accessibleTitle || headerAccessory || onClose || onAttemptDismiss ? (
+    <LayoutConformance mode="strict">
     <View style={styles.header} accessibilityLabel={accessibleTitle} onLayout={onLayout}>
       {title ? titleMode === 'typed' ? (
         <View style={styles.titleSlot}>{titleClamped ? <Pressable focusInset accessibilityLabel={title} accessibilityRole="button"
@@ -326,9 +328,9 @@ function renderSheetHeader({ title, titleMode, accessibleTitle, headerAccessory,
           onPress={onToggleTitle}
           onFocus={() => onTitleFocusChange(true)} onBlur={() => onTitleFocusChange(false)}
           style={({ pressed }) => [styles.titleButton, pressed || titleFocused ? styles.titlePressed : null]}>
-          <PersonalText onClampedChange={onClampedChange} style={styles.typedTitle}>{title}</PersonalText>
+          <PersonalText onClampedChange={onClampedChange} size="xl" weight={500} tone="fg1">{title}</PersonalText>
         </Pressable> : <View style={styles.titleText}>
-          <PersonalText accessibilityRole="header" onClampedChange={onClampedChange} style={styles.typedTitle}>{title}</PersonalText>
+          <PersonalText accessibilityRole="header" onClampedChange={onClampedChange} size="xl" weight={500} tone="fg1">{title}</PersonalText>
         </View>}</View>
       ) : <Text accessibilityRole="header" accessibilityLabel={accessibleTitle} style={styles.title}>{title}</Text> : (
         <View accessible={Boolean(accessibleTitle)} accessibilityLabel={accessibleTitle} style={styles.titleSpacer} />
@@ -336,6 +338,7 @@ function renderSheetHeader({ title, titleMode, accessibleTitle, headerAccessory,
       {headerAccessory}
       {closeButton}
     </View>
+    </LayoutConformance>
   ) : undefined
 }
 
@@ -417,16 +420,7 @@ function createStyles(tokens: Tokens, leftInset: number, rightInset: number) {
       borderRadius: 12,
       overflow: 'hidden',
     },
-    typedTitle: {
-      color: tokens.fg1,
-      fontFamily: 'Geist_500Medium',
-      fontSize: 22,
-    },
     fullTitle: {
-      color: tokens.fg1,
-      fontFamily: 'Geist_400Regular',
-      fontSize: 17,
-      lineHeight: 26.35,
       paddingBottom: SPACING.s16,
     },
     titleSpacer: {

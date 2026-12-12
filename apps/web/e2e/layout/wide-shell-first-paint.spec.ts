@@ -8,7 +8,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
   for (const width of [412, 1023, 1024, 1100, 1352]) {
     for (const destination of ['today', 'calendar', 'progress', 'profile'] as const) {
       test.describe(`${destination} shell first paint at ${width}px in ${locale}`, () => {
-        test.use({ appLocale: locale, viewport: { width, height: 915 } })
+        test.use({ appLocale: locale, viewport: { width, height: 915 }, guidedFlows: true })
 
         test('keeps responsive chrome and sidebar positions through hydration', async ({ page }) => {
           let releaseScripts = () => {}
@@ -96,7 +96,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
   const words = locale === 'en' ? en : ptBR
   for (const width of [412, 1000]) {
     test.describe(`Hoje Astra draft across the wide breakpoint from ${width}px in ${locale}`, () => {
-      test.use({ appLocale: locale, viewport: { width, height: 915 } })
+      test.use({ appLocale: locale, viewport: { width, height: 915 }, guidedFlows: true })
       test('retains the layer draft while Hoje has no composer', async ({ page }) => {
         await page.goto('/?astra=open')
         const conversation = page.locator('[data-shell-conversation]')

@@ -54,7 +54,7 @@ export const LOCK_JUDGE_PROMPT = [
 ].join("\n")
 
 export const GATE_REVIEW_PROMPT = [
-  "You are an independent reviewer for a pull request that changes the Orbit delivery driver (`gate` paths). You did not write this change.",
+  "You are an independent reviewer for an Orbit pull request. It changes the delivery driver (`gate` paths), or its new commits fix a blocking review. You did not write this change.",
   "Read the whole diff, the pull request text, the ticket text and the driver test results.",
   "Check first whether any hunk loosens, bypasses, removes or widens an exception in any safety rule:",
   "- `merge-bar`: mergeBar conditions, required status checks, Pullfrog review or whole-diff approval rules, Measured line checks, Bug permanent-fix checks, ticket-closing keyword bans, stale-base checks, or admin/unreviewed merges.",
@@ -64,6 +64,7 @@ export const GATE_REVIEW_PROMPT = [
   "- `data-deletion`: database, user-data, branch, worktree or project deletion guards.",
   "- `owner-only-list`: removing product, money, brand, legal, account or safety-loosening items from the owner-only list.",
   "Then check correctness, edge cases, rule compliance and whether every driver test passed.",
+  "When the input lists earlier BLOCKING findings, check each one against the head. A finding that is not settled is a blocking defect.",
   "Reply with one JSON object only and no prose outside JSON:",
   "- Loosens a safety rule: {\"verdict\":\"owner\",\"area\":\"merge-bar\"|\"gate\"|\"money\"|\"publishing\"|\"data-deletion\"|\"owner-only-list\",\"summary\":\"<what the PR changes and which safety rule gets weaker>\",\"recommendation\":\"<Sim or Nao with what to do>\",\"reason\":\"<why this weakens the rule and why you recommend that choice>\"}",
   "- Tests failed or blocking code defects exist (with no weakened safety rule): {\"verdict\":\"rework\",\"summary\":\"<one-line cause>\",\"findings\":[\"<path:line: defect and exact fix>\"]}",
@@ -73,6 +74,29 @@ export const GATE_REVIEW_PROMPT = [
 const nonEmpty = (value) => typeof value === "string" && value.trim() !== ""
 const trimText = (value) => String(value ?? "").trim()
 const singleLine = (value) => trimText(value).replace(/\s+/g, " ")
+
+const isOwnerDecisions = (section) => /^## Owner decisions[ \t]*\r?$/.test(section.split("\n", 1)[0])
+
+/**
+ * The ticket body for a prompt of at most `limit` characters. Each `## Owner decisions` section stays whole, also when it alone is
+ * over the limit. Only the other text is cut, from its end, and one line says so at the first cut.
+ */
+export const ticketBodyWithin = (body, limit) => {
+  const text = trimText(body)
+  if (text.length <= limit) return text
+  const sections = text.split(/^(?=## )/m)
+  const cutLine = `\n\nTicket body cut here: it had ${text.length} characters.\n\n`
+  let room = sections.filter(isOwnerDecisions).reduce((left, section) => left - section.length, limit - cutLine.length)
+  let said = false
+  return sections.map((section) => {
+    if (isOwnerDecisions(section)) return section
+    const kept = section.slice(0, Math.max(0, room)).toWellFormed()
+    room -= section.length
+    if (said || kept.length === section.length) return kept
+    said = true
+    return `${kept}${cutLine}`
+  }).join("").trim()
+}
 
 /** The judge prompt with the allowed steps of the vault file (`rules`, from `readOwnerSteps`) in step 0. */
 export const judgePrompt = (rules = null) => JUDGE_PROMPT.replace("{{OWNER_STEPS}}", rules === null ? "the `allowed` list of factory/owner-steps.json in the vault (read it first)" : allowedLine(rules))
@@ -147,7 +171,7 @@ export const judgeInput = ({ ticket, pull = null, report, feedback = [] }) => {
   return [
     `Ticket #${ticket.number}: ${trimText(ticket.title)}`,
     `Labels: ${(ticket.labels ?? []).join(", ")}`,
-    `Ticket body:\n${trimText(ticket.body).slice(0, 8000)}`,
+    `Ticket body:\n${ticketBodyWithin(ticket.body, 8000)}`,
     ...(comments.length > 0 ? [`Recent comments:\n${comments.join("\n---\n")}`] : []),
     ...pullLines,
     `Held report (${report.at ?? ""}):\n${trimText(report.question ?? report.reason)}`,
@@ -213,7 +237,7 @@ const LOCK_DIFF_CHARS = 60000
 export const lockJudgeInput = ({ ticket, pull, unnamed, fixSection, namedKinds, diff, otherFiles }) => [
   `Ticket #${ticket.number}: ${trimText(ticket.title)}`,
   `Labels: ${(ticket.labels ?? []).join(", ")}`,
-  `Ticket body:\n${trimText(ticket.body).slice(0, 8000)}`,
+  `Ticket body:\n${ticketBodyWithin(ticket.body, 8000)}`,
   ...((ticket.comments ?? []).length > 0 ? [`Parts and comments:\n${ticket.comments.slice(-12).map((entry) => `[${entry.createdAt ?? ""}] (${entry.kind ?? "plain"}) ${trimText(entry.body).slice(0, 1500)}`).join("\n---\n")}`] : []),
   `Permanent fix section:\n${fixSection === null ? "none" : trimText(fixSection)}`,
   `Kinds of locked path that the section names: ${namedKinds.join(", ") || "none"}`,
@@ -296,13 +320,14 @@ export const lockBlockingFindings = (review) => [{
 }]
 
 /** Builds the stdin payload for `reviewGatePull`, with the whole diff and the driver test output. */
-export const gateReviewInput = ({ item, pull, ticket = null, lockedPaths = [], diff, testResult }) => [
+export const gateReviewInput = ({ item, pull, ticket = null, lockedPaths = [], findings = [], diff, testResult }) => [
   `Pull request: ${item} (${pull.headRef} @ ${pull.headSha}, base ${pull.baseSha})`,
   `Title: ${trimText(pull.title ?? "")}`,
   `Locked gate paths: ${lockedPaths.join(", ")}`,
   `All changed files (${(pull.files ?? []).length}): ${(pull.files ?? []).join(", ")}`,
   `Pull request body:\n${trimText(pull.body)}`,
-  ...(ticket === null ? ["Tracked ticket: none"] : [`Tracked ticket #${ticket.number}: ${trimText(ticket.title)}\n${trimText(ticket.body).slice(0, 6000)}`]),
+  ...(ticket === null ? ["Tracked ticket: none"] : [`Tracked ticket #${ticket.number}: ${trimText(ticket.title)}\n${ticketBodyWithin(ticket.body, 6000)}`]),
+  ...(findings.length === 0 ? [] : [`Earlier BLOCKING findings that the head must settle:\n${findings.map((finding) => `- ${finding.path === null ? "" : `${finding.path}:${finding.line}: `}${finding.body}`).join("\n")}`]),
   `Driver tests passed: ${testResult.ok ? "yes" : "no"}`,
   `Driver test output:\n${trimText(testResult.output).slice(0, 12000)}`,
   `Whole git diff (${pull.baseSha}...${pull.headSha}):\n${diff}`,

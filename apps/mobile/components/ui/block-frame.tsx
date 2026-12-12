@@ -23,6 +23,7 @@ import {
   Pencil,
   RefreshCw,
   ShieldAlert,
+  X,
   XCircle,
 } from '@/components/ui/icons'
 import { PersonalText } from '@/components/ui/personal-text'
@@ -249,16 +250,18 @@ function FrameHeader({ props, tokens }: Readonly<{ props: Readonly<BlockFramePro
   return (
       <View style={[styles.header, props.titleMode === 'typed' && { flexDirection: 'column', alignItems: 'stretch' }]}>
         <OrbitMascot size={20} />
-        {props.titleContent ? <View accessibilityRole="header" style={{ flex: 1, minWidth: 0 }}>{props.titleContent}</View> : props.titleMode === 'typed' ? <View onLayout={props.focusTitleOnMount ? focusTitle : undefined}><PersonalText onClampedChange={setClamped} accessibilityRef={personalTitleRef} accessibilityRole="header" style={[styles.title, { flex: 0, color: tokens.fg1 }]}>{props.title}</PersonalText></View> : <Text ref={titleRef} onLayout={props.focusTitleOnMount ? focusTitle : undefined} numberOfLines={props.wrapTitle ? undefined : 1} style={[styles.title, { color: tokens.fg1 }]}>{props.title}</Text>}
+        {props.titleContent ? <View accessibilityRole="header" style={{ flex: 1, minWidth: 0 }}>{props.titleContent}</View> : props.titleMode === 'typed' ? <View onLayout={props.focusTitleOnMount ? focusTitle : undefined}><PersonalText onClampedChange={setClamped} accessibilityRef={personalTitleRef} accessibilityRole="header" size="base" weight={500} tone="fg1">{props.title}</PersonalText></View> : <Text ref={titleRef} onLayout={props.focusTitleOnMount ? focusTitle : undefined} numberOfLines={props.wrapTitle ? undefined : 1} style={[styles.title, { color: tokens.fg1 }]}>{props.title}</Text>}
         <FrameHeaderDetails props={props} tokens={tokens} clamped={clamped} />
       </View>
   )
 }
 
 function FrameHeaderDetails({ props, tokens, clamped }: Readonly<{ props: BlockFrameProps; tokens: AppTokensV2; clamped: boolean }>) {
+  const { t } = useTranslation()
   return <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 12 }}>
           {props.count !== null && (props.count !== undefined || props.items.length > 0) ? <Text style={[styles.count, { color: tokens.fg3 }]}>{props.count ?? props.items.length}</Text> : null}
           {props.titleMode === 'typed' ? <PersonalTextDetails iconOnly clamped={clamped}>{props.title}</PersonalTextDetails> : null}
+          {props.onClose ? <IconButton label={t('chat.question.close')} disabled={props.closeDisabled} onClick={props.onClose}><X size={20} strokeWidth={1.5} color={tokens.fg2} accessible={false} /></IconButton> : null}
         </View>
 }
 

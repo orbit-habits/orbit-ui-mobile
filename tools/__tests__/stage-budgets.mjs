@@ -7,7 +7,7 @@ import { healthRecord } from "../lib/driver-health.mjs"
 
 import { budgetLine, budgetResult, judge, mergeSamples, pullfrogLine, pullfrogVerdict } from "../lib/stage-budgets.mjs"
 
-import { root, same } from "./_harness.mjs"
+import { pullComments, root, same } from "./_harness.mjs"
 
 const UNIT = "lib/stage-budgets.mjs"
 const MINUTE = 60 * 1000
@@ -28,7 +28,9 @@ export const cases = async () => {
   same(`${UNIT}: the 10 newest samples count, so old slow samples do not keep a key slow`, verdictOf([...old, ...samplesOf("pr-open:ui", Array(10).fill(1))]).slow, false)
   same(`${UNIT}: the newest samples win whatever their order in the file`, verdictOf([...samplesOf("pr-open:ui", Array(10).fill(1)), ...old]).slow, false)
   same(`${UNIT}: the budget of ci-run:<repo>:<job> is the budget of its stage`, verdictOf(samplesOf("ci-run:ui:Web unit (chromium 3/16)", Array(10).fill(16))).budget, 15)
+  same(`${UNIT}: 10 push-to-request samples with a median of 4 minutes are slow against a budget of 3 minutes`, [verdictOf(samplesOf("push-to-request:ui", Array(10).fill(4))).slow, verdictOf(samplesOf("push-to-request:ui", Array(10).fill(3))).slow, verdictOf(samplesOf("push-to-request:ui", Array(10).fill(4))).budget], [true, false, 3])
   same(`${UNIT}: 10 driver-switch samples with a median of 6 minutes are slow against a budget of 5 minutes`, [verdictOf(samplesOf("driver-switch", Array(10).fill(6))).slow, verdictOf(samplesOf("driver-switch", Array(10).fill(5))).slow, verdictOf(samplesOf("driver-switch", Array(10).fill(6))).budget], [true, false, 5])
+  same(`${UNIT}: 10 tick samples with a median of 1.6 minutes are slow against a budget of 1.5 minutes`, [verdictOf(samplesOf("tick", Array(10).fill(1.6))).slow, verdictOf(samplesOf("tick", Array(10).fill(1.5))).slow, verdictOf(samplesOf("tick", Array(10).fill(1.6))).budget], [true, false, 1.5])
   same(`${UNIT}: a key of an unknown stage is not judged and not listed`, judge(samplesOf("mystery:ui", Array(10).fill(99))), [])
   same(`${UNIT}: each key gets its own verdict`, judge([...samplesOf("tick", Array(10).fill(4)), ...samplesOf("pr-open:ui", [5])]).map(({ key, judged }) => [key, judged]), [["tick", true], ["pr-open:ui", false]])
   same(`${UNIT}: the result lists each key over budget`, budgetResult(judge(samplesOf("pr-open:ui", Array(10).fill(31)))), "RESULT: FAIL (pr-open:ui over budget)")
@@ -37,7 +39,8 @@ export const cases = async () => {
   same(`${UNIT}: 30 Pullfrog runner minutes for 1 merged pull request is at budget and passes`, [pullfrogLine(pullfrogVerdict({ pulls: 1, minutes: 30 })), budgetResult([pullfrogVerdict({ pulls: 1, minutes: 30 })])], ["pullfrog: 30 runner min for each merged pull request in 7 days, budget 30 min, 1 pull request, ok", "RESULT: PASS"])
   same(`${UNIT}: Pullfrog runner minutes above 30 are slow and fail the result`, [pullfrogLine(pullfrogVerdict({ pulls: 2, minutes: 61 })), budgetResult([pullfrogVerdict({ pulls: 2, minutes: 61 })])], ["pullfrog: 30.5 runner min for each merged pull request in 7 days, budget 30 min, 2 pull requests, SLOW", "RESULT: FAIL (pullfrog over budget)"])
 
-  const pull = { createdAt: iso(10), headRef: "chore/ticket-7", comments: [{ kind: "request", createdAt: iso(12) }, { kind: "request", createdAt: iso(40) }, { kind: "record", createdAt: iso(13) }], reviews: [{ submittedAt: iso(30) }, { submittedAt: iso(55) }] }
+  const marked = (kind, createdAt) => ({ kind, author: "thomasluizon", body: `<!-- orbit-drive:${kind} -->\n${kind === "request" ? "@pullfrog review" : "worker s1"}`, createdAt })
+  const pull = { createdAt: iso(10), headRef: "chore/ticket-7", comments: pullComments([marked("request", iso(12)), marked("request", iso(40)), marked("record", iso(13))], "stage-budgets.mjs pull"), reviews: [{ submittedAt: iso(30) }, { submittedAt: iso(55) }] }
   const launches = [{ branch: "chore/ticket-7", kind: "build", at: iso(-20) }, { branch: "chore/ticket-7", kind: "fix", at: iso(60) }, { branch: "other", kind: "build", at: iso(-90) }]
   const taken = (extra = {}) => mergeSamples({ repoKey: "ui", item: "ui#30", pull, launches, approvedAt: iso(55), mergedAt: iso(70), jobs: [], ...extra }).map(({ key, ms }) => [key, ms / MINUTE])
   same(`${UNIT}: a merge gives one sample for each stage and one review-round sample for each request`, taken(), [["launch-to-push:ui", 30], ["push-to-request:ui", 2], ["review-round:ui", 18], ["review-round:ui", 15], ["review-to-merge:ui", 15], ["pr-open:ui", 60]])

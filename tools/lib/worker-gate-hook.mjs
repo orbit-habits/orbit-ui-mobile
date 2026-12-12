@@ -7,11 +7,11 @@
 
 import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
-import { pathToFileURL } from "node:url"
+import { dirname, join, relative, sep } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { escapeRegex } from "./escape-regex.mjs"
-import { GATE_SCRIPTS, readGate, recordFile } from "./gate-commands.mjs"
+import { GATE_SCRIPTS, GATE_TIMEOUT_SECONDS, readGate, recordFile } from "./gate-commands.mjs"
 import { CLEAN_STATUS_ARGUMENTS } from "./git-worktrees.mjs"
 import { argumentOf, measure } from "./worker-size-hook.mjs"
 
@@ -23,6 +23,18 @@ const WORKSPACE = /^((?:apps|packages)\/[^/]+|eslint-rules)\//
 const SOURCE = /\.[cm]?[jt]sx?$/
 const TOOLS_SOURCE = /^(?:tools|\.claude)\//
 const TOOLS_TESTS = "tools/__tests__"
+const WEB = "apps/web"
+const WEB_TIMINGS = "vitest/shard-timings.json"
+/** The most recorded `chromium` test time that the gate runs. That project runs one file at a time, so the budget is half a command limit. */
+const CHROMIUM_BUDGET_MS = COMMAND_TIMEOUT_MS / 2
+/** The most recorded test time of the other web projects in one command. A larger set runs as more `--shard` commands, each with its own limit. */
+const SHARD_BUDGET_MS = COMMAND_TIMEOUT_MS / 2
+/** The time of one gate run that the commands before and around the web tests may take: `type-check` 87 s, `lint` 322 s and the related test list 263 s measured on `apps/web`, with room for a second workspace and a loaded machine. */
+export const GATE_RESERVE_MS = 900 * 1000
+/** The most recorded web test time that the plan of one gate run holds, so the run ends inside the `Stop` hook limit. CI runs every test that the plan leaves out. */
+export const VITEST_BUDGET_MS = GATE_TIMEOUT_SECONDS * 1000 - GATE_RESERVE_MS
+/** The time that the gate keeps to write its record after the last command. */
+const RECORD_MARGIN_MS = 30 * 1000
 
 const git = (cwd, args) => {
   const result = spawnSync("git", args, { cwd, encoding: "utf8", windowsHide: true })
@@ -65,12 +77,63 @@ export const toolTests = (top, paths) => {
 }
 
 /**
+ * The test files that `vitest related` selects, by project name, from one helper call and so from one related graph, or null when
+ * the list failed. A failed list is no empty list: it stays null so the caller runs one command for the other projects and skips the
+ * `chromium` command, CI runs it, and the error goes to stderr. The helper starts from the worktree under check (`top`), where
+ * `node_modules/vitest` exists.
+ * The helper path stays an inline `join` of quoted segments, so the lock graph and its check see the started script.
+ */
+const relatedTests = (top, directory, files, spawn) => {
+  const result = spawn(process.execPath, [join(top, "tools", "lib", "deleted-test-guard", "vitest-helper.mjs"), "related-by-project", ...files], { cwd: directory, encoding: "utf8", windowsHide: true, timeout: COMMAND_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT_BYTES })
+  const match = /@@RESULT@@(.*)$/m.exec(result.stdout ?? "")
+  if (result.status !== 0 || result.error || match === null) {
+    const reason = result.error?.message ?? tailOf(String(result.stderr || result.stdout || `exit ${result.status}`))
+    console.error(`The gate hook could not list the related tests, so CI runs the chromium tests. ${reason}`)
+    return null
+  }
+  const inWorkspace = (path) => relative(realpathSync(directory), path).split(sep).join("/")
+  return Object.fromEntries(Object.entries(JSON.parse(match[1])).map(([project, paths]) => [project, paths.map(inWorkspace)]))
+}
+
+/** The recorded CI time of the files. A file with no record counts as the median of the project, and an empty record as 0. */
+const recordedMs = (recorded = {}, files) => {
+  const ordered = Object.values(recorded).sort((left, right) => left - right)
+  const median = ordered[Math.floor(ordered.length / 2)] ?? 0
+  return files.reduce((sum, file) => sum + (recorded[file] ?? median), 0)
+}
+
+/**
+ * The `vitest` arguments of a workspace before its changed files, one command for each. The web `chromium` tests run only when the
+ * durations that CI records for them fit the budget. CI runs every `chromium` test. The other web projects run as one command up to
+ * `SHARD_BUDGET_MS`. Past it they run as `vitest run` of their listed files, split by the `--shard` of the web `TimedSequencer`, so no
+ * command passes its limit and no shard builds the related graph again. The run keeps the first shards that fit `VITEST_BUDGET_MS`
+ * together, and CI runs the others, so the whole gate ends inside the `Stop` hook limit. A failed list keeps one command for the
+ * other projects and skips the `chromium` command.
+ */
+const vitestRuns = (top, workspace, files, spawn) => {
+  const directory = join(top, workspace)
+  if (workspace !== WEB || !existsSync(join(directory, WEB_TIMINGS))) return [["related", "--run", "--passWithNoTests", ...files]]
+  const { chromium, jsdom } = JSON.parse(readFileSync(join(directory, WEB_TIMINGS), "utf8")).durationMsByFile
+  const listed = relatedTests(top, directory, files, spawn)
+  if (listed === null) return [["related", "--run", "--passWithNoTests", "--project=!chromium", ...files]]
+  const { chromium: browserTests = [], ...otherProjects } = listed
+  const others = Object.values(otherProjects).flat()
+  const otherMs = recordedMs(jsdom, others)
+  const shards = Math.ceil(otherMs / SHARD_BUDGET_MS)
+  const kept = Math.min(shards, Math.floor(VITEST_BUDGET_MS / SHARD_BUDGET_MS))
+  const rest = shards <= 1 ? [["related", "--run", "--passWithNoTests", "--project=!chromium", ...files]] : Array.from({ length: kept }, (_, index) => ["run", "--passWithNoTests", "--project=!chromium", `--shard=${index + 1}/${shards}`, ...others])
+  const chromiumMs = recordedMs(chromium, browserTests)
+  const browser = chromiumMs <= CHROMIUM_BUDGET_MS && Math.min(otherMs, kept * SHARD_BUDGET_MS) + chromiumMs <= VITEST_BUDGET_MS ? [["related", "--run", "--passWithNoTests", "--project=chromium", ...files]] : []
+  return [...rest, ...browser]
+}
+
+/**
  * The gate commands for the changed paths: for each touched workspace its type check, its lint and `vitest related` on its changed
  * source files; for a diff in `tools/` or `.claude/` the tool tests of each changed module, or the whole suite for a path that no module covers; and the dash check of every changed file.
  * `paths` holds the paths of the diff, and `exists` tells which of them are still files. A deleted file is no input to a command.
  * A command runs only when the repository holds its script or its workspace manifest, so a sibling repository gets no command it cannot pass.
  */
-export const gateCommands = (top, paths, exists = (path) => existsSync(join(top, path))) => {
+export const gateCommands = (top, paths, exists = (path) => existsSync(join(top, path)), spawn = spawnSync) => {
   const present = paths.filter(exists)
   const commands = []
   const workspaces = [...new Set(paths.map((path) => WORKSPACE.exec(path)?.[1]).filter(Boolean))].filter((workspace) => existsSync(join(top, workspace, "package.json"))).sort()
@@ -81,7 +144,8 @@ export const gateCommands = (top, paths, exists = (path) => existsSync(join(top,
     }
     const related = present.filter((path) => path.startsWith(`${workspace}/`) && SOURCE.test(path)).map((path) => path.slice(workspace.length + 1))
     // `--passWithNoTests` keeps a change that no test reaches from turning the gate red.
-    if (related.length > 0) commands.push({ program: "npx", args: ["vitest", "related", "--run", "--passWithNoTests", ...related], directory: workspace })
+    const runs = related.length > 0 ? vitestRuns(top, workspace, related, spawn) : []
+    for (const args of runs) commands.push({ program: "npx", args: ["vitest", ...args], directory: workspace })
   }
   for (const args of toolTests(top, paths)) commands.push({ program: "node", args: ["tools/test-tools.mjs", ...args], directory: "" })
   if (present.length > 0 && existsSync(join(top, "tools", "check-dashes.mjs"))) commands.push({ program: "node", args: ["tools/check-dashes.mjs", "--files", ...present], directory: "" })
@@ -92,8 +156,8 @@ export const gateCommands = (top, paths, exists = (path) => existsSync(join(top,
 export const tailOf = (text) => text.replace(/\n+$/, "").split("\n").slice(-TAIL_LINES).join("\n")
 
 /** Runs one command and returns `{ command, ok, tail }`. A command that does not start or runs past its limit is red. */
-const run = (top, entry) => {
-  const result = spawnSync(entry.program, entry.args, { cwd: join(top, entry.directory), encoding: "utf8", windowsHide: true, timeout: COMMAND_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT_BYTES })
+const run = (top, entry, limitMs = COMMAND_TIMEOUT_MS) => {
+  const result = spawnSync(entry.program, entry.args, { cwd: join(top, entry.directory), encoding: "utf8", windowsHide: true, timeout: limitMs, maxBuffer: OUTPUT_LIMIT_BYTES })
   const output = `${result.stdout ?? ""}${result.stderr ?? ""}`
   const note = result.error ? `${result.error.message}\n` : ""
   return { command: textOf(entry), ok: result.status === 0 && !result.error, tail: tailOf(`${output}${note}`) }
@@ -113,16 +177,17 @@ const untouched = (top, head, baseline, status) => (head === (baseline ?? git(to
 
 /** The block reason: each failed command with the last lines of its output. */
 export const blockReason = (failures) =>
-  `The gate failed. Fix each failure, commit the fix, push it and end the run.\n\n${failures.map(({ command, tail }) => `Failed command: ${command}\n${tail}`).join("\n\n")}`
+  `The gate failed. Fix each failure, commit the fix and end the run. The driver pushes the commit.\n\n${failures.map(({ command, tail }) => `Failed command: ${command}\n${tail}`).join("\n\n")}`
 
 /** The Stop output that blocks. `decision: "block"` and `reason` are the top-level fields of claude 2.1.332. */
 export const blockOutput = (reason) => ({ decision: "block", reason })
 
 /**
  * Runs the gate and writes the record. Returns the Stop output, or null when the run may end. `run` names the launch: a record
- * of another run starts the count of blocks again. `baseline` is the head at the launch. `execute` runs one gate command.
+ * of another run starts the count of blocks again. `baseline` is the head at the launch. `execute` runs one gate command with the time
+ * it may take. A command that starts after the time limit of the hook is red and does not run, so the record is written before the hook stops.
  */
-export const gate = ({ cwd, run: runName = null, baseline = null, now = new Date(), execute = run }) => {
+export const gate = ({ cwd, run: runName = null, baseline = null, now = new Date(), execute = run, clock = Date.now }) => {
   const counted = measure(cwd)
   const head = git(counted.top, ["rev-parse", "HEAD"])
   const previous = readGate(counted.gitDir)
@@ -135,7 +200,12 @@ export const gate = ({ cwd, run: runName = null, baseline = null, now = new Date
     return null
   }
   const dirty = status === "" ? [] : [{ command: `git ${CLEAN_STATUS_ARGUMENTS.join(" ")}`, tail: tailOf(status) }]
-  const failures = [...dirty, ...gateCommands(counted.top, counted.paths).map((entry) => execute(counted.top, entry)).filter((result) => !result.ok).map(({ command, tail }) => ({ command, tail }))]
+  const deadline = clock() + GATE_TIMEOUT_SECONDS * 1000 - RECORD_MARGIN_MS
+  const results = gateCommands(counted.top, counted.paths).map((entry) => {
+    const left = deadline - clock()
+    return left <= 0 ? { command: textOf(entry), ok: false, tail: "not run: the gate spent the time limit of the Stop hook" } : execute(counted.top, entry, Math.min(COMMAND_TIMEOUT_MS, left))
+  })
+  const failures = [...dirty, ...results.filter((result) => !result.ok).map(({ command, tail }) => ({ command, tail }))]
   if (failures.length === 0) {
     finish({ green: true, failures: [], blocks })
     return null
@@ -149,15 +219,14 @@ export const gate = ({ cwd, run: runName = null, baseline = null, now = new Date
 }
 
 /**
- * Reads the hook input on stdin. A run key comes from `--run`, or from the session of the input. `--worktree` names the worktree
- * when the call `cwd` names no worker. The hook exits 1 when it cannot run the gate, which lets the worker end:
- * the driver reads a missing record as a red gate.
+ * Reads the hook input on stdin. A run key comes from `--run`, or from the session of the input. The hook exits 1 when it
+ * cannot run the gate, which lets the worker end: the driver reads a missing record as a red gate.
  */
 const main = () => {
   try {
     const args = process.argv.slice(2)
     const input = JSON.parse(readFileSync(0, "utf8"))
-    const output = gate({ cwd: argumentOf(args, "--worktree") ?? input.cwd, run: argumentOf(args, "--run") ?? input.session_id ?? null, baseline: argumentOf(args, "--head") })
+    const output = gate({ cwd: input.cwd, run: argumentOf(args, "--run") ?? input.session_id ?? null, baseline: argumentOf(args, "--head") })
     if (output !== null) process.stdout.write(`${JSON.stringify(output)}\n`)
     return
   } catch (error) {

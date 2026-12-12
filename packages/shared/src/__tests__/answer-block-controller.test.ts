@@ -17,7 +17,7 @@ describe('shared answer controller', () => {
     const input: AnswerBlockProps = { ...props({ send }), definition: kind === 'choice'
       ? { kind, block: { ...choiceBlockFixture, multiSelect: true } }
       : { kind, block: pickListBlockFixture } }
-    const controller = new AnswerBlockController(input)
+    const controller = new AnswerBlockController()
     const ids = kind === 'choice' ? ['morning', 'evening'] : ['1', '3']
     ids.forEach(id => controller.check(id, true))
     controller.setFreeText('After work')
@@ -33,7 +33,7 @@ describe('shared answer controller', () => {
   it.each(['selection', 'order', 'free text', 'block'] as const)('gates a changed %s at the limit and preserves the uncertain snapshot', async change => {
     const input = { ...props({ send: vi.fn(async () => ({ ok: false as const, status: null })) }),
       definition: { kind: 'choice' as const, block: { ...choiceBlockFixture, multiSelect: true } } }
-    const controller = new AnswerBlockController(input)
+    const controller = new AnswerBlockController()
     controller.check('morning', true)
     controller.check('evening', true)
     controller.setFreeText('After work')
@@ -58,7 +58,7 @@ describe('shared answer controller', () => {
     let finish!: (result: BlockAnswerResult) => void
     const send = vi.fn(() => new Promise<BlockAnswerResult>(resolve => { finish = resolve }))
     const input = props({ send })
-    const controller = new AnswerBlockController(input)
+    const controller = new AnswerBlockController()
     const listener = vi.fn()
     const unsubscribe = controller.subscribe(listener)
     controller.select('morning')
@@ -83,7 +83,7 @@ describe('shared answer controller', () => {
 
   it.each([404, 409, 410, 400, 500, null])('handles status %s without losing the selected answer', async status => {
     const input = props({ send: vi.fn(async () => ({ ok: false, status })) })
-    const controller = new AnswerBlockController(input)
+    const controller = new AnswerBlockController()
     controller.select('evening')
     await controller.submit(input, t, 'en')
     const view = getAnswerBlockView(input, controller.getSnapshot(), t)
@@ -100,7 +100,7 @@ describe('shared answer controller', () => {
   it('keeps selection and expansion independent when a request throws, then permits retry', async () => {
     const send = vi.fn().mockRejectedValueOnce(new Error('stream failed')).mockResolvedValueOnce({ ok: true })
     const input: AnswerBlockProps = { ...props({ send, atMessageLimit: true }), definition: { kind: 'pickList', block: pickListBlockFixture } }
-    const controller = new AnswerBlockController(input)
+    const controller = new AnswerBlockController()
     controller.toggleExpanded('1')
     expect(controller.getSnapshot().selectedIds).toEqual([])
     controller.check('1', true)
@@ -120,27 +120,82 @@ describe('shared answer controller', () => {
     const input = props({ isOnline: reason !== 'offline', isSending: reason === 'sending', atMessageLimit: reason === 'limit' })
     const send = input.interaction!.send
     const activeInput = reason === 'missing' ? { ...input, interaction: undefined } : input
-    const controller = new AnswerBlockController(activeInput)
+    const controller = new AnswerBlockController()
     if (reason !== 'empty') controller.select('morning')
     await controller.submit(activeInput, t, 'en')
     expect(send).not.toHaveBeenCalled()
     expect(getAnswerBlockView(activeInput, controller.getSnapshot(), t).submitDisabled).toBe(true)
   })
 
-  it('uses the saved answer ahead of expiry and retains initial terminal focus policy', () => {
+  it('uses the saved answer ahead of expiry and takes no focus when a prop closes the card', () => {
     const input = props()
-    const controller = new AnswerBlockController(input)
-    expect(controller.focusWhenClosed).toBe(true)
+    const controller = new AnswerBlockController()
+    expect(controller.focusWhenClosed).toBe(false)
     expect(getAnswerBlockView({ ...input, expired: true }, controller.getSnapshot(), t).closed).toBe('closed')
     const saved = { ...input, expired: true, savedAnswer: { text: 'saved', answered: true } }
     expect(getAnswerBlockView(saved, controller.getSnapshot(), t)).toMatchObject({ closed: 'saved', answered: true })
-    expect(new AnswerBlockController(saved).focusWhenClosed).toBe(false)
+    expect(controller.focusWhenClosed).toBe(false)
+  })
+
+  it.each([{ ok: true as const }, { ok: false as const, status: 409 }, { ok: false as const, status: 410 }])('takes focus after its own submit settles with %o', async result => {
+    const input = props({ send: vi.fn(async () => result) })
+    const controller = new AnswerBlockController()
+    controller.select('morning')
+    const flags: boolean[] = []
+    controller.subscribe(() => { if (controller.getSnapshot().settled) flags.push(controller.focusWhenClosed) })
+    expect(controller.focusWhenClosed).toBe(false)
+    await controller.submit(input, t, 'en')
+    expect(flags[0]).toBe(true)
+  })
+
+  it.each([
+    { result: { ok: true as const }, moved: true, expected: false },
+    { result: { ok: false as const, status: 409 }, moved: true, expected: false },
+    { result: { ok: false as const, status: 410 }, moved: true, expected: false },
+    { result: { ok: true as const }, moved: false, expected: true },
+    { result: { ok: false as const, status: 409 }, moved: false, expected: true },
+    { result: { ok: false as const, status: 410 }, moved: false, expected: true },
+    { result: { ok: true as const }, moved: undefined, expected: true },
+    { result: { ok: false as const, status: 409 }, moved: undefined, expected: true },
+    { result: { ok: false as const, status: 410 }, moved: undefined, expected: true },
+  ])('sets focusWhenClosed to $expected when focus moved away is $moved and the submit settles with $result', async ({ result, moved, expected }) => {
+    const controller = new AnswerBlockController()
+    controller.select('morning')
+    const flags: boolean[] = []
+    controller.subscribe(() => { if (controller.getSnapshot().settled) flags.push(controller.focusWhenClosed) })
+    await controller.submit(props({ send: vi.fn(async () => result) }), t, 'en', moved === undefined ? undefined : () => moved)
+    expect(flags[0]).toBe(expected)
+  })
+
+  it('reads the focus predicate once, at settle, and not while the reply is still streaming', async () => {
+    let finish!: (value: BlockAnswerResult) => void
+    const send = vi.fn(() => new Promise<BlockAnswerResult>(resolve => { finish = resolve }))
+    const composerHasFocus = vi.fn(() => false)
+    const controller = new AnswerBlockController()
+    controller.select('morning')
+    const pending = controller.submit(props({ send }), t, 'en', composerHasFocus)
+    composerHasFocus.mockReturnValue(true)
+    expect(composerHasFocus).not.toHaveBeenCalled()
+    finish({ ok: true })
+    await pending
+    expect(composerHasFocus).toHaveBeenCalledTimes(1)
+    expect(controller.focusWhenClosed).toBe(false)
+  })
+
+  it.each([{ status: 500 }, { status: 400 }, { throws: true }, { status: 429, allowanceReached: true as const }])('takes no focus after a submit that leaves the card open %o', async failure => {
+    const send = vi.fn(async () => { if ('throws' in failure) throw new Error('offline'); return { ok: false as const, ...failure } })
+    const input = props({ send })
+    const controller = new AnswerBlockController()
+    controller.select('morning')
+    await controller.submit(input, t, 'en')
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(controller.focusWhenClosed).toBe(false)
   })
 
   it('closes a choice at once, calls the request once and gives the composer the focus', async () => {
     const close = vi.fn(async (): Promise<BlockAnswerResult> => ({ ok: true }))
     const input = props({ close })
-    const controller = new AnswerBlockController(input)
+    const controller = new AnswerBlockController()
     const pending = controller.close(input, t)
     expect(getAnswerBlockView(input, controller.getSnapshot(), t)).toMatchObject({ closed: 'closed', answered: false, closeDisabled: true })
     expect(controller.focusWhenClosed).toBe(false)
@@ -153,30 +208,31 @@ describe('shared answer controller', () => {
 
   it.each([{ status: 500 }, { throws: true }])('reopens a failed close with the answers kept and the error %o', async failure => {
     const input = props({ close: async () => { if ('throws' in failure) throw new Error('offline'); return { ok: false, status: failure.status! } } })
-    const controller = new AnswerBlockController(input)
+    const controller = new AnswerBlockController()
     controller.select('morning')
     await controller.close(input, t)
     expect(getAnswerBlockView(input, controller.getSnapshot(), t)).toMatchObject({ closed: null, status: 'error', statusError: true })
     expect(controller.getSnapshot().selectedIds).toEqual(['morning'])
-    expect(controller.focusWhenClosed).toBe(true)
+    expect(controller.focusWhenClosed).toBe(false)
   })
 
   it('settles an already answered choice with its own line', async () => {
     const input = props({ close: async () => ({ ok: false, status: 409 }) })
-    const controller = new AnswerBlockController(input)
+    const controller = new AnswerBlockController()
     await controller.close(input, t)
     expect(getAnswerBlockView(input, controller.getSnapshot(), t).closed).toBe('alreadyAnswered')
   })
 
   it('renders a choice that carries closedAtUtc closed and without terminal focus', () => {
     const input = { ...props({ close: async () => ({ ok: true }) }), definition: { kind: 'choice' as const, block: { ...choiceBlockFixture, closedAtUtc: '2026-11-27T10:00:00Z' } } }
-    expect(getAnswerBlockView(input, new AnswerBlockController(input).getSnapshot(), t)).toMatchObject({ closed: 'closed', closeDisabled: true })
-    expect(new AnswerBlockController(input).focusWhenClosed).toBe(false)
+    const controller = new AnswerBlockController()
+    expect(getAnswerBlockView(input, controller.getSnapshot(), t)).toMatchObject({ closed: 'closed', closeDisabled: true })
+    expect(controller.focusWhenClosed).toBe(false)
   })
 
   it('disables the close offline, while acting, for a pick list and without a close request', () => {
     const open = props({ close: async () => ({ ok: true }) })
-    const state = new AnswerBlockController(open).getSnapshot()
+    const state = new AnswerBlockController().getSnapshot()
     expect(getAnswerBlockView(open, state, t)).toMatchObject({ closable: true, closeDisabled: false })
     expect(getAnswerBlockView({ ...open, interaction: { ...open.interaction!, isOnline: false } }, state, t).closeDisabled).toBe(true)
     expect(getAnswerBlockView(open, { ...state, acting: true }, t).closeDisabled).toBe(true)

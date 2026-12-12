@@ -3,6 +3,7 @@ import { deriveStreakFreezeState } from '@orbit/shared/utils/gamification-select
 import { personalText } from '@/__tests__/support/personal-text'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createRef } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -190,7 +191,7 @@ vi.mock('@/hooks/use-retrospective', () => ({
 vi.mock('@/hooks/use-is-desktop', () => ({
   useIsWideDesktop: () => false, useIsDesktop: () => mocks.isDesktop }))
 
-import ProgressPage from '@/app/(app)/progress/page'
+import ProgressPage from '@/app/(app)/progress/(overview)/page'
 import StreakPage from '@/app/(app)/progress/streak/page'
 import GoalsPage from '@/app/(app)/progress/goals/page'
 import AchievementsPage from '@/app/(app)/progress/achievements/page'
@@ -235,6 +236,7 @@ function getStreakDetailsScope(locked: boolean, catalog: typeof en | typeof ptBR
 
 async function selectGoalFilter(view: string) {
   fireEvent.pointerDown(screen.getByRole('button', { name: /^progressScreen.goals.filter:/ }), { button: 0, ctrlKey: false })
+  await waitForLazyContent()
   fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: `progressScreen.goals.${view}` }))
   if (vi.isFakeTimers()) await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
   await waitFor(() => expect(screen.getByRole('button', { name: `progressScreen.goals.filter: progressScreen.goals.${view}` })).toBeInTheDocument())

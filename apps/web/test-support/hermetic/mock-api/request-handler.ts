@@ -16,7 +16,10 @@ import {
   bulkSkipItemRequestSchema,
   bulkSkipResultSchema,
   calendarMonthResponseSchema,
+  createHabitRequestSchema,
+  createHabitResponseSchema,
   createPaginatedSchema,
+  habitDetailSchema,
   habitScheduleItemSchema,
   habitTagSchema,
   logHabitResponseSchema,
@@ -50,6 +53,8 @@ import { createSessionFixtureStore, readFixtureSession } from './session-fixture
 const HOST = '127.0.0.1'
 const PORT = 5099
 const habitMutations = new Map<string | undefined, { method: string; path: string; body: unknown }[]>()
+const createdHabits = new Map<string | undefined, Map<string, unknown>>()
+const CREATED_HABIT_PREFIX = 'layout-created-'
 
 interface MockRoute {
   method: string
@@ -226,6 +231,11 @@ function tagsForRequest(req: IncomingMessage): unknown {
 
 function handleCatchAll(method: string, pathname: string, res: ServerResponse): void {
   log(`unmapped ${method} ${pathname}`)
+  if (method === 'POST' && /^\/api\/chat\/blocks\/[^/]+\/close$/.test(pathname)) {
+    res.writeHead(204)
+    res.end()
+    return
+  }
   if (method === 'POST' && pathname === '/api/auth/refresh') {
     const token = mintHermeticJwt()
     sendJson(res, 200, { token, refreshToken: token })
@@ -260,12 +270,49 @@ async function seedSessionFixtures(req: IncomingMessage, res: ServerResponse): P
   }
 }
 
+function createdHabitDetail(id: string, input: z.infer<typeof createHabitRequestSchema>): unknown {
+  return habitDetailSchema.parse({
+    id,
+    title: input.title,
+    description: input.description ?? null,
+    emoji: input.emoji ?? null,
+    startDate: input.startDate,
+    frequencyUnit: input.frequencyUnit ?? null,
+    frequencyQuantity: input.frequencyQuantity ?? null,
+    intervalWeeks: input.intervalWeeks ?? null,
+    monthDays: input.monthDays ?? null,
+    isBadHabit: input.isBadHabit ?? false,
+    isCompleted: false,
+    isGeneral: input.isGeneral ?? false,
+    isFlexible: input.isFlexible ?? false,
+    days: input.days ?? [],
+    dueDate: input.dueDate ?? '',
+    dueTime: input.dueTime ?? null,
+    dueEndTime: input.dueEndTime ?? null,
+    endDate: input.endDate ?? null,
+    position: 0,
+    checklistItems: input.checklistItems ?? [],
+    createdAtUtc: '2026-09-04T08:00:00Z',
+    reminderEnabled: input.reminderEnabled ?? false,
+    reminderTimes: input.reminderTimes ?? [],
+    scheduledReminders: [],
+    children: [],
+  })
+}
+
 async function handleHabitMutation(req: IncomingMessage, res: ServerResponse, method: string, path: string, session: string | undefined): Promise<void> {
   const body = await readRequestBody(req)
   const journal = habitMutations.get(session) ?? []
   journal.push({ method, path, body })
   habitMutations.set(session, journal)
-  if (path === '/api/habits/bulk') {
+  if (path === API.habits.create) {
+    const input = createHabitRequestSchema.parse(body)
+    const created = createdHabits.get(session) ?? new Map<string, unknown>()
+    const { id } = createHabitResponseSchema.parse({ id: `${CREATED_HABIT_PREFIX}${created.size + 1}` })
+    created.set(id, createdHabitDetail(id, input))
+    createdHabits.set(session, created)
+    sendJson(res, 200, { id })
+  } else if (path === '/api/habits/bulk') {
     const input = bulkCreateRequestSchema.parse(body)
     sendJson(res, 200, bulkCreateResponseSchema.parse({
       results: input.habits.map((habit, index) => ({
@@ -290,11 +337,20 @@ async function handleHabitMutation(req: IncomingMessage, res: ServerResponse, me
 function handleHabitTestRequest(req: IncomingMessage, res: ServerResponse, method: string, pathname: string, session: string | undefined): boolean {
   if (pathname === '/_test/habit-mutations' && (method === 'GET' || method === 'DELETE')) {
     req.resume()
-    if (method === 'DELETE') habitMutations.delete(session)
+    if (method === 'DELETE') { habitMutations.delete(session); createdHabits.delete(session) }
     sendJson(res, 200, habitMutations.get(session) ?? [])
     return true
   }
-  if ((method === 'POST' && pathname === '/api/habits/bulk') ||
+  const createdDetail = method === 'GET' && pathname.startsWith(`${API.habits.create}/${CREATED_HABIT_PREFIX}`)
+    ? createdHabits.get(session)?.get(pathname.slice(API.habits.create.length + 1))
+    : undefined
+  if (createdDetail) {
+    req.resume()
+    sendJson(res, 200, createdDetail)
+    return true
+  }
+  if ((method === 'POST' && pathname === API.habits.create) ||
+      (method === 'POST' && pathname === '/api/habits/bulk') ||
       (method === 'POST' && pathname === '/api/habits/bulk/skip') ||
       (method === 'PUT' && pathname === '/api/habits/reorder') ||
       (method === 'POST' && /^\/api\/habits\/[^/]+\/log$/.test(pathname))) {

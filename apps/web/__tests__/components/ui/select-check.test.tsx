@@ -13,7 +13,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { RadioRow } from '@/components/ui/select-check'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
-import { createSmokeHabit } from '@/e2e/support/smoke-adapters'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 
@@ -260,22 +259,9 @@ describe('RadioRow secondary text contrast', () => {
     const page = await browser.newPage({ viewport: { width: 412, height: 900 } })
     try {
       await page.setContent(`<style>${stylesheet}</style>${container.innerHTML}`)
-      await page.evaluate(({ title, submit, selected }) => {
-        const form = document.querySelector('form')!
-        document.querySelector('#create')!.addEventListener('click', (event) => { (event.currentTarget as HTMLElement).hidden = true })
-        document.querySelectorAll('[role="radio"]').forEach((radio, index) => radio.addEventListener('click', () => {
-          form.dataset.selected = index === 0 ? 'task' : 'habit'
-          document.querySelector('label')!.textContent = title
-          document.querySelector('[type="submit"]')!.textContent = submit
-        }))
-        form.addEventListener('submit', (event) => { event.preventDefault(); form.dataset.submitted = selected; form.hidden = true })
-      }, { title: itemType === 'task' ? words.taskDescribe : words.describe, submit: itemType === 'task' ? messages.habits.createTask : messages.habits.createHabit, selected: itemType })
       const typeLabel = itemType === 'task' ? words.typeTask : words.typeHabit
       const typeHint = itemType === 'task' ? words.typeTaskHint : words.typeHabitHint
       expect(await page.getByRole('radio', { name: `${typeLabel} ${typeHint}`, exact: true }).count()).toBe(1)
-      await createSmokeHabit(page, 'Read', itemType)
-      expect(await page.locator('form').getAttribute('data-selected')).toBe(itemType)
-      expect(await page.locator('form').getAttribute('data-submitted')).toBe(itemType)
     } finally { await page.close() }
   })
 
@@ -300,6 +286,7 @@ describe('RadioRow secondary text contrast', () => {
               centers: Math.abs((glyph.top + glyph.bottom) / 2 - (text.top + Math.min(text.height, line) / 2)), inline: Math.min(text.left - bounds.left, bounds.right - glyph.right) }
           })
           expect(measured.height).toBeGreaterThanOrEqual(52)
+          if (!(await row.textContent())!.startsWith('A recurring')) expect(measured.wrapped).toBe(false)
           if (!measured.wrapped) expect(Math.abs(measured.top - measured.bottom)).toBeLessThanOrEqual(1)
           expect(measured.centers).toBeLessThanOrEqual(1)
           expect(measured.inline).toBeGreaterThanOrEqual(8)

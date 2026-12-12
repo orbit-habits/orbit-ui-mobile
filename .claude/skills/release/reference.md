@@ -34,6 +34,7 @@ Facts for `/release`, `/android-release` and `/ios-release`. The skills own the 
 ## CI facts
 
 - Read test results by exit code, never by summary text. With the locale unset, the summary prints in Portuguese.
+- Rerun a job that fails only on a GitHub gateway timeout (HTTP 504).
 - In this repository, a body edit re-runs only `PR Metadata`. A label change starts no run. `Guards` and `PR Tests` run on `opened`, `synchronize` and `reopened`.
 - In `orbit-api` and `orbit-landing-page`, a title or body edit re-runs `PR Text`. Its concurrency group cancels the older run.
 - A cancelled run stays on the head as a `cancelled` check run. Read only the newest check run of each check name and app.
@@ -106,7 +107,7 @@ Facts for `/release`, `/android-release` and `/ios-release`. The skills own the 
 - Never read a live secret into the transcript. Pipe it from its source (an environment variable, the Keychain or SSM) into its destination, such as `gh secret set` on stdin.
 - Do not use a secret that exists only in a dashboard with no API.
 - The owner stores a secret that only a browser can create in the macOS Keychain. Read it with `security find-generic-password -s <service> -w` and never print it. The services are `orbit-cloudflare-api-token`, `orbit-cloudflare-read-only-api-token` and `orbit-stripe-test-secret-key`.
-- Staging seeds fixed sign-in codes for `qa@useorbit.org` and `reviewer@useorbit.org` in `/orbit/staging/api/TEST_ACCOUNTS`. Read them from SSM and never print them.
+- Read a staging test sign-in code from `/orbit/staging/api/TEST_ACCOUNTS` in SSM. Never print it.
 - Never request a production sign-in code for the owner's own account. The owner solves CAPTCHAs and reads emailed codes.
 - Never advise a key rotation because a key showed in a redacted log or a worker report.
 - Do not sign in to staging web through Google in Chrome. Do not sign in to a third-party dashboard through an OAuth grant.

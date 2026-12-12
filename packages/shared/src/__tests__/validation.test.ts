@@ -10,6 +10,12 @@ import {
 } from '../validation/habit-form'
 import { goalFormSchema } from '../validation/goal-form'
 import { validateTagForm } from '../validation/tag-form'
+import { validateReminderSelection } from '../validation/habit-form'
+import { validateHabitFormInput } from '../utils/habit-form-helpers'
+import { buildEditHabitFormState } from '../utils/habit-form-state'
+import { habitDetailToNormalized } from '../utils/habit-normalization'
+import { habitDetailSchema } from '../types/habit'
+import wire from '../test-support/fixtures/habit-reminder-wire.json'
 
 
 describe('habitFormSchema', () => {
@@ -481,4 +487,44 @@ it.each([
   ['25:00', 'habits.form.invalidTime'], ['9:30', 'habits.form.invalidTime'],
 ])('validates the complete habit time input %s', (time, error) => {
   expect(validateTime(time!)).toBe(error)
+})
+
+describe('stored scheduled reminder time from the API read boundary', () => {
+  const stored = (time: string) => habitDetailToNormalized(habitDetailSchema.parse({
+    ...wire.HabitDetailResponse,
+    dueTime: '09:30:00',
+    dueEndTime: null,
+    reminderEnabled: true,
+    reminderTimes: [],
+    relativeReminders: [],
+    scheduledReminders: [{ when: 'DayBefore', time }],
+    children: [],
+  }))
+
+  it('passes validateReminderSelection for the HH:mm:ss value the API writes', () => {
+    const habit = stored('18:00:00')
+    expect(habit.scheduledReminders).toEqual([{ when: 'day_before', time: '18:00' }])
+    expect(validateReminderSelection(true, '09:30', [], habit.scheduledReminders)).toBeNull()
+  })
+
+  it('passes the form state built from the stored habit', () => {
+    const state = buildEditHabitFormState(stored('18:00:00'))
+    expect(state.formValues.scheduledReminders).toEqual([{ when: 'day_before', time: '18:00' }])
+    expect(validateHabitFormInput(state.formValues)).toBeNull()
+  })
+
+  it('reads a relative reminder clock the same way', () => {
+    const detail = habitDetailSchema.parse({
+      ...wire.HabitDetailResponse,
+      relativeReminders: [{ when: 'SameDay', time: '07:15:00' }],
+      children: [],
+    })
+    expect(detail.relativeReminders?.[0]?.time).toBe('07:15')
+  })
+
+  it.each(['25:00', 'abc', '25:00:00'])('keeps %s invalid', (time) => {
+    const habit = stored(time)
+    expect(validateReminderSelection(true, '09:30', [], habit.scheduledReminders))
+      .toBe('habits.form.invalidScheduledReminderTime')
+  })
 })

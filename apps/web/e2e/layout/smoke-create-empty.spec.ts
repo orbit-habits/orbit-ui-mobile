@@ -13,6 +13,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
       test.use({
         appLocale: locale,
         viewport: { width, height: 915 },
+        guidedFlows: true,
         layoutProfile: {
           hasCreatedFirstHabit: false, hasLoggedFirstHabit: false,
           hasTriedAstra: false, hasCompletedOnboardingChecklist: false,

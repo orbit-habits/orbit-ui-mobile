@@ -78,15 +78,19 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.github/workflows/{android-release,ios-build,ios-release}.yml",
+        "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/package-lock.json",
+        "$TURBO_ROOT$/patches/*.patch",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/DESIGN.md",
         "$TURBO_ROOT$/apps/web/test-support/hermetic/**",
+        "$TURBO_ROOT$/apps/web/components/chat/question-block.tsx",
         "$TURBO_ROOT$/apps/web/hooks/use-{keyboard-shortcuts,stripe-checkout-return}.ts",
         "$TURBO_ROOT$/apps/web/tsconfig.json",
         "$TURBO_ROOT$/design/canvas/_ds/*/tokens/colors.css",
         "$TURBO_ROOT$/packages/shared/src/**",
-        "$TURBO_ROOT$/tools/__tests__/android-deployment-fixture.json"
+        "$TURBO_ROOT$/tools/__tests__/android-deployment-fixture.json",
+        "$TURBO_ROOT$/tools/android-boot.mjs"
       ]
     },
     "test:cross-app": {

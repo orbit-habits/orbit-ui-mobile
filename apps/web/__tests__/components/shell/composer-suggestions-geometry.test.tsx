@@ -47,13 +47,14 @@ describe('Composer compact geometry in Chromium', () => {
               fieldRight: composer.querySelector('[data-composer-input-row]')!.getBoundingClientRect().right,
               chips: [...element.querySelectorAll('button')].map(button => {
                 const style = getComputedStyle(button)
-                return { label: button.textContent, width: button.getBoundingClientRect().width,
+                return { label: button.textContent, top: button.getBoundingClientRect().top, width: button.getBoundingClientRect().width,
                   content: button.querySelector('[data-suggestion-content]')!.getBoundingClientRect().width,
                   padding: parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd) }
               }) }
           })
           const evidence = JSON.stringify({ width, measured })
           expect(measured.viewport, evidence).toBeCloseTo(measured.available, 1)
+          expect(new Set(measured.chips.map(chip => chip.top)).size, evidence).toBe(1)
           if (measured.overflow) {
             expect(measured.peek, evidence).toBeGreaterThanOrEqual(16)
             expect(measured.hidden, evidence).toBeGreaterThanOrEqual(16)

@@ -45,7 +45,7 @@ function GoalPickerList({ goals, selectedIds, atLimit, onToggle }: Readonly<{ go
   const filteredGoals = goals.filter((goal) => goal.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   const renderGoal = ({ item: goal }: { item: Goal }) => {
     const selected = selectedIds.includes(goal.id)
-    return <PickerRow name={goal.title} selected={selected} disabled={disabled || (!selected && atLimit)} onToggle={() => onToggle(goal.id)} value={selected ? '✓' : `${Math.round(goal.progressPercentage)}%`} valueStyle={styles.rowValue} />
+    return <PickerRow name={goal.title} selected={selected} disabled={disabled || (!selected && atLimit)} onToggle={() => onToggle(goal.id)} value={selected ? '✓' : `${Math.round(goal.progressPercentage)}%`} valueHidden={selected} />
   }
   return <View style={styles.list}>
     {goals.length >= 8 ? <Text style={styles.count}>{t('habits.form.availableCount', { count: goals.length })}</Text> : null}
@@ -68,7 +68,7 @@ export function GoalLinkingField(props: Readonly<GoalLinkingFieldProps>) {
   return (
     <>
       <ListRow disabled={disabled} title={t('habits.form.goals')} value={t('habits.form.selectedCount', { count: selectedGoalIds.length })} placement="field" onClick={() => setOpen(true)} />
-      {selectedGoals.length > 0 ? <View style={styles.chips}>{selectedGoals.slice(0, 3).map((goal) => <View key={goal.id} style={styles.chip}><PersonalTextDetails lines={1} textStyle={styles.chipText}>{goal.title}</PersonalTextDetails></View>)}{selectedGoals.length > 3 ? <View style={[styles.chip, { paddingHorizontal: SPACING.s8, paddingVertical: SPACING.s8 }]}><Text style={styles.chipText}>{t('habits.form.moreSelected', { count: selectedGoals.length - 3 })}</Text></View> : null}</View> : null}
+      {selectedGoals.length > 0 ? <View style={styles.chips}>{selectedGoals.slice(0, 3).map((goal) => <View key={goal.id} style={styles.chip}><PersonalTextDetails lines={1} typography={{ size: 'sm', weight: 500, leading: 'readable', tone: 'fg2' }}>{goal.title}</PersonalTextDetails></View>)}{selectedGoals.length > 3 ? <View style={[styles.chip, { paddingHorizontal: SPACING.s8, paddingVertical: SPACING.s8 }]}><Text style={styles.chipText}>{t('habits.form.moreSelected', { count: selectedGoals.length - 3 })}</Text></View> : null}</View> : null}
       {open ? <Sheet ref={sheetRef} open title={t('habits.form.goals')} virtualizedBody={activeGoals.length >= 21} actions={activeGoals.length ? <ActionRow><IconButton label={t('goals.create')} onClick={openCreateGoal} disabled={disabled || atGoalLimit}><Plus size={20} strokeWidth={1.5} accessible={false} /></IconButton></ActionRow> : undefined} onClose={() => setOpen(false)}>
         {activeGoals.length === 0 ? <View style={styles.empty}><Text style={styles.emptyTitle}>{t('habits.form.goalInvitation')}</Text><IconButton label={t('habits.form.createGoal')} onClick={openCreateGoal} disabled={disabled || atGoalLimit}><Plus size={20} strokeWidth={1.5} accessible={false} /></IconButton></View> : <GoalPickerList goals={activeGoals} selectedIds={selectedGoalIds} atLimit={atGoalLimit} onToggle={onToggleGoal} />}
       </Sheet> : null}
@@ -86,7 +86,6 @@ function createStyles(tokens: Tokens) {
     list: { flexShrink: 1, gap: 4 }, count: { color: tokens.fg3, fontFamily: 'GeistMono_400Regular', fontSize: 12, padding: SPACING.s8 },
     search: { marginBottom: SPACING.s8 },
     virtualList: { maxHeight: 320 },
-    rowValue: { flex: 1, color: tokens.fg2, fontFamily: 'GeistMono_400Regular', fontSize: 12 },
     empty: { alignItems: 'center', gap: 16, padding: SPACING.s32 }, emptyTitle: { color: tokens.fg1, fontFamily: 'Geist_500Medium', fontSize: 20, textAlign: 'center' },
   })
 }

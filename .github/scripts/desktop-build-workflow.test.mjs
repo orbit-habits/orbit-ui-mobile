@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
@@ -21,9 +21,26 @@ test('desktop installs Rust before selecting the default without depending on a 
 
 const all = ['aarch64-apple-darwin', 'x86_64-apple-darwin', 'x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc']
 const git = (directory, ...arguments_) => execFileSync('git', arguments_, { cwd: directory, stdio: ['ignore', 'pipe', 'pipe'] })
+const realGrep = execFileSync('bash', ['--noprofile', '--norc', '-c', 'type -P grep'], { encoding: 'utf8' }).trim()
+
+// GNU grep stops reading at its first match for -q and for output to /dev/null. BSD grep and ugrep read to the end, so
+// this grep does the same as GNU grep on every host, and the test proves the runner behavior on a laptop too.
+function firstMatchGrepPath(directory) {
+  const bin = join(directory, 'first-match-bin')
+  mkdirSync(bin)
+  const early = `exec ${JSON.stringify(realGrep)} -m 1 "$@"`
+  writeFileSync(join(bin, 'grep'), [
+    '#!/bin/bash',
+    `for argument in "$@"; do case $argument in -[!-]*q*) ${early};; esac; done`,
+    `if [ /dev/stdout -ef /dev/null ]; then ${early}; fi`,
+    `exec ${JSON.stringify(realGrep)} "$@"`,
+  ].join('\n'))
+  chmodSync(join(bin, 'grep'), 0o755)
+  return `${bin}:${process.env.PATH}`
+}
 
 // Runs the select step of a plan job on a repository with one base commit and one change commit, as a pull request checkout sees it.
-function selected(step, { event = 'pull_request', hit = '', change = () => {} }) {
+function selected(step, { event = 'pull_request', hit = '', change = () => {}, firstMatch = false }) {
   const directory = mkdtempSync(join(tmpdir(), 'desktop-plan-'))
   const repository = join(directory, 'repository')
   try {
@@ -40,7 +57,7 @@ function selected(step, { event = 'pull_request', hit = '', change = () => {} })
     git(repository, 'commit', '-qm', 'change')
     const output = join(directory, 'output')
     const result = spawnSync('bash', ['-e', '-c', step.run], {
-      cwd: repository, env: { ...process.env, RUNNER_TEMP: directory, GITHUB_OUTPUT: output, GITHUB_EVENT_NAME: event, PASS_HIT: hit }, encoding: 'utf8',
+      cwd: repository, env: { ...process.env, RUNNER_TEMP: directory, GITHUB_OUTPUT: output, GITHUB_EVENT_NAME: event, PASS_HIT: hit, ...(firstMatch && { PATH: firstMatchGrepPath(directory) }) }, encoding: 'utf8',
     })
     assert.equal(result.status, 0, result.stderr)
     return Object.fromEntries(readFileSync(output, 'utf8').trim().split('\n').map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]))
@@ -223,4 +240,20 @@ test('the Windows pass key hashes each app and package tree that the acceptance 
   const patterns = [...key.match(/hashFiles\(([^)]*)\)/)[1].matchAll(/'([^']+)'/g)].map((match) => match[1])
   for (const tree of roots) assert.ok(patterns.includes(`${tree}/**`), `the key hashes ${tree}/**`)
   assert.ok(patterns.includes('tsconfig.base.json'), 'apps/web and packages/shared extend the base tsconfig')
+})
+
+// A grep pipe into a grep that exits at its first match made the first grep die of SIGPIPE above the 64 KiB pipe buffer.
+// Under pipefail the select step then skipped the desktop jobs although the shell changed.
+test('a change of the shell that lists more than the 64 KiB pipe buffer still runs the desktop jobs', () => {
+  const bulk = (repository) => {
+    mkdirSync(join(repository, 'apps/desktop/zz-bulk'), { recursive: true })
+    for (let index = 0; index < 1100; index += 1) {
+      writeFileSync(join(repository, 'apps/desktop/zz-bulk', `a-long-name-of-a-file-that-a-format-pass-touches-${String(index).padStart(5, '0')}-${'x'.repeat(60)}.txt`), 'bulk\n')
+    }
+  }
+  for (const firstMatch of [false, true]) {
+    for (const plan of [workflow.jobs.plan, acceptance.jobs.plan]) {
+      assert.equal(selected(plan.steps.find((step) => step.id === 'select'), { change: bulk, firstMatch }).run, 'true', `first match grep: ${firstMatch}`)
+    }
+  }
 })

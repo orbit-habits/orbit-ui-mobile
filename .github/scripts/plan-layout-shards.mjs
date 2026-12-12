@@ -11,13 +11,20 @@ const usage = `usage: plan-layout-shards.mjs --list <file> --timings <file> --sh
   load from the recorded test durations. --list is the JSON report of
   "playwright test --project=layout --list --reporter=json". --timings is .github/layout-shard-timings.json.
   A test with no recorded duration costs the mean duration. The split puts the slowest test first onto the
-  lightest shard. Before it writes, it reads each list as Playwright 1.64 reads a --test-list file and fails
+  lightest shard. Shard 1 starts with a fixed load for the Lighthouse steps that test.yml runs on it, so it
+  gets fewer tests. Before it writes, it reads each list as Playwright 1.64 reads a --test-list file and fails
   unless every layout test of the report matches exactly one list.
 
 exit codes: 0 lists written, 1 unreadable input or a test in no list or in two lists, 2 invalid arguments`
 
 const PROJECT = 'layout'
 const SEPARATOR = ' › '
+
+// WHY: the `matrix.shard == 1` steps of the layout-shards job in .github/workflows/test.yml also run the Authed Today
+// Lighthouse budget, a fixed cost that no test duration holds. The budget step takes a median of 302 s, and a layout step
+// takes about 0.54 s of wall time for each 1 s of recorded test time (2 workers). 302 / 0.54 is about 560 s of tests.
+export const LIGHTHOUSE_SHARD = 1
+export const LIGHTHOUSE_RESERVE_MS = 560_000
 
 /** Each layout test of a Playwright JSON report: its file relative to the config rootDir, its title path and its results. */
 export function listedTests(report) {
@@ -38,19 +45,23 @@ export function listedTests(report) {
 export const testKey = (test) => [test.file, ...test.titles].join(SEPARATOR)
 export const testListLine = (test) => [`[${PROJECT}]`, test.file, ...test.titles].join(SEPARATOR)
 
-/** Slowest test first onto the lightest shard. Ties break on the test key and the shard index, so every shard job computes the same split. */
-export function partitionTests(tests, durationMsByTest, shardCount) {
+/**
+ * Slowest test first onto the lightest shard. Ties break on the test key and the shard index, so every shard job computes the
+ * same split. `reservedMsByShard` is the load that a shard starts with for work outside its list; `loadMs` holds its tests only.
+ */
+export function partitionTests(tests, durationMsByTest, shardCount, { reservedMsByShard = {} } = {}) {
   const recorded = tests.map(testKey).filter((key) => Number.isFinite(durationMsByTest[key]))
   const meanMs = recorded.length === 0 ? 1 : recorded.reduce((total, key) => total + durationMsByTest[key], 0) / recorded.length
   const weightOf = (test) => durationMsByTest[testKey(test)] ?? meanMs
   const ordered = [...tests].sort((left, right) => weightOf(right) - weightOf(left) || testKey(left).localeCompare(testKey(right)))
-  const shards = Array.from({ length: shardCount }, () => ({ tests: [], loadMs: 0 }))
+  const shards = Array.from({ length: shardCount }, (_, index) => ({ tests: [], loadMs: 0, reservedMs: reservedMsByShard[index + 1] ?? 0 }))
+  const totalMs = (shard) => shard.loadMs + shard.reservedMs
   for (const test of ordered) {
-    const lightest = shards.reduce((best, shard) => (shard.loadMs < best.loadMs ? shard : best))
+    const lightest = shards.reduce((best, shard) => (totalMs(shard) < totalMs(best) ? shard : best))
     lightest.tests.push(test)
     lightest.loadMs += weightOf(test)
   }
-  return shards.map((shard) => ({ loadMs: Math.round(shard.loadMs), tests: shard.tests.sort((left, right) => testKey(left).localeCompare(testKey(right))) }))
+  return shards.map((shard) => ({ loadMs: Math.round(shard.loadMs), reservedMs: shard.reservedMs, tests: shard.tests.sort((left, right) => testKey(left).localeCompare(testKey(right))) }))
 }
 
 // Reads a list as loadTestList in playwright 1.64.1 lib/runner/index.js does: trimmed tokens, a [project] prefix, a file and a title prefix.
@@ -79,6 +90,9 @@ export function coverageDefects(tests, listTexts) {
   return defects
 }
 
+/** The failure text of a shard list that misses a test or repeats one: every defect, one for each line. */
+export const coverageMessage = (defects) => `the shard lists do not hold every test exactly once:\n${defects.join('\n')}`
+
 function main() {
   let values
   try {
@@ -100,14 +114,16 @@ function main() {
     const tests = listedTests(JSON.parse(readFileSync(values.list, 'utf8')))
     if (tests.length === 0) throw new Error(`${values.list} lists no ${PROJECT} test`)
     const { durationMsByTest } = JSON.parse(readFileSync(values.timings, 'utf8'))
-    const shards = partitionTests(tests, durationMsByTest ?? {}, shardCount)
+    const shards = partitionTests(tests, durationMsByTest ?? {}, shardCount, { reservedMsByShard: { [LIGHTHOUSE_SHARD]: LIGHTHOUSE_RESERVE_MS } })
     const listTexts = shards.map((shard) => `${shard.tests.map(testListLine).join('\n')}\n`)
     const defects = coverageDefects(tests, listTexts)
-    if (defects.length > 0) throw new Error(`the shard lists do not hold every test exactly once:\n${defects.slice(0, 20).join('\n')}`)
+    if (defects.length > 0) throw new Error(coverageMessage(defects))
     mkdirSync(values['out-dir'], { recursive: true })
     listTexts.forEach((text, index) => writeFileSync(join(values['out-dir'], `shard-${index + 1}.txt`), text))
     const unrecorded = tests.filter((test) => !Number.isFinite(durationMsByTest?.[testKey(test)])).length
-    console.log(`${tests.length} layout tests in ${shardCount} lists (${unrecorded} at the mean duration); recorded seconds per shard: ${shards.map((shard) => Math.round(shard.loadMs / 1000)).join(', ')}`)
+    const seconds = (ms) => Math.round(ms / 1000)
+    const loads = shards.map((shard) => `${seconds(shard.loadMs)}${shard.reservedMs > 0 ? ` (+${seconds(shard.reservedMs)} Lighthouse)` : ''}`)
+    console.log(`${tests.length} layout tests in ${shardCount} lists (${unrecorded} at the mean duration); recorded seconds per shard: ${loads.join(', ')}`)
   } catch (error) {
     console.error(`plan-layout-shards: ${error.message}`)
     process.exit(1)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { appConfigSchema, DEFAULT_CONFIG, type FeatureKey } from '../types/config'
-import { isFeatureEnabled, resolveFlag } from '../utils/config'
+import { appConfigSchema, DEFAULT_CONFIG } from '../types/config'
+import { isFeatureEnabled, lastKnownFlagsOf, resolveFlag } from '../utils/config'
 import expectedFlags from './default-config-flags.json'
 import { createMockConfigResponse } from './factories'
 
@@ -36,7 +36,7 @@ describe('resolved config', () => {
       compatibility_only: { enabled: true, planRequirement: null },
     }))
     expect(config.features).toEqual({ compatibility_only: { enabled: true, planRequirement: null } })
-    expect(resolveFlag(config, 'unknown_feature' as FeatureKey)).toBe(false)
+    expect(resolveFlag(config, 'offline_mode')).toBe(false)
   })
 
   it.each([
@@ -81,4 +81,42 @@ it('reads the configured API key cap and defaults when its row is absent', () =>
   expect(configured.limits).toHaveProperty('maxActiveApiKeys', 3)
   const legacy = appConfigSchema.parse(createMockConfigResponse())
   expect(legacy.limits).toHaveProperty('maxActiveApiKeys', 5)
+})
+
+describe('flag resolution before and after the config loads', () => {
+  const flagOn = { enabled: true, planRequirement: null }
+  const flagOff = { enabled: false, planRequirement: null }
+
+  it('is on for orbit_guided_flows before any config has loaded, so the first frame is the final flow', () => {
+    expect(resolveFlag(undefined, 'orbit_guided_flows')).toBe(true)
+  })
+
+  it('follows the loaded config for orbit_guided_flows, and a loaded config without the flag turns it off', () => {
+    expect(resolveFlag(appConfigSchema.parse(createMockConfigResponse({ orbit_guided_flows: flagOn })), 'orbit_guided_flows')).toBe(true)
+    expect(resolveFlag(appConfigSchema.parse(createMockConfigResponse({ orbit_guided_flows: flagOff })), 'orbit_guided_flows')).toBe(false)
+    expect(resolveFlag(appConfigSchema.parse(createMockConfigResponse()), 'orbit_guided_flows')).toBe(false)
+  })
+
+  it('keeps every other flag off before the config loads', () => {
+    expect(resolveFlag(undefined, 'offline_mode')).toBe(false)
+    expect(resolveFlag(undefined, 'ai_chat')).toBe(false)
+  })
+
+  it('answers with the last known value of the device before the config loads, and the default when it holds none', () => {
+    expect(resolveFlag(undefined, 'orbit_guided_flows', { orbit_guided_flows: false })).toBe(false)
+    expect(resolveFlag(undefined, 'orbit_guided_flows', { orbit_guided_flows: true })).toBe(true)
+    expect(resolveFlag(undefined, 'offline_mode', { offline_mode: true })).toBe(true)
+    expect(resolveFlag(undefined, 'orbit_guided_flows', {})).toBe(true)
+    expect(resolveFlag(undefined, 'orbit_guided_flows', undefined)).toBe(true)
+  })
+
+  it('ignores the last known value once a config has loaded', () => {
+    const on = appConfigSchema.parse(createMockConfigResponse({ orbit_guided_flows: flagOn }))
+    expect(resolveFlag(on, 'orbit_guided_flows', { orbit_guided_flows: false })).toBe(true)
+  })
+
+  it('stores each flag of a loaded config, and a flag that the config omits as off', () => {
+    const stored = lastKnownFlagsOf(appConfigSchema.parse(createMockConfigResponse({ offline_mode: flagOn })))
+    expect(stored).toMatchObject({ offline_mode: true, orbit_guided_flows: false })
+  })
 })

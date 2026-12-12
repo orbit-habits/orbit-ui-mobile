@@ -86,7 +86,10 @@ it('regenerates past a committed catalog.yaml that does not parse', () => {
   }
 })
 
-it.each(['present_plan', 'producer_owned_plan'])('exports the unregistered producer plan %s and rejects other declarations', (planName) => {
+// Producer: orbit-api PlanToolDeclaration.Name. The API declares the plan of the block-first path with no registry entry,
+// and no other declaration. The second name verifies that the exporter reads the name from its producer constant.
+it.each(['present_plan', 'producer_owned_plan'])(
+  'exports the unregistered producer declaration %s and rejects other declarations', (planName) => {
   const exporter = readFileSync(new URL('../catalog-export.cs', import.meta.url), 'utf8')
   const entries = exporter.slice(exporter.indexOf('    return sdkCatalog.Keys'), exporter.indexOf('\n}\n\nstatic object? Property'))
   const property = exporter.match(/static object\? Property[^\n]+/)[0]
@@ -99,27 +102,17 @@ it.each(['present_plan', 'producer_owned_plan'])('exports the unregistered produ
 using System.Reflection;
 using System.Text.Json;
 var registry = new Registry();
-var collectSensitiveFields = typeof(RegisteredTool).GetMethod("CollectSensitiveFields")!;
 // Producer: AiIntentService.BuildToolCatalog and catalog-export.cs's SDK property reads.
-var sdk = new {
+var plan = new {
     FunctionName = PlanToolDeclaration.Name,
     FunctionDescription = "Publish the turn's plan alongside its first action calls. Does not execute account actions.",
     FunctionParameters = new BinaryData("{\\"type\\":\\"object\\",\\"properties\\":{\\"title\\":{\\"type\\":\\"string\\"}},\\"required\\":[\\"title\\"],\\"additionalProperties\\":false}"),
     StrictModeEnabled = (bool?)true
 };
-var sdkCatalog = new Dictionary<string, object> { [sdk.FunctionName] = sdk };
+var sdkCatalog = new Dictionary<string, object> { [plan.FunctionName] = plan };
 var exported = JsonSerializer.SerializeToElement(Export());
-if (exported.GetArrayLength() != 1) throw new Exception("The plan declaration was skipped.");
-var plan = exported[0];
-if (plan.GetProperty("type").GetString() != "function" || plan.GetProperty("writes").GetBoolean()
-    || plan.GetProperty("sensitiveFields").GetArrayLength() != 0)
-    throw new Exception("The plan must be read only with no registry sensitivity fields.");
-var function = plan.GetProperty("function");
-if (function.GetProperty("name").GetString() != sdk.FunctionName
-    || function.GetProperty("description").GetString() != sdk.FunctionDescription
-    || function.GetProperty("strict").GetBoolean() != sdk.StrictModeEnabled
-    || function.GetProperty("parameters").GetRawText() != sdk.FunctionParameters.ToString())
-    throw new Exception("The SDK-normalized function changed.");
+if (exported.GetArrayLength() != 1) throw new Exception("The producer declaration was skipped.");
+Check(exported[0], plan.FunctionName, plan.FunctionDescription, plan.FunctionParameters);
 const string unknownName = "unknown_unregistered_declaration";
 sdkCatalog = new Dictionary<string, object> { [unknownName] = new { FunctionName = unknownName } };
 try
@@ -128,22 +121,32 @@ try
     throw new Exception("An unknown declaration was accepted.");
 }
 catch (InvalidOperationException error) when (error.Message.Contains(unknownName, StringComparison.Ordinal)) { }
+void Check(JsonElement entry, string name, string description, BinaryData parameters)
+{
+    if (entry.GetProperty("type").GetString() != "function" || entry.GetProperty("writes").GetBoolean()
+        || entry.GetProperty("sensitiveFields").GetArrayLength() != 0)
+        throw new Exception($"The write class or the sensitive fields of {name} changed.");
+    var function = entry.GetProperty("function");
+    if (function.GetProperty("name").GetString() != name
+        || function.GetProperty("description").GetString() != description
+        || function.GetProperty("strict").GetBoolean() != true
+        || function.GetProperty("parameters").GetRawText() != parameters.ToString())
+        throw new Exception($"The SDK-normalized function {name} changed.");
+}
+// Producer: catalog-export.cs SensitiveFields reads the registry entry of a tool.
+string[] SensitiveFields(RegisteredTool tool) => throw new Exception("An unregistered declaration has no sensitive fields.");
 object[] Export()
 {
 ${entries}
 }
 ${property}
-// Producer: PlanToolDeclaration.Name; the alternate value verifies producer ownership.
+// Producer: PlanToolDeclaration.Name.
 public static class PlanToolDeclaration { public const string Name = ${JSON.stringify(planName)}; }
 // Producer: AiToolRegistry.GetTool returns null when no tool is registered.
 public sealed class Registry { public RegisteredTool? GetTool(string name) => null; }
 public sealed class RegisteredTool
 {
-    public bool IsReadOnly => throw new Exception("An unregistered plan has no registry metadata.");
-    public object GetParameterSchema() => throw new Exception("An unregistered plan has no parameter schema.");
-    public object? GetResultSchema() => throw new Exception("An unregistered plan has no result schema.");
-    public static void CollectSensitiveFields(JsonElement schema, ISet<string> fields) =>
-        throw new Exception("An unregistered plan has no schema-declared sensitive fields.");
+    public bool IsReadOnly => throw new Exception("An unregistered declaration has no registry metadata.");
 }
 public sealed class BinaryData(string value) { public override string ToString() => value; }
 `)
@@ -156,3 +159,45 @@ public sealed class BinaryData(string value) { public override string ToString()
     rmSync(directory, { recursive: true, force: true })
   }
 })
+
+// Producer: orbit-api ChatContext.Policy, set from TurnPolicy.For(EnabledFeatureFlags), decides the path of a turn, and
+// ChangePlanTurnPolicy.ReadSelectionOf and RefreshesAskSchema decide what a read and a continuation give on the flag path.
+// Each producer citation of the harness names a symbol that exists at the API commit of the catalog.
+it('cites only producer symbols that exist at the API commit that the catalog names', () => {
+  const citations = [
+    ['trace-policy.mjs', 'ChatContext.Policy'],
+    ['fixtures/api.mjs', 'TurnPolicy.For'],
+    ['__tests__/preflight.test.mjs', 'TurnPolicy.For'],
+    ['__tests__/ask-schema.test.mjs', 'ChangePlanTurnPolicy.ReadSelectionOf'],
+    ['__tests__/ask-schema.test.mjs', 'RefreshesAskSchema'],
+  ]
+  const symbols = {
+    'ChatContext.Policy': ['public TurnPolicy Policy {'],
+    'TurnPolicy.For': ['public static TurnPolicy For('],
+    'ChangePlanTurnPolicy.ReadSelectionOf': ['class ChangePlanTurnPolicy', 'public override AgentOperationResult ReadSelectionOf('],
+    RefreshesAskSchema: ['public abstract bool RefreshesAskSchema'],
+  }
+  for (const [file, cited] of citations) {
+    expect(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'), `${file} cites ${cited}`).toContain(cited)
+  }
+  for (const file of ['trace-policy.mjs', 'fixtures/api.mjs', '__tests__/preflight.test.mjs', '__tests__/ask-schema.test.mjs']) {
+    expect(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'), `${file} cites a removed symbol`)
+      .not.toMatch(/ChatContext\.ChangePlan|Selection\.cs ReadSelectionOf/u)
+  }
+  const checkout = mkdtempSync(join(tmpdir(), 'astra-citation-api-'))
+  try {
+    const repository = process.env.ORBIT_API_REPOSITORY ?? 'https://github.com/thomasluizon/orbit-api.git'
+    const git = (...arguments_) => spawnSync('git', ['-C', checkout, ...arguments_], { encoding: 'utf8', env: offlineEnvironment })
+    expect(git('init', '--quiet').status).toBe(0)
+    const fetched = git('fetch', '--quiet', '--depth', '1', repository, apiCommit)
+    expect(fetched.status, fetched.stderr).toBe(0)
+    expect(git('checkout', '--quiet', '--detach', 'FETCH_HEAD').status).toBe(0)
+    for (const [symbol, patterns] of Object.entries(symbols)) {
+      for (const pattern of patterns) {
+        expect(git('grep', '--quiet', '--fixed-strings', pattern, '--', 'src/*.cs').status, `${symbol}: ${pattern}`).toBe(0)
+      }
+    }
+  } finally {
+    rmSync(checkout, { recursive: true, force: true })
+  }
+}, 300000)

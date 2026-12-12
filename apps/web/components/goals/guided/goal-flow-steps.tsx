@@ -6,6 +6,7 @@ import type { FlowStepView } from '@orbit/shared/contracts/flow'
 import type { GoalType } from '@orbit/shared/types/goal'
 import { MAX_GOAL_TITLE_LENGTH, MAX_GOAL_UNIT_LENGTH } from '@orbit/shared/validation'
 import {
+  buildGoalTitle,
   formatLocaleDate,
   GOAL_DEADLINE_CHOICES,
   getAccountDay,
@@ -13,16 +14,19 @@ import {
   parseDatePhrase,
   resolveGoalDeadlineChoice,
   goalStepHintFor,
+  type GoalDeadlineChoice,
   type GoalDraftPort,
   type GoalFlowStep,
   type GoalStepHint,
 } from '@orbit/shared/utils'
 import { DateField } from '@/components/ui/date-field'
 import { Input } from '@/components/ui/input'
-import { ListRow } from '@/components/ui/list-row'
+import { Calendar, CalendarDays, Flame, Target, X } from '@/components/ui/icons'
 import { OptionCard } from '@/components/ui/option-card'
+import { OptionIcon, type OptionGlyph } from '@/components/ui/option-icon'
 import { PillButton } from '@/components/ui/pill-button'
 import { PrimaryActionSlot } from '@/components/ui/primary-action-slot'
+import { SummaryCard, type SummaryChipValue } from '@/components/ui/summary-card'
 import { useProfile } from '@/hooks/use-profile'
 
 export interface GoalStepContext {
@@ -34,6 +38,8 @@ export interface GoalStepContext {
   /** True when the deadline already holds an answer, as the stored goal of an edit does. A fresh draft has none, so no deadline option shows as chosen. */
   deadlineAnswered?: boolean
 }
+
+const DEADLINE_ICONS: Record<GoalDeadlineChoice, OptionGlyph> = { none: X, monthEnd: Calendar, yearEnd: CalendarDays }
 
 export function useWhatView({ draft, hint, submit }: GoalStepContext): FlowStepView {
   const t = useTranslations()
@@ -55,8 +61,8 @@ export function useTrackView({ draft, advance }: GoalStepContext): FlowStepView 
     question: t('goals.form.typeQuestion'),
     line: t('goals.flow.track.line'),
     options: <>
-      <OptionCard label={t('goals.form.typeStandard')} selected={draft.goalType === 'Standard'} onSelect={() => answer('Standard')} />
-      <OptionCard label={t('goals.form.typeStreak')} selected={draft.goalType === 'Streak'} onSelect={() => answer('Streak')} />
+      <OptionCard label={t('goals.form.typeStandard')} leading={<OptionIcon icon={Target} />} selected={draft.goalType === 'Standard'} onSelect={() => answer('Standard')} />
+      <OptionCard label={t('goals.form.typeStreak')} leading={<OptionIcon icon={Flame} />} selected={draft.goalType === 'Streak'} onSelect={() => answer('Streak')} />
     </>,
   }
 }
@@ -102,7 +108,7 @@ export function useDeadlineView({ draft, advance, deadlineAnswered = false }: Go
     options: <>
       {GOAL_DEADLINE_CHOICES.map(({ choice, label }) => {
         const value = resolveGoalDeadlineChoice(choice, now, profile?.timeZone)
-        return <OptionCard key={choice} label={t(label)} selected={answered && draft.deadline === value} onSelect={() => choose(value)} />
+        return <OptionCard key={choice} label={t(label)} leading={<OptionIcon icon={DEADLINE_ICONS[choice]} />} selected={answered && draft.deadline === value} onSelect={() => choose(value)} />
       })}
     </>,
     free: <>
@@ -123,24 +129,23 @@ interface GoalSummaryProps {
   onOpen: (step: GoalFlowStep) => void
 }
 
-/** The summary: every value is a control that opens its step, and the answer returns here. */
+/** The summary: one card with the goal on top and a chip for each value. A changeable value opens its step, and the answer returns here. A read-only value is a read-only chip. A value with the text of the person wraps inside the card. */
 export function GoalSummary({ draft, mode, habitsValue, habitsEditable = true, error, onOpen }: Readonly<GoalSummaryProps>) {
   const t = useTranslations()
   const locale = useLocale()
+  const title = buildGoalTitle(draft.description, draft.targetValue, draft.unit)
   const type = t(draft.goalType === 'Streak' ? 'goals.form.typeStreak' : 'goals.form.typeStandard')
   const amount = `${draft.targetValue} ${draft.unit}`.trim()
   const deadline = draft.deadline ? formatLocaleDate(draft.deadline, locale) : t('goals.flow.deadline.none')
-  const row = (step: GoalFlowStep, label: string, value: string) =>
-    <ListRow key={step} placement="field" title={label} value={value} onClick={() => onOpen(step)} />
+  const chips: SummaryChipValue[] = [
+    { key: 'track', label: t('goals.flow.summary.track'), value: type, onPress: mode === 'create' ? () => onOpen('track') : undefined },
+    { key: 'amount', label: t('goals.flow.summary.amount'), value: amount, wrap: true, onPress: () => onOpen('amount') },
+    { key: 'deadline', label: t('goals.flow.summary.deadline'), value: deadline, onPress: () => onOpen('deadline') },
+    ...(habitsValue === undefined ? [] : [{ key: 'habits', label: t('goals.linkedHabits'), value: habitsValue, wrap: true, onPress: habitsEditable ? () => onOpen('habits') : undefined }]),
+  ]
   return (
     <fieldset aria-label={t('habits.flow.confirm.question')} className="flex flex-col gap-3 min-w-0">
-      {row('what', t('goals.flow.summary.what'), draft.description)}
-      {mode === 'create' ? row('track', t('goals.flow.summary.track'), type) : <ListRow placement="field" readOnly title={t('goals.flow.summary.track')} value={type} />}
-      {row('amount', t('goals.flow.summary.amount'), amount)}
-      {row('deadline', t('goals.flow.summary.deadline'), deadline)}
-      {habitsValue === undefined ? null : habitsEditable
-        ? row('habits', t('goals.linkedHabits'), habitsValue)
-        : <ListRow placement="field" readOnly title={t('goals.linkedHabits')} value={habitsValue} />}
+      <SummaryCard lead={null} title={title} titleLabel={t('goals.flow.summary.what')} onTitlePress={() => onOpen('what')} chips={chips} proposedLabel={t('habits.detail.proposed')} lockedLabel={t('common.locked')} />
       {error ? <p role="alert" className="text-sm text-[var(--status-bad-text)]">{error}</p> : null}
     </fieldset>
   )

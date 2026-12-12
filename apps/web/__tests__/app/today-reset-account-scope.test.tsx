@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
@@ -25,7 +26,10 @@ it('keeps the server preload fenced after an account change and a Hoje reset', a
   vi.stubGlobal('fetch', vi.fn())
   holdAccount('account-one')
   const initialHabits = { queryKey: habitKeys.list({}), items: [], totalCount: 0 }
-  const rendered = render(<TodayPageClient initialToday="2026-09-12" initialHabits={initialHabits} />)
+  const client = new QueryClient()
+  const rendered = render(<TodayPageClient initialToday="2026-09-12" initialHabits={initialHabits} />, {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  })
   try {
     expect(boundary.seed).toHaveBeenLastCalledWith(initialHabits)
     await replaceAccountWith('account-two')

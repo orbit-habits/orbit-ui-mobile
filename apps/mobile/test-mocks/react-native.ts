@@ -27,6 +27,9 @@ const DEFAULT_MEASURE_IN_WINDOW: MeasureInWindowImpl = (callback) =>
   callback(0, 0, 32, 32)
 
 let measureInWindowImpl: MeasureInWindowImpl = DEFAULT_MEASURE_IN_WINDOW
+// WHY: React Native returns an empty rect for a view with no layout https://github.com/facebook/react-native/blob/v0.88.1/packages/react-native/src/private/webapis/dom/nodes/ReadOnlyElement.js
+const EMPTY_RECT = { x: 0, y: 0, width: 0, height: 0 }
+let boundingClientRect = EMPTY_RECT
 let scrollToImpl: ScrollToImpl = () => {}
 let focusImpl: FocusImpl = () => {}
 let hostRefsNull = false
@@ -42,9 +45,14 @@ type NativeHost = {
 const nativeHosts = new Map<number, NativeHost>()
 const HostAncestors = React.createContext<number[]>([])
 let focusedNativeTag: number | null = null
+const textInputHandles = new Map<number, unknown>()
 let touchMode = true
 const DEFAULT_WINDOW_DIMENSIONS = { width: 412, height: 892, scale: 1, fontScale: 1 }
 let windowDimensions = DEFAULT_WINDOW_DIMENSIONS
+
+export function __setBoundingClientRect(rect: Readonly<typeof EMPTY_RECT>) {
+  boundingClientRect = rect
+}
 
 export function __setMeasureInWindowImpl(impl: MeasureInWindowImpl) {
   measureInWindowImpl = impl
@@ -121,6 +129,7 @@ const keyboardListeners = new Map<string, Set<(payload: unknown) => void>>()
 
 export function __resetTestHostConfig() {
   measureInWindowImpl = DEFAULT_MEASURE_IN_WINDOW
+  boundingClientRect = EMPTY_RECT
   scrollToImpl = () => {}
   focusImpl = () => {}
   hostRefsNull = false
@@ -132,6 +141,9 @@ export function __resetTestHostConfig() {
   keyboardListeners.clear()
   keyboardMetrics = undefined
 }
+
+// WHY: React Native attaches its own ref to each TextInput, so a field that no caller holds can be the focused input https://github.com/facebook/react-native/blob/v0.88.1/packages/react-native/Libraries/Components/TextInput/TextInput.js
+const keepHandle = () => {}
 
 function createHostComponent(name: string) {
   const HostComponent = React.forwardRef<unknown, HostProps>(function HostComponent(
@@ -152,15 +164,17 @@ function createHostComponent(name: string) {
     })
     React.useLayoutEffect(() => () => {
       nativeHosts.delete(nativeTag)
+      textInputHandles.delete(nativeTag)
       if (focusedNativeTag === nativeTag) focusedNativeTag = null
     }, [nativeTag])
-    React.useImperativeHandle(hostRefsNull ? null : ref, () => {
+    React.useImperativeHandle(hostRefsNull ? null : ref ?? (name === 'TextInput' ? keepHandle : null), () => {
       const handle = {
         __nativeTag: nativeTag,
         measure: (callback?: (...args: number[]) => void) => callback?.(0, 0, 32, 32, 0, 0),
         measureInWindow: (callback?: MeasureInWindowCallback) => {
           if (callback) measureInWindowImpl(callback, props, name)
         },
+        getBoundingClientRect: () => boundingClientRect,
         setNativeProps: (updates: HostProps) => {
           const host = nativeHosts.get(nativeTag)
           if (!host) return
@@ -171,6 +185,8 @@ function createHostComponent(name: string) {
           }
         },
         focus: () => __focusHost(nativeTag),
+        contains: (other: { __nativeTag: number }) => other.__nativeTag === nativeTag
+          || (nativeHosts.get(other.__nativeTag)?.ancestors.includes(nativeTag) ?? false),
         setSelection: (start: number, end: number) => {
           const host = nativeHosts.get(nativeTag)
           if (host) host.selection = { start, end }
@@ -184,6 +200,7 @@ function createHostComponent(name: string) {
         scrollToOffset: ({ offset, animated }: { offset: number; animated?: boolean }) => scrollToImpl({ y: offset, animated }),
         scrollToEnd: () => {},
       }
+      if (name === 'TextInput') textInputHandles.set(nativeTag, handle)
       return name === 'ScrollView' ? { ...handle, getNativeScrollRef: () => handle } : handle
     }, [nativeTag, props])
 
@@ -217,13 +234,16 @@ const Pressable = createHostComponent('Pressable')
 const ScrollView = createHostComponent('ScrollView')
 const FlatList = createHostComponent('FlatList')
 const RefreshControl = createHostComponent('RefreshControl')
-const TextInput = createHostComponent('TextInput')
+const TextInput = Object.assign(createHostComponent('TextInput'), {
+  State: { currentlyFocusedInput: () => (focusedNativeTag === null ? null : textInputHandles.get(focusedNativeTag) ?? null) },
+})
 const Switch = createHostComponent('Switch')
 const Image = createHostComponent('Image')
 const Modal = createHostComponent('Modal')
 const AnimatedView = createHostComponent('AnimatedView')
 const AnimatedText = createHostComponent('AnimatedText')
 const KeyboardAvoidingView = createHostComponent('KeyboardAvoidingView')
+const LayoutConformance = createHostComponent('LayoutConformance')
 
 export const Animated = {
   Value: class AnimatedValue {
@@ -397,6 +417,7 @@ export const LayoutAnimation = {
 }
 
 export {
+  LayoutConformance as experimental_LayoutConformance,
   FlatList,
   Image,
   KeyboardAvoidingView,
@@ -412,6 +433,7 @@ export {
 }
 
 export default {
+  experimental_LayoutConformance: LayoutConformance,
   Animated,
   AppState,
   AccessibilityInfo,

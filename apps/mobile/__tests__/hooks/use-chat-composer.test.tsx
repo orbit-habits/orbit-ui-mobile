@@ -13,6 +13,7 @@ import { afterEach,beforeEach,describe,expect,it,onTestFinished,vi } from 'vites
 import { installFormDataPatch } from 'expo/src/winter/FormData'
 import { convertFormDataAsync } from 'expo/src/winter/fetch/convertFormData'
 import { API } from '@orbit/shared/api'
+import { createApiClientError } from '@orbit/shared/utils'
 import { buildChatClientContext,buildComposerChips,CHAT_STREAM_IDLE_TIMEOUT_MS,createConversationHistory } from '@orbit/shared/chat'
 import { createMockHabit,createMockProfile,createMockProactiveItem } from '@orbit/shared/__tests__/factories'
 import { goalKeys,habitKeys,profileKeys } from '@orbit/shared/query'
@@ -2040,6 +2041,22 @@ describe('mobile useChatComposer', () => {
     const offline = await renderComposer({ isOnline: false })
     await TestRenderer.act(async () => { expect(await offline.current.blockAnswerInteraction.send({ ...request, kind: 'pickList' })).toEqual({ ok: false, status: null }) })
     expect(mocks.openChatStream).not.toHaveBeenCalled()
+  })
+
+  it('closes an open block through apiClient and maps each failure', async () => {
+    useChatStore.setState({ messages: [makeHeldHabitMessage({ content: '', pendingOperations: [], parts: [{ type: 'block', kind: 'question', block: questionBlockFixture }] })] })
+    const composer = await renderComposer()
+    const id = questionBlockFixture.blockId
+    const close = async () => { let out; await TestRenderer.act(async () => { out = await composer.current.blockAnswerInteraction.close(id) }); return out }
+    mocks.apiClient.mockRejectedValueOnce(new Error('Offline'))
+    expect(await close()).toEqual({ ok: false, status: null })
+    mocks.apiClient.mockRejectedValueOnce(createApiClientError(500, { error: 'Failed' }, 'Failed'))
+    expect(await close()).toEqual({ ok: false, status: 500 })
+    expect(useChatStore.getState().messages[0]!.blockAnswers).toBeUndefined()
+    mocks.apiClient.mockImplementationOnce((_path: string, options: { isCurrent: () => boolean }) => { expect(options.isCurrent()).toBe(true); return Promise.resolve() })
+    expect(await close()).toEqual({ ok: true })
+    expect(mocks.apiClient).toHaveBeenLastCalledWith(API.chat.closeBlock(id), expect.objectContaining({ method: 'POST', silent: true }))
+    expect(useChatStore.getState().messages[0]!.blockAnswers?.[id]).toEqual({ text: 'chat.choice.closed', answered: false })
   })
   it.each([true, false])('scrolls sent messages with reduced motion %s', async (reducedMotion) => {
     vi.useFakeTimers()

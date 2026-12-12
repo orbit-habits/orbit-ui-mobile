@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { INTERACTION_FILL_CLEARANCE, SPACING } from '@orbit/shared/theme'
 import { TypedTextInput } from '@/components/ui/typed-text-input'
 import { ShellSideInsetsContext, useShellContentStyle } from './shell-side-insets'
+import { VoiceWaveform } from './voice-waveform'
 import { PersonalText } from '@/components/ui/personal-text'
 import {
   type ComposerAttachWords,
@@ -22,6 +23,7 @@ import { useAppToastStore } from '@/stores/app-toast-store'
 import { useAuthStore } from '@/stores/auth-store'
 import { getAccountGeneration, subscribeToAccountGeneration } from '@/lib/session-epoch'
 import { useUIStore } from '@/stores/ui-store'
+import { registerComposerInput } from '@/lib/composer-focus'
 import { InsetFocusPressable } from '@/components/ui/inset-focus-pressable'
 import { ArrowUp, Clipboard as ClipboardIcon, FileText, Image, Mic, Plus, RefreshCw, Square, X } from '@/components/ui/icons'
 import { ThemedIconButton } from '@/components/ui/icon-button'
@@ -64,7 +66,7 @@ function AttachmentTray({
           <AttachmentIcon kind={attachment.kind} color={tokens.fg2} />
           <InsetFocusPressable accessibilityRole="button" accessibilityLabel={attachment.name} onPress={() => setSelectedName(attachment.name)}
             style={({ pressed }) => [styles.attachmentNameControl, pressed ? { backgroundColor: tokens.bgHover } : null]}>
-            <PersonalText style={[styles.attachmentName, { color: tokens.fg2 }]}>{attachment.name}</PersonalText>
+            <PersonalText role="secondary">{attachment.name}</PersonalText>
           </InsetFocusPressable>
           <InsetFocusPressable
             accessibilityRole="button"
@@ -81,7 +83,7 @@ function AttachmentTray({
       ))}
     </View>
     {selectedName ? <Sheet title={words.trayLabel} onClose={() => setSelectedName(null)}>
-      <PersonalText expanded style={[styles.fullAttachmentName, { color: tokens.fg1 }]}>{selectedName}</PersonalText>
+      <PersonalText expanded role="body">{selectedName}</PersonalText>
     </Sheet> : null}
   </>
 }
@@ -141,6 +143,12 @@ function SuggestionStrip({
   )
 }
 
+function RecordingTimer({ color }: Readonly<{ color: string }>) {
+  const [elapsed, setElapsed] = useState('00:00')
+  useEffect(() => subscribeComposerRecordingTime(setElapsed), [])
+  return <Text accessibilityLiveRegion="none" style={[styles.recordingTime, { color }]}>{elapsed}</Text>
+}
+
 function VoiceStatus({
   state,
   words,
@@ -150,14 +158,10 @@ function VoiceStatus({
   words: ComposerVoiceWords
   tokens: AppTokensV2
 }>) {
-  const [elapsed, setElapsed] = useState('00:00')
-  useEffect(() => {
-    if (state !== 'recording') return
-    return subscribeComposerRecordingTime(setElapsed)
-  }, [state])
+  const recording = state === 'recording'
   return (
-    <View testID="composer-voice-row" accessibilityLabel={state === 'recording' ? words.recording : words.transcribing} style={styles.voiceStatus}>
-      {state === 'recording' ? <Text accessibilityLiveRegion="none" style={[styles.recordingTime, { color: tokens.fg2 }]}>{elapsed}</Text> : null}
+    <View testID="composer-voice-row" accessibilityLabel={recording ? words.recording : words.transcribing} style={[styles.voiceStatus, recording && styles.voiceRecording]}>
+      {recording ? <><VoiceWaveform color={tokens.fg2} /><RecordingTimer color={tokens.fg2} /></> : <Text testID="composer-voice-word" style={[styles.voiceWord, { color: tokens.fg2 }]}>{words.transcribing}</Text>}
     </View>
   )
 }
@@ -193,10 +197,7 @@ function ComposerStatus({ props, tokens, focusTarget }: Readonly<{ props: Compos
     )
   }
   if (props.state === 'recording' || props.state === 'transcribing') {
-    return <View style={styles.limitStatus} accessibilityLiveRegion="polite">
-      <Text style={[styles.statusText, { color: tokens.fg2 }]}>{props.state === 'recording' ? props.voiceWords.recording : props.voiceWords.transcribing}</Text>
-      {props.words.offlineReason ? <Text style={[styles.limitReason, { color: tokens.fg2 }]}>{props.words.offlineReason}</Text> : null}
-    </View>
+    return props.words.offlineReason ? <Text accessibilityLiveRegion="polite" style={[styles.limitReason, { color: tokens.fg2 }]}>{props.words.offlineReason}</Text> : null
   }
   if (props.state === 'sending' || props.suggestions.length === 0) return null
   return (
@@ -207,6 +208,17 @@ function ComposerStatus({ props, tokens, focusTarget }: Readonly<{ props: Compos
       focusTarget={focusTarget}
     />
   )
+}
+
+function useVoiceAnnouncement(props: ComposerProps) {
+  const covered = useUIStore(state => state.astraConversationOpen) && Boolean(props.onOpenConversation)
+  const word = props.state === 'recording' || props.state === 'transcribing' ? props.voiceWords[props.state] : null
+  const announced = useRef(word)
+  useEffect(() => {
+    if (announced.current === word) return
+    announced.current = word
+    if (word && !covered) AccessibilityInfo.announceForAccessibility(word)
+  }, [word, covered])
 }
 
 type MobileComposerProps = ComposerProps & {
@@ -512,9 +524,9 @@ function ComposerInputRow({ props, tokens, inputRef }: Readonly<{ props: MobileC
   function clearMessage() { props.onChangeValue(''); inputRef.current?.focus() }
 
   return (
-    <ConversationComposerMotion source={!!props.onOpenConversation} destination={!!props.autoFocus} testID="composer-field" onLayout={event => measureWidth('field', event)} style={[styles.field, { backgroundColor: tokens.bgField }]}>
+    <ConversationComposerMotion source={!!props.onOpenConversation} destination={!!props.autoFocus} testID="composer-field" onLayout={event => measureWidth('field', event)} style={[styles.field, isRecording && styles.voiceField, { backgroundColor: tokens.bgField }]}>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fieldOutline, composerFieldStyle(tokens, focused, inputDisabled)]} />
-      <View testID="composer-leading-controls" style={styles.leadingControls}>
+      <View testID="composer-leading-controls" style={[styles.leadingControls, isRecording && styles.voiceLeadingControls]}>
       {props.onOpenConversation && props.conversationLabel ? (
           <OpenConversationControl props={props} tokens={tokens} onLayout={event => measureWidth('entry', event)} />
       ) : null}
@@ -551,7 +563,7 @@ function PromptQueue({ props, tokens }: Readonly<{ props: ComposerProps; tokens:
       {props.queue?.items.length ? <View accessibilityLabel={props.queue.label} style={styles.tray}>
         {props.queue.items.map(prompt => <View key={prompt.id} style={[styles.attachmentRow, { backgroundColor: tokens.bgWell, borderColor: tokens.hairline }]}>
           <InsetFocusPressable accessibilityRole="button" accessibilityLabel={prompt.content} onPress={() => setSelectedPrompt(prompt.content)}
-            style={({ pressed }) => [styles.attachmentNameControl, pressed ? { backgroundColor: tokens.bgHover } : null]}><PersonalText style={[styles.attachmentName, { color: tokens.fg2 }]}>{prompt.content}</PersonalText></InsetFocusPressable>
+            style={({ pressed }) => [styles.attachmentNameControl, pressed ? { backgroundColor: tokens.bgHover } : null]}><PersonalText role="secondary">{prompt.content}</PersonalText></InsetFocusPressable>
           {props.queue?.canSend ? <InsetFocusPressable accessibilityRole="button" accessibilityLabel={props.queue.sendLabel(prompt.content)} onPress={() => props.queue?.onSend(prompt.id)}
             style={({ pressed }) => [styles.iconButton, { backgroundColor: pressed ? tokens.bgHover : 'transparent' }]}><ArrowUp size={20} color={tokens.fg2} /></InsetFocusPressable> : null}
           <InsetFocusPressable accessibilityRole="button" accessibilityLabel={props.queue?.removeLabel(prompt.content)} onPress={() => props.queue?.onRemove(prompt.id)}
@@ -561,7 +573,7 @@ function PromptQueue({ props, tokens }: Readonly<{ props: ComposerProps; tokens:
       {props.queue?.pausedReason ? <Text accessibilityLiveRegion="polite" style={[styles.allowanceText, { color: tokens.fg2 }]}>{props.queue.pausedReason}</Text> : null}
       {props.replyControl ? <InsetFocusPressable accessibilityRole="button" accessibilityLabel={props.replyControl.label} onPress={props.replyControl.onStop}
         style={({ pressed }) => [styles.retry, { backgroundColor: pressed ? tokens.bgHover : 'transparent' }]}><Square size={20} color={tokens.fg2} /><Text style={[styles.retryText, { color: tokens.fg2 }]}>{props.replyControl.label}</Text></InsetFocusPressable> : null}
-    {selectedPrompt && props.queue ? <Sheet title={props.queue.label} onClose={() => setSelectedPrompt(null)}><PersonalText expanded style={[styles.fullAttachmentName, { color: tokens.fg1 }]}>{selectedPrompt}</PersonalText></Sheet> : null}
+    {selectedPrompt && props.queue ? <Sheet title={props.queue.label} onClose={() => setSelectedPrompt(null)}><PersonalText expanded role="body">{selectedPrompt}</PersonalText></Sheet> : null}
   </>
 }
 
@@ -596,8 +608,10 @@ export function Composer(props: Readonly<MobileComposerProps>) {
   const attachments = props.attachments ?? []
   const hasAttachments = attachments.length > 0
   const canRetry = props.onRetry !== undefined
+  useVoiceAnnouncement(props)
 
   const focusTarget = useRef<TextInput>(null)
+  useEffect(() => registerComposerInput(focusTarget), [])
   const composerRef = useRef<View>(null)
   const focusedTarget = useRef<'container' | 'input' | null>(null)
   const autoFocusApplied = useRef(false)
@@ -678,17 +692,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     overflow: 'hidden',
   },
-  fullAttachmentName: {
-    fontFamily: 'Geist_400Regular',
-    fontSize: 16,
-    lineHeight: 24,
-  },
-  attachmentName: {
-    minWidth: 0,
-    fontFamily: 'Geist_400Regular',
-    fontSize: 14,
-    lineHeight: 20,
-  },
   suggestions: {
     gap: COMPOSER_CHIP_GAP,
     alignItems: 'flex-start',
@@ -726,20 +729,26 @@ const styles = StyleSheet.create({
   voiceStatus: {
     minHeight: 48,
     minWidth: 0,
-    flex: 1,
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    paddingStart: SPACING.s8,
+    paddingEnd: SPACING.s4,
+  },
+  voiceRecording: {
+    flex: 1,
   },
   recordingTime: {
     fontFamily: 'GeistMono_400Regular',
     fontVariant: ['tabular-nums'],
     fontSize: 14,
   },
-  statusText: {
+  voiceWord: {
     flexShrink: 1,
-    fontFamily: 'Geist_500Medium',
+    fontFamily: 'Geist_400Regular',
     fontSize: 14,
+    lineHeight: 20,
   },
   usage: { fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 16.8, letterSpacing: 0.24, fontVariant: ['tabular-nums'] },
   allowanceText: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20 },
@@ -778,6 +787,9 @@ const styles = StyleSheet.create({
     padding: INTERACTION_FILL_CLEARANCE,
     borderRadius: 28,
   },
+  voiceField: {
+    flexWrap: 'nowrap',
+  },
   fieldOutline: {
     borderRadius: 28,
   },
@@ -812,6 +824,10 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'flex-end',
+  },
+  // WHY: no new flexBasis here, because Yoga keeps the idle basis of a mounted view. https://github.com/react/yoga/issues/2019
+  voiceLeadingControls: {
+    flexShrink: 1,
   },
   textSlot: {
     flexGrow: 1,

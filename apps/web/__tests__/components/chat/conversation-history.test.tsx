@@ -18,6 +18,7 @@ vi.mock('@/lib/query-client', async () => {
   return { getQueryClient: () => client }
 })
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
+vi.mock('next-intl/server', () => ({ getLocale: async () => 'en' }))
 vi.mock('@/hooks/use-chat-navigation', () => ({ useChatNavigation: () => vi.fn() }))
 vi.mock('@/components/shell/composer', () => ({ Composer: () => null }))
 vi.mock('@/components/goals/goal-detail-drawer', () => ({ GoalDetailDrawer: () => null }))
@@ -49,7 +50,9 @@ afterEach(cleanup)
 it('reopens the latest thread and loads an earlier page at the top while preserving the scroll anchor', async () => {
   render(<Conversation />)
   await screen.findByText('Review ready')
-  expect(requests.read.mock.calls[0]![0]).toBe('/api/chat/conversations/latest?pageSize=40')
+  const firstPage = new URL(requests.read.mock.calls[0]![0] as string, 'https://orbit.test')
+  expect(firstPage.pathname + '?pageSize=' + firstPage.searchParams.get('pageSize')).toBe('/api/chat/conversations/latest?pageSize=40')
+  expect(JSON.parse(firstPage.searchParams.get('clientContext')!)).toMatchObject({ platform: 'web', supportsPendingOperationEntityDetail: true })
   expect(useChatStore.getState().conversationId).toBe(storedConversationId)
   const earlier = makeConversationPage({ beforeOrder: null })
   earlier.turns = earlier.turns.map(turn => ({ ...turn, turnId: '00000000-0000-4000-8000-000000000099', order: Number(turn.order) - 2, content: 'Earlier message', responseJson: null }))

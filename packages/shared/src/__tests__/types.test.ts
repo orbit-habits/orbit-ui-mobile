@@ -608,11 +608,12 @@ describe('config schema', () => {
   })
 
   it('validates feature flag shape', () => {
-    const config = createMockConfig({
+    const config = {
+      ...createMockConfig(),
       features: {
         'custom.feature': { enabled: true, planRequirement: null },
       },
-    })
+    }
     const result = appConfigSchema.safeParse(config)
     expect(result.success).toBe(true)
   })
@@ -1619,7 +1620,7 @@ describe('sync schemas', () => {
                 { text: 'Stretch', isChecked: false },
                 { text: 'Fill water bottle', isChecked: true },
               ],
-              scheduledReminders: [{ when: 'same_day', time: '06:30:00' }],
+              scheduledReminders: [{ when: 'same_day', time: '06:30' }],
             },
           ],
           deleted: [{ id: '1d1d1d1d-1d1d-4d1d-8d1d-1d1d1d1d1d1d', deletedAtUtc: '2026-01-13T10:00:00Z' }],
@@ -2072,11 +2073,15 @@ describe('api key schemas', () => {
         isReadOnly: true,
         expiresAtUtc: null,
         createdAtUtc: '2025-01-01T00:00:00Z',
-        lastUsedAtUtc: null,
-        isRevoked: false,
         key: 'orb_abc123def456',
       })
       expect(result.success).toBe(true)
+    })
+
+    it('declares the eight fields of CreateApiKeyResponse and strips the list-only fields', () => {
+      expect(Object.keys(apiKeyCreateResponseSchema.shape).sort(compareStrings)).toEqual(
+        ['createdAtUtc', 'expiresAtUtc', 'id', 'isReadOnly', 'key', 'keyPrefix', 'name', 'scopes'],
+      )
     })
 
     it('rejects missing key field on create response', () => {
@@ -2088,8 +2093,6 @@ describe('api key schemas', () => {
         isReadOnly: true,
         expiresAtUtc: null,
         createdAtUtc: '2025-01-01T00:00:00Z',
-        lastUsedAtUtc: null,
-        isRevoked: false,
       })
       expect(result.success).toBe(false)
     })

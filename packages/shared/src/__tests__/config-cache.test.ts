@@ -185,3 +185,42 @@ describe('account config cache', () => {
   })
 
 })
+
+describe('last known flags of the device', () => {
+  function createFlagStorage(initial: string | null = null) {
+    let stored = initial
+    return { read: vi.fn(() => stored), write: vi.fn((value: string) => { stored = value }) }
+  }
+
+  it('starts from the flags of an earlier launch before any request ends', () => {
+    const cache = createConfigCache(vi.fn(), undefined, createFlagStorage(JSON.stringify({ orbit_guided_flows: false })))
+    expect(cache.getSnapshot().config).toBeUndefined()
+    expect(cache.getSnapshot().flags).toEqual({ orbit_guided_flows: false })
+    expect(cache.getServerSnapshot().flags).toBeUndefined()
+  })
+
+  it('writes the flags of each loaded config, keeps them when the first account signs in and drops them from memory when an account leaves', async () => {
+    const flagStorage = createFlagStorage()
+    const cache = createConfigCache(vi.fn(), undefined, flagStorage)
+    cache.setAccount('account-a')
+    expect(cache.getSnapshot().flags).toBeUndefined()
+    await cache.fetch(cache.getSnapshot(), async () => enabledResponse())
+    expect(JSON.parse(flagStorage.read() ?? '{}')).toMatchObject({ offline_mode: true, orbit_guided_flows: false })
+    cache.setAccount('account-b')
+    expect(cache.getSnapshot().config).toBeUndefined()
+    expect(cache.getSnapshot().flags).toBeUndefined()
+  })
+
+  it('keeps the stored flags through the first sign-in of a launch', () => {
+    const cache = createConfigCache(vi.fn(), undefined, createFlagStorage(JSON.stringify({ orbit_guided_flows: false })))
+    cache.setAccount('account-a')
+    expect(cache.getSnapshot().flags).toEqual({ orbit_guided_flows: false })
+  })
+
+  it('reports a stored value that is not a flag record and starts without flags', () => {
+    const report = vi.fn()
+    const cache = createConfigCache(report, undefined, createFlagStorage('{"orbit_guided_flows":"yes"}'))
+    expect(cache.getSnapshot().flags).toBeUndefined()
+    expect(report).toHaveBeenCalledTimes(1)
+  })
+})

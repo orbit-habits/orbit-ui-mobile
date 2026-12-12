@@ -127,6 +127,7 @@ describe('Apple sign-in controls', () => {
     expect(googleStyle.borderWidth, 'the Google outline takes part of the pill height').toBeGreaterThan(0)
     const [googlePill, applePill] = measureProfileRow(tree.toJSON(), 343, 1).controls
     expect({ google: googlePill!.height, apple: applePill!.height }, 'both actions resolve to one outer height, outline included').toEqual({ google: SIGN_IN_BUTTON_HEIGHT, apple: SIGN_IN_BUTTON_HEIGHT })
+    expect(applePill!.width, 'both actions resolve to one outer width').toBe(googlePill!.width)
     const title = StyleSheet.flatten(tree.root.find((node: { type: unknown; props: { children: unknown } }) =>
       node.type === 'Text' && node.props.children === 'auth.signInWithApple').props.style)
     expect(title).toMatchObject({ color: ink, fontSize: Math.round(SMALL_PILL_VISIBLE_MIN * 0.43) })

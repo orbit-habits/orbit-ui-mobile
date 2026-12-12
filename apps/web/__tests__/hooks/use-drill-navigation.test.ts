@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook as renderHookBase, act, waitFor, cleanup, type RenderHookOptions } from '@testing-library/react'
 import type { HabitDetail, NormalizedHabit } from '@orbit/shared/types/habit'
+import { habitKeys } from '@orbit/shared/query'
+import { validateReminderSelection } from '@orbit/shared/validation'
 
 vi.mock('next-intl', () => ({
   useTranslations: () => {
@@ -134,7 +136,7 @@ describe('useDrillNavigation', () => {
   })
 
   it('uses fresh enclosing children after undo and fresh direct parents after drilling again', async () => {
-    const parent = makeDetailResponse()
+    const parent = { ...makeDetailResponse(), id: '00000000-0000-4000-8000-000000000001' }
     const completed = { ...parent.children[0]!, id: 'branch', isCompleted: true, children: [{ ...parent.children[0]!, id: 'leaf', isCompleted: true }] }
     const sibling = { ...parent.children[0]!, id: 'sibling' }
     parent.children = [completed, sibling]
@@ -733,5 +735,23 @@ describe('useDrillNavigation', () => {
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledTimes(2)
     })
+  })
+
+  it('caches a drilled parent with its stored reminder clock as HH:mm so the edit form accepts it', async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ ...makeDetailResponse(), dueTime: '09:30:00', reminderEnabled: true, scheduledReminders: [{ when: 'DayBefore', time: '18:00:00' }] }),
+    })
+
+    const { result } = renderHook(() => useDrillNavigation(new Map(), 0))
+
+    await act(async () => {
+      await result.current.drillInto('parent1')
+    })
+
+    const cached = clients.at(-1)?.getQueryData<HabitDetail>(habitKeys.detail('parent1'))
+    expect(cached?.scheduledReminders).toEqual([{ when: 'day_before', time: '18:00' }])
+    expect(result.current.currentParent?.scheduledReminders).toEqual([{ when: 'day_before', time: '18:00' }])
+    expect(validateReminderSelection(true, '09:30', [], cached?.scheduledReminders ?? [])).toBeNull()
   })
 })

@@ -185,7 +185,7 @@ describe('WrappedPage player reload banner geometry in Chromium', () => {
         closeBottomAtEnd: close.getBoundingClientRect().bottom,
         pagerBottomAtEnd: pager.getBoundingClientRect().bottom,
         noticeTopAtEnd: notice.getBoundingClientRect().top,
-        lastSlidePartBottomAtEnd: slideParts[slideParts.length - 1]!.getBoundingClientRect().bottom,
+        lastSlidePartBottomAtEnd: [...slideParts].at(-1)!.getBoundingClientRect().bottom,
       }
     }, markup)
   }

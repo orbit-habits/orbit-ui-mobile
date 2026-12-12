@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path"
 
 import { workerSettings } from "../lib/worker.mjs"
-import { argumentOf, blockOutput, denyOutput, patchPaths, preDenial } from "../lib/worker-size-hook.mjs"
+import { argumentOf, blockOutput, denyOutput, postReason, preDenial } from "../lib/worker-size-hook.mjs"
 import { T, root, same, toolPath } from "./_harness.mjs"
 
 const HOOK = toolPath("lib/worker-size-hook.mjs")
@@ -127,6 +127,112 @@ const hardCapCases = () => {
   same("worker-size-hook: at 400 lines a Monitor call follows the Bash rule", [denied(pre("Monitor", { command: "git status" })), denied(pre("Monitor", { command: "echo x > a" }))], [null, capText(400, 1)])
 }
 
+/**
+ * A merge-forward: a branch with `big` lines of its own and a conflict with `origin/main` in `conflict.ts`. The merge stops with
+ * one unmerged path, as the merge of api#1121 did.
+ */
+const mergingWorktree = (name, big, { shared = "one\n", main = "main\n", work = "work\n" } = {}) => {
+  const fixture = worktree(name)
+  const { git, write } = fixture
+  write("conflict.ts", shared)
+  git("add", "-A")
+  git("commit", "-q", "-m", "shared")
+  git("switch", "-q", "-c", "side")
+  write("conflict.ts", main)
+  git("commit", "-q", "-am", "main side")
+  git("update-ref", "refs/remotes/origin/main", "HEAD")
+  git("switch", "-q", "work")
+  write("conflict.ts", work)
+  write("big.ts", lines(big))
+  git("add", "-A")
+  git("commit", "-q", "-m", "work side")
+  try {
+    git("merge", "--no-commit", "origin/main")
+  } catch {
+    // The merge stops on the conflict. That is the state under test.
+  }
+  return { ...fixture, unmerged: git("diff", "--name-only", "--diff-filter=U").trim() }
+}
+
+const growthText = (count, files) =>
+  `The diff is at ${count} lines and ${files} files. During a merge, a write may not add changed lines. Resolve each conflict with the lines of either side or both sides and remove its markers in one edit.`
+
+const mergeCases = () => {
+  const { directory, git, pre, unmerged } = mergingWorktree("merge-hard", 450)
+  const edit = (name, old_string = "a", new_string = "b") => denied(pre("Edit", { file_path: join(directory, name), old_string, new_string }))
+  const conflicted = readFileSync(join(directory, "conflict.ts"), "utf8")
+  same("worker-size-hook: the fixture merge holds one unmerged path", unmerged, "conflict.ts")
+  T("worker-size-hook: over the hard cap, during a merge, an Edit that resolves an unmerged path with the lines of both sides is allowed", edit("conflict.ts", conflicted, "work\nmain\n") === null, String(edit("conflict.ts", conflicted, "work\nmain\n")))
+  T("worker-size-hook: over the hard cap, during a merge, an Edit with a relative unmerged path is allowed", denied(pre("Edit", { file_path: "conflict.ts", old_string: conflicted, new_string: "main\n" })) === null)
+  T("worker-size-hook: over the hard cap, during a merge, a Write that resolves an unmerged path is allowed", denied(pre("Write", { file_path: join(directory, "conflict.ts"), content: "work\nmain\n" })) === null)
+  same("worker-size-hook: over the hard cap, during a merge, an Edit of an unmerged path that adds changed lines is denied", edit("conflict.ts", conflicted, `work\nmain\n${lines(4)}`), growthText(450 + 4, 2))
+  same("worker-size-hook: over the hard cap, during a merge, a Write of an unmerged path that adds changed lines is denied", denied(pre("Write", { file_path: join(directory, "conflict.ts"), content: lines(9) })), growthText(454, 2))
+  T("worker-size-hook: over the hard cap, during a merge, an Edit of an unmerged path with no text to measure is denied", String(denied(pre("Edit", { file_path: join(directory, "conflict.ts") }))).startsWith("The diff is at 454 lines and 2 files. The cap is"))
+  const reason = edit("big.ts")
+  T("worker-size-hook: over the hard cap, during a merge, an Edit of a path of the diff that is not unmerged is denied", reason !== null && reason.startsWith("The diff is at "), String(reason))
+  T("worker-size-hook: the cap text of a denied call during a merge names the unmerged paths", String(reason).endsWith(" During the merge, an Edit or a Write that adds no changed lines can still resolve these unmerged paths: conflict.ts."), String(reason))
+  T("worker-size-hook: over the hard cap, during a merge, a Write of a new path is denied", denied(pre("Write", { file_path: join(directory, "new.ts"), content: "x" })) !== null)
+  T("worker-size-hook: over the hard cap, during a merge, an Edit of a committed path that the diff does not hold is denied", edit("kept.ts") !== null)
+  T("worker-size-hook: during a merge a Bash call that writes a file is still denied", denied(pre("Bash", { command: "echo x > conflict.ts" })) !== null)
+  git("add", "conflict.ts")
+  T("worker-size-hook: after the worker stages the resolved path the Edit of it is denied again", edit("conflict.ts") !== null)
+  git("merge", "--abort")
+  const other = git("diff", "--name-only", "--diff-filter=U").trim()
+  T("worker-size-hook: over the hard cap, with no merge in progress, an Edit of the former unmerged path is denied", other === "" && edit("conflict.ts") !== null)
+
+  const soft = mergingWorktree("merge-soft", 320)
+  const softEdit = (name, old_string, new_string) => denied(soft.pre("Edit", { file_path: join(soft.directory, name), old_string, new_string }))
+  T("worker-size-hook: over the soft cap, during a merge, a Write of a new path is denied", denied(soft.pre("Write", { file_path: join(soft.directory, "new.ts"), content: "x" })) !== null)
+  T("worker-size-hook: over the soft cap, during a merge, an Edit of a path of the diff that adds no changed lines is allowed", softEdit("big.ts", "line 0\n", "") === null)
+  same("worker-size-hook: over the soft cap, during a merge, an Edit of a path of the diff that adds changed lines is denied", softEdit("big.ts", "line 0\n", "line 0\nmore\n"), growthText(324, 2))
+  T("worker-size-hook: over the soft cap, during a merge, an Edit that resolves an unmerged path is allowed", softEdit("conflict.ts", readFileSync(join(soft.directory, "conflict.ts"), "utf8"), "work\nmain\n") === null)
+
+  const small = mergingWorktree("merge-small", 10)
+  const smallEdit = denied(small.pre("Edit", { file_path: join(small.directory, "big.ts"), old_string: "line 0\n", new_string: "line 0\nmore\n" }))
+  same("worker-size-hook: under the soft cap, during a merge, an Edit that adds changed lines is denied", smallEdit, growthText(14, 2))
+  T("worker-size-hook: under the soft cap, during a merge, an Edit with no text to measure runs and the post hook measures it", denied(small.pre("Edit", { file_path: join(small.directory, "big.ts") })) === null)
+  T("worker-size-hook: the first post call of a merge blocks nothing", small.post("Read").stdout === "")
+  small.write("big.ts", lines(12))
+  same("worker-size-hook: a call that adds changed lines during a merge gets a block", JSON.parse(small.post("Bash", { command: "node make.mjs" }).stdout || "{}").reason, "The diff grew from 14 to 16 lines during the merge. Undo the lines that the call added. During a merge, a write may not add changed lines.")
+  T("worker-size-hook: the next call during the merge blocks again until the worker undoes the lines", String(JSON.parse(small.post("Read").stdout || "{}").reason).startsWith("The diff grew from 14 to 16 lines"))
+  small.write("big.ts", lines(10))
+  T("worker-size-hook: after the worker undoes the lines the call is not blocked", small.post("Bash", { command: "node undo.mjs" }).stdout === "")
+  small.write("conflict.ts", "work\nmain\n")
+  T("worker-size-hook: a resolution that removes changed lines blocks nothing", small.post("Edit").stdout === "")
+  small.git("merge", "--abort")
+  small.post("Bash", { command: "git merge --abort" })
+  try {
+    small.git("merge", "--no-commit", "origin/main")
+  } catch {
+    // The merge stops on the conflict again.
+  }
+  T("worker-size-hook: the merge command that brings the conflict markers blocks nothing", small.post("Bash", { command: "git merge origin/main" }).stdout === "")
+  small.write("package-lock.json", lines(50))
+  T("worker-size-hook: generated files add zero lines during a merge", small.post("Bash", { command: "npm install" }).stdout === "")
+
+  const ours = mergingWorktree("merge-ours", 450, { shared: "a\nx\nb\n", main: "a\nt1\nt2\nt3\nt4\nt5\nb\n", work: "a\no1\nb\n" })
+  const oursConflicted = readFileSync(join(ours.directory, "conflict.ts"), "utf8")
+  ours.post("Read")
+  T("worker-size-hook: during a merge, an Edit that resolves a multi-line main conflict to the branch side is allowed", denied(ours.pre("Edit", { file_path: join(ours.directory, "conflict.ts"), old_string: oursConflicted, new_string: "a\no1\nb\n" })) === null)
+  T("worker-size-hook: during a merge, a Write that resolves a multi-line main conflict to the branch side is allowed", denied(ours.pre("Write", { file_path: join(ours.directory, "conflict.ts"), content: "a\no1\nb\n" })) === null)
+  ours.write("conflict.ts", "a\no1\nb\n")
+  T("worker-size-hook: the post hook allows a Write resolution to the branch side", ours.post("Write").stdout === "")
+  ours.git("merge", "--abort")
+  ours.post("Bash", { command: "git merge --abort" })
+  try {
+    ours.git("merge", "--no-commit", "origin/main")
+  } catch {
+    // The merge stops on the conflict again.
+  }
+  ours.post("Bash", { command: "git merge origin/main" })
+  T("worker-size-hook: git checkout --ours passes the pre hook at the hard cap", denied(ours.pre("Bash", { command: "git checkout --ours -- conflict.ts" })) === null)
+  ours.git("checkout", "--ours", "--", "conflict.ts")
+  T("worker-size-hook: the post hook allows git checkout --ours when main had 4 or more lines", ours.post("Bash", { command: "git checkout --ours -- conflict.ts" }).stdout === "")
+  same("worker-size-hook: after a branch-side resolution, an Edit that adds a new line is still denied", denied(ours.pre("Edit", { file_path: join(ours.directory, "conflict.ts"), old_string: "a\no1\nb\n", new_string: "a\no1\nextra\nb\n" })), growthText(456, 2))
+  ours.write("conflict.ts", "a\no1\nextra\nb\n")
+  same("worker-size-hook: after a branch-side resolution, the post hook still blocks a new line", JSON.parse(ours.post("Bash", { command: "node make.mjs" }).stdout || "{}").reason, "The diff grew from 451 to 452 lines during the merge. Undo the lines that the call added. During a merge, a write may not add changed lines.")
+}
+
 const postCases = () => {
   const { directory, write, git, post } = worktree("post")
   const record = () => JSON.parse(readFileSync(join(directory, git("rev-parse", "--git-dir").trim(), "orbit-size.json"), "utf8"))
@@ -217,50 +323,11 @@ const entryCases = () => {
   T("worker-size-hook: a clean worktree lets every tool run", denied(pre("Write", { file_path: join(directory, "x.ts"), content: "x" })) === null && post("Read").stdout === "")
   same("worker-size-hook: the deny output is the PreToolUse form of claude 2.1.332", denyOutput("why"), { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "why" } })
   same("worker-size-hook: preDenial ignores a tool that it does not check", preDenial({ tool_name: "Read", cwd: directory, tool_input: { file_path: "a" } }, { lines: 900, files: 90, top: directory, paths: [] }), null)
-}
-
-/** The patch text of the Codex `apply_patch` tool, in the shape that the installed codex 0.172.0 sent to a hook: `tool_input.command`. */
-const patch = (...hunks) => `*** Begin Patch\n${hunks.join("\n")}\n*** End Patch`
-const addFile = (path) => `*** Add File: ${path}\n+x`
-const updateFile = (path, to = null) => `*** Update File: ${path}\n${to === null ? "" : `*** Move to: ${to}\n`}@@\n-a\n+b`
-const deleteFile = (path) => `*** Delete File: ${path}`
-
-const patchCases = () => {
-  same("worker-size-hook: the paths of a patch are the files of its hunks and the target of a move, in order", patchPaths(patch(addFile("a.ts"), updateFile("b.ts", "c/d.ts"), deleteFile("e e.ts"))), ["a.ts", "b.ts", "c/d.ts", "e e.ts"])
-  same("worker-size-hook: a patch line that holds a header text after a plus sign names no path", patchPaths(patch("*** Update File: a.ts\n@@\n+*** Add File: fake.ts")), ["a.ts"])
-  const { write, pre } = worktree("patch")
-  const apply = (...hunks) => denied(pre("apply_patch", { command: patch(...hunks) }))
-  write("a.ts", lines(299))
-  T("worker-size-hook: at 299 lines an apply_patch of a new file is allowed", apply(addFile("new.ts")) === null)
-  write("a.ts", lines(300))
-  same("worker-size-hook: at 300 lines an apply_patch of a new file is denied with the cap text", apply(addFile("new.ts")), capText(300, 1))
-  same("worker-size-hook: at 300 lines an apply_patch that moves a file to a new path is denied", apply(updateFile("a.ts", "moved.ts")), capText(300, 1))
-  same("worker-size-hook: at 300 lines an apply_patch of a file that the diff holds and of a new file is denied", apply(updateFile("a.ts"), addFile("new.ts")), capText(300, 1))
-  T("worker-size-hook: at 300 lines an apply_patch of a file that the diff holds is allowed", apply(updateFile("a.ts")) === null)
-  T("worker-size-hook: at 300 lines an apply_patch of a committed file that the diff does not hold is denied", apply(deleteFile("kept.ts")) !== null)
-  T("worker-size-hook: at 300 lines an apply_patch outside the worktree is allowed", apply(addFile(join(root, "size-hook", "outside.mjs"))) === null)
-  write("a.ts", lines(400))
-  same("worker-size-hook: at 400 lines an apply_patch of a file in the diff is denied", apply(updateFile("a.ts")), capText(400, 1))
-  T("worker-size-hook: at 400 lines an apply_patch outside the worktree is allowed", apply(addFile(join(root, "size-hook", "outside.mjs"))) === null)
-  T("worker-size-hook: a patch with no path and a call with no patch text give no denial", apply() === null && denied(pre("apply_patch", {})) === null)
-  T("worker-size-hook: a Bash call at 400 lines still follows the shell rule beside the patch tool", denied(pre("Bash", { command: "git status" })) === null && denied(pre("Bash", { command: "apply_patch" })) !== null)
-}
-
-const worktreeArgumentCases = () => {
-  const { directory, write, git } = worktree("argument")
-  const outside = join(root, "size-hook")
-  const at = (event, args, input) => spawnSync(process.execPath, [HOOK, event, ...args], { cwd: outside, encoding: "utf8", input: JSON.stringify({ cwd: outside, ...input }) })
-  same("worker-size-hook: argumentOf reads a value, and a missing flag, a missing value and an empty value give null", [argumentOf(["pre", "--worktree", "/w"], "--worktree"), argumentOf(["pre"], "--worktree"), argumentOf(["pre", "--worktree"], "--worktree"), argumentOf(["pre", "--worktree", ""], "--worktree")], ["/w", null, null, null])
-  write("a.ts", lines(400))
-  const bash = { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "echo x > a.ts" } }
-  same("worker-size-hook: a call with a cwd outside the worktree measures the worktree of --worktree", denied(at("pre", ["--worktree", directory], bash)), capText(400, 1))
-  const blind = at("pre", [], bash)
-  T("worker-size-hook: the same call with no --worktree cannot measure its cwd and exits 2", blind.status === 2, `${blind.status}`)
-  const empty = at("pre", ["--worktree", ""], bash)
-  T("worker-size-hook: an empty --worktree falls back to the cwd of the call", empty.status === 2, `${empty.status}`)
-  const recorded = at("post", ["--worktree", directory], { hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "git status" }, tool_response: "" })
-  const file = join(directory, git("rev-parse", "--git-dir").trim(), "orbit-size.json")
-  T("worker-size-hook: a post call with a cwd outside the worktree records the count in the git directory of --worktree", recorded.status === 0 && JSON.parse(readFileSync(file, "utf8")).lines === 400, `${recorded.status} ${recorded.stderr}`)
+  const counted = { lines: 50, files: 1, top: directory, paths: ["kept.ts"], additions: 5, merge: "abc" }
+  same("worker-size-hook: during a merge, the post hook compares additions and never lines", postReason(counted, ["kept.ts"], { merge: "abc", mergeLines: 5 }), null)
+  const { additions, ...noAdditions } = counted
+  same("worker-size-hook: a count with no additions field never falls back to lines", postReason(noAdditions, ["kept.ts"], { merge: "abc", mergeLines: 10 }), null)
+  same("worker-size-hook: argumentOf reads a value, and a missing flag, a missing value and an empty value give null", [argumentOf(["--run", "r1"], "--run"), argumentOf([], "--run"), argumentOf(["--run"], "--run"), argumentOf(["--run", ""], "--run")], ["r1", null, null, null])
 }
 
 const settingsCases = () => {
@@ -280,15 +347,51 @@ const settingsCases = () => {
   T("worker-size-hook: a record file name stays inside the git directory", !existsSync(join(directory, "orbit-size.json")))
 }
 
+/**
+ * A branch that the driver stacked on another branch counts only its own lines. The case runs on a real bare origin the way
+ * production does: the parent squash merges and its branch leaves the origin, and the driver's fetches name their refs and never prune.
+ */
+const stackedCases = () => {
+  const { directory, git, write, pre } = worktree("stacked")
+  const origin = join(root, "size-hook", "stacked-origin.git")
+  const commit = (message) => (git("add", "-A"), git("commit", "-q", "-m", message))
+  git("init", "-q", "--bare", origin)
+  git("remote", "add", "origin", origin)
+  git("push", "-q", "origin", "main:main")
+  write("parent.ts", lines(350))
+  commit("parent")
+  git("push", "-q", "origin", "work:parent")
+  git("fetch", "-q", "origin", "parent", "main")
+  git("config", "branch.work.orbitBase", "parent")
+  write("own.ts", lines(50))
+  T("worker-size-hook: a stacked branch counts the lines above its base branch, so a new file is allowed", denied(pre("Write", { file_path: join(directory, "new.ts"), content: "x" })) === null)
+  commit("own")
+  // The parent squash merges and its branch is deleted, and main takes 450 more lines.
+  git("switch", "-q", "main")
+  write("parent.ts", lines(350))
+  commit("squash of the parent")
+  write("later.ts", lines(450))
+  commit("later work on main")
+  git("push", "-q", "origin", "main:main")
+  git("--git-dir", origin, "update-ref", "-d", "refs/heads/parent")
+  git("switch", "-q", "work")
+  git("fetch", "-q", "origin", "main")
+  git("merge", "-q", "--no-edit", "origin/main")
+  T("worker-size-hook: a fetch of named refs leaves the ref of a merged parent in the clone", git("rev-parse", "--verify", "--quiet", "refs/remotes/origin/parent").trim() !== "")
+  // The driver writes the base of the open pull request at every launch: main after the retarget.
+  git("config", "--unset", "branch.work.orbitBase")
+  T("worker-size-hook: a retargeted child counts its own lines against main and not the lines that main brought in", denied(pre("Write", { file_path: join(directory, "new.ts"), content: "x" })) === null)
+}
+
 export const cases = async () => {
+  stackedCases()
   softCases()
   fileCapCases()
   hardCapCases()
+  mergeCases()
   postCases()
   returnCases()
   generatedCases()
   entryCases()
-  patchCases()
-  worktreeArgumentCases()
   settingsCases()
 }

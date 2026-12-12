@@ -248,10 +248,22 @@ describe('QuestionFlow column and groups on Android', () => {
   const styleOf = (node: { props: { style?: unknown } }) => StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>)
   const host = (tree: ReturnType<typeof renderNavigation>, testID: string) => tree.hosts().find((node) => node.props.testID === testID)!
 
-  it('holds Orbit and the line in one group with a gap of 12 inside a block with a gap of 24', () => {
+  it('holds Orbit and the line in one group with a gap of 8 inside a block with a gap of 16', () => {
     const tree = renderNavigation(flow())
-    expect(styleOf(host(tree, 'question-flow-orbit-group'))).toMatchObject({ gap: 12, width: '100%' })
-    expect(styleOf(host(tree, 'question-flow-step-when'))).toMatchObject({ gap: 24, maxWidth: 592 })
+    expect(styleOf(host(tree, 'question-flow-orbit-group'))).toMatchObject({ gap: 8, width: '100%' })
+    expect(styleOf(host(tree, 'question-flow-step-when'))).toMatchObject({ gap: 16, maxWidth: 592 })
+    tree.unmount()
+  })
+
+  it('draws one Orbit at 48, the line at 14 over 20 and the question at 22 over 28', () => {
+    const tree = renderNavigation(flow({ line: 'Pode ser qualquer dia.' }))
+    const mascots = tree.hosts().filter((node) => (node.props as Record<string, unknown>)['data-orbit-state'] !== undefined)
+    expect(mascots).toHaveLength(1)
+    expect((mascots[0]!.props as Record<string, unknown>).width).toBe(48)
+    const line = tree.hosts().find((node) => node.props.children === 'Pode ser qualquer dia.')!
+    expect(styleOf(line)).toMatchObject({ fontSize: 14, lineHeight: 20 })
+    const heading = tree.hosts().find((node) => node.props.accessibilityRole === 'header')!
+    expect(styleOf(heading)).toMatchObject({ fontSize: 22, lineHeight: 28 })
     tree.unmount()
   })
 

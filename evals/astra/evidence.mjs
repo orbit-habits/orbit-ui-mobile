@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { redactCredentials } from './credentials.mjs'
 import { guid, guidPattern } from './fixtures/api.mjs'
-import { tools, legacyTools, postReadTools, habitSetupTools, offerTools, offerPostReadTools, offerHabitSetupTools, normalizeField } from './trace-policy.mjs'
+import { catalogsOf, runPathOf, normalizeField } from './trace-policy.mjs'
 import { schemaVariants } from './tool-schema.mjs'
 
 // The private evidence file of one attempt, relative to the directory of its run.
@@ -149,13 +149,15 @@ function offerContextEvidence(vars, withheld) {
     }))
   }
   return project({ issuedOffer: vars.issuedOffer ?? null,
-    selectedOfferKey: vars.clientContext?.selectedOfferKey ?? null,
-    mutationScope: { required: vars.expectations?.required ?? [], permittedMutations: vars.expectations?.permittedMutations ?? [] } })
+    selectedOfferKey: vars.clientContext?.selectedOfferKey ?? null })
 }
 
 export function attemptEvidence(entry, attempt) {
   const output = entry.response?.output
-  const catalog = entry.testCase.vars?.clientContext?.supportsParts === true ? [...tools, ...postReadTools, ...habitSetupTools, ...offerTools, ...offerPostReadTools, ...offerHabitSetupTools] : legacyTools
+  // The declarations of the path of the run: an argument that only the other path declares is dropped as undeclared.
+  const supportsParts = entry.testCase.vars?.clientContext?.supportsParts === true
+  const { legacyTools, ...partLists } = catalogsOf(runPathOf())
+  const catalog = supportsParts ? Object.values(partLists).flat() : legacyTools
   const withheld = new Set()
   const toolCalls = (output?.trace?.calls ?? []).map((call) => {
     const declarations = catalog.filter((candidate) => candidate.function.name === call.name)
@@ -180,7 +182,6 @@ export function attemptEvidence(entry, attempt) {
       .map((part) => ({ kind: part.kind, subtype: part.block?.kind ?? null })),
     toolCalls,
     timing: timingEvidence(output?.trace?.timing),
-    savedStep: entry.gradingResult?.componentResults?.find((assertion) => assertion.assertion?.metric === 'savedStep')?.metadata?.savedStep ?? null,
     ...(output?.offerReadback ? { offerReadback: output.offerReadback } : {}),
     renderError: output?.renderError ?? null,
     graderRationale: attempt.assertions.filter((assertion) => assertion.metric === 'finalAnswer')

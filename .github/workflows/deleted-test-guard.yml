@@ -1,0 +1,70 @@
+# Fails a pull request that loses a test of code that stays (tools/deleted-test-guard.mjs). It is its own workflow: the guard
+# needs no step of test.yml, which is a locked path of the design-system label. The plan job reads git only and the guard
+# job starts only when a test file loses lines.
+name: Deleted Test Guard
+"on":
+  pull_request:
+    branches:
+      - main
+      - feature/**
+      - fix/**
+      - chore/**
+    types:
+      - opened
+      - synchronize
+      - reopened
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  plan:
+    name: Plan deleted test guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      deleted-test-guard: ${{ steps.plan.outputs.deleted-test-guard }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      # The plan reads git only and imports no package, so it needs no install.
+      - name: Find the test files that lose lines
+        id: plan
+        run: node tools/deleted-test-guard.mjs --plan --base HEAD^1 --head HEAD >> "$GITHUB_OUTPUT"
+
+  guard:
+    name: Deleted test guard
+    needs: plan
+    if: needs.plan.outputs.deleted-test-guard == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: read, pull-requests: write }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: ./.github/actions/restore-npm-cache
+      - name: Install the dependencies
+        run: npm ci || npm ci
+      # The comment names the head of the pull request, never the merge commit: the merge bar reads that sha. A failed guard
+      # fails the job after the summary and the comment.
+      - name: Run the deleted test guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: |
+          status=0
+          node tools/deleted-test-guard.mjs --base HEAD^1 --budget-minutes 10 --summary-file "$RUNNER_TEMP/guard-summary.md" \
+            --comment-file "$RUNNER_TEMP/guard-comment.md" --comment-sha "$HEAD_SHA" || status=$?
+          cat "$RUNNER_TEMP/guard-summary.md" >> "$GITHUB_STEP_SUMMARY" || true
+          if [ -s "$RUNNER_TEMP/guard-comment.md" ]; then
+            gh pr comment "$PULL_REQUEST" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/guard-comment.md"
+          fi
+          exit "$status"

@@ -15,7 +15,7 @@ const notificationUrls = [
 
 const routes = readdirSync(resolve(__dirname, '../app'), { recursive: true, encoding: 'utf8' })
   .filter((file) => file.endsWith('/page.tsx'))
-  .map((file) => file.replace(/(^|\/)\([^/]+\)\//g, '$1').replace(/(^|\/)page\.tsx$/, '') || '/')
+  .map((file) => file.split('/').filter((segment) => !/^\(.+\)$/.test(segment)).join('/').replace(/(^|\/)page\.tsx$/, '') || '/')
   .map((file) => file.startsWith('/') ? file : `/${file}`)
 
 describe('notification destinations', () => {

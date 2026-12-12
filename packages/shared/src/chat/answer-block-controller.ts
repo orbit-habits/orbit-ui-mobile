@@ -31,11 +31,8 @@ function answerSnapshot(props: AnswerBlockProps, state: AnswerBlockState): Block
 export class AnswerBlockController {
   private state: AnswerBlockState = { selectedIds: [], freeText: '', expandedIds: [], acting: false, settled: null, error: null, uncertainAnswer: null }
   private readonly listeners = new Set<() => void>()
-  focusWhenClosed: boolean
-
-  constructor(props: AnswerBlockProps) {
-    this.focusWhenClosed = !props.expired && !props.savedAnswer && !closedByHistory(props)
-  }
+  /** True only after this controller's own submit settles the card while the focus did not move elsewhere, because only then did the focus sit inside it. */
+  focusWhenClosed = false
 
   getSnapshot = (): AnswerBlockState => this.state
   subscribe = (listener: () => void): (() => void) => {
@@ -61,10 +58,8 @@ export class AnswerBlockController {
   /** Closes the card at once and asks the API to keep it closed. A failure reopens the card with its answers kept. */
   async close(props: AnswerBlockProps, t: AnswerTranslator): Promise<void> {
     if (getAnswerBlockView(props, this.state, t).closeDisabled) return
-    const focusWhenClosed = this.focusWhenClosed
-    this.focusWhenClosed = false
     this.update({ settled: { text: t('closed'), answered: false }, error: null })
-    const reopen = () => { this.focusWhenClosed = focusWhenClosed; this.update({ settled: null, error: t('error') }) }
+    const reopen = () => { this.update({ settled: null, error: t('error') }) }
     try {
       const outcome = blockCloseOutcome(await props.interaction!.close!(props.definition.block.blockId))
       if (outcome === 'alreadyAnswered') this.update({ settled: { text: t('alreadyAnswered'), answered: false } })
@@ -72,7 +67,13 @@ export class AnswerBlockController {
     } catch { reopen() }
   }
 
-  async submit(props: AnswerBlockProps, t: AnswerTranslator, locale: string): Promise<void> {
+  private settleSubmit(text: string, answered: boolean, focusMovedAway?: () => boolean): void {
+    this.focusWhenClosed = !(focusMovedAway?.() ?? false)
+    this.update({ settled: { text, answered } })
+  }
+
+  /** `focusMovedAway` reads once, when the card settles, whether the person already took focus out of the card. */
+  async submit(props: AnswerBlockProps, t: AnswerTranslator, locale: string, focusMovedAway?: () => boolean): Promise<void> {
     const { definition, interaction } = props
     const { selectedIds, freeText, acting } = this.state
     const answer = answerSnapshot(props, this.state)
@@ -83,11 +84,11 @@ export class AnswerBlockController {
     const labels = blockAnswerOptions(definition).filter(option => selectedIds.includes(option.id)).map(option => option.label)
     try {
       const result = await interaction.send({ kind: definition.kind, labels, answer })
-      if (result.ok) this.update({ settled: { text: t('answered', { options: formatBlockAnswer(labels, freeText, locale) }), answered: true } })
+      if (result.ok) this.settleSubmit(t('answered', { options: formatBlockAnswer(labels, freeText, locale) }), true, focusMovedAway)
       else if (result.dailyBudgetReached || result.allowanceReached) this.update({ error: null, uncertainAnswer: null })
       else {
         const key = blockAnswerErrorKey(result.status)
-        if (key === 'closed' || key === 'alreadyAnswered') this.update({ settled: { text: t(key), answered: false } })
+        if (key === 'closed' || key === 'alreadyAnswered') this.settleSubmit(t(key), false, focusMovedAway)
         else this.update({ error: t(key) })
       }
     } catch {

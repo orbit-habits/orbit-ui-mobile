@@ -4,12 +4,15 @@ import { existsSync, readFileSync } from "node:fs"
 
 import { runBounded } from "./bounded-process.mjs"
 import { readDriveConfig } from "./config.mjs"
+import { overCap } from "./diff-size.mjs"
 import { LOCK_REVIEW_KIND, parseGateReviewComment, parseLockReviewComment } from "./driver-review.mjs"
 import { escapeRegex } from "./escape-regex.mjs"
 import { repositorySlug } from "./github-auth.mjs"
 import { readRequiredChecksAt } from "./github-read.mjs"
-import { DESIGN_LABEL, GATE_LABEL, lockKindOf, lockedPathsOf } from "./locks.mjs"
+import { DESIGN_LABEL, FLAG_LABEL, GATE_LABEL, lockKindOf, lockedPathsOf } from "./locks.mjs"
 import { ownerParts, partOf, partProblem } from "./order.mjs"
+import { RED_BAR_FAILURE, redApplies } from "./red-check.mjs"
+import { maskPrivate, sentryEventSection } from "./sentry-event.mjs"
 
 const COMMAND_TIMEOUT_MS = 30000
 const PULLFROG_WEEK_TIMEOUT_MS = 120000
@@ -19,10 +22,14 @@ const PASSING_CONCLUSIONS = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"])
 export const PULLFROG_APP_ID = 1768019
 /** A state query with every open pull request of a large repository ends in HTTP 502 or 504 at GitHub, so each query holds this many at most. */
 const PULLS_PER_STATE_QUERY = 8
+const PULL_FILES_LIMIT = 100
 const WHOLE_DIFF_FILES = 30
 const WHOLE_DIFF_WINDOW_BYTES = 200
 const MANIFEST_FILE = /(?:^|\/)(?:package\.json|package-lock\.json|Cargo\.toml|Cargo\.lock|Directory\.Packages\.props|packages\.lock\.json|[^/]+\.csproj)$/
 const MARKER = /^<!-- orbit-drive:([a-z-]+) -->/
+/** The comment of the Deleted test guard job. It holds the head sha of the pull request and lists the lost tests that only the review can judge. */
+const GUARD_MARKER = /^<!-- deleted-test-guard:([0-9a-f]{40}) -->/
+const GUARD_AUTHOR = "github-actions"
 const SHA = /^[0-9a-f]{40}$/
 const BARRIER_CHECK = "Guard Migrations"
 const BARRIER_STEP = "Require deployment barriers for schema contractions"
@@ -32,8 +39,10 @@ const DETERMINISTIC_CHECKS = new Set(["PR Metadata", "Guards"])
 /** The default name of a checkout step, or the name that `guards.yml` gives it. The post step is no checkout. */
 const CHECKOUT_STEP = /^(?:Run actions\/checkout@\S+|Checkout)$/
 /** The `test.yml` steps that read the result of a needed job. A failure there comes from that job, so it is no flake. */
-const GATE_STEPS = new Set(["Require the plan", "Require every test job or its cached result", "Require the build and every shard"])
+const GATE_STEPS = new Set(["Require the plan", "Require every test job or its cached result", "Require the build and every shard", "Verify coverage reports"])
 const OWNER_LABEL = "needs:owner"
+/** The ticket label of work that the owner's own Claude session runs. No pull request of such a ticket merges. */
+export const OWNER_WORK_LABEL = "owner-work"
 const LINTABLE_PATH = /\.(?:ts|tsx|js|jsx|mjs|cjs)$/
 /**
  * The check that holds the lint of the pull requests of each repository: the `Checks` job of ui, whose step lints the changed files.
@@ -77,14 +86,18 @@ export const priorityLabelProblem = (labels) =>
 export const launchLabelProblem = (labels, stopsUse) =>
   labels.includes(LAUNCH_LABEL) && stopsUse !== true ? `The \`${LAUNCH_LABEL}\` label needs stopsUse: only a ticket that stops a person from using the app joins the launch pack` : null
 
-/** A driver notice is an issue and not a ticket: no check applies to it. */
+/** A driver notice is an issue and not a ticket: no check applies to it, and it holds no finding. */
 const NOTICE_LABEL = "notice"
+
+/** True when an issue carries the `notice` label. `labels` holds names (a ticket) or `{ name }` objects (`gh issue list --json labels`). */
+export const isNotice = (issue) => (issue.labels ?? []).some((label) => (typeof label === "string" ? label : label?.name) === NOTICE_LABEL)
 
 const PULL_FIELDS = `number state isDraft isCrossRepository createdAt headRefName headRefOid baseRefName baseRefOid mergeStateStatus body changedFiles
   author { login }
   labels(first: 50) { nodes { name } }
   mergeCommit { oid }
-  commits(last: 100) { nodes { commit { oid parents(first: 3) { totalCount } statusCheckRollup { state } } } }
+  files(first: 100) { nodes { path additions deletions changeType } }
+  commits(last: 100) { nodes { commit { oid authoredDate parents(first: 3) { totalCount } statusCheckRollup { state } } } }
   baseRef { name
     branchProtectionRule { requiredStatusChecks { context app { databaseId } } } }
   statusCheckRollup { contexts(first: 100) { pageInfo { hasNextPage } nodes {
@@ -112,15 +125,33 @@ const BLOCKERS_PER_PAGE = 20
 const ALL_BLOCKERS = 100
 const BLOCKER_FIELDS = "number state labels(first: 50) { nodes { name } }"
 
+const TICKET_FIELDS = `number state title body createdAt lastEditedAt
+        labels(first: 50) { nodes { name } }
+        blockedBy(first: ${BLOCKERS_PER_PAGE}) { nodes { ${BLOCKER_FIELDS} } }
+        comments(first: 100) { pageInfo { hasNextPage endCursor } nodes { id url body createdAt lastEditedAt author { login } } }`
+
 const TICKETS_QUERY = `query DriveTickets($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
     issues(states: OPEN, first: 50, after: $after, orderBy: { field: CREATED_AT, direction: ASC }) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        number title body createdAt
-        labels(first: 50) { nodes { name } }
-        blockedBy(first: ${BLOCKERS_PER_PAGE}) { nodes { ${BLOCKER_FIELDS} } }
-        comments(first: 100) { pageInfo { hasNextPage endCursor } nodes { id url body createdAt author { login } } }
+        ${TICKET_FIELDS}
+      }
+    }
+  }
+}`
+
+/**
+ * The tickets that changed since a time, open or closed, newest change first. A page holds this many tickets because GitHub charges a
+ * page for its size, not for what it returns: 10 tickets cost 2 points and 50 cost 12 (measured with rateLimit(dryRun: true)).
+ */
+const CHANGES_PER_PAGE = 10
+const CHANGED_TICKETS_QUERY = `query DriveChangedTickets($owner: String!, $name: String!, $since: DateTime!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    issues(states: [OPEN, CLOSED], first: ${CHANGES_PER_PAGE}, after: $after, filterBy: { since: $since }, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        ${TICKET_FIELDS}
       }
     }
   }
@@ -128,7 +159,7 @@ const TICKETS_QUERY = `query DriveTickets($owner: String!, $name: String!, $afte
 
 const MORE_COMMENTS_QUERY = `query DriveComments($owner: String!, $name: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
-    issue(number: $number) { comments(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id url body createdAt author { login } } } }
+    issue(number: $number) { comments(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id url body createdAt lastEditedAt author { login } } } }
   }
 }`
 
@@ -161,13 +192,22 @@ const defaultRun = async (args, { input, timeoutMs = COMMAND_TIMEOUT_MS } = {}) 
   return result.stdout
 }
 
-/** One call's seams. `run` is the gh runner and `config` the driver configuration; a test passes both. */
+/** One call's seams. `run` is the gh runner, `config` the driver configuration and `slugOf` the repository slug lookup. */
 let loadedConfig
-const bind = ({ run = defaultRun, config = (loadedConfig ??= readDriveConfig()) } = {}) => ({
-  run,
-  config,
-  slugOf: (key) => (key === "tickets" ? config.tickets.repository : repositorySlug(config.repos[key])),
-})
+const bind = ({ run = defaultRun, config, slugOf } = {}) => {
+  const injected = config
+  const readConfig = () => (config ??= (loadedConfig ??= readDriveConfig()))
+  // A `slugOf` seam with no `config` seam reads no file: the ticket repository has no former name and no owner record then.
+  const ticketsConfig = () => (injected ?? (slugOf ? null : readConfig()))?.tickets
+  const api = {
+    run,
+    get config() { return readConfig() },
+    /** The ticket repository, its former names and the project owner login, read from the config seam or the real configuration. */
+    tickets: () => ({ repository: api.slugOf("tickets"), formerRepositories: ticketsConfig()?.formerRepositories ?? [], projectOwner: ticketsConfig()?.projectOwner ?? null }),
+    slugOf: slugOf ?? ((key) => (key === "tickets" ? readConfig().tickets.repository : repositorySlug(readConfig().repos[key]))),
+  }
+  return api
+}
 
 /** The `owner/repository` slug of the code repository `key` (`ui`, `api` or `landing`), read from the git remote of its checkout. */
 export const repositorySlugOf = (key, seams = {}) => bind(seams).slugOf(key)
@@ -201,25 +241,51 @@ const repoKeyOf = (labels) => {
   return keys.length === 1 ? keys[0] : null
 }
 
-/** The ticket number of the line `Tracks <ticket repository>#<N>` in a pull request body, or null. */
-const tracksOf = (body, ticketRepository) => {
-  const match = new RegExp(`(?:^|\\s)Tracks ${escapeRegex(ticketRepository)}#(\\d+)(?!\\d)`).exec(body)
+/** The ticket repository and each former name of it, without a repeat. */
+const ticketNames = (ticketRepository, former = []) => [...new Set([ticketRepository, ...former])]
+const namesPattern = (names) => `(?:${names.map(escapeRegex).join("|")})`
+
+/** The ticket number of the line `Tracks <ticket repository>#<N>` in a pull request body, or null. A former name of the ticket repository counts too. */
+export const tracksOf = (body, ticketRepository, former = []) => {
+  const match = new RegExp(`(?:^|\\s)Tracks ${namesPattern(ticketNames(ticketRepository, former))}#(\\d+)(?!\\d)`).exec(body)
   return match ? Number(match[1]) : null
 }
 
+/** A Pullfrog BLOCKING finding after an optional leading severity badge (`<a>...</a>` or `<img>`), captured from `BLOCKING` on. */
+export const FINDING_HEAD = /^(?:(?:<a\b[^>]*>(?:(?!<\/a>)[\s\S])*<\/a>|<img\b[^>]*>)\s*)?(BLOCKING(?: \((?:[^()\n]|\([^()\n]*\))+\))?:[\s\S]*)$/
+const FINDING_LINE = new RegExp(`^(?:(\\s*)((?:[-*+]|\\d\\.)\\s+))?${FINDING_HEAD.source.slice(1)}`)
+const LIST_ITEM = /^(\s*)(?:[-*+]|\d\.)\s/
+
 /**
- * The BLOCKING findings in the body of a review. A finding runs from a line that starts with `BLOCKING:` to the next such line,
- * a `## ` heading or the Pullfrog divider. Pullfrog writes a finding in the body when its file has no diff line, as a binary file
- * has none. A body finding has no path and no line.
+ * The merged-pull-request search for one ticket under the ticket repository and each former name: one quoted
+ * `Tracks <name>#<N>` phrase for each name, joined with OR, and the body test that keeps only a real match.
+ */
+export const trackedSearch = ({ repository, formerRepositories = [] }, ticketNumber) => {
+  const phrases = ticketNames(repository, formerRepositories).map((name) => `"Tracks ${name}#${ticketNumber}"`)
+  const search = phrases.length === 1 ? `${phrases[0]} in:body` : `(${phrases.join(" OR ")}) in:body`
+  return { search, tracks: (body) => tracksOf(body, repository, formerRepositories) === ticketNumber }
+}
+
+/**
+ * The BLOCKING findings in the body of a review. A finding runs from a line that starts with `BLOCKING:` or `BLOCKING (<text>):` (after an optional
+ * list marker `-`, `*`, `+` or `1.` to `9.` and an optional HTML severity badge) to the next finding line, a `## ` heading or the Pullfrog divider.
+ * A finding that a list marker opens also ends at a list item of its own level or above that is not a finding
+ * (CommonMark list items: https://spec.commonmark.org/0.31.2/#list-items). The text of a finding starts at `BLOCKING`, so neither the marker nor
+ * the badge is part of it. Pullfrog writes a finding in the body when its file has no diff line, as a binary file has none, and under `## Standards`
+ * and `## Spec` of its two-axis review. A body finding has no path and no line.
  */
 export const bodyFindings = (body) => {
   const findings = []
   let open = null
+  let itemOffset = null
   for (const line of body.split("\n")) {
-    if (line.startsWith("BLOCKING:")) {
-      open = [line]
+    const finding = FINDING_LINE.exec(line)
+    if (finding) {
+      open = [finding[3]]
+      itemOffset = finding[2] === undefined ? null : finding[1].length + finding[2].length
       findings.push(open)
     } else if (/^## |^<!-- PULLFROG_DIVIDER/.test(line)) open = null
+    else if (open && itemOffset !== null && (LIST_ITEM.exec(line)?.[1].length ?? Infinity) < itemOffset) open = null
     else open?.push(line)
   }
   return findings.map((lines) => ({ path: null, line: null, body: lines.join("\n").trim() }))
@@ -229,13 +295,13 @@ export const bodyFindings = (body) => {
  * The closing lines of a text for a ticket of the ticket repository: a close, fix or resolve word in any case, an optional colon,
  * white space, then `<repository>#N` or the issue URL, with nothing between. `Tracks <repository>#N` is no match.
  */
-export const closingLines = (text, ticketRepository) => {
-  const repository = escapeRegex(ticketRepository)
+export const closingLines = (text, ticketRepository, former = []) => {
+  const repository = namesPattern(ticketNames(ticketRepository, former))
   return [...String(text ?? "").matchAll(new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+(?:${repository}#\\d+|https://github\\.com/${repository}/issues/\\d+)`, "gi"))].map((match) => match[0])
 }
 
 /** True when the text holds GitHub's closing grammar for a ticket of the ticket repository. */
-export const closesTicket = (text, ticketRepository) => closingLines(text, ticketRepository).length > 0
+export const closesTicket = (text, ticketRepository, former = []) => closingLines(text, ticketRepository, former).length > 0
 
 /** The trimmed text under the exact line `## <heading>` of each review, up to the next `## ` line. A review with no such section or an empty one adds nothing. */
 export const reviewSection = (reviews, heading) => reviews.flatMap((review) => {
@@ -281,10 +347,24 @@ const NO_BEST_APPROACH = "A ticket needs a `## Best approach` section."
 const NO_PRECEDENT = "The `## Best approach` section needs a `Precedent:` line."
 const NO_PRECEDENT_LINK = "Each `Precedent:` line needs an `https://` link to a primary source, or `none: <the searches that found no product>`."
 const NO_MEASURE = "The `## Best approach` section needs a `Measure:` line: what is measured, the target value and where, or `Measure: none: <reason>`."
+const NO_COST = "A ticket that adds repeated or high-volume work (a loop, a poll, a tick, a schedule, a render path, or a query or model call for each item) needs a `Cost:` line in `## Best approach`: `Cost: <unit of work>: <calls or renders per hour at today's size> and <at ten times that size>: <the limit it must stay under>`."
+const NO_REAL_MEASURE = "A ticket that adds repeated or high-volume work cannot carry `Measure: none`. The `Measure:` line names the real target and the measured number."
 const NO_EVERY_PLACE = "A ticket needs a `## Every place` section."
 const NO_SEARCH = "The `## Every place` section needs a `Search:` line with the search command."
 /** The refusals of `checkTicket` that a build clears by itself: the driver starts it, and its order writes the missing lines first. */
-export const FIRST_STEP_PROBLEMS = Object.freeze([NO_CLASS_LINE, NO_FIX_SECTION, NO_BEST_APPROACH, NO_PRECEDENT, NO_PRECEDENT_LINK, NO_MEASURE, NO_EVERY_PLACE, NO_SEARCH])
+export const FIRST_STEP_PROBLEMS = Object.freeze([NO_CLASS_LINE, NO_FIX_SECTION, NO_BEST_APPROACH, NO_PRECEDENT, NO_PRECEDENT_LINK, NO_MEASURE, NO_COST, NO_REAL_MEASURE, NO_EVERY_PLACE, NO_SEARCH])
+
+/**
+ * An acceptance criterion that counts later events: no build can finish it, so each launch ends with no change.
+ * It counts a noun that only time produces (merges, runs, ticks), or it watches a state over the next days or weeks.
+ * A time window of product behavior ("due in the next 7 days") has no watch verb, so a test proves it at merge time.
+ */
+const LATER_EVENTS = /\bthe next \d+ (?:\w+ )?(?:merges?|commits?|runs?|releases?|deploys?|switches?|ticks?)\b|\b(?:stays?|remains?|holds?)\b.*\b(?:for|over|during) the next \d+ (?:days?|weeks?)\b/i
+
+/** The acceptance criteria of a ticket body that count later events. */
+export const laterEventCriteria = (body) => (sectionOf(body, "## Acceptance criteria") ?? "").split("\n")
+  .map((line) => /^[ \t]*(?:[-*]|\d+\.)[ \t]+(?:\[[ xX]\][ \t]+)?(\S.*?)[ \t]*$/.exec(line)?.[1])
+  .filter((text) => text !== undefined && LATER_EVENTS.test(text))
 
 const lf = (text) => String(text ?? "").replace(/\r\n/g, "\n")
 /** The value of the `Class:` line of a ticket body, or null. */
@@ -353,6 +433,40 @@ export const measureOf = (body) => {
   return NONE_WITH_REASON.test(text) ? { real: false, reason: text.replace(/^none:[ \t]*/i, "") } : { real: true, text }
 }
 
+/**
+ * Words that say a ticket adds repeated or high-volume work: a poll, a fixed period, a tick, a loop, a schedule, a render path, or a query or call for each item.
+ * Bare "subscription", "schedule" and "interval" stay out: they name a billing plan, a habit schedule and a recurrence.
+ * "hourly", "per hour" and "every day" stay out: they name a calendar row, a rate limit and a daily habit.
+ */
+const REPEATED_WORK = new RegExp([
+  String.raw`\bpoll(?:s|ed|ing)?\b`,
+  String.raw`\bevery \d+ ?(?:ms|milliseconds?|seconds?|secs?|s|minutes?|mins?|m|hours?|h)\b`,
+  String.raw`\bevery (?:few|two|three|four|five|ten|fifteen|twenty|thirty|sixty) (?:seconds|minutes|hours)\b`,
+  String.raw`\b(?:every|each|once an?) (?:second|minute|hour)\b`,
+  String.raw`\b(?:each|every|per) (?:\w+ )?ticks?\b`,
+  String.raw`\bsetInterval\b|\bcron\b|\bon a (?:fixed )?schedule\b|\bscheduled (?:job|task|run|workflow)s?\b`,
+  String.raw`\b(?:render|retry|event|polling|tick) loops?\b|\b(?:a|the) loops?\b|\bloops? (?:over|through|across)\b`,
+  String.raw`\brender paths?\b|\bre-?render(?:s|ed|ing)?\b`,
+  String.raw`\b(?:realtime|real-time|websocket|live|push) subscriptions?\b`,
+  String.raw`\b(?:call|quer(?:y|ie)|read|fetch(?:e)?)s? (?:the|a|an|one) \w+ (?:for|per) (?:each|every)\b`,
+  String.raw`\bper-item\b|\b(?:for|per) (?:each|every) item\b|\b(?:quer(?:y|ies)|calls?|requests?|fetch(?:es)?|reads?) (?:for|per) (?:each|every) \w+`,
+].join("|"), "i")
+
+/** The verb "render". It reads the case, because "Render" is also the host of the API. "Renders", "Rendered" and "Rendering" always count, because the host name never inflects. A bare capital "Render" counts only before the thing it draws: a determiner, a pronoun or a code name. A file name such as `render.yaml` stays out. */
+const RENDER_WORK = /\brender(?:s|ed|ing)?\b(?![./_-]\w)|\bRender(?:s|ed|ing)\b(?![./_-]\w)|\bRender (?:(?:only|just) )?(?:`|(?:the|a|an|all|any|both|each|every|one|some|its|our|their|your|this|that|these|those|it|them)\b)/
+
+/** True when the Scope or Technical details section of a ticket body says that the ticket adds repeated or high-volume work. */
+export const addsRepeatedWork = (body) => ["## Scope", "## Technical details"].some((heading) => {
+  const section = sectionOf(body, heading) ?? ""
+  return REPEATED_WORK.test(section) || RENDER_WORK.test(section)
+})
+
+/** The `Cost:` shape: a unit of work, a number at today's size and a number at ten times that size, then the limit. */
+const COST_SHAPE = /^[^:]*\S[^:]*:[^:]*\d[^:]*\band\b[^:]*(?:\d|\bten\b)[^:]*:[ \t]*\S/i
+
+/** True when the `## Best approach` section has a `Cost:` line of the right shape. */
+export const hasCostLine = (body) => labelled(sectionOf(body, "## Best approach") ?? "", "Cost").some((text) => COST_SHAPE.test(text))
+
 /** The `## Best approach` section of a ticket body as `{ precedents, measure, rejected }`, or null when the body has none. `measure` is what `measureOf` returns. `rejected` lists the text of each `Rejected:` line. */
 export const bestApproachOf = (body) => {
   const section = sectionOf(body, "## Best approach")
@@ -386,13 +500,19 @@ const samePath = (first, second) => first === second || (first.endsWith("/") && 
 
 const isPrimitive = (path, primitives) => (primitives === null ? DEFAULT_PRIMITIVE.test(path) : primitives.some((entry) => samePath(entry, path)))
 
+/** The lock labels that a ticket filed by the driver carries. The driver removes them itself, because only the owner adds one. */
+export const driverLockedLabels = (ticket) => (!isNotice(ticket) && FILED_BY_DRIVER.test(lf(ticket.body)) ? (ticket.labels ?? []).filter((label) => LOCK_LABELS.includes(label)) : [])
+
+/** True for a refusal about the part comments of a ticket. A worker writes the body only, so it cannot clear this refusal. */
+export const isPartProblem = (problem) => /^(?:The comment |Part \d+ has two live comments|The part heading |The edit changes the number of part )/.test(problem)
+
 /**
  * The only ticket check. It returns the reasons that the ticket is refused, and an empty list when the ticket is sound.
  * `ticket`: `{ number, body, labels, comments, edits }`. `edits` lists `{ before, after }` texts of the part comments that a write changes.
  * `board`: the other tickets, open or closed, with `number` and `body`. `readBoardFor` reads them. `primitives` replaces the list that `lint-changed.mjs` gives.
  */
 export const checkTicket = (ticket, board = [], { primitives = primitiveList() } = {}) => {
-  if ((ticket.labels ?? []).includes(NOTICE_LABEL)) return []
+  if (isNotice(ticket)) return []
   const problems = []
   const comments = (ticket.comments ?? []).filter((entry) => (entry.kind ?? null) === null)
   const fault = partProblem(comments)
@@ -418,6 +538,10 @@ export const checkTicket = (ticket, board = [], { primitives = primitiveList() }
     if (best.precedents.length === 0) problems.push(NO_PRECEDENT)
     else if (best.precedents.some((entry) => !entry.none && entry.link === null)) problems.push(NO_PRECEDENT_LINK)
     if (best.measure === null) problems.push(NO_MEASURE)
+    if (addsRepeatedWork(ticket.body)) {
+      if (!hasCostLine(ticket.body)) problems.push(NO_COST)
+      if (best.measure?.real === false) problems.push(NO_REAL_MEASURE)
+    }
   }
   const place = everyPlaceOf(ticket.body)
   if (place === null) problems.push(NO_EVERY_PLACE)
@@ -430,11 +554,14 @@ export const checkTicket = (ticket, board = [], { primitives = primitiveList() }
     const earlier = board.filter((other) => other.number !== ticket.number && classOf(other.body)?.toLowerCase() === name.toLowerCase())
       .map((other) => ({ number: other.number, paths: permanentFixOf(other.body)?.paths ?? [] })).filter((other) => other.paths.length > 0)
     if (earlier.length > 0 && !earlier.some((other) => other.paths.some((path) => fix.paths.some((own) => samePath(own, path))))) {
-      problems.push(`The class "${name}" repeats ${earlier.map((other) => `#${other.number}`).join(", ")}. Name the code of that ticket in the \`## Permanent fix\` section: ${earlier.flatMap((other) => other.paths).slice(0, 6).join(", ")}.`)
+      problems.push(`The class "${name}" repeats ${earlier.map((other) => `#${other.number}`).join(", ")}. Name the code of that ticket in the \`## Permanent fix\` section: ${earlier.flatMap((other) => other.paths).join(", ")}.`)
     }
   }
-  if (FILED_BY_DRIVER.test(lf(ticket.body))) {
-    const locked = labels.filter((label) => LOCK_LABELS.includes(label))
+  for (const text of laterEventCriteria(ticket.body ?? "")) {
+    problems.push(`The acceptance criterion "${text}" counts later events, so no build can finish it. Write a check that holds it at each event (a test, a stage budget or a CI gate) as the criterion, and keep the count in the \`Measure:\` line.`)
+  }
+  {
+    const locked = driverLockedLabels(ticket)
     if (locked.length > 0) problems.push(`A ticket that the driver filed never carries ${locked.map((label) => `\`${label}\``).join(" or ")}. Only the owner adds that label.`)
   }
   return problems
@@ -446,10 +573,18 @@ const normalizeComment = (comment) => ({
   author: comment.author?.login ?? null,
   body: comment.body,
   createdAt: comment.createdAt,
+  editedAt: comment.lastEditedAt ?? null,
   kind: MARKER.exec(comment.body)?.[1] ?? null,
+  guardHead: GUARD_MARKER.exec(comment.body)?.[1] ?? null,
 })
 
-const normalizePull = (raw, ticketRepository) => {
+/** The comments of a pull request that the driver reads: a driver marker, a Deleted test guard marker, a `@pullfrog review` request or a comment of the `pullfrog` login. Takes the raw nodes of the `comments` connection. */
+export const normalizePullComments = (rawNodes) =>
+  rawNodes
+    .filter((comment) => MARKER.test(comment.body) || GUARD_MARKER.test(comment.body) || /@pullfrog review/.test(comment.body) || botLogin(comment.author) === "pullfrog")
+    .map(normalizeComment)
+
+const normalizePull = (raw, ticketRepository, former = [], projectOwner = null) => {
   const protection = raw.baseRef?.branchProtectionRule
   return {
     number: raw.number,
@@ -465,13 +600,18 @@ const normalizePull = (raw, ticketRepository) => {
     baseSha: raw.baseRefOid,
     mergeState: raw.mergeStateStatus,
     body: raw.body ?? "",
-    tracks: tracksOf(raw.body ?? "", ticketRepository),
+    tracks: tracksOf(raw.body ?? "", ticketRepository, former),
     changedFiles: raw.changedFiles,
-    // The driver sets `files` and `commitMessages` from git before it plans: the query reads no file list, which GitHub cuts at 100.
+    diffFiles: Array.isArray(raw.files?.nodes)
+      ? raw.files.nodes.map((file) => ({ path: file.path, status: file.changeType ?? null, additions: file.additions ?? 0, deletions: file.deletions ?? 0 }))
+      : null,
+    // The driver sets `files` and `commitMessages` from git before it plans: `files` holds every path past 100 and both sides of a rename.
     files: null,
     commitMessages: null,
     ticketRepository,
-    commits: nodes(raw.commits).map(({ commit }) => ({ sha: commit.oid, parents: commit.parents.totalCount, checkState: commit.statusCheckRollup?.state ?? null })),
+    formerTicketRepositories: former,
+    projectOwner,
+    commits: nodes(raw.commits).map(({ commit }) => ({ sha: commit.oid, authoredAt: commit.authoredDate ?? null, parents: commit.parents.totalCount, checkState: commit.statusCheckRollup?.state ?? null })),
     mergeCommit: raw.mergeCommit?.oid ?? null,
     checks: nodes(raw.statusCheckRollup?.contexts),
     checksComplete: raw.statusCheckRollup === null || raw.statusCheckRollup?.contexts?.pageInfo?.hasNextPage === false,
@@ -483,13 +623,16 @@ const normalizePull = (raw, ticketRepository) => {
       body: review.body ?? "",
       author: botLogin(review.author),
       blocking: [
-        ...nodes(review.comments).filter((comment) => comment.body.startsWith("BLOCKING:")).map((comment) => ({ path: comment.path, line: comment.line, body: comment.body })),
+        ...nodes(review.comments).flatMap((comment) => {
+          const finding = FINDING_HEAD.exec(comment.body)
+          return finding ? [{ path: comment.path, line: comment.line, body: finding[1] }] : []
+        }),
         ...bodyFindings(review.body ?? ""),
       ],
     })),
     threads: nodes(raw.reviewThreads).map((thread) => ({ id: thread.id, resolved: thread.isResolved, author: botLogin(thread.comments?.nodes?.[0]?.author) })),
     threadsComplete: raw.reviewThreads?.pageInfo?.hasNextPage === false,
-    comments: nodes(raw.comments).filter((comment) => MARKER.test(comment.body) || /@pullfrog review/.test(comment.body)).map(normalizeComment),
+    comments: normalizePullComments(nodes(raw.comments)),
   }
 }
 
@@ -538,12 +681,13 @@ export const readRepositoryState = async (repositoryKey, { knownNumbers = [], ..
   for (let start = 0; start < unread.length; start += PULLS_PER_STATE_QUERY) {
     for (const part of await readBatch(unread.slice(start, start + PULLS_PER_STATE_QUERY), read)) Object.assign(raw, part)
   }
-  const pulls = open.map((number) => normalizePull(raw[`pr${number}`], api.config.tickets.repository))
+  const ticketsOf = api.tickets()
+  const pulls = open.map((number) => normalizePull(raw[`pr${number}`], ticketsOf.repository, ticketsOf.formerRepositories, ticketsOf.projectOwner))
   return { repositoryKey, slug, defaultBranch: first.defaultBranchRef.name, numbers: open, pulls }
 }
 
 const readMoreComments = async (api, number, after) => {
-  const { owner, name } = splitSlug(api.config.tickets.repository)
+  const { owner, name } = splitSlug(api.slugOf("tickets"))
   const comments = []
   for (let cursor = after; cursor !== null;) {
     const page = (await graphql(api, MORE_COMMENTS_QUERY, { owner, name, number, after: cursor })).repository.issue.comments
@@ -554,39 +698,107 @@ const readMoreComments = async (api, number, after) => {
 }
 
 const readAllBlockers = async (api, number) => {
-  const { owner, name } = splitSlug(api.config.tickets.repository)
+  const { owner, name } = splitSlug(api.slugOf("tickets"))
   return nodes((await graphql(api, ALL_BLOCKERS_QUERY, { owner, name, number })).repository.issue.blockedBy)
 }
 
-/** Every open ticket with its labels, blockers and comments. */
-export const readTickets = async (seams = {}) => {
-  const api = bind(seams)
-  const { owner, name } = splitSlug(api.config.tickets.repository)
-  const tickets = []
+const ticketOf = async (api, issue) => {
+  const labels = labelNames(issue.labels)
+  const [more, blockers] = await Promise.all([
+    issue.comments.pageInfo.hasNextPage ? readMoreComments(api, issue.number, issue.comments.pageInfo.endCursor) : [],
+    nodes(issue.blockedBy).length < BLOCKERS_PER_PAGE ? nodes(issue.blockedBy) : readAllBlockers(api, issue.number),
+  ])
+  return {
+    number: issue.number,
+    title: issue.title,
+    body: issue.body ?? "",
+    createdAt: issue.createdAt ?? null,
+    bodyEditedAt: issue.lastEditedAt ?? null,
+    labels,
+    repoKey: repoKeyOf(labels),
+    blockedBy: blockers.map((blocker) => {
+      const blockerLabels = labelNames(blocker.labels)
+      return { number: blocker.number, open: blocker.state === "OPEN", labels: blockerLabels, repoKey: repoKeyOf(blockerLabels) }
+    }),
+    comments: [...issue.comments.nodes, ...more].map(normalizeComment),
+  }
+}
+
+/** Every open ticket, in the order of the pages. The extra comment and blocker reads of one page run together, and while the next page reads. */
+const readAllTickets = async (api) => {
+  const { owner, name } = splitSlug(api.slugOf("tickets"))
+  const pages = []
   for (let after = null; ;) {
     const page = (await graphql(api, TICKETS_QUERY, after === null ? { owner, name } : { owner, name, after })).repository.issues
-    for (const issue of page.nodes) {
-      const labels = labelNames(issue.labels)
-      const more = issue.comments.pageInfo.hasNextPage ? await readMoreComments(api, issue.number, issue.comments.pageInfo.endCursor) : []
-      const blockers = nodes(issue.blockedBy).length < BLOCKERS_PER_PAGE ? nodes(issue.blockedBy) : await readAllBlockers(api, issue.number)
-      tickets.push({
-        number: issue.number,
-        title: issue.title,
-        body: issue.body ?? "",
-        createdAt: issue.createdAt ?? null,
-        labels,
-        repoKey: repoKeyOf(labels),
-        blockedBy: blockers.map((blocker) => {
-          const blockerLabels = labelNames(blocker.labels)
-          return { number: blocker.number, open: blocker.state === "OPEN", labels: blockerLabels, repoKey: repoKeyOf(blockerLabels) }
-        }),
-        comments: [...issue.comments.nodes, ...more].map(normalizeComment),
-      })
-    }
-    if (!page.pageInfo.hasNextPage) return tickets
+    const tickets = Promise.all(page.nodes.map((issue) => ticketOf(api, issue)))
+    // The next page reads before this batch is awaited, so a failed batch needs a handler now. The await below still throws it.
+    tickets.catch(() => {})
+    pages.push(tickets)
+    if (!page.pageInfo.hasNextPage) return (await Promise.all(pages)).flat()
     after = page.pageInfo.endCursor
   }
 }
+
+/** Every ticket that changed since `since` (an ISO time), open or closed: `{ open, ticket }` for each. A closed ticket has no read of extra comments. */
+const readChangedTickets = async (api, since) => {
+  const { owner, name } = splitSlug(api.slugOf("tickets"))
+  const changed = []
+  for (let after = null; ;) {
+    const page = (await graphql(api, CHANGED_TICKETS_QUERY, after === null ? { owner, name, since } : { owner, name, since, after })).repository.issues
+    changed.push(...await Promise.all(page.nodes.map(async (issue) => ({ open: issue.state === "OPEN", ticket: await ticketOf(api, issue) }))))
+    if (!page.pageInfo.hasNextPage) return changed
+    after = page.pageInfo.endCursor
+  }
+}
+
+/** A full read of the board after this long, so a change that the incremental read cannot see (a blocker of another repository) shows within it. */
+export const TICKET_FULL_READ_MS = 10 * 60 * 1000
+/** An incremental read starts this long before the last read began, so a clock difference or a change during that read is never missed. A ticket read twice is the same ticket. */
+const TICKET_READ_OVERLAP_MS = 2 * 60 * 1000
+const byCreation = (left, right) => (left.createdAt ?? "").localeCompare(right.createdAt ?? "") || left.number - right.number
+
+/**
+ * A reader of the open tickets that keeps the board between its calls. The first call reads every ticket. Each later call asks GitHub
+ * only for the tickets that changed since the last read (`issues(filterBy: { since })`, 2 points) and merges them into the board:
+ * a ticket that is no longer open leaves it, a changed ticket replaces its old copy, and a blocker that changed updates each ticket that it blocks.
+ * A new reader (a restart) and a board older than `TICKET_FULL_READ_MS` read every ticket again. A failed read leaves the board as it was.
+ * `now` is the clock. The result is a copy that the caller may change. Precedent: GitHub tells a polling client to ask only for what changed
+ * (https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api).
+ */
+export const ticketReader = ({ now = Date.now } = {}) => {
+  let board = null
+  return async (seams = {}) => {
+    const api = bind(seams)
+    const startedAt = now()
+    if (board === null || startedAt - board.fullAt >= TICKET_FULL_READ_MS) {
+      const tickets = await readAllTickets(api)
+      board = { tickets: new Map(tickets.map((ticket) => [ticket.number, ticket])), readAt: startedAt, fullAt: startedAt }
+      return structuredClone(tickets)
+    }
+    const changed = await readChangedTickets(api, new Date(board.readAt - TICKET_READ_OVERLAP_MS).toISOString())
+    const tickets = new Map(board.tickets)
+    const changedByNumber = new Map(changed.map(({ open, ticket }) => [ticket.number, { open, ticket }]))
+    // A ticket that the board knows keeps its place. A new ticket goes last, as the creation order of a full read puts it.
+    const created = [...changedByNumber.values()].filter(({ open, ticket }) => open && !tickets.has(ticket.number)).map(({ ticket }) => ticket).sort(byCreation)
+    for (const [number, { open, ticket }] of changedByNumber) {
+      if (!open) tickets.delete(number)
+      else if (tickets.has(number)) tickets.set(number, ticket)
+    }
+    for (const ticket of created) tickets.set(ticket.number, ticket)
+    for (const [number, ticket] of tickets) {
+      if (!ticket.blockedBy.some((blocker) => changedByNumber.has(blocker.number))) continue
+      tickets.set(number, { ...ticket, blockedBy: ticket.blockedBy.map((blocker) => {
+        const changedBlocker = changedByNumber.get(blocker.number)
+        return changedBlocker === undefined ? blocker : { number: blocker.number, open: changedBlocker.open, labels: changedBlocker.ticket.labels, repoKey: changedBlocker.ticket.repoKey }
+      }) })
+    }
+    board = { tickets, readAt: startedAt, fullAt: board.fullAt }
+    return structuredClone([...tickets.values()])
+  }
+}
+
+/** Every open ticket with its labels, blockers and comments, in the order of the pages. A failed read fails the whole call, so no caller gets a partial list. */
+export const readTickets = async (seams = {}) => readAllTickets(bind(seams))
 
 /**
  * The other tickets, open or closed, that name the class of `ticket`, for `checkTicket`. A ticket with no `Class:` line needs none, so the read is empty.
@@ -597,16 +809,16 @@ export const readBoardFor = async (ticket, seams = {}) => {
   if (name === null) return []
   const api = bind(seams)
   const phrase = `"Class: ${name.replace(/"/g, " ")}" in:body`
-  const listed = parseJson("gh issue list", await api.run(["issue", "list", "--repo", api.config.tickets.repository, "--state", "all", "--search", phrase, "--limit", "200", "--json", "number,state,body"]))
-  return listed.filter((other) => other.number !== ticket.number).map((other) => ({ number: other.number, state: other.state, body: other.body ?? "" }))
+  const listed = parseJson("gh issue list", await api.run(["issue", "list", "--repo", api.slugOf("tickets"), "--state", "all", "--search", phrase, "--limit", "200", "--json", "number,state,body,labels"]))
+  return listed.filter((other) => other.number !== ticket.number && !isNotice(other)).map((other) => ({ number: other.number, state: other.state, body: other.body ?? "" }))
 }
 
 const TICKET_QUERY = `query DriveTicket($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     issue(number: $number) {
-      number title body state createdAt
+      number title body state createdAt lastEditedAt
       labels(first: 50) { nodes { name } }
-      comments(first: 100) { pageInfo { hasNextPage endCursor } nodes { id url body createdAt author { login } } }
+      comments(first: 100) { pageInfo { hasNextPage endCursor } nodes { id url body createdAt lastEditedAt author { login } } }
     }
   }
 }`
@@ -614,17 +826,17 @@ const TICKET_QUERY = `query DriveTicket($owner: String!, $name: String!, $number
 /** One ticket, open or closed, with its body, state, labels and every comment. */
 export const readTicket = async (number, seams = {}) => {
   const api = bind(seams)
-  const { owner, name } = splitSlug(api.config.tickets.repository)
+  const { owner, name } = splitSlug(api.slugOf("tickets"))
   const issue = (await graphql(api, TICKET_QUERY, { owner, name, number })).repository.issue
   if (!issue) throw new Error(`Ticket ${number} does not exist`)
   const more = issue.comments.pageInfo.hasNextPage ? await readMoreComments(api, number, issue.comments.pageInfo.endCursor) : []
-  return { number: issue.number, title: issue.title, body: issue.body ?? "", state: issue.state, createdAt: issue.createdAt, labels: labelNames(issue.labels), comments: [...issue.comments.nodes, ...more].map(normalizeComment) }
+  return { number: issue.number, title: issue.title, body: issue.body ?? "", state: issue.state, createdAt: issue.createdAt, bodyEditedAt: issue.lastEditedAt ?? null, labels: labelNames(issue.labels), comments: [...issue.comments.nodes, ...more].map(normalizeComment) }
 }
 
 /** Replaces the body of a ticket. The body goes on stdin, because a body can be long. */
 export const updateBody = async (number, body, seams = {}) => {
   const api = bind(seams)
-  await api.run(["issue", "edit", String(number), "--repo", api.config.tickets.repository, "--body-file", "-"], { input: nonEmpty(body, "ticket body") })
+  await api.run(["issue", "edit", String(number), "--repo", api.slugOf("tickets"), "--body-file", "-"], { input: nonEmpty(body, "ticket body") })
 }
 
 /** The `deploy-first:<environment>/<task>` holds a ticket label list carries. */
@@ -688,6 +900,9 @@ const checkFailures = (pull) => {
   return [...missing.map((need) => `required-check-missing:${need.context}`), ...newest.filter((check) => !check.passed && check.appId !== PULLFROG_APP_ID).map((check) => `check-not-green:${check.name}`)]
 }
 
+/** True when every check of the head reports and passes, as the merge bar counts it. */
+export const checksGreen = (pull) => checkFailures(pull).length === 0
+
 /** True when GitHub can block the merge for a check that this pull request removes: the protection requires it and the head never reports it. The driver removes it from the protection before the merge. */
 const blockedByRemovedCheck = (pull) => {
   if (pull.mergeState !== "BLOCKED") return false
@@ -698,9 +913,15 @@ const blockedByRemovedCheck = (pull) => {
 
 const inWholeDiffWindow = (body) => Buffer.from(body).subarray(0, WHOLE_DIFF_WINDOW_BYTES).toString().includes("Whole diff:")
 
-/** True when the pull request needs an approval-head whole-diff pass: a fix launch, over 30 changed files, or a dependency manifest. */
+/** True when the Deleted test guard commented on the head: a lost test that only the review can judge. */
+export const guardOwesReview = (pull) => (pull.comments ?? []).some((comment) => comment.guardHead === pull.headSha && comment.author === GUARD_AUTHOR)
+
+/**
+ * True when the pull request needs an approval-head whole-diff pass: a fix launch, over 30 changed files, a dependency manifest,
+ * or a lost test that the Deleted test guard cannot judge. The review reads the comment of the guard in that pass.
+ */
 export const needsWholeDiff = (pull, { fixLaunches = 0 } = {}) =>
-  fixLaunches > 0 || pull.changedFiles > WHOLE_DIFF_FILES || (pull.files ?? []).some((file) => MANIFEST_FILE.test(file))
+  fixLaunches > 0 || pull.changedFiles > WHOLE_DIFF_FILES || (pull.files ?? []).some((file) => MANIFEST_FILE.test(file)) || guardOwesReview(pull)
 
 /**
  * An APPROVED whole-diff review submitted after the driver's request for its own commit. It covers the head at that
@@ -731,6 +952,27 @@ export const approvalTime = (pull) => newestReview(pull)?.submittedAt ?? null
 export const carriedApproval = (pull) => {
   const review = newestReview(pull)
   return review !== null && review.state === "APPROVED" && review.commit !== pull.headSha && (pull.sameDiffAs ?? []).includes(review.commit) ? review : null
+}
+
+/** The identity of a BLOCKING finding across reviews: its file and its text. A line number moves with a fix push, so it is no part of it. A reworded finding counts as new. */
+const findingKey = ({ path, body }) => `${path} ${body.replace(/<!--[\s\S]*?(?:-->|$)/g, "").replace(/(\.\w+):\d+/g, "$1").replace(/\s+/g, " ").trim()}`
+
+/**
+ * The BLOCKING findings that fix workers settled, or null when the head has had no complete blocking round. A review pass opens a round
+ * when it names a finding that no earlier pass named. Each such pass is at an earlier commit, and a fix launch carried it
+ * (`answeredReviews` holds its time). A launch that never read the review settles nothing.
+ */
+export const fixedBlockingFindings = (pull, answeredReviews = []) => {
+  const known = new Set()
+  const settled = []
+  for (const pass of pull.reviews.filter(isReviewPass).sort((first, second) => first.submittedAt.localeCompare(second.submittedAt))) {
+    const added = (pass.blocking ?? []).filter((finding) => !known.has(findingKey(finding)))
+    if (added.length === 0) continue
+    if (pass.commit === pull.headSha || !answeredReviews.includes(pass.submittedAt)) return null
+    for (const finding of added) known.add(findingKey(finding))
+    settled.push(...added)
+  }
+  return settled.length === 0 ? null : settled
 }
 
 /** The first of major, minor and patch that differs between two dotted versions, or null when either is not numeric. */
@@ -791,7 +1033,7 @@ const awaitsChecks = (pull, lintCheck) => {
  * result: a Lint that runs or can still come, and a check list that ends early, already fail the bar, so they add none.
  */
 const diffFailures = (pull, context) => {
-  if (!Array.isArray(pull.files) || !Array.isArray(pull.commitMessages)) return ["diff-unknown"]
+  if (!Array.isArray(pull.files) || !Array.isArray(pull.commitMessages) || pull.diffFiles === null) return ["diff-unknown"]
   const failed = []
   if (context.lintCheck && pull.checksComplete && pull.files.some((file) => LINTABLE_PATH.test(file))) {
     const lint = newestCheckNamed(pull, context.lintCheck)
@@ -799,9 +1041,23 @@ const diffFailures = (pull, context) => {
     const green = lint !== null && (lint.node.__typename === "CheckRun" ? lint.node.status === "COMPLETED" && lint.node.conclusion === "SUCCESS" : lint.node.state === "SUCCESS")
     if (!green && !running) failed.push("lint-missing")
   }
-  if (pull.commitMessages.some((text) => closesTicket(text, pull.ticketRepository))) failed.push("closing-keyword")
-  if (closesTicket(pull.body, pull.ticketRepository)) failed.push(BODY_KEYWORD_FAILURE)
+  if (pull.commitMessages.some((text) => closesTicket(text, pull.ticketRepository, pull.formerTicketRepositories ?? []))) failed.push("closing-keyword")
+  if (closesTicket(pull.body, pull.ticketRepository, pull.formerTicketRepositories ?? [])) failed.push(BODY_KEYWORD_FAILURE)
   return failed
+}
+
+/**
+ * The `overCap` reasons of a pull request (`size-over-cap:<n>`, `files-over-cap:<n>`, `chromium-deletions-over-cap:<n>`), or an
+ * empty list. GitHub cuts `files(first: 100)` at 100, so a pull request with more than 100 files is over the cap.
+ */
+export const pullOverCap = (pull, { proved, cwd, base = pull.baseSha, head = pull.headSha } = {}) => {
+  const files = Array.isArray(pull.diffFiles) ? pull.diffFiles : []
+  const reasons = overCap(files, { ...(proved ? { proved } : {}), ...(cwd ? { cwd, base, head } : {}) })
+  const totalFiles = Math.max(pull.changedFiles ?? 0, files.length)
+  if (totalFiles > PULL_FILES_LIMIT && !reasons.some((reason) => reason.startsWith("files-over-cap:"))) {
+    reasons.push(`files-over-cap:${totalFiles}`)
+  }
+  return reasons
 }
 
 /** True when a changed file is one of the paths, or sits under one that ends in a slash. */
@@ -812,7 +1068,7 @@ export const touchesPath = (files, paths) => paths.some((path) => files.some((fi
  * `permanentFix`: `{ section, paths, changedOnMain }`. A `none` section skips the check. A path that the section names must change in
  * this pull request or on main after the ticket was created.
  */
-const fixFailures = (pull, fix) => {
+export const fixFailures = (pull, fix) => {
   if (!fix || !REMAINING_NONE.test(pull.body ?? "") || fix.section === "none") return []
   if (fix.section === "missing" || fix.paths.length === 0) return ["permanent-fix-missing"]
   return fix.changedOnMain || (Array.isArray(pull.files) && touchesPath(pull.files, fix.paths)) ? [] : ["permanent-fix-unchanged"]
@@ -821,9 +1077,9 @@ const fixFailures = (pull, fix) => {
 /** The locked paths that a Bug ticket with the `design-system` label may change besides the paths of its permanent fix: the lint of the changed files and its test, for a fix that names a rule or a primitive. */
 const CLASS_LINT_PATHS = ["tools/lint-changed.mjs", "tools/__tests__/lint-changed.mjs", "tools/__tests__/lint-changed.test.mjs"]
 
-/** The `gate-review` records posted on `pull` by the owner of `pull.ticketRepository`, oldest first. */
+/** The `gate-review` records posted on `pull` by `pull.projectOwner`, oldest first. */
 export const ownerGateReviewsOf = (pull) => {
-  const owner = typeof pull.ticketRepository === "string" && pull.ticketRepository.includes("/") ? pull.ticketRepository.split("/")[0] : null
+  const owner = typeof pull.projectOwner === "string" && pull.projectOwner !== "" ? pull.projectOwner : null
   if (!owner) return []
   return (pull.comments ?? [])
     .filter((entry) => entry.kind === "gate-review" && entry.author === owner)
@@ -831,15 +1087,18 @@ export const ownerGateReviewsOf = (pull) => {
     .filter((entry) => entry !== null)
 }
 
-/** The `lock-review` records posted on `pull` by the owner of `pull.ticketRepository` that cover `pull.headSha` (or an earlier commit with the same own diff), oldest first. */
+/** The `lock-review` records posted on `pull` by `pull.projectOwner` that cover `pull.headSha` (or an earlier commit with the same own diff), oldest first. */
 export const ownerLockReviewsOf = (pull) => {
-  const owner = typeof pull.ticketRepository === "string" && pull.ticketRepository.includes("/") ? pull.ticketRepository.split("/")[0] : null
+  const owner = typeof pull.projectOwner === "string" && pull.projectOwner !== "" ? pull.projectOwner : null
   if (!owner) return []
   return (pull.comments ?? [])
     .filter((entry) => entry.kind === LOCK_REVIEW_KIND && entry.author === owner)
     .map((entry) => parseLockReviewComment(MARKER.test(entry.body ?? "") ? entry.body.split("\n").slice(1).join("\n") : entry.body))
     .filter((entry) => entry !== null && (entry.head === pull.headSha || (pull.sameDiffAs ?? []).includes(entry.head)))
 }
+
+/** The newest owner-authored `gate-review` record that covers `pull.headSha` (or an earlier commit with the same own diff), or null. */
+export const gateReviewOf = (pull) => ownerGateReviewsOf(pull).filter((entry) => entry.head === pull.headSha || (pull.sameDiffAs ?? []).includes(entry.head)).at(-1) ?? null
 
 /**
  * True when a pull request carries a valid `gate` seal at its head: `ticketLabels` holds `gate`, or `pull.labels` holds `gate` and
@@ -860,13 +1119,14 @@ export const gateSealHolds = (pull, ticketLabels = []) => {
  * A label that lacks its seal gives `lock:<label>`: `design-system` reads `ticketLabels` only, while `gate` reads `gateSealHolds`. On a Bug ticket the `design-system` label
  * opens only the locked paths that `fixPaths` (the paths of its `## Permanent fix`) names, plus the lint of the changed files and its test when `fixPaths` names a rule or a
  * primitive. Any other locked path gives `lock-unnamed:design-system`. `pathLock` comes from `pathLockOf` and defaults to true so a call with no repository fails closed.
+ * The `flag:approved` lock (`lock.flag`) holds in every repository, so a false `pathLock` keeps it.
  */
 export const lockReport = (pull, { pathLock = true, ticketLabels = [], lock = {}, fixPaths = [], primitives = primitiveList() } = {}) => {
-  if (!pathLock || !Array.isArray(pull.files)) return []
+  if (!Array.isArray(pull.files)) return []
   const bug = ticketLabels.includes(BUG_LABEL)
   const names = (path) => fixPaths.some((own) => samePath(own, path))
   const opensLint = fixPaths.some((path) => path.startsWith("eslint-rules/") || isPrimitive(path, primitives))
-  return Object.entries(lockedPathsOf(pull.files, lock)).flatMap(([label, paths]) => {
+  return Object.entries(lockedPathsOf(pull.files, lock)).filter(([label]) => pathLock || label === FLAG_LABEL).flatMap(([label, paths]) => {
     const sealed = label === GATE_LABEL ? gateSealHolds(pull, ticketLabels) : ticketLabels.includes(label)
     if (!sealed) return [{ failure: `lock:${label}`, label, paths }]
     const unnamed = label === DESIGN_LABEL && bug ? paths.filter((path) => !names(path) && !(opensLint && CLASS_LINT_PATHS.includes(path))) : []
@@ -876,11 +1136,12 @@ export const lockReport = (pull, { pathLock = true, ticketLabels = [], lock = {}
 
 /**
  * The failed conditions of the merge bar at the exact head; an empty list means the bar holds.
- * `context`: `fixLaunches`, `wholeDiffRequests` (ISO time of the request, by head sha), `cleanMerges` (shas of empty
+ * `context`: `fixLaunches`, `answeredReviews` (the times of the reviews that a fix launch carried), `wholeDiffRequests` (ISO time of the request, by head sha), `cleanMerges` (shas of empty
  * remerge diffs), `blockers` (open blockedBy numbers), `ticketLabels` (label names of the tracked ticket), `reportHeld`
  * (true while a `needs-owner` report holds a pull request with no open ticket), `lintCheck` (the name of the lint check of the repository,
  * which `lintCheckOf` gives; none means the repository has no lint check and the bar asks for none), `permanentFix` (for the pull request
- * of a Bug ticket: `{ section: "paths" | "none" | "missing", paths, changedOnMain }`) and, for a Dependabot pull request, `updateTypes`. `pull.files` is the list of `git diff --name-only --no-renames` and `pull.commitMessages` the messages of the commits
+ * of a Bug ticket: `{ section: "paths" | "none" | "missing", paths, changedOnMain }`), `red` (the verdict of the red test check
+ * at the head; where `redApplies` holds, only `"red"` passes) and, for a Dependabot pull request, `updateTypes`. `pull.files` is the list of `git diff --name-only --no-renames` and `pull.commitMessages` the messages of the commits
  * between base and head, both read by the driver.
  */
 export const mergeBar = (pull, context = {}) => {
@@ -893,11 +1154,20 @@ export const mergeBar = (pull, context = {}) => {
   if (pull.requiredChecksChange?.head === null) failed.push("required-checks-invalid")
   failed.push(...checkFailures(pull))
   failed.push(...diffFailures(pull, context))
+  failed.push(...pullOverCap(pull, context))
   failed.push(...fixFailures(pull, context.permanentFix))
   failed.push(...lockReport(pull, context).map((entry) => entry.failure))
-  const review = newestReview(pull)
-  if (review === null || (review.commit !== pull.headSha && carriedApproval(pull) === null) || review.state !== "APPROVED") failed.push("review-not-approved-at-head")
-  if (needsWholeDiff(pull, context) && !wholeDiffApproved(pull, context)) failed.push("whole-diff-review-missing")
+  if (redApplies({ labels: context.ticketLabels, files: pull.files }) && context.red !== "red") failed.push(RED_BAR_FAILURE)
+  // A head after a complete blocking round needs the driver's own gate review of the new commits, not a second Pullfrog verdict.
+  if (fixedBlockingFindings(pull, context.answeredReviews) !== null) {
+    if (gateReviewOf(pull)?.verdict !== "pass") failed.push("gate-review-missing")
+    // The gate review reads no guard comment: the lost tests that only the review can judge need a whole-diff approval at this head too.
+    if (guardOwesReview(pull) && !wholeDiffApproved(pull, context)) failed.push("whole-diff-review-missing")
+  } else {
+    const review = newestReview(pull)
+    if (review === null || (review.commit !== pull.headSha && carriedApproval(pull) === null) || review.state !== "APPROVED") failed.push("review-not-approved-at-head")
+    if (needsWholeDiff(pull, context) && !wholeDiffApproved(pull, context)) failed.push("whole-diff-review-missing")
+  }
   if (!pull.threadsComplete) failed.push("threads-incomplete")
   const unresolved = pull.threads.filter((thread) => !thread.resolved).length
   if (unresolved > 0) failed.push(`threads-unresolved:${unresolved}`)
@@ -905,6 +1175,7 @@ export const mergeBar = (pull, context = {}) => {
   if ((context.blockers ?? []).length > 0) failed.push(`blocked-by:${context.blockers.join(",")}`)
   if (dependabot) failed.push(...dependabotFailures(context.updateTypes))
   if (pull.labels.includes(OWNER_LABEL) || (context.ticketLabels ?? []).includes(OWNER_LABEL) || context.reportHeld) failed.push("needs-owner")
+  if ((context.ticketLabels ?? []).includes(OWNER_WORK_LABEL)) failed.push(OWNER_WORK_LABEL)
   return failed
 }
 
@@ -938,11 +1209,15 @@ export const classifyCheckFailure = ({ name, failedSteps }) => {
 /** True while a job of one workflow run has not completed. GitHub refuses to rerun the failed jobs of such a run. */
 export const runInProgress = (pull, runId) => newestChecks(pull.checks).some((check) => check.node.__typename === "CheckRun" && check.node.status !== "COMPLETED" && /\/actions\/runs\/(\d+)/.exec(check.node.detailsUrl ?? "")?.[1] === runId)
 
-/** The names of the failed steps of one job of a workflow run. */
+/**
+ * The names of the failed steps of one job. The read names the job by its id, which stays the same across attempts: `gh run view`
+ * lists only the newest attempt, so after a rerun it no longer holds the job of the first attempt.
+ * https://docs.github.com/en/rest/actions/workflow-jobs#get-a-job-for-a-workflow-run
+ */
 export const readFailedSteps = async (repositoryKey, runId, jobId, seams = {}) => {
   const api = bind(seams)
-  const response = parseJson("gh run view", await api.run(["run", "view", String(runId), "--repo", api.slugOf(repositoryKey), "--json", "jobs"]))
-  return response.jobs.filter((job) => job.databaseId === jobId).flatMap((job) => job.steps.filter((step) => step.conclusion === "failure").map((step) => step.name))
+  const job = parseJson("gh api job", await api.run(["api", `repos/${api.slugOf(repositoryKey)}/actions/jobs/${jobId}`]))
+  return (job.steps ?? []).filter((step) => step.conclusion === "failure").map((step) => step.name)
 }
 
 /** The newest 200 `pullfrog.yml` runs of a repository. One list serves every pull request of the repository. */
@@ -1002,7 +1277,7 @@ export const pullfrogWeek = async (repositoryKey, sinceIso, seams = {}) => {
   return { pulls: pulls.length, minutes }
 }
 
-/** The newest deployment of an environment and task whose latest status is `success`, or null. */
+/** The newest deployment of an environment and task whose latest status is `success`, or null. It holds the `payload` that the release workflow wrote. */
 export const deployedAt = async (repositoryKey, environment, task, seams = {}) => {
   const api = bind(seams)
   const slug = api.slugOf(repositoryKey)
@@ -1010,7 +1285,7 @@ export const deployedAt = async (repositoryKey, environment, task, seams = {}) =
   const deployments = parseJson("gh api deployments", await api.run(["api", `repos/${slug}/deployments?${query}`]))
   for (const deployment of [...deployments].sort((first, second) => second.created_at.localeCompare(first.created_at))) {
     const latest = parseJson("gh api deployment statuses", await api.run(["api", `repos/${slug}/deployments/${deployment.id}/statuses?per_page=1`]))[0]
-    if (latest?.state === "success") return { id: deployment.id, sha: deployment.sha, createdAt: deployment.created_at }
+    if (latest?.state === "success") return { id: deployment.id, sha: deployment.sha, createdAt: deployment.created_at, payload: deployment.payload ?? {} }
   }
   return null
 }
@@ -1023,18 +1298,30 @@ export const isAncestor = async (repositoryKey, sha, ofSha, seams = {}) => {
   return status === "ahead" || status === "identical"
 }
 
-/** The merge commit of the newest merged pull request whose body holds `Tracks <ticket repository>#<N>`, or null. */
+/**
+ * The merge commit of the newest merged pull request whose body holds `Tracks <ticket repository>#<N>`, or null.
+ * GitHub search does not index every pull request, so the 100 recent merged pull requests of a plain list join the search result.
+ */
 export const trackedMergeSha = async (repositoryKey, ticketNumber, seams = {}) => {
   const api = bind(seams)
-  const ticketRepository = api.config.tickets.repository
-  const args = ["pr", "list", "--repo", api.slugOf(repositoryKey), "--state", "merged", "--search", `"Tracks ${ticketRepository}#${ticketNumber}" in:body`, "--json", "number,body,mergedAt,mergeCommit", "--limit", "50"]
-  const merged = parseJson("gh pr list", await api.run(args)).filter((pull) => tracksOf(pull.body, ticketRepository) === ticketNumber)
-  return merged.sort((first, second) => second.mergedAt.localeCompare(first.mergedAt))[0]?.mergeCommit?.oid ?? null
+  const { search, tracks } = trackedSearch(api.tickets(), ticketNumber)
+  const base = ["pr", "list", "--repo", api.slugOf(repositoryKey), "--state", "merged"]
+  const fields = ["--json", "number,body,mergedAt,mergeCommit"]
+  const [found, recent] = await Promise.all([
+    api.run([...base, "--search", search, ...fields, "--limit", "50"]),
+    api.run([...base, ...fields, "--limit", "100"]),
+  ])
+  const pulls = new Map([...parseJson("gh pr list", recent), ...parseJson("gh pr list", found)].map((pull) => [pull.number, pull]))
+  const merged = [...pulls.values()].filter((pull) => tracks(pull.body))
+  return merged.sort((first, second) => second.mergedAt.localeCompare(first.mergedAt))[0]?.mergeCommit.oid ?? null
 }
 
-/** The unmet holds of one blocker: each `deploy-first` label whose newest successful deployment does not contain the blocker's merge. */
+/**
+ * The unmet holds of one blocker: each `deploy-first` label whose newest successful deployment does not contain the blocker's merge.
+ * A blocker with no `deploy-first` label has no hold, so it reads nothing.
+ */
 export const unmetDeployFirst = async (blocker, seams = {}) => {
-  if (blocker.repoKey === null) return deployFirstHolds(blocker.labels)
+  if (blocker.repoKey === null || deployFirstHolds(blocker.labels).length === 0) return deployFirstHolds(blocker.labels)
   const mergeSha = await trackedMergeSha(blocker.repoKey, blocker.number, seams)
   const unmet = []
   for (const hold of deployFirstHolds(blocker.labels)) {
@@ -1153,6 +1440,12 @@ export const closePull = async (repositoryKey, number, seams = {}) => {
   await api.run(["api", `repos/${api.slugOf(repositoryKey)}/pulls/${number}`, "--method", "PATCH", "--input", "-"], { input: JSON.stringify({ state: "closed" }) })
 }
 
+/** Opens a closed pull request again (REST "Update a pull request", `state: open`: https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request). */
+export const reopenPull = async (repositoryKey, number, seams = {}) => {
+  const api = bind(seams)
+  await api.run(["api", `repos/${api.slugOf(repositoryKey)}/pulls/${number}`, "--method", "PATCH", "--input", "-"], { input: JSON.stringify({ state: "open" }) })
+}
+
 /** Deletes a remote branch by its name. */
 export const deleteBranch = async (repositoryKey, branch, seams = {}) => {
   const api = bind(seams)
@@ -1160,7 +1453,7 @@ export const deleteBranch = async (repositoryKey, branch, seams = {}) => {
 }
 
 const projectItemOf = async (api, number) => {
-  const { owner, name } = splitSlug(api.config.tickets.repository)
+  const { owner, name } = splitSlug(api.slugOf("tickets"))
   const issue = (await graphql(api, PROJECT_ITEMS_QUERY, { owner, name, number })).repository.issue
   return { contentId: issue.id, itemId: nodes(issue.projectItems).find((item) => item.project.id === api.config.tickets.projectId)?.id ?? null }
 }
@@ -1179,7 +1472,7 @@ export const setStatus = async (number, status, seams = {}) => {
 /** Closes a ticket as completed, then sets its Status to Done. */
 export const closeTicket = async (number, seams = {}) => {
   const api = bind(seams)
-  await api.run(["issue", "close", String(number), "--repo", api.config.tickets.repository, "--reason", "completed"])
+  await api.run(["issue", "close", String(number), "--repo", api.slugOf("tickets"), "--reason", "completed"])
   await setStatus(number, "Done", seams)
 }
 
@@ -1190,6 +1483,7 @@ export const closeTicket = async (number, seams = {}) => {
 export const createTicket = async ({ title, body, labels, milestone = null, status = "Todo", blockedBy = [], stopsUse = false }, seams = {}) => {
   const api = bind(seams)
   const { tickets } = api.config
+  const ticketRepository = api.slugOf("tickets")
   if (milestone !== null) throw new Error("The driver adapter does not set milestones")
   nonEmpty(title, "Ticket title")
   nonEmpty(body, "Ticket body")
@@ -1205,14 +1499,14 @@ export const createTicket = async ({ title, body, labels, milestone = null, stat
     if (!match) throw new Error(`Ticket blocker must be #N or N, got ${JSON.stringify(reference)}`)
     return match[1]
   }))]
-  for (const blocker of blockers) await api.run(["api", `repos/${tickets.repository}/issues/${blocker}`, "--jq", ".number"])
-  const created = (await api.run(["issue", "create", "--repo", tickets.repository, "--title", title, "--body-file", "-", ...[...new Set(labels)].flatMap((label) => ["--label", label])], { input: body })).trim()
-  const number = Number(new RegExp(`^https://github\\.com/${tickets.repository}/issues/([1-9]\\d*)$`).exec(created)?.[1])
-  if (!Number.isInteger(number)) throw new Error(`gh issue create printed no issue URL for ${tickets.repository}`)
+  for (const blocker of blockers) await api.run(["api", `repos/${ticketRepository}/issues/${blocker}`, "--jq", ".number"])
+  const created = (await api.run(["issue", "create", "--repo", ticketRepository, "--title", title, "--body-file", "-", ...[...new Set(labels)].flatMap((label) => ["--label", label])], { input: body })).trim()
+  const number = Number(new RegExp(`^https://github\\.com/${ticketRepository}/issues/([1-9]\\d*)$`).exec(created)?.[1])
+  if (!Number.isInteger(number)) throw new Error(`gh issue create printed no issue URL for ${ticketRepository}`)
   const { contentId } = await projectItemOf(api, number)
   await graphql(api, ADD_ITEM_MUTATION, { project: tickets.projectId, content: contentId })
   await setStatus(number, status, seams)
-  if (blockers.length > 0) await api.run(["issue", "edit", String(number), "--repo", tickets.repository, "--add-blocked-by", blockers.join(",")])
+  if (blockers.length > 0) await api.run(["issue", "edit", String(number), "--repo", ticketRepository, "--add-blocked-by", blockers.join(",")])
   return { number, url: created, title, milestone: null, status }
 }
 
@@ -1232,21 +1526,54 @@ export const sentryIssues = async (fetchJson, token) => {
   return issues
 }
 
+/** The latest event of a Sentry issue, or null when the answer is no event with tags (an empty object or a list). A failed read throws. */
+export const sentryLatestEvent = async (fetchJson, token, issue) => {
+  const { body } = await fetchJson(`https://sentry.io/api/0/organizations/${SENTRY_ORGANIZATION}/issues/${issue.id}/events/latest/`, { headers: { Authorization: `Bearer ${token}` } })
+  return body !== null && typeof body === "object" && !Array.isArray(body) && Array.isArray(body.tags) && body.tags.length > 0 ? body : null
+}
+
+/** Where each Sentry project ships: the repository, the production deployment task, and the Sentry release name that the deployment gives. Each name was read from the releases of the project on 2026-12-11. */
+const SENTRY_RELEASES = {
+  "orbit-api": { repoKey: "api", task: "deploy", name: ({ sha }) => `Orbit.Api@${sha}` },
+  "orbit-web": { repoKey: "ui", task: "deploy", name: ({ sha }) => sha },
+  "orbit-mobile": { repoKey: "ui", task: "android-release", name: ({ payload }) => `org.useorbit.app@${payload.app_version}+${payload.android_version_code}` },
+}
+
+/**
+ * The fix of a ticket in a Sentry project. `merged` is true when a merged pull request tracks the ticket. `release` is the Sentry release name of the production deployment that carries that merge, or null while no production deployment carries it.
+ * A ticket that closed with no merged pull request (a duplicate or a not-planned close) has no fix, and a project with no repository has none.
+ */
+export const sentryFixRelease = async (projectSlug, ticketNumber, seams = {}) => {
+  const target = SENTRY_RELEASES[projectSlug]
+  if (target === undefined) return { merged: false, release: null }
+  const mergeSha = await trackedMergeSha(target.repoKey, ticketNumber, seams)
+  if (mergeSha === null) return { merged: false, release: null }
+  const deployment = await deployedAt(target.repoKey, "production", target.task, seams)
+  return { merged: true, release: deployment !== null && (await isAncestor(target.repoKey, mergeSha, deployment.sha, seams)) ? target.name(deployment) : null }
+}
+
+/** Resolves a Sentry issue in a release: an event of an older release is no regression, and an event of a newer one reopens the issue. https://docs.sentry.io/api/events/update-an-issue/ */
+export const sentryResolve = async (fetchJson, token, issue, release) => {
+  await fetchJson(`https://sentry.io/api/0/organizations/${SENTRY_ORGANIZATION}/issues/${issue.id}/`, { method: "PUT", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ status: "resolved", statusDetails: { inRelease: release } }) })
+}
+
 /** True when `text` holds `needle` and the next character does not continue a word or a number (an alert url ends in its number). */
 export const holds = (text, needle) => new RegExp(`${escapeRegex(needle)}(?![A-Za-z0-9])`).test(text)
 
 /** True when `text` names the Sentry short id as a whole word: `ORBIT-API-1A` is not named by `ORBIT-API-1AB`. */
 const namesShortId = (text, shortId) => new RegExp(`(?<![A-Za-z0-9])${escapeRegex(shortId)}(?![A-Za-z0-9])`).test(text)
 
-/** The `Bug` ticket for a Sentry issue, or null for a project with no repository. A ticket holds the issue when it names the short id, the permalink or the `/issues/<id>/` path. A regressed issue also carries `regressedAt`, the time of its last event. */
-export const sentryCandidate = (issue) => {
+/** The `Bug` ticket for a Sentry issue, or null for a project with no repository. A ticket holds the issue when it names the short id, the permalink or the `/issues/<id>/` path. A regressed issue also carries `regressedAt`, the time of its last event. The body ends with the `## Event` section when the latest event of the issue is given. */
+export const sentryCandidate = (issue, event = null) => {
   const repoKey = SENTRY_REPO[issue.project?.slug]
   if (!repoKey) return null
   const suffix = ` (Sentry ${issue.shortId})`
+  const title = maskPrivate(issue.title)
   return {
     repoKey,
-    title: `${issue.title.slice(0, SENTRY_TITLE_LIMIT - suffix.length)}${suffix}`,
-    body: `${issue.title}\n\n${issue.permalink}\n\nProject: ${issue.project.slug}`,
+    title: `${title.slice(0, SENTRY_TITLE_LIMIT - suffix.length)}${suffix}`,
+    body: `${title}\n\n${issue.permalink}\n\nProject: ${issue.project.slug}${event === null ? "" : `\n\n${sentryEventSection(issue, event)}`}`,
+    issue,
     held: (text) => namesShortId(text, issue.shortId) || holds(text, issue.permalink) || holds(text, `/issues/${issue.id}/`),
     label: issue.permalink,
     finding: `sentry ${issue.shortId}`,
