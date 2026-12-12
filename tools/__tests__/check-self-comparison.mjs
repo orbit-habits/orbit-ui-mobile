@@ -50,6 +50,14 @@ export const cases = () => {
     ["a shared literal element", 'same("n", [a, 1], [b, 1])', /compares `1`/],
     ["an element beside a call", 'same("n", [f(1), a], [f(1), a])', /compares `a`/],
     ["a whitespace difference", "expect(a[ 0 ]).toBe(a[0])", /compares `a\[ 0 \]`/],
+    ["the json round trip instance", 'same("store-demo-accounts: the response is plain JSON", JSON.parse(JSON.stringify(response)), response)',
+      /tools\/__tests__\/a\.mjs:1: same\(\) compares `response` with its own JSON round trip/],
+    ["a json round trip on the right", 'same("n", r, JSON.parse(JSON.stringify(r)))', /same\(\) compares `r` with its own JSON round trip/],
+    ["a json round trip in an array", 'same("n", [JSON.parse(JSON.stringify(a)), b], [a, c])', /same\(\) compares `a` with its own JSON round trip/],
+    ["a json round trip with a replacer", 'same("n", JSON.parse(JSON.stringify(r, null, 2)), r)', /same\(\) compares `r` with its own JSON round trip/],
+    ["a json round trip in an object", 'same("n", { k: JSON.parse(JSON.stringify(r.x)) }, { k: r.x })', /same\(\) compares `r\.x` with its own JSON round trip/],
+    ["a stringify of a parse", 'same("n", JSON.stringify(JSON.parse(text)), text)', /same\(\) compares `text` with its own JSON round trip/],
+    ["a doubled json round trip", 'same("n", JSON.parse(JSON.stringify(JSON.parse(JSON.stringify(r)))), r)', /same\(\) compares `r` with its own JSON round trip/],
   ]) {
     const repository = stageRepository(label, { "tools/__tests__/a.mjs": `${source}\n` })
     scan(`rejects ${label}`, repository, { status: 1, stderr: form })
@@ -77,6 +85,12 @@ export const cases = () => {
     ["array holes", 'same("n", [, a], [, b])'],
     ["a fixture string that holds a hit", "const fixture = `same(\"n\", [a], [a]); x === x`"],
     ["a negated matcher", "expect(a).not.toBe(a)"],
+    ["a json round trip against another value", 'same("n", JSON.parse(JSON.stringify(a)), b)'],
+    ["a json round trip of a call", 'same("n", JSON.parse(JSON.stringify(f())), f())'],
+    ["a json round trip in assert.deepEqual", "assert.deepEqual(JSON.parse(JSON.stringify(r)), r)"],
+    ["a json round trip in isDeepStrictEqual", 'T("n", isDeepStrictEqual(JSON.parse(JSON.stringify(r)), r))'],
+    ["a json round trip in expect().toEqual", "expect(JSON.parse(JSON.stringify(r))).toEqual(r)"],
+    ["a json parse with a reviver", 'same("n", JSON.parse(JSON.stringify(r), reviver), r)'],
   ]) {
     const repository = stageRepository(label, { "tools/__tests__/a.mjs": `${source}\n` })
     scan(`accepts ${label}`, repository, { status: 0, stdout: /Self comparison guard passed\. 1 test files/ })
