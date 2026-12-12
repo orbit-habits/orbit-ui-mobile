@@ -89,6 +89,8 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   change. Its open pull request gets an apply-comment order and does not merge until the commits of that run reach it.
   A change that no merged pull request holds, after the last merge, gets one apply-comment order on main and never a build. The
   ticket closes only after that run. A re-plan hides no edit of a part, and the parts that a split posts are no change.
+  A stacked pull request whose parent closed unmerged is counted against main before its retarget. Over the size cap, it goes
+  to the re-plan run.
   A pull request that conflicts with main gets 2 merge-forward rounds, which the launch cap does not count. At the third
   conflict it goes to the re-plan run.
   While an open ticket or pull request carries parked, the driver starts one headless harness review by itself, 24 hours after
@@ -1924,14 +1926,23 @@ const ciSeenUntil = (pull) => {
  * is a change that the CI never tested together with the pull request. A commit that the head holds is tested, so it never counts: this ends
  * the loop that an update would start. A read that git cannot answer throws, so no merge goes out on a base that the driver did not see.
  */
-const sharedUnseenPaths = async (env, repoPath, pull, base) => {
+const sharedUnseenPaths = async (env, repoPath, pull, base, { held = new Set(), stacked = false } = {}) => {
   const seenUntil = ciSeenUntil(pull)
   const own = new Set(pull.files.filter((path) => CODE_PATH.test(path)))
   if (seenUntil === null || own.size === 0) return []
   await fetchPull(env, repoPath, pull, base)
-  const unseen = await env.git(repoPath, ["log", `--since=${new Date(seenUntil).toISOString()}`, "--format=", "--name-only", "--no-renames", "-z", `origin/${base}`, `^${pull.headSha}`])
+  // The CI of a stacked child ran against its parent branch and saw no commit of main, whatever its age: the read has no `--since` window. Every commit of main that its head lacks counts, except the `held` squash commits.
+  const since = stacked ? [] : [`--since=${new Date(seenUntil).toISOString()}`]
+  // Each commit comes as \x01<sha>, then its paths. `held` names the squash commits whose content the head holds: only those commits are dropped, so a commit of main that landed before them still counts.
+  const unseen = await env.git(repoPath, ["log", ...since, "--format=%x01%H", "--name-only", "--no-renames", "-z", `origin/${base}`, `^${pull.headSha}`])
   if (unseen.status !== 0) throw new Error(`git log of origin/${base} for ${pull.number} failed: ${unseen.stderr.trim()}`)
-  return [...new Set(unseen.stdout.split(/[\0\n]/).filter((path) => own.has(path)))].sort()
+  const paths = new Set()
+  let commit = null
+  for (const entry of unseen.stdout.split(/[\0\n]/)) {
+    if (entry.startsWith("\x01")) commit = entry.slice(1)
+    else if (own.has(entry) && !held.has(commit)) paths.add(entry)
+  }
+  return [...paths].sort()
 }
 
 /** The log reason of an update for shared paths: every path. */
@@ -1941,9 +1952,12 @@ const staleReason = (shared) => `main changed ${shared.join(", ")} after the CI 
  * Every plan of a repository ends before its first merge runs, so a merge of this tick is a commit that no plan read from main.
  * A planned merge into the default branch becomes an update when a pull request that merged earlier in the tick changed a code path that this one also changes.
  */
-const afterMergesOfTick = (ctx, pull, action) => {
-  if (pull.baseRef !== ctx.state.defaultBranch) return action
-  const landed = new Set([...ctx.mergedPulls].filter((other) => other.baseRef === ctx.state.defaultBranch).flatMap((other) => other.files ?? []))
+const afterMergesOfTick = (ctx, pull, action, plan) => {
+  // A stacked child that the plan retargets merges into the default branch too. Its head holds the pull requests below it, so their merges never count.
+  const retargeted = plan.some((entry) => entry.type === "retarget" && entry.base === ctx.state.defaultBranch)
+  if (pull.baseRef !== ctx.state.defaultBranch && !retargeted) return action
+  const below = retargeted ? pullsBelow(ctx.state.pulls, pull) : []
+  const landed = new Set([...ctx.mergedPulls].filter((other) => (other.retargetedTo ?? other.baseRef) === ctx.state.defaultBranch && !below.includes(other)).flatMap((other) => other.files ?? []))
   const shared = [...new Set((pull.files ?? []).filter((path) => CODE_PATH.test(path) && landed.has(path)))].sort()
   return shared.length === 0 ? action : { type: "update", reason: staleReason(shared) }
 }
@@ -2249,15 +2263,29 @@ export const failureHistory = (env, launches) => [...launches].reverse().map((en
   return { kind: entry.kind, model: entry.model ?? workerApi.WORKER_MODEL, at: entry.at ?? null, exitCode: facts.exitCode ?? null, killReason: facts.killReason ?? null, headBefore: facts.headBefore ?? null, headAfter: facts.headAfter ?? null, gate: facts.gate ?? null, blocking: facts.blocking ?? [], checks: facts.checks ?? [], result: logFile === null ? "" : (facts.runner === "gemini" ? geminiResultText : resultText)(tailOf(logFile)) }
 })
 
+/**
+ * The cap reasons of a stacked pull request against main before its retarget. A parent that closed unmerged left its lines out of
+ * main, so the retarget adds them to the child. A merged parent gives none: its squash is on main, so `main...head` would count it again.
+ */
+const overCapOnMain = async (env, { repoKey, state, mergedPulls }, pull) => {
+  if (state.pulls.some((other) => !other.crossRepository && other.headRef === pull.baseRef && mergedPulls.has(other))) return []
+  const merged = JSON.parse(await env.gh(["pr", "list", "--repo", env.slugOf(repoKey), "--head", pull.baseRef, "--state", "merged", "--json", "isCrossRepository"]))
+  if (merged.some((entry) => !entry.isCrossRepository)) return []
+  const repoPath = env.config.repos[repoKey]
+  await fetchPull(env, repoPath, pull, state.defaultBranch)
+  return (env.branchOverCap ?? branchOverCap)(repoPath, `origin/${state.defaultBranch}`, pull.headSha)
+}
+
 /** The ordered actions for one pull request. The plan writes nothing. */
-export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs, running, mergedPulls, limits = reviewLimits(env, mem, mem.limitedRuns, now) }, pull) => {
+export const planPull = async (env, mem, tickContext, pull) => {
+  const { repoKey, state, ticketMap, now, runs, running, mergedPulls, limits = reviewLimits(env, mem, mem.limitedRuns, now) } = tickContext
   const dependabot = pull.author === "dependabot"
   const item = `${repoKey}#${pull.number}`
   if (pull.draft) return [{ type: "none", reason: "draft" }]
   if (pull.tracks === null && !dependabot) return [{ type: "none", reason: "untracked: no Tracks line" }]
   const ticket = pull.tracks === null ? null : ticketMap.get(pull.tracks) ?? null
   // An open blocker whose pull request sits under this one is a stack, not a wait: the pull request is built, reviewed and fixed as any other, and it merges after its parent.
-  const below = pullsBelow(state.pulls, pull)
+  const below = tickContext.stackBelow ?? pullsBelow(state.pulls, pull)
   const blockers = ticket?.blockedBy.filter((blocker) => blocker.open && !below.some((other) => other.tracks === blocker.number)).map((blocker) => blocker.number) ?? []
   const viaStack = ticket !== null && blockers.length === 0 && ticket.blockedBy.some((blocker) => blocker.open)
   if (blockers.length > 0) return [{ type: "none", reason: `blocked by ${blockers.join(", ")}` }]
@@ -2348,16 +2376,28 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
     }
   }
   if (replanned !== undefined) return [{ type: "close-stuck", plan: replanned.plan, count: replanned.count }]
-  if (cap.length > 0) {
+  const splitOverCap = (overCap) => {
     if (waitingOnOwner) return [...actions, { type: "none", reason: "carries needs:owner" }]
-    if (ticket === null) return park(`${item} is over the size cap (${cap.join(", ")}) and no open ticket tracks it`)
+    if (ticket === null) return park(`${item} is over the size cap (${overCap.join(", ")}) and no open ticket tracks it`)
     const part = partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
     const branchLaunches = launchesOf(ticket).filter((entry) => entry.branch === pull.headRef)
-    return [...actions, ladderEnd(env, { ticket, repoKey, pull, part, branch: pull.headRef, running, launches: branchLaunches, pulls: state.pulls, overCap: cap })]
+    return [...actions, ladderEnd(env, { ticket, repoKey, pull, part, branch: pull.headRef, running, launches: branchLaunches, pulls: state.pulls, overCap })]
   }
+  if (cap.length > 0) return splitOverCap(cap)
   // A retarget updates the branch, so it waits while the ticket carries `owner-work`. The pull request keeps its base, so its diff stays its own.
   if (needsRetarget && !ticket?.labels.includes(OWNER_WORK)) {
-    return [{ type: "retarget", base: state.defaultBranch }, { type: "update" }, request(PLAIN_REQUEST)]
+    const overMain = await overCapOnMain(env, tickContext, pull)
+    if (overMain.length > 0) return splitOverCap(overMain)
+    const plain = [{ type: "retarget", base: state.defaultBranch }, { type: "update" }, request(PLAIN_REQUEST)]
+    // A stacked pull request whose parent merged in this tick lands in the same tick when it holds the merged head of its parent and meets the bar on main, with the required checks of main. Otherwise it takes the plain retarget path.
+    if (!viaStack || !mergedPulls.has(below.at(-1)) || below[0].baseRef !== state.defaultBranch) return plain
+    // The child must hold the head that its parent merged at. A review fix of the parent after the child launched leaves the old copy in the child, and its diff against the parent hides that. The squash merge of the child would restore the lines that the fix removed.
+    const parent = below.at(-1)
+    const repoPath = env.config.repos[repoKey]
+    await Promise.all([fetchPull(env, repoPath, pull, state.defaultBranch), fetchPull(env, repoPath, parent)])
+    if ((await env.git(repoPath, ["merge-base", "--is-ancestor", parent.headSha, pull.headSha])).status !== 0) return plain
+    const onMain = await planPull(env, mem, { ...tickContext, stackBelow: below }, { ...pull, baseRef: state.defaultBranch, requiredChecks: below[0].requiredChecks })
+    return onMain.some((action) => action.type === "merge") ? [{ type: "retarget", base: state.defaultBranch }, ...onMain] : plain
   }
   // A newer ticket change comes before every review, order and merge of the head, so the pull request never merges an older ticket.
   const applyChange = (change) => {
@@ -2438,7 +2478,9 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
   if (dependabot && bar.includes("dependabot-major")) return park(`Dependabot pull request ${item} is a major update`)
   if (bar.length === 0) {
     // A stacked pull request merges into its parent branch, so only a merge into the default branch can meet a base that the CI did not see.
-    const shared = pull.baseRef === state.defaultBranch ? await sharedUnseenPaths(env, env.config.repos[repoKey], pull, state.defaultBranch) : []
+    // The squash commits of the pull requests below that merged in this tick hold content that the head holds: the retarget path proved that the head holds its parent's head.
+    const held = new Set(below.filter((other) => mergedPulls.has(other)).map((other) => other.mergeCommit).filter(Boolean))
+    const shared = pull.baseRef === state.defaultBranch ? await sharedUnseenPaths(env, env.config.repos[repoKey], pull, state.defaultBranch, { held, stacked: tickContext.stackBelow !== undefined }) : []
     // Being behind the base branch alone never updates a branch. A code path that the base gained after the CI started, and that this pull request also changes, does.
     // A re-run never helps: it runs on the old test merge commit, and only a push builds a new one.
     if (shared.length > 0) return [...actions, { type: "update", reason: staleReason(shared) }]
@@ -2965,6 +3007,12 @@ const mergePull = async (env, mem, repoKey, pull) => {
   await applyRequiredChecks(env, repoKey, { before }).catch((error) => requiredChecksError(env, mem, repoKey, error))
 }
 
+/** The squash commit of a merged pull request, or null when GitHub does not name it. The merge went through, so a failed read never fails it. */
+const squashOf = async (env, repoKey, pull) => {
+  const oid = (await env.gh(["pr", "view", String(pull.number), "--repo", env.slugOf(repoKey), "--json", "mergeCommit", "--jq", ".mergeCommit.oid"]).catch(() => "")).trim()
+  return /^[0-9a-f]{40}$/.test(oid) ? oid : null
+}
+
 const STAGE_TIMES_FILE = "stage-times.jsonl"
 
 const readStageTimes = (env) => {
@@ -3187,7 +3235,11 @@ const executeAction = async (env, mem, ctx, pull, action) => {
   const ticket = pull.tracks === null ? null : ticketMap.get(pull.tracks) ?? null
   const part = ticket === null ? null : partsOf(ticket).find((entry) => partBranch(ticket.number, entry.number).test(pull.headRef)) ?? null
   switch (action.type) {
-    case "retarget": return env.github.retarget(repoKey, pull.number, action.base)
+    case "retarget":
+      await env.github.retarget(repoKey, pull.number, action.base)
+      // The list keeps the old base for the plans of this tick. The tick-merge guard of a later pull request reads the new base here.
+      pull.retargetedTo = action.base
+      return undefined
     case "resolve-threads": return env.github.resolveThreads(action.ids)
     case "request":
       if (action.ticketComment) await env.github.comment(repoKey, pull.number, ticketComment({ repository: env.config.tickets.repository, ticket, part }))
@@ -3223,7 +3275,9 @@ const executeAction = async (env, mem, ctx, pull, action) => {
     // and a merge candidate whose changed code path main gained after the CI started needs a new CI on the new base.
     case "update": return updateBranch(env, repoKey, pull)
     case "merge":
+      // A child that stacks on this pull request and merges in this tick holds this squash commit's content, so its check of unseen paths drops it.
       await mergePull(env, mem, repoKey, pull)
+      pull.mergeCommit = await squashOf(env, repoKey, pull)
       // The list of the repository keeps the pull request for this tick, so its state says that it left OPEN.
       pull.state = "MERGED"
       mem.health.merged = true
@@ -3312,7 +3366,7 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
       // The plan ran before any action, so a child whose base pull request merged in this tick planned against an open base. It plans again and takes the retarget path.
       const baseMerged = pull.baseRef !== ctx.state.defaultBranch && ctx.state.pulls.some((other) => other.headRef === pull.baseRef && ctx.mergedPulls.has(other))
       const replanned = labelled || baseMerged ? [...planned1.filter((action) => action.type === "resolve-threads"), ...await planAgain()] : planned1
-      const plan = firstRequestOnly(ctx.confirm, item, replanned.map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action) : action)))
+      const plan = firstRequestOnly(ctx.confirm, item, replanned.map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action, replanned) : action)))
       checked = true
       env.lines.push(`pull ${item}: ${plan.map(describe).join("; ")}${limit.found ? (limit.found.login ? " (the Pullfrog login failed)" : " (Pullfrog hit a usage limit)") : ""}`)
       const waits = plan.filter((action) => action.type === "none").map((action) => action.reason)
@@ -3328,7 +3382,8 @@ const actOnPlans = async (env, mem, { ctx, tickets, planned }) => {
         }
         const gateRan = plan.some((action) => action.type === "gate-review" || action.type === "gate-seal") && (pull.labels.includes(GATE_LABEL) || ["pass", "rework"].includes(gateReviewOf(pull)?.verdict))
         if (!env.dryRun && (gateRan || plan.some((action) => action.type === "lock-review"))) {
-          finalPlan = firstRequestOnly(ctx.confirm, item, (await planAgain()).map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action) : action)))
+          const again = await planAgain()
+          finalPlan = firstRequestOnly(ctx.confirm, item, again.map((action) => (action.type === "merge" ? afterMergesOfTick(ctx, pull, action, again) : action)))
           const nextWaits = finalPlan.filter((action) => action.type === "none").map((action) => action.reason)
           if (nextWaits.length > 0) logChange(env, mem, { scope: `wait ${item}`, signature: nextWaits.join("; "), item, action: "wait", reason: nextWaits.join("; ") })
           for (const action of finalPlan) {
@@ -3853,10 +3908,14 @@ const openPull = async (env, mem, ticket, { repoKey, branch, worktree, ticketNum
   return Number(/\/pull\/(\d+)/.exec(created.stdout)?.[1]) || null
 }
 
-/** The size of the branch in `worktree` against `base`, by the one count of `lib/diff-size.mjs`: why it is over the cap, or an empty list. */
-export const branchOverCap = (worktree, base = diffSize.baseRefOf(worktree)) => {
-  const files = diffSize.gitFiles({ cwd: worktree, base })
-  return diffSize.overCap(files, { proved: diffSize.provedPaths({ cwd: worktree, base }), cwd: worktree, base })
+/**
+ * The size of the branch in `worktree` against `base`, by the one count of `lib/diff-size.mjs`: why it is over the cap, or an empty list.
+ * With `head`, the size of that commit against `base`, with no proved path, as the cap of an open pull request counts it.
+ */
+export const branchOverCap = (worktree, base = diffSize.baseRefOf(worktree), head) => {
+  const files = diffSize.gitFiles({ cwd: worktree, base, head })
+  const proved = head === undefined ? { proved: diffSize.provedPaths({ cwd: worktree, base }) } : {}
+  return diffSize.overCap(files, { ...proved, cwd: worktree, base, head })
 }
 
 /** Rewrites the queue entry of `entry` with `patch`, so a step that finished is not repeated after a failure. Returns the new entry. */
