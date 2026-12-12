@@ -11,7 +11,7 @@ import { dirname, join, relative, sep } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { escapeRegex } from "./escape-regex.mjs"
-import { GATE_SCRIPTS, readGate, recordFile } from "./gate-commands.mjs"
+import { GATE_SCRIPTS, GATE_TIMEOUT_SECONDS, readGate, recordFile } from "./gate-commands.mjs"
 import { CLEAN_STATUS_ARGUMENTS } from "./git-worktrees.mjs"
 import { argumentOf, measure } from "./worker-size-hook.mjs"
 
@@ -29,6 +29,12 @@ const WEB_TIMINGS = "vitest/shard-timings.json"
 const CHROMIUM_BUDGET_MS = COMMAND_TIMEOUT_MS / 2
 /** The most recorded test time of the other web projects in one command. A larger set runs as more `--shard` commands, each with its own limit. */
 const SHARD_BUDGET_MS = COMMAND_TIMEOUT_MS / 2
+/** The time of one gate run that the commands before and around the web tests may take: `type-check` 87 s, `lint` 322 s and the two test lists 90 s measured on `apps/web`, with room for a second workspace and a loaded machine. */
+export const GATE_RESERVE_MS = 900 * 1000
+/** The most recorded web test time that the plan of one gate run holds, so the run ends inside the `Stop` hook limit. CI runs every test that the plan leaves out. */
+export const VITEST_BUDGET_MS = GATE_TIMEOUT_SECONDS * 1000 - GATE_RESERVE_MS
+/** The time that the gate keeps to write its record after the last command. */
+const RECORD_MARGIN_MS = 30 * 1000
 
 const git = (cwd, args) => {
   const result = spawnSync("git", args, { cwd, encoding: "utf8", windowsHide: true })
@@ -90,18 +96,22 @@ const recordedMs = (recorded = {}, files) => {
 
 /**
  * The `vitest` arguments of a workspace before its changed files, one command for each. The web `chromium` tests run only when the
- * durations that CI records for them fit the budget. CI runs every `chromium` test. The other web projects always run. Past the budget
- * they run as `vitest run` of their listed files, split by the `--shard` of the web `TimedSequencer`, so no command passes its limit
- * and no shard builds the related graph again.
+ * durations that CI records for them fit the budget. CI runs every `chromium` test. The other web projects run as one command up to
+ * `SHARD_BUDGET_MS`. Past it they run as `vitest run` of their listed files, split by the `--shard` of the web `TimedSequencer`, so no
+ * command passes its limit and no shard builds the related graph again. The run keeps the first shards that fit `VITEST_BUDGET_MS`
+ * together, and CI runs the others, so the whole gate ends inside the `Stop` hook limit.
  */
 const vitestRuns = (top, workspace, files, spawn) => {
   const directory = join(top, workspace)
   if (workspace !== WEB || !existsSync(join(directory, WEB_TIMINGS))) return [["related", "--run", "--passWithNoTests", ...files]]
   const { chromium, jsdom } = JSON.parse(readFileSync(join(directory, WEB_TIMINGS), "utf8")).durationMsByFile
   const others = relatedTests(directory, "!chromium", files, spawn)
-  const shards = Math.ceil(recordedMs(jsdom, others) / SHARD_BUDGET_MS)
-  const rest = shards <= 1 ? [["related", "--run", "--passWithNoTests", "--project=!chromium", ...files]] : Array.from({ length: shards }, (_, index) => ["run", "--passWithNoTests", "--project=!chromium", `--shard=${index + 1}/${shards}`, ...others])
-  const browser = recordedMs(chromium, relatedTests(directory, "chromium", files, spawn)) <= CHROMIUM_BUDGET_MS ? [["related", "--run", "--passWithNoTests", "--project=chromium", ...files]] : []
+  const otherMs = recordedMs(jsdom, others)
+  const shards = Math.ceil(otherMs / SHARD_BUDGET_MS)
+  const kept = Math.min(shards, Math.floor(VITEST_BUDGET_MS / SHARD_BUDGET_MS))
+  const rest = shards <= 1 ? [["related", "--run", "--passWithNoTests", "--project=!chromium", ...files]] : Array.from({ length: kept }, (_, index) => ["run", "--passWithNoTests", "--project=!chromium", `--shard=${index + 1}/${shards}`, ...others])
+  const chromiumMs = recordedMs(chromium, relatedTests(directory, "chromium", files, spawn))
+  const browser = chromiumMs <= CHROMIUM_BUDGET_MS && Math.min(otherMs, kept * SHARD_BUDGET_MS) + chromiumMs <= VITEST_BUDGET_MS ? [["related", "--run", "--passWithNoTests", "--project=chromium", ...files]] : []
   return [...rest, ...browser]
 }
 
@@ -134,8 +144,8 @@ export const gateCommands = (top, paths, exists = (path) => existsSync(join(top,
 export const tailOf = (text) => text.replace(/\n+$/, "").split("\n").slice(-TAIL_LINES).join("\n")
 
 /** Runs one command and returns `{ command, ok, tail }`. A command that does not start or runs past its limit is red. */
-const run = (top, entry) => {
-  const result = spawnSync(entry.program, entry.args, { cwd: join(top, entry.directory), encoding: "utf8", windowsHide: true, timeout: COMMAND_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT_BYTES })
+const run = (top, entry, limitMs = COMMAND_TIMEOUT_MS) => {
+  const result = spawnSync(entry.program, entry.args, { cwd: join(top, entry.directory), encoding: "utf8", windowsHide: true, timeout: limitMs, maxBuffer: OUTPUT_LIMIT_BYTES })
   const output = `${result.stdout ?? ""}${result.stderr ?? ""}`
   const note = result.error ? `${result.error.message}\n` : ""
   return { command: textOf(entry), ok: result.status === 0 && !result.error, tail: tailOf(`${output}${note}`) }
@@ -162,9 +172,10 @@ export const blockOutput = (reason) => ({ decision: "block", reason })
 
 /**
  * Runs the gate and writes the record. Returns the Stop output, or null when the run may end. `run` names the launch: a record
- * of another run starts the count of blocks again. `baseline` is the head at the launch. `execute` runs one gate command.
+ * of another run starts the count of blocks again. `baseline` is the head at the launch. `execute` runs one gate command with the time
+ * it may take. A command that starts after the time limit of the hook is red and does not run, so the record is written before the hook stops.
  */
-export const gate = ({ cwd, run: runName = null, baseline = null, now = new Date(), execute = run }) => {
+export const gate = ({ cwd, run: runName = null, baseline = null, now = new Date(), execute = run, clock = Date.now }) => {
   const counted = measure(cwd)
   const head = git(counted.top, ["rev-parse", "HEAD"])
   const previous = readGate(counted.gitDir)
@@ -177,7 +188,12 @@ export const gate = ({ cwd, run: runName = null, baseline = null, now = new Date
     return null
   }
   const dirty = status === "" ? [] : [{ command: `git ${CLEAN_STATUS_ARGUMENTS.join(" ")}`, tail: tailOf(status) }]
-  const failures = [...dirty, ...gateCommands(counted.top, counted.paths).map((entry) => execute(counted.top, entry)).filter((result) => !result.ok).map(({ command, tail }) => ({ command, tail }))]
+  const deadline = clock() + GATE_TIMEOUT_SECONDS * 1000 - RECORD_MARGIN_MS
+  const results = gateCommands(counted.top, counted.paths).map((entry) => {
+    const left = deadline - clock()
+    return left <= 0 ? { command: textOf(entry), ok: false, tail: "not run: the gate spent the time limit of the Stop hook" } : execute(counted.top, entry, Math.min(COMMAND_TIMEOUT_MS, left))
+  })
+  const failures = [...dirty, ...results.filter((result) => !result.ok).map(({ command, tail }) => ({ command, tail }))]
   if (failures.length === 0) {
     finish({ green: true, failures: [], blocks })
     return null

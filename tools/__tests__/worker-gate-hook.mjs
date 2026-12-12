@@ -2,7 +2,8 @@ import { spawnSync } from "node:child_process"
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { workerSettings } from "../lib/worker.mjs"
-import { gate, gateCommands, tailOf } from "../lib/worker-gate-hook.mjs"
+import { GATE_TIMEOUT_SECONDS } from "../lib/gate-commands.mjs"
+import { GATE_RESERVE_MS, VITEST_BUDGET_MS, gate, gateCommands, tailOf } from "../lib/worker-gate-hook.mjs"
 import { REPO_ROOT, T, root, same, toolPath } from "./_harness.mjs"
 const dir =join(root, "gate-hook")
 const git = (...args) => spawnSync("git", ["-c", "user.email=g@o.test", "-c", "user.name=G", "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8" }).stdout.trim()
@@ -76,7 +77,12 @@ export const cases = () => {
   same("worker-gate-hook: a chromium file with no recorded duration counts as the median", [related(split, "apps/web/a.tsx", files("__tests__/new.test.tsx")), related(split, "apps/web/a.tsx", files("__tests__/new.test.tsx", "__tests__/mid.test.tsx"))], [[rest, browser], [rest]])
   const [a, b, c, fresh] = ["a", "b", "c", "new"].map((name) => `__tests__/${name}.test.tsx`)
   same("worker-gate-hook: other web tests that fit the budget run as one command", related(split, "apps/web/a.tsx", lists([], ["__tests__/a.test.tsx", "__tests__/b.test.tsx"])), [rest, browser])
-  same("worker-gate-hook: other web tests past the budget run as timed shards of the budget each, and chromium keeps its own rule", [related(split, "apps/web/a.tsx", lists([], ["__tests__/b.test.tsx", "__tests__/c.test.tsx"])), related(split, "apps/web/a.tsx", lists(["__tests__/mid.test.tsx", "__tests__/long.test.tsx"], ["__tests__/a.test.tsx", "__tests__/b.test.tsx", "__tests__/c.test.tsx", "__tests__/new.test.tsx"]))], [[shard(1, 2, b, c), shard(2, 2, b, c), browser], [shard(1, 3, a, b, c, fresh), shard(2, 3, a, b, c, fresh), shard(3, 3, a, b, c, fresh)]])
+  same("worker-gate-hook: other web tests past the budget run as timed shards of the budget each, and chromium keeps its own rule", [related(split, "apps/web/a.tsx", lists([], ["__tests__/b.test.tsx", "__tests__/c.test.tsx"])), related(split, "apps/web/a.tsx", lists(["__tests__/mid.test.tsx", "__tests__/long.test.tsx"], ["__tests__/a.test.tsx", "__tests__/b.test.tsx", "__tests__/c.test.tsx", "__tests__/new.test.tsx"]))], [[shard(1, 2, b, c), shard(2, 2, b, c), browser], [shard(1, 3, a, b, c, fresh), shard(2, 3, a, b, c, fresh)]])
+  // The plan of the web tests and the commands around it must fit the Stop hook: the recorded test time plus the reserve for type-check, lint and the lists is at most the hook limit.
+  const planned = (names, others) => related(split, "apps/web/a.tsx", lists(names, others))
+  const shards = (commands) => commands.filter((entry) => entry.includes("--shard=")).length
+  same("worker-gate-hook: the test budget and the reserve fit the Stop hook limit, and a set of three shards keeps the two that fit", [VITEST_BUDGET_MS + GATE_RESERVE_MS <= GATE_TIMEOUT_SECONDS * 1000, shards(planned([], [a, b, c, fresh])) * 300000 <= VITEST_BUDGET_MS, shards(planned([], [a, b, c, fresh]))], [true, true, 2])
+  same("worker-gate-hook: chromium tests that fit their own budget but pass the shared test budget are left to CI", planned(["__tests__/long.test.tsx"], [b, c]), [shard(1, 2, b, c), shard(2, 2, b, c)])
   same("worker-gate-hook: a failed chromium list runs the chromium command", [related(split, "apps/web/a.tsx", () => ({ status: 1, stdout: "" })), related(split, "apps/web/a.tsx", () => ({ status: null, stdout: null, error: new Error("ETIMEDOUT") }))], [[rest, browser], [rest, browser]])
   const calls = []
   related(split, "apps/web/a.tsx", (...call) => { calls.push(call); return helper(split) })
@@ -86,6 +92,11 @@ export const cases = () => {
   for (const path of ["apps/web/package.json", "apps/web/vitest/shard-timings.json"]) { mkdirSync(dirname(join(empty, path)), { recursive: true }); writeFileSync(join(empty, path), path.endsWith("package.json") ? "{}" : JSON.stringify({ durationMsByFile: { chromium: {} } })) }
   same("worker-gate-hook: an empty recorded chromium map still runs the chromium command", related(empty, "apps/web/a.tsx", files("__tests__/new.test.tsx")), [rest, browser])
   same("worker-gate-hook: a mobile change gets one related command", related(split, "apps/mobile/a.tsx", files()), ["npx vitest related --run --passWithNoTests a.tsx"])
+  // The hook stops at the limit before it writes the record, so a command that would start past the limit is red and the record is written.
+  const started = []
+  let time = 0
+  const late = gate({ ...options, run: "t", clock: () => (time += 600000), execute: (top, entry, limitMs) => { started.push([text(entry), limitMs]); return { command: text(entry), ok: true, tail: "" } } })
+  same("worker-gate-hook: a started command gets the time that is left, and a command that would start past the hook limit does not run, is red and leaves a record", [started, late.reason.split("Failed command: ").filter((part) => part.includes("not run: the gate spent the time limit of the Stop hook")).length, record().run, record().green], [[["npm run type-check -w apps/web", 600000], ["npm run lint -w apps/web", 270000]], 2, "t", false])
   const stop = workerSettings({ hotPath: "/h", skillNames: [], gate: { run: "r", head: "a" } }).hooks.Stop[0].hooks[0].command
   T("worker-gate-hook: a code worker gets the Stop hook, and a find or replan run gets none", stop.includes("worker-gate-hook.mjs") && stop.includes("--run 'r' --head 'a'") && workerSettings({ hotPath: "/h", skillNames: [], gate: null }).hooks.Stop === undefined, stop)
 }
