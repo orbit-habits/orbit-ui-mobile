@@ -7,6 +7,7 @@ import noDoubleAssertion from "../../eslint-rules/no-double-assertion.cjs"
 import noFeatureKeyAssertion from "../../eslint-rules/no-feature-key-assertion.cjs"
 import noConstantEchoTest from "../../eslint-rules/no-constant-echo-test.cjs"
 import noSourceTextTest from "../../eslint-rules/no-source-text-test.cjs"
+import noCacheOrTranslatorSpy from "../../eslint-rules/no-cache-or-translator-spy.cjs"
 import noOvershootEasing from "../../eslint-rules/no-overshoot-easing.cjs"
 import noRawFontFeatureTag from "../../eslint-rules/no-raw-font-feature-tag.cjs"
 import noRawGradient from "../../eslint-rules/no-raw-gradient.cjs"
@@ -88,6 +89,7 @@ export default [
           "no-feature-key-assertion": noFeatureKeyAssertion,
           "no-constant-echo-test": noConstantEchoTest,
           "no-source-text-test": noSourceTextTest,
+          "no-cache-or-translator-spy": noCacheOrTranslatorSpy,
           "no-overshoot-easing": noOvershootEasing,
           "no-raw-font-feature-tag": noRawFontFeatureTag,
           "no-raw-gradient": noRawGradient,
@@ -180,6 +182,10 @@ export default [
     files: ["src/__tests__/**/*.ts"],
     ignores: LIE_2_EXCEPTIONS,
     rules: { "local/no-source-text-test": "error" },
+  },
+  {
+    files: ["src/__tests__/**/*.ts"],
+    rules: { "local/no-cache-or-translator-spy": "error" },
   },
   {
     files: ["src/__tests__/**/*.ts", "**/*.test.ts", "**/*.spec.ts"],
