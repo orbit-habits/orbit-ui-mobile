@@ -60,6 +60,8 @@ Run the tests with `node tools/test-tools.mjs [--only <module>]`. Read `tools/CO
 - `testflight-access.mjs`, `lib/app-store-connect.mjs`: App Store Connect access for TestFlight.
 - `android-boot.mjs`, `android-emulator.mjs`, `ios-simulator.mjs`: start and drive the local devices.
 - `store-demo-seed.mjs`, `store-build.mjs`, `store-capture.mjs`, `store-images.mjs`: seed the demo accounts, build the production simulator app and APK in capture mode from a detached worktree of `origin/main`, capture the raw store screens and render the store images.
+- `store-capture-api.mjs`: run a command, such as `store-capture.mjs`, against an orbit-api build on the isolated `orbit_store_capture` database, and drop the database when the command ends or on SIGINT and SIGTERM.
+- `store-contact-sheet.mjs`: draw the four contact sheets (each store and locale) of the listing text and the store images in headless Chromium, for the owner to approve before an upload.
 - `generate-brand-assets.mjs`: builds the brand images.
 - `select-artifact-attempts.mjs`: picks the artifact of a build attempt.
 - `orca-web-port.mjs`: derives the web port of a worktree.
