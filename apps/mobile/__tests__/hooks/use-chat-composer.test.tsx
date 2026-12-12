@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { makeApprovalPlan, makeAstraPlan } from '@orbit/shared/test-support/astra-plan-fixtures'
 import { conversationHistory } from '@/lib/conversation-history'
 import allowanceRefusals from '@orbit/shared/test-support/astra-allowance-refusals.fixture.json'
-import type { InvalidateQueryFilters } from '@tanstack/react-query'
+import type { QueryKey } from '@tanstack/react-query'
 import { makeOneSmallStepCard,questionBlockFixture,questionAnswersFixture,choiceBlockFixture,pickListBlockFixture,makeHeldHabitMessage,makeAgentOperationResult } from '@orbit/shared/test-support/chat-fixtures'
 import React from 'react'
 import type { ReactTestInstance } from 'react-test-renderer'
@@ -16,13 +16,14 @@ import { API } from '@orbit/shared/api'
 import { createApiClientError } from '@orbit/shared/utils'
 import { buildChatClientContext,buildComposerChips,CHAT_STREAM_IDLE_TIMEOUT_MS,createConversationHistory } from '@orbit/shared/chat'
 import { createMockHabit,createMockProfile,createMockProactiveItem } from '@orbit/shared/__tests__/factories'
-import { goalKeys,habitKeys,profileKeys } from '@orbit/shared/query'
+import { apiKeyKeys,calendarKeys,gamificationKeys,goalKeys,habitKeys,notificationKeys,profileKeys,referralKeys,subscriptionKeys,tagKeys } from '@orbit/shared/query'
 import { chatResponseSchema,type ChatMessage,type ChatResponse } from '@orbit/shared/types/chat'
 import partsFixture from '@orbit/shared/test-support/chat-parts.fixture.json'
 import type { Profile } from '@orbit/shared/types/profile'
 import type { HabitDetail,HabitsFilter,NormalizedHabit } from '@orbit/shared/types/habit'
 import { makeHabitDetail } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { i18n } from '@/lib/i18n'
+import { API_BASE } from '@/lib/api-base'
 import type { DocumentPickerAsset } from 'expo-document-picker'
 
 import { Linking,type FlatList } from 'react-native'
@@ -63,20 +64,13 @@ const mocks = vi.hoisted(() => {
     transcript: '',
   }
 
-  const queryClient = {
-    invalidateQueries: vi.fn(async (_filters?: InvalidateQueryFilters) => {}),
-    setQueryData: vi.fn(),
-    getQueryData: vi.fn(),
-  }
-
   return {
     translate: undefined as ((key: string, params?: Record<string, unknown>) => string) | undefined,
     locale: 'en',
     state,
     pathname: '/support',
     composerProps: null as { onOpenConversation?: () => void; onChangeValue: (value: string) => void; onSend: () => void } | null,
-    queryClient,
-    apiClient: vi.fn(),
+    fetch: vi.fn(),
     openChatStream: vi.fn(),
     getDocumentAsync: vi.fn(),
     fileSize: 1024,
@@ -86,16 +80,33 @@ const mocks = vi.hoisted(() => {
     releaseImage: vi.fn(),
     releaseContext: vi.fn(),
     manipulateImage: vi.fn(),
-    saveChatJpeg: vi.fn(),
+    saveJpeg: vi.fn(),
     readFileText: vi.fn(),
     requestMediaLibraryPermissionsAsync: vi.fn(),
     launchImageLibraryAsync: vi.fn(),
     routerPush: vi.fn(),
     toggleRecording: vi.fn(),
     clearSpeechError: vi.fn(),
-    useQueryClient: vi.fn(() => queryClient),
   }
 })
+
+const { QueryClient, QueryObserver } = await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query')
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })
+const RECONCILED_KEYS = [habitKeys.all, goalKeys.all, profileKeys.all, tagKeys.all, notificationKeys.all, calendarKeys.all, gamificationKeys.all, subscriptionKeys.all, referralKeys.all, apiKeyKeys.all]
+
+function watchReads(...queryKeys: QueryKey[]) {
+  const reads = vi.fn((_queryKey: QueryKey): Promise<void> => Promise.resolve())
+  for (const queryKey of queryKeys) {
+    if (queryClient.getQueryData(queryKey) === undefined) queryClient.setQueryData(queryKey, null)
+    const queryFn = async () => { await reads(queryKey); return queryClient.getQueryData(queryKey) }
+    onTestFinished(new QueryObserver(queryClient, { queryKey, queryFn, staleTime: Infinity }).subscribe(() => {}))
+  }
+  return reads
+}
+
+const isInvalidated = (queryKey: QueryKey) => queryClient.getQueryState(queryKey)?.isInvalidated
+const messagesUsed = () => queryClient.getQueryData<Profile>(profileKeys.detail())?.aiMessagesUsed
+const seedProfile = (overrides: Partial<Profile> = {}) => queryClient.setQueryData(profileKeys.detail(), createMockProfile(overrides))
 
 vi.mock('@/lib/conversation-history', () => ({ conversationHistory: { latest: vi.fn(() => Promise.resolve(false)), isReady: vi.fn(() => true), prepareSend: vi.fn(() => Promise.resolve(true)) } }))
 vi.mock('react-i18next', () => ({
@@ -108,7 +119,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: mocks.useQueryClient,
+  useQueryClient: () => queryClient,
   useQuery: () => ({ data: undefined, error: null, isLoading: false, isError: false }),
   useMutation: (options: { mutationFn?: (value: unknown) => unknown }) => ({
     mutate: (value: unknown) => options.mutationFn?.(value),
@@ -125,12 +136,11 @@ vi.mock('@/lib/offline-mutations', () => ({
 vi.mock('@/lib/offline-queue', () => ({ clear: vi.fn(), enqueue: vi.fn() }))
 vi.mock('@/lib/checklist-template-storage', () => ({ clearChecklistTemplates: vi.fn() }))
 
-vi.mock('@/lib/api-client', () => ({
-  apiClient: mocks.apiClient,
-}))
+vi.stubGlobal('fetch', mocks.fetch)
 
-vi.mock('@/lib/chat-stream', () => ({
-  openChatStream: mocks.openChatStream,
+vi.mock('expo/fetch', () => ({
+  fetch: (_url: string, init: { body: FormData; signal: AbortSignal; headers: Record<string, string> }) =>
+    mocks.openChatStream(init.body, init.signal, init.headers['Idempotency-Key']),
 }))
 
 vi.mock('expo-router', () => ({
@@ -183,7 +193,7 @@ vi.mock('expo-router/react-navigation', () => ({}))
 vi.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: ({ children }: { children?: React.ReactNode }) => children }))
 vi.mock('@sentry/react-native', () => ({ captureException: vi.fn(), wrap: (component: unknown) => component }))
 vi.mock('@/lib/providers', () => ({ Providers: ({ children }: { children?: React.ReactNode }) => children, useCaptureReady: () => false }))
-vi.mock('@/stores/auth-store', () => ({ useAuthStore: (selector: (state: { isAuthenticated: boolean }) => unknown) => selector({ isAuthenticated: true }) }))
+vi.mock('@/stores/auth-store', () => ({ useAuthStore: (selector: (state: { isAuthenticated: boolean }) => unknown) => selector({ isAuthenticated: true }), getSessionGeneration: () => ({}) }))
 vi.mock('@/hooks/use-gamification', () => ({
   useGamificationProfile: () => ({ clearLevelUp: vi.fn(), crossedStreakMilestones: [], leveledUp: false, newAchievements: [], newLevel: null }),
   useReportEvent: () => ({ mutate: vi.fn() }),
@@ -241,7 +251,10 @@ vi.mock('expo-image-manipulator', () => ({
   SaveFormat: { JPEG: 'jpeg', PNG: 'png', WEBP: 'webp' },
 }))
 
-vi.mock('@/modules/orbit-chat-image', () => ({ saveChatJpeg: mocks.saveChatJpeg }))
+vi.mock('expo', async (importOriginal) => ({
+  ...await importOriginal<typeof import('expo')>(),
+  requireNativeModule: () => ({ saveJpeg: mocks.saveJpeg }),
+}))
 
 vi.mock('expo-document-picker', () => ({
   getDocumentAsync: mocks.getDocumentAsync,
@@ -521,7 +534,7 @@ describe('mobile useChatComposer', () => {
     const performSend = vi.fn(() => Promise.resolve(true))
     const setInput = vi.fn()
     const inputs = { isOnline: true, offlineTitle: 'offline', atMessageLimit: false, isSending: false, queuePaused: false,
-      queueReady: true, queuedPrompts: [], lastFailedSend: attempted, performSend, setInput, setSendError: vi.fn(), queryClient: mocks.queryClient as never }
+      queueReady: true, queuedPrompts: [], lastFailedSend: attempted, performSend, setInput, setSendError: vi.fn(), queryClient }
     useChatStore.setState({ draft: 'Newer text', draftRevision: 2, isTyping: false, streamingMessageId: null })
     let retry!: ReturnType<typeof useChatSendRetry>
     function Harness({ draft, draftRevision }: Readonly<{ draft: string; draftRevision: number }>) { retry = useChatSendRetry(inputs.isOnline, inputs.atMessageLimit, inputs.queryClient, inputs.isSending, inputs.queuePaused, inputs.queueReady, inputs.queuedPrompts, inputs.lastFailedSend, inputs.setSendError, inputs.offlineTitle, inputs.performSend, inputs.setInput, { draft, draftRevision, attachments: [] }); return null }
@@ -541,13 +554,13 @@ describe('mobile useChatComposer', () => {
 
   it('refreshes agent queries only after a succeeded execution in the extracted pending hook', async () => {
     let pending!: ReturnType<typeof useChatPendingBubbles>
-    function Harness() { pending = useChatPendingBubbles(mocks.queryClient as never); return null }
+    function Harness() { pending = useChatPendingBubbles(queryClient); return null }
     await TestRenderer.act(async () => { mountedTrees.push(TestRenderer.create(<Harness />)); await Promise.resolve() })
-    mocks.queryClient.invalidateQueries.mockClear()
+    queryClient.setQueryData(habitKeys.all, [])
     await TestRenderer.act(async () => { await pending.handleExecutedOperation(agentExecuteOperationResponseSchema.parse({ operation: makeAgentOperationResult('Failed', 0) })) })
-    expect(mocks.queryClient.invalidateQueries).not.toHaveBeenCalled()
+    expect(isInvalidated(habitKeys.all)).toBe(false)
     await TestRenderer.act(async () => { await pending.handleExecutedOperation(agentExecuteOperationResponseSchema.parse({ operation: makeAgentOperationResult('Succeeded', 0) })) })
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.all })
+    expect(isInvalidated(habitKeys.all)).toBe(true)
   })
 
   it('rejects an account switch after history preparation completes before the composer resumes', async () => {
@@ -633,7 +646,8 @@ describe('mobile useChatComposer', () => {
       .mockResolvedValueOnce(transport === 'http'
         ? Response.json(refusal, { status: 400 })
         : sseStreamResponse(frame('{"type":"error","status":400,"error":"Daily budget reached","code":"AI_DAILY_BUDGET_EXCEEDED"}')))
-    mocks.queryClient.invalidateQueries.mockRejectedValue(new Error('Refetch unavailable'))
+    const reads = watchReads(...RECONCILED_KEYS)
+    reads.mockRejectedValue(new Error('Refetch unavailable'))
     const options = { today: '2026-09-12' }
     const composer = await renderComposer(options)
     const request = { kind: 'choice' as const, answer: { blockId: choiceBlockFixture.blockId, selectedIds: ['evening'] }, labels: ['Evening'] }
@@ -661,7 +675,7 @@ describe('mobile useChatComposer', () => {
       expect(await composer.current.blockAnswerInteraction.send(request)).toEqual({ ok: false, status: null })
     })
     expect(mocks.openChatStream).toHaveBeenCalledTimes(2)
-    mocks.queryClient.invalidateQueries.mockResolvedValue(undefined)
+    reads.mockResolvedValue()
     mocks.openChatStream.mockResolvedValueOnce(sseStreamResponse(finalFrame(makeChatResponse({ aiMessage: 'New day reply' }))))
     options.today = '2026-09-13'
     composer.rerender()
@@ -895,15 +909,16 @@ describe('mobile useChatComposer', () => {
 
   it.each(['terminal error', 'conflict', 'interrupted'] as const)('preserves manual retry identity and reconciliation for %s', async failure => {
     const order: string[] = []
-    mocks.queryClient.invalidateQueries.mockImplementation(async () => { await Promise.resolve(); order.push('refetch') })
+    const reads = watchReads(...RECONCILED_KEYS)
+    reads.mockImplementation(async () => { await Promise.resolve(); order.push('refetch') })
     if (failure === 'conflict') mocks.openChatStream.mockResolvedValueOnce(Response.json({ code: 'CHAT_TURN_KEY_CONFLICT', error: 'The turn key belongs to another payload.' }, { status: 409 }))
     else mocks.openChatStream.mockResolvedValueOnce(sseStreamResponse(frame(JSON.stringify({ type: 'error', status: 503, error: 'Reply failed', ...(failure === 'interrupted' ? { code: 'CHAT_TURN_INTERRUPTED' } : {}) }))))
     const composer = await renderComposer()
     await TestRenderer.act(async () => { await composer.current.sendMessage('Plan my morning') })
     expect(mocks.openChatStream).toHaveBeenCalledTimes(1)
     if (failure === 'interrupted') {
-      expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.all, refetchType: 'all' }, { throwOnError: true })
-      expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: goalKeys.all, refetchType: 'all' }, { throwOnError: true })
+      expect(reads).toHaveBeenCalledWith(habitKeys.all)
+      expect(reads).toHaveBeenCalledWith(goalKeys.all)
     }
     order.length = 0
     mocks.openChatStream.mockImplementationOnce(() => { order.push('send'); return Promise.resolve(sseStreamResponse(finalFrame(makeChatResponse()))) })
@@ -918,7 +933,7 @@ describe('mobile useChatComposer', () => {
     const stored = new Map<string, string>()
     let executions = 0
     const order: string[] = []
-    mocks.queryClient.invalidateQueries.mockImplementation(() => { order.push('refetch'); return Promise.resolve() })
+    watchReads(...RECONCILED_KEYS).mockImplementation(() => { order.push('refetch'); return Promise.resolve() })
     mocks.openChatStream.mockImplementation((_payload, _signal, key: string) => {
       const submittedKey = key
       if (!stored.has(submittedKey)) {
@@ -954,7 +969,8 @@ describe('mobile useChatComposer', () => {
     ['block answer', 'message'], ['block answer', 'block answer'],
   ] as const)('holds the account reconciliation fence from %s through a fresh %s', async (initial, next) => {
     mocks.openChatStream.mockResolvedValueOnce(sseStreamResponse(frame('{"type":"error","status":503,"error":"Interrupted","code":"CHAT_TURN_INTERRUPTED"}')))
-    mocks.queryClient.invalidateQueries.mockRejectedValue(new Error('Refetch unavailable'))
+    const reads = watchReads(...RECONCILED_KEYS)
+    reads.mockRejectedValue(new Error('Refetch unavailable'))
     const composer = await renderComposer()
     const request = { kind: 'choice' as const, answer: { blockId: choiceBlockFixture.blockId, selectedIds: ['evening'] }, labels: ['Evening'] }
     await TestRenderer.act(async () => {
@@ -968,27 +984,28 @@ describe('mobile useChatComposer', () => {
     }
     await TestRenderer.act(submit)
     expect(mocks.openChatStream).toHaveBeenCalledTimes(1)
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledTimes(20)
-    mocks.queryClient.invalidateQueries.mockResolvedValue(undefined)
+    expect(reads).toHaveBeenCalledTimes(20)
+    reads.mockResolvedValue()
     await TestRenderer.act(submit)
     expect(mocks.openChatStream).toHaveBeenCalledTimes(2)
-    expect(mocks.queryClient.invalidateQueries.mock.calls.filter(([filters]) => filters?.refetchType === 'all')).toHaveLength(30)
+    expect(reads).toHaveBeenCalledTimes(next === 'message' ? 30 : 31)
     await TestRenderer.act(async () => { await composer.current.sendMessage('After reconciliation') })
     expect(mocks.openChatStream).toHaveBeenCalledTimes(3)
-    expect(mocks.queryClient.invalidateQueries.mock.calls.filter(([filters]) => filters?.refetchType === 'all')).toHaveLength(30)
+    expect(reads).toHaveBeenCalledTimes(next === 'message' ? 30 : 31)
   })
 
 
   it('clears pending reconciliation when the account is replaced', async () => {
     mocks.openChatStream.mockResolvedValueOnce(sseStreamResponse(frame('{"type":"error","status":503,"error":"Interrupted","code":"CHAT_TURN_INTERRUPTED"}')))
-    mocks.queryClient.invalidateQueries.mockRejectedValue(new Error('Refetch unavailable'))
+    const reads = watchReads(...RECONCILED_KEYS)
+    reads.mockRejectedValue(new Error('Refetch unavailable'))
     const composer = await renderComposer()
     await TestRenderer.act(async () => { await composer.current.sendMessage('Original account') })
     await TestRenderer.act(() => { advanceAccountGeneration() })
     mocks.openChatStream.mockResolvedValueOnce(sseStreamResponse(finalFrame(makeChatResponse())))
     await TestRenderer.act(async () => { await composer.current.sendMessage('Replacement account') })
     expect(mocks.openChatStream).toHaveBeenCalledTimes(2)
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledTimes(10)
+    expect(reads).toHaveBeenCalledTimes(10)
   })
 
   it('resends a dropped turn with the same key and payload and replaces one reply', async () => {
@@ -1248,12 +1265,12 @@ describe('mobile useChatComposer', () => {
     const voiceControl = (label: string) => visibleComposerRoot(tree).findAll((node: { type: unknown; props: { accessibilityLabel?: string } }) =>
       node.type === 'Pressable' && node.props.accessibilityLabel === label)[0]
     expect(voiceControl('shell.composer.voice.start')?.props.disabled).toBe(false)
+    mocks.toggleRecording.mockImplementation(() => { mocks.state.isRecording = !mocks.state.isRecording })
     TestRenderer.act(() => voiceControl('shell.composer.voice.start').props.onPress())
-    expect(mocks.toggleRecording).toHaveBeenCalledOnce()
-    mocks.state.isRecording = true
     await TestRenderer.act(() => tree.update(<ComposerConversationHarness />))
     TestRenderer.act(() => voiceControl('shell.composer.voice.stop').props.onPress())
-    mocks.state.isRecording = false
+    await TestRenderer.act(() => tree.update(<ComposerConversationHarness />))
+    expect(voiceControl('shell.composer.voice.stop')).toBeUndefined()
     mocks.state.isTranscribing = true
     await TestRenderer.act(() => tree.update(<ComposerConversationHarness />))
     expect(voiceControl('shell.composer.voice.stop').props.disabled).toBe(true)
@@ -1265,7 +1282,8 @@ describe('mobile useChatComposer', () => {
     expect(voiceControl('shell.composer.voice.start')?.props.disabled).toBe(false)
     expect(voiceControl('shell.composer.send')).toBeUndefined()
     TestRenderer.act(() => voiceControl('shell.composer.voice.start').props.onPress())
-    expect(mocks.toggleRecording).toHaveBeenCalledTimes(3)
+    await TestRenderer.act(() => tree.update(<ComposerConversationHarness />))
+    expect(voiceControl('shell.composer.voice.stop')).toBeDefined()
     expect(mocks.openChatStream).not.toHaveBeenCalled()
   })
 
@@ -1596,11 +1614,8 @@ describe('mobile useChatComposer', () => {
   })
 
   it.each(['final', 'free final', 'error'] as const)('settles a stopped reply through the keyed replay path for %s', async terminal => {
-    const { QueryClient } = await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query')
-    const cache = new QueryClient()
-    cache.setQueryData(profileKeys.detail(), createMockProfile({ aiMessagesUsed: 2, aiMessagesLimit: 5 }))
-    mocks.queryClient.setQueryData.mockImplementation(cache.setQueryData.bind(cache))
-    onTestFinished(() => { cache.clear(); mocks.queryClient.setQueryData.mockReset() })
+    seedProfile({ aiMessagesUsed: 2, aiMessagesLimit: 5 })
+    const reads = watchReads(profileKeys.detail(), habitKeys.all, goalKeys.all, habitKeys.lists(), goalKeys.lists())
     const stream = controlledSseStreamResponse()
     const replay = controlledSseStreamResponse()
     mocks.openChatStream.mockResolvedValueOnce(stream.response).mockResolvedValueOnce(replay.response)
@@ -1632,14 +1647,10 @@ describe('mobile useChatComposer', () => {
       replay.close()
       await firstSend
     })
-    expect(cache.getQueryData<Profile>(profileKeys.detail())?.aiMessagesUsed).toBe(terminal === 'final' ? 3 : 2)
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith(terminal === 'error'
-      ? { queryKey: habitKeys.all, refetchType: 'all' } : { queryKey: habitKeys.lists() },
-      ...(terminal === 'error' ? [{ throwOnError: true }] : []))
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith(terminal === 'error'
-      ? { queryKey: goalKeys.all, refetchType: 'all' } : { queryKey: goalKeys.lists() },
-      ...(terminal === 'error' ? [{ throwOnError: true }] : []))
-    if (terminal !== 'error') expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: profileKeys.all })
+    expect(messagesUsed()).toBe(terminal === 'final' ? 3 : 2)
+    expect(reads).toHaveBeenCalledWith(terminal === 'error' ? habitKeys.all : habitKeys.lists())
+    expect(reads).toHaveBeenCalledWith(terminal === 'error' ? goalKeys.all : goalKeys.lists())
+    if (terminal !== 'error') expect(reads).toHaveBeenCalledWith(profileKeys.detail())
     expect(useChatStore.getState()).toMatchObject({ replyActive: false, queuePaused: true, queueReady: false, streamingMessageId: null })
     expect(useChatStore.getState().queuedPrompts.map(prompt => prompt.content)).toEqual(['waiting'])
     expect(composer.current.sendError).toBeNull()
@@ -1653,6 +1664,7 @@ describe('mobile useChatComposer', () => {
     mocks.openChatStream.mockResolvedValueOnce(stream.response)
       .mockRejectedValueOnce(new TypeError('Disconnected during settlement'))
       .mockResolvedValueOnce(sseStreamResponse(finalFrame(makeChatResponse())))
+    seedProfile({ aiMessagesUsed: 2 })
     const composer = await renderComposer()
     let firstSend!: Promise<void>
     await TestRenderer.act(() => { firstSend = composer.current.sendMessage('running') })
@@ -1671,7 +1683,7 @@ describe('mobile useChatComposer', () => {
     expect(mocks.openChatStream.mock.calls[2]![0]).toBe(mocks.openChatStream.mock.calls[0]![0])
     expect(useChatStore.getState().messages.filter(message => message.role === 'user').map(message => message.content)).toEqual(['running'])
     expect(useChatStore.getState().queuedPrompts.map(prompt => prompt.content)).toEqual(['waiting'])
-    expect(mocks.queryClient.setQueryData).toHaveBeenCalledOnce()
+    expect(messagesUsed()).toBe(3)
   })
 
   it('retains queued messages when the completed reply consumes the last available message', async () => {
@@ -1681,18 +1693,15 @@ describe('mobile useChatComposer', () => {
     let firstSend!: Promise<void>
     await  TestRenderer.act(() => { firstSend = composer.current.sendMessage('running') })
     await TestRenderer.act(async () => { await composer.current.sendMessage('waiting') })
-    mocks.queryClient.getQueryData.mockReturnValue(createMockProfile({ aiMessagesUsed: 5, aiMessagesLimit: 5 }))
+    seedProfile({ aiMessagesUsed: 4, aiMessagesLimit: 5 })
     await TestRenderer.act(async () => { stream.enqueue(finalFrame(makeChatResponse())); stream.close(); await firstSend })
     expect(mocks.openChatStream).toHaveBeenCalledTimes(1)
     expect(useChatStore.getState().queuedPrompts.map(prompt => prompt.content)).toEqual(['waiting'])
   })
 
   it('keeps the queue paused when Stop arrives while final blocks wait to appear', async () => {
-    const { QueryClient } = await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query')
-    const cache = new QueryClient()
-    cache.setQueryData(profileKeys.detail(), createMockProfile({ aiMessagesUsed: 2, aiMessagesLimit: 5 }))
-    mocks.queryClient.setQueryData.mockImplementation(cache.setQueryData.bind(cache))
-    onTestFinished(() => { cache.clear(); mocks.queryClient.setQueryData.mockReset() })
+    seedProfile({ aiMessagesUsed: 2, aiMessagesLimit: 5 })
+    queryClient.setQueryData(habitKeys.lists(), [])
     vi.useFakeTimers()
     const stream = controlledSseStreamResponse()
     mocks.openChatStream.mockResolvedValueOnce(stream.response).mockImplementation(() => Promise.resolve(sseStreamResponse(finalFrame(makeChatResponse()))))
@@ -1710,9 +1719,8 @@ describe('mobile useChatComposer', () => {
       await vi.advanceTimersByTimeAsync(100)
       await firstSend
     })
-    expect(mocks.queryClient.setQueryData).toHaveBeenCalledWith(profileKeys.detail(), expect.any(Function))
-    expect(cache.getQueryData<Profile>(profileKeys.detail())?.aiMessagesUsed).toBe(3)
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.lists() })
+    expect(messagesUsed()).toBe(3)
+    expect(isInvalidated(habitKeys.lists())).toBe(true)
     expect(useChatStore.getState().messages.some(message => message.parts?.some(part => part?.type === 'block'))).toBe(false)
     expect(mocks.openChatStream).toHaveBeenCalledTimes(1)
     expect(useChatStore.getState()).toMatchObject({ queuePaused: true, replyActive: false, queueReady: false })
@@ -1734,7 +1742,8 @@ describe('mobile useChatComposer', () => {
     mocks.state.isTranscribing = false
     mocks.state.speechSupported = true
     mocks.state.transcript = ''
-    mocks.apiClient.mockReset()
+    mocks.fetch.mockReset()
+    mocks.fetch.mockImplementation(() => Promise.resolve(new Response(null, { status: 204 })))
     mocks.openChatStream.mockReset()
     mocks.getDocumentAsync.mockReset()
     mocks.fileSize = 1024
@@ -1744,8 +1753,8 @@ describe('mobile useChatComposer', () => {
     mocks.releaseContext.mockReset()
     mocks.saveImage.mockReset()
     mocks.saveImage.mockImplementation(() => Promise.resolve({ uri: 'file:///resized.jpg', width: Math.min(mocks.imageWidth, 1024), height: Math.min(mocks.imageWidth, 1024) * 3 / 4, base64: null }))
-    mocks.saveChatJpeg.mockReset()
-    mocks.saveChatJpeg.mockImplementation((_image, options: { quality: number }) => mocks.saveImage({ format: 'jpeg', compress: options.quality }))
+    mocks.saveJpeg.mockReset()
+    mocks.saveJpeg.mockImplementation((_image, _background: string, quality: number) => mocks.saveImage({ format: 'jpeg', compress: quality }))
     mocks.manipulateImage.mockReset()
     mocks.manipulateImage.mockImplementation(() => ({
       renderAsync: () => Promise.resolve({ saveAsync: mocks.saveImage, release: mocks.releaseImage }),
@@ -1759,10 +1768,6 @@ describe('mobile useChatComposer', () => {
     mocks.toggleRecording.mockReset()
     mocks.clearSpeechError.mockReset()
     mocks.clearSpeechError.mockImplementation(() => { mocks.state.speechError = null })
-    mocks.queryClient.invalidateQueries.mockReset()
-    mocks.queryClient.invalidateQueries.mockResolvedValue(undefined)
-    mocks.queryClient.getQueryData.mockReset()
-    mocks.queryClient.setQueryData.mockClear()
     useChatStore.setState({ conversationLoaded: true, conversationBusy: false, serverConversationId: null, queuedPrompts: [], queuePaused: false, queueReady: false, replyActive: false, replyRevision: 0, messages: [], isTyping: false, streamingMessageId: null, draft: '', draftHydrated: true, contextualSuggestion: null })
     useUIStore.getState().setAstraConversationOpen(false)
     useUIStore.getState().setCalendarHasError(false)
@@ -1770,6 +1775,7 @@ describe('mobile useChatComposer', () => {
 
   afterEach(() => {
     for (const tree of mountedTrees.splice(0)) tree.unmount()
+    queryClient.clear()
   })
 
 
@@ -1780,12 +1786,8 @@ describe('mobile useChatComposer', () => {
     { transport, scenario: 'legacy reply', consumed: undefined, reply: 'Start with a glass of water.' },
     { transport, scenario: 'nullable allowance', consumed: null, reply: 'Start with a glass of water.' },
   ]))('preserves the last message allowance for $scenario with $transport', async ({ transport, consumed, reply }) => {
-    const { QueryClient } = await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query')
-    const cache = new QueryClient()
-    onTestFinished(() => { cache.clear(); mocks.queryClient.setQueryData.mockReset() })
     mocks.state.profile = createMockProfile({ aiMessagesUsed: 4, aiMessagesLimit: 5 })
-    cache.setQueryData(profileKeys.detail(), mocks.state.profile)
-    mocks.queryClient.setQueryData.mockImplementation(cache.setQueryData.bind(cache))
+    queryClient.setQueryData(profileKeys.detail(), mocks.state.profile)
     const response = { ...makeChatResponse({ aiMessage: reply }), ...(consumed === undefined ? {} : { messageAllowanceConsumed: consumed }) }
     mocks.openChatStream.mockResolvedValueOnce(sseStreamResponse(
       ...(transport === 'streamed text' ? [frame(JSON.stringify({ type: 'delta', text: reply }))] : []),
@@ -1794,7 +1796,7 @@ describe('mobile useChatComposer', () => {
     const composer = await renderComposer()
     const initialUsageMessage = composer.current.composerProps.usageMessage
     await TestRenderer.act(async () => { await composer.current.sendMessage('Help me with this') })
-    mocks.state.profile = cache.getQueryData<Profile>(profileKeys.detail())
+    mocks.state.profile = queryClient.getQueryData<Profile>(profileKeys.detail())
     await TestRenderer.act(async () => { composer.rerender(); await Promise.resolve() })
     const charged = consumed !== false
     expect(composer.current.aiMessagesUsed).toBe(charged ? 5 : 4)
@@ -1805,7 +1807,7 @@ describe('mobile useChatComposer', () => {
     mocks.openChatStream.mockResolvedValueOnce(sseStreamResponse(finalFrame(makeChatResponse())))
     await TestRenderer.act(async () => { await composer.current.sendMessage('Help me plan a walk') })
     expect(mocks.openChatStream).toHaveBeenCalledTimes(charged ? 1 : 2)
-    expect(cache.getQueryData<Profile>(profileKeys.detail())?.aiMessagesUsed).toBe(5)
+    expect(messagesUsed()).toBe(5)
   })
 
 
@@ -1911,6 +1913,7 @@ describe('mobile useChatComposer', () => {
     const stream = controlledSseStreamResponse()
     mocks.openChatStream.mockResolvedValueOnce(stream.response)
     if (scenario === 'lost final response') mocks.openChatStream.mockRejectedValueOnce(new Error('Replay disconnected'))
+    await queryClient.prefetchQuery({ queryKey: profileKeys.detail(), queryFn: () => Promise.resolve(createMockProfile({ aiMessagesUsed: 2 })) })
     function Harness() { const chat = useChatComposer({ isOnline: true, offlineTitle: 'Offline' }); return <Conversation chat={chat} /> }
     let thread!: ReturnType<typeof TestRenderer.create>
     await TestRenderer.act(() => { thread = TestRenderer.create(<Harness />); mountedTrees.push(thread) })
@@ -1956,8 +1959,8 @@ describe('mobile useChatComposer', () => {
       expect(texts.some(text => text.startsWith('chat.choice.answered'))).toBe(true)
       expect(texts).toContain(replyText)
     }
-    expect(mocks.queryClient.setQueryData).not.toHaveBeenCalled()
-    if (scenario !== 'conflicting retry') expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: profileKeys.all })
+    expect(messagesUsed()).toBe(2)
+    if (scenario !== 'conflicting retry') expect(isInvalidated(profileKeys.detail())).toBe(true)
   })
 
   it.each([
@@ -1965,16 +1968,12 @@ describe('mobile useChatComposer', () => {
     { scenario: 'stored replay after a profile refresh', initial: 3, refreshed: 4, authoritative: 4 },
     { scenario: 'refunded failure with a new reservation', initial: 3, refreshed: 3, authoritative: 4 },
   ])('reconciles recovery usage for $scenario', async ({ scenario, initial, refreshed, authoritative }) => {
-    const { QueryClient, QueryObserver } = await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query')
-    const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     let serverUsage = initial
-    const profileQuery = { queryKey: profileKeys.detail(), queryFn: () => Promise.resolve(createMockProfile({ aiMessagesUsed: serverUsage, aiMessagesLimit: 5 })) }
-    const observer = new QueryObserver(cache, profileQuery)
+    const profileQuery = { queryKey: profileKeys.detail(), queryFn: vi.fn(() => Promise.resolve(createMockProfile({ aiMessagesUsed: serverUsage, aiMessagesLimit: 5 }))) }
+    const observer = new QueryObserver(queryClient, profileQuery)
     const unsubscribe = observer.subscribe(() => {})
-    onTestFinished(() => { unsubscribe(); cache.clear(); mocks.queryClient.setQueryData.mockReset() })
-    mocks.queryClient.setQueryData.mockImplementation(cache.setQueryData.bind(cache))
-    mocks.queryClient.invalidateQueries.mockImplementation(cache.invalidateQueries.bind(cache))
-    mocks.state.profile = await cache.fetchQuery(profileQuery)
+    onTestFinished(unsubscribe)
+    mocks.state.profile = await queryClient.fetchQuery(profileQuery)
     mocks.openChatStream.mockResolvedValueOnce(scenario === 'refunded failure with a new reservation'
       ? Response.json({ error: 'Reply failed' }, { status: 500 })
       : sseStreamResponse(frame('{"type":"started"}')))
@@ -1983,15 +1982,16 @@ describe('mobile useChatComposer', () => {
     const request = { kind: 'choice' as const, answer: { blockId: choiceBlockFixture.blockId, selectedIds: ['evening'], freeText: 'After work' }, labels: ['Evening'] }
     await TestRenderer.act(async () => { expect(await composer.current.blockAnswerInteraction.send(request)).toMatchObject({ ok: false }) })
     serverUsage = refreshed
-    mocks.state.profile = await cache.fetchQuery(profileQuery)
+    mocks.state.profile = await queryClient.fetchQuery(profileQuery)
     await TestRenderer.act(async () => { composer.rerender(); await Promise.resolve() })
     expect(composer.current.atMessageLimit).toBe(refreshed === 5)
     serverUsage = authoritative
+    profileQuery.queryFn.mockClear()
     mocks.openChatStream.mockResolvedValueOnce(sseStreamResponse(finalFrame(makeChatResponse({ aiMessage: 'Recovered reply.' }))))
     await TestRenderer.act(async () => { expect(await composer.current.blockAnswerInteraction.send(request)).toEqual({ ok: true }) })
     expect(mocks.openChatStream).toHaveBeenCalledTimes(3)
-    expect(cache.getQueryData<Profile>(profileKeys.detail())?.aiMessagesUsed).toBe(authoritative)
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: profileKeys.all })
+    expect(messagesUsed()).toBe(authoritative)
+    expect(profileQuery.queryFn).toHaveBeenCalled()
     expect(useChatStore.getState().messages.filter(message => message.role === 'user')).toHaveLength(1)
   })
 
@@ -2048,14 +2048,13 @@ describe('mobile useChatComposer', () => {
     const composer = await renderComposer()
     const id = questionBlockFixture.blockId
     const close = async () => { let out; await TestRenderer.act(async () => { out = await composer.current.blockAnswerInteraction.close(id) }); return out }
-    mocks.apiClient.mockRejectedValueOnce(new Error('Offline'))
+    mocks.fetch.mockRejectedValueOnce(new Error('Offline'))
     expect(await close()).toEqual({ ok: false, status: null })
-    mocks.apiClient.mockRejectedValueOnce(createApiClientError(500, { error: 'Failed' }, 'Failed'))
+    mocks.fetch.mockResolvedValueOnce(Response.json({ error: 'Failed' }, { status: 500 }))
     expect(await close()).toEqual({ ok: false, status: 500 })
     expect(useChatStore.getState().messages[0]!.blockAnswers).toBeUndefined()
-    mocks.apiClient.mockImplementationOnce((_path: string, options: { isCurrent: () => boolean }) => { expect(options.isCurrent()).toBe(true); return Promise.resolve() })
     expect(await close()).toEqual({ ok: true })
-    expect(mocks.apiClient).toHaveBeenLastCalledWith(API.chat.closeBlock(id), expect.objectContaining({ method: 'POST', silent: true }))
+    expect(mocks.fetch).toHaveBeenLastCalledWith(`${API_BASE}${API.chat.closeBlock(id)}`, expect.objectContaining({ method: 'POST', silent: true }))
     expect(useChatStore.getState().messages[0]!.blockAnswers?.[id]).toEqual({ text: 'chat.choice.closed', answered: false })
   })
   it.each([true, false])('scrolls sent messages with reduced motion %s', async (reducedMotion) => {
@@ -2421,7 +2420,8 @@ describe('mobile useChatComposer', () => {
     const invalidations = new Promise<void>((resolve) => {
       resolveInvalidations = resolve
     })
-    mocks.queryClient.invalidateQueries.mockImplementation(filters => filters?.refetchType === 'all' ? Promise.resolve() : invalidations)
+    const stub = vi.spyOn(queryClient, 'invalidateQueries').mockImplementation(filters => filters?.refetchType === 'all' ? Promise.resolve() : invalidations)
+    onTestFinished(() => stub.mockRestore())
     const firstStream = controlledSseStreamResponse()
     const secondStream = controlledSseStreamResponse()
     mocks.openChatStream
@@ -2505,6 +2505,7 @@ describe('mobile useChatComposer', () => {
 
   it('bumps the local AI usage count for non-pro users', async () => {
     mocks.state.profile = { aiMessagesUsed: 3 } as Profile
+    queryClient.setQueryData(profileKeys.detail(), mocks.state.profile)
     mocks.openChatStream.mockResolvedValue(sseStreamResponse(finalFrame(makeChatResponse())))
     const composer = await renderComposer()
 
@@ -2512,16 +2513,12 @@ describe('mobile useChatComposer', () => {
       await composer.current.sendMessage('hello')
     })
 
-    expect(mocks.queryClient.setQueryData).toHaveBeenCalled()
-    const firstCall = mocks.queryClient.setQueryData.mock.calls[0]
-    const updater = firstCall?.[1] as (
-      current: Profile | undefined,
-    ) => Profile | undefined
-    expect(updater({ aiMessagesUsed: 3 } as Profile)?.aiMessagesUsed).toBe(4)
+    expect(messagesUsed()).toBe(4)
   })
 
   it('bumps daily usage for pro users', async () => {
     mocks.state.profile = { hasProAccess: true, aiMessagesUsed: 0 } as Profile
+    queryClient.setQueryData(profileKeys.detail(), mocks.state.profile)
     mocks.openChatStream.mockResolvedValue(sseStreamResponse(finalFrame(makeChatResponse())))
     const composer = await renderComposer()
 
@@ -2529,7 +2526,7 @@ describe('mobile useChatComposer', () => {
       await composer.current.sendMessage('hello')
     })
 
-    expect(mocks.queryClient.setQueryData).toHaveBeenCalled()
+    expect(messagesUsed()).toBe(1)
   })
 
   it('keeps a premium denial inline without upgrade routing', async () => {
@@ -2662,10 +2659,8 @@ describe('mobile useChatComposer', () => {
 
   it('keeps the authoritative allowance when a reply refreshes completed writes', async () => {
     mocks.state.profile = createMockProfile({ aiMessagesUsed: 4 })
-    mocks.queryClient.setQueryData.mockImplementationOnce((_key, update: (profile: Profile) => Profile) => {
-      mocks.state.profile = update(mocks.state.profile!)
-    })
-    mocks.queryClient.invalidateQueries.mockImplementation(() => {
+    queryClient.setQueryData(profileKeys.detail(), mocks.state.profile)
+    watchReads(profileKeys.all).mockImplementation(() => {
       mocks.state.profile = createMockProfile({ aiMessagesUsed: 5 })
       return Promise.resolve()
     })
@@ -2683,7 +2678,8 @@ describe('mobile useChatComposer', () => {
     const invalidations = new Promise<void>((resolve) => {
       resolveInvalidations = resolve
     })
-    mocks.queryClient.invalidateQueries.mockImplementation(filters => filters?.refetchType === 'all' ? Promise.resolve() : invalidations)
+    const stub = vi.spyOn(queryClient, 'invalidateQueries').mockImplementation(filters => filters?.refetchType === 'all' ? Promise.resolve() : invalidations)
+    onTestFinished(() => stub.mockRestore())
     mocks.openChatStream
       .mockResolvedValueOnce(sseStreamResponse(
         frame('{"type":"error","status":500,"error":"boom"}'),
@@ -2724,7 +2720,8 @@ describe('mobile useChatComposer', () => {
     const invalidations = new Promise<void>((resolve) => {
       resolveInvalidations = resolve
     })
-    mocks.queryClient.invalidateQueries.mockImplementation(filters => filters?.refetchType === 'all' ? Promise.resolve() : invalidations)
+    const stub = vi.spyOn(queryClient, 'invalidateQueries').mockImplementation(filters => filters?.refetchType === 'all' ? Promise.resolve() : invalidations)
+    onTestFinished(() => stub.mockRestore())
     mocks.openChatStream
       .mockResolvedValueOnce(sseStreamResponse(
         frame('{"type":"error","status":500,"error":"boom"}'),
@@ -2820,9 +2817,9 @@ describe('mobile useChatComposer', () => {
   })
 
   it('confirms then executes a pending operation through the API', async () => {
-    mocks.apiClient
-      .mockResolvedValueOnce({ confirmationToken: 'token-1' })
-      .mockResolvedValueOnce({
+    mocks.fetch
+      .mockResolvedValueOnce(Response.json({ confirmationToken: 'token-1' }))
+      .mockResolvedValueOnce(Response.json({
         operation: {
           operationId: 'op-1',
           sourceName: 'CreateHabit',
@@ -2831,7 +2828,7 @@ describe('mobile useChatComposer', () => {
           status: 'Succeeded',
           summary: 'Created',
         },
-      })
+      }))
     const composer = await renderComposer()
 
     let result: Awaited<ReturnType<ComposerApi['confirmAndExecutePendingOperation']>> | null = null
@@ -2841,14 +2838,14 @@ describe('mobile useChatComposer', () => {
 
     const clientContext = buildChatClientContext({ platform: 'mobile', locale: 'en' })
     const query = new URLSearchParams({ clientContext: JSON.stringify(clientContext) }).toString()
-    expect(mocks.apiClient).toHaveBeenNthCalledWith(
+    expect(mocks.fetch).toHaveBeenNthCalledWith(
       1,
-      `${API.ai.pendingOperationConfirm('pending-1')}?${query}`,
+      `${API_BASE}${API.ai.pendingOperationConfirm('pending-1')}?${query}`,
       expect.objectContaining({ method: 'POST' }),
     )
-    expect(mocks.apiClient).toHaveBeenNthCalledWith(
+    expect(mocks.fetch).toHaveBeenNthCalledWith(
       2,
-      API.ai.pendingOperationExecute('pending-1'),
+      `${API_BASE}${API.ai.pendingOperationExecute('pending-1')}`,
       expect.objectContaining({
         method: 'POST',
         body: JSON.stringify({ confirmationToken: 'token-1', clientContext }),
@@ -2869,7 +2866,7 @@ describe('mobile useChatComposer', () => {
     await TestRenderer.act(async () => { await composer.current.openFilePicker() })
     expect(mocks.manipulateImage).toHaveBeenCalledWith('file:///original.png', { maxWidth: 1024 })
     expect(mocks.saveImage).toHaveBeenCalledWith({ format: 'jpeg', compress: 0.7 })
-    expect(mocks.saveChatJpeg).toHaveBeenCalledWith(expect.objectContaining({ release: mocks.releaseImage }), { quality: 0.7, backgroundColor: '#FFFFFF' })
+    expect(mocks.saveJpeg).toHaveBeenCalledWith(expect.objectContaining({ release: mocks.releaseImage }), '#FFFFFF', 0.7)
     expect(composer.current.selectedImage).toMatchObject({ uri: 'file:///resized.jpg', width: Math.min(width, 1024), height: Math.min(width, 1024) * 3 / 4, mimeType: 'image/jpeg', fileSize: mocks.fileSize })
     expect(composer.current.imagePreview).toBe('file:///resized.jpg')
     TestRenderer.act(() => composer.current.setInput('Describe my photo'))
@@ -3876,24 +3873,25 @@ describe('mobile useChatComposer', () => {
   it('refreshes the habit list after a confirmed breakdown', async () => {
     const composer = await renderComposer()
 
+    queryClient.setQueryData(habitKeys.lists(), [])
+    queryClient.setQueryData(habitKeys.searches(), [])
+
     composer.current.handleBreakdownConfirmed()
 
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.searches() })
-
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: habitKeys.lists(),
-    })
+    expect(isInvalidated(habitKeys.searches())).toBe(true)
+    expect(isInvalidated(habitKeys.lists())).toBe(true)
   })
 
   it('refreshes the returning profile after a successful live log action', async () => {
     mocks.openChatStream.mockResolvedValue(sseStreamResponse(finalFrame(makeChatResponse({
       actions: [{ type: 'LogHabit', status: 'Success' }],
     }))))
+    seedProfile()
     const composer = await renderComposer()
 
     await TestRenderer.act(async () => { await composer.current.sendMessage('log water') })
 
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: profileKeys.all })
+    expect(isInvalidated(profileKeys.detail())).toBe(true)
   })
 
   it('disarms the previous account retry and attachments when the account changes', async () => {
@@ -3932,6 +3930,8 @@ describe('mobile useChatComposer', () => {
   ])('discards a late %s stream after account replacement', async (_, outcome) => {
     const stream = controlledSseStreamResponse()
     mocks.openChatStream.mockResolvedValue(stream.response)
+    seedProfile({ aiMessagesUsed: 2 })
+    const reads = watchReads(...RECONCILED_KEYS, habitKeys.lists(), goalKeys.lists())
     const composer = await renderComposer()
 
     let send!: Promise<void>
@@ -3955,8 +3955,8 @@ describe('mobile useChatComposer', () => {
     expect(useChatStore.getState().messages).toEqual([])
     expect(useChatStore.getState().draft).toBe('Account B draft')
     expect(useChatStore.getState().isTyping).toBe(false)
-    expect(mocks.queryClient.setQueryData).not.toHaveBeenCalled()
-    expect(mocks.queryClient.invalidateQueries).not.toHaveBeenCalled()
+    expect(messagesUsed()).toBe(2)
+    expect(reads).not.toHaveBeenCalled()
     expect(composer.current.canRetryLastSend).toBe(false)
     expect(composer.current.sendError).toBeNull()
     expect(composer.current.activeSteps).toEqual([])
@@ -3965,6 +3965,7 @@ describe('mobile useChatComposer', () => {
   it('finishes a live stream when only the session epoch changes', async () => {
     const stream = controlledSseStreamResponse()
     mocks.openChatStream.mockResolvedValue(stream.response)
+    seedProfile({ aiMessagesUsed: 2 })
     const composer = await renderComposer()
 
     let send!: Promise<void>
@@ -3978,7 +3979,7 @@ describe('mobile useChatComposer', () => {
     })
 
     expect(useChatStore.getState().messages.at(-1)?.content).toBe('Still yours')
-    expect(mocks.queryClient.setQueryData).toHaveBeenCalledOnce()
+    expect(messagesUsed()).toBe(3)
   })
 
   it('discards a text file read after account replacement', async () => {

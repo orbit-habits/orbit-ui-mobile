@@ -8,7 +8,6 @@
   "__tests__/hooks/use-calendar-auto-sync-account-scope.test.tsx": { "local/no-cache-or-translator-spy": { "count": 1 } },
   "__tests__/hooks/use-calendar-auto-sync.test.ts": { "local/no-cache-or-translator-spy": { "count": 5 } },
   "__tests__/hooks/use-calendars.test.ts": { "local/no-cache-or-translator-spy": { "count": 1 } },
-  "__tests__/hooks/use-chat-composer.test.tsx": { "local/no-cache-or-translator-spy": { "count": 25 } },
   "__tests__/hooks/use-checklist-templates.test.tsx": { "local/no-cache-or-translator-spy": { "count": 7 } },
   "__tests__/hooks/use-correct-habit-dose.test.tsx": { "local/no-cache-or-translator-spy": { "count": 1 } },
   "__tests__/hooks/use-date-interpretation.test.tsx": { "local/no-cache-or-translator-spy": { "count": 5 } },
