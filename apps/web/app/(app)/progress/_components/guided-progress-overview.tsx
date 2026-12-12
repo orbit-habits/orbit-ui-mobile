@@ -84,6 +84,11 @@ function GuidedWindowFigures({ metrics }: Readonly<{ metrics: RetrospectiveMetri
   )
 }
 
+function GuidedWindowLoading() {
+  const t = useTranslations()
+  return <WindowFrame title={t('progressScreen.sections.windowQuestion')} statusText={t('progressScreen.loading')}><WindowFigureLoading label={t('progressScreen.loading')} /></WindowFrame>
+}
+
 function GuidedWindowSection({ status, retrospective, chartRef, onSelectPoint }: Readonly<{
   status: ProgressWindowStatus
   retrospective: ReturnType<typeof useProgressRetrospective>
@@ -95,7 +100,7 @@ function GuidedWindowSection({ status, retrospective, chartRef, onSelectPoint }:
   const title = t('progressScreen.sections.windowQuestion')
   if (status === 'empty') return null
   if (status === 'locked') return <WindowFrame title={title}><LockedCard title={t('progressScreen.window.lockedTitle')} body={t('progressScreen.window.lockedBody')} action={t('progressScreen.window.lockedAction')} /></WindowFrame>
-  if (status === 'loading') return <WindowFrame title={title} statusText={t('progressScreen.loading')}><WindowFigureLoading label={t('progressScreen.loading')} /></WindowFrame>
+  if (status === 'loading') return <GuidedWindowLoading />
   if (status === 'error') {
     return (
       <WindowFrame title={title}>
@@ -143,6 +148,30 @@ function useBarSelection(chartRef: RefObject<HTMLDivElement | null>) {
   return { selectedDate, select, mascotRef, lookAt }
 }
 
+function GuidedProgressFrame({ children, routeLoading }: Readonly<{ children: ReactNode; routeLoading?: boolean }>) {
+  const t = useTranslations()
+  return (
+    <div className="mx-auto flex w-full min-w-0 max-w-[740px] flex-col" data-progress-screen="overview" data-progress-guided="" data-route-loading={routeLoading ? '' : undefined}>
+      <RootNotificationHeader />
+      <div className="flex min-w-0 flex-col gap-section-stack-gap px-screen-gutter py-4">
+        <h1 className="sr-only" tabIndex={-1}>{t('progressScreen.title')}</h1>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/** The route fallback of the guided root: the frame that it draws while its read is pending. */
+export function GuidedProgressLoading() {
+  const mascotRef = useRef<HTMLSpanElement>(null)
+  return (
+    <GuidedProgressFrame routeLoading>
+      <ProgressOrbitGroup line={null} mascotRef={mascotRef} lookAt={null} />
+      <GuidedWindowLoading />
+    </GuidedProgressFrame>
+  )
+}
+
 /** The Progresso root under `orbit_guided_flows`: Orbit answers "am I moving", then the person asks the next thing. */
 export function GuidedProgressOverview() {
   const t = useTranslations()
@@ -156,19 +185,15 @@ export function GuidedProgressOverview() {
   const line = resolveProgressOrbitLine(status, retrospective.data?.metrics, selectedDate, locale)
   const emptyAction = status === 'empty' ? <PillLink href="/" variant={isDesktop ? 'secondary' : 'primary'} size="sm">{t('progressScreen.window.emptyAction')}</PillLink> : undefined
   return (
-    <div className="mx-auto flex w-full min-w-0 max-w-[740px] flex-col" data-progress-screen="overview" data-progress-guided="">
-      <RootNotificationHeader />
-      <div className="flex min-w-0 flex-col gap-section-stack-gap px-screen-gutter py-4">
-        <h1 className="sr-only" tabIndex={-1}>{t('progressScreen.title')}</h1>
-        <ProgressOrbitGroup line={line ? t(line.key, line.values) : null} mascotRef={mascotRef} lookAt={lookAt} action={emptyAction} />
-        <GuidedWindowSection status={status} retrospective={retrospective} chartRef={chartRef} onSelectPoint={select} />
-        <section aria-labelledby={rowsHeadingId} className="flex flex-col gap-section-title-gap">
-          <h2 id={rowsHeadingId} className="text-[20px] font-medium text-[var(--fg-1)]">{t('progressScreen.sectionsQuestion')}</h2>
-          <SettingsGroup>
-            {PROGRESS_SUBMENUS.map((entry) => <ListRow key={entry.id} placement="column" textMode="label" icon={entry.icon} title={t(entry.labelKey)} description={entry.descriptionKey ? t(entry.descriptionKey) : undefined} href={entry.route} />)}
-          </SettingsGroup>
-        </section>
-      </div>
-    </div>
+    <GuidedProgressFrame>
+      <ProgressOrbitGroup line={line ? t(line.key, line.values) : null} mascotRef={mascotRef} lookAt={lookAt} action={emptyAction} />
+      <GuidedWindowSection status={status} retrospective={retrospective} chartRef={chartRef} onSelectPoint={select} />
+      <section aria-labelledby={rowsHeadingId} className="flex flex-col gap-section-title-gap">
+        <h2 id={rowsHeadingId} className="text-[20px] font-medium text-[var(--fg-1)]">{t('progressScreen.sectionsQuestion')}</h2>
+        <SettingsGroup>
+          {PROGRESS_SUBMENUS.map((entry) => <ListRow key={entry.id} placement="column" textMode="label" icon={entry.icon} title={t(entry.labelKey)} description={entry.descriptionKey ? t(entry.descriptionKey) : undefined} href={entry.route} />)}
+        </SettingsGroup>
+      </section>
+    </GuidedProgressFrame>
   )
 }

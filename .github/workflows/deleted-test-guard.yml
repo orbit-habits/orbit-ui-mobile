@@ -6,6 +6,9 @@ name: Deleted Test Guard
   pull_request:
     branches:
       - main
+      - feature/**
+      - fix/**
+      - chore/**
     types:
       - opened
       - synchronize
