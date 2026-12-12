@@ -354,6 +354,8 @@ function openRescueGate() {
 
 beforeEach(() => measureClampedPersonalText())
 
+const TWO_FAKE_ANIMATION_FRAMES_WITH_SLACK_MS = 100
+
 describe('HabitDetailScreen', () => {
   beforeEach(() => {
     mocks.realEditorPencil = false
@@ -596,11 +598,11 @@ describe('HabitDetailScreen', () => {
   it.each([false, true])('leaves focus on the document after a direct load with delayed data=%s', async (delayed) => {
     mocks.detailLoading = delayed
     const view = render(<RouteContext><HabitDetailScreen habitId="habit-1" /></RouteContext>)
-    await act(async () => { vi.advanceTimersByTime(40) })
+    await act(async () => { vi.advanceTimersByTime(TWO_FAKE_ANIMATION_FRAMES_WITH_SLACK_MS) })
     expect(document.body).toHaveFocus()
     mocks.detailLoading = false
     view.rerender(<RouteContext><HabitDetailScreen habitId="habit-1" /></RouteContext>)
-    await act(async () => { vi.advanceTimersByTime(40) })
+    await act(async () => { vi.advanceTimersByTime(TWO_FAKE_ANIMATION_FRAMES_WITH_SLACK_MS) })
     expect(screen.getByRole('heading', { level: 1, name: mocks.detail!.title })).not.toHaveFocus()
     expect(document.body).toHaveFocus()
   })
@@ -612,11 +614,11 @@ describe('HabitDetailScreen', () => {
     mocks.pathname = '/habits/habit-1'
     mocks.detailLoading = delayed
     view.rerender(<RouteContext><DestinationShell onCreate={() => {}}><HabitDetailScreen habitId="habit-1" fromToday /></DestinationShell></RouteContext>)
-    await act(async () => { vi.advanceTimersByTime(40) })
+    await act(async () => { vi.advanceTimersByTime(TWO_FAKE_ANIMATION_FRAMES_WITH_SLACK_MS) })
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
     mocks.detailLoading = false
     view.rerender(<RouteContext><DestinationShell onCreate={() => {}}><HabitDetailScreen habitId="habit-1" fromToday /></DestinationShell></RouteContext>)
-    await act(async () => { vi.advanceTimersByTime(40) })
+    await act(async () => { vi.advanceTimersByTime(TWO_FAKE_ANIMATION_FRAMES_WITH_SLACK_MS) })
     expect(screen.getByRole('heading', { level: 1, name: mocks.detail!.title })).toHaveFocus()
   })
   it.each([

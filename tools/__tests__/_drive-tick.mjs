@@ -12,7 +12,7 @@ import { questionId, reportOf } from "../lib/hq-record.mjs"
 import { reviewerSecretStore } from "../lib/reviewer-move.mjs"
 import { emptyWorkQueue, writeWorkQueue } from "../lib/work-queue.mjs"
 import { directoryHolders, isUsageLimitMessage, finalResult, isWorkerProcess, KILL_REASONS, logContextTokens, progressWatch, readSnapshot, readWorkerToken, usageLimitIn, WORKER_LIMITS } from "../lib/worker.mjs"
-import { REPO_ROOT, T, root, same, stageRepo } from "./_harness.mjs"
+import { REPO_ROOT, T, pullComments, pullCommentsInSeam, root, same, stageRepo } from "./_harness.mjs"
 
 const FIXTURE = JSON.parse(readFileSync(new URL("../__fixtures__/drive-github.json", import.meta.url), "utf8"))
 const READS = FIXTURE.driverReads
@@ -43,12 +43,17 @@ const check = (name, conclusion = "SUCCESS", extra = {}) => ({ __typename: "Chec
 
 const review = (state, commit = HEAD, offset = -10 * MINUTE, extra = {}) => ({ state, commit, submittedAt: iso(offset), body: "", author: "pullfrog", blocking: [], ...extra })
 
-const pull = (number, extra = {}) => ({
+const pull = (number, extra = {}) => withReadableComments(`pull(${number})`, {
   number, state: "OPEN", draft: false, author: "thomasluizon", labels: [], headRef: `chore/ticket-7-${number}`, headSha: HEAD, baseRef: "main", baseSha: "c".repeat(40), mergeState: "CLEAN", behindBy: 0,
   body: "Tracks thomasluizon/orbit-tickets#7\n\nRemaining: none", tracks: 7, ticketRepository: REPOSITORY, projectOwner: "thomasluizon", changedFiles: 3, diffFiles: [], files: ["tools/README.md"], commitMessages: ["fix(tools): a change"], commits: [{ sha: HEAD, parents: 1 }], mergeCommit: null,
   checks: [check("Unit Tests")], checksComplete: true, requiredChecks: [{ context: "Unit Tests", appId: 15368 }], reviews: [review("APPROVED")], threads: [], threadsComplete: true,
   comments: [comment("ticket", "Ticket"), comment("request", PLAIN, -20 * MINUTE)], ...extra,
 })
+/** The pull request comments of a state, held to the real read: one that `normalizePullComments` drops or re-kinds fails the scene. */
+function withReadableComments(where, entry) {
+  pullComments(entry.comments ?? [], where)
+  return entry
+}
 const PLAIN = "@pullfrog review"
 const INCREMENTAL = "@pullfrog review the new commits since your last review"
 /** The record of the one rerun that comes before a launch. The run of `check` is 9001. */
@@ -98,7 +103,10 @@ export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] 
     github: {
       readTickets: async () => { if (elapsed === 0) elapsed = 12300; return structuredClone(tickets) },
       readTicket: async (number) => structuredClone(tickets.find((entry) => entry.number === number)),
-      readRepositoryState: async (key) => structuredClone(states[key]),
+      readRepositoryState: async (key) => {
+        for (const entry of states[key].pulls) pullCommentsInSeam(entry.comments ?? [], `scenario readRepositoryState ${key} pull #${entry.number}`)
+        return structuredClone(states[key])
+      },
       readFailedSteps: async (key, runId, jobId) => (typeof failedSteps === "function" ? failedSteps(jobId) : failedSteps),
       pullfrogRuns: async (key) => { calls.push(["pullfrogRuns", key]); return runs },
       // The scenarios give one run list for every pull request, so the title filter keeps it whole.
