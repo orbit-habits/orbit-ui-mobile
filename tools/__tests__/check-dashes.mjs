@@ -37,6 +37,8 @@ export const cases = () => {
   check("check-dashes.mjs", "a staged deletion is allowed", ["--files", "./deleted.ts"], { status: 0 }, { path: join(toolsDirectory, "check-dashes.mjs") })
   check("check-dashes.mjs", "a missing skipped path is still a usage error", ["--files", ".claude/missing.mjs"], { status: 2 }, { path: join(toolsDirectory, "check-dashes.mjs") })
   writeFileSync(baselinePath, "{}\n")
+  writeFileSync(join(repository.path, "many.ts"), `${Array.from({ length: 6 }, (_, index) => `line ${index}${EM_DASH}end`).join("\n")}\n`)
+  check("check-dashes.mjs", "a file with 6 banned dashes prints all 6 lines", ["--files", "many.ts"], { status: 1, stderr: /L1 [\s\S]*L2 [\s\S]*L3 [\s\S]*L4 [\s\S]*L5 [\s\S]*L6 / }, { path: join(toolsDirectory, "check-dashes.mjs") })
   check("check-dashes.mjs", "removed baseline key passes", ["--check-baseline"], {
     status: 0,
   }, { path: join(toolsDirectory, "check-dashes.mjs") })

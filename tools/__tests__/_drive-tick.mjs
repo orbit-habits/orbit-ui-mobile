@@ -2261,6 +2261,10 @@ const staleBaseCases = async () => {
   await shared.run()
   same("drive: a code path that main gained after the CI started and the pull request changes gets one update and no merge", outcome(shared), [[["updateBranch", "ui", 30]], []])
   same("drive: the update for a shared path logs the paths and records the new head", [shared.messages.some((line) => line.includes(`wait: main changed ${drive} after the CI of this head started`)), commentsOf(shared.calls, 30).includes(marked("record", `driver update-branch -> ${NEXT_HEAD}`))], [true, true])
+  const manyShared = Array.from({ length: 12 }, (_, index) => `packages/shared/src/shared-${index}.ts`)
+  const manyStale = staleScene([{ at: -30 * MINUTE, files: manyShared }], manyShared)
+  await manyStale.run()
+  same("drive: the update reason for 12 shared paths names all 12", manyStale.messages.some((line) => line.includes("wait: main changed") && manyShared.every((path) => line.includes(path))), true)
   const read = only(shared.calls, "git").find((entry) => entry[1] === "log" && entry.some((text) => text.startsWith("--since=")))
   same("drive: the read of main starts 5 minutes before the first CI start, skips the commits that the head holds, and lists names with no rename", [read.find((text) => text.startsWith("--since=")), read.slice(-2), read.includes("--no-renames")], [`--since=${new Date(NOW - 65 * MINUTE).toISOString()}`, ["origin/main", `^${HEAD}`], true])
   const lead = staleScene([{ at: -62 * MINUTE, files: [drive] }], [drive])
@@ -7091,6 +7095,15 @@ const noticeCases = async () => {
     scene.hq.lines.push({ kind: "decision", thread: "orbit", profile: "orbit", id, decision, note: null, via: "ecliptic" })
     return { scene, board }
   }
+  const manyLocked = Array.from({ length: 12 }, (_, index) => `eslint-rules/locked-${index}.cjs`)
+  const manyLockBoard = [ticket(lockTicket, { title: "Start no build for a ticket that only waits on a release or a scheduled run", body: "Class: remaining-wait-on-run-is-buildable\n\n## Permanent fix\n\n`tools/__tests__/_drive-tick.mjs`\n", labels: ["Bug", "repo:ui", "parity:no", "harness"] })]
+  const manyLock = scenario({
+    tickets: manyLockBoard,
+    pulls: { ui: [pull(2770, { tracks: lockTicket, headRef: `fix/ticket-${lockTicket}`, body: `Tracks ${REPOSITORY}#${lockTicket}\n\nRemaining: none`, files: manyLocked, checks: [check("Unit Tests"), check("Checks", "SUCCESS", { databaseId: 31 })] })] },
+  })
+  keepWrites(manyLock, manyLockBoard)
+  await manyLock.run()
+  same("drive: the lock reason for 12 locked paths names all 12", manyLocked.map((path) => [...manyLock.messages, ...commentsOf(manyLock.calls, lockTicket)].some((text) => text.includes(path))), manyLocked.map(() => true))
   const simLock = lockScene("yes")
   await simLock.scene.run()
   same("drive: a Sim decision on the recorded gate lock state adds gate, removes needs:owner, merges at the bar and posts 0 new needs-owner comments", [

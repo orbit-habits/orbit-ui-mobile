@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url"
 import test from "node:test"
 import yaml from "js-yaml"
 
-import { coverageDefects, LIGHTHOUSE_SHARD, listedTests, partitionTests, testKey, testListLine } from "./plan-layout-shards.mjs"
+import { coverageDefects, coverageMessage, LIGHTHOUSE_SHARD, listedTests, partitionTests, testKey, testListLine } from "./plan-layout-shards.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const planner = resolve(here, "plan-layout-shards.mjs")
@@ -171,4 +171,10 @@ test("the committed timing file keys each test as the planner does", () => {
     assert.match(key, /^layout\/[^ ]+\.spec\.ts › /, key)
     assert.ok(Number.isInteger(durationMsByTest[key]) && durationMsByTest[key] >= 0, key)
   }
+})
+
+test('the failure text of the shard lists names every defect, not the first few', () => {
+  const defects = Array.from({ length: 30 }, (_, index) => `a.spec.ts › test ${index} is in no list`)
+  const lines = coverageMessage(defects).split('\n')
+  assert.deepEqual(lines.slice(1), defects)
 })

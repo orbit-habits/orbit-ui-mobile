@@ -1882,7 +1882,7 @@ const openCiText = (lock) => Object.entries(lock?.openCi ?? {}).map(([path, kind
 
 /** The report text of a locked path that the ticket does not open. The same paths give the same text, so the report comes once. */
 const UNNAMED_CLAUSE = "the `## Permanent fix` section must name each path"
-const lockReason = (item, locked) => `${item} cannot merge: it changes ${locked.map(({ failure, label, paths }) => `${paths.slice(0, 5).join(", ")}${paths.length > 5 ? ` and ${paths.length - 5} more` : ""} (${failure === `lock-unnamed:${label}` ? `on a Bug ticket with \`${label}\`, ${UNNAMED_CLAUSE}` : `needs the \`${label}\` label${label === "design-system" ? ", and on a Bug ticket the `## Permanent fix` section must name each path" : ""}`})`).join("; ")}.`
+const lockReason = (item, locked) => `${item} cannot merge: it changes ${locked.map(({ failure, label, paths }) => `${paths.join(", ")} (${failure === `lock-unnamed:${label}` ? `on a Bug ticket with \`${label}\`, ${UNNAMED_CLAUSE}` : `needs the \`${label}\` label${label === "design-system" ? ", and on a Bug ticket the `## Permanent fix` section must name each path" : ""}`})`).join("; ")}.`
 
 const GITHUB_ACTIONS_APP = 15368
 /** GitHub builds the test merge commit at the push, before the first job starts, so the CI sees main from a little before its first start. */
@@ -1911,8 +1911,8 @@ const sharedUnseenPaths = async (env, repoPath, pull, base) => {
   return [...new Set(unseen.stdout.split(/[\0\n]/).filter((path) => own.has(path)))].sort()
 }
 
-/** The log reason of an update for shared paths: the paths, or the first 5 and the count of the rest. */
-const staleReason = (shared) => `main changed ${shared.length > 5 ? `${shared.slice(0, 5).join(", ")} and ${shared.length - 5} more` : shared.join(", ")} after the CI of this head started`
+/** The log reason of an update for shared paths: every path. */
+const staleReason = (shared) => `main changed ${shared.join(", ")} after the CI of this head started`
 
 /**
  * Every plan of a repository ends before its first merge runs, so a merge of this tick is a commit that no plan read from main.
@@ -2309,7 +2309,7 @@ export const planPull = async (env, mem, { repoKey, state, ticketMap, now, runs,
     const key = `${item}@${pull.headSha}`
     const review = ownerLockReviewsOf(pull).at(-1) ?? null
     if (review === null) {
-      if ((mem.lockFailures.get(key) ?? 0) >= LOCK_JUDGE_ATTEMPTS) return park(`${item} changes ${unnamed.slice(0, 5).join(", ")} and the lock judge gave no valid verdict ${LOCK_JUDGE_ATTEMPTS} times`)
+      if ((mem.lockFailures.get(key) ?? 0) >= LOCK_JUDGE_ATTEMPTS) return park(`${item} changes ${unnamed.join(", ")} and the lock judge gave no valid verdict ${LOCK_JUDGE_ATTEMPTS} times`)
       if ((mem.lockRetryUntil.get(key) ?? 0) > now) return [...actions, { type: "none", reason: "waiting to retry the lock judge" }]
       return [...actions, { type: "lock-review", unnamed }]
     }
@@ -3075,7 +3075,7 @@ const runGateReview = async (env, mem, ctx, pull, { lockedPaths, findings }) => 
     await env.github.editLabels("tickets", ticket.number, { add: [OWNER] })
     ticket.labels.push(OWNER)
   }
-  const questionText = `${item} ${lockedPaths.length > 0 ? `changes driver gate paths (${lockedPaths.slice(0, 5).join(", ")})` : "fixed a blocking review"} and loosens ${review.area}: ${review.summary}`
+  const questionText = `${item} ${lockedPaths.length > 0 ? `changes driver gate paths (${lockedPaths.join(", ")})` : "fixed a blocking review"} and loosens ${review.area}: ${review.summary}`
   const ownerBody = formatOwnerQuestion({ category: "safety", question: questionText, recommendation: review.recommendation, reason: review.reason })
   const ownerMarked = marked("owner-question", ownerBody)
   await env.github.comment("tickets", ticket.number, ownerMarked)
@@ -3213,7 +3213,7 @@ const executeAction = async (env, mem, ctx, pull, action) => {
   }
 }
 
-const describe = (action) => (action.type === "none" ? `wait: ${action.reason}` : action.type === "order" ? `order ${action.kind}${action.model ? ` on ${action.model}` : ""}` : action.type === "park" ? `park: ${action.reason}` : action.type === "needs-owner" ? `needs-owner: ${action.reason}` : action.type === "gate-review" ? `gate-review (${action.lockedPaths.slice(0, 3).join(", ") || "fixed head"})` : action.type === "gate-seal" ? "gate-seal" : action.type === "lock-review" ? `lock-review (${action.unnamed.slice(0, 3).join(", ")})` : action.type === "close-stuck" ? `close the pull request of a re-plan (${action.plan})` : action.type === "request" ? `request ${action.text}${action.ticketComment ? " after the ticket comment" : ""}` : action.type === "update" ? (action.reason ? `wait: ${action.reason}` : "update branch (retargeted child)") : action.type)
+const describe = (action) => (action.type === "none" ? `wait: ${action.reason}` : action.type === "order" ? `order ${action.kind}${action.model ? ` on ${action.model}` : ""}` : action.type === "park" ? `park: ${action.reason}` : action.type === "needs-owner" ? `needs-owner: ${action.reason}` : action.type === "gate-review" ? `gate-review (${action.lockedPaths.join(", ") || "fixed head"})` : action.type === "gate-seal" ? "gate-seal" : action.type === "lock-review" ? `lock-review (${action.unnamed.join(", ")})` : action.type === "close-stuck" ? `close the pull request of a re-plan (${action.plan})` : action.type === "request" ? `request ${action.text}${action.ticketComment ? " after the ticket comment" : ""}` : action.type === "update" ? (action.reason ? `wait: ${action.reason}` : "update branch (retargeted child)") : action.type)
 
 /** True when the ticket carries a label that the act step can write and that stops its pull requests: `needs:owner` or `parked`. */
 const holdsTicket = (ticket) => ticket !== undefined && (ticket.labels.includes(OWNER) || ticket.labels.includes(PARKED))
