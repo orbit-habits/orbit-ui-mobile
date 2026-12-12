@@ -59,6 +59,7 @@ export const cases = () => {
   fails("a spy on getState() of a store that a static import binds", ["import { useThrottleStore } from '@/stores/throttle'", "it('resets', () => { const reset = vi.spyOn(useThrottleStore.getState(), 'reset'); expect(reset).toHaveBeenCalled() })"], "reset")
   fails("a spy on getState() of a store that await import binds", ["it('resets', async () => { const { useThrottleStore } = await import('@/stores/throttle'); const reset = vi.spyOn(useThrottleStore.getState(), 'reset'); expect(reset).toHaveBeenCalled() })"], "reset")
   fails("a spy on getState() of a store that vi.importActual binds", ["it('resets', async () => { const { useThrottleStore } = await vi.importActual('@/stores/throttle'); const reset = vi.spyOn(useThrottleStore.getState(), 'reset'); expect(reset).toHaveBeenCalled() })"], "reset")
+  fails("a spy on getState() of an inline await import", ["it('x', async () => { const toast = vi.spyOn((await import('@/stores/app-toast-store')).useAppToastStore.getState(), 'showError'); expect(toast).not.toHaveBeenCalled() })"], "toast")
   fails("toHaveBeenCalledBefore on a mock", ["import { apiClient } from '@/lib/api-client'", "vi.mock('@/lib/api-client')", "it('lists', () => { expect(apiClient).toHaveBeenCalledBefore(fetchMock) })"], "apiClient")
 
   passes("an assertion on a stubbed fetch", [

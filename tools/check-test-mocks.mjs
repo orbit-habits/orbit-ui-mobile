@@ -99,10 +99,14 @@ function dynamicImportSpecifier(initializer, actual = false) {
   return argument && ts.isStringLiteralLike(argument) ? argument.text : null
 }
 
+const INLINE_IMPORT = "\u0000import"
+
 function spyRoot(node) {
   let current = node
   while (ts.isPropertyAccessExpression(current) || ts.isElementAccessExpression(current) || ts.isCallExpression(current) || ts.isNonNullExpression(current) || ts.isParenthesizedExpression(current)) current = current.expression
-  return ts.isIdentifier(current) ? current.text : null
+  if (ts.isIdentifier(current)) return current.text
+  const specifier = dynamicImportSpecifier(current) ?? dynamicImportSpecifier(current, true)
+  return specifier && isOwnModule(specifier) ? INLINE_IMPORT : null
 }
 
 function bindingNames(name) {
@@ -146,7 +150,7 @@ export function mockAssertions(source, fileName = "subject.test.tsx") {
     const subject = ts.isCallExpression(node) && node.expression.getText(file) === "vi.spyOn" ? node.arguments[0] : null
     const target = subject ? chainSegments(subject) : null
     const root = target ? target[0] : subject ? spyRoot(subject) : null
-    return ownNames.has(root) ? [...(target ?? [`${root}()`]), ts.isStringLiteralLike(node.arguments[1]) ? node.arguments[1].text : "[]"].join(".") : null
+    return root === INLINE_IMPORT || ownNames.has(root) ? [...(target ?? [`${root}()`]), ts.isStringLiteralLike(node.arguments[1]) ? node.arguments[1].text : "[]"].join(".") : null
   }
   walk(file, (node) => {
     const specifier = ts.isVariableDeclaration(node) ? (dynamicImportSpecifier(node.initializer) ?? dynamicImportSpecifier(node.initializer, true)) : null
