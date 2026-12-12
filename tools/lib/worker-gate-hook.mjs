@@ -77,15 +77,22 @@ export const toolTests = (top, paths) => {
 }
 
 /**
- * The test files that `vitest related` selects, by project name, from one helper call and so from one related graph. A failed
- * list is empty, so the `chromium` command runs and the other projects run as one command, and each shows the error.
+ * The test files that `vitest related` selects, by project name, from one helper call and so from one related graph, or null when
+ * the list failed. A failed list is no empty list: it stays null so the caller runs one command for the other projects and skips the
+ * `chromium` command, CI runs it, and the error goes to stderr. The helper starts from the worktree under check (`top`), where
+ * `node_modules/vitest` exists.
  * The helper path stays an inline `join` of quoted segments, so the lock graph and its check see the started script.
  */
-const relatedTests = (directory, files, spawn) => {
-  const result = spawn(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "deleted-test-guard", "vitest-helper.mjs"), "related-by-project", ...files], { cwd: directory, encoding: "utf8", windowsHide: true, timeout: COMMAND_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT_BYTES })
+const relatedTests = (top, directory, files, spawn) => {
+  const result = spawn(process.execPath, [join(top, "tools", "lib", "deleted-test-guard", "vitest-helper.mjs"), "related-by-project", ...files], { cwd: directory, encoding: "utf8", windowsHide: true, timeout: COMMAND_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT_BYTES })
   const match = /@@RESULT@@(.*)$/m.exec(result.stdout ?? "")
+  if (result.status !== 0 || result.error || match === null) {
+    const reason = result.error?.message ?? tailOf(String(result.stderr || result.stdout || `exit ${result.status}`))
+    console.error(`The gate hook could not list the related tests, so CI runs the chromium tests. ${reason}`)
+    return null
+  }
   const inWorkspace = (path) => relative(realpathSync(directory), path).split(sep).join("/")
-  return match === null ? {} : Object.fromEntries(Object.entries(JSON.parse(match[1])).map(([project, paths]) => [project, paths.map(inWorkspace)]))
+  return Object.fromEntries(Object.entries(JSON.parse(match[1])).map(([project, paths]) => [project, paths.map(inWorkspace)]))
 }
 
 /** The recorded CI time of the files. A file with no record counts as the median of the project, and an empty record as 0. */
@@ -100,13 +107,16 @@ const recordedMs = (recorded = {}, files) => {
  * durations that CI records for them fit the budget. CI runs every `chromium` test. The other web projects run as one command up to
  * `SHARD_BUDGET_MS`. Past it they run as `vitest run` of their listed files, split by the `--shard` of the web `TimedSequencer`, so no
  * command passes its limit and no shard builds the related graph again. The run keeps the first shards that fit `VITEST_BUDGET_MS`
- * together, and CI runs the others, so the whole gate ends inside the `Stop` hook limit.
+ * together, and CI runs the others, so the whole gate ends inside the `Stop` hook limit. A failed list keeps one command for the
+ * other projects and skips the `chromium` command.
  */
 const vitestRuns = (top, workspace, files, spawn) => {
   const directory = join(top, workspace)
   if (workspace !== WEB || !existsSync(join(directory, WEB_TIMINGS))) return [["related", "--run", "--passWithNoTests", ...files]]
   const { chromium, jsdom } = JSON.parse(readFileSync(join(directory, WEB_TIMINGS), "utf8")).durationMsByFile
-  const { chromium: browserTests = [], ...otherProjects } = relatedTests(directory, files, spawn)
+  const listed = relatedTests(top, directory, files, spawn)
+  if (listed === null) return [["related", "--run", "--passWithNoTests", "--project=!chromium", ...files]]
+  const { chromium: browserTests = [], ...otherProjects } = listed
   const others = Object.values(otherProjects).flat()
   const otherMs = recordedMs(jsdom, others)
   const shards = Math.ceil(otherMs / SHARD_BUDGET_MS)

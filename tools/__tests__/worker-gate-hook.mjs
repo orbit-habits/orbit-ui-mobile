@@ -90,11 +90,19 @@ export const cases = () => {
   const shards = (commands) => commands.filter((entry) => entry.includes("--shard=")).length
   same("worker-gate-hook: a set of three shards keeps the two that fit the test budget", shards(planned([], [a, b, c, fresh])), 2)
   same("worker-gate-hook: chromium tests that fit their own budget but pass the shared test budget are left to CI", planned(["__tests__/long.test.tsx"], [b, c]), [shard(1, 2, b, c), shard(2, 2, b, c)])
-  same("worker-gate-hook: a failed list runs one command for chromium and one for the other projects", [related(split, "apps/web/a.tsx", () => ({ status: 1, stdout: "" })), related(split, "apps/web/a.tsx", () => ({ status: null, stdout: null, error: new Error("ETIMEDOUT") }))], [[rest, browser], [rest, browser]])
+  const quiet = (run) => { const keep = console.error; const logged = []; console.error = (message) => logged.push(message); try { return [run(), logged] } finally { console.error = keep } }
+  const [missing, missingLog] = quiet(() => related(split, "apps/web/a.tsx", () => ({ status: 1, stdout: "", stderr: "Error: Cannot find package 'vitest'" })))
+  same("worker-gate-hook: a list that exits 1 with a missing vitest skips chromium and logs the error", [missing, missingLog.length, missingLog[0].includes("Cannot find package 'vitest'")], [[rest], 1, true])
+  const [lost, lostLog] = quiet(() => related(split, "apps/web/a.tsx", () => ({ status: null, stdout: null, error: new Error("ETIMEDOUT") })))
+  same("worker-gate-hook: a list that times out skips chromium and logs the error", [lost, lostLog.length, lostLog[0].includes("ETIMEDOUT")], [[rest], 1, true])
+  same("worker-gate-hook: a list that exits 0 with no result skips chromium", quiet(() => related(split, "apps/web/a.tsx", () => ({ status: 0, stdout: "noise" })))[0], [rest])
+  const many = Array.from({ length: 234 }, (_, index) => `__tests__/n${index}.test.tsx`)
+  same("worker-gate-hook: a change that reaches 234 chromium files with no record leaves them to CI", related(split, "apps/web/a.tsx", files(...many)), [rest])
+  same("worker-gate-hook: a list of 3 short recorded files runs chromium", related(split, "apps/web/a.tsx", files("__tests__/short.test.tsx", "__tests__/short.test.tsx", "__tests__/short.test.tsx")), [rest, browser])
   const calls = []
   related(split, "apps/web/a.tsx", (...call) => { calls.push(call); return helper(split) })
   same("worker-gate-hook: one helper call gets both lists with the changed files in the workspace", [calls.length, calls[0][1].slice(1), calls[0][2].cwd], [1, ["related-by-project", "a.tsx"], join(split, "apps/web")])
-  same("worker-gate-hook: the list call starts the real vitest-helper.mjs with node", [calls[0][0], calls[0][1][0].split("\\").join("/").endsWith("tools/lib/deleted-test-guard/vitest-helper.mjs"), existsSync(calls[0][1][0])], [process.execPath, true, true])
+  same("worker-gate-hook: the list call starts the vitest-helper.mjs of the checked worktree with node", [calls[0][0], calls[0][1][0]], [process.execPath, join(split, "tools", "lib", "deleted-test-guard", "vitest-helper.mjs")])
   const empty = join(root, "gate-hook-empty")
   for (const path of ["apps/web/package.json", "apps/web/vitest/shard-timings.json"]) { mkdirSync(dirname(join(empty, path)), { recursive: true }); writeFileSync(join(empty, path), path.endsWith("package.json") ? "{}" : JSON.stringify({ durationMsByFile: { chromium: {} } })) }
   same("worker-gate-hook: an empty recorded chromium map still runs the chromium command", related(empty, "apps/web/a.tsx", files("__tests__/new.test.tsx")), [rest, browser])

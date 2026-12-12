@@ -1713,6 +1713,9 @@ const reviewCases = async () => {
   const cut = ticketComment({ repository: REPOSITORY, ticket: huge, part: { comment: partComment(1, 1, "Keep this part whole.") } })
   T("drive: a ticket body that would pass 65,000 characters is cut with a line that says so, and the part stays whole", cut.length <= 65000 && cut.includes("Ticket body cut here: it had 70000 characters.") && cut.includes("Keep this part whole."))
 
+  const decided = ticketComment({ repository: REPOSITORY, ticket: ticket(7, { body: `${"x".repeat(70000)}\n\n## Owner decisions\n- LAST-DECISION-LINE` }), part: null })
+  T("drive: a ticket comment with a cut body keeps the whole Owner decisions section", decided.length <= 65000 && decided.includes("## Owner decisions\n- LAST-DECISION-LINE") && decided.includes("Ticket body cut here"))
+
   const notedTicket = ticket(7, { body: "Whole ticket", comments: [{ kind: null, body: "<!-- orbit-owner -->\nOWNER-ORDER-TEXT", createdAt: "2026-11-20T10:00:00Z" }, { kind: null, body: "<!-- orbit-decision -->\nDECISION-TEXT", createdAt: "2026-11-20T10:01:00Z" }, { kind: null, body: "Plain remark REMARK-TEXT", createdAt: "2026-11-20T10:02:00Z" }, { kind: "launch", body: marked("launch", "LAUNCH-TEXT"), createdAt: "2026-11-20T10:03:00Z" }] })
   const noted = ticketComment({ repository: REPOSITORY, ticket: notedTicket, part: null })
   T("drive: the ticket comment carries the owner orders, the decisions and the other comments, and no note of the driver", ["## Owner orders\n\nOWNER-ORDER-TEXT", "## Decisions of the owner session\n\nDECISION-TEXT", "## Other comments on the ticket\n\nPlain remark REMARK-TEXT"].every((part) => noted.includes(part)) && !noted.includes("LAUNCH-TEXT"))
