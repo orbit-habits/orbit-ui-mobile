@@ -1681,6 +1681,80 @@ const retargetSizeCases = async () => {
   same("drive: a child of a merged parent is retargeted, though its commits still hold the lines of the parent", landed.map((action) => action.type), retarget)
 }
 
+const partNeedsCases = async () => {
+  const part = (number, total, extra = "") => ({ id: `P${number}`, url: `https://example.test/P${number}`, author: "thomasluizon", kind: null, body: `## Part ${number} of ${total}: part ${number}\n${extra}`, createdAt: "2026-11-19T10:00:00.000Z" })
+  const merged = (pullNumber, branch, remaining) => ({ number: pullNumber, body: `Tracks ${TICKET_REPOSITORY}#7\n\n${remaining}`, mergedAt: "2026-11-19T11:00:00.000Z", headRefName: branch })
+  const mergedRoute = (history) => ["--state merged", (args) => (args.join(" ").includes("#7\"") ? json(history) : "[]")]
+  const started = (scene) => scene.launched.map((entry) => entry.invocation.own?.branch)
+  const parkedComments = (scene) => only(scene.calls, "comment").filter((entry) => entry[2] === 7 && entry[3].startsWith(marked("parked", ""))).map((entry) => entry[3])
+
+  const twoParts = [part(1, 2, "Needs: Part 2"), part(2, 2)]
+  const firstTick = scenario({ tickets: [ticket(7, { comments: twoParts })] })
+  await firstTick.run()
+  same("drive.mjs: Part 1 needing Part 2 with no Paths line starts Part 2 first", started(firstTick), ["chore/ticket-7-part-2"])
+  T("drive.mjs: no open-part wait appears when no part is open", !firstTick.messages.some((line) => line.includes("the next part waits for an open part")))
+
+  const openSecond = scenario({ tickets: [ticket(7, { comments: twoParts })], pulls: { ui: [pull(30, { headRef: "chore/ticket-7-part-2" })] } })
+  const openLines = (await openSecond.run()).lines
+  same("drive.mjs: while Part 2 is open, Part 1 waits for the open part", [started(openSecond), openLines.find((line) => line.startsWith(`ticket ${TICKET_REPOSITORY}#7:`))], [[], `ticket ${TICKET_REPOSITORY}#7: wait: the next part waits for an open part`])
+
+  const afterSecond = scenario({ tickets: [ticket(7, { comments: twoParts })], routes: [mergedRoute([merged(40, "chore/ticket-7-part-2", "Remaining: Part 1")])] })
+  await afterSecond.run()
+  same("drive.mjs: once Part 2 merges, Part 1 starts", started(afterSecond), ["chore/ticket-7-part-1"])
+
+  const chain = [part(1, 3, "Needs: Part 2"), part(2, 3, "Needs: Part 3"), part(3, 3)]
+  const chainFirst = scenario({ tickets: [ticket(7, { comments: chain })] })
+  await chainFirst.run()
+  const chainSecond = scenario({ tickets: [ticket(7, { comments: chain })], routes: [mergedRoute([merged(40, "chore/ticket-7-part-3", "Remaining: Part 2; Part 1")])] })
+  await chainSecond.run()
+  const chainThird = scenario({ tickets: [ticket(7, { comments: chain })], routes: [mergedRoute([merged(40, "chore/ticket-7-part-3", "Remaining: Part 2; Part 1"), merged(41, "chore/ticket-7-part-2", "Remaining: Part 1")])] })
+  await chainThird.run()
+  same("drive.mjs: a transitive Needs chain to higher numbers runs in Needs order", [started(chainFirst), started(chainSecond), started(chainThird)], [["chore/ticket-7-part-3"], ["chore/ticket-7-part-2"], ["chore/ticket-7-part-1"]])
+
+  const withMiddle = [part(1, 3, "Needs: Part 3"), part(2, 3), part(3, 3)]
+  const middleFirst = scenario({ tickets: [ticket(7, { comments: withMiddle })] })
+  await middleFirst.run()
+  const middleSecond = scenario({ tickets: [ticket(7, { comments: withMiddle })], routes: [mergedRoute([merged(40, "chore/ticket-7-part-3", "Remaining: Part 1; Part 2")])] })
+  await middleSecond.run()
+  const middleThird = scenario({ tickets: [ticket(7, { comments: withMiddle })], routes: [mergedRoute([merged(40, "chore/ticket-7-part-3", "Remaining: Part 1; Part 2"), merged(41, "chore/ticket-7-part-1", "Remaining: Part 2")])] })
+  await middleThird.run()
+  same("drive.mjs: an undone middle part that waits on Part 1 does not stop Part 3, which Part 1 needs", [started(middleFirst), started(middleSecond), started(middleThird)], [["chore/ticket-7-part-3"], ["chore/ticket-7-part-1"], ["chore/ticket-7-part-2"]])
+
+  const cyclicTickets = [ticket(7, { comments: [part(1, 2, "Needs: Part 2"), part(2, 2, "Needs: Part 1")] })]
+  const cyclic = scenario({ tickets: cyclicTickets })
+  const editLabels = cyclic.env.github.editLabels
+  cyclic.env.github.editLabels = async (key, number, change) => {
+    await editLabels(key, number, change)
+    if (key === "tickets" && number === 7) cyclicTickets[0].labels.push(...(change.add ?? []))
+  }
+  await cyclic.run()
+  await cyclic.run()
+  same("drive.mjs: a Needs cycle launches nothing, parks once and names the parts of the cycle", [
+    started(cyclic),
+    only(cyclic.calls, "editLabels").flatMap((entry) => entry[3].add ?? []),
+    parkedComments(cyclic).length,
+    /Part 1 -> Part 2 -> Part 1/.test(parkedComments(cyclic)[0] ?? ""),
+    cyclic.messages.some((line) => line.includes("the next part waits for an open part")),
+  ], [[], ["parked"], 1, true, false])
+
+  const stemCycle = scenario({ tickets: [ticket(7, { comments: [part(1, 3, "Needs: Part 2"), part(2, 3, "Needs: Part 3"), part(3, 3, "Needs: Part 2")] })] })
+  await stemCycle.run()
+  same("drive.mjs: a Needs cycle after a stem names only the parts of the cycle", [
+    started(stemCycle),
+    parkedComments(stemCycle).length,
+    /Part 2 -> Part 3 -> Part 2/.test(parkedComments(stemCycle)[0] ?? ""),
+    /Part 1/.test(parkedComments(stemCycle)[0] ?? ""),
+  ], [[], 1, true, false])
+
+  const missingNeed = scenario({ tickets: [ticket(7, { comments: [part(1, 2, "Needs: Part 9"), part(2, 2)] })], routes: [mergedRoute([merged(40, "chore/ticket-7-part-2", "Remaining: Part 1")])] })
+  const missingLines = (await missingNeed.run()).lines
+  T("drive.mjs: a missing Needed part with no open part does not claim to wait for an open part", !missingLines.some((line) => line.includes("the next part waits for an open part")) && !missingNeed.messages.some((line) => line.includes("the next part waits for an open part")))
+
+  const chainedMissing = scenario({ tickets: [ticket(7, { comments: [part(1, 2, "Needs: Part 2"), part(2, 2, "Needs: Part 9")] })] })
+  const chainedLines = (await chainedMissing.run()).lines
+  same("drive.mjs: a chain that ends in a missing Needed part names the part that needs it", chainedLines.find((line) => line.startsWith(`ticket ${TICKET_REPOSITORY}#7:`)), `ticket ${TICKET_REPOSITORY}#7: wait: Part 2 waits for missing Part 9`)
+}
+
 /** A ticket whose last merged pull request left `remaining`, ticked over runs of release.yml on main. Each wait find gives the next of `answers`. */
 const waitScene = (remaining, answers, { number = 7, pullNumber = 30, mergedAt = "2026-11-30T01:45:49Z", sha = HEAD, runIds = [100, 101] } = {}) => {
   const merged = { number: pullNumber, body: `Tracks ${TICKET_REPOSITORY}#${number}\n\nRemaining: ${remaining}`, mergedAt, headRefName: `chore/ticket-${number}`, mergeCommit: { oid: sha } }
@@ -1736,6 +1810,7 @@ const unmeetableWaitCases = async () => {
 const driveUnit = async () => {
   await retargetSizeCases()
   ticketIsFinishedCases()
+  await partNeedsCases()
   await driverUnit()
   await alertFindingCases()
   await unmeetableWaitCases()
