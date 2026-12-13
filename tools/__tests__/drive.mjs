@@ -88,6 +88,7 @@ import {
   workerInvocation,
   workerSettings,
   worktreeOccupants,
+  processCommands,
   processDirectories,
   directoryHolders,
 } from "../lib/worker.mjs"
@@ -1191,6 +1192,43 @@ const occupantCases = () => {
   same("lib/worker.mjs: worktreeOccupants forwards run to its default alive check", worktreeOccupants(worktree, { stateDirectory, run: (_file, args) => (args[0] === "-p" ? { status: 0, stdout: "claude\n", stderr: "" } : listing()), ownPid: 1 }), [process.pid])
   const failed = (() => { try { worktreeOccupants(worktree, { stateDirectory, run: () => ({ status: 1, stdout: "", stderr: "denied" }), alive: () => false }); return "" } catch (error) { return error.message } })()
   same("lib/worker.mjs: a ps that fails is an error, so the launch waits", failed, "ps failed: denied")
+  const processes = processCommands({ run: () => listing(` ${process.pid} claude`, ` 4242 node ${worktree}/a.mjs`) })
+  same("lib/worker.mjs: a shared process read answers the command match and the pid file with no ps of its own", worktreeOccupants(worktree, { stateDirectory, processes, ownPid: 1, run: () => { throw new Error("a second ps") } }), [4242, process.pid].sort((left, right) => left - right))
+}
+
+/** The sweep over the real occupant check: `tableOf(read)` gives the process rows of each `ps` read. */
+const sweepProcessCases = async () => {
+  const head = "m".repeat(40)
+  const paths = ["a", "b", "c"].map((name) => `/r/orbit-worktrees/ui/chore-${name}`)
+  const listed = ["worktree /r/ui\nHEAD abc\nbranch refs/heads/main", ...paths.map((path) => `worktree ${path}\nHEAD abc\nbranch refs/heads/chore/${path.slice(-1)}`)].join("\n\n") + "\n"
+  const sweep = async (merged, tableOf = () => []) => {
+    const pullsOf = (args) => {
+      const fields = [...args.join(" ").matchAll(/b\d+: pullRequests\(headRefName:/g)]
+      return JSON.stringify({ data: { repository: Object.fromEntries(fields.map((_, index) => [`b${index}`, { nodes: merged ? [{ number: 1, state: "MERGED", headRefOid: head }] : [] }])) } })
+    }
+    const scene = scenario({ driver: {}, routes: [["pullRequests(headRefName", pullsOf]] })
+    const commands = []
+    const run = (file, args) => {
+      commands.push([file, ...args].join(" "))
+      return { status: 0, stderr: "", stdout: ["  PID COMMAND", ...tableOf(commands.length)].join("\n") }
+    }
+    scene.env.worker.processCommands = () => processCommands({ run })
+    scene.env.worker.worktreeOccupants = (path, options) => worktreeOccupants(path, { ...options, run })
+    const { git } = scene.env
+    scene.env.git = async (cwd, args) => {
+      if (args[0] === "worktree" && args[1] === "list") return { status: 0, stderr: "", stdout: cwd === "/r/ui" ? listed : "" }
+      const result = await git(cwd, args)
+      return args.join(" ") === "rev-parse HEAD" ? { ...result, stdout: head } : result
+    }
+    await scene.run()
+    return { commands, removed: scene.calls.filter((entry) => entry[0] === "trash").map((entry) => entry[1]), messages: scene.messages }
+  }
+  const kept = await sweep(false)
+  same("drive: a sweep of 3 worktrees that removes nothing runs ps once", [kept.commands, kept.removed], [["ps -axo pid,command"], []])
+  // The holder starts after the shared read: only a later read of the table names it.
+  const held = await sweep(true, (read) => (read === 1 ? [] : [` 4242 node ${paths[0]}/a.mjs`]))
+  same("drive: a process that starts after the shared read still keeps its worktree from the removal", [held.removed, held.messages.some((line) => line.includes(`${paths[0]}: removal refused: a process holds it: pid 4242`))], [paths.slice(1), true])
+  same("drive: the sweep reads the process table once for its checks and once for each removal", held.commands.length, 1 + paths.length)
 }
 
 const directoryCases = () => {
@@ -1245,6 +1283,7 @@ const resumeCases = () => {
 const workerUnit = async () => {
   resumeCases()
   occupantCases()
+  await sweepProcessCases()
   directoryCases()
   await skillAndEnvironmentCases()
   eventCases()

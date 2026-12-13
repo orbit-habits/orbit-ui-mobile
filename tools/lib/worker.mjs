@@ -605,6 +605,9 @@ export const KILL_REASONS = Object.freeze({ "hard-ceiling": "passed its hard cei
 /** Kills the whole process group of a worker. The driver calls it for a worker that it did not start. */
 export const killWorkerTree = killTree
 
+// The agy command is a wrapper that execs the antigravity binary, so a Gemini worker shows as antigravity.
+const namesWorker = (command) => /\b(?:claude|agy)\b|(?:^|\/)antigravity(?:\s|$)/.test(command)
+
 /** True when `pid` names a live process whose command line holds `claude` or `agy`. A pid file that outlives a reboot can name an unrelated process, which is never a worker. */
 export const isWorkerProcess = (pid, { run = spawnSync } = {}) => {
   try {
@@ -613,12 +616,27 @@ export const isWorkerProcess = (pid, { run = spawnSync } = {}) => {
     return false
   }
   const listed = run("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" })
-  // The agy command is a wrapper that execs the antigravity binary, so a Gemini worker shows as antigravity.
-  return listed.status === 0 && /\b(?:claude|agy)\b|(?:^|\/)antigravity(?:\s|$)/.test(listed.stdout ?? "")
+  return listed.status === 0 && namesWorker(listed.stdout ?? "")
 }
 
-/** The process ids that hold a worktree: a live driver pid file, or a process whose command line names the path. */
-export const worktreeOccupants = (worktree, { stateDirectory, run = spawnSync, alive = (pid) => isWorkerProcess(pid, { run }), ownPid = process.pid }) => {
+/** The pid and the command line of every live process, from one `ps -axo pid,command` read. */
+export const processCommands = ({ run = spawnSync } = {}) => {
+  const listed = run("ps", ["-axo", "pid,command"], { encoding: "utf8" })
+  if (listed.status !== 0) throw new Error(`ps failed: ${(listed.stderr ?? "").trim()}`)
+  return listed.stdout.split("\n").flatMap((line) => {
+    const [, pid, command] = /^\s*(\d+)\s+(.*)$/.exec(line) ?? []
+    return command === undefined ? [] : [{ pid: Number(pid), command }]
+  })
+}
+
+/**
+ * The process ids that hold a worktree: a live driver pid file, or a process whose command line names the path.
+ * `processes` is a `processCommands` read that several worktrees share, and it then answers both questions. Without it, the call reads the process table itself.
+ */
+export const worktreeOccupants = (worktree, {
+  stateDirectory, run = spawnSync, processes = null, ownPid = process.pid,
+  alive = processes === null ? (pid) => isWorkerProcess(pid, { run }) : (pid) => processes.some((entry) => entry.pid === pid && namesWorker(entry.command)),
+}) => {
   const path = resolve(worktree)
   const pids = new Set()
   for (const name of readdirSync(stateDirectory).filter((entry) => entry.endsWith(".pid"))) {
@@ -627,12 +645,9 @@ export const worktreeOccupants = (worktree, { stateDirectory, run = spawnSync, a
       if (resolve(file.worktree) === path && alive(file.pid)) pids.add(file.pid)
     } catch { /* a pid file that cannot be read names no worker */ }
   }
-  const listed = run("ps", ["-axo", "pid,command"], { encoding: "utf8" })
-  if (listed.status !== 0) throw new Error(`ps failed: ${(listed.stderr ?? "").trim()}`)
   const named = new RegExp(`${escapeRegex(path)}(?![\\w.-])`)
-  for (const line of listed.stdout.split("\n")) {
-    const [, pid, command] = /^\s*(\d+)\s+(.*)$/.exec(line) ?? []
-    if (command !== undefined && Number(pid) !== ownPid && named.test(command)) pids.add(Number(pid))
+  for (const { pid, command } of processes ?? processCommands({ run })) {
+    if (pid !== ownPid && named.test(command)) pids.add(pid)
   }
   return [...pids].sort((left, right) => left - right)
 }

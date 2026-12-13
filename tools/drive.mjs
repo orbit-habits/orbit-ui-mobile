@@ -4928,12 +4928,17 @@ const trashOf = (env) => join(dirname(env.config.repos.ui), "orbit-worktrees", "
 /**
  * Moves a worktree to the trash and prunes its registry entry. Resolves why the tree stays, or null. The clean check runs
  * immediately before the move. A later `env.emptyTrash` walks the entry and deletes the files, so no tick waits for either.
+ * `heldBy` runs after the clean check with no await before the move, and a reason from it keeps the tree.
  */
-const trashWorktree = async (env, repoPath, path) => {
+const trashWorktree = async (env, repoPath, path, heldBy = () => null) => {
   const status = await env.git(path, CLEAN_STATUS_ARGUMENTS)
   if (status.status !== 0) return status.stderr.trim()
   if (status.stdout.trim() !== "") return "the tree has a change"
-  try { env.moveToTrash(trashOf(env), path) } catch (error) { return error.message }
+  try {
+    const held = heldBy()
+    if (held !== null) return held
+    env.moveToTrash(trashOf(env), path)
+  } catch (error) { return error.message }
   const pruned = await env.git(repoPath, ["worktree", "prune"])
   return pruned.status === 0 ? null : pruned.stderr.trim()
 }
@@ -4961,6 +4966,12 @@ const removeWorktrees = async (env, repoKey, branches) => {
 const UNPUSHED = "a commit is unpushed"
 const SWEEP_LATE = "the sweep is past its budget"
 
+/** Why a process keeps the worktree, or null. With null `processes`, the occupant check reads the process table itself. */
+const occupiedReason = (env, path, processes, directories) => {
+  const occupants = [...new Set([...env.worker.worktreeOccupants(path, { stateDirectory: env.stateDir, processes }), ...env.worker.directoryHolders(directories, path)])].sort((left, right) => left - right)
+  return occupants.length > 0 ? `a process holds it: pid ${occupants.join(", ")}` : null
+}
+
 /**
  * The reason a worktree stays, or null when it is finished: its branch has a merged pull request and no open one, the tree has no
  * change (an untracked file counts), no commit is unpushed, no process holds it (by its command line, a pid file or its cwd), and it holds no other repository or worktree. The cheap local reads come before the one GitHub read. The walk of the tree comes last.
@@ -4972,9 +4983,9 @@ const SWEEP_LATE = "the sweep is past its budget"
  * An unchanged branch, head and signal keep the cached reason with no GitHub read and no walk. A reason that names nested paths
  * holds only while each path exists, and a commit that was unpushed holds only while no remote branch has it.
  */
-const worktreeStayReason = async (env, repoKey, entry, directories, registered, openHeads, pullsOf, sweep) => {
-  const occupants = [...new Set([...env.worker.worktreeOccupants(entry.path, { stateDirectory: env.stateDir }), ...env.worker.directoryHolders(directories(), entry.path)])].sort((left, right) => left - right)
-  if (occupants.length > 0) return `a process holds it: pid ${occupants.join(", ")}`
+const worktreeStayReason = async (env, repoKey, entry, reads, registered, openHeads, pullsOf, sweep) => {
+  const occupied = occupiedReason(env, entry.path, reads.processes(), reads.directories())
+  if (occupied !== null) return occupied
   if ((await gitText(env, entry.path, CLEAN_STATUS_ARGUMENTS)) !== "") return "the tree has a change"
   if (hiddenChangesOf(await gitText(env, entry.path, HIDDEN_CHANGE_ARGUMENTS)).length > 0) return "the tree has a change that git status hides"
   if (openHeads?.has(entry.branch)) return "a pull request is open on the branch"
@@ -5049,6 +5060,7 @@ const sweepTimer = (env) => {
  * That process also runs the full walk of each entry, which reads `node_modules`, and keeps an entry that holds a repository.
  * A worktree that stays is logged once for each reason.
  * The checks of up to `SWEEP_PARALLEL` worktrees run at once, and the removals run one after the other in list order.
+ * The checks share one `ps` read and one `lsof` read. Each removal reads both again, so a process that started later keeps its tree.
  * After the first worktree, no check, walk or removal starts past `SWEEP_BUDGET_MS`. `mem.sweepCursor` holds the worktrees that this
  * sweep did not reach, and the next sweep starts at the first of them that still exists.
  * The sweep logs its wall-clock seconds and the seconds of each phase: lsof, git, gh, find and removal.
@@ -5065,12 +5077,17 @@ const sweepWorktrees = async (env, mem, states = []) => {
     worker: {
       ...env.worker,
       worktreeOccupants: (...args) => timedSync("lsof", () => env.worker.worktreeOccupants(...args)),
+      processCommands: () => timedSync("lsof", () => env.worker.processCommands()),
       processDirectories: () => timedSync("lsof", () => env.worker.processDirectories()),
     },
   }
-  // One lsof read serves every worktree of the sweep, and a sweep with no candidate reads none.
+  // One ps read and one lsof read serve every check of the sweep, and a sweep with no candidate reads none.
+  let processes = null
   let directories = null
-  const readDirectories = () => (directories ??= timedEnv.worker.processDirectories())
+  const reads = {
+    processes: () => (processes ??= timedEnv.worker.processCommands()),
+    directories: () => (directories ??= timedEnv.worker.processDirectories()),
+  }
   // Every registry is read first: a worktree that holds a registered worktree of any repository stays. One unreadable registry keeps every tree.
   const lists = new Map()
   let registered = []
@@ -5102,7 +5119,7 @@ const sweepWorktrees = async (env, mem, states = []) => {
   const checks = ordered.map(({ repoKey, entry, state, openHeads, pullsOf }, index) => gate(async () => {
     if (late(index)) return SWEEP_LATE
     const sweep = { cache: mem.sweepCache, signal: sweepSignalOf(mem, state, entry.branch), late: () => late(index) }
-    return worktreeStayReason(timedEnv, repoKey, entry, readDirectories, registered, openHeads, pullsOf, sweep).catch((error) => `unreadable: ${error.message}`)
+    return worktreeStayReason(timedEnv, repoKey, entry, reads, registered, openHeads, pullsOf, sweep).catch((error) => `unreadable: ${error.message}`)
   }))
   let stoppedAt = null
   for (const [index, { repoKey, repoPath, entry }] of ordered.entries()) {
@@ -5113,7 +5130,7 @@ const sweepWorktrees = async (env, mem, states = []) => {
       if (mem.keptWorktrees.get(entry.path) !== reason) { mem.keptWorktrees.set(entry.path, reason); log(env, repoKey, "worktree-stays", `${entry.path}: ${reason}`) }
       continue
     }
-    const kept = await timed("removal", () => trashWorktree(env, repoPath, entry.path))
+    const kept = await timed("removal", () => trashWorktree(env, repoPath, entry.path, () => occupiedReason(timedEnv, entry.path, null, timedEnv.worker.processDirectories())))
     if (kept !== null) {
       const failure = `removal refused: ${kept}`
       if (mem.keptWorktrees.get(entry.path) !== failure) { mem.keptWorktrees.set(entry.path, failure); log(env, repoKey, "worktree-stays", `${entry.path}: ${failure}`) }
