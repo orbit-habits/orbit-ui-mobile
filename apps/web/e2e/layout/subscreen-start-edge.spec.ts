@@ -4,8 +4,6 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { test } from './upgrade-fixtures'
 import { completeInstallOnboarding } from './install-onboarding'
 
-test.use({ guidedFlows: true })
-
 async function assertStartEdge(body: Locator, back: Locator) {
   await expect(body).toBeVisible()
   await expect(back).toBeVisible()

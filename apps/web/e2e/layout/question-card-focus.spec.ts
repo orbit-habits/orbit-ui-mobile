@@ -37,7 +37,7 @@ async function sendCardWithHeldReply(page: Page, context: BrowserContext, { kind
   return { composer: conversation.locator('[data-composer-input]'), closedLine: card.locator('p[tabindex="-1"]'), release }
 }
 
-test.use({ appLocale: 'en', layoutProfile: { aiMessagesUsed: 0 }, guidedFlows: true })
+test.use({ appLocale: 'en', layoutProfile: { aiMessagesUsed: 0 } })
 
 for (const card of cards) {
   test.describe(`focus after the ${card.kind} card reply ends`, () => {

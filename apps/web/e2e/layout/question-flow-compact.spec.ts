@@ -3,7 +3,6 @@ import { API } from '@orbit/shared/api'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { profileSchema } from '@orbit/shared/types/profile'
-import { DEFAULT_CONFIG } from '@orbit/shared/types/config'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { setLayoutFixtureSession } from './profile-session'
 import { test } from './upgrade-fixtures'
@@ -15,11 +14,6 @@ const VIEWPORTS = [
   { width: 1440, height: 900, wide: true },
   { width: 375, height: 812, wide: false },
 ] as const
-
-const guidedConfig = {
-  ...DEFAULT_CONFIG,
-  features: { ...DEFAULT_CONFIG.features, orbit_guided_flows: { enabled: true, planRequirement: null } },
-}
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -67,10 +61,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
         test('sizes the header, the question, the options and the primary action, and asks no one-option day question', async ({ page, context }) => {
           const profile = profileSchema.parse({ ...profileFixture, language: locale, themePreference: colorScheme })
           await context.grantPermissions(['notifications'])
-          await setLayoutFixtureSession(context, [
-            { path: API.profile.get, body: profile },
-            { path: API.config.get, body: guidedConfig },
-          ])
+          await setLayoutFixtureSession(context, [{ path: API.profile.get, body: profile }])
           const kind = await openReminderKindStep(page, messages)
           const flow = page.locator('[data-question-flow]')
 

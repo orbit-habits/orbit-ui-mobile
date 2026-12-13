@@ -1,7 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { API } from '@orbit/shared/api'
 import { profileSchema } from '@orbit/shared/types/profile'
-import { DEFAULT_CONFIG } from '@orbit/shared/types/config'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { setLayoutFixtureSession } from './profile-session'
 import { test } from './upgrade-fixtures'
@@ -16,11 +15,6 @@ const HOSTS = [
   { name: 'habit create (route frame)', path: '/habits/new' },
   { name: 'support (overlay frame)', path: '/support' },
 ] as const
-
-const guidedConfig = {
-  ...DEFAULT_CONFIG,
-  features: { ...DEFAULT_CONFIG.features, orbit_guided_flows: { enabled: true, planRequirement: null } },
-}
 
 async function measureBlockInColumn(page: Page) {
   return page.locator('[data-question-flow]').first().evaluate((flow) => {
@@ -45,10 +39,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
 
         test('centres the block between the header row and the bottom of the column', async ({ page, context }) => {
           const profile = profileSchema.parse({ ...profileFixture, language: locale })
-          await setLayoutFixtureSession(context, [
-            { path: API.profile.get, body: profile },
-            { path: API.config.get, body: guidedConfig },
-          ])
+          await setLayoutFixtureSession(context, [{ path: API.profile.get, body: profile }])
           await page.goto(host.path)
           await expect(page.locator('[data-question-flow]').first()).toBeVisible()
           await expect(page.locator('[data-question-flow] h1').first()).toBeVisible()

@@ -10,7 +10,7 @@ import { onLiveNode } from './on-live-node'
 for (const mode of ['light', 'dark'] as const) {
   for (const width of [320, 412, 1352]) {
     test.describe(`Notification row feedback at ${width}px in ${mode}`, () => {
-      test.use({ viewport: { width, height: 915 }, appLocale: 'pt-BR', colorScheme: mode, layoutProfile: { themePreference: mode }, guidedFlows: true })
+      test.use({ viewport: { width, height: 915 }, appLocale: 'pt-BR', colorScheme: mode, layoutProfile: { themePreference: mode } })
       test('fills read and unread rows from the body and keeps them at rest under delete', async ({ page, context }) => {
         const notifications = notificationsResponseSchema.parse({
           items: [false, true].map((isRead) => createMockNotification({ id: `fill-${isRead}`, isRead })),

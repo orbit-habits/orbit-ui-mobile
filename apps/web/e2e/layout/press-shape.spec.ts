@@ -19,8 +19,6 @@ import { expectDayCircleHover } from './calendar-day-circle-helpers'
 import { expectInteractionFill } from './label-interaction-fill'
 import { onLiveNode } from './on-live-node'
 
-test.use({ guidedFlows: true })
-
 const habit = habitScheduleItemSchema.parse(makeHabitScheduleItem({
   title: 'Beber água',
   dueDate: '2026-09-04',
