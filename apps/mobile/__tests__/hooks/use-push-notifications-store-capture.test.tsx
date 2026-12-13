@@ -1,50 +1,50 @@
+import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import React from 'react'
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { API } from '@orbit/shared/api'
+import * as notificationsModule from 'expo-notifications'
+import {
+  __setNotificationsModuleForTests,
+  PushNotificationsProvider,
+  usePushNotifications,
+} from '@/hooks/use-push-notifications'
+import { __setOrbitWidgetModuleForTests } from '@/lib/orbit-widget'
+import { queryClient } from '@/lib/query-client'
+import { clearAllTokens, setToken } from '@/lib/secure-store'
+import { useAuthStore } from '@/stores/auth-store'
 import { iosDevice } from '../../../../tools/lib/store-capture-devices.mjs'
 
 const TestRenderer = require('react-test-renderer')
-const mocks = vi.hoisted(() => {
-  const auth: { isAuthenticated: boolean; user: { userId: string } | null } = {
-    isAuthenticated: true,
-    user: { userId: 'user-1' },
-  }
-  return {
-    capacity: vi.fn(() => Promise.resolve(true)),
-    storage: new Map<string, string>(),
-    setAstraConversationOpen: vi.fn(),
-    invalidateQueries: vi.fn(() => Promise.resolve()),
-    apiClient: vi.fn(() => Promise.resolve(undefined)),
-    router: { push: vi.fn() },
-    appState: { listener: null as ((state: string) => void) | null },
-    constants: {
-      appOwnership: 'standalone',
-      executionEnvironment: 'standalone',
-      expoGoConfig: { name: 'Orbit' },
-      expoConfig: {},
-      easConfig: {},
-    },
-    device: { isDevice: true },
-    expoGo: false,
-    platform: 'ios',
-    auth,
-  }
-})
-
-vi.mock('@/lib/proactive-item', () => ({
-  openCurrentProactiveItem: () => {
-    mocks.setAstraConversationOpen(true)
-    return Promise.resolve()
+const mocks = vi.hoisted(() => ({
+  storage: new Map<string, string>(),
+  router: { push: vi.fn(), replace: vi.fn() },
+  appState: { listener: null as ((state: string) => void) | null },
+  constants: {
+    appOwnership: 'standalone',
+    executionEnvironment: 'standalone',
+    expoGoConfig: { name: 'Orbit' },
+    expoConfig: {},
+    easConfig: {},
   },
+  device: { isDevice: true },
+  expoGo: false,
+  platform: 'ios',
 }))
 
-vi.mock('@/hooks/use-push-subscriptions', () => ({ hasPushSubscriptionCapacity: mocks.capacity }))
+vi.mock('expo-crypto', () => ({
+  CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+  digestStringAsync: (_algorithm: string, input: string) =>
+    Promise.resolve(createHash('sha256').update(input).digest('hex')),
+  getRandomBytesAsync: vi.fn(() => Promise.resolve(new Uint8Array(32).fill(255))),
+}))
 
-vi.mock('expo-crypto', () => ({ getRandomBytesAsync: vi.fn(() => Promise.resolve(new Uint8Array(32).fill(255))) }))
-
-vi.mock('expo', () => ({ isRunningInExpoGo: () => mocks.expoGo }))
+vi.mock('expo', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('expo')>()),
+  isRunningInExpoGo: () => mocks.expoGo,
+}))
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
@@ -99,29 +99,11 @@ vi.mock('expo-device', () => ({
   },
 }))
 
-vi.mock('expo-router', () => ({ useRouter: () => mocks.router }))
-
-vi.mock('@/stores/ui-store', () => ({
-  useUIStore: (selector: (state: { setAstraConversationOpen: typeof mocks.setAstraConversationOpen }) => unknown) =>
-    selector(mocks),
-}))
-
-vi.mock('@/lib/api-client', () => ({ apiClient: mocks.apiClient }))
-
-vi.mock('@/lib/query-client', () => ({ queryClient: { invalidateQueries: mocks.invalidateQueries } }))
-
-vi.mock('@/stores/auth-store', () => {
-  const useAuthStore = (
-    selector: (state: { isAuthenticated: boolean; user: { userId: string } | null }) => unknown,
-  ) => selector(mocks.auth)
-  useAuthStore.getState = () => mocks.auth
-  return { useAuthStore }
-})
+vi.mock('expo-router', () => ({ useRouter: () => mocks.router, router: mocks.router }))
 
 type NotificationsModule = typeof import('expo-notifications')
 type PermissionResponse = Awaited<ReturnType<NotificationsModule['getPermissionsAsync']>>
-type UsePushNotificationsModule = typeof import('@/hooks/use-push-notifications')
-type PushNotificationsResult = ReturnType<UsePushNotificationsModule['usePushNotifications']>
+type PushNotificationsResult = ReturnType<typeof usePushNotifications>
 
 function createPermissionResponse(status: 'granted' | 'denied' | 'undetermined'): PermissionResponse {
   return {
@@ -131,11 +113,21 @@ function createPermissionResponse(status: 'granted' | 'denied' | 'undetermined')
   } as PermissionResponse
 }
 
+function stubApi() {
+  const routes: Record<string, () => Response> = {
+    [`GET ${API.notifications.subscriptions}`]: () => Response.json({ items: [], max: 5 }, { status: 200 }),
+    [`POST ${API.notifications.subscribe}`]: () => new Response(null, { status: 200 }),
+  }
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url).pathname
+    const route = `${(init?.method ?? 'GET').toUpperCase()} ${path}`
+    const respond = routes[route]
+    return respond ? Promise.resolve(respond()) : Promise.reject(new Error(`Unexpected request: ${route}`))
+  })
+}
+
 describe('usePushNotifications store capture manifest', () => {
   let latestResult: PushNotificationsResult | null = null
-  let notificationsModule: NotificationsModule
-  let usePushNotifications: UsePushNotificationsModule['usePushNotifications']
-  let PushNotificationsProvider: UsePushNotificationsModule['PushNotificationsProvider']
 
   function Harness() {
     latestResult = usePushNotifications()
@@ -143,22 +135,30 @@ describe('usePushNotifications store capture manifest', () => {
   }
 
   beforeEach(async () => {
-    vi.resetModules()
     latestResult = null
     mocks.storage.clear()
-    mocks.capacity.mockReset().mockResolvedValue(true)
-    mocks.apiClient.mockClear()
-    mocks.invalidateQueries.mockClear()
     mocks.router.push.mockClear()
-    mocks.setAstraConversationOpen.mockClear()
+    mocks.router.replace.mockClear()
     mocks.appState.listener = null
-    mocks.auth.isAuthenticated = true
-    mocks.auth.user = { userId: 'user-1' }
     mocks.expoGo = false
     mocks.platform = 'ios'
     mocks.device.isDevice = true
     mocks.constants.executionEnvironment = 'standalone'
-    notificationsModule = await import('expo-notifications')
+    stubApi()
+    __setOrbitWidgetModuleForTests({
+      saveToken: () => Promise.resolve(),
+      clearToken: () => Promise.resolve(),
+      syncTheme: () => Promise.resolve(),
+      syncWidgetData: () => Promise.resolve(),
+    })
+    await setToken('access-token')
+    useAuthStore.setState({
+      user: { userId: 'user-1', name: 'Ada', email: 'ada@example.com' },
+      sessionPhase: 'signed-in',
+      isAuthenticated: true,
+      isLoading: false,
+      expiresAt: null,
+    })
     vi.mocked(notificationsModule.setNotificationHandler).mockClear()
     vi.mocked(notificationsModule.setNotificationChannelAsync).mockReset().mockResolvedValue(null)
     vi.mocked(notificationsModule.getPermissionsAsync).mockReset().mockResolvedValue(
@@ -182,10 +182,20 @@ describe('usePushNotifications store capture manifest', () => {
     vi.mocked(notificationsModule.addPushTokenListener).mockReset().mockImplementation(() => ({
       remove: vi.fn(),
     }))
-    const pushNotificationsModule = await import('@/hooks/use-push-notifications')
-    pushNotificationsModule.__setNotificationsModuleForTests(notificationsModule)
-    usePushNotifications = pushNotificationsModule.usePushNotifications
-    PushNotificationsProvider = pushNotificationsModule.PushNotificationsProvider
+    __setNotificationsModuleForTests(notificationsModule)
+  })
+
+  afterEach(async () => {
+    queryClient.clear()
+    await clearAllTokens()
+    useAuthStore.setState({
+      user: null,
+      sessionPhase: 'signed-out',
+      isAuthenticated: false,
+      isLoading: false,
+      expiresAt: null,
+    })
+    vi.unstubAllGlobals()
   })
 
   it('does not ask on first use after the iOS store capture adapter prepared the app', async () => {
