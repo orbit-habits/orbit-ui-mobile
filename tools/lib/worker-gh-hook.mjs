@@ -411,8 +411,8 @@ const xargsDenial = (words, call) => {
 }
 
 const wrappedReason = (program, word) => `\`${program}\` can run the \`${word}\` word after it, so the hook cannot read the call. Start the call with \`gh\` or \`git\` and write the whole call, as in \`gh pr view 50\``
-const PUSH_REASON = "the driver pushes your commits. Commit your work and end your run"
-const PULL_REASON = "the driver opens the pull request. Write its title and body to `orbit-pull.md` in your git directory (`git rev-parse --absolute-git-dir`), commit your work and end your run"
+const PUSH_REASON = "the driver pushes your commits. Commit every file change and end your run"
+const PULL_REASON = "the driver opens a pull request only for a branch that has none. For such a branch, write the title and body to `orbit-pull.md` in your git directory (`git rev-parse --absolute-git-dir`). Change an open body with `gh pr edit --body-file`. Commit every file change and end your run"
 
 const run = (executable, args, cwd) => {
   const result = spawnSync(executable, args, { cwd, encoding: "utf8", timeout: 20 * 1000 })
