@@ -1388,57 +1388,63 @@ describe('web useChatComposer streaming send', () => {
     expect(useChatStore.getState().queuePaused).toBe(true)
   })
 
-  it.each(['opening', 'streaming'] as const)('stops an in-flight reply without sending a second request while %s', async phase => {
-    const { QueryClient } = await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query')
-    const cache = new QueryClient()
-    cache.setQueryData(profileKeys.detail(), createMockProfile({ aiMessagesUsed: 2, aiMessagesLimit: 5 }))
-    cache.setQueryData(habitKeys.lists(), [])
-    mocks.queryClient.setQueryData.mockImplementation(cache.setQueryData.bind(cache))
-    mocks.queryClient.invalidateQueries.mockImplementation(cache.invalidateQueries.bind(cache))
-    onTestFinished(() => { cache.clear(); mocks.queryClient.setQueryData.mockReset(); mocks.queryClient.invalidateQueries.mockReset(); mocks.queryClient.invalidateQueries.mockResolvedValue(undefined) })
-    const stream = controlledSseResponse()
-    mocks.fetch.mockImplementationOnce((_input: RequestInfo | URL, init?: RequestInit) => phase === 'opening'
-      ? new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
-      })
-      : Promise.resolve(stream.response))
-    const { result: composer } = renderHook(() => useChatComposer())
-    let firstSend!: Promise<void>
-    act(() => { firstSend = composer.current.sendMessage('running') })
-    await act(async () => { await vi.dynamicImportSettled() })
-    if (phase === 'streaming') {
-      await act(async () => {
-        stream.enqueue(frame('{"type":"delta","text":"Partial"}'))
-        stream.enqueue(frame('{"type":"step","domain":"habits","access":"write"}'))
-      })
-    }
-    await act(async () => { await composer.current.sendMessage('waiting') })
-    await act(async () => {
-      composer.current.composerProps.replyControl!.onStop()
-      if (phase === 'streaming') stream.fail(new DOMException('Aborted', 'AbortError'))
-      await firstSend
-    })
-    expect(cache.getQueryData<Profile>(profileKeys.detail())?.aiMessagesUsed).toBe(2)
-    expect(cache.getQueryState(habitKeys.lists())?.isInvalidated).toBe(false)
-    expect(useChatStore.getState()).toMatchObject({ replyActive: false, queuePaused: true, queueReady: false, isTyping: false, streamingMessageId: null })
-    expect(composer.current.isSending).toBe(false)
-    expect(useChatStore.getState().queuedPrompts.map(prompt => prompt.content)).toEqual(['waiting'])
-    expect(composer.current.sendError).toBeNull()
-    expect(composer.current.activeSteps).toEqual([])
-    expect(useChatStore.getState().messages.filter(message => message.role === 'ai').map(message => message.content)).toEqual([
-      phase === 'streaming' ? 'Partial' : 'shell.composer.queue.stopped',
-    ])
-    expect(mocks.fetch).toHaveBeenCalledTimes(1)
-  })
-
-  it('retains the stopped turn key for manual retry without sending a second request on stop', async () => {
+  it.each(['final', 'free final', 'error'] as const)('settles a stopped reply through the keyed replay path for %s', async terminal => {
     const { QueryClient } = await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query')
     const cache = new QueryClient()
     cache.setQueryData(profileKeys.detail(), createMockProfile({ aiMessagesUsed: 2, aiMessagesLimit: 5 }))
     mocks.queryClient.setQueryData.mockImplementation(cache.setQueryData.bind(cache))
     onTestFinished(() => { cache.clear(); mocks.queryClient.setQueryData.mockReset() })
     const stream = controlledSseResponse()
+    const replay = controlledSseResponse()
+    mocks.fetch.mockResolvedValueOnce(stream.response).mockResolvedValueOnce(replay.response)
+    const { result: composer } = renderHook(() => useChatComposer())
+    let firstSend!: Promise<void>
+    act(() => { firstSend = composer.current.sendMessage('running') })
+    await act(async () => { await vi.dynamicImportSettled() })
+    await act(async () => { await composer.current.sendMessage('waiting') })
+    await act(async () => {
+      composer.current.composerProps.replyControl!.onStop()
+      stream.fail(new DOMException('Aborted', 'AbortError'))
+    })
+    expect(useChatStore.getState()).toMatchObject({ replyActive: false, queuePaused: true, isTyping: false })
+    expect(composer.current.isSending).toBe(false)
+    expect(mocks.fetch).toHaveBeenCalledTimes(2)
+    const request = (index: number) => mocks.fetch.mock.calls[index]![1] as RequestInit
+    expect(new Headers(request(1).headers).get('Idempotency-Key')).toBe(new Headers(request(0).headers).get('Idempotency-Key'))
+    expect(request(1).body).toBe(request(0).body)
+    await act(async () => {
+      replay.enqueue(frame('{"type":"delta","text":"Hidden replay text"}'))
+      replay.enqueue(frame('{"type":"step","domain":"habits","access":"write"}'))
+      replay.enqueue(terminal === 'error'
+        ? frame('{"type":"error","error":"Interrupted","status":503,"code":"CHAT_TURN_INTERRUPTED"}')
+        : finalFrame(makeChatResponse({
+          aiMessage: 'Hidden final text', messageAllowanceConsumed: terminal === 'final',
+          actions: [{ type: 'CreateHabit', status: 'Success' }, { type: 'CreateGoal', status: 'Success' }],
+          operations: [{ operationId: 'operation-1', sourceName: 'CreateHabit', riskClass: 'Low', confirmationRequirement: 'None', status: 'Succeeded' }],
+        })))
+      replay.close()
+      await firstSend
+    })
+    expect(cache.getQueryData<Profile>(profileKeys.detail())?.aiMessagesUsed).toBe(terminal === 'final' ? 3 : 2)
+    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith(terminal === 'error'
+      ? { queryKey: habitKeys.all, refetchType: 'all' } : { queryKey: habitKeys.lists() },
+      ...(terminal === 'error' ? [{ throwOnError: true }] : []))
+    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith(terminal === 'error'
+      ? { queryKey: goalKeys.all, refetchType: 'all' } : { queryKey: goalKeys.lists() },
+      ...(terminal === 'error' ? [{ throwOnError: true }] : []))
+    if (terminal !== 'error') expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: profileKeys.all })
+    expect(useChatStore.getState()).toMatchObject({ replyActive: false, queuePaused: true, queueReady: false, streamingMessageId: null })
+    expect(useChatStore.getState().queuedPrompts.map(prompt => prompt.content)).toEqual(['waiting'])
+    expect(composer.current.sendError).toBeNull()
+    expect(composer.current.activeSteps).toEqual([])
+    expect(useChatStore.getState().messages.filter(message => message.role === 'ai').map(message => message.content)).toEqual(['shell.composer.queue.stopped'])
+    expect(mocks.fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('retains the stopped turn key for retry when its settlement replay disconnects', async () => {
+    const stream = controlledSseResponse()
     mocks.fetch.mockResolvedValueOnce(stream.response)
+      .mockRejectedValueOnce(new TypeError('Disconnected during settlement'))
       .mockResolvedValueOnce(sseResponse(finalFrame(makeChatResponse())))
     const { result: composer } = renderHook(() => useChatComposer())
     let firstSend!: Promise<void>
@@ -1450,18 +1456,16 @@ describe('web useChatComposer streaming send', () => {
       stream.fail(new DOMException('Aborted', 'AbortError'))
       await firstSend
     })
-    expect(mocks.fetch).toHaveBeenCalledTimes(1)
     expect(composer.current.canRetryLastSend).toBe(true)
     expect(composer.current.sendError).toBeNull()
     expect(useChatStore.getState().queuePaused).toBe(true)
     await act(async () => { await composer.current.retryLastSend() })
-    expect(mocks.fetch).toHaveBeenCalledTimes(2)
     const request = (index: number) => mocks.fetch.mock.calls[index]![1] as RequestInit
-    expect(new Headers(request(1).headers).get('Idempotency-Key')).toBe(new Headers(request(0).headers).get('Idempotency-Key'))
-    expect(request(1).body).toBe(request(0).body)
+    expect(new Headers(request(2).headers).get('Idempotency-Key')).toBe(new Headers(request(0).headers).get('Idempotency-Key'))
+    expect(request(2).body).toBe(request(0).body)
     expect(useChatStore.getState().messages.filter(message => message.role === 'user').map(message => message.content)).toEqual(['running'])
     expect(useChatStore.getState().queuedPrompts.map(prompt => prompt.content)).toEqual(['waiting'])
-    expect(cache.getQueryData<Profile>(profileKeys.detail())?.aiMessagesUsed).toBe(3)
+    expect(mocks.queryClient.setQueryData).toHaveBeenCalledOnce()
   })
 
   it('retains queued messages when the completed reply consumes the last available message', async () => {
