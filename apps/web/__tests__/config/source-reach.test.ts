@@ -1,11 +1,16 @@
 // @vitest-environment node
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import { describe, expect, it } from 'vitest'
 import vitestConfig from '../../vitest.config'
+import { pathsReadBy } from '../../vitest/source-reach.mjs'
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const repoRoot = path.resolve(webRoot, '../..')
+const sweepEdgeToEveryTestFile = import.meta.glob(['../**/*.{ts,tsx,mjs}', '../../e2e/**/*.{ts,tsx}'])
+const readsDisk = /\b(?:readdirSync|readFileSync|execFileSync|spawnSync|execSync)\(/
 
 async function transform(url: string) {
   const server = await createServer({
@@ -38,6 +43,57 @@ async function reach(testFile: string): Promise<string[]> {
   }
 }
 
+async function reachesThroughFixtureImport(testFile: string, fixture: string, module: string): Promise<boolean> {
+  const server = await createServer({
+    root: webRoot,
+    configFile: false,
+    logLevel: 'silent',
+    plugins: vitestConfig.plugins,
+    resolve: vitestConfig.resolve,
+    server: { middlewareMode: true, hmr: false, watch: null },
+  })
+  try {
+    const test = await server.environments.ssr.transformRequest(testFile)
+    if (!test?.dynamicDeps?.includes(fixture)) return false
+    const imports = await server.environments.ssr.transformRequest(fixture)
+    return imports?.deps?.includes(module) ?? false
+  } finally {
+    await server.close()
+  }
+}
+
+function sourceFiles(directory: string): string[] {
+  return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const file = path.join(directory, entry.name)
+    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : sourceFiles(file)
+    return /\.[cm]?[jt]sx?$/.test(entry.name) ? [file] : []
+  })
+}
+
+function existingFilesNamedBy(literal: string, file: string): string[] {
+  const bare = [webRoot, path.dirname(file), repoRoot].map((base) => path.resolve(base, literal))
+  const candidates = bare.some((candidate) => fs.existsSync(candidate))
+    ? bare
+    : bare.flatMap((candidate) => ['.ts', '.tsx', '.mjs', '.js', '.json'].map((extension) => candidate + extension))
+  return candidates.filter((candidate) => candidate.startsWith(repoRoot + path.sep) && !candidate.includes(`${path.sep}node_modules`)
+    && candidate !== file && fs.existsSync(candidate) && fs.statSync(candidate).isFile())
+}
+
+function quotedFilesWithoutEdge(): string[] {
+  const misses: string[] = []
+  for (const file of [...sourceFiles(path.join(webRoot, '__tests__')), ...sourceFiles(path.join(webRoot, 'e2e'))]) {
+    const source = fs.readFileSync(file, 'utf8')
+    if (!readsDisk.test(source)) continue
+    const reached = pathsReadBy(source, file, webRoot)
+    const covered = (named: string) => reached.some((target) => named === target || named.startsWith(target + path.sep))
+    for (const [, , literal = ''] of source.matchAll(/(['"`])([^'"`\n$\\]{2,200})\1/g)) {
+      const named = existingFilesNamedBy(literal, file)
+      if (named.length > 0 && !named.some(covered)) misses.push(`${path.relative(webRoot, file)}: ${literal}`)
+    }
+  }
+  return misses
+}
+
 describe('source reach for tests that read source files from disk', () => {
   it.each([
     ['gives the guard an edge to a component file', '/__tests__/components/ui/group-role.test.ts', '/components/ui/pill-button.tsx'],
@@ -48,6 +104,18 @@ describe('source reach for tests that read source files from disk', () => {
     ['gives a test an edge through the support helper it imports', '/__tests__/support/segmented-control-geometry.ts', '/components/ui/segmented-control.tsx'],
   ])('%s', async (_name, testFile, edge) => {
     expect(await reach(testFile)).toContain(edge)
+  })
+
+  it.each([
+    ['menu-lifecycle-geometry', '/__tests__/components/ui/menu-lifecycle-geometry.test.tsx', '/__tests__/support/menu-lifecycle.tsx', '/components/shell/composer.tsx'],
+    ['habit-reorder-geometry', '/__tests__/components/habits/habit-reorder-geometry.test.tsx', '/__tests__/support/habit-reorder-fixture.tsx', '/components/habits/habit-list.tsx'],
+  ])('selects %s when a component that its bundled fixture imports changes', async (_name, testFile, fixture, module) => {
+    expect(await reachesThroughFixtureImport(testFile, fixture, module)).toBe(true)
+  })
+
+  it('gives each source-reading test an edge to every repository file that it names', () => {
+    expect(Object.keys(sweepEdgeToEveryTestFile).length).toBeGreaterThan(0)
+    expect(quotedFilesWithoutEdge()).toEqual([])
   })
 
   it('gives the view transition sweep an edge to the shared source it reads', async () => {
