@@ -1761,7 +1761,7 @@ const limitEnd = (env, mem, name) => {
   return resetsMs > env.now() ? resetsMs : env.now() + HOUR_MS
 }
 
-/** Stops an account until `until` (epoch ms), for a usage limit or for a sign-in failure (`signIn`). A probe that reads status allowed ends it early. */
+/** Stops an account or one row (`signIn`) until `until` (epoch ms). A probe that reads status allowed ends it early. */
 const stopAccount = async (env, mem, name, until, source, { signIn = false } = {}) => {
   const state = stateOf(mem, name)
   // A second worker that ends on the same stop tells the owner nothing new.
@@ -1771,9 +1771,10 @@ const stopAccount = async (env, mem, name, until, source, { signIn = false } = {
   state.signInStop = signIn && !underLimit
   state.stoppedUntil = signIn && underLimit ? state.stoppedUntil : until
   savePace(env, mem)
-  log(env, "account", `${name}-stopped`, `${source}, no worker starts on account ${state.account.key} until ${new Date(state.stoppedUntil).toISOString()}`)
-  // Claude rows of one account share its limit. Two Gemini rows of one login hold separate quotas.
-  const shares = (other) => runnerOfAccount(mem, name) === "claude" && stateOf(mem, other).account.key === state.account.key
+  const target = state.signInStop ? `row ${rowOf(mem, name)?.table ?? name}` : `account ${state.account.key}`
+  log(env, "account", `${name}-stopped`, `${source}, no worker starts on ${target} until ${new Date(state.stoppedUntil).toISOString()}`)
+  // Claude rows of one account share its limit. Two Gemini rows of one login hold separate quotas, and a sign-in stop holds its own row.
+  const shares = (other) => !state.signInStop && runnerOfAccount(mem, name) === "claude" && stateOf(mem, other).account.key === state.account.key
   const others = knownAccounts(mem).filter((other) => other !== name && !shares(other) && !((stateOf(mem, other).stoppedUntil ?? 0) > env.now()) && !((stateOf(mem, other).heldUntil ?? 0) > env.now()) && !stateOf(mem, other).refused)
   if (!told) await say(env, { lines: stopNoticeLines({ name, until, source, others }) })
 }
