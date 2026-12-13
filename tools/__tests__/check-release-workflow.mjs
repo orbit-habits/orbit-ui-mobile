@@ -2,6 +2,7 @@ import { load } from "js-yaml"
 import { execFileSync, spawnSync } from "node:child_process"
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { pathToFileURL } from "node:url"
 import { BASH, T, root, stage, toolPath } from "./_harness.mjs"
 
 const workflow = readFileSync(toolPath("../.github/workflows/release.yml"), "utf8")
@@ -104,6 +105,105 @@ function checkPinnedRelease() {
   T("production override is recorded with its reason", readFileSync(summary, "utf8").includes("force_unstaged: true") && readFileSync(summary, "utf8").includes("Staging service is unavailable"))
 }
 
+// Loaded into each Node process of a health step: the clock is virtual, and fetch is a web instance swap.
+const HEALTH_FAKE = `import { readFileSync, writeFileSync } from "node:fs"
+const state = JSON.parse(readFileSync(process.env.HEALTH_STATE, "utf8"))
+const save = () => writeFileSync(process.env.HEALTH_STATE, JSON.stringify(state))
+Object.defineProperty(globalThis, "performance", { value: { now: () => state.elapsed } })
+globalThis.setTimeout = (callback, delay) => { state.elapsed += delay; save(); queueMicrotask(callback) }
+globalThis.fetch = async (url) => {
+  const count = state.reads.filter((read) => read.url === url).length
+  const answers = url.startsWith(state.swapped) ? state.answers : [{}]
+  const { http = 200, raw, transport, ...body } = answers[Math.min(count, answers.length - 1)]
+  const answer = { status: "ok", commit: process.env.SOURCE_SHA, ...body }
+  const fresh = http === 200 && !raw && !transport && answer.status === "ok" && answer.commit === process.env.SOURCE_SHA
+  state.reads.push({ url, at: state.elapsed, fresh })
+  save()
+  if (transport) throw new TypeError("fetch failed")
+  return new Response(raw ?? JSON.stringify(answer), { status: http })
+}
+`
+
+// The shell side of the same clock and instance, for a health read that a step makes with curl and sleep.
+const HEALTH_SHELL = `unset SECONDS; SECONDS=0
+sleep() { SECONDS=$((SECONDS + $1)); node -e 'setTimeout(() => {}, process.argv[1] * 1000)' "$1"; }
+curl() {
+  if [[ "$*" == *api.render.com* ]]; then
+    local output='' previous='' argument; for argument in "$@"; do [[ "$previous" == -o ]] && output="$argument"; previous="$argument"; done
+    cat "$SERVICE_RESPONSE" > "$output"; printf 200
+  else node -e 'fetch(process.argv[1]).then(async (r) => { process.stdout.write(await r.text()); process.exitCode = r.ok ? 0 : 22 }, () => { process.exitCode = 7 })' "\${@: -1}"; fi
+}
+`
+
+function replayHealth(script, smokeOrigin, answers) {
+  const directory = mkdtempSync(join(root, "release-health-"))
+  const [fake, state, output] = ["fake.mjs", "state.json", "output"].map((name) => join(directory, name))
+  writeFileSync(fake, HEALTH_FAKE)
+  writeFileSync(state, JSON.stringify({ elapsed: 0, reads: [], swapped: smokeOrigin, answers }))
+  writeFileSync(output, "")
+  const result = spawnSync(BASH, ["-c", HEALTH_SHELL + script], { encoding: "utf8", timeout: 120_000, env: {
+    ...process.env, NODE_OPTIONS: `--import=${pathToFileURL(fake)}`, HEALTH_STATE: state, GITHUB_WORKSPACE: toolPath(".."),
+    SOURCE_SHA: renderFixture.health.commit, SERVICE_ID: "srv-web", RENDER_API_KEY: "fixture", RELEASE_ENVIRONMENT: "production",
+    PRODUCTION_WEB_HOST: "public.invalid", STAGING_WEB_ORIGIN: "https://staging.invalid",
+    SERVICE_RESPONSE: stage("release-health/service", JSON.stringify(renderFixture.service)),
+    GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: join(directory, "summary"),
+  } })
+  return { ...result, ...JSON.parse(readFileSync(state, "utf8")), output: readFileSync(output, "utf8") }
+}
+
+function checkWebHealthHold() {
+  const { jobs } = load(workflow)
+  const deployers = Object.keys(jobs).filter((id) => jobs[id].steps?.some((step) => step.run?.includes("render_deploy")))
+  T("production and staging are the jobs that deploy", JSON.stringify(deployers) === JSON.stringify(["production", "staging"]), deployers.join(", "))
+  // Each SMOKE_BASE_URL, followed back to the job, step and output that set it.
+  const smokeSources = Object.entries(jobs).flatMap(([id, job]) => [job, ...(job.steps ?? [])].flatMap((owner) => {
+    const value = owner.env?.SMOKE_BASE_URL
+    if (!value) return []
+    const needed = value.match(/needs\.(\w+)\.outputs\.(\w+)/)
+    const jobId = needed ? needed[1] : id
+    const [, stepId, name] = (needed ? jobs[jobId].outputs[needed[2]] : value).match(/steps\.(\w+)\.outputs\.(\w+)/)
+    return [{ jobId, stepId, name }]
+  }))
+  const stale = { commit: "b".repeat(40) }
+  for (const id of deployers) {
+    const source = smokeSources.find((entry) => entry.jobId === id)
+    const steps = jobs[id].steps
+    const deploy = steps.findIndex((step) => step.run?.includes("render_deploy"))
+    const health = steps.findIndex((step) => step.id === source?.stepId)
+    T(`${id}: a step after the deploy sets the smoke URL`, health > deploy, JSON.stringify(source))
+    if (health <= deploy) continue
+    T(`${id}: no earlier step after the deploy gives the URL to a smoke suite`,
+      !steps.slice(deploy + 1, health + 1).some((step) => step.env?.SMOKE_BASE_URL || step.run?.includes("test:smoke")))
+    const host = id === "production" ? "https://public.invalid" : "https://staging.invalid"
+    const replay = (answers) => replayHealth(steps[health].run, host, answers)
+    for (const [kind, answers, restartsAt] of [
+      ["new answers only", [{}], 0],
+      ["an old commit after a new one", [{}, stale, {}], 10_000],
+      ["a bad status after a new answer", [{}, { status: "down" }, {}], 10_000],
+      ["an HTTP error after a new answer", [{}, { http: 502 }, {}], 10_000],
+      ["a bad body after a new answer", [{}, { raw: "<html>" }, {}], 10_000],
+      ["a network error after a new answer", [{}, { transport: true }, {}], 10_000],
+    ]) {
+      const run = replay(answers)
+      const url = run.output.split("\n").find((line) => line.startsWith(`${source.name}=`))?.slice(source.name.length + 1)
+      const reads = run.reads.filter((read) => read.url === `${url}/api/health`)
+      const heldFrom = reads[reads.findLastIndex((read) => !read.fresh) + 1]?.at
+      T(`${id}: ${kind} passes 60 s after the last run of new answers starts`,
+        run.status === 0 && url === host && heldFrom === restartsAt && run.elapsed - heldFrom === 60_000,
+        `status ${run.status}, url ${url}, held from ${heldFrom} to ${run.elapsed}\n${run.stdout}${run.stderr}`)
+    }
+    const deadline = id === "production" ? 240_000 : 960_000
+    const old = replay([stale])
+    T(`${id}: old answers fail at the deadline with the URL, the commit and the last answer`,
+      old.status === 1 && old.elapsed === deadline && !old.output.includes(source.name) &&
+      [`${host}/api/health`, renderFixture.health.commit, stale.commit].every((part) => old.stderr.includes(part)),
+      `status ${old.status}, elapsed ${old.elapsed}\n${old.stderr}`)
+    const hostile = replay([{ http: 502, raw: "bad\r\n::error::injected" }])
+    T(`${id}: the last answer cannot start a workflow command`,
+      hostile.status === 1 && hostile.stderr.includes("\\u000a::error::injected") && !/^::/m.test(hostile.stdout + hostile.stderr), hostile.stderr)
+  }
+}
+
 export async function cases() {
   T("release workflow exposes only production and staging", JSON.stringify(load(workflow).on.workflow_dispatch.inputs.environment.options) === JSON.stringify(["production", "staging"]))
   T("release selection guard is present", typeof guard === "string")
@@ -140,4 +240,5 @@ export async function cases() {
   T("production dispatches the workflow from main", wrongWorkflow.status === 1 && wrongWorkflow.stdout.includes("Dispatch release.yml from main"))
   checkPinnedRelease()
   checkSourceIdentity()
+  checkWebHealthHold()
 }
