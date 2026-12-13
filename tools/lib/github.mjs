@@ -9,7 +9,6 @@ import { LOCK_REVIEW_KIND, parseGateReviewComment, parseLockReviewComment } from
 import { escapeRegex } from "./escape-regex.mjs"
 import { repositorySlug } from "./github-auth.mjs"
 import { readRequiredChecksAt } from "./github-read.mjs"
-import { parseLockQuestion } from "./hq-record.mjs"
 import { DESIGN_LABEL, FLAG_LABEL, GATE_LABEL, lockKindOf, lockedPathsOf } from "./locks.mjs"
 import { ownerParts, partOf, partProblem } from "./order.mjs"
 import { RED_BAR_FAILURE, redApplies } from "./red-check.mjs"
@@ -69,7 +68,7 @@ export const OWNER_FIX_FAILURES = new Set(["permanent-fix-missing", "permanent-f
 export const REMAINING_NONE = /^Remaining: none\s*$/m
 
 const BUG_LABEL = "Bug"
-/** The labels of the owner that unlock a locked path, a feature flag or first priority. A ticket that the driver filed carries one only after the owner's Ecliptic yes to the lock question. */
+/** The labels of the owner that unlock a locked path, a feature flag or first priority. On a driver-filed ticket, one stays only for the pull request and paths that the owner approved with Sim in Ecliptic. */
 const LOCK_LABELS = ["design-system", "gate", "flag:approved", "priority:first"]
 /** The owner label that puts a ticket ahead of every other ticket, including other launch tickets. */
 export const PRIORITY_LABEL = "priority:first"
@@ -501,56 +500,48 @@ const samePath = (first, second) => first === second || (first.endsWith("/") && 
 
 const isPrimitive = (path, primitives) => (primitives === null ? DEFAULT_PRIMITIVE.test(path) : primitives.some((entry) => samePath(entry, path)))
 
-const ECLIPTIC_ANSWER = /^(?:-\s+)?(?:\d{4}-\d{2}-\d{2}:\s+)?Decided in Ecliptic:\s+([a-z]+)(?:\s+\([\s\S]*\))?\.\s+Question:\s+([^\n]+)$/
+const splitGrantPaths = (paths) => (Array.isArray(paths) ? paths : []).flatMap((entry) => String(entry ?? "").split(", ").map((path) => path.trim()).filter(Boolean))
 
-const ownerLoginOf = (ticket, ownerOrOptions) => {
-  if (typeof ownerOrOptions === "string" || ownerOrOptions === null) return ownerOrOptions || null
-  if (ownerOrOptions !== undefined && typeof ownerOrOptions === "object") {
-    if ("projectOwner" in ownerOrOptions) return ownerOrOptions.projectOwner || null
-    return bind(ownerOrOptions).tickets().projectOwner
-  }
-  if (ticket && "projectOwner" in ticket) return ticket.projectOwner || null
-  return bind().tickets().projectOwner
-}
-
-const isNewerOrLater = (best, entry) => {
-  if (best === null) return true
-  const bestAt = Date.parse(best.createdAt)
-  const entryAt = Date.parse(entry.createdAt)
-  return Number.isFinite(bestAt) && Number.isFinite(entryAt) ? entryAt >= bestAt : true
-}
-
-/** The lock labels whose newest matching Ecliptic `owner-answer` comment by `owner` on `ticket` reads `Decided in Ecliptic: yes`. No note grants one. */
-const grantedLockLabels = (ticket, owner) => {
-  const newestByLabel = new Map()
-  if (typeof owner !== "string" || owner.trim() === "") return new Set()
-  for (const entry of ticket.comments ?? []) {
-    const kind = entry.kind === undefined ? (MARKER.exec(lf(entry.body))?.[1] ?? null) : entry.kind
-    if (kind !== "owner-answer" || entry.author !== owner) continue
-    const raw = lf(entry.body)
-    const text = (MARKER.test(raw) ? raw.split("\n").slice(1).join("\n") : raw).trim()
-    const answer = ECLIPTIC_ANSWER.exec(text)
-    const lock = answer === null ? null : parseLockQuestion(answer[2])
-    if (lock === null) continue
-    for (const label of lock.labels) {
-      if (!LOCK_LABELS.includes(label)) continue
-      const previous = newestByLabel.get(label) ?? null
-      if (isNewerOrLater(previous, entry)) newestByLabel.set(label, { decision: answer[1], createdAt: entry.createdAt })
-    }
-  }
-  return new Set([...newestByLabel.entries()].filter(([, latest]) => latest.decision === "yes").map(([label]) => label))
+const validTicketGrants = (ticket, grants) => {
+  if (!Array.isArray(grants) || typeof ticket?.number !== "number") return []
+  return grants.filter((grant) =>
+    grant !== null && typeof grant === "object" && grant.open !== false
+    && grant.ticket === ticket.number
+    && typeof grant.repoKey === "string" && grant.repoKey !== ""
+    && Number.isInteger(grant.pull) && grant.pull > 0
+    && Array.isArray(grant.labels) && splitGrantPaths(grant.paths).length > 0)
 }
 
 /**
- * The lock labels on a ticket filed by the driver that the owner has not granted in Ecliptic.
- * A lock label stays only after the owner's Ecliptic yes to the lock question (`owner-answer` by `projectOwner`), and no note grants it.
+ * The lock labels on a ticket filed by the driver that have no open Ecliptic grant in `grants`.
+ * A lock label on a driver-filed ticket stays only for the pull request and paths that the owner approved with Sim in Ecliptic, and no comment or note grants it.
  */
-export const driverLockedLabels = (ticket, ownerOrOptions) => {
+export const driverLockedLabels = (ticket, grants = []) => {
   if (isNotice(ticket) || !FILED_BY_DRIVER.test(lf(ticket.body))) return []
   const present = (ticket.labels ?? []).filter((label) => LOCK_LABELS.includes(label))
   if (present.length === 0) return []
-  const granted = grantedLockLabels(ticket, ownerLoginOf(ticket, ownerOrOptions))
+  const granted = new Set(validTicketGrants(ticket, grants).flatMap((grant) => grant.labels).filter((label) => LOCK_LABELS.includes(label)))
   return present.filter((label) => !granted.has(label))
+}
+
+/**
+ * The `ticketLabels` and `grantedPaths` of `lockReport` for one pull request (`repoKey` and `pull`).
+ * On a driver-filed ticket, a lock label stays in `ticketLabels` only when `grants` holds an open grant for this pull request and label, limited to its `paths`.
+ */
+export const pullLockGrant = (ticket, { repoKey, pull, grants = [] } = {}) => {
+  if (!ticket) return { ticketLabels: [], grantedPaths: null }
+  if (isNotice(ticket) || !FILED_BY_DRIVER.test(lf(ticket.body))) return { ticketLabels: ticket.labels ?? [], grantedPaths: null }
+  const grantedPaths = {}
+  for (const grant of validTicketGrants(ticket, grants)) {
+    if (grant.repoKey !== repoKey || grant.pull !== pull) continue
+    const paths = splitGrantPaths(grant.paths)
+    for (const label of grant.labels) {
+      if (!LOCK_LABELS.includes(label)) continue
+      grantedPaths[label] = [...new Set([...(grantedPaths[label] ?? []), ...paths])]
+    }
+  }
+  const ticketLabels = (ticket.labels ?? []).filter((label) => !LOCK_LABELS.includes(label) || Object.hasOwn(grantedPaths, label))
+  return { ticketLabels, grantedPaths }
 }
 
 /** True for a refusal about the part comments of a ticket. A worker writes the body only, so it cannot clear this refusal. */
@@ -561,7 +552,7 @@ export const isPartProblem = (problem) => /^(?:The comment |Part \d+ has two liv
  * `ticket`: `{ number, body, labels, comments, edits }`. `edits` lists `{ before, after }` texts of the part comments that a write changes.
  * `board`: the other tickets, open or closed, with `number` and `body`. `readBoardFor` reads them. `primitives` replaces the list that `lint-changed.mjs` gives.
  */
-export const checkTicket = (ticket, board = [], { primitives = primitiveList(), projectOwner } = {}) => {
+export const checkTicket = (ticket, board = [], { primitives = primitiveList(), grants = [] } = {}) => {
   if (isNotice(ticket)) return []
   const problems = []
   const comments = (ticket.comments ?? []).filter((entry) => (entry.kind ?? null) === null)
@@ -611,7 +602,7 @@ export const checkTicket = (ticket, board = [], { primitives = primitiveList(), 
     problems.push(`The acceptance criterion "${text}" counts later events, so no build can finish it. Write a check that holds it at each event (a test, a stage budget or a CI gate) as the criterion, and keep the count in the \`Measure:\` line.`)
   }
   {
-    const locked = driverLockedLabels(ticket, projectOwner === undefined ? undefined : { projectOwner })
+    const locked = driverLockedLabels(ticket, grants)
     if (locked.length > 0) problems.push(`A ticket that the driver filed never carries ${locked.map((label) => `\`${label}\``).join(" or ")}. Only the owner adds that label.`)
   }
   return problems
@@ -1181,19 +1172,23 @@ export const gateSealHolds = (pull, ticketLabels = []) => {
 
 /**
  * The locked paths of a pull request that its ticket or seal does not open, as `[{ failure, label, paths }]`. `pull.files` is the list of `git diff --name-only --no-renames`.
- * A label that lacks its seal gives `lock:<label>`: `design-system` reads `ticketLabels` only, while `gate` reads `gateSealHolds`. On a Bug ticket the `design-system` label
+ * A label that lacks its seal gives `lock:<label>`: `design-system` reads `ticketLabels` only, while `gate` reads `gateSealHolds`. When `grantedPaths` names a label, any locked
+ * path of that label outside `grantedPaths[label]` still gives `lock:<label>` (including `gate`). On a Bug ticket the `design-system` label
  * opens only the locked paths that `fixPaths` (the paths of its `## Permanent fix`) names, plus the lint of the changed files and its test when `fixPaths` names a rule or a
  * primitive. Any other locked path gives `lock-unnamed:design-system`. `pathLock` comes from `pathLockOf` and defaults to true so a call with no repository fails closed.
  * The `flag:approved` lock (`lock.flag`) holds in every repository, so a false `pathLock` keeps it.
  */
-export const lockReport = (pull, { pathLock = true, ticketLabels = [], lock = {}, fixPaths = [], primitives = primitiveList() } = {}) => {
+export const lockReport = (pull, { pathLock = true, ticketLabels = [], lock = {}, fixPaths = [], grantedPaths = null, primitives = primitiveList() } = {}) => {
   if (!Array.isArray(pull.files)) return []
   const bug = ticketLabels.includes(BUG_LABEL)
   const names = (path) => fixPaths.some((own) => samePath(own, path))
   const opensLint = fixPaths.some((path) => path.startsWith("eslint-rules/") || isPrimitive(path, primitives))
   return Object.entries(lockedPathsOf(pull.files, lock)).filter(([label]) => pathLock || label === FLAG_LABEL).flatMap(([label, paths]) => {
-    const sealed = label === GATE_LABEL ? gateSealHolds(pull, ticketLabels) : ticketLabels.includes(label)
-    if (!sealed) return [{ failure: `lock:${label}`, label, paths }]
+    const allowed = grantedPaths?.[label]
+    const ungranted = Array.isArray(allowed) ? paths.filter((path) => !allowed.some((own) => samePath(own, path))) : []
+    const labels = ungranted.length > 0 ? ticketLabels.filter((entry) => entry !== label) : ticketLabels
+    const sealed = label === GATE_LABEL ? gateSealHolds(pull, labels) : labels.includes(label)
+    if (!sealed) return [{ failure: `lock:${label}`, label, paths: ungranted.length > 0 ? ungranted : paths }]
     const unnamed = label === DESIGN_LABEL && bug ? paths.filter((path) => !names(path) && !(opensLint && CLASS_LINT_PATHS.includes(path))) : []
     return unnamed.length === 0 ? [] : [{ failure: `lock-unnamed:${label}`, label, paths: unnamed }]
   })

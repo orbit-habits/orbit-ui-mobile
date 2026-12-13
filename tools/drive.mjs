@@ -27,7 +27,7 @@ import { sentryEventSection } from "./lib/sentry-event.mjs"
 import { REQUIRED_CHECKS_FILE } from "./lib/github-read.mjs"
 import * as githubApi from "./lib/github.mjs"
 import { accountStopped, holderStopped, limitRowOf, LOGIN_ERROR, pullfrogStart, reviewerSecretStore, reviewerTarget, validRowName } from "./lib/reviewer-move.mjs"
-import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, guardOwesReview, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sentryResolve, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
+import { BODY_KEYWORD_FAILURE, LAUNCH_LABEL, PRIORITY_LABEL, PULLFROG_APP_ID, approvalTime, carriedApproval, checksGreen, fixedBlockingFindings, gateReviewOf, classLines, classifyCheckFailure, closingLines, failedChecks, fixFailures, guardOwesReview, holds, isAncestor, isDeterministicCheck, isNotice, isRateLimited, isReviewPass, lintCheckOf, lockReport, measureOf, mergeBar, needsWholeDiff, OWNER_BAR_FAILURES, OWNER_FIX_FAILURES, OWNER_WORK_LABEL as OWNER_WORK, ownerGateReviewsOf, ownerLockReviewsOf, passedChecks, pathLockOf, permanentFixKinds, permanentFixOf, protectionForMerge, pullLockGrant, pullOverCap, REMAINING_NONE, reviewSection, runInProgress, sameRequiredChecks, sentryCandidate, sentryIssues, sentryLatestEvent, sentryResolve, sectionOf, setReviewerToken, touchesPath, trackedSearch, wholeDiffApproved, withPermanentFixPaths } from "./lib/github.mjs"
 import { runBounded } from "./lib/bounded-process.mjs"
 import * as diffSize from "./lib/diff-size.mjs"
 import { escapeRegex } from "./lib/escape-regex.mjs"
@@ -72,7 +72,9 @@ const USAGE = `usage: drive.mjs [--dry-run | --once | --probe | --allow-over-lim
   When git cannot prepare the worktree of an order, no launch counts toward a cap. The driver logs the error, tells the owner
   once and tries that branch again after 10 minutes. Other orders use the slot meanwhile.
   A branch that left the remote because its pull request merged during the tick only logs, and the owner is not told.
-  Before a build or a find launch the driver checks the ticket. It removes any lock label from a ticket that it filed itself.
+  Before a build or a find launch the driver checks the ticket. On a ticket that it filed itself, a lock label stays only for
+  the pull request and paths that the owner approved with Sim in Ecliptic, and no comment or note grants it; the driver removes
+  any other lock label.
   A ticket refused only for body lines still starts, and its order fixes those lines first. Only a broken part comment gets
   needs:owner, after its open pull request and its worker end. A ticket whose check cannot read the board waits for the next tick.
   The driver also runs the release train: a train starts at most every 4 hours when a service has unreleased work, and it
@@ -182,6 +184,7 @@ const ALLOW_FILE = "over-limit.json"
 const ACCOUNTS_FILE = "accounts.json"
 const GEMINI_CHECK_FILE = "gemini-runner-check.json"
 const NOTICES_FILE = "notices.json"
+const LOCK_GRANTS_FILE = "lock-grants.json"
 const NOTICE_KEYS_KEPT = 500
 const NOTICE_PENDING_KEPT = 50
 const TITLE_LIMIT = 120
@@ -1020,6 +1023,60 @@ const readNotices = (stateDir) => {
 
 const writeNotices = (stateDir, { sent, pending, asked }) => writeFileSync(join(stateDir, NOTICES_FILE), `${JSON.stringify({ sent, pending, asked })}\n`)
 
+/** The Ecliptic lock grants that the driver recorded, each `{ ticket, repoKey, pull, labels, paths, id, at }`. */
+const readLockGrants = (stateDir) => {
+  if (!stateDir) return []
+  try {
+    const saved = JSON.parse(readFileSync(join(stateDir, LOCK_GRANTS_FILE), "utf8"))
+    return Array.isArray(saved) ? saved : []
+  } catch {
+    return []
+  }
+}
+
+const writeLockGrants = (stateDir, list) => {
+  const path = join(stateDir, LOCK_GRANTS_FILE)
+  writeFileSync(`${path}.tmp`, `${JSON.stringify(list)}\n`)
+  renameSync(`${path}.tmp`, path)
+}
+
+const splitLockPaths = (paths) => [...new Set((paths ?? []).flatMap((entry) => String(entry ?? "").split(", ").map((path) => path.trim()).filter(Boolean)))]
+
+/** The recorded lock grants whose pull request is still open in `states` (a repository missing from `states` keeps its grants). */
+const openLockGrants = (env, states = []) => readLockGrants(env.stateDir).filter((grant) => {
+  const state = states.find((entry) => entry.repositoryKey === grant.repoKey)
+  return state === undefined || state.pulls.some((pull) => pull.number === grant.pull && pull.state === "OPEN")
+})
+
+/** Drops every recorded lock grant for `repoKey#pullNumber` once that pull request merges or closes. */
+const dropPullLockGrants = (env, repoKey, pullNumber) => {
+  if (env.dryRun || !env.stateDir) return
+  const before = readLockGrants(env.stateDir)
+  const kept = before.filter((grant) => !(grant.repoKey === repoKey && grant.pull === pullNumber))
+  if (kept.length !== before.length) writeLockGrants(env.stateDir, kept)
+}
+
+/** Drops recorded lock grants whose ticket or pull request is no longer open, and strips ungranted lock labels from open driver-filed tickets. */
+const settleLockGrants = async (env, tickets, states) => {
+  if (env.dryRun) return
+  const before = readLockGrants(env.stateDir)
+  const openIds = new Set(tickets.map((ticket) => ticket.number))
+  const kept = openLockGrants(env, states).filter((grant) => openIds.has(grant.ticket))
+  if (kept.length !== before.length) writeLockGrants(env.stateDir, kept)
+  for (const ticket of tickets) {
+    if (ticket.repoKey !== null && !states.some((state) => state.repositoryKey === ticket.repoKey)) continue
+    const locked = githubApi.driverLockedLabels(ticket, kept)
+    if (locked.length === 0) continue
+    try {
+      await env.github.editLabels("tickets", ticket.number, { remove: locked })
+      ticket.labels = ticket.labels.filter((label) => !locked.includes(label))
+      log(env, `ticket#${ticket.number}`, "labels-removed", locked.join(", "))
+    } catch (error) {
+      log(env, `ticket#${ticket.number}`, "labels-remove-failed", error.message)
+    }
+  }
+}
+
 const withKey = (keys, key) => [...keys, key].slice(-NOTICE_KEYS_KEPT)
 
 /** Drops the key of a notice when its cause ends, so the driver tells the owner again when the cause comes back. */
@@ -1186,18 +1243,36 @@ const lockDeclined = (env, ticket, reason) => {
 }
 
 /** Writes the owner's decision the way `/questions` writes an answer, and keeps this tick's copy of the ticket in step with it. */
-const applyAnswer = async (env, ticket, waiting, answer, states = []) => {
-  const lock = waiting.lock ?? lockOf(waiting.step ?? waiting.question ?? "") ?? unansweredLock(env, ticket, waiting.at)
+const applyAnswer = async (env, ticket, waiting, answer, states = [], { fromHqAnswer = false } = {}) => {
+  const waitingLock = waiting.lock ?? lockOf(waiting.step ?? waiting.question ?? "")
+  const lock = waitingLock ?? unansweredLock(env, ticket, waiting.at)
   const state = lock !== null && answer.decision === "no" ? states.find((entry) => entry.repositoryKey === lock.repoKey) : null
   if (lock !== null && answer.decision === "no" && state === undefined) throw new Error(`the ${lock.repoKey} repository could not be read`)
+  const answerAt = new Date(Math.max(env.now(), (Date.parse(waiting.at) || 0) + 1)).toISOString()
+  const canGrantLock = fromHqAnswer === true && waitingLock !== null && typeof waiting.id === "string" && waiting.id !== ""
   if (lock !== null && answer.decision === "yes") {
     const add = lock.labels.filter((label) => !ticket.labels.includes(label))
     if (add.length > 0) {
       await env.github.editLabels("tickets", ticket.number, { add })
       ticket.labels.push(...add)
     }
+    if (canGrantLock) {
+      const paths = splitLockPaths(waitingLock.paths)
+      if (paths.length > 0) {
+        const entry = { ticket: ticket.number, repoKey: waitingLock.repoKey, pull: waitingLock.pull, labels: [...waitingLock.labels], paths, id: waiting.id, at: answerAt }
+        writeLockGrants(env.stateDir, [...readLockGrants(env.stateDir).filter((grant) => grant.id !== waiting.id), entry])
+      }
+    }
   }
-  const answerAt = new Date(Math.max(env.now(), (Date.parse(waiting.at) || 0) + 1)).toISOString()
+  if (canGrantLock && answer.decision === "no") {
+    const before = readLockGrants(env.stateDir)
+    const kept = before.flatMap((grant) => {
+      if (grant.ticket !== ticket.number || grant.repoKey !== waitingLock.repoKey || grant.pull !== waitingLock.pull) return [grant]
+      const labels = (grant.labels ?? []).filter((label) => !waitingLock.labels.includes(label))
+      return labels.length === 0 ? [] : [{ ...grant, labels }]
+    })
+    if (kept.length !== before.length || kept.some((grant, index) => grant !== before[index])) writeLockGrants(env.stateDir, kept)
+  }
   const line = decisionLine(waiting, answer, answerAt.slice(0, 10))
   const named = answer.decision === "yes" && waiting.namePaths?.length > 0 ? withPermanentFixPaths(ticket.body ?? "", waiting.namePaths, `named by the owner ${answerAt.slice(0, 10)}`) : null
   const body = withOwnerDecision(named ?? ticket.body ?? "", line)
@@ -1449,7 +1524,7 @@ const settleQuestions = async (env, mem, tickets, states = []) => {
   for (const waiting of asked) {
     const ticket = tickets.find((entry) => entry.number === waiting.ticket)
     const current = ticket === undefined ? null : heldReportOf(env, ticket)
-    const answer = answerOf(entries, waiting.id)
+    const answer = typeof waiting.id === "string" && waiting.id !== "" ? answerOf(entries, waiting.id) : null
     try {
       if (answer === null) {
         const superseded = current !== null && current.hash !== waiting.hash && Date.parse(current.at) > Date.parse(waiting.at)
@@ -1457,7 +1532,7 @@ const settleQuestions = async (env, mem, tickets, states = []) => {
         if (held) continue
         await env.record(closeEntry({ id: waiting.id, decision: "done", note: "Resolvido fora do Ecliptic." }))
       } else if (ticket !== undefined) {
-        await applyAnswer(env, ticket, waiting, answer, states)
+        await applyAnswer(env, ticket, waiting, answer, states, { fromHqAnswer: true })
       }
       settled.add(waiting.id)
     } catch (error) {
@@ -2540,7 +2615,9 @@ export const planPull = async (env, mem, tickContext, pull) => {
   const park = (reason) => [...actions, parked(reason)]
   const waitingOnOwner = pull.labels.includes(OWNER) || Boolean(ticket?.labels.includes(OWNER)) || heldByReport(env, pull, ticket) || gateReviewOf(pull)?.verdict === "owner"
   // A `design-system` lock or a cross-repository pull request goes to the owner before any order. An in-repository `gate` lock runs the independent driver review pass first.
-  const lockContext = { pathLock: pathLockOf(repoKey), ticketLabels: ticket?.labels ?? [], lock: pull.lock, fixPaths: permanentFixOf(ticket?.body)?.paths ?? [] }
+  const lockGrants = openLockGrants(env, states ?? (state ? [state] : []))
+  const { ticketLabels: grantedTicketLabels, grantedPaths } = pullLockGrant(ticket, { repoKey, pull: pull.number, grants: lockGrants })
+  const lockContext = { pathLock: pathLockOf(repoKey), ticketLabels: grantedTicketLabels, grantedPaths, lock: pull.lock, fixPaths: permanentFixOf(ticket?.body)?.paths ?? [] }
   const locked = lockReport(pull, lockContext)
   const capContext = { cwd: env.config.repos[repoKey], base: pull.baseSha, head: pull.headSha }
   // A re-plan record names the branch that it left. A pull request that is still open on it closes, unless it waits on the owner.
@@ -3620,6 +3697,7 @@ const executeAction = async (env, mem, ctx, pull, action) => {
       pull.mergeCommit = await squashOf(env, repoKey, pull)
       // The list of the repository keeps the pull request for this tick, so its state says that it left OPEN.
       pull.state = "MERGED"
+      dropPullLockGrants(env, repoKey, pull.number)
       mem.health.merged = true
       log(env, `${repoKey}#${pull.number}`, "merge", mergeNumbers(pull, ticket, env.now()))
       if (openCiText(pull.lock) !== "") log(env, `${repoKey}#${pull.number}`, "lock open", openCiText(pull.lock))
@@ -4610,6 +4688,7 @@ const recordExit = async (env, exit, result) => {
 const closeStuck = async (env, { repoKey, ticketNumber, number, branch, plan, count }) => {
   await env.github.comment(repoKey, number, marked("replan", `Closed by the driver: the plan on \`${branch}\` used its launches. Re-plan ${count} of ${MAX_REPLANS} chose ${plan}. The answer of the re-plan run is on ${issueLink(env, ticketNumber)}.`))
   await env.github.closePull(repoKey, number)
+  dropPullLockGrants(env, repoKey, number)
   try { await env.github.deleteBranch(repoKey, branch) } catch (error) { log(env, `${repoKey}#${number}`, "branch-delete-failed", error.message) }
   await removeWorktrees(env, repoKey, [branch]).catch((error) => log(env, repoKey, "worktree-kept", error.message))
 }
@@ -4627,6 +4706,7 @@ const closeOverCap = async (env, { repoKey, ticket, number, branch, overCap, par
   ticket.comments.push({ kind: "replan", body, createdAt: new Date(env.now()).toISOString() })
   await env.github.comment(repoKey, number, marked("replan", `Closed by the driver: the pull request is over the size cap (${overCap.join(", ")}). Its branch \`${branch}\` is kept. A re-plan run splits the work into parts under the cap. The answer of the run is on ${issueLink(env, ticketNumber)}.`))
   await env.github.closePull(repoKey, number)
+  dropPullLockGrants(env, repoKey, number)
 }
 
 /**
@@ -4743,6 +4823,7 @@ const parkTicket = async (env, tickets, pulls, { ticket, repoKey, reason, runs =
       await env.github.comment(repoKey, pull.number, marked(PARKED, `Closed by the driver: ${issueLink(env, ticket.number)} is parked. The branch \`${pull.headRef}\` stays. The daily harness review re-plans the ticket.`))
       await env.github.closePull(repoKey, pull.number)
       pull.state = "CLOSED"
+      dropPullLockGrants(env, repoKey, pull.number)
     } catch (error) { log(env, `${repoKey}#${pull.number}`, "park-close-failed", error.message) }
   }
   const today = new Date(env.now()).toISOString().slice(0, 10)
@@ -4884,7 +4965,7 @@ const settleSizeCapQuestion = async (env, { ticket, branch, question }) => {
  * The write passes the checks of `update-ticket.mjs body`: it adds no ticket check problem and no owner step outside the list.
  * A run that did not end clean, an unchanged file and a body that is no longer the one that filled the file write nothing. The file goes in each case.
  */
-const applyTicketFile = async (env, ticket, { worktree, ticketBody }, result) => {
+const applyTicketFile = async (env, ticket, { worktree, ticketBody }, result, states = []) => {
   const dir = await env.git(worktree, ["rev-parse", "--absolute-git-dir"])
   const file = dir.status === 0 ? join(dir.stdout.trim(), TICKET_FILE) : null
   if (file === null || !existsSync(file)) return
@@ -4894,7 +4975,7 @@ const applyTicketFile = async (env, ticket, { worktree, ticketBody }, result) =>
   const clean = (result.exitCode ?? 0) === 0 && ![result.killReason, result.result.error].some(Boolean)
   if (!clean || text === "" || text === ticketBody || env.dryRun) return
   const after = { ...ticket, body: text }
-  const checkOptions = { projectOwner: env.config.tickets.projectOwner }
+  const checkOptions = { grants: openLockGrants(env, states) }
   const known = new Set(githubApi.checkTicket(ticket, await env.github.readBoardFor(ticket), checkOptions))
   const added = githubApi.checkTicket(after, await env.github.readBoardFor(after), checkOptions).filter((problem) => !known.has(problem))
   const outside = typeof env.ownerStepProblems === "function" ? await env.ownerStepProblems(addedLines(ticket.body, text)) : []
@@ -4998,7 +5079,7 @@ const reapExit = async (env, mem, tickets, states, exit) => {
     return pauseDriver(env, mem, tickets, { source: result.result.usageLimitReached ? "A worker" : "A worker sign-in", message, reset: workerApi.usageLimitIn(message)?.reset ?? null, account: account ?? undefined })
   }
   // Before the session record, so the class step edit of the body is older than its session.
-  if (tickets.some((entry) => entry.number === ticket.number)) await applyTicketFile(env, ticket, exit, result).catch((error) => log(env, item, "error", `the ticket body is not written: ${error.message}`))
+  if (tickets.some((entry) => entry.number === ticket.number)) await applyTicketFile(env, ticket, exit, result, states).catch((error) => log(env, item, "error", `the ticket body is not written: ${error.message}`))
   // A Gemini order starts cold, so its session is no resume point.
   if (kind !== "find" && result.sessionId && exitRunner === "claude") await recordSession(env, ticket, exit, result.sessionId).catch((error) => log(env, item, "error", `the session is not recorded: ${error.message}`))
   if (result.result.needsDecision && isSizeCapQuestion(result.result.needsDecision)) return settleSizeCapQuestion(env, { ticket, branch, question: result.result.needsDecision })
@@ -5602,18 +5683,17 @@ const remainingVerdict = (stop) => {
  * What `checkTicket` says before a build or a find launch, after removing any ungranted lock label from a driver-filed ticket.
  * Null for a sound ticket. `classStep`: every reason is a body line, so the order fixes it first. `wait`: the board could not be read. `owner`: a part comment is broken.
  */
-const ticketRefusal = async (env, ticket) => {
+const ticketRefusal = async (env, ticket, grants = []) => {
   let board
   try { board = await env.github.readBoardFor(ticket) } catch (error) { return { wait: `the ticket check could not read the board: ${oneLine(error.message)}` } }
-  const projectOwner = env.config.tickets.projectOwner
-  // A lock label on a ticket that the driver filed stays only after the owner's Ecliptic yes to the lock question, and no note grants it; any other lock label is the driver's own fault, so the driver removes it and never asks the owner.
-  const locked = githubApi.driverLockedLabels(ticket, { projectOwner })
+  // A lock label on a driver-filed ticket stays only for the pull request and paths that the owner approved with Sim in Ecliptic, and no comment or note grants it; any other lock label is the driver's own fault, so the driver removes it and never asks the owner.
+  const locked = githubApi.driverLockedLabels(ticket, grants)
   if (locked.length > 0 && !env.dryRun) {
     await env.github.editLabels("tickets", ticket.number, { remove: locked })
     for (const label of locked) ticket.labels.splice(ticket.labels.indexOf(label), 1)
     log(env, `ticket#${ticket.number}`, "labels-removed", locked.join(", "))
   }
-  const problems = githubApi.checkTicket({ ...ticket, labels: ticket.labels.filter((label) => !locked.includes(label)) }, board, { projectOwner })
+  const problems = githubApi.checkTicket({ ...ticket, labels: ticket.labels.filter((label) => !locked.includes(label)) }, board, { grants })
   if (problems.length === 0) return null
   // Only a broken part comment needs the owner's hands. Every other refusal is a line of the ticket body, so a worker writes it first.
   if (!problems.some(githubApi.isPartProblem)) return { classStep: problems }
@@ -5648,10 +5728,11 @@ const admissionVerdict = async (env, mem, states, tickets, ticket, { settled = n
   const tracking = state.pulls.filter((pull) => pull.tracks === ticket.number)
   const working = running.workers.filter(({ record }) => record.ticketNumber === ticket.number)
   const busy = tracking.length > 0 || working.length > 0
+  const grants = openLockGrants(env, states)
   // A broken or doubled part comment changes which parts the ticket has, so its check runs before the driver reads the parts.
-  if (partProblem(ticket.comments.filter((comment) => comment.kind === null)) !== null) return refusedVerdict(await ticketRefusal(env, ticket), busy)
+  if (partProblem(ticket.comments.filter((comment) => comment.kind === null)) !== null) return refusedVerdict(await ticketRefusal(env, ticket, grants), busy)
   const checked = async (order) => {
-    const refusal = await ticketRefusal(env, ticket)
+    const refusal = await ticketRefusal(env, ticket, grants)
     if (refusal === null) return { order }
     return refusal.classStep ? { order: { ...order, classStep: refusal.classStep } } : refusedVerdict(refusal, busy)
   }
@@ -6647,6 +6728,7 @@ const runTick = async (env, mem) => {
   // Before any plan reads the ticket: a re-plan that a failed post left short gets its missing note or parts.
   if (!env.dryRun) await resumeReplans(env, tickets).catch((error) => log(env, "replan", "resume-error", error.message))
   await settleQuestions(env, mem, tickets, states)
+  await settleLockGrants(env, tickets, states)
   await unparkEnded(env, mem, tickets, states)
   const account = await trackAccount(env, mem, tickets, status)
   const paused = pauseIssue(tickets)
