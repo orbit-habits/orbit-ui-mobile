@@ -11,7 +11,7 @@ import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { OptionGroup } from '@/components/ui/option-card'
 import { PagerSegments } from '@/components/ui/pager'
 import { PillButton } from '@/components/ui/pill-button'
-import { focusAfterMount } from '@/lib/focus-after-mount'
+import { useFocusAfterMount } from '@/lib/focus-after-mount'
 import { createTokensV2 } from '@/lib/theme'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -83,10 +83,11 @@ function useStepTravel(stepKey: string, direction: 1 | -1) {
 
 function useQuestionFocus(stepKey: string, onStepChange: () => void) {
   const headingRef = useRef<Text>(null)
+  const focusAfterMount = useFocusAfterMount()
   const focusQuestion = useCallback(() => {
     focusAfterMount(headingRef.current)
     onStepChange()
-  }, [onStepChange])
+  }, [focusAfterMount, onStepChange])
   useStepChange(stepKey, focusQuestion)
   return headingRef
 }

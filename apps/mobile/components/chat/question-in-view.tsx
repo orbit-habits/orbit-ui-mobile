@@ -7,7 +7,7 @@ import type { Question } from '@orbit/shared/types/question-block'
 import { IconButton } from '@/components/ui/icon-button'
 import { ChevronLeft, ChevronRight } from '@/components/ui/icons'
 import { useFlag } from '@/hooks/use-flag'
-import { focusAfterMount } from '@/lib/focus-after-mount'
+import { useFocusAfterMount } from '@/lib/focus-after-mount'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 
@@ -35,6 +35,7 @@ export function useQuestionInView(questions: readonly Question[], state: Questio
 export function useFocusQuestionInView(enabled: boolean, index: number): (node: Text | null) => void {
   const anchor = useRef<Text | null>(null)
   const setAnchor = useCallback((node: Text | null) => { anchor.current = node }, [])
+  const focusAfterMount = useFocusAfterMount()
   useStepChange(String(index), () => {
     if (enabled) focusAfterMount(anchor.current)
   })

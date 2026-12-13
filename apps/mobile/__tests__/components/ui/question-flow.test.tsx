@@ -93,6 +93,16 @@ describe('QuestionFlow on Android', () => {
     timing.mockRestore()
   })
 
+  it('sends no focus event after the flow unmounts in the task of a step change', async () => {
+    const focus = vi.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {})
+    const tree = renderNavigation(flow({ stepKey: 'when' }))
+    tree.update(flow({ stepKey: 'time' }))
+    tree.unmount()
+    await __nextTask()
+    expect(focus).not.toHaveBeenCalled()
+    focus.mockRestore()
+  })
+
   it('mounts one scroller and claims no landmark, so the screen that hosts it owns both', () => {
     const tree = renderNavigation(flow())
     expect(tree.hosts().filter((node) => node.props.testID === 'question-flow-scroll')).toHaveLength(1)
