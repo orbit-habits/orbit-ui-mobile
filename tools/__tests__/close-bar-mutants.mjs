@@ -25,7 +25,7 @@ export const CLOSE_OWNERS = [
   "closeFinishedTickets",
   "doneRefusal",
   "ticketIsFinished",
-  "ownerWorkEnded",
+  "remainingEnded",
   "waitClosed",
   "missesMeasured",
 ]

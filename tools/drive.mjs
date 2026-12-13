@@ -5217,13 +5217,22 @@ const ownerWorkRecord = (ticket, last) => last === undefined ? undefined : ticke
 const ownerWorkPassed = (ticket, last) => ownerWorkRecord(ticket, last) !== undefined
 /** True when the driver wrote the `wait-done` record for the last merged pull request: its `wait:` items are met. */
 const waitMetFor = (ticket, last) => last !== undefined && ticket.comments.some((entry) => entry.kind === "wait-done" && firstLine(bodyAfterMarker(entry)) === `Wait met for #${last.number}`)
-/** True when the session recorded the pass of the `owner-work:` items of the last merged Remaining line and every other item is a met `wait:`. Every item is met, so the ticket is finished. */
-const ownerWorkEnded = (ticket, history) => {
+/** The open tickets of this tick. The list holds every open ticket, so a number outside it is a closed ticket. */
+const openNumbersOf = (tickets) => new Set(tickets.map((entry) => entry.number))
+/** A `blocked by #<n>` item is met when no ticket number that it names is open. */
+const blockerMet = (item, open) => /^blocked by\s+#\d+/i.test(item) && [...item.matchAll(/#(\d+)/g)].every((match) => !open.has(Number(match[1])))
+
+/**
+ * True when every item of the last merged Remaining line is met: an `owner-work:` item whose pass the session recorded, a met `wait:`, or a
+ * `blocked by` item of closed tickets. With every part done, the ticket is then finished.
+ */
+const remainingEnded = (ticket, history, open) => {
   const last = history.at(-1)
   const line = last === undefined ? null : remainingLineOf(last)
-  if (line === null || !ownerWorkPassed(ticket, last)) return false
+  if (line === null) return false
   const items = remainingItems(line)
-  const met = (item) => /^owner-work:/i.test(item) || (/^wait:/i.test(item) && waitMetFor(ticket, last))
+  const passed = ownerWorkPassed(ticket, last)
+  const met = (item) => (passed && /^owner-work:/i.test(item)) || (/^wait:/i.test(item) && waitMetFor(ticket, last)) || blockerMet(item, open)
   return items.length > 0 && items.every(met) && partsOf(ticket).every((entry) => partIsDone(ticket, entry, history))
 }
 const waitCloseRecord = (ticket, last) => last === undefined ? undefined : ticket.comments.find((entry) => entry.kind === "close" && firstLine(bodyAfterMarker(entry)) === waitCloseLine(last.number))
@@ -5391,11 +5400,12 @@ const applyWaitFind = async (env, mem, tickets, states, exit, ticket, text) => {
  * - `owner-work`: every item is `owner-work:` or `blocked by`, and one item is `owner-work:`. The ticket gets `owner-work`.
  *   An `owner-work-done` comment after the last merge, `Owner work passed for #<merged pull request>`, meets every `owner-work:` item of that merge. The stop then ends, and a Remaining line of only `owner-work:` items closes the ticket.
  * - `blocked`: every item is `blocked by`. The ticket parks. A `parked` comment after the last merge lifts the stop.
+ *   A `blocked by` item of closed tickets is met, so it takes no part in any kind. A line with no other item closes the ticket (`remainingEnded`).
  * - `repeat`: two merges in a row left the same line. The ticket goes to the re-plan. A `replan` record after the last merge lifts the stop.
  * A grant lifts every stop only when it answers a question that the driver raised after the last merge: a `needs-owner` or
  * `owner-question` record at `askedAt`. An answer to an older question decides nothing about the code that merged.
  */
-const rebuildStop = (history, { decidedAt = 0, askedAt = 0, replannedAt = 0, parkedAt = 0, waitDone = false, waitParked = false, ownerWorkDone = false } = {}) => {
+const rebuildStop = (history, { decidedAt = 0, askedAt = 0, replannedAt = 0, parkedAt = 0, waitDone = false, waitParked = false, ownerWorkDone = false, open = new Set() } = {}) => {
   const last = history.at(-1)
   const line = last === undefined ? null : remainingLineOf(last)
   if (line === null) return null
@@ -5405,8 +5415,8 @@ const rebuildStop = (history, { decidedAt = 0, askedAt = 0, replannedAt = 0, par
   const allItems = remainingItems(line)
   const withoutWait = waitDone ? allItems.filter((item) => !/^wait:/i.test(item)) : allItems
   // A pass that the owner session recorded after this merge meets every `owner-work:` item, so the same body asks for it no more.
-  const items = ownerWorkDone ? withoutWait.filter((item) => !/^owner-work:/i.test(item)) : withoutWait
-  if (ownerWorkDone && items.length === 0) return null
+  const items = withoutWait.filter((item) => !(ownerWorkDone && /^owner-work:/i.test(item)) && !blockerMet(item, open))
+  if (items.length === 0 && (ownerWorkDone || withoutWait.length > 0)) return null
   if (items.length > 0 && items.every((item) => OWNER_ITEM.test(item))) {
     const waits = items.filter((item) => /^wait:/i.test(item))
     if (waits.length > 0) return parkedAt > mergedAt && !waitParked ? null : { kind: "wait", waits, hasOtherItems: waits.length < items.length, last }
@@ -5499,10 +5509,12 @@ const admissionVerdict = async (env, mem, states, tickets, ticket, { settled = n
   const history = await mergedHistory(env, mem, ticket, { fresh: true })
   const lastMerge = history.at(-1)
   const remainingNone = ticketIsFinished(ticket, history)
-  if (tracking.length === 0 && (remainingNone || waitClosed(ticket, lastMerge) || ownerWorkEnded(ticket, history))) {
+  const openNumbers = openNumbersOf(tickets)
+  const ended = remainingEnded(ticket, history, openNumbers)
+  if (tracking.length === 0 && (remainingNone || waitClosed(ticket, lastMerge) || ended)) {
     // A change that no merged pull request holds gets one apply-comment order on main, never a build. The ticket closes after its applied record.
     const change = finishedChangeOf(ticket, history)
-    if (change === null || working.length > 0) return stop(working.length > 0 ? "a worker runs on its branch" : remainingNone ? "a merged pull request says Remaining: none" : ownerWorkEnded(ticket, history) ? "the owner session passed the last owner-work step" : "closed after the wait run")
+    if (change === null || working.length > 0) return stop(working.length > 0 ? "a worker runs on its branch" : remainingNone ? "a merged pull request says Remaining: none" : ended ? "every item of the last Remaining line is met" : "closed after the wait run")
     const used = new Set([...history.map((pull) => pull.headRefName), ...leftBranches(ticket)])
     return { order: { kind: "apply-comment", repoKey: ticket.repoKey, ticket, branch: applyBranchName(ticket, used), change, failure: { changes: change.items } } }
   }
@@ -5518,7 +5530,7 @@ const admissionVerdict = async (env, mem, states, tickets, ticket, { settled = n
     const waitDone = waitMetFor(ticket, lastMerge)
     const waitParked = lastMerge !== undefined && ticket.comments.some((entry) => entry.kind === PARKED && entry.body.includes(`\`${waitBranch(ticket, lastMerge.number)}\``))
     const askedAt = Math.max(newestOf(ticket.comments, "needs-owner"), newestOf(ticket.comments, "owner-question"))
-    return rebuildStop(history, { decidedAt: grantAt(env, ticket), askedAt, replannedAt: newestOf(ticket.comments, "replan"), parkedAt, waitDone, waitParked, ownerWorkDone })
+    return rebuildStop(history, { decidedAt: grantAt(env, ticket), askedAt, replannedAt: newestOf(ticket.comments, "replan"), parkedAt, waitDone, waitParked, ownerWorkDone, open: openNumbers })
   }
   if (parts.length === 0) {
     const branch = ownBranch(null)
@@ -5609,11 +5621,13 @@ const closeFinished = async (env, mem, ticket, merged) => {
   const evidence = [...merged.filter((pull) => REMAINING_NONE.test(pull.body)).map((pull) => pull.body), ...[waitRecord, sessionRecord].filter(Boolean).map(bodyAfterMarker)]
   if (!holdsMeasureBar(ticket, evidence)) return holdClose(env, ticket, last)
   const recorded = waitRecord !== undefined
-  const passed = !recorded && !ticketIsFinished(ticket, merged)
-  log(env, `ticket#${ticket.number}`, "close", recorded ? "the wait close comment is on the ticket" : passed ? "the owner session passed the last owner-work step" : "a merged pull request says Remaining: none")
+  const unfinished = !recorded && !ticketIsFinished(ticket, merged)
+  const passed = unfinished && sessionRecord !== undefined
+  const unblocked = unfinished && !passed
+  log(env, `ticket#${ticket.number}`, "close", recorded ? "the wait close comment is on the ticket" : passed ? "the owner session passed the last owner-work step" : unblocked ? "every blocker of the Remaining line is closed" : "a merged pull request says Remaining: none")
   if (env.dryRun) return true
   const measured = sessionRecord === undefined ? undefined : bodyAfterMarker(sessionRecord).split("\n").find((line) => MEASURED_LINE.test(line))
-  if (!recorded) await env.github.comment("tickets", ticket.number, marked("close", `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} ${passed ? "merged, and the owner session passed the owner-work step." : "merged with Remaining: none."}${measured === undefined ? "" : `\n\n${measured}`}`))
+  if (!recorded) await env.github.comment("tickets", ticket.number, marked("close", `Closed by the driver: ${merged.map((pull) => `#${pull.number}`).join(", ")} ${passed ? "merged, and the owner session passed the owner-work step." : unblocked ? "merged, and every blocker of the Remaining line is closed." : "merged with Remaining: none."}${measured === undefined ? "" : `\n\n${measured}`}`))
   await env.github.closeTicket(ticket.number)
   await say(env, { key: `ticket#${ticket.number} finished`, lines: [`✅ O Orbit terminou: ${cut(ticket.title, TITLE_LIMIT)}`, "O último pull request foi mergeado."], link: issueLink(env, ticket.number) })
   mem.merged.delete(ticket.number)
@@ -5624,6 +5638,7 @@ const closeFinished = async (env, mem, ticket, merged) => {
 /** Closes every ticket whose merged pull request says `Remaining: none` while no open pull request tracks it. It runs on every tick, paused or not, and before admission. */
 const closeFinishedTickets = async (env, mem, tickets, states) => {
   const closed = new Set()
+  const open = openNumbersOf(tickets)
   const closable = tickets.filter((ticket) => {
     const state = states.find((entry) => entry.repositoryKey === ticket.repoKey)
     return state !== undefined && ![OWNER, PARKED, "needs:conversation", OWNER_WORK].some((label) => ticket.labels.includes(label)) && !state.pulls.some((pull) => pull.tracks === ticket.number)
@@ -5638,18 +5653,18 @@ const closeFinishedTickets = async (env, mem, tickets, states) => {
   }))
   for (const ticket of closable) {
     try {
-      const finishedIn = (history) => waitClosed(ticket, history.at(-1)) || ticketIsFinished(ticket, history) || ownerWorkEnded(ticket, history)
+      const finishedIn = (history) => waitClosed(ticket, history.at(-1)) || ticketIsFinished(ticket, history) || remainingEnded(ticket, history, open)
       if (!finishedIn(await histories.get(ticket.number))) continue
       const merged = mem.mergedReadThisTick.has(ticket.number) ? mem.merged.get(ticket.number).history : await mergedHistory(env, mem, ticket, { fresh: true })
       if (!finishedIn(merged)) continue
       // A change that no merged pull request holds keeps the ticket open: its apply-comment order runs first.
       if (finishedChangeOf(ticket, merged) !== null) { logChange(env, mem, { scope: `close-held ticket#${ticket.number}`, signature: "change", item: `ticket#${ticket.number}`, action: "close-held", reason: "a newer ticket change is not in a merged pull request" }); continue }
-      // The pass of an owner-work step ends the ticket as a `Remaining: none` merge would, so the permanent fix rule holds here too.
+      // A Remaining line with every item met ends the ticket as a `Remaining: none` merge would, so the permanent fix rule holds here too.
       if (!ticketIsFinished(ticket, merged) && !waitClosed(ticket, merged.at(-1))) {
         const ending = { number: merged.at(-1).number, body: "Remaining: none" }
         const fix = await permanentFixOfTicket(env, ticket.repoKey, ending, ticket)
         const failures = fixFailures(ending, fix)
-        if (failures.length > 0) { await needsOwner(env, mem, { ticket, reason: fixReason(`${ticket.repoKey}#${ending.number}`, failures, fix, "close after the owner session passed") }); continue }
+        if (failures.length > 0) { await needsOwner(env, mem, { ticket, reason: fixReason(`${ticket.repoKey}#${ending.number}`, failures, fix, "close on a met Remaining line") }); continue }
       }
       if (await closeFinished(env, mem, ticket, merged)) closed.add(ticket.number)
     } catch (error) {
