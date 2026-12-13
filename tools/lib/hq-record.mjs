@@ -51,9 +51,21 @@ export const lockOf = (reason) => {
   return { repoKey, pull: Number(number), item: `${repoKey}#${number}`, labels, paths }
 }
 
+const LOCK_QUESTION = /^Add the (`[a-z:-]+`(?: and `[a-z:-]+`)*) (label|labels) to open ([a-z]+)#(\d+) \(([^\n]*\S[^\n]*)\)\?$/
+
 const lockQuestion = ({ item, labels, paths }) => {
   const names = labels.map((label) => `\`${label}\``).join(" and ")
   return `Add the ${names} ${labels.length === 1 ? "label" : "labels"} to open ${item} (${paths.join(", ")})?`
+}
+
+/** The repository, pull request, labels and paths text of a `lockQuestion` string, or null for any other question. */
+export const parseLockQuestion = (question) => {
+  const match = LOCK_QUESTION.exec(String(question ?? "").trim())
+  if (match === null) return null
+  const [, rawNames, noun, repoKey, number, pathsText] = match
+  const labels = rawNames.split(" and ").map((name) => name.slice(1, -1))
+  if ((labels.length === 1 ? "label" : "labels") !== noun) return null
+  return { repoKey, pull: Number(number), item: `${repoKey}#${number}`, labels: [...new Set(labels)], pathsText }
 }
 
 /** The Ecliptic buttons of a report: `Sim` and `Não` for a lock report, `Feito` for a hands-on step, else `Sim`, `Muda` and `Não`. */

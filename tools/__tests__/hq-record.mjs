@@ -1,4 +1,4 @@
-import { LOCK_OPTIONS, QUESTION_OPTIONS, STEP_OPTIONS, answerOf, lockOf, optionsOf, questionEntry, questionId, reportOf, withOwnerDecision } from "../lib/hq-record.mjs"
+import { LOCK_OPTIONS, QUESTION_OPTIONS, STEP_OPTIONS, answerOf, lockOf, optionsOf, parseLockQuestion, questionEntry, questionId, reportOf, withOwnerDecision } from "../lib/hq-record.mjs"
 import { T, same } from "./_harness.mjs"
 
 const UNIT = "lib/hq-record.mjs"
@@ -22,6 +22,23 @@ export const cases = () => {
     { repoKey: "ui", pull: 30, item: "ui#30", labels: ["design-system", "gate"], paths: ["eslint-rules/x.cjs", "tools/drive.mjs"] },
     "Add the `design-system` and `gate` labels to open ui#30 (eslint-rules/x.cjs, tools/drive.mjs)?",
     LOCK_OPTIONS,
+  ])
+  same(`${UNIT}: parseLockQuestion parses single-label, multi-label and route-group lock questions and rejects other questions`, [
+    parseLockQuestion(gate.question),
+    parseLockQuestion(both.question),
+    parseLockQuestion("Add the `design-system` label to open ui#31 (apps/web/app/(app)/page.tsx)?"),
+    parseLockQuestion("Add the `design-system` labels to open ui#31 (apps/web/a.tsx)?"),
+    parseLockQuestion("Add the `design-system` and `gate` label to open ui#31 (apps/web/a.tsx)?"),
+    parseLockQuestion("Should we add the `design-system` label?"),
+    parseLockQuestion(null),
+  ], [
+    { repoKey: "ui", pull: 2770, item: "ui#2770", labels: ["gate"], pathsText: "tools/__tests__/_drive-tick.mjs, tools/__tests__/order.mjs, tools/drive.mjs, tools/lib/order.mjs" },
+    { repoKey: "ui", pull: 30, item: "ui#30", labels: ["design-system", "gate"], pathsText: "eslint-rules/x.cjs, tools/drive.mjs" },
+    { repoKey: "ui", pull: 31, item: "ui#31", labels: ["design-system"], pathsText: "apps/web/app/(app)/page.tsx" },
+    null,
+    null,
+    null,
+    null,
   ])
 
   for (const label of ["design-system", "gate", "flag:approved"]) {

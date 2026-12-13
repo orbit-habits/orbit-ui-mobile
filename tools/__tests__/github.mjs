@@ -255,35 +255,47 @@ const ticketCases = async () => {
   check("accepts a driver ticket with no lock label", bugTicket(driver, ["Improvement"]), [], 0)
   check("accepts a lock label on an owner ticket", bugTicket(`Problem${SECTIONS}`, ["Improvement", "gate"]), [], 0)
   same(`${N}: driverLockedLabels lists lock labels only on non-notice driver tickets`, [driverLockedLabels(bugTicket(driver, ["Bug", "design-system", "gate"])), driverLockedLabels(bugTicket(`Problem${SECTIONS}`, ["Bug", "gate"])), driverLockedLabels(bugTicket(driver, ["Bug", "notice", "gate"]))], [["design-system", "gate"], [], []])
-  const note = (body, author = "thomasluizon", kind = null) => ({ author, body, createdAt: "2026-12-13T09:37:49Z", kind })
+  const commentAt = (body, { author = "thomasluizon", kind = null, createdAt = "2026-12-13T09:37:49Z" } = {}) => ({ author, body, createdAt, kind })
+  const eclipticAnswer = (decision, question, options = {}) => commentAt(`<!-- orbit-drive:owner-answer -->\n2026-12-13: Decided in Ecliptic: ${decision}. Question: ${question}`, { kind: "owner-answer", ...options })
+  const designQuestion = "Add the `design-system` label to open ui#30 (apps/mobile/eslint.config.js)?"
+  const gateQuestion = "Add the `gate` label to open ui#30 (tools/drive.mjs)?"
+  const bothQuestion = "Add the `design-system` and `gate` labels to open ui#30 (apps/mobile/eslint.config.js, tools/drive.mjs)?"
   const driverWith = (labels, comments) => ({ body: driver, labels, comments })
-  same(`${N}: driverLockedLabels and checkTicket keep a lock label granted by an owner orbit-decision or orbit-owner note`, [
-    driverLockedLabels(driverWith(["design-system"], [note("<!-- orbit-decision -->\nThe `design-system` label is added so ui#30 can update eslint.config.js.")])),
-    checkTicket(driverWith(["Improvement", "design-system"], [note("<!-- orbit-decision -->\nThe `design-system` label is added so ui#30 can update eslint.config.js.")]), [], { primitives: null }),
-    driverLockedLabels(driverWith(["gate", "flag:approved", "priority:first"], [
-      note("<!-- orbit-owner -->\nAdd the `gate` and `flag:approved` labels."),
-      note("<!-- orbit-decision -->\n- 2026-12-13: Decided to add `priority:first`."),
+  same(`${N}: driverLockedLabels and checkTicket keep a lock label when the newest matching Ecliptic answer from projectOwner is yes`, [
+    driverLockedLabels(driverWith(["design-system"], [eclipticAnswer("yes", designQuestion)])),
+    checkTicket(driverWith(["Improvement", "design-system"], [eclipticAnswer("yes", designQuestion)]), [], { primitives: null }),
+    driverLockedLabels(driverWith(["design-system", "gate"], [eclipticAnswer("yes", bothQuestion)])),
+    driverLockedLabels(driverWith(["design-system"], [
+      eclipticAnswer("no", designQuestion, { createdAt: "2026-12-13T09:00:00Z" }),
+      eclipticAnswer("yes (approved after splitting)", designQuestion, { createdAt: "2026-12-13T10:00:00Z" }),
     ])),
-    driverLockedLabels(driverWith(["design-system"], [note("<!-- orbit-decision -->\nThe `design-system` label is added.", "alice")]), { projectOwner: "alice" }),
-  ], [[], [], [], []])
-  same(`${N}: driverLockedLabels keeps only the lock label that the owner note grants`, [
-    driverLockedLabels(driverWith(["design-system", "gate"], [note("<!-- orbit-decision -->\nThe `design-system` label is added.")])),
-    checkTicket(driverWith(["Improvement", "design-system", "gate"], [note("<!-- orbit-decision -->\nThe `design-system` label is added.")]), [], { primitives: null }),
+    driverLockedLabels(driverWith(["design-system"], [eclipticAnswer("yes", designQuestion, { author: "alice" })]), { projectOwner: "alice" }),
+    driverLockedLabels(driverWith(["design-system"], [eclipticAnswer("yes", designQuestion, { author: "alice" })]), "alice"),
+  ], [[], [], [], [], [], []])
+  same(`${N}: driverLockedLabels keeps only the lock label that the owner's Ecliptic yes grants`, [
+    driverLockedLabels(driverWith(["design-system", "gate"], [eclipticAnswer("yes", designQuestion)])),
+    checkTicket(driverWith(["Improvement", "design-system", "gate"], [eclipticAnswer("yes", designQuestion)]), [], { primitives: null }),
   ], [["gate"], ["A ticket that the driver filed never carries `gate`. Only the owner adds that label."]])
-  same(`${N}: driverLockedLabels ignores notes from other authors, judge notes, other labels, negations and unmarked comments`, [
-    driverLockedLabels(driverWith(["design-system"], [note("<!-- orbit-decision -->\nThe `design-system` label is added.", "stranger")])),
-    driverLockedLabels(driverWith(["design-system"], [note("<!-- orbit-decision -->\nThe `design-system` label is added.", null)])),
-    driverLockedLabels(driverWith(["design-system"], [note("<!-- orbit-decision -->\nThe `design-system` label is added.")]), { projectOwner: "alice" }),
-    driverLockedLabels(driverWith(["design-system"], [note("<!-- orbit-decision -->\n- 2026-12-13: Decided by judge: The `design-system` label is added.")])),
-    driverLockedLabels(driverWith(["design-system"], [note("<!-- orbit-decision -->\n- 2026-12-13: Answered by judge: Add the `design-system` label.")])),
-    driverLockedLabels(driverWith(["design-system"], [note("<!-- orbit-decision -->\nDisposition: decided\nDecision: The `design-system` label is added.\nSource: DESIGN.md:1\nNext step: Merge ui#30.")])),
-    driverLockedLabels(driverWith(["design-system"], [note("<!-- orbit-decision -->\nThe `gate` label is added.")])),
-    driverLockedLabels(driverWith(["design-system"], [note("<!-- orbit-decision -->\nDo not add the `design-system` label.")])),
-    driverLockedLabels(driverWith(["design-system"], [note("<!-- orbit-decision -->\nThe `design-system` label is not added.")])),
-    driverLockedLabels(driverWith(["design-system"], [note("<!-- orbit-decision -->\nAdd the `design-system` label?")])),
-    driverLockedLabels(driverWith(["design-system"], [note("<!-- orbit-decision -->\nThe design-system label is added.")])),
-    driverLockedLabels(driverWith(["design-system"], [note("The `design-system` label is added.")])),
-    driverLockedLabels(driverWith(["design-system"], [note("<!-- orbit-drive:owner-answer -->\nThe `design-system` label is added.", "thomasluizon", "owner-answer")])),
+  same(`${N}: driverLockedLabels removes a lock label for another author, another label, a later Ecliptic no, and any note`, [
+    driverLockedLabels(driverWith(["design-system"], [eclipticAnswer("yes", designQuestion, { author: "stranger" })])),
+    driverLockedLabels(driverWith(["design-system"], [eclipticAnswer("yes", designQuestion, { author: null })])),
+    driverLockedLabels(driverWith(["design-system"], [eclipticAnswer("yes", designQuestion)]), { projectOwner: "alice" }),
+    driverLockedLabels(driverWith(["design-system"], [eclipticAnswer("yes", gateQuestion)])),
+    driverLockedLabels(driverWith(["design-system"], [
+      eclipticAnswer("yes", designQuestion, { createdAt: "2026-12-13T09:00:00Z" }),
+      eclipticAnswer("no", designQuestion, { createdAt: "2026-12-13T10:00:00Z" }),
+    ])),
+    driverLockedLabels(driverWith(["design-system"], [
+      eclipticAnswer("no", designQuestion, { createdAt: "2026-12-13T10:00:00Z" }),
+      eclipticAnswer("yes", designQuestion, { createdAt: "2026-12-13T09:00:00Z" }),
+    ])),
+    driverLockedLabels(driverWith(["design-system"], [commentAt("<!-- orbit-decision -->\nThe `design-system` label is added")])),
+    driverLockedLabels(driverWith(["design-system"], [commentAt("<!-- orbit-owner -->\nThe `design-system` label is added")])),
+    driverLockedLabels(driverWith(["design-system"], [commentAt("<!-- orbit-decision -->\n- 2026-12-13: Decided by judge: The `design-system` label is added.")])),
+    driverLockedLabels(driverWith(["design-system"], [commentAt("<!-- orbit-decision -->\nDisposition: decided\nDecision: The `design-system` label is added.\nSource: DESIGN.md:1\nNext step: Merge ui#30.")])),
+    driverLockedLabels(driverWith(["design-system"], [commentAt(`<!-- orbit-drive:owner-answer -->\n2026-12-13: Decided by judge: yes. Question: ${designQuestion}`, { kind: "owner-answer" })])),
+    driverLockedLabels(driverWith(["design-system"], [eclipticAnswer("yes", "Should we reuse the `design-system` token?")])),
+    driverLockedLabels(driverWith(["design-system"], [commentAt(`2026-12-13: Decided in Ecliptic: yes. Question: ${designQuestion}`)])),
   ], Array.from({ length: 13 }, () => ["design-system"]))
 
   const sound = { body: SECTIONS }

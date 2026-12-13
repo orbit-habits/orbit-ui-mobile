@@ -5606,7 +5606,7 @@ const ticketRefusal = async (env, ticket) => {
   let board
   try { board = await env.github.readBoardFor(ticket) } catch (error) { return { wait: `the ticket check could not read the board: ${oneLine(error.message)}` } }
   const projectOwner = env.config.tickets.projectOwner
-  // A lock label on a ticket that the driver filed stays when an owner orbit-decision or orbit-owner note grants it; any other lock label is the driver's own fault, so the driver removes it and never asks the owner.
+  // A lock label on a ticket that the driver filed stays only after the owner's Ecliptic yes to the lock question, and no note grants it; any other lock label is the driver's own fault, so the driver removes it and never asks the owner.
   const locked = githubApi.driverLockedLabels(ticket, { projectOwner })
   if (locked.length > 0 && !env.dryRun) {
     await env.github.editLabels("tickets", ticket.number, { remove: locked })

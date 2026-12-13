@@ -9,6 +9,7 @@ import { LOCK_REVIEW_KIND, parseGateReviewComment, parseLockReviewComment } from
 import { escapeRegex } from "./escape-regex.mjs"
 import { repositorySlug } from "./github-auth.mjs"
 import { readRequiredChecksAt } from "./github-read.mjs"
+import { parseLockQuestion } from "./hq-record.mjs"
 import { DESIGN_LABEL, FLAG_LABEL, GATE_LABEL, lockKindOf, lockedPathsOf } from "./locks.mjs"
 import { ownerParts, partOf, partProblem } from "./order.mjs"
 import { RED_BAR_FAILURE, redApplies } from "./red-check.mjs"
@@ -68,7 +69,7 @@ export const OWNER_FIX_FAILURES = new Set(["permanent-fix-missing", "permanent-f
 export const REMAINING_NONE = /^Remaining: none\s*$/m
 
 const BUG_LABEL = "Bug"
-/** The labels of the owner that unlock a locked path, a feature flag or first priority. A ticket that the driver filed carries one only when an owner note grants it. */
+/** The labels of the owner that unlock a locked path, a feature flag or first priority. A ticket that the driver filed carries one only after the owner's Ecliptic yes to the lock question. */
 const LOCK_LABELS = ["design-system", "gate", "flag:approved", "priority:first"]
 /** The owner label that puts a ticket ahead of every other ticket, including other launch tickets. */
 export const PRIORITY_LABEL = "priority:first"
@@ -500,14 +501,7 @@ const samePath = (first, second) => first === second || (first.endsWith("/") && 
 
 const isPrimitive = (path, primitives) => (primitives === null ? DEFAULT_PRIMITIVE.test(path) : primitives.some((entry) => samePath(entry, path)))
 
-const OWNER_NOTE_MARKER = /^<!-- orbit-(decision|owner) -->[ \t]*(?:\n|$)/
-const JUDGE_DECISION_TEXT = /\b(?:Decided|Answered) by judge:/i
-const JUDGE_NOTE_SHAPE = /^Disposition:[ \t]*(?:answered|decided)\nDecision:[ \t]*[\s\S]+\nSource:[ \t]*[\s\S]+\nNext step:[ \t]*\S/i
-const BACKTICKED_LIST = "`[^`\\n]+`(?:,\\s*`[^`\\n]+`)*(?:,?\\s+and\\s+`[^`\\n]+`)?"
-const PASSIVE_LABEL_GRANT = new RegExp(`(?:the\\s+)?(?:(?:labels?\\s+)?(${BACKTICKED_LIST})(?:\\s+labels?)?\\s+(?:is|are|was|were|has\\s+been|have\\s+been)|labels?\\s+(${BACKTICKED_LIST})|(${BACKTICKED_LIST})\\s+labels?)\\s+(?:added|granted)\\b`, "gi")
-const ACTIVE_LABEL_GRANT = new RegExp(`\\b(?:add(?:ed|s|ing)?|grant(?:ed|s|ing)?)\\s+(?:the\\s+)?(?:labels?\\s+)?(${BACKTICKED_LIST})(?!\\s+(?:paths?|files?|rules?|checks?|tests?|locks?)\\b)`, "gi")
-const NEGATED_PASSIVE = /\b(?:no|not|never|neither|without|(?:whether|if|unless|until)(?:\s+[\w']+){0,3})\s+$/i
-const NEGATED_ACTIVE = /\b(?:(?:no|not|never|cannot|[a-z]+n't)(?:\s+(?:ever|auto(?:matically)?|blindly|just|simply|even|still|also|\w+ly))?(?:\s+to)?|without|instead\s+of|rather\s+than|against|avoid(?:s|ed|ing)?|skip(?:s|ped|ping)?|(?:whether|if|unless|until)(?:\s+[\w']+){0,2}(?:\s+to)?|(?:refuse[ds]?|refusing|decline[ds]?|declining)\s+to)\s+$/i
+const ECLIPTIC_ANSWER = /^(?:-\s+)?(?:\d{4}-\d{2}-\d{2}:\s+)?Decided in Ecliptic:\s+([a-z]+)(?:\s+\([\s\S]*\))?\.\s+Question:\s+([^\n]+)$/
 
 const ownerLoginOf = (ticket, ownerOrOptions) => {
   if (typeof ownerOrOptions === "string" || ownerOrOptions === null) return ownerOrOptions || null
@@ -519,40 +513,37 @@ const ownerLoginOf = (ticket, ownerOrOptions) => {
   return bind().tickets().projectOwner
 }
 
-const addBacktickedLocks = (target, listText) => {
-  for (const [, name] of listText.matchAll(/`([^`\n]+)`/g)) {
-    if (LOCK_LABELS.includes(name)) target.add(name)
-  }
+const isNewerOrLater = (best, entry) => {
+  if (best === null) return true
+  const bestAt = Date.parse(best.createdAt)
+  const entryAt = Date.parse(entry.createdAt)
+  return Number.isFinite(bestAt) && Number.isFinite(entryAt) ? entryAt >= bestAt : true
 }
 
-/** The lock labels that an owner-authored `orbit-decision` or `orbit-owner` note on `ticket` names in backticks as added. A judge decision grants none. */
+/** The lock labels whose newest matching Ecliptic `owner-answer` comment by `owner` on `ticket` reads `Decided in Ecliptic: yes`. No note grants one. */
 const grantedLockLabels = (ticket, owner) => {
-  const granted = new Set()
-  if (typeof owner !== "string" || owner.trim() === "") return granted
+  const newestByLabel = new Map()
+  if (typeof owner !== "string" || owner.trim() === "") return new Set()
   for (const entry of ticket.comments ?? []) {
-    if ((entry.kind ?? null) !== null || entry.author !== owner) continue
-    const raw = lf(entry.body).trimStart()
-    const head = OWNER_NOTE_MARKER.exec(raw)
-    if (head === null) continue
-    const note = raw.slice(head[0].length).trim()
-    if (note === "" || JUDGE_DECISION_TEXT.test(note) || (head[1] === "decision" && JUDGE_NOTE_SHAPE.test(note))) continue
-    const prose = note.replace(/```[\s\S]*?(?:```|$)/g, "").split("\n").filter((line) => !line.trimStart().startsWith(">")).join("\n")
-    for (const sentence of prose.match(/[^\n!?]+?(?:\.(?=\s|$)|[!?]+|\n|$)/g) ?? []) {
-      if (sentence.trimEnd().endsWith("?")) continue
-      for (const match of sentence.matchAll(PASSIVE_LABEL_GRANT)) {
-        if (!NEGATED_PASSIVE.test(sentence.slice(0, match.index))) addBacktickedLocks(granted, match[1] ?? match[2] ?? match[3])
-      }
-      for (const match of sentence.matchAll(ACTIVE_LABEL_GRANT)) {
-        if (!NEGATED_ACTIVE.test(sentence.slice(0, match.index))) addBacktickedLocks(granted, match[1])
-      }
+    const kind = entry.kind === undefined ? (MARKER.exec(lf(entry.body))?.[1] ?? null) : entry.kind
+    if (kind !== "owner-answer" || entry.author !== owner) continue
+    const raw = lf(entry.body)
+    const text = (MARKER.test(raw) ? raw.split("\n").slice(1).join("\n") : raw).trim()
+    const answer = ECLIPTIC_ANSWER.exec(text)
+    const lock = answer === null ? null : parseLockQuestion(answer[2])
+    if (lock === null) continue
+    for (const label of lock.labels) {
+      if (!LOCK_LABELS.includes(label)) continue
+      const previous = newestByLabel.get(label) ?? null
+      if (isNewerOrLater(previous, entry)) newestByLabel.set(label, { decision: answer[1], createdAt: entry.createdAt })
     }
   }
-  return granted
+  return new Set([...newestByLabel.entries()].filter(([, latest]) => latest.decision === "yes").map(([label]) => label))
 }
 
 /**
- * The lock labels on a ticket filed by the driver that no owner `orbit-decision` or `orbit-owner` note grants.
- * A lock label stays when a note by `projectOwner` (and not by the judge) names it in backticks as added; the driver removes the rest.
+ * The lock labels on a ticket filed by the driver that the owner has not granted in Ecliptic.
+ * A lock label stays only after the owner's Ecliptic yes to the lock question (`owner-answer` by `projectOwner`), and no note grants it.
  */
 export const driverLockedLabels = (ticket, ownerOrOptions) => {
   if (isNotice(ticket) || !FILED_BY_DRIVER.test(lf(ticket.body))) return []
