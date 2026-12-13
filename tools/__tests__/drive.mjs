@@ -1758,6 +1758,8 @@ const missingWorktreePushCases = async () => {
 
   const relaunched = stage("relaunched", { gate: "gate red" })
   await relaunched.run()
+  await relaunched.run()
+  same("drive: a gate-red push with no worktree and an unpushed head stays in the main checkout with one push-rehomed and one push-refused line, and keeps the branch", [outcome(relaunched), relaunched.linesOf("push-refused").length], [[[relaunched.repo], [], [], 1, 0, 0], 1])
   const worktree = join(root, "drive-rehome-relaunched-tree")
   run(relaunched.repo, "worktree", "add", "--quiet", worktree, "chore/ticket-7")
   leftBehind(relaunched, { worktree, headBefore: relaunched.tip }, `${json({ type: "result", result: "ok" })}\n`)
