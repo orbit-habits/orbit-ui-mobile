@@ -17,14 +17,17 @@ async function expectRowCentres(surface: Locator, scale: number) {
       const title = label.getBoundingClientRect()
       const accessory = control.getBoundingClientRect()
       const lineHeight = parseFloat(getComputedStyle(label).lineHeight)
-      return { label: label.textContent, lines: title.height / lineHeight, clipped: label.scrollHeight > label.clientHeight + 1,
+      const text = document.createRange()
+      text.selectNodeContents(label)
+      const lines = new Set([...text.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0).map((rect) => Math.round(rect.top))).size
+      return { label: label.textContent, lines, clipped: label.scrollHeight > label.clientHeight + 1,
         offset: scale > 1 && control.getAttribute('data-slot') === 'list-row-value' && accessory.top >= title.bottom ? 0 : title.top + Math.min(title.height, lineHeight) / 2 - accessory.top - accessory.height / 2 }
     }), scale)
     expect(Math.max(...rows.map((row) => Math.abs(row.offset)))).toBeLessThanOrEqual(1)
     for (const row of rows) {
       expect(Math.abs(row.offset), row.label!).toBeLessThanOrEqual(1)
       expect(row.clipped, row.label!).toBe(false)
-      if (scale === 1) expect(row.lines, row.label!).toBeCloseTo(1, 1)
+      if (scale === 1) expect(row.lines, row.label!).toBe(1)
     }
   }).toPass({ timeout: 15_000 })
 }
