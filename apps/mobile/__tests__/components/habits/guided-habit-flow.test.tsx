@@ -15,7 +15,7 @@ import { __setWindowDimensions } from '@/test-mocks/react-native'
 import { press, renderNavigation } from '../ui/navigation-render'
 
 const state = vi.hoisted(() => ({
-  helpers: null as ReturnType<typeof useHabitForm> | null, read: vi.fn(), interpret: vi.fn(), online: true, pro: true, goalToggle: vi.fn(), messagesUsed: 0, timeZone: 'UTC' as string | undefined, reducedMotion: false, reminderTimes: [] as number[],
+  helpers: null as ReturnType<typeof useHabitForm> | null, read: vi.fn(), interpret: vi.fn(), online: true, pro: true, goalToggle: vi.fn(), messagesUsed: 0, timeZone: 'UTC', profileLoaded: true, reducedMotion: false, reminderTimes: [] as number[],
   templates: [{ id: 'template-1', name: 'Manhã', items: ['Separar roupa'] }],
 }))
 
@@ -26,7 +26,7 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, params?: Record<string, unknown>) => i18n.t(key, params), i18n: { language: i18n.language } }),
 }))
 vi.mock('@/hooks/use-profile', () => ({
-  useProfile: () => ({ profile: state.timeZone === undefined ? undefined : { timeZone: state.timeZone, uses24HourClock: true, weekStartDay: 0, aiMessagesUsed: state.messagesUsed, aiMessagesLimit: 5 } }),
+  useProfile: () => ({ profile: !state.profileLoaded ? undefined : { timeZone: state.timeZone, uses24HourClock: true, weekStartDay: 0, aiMessagesUsed: state.messagesUsed, aiMessagesLimit: 5 } }),
   useHasProAccess: () => state.pro,
 }))
 vi.mock('@/hooks/use-habit-phrase-read', () => ({ useHabitPhraseRead: () => ({ mutateAsync: state.read, isPending: false }) }))
@@ -135,6 +135,7 @@ beforeEach(() => {
   state.pro = true
   state.messagesUsed = 0
   state.timeZone = 'UTC'
+  state.profileLoaded = true
   state.goalToggle.mockReset()
   state.templates = [{ id: 'template-1', name: 'Manhã', items: ['Separar roupa'] }]
   submit.mockReset()
@@ -1041,7 +1042,7 @@ describe('the guided edit flow on Android', () => {
 })
 
 describe('the guided When question on Android before the account time zone is known', () => {
-  beforeEach(async () => { await i18n.changeLanguage('en'); state.timeZone = undefined })
+  beforeEach(async () => { await i18n.changeLanguage('en'); state.profileLoaded = false })
 
   const busy = (tree: Tree, name: string) => tree.hosts().find((node) => node.props.accessibilityLabel === name && node.props.accessibilityState !== undefined)?.props.accessibilityState as { busy?: boolean } | undefined
 
@@ -1055,6 +1056,7 @@ describe('the guided When question on Android before the account time zone is kn
     expect(hasText(tree, flowCopy().when.unresolved)).toBe(false)
     expect(state.interpret).not.toHaveBeenCalled()
     expect(helpers().form.getValues('dueDate')).toBe('')
+    state.profileLoaded = true
     state.timeZone = 'Pacific/Kiritimati'
     tree.update(<Harness />)
     expect(busy(tree, flowCopy().when.today)).toMatchObject({ busy: false })
