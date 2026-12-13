@@ -14,6 +14,9 @@ function isFixtureLog(method, path) {
     && action === 'log' && remaining.length === 0
 }
 
+// The eval snapshot reads every record of the account, and under 4 parallel accounts staging answers it in more than 15 s.
+export const fixtureTimeoutMs = (path) => (path === 'eval/snapshot' ? 60000 : 15000)
+
 function canRetryTransport(method, path) {
   if (isFixtureLog(method, path)) return true
   if (['GET', 'DELETE'].includes(method)) return true
@@ -51,7 +54,7 @@ export function publicApi(credentialKey) {
       let response
       let text
       try {
-        response = await fetch(url, { ...options, signal: AbortSignal.timeout(15000) })
+        response = await fetch(url, { ...options, signal: AbortSignal.timeout(fixtureTimeoutMs(path)) })
         text = await response.text()
       } catch (error) {
         if (canRetryTransport(method, path) && !transportRetried) {
