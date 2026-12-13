@@ -238,6 +238,35 @@ for (const locale of ['en', 'pt-BR'] as const) {
   })
 }
 
+for (const locale of ['en', 'pt-BR'] as const) {
+  test.describe(`guided habit date before profile loading in ${locale}`, () => {
+    test.use({ appLocale: locale, guidedFlows: true, layoutProfile: { timeZone: 'Pacific/Kiritimati' }, viewport: { width: 384, height: 1000 } })
+    test('gives the account day from Today and from typed words while the profile request is open', async ({ page }) => {
+      let releaseProfile!: () => void
+      const profileReady = new Promise<void>((resolve) => { releaseProfile = resolve })
+      await page.route(`**${API.profile.get}`, async (route) => {
+        await profileReady
+        await route.continue()
+      })
+      const messages = locale === 'en' ? en : ptBr
+      try {
+        const { words, date, time, back } = await openWhenQuestion(page, messages)
+        await page.getByRole('button', { name: messages.habits.flow.when.today, exact: true }).click()
+        await expect(time).toBeVisible()
+        await back.click()
+        await expect(date).toHaveText(formatLocaleDate('2026-09-05', locale))
+        await words.fill(locale === 'en' ? 'tomorrow' : 'amanhã')
+        await words.press('Enter')
+        await expect(time).toBeVisible()
+        await back.click()
+        await expect(date).toHaveText(formatLocaleDate('2026-09-06', locale))
+      } finally {
+        releaseProfile()
+      }
+    })
+  })
+}
+
 for (const locale of ['pt-BR', 'en'] as const) {
   for (const unavailable of ['offline', 'allowance'] as const) {
     test.describe(`automatic habit date recovery in ${locale} when ${unavailable}`, () => {

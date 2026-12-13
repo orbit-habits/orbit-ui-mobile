@@ -11,7 +11,7 @@ import { HABIT_REMINDER_PRESETS, buildCreateHabitRequest, buildEmptyHabitFormVal
 
 const state = vi.hoisted(() => ({
   locale: 'pt-BR' as 'en' | 'pt-BR', read: vi.fn(), interpret: vi.fn(), helpers: null as unknown, online: true, pro: true, reducedMotion: false,
-  goalToggle: vi.fn(), messagesUsed: 0, reminderTimes: [] as number[],
+  goalToggle: vi.fn(), messagesUsed: 0, timeZone: 'UTC' as string | undefined, reminderTimes: [] as number[],
 }))
 
 function lookup(messages: Record<string, unknown>, key: string): string {
@@ -26,7 +26,7 @@ vi.mock('next-intl', () => ({
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/hooks/use-profile', () => ({
-  useProfile: () => ({ profile: { timeZone: 'UTC', uses24HourClock: true, weekStartDay: 0, aiMessagesUsed: state.messagesUsed, aiMessagesLimit: 5 } }),
+  useProfile: () => ({ profile: state.timeZone === undefined ? undefined : { timeZone: state.timeZone, uses24HourClock: true, weekStartDay: 0, aiMessagesUsed: state.messagesUsed, aiMessagesLimit: 5 } }),
   useHasProAccess: () => state.pro,
 }))
 vi.mock('@/hooks/use-habit-phrase-read', () => ({ useHabitPhraseRead: () => ({ mutateAsync: state.read, isPending: false }) }))
@@ -108,6 +108,7 @@ beforeEach(() => {
   state.online = true
   state.pro = true
   state.messagesUsed = 0
+  state.timeZone = 'UTC'
   state.goalToggle.mockReset()
   submit.mockReset()
   close.mockReset()
@@ -997,5 +998,32 @@ describe('the guided edit flow', () => {
     expect(helpers().form.getValues()).toMatchObject({ title: 'Correr às 9', dueTime: '' })
     expect(heading()).toHaveTextContent(ptBR.habits.flow.confirm.question)
     expect(state.read).not.toHaveBeenCalled()
+  })
+})
+
+describe('the guided When question before the account time zone is known', () => {
+  beforeEach(() => { state.locale = 'en'; state.reducedMotion = false; state.timeZone = undefined })
+
+  const card = (name: string) => screen.getByRole('button', { name })
+
+  it('holds the day cards and the typed words, then gives the account day', async () => {
+    const view = render(<Harness />)
+    await phrase('call the bank')
+    for (const name of [messages().when.today, messages().when.tomorrow, messages().when.everyDay]) {
+      expect(card(name)).toHaveAttribute('aria-busy', 'true')
+      expect(card(name)).toBeDisabled()
+    }
+    expect(card(messages().when.noDate)).toBeEnabled()
+    await type(messages().when.freeLabel, 'tomorrow')
+    expect(card(messages().continue)).toHaveAttribute('aria-busy', 'true')
+    await act(async () => { fireEvent.keyDown(screen.getByLabelText(messages().when.freeLabel), { key: 'Enter' }) })
+    expect(screen.queryByText(messages().when.unresolved)).not.toBeInTheDocument()
+    expect(state.interpret).not.toHaveBeenCalled()
+    state.timeZone = 'Pacific/Kiritimati'
+    view.rerender(<Harness />)
+    expect(card(messages().when.tomorrow)).toBeEnabled()
+    expect(screen.getByLabelText(messages().when.freeLabel)).toHaveValue('tomorrow')
+    await press(messages().continue)
+    expect(helpers().form.getValues('dueDate')).toBe('2026-11-15')
   })
 })

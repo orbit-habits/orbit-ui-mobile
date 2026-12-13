@@ -15,7 +15,7 @@ import { __setWindowDimensions } from '@/test-mocks/react-native'
 import { press, renderNavigation } from '../ui/navigation-render'
 
 const state = vi.hoisted(() => ({
-  helpers: null as ReturnType<typeof useHabitForm> | null, read: vi.fn(), interpret: vi.fn(), online: true, pro: true, goalToggle: vi.fn(), messagesUsed: 0, reducedMotion: false, reminderTimes: [] as number[],
+  helpers: null as ReturnType<typeof useHabitForm> | null, read: vi.fn(), interpret: vi.fn(), online: true, pro: true, goalToggle: vi.fn(), messagesUsed: 0, timeZone: 'UTC' as string | undefined, reducedMotion: false, reminderTimes: [] as number[],
   templates: [{ id: 'template-1', name: 'Manhã', items: ['Separar roupa'] }],
 }))
 
@@ -26,7 +26,7 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, params?: Record<string, unknown>) => i18n.t(key, params), i18n: { language: i18n.language } }),
 }))
 vi.mock('@/hooks/use-profile', () => ({
-  useProfile: () => ({ profile: { timeZone: 'UTC', uses24HourClock: true, weekStartDay: 0, aiMessagesUsed: state.messagesUsed, aiMessagesLimit: 5 } }),
+  useProfile: () => ({ profile: state.timeZone === undefined ? undefined : { timeZone: state.timeZone, uses24HourClock: true, weekStartDay: 0, aiMessagesUsed: state.messagesUsed, aiMessagesLimit: 5 } }),
   useHasProAccess: () => state.pro,
 }))
 vi.mock('@/hooks/use-habit-phrase-read', () => ({ useHabitPhraseRead: () => ({ mutateAsync: state.read, isPending: false }) }))
@@ -134,6 +134,7 @@ beforeEach(() => {
   state.online = true
   state.pro = true
   state.messagesUsed = 0
+  state.timeZone = 'UTC'
   state.goalToggle.mockReset()
   state.templates = [{ id: 'template-1', name: 'Manhã', items: ['Separar roupa'] }]
   submit.mockReset()
@@ -1035,6 +1036,30 @@ describe('the guided edit flow on Android', () => {
     const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={{ title: 'Alongar', itemType: 'habit', isGeneral: true }} />)
     expect(summaryRow(tree, ptBR.habits.flow.summary.when)?.props.accessibilityLabel).toBe(`${ptBR.habits.flow.summary.when}, ${ptBR.habits.flow.summary.noDate}`)
     expect(summaryRow(tree, ptBR.habits.flow.summary.time)).toBeUndefined()
+    tree.unmount()
+  })
+})
+
+describe('the guided When question on Android before the account time zone is known', () => {
+  beforeEach(async () => { await i18n.changeLanguage('en'); state.timeZone = undefined })
+
+  const busy = (tree: Tree, name: string) => tree.hosts().find((node) => node.props.accessibilityLabel === name && node.props.accessibilityState !== undefined)?.props.accessibilityState as { busy?: boolean } | undefined
+
+  it('holds the day cards and the typed words, then gives the account day', async () => {
+    const tree = renderNavigation(<Harness />)
+    await phrase(tree, 'call the bank')
+    for (const name of [flowCopy().when.today, flowCopy().when.tomorrow, flowCopy().when.everyDay]) expect(busy(tree, name)).toMatchObject({ busy: true })
+    expect(busy(tree, flowCopy().when.noDate)).toMatchObject({ busy: false })
+    await type(tree, flowCopy().when.freeLabel, 'tomorrow')
+    await submitField(tree, flowCopy().when.freeLabel)
+    expect(hasText(tree, flowCopy().when.unresolved)).toBe(false)
+    expect(state.interpret).not.toHaveBeenCalled()
+    expect(helpers().form.getValues('dueDate')).toBe('')
+    state.timeZone = 'Pacific/Kiritimati'
+    tree.update(<Harness />)
+    expect(busy(tree, flowCopy().when.today)).toMatchObject({ busy: false })
+    await submitField(tree, flowCopy().when.freeLabel)
+    expect(helpers().form.getValues('dueDate')).toBe('2026-11-15')
     tree.unmount()
   })
 })
