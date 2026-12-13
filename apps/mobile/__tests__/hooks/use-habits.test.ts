@@ -78,12 +78,12 @@ describe('returning profile after other completion writes', () => {
     ['bulk delete', () => useBulkDeleteHabits()],
     ['bulk skip', () => useBulkSkipHabits()],
   ] as const)('refreshes profile after %s', (_name, useWrite) => {
-    mocks.queryClient.invalidateQueries.mockClear()
+    const client = seedRealClient(profileKeys.detail())
     const mutation = useWrite() as unknown as MutationConfig<unknown, unknown, unknown>
     const variables = _name === 'edit bad-habit flag' ? { habitId: 'habit-1', data: { title: 'Habit', isBadHabit: false } } : {}
     mutation.onSettled?.({}, null, variables, undefined)
 
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: profileKeys.all })
+    expect(isInvalidated(client, profileKeys.detail())).toBe(true)
   })
 })
 
@@ -93,8 +93,19 @@ beforeEach(() => {
   advanceAccountGeneration()
   vi.setSystemTime(PINNED_TEST_TIME)
   vi.mocked(apiClient).mockClear()
+  mocks.useQueryClient.mockReturnValue(mocks.queryClient)
 })
 afterEach(() => vi.useRealTimers())
+
+function seedRealClient(...keys: readonly (readonly unknown[])[]): QueryClient {
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } })
+  for (const key of keys) client.setQueryData(key, {})
+  for (const { key, value } of mocks.state.entries) client.setQueryData(key, value)
+  mocks.useQueryClient.mockReturnValue(client as never)
+  return client
+}
+
+const isInvalidated = (client: QueryClient, key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated
 
 const mocks = vi.hoisted(() => {
   class OfflineMutationPreflightError extends Error {}
@@ -909,6 +920,10 @@ describe('mobile habit hooks', () => {
       { key: tagKeys.lists(), value: [] },
       { key: goalKeys.lists(), value: [] },
     ]
+    const calendarKey = seedCalendarState(date)
+    const client = seedRealClient()
+    const calendarReads = vi.fn(() => Promise.resolve({}))
+    const unsubscribe = new QueryObserver(client, { queryKey: calendarKey, queryFn: calendarReads, staleTime: Infinity }).subscribe(() => {})
 
     const mutation = useLogHabit() as unknown as MutationConfig<
       { queued: true; queuedMutationId: string },
@@ -923,7 +938,7 @@ describe('mobile habit hooks', () => {
     mutation.onSettled?.(response, null, variables, context)
 
     expect(response).toEqual({ queued: true, queuedMutationId: 'mutation-1' })
-    const logs = mocks.queryClient.getQueryData(habitKeys.logs('habit-1')) as HabitLog[]
+    const logs = client.getQueryData(habitKeys.logs('habit-1')) as HabitLog[]
     const completed = intent === 'log'
     expect(isHabitCompletedOnDate(datedHabit, logs, date, 1)).toBe(completed)
     expect(buildHabitHistoryMonth(
@@ -937,7 +952,7 @@ describe('mobile habit hooks', () => {
       loggedAt: completed ? expect.any(String) : null,
     })
 
-    const selectedDateList = mocks.queryClient.getQueryData(
+    const selectedDateList = client.getQueryData(
       habitKeys.list({ dateFrom: date, dateTo: date }),
     ) as HabitScheduleItem[]
     expect(selectedDateList[0]).toMatchObject({
@@ -949,15 +964,13 @@ describe('mobile habit hooks', () => {
         logId: completed ? `optimistic-log:habit-1:${date}` : null,
       }],
     })
-    expect(mocks.queryClient.getQueryData(habitKeys.list({}))).toEqual([undatedHabit])
-    expect(mocks.queryClient.getQueryData(
+    expect(client.getQueryData(habitKeys.list({}))).toEqual([undatedHabit])
+    expect(client.getQueryData(
       habitKeys.list({ dateFrom: '2025-01-16', dateTo: '2025-01-16' }),
     )).toEqual([otherDateHabit])
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledOnce()
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: habitKeys.calendarPrefix(),
-      refetchType: 'none',
-    })
+    expect(client.getQueryCache().findAll({ predicate: (query) => query.state.isInvalidated }).map((query) => query.queryKey)).toEqual([calendarKey])
+    expect(calendarReads).not.toHaveBeenCalled()
+    unsubscribe()
   })
 
   it('restores every cache patched by a failed dated log mutation', async () => {
@@ -1261,6 +1274,7 @@ describe('mobile habit hooks', () => {
 
   it('does not track a confirmed online unlog', () => {
     seedHabitState([makeHabit({ id: 'habit-1', isCompleted: true })], 1)
+    const client = seedRealClient(profileKeys.detail())
 
     const mutation = useLogHabit() as unknown as MutationConfig<
       unknown,
@@ -1284,7 +1298,7 @@ describe('mobile habit hooks', () => {
       completionCount: 0,
       activeDays: [],
     })
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: profileKeys.all })
+    expect(isInvalidated(client, profileKeys.detail())).toBe(true)
   })
 
   it('optimistically completes before query cancellation resolves', () => {
@@ -1677,12 +1691,16 @@ describe('mobile habit hooks', () => {
 
   it('cancels both detail queries before optimistically editing a habit', async () => {
     seedHabitState([makeHabit({ id: 'habit-1' })], 1)
+    const client = seedRealClient()
+    const keys = [habitKeys.detail('habit-1'), habitKeys.fullDetail('habit-1')]
+    for (const queryKey of keys) void client.prefetchQuery({ queryKey, queryFn: () => new Promise(() => {}) })
+    const fetchStatus = () => keys.map((key) => client.getQueryState(key)?.fetchStatus)
+    expect(fetchStatus()).toEqual(['fetching', 'fetching'])
     const mutation = useUpdateHabit() as unknown as MutationConfig<
       unknown, { habitId: string; data: UpdateHabitRequest }, unknown
     >
     await mutation.onMutate?.({ habitId: 'habit-1', data: { title: 'Habit', isBadHabit: false, dueTime: '10:15' } })
-    expect(mocks.queryClient.cancelQueries).toHaveBeenCalledWith({ queryKey: habitKeys.details() })
-    expect(mocks.queryClient.cancelQueries).toHaveBeenCalledWith({ queryKey: habitKeys.fullDetail('habit-1') })
+    expect(fetchStatus()).toEqual(['idle', 'idle'])
   })
 
   it.each([false, true])('keeps B saved and refetched when A fails, embedded child=%s', async (embedded) => {
@@ -1967,6 +1985,7 @@ describe('mobile habit hooks', () => {
 
   it('leaves the habit count to the server when Undo cancels an offline single delete', async () => {
     seedHabitState([makeHabit({ id: 'habit-1' })], 7)
+    const client = seedRealClient()
     const mutation = useDeleteHabit() as unknown as AsyncMutationConfig<
       { queued: true; queuedMutationId: string }, string, { previousLists: readonly (readonly [readonly unknown[], HabitScheduleItem[] | undefined])[] }
     >
@@ -1974,12 +1993,13 @@ describe('mobile habit hooks', () => {
     await mutation.onSuccess?.({ queued: true, queuedMutationId: 'mutation-1' }, 'habit-1', context)
     const performUndo = mocks.showUndoToast.mock.calls.at(-1)![1] as () => void
     performUndo()
-    await vi.waitFor(() => expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.count() }))
-    expect(mocks.queryClient.getQueryData(habitKeys.count())).toBe(7)
+    await vi.waitFor(() => expect(isInvalidated(client, habitKeys.count())).toBe(true))
+    expect(client.getQueryData(habitKeys.count())).toBe(7)
   })
 
   it('restores a habit through the queued path, targets the restore endpoint, and confirms', async () => {
     mocks.runQueuedMutation.mockResolvedValueOnce({})
+    const client = seedRealClient()
 
     const mutation = useRestoreHabit() as unknown as MutationConfig<unknown, string, undefined>
 
@@ -1995,7 +2015,7 @@ describe('mobile habit hooks', () => {
       }),
     }))
     expect(mocks.showSuccess).toHaveBeenCalledWith('undo.restored')
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.lists() })
+    expect(isInvalidated(client, habitKeys.list({}))).toBe(true)
   })
 
   it('surfaces an error toast when a habit restore fails', () => {
@@ -2007,6 +2027,7 @@ describe('mobile habit hooks', () => {
   })
 
   it('invalidates lists without an error when dropped-delete restore finds a live habit', () => {
+    const client = seedRealClient()
     const mutation = useRestoreHabit() as unknown as MutationConfig<
       unknown, { habitId: string; reconcileNotFound: true }, undefined
     >
@@ -2019,7 +2040,7 @@ describe('mobile habit hooks', () => {
     mutation.onSettled?.(undefined, error, input, undefined)
 
     expect(mocks.showError).not.toHaveBeenCalled()
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.lists() })
+    expect(isInvalidated(client, habitKeys.list({}))).toBe(true)
   })
 
   it.each([
@@ -2049,6 +2070,7 @@ describe('mobile habit hooks', () => {
       { key: profileKeys.detail(), value: { currentStreak: 0, hasCompletedOnboarding: true } },
       { key: gamificationKeys.profile(), value: { totalXp: 100 } },
     ]
+    const client = seedRealClient()
 
     const mutation = useLogHabit() as unknown as MutationConfig<
       unknown,
@@ -2067,16 +2089,14 @@ describe('mobile habit hooks', () => {
     mutation.onSuccess?.(response, { habitId: 'habit-1', intent: 'log' }, undefined)
 
     expect(mocks.setStreakCelebration).not.toHaveBeenCalled()
-    const profile = mocks.queryClient.getQueryData(profileKeys.detail()) as { currentStreak: number }
+    const profile = client.getQueryData(profileKeys.detail()) as { currentStreak: number }
     expect(profile.currentStreak).toBe(3)
-    const goal = (mocks.queryClient.getQueryData(goalKeys.lists()) as Goal[])[0]
+    const goal = (client.getQueryData(goalKeys.lists()) as Goal[])[0]
     expect(goal?.currentValue).toBe(4)
     expect(goal?.progressPercentage).toBe(40)
-    const gamification = mocks.queryClient.getQueryData(gamificationKeys.profile()) as { totalXp: number }
+    const gamification = client.getQueryData(gamificationKeys.profile()) as { totalXp: number }
     expect(gamification.totalXp).toBe(125)
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: goalKeys.lists() })
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: gamificationKeys.all })
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: profileKeys.all })
+    for (const key of [goalKeys.lists(), gamificationKeys.profile(), profileKeys.detail()]) expect(isInvalidated(client, key)).toBe(true)
     expect(mocks.checkAllDoneCelebration).toHaveBeenCalled()
   })
 
@@ -2102,6 +2122,8 @@ describe('mobile habit hooks', () => {
 
   it('refreshes mounted detail data after an explicit-date completion', () => {
     seedHabitState([makeHabit({ id: 'habit-1' })])
+    const refreshed = [habitKeys.list({}), habitKeys.logs('habit-1'), habitKeys.metrics('habit-1'), habitKeys.summary('2025-01-01', '2025-01-31'), gamificationKeys.profile(), profileKeys.detail()]
+    const client = seedRealClient(...refreshed)
     const mutation = useLogHabit() as unknown as MutationConfig<
       LogHabitResponse,
       LogHabitVariables,
@@ -2120,19 +2142,8 @@ describe('mobile habit hooks', () => {
       undefined,
     )
 
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: habitKeys.lists() })
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: habitKeys.logs('habit-1'),
-    })
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: habitKeys.metrics('habit-1'),
-    })
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: habitKeys.summaryPrefix(),
-    })
-    expect(mocks.queryClient.invalidateQueries).not.toHaveBeenCalledWith({ queryKey: goalKeys.lists() })
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: gamificationKeys.all })
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: profileKeys.all })
+    for (const key of refreshed) expect(isInvalidated(client, key)).toBe(true)
+    expect(isInvalidated(client, goalKeys.lists())).toBe(false)
   })
 
   it('does not celebrate a bad sub-habit completion, and the server sends it no XP', () => {
@@ -2142,6 +2153,7 @@ describe('mobile habit hooks', () => {
     })])
     mocks.queryClient.setQueryData(profileKeys.detail(), { currentStreak: 1 })
     mocks.queryClient.setQueryData(gamificationKeys.profile(), { totalXp: 100 })
+    const client = seedRealClient()
     const mutation = useLogHabit() as unknown as MutationConfig<
       unknown,
       LogHabitVariables,
@@ -2157,17 +2169,18 @@ describe('mobile habit hooks', () => {
     mutation.onSuccess?.(response, { habitId: 'bad-child', intent: 'log' }, undefined)
 
     expect(mocks.setStreakCelebration).not.toHaveBeenCalled()
-    const profile = mocks.queryClient.getQueryData(profileKeys.detail()) as { currentStreak: number }
+    const profile = client.getQueryData(profileKeys.detail()) as { currentStreak: number }
     expect(profile.currentStreak).toBe(1)
-    const gamification = mocks.queryClient.getQueryData(gamificationKeys.profile()) as { totalXp: number }
+    const gamification = client.getQueryData(gamificationKeys.profile()) as { totalXp: number }
     expect(gamification.totalXp).toBe(100)
-    expect(mocks.queryClient.invalidateQueries).not.toHaveBeenCalledWith({ queryKey: profileKeys.all })
+    expect(isInvalidated(client, profileKeys.detail())).toBe(false)
   })
 
   it('banks server XP and refreshes the profile when the cached habit type is stale', () => {
     seedHabitState([makeHabit({ id: 'edited-habit', isBadHabit: true })])
     mocks.queryClient.setQueryData(profileKeys.detail(), { currentStreak: 1 })
     mocks.queryClient.setQueryData(gamificationKeys.profile(), { totalXp: 100 })
+    const client = seedRealClient()
     const mutation = useLogHabit() as unknown as MutationConfig<
       unknown,
       { habitId: string; date?: string },
@@ -2182,9 +2195,9 @@ describe('mobile habit hooks', () => {
 
     mutation.onSuccess?.(response, { habitId: 'edited-habit' }, undefined)
 
-    const gamification = mocks.queryClient.getQueryData(gamificationKeys.profile()) as { totalXp: number }
+    const gamification = client.getQueryData(gamificationKeys.profile()) as { totalXp: number }
     expect(gamification.totalXp).toBe(125)
-    expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: profileKeys.all })
+    expect(isInvalidated(client, profileKeys.detail())).toBe(true)
     expect(mocks.setStreakCelebration).not.toHaveBeenCalled()
   })
 
