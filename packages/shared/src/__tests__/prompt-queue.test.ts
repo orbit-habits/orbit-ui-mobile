@@ -12,14 +12,13 @@ function setup() {
   })
   const getChat = () => state
   const clearActivity = vi.fn()
-  const abort = vi.fn()
   let ownsAccount = true
   state.beginReply()
   const reply = new ChatReplyLifecycle({
     getChat, ownsAccount: () => ownsAccount, getDraftMessageId: () => state.messages[0]?.id ?? null,
-    createMessageId: () => 'stopped', stoppedMessage: 'Stopped', clearActivity, abort,
+    createMessageId: () => 'stopped', stoppedMessage: 'Stopped', clearActivity,
   })
-  return { getChat, reply, clearActivity, abort, replaceAccount: () => { ownsAccount = false } }
+  return { getChat, reply, clearActivity, replaceAccount: () => { ownsAccount = false } }
 }
 
 const attempted = { content: 'Request with file content', draftContent: 'Request', textFile: null, restoreDraftOnFailure: true, clearDraftOnSuccess: true }
@@ -193,20 +192,20 @@ describe('reply settlement lifecycle', () => {
   })
 
   it('stops display and pauses the queue while keeping transport settlement alive', async () => {
-    const { reply, getChat, abort } = setup()
+    const { reply, getChat } = setup()
     enqueueChatPrompt(getChat(), 'waiting', attempted, async () => true)
     getChat().setIsTyping(true)
     const reveal = reply.waitForReveal(new Promise<void>(() => {}))
     reply.stop()
     await reveal
     expect(reply.isHidden()).toBe(true)
+    expect(reply.isStopped()).toBe(true)
     expect(reply.isCancelled()).toBe(false)
     expect(getChat()).toMatchObject({ replyActive: false, isTyping: false, queuePaused: true, queueReady: false })
     expect(getChat().messages.map(message => message.content)).toEqual(['Stopped'])
     reply.finish(true)
     reply.stop()
     expect(nextQueuedChatPrompt(getChat())).toBeUndefined()
-    expect(abort).toHaveBeenCalledOnce()
   })
 
   it('retains streamed text without allowing old settlement to finish a newer reply', () => {
@@ -222,14 +221,14 @@ describe('reply settlement lifecycle', () => {
   })
 
   it('cancels both display and settlement after account replacement', () => {
-    const { reply, getChat, replaceAccount, abort, clearActivity } = setup()
+    const { reply, getChat, replaceAccount, clearActivity } = setup()
     replaceAccount()
     reply.stop()
     reply.finish(true)
     expect(reply.isHidden()).toBe(true)
     expect(reply.isCancelled()).toBe(true)
     expect(getChat().messages).toEqual([])
-    expect(abort).not.toHaveBeenCalled()
+    expect(reply.isStopped()).toBe(false)
     expect(clearActivity).not.toHaveBeenCalled()
   })
 })

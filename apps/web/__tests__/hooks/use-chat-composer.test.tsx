@@ -1388,15 +1388,14 @@ describe('web useChatComposer streaming send', () => {
     expect(useChatStore.getState().queuePaused).toBe(true)
   })
 
-  it.each(['final', 'free final', 'error'] as const)('settles a stopped reply through the keyed replay path for %s', async terminal => {
+  it.each(['final', 'free final', 'error'] as const)('settles a stopped reply from its one open stream for %s', async terminal => {
     const { QueryClient } = await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query')
     const cache = new QueryClient()
     cache.setQueryData(profileKeys.detail(), createMockProfile({ aiMessagesUsed: 2, aiMessagesLimit: 5 }))
     mocks.queryClient.setQueryData.mockImplementation(cache.setQueryData.bind(cache))
     onTestFinished(() => { cache.clear(); mocks.queryClient.setQueryData.mockReset() })
     const stream = controlledSseResponse()
-    const replay = controlledSseResponse()
-    mocks.fetch.mockResolvedValueOnce(stream.response).mockResolvedValueOnce(replay.response)
+    mocks.fetch.mockResolvedValueOnce(stream.response)
     const { result: composer } = renderHook(() => useChatComposer())
     let firstSend!: Promise<void>
     act(() => { firstSend = composer.current.sendMessage('running') })
@@ -1404,25 +1403,21 @@ describe('web useChatComposer streaming send', () => {
     await act(async () => { await composer.current.sendMessage('waiting') })
     await act(async () => {
       composer.current.composerProps.replyControl!.onStop()
-      stream.fail(new DOMException('Aborted', 'AbortError'))
     })
     expect(useChatStore.getState()).toMatchObject({ replyActive: false, queuePaused: true, isTyping: false })
     expect(composer.current.isSending).toBe(false)
-    expect(mocks.fetch).toHaveBeenCalledTimes(2)
-    const request = (index: number) => mocks.fetch.mock.calls[index]![1] as RequestInit
-    expect(new Headers(request(1).headers).get('Idempotency-Key')).toBe(new Headers(request(0).headers).get('Idempotency-Key'))
-    expect(request(1).body).toBe(request(0).body)
+    expect((mocks.fetch.mock.calls[0]![1] as RequestInit).signal?.aborted).toBe(false)
     await act(async () => {
-      replay.enqueue(frame('{"type":"delta","text":"Hidden replay text"}'))
-      replay.enqueue(frame('{"type":"step","domain":"habits","access":"write"}'))
-      replay.enqueue(terminal === 'error'
+      stream.enqueue(frame('{"type":"delta","text":"Hidden text"}'))
+      stream.enqueue(frame('{"type":"step","domain":"habits","access":"write"}'))
+      stream.enqueue(terminal === 'error'
         ? frame('{"type":"error","error":"Interrupted","status":503,"code":"CHAT_TURN_INTERRUPTED"}')
         : finalFrame(makeChatResponse({
           aiMessage: 'Hidden final text', messageAllowanceConsumed: terminal === 'final',
           actions: [{ type: 'CreateHabit', status: 'Success' }, { type: 'CreateGoal', status: 'Success' }],
           operations: [{ operationId: 'operation-1', sourceName: 'CreateHabit', riskClass: 'Low', confirmationRequirement: 'None', status: 'Succeeded' }],
         })))
-      replay.close()
+      stream.close()
       await firstSend
     })
     expect(cache.getQueryData<Profile>(profileKeys.detail())?.aiMessagesUsed).toBe(terminal === 'final' ? 3 : 2)
@@ -1438,13 +1433,12 @@ describe('web useChatComposer streaming send', () => {
     expect(composer.current.sendError).toBeNull()
     expect(composer.current.activeSteps).toEqual([])
     expect(useChatStore.getState().messages.filter(message => message.role === 'ai').map(message => message.content)).toEqual(['shell.composer.queue.stopped'])
-    expect(mocks.fetch).toHaveBeenCalledTimes(2)
+    expect(mocks.fetch).toHaveBeenCalledOnce()
   })
 
-  it('retains the stopped turn key for retry when its settlement replay disconnects', async () => {
+  it('retains the stopped turn key for retry when its open stream disconnects after the stop', async () => {
     const stream = controlledSseResponse()
     mocks.fetch.mockResolvedValueOnce(stream.response)
-      .mockRejectedValueOnce(new TypeError('Disconnected during settlement'))
       .mockResolvedValueOnce(sseResponse(finalFrame(makeChatResponse())))
     const { result: composer } = renderHook(() => useChatComposer())
     let firstSend!: Promise<void>
@@ -1453,16 +1447,17 @@ describe('web useChatComposer streaming send', () => {
     await act(async () => { await composer.current.sendMessage('waiting') })
     await act(async () => {
       composer.current.composerProps.replyControl!.onStop()
-      stream.fail(new DOMException('Aborted', 'AbortError'))
+      stream.fail(new TypeError('Disconnected after stop'))
       await firstSend
     })
+    expect(mocks.fetch).toHaveBeenCalledOnce()
     expect(composer.current.canRetryLastSend).toBe(true)
     expect(composer.current.sendError).toBeNull()
     expect(useChatStore.getState().queuePaused).toBe(true)
     await act(async () => { await composer.current.retryLastSend() })
     const request = (index: number) => mocks.fetch.mock.calls[index]![1] as RequestInit
-    expect(new Headers(request(2).headers).get('Idempotency-Key')).toBe(new Headers(request(0).headers).get('Idempotency-Key'))
-    expect(request(2).body).toBe(request(0).body)
+    expect(new Headers(request(1).headers).get('Idempotency-Key')).toBe(new Headers(request(0).headers).get('Idempotency-Key'))
+    expect(request(1).body).toBe(request(0).body)
     expect(useChatStore.getState().messages.filter(message => message.role === 'user').map(message => message.content)).toEqual(['running'])
     expect(useChatStore.getState().queuedPrompts.map(prompt => prompt.content)).toEqual(['waiting'])
     expect(mocks.queryClient.setQueryData).toHaveBeenCalledOnce()
