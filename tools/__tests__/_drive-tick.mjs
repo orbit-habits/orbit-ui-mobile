@@ -239,8 +239,8 @@ export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] 
 }
 
 const FORBIDDEN_OUTPUT = "remote: Permission to thomasluizon/orbit-ui-mobile.git denied to x.\nfatal: unable to access: The requested URL returned error: 403"
-const resultLine = (text) => `${JSON.stringify({ type: "result", result: text })}\n`
-const clean = { exitCode: 0, killed: null, sessionId: "s1", utilization: null, resetsAt: null, result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null } }
+export const resultLine = (text) => `${JSON.stringify({ type: "result", result: text })}\n`
+export const clean = { exitCode: 0, killed: null, sessionId: "s1", utilization: null, resetsAt: null, result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null } }
 const heads = (before, after) => { const queue = [before, after]; return ["rev-parse", () => `${queue.length > 1 ? queue.shift() : queue[0]}\n`] }
 
 /** Makes the fake GitHub keep the driver's writes to the tickets and pull requests, so the next tick reads them the way GitHub returns them. */
@@ -258,7 +258,7 @@ const slowReads = (scene) => {
 /** The `read` field of each launch record that the scene wrote on the ticket: the time up to which the order holds the ticket. */
 const launchReads = (scene, number) => commentsOf(scene.calls, number).filter((text) => text.startsWith(marked("launch", ""))).map((text) => JSON.parse(text.split("\n")[1]).read ?? null)
 
-const keepWrites = (scene, tickets, pulls = null) => {
+export const keepWrites = (scene, tickets, pulls = null) => {
   const { comment: write, editLabels: relabel, createTicket: create, updateBody } = scene.env.github
   const find = (key, number) => (key === "tickets" ? tickets.find((entry) => entry.number === number) : (pulls?.[key] ?? []).find((entry) => entry.number === number))
   scene.env.github.comment = async (key, number, body) => {

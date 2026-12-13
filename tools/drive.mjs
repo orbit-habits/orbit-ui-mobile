@@ -2661,7 +2661,7 @@ export const planPull = async (env, mem, tickContext, pull) => {
     // The text change is one string replacement, so it takes no worker and spends no launch: the item becomes an `owner-work:` item and the merge goes on.
     const unreadable = await unreadableWaitsOf(env, pull)
     if (unreadable.length > 0) {
-      actions.push({ type: "wait-unreadable", items: unreadable, body: ownerWorkBody(pull.body, unreadable) })
+      actions.push({ type: "wait-unreadable", items: unreadable })
     }
     // The last pull request of a ticket with a real measure carries the measured number. The comment comes once.
     if (missesMeasured(pull, ticket)) {
@@ -2778,13 +2778,21 @@ const unreadableWaitsOf = async (env, pull) => {
   return found
 }
 
-/** The body with each unreadable `wait:` item of its Remaining line written as an `owner-work:` item of the same text. */
-const ownerWorkBody = (body, unreadable) => {
+/** The body with each `wait:` item of `waits` on its Remaining line written as an `owner-work:` item of the same text. */
+const ownerWorkBody = (body, waits) => {
   const line = REMAINING_LINE.exec(body)?.[0]
   if (line === undefined) return body
-  const items = new Set(unreadable.map(({ item }) => item))
-  const rewritten = line.replace(/^Remaining:/, "").split(";").map((part) => (items.has(part.trim()) ? part.replace(/wait:/i, "owner-work:") : part)).join(";")
+  const items = new Set(waits.map(({ item }) => item))
+  const rewritten = remainingParts(line).map((part) => (items.has(part.trim()) ? part.replace(/wait:/i, "owner-work:") : part)).join(";")
   return body.replace(line, () => `Remaining:${rewritten}`)
+}
+
+/** Rewrites each `{ item, reason }` of `waits` in the body of `pull`, then comments why. The body goes first: a failed edit throws before the comment. */
+const rewriteWaitsAsOwnerWork = async (env, repoKey, pull, waits) => {
+  const body = ownerWorkBody(pull.body, waits)
+  await env.github.updatePullBody(repoKey, pull.number, body)
+  pull.body = body
+  return env.github.comment(repoKey, pull.number, marked("wait-unreadable", waitNote({ items: waits })))
 }
 
 /**
@@ -3498,10 +3506,7 @@ const executeAction = async (env, mem, ctx, pull, action) => {
     case "file-flake": return fileFlake(env, ctx, pull, action)
     case "red-start": return startRed(env, mem, repoKey, pull, action)
     case "wait-unreadable":
-      // The body goes first: a failed edit throws before the comment, so the next tick tries both again.
-      await env.github.updatePullBody(repoKey, pull.number, action.body)
-      pull.body = action.body
-      return env.github.comment(repoKey, pull.number, marked("wait-unreadable", waitNote(action)))
+      return rewriteWaitsAsOwnerWork(env, repoKey, pull, action.items)
     case "remaining-split": return env.github.comment(repoKey, pull.number, marked("remaining-split", splitRequest(action)))
     case "measured-missing": return env.github.comment(repoKey, pull.number, marked("measured", MEASURED_REQUEST))
     case "gate-review": return runGateReview(env, mem, ctx, pull, action)
@@ -5202,10 +5207,10 @@ const runsLastOpen = (tickets, ticket) => {
 const remainingLineOf = (pull) => REMAINING_LINE.exec(pull.body)?.[0].trim() ?? null
 
 /**
- * The items of a Remaining line, trimmed. A `;` separates two items, except inside a code span: as in CommonMark, a run of backticks opens a span
- * that the next run of the same length closes, and a run with no closing run is plain text.
+ * The text of a Remaining line between its separators, untrimmed. A `;` separates two items, except inside a code span: as in CommonMark, a run of
+ * backticks opens a span that the next run of the same length closes, and a run with no closing run is plain text.
  */
-const remainingItems = (line) => {
+const remainingParts = (line) => {
   const text = line.replace(/^Remaining:/, "")
   const items = []
   let start = 0
@@ -5224,8 +5229,11 @@ const remainingItems = (line) => {
     index += run.length + (close === null ? 0 : close.index + run.length)
   }
   items.push(text.slice(start))
-  return items.map((item) => item.trim()).filter(Boolean)
+  return items
 }
+
+/** The items of a Remaining line, trimmed. */
+const remainingItems = (line) => remainingParts(line).map((item) => item.trim()).filter(Boolean)
 
 const waitBranch = (ticket, pullNumber) => `chore/ticket-${ticket.number}-wait-${pullNumber}`
 const waitCloseLine = (pullNumber) => `Closed by the driver: #${pullNumber} wait met.`
@@ -5365,10 +5373,24 @@ const waitVerdict = async (env, mem, ticket, { waits, hasOtherItems, last }) => 
   return { order: { kind: "find", repoKey: ticket.repoKey, ticket, branch: waitBranch(ticket, last.number), extra: `Remaining after the merged pull requests: ${remainingLineOf(last)}`, wait: { pullNumber: last.number, mergedAt: last.mergedAt, hasOtherItems, runs: matched } } }
 }
 
+/**
+ * No later run can meet an unmeetable wait, so no further find starts: each `wait:` item of the merge becomes an `owner-work:` item,
+ * and the Remaining stop of the next tick gives the ticket to the owner session. The answer names no item, so every wait item moves.
+ */
+const moveWaitsToOwnerWork = async (env, mem, ticket, exit, reason) => {
+  const last = (await mergedHistory(env, mem, ticket, { fresh: true })).find((pull) => pull.number === exit.wait.pullNumber)
+  const line = last === undefined ? null : remainingLineOf(last)
+  const waits = line === null ? [] : remainingItems(line).filter((item) => /^wait:/i.test(item)).map((item) => ({ item, reason: oneLine(reason) }))
+  if (waits.length === 0) return log(env, `ticket#${ticket.number}`, "wait-skipped", `#${exit.wait.pullNumber} holds no wait item`)
+  await rewriteWaitsAsOwnerWork(env, exit.repoKey, last, waits)
+  log(env, `ticket#${ticket.number}`, "wait-unmeetable", oneLine(reason))
+}
+
 const applyWaitFind = async (env, mem, tickets, states, exit, ticket, text) => {
   const item = `ticket#${ticket.number}`
   if (ticket.repoKey === undefined) return log(env, item, "wait-skipped", "the ticket is closed")
   const answer = parseWaitAnswer(text)
+  if (answer.outcome === "unmeetable") return moveWaitsToOwnerWork(env, mem, ticket, exit, answer.reason)
   if (answer.outcome === "failed") {
     const pulls = (states.find((entry) => entry.repositoryKey === exit.repoKey)?.pulls ?? []).filter((entry) => entry.tracks === ticket.number)
     const runs = exit.wait.runs.filter((entry) => entry.conclusion !== "success").map(({ repoSlug, runId }) => ({ repoSlug, runId }))
