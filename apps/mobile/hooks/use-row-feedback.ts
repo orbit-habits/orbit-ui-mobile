@@ -43,8 +43,6 @@ export function nestedControlFill(control: ControlFeedback, fills: Readonly<{ bg
 
 export type RowPressState = Readonly<{ pressed: SharedValue<boolean>; focused: boolean; hovered: boolean; disabled: boolean }>
 
-type NestedFills = Readonly<{ bgHover: string; bgRowAction: string }>
-
 /** A view that takes one of the animated row feedback styles. */
 export const FeedbackView = Animated.createAnimatedComponent(View)
 
@@ -54,27 +52,21 @@ export function useRowPressFeedback(disabled = false) {
   const [focused, setFocused] = useState(false)
   const [hovered, setHovered] = useState(false)
   const state: RowPressState = { pressed, focused, hovered, disabled }
-  return {
-    state,
-    handlers: {
-      onPressIn: () => { pressed.value = true }, onPressOut: () => { pressed.value = false },
-      onFocus: () => setFocused(true), onBlur: () => setFocused(false),
-      onHoverIn: () => setHovered(true), onHoverOut: () => setHovered(false),
-    },
-  }
+  return { state, handlers: {
+    onPressIn: () => { pressed.value = true }, onPressOut: () => { pressed.value = false },
+    onFocus: () => setFocused(true), onBlur: () => setFocused(false),
+    onHoverIn: () => setHovered(true), onHoverOut: () => setHovered(false),
+  } }
 }
 
 export function useSlotPressFeedback() {
   const pressed = useSharedValue(false)
   const [hovered, setHovered] = useState(false)
   const state: RowPressState = { pressed, focused: false, hovered, disabled: false }
-  return {
-    state,
-    handlers: {
-      onTouchStart: () => { pressed.value = true }, onTouchEnd: () => { pressed.value = false }, onTouchCancel: () => { pressed.value = false },
-      onPointerEnter: () => setHovered(true), onPointerLeave: () => setHovered(false),
-    },
-  }
+  return { state, handlers: {
+    onTouchStart: () => { pressed.value = true }, onTouchEnd: () => { pressed.value = false }, onTouchCancel: () => { pressed.value = false },
+    onPointerEnter: () => setHovered(true), onPointerLeave: () => setHovered(false),
+  } }
 }
 
 export function isRowHighlighted(row: RowPressState, down = row.pressed.value) {
@@ -88,7 +80,7 @@ export function isSurfaceHighlighted(body: RowPressState, nestedControls: readon
   return isRowHighlighted(body) || nestedControls.some((control) => control.focused && !control.disabled)
 }
 
-export function nestedPressFill(control: RowPressState, fills: NestedFills, down = control.pressed.value) {
+export function nestedPressFill(control: RowPressState, fills: Readonly<{ bgHover: string; bgRowAction: string }>, down = control.pressed.value) {
   'worklet'
   if (!isRowHighlighted(control, down)) return 'transparent'
   return down || control.hovered ? fills.bgHover : fills.bgRowAction
@@ -102,6 +94,6 @@ export function useSurfaceTint(body: RowPressState, nestedControls: readonly Row
   return useAnimatedStyle(() => ({ color: isSurfaceHighlighted(body, nestedControls) ? tones.fg2 : tones.fg3 }))
 }
 
-export function useNestedControlFill(control: RowPressState, fills: NestedFills) {
+export function useNestedControlFill(control: RowPressState, fills: Readonly<{ bgHover: string; bgRowAction: string }>) {
   return useAnimatedStyle(() => ({ backgroundColor: nestedPressFill(control, fills) }))
 }
