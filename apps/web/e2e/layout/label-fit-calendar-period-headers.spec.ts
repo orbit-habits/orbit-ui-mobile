@@ -32,7 +32,7 @@ for (const width of [320, 360, 384, 412, 600, 840]) {
   for (const [locale, words] of [['en', en], ['pt-BR', ptBR]] as const) {
     test.describe(`${locale} calendar period headers at ${width}px`, () => {
       const profile = profileSchema.parse({ ...profileFixture, language: locale, weekStartDay: 1 })
-      test.use({ appLocale: locale, viewport: { width, height: 915 }, layoutProfile: profile, guidedFlows: true })
+      test.use({ appLocale: locale, viewport: { width, height: 915 }, layoutProfile: profile })
       test.beforeEach(async ({ context }) => {
         await setLayoutProfileSession(context, profile)
         await context.route((url) => url.origin === LAYOUT_ORIGIN && url.pathname === API.habits.calendarMonth,

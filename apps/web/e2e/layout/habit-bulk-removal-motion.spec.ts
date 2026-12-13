@@ -8,8 +8,6 @@ import { setLayoutFixtureSession, setLayoutProfileSession } from './profile-sess
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { emptyHabitsPageFixture } from '../../test-support/hermetic/mock-api/fixtures/collections'
 
-test.use({ guidedFlows: true })
-
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   test(`bulk skip removes its rows together and releases the scrolled viewport afterward with ${reducedMotion}`, async ({ page, context }) => {
     await page.setViewportSize({ width: 412, height: 915 })
