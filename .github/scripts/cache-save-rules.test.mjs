@@ -151,40 +151,10 @@ const unitResultsLookup = (job) => ({
   },
   calls: [],
 })
-// The call of .github/actions/merged-unit-results, which leads to the lookups after the save of a merged pull request result.
-const MERGED_RESULTS_CALL = {
-  id: "merged",
-  if: "github.event_name != 'pull_request' && (steps.web-unit.outputs.cache-hit != 'true' || steps.web-cross-app-unit.outputs.cache-hit != 'true' || steps.mobile-unit.outputs.cache-hit != 'true' || steps.workspace-unit.outputs.cache-hit != 'true')",
-  uses: "./.github/actions/merged-unit-results",
-  with: {
-    "web-hit": "${{ steps.web-unit.outputs.cache-hit }}",
-    "web-key": "${{ steps.plan.outputs.web-unit-key }}",
-    "web-path": "${{ env.WEB_UNIT_RESULTS }}",
-    "web-cross-app-hit": "${{ steps.web-cross-app-unit.outputs.cache-hit }}",
-    "web-cross-app-key": "${{ steps.plan.outputs.web-cross-app-unit-key }}",
-    "web-cross-app-path": "${{ env.WEB_CROSS_APP_UNIT_RESULTS }}",
-    "mobile-hit": "${{ steps.mobile-unit.outputs.cache-hit }}",
-    "mobile-key": "${{ steps.plan.outputs.mobile-unit-key }}",
-    "mobile-path": "${{ env.MOBILE_UNIT_RESULTS }}",
-    "workspace-hit": "${{ steps.workspace-unit.outputs.cache-hit }}",
-    "workspace-key": "${{ steps.plan.outputs.workspace-unit-key }}",
-    "workspace-path": "${{ env.WORKSPACE_UNIT_RESULTS }}",
-  },
-}
 // The lookup of the layout pass marker of one shard. The plan lists the shards whose lookup missed.
 const layoutMarkerLookup = (shard) => ({
   step: { id: `layout-${shard}`, uses: "actions/cache/restore@v6", with: { key: `\${{ steps.plan.outputs.layout-key }}-${shard}`, "lookup-only": true, path: ".ci-pass/layout" } },
   calls: [],
-})
-// The lookup after the save of a merged pull request result: the group counts as cached only when the saved entry exists.
-const mergedUnitResultsLookup = (job, calls = [MERGED_RESULTS_CALL]) => ({
-  step: {
-    id: `${job}-unit-merged`,
-    if: `inputs.${job}-hit != 'true' && steps.adopt.outputs.${job}-unit == 'true'`,
-    uses: "actions/cache/restore@v6",
-    with: { key: `\${{ inputs.${job}-key }}`, "lookup-only": true, path: `\${{ inputs.${job}-path }}` },
-  },
-  calls,
 })
 
 // The rules "npm" and "the key of an exact restore" bound an entry because the save after a key miss holds only what the
@@ -249,13 +219,8 @@ const REVIEWED_RESTORES = {
     unitResultsLookup("web-cross-app"),
     unitResultsLookup("mobile"),
     unitResultsLookup("workspace"),
-    mergedUnitResultsLookup("web"),
-    mergedUnitResultsLookup("web-cross-app"),
-    mergedUnitResultsLookup("mobile"),
-    mergedUnitResultsLookup("workspace"),
     ...[1, 2, 3, 4, 5, 6, 7, 8].map(layoutMarkerLookup),
   ],
-  "merged-unit-results/action.yml": [mergedUnitResultsLookup("web", []), mergedUnitResultsLookup("web-cross-app", []), mergedUnitResultsLookup("mobile", []), mergedUnitResultsLookup("workspace", [])],
   "test.yml: unit-tests": [npmActionRestore({}), unitResultsRestore("web"), crossAppMarkerRestore, unitResultsRestore("mobile"), unitResultsRestore("workspace")],
 }
 

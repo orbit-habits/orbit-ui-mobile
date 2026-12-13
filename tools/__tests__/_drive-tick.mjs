@@ -239,8 +239,8 @@ export const scenario = ({ tickets = [], pulls = { ui: [], api: [], landing: [] 
 }
 
 const FORBIDDEN_OUTPUT = "remote: Permission to thomasluizon/orbit-ui-mobile.git denied to x.\nfatal: unable to access: The requested URL returned error: 403"
-const resultLine = (text) => `${JSON.stringify({ type: "result", result: text })}\n`
-const clean = { exitCode: 0, killed: null, sessionId: "s1", utilization: null, resetsAt: null, result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null } }
+export const resultLine = (text) => `${JSON.stringify({ type: "result", result: text })}\n`
+export const clean = { exitCode: 0, killed: null, sessionId: "s1", utilization: null, resetsAt: null, result: { usageLimitReached: false, authenticationFailed: false, error: null, needsDecision: null } }
 const heads = (before, after) => { const queue = [before, after]; return ["rev-parse", () => `${queue.length > 1 ? queue.shift() : queue[0]}\n`] }
 
 /** Makes the fake GitHub keep the driver's writes to the tickets and pull requests, so the next tick reads them the way GitHub returns them. */
@@ -258,7 +258,7 @@ const slowReads = (scene) => {
 /** The `read` field of each launch record that the scene wrote on the ticket: the time up to which the order holds the ticket. */
 const launchReads = (scene, number) => commentsOf(scene.calls, number).filter((text) => text.startsWith(marked("launch", ""))).map((text) => JSON.parse(text.split("\n")[1]).read ?? null)
 
-const keepWrites = (scene, tickets, pulls = null) => {
+export const keepWrites = (scene, tickets, pulls = null) => {
   const { comment: write, editLabels: relabel, createTicket: create, updateBody } = scene.env.github
   const find = (key, number) => (key === "tickets" ? tickets.find((entry) => entry.number === number) : (pulls?.[key] ?? []).find((entry) => entry.number === number))
   scene.env.github.comment = async (key, number, body) => {
@@ -6963,7 +6963,7 @@ const twoAccountCases = async () => {
   await foreignPullfrog.run()
   await foreignPullfrog.mem.questions
   const savedForeign = JSON.parse(readFileSync(join(foreignPullfrog.env.stateDir, "pace.json"), "utf8"))
-  same("drive: a Pullfrog limit on a holder whose login differs from its Account cell marks foreignStop in pace.json and leaves the other row of the login open in the same tick", [savedForeign.foreignStop, foreignPullfrog.launched.length], [true, 2])
+  same("drive: a Pullfrog limit on a holder whose login differs from its Account cell marks foreignStop in pace.json, logs row main and leaves the other row of the login open in the same tick", [savedForeign.foreignStop, foreignPullfrog.messages.some((line) => line.includes("no worker starts on row main ")), foreignPullfrog.launched.length], [true, true, 2])
   const foreignRestart = wireLr(scenario({ tickets: [ticket(11)], stateDirectory: foreignPullfrog.env.stateDir }), { mainAccount: "other@x" })
   await foreignRestart.run()
   const foreignRestartPace = foreignRestart.messages.filter((line) => line.includes(" pace ")).at(-1) ?? ""
